@@ -1495,13 +1495,15 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
     ratón o la parte entera tampoco lo acercaría (un punto que solo puede deslizar, BOC-38). Si no (una cadena rígida
     que tiene que moverse entera), se vuelve atrás y se resuelve la parte entera, y los demás movimientos de ese arrastre
     ya van directo a la parte entera (`sin_ventana`, que pasa de un resultado al siguiente). Soltar resuelve todo (sin
-    `previo`)."""
+    `previo`). `arrastrado` también puede ser un círculo cuyo radio se arrastra (REN-02): sin ventana."""
     err, sin_ventana, usada_parte_entera = 0.0, getattr(previo, "sin_ventana", False), False
     for g in grupos:
-        if arrastrado in g["p"]:
-            objetivo = boceto.coords(arrastrado)
+        if arrastrado in g["p"] or arrastrado in g["r"]:
+            es_punto = arrastrado in g["p"]
+            posicion = (lambda: boceto.coords(arrastrado)) if es_punto else (lambda: (boceto.radio(arrastrado),))
+            objetivo = posicion()
             intentos = [g]
-            if len(g["p"]) > UMBRAL_VENTANA and not sin_ventana:
+            if len(g["p"]) > UMBRAL_VENTANA and not sin_ventana and es_punto:
                 intentos.insert(0, _ventana(boceto, g, arrastrado, RADIO_VENTANA))
             quietos = _quietos(boceto, g, arrastrado)
             for sub in intentos:
@@ -1512,11 +1514,11 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
                 err = (_resolver_sub(boceto, valores, _congelar(sub, quietos), arrastrado, referencia) if quietos
                        else math.inf)
                 if (err >= TOLERANCIA_ACEPTA_ARRASTRE
-                        or math.dist(boceto.coords(arrastrado), objetivo) >= 10 * TOLERANCIA_ACEPTA_ARRASTRE):   # LM deja ~6 µm
+                        or math.dist(posicion(), objetivo) >= 10 * TOLERANCIA_ACEPTA_ARRASTRE):   # LM deja ~6 µm
                     _volver(boceto, antes)
                     err = _resolver_sub(boceto, valores, sub, arrastrado, referencia)
                 if sub is g or (err < TOLERANCIA_ACEPTA_ARRASTRE
-                                and (math.dist(boceto.coords(arrastrado), objetivo) < TOLERANCIA_ACEPTA_ARRASTRE
+                                and (math.dist(posicion(), objetivo) < TOLERANCIA_ACEPTA_ARRASTRE
                                      or not _la_parte_entera_lo_acerca(boceto, valores, g, arrastrado, objetivo))):
                     break
                 _volver(boceto, antes)
@@ -1624,6 +1626,8 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
         ij = list(sis.idx_p[arrastrado])
         pesos[ij] = _PESO_ARRASTRE
         ancla[ij] = sis.b.coords(arrastrado)     # la incógnita arranca donde está el punto arrastrado
+    elif arrastrado in sis.idx_r:                # REN-02: el radio arrastrado sigue al cursor; su «igual» lo acompaña
+        pesos[sis.idx_r[arrastrado]] = _PESO_ARRASTRE
     inicio = ancla.copy()
     if referencia is not None:                   # B-732: menor cambio desde el comienzo del arrastre, como Fusion
         propias = set(sis.idx_p.get(arrastrado, ()))     # fusionadas con el arrastrado: van al cursor

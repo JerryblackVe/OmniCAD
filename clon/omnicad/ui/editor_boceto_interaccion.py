@@ -51,7 +51,7 @@ from .editor_boceto_comun import (
     temas,
     texto_valor,
 )
-from ..restricciones.solver import _grupos, foto
+from ..restricciones.solver import _grupos, _volver, foto
 from .visor3d import ZOOM_MUESCA
 
 
@@ -530,6 +530,16 @@ class LienzoInteraccionMixin:
         if modo == "radio":
             cx, cy = self.b.coords(c.centro)
             ref = self._cambiar_radio(self.b, cid, max(math.hypot(cur[0] - cx, cur[1] - cy), 1e-3))
+            self._ultimo = cur
+            if self.resultado is not None:
+                # REN-02: solo la parte del círculo, como al arrastrar un punto (antes, el boceto entero en cada evento:
+                # 64 ms con 10 partes). El círculo va por su radio; el arco, por el extremo movido. Soltar resuelve todo.
+                desde = foto(self.b)
+                if self.resolver(arrastrado=cid if ref is None else ref, rapido=True).ok:
+                    return
+                _volver(self.b, desde)                # la caída arranca del radio del cursor, no del intento fallido
+            self.resolver(arrastrado=ref)             # la vía rápida no cumplió: el camino completo, sin aviso
+            return
         else:
             dx, dy = cur[0] - self._ultimo[0], cur[1] - self._ultimo[1]
             libres = [pid for pid in c.puntos() if pid not in fijos]
@@ -688,7 +698,12 @@ class LienzoInteraccionMixin:
             self.update()
             return
         excluir = self._arrastre if isinstance(self._arrastre, int) else None
-        self.cursor = self._ajustar(pos, excluir=excluir, base=self._base_inferencia())[1]
+        if isinstance(self._arrastre, tuple) and self._arrastre[2] == "radio":
+            # REN-02: el radio sigue al ratón sin ayudas de enganche (`_mover_curva` no las usa); armarlas rehacía su
+            # índice en cada evento (25 ms con 1000 curvas)
+            self.cursor, self.inf_actual, self.inferencia, self.inf_lista = self.a_mm(pos), None, None, []
+        else:
+            self.cursor = self._ajustar(pos, excluir=excluir, base=self._base_inferencia())[1]
         if (self._presion is not None and self.herramienta == "linea" and e.buttons() & Qt.LeftButton
                 and self.clics and self._presion[1] is not None and self._presion[1] == self.clics[-1][0]
                 and math.hypot(pos.x() - self._presion[0].x(), pos.y() - self._presion[0].y()) > 8):

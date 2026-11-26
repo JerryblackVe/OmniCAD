@@ -383,6 +383,10 @@ REN-13 toca también el proceso de cálculo: va después de REN-05. REN-09 y el 
 - El registro de uso nunca escribe `suspension_probable`, aunque el detector lo espera.
 - Borrar una entidad del boceto devuelve `False` aunque la borra (sin verificar qué significa).
 - `plan_fluidez.md` da F0 por hecho y `mejoras.md` deja FL-0 en Parcial; `ahora.md` trae el cupo del 20/11.
+- De REN-02: arrastrar una curva o una cota rehace el índice de enganches en cada evento (el radio ya no).
+- De REN-02: `_indice_clave` usa `id(resultado)`, que Python puede reusar (índice viejo); `cambiar_radio` no tiene
+  rama para elipse; al arrastrar un radio ya no se dibujan marcas de inferencia (nunca influyeron en el radio).
+- De REN-02: `boceto/medir.py` termina con «access violation» al cerrar, después de escribir sus datos.
 
 ## 8. Límites de esta auditoría
 
