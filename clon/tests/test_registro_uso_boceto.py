@@ -112,6 +112,7 @@ def test_boceto_solver_a_lo_sumo_cada_medio_segundo(ventana):
     assert sol and len(sol) <= 4                     # 5 cambios de ≥0,11 s: se fusiona al menos uno
     assert all(d["estado"] == "ok" for d in sol)
     assert "gdl" in sol[-1] and sol[-1]["gdl"] >= 0
+    assert sol[-1]["ms"] >= 0 and {"entidades", "restricciones", "grupos"} <= set(sol[-1])      # REN-01
 
 
 def test_boceto_cerrado_aceptado_o_cancelado(ventana):

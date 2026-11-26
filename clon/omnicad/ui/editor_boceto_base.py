@@ -220,11 +220,15 @@ class LienzoBaseMixin:
             self.mensaje.emit(f"Hay una cota o patrón con expresión inválida: {e}")
             valores = {}
         previo = self.resultado if rapido and arrastrado is not None else None
+        t0 = time.perf_counter()
         self.resultado = resolver(self.b, valores, arrastrado, previo, referencia=referencia)
+        ms = (time.perf_counter() - t0) * 1000
         r_uso = _ru.activo
         if r_uso is not None and time.monotonic() - getattr(self, "_uso_solver", 0.0) >= 0.5:
             self._uso_solver = time.monotonic()
-            r_uso.emitir("boceto_solver", {"estado": self.resultado.estado, "gdl": self.resultado.gdl})
+            r_uso.emitir("boceto_solver", {"estado": self.resultado.estado, "gdl": self.resultado.gdl, "ms": round(ms, 1),
+                                           "entidades": len(self.b.curvas), "restricciones": len(self.b.restricciones),
+                                           "grupos": self.resultado.grupos})
         self._cache_cortes = {}
         self._indice_inf = None
         if arrastrado is None:

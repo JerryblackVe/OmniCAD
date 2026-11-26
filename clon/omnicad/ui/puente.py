@@ -362,6 +362,8 @@ class PuenteAgentes(QObject):
         latido, dialogo = self._dialogo_codigo() if herramienta == "execute_code" else (None, None)
         self.sesion.latido = latido
         v.registro_uso.herramienta_api = herramienta
+        if modifica:                       # REN-01: mirar no hace «api» a la sesión; cambiar el modelo sí
+            v.registro_uso.marcar_api()
         try:
             respuesta = api.llamar(self.sesion, herramienta, args)
         finally:

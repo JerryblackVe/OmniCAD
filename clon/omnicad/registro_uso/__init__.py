@@ -5,6 +5,7 @@ import math
 import os
 import platform
 import re
+import sys
 import threading
 import time
 import uuid
@@ -177,7 +178,7 @@ def _privado(valor, clave="", nivel=0, identificadores=True, abiertos=(), detall
             return valor if detallado or _se_fija(valor) else {"longitud": len(valor)}
         return {"longitud": len(valor)}
     if isinstance(valor, dict):
-        if clave == "traza" or rama == "error.traza":
+        if clave in ("traza", "pila") or rama == "error.traza":     # `pila`: bloqueo_ui (REN-01), mismos tres campos
             return {k: valor[k] for k in ("archivo", "linea", "funcion") if k in valor}
         return {k: _privado(v, k, nivel + 1, identificadores and k != "valores", abiertos, detallado,
                             f"{rama}.{k}" if nivel == 0 else (f"{rama}.{k}" if isinstance(v, dict) else rama), libres)
@@ -186,6 +187,11 @@ def _privado(valor, clave="", nivel=0, identificadores=True, abiertos=(), detall
         return [_privado(v, clave, nivel + 1, identificadores, abiertos, detallado, rama, libres)
                 for v in valor[:64]]
     return None
+
+
+def _es_prueba():
+    """Pytest, la prueba de humo o las piezas de ventana: la sesión no es de una persona ni de un agente real."""
+    return "pytest" in sys.modules or "--prueba-humo" in sys.argv or bool(os.environ.get("OMNICAD_PRUEBA_VENTANA"))
 
 
 class Registro:
@@ -220,7 +226,9 @@ class Registro:
         self.carpeta.mkdir(parents=True, exist_ok=True, mode=0o700)
         podar(sesion_id=self.id)                            # arranque: se borra lo viejo antes de escribir
         self.hilo = threading.Thread(target=self._escribir, name="registro_uso", daemon=True)
-        self.emitir("sesion_inicio", {"version": VERSION, "so": platform.system(), **(datos or {})}, cabecera=True)
+        origen = "prueba" if _es_prueba() else (datos or {}).get("origen", "api")      # REN-01: persona, api o prueba
+        self.emitir("sesion_inicio", {"version": VERSION, "so": platform.system(), **(datos or {}), "origen": origen},
+                    cabecera=True)
         self.hilo.start()
 
     def disco_bajo(self):
