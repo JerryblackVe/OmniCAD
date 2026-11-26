@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-26 · Auditoría de rendimiento (rama `item/plan-rendimiento`, sin código).** Medido en la PC sobre 03d9e5e1; plan REN-01…27 en `docs/auditorias/rendimiento_2026-11-26.md`; crudo en `evidencias/rendimiento_2026-11-26/`. Falta: dar ID a los REN y a § 7, y commitear.
 - **2026-11-26 · AG-22 cerrada; main = eec62a87.** Lotes de ChatGPT verificados (Sol, suite con 3 rojos arreglados, prueba en ventana: ⋮, Alinear, Chaflán, 1024 px). Quedan B-774 y P-132 a ojo (AG-23). Rama pasada a main sin merge.
 - **2026-11-26 · ROJOS3 (B-864).** `test_b_641_repro` saca `offscreen` del entorno del hijo (sin OpenGL en Windows) y pone `OMNICAD_PRUEBA_VENTANA=minimizada`; B-641 ya no se reproduce: sin xfail. 1 passed (23 s), también con offscreen.
 - **2026-11-26 · ROJOS3 (B-272).** `suite_pc.py`: `test_motor.py` corre en lote propio (`SOLOS`, `armar_lotes` + `tests/test_suite_pc_lotes.py`). Causa: tope de memoria de `turno.py`. `test_motor.py` 14 passed. Fila nueva B-865 (tests_afectados).
@@ -309,6 +310,8 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-11-26] Una causa de lentitud leída en el código no vale hasta medirla: de 9 causas del arrastre del boceto, 6 pesaron menos del 3 % y la real (repintado) no era la sospechada. · Evidencia: `evidencias/rendimiento_2026-11-26/boceto/RESUMEN.md`.
+- [2026-11-26] cProfile no reparte bien el tiempo de un generador: si el tiempo propio supera al acumulado (`geometria._explorar`, 2,89 s contra 0,02 s), el dato no sirve; usar relojes propios. · Evidencia: `evidencias/rendimiento_2026-11-26/solido/placa500_callers.txt`.
 - [2026-11-26] Antes de escribir "no termina", medir con un tope largo: el análisis de la cadena de la rosca terminaba en 34 s contra un plazo de 30 s. · Evidencia: medición del 26/11, 2 corridas; `tests/test_b341_engrosar_filete.py` (lento).
 - [2026-11-26] En Windows `offscreen` no da OpenGL y un hijo hereda el `QT_QPA_PLATFORM` de `conftest.py`: sacalo del entorno del hijo. · Evidencia: `tests/test_b_641_repro.py` (1 passed con y sin offscreen).
 - [2026-11-26] El tope de memoria de `turno.py` lo comparten todos los procesos: un hijo que lanza la app entera muere en silencio dentro de un lote. · Evidencia: B-272, 10 archivos del lote 27: tope 3000 MB falla, tope 0 da 239 passed; `scripts/suite_pc.py` SOLOS.

@@ -164,6 +164,7 @@ Brechas de programas que se usan solo de inspiración, hoy en `docs/referencia/`
 | [auditorias/informe_tortura_2026-10-17.md](auditorias/informe_tortura_2026-10-17.md) | Prueba de tortura del reductor y bugs T-01 a T-18 |
 | [auditorias/asas_2026-11-01.md](auditorias/asas_2026-11-01.md) | Asas de 35 comandos en 4 vistas, antes y después: largo visible de las flechas y cajas de valor sobre las asas; Análisis de sección con la tríada |
 | [auditorias/construir_2026-11-01.md](auditorias/construir_2026-11-01.md) | Las 20 herramientas de CONSTRUIR en la ventana, antes y después, contra las capturas de Fusion |
+| [auditorias/rendimiento_2026-11-26.md](auditorias/rendimiento_2026-11-26.md) | Auditoría de rendimiento medida en la PC (uso real, bancos, boceto, previa, mallado, booleanas, abrir) y plan P0/P1/P2 con ítems REN-01 a REN-27; continúa a `plan_fluidez.md` |
 | [auditorias/prueba_nocturna_2026-10-31.md](auditorias/prueba_nocturna_2026-10-31.md) | Todo lo que falta probar sobre el código final y en qué orden correrlo de noche (se borra a medida que queda verde). Script: `scripts/cierre_completo.sh` |
 | [comparacion_motores.md](comparacion_motores.md) | OpenCascade contra OmniKernel. **Generado**: `scripts/comparar_motores.py` |
 | [inventario_motor.md](inventario_motor.md) | Funciones del núcleo por motor. **Generado**: `scripts/estado_motor.py` |
