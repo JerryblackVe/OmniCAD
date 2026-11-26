@@ -159,7 +159,8 @@ def set_usage_logging(sesion, enabled: bool | None = None, detailed: bool | None
 
 
 @herramienta("get_usage_log", "avanzado", "Lee eventos recientes del registro LOCAL de uso. En vivo lee la sesión "
-             "abierta (los JSONL se escriben con flush). Usá since para traer solo lo nuevo.")
+             "abierta (los JSONL se escriben con flush). Usá since para traer solo lo nuevo. bloqueo_ui trae `pila` (quién "
+             "congeló la ventana), boceto_solver trae ms, entidades, restricciones y grupos, y sesion_inicio trae origen y origen_cambio dice si un agente empezó a modificar el modelo a mitad de la sesión.")
 def get_usage_log(sesion, since: int = 0, kinds: list[str] | None = None, limit: int = 200,
                   session: str | None = None):
     """
@@ -182,7 +183,8 @@ def get_usage_log(sesion, since: int = 0, kinds: list[str] | None = None, limit:
 
 
 @herramienta("get_usage_summary", "avanzado", "Resume la sesión local: tiempo por comando, top 10 de operaciones "
-             "lentas, cantidad de errores y hallazgos del detector. No envía nada.")
+             "lentas, cantidad de errores y hallazgos del detector, el origen de la sesión (persona, api o prueba), los "
+             "bloqueos de la interfaz con sus culpables y el tiempo del solver de bocetos. No envía nada.")
 def get_usage_summary(sesion, session: str | None = None, thresholds: dict[str, float] | None = None):
     """
     session: id de sesión; vacío = la última.

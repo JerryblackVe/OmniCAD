@@ -175,6 +175,7 @@ def resumir(eventos, hallazgos=None, umbrales=None):
     """Tiempo por comando, top 10 de operaciones lentas, cantidad de errores y hallazgos."""
     comandos = {}
     operaciones, errores, recalculos, selecciones = [], 0, [], []
+    origen, bloqueos, culpables, solver_ms = None, [], {}, []
     fin = 0.0
     for evento in eventos:
         tipo, d = evento.get("tipo"), _datos(evento)
@@ -203,12 +204,26 @@ def resumir(eventos, hallazgos=None, umbrales=None):
             errores += 1
         elif tipo == "recalculo":
             recalculos.append(round(float(d.get("duracion_ms") or 0), 1))
+        elif tipo in ("sesion_inicio", "origen_cambio"):       # el último manda: un agente puede conectarse después
+            origen = d.get("origen")
+        elif tipo == "bloqueo_ui" and not d.get("suspension_probable"):      # REN-01: quién congela la ventana
+            bloqueos.append(bool(d.get("comando") or d.get("accion") or d.get("pila")))
+            pila = d.get("pila")
+            if isinstance(pila, list) and pila and isinstance(pila[0], dict):
+                clave = f"{pila[0].get('archivo')}:{pila[0].get('funcion')}"
+                culpables[clave] = culpables.get(clave, 0) + 1
+        elif tipo == "boceto_solver" and "ms" in d:
+            solver_ms.append(float(d["ms"]))
         elif tipo == "seleccion":
             selecciones.append(float(d.get("duracion_ms") or 0))
     for c in comandos.values():
         c["tiempo_s"] = round(c["tiempo_s"], 2)
     hallazgos = analizar(eventos, umbrales) if hallazgos is None else hallazgos
-    return {"duracion_s": round(fin, 3), "eventos": len(eventos), "comandos": comandos,
+    return {"duracion_s": round(fin, 3), "eventos": len(eventos), "origen": origen, "comandos": comandos,
+            "bloqueos_ui": {"cantidad": len(bloqueos), "con_causa": sum(bloqueos),
+                            "culpables": sorted(culpables.items(), key=lambda kv: -kv[1])[:5]},
+            "boceto_solver": {"cantidad": len(solver_ms), "ms_max": max(solver_ms, default=None),
+                              "ms_promedio": round(sum(solver_ms) / len(solver_ms), 1) if solver_ms else None},
             "operaciones_lentas": sorted(operaciones, key=lambda o: o["duracion_ms"], reverse=True)[:10],
             "errores": errores, "recalculos": {"cantidad": len(recalculos), "total_ms": round(sum(recalculos), 1)},
             "picking_ms_promedio": round(sum(selecciones) / len(selecciones), 2) if selecciones else None,

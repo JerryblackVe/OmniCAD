@@ -1,5 +1,7 @@
 """Instrumentación compartida: sin Qt y sin alterar resultados ni excepciones."""
 import inspect
+import os
+import sys
 import time
 import traceback
 from functools import wraps
@@ -22,6 +24,20 @@ def _traza(excepcion):
             continue
         marcos.append({"archivo": relativa.as_posix(), "linea": marco.lineno, "funcion": marco.name})
     return marcos[-15:]
+
+
+def pila_de(ident, maximo=8):
+    """REN-01: la pila viva del hilo `ident`, de adentro hacia afuera: hasta `maximo` cuadros de omnicad/ con solo
+    archivo relativo a la raíz del repo, línea y nombre de función (nunca rutas de la PC ni datos del documento)."""
+    prefijo = os.path.normcase(str(_RAIZ_PROYECTO) + os.sep)
+    cuadros, marco = [], sys._current_frames().get(ident)
+    while marco is not None and len(cuadros) < maximo:
+        archivo = marco.f_code.co_filename
+        if os.path.normcase(archivo).startswith(prefijo + "omnicad"):
+            cuadros.append({"archivo": archivo[len(prefijo):].replace("\\", "/"), "linea": marco.f_lineno,
+                            "funcion": marco.f_code.co_name})
+        marco = marco.f_back
+    return cuadros
 
 
 def calculo(funcion):

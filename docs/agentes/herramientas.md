@@ -6431,7 +6431,7 @@ Cualquier operación, receta, código y guía.
 | [`get_usage_settings`](#get_usage_settings) | no | Devuelve todas las opciones del registro LOCAL (valores actuales, rango y valor de fábrica) y su estado: espacio usado, sesiones, carpeta y si está pausado por poco disco. |
 | [`set_usage_logging`](#set_usage_logging) | no | Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes, modo detallado). |
 | [`get_usage_log`](#get_usage_log) | no | Lee eventos recientes del registro LOCAL de uso. |
-| [`get_usage_summary`](#get_usage_summary) | no | Resume la sesión local: tiempo por comando, top 10 de operaciones lentas, cantidad de errores y hallazgos del detector. |
+| [`get_usage_summary`](#get_usage_summary) | no | Resume la sesión local: tiempo por comando, top 10 de operaciones lentas, cantidad de errores y hallazgos del detector, el origen de la sesión (persona, api o prueba), los bloqueos de la interfaz con sus culpables y el tiempo del solver de bocetos. |
 | [`mark_usage_event`](#mark_usage_event) | no | Agrega un marcador al registro local desde la IA. La etiqueta se guarda solo como slug corto (letras, números, punto, guion y guion bajo). |
 | [`build_usage_report`](#build_usage_report) | no | Arma un informe Markdown de una sesión del registro local en su carpeta: resumen, hallazgos, línea de tiempo y filas sugeridas. |
 
@@ -6548,7 +6548,7 @@ Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes
 
 ### `get_usage_log`
 
-Lee eventos recientes del registro LOCAL de uso. En vivo lee la sesión abierta (los JSONL se escriben con flush). Usá since para traer solo lo nuevo.
+Lee eventos recientes del registro LOCAL de uso. En vivo lee la sesión abierta (los JSONL se escriben con flush). Usá since para traer solo lo nuevo. bloqueo_ui trae `pila` (quién congeló la ventana), boceto_solver trae ms, entidades, restricciones y grupos, y sesion_inicio trae origen y origen_cambio dice si un agente empezó a modificar el modelo a mitad de la sesión.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6560,7 +6560,7 @@ Lee eventos recientes del registro LOCAL de uso. En vivo lee la sesión abierta 
 
 ### `get_usage_summary`
 
-Resume la sesión local: tiempo por comando, top 10 de operaciones lentas, cantidad de errores y hallazgos del detector. No envía nada.
+Resume la sesión local: tiempo por comando, top 10 de operaciones lentas, cantidad de errores y hallazgos del detector, el origen de la sesión (persona, api o prueba), los bloqueos de la interfaz con sus culpables y el tiempo del solver de bocetos. No envía nada.
 
 - Modifica el documento: no.
 - Parámetros:

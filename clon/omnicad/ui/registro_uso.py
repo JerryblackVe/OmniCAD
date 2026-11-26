@@ -1,6 +1,7 @@
 """Adaptador Qt: ganchos reversibles, vigilante y muestras únicamente al estar activo."""
 import platform
 import sys
+import threading
 import time
 from collections import deque
 
@@ -14,7 +15,7 @@ from shiboken6 import isValid
 from .. import VERSION
 from .. import registro_uso as registro
 from ..registro_uso.sistema import ram_total
-from ..registro_uso.ganchos import error
+from ..registro_uso.ganchos import error, pila_de
 from .iconos import icono
 
 
@@ -49,6 +50,9 @@ class RegistroVentana(QObject):
         self._anterior_excepcion = None
         self._anterior_qt = None
         self._barra = None
+        self._parar_vigia = self._hilo_vigia = None
+        self._origen_api = False
+        self._pila_vigia = None          # (instante del último latido, pila del hilo de la ventana, segundos que llevaba congelada al tomarla)
         self.reloj = QTimer(self, interval=50)
         self.reloj.timeout.connect(self._latido)
         self.indicador = QLabel("● REG", objectName="indicador_registro_uso")
@@ -103,6 +107,7 @@ class RegistroVentana(QObject):
     def configurar(self, encendido):
         v = self.ventana
         datos = {"proyecto": getattr(v, "_proyecto_registro", None) or v.doc.ruta or v.doc.nombre,
+                 "origen": "api" if getattr(self, "herramienta_api", "") else "persona",   # REN-01
                  "ventana": [v.width(), v.height()],
                  "ram_total": ram_total() if encendido and registro.activo is None else None,
                  "gpu": getattr(v.visor, "info_gl", "no disponible"),
@@ -138,9 +143,30 @@ class RegistroVentana(QObject):
         self._cpu_ultimo = time.process_time()
         self._rss, self._pausado = None, False
         self._duda = None
+        self._origen_api = bool(getattr(self, "herramienta_api", ""))      # ya nació como «api»: sin aviso de cambio
+        self._parar_vigia = threading.Event()          # uno por encendido: el hilo de antes termina con el suyo
+        self._pila_vigia = None
+        # El hilo de Qt, no el que llamó: `set_usage_logging` puede llegar desde el puente en otro hilo.
+        self._hilo_vigia = threading.Thread(target=self._vigia, args=(self._parar_vigia, self._hilo_qt()),
+                                            name="registro_uso_vigia", daemon=True)
+        self._hilo_vigia.start()
         self.reloj.start()
 
+    @staticmethod
+    def _hilo_qt():
+        """El hilo de la interfaz de Qt es el principal de Python (la app y las pruebas crean ahí la QApplication)."""
+        return threading.main_thread().ident
+
+    def marcar_api(self):
+        """REN-01: un agente usa la ventana por el puente; si el registro nació como «persona», lo deja dicho."""
+        r = registro.activo
+        if r is not None and not self._origen_api and not registro._es_prueba():
+            self._origen_api = True
+            r.emitir("origen_cambio", {"origen": "api"})
+
     def _detener(self):
+        if self._parar_vigia is not None:
+            self._parar_vigia.set()
         self.reloj.stop()
         if self._barra is not None and isValid(self._barra):
             self._barra.removeWidget(self.indicador)
@@ -218,6 +244,17 @@ class RegistroVentana(QObject):
                 r.emitir("menu_item", {"accion": clave, "etiqueta": a.text().replace("&", "")[:64]})
         return False
 
+    def _vigia(self, parar, hilo_ventana):
+        """REN-01: el latido es del propio hilo de la ventana y no puede mirarse mientras ella está congelada. Este hilo
+        sí: si pasa el umbral sin latido, toma UNA vez la pila de la ventana y el latido siguiente la agrega al evento."""
+        limite = 0.05 + UMBRAL_BLOQUEO_MS / 1000        # el intervalo del latido más lo que se llama bloqueo
+        while not parar.wait(0.025):
+            ultimo = self._ultimo
+            ahora = time.perf_counter()
+            if ahora - ultimo > limite and (self._pila_vigia or (None,))[0] != ultimo:
+                # shortcut: si un cálculo de OCP retiene el GIL, este hilo corre tarde; `pila_en_ms` lo deja a la vista
+                self._pila_vigia = (ultimo, pila_de(hilo_ventana), ahora - ultimo)
+
     def _latido(self):
         r = registro.activo
         if r is None:
@@ -241,6 +278,7 @@ class RegistroVentana(QObject):
         if not herramienta and terminada is not None and terminada[1] > self._ultimo:
             herramienta = terminada[0]
         self.api_terminada = None  # El temporizador puede volver recién después del finally del puente.
+        previo, vigia = self._ultimo, getattr(self, "_pila_vigia", None)
         demora, self._ultimo = (ahora - self._ultimo - 0.05) * 1000, ahora
         comando = self._comando()
         cpu = time.process_time()
@@ -253,6 +291,8 @@ class RegistroVentana(QObject):
             hace = ahora - demora / 1000 - getattr(self, "_t_accion", ahora)
             if not herramienta and accion and hace > 1.0:
                 datos.update(accion="", despues_de=accion, hace_s=round(hace))
+            if vigia and vigia[0] == previo and vigia[1]:
+                datos["pila"], datos["pila_en_ms"] = vigia[1], round(vigia[2] * 1000)
             modal = QApplication.activeModalWidget()
             if modal is not None:
                 datos["dialogo"] = type(modal).__name__          # un diálogo propio abierto: la espera puede ser de la persona

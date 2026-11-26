@@ -72,6 +72,7 @@ class ResultadoSolver:
         self.mensaje = mensaje
         # Entidades que ya no se pueden mover (Fusion las dibuja en negro/blanco; las libres, en azul).
         self.determinadas = frozenset(determinadas)
+        self.grupos = 0                 # partes independientes que entraron al resolver (REN-01, solo para el registro)
         self.sin_ventana = False        # un arrastre dejó de usar la ventana local (ver `_resolver_arrastre`)
 
     @property
@@ -1267,8 +1268,14 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
     así un dibujo importado de miles de curvas no arma un sistema gigante (antes, 30 000 incógnitas pedían
     una matriz de 6,7 GB y fallaba).
     """
-    valores = valores_cotas or {}
     grupos = _grupos(boceto)
+    r = _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos)
+    r.grupos = len(grupos)           # REN-01: el registro de uso anota cuántas partes independientes se resolvieron
+    return r
+
+
+def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos):
+    valores = valores_cotas or {}
     if previo is not None and arrastrado is not None:
         return _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia)
     fijos = _fijos(boceto)
