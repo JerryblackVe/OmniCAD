@@ -74,6 +74,7 @@ class ResultadoSolver:
         self.determinadas = frozenset(determinadas)
         self.grupos = 0                 # partes independientes que entraron al resolver (REN-01, solo para el registro)
         self.sin_ventana = False        # un arrastre dejó de usar la ventana local (ver `_resolver_arrastre`)
+        self.por_grupo = {}             # REN-03: {firma de una parte resuelta: (gdl, error, libres_p, libres_r)}
 
     @property
     def ok(self):
@@ -1255,10 +1256,12 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
 
     valores_cotas: {id_cota: valor} en mm o grados (ya evaluados desde sus expresiones).
     arrastrado: id de un punto que el usuario está moviendo; se intenta respetar su posición.
-    previo: resultado del último `resolver` completo, para un evento de arrastre del ratón: se resuelve solo la
+    previo: resultado del último `resolver`. Con `arrastrado` (un evento de arrastre del ratón): se resuelve solo la
         parte que contiene a `arrastrado` (las otras ya estaban resueltas y no cambian) y se conservan los grados de
-        libertad y las entidades determinadas de `previo` (arrastrar no cambia las restricciones). Al soltar, el
-        editor vuelve a resolver todo sin `previo`.
+        libertad y las entidades determinadas de `previo` (arrastrar no cambia las restricciones). Sin `arrastrado`
+        (REN-03): se resuelve todo, pero una parte idéntica a una ya resuelta en `previo` (misma `_firma`: mismas
+        incógnitas con los mismos valores, fijos, curvas, restricciones y cotas con su valor) reusa su resultado sin
+        volver a resolverla. Una parte que cambió, se partió o se unió tiene otra firma: se resuelve.
     menor_cambio: la primera corrida usa `_PESO_MENOR_CAMBIO` (B-466; solo `acomodar_tangente`).
     referencia: `foto` del boceto al empezar a arrastrar un punto (con `previo`): el menor cambio se mide desde ahí y
         no desde el evento anterior, como Fusion (B-732: un círculo que se achicó para dejar pasar el punto vuelve a
@@ -1283,7 +1286,16 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
     sueltos_p, sueltos_r = _sueltas(boceto, grupos, fijos)
     libres_p, libres_r = set(sueltos_p), set(sueltos_r)
     gdl, err_max, inconsistente, invertidas = 2 * len(sueltos_p) + len(sueltos_r), 0.0, False, []
+    hechos = getattr(previo, "por_grupo", None) or {}
+    por_grupo = {}
     for g in grupos:
+        firma = _firma_segura(boceto, g, valores, fijos) if hechos else None
+        if firma in hechos:          # REN-03: la parte no cambió desde que se resolvió: su resultado sigue valiendo
+            g_gdl, g_err, lp, lr = por_grupo[firma] = hechos[firma]
+            gdl, err_max = gdl + g_gdl, max(err_max, g_err)
+            libres_p |= lp
+            libres_r |= lr
+            continue
         sis = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos)
         x, err, J, rango = _resolver_grupo(sis, arrastrado, menor_cambio=menor_cambio)
         for _ in range(3):      # B-658: un residuo apenas sobre TOLERANCIA (Curvatura, diferencias finitas) se afina desde ahí
@@ -1295,15 +1307,21 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             if x2 is None or err2 >= err:
                 break
             sis, x, err, J, rango = otro, x2, err2, J2, rango2
+        inv = []
         if x is not None:
             sis.escribir(x)   # también si es inconsistente: queda la mejor aproximación (el editor puede deshacer)
-            invertidas += [cid for cid, i in sis.idx_r.items() if x[i] < 0]
+            inv = [cid for cid, i in sis.idx_r.items() if x[i] < 0]
+            invertidas += inv
         gdl += len(sis.x0) - rango
         err_max = max(err_max, err)
         inconsistente = inconsistente or err >= TOLERANCIA
         lp, lr = _libres(sis, J, rango)
         libres_p |= lp
         libres_r |= lr
+        if arrastrado is None and err < TOLERANCIA and not inv:     # con `arrastrado` las copias de patrón cambian
+            firma = _firma_segura(boceto, g, valores, fijos)
+            if firma is not None:
+                por_grupo[firma] = (len(sis.x0) - rango, err, frozenset(lp), frozenset(lr))
     determinadas = _determinadas(boceto, libres_p, libres_r)
     if inconsistente:
         return ResultadoSolver("inconsistente", gdl, err_max, "Revisá las últimas restricciones o cotas.", determinadas)
@@ -1320,15 +1338,37 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
                                f"Para cumplirse, la geometría colapsa (largo o radio cero): {colapsadas}.")
     from .boceto_desfase import refinar_desfases
     refinar_desfases(boceto)    # B-711: rehace la copia de un desfase de spline que se alejó (ya queda exacta y atada)
-    return ResultadoSolver("ok", gdl, err_max, determinadas=determinadas)
+    r = ResultadoSolver("ok", gdl, err_max, determinadas=determinadas)
+    r.por_grupo = por_grupo     # solo de un resultado bien: uno en conflicto se vuelve a resolver entero
+    return r
 
 
-def acomodar_tangente(boceto, entidades, valores_cotas=None):
+def _firma(b, g, valores, fijos):
+    """REN-03: todo lo que entra a resolver la parte `g` (`_Sistema` con ese grupo), como texto: sus incógnitas con su
+    valor exacto, cuáles están fijas, las curvas que nombran sus vínculos, sus restricciones y sus cotas con el valor
+    evaluado. Misma firma, mismo problema: si ya se resolvió, su resultado vale (y cualquier cambio da otra firma)."""
+    curvas = {c.id for c in g["curvas"]} | g["r"]
+    for v in g["restricciones"] + g["cotas"]:
+        curvas.update(e for e in v.entidades if e in b.curvas)
+    return repr(([(p, b.puntos[p].x, b.puntos[p].y, p in fijos[0]) for p in sorted(g["p"])],
+                 [(b.curvas[c].a_dict(), c in fijos[1]) for c in sorted(curvas, key=str)],
+                 [r.a_dict() for r in g["restricciones"]], [(k.a_dict(), valores.get(k.id)) for k in g["cotas"]]))
+
+
+def _firma_segura(b, g, valores, fijos):
+    """`_firma`, o None si falla: la vía rápida cae sola al camino normal (esa parte se resuelve, sin error)."""
+    try:
+        return _firma(b, g, valores, fijos)
+    except Exception:
+        return None
+
+
+def acomodar_tangente(boceto, entidades, valores_cotas=None, previo=None):
     """Después de agregar una tangente (o una curvatura, B-466) con el comando: la cumple sin mover el primer arco o
     círculo (o la línea si no hay ninguno, B-487) y sin cambiar ningún radio de arco, ni el radio o el largo de las
     curvas de la tangente (`boceto3d.acomodar_tangente` en 3D, BOC-83). Si no, el solver reparte el salto entre los puntos sueltos del arco y
     su radio cambia. Si la otra curva no puede moverse, se mueve el arco entero; si tampoco, queda el reparto del
-    solver. Las recetas guardadas no pasan por acá."""
+    solver. Las recetas guardadas no pasan por acá. `previo`: ver `resolver` (REN-03)."""
     # B-487: sin arco ni círculo (línea–spline), queda quieta la línea: Fusion ajusta la spline.
     quieta = ([e for e in entidades if boceto.tipo_de(e) in CIRCULARES]
               or [e for e in entidades if boceto.tipo_de(e) == "linea"])[:1]
@@ -1343,7 +1383,7 @@ def acomodar_tangente(boceto, entidades, valores_cotas=None):
                 valores[prueba.agregar_cota(tipo, [cid], "0")] = boceto.medir_cota(tipo, [cid])
             if escala is not None and not _semilla_curvatura(prueba, entidades, escala):
                 break
-            if resolver(prueba, valores, menor_cambio=True).ok:
+            if resolver(prueba, valores, previo=previo, menor_cambio=True).ok:
                 boceto.puntos, boceto.curvas = prueba.puntos, prueba.curvas
                 return
 
@@ -1376,13 +1416,13 @@ def _semilla_curvatura(b, entidades, escala):
     return True
 
 
-def acomodar_segunda(boceto, quieta, valores_cotas=None):
+def acomodar_segunda(boceto, quieta, valores_cotas=None, previo=None):
     """B-657: después de agregar Concéntrica, Punto medio o Igual con el comando: la cumple sin mover la primera figura
     elegida (`quieta`), así se mueve o cambia la segunda, como Fusion. Si la primera no puede quedar quieta, queda el
-    reparto del solver."""
+    reparto del solver. `previo`: ver `resolver` (REN-03)."""
     prueba = boceto.copia()
     prueba.agregar_restriccion("fijo", [quieta])
-    if resolver(prueba, valores_cotas or {}, menor_cambio=True).ok:
+    if resolver(prueba, valores_cotas or {}, previo=previo, menor_cambio=True).ok:
         boceto.puntos, boceto.curvas = prueba.puntos, prueba.curvas
 
 
@@ -1529,6 +1569,7 @@ def _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia=N
     else:
         r = ResultadoSolver("ok", previo.gdl, err, determinadas=previo.determinadas)
     r.sin_ventana = sin_ventana or (usada_parte_entera and err < TOLERANCIA_ACEPTA_ARRASTRE)   # solo si la parte entera cumplió
+    r.por_grupo = getattr(previo, "por_grupo", {})  # REN-03: la parte arrastrada ya tiene otra firma; soltar resuelve solo esa
     return r
 
 
@@ -1873,14 +1914,20 @@ def _curvas_colapsadas(boceto, minimo=1e-6):
     return ", ".join(salida)
 
 
-def grados_de_libertad(boceto, valores_cotas=None):
-    """GDL sin mover la geometría (para mostrar el estado)."""
+def grados_de_libertad(boceto, valores_cotas=None, previo=None):
+    """GDL sin mover la geometría (para mostrar el estado). `previo`: como en `resolver` sin arrastrar (REN-03), las
+    partes que no cambiaron desde ese resultado usan sus GDL."""
     valores = valores_cotas or {}
     grupos = _grupos(boceto)
     fijos = _fijos(boceto)
     sueltos_p, sueltos_r = _sueltas(boceto, grupos, fijos)
     gdl = 2 * len(sueltos_p) + len(sueltos_r)
+    hechos = getattr(previo, "por_grupo", None) or {}
     for g in grupos:
+        hecho = hechos.get(_firma_segura(boceto, g, valores, fijos)) if hechos else None
+        if hecho is not None:
+            gdl += hecho[0]
+            continue
         sis = _Sistema(boceto, valores, g, derivar=True, fijos=fijos)
         if len(sis.x0) == 0:
             continue

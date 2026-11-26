@@ -968,8 +968,8 @@ class LienzoCotasMixin:
         """Criterio de la API (BOC-1): la cota driving `cid` debe bajar los GDL sin dejar el boceto en conflicto."""
         valores, sin = self.valores_cotas(), self.b.copia()
         del sin.cotas[cid]
-        con = resolver(self.b.copia(), valores)
-        return not con.ok or con.gdl >= resolver(sin, valores).gdl
+        con = resolver(self.b.copia(), valores, previo=self.resultado)
+        return not con.ok or con.gdl >= resolver(sin, valores, previo=self.resultado).gdl
 
     def alternar_referencia(self, cid):
         """Cota de referencia (driven) ↔ driving, con Mayús + doble clic (BOC-3 la suma al menú de la cota).

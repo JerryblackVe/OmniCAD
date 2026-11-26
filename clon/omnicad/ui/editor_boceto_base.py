@@ -212,14 +212,15 @@ class LienzoBaseMixin:
 
     def resolver(self, arrastrado=None, rapido=False, referencia=None):
         """`rapido` (arrastrar un punto): solo se resuelve la parte de ese punto y sin recontar grados de libertad;
-        al soltar se resuelve todo. `referencia`: ver `solver.resolver` (B-732)."""
+        al soltar se resuelve todo (REN-03: las partes que no cambiaron reusan el resultado anterior). `referencia`:
+        ver `solver.resolver` (B-732)."""
         try:
             self.b.evaluar_patrones(self.evaluar)
             valores = self.valores_cotas()
         except (ErrorExpresion, ErrorBoceto) as e:
             self.mensaje.emit(f"Hay una cota o patrón con expresión inválida: {e}")
             valores = {}
-        previo = self.resultado if rapido and arrastrado is not None else None
+        previo = self.resultado if rapido or arrastrado is None else None
         t0 = time.perf_counter()
         self.resultado = resolver(self.b, valores, arrastrado, previo, referencia=referencia)
         ms = (time.perf_counter() - t0) * 1000

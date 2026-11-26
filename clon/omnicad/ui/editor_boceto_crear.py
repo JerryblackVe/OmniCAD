@@ -208,7 +208,7 @@ class LienzoCrearMixin:
                 self.b.agregar_restriccion(tipo, [entidad, objetivos[0]] if objetivos else [entidad])
                 for adicional, destino in objetivos[1:]:
                     self.b.agregar_restriccion(adicional, [pid, destino])
-            if not resolver(self.b.copia(), self.valores_cotas()).ok:
+            if not resolver(self.b.copia(), self.valores_cotas(), previo=self.resultado).ok:
                 raise ErrorBoceto("Conflicto con las restricciones existentes.")
         except ErrorBoceto:
             self._restaurar(antes)
@@ -246,7 +246,7 @@ class LienzoCrearMixin:
             antes = self.b.a_dict()
             try:
                 self.b.agregar_restriccion(tipo, [pid, objetivo])
-                if not resolver(self.b.copia(), self.valores_cotas()).ok:
+                if not resolver(self.b.copia(), self.valores_cotas(), previo=self.resultado).ok:
                     raise ErrorBoceto("Conflicto con las restricciones existentes.")
             except ErrorBoceto:
                 self._restaurar(antes)

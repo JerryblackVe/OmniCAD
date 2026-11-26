@@ -387,6 +387,10 @@ REN-13 toca también el proceso de cálculo: va después de REN-05. REN-09 y el 
 - De REN-02: `_indice_clave` usa `id(resultado)`, que Python puede reusar (índice viejo); `cambiar_radio` no tiene
   rama para elipse; al arrastrar un radio ya no se dibujan marcas de inferencia (nunca influyeron en el radio).
 - De REN-02: `boceto/medir.py` termina con «access violation» al cerrar, después de escribir sus datos.
+- De REN-03: al empezar a arrastrar una curva, `editor_boceto_interaccion.py:505` resuelve todas las partes; un
+  arrastre sin `rapido` (`:541`, `:560`) no guarda `por_grupo` y al soltar se resuelve todo.
+- De REN-03: la firma de una parte de 1500 líneas tarda ~6 ms y pesa ~370 KB (medido por el revisor): un boceto de
+  una sola parte la paga sin ganar nada. El total por edición sigue en 100–200 ms por `Lienzo.paintEvent` (REN-09).
 
 ## 8. Límites de esta auditoría
 

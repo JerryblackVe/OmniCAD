@@ -55,7 +55,7 @@ class LienzoRestriccionesMixin:
             try:
                 copia.reemplazar_restriccion(rid, tipo)
                 valores = self.valores_cotas()
-                sobra = resolver(copia, valores).ok and not restriccion_quita_grados(copia, rid, valores)
+                sobra = resolver(copia, valores, previo=self.resultado).ok and not restriccion_quita_grados(copia, rid, valores)
             except ErrorBoceto:
                 sobra = False                                # no aplica: lo dice `aplicar_cambio`
             if sobra:
@@ -67,9 +67,9 @@ class LienzoRestriccionesMixin:
                 self.b.girar_a_perpendicular(*r.entidades)       # B-586: sin esto el solver deformaba la spline
             self.b.reemplazar_restriccion(rid, tipo)
             if tipo == "tangente":
-                acomodar_tangente(self.b, r.entidades, self._valores_para_diagnostico())
+                acomodar_tangente(self.b, r.entidades, self._valores_para_diagnostico(), self.resultado)
             elif tipo in ("concentrica", "punto_medio", "igual"):
-                acomodar_segunda(self.b, r.entidades[0], self._valores_para_diagnostico())     # B-663: la primera queda quieta
+                acomodar_segunda(self.b, r.entidades[0], self._valores_para_diagnostico(), self.resultado)     # B-663: la primera queda quieta
         if not self.aplicar_cambio(cambiar):
             return False
         self.mensaje.emit(f"Restricción cambiada: {antes} → {TIPOS_RESTRICCION[tipo].lower()}.")
@@ -145,7 +145,7 @@ class LienzoRestriccionesMixin:
                 ents = [k for k, _ in cadena]
         pedidos = [(tipo, ents)] if grupos is None else list(zip(tipos, grupos, strict=True))
         # los GDL de ANTES se cuentan ahora (no con `self.resultado`, que puede estar viejo si el boceto se tocó directo)
-        gdl = (grados_de_libertad(self.b, self._valores_para_diagnostico())
+        gdl = (grados_de_libertad(self.b, self._valores_para_diagnostico(), self.resultado)
                if self.resultado is not None and self.resultado.ok else None)
 
         def agregar():
@@ -157,9 +157,9 @@ class LienzoRestriccionesMixin:
                     self.b.girar_a_perpendicular(*e)           # B-586: línea–spline, como Fusion
                 self.b.agregar_restriccion(t, e)
                 if t in ("tangente", "curvatura"):
-                    acomodar_tangente(self.b, e, self._valores_para_diagnostico())
+                    acomodar_tangente(self.b, e, self._valores_para_diagnostico(), self.resultado)
                 elif t in ("concentrica", "punto_medio", "igual"):
-                    acomodar_segunda(self.b, e[0], self._valores_para_diagnostico())
+                    acomodar_segunda(self.b, e[0], self._valores_para_diagnostico(), self.resultado)
         ok = self.aplicar_cambio(agregar)
         if ok and tipo != "fijo" and gdl is not None and self.resultado.gdl >= gdl:    # no quitó ningún GDL: sobra
             self._restaurar(self.historial.pop())
