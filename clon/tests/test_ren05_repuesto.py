@@ -18,6 +18,12 @@ from omnicad.timeline import calculo_aislado
 CLON = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def _memoria_sobrada(monkeypatch):
+    """Con poca memoria libre en la PC de prueba el repuesto no se abriría (REN-05b): estos tests miden el repuesto."""
+    monkeypatch.setattr(aislado, "_memoria_libre_mb", lambda: None)
+
+
 def _esperar(condicion, segundos=60):
     limite = time.monotonic() + segundos
     while not condicion() and time.monotonic() < limite:
@@ -251,3 +257,64 @@ def test_el_repuesto_ya_despierto_vuelve_a_prioridad_normal():
             k32.CloseHandle(manejo)
     finally:
         aislado.cerrar_trabajador()
+
+
+def test_con_poca_memoria_libre_no_se_abre_el_repuesto(monkeypatch):
+    """El repuesto quieto pesa ~255 MB: con la PC justa de memoria quita más de lo que da (REN-05b)."""
+    _, datos = _documento_movido()
+    aislado.cerrar_trabajador()
+    _previa(datos)
+    aislado._repuesto and aislado._repuesto.cerrar()
+    aislado._repuesto = None
+    monkeypatch.setattr(aislado, "_memoria_libre_mb", lambda: aislado.MEMORIA_LIBRE_REPUESTO_MB - 1)
+    _previa(datos)
+    assert aislado._repuesto is None and aislado._trabajador is not None      # la previa contesta igual
+    monkeypatch.setattr(aislado, "_memoria_libre_mb", lambda: aislado.MEMORIA_LIBRE_REPUESTO_MB + 1)
+    _previa(datos)
+    assert aislado._repuesto is not None
+
+
+def test_repuesto_despierto_solo_con_un_proceso_vivo_y_la_marca(tmp_path, monkeypatch):
+    vivo = types.SimpleNamespace(proceso=types.SimpleNamespace(poll=lambda: None), carpeta=tmp_path, cerrar=lambda: None)
+    monkeypatch.setattr(aislado, "_repuesto", None)
+    assert not aislado.repuesto_despierto()
+    monkeypatch.setattr(aislado, "_repuesto", vivo)
+    assert not aislado.repuesto_despierto()                       # sin la marca «despierto»
+    (tmp_path / "despierto").touch()
+    assert aislado.repuesto_despierto()
+    vivo.proceso = types.SimpleNamespace(poll=lambda: 1)          # caído
+    assert not aislado.repuesto_despierto()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="la prioridad baja del repuesto es solo de Windows")
+def test_un_repuesto_que_tarda_en_despertar_pasa_a_prioridad_normal(monkeypatch):
+    """Con todos los núcleos ocupados un proceso de prioridad baja no despierta nunca (se midió 120 s+): vencido el plazo
+    sube a la normal, aunque todavía no haya despertado (REN-05b). El proceso es uno que nunca despierta (duerme y no
+    escribe «despierto»): si sube, lo hizo el reloj, no el despertar. Sube también el python que abre el lanzador del venv,
+    que es el que importa."""
+    import ctypes
+    from ctypes import wintypes
+    monkeypatch.setattr(aislado, "PLAZO_PRIORIDAD_BAJA", 1)     # da tiempo a que el lanzador abra el python de verdad
+    monkeypatch.setattr(aislado, "_comando", lambda tarea, carpeta: [sys.executable, "-c", "import time; time.sleep(60)"])
+    aislado.cerrar_trabajador()
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.GetPriorityClass.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    def prioridades():
+        clases = []
+        for pid in _con_hijos(t.proceso.pid):
+            manejo = k32.OpenProcess(0x1000, False, pid)
+            if manejo:
+                clases.append(k32.GetPriorityClass(manejo))
+                k32.CloseHandle(manejo)
+        return clases
+
+    t = aislado._Trabajador(repuesto=True)
+    try:
+        _esperar(lambda: set(prioridades()) == {subprocess.NORMAL_PRIORITY_CLASS}, 10)
+        assert not (t.carpeta / "despierto").exists()
+    finally:
+        t.cerrar()

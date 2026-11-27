@@ -215,6 +215,7 @@ Pedido de Gerardo: «tomá como prioridad mejorar el rendimiento, debe ir todo f
 | FL-9 | F9 trabajador precalentado y repuesto | Parcial | Media | Falta evitar los 0,2-0,4 s de importar el trabajador al abrir un comando en el primer segundo (ver ficha). El segundo trabajador es el repuesto de REN-05: solo con la ventana y sin mirar la memoria libre (no hay chequeo de 8 GB). | tests/test_fl9_precalentar.py; tests/test_ren05_repuesto.py; docs/plan_fluidez.md | 2026-11-27 |
 | FL-10 | F10 reusar mallas y extraerlas en bloque (RS-X6, CPP-P20, CPP-C1) | Abierto | Alta | Extraer mallas en bloque; CPP-C1 requiere permiso para dependencias. Hecho: REN-06, índices de cada cara una sola vez. | docs/plan_fluidez.md | 2026-11-13 |
 | FL-11 | F11 regla de fluidez y reporte diario de los diez peores bloqueos | Abierto | Baja | Tras FL-0, exigir test_fluidez verde y bloqueos ≤ 250 ms en AGENTS.md. | docs/plan_fluidez.md | 2026-11-13 |
+| FL-17 | Previa: la 2.ª previa justo después de cortar un cálculo tarda ~76 ms más en Bobina (REN-05b, banco de 4 repeticiones): el corte gasta el repuesto y se abre otro mientras se calcula | Abierto | Media | Medir si abrir el repuesto nuevo después de la previa (no durante) lo saca | `evidencias/rendimiento_2026-11-26/solido/ren05b/banco_resumen.txt` | 2026-11-27 |
 
 ## Rust
 

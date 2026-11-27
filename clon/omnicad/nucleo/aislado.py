@@ -41,6 +41,8 @@ _SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 UMBRAL_PREVUELO_PARAMETROS = 60       # pasos no suprimidos anteriores al marcador
 UMBRAL_COSTO_AISLAR_S = 0.5           # B-331: aunque haya menos pasos, si recalcular desde el cambio tarda más de esto (suma de lo que tardó cada paso)
 TOPE_PREVUELO_PARAMETROS = 900        # segundos, incluida la reconstrucción del documento
+PLAZO_PRIORIDAD_BAJA = 3              # REN-05b: segundos que un repuesto de prioridad baja puede tardar en despertar antes de pasar a la normal
+MEMORIA_LIBRE_REPUESTO_MB = 1500      # REN-05b: con menos memoria libre que esto no se abre el repuesto (+255 MB)
 TOPE_PREVIA = 30                      # B-598: la vista previa de un comando nunca espera minutos (Extruir de 15 letras hasta una cara: más de 4 min al 90 %)
 TOPE_PREVUELO_ABRIR = 900             # segundos para el ensayo de apertura de un archivo grande (B-48)
 TOPE_ENSAYO_LECTURA = 900             # segundos para ensayar la importación STEP/IGES completa (B-160)
@@ -424,8 +426,7 @@ def _calentar_calculos():
     """REN-05: lo que el 1.er cálculo importaba tarde (scipy, ~300 ms en un solevado con dirección: 470 ms el 1.º y
     215 ms el 2.º) se importa antes de «despierto». Si falla, el cálculo lo importa como antes."""
     try:
-        import scipy.interpolate  # noqa: F401 — superficies (condiciones de extremo, carriles)
-        import scipy.spatial  # noqa: F401 — geometria (cKDTree)
+        import scipy.interpolate  # noqa: F401 — superficies (condiciones de extremo, carriles); medido: ya trae scipy.spatial (cKDTree)
     except ImportError:
         pass
 
@@ -548,6 +549,53 @@ def correr_json(tarea, datos, tope, esperar=None):
     return _correr(tarea, tope, datos, esperar=esperar)     # otro hilo, documento o previa lo usa: un hijo de una sola tarea
 
 
+def _subir_a_normal(raiz):
+    """REN-05b: prioridad normal para el proceso `raiz` y todos sus descendientes (solo Windows; en otro sistema no se baja)."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class Entrada(ctypes.Structure):        # PROCESSENTRY32W
+        _fields_ = [("tam", wintypes.DWORD), ("uso", wintypes.DWORD), ("pid", wintypes.DWORD),
+                    ("heap", ctypes.c_size_t), ("modulo", wintypes.DWORD), ("hilos", wintypes.DWORD),
+                    ("padre", wintypes.DWORD), ("base", wintypes.LONG), ("banderas", wintypes.DWORD),
+                    ("exe", wintypes.WCHAR * 260)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entrada)]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    foto = k32.CreateToolhelp32Snapshot(0x2, 0)         # TH32CS_SNAPPROCESS
+    if foto in (None, wintypes.HANDLE(-1).value):
+        return
+    hijos = {}
+    try:
+        e = Entrada()
+        e.tam = ctypes.sizeof(Entrada)
+        ok = k32.Process32FirstW(foto, ctypes.byref(e))
+        while ok:
+            hijos.setdefault(e.padre, []).append(e.pid)
+            ok = k32.Process32NextW(foto, ctypes.byref(e))
+    finally:
+        k32.CloseHandle(foto)
+    pendientes, vistos = [raiz], set()
+    while pendientes:
+        pid = pendientes.pop()
+        if pid in vistos:
+            continue
+        vistos.add(pid)
+        pendientes.extend(hijos.get(pid, ()))
+        manejo = k32.OpenProcess(0x200, False, pid)     # PROCESS_SET_INFORMATION
+        if manejo:
+            k32.SetPriorityClass(manejo, subprocess.NORMAL_PRIORITY_CLASS)
+            k32.CloseHandle(manejo)
+
+
 class _Trabajador:
     """El hijo que queda vivo entre cálculos (RS-X1). Si cae, se cuelga o pasa el tope, se lo cierra y se informa como
     en una tarea de una sola vez: el documento del padre no se toca y el pedido siguiente arranca otro."""
@@ -567,6 +615,18 @@ class _Trabajador:
         except (OSError, ValueError) as e:
             self.cerrar()
             raise TareaAislada(f"no pudo arrancar el proceso aparte ({e})") from e
+        if baja:
+            # REN-05b: con todos los núcleos ocupados, un proceso de prioridad baja no llega a despertar (medido: 120 s sin
+            # despertar contra 11 s a prioridad normal, 12 quemadores). Si a los 3 s sigue dormido, sube a la normal.
+            reloj = threading.Timer(PLAZO_PRIORIDAD_BAJA, self._subir_prioridad)
+            reloj.daemon = True
+            reloj.start()
+
+    def _subir_prioridad(self):
+        """Sube a la normal al proceso y a todo lo que abrió: en Windows el python del venv es un lanzador que abre el
+        python de verdad, y ese hereda la prioridad baja (medido: subir solo al lanzador no cambiaba nada)."""
+        if self.proceso.poll() is None and not (self.carpeta / "despierto").exists():
+            _subir_a_normal(self.proceso.pid)
 
     def _avisar(self, tarea):
         try:
@@ -763,11 +823,36 @@ def costo_reinicio():
     cuesta cerrarlo y empezar otro. Infinito si todavía no contestó: cortarlo no adelanta nada (FL-1).
     REN-05: con un repuesto despierto, solo lo que el vivo tardó en rehacer el documento (lo que paga el repuesto). Un
     corte gasta el repuesto: hasta que despierte otro (~2 s) vuelve el costo en frío, así que no se corta cada tecla."""
-    t, r = _trabajador, _repuesto
+    t = _trabajador
     if t is None or t.arranque is None:
         return math.inf
-    despierto = r is not None and r.proceso.poll() is None and (r.carpeta / "despierto").exists()
-    return t.sincronizar if despierto else t.arranque
+    return t.sincronizar if repuesto_despierto() else t.arranque
+
+
+def repuesto_despierto():
+    """REN-05b: hay un repuesto vivo que ya importó OCP: cortar el cálculo en curso cuesta solo rehacer el documento."""
+    r = _repuesto
+    return r is not None and r.proceso.poll() is None and (r.carpeta / "despierto").exists()
+
+
+def _memoria_libre_mb():
+    """Memoria disponible del equipo en MB; `None` si no se sabe (entonces no se frena nada)."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class _Estado(ctypes.Structure):
+                _fields_ = [("largo", ctypes.c_ulong), ("carga", ctypes.c_ulong)] + [(f"_{i}", ctypes.c_ulonglong) for i in range(7)]
+
+            e = _Estado()
+            e.largo = ctypes.sizeof(e)
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(e)):
+                return None
+            return e._1 / 2 ** 20           # ullAvailPhys (_0 es ullTotalPhys)
+        with open("/proc/meminfo", encoding="ascii") as f:
+            return next(int(x.split()[1]) / 1024 for x in f if x.startswith("MemAvailable:"))
+    except (OSError, StopIteration, ValueError, AttributeError):
+        return None
 
 
 def _trabajador_vivo():
@@ -794,6 +879,9 @@ def _abrir_repuesto():
     if _repuesto is not None and _repuesto.proceso.poll() is not None:
         _repuesto.cerrar()
         _repuesto = None
+    libre = _memoria_libre_mb()
+    if libre is not None and libre < MEMORIA_LIBRE_REPUESTO_MB:
+        return                          # sin memoria de sobra, un repuesto quieto (255 MB) quita más de lo que da
     if _repuesto is None and _trabajador is not None and _trabajador.proceso.poll() is None:
         try:
             _repuesto = _Trabajador(repuesto=True)

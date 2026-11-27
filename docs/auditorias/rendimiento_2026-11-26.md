@@ -402,17 +402,6 @@ REN-13 toca también el proceso de cálculo: va después de REN-05. REN-09 y el 
   arranca sin caché y tarda más (ya pasaba antes).
 - De REN-04: un pedido perdido que se reintenta (B-418, `nucleo/aislado.py` › `sondear`) puede dejar una duración
   inflada como estimación; raro, y el error es esperar de más, nunca mostrar un valor viejo.
-- De REN-05: la 2.ª previa justo después de un corte tarda ~80 ms más en Bobina (1897–1900 → 1974–1979 ms): el
-  repuesto nuevo despierta a baja prioridad mientras se calcula.
-- De REN-05: la 1.ª previa «quieta» queda +20 a +125 ms en Bobina y Solevación contra REN-04, dentro de la dispersión del
-  banco (2 repeticiones; REN-04 varía 60–220 ms entre repeticiones): ni confirmado ni descartado. La meta «ninguna celda
-  más de 60 ms peor» no quedó demostrada.
-- De REN-05: `precalentar` abre siempre el segundo proceso (+255 MB con la ventana abierta); no hay chequeo de memoria libre.
-- De REN-05: la espera de 220 ms de REN-04 cuesta ~200 ms en la 1.ª previa (Bobina, 150 ms entre teclas: base 1876–1939,
-  REN-04 2086–2303) y en ese ritmo el banco no mostró el reinicio que evita (0 procesos nuevos también en la base). Con un
-  repuesto despierto cortar ya es barato: candidato a acortar o quitar la espera cuando hay repuesto. Medir antes.
-- De REN-05: fuera de Windows el repuesto no baja su prioridad al nacer (sin medir).
-- De REN-05: el repuesto importa `scipy.spatial` sin beneficio medido (mutación M4 de la 1.ª verificación: sin detectar).
 
 ## 8. Límites de esta auditoría
 
