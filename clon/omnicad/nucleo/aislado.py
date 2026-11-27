@@ -156,6 +156,8 @@ def _documento(receta, cache=None):
         return Documento.desde_dict(receta, cache)
     if documento_vivo is None:
         documento_vivo = Documento.desde_dict(receta, cache)
+        if carpeta_avance is not None:
+            _marcar(carpeta_avance / "sincronizado")    # REN-04: hasta acá llega lo que cuesta un trabajador nuevo
         return documento_vivo
     if documento_vivo.a_dict() != receta:
         documento_vivo._cargar(receta)
@@ -625,9 +627,11 @@ class _Trabajador:
         except OSError:
             resultado["_cerrar"] = True      # B-562: con la respuesta vieja en su carpeta no sirve para el próximo
         if self.arranque is None:       # lo que cuesta uno nuevo: de abrirlo a su primera respuesta, sin lo que esperó quieto
-            despierto = self.carpeta / "despierto"
+            despierto, sincronizado = self.carpeta / "despierto", self.carpeta / "sincronizado"
             quieto = max(0.0, self.primer_pedido - despierto.stat().st_mtime) if despierto.exists() else 0.0
-            self.arranque = terminado - self.creado - quieto
+            # REN-04: arrancar, importar y rehacer el documento; el cálculo de su primer pedido no es costo de reiniciar
+            listo = sincronizado.stat().st_mtime if sincronizado.exists() else terminado
+            self.arranque = listo - self.creado - quieto
         if resultado.get("_cerrar"):
             self.cerrar()
         return resultado
@@ -716,8 +720,8 @@ def precalentar(receta=None, doc=None):
 
 
 def costo_reinicio():
-    """Segundos que tardó el trabajador vivo en dar su primera respuesta (arrancar, rehacer el documento y calcular): lo
-    que cuesta cerrarlo y empezar otro. Infinito si todavía no contestó: cortarlo no adelanta nada (FL-1)."""
+    """Segundos que tardó el trabajador vivo en estar listo (arrancar, importar y rehacer el documento, REN-04): lo que
+    cuesta cerrarlo y empezar otro. Infinito si todavía no contestó: cortarlo no adelanta nada (FL-1)."""
     t = _trabajador
     return math.inf if t is None or t.arranque is None else t.arranque
 

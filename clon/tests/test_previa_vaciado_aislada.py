@@ -167,9 +167,10 @@ def test_mover_muchas_veces_lanza_solo_el_ultimo_pendiente(ventana, monkeypatch)
     salida = previa_visual(ventana.doc.a_dict(), OpVaciado("op2", cuerpos=["op1.c1"]).a_dict(), None, 0.05, 0.3)
 
     class Hijo:
-        listo = False
+        listo, trabajador = False, None     # como un hijo de una sola tarea (REN-04: no estima la próxima)
 
         def __init__(self, tarea, datos, tope=None):
+            self.inicio = time.monotonic()      # como CalculoPendiente: REN-04 mide lo que lleva
             pedidos.append(datos["operacion"]["params"]["espesor_interior"])
 
         def sondear(self):
@@ -206,6 +207,8 @@ def test_b455_un_error_interno_del_hijo_rehace_la_previa_en_la_ventana(tmp_path,
     v.show()
     try:
         class Hijo:
+            trabajador = None
+
             def __init__(self, tarea, datos, tope=None):
                 pass
 
@@ -277,7 +280,7 @@ def test_un_valor_nuevo_corta_una_vez_el_calculo_que_se_alarga(ventana, monkeypa
     pedidos, cortes = [], []
 
     class Hijo:
-        inicio = -1e9               # ya pasó la paciencia
+        inicio, trabajador = -1e9, None     # ya pasó la paciencia
 
         def __init__(self, tarea, datos, tope=None):
             pedidos.append(datos["operacion"]["params"]["espesor_interior"])

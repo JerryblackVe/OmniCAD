@@ -1,0 +1,346 @@
+# -*- coding: utf-8 -*-
+"""REN-04: la previa aparte no mata al proceso de cálculo por un dígito. La primera previa espera como las demás, el
+costo de un proceso nuevo es arrancar + importar + rehacer el documento, y se corta solo si lo que le falta al cálculo
+viejo (estimado con la última previa limpia del panel) supera ese costo."""
+import os
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLineEdit
+
+from omnicad import api
+from omnicad.nucleo import aislado
+from omnicad.ui import comando
+from omnicad.ui.comando import PanelComando
+
+
+# ------------------------------------------------------------ la regla del corte, sin ventana ni procesos
+def _panel(lleva, dura=None):
+    cortes, iniciadas = [], []
+    hijo = SimpleNamespace(inicio=time.monotonic() - lleva, cancelar=lambda ya=False: cortes.append(ya))
+    p = SimpleNamespace(_pendiente_hijo="op_nueva", _previa_cortada=False, _hijo_previa=hijo, _dura_previa=dura,
+                        _cancelar_previa_hijo=lambda: None, _iniciar_previa=iniciadas.append)
+    return p, cortes, iniciadas
+
+
+@pytest.fixture
+def costo(monkeypatch):
+    monkeypatch.setattr(aislado, "costo_reinicio", lambda: 1.5)
+
+
+@pytest.mark.parametrize("lleva, corta", [(0.5, False), (1.6, True)])
+def test_sin_estimacion_corta_como_antes(costo, lleva, corta):
+    p, cortes, iniciadas = _panel(lleva)
+    PanelComando._cortar_previa_vieja(p)
+    assert bool(cortes) is corta and iniciadas == (["op_nueva"] if corta else [])
+
+
+def test_no_corta_al_que_termina_antes_de_lo_que_tarda_uno_nuevo(costo):
+    p, cortes, _ = _panel(lleva=1.6, dura=2.5)      # le falta 0,9 s; uno nuevo tarda 1,5 s en estar listo
+    PanelComando._cortar_previa_vieja(p)
+    assert not cortes and not p._previa_cortada
+
+
+def test_un_calculo_de_20_s_se_corta_enseguida(costo):
+    p, cortes, iniciadas = _panel(lleva=0.3, dura=20.0)
+    PanelComando._cortar_previa_vieja(p)
+    assert cortes == [True] and iniciadas == ["op_nueva"] and p._previa_cortada
+    assert p._dura_previa is None           # la estimación se borra: hasta la próxima previa limpia, la regla de FL-1
+
+
+def test_si_ya_tardo_mas_que_lo_estimado_vuelve_a_la_regla_de_antes(costo):
+    p, cortes, _ = _panel(lleva=1.6, dura=1.0)      # la estimación falló: se corta como hoy
+    PanelComando._cortar_previa_vieja(p)
+    assert cortes == [True]
+
+
+def test_sin_costo_conocido_no_se_corta_aunque_falte_mucho(monkeypatch):
+    monkeypatch.setattr(aislado, "costo_reinicio", lambda: float("inf"))      # FL-1: el trabajador todavía no contestó
+    p, cortes, _ = _panel(lleva=0.3, dura=20.0)
+    PanelComando._cortar_previa_vieja(p)
+    assert not cortes
+
+
+# ------------------------------------------------------------ el costo real, con un proceso de verdad
+LENTA = """
+import sys
+import time
+sys.path.insert(0, {raiz!r})        # el mismo omnicad que el test, no el que instaló el venv
+from omnicad.nucleo import aislado
+
+_previa = aislado._TAREAS_JSON["previa_visual"]
+
+def _lenta(**args):
+    salida = _previa(**args)      # sincroniza el documento y calcula; lo lento va después, como un cálculo pesado
+    time.sleep({segundos})
+    return salida
+
+aislado._TAREAS_JSON["previa_visual"] = _lenta
+"""
+
+
+def _previa_lenta(tmp_path, monkeypatch, segundos):
+    """Los trabajadores que se abran desde ahora tardan `segundos` más en cada previa, después de rehacer el documento."""
+    texto = LENTA.format(raiz=str(Path(aislado.__file__).parents[2]), segundos=segundos)
+    (tmp_path / "sitecustomize.py").write_text(texto, encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, (str(tmp_path), os.environ.get("PYTHONPATH")))))
+    aislado.cerrar_trabajador()
+
+
+def test_el_costo_de_reiniciar_no_cuenta_el_calculo_del_primer_pedido(tmp_path, monkeypatch):
+    """Sobre un cuerpo ya movido por un paso anterior: el primer pedido del trabajador nuevo es una previa de 2 s."""
+    _previa_lenta(tmp_path, monkeypatch, 2.0)
+    s = api.Sesion()
+    assert api.llamar(s, "create_cylinder", {"radius": 10, "height": 20})["ok"]
+    assert api.llamar(s, "move_body", {"body": "op1.c1", "translate": [5, 0, 0]})["ok"]
+    from omnicad.timeline.operaciones import OpPrimitiva
+    op = OpPrimitiva("op9", forma="caja", largo="4 mm", ancho="4 mm", alto="4 mm")
+    try:
+        inicio = time.monotonic()
+        salida = aislado.correr_json("previa_visual", {"receta": s.doc.a_dict(), "operacion": op.a_dict(),
+                                                       "indice": None, "deflexion": 0.05, "angular": 0.3}, 120)
+        total = time.monotonic() - inicio
+        assert salida is not None and total > 2.0
+        assert aislado.costo_reinicio() < total - 1.5     # antes contaba también los 2 s del cálculo
+    finally:
+        aislado.cerrar_trabajador()
+
+
+# ------------------------------------------------------------ teclear «30» en la ventana: sin reiniciar el proceso
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "prueba_ui"))
+_excepthook = sys.excepthook
+import arnes as A  # noqa: E402  (instala un gancho de excepciones propio: se devuelve el de pytest)
+
+sys.excepthook = _excepthook
+
+
+def _campo(p, clave):
+    w = p.widgets[clave]
+    return w if isinstance(w, QLineEdit) else next(c for c in w.findChildren(QLineEdit) if c.isVisible())
+
+
+def _teclear(p, clave, texto, pausa=0):
+    """`pausa`: ms entre teclas, como una persona (el reloj de la previa corre entre «3» y «0»)."""
+    campo = _campo(p, clave)
+    QTest.mouseClick(campo, Qt.LeftButton)
+    QTest.keyClick(campo, Qt.Key_A, Qt.ControlModifier)
+    for letra in texto if pausa else [texto]:
+        QTest.keyClicks(campo, letra)
+        QTest.qWait(pausa)
+    QTest.keyClick(campo, Qt.Key_Tab)
+
+
+def _combo(w, dato):
+    w.setCurrentIndex(w.findData(dato))
+
+
+def _quieto(p, segundos=90):
+    limite = time.monotonic() + segundos
+    while (p._t_previa.isActive() or p._hijo_previa is not None) and time.monotonic() < limite:
+        QTest.qWait(20)
+    assert not A.ERRORES, A.ERRORES[-1]
+
+
+def _base(s):
+    api.llamar(s, "sketch_from_spec", {"name": "Perfil", "entities": [{"type": "circle", "center": [0, 0], "radius": 3}]})
+    api.llamar(s, "create_construction_plane", {"plane": "XY", "offset": 40, "name": "Arriba"})
+    api.llamar(s, "sketch_from_spec", {"name": "Seccion", "plane": "Arriba",
+                                       "entities": [{"type": "circle", "center": [0, 0], "radius": 7}]})
+
+
+def _bobina(s, v):
+    p = A.abrir(v, "bobina")
+    A.elegir(p, "plano", A.hit_plano(v, "XY"))
+    # sección de 0,5 mm: con altura «3» (paso 1 mm) la bobina ya vale, así «3» también sale a calcular
+    for clave, valor in (("diametro", "20"), ("revoluciones", "3"), ("tamano", "0.5")):
+        _teclear(p, clave, valor)
+    _combo(p.widgets["operacion"], "nuevo")
+    return p, "altura"
+
+
+def _solevacion(s, v):
+    p = A.abrir(v, "solevacion")
+    A.elegir(p, "secciones", A.hit_perfil(v, s, "Perfil"), A.hit_perfil(v, s, "Seccion"))
+    tabla = p.widgets["secciones"].tabla
+    QTest.mouseClick(tabla.viewport(), Qt.LeftButton, pos=tabla.visualItemRect(tabla.item(0, 0)).center())
+    _combo(tabla.cellWidget(0, 1), "direccion")
+    _combo(p.widgets["operacion"], "nuevo")
+    return p, "angulo_inicio"
+
+
+def _rosca(s, v):
+    cid = next(iter(v.doc.estado_final.cuerpos))
+    p = A.abrir(v, "rosca")
+    A.elegir(p, "caras", A.hit_cara(v, cid))
+    if p.seccion is not None:
+        QTest.mouseClick(p.seccion.boton, Qt.LeftButton)
+    p.widgets["modelada"].setChecked(True)
+    _combo(p.widgets["tam_iso_metrica"], "M20")
+    _quieto(p)
+    p.widgets["largo_completo"].setChecked(False)
+    _quieto(p)
+    return p, "longitud"
+
+
+def _cilindro_movido(s):
+    api.llamar(s, "create_cylinder", {"radius": 10, "height": 60})
+    api.llamar(s, "move_body", {"body": "op1.c1", "translate": [0, 0, 5]})     # el cuerpo ya lo modificó otro paso
+
+
+@pytest.mark.parametrize("armar, abrir", [(_base, _bobina), (_base, _solevacion), (_cilindro_movido, _rosca)],
+                         ids=["bobina", "solevacion", "rosca"])
+def test_teclear_30_no_reinicia_el_proceso_de_calculo(tmp_path, monkeypatch, armar, abrir):
+    """Con cada previa 3 s más lenta (más que lo que cuesta un trabajador nuevo, también en la base): la que saliera
+    antes del último dígito seguiría en curso y se cortaría."""
+    procesos = []
+    original = aislado._Trabajador.__init__
+
+    def contar(self, *a, **k):
+        original(self, *a, **k)
+        procesos.append(self.proceso.pid)
+
+    monkeypatch.setattr(comando, "PREVIA_APARTE", True)      # los tests la calculan en la ventana (conftest)
+    _previa_lenta(tmp_path, monkeypatch, 3.0)
+    s = api.Sesion()
+    armar(s)
+    app, v = A.iniciar(s.doc)
+    try:
+        aislado.correr_json("recalcular_documento", {"receta": s.doc.a_dict()}, 120)     # trabajador que ya contestó
+        assert aislado.costo_reinicio() < float("inf")
+        p, clave = abrir(s, v)
+        _quieto(p)              # lo elegido ya se ve (con 3 s más por previa, FL-1 puede reiniciar acá: no es el tecleo)
+        monkeypatch.setattr(aislado._Trabajador, "__init__", contar)
+        pedidos, crear = [], aislado.CalculoPendiente.__init__
+
+        def anotar(self, tarea, datos, *a, **k):
+            if tarea == "previa_visual":
+                pedidos.append(p.widgets[clave].text().split()[0])    # la op se arma de los campos en ese instante
+            crear(self, tarea, datos, *a, **k)
+
+        monkeypatch.setattr(aislado.CalculoPendiente, "__init__", anotar)
+        _teclear(p, clave, "30", pausa=60)                  # 60 ms entre teclas: menos que la espera de la previa
+        _quieto(p)
+        assert p._previa_ok, p.mensaje.text()
+        assert p._previa_aparte                             # si no, no prueba el proceso aparte
+        # lo que queda a la vista (_previa_ok: la previa mostrada es ultima_op) es el último valor tecleado
+        assert str(p.comando.desde_op(p.ultima_op, p.ctx)[clave]).split()[0] == "30"
+        assert procesos == [] and pedidos == ["30"]          # «3» no sale a calcular: la base lo mandaba y esperaba
+        p.cancelar()
+    finally:
+        if v.panel is not None:
+            v.panel.cancelar()
+        v.doc.modificado = False
+        v.close()
+        v.deleteLater()
+        app.processEvents()
+        aislado.cerrar_trabajador()
+
+
+def test_la_primera_previa_liviana_no_espera(monkeypatch):
+    """Empalme de una caja se calcula en la ventana: su 1.ª previa sale sin los 220 ms de la aparte."""
+    monkeypatch.setattr(comando, "PREVIA_APARTE", True)
+    s = api.Sesion()
+    cid = api.llamar(s, "create_box", {"length": 20, "width": 20, "height": 20})["result"]["bodies_created"][0]["id"]
+    app, v = A.iniciar(s.doc)
+    try:
+        p = A.abrir(v, "empalme_3d")
+        A.elegir(p, "aristas", A.hit_arista(v, cid))
+        assert p._t_previa.isActive() and p._t_previa.interval() == 0
+        _quieto(p)
+        assert p._previa_ok and not p._previa_aparte and p._primera_aparte
+        p.cancelar()
+    finally:
+        if v.panel is not None:
+            v.panel.cancelar()
+        v.doc.modificado = False
+        v.close()
+        v.deleteLater()
+        app.processEvents()
+
+
+def _hasta(condicion, segundos=60):
+    limite = time.monotonic() + segundos
+    while not condicion() and time.monotonic() < limite:
+        QTest.qWait(10)
+    assert condicion()
+
+
+def _cerrar(app, v):
+    if v.panel is not None:
+        v.panel.cancelar()
+    v.doc.modificado = False
+    v.close()
+    v.deleteLater()
+    app.processEvents()
+    aislado.cerrar_trabajador()
+
+
+def test_tras_un_corte_la_siguiente_no_se_corta_por_una_estimacion_inflada(monkeypatch):
+    """La previa en frío que sigue a un corte (arranque + cálculo) no queda como estimación: con ella se cortaba cada
+    cambio de valor y cada corte dejaba otra previa en frío (v2). El corte borra la estimación del panel."""
+    procesos = []
+    original = aislado._Trabajador.__init__
+
+    def contar(self, *a, **k):
+        original(self, *a, **k)
+        procesos.append(self.proceso.pid)
+
+    monkeypatch.setattr(comando, "PREVIA_APARTE", True)
+    s = api.Sesion()
+    _base(s)
+    app, v = A.iniciar(s.doc)
+    try:
+        aislado.correr_json("recalcular_documento", {"receta": s.doc.a_dict()}, 120)     # trabajador que ya contestó
+        monkeypatch.setattr(aislado._Trabajador, "__init__", contar)
+        p, clave = _solevacion(s, v)
+        _quieto(p)
+        _teclear(p, clave, "30")
+        _quieto(p)
+        assert p._dura_previa is not None and procesos == []     # limpia: trabajador listo, sin cola ni corte
+        costo = aislado.costo_reinicio
+        monkeypatch.setattr(aislado, "costo_reinicio", lambda: 0.0)      # el valor nuevo corta lo que esté en curso
+        campo = _campo(p, clave)
+        campo.setText("31")
+        _hasta(lambda: p._hijo_previa is not None)
+        campo.setText("32")
+        _hasta(lambda: p._previa_cortada)
+        monkeypatch.setattr(aislado, "costo_reinicio", costo)
+        _quieto(p)
+        assert len(procesos) == 1 and p._dura_previa is None     # la de después del corte no estima nada
+        campo.setText("33")
+        _hasta(lambda: p._hijo_previa is not None)
+        campo.setText("34")
+        _quieto(p)
+        assert len(procesos) == 1, "se cortó la previa con una estimación inflada"
+        assert p._previa_ok and str(p.comando.desde_op(p.ultima_op, p.ctx)[clave]).split()[0] == "34"
+        p.cancelar()
+    finally:
+        _cerrar(app, v)
+
+
+def test_abrir_el_panel_y_aceptar_no_esperan(monkeypatch):
+    """La espera de 220 ms es solo del tecleo: editar una bobina la calcula ya, y Aceptar tampoco espera."""
+    monkeypatch.setattr(comando, "PREVIA_APARTE", True)
+    s = api.Sesion()
+    assert api.llamar(s, "create_coil", {"diameter": 20, "revolutions": 3, "height": 30, "section_size": 2})["ok"]
+    app, v = A.iniciar(s.doc)
+    try:
+        v.editar_operacion(next(o.id for o in v.doc.operaciones if o.TIPO == "bobina"))
+        p = v.panel
+        QTest.qWait(100)                                    # menos que la espera de la previa
+        assert p._hijo_previa is not None and p._primera_aparte
+        _quieto(p)
+        _teclear(p, "altura", "40", pausa=60)               # la 1.ª tecleada espera: Aceptar llega en medio
+        inicio = time.monotonic()
+        p.aceptar()
+        assert time.monotonic() - inicio < comando.PREVIA_ESPERA_MAX_MS / 1000 and not p._t_previa.isActive()
+        _hasta(lambda: v.panel is None)
+        bobina = next(o for o in v.doc.operaciones if o.TIPO == "bobina")
+        assert str(bobina.p["altura"]).split()[0] == "40"
+    finally:
+        _cerrar(app, v)

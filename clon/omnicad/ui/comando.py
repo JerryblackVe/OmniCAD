@@ -952,6 +952,9 @@ class PanelComando(QFrame):
         self._hijo_previa = self._op_hijo = self._pendiente_hijo = None
         self._t_pedido = 0.0
         self._previa_cortada = False
+        # REN-04: lo que tardó la última previa limpia de este panel (s; sin arranque, cola ni corte) y si la que está en
+        # curso lo es: estima cuánto le falta a la que sigue
+        self._dura_previa, self._previa_limpia = None, False
         self._ms_previa = None          # FL-1: (firma, ms, magnitud B-438) de la última previa, en la ventana o aparte
         self.cerrando = False           # True desde `_cerrar`: la ventana no redibuja el estado viejo antes de cerrar
         self._previa_aparte = False     # la última previa pedida se calcula en el hijo: aceptar no espera su malla
@@ -1096,6 +1099,7 @@ class PanelComando(QFrame):
         self.pie_y = self._tam_padre = self._y_fijo = None
         self._t_pie = QTimer(self, singleShot=True, interval=250, timeout=self._fijar_pie)
         self._t_previa = QTimer(self, singleShot=True, interval=0)
+        self._primera_aparte, self._tecleado = True, False
         self._t_reubicar = QTimer(self, singleShot=True, interval=0, timeout=self._reubicar_ahora)   # B-113: un mensaje de varias líneas asienta su alto recién al volver al bucle de eventos
         self._t_previa.timeout.connect(self._calcular_previa)
         if type(comando).oculta_seleccion is not Comando.oculta_seleccion:     # B-297: la previa reemplaza lo elegido
@@ -1594,7 +1598,7 @@ class PanelComando(QFrame):
         self._registrar_uso("comando_editado")
         self._actualizar_visibles()
         self.comando.al_cambiar(self, clave)
-        self._programar()
+        self._programar(tecleo=isinstance(self.widgets.get(clave), QLineEdit))
 
     def set_valor(self, clave, valor):
         """Cambia un valor desde afuera (pruebas, manipuladores) y actualiza su widget."""
@@ -1901,8 +1905,9 @@ class PanelComando(QFrame):
             self.icono_mensaje.setVisible(False)
             self._reubicar()
 
-    def _programar(self):
+    def _programar(self, tecleo=False):
         self._limpiar_mensaje()
+        self._tecleado = tecleo
         gestor = self.manipuladores
         if gestor is not None and gestor.arrastrando and self._t_previa.isActive():
             pass                             # arrastrando un asa: el cálculo ya pedido toma el último valor
@@ -1921,13 +1926,17 @@ class PanelComando(QFrame):
         elegido = self.valores.get(clave) if clave else None
         if clave:
             self.valores[clave] = [self._sobre_hit]
+        esperar = False
         try:
-            self._calcular_previa_ahora(en_ventana)
+            esperar = self._calcular_previa_ahora(en_ventana)
         finally:
             if clave:
                 self.valores[clave] = elegido
             ms = (time.perf_counter() - inicio) * 1000
-            self._t_previa.setInterval(0 if ms < PREVIA_CUADRO_MS else min(int(ms), PREVIA_ESPERA_MAX_MS))
+            if esperar:
+                self._t_previa.start(PREVIA_ESPERA_MAX_MS)
+            else:
+                self._t_previa.setInterval(0 if ms < PREVIA_CUADRO_MS else min(int(ms), PREVIA_ESPERA_MAX_MS))
         if self.manipuladores is not None and not self._previa_aparte:      # la aparte avisa al volver
             self.manipuladores.previa_calculada(self._previa_ok)
 
@@ -1997,6 +2006,11 @@ class PanelComando(QFrame):
             return
         if aparte:
             self._previa_aparte = True
+            # REN-04: la 1.ª aparte que viene de teclear en un campo espera como las demás: si no, «3» sale antes de «30».
+            # Abrir el panel, soltar un asa, Aceptar y el sobrevuelo la calculan ya, como antes.
+            if self._primera_aparte and self._tecleado and self.sender() is self._t_previa:
+                self._primera_aparte = False
+                return True             # _calcular_previa rearma el reloj en 220 ms
             self._iniciar_previa(op)
             return
         try:
@@ -2197,7 +2211,7 @@ class PanelComando(QFrame):
             return False
 
     def _iniciar_previa(self, op):
-        from ..nucleo.aislado import TOPE_PREVIA, CalculoPendiente, TareaAislada
+        from ..nucleo.aislado import TOPE_PREVIA, CalculoPendiente, TareaAislada, costo_reinicio
         try:
             self._hijo_previa = CalculoPendiente("previa_visual", tope=TOPE_PREVIA, datos={
                 "receta": self.ctx.doc.a_dict(), "operacion": op.a_dict(), "indice": self.ctx.indice,
@@ -2206,6 +2220,9 @@ class PanelComando(QFrame):
                 # resaltan caras (P-145) y Extruir mira si se mete en otro cuerpo
                 "formas": True})
             self._op_hijo = op
+            # REN-04: limpia = fue directo a un trabajador que ya contestó (sin arranque ni cola) y no viene de un corte
+            self._previa_limpia = (self._hijo_previa.trabajador is not None and not self._previa_cortada
+                                   and costo_reinicio() < float("inf"))
             self._t_pedido = time.time()
             self._t_hijo.start()
             self._mostrar("Calculando vista previa en un proceso aparte…", tipo="calculando")
@@ -2222,6 +2239,8 @@ class PanelComando(QFrame):
         if salida is None:
             self._cortar_previa_vieja()
             return
+        if self._previa_limpia and not isinstance(salida, Exception):
+            self._dura_previa = time.monotonic() - self._hijo_previa.inicio
         pendiente = self._pendiente_hijo
         vieja = pendiente is not None and pendiente.a_dict() != self._op_hijo.a_dict()
         rehacer = False
@@ -2267,14 +2286,23 @@ class PanelComando(QFrame):
     def _cortar_previa_vieja(self):
         """Un valor nuevo no espera a un cálculo que se alarga. Un corte por respuesta: rehacer el documento también tarda.
         FL-1: se corta cuando lo que ya esperó iguala lo que cuesta un trabajador nuevo; así nunca se espera más del doble
-        de lo justo. Cortar uno que todavía arranca no adelanta nada (el texto «EMILIA»: 2,4 s cortado, 5,6 s el nuevo)."""
+        de lo justo. Cortar uno que todavía arranca no adelanta nada (el texto «EMILIA»: 2,4 s cortado, 5,6 s el nuevo).
+        REN-04: con lo que tardó la última previa limpia del panel se corta solo si lo que le falta supera ese costo; si ya
+        tardó más de lo estimado (o no hay estimación), la regla de FL-1."""
         from ..nucleo import aislado
         pendiente = self._pendiente_hijo
-        if (pendiente is None or self._previa_cortada
-                or time.monotonic() - self._hijo_previa.inicio < aislado.costo_reinicio()):
+        if pendiente is None or self._previa_cortada:
+            return
+        costo, lleva = aislado.costo_reinicio(), time.monotonic() - self._hijo_previa.inicio
+        dura = self._dura_previa
+        if dura is not None and lleva < dura:
+            esperar = dura - lleva <= costo     # termina antes de lo que tarda en estar listo uno nuevo
+        else:
+            esperar = lleva < costo
+        if esperar:
             return
         self._hijo_previa.cancelar(ya=True)
-        self._hijo_previa = None
+        self._hijo_previa = self._dura_previa = None      # sin estimación hasta la próxima previa limpia
         self._previa_cortada = True
         self._cancelar_previa_hijo()
         self._iniciar_previa(pendiente)
