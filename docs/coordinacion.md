@@ -3,9 +3,18 @@
 Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13 por el plan de reorganización que aprobó Gerardo). `CLAUDE.md` deja la regla corta y enlaza acá.
 
 ## Dónde se trabaja: en la PC (Gerardo, 2026-11-23)
-> **Historia: hasta 2026-11-23 existió una VPS** (`omnicad-vps`, Google Cloud, Ubuntu 24.04, 8 núcleos, 32 GB; ahí vivía `main` y corría `scripts/vigia_opencode.sh` en la crontab de la VPS, cada 20 min): ese día Gerardo ordenó no usarla más en este proyecto y todo el trabajo pasó a la PC.
+> **Historia: hasta 2026-11-23 existió una VPS** (`omnicad-vps`, Google Cloud, Ubuntu 24.04, 8 núcleos, 32 GB; ahí vivía `main` y corría `scripts/vigia_opencode.sh` en la crontab de la VPS, cada 20 min). Desde 2026-11-27 vuelve como banco de pruebas: ver «VPS» abajo.
 - `main` vive en GitHub (remoto `origin`); la copia de trabajo es la PC de Gerardo (Windows, `D:\PROGRAMA`), con el Python
-  del venv: `clon/.venv/Scripts/python.exe`. La app y las pruebas de ventana corren directo en la PC.
+  del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows corren directo en la PC.
+
+## VPS: banco de pruebas pesadas (Gerardo, 2026-11-27: «TRABAJAMOS CON EL VPS»)
+- `omnicad-vps` corre suite completa, archivos relacionados, mutaciones y tests con ventana (`xvfb-run -a`), varios a la vez. Solo en `~/OmniCAD`.
+- Se pone al día con `git bundle` de `main` y de la rama del ítem → `scp` → `git fetch`. Sin push a GitHub.
+- Comparte CPU con SolidCraft: mirar `uptime` antes de lanzar y usar `nice`. Nunca tocar `~/SolidCraft`.
+- No usar la VPS para mediciones en ms ni para lo propio de Windows (REN-04, REN-05): eso se mide en la PC.
+- Ojo: en la VPS `~/chat_maestro.txt` y `~/coordinador/opencode_cola/` son de SolidCraft o viejos: no pisarlos.
+  Diferencias de fuentes en Linux: B-326.
+- Cambio de máquina que suba el costo: pide a Gerardo (tope USD 290/mes).
 - Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>-<ID>` al lado del
   repo). Rust ya está instalado (`omnicad._rs`).
 - La regla de memoria de la PC (13 GB, `main.log`) aplica siempre (abajo, «Memoria de la PC»).
@@ -18,7 +27,7 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
 - El `push` a GitHub sigue siendo solo con su pedido (remoto `origin`; acceso con `gh` de la cuenta JerryblackVe desde el 2026-11-11, token en `~/.config/gh/hosts.yml`, nunca en el repo).
 
 ## Dirección del chat maestro (Gerardo, 2026-11-16)
-- `~/chat_maestro.txt` en la PC: 1.ª línea, el **nombre exacto** de la sesión del chat maestro actual tal como sale en
+- `~/omnicad_chat_maestro.txt` en la PC (creado 2026-11-27; no usar `~/chat_maestro.txt`, que es de SolidCraft en la VPS): 1.ª línea, el **nombre exacto** de la sesión del chat maestro actual tal como sale en
   `ListAgents`; 2.ª, su id. Cada chat maestro nuevo lo reescribe al arrancar, con el título de la sesión idéntico a esa línea 1 (sin
   «nuevo» ni «(PC)» de más) y archivando o renombrando «(viejo)» la anterior: con dos sesiones de igual título el
   mensaje puede llegar a la equivocada.
@@ -34,14 +43,14 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
      pedirle en 1 línea «escribí: abrí el coordinador nuevo» (es la excepción de `CLAUDE.md` › «Loop por fases»).
   3. Recién abierta: `detach_session` de la nueva (no queda colgada de quien la abrió), `set_pinned` true a la nueva y
      false a la vieja, y `move_sessions` al grupo que corresponda.
-  4. Remote Control prendido, vieja renombrada «(viejo)», `~/chat_maestro.txt` al día y toda vigilancia (cron) que nombre
+  4. Remote Control prendido, vieja renombrada «(viejo)», `~/omnicad_chat_maestro.txt` al día y toda vigilancia (cron) que nombre
      el id viejo, rehecha con el id nuevo.
   5. El brief de la nueva cierra con: «Listo cuando no queda nada pendiente; nunca terminar el turno con trabajo»
      (integración, cola vacía, ítems sin asignar). Gerardo, 2026-11-17.
   6. Antes de dar el reemplazo por cerrado, `list_sessions` y comprobar que haya UNA sola sesión fijada con ese título
      sin «(viejo)»; si hay dos, renombrar y desfijar la vieja en ese momento (Gerardo, 2026-11-18).
   7. Antes de irse, la vieja deja la cola y la reserva de OpenCode llenas según los números de «Cola sin sesiones»
-     (Gerardo, 2026-11-18).
+     (Gerardo, 2026-11-18). La cola vive en la PC: `~/coordinador/opencode_cola/` (creada vacía el 2026-11-27); la reserva en `~/coordinador/opencode_cola/reserva/`.
 - Todo lo que es para Gerardo o el chat maestro (cierres, integraciones, bloqueos, pedidos de OK) va **siempre** por
   `SendMessage` a ese nombre, leído antes de cada envío. Escribirlo solo en el chat del coordinador no alcanza.
 - Si un envío falla, avisarle a Gerardo en el chat del coordinador en 1 renglón.
@@ -307,7 +316,7 @@ de OpenCode; las demás la enlazan.
   - **E1–E11**: el coordinador espera que no tenga nada sin guardar, la vacía con `clear_session` y le manda con
     `SendMessage` un brief autocontenido que empieza leyendo la nota (se vacía al cerrar CADA ítem, Gerardo 2026-11-09).
   - **Coordinador y chat maestro**: sesión nueva con el mismo título, la vieja pasa a «(viejo)»; el maestro además
-    reescribe `~/chat_maestro.txt` (ver «Dirección del chat maestro»). Sin `clear_session`.
+    reescribe `~/omnicad_chat_maestro.txt` (ver «Dirección del chat maestro»). Sin `clear_session`.
 - No se compacta una sesión en medio de un ítem.
 
 ## Regla estricta: elegir modelo y esfuerzo por tarea (ahorrar tokens sin perder calidad)

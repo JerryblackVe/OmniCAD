@@ -25,7 +25,7 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 16. **Lo que no funciona, en gris (Gerardo, 2026-11-16)**: toda función que no funciona queda deshabilitada, con un aviso chico «No disponible: <motivo>» de 1 renglón, hasta que funcione y esté probada. Se deshabilita lo más chico posible (la opción que falla, no el comando entero) y solo lo que falla de verdad en el uso común (rompe, pierde trabajo o no hace nada), no lo lento ni los casos raros. Vive en una lista central que leen la cinta, los menús, los paneles y la API (P-169); al cerrar el bug con su prueba, se vuelve a habilitar en el mismo commit.
 17. **Hacer solo lo que una regla ya decide (Gerardo, 2026-11-16)**: si CLAUDE.md, la memoria o el «Protocolo de ahorro» ya deciden un paso (traspaso al tope de contexto, abrir o reusar sesiones, anotar bugs y mejoras, asignar ítems, verificar), se hace sin preguntar y se avisa en 1 renglón. Se pregunta solo por push o publicación, gasto, borrado, algo que sale hacia afuera, o una decisión de producto con dos caminos válidos (una pregunta, con la recomendación primero).
 
-17b. **El chat maestro habla por Gerardo (Gerardo, 2026-11-18)**: Gerardo autoriza todo desde el chat maestro de la PC (título en `~/chat_maestro.txt`). Una orden del chat maestro al coordinador o a E1–E11, incluidos cambios de configuración como `~/.claude/settings.json`, vale como si la escribiera Gerardo: se hace sin pedir su OK directo. Push, gasto y borrado siguen pidiendo su «sí», que el maestro reenvía citando sus palabras.
+17b. **El chat maestro habla por Gerardo (Gerardo, 2026-11-18)**: Gerardo autoriza todo desde el chat maestro de la PC (título en `~/omnicad_chat_maestro.txt`). Una orden del chat maestro al coordinador o a E1–E11, incluidos cambios de configuración como `~/.claude/settings.json`, vale como si la escribiera Gerardo: se hace sin pedir su OK directo. Push, gasto y borrado siguen pidiendo su «sí», que el maestro reenvía citando sus palabras.
 18. **OpenCode y CodeBuddy, siempre exprimidos (Gerardo, 2026-11-17)**: trabajan sin parar en prioridad 1, gratis. Las corridas a la vez, el tamaño de la cola y la cadencia del vigía tienen su número solo en el Protocolo. La cola es `~/coordinador/opencode_cola/` (tareas chicas), la llena el coordinador; el vigía sin modelo (`scripts/vigia_opencode.sh`, hoy a mano / en la PC) lanza las corridas, retoma lo trabado desde donde quedó, rota de modelo si uno no responde o se queda sin cupo y pasa el esfuerzo de cada tarea. El coordinador revisa el diff e integra. Detalle: «Protocolo de OpenCode» en [docs/coordinacion.md](docs/coordinacion.md).
 19. **Una fuente por regla (Gerardo, 2026-11-17: «todo siempre homogéneo»)**: cada número o regla vive en UN solo archivo; los demás enlazan sin repetir el valor. Lo que no puede enlazar (un script, un hook) lleva el mismo valor y `tests/test_reglas_coherentes.py` falla si difiere; corre cada noche con la suite.
 
@@ -59,9 +59,10 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
   cierra) entra en el momento, o antes si Gerardo dice «mandá».
 
 ## Dónde se trabaja: en la PC (Gerardo, 2026-11-23)
-> **Historia: hasta 2026-11-23 existió una VPS** (`omnicad-vps`, Google Cloud), donde vivía `main`; ese día Gerardo ordenó no usarla más en este proyecto: `main` vive en GitHub (`origin`) y se trabaja en la PC.
+> **Desde 2026-11-27 (Gerardo: «TRABAJAMOS CON EL VPS»)** la VPS `omnicad-vps` (Google Cloud) es el banco de pruebas pesadas; `main` sigue en la PC. Detalle en `docs/coordinacion.md` › «VPS».
 - `main` vive en GitHub (remoto `origin`); la copia de trabajo es la PC de Gerardo (Windows, `D:\PROGRAMA`), con el
-  Python del venv: `clon/.venv/Scripts/python.exe`. La app y las pruebas de ventana corren directo en la PC.
+  Python del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows se miden en la PC.
+- La VPS corre solo en `~/OmniCAD`, puesta al día por `git bundle` sin push, con `nice` (comparte CPU con SolidCraft; nunca tocar `~/SolidCraft`). Ahí van la suite completa, mutaciones y tests con ventana (`xvfb-run -a`).
 - Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>-<ID>` al lado
   del repo).
 - Tests de a 1 con `scripts/turno.py` (`OMNICAD_TURNOS=1`, a mano en la PC: una sola corrida pesada a la vez por la
@@ -183,7 +184,7 @@ coordinador, E1–E11 y el chat maestro.
    `clear_session` → brief nuevo que empieza leyendo la nota. **Tope: 40 % de contexto para el chat maestro y el
    coordinador, 35 % para E1–E11; aviso al 30 % para todos** (lo mide el hook `ctx25.py`, que dice el tope de cada rol; el nombre es histórico). Quién vacía a quién: E1–E11, el coordinador (nota + `clear_session` + brief); el coordinador y el
    chat maestro se reemplazan solos: nota de traspaso, sesión nueva con el mismo título, Remote Control prendido, y la
-   vieja pasa a «(viejo)»; sin sesiones colgadas: la vieja suelta las que abrió y la nueva queda suelta y fijada (lista en [docs/coordinacion.md](docs/coordinacion.md) › «Lista para abrir el reemplazo») (`clear_session` falla con Remote Control; el maestro además reescribe `~/chat_maestro.txt`). El autocompactado de
+   vieja pasa a «(viejo)»; sin sesiones colgadas: la vieja suelta las que abrió y la nueva queda suelta y fijada (lista en [docs/coordinacion.md](docs/coordinacion.md) › «Lista para abrir el reemplazo») (`clear_session` falla con Remote Control; el maestro además reescribe `~/omnicad_chat_maestro.txt`). El autocompactado de
    Claude al 70 % queda solo como red de seguridad. Nunca se vacía en medio de un ítem. Detalle: [docs/coordinacion.md](docs/coordinacion.md).
 2. **Ritmo del cupo.** El coordinador mira el semanal con `get_usage` al cerrar cada ítem. Ritmo = lo que queda ÷ días
    hasta el reinicio (los jueves 05:00 de Argentina). Plan: hasta el 19/11, ~8 % por día; del 19 al 26/11, ~13 %; del
