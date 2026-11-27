@@ -66,6 +66,28 @@ def test_sin_costo_conocido_no_se_corta_aunque_falte_mucho(monkeypatch):
     assert not cortes
 
 
+def test_la_respuesta_aparte_fija_la_espera_de_la_siguiente_previa(monkeypatch):
+    """REN-04b: lanzar la previa aparte tarda ~0 ms, así que la espera entre previas sale de lo que tardó el cálculo
+    aparte (`_ms_previa[1]`) al recibir la respuesta. Sin esa llamada el intervalo queda en el de la previa anterior."""
+    ms = comando.PREVIA_ESPERA_MAX_MS / 2
+    assert ms >= comando.PREVIA_CUADRO_MS          # el intervalo debe salir de la respuesta, no del 0 de «previa liviana»
+    intervalos = []
+    op = SimpleNamespace(a_dict=lambda: {"op": 1})
+    p = SimpleNamespace(
+        _hijo_previa=SimpleNamespace(sondear=lambda: "salida", inicio_calculo=0), _previa_limpia=False,
+        _pendiente_hijo=None, _op_hijo=op, ctx=SimpleNamespace(estado=None), _ms_previa=None, _previa_aislada=False,
+        _previa_ok=False, ultima_op=None, manipuladores=None, _previa_cortada=True,
+        _t_hijo=SimpleNamespace(stop=lambda: None), _t_previa=SimpleNamespace(setInterval=intervalos.append),
+        _mostrar=lambda *a, **k: None, _previa_lista=lambda estado: None, _registrar_previa_lista=lambda *a: None)
+    p._poner_intervalo_previa = lambda x: PanelComando._poner_intervalo_previa(p, x)
+    estado = SimpleNamespace(_ms_previa=ms, _etapas=[], _tris_corte=None)
+    monkeypatch.setattr("omnicad.timeline.calculo_aislado.leer_previa_visual", lambda salida, e: (estado, []))
+    monkeypatch.setattr(comando, "_firma_previa", lambda o: "firma")
+    monkeypatch.setattr(comando, "_magnitud_previa", lambda ctx, o: 1)
+    PanelComando._recibir_previa(p)
+    assert intervalos == [int(ms)]
+
+
 # ------------------------------------------------------------ el costo real, con un proceso de verdad
 LENTA = """
 import sys
@@ -350,3 +372,96 @@ def test_abrir_el_panel_y_aceptar_no_esperan(monkeypatch):
         assert str(bobina.p["altura"]).split()[0] == "40"
     finally:
         _cerrar(app, v)
+
+
+# ------------------------------------------------------------ REN-04b: lo que REN-04 dejó anotado
+def test_un_campo_que_no_es_de_texto_tambien_espera_en_la_primera_aparte():
+    """Enteros con flechas, listas y casillas pasan por `_cambiar` igual que el texto: cada clic no lanza un cálculo."""
+    pedidos = []
+    p = SimpleNamespace(valores={}, widgets={"n": object()}, _uso_cambios=0, _registrar_uso=lambda *a: None,
+                        _actualizar_visibles=lambda: None, comando=SimpleNamespace(al_cambiar=lambda *a: None),
+                        _programar=lambda tecleo=False: pedidos.append(tecleo))
+    PanelComando._cambiar(p, "n", 4)
+    assert pedidos == [True]
+
+
+class _Reloj:
+    def __init__(self, intervalo=77):
+        self.ms = intervalo
+
+    def interval(self):
+        return self.ms
+
+    def setInterval(self, ms):
+        self.ms = ms
+
+    def start(self, ms=None):
+        self.ms = self.ms if ms is None else ms
+
+
+def test_lanzar_la_aparte_no_pisa_la_espera_con_los_ms_de_la_ventana():
+    """Lanzar el cálculo aparte tarda ~0 ms: con eso el intervalo caía a 0 y las previas siguientes no esperaban."""
+    p = SimpleNamespace(_sobre_hit=None, activa=None, valores={}, _t_previa=_Reloj(150), manipuladores=None,
+                        _previa_aparte=False, _previa_ok=False)
+    p._poner_intervalo_previa = lambda ms: PanelComando._poner_intervalo_previa(p, ms)
+    p._calcular_previa_ahora = lambda en_ventana=False: setattr(p, "_previa_aparte", True)    # la manda aparte
+    PanelComando._calcular_previa(p)
+    assert p._t_previa.interval() == 150
+
+
+@pytest.mark.parametrize("ms, intervalo", [(3, 0), (100, 100), (380, comando.PREVIA_ESPERA_MAX_MS), (float("inf"), comando.PREVIA_ESPERA_MAX_MS)])
+def test_el_intervalo_sale_del_calculo_y_aguanta_un_valor_infinito(ms, intervalo):
+    p = SimpleNamespace(_t_previa=_Reloj())
+    PanelComando._poner_intervalo_previa(p, ms)
+    assert p._t_previa.interval() == intervalo
+
+
+def test_la_espera_de_las_siguientes_sale_del_calculo_aparte(monkeypatch):
+    """Tras una previa aparte, el reloj espera lo que tardó el cálculo aparte (antes quedaba en 0 ms)."""
+    monkeypatch.setattr(comando, "PREVIA_APARTE", True)
+    s = api.Sesion()
+    _base(s)
+    app, v = A.iniciar(s.doc)
+    try:
+        p, clave = _bobina(s, v)
+        _quieto(p)
+        _teclear(p, clave, "30")
+        _quieto(p)
+        assert p._previa_aparte and p._ms_previa[1] > comando.PREVIA_CUADRO_MS
+        assert p._t_previa.interval() == int(min(p._ms_previa[1], comando.PREVIA_ESPERA_MAX_MS))
+        p.cancelar()
+    finally:
+        _cerrar(app, v)
+
+
+@pytest.mark.parametrize("con_cache, esperado", [(True, float("inf")), (False, 2.0)])
+def test_costo_reinicio_con_cache_no_se_sabe(monkeypatch, con_cache, esperado):
+    """El vivo armó su documento con la caché de la ventana; uno nuevo tras un corte arranca sin ella y tarda más."""
+    vivo = SimpleNamespace(arranque=2.0, sincronizar=0.1, con_cache=con_cache, cerrar=lambda: None)
+    monkeypatch.setattr(aislado, "_trabajador", vivo)
+    monkeypatch.setattr(aislado, "_repuesto", None)
+    assert aislado.costo_reinicio() == esperado
+
+
+def test_precalentar_con_cache_marca_al_trabajador(monkeypatch, tmp_path):
+    vivo = SimpleNamespace(con_cache=False)
+    monkeypatch.setattr(aislado, "_previa_en_curso", None)
+    monkeypatch.setattr(aislado, "_trabajador_vivo", lambda: vivo)
+    monkeypatch.setattr(aislado, "_abrir_repuesto", lambda: None)
+    monkeypatch.setattr(aislado, "_cache_para_trabajador", lambda doc: {"carpeta": str(tmp_path), "pasos": [{}]})
+    monkeypatch.setattr(aislado, "CalculoPendiente", lambda *a, **k: SimpleNamespace(trabajador=vivo, limite=None))
+    aislado.precalentar({"x": 1}, object())
+    assert vivo.con_cache is True
+
+
+def test_el_reintento_de_b418_no_cuenta_lo_perdido_como_duracion(monkeypatch):
+    """Un pedido perdido y reenviado dejaba la duración de los dos intentos como estimación de la próxima previa."""
+    c = object.__new__(aislado.CalculoPendiente)
+    c.inicio = c.inicio_calculo = time.monotonic() - 100
+    c.tope, c.reintentada, c.proceso = 1e9, False, object()
+    c.trabajador = SimpleNamespace(perdido=lambda: True, motivo_perdido=lambda: None)
+    c._termino = lambda: False
+    monkeypatch.setattr(aislado, "_previa_en_curso", c)
+    monkeypatch.setattr(aislado, "cerrar_trabajador", lambda **k: None)
+    assert c.sondear() is None and c.reintentada
+    assert time.monotonic() - c.inicio_calculo < 5 < time.monotonic() - c.inicio

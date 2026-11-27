@@ -606,6 +606,7 @@ class _Trabajador:
         self.proceso = None
         self.creado, self.primer_pedido, self.arranque, self.sincronizar = time.time(), None, None, None
         self.enviado = self.creado
+        self.con_cache = False          # REN-04b: armó su documento con pasos ya calculados por la ventana (ver costo_reinicio)
         baja = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if repuesto else 0     # `_prioridad_normal`
         try:
             self.errores = (self.carpeta / "errores.txt").open("wb")
@@ -810,6 +811,7 @@ def precalentar(receta=None, doc=None):
         if cache:
             shutil.rmtree(cache["carpeta"], ignore_errors=True)
         return
+    calculo.trabajador.con_cache = bool(cache)
     # Cancelada de entrada: su respuesta se tira y el pedido que llegue espera su turno. El plazo es el de una previa, no
     # PACIENCIA_PREVIA: armar un documento grande tarda más de 10 s y sirve igual; uno que se cuelga se cierra a los 900 s.
     calculo.limite = time.monotonic() + TOPE_PREVUELO_PARAMETROS
@@ -824,7 +826,8 @@ def costo_reinicio():
     REN-05: con un repuesto despierto, solo lo que el vivo tardó en rehacer el documento (lo que paga el repuesto). Un
     corte gasta el repuesto: hasta que despierte otro (~2 s) vuelve el costo en frío, así que no se corta cada tecla."""
     t = _trabajador
-    if t is None or t.arranque is None:
+    if t is None or t.arranque is None or t.con_cache:
+        # REN-04b: con caché el vivo midió menos de lo que tarda uno nuevo (arranca sin ella): no se sabe, no se corta
         return math.inf
     return t.sincronizar if repuesto_despierto() else t.arranque
 
@@ -947,6 +950,7 @@ class CalculoPendiente:
             raise ValueError(f"Tarea aislada desconocida: {tarea}")
         self.tarea, self.datos = tarea, dict(datos, _cwd=os.getcwd())
         self.inicio, self.tope = time.monotonic(), tope
+        self.inicio_calculo = self.inicio
         self.proceso = self.trabajador = self.temporal = self.limite = None
         self.reintentada = False
         try:
@@ -1000,6 +1004,7 @@ class CalculoPendiente:
                 self.trabajador.motivo_perdido()
                 cerrar_trabajador(repuesto=False)
                 self.trabajador = self.proceso = None
+                self.inicio_calculo = time.monotonic()      # REN-04b: lo perdido no cuenta como lo que tarda el cálculo
                 if self.reintentada:             # tampoco el segundo: un hijo de una sola tarea, que lee el pedido de un archivo
                     self._arrancar_hijo()
                 self.reintentada = True          # B-418: una vez más con un trabajador nuevo (lo arranca `_termino`)

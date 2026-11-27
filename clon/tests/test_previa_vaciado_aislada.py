@@ -170,7 +170,7 @@ def test_mover_muchas_veces_lanza_solo_el_ultimo_pendiente(ventana, monkeypatch)
         listo, trabajador = False, None     # como un hijo de una sola tarea (REN-04: no estima la próxima)
 
         def __init__(self, tarea, datos, tope=None):
-            self.inicio = time.monotonic()      # como CalculoPendiente: REN-04 mide lo que lleva
+            self.inicio = self.inicio_calculo = time.monotonic()      # como CalculoPendiente: REN-04 mide lo que lleva
             pedidos.append(datos["operacion"]["params"]["espesor_interior"])
 
         def sondear(self):

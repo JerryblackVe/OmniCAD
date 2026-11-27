@@ -1598,7 +1598,7 @@ class PanelComando(QFrame):
         self._registrar_uso("comando_editado")
         self._actualizar_visibles()
         self.comando.al_cambiar(self, clave)
-        self._programar(tecleo=isinstance(self.widgets.get(clave), QLineEdit))
+        self._programar(tecleo=True)    # REN-04b: enteros con flechas, listas y casillas también esperan en la 1.ª aparte
 
     def set_valor(self, clave, valor):
         """Cambia un valor desde afuera (pruebas, manipuladores) y actualiza su widget."""
@@ -1935,10 +1935,13 @@ class PanelComando(QFrame):
             ms = (time.perf_counter() - inicio) * 1000
             if esperar:
                 self._t_previa.start(PREVIA_ESPERA_MAX_MS)
-            else:
-                self._t_previa.setInterval(0 if ms < PREVIA_CUADRO_MS else min(int(ms), PREVIA_ESPERA_MAX_MS))
+            elif not self._previa_aparte:       # REN-04b: lanzar la aparte tarda ~0 ms; su intervalo lo fija `_recibir_previa`
+                self._poner_intervalo_previa(ms)
         if self.manipuladores is not None and not self._previa_aparte:      # la aparte avisa al volver
             self.manipuladores.previa_calculada(self._previa_ok)
+
+    def _poner_intervalo_previa(self, ms):
+        self._t_previa.setInterval(0 if ms < PREVIA_CUADRO_MS else int(min(ms, PREVIA_ESPERA_MAX_MS)))     # `ms` puede ser inf
 
     def _calcular_previa_ahora(self, en_ventana=False):
         if self._seleccion_invalida is not None:
@@ -2240,7 +2243,7 @@ class PanelComando(QFrame):
             self._cortar_previa_vieja()
             return
         if self._previa_limpia and not isinstance(salida, Exception):
-            self._dura_previa = time.monotonic() - self._hijo_previa.inicio
+            self._dura_previa = time.monotonic() - self._hijo_previa.inicio_calculo
         pendiente = self._pendiente_hijo
         vieja = pendiente is not None and pendiente.a_dict() != self._op_hijo.a_dict()
         rehacer = False
@@ -2252,6 +2255,7 @@ class PanelComando(QFrame):
                 estado, avisos = leer_previa_visual(salida, self.ctx.estado)
                 self._ms_previa = _firma_previa(self._op_hijo), estado._ms_previa, _magnitud_previa(self.ctx, self._op_hijo)
                 self._previa_aislada = True     # pasó aislada (B-48): si la próxima va en la ventana, no se ensaya de nuevo
+                self._poner_intervalo_previa(self._ms_previa[1])    # REN-04b: la espera sale de lo que tardó el cálculo aparte
                 self._previa_ok = self.ultima_op is not None and self.ultima_op.a_dict() == self._op_hijo.a_dict()
                 self._mostrar(" ".join(avisos), tipo="aviso")
                 if self._previa_ok:

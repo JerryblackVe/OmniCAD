@@ -373,17 +373,7 @@ REN-13 toca también el proceso de cálculo: va después de REN-05. REN-09 y el 
 
 ## 7. Hallado fuera del alcance (para dar ID; no se arregló nada)
 
-- De REN-04: la 1.ª previa de Solevación sigue en ~2× la 2.ª (1.er cálculo del proceso: 610–700 ms contra 380 ms;
-  `evidencias/rendimiento_2026-11-26/solido/ren04/etapas_solevacion.md`): sin el proceso siempre caliente no baja; va a
-  REN-05.
-- De REN-04: los campos que no son de texto (enteros con flechas, listas; `ui/comando.py` › `_cambiar`) no reciben la
-  espera de 220 ms de la 1.ª previa aparte: cada clic de flecha lanza un cálculo.
-- De REN-04: tras una previa aparte, la espera de las siguientes cae a ~0 ms porque el intervalo se toma de lo que
-  tardó la ventana y no del cálculo aparte (ya pasaba antes).
-- De REN-04: `costo_reinicio()` mide la sincronización con la caché del documento; un proceso nuevo tras un corte
-  arranca sin caché y tarda más (ya pasaba antes).
-- De REN-04: un pedido perdido que se reintenta (B-418, `nucleo/aislado.py` › `sondear`) puede dejar una duración
-  inflada como estimación; raro, y el error es esperar de más, nunca mostrar un valor viejo.
+Nada pendiente: todo lo hallado se cerró o tiene su ID en `docs/seguimiento/`.
 
 ## 8. Límites de esta auditoría
 
