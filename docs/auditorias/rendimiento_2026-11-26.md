@@ -373,16 +373,6 @@ REN-13 toca también el proceso de cálculo: va después de REN-05. REN-09 y el 
 
 ## 7. Hallado fuera del alcance (para dar ID; no se arregló nada)
 
-- `bench_fluidez.py a` falla en Windows: no encuentra la fuente «DejaVu Sans» (se midió con una copia con Arial).
-- `bench_fluidez.py l`–`o` buscan `~/piezas/*` (rutas de la VPS); `motor_impreso` está en `evidencias/motor_impreso/`.
-- `bench_perfiles_interior.py:70`: `AssertionError` del control «malla vacía».
-- `bench_boceto_ops.py`, `alargar`: error interno «No hay curva para alcanzar en esa dirección»; su cifra no vale.
-- `bench_booleana.py`: etapas vacías en Cortar e Intersecar; el caso `bincha` pide un `.f3d` que no está.
-- `bench_reconstruir.py generar` escribe siempre en `evidencias/reconstruir_2026-11-01/` y pisa lo anterior.
-- `turno.py` devuelve 127 con un script en ruta relativa.
-- El registro de uso nunca escribe `suspension_probable`, aunque el detector lo espera.
-- Borrar una entidad del boceto devuelve `False` aunque la borra (sin verificar qué significa).
-- `plan_fluidez.md` da F0 por hecho y `mejoras.md` deja FL-0 en Parcial; `ahora.md` trae el cupo del 20/11.
 - De REN-04: la 1.ª previa de Solevación sigue en ~2× la 2.ª (1.er cálculo del proceso: 610–700 ms contra 380 ms;
   `evidencias/rendimiento_2026-11-26/solido/ren04/etapas_solevacion.md`): sin el proceso siempre caliente no baja; va a
   REN-05.

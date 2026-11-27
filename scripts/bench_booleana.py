@@ -27,7 +27,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "clon"))
 CARPETA = RAIZ / "evidencias" / f"booleanas_{date.today().isoformat()}"
-BINCHA = Path(r"C:\Users\mosos\Desktop\f3z\BINCHA.f3d")
+BINCHA = Path(os.environ.get("OMNICAD_BINCHA", r"C:\Users\mosos\Desktop\f3z\BINCHA.f3d"))   # sin el archivo, el caso se omite
 
 # nombre → (rasgos, tipo de rasgo, lado de la extrusión respecto de la placa)
 CASOS = {
@@ -102,10 +102,17 @@ def _instrumentar():
     return tiempos
 
 
-def correr_caso(nombre, perfil=False):
+def correr_caso(nombre, perfil=False, aparte=False):
+    """`aparte=False`: calcula en ESTE proceso; si no, las piezas grandes van al trabajador (`nucleo/aislado.py`) y las
+    etapas de Cortar e Intersecar salen vacías. `aparte=True` reproduce el uso real, sin etapas."""
     from omnicad import api
-    tiempos = _instrumentar()
+    from omnicad.nucleo import aislado
     n, rasgo, lado = CASOS[nombre]
+    if rasgo == "f3d" and not BINCHA.exists():
+        return {"caso": nombre, "omitido": f"falta {BINCHA} (otra ruta: OMNICAD_BINCHA)"}
+    if not aparte:
+        aislado.EN_HIJO = True
+    tiempos = _instrumentar()
     s = api.Sesion()
 
     def llamar(herr, **a):
@@ -173,7 +180,10 @@ def todo(repeticiones, plazo, casos):
               flush=True)
     lineas = ["| caso | nuevo | unir | cortar | intersecar | unir / nuevo |", "|---|---|---|---|---|---|"]
     for corridas in filas:
-        buenas = [c for c in corridas if "error" not in c]
+        buenas = [c for c in corridas if "error" not in c and "omitido" not in c]
+        if corridas[0].get("omitido"):
+            lineas.append(f"| {corridas[0]['caso']} | OMITIDO {corridas[0]['omitido'][:80]} | | | | |")
+            continue
         if not buenas:
             lineas.append(f"| {corridas[0]['caso']} | ERROR {corridas[0].get('error', '')[:60]} | | | | |")
             continue
@@ -190,10 +200,11 @@ if __name__ == "__main__":
     ap.add_argument("modo", choices=("caso", "todo"))
     ap.add_argument("nombre", nargs="?")
     ap.add_argument("--perfil", action="store_true")
+    ap.add_argument("--aparte", action="store_true", help="deja la booleana en el trabajador (sin etapas, como en la app)")
     ap.add_argument("--repeticiones", type=int, default=3)
     ap.add_argument("--plazo", type=int, default=600)
     a = ap.parse_args()
     if a.modo == "caso":
-        print(json.dumps(correr_caso(a.nombre, a.perfil), default=str))
+        print(json.dumps(correr_caso(a.nombre, a.perfil, a.aparte), default=str))
     else:
         todo(a.repeticiones, a.plazo, [a.nombre] if a.nombre else list(CASOS))

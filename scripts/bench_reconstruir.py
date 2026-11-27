@@ -12,7 +12,8 @@ Uso, desde `clon/`:
     .venv/Scripts/python.exe ../scripts/bench_reconstruir.py reales [filtro ...]   (STL de Gerardo)
     .venv/Scripts/python.exe ../scripts/bench_reconstruir.py medir 200000          (fase 2 con N triángulos)
 `generar` imprime la tabla de respuestas; `correr` y `reales` reconstruyen cada pieza en su propio proceso, con tope
-de tiempo y memoria, y escriben la tabla contra las metas del plan en `evidencias/reconstruir_2026-11-01/`.
+de tiempo y memoria, y escriben la tabla contra las metas del plan en `evidencias/reconstruir_2026-11-01/`
+(otra carpeta: variable `OMNICAD_BENCH_SALIDA`; un `respuestas.json` distinto no se pisa: queda como `respuestas.<fecha>.json`).
 """
 import json
 import os
@@ -23,7 +24,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "clon"))
-CARPETA = RAIZ / "evidencias" / "reconstruir_2026-11-01"
+CARPETA = Path(os.environ.get("OMNICAD_BENCH_SALIDA") or RAIZ / "evidencias" / "reconstruir_2026-11-01")
 BANCO = CARPETA / "banco"
 RESPUESTAS = BANCO / "respuestas.json"
 STL_REALES = Path(r"C:\Users\mosos\Desktop\STL")
@@ -282,12 +283,21 @@ def respuesta(clave):
             "triangulos": len(m.caras), "cerrada": m.es_cerrada()}
 
 
+def _guardar_respuestas(previas):
+    """Escribe `respuestas.json`; si ya había uno distinto, lo deja al lado como `respuestas.<fecha>.json` en vez de pisarlo."""
+    texto = json.dumps(previas, indent=1, ensure_ascii=False)
+    if RESPUESTAS.exists() and RESPUESTAS.read_text(encoding="utf-8") != texto:
+        marca = time.strftime("%Y%m%d-%H%M%S", time.localtime(RESPUESTAS.stat().st_mtime))
+        RESPUESTAS.replace(RESPUESTAS.with_name(f"respuestas.{marca}.json"))
+    RESPUESTAS.write_text(texto, encoding="utf-8")
+
+
 def generar(claves):
     BANCO.mkdir(parents=True, exist_ok=True)
     previas = json.loads(RESPUESTAS.read_text(encoding="utf-8")) if RESPUESTAS.exists() else {}
     for k in claves:
         previas[k] = respuesta(k)
-    RESPUESTAS.write_text(json.dumps(previas, indent=1, ensure_ascii=False), encoding="utf-8")
+    _guardar_respuestas(previas)
     print(f"{'pieza':5} {'tipo':10} {'nombre':22} {'volumen':>11} {'área':>10} {'caja':>20} {'caras':>5} {'pasos':>5} "
           f"{'triáng':>7} cerrada")
     for k in sorted(previas):

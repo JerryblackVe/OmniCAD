@@ -39,11 +39,12 @@ TITULOS = dict(zip("abcdefghijklmnopqr", (
 # Piezas de Gerardo (fuera del repo): se copian a una carpeta temporal y, si falta el archivo, el escenario se omite con aviso.
 PIEZAS_REALES = {
     "l": ("evidencias/motor_impreso/motor_impreso.omnicad", "~/OmniCAD/evidencias/motor_impreso/motor_impreso.omnicad"),
-    "m": ("~/piezas/motor_cohete.omnicad",), "n": ("~/piezas/gatoRL.omnicad",),
-    "o": ("~/piezas/ABANICO EMILIA.omnicad",),
-    "p": ("~/piezas/ABANICO CORAZONES.step",),
+    "m": ("evidencias/motor_cohete/motor_cohete.omnicad", "~/piezas/motor_cohete.omnicad"),
+    "n": ("evidencias/gatoRL_2026-10-12/gatoRL.omnicad", "~/piezas/gatoRL.omnicad"),
+    "o": ("D:/DISEÑOS OMNICAD/ABANICO EMILIA.omnicad", "~/piezas/ABANICO EMILIA.omnicad"),
+    "p": ("D:/DISEÑOS OMNICAD/ABANICO CORAZONES.step", "~/piezas/ABANICO CORAZONES.step"),
     "q": ("evidencias/archivos_prueba/prusa_core_one.step", "~/OmniCAD/evidencias/archivos_prueba/prusa_core_one.step"),
-    "r": ("~/piezas/ABANICO CORAZONES.step",),
+    "r": ("D:/DISEÑOS OMNICAD/ABANICO CORAZONES.step", "~/piezas/ABANICO CORAZONES.step"),
 }
 STEPS = "pqr"           # B-335/B-337: abrir o insertar un STEP; el bloqueo se mide con un latido del bucle de eventos
 
@@ -266,7 +267,7 @@ def _texto(r):
     for i in range(11):
         _cuerpo(s, length=100 if i == 0 else 12, width=24, height=5, x=i * 120)
     _llamar(s, "create_construction_plane", plane="XY", offset=5, name="Apoyo")
-    _boceto(s, "Texto", [{"type": "text", "text": "FLUIDEZS", "font": "DejaVu Sans",
+    _boceto(s, "Texto", [{"type": "text", "text": "FLUIDEZS", "font": _fuente_texto(),
                             "height": 8, "x": -40, "y": 0}], "Apoyo")
     from omnicad.api.herramientas_boceto import boceto_activo, seleccionar_perfiles
     op, br = boceto_activo(s, "Texto")
@@ -581,10 +582,20 @@ def _orbita(r):
                                 evento_max_ms=max(tiempos), cuadros_s=round(1000 / statistics.mean(tiempos), 2))
 
 
+def _ruta_pieza(letra):
+    """El primer archivo que existe entre los candidatos de la pieza real `letra` (relativos al repo, absolutos o «~»)."""
+    return next((c for c in (RAIZ / Path(x).expanduser() for x in PIEZAS_REALES[letra]) if c.is_file()), None)
+
+
+def _fuente_texto():
+    """«DejaVu Sans» (Linux); si no está instalada (Windows), Arial: el banco mide el texto, no esa fuente."""
+    from omnicad.nucleo import fuentes
+    return next((f for f in ("DejaVu Sans", "Arial") if fuentes.buscar_fuente(f)), "DejaVu Sans")
+
+
 def _pieza_real(letra, despues=None):
     def correr(r):
-        ruta = next((c for c in (RAIZ / Path(x).expanduser() if not x.startswith("~") else Path(x).expanduser()
-                                 for x in PIEZAS_REALES[letra]) if c.is_file()), None)
+        ruta = _ruta_pieza(letra)
         if ruta is None:
             r["omitido"] = "falta el archivo: " + " | ".join(PIEZAS_REALES[letra])
             print(f"AVISO fluidez {letra}: {r['omitido']}", file=sys.stderr, flush=True)

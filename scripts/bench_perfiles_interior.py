@@ -2,7 +2,7 @@
 """Antes/después del punto interior: SVG y texto con cientos de regiones, con y sin malla.
 
 Desde clon/: .venv/Scripts/python.exe ../scripts/turno.py -- .venv/Scripts/python.exe ../scripts/bench_perfiles_interior.py
-Compara solo esta corrección, sobre las mismas caras y cachés calientes. No abre la ventana ni archivos del usuario.
+Compara solo esta corrección, sobre las mismas caras y con las cachés frías (con ellas calientes `_punto_adentro` ni se llama). No abre la ventana ni archivos del usuario.
 """
 from contextlib import contextmanager
 from datetime import date
@@ -44,16 +44,27 @@ def cambiar(modulo, nombre, valor):
         setattr(modulo, nombre, original)
 
 
+def frio(perfiles):
+    """Vacía lo que `sin_huecos` recuerda (clases de letras y punto interior de cada perfil): sin esto, desde la
+    segunda llamada nunca llega a `_punto_adentro` y el banco no mide nada (ni reproduce la malla vacía)."""
+    pf._CACHE_CAPAS.clear()
+    for p in perfiles:
+        p._punto = None
+
+
 def medir(b, perfiles):
     nuevo = pf._punto_adentro
     receta = b.a_dict()
+    frio(perfiles)
     with cambiar(pf, "_punto_adentro", anterior):
         esperado = pf.sin_huecos(perfiles, b)
-    pf.sin_huecos(perfiles, b)  # calentamiento de ambos caminos antes del cronómetro
+    frio(perfiles)
+    pf.sin_huecos(perfiles, b)  # calentamiento de OpenCascade y de los módulos, no de las cachés de perfiles
     tiempos = {"antes_ms": [], "despues_ms": [], "sin_malla_ms": []}
     for vuelta in range(3):
         orden = (("antes_ms", anterior), ("despues_ms", nuevo))
         for clave, funcion in orden if vuelta % 2 == 0 else reversed(orden):
+            frio(perfiles)
             with cambiar(pf, "_punto_adentro", funcion):
                 inicio = time.perf_counter()
                 utiles = pf.sin_huecos(perfiles, b)
@@ -62,6 +73,7 @@ def medir(b, perfiles):
     vacia = np.empty((0, 3), np.float32)
     with cambiar(geo, "teselar", lambda *a, **k: (vacia, vacia)):
         try:
+            frio(perfiles)
             with cambiar(pf, "_punto_adentro", anterior):
                 pf.sin_huecos(perfiles, b)
         except ValueError as e:
@@ -69,6 +81,7 @@ def medir(b, perfiles):
         else:
             raise AssertionError("El control anterior no reprodujo la malla vacía")
         for _ in range(3):
+            frio(perfiles)
             inicio = time.perf_counter()
             utiles = pf.sin_huecos(perfiles, b)
             tiempos["sin_malla_ms"].append(1000 * (time.perf_counter() - inicio))
@@ -107,7 +120,7 @@ def main():
             assert len(perfiles) >= 500
             resultados[nombre] = medir(b, perfiles)
     resultados["entorno"] = {"python": sys.version.split()[0], "repeticiones": 3,
-                             "tipo": "clasificacion completa, mismas caras, caches calientes"}
+                             "tipo": "clasificacion completa, mismas caras, caches frias"}
     destino = salida / f"perfiles_interior_{date.today().isoformat()}.json"
     contenido = json.dumps(resultados, ensure_ascii=False, indent=2)
     destino.write_text(contenido, encoding="utf-8")

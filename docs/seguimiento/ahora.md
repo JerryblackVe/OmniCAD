@@ -6,7 +6,7 @@ La columna «Prioridad» de las listas ya no ordena: ordena este archivo. Lo act
 
 ## Ahora
 
-**Cupo VERDE (20/11 ~10 UTC, semanal 32 %, ritmo ~11,5 %/día contra ~13 % del plan): hasta 5 sesiones de Claude a la vez, solo boceto.** (uno por sesión)
+Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mide el coordinador con `get_usage` al cerrar cada ítem (CLAUDE.md › Protocolo de ahorro, punto 2).
 
 | Sesión | Ítem | Qué |
 |---|---|---|
