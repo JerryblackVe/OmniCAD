@@ -1823,6 +1823,11 @@ def teselar_por_cara(forma, deflexion=0.05, angular=0.3, rehacer=False):
     devueltos); `rehacer=True` la borra antes para que el detalle pedido se respete."""
     return [(cara, _triangulos_cara(cara, tri, loc))
             for cara, tri, loc in _triangulaciones(forma, deflexion, angular, rehacer)]
+def teselar_por_cara_con_indices(forma, deflexion=0.05, angular=0.3, rehacer=False):
+    """[(cara, triángulos Kx3x3, índices Kx3, triangulación, ubicación)] como `teselar_por_cara`, con lo que el muestreo de
+    `analisis` necesita de cada cara sin volver a calcularlo (REN-06)."""
+    return [(cara, *_malla_cara(cara, tri, loc), tri, loc)
+            for cara, tri, loc in _triangulaciones(forma, deflexion, angular, rehacer)]
 
 
 def _triangulaciones(forma, deflexion, angular, rehacer=False):
@@ -1983,9 +1988,13 @@ def _indices_cara(cara, tri, loc):
     return idx
 
 
+def _malla_cara(cara, tri, loc):
+    """(triángulos Kx3x3 en coordenadas del mundo, índices Kx3): los índices se calculan una sola vez por cara (REN-06)."""
+    idx = _indices_cara(cara, tri, loc)
+    return _nodos_mundo(tri, loc)[idx], idx
 def _triangulos_cara(cara, tri, loc):
     """Triángulos Kx3x3 en coordenadas del mundo, con el mismo orden y precisión de OCC."""
-    return _nodos_mundo(tri, loc)[_indices_cara(cara, tri, loc)]
+    return _malla_cara(cara, tri, loc)[0]
 
 
 def _nodos_de_la_cara(cara, nodos):

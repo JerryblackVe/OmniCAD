@@ -213,7 +213,7 @@ Pedido de Gerardo: «tomá como prioridad mejorar el rendimiento, debe ir todo f
 | P-168 | Auditoría de Patrón rectangular y Patrón circular contra Fusion en todos los entornos (Boceto; Sólido: caras, cuerpos, operaciones y componentes; Superficie; Ensamblar; Chapa y Plástico), pedido de Gerardo, prioridad 1: (1) contra fusion_docs (Rectangular/Circular Pattern y Sketch Rectangular/Circular Pattern): tipo de objeto, eje o centro, distribución completa/simétrica/extensión total, espaciado, cantidad, supresión de copias, método de cálculo optimizado/idéntico/ajustar, dirección 2, con la misma previa y las mismas asas; (2) como usuario: valores raros (0, 1, negativos, 1000 copias), ventana chica y Ctrl+Z; (3) MCP/CLI completos (regla 10) | Parcial | Media | **Hecho (E7, 16/11):** tabla en `docs/auditorias/auditoria_patrones_2026-11-16.md`; Boceto y Sólido completos contra Fusion; hallazgos B-600 a B-603. **Queda:** la parte del mouse real (E11, lista al final de la auditoría) | Pedido de Gerardo vía el chat maestro | 2026-11-16 |
 | FL-8 | F8 congelamientos ajenos a la geometría | Parcial | Media | Sección hecha (2026-11-15); medir repintado de preferencias y registro (meta i < 100 ms). E11 (16/11, noche): la sección tarda 119–210 ms en Windows (meta < 100 ms). | docs/plan_fluidez.md | 2026-11-13 |
 | FL-9 | F9 trabajador precalentado y repuesto | Parcial | Media | Falta evitar los 0,2-0,4 s de importar el trabajador al abrir un comando en el primer segundo (ver ficha). El segundo trabajador es el repuesto de REN-05: solo con la ventana y sin mirar la memoria libre (no hay chequeo de 8 GB). | tests/test_fl9_precalentar.py; tests/test_ren05_repuesto.py; docs/plan_fluidez.md | 2026-11-27 |
-| FL-10 | F10 reusar mallas y extraerlas en bloque (RS-X6, CPP-P20, CPP-C1) | Abierto | Alta | Reusar y extraer mallas en bloque; CPP-C1 requiere permiso para dependencias. | docs/plan_fluidez.md | 2026-11-13 |
+| FL-10 | F10 reusar mallas y extraerlas en bloque (RS-X6, CPP-P20, CPP-C1) | Abierto | Alta | Extraer mallas en bloque; CPP-C1 requiere permiso para dependencias. Hecho: REN-06, índices de cada cara una sola vez. | docs/plan_fluidez.md | 2026-11-13 |
 | FL-11 | F11 regla de fluidez y reporte diario de los diez peores bloqueos | Abierto | Baja | Tras FL-0, exigir test_fluidez verde y bloqueos ≤ 250 ms en AGENTS.md. | docs/plan_fluidez.md | 2026-11-13 |
 
 ## Rust
@@ -525,7 +525,7 @@ Reemplaza y junta (filas borradas el 2026-11-15; su detalle queda acá):
 
 ### FL-10 · F10 reusar mallas y extraerlas en bloque (RS-X6, CPP-P20, CPP-C1)
 
-- **Historia (movida de la fila, 2026-11-13):** **Qué:** F10 no volver a mallar lo que no cambió y extraer la malla en bloque (RS-X6, CPP-P20, CPP-C1) · **Queda:** Sin empezar. CPP-C1 pide el OK de Gerardo para bajar cabeceras de OCCT y pybind11 (CPP-F2). · **Evidencia:** docs/plan_fluidez.md
+- **Historia (movida de la fila, 2026-11-13):** **Qué:** F10 no volver a mallar lo que no cambió y extraer la malla en bloque (RS-X6, CPP-P20, CPP-C1) · **Queda:** Extraer la malla en bloque. CPP-C1 pide el OK de Gerardo para bajar cabeceras de OCCT y pybind11 (CPP-F2). Hecho 2026-11-27 (REN-06): `_indices_cara` se calcula una vez por cara (`geo._malla_cara`) en `render_cpu._mallas_por_cara` y `analisis._malla`; esfera 332→159 ms, rosca 67→36 ms, malla igual. · **Evidencia:** docs/plan_fluidez.md
 
 ### FL-11 · F11 regla de fluidez y reporte diario de los diez peores bloqueos
 

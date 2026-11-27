@@ -635,11 +635,10 @@ def _mallas_por_cara(forma, deflexion, angular, rehacer=False):
         clave = _clave_malla_cara(local, tri, deflexion, angular)
         datos = None if rehacer else _leer_malla_cara(clave)
         if datos is None:
-            tris = geo._triangulos_cara(local, tri, loc)
+            tris, idx = geo._malla_cara(local, tri, loc)
             if BRep_Tool.Surface_s(local) is None:
                 n = normales_suaves(tris, None, 60.0)[1]
             else:
-                idx = geo._indices_cara(local, tri, loc)
                 n = _props_nodos(local, tri, idx, tris, False)[0][idx].reshape(-1, 3)
             datos = tris.reshape(-1, 3), n
             _guardar_malla_cara(clave, *datos)

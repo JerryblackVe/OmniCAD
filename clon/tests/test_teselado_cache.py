@@ -90,13 +90,13 @@ def test_cache_igual_al_recorrido_original(caso):
 
 def test_deflexion_y_angulo_invalidan_cache(monkeypatch):
     forma = geo.cilindro(10, 20)
-    convertir = geo._triangulos_cara
+    convertir = geo._malla_cara      # REN-06: la conversión de cada cara (triángulos + índices) es una sola
     llamadas = []
 
     def contar(*args):
         llamadas.append(1)
         return convertir(*args)
-    monkeypatch.setattr(geo, "_triangulos_cara", contar)
+    monkeypatch.setattr(geo, "_malla_cara", contar)
     rc.malla_suave(forma, 0.05, 0.3)
     n = len(llamadas)
     assert n == 3

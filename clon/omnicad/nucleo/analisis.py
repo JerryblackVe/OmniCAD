@@ -635,18 +635,15 @@ def _malla(forma, deflexion, angular, curvatura, alta_calidad=False):
     por vértice puede mostrar, p. ej., la mitad tapada de una cara. Normales y curvaturas se calculan
     exactas en los nodos y se interpolan. curv = (k_min, k_max, media, gaussiana).
     """
-    caras_tris = geo.teselar_por_cara(forma, deflexion, angular)
+    caras_tris = geo.teselar_por_cara_con_indices(forma, deflexion, angular)
     if not caras_tris:
         raise geo.ErrorGeometria("La forma no tiene caras para analizar.")
-    todos = np.concatenate([t.reshape(-1, 3) for _c, t in caras_tris])
+    todos = np.concatenate([t.reshape(-1, 3) for _c, t, _i, _tri, _l in caras_tris])
     diag = float(np.linalg.norm(todos.max(axis=0) - todos.min(axis=0))) or 1.0
     largo_max = diag / (120.0 if alta_calidad else 40.0)
     verts, norms, curvs, bloques = [], [], [], []
     inicio = 0
-    for cara, tris in caras_tris:
-        loc = TopLoc_Location()
-        tri = BRep_Tool.Triangulation_s(cara, loc)
-        idx = geo._indices_cara(cara, tri, loc)
+    for cara, tris, idx, tri, loc in caras_tris:
         n_nodo, k_nodo = _props_nodos(cara, tri, idx, tris, curvatura)
         lados = np.linalg.norm(tris - np.roll(tris, 1, axis=1), axis=2).max(axis=1)
         nsub = np.clip(np.ceil(lados / largo_max), 1, 16).astype(int)
