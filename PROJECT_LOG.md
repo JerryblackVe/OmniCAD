@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-27 · B-842 (rojo C5).** El test del 2.º Desfase medía «no cae al kernel» con un reloj de 3 s (VPS cargada: 2,91 s). Ahora lo comprueba en el atajo mismo y el reloj queda en 5 s. Kernel ≈1,2 s, sin variante más rápida. Fila sigue Parcial: falta la ventana.
 - **2026-11-27 · B-646 + B-832.** La unión da vacío siempre; el error salía, pero su texto dependía de si el reintento B-spline (~13 s) entraba en el tope de 6 s. Test con tope 0 que acepta «unir da un imposible»: 5/5 en la VPS. Falta la unión real: B-872.
 - **2026-11-27 · REN-04b.** Cierra § 7 de REN-04: Solevación 1.ª/2.ª bajó de 2,17× a 1,39–1,49× (1000→~700 ms, repuesto REN-05); campos no de texto esperan 220 ms; la espera sale del cálculo aparte (`_poner_intervalo_previa`); `costo_reinicio` ∞ si el vivo usó caché (FL-18); B-418 no infla `inicio_calculo`. 10 tests nuevos fallan sin el arreglo; ruff limpio.
 - **2026-11-27 · REN-C4.** Bancos de § 7 cerrados: arreglados fluidez, perfiles_interior, boceto_ops, booleana y reconstruir (test_c4_bancos.py); descartados con evidencia: turno 127 (a6718bbf), suspension_probable (registro_uso:300), borrar→False; FL-0 cerrado.

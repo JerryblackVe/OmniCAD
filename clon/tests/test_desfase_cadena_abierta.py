@@ -215,20 +215,24 @@ def test_b857_el_logo_conserva_el_volumen_sin_quedar_trizado(distancia, esperado
     assert len(geo.caras(resultado)) < 100, f"{len(geo.caras(resultado))} caras"
 
 
-def test_b857_el_segundo_desfase_sobre_el_logo_ya_desfasado_no_cae_al_kernel():
+def test_b857_el_segundo_desfase_sobre_el_logo_ya_desfasado_no_cae_al_kernel(monkeypatch):
     """B-857 (la otra cara del bug): un Desfase siguiente sobre el cuerpo ya desfasado reconoce la cadena y anda
     por el atajo; antes quedaban 175 caras tangentes, `_desfase_por_contorno` volvía None y el kernel fallaba a los
     ~6 s con «No se pudo desfasar estas caras 0,5 mm». En el cuerpo ya NURBS no se reconvierte el prisma: el volumen
-    queda a menos de 1e−4 relativo del camino con conversión y el segundo Desfase tarda menos de 3 s."""
+    queda a menos de 1e−4 relativo del camino con conversión. B-842 (C5): que no cae al kernel se comprueba en el atajo mismo, no con
+    un reloj de 3 s que la VPS cargada pasaba (2,91 s medido); el tope de tiempo queda generoso, como en el test de arriba."""
     forma, caras = _cadena(_logo_de_11_bsplines())
     r1 = sm._desfase_por_contorno(forma, caras, -0.3)
     assert r1 is not None and geo.es_valida(r1) and len(geo.caras(r1)) < 100
     curva = max((c for c in geo.caras(r1) if sm._plano_de_cara(c) is None), key=geo.area)
     cadena = sm.caras_en_cadena(r1, [curva], coplanares=False)
     assert 2 <= len(cadena) < 20                    # las 11 paredes, no 175 arcos
+    atajo, original = [], sm._desfase_por_contorno
+    monkeypatch.setattr(sm, "_desfase_por_contorno", lambda *a, **k: atajo.append(r := original(*a, **k)) or r)
     t0 = time.perf_counter()
     r2 = sm.desfasar_caras(r1, cadena, 0.5)
+    assert atajo and atajo[-1] is not None          # anduvo por el atajo, no por el kernel
     assert geo.es_valida(r2) and len(geo.solidos(r2)) == 1 and len(geo.caras(r2)) < 100
     assert geo.volumen_exacto(r2, 1e-9) > geo.volumen_exacto(r1, 1e-9)     # +0,5 hacia afuera engorda
     assert geo.volumen_exacto(r2, 1e-9) == pytest.approx(3869.861995, rel=1e-4)
-    assert time.perf_counter() - t0 < 3.0           # antes fallaba a los ~12 s; medido 1,65 s
+    assert time.perf_counter() - t0 < 5.0           # generoso: 1,2–2,5 s quieta, 2,9 s en la VPS cargada; el kernel, ~12 s
