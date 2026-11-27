@@ -498,8 +498,9 @@ class LienzoBaseMixin:
         return frozenset(curvas), frozenset(ocultos - vistos)
 
     def _clave_geometria(self):
-        """Cambia cada vez que se resuelve el boceto o crece: las cachés de ayudas de dibujo se rearman solas."""
-        return id(self.resultado), len(self.b.puntos), len(self.b.curvas)
+        """Cambia cada vez que se resuelve el boceto o crece: las cachés de ayudas de dibujo se rearman solas. Lleva el
+        resultado mismo y no su `id`: mientras la clave viva, Python no puede darle ese id a otro (REN-03b)."""
+        return self.resultado, len(self.b.puntos), len(self.b.curvas)
 
     def _puntos_en_px(self):
         """(ids, x, y): todos los puntos del boceto en píxeles con un solo producto de matrices (un `a_px` por punto
@@ -507,9 +508,8 @@ class LienzoBaseMixin:
         clave = self._clave_geometria()
         if self._puntos_np is None or self._puntos_np[0] != clave:
             xy = np.array([(p.x, p.y) for p in self.b.puntos.values()], dtype=float).reshape(-1, 2)
-            # se guarda también el resultado: mientras viva, su id no lo puede reusar otro (la clave lo usa)
-            self._puntos_np = (clave, np.array(list(self.b.puntos), dtype=int), xy, self.resultado)
-        _, ids, uv, _resultado = self._puntos_np
+            self._puntos_np = (clave, np.array(list(self.b.puntos), dtype=int), xy)
+        _, ids, uv = self._puntos_np
         return (ids, *self._uv_px(uv))
 
     def _uv_px(self, uv):
@@ -542,8 +542,8 @@ class LienzoBaseMixin:
                     ids.append(np.full(max(len(q) - 1, 0), c.id))
                     a.append(q[:-1])
                     b.append(q[1:])
-            self._segs_uv = (clave, np.concatenate(ids), np.concatenate(a), np.concatenate(b), self.resultado)  # ver _puntos_np
-        return self._segs_uv[1:4]
+            self._segs_uv = (clave, np.concatenate(ids), np.concatenate(a), np.concatenate(b))
+        return self._segs_uv[1:]
 
     def _punto_cercano(self, pos, excluir=None, radio_px=TOL_PUNTO):
         ids, x, y = self._puntos_en_px()

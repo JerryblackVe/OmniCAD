@@ -1318,7 +1318,9 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
         lp, lr = _libres(sis, J, rango)
         libres_p |= lp
         libres_r |= lr
-        if arrastrado is None and err < TOLERANCIA and not inv:     # con `arrastrado` las copias de patrón cambian
+        # Con `arrastrado`, su parte no se guarda (`quieto` cambia las copias de patrón y el rango); las demás se
+        # resuelven igual que sin él: soltar reusa su resultado en vez de resolver todo otra vez (REN-03b)
+        if (arrastrado is None or (arrastrado not in g["p"] and arrastrado not in g["r"])) and err < TOLERANCIA and not inv:
             firma = _firma_segura(boceto, g, valores, fijos)
             if firma is not None:
                 por_grupo[firma] = (len(sis.x0) - rango, err, frozenset(lp), frozenset(lr))

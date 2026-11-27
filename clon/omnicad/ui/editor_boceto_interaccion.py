@@ -502,7 +502,12 @@ class LienzoInteraccionMixin:
         r0 = copia.radio(cid)
         ref = self._cambiar_radio(copia, cid, r0 * 1.25 + 1.0)
         try:
-            resolver(copia, self.valores_cotas(), ref)
+            # REN-03b: como el arrastre (`_mover_curva`): con el resultado anterior se resuelve solo la parte de la curva
+            # (las demás reusan el suyo); si eso no cumple, el boceto entero desde el radio probado
+            valores, desde = self.valores_cotas(), foto(copia)
+            if self.resultado is None or not resolver(copia, valores, ref, self.resultado).ok:
+                _volver(copia, desde)
+                resolver(copia, valores, ref)
         except (ErrorBoceto, ErrorExpresion, ValueError, ZeroDivisionError):
             return "mover"
         return "radio" if abs(copia.radio(cid) - r0) > 1e-4 else "mover"
@@ -698,9 +703,9 @@ class LienzoInteraccionMixin:
             self.update()
             return
         excluir = self._arrastre if isinstance(self._arrastre, int) else None
-        if isinstance(self._arrastre, tuple) and self._arrastre[2] == "radio":
-            # REN-02: el radio sigue al ratón sin ayudas de enganche (`_mover_curva` no las usa); armarlas rehacía su
-            # índice en cada evento (25 ms con 1000 curvas)
+        if isinstance(self._arrastre, tuple):
+            # REN-02/REN-03b: una curva, un radio o una cota siguen al ratón sin ayudas de enganche (`_mover_curva` y
+            # `mover_cota` no las usan); armarlas rehacía su índice en cada evento (25 ms con 1000 curvas)
             self.cursor, self.inf_actual, self.inferencia, self.inf_lista = self.a_mm(pos), None, None, []
         else:
             self.cursor = self._ajustar(pos, excluir=excluir, base=self._base_inferencia())[1]
