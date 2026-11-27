@@ -36,13 +36,16 @@ def test_la_union_que_perdio_el_prisma_no_es_creible(cavidad_y_prisma):
     assert problema is not None and problema[0] == 2 and "perdió una pieza" in problema[1]
 
 
-def test_la_union_suma_el_prisma_o_da_error_nunca_lo_pierde_callada(cavidad_y_prisma):
-    """El kernel pierde el prisma o no según el estado de memoria: lo que se garantiza es no devolverlo perdido."""
+def test_la_union_suma_el_prisma_o_da_error_nunca_lo_pierde_callada(cavidad_y_prisma, monkeypatch):
+    """El kernel pierde el prisma o no según el estado de memoria: lo que se garantiza es no devolverlo perdido.
+    B-832: el kernel devuelve vacío y el texto del error dependía de si el reintento B-spline (~13 s) entraba en el
+    tope de tiempo: en una máquina lenta salía «quedó vacío». Con tope 0 (la máquina más lenta) el caso es fijo."""
+    monkeypatch.setattr(geo, "_TOPE_REINTENTOS_S", 0.0)
     cavidad, prisma = cavidad_y_prisma
     try:
         union = geo.booleano(cavidad, prisma, "unir")
     except geo.ErrorGeometria as e:
-        assert "perdió una pieza" in str(e)
+        assert "unir da un imposible" in str(e)      # vacío o pieza perdida: material imposible, nunca en silencio
         return
     assert geo.volumen_exacto(union) == pytest.approx(geo.volumen_exacto(cavidad) + geo.volumen_exacto(prisma), rel=1e-3)
 
