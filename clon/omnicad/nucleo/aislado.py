@@ -420,14 +420,43 @@ def avance():
     return hechos, total
 
 
+def _calentar_calculos():
+    """REN-05: lo que el 1.er cálculo importaba tarde (scipy, ~300 ms en un solevado con dirección: 470 ms el 1.º y
+    215 ms el 2.º) se importa antes de «despierto». Si falla, el cálculo lo importa como antes."""
+    try:
+        import scipy.interpolate  # noqa: F401 — superficies (condiciones de extremo, carriles)
+        import scipy.spatial  # noqa: F401 — geometria (cKDTree)
+    except ImportError:
+        pass
+
+
+def _prioridad_normal():
+    """REN-05: el repuesto nace con prioridad baja (`_Trabajador(repuesto=True)`) para que su arranque no frene el cálculo
+    que se espera; ya despierto, vuelve a la normal. (El modo de fondo de Windows, que baja también disco y memoria, lo
+    hacía despertar en 12 s y no aliviaba el cálculo.)
+    shortcut: solo Windows (en Linux subir la prioridad pide permisos); si allá frena, `os.nice` antes de importar."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    k32.GetPriorityClass.argtypes = [wintypes.HANDLE]
+    k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    if k32.GetPriorityClass(k32.GetCurrentProcess()) == subprocess.BELOW_NORMAL_PRIORITY_CLASS:
+        k32.SetPriorityClass(k32.GetCurrentProcess(), subprocess.NORMAL_PRIORITY_CLASS)
+
+
 def _trabajar(carpeta):
     """El bucle del trabajador: un pedido por línea de la entrada, hasta que el padre la cierra (también si muere).
     `args.json` trae el pedido; `listo` avisa que `salida.json` ya está completa."""
     global formas_enviadas, carpeta_avance
     formas_enviadas, carpeta_avance = {}, carpeta
     from ..timeline import calculo_aislado  # noqa: F401 — FL-9: OCP y el timeline (~1,5 s) antes del primer pedido
+    _calentar_calculos()
     import faulthandler
     pila = reintentar((carpeta / "pila.txt").open, "w", encoding="utf-8")     # B-418: dónde se traba en Windows (lo escribe un hilo de C)
+    _prioridad_normal()
     _marcar(carpeta / "despierto")
     for linea in pedidos_del_padre():
         _marcar(carpeta / "recibido")       # B-418: el padre sabe que el pedido llegó (si no, lo reintenta)
@@ -523,17 +552,18 @@ class _Trabajador:
     """El hijo que queda vivo entre cálculos (RS-X1). Si cae, se cuelga o pasa el tope, se lo cierra y se informa como
     en una tarea de una sola vez: el documento del padre no se toca y el pedido siguiente arranca otro."""
 
-    def __init__(self):
+    def __init__(self, repuesto=False):
         self.temporal = tempfile.TemporaryDirectory(prefix="omnicad_trabajador_", ignore_cleanup_errors=True)
         self.carpeta = Path(self.temporal.name)
         self.proceso = None
-        self.creado, self.primer_pedido, self.arranque = time.time(), None, None
+        self.creado, self.primer_pedido, self.arranque, self.sincronizar = time.time(), None, None, None
         self.enviado = self.creado
+        baja = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if repuesto else 0     # `_prioridad_normal`
         try:
             self.errores = (self.carpeta / "errores.txt").open("wb")
             self.proceso = subprocess.Popen(_comando("trabajador", self.carpeta), bufsize=0, cwd=_RAIZ,
                                             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.errores,
-                                            creationflags=_SIN_VENTANA, env=_entorno_hijo())
+                                            creationflags=_SIN_VENTANA | baja, env=_entorno_hijo())
         except (OSError, ValueError) as e:
             self.cerrar()
             raise TareaAislada(f"no pudo arrancar el proceso aparte ({e})") from e
@@ -632,6 +662,9 @@ class _Trabajador:
             # REN-04: arrancar, importar y rehacer el documento; el cálculo de su primer pedido no es costo de reiniciar
             listo = sincronizado.stat().st_mtime if sincronizado.exists() else terminado
             self.arranque = listo - self.creado - quieto
+            # REN-05: rehacer el documento (lo que cuesta pasarse a un repuesto ya despierto), medido en este documento
+            self.sincronizar = (max(0.0, listo - max(despierto.stat().st_mtime, self.primer_pedido))
+                                if despierto.exists() else self.arranque)
         if resultado.get("_cerrar"):
             self.cerrar()
         return resultado
@@ -648,17 +681,22 @@ class _Trabajador:
 
 
 _trabajador = None
+_repuesto = None                    # REN-05: otro ya despierto (OCP importado) que reemplaza al que se cierra
 _ocupado = threading.Lock()
 _previa_en_curso = None             # la CalculoPendiente que el trabajador está atendiendo
 
 
-def cerrar_trabajador():
-    """Cierra el trabajador y suelta lo que este proceso guardaba de sus respuestas."""
-    global _trabajador, formas_recibidas, estados_recibidos, marca_recibida, _previa_en_curso
+def cerrar_trabajador(repuesto=True):
+    """Cierra el trabajador y suelta lo que este proceso guardaba de sus respuestas; con `repuesto`, también el repuesto
+    (al salir o al dejar de usarlos: sin procesos huérfanos). REN-05: sin él, el repuesto queda para el próximo pedido."""
+    global _trabajador, _repuesto, formas_recibidas, estados_recibidos, marca_recibida, _previa_en_curso
     _previa_en_curso = None
     if _trabajador is not None:
         _trabajador.cerrar()
         _trabajador = None
+    if repuesto and _repuesto is not None:
+        _repuesto.cerrar()
+        _repuesto = None
     formas_recibidas, estados_recibidos, marca_recibida = {}, [], None
 
 
@@ -694,6 +732,7 @@ def precalentar(receta=None, doc=None):
         return
     try:
         _trabajador_vivo()
+        _abrir_repuesto()               # REN-05: despierto antes de la 1.ª previa, por si hay que cortarla al teclear
     except TareaAislada:
         return                          # la primera previa lo vuelve a intentar e informa
     finally:
@@ -721,17 +760,45 @@ def precalentar(receta=None, doc=None):
 
 def costo_reinicio():
     """Segundos que tardó el trabajador vivo en estar listo (arrancar, importar y rehacer el documento, REN-04): lo que
-    cuesta cerrarlo y empezar otro. Infinito si todavía no contestó: cortarlo no adelanta nada (FL-1)."""
-    t = _trabajador
-    return math.inf if t is None or t.arranque is None else t.arranque
+    cuesta cerrarlo y empezar otro. Infinito si todavía no contestó: cortarlo no adelanta nada (FL-1).
+    REN-05: con un repuesto despierto, solo lo que el vivo tardó en rehacer el documento (lo que paga el repuesto). Un
+    corte gasta el repuesto: hasta que despierte otro (~2 s) vuelve el costo en frío, así que no se corta cada tecla."""
+    t, r = _trabajador, _repuesto
+    if t is None or t.arranque is None:
+        return math.inf
+    despierto = r is not None and r.proceso.poll() is None and (r.carpeta / "despierto").exists()
+    return t.sincronizar if despierto else t.arranque
 
 
 def _trabajador_vivo():
-    global _trabajador
+    """El trabajador vivo; si no hay, el repuesto (REN-05: sin pagar arrancar ni importar OCP) o uno nuevo."""
+    global _trabajador, _repuesto
     if _trabajador is None or _trabajador.proceso.poll() is not None:
-        cerrar_trabajador()
-        _trabajador = _Trabajador()
+        cerrar_trabajador(repuesto=False)
+        repuesto, _repuesto = _repuesto, None
+        if repuesto is not None and repuesto.proceso.poll() is None:
+            _trabajador = repuesto      # su `arranque` descuenta lo que esperó quieto: sigue siendo lo que cuesta uno nuevo
+            # shortcut: si todavía no despertó, sigue con prioridad baja hasta despertar (solo tras un corte por FL-1)
+        else:
+            if repuesto is not None:
+                repuesto.cerrar()       # cayó: el camino de siempre, sin aviso
+            _trabajador = _Trabajador()
     return _trabajador
+
+
+def _abrir_repuesto():
+    """Con `_ocupado` tomado y el vivo recién contestado: deja un repuesto arrancando, con prioridad baja hasta que
+    despierta (tope de 2 trabajadores: los hijos de una sola tarea, que atienden cuando el trabajador está ocupado, no
+    cuentan). Solo desde la previa de la ventana (`CalculoPendiente`): sin ventana no hay cortes y serían 255 MB quietos."""
+    global _repuesto
+    if _repuesto is not None and _repuesto.proceso.poll() is not None:
+        _repuesto.cerrar()
+        _repuesto = None
+    if _repuesto is None and _trabajador is not None and _trabajador.proceso.poll() is None:
+        try:
+            _repuesto = _Trabajador(repuesto=True)
+        except Exception:  # noqa: BLE001 — vía rápida: sin repuesto (disco, temporales) el próximo corte arranca uno nuevo
+            pass
 
 
 def _pedir(tarea, datos, tope, esperar):
@@ -743,10 +810,10 @@ def _pedir(tarea, datos, tope, esperar):
                 raise
         except TareaAislada as e:
             if isinstance(e, Cancelado):
-                cerrar_trabajador()  # sigue calculando lo cancelado: su respuesta se tomaría por la del próximo
+                cerrar_trabajador(repuesto=False)  # sigue calculando lo cancelado: su respuesta se tomaría por la del próximo
             raise
         except BaseException:        # quedó con un pedido a medias: no sirve para el próximo
-            cerrar_trabajador()
+            cerrar_trabajador(repuesto=False)
             raise
 
 
@@ -764,7 +831,7 @@ def _soltar_previa(matar=False):
         except (TareaAislada, OSError):        # el error de una previa cancelada no le importa a nadie
             pass
     elif matar or previa.trabajador.perdido():     # B-418: un precalentado o una previa cancelada cuyo pedido no llegó
-        cerrar_trabajador()
+        cerrar_trabajador(repuesto=False)
 
 
 def _vencio_previa(previa):
@@ -843,7 +910,7 @@ class CalculoPendiente:
         if not self._termino():
             if self.trabajador is not None and _previa_en_curso is self and self.trabajador.perdido():
                 self.trabajador.motivo_perdido()
-                cerrar_trabajador()
+                cerrar_trabajador(repuesto=False)
                 self.trabajador = self.proceso = None
                 if self.reintentada:             # tampoco el segundo: un hijo de una sola tarea, que lee el pedido de un archivo
                     self._arrancar_hijo()
@@ -858,6 +925,11 @@ class CalculoPendiente:
                 if _previa_en_curso is self:
                     _previa_en_curso = None
                 resultado = self.trabajador.recoger()
+                if _ocupado.acquire(blocking=False):
+                    try:
+                        _abrir_repuesto()
+                    finally:
+                        _ocupado.release()
             else:
                 self.errores.close()
                 if self.proceso.returncode:
@@ -877,7 +949,7 @@ class CalculoPendiente:
         """Deja de esperarla. En el trabajador sigue corriendo y se le da tiempo a terminar; con `ya`, se lo cierra."""
         if self.trabajador is not None:
             if _previa_en_curso is self and ya:
-                cerrar_trabajador()
+                cerrar_trabajador(repuesto=False)
             elif _previa_en_curso is self and self.limite is None:
                 self.limite = time.monotonic() + PACIENCIA_PREVIA
                 reloj = threading.Timer(PACIENCIA_PREVIA, _vencio_previa, (self,))

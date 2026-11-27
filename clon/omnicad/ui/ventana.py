@@ -2981,7 +2981,7 @@ class VentanaPrincipal(QMainWindow):
                 doc._precalculo = self._mallas_aparte = None
 
         def cancelar():
-            aislado.cerrar_trabajador()            # corta el cálculo aparte; lo que traiga el hilo se descarta
+            aislado.cerrar_trabajador(repuesto=False)    # corta el cálculo aparte (REN-05: el repuesto queda); lo que traiga el hilo se descarta
             self.mensaje("Cálculo cancelado: el documento quedó como estaba.", 5000)
 
         reloj.timeout.connect(mirar)
@@ -3504,7 +3504,7 @@ class VentanaPrincipal(QMainWindow):
 
         def cancelar():
             cancelado.set()
-            aislado.cerrar_trabajador()            # corta el recálculo aparte; lo que traiga el hilo se descarta
+            aislado.cerrar_trabajador(repuesto=False)    # corta el recálculo aparte (REN-05: el repuesto queda); lo que traiga el hilo se descarta
             self.mensaje(f"{nombre} cancelada: sigue el documento de antes.", 5000)
 
         espera.canceled.connect(cancelar)

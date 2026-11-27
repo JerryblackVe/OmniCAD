@@ -283,12 +283,17 @@ def _cerrar(app, v):
 def test_tras_un_corte_la_siguiente_no_se_corta_por_una_estimacion_inflada(monkeypatch):
     """La previa en frío que sigue a un corte (arranque + cálculo) no queda como estimación: con ella se cortaba cada
     cambio de valor y cada corte dejaba otra previa en frío (v2). El corte borra la estimación del panel."""
-    procesos = []
-    original = aislado._Trabajador.__init__
+    # Lo que se protege es no pagar un arranque en frío al teclear: se cuentan los trabajadores nuevos que abre el pedido,
+    # no los cortes ni los repuestos de REN-05 (abiertos tras una respuesta; pasarse a uno despierto no arranca nada).
+    frios = []
+    original = aislado._trabajador_vivo
 
-    def contar(self, *a, **k):
-        original(self, *a, **k)
-        procesos.append(self.proceso.pid)
+    def contar():
+        antes = aislado._trabajador, getattr(aislado, "_repuesto", None)
+        t = original()
+        if t not in antes:
+            frios.append(t)
+        return t
 
     monkeypatch.setattr(comando, "PREVIA_APARTE", True)
     s = api.Sesion()
@@ -296,12 +301,12 @@ def test_tras_un_corte_la_siguiente_no_se_corta_por_una_estimacion_inflada(monke
     app, v = A.iniciar(s.doc)
     try:
         aislado.correr_json("recalcular_documento", {"receta": s.doc.a_dict()}, 120)     # trabajador que ya contestó
-        monkeypatch.setattr(aislado._Trabajador, "__init__", contar)
+        monkeypatch.setattr(aislado, "_trabajador_vivo", contar)
         p, clave = _solevacion(s, v)
         _quieto(p)
         _teclear(p, clave, "30")
         _quieto(p)
-        assert p._dura_previa is not None and procesos == []     # limpia: trabajador listo, sin cola ni corte
+        assert p._dura_previa is not None and frios == []      # limpia: trabajador listo, sin cola ni corte
         costo = aislado.costo_reinicio
         monkeypatch.setattr(aislado, "costo_reinicio", lambda: 0.0)      # el valor nuevo corta lo que esté en curso
         campo = _campo(p, clave)
@@ -311,12 +316,13 @@ def test_tras_un_corte_la_siguiente_no_se_corta_por_una_estimacion_inflada(monke
         _hasta(lambda: p._previa_cortada)
         monkeypatch.setattr(aislado, "costo_reinicio", costo)
         _quieto(p)
-        assert len(procesos) == 1 and p._dura_previa is None     # la de después del corte no estima nada
+        assert len(frios) <= 1 and p._dura_previa is None      # la de después del corte no estima nada
+        tras_corte = len(frios)
         campo.setText("33")
         _hasta(lambda: p._hijo_previa is not None)
         campo.setText("34")
         _quieto(p)
-        assert len(procesos) == 1, "se cortó la previa con una estimación inflada"
+        assert len(frios) == tras_corte, "se cortó la previa con una estimación inflada"
         assert p._previa_ok and str(p.comando.desde_op(p.ultima_op, p.ctx)[clave]).split()[0] == "34"
         p.cancelar()
     finally:
