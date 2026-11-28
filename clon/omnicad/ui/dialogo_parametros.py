@@ -119,7 +119,8 @@ class DialogoNuevoParametro(QDialog):
         if objeto in (self.expresion, self._lista_expresion.popup()) and evento.type() == QEvent.KeyPress:
             if evento.key() in (Qt.Key_Tab, Qt.Key_Backtab):
                 self._lista_expresion.popup().hide()
-                QApplication.setActiveWindow(self)
+                self.activateWindow()
+                QApplication.processEvents()
                 destino = self.unidad if evento.key() == Qt.Key_Backtab or evento.modifiers() & Qt.ShiftModifier else self.comentario
                 destino.setFocus()
                 return True
