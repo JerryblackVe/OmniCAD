@@ -1202,13 +1202,7 @@ def _fijos(b):
     for r in b.restricciones.values():
         if r.tipo == "fijo":
             for e in r.entidades:
-                ent = b.entidad(e)
-                if ent.tipo == "punto":
-                    fijos_p.add(e)
-                else:
-                    fijos_p.update(ent.puntos())
-                    if isinstance(ent, (Circulo, Elipse, ArcoElipse)):
-                        fijos_r.add(e)
+                _fijar(b, e, fijos_p, fijos_r)
     for c in b.curvas.values():
         if c.proyectada:
             fijos_p.update(c.puntos())
@@ -1222,6 +1216,17 @@ def _fijos(b):
             fijos_p.update(b.curvas[cid].puntos())
             fijos_r.add(cid)
     return fijos_p, fijos_r
+
+
+def _fijar(b, e, fijos_p, fijos_r):
+    """Lo que la restricción «fijo» sobre `e` deja quieto: el punto, o los puntos de la curva y su radio."""
+    ent = b.entidad(e)
+    if ent.tipo == "punto":
+        fijos_p.add(e)
+    else:
+        fijos_p.update(ent.puntos())
+        if isinstance(ent, (Circulo, Elipse, ArcoElipse)):
+            fijos_r.add(e)
 
 
 def _salir_del_paralelismo(b, fijos_p):
@@ -1251,7 +1256,7 @@ def foto(boceto):
     return _foto(boceto, {"p": boceto.puntos, "r": boceto.curvas})
 
 
-def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cambio=False, referencia=None):
+def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cambio=False, referencia=None, quieta=None):
     """Resuelve el boceto en el lugar (modifica coordenadas y radios). Devuelve ResultadoSolver.
 
     valores_cotas: {id_cota: valor} en mm o grados (ya evaluados desde sus expresiones).
@@ -1266,18 +1271,21 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
     referencia: `foto` del boceto al empezar a arrastrar un punto (con `previo`): el menor cambio se mide desde ahí y
         no desde el evento anterior, como Fusion (B-732: un círculo que se achicó para dejar pasar el punto vuelve a
         su tamaño cuando el punto sale; antes quedaba chico para siempre).
+    quieta: (sin `arrastrado`) la primera figura de una Concéntrica, Punto medio o Igual recién agregada (B-657): su
+        parte se cumple primero sin moverla, así se mueve la segunda como en Fusion; si no se puede, queda el reparto
+        del solver. Es `acomodar_segunda` dentro de la misma resolución (REN-11: antes eran 2 y una copia del boceto).
 
     Se resuelve cada parte independiente por separado (`_grupos`): la geometría sin restricciones no entra,
     así un dibujo importado de miles de curvas no arma un sistema gigante (antes, 30 000 incógnitas pedían
     una matriz de 6,7 GB y fallaba).
     """
     grupos = _grupos(boceto)
-    r = _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos)
+    r = _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta)
     r.grupos = len(grupos)           # REN-01: el registro de uso anota cuántas partes independientes se resolvieron
     return r
 
 
-def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos):
+def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta=None):
     valores = valores_cotas or {}
     if previo is not None and arrastrado is not None:
         return _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia)
@@ -1296,17 +1304,9 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             libres_p |= lp
             libres_r |= lr
             continue
-        sis = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos)
-        x, err, J, rango = _resolver_grupo(sis, arrastrado, menor_cambio=menor_cambio)
-        for _ in range(3):      # B-658: un residuo apenas sobre TOLERANCIA (Curvatura, diferencias finitas) se afina desde ahí
-            if x is None or not TOLERANCIA <= err < TOLERANCIA_ACEPTA_ARRASTRE:
-                break
-            sis.escribir(x)
-            otro = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos)
-            x2, err2, J2, rango2 = _resolver_grupo(otro, arrastrado, menor_cambio=menor_cambio)
-            if x2 is None or err2 >= err:
-                break
-            sis, x, err, J, rango = otro, x2, err2, J2, rango2
+        if quieta is not None and arrastrado is None and _en_parte(boceto, g, quieta):
+            _cumplir_con_quieta(boceto, valores, g, fijos, quieta)
+        sis, x, err, J, rango = _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
         inv = []
         if x is not None:
             sis.escribir(x)   # también si es inconsistente: queda la mejor aproximación (el editor puede deshacer)
@@ -1363,6 +1363,43 @@ def _firma_segura(b, g, valores, fijos):
         return _firma(b, g, valores, fijos)
     except Exception:
         return None
+
+
+def _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos):
+    """(sistema, x, error, jacobiano, rango) de la parte `g`. Un residuo apenas sobre TOLERANCIA (Curvatura,
+    diferencias finitas) se afina desde ahí (B-658)."""
+    sis = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos)
+    x, err, J, rango = _resolver_grupo(sis, arrastrado, menor_cambio=menor_cambio)
+    for _ in range(3):
+        if x is None or not TOLERANCIA <= err < TOLERANCIA_ACEPTA_ARRASTRE:
+            break
+        sis.escribir(x)
+        otro = _Sistema(boceto, valores, g, fusionar=True, quieto=arrastrado, derivar=True, fijos=fijos)
+        x2, err2, J2, rango2 = _resolver_grupo(otro, arrastrado, menor_cambio=menor_cambio)
+        if x2 is None or err2 >= err:
+            break
+        sis, x, err, J, rango = otro, x2, err2, J2, rango2
+    return sis, x, err, J, rango
+
+
+def _en_parte(b, g, e):
+    ent = b.entidad(e)
+    return e in g["r"] or any(p in g["p"] for p in ([e] if ent.tipo == "punto" else ent.puntos()))
+
+
+def _cumplir_con_quieta(boceto, valores, g, fijos, quieta):
+    """`resolver(quieta=)`: cumple la parte `g` sin mover `quieta` (como con «fijo») y con el menor cambio. Si así no
+    queda bien (no cumple, un radio negativo o una curva colapsada), la parte vuelve a como estaba."""
+    fp, fr = set(fijos[0]), set(fijos[1])
+    _fijar(boceto, quieta, fp, fr)
+    antes = _foto(boceto, g)
+    sis, x, err, _j, _rango = _resolver_parte(boceto, valores, g, None, True, (fp, fr))
+    if x is None or err >= TOLERANCIA or any(x[i] < 0 for i in sis.idx_r.values()):
+        _volver(boceto, antes)
+        return
+    sis.escribir(x)
+    if _curvas_colapsadas(boceto):
+        _volver(boceto, antes)
 
 
 def acomodar_tangente(boceto, entidades, valores_cotas=None, previo=None):

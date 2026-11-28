@@ -7,6 +7,7 @@ from .. import api
 from ..api.errores import ErrorAPI, error
 from ..api.herramientas_boceto import actualizar_alturas_texto, soltar_parametros_texto, parametros_de_textos
 from ..restricciones import ErrorBoceto, objetos as ob
+from ..restricciones.solver import acomodar_segunda
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from .editor_boceto import Lienzo
 from .objetos_vectoriales import PanelObjetos
@@ -50,13 +51,15 @@ class LienzoVectorial(Lienzo):
         self.objetos.notificar()
         self.update()
 
-    def aplicar_cambio(self, funcion, operacion=False, anclar=True):
+    def aplicar_cambio(self, funcion, operacion=False, anclar=True, quieta=None):
         v = self.gestor.v
         if v.doc is not self.documento:
             return False  # un editingFinished pendiente del documento anterior no llega al nuevo
         antes, seleccion = self.b.a_dict(), list(self.seleccion)
         try:
             funcion()  # el documento valida y resuelve al confirmar; no se repite antes en la copia visual
+            if quieta is not None:      # B-657: el lienzo base lo hace dentro de su resolución (REN-11)
+                acomodar_segunda(self.b, quieta, self._valores_para_diagnostico(), self.resultado)
         except (ErrorBoceto, ValueError) as e:
             self._restaurar(antes)
             self.seleccion = seleccion

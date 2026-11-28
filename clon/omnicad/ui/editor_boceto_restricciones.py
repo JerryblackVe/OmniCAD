@@ -8,7 +8,6 @@ from .editor_boceto_comun import (
     TIPOS_RESTRICCION,
     _registro_uso,
     _tipo_valor,
-    acomodar_segunda,
     acomodar_tangente,
     aviso_tangencias_fuera,
     grados_de_libertad,
@@ -17,6 +16,9 @@ from .editor_boceto_comun import (
     separar_nombre,
     validar_valor_cota,
 )
+
+
+SEGUNDA_SE_MUEVE = ("concentrica", "punto_medio", "igual")     # B-657: la primera figura elegida queda quieta
 
 
 def QMenu(*args, **kwargs):
@@ -68,9 +70,9 @@ class LienzoRestriccionesMixin:
             self.b.reemplazar_restriccion(rid, tipo)
             if tipo == "tangente":
                 acomodar_tangente(self.b, r.entidades, self._valores_para_diagnostico(), self.resultado)
-            elif tipo in ("concentrica", "punto_medio", "igual"):
-                acomodar_segunda(self.b, r.entidades[0], self._valores_para_diagnostico(), self.resultado)     # B-663: la primera queda quieta
-        if not self.aplicar_cambio(cambiar):
+        # B-663: la primera queda quieta, dentro de la única resolución (REN-11)
+        quieta = r.entidades[0] if tipo in SEGUNDA_SE_MUEVE else None
+        if not self.aplicar_cambio(cambiar, quieta=quieta):
             return False
         self.mensaje.emit(f"Restricción cambiada: {antes} → {TIPOS_RESTRICCION[tipo].lower()}.")
         return True
@@ -158,9 +160,9 @@ class LienzoRestriccionesMixin:
                 self.b.agregar_restriccion(t, e)
                 if t in ("tangente", "curvatura"):
                     acomodar_tangente(self.b, e, self._valores_para_diagnostico(), self.resultado)
-                elif t in ("concentrica", "punto_medio", "igual"):
-                    acomodar_segunda(self.b, e[0], self._valores_para_diagnostico(), self.resultado)
-        ok = self.aplicar_cambio(agregar)
+        # B-657: la primera queda quieta, dentro de la única resolución (REN-11: antes, una más y una copia del boceto)
+        quieta = next((e[0] for t, e in pedidos if t in SEGUNDA_SE_MUEVE), None)
+        ok = self.aplicar_cambio(agregar, quieta=quieta)
         if ok and tipo != "fijo" and gdl is not None and self.resultado.gdl >= gdl:    # no quitó ningún GDL: sobra
             self._restaurar(self.historial.pop())
             self.resolver()

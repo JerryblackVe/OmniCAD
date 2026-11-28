@@ -373,7 +373,7 @@ REN-13 toca también el proceso de cálculo: va después de REN-05. REN-09 y el 
 
 ## 7. Hallado fuera del alcance (para dar ID; no se arregló nada)
 
-Nada pendiente: todo lo hallado se cerró o tiene su ID en `docs/seguimiento/`.
+Nada pendiente: todo lo hallado se cerró o tiene su ID en `docs/seguimiento/`. REN-11: Tangente, Curvatura y la API siguen con la resolución extra → FL-20.
 
 ## 8. Límites de esta auditoría
 
