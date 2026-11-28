@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Guardar como malla: controles compartidos por archivo, agentes e interfaz."""
 import math
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -174,27 +176,51 @@ def test_api_todos_los_formatos(tmp_path, formato):
     assert len(malla.leer(ruta).caras) == r["result"]["triangles"]
 
 
+def _esperar_recuento(caja):
+    """El recuento de triángulos se calcula en otro hilo (B-882): espera a que termine."""
+    limite = time.monotonic() + 30
+    QTest.qWait(250)                    # deja pasar el temporizador de 180 ms que lo lanza
+    while caja.recuento.text().startswith("Calculando") and time.monotonic() < limite:
+        QTest.qWait(20)
+
+
+def test_b882_el_recuento_no_tesela_en_el_hilo_de_la_ventana(monkeypatch):
+    """B-882: contar triángulos teselaba todos los cuerpos en el hilo de la ventana (1,4 s de congelado por cambio)."""
+    app = QApplication.instance() or QApplication([])
+    hilos = []
+    real = ex.preparar_mallas
+    monkeypatch.setattr(ex, "preparar_mallas", lambda *a, **k: (hilos.append(threading.current_thread()), real(*a, **k))[1])
+    caja = DialogoGuardarMalla([_cuerpo(geo.esfera(10))])
+    assert caja.recuento.text().startswith("Calculando") and not caja.botones.button(QDialogButtonBox.Ok).isEnabled()
+    _esperar_recuento(caja)
+    assert caja.triangulos > 0 and caja.botones.button(QDialogButtonBox.Ok).isEnabled()
+    assert hilos and threading.main_thread() not in hilos
+    caja.close()
+    app.processEvents()
+
+
 def test_dialogo_recuento_cambia_con_refinado_y_seleccion():
     app = QApplication.instance() or QApplication([])
     caja = DialogoGuardarMalla([_cuerpo(geo.esfera(10)), _cuerpo(identificador="c2")], ["c1"])
     caja.show()
+    _esperar_recuento(caja)
     assert caja.windowTitle() == "Guardar como malla" and caja.triangulos > 0
     assert str(caja.triangulos) in caja.recuento.text()
     assert len(caja.campos) == 4 and caja.formato.count() == 4 and caja.unidad.count() == 5
     caja.refinamiento.setCurrentIndex(caja.refinamiento.findData("bajo"))
-    QTest.qWait(250)
+    _esperar_recuento(caja)
     bajo = caja.triangulos
     assert not caja.personalizado.isEnabled() and bajo > 0
     caja.refinamiento.setCurrentIndex(caja.refinamiento.findData("alto"))
-    QTest.qWait(250)
+    _esperar_recuento(caja)
     assert caja.triangulos > bajo and str(caja.triangulos) in caja.recuento.text()
     alto = caja.triangulos
     caja.objetos.item(1).setCheckState(Qt.Checked)
-    QTest.qWait(250)
+    _esperar_recuento(caja)
     assert caja.triangulos == alto + 12
     caja.objetos.item(0).setCheckState(Qt.Unchecked)
     caja.objetos.item(1).setCheckState(Qt.Unchecked)
-    QTest.qWait(250)
+    _esperar_recuento(caja)
     assert caja.triangulos == 0 and not caja.botones.button(QDialogButtonBox.Ok).isEnabled()
     caja.close()
     app.processEvents()

@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """Diálogo Guardar como malla (Save As Mesh / 3D Print de Fusion)."""
+import threading
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
                                QVBoxLayout, QWidget)
@@ -14,12 +15,16 @@ from .dialogos import _combo
 
 
 class DialogoGuardarMalla(QDialog):
+    _recuento_listo = Signal(int, int, str, bool)      # (vuelta, triángulos, texto, válido): llega del hilo del cálculo
+
     def __init__(self, cuerpos, seleccionados=(), nombres=None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Guardar como malla")
         self.setMinimumWidth(440)
         self._cuerpos = list(cuerpos)
         self.triangulos = 0
+        self._vuelta = 0
+        self._recuento_listo.connect(self._mostrar_recuento)
         self.objetos = QListWidget()
         for c in self._cuerpos:
             item = QListWidgetItem((nombres or {}).get(c.id, c.nombre), self.objetos)
@@ -140,16 +145,32 @@ class DialogoGuardarMalla(QDialog):
         self._temporizador.start()
 
     def _actualizar_recuento(self):
+        """Cuenta los triángulos en otro hilo (B-882: teselar todos los cuerpos en el hilo de la ventana la trababa
+        ~1,4 s por cambio). `preparar_mallas` trabaja sobre una copia de cada cuerpo; solo vale la última vuelta."""
         opciones = self.opciones()
         for k in ("formato", "unidades", "estructura"):
             opciones.pop(k)
-        try:
-            mallas = ex.preparar_mallas(self.cuerpos_elegidos(), **opciones)
-            self.triangulos = sum(len(m.caras) for m in mallas)
-            self.recuento.setText(f"Triángulos: {self.triangulos}")
-            valido = True
-        except (geo.ErrorGeometria, ex.ErrorExportacion, RuntimeError) as e:
-            self.triangulos = 0
-            self.recuento.setText(str(e))
-            valido = False
+        cuerpos = self.cuerpos_elegidos()
+        self._vuelta += 1
+        vuelta = self._vuelta
+        self.botones.button(QDialogButtonBox.Ok).setEnabled(False)
+        self.recuento.setText("Calculando triángulos…")
+
+        def contar():
+            try:
+                n = sum(len(m.caras) for m in ex.preparar_mallas(cuerpos, **opciones))
+                resultado = (n, f"Triángulos: {n}", True)
+            except (geo.ErrorGeometria, ex.ErrorExportacion, RuntimeError) as e:
+                resultado = (0, str(e), False)
+            try:
+                self._recuento_listo.emit(vuelta, *resultado)
+            except RuntimeError:        # el diálogo ya se cerró y se destruyó
+                pass
+        threading.Thread(target=contar, daemon=True, name="recuento_malla").start()
+
+    def _mostrar_recuento(self, vuelta, triangulos, texto, valido):
+        if vuelta != self._vuelta:      # llegó una cuenta vieja: otra más nueva está en camino
+            return
+        self.triangulos = triangulos
+        self.recuento.setText(texto)
         self.botones.button(QDialogButtonBox.Ok).setEnabled(valido)
