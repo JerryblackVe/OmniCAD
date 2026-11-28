@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-28 · B-892.** Los 5 gemelos de B-880 (operación base, limpiar boceto, insertar diseño, fijar componente, insertar malla) van por `_cambio_aparte`: el cálculo aparte sale del hilo de la ventana. test_b892_cambios_aparte (5 caminos; sin el arreglo, 5 rojos).
 - **2026-11-28 · B-880.** No era el rearmado (0,18 s con 1360 splines): Terminar boceto calculaba aparte en el hilo de la ventana. `_boceto_terminado` va por `_cambio_aparte` como Aceptar; traba 815→345 ms. `test_b880_terminar_boceto_aparte.py` (falla sin el arreglo). Fila B-891.
 - **2026-11-28 · B-889.** Era falta de memoria: mallar la tapa de 3004 aristas de placa3000 pide >1,5 GB y 11 s. `_caras_cercanas_malla` no malla caras de más de 300 aristas (sigue el exacto, 0,3 s). Cortar: access violation → 3,1 s. Test: `test_una_cara_de_demasiadas_aristas_no_se_malla`.
 - **2026-11-28 · B-884.** `_puntos_lejanos` no descarta (sigue el exacto) si una cara pasa de PUNTOS_MALLA_SE_TOCAN/3 triángulos: `_muestras_cara` ya no cuelga en su `while True`. Test: `test_puntos_lejanos_con_una_cara_de_demasiados_triangulos_no_cuelga`. ruff limpio, 552 tests -W error.

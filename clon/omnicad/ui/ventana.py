@@ -1740,7 +1740,8 @@ class VentanaPrincipal(QMainWindow):
         from ..timeline.operaciones import OpOperacionBase
         estado = self.doc.estado_final
         self._seleccionar([])
-        self._agregar(OpOperacionBase.desde_cuerpos(self.doc.nuevo_id(), [estado.cuerpos[c] for c in cuerpos]))
+        op = OpOperacionBase.desde_cuerpos(self.doc.nuevo_id(), [estado.cuerpos[c] for c in cuerpos])
+        self._cambio_aparte(lambda: self._agregar(op))      # B-892: el cálculo aparte en otro hilo, como Aceptar
 
     def _insertar_archivo(self, clase):
         """INSERTAR › DXF / SVG / imagen / lienzo: primero el archivo, después el diálogo para ubicarlo en un plano
@@ -1793,9 +1794,9 @@ class VentanaPrincipal(QMainWindow):
         if not any(hecho.values()):
             self.mensaje(f"{op.nombre}: no había nada para limpiar.", 5000)
             return
-        self._reemplazar(nueva)
-        self.mensaje(f"{op.nombre}: {hecho['duplicadas']} repetidas borradas, {hecho['huecos']} huecos cerrados, "
-                     f"{hecho['colineales']} líneas unidas.", 8000)
+        texto = (f"{op.nombre}: {hecho['duplicadas']} repetidas borradas, {hecho['huecos']} huecos cerrados, "
+                 f"{hecho['colineales']} líneas unidas.")
+        self._cambio_aparte(lambda: (self._reemplazar(nueva), self.mensaje(texto, 8000)))     # B-892
 
     def insertar_diseno(self):
         from ..timeline.ops_ensamblar import OpInsertarDiseno
@@ -1809,8 +1810,9 @@ class VentanaPrincipal(QMainWindow):
         except (proyecto.ErrorProyecto, OSError, ValueError, KeyError) as e:
             QMessageBox.critical(self, "No se pudo insertar", str(e))
             return
-        self._agregar(OpInsertarDiseno(self.doc.nuevo_id(), f"Insertar {Path(ruta).stem}", archivo=Path(ruta).stem,
-                                       receta=otro.a_dict()))
+        op = OpInsertarDiseno(self.doc.nuevo_id(), f"Insertar {Path(ruta).stem}", archivo=Path(ruta).stem,
+                              receta=otro.a_dict())
+        self._cambio_aparte(lambda: self._agregar(op))      # B-892
 
     def _colores_componente(self, activo):
         self.prefs_colores_componente = self.timeline.colores_en_lienzo = bool(activo)
@@ -2560,7 +2562,8 @@ class VentanaPrincipal(QMainWindow):
             from ..timeline.ops_ensamblar import OpComponente
             op = self.doc.operacion(clave)
             if isinstance(op, OpComponente):
-                self._reemplazar(OpComponente(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=not op.p.get("fijo"))))
+                nueva = OpComponente(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=not op.p.get("fijo")))
+                self._cambio_aparte(lambda: self._reemplazar(nueva))     # B-892
         elif accion in ("anclar_componente", "posicion_inicial_componente"):       # menú del navegador (ASM-15)
             from .comando import hits_cuerpos
             from .comandos.ensamblar import AnclarComponente, PosicionInicial
@@ -3862,8 +3865,9 @@ class VentanaPrincipal(QMainWindow):
         except (malla.geo.ErrorGeometria, OSError, ValueError) as e:
             QMessageBox.critical(self, "No se pudo insertar", str(e))
             return
-        self._agregar(OpInsertarMalla(self.doc.nuevo_id(), f"Insertar {Path(ruta).name}", archivo=Path(ruta).stem,
-                                      datos=m.a_dict()))
+        op = OpInsertarMalla(self.doc.nuevo_id(), f"Insertar {Path(ruta).name}", archivo=Path(ruta).stem,
+                             datos=m.a_dict())
+        self._cambio_aparte(lambda: self._agregar(op))      # B-892
 
     def cargar_ejemplo(self):
         if self._salir_de_boceto() and self._confirmar_descartar():
