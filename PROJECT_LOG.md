@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-27 · B-869.** `test_turnos_de_tests_un_solo_valor` compara el settings solo en Windows (`valor_turnos_incoherente`); la VPS puede traer otro. Test: `test_settings_de_otra_maquina_no_cuenta_para_los_turnos` (falla sin el arreglo). ruff limpio.
 - **2026-11-27 · B-842 (rojo C5).** El test del 2.º Desfase medía «no cae al kernel» con un reloj de 3 s (VPS cargada: 2,91 s). Ahora lo comprueba en el atajo mismo y el reloj queda en 5 s. Kernel ≈1,2 s, sin variante más rápida. Fila sigue Parcial: falta la ventana.
 - **2026-11-27 · B-846 (rojo C5).** Sigue rojo en la VPS: Linux cuenta 1 cruce con 2 mm (la PC, 0; mismo OCP). Hecho: la previa de la vía exacta no espera la revisión de ~18 s (1 test). Tope de iteraciones: fila Parcial.
 - **2026-11-27 · B-646 + B-832.** La unión da vacío siempre; el error salía, pero su texto dependía de si el reintento B-spline (~13 s) entraba en el tope de 6 s. Test con tope 0 que acepta «unir da un imposible»: 5/5 en la VPS. Falta la unión real: B-872.

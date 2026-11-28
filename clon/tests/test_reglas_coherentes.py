@@ -5,6 +5,7 @@ Corre cada noche con la suite (`scripts/suite_noche.sh`).
 """
 import json
 import re
+import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -49,13 +50,30 @@ def test_topes_de_contexto_iguales_en_claude_md_y_en_el_hook():
     assert hook == (aviso, e, coord), f"ctx25.py {hook} contra CLAUDE.md {(aviso, e, coord)}"
 
 
+def valor_turnos_incoherente(ajustes, n, plataforma=None):
+    """Mensaje si el settings de la PC (Windows) trae otro OMNICAD_TURNOS; None si coincide o no es la PC.
+
+    La regla de turnos es de la PC: el settings de la VPS puede traer otro valor (B-869).
+    """
+    if (plataforma or sys.platform) != "win32" or not ajustes.exists():
+        return None
+    valor = json.loads(ajustes.read_text(encoding="utf-8")).get("env", {}).get("OMNICAD_TURNOS")
+    if valor in (None, n):
+        return None
+    return f"{ajustes} OMNICAD_TURNOS={valor}, CLAUDE.md dice {n}"
+
+
 def test_turnos_de_tests_un_solo_valor():
     n = uno(r"Tests de a (\d+) con `scripts/turno.py`", "CLAUDE.md")
     assert not distintos(r"OMNICAD_TURNOS=(\d+)", n)
-    ajustes = Path.home() / ".claude/settings.json"
-    if ajustes.exists():  # solo en la VPS
-        valor = json.loads(ajustes.read_text(encoding="utf-8")).get("env", {}).get("OMNICAD_TURNOS")
-        assert valor in (None, n), f"~/.claude/settings.json OMNICAD_TURNOS={valor}, CLAUDE.md dice {n}"
+    assert not valor_turnos_incoherente(Path.home() / ".claude/settings.json", n)
+
+
+def test_settings_de_otra_maquina_no_cuenta_para_los_turnos(tmp_path):
+    ajustes = tmp_path / "settings.json"
+    ajustes.write_text(json.dumps({"env": {"OMNICAD_TURNOS": "5"}}), encoding="utf-8")
+    assert valor_turnos_incoherente(ajustes, "1", "linux") is None
+    assert valor_turnos_incoherente(ajustes, "1", "win32")  # en la PC sí se compara
 
 
 def test_minutos_del_vigia_iguales_en_el_script_su_crontab_y_el_protocolo():
