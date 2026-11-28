@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-28 · B-898.** Volcado de hilos al cerrar `test_b894_supr_aparte.py` no se reproduce: 30 corridas seguidas en la PC (`-X faulthandler -W error`), 30 verdes y 0 volcados; sumadas las 6 del maestro, 0 de 36. Cerrado sin cambios de código.
 - **2026-11-28 · B-877.** `test_visor_recupera_malla_fina_al_soltar` fallaba con `-n 4`: qWait fijo de 300 ms no alcanzaba tras 7 tests de ventana en el mismo trabajador (ddmin en VPS); ahora espera la condición (tope 10 s). Réplica de 78 ids pasa; ruff y tests en verde.
 - **2026-11-28 · B-897.** Al repetir, `_cambio_aparte` difiere también el cambio siguiente si va en una transacción (`_precalculo` junta lo calculado; tope 4): el «Quitar» de Supr sale del hilo de la ventana (111–178 ms). Test en `test_b894_supr_aparte.py`. Queda B-899.
 - **2026-11-28 · B-895.** Editar un dibujo vectorial en la vista confirma por `_cambio_aparte` (nuevo `al_fallar`: cancelar devuelve el dibujo); 1360 splines hueco máx 162–214 → 53–106 ms. Test `test_b895_vectores_aparte.py`, ruff limpio.
