@@ -24,6 +24,10 @@ from . import motor as _motor
 # (reusa formas entre hilos). La ventana lo apaga al arrancar (`OmniCAD._booleanas_en_serie`); los procesos aparte
 # leen solo esta variable y siguen en paralelo.
 PARALELO = os.environ.get("OMNICAD_SIN_PARALELO", "").strip().lower() not in ("1", "si", "sí", "true", "on")
+# REN-15: «completa» revisa siempre el cuerpo entero; «comparar» revisa por partes Y entero, devuelve lo del entero y
+# anota en DISCREPANCIAS cada «válido» por partes que el entero desmiente (la suite de la noche lo exige vacío).
+VALIDACION = os.environ.get("OMNICAD_VALIDACION", "").strip().lower()
+DISCREPANCIAS = []
 
 
 @contextlib.contextmanager
@@ -816,25 +820,69 @@ def _es_valida_tras_booleana(resultado, entradas, caras_intactas=()):
     _MAX_CARAS_REVISADAS caras) se revisa ENTERO: los defectos de cáscara/sólido no los ve ninguna revisión por cara.
     El cierre del sólido lo cubren `_aristas_defectuosas` y el volumen de `_problema_booleana`. Las caras de las
     entradas siguen siendo válidas porque `unificar_caras` y `sanar` copian antes de tocar topología compartida (B-39).
-    shortcut: una cara cambiada con más de _MAX_CONTORNOS_REVISADOS contornos no se revisa, subir si aparece un caso.
+    REN-15: una cara cambiada con más de _MAX_CONTORNOS_REVISADOS contornos se revisa reducida (`_cara_reducida`).
     Los resultados chicos se revisan en serie, manteniendo los controles geométricos completos.
     `caras_intactas` identifica las copias que el historial de unificación conserva sin cambios."""
+    if VALIDACION == "completa":
+        return _brepcheck_estable(resultado)
     if solidos(resultado) and len(caras(resultado)) <= _MAX_CARAS_REVISADAS:
         return BRepCheck_Analyzer(resultado, GeomControls=True, theIsParallel=False).IsValid()
-    conocidas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    conocidas, viejas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher(), IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
     for e in entradas:
         for c in caras(e):
             conocidas.Add(c)
-    for c in caras_intactas:
-        conocidas.Add(c)
+        for a in _explorar(e, TopAbs_EDGE):
+            viejas.Add(a)
+    for c in caras_intactas:            # caras y aristas que la unificación copió sin cambiarlas
+        (conocidas if c.ShapeType() == TopAbs_FACE else viejas).Add(c)
     builder, nuevas = BRep_Builder(), TopoDS_Compound()
     builder.MakeCompound(nuevas)
     for c in caras(resultado):
-        if not conocidas.Contains(c) and sum(1 for _ in _explorar(c, TopAbs_WIRE)) <= _MAX_CONTORNOS_REVISADOS:
-            builder.Add(nuevas, c)
+        if not conocidas.Contains(c):
+            reducida = _cara_reducida(c, viejas) if _contar(c, TopAbs_WIRE) > _MAX_CONTORNOS_REVISADOS else None
+            builder.Add(nuevas, c if reducida is None else reducida)
     if len(caras(nuevas)) <= _MAX_CARAS_REVISADAS:
-        return BRepCheck_Analyzer(nuevas, GeomControls=True, theIsParallel=False).IsValid()
-    return _brepcheck_estable(nuevas)
+        valida = BRepCheck_Analyzer(nuevas, GeomControls=True, theIsParallel=False).IsValid()
+    else:
+        valida = _brepcheck_estable(nuevas)
+    if VALIDACION == "comparar" and valida and not _brepcheck_estable(resultado) and all(map(es_valida, entradas)):
+        DISCREPANCIAS.append(f"{len(caras(resultado))} caras: por partes «válido», entero «inválido»")
+        return False
+    return valida
+
+
+def _contar(forma, tipo):
+    return sum(1 for _ in _explorar(forma, tipo))
+
+
+def _cara_reducida(cara, aristas_viejas):
+    """REN-15: lo de una cara plana de muchos contornos que una booleana pudo romper: el contorno exterior, los
+    contornos con alguna arista nueva y los viejos cuya caja toca la de uno de esos. Dos contornos que se cruzan, o uno
+    dentro de otro, tienen cajas que se tocan; los viejos lejos de lo nuevo ya los revisó quien hizo la entrada.
+    BRepCheck clasifica los contornos de a pares: 3000 agujeros costaban 8–17 s. None: revisar la cara entera.
+    shortcut: solo caras planas (en una curva, un contorno puede quedar adentro de otro sin que sus cajas se toquen);
+    si el contorno exterior es nuevo, entran casi todos los viejos y cuesta lo mismo que entera."""
+    if BRepAdaptor_Surface(cara, False).GetType() != GeomAbs_Plane:
+        return None
+    exterior, nuevos, viejos = BRepTools.OuterWire_s(TopoDS.Face(cara)), [], []
+    holgura = 2 * max(BRep_Tool.MaxTolerance_s(cara, TopAbs_EDGE), BRep_Tool.MaxTolerance_s(cara, TopAbs_VERTEX))
+    it = TopoDS_Iterator(cara)          # conserva la orientación de cada contorno en la cara
+    while it.More():
+        w = it.Value()
+        caja = Bnd_Box()
+        BRepBndLib.Add_s(w, caja, False)
+        caja.Enlarge(holgura)
+        nuevo = any(not aristas_viejas.Contains(a) for a in _explorar(w, TopAbs_EDGE))
+        (nuevos if nuevo else viejos).append((w, caja))
+        it.Next()
+    reducida = cara.EmptyCopied()
+    builder = BRep_Builder()
+    for w, caja in nuevos:
+        builder.Add(reducida, w)
+    for w, caja in viejos:      # el exterior viejo entra siempre: sin él la cara no tiene borde
+        if w.IsSame(exterior) or any(not caja.IsOut(otra) for _, otra in nuevos):
+            builder.Add(reducida, w)
+    return reducida
 
 
 def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, caras_intactas=()):
@@ -900,10 +948,12 @@ def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, c
         if libres > l1 + l2 or no_manifold > n1 + n2:
             problemas.append(f"{libres} aristas libres y {no_manifold} no manifold")
             peso += libres + no_manifold
-    if (not _es_valida_tras_booleana(resultado, (objetivo, herramienta), caras_intactas)
-            and es_valida(objetivo) and es_valida(herramienta)):
-        problemas.append("sólido inválido")
-        peso += 10.0                        # un sólido inválido rompe las operaciones que siguen: peor que un par de aristas
+    if not _es_valida_tras_booleana(resultado, (objetivo, herramienta), caras_intactas):
+        if es_valida(objetivo) and es_valida(herramienta):
+            problemas.append("sólido inválido")
+            peso += 10.0                    # un sólido inválido rompe las operaciones que siguen: peor que un par de aristas
+    elif not problemas:
+        _recordar_valida(resultado, (objetivo, herramienta))     # REN-15: válido si las entradas lo son
     return (1, " y ".join(problemas), peso, 0.0) if problemas else None
 
 
@@ -1091,7 +1141,7 @@ def unificar_caras(forma):
 
 
 def _unificar_caras(forma, entradas=()):
-    """Forma unificada y copias de caras de las entradas que el historial conserva intactas."""
+    """Forma unificada y copias de caras y aristas de las entradas que el historial conserva intactas."""
     try:
         # Aislar la topología protege las entradas; conservar su malla evita volver a teselar todo el cuerpo.
         copia = BRepBuilderAPI_Copy(forma, copyGeom=False, copyMesh=True)
@@ -1116,6 +1166,17 @@ def _unificar_caras(forma, entradas=()):
             subformas = (s for tipo in (TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX) for s in _explorar(duplicada, tipo))
             if not hay_cambios or not any(historial.IsRemoved(s) or historial.Modified(s).Size() for s in subformas):
                 intactas.append(duplicada)
+        # REN-15: también las aristas de las entradas que la copia conserva; sin esto toda arista de una cara cambiada
+        # parece nueva y `_cara_reducida` revisa los 3000 contornos de la placa.
+        aristas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        for entrada in entradas:
+            for a in _explorar(entrada, TopAbs_EDGE):
+                aristas.Add(a)
+        for a in _explorar(forma, TopAbs_EDGE):
+            if aristas.Contains(a):
+                duplicada = copia.ModifiedShape(a)
+                if not hay_cambios or not (historial.IsRemoved(duplicada) or historial.Modified(duplicada).Size()):
+                    intactas.append(duplicada)
         return resultado, intactas
     except Exception:  # noqa: BLE001
         return forma, ()
@@ -1568,8 +1629,73 @@ def _brepcheck_estable(forma):
     return BRepCheck_Analyzer(forma, GeomControls=True, theIsParallel=False).IsValid()
 
 
+_VALIDAS, _TOPE_VALIDAS = {}, 32     # REN-15: forma → (huella, hojas); válida si cada hoja lo es (sin hojas: probada)
+
+
 def es_valida(forma):
-    return _brepcheck_estable(forma)
+    """BRepCheck completo, salvo que la forma ya haya dado válida o salga de una booleana revisada en lo que cambió
+    (`_recordar_valida`): entonces basta con que lo sean sus entradas, que se revisan una sola vez. REN-15: la extrusión
+    revisaba entera la placa de 3000 agujeros en cada edición (8–17 s)."""
+    if VALIDACION != "completa" and _valida_conocida(forma):
+        return True
+    valida = _brepcheck_estable(forma)
+    if valida:
+        _guardar_valida(forma, ())
+    return valida
+
+
+def _valida_conocida(forma):
+    guardada = _VALIDAS.get(forma)
+    if not _sin_tocar(forma, guardada):
+        return False
+    if guardada[1] and not all(es_valida(h) for h in guardada[1]):
+        return False
+    _guardar_valida(forma, ())
+    return True
+
+
+def _recordar_valida(resultado, entradas):
+    """Anota que `resultado` es válido si lo son sus entradas (su revisión por partes dio bien). Las hojas son las
+    entradas grandes que nadie revisó entero todavía; las chicas se revisan ya (cuesta poco) y una rota no anota nada."""
+    hojas = set()
+    for e in entradas:
+        guardada = _VALIDAS.get(e)
+        if _sin_tocar(e, guardada):
+            hojas.update(guardada[1])
+        elif len(caras(e)) > _MAX_CARAS_REVISADAS:
+            hojas.add(e)
+        elif not es_valida(e):
+            return
+    _guardar_valida(resultado, tuple(hojas))
+
+
+def _guardar_valida(forma, hojas):
+    _VALIDAS.pop(forma, None)               # al final: la más usada (la base de cada edición) no sale primero
+    if len(_VALIDAS) >= _TOPE_VALIDAS:
+        try:
+            _VALIDAS.pop(next(iter(_VALIDAS)), None)
+        except (RuntimeError, StopIteration):       # otro hilo la cambió a la vez, como `_integral`
+            _VALIDAS.clear()
+    for s in _subformas(forma):
+        s.Checked(True)
+    _VALIDAS[forma] = (_huella(forma), hojas)
+
+
+def _huella(forma):
+    return (forma.NbChildren(), *(BRep_Tool.MaxTolerance_s(forma, t) for t in (TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX)))
+
+
+def _sin_tocar(forma, guardada):
+    """Que nadie la cambió en sitio desde que se anotó: `BRep_Builder.Update*` apaga la bandera Checked de lo que toca
+    (B-39 corre la pcurva de una caja ya revisada) y `ShapeFix_ShapeTolerance` cambia las tolerancias sin apagarla.
+    shortcut: una tolerancia cambiada sin mover la máxima de su tipo no se ve; si aparece un caso, revisar entero."""
+    return (guardada is not None and guardada[0] == _huella(forma)
+            and all(s.Checked() for s in _subformas(forma)))
+
+
+def _subformas(forma):
+    for t in (TopAbs_SHELL, TopAbs_FACE, TopAbs_WIRE, TopAbs_EDGE, TopAbs_VERTEX):
+        yield from _explorar(forma, t)
 
 
 def sanar_forma(forma):

@@ -99,6 +99,18 @@ def _instrumentar():
                 _t[0] += time.perf_counter() - t
                 _t[1] += 1
         setattr(mods[mod], attr, envuelta)
+    analizador = geo.BRepCheck_Analyzer          # REN-15: cuántos BRepCheck en paralelo y cuántos en serie
+    tiempos["brepcheck_paralelo"], tiempos["brepcheck_serie"] = [0.0, 0], [0.0, 0]
+
+    def contado(forma, *a, **k):
+        t = time.perf_counter()
+        try:
+            return analizador(forma, *a, **k)
+        finally:
+            v = tiempos["brepcheck_paralelo" if k.get("theIsParallel") else "brepcheck_serie"]
+            v[0] += time.perf_counter() - t
+            v[1] += 1
+    geo.BRepCheck_Analyzer = contado
     return tiempos
 
 
@@ -136,27 +148,30 @@ def correr_caso(nombre, perfil=False, aparte=False):
     t = time.perf_counter()
     r = llamar("extrude", sketch=boceto["id"], profile=0, distance=5, operation="new_body")
     resultado = {"caso": nombre, "armado": armado, "nuevo": time.perf_counter() - t}
+    print("nuevo", round(resultado["nuevo"], 2), file=sys.stderr, flush=True)
     paso = r["feature"]["id"]
-    for op in ("join", "cut", "intersect"):
+    # «join2»: la misma unión otra vez, con la base ya revisada (la primera edición la revisa entera una sola vez)
+    for clave, op in (("join", "join"), ("cut", "cut"), ("intersect", "intersect"), ("join2", "join")):
         for v in tiempos.values():
             v[0], v[1] = 0.0, 0
         t = time.perf_counter()
-        pr = cProfile.Profile() if perfil and op == "join" else None
+        pr = cProfile.Profile() if perfil and clave == "join" else None
         if pr:
             pr.enable()
         r = api.llamar(s, "edit_feature", {"feature": paso, "params": {"operacion": ESPANOL[op], "invertir": op != "join"}})
         if pr:
             pr.disable()
             pstats.Stats(pr).sort_stats("cumulative").print_stats(25)
-        resultado[op] = time.perf_counter() - t
-        resultado[op + "_ok"] = r.get("ok")
-        resultado[op + "_etapas"] = {k: [round(v[0], 3), v[1]] for k, v in tiempos.items() if v[1]}
-        resultado[op + "_avisos"] = (r.get("warnings") or r.get("avisos") or [])[:2]
+        resultado[clave] = time.perf_counter() - t
+        print(clave, round(resultado[clave], 2), r.get("ok"), file=sys.stderr, flush=True)
+        resultado[clave + "_ok"] = r.get("ok")
+        resultado[clave + "_etapas"] = {k: [round(v[0], 3), v[1]] for k, v in tiempos.items() if v[1]}
+        resultado[clave + "_avisos"] = (r.get("warnings") or r.get("avisos") or [])[:2]
         if not r.get("ok"):
-            resultado[op + "_error"] = str(r)[:200]
+            resultado[clave + "_error"] = str(r)[:200]
         if r.get("ok"):
             vol = sum(c.get("volume") or 0 for c in llamar("get_scene_info").get("bodies", []))
-            resultado[op + "_vol"] = round(vol, 3)
+            resultado[clave + "_vol"] = round(vol, 3)
     return resultado
 
 

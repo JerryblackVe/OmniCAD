@@ -7,7 +7,8 @@ D=$HOME/coordinador/suite_noche; mkdir -p "$D"; hoy=$(date -u +%F)
 cd "$HOME/OmniCAD/clon" || exit 1
 for i in 0 1 2 3; do
   archivos=$(ls tests/test_*.py | awk -v i=$i 'NR % 4 == i')
-  ( timeout 10800 xvfb-run -a .venv/bin/python -m pytest -q -p no:cacheprovider --durations=20 $archivos > "$D/$hoy.parte$i.txt" 2>&1
+  # REN-15: cada booleana se revisa por partes Y entera; un «válido» que el entero desmiente hace fallar el test (conftest.py)
+  ( OMNICAD_VALIDACION=comparar timeout 10800 xvfb-run -a .venv/bin/python -m pytest -q -p no:cacheprovider --durations=20 $archivos > "$D/$hoy.parte$i.txt" 2>&1
     echo "rc=$?" >> "$D/$hoy.parte$i.txt" ) &
 done
 wait

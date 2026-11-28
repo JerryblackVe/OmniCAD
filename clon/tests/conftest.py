@@ -90,6 +90,18 @@ def _disco_libre_de_sobra(monkeypatch):
     monkeypatch.setattr(sistema, "disco_libre", lambda ruta: 10**12)
 
 
+@pytest.fixture(autouse=True)
+def _validacion_comparada():
+    """REN-15: con OMNICAD_VALIDACION=comparar (la suite de la noche), un «válido» por partes que la revisión entera
+    desmiente hace fallar el test que lo produjo."""
+    yield
+    geo = sys.modules.get("omnicad.nucleo.geometria")
+    if geo is not None and geo.DISCREPANCIAS:
+        hallado = list(geo.DISCREPANCIAS)
+        geo.DISCREPANCIAS.clear()
+        pytest.fail(f"REN-15, validación por partes desmentida: {hallado}")
+
+
 def pytest_sessionfinish(session, exitstatus):
     """Cierra y borra las ventanas que quedaron ANTES de que Python se apague: si las destruye el cierre del intérprete,
     Qt llama a métodos de objetos Python ya borrados y el proceso aborta («pure virtual method called») con todas las

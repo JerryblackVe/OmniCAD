@@ -311,6 +311,7 @@ Regla de vías rápidas: toda caché o atajo cae solo al camino normal y lleva u
   variable de entorno que fuerza la validación completa; la corrida nocturna compara los dos.
 - Fila que ya existe: FL-4 (Abierto), CPP-P17 (Parcial), B-594, B-608. Antecedente sin fila: RS-X4 en
   `plan_fluidez.md` § 1.4 (la verificación ya era el 90 % de «combinar»; OBB, paralelo y Glue, descartados).
+- **Hecho 2026-11-28 (Parcial en Cortar).** Placa3000, segunda edición: Unir 11,1 → 3,5 s (booleana 2,4 s; la huella de la caché 0,3 s); la primera paga una vez la validación entera de la base. Cortar 26 s e Intersecar 25 s: 24 s son `se_tocan` (B-884), no la validación. `OMNICAD_VALIDACION=completa` fuerza todo; `comparar` corre en `suite_noche.sh`. Test: `test_ren15_validacion_parcial.py`.
 
 **REN-16 · Abrir: mostrar la caché y verificar aparte.** (C13, P2)
 - Solución: al abrir se muestra el B-Rep guardado aunque la huella no coincida, con aviso «verificando»; el proceso

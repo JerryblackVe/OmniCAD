@@ -139,6 +139,7 @@ def test_b39_revision_reconoce_copias_de_caras_intactas(monkeypatch, x, volumen_
         return original(forma, *args, **kwargs)
 
     monkeypatch.setattr(geo, "BRepCheck_Analyzer", analizar)
+    monkeypatch.setattr(geo, "VALIDACION", "")       # cuenta la revisión por partes: «comparar» (noche) suma la entera
     assert geo._es_valida_tras_booleana(resultado, (base, herramienta), intactas)
     if cambia:
         assert 0 < sum(revisadas) < len(geo.caras(resultado))  # se revisa lo nuevo, sin omitir las caras cambiadas
