@@ -209,7 +209,12 @@ def test_visor_recupera_malla_fina_al_soltar(monkeypatch):
         assert visor._previa_gruesa
         assert len(visor._mallas[0]["v"]) < len(fina[0]) / 2
         arrastrando[0] = False
-        QTest.qWait(300)
+        # B-877: el refinado es un QTimer de 120 ms; con ventanas de otros tests aún sacando eventos (pytest -n 4) un
+        # qWait fijo de 300 ms no alcanzaba. Se espera a la condición, con tope largo.
+        for _ in range(100):
+            QTest.qWait(100)
+            if not visor._previa_gruesa and visor._modelo_por_refinar is None:
+                break
         assert not visor._previa_gruesa and visor._modelo_por_refinar is None
         _iguales(fina, (visor._mallas[0]["v"], visor._mallas[0]["n"]))
         assert visor._mallas[0]["color"] == (0.2, 0.3, 0.4)
