@@ -14,6 +14,7 @@ BOCETO y la paleta de boceto, y "Terminar boceto" guarda el paso en el timeline.
 se muestra el modelo como estaba en ese punto del timeline.
 Esta capa no hace geometría: arma operaciones con los diálogos y se las pasa al Documento.
 """
+import gc
 import logging
 import tempfile
 import threading
@@ -386,6 +387,10 @@ class VentanaPrincipal(QMainWindow):
         self._texto_estado = ""
         self._t_mensaje = QTimer(self, singleShot=True)
         self._t_mensaje.timeout.connect(lambda: self._mostrar_estado(self._info_sel or self._texto_estado))
+        # B-901: la recolección completa (~80 ms con un documento grande) se hace al quedar quieta, y lo que sobrevive
+        # se congela: las automáticas, en medio de un cambio, solo recorren lo nuevo
+        self._t_basura = QTimer(self, singleShot=True, interval=2000)
+        self._t_basura.timeout.connect(self._juntar_basura)
         self._info_sel = ""                 # medidas de lo elegido ("1 Perfil | Área: …"), abajo a la derecha
         self._avisos_vistos = None          # avisos/errores del timeline ya anunciados con el aviso flotante
         self.temporizador = QTimer(self)
@@ -1284,7 +1289,16 @@ class VentanaPrincipal(QMainWindow):
         ajustar = lz.encuadrar if lz is not None and (self.modo_boceto.activo or lz.objetos.seleccion()) else self.visor.encuadrar
         self.visor.animar_vista(ajustar)
 
+    def _juntar_basura(self):
+        if QApplication.mouseButtons() != Qt.NoButton:      # arrastrando: después
+            self._t_basura.start()
+            return
+        gc.unfreeze()
+        gc.collect()
+        gc.freeze()
+
     def _actualizar(self):
+        self._t_basura.start()
         self._actualizar_unidades()
         estado = self.doc.estado_final
         self.arrastre.sincronizar()
