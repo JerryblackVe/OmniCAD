@@ -42,9 +42,19 @@ from .editor_boceto_comun import (
     restricciones_redundantes,
     time,
 )
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QRegion
+from PySide6.QtWidgets import QWidget
+
+MARGEN_REPINTADO_PX = 60       # REN-09: lo que rodea a lo movido (cotas, glifos, el trazo y la punta de los puntos)
 
 
 class LienzoBaseMixin:
+    _puntos_previos = None         # REN-09: dónde estaban los puntos en el cuadro anterior del arrastre
+    _caja_movida = None            # REN-09: lo movido en el cuadro anterior (px), para borrarlo en el siguiente
+    _region_pendiente = None       # REN-09: lo que se pidió repintar (None: todo); lo limpia `paintEvent`
+    _repintado_pedido = False      # REN-09: `resolver` rápido ya pidió el repintado de este movimiento del ratón
+
     def _camara(self):
         if self.visor is not None:
             self._mvp = self.visor.matriz_mvp()
@@ -233,13 +243,64 @@ class LienzoBaseMixin:
         self._cache_cortes = {}
         self._indice_inf = None
         if arrastrado is None:
+            self._caja_movida = self._puntos_previos = None
             self._generacion += 1
             self._diagnostico_agotado = False
             self._conflictos = [] if self.resultado.ok else None      # None: se diagnostica en otro hilo al pintar
             self.cambio.emit()
             self._notificar_seleccion()
-        self.update()
+        if rapido:
+            self._repintar_movido()
+        else:
+            self.update()
         return self.resultado
+
+    def _repintar_movido(self):
+        """REN-09 (arrastrar un punto): Qt repinta, encima del lienzo, el navegador y el cubo (~7 ms por evento) aunque
+        lo movido no pase por debajo. Se pide el repintado de todo el lienzo menos lo que cubren los hermanos de
+        encima que no tocan lo que cambió (lo movido, antes y ahora, más un margen). Soltar resuelve todo y repinta todo.
+        shortcut: lo que cambia más lejos que el margen (una cota muy alejada) puede quedar viejo bajo un panel hasta soltar."""
+        self._repintado_pedido = True
+        actual = {i: (q.x, q.y) for i, q in self.b.puntos.items()}
+        previo, self._puntos_previos = self._puntos_previos, actual      # el 1.er cuadro del arrastre repinta todo
+        hermanos = self._hermanos_encima()
+        if previo is None or not hermanos:
+            self.update()
+            return
+        movidos = {i for i, xy in actual.items() if previo.get(i) != xy}
+        puntos = [self.a_px(*previo[i]) for i in movidos if i in previo] + [self.a_px(*actual[i]) for i in movidos]
+        for c in self.b.curvas.values():
+            if movidos.intersection(c.puntos()):
+                for poli in self._polilineas(c):
+                    puntos += self._poli_px(poli)
+        if puntos:
+            xs, ys = [q.x() for q in puntos], [q.y() for q in puntos]
+            caja = QRect(int(min(xs)), int(min(ys)), int(max(xs) - min(xs)) + 1, int(max(ys) - min(ys)) + 1)
+        elif self._caja_movida is not None:
+            caja = self._caja_movida      # nada se movió (el punto quedó pegado a un imán): se repinta donde estaba
+        else:
+            self.update()
+            return
+        sucia = caja if self._caja_movida is None else caja.united(self._caja_movida)
+        self._caja_movida = caja          # el cuadro siguiente borra esto: lo de ahora es lo "de antes" del que viene
+        sucia = sucia.adjusted(-MARGEN_REPINTADO_PX, -MARGEN_REPINTADO_PX, MARGEN_REPINTADO_PX, MARGEN_REPINTADO_PX)
+        region = QRegion(self.rect())
+        for w in hermanos:
+            caja_w = QRect(self.mapFromParent(w.pos()), w.size())
+            if not caja_w.intersects(sucia):
+                region = region.subtracted(QRegion(caja_w))
+        self._region_pendiente = region
+        self.update(region)
+
+    def _hermanos_encima(self):
+        """Widgets visibles apilados sobre el lienzo (mismo padre, creados o subidos después) que lo tapan en parte."""
+        padre = self.parentWidget()
+        if padre is None:
+            return []
+        hijos = padre.children()
+        despues = hijos[hijos.index(self) + 1:] if self in hijos else []
+        return [w for w in despues if isinstance(w, QWidget) and w.isVisible() and not w.isWindow()
+                and w.geometry().intersects(self.geometry())]
 
     def _valores_para_diagnostico(self):
         try:

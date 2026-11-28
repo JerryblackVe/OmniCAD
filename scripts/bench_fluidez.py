@@ -233,7 +233,8 @@ def _arrastrar(widget, desde, hasta, pasos, boton=None, modificadores=None):
         p = desde + (hasta - desde) * (i / pasos)
         inicio = time.perf_counter()
         _mouse(widget, QEvent.MouseMove, p, Qt.NoButton, boton, modificadores)
-        widget.repaint()  # Incluye pintar el cuadro, no solo encolar update().
+        region = getattr(widget, "_region_pendiente", None)  # REN-09: el lienzo pide solo una parte del cuadro
+        widget.repaint() if region is None else widget.repaint(region)  # Incluye pintar el cuadro, no solo encolar update().
         _responde()
         tiempos.append(round((time.perf_counter() - inicio) * 1000, 2))
     _mouse(widget, QEvent.MouseButtonRelease, hasta, boton, Qt.NoButton, modificadores)

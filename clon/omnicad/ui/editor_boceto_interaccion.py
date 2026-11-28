@@ -457,6 +457,7 @@ class LienzoInteraccionMixin:
                 return
             self._arrastre = ent
             self._foto_arrastre = None
+            self._caja_movida = self._puntos_previos = None      # REN-09: cada arrastre arranca sin restos
         elif ent in self.b.curvas:
             c = self.b.curvas[ent]
             if isinstance(c, Texto) and c.camino in self.b.curvas:
@@ -627,6 +628,7 @@ class LienzoInteraccionMixin:
             self.update()
 
     def mouseMoveEvent(self, e):
+        self._repintado_pedido = False
         pos = e.position()
         self._modificadores_raton = e.modifiers()
         self._pos_cursor = pos
@@ -736,7 +738,8 @@ class LienzoInteraccionMixin:
             self._previa_recorte = self._tramo_a_recortar(pos)
         elif self.herramienta == "isoparametrica":
             self.programar_previa_iso(pos)
-        self.update()
+        if not self._repintado_pedido:      # REN-09: arrastrar un punto ya pidió su repintado fino en `resolver`
+            self.update()
 
     def mouseReleaseEvent(self, e):
         pos = e.position()

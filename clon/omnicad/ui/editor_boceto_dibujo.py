@@ -87,6 +87,7 @@ class LienzoDibujoMixin:
                 for i in range(n + 1)]
 
     def paintEvent(self, _):
+        self._region_pendiente = None
         self._camara()
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
