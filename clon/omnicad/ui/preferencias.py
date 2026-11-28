@@ -7,6 +7,7 @@ filas "etiqueta: control" y los botones Restablecer / Aplicar / Aceptar / Cancel
 Solo se ofrecen opciones que OmniCAD cumple de verdad. Las categorías de Fusion que
 dependen de la nube o de licencias (Tokens, Red, Recopilación de datos…) no se copian.
 """
+import functools
 import subprocess
 import threading
 
@@ -326,12 +327,21 @@ def _es_lectura_facil(familia):
     return any(nombre in clave for nombre in FACILES)
 
 
+_ULTIMAS_RUTAS_CLI = None   # REN-08: lo que halló la última búsqueda de CLI (la apertura siguiente lo muestra al instante)
+
+
+@functools.cache
+def _se_lee_en_latin(familia):
+    """REN-08: `writingSystems` cuesta ~1,5 ms por familia (370 familias: 0,6 s por apertura); la respuesta no cambia."""
+    sistemas = QFontDatabase.writingSystems(familia)
+    return not sistemas or QFontDatabase.WritingSystem.Latin in sistemas
+
+
 def _agregar_familia(c, familia):
     """Agrega la familia a la lista con su nombre escrito en su propia tipografía, para ver la forma de la letra.
     Las que no tienen letras latinas (símbolos) quedan con la fuente de la interfaz: con la suya no se leería el nombre."""
     c.addItem(familia, familia)
-    sistemas = QFontDatabase.writingSystems(familia)
-    if not sistemas or QFontDatabase.WritingSystem.Latin in sistemas:
+    if _se_lee_en_latin(familia):
         c.setItemData(c.count() - 1, QFont(familia), Qt.ItemDataRole.FontRole)
 
 
@@ -703,6 +713,19 @@ def _combo_temas(actual):
     return c
 
 
+class _ControlesPerezosos(dict):
+    """REN-08: `controles[clave]` arma la página que tiene esa clave si todavía no se armó (las demás páginas
+    se arman al mostrarse). `get`, `in`, `items` y `values` ven solo lo ya armado."""
+
+    def __init__(self, dialogo):
+        super().__init__()
+        self._dialogo = dialogo
+
+    def __missing__(self, clave):
+        self._dialogo._armar_de_clave(clave)
+        return dict.__getitem__(self, clave)
+
+
 class DialogoPreferencias(QDialog):
     aplicado = Signal()
     tema_elegido = Signal(str)         # vista previa: tema elegido o bajo el ratón
@@ -711,6 +734,7 @@ class DialogoPreferencias(QDialog):
     asas_cambiadas = Signal()          # vista previa: Preferencias › Asas y superposiciones ya escritas en prefs
     conexion_probada = Signal(str)     # Asistente IA › Probar conexión: el resultado, desde el hilo de la prueba
     modelos_listos = Signal(object, object)   # Asistente IA › Modelo: (pedido, resultado), desde el hilo que los lista
+    rutas_listas = Signal(object)      # Asistente IA › rutas de los CLI: {tipo: ruta o None}, desde el hilo que las busca
 
     def __init__(self, prefs, parent=None, inicial="general"):
         super().__init__(parent)
@@ -724,7 +748,12 @@ class DialogoPreferencias(QDialog):
         self._pedido_modelos = None    # Asistente IA › Modelo: el último pedido de lista (los viejos se descartan)
         self._modelos = {"modelos": [], "fabrica": "", "variantes": {}, "motivo": ""}   # la última lista que llegó
         self.modelos_listos.connect(self._modelos_listos)
-        self.controles = {}            # clave → widget
+        self.rutas_listas.connect(self._rutas_listas)
+        self._rutas = _ULTIMAS_RUTAS_CLI   # {tipo: ruta del CLI o None}; None hasta que un hilo la encuentra
+        self._buscando_rutas = False
+        self.controles = _ControlesPerezosos(self)   # clave → widget (solo de las páginas ya armadas)
+        self._pendientes = {}          # índice de la pila → (filas, descripción) de las páginas sin armar
+        self._indice_de_clave = {}     # clave → índice de su página
         self.aviso_tema = None         # QLabel bajo las tarjetas de temas: contraste, avisos y confirmaciones
         self.aviso_apariencia = None   # QLabel de Apariencia: colores de texto rechazados por contraste
 
@@ -739,35 +768,25 @@ class DialogoPreferencias(QDialog):
         self._items = items
         for pagina, padre, titulo, descripcion, filas in PAGINAS:
             it = QTreeWidgetItem([titulo])
-            it.setData(0, Qt.UserRole, (self.pila.count(), descripcion))
+            indice = self.pila.count()
+            it.setData(0, Qt.UserRole, (indice, descripcion))
             (items[padre].addChild(it) if padre else self.arbol.addTopLevelItem(it))
             items[pagina] = it
-            self.pila.addWidget(self._pagina(filas, descripcion))
+            self.pila.addWidget(QWidget())                  # REN-08: la página se arma la primera vez que se muestra
+            self._pendientes[indice] = (filas, descripcion)
+            for clave, _etiqueta, tipo, _opciones in filas:
+                if clave:
+                    self._indice_de_clave[clave] = indice
+                if tipo == "pagina_asas":
+                    self._indice_de_clave.update(dict.fromkeys(CLAVES_ASAS, indice))
         self.arbol.expandAll()
         self.buscar = QLineEdit(placeholderText="Buscar en preferencias…", clearButtonEnabled=True)
         self.buscar.textChanged.connect(self._buscar)
         # Gráficos al instante: cada cambio se escribe y se ve en la vista; Cancelar vuelve a lo que había.
         self._sincronizando = False
         self._graficos_originales = {k: prefs[k] for k in CLAVES_GRAFICOS}
-        for k in CLAVES_GRAFICOS:
-            c = self.controles[k]
-            (c.currentIndexChanged if isinstance(c, QComboBox) else c.toggled).connect(
-                lambda *_a, k=k: self._grafico_cambiado(k))
         self._apariencia_originales = {k: prefs[k] for k in CLAVES_APARIENCIA}
-        for k in CLAVES_APARIENCIA:
-            c = self.controles[k]
-            if isinstance(c, QComboBox):
-                if k == "interfaz/perfil":
-                    c.currentIndexChanged.connect(self._perfil_cambiado)
-                else:
-                    c.currentIndexChanged.connect(lambda *_a, k=k: self._apariencia_cambiada(k))
-            elif isinstance(c, QSlider):
-                c.valueChanged.connect(lambda *_a, k=k: self._apariencia_cambiada(k))
         self._asas_originales = {k: prefs[k] for k in CLAVES_ASAS}
-        for k in CLAVES_ASAS:
-            c = self.controles[k]
-            (c.cambiado if isinstance(c, CampoColor) else c.valueChanged).connect(self._asas_cambiado)
-        self._mostrar_aviso_apariencia()          # un color guardado que se lee mal se marca desde que se abre
         self.arbol.currentItemChanged.connect(self._ir)
         self.arbol.setCurrentItem(items.get(inicial, items["general"]))    # p. ej. "valores" desde la barra de unidades
 
@@ -801,6 +820,44 @@ class DialogoPreferencias(QDialog):
         lay = QVBoxLayout(self)
         lay.addLayout(cuerpo, 1)
         lay.addLayout(botones)
+
+    def _armar(self, indice):
+        """REN-08: arma la página `indice` si todavía no se armó y engancha sus controles de vista previa."""
+        pendiente = self._pendientes.pop(indice, None)
+        if pendiente is None:
+            return
+        antes = set(self.controles)
+        vacia = self.pila.widget(indice)
+        actual = self.pila.currentIndex()
+        self.pila.removeWidget(vacia)
+        vacia.deleteLater()
+        self.pila.insertWidget(indice, self._pagina(*pendiente))
+        if actual == indice:
+            self.pila.setCurrentIndex(indice)
+        for k in set(self.controles) - antes:
+            c = self.controles[k]
+            if k in CLAVES_GRAFICOS:
+                (c.currentIndexChanged if isinstance(c, QComboBox) else c.toggled).connect(
+                    lambda *_a, k=k: self._grafico_cambiado(k))
+            elif k in CLAVES_APARIENCIA:
+                if isinstance(c, QComboBox):
+                    if k == "interfaz/perfil":
+                        c.currentIndexChanged.connect(self._perfil_cambiado)
+                    else:
+                        c.currentIndexChanged.connect(lambda *_a, k=k: self._apariencia_cambiada(k))
+                elif isinstance(c, QSlider):
+                    c.valueChanged.connect(lambda *_a, k=k: self._apariencia_cambiada(k))
+            elif k in CLAVES_ASAS:
+                (c.cambiado if isinstance(c, CampoColor) else c.valueChanged).connect(self._asas_cambiado)
+        self._mostrar_aviso_apariencia()          # un color guardado que se lee mal se marca desde que se abre
+
+    def _armar_de_clave(self, clave):
+        if clave in self._indice_de_clave:
+            self._armar(self._indice_de_clave[clave])
+
+    def _armar_todas(self):
+        for indice in list(self._pendientes):
+            self._armar(indice)
 
     def _buscar(self, texto):
         """F16 (FreeCAD 1.0: buscador dentro de Preferencias): atenua las páginas sin coincidencias y
@@ -1107,13 +1164,13 @@ class DialogoPreferencias(QDialog):
             return
         if clave not in (None, "interfaz/perfil"):
             perfil = self.prefs["interfaz/perfil"]
-            if perfil in PERFILES and any(self.valores()[k] != v for k, v in PERFILES[perfil].items()):
+            if perfil in PERFILES and any(self._valores()[k] != v for k, v in PERFILES[perfil].items()):
                 self._sincronizando = True           # tocar una clave del perfil lo pasa a «Personalizado»
                 try:
                     self._poner("interfaz/perfil", "personalizado")
                 finally:
                     self._sincronizando = False
-        valores = self.valores()
+        valores = self._valores()
         for clave in CLAVES_APARIENCIA:
             self.prefs[clave] = valores[clave]
         self._mostrar_aviso_apariencia()
@@ -1181,9 +1238,7 @@ class DialogoPreferencias(QDialog):
             self._pedir_modelos()
         self.controles["asistente/base_url"].setPlaceholderText(
             "no se usa" if agente else f"de fábrica: {base_url or 'la de Anthropic'}")
-        for tipo in config_asistente.AGENTES_LOCALES:     # autodetectada; lo escrito acá manda
-            self.controles[f"asistente/ruta_{tipo}"].setPlaceholderText(
-                ejecutable(tipo) or f"no se encuentra «{AGENTES[tipo][1]}» en el PATH")
+        self._poner_rutas()
         if agente:
             texto, rol = (f"No hace falta: usa el {AGENTES[proveedor][0]} instalado y logueado en esta PC, con tu "
                           "suscripción. OmniCAD no ve ni guarda tu cuenta; si no está logueado, abrí una terminal y "
@@ -1197,10 +1252,35 @@ class DialogoPreferencias(QDialog):
         self.estado_clave.setText(texto)
         temas.poner_rol(self.estado_clave, rol)
 
+    def _poner_rutas(self):
+        """Rutas autodetectadas de los CLI (lo escrito acá manda). REN-08: buscarlas puede tardar ~1 s la primera vez
+        (Codex de la Store pregunta a PowerShell): se buscan en un hilo y el diálogo no se espera; mientras tanto se
+        muestra lo que halló la apertura anterior, o «buscando…»."""
+        if not self._buscando_rutas:
+            self._buscando_rutas = True
+
+            def buscar():
+                rutas = {tipo: ejecutable(tipo) for tipo in config_asistente.AGENTES_LOCALES}
+                try:
+                    self.rutas_listas.emit(rutas)
+                except RuntimeError:             # se cerró Preferencias mientras buscaba
+                    pass
+
+            threading.Thread(target=buscar, daemon=True, name="rutas_cli").start()
+        for tipo in config_asistente.AGENTES_LOCALES:
+            ruta = (self._rutas or {}).get(tipo)
+            self.controles[f"asistente/ruta_{tipo}"].setPlaceholderText(
+                ruta or ("buscando…" if self._rutas is None else f"no se encuentra «{AGENTES[tipo][1]}» en el PATH"))
+
+    def _rutas_listas(self, rutas):
+        global _ULTIMAS_RUTAS_CLI
+        self._rutas = _ULTIMAS_RUTAS_CLI = rutas
+        self._poner_rutas()
+
     def _pedir_modelos(self, refrescar=False):
         """Pide en un hilo los modelos del proveedor elegido (IA-10): el diálogo no se congela mientras el CLI o la
         API responden; si ya están en memoria, se ponen en el acto."""
-        v = self.valores()
+        v = self._valores()
         proveedor = v["asistente/proveedor"]
         pedido = (proveedor, v.get(f"asistente/ruta_{proveedor}", ""), v["asistente/base_url"])
         self._pedido_modelos = pedido
@@ -1240,7 +1320,7 @@ class DialogoPreferencias(QDialog):
     def _llenar_variantes(self, *_):
         """Esfuerzos del modelo elegido (o del de fábrica), si el proveedor los informa (OpenCode, Codex)."""
         resultado = self._modelos
-        modelo = self.valores()["asistente/modelo"] or resultado["fabrica"].split(" · ")[0]
+        modelo = self._valores()["asistente/modelo"] or resultado["fabrica"].split(" · ")[0]
         c = self.controles["asistente/variante"]
         texto = c.currentText()
         c.blockSignals(True)
@@ -1265,7 +1345,7 @@ class DialogoPreferencias(QDialog):
 
     def probar_conexion(self):
         """Pide «OK» al modelo en un hilo aparte (la red no congela el diálogo)."""
-        v = self.valores()
+        v = self._valores()
         try:
             proveedor = self.crear_proveedor({k: v[f"asistente/{k}"] for k in config_asistente.CLAVES})
         except ErrorProveedor as e:
@@ -1350,9 +1430,11 @@ class DialogoPreferencias(QDialog):
         if item is None:
             return
         indice, descripcion = item.data(0, Qt.UserRole)
+        self._armar(indice)
         if indice is not None and self.pila.widget(indice).layout().rowCount() == 1 and item.childCount():
             item = item.child(0)                         # "Unidades por defecto" → su única subpágina
             indice, descripcion = item.data(0, Qt.UserRole)
+            self._armar(indice)
         self.pila.setCurrentIndex(indice)
         self.cabecera.setText(descripcion)
         if item is self._items.get("registro"):
@@ -1395,7 +1477,7 @@ class DialogoPreferencias(QDialog):
             return
         self._sincronizando = True
         try:
-            valores = self.valores()
+            valores = self._valores()
             preset = valores["graficos/preset"]
             if clave == "graficos/preset" and preset in PRESETS:
                 for k, v in PRESETS[preset].items():
@@ -1404,7 +1486,7 @@ class DialogoPreferencias(QDialog):
                 self._poner("graficos/preset", "personalizar")
         finally:
             self._sincronizando = False
-        valores = self.valores()
+        valores = self._valores()
         for k in CLAVES_GRAFICOS:
             self.prefs[k] = valores[k]
         self.graficos_cambiados.emit()
@@ -1413,7 +1495,7 @@ class DialogoPreferencias(QDialog):
         """Asas y superposiciones al instante: se escribe lo de la página y el visor lo muestra en el acto."""
         if self._sincronizando:
             return
-        valores = self.valores()
+        valores = self._valores()
         for k in CLAVES_ASAS:
             self.prefs[k] = valores[k]
         estilo_asas.aplicar(self.prefs)
@@ -1448,6 +1530,11 @@ class DialogoPreferencias(QDialog):
         super().reject()
 
     def valores(self):
+        self._armar_todas()
+        return self._valores()
+
+    def _valores(self):
+        """Los valores de los controles ya armados (los de las páginas sin armar siguen siendo los de `prefs`)."""
         salida = {}
         for clave, c in self.controles.items():
             if isinstance(c, QComboBox) and c.isEditable():   # lo escrito; «de fábrica: …» es vacío
@@ -1498,7 +1585,7 @@ class DialogoPreferencias(QDialog):
             QMessageBox.warning(self, "Valores fuera de rango",
                                 "Hay campos en rojo: el rango está en su aviso. No se guardó nada.")
             return False
-        for clave, valor in self.valores().items():
+        for clave, valor in self._valores().items():
             self.prefs[clave] = valor
         self.b_aplicar.setEnabled(False)
         self.aplicado.emit()
