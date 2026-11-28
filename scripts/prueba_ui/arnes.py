@@ -80,11 +80,28 @@ def _modal(tipo):
     return staticmethod(f)
 
 
+_ORIGINALES_MODALES = []     # (objeto, nombre, valor original): `restaurar_modales` los devuelve (B-874)
+
+
+def _parchar(objeto, nombre, valor):
+    if not any(o is objeto and n == nombre for o, n, _ in _ORIGINALES_MODALES):
+        _ORIGINALES_MODALES.append((objeto, nombre, objeto.__dict__.get(nombre, getattr(objeto, nombre))))
+    setattr(objeto, nombre, valor)
+
+
+def restaurar_modales():
+    """Deshace `parchar_modales`: en pytest el parche (`QDialog.exec` que vuelve enseguida) sobrevive a la prueba que
+    llamó a `iniciar` y rompe a las siguientes del mismo proceso, que sí abren diálogos de verdad (B-874)."""
+    while _ORIGINALES_MODALES:
+        objeto, nombre, valor = _ORIGINALES_MODALES.pop()
+        setattr(objeto, nombre, valor)
+
+
 def parchar_modales():
     """Un diálogo modal cuelga el script: se anota y se devuelve enseguida."""
     for nombre in ("information", "warning", "critical", "question"):
-        setattr(QMessageBox, nombre, _modal(nombre))
-    QDialog.exec = lambda self: (MODALES.append(("exec", type(self).__name__)), 0)[1]
+        _parchar(QMessageBox, nombre, _modal(nombre))
+    _parchar(QDialog, "exec", lambda self: (MODALES.append(("exec", type(self).__name__)), 0)[1])
     # QMenu.exec bloquea: los módulos de la app (que se importan DESPUÉS) reciben una subclase que deja el menú a mano.
     import PySide6.QtWidgets as _qw
 
@@ -93,9 +110,9 @@ def parchar_modales():
             MENUS.append(self)
             return None
 
-    _qw.QMenu = MenuPrueba
+    _parchar(_qw, "QMenu", MenuPrueba)
     for nombre in ("getOpenFileName", "getSaveFileName", "getExistingDirectory", "getOpenFileNames"):
-        setattr(QFileDialog, nombre, staticmethod(lambda *a, **k: ("", "")))
+        _parchar(QFileDialog, nombre, staticmethod(lambda *a, **k: ("", "")))
 
 
 def modo_ventana():

@@ -78,6 +78,8 @@ def soltar_botones_del_mouse():
 def _sin_modales_entre_pruebas():
     yield
     cerrar_modales()
+    if "arnes" in sys.modules:                         # B-874: `arnes.iniciar` parcha QDialog.exec y no lo devuelve
+        sys.modules["arnes"].restaurar_modales()
 
 
 @pytest.fixture(autouse=True)
