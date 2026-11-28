@@ -207,6 +207,15 @@ def rayo_triangulos(origen, direccion, tris):
     return np.where(toca, t, np.inf)
 
 
+# Claves de `_pick` hechas con el id de la forma de un cuerpo: ("bvh", id), ("caja", id), ("caja_tris", id), ("mapa", id, tipo).
+# Sobreviven a `set_modelo` mientras el cuerpo siga vivo (REN-07: antes solo sobrevivían las claves que eran un id suelto).
+_PICK_DE_FORMA = ("bvh", "caja", "caja_tris", "mapa")
+
+
+def _forma_de_clave(clave):
+    return clave[1] if isinstance(clave, tuple) and clave[0] in _PICK_DE_FORMA else clave
+
+
 def primer_rayo_triangulos(origen, direccion, tris, cache, clave):
     """(t, i) del primer triángulo que corta el rayo, o (inf, −1): el mínimo y el argmin de `rayo_triangulos`. Con el
     módulo Rust usa un BVH que queda en `cache[clave]` (el dueño de `cache` lo tira cuando cambian los triángulos)."""
@@ -748,7 +757,7 @@ class Visor3D(QOpenGLWidget):
                 lod.append(datos[4:7])
                 formas[c.id] = c.forma
         vivas = cache.keys() | {id(f) for f in (self.formas_para_elegir or {}).values()}   # B-543: se eligen sin dibujarse
-        self._pick = {k: v for k, v in self._pick.items() if k in vivas}
+        self._pick = {k: v for k, v in self._pick.items() if _forma_de_clave(k) in vivas}
         self._pick_aristas = {k: v for k, v in self._pick_aristas.items() if k in vivas}
         self._pick_paquete = {k: v for k, v in self._pick_paquete.items() if k in vivas}
         self._lod = {k: v for k, v in self._lod.items() if k[0] in cache}
