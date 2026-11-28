@@ -71,22 +71,37 @@ class LienzoVectorial(Lienzo):
         op = v.doc.operacion(self.op_id)
         nueva = op.copia()
         nueva.boceto = self.b.copia()
-        self.gestor.aplicando = True
-        try:
-            with api.Sesion(v.doc).transaccion():
-                v.doc.reemplazar(op.id, nueva)
-                soltar_parametros_texto(v.doc, parametros_de_textos(op.boceto), nueva.boceto)
-        except (ErrorAPI, ValueError) as e:
-            self._restaurar(antes)
-            self.seleccion = seleccion
-            self.mensaje.emit(str(e))
-            return False
-        finally:
-            self.gestor.aplicando = False
+        fallo = []
+
+        def terminar():
+            if fallo:
+                self._restaurar(antes)
+                self.seleccion = seleccion
+                if fallo[0] is not None:
+                    self.mensaje.emit(str(fallo[0]))
             self.historial.clear()
             self.pila_rehacer.clear()
             self.cargar(v.doc.estado_final.bocetos[self.op_id])
-        return True
+
+        def confirmar():
+            self.gestor.aplicando = True
+            try:
+                with api.Sesion(v.doc).transaccion():
+                    v.doc.reemplazar(op.id, nueva)
+                    soltar_parametros_texto(v.doc, parametros_de_textos(op.boceto), nueva.boceto)
+            except (ErrorAPI, ValueError) as e:
+                fallo.append(e)
+            finally:
+                self.gestor.aplicando = False
+            terminar()      # no llega con `CalculoDiferido`: el dibujo queda como lo dejó el usuario mientras calcula
+
+        def cancelado():
+            if v.doc is self.documento:     # con otro documento, el gestor ya borró este lienzo
+                fallo.append(None)
+                terminar()
+        # B-895: el cálculo aparte va en otro hilo (FL-3b) y `confirmar` se repite al terminar
+        v._cambio_aparte(confirmar, al_fallar=cancelado)
+        return not fallo
 
     def _notificar_seleccion(self):
         super()._notificar_seleccion()

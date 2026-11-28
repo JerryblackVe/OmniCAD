@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-28 · B-895.** Editar un dibujo vectorial en la vista confirma por `_cambio_aparte` (nuevo `al_fallar`: cancelar devuelve el dibujo); 1360 splines hueco máx 162–214 → 53–106 ms. Test `test_b895_vectores_aparte.py`, ruff limpio.
 - **2026-11-28 · B-894.** Supr con cuerpos elegidos va por `_cambio_aparte` en una transacción y Suprimir borra los cuerpos sueltos en un solo `eliminar_varios`; hueco máx 289–355 → 66–127 ms. Test `test_b894_supr_aparte.py`. B-896 y B-897 anotados.
 - **2026-11-28 · B-893.** Aceptar de los comandos sin paso (`SIN_OP`) va por `_cambio_aparte` dentro de una `transaccion` (un cambio a medias vuelve atrás); `api.llamar` deja pasar `CalculoDiferido`. Reglas de chapa: hueco 173–297 → 78–137 ms. test_b893 (5). B-894, B-895 anotados.
 - **2026-11-28 · B-892.** Los 5 gemelos de B-880 (operación base, limpiar boceto, insertar diseño, fijar componente, insertar malla) van por `_cambio_aparte`: el cálculo aparte sale del hilo de la ventana. test_b892_cambios_aparte (5 caminos; sin el arreglo, 5 rojos).

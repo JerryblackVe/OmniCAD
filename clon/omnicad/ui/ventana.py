@@ -2924,12 +2924,13 @@ class VentanaPrincipal(QMainWindow):
         if self.ocultos != ocultos:
             self._refrescar_visibilidad()
 
-    def _cambio_aparte(self, funcion, al_terminar=None, mallas_previa=None):
+    def _cambio_aparte(self, funcion, al_terminar=None, mallas_previa=None, al_fallar=None):
         """FL-3b: hace `funcion` (Aceptar, editar, deshacer, rehacer) como `_intentar`. Si su cálculo va al proceso aparte,
         lo hace en otro hilo con una barra y Cancelar abajo (P-173: la cámara se mueve, el documento no se toca); Cancelar
         o Esc dejan el documento como estaba. Al terminar repite `funcion` (o llama a `al_terminar`), que adopta lo
         calculado. Devuelve None mientras el cálculo sigue.
-        `mallas_previa` ({id de cuerpo: (v, n, seg)}): las de la previa de esta misma operación, ya hechas."""
+        `mallas_previa` ({id de cuerpo: (v, n, seg)}): las de la previa de esta misma operación, ya hechas.
+        `al_fallar`: se llama si el cálculo aparte se cancela o falla (el documento quedó como estaba)."""
         doc = self.doc
         doc.diferir_calculo = doc._precalculo is None     # al repetir no se difiere: si no coincide, espera como antes
         try:
@@ -2987,11 +2988,15 @@ class VentanaPrincipal(QMainWindow):
             if cancelada or doc is not self.doc or not self.isVisible():     # cerrar la ventana también descarta
                 if self.panel is not None:      # como Esc en la espera (B-418c): el comando también se cierra
                     self.panel.cancelar()
+                if al_fallar is not None:
+                    al_fallar()
                 return
             if "error" in resultado:
                 def fallar():
                     raise resultado["error"]
                 self._intentar(fallar)
+                if al_fallar is not None:
+                    al_fallar()
                 return
             self._mallas_aparte = resultado["mallas"]
             self.visor.precargar(self._mallas_aparte)
