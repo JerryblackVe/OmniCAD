@@ -338,7 +338,8 @@ class VentanaPrincipal(QMainWindow):
         self.timeline.configurar.connect(self._configurar_paso)
         self.timeline.buscar_ventana.connect(self._buscar_pasos_en_ventana)
         self.timeline.crear_conjunto.connect(self._crear_conjunto_de_pasos)
-        self.timeline.eliminar.connect(lambda i: self._intentar(lambda: self.doc.eliminar(i)))
+        # B-896: borrar pasos calcula aparte en otro hilo (FL-3b), como Supr
+        self.timeline.eliminar.connect(lambda i: self._cambio_aparte(lambda: self.doc.eliminar(i)))
         self.timeline.eliminar_varios.connect(self._eliminar_varios)
         self.timeline.mover.connect(lambda i, n: self._intentar(lambda: self.doc.mover(i, n)))
         self.timeline.marcador.connect(lambda n: self._intentar(lambda: self.doc.mover_marcador(n)))
@@ -2554,7 +2555,7 @@ class VentanaPrincipal(QMainWindow):
         elif accion == "buscar_timeline":
             self.timeline.resaltar(clave)
         elif accion == "borrar_paso":
-            self._intentar(lambda: self.doc.eliminar(clave))
+            self._cambio_aparte(lambda: self.doc.eliminar(clave))      # B-896
         elif accion == "boceto_dxf":
             self.guardar_boceto_dxf(clave)
         elif accion == "boceto_svg":
@@ -2853,7 +2854,7 @@ class VentanaPrincipal(QMainWindow):
     def _eliminar_varios(self, ids):
         """Timeline › «Eliminar N pasos» y Supr con pasos elegidos (B-366): un solo paso de deshacer."""
         from .acciones_navegador import llamar
-        llamar(self, "delete_feature", feature=list(ids))
+        self._cambio_aparte(lambda: llamar(self, "delete_feature", feature=list(ids)))     # B-896: el cálculo, en otro hilo
 
     def _configurar_paso(self, op_id):
         """Timeline › «Configurar» (Fusion: Configure › Suppression): suma la columna «Suprimir» del paso a la tabla."""
