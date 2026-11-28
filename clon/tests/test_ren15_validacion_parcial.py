@@ -140,3 +140,17 @@ def test_b885_con_el_exterior_de_las_dos_entradas_un_cruce_entre_ellas_se_revisa
     intactas.append((1, next(geo._explorar(exterior, geo.TopAbs_EDGE))))
     otras = (geo.caja(1, 1, 1, (0, 0, 0)), geo.caja(1, 1, 1, (5, 0, 0)))
     assert not geo._es_valida_tras_booleana(cara, otras, intactas)
+
+
+def test_b886_una_tolerancia_cambiada_debajo_de_la_maxima_se_vuelve_a_revisar(monkeypatch):
+    """B-886: la caché comparaba solo la tolerancia máxima de cada tipo; bajar la de una arista no la movía."""
+    from OCP.ShapeFix import ShapeFix_ShapeTolerance
+    forma = geo.caja(10, 10, 10, (0, 0, 0))
+    ShapeFix_ShapeTolerance().SetTolerance(forma, 0.5)
+    assert geo.es_valida(forma)
+    revisadas, original = [], geo._brepcheck_estable
+    monkeypatch.setattr(geo, "_brepcheck_estable", lambda f: revisadas.append(f) or original(f))
+    arista = next(geo._explorar(forma, geo.TopAbs_EDGE))
+    ShapeFix_ShapeTolerance().SetTolerance(arista, 0.1, geo.TopAbs_EDGE)
+    geo.es_valida(forma)
+    assert len(revisadas) == 1

@@ -1661,7 +1661,7 @@ def _valida_conocida(forma):
         return False
     if guardada[1] and not all(es_valida(h) for h in guardada[1]):
         return False
-    _guardar_valida(forma, ())
+    _guardar_valida(forma, (), guardada[0])
     return True
 
 
@@ -1680,33 +1680,36 @@ def _recordar_valida(resultado, entradas):
     _guardar_valida(resultado, tuple(hojas))
 
 
-def _guardar_valida(forma, hojas):
+def _guardar_valida(forma, hojas, huella=None):
     _VALIDAS.pop(forma, None)               # al final: la más usada (la base de cada edición) no sale primero
     if len(_VALIDAS) >= _TOPE_VALIDAS:
         try:
             _VALIDAS.pop(next(iter(_VALIDAS)), None)
         except (RuntimeError, StopIteration):       # otro hilo la cambió a la vez, como `_integral`
             _VALIDAS.clear()
-    for s in _subformas(forma):
-        s.Checked(True)
-    _VALIDAS[forma] = (_huella(forma), hojas)
+    _VALIDAS[forma] = (huella or _huella(forma, marcar=True), hojas)
 
 
-def _huella(forma):
-    return (forma.NbChildren(), *(BRep_Tool.MaxTolerance_s(forma, t) for t in (TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX)))
+def _huella(forma, marcar=False):
+    """Hijos y todas las tolerancias (B-886: la máxima de cada tipo no veía una cambiada debajo de ella); None si a
+    alguna subforma se le apagó la bandera Checked. `marcar`: la prende en todas. Una sola pasada por las subformas."""
+    tolerancias = []
+    for tipo, como in ((TopAbs_SHELL, None), (TopAbs_FACE, TopoDS.Face), (TopAbs_WIRE, None), (TopAbs_EDGE, TopoDS.Edge),
+                       (TopAbs_VERTEX, TopoDS.Vertex)):
+        for s in _explorar(forma, tipo):
+            if marcar:
+                s.Checked(True)
+            elif not s.Checked():
+                return None
+            if como is not None:
+                tolerancias.append(BRep_Tool.Tolerance_s(como(s)))
+    return forma.NbChildren(), hash(tuple(tolerancias))
 
 
 def _sin_tocar(forma, guardada):
     """Que nadie la cambió en sitio desde que se anotó: `BRep_Builder.Update*` apaga la bandera Checked de lo que toca
-    (B-39 corre la pcurva de una caja ya revisada) y `ShapeFix_ShapeTolerance` cambia las tolerancias sin apagarla.
-    shortcut: una tolerancia cambiada sin mover la máxima de su tipo no se ve; si aparece un caso, revisar entero."""
-    return (guardada is not None and guardada[0] == _huella(forma)
-            and all(s.Checked() for s in _subformas(forma)))
-
-
-def _subformas(forma):
-    for t in (TopAbs_SHELL, TopAbs_FACE, TopAbs_WIRE, TopAbs_EDGE, TopAbs_VERTEX):
-        yield from _explorar(forma, t)
+    (B-39 corre la pcurva de una caja ya revisada) y `ShapeFix_ShapeTolerance` cambia las tolerancias sin apagarla."""
+    return guardada is not None and guardada[0] == _huella(forma)
 
 
 def sanar_forma(forma):
