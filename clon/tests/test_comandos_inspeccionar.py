@@ -179,6 +179,10 @@ def test_revisar_y_reparar_en_el_panel_de_comando():
             self.agregados.append(op)
             self.doc.agregar(op)
 
+        def _cambio_aparte(self, funcion, al_terminar=None):    # B-893: Aceptar de un SIN_OP pasa por acá
+            funcion()
+            return True
+
     doc = _doc_roto()
     roto = next(c for c in doc.estado_final.cuerpos.values() if c.nombre == "Roto")
     visor = Visor3D()

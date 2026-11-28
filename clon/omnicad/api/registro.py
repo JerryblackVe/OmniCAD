@@ -46,6 +46,7 @@ from typing import Literal, Union
 from .. import deshabilitado
 from .errores import ErrorAPI, error, traducir
 from ..registro_uso.ganchos import error as registrar_error
+from ..timeline.documento import CalculoDiferido
 
 Expr = float | str   # número (mm o grados) o expresión de texto con parámetros y unidades
 
@@ -383,6 +384,8 @@ def llamar(sesion, nombre, args=None):
         finally:
             sesion._llamadas, sesion._huella_fija = anidadas, fija
         return {"ok": True, "result": _a_json(resultado), "avisos": list(dict.fromkeys(sesion.avisos[desde:]))}
+    except CalculoDiferido:
+        raise       # B-893: no es un error; la transacción ya volvió atrás y la ventana lo calcula aparte y repite
     except Exception as e:  # noqa: BLE001 — contrato: llamar nunca lanza
         # No se pasan args ni resultados: pueden ser chat, código o contenido de un archivo.
         registrar_error(e, origen="api", comando=nombre if isinstance(nombre, str) and nombre in _CATALOGO else "desconocido")

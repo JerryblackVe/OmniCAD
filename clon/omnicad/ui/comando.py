@@ -2383,10 +2383,27 @@ class PanelComando(QFrame):
             self._t_previa.stop()
             self._calcular_previa()
         if self.comando.SIN_OP:
-            try:
-                self.comando.aplicar(self.valores, self.ctx)
-            except (ErrorComando, ErrorExpresion, ErrorDocumento) as e:
-                self._mostrar(str(e), aviso=True)
+            from .. import api
+            from ..nucleo.aislado import Cancelado
+            fallo, v = [], self.ctx.ventana
+
+            def aplicar():
+                sesion = api.Sesion(self.ctx.doc)
+                try:
+                    # si un cambio va aparte después de otro que ya quedó, vuelve todo atrás (y con los mismos ids al repetir)
+                    with sesion.transaccion():
+                        sesion.tolerar_errores = True      # un paso en rojo queda y se avisa como antes (`_informar`)
+                        self.comando.aplicar(self.valores, self.ctx)
+                except (ErrorComando, ErrorExpresion, ErrorDocumento) as e:
+                    if isinstance(e.__cause__, Cancelado):
+                        raise                   # Esc en plena espera: lo atiende `_intentar` de la ventana
+                    fallo.append(e)
+            # B-893: con la ventana, su cálculo aparte va en otro hilo (FL-3b) y Aceptar se repite al terminar
+            hecho = v._cambio_aparte(aplicar, lambda: self.cerrando or self.aceptar()) if v is not None else aplicar() or True
+            if fallo:
+                self._mostrar(str(fallo[0]), aviso=True)
+                return
+            if not hecho:
                 return
             self._registrar_uso("comando_aceptado")
             self._cerrar()
