@@ -552,8 +552,10 @@ class OpEngrosar(_OpSuperficie):
         forma = _sf().engrosar_superficie(base, ctx.evaluar(espesor),
                                           simetrica=self.p["direccion"] == "simetrica", tipo=self.p["tipo"],
                                           diferir_libres=not ctx.revisar_autointersecciones)
-        if not ctx.revisar_autointersecciones and geo.es_forma_libre(forma):
-            ctx.aviso("Se comprueba al aceptar.")
+        if not ctx.revisar_autointersecciones:
+            ctx.revisiones = None           # REN-14: la previa difiere el análisis por dentro (B-630): Aceptar recalcula
+            if geo.es_forma_libre(forma):
+                ctx.aviso("Se comprueba al aceptar.")
         self._registrar_usados(aplicar_resultado(estado, ctx, self.id, forma, self.p["operacion"],
                                                  self.p.get("objetivos") or ""))
 

@@ -40,7 +40,7 @@ def test_el_resultado_que_se_autointerseca_es_un_error_y_no_un_cuerpo(caso, que,
 def test_la_previa_tambien_rechaza_el_volumen_negativo_sin_analizar():
     """La vista previa no corre el análisis de autointersecciones (es para mirar rápido), pero el volumen negativo es
     barato y se rechaza igual; el sólido sano pasa."""
-    previa = SimpleNamespace(revisar_autointersecciones=False)
+    previa = SimpleNamespace(revisar_autointersecciones=False, revisiones=None)
     caja = geo.caja(10, 10, 10)
     with pytest.raises(ErrorOperacion, match="El barrido se autointerseca: causa"):
         ops_solido._exigir_sin_autointersecciones(previa, caja.Reversed(), "El barrido", "causa")

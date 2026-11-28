@@ -59,6 +59,8 @@ def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None):
     if antes is None and geo.volumen_exacto(forma) < 0:
         raise ErrorOperacion(f"⚠ {que} se autointerseca: {causa}")
     if not ctx.revisar_autointersecciones:
+        if ctx.revisiones is not None:     # REN-14: Aceptar la corre sobre esta misma forma en vez de recalcular
+            ctx.revisiones.append(lambda c: _exigir_sin_autointersecciones(c, forma, que, causa, antes))
         return
     n, problemas = _cruces(forma)
     if n is None:                                  # no se pudo contar (forma B-spline lenta): tampoco queda callado

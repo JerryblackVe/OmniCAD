@@ -1308,20 +1308,35 @@ class Documento:
             self._previa = {"receta": receta, "motor": self.motor, "entrada": entrada, "salida": estado,
                             "lecturas": lecturas, "resultado": list(ctx.avisos), "usados": frozenset(ctx.usados),
                             "valores": {n: valores.get(n, _FALTA) for n in ctx.usados},
-                            "duracion": time.perf_counter() - inicio, "op_usados": set(op._usados)}
+                            "duracion": time.perf_counter() - inicio, "op_usados": set(op._usados),
+                            "revisiones": ctx.revisiones}
         return estado, ctx.avisos
 
-    def _de_previa(self, op, estado, valores):
+    def _de_previa(self, op, estado, valores, revisar=False):
         """El paso tal como lo calculó la última vista previa, si es la misma operación sobre el mismo estado: al
-        aceptar un comando no se vuelve a calcular la booleana o el empalme que ya mostró la previa."""
+        aceptar un comando no se vuelve a calcular la booleana o el empalme que ya mostró la previa. `revisar`
+        (REN-14): corre sobre la forma de la previa el análisis de autointersecciones que ella no hizo; si falla, el paso
+        queda en error como en el cálculo completo, sin repetir el análisis."""
         m, self._previa = self._previa, None
         if (m is None or not op.MEMORIZABLE or m["entrada"] is not estado or m["motor"] != self.motor
-                or _receta(op) != m["receta"] or any(valores.get(n, _FALTA) != v for n, v in m["valores"].items())):
+                or _receta(op) != m["receta"] or any(valores.get(n, _FALTA) != v for n, v in m["valores"].items())
+                or (revisar and m["revisiones"] is None)):
             return None
         op._usados = set(m["op_usados"])
-        resultado = ResultadoPaso("aviso", " ".join(m["resultado"])) if m["resultado"] else ResultadoPaso("ok")
-        self._memo[op.id] = dict(m, op=op, resultado=resultado, nombres=self._nombres_cuerpos())
-        return m["salida"], resultado, m["usados"], m["duracion"]
+        salida, avisos = m["salida"], list(m["resultado"])
+        ctx = Contexto(valores)
+        ctx.revisar_autointersecciones = True
+        try:
+            for revision in m["revisiones"] if revisar else ():
+                revision(ctx)
+        except ErrorOperacion as e:
+            salida, resultado = None, ResultadoPaso("error", str(e))
+        else:
+            avisos += ctx.avisos
+            resultado = ResultadoPaso("aviso", " ".join(avisos)) if avisos else ResultadoPaso("ok")
+        self._memo[op.id] = dict(m, op=op, salida=salida, resultado=resultado, nombres=self._nombres_cuerpos(),
+                                 revisado=revisar)
+        return estado if salida is None else salida, resultado, m["usados"], m["duracion"]
 
     @motor.recalculo
     @registrar_calculo
@@ -1373,7 +1388,7 @@ class Documento:
                 estado, resultado, usados, duracion = guardado
                 self.resultados.append(resultado)
             elif (memo := self._de_memo(op, estado, valores, revisar)
-                          or (None if revisar else self._de_previa(op, estado, valores))) is not None:
+                          or self._de_previa(op, estado, valores, revisar)) is not None:
                 estado, resultado, usados, duracion = memo
                 self.resultados.append(resultado)
             else:

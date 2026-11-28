@@ -356,6 +356,7 @@ class Contexto:
         self.valores = _Lecturas(valores_parametros, self.usados)
         self.avisos = []
         self.revisar_autointersecciones = False   # B-196/B-358: analizar la forma creada (no en la vista previa)
+        self.revisiones = []      # REN-14: lo que la previa no analizó; Aceptar lo corre sobre su forma (None: no se reusa)
         self.partir = partir      # False en un paso de receta vieja: el corte no divide el cuerpo (`Documento._sin_partir`)
         self.ocultos = ()         # lo oculto al crear el paso (`Operacion.calcular`): sin objetos elegidos no se toca
 
