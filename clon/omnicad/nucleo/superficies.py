@@ -2409,7 +2409,7 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
     if banda is not None and len(geo.caras(banda)) == 1:
         try:
             from .engrosar_reglada import _engrosar_cara_lisa
-            resultado = _engrosar_cara_lisa(banda, espesor)
+            resultado = _engrosar_cara_lisa(banda, espesor, revisar=not diferir_libres)
             if resultado is not None:
                 return resultado
         except Exception:  # noqa: BLE001 — vía rápida: el camino de siempre conserva el error útil

@@ -28,8 +28,9 @@ def _costura(a, b, muestras):
     return uv[:, :2], (uv[::-1] if z1 < z0 else uv)[:, 2:]
 
 
-def _engrosar_cara_lisa(base, espesor):
-    """Una cara reglada: offset de OCC con error acotado al 0,1 % del espesor."""
+def _engrosar_cara_lisa(base, espesor, revisar=True):
+    """Una cara reglada: offset de OCC con error acotado al 0,1 % del espesor. `revisar=False` (la vista previa)
+    no espera el análisis de autointersecciones: lo hace Aceptar, como en `engrosar_superficie`."""
     from OCP.Geom import Geom_OffsetSurface
     from OCP.GeomConvert import GeomConvert_ApproxSurface
 
@@ -66,6 +67,8 @@ def _engrosar_cara_lisa(base, espesor):
     esperado = sf.geo.area(base) * abs(espesor)
     if abs(abs(sf.geo.volumen(resultado)) - esperado) > 0.05 * esperado:
         return None
+    if not revisar:
+        return resultado
     from . import revision
     cantidad, _, completo = revision._autointersecciones_seguras(resultado, 1, 30.0)
     return resultado if completo and not cantidad else None

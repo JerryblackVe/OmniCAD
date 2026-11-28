@@ -228,3 +228,15 @@ def test_superficie_lisa_engrosa_2_mm_con_espesor_medido():
     alternativo = sc.engrosar(lamina, 2.0)
     assert geo.es_valida(alternativo)
     assert not sf._desfase_imposible(lamina, alternativo, 2.0, engrosado=True)
+
+
+def test_b846_la_previa_no_espera_la_revision_de_la_via_exacta(monkeypatch):
+    """B-846: la vista previa (`diferir_libres`) no espera el análisis en la vía exacta: lo hace Aceptar."""
+    from omnicad.nucleo import revision
+
+    def no_esperar(*_):
+        raise AssertionError("la previa no revisa autointersecciones")
+    monkeypatch.setattr(revision, "_autointersecciones_seguras", no_esperar)
+    lamina = sc.solevar([_circulo(30, 0), _ranura(ALTO)], solido=False)
+    resultado = sf.engrosar_superficie(lamina, 2.0, diferir_libres=True)
+    assert geo.es_valida(resultado) and len(geo.solidos(resultado)) == 1
