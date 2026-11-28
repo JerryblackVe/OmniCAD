@@ -394,9 +394,10 @@ class Comando:
         return False
 
 
-def hit_desde_ref(ref, estado):
+def hit_desde_ref(ref, estado, mallas=None):
     """Selección (como la que arma el visor al hacer clic) a partir de una referencia guardada: sirve
-    para mostrar lo elegido al editar una operación y para la preselección."""
+    para mostrar lo elegido al editar una operación y para la preselección. `mallas`: {id de cuerpo: triángulos} ya
+    teselados por el visor; con ellos un cuerpo no se vuelve a teselar solo para resaltarlo (B-883)."""
     import numpy as np
 
     from ..nucleo import geometria as geo
@@ -412,7 +413,8 @@ def hit_desde_ref(ref, estado):
         hit["construccion"] = es_curva_construccion(e.boceto.boceto, ref["curva"])
     try:
         if e.tipo == "cuerpo":
-            hit["dibujo"] = [("tris", teselar_cuerpo(e.forma, 0.1)[0], None, 0.35)]
+            tris = (mallas or {}).get(ref.get("cuerpo"))
+            hit["dibujo"] = [("tris", teselar_cuerpo(e.forma, 0.1)[0] if tris is None else tris, None, 0.35)]
         elif e.tipo in ("cara", "perfil") and e.forma is not None:
             hit["dibujo"] = [("tris", geo.teselar(e.forma)[0], None, 0.45)]
         elif e.tipo in ("arista", "curva_boceto") and e.forma is not None:

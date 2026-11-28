@@ -1449,7 +1449,7 @@ class VentanaPrincipal(QMainWindow):
     def aplicar_analisis(self, estado=None):
         """Dibuja los análisis visibles del navegador (sección, cebra, curvatura…) sobre el modelo."""
         from . import analisis_vista
-        estado = estado or self._estado_visible()
+        estado = self._estado_visible() if estado is None else estado
         propiedades = self.propiedades_analisis(estado)
         resultados, centros = [], []
         for nombre, a in self.doc.analisis.items():
@@ -1895,10 +1895,12 @@ class VentanaPrincipal(QMainWindow):
         self.visor.set_modo(None if self.visor.modo == modo else modo)
         self.visor.setFocus()
 
-    def _hits_cuerpos(self, ids):
+    def _hits_cuerpos(self, ids, estado=None):
         from .comando import hit_desde_ref
-        estado = self._estado_visible()
-        return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado) for c in ids]
+        estado = self._estado_visible() if estado is None else estado
+        # B-883: el visor ya tiene la malla de cada cuerpo; teselarlos de nuevo para resaltarlos trababa la ventana
+        mallas = {m["id"]: m["v"] for m in self.visor._mallas}
+        return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado, mallas) for c in ids]
 
     def _seleccion_region(self, poligono, cruce):
         """Selección en ventana o de forma libre: cuerpos (o caras con prioridad de cara) dentro del polígono. Con un
@@ -2189,7 +2191,8 @@ class VentanaPrincipal(QMainWindow):
             refs = [r for r in actuales if r not in refs]
         from .comando import hit_desde_ref
         estado = self._estado_visible()
-        self._seleccionar([hit_desde_ref(r, estado) for r in refs])
+        mallas = {m["id"]: m["v"] for m in self.visor._mallas}      # B-883: sin volver a teselar los cuerpos
+        self._seleccionar([hit_desde_ref(r, estado, mallas) for r in refs])
 
     def capturar_visor(self, ancho=None, alto=None):
         """(PNG, ancho, alto) de la vista 3D tal como se ve ahora (capture_viewport); con ancho y alto la reescala."""
@@ -2386,11 +2389,9 @@ class VentanaPrincipal(QMainWindow):
 
     def _apoyar_en_plano(self, clase):
         """Clic derecho › Apoyar en el plano: apoya los cuerpos elegidos en Z = 0 y lo deja hecho."""
-        from .comando import hit_desde_ref
         estado = self.doc.estado_final
         ids = list(dict.fromkeys(h["ref"].get("cuerpo") for h in self.seleccion if h["ref"].get("cuerpo")))
-        valores = {"cuerpos": [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado) for c in ids
-                               if c in estado.cuerpos]} if ids else None   # cara, arista o cuerpo: su cuerpo
+        valores = {"cuerpos": self._hits_cuerpos([c for c in ids if c in estado.cuerpos], estado)} if ids else None   # cara, arista o cuerpo: su cuerpo
         panel = self.ejecutar_comando(clase(), valores=valores)
         if panel is not None:
             panel.aceptar()
@@ -2505,7 +2506,6 @@ class VentanaPrincipal(QMainWindow):
     def _accion_navegador(self, accion, clave):
         """Menú contextual del navegador (como el de Fusion sobre cuerpos, bocetos y construcción)."""
         from .comandos.modificar import Aspecto, MaterialFisico, MoverCopiar, Quitar, Suprimir
-        from .comando import hit_desde_ref
         estado = self.doc.estado_final
         if accion in ("elegir_conjunto", "actualizar_conjunto") and clave.startswith("sel:"):
             conjuntos = self.doc.espacios.get("conjuntos_seleccion") or {}
@@ -2606,7 +2606,7 @@ class VentanaPrincipal(QMainWindow):
                      "suprimir": Suprimir}[accion]
             ids = list(estado.cuerpos) if clave == "__raiz__" else [clave]
             self.ejecutar_comando(clase(), valores={"cuerpos" if accion != "suprimir" else "objetos":
-                                                     [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado) for c in ids]})
+                                                     self._hits_cuerpos(ids, estado)})
 
     def claves_navegador_de(self, op_id):
         """Claves del navegador de lo que crea el paso `op_id` (su boceto, plano, unión, componente o cuerpos); si
