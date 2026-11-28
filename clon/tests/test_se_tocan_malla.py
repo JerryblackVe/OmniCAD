@@ -123,6 +123,20 @@ def test_puntos_lejanos_falla_sin_error_y_no_descarta(monkeypatch):
     assert sum(antes) > sum(despues)       # las muestras separaban pares que la caja y el plano no; si fallan, no se descarta nada
 
 
+def test_puntos_lejanos_con_una_cara_de_demasiados_triangulos_no_cuelga():
+    """B-884: con más de PUNTOS_MALLA_SE_TOCAN / 3 triángulos, `_muestras_cara` no entraba nunca en el tope y Cortar en
+    la placa de 3000 agujeros colgaba; ahora no descarta y sigue la distancia exacta."""
+    import threading
+    cara = geo.caras(geo.caja(2, 2, 2))[0]
+    grande = geo.np.random.default_rng(0).random((geo.PUNTOS_MALLA_SE_TOCAN // 3 + 1, 3, 3)) * 100
+    resultado = []
+    hilo = threading.Thread(target=lambda: resultado.append(
+        geo._puntos_lejanos(cara, cara, 0.2, grande, grande[:10] + 500, {})), daemon=True)
+    hilo.start()
+    hilo.join(10)
+    assert resultado == [False]
+
+
 @pytest.mark.parametrize("hueco, tocan", [(0.4, False), (0.0, True)])
 def test_se_tocan_con_curvas_sobre_cuerpo_ya_modificado(monkeypatch, usos, hueco, tocan):
     """Cuerpos con caras curvas (cilindros en fila) a `hueco` mm, `a` ya cortado por un paso anterior: igual que el exacto."""

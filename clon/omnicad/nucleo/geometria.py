@@ -1863,6 +1863,8 @@ def _puntos_lejanos(fa, fb, margen, tri_a, tri_b, cache):
     el plano de `_mallas_lejanas` no separan (caras curvas a 0,5-9 mm: un par exacto costaba 0,1-0,8 s). Si no están
     lejos, deja en `cache` la distancia entre muestras para medir primero los pares más cercanos."""
     from scipy.spatial import cKDTree
+    if 3 * max(len(tri_a), len(tri_b)) > PUNTOS_MALLA_SE_TOCAN:     # B-884: ni a 1 punto por vértice entra; va el exacto
+        return False
     _, pa, ha, _ = _muestras_cara(fa, tri_a, cache)
     _, pb, hb, arbol = _muestras_cara(fb, tri_b, cache)
     if arbol[0] is None:
