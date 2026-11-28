@@ -546,6 +546,11 @@ def _props_nodos(cara, tri, idx, tris, curvatura):
         if not sup.Plane().Position().Direct():
             signo = -signo                  # ejes indirectos: la normal es −eje
         return np.tile(_np(sup.Plane().Axis().Direction()) * signo, (m, 1)), curv
+    if not curvatura:
+        natural = _normal_natural(sup, idx, tris, m)
+        if natural is not None:   # REN-12: cilindro, cono, esfera y toro sin recorrer los nodos
+            buenas = np.linalg.norm(natural, axis=1) > 0.5
+            return np.where(buenas[:, None], natural * signo, plana), curv
     if not tri.HasUVNodes():
         return plana, curv
     normales = plana.copy()
@@ -555,11 +560,12 @@ def _props_nodos(cara, tri, idx, tris, curvatura):
     # OCC mide la curvatura respecto de la normal natural (esfera con normal afuera → −1/R);
     # con signo −signo queda positiva en lo convexo del material.
     s = -signo
+    uv_nodo, fijar, definida, normal = tri.UVNode, props.SetParameters, props.IsNormalDefined, props.Normal
     for i in range(m):
-        uv = tri.UVNode(i + 1)
-        props.SetParameters(uv.X(), uv.Y())
-        if props.IsNormalDefined():
-            n = props.Normal()
+        uv = uv_nodo(i + 1)
+        fijar(uv.X(), uv.Y())
+        if definida():
+            n = normal()
             normales[i] = (n.X() * signo, n.Y() * signo, n.Z() * signo)
         if curvatura and props.IsCurvatureDefined():
             k1, k2 = s * props.MinCurvature(), s * props.MaxCurvature()
@@ -571,6 +577,48 @@ def _props_nodos(cara, tri, idx, tris, curvatura):
             if malos.any():
                 col[malos] = 0.0 if malos.all() else np.nanmean(col)
     return normales, curv
+
+
+def _normal_natural(sup, idx, tris, m):
+    """Normal natural (D1U×D1V) de cilindro, cono, esfera y toro de anillo, por fórmula sobre la posición de cada
+    nodo, (m, 3) unitaria; fila en cero donde no está definida (eje, vértice del cono); None en otras superficies.
+    Con ejes directos apunta afuera de la superficie (como `BRepLProp_SLProps`); con indirectos, adentro."""
+    t = sup.GetType()
+    if t == GeomAbs_Cylinder:
+        ax3 = sup.Cylinder().Position()
+    elif t == GeomAbs_Cone:
+        ax3 = sup.Cone().Position()
+    elif t == GeomAbs_Sphere:
+        ax3 = sup.Sphere().Position()
+    elif t == GeomAbs_Torus:
+        ax3 = sup.Torus().Position()
+        if sup.Torus().MajorRadius() <= sup.Torus().MinorRadius():
+            return None              # toro de huso: la normal no sale de la posición
+    else:
+        return None
+    p = np.zeros((m, 3))
+    p[idx.ravel()] = tris.reshape(-1, 3)
+    p -= _np(ax3.Location())
+    z = _np(ax3.Direction())
+    if t == GeomAbs_Sphere:
+        n = p
+    else:
+        h = p @ z
+        radial = p - h[:, None] * z
+        if t == GeomAbs_Cylinder:
+            n = radial
+        else:
+            r = np.linalg.norm(radial, axis=1)
+            e = np.divide(radial, r[:, None], out=np.zeros_like(radial), where=r[:, None] > 1e-9)
+            if t == GeomAbs_Cone:
+                a = sup.Cone().SemiAngle()
+                signo_r = np.sign(sup.Cone().RefRadius() + h * math.tan(a))   # del otro lado del vértice, el giro se invierte
+                n = math.cos(a) * e - (signo_r * math.sin(a))[:, None] * z
+                n[(signo_r == 0) | (r <= 1e-9)] = 0.0
+            else:
+                n = p - sup.Torus().MajorRadius() * e
+    n = _normalizar_filas(n)        # las filas en cero quedan en cero
+    return n if ax3.Direct() else -n
 
 
 _PATRONES = {}

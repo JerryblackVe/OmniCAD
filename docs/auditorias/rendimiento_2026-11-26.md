@@ -373,7 +373,7 @@ REN-13 toca también el proceso de cálculo: va después de REN-05. REN-09 y el 
 
 ## 7. Hallado fuera del alcance (para dar ID; no se arregló nada)
 
-Nada pendiente: todo lo hallado se cerró o tiene su ID en `docs/seguimiento/`. REN-11: Tangente, Curvatura y la API siguen con la resolución extra → FL-20. REN-10: la espera del relleno al entrar y las importaciones en frío → FL-21; Terminar con cambios en el proceso aparte → FL-22.
+Nada pendiente: todo lo hallado se cerró o tiene su ID en `docs/seguimiento/`. REN-11: Tangente, Curvatura y la API siguen con la resolución extra → FL-20. REN-10: la espera del relleno al entrar y las importaciones en frío → FL-21; Terminar con cambios en el proceso aparte → FL-22. REN-12: las caras B-spline siguen con SLProps nodo por nodo (~100 de los 291 ms de la rosca); `ComputeNormals_s` no sirve (normales a 41–138° en la rosca y leerlas cuesta 2,4 µs por nodo) → FL-10.
 
 ## 8. Límites de esta auditoría
 
