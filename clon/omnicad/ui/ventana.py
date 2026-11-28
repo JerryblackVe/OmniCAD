@@ -231,10 +231,13 @@ def _casi_igual(a, b, tol=1e-9):
 
 class VentanaPrincipal(QMainWindow):
     _autoguardado_listo = Signal(object, object)    # (destino, error) desde el hilo del autoguardado
+    _malla_guardada = Signal(object, int, object)    # (contexto, triángulos, error) desde el hilo de Guardar como malla
 
     def __init__(self, doc=None, prefs=None):
         super().__init__()
         self._autoguardado_listo.connect(self._al_autoguardar)
+        self._malla_guardada.connect(self._al_guardar_malla)
+        self._guardando_malla = False
         self.resize(1600, 950)
         self._filtro_info = _FiltroInfoHerramientas(self)
         self.prefs = prefs or Preferencias()
@@ -3812,13 +3815,42 @@ class VentanaPrincipal(QMainWindow):
                                         "¿Reemplazarlos?", QMessageBox.Yes | QMessageBox.No,
                                         QMessageBox.No) != QMessageBox.Yes:
                     return
-            n = ex.exportar_malla(cuerpos, ruta, **opciones)
+        except (geo.ErrorGeometria, ex.ErrorExportacion, RuntimeError, OSError) as e:
+            QMessageBox.critical(self, "No se pudo guardar la malla", str(e))
+            return
+        if self._guardando_malla:
+            self.mensaje("Ya se está guardando otra malla: esperá a que termine.", 4000)
+            return
+        # B-902: teselar y escribir tarda segundos con piezas pesadas; en el hilo de la ventana la dejaba congelada.
+        # `exportar_malla` trabaja sobre una copia de cada cuerpo (como el recuento del diálogo, B-882).
+        self._guardando_malla = True
+        self.mensaje("Guardando la malla…", 120000)
+        contexto = (rutas, utilidad, ruta)
+
+        def guardar():
+            try:
+                n, error = ex.exportar_malla(cuerpos, ruta, **opciones), None
+            except Exception as e:      # cualquier falla (también MemoryError): si no, `_guardando_malla` quedaría trabado
+                n, error = 0, e
+            try:
+                self._malla_guardada.emit(contexto, n, error)
+            except RuntimeError:        # la ventana ya se cerró y se destruyó
+                pass
+        threading.Thread(target=guardar, daemon=True, name="guardar_malla").start()
+
+    def _al_guardar_malla(self, contexto, n, error):
+        """Fin de Guardar como malla, ya en el hilo de la ventana (lo emite `_malla_guardada`)."""
+        self._guardando_malla = False
+        rutas, utilidad, ruta = contexto
+        try:
+            if error is not None:
+                raise error
             if utilidad:
                 ex.abrir_en_utilidad(ex.resolver_utilidad(utilidad), rutas)
                 self.mensaje(f"{len(rutas)} archivo(s), {n} triángulos → abiertos en {Path(utilidad).stem}", 6000)
                 return
             self.mensaje(f"Guardados {len(rutas)} archivo(s), {n} triángulos → {ruta}", 6000)
-        except (geo.ErrorGeometria, ex.ErrorExportacion, RuntimeError, OSError) as e:
+        except Exception as e:
             QMessageBox.critical(self, "No se pudo guardar la malla", str(e))
 
     def exportar(self, formato_salida=None):
