@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-28 · REN-17.** Cerrado, no se reproduce: registro REN-01 (26–27/11) da 69 bloqueos con Extruir, p95 172 ms, máx. 222 ms; la previa corre aparte. Medición en B-840 y B-598. Bloqueos reales >1 s → B-880…B-883. Sin cambio de código.
 - **2026-11-28 · REN-14.** Aceptar Barrido/Solevación/Tubería/Labio reusa la forma de la previa y le corre el análisis de autointersecciones que ella difirió: 0 `calcular`, misma forma (sin remallar). Engrosar recalcula (B-630). Test: `test_ren14_aceptar_reusa_previa.py` (3). ruff limpio.
 - **2026-11-28 · REN-13.** Previa aparte: malla gruesa y la fina a los 120 ms quieta, sin repetir el kernel. Malla: Barrido 163 → 38 ms, Bobina 814 → 162. Aceptar deja la fina; la fina se corta con la regla de REN-04. Tests: `test_ren13_previa_gruesa.py` (2), ren04 y fl1 adaptados. ruff limpio.
 - **2026-11-28 · B-879.** `DialogoNuevoParametro.eventFilter` usaba `QApplication.setActiveWindow` (obsoleto: 5 `test_b555_*` rojos con `-W error`). Ahora `self.activateWindow()` + `processEvents()` para que el foco llegue a Comentarios. Prueba: `test_dialogo_parametros.py` con `-W error`, 48 OK (5 rojos antes); ruff limpio.

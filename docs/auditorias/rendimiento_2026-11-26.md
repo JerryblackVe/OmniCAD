@@ -326,6 +326,7 @@ Regla de vías rápidas: toda caché o atajo cae solo al camino normal y lleva u
   sacar de la ventana lo que la pila señale.
 - Hoy: p95 5723 ms, máx. 10,2 s en uso real; el banco `a` no lo reproduce.
 - Modelo: Opus alto. Depende de: REN-01. Fila que ya existe: B-840, B-841, B-546, B-598 (no se crea fila nueva).
+- **Cerrado 2026-11-28: no se reproduce.** Registro REN-01 del 26–27/11 (uso real): 69 `bloqueo_ui` con Extruir, p95 172 ms, máx. 222 ms; la previa de 19 y 112 perfiles (1,1 y 2,8 s) corre en el proceso aparte y no congela. Medición sumada a B-840 y B-598; los bloqueos grandes reales → B-880…B-883.
 
 ### P2 · Avanzadas, con más investigación
 
@@ -373,7 +374,7 @@ REN-13 toca también el proceso de cálculo: va después de REN-05. REN-09 y el 
 
 ## 7. Hallado fuera del alcance (para dar ID; no se arregló nada)
 
-Nada pendiente: todo lo hallado se cerró o tiene su ID en `docs/seguimiento/`. REN-11: Tangente, Curvatura y la API siguen con la resolución extra → FL-20. REN-10: la espera del relleno al entrar y las importaciones en frío → FL-21; Terminar con cambios en el proceso aparte → FL-22. REN-12: las caras B-spline siguen con SLProps nodo por nodo (~100 de los 291 ms de la rosca); `ComputeNormals_s` no sirve (normales a 41–138° en la rosca y leerlas cuesta 2,4 µs por nodo) → FL-10.
+Nada pendiente: todo lo hallado se cerró o tiene su ID en `docs/seguimiento/`. REN-11: Tangente, Curvatura y la API siguen con la resolución extra → FL-20. REN-10: la espera del relleno al entrar y las importaciones en frío → FL-21; Terminar con cambios en el proceso aparte → FL-22. REN-12: las caras B-spline siguen con SLProps nodo por nodo (~100 de los 291 ms de la rosca); `ComputeNormals_s` no sirve (normales a 41–138° en la rosca y leerlas cuesta 2,4 µs por nodo) → FL-10. REN-17 (cerrado, no se reproduce): los bloqueos reales de más de 1 s → B-880 (Terminar boceto), B-881 (`_detectar_occ`), B-882 (Guardar malla), B-883 (`_hits_cuerpos`).
 
 ## 8. Límites de esta auditoría
 
