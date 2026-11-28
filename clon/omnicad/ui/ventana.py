@@ -2293,12 +2293,20 @@ class VentanaPrincipal(QMainWindow):
         if borrables:
             from .comandos.modificar import Suprimir
             from .comando import ContextoComando
+            from .. import api
             sel, self.seleccion = borrables, []
             self._seleccionar([])
-            try:
-                Suprimir().aplicar({"objetos": sel}, ContextoComando(self.doc, self))
-            except (ValueError, RuntimeError) as e:
-                QMessageBox.warning(self, NOMBRE_APP, str(e))
+
+            def borrar():
+                sesion = api.Sesion(self.doc)
+                try:
+                    # si un borrado va aparte después de otro que ya quedó, vuelve todo atrás (y con los mismos ids al repetir)
+                    with sesion.transaccion():
+                        sesion.tolerar_errores = True       # un paso en rojo queda y se avisa como antes
+                        Suprimir().aplicar({"objetos": sel}, ContextoComando(self.doc, self))
+                except RuntimeError as e:
+                    QMessageBox.warning(self, NOMBRE_APP, str(e))
+            self._cambio_aparte(borrar)     # B-894: el cálculo va en otro hilo (FL-3b) y Supr se repite al terminar
 
     # ------------------------------------------------------------ menú radial (marking menu de Fusion)
     def repetir_ultimo(self):

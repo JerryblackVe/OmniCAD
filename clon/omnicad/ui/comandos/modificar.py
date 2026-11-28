@@ -1213,7 +1213,7 @@ class Suprimir(Comando):
         if caras:
             op = OpBorrarCaras(doc.nuevo_id(), _siguiente(ctx, "Borrar caras"), caras=caras)
             (ventana._agregar if ventana else doc.agregar)(op)
-        quitar = []
+        solos, quitar = [], []
         for cid in cuerpos:
             op_id = cid.split(".c")[0]
             hermanos = [c for c in doc.estado_final.cuerpos if c.split(".c")[0] == op_id]
@@ -1222,9 +1222,11 @@ class Suprimir(Comando):
             except ValueError:
                 creador = None
             if creador is not None and len(hermanos) == 1 and not doc.dependientes(op_id):
-                doc.eliminar(op_id)
+                solos.append(op_id)
             else:
                 quitar.append(cid)
+        if solos:
+            doc.eliminar_varios(solos)      # B-894: un solo cambio, así el cálculo aparte (FL-3b) lo lleva entero a otro hilo
         if quitar:
             op = OpQuitar(doc.nuevo_id(), _siguiente(ctx, "Quitar"), cuerpos=quitar)
             (ventana._agregar if ventana else doc.agregar)(op)
