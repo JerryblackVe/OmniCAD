@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from _calculo_aparte import esperar_barra
+from test_ren04_previa_sin_reinicio import _previa_lenta
 from PySide6.QtCore import QSettings, QTimer, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -134,7 +135,7 @@ def test_b449_esperar_falla_si_el_proceso_murio_y_la_ventana_no_lo_recogio(monke
         esperar(falso)
 
 
-def test_el_hijo_real_no_bloquea_y_cancelar_no_toca_documento(ventana, monkeypatch):
+def test_el_hijo_real_no_bloquea_y_cancelar_no_toca_documento(ventana, monkeypatch, tmp_path):
     p = panel(ventana, monkeypatch)
     antes = ventana.doc.a_dict()
     atendidos = []  # eventos que la ventana atiende mientras el hijo corre (sin depender del reloj)
@@ -144,9 +145,9 @@ def test_el_hijo_real_no_bloquea_y_cancelar_no_toca_documento(ventana, monkeypat
             atendidos.append(1)
             QTimer.singleShot(0, latir)
 
-    # B-640: el trabajador caliente contesta en milisegundos y, con la ventana cargada, el bucle alcanzaba menos de 3
-    # latidos antes de que el timer de 16 ms reciba la respuesta. Un hijo de una tarea arranca en ~1 s: la ventana para
-    # contar latidos deja de depender de si el trabajador está caliente (y de la carga) sin bajar el listón de 3.
+    # B-640 / B-875: con la ventana cargada (pytest -n 4) el hijo de una tarea contestaba antes de que el bucle diera 3 latidos.
+    # Un hijo que tarda 2 s más hace que los latidos dependan de que la ventana atienda eventos, no de la carga de CPU.
+    _previa_lenta(tmp_path, monkeypatch, 2.0)
     monkeypatch.setattr(aislado, "TRABAJADOR", False)
     p._calcular_previa()
     antes["contador"] = ventana.doc.a_dict()["contador"]  # construir reserva ids aun si se cancela
