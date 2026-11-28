@@ -42,13 +42,13 @@ def test_el_trabajador_precalentado_importa_solo_y_no_cuenta_lo_que_espero_quiet
         time.sleep(0.05)
     assert (t.carpeta / "despierto").exists()     # ya importó OCP y el timeline, sin que nadie le pida nada
     time.sleep(1.5)                                # quieto, como mientras la persona abre un comando
-    inicio = time.monotonic()
     salida = aislado.correr_json("recalcular_documento", {"receta": s.doc.a_dict()}, 60)
-    pedido = time.monotonic() - inicio
     assert salida["pasos"] == 1 and aislado._trabajador is t       # esperó al precalentado: el mismo trabajador
     # el costo de uno nuevo es importar + el primer pedido; antes contaba también los 1,5 s de espera
     assert aislado.costo_reinicio() < time.time() - t.creado - 1.0
-    assert aislado.costo_reinicio() >= pedido * 0.5
+    # B-876: con un repuesto despierto el costo es lo que tarda en rehacer el documento (decenas de ms), una medida que no
+    # se compara con la ida y vuelta del pedido: con la CPU cargada (pytest -n 4) daba 7 ms contra 12 ms. Solo debe ser real.
+    assert aislado.costo_reinicio() > 0
 
 
 def test_un_precalentado_que_se_cuelga_se_corta_y_no_traba_las_previas(monkeypatch):
