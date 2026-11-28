@@ -137,6 +137,28 @@ def test_puntos_lejanos_con_una_cara_de_demasiados_triangulos_no_cuelga():
     assert resultado == [False]
 
 
+def test_una_cara_de_demasiadas_aristas_no_se_malla(monkeypatch):
+    """B-889: la tapa de la placa de 3000 agujeros (3004 aristas) tardaba 11 s en mallarse y se quedaba sin memoria
+    (access violation, cerraba la app); con más de ARISTAS_CARA_MALLA_SE_TOCAN aristas no se malla y sigue el exacto."""
+    import math
+
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
+    from OCP.gp import gp_Pnt, gp_Vec
+    n = geo.ARISTAS_CARA_MALLA_SE_TOCAN + 1
+    poligono = BRepBuilderAPI_MakePolygon()
+    for k in range(n):
+        poligono.Add(gp_Pnt(10 * math.cos(2 * math.pi * k / n), 10 * math.sin(2 * math.pi * k / n), 0))
+    poligono.Close()
+    a = BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poligono.Wire()).Face(), gp_Vec(0, 0, 2)).Shape()   # tapas de n aristas
+    mallas = []
+    monkeypatch.setattr(geo, "BRepMesh_IncrementalMesh", lambda *x: mallas.append(x))
+    for b, tocan in ((geo.caja(2, 2, 1, (-1, -1, 2)), True), (geo.caja(2, 2, 1, (-1, -1, 2.5)), False)):
+        assert geo._caras_cercanas_malla(a, b, 1e-6) is None
+        assert geo.se_tocan(a, b) is tocan
+    assert mallas == []
+
+
 @pytest.mark.parametrize("hueco, tocan", [(0.4, False), (0.0, True)])
 def test_se_tocan_con_curvas_sobre_cuerpo_ya_modificado(monkeypatch, usos, hueco, tocan):
     """Cuerpos con caras curvas (cilindros en fila) a `hueco` mm, `a` ya cortado por un paso anterior: igual que el exacto."""

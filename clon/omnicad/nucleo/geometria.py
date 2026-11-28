@@ -1792,6 +1792,8 @@ def se_tocan(a, b, tolerancia=1e-6):
 PARES_MALLA_SE_TOCAN = 64        # pares de caras desde los que `se_tocan` descarta primero por malla (~15 ms; un par exacto con
                                  # curvas cuesta 60-380 ms: 20 caras × 14 de un logo, 2,9 s → 0,2 s)
 _DEFLEXION_MALLA_SE_TOCAN = 0.05
+ARISTAS_CARA_MALLA_SE_TOCAN = 300   # B-889: mallar una cara crece ~cuadrado con sus aristas (300: 0,28 s; 1000: 1,9 s;
+                                    # 3004: 11 s y más de 1,5 GB, access violation al quedarse sin memoria)
 
 
 def _datos_malla(cara, cache):
@@ -1887,6 +1889,8 @@ def _caras_cercanas_malla(a, b, tolerancia):
         from OCP.BRepExtrema import BRepExtrema_ShapeProximity
         copias = []
         for forma in (a, b):
+            if any(sum(1 for _ in _explorar(f, TopAbs_EDGE)) > ARISTAS_CARA_MALLA_SE_TOCAN for f in caras(forma)):
+                return None          # B-889: la placa de 3000 agujeros; el exacto, filtrado por cajas, tarda 0,3 s
             copia = BRepBuilderAPI_Copy(forma).Shape()
             BRepMesh_IncrementalMesh(copia, _DEFLEXION_MALLA_SE_TOCAN, False, 0.5, False)
             if any(BRep_Tool.Triangulation_s(f, TopLoc_Location()) is None for f in caras(copia)):
