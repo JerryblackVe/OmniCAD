@@ -191,25 +191,19 @@ def test_superficie_lisa_se_desfasa():
     assert geo.es_valida(desfasada) and geo.area(desfasada) > 0
 
 
-def test_superficie_lisa_engrosa_1_mm_la_rechaza_la_compuerta():
-    """B-846: el kernel cuenta 1 autointersección de CARA con 1 mm; la vía exacta no la elimina en este caso."""
+@pytest.mark.parametrize("espesor", [0.5, 1.0, 2.0])
+def test_superficie_lisa_engrosa_con_espesor_medido(espesor):
+    """B-846: la cara opuesta queda al espesor dentro del 1 % y la compuerta de autointersecciones no cuenta cruces
+    (la banda de cierre se parte donde el borde desfasado se quiebra), sin aceptar el offset incompleto del kernel."""
     lamina = sc.solevar([_circulo(30, 0), _ranura(ALTO)], solido=False)
-    # El desfase queda a 1,00 mm, pero no se acepta mientras la compuerta honesta cuente ese cruce.
-    with pytest.raises(geo.ErrorGeometria, match="probá menos espesor"):
-        sf.engrosar_superficie(lamina, 1.0)
-
-
-def test_superficie_lisa_engrosa_2_mm_con_espesor_medido():
-    """B-846: la cara opuesta queda a 2 mm dentro del 1 %, sin aceptar el offset incompleto del kernel."""
-    lamina = sc.solevar([_circulo(30, 0), _ranura(ALTO)], solido=False)
-    resultado = sf.engrosar_superficie(lamina, 2.0)
+    resultado = sf.engrosar_superficie(lamina, espesor)
     assert geo.es_valida(resultado) and len(geo.solidos(resultado)) == 1
     original = geo.caras(lamina)[0]
     lejos = None
     for cara in geo.caras(resultado):
         medida = BRepExtrema_DistShapeShape(original, cara)
         medida.Perform()
-        if medida.IsDone() and medida.Value() > 1.9:
+        if medida.IsDone() and medida.Value() > 0.95 * espesor:
             assert lejos is None
             lejos = cara
             minimo = medida.Value()
@@ -222,12 +216,13 @@ def test_superficie_lisa_engrosa_2_mm_con_espesor_medido():
         for v in np.linspace(v0, v1, 9):
             proyeccion = GeomAPI_ProjectPointOnSurf(base.Value(u, v), superficie, u0, u1, v0, v1, 1e-7)
             distancias.append(proyeccion.LowerDistance())
-    assert min([minimo, *distancias]) == pytest.approx(2.0, rel=0.01)
-    assert max(distancias) == pytest.approx(2.0, rel=0.01)
-    assert abs(geo.volumen(resultado)) == pytest.approx(geo.area(lamina) * 2.0, rel=0.05)
-    alternativo = sc.engrosar(lamina, 2.0)
-    assert geo.es_valida(alternativo)
-    assert not sf._desfase_imposible(lamina, alternativo, 2.0, engrosado=True)
+    assert min([minimo, *distancias]) == pytest.approx(espesor, rel=0.01)
+    assert max(distancias) == pytest.approx(espesor, rel=0.01)
+    assert abs(geo.volumen(resultado)) == pytest.approx(geo.area(lamina) * espesor, rel=0.05)
+    if espesor == 2.0:
+        alternativo = sc.engrosar(lamina, 2.0)
+        assert geo.es_valida(alternativo)
+        assert not sf._desfase_imposible(lamina, alternativo, 2.0, engrosado=True)
 
 
 def test_b846_la_previa_no_espera_la_revision_de_la_via_exacta(monkeypatch):

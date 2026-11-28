@@ -31,8 +31,8 @@ def _costura(a, b, muestras):
 def _engrosar_cara_lisa(base, espesor, revisar=True):
     """Una cara reglada: offset de OCC con error acotado al 0,1 % del espesor. `revisar=False` (la vista previa)
     no espera el análisis de autointersecciones: lo hace Aceptar, como en `engrosar_superficie`."""
-    from OCP.Geom import Geom_OffsetSurface
-    from OCP.GeomConvert import GeomConvert_ApproxSurface
+    from OCP.Geom import Geom_OffsetSurface, Geom_TrimmedCurve
+    from OCP.GeomConvert import GeomConvert_ApproxCurve, GeomConvert_ApproxSurface
 
     caras = sf.geo.caras(base)
     if len(caras) != 1:
@@ -52,10 +52,20 @@ def _engrosar_cara_lisa(base, espesor, revisar=True):
     if not np.allclose(exterior.Bounds(), (u0, u1, v0, v1), rtol=1e-9, atol=1e-9):
         return None
     piezas = [cara, sf.BRepBuilderAPI_MakeFace(exterior, sf._TOL).Face()]
-    for v, z in ((v0, v0), (v1, v1)):
-        original = sf.BRepBuilderAPI_MakeEdge(b.VIso(v), u0, u1).Edge()
-        lejos = sf.BRepBuilderAPI_MakeEdge(exterior.VIso(z)).Edge()
-        piezas.append(sf.BRepFill.Face_s(original, lejos))
+    for v in (v0, v1):
+        # B-846: si la curvatura del borde salta en la costura (recta → arco), el borde desfasado se quiebra ahí y
+        # una banda cerrada se cruza consigo misma para BOP; partida en dos, el quiebre queda en una arista.
+        ida, vuelta = (sf._unitario(sf._np(exterior.VIso(v).DN(u, 1)), "El borde desfasado") for u in (u0, u1))
+        cortes = (u0, u1) if ida @ vuelta > 1 - 1e-8 else (u0, (u0 + u1) / 2, u1)
+        for a, z in zip(cortes, cortes[1:], strict=False):
+            # El borde original (grado 14, miles de polos) se aproxima a 1e-6: sin eso BOP tarda más que su tope.
+            liviano = GeomConvert_ApproxCurve(Geom_TrimmedCurve(b.VIso(v), a, z), sf._TOL, sf.GeomAbs_C2, 400, 8)
+            if liviano.HasResult() and liviano.MaxError() <= sf._TOL:
+                original = sf.BRepBuilderAPI_MakeEdge(liviano.Curve()).Edge()
+            else:
+                original = sf.BRepBuilderAPI_MakeEdge(b.VIso(v), a, z).Edge()
+            lejos = sf.BRepBuilderAPI_MakeEdge(exterior.VIso(v), a, z).Edge()
+            piezas.append(sf.BRepFill.Face_s(original, lejos))
     cosido = sf.coser(piezas, sf._TOL)
     if not cosido["es_solido"] or len(sf.geo.solidos(cosido["forma"])) != 1:
         return None
