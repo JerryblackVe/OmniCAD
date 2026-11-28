@@ -43,6 +43,23 @@ def _sin_trabajador_entre_pruebas():
         sys.modules["omnicad.nucleo.aislado"].cerrar_trabajador()
 
 
+def cerrar_modales():
+    """Cierra los diálogos modales que una prueba dejó abiertos: bloquean el mouse de las ventanas de las pruebas
+    siguientes del mismo proceso (B-870: `test_b555_...` dejaba `DialogoNuevoParametro` y los `test_raro_*` no veían el mouse)."""
+    if "PySide6.QtWidgets" not in sys.modules:
+        return
+    from PySide6.QtWidgets import QApplication
+    while QApplication.instance() is not None and (w := QApplication.activeModalWidget()) is not None:
+        w.close()
+        w.hide()                           # un modal que se niega a cerrarse no puede quedar activo
+
+
+@pytest.fixture(autouse=True)
+def _sin_modales_entre_pruebas():
+    yield
+    cerrar_modales()
+
+
 @pytest.fixture(autouse=True)
 def _disco_libre_de_sobra(monkeypatch):
     """B-312: el registro de uso se pausa con menos de 2 GB libres, y el disco de los temporales (C:) baja de eso cuando
