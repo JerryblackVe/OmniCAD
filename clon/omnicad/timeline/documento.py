@@ -152,7 +152,9 @@ def _grupos_de(datos, ids):
 class CalculoDiferido(Exception):
     """FL-3b: con `Documento.diferir_calculo`, un cambio que necesita el proceso aparte no espera en la ventana: se lanza
     antes de tocar el documento, con lo que hay que calcular. La ventana lo calcula en otro hilo (`calcular_aparte`), lo
-    deja en `_precalculo` y repite el cambio, que adopta el resultado sin volver a calcular."""
+    deja en `_precalculo` y repite el cambio, que adopta el resultado sin volver a calcular. Al repetir, otro cambio que
+    también necesita el proceso aparte se difiere solo dentro de una transacción (B-897: los anteriores vuelven atrás y
+    se repiten con lo ya calculado); fuera de una, espera en la ventana como antes."""
 
     def __init__(self, tarea, datos):
         super().__init__(tarea)
@@ -196,7 +198,8 @@ class Documento:
         self.posicion_pendiente = None    # componentes arrastrados sin capturar (`timeline/posicion.py`); no se guarda
         self._ultimo_prevuelo = None    # (huella, cálculo) de la última previa; se comparte con Aceptar
         self.diferir_calculo = False    # FL-3b: la ventana calcula en otro hilo (ver `CalculoDiferido`)
-        self._precalculo = None         # (tarea, datos, cálculo) que la ventana ya hizo aparte para el próximo cambio
+        self._precalculo = None         # [(tarea, datos, cálculo)] que la ventana ya hizo aparte para esta acción
+        self._transacciones = 0         # `Sesion.transaccion` abiertas: un cambio a medias vuelve atrás (B-897)
         self.nuevos_aparte = False      # FL-3c: el puente en vivo calcula aparte los pasos nuevos (no hay previa que mida su costo)
         self.diferir_avisos = False     # FL-3c: el puente avisa a los oyentes al terminar la herramienta (`_aviso_diferido`)
         self._aviso_diferido = False
@@ -1144,10 +1147,10 @@ class Documento:
         return calculo
 
     def _solicitar_calculo(self, tarea, datos):
-        hecho, self._precalculo = self._precalculo, None
-        if hecho is not None and hecho[:2] == (tarea, datos):
-            return hecho[2]
-        if self.diferir_calculo:
+        hecho = next((c for t, d, c in self._precalculo or () if (t, d) == (tarea, datos)), None)
+        if hecho is not None:
+            return hecho
+        if self.diferir_calculo and (not self._precalculo or self._transacciones):
             raise CalculoDiferido(tarea, datos)
         return self.calcular_aparte(tarea, datos, self.al_esperar)
 

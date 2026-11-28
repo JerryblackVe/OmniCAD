@@ -189,7 +189,11 @@ class Sesion:
         previos = self._estados_pasos()
         foto = doc._foto()
         try:
-            yield
+            doc._transacciones += 1     # B-897: la ventana puede diferir también el 2.º cambio de esta llamada
+            try:
+                yield
+            finally:
+                doc._transacciones -= 1
             if self.doc is not doc:          # la herramienta cambió de documento (nuevo / abrir)
                 return
             nuevos = [(o, r) for o, r in zip(doc.operaciones, doc.resultados, strict=False)

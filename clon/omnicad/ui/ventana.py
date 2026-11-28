@@ -2932,7 +2932,10 @@ class VentanaPrincipal(QMainWindow):
         `mallas_previa` ({id de cuerpo: (v, n, seg)}): las de la previa de esta misma operación, ya hechas.
         `al_fallar`: se llama si el cálculo aparte se cancela o falla (el documento quedó como estaba)."""
         doc = self.doc
-        doc.diferir_calculo = doc._precalculo is None     # al repetir no se difiere: si no coincide, espera como antes
+        # B-897: lo ya calculado aparte en esta acción; al repetir, el cambio siguiente también se difiere (dentro de una
+        # transacción: `_solicitar_calculo`), con un tope por si lo calculado no coincide nunca
+        previos, mallas_previas = list(doc._precalculo or ()), self._mallas_aparte or {}
+        doc.diferir_calculo = len(previos) < 4
         try:
             hecho = self._intentar(funcion)
         except CalculoDiferido as d:
@@ -2998,9 +3001,9 @@ class VentanaPrincipal(QMainWindow):
                 if al_fallar is not None:
                     al_fallar()
                 return
-            self._mallas_aparte = resultado["mallas"]
+            self._mallas_aparte = {**mallas_previas, **resultado["mallas"]}
             self.visor.precargar(self._mallas_aparte)
-            doc._precalculo = (pendiente.tarea, pendiente.datos, resultado["calculo"])
+            doc._precalculo = previos + [(pendiente.tarea, pendiente.datos, resultado["calculo"])]
             try:
                 (al_terminar or (lambda: self._cambio_aparte(funcion)))()
             finally:
@@ -3851,7 +3854,7 @@ class VentanaPrincipal(QMainWindow):
             return self._agregar(op, aparte=True)
 
         def adoptar():
-            estado = doc._precalculo[2]["resultados"][lugar][0]
+            estado = doc._precalculo[-1][2]["resultados"][lugar][0]
             if estado == "error":                   # un STEP ilegible avisa y no deja un paso rojo
                 # B-692: el mensaje del kernel trae la copia temporal; mostrar el archivo elegido y el motivo.
                 QMessageBox.critical(self, "No se pudo importar",

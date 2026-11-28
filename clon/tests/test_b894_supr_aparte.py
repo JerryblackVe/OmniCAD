@@ -64,3 +64,21 @@ def test_supr_calcula_aparte_y_no_repite_un_borrado_ya_hecho(ventana, a_medias, 
         assert ops[-1].TIPO == "quitar" and ops[-1].p["cuerpos"] == ["op3.c1"]
     else:
         assert hilos and threading.main_thread() not in hilos
+
+
+def test_b897_el_segundo_cambio_tambien_va_aparte(ventana, monkeypatch):
+    """B-897: Supr de dos cajas sueltas y una con dependiente hace dos cambios (borrar y «Quitar»). Antes solo el primero
+    iba a otro hilo; al repetir, el «Quitar» calculaba en el hilo de la ventana."""
+    hilos, calcular = [], documento.Documento.calcular_aparte
+    monkeypatch.setattr(documento.Documento, "calcular_aparte",
+                        lambda self, *a, **k: (hilos.append(threading.current_thread()), calcular(self, *a, **k))[1])
+    estado, deshacer = ventana.doc.estado_final, len(ventana.doc._deshacer)
+    ventana.seleccion = [hit_desde_ref({"tipo": "cuerpo", "cuerpo": f"{i}.c1"}, estado) for i in ("op1", "op2", "op3")]
+    ventana.suprimir_seleccion()
+    limite = time.monotonic() + 60
+    while (ventana.timeline.espera.isVisible() or len(ventana.doc._deshacer) == deshacer) and time.monotonic() < limite:
+        QTest.qWait(20)
+    ops = ventana.doc.operaciones
+    assert not {o.id for o in ops} & {"op1", "op2"} and ops[-1].TIPO == "quitar" and ops[-1].p["cuerpos"] == ["op3.c1"]
+    assert all(r.estado == "ok" for r in ventana.doc.resultados) and len(ventana.doc._deshacer) == deshacer + 1
+    assert len(hilos) >= 2 and threading.main_thread() not in hilos
