@@ -207,15 +207,16 @@ def _prevuelo_cambio(receta, cambio, previa=False, mallar=None):
         return _empaquetar(doc, estado_previo, mallar)
 
 
-def _prevuelo_abrir(ruta, mallar=None):
-    """Ensaya abrir un proyecto grande (B-48): si el kernel cae al reconstruirlo, la app no lo abre y sigue viva."""
+def _prevuelo_abrir(ruta, mallar=None, sin_verificar=False):
+    """Ensaya abrir un proyecto grande (B-48): si el kernel cae al reconstruirlo, la app no lo abre y sigue viva.
+    `sin_verificar` (REN-16): con la caché de otra versión, solo para mostrar; no queda como documento vivo."""
     global documento_vivo
     from ..io_archivos import proyecto
     from ..timeline.calculo_aislado import _empaquetar
 
     with _motor.fijar_motor("opencascade"):
-        doc = proyecto.abrir(ruta)
-        if formas_enviadas is not None:
+        doc = proyecto.abrir(ruta, sin_verificar=sin_verificar)
+        if formas_enviadas is not None and not sin_verificar:
             documento_vivo = doc
         return _empaquetar(doc, mallar=mallar)
 
@@ -541,7 +542,10 @@ def correr_json(tarea, datos, tope, esperar=None):
         try:
             _esperar_previa_cancelada(esperar)
             if _previa_en_curso is None:
-                return _pedir(tarea, dict(datos, _marca=marca_recibida, _tope_mb=TOPE_MEMORIA_TRABAJADOR), tope, esperar)
+                salida = _pedir(tarea, dict(datos, _marca=marca_recibida, _tope_mb=TOPE_MEMORIA_TRABAJADOR), tope, esperar)
+                if tarea == "prevuelo_abrir" and not datos.get("sin_verificar") and _trabajador is not None:
+                    _trabajador.armo_abierto = True
+                return salida
         except (PedidoPerdido, ArchivoTrabado):
             pass                    # B-418 / B-562: no lo tomó o un archivo quedó trabado: un hijo de una sola tarea, en otra carpeta
         finally:
@@ -607,6 +611,7 @@ class _Trabajador:
         self.creado, self.primer_pedido, self.arranque, self.sincronizar = time.time(), None, None, None
         self.enviado = self.creado
         self.con_cache = False          # REN-04b: armó su documento con pasos ya calculados por la ventana (ver costo_reinicio)
+        self.armo_abierto = False       # REN-16: armó con `prevuelo_abrir` el documento que la ventana va a recibir
         baja = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if repuesto else 0     # `_prioridad_normal`
         try:
             self.errores = (self.carpeta / "errores.txt").open("wb")
@@ -800,7 +805,12 @@ def precalentar(receta=None, doc=None):
         _ocupado.release()
     if receta is None:
         return
-    cache = _cache_para_trabajador(doc)
+    # REN-16: si ya armó este documento al abrirlo, escribir la caché (Write_s retiene el GIL: 1,3 s) no le sirve de nada.
+    # Si no es el mismo (se canceló la apertura), lo rehace él, sin trabar la ventana.
+    armado = _trabajador is not None and _trabajador.armo_abierto
+    if armado:
+        _trabajador.armo_abierto = False
+    cache = None if armado else _cache_para_trabajador(doc)
     try:
         calculo = CalculoPendiente("calentar", {"receta": receta, **({"cache": cache} if cache else {})})
     except TareaAislada:
@@ -811,7 +821,7 @@ def precalentar(receta=None, doc=None):
         if cache:
             shutil.rmtree(cache["carpeta"], ignore_errors=True)
         return
-    calculo.trabajador.con_cache = bool(cache)
+    calculo.trabajador.con_cache = bool(cache) or armado     # REN-04b: lo que cuesta uno nuevo no se midió
     # Cancelada de entrada: su respuesta se tira y el pedido que llegue espera su turno. El plazo es el de una previa, no
     # PACIENCIA_PREVIA: armar un documento grande tarda más de 10 s y sirve igual; uno que se cuelga se cierra a los 900 s.
     calculo.limite = time.monotonic() + TOPE_PREVUELO_PARAMETROS

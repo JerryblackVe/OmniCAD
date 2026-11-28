@@ -77,9 +77,9 @@ def _ahora():
     return datetime.datetime.now().isoformat(timespec="seconds")
 
 
-def _huella(receta):
+def _huella(receta, version=None):
     """Huella de la caché: la receta tal cual está en el ZIP (bytes) y la versión de la app que la calculó."""
-    return hashlib.sha256(receta + VERSION.encode("utf-8")).hexdigest()
+    return hashlib.sha256(receta + (version or VERSION).encode("utf-8")).hexdigest()
 
 
 def _indexar_pasos(doc, formas):
@@ -170,9 +170,10 @@ def _escribir_cache(z, doc, receta):
                                                    "finales": finales, "pasos": pasos}, ensure_ascii=False))
 
 
-def _leer_cache(z, receta):
+def _leer_cache(z, receta, vieja=None):
     """{índice de paso: (datos, formas)} para `Documento.desde_dict`, o None si no hay caché de pasos, es de otra
-    receta o versión (huella distinta) o está dañada: entonces se recalcula todo, como en los proyectos viejos."""
+    receta o versión (huella distinta) o está dañada: entonces se recalcula todo, como en los proyectos viejos.
+    `vieja`: la versión de la app que guardó el proyecto; su caché vale sin verificar (REN-16, `abrir_sin_verificar`)."""
     if motor.motor_activo() == "omnikernel":
         return _leer_cache_omnikernel(z, receta)
     teselados = _leer_cache_teselados(z, receta)
@@ -181,7 +182,7 @@ def _leer_cache(z, receta):
     try:
         meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
         if (meta.get("motor", "opencascade") != "opencascade" or meta.get("version") != VERSION_CACHE
-                or meta.get("huella") != _huella(receta)):
+                or meta.get("huella") not in (_huella(receta), vieja and _huella(receta, vieja))):
             log.info("La caché del proyecto no corresponde a esta receta o versión: se recalcula todo.")
             return teselados or None
         fd, brep = tempfile.mkstemp(suffix=".brep")
@@ -304,10 +305,10 @@ def _json(texto):
 
 
 @_registrar_archivo("archivo_abrir")
-def abrir(ruta, esperar=None, aparte=False):
+def abrir(ruta, esperar=None, aparte=False, sin_verificar=False):
     """`esperar(segundos)`: la ventana avisa y repinta mientras el hijo ensaya un proyecto grande (B-48). `aparte`: también
     un proyecto chico sin caché válida (guardado con otra versión) se recalcula en el proceso aparte (FL-3: `motor_cohete`,
-    41 pasos, recalculaba 5,5 s en el hilo de la ventana)."""
+    41 pasos, recalculaba 5,5 s en el hilo de la ventana). `sin_verificar`: ver `abrir_sin_verificar`."""
     ruta = Path(ruta)
     calculo, cache = None, None
     try:
@@ -327,7 +328,9 @@ def abrir(ruta, esperar=None, aparte=False):
             from ..nucleo import aislado
             aislable, pasos = not aislado.EN_HIJO and motor.motor_activo() == "opencascade", len(receta.get("operaciones", []))
             if not (aislable and pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS):
-                cache = _leer_cache(z, texto_receta)
+                cache = _leer_cache(z, texto_receta, sin_verificar and manifiesto.get("version_aplicacion"))
+            if sin_verificar and cache is None:      # dañada: mostrarla sería recalcular todo, y eso ya lo hace `abrir`
+                raise ErrorProyecto("La caché guardada no se puede leer: se espera la verificación.")
             if aislable and cache is None and (pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS or aparte and pasos):
                 try:
                     from ..timeline.calculo_aislado import _leer_calculo
@@ -494,6 +497,28 @@ def suprimir_copia(ruta):
         raise ErrorProyecto(f"«{Path(ruta).name}» no es una copia de autoguardado (*.autoguardado{EXTENSION}): "
                             "no se borra.")
     reintentar(Path(ruta).unlink, missing_ok=True)
+
+
+def abrir_sin_verificar(ruta):
+    """REN-16 (C13): el proyecto armado con la caché que guardó otra versión de OmniCAD para esta misma receta, sin
+    recalcular, en el proceso aparte: la ventana lo muestra mientras `abrir` lo verifica (Fusion abre mostrando el modelo
+    guardado). Solo para mirar: nunca se edita. None si no hay caché de otra versión o algo falla (se espera a `abrir`)."""
+    from ..nucleo import aislado
+    try:
+        with zipfile.ZipFile(ruta) as z:
+            vieja = _json(_leer_miembro(z, "manifiesto.json")).get("version_aplicacion")
+            texto_receta = _leer_miembro(z, "receta.json")
+            meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
+        if (aislado.EN_HIJO or motor.motor_activo() != "opencascade" or not isinstance(vieja, str) or vieja == VERSION
+                or meta.get("huella") != _huella(texto_receta, vieja)):
+            return None
+        from ..timeline.calculo_aislado import _leer_calculo
+        salida = aislado.correr_json("prevuelo_abrir", {"ruta": str(Path(ruta).resolve()), "sin_verificar": True},
+                                     aislado.TOPE_PREVUELO_ABRIR)
+        return Documento.desde_dict(_json(texto_receta), None, _calculo=_leer_calculo(salida))
+    except Exception:  # noqa: BLE001 — vía rápida: si falla, la ventana espera a `abrir`, como antes
+        log.info("No se pudo mostrar el proyecto sin verificar.", exc_info=True)
+        return None
 
 
 def abrir_recuperado(copia, proyecto_original=None):

@@ -3459,7 +3459,14 @@ class VentanaPrincipal(QMainWindow):
     def _abrir_en_hilo(self, origen, ruta, copia):
         """FL-3: arma el proyecto en otro hilo (el recálculo va al proceso aparte, que no toma el GIL) mientras la ventana
         repinta; la barra es modal (sin tocar el documento a medio abrir) y Cancelar o Esc dejan el documento de antes."""
-        def fabricar(_cortar):
+        vista = []
+
+        def fabricar(cortar):
+            # REN-16: guardado con otra versión: se ve enseguida tal como se guardó, sin tocarlo, mientras se verifica
+            previa = proyecto.abrir_sin_verificar(origen)
+            if previa is not None:
+                vista.append((previa.estado_final, self._mallas_de(previa.estado_final)))
+                cortar()
             doc = proyecto.abrir(origen, aparte=True)
             return doc, doc.estado_final
 
@@ -3467,15 +3474,24 @@ class VentanaPrincipal(QMainWindow):
             self._abierto(doc, origen, ruta, copia)
 
         self._trabajar_aparte(f"Abriendo «{Path(ruta).stem}»…", f"Apertura de «{Path(ruta).stem}»", fabricar, llegar,
-                              (proyecto.ErrorProyecto, OSError, ValueError, KeyError))
+                              (proyecto.ErrorProyecto, OSError, ValueError, KeyError), vista=vista)
 
-    def _trabajar_aparte(self, texto, nombre, fabricar, llegar, errores, titulo_error="No se pudo abrir"):
+    def _mallas_de(self, estado):
+        """Las mallas de los cuerpos de `estado` para el visor, con las que hizo el hijo (una vez: no pisan otro detalle).
+        Se arman fuera del hilo de la ventana: mallar acá retiene el GIL (un cuerpo de un STEP: 28 s, B-337)."""
+        hechas = vars(estado).pop("_mallas_hijo", {}) if estado else {}
+        return {id(c.forma): self.visor.datos_cuerpo(c.forma, hechas.get(c.id))
+                for c in (estado.cuerpos.values() if estado else ())}
+
+    def _trabajar_aparte(self, texto, nombre, fabricar, llegar, errores, titulo_error="No se pudo abrir", vista=None):
         """FL-3 / B-337: `fabricar(cortar)` corre en otro hilo y devuelve (resultado, estado a mallar); sus mallas se hacen
         allí también y entran a la caché del visor antes de `llegar(resultado)`, que corre en el hilo de la ventana. La barra
         es modal; Cancelar o Esc cortan el proceso aparte (`cortar()` levanta `Cancelado` en el hilo: lo usa de `esperar`)
-        y no se llama a `llegar`. Errores de `errores` salen en un cuadro; la ventana nunca se queda sin atender."""
+        y no se llama a `llegar`. Errores de `errores` salen en un cuadro; la ventana nunca se queda sin atender.
+        `vista` (REN-16): lista donde `fabricar` deja (estado, mallas) para mostrar mientras sigue; la barra modal impide
+        tocarlo, y si no llega el resultado el visor vuelve al documento de antes."""
         from PySide6.QtWidgets import QProgressDialog
-        resultado, cancelado = {}, threading.Event()
+        resultado, cancelado, mostrada = {}, threading.Event(), []
 
         def cortar(_segundos=0):
             if cancelado.is_set():
@@ -3484,11 +3500,8 @@ class VentanaPrincipal(QMainWindow):
         def trabajo():
             try:
                 valor, estado = fabricar(cortar)
-                # mallar en el hilo de la ventana tardaba más de 1 s con el sustituto de motor_impreso; y aquí también
-                # retiene el GIL (un cuerpo de un STEP: 28 s), así que se usa la malla que hizo el hijo (B-337)
-                hechas = vars(estado).pop("_mallas_hijo", {}) if estado else {}     # una vez: no pisan otro detalle
-                resultado["mallas"] = {id(c.forma): self.visor.datos_cuerpo(c.forma, hechas.get(c.id))
-                                       for c in (estado.cuerpos.values() if estado else ())}
+                # mallar en el hilo de la ventana tardaba más de 1 s con el sustituto de motor_impreso (B-337)
+                resultado["mallas"] = self._mallas_de(estado)
                 resultado["valor"] = valor
             except Exception as e:  # noqa: BLE001 — se informa en el hilo de la ventana
                 resultado["error"] = e
@@ -3500,6 +3513,13 @@ class VentanaPrincipal(QMainWindow):
         hilo, reloj = threading.Thread(target=trabajo, daemon=True), QTimer(espera, interval=50)
 
         def mirar():
+            if vista:
+                estado, mallas = vista.pop()
+                mostrada.append(estado)
+                self.visor.precargar(mallas)
+                self.visor.set_modelo(estado)
+                self.visor.encuadrar()
+                espera.setLabelText("Se ve como se guardó; verificando…")
             if hilo.is_alive():
                 _mostrar_avance(espera)
                 return
@@ -3508,6 +3528,8 @@ class VentanaPrincipal(QMainWindow):
             espera.canceled.disconnect(cancelar)     # close() también emite canceled: cerraba el trabajador vivo
             espera.close()
             espera.deleteLater()
+            if mostrada and (cancelada or "error" in resultado):
+                self._refrescar_visibilidad()       # REN-16: mostró el modelo sin verificar: vuelve el de antes
             if cancelada:
                 return
             if "error" in resultado:

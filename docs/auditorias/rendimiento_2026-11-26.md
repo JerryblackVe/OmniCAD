@@ -321,6 +321,7 @@ Regla de vías rápidas: toda caché o atajo cae solo al camino normal y lleva u
 - Modelo: Opus alto. Pruebas: abrir con huella distinta y geometría cambiada termina igual que recalcular;
   cancelar la verificación no rompe el documento.
 - Fila que ya existe: RS-X2 (Abierto), FL-3c, B-335, B-337.
+- Hecho 2026-11-28: guardado con otra versión → se ve con su caché (`proyecto.abrir_sin_verificar`) tras la barra modal «verificando» y lo verificado lo reemplaza entero; Cancelar vuelve al de antes. P2 confirmado y quitado: bloqueo en h 1384 → 545 ms. motor_impreso: visible a los 6–9 s (no < 3 s: B-887), verificado a los 41 s (antes 34). Resto: B-887, B-888.
 
 **REN-17 · Extruir en uso real.** (P4)
 - Solución: con los datos de REN-01, armar el escenario real (logo de 15–17 perfiles, 10 cuerpos) en el banco y
