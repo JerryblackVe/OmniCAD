@@ -44,14 +44,34 @@ def _sin_trabajador_entre_pruebas():
 
 
 def cerrar_modales():
-    """Cierra los diálogos modales que una prueba dejó abiertos: bloquean el mouse de las ventanas de las pruebas
+    """Cierra los diálogos modales y los menús desplegados que una prueba dejó abiertos: bloquean el mouse de las ventanas de las pruebas
     siguientes del mismo proceso (B-870: `test_b555_...` dejaba `DialogoNuevoParametro` y los `test_raro_*` no veían el mouse)."""
     if "PySide6.QtWidgets" not in sys.modules:
         return
     from PySide6.QtWidgets import QApplication
-    while QApplication.instance() is not None and (w := QApplication.activeModalWidget()) is not None:
+    while QApplication.instance() is not None and (w := QApplication.activeModalWidget() or QApplication.activePopupWidget()) is not None:
         w.close()
-        w.hide()                           # un modal que se niega a cerrarse no puede quedar activo
+        w.hide()                           # un modal o menú que se niega a cerrarse no puede quedar activo
+    soltar_botones_del_mouse()
+
+
+def soltar_botones_del_mouse():
+    """Suelta los botones del mouse que una prueba dejó «apretados» (el doble clic que abre otro modo se come el release):
+    `QApplication.mouseButtons()` queda en 1 y los clics de las pruebas siguientes del mismo proceso no llegan (B-873)."""
+    if "PySide6.QtWidgets" not in sys.modules:
+        return
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QWidget
+    if QApplication.instance() is None or QApplication.mouseButtons() == Qt.NoButton:
+        return
+    destino = QWidget()
+    destino.show()
+    for boton in (Qt.LeftButton, Qt.RightButton, Qt.MiddleButton):
+        if QApplication.mouseButtons() & boton:
+            QTest.mouseRelease(destino, boton, Qt.NoModifier, QPoint(1, 1))
+    destino.close()
+    destino.deleteLater()
 
 
 @pytest.fixture(autouse=True)
