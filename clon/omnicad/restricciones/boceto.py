@@ -24,6 +24,7 @@ Coordenadas en milímetros, en el sistema (u, v) del plano del boceto.
 import bisect
 import math
 import copy
+import pickle
 import re
 from functools import lru_cache
 
@@ -275,7 +276,8 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         if self.patrones:
             d["patrones"] = copy.deepcopy(self.patrones)
         if self.objetos:
-            d["objetos"] = copy.deepcopy(list(self.objetos.values()))
+            # B-899: pickle copia igual que deepcopy estos datos JSON, 4 veces más rápido (1360 splines: 4 → 1 ms)
+            d["objetos"] = pickle.loads(pickle.dumps(list(self.objetos.values()), -1))
         if self.props_curvas:
             d["props_curvas"] = [{"id": k, **v} for k, v in self.props_curvas.items()]
         if any(self.geo3d.values()):

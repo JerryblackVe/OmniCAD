@@ -2936,6 +2936,9 @@ class VentanaPrincipal(QMainWindow):
         # transacción: `_solicitar_calculo`), con un tope por si lo calculado no coincide nunca
         previos, mallas_previas = list(doc._precalculo or ()), self._mallas_aparte or {}
         doc.diferir_calculo = len(previos) < 4
+        # B-899: al repetir, la ventana se redibuja una vez al final, no con cada cambio ni al volver atrás si otro se difiere
+        avisos, antes, pendiente = bool(previos) and not doc.diferir_avisos, doc.estado_final, None
+        doc.diferir_avisos = doc.diferir_avisos or avisos
         try:
             hecho = self._intentar(funcion)
         except CalculoDiferido as d:
@@ -2946,6 +2949,10 @@ class VentanaPrincipal(QMainWindow):
             return hecho
         finally:
             doc.diferir_calculo = False
+            if avisos:
+                doc.diferir_avisos, avisar, doc._aviso_diferido = False, doc._aviso_diferido, False
+                if avisar and (pendiente is None or doc.estado_final is not antes):    # volvió a la foto: ya está a la vista
+                    self._intentar(doc._notificar)
         resultado = {}
 
         def cortar(_segundos=0):

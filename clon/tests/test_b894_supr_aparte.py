@@ -82,3 +82,20 @@ def test_b897_el_segundo_cambio_tambien_va_aparte(ventana, monkeypatch):
     assert not {o.id for o in ops} & {"op1", "op2"} and ops[-1].TIPO == "quitar" and ops[-1].p["cuerpos"] == ["op3.c1"]
     assert all(r.estado == "ok" for r in ventana.doc.resultados) and len(ventana.doc._deshacer) == deshacer + 1
     assert len(hilos) >= 2 and threading.main_thread() not in hilos
+
+
+def test_b899_al_repetir_redibuja_una_sola_vez(ventana, monkeypatch):
+    """B-899: al repetir Supr (borrar y «Quitar»), la ventana se redibuja una vez al final. Antes redibujaba el borrado ya
+    hecho, otra vez al volver atrás porque el «Quitar» iba aparte, y una vez por cambio al adoptar los dos (4 veces)."""
+    dibujos, set_modelo = [], ventana.visor.set_modelo
+    monkeypatch.setattr(ventana.visor, "set_modelo", lambda e, *a, **k: (dibujos.append(e), set_modelo(e, *a, **k))[1])
+    estado, deshacer = ventana.doc.estado_final, len(ventana.doc._deshacer)
+    ventana.seleccion = [hit_desde_ref({"tipo": "cuerpo", "cuerpo": f"{i}.c1"}, estado) for i in ("op1", "op2", "op3")]
+    ventana.suprimir_seleccion()
+    dibujos.clear()                     # el que borra la selección al apretar Supr no cuenta
+    limite = time.monotonic() + 60
+    while (ventana.timeline.espera.isVisible() or len(ventana.doc._deshacer) == deshacer) and time.monotonic() < limite:
+        QTest.qWait(20)
+    ops = ventana.doc.operaciones
+    assert not {o.id for o in ops} & {"op1", "op2"} and ops[-1].TIPO == "quitar"
+    assert dibujos == [ventana.doc.estado_final]
