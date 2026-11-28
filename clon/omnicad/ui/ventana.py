@@ -218,6 +218,17 @@ def _precargar_scipy():
 PLAZO_PREVIA_PREFERENCIAS_MS = 150     # FL-8: espera al último cambio de Preferencias antes de repintar la vista previa
 
 
+def _casi_igual(a, b, tol=1e-9):
+    """REN-10: dos recetas iguales salvo el ruido (1e-15 mm) que deja el solver al resolver otra vez un boceto intacto."""
+    if isinstance(a, float) or isinstance(b, float):
+        return isinstance(a, (int, float)) and isinstance(b, (int, float)) and abs(a - b) <= tol
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(_casi_igual(a[k], b[k], tol) for k in a)
+    if isinstance(a, (list, tuple)):
+        return isinstance(b, (list, tuple)) and len(a) == len(b) and all(_casi_igual(x, y, tol) for x, y in zip(a, b, strict=True))
+    return a == b
+
+
 class VentanaPrincipal(QMainWindow):
     _autoguardado_listo = Signal(object, object)    # (destino, error) desde el hilo del autoguardado
 
@@ -3272,6 +3283,10 @@ class VentanaPrincipal(QMainWindow):
         if op is None and not boceto.puntos and not any(boceto.geo3d.values()):
             self.mensaje("El boceto quedó vacío: no se agregó al timeline.")
             self._refrescar_visibilidad()
+            return
+        if (op is not None and not any(c.tipo == "texto" for c in boceto.curvas.values())
+                and _casi_igual(OpBoceto(op.id, op.nombre, op.suprimida, boceto=boceto, **op.p).a_dict(), op.a_dict())):
+            self._refrescar_visibilidad()   # REN-10: sin cambios no se recalcula el timeline (GRANDE: 1256 ms en frío)
             return
         textos = [c for c in boceto.curvas.values() if c.tipo == "texto" and c.parametro_texto is None
                   and (op is None or c.id not in op.boceto.curvas)]

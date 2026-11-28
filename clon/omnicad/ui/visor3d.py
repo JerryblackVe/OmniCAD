@@ -963,10 +963,12 @@ class Visor3D(QOpenGLWidget):
         return sum(len(self._malla_dibujo(i, m)[0]) for i, m in enumerate(self._mallas)) // 3
 
     def set_perfiles(self, caras):
-        """Sombreado azul de los perfiles cerrados del boceto activo (como "Mostrar perfil" de Fusion)."""
+        """Sombreado azul de los perfiles cerrados del boceto activo (como "Mostrar perfil" de Fusion).
+        REN-10: todas las caras en un compuesto, una sola llamada al mallador, y sin normales (no se usan): GRANDE,
+        1450 caras, 612 → 256 ms ya malladas."""
         caras = list(caras or [])
-        self._perfiles = (np.concatenate([geo.teselar(c)[0] for c in caras]) if caras
-                          else np.zeros((0, 3), np.float32))
+        tris = [t.reshape(-1, 3) for _, t in geo.teselar_por_cara(geo.compuesto(caras))] if caras else []
+        self._perfiles = np.concatenate(tris).astype(np.float32) if tris else np.zeros((0, 3), np.float32)
         self.update()
 
     def set_plano_boceto(self, plano, opciones=None):
