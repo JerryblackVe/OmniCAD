@@ -18,6 +18,10 @@ from omnicad.nucleo import aislado
 from omnicad.ui import comando
 from omnicad.ui.comando import PanelComando
 
+# El sitecustomize importa omnicad antes de que «-m» sume la carpeta actual: sin esto, en un worktree el hijo
+# carga el omnicad instalado en el venv (el de main) y no el que se prueba.
+CLON = os.path.dirname(os.path.dirname(os.path.dirname(aislado.__file__)))
+
 
 # ------------------------------------------------------------ la regla del corte, sin ventana ni procesos
 def _panel(lleva, dura=None):
@@ -59,6 +63,13 @@ def test_si_ya_tardo_mas_que_lo_estimado_vuelve_a_la_regla_de_antes(costo):
     assert cortes == [True]
 
 
+def test_la_fina_se_corta_con_la_misma_regla(costo):
+    p, cortes, _ = _panel(lleva=1.6)
+    p._hijo_fino = True         # REN-13: la fina de una Bobina tarda 0,8 s solo de malla; 1,4 s sin el kernel guardado
+    PanelComando._cortar_previa_vieja(p)
+    assert cortes == [True]
+
+
 def test_sin_costo_conocido_no_se_corta_aunque_falte_mucho(monkeypatch):
     monkeypatch.setattr(aislado, "costo_reinicio", lambda: float("inf"))      # FL-1: el trabajador todavía no contestó
     p, cortes, _ = _panel(lleva=0.3, dura=20.0)
@@ -76,7 +87,7 @@ def test_la_respuesta_aparte_fija_la_espera_de_la_siguiente_previa(monkeypatch):
     p = SimpleNamespace(
         _hijo_previa=SimpleNamespace(sondear=lambda: "salida", inicio_calculo=0), _previa_limpia=False,
         _pendiente_hijo=None, _op_hijo=op, ctx=SimpleNamespace(estado=None), _ms_previa=None, _previa_aislada=False,
-        _previa_ok=False, ultima_op=None, manipuladores=None, _previa_cortada=True,
+        _previa_ok=False, ultima_op=None, manipuladores=None, _previa_cortada=True, _hijo_fino=False,
         _t_hijo=SimpleNamespace(stop=lambda: None), _t_previa=SimpleNamespace(setInterval=intervalos.append),
         _mostrar=lambda *a, **k: None, _previa_lista=lambda estado: None, _registrar_previa_lista=lambda *a: None)
     p._poner_intervalo_previa = lambda x: PanelComando._poner_intervalo_previa(p, x)
@@ -110,7 +121,7 @@ def _previa_lenta(tmp_path, monkeypatch, segundos):
     """Los trabajadores que se abran desde ahora tardan `segundos` más en cada previa, después de rehacer el documento."""
     texto = LENTA.format(raiz=str(Path(aislado.__file__).parents[2]), segundos=segundos)
     (tmp_path / "sitecustomize.py").write_text(texto, encoding="utf-8")
-    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, (str(tmp_path), os.environ.get("PYTHONPATH")))))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, (str(tmp_path), CLON, os.environ.get("PYTHONPATH")))))
     aislado.cerrar_trabajador()
 
 
@@ -163,7 +174,7 @@ def _combo(w, dato):
 
 def _quieto(p, segundos=90):
     limite = time.monotonic() + segundos
-    while (p._t_previa.isActive() or p._hijo_previa is not None) and time.monotonic() < limite:
+    while (p._t_previa.isActive() or p._hijo_previa is not None or p._t_fina.isActive()) and time.monotonic() < limite:
         QTest.qWait(20)
     assert not A.ERRORES, A.ERRORES[-1]
 
@@ -240,7 +251,7 @@ def test_teclear_30_no_reinicia_el_proceso_de_calculo(tmp_path, monkeypatch, arm
         pedidos, crear = [], aislado.CalculoPendiente.__init__
 
         def anotar(self, tarea, datos, *a, **k):
-            if tarea == "previa_visual":
+            if tarea == "previa_visual" and datos.get("gruesa", True):     # la fina (REN-13) no es un pedido nuevo
                 pedidos.append(p.widgets[clave].text().split()[0])    # la op se arma de los campos en ese instante
             crear(self, tarea, datos, *a, **k)
 
@@ -328,14 +339,19 @@ def test_tras_un_corte_la_siguiente_no_se_corta_por_una_estimacion_inflada(monke
         _quieto(p)
         _teclear(p, clave, "30")
         _quieto(p)
+        p._t_fina.setInterval(10**6)        # sin la fina de 31 en el medio: se corta la gruesa que sigue en curso
         assert p._dura_previa is not None and frios == []      # limpia: trabajador listo, sin cola ni corte
         costo = aislado.costo_reinicio
         monkeypatch.setattr(aislado, "costo_reinicio", lambda: 0.0)      # el valor nuevo corta lo que esté en curso
+        # REN-13: la gruesa de 31 termina antes de que llegue 32; se retiene su respuesta para que siga en curso
+        sondear = aislado.CalculoPendiente.sondear
+        monkeypatch.setattr(aislado.CalculoPendiente, "sondear", lambda self: None)
         campo = _campo(p, clave)
         campo.setText("31")
         _hasta(lambda: p._hijo_previa is not None)
         campo.setText("32")
         _hasta(lambda: p._previa_cortada)
+        monkeypatch.setattr(aislado.CalculoPendiente, "sondear", sondear)
         monkeypatch.setattr(aislado, "costo_reinicio", costo)
         _quieto(p)
         assert len(frios) <= 1 and p._dura_previa is None      # la de después del corte no estima nada

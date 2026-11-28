@@ -19,6 +19,9 @@ from ..restricciones.solver import ResultadoSolver
 from .operaciones import BocetoResuelto, Cuerpo, EstadoModelo, OpBoceto
 
 _TOPE_BYTES = 512 * 1024 * 1024
+# REN-13: con tantas caras o más, la malla fina reusa la guardada de las caras que no cambiaron y le gana a la gruesa
+CARAS_MALLA_GRUESA = 64
+_ultima_previa = None     # REN-13: (receta, operación, índice, op, estado, avisos, ms del kernel) de la última previa
 
 
 def _clases():
@@ -226,40 +229,55 @@ def _empaquetar(doc, previa=None, mallar=None):
     return salida
 
 
-def _malla(forma, deflexion, angular):
-    """(vértices, normales, aristas) de un cuerpo como los arma el visor (`Visor3D.datos_cuerpo`), hechos en el hijo."""
+def _malla(forma, deflexion, angular, gruesa=False):
+    """(vértices, normales, aristas) de un cuerpo como los arma el visor (`Visor3D.datos_cuerpo`), hechos en el hijo.
+    `gruesa`: la malla del arrastre de un asa (REN-13), sobre una copia: la forma queda sin la triangulación gruesa."""
     from ..nucleo import render_cpu
     # FL-9: con el detalle «Automático» (None) malla como el visor; 0,05 mm fijos tardaban 5 s en un barrido con guía
     d = render_cpu.deflexion_automatica(forma) if deflexion is None else deflexion
-    v, n = render_cpu.malla_suave(forma, d, angular)
+    v, n = (render_cpu._malla_arrastre if gruesa else render_cpu.malla_suave)(forma, d, angular)
     # B-432: un cuerpo de malla no tiene aristas OCC (el visor dibuja las suyas al aceptar)
     pares = [] if render_cpu.es_malla(forma) else [np.repeat(p, 2, axis=0)[1:-1] for p in geo.polilineas_aristas(forma) if len(p) >= 2]
     return v, n, np.concatenate(pares).astype(np.float32) if pares else np.zeros((0, 3), np.float32)
 
 
-def previa_visual(receta, operacion, indice, deflexion, angular, formas=False):
+def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, gruesa=False):
     """Previa exacta y su malla dentro del hijo; al padre viajan solo arrays de los cuerpos cambiados. `formas`: también
-    su B-Rep, para el comando que resalta caras sobre la previa (P-78 con P-145: las crestas de la rosca)."""
+    su B-Rep, para el comando que resalta caras sobre la previa (P-78 con P-145: las crestas de la rosca). `gruesa`
+    (REN-13): los cuerpos de pocas caras van con la malla del arrastre; la ventana pide la fina al quedar quieta, y esa
+    reusa el cálculo del kernel de esta misma previa."""
+    global _ultima_previa
+    from ..nucleo.render_cpu import es_malla
     from .operaciones import operacion_desde_dict
 
     t_ini, t_perf = time.time(), time.perf_counter()
     doc = aislado._documento(receta)
     entrada = doc.estado_en(doc.marcador if indice is None else indice)
-    op = operacion_desde_dict(operacion)
-    if formas and op.TIPO == "extrusion" and op.p["operacion"] == "cortar":
-        # La booleana ya arma la herramienta; la ventana solo necesita sus triángulos.
-        op._guardar_herramienta_previa = True
     inicio = time.perf_counter()
-    estado, avisos = doc.previsualizar(op, indice, en_vivo=True)
-    ms_kernel = (time.perf_counter() - inicio) * 1000
-    mallas, nuevos, enviar = {}, {}, {}
+    if _ultima_previa is not None and _ultima_previa[:3] == (receta, operacion, indice):
+        op, estado, avisos, ms_kernel = _ultima_previa[3:]
+        gruesa = False      # la misma forma otra vez: su malla fina ya está guardada o es la que falta (la copia gruesa tardaría más)
+    else:
+        _ultima_previa = None
+        op = operacion_desde_dict(operacion)
+        if formas and op.TIPO == "extrusion" and op.p["operacion"] == "cortar":
+            # La booleana ya arma la herramienta; la ventana solo necesita sus triángulos.
+            op._guardar_herramienta_previa = True
+        estado, avisos = doc.previsualizar(op, indice, en_vivo=True)
+        ms_kernel = (time.perf_counter() - inicio) * 1000
+        _ultima_previa = receta, operacion, indice, op, estado, avisos, ms_kernel
+    fin_kernel = time.perf_counter()
+    mallas, nuevos, enviar, gruesas = {}, {}, {}, []
     for cid, c in estado.cuerpos.items():
         anterior = entrada.cuerpos.get(cid)
         if anterior is not None and c.forma is anterior.forma:
             continue
         if anterior is None:       # un patrón o una copia: el padre arma el cuerpo con sus datos y esta malla
             nuevos[cid] = [c.nombre, c.op_id, c.tipo, c.apariencia, c.material, c.componente, list(c.origen)]
-        mallas[cid] = _malla(c.forma, deflexion, angular)
+        g = gruesa and not es_malla(c.forma) and len(geo.caras(c.forma)) < CARAS_MALLA_GRUESA
+        mallas[cid] = _malla(c.forma, deflexion, angular, g)
+        if g:
+            gruesas.append(cid)
         if formas:
             enviar[cid] = c.forma
     tris_corte = None
@@ -272,12 +290,14 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False):
         except Exception:  # noqa: BLE001 — el dibujo extra no invalida la previa exacta
             pass
     # FL-1: lo que costaría en la ventana (kernel y malla), sin rehacer el documento. FL-1b: mallar un barrido tarda 0,4 s
-    ms = (time.perf_counter() - inicio) * 1000
+    ms_malla = (time.perf_counter() - fin_kernel) * 1000
+    ms = ms_kernel + ms_malla       # con el kernel reusado (REN-13), lo que costó al calcularlo
     # `etapas`: el padre las suma al evento «previa_lista» del registro de uso (de quién es cada parte de la espera)
     etapas = {"t_ini": t_ini, "t_fin": time.time(), "recalculo_ms": (inicio - t_perf) * 1000,
-              "kernel_ms": ms_kernel, "malla_ms": ms - ms_kernel}
+              "kernel_ms": (fin_kernel - inicio) * 1000, "malla_ms": ms_malla}
     return _codificar({"mallas": mallas, "nuevos": nuevos, "avisos": list(avisos), "cuerpos": list(estado.cuerpos),
-                       "formas": enviar, "ms": ms, "tris_corte": tris_corte, "etapas": etapas}, transporte=False)
+                       "formas": enviar, "ms": ms, "tris_corte": tris_corte, "etapas": etapas, "gruesas": gruesas},
+                      transporte=False)
 
 
 def solape_herramienta(receta, operacion, indice, cuerpos):
@@ -310,6 +330,7 @@ def leer_previa_visual(salida, entrada):
     estado._ms_previa = datos.get("ms", math.inf)
     estado._tris_corte = datos.get("tris_corte")
     estado._etapas = datos.get("etapas")
+    estado._mallas_gruesas = frozenset(datos.get("gruesas", ()))    # REN-13: Aceptar no las reusa
     return estado, datos["avisos"]
 
 

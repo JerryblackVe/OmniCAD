@@ -254,11 +254,11 @@ def _recalcular_documento(receta, sin_memoria=False, mallar=None):
         return _empaquetar(doc, mallar=mallar)
 
 
-def _previa_visual(receta, operacion, indice, deflexion, angular, formas=False):
+def _previa_visual(receta, operacion, indice, deflexion, angular, formas=False, gruesa=False):
     from ..timeline.calculo_aislado import previa_visual
 
     with _motor.fijar_motor("opencascade"):
-        return previa_visual(receta, operacion, indice, deflexion, angular, formas)
+        return previa_visual(receta, operacion, indice, deflexion, angular, formas, gruesa)
 
 
 def _solape_herramienta(receta, operacion, indice, cuerpos):

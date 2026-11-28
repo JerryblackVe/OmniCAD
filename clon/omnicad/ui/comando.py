@@ -960,6 +960,10 @@ class PanelComando(QFrame):
         self._previa_aparte = False     # la última previa pedida se calcula en el hijo: aceptar no espera su malla
         self._t_hijo = QTimer(self, interval=16)
         self._t_hijo.timeout.connect(self._recibir_previa)
+        # REN-13: la previa aparte llega con malla gruesa; quieta este rato, se pide la fina (como al soltar un asa)
+        self._hijo_fino = False
+        self._t_fina = QTimer(self, singleShot=True, interval=120)
+        self._t_fina.timeout.connect(self._pedir_fina)
         self._prisma_previa = None
         self._prisma_fallo = None       # B-453: firma cuya plantilla barata no se pudo armar (va la previa normal)
         self.confirmar = None       # función(op) de la ventana: aplica y devuelve False si el editor debe seguir abierto
@@ -2213,22 +2217,25 @@ class PanelComando(QFrame):
         except Exception:  # noqa: BLE001 — vía rápida: ante cualquier duda, el proceso aparte de siempre
             return False
 
-    def _iniciar_previa(self, op):
+    def _iniciar_previa(self, op, fina=False):
         from ..nucleo.aislado import TOPE_PREVIA, CalculoPendiente, TareaAislada, costo_reinicio
+        self._t_fina.stop()
         try:
             self._hijo_previa = CalculoPendiente("previa_visual", tope=TOPE_PREVIA, datos={
                 "receta": self.ctx.doc.a_dict(), "operacion": op.a_dict(), "indice": self.ctx.indice,
                 "deflexion": None if self.visor.config.teselado is None else self.visor.config.teselado or 0.05, "angular": self.visor.config.angular,
                 # FL-1: siempre el B-Rep, como la previa de la ventana: se eligen aristas sobre ella (Empalme), se
                 # resaltan caras (P-145) y Extruir mira si se mete en otro cuerpo
-                "formas": True})
-            self._op_hijo = op
-            # REN-04: limpia = fue directo a un trabajador que ya contestó (sin arranque ni cola) y no viene de un corte
+                "formas": True, "gruesa": not fina})
+            self._op_hijo, self._hijo_fino = op, fina
+            # REN-04: limpia = fue directo a un trabajador que ya contestó (sin arranque ni cola) y no viene de un corte.
+            # La fina (REN-13) no estima la próxima: tarda más que la gruesa que se pide al cambiar un valor.
             self._previa_limpia = (self._hijo_previa.trabajador is not None and not self._previa_cortada
-                                   and costo_reinicio() < float("inf"))
+                                   and costo_reinicio() < float("inf") and not fina)
             self._t_pedido = time.time()
             self._t_hijo.start()
-            self._mostrar("Calculando vista previa en un proceso aparte…", tipo="calculando")
+            if not fina:        # la previa gruesa ya está a la vista
+                self._mostrar("Calculando vista previa en un proceso aparte…", tipo="calculando")
         except TareaAislada as e:
             self._mostrar(str(e), tipo="aviso")
 
@@ -2253,9 +2260,11 @@ class PanelComando(QFrame):
                 raise salida
             if not vieja:       # FL-1: con un valor más nuevo esperando, esta respuesta no se muestra: solo se ve la última
                 estado, avisos = leer_previa_visual(salida, self.ctx.estado)
+                gruesas = getattr(estado, "_mallas_gruesas", ())
                 self._ms_previa = _firma_previa(self._op_hijo), estado._ms_previa, _magnitud_previa(self.ctx, self._op_hijo)
                 self._previa_aislada = True     # pasó aislada (B-48): si la próxima va en la ventana, no se ensaya de nuevo
-                self._poner_intervalo_previa(self._ms_previa[1])    # REN-04b: la espera sale de lo que tardó el cálculo aparte
+                if not self._hijo_fino:         # REN-04b: la espera sale de lo que tardó el cálculo aparte
+                    self._poner_intervalo_previa(estado._ms_previa)
                 self._previa_ok = self.ultima_op is not None and self.ultima_op.a_dict() == self._op_hijo.a_dict()
                 self._mostrar(" ".join(avisos), tipo="aviso")
                 if self._previa_ok:
@@ -2263,7 +2272,10 @@ class PanelComando(QFrame):
                     if self.manipuladores is not None:
                         self.manipuladores.previa_calculada(True)
                 self._previa_lista(estado)
-                self._registrar_previa_lista(estado._etapas, t_recibida)
+                if not self._hijo_fino:         # la espera del usuario terminó con la gruesa
+                    self._registrar_previa_lista(estado._etapas, t_recibida)
+                if self._previa_ok and gruesas:
+                    self._t_fina.start()
         except FalloInterno:
             rehacer = not vieja     # B-455: un bug de la vía aparte no se muestra: la misma previa se rehace en la ventana
         except Exception as e:  # noqa: BLE001 — un hijo caído o vencido: la previa se apaga y el documento queda intacto
@@ -2295,6 +2307,7 @@ class PanelComando(QFrame):
         tardó más de lo estimado (o no hay estimación), la regla de FL-1."""
         from ..nucleo import aislado
         pendiente = self._pendiente_hijo
+        # REN-13: la fina se corta con la misma regla (Bobina: 0,8 s solo de malla, 1,4 s sin el kernel guardado)
         if pendiente is None or self._previa_cortada:
             return
         costo, lleva = aislado.costo_reinicio(), time.monotonic() - self._hijo_previa.inicio
@@ -2311,7 +2324,16 @@ class PanelComando(QFrame):
         self._cancelar_previa_hijo()
         self._iniciar_previa(pendiente)
 
+    def _pedir_fina(self):
+        """REN-13: quieta la previa gruesa, la misma operación con la malla fina (el trabajador reusa su kernel)."""
+        op = self._op_hijo
+        arrastrando = self.manipuladores is not None and self.manipuladores.arrastrando
+        if (self._hijo_previa is None and not self.cerrando and not arrastrando and self._previa_ok and op is not None
+                and self.ultima_op is not None and self.ultima_op.a_dict() == op.a_dict()):
+            self._iniciar_previa(op, fina=True)
+
     def _cancelar_previa_hijo(self):
+        self._t_fina.stop()
         self._t_hijo.stop()
         if self._hijo_previa is not None:
             self._hijo_previa.cancelar()

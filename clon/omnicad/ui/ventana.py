@@ -3118,8 +3118,10 @@ class VentanaPrincipal(QMainWindow):
                 and panel._previa_ok and panel.ultima_op is not None and panel.ultima_op.a_dict() == op.a_dict()):
             # la previa al día de esta operación ya está mallada (en la ventana o aparte); no la gruesa ni la de prismas
             cache, gruesas = self.visor._cache, self.visor._previa_gruesa
+            del_hijo = getattr(previa, "_mallas_gruesas", ())        # REN-13: la gruesa del proceso aparte
             mallas = {cid: datos[1:4] for cid, c in previa.cuerpos.items()
-                      if not es_malla(c.forma) and id(c.forma) not in gruesas and (datos := cache.get(id(c.forma)))}
+                      if not es_malla(c.forma) and id(c.forma) not in gruesas and cid not in del_hijo
+                      and (datos := cache.get(id(c.forma)))}
         hecho = self._cambio_aparte(lambda: self._reemplazar(op, aparte) if edicion else self._agregar(op, aparte, True),
                                     None if panel is None else lambda: panel.cerrando or panel.aceptar(), mallas)
         if not hecho:

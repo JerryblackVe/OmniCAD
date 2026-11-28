@@ -18,6 +18,10 @@ from omnicad.ui.comandos.solido import Extruir
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
+# El sitecustomize importa omnicad antes de que «-m» sume la carpeta actual: sin esto, en un worktree el hijo
+# carga el omnicad instalado en el venv (el de main) y no el que se prueba.
+CLON = os.path.dirname(os.path.dirname(os.path.dirname(aislado.__file__)))
+
 # El trabajador tarda 0,8 s más en cada previa: los valores nuevos llegan mientras calcula el viejo. Lo carga el hijo por
 # PYTHONPATH; este proceso ya arrancó y no lo ve.
 LENTA = """
@@ -43,7 +47,7 @@ def _teclear(campo, texto):
 
 def test_tres_valores_seguidos_solo_muestran_el_ultimo(tmp_path, monkeypatch):
     (tmp_path / "sitecustomize.py").write_text(LENTA, encoding="utf-8")
-    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, (str(tmp_path), os.environ.get("PYTHONPATH")))))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, (str(tmp_path), CLON, os.environ.get("PYTHONPATH")))))
     monkeypatch.setattr(comando, "PREVIA_APARTE", True)
     app = QApplication.instance() or QApplication([])
     s = api.Sesion()

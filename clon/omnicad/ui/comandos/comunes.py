@@ -149,7 +149,9 @@ def caja_nueva(estado, cid, forma):
     malla = getattr(estado, "_mallas_previa", {}).get(cid)
     if malla is None or not len(malla[0]):
         return geo.caja_envolvente(forma)
-    return tuple((malla[0].min(0) - 1.0).tolist()), tuple((malla[0].max(0) + 1.0).tolist())
+    # REN-13: la malla gruesa se aparta de la superficie hasta 4 × 0,5 mm (deflexión máxima del detalle automático)
+    h = 2.5 if cid in getattr(estado, "_mallas_gruesas", ()) else 1.0
+    return tuple((malla[0].min(0) - h).tolist()), tuple((malla[0].max(0) + h).tolist())
 
 
 def _cajas_tocan(a, b):
