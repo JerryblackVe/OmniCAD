@@ -827,14 +827,18 @@ def _es_valida_tras_booleana(resultado, entradas, caras_intactas=()):
         return _brepcheck_estable(resultado)
     if solidos(resultado) and len(caras(resultado)) <= _MAX_CARAS_REVISADAS:
         return BRepCheck_Analyzer(resultado, GeomControls=True, theIsParallel=False).IsValid()
-    conocidas, viejas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher(), IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
-    for e in entradas:
+    conocidas, viejas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher(), []
+    for e in entradas:                  # B-885: las aristas viejas, por entrada
         for c in caras(e):
             conocidas.Add(c)
+        viejas.append(IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher())
         for a in _explorar(e, TopAbs_EDGE):
-            viejas.Add(a)
-    for c in caras_intactas:            # caras y aristas que la unificación copió sin cambiarlas
-        (conocidas if c.ShapeType() == TopAbs_FACE else viejas).Add(c)
+            viejas[-1].Add(a)
+    for c in caras_intactas:            # caras y aristas `(k, arista)` que la unificación copió sin cambiarlas
+        if isinstance(c, tuple):
+            viejas[c[0]].Add(c[1])
+        else:
+            conocidas.Add(c)
     builder, nuevas = BRep_Builder(), TopoDS_Compound()
     builder.MakeCompound(nuevas)
     for c in caras(resultado):
@@ -859,12 +863,17 @@ def _cara_reducida(cara, aristas_viejas):
     """REN-15: lo de una cara plana de muchos contornos que una booleana pudo romper: el contorno exterior, los
     contornos con alguna arista nueva y los viejos cuya caja toca la de uno de esos. Dos contornos que se cruzan, o uno
     dentro de otro, tienen cajas que se tocan; los viejos lejos de lo nuevo ya los revisó quien hizo la entrada.
+    `aristas_viejas`: un mapa por entrada. B-885: un contorno es viejo solo si sus aristas vienen todas de una entrada
+    del contorno exterior; uno de otra entrada nadie lo revisó junto a los de esta cara y cuenta como nuevo.
     BRepCheck clasifica los contornos de a pares: 3000 agujeros costaban 8–17 s. None: revisar la cara entera.
     shortcut: solo caras planas (en una curva, un contorno puede quedar adentro de otro sin que sus cajas se toquen);
     si el contorno exterior es nuevo, entran casi todos los viejos y cuesta lo mismo que entera."""
     if BRepAdaptor_Surface(cara, False).GetType() != GeomAbs_Plane:
         return None
     exterior, nuevos, viejos = BRepTools.OuterWire_s(TopoDS.Face(cara)), [], []
+    aristas_ext = list(_explorar(exterior, TopAbs_EDGE))
+    # una sola entrada dueña del exterior: si el borde mezcla las dos, los contornos de la otra se revisan como nuevos
+    propias = [m for m in aristas_viejas if any(m.Contains(a) for a in aristas_ext)][:1]
     holgura = 2 * max(BRep_Tool.MaxTolerance_s(cara, TopAbs_EDGE), BRep_Tool.MaxTolerance_s(cara, TopAbs_VERTEX))
     it = TopoDS_Iterator(cara)          # conserva la orientación de cada contorno en la cara
     while it.More():
@@ -872,7 +881,8 @@ def _cara_reducida(cara, aristas_viejas):
         caja = Bnd_Box()
         BRepBndLib.Add_s(w, caja, False)
         caja.Enlarge(holgura)
-        nuevo = any(not aristas_viejas.Contains(a) for a in _explorar(w, TopAbs_EDGE))
+        aristas = list(_explorar(w, TopAbs_EDGE))
+        nuevo = not any(all(m.Contains(a) for a in aristas) for m in propias)
         (nuevos if nuevo else viejos).append((w, caja))
         it.Next()
     reducida = cara.EmptyCopied()
@@ -1168,15 +1178,16 @@ def _unificar_caras(forma, entradas=()):
                 intactas.append(duplicada)
         # REN-15: también las aristas de las entradas que la copia conserva; sin esto toda arista de una cara cambiada
         # parece nueva y `_cara_reducida` revisa los 3000 contornos de la placa.
-        aristas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
-        for entrada in entradas:
-            for a in _explorar(entrada, TopAbs_EDGE):
-                aristas.Add(a)
+        # B-885: cada arista va con el índice de su entrada, `(k, arista)`.
+        de_forma = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
         for a in _explorar(forma, TopAbs_EDGE):
-            if aristas.Contains(a):
-                duplicada = copia.ModifiedShape(a)
-                if not hay_cambios or not (historial.IsRemoved(duplicada) or historial.Modified(duplicada).Size()):
-                    intactas.append(duplicada)
+            de_forma.Add(a)
+        for k, entrada in enumerate(entradas):
+            for a in _explorar(entrada, TopAbs_EDGE):
+                if de_forma.Contains(a):
+                    duplicada = copia.ModifiedShape(a)
+                    if not hay_cambios or not (historial.IsRemoved(duplicada) or historial.Modified(duplicada).Size()):
+                        intactas.append((k, duplicada))
         return resultado, intactas
     except Exception:  # noqa: BLE001
         return forma, ()

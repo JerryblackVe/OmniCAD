@@ -102,3 +102,41 @@ def test_comparar_no_encuentra_diferencias_en_booleanas_reales(placa, monkeypatc
                                    (geo.caja(40, 40, 30, (-10, -10, -5)), "intersecar")):
         assert geo.es_valida(geo.booleano(placa, herramienta, operacion))
     assert geo.DISCREPANCIAS == []
+
+
+def test_b885_un_contorno_viejo_de_otra_entrada_se_revisa(placa):
+    """B-885: un círculo que viene de la otra entrada y cruza un agujero de la placa: los dos son «viejos», pero de
+    entradas distintas, así que nadie los revisó juntos; el veredicto por partes debe ser el completo (inválido)."""
+    cara = _con_contorno(_arriba(placa), 7, 5, 2)
+    it = geo.TopoDS_Iterator(cara)
+    while it.More():
+        circulo = it.Value()            # el último contorno es el círculo agregado
+        it.Next()
+    assert not geo._brepcheck_estable(cara)
+    assert not geo._es_valida_tras_booleana(cara, (placa, circulo))
+
+
+def test_b885_las_aristas_intactas_de_la_unificacion_guardan_su_entrada(placa):
+    """B-885 por el camino real: las copias que deja `_unificar_caras` llegan con el índice de su entrada; si se
+    repartían a todas, el círculo de la otra entrada volvía a contar como viejo y el cruce pasaba como válido."""
+    cara = _con_contorno(_arriba(placa), 7, 5, 2)
+    contornos = list(geo._explorar(cara, geo.TopAbs_WIRE))
+    intactas = [(0, a) for w in contornos[:-1] for a in geo._explorar(w, geo.TopAbs_EDGE)]
+    intactas += [(1, a) for a in geo._explorar(contornos[-1], geo.TopAbs_EDGE)]
+    otras = (geo.caja(1, 1, 1, (0, 0, 0)), geo.caja(1, 1, 1, (5, 0, 0)))      # entradas sin aristas en común
+    assert not geo._es_valida_tras_booleana(cara, otras, intactas)
+    _, copias = geo._booleana(placa, geo.caja(4, 4, 5, (73, 73, 10)), "unir", con_historial=True)
+    assert {c[0] for c in copias if isinstance(c, tuple)} == {0, 1}
+
+
+def test_b885_con_el_exterior_de_las_dos_entradas_un_cruce_entre_ellas_se_revisa(placa):
+    """B-885: el borde de afuera mezcla aristas de las dos entradas; el agujero de una y el círculo de la otra que lo
+    cruza no se revisaron nunca juntos."""
+    cara = _con_contorno(_arriba(placa), 7, 5, 2)
+    contornos = list(geo._explorar(cara, geo.TopAbs_WIRE))
+    exterior = geo.BRepTools.OuterWire_s(geo.TopoDS.Face(cara))
+    intactas = [(0, a) for w in contornos[:-1] for a in geo._explorar(w, geo.TopAbs_EDGE)]
+    intactas += [(1, a) for a in geo._explorar(contornos[-1], geo.TopAbs_EDGE)]
+    intactas.append((1, next(geo._explorar(exterior, geo.TopAbs_EDGE))))
+    otras = (geo.caja(1, 1, 1, (0, 0, 0)), geo.caja(1, 1, 1, (5, 0, 0)))
+    assert not geo._es_valida_tras_booleana(cara, otras, intactas)
