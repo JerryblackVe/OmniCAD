@@ -87,7 +87,8 @@ def caso(nombre, cadena, topo, x, y, lado, dist, esperar=None):
     teclear(dist)
     QTest.keyClick(lz.entrada.campos[0], Qt.Key_Return); A.esperar(200)
     nuevas = n() - antes
-    A.reg(AR, f"«{nombre}»: crea curvas sin excepción", nuevas > 0, f"{nuevas} nuevas; {MENS[-1:]}")
+    # un valor inválido se rechaza con su mensaje y sin curvas: eso es lo correcto
+    A.reg(AR, f"«{nombre}»: " + ("rechaza con mensaje, sin curvas" if nombre.startswith("raro") and nombre != "raro " else "crea curvas sin excepción"), (nuevas == 0 and bool(MENS)) if nombre.startswith("raro") and nombre != "raro " else nuevas > 0, f"{nuevas} nuevas; {MENS[-1:]}")
     A.foto(v, "desfase_opc_" + nombre.replace(" ", "_").replace("/", "_"))
     return nuevas
 

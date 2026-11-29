@@ -89,7 +89,7 @@ Criterio de cobertura (igual que `scripts/cobertura_boceto.py`): «test automát
 | Paleta de boceto | Geometrías proyectadas | sí | sí | — |
 | Paleta de boceto | Geometrías de construcción | sí | sí | — |
 | Paleta de boceto | Boceto 3D | sí | sí | — |
-| Boceto 3D | Herramienta / Tríada (bloqueos) / Puntos / Largo / Texto / Altura | sí | **no** | — |
+| Boceto 3D | Herramienta / Tríada (bloqueos) / Puntos / Largo / Texto / Altura | sí | sí (opciones_kerning_3d) | — |
 | Panel Patrón (boceto) | Cantidad / distancia 1 y 2 / direcciones / ángulo | sí | sí | — |
 | Panel Patrón (boceto) | Cantidad / espaciado / ángulo total (circular) | sí | sí | — |
 | Panel Patrón (boceto) | Casillas de supresión por copia | sí | sí | — |
@@ -113,6 +113,6 @@ Criterio de cobertura (igual que `scripts/cobertura_boceto.py`): «test automát
 | Marco de selección (boceto) | Manija de mover | sí | sí (boceto_opciones) | — |
 | Marco de selección (boceto) | Manijas de espejo horizontal / vertical | sí | sí (boceto_opciones) | — |
 
-**Resumen (corregido 19/11 cruzando con los scripts de prueba_ui; el 19/11 sumó test automático el Volteo horizontal de Insertar SVG):** 106 filas; 21 sin test automático, 11 sin prueba como usuario, 0 sin ninguna de las dos. El contador literal de `cobertura_boceto.py` no ve claves dentro de f-strings ni bucles, por eso la tabla original marcaba «no» filas que sí tienen script; la celda dice qué script las cubre.
+**Resumen (corregido 19/11 cruzando con los scripts de prueba_ui; el 19/11 sumó test automático el Volteo horizontal de Insertar SVG):** 106 filas; 21 sin test automático, 0 sin prueba como usuario (PRUEBA-OPC-2, 29/11: las 11 filas tienen prueba en scripts/prueba_ui), 0 sin ninguna de las dos. El contador literal de `cobertura_boceto.py` no ve claves dentro de f-strings ni bucles, por eso la tabla original marcaba «no» filas que sí tienen script; la celda dice qué script las cubre.
 
 Catálogos de `scripts/prueba_ui/` excluidos por nombrar más de 25 claves de la cinta: `cm_ventana.py`. Las claves genéricas de la paleta pueden aparecer en `dialogos_inventario.py` (inventario de diálogos), no necesariamente en una prueba de uso.

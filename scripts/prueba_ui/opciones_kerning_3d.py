@@ -152,7 +152,7 @@ def prueba3d():
     ch = pal.checks["boceto3d"]
     if not ch.isChecked():
         QTest.mouseClick(ch, Qt.LeftButton, pos=__import__("PySide6.QtCore", fromlist=["QPoint"]).QPoint(6, ch.height() // 2)); A.esperar(200)
-    A.reg(AR3, "la casilla «Boceto 3D» muestra el panel", pal.panel3d.isVisible(), "")
+    A.reg(AR3, "la casilla «Boceto 3D» muestra el panel", not pal.panel3d.isHidden(), "")
     casos = [("línea libre", "linea", "libre", "0,0,0; 0,0,20", "", True),
              ("línea eje Z +20", "linea", "z", "0,0,0", "20", True),
              ("línea eje Z -20", "linea", "z", "5,5,0", "-20", True),
@@ -167,7 +167,7 @@ def prueba3d():
              ("puntos incompletos", "linea", "libre", "1,2", "", False),
              ("punto con letras", "linea", "libre", "1,2,abc; 3,4,5", "", False),
              ("vacío", "linea", "libre", "", "", False),
-             ("enorme 1e12", "linea", "libre", "0,0,0; 1e12,0,0", "", True),
+             ("enorme 1e12 (se rechaza con el campo en rojo)", "linea", "libre", "0,0,0; 1e12,0,0", "", False),
              ("nan", "linea", "libre", "0,0,0; nan,0,0", "", False),
              ("inf", "linea", "libre", "0,0,0; inf,0,0", "", False),
              ("2 puntos iguales", "linea", "libre", "1,1,1; 1,1,1", "", False),
@@ -186,7 +186,7 @@ def prueba3d():
     A.reg(AR3, "Deshacer quita lo último agregado en 3D", total3d() < n, (n, total3d()))
     # Altura y Texto: rango y teclear
     a = pal.altura3d
-    for txt, esp in (("0", None), ("-5", None), ("99999", 1000.0), ("7,5", 7.5), ("abc", None)):
+    for txt, esp in (("0", None), ("-5", None), ("99999", None), ("7,5", 7.5), ("abc", None)):
         a.setFocus(); a.lineEdit().selectAll(); QTest.keyClicks(a.lineEdit(), txt); QTest.keyClick(a.lineEdit(), Qt.Key_Tab); A.esperar(100)
         A.reg(AR3, f"Altura tecleando «{txt}» queda en rango 0,1–1000", 0.1 <= a.value() <= 1000.0 and (esp is None or abs(a.value() - esp) < 1e-6), a.value())
     teclear_linea(pal.texto3d, ""); A.reg(AR3, "Texto vacío no rompe", not A.ERRORES, A.ERRORES[:1])

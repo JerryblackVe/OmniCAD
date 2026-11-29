@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · PRUEBA-OPC-2.** Las 11 opciones sin prueba de usuario ya la tienen (scripts/prueba_ui: opciones_dxf_vectorizar 51 OK, opciones_sin_prueba 29 OK, opciones_desfase_cadena 26 OK, opciones_kerning_3d 42 OK; 0 fallas de la app). Se corrigieron 3 supuestos mal puestos de los scripts (giro: eje X; desfase raros: se rechazan; 3D: 1e12 se rechaza, altura tope). ruff limpio.
 - **2026-11-29 · B-909.** La caché de pasos y teselados guarda `codigo` (huella de nucleo/timeline/restricciones/io_archivos, 21 ms una vez por proceso; None empaquetada → como antes). Código distinto: recalcula y REN-16 muestra lo guardado. test_b909_cache_codigo.
 
 - **2026-11-29 · FL-9b (sin código).** Repuesto: ya mira la memoria libre (1500 MB, `aislado.py:45`, `test_ren05_repuesto.py`); fila FL-9 y plan_fluidez decían «8 GB / sin chequeo»: corregidos. Primera previa ≈300 ms más, sin ganancia segura.

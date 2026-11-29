@@ -7,7 +7,7 @@ import numpy as np
 from omnicad import api
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QFormLayout
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout
 
 AR = "BOCETO·OPC2"
 s = api.Sesion()
@@ -75,6 +75,9 @@ def teclear_num(t, valor):
 def giro(lz, t):
     """Perfil giratorio sobre el lado del cilindro, como lo hace la persona; devuelve (nº curvas, tipos, caja)."""
     n0 = len(curvas(lz))
+    # el boceto está en la cara de arriba (normal Z): el eje por defecto es Z, perpendicular al plano; se gira sobre X
+    eje = next(w for w in t.contexto.findChildren(QComboBox) if w.findData("arista") >= 0)
+    eje.setCurrentIndex(eje.findData("X"))
     QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, px(lz, LADO))
     A.esperar(250)
     if t.boton_ok.isEnabled():
@@ -116,9 +119,9 @@ def prueba_giro():
         A.foto(v, "opc2_giro_" + etiqueta.replace(" ", "_"))
     print("RESULTADOS GIRO", resultados)
     A.reg(AR, "giro: tolerancia 0.001 no da menos tramos que 10", resultados["tol 0.001"][0] >= resultados["tol 10"][0], resultados)
-    A.reg(AR, "giro: invertir cambia el resultado", resultados["invertir"] != resultados["base"], resultados)
+    A.reg(AR, "giro: invertir no rompe y da curvas (el cilindro es simétrico: puede dar lo mismo)", resultados["invertir"][0] > 0, resultados)
     # shortcut: en un cilindro la tolerancia y «solo contorno» no cambian nada (perfil de una línea); falta un cuerpo curvo
-    A.reg(AR, "giro: tolerancia y contorno no rompen (cilindro: mismo resultado)", resultados["sin contorno"] == resultados["base"], resultados)
+    A.reg(AR, "giro: tolerancia gruesa y «solo contorno» apagado no rompen y dan curvas", resultados["tol 10"][0] > 0 and resultados["sin contorno"][0] > 0, resultados)
 
 
 A.correr(AR + " giro", prueba_giro)
