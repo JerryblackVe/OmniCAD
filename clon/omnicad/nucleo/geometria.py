@@ -61,7 +61,7 @@ def _iniciar_opencascade():
     global GeomAbs_Sphere, GeomAbs_SurfaceOfExtrusion, GeomAbs_SurfaceOfRevolution, GeomAbs_Torus
     global Poly_Triangle, Poly_Triangulation, ShapeAnalysis_Surface
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
-    global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, ShapeUpgrade_UnifySameDomain, TopAbs_COMPOUND
+    global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, ShapeUpgrade_UnifySameDomain, TopAbs_COMPOUND, TopAbs_COMPSOLID
     global TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_IN, TopAbs_ON, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID
     global TopAbs_VERTEX, TopAbs_WIRE, TopExp, TopExp_Explorer, TopLoc_Location, TopoDS, TopoDS_Compound
     global TopoDS_Face, TopoDS_Iterator, TopoDS_Shell, TopoDS_Solid, _ANALITICAS, gp_Ax1, gp_Ax2, gp_Dir
@@ -89,7 +89,7 @@ def _iniciar_opencascade():
     from OCP.ShapeAnalysis import ShapeAnalysis_Surface
     from OCP.ShapeFix import ShapeFix_Shape
     from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
-    from OCP.TopAbs import (TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_IN, TopAbs_ON,
+    from OCP.TopAbs import (TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_IN, TopAbs_ON,
                             TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE)
     from OCP.OCP.collections import (IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
                                      IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher)
@@ -1747,18 +1747,37 @@ def _guardar_valida(forma, hojas, huella=None):
 
 def _huella(forma, marcar=False):
     """Hijos y todas las tolerancias (B-886: la máxima de cada tipo no veía una cambiada debajo de ella); None si a
-    alguna subforma se le apagó la bandera Checked. `marcar`: la prende en todas. Una sola pasada por las subformas."""
-    tolerancias = []
-    for tipo, como in ((TopAbs_SHELL, None), (TopAbs_FACE, TopoDS.Face), (TopAbs_WIRE, None), (TopAbs_EDGE, TopoDS.Edge),
-                       (TopAbs_VERTEX, TopoDS.Vertex)):
-        for s in _explorar(forma, tipo):
+    alguna subforma se le apagó la bandera Checked. `marcar`: la prende en todas."""
+    try:
+        # Un hijo duplicado no cambia el mapa: vigilar también los contenedores de la topología.
+        contenedores = (TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_SOLID)
+        return _huella_topologia(forma, marcar, _subformas_unicas, contenedores)
+    except RuntimeError:  # si OCC no puede armar el mapa, recorrer la topología como antes
+        return _huella_topologia(forma, marcar, _explorar)
+
+
+def _subformas_unicas(forma, tipo):
+    # B-840: las ocurrencias de la misma subforma comparten sus tolerancias y su bandera Checked.
+    mapa = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    TopExp.MapShapes_s(forma, tipo, mapa)
+    return (mapa.FindKey(i) for i in range(1, mapa.Size() + 1))
+
+
+def _huella_topologia(forma, marcar, recorrer, contenedores=()):
+    datos = []
+    tipos = ((TopAbs_SHELL, None), (TopAbs_FACE, TopoDS.Face), (TopAbs_WIRE, None),
+             (TopAbs_EDGE, TopoDS.Edge), (TopAbs_VERTEX, TopoDS.Vertex))
+    for tipo, como in tuple((tipo, None) for tipo in contenedores) + tipos:
+        for s in recorrer(forma, tipo):
             if marcar:
                 s.Checked(True)
             elif not s.Checked():
                 return None
+            if contenedores and tipo != TopAbs_VERTEX:
+                datos.append(s.NbChildren())
             if como is not None:
-                tolerancias.append(BRep_Tool.Tolerance_s(como(s)))
-    return forma.NbChildren(), hash(tuple(tolerancias))
+                datos.append(BRep_Tool.Tolerance_s(como(s)))
+    return forma.NbChildren(), hash(tuple(datos))
 
 
 def _sin_tocar(forma, guardada):

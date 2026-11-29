@@ -180,6 +180,40 @@ def test_previa_extruye_tres_perfiles_sobre_una_base_ya_modificada(hijo, monkeyp
     assert geo.volumen_exacto(cuerpo.forma) == pytest.approx(96000 + 3 * np.pi * 5**3)
 
 
+@pytest.mark.parametrize("falla_mapa", [False, True], ids=["mapa", "respaldo"])
+def test_huella_detecta_cambios_en_aristas_compartidas_de_una_base_modificada(
+        cuerpo_ya_modificado, monkeypatch, falla_mapa):
+    from OCP.ShapeFix import ShapeFix_ShapeTolerance
+
+    forma = cuerpo_ya_modificado[0].forma
+    aristas = list(geo._explorar(forma, geo.TopAbs_EDGE))
+    assert len(list(geo._subformas_unicas(forma, geo.TopAbs_EDGE))) < len(aristas)
+    assert geo.es_valida(forma) and geo.volumen_exacto(forma) == pytest.approx(96000)
+    if falla_mapa:
+        def roto(*a):
+            raise RuntimeError("falló el mapa nativo")
+        monkeypatch.setattr(geo, "_subformas_unicas", roto)
+        assert geo._huella(forma) == geo._huella_topologia(forma, False, geo._explorar)
+        assert geo.es_valida(forma)  # el respaldo también puede guardar la huella
+
+    revisadas, original = [], geo._brepcheck_estable
+    monkeypatch.setattr(geo, "_brepcheck_estable", lambda f: revisadas.append(f) or original(f))
+    assert geo.es_valida(forma) and not revisadas
+    ShapeFix_ShapeTolerance().SetTolerance(aristas[0], 0.01, geo.TopAbs_EDGE)
+    assert geo.es_valida(forma)
+    assert revisadas == [forma]  # un cambio de tolerancia invalida la caché
+
+
+def test_huella_no_oculta_una_cascara_duplicada_en_una_base_modificada(cuerpo_ya_modificado):
+    forma = geo.compuesto([cuerpo_ya_modificado[0].forma])
+    assert geo.es_valida(forma)
+    solido, = geo.solidos(forma)
+    cascara = next(geo._explorar(solido, geo.TopAbs_SHELL))
+    solido.Free(True)
+    geo.BRep_Builder().Add(solido, cascara)
+    assert not geo.es_valida(forma)
+
+
 def test_previa_reusa_la_malla_de_la_base_ya_modificada(hijo):
     receta, malladas = hijo
     _unir(receta, "5")
