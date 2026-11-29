@@ -11,6 +11,7 @@ Modo boceto dentro de la vista 3D (como el entorno de boceto de Fusion 360):
   - el sombreado azul de los perfiles cerrados, recalculado al cambiar el boceto.
 Al terminar se devuelve el boceto editado; la ventana lo guarda como paso del timeline.
 """
+import base64
 import re
 import time
 
@@ -46,6 +47,7 @@ from .visor3d import perfiles_a_pintar
 # letras tardaban ~1,5 s y congelaban la ventana al aceptar; el boceto terminado ya tiene su tope en
 # `tris_perfil_terminado`). Extruir calcula los perfiles igual.
 RELLENO_TEXTO_TOPE = 2000
+RELLENO_APARTE_CURVAS = 200     # B-881: desde acá el relleno en vivo se calcula en el proceso aparte
 
 # acción → (texto del menú, herramienta, atajo, ícono). Atajos de Fusion: L, R, C, D, T, O, P, M, Mayús+V.
 ACCIONES_BOCETO = [
@@ -1261,6 +1263,10 @@ class ModoBoceto(QObject):
         self.boceto = None
         self._t_perfiles = QTimer(self, singleShot=True, interval=60)
         self._t_perfiles.timeout.connect(self._actualizar_perfiles)
+        self._t_relleno = QTimer(self, interval=30)      # B-881: sondea el relleno pedido al proceso aparte
+        self._t_relleno.timeout.connect(self._recibir_relleno)
+        self._relleno, self._relleno_de, self._relleno_local = None, None, False
+        self._cambios, self._costo_relleno = 0, 0.0
         self._tapadas = []          # acciones de la ventana con el mismo atajo que una del boceto (p. ej. M)
         self.acciones = {}
         self.grupo = QActionGroup(self)
@@ -1544,6 +1550,10 @@ class ModoBoceto(QObject):
             self.objetos.set_suspendido(activo)
 
     def _limpiar(self):
+        self._t_relleno.stop()
+        if self._relleno is not None:       # B-881: lo que el proceso aparte traiga ya no se muestra
+            self._relleno.cancelar()
+            self._relleno = None
         self.lienzo._cerrar_entrada()
         self.v.area.set_capa_boceto(None, None)
         for w in getattr(self, "_plegados_fijos", []):
@@ -1842,8 +1852,50 @@ class ModoBoceto(QObject):
             self.v.navegador.marcar_boceto(op.id, self.lienzo.resultado if self.boceto.curvas else None)
         navegador_boceto.refrescar(self.v)   # categorías, grupos y banderas del boceto en el navegador
         self._capa3d()
+        self._cambios += 1
         if not self._t_perfiles.isActive():  # sin reiniciarlo: con un arrastre seguido nunca llegaría a dispararse
             self._t_perfiles.start()
+
+    def _pedir_relleno(self, geometria):
+        """B-881: en un boceto pesado (cientos de curvas, o un relleno que ya tardó), detectar sus perfiles y mallarlos
+        trababa la ventana 0,3–2 s en cada cambio: va al proceso aparte y la ventana solo recibe los triángulos. True si
+        quedó pedido o ya hay uno en curso (al llegar, si el boceto cambió, se vuelve a pedir)."""
+        if self._relleno is not None:
+            return True
+        if self._relleno_local or (len(geometria) < RELLENO_APARTE_CURVAS and self._costo_relleno < 0.1):
+            self._relleno_local = False
+            return False
+        from ..nucleo.aislado import CalculoPendiente, TareaAislada
+        try:
+            self._relleno = CalculoPendiente("relleno_boceto", tope=60, datos={
+                "boceto": self.lienzo.b.a_dict(), "geometria": geometria,
+                "plano": {k: getattr(self.plano, k) for k in ("origen", "u", "v", "normal")}})
+        except TareaAislada:
+            return False                    # vía rápida: si no arranca, el camino de siempre
+        self._relleno_de = (self.lienzo, self._cambios)
+        self._t_relleno.start()
+        return True
+
+    def _recibir_relleno(self):
+        try:
+            salida = self._relleno.sondear()
+        except Exception:  # noqa: BLE001 — vía rápida: si falla, el camino de siempre, sin mostrar su error
+            salida = False
+        if salida is None:
+            return
+        self._t_relleno.stop()
+        self._relleno = None
+        lienzo, cambios = self._relleno_de
+        if lienzo is not self.lienzo:
+            return                          # ya salió de ese boceto
+        if salida is False or cambios != self._cambios:
+            self._relleno_local = salida is False       # falló: una vez en la ventana, como antes
+            self._actualizar_perfiles()
+            return
+        if "aviso" in salida:
+            self.v.mensaje(salida["aviso"], 7000)
+        tris = np.frombuffer(base64.b64decode(salida.get("tris", "")), np.float32).reshape(-1, 3)
+        self.v.visor.set_perfiles_tris(tris)
 
     def _actualizar_perfiles(self):
         if not self.activo:
@@ -1866,6 +1918,8 @@ class ModoBoceto(QObject):
                                    7000)
                 return
             self._aviso_relleno_texto = False
+            if self._pedir_relleno(geometria):
+                return
             perfiles = detectar_boceto(self.lienzo.b, self.plano, geometria)
             pintables = perfiles_a_pintar(perfiles, self.lienzo.b, self.v.mensaje)
             self.v.visor.set_perfiles([p.cara for p in pintables])
@@ -1875,5 +1929,5 @@ class ModoBoceto(QObject):
         except Exception as e:  # noqa: BLE001 — el temporizador también debe contener los fallos nativos al mallar
             self.v.visor.set_perfiles([])
             self.v.mensaje(f"No se pudo actualizar el relleno del boceto: {e}", 7000)
-        costo = time.perf_counter() - inicio
+        costo = self._costo_relleno = time.perf_counter() - inicio
         self._t_perfiles.setInterval(0 if costo < 0.1 else int(3000 * costo))    # un boceto pesado no traba el arrastre

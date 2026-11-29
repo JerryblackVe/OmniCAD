@@ -374,6 +374,7 @@ def test_b492_mil_circulos_encimados_avisan_rapido_con_icono():
     mensajes = []
     falso = SimpleNamespace(
         activo=True, plano=geo.Plano("XY"), _t_perfiles=SimpleNamespace(setInterval=lambda ms: None),
+        _pedir_relleno=lambda geometria: False,             # el camino en la ventana (B-881 lo manda aparte)
         lienzo=SimpleNamespace(b=b, objetos=SimpleNamespace(arrastre=None, previa=None), geometria_real=b.geometria),
         v=SimpleNamespace(visor=SimpleNamespace(set_perfiles=lambda caras: None), mensaje=lambda t, ms: mensajes.append(t)))
     t = time.perf_counter()

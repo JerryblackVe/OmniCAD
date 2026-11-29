@@ -980,6 +980,11 @@ class Visor3D(QOpenGLWidget):
         self._perfiles = np.concatenate(tris).astype(np.float32) if tris else np.zeros((0, 3), np.float32)
         self.update()
 
+    def set_perfiles_tris(self, tris):
+        """El mismo sombreado con los triángulos ya hechos (n × 3 float32; B-881: los malla el proceso aparte)."""
+        self._perfiles = tris
+        self.update()
+
     def set_plano_boceto(self, plano, opciones=None):
         self.plano_boceto = plano
         if opciones is not None:

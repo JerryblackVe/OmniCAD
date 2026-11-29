@@ -269,6 +269,38 @@ def _solape_herramienta(receta, operacion, indice, cuerpos):
         return solape_herramienta(receta, operacion, indice, cuerpos)
 
 
+def _tuplas(x):
+    return tuple(_tuplas(v) for v in x) if isinstance(x, list) else x
+
+
+def _relleno_boceto(boceto, plano, geometria):
+    """B-881: el relleno azul de un boceto en edición (lo que la ventana mostraba con `set_perfiles`): detectar sus
+    perfiles, sacar los huecos de las letras y mallarlos, fuera del hilo de la ventana. Devuelve los triángulos
+    (float32 en base64) o el aviso corto de un boceto que no se puede rellenar."""
+    import base64
+
+    import numpy as np
+
+    from ..restricciones import Boceto
+    from . import geometria as geo
+    from .perfiles import detectar_boceto, sin_huecos
+
+    b, p = Boceto.desde_dict(boceto), geo.Plano("XY")
+    p.origen, p.u, p.v, p.normal = (np.array(plano[k], float) for k in ("origen", "u", "v", "normal"))
+    with _motor.fijar_motor("opencascade"):
+        try:
+            perfiles = detectar_boceto(b, p, [_tuplas(g) for g in geometria])
+        except geo.ErrorGeometria as e:
+            return {"aviso": f"⚠ {e}"}
+        try:
+            caras = [x.cara for x in sin_huecos(perfiles, b)]
+        except geo.ErrorGeometria as e:
+            return {"aviso": f"No se pudo mostrar el relleno del boceto: {e}"}
+        tris = [t.reshape(-1, 3) for _, t in geo.teselar_por_cara(geo.compuesto(caras))] if caras else []
+    tris = np.concatenate(tris).astype(np.float32) if tris else np.zeros((0, 3), np.float32)
+    return {"tris": base64.b64encode(tris.tobytes()).decode("ascii")}
+
+
 def _con_forma(tarea, ruta, **args):
     """Una tarea de `_TAREAS` hecha en el trabajador: la forma llega en un BREP escrito por el padre."""
     return {"resultado": _TAREAS[tarea](intercambio.leer_brep(Path(ruta)), **args)}    # el trabajador contesta dicts
@@ -277,7 +309,7 @@ def _con_forma(tarea, ruta, **args):
 _TAREAS_JSON = {"prevuelo_parametros": _prevuelo_parametros, "prevuelo_cambio": _prevuelo_cambio,
                 "prevuelo_abrir": _prevuelo_abrir, "recalcular_documento": _recalcular_documento, "calentar": _calentar,
                 "previa_visual": _previa_visual, "solape_herramienta": _solape_herramienta, "con_forma": _con_forma,
-                "ensayar_lectura": _ensayar_lectura}
+                "ensayar_lectura": _ensayar_lectura, "relleno_boceto": _relleno_boceto}
 
 
 def _a_json(o):
