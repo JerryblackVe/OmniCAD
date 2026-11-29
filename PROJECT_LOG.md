@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · B-645 (sin código).** `test_h84_cadena_tangente.py` pasa entero (4 passed, 17 s) y el test del clic solo también (1 passed, 11 s), dos corridas con turno; no reproduce, fila borrada.
 
 - **2026-11-29 · B-795 (no se reproduce).** Ctrl+Z tras Terminar con AutoConstrain vuelve de 6 a 1 restricción (las de antes) y Ctrl+Y rehace; prueba b795_deshacer_autorestringir.py (3 OK). Fila borrada.
 - **2026-11-29 · B-758 (sin código).** Ctrl+Z con el foco en un campo de Prisma rectangular deshace lo tecleado y deja el diálogo abierto; con el foco en el visor cancela el panel sin tocar el timeline (B-429, deliberado). No reproduce: fila borrada. Docs de Fusion sin nada contrario. Prueba: scripts/prueba_ui/b758_deshacer_dialogo.py (5 OK + fluidez), ruff limpio.
