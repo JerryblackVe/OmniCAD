@@ -1516,14 +1516,20 @@ def silueta_forma(forma, plano, tolerancia=1e-4):
     # BREP de la forma (0,05 s en una rosca M8), igual aunque «Recalcular todo» la vuelva a construir; otro paso de
     # rosca con la misma caja da otro texto.
     from . import intercambio
-    clave = (hashlib.sha1(intercambio.brep_a_texto(forma, 1).encode()).digest(), _clave_plano(plano), tolerancia)
+
+    def _clave():
+        return (hashlib.sha1(intercambio.brep_a_texto(forma, 1).encode()).digest(), _clave_plano(plano), tolerancia)
+    clave = _clave()
     if clave in _CACHE_SILUETA:
         prims, puntos = _CACHE_SILUETA[clave]
         return list(prims), list(puntos)
     salida = _silueta(forma, plano, tolerancia, caja)
-    if len(_CACHE_SILUETA) >= _CACHE_SILUETA_MAX:
-        _CACHE_SILUETA.pop(next(iter(_CACHE_SILUETA)))
-    _CACHE_SILUETA[clave] = (tuple(salida[0]), tuple(salida[1]))
+    # B-905: el HLR apaga la marca «Checked» de las aristas de ESTA forma, y su texto BREP cambia aunque la geometría sea
+    # la misma: se guarda también con la clave de después, para que la misma forma vuelta a pedir (sin rehacerla) acierte.
+    for k in {clave, _clave()}:
+        if len(_CACHE_SILUETA) >= _CACHE_SILUETA_MAX:
+            _CACHE_SILUETA.pop(next(iter(_CACHE_SILUETA)))
+        _CACHE_SILUETA[k] = (tuple(salida[0]), tuple(salida[1]))
     return salida
 
 
