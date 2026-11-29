@@ -3,6 +3,7 @@
 
 - **2026-11-29 · FL-9b (sin código).** Repuesto: ya mira la memoria libre (1500 MB, `aislado.py:45`, `test_ren05_repuesto.py`); fila FL-9 y plan_fluidez decían «8 GB / sin chequeo»: corregidos. Primera previa ≈300 ms más, sin ganancia segura.
 - **2026-11-29 · FL-2 → después (sin código).** Escenario a: el prisma se ve a 231–249 ms (la espera de REN-04) y la forma exacta a 519–975 ms; bajar de 50 ms obliga a sacar esa espera. El banco cuenta la exacta, no el prisma. test_fl2_previa_barata.
+- **2026-11-29 · FL-5c.** `aislado._documento`: si la receta difiere solo en `contador`, copia el contador en vez de recargarla entera; trabajador a 300 pasos 80 → ~55 ms por pedido. FL-5 sigue Parcial. `test_fl5c_trabajador_contador.py`, ruff limpio.
 - **2026-11-29 · FL-17 (sin código).** Bobina: 1146/1123/1227 ms, la dispersión (~100 ms) supera los 76 ms a explicar; el repuesto se abre tras `recoger()` y bloquea ~6 ms. Ruido del banco, sin arreglo seguro: fila borrada.
 - **2026-11-29 · FL-30.** El solver 3D arma los puntos una vez por parte y cada evaluación pisa solo sus incógnitas (`boceto3d.resolver`): 100 partes 4,1→1,1 s, mismo resultado. Test `test_fl30_solver3d_puntos_por_grupo` (15 armados; sin el arreglo 2348).
 - **2026-11-29 · FL-25, FL-27 → después; B-909 nueva.** Lo que quedaba de FL-25 ahorra ≤ 1,1 s y arriesga geometría sin verificar; versión de geometría manual (FL-27) no gana nada por release. B-909: arreglo del núcleo sin VERSION no invalida la caché.

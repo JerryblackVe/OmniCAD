@@ -166,8 +166,14 @@ def _documento(receta, cache=None):
         if carpeta_avance is not None:
             _marcar(carpeta_avance / "sincronizado")    # REN-04: hasta acá llega lo que cuesta un trabajador nuevo
         return documento_vivo
-    if documento_vivo.a_dict() != receta:
-        documento_vivo._cargar(receta)
+    actual = documento_vivo.a_dict()
+    if actual != receta:
+        if dict(actual, contador=receta.get("contador")) == receta:
+            # FL-5c: la ventana pide el id del paso nuevo antes de mandar la receta; recargarla entera por el contador
+            # costaba ~0,3 ms por paso en cada pedido (300 pasos: 80 ms)
+            documento_vivo._contador = receta["contador"]
+        else:
+            documento_vivo._cargar(receta)
     if not all(op.MEMORIZABLE for op in documento_vivo.operaciones):
         documento_vivo.recalcular(0)
     return documento_vivo
