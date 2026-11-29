@@ -113,7 +113,12 @@ def _esperar(condicion, motivo, segundos=90):
 def _responde():
     marca = []
     QTimer.singleShot(0, lambda: marca.append(True))
-    _esperar(lambda: bool(marca), "el bucle de eventos no responde")
+    # B-906: en Windows `QTest.qWait(1)` espera un tic del reloj (15,6 ms) aunque el bucle ya esté vacío.
+    QApplication.processEvents()
+    if A.ERRORES:  # el camino corto no pasa por el control de errores de `_esperar`
+        raise RuntimeError(A.ERRORES[-1])
+    if not marca:
+        _esperar(lambda: bool(marca), "el bucle de eventos no responde")
 
 
 @contextmanager

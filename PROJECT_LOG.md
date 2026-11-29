@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-28 · B-906.** `bench_fluidez._responde` vacía el bucle con `processEvents` y solo espera con `qWait` si hace falta: ya no suma 15,6 ms (tic de Windows) a cada evento medido. Test: `test_b906_bench_responde.py`.
 - **2026-11-28 · B-904.** Sin cambio de código: con main (a1b3392b) Terminar boceto de 1360 splines traba 122–194 ms (aparte: 100–129), bajo M1 (<250 ms); los 162 ms de `copia` eran del cProfile (sola: 18 ms). Muestreo de pila por hueco, 3 vueltas.
 - **2026-11-28 · FL-23 (Parcial).** Sin cambio de código: arrastre j mediana 29 ms (<33), picos por carga; el visor GL no se redibuja (3 paintGL/30 cuadros), lienzo ~13 ms, resto Qt+carga. El banco suma 15,5 ms por evento (B-906 nuevo). Evidencia en fl23/.
 - **2026-11-28 · FL-24.** El trabajador guarda la previa de su último pedido y Aceptar se la devuelve: no recalcula el Barrido/Solevación y le corre la revisión de autointersecciones. Aceptar en el hijo 19→4 y 98→22 ms, 0 cálculos. `test_fl24_aceptar_aparte_reusa_previa`.
