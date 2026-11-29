@@ -180,18 +180,23 @@ def _prevuelo_parametros(receta, parametros, mallar=None):
 
 
 _previa_hijo = None     # FL-24: lo que calculó la última previa de este proceso (`Documento._previa`)
+_tras_previa = None     # FL-26: (receta, cambio, receta del documento vivo) de la última previa de editar un paso
 # shortcut: la previa no gastada queda retenida (estados de un paso) hasta el próximo pedido de cambio; sirve a lo sumo una vez.
 
 
 def _prevuelo_cambio(receta, cambio, previa=False, mallar=None):
     """Ensaya editar, suprimir o eliminar un paso (B-48): un cambio del historial también recalcula y podía
     tumbar el proceso con una caída nativa del kernel."""
-    global _previa_hijo
+    global _previa_hijo, _tras_previa
     from ..timeline.calculo_aislado import _empaquetar
     from ..timeline.operaciones import operacion_desde_dict
 
     with _motor.fijar_motor("opencascade"):
-        doc = _documento(receta)
+        # FL-26: Aceptar la edición que mostró la previa parte de la receta ya editada: volver a la vieja recalculaba el
+        # paso viejo (y los posteriores) para enseguida reemplazarlo. Con otra receta o cambio, el camino de siempre.
+        tras, _tras_previa = _tras_previa, None
+        reusa = not previa and tras is not None and tras[0] == receta and tras[1] == cambio
+        doc = _documento(tras[2] if reusa else receta)
         i = int(cambio["indice"])
         estado_previo = None
         if cambio["tipo"] in ("reemplazar", "agregar"):
@@ -209,6 +214,8 @@ def _prevuelo_cambio(receta, cambio, previa=False, mallar=None):
                 doc.agregar(nueva, revisar_autointersecciones=not previa)
             else:
                 doc.reemplazar(doc.operaciones[i].id, nueva, revisar_autointersecciones=not previa)
+                if previa:
+                    _tras_previa = receta, cambio, doc.a_dict()
         elif cambio["tipo"] == "suprimir":
             doc.suprimir(doc.operaciones[i].id, bool(cambio["suprimida"]))
         elif cambio["tipo"] == "eliminar":

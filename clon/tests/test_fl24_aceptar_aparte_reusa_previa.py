@@ -20,7 +20,7 @@ REPROS = json.loads((Path(__file__).parent / "datos" / "b462_autointersecciones.
 def trabajador(monkeypatch):
     """Este proceso hace de trabajador persistente: documento vivo entre pedidos, como en `aislado._atender`."""
     for nombre, valor in (("EN_HIJO", True), ("formas_enviadas", {}), ("huellas_enviadas", {}), ("estados_enviados", []),
-                          ("documento_vivo", None), ("_previa_hijo", None)):
+                          ("documento_vivo", None), ("_previa_hijo", None), ("_tras_previa", None)):
         monkeypatch.setattr(aislado, nombre, valor, raising=False)
     with motor.fijar_motor("opencascade"):
         yield
@@ -120,3 +120,32 @@ def test_con_el_trabajador_real_la_previa_y_aceptar_dan_el_mismo_cuerpo(monkeypa
                 sum(_volumenes(doc).values()), rel=1e-9)
     finally:
         aislado.cerrar_trabajador()
+
+
+def _editar_empalme(radio):
+    """(receta, cambio «reemplazar» del empalme): el empalme corre sobre una caja ya movida y le sigue otro paso."""
+    s = api.Sesion()
+    for nombre, args in (("create_box", {"length": 20, "width": 20, "height": 10}), ("move_body", {"body": "op1.c1", "translate": [5, 0, 0]}),
+                         ("fillet", {"edges": "|Z", "radius": 2}), ("create_box", {"length": 5, "width": 5, "height": 5})):
+        assert api.llamar(s, nombre, args)["ok"], nombre
+    i = 2
+    op = s.doc.operaciones[i].a_dict()
+    op = dict(op, params=dict(op["params"], radio=f"{radio} mm"))
+    return json.loads(json.dumps(s.doc.a_dict())), {"tipo": "reemplazar", "indice": i, "operacion": op}
+
+
+def test_fl26_aceptar_la_edicion_no_recalcula_el_paso_viejo(trabajador, calculos):
+    receta, cambio = _editar_empalme(3)
+    aislado._prevuelo_cambio(receta, cambio, previa=True)
+    calculos.clear()
+    salida = aislado._prevuelo_cambio(receta, cambio, previa=False)
+    assert "empalme" not in calculos and salida["errores"] == 0, calculos       # antes de FL-26: empalme viejo y nuevo
+    completo = Documento.desde_dict(dict(receta, operaciones=[cambio["operacion"] if o["id"] == cambio["operacion"]["id"]
+                                                              else o for o in receta["operaciones"]]))
+    assert _volumenes(aislado.documento_vivo) == pytest.approx(_volumenes(completo), rel=1e-9)
+    otro = dict(cambio, operacion=dict(cambio["operacion"], params=dict(cambio["operacion"]["params"], radio="2.5 mm")))
+    aislado._prevuelo_cambio(receta, cambio, previa=True)
+    calculos.clear()
+    aislado._prevuelo_cambio(receta, otro, previa=False)       # otro cambio que el de la previa: el camino de siempre
+    assert "empalme" in calculos
+    assert aislado.documento_vivo.a_dict()["operaciones"][2]["params"]["radio"] == "2.5 mm"
