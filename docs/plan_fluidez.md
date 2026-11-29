@@ -263,7 +263,7 @@ El escenario `b` (rosca modelada M20 × 60) no aporta cifra: las tres corridas t
 
 ### F9. Procesos
 - **Qué:** B-396 (trabajadores huérfanos al 100 % de CPU). Arrancar el trabajador durante la portada, para que la
-  primera previa no pague el arranque. Un segundo trabajador solo con 8 GB libres o más (CPP-C3).
+  primera previa no pague el arranque. Un segundo trabajador (el repuesto, 255 MB) solo con 1500 MB libres o más (REN-05b, `MEMORIA_LIBRE_REPUESTO_MB`; antes 8 GB, CPP-C3).
 - **Listo cuando:** al matar al padre el trabajador sale en menos de 5 s (test), y la primera previa de la sesión
   tarda lo mismo que la segunda (±20 %).
 - **Ejecutor:** E8 (Sonnet medio) B-396; E6 el precalentado.
@@ -297,7 +297,7 @@ Un paquete cerrado y commiteado antes del siguiente en el mismo carril (regla de
 |---|---|
 | El documento de la ventana y el del trabajador quedan distintos | Cada pedido lleva la versión del estado; una respuesta vieja se descarta |
 | La previa barata no coincide con el resultado | Siempre la reemplaza la exacta, y Aceptar usa solo la exacta |
-| Memoria de la PC (13 GB) | Un solo trabajador; el segundo, condicionado a 8 GB libres |
+| Memoria de la PC (13 GB) | Un solo trabajador; el segundo (repuesto), condicionado a 1500 MB libres |
 | Números falsos del registro (suspensión, diálogos) | F0 los filtra antes de fijar metas |
 | OpenCascade sigue siendo más lento que el kernel de Fusion | La meta es la fluidez que se siente, no igualar el kernel. La rosca tiene su propia meta (M5) |
 

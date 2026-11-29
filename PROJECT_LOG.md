@@ -1,5 +1,7 @@
 ## Registro
 - **2026-11-29 · B-909.** La caché de pasos y teselados guarda `codigo` (huella de nucleo/timeline/restricciones/io_archivos, 21 ms una vez por proceso; None empaquetada → como antes). Código distinto: recalcula y REN-16 muestra lo guardado. test_b909_cache_codigo.
+
+- **2026-11-29 · FL-9b (sin código).** Repuesto: ya mira la memoria libre (1500 MB, `aislado.py:45`, `test_ren05_repuesto.py`); fila FL-9 y plan_fluidez decían «8 GB / sin chequeo»: corregidos. Primera previa ≈300 ms más, sin ganancia segura.
 - **2026-11-29 · FL-17 (sin código).** Bobina: 1146/1123/1227 ms, la dispersión (~100 ms) supera los 76 ms a explicar; el repuesto se abre tras `recoger()` y bloquea ~6 ms. Ruido del banco, sin arreglo seguro: fila borrada.
 - **2026-11-29 · FL-30.** El solver 3D arma los puntos una vez por parte y cada evaluación pisa solo sus incógnitas (`boceto3d.resolver`): 100 partes 4,1→1,1 s, mismo resultado. Test `test_fl30_solver3d_puntos_por_grupo` (15 armados; sin el arreglo 2348).
 - **2026-11-29 · FL-25, FL-27 → después; B-909 nueva.** Lo que quedaba de FL-25 ahorra ≤ 1,1 s y arriesga geometría sin verificar; versión de geometría manual (FL-27) no gana nada por release. B-909: arreglo del núcleo sin VERSION no invalida la caché.
