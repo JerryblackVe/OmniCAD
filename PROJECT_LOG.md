@@ -1,5 +1,6 @@
 ## Registro
 - **2026-11-29 · FL-17 (sin código).** Bobina: 1146/1123/1227 ms, la dispersión (~100 ms) supera los 76 ms a explicar; el repuesto se abre tras `recoger()` y bloquea ~6 ms. Ruido del banco, sin arreglo seguro: fila borrada.
+- **2026-11-29 · FL-30.** El solver 3D arma los puntos una vez por parte y cada evaluación pisa solo sus incógnitas (`boceto3d.resolver`): 100 partes 4,1→1,1 s, mismo resultado. Test `test_fl30_solver3d_puntos_por_grupo` (15 armados; sin el arreglo 2348).
 - **2026-11-29 · B-908 (Parcial).** Abrir gatoRL: el trabajador cae 1 de 8 (0xC0000005, hilo sin Python); `aislado.correr_json` la repite una vez (`CaidaNativa`) y `bench_fluidez._esperar` corta con un cuadro de error. Causa sin hallar. test_b908 3 OK, ruff limpio.
 - **2026-11-29 · FL-28.** La tangente 3D (`acomodar_tangente`) ya no saca jacobiano ni rango de las partes que cumplen: con 100 partes 210→104 ms, mismo resultado. Unir sus 2 resoluciones rompería la receta (semilla). test_fl28_tangente3d_sin_repetir. FL-30 nueva.
 - **2026-11-29 · FL-11 (Parcial).** `detector.peores_bloqueos` + herramienta `get_worst_freezes` (todas las sesiones, últimos N días); primer informe en evidencias/…/fl11 (7 días: peor 10,2 s en extruir). Falta regla en AGENTS.md y envío diario. test_fl11_peores_bloqueos.

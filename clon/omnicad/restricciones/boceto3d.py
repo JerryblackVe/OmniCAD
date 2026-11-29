@@ -752,13 +752,21 @@ def resolver(b, valores, quietas=(), medidas=None):
     from scipy.optimize._numdiff import approx_derivative
     # BOC-82: cada grupo independiente se resuelve aparte; junto, el jacobiano por diferencias finitas evaluaba todo el
     # boceto una vez por incógnita.
-    x, gdl = x0.copy(), len(x0)
+    x, gdl, n = x0.copy(), len(x0), 3 * len(libres)
     try:
         for ecs, cols in _grupos(fs, puntos(x0), libres):
-            def r(xc, ecs=ecs, cols=cols):
-                y = x.copy()
-                y[cols] = xc
-                P = puntos(y)
+            # FL-30: los puntos se arman una vez por grupo y cada evaluación pisa solo sus incógnitas (antes, el boceto
+            # entero en cada una: resolver una parte costaba como todas)
+            P = puntos(x)
+            P["aux"] = P["aux"].copy()
+            pos = [(libres[c // 3], k) for k, c in enumerate(cols) if c < n and c % 3 == 0]
+            cols_aux = [(c - n, k) for k, c in enumerate(cols) if c >= n]
+
+            def r(xc, ecs=ecs, P=P, pos=pos, cols_aux=cols_aux):
+                for p, k in pos:
+                    P[p] = xc[k:k + 3]
+                for j, k in cols_aux:
+                    P["aux"][j] = xc[k]
                 return np.concatenate([np.ravel(f(P)) for f in ecs])
             if not cols:
                 if float(np.max(np.abs(r(x[cols])))) > _TOL:
