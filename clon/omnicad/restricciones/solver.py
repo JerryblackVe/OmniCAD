@@ -30,7 +30,7 @@ from .. import nativo
 from ..hilos_blas import un_hilo
 from . import auto_candidatos
 from .boceto import (CIRCULARES, ELIPTICAS, Arco, ArcoElipse, Circulo, Elipse, ErrorBoceto, Linea, Spline,
-                     _numero, distancia_con_circulo, dominio, evaluar_primitiva, mas_cercano, primitivas_entidad,
+                     Cota, _numero, distancia_con_circulo, dominio, evaluar_primitiva, mas_cercano, primitivas_entidad,
                      puntos_primitiva, signos_cuadrante)
 from .boceto_geometria import sensibilidad_spline
 
@@ -1256,7 +1256,8 @@ def foto(boceto):
     return _foto(boceto, {"p": boceto.puntos, "r": boceto.curvas})
 
 
-def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cambio=False, referencia=None, quieta=None):
+def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cambio=False, referencia=None, quieta=None,
+             tangentes=()):
     """Resuelve el boceto en el lugar (modifica coordenadas y radios). Devuelve ResultadoSolver.
 
     valores_cotas: {id_cota: valor} en mm o grados (ya evaluados desde sus expresiones).
@@ -1274,18 +1275,20 @@ def resolver(boceto, valores_cotas=None, arrastrado=None, previo=None, menor_cam
     quieta: (sin `arrastrado`) la primera figura de una Concéntrica, Punto medio o Igual recién agregada (B-657): su
         parte se cumple primero sin moverla, así se mueve la segunda como en Fusion; si no se puede, queda el reparto
         del solver. Es `acomodar_segunda` dentro de la misma resolución (REN-11: antes eran 2 y una copia del boceto).
+    tangentes: (sin `arrastrado`) las entidades de cada Tangente o Curvatura recién agregada: su parte se cumple
+        primero como en `acomodar_tangente`, dentro de la misma resolución (FL-20: antes, una copia y otra más).
 
     Se resuelve cada parte independiente por separado (`_grupos`): la geometría sin restricciones no entra,
     así un dibujo importado de miles de curvas no arma un sistema gigante (antes, 30 000 incógnitas pedían
     una matriz de 6,7 GB y fallaba).
     """
     grupos = _grupos(boceto)
-    r = _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta)
+    r = _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta, tangentes)
     r.grupos = len(grupos)           # REN-01: el registro de uso anota cuántas partes independientes se resolvieron
     return r
 
 
-def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta=None):
+def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referencia, grupos, quieta=None, tangentes=()):
     valores = valores_cotas or {}
     if previo is not None and arrastrado is not None:
         return _resolver_arrastre(boceto, valores, grupos, arrastrado, previo, referencia)
@@ -1306,6 +1309,9 @@ def _resolver(boceto, valores_cotas, arrastrado, previo, menor_cambio, referenci
             continue
         if quieta is not None and arrastrado is None and _en_parte(boceto, g, quieta):
             _cumplir_con_quieta(boceto, valores, g, fijos, quieta)
+        for ents in tangentes if arrastrado is None else ():
+            if _en_parte(boceto, g, ents[0]):
+                _cumplir_tangente(boceto, valores, g, fijos, ents)
         sis, x, err, J, rango = _resolver_parte(boceto, valores, g, arrastrado, menor_cambio, fijos)
         inv = []
         if x is not None:
@@ -1402,29 +1408,45 @@ def _cumplir_con_quieta(boceto, valores, g, fijos, quieta):
         _volver(boceto, antes)
 
 
-def acomodar_tangente(boceto, entidades, valores_cotas=None, previo=None):
+def acomodar_tangente(boceto, entidades, valores_cotas=None):
     """Después de agregar una tangente (o una curvatura, B-466) con el comando: la cumple sin mover el primer arco o
     círculo (o la línea si no hay ninguno, B-487) y sin cambiar ningún radio de arco, ni el radio o el largo de las
     curvas de la tangente (`boceto3d.acomodar_tangente` en 3D, BOC-83). Si no, el solver reparte el salto entre los puntos sueltos del arco y
     su radio cambia. Si la otra curva no puede moverse, se mueve el arco entero; si tampoco, queda el reparto del
-    solver. Las recetas guardadas no pasan por acá. `previo`: ver `resolver` (REN-03)."""
+    solver. Las recetas guardadas no pasan por acá. El editor y la API lo hacen dentro de su única resolución con
+    `resolver(tangentes=)` (FL-20)."""
+    fijos = _fijos(boceto)
+    for g in _grupos(boceto):
+        if _en_parte(boceto, g, entidades[0]):
+            _cumplir_tangente(boceto, valores_cotas or {}, g, fijos, entidades)
+
+
+def _cumplir_tangente(boceto, valores, g, fijos, entidades):
+    """`acomodar_tangente` sobre su parte `g`, sin copiar el boceto: el radio o el largo que se conserva va como cota
+    de paso (id negativa, no entra al boceto). Lo que no queda bien vuelve a como estaba."""
     # B-487: sin arco ni círculo (línea–spline), queda quieta la línea: Fusion ajusta la spline.
     quieta = ([e for e in entidades if boceto.tipo_de(e) in CIRCULARES]
               or [e for e in entidades if boceto.tipo_de(e) == "linea"])[:1]
-    conservar = [(cid, "distancia" if c.tipo == "linea" else "radio") for cid, c in boceto.curvas.items()
-                 if not c.proyectada and (c.tipo == "arco" or (cid in entidades and c.tipo in ("linea", "circulo")))]
+    medir = [(cid, "distancia" if c.tipo == "linea" else "radio") for cid, c in boceto.curvas.items()
+             if not c.proyectada and (c.tipo == "arco" or (cid in entidades and c.tipo in ("linea", "circulo")))
+             and _en_parte(boceto, g, cid)]
+    conservar = [Cota(-i, tipo, [cid], "0") for i, (cid, tipo) in enumerate(medir, 1)]
+    valores = {**valores, **{k.id: boceto.medir_cota(k.tipo, k.entidades) for k in conservar}}
+    g = {**g, "cotas": g["cotas"] + conservar}
+    antes = _foto(boceto, g)
     for quietas in (quieta, ()) if quieta else ():
+        fp, fr = set(fijos[0]), set(fijos[1])
+        for k in quietas:
+            _fijar(boceto, k, fp, fr)
         for escala in _ESCALAS_SEMILLA if quietas else (None,):
-            prueba, valores = boceto.copia(), dict(valores_cotas or {})
-            for k in quietas:
-                prueba.agregar_restriccion("fijo", [k])
-            for cid, tipo in conservar:
-                valores[prueba.agregar_cota(tipo, [cid], "0")] = boceto.medir_cota(tipo, [cid])
-            if escala is not None and not _semilla_curvatura(prueba, entidades, escala):
+            if escala is not None and not _semilla_curvatura(boceto, entidades, escala):
                 break
-            if resolver(prueba, valores, previo=previo, menor_cambio=True).ok:
-                boceto.puntos, boceto.curvas = prueba.puntos, prueba.curvas
-                return
+            sis, x, err, _j, _rango = _resolver_parte(boceto, valores, g, None, True, (fp, fr))
+            if x is not None and err < TOLERANCIA and all(x[i] >= 0 for i in sis.idx_r.values()):
+                sis.escribir(x)
+                if not _curvas_colapsadas(boceto):
+                    return
+            _volver(boceto, antes)
 
 
 _ESCALAS_SEMILLA = (None, 1.0, 0.25, 0.05)
@@ -1455,14 +1477,15 @@ def _semilla_curvatura(b, entidades, escala):
     return True
 
 
-def acomodar_segunda(boceto, quieta, valores_cotas=None, previo=None):
+def acomodar_segunda(boceto, quieta, valores_cotas=None):
     """B-657: después de agregar Concéntrica, Punto medio o Igual con el comando: la cumple sin mover la primera figura
     elegida (`quieta`), así se mueve o cambia la segunda, como Fusion. Si la primera no puede quedar quieta, queda el
-    reparto del solver. `previo`: ver `resolver` (REN-03)."""
-    prueba = boceto.copia()
-    prueba.agregar_restriccion("fijo", [quieta])
-    if resolver(prueba, valores_cotas or {}, previo=previo, menor_cambio=True).ok:
-        boceto.puntos, boceto.curvas = prueba.puntos, prueba.curvas
+    reparto del solver. Solo resuelve la parte de `quieta`, sin copiar el boceto (FL-20); el editor lo hace dentro de
+    su única resolución con `resolver(quieta=)` (REN-11)."""
+    fijos = _fijos(boceto)
+    for g in _grupos(boceto):
+        if _en_parte(boceto, g, quieta):
+            _cumplir_con_quieta(boceto, valores_cotas or {}, g, fijos, quieta)
 
 
 def restricciones_en_conflicto(boceto, valores_cotas=None, cancelar=None):

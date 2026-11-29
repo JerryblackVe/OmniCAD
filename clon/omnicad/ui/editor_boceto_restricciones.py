@@ -8,10 +8,8 @@ from .editor_boceto_comun import (
     TIPOS_RESTRICCION,
     _registro_uso,
     _tipo_valor,
-    acomodar_tangente,
     aviso_tangencias_fuera,
     grados_de_libertad,
-    resolver,
     restriccion_quita_grados,
     separar_nombre,
     validar_valor_cota,
@@ -52,27 +50,23 @@ class LienzoRestriccionesMixin:
         if r is None:
             return False
         antes = TIPOS_RESTRICCION[r.tipo].lower()
-        if self.resultado is None or self.resultado.ok:       # BOC-53: una restricción que sobra se rechaza, como en Agregar
-            copia = self.b.copia()
-            try:
-                copia.reemplazar_restriccion(rid, tipo)
-                valores = self.valores_cotas()
-                sobra = resolver(copia, valores, previo=self.resultado).ok and not restriccion_quita_grados(copia, rid, valores)
-            except ErrorBoceto:
-                sobra = False                                # no aplica: lo dice `aplicar_cambio`
-            if sobra:
-                self.mensaje.emit(f"«{TIPOS_RESTRICCION[tipo]}» no quita ningún grado de libertad: el boceto ya la cumple "
-                                  "por otras restricciones o cotas. No se cambió.")
-                return False
+        estaba_ok = self.resultado is None or self.resultado.ok
+
         def cambiar():
             if tipo == "perpendicular":
                 self.b.girar_a_perpendicular(*r.entidades)       # B-586: sin esto el solver deformaba la spline
             self.b.reemplazar_restriccion(rid, tipo)
-            if tipo == "tangente":
-                acomodar_tangente(self.b, r.entidades, self._valores_para_diagnostico(), self.resultado)
-        # B-663: la primera queda quieta, dentro de la única resolución (REN-11)
+        # B-663: la primera queda quieta, dentro de la única resolución (REN-11); la Tangente, igual (FL-20)
         quieta = r.entidades[0] if tipo in SEGUNDA_SE_MUEVE else None
-        if not self.aplicar_cambio(cambiar, quieta=quieta):
+        tangentes = [r.entidades] if tipo == "tangente" else ()
+        if not self.aplicar_cambio(cambiar, quieta=quieta, tangentes=tangentes):
+            return False
+        # BOC-53: una restricción que sobra se rechaza, como en Agregar (FL-20: ya resuelta, sin otra copia del boceto)
+        if estaba_ok and self.resultado.ok and not restriccion_quita_grados(self.b, rid, self.valores_cotas()):
+            self._restaurar(self.historial.pop())
+            self.resolver()
+            self.mensaje.emit(f"«{TIPOS_RESTRICCION[tipo]}» no quita ningún grado de libertad: el boceto ya la cumple "
+                              "por otras restricciones o cotas. No se cambió.")
             return False
         self.mensaje.emit(f"Restricción cambiada: {antes} → {TIPOS_RESTRICCION[tipo].lower()}.")
         return True
@@ -158,11 +152,11 @@ class LienzoRestriccionesMixin:
                 elif t == "perpendicular":
                     self.b.girar_a_perpendicular(*e)           # B-586: línea–spline, como Fusion
                 self.b.agregar_restriccion(t, e)
-                if t in ("tangente", "curvatura"):
-                    acomodar_tangente(self.b, e, self._valores_para_diagnostico(), self.resultado)
-        # B-657: la primera queda quieta, dentro de la única resolución (REN-11: antes, una más y una copia del boceto)
+        # B-657: la primera queda quieta, dentro de la única resolución (REN-11: antes, una más y una copia del boceto);
+        # la Tangente y la Curvatura, igual (FL-20)
         quieta = next((e[0] for t, e in pedidos if t in SEGUNDA_SE_MUEVE), None)
-        ok = self.aplicar_cambio(agregar, quieta=quieta)
+        tangentes = [e for t, e in pedidos if t in ("tangente", "curvatura")]
+        ok = self.aplicar_cambio(agregar, quieta=quieta, tangentes=tangentes)
         if ok and tipo != "fijo" and gdl is not None and self.resultado.gdl >= gdl:    # no quitó ningún GDL: sobra
             self._restaurar(self.historial.pop())
             self.resolver()

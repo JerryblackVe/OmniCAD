@@ -300,7 +300,7 @@ def test_grados_de_libertad_y_acomodar_usan_lo_ya_resuelto(monkeypatch):
     llamadas = _contar(monkeypatch)
     b.agregar_restriccion("concentrica", [circulos[0], circulos[-1]])
     completo.agregar_restriccion("concentrica", [circulos[0], circulos[-1]])
-    solver.acomodar_segunda(b, circulos[0], v, r)
+    solver.acomodar_segunda(b, circulos[0], v)
     assert len(llamadas) == 1                                    # solo la parte nueva (las dos piezas unidas)
     solver.acomodar_segunda(completo, circulos[0], v)
     _igual(b, solver.resolver(b, v), completo, solver.resolver(completo, v))

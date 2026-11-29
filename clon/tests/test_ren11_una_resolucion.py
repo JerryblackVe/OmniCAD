@@ -94,12 +94,12 @@ def test_la_restriccion_que_deja_el_boceto_en_conflicto_se_sigue_rechazando():
 
 
 def test_cambiar_por_igual_sin_la_resolucion_de_la_copia(monkeypatch):
-    """B-663 por el menú «Cambiar por»: mismo camino. Quedan la prueba de «sobra» (BOC-53, en una copia) y la del
-    cambio; antes de REN-11 eran 3."""
+    """B-663 por el menú «Cambiar por»: mismo camino. La prueba de «sobra» (BOC-53) mira el resultado ya resuelto
+    (FL-20; antes, en una copia: 2, y antes de REN-11, 3)."""
     b, c1, c2 = _piezas(2)
     rid = b.agregar_restriccion("concentrica", [c2, c1])
     lz = _lienzo(b)
     llamadas = _contar(monkeypatch)
     assert lz.reemplazar_restriccion(rid, "igual")
-    assert len(llamadas) == 2
+    assert len(llamadas) == 1
     assert lz.resultado.ok and b.curvas[c1].radio == pytest.approx(b.curvas[c2].radio)

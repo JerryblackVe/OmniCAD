@@ -220,10 +220,10 @@ class LienzoBaseMixin:
     def valores_cotas(self):
         return {c.id: self.evaluar(c.expresion, _tipo_valor(c.tipo)) for c in self.b.cotas.values()}
 
-    def resolver(self, arrastrado=None, rapido=False, referencia=None, quieta=None):
+    def resolver(self, arrastrado=None, rapido=False, referencia=None, quieta=None, tangentes=()):
         """`rapido` (arrastrar un punto): solo se resuelve la parte de ese punto y sin recontar grados de libertad;
-        al soltar se resuelve todo (REN-03: las partes que no cambiaron reusan el resultado anterior). `referencia` y
-        `quieta`: ver `solver.resolver` (B-732, REN-11)."""
+        al soltar se resuelve todo (REN-03: las partes que no cambiaron reusan el resultado anterior). `referencia`,
+        `quieta` y `tangentes`: ver `solver.resolver` (B-732, REN-11, FL-20)."""
         try:
             self.b.evaluar_patrones(self.evaluar)
             valores = self.valores_cotas()
@@ -232,8 +232,9 @@ class LienzoBaseMixin:
             valores = {}
         previo = self.resultado if rapido or arrastrado is None else None
         t0 = time.perf_counter()
-        self.resultado = resolver(self.b, valores, arrastrado, previo, referencia=referencia, quieta=quieta)
-        ms = (time.perf_counter() - t0) * 1000
+        self.resultado = resolver(self.b, valores, arrastrado, previo, referencia=referencia, quieta=quieta,
+                                  tangentes=tangentes)
+        ms =(time.perf_counter() - t0) * 1000
         r_uso = _ru.activo
         if r_uso is not None and time.monotonic() - getattr(self, "_uso_solver", 0.0) >= 0.5:
             self._uso_solver = time.monotonic()
@@ -411,11 +412,12 @@ class LienzoBaseMixin:
         self.borrar_seleccion()
         self.update()
 
-    def aplicar_cambio(self, funcion, operacion=False, anclar=True, quieta=None):
+    def aplicar_cambio(self, funcion, operacion=False, anclar=True, quieta=None, tangentes=()):
         """Aplica una modificación. Si deja en conflicto un boceto que estaba bien, se deshace sola.
         Lo que crean las herramientas de dibujo toma el tipo de línea elegido (normal / línea central).
         Con `operacion` (empalme, chaflán, recortar…), si se perdieron restricciones o cotas se avisa
-        como Fusion. `quieta`: la figura que no se mueve al cumplir una Concéntrica, Punto medio o Igual (B-657)."""
+        como Fusion. `quieta`: la figura que no se mueve al cumplir una Concéntrica, Punto medio o Igual (B-657).
+        `tangentes`: las entidades de cada Tangente o Curvatura recién agregada (FL-20, `solver.resolver`)."""
         estaba_ok = self.resultado is None or self.resultado.ok
         foto_uso = _foto_uso(self)
         antes = set(self.b.curvas)
@@ -440,7 +442,7 @@ class LienzoBaseMixin:
                 c = self.b.curvas[cid]
                 if not c.construccion and not isinstance(c, Texto):
                     c.eje = True
-        r = self.resolver(quieta=quieta)
+        r = self.resolver(quieta=quieta, tangentes=tangentes)
         if estaba_ok and not r.ok:
             self._restaurar(self.historial.pop())
             self.resolver()
