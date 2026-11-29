@@ -4,7 +4,7 @@ Prioridad 2, **congelada** (Gerardo, 2026-11-13): render, animación, simulació
 
 Mismas columnas que las otras listas ([README](README.md)); no ordena nada: la cola es [ahora.md](ahora.md). Al resolverse, la fila se borra.
 
-Total 232: Abierto 145 · Parcial 48 · Bloqueado 32 · Sin verificar 7 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
+Total 233: Abierto 145 · Parcial 49 · Bloqueado 32 · Sin verificar 7 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
 
 ## Bugs › Abiertos y parciales
 
@@ -334,10 +334,11 @@ Abierto 7 · Parcial 1.
 
 ## Mejoras › Pendientes generales
 
-Abierto 7 · Parcial 5 · Bloqueado 3.
+Abierto 7 · Parcial 6 · Bloqueado 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| FL-2 | F2 previa barata inmediata al teclear y arrastrar | Parcial | Alta | Pasado a después el 2026-11-29: la previa barata (prisma de Extruir y Revolución) ya se ve al soltar la espera de REN-04 y la exacta la reemplaza; bajar de los 50 ms pedidos obliga a sacar esa espera, que está a propósito para que «3» no salga antes de «30». La rosca cosmética no cambia la malla: no hay qué mostrar. **Medido 29/11, minimizada, 3 corridas:** escenario a (texto de 8 perfiles · Unir · 11 cuerpos): prisma a 231–249 ms (la 1.ª tecla 13–167 ms), forma exacta a 519–975 ms; escenario b (rosca M20): 830–1196 ms, sin prisma. Ojo: `primera_previa_ms` del banco cuenta la forma exacta, no el prisma (el prisma se emite con `_previa_ok` todavía en False) | tests/test_fl2_previa_barata.py · docs/plan_fluidez.md | 2026-11-29 |
 | FL-27 | Abrir un proyecto guardado con otra versión recalcula los 292 pasos de motor_impreso (45 s): `_huella(receta, VERSION)` (io_archivos/proyecto.py:80) mezcla la versión de la app, y cualquier cambio de `VERSION` (0.1.3 → 0.3.0) invalida la caché entera. No es trabajo de más: es la garantía de que un arreglo de geometría se vea. De los 45 s, 50 pasos lentos suman 31,4 s (los 6 peores 16,7 s: pasos 221, 176, 188, 170, 172, 175) | Abierto | Baja | Pasado a después el 2026-11-29: una versión de geometría puesta a mano no gana nada (VERSION cambió 6 veces y entre una y otra hubo cientos de commits del núcleo: cada release recalcula igual) y si se olvida muestra geometría vieja; la espera ya no bloquea (REN-16 muestra lo guardado y verifica atrás). Lo único que baja los 22–25 s es acelerar booleano/_parte_afuera, medido 28/11 sin arreglo seguro. Ver B-909 | medido 2026-11-28: cache/pasos.json y receta.json de `evidencias/motor_impreso/motor_impreso.omnicad` | 2026-11-28 |
 | FL-25 | Abrir con caché (REN-16): lo verificado reemplaza el documento entero en vez de solo lo que difiera (la verificación ya no espera a la previa: motor_impreso verificado 46,4 → 38,3 s; queda lo de reemplazar; medido 28-11 con la ventana: de 46,3 s totales, reemplazar cuesta 1,1 s —re-mallar 1,09 s en el hilo de trabajo, `set_documento` 0,03 s—, sin congelar la ventana) | Parcial | Baja | Pasado a después el 2026-11-29: lo que queda ahorra ≤ 1,1 s de 46, corre en el hilo de trabajo sin congelar la ventana y reusar mallas de la previa arriesga mostrar geometría sin verificar; la espera real es FL-27 | `clon/tests/test_ren16_abrir_sin_verificar.py` | 2026-11-28 |
 | P-12b | Registrar la tarea programada de Windows para el informe mensual | Abierto | Baja | La tarea no se registra sola; el comando está en el docstring del script. | scripts/novedades.py | 2026-10-20 |
