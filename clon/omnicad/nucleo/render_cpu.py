@@ -628,7 +628,7 @@ def _mallas_por_cara(forma, deflexion, angular, rehacer=False):
     from OCP.BRep import BRep_Tool
     from .analisis import _props_nodos
     salida = []
-    for cara, tri, loc in geo._triangulaciones(forma, deflexion, angular, rehacer):
+    for original, cara, tri, loc in geo._triangulaciones_vista(forma, deflexion, angular, rehacer):
         ubicacion = cara.Location()
         local = cara
         if not ubicacion.IsIdentity():
@@ -651,7 +651,7 @@ def _mallas_por_cara(forma, deflexion, angular, rehacer=False):
             matriz = np.array([[trsf.Value(i, j) for j in range(1, 5)] for i in range(1, 4)])
             v = v @ matriz[:, :3].T + matriz[:, 3]
             n = n @ (matriz[:, :3] / trsf.ScaleFactor()).T
-        salida.append((cara, v, n))
+        salida.append((original, v, n))
     return salida
 
 

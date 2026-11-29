@@ -16,6 +16,7 @@ import math
 import os
 import random
 import time
+from functools import lru_cache
 
 import numpy as np
 from . import motor as _motor
@@ -1432,11 +1433,20 @@ def _por_malla(forma, funcion, deflexion, relativa):
     """Volumen o área sobre la malla de una COPIA (la malla de la vista no se toca). None si una cara no se malló o
     su malla quedó vacía (B-172: integrar una malla vacía o rota en GProp puede violar el acceso en TKernel y cerrar la
     app; quien llama sigue con la integración exacta)."""
-    copia = BRepBuilderAPI_Copy(forma).Shape()
+    division = _dividir_para_malla(forma)
+    if division is not None:
+        valor = _integrar_malla(division[0], funcion, deflexion, relativa, exigir_completa=True)
+        if valor is not None:
+            return valor
+    return _integrar_malla(BRepBuilderAPI_Copy(forma).Shape(), funcion, deflexion, relativa)
+
+
+def _integrar_malla(copia, funcion, deflexion, relativa, exigir_completa=False):
     BRepMesh_IncrementalMesh(copia, deflexion, relativa, 0.2, True)
     for c in caras(copia):
         malla = BRep_Tool.Triangulation_s(c, TopLoc_Location())
-        if malla is None or malla.NbTriangles() == 0 or malla.NbNodes() == 0:
+        if (malla is None or malla.NbTriangles() == 0 or malla.NbNodes() == 0
+                or (exigir_completa and _cara_incompleta(malla))):
             return None
     p = GProp_GProps()
     funcion(copia, p, False, False, True) if funcion is BRepGProp.VolumeProperties_s else funcion(copia, p, False, True)
@@ -1986,12 +1996,82 @@ def _adentro(a, b, tolerancia):
 
 
 # ---------------------------------------------------------------- teselado para el visor y exportación
+def _dividir_para_malla(forma):
+    """B-516: divide solo la copia de un tubo B-spline largo y angosto. Devuelve la copia y los tramos por cara real."""
+    from OCP.GeomAbs import GeomAbs_BSplineSurface
+
+    originales = [TopoDS.Face(c) for c in itertools.islice(_explorar(forma, TopAbs_FACE), 4)]
+    if not 1 <= len(originales) <= 3:       # un lateral circular, con o sin las dos tapas
+        return None
+    try:
+        for cara in originales:
+            sup = BRepAdaptor_Surface(cara)
+            if sup.GetType() != GeomAbs_BSplineSurface or not sup.IsUClosed() or sup.IsVClosed():
+                continue
+            bs = sup.BSpline()
+            if bs.NbVPoles() <= 4 * bs.NbUPoles():
+                continue
+            u0, u1, v0, v1 = sup.FirstUParameter(), sup.LastUParameter(), sup.FirstVParameter(), sup.LastVParameter()
+            du, dv = gp_Vec(), gp_Vec()
+            sup.D1((u0 + u1) / 2, (v0 + v1) / 2, gp_Pnt(), du, dv)
+            # Longitud aproximada en el centro del dominio: no partir bobinas cortas que ya se mallan rápido.
+            if dv.Magnitude() * (v1 - v0) > 128 * du.Magnitude() * (u1 - u0):
+                return _partir_caras_malla(forma, originales, max(50, 2 * (bs.NbVKnots() - 1)))
+    except Exception:  # noqa: BLE001 — OCP expone sus excepciones por separado; vuelve al mallado normal
+        return None
+    return None
+
+
+def _partir_caras_malla(forma, originales, tramos):
+    from OCP.ShapeUpgrade import ShapeUpgrade_ShapeDivideArea
+
+    copia = BRepBuilderAPI_Copy(forma)
+    division = ShapeUpgrade_ShapeDivideArea(copia.Shape())
+    division.SetSplittingByNumber(True)
+    division.NbParts = tramos
+    division.SetNumbersUVSplits(1, tramos)
+    if not division.Perform():
+        return None
+    resultado, contexto = division.Result(), division.GetContext()
+    if resultado.IsNull() or not es_valida(resultado):
+        return None
+    grupos = [(c, caras(contexto.Apply(copia.ModifiedShape(c)))) for c in originales]
+    if all(parches for _, parches in grupos) and sum(len(p) for _, p in grupos) == len(caras(resultado)):
+        return resultado, grupos
+    return None
+
+
+_division_vista = lru_cache(maxsize=4)(_dividir_para_malla)
+
+
+def _triangulaciones_vista(forma, deflexion, angular, rehacer=False):
+    """(cara real, tramo mallado, triangulación, ubicación): el dibujo y la selección comparten la copia."""
+    division = _division_vista(forma)
+    if division is not None:
+        copia, grupos = division
+        if rehacer:
+            BRepTools.Clean_s(copia)
+        BRepMesh_IncrementalMesh(copia, deflexion, False, angular, True)
+        salida = []
+        for original, parches in grupos:
+            for parche in parches:
+                loc = TopLoc_Location()
+                salida.append((original, parche, BRep_Tool.Triangulation_s(parche, loc), loc))
+        if all(t is not None and t.NbTriangles() and not _cara_incompleta(t) for _, _, t, _ in salida):
+            yield from salida
+            return
+    for cara, tri, loc in _triangulaciones(forma, deflexion, angular, rehacer):
+        yield cara, cara, tri, loc
+
+
 def teselar_por_cara(forma, deflexion=0.05, angular=0.3, rehacer=False):
     """[(cara, triángulos Kx3x3)]: sirve para elegir caras con el ratón (picking). OpenCascade guarda la malla en la
     forma y, si ya tiene una MÁS FINA, la reusa aunque se pida una más gruesa (cilindro: 88 triángulos pedidos, 396
     devueltos); `rehacer=True` la borra antes para que el detalle pedido se respete."""
-    return [(cara, _triangulos_cara(cara, tri, loc))
-            for cara, tri, loc in _triangulaciones(forma, deflexion, angular, rehacer)]
+    grupos = {}
+    for cara, parche, tri, loc in _triangulaciones_vista(forma, deflexion, angular, rehacer):
+        grupos.setdefault(cara, []).append(_triangulos_cara(parche, tri, loc))
+    return [(cara, partes[0] if len(partes) == 1 else np.concatenate(partes)) for cara, partes in grupos.items()]
 def teselar_por_cara_con_indices(forma, deflexion=0.05, angular=0.3, rehacer=False):
     """[(cara, triángulos Kx3x3, índices Kx3, triangulación, ubicación)] como `teselar_por_cara`, con lo que el muestreo de
     `analisis` necesita de cada cara sin volver a calcularlo (REN-06)."""

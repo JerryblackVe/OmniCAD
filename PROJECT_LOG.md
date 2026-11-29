@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · B-516b (Parcial).** Ø1000: división solo al mallar; API 29,8→3,7 s, visor auto 14,8→3,7 s. Volumen y topología intactos (`test_b516_bobina_grande.py`). Falta repetir la tanda del vaciado cónico.
 - **2026-11-29 · P-78c (Parcial).** Zurda M40x3×30 sin corte: exterior 591→351 ms, interior 789→299 ms. En cilindros torneados, 229° primero evita un corte sin correr la fase. `test_p78_rosca_un_corte.py`: 8 OK; B-308 con respaldo forzado y ruff OK.
 - **2026-11-29 · P-78b (Parcial).** La rosca interior a derechas pega una tuerca armada cara por cara (`_varilla_roscada(tuerca=)`) en vez de barrer y cortar el surco: agujero M40x3×30 0,73 → 0,28 s, mismo volumen. Test: test_p78b_agujero_m40_va_por_la_tuerca_sin_corte_helicoidal.
 - **2026-11-29 · FL-31 cierra FL-22.** GRANDE: 353 + 228 ms → 243 ms en FL-22b; 253 ms con 1450 mallas, 187 ms en ventana real. Malla reusada y BREP diferido con caídas probadas en `test_fl31_perfiles_diferidos.py`. Ruff limpio, 544 OK.
@@ -445,6 +446,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-11-29] Antes de lanzar `tests_afectados.py --correr` en el núcleo, verificá el alcance: el aviso de más de 15 grupos no corta la ejecución. · Evidencia: B-516b, 839 archivos en 47 grupos; `scripts/tests_afectados.py` continúa tras el aviso.
 - [2026-11-29] Si un banco Qt usa `processEvents()` sin `exec()`, despachá `DeferredDelete` antes de terminar el proceso; un código 0 no descarta una violación de acceso al salir. · Evidencia: B-871, `tests/test_arnes_ventana.py` y `evidencias/B-871/`.
 - [2026-11-29] Al emparejar caras OCC antes y después de recorrer un compuesto, usá `hash` e `IsEqual`, no `==` del envoltorio Python. · Evidencia: el banco FL-31 con relleno previo no recuperó ninguna malla usando `==`.
 - [2026-11-29] Al encadenar integraciones, borrar antes el log que se espera (uno viejo con «exit» larga la siguiente encima de otra) y frenar antes de tocar `bugs.md` si main avanzó. · Evidencia: FL-30 corrió junto a FL-18, falló el fast-forward y dejó sin la fila B-867; `integrar_item.sh` ahora sale con 5.
