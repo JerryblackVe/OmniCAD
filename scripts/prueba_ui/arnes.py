@@ -38,7 +38,7 @@ CAPTURAS = SALIDA / "capturas"
 CAPTURAS.mkdir(parents=True, exist_ok=True)
 
 import numpy as np  # noqa: E402
-from PySide6.QtCore import QSettings, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QSettings, Qt  # noqa: E402
 from PySide6.QtGui import QSurfaceFormat  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMenu, QMessageBox, QProgressDialog  # noqa: E402
@@ -167,6 +167,14 @@ def iniciar(doc, ancho=1900, alto=1000):
     v.visor.encuadrar()
     QTest.qWait(250)
     return app, v
+
+
+def cerrar(v):
+    """Cierra la ventana de un script que no ejecuta el bucle principal de Qt."""
+    if v.close():
+        QApplication.processEvents()
+        # Sin exec(), processEvents() no despacha los deleteLater() del boceto (B-871).
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def esperar(ms=350):

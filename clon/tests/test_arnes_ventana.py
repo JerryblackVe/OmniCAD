@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QWidget
+from shiboken6 import isValid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "prueba_ui"))
 _excepthook = sys.excepthook
@@ -50,3 +51,16 @@ def test_visible_se_muestra_normal(monkeypatch, app):
     assert not w.testAttribute(Qt.WA_ShowWithoutActivating)
     w.close()
 
+
+def test_b871_cierre_del_arnes_destruye_el_lienzo_pendiente(app):
+    from omnicad.restricciones import Boceto
+    from omnicad.ui.editor_boceto import Lienzo
+
+    ventana = QWidget()
+    lienzo = Lienzo(Boceto(), float, parent=ventana)
+    lienzo.deleteLater()  # al salir del boceto, ModoBoceto._limpiar encola este borrado
+    assert isValid(lienzo)
+
+    A.cerrar(ventana)
+
+    assert not isValid(lienzo), "el lienzo sigue vivo al terminar el banco"
