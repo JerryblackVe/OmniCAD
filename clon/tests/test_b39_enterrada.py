@@ -234,3 +234,14 @@ def test_fl3d_el_atajo_arma_un_clasificador_por_solido_y_no_uno_por_punto(monkey
     assert geo._queda_enterrada(cilindro, carcasa)
     assert len(armados) <= 4, armados              # antes: uno por vértice y por cada una de las 200 muestras
     assert not geo._queda_enterrada(geo.caja(10, 10, 10, (25, 0, 0)), carcasa)     # asoma afuera de la carcasa
+
+
+def test_fl3d_un_agujero_de_la_herramienta_adentro_del_cuerpo_descarta_sin_la_resta(monkeypatch):
+    """FL-3d: en el llavero, un agujero de la herramienta caía adentro del cuerpo (0,3 % del volumen); las muestras no lo
+    veían y la resta de confirmación costaba 1,6 s para decir que no. Una cara de la base que pasa por adentro alcanza."""
+    base = geo.booleano(geo.caja(100, 100, 10), geo.cilindro(0.5, 10, (50, 50, 0)), "cortar")
+    forma = geo.caja(90, 90, 10, (5, 5, 0))
+    llamadas = _espiar_booleana(monkeypatch)
+    assert not geo._queda_enterrada(forma, base)
+    assert llamadas == []                           # antes: una resta del kernel para confirmar que no
+    assert geo._queda_enterrada(geo.caja(20, 20, 10, (5, 5, 0)), base)     # lejos del agujero sigue acortando

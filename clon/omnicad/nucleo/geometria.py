@@ -976,12 +976,33 @@ def _cambia_el_volumen(a, b, volumenes):
     return abs(va - vb) > 0.05 * min(volumenes)
 
 
+def _cara_cruza(base, forma, holgura=1e-3):
+    """True si alguna cara de `base` pasa por el interior de `forma` (más de `holgura` adentro): entonces `forma` no
+    puede quedar entera dentro de `base`. FL-3d: el llavero tenía un agujero de la herramienta adentro del cuerpo (un
+    0,3 % del volumen) que las muestras no veían, y la resta de confirmación costaba 1,6 s para decir que no. Un punto
+    por cara (el centro de su rango UV, si cae en la cara): solo descarta, nunca confirma."""
+    from OCP.BRepClass import BRepClass_FaceClassifier
+    clasificadores = [_clasificador(s) for s in solidos(forma)]
+    for f in _explorar(base, TopAbs_FACE):
+        cara = TopoDS.Face(f)
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+        u, v = (u0 + u1) / 2, (v0 + v1) / 2
+        if BRepClass_FaceClassifier(cara, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN:
+            continue
+        p = BRepAdaptor_Surface(cara).Value(u, v)
+        for c in clasificadores:
+            c.Perform(p, holgura)          # con holgura: un contacto casi tangente (B-39) cuenta como borde, no adentro
+            if c.State() == TopAbs_IN:
+                return True
+    return False
+
+
 def _queda_enterrada(forma, base):
     """True si TODO el material de `forma` queda dentro de `base` (B-39: «herramienta enterrada»). Unir no cambiaría
     nada y lo correcto es devolver `base` tal cual, sin pasar por la fusión del kernel, cuyo contacto casi tangente
     era el que dejaba aristas libres. Filtros del más barato al más caro: superficies libres (ahí no se acorta),
     caja envolvente de `forma` contenida en la de `base` (baratas, Add_s), todos los vértices adentro de (o sobre)
-    un sólido, muestras al azar de `forma` adentro de `base` (el kernel no es confiable acá: el común de un toro
+    un sólido, ninguna cara de `base` por adentro de `forma`, muestras al azar de `forma` adentro de `base` (el kernel no es confiable acá: el común de un toro
     cruzando la pared devolvía el toro entero) y la resta `forma - base` vacía. Un resto con caras impide el atajo,
     aunque su volumen sea una fracción diminuta de la herramienta: puede ser un saliente real."""
     if not (solidos(forma) and solidos(base)):
@@ -998,6 +1019,8 @@ def _queda_enterrada(forma, base):
     for v in _explorar(forma, TopAbs_VERTEX):
         if not _adentro_de(clasificadores, BRep_Tool.Pnt_s(TopoDS.Vertex(v))):
             return False
+    if _cara_cruza(base, forma):
+        return False
     dentro = 0
     for p in _muestras_adentro(forma, 200, 2000):
         dentro += 1
