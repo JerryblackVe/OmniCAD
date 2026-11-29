@@ -64,7 +64,7 @@ def test_el_mismo_trabajador_atiende_todas_las_ediciones_y_viajan_solo_las_forma
 
     def registrar(*args):
         salida = correr(*args)
-        enviados.append(len(salida["calculo"].get("brep") or ""))
+        enviados.append(sum(len(t) for t in salida["calculo"].get("brep") or ()))
         return salida
 
     monkeypatch.setattr(aislado, "correr_json", registrar)

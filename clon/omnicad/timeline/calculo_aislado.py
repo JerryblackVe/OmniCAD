@@ -21,6 +21,9 @@ from .operaciones import BocetoResuelto, Cuerpo, EstadoModelo, OpBoceto
 _TOPE_BYTES = 512 * 1024 * 1024
 # REN-13: con tantas caras o más, la malla fina reusa la guardada de las caras que no cambiaron y le gana a la gruesa
 CARAS_MALLA_GRUESA = 64
+# B-888: formas por trozo de BREP. Leer todo el compuesto junto retenía el GIL 500 ms (sustituto de motor_impreso: 73
+# versiones del mismo cuerpo); en trozos la ventana respira entre uno y otro.
+FORMAS_POR_TROZO = 8
 _ultima_previa = None     # REN-13: (receta, operación, índice, op, estado, avisos, ms del kernel) de la última previa
 
 
@@ -109,7 +112,8 @@ def _codificar(raiz, conservar=(), transporte=True):
 
     inicio = guardar(raiz)
     grafo = {"version": 1, "raiz": inicio, "nodos": nodos,
-             "brep": intercambio.brep_a_texto(geo.compuesto(formas), 1) if formas else None}
+             "brep": [intercambio.brep_a_texto(geo.compuesto(formas[i:i + FORMAS_POR_TROZO]), 1)
+                      for i in range(0, len(formas), FORMAS_POR_TROZO)]}
     if enviadas is not None:
         for estado in conservar:
             for o in (*(c.forma for c in estado.cuerpos.values()), *estado.bocetos.values(), *estado.planos.values()):
@@ -129,8 +133,10 @@ def _decodificar(grafo):
     clases, nodos, hechos, pendientes = _clases(), grafo["nodos"], {}, set()
     if len(nodos) > 1_000_000:
         raise ValueError("El resultado del cálculo tiene demasiados objetos.")
-    formas = ([intercambio.convertir_forma(f) for f in consultas.hijos_compuesto(intercambio.forma_de_texto(grafo["brep"]))]
-              if grafo.get("brep") else [])
+    formas = []
+    for texto in grafo.get("brep") or ():
+        formas += [intercambio.convertir_forma(f) for f in consultas.hijos_compuesto(intercambio.forma_de_texto(texto))]
+        time.sleep(0.001)       # B-888: suelta el GIL entre trozos; cada lectura de OCC lo retiene entera
     vigentes = {}
 
     def leer(v):
