@@ -774,6 +774,12 @@ class OpPlano(Operacion):
         estado.planos[self.id] = base.desplazado(ctx.evaluar(self.p["distancia"]), self.nombre)
 
 
+# FL-22: id del paso → su última resolución; el solver reusa solo las partes cuya firma (posiciones, restricciones
+# y valores) es idéntica, así que un id repetido entre documentos no da un resultado equivocado.
+# shortcut: no se vacía al cerrar un documento; lo acota la cantidad de ids distintos, vaciarlo si pesa en memoria.
+_SOLVER_PREVIO = {}
+
+
 class OpBoceto(Operacion):
     """Crear boceto de Fusion: curvas 2D con restricciones y cotas sobre un plano de origen, una cara plana o
     un plano de construcción. Sus perfiles cerrados alimentan Extruir, Revolución y los demás. Sobre una cara
@@ -1024,7 +1030,8 @@ class OpBoceto(Operacion):
                 validar_valor_cota(c.tipo, valores[c.id])
             except ErrorBoceto as e:                   # aviso y no error: los proyectos viejos abren igual
                 ctx.aviso(f"{self.nombre}: {e}")
-        res = resolver(boceto, valores)
+        # FL-22: con la resolución anterior de este paso, el solver reusa las partes que no cambiaron (REN-03)
+        res = _SOLVER_PREVIO[self.id] = resolver(boceto, valores, previo=_SOLVER_PREVIO.get(self.id))
         if not res.ok:
             ctx.aviso(res.descripcion())
         perfiles = detectar_boceto(boceto, plano)
