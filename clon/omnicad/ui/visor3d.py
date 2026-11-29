@@ -397,8 +397,25 @@ def _muestrear_basico(prim, pasos_circulo=72):
     return [(cu + r * math.cos(a), cv + r * math.sin(a)) for a in np.linspace(a0, a1, n + 1)]
 
 
+_MUESTRAS = {}           # B-891: primitiva → sus puntos; Terminar boceto ya no vuelve a muestrear 1360 splines (2 × 170 ms)
+MUESTRAS_TOPE = 5_000          # una spline son ~240 puntos (~27 KB): 5000 curvas ≈ 135 MB como mucho
+
+
 def muestrear_primitiva(prim):
     """Puntos (u, v) de cualquier primitiva de `Boceto.geometria()` (las nuevas las muestrea el boceto)."""
+    try:
+        return _MUESTRAS[prim]
+    except KeyError:
+        pass
+    except TypeError:                   # vía rápida: una primitiva que no se puede usar de clave, el camino de siempre
+        return _muestrear(prim)
+    if len(_MUESTRAS) >= MUESTRAS_TOPE:
+        _MUESTRAS.clear()
+    uv = _MUESTRAS[prim] = tuple(_muestrear(prim))
+    return uv
+
+
+def _muestrear(prim):
     from ..restricciones import boceto as mod_boceto
     funcion = getattr(mod_boceto, "puntos_primitiva", None)
     return funcion(prim) if funcion is not None else _muestrear_basico(prim)
