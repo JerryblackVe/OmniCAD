@@ -108,7 +108,7 @@ un resultado numérico (volumen, área, caja envolvente) y `geo.es_valida(forma)
 **Definición de terminado** (de la sesión; la suite completa y la humo corren cada noche, aunque se toque la UI):
 ruff limpio y `tests_afectados.py --correr` verde,
 entrada nueva en `PROJECT_LOG.md`, `docs/seguimiento/` al día (lo resuelto, borrado; lo nuevo, agregado) y lección
-anotada si hubo un error verificable. Sin archivos sueltos: nada de informes, capturas o temporales en la raíz. Si tocaste UI: lista de control de `docs/protocolo_ux.md` pegada con evidencia.
+anotada si hubo un error verificable. Sin archivos sueltos: nada de informes, capturas o temporales en la raíz. Si tocaste UI: lista de control de `docs/protocolo_ux.md` pegada con evidencia. Ningún comando deja la ventana sin responder más que `UMBRALES["bloqueo_ui_ms"]` de `registro_uso/detector.py`, y `tests/test_fluidez.py` queda verde (F11).
 
 ## Receta A: agregar una operación al timeline
 Modelo: `OpFijacion` en `clon/omnicad/timeline/ops_fijacion.py`; base `Operacion` en `timeline/operaciones.py`.
