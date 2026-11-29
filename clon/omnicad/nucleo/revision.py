@@ -409,7 +409,7 @@ def _revisar_brep(forma, autointersecciones, tolerancia_maxima, max_problemas, p
     vertices = _unicas(forma, TopAbs_VERTEX)
     topo = _topologia(forma)
     try:
-        valido, fallo = geo.es_valida(forma), None
+        valido, fallo = geo._brepcheck_estable(forma), None  # B-903: revisar corre el chequeo completo, sin la caché de es_valida
     except Exception as e:  # noqa: BLE001 — B-323: ni el reintento en serie pudo; el informe sigue, cara por cara
         valido, fallo = False, e
     # Cada tipo de problema se arma (con su ubicación) hasta `max_problemas` veces: los demás no entrarían en la

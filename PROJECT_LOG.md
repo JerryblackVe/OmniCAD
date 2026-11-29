@@ -1,5 +1,6 @@
 ## Registro
 - **2026-11-28 · B-900.** Suprimir, mover, rodar el marcador y pegar desde el timeline calculan aparte (`_cambio_aparte`); `pegar` repone el contador si se difiere; ▶ espera cada paso. 1360 splines: hueco máx 96–236 → 36–107 ms. Test `test_b900_timeline_aparte.py`.
+- **2026-11-28 · B-903.** `revision._revisar_brep` llama `geo._brepcheck_estable` (BRepCheck completo, sin la caché de `es_valida` de REN-15); test_revision b323/b355 verdes con -W error, rojos sin el arreglo.
 - **2026-11-28 · B-885 booleanas.** `_cara_reducida` toma como viejo solo un contorno de UNA entrada del exterior; las aristas intactas de la unificación llevan su entrada; 3 tests en test_ren15 (fallan sin el arreglo). 705 OK en 45 archivos (VPS, -W error); B-903 anotado.
 - **2026-11-28 · B-886 validación.** La caché de cuerpos válidos de REN-15 (`geometria._huella`) guarda una huella de todas las tolerancias en la misma pasada que la bandera Checked; test_b886 (falla sin el arreglo). 800 OK en 49 archivos (VPS); con caché, 841 agujeros 97–110 → 79 ms.
 - **2026-11-28 · B-902.** Guardar como malla (`ventana.exportar_malla`) tesela y escribe en un hilo (`_malla_guardada`, `_al_guardar_malla`); hueco máx de la ventana 2765 → 344 ms con 6 esferas finas. Cubre `test_b902_guardar_malla_aparte.py` (falla sin el arreglo). Ruff y tests en verde con -W error.
