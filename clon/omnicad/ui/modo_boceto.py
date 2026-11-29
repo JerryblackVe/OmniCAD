@@ -1408,6 +1408,7 @@ class ModoBoceto(QObject):
         area.reubicar()
         self.lienzo.setFocus()
         self.herramienta("seleccionar")
+        self._t_perfiles.start(60)      # FL-21: el primer relleno sin la espera que dejó el arrastre del boceto anterior
         self._cambio()
         if self.lienzo.perdidas:
             v.mensaje(f"El boceto tiene {len(self.lienzo.perdidas)} proyección(es) perdida(s): Administrar "
