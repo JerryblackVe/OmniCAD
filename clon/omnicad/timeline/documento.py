@@ -119,9 +119,14 @@ def _receta(op):
 
 
 def _barata(d):
-    """FL-5: el paso (en forma de receta) no necesita el ensayo aparte: una primitiva como cuerpo nuevo o un paso suprimido."""
-    return isinstance(d, dict) and (d.get("suprimida") is True or d.get("tipo") == "primitiva"
-                                    and isinstance(d.get("params"), dict) and d["params"].get("operacion") == "nuevo")
+    """FL-5: el paso (en forma de receta) no necesita el ensayo aparte: una primitiva como cuerpo nuevo, mover cuerpos
+    enteros (solo una matriz, sin booleanas: 25 ms en la ventana contra 185 ms ida y vuelta en motor_impreso) o un paso
+    suprimido."""
+    p = d.get("params") if isinstance(d, dict) else None
+    return isinstance(d, dict) and (d.get("suprimida") is True or isinstance(p, dict) and (
+        d.get("tipo") == "primitiva" and p.get("operacion") == "nuevo"
+        or d.get("tipo") == "mover" and bool(p.get("cuerpos"))
+        and not any(p.get(k) for k in ("componentes", "caras", "bocetos", "curvas_boceto"))))
 
 
 def _migrar(d):
@@ -1077,7 +1082,7 @@ class Documento:
                      >= aislado.UMBRAL_COSTO_AISLAR_S))
 
     def _solo_primitivas(self, desde):
-        """FL-5: lo que `recalcular` calcularía desde `desde` son solo primitivas como cuerpo nuevo, o nada (deshacer lo
+        """FL-5: lo que `recalcular` calcularía desde `desde` son solo pasos baratos (`_barata`), o nada (deshacer lo
         último): va en la ventana aunque el documento sea grande. Sin booleanas no hay caída nativa que aislar, y el
         ensayo aparte llevaba cada caja de 2 ms a 50-200 ms con 100-300 pasos (300 cajas: 58 s).
         shortcut: el trabajador se pone al día en el próximo paso que se le manda (la primera unión tras 140 cajas, 1,5 s);

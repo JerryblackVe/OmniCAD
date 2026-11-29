@@ -45,3 +45,26 @@ def test_fl5_cajas_en_la_ventana_y_union_aparte_sobre_cuerpo_ya_modificado(apart
     assert aparte == ["prevuelo_cambio", "prevuelo_cambio", "recalcular_documento"]
     assert _volumenes(s) == [125.0, 125.0, 161.0, 161.0]
     assert all(geo.es_valida(c.forma) for c in s.doc.estado_final.cuerpos.values())
+
+
+def _caja_x(s, cid):
+    return round(geo.caja_envolvente(s.doc.estado_final.cuerpos[cid].forma)[0][0], 6)
+
+
+def test_fl5_mover_cuerpos_en_la_ventana_sobre_cuerpo_ya_modificado_y_el_hijo_se_pone_al_dia(aparte):
+    s = api.Sesion()
+    for k in range(3):
+        _llamar(s, "create_box", length=5, width=5, height=5, x=10 * k)
+    _llamar(s, "create_box", length=3, width=3, height=9, operation="join")       # el primer cuerpo ya modificado
+    cid = next(iter(s.doc.estado_final.cuerpos))
+    x0, unido = _caja_x(s, cid), _volumenes(s)
+    assert aparte == ["prevuelo_cambio"]
+    _llamar(s, "move_body", body=cid, translate=[7, 0, 0])                         # barata: solo una matriz
+    _llamar(s, "undo")
+    _llamar(s, "redo")
+    assert aparte == ["prevuelo_cambio"]                                           # antes: 3 idas al proceso aparte
+    assert _caja_x(s, cid) == x0 + 7 and _volumenes(s) == unido
+    _llamar(s, "create_box", length=3, width=3, height=9, x=17, operation="join")  # booleana con el hijo atrasado
+    assert aparte == ["prevuelo_cambio", "prevuelo_cambio"]
+    assert _caja_x(s, cid) == x0 + 7 and _volumenes(s) == [125.0, 161.0, 191.0]   # la unión toma la última caja: 125 + 81 - 15
+    assert all(geo.es_valida(c.forma) for c in s.doc.estado_final.cuerpos.values())
