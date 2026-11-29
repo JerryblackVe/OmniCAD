@@ -69,7 +69,7 @@ LARGO_DIMINUTO = 1e-4         # mm: aristas más cortas (restos de booleanas o d
 _AREA_DEGENERADA = 1e-12      # fracción de diagonal² por debajo de la cual una cara es degenerada (área ~0)
 PLAZO_AUTOINTERSECCION = 10.0  # s por cuerpo para buscar autointersecciones en un proceso aparte (formas libres)
 PRESUPUESTO_AUTOINTERSECCION = 30.0  # s en total para varios cuerpos seguidos (quien itera arma `hasta`)
-_AGOTADAS = {}                # hash(forma) → (forma, tope, instante) de las formas libres que ya pasaron el tope de autointersecciones
+_AGOTADAS = {}                # (hash(forma), partir) → (forma, tope, instante) de los análisis que agotaron el plazo
 _MAX_AGOTADAS = 16
 VENCE_AGOTADA = 300.0         # s: pasado este tiempo se vuelve a intentar (el tope pudo agotarse por una PC cargada)
 MAX_PROBLEMAS = 200           # problemas que se devuelven con su ubicación (los conteos son siempre completos)
@@ -309,13 +309,28 @@ def _punto_comun(formas):
     return _punto_en(formas[0]) if formas else None
 
 
-def _autointersecciones(forma, limite):
-    """(cantidad, problemas, completo) del análisis de autointersección de BOPAlgo_ArgumentAnalyzer (el que usa
-    FreeCAD en Check Geometry › «Run BOP check»)."""
+def _analizador_autointersecciones(forma):
     analizador = BOPAlgo_ArgumentAnalyzer()
     analizador.SetShape1(forma)
     analizador.SelfInterMode = True
     analizador.Perform()
+    return analizador
+
+
+def _autointersecciones(forma, limite, *, partir=False):
+    """(cantidad, problemas, completo) del análisis de autointersección de BOPAlgo_ArgumentAnalyzer (el que usa
+    FreeCAD en Check Geometry › «Run BOP check»)."""
+    if partir:
+        division = geo._dividir_para_malla(forma)
+        if division is not None:
+            try:
+                # P-210: probar el mismo BOP sobre el lateral subdividido. Si hay un hallazgo o fallo, contar y
+                # ubicar en el original: las costuras agregadas no son entidades del cuerpo que se revisa.
+                if not _analizador_autointersecciones(division[0]).HasFaulty():
+                    return 0, [], True
+            except Exception:  # noqa: BLE001 — si el análisis de la copia falla, se usa el original
+                pass
+    analizador = _analizador_autointersecciones(forma)
     if not analizador.HasFaulty():
         return 0, [], True
     cantidad, problemas, completo = 0, [], True
@@ -362,7 +377,7 @@ def _pocos_polos(forma):
     return True
 
 
-def _autointersecciones_seguras(forma, limite, plazo):
+def _autointersecciones_seguras(forma, limite, plazo, *, partir=False):
     """Igual que `_autointersecciones`, pero las formas con caras libres (B-spline: roscas modeladas, solevados) van a
     un proceso aparte con tope de `plazo` segundos: ahí el análisis puede no terminar nunca y congelaba la ventana
     (T-01 de la prueba de tortura). Si pasa el tope no hay conteo (None) y queda un aviso. La misma forma que ya pasó
@@ -378,17 +393,18 @@ def _autointersecciones_seguras(forma, limite, plazo):
             return _autointersecciones(forma, limite)
         except Exception:  # noqa: BLE001 — vía rápida: si falla, el camino de siempre
             pass
-    previo = _AGOTADAS.get(hash(forma))
+    clave = hash(forma), partir
+    previo = _AGOTADAS.get(clave)
     if previo is not None and time.monotonic() - previo[2] > VENCE_AGOTADA:
         previo = None
     try:
         if previo is not None and previo[0].IsSame(forma) and plazo <= previo[1]:
             raise aislado.TiempoAgotado(f"ya pasó de {previo[1]:.3g} s en una revisión anterior de este cuerpo"
                                         .replace(".", ","))
-        cantidad, problemas, completo = aislado.correr("autointersecciones", forma, plazo, limite=limite)
+        cantidad, problemas, completo = aislado.correr("autointersecciones", forma, plazo, limite=limite, partir=partir)
     except aislado.TareaAislada as e:
         if isinstance(e, aislado.TiempoAgotado) and plazo > 0 and (previo is None or plazo > previo[1]):
-            _AGOTADAS[hash(forma)] = (forma, plazo, time.monotonic())       # guarda la forma: su dirección no se reutiliza mientras esté
+            _AGOTADAS[clave] = (forma, plazo, time.monotonic())       # guarda la forma: su dirección no se reutiliza mientras esté
             while len(_AGOTADAS) > _MAX_AGOTADAS:
                 del _AGOTADAS[next(iter(_AGOTADAS))]
         aviso = _problema("autointerseccion_omitida", "aviso", f"No se revisaron las autointersecciones: {e}. "
@@ -428,7 +444,8 @@ def _revisar_brep(forma, autointersecciones, tolerancia_maxima, max_problemas, p
     n_auto, completo = None, True
     if autointersecciones:
         try:
-            n_auto, extra, completo = _autointersecciones_seguras(forma, max_problemas, plazo)
+            partir = valido and topo["cerrado"] and forma.ShapeType() == TopAbs_SOLID and len(caras) == 3
+            n_auto, extra, completo = _autointersecciones_seguras(forma, max_problemas, plazo, partir=partir)
             problemas += extra
         except Exception:  # noqa: BLE001 — el análisis booleano puede fallar en formas muy rotas
             n_auto, completo = None, False

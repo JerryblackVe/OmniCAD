@@ -133,9 +133,9 @@ class Cancelado(TareaAislada):
 
 
 # ---------------------------------------------------------------- lo que corre el hijo
-def _autointersecciones(forma, limite):
+def _autointersecciones(forma, limite, partir=False):
     from . import revision
-    return revision._autointersecciones(forma, limite)
+    return revision._autointersecciones(forma, limite, partir=partir)
 
 
 def _proyeccion_exacta(forma, e, x, deflexion):

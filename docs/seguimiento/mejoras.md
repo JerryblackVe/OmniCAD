@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 18 · Parcial 9 · Sin verificar 2.
+Abierto 17 · Parcial 9 · Sin verificar 2.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
@@ -42,7 +42,6 @@ Abierto 18 · Parcial 9 · Sin verificar 2.
 | P-31-lic | Respetar licencias AGPL-3.0 (PartMode, QymCAD, Chili3D): solo ideas, nunca código | Sin verificar | Media | Regla de proceso, no tarea; no se puede comprobar contra el código. | PROJECT_LOG.md:117 | 2026-10-20 |
 | P-157 | Reorganizar Preferencias como Fusion: cada opción en su página, visual, poco texto, nada cortado a 1024×700, grisados con su motivo (Gerardo, 2026-11-15) | Abierto | Alta | Ver la ficha «P-157» en Detalle; junta P-152, CF-7, CF-8, NOV-tip-2/3/4 y P-2d | Gerardo, `evidencias/reportes_pc/2026-11-15_gerardo_preferencias/` | 2026-11-15 |
 | P-158 | Mensajes de los paneles cortos y gráficos en toda la app (Gerardo, 2026-11-15): 1 renglón con ícono, el tope a la vista en el asa y el campo y la previa en rojo, sin consejos largos; auditoría de todos los mensajes y test de largo | Parcial | Alta | Hecho en Bocetos, Sólido y Superficie: auditoría, test con tope y 157 mensajes acortados (55 + 102), el Empalme incluido. Bocetos y Sólido ya están en 0 (P-158d y P-158f; el test lo comprueba). Quedan Malla, Chapa, Ensamblar, Inspeccionar y el resto, el «?» con el detalle y el tope rojo en el asa | Gerardo, `clon/tests/test_p158_mensajes_cortos.py`, `docs/auditoria_mensajes_paneles.md` | 2026-11-15 |
-| P-210 | Velocidad › La revisión de autointersecciones de una bobina larga se pasa el tope: con `create_coil` Ø200 × altura 200 a 30° (5 vueltas) `check_geometry` tarda 12,0 s con autointersecciones y 2,1 s sin ellas (el análisis de BOP no termina en `PLAZO_AUTOINTERSECCION` = 10 s) | Abierto | Baja | Ver si el análisis puede usar la copia partida que ya hace la malla (B-516b) o un tope menor para caras B-spline largas | `clon/omnicad/nucleo/revision.py` (`_autointersecciones_seguras`); B-516 (2026-11-29) | 2026-11-29 |
 
 ## Hallazgos de pruebas de uso
 

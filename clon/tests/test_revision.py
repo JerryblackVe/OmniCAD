@@ -99,6 +99,15 @@ def test_autointerseccion_de_dos_solidos_superpuestos():
     assert rv.revisar(forma, autointersecciones=False)["autointersecciones"] is None
 
 
+def test_p210_un_hallazgo_en_la_copia_se_diagnostica_en_el_original(monkeypatch):
+    forma = geo.compuesto([caja(), geo.trasladar(caja(), (5, 5, 5))])
+    copia = geo.trasladar(forma, (100, 0, 0))
+    monkeypatch.setattr(geo, "_dividir_para_malla", lambda _: (copia, []))
+    esperado = rv._autointersecciones(forma, 5)
+    assert esperado[0] > 0 and rv._autointersecciones(copia, 5) != esperado
+    assert rv._autointersecciones(forma, 5, partir=True) == esperado
+
+
 def test_cara_que_se_cruza_explica_por_que_es_invalida():
     pol = BRepBuilderAPI_MakePolygon(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 0), gp_Pnt(10, 0, 0), gp_Pnt(0, 10, 0), True).Wire()
     cara = BRepBuilderAPI_MakeFace(pol, True).Face()

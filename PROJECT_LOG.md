@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · P-210.** `check_geometry` Ø200×200 a 30° baja de 11,96 a 4,51 s en frío con la copia B-516b. Cero cruces e informe idéntico al BOP original completado con plazo ampliado (13,31 s). `test_api_revision.py`, `test_revision.py`; 141 pruebas OK, ruff limpio.
 - **2026-11-29 · B-842 (no se reproduce).** El test nombrado y sus 14 casos pasaron en 3 corridas (1/14/14, también con 2 trabajadores); sin cambio de código. La fila queda Parcial: falta solo la prueba manual de la ventana.
 - **2026-11-29 · B-516b (Parcial).** Ø1000: división solo al mallar; API 29,8→3,7 s, visor auto 14,8→3,7 s. Volumen y topología intactos (`test_b516_bobina_grande.py`). Falta repetir la tanda del vaciado cónico.
 - **2026-11-29 · B-675 cerrado (OpenCode MiniMax).** Perfil cóncavo de 21 lados a −25° (galería 115524): la inclinación se arma por loft con el perfil desfasado sin esquinas planas; si el desfase parte o cierra el perfil, ErrorGeometria clara. test_b675 4 casos; 95 passed.
@@ -448,6 +449,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-11-29] Al acelerar un BOP que agota el plazo, compará el informe completo con el original bajo un tope ampliado; el aviso de plazo no era un diagnóstico. · Evidencia: P-210, los dos informes completos dieron cero cruces y fueron idénticos.
 - [2026-11-29] Antes de lanzar `tests_afectados.py --correr` en el núcleo, verificá el alcance: el aviso de más de 15 grupos no corta la ejecución. · Evidencia: B-516b, 839 archivos en 47 grupos; `scripts/tests_afectados.py` continúa tras el aviso.
 - [2026-11-29] Si un banco Qt usa `processEvents()` sin `exec()`, despachá `DeferredDelete` antes de terminar el proceso; un código 0 no descarta una violación de acceso al salir. · Evidencia: B-871, `tests/test_arnes_ventana.py` y `evidencias/B-871/`.
 - [2026-11-29] Al emparejar caras OCC antes y después de recorrer un compuesto, usá `hash` e `IsEqual`, no `==` del envoltorio Python. · Evidencia: el banco FL-31 con relleno previo no recuperó ninguna malla usando `==`.

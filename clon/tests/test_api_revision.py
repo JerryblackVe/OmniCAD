@@ -60,6 +60,15 @@ def test_check_geometry_del_ejemplo_todo_bien():
     json.dumps(r)
 
 
+def test_p210_check_geometry_completa_la_revision_de_la_bobina():
+    s = api.Sesion()
+    (cuerpo,) = llamar(s, "create_coil", diameter=200, height=200, angle=30)["bodies_created"]
+    (b,) = llamar(s, "check_geometry", body=cuerpo["id"])["bodies"]
+    assert b["self_intersections"] == 0 and b["issues"] == []
+    assert b["valid"] and b["closed"] and (b["faces"], b["edges"], b["vertices"]) == (3, 3, 2)
+    assert b["volume"] == pytest.approx(34973.096)
+
+
 def test_check_geometry_cuerpo_roto(rota):
     r = llamar(rota, "check_geometry", body="Rota", max_issues=5)
     (b,) = r["bodies"]
