@@ -629,6 +629,7 @@ def test_rosca_en_varios_agujeros_iguales_reusa_el_surco(monkeypatch):
     llamadas = []
     original = sc._barrido_helicoidal
     monkeypatch.setattr(sc, "_barrido_helicoidal", lambda *a: llamadas.append(1) or original(*a))
+    monkeypatch.setattr(sc, "_rosca_directa", lambda *a: None)     # P-78b: el agujero ya no barre; se prueba el corte
     dat = sc.datos_rosca("M3x0.5")
     d, d1 = dat["diametro"], dat["diametro_menor"]
     placa = g.caja(40, 40, 12, (-20, -20, 0))

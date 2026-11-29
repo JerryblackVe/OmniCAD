@@ -662,10 +662,11 @@ def caras_sobre_cilindro(cuerpo, cara, tol=1e-6):
     TopExp.MapShapesAndAncestors_s(cuerpo, TopAbs_EDGE, TopAbs_FACE, vecinas)
     radio = lambda p: float(np.linalg.norm(np.cross(_xyz(p) - o, z)))  # noqa: E731
 
-    def es_fondo(c, cil):     # B-461: el fondo de la varilla directa (solo exterior) es un cilindro; sus flancos suben
-        r = cil.Radius()      # a la cresta. En un agujero la normal mira al eje y las crestas son las de adentro.
-        return cil.Direct() == (c.Orientation() == TopAbs_FORWARD) and any(BRepAdaptor_Surface(TopoDS.Face(f)).GetType() == GeomAbs_BSplineSurface
-                   and any(radio(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) > r + tol for v in geo._explorar(f, TopAbs_VERTEX))
+    def es_fondo(c, cil):     # B-461: el fondo de la varilla directa es un cilindro y sus flancos van del lado de su
+        r = cil.Radius()      # normal (P-78b: en la tuerca, la normal mira al eje); los de la cresta, del otro.
+        lado = 1.0 if cil.Direct() == (c.Orientation() == TopAbs_FORWARD) else -1.0
+        return any(BRepAdaptor_Surface(TopoDS.Face(f)).GetType() == GeomAbs_BSplineSurface
+                   and any(lado * (radio(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) - r) > tol for v in geo._explorar(f, TopAbs_VERTEX))
                    for e in _aristas_de(c) for f in geo.lista_occ(vecinas.FindFromKey(e)))
 
     salida = []
@@ -754,8 +755,9 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
                               geo.cilindro(r_a, zmax - zmin, base=base, eje=tuple(z)), "cortar")
         cuerpo = geo.booleano(cuerpo, anillo, "unir")
 
-    if not info["interna"] and mano == "derecha":
-        directa = _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, (zmin, zmax) if tabla else None)
+    if mano == "derecha":     # P-78b: también la interior (agujero M40x3×30: 0,73 → 0,28 s)
+        directa = _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, (zmin, zmax) if tabla else None,
+                                 info["interna"])
         if directa is not None:
             return directa
 
@@ -869,17 +871,19 @@ def _cortar_helicoidal(cuerpo, herramienta, origen, eje, *, giros=_GIROS_CORTE, 
     raise geo.ErrorGeometria("⚠ El kernel no pudo cortar la rosca.")
 
 
-def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno):
+def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno, interna=False):
     """B-461: rosca exterior a derechas sin booleana helicoidal: tornea la cresta si hace falta (un anillo), saca del
     cuerpo el tramo cilíndrico y pega en su lugar la varilla roscada armada cara por cara (`_varilla_roscada`; M10×30:
-    2,1 → 0,4 s). None si el resultado no es válido o no da el volumen exacto: `rosca` sigue con el corte de siempre."""
+    2,1 → 0,4 s). P-78b, `interna`: en un agujero saca un tubo alrededor y pega una tuerca armada igual (si el tubo no
+    está lleno de material, None). None si el resultado no es válido o no da el volumen exacto: `rosca` sigue con el
+    corte de siempre."""
     from OCP.BOPAlgo import BOPAlgo_GlueShift
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
     if largo / datos["paso"] > 100:     # tamaño extremo (M0.3 en 10 mm: 125 vueltas): el corte da su mensaje (B-299)
         return None
     try:
         paso = datos["paso"]
-        r_in, w_in, r_out, w_out, r_torno, torno = _surco_rosca(o, z, datos["diametro"], paso, z0, largo, False,
+        r_in, w_in, r_out, w_out, r_torno, torno = _surco_rosca(o, z, datos["diametro"], paso, z0, largo, interna,
                                                                 "derecha", radio, tramo_torno=tramo_torno,
                                                                 solo_trapecio=True, **perfil)
         if torno is not None:     # la cresta se tornea en toda la cara, como en el corte de siempre
@@ -887,10 +891,17 @@ def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno):
         x = _perpendicular(z) * (-1.0 if _fase_rosca(z) else 1.0)     # la misma fase que el surco (B-79)
         lugar = gp_Trsf()
         lugar.SetDisplacement(gp_Ax3(), gp_Ax3(_pnt(o + z * z0), _gdir(z), _gdir(x)))
-        cilindro = geo.cilindro(radio, largo, base=tuple(o + z * z0), eje=tuple(z))
+        tuerca = r_out + paso / 2 if interna else 0.0     # el tubo que se cambia por la tuerca
+        cilindro = geo.cilindro(tuerca or radio, largo, base=tuple(o + z * z0), eje=tuple(z))
         vacio = geo.booleano(cilindro, cuerpo, "cortar")     # B-547: el hueco de un cuello vaciado no se rellena
-        hueco = _radio_hueco(vacio, o + z * z0, z, largo, r_in)     # un tubo: la varilla ya sale hueca
-        varilla = _varilla_roscada(radio, largo, paso, r_in, w_in, r_out, w_out, hueco).Moved(TopLoc_Location(lugar))
+        if interna:     # lo único que puede faltar es el agujero mismo
+            if abs(geo.volumen(vacio) - math.pi * radio ** 2 * largo) > 1e-6 * geo.volumen(cilindro):
+                return None
+            hueco, vacio = 0.0, None
+        else:
+            hueco = _radio_hueco(vacio, o + z * z0, z, largo, r_in)     # un tubo: la varilla ya sale hueca
+        varilla = _varilla_roscada(radio, largo, paso, r_in, w_in, r_out, w_out, hueco,
+                                   tuerca).Moved(TopLoc_Location(lugar))
         if hueco:
             vacio = None
         resto = geo.booleano(cuerpo, cilindro, "cortar")
@@ -914,8 +925,8 @@ def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno):
             if not corte.IsDone():
                 return None
             hecho = corte.Shape()
-        base, surco = geo.volumen_exacto(cuerpo, _EPS_ROSCA), _volumen_surco(r_in, radio, r_in, w_in, r_out, w_out,
-                                                                              largo, paso)
+        base = geo.volumen_exacto(cuerpo, _EPS_ROSCA)
+        surco = _volumen_surco(*((radio, r_out) if interna else (r_in, radio)), r_in, w_in, r_out, w_out, largo, paso)
         if (len(geo.solidos(hecho)) == len(geo.solidos(cuerpo)) and geo.es_valida(hecho)
                 and abs(geo.volumen_exacto(hecho, _EPS_ROSCA) - (base - surco)) <= 1e-3 * surco + 1e-6 * base):
             return hecho
@@ -941,7 +952,7 @@ def _radio_hueco(vacio, base, eje, largo, r_in):
 _MUESTRAS_HELICE = 128     # por vuelta: con 48 quedaban huecos de 2e-5 mm entre caras y la tapa no cerraba
 
 
-def _varilla_roscada(R, largo, paso, r_in, w_in, r_out, w_out, hueco=0.0):
+def _varilla_roscada(R, largo, paso, r_in, w_in, r_out, w_out, hueco=0.0, tuerca=0.0):
     """Varilla de radio R y largo `largo` sobre +Z (desde z = 0) con el surco exterior a derechas de `_barrer_surco`
     (trapecio (r_in, w_in)–(r_out, w_out) centrado en z = −P/2 sobre +X), armada cara por cara: fondo y cresta en
     cilindros exactos, flancos reglados entre dos hélices B-spline con el mismo parámetro y tapas planas. Los
@@ -949,12 +960,14 @@ def _varilla_roscada(R, largo, paso, r_in, w_in, r_out, w_out, hueco=0.0):
     GProp); los flancos, de a 1,5–3 vueltas por superficie: uno de 20 vueltas en una sola B-spline (2560 polos) hacía
     lenta cada booleana posterior (un agujero en M10×30: 7 s), uno de 1 vuelta no lo reconoce `_es_filete` y uno de 4 hace
     fallar a `BRepClass3d_SolidClassifier` (un rayo lo cruza varias veces: B-531). `hueco` > 0: un tubo, con un hueco
-    coaxial de ese radio (B-547: el cuello vaciado de una botella), sin booleana."""
+    coaxial de ese radio (B-547: el cuello vaciado de una botella), sin booleana. `tuerca` > 0 (P-78b): al revés, un
+    tubo de ese radio exterior con el agujero de radio R roscado por dentro (el surco interior, centrado en z = −P, con
+    el fondo en r_out)."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
     from OCP.GeomFill import GeomFill
     from OCP.OCP.collections import HArray1_double
     from OCP.ShapeFix import ShapeFix_ShapeTolerance
-    k, zc = paso / (2 * math.pi), -paso / 2
+    k, zc, fondo = paso / (2 * math.pi), -paso if tuerca else -paso / 2, r_out if tuerca else r_in
     ancho = lambda rho: w_in + (w_out - w_in) * (rho - r_in) / (r_out - r_in)  # noqa: E731
     ejes = gp_Ax3(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0), gp_Dir(1.0, 0.0, 0.0))
 
@@ -1005,14 +1018,14 @@ def _varilla_roscada(R, largo, paso, r_in, w_in, r_out, w_out, hueco=0.0):
         return salida
 
     caras = []
-    for rho, b1, b2 in ((r_in, zc - w_in / 2, zc + w_in / 2), (R, zc + ancho(R) / 2, zc - ancho(R) / 2 + paso)):
+    for rho, b1, b2 in ((fondo, zc - ancho(fondo) / 2, zc + ancho(fondo) / 2), (R, zc + ancho(R) / 2, zc - ancho(R) / 2 + paso)):
         # fondo y cresta: la tira helicoidal b1 + k·u <= v <= b2 + k·u recortada a 0 <= v <= largo
         caras += por_tramos(lambda a, b, sup=Geom_CylindricalSurface(ejes, rho): sup,
                             [(-b2 / k, 0.0), (-b1 / k, 0.0), ((largo - b1) / k, largo), ((largo - b2) / k, largo)], True)
-    for s in (-1, 1):     # flancos z = zc + k·t + s·w(ρ)/2: regla entre la hélice de r_in y la de R
-        za, zb = zc + s * w_in / 2, zc + s * ancho(R) / 2
+    for s in (-1, 1):     # flancos z = zc + k·t + s·w(ρ)/2: regla entre la hélice del fondo y la de R
+        za, zb = zc + s * ancho(fondo) / 2, zc + s * ancho(R) / 2
         ta0, ta1, tb0, tb1 = -za / k, -zb / k, (largo - za) / k, (largo - zb) / k     # z = 0 y z = largo
-        caras += por_tramos(lambda a, b, za=za, zb=zb: GeomFill.Surface_s(helice(r_in, za, a, b), helice(R, zb, a, b)),
+        caras += por_tramos(lambda a, b, za=za, zb=zb: GeomFill.Surface_s(helice(fondo, za, a, b), helice(R, zb, a, b)),
                             [(ta0, 0.0), (tb0, 0.0), (tb1, 1.0), (ta1, 1.0)], False)
     for zt in (0.0, largo):     # tapas con las aristas de los costados que caen en el plano (en lista: de a una
         lista, hilo = List_TopoDS_Shape(), BRepBuilderAPI_MakeWire()     # descarta las que llegan fuera de orden)
@@ -1027,15 +1040,16 @@ def _varilla_roscada(R, largo, paso, r_in, w_in, r_out, w_out, hueco=0.0):
             hilo = BRepBuilderAPI_MakeWire()
             hilo.Add(lista)
         tapa = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0.0, 0.0, zt), gp_Dir(0.0, 0.0, 1.0)), hilo.Wire(), True)
-        if hueco > 0:     # una corona: la tapa menos el círculo del hueco (un corte plano, barato)
+        if hueco > 0 or tuerca > 0:     # una corona: la tapa menos el círculo del hueco o el disco menos la tapa
             disco = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0.0, 0.0, zt), gp_Dir(0.0, 0.0, 1.0)), BRepBuilderAPI_MakeWire(
-                BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0.0, 0.0, zt), gp_Dir(0.0, 0.0, 1.0)), hueco)).Edge()).Wire(),
-                True).Face()
-            caras += _caras_de(BRepAlgoAPI_Cut(tapa.Face(), disco).Shape())
+                BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0.0, 0.0, zt), gp_Dir(0.0, 0.0, 1.0)), hueco or tuerca)).Edge()).Wire(),
+                True).Face()     # (un corte plano, barato)
+            caras += _caras_de(BRepAlgoAPI_Cut(*((disco, tapa.Face()) if tuerca else (tapa.Face(), disco))).Shape())
         else:
             caras.append(tapa.Face())
-    if hueco > 0:
-        caras.append(BRepBuilderAPI_MakeFace(Geom_CylindricalSurface(ejes, hueco), 0.0, 2 * math.pi, 0.0, largo, 1e-7).Face())
+    if hueco > 0 or tuerca > 0:
+        caras.append(BRepBuilderAPI_MakeFace(Geom_CylindricalSurface(ejes, hueco or tuerca), 0.0, 2 * math.pi, 0.0, largo,
+                                             1e-7).Face())
     cosido = BRepBuilderAPI_Sewing(1e-5)
     for c in caras:
         cosido.Add(c)

@@ -89,3 +89,38 @@ def test_p78_m40_exterior_va_por_la_varilla_sin_corte_helicoidal(monkeypatch):
             c.Perform(gp_Pnt(0, 19, altura), 1e-7)
             estados.append(c.State())
         assert estados[0] == estados[1]
+
+
+def test_p78b_agujero_m40_va_por_la_tuerca_sin_corte_helicoidal(monkeypatch):
+    """P-78b: la interior a derechas también se arma cara por cara (una tuerca pegada en el tubo que se saca): el
+    agujero M40x3×30 tardaba ~0,75 s (armar el surco y cortarlo); sobre una caja ya agujereada, sin cortes, con el
+    mismo volumen y fase que el corte de siempre, y la previa sigue marcando solo las crestas (no el fondo)."""
+    cortes, original = [], sc.BRepAlgoAPI_Cut
+
+    class Contado(original):
+        def Build(self, *a):
+            cortes.append(1)
+            return super().Build(*a)
+
+    monkeypatch.setattr(sc, "BRepAlgoAPI_Cut", Contado)
+    sc._surco_en_origen.cache_clear()
+    cuerpo = geo.booleano(geo.caja(80, 80, 30, origen=(-40, -40, 0)), geo.cilindro(18.5, 30), "cortar")
+    agujero = next(c for c in sc._caras_cilindricas(cuerpo) if abs(sc._radio_cilindro(c) - 18.5) < 1e-6)
+    forma = sc.rosca(cuerpo, agujero, designacion="M40x3", clase="6H")
+    assert cortes == []
+    assert geo.es_valida(forma)
+    assert len(geo.solidos(forma)) == 1
+    crestas = {round(sc._radio_cilindro(c), 3) for c in sc.caras_sobre_cilindro(forma, agujero)}
+    monkeypatch.setattr(sc, "_rosca_directa", lambda *a: None)
+    sc._surco_en_origen.cache_clear()
+    normal = sc.rosca(cuerpo, agujero, designacion="M40x3", clase="6H")     # el corte de siempre, de referencia
+    assert cortes
+    assert crestas == {round(sc._radio_cilindro(c), 3) for c in sc.caras_sobre_cilindro(normal, agujero)}
+    assert geo.volumen_exacto(forma, 1e-6) == pytest.approx(geo.volumen_exacto(normal, 1e-6), rel=2e-6)
+    clasificadores = BRepClass3d_SolidClassifier(forma), BRepClass3d_SolidClassifier(normal)
+    for altura in (0.75, 1.5, 13.5, 15.0, 29.25):     # la misma fase: puntos entre cresta y fondo, igual en las dos
+        estados = []
+        for c in clasificadores:
+            c.Perform(gp_Pnt(0, 19.4, altura), 1e-7)
+            estados.append(c.State())
+        assert estados[0] == estados[1]

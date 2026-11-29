@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · P-78b (Parcial).** La rosca interior a derechas pega una tuerca armada cara por cara (`_varilla_roscada(tuerca=)`) en vez de barrer y cortar el surco: agujero M40x3×30 0,73 → 0,28 s, mismo volumen. Test: test_p78b_agujero_m40_va_por_la_tuerca_sin_corte_helicoidal.
 - **2026-11-29 · B-645 (sin código).** `test_h84_cadena_tangente.py` pasa entero (4 passed, 17 s) y el test del clic solo también (1 passed, 11 s), dos corridas con turno; no reproduce, fila borrada.
 
 - **2026-11-29 · B-795 (no se reproduce).** Ctrl+Z tras Terminar con AutoConstrain vuelve de 6 a 1 restricción (las de antes) y Ctrl+Y rehace; prueba b795_deshacer_autorestringir.py (3 OK). Fila borrada.
