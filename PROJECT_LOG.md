@@ -2,6 +2,7 @@
 - **2026-11-29 · P-78c (Parcial).** Zurda M40x3×30 sin corte: exterior 591→351 ms, interior 789→299 ms. En cilindros torneados, 229° primero evita un corte sin correr la fase. `test_p78_rosca_un_corte.py`: 8 OK; B-308 con respaldo forzado y ruff OK.
 - **2026-11-29 · P-78b (Parcial).** La rosca interior a derechas pega una tuerca armada cara por cara (`_varilla_roscada(tuerca=)`) en vez de barrer y cortar el surco: agujero M40x3×30 0,73 → 0,28 s, mismo volumen. Test: test_p78b_agujero_m40_va_por_la_tuerca_sin_corte_helicoidal.
 - **2026-11-29 · FL-31 cierra FL-22.** GRANDE: 353 + 228 ms → 243 ms en FL-22b; 253 ms con 1450 mallas, 187 ms en ventana real. Malla reusada y BREP diferido con caídas probadas en `test_fl31_perfiles_diferidos.py`. Ruff limpio, 544 OK.
+- **2026-11-29 · B-675 (Parcial).** Perfiles vecinos con inclinación negativa: prismas rectos ∩ región inclinada (sin DraftAngle por perfil) y BOPAlgo_Builder comparte la pared común; galería 66790 y 43456 ok. Falta 115524 (perfil cóncavo que se parte). test_b675 3 passed, falla en main.
 - **2026-11-29 · B-645 (sin código).** `test_h84_cadena_tangente.py` pasa entero (4 passed, 17 s) y el test del clic solo también (1 passed, 11 s), dos corridas con turno; no reproduce, fila borrada.
 
 - **2026-11-29 · B-871.** `arnes.cerrar` despacha los borrados de Qt antes de que salga el banco; Ctrl+A intacto. `test_arnes_ventana.py::test_b871_cierre_del_arnes_destruye_el_lienzo_pendiente` falla sin el arreglo. Ruff limpio, 65 tests afectados OK. Evidencia: `evidencias/B-871/`.

@@ -437,7 +437,10 @@ def _extruir_perfiles_vecinos(caras, n, base, lados):
             limite = _prisma(region[0], n, d, conicidad) if len(grupo) > 1 and abs(conicidad) >= 1e-9 else None
             anteriores = []
             for i in grupo:
-                forma = _prisma(caras[i], n, d, conicidad, aristas_fijas=fijas[i])
+                # B-675: al angostar, la región inclinada ya queda dentro de los prismas rectos; inclinar cada perfil
+                # con sus paredes compartidas fijas sobra y DraftAngle fallaba (galería 66790, 43456)
+                c_i = 0.0 if limite is not None and conicidad < 0 else conicidad
+                forma = _prisma(caras[i], n, d, c_i, aristas_fijas=fijas[i])
                 if limite is not None:
                     forma = geo.booleano(forma, limite, "intersecar")
                     caja = geo.caja_envolvente(forma)
@@ -447,7 +450,17 @@ def _extruir_perfiles_vecinos(caras, n, base, lados):
                             forma = geo.booleano(forma, anterior, "cortar")
                     anteriores.append((forma, caja))
                 por_perfil[i].append(_validar(forma, "Extrusión de perfiles vecinos"))
-    return geo.compuesto([_unir(partes) for partes in por_perfil])
+    piezas = [_unir(partes) for partes in por_perfil]
+    # B-675: cada pieza salió de su propio booleano y la pared común no es la MISMA cara; Unir con un cuerpo dejaba
+    # una pieza suelta (galería 43456). La fusión general la comparte sin juntar los sólidos.
+    from OCP.BOPAlgo import BOPAlgo_Builder
+    gf = BOPAlgo_Builder()
+    for p in piezas:
+        gf.AddArgument(p)
+    gf.Perform()
+    if not gf.HasErrors() and len(geo.solidos(gf.Shape())) == sum(len(geo.solidos(p)) for p in piezas):
+        return gf.Shape()
+    return geo.compuesto(piezas)
 
 
 def _herramienta_extrusion(caras, abiertas, n, base, lados, delgado):
