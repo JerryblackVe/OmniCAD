@@ -339,26 +339,21 @@ def brep_a_texto(forma, nivel=6):
     """Forma OCC → texto BREP comprimido (zlib + base64) para guardarla dentro de la receta. `nivel`: el de zlib."""
     import base64
     import zlib
-    fd, ruta = tempfile.mkstemp(suffix=".brep")
-    os.close(fd)
-    try:
-        escribir_brep(forma, ruta)
-        with open(ruta, "rb") as f:
-            return base64.b64encode(zlib.compress(f.read(), nivel)).decode("ascii")
-    finally:
-        os.remove(ruta)
+    # FL-22: en memoria, sin archivo temporal (abrirlo costaba ~1,5 ms por llamada en Windows). El encabezado es el
+    # que agrega la escritura a archivo: el texto sale igual byte a byte que antes (recetas y claves de caché).
+    memoria = io.BytesIO()
+    BRepTools.Write_s(forma, memoria, False, False, TopTools_FormatVersion.TopTools_FormatVersion_VERSION_1)
+    return base64.b64encode(zlib.compress(b"DBRep_DrawableShape\n" + memoria.getvalue(), nivel)).decode("ascii")
 
 
 def forma_de_texto(texto):
     import base64
     import zlib
-    fd, ruta = tempfile.mkstemp(suffix=".brep")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(zlib.decompress(base64.b64decode(texto)))
-        return leer_brep(ruta)
-    finally:
-        os.remove(ruta)
+    forma = TopoDS_Shape()     # FL-22: en memoria, como `brep_a_texto`; lee el texto con o sin el encabezado
+    BRepTools.Read_s(forma, io.BytesIO(zlib.decompress(base64.b64decode(texto))), BRep_Builder())
+    if forma.IsNull():
+        raise ErrorGeometria("No se pudo leer el BREP de la receta")
+    return forma
 
 
 def convertir_forma(forma):
