@@ -109,7 +109,9 @@ def bobina(base_punto, eje, *, diametro, revoluciones=None, altura=None, paso=No
     if girar:
         forma = _girar(forma, gp_Ax1(_pnt(o), _gdir(np.cross(z, x))), 90)
     forma = _validar(forma, "Bobina")
-    if geo.volumen(forma) <= 0:          # B-391: medidas extremas (altura 1e6 con 30°) dan el sólido dado vuelta
+    # B-391: medidas extremas (altura 1e6 con 30°) dan el sólido dado vuelta. B-516: solo importa el signo; el volumen
+    # fino (malla de control) tardaba minutos en una bobina de Ø1000 con sección 3.
+    if geo.volumen_exacto(forma) <= 0:
         raise geo.ErrorGeometria("Bobina inválida: menos altura o ángulo.")
     return forma
 
