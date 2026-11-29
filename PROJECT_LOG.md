@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · B-907.** FL-5 rompió test_fl3b (revertido: 4 OK). Aceptar mover en la ventana volvía a mallar el cuerpo (~127 ms): `_cambio_aparte` pasa las mallas de la previa (B-337). 3 tests fuerzan el camino aparte (`_barata` False). fl3b 4 OK -W error, 22 archivos vecinos OK, ruff limpio.
 - **2026-11-29 · B-738 (sin código).** Los 9 giros de E11 no dan fórmula exacta: ancho+alto cierra 4 puntos (0,803–0,812) y no 5 (0,814–0,838); ‖·‖p y w²+h²+c·w·h tampoco. Falta medir otra forma en Fusion; el archivo de giros citado no existe. Fila restaurada en bugs.md.
 - **2026-11-29 · FL-26.** Aceptar la edición de un paso en el hijo parte de la receta que dejó la previa (`aislado._tras_previa`); otra receta o cambio, camino de siempre. motor_impreso, solevación: 11 732 → 745 ms, 63 → 0 cálculos. Test `test_fl26_aceptar_la_edicion_no_recalcula_el_paso_viejo`.
 - **2026-11-29 · B-905.** `silueta_forma` guarda también la clave de después del HLR (que apaga «Checked» en las aristas y cambia el texto BREP): la misma forma vuelta a pedir acierta la caché. perfiles.py; test_h78 verde con -W error; 1112 tests de importadores OK, ruff limpio.

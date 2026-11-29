@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QProgressDialog
 
 from omnicad import api
 from omnicad.nucleo import aislado
+from omnicad.timeline import documento
 from omnicad.ui.comando import hit_desde_ref
 from omnicad.ui.comandos import CATALOGO
 from omnicad.ui import visor3d
@@ -92,6 +93,7 @@ def test_fl3b_aceptar_deshacer_y_rehacer_vuelven_enseguida(monkeypatch, ventana)
 @pytest.mark.parametrize("como", ["cancelar", "esc"])
 def test_fl3b_cancelar_aceptar_deja_el_documento_como_estaba(monkeypatch, ventana, como):
     v = ventana
+    monkeypatch.setattr(documento, "_barata", lambda d: False)   # FL-5 deja mover en la ventana: acá se mide aparte
     panel = _panel_mover(v)
     receta = v.doc.a_dict()
     monkeypatch.setattr(aislado._Trabajador, "_avisar", lambda self, tarea: None)   # un proceso aparte que no contesta
@@ -118,6 +120,7 @@ def _raton(widget, tipo, pos, boton, botones):
 
 def test_p173_durante_el_calculo_aparte_la_camara_se_mueve_y_el_documento_no(monkeypatch, ventana):
     v = ventana
+    monkeypatch.setattr(documento, "_barata", lambda d: False)   # FL-5 deja mover en la ventana: acá se mide aparte
     panel = _panel_mover(v)
     receta = v.doc.a_dict()
     monkeypatch.setattr(aislado._Trabajador, "_avisar", lambda self, tarea: None)   # un proceso aparte que no contesta

@@ -2982,6 +2982,9 @@ class VentanaPrincipal(QMainWindow):
         else:
             if hecho and self._mallas_aparte:       # la previa del panel, aún a la vista, las sacó de la caché del visor
                 self.visor.precargar(self._mallas_aparte)
+            if hecho and mallas_previa and (final := doc.estado_final) is not None:
+                # B-907: calculado en la ventana (mover, FL-5), el cuerpo de la previa tampoco se vuelve a mallar (B-337)
+                final._mallas_hijo = {**mallas_previa, **vars(final).get("_mallas_hijo", {})}
             return hecho
         finally:
             doc.diferir_calculo = False
