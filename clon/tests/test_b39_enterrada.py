@@ -139,11 +139,12 @@ def test_b39_booleano_reintenta_si_el_primer_resultado_es_imposible(monkeypatch)
     base, esfera = _pared(), geo.esfera(3, (28, 0, 70))
     original, llamadas = geo._booleana, []
 
-    def primero_malo(objetivo, herramienta, operacion, *, con_historial=False, **kw):
+    def primero_malo(objetivo, herramienta, operacion, *, con_historial=False, revision_aristas=None, **kw):
         llamadas.append(kw)
         if not kw:
             return (herramienta, ()) if con_historial else herramienta
-        return original(objetivo, herramienta, operacion, con_historial=con_historial, **kw)
+        return original(objetivo, herramienta, operacion, con_historial=con_historial,
+                        revision_aristas=revision_aristas, **kw)
 
     monkeypatch.setattr(geo, "_booleana", primero_malo)
     unida = geo.booleano(base, esfera, "unir")

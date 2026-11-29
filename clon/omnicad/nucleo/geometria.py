@@ -508,7 +508,7 @@ def _segmentar_tubo_cerrado(forma):
 
 
 def _booleana(objetivo, herramienta, operacion, *, paralelo=True, fuzzy=0.0, invertir=False, nurbs=False, sanar=False,
-              pegar=False, obb=False, con_historial=False, varias=False, unificar=True):
+              pegar=False, obb=False, con_historial=False, varias=False, unificar=True, revision_aristas=None):
     """Una pasada del kernel (BOP). `invertir` cambia objetivo y herramienta (solo 'unir' e 'intersecar', que son
     simétricas); `fuzzy` es la tolerancia difusa en mm; `paralelo=False` corre en un solo hilo; `nurbs` pasa la
     herramienta a B-spline (misma forma, otro algoritmo de intersección: el de toro contra cilindro falla); `sanar`
@@ -550,12 +550,13 @@ def _booleana(objetivo, herramienta, operacion, *, paralelo=True, fuzzy=0.0, inv
         # Copia ANTES de ShapeFix: el resultado comparte topología con las entradas y ShapeFix repara «in place»,
         # dejando inválida la forma viva que llamó (B-39: después el guard de entradas tapaba el problema).
         resultado = sanar_forma(resultado)
-    if not unificar:
-        return (_quitar_cables_colgados(resultado), ()) if con_historial else _quitar_cables_colgados(resultado)
-    if con_historial:
+    intactas = ()
+    if unificar and con_historial:
         resultado, intactas = _unificar_caras(resultado, entradas)
-        return _quitar_cables_colgados(resultado), intactas
-    return _quitar_cables_colgados(unificar_caras(resultado))
+    elif unificar:
+        resultado = unificar_caras(resultado)
+    resultado = _quitar_cables_colgados(resultado, revision_aristas)
+    return (resultado, intactas) if con_historial else resultado
 
 
 # Reintentos de una booleana cuyo resultado no es creíble (B-39). Orden: lo que no cambia la geometría primero y, entre
@@ -586,9 +587,38 @@ _MAX_PIEZAS_REVISADAS = 16
 def _aristas_defectuosas(forma):
     """(aristas libres, aristas no manifold) de una forma: libre = una sola cara (que no es costura); no manifold =
     más de dos caras."""
+    libres, no_manifold = _aristas_libres_y_no_manifold(forma)
+    return len(libres), no_manifold
+
+
+def _aristas_libres_y_no_manifold(forma):
+    """Un solo mapa de incidencias para la limpieza y la validación."""
+    try:
+        vecinas = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
+        TopExp.MapShapesAndUniqueAncestors_s(forma, TopAbs_EDGE, TopAbs_FACE, vecinas)
+        libres, no_manifold = [], 0
+        for i in range(1, vecinas.Size() + 1):
+            caras_vecinas = vecinas.FindFromIndex(i)
+            cantidad = caras_vecinas.Size()
+            if cantidad in (0, 2):
+                continue               # caso habitual: no necesita pasar la arista de C++ a Python
+            arista = TopoDS.Edge(vecinas.FindKey(i))
+            if BRep_Tool.Degenerated_s(arista):
+                continue
+            if cantidad == 1:
+                if not BRep_Tool.IsClosed_s(arista, TopoDS.Face(caras_vecinas.First())):
+                    libres.append(arista)
+            else:
+                no_manifold += 1
+        return libres, no_manifold
+    except Exception:  # noqa: BLE001 — si falla el mapa nativo, contar las caras como antes
+        return _aristas_libres_y_no_manifold_por_recorrido(forma)
+
+
+def _aristas_libres_y_no_manifold_por_recorrido(forma):
     vecinas = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
     TopExp.MapShapesAndAncestors_s(forma, TopAbs_EDGE, TopAbs_FACE, vecinas)
-    libres = no_manifold = 0
+    libres, no_manifold = [], 0
     for i in range(1, vecinas.Size() + 1):
         arista = TopoDS.Edge(vecinas.FindKey(i))
         if BRep_Tool.Degenerated_s(arista):
@@ -598,7 +628,7 @@ def _aristas_defectuosas(forma):
             if not any(f.IsSame(u) for u in unicas):
                 unicas.append(f)
         if len(unicas) == 1 and not BRep_Tool.IsClosed_s(arista, TopoDS.Face(unicas[0])):
-            libres += 1
+            libres.append(arista)
         elif len(unicas) > 2:
             no_manifold += 1
     return libres, no_manifold
@@ -896,7 +926,7 @@ def _cara_reducida(cara, aristas_viejas):
     return reducida
 
 
-def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, caras_intactas=()):
+def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, caras_intactas=(), revision_aristas=()):
     """None si el resultado de la booleana es creíble; si no, (gravedad, texto, exceso, escala). Gravedad 2: volumen
     imposible (el kernel perdió material o inventó; `exceso` es cuánto se pasa del rango, `escala` el volumen total de
     las entradas); 1: sólido inválido o aristas libres / no manifold que las entradas no tenían (`exceso` pesa cuántos).
@@ -953,7 +983,7 @@ def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, c
     if volumenes is None and operacion == "unir" and (perdida := _union_libre_perdida(objetivo, herramienta, resultado)):
         return perdida
     problemas, peso = [], 0.0
-    libres, no_manifold = _aristas_defectuosas(resultado)
+    libres, no_manifold = revision_aristas[0] if revision_aristas else _aristas_defectuosas(resultado)
     if libres or no_manifold:
         (l1, n1), (l2, n2) = _aristas_defectuosas(objetivo), _aristas_defectuosas(herramienta)
         if libres > l1 + l2 or no_manifold > n1 + n2:
@@ -1126,8 +1156,10 @@ def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **
     """Corre el kernel y verifica el resultado; si no es creíble, reintenta (ver `booleano`) hasta `_TOPE_REINTENTOS_S`
     o el doble de la primera pasada. `modo`: va a cada pasada."""
     inicio = time.monotonic()
-    resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, **modo)
-    problema = _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, intactas)
+    revision = []
+    resultado, intactas = _booleana(objetivo, herramienta, operacion, con_historial=True, revision_aristas=revision, **modo)
+    problema = _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, intactas,
+                                 revision_aristas=revision)
     if problema is None:
         return resultado
     mejor, peor_problema = resultado, problema
@@ -1217,7 +1249,7 @@ def _unificar_caras(forma, entradas=()):
         return forma, ()
 
 
-def _quitar_cables_colgados(forma):
+def _quitar_cables_colgados(forma, revision_aristas=None):
     """Saca de las caras los cables internos ABIERTOS cuyas aristas tocan una sola cara.
 
     El kernel deja esos cables cuando una booleana tiene contacto TANGENCIAL: unir un cuerpo cuyo
@@ -1229,20 +1261,10 @@ def _quitar_cables_colgados(forma):
     la original, se devuelve tal cual: peor caso, el defecto queda como estaba."""
     if forma is None or forma.IsNull() or forma.ShapeType() not in (TopAbs_SOLID, TopAbs_COMPOUND):
         return forma
-    vecinas = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
-    TopExp.MapShapesAndAncestors_s(forma, TopAbs_EDGE, TopAbs_FACE, vecinas)
-    colgantes = []
-    for i in range(1, vecinas.Size() + 1):
-        arista = TopoDS.Edge(vecinas.FindKey(i))
-        if BRep_Tool.Degenerated_s(arista):
-            continue
-        unicas = []
-        for f in lista_occ(vecinas.FindFromIndex(i)):
-            if not any(f.IsSame(u) for u in unicas):
-                unicas.append(f)          # una costura de cara periódica aparece dos veces
-        if len(unicas) == 1 and not BRep_Tool.IsClosed_s(arista, TopoDS.Face(unicas[0])):
-            colgantes.append(arista)
+    colgantes, no_manifold = _aristas_libres_y_no_manifold(forma)
     if not colgantes:
+        if revision_aristas is not None:
+            revision_aristas.append((0, no_manifold))  # si reconstruye, la validación debe contar de nuevo
         return forma
 
     def es_colgante(a):

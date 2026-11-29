@@ -159,7 +159,8 @@ def _unir(receta, alto):
     return estado.cuerpos[cid].forma, v
 
 
-def test_previa_extruye_tres_perfiles_sobre_una_base_ya_modificada(hijo, monkeypatch):
+@pytest.mark.parametrize("falla_mapa", [False, True], ids=["mapa", "respaldo"])
+def test_previa_extruye_tres_perfiles_sobre_una_base_ya_modificada(hijo, monkeypatch, falla_mapa):
     doc = aislado._documento(hijo[0])
     boceto = Boceto()
     for x in (10, 25, 40):
@@ -171,13 +172,33 @@ def test_previa_extruye_tres_perfiles_sobre_una_base_ya_modificada(hijo, monkeyp
     def lento(*a):
         pytest.fail("el apoyo en la cara plana no necesita medir el sólido entero")
 
+    respaldo, conteos = [], []
+    recorrer, revisar = geo._aristas_libres_y_no_manifold_por_recorrido, geo._problema_booleana
+
+    def recorrer_aristas(forma):
+        respaldo.append(forma)
+        return recorrer(forma)
+
+    def revisar_booleana(*args, revision_aristas=()):
+        conteos.extend(revision_aristas)
+        return revisar(*args, revision_aristas=revision_aristas)
+
+    if falla_mapa:
+        def roto(*a):
+            raise RuntimeError("falló el mapa de incidencias")
+        monkeypatch.setattr(geo.TopExp, "MapShapesAndUniqueAncestors_s", roto)
+
     monkeypatch.setattr(geo, "punto_toca", lento)
+    monkeypatch.setattr(geo, "_aristas_libres_y_no_manifold_por_recorrido", recorrer_aristas)
+    monkeypatch.setattr(geo, "_problema_booleana", revisar_booleana)
     previa = previa_visual(doc.a_dict(), op.a_dict(), None, 0.1, 0.5, True)
     estado, avisos = leer_previa_visual(previa, doc.estado_final)
     (cuerpo,) = estado.cuerpos.values()
     assert cuerpo.id == "op1.c1" and not avisos
     assert len(geo.solidos(cuerpo.forma)) == 1 and geo.es_valida(cuerpo.forma)
     assert geo.volumen_exacto(cuerpo.forma) == pytest.approx(96000 + 3 * np.pi * 5**3)
+    assert geo._aristas_defectuosas(cuerpo.forma) == (0, 0)
+    assert (0, 0) in conteos and bool(respaldo) == falla_mapa
 
 
 @pytest.mark.parametrize("falla_mapa", [False, True], ids=["mapa", "respaldo"])
