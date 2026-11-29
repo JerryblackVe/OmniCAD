@@ -201,6 +201,7 @@ class Documento:
         self._precalculo = None         # [(tarea, datos, cálculo)] que la ventana ya hizo aparte para esta acción
         self._transacciones = 0         # `Sesion.transaccion` abiertas: un cambio a medias vuelve atrás (B-897)
         self.nuevos_aparte = False      # FL-3c: el puente en vivo calcula aparte los pasos nuevos (no hay previa que mida su costo)
+        self._huellas_formas = {}       # FL-3c: huellas de `_conservar_formas`, entre ediciones
         self.diferir_avisos = False     # FL-3c: el puente avisa a los oyentes al terminar la herramienta (`_aviso_diferido`)
         self._aviso_diferido = False
         self.motor = motor.motor_activo()
@@ -1202,7 +1203,9 @@ class Documento:
         self.marcador = receta["marcador"]
         # en un envío parcial, lo que no cambió ya llega como el mismo objeto; «conservadas»: la ventana lo hizo en otro hilo
         if not (calculo["parcial"] or calculo.get("conservadas")):
-            self._conservar_formas(self._estados, calculo["estados"])
+            self._conservar_formas(self._estados, calculo["estados"], self._huellas_formas)
+        else:
+            self._huellas_formas.clear()        # no retener formas que este envío dejó fuera de los pasos
         self._estados = calculo["estados"]
         self.resultados = [ResultadoPaso(estado, mensaje) for estado, mensaje in calculo["resultados"]]
         self._usados, self._valores, self._duraciones = calculo["usados"], calculo["valores"], calculo["duraciones"]
@@ -1215,12 +1218,15 @@ class Documento:
         self._notificar()
 
     @staticmethod
-    def _conservar_formas(viejos, nuevos):
+    def _conservar_formas(viejos, nuevos, huellas=None):
         """P-43: un cuerpo que vuelve del cálculo aislado idéntico al que ya estaba en ese paso conserva la forma
         anterior; así el visor (que cachea por forma) no vuelve a mallar los cuerpos que no cambiaron. Solo se
-        comparte tras cotejar todo el contenido BREP, nunca por caja, volumen ni id del cuerpo."""
+        comparte tras cotejar todo el contenido BREP, nunca por caja, volumen ni id del cuerpo. FL-3c: `huellas`
+        (id(forma) → (forma, huella)) es la del documento, que sobrevive entre ediciones: las formas viejas ya
+        conservadas no se serializan otra vez (300 ms por edición en el llavero)."""
         from ..nucleo import consultas, intercambio
-        huellas = {}     # id(forma) → (forma, huella): la forma viva evita que se reutilice su id
+        if huellas is None:
+            huellas = {}     # id(forma) → (forma, huella): la forma viva evita que se reutilice su id
 
         def huella(forma):
             guardada = huellas.get(id(forma))
@@ -1235,6 +1241,9 @@ class Documento:
                         and consultas.es_forma(c.forma) and consultas.es_forma(original.forma)
                         and huella(c.forma) == huella(original.forma)):
                     c.forma = original.forma
+        vivas = {id(c.forma) for e in nuevos for c in e.cuerpos.values()}
+        for k in [k for k in huellas if k not in vivas]:     # las formas que ya no están en ningún paso, afuera
+            del huellas[k]
 
     def _primer_afectado(self, tabla):
         """Índice del primer paso que leyó un parámetro cuyo valor cambia con `tabla` (Fusion también

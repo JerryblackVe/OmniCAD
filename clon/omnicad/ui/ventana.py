@@ -2983,7 +2983,7 @@ class VentanaPrincipal(QMainWindow):
                 calculo = doc.calcular_aparte(pendiente.tarea, pendiente.datos, cortar)
                 # también en este hilo: reconocer los cuerpos que no cambiaron y mallar los demás (20 cubos: 140 ms)
                 if not calculo["parcial"]:
-                    Documento._conservar_formas(doc._estados, calculo["estados"])
+                    Documento._conservar_formas(doc._estados, calculo["estados"], doc._huellas_formas)
                     calculo["conservadas"] = True
                 marcador = calculo["receta"]["marcador"]
                 final = calculo["estados"][marcador - 1] if marcador else None
