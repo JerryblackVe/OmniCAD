@@ -1,8 +1,7 @@
-"""P-78: la rosca modelada tira menos cortes que no sacan nada.
+"""P-78: la rosca modelada evita el barrido y corta una sola vez cuando puede.
 
-Con el surco en 0°, M40x3×30 y M12×1,75×12 hacían 3 y 4 cortes de ~0,4 s; ahora el respaldo es girar el CUERPO 229°
-(acierta y la rosca conserva su fase): 2 cortes. La rosca larga corta sus dos mitades por separado en vez de unirlas
-(M20x2.5×100: la unión sola tardaba 5,7 s)."""
+En un cilindro completo torneado, el respaldo empieza moviendo la costura 229° para evitar el intento vacío de 0°
+sin correr la fase. Las roscas directas, a derechas o a izquierdas, no necesitan un corte helicoidal."""
 import pytest
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.gp import gp_Pnt
@@ -33,9 +32,9 @@ def cortes(monkeypatch):
     ("M40x3", 40, 30, 33976.47),       # antes: 3 cortes (dos vacíos)
     ("M12x1.75", 12, 12, 1107.54),     # antes: 4 cortes (y la fase corrida 61°)
 ])
-def test_p78_si_0_grados_falla_el_respaldo_acierta(cortes, designacion, diametro, alto, volumen):
+def test_p78c_el_torneado_no_intenta_el_corte_vacio_de_0_grados(cortes, designacion, diametro, alto, volumen):
     forma = sc.rosca(geo.cilindro(diametro / 2, alto), None, designacion=designacion, clase="6g")
-    assert cortes["n"] == 2
+    assert cortes["n"] == 1
     assert geo.es_valida(forma)
     assert geo.volumen_exacto(forma, 1e-6) == pytest.approx(volumen, rel=1e-5)
 
@@ -89,6 +88,44 @@ def test_p78_m40_exterior_va_por_la_varilla_sin_corte_helicoidal(monkeypatch):
             c.Perform(gp_Pnt(0, 19, altura), 1e-7)
             estados.append(c.State())
         assert estados[0] == estados[1]
+
+
+@pytest.mark.parametrize("interna", [False, True], ids=["varilla", "tuerca"])
+def test_p78c_la_zurda_directa_conserva_volumen_y_fase_del_respaldo(monkeypatch, interna):
+    if interna:
+        cuerpo = geo.booleano(geo.caja(80, 80, 30, origen=(-40, -40, 0)), geo.cilindro(18.5, 30), "cortar")
+    else:
+        cuerpo = geo.cilindro(20, 30)
+    opciones = dict(designacion="M40x3", clase="6H" if interna else "6g", interna=interna, mano="izquierda")
+    cortes, cortar = [], sc._cortar_helicoidal
+
+    def contado(*args, **kwargs):
+        cortes.append(1)
+        return cortar(*args, **kwargs)
+
+    monkeypatch.setattr(sc, "_cortar_helicoidal", contado)
+    directa = sc.rosca(cuerpo, **opciones)
+    assert not cortes
+    assert geo.es_valida(directa) and len(geo.solidos(directa)) == 1
+
+    def no_cierra(*_args):
+        raise geo.ErrorGeometria("No cerró el cosido.")
+
+    monkeypatch.setattr(sc, "_varilla_roscada", no_cierra)
+    respaldo = sc.rosca(cuerpo, **opciones)
+    assert cortes and geo.es_valida(respaldo)
+    assert geo.volumen_exacto(directa, 1e-6) == pytest.approx(geo.volumen_exacto(respaldo, 1e-6), rel=2e-6)
+    r = 19.4 if interna else 19.0
+    puntos = [gp_Pnt(x, y, z) for x, y in ((r, 0), (0, r), (-r, 0))
+              for z in (3.1, 3.4, 3.85, 4.2, 4.7, 5.1, 5.6)]
+    estados = []
+    for forma in (directa, respaldo):
+        clasificador = BRepClass3d_SolidClassifier(forma)
+        for punto in puntos:
+            clasificador.Perform(punto, 1e-7)
+            estados.append(clasificador.State())
+    assert estados[:len(puntos)] == estados[len(puntos):]
+    assert set(estados) == {TopAbs_IN, TopAbs_OUT}
 
 
 def test_p78b_agujero_m40_va_por_la_tuerca_sin_corte_helicoidal(monkeypatch):

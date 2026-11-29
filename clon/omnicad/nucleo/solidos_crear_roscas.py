@@ -755,9 +755,9 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
                               geo.cilindro(r_a, zmax - zmin, base=base, eje=tuple(z)), "cortar")
         cuerpo = geo.booleano(cuerpo, anillo, "unir")
 
-    if mano == "derecha":     # P-78b: también la interior (agujero M40x3×30: 0,73 → 0,28 s)
+    if mano in ("derecha", "izquierda"):
         directa = _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, (zmin, zmax) if tabla else None,
-                                 info["interna"])
+                                  info["interna"], mano)
         if directa is not None:
             return directa
 
@@ -785,6 +785,8 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
 
         def tornear_y_cortar(surcos, torno):
             resultado = cuerpo if torno is None else geo.booleano(cuerpo, torno, "cortar")   # cresta sin espesor: se tornea
+            if len(surcos) == 1 and torno is not None and _es_cilindro_completo(resultado, o, z):
+                return _cortar_helicoidal(resultado, surcos[0], o, z, giros=_GIROS_TORNEADO, costura_sola=True)
             if len(surcos) > 1:     # B-461: las mitades en UNA pasada (M20x2.5×100: 6,7 → 2,8 s); si falla, de a una
                 try:
                     return _cortar_helicoidal(resultado, geo.compuesto(surcos), o, z)
@@ -808,7 +810,7 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
             simetrico = _es_cilindro_completo(cuerpo_torneado, o, z)
             try:
                 # En un cilindro completo, P-78 mueve solo la costura antes de cambiar difuso o repetir el barrido.
-                giros = _GIROS_CORTE if simetrico else (0.0,)
+                giros = (_GIROS_TORNEADO if torno is not None else _GIROS_CORTE) if simetrico else (0.0,)
                 resultado = _cortar_helicoidal(cuerpo_torneado, surco, o, z, giros=giros, costura_sola=simetrico)
             except geo.ErrorGeometria:
                 try:
@@ -830,6 +832,7 @@ def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, mo
 
 
 _GIROS_CORTE = (0.0, 229.0, 61.0, 137.0)
+_GIROS_TORNEADO = (229.0, 0.0, *_GIROS_CORTE[2:])
 
 
 def _cortar_helicoidal(cuerpo, herramienta, origen, eje, *, giros=_GIROS_CORTE, costura_sola=False):
@@ -838,10 +841,9 @@ def _cortar_helicoidal(cuerpo, herramienta, origen, eje, *, giros=_GIROS_CORTE, 
     Según el largo, las puntas del surco caen sobre la costura del cilindro y el corte falla, no saca nada o saca de
     más (M8×1,25 de 15 mm, M12×1,75 de 12 mm): se gira solo el cuerpo y se devuelve el resultado a su lugar,
     lo cual cambia la fase del surco. Con `costura_sola` el cuerpo es simétrico y no hay que deshacer el giro.
-    P-78: el difuso va antes que el exacto,
-    que donde falla tarda más (M3×20: 7,4 s fallado contra 1,9 s bien); después de 0°, 229° acertó en los 21 casos
-    medidos (M40x3×30 y M12×1,75×12 tiraban 3 y 4 cortes de ~0,4 s; ahora 2). 229° primero ahorraría otro corte,
-    pero mueve la costura del eje y B-308 (cortar la tapa con ese eje y partirla) pierde la tapa.
+    P-78: el difuso va antes que el exacto (M3×20: 7,4 s fallado contra 1,9 s bien). Solo en un cilindro completo
+    ya torneado se prueba 229° primero: evita el intento vacío de M40x3×30 y M12×1,75×12 sin correr la fase.
+    Fuera de ese caso se conserva el orden anterior: mover la costura puede afectar booleanas posteriores (B-308).
     Éxito = forma válida que sacó material sin pasarse del volumen del surco (hay que medirlo: sin esto el corte salía vacío)."""
     base, surco = geo.volumen_exacto(cuerpo, _EPS_ROSCA), geo.volumen_exacto(herramienta, _EPS_ROSCA)
     eje_giro = gp_Ax1(_pnt(origen), _gdir(eje))
@@ -871,8 +873,8 @@ def _cortar_helicoidal(cuerpo, herramienta, origen, eje, *, giros=_GIROS_CORTE, 
     raise geo.ErrorGeometria("⚠ El kernel no pudo cortar la rosca.")
 
 
-def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno, interna=False):
-    """B-461: rosca exterior a derechas sin booleana helicoidal: tornea la cresta si hace falta (un anillo), saca del
+def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno, interna=False, mano="derecha"):
+    """B-461: rosca exterior sin booleana helicoidal: tornea la cresta si hace falta (un anillo), saca del
     cuerpo el tramo cilíndrico y pega en su lugar la varilla roscada armada cara por cara (`_varilla_roscada`; M10×30:
     2,1 → 0,4 s). P-78b, `interna`: en un agujero saca un tubo alrededor y pega una tuerca armada igual (si el tubo no
     está lleno de material, None). None si el resultado no es válido o no da el volumen exacto: `rosca` sigue con el
@@ -900,8 +902,14 @@ def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno, i
             hueco, vacio = 0.0, None
         else:
             hueco = _radio_hueco(vacio, o + z * z0, z, largo, r_in)     # un tubo: la varilla ya sale hueca
-        varilla = _varilla_roscada(radio, largo, paso, r_in, w_in, r_out, w_out, hueco,
-                                   tuerca).Moved(TopLoc_Location(lugar))
+        varilla = _varilla_roscada(radio, largo, paso, r_in, w_in, r_out, w_out, hueco, tuerca)
+        if mano == "izquierda":
+            espejo = gp_Trsf()
+            # El corte exterior refleja en el plano YZ local; el barrido interior invierte el giro desde +X.
+            normal = gp_Dir(0, 1, 0) if interna else gp_Dir(1, 0, 0)
+            espejo.SetMirror(gp_Ax2(gp_Pnt(), normal))
+            varilla = aplicar(varilla, espejo)
+        varilla = varilla.Moved(TopLoc_Location(lugar))
         if hueco:
             vacio = None
         resto = geo.booleano(cuerpo, cilindro, "cortar")

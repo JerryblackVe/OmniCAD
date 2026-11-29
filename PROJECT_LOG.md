@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · P-78c (Parcial).** Zurda M40x3×30 sin corte: exterior 591→351 ms, interior 789→299 ms. En cilindros torneados, 229° primero evita un corte sin correr la fase. `test_p78_rosca_un_corte.py`: 8 OK; B-308 con respaldo forzado y ruff OK.
 - **2026-11-29 · P-78b (Parcial).** La rosca interior a derechas pega una tuerca armada cara por cara (`_varilla_roscada(tuerca=)`) en vez de barrer y cortar el surco: agujero M40x3×30 0,73 → 0,28 s, mismo volumen. Test: test_p78b_agujero_m40_va_por_la_tuerca_sin_corte_helicoidal.
 - **2026-11-29 · B-645 (sin código).** `test_h84_cadena_tangente.py` pasa entero (4 passed, 17 s) y el test del clic solo también (1 passed, 11 s), dos corridas con turno; no reproduce, fila borrada.
 
