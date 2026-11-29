@@ -570,7 +570,9 @@ def correr_json(tarea, datos, tope, esperar=None):
     datos = dict(datos, _cwd=os.getcwd())
     if MALLAR is not None and tarea in _TAREAS_MALLAN:
         datos["mallar"] = list(MALLAR)
-    if TRABAJADOR and _ocupado.acquire(blocking=False):
+    # FL-25: la vista previa de una apertura (`sin_verificar`) es de una sola tarea, siempre: en el trabajador esperaba su
+    # turno antes de la verificación y la atrasaba lo que tarda en mostrarse (~7 s con motor_impreso)
+    if TRABAJADOR and not datos.get("sin_verificar") and _ocupado.acquire(blocking=False):
         try:
             _esperar_previa_cancelada(esperar)
             if _previa_en_curso is None:
@@ -1104,13 +1106,28 @@ class CalculoPendiente:
 
 def _ejecutar(comando, tope, esperar):
     """`subprocess.run`; con `esperar` corre en un hilo y el que llama la invoca cada 50 ms (sin Qt acá)."""
+    procesos, cortado = [], threading.Event()    # FL-25: el Popen en curso; si `esperar` corta (Cancelado), se lo mata
+
     def correr():
         lectura, escritura = os.pipe()
         # run() cerraría stdin=PIPE al comunicar: esta tubería vive hasta que termina la espera.
         with os.fdopen(lectura, "rb") as entrada, os.fdopen(escritura, "wb", buffering=0) as aviso:
             aviso.write(b"\n")
-            return subprocess.run(comando, cwd=_RAIZ, stdin=entrada, capture_output=True, timeout=tope,
-                                  creationflags=_SIN_VENTANA, check=False, env=_entorno_hijo())
+            if esperar is None:
+                return subprocess.run(comando, cwd=_RAIZ, stdin=entrada, capture_output=True, timeout=tope,
+                                      creationflags=_SIN_VENTANA, check=False, env=_entorno_hijo())
+            with subprocess.Popen(comando, cwd=_RAIZ, stdin=entrada, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  creationflags=_SIN_VENTANA, env=_entorno_hijo()) as hijo:
+                procesos.append(hijo)
+                if cortado.is_set():        # se cortó antes de que el hijo existiera
+                    hijo.kill()
+                try:
+                    salida, errores = hijo.communicate(timeout=tope)
+                except BaseException:       # el tope (el que llama lo informa) o el kill de abajo: no queda zombi
+                    hijo.kill()
+                    hijo.communicate()
+                    raise
+                return subprocess.CompletedProcess(comando, hijo.returncode, salida, errores)
 
     if esperar is None:
         return correr()
@@ -1122,13 +1139,17 @@ def _ejecutar(comando, tope, esperar):
         except BaseException as e:      # se relanza en el hilo que espera
             salida.append(e)
 
-    # shortcut: si `esperar` corta (Cancelado), el hijo sigue hasta terminar o `tope`; hoy casi no pasa por acá (el
-    # cálculo de Aceptar va al trabajador): si se vuelve común, guardar el Popen y matarlo.
     hilo, inicio = threading.Thread(target=trabajo, daemon=True), time.monotonic()
     hilo.start()
     while hilo.is_alive():
         hilo.join(0.05)
-        esperar(time.monotonic() - inicio)
+        try:
+            esperar(time.monotonic() - inicio)
+        except BaseException:           # Cancelado: el hijo no sigue gastando CPU para nadie
+            cortado.set()
+            for hijo in procesos:
+                hijo.kill()
+            raise
     if isinstance(salida[0], BaseException):
         raise salida[0]
     return salida[0]

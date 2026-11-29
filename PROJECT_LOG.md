@@ -1,5 +1,6 @@
 ## Registro
 - **2026-11-28 · B-891.** El visor guarda las muestras de cada curva del boceto (`visor3d.muestrear_primitiva`, tope 5000): Terminar boceto ya no remuestrea 1360 splines 2 veces. Hueco máx 428–485 → 211–221 ms; lo que queda va a B-904. `test_b891_muestras_boceto`.
+- **2026-11-28 · FL-25 (Parcial).** Abrir con caché de otra versión: la previa va en proceso propio (no en el trabajador) y corre a la vez que la verificación; Cancelar mata su proceso (`aislado._ejecutar`). motor_impreso verificado 46,4 → 38,3 s. Test `test_fl25_previa_en_paralelo.py`. Falta: reemplazar solo lo que difiera.
 - **2026-11-28 · B-900.** Suprimir, mover, rodar el marcador y pegar desde el timeline calculan aparte (`_cambio_aparte`); `pegar` repone el contador si se difiere; ▶ espera cada paso. 1360 splines: hueco máx 96–236 → 36–107 ms. Test `test_b900_timeline_aparte.py`.
 - **2026-11-28 · B-903.** `revision._revisar_brep` llama `geo._brepcheck_estable` (BRepCheck completo, sin la caché de `es_valida` de REN-15); test_revision b323/b355 verdes con -W error, rojos sin el arreglo.
 - **2026-11-28 · FL-21 (Parcial).** Al entrar a un boceto el primer relleno sale a los 60 ms sin la espera del boceto anterior (ui/modo_boceto.py › iniciar). GRANDE tibio 1458 → 692 ms; falta el frío (solver y perfiles). test_fl21_relleno_al_entrar, ruff limpio.

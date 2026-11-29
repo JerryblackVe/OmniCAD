@@ -3510,12 +3510,30 @@ class VentanaPrincipal(QMainWindow):
         vista = []
 
         def fabricar(cortar):
-            # REN-16: guardado con otra versión: se ve enseguida tal como se guardó, sin tocarlo, mientras se verifica
-            previa = proyecto.abrir_sin_verificar(origen)
-            if previa is not None:
-                vista.append((previa.estado_final, self._mallas_de(previa.estado_final)))
-                cortar()
-            doc = proyecto.abrir(origen, aparte=True)
+            # REN-16: guardado con otra versión: se ve enseguida tal como se guardó, sin tocarlo, mientras se verifica.
+            # FL-25: las dos cosas a la vez (la previa en su propio proceso): en fila, la verificación esperaba a la previa
+            terminada = threading.Event()
+
+            def esperar_previa(segundos):
+                cortar(segundos)
+                if terminada.is_set():
+                    raise aislado.Cancelado("ya está verificado")
+
+            def armar_previa():
+                try:
+                    previa = proyecto.abrir_sin_verificar(origen, esperar_previa)
+                    if previa is not None and not terminada.is_set():
+                        vista.append((previa.estado_final, self._mallas_de(previa.estado_final)))
+                except aislado.Cancelado:
+                    pass
+
+            hilo_previa = threading.Thread(target=armar_previa, daemon=True)
+            hilo_previa.start()
+            try:
+                doc = proyecto.abrir(origen, aparte=True)
+            finally:
+                terminada.set()
+                hilo_previa.join()
             return doc, doc.estado_final
 
         def llegar(doc):

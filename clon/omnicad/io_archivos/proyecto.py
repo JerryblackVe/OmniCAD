@@ -499,7 +499,7 @@ def suprimir_copia(ruta):
     reintentar(Path(ruta).unlink, missing_ok=True)
 
 
-def abrir_sin_verificar(ruta):
+def abrir_sin_verificar(ruta, esperar=None):
     """REN-16 (C13): el proyecto armado con la caché que guardó otra versión de OmniCAD para esta misma receta, sin
     recalcular, en el proceso aparte: la ventana lo muestra mientras `abrir` lo verifica (Fusion abre mostrando el modelo
     guardado). Solo para mirar: nunca se edita. None si no hay caché de otra versión o algo falla (se espera a `abrir`)."""
@@ -514,8 +514,10 @@ def abrir_sin_verificar(ruta):
             return None
         from ..timeline.calculo_aislado import _leer_calculo
         salida = aislado.correr_json("prevuelo_abrir", {"ruta": str(Path(ruta).resolve()), "sin_verificar": True},
-                                     aislado.TOPE_PREVUELO_ABRIR)
+                                     aislado.TOPE_PREVUELO_ABRIR, esperar)
         return Documento.desde_dict(_json(texto_receta), None, _calculo=_leer_calculo(salida))
+    except aislado.Cancelado:
+        raise                                    # FL-25: la persona cortó la apertura mientras se armaba la vista previa
     except Exception:  # noqa: BLE001 — vía rápida: si falla, la ventana espera a `abrir`, como antes
         log.info("No se pudo mostrar el proyecto sin verificar.", exc_info=True)
         return None
