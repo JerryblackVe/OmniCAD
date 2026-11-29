@@ -55,3 +55,27 @@ def test_bobina_1000_api_y_visor_sin_costuras_nuevas(herramienta):
     malladas = geo.teselar_por_cara(forma, 0.05)
     assert [c.IsSame(m) for c, (m, _) in zip(caras, malladas, strict=True)] == [True] * 3
     assert sum(tris.size for _, tris in malladas) == vertices.size
+
+
+def test_b516_bobina_200_sobre_vaciado_conico_no_cuelga():
+    """La tanda de la caza: cono + vaciado + create_coil Ø200 x 200 a 30° colgaba la app."""
+    sesion = api.Sesion()
+    assert api.llamar(sesion, "create_sketch", {"plane": "XZ"})["ok"]
+    assert api.llamar(sesion, "draw_rectangle", {"x1": 0, "y1": 0, "x2": 60, "y2": 40})["ok"]
+    assert api.llamar(sesion, "draw_circle", {"center_x": 30, "center_y": 20, "radius": 8})["ok"]
+    assert api.llamar(sesion, "extrude", {"sketch": "Boceto1", "profile": "all", "distance": 20,
+                                          "taper_angle": -5})["ok"]
+    # Cuerpo1 es el cono (el círculo ahusado): se le saca la cara de abajo y queda el vaciado cónico.
+    caras = api.llamar(sesion, "find_faces")["result"]["faces"]
+    abajo = [f["id"] for f in caras if f["body"] == "op2.c1" and f["type"] == "plane" and f["normal"][1] < -0.9]
+    assert api.llamar(sesion, "shell", {"body": "Cuerpo1", "thickness": 3, "faces": abajo})["ok"]
+
+    t = time.perf_counter()
+    respuesta = api.llamar(sesion, "create_coil",
+                            {"body": "op2.c1", "diameter": 200, "height": 200, "angle": 30, "target": "op2.c1"})
+    assert time.perf_counter() - t < 5      # antes colgaba minutos: mallaba la cara B-spline de la bobina
+    assert respuesta["ok"], respuesta
+    cuerpo, = respuesta["result"]["bodies_created"]
+    forma = sesion.cuerpo(cuerpo["id"]).forma
+    assert geo.es_valida(forma)
+    assert cuerpo["volume"] > 0
