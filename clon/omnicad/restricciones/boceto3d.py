@@ -712,8 +712,10 @@ def _ecuaciones(b, valores, aux):
 def resolver(b, valores, quietas=(), medidas=None):
     """Resuelve la geometría 3D de `b` EN EL LUGAR con las cotas `valores` ({id: mm o grados}). Si queda en conflicto
     no mueve nada y devuelve ok=False. Grados de libertad: coordenadas libres − rango del jacobiano. `quietas` (curvas que
-    no se mueven) y `medidas` ({curva: radio o largo que se conserva}) son solo de `acomodar_tangente`."""
-    g = datos(b)
+    no se mueven) y `medidas` ({curva: radio o largo que se conserva}) son solo de `acomodar_tangente`: con ellas solo se
+    mueve geometría y no se cuentan grados de libertad (gdl None); las partes que ya cumplen no se tocan, porque el paso
+    del boceto vuelve a resolver todo enseguida (FL-28: antes, cada parte sacaba su jacobiano y su rango dos veces)."""
+    g, acomodar = datos(b), medidas is not None
     if not g["puntos"]:
         return Resultado3D(True, 0)
     for k, cota in g["cotas"].items():
@@ -764,19 +766,22 @@ def resolver(b, valores, quietas=(), medidas=None):
                 continue
             r0 = r(x[cols])
             if float(np.max(np.abs(r0))) <= _YA_CUMPLE:      # un arrastre solo mueve su grupo: el resto ya cumple
+                if acomodar:
+                    continue
                 jac = approx_derivative(r, x[cols], method="2-point", f0=r0)     # el mismo de `least_squares`
             else:
                 sol = least_squares(r, x[cols], method="trf", xtol=1e-14, ftol=1e-14, gtol=1e-14, max_nfev=2000)
                 if float(np.max(np.abs(r(sol.x)))) > _TOL:
                     return Resultado3D(False, None, "Restricciones o cotas 3D en conflicto.")
                 x[cols], jac = sol.x, sol.jac
-            gdl -= int(np.linalg.matrix_rank(jac, tol=1e-8))
+            if not acomodar:
+                gdl -= int(np.linalg.matrix_rank(jac, tol=1e-8))
     except ErrorBoceto as e:
         return Resultado3D(False, None, str(e))
     for p, v in puntos(x).items():
         if p in libres:
             g["puntos"][p] = _lista(v)
-    return Resultado3D(True, gdl)
+    return Resultado3D(True, None if acomodar else gdl)
 
 
 def acomodar_tangente(b, entidades, valores):
