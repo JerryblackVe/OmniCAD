@@ -450,17 +450,35 @@ def test_la_espera_de_las_siguientes_sale_del_calculo_aparte(monkeypatch):
         _cerrar(app, v)
 
 
-@pytest.mark.parametrize("con_cache, esperado", [(True, float("inf")), (False, 2.0)])
-def test_costo_reinicio_con_cache_no_se_sabe(monkeypatch, con_cache, esperado):
-    """El vivo armó su documento con la caché de la ventana; uno nuevo tras un corte arranca sin ella y tarda más."""
-    vivo = SimpleNamespace(arranque=2.0, sincronizar=0.1, con_cache=con_cache, cerrar=lambda: None)
+@pytest.mark.parametrize("con_cache, ahorro, esperado", [(True, None, float("inf")), (True, 20.0, 22.0), (False, None, 2.0)])
+def test_costo_reinicio_con_cache(monkeypatch, con_cache, ahorro, esperado):
+    """El vivo armó su documento con la caché de la ventana; uno nuevo tras un corte arranca sin ella y rehace los pasos
+    cacheados (FL-18: su duración se suma; sin ella no se sabe y no se corta)."""
+    vivo = SimpleNamespace(arranque=2.0, sincronizar=0.1, con_cache=con_cache, ahorro_cache=ahorro, cerrar=lambda: None)
     monkeypatch.setattr(aislado, "_trabajador", vivo)
     monkeypatch.setattr(aislado, "_repuesto", None)
     assert aislado.costo_reinicio() == esperado
 
 
+def test_precalentar_guarda_lo_que_la_cache_le_ahorra(monkeypatch, tmp_path):
+    vivo = SimpleNamespace(con_cache=False, ahorro_cache=None, cerrar=lambda: None)
+    monkeypatch.setattr(aislado, "_previa_en_curso", None)
+    monkeypatch.setattr(aislado, "_trabajador_vivo", lambda: vivo)
+    monkeypatch.setattr(aislado, "_abrir_repuesto", lambda: None)
+    monkeypatch.setattr(aislado, "_cache_para_trabajador",
+                        lambda doc: {"carpeta": str(tmp_path), "pasos": [{"duracion": 1.5}, {"duracion": 2.0}]})
+    monkeypatch.setattr(aislado, "CalculoPendiente", lambda *a, **k: SimpleNamespace(trabajador=vivo, limite=None))
+    aislado.precalentar({"x": 1}, object())
+    assert vivo.ahorro_cache == 3.5
+    # otro documento armado al abrir en el mismo trabajador: el ahorro del anterior no vale, vuelve a "no se sabe"
+    vivo.armo_abierto = True
+    monkeypatch.setattr(aislado, "_trabajador", vivo)
+    aislado.precalentar({"x": 2}, object())
+    assert vivo.con_cache is True and vivo.ahorro_cache is None
+
+
 def test_precalentar_con_cache_marca_al_trabajador(monkeypatch, tmp_path):
-    vivo = SimpleNamespace(con_cache=False)
+    vivo = SimpleNamespace(con_cache=False, ahorro_cache=None, cerrar=lambda: None)
     monkeypatch.setattr(aislado, "_previa_en_curso", None)
     monkeypatch.setattr(aislado, "_trabajador_vivo", lambda: vivo)
     monkeypatch.setattr(aislado, "_abrir_repuesto", lambda: None)

@@ -680,6 +680,7 @@ class _Trabajador:
         self.proceso = None
         self.creado, self.primer_pedido, self.arranque, self.sincronizar = time.time(), None, None, None
         self.enviado = self.creado
+        self.ahorro_cache = None        # FL-18: segundos de los pasos que la caché le ahorró (None: no se sabe)
         self.con_cache = False          # REN-04b: armó su documento con pasos ya calculados por la ventana (ver costo_reinicio)
         self.armo_abierto = False       # REN-16: armó con `prevuelo_abrir` el documento que la ventana va a recibir
         baja = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if repuesto else 0     # `_prioridad_normal`
@@ -892,6 +893,9 @@ def precalentar(receta=None, doc=None):
             shutil.rmtree(cache["carpeta"], ignore_errors=True)
         return
     calculo.trabajador.con_cache = bool(cache) or armado     # REN-04b: lo que cuesta uno nuevo no se midió
+    # FL-18: lo que la caché le ahorró; siempre se reasigna (un documento anterior en el mismo trabajador no vale)
+    calculo.trabajador.ahorro_cache = (sum(p["duracion"] for p in cache["pasos"])
+                                       if cache and all("duracion" in p for p in cache["pasos"]) else None)
     # Cancelada de entrada: su respuesta se tira y el pedido que llegue espera su turno. El plazo es el de una previa, no
     # PACIENCIA_PREVIA: armar un documento grande tarda más de 10 s y sirve igual; uno que se cuelga se cierra a los 900 s.
     calculo.limite = time.monotonic() + TOPE_PREVUELO_PARAMETROS
@@ -906,10 +910,14 @@ def costo_reinicio():
     REN-05: con un repuesto despierto, solo lo que el vivo tardó en rehacer el documento (lo que paga el repuesto). Un
     corte gasta el repuesto: hasta que despierte otro (~2 s) vuelve el costo en frío, así que no se corta cada tecla."""
     t = _trabajador
-    if t is None or t.arranque is None or t.con_cache:
-        # REN-04b: con caché el vivo midió menos de lo que tarda uno nuevo (arranca sin ella): no se sabe, no se corta
+    if t is None or t.arranque is None:
         return math.inf
-    return t.sincronizar if repuesto_despierto() else t.arranque
+    base = t.sincronizar if repuesto_despierto() else t.arranque
+    if not t.con_cache:
+        return base
+    # REN-04b/FL-18: con caché el vivo midió menos de lo que tarda uno nuevo (arranca sin ella): se le suma lo que
+    # tardaron los pasos cacheados. Sin esa suma (armó al abrir, o la caché no traía duraciones) no se sabe: no se corta.
+    return math.inf if t.ahorro_cache is None else base + t.ahorro_cache
 
 
 def repuesto_despierto():
