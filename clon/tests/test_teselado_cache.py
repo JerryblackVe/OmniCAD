@@ -315,3 +315,21 @@ if __name__ == "__main__":
         _sondar_grueso()
     else:
         _medir()
+
+
+def test_b841_union_reusa_la_malla_de_las_caras_intactas(monkeypatch):
+    """B-841: tras unir, `_unificar_caras` copia el cuerpo (otra TShape en cada cara), pero las caras intactas conservan
+    su triangulación y su superficie: su malla se reusa. Sobre un cuerpo ya modificado (la placa cortada), y la malla
+    sigue igual al recorrido sin caché, también en las caras que la booleana cambió."""
+    placa = _placa()
+    rc.malla_suave(placa, 0.05, 0.3)                  # lo que el visor (o el hijo) ya tenía de la entrada
+    unida = geo.booleano(placa, geo.caja(16, 20, 8, (75, 35, 4)), "unir")
+    leidas = []
+    original = rc._leer_malla_cara
+    monkeypatch.setattr(rc, "_leer_malla_cara", lambda clave: (lambda r: (leidas.append(r is not None), r)[1])(original(clave)))
+    obtenida = rc.malla_suave(unida, 0.05, 0.3)
+    caras = len(geo.caras(unida))
+    assert len(leidas) == caras and sum(leidas) >= caras // 2     # antes de B-841: 0 aciertos
+    assert not all(leidas)                                        # las caras nuevas o cortadas se mallan de cero
+    _iguales(_sin_cache(unida), obtenida)
+    assert _volumen_malla(obtenida[0]) == pytest.approx(geo.volumen(unida), rel=0.01)

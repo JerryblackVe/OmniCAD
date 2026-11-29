@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · B-841.** La caché de malla por cara usa la superficie, no la TShape: la copia de `_unificar_caras` ya no la invalida. Previa de Extrusión2 del logo GLAM en el hijo: malla 219 → 96 ms, 450/500 caras reusadas. test_teselado_cache::test_b841 (0 aciertos sin el arreglo).
 - **2026-11-29 · FL-22c (sin código).** Perfiles sin cara (BOC-28) no conviene: armar 1450 caras en la ventana 144–175 ms contra leer BREP 42–56 ms; el hijo ahorra ~114 ms de escribir. Números en evidencias/rendimiento_2026-11-26/boceto/fl22c/. FL-22 sigue Parcial.
 - **2026-11-29 · FL-20.** Tangente/Curvatura (agregar y Cambiar por) en 1 resolución con `resolver(tangentes=)`; acomodar_* sin copia; BOC-53 sobre lo resuelto. GRANDE tangente 55→33 ms (2→1 resoluciones). test_fl20_tangente_una_resolucion (6 fallan sin el arreglo); 733 OK, ruff limpio.
 - **2026-11-29 · FL-5b (Parcial).** Mover cuerpos enteros ya no pasa por el proceso aparte (`_barata`, documento.py): motor_impreso 205 → 24 ms, 300 cajas 531 → 14 ms. Test: test_fl5_prevuelo_barato.py (cuerpo ya unido). FL-5 sigue Parcial.

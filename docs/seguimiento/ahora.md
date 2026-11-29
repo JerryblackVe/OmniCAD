@@ -32,7 +32,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 3 | PRUEBA-CMDS | Probar en la ventana los 61 comandos de la cinta del boceto sin prueba como usuario (lista en `docs/plan_boceto_perfecto.md` › Cobertura; script `scripts/cobertura_boceto.py`): E7 en Linux con `prueba_ui`, E11 con mouse real lo que E7 no pueda; cada falla, fila nueva de boceto |
 | 4 | B-791, B-792 | Sólido › create_pipe (caza de boceto): SIGSEGV con receta de 2 pasos y autointersecciones con 7; fuera del foco de boceto, después |
 | 6 | PRUEBA-B842 (E11/Gerardo) | Probar con mouse el arreglo de B-842 (cerrado 24/11, junto con B-846, B-854, B-855, B-856, B-857 y B-860) |
-| 8 | B-840, B-841 | Previa de Extruir del logo ≤ 1 s: Kimi midió que el kernel (~1,6 s) es el cuello, no la malla; el atajo de caras reusadas no dio mejora y se revirtió. Falta idea nueva (kernel) |
+| 8 | B-840 | Previa de Extruir del logo ≤ 1 s: el kernel (~1,1–1,6 s) es el cuello; la malla ya reusa las caras intactas (B-841: 219 → 96 ms). Falta idea nueva (kernel) |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo) y B-172 (sin la pieza original).
 

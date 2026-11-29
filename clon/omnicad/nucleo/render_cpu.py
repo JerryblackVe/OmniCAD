@@ -571,9 +571,12 @@ _CERROJO_CARAS = RLock()
 
 def _clave_malla_cara(cara, tri, deflexion, angular):
     # Retener los handles evita reciclar identidades; otra triangulación invalida una malla rehecha o afinada.
+    # B-841: la superficie y no la cara (TShape): la copia de `_unificar_caras` tras una booleana da caras nuevas que
+    # conservan la triangulación y la superficie de las intactas, y la malla solo depende de esas dos, orientación y ubicación.
+    from OCP.BRep import BRep_Tool
     trsf = cara.Location().Transformation()
     ubicacion = tuple(trsf.Value(i, j) for i in range(1, 4) for j in range(1, 5))
-    return cara.TShape(), ubicacion, cara.Orientation(), deflexion, angular, tri
+    return BRep_Tool.Surface_s(cara), ubicacion, cara.Orientation(), deflexion, angular, tri
 
 
 def _leer_malla_cara(clave):
