@@ -1,6 +1,7 @@
 ## Registro
 - **2026-11-29 · P-210.** `check_geometry` Ø200×200 a 30° baja de 11,96 a 4,51 s en frío con la copia B-516b. Cero cruces e informe idéntico al BOP original completado con plazo ampliado (13,31 s). `test_api_revision.py`, `test_revision.py`; 141 pruebas OK, ruff limpio.
 - **2026-11-29 · B-842 (no se reproduce).** El test nombrado y sus 14 casos pasaron en 3 corridas (1/14/14, también con 2 trabajadores); sin cambio de código. La fila queda Parcial: falta solo la prueba manual de la ventana.
+- **2026-11-29 · B-873 (Parcial).** No se reproduce en Windows: 46, 11 y 46 tests verdes con turno. Persiste el estilo global de Qt, sin foco ni popup al entrar al test de la cinta. Causa en Linux sin confirmar; sin cambios de código.
 - **2026-11-29 · B-516b (Parcial).** Ø1000: división solo al mallar; API 29,8→3,7 s, visor auto 14,8→3,7 s. Volumen y topología intactos (`test_b516_bobina_grande.py`). Falta repetir la tanda del vaciado cónico.
 - **2026-11-29 · B-675 cerrado (OpenCode MiniMax).** Perfil cóncavo de 21 lados a −25° (galería 115524): la inclinación se arma por loft con el perfil desfasado sin esquinas planas; si el desfase parte o cierra el perfil, ErrorGeometria clara. test_b675 4 casos; 95 passed.
 - **2026-11-29 · P-78c (Parcial).** Zurda M40x3×30 sin corte: exterior 591→351 ms, interior 789→299 ms. En cilindros torneados, 229° primero evita un corte sin correr la fase. `test_p78_rosca_un_corte.py`: 8 OK; B-308 con respaldo forzado y ruff OK.
