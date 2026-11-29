@@ -40,6 +40,67 @@ def _falla(s, herramienta, tipo, **args):
     assert not r["ok"] and r["error_kind"] == tipo, r
 
 
+def test_p211_pick_appearance_lee_cara_cuerpo_y_material_sin_modificar():
+    s = _escena()
+    _falla(s, "pick_appearance", "AMBIGUOUS_REFERENCE")
+    _ok(s, "set_material", bodies=["op1.c1"], material="ABS")
+    assert _ok(s, "pick_appearance", body="op1.c1", face=">Z")["source"] == "material"
+    _ok(s, "set_appearance", bodies=["op1.c1"], appearance="Goma - Negra")
+    _ok(s, "set_appearance", body="op1.c1", faces=">Z", appearance="Vidrio - Transparente")
+    antes = s.doc.propiedades.copy()
+    assert _ok(s, "pick_appearance", body="op1.c1", face="<Z")["appearance"]["name"] == "Goma - Negra"
+    muestra = _ok(s, "pick_appearance", body="op1.c1", face=">Z")
+    assert muestra["source"] == "face" and muestra["appearance"]["transparency"] > 0
+    assert _ok(s, "pick_appearance", body="op1.c1")["source"] == "body"
+    assert _ok(s, "pick_appearance", body="op2.c1")["source"] == "default"
+    _falla(s, "pick_appearance", "INVALID_ARGUMENTS", body="op1.c1", face="#Z")
+    assert s.doc.propiedades == antes
+    _ok(s, "move_body", body="op1.c1", translate=[0, 150, 0], copy=True)
+    copia = next(c for c in s.doc.estado_final.cuerpos if c not in ("op1.c1", "op2.c1"))
+    assert _ok(s, "pick_appearance", body=copia)["appearance"] == _ok(s, "pick_appearance", body="op1.c1")["appearance"]
+
+
+@pytest.mark.parametrize("caras", [False, True])
+def test_p211_mcp_cli_muestrea_varios_y_pinta_todos_o_uno(caras):
+    s = _escena()
+    ids = ["op1.c1", "op2.c1"]
+    for cid, color in zip(ids, ("#ff0000", "#0000ff"), strict=True):
+        args = {"body": cid, "faces": ">Z"} if caras else {"bodies": [cid]}
+        _ok(s, "set_appearance", **args, color=color)
+
+    def argumentos():
+        if not caras:
+            return {"bodies": ids}
+        return {"faces": [_ok(s, "find_faces", body=cid, selector=">Z")["faces"][0]["id"] for cid in ids]}
+
+    antes = s.doc.a_dict()
+    lectura = _ok(s, "pick_appearance", **argumentos())
+    assert lectura["mixed"] and lectura["colors"] == ["#ff0000", "#0000ff"]
+    assert [m["body"] for m in lectura["samples"]] == ids and s.doc.a_dict() == antes
+    _ok(s, "set_appearance", **argumentos(), color="#778899")
+    lectura = _ok(s, "pick_appearance", **argumentos())
+    assert not lectura["mixed"] and lectura["colors"] == ["#778899"]
+    clave, destinos = next(iter(argumentos().items()))
+    _ok(s, "set_appearance", **{clave: destinos[:1]}, color="#112233")
+    assert _ok(s, "pick_appearance", **argumentos())["colors"] == ["#112233", "#778899"]
+    _falla(s, "pick_appearance", "INVALID_ARGUMENTS", bodies=ids, face=">Z")
+
+
+def test_p211_mcp_cli_da_los_ids_de_quienes_usan_un_aspecto():
+    s = _escena()
+    a = "Acero - Pulido"
+    _ok(s, "set_appearance", bodies=["op1.c1"], appearance=a)
+    _ok(s, "set_appearance", body="op2.c1", faces=">Z", appearance=a)
+    _ok(s, "move_body", body="op1.c1", translate=[0, 150, 0], copy=True)
+    copia = next(c for c in s.doc.estado_final.cuerpos if c not in ("op1.c1", "op2.c1"))
+    lista = _ok(s, "list_appearances", include_face_ids=True)["appearances"]
+    assert len(lista) == 1 and lista[0]["bodies"] == ["op1.c1", copia]
+    caras = lista[0]["face_ids"]
+    assert len(caras) == 1
+    r = _ok(s, "pick_appearance", face=caras[0])
+    assert r["body"] == "op2.c1" and r["appearance"]["name"] == a
+
+
 # ---------------------------------------------------------------- núcleo: ficha, biblioteca, miniaturas
 def test_la_biblioteca_trae_las_familias_de_fusion_y_todo_es_valido():
     familias = asp.categorias_con_aspectos(asp.BIBLIOTECA)

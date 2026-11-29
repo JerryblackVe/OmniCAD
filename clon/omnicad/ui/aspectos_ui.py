@@ -13,16 +13,17 @@ import base64
 import copy
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPixmap
-from PySide6.QtWidgets import (QColorDialog, QComboBox, QDialog, QFileDialog, QFormLayout,
-                               QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget,
-                               QListWidgetItem, QMenu, QPushButton, QRadioButton, QScrollArea, QSlider, QSpinBox, QTabBar,
-                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QDrag, QIcon, QImage, QLinearGradient, QPainter, QPixmap
+from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
+                               QHeaderView, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMenu,
+                               QMessageBox, QPushButton, QRadioButton, QScrollArea, QSlider, QStyle, QStyleOptionSlider,
+                               QStylePainter, QTabBar, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..nucleo import aspectos as asp
 from . import temas
-from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
+from .formulario import NumeroDecimal, Seccion
+from .iconos import icono
 
 _ICONOS = {}
 
@@ -51,28 +52,40 @@ def _rgb(c):
 
 # ---------------------------------------------------------------- controles pequeños
 class BotonColor(QPushButton):
-    """Muestra «RGB r g b» sobre su color; un clic abre el selector de colores del sistema."""
+    """Muestra el color sin códigos; abre el mismo selector que el panel."""
     cambiado = Signal(list)
 
     def __init__(self, rgb=(1, 1, 1), titulo="Color", parent=None):
         super().__init__(parent)
         self.titulo = titulo
+        self.setText("Cambiar color…")
+        self.setToolTip(f"{titulo} (Espacio)")
         self.set_color(rgb)
         self.clicked.connect(self._elegir)
 
     def set_color(self, rgb):
         self.rgb = [float(x) for x in rgb]
-        c = _qcolor(self.rgb)
-        claro = c.lightnessF() > 0.55
-        self.setText("RGB {} {} {}".format(*(round(x * 255) for x in self.rgb)))
-        self.setStyleSheet(f"background: {c.name()}; color: {'#101010' if claro else '#f4f4f4'}; text-align: left; "
-                           "padding: 3px 8px;")
+        self.setIcon(_icono_color(self.rgb))
 
     def _elegir(self):
-        c = QColorDialog.getColor(_qcolor(self.rgb), self, self.titulo, QColorDialog.DontUseNativeDialog)
-        if c.isValid():
-            self.set_color(_rgb(c))
+        dialogo = QDialog(self, windowTitle=self.titulo)
+        v = QVBoxLayout(dialogo)
+        selector = Colores()
+        selector.cargar(self.rgb)
+        v.addWidget(selector)
+        pie = QHBoxLayout()
+        pie.addStretch()
+        cancelar, aceptar = QPushButton("Cancelar"), QPushButton("Aceptar", objectName="boton_primario")
+        cancelar.clicked.connect(dialogo.reject)
+        aceptar.clicked.connect(dialogo.accept)
+        pie.addWidget(cancelar)
+        pie.addWidget(aceptar)
+        v.addLayout(pie)
+        if dialogo.exec():
+            self.set_color(selector.color())
+            selector.recordar()
             self.cambiado.emit(list(self.rgb))
+        dialogo.deleteLater()
 
 
 class Deslizante(QWidget):
@@ -118,16 +131,63 @@ class Deslizante(QWidget):
         self.cambiado.emit(self.numero.value())
 
 
+def _gradiente_tono(ancho):
+    tono = QLinearGradient(0, 0, ancho, 0)
+    for i in range(7):
+        tono.setColorAt(i / 6, QColor.fromHsvF(i / 6 % 1, 1, 1))
+    return tono
+
+
+class _BarraColor(QSlider):
+    """Deslizador nativo con fondo de tono o de opacidad."""
+
+    def __init__(self, nombre, maximo, valor=0):
+        super().__init__(Qt.Horizontal, maximum=maximo, value=valor, accessibleName=nombre)
+        self.setToolTip(f"{nombre} (flechas)")
+        self.rgb = None
+
+    def paintEvent(self, _e):
+        p = QStylePainter(self)
+        opcion = QStyleOptionSlider()
+        self.initStyleOption(opcion)
+        caja = self.rect().adjusted(0, 2, 0, -2)
+        if not caja.isEmpty():
+            if self.rgb is None:
+                p.fillRect(caja, _gradiente_tono(caja.width()))
+            else:
+                lado = temas.LADO_CUADRO_OPACIDAD
+                p.fillRect(caja, QColor(temas.color("fondo")))
+                p.save()
+                p.setClipRect(caja)
+                for y in range(caja.top(), caja.bottom() + 1, lado):
+                    for x in range((y - caja.top()) // lado % 2 * lado, caja.width(), 2 * lado):
+                        p.fillRect(x, y, lado, lado, QColor(temas.color("borde")))
+                p.restore()
+                color = _qcolor(self.rgb)
+                gradiente = QLinearGradient(0, 0, caja.width(), 0)
+                gradiente.setColorAt(1, color)
+                color.setAlpha(0)
+                gradiente.setColorAt(0, color)
+                p.fillRect(caja, gradiente)
+        opcion.subControls = QStyle.SC_SliderHandle
+        p.drawComplexControl(QStyle.CC_Slider, opcion)
+        if self.hasFocus():
+            p.setPen(QColor(temas.color("acento")))
+            p.drawRect(self.rect().adjusted(0, 0, -1, -1))
+
+
 class EspectroColor(QWidget):
-    """Cuadrado de saturación/brillo y barra de tono (el espectro de color de la ventana de Fusion)."""
+    """Cuadro de tono y saturación; el brillo se controla aparte."""
     cambiado = Signal(list)
+    terminado = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(120)
-        self.setMinimumWidth(250)
+        self.setMinimumHeight(temas.ALTO_ESPECTRO_ASPECTO)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName("Tono y saturación")
+        self.setToolTip("Tono y saturación (flechas)")
         self.h, self.s, self.v = 0.0, 0.0, 1.0
-        self._arrastre = None
 
     def set_color(self, rgb):
         c = _qcolor(rgb)
@@ -137,56 +197,166 @@ class EspectroColor(QWidget):
         self.s, self.v = s, v
         self.update()
 
-    def _zonas(self):
-        ancho = self.width()
-        return (0, 0, ancho - 24, self.height()), (ancho - 18, 0, 18, self.height())
-
     def paintEvent(self, _e):
         p = QPainter(self)
-        (sx, sy, sw, sh), (hx, hy, hw, hh) = self._zonas()
-        base = QColor.fromHsvF(self.h, 1.0, 1.0)
-        p.fillRect(sx, sy, sw, sh, base)
-        blanco = QLinearGradient(sx, 0, sx + sw, 0)
-        blanco.setColorAt(0, QColor("white"))
-        blanco.setColorAt(1, QColor(255, 255, 255, 0))
-        p.fillRect(sx, sy, sw, sh, blanco)
-        negro = QLinearGradient(0, sy, 0, sy + sh)
-        negro.setColorAt(0, QColor(0, 0, 0, 0))
-        negro.setColorAt(1, QColor("black"))
-        p.fillRect(sx, sy, sw, sh, negro)
-        tono = QLinearGradient(0, hy, 0, hy + hh)
-        for i in range(7):
-            tono.setColorAt(i / 6, QColor.fromHsvF(min(i / 6, 0.999), 1, 1))
-        p.fillRect(hx, hy, hw, hh, tono)
+        ancho, alto = self.width() - 1, self.height() - 1
+        p.fillRect(self.rect(), _gradiente_tono(ancho))
+        blanco = QLinearGradient(0, 0, 0, alto)
+        blanco.setColorAt(0, QColor(255, 255, 255, 0))
+        blanco.setColorAt(1, QColor("white"))
+        p.fillRect(self.rect(), blanco)
+        punto = QPoint(round(self.h * ancho), round((1 - self.s) * alto))
+        p.setPen(QColor("black"))
+        p.drawEllipse(punto, 5, 5)
         p.setPen(QColor("white"))
-        p.drawEllipse(QPoint(round(sx + self.s * sw), round(sy + (1 - self.v) * sh)), 4, 4)
-        p.drawRect(hx, round(hy + self.h * hh) - 1, hw, 2)
+        p.drawEllipse(punto, 4, 4)
+        if self.hasFocus():
+            p.setPen(QColor(temas.color("acento")))
+            p.drawRect(self.rect().adjusted(0, 0, -1, -1))
 
     def mousePressEvent(self, e):
-        (sx, sy, sw, sh), (hx, _hy, hw, _hh) = self._zonas()
-        self._arrastre = "sv" if e.position().x() < sx + sw + 3 else "h"
         self.mouseMoveEvent(e)
 
     def mouseMoveEvent(self, e):
-        if self._arrastre is None:
-            return
-        (sx, sy, sw, sh), (hx, hy, hw, hh) = self._zonas()
-        x, y = e.position().x(), e.position().y()
-        if self._arrastre == "sv":
-            self.s = min(1.0, max(0.0, (x - sx) / sw))
-            self.v = 1.0 - min(1.0, max(0.0, (y - sy) / sh))
-        else:
-            self.h = min(0.999, max(0.0, (y - hy) / hh))
-        self.update()
-        self.cambiado.emit(_rgb(QColor.fromHsvF(self.h, self.s, self.v)))
+        if e.buttons() & Qt.LeftButton:
+            self._poner(e.position().x() / max(self.width() - 1, 1),
+                        1 - e.position().y() / max(self.height() - 1, 1))
 
-    def mouseReleaseEvent(self, _e):
-        self._arrastre = None
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.terminado.emit()
+
+    def keyPressEvent(self, e):
+        paso = {Qt.Key_Left: (-0.02, 0), Qt.Key_Right: (0.02, 0), Qt.Key_Up: (0, 0.02), Qt.Key_Down: (0, -0.02)}
+        if e.key() not in paso:
+            return super().keyPressEvent(e)
+        h, s = paso[e.key()]
+        self._poner(self.h + h, self.s + s)
+        self.terminado.emit()
+
+    def _poner(self, h, s):
+        self.h, self.s = min(0.999, max(0.0, h)), min(1.0, max(0.0, s))
+        self.update()
+        self.cambiado.emit(self.color())
+
+    def color(self):
+        return _rgb(QColor.fromHsvF(self.h, self.s, self.v))
+
+
+def _icono_color(rgb):
+    muestra = QPixmap(temas.LADO_MUESTRA_COLOR, temas.LADO_MUESTRA_COLOR)
+    muestra.fill(_qcolor(rgb))
+    p = QPainter(muestra)
+    p.setPen(QColor(temas.color("borde")))
+    p.drawRect(muestra.rect().adjusted(0, 0, -1, -1))
+    p.end()
+    return QIcon(muestra)
+
+
+class Colores(QWidget):
+    cambiado = Signal(list)
+    recientes = []
+
+    def __init__(self, *, en_tarjeta=False):
+        super().__init__()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        self.espectro = EspectroColor()
+        v.addWidget(self.espectro)
+        self.brillo = QSlider(Qt.Horizontal, maximum=1000, accessibleName="Brillo")
+        self.brillo.setToolTip("Brillo (flechas)")
+        form = QFormLayout()
+        if en_tarjeta:
+            self.espectro.setMinimumHeight(temas.ALTO_TONO_ASPECTO)
+            self.tono = _BarraColor("Tono", 999)
+            self.tono.valueChanged.connect(self._tono)
+            self.tono.sliderReleased.connect(self.recordar)
+            barras = QHBoxLayout()
+            barras.addWidget(self.tono, 2)
+            barras.addWidget(QLabel("Brillo"))
+            barras.addWidget(self.brillo, 1)
+            v.addLayout(barras)
+        else:
+            form.addRow("Brillo", self.brillo)
+        fila = QHBoxLayout()
+        self.muestra = None if en_tarjeta else QLabel(accessibleName="Color actual")
+        if self.muestra is not None:
+            form.addRow("Color actual", self.muestra)
+        else:
+            self.opacidad = _BarraColor("Opacidad", 100, 100)
+            form.addRow("Opacidad", self.opacidad)
+        self._recientes = []
+        for i in range(5):
+            b = QToolButton()
+            b.setToolTip(f"Color reciente {i + 1} (Espacio)")
+            b.setAccessibleName(f"Color reciente {i + 1}")
+            b.clicked.connect(lambda _b, i=i: self._elegir_reciente(i))
+            fila.addWidget(b)
+            self._recientes.append(b)
+        fila.addStretch()
+        form.addRow("Recientes", fila)
+        v.addLayout(form)
+        self.espectro.cambiado.connect(self._cambio)
+        self.espectro.terminado.connect(self.recordar)
+        self.brillo.valueChanged.connect(self._brillo)
+        self.brillo.sliderReleased.connect(self.recordar)
+        self.cargar([1, 1, 1])
+
+    def cargar(self, rgb):
+        self.espectro.set_color(rgb)
+        self.brillo.blockSignals(True)
+        self.brillo.setValue(round(self.espectro.v * 1000))
+        self.brillo.blockSignals(False)
+        self._mostrar(rgb)
+        for i, b in enumerate(self._recientes):
+            b.setVisible(i < len(self.recientes))
+            if i < len(self.recientes):
+                b.setIcon(_icono_color(self.recientes[i]))
+
+    def color(self):
+        return self.espectro.color()
+
+    def _mostrar(self, rgb):
+        lado = temas.LADO_MUESTRA_COLOR
+        if self.muestra is not None:
+            self.muestra.setPixmap(_icono_color(rgb).pixmap(lado, lado))
+        else:
+            self.tono.blockSignals(True)
+            self.tono.setValue(round(self.espectro.h * 1000))
+            self.tono.blockSignals(False)
+            self.opacidad.rgb = rgb
+            self.opacidad.update()
+
+    def _cambio(self, rgb):
+        self._mostrar(rgb)
+        self.cambiado.emit(rgb)
+
+    def _brillo(self, n):
+        self.espectro.v = n / 1000
+        self._cambio(self.color())
+        if self.muestra is None and not self.brillo.isSliderDown():
+            self.recordar()
+
+    def _tono(self, n):
+        self.espectro._poner(n / 1000, self.espectro.s)
+        if not self.tono.isSliderDown():
+            self.recordar()
+
+    def recordar(self):
+        rgb = self.color()
+        self.recientes[:] = [rgb] + [c for c in self.recientes if c != rgb][:4]
+        self.cargar(rgb)
+
+    def _elegir_reciente(self, i):
+        rgb = self.recientes[i]
+        self.cargar(rgb)
+        self.recordar()
+        self._cambio(rgb)
 
 
 # ---------------------------------------------------------------- selector rápido (imagen 5 de Fusion)
 class SelectorRapido(QFrame):
-    """Ventanita para cambiar un aspecto a las apuradas: nombre, color (espectro y RGB), aspereza, reflectancia y
+    """Ventanita para cambiar un aspecto a las apuradas: nombre, color, aspereza, reflectancia y
     profundidad de translucidez. «Avanzada…» abre el Editor de materiales. Cada cambio sale por `cambiado` al instante."""
     cambiado = Signal(dict)
     avanzada = Signal()
@@ -203,20 +373,16 @@ class SelectorRapido(QFrame):
         self.menu_colores = QMenu(self.bibliotecas)
         self.bibliotecas.setMenu(self.menu_colores)
         v.addWidget(self.bibliotecas)
-        self.espectro = EspectroColor()
-        v.addWidget(self.espectro)
-        fila = QHBoxLayout()
-        self.rgb = [QSpinBox(minimum=0, maximum=255) for _ in range(3)]
-        for caja in self.rgb:
-            fila.addWidget(caja)
-        v.addLayout(fila)
+        self.colores = Colores()
+        v.addWidget(self.colores)
         self.aspereza, self.reflectancia = Deslizante(), Deslizante()
         self.profundidad = Deslizante(maximo=5.0)
-        form = QFormLayout()
-        form.addRow("Aspereza", self.aspereza)
-        form.addRow("Reflectancia", self.reflectancia)
-        form.addRow("Profundidad de translucidez", self.profundidad)
-        v.addLayout(form)
+        mas = Seccion("Más opciones")
+        for fila, (nombre, w) in enumerate((("Aspereza", self.aspereza), ("Reflectancia", self.reflectancia),
+                                           ("Profundidad de translucidez", self.profundidad))):
+            mas.grilla.addWidget(QLabel(nombre), fila, 0)
+            mas.grilla.addWidget(w, fila, 1)
+        v.addWidget(mas)
         pie = QHBoxLayout()
         self.b_avanzada = QPushButton("Avanzada…")
         self.b_terminar = QPushButton("Terminar", objectName="boton_primario")
@@ -224,10 +390,7 @@ class SelectorRapido(QFrame):
         pie.addStretch(1)
         pie.addWidget(self.b_terminar)
         v.addLayout(pie)
-        self._cargando = False
-        self.espectro.cambiado.connect(lambda rgb: self._color(rgb, desde="espectro"))
-        for i, caja in enumerate(self.rgb):
-            caja.valueChanged.connect(lambda _n: self._color([c.value() / 255 for c in self.rgb], desde="rgb"))
+        self.colores.cambiado.connect(lambda rgb: self.cambiado.emit({"color": rgb}))
         self.nombre.textEdited.connect(lambda t: self.cambiado.emit({"nombre": t}))
         self.aspereza.cambiado.connect(lambda x: self.cambiado.emit({"aspereza": x}))
         self.reflectancia.cambiado.connect(lambda x: self.cambiado.emit({"reflectancia": x}))
@@ -237,30 +400,19 @@ class SelectorRapido(QFrame):
         for nombre, color in (("Blanco", (1, 1, 1)), ("Negro", (0.05, 0.05, 0.05)), ("Gris", (0.5, 0.5, 0.5)),
                               ("Rojo", (0.8, 0.1, 0.1)), ("Naranja", (0.95, 0.5, 0.1)), ("Amarillo", (0.97, 0.8, 0.1)),
                               ("Verde", (0.15, 0.6, 0.25)), ("Azul", (0.1, 0.3, 0.8)), ("Violeta", (0.5, 0.2, 0.7))):
-            self.menu_colores.addAction(nombre, lambda c=color: self._color(list(c), desde="biblioteca"))
+            self.menu_colores.addAction(nombre, lambda c=color: self._color(list(c)))
 
     def cargar(self, a):
-        self._cargando = True
         self.nombre.setText(a["nombre"])
-        self.espectro.set_color(a["color"])
-        for caja, x in zip(self.rgb, a["color"], strict=True):
-            caja.setValue(round(x * 255))
+        self.colores.cargar(a["color"])
         self.aspereza.set_valor(a["aspereza"])
         self.reflectancia.set_valor(a["reflectancia"])
         self.profundidad.set_valor(min(a["profundidad"], 5.0) if a["translucidez"] else 0.0)
-        self._cargando = False
 
-    def _color(self, rgb, desde):
-        if self._cargando:
-            return
-        self._cargando = True
-        if desde != "espectro":
-            self.espectro.set_color(rgb)
-        if desde != "rgb":
-            for caja, x in zip(self.rgb, rgb, strict=True):
-                caja.setValue(round(x * 255))
-        self._cargando = False
-        self.cambiado.emit({"color": [float(x) for x in rgb]})
+    def _color(self, rgb):
+        self.colores.cargar(rgb)
+        self.colores.recordar()
+        self.cambiado.emit({"color": rgb})
 
     def _terminar(self):
         self.terminado.emit()
@@ -363,7 +515,7 @@ class EditorMateriales(QDialog):
         self.b_aceptar = QPushButton("Aceptar", objectName="boton_primario")
         self.b_cancelar = QPushButton("Cancelar")
         self.b_aplicar = QPushButton("Aplicar")
-        for b in (self.b_aceptar, self.b_cancelar, self.b_aplicar):
+        for b in (self.b_aplicar, self.b_cancelar, self.b_aceptar):
             pie.addWidget(b)
         desplazador = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
         desplazador.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -493,14 +645,17 @@ class RadiosAplicarA(QWidget):
     """«Aplicar a:  (•) Cuerpos/componentes  ( ) Caras» del panel Aspecto."""
     cambiado = Signal(str)
 
-    def __init__(self, valor="cuerpos", parent=None):
+    def __init__(self, valor="cuerpos", parent=None, *, horizontal=False):
         super().__init__(parent)
-        v = QVBoxLayout(self)
+        v = QHBoxLayout(self) if horizontal else QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.addWidget(QLabel("<b>Aplicar a:</b>"))
-        self.r_cuerpos, self.r_caras = QRadioButton("Cuerpos/componentes"), QRadioButton("Caras")
+        self.r_cuerpos = QRadioButton("Cuerpos" if horizontal else "Cuerpos/componentes")
+        self.r_caras = QRadioButton("Caras")
         v.addWidget(self.r_cuerpos)
         v.addWidget(self.r_caras)
+        if horizontal:
+            v.addStretch()
         self.set_valor(valor)
         self.r_cuerpos.toggled.connect(lambda b: self.cambiado.emit("cuerpos" if b else "caras"))
 
@@ -508,13 +663,63 @@ class RadiosAplicarA(QWidget):
         (self.r_cuerpos if valor != "caras" else self.r_caras).setChecked(True)
 
 
+MIME_ASPECTO = "application/x-omnicad-aspecto"
+
+
+class _Muestras:
+    """Solo el panel que inicia el arrastre conoce el aspecto; no se decodifica nada de otro proceso."""
+
+    def conectar_muestras(self, panel, obtener, arrastrable):
+        self.panel_aspectos, self.obtener = panel, obtener
+        self.setMouseTracking(True)
+        self.setDragEnabled(arrastrable)
+
+    def startDrag(self, _acciones):
+        a = self.obtener(self.currentItem())
+        if a is None:
+            return
+        panel = self.panel_aspectos
+        panel._sobre(None)
+        panel.arrastrado = a
+        mime = QMimeData()
+        mime.setData(MIME_ASPECTO, b"")
+        arrastre = QDrag(self)
+        arrastre.setMimeData(mime)
+        arrastre.setPixmap(icono_de(a))
+        try:
+            arrastre.exec(Qt.CopyAction)
+        finally:
+            panel.arrastrado = None
+            arrastre.deleteLater()
+
+    def mouseMoveEvent(self, e):
+        if not e.buttons():
+            self.panel_aspectos._sobre(self.obtener(self.itemAt(e.position().toPoint())))
+        super().mouseMoveEvent(e)
+
+    def viewportEvent(self, e):
+        if e.type() == QEvent.Leave and hasattr(self, "panel_aspectos"):
+            self.panel_aspectos._sobre(None)
+        return super().viewportEvent(e)
+
+
+class _ListaMuestras(_Muestras, QListWidget):
+    pass
+
+
+class _ArbolMuestras(_Muestras, QTreeWidget):
+    pass
+
+
 class PanelAspectos(QWidget):
     """Lo de adentro del panel Aspecto: «En este diseño» y la biblioteca. Guarda la copia de trabajo de
     los aspectos del diseño (`diseno`), el aspecto elegido (`elegido`) y avisa con `cambiado` cada vez que algo
     cambia (para que el modelo lo muestre al instante)."""
     cambiado = Signal()
+    sobre_muestra = Signal(object)
+    elegir_usos = Signal(str)
 
-    def __init__(self, diseno, parent=None):
+    def __init__(self, diseno, parent=None, *, visor=False, experto=False):
         super().__init__(parent)
         self.diseno = copy.deepcopy(diseno)            # copia de trabajo: [{"id", …}] del diseño
         self.elegido = None                            # dict de aspecto (con "id" si es del diseño) o None
@@ -523,42 +728,150 @@ class PanelAspectos(QWidget):
         self.quitar_usos = set()                       # ids de «Quitar y suprimir»: al aplicar se sacan de todos
         self.selector = None
         self.editor = None
+        self.arrastrado = self._muestra_sobre = None
+        self._favoritos = set()
+        self._favoritas_guardadas = {}
+        self._aspectos_biblioteca = {}
+        self._actuales = []
+        self._tarjeta_diseno = visor
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
-        v.addWidget(QLabel("<b>En este diseño</b>"))
-        self.lista = QListWidget()
+        fila = QHBoxLayout()
+        self.muestra = QLabel(accessibleName="Color actual")
+        fila.addWidget(self.muestra)
+        self.nombre_muestra = QLabel()
+        if visor:
+            fila.addWidget(self.nombre_muestra)
+        fila.addStretch()
+        self.gotero = QPushButton("Gotero", checkable=True)
+        self.gotero.setToolTip("Gotero: copiar el aspecto del visor (Espacio)")
+        self.gotero.setVisible(visor)
+        fila.addWidget(self.gotero)
+        self.estrella = QToolButton()
+        self.estrella.clicked.connect(self._favorito_elegido)
+        fila.addWidget(self.estrella)
+        self.copiar = QToolButton(text="Copiar aspecto")
+        self.copiar.setToolTip("Copiar en Mis aspectos (Espacio)")
+        self.copiar.setVisible(visor)
+        self.copiar.clicked.connect(lambda: self.copiar_en_mis(self._actual()))
+        fila.addWidget(self.copiar)
+        v.addLayout(fila)
+        self.titulo_diseno = QLabel("<b>En este diseño</b>")
+        self.lista = _ListaMuestras(objectName="muestras_aspecto")
+        self.lista.conectar_muestras(self, self._de_lista, visor)
         self.lista.setViewMode(QListView.IconMode)
         self.lista.setIconSize(QSize(48, 48))
         self.lista.setResizeMode(QListView.Adjust)
         self.lista.setMovement(QListView.Static)
-        self.lista.setFixedHeight(84)
-        self.lista.setStyleSheet("QListWidget::item { border: 2px solid transparent; border-radius: 6px; } "
-                                 f"QListWidget::item:selected {{ background: transparent; "
-                                 f"border: 2px solid {temas.color('seleccion')}; }}")
+        self.lista.setMinimumHeight(temas.ALTO_MUESTRAS_ASPECTO)
+        self.lista.setMaximumHeight(temas.ALTO_MUESTRAS_ASPECTO)
         self.lista.setContextMenuPolicy(Qt.CustomContextMenu)
         self.lista.customContextMenuRequested.connect(self._menu_diseno)
         self.lista.itemClicked.connect(lambda it: self.elegir(it.data(Qt.UserRole)))
-        v.addWidget(self.lista)
-        v.addWidget(QLabel("<b>Biblioteca</b>"))
-        self.buscador = QLineEdit(placeholderText="Buscar")
+        self.lista.itemActivated.connect(lambda it: self.elegir(it.data(Qt.UserRole)))
+        self.buscador = QLineEdit(placeholderText="Buscar aspecto", accessibleName="Buscar aspecto")
         self.buscador.setClearButtonEnabled(True)
+        self.buscador.textChanged.connect(self._filtrar)
+        self.opciones = Seccion("Más opciones", abierta=experto)
+        if visor:
+            self._armar_tarjeta(v)
+        else:
+            v.addWidget(self.titulo_diseno)
+            v.addWidget(self.lista)
+            self._armar_biblioteca_render(v)
+        self.llenar_biblioteca()
+        self.llenar_diseno()
+        self._mostrar_elegido()
+
+    def _armar_tarjeta(self, v):
+        self.colores = Colores(en_tarjeta=True)
+        self.colores.cambiado.connect(lambda rgb: self._personalizar(color=rgb))
+        self.opacidad = self.colores.opacidad
+        self.opacidad.valueChanged.connect(lambda n: self._personalizar(transparencia=1 - n / 100))
+        v.addWidget(self.colores)
+        fila = QHBoxLayout()
+        fila.addWidget(QLabel("Favoritos"))
+        self.favoritas = self._grilla("Favoritos", vbox=None)
+        self.favoritas.setWrapping(False)
+        self.favoritas.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.favoritas.setMinimumHeight(temas.LADO_MUESTRA_ACTUAL_ASPECTO)
+        self.favoritas.setMaximumHeight(temas.LADO_MUESTRA_ACTUAL_ASPECTO)
+        fila.addWidget(self.favoritas, 1)
+        v.addLayout(fila)
+        v.addWidget(QLabel("<b>BIBLIOTECA</b>"))
         v.addWidget(self.buscador)
-        self.pestanas = QTabBar()
-        for t in ("Aspectos de OmniCAD", "Mis aspectos", "Favoritos"):
-            self.pestanas.addTab(t)
+        self.pestanas = QTabBar(objectName="chips_aspecto", expanding=False, usesScrollButtons=False,
+                                accessibleName="Material")
+        for nombre in ("Todos", "Metal", "Plástico", "Madera", "Vidrio", "Goma"):
+            self.pestanas.setTabToolTip(self.pestanas.addTab(nombre), nombre)
+        self.pestanas.currentChanged.connect(self._filtrar)
         v.addWidget(self.pestanas)
-        self.arbol = QTreeWidget()
+        self.grilla = self._grilla("Biblioteca", v)
+        v.addWidget(self.titulo_diseno)
+        v.addWidget(self.lista)
+        self.mis = self._grilla("Mis aspectos", vbox=None)
+        self.opciones.set_resumen("Mis aspectos y exportar")
+        self.opciones.grilla.addWidget(QLabel("Mis aspectos"), 0, 0)
+        self.opciones.grilla.addWidget(self.mis, 1, 0)
+        exportar = QPushButton("Exportar biblioteca propia…")
+        exportar.clicked.connect(self._exportar)
+        self.opciones.grilla.addWidget(exportar, 2, 0)
+        v.addWidget(self.opciones)
+
+    def _grilla(self, nombre, vbox):
+        w = _ListaMuestras(accessibleName=nombre)
+        w.conectar_muestras(self, lambda it: it.data(Qt.UserRole) if it is not None else None, True)
+        w.setViewMode(QListView.IconMode)
+        w.setMovement(QListView.Static)
+        w.setResizeMode(QListView.Adjust)
+        w.setIconSize(QSize(32, 32))
+        w.setMinimumHeight(temas.ALTO_GRILLA_ASPECTO)
+        w.setMaximumHeight(temas.ALTO_GRILLA_ASPECTO)
+        w.setContextMenuPolicy(Qt.CustomContextMenu)
+        w.customContextMenuRequested.connect(lambda pos: self._menu_muestra(w, pos))
+        w.itemClicked.connect(lambda it: self.elegir(w.obtener(it), desde_biblioteca=True))
+        w.itemActivated.connect(lambda it: self.elegir(w.obtener(it), desde_biblioteca=True))
+        if vbox is not None:
+            vbox.addWidget(w)
+        return w
+
+    def _exportar(self):
+        ruta, _ = QFileDialog.getSaveFileName(self, "Exportar biblioteca propia", "aspectos.json", "JSON (*.json)")
+        if ruta:
+            try:
+                asp.guardar_usuario(asp.cargar_usuario(), ruta)
+            except OSError:
+                QMessageBox.warning(self, "Aspecto", "No se pudo guardar la biblioteca.")
+
+    def _armar_biblioteca_render(self, v):
+        v.addWidget(QLabel("<b>Biblioteca</b>"))
+        self.pestanas = QTabBar(elideMode=Qt.ElideRight, usesScrollButtons=True)
+        for t in ("OmniCAD", "Mis aspectos", "Favoritos"):
+            self.pestanas.setTabToolTip(self.pestanas.addTab(t), t)
+        v.addWidget(self.pestanas)
+        self.arbol = _ArbolMuestras()
+        self.arbol.conectar_muestras(self, self._de_arbol, False)
+        self.arbol.setColumnCount(2)
+        self.arbol.header().setStretchLastSection(False)
+        self.arbol.header().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.arbol.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
         self.arbol.setHeaderHidden(True)
         self.arbol.setIconSize(QSize(28, 28))
         self.arbol.setMinimumHeight(150)
         self.arbol.setContextMenuPolicy(Qt.CustomContextMenu)
         self.arbol.customContextMenuRequested.connect(self._menu_biblioteca)
         self.arbol.itemClicked.connect(self._clic_biblioteca)
+        self.arbol.itemActivated.connect(lambda item, col: self._clic_biblioteca(item, col) if col == 0 else None)
         v.addWidget(self.arbol)
-        self.buscador.textChanged.connect(lambda _t: self.llenar_biblioteca())
         self.pestanas.currentChanged.connect(lambda _i: self.llenar_biblioteca())
-        self.llenar_biblioteca()
-        self.llenar_diseno()
+        self.filtro = QComboBox(accessibleName="Material")
+        self.filtro.addItems(("Todos los materiales", *asp.CATEGORIAS))
+        self.filtro.currentIndexChanged.connect(self._filtrar)
+        self.opciones.grilla.addWidget(QLabel("Material"), 0, 0)
+        self.opciones.grilla.addWidget(self.filtro, 0, 1)
+        self.opciones.grilla.addWidget(QLabel("Buscar"), 1, 0)
+        self.opciones.grilla.addWidget(self.buscador, 1, 1)
+        v.addWidget(self.opciones)
 
     # ------------------------------------------------------------ estado
     def _id_nuevo(self):
@@ -579,10 +892,110 @@ class PanelAspectos(QWidget):
     def entrada(self, aid):
         return next((a for a in self.diseno if a["id"] == aid), None)
 
+    def _de_lista(self, item):
+        return self.entrada(item.data(Qt.UserRole)) if item is not None else None
+
+    def _de_arbol(self, item):
+        return self._aspectos_biblioteca.get(item.data(0, Qt.UserRole)) if item is not None else None
+
+    def _sobre(self, aspecto):
+        if aspecto is self._muestra_sobre:
+            return
+        self._muestra_sobre = aspecto
+        self._mostrar_muestra(aspecto)
+        self.sobre_muestra.emit(aspecto)
+
+    def _filtrar(self):
+        self.llenar_biblioteca()
+        self._resumir()
+
+    def _resumir(self):
+        if self._tarjeta_diseno:
+            return
+        resumen = [self.filtro.currentText()] if self.filtro.currentIndex() else []
+        if self.buscador.text().strip():
+            resumen.append("Búsqueda activa")
+        self.opciones.set_resumen(" · ".join(resumen))
+
+    def _personalizar(self, **cambio):
+        base = {k: v for k, v in (self._actual() or {}).items() if k not in ("id", "origen")}
+        self.elegido = asp.normalizar(dict(base, **cambio))
+        self._mostrar_elegido(cargar_controles=False)
+        self.cambiado.emit()
+
+    def mostrar_actuales(self, aspectos):
+        self._actuales = aspectos
+        self._mostrar_elegido()
+
+    def _actual(self):
+        a = self.elegido
+        if a is None and self._actuales and all(b == self._actuales[0] for b in self._actuales):
+            a = self._actuales[0]
+        return a
+
+    def _mostrar_muestra(self, sobre=None):
+        a = self._actual()
+        if not self._tarjeta_diseno:
+            a = sobre or a
+            self.muestra.setPixmap(icono_de(a, 28) if a is not None else QPixmap())
+            if a is None:
+                self.muestra.setText("Elegí una muestra")
+            self.muestra.setToolTip(a["nombre"] if a else "")
+            return
+        colores = list(dict.fromkeys(tuple(b["color"]) for b in ([a] if a else self._actuales)))
+        lado = temas.LADO_MUESTRA_ACTUAL_ASPECTO
+        muestra = QPixmap(lado, lado)
+        muestra.fill(QColor(temas.color("fondo")))
+        p = QPainter(muestra)
+        for i, rgb in enumerate(colores[:lado]):
+            x, fin = i * lado // min(len(colores), lado), (i + 1) * lado // min(len(colores), lado)
+            p.fillRect(x, 0, fin - x, lado, _qcolor(rgb))
+        p.setPen(QColor(temas.color("borde")))
+        p.drawRect(muestra.rect().adjusted(0, 0, -1, -1))
+        p.end()
+        texto = "Varios" if len(colores) > 1 else ("Color actual" if colores else "Sin selección")
+        self.muestra.setPixmap(muestra)
+        self.muestra.setAccessibleName(texto)
+        self.nombre_muestra.setText(texto)
+        self.muestra.setToolTip(a["nombre"] if a else texto)
+
+    def _mostrar_elegido(self, cargar_controles=True):
+        a = self._actual()
+        self._mostrar_muestra(self._muestra_sobre)
+        self.estrella.setVisible(self._tarjeta_diseno or a is not None)
+        self.estrella.setEnabled(a is not None)
+        self.copiar.setEnabled(a is not None)
+        marcado = a is not None and self._nombre_favorito(a) in self._favoritos
+        self.estrella.setIcon(icono("estrella" if marcado else "estrella_vacia"))
+        ayuda = "Quitar de Favoritos" if marcado else "Añadir a Favoritos"
+        self.estrella.setAccessibleName(ayuda)
+        self.estrella.setToolTip(f"{ayuda} (Espacio)")
+        if cargar_controles and hasattr(self, "colores"):
+            base = a or (self._actuales[0] if self._actuales else asp.PREDETERMINADO)
+            self.colores.cargar(base["color"])
+            self.opacidad.blockSignals(True)
+            self.opacidad.setValue(round(100 * (1 - base["transparencia"])))
+            self.opacidad.blockSignals(False)
+
+    def _nombre_favorito(self, a):
+        nombre = a["nombre"]
+        ficha = asp.normalizar(a)
+        if self._favoritas_guardadas.get(nombre) == ficha:
+            return nombre
+        return next((n for n, b in self._favoritas_guardadas.items()
+                     if n.startswith(f"{nombre} (") and dict(b, nombre=nombre) == ficha), None)
+
+    def _favorito_elegido(self):
+        if (a := self._actual()) is not None:
+            self.favorito(a, self._nombre_favorito(a) not in self._favoritos)
+
     def llenar_diseno(self):
+        if self._tarjeta_diseno:
+            self.lista.setVisible(bool(self.diseno))
+            self.titulo_diseno.setVisible(bool(self.diseno))
         self.lista.clear()
         for a in self.diseno:
-            it = QListWidgetItem(icono_de(a, 48), "")
+            it = QListWidgetItem(icono_de(a, 48), "★" if self._nombre_favorito(a) in self._favoritos else "")
             it.setToolTip(a["nombre"])
             it.setData(Qt.UserRole, a["id"])
             self.lista.addItem(it)
@@ -591,15 +1004,29 @@ class PanelAspectos(QWidget):
 
     def llenar_biblioteca(self):
         usuario = asp.cargar_usuario()
+        self._favoritos = set(usuario["favoritos"])
+        disponibles = {**asp.BIBLIOTECA, **usuario["mis"]}
+        self._favoritas_guardadas = {n: disponibles[n] for n in usuario["favoritos"] if n in disponibles}
+        if self._tarjeta_diseno:
+            self._llenar_grillas(usuario)
+            return
         pestana = self.pestanas.currentIndex()
         if pestana == 0:
             origen = asp.BIBLIOTECA
         elif pestana == 1:
             origen = usuario["mis"]
         else:
-            origen = {n: a for n in usuario["favoritos"] if (a := asp.buscar(n)) is not None}
+            disponibles = {**asp.BIBLIOTECA, **usuario["mis"]}
+            origen = {n: disponibles[n] for n in usuario["favoritos"] if n in disponibles}
         q = self.buscador.text().strip().casefold()
-        filtrados = {n: a for n, a in origen.items() if not q or q in n.casefold() or q in a["categoria"].casefold()}
+        categoria = self.filtro.currentText() if self.filtro.currentIndex() else None
+        filtrados = {n: a for n, a in origen.items() if (categoria is None or a["categoria"] == categoria)
+                     and (not q or q in n.casefold() or q in a["categoria"].casefold())}
+        self._sobre(None)
+        self._aspectos_biblioteca = filtrados
+        abiertas = {it.text(0) for i in range(self.arbol.topLevelItemCount())
+                    if (it := self.arbol.topLevelItem(i)).isExpanded()}
+        scroll = self.arbol.verticalScrollBar().sliderPosition()
         self.arbol.clear()
         for categoria, nombres in asp.categorias_con_aspectos(filtrados).items():
             padre = QTreeWidgetItem(self.arbol, [categoria])
@@ -607,17 +1034,43 @@ class PanelAspectos(QWidget):
                 hoja = QTreeWidgetItem(padre, [n])
                 hoja.setIcon(0, icono_de(filtrados[n], 28))
                 hoja.setData(0, Qt.UserRole, n)
-            padre.setExpanded(bool(q))
-        self.arbol.setProperty("favoritos", set(usuario["favoritos"]))
+                marcado = n in self._favoritos
+                hoja.setIcon(1, icono("estrella" if marcado else "estrella_vacia"))
+                hoja.setToolTip(1, "Quitar de Favoritos" if marcado else "Añadir a Favoritos")
+            padre.setExpanded(bool(q or categoria) or pestana == 2 or categoria in abiertas)
+        self.arbol.verticalScrollBar().setValue(scroll)
+
+    def _llenar_grillas(self, usuario):
+        q = self.buscador.text().strip().casefold()
+        chip = self.pestanas.tabText(self.pestanas.currentIndex())
+        categorias = {"Vidrio": ("Cristal",), "Madera": ("Madera", "Madera (sólido)")}
+        filtrados = [a for n, a in asp.BIBLIOTECA.items()
+                     if (not q or q in n.casefold() or q in a["categoria"].casefold())
+                     and (chip == "Todos" or (n.startswith("Goma") if chip == "Goma"
+                                              else a["categoria"] in categorias.get(chip, (chip,))))]
+        self._sobre(None)
+        for grilla, muestras in ((self.grilla, filtrados), (self.favoritas, self._favoritas_guardadas.values()),
+                                 (self.mis, usuario["mis"].values())):
+            grilla.clear()
+            for a in muestras:
+                marca = "★" if grilla is not self.favoritas and a["nombre"] in self._favoritos else " "
+                item = QListWidgetItem(icono_de(a, 32), marca if grilla is not self.favoritas else "")
+                item.setToolTip(a["nombre"])
+                item.setData(Qt.AccessibleTextRole, a["nombre"])
+                item.setData(Qt.UserRole, a)
+                grilla.addItem(item)
 
     def _clic_biblioteca(self, item, _col):
         nombre = item.data(0, Qt.UserRole)
         if nombre is None:
             item.setExpanded(not item.isExpanded())
             return
-        a = asp.buscar(nombre)
+        a = self._de_arbol(item)
         if a is not None:
-            self.elegir(a, desde_biblioteca=True)
+            if _col == 1:
+                self.favorito(a, nombre not in self._favoritos)
+            else:
+                self.elegir(a, desde_biblioteca="id" not in a)
 
     def elegir(self, aspecto_o_id, desde_biblioteca=False):
         """Elige el aspecto que se va a aplicar (el modelo lo muestra al instante). Acepta el id de uno del diseño o
@@ -631,6 +1084,9 @@ class PanelAspectos(QWidget):
                               == {k: v for k, v in a.items() if k not in ("id", "origen")}), None)
             a = existente or dict(a)
         self.elegido = copy.deepcopy(a)
+        self._sobre(None)
+        self._mostrar_elegido()
+        self._resumir()
         self.llenar_diseno()
         self.cambiado.emit()
 
@@ -656,6 +1112,7 @@ class PanelAspectos(QWidget):
         aspectos y Favoritos."""
         a = self.entrada(aid)
         m = QMenu(self.lista)
+        self._accion_elegir_usos(m, aid)
         m.addAction("Editar", lambda: self.editar(aid))
         m.addAction("Duplicar", lambda: self.duplicar(aid))
         suprimir = m.addAction("Suprimir", lambda: self.suprimir(aid))
@@ -664,9 +1121,14 @@ class PanelAspectos(QWidget):
             suprimir.setToolTip("Lo usan cuerpos o caras del diseño: quitáselo antes.")
         m.addAction("Quitar y suprimir", lambda: self.quitar_y_suprimir(aid))
         m.addAction("Copiar en Mis aspectos", lambda: self.copiar_en_mis(a))
-        favorito = a["nombre"] in asp.cargar_usuario()["favoritos"]
+        favorito = self._nombre_favorito(a) in self._favoritos
         m.addAction("Quitar de Favoritos" if favorito else "Añadir a Favoritos", lambda: self.favorito(a, not favorito))
         return m
+
+    def _accion_elegir_usos(self, menu, aid):
+        if self._tarjeta_diseno:
+            accion = menu.addAction("Elegir los que lo usan", lambda: self.elegir_usos.emit(aid))
+            accion.setEnabled(aid in self.usados)
 
     def editar(self, aid):
         """Abre el selector rápido sobre un aspecto del diseño: lo que se cambia se ve en el modelo al instante."""
@@ -708,6 +1170,7 @@ class PanelAspectos(QWidget):
         self.diseno = [nuevo if x["id"] == aid else x for x in self.diseno]
         if self.elegido is not None and self.elegido.get("id") == aid:
             self.elegido = copy.deepcopy(nuevo)
+            self._mostrar_elegido()
         for i in range(self.lista.count()):
             it = self.lista.item(i)
             if it.data(Qt.UserRole) == aid:
@@ -729,6 +1192,7 @@ class PanelAspectos(QWidget):
         self.diseno = [a for a in self.diseno if a["id"] != aid]
         if self.elegido is not None and self.elegido.get("id") == aid:
             self.elegido = None
+            self._mostrar_elegido()
         self.llenar_diseno()
         self.cambiado.emit()
         return True
@@ -749,18 +1213,36 @@ class PanelAspectos(QWidget):
         return nombre
 
     def favorito(self, a, valor):
-        asp.marcar_favorito(a["nombre"], valor)
+        nombre = self._nombre_favorito(a) or a["nombre"]
+        if valor and asp.buscar(nombre) != asp.normalizar(dict(a, nombre=nombre)):
+            nombre = asp.nombre_para_mio(nombre)
+            asp.agregar_mio(dict(a, nombre=nombre))
+        asp.marcar_favorito(nombre, valor)
         self.llenar_biblioteca()
+        self.llenar_diseno()
+        self._mostrar_elegido(cargar_controles=False)
 
     # ------------------------------------------------------------ biblioteca
+    def _menu_muestra(self, grilla, pos):
+        a = grilla.obtener(grilla.itemAt(pos))
+        if a is None:
+            return
+        aid = next((b["id"] for b in self.diseno if asp.normalizar(b) == a), "")
+        self._menu_de_biblioteca(a, grilla, aid).exec(grilla.viewport().mapToGlobal(pos))
+
     def _menu_biblioteca(self, pos):
         it = self.arbol.itemAt(pos)
         nombre = it.data(0, Qt.UserRole) if it is not None else None
         if nombre is None:
             return
-        a = asp.buscar(nombre)
+        a = self._de_arbol(it)
+        self._menu_de_biblioteca(a, self.arbol).exec(self.arbol.viewport().mapToGlobal(pos))
+
+    def _menu_de_biblioteca(self, a, widget, aid=""):
+        nombre = a["nombre"]
         mis = nombre in asp.cargar_usuario()["mis"]
-        m = QMenu(self.arbol)
+        m = QMenu(widget)
+        self._accion_elegir_usos(m, aid)
         m.addAction("Editar (copia en el diseño)", lambda: self.editar_de_biblioteca(a))
         if not mis:
             m.addAction("Copiar en Mis aspectos", lambda: self.copiar_en_mis(a))
@@ -768,7 +1250,7 @@ class PanelAspectos(QWidget):
             m.addAction("Suprimir de Mis aspectos", lambda: (asp.quitar_mio(nombre), self.llenar_biblioteca()))
         favorito = nombre in asp.cargar_usuario()["favoritos"]
         m.addAction("Quitar de Favoritos" if favorito else "Añadir a Favoritos", lambda: self.favorito(a, not favorito))
-        m.exec(self.arbol.mapToGlobal(pos))
+        return m
 
     def editar_de_biblioteca(self, a):
         """Editar un aspecto de la biblioteca hace una copia en el diseño («X (1)») y edita esa: el original no cambia."""

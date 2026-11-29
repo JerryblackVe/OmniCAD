@@ -21,6 +21,8 @@ from PIL import Image
 from ..nucleo import aspectos as asp
 from ..nucleo import geometria as geo
 from ..timeline import aspectos_doc as ad
+from ..timeline.operaciones import propiedades_cuerpo
+from . import selectores as sl
 from .errores import error
 from .herramientas_material import _hex, color_rgb
 from .registro import herramienta
@@ -110,13 +112,95 @@ def aspecto_por_nombre(doc, texto):
     return ad.buscar(doc, texto) or _buscar_fuera_del_diseno(texto)
 
 
+def muestrear_aspecto(doc, cuerpo, ref=None, color_base=None, *, ignorar_apariencia=False):
+    """Aspecto efectivo y su origen: primero la cara, luego el cuerpo y por último el material."""
+    from ..nucleo.analisis import TABLA_MATERIALES
+
+    props = propiedades_cuerpo(doc.propiedades, cuerpo)
+    if ref is not None:
+        propias = ad.caras_propias(props)
+        cara = next((p for r, p in propias if r == ref), None)
+        if cara is None and propias:
+            estado = doc.estado_final
+            forma = ad.cara_de(estado, ref)
+            if forma is not None:
+                cara = next((p for r, p in propias if (f := ad.cara_de(estado, r)) is not None and f.IsSame(forma)), None)
+        if cara is not None:
+            return _aspecto_de_propiedades(doc, cara), "face"
+    if not ignorar_apariencia and props.get("apariencia") is not None:
+        origen = next((p for cid in (cuerpo.id, *getattr(cuerpo, "origen", ()))
+                       if "apariencia" in (p := doc.propiedades.get(cid, {}))), props)
+        return _aspecto_de_propiedades(doc, origen), "body"
+    material = props.get("material")
+    if material in TABLA_MATERIALES:
+        return asp.normalizar({"nombre": material, "color": TABLA_MATERIALES[material]["color"]}), "material"
+    return asp.normalizar({"nombre": "Aspecto por defecto", "color": color_base} if color_base is not None else {}), "default"
+
+
+def _aspecto_de_propiedades(doc, props):
+    a = ad.buscar(doc, props["aspecto"]) if props.get("aspecto") else None
+    if a is not None:
+        return a
+    acabado = props.get("acabado") or {}
+    return asp.normalizar(dict(acabado, color=props["apariencia"], aspereza=acabado.get("rugosidad", 0.5)))
+
+
+@herramienta("pick_appearance", "material", "Lee el aspecto efectivo de una selección. Para varios devuelve "
+             "muestras, colores y si son distintos. No modifica el diseño.")
+def pick_appearance(sesion, body: str | None = None, face: str | None = None,
+                    bodies: list[str] | None = None, faces: str | list[str] | None = None):
+    """
+    body: nombre o id del cuerpo; vacío = el único cuerpo, o el que indica el id de cara.
+    face: selector de una sola cara (p. ej. >Z) o id de find_faces; vacío = muestrea el cuerpo.
+    bodies: ids o nombres de varios cuerpos; sin body, face ni faces.
+    faces: selector o ids de find_faces; admite body, no bodies ni face.
+    """
+    from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE
+    from .herramientas_material import _cuerpos
+    from .herramientas_modificar import _refs
+
+    doc = sesion.doc
+
+    def muestrear(cuerpo, ref):
+        base = {"superficie": COLOR_SUPERFICIE, "malla": COLOR_MALLA}.get(cuerpo.tipo, ACERO)
+        aspecto, origen = muestrear_aspecto(doc, cuerpo, ref, base)
+        return {"body": cuerpo.id, "source": origen, "appearance": _a_json(aspecto)}
+
+    if bodies is not None or faces is not None:
+        if face is not None or bodies is not None and (faces is not None or body is not None):
+            raise error("INVALID_ARGUMENTS", "Elegí una sola forma de indicar los cuerpos o las caras.")
+        if faces is not None:
+            muestras = [dict(muestrear(c, sl.referencia(c, e)), face=sl.emitir_id(sesion, c, e))
+                        for c, e in sl.elegir(sesion, faces, "cara", body)]
+        else:
+            muestras = [muestrear(doc.estado_final.cuerpos[c], None) for c in _cuerpos(sesion, bodies)]
+        colores = list(dict.fromkeys(m["appearance"]["color"] for m in muestras))
+        return {"samples": muestras, "colors": colores, "mixed": len(colores) > 1}
+
+    ref = None
+    if face is not None:
+        refs, elegidos = _refs(sesion, face, "cara", body)
+        if len(refs) != 1:
+            raise error("INVALID_ARGUMENTS", "Elegí una sola cara para el gotero.")
+        ref, cuerpo = refs[0], elegidos[0][0]
+    else:
+        if body is None:
+            cuerpos = doc.estado_final.cuerpos
+            if len(cuerpos) != 1:
+                raise error("AMBIGUOUS_REFERENCE" if cuerpos else "BODY_NOT_FOUND", "Elegí un cuerpo para el gotero.")
+            body = next(iter(cuerpos))
+        cuerpo = sesion.cuerpo(body)
+    return muestrear(cuerpo, ref)
+
+
 @herramienta("list_appearances", "material", "Lista aspectos con todas sus propiedades: los del diseño («En este "
              "diseño», con id y quién los usa), los de la biblioteca (por familia: Metal, Plástico, Cristal, Madera, "
              "Piedra, Hormigón…), «Mis aspectos» o los favoritos. No cambia el documento.")
-def list_appearances(sesion, scope: _ALCANCES = "design", query: str | None = None):
+def list_appearances(sesion, scope: _ALCANCES = "design", query: str | None = None, include_face_ids: bool = False):
     """
     scope: design (En este diseño), library (biblioteca de OmniCAD), mine (Mis aspectos), favorites o all.
     query: texto a buscar en el nombre o la familia (sin distinguir mayúsculas); vacío = todos.
+    include_face_ids: en design, usuarios vigentes (bodies y face_ids, utilizables en select_entities o set_appearance).
     """
     q = (query or "").strip().casefold()
     usuario = asp.cargar_usuario()
@@ -130,8 +214,16 @@ def list_appearances(sesion, scope: _ALCANCES = "design", query: str | None = No
 
     if scope in ("design", "all"):
         for a in ad.lista(sesion.doc):
-            cuerpos, caras = ad.usos(sesion.doc, a["id"])
-            agregar("design", a, {"bodies": cuerpos, "faces": len(caras)})
+            if q and q not in a["nombre"].casefold() and q not in a["categoria"].casefold():
+                continue
+            if include_face_ids:
+                cuerpos, caras = ad.usos_seleccionables(sesion.doc, a["id"])
+                ids = _ids_de_caras(sesion, caras)
+                extra = {"bodies": cuerpos, "faces": len(ids), "face_ids": ids}
+            else:
+                cuerpos, caras = ad.usos(sesion.doc, a["id"])
+                extra = {"bodies": cuerpos, "faces": len(caras)}
+            agregar("design", a, extra)
     if scope in ("library", "all"):
         for a in asp.BIBLIOTECA.values():
             agregar("library", a)
@@ -144,6 +236,20 @@ def list_appearances(sesion, scope: _ALCANCES = "design", query: str | None = No
             if a is not None:
                 agregar("mine" if nombre in mine else "library", a)
     return {"appearances": salida, "categories": list(asp.CATEGORIAS), "library_file": str(asp.ruta_usuario())}
+
+
+def _ids_de_caras(sesion, caras):
+    estado = sesion.doc.estado_final
+    elementos, ids = {}, []
+    for cid, ref in caras:
+        cuerpo = estado.cuerpos[cid]
+        forma = ad.cara_de(estado, ref)
+        if cid not in elementos:
+            elementos[cid] = sl.listar(cuerpo.forma, "cara")
+        e = next((e for e in elementos[cid] if e.sub.IsSame(forma)), None)
+        if e is not None:
+            ids.append(sl.emitir_id(sesion, cuerpo, e))
+    return ids
 
 
 def _crear(doc, appearance, scope, base, name, cambios):

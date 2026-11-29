@@ -303,6 +303,14 @@ def aplicar_colores_texto(valores):
     return rechazos
 
 
+ALTO_ESPECTRO_ASPECTO = 112
+ALTO_MUESTRAS_ASPECTO = 84
+LADO_MUESTRA_COLOR = 20
+LADO_MUESTRA_ACTUAL_ASPECTO = 44
+ALTO_GRILLA_ASPECTO = 104
+ALTO_TONO_ASPECTO = 72
+LADO_CUADRO_OPACIDAD = 4
+
 # ---------------------------------------------------------------- hoja de estilo
 # Tipografía base: la fuente y el porcentaje de la interfaz (Preferencias › Apariencia). El 9pt de siempre es el 100 %.
 TIPOGRAFIA_DEFECTO = {"fuente": "Segoe UI", "tamano_pct": 100, "fuente_cotas": "", "tamano_cotas_pct": 100}
@@ -404,6 +412,12 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #seleccion_cmd { text-align: left; padding: 3px 8px; border: 1px solid $borde; background: $entrada; }
 #seleccion_cmd[activa="true"] { border: 1px solid $acento; background: $activo; color: $enlace; }
 #seleccion_cmd[lleno="true"] { color: $texto; }
+#seleccion_cmd[error_aspecto="true"] { border-color: $error; }
+#muestras_aspecto::item { border: 2px solid transparent; border-radius: 6px; }
+#muestras_aspecto::item:selected { background: transparent; border-color: $seleccion_borde; }
+#chips_aspecto::tab { background: $entrada; border: 1px solid $borde; border-radius: 4px; padding: 4px 6px; margin-right: 4px; }
+#chips_aspecto::tab:hover { background: $hover; }
+#chips_aspecto::tab:selected { background: $seleccion; border-color: $seleccion_borde; color: $seleccion_texto; }
 #referencia_cmd { border: 1px solid $acento; background: $activo; }
 #paleta_boceto QScrollArea, #paleta_boceto QScrollArea > QWidget > QWidget { background: transparent; }
 QComboBox[lista_corta="true"] { combobox-popup: 0; }

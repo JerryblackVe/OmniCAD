@@ -1414,13 +1414,8 @@ class VentanaPrincipal(QMainWindow):
         c.lienzos = [(ident, datos) for ident, datos in vigentes if self.vis["todo"]
                      and ident.split("@")[0] not in self.ocultos
                      and (not datos.get("calcomania") or (self.vis["calcomanias"] and datos["cuerpo"] not in ocultos))]
-        apariencias = self._apariencias(estado)
         muestras = colores_componentes(self.doc, estado)
-        if self.prefs_grupos_caras:
-            apariencias = {}
-        elif self.prefs_colores_componente:
-            apariencias = {**apariencias, **{cid: tuple(x / 255 for x in muestras[c.componente])
-                                             for cid, c in estado.cuerpos.items() if c.componente in muestras}}
+        apariencias = self._aspectos_visibles(estado, muestras)
         nuevos_previa = {}
         if self._estado_previa is not None and self.panel is not None:       # P-39: el cuerpo nuevo de la previa va azul
             nuevos_previa = {cid: estilo_asas.opacidad("previa") for cid in estado.cuerpos
@@ -1431,16 +1426,13 @@ class VentanaPrincipal(QMainWindow):
         usados = set().union(*(o.dependencias() for o in self.doc.operaciones))
         libres = frozenset(k for k in estado.bocetos if k not in usados)
         comp_activo = self.doc.componente_activo()      # ASM-9
+        opacidad, opacidad_base = self._opacidades_aspecto(estado, comp_activo)
         for v in self.area.visores:
-            v.opacidad = {cid: props["opacidad"] for cid, props in self.doc.propiedades.items() if "opacidad" in props}
-            v.opacidad.update(nuevos_previa)
-            if comp_activo:   # ASM-9: el padre y los hermanos del componente activo se ven translúcidos
-                familia_activa = familia(estado, comp_activo)
-                v.opacidad.update({cid: min(v.opacidad.get(cid, 1.0), 0.25) for cid, c in estado.cuerpos.items()
-                                   if c.componente not in familia_activa})
+            v.opacidad = {**opacidad, **nuevos_previa}
             v.bocetos_libres = libres
             v.set_modelo(estado, ocultos, excluir, apariencias)
             v.set_caras_pintadas(caras)
+            v.set_opacidad_caras_aspecto(self._opacidad_caras_aspecto, opacidad_base)
         if self.panel is None or not self.panel.comando.SIN_OP:
             self.aplicar_analisis(estado)
         titulo = self.doc.nombre if self.doc.ruta else "(Sin guardar)"
@@ -1518,15 +1510,53 @@ class VentanaPrincipal(QMainWindow):
         salida = {}
         for cid, c in estado.cuerpos.items():
             props = propiedades_cuerpo(self.doc.propiedades, c)
+            if cid in self._previa_aspecto.get("sin_apariencia", ()):
+                props.pop("apariencia", None)
             if props.get("apariencia"):
                 salida[cid] = tuple(props["apariencia"])
             elif props.get("material") in TABLA_MATERIALES:
                 salida[cid] = TABLA_MATERIALES[props["material"]]["color"]
         salida.update({cid: tuple(rgb) for cid, rgb in self._previa_aspecto.get("cuerpos", {}).items()
                        if cid in estado.cuerpos})
-        for cid in self._previa_aspecto.get("sin_apariencia", ()):      # «Quitar y suprimir» (H-74)
-            salida.pop(cid, None)
         return salida
+
+    def _aspectos_visibles(self, estado, muestras):
+        if self.prefs_grupos_caras:
+            return {}
+        apariencias = self._apariencias(estado)
+        if self.prefs_colores_componente:
+            apariencias.update({cid: tuple(x / 255 for x in muestras[c.componente])
+                                for cid, c in estado.cuerpos.items() if c.componente in muestras})
+        return apariencias
+
+    def _opacidades_aspecto(self, estado, comp_activo):
+        base, opacidad = {}, {}
+        familia_activa = familia(estado, comp_activo) if comp_activo else ()
+        previa = self._previa_aspecto.get("opacidad", {})
+        for cid, c in estado.cuerpos.items():
+            props = propiedades_cuerpo(self.doc.propiedades, c)
+            local = props.get("opacidad", 1.0)
+            if comp_activo and c.componente not in familia_activa:
+                local = min(local, 0.25)
+            if local != 1.0:
+                base[cid] = local
+            alfa = local * previa.get(cid, 1 - (props.get("acabado") or {}).get("transparencia", 0))
+            if alfa != 1.0:
+                opacidad[cid] = alfa
+        return opacidad, base
+
+    def _refrescar_previa_aspecto(self):
+        """Solo cambia las muestras visibles: no rearma el navegador ni vuelve a mallar cuerpos."""
+        estado = self._estado_visible()
+        ocultos = self._ocultos_efectivos(estado)
+        colores = self._aspectos_visibles(estado, colores_componentes(self.doc, estado))
+        opacidad, base = self._opacidades_aspecto(estado, self.doc.componente_activo())
+        caras = self._caras_pintadas(estado, ocultos)
+        for visor in self.area.visores:
+            visor.set_colores_aspecto(colores)
+            visor.opacidad = opacidad
+            visor.set_caras_pintadas(caras)
+            visor.set_opacidad_caras_aspecto(self._opacidad_caras_aspecto, base)
 
     def _caras_pintadas(self, estado, ocultos):
         """[(id de cuerpo, vértices, normales, color)] de las caras con aspecto propio (las guardadas y la vista previa
@@ -1534,9 +1564,16 @@ class VentanaPrincipal(QMainWindow):
         from ..timeline import aspectos_doc
         previa = [p for p in self._previa_aspecto.get("caras", []) if p[0] in estado.cuerpos]
         sin_caras = self._previa_aspecto.get("sin_caras", ())      # «Quitar el aspecto de sus caras» (H-73)
+        reemplazadas = {(cid, _clave_cara(None, ref)[1]) for cid, ref, _rgb in previa}
+        reemplazadas.update(self._previa_aspecto.get("quitar_caras", ()))
         propias = [p for p in aspectos_doc.caras_con_aspecto(self.doc, estado)
-                   if p[0] not in sin_caras and not any(p[0] == q[0] and p[1] == q[1] for q in previa)]
+                   if p[0] not in sin_caras and (not reemplazadas or (p[0], _clave_cara(None, p[1])[1]) not in reemplazadas)]
         salida, usadas = [], set()
+        opacidades = {}
+        guardadas = {(cid, _clave_cara(None, ref)[1]): c.get("acabado") or {}
+                     for cid in {p[0] for p in propias}
+                     for ref, c in aspectos_doc.caras_propias(self.doc.propiedades[cid])}
+        nuevas = self._previa_aspecto.get("opacidad_caras", {})
         for cid, ref, rgb in propias + previa:
             if cid in ocultos:
                 continue
@@ -1548,8 +1585,11 @@ class VentanaPrincipal(QMainWindow):
             _f, v, n = self._malla_caras[clave]
             if v is not None and len(v):
                 salida.append((cid, v, n, tuple(float(x) for x in rgb)))
+                k = (cid, clave[1])
+                opacidades[id(v)] = (ref, nuevas.get(k, 1 - guardadas.get(k, {}).get("transparencia", 0)))
         for clave in [k for k in self._malla_caras if k not in usadas]:      # lo que ya no se usa no se retiene
             del self._malla_caras[clave]
+        self._opacidad_caras_aspecto = opacidades
         return salida
 
     def nombre_cuerpo(self, cuerpo):

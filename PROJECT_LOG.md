@@ -1,5 +1,7 @@
 ## Registro
 - **2026-11-29 · B-911.** Cinco archivos verdes en Windows: Extruir (≤45 caracteres), caza (sin firma B-516), asistente (25.546 tokens), tipografía (QSS global) y previa (tiempo de la gruesa). 239 passed, 1 xfailed; afectados directos 691 passed, 21 skipped; ruff limpio. B-873 actualizado.
+- **2026-11-29 · P-211 (2ª pasada, Parcial).** Tarjeta del boceto, «Varios» de 44 px, edición compartida y usuarios en UI/MCP/CLI. Ruff limpio; 648+67 tests OK, captura Qt Windows al 150 %, 25.556/25.575 tokens. Quedan novato, arrastre físico y transparencia real.
+- **2026-11-29 · P-211 (Parcial).** Gotero, muestras, opacidad, favoritos, filtro, arrastre y previa en Diseño; `pick_appearance` en MCP/CLI. Previa de 20 cajas: 0,624 → 0,175 ms sin dibujar. Ruff limpio, 598 tests OK. Falta validar con un novato y probar arrastre real.
 - **2026-11-29 · B-840 (Parcial, 3/3).** La unión comparte el conteo de aristas con respaldo. Logo en PC: previa 1.071,8 → 1.020,5 ms, kernel 689,7 → 654,9 ms; 4/8 ≤ 1 s. Mismo sólido; queda probar fusión localizada. Ruff limpio; 623 pruebas OK.
 - **2026-11-29 · B-738 (Parcial).** Ocho giros E11 al test: 6 exceden 2,5 % (C hasta 18,53 %). Caja, cuerda y tangente no explican el largo; escala intacta. B-738/B-463: 31 passed, 6 xfailed; ruff limpio.
 - **2026-11-29 · B-842.** Desfase −0,3 mm desde una cara del logo de E11: respaldo sin SetApprox, sólido válido de 3684,158 mm³. `test_b842_desfase_negativo_desde_una_cara_del_logo` rojo en HEAD, verde con el arreglo. Ruff limpio; tandas de 590 y 105 OK.
@@ -457,6 +459,8 @@
 
 ## Lecciones aprendidas
 - [2026-11-29] Antes de recortar una descripción por el tope del asistente, comprobá si el caso medido carga su esquema o solo su nombre. · Evidencia: B-911, `get_worst_freezes` en el índice subió de 25.574 a 25.579 tokens sin cargar su esquema.
+- [2026-11-29] Al sumar nombres al catálogo, medí el peor caso del Asistente y recortá texto redundante antes de tocar el límite. · Evidencia: P-211, `test_asistente_alcance.py`; Hacer bajó de 25.583 a 25.556 con tope 25.575.
+- [2026-11-29] Para simular el arrastre en Qt sin advertencias, construí `QDragEnterEvent` con `QPointF`; el constructor con `QPoint` quedó obsoleto. · Evidencia: `test_p211_soltar_varias_muestras_usa_el_objetivo_bajo_el_cursor_y_un_deshacer`.
 - [2026-11-29] En pruebas que inyectan una primera booleana fallida, distinguí los argumentos auxiliares de los modos del kernel. · Evidencia: el espía de `test_b39_booleano_reintenta_si_el_primer_resultado_es_imposible` dejó de inyectar el fallo al recibir `revision_aristas`.
 - [2026-11-29] Al comparar manijas de Fusion en splines giradas, separá error de dirección y de largo: la tangente puede coincidir aunque el largo falle por 18,53 %. · Evidencia: JSON de E11 `2026-11-29_b738_giros` y `test_b738_manija_giro.py`.
 - [2026-11-29] En regresiones de Desfase, conservá los polos exactos y seleccioná por la API (no llames al atajo): la cadena de E11 sí incluía las 11 paredes, pero sus polos rompían la banda aproximada. · Evidencia: `test_b842_desfase_negativo_desde_una_cara_del_logo`.

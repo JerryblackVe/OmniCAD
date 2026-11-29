@@ -195,9 +195,9 @@ def cargar_usuario():
     return salida
 
 
-def guardar_usuario(datos):
+def guardar_usuario(datos, ruta=None):
     """Escritura atómica (archivo temporal + reemplazo): un corte a mitad no deja el archivo a medias."""
-    ruta = ruta_usuario()
+    ruta = ruta_usuario() if ruta is None else Path(ruta)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     fd, temporal = tempfile.mkstemp(suffix=".json", dir=str(ruta.parent))
     try:

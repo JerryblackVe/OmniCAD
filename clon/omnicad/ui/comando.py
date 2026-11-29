@@ -281,6 +281,7 @@ class Comando:
     PREVIA = True            # mostrar la vista previa del resultado
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     TEXTO_ACEPTAR = "Aceptar"
+    ACEPTAR_A_LA_DERECHA = False
     SIN_OP = False           # comandos que no agregan un paso al timeline (aspecto, medir…): usan `aplicar`
     # PL2 (Plasticity: teclas de opción a la vista): lo que hace cada tecla MIENTRAS el comando está
     # abierto, p. ej. {"Mayús": "simétrico", "Ctrl": "copiar"}; el panel lo muestra en el pie.
@@ -1094,8 +1095,9 @@ class PanelComando(QFrame):
         self.boton_ok.clicked.connect(self.aceptar)
         self.boton_cancelar = QPushButton("Cancelar", toolTip="Cancelar (Esc)")
         self.boton_cancelar.clicked.connect(self.cancelar)
-        pie.addWidget(self.boton_ok)
-        pie.addWidget(self.boton_cancelar)
+        botones = (self.boton_cancelar, self.boton_ok) if comando.ACEPTAR_A_LA_DERECHA else (self.boton_ok, self.boton_cancelar)
+        for boton in botones:
+            pie.addWidget(boton)
         v.addLayout(pie)
         if self.boton_preajustes is not None:       # Tab empieza en los campos: «⋯» queda después de Cancelar
             QWidget.setTabOrder(self.boton_cancelar, self.boton_preajustes)

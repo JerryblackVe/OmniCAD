@@ -48,6 +48,22 @@ def usos(doc, aid):
     return cuerpos, caras
 
 
+def usos_seleccionables(doc, aid):
+    """Usuarios actuales del aspecto: incluye cuerpos que lo heredan y omite referencias perdidas."""
+    estado = doc.estado_final
+    cuerpos, caras = usos(doc, aid)
+    seleccion = set(cuerpos)
+    for cid, cuerpo in estado.cuerpos.items():
+        for origen in (cid, *getattr(cuerpo, "origen", ())):
+            props = doc.propiedades.get(origen, {})
+            if "apariencia" in props:
+                if props.get("aspecto") == aid:
+                    seleccion.add(cid)
+                break
+    return ([cid for cid in estado.cuerpos if cid in seleccion],
+            [(cid, ref) for cid, ref in caras if cid in estado.cuerpos and cara_de(estado, ref) is not None])
+
+
 def _id_nuevo(todos):
     usados = {a["id"] for a in todos}
     n = 1

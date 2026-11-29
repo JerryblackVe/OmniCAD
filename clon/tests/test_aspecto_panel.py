@@ -87,24 +87,19 @@ def _previsualizar(p):
 
 
 # ---------------------------------------------------------------- el panel
-def test_el_panel_trae_biblioteca_pestanas_buscador_y_en_este_diseno(v):
+def test_el_panel_trae_grilla_chips_buscador_y_en_este_diseno(v):
     p, w = _abrir(v)
     assert {"aplicar_a", "cuerpos", "caras", "aspecto"} <= set(p.widgets)
-    familias = [w.arbol.topLevelItem(i).text(0) for i in range(w.arbol.topLevelItemCount())]
-    assert familias[:3] == ["Acondicionamiento del terreno", "Cristal", "Espejo"] and "Hormigón" in familias
-    assert w.pestanas.count() == 3 and [w.pestanas.tabText(i) for i in (1, 2)] == ["Mis aspectos", "Favoritos"]
-    w.buscador.setText("granito")                                     # el buscador filtra por nombre y por familia
-    nombres = [w.arbol.topLevelItem(i).child(j).text(0) for i in range(w.arbol.topLevelItemCount())
-               for j in range(w.arbol.topLevelItem(i).childCount())]
-    assert nombres == ["Granito - Gris"]
+    assert [w.pestanas.tabText(i) for i in range(w.pestanas.count())] == [
+        "Todos", "Metal", "Plástico", "Madera", "Vidrio", "Goma"]
+    w.buscador.setText("granito")
+    assert w.grilla.count() == 1 and w.grilla.item(0).toolTip() == "Granito - Gris"
     w.buscador.setText("")
-    w.pestanas.setCurrentIndex(1)
-    assert w.arbol.topLevelItemCount() == 0                           # Mis aspectos: todavía nada
+    assert w.mis.count() == 0 and w.opciones.isAncestorOf(w.mis)
     w.favorito(asp.BIBLIOTECA["Cromo - Pulido"], True)
-    w.pestanas.setCurrentIndex(2)
-    assert w.arbol.topLevelItem(0).child(0).text(0) == "Cromo - Pulido"
-    assert w.lista.count() == 0                                       # un diseño sin aspectos: la lista está vacía
-    assert not p.grab().isNull() and not w.arbol.topLevelItem(0).child(0).icon(0).isNull()
+    assert w.favoritas.count() == 1 and not w.favoritas.item(0).icon().isNull()
+    assert w.favoritas.item(0).toolTip() == "Cromo - Pulido"
+    assert w.lista.count() == 0 and w.lista.isHidden()
 
 
 def test_lo_elegido_se_ve_al_instante_y_cancelar_lo_descarta(v):
@@ -317,7 +312,9 @@ def test_ocultar_el_cuerpo_oculta_su_cara_pintada(v):
 
 
 def test_editar_en_este_diseno_cambia_el_color_en_vivo_y_aceptar_lo_guarda(v):
-    api.llamar(v.sesion_aspecto, "set_appearance", {"bodies": ["op1.c1"], "appearance": "Plástico - Mate (Gris)"})
+    aspecto = "Plástico - Mate (Gris)"
+    assert api.llamar(v.sesion_aspecto, "set_appearance", {"bodies": ["op1.c1"], "appearance": aspecto})["ok"]
+    assert api.llamar(v.sesion_aspecto, "set_appearance", {"body": "op2.c1", "faces": ">Z", "appearance": aspecto})["ok"]
     original = _color_en_el_visor(v, "op1.c1")
     p, w = _abrir(v)
     assert w.lista.count() == 1 and w.usados == {"asp1"}
@@ -325,9 +322,11 @@ def test_editar_en_este_diseno_cambia_el_color_en_vivo_y_aceptar_lo_guarda(v):
     selector.cambiado.emit({"color": [0.0, 0.5, 1.0]})                   # lo que hace el espectro o los RGB
     _previsualizar(p)
     assert _color_en_el_visor(v, "op1.c1") == pytest.approx([0.0, 0.5, 1.0])          # lo ven los cuerpos que lo usan
+    assert v.visor.caras_pintadas[0][-1] == pytest.approx([0.0, 0.5, 1.0])
     assert ad.buscar(v.doc, "asp1")["color"] == list(original)                      # el diseño todavía no cambió
     p.aceptar()
     assert ad.buscar(v.doc, "asp1")["color"] == [0.0, 0.5, 1.0] and v.doc.propiedad("op1.c1", "apariencia") == [0.0, 0.5, 1.0]
+    assert v.doc.propiedades["op2.c1"]["caras"][0]["apariencia"] == [0.0, 0.5, 1.0]
     v.doc.deshacer()
     assert v.doc.propiedad("op1.c1", "apariencia") == pytest.approx(original)
 
@@ -424,7 +423,7 @@ def test_el_color_hex_de_siempre_sigue_funcionando(v):
 
 
 # ---------------------------------------------------------------- selector rápido y Editor de materiales
-def test_selector_rapido_espectro_rgb_y_deslizadores_emiten_cambios(v):
+def test_selector_rapido_espectro_muestras_y_deslizadores_emiten_cambios(v):
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QMouseEvent
     from omnicad.ui.aspectos_ui import SelectorRapido
@@ -432,21 +431,24 @@ def test_selector_rapido_espectro_rgb_y_deslizadores_emiten_cambios(v):
     sel.cargar(asp.BIBLIOTECA["Plástico - Brillante (Azul)"])
     vistos = []
     sel.cambiado.connect(vistos.append)
-    sel.rgb[0].setValue(200)
-    assert vistos[-1]["color"][0] == pytest.approx(200 / 255)
+    sel.colores.brillo.setValue(200)
+    assert max(vistos[-1]["color"]) == pytest.approx(0.2, abs=0.001)
     sel.aspereza.numero.setValue(0.8)
     sel.reflectancia.barra.setValue(500)
     assert vistos[-2] == {"aspereza": 0.8} and vistos[-1]["reflectancia"] == pytest.approx(0.5)
     sel.profundidad.numero.setValue(1.5)
     assert vistos[-1] == {"profundidad": 1.5, "translucidez": True}
     sel.menu_colores.actions()[0].trigger()                                 # «Bibliotecas de color» › Blanco
-    assert vistos[-1]["color"] == [1.0, 1.0, 1.0] and [c.value() for c in sel.rgb] == [255, 255, 255]
+    assert vistos[-1]["color"] == [1.0, 1.0, 1.0] and sel.colores.recientes[0] == [1.0, 1.0, 1.0]
     sel.show()
     sel.resize(sel.sizeHint())
     evento = QMouseEvent(QMouseEvent.MouseButtonPress, QPointF(40, 30), QPointF(40, 30), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
-    sel.espectro.mousePressEvent(evento)                                    # un clic en el cuadrado del espectro
-    sel.espectro.mouseReleaseEvent(evento)
+    sel.colores.espectro.mousePressEvent(evento)
+    sel.colores.espectro.mouseReleaseEvent(evento)
     assert vistos[-1]["color"] != [1.0, 1.0, 1.0] and len(vistos[-1]["color"]) == 3
+    assert sel.colores.recientes[0] == vistos[-1]["color"]
+    sel.colores._recientes[1].click()
+    assert vistos[-1]["color"] == [1.0, 1.0, 1.0]
     avanzada = []
     sel.avanzada.connect(lambda: avanzada.append(1))
     sel.b_avanzada.click()
@@ -530,3 +532,256 @@ def test_el_editor_no_lee_una_imagen_gigante_ni_una_que_no_es_imagen(v, tmp_path
     falsa.write_bytes(b"esto no es una imagen")
     ed.elegir_imagen("corte", str(falsa))
     assert ed.a["relieve"] is None and ed.a["corte"] is None
+
+
+def test_p211_gotero_copia_cara_o_cuerpo_sin_cambiar_la_seleccion(v):
+    import numpy as np
+    assert api.llamar(v.sesion_aspecto, "set_appearance", {
+        "bodies": ["op1.c1"], "appearance": "Goma - Negra"})["ok"]
+    assert api.llamar(v.sesion_aspecto, "set_appearance", {
+        "body": "op1.c1", "faces": ">Z", "appearance": "Vidrio - Transparente"})["ok"]
+    p, w = _abrir(v)
+    v.visor.encuadrar()
+    pos = tuple(v.visor.puntos_pantalla(np.array([[0, 0, 20.0]]))[0][0])
+    p.set_valor("cuerpos", [_hit_cuerpo(v, "op2.c1")])
+    w.gotero.click()
+    _clic_en_el_visor(v.visor, pos)
+    assert not w.gotero.isChecked()
+    assert w.elegido["nombre"] == "Goma - Negra"
+    assert [h["ref"]["cuerpo"] for h in p.valores["cuerpos"]] == ["op2.c1"]
+    p.widgets["aplicar_a"].set_valor("caras")
+    w.gotero.click()
+    _clic_en_el_visor(v.visor, pos)
+    assert w.elegido["nombre"] == "Vidrio - Transparente"
+    assert w.opacidad.value() < 100 and not p.valores.get("caras")
+
+
+def test_p211_hover_y_opacidad_sin_rearmar_el_visor(v, monkeypatch):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    p, w = _abrir(v)
+    _previsualizar(p)
+    assert not p.boton_ok.isEnabled() and "Elegí un aspecto" in p.boton_ok.toolTip()
+    assert p.boton_cancelar.geometry().x() < p.boton_ok.geometry().x()
+    p.set_valor("cuerpos", [_hit_cuerpo(v, "op1.c1")])
+    w.elegir(asp.buscar("Goma - Negra"))
+    w.buscador.setText("Granito")
+    item = w.grilla.item(0)
+    pos = QPointF(w.grilla.visualItemRect(item).center())
+    vp = w.grilla.viewport()
+    cambio = QMouseEvent(QEvent.MouseMove, pos, vp.mapToGlobal(pos), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+    with monkeypatch.context() as m:
+        reconstrucciones = []
+        m.setattr(v.visor, "set_modelo", lambda *args: reconstrucciones.append(args))
+        QApplication.sendEvent(vp, cambio)
+        _previsualizar(p)
+        assert _color_en_el_visor(v, "op1.c1") == pytest.approx(asp.buscar("Granito - Gris")["color"])
+        assert w.elegido["nombre"] == "Goma - Negra"
+        QApplication.sendEvent(vp, QEvent(QEvent.Leave))
+        _previsualizar(p)
+        assert _color_en_el_visor(v, "op1.c1") == pytest.approx(w.elegido["color"])
+        w.opacidad.setValue(35)
+        _previsualizar(p)
+        assert v.visor.opacidad["op1.c1"] == pytest.approx(0.35)
+        assert not reconstrucciones and not v.doc.modificado
+    p.aceptar()
+    assert v.doc.propiedad("op1.c1", "acabado")["transparencia"] == pytest.approx(0.65)
+    v.doc.deshacer()
+    assert "op1.c1" not in v.visor.opacidad
+
+
+def test_p211_estrella_y_filtro_de_material(v):
+    _p, w = _abrir(v)
+    w.pestanas.setCurrentIndex(1)
+    assert w.grilla.count() and all(w.grilla.obtener(w.grilla.item(i))["categoria"] == "Metal"
+                                    for i in range(w.grilla.count()))
+    item = w.grilla.item(0)
+    nombre = item.toolTip()
+    a = w.grilla.obtener(item)
+    menu = w._menu_de_biblioteca(a, w.grilla)
+    next(b for b in menu.actions() if b.text() == "Añadir a Favoritos").trigger()
+    assert w.elegido is None and asp.cargar_usuario()["favoritos"] == [nombre]
+    assert w.grilla.item(0).text() == "★" and w.favoritas.item(0).toolTip() == nombre
+    w.favorito(a, False)
+    assert w.favoritas.count() == 0
+    for chip, prefijo in ((4, "Vidrio"), (5, "Goma")):
+        w.pestanas.setCurrentIndex(chip)
+        assert any(w.grilla.item(i).toolTip().startswith(prefijo) for i in range(w.grilla.count()))
+
+
+@pytest.mark.parametrize("modo", ["cuerpos", "caras"])
+def test_p211_muestra_varios_y_recolorea_solo_la_seleccion(v, modo):
+    from PySide6.QtCore import Qt
+
+    cuerpos = ("op1.c1", "op2.c1")
+    s = v.sesion_aspecto
+    for cid, color in zip(cuerpos, ("#ff0000", "#0000ff"), strict=True):
+        destino = {"body": cid, "faces": ">Z"} if modo == "caras" else {"bodies": [cid]}
+        assert api.llamar(s, "set_appearance", dict(destino, color=color))["ok"]
+    p, w = _abrir(v)
+    p.widgets["aplicar_a"].set_valor(modo)
+    hits = [_hit_cara(v, ">Z", c) if modo == "caras" else _hit_cuerpo(v, c) for c in cuerpos]
+    p.set_valor(modo, hits)
+    img = w.muestra.pixmap().toImage()
+    assert img.width() == img.height() == 44 and w.nombre_muestra.text() == "Varios"
+    assert img.pixelColor(11, 22).name() == "#ff0000" and img.pixelColor(33, 22).name() == "#0000ff"
+    assert not w.copiar.isEnabled() and not w.estrella.isEnabled()
+    _previsualizar(p)
+    assert not p.boton_ok.isEnabled()                # leer la selección no escribe ni prepara una asignación
+    QTest.keyClick(w.colores.tono, Qt.Key_Right)
+    elegido = w.elegido["color"]
+    assert elegido not in ([1.0, 0, 0], [0, 0, 1.0])
+    p.aceptar()
+    for cid in cuerpos:
+        args = {"body": cid} | ({"face": ">Z"} if modo == "caras" else {})
+        assert api.llamar(s, "pick_appearance", args)["result"]["appearance"]["color"] == "#ff0200"
+    p, w = _abrir(v)
+    p.widgets["aplicar_a"].set_valor(modo)
+    p.set_valor(modo, hits[:1])
+    w.elegir(asp.buscar("Goma - Negra"))
+    p.aceptar()
+    for i, cid in enumerate(cuerpos):
+        args = {"body": cid} | ({"face": ">Z"} if modo == "caras" else {})
+        a = api.llamar(s, "pick_appearance", args)["result"]["appearance"]
+        if i == 0:
+            assert a["name"] == "Goma - Negra"
+        else:
+            assert a["color"] == "#ff0200"
+
+
+def test_p211_menu_elige_cuerpos_y_caras_que_usan_un_aspecto(v):
+    aspecto = "Goma - Negra"
+    s = v.sesion_aspecto
+    assert api.llamar(s, "set_appearance", {"bodies": ["op1.c1"], "appearance": aspecto})["ok"]
+    assert api.llamar(s, "set_appearance", {"body": "op2.c1", "faces": ">Z", "appearance": aspecto})["ok"]
+    p, w = _abrir(v)
+    menu = w._menu_de_diseno("asp1")
+    accion = next(a for a in menu.actions() if a.text() == "Elegir los que lo usan")
+    assert accion.isEnabled()
+    accion.trigger()
+    assert [h["ref"]["cuerpo"] for h in p.valores["cuerpos"]] == ["op1.c1"]
+    assert [h["ref"] for h in p.valores["caras"]] == [_hit_cara(v, ">Z", "op2.c1")["ref"]]
+    assert w.elegido is None and w.nombre_muestra.text() == "Color actual"
+
+
+def test_p211_copiar_favorito_y_exportar_no_reasignan_el_color(v, tmp_path, monkeypatch):
+    import json
+    from PySide6.QtWidgets import QFileDialog
+
+    s = v.sesion_aspecto
+    assert api.llamar(s, "set_appearance", {"bodies": ["op1.c1"], "color": "#a04060"})["ok"]
+    antes = s.doc.a_dict()
+    p, w = _abrir(v)
+    p.set_valor("cuerpos", [_hit_cuerpo(v, "op1.c1")])
+    w.copiar.click()
+    w.estrella.click()
+    assert w.elegido is None and w.favoritas.count() == 1 and w.mis.count() == 1
+    ruta = tmp_path / "exportada.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(ruta), "JSON (*.json)"))
+    w._exportar()
+    guardada = json.loads(ruta.read_text(encoding="utf-8"))
+    assert guardada == asp.cargar_usuario()
+    assert guardada["mis"][guardada["favoritos"][0]]["color"] == pytest.approx([160 / 255, 64 / 255, 96 / 255])
+    assert s.doc.a_dict() == antes
+    w.estrella.click()
+    assert w.favoritas.count() == 0 and w.mis.count() == 1
+
+
+def test_p211_soltar_varias_muestras_usa_el_objetivo_bajo_el_cursor_y_un_deshacer(v):
+    import numpy as np
+    from PySide6.QtCore import QMimeData, QPointF, Qt
+    from PySide6.QtGui import QDragEnterEvent, QDropEvent
+    from omnicad.ui.aspectos_ui import MIME_ASPECTO
+
+    v.visor.encuadrar()
+    recibia = v.visor.acceptDrops()
+    p, w = _abrir(v)
+    arriba = v.visor.puntos_pantalla(np.array([[0, 0, 20.0], [90, 0, 30.0]]))[0]
+    mime = QMimeData()
+    mime.setData(MIME_ASPECTO, b"")
+
+    def soltar(a, pos):
+        w.arrastrado = a
+        q = QPointF(*pos)
+        entrada = QDragEnterEvent(q, Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+        QApplication.sendEvent(v.visor, entrada)
+        evento = QDropEvent(q, Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+        QApplication.sendEvent(v.visor, evento)
+        w.arrastrado = None
+        return evento.isAccepted()
+
+    assert not soltar(asp.buscar("Goma - Negra"), (-10, -10))
+    assert not p.valores.get("pintadas")
+    assert "Soltá sobre un cuerpo." in p.mensaje.text()
+    assert p.filas_sel["cuerpos"].boton.property("error_aspecto")
+    assert soltar(asp.buscar("Goma - Negra"), arriba[0])
+    assert not p.filas_sel["cuerpos"].boton.property("error_aspecto")
+    p.widgets["aplicar_a"].set_valor("caras")
+    assert soltar(asp.buscar("Vidrio - Transparente"), arriba[1])
+    _previsualizar(p)
+    assert not v.doc.modificado and p.boton_ok.isEnabled()
+    assert _color_en_el_visor(v, "op1.c1") == pytest.approx(asp.buscar("Goma - Negra")["color"])
+    _, vertices, _, _ = v.visor.caras_pintadas[0]
+    assert 0 < v.visor._alfa_caras_aspecto[id(vertices)] < 1
+    malla = next(m for m in v.visor._mallas if m["id"] == "op2.c1")
+    assert len(v.visor._mallas_partidas_aspecto["op2.c1"][1][0]) < len(malla["v"])
+    p.aceptar()
+    assert v.doc.propiedad("op1.c1", "aspecto") and len(v.doc.propiedad("op2.c1", "caras")) == 1
+    assert v.visor.acceptDrops() == recibia
+    v.doc.deshacer()
+    assert not ad.lista(v.doc) and not v.visor.caras_pintadas
+
+
+def test_p211_tarjeta_adaptable_en_simple_y_experto(v):
+    from pathlib import Path
+    from PySide6.QtWidgets import QSpinBox
+    from omnicad.ui.aspectos_ui import Colores
+
+    tam = v.size()
+    fuente = v.prefs["interfaz/tamano_pct"]
+    capturas = os.environ.get("OMNICAD_CAPTURAS_P211")
+    recientes = Colores.recientes[:]
+    try:
+        Colores.recientes[:] = [[0.74, 0.25, 0.29], [0.19, 0.53, 0.80]]
+        for cid, color in (("op1.c1", "#bc414a"), ("op2.c1", "#3188cb")):
+            assert api.llamar(v.sesion_aspecto, "set_appearance", {"bodies": [cid], "color": color})["ok"]
+        for nombre in ("Cromo - Pulido", "Vidrio - Transparente"):
+            asp.marcar_favorito(nombre)
+        v.resize(1024, 700)
+        for tema, pct, modo in (("claro_moderno", 100, "simple"), ("oscuro_moderno", 100, "experto"),
+                                ("claro_moderno", 150, "simple")):
+            v.prefs["interfaz/tamano_pct"] = pct
+            v.prefs.q.setValue("interfaz/modo", modo)
+            assert not v.aplicar_tema(tema)
+            p, w = _abrir(v)
+            p.set_valor("cuerpos", [_hit_cuerpo(v, c) for c in ("op1.c1", "op2.c1")])
+            QTest.qWait(10)
+            assert w.opciones.abierta == (modo == "experto")
+            assert w.gotero.toolTip() and w.estrella.toolTip() and w.copiar.toolTip() and p.boton_ayuda.toolTip()
+            for control in (w.colores.espectro, w.colores.tono, w.opacidad, w.favoritas, w.buscador, w.pestanas, w.grilla):
+                assert control.isVisible() and not w.opciones.isAncestorOf(control)
+            assert all(w.pestanas.rect().contains(w.pestanas.tabRect(i)) for i in range(w.pestanas.count()))
+            assert not w.colores.findChildren(QSpinBox)
+            assert not p.desplazador.isAncestorOf(p.boton_ok)
+            assert p.boton_ok.isVisible() and p.boton_cancelar.isVisible()
+            assert p.rect().contains(p.boton_ok.geometry())
+            assert p.boton_ok.geometry().x() > p.boton_cancelar.geometry().x()
+            if capturas:
+                assert QApplication.platformName() == "windows"
+                ruta = Path(capturas)
+                ruta.mkdir(parents=True, exist_ok=True)
+                p.desplazador.verticalScrollBar().setValue(0)
+                assert v.grab().save(str(ruta / f"aspecto-pasada2-{tema}-{pct}.png"))
+                if pct == 150:
+                    barra = p.desplazador.verticalScrollBar()
+                    barra.setValue(barra.maximum())
+                    QTest.qWait(10)
+                    assert v.grab().save(str(ruta / "aspecto-pasada2-biblioteca-150.png"))
+            p.cancelar()
+    finally:
+        Colores.recientes[:] = recientes
+        v.prefs.q.remove("interfaz/modo")
+        v.prefs.q.remove("aspecto/mas_opciones")
+        v.prefs["interfaz/tamano_pct"] = fuente
+        v.aplicar_tema()
+        v.resize(tam)

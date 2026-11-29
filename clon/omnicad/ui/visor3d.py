@@ -588,6 +588,8 @@ class Visor3D(QOpenGLWidget):
         self._tecla_nav = None              # F2/F3/F4 mantenida: el preset de ratón «Inventor» navega con el izquierdo
         self._mallas = []                  # [dict(v, n, seg, indice, id, color, tipo)] de los cuerpos visibles
         self.caras_pintadas = []           # [(id de cuerpo, v, n, color)]: caras con aspecto propio, sobre su cuerpo
+        self._alfa_caras_aspecto = {}
+        self._mallas_partidas_aspecto = {}
         self._formas = {}                  # id_cuerpo → forma visible (para elegir caras)
         self._pick = {}                    # id(forma) → (caras, triángulos, índice de cara)
         self._pick_aristas = {}            # id(forma) → (aristas, polilíneas, vértices, puntos)
@@ -802,6 +804,18 @@ class Visor3D(QOpenGLWidget):
             self._perfiles_hechos = (np.concatenate(rellenos).astype(np.float32) if rellenos
                                      else np.zeros((0, 3), np.float32))
             self._bocetos_de, self._ver_bocetos = bocetos, ver
+        self.update()
+
+    def set_colores_aspecto(self, colores):
+        """Solo cambia los colores, sin reconstruir la escena ni su selección."""
+        for m in self._mallas:
+            cuerpo = self._estado.cuerpos.get(m["id"])
+            if cuerpo is None:
+                continue
+            color = colores.get(cuerpo.id, getattr(cuerpo, "apariencia", None))
+            if color is None:
+                color = COLOR_SUPERFICIE if m["tipo"] == "superficie" else COLOR_MALLA if m["tipo"] == "malla" else None
+            m["color"] = tuple(color) if color is not None else None
         self.update()
 
     def datos_cuerpo(self, forma, preparada=None, gruesa=False):
@@ -2470,7 +2484,10 @@ class Visor3D(QOpenGLWidget):
                                                              np.float32)
                 colores = self._cache_dinamico[clave]
             elif colores is None:               # los colores por vértice (análisis) van con la malla fina
-                v, n = self._malla_dibujo(i, m)
+                partida = self._mallas_partidas_aspecto.get(m["id"]) if alfa >= 0.999 else None
+                v, n = partida[1] if partida else self._malla_dibujo(i, m)
+            if not len(v) or op <= 0.001:
+                continue
             if colores is not None and len(colores) == len(v):
                 GL.glEnableClientState(GL.GL_COLOR_ARRAY)
                 GL.glColorPointer(3, GL.GL_FLOAT, 0, colores)
@@ -2495,15 +2512,45 @@ class Visor3D(QOpenGLWidget):
         self.caras_pintadas = list(caras)
         self.update()
 
-    def _dibujar_caras_pintadas(self):
+    def set_opacidad_caras_aspecto(self, opacidades, base):
+        """Para ver a través de una cara, no se puede dejar debajo su triángulo opaco original."""
+        from ..nucleo import render_cpu as rc
+        from ..timeline import aspectos_doc as ad
+
+        alfas, separar, partidas = {}, {}, {}
+        for cid, v, _n, _rgb in self.caras_pintadas:
+            info = opacidades.get(id(v))
+            if info is None:
+                continue
+            ref, alfa = info
+            alfa *= base.get(cid, 1.0)
+            alfas[id(v)] = alfa
+            if alfa < 0.999 or self.opacidad.get(cid, 1.0) < 0.999:
+                separar.setdefault(cid, []).append((ref, v))
+        for cid, caras in separar.items():
+            forma = self._formas.get(cid)
+            if forma is None:
+                continue
+            clave = (id(forma), tuple(id(v) for _ref, v in caras))
+            anterior = self._mallas_partidas_aspecto.get(cid)
+            if anterior is not None and anterior[0] == clave:
+                partidas[cid] = anterior
+                continue
+            formas = [f for ref, _v in caras if (f := ad.cara_de(self._estado, ref)) is not None]
+            if formas:
+                v, n, _ = rc.malla_suave_aparte(forma, formas, self._deflexion(forma), self.config.angular)
+                partidas[cid] = (clave, (v, n))
+        self._alfa_caras_aspecto, self._mallas_partidas_aspecto = alfas, partidas
+
+    def _dibujar_caras_pintadas(self, transparentes=False):
         """Cada cara pintada se dibuja otra vez con su color, un pelo más cerca que la del cuerpo (offset de polígono)."""
         if not self.caras_pintadas:
             return
         GL.glEnableClientState(GL.GL_NORMAL_ARRAY)
         GL.glPolygonOffset(-1.0, -1.0)
         for cid, v, n, color in self.caras_pintadas:
-            op = self.opacidad.get(cid, 1.0)
-            if not len(v) or op <= 0.001:
+            op = self._alfa_caras_aspecto.get(id(v), self.opacidad.get(cid, 1.0))
+            if not len(v) or op <= 0.001 or (op < 0.999) != transparentes:
                 continue
             GL.glColor4f(*color, op)
             if op < 0.999:
@@ -2546,8 +2593,9 @@ class Visor3D(QOpenGLWidget):
                 GL.glColorMask(GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE, GL.GL_FALSE)
             self._dibujar_caras()
             if not solo_profundidad:
-                self._dibujar_caras(transparentes=True)
                 self._dibujar_caras_pintadas()
+                self._dibujar_caras(transparentes=True)
+                self._dibujar_caras_pintadas(transparentes=True)
             GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
             GL.glDisable(GL.GL_LIGHTING)
             GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)

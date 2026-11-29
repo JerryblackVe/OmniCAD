@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-441 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+442 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -20,7 +20,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
-| [material](#grupo-material) | 12 | Materiales físicos (densidad para la masa), materiales propios y aspecto de los cuerpos. |
+| [material](#grupo-material) | 13 | Materiales físicos (densidad para la masa), materiales propios y aspecto de los cuerpos. |
 | [inspeccion](#grupo-inspeccion) | 33 | Ver y medir el resultado. |
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
@@ -5218,6 +5218,7 @@ Materiales físicos (densidad para la masa), materiales propios y aspecto de los
 | [`set_material`](#set_material) | sí | Asigna el material físico a cuerpos (MODIFICAR › Material físico): da la densidad para la masa (get_physical_properties) y, si el cuerpo no tiene aspecto, su color. material=null quita la asignación (vuelve al material que le dio su operación, p. ej. el de la regla de chapa). list_materials lista los nombres. |
 | [`get_bill_of_materials`](#get_bill_of_materials) | no | Lista de materiales (ADMINISTRAR › Lista de materiales): las piezas sólidas del modelo agrupadas (cuerpos iguales del mismo componente y material = una fila con su cantidad), con material, masa (g) y volumen (mm³) por unidad. |
 | [`set_appearance`](#set_appearance) | sí | Cambia cómo se ven cuerpos o CARAS (MODIFICAR › Aspecto, «Aplicar a»: Cuerpos/componentes o Caras): un aspecto del diseño, de la biblioteca o de Mis aspectos (appearance, p. ej. |
+| [`pick_appearance`](#pick_appearance) | no | Lee el aspecto efectivo de una selección. |
 | [`list_appearances`](#list_appearances) | no | Lista aspectos con todas sus propiedades: los del diseño («En este diseño», con id y quién los usa), los de la biblioteca (por familia: Metal, Plástico, Cristal, Madera, Piedra, Hormigón…), «Mis aspectos» o los favoritos. |
 | [`edit_appearance`](#edit_appearance) | sí | Edita un aspecto (el «Editor de materiales» de Fusion) o crea uno nuevo: color, reflectancia, aspereza, metálico, transparencia, translucidez, emisividad, relieve, corte y resaltes. |
 | [`manage_appearance`](#manage_appearance) | sí | Administra un aspecto como el menú de «En este diseño» de Fusion: duplicate (copia con nombre «X (1)»), delete (Suprimir; si lo usan cuerpos o caras pide remove_users=true), rename, copy_to_mine (Copiar en Mis aspectos), add_favorite / remove_favorite (Añadir a Favoritos) y delete_mine (borra uno de Mis aspectos). |
@@ -5291,6 +5292,18 @@ Cambia cómo se ven cuerpos o CARAS (MODIFICAR › Aspecto, «Aplicar a»: Cuerp
   - `clear_face_overrides` (true/false; opcional, por defecto `true`): con bodies, true (por defecto) quita el aspecto propio de sus caras; false las conserva.
 - CLI: `omnicad call set_appearance --doc pieza.omnicad`
 
+### `pick_appearance`
+
+Lee el aspecto efectivo de una selección. Para varios devuelve muestras, colores y si son distintos. No modifica el diseño.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `body` (texto; opcional, por defecto `null`): nombre o id del cuerpo; vacío = el único cuerpo, o el que indica el id de cara.
+  - `face` (texto; opcional, por defecto `null`): selector de una sola cara (p. ej. >Z) o id de find_faces; vacío = muestrea el cuerpo.
+  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de varios cuerpos; sin body, face ni faces.
+  - `faces` (texto o lista de texto o null; opcional, por defecto `null`): selector o ids de find_faces; admite body, no bodies ni face.
+- CLI: `omnicad call pick_appearance --doc pieza.omnicad`
+
 ### `list_appearances`
 
 Lista aspectos con todas sus propiedades: los del diseño («En este diseño», con id y quién los usa), los de la biblioteca (por familia: Metal, Plástico, Cristal, Madera, Piedra, Hormigón…), «Mis aspectos» o los favoritos. No cambia el documento.
@@ -5299,6 +5312,7 @@ Lista aspectos con todas sus propiedades: los del diseño («En este diseño», 
 - Parámetros:
   - `scope` ("design" | "library" | "mine" | "favorites" | "all"; opcional, por defecto `"design"`): design (En este diseño), library (biblioteca de OmniCAD), mine (Mis aspectos), favorites o all.
   - `query` (texto; opcional, por defecto `null`): texto a buscar en el nombre o la familia (sin distinguir mayúsculas); vacío = todos.
+  - `include_face_ids` (true/false; opcional, por defecto `false`): en design, usuarios vigentes (bodies y face_ids, utilizables en select_entities o set_appearance).
 - CLI: `omnicad call list_appearances --doc pieza.omnicad`
 
 ### `edit_appearance`
