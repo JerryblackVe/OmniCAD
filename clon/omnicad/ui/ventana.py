@@ -169,6 +169,33 @@ def _mostrar_avance(espera):
         espera.setValue(avance[0])        # nunca el total: con él, QProgressDialog se cierra solo
 
 
+def _clave_cara(forma, ref):
+    import json
+    return id(forma), json.dumps(ref, sort_keys=True, default=str)
+
+
+def _malla_cara_pintada(ref, estado, forma):
+    """(forma del cuerpo, vértices, normales) de una cara con aspecto propio; sin Qt (también corre en otro hilo)."""
+    from ..nucleo import render_cpu as rc
+    try:
+        v, n = geo.teselar(ent.resolver(ref, estado).forma, rc.deflexion_para(forma))
+        return forma, np.asarray(v, np.float32), np.asarray(n, np.float32)
+    except Exception:  # noqa: BLE001 — una cara que se perdió (la geometría cambió) no se pinta
+        return forma, None, None
+
+
+def _mallas_caras_pintadas(doc, estado):
+    """FL-3e: las de `VentanaPrincipal._malla_caras` para las caras pintadas de `estado`, armadas en el hilo de Abrir (en
+    ABANICO EMILIA resolver y teselar sus caras trababa la ventana 1,2 s). Si algo falla, nada: la ventana las arma como antes."""
+    from ..timeline import aspectos_doc
+    try:
+        return {_clave_cara(estado.cuerpos[cid].forma, ref):
+                _malla_cara_pintada(ref, estado, estado.cuerpos[cid].forma)
+                for cid, ref, _rgb in aspectos_doc.caras_con_aspecto(doc, estado)}
+    except Exception:  # noqa: BLE001 — caché: cae al camino normal
+        return {}
+
+
 class _EspacioEnBotones(QObject):
     """B-420: con el foco en un botón o una casilla, la barra espaciadora es del botón (marcar, pulsar) y no del atajo global
     «Boceto sobre la cara elegida» / «Repetir». Un botón no acepta solo ese `ShortcutOverride`; se instala solo en el botón que
@@ -1504,9 +1531,6 @@ class VentanaPrincipal(QMainWindow):
     def _caras_pintadas(self, estado, ocultos):
         """[(id de cuerpo, vértices, normales, color)] de las caras con aspecto propio (las guardadas y la vista previa
         del panel Aspecto) de los cuerpos visibles. La malla de cada una se guarda por (forma del cuerpo, referencia)."""
-        import json
-
-        from ..nucleo import render_cpu as rc
         from ..timeline import aspectos_doc
         previa = [p for p in self._previa_aspecto.get("caras", []) if p[0] in estado.cuerpos]
         sin_caras = self._previa_aspecto.get("sin_caras", ())      # «Quitar el aspecto de sus caras» (H-73)
@@ -1517,16 +1541,10 @@ class VentanaPrincipal(QMainWindow):
             if cid in ocultos:
                 continue
             forma = estado.cuerpos[cid].forma
-            clave = (id(forma), json.dumps(ref, sort_keys=True, default=str))
+            clave = _clave_cara(forma, ref)
             usadas.add(clave)
             if clave not in self._malla_caras:
-                try:
-                    cara = ent.resolver(ref, estado).forma
-                    v, n = geo.teselar(cara, rc.deflexion_para(forma))
-                    datos = (forma, np.asarray(v, np.float32), np.asarray(n, np.float32))
-                except Exception:  # noqa: BLE001 — una cara que se perdió (la geometría cambió) no se pinta
-                    datos = (forma, None, None)
-                self._malla_caras[clave] = datos
+                self._malla_caras[clave] = _malla_cara_pintada(ref, estado, forma)
             _f, v, n = self._malla_caras[clave]
             if v is not None and len(v):
                 salida.append((cid, v, n, tuple(float(x) for x in rgb)))
@@ -3534,9 +3552,13 @@ class VentanaPrincipal(QMainWindow):
             finally:
                 terminada.set()
                 hilo_previa.join()
+            caras.update(_mallas_caras_pintadas(doc, doc.estado_final))
             return doc, doc.estado_final
 
+        caras = {}
+
         def llegar(doc):
+            self._malla_caras.update(caras)      # FL-3e: armadas en el hilo; `_caras_pintadas` saca las que no use
             self._abierto(doc, origen, ruta, copia)
 
         self._trabajar_aparte(f"Abriendo «{Path(ruta).stem}»…", f"Apertura de «{Path(ruta).stem}»", fabricar, llegar,
