@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-28 · B-904.** Sin cambio de código: con main (a1b3392b) Terminar boceto de 1360 splines traba 122–194 ms (aparte: 100–129), bajo M1 (<250 ms); los 162 ms de `copia` eran del cProfile (sola: 18 ms). Muestreo de pila por hueco, 3 vueltas.
 - **2026-11-28 · B-891.** El visor guarda las muestras de cada curva del boceto (`visor3d.muestrear_primitiva`, tope 5000): Terminar boceto ya no remuestrea 1360 splines 2 veces. Hueco máx 428–485 → 211–221 ms; lo que queda va a B-904. `test_b891_muestras_boceto`.
 - **2026-11-28 · FL-25 (Parcial).** Abrir con caché de otra versión: la previa va en proceso propio (no en el trabajador) y corre a la vez que la verificación; Cancelar mata su proceso (`aislado._ejecutar`). motor_impreso verificado 46,4 → 38,3 s. Test `test_fl25_previa_en_paralelo.py`. Falta: reemplazar solo lo que difiera.
 - **2026-11-28 · FL-22 (Parcial).** El paso de boceto reusa las partes que no cambiaron (`timeline/operaciones.py` › `_SOLVER_PREVIO`, REN-03): Terminar con una cota cambiada en GRANDE 275 → 180 ms. Test `test_fl22_boceto_reusa_partes.py`. Falta el 1.º Terminar de la sesión.
@@ -374,6 +375,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-11-28] Antes de abrir un ítem de velocidad con números de cProfile, medir la función sola: cProfile infló `Boceto.copia` 9× (162 ms contra 18 ms) y la fila B-904 salió de ese número. · Evidencia: B-904, medición directa de `copia` con el SVG de 1360 splines.
 - [2026-11-28] La pila de un `bloqueo_ui` es UNA muestra (a los `pila_en_ms`): medir la función señalada antes de culparla; B-880 apuntaba al rearmado (0,18 s) y la traba era el hilo. · Evidencia: `tests/test_b880_terminar_boceto_aparte.py`.
 - [2026-11-28] Una «access violation» de OCC bajo `turno.py` puede ser falta de memoria (tope de 3 GB): reproducí la llamada sola con `OMNICAD_TURNO_TOPE_MB` más bajo antes de buscar un bug de hilos. · Evidencia: B-889, malla de placa3000 sola: sale con 3000 MB y cae con 1500.
 - [2026-11-28] `sed -i` de Git Bash pasa un archivo CRLF entero a LF: para mutaciones usá Edit o Python con newline="" y restaurá con `git checkout -- <archivo>`. · Evidencia: geometria.py, 4428 líneas de diff tras mutar 2 (B-890).
