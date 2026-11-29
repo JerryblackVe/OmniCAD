@@ -8,6 +8,7 @@
 
 - **2026-11-29 · FL-31 (sin código).** Teselar las 1450 caras de GRANDE: 742–1027 ms contra 234 ms de la ventana a ahorrar; mandar triángulos empeora. Fila en Baja con lo medido.
 - **2026-11-29 · FL-5d (sin código).** 150 cajas: 1.er empalme 941 ms y después 73; los 2–5 s eran abrir el trabajador. La primera respuesta manda el estado entero (~0,4 s en el trabajador); achicarla es cambio de protocolo. FL-5 sigue Parcial.
+- **2026-11-29 · B-840 (Parcial).** El trabajador malla la base tras contestar (`mallar_bases`): previa del logo 482 → 47 caras, malla 250–376 → 115–125 ms, total 1,2–1,37 → 1,12–1,16 s; falta el kernel 0,9 s. tests/test_previa_lista.py 9 OK, ruff limpio.
 - **2026-11-29 · B-909.** La caché de pasos y teselados guarda `codigo` (huella de nucleo/timeline/restricciones/io_archivos, 21 ms una vez por proceso; None empaquetada → como antes). Código distinto: recalcula y REN-16 muestra lo guardado. test_b909_cache_codigo.
 
 - **2026-11-29 · FL-9b (sin código).** Repuesto: ya mira la memoria libre (1500 MB, `aislado.py:45`, `test_ren05_repuesto.py`); fila FL-9 y plan_fluidez decían «8 GB / sin chequeo»: corregidos. Primera previa ≈300 ms más, sin ganancia segura.

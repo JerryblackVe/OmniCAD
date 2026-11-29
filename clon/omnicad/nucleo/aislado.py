@@ -534,6 +534,10 @@ def _trabajar(carpeta):
             calculo_aislado.completar_huellas()     # FL-22: con el padre ya contestado; si falla, se mandan enteras
         except Exception:  # noqa: BLE001 — esas formas no se reconocen por contenido: viajan otra vez, nada más
             pass
+        try:
+            calculo_aislado.mallar_bases()      # B-840: también con el padre contestado
+        except Exception:  # noqa: BLE001 — vía rápida: sin la malla de partida, la próxima previa malla todo
+            pass
         faulthandler.cancel_dump_traceback_later()
 
 

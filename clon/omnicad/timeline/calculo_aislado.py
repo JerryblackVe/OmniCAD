@@ -25,6 +25,7 @@ CARAS_MALLA_GRUESA = 64
 # versiones del mismo cuerpo); en trozos la ventana respira entre uno y otro.
 FORMAS_POR_TROZO = 8
 _ultima_previa = None     # REN-13: (receta, operación, índice, op, estado, avisos, ms del kernel) de la última previa
+_bases_por_mallar, _bases_malladas = [], []     # B-840: (forma de partida, deflexión, angular), ver `mallar_bases`
 
 
 def _clases():
@@ -144,6 +145,25 @@ def completar_huellas():
             huella = intercambio.huella_visual(dato[2])
             tabla[clave] = dato[0], huella, dato[2]
             aislado.huellas_enviadas[huella] = dato[0]
+
+
+def mallar_bases():
+    """B-840: malla, en el rato libre del trabajador, los cuerpos de partida que cambió la última previa. La booleana de
+    la previa siguiente copia la triangulación de las caras intactas y `render_cpu` reusa su malla (logo: 482 → 47
+    caras, ~140 ms menos). Mallar apaga la bandera Checked; si estaba prendida en todo, se vuelve a prender: solo se
+    agregó la malla y la huella de REN-15 igual compara las tolerancias. Si falla, la previa malla todo como antes."""
+    global _bases_por_mallar, _bases_malladas
+    from ..nucleo import render_cpu
+    pendientes, _bases_por_mallar = _bases_por_mallar, []
+    hechas = []
+    for forma, d, angular in pendientes:
+        if not any(f is forma and e == (d, angular) for f, e in _bases_malladas):
+            revisada = geo._huella(forma) is not None
+            render_cpu._mallas_por_cara(forma, d, angular)
+            if revisada:
+                geo._huella(forma, marcar=True)
+        hechas.append((forma, (d, angular)))
+    _bases_malladas = hechas
 
 
 def _decodificar(grafo):
@@ -272,7 +292,7 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
     (REN-13): los cuerpos de pocas caras van con la malla del arrastre; la ventana pide la fina al quedar quieta, y esa
     reusa el cálculo del kernel de esta misma previa."""
     global _ultima_previa
-    from ..nucleo.render_cpu import es_malla
+    from ..nucleo import render_cpu
     from .operaciones import operacion_desde_dict
 
     t_ini, t_perf = time.time(), time.perf_counter()
@@ -299,10 +319,13 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
             continue
         if anterior is None:       # un patrón o una copia: el padre arma el cuerpo con sus datos y esta malla
             nuevos[cid] = [c.nombre, c.op_id, c.tipo, c.apariencia, c.material, c.componente, list(c.origen)]
-        g = gruesa and not es_malla(c.forma) and len(geo.caras(c.forma)) < CARAS_MALLA_GRUESA
+        g = gruesa and not render_cpu.es_malla(c.forma) and len(geo.caras(c.forma)) < CARAS_MALLA_GRUESA
         mallas[cid] = _malla(c.forma, deflexion, angular, g)
         if g:
             gruesas.append(cid)
+        elif anterior is not None and consultas.es_forma(anterior.forma) and not render_cpu.es_malla(anterior.forma):
+            d = render_cpu.deflexion_automatica(c.forma) if deflexion is None else deflexion
+            _bases_por_mallar.append((anterior.forma, d, angular))
         if formas:
             enviar[cid] = c.forma
     tris_corte = None

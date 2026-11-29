@@ -2,12 +2,13 @@
 """B-840: el evento «previa_lista» del registro de uso y la vía rápida de `_toca` (puntos del perfil)."""
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from OCP.TopAbs import TopAbs_ShapeEnum
 
 from omnicad import registro_uso
-from omnicad.nucleo import geometria as geo
-from omnicad.timeline import operaciones as ops
+from omnicad.nucleo import aislado, geometria as geo, render_cpu
+from omnicad.timeline import calculo_aislado as ca, operaciones as ops
 from omnicad.timeline.calculo_aislado import leer_previa_visual, previa_visual
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OpPrimitiva
@@ -103,3 +104,61 @@ def test_toca_si_la_via_rapida_falla_cae_al_camino_normal(cuerpo_ya_modificado, 
     assert ops._toca(c, herramienta, None, [(10.0, 10.0, 10.0)]) is True
     lejos = SimpleNamespace(forma=c.forma)
     assert ops._toca(lejos, geo.trasladar(geo.caja(5, 5, 5), (500, 500, 500)), None, [(10.0, 10.0, 10.0)]) is False
+
+
+# --- B-840: la malla del cuerpo de partida, en el rato libre del hijo; la próxima previa reusa la de sus caras intactas ---
+
+@pytest.fixture
+def hijo(monkeypatch):
+    """Como en el trabajador: el documento vivo se reusa entre pedidos (fuera de él se rearma en cada uno)."""
+    monkeypatch.setattr(aislado, "formas_enviadas", {})
+    monkeypatch.setattr(aislado, "documento_vivo", None)
+    monkeypatch.setattr(ca, "_ultima_previa", None)
+    monkeypatch.setattr(ca, "_bases_por_mallar", [])
+    monkeypatch.setattr(ca, "_bases_malladas", [])
+    render_cpu._vaciar_cache_caras()
+    doc = Documento()          # la placa ya modificada por un paso anterior: le sacó un agujero
+    doc.agregar(OpPrimitiva("op1", forma="caja", ancho="100", largo="100", alto="10"))
+    doc.agregar(OpPrimitiva("op2", forma="caja", ancho="20", largo="20", alto="30", x="40", y="40", z="-10",
+                            operacion="cortar"))
+    malladas = []
+    original = render_cpu._guardar_malla_cara
+    monkeypatch.setattr(render_cpu, "_guardar_malla_cara", lambda *a: (malladas.append(1), original(*a))[1])
+    yield doc.a_dict(), malladas
+    render_cpu._vaciar_cache_caras()
+
+
+def _unir(receta, alto):
+    op = OpPrimitiva("op90", forma="caja", ancho="30", largo="30", alto=alto, z="10", operacion="unir").a_dict()
+    estado = leer_previa_visual(previa_visual(receta, op, None, 0.1, 0.5, True), aislado._documento(receta).estado_final)[0]
+    (cid, (v, _, _)), = estado._mallas_previa.items()
+    return estado.cuerpos[cid].forma, v
+
+
+def test_previa_reusa_la_malla_de_la_base_ya_modificada(hijo):
+    receta, malladas = hijo
+    _unir(receta, "5")
+    base = aislado._documento(receta).estado_final.cuerpos["op1.c1"].forma
+    revisada = geo._huella(base) is not None
+    ca.mallar_bases()
+    assert (geo._huella(base) is not None) == revisada          # mallar no deja la base como tocada en sitio
+    malladas.clear()
+    forma, v = _unir(receta, "7")
+    assert 0 < len(malladas) < len(geo.caras(forma))              # solo las caras que cambió la unión
+    area = np.linalg.norm(np.cross(v[1::3] - v[::3], v[2::3] - v[::3]), axis=1).sum() / 2
+    assert area == pytest.approx(geo.area(forma), rel=1e-3)
+    assert np.allclose([v.min(0), v.max(0)], np.reshape(geo.caja_envolvente(forma), (2, 3)), atol=1e-3)
+
+
+def test_previa_sin_malla_de_la_base_malla_todo_como_siempre(hijo, monkeypatch):
+    receta, malladas = hijo
+    _unir(receta, "5")
+
+    def roto(*a, **k):
+        raise RuntimeError("falló la malla de partida")
+    with monkeypatch.context() as m, pytest.raises(RuntimeError):
+        m.setattr(render_cpu, "_mallas_por_cara", roto)
+        ca.mallar_bases()                     # el bucle del hijo lo traga (`aislado._trabajar`)
+    malladas.clear()
+    forma, _ = _unir(receta, "7")
+    assert len(malladas) == len(geo.caras(forma))
