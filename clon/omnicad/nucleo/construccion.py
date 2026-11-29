@@ -111,8 +111,12 @@ def _alambre(aristas):
     if _tipo(aristas, TopAbs_WIRE):
         return TopoDS.Wire(aristas)
     lista = List_TopoDS_Shape()
-    for e in ([aristas] if isinstance(aristas, TopoDS_Shape) else list(aristas)):
-        lista.Append(_arista(e))
+    entrada = [_arista(e) for e in ([aristas] if isinstance(aristas, TopoDS_Shape) else list(aristas))]
+    for e in entrada:
+        if not BRep_Tool.Degenerated_s(e):     # B-791: el polo de la esfera no tiene curva
+            lista.Append(e)
+    if entrada and lista.Size() == 0:
+        raise geo.ErrorGeometria("⚠ Esa arista es un punto: elegí otra.")
     mw = BRepBuilderAPI_MakeWire()
     mw.Add(lista)
     if not mw.IsDone():

@@ -114,6 +114,11 @@ def _cadenas(x, tol=1e-5):
     """Agrupa aristas sueltas (o alambres) en alambres encadenados. Devuelve una lista de alambres."""
     alambres = [TopoDS.Wire(f) for f in _lista(x) if f.ShapeType() == TopAbs_WIRE]
     pendientes = _aristas_de([f for f in _lista(x) if f.ShapeType() != TopAbs_WIRE])
+    # B-791: una arista degenerada (polo de la esfera) no tiene curva: OCC se cae al recorrerla.
+    utiles = [e for e in pendientes if not BRep_Tool.Degenerated_s(e)]
+    if pendientes and not utiles and not alambres:
+        raise geo.ErrorGeometria("⚠ Esa arista es un punto: elegí otra.")
+    pendientes = utiles
     while pendientes:
         cadena = [pendientes.pop(0)]
         ini, fin = _extremos(cadena[0])

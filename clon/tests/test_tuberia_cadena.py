@@ -173,3 +173,27 @@ def test_el_comando_tuberia_acepta_una_curva_de_boceto_3d():
     op = comando.construir(valores, contexto)
     assert _volumen(doc, op) == pytest.approx(math.pi * 2.5 ** 2 * largo, rel=0.05)
     assert comando.desde_op(op, contexto)["ruta"][0]["ref"] == ref
+
+
+def test_b791_arista_degenerada_da_error_y_no_tira_el_proceso():
+    """B-791: la arista del polo de la esfera es degenerada (sin curva); OCC se caía (c0000005) al recorrerla.
+    Corre en otro proceso: sin el arreglo, el crash tira ese proceso y no a pytest."""
+    import subprocess
+    import sys
+    codigo = (
+        "from omnicad.nucleo import geometria as geo, referencias as refs, construccion as k\n"
+        "from omnicad.nucleo import solidos_crear as sc\n"
+        "from OCP.BRep import BRep_Tool\n"
+        "from OCP.TopoDS import TopoDS\n"
+        "e = next(a for a in refs.subformas(geo.esfera(10), 'arista') if BRep_Tool.Degenerated_s(TopoDS.Edge(a)))\n"
+        "for f in (lambda: sc.tuberia([e], tamano=1.0), lambda: k.largo_ruta([e])):\n"
+        "    try:\n"
+        "        f()\n"
+        "    except geo.ErrorGeometria as ex:\n"
+        "        assert 'es un punto' in str(ex), ex\n"
+        "    else:\n"
+        "        raise SystemExit('no falló')\n"
+        "print('OK')\n")
+    r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, encoding="utf-8",
+                       timeout=120)
+    assert r.returncode == 0 and "OK" in r.stdout, (r.returncode, r.stderr[-500:])
