@@ -99,6 +99,8 @@ def _esperar(condicion, motivo, segundos=90):
     while not condicion():
         if A.ERRORES:
             raise RuntimeError(A.ERRORES[-1])
+        if errores := [m for m in A.MODALES if m[0] == "critical"]:     # B-908: el arnés lo traga y la espera duraba 300 s
+            raise RuntimeError(f"La ventana mostró un error: {errores[-1][1]}")
         if time.perf_counter() >= fin:
             raise RuntimeError(f"Sin respuesta en {segundos} s: {motivo}")
         QTest.qWait(1)

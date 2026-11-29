@@ -111,6 +111,10 @@ class TiempoAgotado(TareaAislada):
     """El hijo pasó el tope y se lo mató."""
 
 
+class CaidaNativa(TareaAislada):
+    """El hijo murió por un error nativo del kernel (B-48), sin dejar resultado."""
+
+
 class FalloDelCalculo(TareaAislada):
     """El hijo terminó bien y el cálculo dio error (un valor imposible): repetirlo con lo mismo da lo mismo."""
 
@@ -587,6 +591,16 @@ def correr(tarea, forma, tope, **args):
 def correr_json(tarea, datos, tope, esperar=None):
     """Hace `tarea` en el trabajador con argumentos JSON (`datos`), sin BREP. `tope`: segundos como máximo.
     `esperar(segundos)`: la ventana la usa para avisar y repintar mientras el hijo trabaja (B-48)."""
+    try:
+        return _correr_json(tarea, datos, tope, esperar)
+    except CaidaNativa:
+        # B-908: 1 de cada 8 aperturas de gatoRL el trabajador cae (0xC0000005) en un hilo sin Python y la siguiente anda.
+        # Las tareas son puras: repetirla en un hijo nuevo no cambia nada. Si cae de nuevo, la caída llega al que llamó.
+        # shortcut: la segunda vuelta tiene el tope entero; si la caída fuera fija, el aviso tarda el doble.
+        return _correr_json(tarea, datos, tope, esperar)
+
+
+def _correr_json(tarea, datos, tope, esperar):
     if tarea not in _TAREAS_JSON:
         raise ValueError(f"Tarea aislada desconocida: {tarea}")
     datos = dict(datos, _cwd=os.getcwd())
@@ -1182,8 +1196,8 @@ def _caida(codigo, errores):
     if codigo < 0 or codigo >= 0x80000000:
         # B-48: caída nativa del kernel (p. ej. 0xC0000005 en TKernel). Acá llega como error en español
         # y la app sigue viva; sin el proceso aparte mataba a todo el programa.
-        return TareaAislada(f"el kernel cayó por un error nativo (código {codigo:#x}) dentro "
-                            "del proceso aparte; OmniCAD sigue andando")
+        return CaidaNativa(f"el kernel cayó por un error nativo (código {codigo:#x}) dentro "
+                           "del proceso aparte; OmniCAD sigue andando")
     ultima = (errores or b"").decode("utf-8", "replace").strip().splitlines()[-1:] or ["sin detalle"]
     if ultima[0].startswith("PermissionError"):      # B-562: el hijo no pudo con un archivo trabado
         return ArchivoTrabado()
