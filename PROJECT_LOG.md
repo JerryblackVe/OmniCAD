@@ -1,6 +1,8 @@
 ## Registro
 - **2026-11-29 · B-738 (sin código).** No hay medición nueva de E11: el .md no existe y los 4 JSON de 2026-11-20 ya están en el test. Caja de curva o de ajuste en vez de polos: no cierra (≥2,9 % en 5 puntos). Sigue Parcial: medir en Fusion otra forma girada.
 
+- **2026-11-29 · CAZA-SUPERFICIE.** `cazar.py tema superficie`: 222 casos, 1 hallazgo (create_coil colgado, no se repite): suma evidencia a B-516 y queda en conocidos.json. Sin código de la app tocado.
+
 - **2026-11-29 · PRUEBA-CMDS-2.** Auditados los ~56 restantes: todos ya tenían prueba real salvo contactos con componentes; cmds_contactos.py (9 OK). 0 fallas de la app.
 
 - **2026-11-29 · P-99b (sin código).** El clic de perfil del llavero (~70 ms de Python) no tiene cuello único: lo mayor 11 ms (`_recibir_previa`), 7 ms `sondear`/`polilineas_boceto`. Sin arreglo seguro; script `scripts/medir_clic_perfil.py`.
