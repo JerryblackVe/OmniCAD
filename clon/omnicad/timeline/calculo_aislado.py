@@ -9,6 +9,7 @@ import math
 import os
 import time
 import zlib
+from functools import partial
 
 import numpy as np
 
@@ -36,13 +37,14 @@ def _clases():
                                    geo.Plano, Perfil, ResultadoSolver, Resultado3D)}
 
 
-def _codificar(raiz, conservar=(), transporte=True):
+def _codificar(raiz, conservar=(), transporte=True, perfiles_diferidos=False):
     """Grafo JSON de `raiz`. En el trabajador (RS-X1), lo que el padre ya tiene viaja por su número: una forma con el
     mismo contenido no se vuelve a escribir y en el padre sigue siendo el mismo objeto (el visor no la vuelve a mallar);
     lo mismo las mallas, los bocetos resueltos y los planos, que los pasos comparten. Las dos puntas se quedan con lo de
     este envío y lo de los estados `conservar` (los que no viajaron porque no cambiaron): las tablas no crecen.
     Sin `transporte` (una previa, que no le deja nada al padre) esas tablas no se tocan."""
     from .documento import _igual
+    from ..nucleo.perfiles import FabricaCaras
 
     clases = _clases()
     if transporte:
@@ -50,6 +52,7 @@ def _codificar(raiz, conservar=(), transporte=True):
     nodos, indices, retenidos, formas, pendientes = [], {}, [], [], []
     enviadas, huellas = aislado.formas_enviadas if transporte else None, aislado.huellas_enviadas
     vigentes, cuerpos = {}, {}
+    mallas_perfiles, fin_malla = [], 0
 
     def compartir(v, nodo_nuevo, forma=False):
         if enviadas is None:
@@ -73,6 +76,7 @@ def _codificar(raiz, conservar=(), transporte=True):
         return ["brep", len(formas) - 1]
 
     def guardar(v):
+        nonlocal fin_malla
         if isinstance(v, np.generic):
             v = v.item()
         if isinstance(v, float):         # también `parametros.Magnitud`: del otro lado alcanza con el número
@@ -96,20 +100,40 @@ def _codificar(raiz, conservar=(), transporte=True):
         elif consultas.es_forma(v):
             nodo = compartir(v, lambda: brep(v), forma=True)
         elif isinstance(v, Boceto):
-            nodo = ["boceto", guardar(v.a_dict())]
+            # La receta del boceto ya es JSON; no hace falta referenciar cada punto y restricción en el grafo.
+            datos = v.a_dict()
+            nodo = ["boceto_json", datos] if perfiles_diferidos else ["boceto", guardar(datos)]
         elif type(v).__module__ == "omnicad.nucleo.malla" and type(v).__name__ == "Malla":
             nodo = compartir(v, lambda: ["malla", guardar(v.a_dict())])
         elif type(v) in (BocetoResuelto, geo.Plano):
             nodo = compartir(v, lambda: [type(v).__name__, guardar(vars(v))])
+        elif perfiles_diferidos and type(v) is FabricaCaras:
+            nodo = ["FabricaCaras", [guardar(v.plano), v.prims, [guardar(a) for a in v.arreglo]]]
         elif type(v) is Cuerpo and (igual := next((c for c in cuerpos.get(id(v.forma), ())
                                                    if _igual(vars(c), vars(v))), None)) is not None:
             nodo = ["copia", guardar(igual)]     # cada estado tiene su copia del cuerpo: el mismo dato no viaja mil veces
         elif clases.get(type(v).__name__) is type(v):
             if type(v).__name__ == "Perfil":
-                _ = v.cara               # materializar la fábrica de geometría también dentro del hijo
-            elif type(v) is Cuerpo:
-                cuerpos.setdefault(id(v.forma), []).append(v)
-            nodo = [type(v).__name__, guardar(vars(v))]
+                fabrica = v._fabrica
+                if (perfiles_diferidos and isinstance(fabrica, partial) and type(fabrica.func) is FabricaCaras
+                        and vars(v).keys() <= {"_cara", "_fabrica", "area", "centroide_uv", "firma", "caja_uv",
+                                              "plano_boceto", "_punto", "_tris_relleno"}):
+                    tramo = None
+                    if (tris := getattr(v, "_tris_relleno", None)) is not None:
+                        tramo = (fin_malla, fin_malla + len(tris))
+                        fin_malla = tramo[1]
+                        mallas_perfiles.append(tris)
+                    nodo = ["PerfilDiferido", [guardar(fabrica.func), fabrica.args[0], v.area, v.centroide_uv,
+                                                sorted(v.firma), v.caja_uv, guardar(getattr(v, "plano_boceto", None)),
+                                                guardar(getattr(v, "_punto", None)), tramo]]
+                else:
+                    atributos = dict(vars(v), _cara=v.cara, _fabrica=None)
+                    atributos.pop("_tris_relleno", None)
+                    nodo = ["Perfil", guardar(atributos)]
+            else:
+                if type(v) is Cuerpo:
+                    cuerpos.setdefault(id(v.forma), []).append(v)
+                nodo = [type(v).__name__, guardar(vars(v))]
         else:
             raise ValueError(f"El resultado aislado contiene un tipo no admitido: {type(v).__name__}.")
         nodos[i] = nodo
@@ -119,6 +143,10 @@ def _codificar(raiz, conservar=(), transporte=True):
     grafo = {"version": 1, "raiz": inicio, "nodos": nodos,
              "brep": [intercambio.brep_a_texto(geo.compuesto(formas[i:i + FORMAS_POR_TROZO]), 1)
                       for i in range(0, len(formas), FORMAS_POR_TROZO)]}
+    if mallas_perfiles:
+        if fin_malla * 12 > _TOPE_BYTES:
+            raise ValueError("Las mallas de perfil superan el límite de memoria.")
+        grafo["mallas_perfiles"] = guardar(np.concatenate(mallas_perfiles, dtype=np.float32))
     if enviadas is not None:
         for estado in conservar:
             for o in (*(c.forma for c in estado.cuerpos.values()), *estado.bocetos.values(), *estado.planos.values()):
@@ -227,9 +255,28 @@ def _decodificar(grafo):
             salida = leer(datos).copia()
         elif tipo == "boceto":
             salida = Boceto.desde_dict(leer(datos))
+        elif tipo == "boceto_json":
+            salida = Boceto.desde_dict(datos)
         elif tipo == "malla":
             from ..nucleo.malla import Malla
             salida = Malla.desde_dict(leer(datos))
+        elif tipo == "FabricaCaras":
+            from ..nucleo.perfiles import FabricaCaras
+            plano, prims, arreglo = datos
+            salida = FabricaCaras(leer(plano), aislado._tuplas(prims), tuple(map(leer, arreglo)), recibida=True)
+        elif tipo == "PerfilDiferido":
+            from ..nucleo.perfiles import FabricaCaras
+            fabrica, i, area, centro, firma, caja, plano, punto, tramo = datos
+            fabrica = leer(fabrica)
+            if not isinstance(fabrica, FabricaCaras) or type(i) is not int or not 0 <= i < len(fabrica.arreglo[3]) - 1:
+                raise ValueError("El cálculo contiene un perfil diferido inválido.")
+            centro, firma = tuple(centro), frozenset(firma)
+            salida = clases["Perfil"](None, area, centro, firma, partial(fabrica, i, firma, centro), tuple(caja))
+            salida.plano_boceto, salida._punto = leer(plano), leer(punto)
+            if tramo is not None and mallas_perfiles is not None:
+                a, b = tramo
+                if type(a) is int and type(b) is int and 0 <= a < b <= len(mallas_perfiles) and (b - a) % 3 == 0:
+                    salida._tris_visor = mallas_perfiles[a:b]
         elif tipo in clases:
             salida = clases[tipo].__new__(clases[tipo])
             vars(salida).update(leer(datos))
@@ -237,6 +284,10 @@ def _decodificar(grafo):
             raise ValueError(f"Tipo no admitido en el resultado del cálculo: {tipo}.")
         return salida
 
+    mallas_perfiles = leer(grafo.get("mallas_perfiles"))
+    if mallas_perfiles is not None and (not isinstance(mallas_perfiles, np.ndarray)
+                                        or mallas_perfiles.dtype != np.float32 or mallas_perfiles.shape[1:] != (3,)):
+        mallas_perfiles = None                       # la malla no es necesaria para reconstruir la cara
     raiz = leer(grafo["raiz"])
     if "marca" in grafo:
         tabla = dict(aislado.formas_recibidas) if grafo["parcial"] else {}
@@ -247,7 +298,7 @@ def _decodificar(grafo):
     return raiz
 
 
-def _empaquetar(doc, previa=None, mallar=None):
+def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False):
     """El cálculo de `doc` para el padre. En el trabajador no viajan los estados del principio que no cambiaron desde
     la respuesta anterior: una edición cuesta por los pasos que siguen, no por todo el historial. `mallar` ((deflexión,
     ángulo) del visor, ver `aislado.MALLAR`): también la malla de los cuerpos finales que el padre todavía no tiene."""
@@ -267,8 +318,15 @@ def _empaquetar(doc, previa=None, mallar=None):
         tiene = aislado.formas_enviadas or {}
         datos["mallas"] = {cid: _malla(c.forma, *mallar) for cid, c in doc.estado_final.cuerpos.items()
                            if id(c.forma) not in tiene and not es_malla(c.forma)}
+    try:
+        calculo = _codificar(datos, estados[:iguales], perfiles_diferidos=perfiles_diferidos)
+    except (TypeError, ValueError):
+        if not perfiles_diferidos:
+            raise
+        calculo = _codificar(datos, estados[:iguales])          # volver al BREP si no se pudo armar el mensaje
     salida = {"errores": sum(r.estado == "error" for r in doc.resultados), "pasos": len(doc.operaciones),
-              "cuerpos": len(doc.estado_final.cuerpos), "receta": doc.a_dict(), "calculo": _codificar(datos, estados[:iguales])}
+              "cuerpos": len(doc.estado_final.cuerpos), "receta": doc.a_dict(),
+              "calculo": calculo}
     if aislado.formas_enviadas is not None:
         aislado.estados_enviados = list(estados)
     return salida

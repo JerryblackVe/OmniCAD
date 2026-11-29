@@ -1178,6 +1178,8 @@ class Documento:
                 return _leer_calculo(salida)
             except ValueError:      # B-503: lo que el padre guardó del trabajador quedó desparejo: que mande todo de nuevo
                 aislado.marca_recibida = None
+                if tarea == "prevuelo_cambio":
+                    datos = dict(datos, perfiles_diferidos=False)   # FL-31: reintento por el camino BREP
                 return _leer_calculo(aislado.correr_json(tarea, datos, aislado.TOPE_PREVUELO_PARAMETROS, esperar))
         except (aislado.TareaAislada, ValueError, ErrorGeometria, OSError) as e:
             if isinstance(e, (PermissionError, aislado.ArchivoTrabado)) or isinstance(e.__cause__, PermissionError):

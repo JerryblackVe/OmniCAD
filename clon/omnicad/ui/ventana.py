@@ -2002,7 +2002,7 @@ class VentanaPrincipal(QMainWindow):
             for perfil in br.perfiles:
                 if id(perfil) in huecos:
                     continue
-                s, ok = self.visor.puntos_pantalla(self.visor._tris_perfil(perfil.cara).reshape(-1, 3))
+                s, ok = self.visor.puntos_pantalla(self.visor._tris_de_perfil(perfil).reshape(-1, 3))
                 dentro = dentro_del_poligono(s[ok], poligono) if ok.any() else np.zeros(0, bool)
                 if len(dentro) and (dentro.any() if cruce else dentro.all()):
                     hits.append(hit_desde_ref({"tipo": "perfil", "boceto": br.op_id,

@@ -1831,6 +1831,15 @@ class Visor3D(QOpenGLWidget):
             self._pick[clave] = geo.teselar(cara)[0].reshape(-1, 3, 3).astype(float)
         return self._pick[clave]
 
+    def _tris_de_perfil(self, perfil):
+        tris = getattr(perfil, "_tris_visor", None)
+        if tris is None:
+            return self._tris_perfil(perfil.cara)
+        clave = ("perfil_tris", id(perfil))
+        if clave not in self._pick:
+            self._pick[clave] = tris.reshape(-1, 3, 3).astype(float)
+        return self._pick[clave]
+
     def _bocetos_visibles(self):
         if self._estado is None or not self.config.visibilidad.get("bocetos", True):
             return []
@@ -2023,7 +2032,7 @@ class Visor3D(QOpenGLWidget):
                 if borde and (mejor is not None or hueco_t < math.inf):
                     break
                 for br, huecos, perfil in (fuera if borde else todos):
-                    tris = self._tris_perfil(perfil.cara)
+                    tris = self._tris_de_perfil(perfil)
                     if not len(tris):
                         continue
                     if borde:

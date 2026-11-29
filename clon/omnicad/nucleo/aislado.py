@@ -194,12 +194,12 @@ _tras_previa = None     # FL-26: (receta, cambio, receta del documento vivo) de 
 # shortcut: la previa no gastada queda retenida (estados de un paso) hasta el próximo pedido de cambio; sirve a lo sumo una vez.
 
 
-def _prevuelo_cambio(receta, cambio, previa=False, mallar=None):
+def _prevuelo_cambio(receta, cambio, previa=False, mallar=None, perfiles_diferidos=True):
     """Ensaya editar, suprimir o eliminar un paso (B-48): un cambio del historial también recalcula y podía
     tumbar el proceso con una caída nativa del kernel."""
     global _previa_hijo, _tras_previa
     from ..timeline.calculo_aislado import _empaquetar
-    from ..timeline.operaciones import operacion_desde_dict
+    from ..timeline.operaciones import OpBoceto, operacion_desde_dict
 
     with _motor.fijar_motor("opencascade"):
         # FL-26: Aceptar la edición que mostró la previa parte de la receta ya editada: volver a la vieja recalculaba el
@@ -209,8 +209,10 @@ def _prevuelo_cambio(receta, cambio, previa=False, mallar=None):
         doc = _documento(tras[2] if reusa else receta)
         i = int(cambio["indice"])
         estado_previo = None
+        diferir_perfiles = False
         if cambio["tipo"] in ("reemplazar", "agregar"):
             nueva = operacion_desde_dict(cambio["operacion"])
+            diferir_perfiles = perfiles_diferidos and not previa and isinstance(nueva, OpBoceto)
             if previa:
                 estado, avisos = doc.previsualizar(nueva, cambio.get("indice_previa", i))
                 estado_previo = {"estado": estado, "avisos": avisos, "usados": set(nueva._usados)}
@@ -232,7 +234,7 @@ def _prevuelo_cambio(receta, cambio, previa=False, mallar=None):
             doc.eliminar_varios(cambio.get("ids") or [doc.operaciones[i].id])
         else:
             raise ValueError(f"Cambio desconocido: {cambio['tipo']}")
-        return _empaquetar(doc, estado_previo, mallar)
+        return _empaquetar(doc, estado_previo, mallar, diferir_perfiles)
 
 
 def _prevuelo_abrir(ruta, mallar=None, sin_verificar=False):
@@ -321,10 +323,18 @@ def _relleno_boceto(boceto, plano, geometria):
         except geo.ErrorGeometria as e:
             return {"aviso": f"⚠ {e}"}
         try:
-            caras = [x.cara for x in sin_huecos(perfiles, b)]
+            pintables = sin_huecos(perfiles, b)
+            caras = [x.cara for x in pintables]
         except geo.ErrorGeometria as e:
             return {"aviso": f"No se pudo mostrar el relleno del boceto: {e}"}
-        tris = [t.reshape(-1, 3) for _, t in geo.teselar_por_cara(geo.compuesto(caras))] if caras else []
+        mallas = geo.teselar_por_cara(geo.compuesto(caras)) if caras else []
+        if EN_HIJO:
+            por_cara = {hash(cara): (cara, t) for cara, t in mallas if len(t)}
+            for perfil, cara in zip(pintables, caras, strict=True):
+                dato = por_cara.get(hash(cara))
+                if dato is not None and cara.IsEqual(dato[0]):   # explorar el compuesto crea otro envoltorio Python
+                    perfil._tris_relleno = dato[1].reshape(-1, 3)
+        tris = [t.reshape(-1, 3) for _, t in mallas]
     tris = np.concatenate(tris).astype(np.float32) if tris else np.zeros((0, 3), np.float32)
     return {"tris": base64.b64encode(tris.tobytes()).decode("ascii")}
 

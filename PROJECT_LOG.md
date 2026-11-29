@@ -1,6 +1,7 @@
 ## Registro
 - **2026-11-29 · P-78c (Parcial).** Zurda M40x3×30 sin corte: exterior 591→351 ms, interior 789→299 ms. En cilindros torneados, 229° primero evita un corte sin correr la fase. `test_p78_rosca_un_corte.py`: 8 OK; B-308 con respaldo forzado y ruff OK.
 - **2026-11-29 · P-78b (Parcial).** La rosca interior a derechas pega una tuerca armada cara por cara (`_varilla_roscada(tuerca=)`) en vez de barrer y cortar el surco: agujero M40x3×30 0,73 → 0,28 s, mismo volumen. Test: test_p78b_agujero_m40_va_por_la_tuerca_sin_corte_helicoidal.
+- **2026-11-29 · FL-31 cierra FL-22.** GRANDE: 353 + 228 ms → 243 ms en FL-22b; 253 ms con 1450 mallas, 187 ms en ventana real. Malla reusada y BREP diferido con caídas probadas en `test_fl31_perfiles_diferidos.py`. Ruff limpio, 544 OK.
 - **2026-11-29 · B-645 (sin código).** `test_h84_cadena_tangente.py` pasa entero (4 passed, 17 s) y el test del clic solo también (1 passed, 11 s), dos corridas con turno; no reproduce, fila borrada.
 
 - **2026-11-29 · B-871.** `arnes.cerrar` despacha los borrados de Qt antes de que salga el banco; Ctrl+A intacto. `test_arnes_ventana.py::test_b871_cierre_del_arnes_destruye_el_lienzo_pendiente` falla sin el arreglo. Ruff limpio, 65 tests afectados OK. Evidencia: `evidencias/B-871/`.
@@ -444,6 +445,7 @@
 
 ## Lecciones aprendidas
 - [2026-11-29] Si un banco Qt usa `processEvents()` sin `exec()`, despachá `DeferredDelete` antes de terminar el proceso; un código 0 no descarta una violación de acceso al salir. · Evidencia: B-871, `tests/test_arnes_ventana.py` y `evidencias/B-871/`.
+- [2026-11-29] Al emparejar caras OCC antes y después de recorrer un compuesto, usá `hash` e `IsEqual`, no `==` del envoltorio Python. · Evidencia: el banco FL-31 con relleno previo no recuperó ninguna malla usando `==`.
 - [2026-11-29] Al encadenar integraciones, borrar antes el log que se espera (uno viejo con «exit» larga la siguiente encima de otra) y frenar antes de tocar `bugs.md` si main avanzó. · Evidencia: FL-30 corrió junto a FL-18, falló el fast-forward y dejó sin la fila B-867; `integrar_item.sh` ahora sale con 5.
 - [2026-11-29] Un «colgado» del banco FL-0 puede ser un cuadro de error que `arnes.parchar_modales` se tragó: mirar `A.MODALES` antes de buscar un bloqueo. · Evidencia: `tests/test_b908_caida_nativa.py`, corrida 6 de `evidencias/rendimiento_2026-11-26/b908/repro3.txt`.
 - [2026-11-29] Para cazar una caída nativa no usar `OMNICAD_TRAZA` (volcado de todos los hilos cada 1 s): tumbó al proceso principal 3 de 8 veces; usar `PYTHONFAULTHANDLER=1` en los hijos. · Evidencia: `evidencias/rendimiento_2026-11-26/b908/repro2.txt` contra `repro3.txt` (0 de 8).

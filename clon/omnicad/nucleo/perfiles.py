@@ -84,7 +84,10 @@ class Perfil:
     @property
     def cara(self):
         if self._cara is None and self._fabrica is not None:
-            self._cara, self._fabrica = self._fabrica(), None
+            self._cara = self._fabrica()
+            if not (isinstance(self._fabrica, partial) and isinstance(self._fabrica.func, FabricaCaras)
+                    and self._fabrica.func.conservar):
+                self._fabrica = None
         return self._cara
 
     def descripcion(self):
@@ -678,13 +681,38 @@ def _origen_aristas(aristas, por_cara, sp):
     return origen
 
 
-def _fabrica_caras(plano, prims, r):
-    """`cara(i)`: arma a pedido la cara exacta del perfil `i` del arreglo planar `r` (BOC-28), con tramos de las curvas del
+class FabricaCaras:
+    """Datos compartidos de una isla; ni los vértices OCC ni sus caras viajan al otro proceso."""
+
+    def __init__(self, plano, prims, arreglo, recibida=False, conservar=False):
+        self.plano, self.prims, self.arreglo = plano, prims, arreglo
+        self._crear = self._alternativas = None
+        self.recibida, self.conservar = recibida, conservar
+
+    def __call__(self, i, firma, centroide):
+        try:
+            if self._crear is None:
+                self._crear = _fabrica_caras(self.plano, self.prims, self.arreglo)
+            return self._crear(i)
+        except Exception:  # noqa: BLE001 — si falla el armado diferido, usar el Splitter de referencia
+            if not self.recibida:
+                raise
+            if self._alternativas is None:
+                self._alternativas = _detectar_occ(self.prims, self.plano)
+            perfil = buscar_por_firma(self._alternativas, firma, centroide)
+            if perfil is None:
+                raise
+            return perfil.cara
+
+
+def _fabrica_caras(plano, prims, arreglo):
+    """`cara(i)`: arma a pedido la cara exacta del perfil `i` del arreglo planar (BOC-28), con tramos de las curvas del
     boceto recortados en las intersecciones (sin Splitter). Las vecinas comparten vértices y aristas. Son cierres
     sueltos, no métodos: así la envoltura de `motor.registrar` se paga una vez por boceto y no por arista."""
-    pieza, tramo = r[1].tolist(), r[2].tolist()                    # (curva, vértice inicial, final), (t0, t1)
-    ciclo_ptr, semi_ptr, semi = r[7].tolist(), r[8].tolist(), r[9].tolist()
-    xyz = (plano.origen + np.outer(r[0][:, 0], plano.u) + np.outer(r[0][:, 1], plano.v)).tolist()
+    uv, piezas, tramos, ciclos, semis, lados = arreglo
+    pieza, tramo = piezas.tolist(), tramos.tolist()             # (curva, vértice inicial, final), (t0, t1)
+    ciclo_ptr, semi_ptr, semi = ciclos.tolist(), semis.tolist(), lados.tolist()
+    xyz = (plano.origen + np.outer(uv[:, 0], plano.u) + np.outer(uv[:, 1], plano.v)).tolist()
     plano_occ = gp_Pln(plano.pnt(0, 0), gp_Dir(*plano.normal))
     vertices, aristas, curvas = {}, {}, {}
 
@@ -798,6 +826,8 @@ def _arreglo_coherente(r):
 def _detectar_rust(geometria, plano, tolerancia=1e-4):
     """Los perfiles por el arreglo planar en Rust (BOC-28), o None si el módulo no está o no puede resolver este
     boceto con certeza (tangentes en un cruce, curvas superpuestas, elipses…): entonces rige la referencia."""
+    from . import aislado
+
     rs = nativo.disponible()
     datos = _datos_rust(geometria) if rs is not None else None
     if datos is None:
@@ -811,14 +841,15 @@ def _detectar_rust(geometria, plano, tolerancia=1e-4):
         return None
     if not _arreglo_coherente(r):
         return None
-    cara = _fabrica_caras(plano, prims, r)
+    cara = FabricaCaras(plano, prims, (*r[:3], *r[7:10]), conservar=aislado.EN_HIJO)
     areas, centros, puntero, indices, cajas = r[3].tolist(), r[4].tolist(), r[5].tolist(), r[6].tolist(), r[10].tolist()
     ids, firmas, salida = [p[1] for p in prims], {}, []
     for i, area in enumerate(areas):
         curvas = tuple(indices[puntero[i]:puntero[i + 1]])
         if curvas not in firmas:
             firmas[curvas] = frozenset(ids[k] for k in curvas if ids[k] is not None)
-        salida.append(Perfil(None, area, tuple(centros[i]), firmas[curvas], partial(cara, i), tuple(cajas[i])))
+        centro, firma = tuple(centros[i]), firmas[curvas]
+        salida.append(Perfil(None, area, centro, firma, partial(cara, i, firma, centro), tuple(cajas[i])))
         if len(r) > 11 and np.isfinite(r[11][i]).all():   # P-183: sin armar ni mallar la cara (un módulo viejo no lo trae)
             salida[-1]._punto = plano.a_3d(*r[11][i])
     salida.sort(key=lambda p: (round(p.centroide_uv[0], 4), round(p.centroide_uv[1], 4), p.area))
