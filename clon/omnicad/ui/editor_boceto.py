@@ -243,7 +243,7 @@ class Lienzo(_LienzoBaseMixin,
     simetria_estado = Signal(object)    # lo que muestra el panel SIMETRÍA (ver `estado_simetria`)
     proyeccion_estado = Signal(object)  # lo que muestra la tarjeta de Proyectar (ver `estado_proyeccion`)
 
-    def __init__(self, boceto, evaluar, parent=None, visor=None, plano=None):
+    def __init__(self, boceto, evaluar, parent=None, visor=None, plano=None, resolver=True):
         super().__init__(parent)
         self.b = boceto
         self._evaluar_doc = evaluar
@@ -414,7 +414,8 @@ class Lienzo(_LienzoBaseMixin,
             visor.camara_cambiada.connect(self.update)
         from .objetos_vectoriales import ControlObjetos
         self.objetos = ControlObjetos(self)
-        self.resolver()
+        if resolver:        # FL-29: el lienzo vectorial trae la solución del documento (`cargar`)
+            self.resolver()
 
     @property
     def conflictos(self):

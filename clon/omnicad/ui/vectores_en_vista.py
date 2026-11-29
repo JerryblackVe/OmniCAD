@@ -21,7 +21,7 @@ class LienzoVectorial(Lienzo):
         v = gestor.v
         self.documento = v.doc
         super().__init__(br.boceto.copia(), lambda *a: v.doc.parametros.evaluar(*a), v.area,
-                         visor=v.visor, plano=br.plano)
+                         visor=v.visor, plano=br.plano, resolver=False)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.valores_parametros = lambda: v.doc.parametros.valores()
         self.mensaje.connect(v.mensaje)
@@ -47,6 +47,7 @@ class LienzoVectorial(Lienzo):
         self._indice_inf = None
         self.seleccion = [i for i in self.seleccion if i in self.b.objetos]
         self.resultado = br.solver
+        self._conflictos = [] if getattr(br.solver, "ok", True) else None    # como `resolver`: se diagnostica al pintar
         self._generacion += 1
         self.objetos.notificar()
         self.update()
