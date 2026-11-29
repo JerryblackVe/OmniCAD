@@ -1,5 +1,7 @@
 ## Registro
 
+- **2026-11-29 · PRUEBA-CMDS-2.** Auditados los ~56 restantes: todos ya tenían prueba real salvo contactos con componentes; cmds_contactos.py (9 OK). 0 fallas de la app.
+
 - **2026-11-29 · P-99b (sin código).** El clic de perfil del llavero (~70 ms de Python) no tiene cuello único: lo mayor 11 ms (`_recibir_previa`), 7 ms `sondear`/`polilineas_boceto`. Sin arreglo seguro; script `scripts/medir_clic_perfil.py`.
 
 - **2026-11-29 · P-99 (sin código).** Llavero en la PC, 16 clics de perfil: 156 ms de CPU por clic (antes 0,5–2 s); `set_modelo` 0–16 ms, no 30. Sin ganancia segura; fila con lo medido.
