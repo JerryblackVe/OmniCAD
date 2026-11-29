@@ -12,7 +12,7 @@ from .solidos_crear_comun import (
 
 if TYPE_CHECKING:
     from .solidos_crear_occ import (
-        BRepAdaptor_Curve, BRepAlgoAPI_Splitter, BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace,
+        BRepAdaptor_Curve, BRepAlgoAPI_Splitter, BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
         BRepBuilderAPI_MakeWire, BRepClass_FaceClassifier,
         BRepOffsetAPI_DraftAngle, BRepOffsetAPI_MakeOffset, BRepOffsetAPI_ThruSections, BRepPrimAPI_MakeHalfSpace,
         BRepPrimAPI_MakePrism, BRepTools, BRepTools_WireExplorer, GeomAbs_Arc, GeomAbs_Intersection, GeomAbs_Line,
@@ -71,10 +71,89 @@ def _prisma(cara, n, d, conicidad=0.0, aristas_fijas=()):
         return _conicidad_sin_draft(cara, n, d, conicidad, fijas, str(error))
 
 
+def _wire_sin_esquinas_planas(wire):
+    """Alambre de rectas sin los vértices que siguen en la misma dirección: el kernel no desmoldea una esquina
+    plana (con nueve tramos pegados ya da un sólido inválido) y el desfase del perfil une esos tramos (B-675)."""
+    puntos = []
+    ex = BRepTools_WireExplorer(TopoDS.Wire(wire))
+    while ex.More():
+        tramo = geo.polilinea_arista(ex.Current(), 0.01)
+        if len(tramo) < 2:
+            return None
+        if ex.Current().Orientation() == TopAbs_REVERSED:
+            tramo = tramo[::-1]
+        puntos.extend(np.asarray(p, float) for p in tramo[:-1])
+        ex.Next()
+    n = len(puntos)
+    if n < 3:
+        return None
+    limpio = []
+    for i, p in enumerate(puntos):
+        d1, d2 = p - puntos[i - 1], puntos[(i + 1) % n] - p
+        largo = np.linalg.norm(d1) * np.linalg.norm(d2)
+        if largo and np.linalg.norm(np.cross(d1, d2)) < 1e-6 * largo:
+            continue                       # los dos tramos siguen en la misma dirección
+        limpio.append(p)
+    if len(limpio) == n:
+        return wire
+    mk = BRepBuilderAPI_MakePolygon()
+    for p in limpio:
+        mk.Add(_pnt(p))
+    mk.Close()
+    return mk.Wire()
+
+
+def _prisma_desfasado(cara, n, distancia, conicidad):
+    """Sólido con conicidad por loft: la tapa final es el perfil desfado |d|·tan|a| con esquinas vivas.
+    DraftAngle se rinde antes que la geometría (B-675: galería 115524, la región de 21 lados de los perfiles
+    vecinos); este camino arma el mismo sólido que Fusion, con las caras laterales planas."""
+    que = f"La inclinación de {conicidad:g}° a {abs(distancia):g} mm"
+    exterior = BRepTools.OuterWire_s(TopoDS.Face(cara))
+    alambres = [exterior] + [TopoDS.Wire(w) for w in _explorar(cara, TopAbs_WIRE) if not w.IsSame(exterior)]
+    desfase = abs(distancia) * math.tan(math.radians(conicidad))
+    piezas = []
+    for i, w in enumerate(alambres):
+        s = desfase if i == 0 else -desfase          # el hueco crece cuando el material se achica
+        w = _wire_sin_esquinas_planas(w)
+        if w is None:
+            raise geo.ErrorGeometria(f"{que} no se pudo aplicar al perfil.")
+        try:
+            extremo = _desfase_alambre(w, s)
+        except geo.ErrorGeometria as error:
+            raise geo.ErrorGeometria(
+                f"{que} parte el perfil: el contorno se separa en varios pedazos. "
+                "Bajá la distancia o el ángulo.") from error
+        if len(_aristas_de(extremo)) != len(_aristas_de(w)):
+            raise geo.ErrorGeometria(
+                f"{que} cierra parte del perfil: un tramo se acorta hasta desaparecer. "
+                "Bajá la distancia o el ángulo.")
+        mk = BRepOffsetAPI_ThruSections(True, True)
+        mk.AddWire(w)
+        mk.AddWire(_trasladar(extremo, n * distancia))
+        mk.Build()
+        if not mk.IsDone():
+            raise geo.ErrorGeometria(f"{que} no se pudo aplicar al perfil.")
+        try:
+            piezas.append(_validar(mk.Shape(), que))
+        except geo.ErrorGeometria as error:
+            raise geo.ErrorGeometria(f"{que} no se pudo aplicar al perfil.") from error
+    resultado = piezas[0]
+    for hueco in piezas[1:]:
+        resultado = geo.booleano(resultado, hueco, "cortar")
+    try:
+        return _validar(resultado, que)
+    except geo.ErrorGeometria as error:
+        raise geo.ErrorGeometria(f"{que} no se pudo aplicar al perfil.") from error
+
+
 def _conicidad_sin_draft(cara, n, distancia, conicidad, fijas, mensaje):
     """DraftAngle falló. Con curvas, el lateral reglado llega hasta el cierre (B-362: DraftAngle fallaba antes del
     cierre de un círculo y con cualquier elipse o letra de splines); si tampoco se puede, el error indica el cierre."""
     if not any(BRepAdaptor_Curve(e).GetType() != GeomAbs_Line for e in _aristas_de(cara)):
+        if not fijas:
+            # B-675: en las regiones cóncavas DraftAngle da un sólido inválido (galería 115524): el loft del
+            # perfil desfado arma el mismo sólido que Fusion.
+            return _prisma_desfasado(cara, n, distancia, conicidad)
         raise geo.ErrorGeometria(mensaje)
     radio = radios_conicidad([cara])[0 if conicidad < 0 else 1]
     cierre = radio / abs(math.tan(math.radians(conicidad)))

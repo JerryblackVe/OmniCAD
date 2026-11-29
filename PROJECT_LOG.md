@@ -1,5 +1,6 @@
 ## Registro
 - **2026-11-29 · B-516b (Parcial).** Ø1000: división solo al mallar; API 29,8→3,7 s, visor auto 14,8→3,7 s. Volumen y topología intactos (`test_b516_bobina_grande.py`). Falta repetir la tanda del vaciado cónico.
+- **2026-11-29 · B-675 cerrado (OpenCode MiniMax).** Perfil cóncavo de 21 lados a −25° (galería 115524): la inclinación se arma por loft con el perfil desfasado sin esquinas planas; si el desfase parte o cierra el perfil, ErrorGeometria clara. test_b675 4 casos; 95 passed.
 - **2026-11-29 · P-78c (Parcial).** Zurda M40x3×30 sin corte: exterior 591→351 ms, interior 789→299 ms. En cilindros torneados, 229° primero evita un corte sin correr la fase. `test_p78_rosca_un_corte.py`: 8 OK; B-308 con respaldo forzado y ruff OK.
 - **2026-11-29 · P-78b (Parcial).** La rosca interior a derechas pega una tuerca armada cara por cara (`_varilla_roscada(tuerca=)`) en vez de barrer y cortar el surco: agujero M40x3×30 0,73 → 0,28 s, mismo volumen. Test: test_p78b_agujero_m40_va_por_la_tuerca_sin_corte_helicoidal.
 - **2026-11-29 · FL-31 cierra FL-22.** GRANDE: 353 + 228 ms → 243 ms en FL-22b; 253 ms con 1450 mallas, 187 ms en ventana real. Malla reusada y BREP diferido con caídas probadas en `test_fl31_perfiles_diferidos.py`. Ruff limpio, 544 OK.
