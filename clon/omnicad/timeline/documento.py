@@ -48,7 +48,7 @@ _LIMITE_DESHACER = 200   # con 50 se perdía el deshacer de lo primero en una se
 _LIMITE_BYTES_DESHACER = 150_000_000   # un STEP importado viaja en cada instantánea: se acota la memoria
 # Un paso que tarda al menos esto guarda su resultado con el proyecto: al abrirlo no se recalcula. Los más rápidos
 # se recalculan (guardarlos agrandaría el archivo sin ganar casi nada de tiempo).
-_SEGUNDOS_CACHE = 0.1
+_SEGUNDOS_CACHE = 0.02   # B-887: con 0,1 los 242 pasos de ~18 ms de motor_impreso se rehacían al abrir (4,3 s; con 0,02: 0,6 s)
 _CAMPOS_CUERPO = ("nombre", "op_id", "tipo", "apariencia", "material", "componente")
 
 
