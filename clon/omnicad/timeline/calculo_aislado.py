@@ -44,15 +44,17 @@ def _codificar(raiz, conservar=(), transporte=True):
     from .documento import _igual
 
     clases = _clases()
-    nodos, indices, retenidos, formas = [], {}, [], []
+    if transporte:
+        completar_huellas()
+    nodos, indices, retenidos, formas, pendientes = [], {}, [], [], []
     enviadas, huellas = aislado.formas_enviadas if transporte else None, aislado.huellas_enviadas
     vigentes, cuerpos = {}, {}
 
-    def compartir(v, nodo_nuevo):
+    def compartir(v, nodo_nuevo, forma=False):
         if enviadas is None:
             return nodo_nuevo()
         numero, huella, _ = enviadas.get(id(v), (None, None, None))
-        if numero is None and consultas.es_forma(v):
+        if numero is None and forma and huellas:    # FL-22: sin huellas no hay con qué comparar; se calcula después
             huella = intercambio.huella_visual(v)
             numero = huellas.get(huella)
         if numero is not None:
@@ -61,6 +63,8 @@ def _codificar(raiz, conservar=(), transporte=True):
         numero = aislado.proxima_forma
         aislado.proxima_forma += 1
         vigentes[id(v)] = numero, huella, v
+        if forma and huella is None:
+            pendientes.append(id(v))
         return ["nueva", [numero, nodo_nuevo()]]
 
     def brep(v):
@@ -89,7 +93,7 @@ def _codificar(raiz, conservar=(), transporte=True):
             contenido = base64.b64encode(zlib.compress(v.tobytes(), 1)).decode("ascii")
             nodo = ["array", [v.dtype.str, list(v.shape), contenido]]
         elif consultas.es_forma(v):
-            nodo = compartir(v, lambda: brep(v))
+            nodo = compartir(v, lambda: brep(v), forma=True)
         elif isinstance(v, Boceto):
             nodo = ["boceto", guardar(v.a_dict())]
         elif type(v).__module__ == "omnicad.nucleo.malla" and type(v).__name__ == "Malla":
@@ -122,9 +126,24 @@ def _codificar(raiz, conservar=(), transporte=True):
         retiradas = {n for n, _, _ in enviadas.values()} - {n for n, _, _ in vigentes.values()}
         aislado.formas_enviadas = vigentes
         aislado.huellas_enviadas = {h: n for n, h, _ in vigentes.values() if h is not None}
+        aislado.huellas_pendientes = pendientes
         aislado.marca_enviada = f"{os.getpid()}.{aislado.proxima_forma}"
         grafo.update(marca=aislado.marca_enviada, parcial=bool(enviadas), retiradas=sorted(retiradas))
     return grafo
+
+
+def completar_huellas():
+    """FL-22: las huellas de las formas que un envío mandó sin calcularla (el 1.º del trabajador: 1450 caras, ~120 ms).
+    Las calcula el trabajador en su rato libre después de contestar o, si no lo hubo, `_codificar` al empezar el próximo.
+    Una entrada que ya no está en la tabla (se vació o cambió) se saltea."""
+    pendientes, aislado.huellas_pendientes = aislado.huellas_pendientes, []
+    tabla = aislado.formas_enviadas or {}
+    for clave in pendientes:
+        dato = tabla.get(clave)
+        if dato is not None and dato[1] is None and consultas.es_forma(dato[2]):
+            huella = intercambio.huella_visual(dato[2])
+            tabla[clave] = dato[0], huella, dato[2]
+            aislado.huellas_enviadas[huella] = dato[0]
 
 
 def _decodificar(grafo):
@@ -136,7 +155,7 @@ def _decodificar(grafo):
     formas = []
     for texto in grafo.get("brep") or ():
         formas += [intercambio.convertir_forma(f) for f in consultas.hijos_compuesto(intercambio.forma_de_texto(texto))]
-        time.sleep(0.001)       # B-888: suelta el GIL entre trozos; cada lectura de OCC lo retiene entera
+        time.sleep(0)           # B-888: suelta el GIL entre trozos (cada lectura de OCC lo retiene); FL-22: sin espera fija, con 182 trozos 0,001 s sumaba 0,2–4 s
     vigentes = {}
 
     def leer(v):

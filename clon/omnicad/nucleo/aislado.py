@@ -63,6 +63,7 @@ EN_HIJO = False
 documento_vivo = None
 formas_enviadas = None
 huellas_enviadas = {}
+huellas_pendientes = []     # FL-22: id de formas enviadas sin huella todavía (`calculo_aislado.completar_huellas`)
 estados_enviados = []
 marca_enviada = None
 proxima_forma = 0
@@ -512,6 +513,10 @@ def _trabajar(carpeta):
             salida["_cerrar"] = True     # lo cierra el padre: si se fuera solo, el próximo pedido lo encontraría saliendo
         reintentar((carpeta / "salida.json").write_text, json.dumps(salida, default=_a_json), encoding="utf-8", newline="\n")
         reintentar((carpeta / "listo").touch)
+        try:
+            calculo_aislado.completar_huellas()     # FL-22: con el padre ya contestado; si falla, se mandan enteras
+        except Exception:  # noqa: BLE001 — esas formas no se reconocen por contenido: viajan otra vez, nada más
+            pass
         faulthandler.cancel_dump_traceback_later()
 
 
