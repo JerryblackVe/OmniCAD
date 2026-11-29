@@ -84,7 +84,7 @@ def test_si_la_banda_falla_cae_al_camino_normal_sobre_un_cuerpo_ya_desfasado(mon
     este = max(geo.caras(modificada), key=lambda c: geo.centro_masa(c, True)[0])
     norte = max(geo.caras(modificada), key=lambda c: geo.centro_masa(c, True)[1])
     esperado = sm.desfasar_caras(modificada, [este, norte], 0.5)
-    monkeypatch.setattr(sm, "_bandas_de_cadena_abierta", lambda *a: None)
+    monkeypatch.setattr(sm, "_bandas_de_cadena_abierta", lambda *a, **kw: None)
     resultado = sm.desfasar_caras(modificada, [este, norte], 0.5)
     assert geo.es_valida(resultado)
     assert geo.volumen_exacto(resultado) == pytest.approx(geo.volumen_exacto(esperado))
@@ -180,6 +180,37 @@ def _logo_de_11_bsplines():
     _ok(sesion, "sketch_from_spec", {"plane": "XY", "name": "Logo", "entities": entidades})
     _ok(sesion, "extrude", {"sketch": "Logo", "profile": 0, "distance": 3})
     return sesion
+
+
+def _logo_de_e11():
+    """Polos del logo_entidades.json usado por E11 en la ventana real (2026-11-29)."""
+    polos = [
+        [[22.4, 0], [22.939361, 4.02795], [21.546357, 8.686208], [18.74599, 11.631243]],
+        [[18.74599, 11.631243], [16.072866, 14.442462], [12.008937, 16.033903], [8.151858, 16.448014]],
+        [[8.151858, 16.448014], [4.924048, 16.794564], [1.660309, 16.577284], [-1.585903, 16.608332]],
+        [[-1.585903, 16.608332], [-5.053615, 16.641499], [-8.628038, 16.697519], [-11.949966, 15.702072]],
+        [[-11.949966, 15.702072], [-15.77048, 14.557219], [-19.466047, 11.692621], [-21.18411, 8.093277]],
+        [[-21.18411, 8.093277], [-22.935641, 4.423818], [-22.828025, -0.33818], [-21.295522, -4.104375]],
+        [[-21.295522, -4.104375], [-19.853781, -7.64752], [-17.23994, -10.774787], [-14.254125, -13.165896]],
+        [[-14.254125, -13.165896], [-11.53458, -15.34377], [-8.337043, -17.082029], [-4.964652, -17.957265]],
+        [[-4.964652, -17.957265], [-1.668754, -18.812649], [1.966808, -18.782707], [5.250326, -17.880969]],
+        [[5.250326, -17.880969], [8.615596, -16.95678], [11.797042, -15.181464], [14.496464, -12.969614]],
+        [[14.496464, -12.969614], [17.464263, -10.537861], [20.047975, -7.359067], [21.424751, -3.777762]],
+    ]
+    entidades = [{"type": "spline", "points": p, "spline_type": "control_points", "degree": 3} for p in polos]
+    entidades.append({"type": "line", "start": polos[-1][-1], "end": polos[0][0]})
+    sesion = api.Sesion()
+    _ok(sesion, "sketch_from_spec", {"plane": "XY", "name": "Logo", "entities": entidades})
+    _ok(sesion, "extrude", {"sketch": "Logo", "profile": 0, "distance": 3})
+    return sesion
+
+
+def test_b842_desfase_negativo_desde_una_cara_del_logo():
+    sesion = _logo_de_e11()
+    _ok(sesion, "offset_faces", {"faces": _cara_curva(sesion), "distance": -0.3, "tangent": True})
+    resultado = next(iter(sesion.doc.estado_final.cuerpos.values())).forma
+    assert geo.es_valida(resultado) and len(geo.solidos(resultado)) == 1
+    assert geo.volumen_exacto(resultado, 1e-9) == pytest.approx(3684.160712, abs=0.01)
 
 
 def test_b842_el_logo_desfasa_los_4_valores_del_video_igual_y_rapido():

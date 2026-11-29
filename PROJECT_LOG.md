@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · B-842.** Desfase −0,3 mm desde una cara del logo de E11: respaldo sin SetApprox, sólido válido de 3684,158 mm³. `test_b842_desfase_negativo_desde_una_cara_del_logo` rojo en HEAD, verde con el arreglo. Ruff limpio; tandas de 590 y 105 OK.
 - **2026-11-29 · B-840 (Parcial, 2/3).** Huella OCC sin duplicados, con respaldo. Logo real: previa mediana 1.119,5 → 1.064,9 ms; kernel 765,5 → 699,3 ms. Mismo sólido; 2/8 ≤ 1 s. Ruff limpio, 74 pruebas OK.
 - **2026-11-29 · B-840 (Parcial).** Contacto plano con respaldo exacto, sin cambiar la unión. En el logo real, previa 1,439 → 1,187 s y kernel 1,043 → 0,805 s (medianas en ventana minimizada). Mismo sólido; falta ≤ 1 s. Ruff limpio; test_previa_lista.py: 11 OK.
 - **2026-11-29 · P-210.** `check_geometry` Ø200×200 a 30° baja de 11,96 a 4,51 s en frío con la copia B-516b. Cero cruces e informe idéntico al BOP original completado con plazo ampliado (13,31 s). `test_api_revision.py`, `test_revision.py`; 141 pruebas OK, ruff limpio.
@@ -452,6 +453,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-11-29] En regresiones de Desfase, conservá los polos exactos y seleccioná por la API (no llames al atajo): la cadena de E11 sí incluía las 11 paredes, pero sus polos rompían la banda aproximada. · Evidencia: `test_b842_desfase_negativo_desde_una_cara_del_logo`.
 - [2026-11-29] Al deduplicar subformas OCC en una huella, incluí los contenedores: una cáscara duplicada no cambia el conjunto de subformas pero invalida el sólido. · Evidencia: `test_huella_no_oculta_una_cascara_duplicada_en_una_base_modificada` (B-840).
 - [2026-11-29] Al medir una previa exacta, incluí la preparación del B-Rep, el transporte y la ventana antes de cerrar una meta de usuario. · Evidencia: B-840, kernel mediano 805 ms pero `previa_lista` 1.187 ms en el logo.
 - [2026-11-29] Al acelerar un BOP que agota el plazo, compará el informe completo con el original bajo un tope ampliado; el aviso de plazo no era un diagnóstico. · Evidencia: P-210, los dos informes completos dieron cero cruces y fueron idénticos.

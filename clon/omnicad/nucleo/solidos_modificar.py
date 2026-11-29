@@ -2001,14 +2001,13 @@ def _unir_tramos_del_offset(alambre, offset, d):
         return None
 
 
-def _bandas_de_cadena_abierta(alambre, caras, dist, esquinas):
-    """Caras de la banda entre una cadena plana abierta y su desfase hacia afuera; None si OCC no la calcula."""
+def _bandas_de_cadena_abierta(alambre, caras, dist, esquinas, *, aproximar):
+    """Caras de la banda entre una cadena plana abierta y su desfase; None si OCC no la calcula."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeWire
     from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeOffset
     from OCP.BRepTools import BRepTools_WireExplorer
     from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_Intersection
     from OCP.TopAbs import TopAbs_REVERSED, TopAbs_WIRE
-    from . import vectores
 
     extremos = _extremos_cadena
     try:
@@ -2022,7 +2021,7 @@ def _bandas_de_cadena_abierta(alambre, caras, dist, esquinas):
         for d in (dist, -dist):
             mk = BRepOffsetAPI_MakeOffset(alambre, GeomAbs_Arc if esquinas == "redondas" else GeomAbs_Intersection,
                                           True)
-            if vectores._curvas_libres(alambre) > 1:
+            if aproximar:
                 mk.SetApprox(True)
             mk.Perform(float(d))
             if not mk.IsDone() or mk.Shape().IsNull():
@@ -2159,13 +2158,18 @@ def _desfase_por_contorno(forma, caras, dist):
                 return None
             alambre = BRepBuilderAPI_MakeWire()
             alambre.Add(_lista_occ([a for h, a in borde if h == alturas[0]]))
-            orden_esquinas = (("redondas", "vivas") if dist < 0 and vectores._curvas_libres(alambre.Wire()) > 1
-                              else ("vivas", "redondas"))
-            if not alambre.Wire().Closed():     # cadena abierta (B-842): banda propia; una cara suelta, el camino de siempre
+            abierto = not alambre.Wire().Closed()
+            varias_curvas = (abierto or dist < 0) and vectores._curvas_libres(alambre.Wire()) > 1
+            orden_esquinas = ("redondas", "vivas") if dist < 0 and varias_curvas else ("vivas", "redondas")
+            if abierto:     # cadena abierta (B-842): banda propia; una cara suelta, el camino de siempre
                 if len(grupo) < 2:
                     return None
-                for esquinas in orden_esquinas:
-                    banda = _bandas_de_cadena_abierta(alambre.Wire(), grupo, dist, esquinas)
+                intentos = [(esquinas, varias_curvas) for esquinas in orden_esquinas]
+                if dist < 0 and varias_curvas:
+                    # B-842: al entrar, SetApprox puede recortar la cadena de splines casi tangentes.
+                    intentos.append(("vivas", False))
+                for esquinas, aproximar in intentos:
+                    banda = _bandas_de_cadena_abierta(alambre.Wire(), grupo, dist, esquinas, aproximar=aproximar)
                     if banda is not None:
                         bandas.setdefault(tuple(alturas), []).extend(banda)
                         break
