@@ -1,6 +1,7 @@
 ## Registro
 
 - **2026-11-29 · B-795 (no se reproduce).** Ctrl+Z tras Terminar con AutoConstrain vuelve de 6 a 1 restricción (las de antes) y Ctrl+Y rehace; prueba b795_deshacer_autorestringir.py (3 OK). Fila borrada.
+- **2026-11-29 · B-758 (sin código).** Ctrl+Z con el foco en un campo de Prisma rectangular deshace lo tecleado y deja el diálogo abierto; con el foco en el visor cancela el panel sin tocar el timeline (B-429, deliberado). No reproduce: fila borrada. Docs de Fusion sin nada contrario. Prueba: scripts/prueba_ui/b758_deshacer_dialogo.py (5 OK + fluidez), ruff limpio.
 - **2026-11-29 · B-738 (sin código).** No hay medición nueva de E11: el .md no existe y los 4 JSON de 2026-11-20 ya están en el test. Caja de curva o de ajuste en vez de polos: no cierra (≥2,9 % en 5 puntos). Sigue Parcial: medir en Fusion otra forma girada.
 
 - **2026-11-29 · CAZA-SUPERFICIE.** `cazar.py tema superficie`: 222 casos, 1 hallazgo (create_coil colgado, no se repite): suma evidencia a B-516 y queda en conocidos.json. Sin código de la app tocado.
