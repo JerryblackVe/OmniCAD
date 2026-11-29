@@ -178,9 +178,14 @@ def _prevuelo_parametros(receta, parametros, mallar=None):
         return _empaquetar(doc, mallar=mallar)
 
 
+_previa_hijo = None     # FL-24: lo que calculó la última previa de este proceso (`Documento._previa`)
+# shortcut: la previa no gastada queda retenida (estados de un paso) hasta el próximo pedido de cambio; sirve a lo sumo una vez.
+
+
 def _prevuelo_cambio(receta, cambio, previa=False, mallar=None):
     """Ensaya editar, suprimir o eliminar un paso (B-48): un cambio del historial también recalcula y podía
     tumbar el proceso con una caída nativa del kernel."""
+    global _previa_hijo
     from ..timeline.calculo_aislado import _empaquetar
     from ..timeline.operaciones import operacion_desde_dict
 
@@ -193,6 +198,11 @@ def _prevuelo_cambio(receta, cambio, previa=False, mallar=None):
             if previa:
                 estado, avisos = doc.previsualizar(nueva, cambio.get("indice_previa", i))
                 estado_previo = {"estado": estado, "avisos": avisos, "usados": set(nueva._usados)}
+                _previa_hijo = doc._previa      # agregar la consume; Aceptar la necesita (sobrevive en el trabajador)
+            else:
+                # FL-24: Aceptar reusa la forma de la previa como REN-14 en la ventana; `_de_previa` verifica que sea el
+                # mismo paso sobre el mismo estado y, si no, el paso se calcula entero.
+                doc._previa, _previa_hijo = _previa_hijo, None
             if cambio["tipo"] == "agregar":
                 doc.mover_marcador(i)
                 doc.agregar(nueva, revisar_autointersecciones=not previa)
