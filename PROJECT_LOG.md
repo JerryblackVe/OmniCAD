@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-28 · FL-4.** Sin cambio de código: B-403 (`operaciones._toca`, caja envolvente) ya cumple. Texto por API, 1 vs 11 cuerpos: Unir 280/287 ms, Cortar 878/822 ms, mismo volumen. Test B-403 ampliado a Cortar y cuenta `se_tocan`: sin la caja falla. `test_b403_unir_solo_los_que_toca.py`.
 - **2026-11-28 · B-906.** `bench_fluidez._responde` vacía el bucle con `processEvents` y solo espera con `qWait` si hace falta: ya no suma 15,6 ms (tic de Windows) a cada evento medido. Test: `test_b906_bench_responde.py`.
 - **2026-11-28 · FL-10 (Parcial).** Normales de B-spline en una llamada de OCC (`nucleo/analisis.py › _normal_en_bloque`): cara de 17,6 mil nodos ~100 → ~52 ms, igual a SLProps (< 0,1°). Test `test_fl10_normales_bspline.py`. Falta la lectura en bloque.
 - **2026-11-28 · B-887.** Umbral de caché `_SEGUNDOS_CACHE` 0,1 → 0,02 s (timeline/documento.py): abrir motor_impreso desde caché 4,3 → 0,6 s, archivo 1,63 → 1,81 MB. Test: tests/test_b887_cache_pasos_medianos.py (falla con 0,1). 676 tests -W error OK, ruff limpio.
