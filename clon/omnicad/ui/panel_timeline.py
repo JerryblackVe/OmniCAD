@@ -189,7 +189,7 @@ class PanelTimeline(QWidget):
         for ico, ayuda, funcion in (("tl_inicio", "Ir al inicio", lambda: self.marcador.emit(0)),
                                     ("tl_anterior", "Paso anterior", lambda: self._paso(-1)),
                                     ("tl_reproducir", "Reproducir (avanza el marcador paso a paso hasta el final)",
-                                     self._reproducir),
+                                     lambda: self._reproducir()),
                                     ("tl_siguiente", "Paso siguiente", lambda: self._paso(1)),
                                     ("tl_fin", "Ir al final", lambda: self.marcador.emit(len(self.doc.operaciones)))):
             b = QToolButton()
@@ -246,14 +246,17 @@ class PanelTimeline(QWidget):
         if self.doc:
             self.marcador.emit(max(0, min(len(self.doc.operaciones), self.doc.marcador + delta)))
 
-    def _reproducir(self):
-        """Como el ▶ de Fusion: recorre el historial desde el principio, un paso por vez."""
-        if not self.doc:
+    def _reproducir(self, i=0):
+        """Como el ▶ de Fusion: recorre el historial desde el principio, un paso por vez. B-900: el paso siguiente espera
+        a que termine el cálculo aparte del anterior (si no, dos a la vez); si se canceló o moviste el marcador, para."""
+        if self.espera.isVisible():
+            QTimer.singleShot(50, lambda: self._reproducir(i))
             return
-        total = len(self.doc.operaciones)
-        self.marcador.emit(0)
-        for i in range(1, total + 1):
-            QTimer.singleShot(350 * i, lambda i=i: self.marcador.emit(i))
+        doc = self.doc
+        if not doc or i > len(doc.operaciones) or i and doc.marcador != i - 1:
+            return
+        self.marcador.emit(i)
+        QTimer.singleShot(350, lambda: self._reproducir(i + 1))
 
     def poner_color_componente(self, activo):
         """Enciende o apaga la muestra de color por componente (la ventana lo guarda en las preferencias)."""

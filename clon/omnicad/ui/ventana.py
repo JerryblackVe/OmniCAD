@@ -337,7 +337,7 @@ class VentanaPrincipal(QMainWindow):
         self.timeline.editar.connect(self.editar_operacion)
         self.timeline.tocado.connect(lambda i: self.panel is not None and self.panel.comando.al_tocar_paso(self.panel, i))
         self.timeline.renombrar.connect(self._renombrar)
-        self.timeline.suprimir.connect(lambda i, v: self._intentar(lambda: self.doc.suprimir(i, v)))
+        self.timeline.suprimir.connect(lambda i, v: self._cambio_aparte(lambda: self.doc.suprimir(i, v)))    # B-900
         self.timeline.suprimir_varios.connect(self._suprimir_varios)
         self.timeline.configurar.connect(self._configurar_paso)
         self.timeline.buscar_ventana.connect(self._buscar_pasos_en_ventana)
@@ -345,8 +345,8 @@ class VentanaPrincipal(QMainWindow):
         # B-896: borrar pasos calcula aparte en otro hilo (FL-3b), como Supr
         self.timeline.eliminar.connect(lambda i: self._cambio_aparte(lambda: self.doc.eliminar(i)))
         self.timeline.eliminar_varios.connect(self._eliminar_varios)
-        self.timeline.mover.connect(lambda i, n: self._intentar(lambda: self.doc.mover(i, n)))
-        self.timeline.marcador.connect(lambda n: self._intentar(lambda: self.doc.mover_marcador(n)))
+        self.timeline.mover.connect(lambda i, n: self._cambio_aparte(lambda: self.doc.mover(i, n)))
+        self.timeline.marcador.connect(lambda n: self._cambio_aparte(lambda: self.doc.mover_marcador(n)))
         self.timeline.buscar_navegador.connect(self.buscar_en_navegador)
         self.timeline.animar_union.connect(self.animar_union)
         self.timeline.color_componente_cambiado.connect(self._guardar_color_componente)
@@ -356,7 +356,7 @@ class VentanaPrincipal(QMainWindow):
         self.timeline.plegar.connect(lambda i, p: self._intentar(lambda: self.doc.plegar_grupo(i, p)))
         self.timeline.renombrar_grupo.connect(
             lambda i, n: self._intentar(lambda: self.doc.renombrar_grupo(i, n)))
-        self.timeline.pegar.connect(lambda r, u: self._intentar(lambda: self.doc.pegar(r, u)))
+        self.timeline.pegar.connect(lambda r, u: self._cambio_aparte(lambda: self.doc.pegar(r, u)))
         self._crear_menu_unidades()
 
         self.panel_datos = PanelDatos(self.prefs)

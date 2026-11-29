@@ -544,13 +544,17 @@ class Documento:
                 raise ErrorDocumento(f"«{nueva.nombre}» usa {que}, que queda después del marcador: no se pegó. "
                                      "Rodá el marcador al final.")
             raise ErrorDocumento(f"«{nueva.nombre}» usa {que}, que no está en este documento: no se pegó.")
-        nueva.id = self.nuevo_id()
+        contador, nueva.id = self._contador, self.nuevo_id()
         nombres = {o.nombre for o in self.operaciones}
         n = 1
         while f"{nueva.nombre} ({n})" in nombres:
             n += 1
         nueva.nombre = f"{nueva.nombre} ({n})"
-        self.agregar(nueva)
+        try:
+            self.agregar(nueva)
+        except Exception:      # B-900: al repetir tras calcular aparte, la copia lleva el mismo id que lo calculado
+            self._contador = contador
+            raise
         return nueva
 
     def set_propiedad(self, ids_cuerpos, clave, valor):
