@@ -59,3 +59,33 @@ def test_p78_la_rosca_larga_corta_las_mitades_sin_unirlas(cortes, monkeypatch):
     assert geo.volumen_exacto(forma, 1e-6) == pytest.approx(26495.18, rel=1e-5)
     assert cortes["n"] == 1            # B-461: las dos mitades en una pasada (el barrido entero sale incompleto: B-371)
     assert uniones == ["unir"]         # solo los dos torneados; los surcos no se unen
+
+
+def test_p78_m40_exterior_va_por_la_varilla_sin_corte_helicoidal(monkeypatch):
+    """La tapa de `_varilla_roscada` no cerraba en M40x3 (puntas a ~3e-7 mm, más que su tolerancia de 1e-7): la rosca
+    caía a 2 cortes helicoidales (~1 s). Sobre un cuerpo ya modificado (unido a una base), sin cortes y con la misma fase."""
+    cortes, original = [], sc.BRepAlgoAPI_Cut
+
+    class Contado(original):
+        def Build(self, *a):
+            cortes.append(1)
+            return super().Build(*a)
+
+    monkeypatch.setattr(sc, "BRepAlgoAPI_Cut", Contado)
+    sc._surco_en_origen.cache_clear()
+    cuerpo = geo.booleano(geo.cilindro(20, 30), geo.caja(60, 60, 5, origen=(-30, -30, -5)), "unir")
+    forma = sc.rosca(cuerpo, None, designacion="M40x3", clase="6g")
+    assert cortes == []
+    assert geo.es_valida(forma)
+    assert len(geo.solidos(forma)) == 1
+    monkeypatch.setattr(sc, "_rosca_directa", lambda *a: None)
+    sc._surco_en_origen.cache_clear()
+    normal = sc.rosca(cuerpo, None, designacion="M40x3", clase="6g")     # el corte de siempre, de referencia
+    assert geo.volumen_exacto(forma, 1e-6) == pytest.approx(geo.volumen_exacto(normal, 1e-6), rel=2e-5)
+    clasificadores = BRepClass3d_SolidClassifier(forma), BRepClass3d_SolidClassifier(normal)
+    for altura in (1.5, 13.5, 15.0, 28.5):     # la misma fase: puntos entre fondo y cresta, igual en las dos
+        estados = []
+        for c in clasificadores:
+            c.Perform(gp_Pnt(0, 19, altura), 1e-7)
+            estados.append(c.State())
+        assert estados[0] == estados[1]

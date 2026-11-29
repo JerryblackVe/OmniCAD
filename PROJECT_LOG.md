@@ -8,6 +8,7 @@
 - **2026-11-29 · CAZA-SUPERFICIE.** `cazar.py tema superficie`: 222 casos, 1 hallazgo (create_coil colgado, no se repite): suma evidencia a B-516 y queda en conocidos.json. Sin código de la app tocado.
 
 - **2026-11-29 · PRUEBA-CMDS-2.** Auditados los ~56 restantes: todos ya tenían prueba real salvo contactos con componentes; cmds_contactos.py (9 OK). 0 fallas de la app.
+- **2026-11-29 · P-78 (Parcial).** La tapa de `_varilla_roscada` no cerraba en M40x3 (puntas a 3e-7 > tol 1e-7): se junta con la del cosido; M40x3×30 exterior 0,94–1,06 → 0,32 s sin corte helicoidal. Test: test_p78_m40_exterior_va_por_la_varilla_sin_corte_helicoidal.
 
 - **2026-11-29 · P-99b (sin código).** El clic de perfil del llavero (~70 ms de Python) no tiene cuello único: lo mayor 11 ms (`_recibir_previa`), 7 ms `sondear`/`polilineas_boceto`. Sin arreglo seguro; script `scripts/medir_clic_perfil.py`.
 

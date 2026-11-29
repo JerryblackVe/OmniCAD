@@ -953,6 +953,7 @@ def _varilla_roscada(R, largo, paso, r_in, w_in, r_out, w_out, hueco=0.0):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
     from OCP.GeomFill import GeomFill
     from OCP.OCP.collections import HArray1_double
+    from OCP.ShapeFix import ShapeFix_ShapeTolerance
     k, zc = paso / (2 * math.pi), -paso / 2
     ancho = lambda rho: w_in + (w_out - w_in) * (rho - r_in) / (r_out - r_in)  # noqa: E731
     ejes = gp_Ax3(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0), gp_Dir(1.0, 0.0, 0.0))
@@ -1015,11 +1016,16 @@ def _varilla_roscada(R, largo, paso, r_in, w_in, r_out, w_out, hueco=0.0):
                             [(ta0, 0.0), (tb0, 0.0), (tb1, 1.0), (ta1, 1.0)], False)
     for zt in (0.0, largo):     # tapas con las aristas de los costados que caen en el plano (en lista: de a una
         lista, hilo = List_TopoDS_Shape(), BRepBuilderAPI_MakeWire()     # descarta las que llegan fuera de orden)
-        for c in list(caras):
-            for e in _aristas_de(c):
-                if all(abs(BRep_Tool.Pnt_s(v).Z() - zt) < 1e-6 for v in (TopExp.FirstVertex_s(e), TopExp.LastVertex_s(e))):
-                    lista.Append(e)
+        bordes = [e for c in caras for e in _aristas_de(c)
+                  if all(abs(BRep_Tool.Pnt_s(v).Z() - zt) < 1e-6 for v in (TopExp.FirstVertex_s(e), TopExp.LastVertex_s(e)))]
+        for e in bordes:
+            lista.Append(e)
         hilo.Add(lista)
+        if not hilo.IsDone():     # P-78: en un eje grueso (M40x3) las puntas de los flancos quedan a ~3e-7 de sus vecinas
+            for e in bordes:      # (más que su tolerancia de 1e-7): se juntan con la del cosido de abajo
+                ShapeFix_ShapeTolerance().SetTolerance(e, 1e-5, TopAbs_VERTEX)
+            hilo = BRepBuilderAPI_MakeWire()
+            hilo.Add(lista)
         tapa = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0.0, 0.0, zt), gp_Dir(0.0, 0.0, 1.0)), hilo.Wire(), True)
         if hueco > 0:     # una corona: la tapa menos el círculo del hueco (un corte plano, barato)
             disco = BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0.0, 0.0, zt), gp_Dir(0.0, 0.0, 1.0)), BRepBuilderAPI_MakeWire(
