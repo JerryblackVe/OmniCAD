@@ -371,7 +371,7 @@ def _combo_fuentes(actual, vacio=None, familias=None):
     c.setMinimumContentsLength(18)
     # una lista tan alta como la pantalla no sirve: lista con barra de desplazamiento y 14 filas a la vez
     c.setMaxVisibleItems(14)
-    c.setStyleSheet("QComboBox { combobox-popup: 0; }")
+    c.setProperty("lista_corta", True)      # FL-8c: la regla vive en temas.py; un setStyleSheet por combo costaba ~900 ms con 185 familias
     return c
 
 

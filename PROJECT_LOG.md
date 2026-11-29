@@ -11,6 +11,8 @@
 - **2026-11-29 · PRUEBA-CMDS-2.** Auditados los ~56 restantes: todos ya tenían prueba real salvo contactos con componentes; cmds_contactos.py (9 OK). 0 fallas de la app.
 - **2026-11-29 · P-78 (Parcial).** La tapa de `_varilla_roscada` no cerraba en M40x3 (puntas a 3e-7 > tol 1e-7): se junta con la del cosido; M40x3×30 exterior 0,94–1,06 → 0,32 s sin corte helicoidal. Test: test_p78_m40_exterior_va_por_la_varilla_sin_corte_helicoidal.
 
+- **2026-11-29 · FL-8c.** La 1.ª vista de Apariencia pasó de ≈1050 a ≈150 ms: el `setStyleSheet` propio de cada combo de fuentes (~900 ms) es ahora una regla por propiedad en `temas.py`. Prueba: `test_fl8c_combo_fuentes.py`; medición: `scripts/medir_apariencia.py`.
+
 - **2026-11-29 · P-99b (sin código).** El clic de perfil del llavero (~70 ms de Python) no tiene cuello único: lo mayor 11 ms (`_recibir_previa`), 7 ms `sondear`/`polilineas_boceto`. Sin arreglo seguro; script `scripts/medir_clic_perfil.py`.
 
 - **2026-11-29 · P-99 (sin código).** Llavero en la PC, 16 clics de perfil: 156 ms de CPU por clic (antes 0,5–2 s); `set_modelo` 0–16 ms, no 30. Sin ganancia segura; fila con lo medido.

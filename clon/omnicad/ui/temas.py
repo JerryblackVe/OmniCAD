@@ -406,6 +406,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #seleccion_cmd[lleno="true"] { color: $texto; }
 #referencia_cmd { border: 1px solid $acento; background: $activo; }
 #paleta_boceto QScrollArea, #paleta_boceto QScrollArea > QWidget > QWidget { background: transparent; }
+QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #panel_comando QLineEdit, #panel_comando QComboBox, #panel_comando QSpinBox { padding: 2px 4px; }
 #panel_comando QScrollArea, #panel_comando QScrollArea > QWidget > QWidget { background: transparent; }
 #panel_flotante QScrollArea, #panel_flotante QScrollArea > QWidget > QWidget { background: transparent; }
