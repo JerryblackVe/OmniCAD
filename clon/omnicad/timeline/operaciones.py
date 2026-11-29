@@ -1681,11 +1681,13 @@ class OpCombinar(Operacion):
         resultado = forma_objetivo if junto is None else junto
         v_previa = None
         for h in herramientas if junto is None else ():
-            if self.p["operacion"] == "cortar" and not geo.se_tocan(resultado, formas[h.id]):
-                ctx.aviso(f"{h.nombre} no toca a {objetivo.nombre}: no le cortó nada.")
             parcial = resultado
             avisos = []
             resultado = geo.booleano(resultado, formas[h.id], self.p["operacion"], avisos)
+            # B-887: `se_tocan` cuesta ~0,1 s por corte y solo sirve al aviso: si el volumen cambió, la herramienta tocaba
+            if self.p["operacion"] == "cortar" and abs(geo.volumen(parcial) - geo.volumen(resultado)) <= max(
+                    geo.volumen(parcial), 1.0) * 1e-6 and not geo.se_tocan(parcial, formas[h.id]):
+                ctx.aviso(f"{h.nombre} no toca a {objetivo.nombre}: no le cortó nada.")
             if self.p["operacion"] == "unir":
                 # Una unión no puede pesar menos que lo que ya había (B-52: la unión de la espiral
                 # del motor descartaba un sólido entero del compuesto en silencio).
