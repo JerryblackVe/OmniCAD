@@ -120,13 +120,9 @@ def _prisma_desfasado(cara, n, distancia, conicidad):
         try:
             extremo = _desfase_alambre(w, s)
         except geo.ErrorGeometria as error:
-            raise geo.ErrorGeometria(
-                f"{que} parte el perfil: el contorno se separa en varios pedazos. "
-                "Bajá la distancia o el ángulo.") from error
+            raise geo.ErrorGeometria("Perfil partido: bajá distancia o inclinación.") from error
         if len(_aristas_de(extremo)) != len(_aristas_de(w)):
-            raise geo.ErrorGeometria(
-                f"{que} cierra parte del perfil: un tramo se acorta hasta desaparecer. "
-                "Bajá la distancia o el ángulo.")
+            raise geo.ErrorGeometria("Se cierra un tramo: bajá distancia o ángulo.")
         mk = BRepOffsetAPI_ThruSections(True, True)
         mk.AddWire(w)
         mk.AddWire(_trasladar(extremo, n * distancia))

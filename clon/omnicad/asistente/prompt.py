@@ -13,9 +13,8 @@ from omnicad.timeline.documento import TOPE_INSTRUCCIONES
 from .herramientas import MODOS, Herramientas
 
 INDICE = """# Herramientas disponibles (índice por grupo)
-Tenés cargadas solo algunas. Para usar otra del índice: si tenés buscar_herramientas, habilitala con
-buscar_herramientas(nombres=[...]) y después llamala; si tenés call_tool, llamala con call_tool(name, args) (find_tools
-te da su esquema). Pedí por nombre exacto: es lo más barato.
+Para usar otra por nombre exacto: habilitala con buscar_herramientas(nombres=[...]) y llamala, o usá
+call_tool(name, args); find_tools da su esquema.
 """
 ULTIMOS = 10
 TOPE_TEXTO = 200  # notas y mensajes son texto libre: se cortan para que el contexto no crezca sin límite

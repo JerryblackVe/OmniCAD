@@ -66,9 +66,8 @@ def test_b675_perfil_concavo_de_21_lados_con_inclinacion_negativa():
     assert geo.volumen_exacto(cuerpos[0]) == pytest.approx(8419.844, rel=1e-4)
 
 
-def test_b675_cuando_el_perfil_se_cierra_el_error_es_claro():
-    """B-675: si la inclinación cierra el perfil (la muesca angosta se achica antes que la pieza), el error dice
-    qué pasó y cuánto hay que bajar, en vez de un «sólido inválido» del kernel."""
+def test_b675_cuando_el_perfil_se_parte_el_error_es_claro():
+    """B-675: si la inclinación parte el perfil, el error dice qué pasó y qué bajar, no «sólido inválido»."""
     sesion = api.Sesion()
     _ok(sesion, "create_sketch")
     puntos = [(0, 0), (40, 0), (40, 30), (23, 30), (20, 20), (17, 30), (0, 30)]
@@ -77,6 +76,6 @@ def test_b675_cuando_el_perfil_se_cierra_el_error_es_claro():
     respuesta = api.llamar(sesion, "extrude", {"sketch": "Boceto1", "profile": "all", "distance": 10, "taper_angle": -25})
     assert not respuesta["ok"]
     assert "sólido inválido" not in respuesta["mensaje"]
-    assert "inclinación" in respuesta["mensaje"] and "Bajá la distancia" in respuesta["mensaje"]
+    assert "Perfil partido: bajá distancia o inclinación." in respuesta["mensaje"]
     assert not sesion.doc.estado_final.cuerpos
 

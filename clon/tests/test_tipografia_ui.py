@@ -256,12 +256,14 @@ def test_el_color_rechazado_se_marca_y_el_mensaje_va_en_criollo_sin_codigos(pref
 def test_combo_de_fuentes_muestra_cada_nombre_con_su_propia_letra_y_una_lista_acotada(app_qt, monkeypatch):
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QFontDatabase
+    from omnicad.ui import temas
     from omnicad.ui.preferencias import _combo_fuentes
     c = _combo_fuentes("Arial", vacio="La de la interfaz", familias=["Arial", "Bebas Neue", "Segoe UI"])
     letras = {c.itemText(i): c.itemData(i, Qt.ItemDataRole.FontRole) for i in range(c.count())}
     assert letras["Bebas Neue"].family() == "Bebas Neue" and letras["Arial"].family() == "Arial"
     assert letras["La de la interfaz"] is None               # la etiqueta sigue con la fuente de la interfaz
-    assert c.maxVisibleItems() == 14 and "combobox-popup: 0" in c.styleSheet()
+    assert c.maxVisibleItems() == 14 and c.property("lista_corta") is True
+    assert 'QComboBox[lista_corta="true"] { combobox-popup: 0; }' in temas.qss_activo()
     # una fuente de símbolos no se escribe con su propia letra: no se leería el nombre
     monkeypatch.setattr(QFontDatabase, "writingSystems",
                         staticmethod(lambda _familia: [QFontDatabase.WritingSystem.Symbol]))

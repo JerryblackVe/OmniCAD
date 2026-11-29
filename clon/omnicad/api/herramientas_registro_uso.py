@@ -204,9 +204,8 @@ def get_usage_summary(sesion, session: str | None = None, thresholds: dict[str, 
             **detector.resumir(lista, umbrales=thresholds)}
 
 
-@herramienta("get_worst_freezes", "avanzado", "Los bloqueos de la ventana más largos de TODAS las sesiones locales de "
-             "los últimos días, del peor al menor, sobre el umbral bloqueo_ui_ms del detector: duración, CPU, comando, "
-             "acción, diálogo y culpable de la pila. Es el informe diario de fluidez (FL-11). No envía nada.")
+@herramienta("get_worst_freezes", "avanzado", "Mayores bloqueos de ventana de todas las sesiones locales recientes, "
+             "sobre bloqueo_ui_ms: duración, CPU, comando, acción, diálogo y culpable. No envía nada.")
 def get_worst_freezes(sesion, days: float = 1.0, limit: int = 10):
     """
     days: cuántos días hacia atrás mirar, por la hora del evento (1 = las últimas 24 h; hasta 365).

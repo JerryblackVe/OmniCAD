@@ -6432,7 +6432,7 @@ Cualquier operación, receta, código y guía.
 | [`set_usage_logging`](#set_usage_logging) | no | Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes, modo detallado). |
 | [`get_usage_log`](#get_usage_log) | no | Lee eventos recientes del registro LOCAL de uso. |
 | [`get_usage_summary`](#get_usage_summary) | no | Resume la sesión local: tiempo por comando, top 10 de operaciones lentas, cantidad de errores y hallazgos del detector, el origen de la sesión (persona, api o prueba), los bloqueos de la interfaz con sus culpables y el tiempo del solver de bocetos. |
-| [`get_worst_freezes`](#get_worst_freezes) | no | Los bloqueos de la ventana más largos de TODAS las sesiones locales de los últimos días, del peor al menor, sobre el umbral bloqueo_ui_ms del detector: duración, CPU, comando, acción, diálogo y culpable de la pila. |
+| [`get_worst_freezes`](#get_worst_freezes) | no | Mayores bloqueos de ventana de todas las sesiones locales recientes, sobre bloqueo_ui_ms: duración, CPU, comando, acción, diálogo y culpable. |
 | [`mark_usage_event`](#mark_usage_event) | no | Agrega un marcador al registro local desde la IA. La etiqueta se guarda solo como slug corto (letras, números, punto, guion y guion bajo). |
 | [`build_usage_report`](#build_usage_report) | no | Arma un informe Markdown de una sesión del registro local en su carpeta: resumen, hallazgos, línea de tiempo y filas sugeridas. |
 
@@ -6571,7 +6571,7 @@ Resume la sesión local: tiempo por comando, top 10 de operaciones lentas, canti
 
 ### `get_worst_freezes`
 
-Los bloqueos de la ventana más largos de TODAS las sesiones locales de los últimos días, del peor al menor, sobre el umbral bloqueo_ui_ms del detector: duración, CPU, comando, acción, diálogo y culpable de la pila. Es el informe diario de fluidez (FL-11). No envía nada.
+Mayores bloqueos de ventana de todas las sesiones locales recientes, sobre bloqueo_ui_ms: duración, CPU, comando, acción, diálogo y culpable. No envía nada.
 
 - Modifica el documento: no.
 - Parámetros:

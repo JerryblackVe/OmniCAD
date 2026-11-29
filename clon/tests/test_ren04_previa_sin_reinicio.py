@@ -433,7 +433,7 @@ def test_el_intervalo_sale_del_calculo_y_aguanta_un_valor_infinito(ms, intervalo
 
 
 def test_la_espera_de_las_siguientes_sale_del_calculo_aparte(monkeypatch):
-    """Tras una previa aparte, el reloj espera lo que tardó el cálculo aparte (antes quedaba en 0 ms)."""
+    """La gruesa fija la espera; la fina que llega después no debe cambiarla (REN-13)."""
     monkeypatch.setattr(comando, "PREVIA_APARTE", True)
     s = api.Sesion()
     _base(s)
@@ -441,10 +441,19 @@ def test_la_espera_de_las_siguientes_sale_del_calculo_aparte(monkeypatch):
     try:
         p, clave = _bobina(s, v)
         _quieto(p)
+        medidas = {}
+        previa_lista = p._previa_lista
+
+        def registrar(estado):
+            medidas[p._hijo_fino] = estado._ms_previa
+            previa_lista(estado)
+
+        monkeypatch.setattr(p, "_previa_lista", registrar)
         _teclear(p, clave, "30")
         _quieto(p)
-        assert p._previa_aparte and p._ms_previa[1] > comando.PREVIA_CUADRO_MS
-        assert p._t_previa.interval() == int(min(p._ms_previa[1], comando.PREVIA_ESPERA_MAX_MS))
+        assert p._previa_aparte and medidas.keys() == {False, True}
+        assert medidas[False] > comando.PREVIA_CUADRO_MS
+        assert p._t_previa.interval() == int(min(medidas[False], comando.PREVIA_ESPERA_MAX_MS))
         p.cancelar()
     finally:
         _cerrar(app, v)
