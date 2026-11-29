@@ -1,5 +1,6 @@
 ## Registro
 - **2026-11-28 · B-906.** `bench_fluidez._responde` vacía el bucle con `processEvents` y solo espera con `qWait` si hace falta: ya no suma 15,6 ms (tic de Windows) a cada evento medido. Test: `test_b906_bench_responde.py`.
+- **2026-11-28 · FL-10 (Parcial).** Normales de B-spline en una llamada de OCC (`nucleo/analisis.py › _normal_en_bloque`): cara de 17,6 mil nodos ~100 → ~52 ms, igual a SLProps (< 0,1°). Test `test_fl10_normales_bspline.py`. Falta la lectura en bloque.
 - **2026-11-28 · B-904.** Sin cambio de código: con main (a1b3392b) Terminar boceto de 1360 splines traba 122–194 ms (aparte: 100–129), bajo M1 (<250 ms); los 162 ms de `copia` eran del cProfile (sola: 18 ms). Muestreo de pila por hueco, 3 vueltas.
 - **2026-11-28 · FL-23 (Parcial).** Sin cambio de código: arrastre j mediana 29 ms (<33), picos por carga; el visor GL no se redibuja (3 paintGL/30 cuadros), lienzo ~13 ms, resto Qt+carga. El banco suma 15,5 ms por evento (B-906 nuevo). Evidencia en fl23/.
 - **2026-11-28 · FL-24.** El trabajador guarda la previa de su último pedido y Aceptar se la devuelve: no recalcula el Barrido/Solevación y le corre la revisión de autointersecciones. Aceptar en el hijo 19→4 y 98→22 ms, 0 cálculos. `test_fl24_aceptar_aparte_reusa_previa`.
@@ -379,6 +380,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-11-28] `BRepLib_ToolTriangulatedShape.ComputeNormals_s` da la normal natural en el sistema local de la superficie: hay que aplicarle el signo de la cara invertida y girarla con la ubicación (simetría: también invertir). · Evidencia: `tests/test_fl10_normales_bspline.py` (cara invertida a 180° sin el signo).
 - [2026-11-28] Antes de abrir un ítem de velocidad con números de cProfile, medir la función sola: cProfile infló `Boceto.copia` 9× (162 ms contra 18 ms) y la fila B-904 salió de ese número. · Evidencia: B-904, medición directa de `copia` con el SVG de 1360 splines.
 - [2026-11-28] La pila de un `bloqueo_ui` es UNA muestra (a los `pila_en_ms`): medir la función señalada antes de culparla; B-880 apuntaba al rearmado (0,18 s) y la traba era el hilo. · Evidencia: `tests/test_b880_terminar_boceto_aparte.py`.
 - [2026-11-28] Una «access violation» de OCC bajo `turno.py` puede ser falta de memoria (tope de 3 GB): reproducí la llamada sola con `OMNICAD_TURNO_TOPE_MB` más bajo antes de buscar un bug de hilos. · Evidencia: B-889, malla de placa3000 sola: sale con 3000 MB y cae con 1500.

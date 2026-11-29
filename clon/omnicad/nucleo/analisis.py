@@ -22,7 +22,7 @@ def _iniciar_opencascade():
     global BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface, BRepAlgoAPI_Common
     global BRepAlgoAPI_Section, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeVertex, BRepExtrema_DistShapeShape
     global BRepGProp, BRepLProp_CLProps, BRepLProp_SLProps, BRepPrimAPI_MakeBox, BRepTools, BRep_Tool
-    global GProp_GProps, GeomAbs_Circle, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Plane
+    global BRepLib_ToolTriangulatedShape, GProp_GProps, GeomAbs_Circle, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Plane
     global GeomAbs_Sphere, GeomAbs_Torus, IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
     global IntTools_FClass2d, TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_OUT, TopAbs_REVERSED
     global TopAbs_VERTEX, TopAbs_WIRE, TopExp, TopExp_Explorer, TopLoc_Location, TopoDS, TopoDS_Shape, gp_Ax2
@@ -33,6 +33,7 @@ def _iniciar_opencascade():
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeVertex
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
     from OCP.BRepGProp import BRepGProp
+    from OCP.BRepLib import BRepLib_ToolTriangulatedShape
     from OCP.BRepLProp import BRepLProp_CLProps, BRepLProp_SLProps
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
     from OCP.BRepTools import BRepTools
@@ -553,6 +554,10 @@ def _props_nodos(cara, tri, idx, tris, curvatura):
             return np.where(buenas[:, None], natural * signo, plana), curv
     if not tri.HasUVNodes():
         return plana, curv
+    if not curvatura:   # FL-10: B-spline y demás, las normales de todos los nodos en una sola llamada de OCC
+        bloque = _normal_en_bloque(cara, tri, m) * signo
+        buenas = np.linalg.norm(bloque, axis=1) > 0.5
+        return np.where(buenas[:, None], bloque, plana), curv
     normales = plana.copy()
     if curvatura:
         curv[:] = np.nan
@@ -577,6 +582,22 @@ def _props_nodos(cara, tri, idx, tris, curvatura):
             if malos.any():
                 col[malos] = 0.0 if malos.all() else np.nanmean(col)
     return normales, curv
+
+
+def _normal_en_bloque(cara, tri, m):
+    """Normal natural de cada nodo, (m, 3) en coordenadas del mundo, con `ComputeNormals` de OCC sobre una copia de
+    la triangulación (la de la cara queda intacta). OCC no mira la orientación de la cara ni su ubicación: las
+    normales salen en el sistema de la superficie y acá se giran (con una simetría, la natural se invierte)."""
+    copia = tri.Copy()
+    BRepLib_ToolTriangulatedShape.ComputeNormals_s(cara, copia)
+    n = np.fromiter(copia.MapNormalArray(), np.float64, 3 * m).reshape(m, 3)
+    loc = TopLoc_Location()
+    BRep_Tool.Surface_s(cara, loc)          # la misma ubicación que usa ComputeNormals
+    if not loc.IsIdentity():
+        t = loc.Transformation()
+        rot = np.array([[t.Value(i, j) for j in (1, 2, 3)] for i in (1, 2, 3)])
+        n = n @ rot.T * np.sign(np.linalg.det(rot))
+    return _normalizar_filas(n)
 
 
 def _normal_natural(sup, idx, tris, m):
