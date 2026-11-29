@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · B-738 (sin código).** No hay medición nueva de E11: el .md no existe y los 4 JSON de 2026-11-20 ya están en el test. Caja de curva o de ajuste en vez de polos: no cierra (≥2,9 % en 5 puntos). Sigue Parcial: medir en Fusion otra forma girada.
 
 - **2026-11-29 · PRUEBA-CMDS-2.** Auditados los ~56 restantes: todos ya tenían prueba real salvo contactos con componentes; cmds_contactos.py (9 OK). 0 fallas de la app.
 
