@@ -6,6 +6,7 @@ que la app escribe con flush por línea, así que el modo en vivo usa la misma s
 import os
 import platform
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from .. import VERSION, registro_uso
@@ -201,6 +202,32 @@ def get_usage_summary(sesion, session: str | None = None, thresholds: dict[str, 
     return {"session": sesion, "active": almacen.activa(sesion),
             "first_ts": lista[0].get("ts"), "last_ts": lista[-1].get("ts"),
             **detector.resumir(lista, umbrales=thresholds)}
+
+
+@herramienta("get_worst_freezes", "avanzado", "Los bloqueos de la ventana más largos de TODAS las sesiones locales de "
+             "los últimos días, del peor al menor, sobre el umbral bloqueo_ui_ms del detector: duración, CPU, comando, "
+             "acción, diálogo y culpable de la pila. Es el informe diario de fluidez (FL-11). No envía nada.")
+def get_worst_freezes(sesion, days: float = 1.0, limit: int = 10):
+    """
+    days: cuántos días hacia atrás mirar, por la hora del evento (1 = las últimas 24 h; hasta 365).
+    limit: cuántos bloqueos devolver (1 a 100).
+    """
+    if isinstance(days, bool) or not isinstance(days, (int, float)) or not 0 < days <= 365:
+        raise error("INVALID_ARGUMENTS", "days tiene que ser un número entre 0 y 365.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise error("INVALID_ARGUMENTS", "limit tiene que estar entre 1 y 100.")
+    desde = datetime.now(timezone.utc) - timedelta(days=days)
+    lista = []
+    for sid in almacen.sesiones():
+        for evento in almacen.eventos(sid, tipos=["bloqueo_ui"]):
+            try:
+                reciente = datetime.fromisoformat(evento.get("ts") or "") >= desde
+            except (TypeError, ValueError):
+                continue                                   # una línea sin hora no se puede ubicar en el día
+            if reciente:
+                lista.append({**evento, "sesion": sid})
+    return {"since": desde.isoformat(timespec="seconds"), "threshold_ms": detector.UMBRALES["bloqueo_ui_ms"],
+            "freezes": detector.peores_bloqueos(lista, limit)}
 
 
 @herramienta("mark_usage_event", "avanzado", "Agrega un marcador al registro local desde la IA. La etiqueta se "

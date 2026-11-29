@@ -230,3 +230,24 @@ def resumir(eventos, hallazgos=None, umbrales=None):
             "hallazgos": hallazgos,
             "hallazgos_por_severidad": {s: sum(1 for h in hallazgos if h["severidad"] == s)
                                         for s in ("alta", "media", "baja")}}
+
+
+def peores_bloqueos(eventos, n=10, umbrales=None):
+    """FL-11: los `n` bloqueos de la ventana más largos sobre el umbral, del peor al menor (la PC suspendida no cuenta).
+
+    Cada evento puede traer `sesion` (lo agrega quien junta varias sesiones); `culpable` es el primer cuadro de la pila.
+    """
+    tope = {**UMBRALES, **(umbrales or {})}["bloqueo_ui_ms"]
+    filas = []
+    for evento in eventos:
+        d = _datos(evento)
+        ms = float(d.get("duracion_ms") or 0)
+        if evento.get("tipo") != "bloqueo_ui" or ms <= tope or d.get("suspension_probable"):
+            continue
+        pila = d.get("pila")
+        cuadro = pila[0] if isinstance(pila, list) and pila and isinstance(pila[0], dict) else {}
+        filas.append({"duracion_ms": round(ms, 1), "cpu_ms": d.get("cpu_ms"), "ts": _ts(evento),
+                      "sesion": evento.get("sesion"), "comando": d.get("comando") or "", "accion": d.get("accion") or "",
+                      "despues_de": d.get("despues_de"), "dialogo": d.get("dialogo"),
+                      "culpable": f"{cuadro.get('archivo')}:{cuadro.get('funcion')}" if cuadro else None})
+    return sorted(filas, key=lambda f: f["duracion_ms"], reverse=True)[:n]

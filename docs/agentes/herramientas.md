@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-440 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+441 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 15 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 16 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 8 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6432,6 +6432,7 @@ Cualquier operación, receta, código y guía.
 | [`set_usage_logging`](#set_usage_logging) | no | Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes, modo detallado). |
 | [`get_usage_log`](#get_usage_log) | no | Lee eventos recientes del registro LOCAL de uso. |
 | [`get_usage_summary`](#get_usage_summary) | no | Resume la sesión local: tiempo por comando, top 10 de operaciones lentas, cantidad de errores y hallazgos del detector, el origen de la sesión (persona, api o prueba), los bloqueos de la interfaz con sus culpables y el tiempo del solver de bocetos. |
+| [`get_worst_freezes`](#get_worst_freezes) | no | Los bloqueos de la ventana más largos de TODAS las sesiones locales de los últimos días, del peor al menor, sobre el umbral bloqueo_ui_ms del detector: duración, CPU, comando, acción, diálogo y culpable de la pila. |
 | [`mark_usage_event`](#mark_usage_event) | no | Agrega un marcador al registro local desde la IA. La etiqueta se guarda solo como slug corto (letras, números, punto, guion y guion bajo). |
 | [`build_usage_report`](#build_usage_report) | no | Arma un informe Markdown de una sesión del registro local en su carpeta: resumen, hallazgos, línea de tiempo y filas sugeridas. |
 
@@ -6567,6 +6568,16 @@ Resume la sesión local: tiempo por comando, top 10 de operaciones lentas, canti
   - `session` (texto; opcional, por defecto `null`): id de sesión; vacío = la última.
   - `thresholds` (objeto de número o null; opcional, por defecto `null`): umbrales del detector que se quieran pisar (claves de detector.UMBRALES).
 - CLI: `omnicad call get_usage_summary --doc pieza.omnicad`
+
+### `get_worst_freezes`
+
+Los bloqueos de la ventana más largos de TODAS las sesiones locales de los últimos días, del peor al menor, sobre el umbral bloqueo_ui_ms del detector: duración, CPU, comando, acción, diálogo y culpable de la pila. Es el informe diario de fluidez (FL-11). No envía nada.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `days` (número; opcional, por defecto `1.0`): cuántos días hacia atrás mirar, por la hora del evento (1 = las últimas 24 h; hasta 365).
+  - `limit` (entero; opcional, por defecto `10`): cuántos bloqueos devolver (1 a 100).
+- CLI: `omnicad call get_worst_freezes --doc pieza.omnicad`
 
 ### `mark_usage_event`
 
