@@ -403,7 +403,7 @@ def _toca(c, herramienta, cara=None, apoyos=()):
         return False
     try:
         # shortcut: tolerancia de 1e-3 (la de B-281, el punto sale de una malla float32), no la de 1e-6 de se_tocan
-        if any(geo.punto_toca(c.forma, q, 1e-3) for q in apoyos):
+        if geo.apoyos_tocan(c.forma, apoyos, 1e-3):
             return True
     except Exception:  # noqa: BLE001 — vía rápida: si falla, el camino de siempre
         pass
@@ -476,7 +476,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                         puntos = apoyos() if apoyos else []
                     # B-281: el cuerpo de donde nace la herramienta siempre comparte esa cara; no es un cuerpo ajeno
                     # tolerancia de 1e-3: el punto sale de una malla float32 y a 100+ mm de origen cae ~1e-6 fuera de la cara
-                    if not any(geo.punto_toca(c.forma, q, 1e-3) for q in puntos):
+                    if not geo.apoyos_tocan(c.forma, puntos, 1e-3):
                         ctx.aviso(f"{c.nombre} se unió a la herramienta compartiendo solo una cara (sin solape).")
             # Una unión no puede pesar menos que lo que ya había (B-52: unir una primitiva a un cuerpo
             # compuesto descartaba en silencio un sólido entero — la espiral, −3.194 mm³).

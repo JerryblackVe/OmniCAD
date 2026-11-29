@@ -30,7 +30,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 2 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 | 4 | B-791, B-792 | Sólido › create_pipe (caza de boceto): SIGSEGV con receta de 2 pasos y autointersecciones con 7; fuera del foco de boceto, después |
 | 6 | PRUEBA-B842 (E11/Gerardo) | Probar con mouse el arreglo de B-842 (cerrado 24/11, junto con B-846, B-854, B-855, B-856, B-857 y B-860) |
-| 8 | B-840 | Previa de Extruir del logo ≤ 1 s: el kernel (~1,1–1,6 s) es el cuello; la malla ya reusa las caras intactas (B-841: 219 → 96 ms). Falta idea nueva (kernel) |
+| 8 | B-840 | Previa de Extruir del logo: 1,439 → 1,187 s en PC con el atajo de contacto plano. Sigue Parcial: meta ≤ 1 s |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo) y B-172 (sin la pieza original).
 

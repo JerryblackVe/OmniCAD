@@ -1617,6 +1617,28 @@ def _dentro_de_cara(cara, punto, tolerancia=1e-7):
     return BRepClass_FaceClassifier(cara, gp_Pnt2d(*uv), tolerancia).State() == TopAbs_IN
 
 
+def apoyos_tocan(forma, puntos, tolerancia):
+    """Contacto de los perfiles de Extruir/Revolución con su base: prueba primero el interior recortado de caras planas."""
+    if not puntos:
+        return False
+    try:
+        vertices = [gp_Pnt(*map(float, p)) for p in puntos]
+        for cara in caras(forma):
+            superficie = BRepAdaptor_Surface(cara)
+            if superficie.GetType() != GeomAbs_Plane:
+                continue
+            plano = superficie.Plane()
+            cercanos = [(p, v) for p, v in zip(puntos, vertices, strict=True) if plano.Distance(v) <= tolerancia]
+            if cercanos:
+                caja = _caja_occ(cara, tolerancia, holgada=True)
+                if any((caja is None or not caja.IsOut(v)) and _dentro_de_cara(cara, p) for p, v in cercanos):
+                    return True
+    except Exception:  # noqa: BLE001 — si falla OCC en la vía rápida, se mide como siempre
+        pass
+    # Un punto fuera de las caras planas puede tocar una curva, un borde o estar dentro del sólido.
+    return any(punto_toca(forma, p, tolerancia) for p in puntos)
+
+
 def punto_dentro(cara):
     """Punto interior de una cara plana, para clasificar perfiles de boceto como `Sketch.profiles` de Fusion.
 

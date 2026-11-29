@@ -8,6 +8,7 @@ from OCP.TopAbs import TopAbs_ShapeEnum
 
 from omnicad import registro_uso
 from omnicad.nucleo import aislado, geometria as geo, render_cpu
+from omnicad.restricciones.boceto import Boceto
 from omnicad.timeline import calculo_aislado as ca, operaciones as ops
 from omnicad.timeline.calculo_aislado import leer_previa_visual, previa_visual
 from omnicad.timeline.documento import Documento
@@ -101,9 +102,32 @@ def test_toca_si_la_via_rapida_falla_cae_al_camino_normal(cuerpo_ya_modificado, 
     def roto(*a, **k):
         raise RuntimeError("falló el punto")
     monkeypatch.setattr(geo, "punto_toca", roto)
-    assert ops._toca(c, herramienta, None, [(10.0, 10.0, 10.0)]) is True
+    assert ops._toca(c, herramienta, None, [(10.0, 10.0, 11.5)]) is True
     lejos = SimpleNamespace(forma=c.forma)
     assert ops._toca(lejos, geo.trasladar(geo.caja(5, 5, 5), (500, 500, 500)), None, [(10.0, 10.0, 10.0)]) is False
+
+
+def test_apoyos_planos_respetan_el_agujero_y_vuelven_al_camino_normal(cuerpo_ya_modificado, monkeypatch):
+    c, _ = cuerpo_ya_modificado
+    apoyo = (10, 10, 10)
+    assert not geo.apoyos_tocan(c.forma, [(50, 50, 10)], 1e-3)
+    assert not geo.apoyos_tocan(c.forma, [(10, 10, 10.01)], 1e-3)
+    assert geo.apoyos_tocan(c.forma, [(10, 10, 10.0005)], 1e-3)
+
+    def roto(*a):
+        raise RuntimeError("falló el clasificador plano")
+
+    original = geo.punto_toca
+    medidos = []
+
+    def medir(forma, punto, tolerancia):
+        medidos.append(punto)
+        return original(forma, punto, tolerancia)
+
+    monkeypatch.setattr(geo, "_dentro_de_cara", roto)
+    monkeypatch.setattr(geo, "punto_toca", medir)
+    assert geo.apoyos_tocan(c.forma, [apoyo], 1e-3)
+    assert medidos == [apoyo]
 
 
 # --- B-840: la malla del cuerpo de partida, en el rato libre del hijo; la próxima previa reusa la de sus caras intactas ---
@@ -133,6 +157,27 @@ def _unir(receta, alto):
     estado = leer_previa_visual(previa_visual(receta, op, None, 0.1, 0.5, True), aislado._documento(receta).estado_final)[0]
     (cid, (v, _, _)), = estado._mallas_previa.items()
     return estado.cuerpos[cid].forma, v
+
+
+def test_previa_extruye_tres_perfiles_sobre_una_base_ya_modificada(hijo, monkeypatch):
+    doc = aislado._documento(hijo[0])
+    boceto = Boceto()
+    for x in (10, 25, 40):
+        boceto.agregar_circulo((x, 15), 5)
+    doc.agregar(ops.OpBoceto("op3", desplazamiento="10 mm", boceto=boceto))
+    perfiles = [ops.OpExtrusion.referencia_perfil(p) for p in doc.estado_final.bocetos["op3"].perfiles]
+    op = ops.OpExtrusion("op90", boceto="op3", perfiles=perfiles, distancia="5 mm", operacion="unir")
+
+    def lento(*a):
+        pytest.fail("el apoyo en la cara plana no necesita medir el sólido entero")
+
+    monkeypatch.setattr(geo, "punto_toca", lento)
+    previa = previa_visual(doc.a_dict(), op.a_dict(), None, 0.1, 0.5, True)
+    estado, avisos = leer_previa_visual(previa, doc.estado_final)
+    (cuerpo,) = estado.cuerpos.values()
+    assert cuerpo.id == "op1.c1" and not avisos
+    assert len(geo.solidos(cuerpo.forma)) == 1 and geo.es_valida(cuerpo.forma)
+    assert geo.volumen_exacto(cuerpo.forma) == pytest.approx(96000 + 3 * np.pi * 5**3)
 
 
 def test_previa_reusa_la_malla_de_la_base_ya_modificada(hijo):
