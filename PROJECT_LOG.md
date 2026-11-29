@@ -1,5 +1,7 @@
 ## Registro
 
+- **2026-11-29 · P-99b (sin código).** El clic de perfil del llavero (~70 ms de Python) no tiene cuello único: lo mayor 11 ms (`_recibir_previa`), 7 ms `sondear`/`polilineas_boceto`. Sin arreglo seguro; script `scripts/medir_clic_perfil.py`.
+
 - **2026-11-29 · P-99 (sin código).** Llavero en la PC, 16 clics de perfil: 156 ms de CPU por clic (antes 0,5–2 s); `set_modelo` 0–16 ms, no 30. Sin ganancia segura; fila con lo medido.
 - **2026-11-29 · PRUEBA-OPC-2.** Las 11 opciones sin prueba de usuario ya la tienen (scripts/prueba_ui: opciones_dxf_vectorizar 51 OK, opciones_sin_prueba 29 OK, opciones_desfase_cadena 26 OK, opciones_kerning_3d 42 OK; 0 fallas de la app). Se corrigieron 3 supuestos mal puestos de los scripts (giro: eje X; desfase raros: se rechazan; 3D: 1e12 se rechaza, altura tope). ruff limpio.
 
