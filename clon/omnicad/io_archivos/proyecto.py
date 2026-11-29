@@ -21,6 +21,7 @@ byte a byte, y la misma versión de la app): si no, o si está dañada, se recal
 como siempre. La escritura es atómica (archivo temporal + reemplazo).
 """
 import datetime
+import functools
 import hashlib
 import json
 import logging
@@ -82,6 +83,23 @@ def _huella(receta, version=None):
     return hashlib.sha256(receta + (version or VERSION).encode("utf-8")).hexdigest()
 
 
+@functools.cache
+def _huella_codigo():
+    """B-909: huella del código que calcula la geometría (nucleo, timeline, restricciones, io_archivos): corriendo desde
+    el código, un arreglo del núcleo sin cambio de VERSION no invalidaba la caché y el proyecto abría con la geometría
+    vieja. None si no hay .py que leer (app empaquetada) o falla la lectura: la caché vale como antes, solo por VERSION."""
+    raiz = Path(__file__).resolve().parent.parent
+    h = hashlib.sha256()
+    try:
+        archivos = sorted(p for d in ("nucleo", "timeline", "restricciones", "io_archivos") for p in (raiz / d).rglob("*.py"))
+        for ruta in archivos:
+            h.update(ruta.relative_to(raiz).as_posix().encode("utf-8"))
+            h.update(ruta.read_bytes().replace(b"\r\n", b"\n"))      # el mismo código en Windows y Linux da la misma huella
+    except OSError:
+        return None
+    return h.hexdigest() if archivos else None
+
+
 def _indexar_pasos(doc, formas):
     """Los pasos lentos de `doc` con sus formas indexadas en `formas` (que ya trae las finales, y crece con las propias de
     cada paso, sin repetir las que comparten): [{datos del paso, "formas": [posiciones en `formas`]}]."""
@@ -129,7 +147,7 @@ def _escribir_cache_teselados(z, doc, receta):
     pasos = [dict(datos, mallas=[m.a_dict() for m in formas])
              for datos, formas in doc.pasos_para_cache(solo_teselados=True)]
     if pasos:
-        z.writestr("cache/teselados.json", _json_bytes({"huella": _huella(receta), "pasos": pasos}))
+        z.writestr("cache/teselados.json", _json_bytes({"huella": _huella(receta), "codigo": _huella_codigo(), "pasos": pasos}))
 
 
 def _leer_cache_teselados(z, receta):
@@ -138,7 +156,7 @@ def _leer_cache_teselados(z, receta):
         return {}
     try:
         meta = json.loads(_leer_miembro(z, "cache/teselados.json"))
-        if meta["huella"] != _huella(receta):
+        if meta["huella"] != _huella(receta) or meta.get("codigo") != _huella_codigo():
             return {}
         return {int(p["indice"]): (p, [Malla.desde_dict(m) for m in p["mallas"]]) for p in meta["pasos"]}
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, OSError, zlib.error,
@@ -167,7 +185,7 @@ def _escribir_cache(z, doc, receta):
         os.remove(brep)
     if pasos:
         z.writestr("cache/pasos.json", json.dumps({"version": VERSION_CACHE, "motor": "opencascade", "huella": _huella(receta),
-                                                   "finales": finales, "pasos": pasos}, ensure_ascii=False))
+                                                   "codigo": _huella_codigo(), "finales": finales, "pasos": pasos}, ensure_ascii=False))
 
 
 def _leer_cache(z, receta, vieja=None):
@@ -182,7 +200,8 @@ def _leer_cache(z, receta, vieja=None):
     try:
         meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
         if (meta.get("motor", "opencascade") != "opencascade" or meta.get("version") != VERSION_CACHE
-                or meta.get("huella") not in (_huella(receta), vieja and _huella(receta, vieja))):
+                or not (meta.get("huella") == _huella(receta) and meta.get("codigo") == _huella_codigo()
+                        or vieja and meta.get("huella") == _huella(receta, vieja))):
             log.info("La caché del proyecto no corresponde a esta receta o versión: se recalcula todo.")
             return teselados or None
         fd, brep = tempfile.mkstemp(suffix=".brep")
@@ -509,7 +528,8 @@ def abrir_sin_verificar(ruta, esperar=None):
             vieja = _json(_leer_miembro(z, "manifiesto.json")).get("version_aplicacion")
             texto_receta = _leer_miembro(z, "receta.json")
             meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
-        if (aislado.EN_HIJO or motor.motor_activo() != "opencascade" or not isinstance(vieja, str) or vieja == VERSION
+        if (aislado.EN_HIJO or motor.motor_activo() != "opencascade" or not isinstance(vieja, str)
+                or vieja == VERSION and meta.get("codigo") == _huella_codigo()        # B-909: al día, sin previa
                 or meta.get("huella") != _huella(texto_receta, vieja)):
             return None
         from ..timeline.calculo_aislado import _leer_calculo
