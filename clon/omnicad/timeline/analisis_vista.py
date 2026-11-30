@@ -76,7 +76,7 @@ def rayado_diagonal(tris, plano):
         cruza = (sa <= niveles) != (sb <= niveles)               # medio abierto: 0 o 2 cruces por triángulo y raya
         with np.errstate(divide="ignore", invalid="ignore"):
             f = (niveles - sa) / (sb - sa)
-        pts.append(t[:, a, None] + f * (t[:, b, None] - t[:, a, None]))
+            pts.append(t[:, a, None] + f * (t[:, b, None] - t[:, a, None]))   # f = inf/nan donde no cruza: se descarta con «hay»
         hay.append(cruza)
     pts, hay = np.stack(pts, 1), np.stack(hay, 1)                  # (N, 3 aristas, K)
     n, k = np.nonzero(hay.sum(1) == 2)

@@ -217,7 +217,7 @@ def test_combinar_y_aspecto_material():
     _ejecutar(doc, Combinar, objetivo=[_hit(doc, {"tipo": "cuerpo", "cuerpo": "op1.c1"})],
               herramientas=[_hit(doc, {"tipo": "cuerpo", "cuerpo": "op2.c1"})], operacion="unir")
     assert g.volumen(_cuerpo(doc).forma) == pytest.approx(12000)
-    _ejecutar(doc, Aspecto, cuerpos=[_hit(doc, {"tipo": "cuerpo", "cuerpo": "op1.c1"})], hex="#ff0000")
+    _ejecutar(doc, Aspecto, objetos=[_hit(doc, {"tipo": "cuerpo", "cuerpo": "op1.c1"})], hex="#ff0000")
     assert doc.propiedad("op1.c1", "apariencia") == [1.0, 0.0, 0.0]
     _ejecutar(doc, MaterialFisico, cuerpos=[_hit(doc, {"tipo": "cuerpo", "cuerpo": "op1.c1"})], material="Aluminio 6061")
     assert doc.propiedad("op1.c1", "material") == "Aluminio 6061"
