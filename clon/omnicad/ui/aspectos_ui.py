@@ -903,9 +903,10 @@ class PanelAspectos(QWidget):
 
     def _armar_tarjeta(self, v, experto):
         editor = QHBoxLayout()
+        editor.setSpacing(temas.SEPARACION_EDITOR_ASPECTO)
         izquierda = QVBoxLayout()
         self.previa = QLabel(alignment=Qt.AlignCenter, accessibleName="Vista previa del material")
-        self.previa.setMinimumSize(QSize(temas.LADO_PREVIA_ASPECTO, temas.LADO_PREVIA_ASPECTO))
+        self.previa.setMinimumSize(QSize(temas.ANCHO_COLUMNA_PREVIA_ASPECTO, temas.LADO_PREVIA_ASPECTO))
         izquierda.addWidget(self.previa)
         izquierda.addWidget(self.quitar_color)
         izquierda.addStretch(1)

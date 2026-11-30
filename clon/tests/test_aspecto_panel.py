@@ -175,20 +175,36 @@ def test_p214_colores_sueltos_se_eligen_en_la_biblioteca(v, monkeypatch):
 
 
 def test_p214c_esfera_grande_y_muestra_encima_del_cuadro_de_tono(v):
+    from itertools import combinations
+
     from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtWidgets import QStyle, QStyleOptionButton
     from omnicad.ui import temas
 
     p, w = _abrir(v)
     p.set_valor("objetos", [_hit_cuerpo(v, "op1.c1")])
     QTest.qWait(100)
     esfera = w.previa.pixmap().deviceIndependentSize()
-    assert min(esfera.width(), esfera.height(), w.previa.width(), w.previa.height()) >= temas.LADO_PREVIA_ASPECTO
+    assert esfera.width() == esfera.height() == temas.LADO_PREVIA_ASPECTO
+    assert min(w.previa.width(), w.previa.height()) >= temas.LADO_PREVIA_ASPECTO
 
-    tono = w.colores.espectro
-    assert w.muestra.isVisible() and tono.isVisible()
-    muestra = QRect(w.muestra.mapTo(w, QPoint()), w.muestra.size())
-    cuadro = QRect(tono.mapTo(w, QPoint()), tono.size())
-    assert not muestra.intersects(cuadro)
+    boton = w.quitar_color
+    assert boton.text() == "Quitar color propio"
+    opcion = QStyleOptionButton()
+    boton.initStyleOption(opcion)
+    contenido = boton.style().subElementRect(QStyle.SE_PushButtonContents, opcion, boton)
+    assert boton.fontMetrics().horizontalAdvance(boton.text()) <= contenido.width()
+
+    controles = (w.previa, boton, w.nombre_muestra, w.muestra, w.hex, w.gotero, w.colores.espectro, w.colores.tono)
+    assert all(control.isVisible() for control in controles)
+    cajas = [QRect(control.mapTo(w, QPoint()), control.size()) for control in controles]
+    assert all(w.rect().contains(caja) for caja in cajas)
+    assert not any(a.intersects(b) for a, b in combinations(cajas, 2))
+    previa, quitar, nombre, muestra, _hex, _gotero, cuadro, barra = cajas
+    assert previa.bottom() < quitar.top() and previa.center().x() == quitar.center().x()
+    assert quitar.width() >= temas.ANCHO_COLUMNA_PREVIA_ASPECTO
+    assert quitar.right() < nombre.left() == cuadro.left() == barra.left()
+    assert cuadro.height() >= temas.ALTO_TONO_ASPECTO
     assert cuadro.left() <= muestra.left() and muestra.bottom() < cuadro.top()
 
 
