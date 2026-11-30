@@ -980,10 +980,17 @@ class DialogoPreferencias(QDialog):
                             tickPosition=QSlider.TickPosition.TicksBelow, tickInterval=max(1, (maximo - minimo) // 5))
                 c.setValue(int(actual))
                 c.setMinimumWidth(180)
-                valor = QLabel(f"{c.value()} %", objectName="valor_porcentaje", alignment=Qt.AlignRight | Qt.AlignVCenter)
-                valor.setMinimumWidth(48)
-                temas.poner_rol(valor, "tenue")
-                c.valueChanged.connect(lambda v, l=valor: l.setText(f"{v} %"))
+                if clave == "interfaz/tamano_pct":
+                    valor = QSpinBox(objectName="tamano_texto", minimum=minimo, maximum=maximo,
+                                     singleStep=c.singleStep(), suffix=" %", value=c.value(),
+                                     accessibleName=etiqueta, keyboardTracking=False)
+                    valor.valueChanged.connect(c.setValue)
+                    c.valueChanged.connect(valor.setValue)
+                else:
+                    valor = QLabel(f"{c.value()} %", objectName="valor_porcentaje", alignment=Qt.AlignRight | Qt.AlignVCenter)
+                    valor.setMinimumWidth(48)
+                    temas.poner_rol(valor, "tenue")
+                    c.valueChanged.connect(lambda v, l=valor: l.setText(f"{v} %"))
                 c.valueChanged.connect(self._cambio)
                 fila = QHBoxLayout()
                 fila.addWidget(c, 1)
@@ -1012,6 +1019,7 @@ class DialogoPreferencias(QDialog):
                 continue
             if tipo == "tema":
                 c = _combo_temas(actual)
+                c.setEnabled(False)  # Solo guarda el valor; las tarjetas visibles reciben el teclado.
                 c.currentIndexChanged.connect(self._cambio)
                 c.currentIndexChanged.connect(self._tema_cambiado)
                 self.selector_temas = SelectorTemas(c)

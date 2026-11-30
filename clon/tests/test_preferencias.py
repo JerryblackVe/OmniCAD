@@ -247,3 +247,72 @@ def test_p157_los_temas_estan_en_apariencia_y_lo_grisado_dice_por_que():
     assert "general/tema" in filas["apariencia"] and "general/tema" not in filas["general"]
     from omnicad.ui.preferencias import _MOTIVO_UNICA
     assert {f[1] for p in PAGINAS if p[0] == "general" for f in p[4] if f[2] == "combo" and len(f[3]) == 1} <= set(_MOTIVO_UNICA)
+
+
+@pytest.fixture
+def apariencia(prefs):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui.preferencias import DialogoPreferencias
+
+    app = QApplication.instance() or QApplication([])
+    dlg = DialogoPreferencias(prefs, inicial="apariencia")
+    dlg.show()
+    dlg.activateWindow()
+    try:
+        assert QTest.qWaitForWindowActive(dlg)
+        yield app, dlg
+    finally:
+        dlg.close()
+
+
+def test_b925_el_combo_oculto_no_responde_a_flechas(apariencia):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QToolButton
+
+    app, dlg = apariencia
+    combo = dlg.controles["general/tema"]
+    inicial = combo.currentData()
+    cambios = []
+    dlg.tema_elegido.connect(cambios.append)
+    dlg.buscar.setFocus()
+    QTest.keyClicks(app.focusWidget(), "tema")
+    QTest.keyClick(app.focusWidget(), Qt.Key_Left)
+    assert dlg.buscar.cursorPosition() == 3
+    assert not combo.hasFocus()
+    # Entrega dirigida al combo oculto: aísla el cambio sin foco observado en Windows.
+    QTest.keyClick(combo, Qt.Key_Down)
+    assert combo.currentData() == inicial
+    assert not cambios
+
+    tarjeta = next(b for b in dlg.selector_temas.findChildren(QToolButton) if b.property("clave_tema") != inicial)
+    tarjeta.setFocus()
+    assert tarjeta.hasFocus()
+    QTest.keyClick(app.focusWidget(), Qt.Key_Space)
+    assert combo.currentData() == tarjeta.property("clave_tema")
+
+
+@pytest.mark.parametrize("porcentaje", [80, 121, 150])
+def test_b926_se_puede_teclear_el_porcentaje_exacto(apariencia, prefs, porcentaje):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QSpinBox
+
+    app, dlg = apariencia
+    tamano = dlg.controles["interfaz/tamano_pct"]
+    entrada = dlg.findChild(QSpinBox, "tamano_texto") or tamano
+    entrada.setFocus()
+    QTest.keyClick(app.focusWidget(), Qt.Key_A, Qt.ControlModifier)
+    QTest.keyClicks(app.focusWidget(), str(porcentaje))
+    QTest.keyClick(app.focusWidget(), Qt.Key_Tab)
+    assert tamano.value() == porcentaje
+    assert prefs["interfaz/tamano_pct"] == porcentaje
+    if porcentaje == 121:
+        entrada.setFocus()
+        QTest.keyClick(app.focusWidget(), Qt.Key_Up)
+        assert tamano.value() == entrada.value() == 126
+        QTest.keyClick(app.focusWidget(), Qt.Key_Down)
+        assert tamano.value() == entrada.value() == 121
+        QTest.mouseClick(dlg.b_aceptar, Qt.LeftButton)
+        assert not dlg.isVisible()
+        assert prefs.q.value("interfaz/tamano_pct", type=int) == 121
