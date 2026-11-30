@@ -34,3 +34,4 @@ def test_un_clic_en_el_cuerpo_no_cae_en_la_herramienta(app_qt):  # noqa: F811 (f
         assert not any(r.get("tipo") == "cuerpo" for r in refs)
     finally:
         panel.cancelar()
+        visor.close()   # B-919: abierto, se quedaba con el teclado y rompía test_boceto_interaccion
