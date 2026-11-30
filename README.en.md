@@ -1,6 +1,6 @@
 # OmniCAD
 
-> **OmniCAD is frozen (2026-11-21).** Work continues in SolidCraft (Rust, Apache-2.0): https://github.com/tangency-labs/solidcraft . OmniCAD features are being ported there as small PRs. This repo stays as an archive.
+> **OmniCAD is in active development.** It is inspired by the Fusion 360 workflow, but it is not a copy: it is its own program, written from scratch in Python.
 
 **Free and open parametric 3D CAD, written in Python.** You design with a history of steps (timeline) that recomputes
 itself when you change a dimension, like professional CAD tools. And **AI agents** (Claude Code, OpenCode, Cursor,
@@ -159,8 +159,8 @@ Pick any item and open an [Issue](https://github.com/JerryblackVe/OmniCAD/issues
 - **Phone scanning:** film a part and bring it into OmniCAD, ready to rebuild.
 - **Plastic design:** snap fits, rests, two-sided bosses, part simplification and a fastener library.
 - **Rendering:** materials, lighting, ideas from KeyShot and V-Ray.
-- **New tools:** Rhino-style surfaces, Grasshopper-style visual node canvas, ideas from FreeCAD, Plasticity,
-  SolidCraft and other open-source CAD.
+- **New tools:** Rhino-style surfaces, Grasshopper-style visual node canvas, ideas from FreeCAD, Plasticity
+  and other open-source CAD.
 - **FORM workspace** (T-spline subdivision surfaces): not started yet.
 - **Fusion `.f3d` files** with their operation history.
 - **Assemblies:** activating a component, contact sets, more joint position modes and motion limits, a fuller motion study.
