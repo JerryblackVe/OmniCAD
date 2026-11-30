@@ -181,8 +181,9 @@ class Aspecto(Comando):
         return _con_cuerpos(ctx)
 
     def campos(self, ctx):
-        return [Seleccion("objetos", "", {"cuerpo", "cara"}, maximo=None, texto_boton="Elegir cuerpos y caras"),
-                Personalizado("aspecto", "", self._panel, None, ancho_completo=True),
+        objetos = Seleccion("objetos", "", {"cuerpo", "cara"}, maximo=None, texto_boton="Elegir cuerpos y caras")
+        objetos.ancho_completo = True
+        return [objetos, Personalizado("aspecto", "", self._panel, None, ancho_completo=True),
                 Texto("hex", "Color personalizado (#rrggbb)", "", visible_si=lambda v: False)]
 
     # ------------------------------------------------------------ widgets

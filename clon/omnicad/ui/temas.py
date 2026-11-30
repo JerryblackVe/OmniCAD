@@ -308,7 +308,9 @@ ALTO_MUESTRAS_ASPECTO = 84
 LADO_MUESTRA_COLOR = 20
 LADO_MUESTRA_ACTUAL_ASPECTO = 44
 ALTO_GRILLA_ASPECTO = 104
+ALTO_BIBLIOTECA_ASPECTO = 64
 ALTO_TONO_ASPECTO = 72
+LADO_PREVIA_ASPECTO = 160
 LADO_CUADRO_OPACIDAD = 4
 
 # ---------------------------------------------------------------- hoja de estilo
@@ -422,6 +424,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #paleta_boceto QScrollArea, #paleta_boceto QScrollArea > QWidget > QWidget { background: transparent; }
 QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #panel_comando QLineEdit, #panel_comando QComboBox, #panel_comando QSpinBox { padding: 2px 4px; }
+#panel_comando QLineEdit[error_aspecto="true"] { border-color: $error; background: $campo_error; }
 #panel_comando QScrollArea, #panel_comando QScrollArea > QWidget > QWidget { background: transparent; }
 #panel_flotante QScrollArea, #panel_flotante QScrollArea > QWidget > QWidget { background: transparent; }
 #mensaje_comando { color: $error; }
