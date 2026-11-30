@@ -20,6 +20,7 @@ rejilla del diseño o del boceto activo, sombreado azul de perfiles y "Corte" po
 Eje Z hacia arriba (como la opción "Z hacia arriba" de Fusion; práctico para impresión 3D).
 """
 import ctypes
+import json
 import math
 import os
 import time
@@ -114,6 +115,19 @@ temas.observar(lambda: ENTORNOS.__setitem__("tema", _entorno_tema()))      # al 
 # caras y brillos marcados en las curvas (medido en el video: arriba #666, costados #393939–#5f5f5f).
 LUZ_AMBIENTE = {"tema": 0.11}            # el resto de los entornos: 0.30
 LUZ_BRILLO = {"tema": (1.0, 20.0)}       # (intensidad especular de la luz, shininess); el resto: (0.35, 48)
+
+
+def _material_aspecto(color, acabado):
+    """Parámetros de dibujo por aspecto, preparados al cambiar la escena, no en cada cuadro."""
+    if not acabado or color is None:
+        return None
+    metal = min(1.0, max(0.0, float(acabado.get("metalico", 0.0))))
+    pulido = 1 - min(1.0, max(0.0, float(acabado.get("rugosidad", 0.4))))
+    difuso = tuple(c * (1 - metal * (0.43 - 0.18 * pulido)) for c in color)
+    especular = tuple((0.54 * (1 - metal) + math.sqrt(max(0, c)) * metal) * (0.035 + 0.965 * pulido) for c in color)
+    return difuso, (6 + 54 * pulido**2, (*especular, 1.0)), metal * (0.28 + 0.72 * pulido)
+
+
 # Luces del visor (Preferencias › Gráficos): (dirección hacia la luz en el marco de la cámara, factor difuso, factor
 # especular). «una» es la de siempre; «tres» es la iluminación de tres puntos: principal, relleno del lado opuesto y
 # contorno desde arriba y atrás (marca el borde superior de las piezas).
@@ -729,6 +743,7 @@ class Visor3D(QOpenGLWidget):
         nuevas, cache, formas, lod = [], {}, {}, []
         self._caja_base_prisma = None
         apariencias = apariencias or {}
+        propiedades, previa = self._propiedades_aspecto()
         arrastrando = self._arrastrando_previa()
         if not arrastrando:
             for clave in self._previa_gruesa:
@@ -771,8 +786,9 @@ class Visor3D(QOpenGLWidget):
                 if color is None:
                     color = COLOR_SUPERFICIE if tipo == "superficie" else COLOR_MALLA if tipo == "malla" else None
                 nuevas.append({"v": datos[1], "n": datos[2], "seg": datos[3], "indice": i, "id": c.id,
-                               "color": tuple(color) if color is not None else None, "tipo": tipo,
-                               "forma": None if es_malla(c.forma) else c.forma})   # las mallas no tienen niveles
+                                "color": tuple(color) if color is not None else None, "tipo": tipo,
+                                "material_gl": self._material_cuerpo(c, color, propiedades, previa),
+                                "forma": None if es_malla(c.forma) else c.forma})   # las mallas no tienen niveles
                 lod.append(datos[4:7])
                 formas[c.id] = c.forma
         vivas = cache.keys() | {id(f) for f in (self.formas_para_elegir or {}).values()}   # B-543: se eligen sin dibujarse
@@ -808,6 +824,7 @@ class Visor3D(QOpenGLWidget):
 
     def set_colores_aspecto(self, colores):
         """Solo cambia los colores, sin reconstruir la escena ni su selección."""
+        propiedades, previa = self._propiedades_aspecto()
         for m in self._mallas:
             cuerpo = self._estado.cuerpos.get(m["id"])
             if cuerpo is None:
@@ -816,7 +833,24 @@ class Visor3D(QOpenGLWidget):
             if color is None:
                 color = COLOR_SUPERFICIE if m["tipo"] == "superficie" else COLOR_MALLA if m["tipo"] == "malla" else None
             m["color"] = tuple(color) if color is not None else None
+            m["material_gl"] = self._material_cuerpo(cuerpo, color, propiedades, previa)
         self.update()
+
+    def _propiedades_aspecto(self):
+        ventana = self.window()
+        previa = getattr(ventana, "_previa_aspecto", {})
+        return previa.get("propiedades", getattr(getattr(ventana, "doc", None), "propiedades", {})), previa
+
+    @staticmethod
+    def _material_cuerpo(cuerpo, color, propiedades, previa):
+        if cuerpo.id in previa.get("cuerpos", {}):
+            acabado = previa.get("acabados", {}).get(cuerpo.id)
+        elif propiedades:
+            from ..timeline.operaciones import propiedades_cuerpo
+            acabado = propiedades_cuerpo(propiedades, cuerpo).get("acabado")
+        else:
+            return None
+        return _material_aspecto(color, acabado)
 
     def datos_cuerpo(self, forma, preparada=None, gruesa=False):
         """Lo que el visor guarda de un cuerpo: malla, aristas, centro, radio y deflexión. Sin Qt ni OpenGL: al abrir un
@@ -2309,6 +2343,9 @@ class Visor3D(QOpenGLWidget):
     def initializeGL(self):
         # Contexto nuevo (también al cambiar de ventana): los búferes y texturas del anterior ya no existen.
         self._buffers, self._texturas = {}, {}
+        self._entorno_metal_gl = None
+        self._reflejo_gl = None
+        self._material_gl = None
         self.info_gl = f"OpenGL {GL.glGetString(GL.GL_VERSION).decode()} — {GL.glGetString(GL.GL_RENDERER).decode()}"
         self._stencil = int(GL.glGetIntegerv(GL.GL_STENCIL_BITS)) > 0
         GL.glEnable(GL.GL_DEPTH_TEST)
@@ -2317,8 +2354,6 @@ class Visor3D(QOpenGLWidget):
         GL.glLightModeli(GL.GL_LIGHT_MODEL_TWO_SIDE, GL.GL_TRUE)
         GL.glEnable(GL.GL_COLOR_MATERIAL)
         GL.glColorMaterial(GL.GL_FRONT_AND_BACK, GL.GL_AMBIENT_AND_DIFFUSE)
-        GL.glMaterialfv(GL.GL_FRONT_AND_BACK, GL.GL_SPECULAR, (0.35, 0.35, 0.35, 1))
-        GL.glMaterialf(GL.GL_FRONT_AND_BACK, GL.GL_SHININESS, 48.0)
         # Mezcla separada: el color se mezcla con transparencia pero el ALFA del framebuffer queda en 1.
         # Con glBlendFunc simple, la grilla semitransparente dejaba alfa < 1 y Qt, al componer el
         # widget, mostraba puntos amarillos en los cruces (visto en evidencias/capturas).
@@ -2461,6 +2496,44 @@ class Visor3D(QOpenGLWidget):
             self._cuadro_plano(pl, rect, NARANJA_PLANO, 0.03, ref == hover)
         GL.glDepthFunc(GL.GL_LESS)
 
+    def _usar_material(self, material):
+        estado = material[1] if material else self._material_base_gl
+        if estado != self._material_gl:
+            dureza, especular = estado
+            GL.glMaterialf(GL.GL_FRONT_AND_BACK, GL.GL_SHININESS, dureza)
+            GL.glMaterialfv(GL.GL_FRONT_AND_BACK, GL.GL_SPECULAR, especular)
+            self._material_gl = estado
+        reflejo = material[2] if material else 0
+        if reflejo == self._reflejo_gl:
+            return
+        if reflejo:
+            # shortcut: cielo/suelo en el marco de la cámara, sin entorno HDR hasta usar otro motor de dibujo.
+            if self._entorno_metal_gl is None:
+                self._entorno_metal_gl = int(GL.glGenTextures(1))
+                GL.glTexGeni(GL.GL_T, GL.GL_TEXTURE_GEN_MODE, GL.GL_SPHERE_MAP)
+                GL.glBindTexture(GL.GL_TEXTURE_2D, self._entorno_metal_gl)
+                GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
+                GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
+                GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_CLAMP_TO_EDGE)
+                cielo = np.clip(0.5 + np.linspace(-0.5, 0.5, 64) / 0.2, 0, 1)
+                gris = (255 * (1 - 0.65 * (1 - cielo[:, None]) * np.linspace(0, 1, 4))).astype(np.uint8)
+                GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_RGB, 4, 64, 0, GL.GL_RGB, GL.GL_UNSIGNED_BYTE,
+                                np.repeat(gris, 3, axis=1))
+            if not self._reflejo_gl:
+                GL.glBindTexture(GL.GL_TEXTURE_2D, self._entorno_metal_gl)
+                GL.glEnable(GL.GL_TEXTURE_GEN_T)
+                GL.glEnable(GL.GL_TEXTURE_2D)
+            GL.glTexCoord2f(0.125 + 0.75 * reflejo, 0)
+        else:
+            self._apagar_reflejo()
+        self._reflejo_gl = reflejo
+
+    def _apagar_reflejo(self):
+        if self._reflejo_gl:
+            GL.glDisable(GL.GL_TEXTURE_2D)
+            GL.glDisable(GL.GL_TEXTURE_GEN_T)
+            self._reflejo_gl = 0
+
     def _dibujar_caras(self, alfa=1.0, transparentes=False):
         """Caras de los cuerpos: primero los opacos; los de opacidad < 1 en una segunda pasada."""
         GL.glEnableClientState(GL.GL_NORMAL_ARRAY)
@@ -2488,11 +2561,14 @@ class Visor3D(QOpenGLWidget):
                 v, n = partida[1] if partida else self._malla_dibujo(i, m)
             if not len(v) or op <= 0.001:
                 continue
-            if colores is not None and len(colores) == len(v):
+            por_vertice = colores is not None and len(colores) == len(v)
+            material = None if por_vertice else m.get("material_gl")
+            self._usar_material(material)
+            if por_vertice:
                 GL.glEnableClientState(GL.GL_COLOR_ARRAY)
                 GL.glColorPointer(3, GL.GL_FLOAT, 0, colores)
             else:
-                GL.glColor4f(*(m["color"] or self._color(m["indice"])), op)
+                GL.glColor4f(*(material[0] if material else m["color"] or self._color(m["indice"])), op)
             if transparentes:
                 GL.glDepthMask(GL.GL_FALSE)
             t = self.transformaciones.get(m["id"])
@@ -2503,13 +2579,16 @@ class Visor3D(QOpenGLWidget):
             GL.glDrawArrays(GL.GL_TRIANGLES, 0, len(v))
             if t is not None:
                 GL.glPopMatrix()
-            GL.glDepthMask(GL.GL_TRUE)
-            GL.glDisableClientState(GL.GL_COLOR_ARRAY)
+            if transparentes:
+                GL.glDepthMask(GL.GL_TRUE)
+            if por_vertice:
+                GL.glDisableClientState(GL.GL_COLOR_ARRAY)
         GL.glDisableClientState(GL.GL_NORMAL_ARRAY)
 
     def set_caras_pintadas(self, caras):
         """Caras con un aspecto propio (Aspecto › Aplicar a: Caras): [(id de cuerpo, vértices, normales, color)]."""
         self.caras_pintadas = list(caras)
+        self._material_caras_gl = {}
         self.update()
 
     def set_opacidad_caras_aspecto(self, opacidades, base):
@@ -2518,11 +2597,23 @@ class Visor3D(QOpenGLWidget):
         from ..timeline import aspectos_doc as ad
 
         alfas, separar, partidas = {}, {}, {}
-        for cid, v, _n, _rgb in self.caras_pintadas:
+        propiedades, previa = self._propiedades_aspecto()
+        nuevas = previa.get("opacidad_caras", {})
+        acabados = previa.get("acabados_caras", {})
+        guardadas = {}
+        for cid, v, _n, rgb in self.caras_pintadas:
             info = opacidades.get(id(v))
             if info is None:
                 continue
             ref, alfa = info
+            if cid not in guardadas:
+                guardadas[cid] = {json.dumps(r, sort_keys=True, default=str): c.get("acabado")
+                                  for r, c in ad.caras_propias(propiedades.get(cid, {}))}
+            clave_ref = json.dumps(ref, sort_keys=True, default=str)
+            clave_previa = (cid, clave_ref)
+            acabado = (acabados.get(clave_previa) if clave_previa in nuevas or clave_previa in acabados
+                       else guardadas[cid].get(clave_ref))
+            self._material_caras_gl[id(v)] = _material_aspecto(rgb, acabado)
             alfa *= base.get(cid, 1.0)
             alfas[id(v)] = alfa
             if alfa < 0.999 or self.opacidad.get(cid, 1.0) < 0.999:
@@ -2552,7 +2643,9 @@ class Visor3D(QOpenGLWidget):
             op = self._alfa_caras_aspecto.get(id(v), self.opacidad.get(cid, 1.0))
             if not len(v) or op <= 0.001 or (op < 0.999) != transparentes:
                 continue
-            GL.glColor4f(*color, op)
+            material = self._material_caras_gl.get(id(v))
+            self._usar_material(material)
+            GL.glColor4f(*(material[0] if material else color), op)
             if op < 0.999:
                 GL.glDepthMask(GL.GL_FALSE)
             t = self.transformaciones.get(cid)
@@ -2563,7 +2656,8 @@ class Visor3D(QOpenGLWidget):
             GL.glDrawArrays(GL.GL_TRIANGLES, 0, len(v))
             if t is not None:
                 GL.glPopMatrix()
-            GL.glDepthMask(GL.GL_TRUE)
+            if op < 0.999:
+                GL.glDepthMask(GL.GL_TRUE)
         GL.glPolygonOffset(1.0, 1.0)
         GL.glDisableClientState(GL.GL_NORMAL_ARRAY)
 
@@ -2596,6 +2690,7 @@ class Visor3D(QOpenGLWidget):
                 self._dibujar_caras_pintadas()
                 self._dibujar_caras(transparentes=True)
                 self._dibujar_caras_pintadas(transparentes=True)
+            self._apagar_reflejo()
             GL.glColorMask(GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE, GL.GL_TRUE)
             GL.glDisable(GL.GL_LIGHTING)
             GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
@@ -2628,6 +2723,7 @@ class Visor3D(QOpenGLWidget):
             GL.glScalef(1, 1, -1)
             GL.glEnable(GL.GL_LIGHTING)
             self._dibujar_caras(alfa=0.28)
+            self._apagar_reflejo()
             GL.glDisable(GL.GL_LIGHTING)
             GL.glPopMatrix()
         if ef.get("suelo") or ef.get("reflejo"):
@@ -2703,7 +2799,7 @@ class Visor3D(QOpenGLWidget):
         luz = ENTORNOS.get(cfg.entorno, ENTORNOS["tema"])[3]
         amb = LUZ_AMBIENTE.get(cfg.entorno, 0.30)
         brillo, dureza = LUZ_BRILLO.get(cfg.entorno, (0.35, 48.0))
-        GL.glMaterialf(GL.GL_FRONT_AND_BACK, GL.GL_SHININESS, dureza)
+        self._material_base_gl = dureza, (0.35 * brillo, 0.35 * brillo, 0.35 * brillo, 1.0)
         luces = LUCES_VISOR.get(cfg.luces, LUCES_VISOR["una"])
         for i in range(len(LUCES_VISOR["tres"])):
             ident = GL.GL_LIGHT0 + i
@@ -2715,7 +2811,7 @@ class Visor3D(QOpenGLWidget):
             GL.glEnable(ident)
             GL.glLightfv(ident, GL.GL_DIFFUSE, (luz * k_dif, luz * k_dif, luz * k_dif, 1))
             GL.glLightfv(ident, GL.GL_AMBIENT, (a, a, a * 1.04, 1))
-            GL.glLightfv(ident, GL.GL_SPECULAR, (brillo * k_esp, brillo * k_esp, brillo * k_esp, 1))
+            GL.glLightfv(ident, GL.GL_SPECULAR, (k_esp, k_esp, k_esp, 1))
             GL.glLightfv(ident, GL.GL_POSITION, (*posicion, 0.0))   # luces fijas respecto de la cámara
         GL.glLoadMatrixf(vista.T.astype(np.float32))
         GL.glEnableClientState(GL.GL_VERTEX_ARRAY)
