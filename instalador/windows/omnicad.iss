@@ -47,14 +47,16 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-es.Asociar=Abrir los archivos .omnicad con OmniCAD
-en.Asociar=Open .omnicad files with OmniCAD
+es.Asociar=Abrir los archivos .omnicad con OmniCAD (y sumar STEP y STL a «Abrir con»)
+en.Asociar=Open .omnicad files with OmniCAD (and add STEP and STL to "Open with")
 es.Agentes=Conectar los agentes de IA instalados (Claude Code, OpenCode y Cline CLI, con copia .bak de cada archivo)
 en.Agentes=Connect the installed AI agents (Claude Code, OpenCode and Cline CLI, with a .bak copy of each file)
 es.ConectandoAgentes=Conectando los agentes de IA…
 en.ConectandoAgentes=Connecting the AI agents…
 es.TipoProyecto=Proyecto de OmniCAD
 en.TipoProyecto=OmniCAD project
+es.TipoArchivo3D=Archivo 3D (OmniCAD)
+en.TipoArchivo3D=3D file (OmniCAD)
 
 [Tasks]
 Name: "escritorio"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -74,6 +76,13 @@ Root: HKA; Subkey: "Software\Classes\.omnicad"; ValueType: string; ValueName: ""
 Root: HKA; Subkey: "Software\Classes\OmniCAD.Proyecto"; ValueType: string; ValueName: ""; ValueData: "{cm:TipoProyecto}"; Flags: uninsdeletekey; Tasks: asociar
 Root: HKA; Subkey: "Software\Classes\OmniCAD.Proyecto\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\OmniCAD.exe,0"; Tasks: asociar
 Root: HKA; Subkey: "Software\Classes\OmniCAD.Proyecto\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OmniCAD.exe"" ""%1"""; Tasks: asociar
+; P-216: STEP y STL aparecen en «Abrir con» sin quitarle el doble clic al programa que ya los abre.
+Root: HKA; Subkey: "Software\Classes\OmniCAD.Archivo3D"; ValueType: string; ValueName: ""; ValueData: "{cm:TipoArchivo3D}"; Flags: uninsdeletekey; Tasks: asociar
+Root: HKA; Subkey: "Software\Classes\OmniCAD.Archivo3D\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\OmniCAD.exe,0"; Tasks: asociar
+Root: HKA; Subkey: "Software\Classes\OmniCAD.Archivo3D\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\OmniCAD.exe"" ""%1"""; Tasks: asociar
+Root: HKA; Subkey: "Software\Classes\.step\OpenWithProgids"; ValueType: string; ValueName: "OmniCAD.Archivo3D"; ValueData: ""; Flags: uninsdeletevalue; Tasks: asociar
+Root: HKA; Subkey: "Software\Classes\.stp\OpenWithProgids"; ValueType: string; ValueName: "OmniCAD.Archivo3D"; ValueData: ""; Flags: uninsdeletevalue; Tasks: asociar
+Root: HKA; Subkey: "Software\Classes\.stl\OpenWithProgids"; ValueType: string; ValueName: "OmniCAD.Archivo3D"; ValueData: ""; Flags: uninsdeletevalue; Tasks: asociar
 
 [Run]
 Filename: "{app}\omnicad-cli.exe"; Parameters: "setup --cliente todos --aplicar"; StatusMsg: "{cm:ConectandoAgentes}"; Flags: runhidden; Tasks: agentes
