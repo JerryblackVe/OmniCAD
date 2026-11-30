@@ -1838,6 +1838,15 @@ class VentanaRender(QMainWindow):
         self.lienzo = LienzoRender()
         self.area = AreaVisor(self.lienzo)
         self.acciones = self._crear_acciones()
+        self._atajos_historial = {}
+        if getattr(parent, "doc", None) is doc:
+            for clave in ("deshacer", "rehacer"):
+                accion = parent.acciones[clave]
+                atajo = QShortcut(accion.shortcut(), self)
+                atajo.activated.connect(lambda a=accion: self._activar_historial(a))
+                accion.changed.connect(self._sincronizar_atajos_historial)
+                self._atajos_historial[accion] = atajo
+            self._sincronizar_atajos_historial()
         self.cinta = CintaEspacio("RENDERIZAR", "RENDERIZAR", GRUPOS_RENDER, self.acciones, self)
         self.cinta.ir_a_diseno.connect(self.close)
         self.galeria = GaleriaRender(self)
@@ -1869,6 +1878,16 @@ class VentanaRender(QMainWindow):
         self.indicar("Elegí un cuerpo y un aspecto (CONFIGURAR › Aspecto); ajustá la escena y RENDERIZAR.")
 
     # ------------------------------------------------------------ acciones
+    def _sincronizar_atajos_historial(self):
+        for accion, atajo in self._atajos_historial.items():
+            atajo.setKey(accion.shortcut())
+            atajo.setEnabled(accion.isEnabled())
+
+    def _activar_historial(self, accion):
+        # Diseño puede haber cambiado de documento sin cerrar esta ventana.
+        if self.parent().doc is self.doc:
+            accion.trigger()
+
     def _crear_acciones(self):
         definicion = [
             ("aspecto", "Aspecto", "aspecto", self.mostrar_aspecto, False),
