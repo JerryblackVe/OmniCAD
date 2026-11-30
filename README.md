@@ -1,6 +1,6 @@
 # OmniCAD
 
-> **OmniCAD queda congelado (21/11/2026).** El trabajo sigue en SolidCraft (Rust, Apache-2.0): https://github.com/tangency-labs/solidcraft . Las funciones de OmniCAD se están llevando allá como PR chicos. Este repo queda como archivo.
+> **OmniCAD sigue en desarrollo activo.** Está inspirado en el flujo de trabajo de Fusion 360, pero no es una copia: es un programa propio, escrito desde cero en Python.
 
 **CAD 3D paramétrico, libre y abierto, hecho en Python.** Diseñás con un historial de pasos (timeline) que se recalcula
 solo cuando cambiás una medida, como en los CAD profesionales. Y además lo pueden manejar **agentes de IA** (Claude Code,
@@ -168,7 +168,7 @@ El proyecto busca crecer de forma colaborativa. Empezá por [CONTRIBUTING.md](CO
 - **Ensamblajes:** activar un componente, conjuntos de contacto, más modos de posición y límites de las uniones, animación, simulaciones y movimiento de piezas.
 - **Plástico:** encajes a presión, apoyos, salientes de dos lados, simplificar piezas y una biblioteca de fijadores.
 - **Funciones nuevas:** estilo Rhino, programación visual estilo Grasshopper, ideas de FreeCAD y Plasticity.
-- **Ideas de SolidCraft:** piezas de referencia para verificar el motor, pruebas de robustez automáticas, nombres estables de caras y aristas, bocetos que no saltan, configuraciones, conjuntos de contacto, vistas guardadas y ratón 3D.
+- **Robustez:** piezas de referencia para verificar el motor, pruebas de robustez automáticas, nombres estables de caras y aristas, bocetos que no saltan, configuraciones, conjuntos de contacto, vistas guardadas y ratón 3D.
 - **Ideas de otros CAD libres:** que cada herramienta para agentes diga qué cambió de verdad, cambios de agente que se revisan antes de aplicarse, colores en el boceto para ver qué se puede mover, elegir caras por descripción y tutoriales que se reproducen paso a paso.
 - **Espacio FORMA** (superficies de subdivisión T-splines): no existe todavía; es el pendiente más grande.
 - **Menús y navegador:** los menús contextuales y varias opciones de la cinta que faltan frente a Fusion 360.
