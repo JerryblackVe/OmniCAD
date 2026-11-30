@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-30 · P-214 cerrado.** Aspecto: ayuda en Recientes vacío, filtro Colores en Biblioteca y la tarjeta entra sin scroll a 1400×900 con las tres secciones abiertas en Diseño y Renderizar, también en Windows (`test_aspecto_panel.py::test_p214_tres_secciones_abiertas_sin_scroll_a_1400_por_900`; capturas en `evidencias/P-214/windows/`).
 - **2026-11-30 · B-924 cerrado.** Ctrl+Z y Ctrl+Y en Renderizar usan los atajos editables de Diseño. `test_b924_atajos_render.py` rojo antes, verde en Windows y Linux; F11 verde en Windows (569 OK), ruff limpio.
 - **2026-11-30 · B-922 cerrado.** E11 repitió el novato en Renderizar › Aspecto: toma la selección, previa en vivo, Cancelar/Aceptar, 1 deshacer, 150 % bien, ~15 s (`test_render_aspecto.py::test_b922_renderizar_conserva_el_cuerpo_y_previsualiza_sin_aceptar`). Hallado: B-924…B-926.
 - **2026-11-30 · Aspecto.** B-921/923: decimal y tono (`test_aspecto_panel.py`). B-922 Parcial: tarjeta compartida, B-733 preservado, tests y guiones migrados. Ruff limpio, 541 OK; F11 p–t igual en main. Falta corregir la corrida de capturas y validar en Windows.

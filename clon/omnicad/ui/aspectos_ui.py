@@ -17,8 +17,8 @@ from PySide6.QtCore import QEvent, QMimeData, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QDrag, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QValidator
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMenu, QMessageBox,
-                               QPushButton, QScrollArea, QSizePolicy, QSlider, QStyle, QStyleOptionSlider, QStylePainter, QTabBar,
-                               QToolButton, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QStyle, QStyleOptionSlider,
+                               QStylePainter, QTabBar, QToolButton, QVBoxLayout, QWidget)
 
 from ..nucleo import aspectos as asp
 from . import temas
@@ -399,6 +399,10 @@ class Colores(QWidget):
         fila = QHBoxLayout(self.recientes_widget)
         fila.setContentsMargins(0, 0, 0, 0)
         self._recientes = []
+        if en_tarjeta:
+            self.ayuda_recientes = QLabel("Todavía no hay colores recientes.")
+            self.ayuda_recientes.setProperty("rol", "tenue")
+            fila.addWidget(self.ayuda_recientes)
         for i in range(5):
             b = QToolButton()
             b.setToolTip(f"Color reciente {i + 1} (Espacio)")
@@ -409,7 +413,11 @@ class Colores(QWidget):
         fila.addStretch()
         if not en_tarjeta:
             form.addRow("Recientes", self.recientes_widget)
-        v.addLayout(form)
+            v.addLayout(form)
+        else:
+            self.ajustes = QWidget(self)
+            form.setContentsMargins(0, 0, 0, 0)
+            self.ajustes.setLayout(form)
         self.espectro.cambiado.connect(self._cambio)
         self.espectro.terminado.connect(self.recordar)
         self.brillo.valueChanged.connect(self._brillo)
@@ -435,6 +443,8 @@ class Colores(QWidget):
             w.blockSignals(False)
 
     def _mostrar_recientes(self):
+        if self.muestra is None:
+            self.ayuda_recientes.setVisible(not self.recientes)
         for i, b in enumerate(self._recientes):
             b.setVisible(i < len(self.recientes))
             if i < len(self.recientes):
@@ -854,7 +864,7 @@ class PanelAspectos(QWidget):
         self._actuales = []
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(4)
+        v.setSpacing(0)
         self.muestra = QLabel(accessibleName="Color actual")
         self.nombre_muestra = QLabel(wordWrap=True)
         self.nombre_muestra.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -871,11 +881,10 @@ class PanelAspectos(QWidget):
         self.lista = _ListaMuestras(objectName="muestras_aspecto")
         self.lista.conectar_muestras(self, self._de_lista, True)
         self.lista.setViewMode(QListView.IconMode)
-        self.lista.setIconSize(QSize(48, 48))
+        self.lista.setIconSize(QSize(32, 32))
         self.lista.setResizeMode(QListView.Adjust)
         self.lista.setMovement(QListView.Static)
-        self.lista.setMinimumHeight(temas.ALTO_MUESTRAS_ASPECTO)
-        self.lista.setMaximumHeight(temas.ALTO_MUESTRAS_ASPECTO)
+        self._una_fila(self.lista)
         self.lista.setContextMenuPolicy(Qt.CustomContextMenu)
         self.lista.customContextMenuRequested.connect(self._menu_diseno)
         self.lista.itemClicked.connect(lambda it: self.elegir(it.data(Qt.UserRole)))
@@ -883,8 +892,11 @@ class PanelAspectos(QWidget):
         self.buscador = QLineEdit(placeholderText="Buscar aspecto", accessibleName="Buscar aspecto")
         self.buscador.setClearButtonEnabled(True)
         self.buscador.textChanged.connect(self._filtrar)
-        self.opciones = Seccion("Más opciones", abierta=experto)
+        self.opciones = Seccion("Más opciones · Brillo y opacidad", abierta=experto)
+        self.opciones.boton.setToolTip("Brillo, opacidad, favoritos y biblioteca propia (Espacio)")
         self._armar_tarjeta(v, experto)
+        for seccion in (self.avanzadas, self.recientes_seccion, self.modelo, self.opciones):
+            seccion.plegada.connect(self._reubicar_tarjeta)
         self.llenar_biblioteca()
         self.llenar_diseno()
         self._mostrar_elegido()
@@ -892,24 +904,26 @@ class PanelAspectos(QWidget):
     def _armar_tarjeta(self, v, experto):
         editor = QHBoxLayout()
         izquierda = QVBoxLayout()
-        self.previa = QLabel(alignment=Qt.AlignCenter, accessibleName="Vista previa del material")
-        self.previa.setMinimumSize(QSize(temas.LADO_PREVIA_ASPECTO, temas.LADO_PREVIA_ASPECTO))
-        izquierda.addWidget(self.previa)
-        izquierda.addWidget(self.quitar_color)
-        izquierda.addStretch(1)
-        editor.addLayout(izquierda)
-
-        derecha = QVBoxLayout()
-        derecha.setSpacing(4)
+        izquierda.setSpacing(4)
         nombre = QHBoxLayout()
         self.nombre_muestra.setAccessibleName("Nombre del aspecto")
         nombre.addWidget(self.nombre_muestra, 1)
         nombre.addWidget(self.estrella)
         nombre.addWidget(self.copiar)
-        derecha.addLayout(nombre)
+        izquierda.addLayout(nombre)
+        self.previa = QLabel(alignment=Qt.AlignCenter, accessibleName="Vista previa del material")
+        muestra = QHBoxLayout()
+        muestra.addWidget(self.previa, 1)
+        muestra.addWidget(self.muestra)
+        izquierda.addLayout(muestra)
+        izquierda.addWidget(self.quitar_color)
+        izquierda.addStretch(1)
+        editor.addLayout(izquierda, 1)
+
+        derecha = QVBoxLayout()
+        derecha.setSpacing(4)
         color = QHBoxLayout()
         color.addWidget(QLabel("Color:"))
-        color.addWidget(self.muestra)
         self.hex = QLineEdit(accessibleName="Color hexadecimal", placeholderText="#RRGGBB", maxLength=7)
         self.hex.setToolTip("Código de color #rrggbb (editable)")
         self.hex.textEdited.connect(self._hex_editado)
@@ -930,11 +944,16 @@ class PanelAspectos(QWidget):
         v.addLayout(editor)
 
         self.avanzadas = Seccion("Propiedades avanzadas", abierta=experto)
+        acabados = QHBoxLayout()
         self.rugosidad = Deslizante(campo_acabado="Rugosidad")
         self.metalicidad = Deslizante(campo_acabado="Metalicidad")
-        for fila, (titulo, control) in enumerate((("Rugosidad", self.rugosidad), ("Metalicidad", self.metalicidad))):
-            self.avanzadas.grilla.addWidget(QLabel(titulo), fila, 0)
-            self.avanzadas.grilla.addWidget(control, fila, 1)
+        for titulo, control in (("Rugosidad", self.rugosidad), ("Metalicidad", self.metalicidad)):
+            campo = QVBoxLayout()
+            campo.setSpacing(4)
+            campo.addWidget(QLabel(titulo))
+            campo.addWidget(control)
+            acabados.addLayout(campo, 1)
+        self.avanzadas.grilla.addLayout(acabados, 0, 0, 1, 2)
         self.rugosidad.cambiado.connect(lambda x: self._personalizar(aspereza=x, _recargar=False))
         self.metalicidad.cambiado.connect(lambda x: self._personalizar(metalico=x, _recargar=False))
         v.addWidget(self.avanzadas)
@@ -942,49 +961,78 @@ class PanelAspectos(QWidget):
         biblioteca = QHBoxLayout()
         biblioteca.addWidget(QLabel("<b>Biblioteca</b>"))
         biblioteca.addWidget(self.buscador, 1)
-        v.addLayout(biblioteca)
+        self.filtro_colores = QPushButton("Colores", checkable=True, toolTip="Ver los colores recientes (Espacio)")
+        biblioteca.addWidget(self.filtro_colores)
+        cabecera_biblioteca = QVBoxLayout()
+        cabecera_biblioteca.setSpacing(0)
+        cabecera_biblioteca.addLayout(biblioteca)
         self.pestanas = QTabBar(objectName="chips_aspecto", expanding=False, usesScrollButtons=False,
                                 elideMode=Qt.ElideRight, accessibleName="Material")
         for nombre in ("Todos", "Metal", "Plástico", "Madera", "Vidrio", "Goma"):
             self.pestanas.setTabToolTip(self.pestanas.addTab(nombre), nombre)
         self.pestanas.currentChanged.connect(self._filtrar)
-        v.addWidget(self.pestanas)
+        cabecera_biblioteca.addWidget(self.pestanas)
+        v.addLayout(cabecera_biblioteca)
         self.grilla = self._grilla("Biblioteca", vbox=None)
-        self.grilla.setFlow(QListView.LeftToRight)
-        self.grilla.setWrapping(False)
-        self.grilla.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.grilla.setMinimumHeight(temas.ALTO_BIBLIOTECA_ASPECTO)
-        self.grilla.setMaximumHeight(temas.ALTO_BIBLIOTECA_ASPECTO)
-        v.addWidget(self.grilla)
+        self._una_fila(self.grilla)
+        muestras = QStackedWidget()
+        muestras.setMaximumHeight(temas.ALTO_BIBLIOTECA_ASPECTO)
+        muestras.addWidget(self.grilla)
+        muestras.addWidget(self.colores.recientes_widget)
+        v.addWidget(muestras)
+        self.filtro_colores.toggled.connect(lambda activo: muestras.setCurrentIndex(int(activo)))
+        for control in (self.buscador, self.pestanas):
+            self.filtro_colores.toggled.connect(control.setDisabled)
 
         self.recientes_seccion = Seccion("Recientes")
+        self.ayuda_recientes = QLabel("Acá verás tus aspectos.")
+        self.ayuda_recientes.setProperty("rol", "tenue")
         self.recientes_grilla = self._grilla("Aspectos recientes", vbox=None)
+        self._una_fila(self.recientes_grilla)
+        self.recientes_seccion.grilla.addWidget(self.ayuda_recientes, 0, 0, 1, 2)
         self.recientes_seccion.grilla.addWidget(self.recientes_grilla, 0, 0, 1, 2)
-        self.recientes_seccion.grilla.addWidget(QLabel("Colores"), 1, 0)
-        self.recientes_seccion.grilla.addWidget(self.colores.recientes_widget, 1, 1)
-        v.addWidget(self.recientes_seccion)
         self.modelo = Seccion(f"En este modelo ({len(self.diseno)})")
-        self.modelo.grilla.addWidget(self.lista, 0, 0)
-        v.addWidget(self.modelo)
+        self.modelo.grilla.addWidget(self.lista, 0, 0, 1, 2)
+        historial = QHBoxLayout()
+        historial.addWidget(self.recientes_seccion, 1, Qt.AlignTop)
+        historial.addWidget(self.modelo, 1, Qt.AlignTop)
+        v.addLayout(historial)
 
         self.favoritas = self._grilla("Favoritos", vbox=None)
         self.mis = self._grilla("Mis aspectos", vbox=None)
-        self.opciones.set_resumen("Favoritos, Mis aspectos y exportar")
-        self.opciones.grilla.addWidget(QLabel("Favoritos"), 0, 0)
-        self.opciones.grilla.addWidget(self.favoritas, 0, 1)
-        self.opciones.grilla.addWidget(QLabel("Mis aspectos"), 1, 0)
-        self.opciones.grilla.addWidget(self.mis, 1, 1)
+        self.opciones.grilla.addWidget(self.colores.ajustes, 0, 0, 1, 2)
+        self.opciones.grilla.addWidget(QLabel("Favoritos"), 1, 0)
+        self.opciones.grilla.addWidget(self.favoritas, 1, 1)
+        self.opciones.grilla.addWidget(QLabel("Mis aspectos"), 2, 0)
+        self.opciones.grilla.addWidget(self.mis, 2, 1)
         exportar = QPushButton("Exportar biblioteca propia…")
         exportar.clicked.connect(self._exportar)
-        self.opciones.grilla.addWidget(exportar, 2, 1)
+        self.opciones.grilla.addWidget(exportar, 3, 1)
         v.addWidget(self.opciones)
+
+    @staticmethod
+    def _una_fila(grilla):
+        grilla.setFlow(QListView.LeftToRight)
+        grilla.setWrapping(False)
+        grilla.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        grilla.setMinimumHeight(temas.ALTO_BIBLIOTECA_ASPECTO)
+        grilla.setMaximumHeight(temas.ALTO_BIBLIOTECA_ASPECTO)
+
+    def _reubicar_tarjeta(self):
+        from .comando import PanelComando
+
+        padre = self.parentWidget()
+        while padre is not None and not isinstance(padre, PanelComando):
+            padre = padre.parentWidget()
+        if padre is not None:
+            padre._reubicar()
 
     def _base_visible(self):
         return self._actual() or (self._actuales[0] if self._actuales else asp.PREDETERMINADO)
 
     def _actualizar_previa(self):
         base = self._base_visible()
-        self.previa.setPixmap(icono_de(base, temas.LADO_PREVIA_ASPECTO))
+        self.previa.setPixmap(icono_de(base, temas.ALTO_BIBLIOTECA_ASPECTO))
         self.previa.setToolTip(f"Vista previa de {base['nombre']}")
 
     def _hex_editado(self, texto):
@@ -1140,7 +1188,7 @@ class PanelAspectos(QWidget):
         self.modelo.set_resumen("")
         self.lista.clear()
         for a in self.diseno:
-            it = QListWidgetItem(icono_de(a, 48), "★" if self._nombre_favorito(a) in self._favoritos else "")
+            it = QListWidgetItem(icono_de(a, 32), "★" if self._nombre_favorito(a) in self._favoritos else "")
             it.setToolTip(a["nombre"])
             it.setData(Qt.UserRole, a["id"])
             self.lista.addItem(it)
@@ -1164,8 +1212,14 @@ class PanelAspectos(QWidget):
                                               else a["categoria"] in categorias.get(chip, (chip,))))]
         self._sobre(None)
         for grilla, muestras in ((self.grilla, filtrados), (self.favoritas, self._favoritas_guardadas.values()),
-                                 (self.mis, usuario["mis"].values()), (self.recientes_grilla, self.recientes)):
+                                 (self.mis, usuario["mis"].values())):
             self._poblar_grilla(grilla, muestras)
+        self._llenar_recientes()
+
+    def _llenar_recientes(self):
+        self.ayuda_recientes.setVisible(not self.recientes)
+        self.recientes_grilla.setVisible(bool(self.recientes))
+        self._poblar_grilla(self.recientes_grilla, self.recientes)
 
     def _poblar_grilla(self, grilla, muestras):
         grilla.clear()
@@ -1190,7 +1244,7 @@ class PanelAspectos(QWidget):
             a = existente or dict(a)
             reciente = {k: copy.deepcopy(v) for k, v in a.items() if k not in ("id", "origen")}
             type(self).recientes[:] = [reciente] + [b for b in self.recientes if b["nombre"] != a["nombre"]][:8]
-            self._poblar_grilla(self.recientes_grilla, self.recientes)
+            self._llenar_recientes()
         self.elegido = copy.deepcopy(a)
         self._sobre(None)
         self._mostrar_elegido()
@@ -1270,7 +1324,7 @@ class PanelAspectos(QWidget):
         for i in range(self.lista.count()):
             it = self.lista.item(i)
             if it.data(Qt.UserRole) == aid:
-                it.setIcon(icono_de(nuevo, 48))
+                it.setIcon(icono_de(nuevo, 32))
                 it.setToolTip(nuevo["nombre"])
         self.cambiado.emit()
 

@@ -140,6 +140,80 @@ def test_el_panel_trae_grilla_chips_buscador_y_en_este_diseno(v):
     assert w.lista.count() == 0 and w.lista.isHidden()
 
 
+def test_p214_recientes_vacio_guia_hasta_elegir_un_aspecto(v, monkeypatch):
+    from PySide6.QtWidgets import QLabel
+    from omnicad.ui.aspectos_ui import PanelAspectos
+
+    monkeypatch.setattr(PanelAspectos, "recientes", [])
+    _p, w = _abrir(v)
+    w.recientes_seccion.boton.click()
+    ayuda, = w.recientes_seccion.cuerpo.findChildren(QLabel)
+    assert ayuda.isVisible() and not ayuda.wordWrap()
+    assert ayuda.fontMetrics().horizontalAdvance(ayuda.text()) <= ayuda.width()
+    assert ayuda.text() == "Acá verás tus aspectos."
+    assert not w.recientes_grilla.isVisible()
+    w.grilla.itemActivated.emit(w.grilla.item(0))
+    assert not ayuda.isVisible() and w.recientes_grilla.isVisible() and w.recientes_grilla.count() == 1
+
+
+def test_p214_colores_sueltos_se_eligen_en_la_biblioteca(v, monkeypatch):
+    from omnicad.ui.aspectos_ui import Colores
+
+    rgb = [0.6, 0.2, 0.8]
+    monkeypatch.setattr(Colores, "recientes", [rgb])
+    _p, w = _abrir(v)
+    w.recientes_seccion.boton.click()
+    assert not w.recientes_seccion.isAncestorOf(w.colores.recientes_widget)
+    w.filtro_colores.click()
+    assert not w.grilla.isVisible() and w.colores.recientes_widget.isVisible()
+    w.colores._recientes[0].click()
+    assert w.elegido["color"] == pytest.approx(rgb, abs=2e-5)
+    w.filtro_colores.click()
+    assert w.grilla.isVisible() and not w.colores.recientes_widget.isVisible()
+    w.pestanas.setCurrentIndex(1)
+    assert w.grilla.count() and w.grilla.obtener(w.grilla.item(0))["categoria"] == "Metal"
+
+
+def test_p214_tres_secciones_abiertas_sin_scroll_a_1400_por_900(v, monkeypatch):
+    from PySide6.QtCore import QPoint
+    from omnicad.ui.aspectos_ui import PanelAspectos
+    from omnicad.ui.render import VentanaRender
+
+    nombre = "Vidrio - Transparente"
+    monkeypatch.setattr(PanelAspectos, "recientes", [asp.buscar(nombre)])
+    assert api.llamar(v.sesion_aspecto, "set_appearance", {"bodies": ["op1.c1"], "appearance": nombre})["ok"]
+    tam = v.size()
+    render = VentanaRender(v.doc)
+    medidas = []
+    try:
+        for ventana in (v, render):
+            ventana.resize(1400, 900)
+            ventana.show()
+            if ventana is v:
+                p, w = _abrir(v)
+            else:
+                render.mostrar_aspecto()
+                p = render.panel_aspecto
+                w = p.widgets["aspecto"]
+            for seccion in (w.avanzadas, w.recientes_seccion, w.modelo):
+                seccion.boton.setChecked(True)
+            QTest.qWait(100)
+            vista = p.desplazador.viewport()
+            medidas.append((p.desplazador.horizontalScrollBar().maximum(),
+                            p.desplazador.verticalScrollBar().maximum(),
+                            w.modelo.mapTo(vista, QPoint(0, w.modelo.height())).y() <= vista.height()))
+            assert ventana.width() == 1400 and ventana.height() == 900
+            assert w.recientes_grilla.isVisible() and w.lista.isVisible()
+            assert w.rugosidad.isVisible() and w.metalicidad.isVisible()
+            assert not w.opciones.abierta and not w.colores.brillo.isVisible() and not w.opacidad.isVisible()
+            assert p.boton_ok.isVisible() and p.boton_cancelar.isVisible()
+            p.cancelar()
+        assert medidas == [(0, 0, True), (0, 0, True)]
+    finally:
+        render.close()
+        v.resize(tam)
+
+
 def test_lo_elegido_se_ve_al_instante_y_cancelar_lo_descarta(v):
     p, w = _abrir(v)
     p.set_valor("objetos", [_hit_cuerpo(v, "op1.c1")])
@@ -1080,9 +1154,10 @@ def test_p213_tarjeta_adaptable_en_simple_y_experto(v):
             assert w.gotero.toolTip() and w.estrella.toolTip() and w.copiar.toolTip() and p.boton_ayuda.toolTip()
             assert not w.gotero.icon().isNull()
             for control in (w.previa, w.gotero, w.hex, w.colores.espectro, w.colores.tono,
-                            w.colores.brillo, w.colores.brillo_numero, w.opacidad, w.colores.opacidad_numero,
                             w.buscador, w.pestanas, w.grilla, w.recientes_seccion, w.modelo):
                 assert control.isVisible() and not w.opciones.isAncestorOf(control)
+            for control in (w.colores.brillo, w.colores.brillo_numero, w.opacidad, w.colores.opacidad_numero):
+                assert w.opciones.isAncestorOf(control) and control.isVisible() == (modo == "experto")
             assert w.opciones.isAncestorOf(w.favoritas) and w.opciones.isAncestorOf(w.mis)
             assert w.rugosidad.isVisible() == w.metalicidad.isVisible() == (modo == "experto")
             assert not w.recientes_seccion.abierta and not w.modelo.abierta
@@ -1099,7 +1174,7 @@ def test_p213_tarjeta_adaptable_en_simple_y_experto(v):
                               for s in (w.recientes_seccion, w.modelo)]
                 assert all(y <= alto for _titulo, y, alto in posiciones), posiciones
             assert not w.recientes_grilla.isVisible()
-            assert len(w.colores.findChildren(QDoubleSpinBox)) == 2
+            assert len(w.colores.ajustes.findChildren(QDoubleSpinBox)) == 2
             assert not p.desplazador.isAncestorOf(p.boton_ok)
             assert p.boton_ok.isVisible() and p.boton_cancelar.isVisible()
             assert p.rect().contains(p.boton_ok.geometry())
