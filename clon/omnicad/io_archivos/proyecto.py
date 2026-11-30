@@ -18,7 +18,8 @@ la receta/historial (segmentos de diseño), la geometría cacheada (B-rep `.smb`
 Al abrir, los pasos lentos se toman de la caché en vez de recalcularlos (un agujero roscado modelado tarda
 segundos); el resto se calcula desde `receta.json`. La caché vale solo si la huella coincide (la misma receta,
 byte a byte, y la misma versión de la app): si no, o si está dañada, se recalcula todo. Editar un paso recalcula
-como siempre. La escritura es atómica (archivo temporal + reemplazo).
+como siempre. B-914: tras recalcular al abrir, se guarda la caché en el perfil local sin cambiar el proyecto.
+La escritura es atómica (archivo temporal + reemplazo).
 """
 import datetime
 import functools
@@ -28,6 +29,7 @@ import logging
 import os
 import re
 import tempfile
+import time
 import zipfile
 import zlib
 from pathlib import Path
@@ -55,6 +57,9 @@ TOPE_MIEMBRO_ZIP = 512 * 1024 * 1024
 # hostil no necesita el tope general para fallar. `leer_miniatura` la lee sin abrir el proyecto (panel de
 # datos recientes), y sin tope llenaría la memoria igual que cualquier otro miembro.
 TOPE_MINIATURA = 16 * 1024 * 1024
+TOPE_CACHE_LOCAL = 64 * 1024 * 1024  # por entrada, tanto en disco como descomprimida
+TOPE_TOTAL_CACHE_LOCAL = 256 * 1024 * 1024
+VIDA_CACHE_LOCAL = 30 * 24 * 60 * 60
 
 log = logging.getLogger(__name__)
 
@@ -164,14 +169,15 @@ def _leer_cache_teselados(z, receta):
         return {}
 
 
-def _escribir_cache(z, doc, receta):
+def _escribir_cache(z, doc, receta, *, solo_pasos=False):
     """cache/cuerpos.brep (cuerpos finales + formas de los pasos lentos, en un solo compuesto: comparten caras y
     no ocupan dos veces) y cache/pasos.json. Los teselados se conservan aparte en precisión completa."""
     if doc.motor == "omnikernel":
         _escribir_cache_omnikernel(z, doc, receta)
         return
     _escribir_cache_teselados(z, doc, receta)
-    formas = [c.forma for c in doc.estado_final.cuerpos.values() if getattr(c, "tipo", "solido") != "malla"]
+    formas = [] if solo_pasos else [
+        c.forma for c in doc.estado_final.cuerpos.values() if getattr(c, "tipo", "solido") != "malla"]
     finales = len(formas)
     pasos = _indexar_pasos(doc, formas)
     if not formas:
@@ -216,6 +222,73 @@ def _leer_cache(z, receta, vieja=None):
             NotImplementedError, geo.ErrorGeometria, RecursionError) as e:
         log.warning("La caché del proyecto está dañada (%s): se recalcula todo.", e)
         return teselados or None
+
+
+def _ruta_cache_local(archivo):
+    """Identifica exactamente el ZIP abierto y el código que lo calcula (VERSION si no hay fuentes)."""
+    try:
+        archivo.seek(0)
+        huella = hashlib.file_digest(archivo, "sha256")
+        huella.update(VERSION.encode("utf-8"))
+        huella.update((_huella_codigo() or "").encode("utf-8"))
+        return carpeta_datos() / "cache" / "apertura" / (huella.hexdigest() + ".zip")
+    except OSError:
+        return None
+
+
+def _cache_local_cabe(z):
+    return sum(m.file_size for m in z.infolist()) <= TOPE_CACHE_LOCAL
+
+
+def _leer_cache_local(ruta, receta):
+    try:
+        with ruta.open("rb") as archivo:
+            if os.fstat(archivo.fileno()).st_size <= TOPE_CACHE_LOCAL:
+                with zipfile.ZipFile(archivo) as z:
+                    if _cache_local_cabe(z):
+                        return _leer_cache(z, receta)
+    except FileNotFoundError:
+        pass
+    except Exception:  # noqa: BLE001 — la caché local nunca debe impedir abrir el proyecto
+        log.debug("No se pudo leer la caché local de apertura.", exc_info=True)
+    return None
+
+
+def _limpiar_cache_local(carpeta):
+    vencimiento = time.time() - VIDA_CACHE_LOCAL
+    entradas = []
+    for ruta in carpeta.glob("*.zip"):
+        if re.fullmatch(r"[0-9a-f]{64}\.zip", ruta.name):
+            try:
+                datos = ruta.stat()
+                entradas.append((datos.st_mtime, datos.st_size, ruta))
+            except OSError:
+                continue
+    total = sum(tamano for _, tamano, _ in entradas)
+    for fecha, tamano, ruta in sorted(entradas):
+        if fecha >= vencimiento and total <= TOPE_TOTAL_CACHE_LOCAL:
+            break
+        try:
+            ruta.unlink(missing_ok=True)
+            total -= tamano
+        except OSError:
+            pass  # otra apertura o el antivirus pueden tener la entrada en uso
+
+
+def _guardar_cache_local(ruta, doc, receta):
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ruta.parent) as carpeta:
+            temporal = Path(carpeta) / "cache.zip"
+            with zipfile.ZipFile(temporal, "w", zipfile.ZIP_DEFLATED) as z:
+                _escribir_cache(z, doc, receta, solo_pasos=True)
+                if not z.namelist() or not _cache_local_cabe(z):
+                    return
+            if temporal.stat().st_size <= TOPE_CACHE_LOCAL:
+                os.replace(temporal, ruta)
+                _limpiar_cache_local(ruta.parent)
+    except Exception:  # noqa: BLE001 — abrir es válido aunque no se pueda guardar la caché
+        log.debug("No se pudo guardar la caché local de apertura.", exc_info=True)
 
 
 def _escribir_cache_omnikernel(z, doc, receta):
@@ -330,8 +403,9 @@ def abrir(ruta, esperar=None, aparte=False, sin_verificar=False):
     41 pasos, recalculaba 5,5 s en el hilo de la ventana). `sin_verificar`: ver `abrir_sin_verificar`."""
     ruta = Path(ruta)
     calculo, cache = None, None
+    ruta_cache = None
     try:
-        with zipfile.ZipFile(ruta) as z:
+        with ruta.open("rb") as archivo, zipfile.ZipFile(archivo) as z:
             nombres = set(z.namelist())
             if "manifiesto.json" not in nombres or "receta.json" not in nombres:
                 raise ErrorProyecto("El archivo no es un proyecto de OmniCAD (faltan manifiesto o receta).")
@@ -345,9 +419,14 @@ def abrir(ruta, esperar=None, aparte=False, sin_verificar=False):
             if not isinstance(receta, dict) or not isinstance(receta.get("operaciones", []), list):
                 raise ErrorProyecto("La receta del proyecto está dañada: las operaciones deben ser una lista.")
             from ..nucleo import aislado
-            aislable, pasos = not aislado.EN_HIJO and motor.motor_activo() == "opencascade", len(receta.get("operaciones", []))
+            occ = motor.motor_activo() == "opencascade"
+            aislable, pasos = not aislado.EN_HIJO and occ, len(receta.get("operaciones", []))
             if not (aislable and pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS):
                 cache = _leer_cache(z, texto_receta, sin_verificar and manifiesto.get("version_aplicacion"))
+                if cache is None and occ and pasos and not sin_verificar:
+                    ruta_cache = _ruta_cache_local(archivo)
+                    if ruta_cache is not None:
+                        cache = _leer_cache_local(ruta_cache, texto_receta)
             if sin_verificar and cache is None:      # dañada: mostrarla sería recalcular todo, y eso ya lo hace `abrir`
                 raise ErrorProyecto("La caché guardada no se puede leer: se espera la verificación.")
             if aislable and cache is None and (pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS or aparte and pasos):
@@ -377,6 +456,8 @@ def abrir(ruta, esperar=None, aparte=False, sin_verificar=False):
         raise ErrorProyecto(f"La receta del proyecto está dañada o es incompatible: {e}") from None
     doc.nombre = manifiesto.get("nombre") or ruta.stem
     doc.ruta = str(ruta)
+    if ruta_cache is not None and cache is None and calculo is None and not doc.modificado:
+        _guardar_cache_local(ruta_cache, doc, texto_receta)
     return doc
 
 
@@ -521,17 +602,20 @@ def suprimir_copia(ruta):
 def abrir_sin_verificar(ruta, esperar=None):
     """REN-16 (C13): el proyecto armado con la caché que guardó otra versión de OmniCAD para esta misma receta, sin
     recalcular, en el proceso aparte: la ventana lo muestra mientras `abrir` lo verifica (Fusion abre mostrando el modelo
-    guardado). Solo para mirar: nunca se edita. None si no hay caché de otra versión o algo falla (se espera a `abrir`)."""
+    guardado). Solo para mirar: nunca se edita. Si ya hay caché local, o no se puede dar una previa, se espera a `abrir`."""
     from ..nucleo import aislado
     try:
-        with zipfile.ZipFile(ruta) as z:
+        with Path(ruta).open("rb") as archivo, zipfile.ZipFile(archivo) as z:
             vieja = _json(_leer_miembro(z, "manifiesto.json")).get("version_aplicacion")
             texto_receta = _leer_miembro(z, "receta.json")
             meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
-        if (aislado.EN_HIJO or motor.motor_activo() != "opencascade" or not isinstance(vieja, str)
-                or vieja == VERSION and meta.get("codigo") == _huella_codigo()        # B-909: al día, sin previa
-                or meta.get("huella") != _huella(texto_receta, vieja)):
-            return None
+            if (aislado.EN_HIJO or motor.motor_activo() != "opencascade" or not isinstance(vieja, str)
+                    or vieja == VERSION and meta.get("codigo") == _huella_codigo()        # B-909: al día, sin previa
+                    or meta.get("huella") != _huella(texto_receta, vieja)):
+                return None
+            ruta_cache = _ruta_cache_local(archivo)
+            if ruta_cache is not None and ruta_cache.is_file():
+                return None  # B-914: no competir con la apertura rápida; `abrir` valida la caché de verdad
         from ..timeline.calculo_aislado import _leer_calculo
         salida = aislado.correr_json("prevuelo_abrir", {"ruta": str(Path(ruta).resolve()), "sin_verificar": True},
                                      aislado.TOPE_PREVUELO_ABRIR, esperar)
