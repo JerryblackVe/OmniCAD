@@ -1018,8 +1018,8 @@ def ejecutar():
     QTest.qWait(50)
     menu = nav.menu_elemento(nav.item(sk23))
     textos = [a.text().split("\t")[0] for a in menu.actions() if not a.isSeparator()]
-    r.check(len(textos) == 19 and textos[0] == "Desplazar al grupo" and textos[-1] == "Buscar en la secuencia temporal",
-            f"P23e: el menú del boceto tiene las 19 opciones de Fusion ({len(textos)})")
+    r.check(len(textos) == 20 and "Nuevo grupo" in textos and textos[0] == "Desplazar al grupo" and textos[-1] == "Buscar en la secuencia temporal",
+            f"P23e: el menú del boceto tiene las 19 opciones de Fusion más «Nuevo grupo» (B-915) ({len(textos)})")
     next(a for a in menu.actions() if a.text() == "Buscar en la ventana").trigger()
     r.check(abs(v.visor.objetivo[0] - 60) < 1e-6 and abs(v.visor.objetivo[1] - 25) < 1e-6,
             "P23e: «Buscar en la ventana» encuadra el boceto")
@@ -1113,7 +1113,7 @@ def ejecutar():
     QTest.qWait(60)
     pa = rv.panel_aspecto
     wa = pa.widgets["aspecto"]
-    r.check(rv.isVisible() and wa.arbol.topLevelItemCount() >= 10 and wa.pestanas.count() == 6
+    r.check(rv.isVisible() and wa.grilla.count() >= 10 and wa.pestanas.count() == 6
             and not pa.grab().isNull(), "P25e: RENDERIZAR › Aspecto trae la biblioteca por familias y las seis pestañas")
     # P24e: la calcomanía también está en RENDERIZAR (antes solo la dibujaba el visor de Diseño)
     r.check(deco in [i for i, _ in rv.lienzo.config.lienzos], "P24e: RENDERIZAR recibe la calcomanía del diseño")
