@@ -469,7 +469,9 @@ def test_p213_hex_numeros_avanzados_y_esfera(v):
     w.elegir(asp.buscar("Plástico - Brillante (Azul)"), desde_biblioteca=True)
     assert w.nombre_muestra.text() == "Plástico - Brillante (Azul)"
     assert w.hex.text() == "#124DC7" and not w.previa.pixmap().isNull()
-    assert w.renderizar.text() == "Renderizar" and w.tiempo_real.isChecked()
+    assert not hasattr(w, "renderizar") and not hasattr(w, "tiempo_real")
+    assert w.gotero.text() == "" and not w.gotero.icon().isNull()
+    assert w.gotero.toolTip() == "Gotero (Espacio): copiar un aspecto o un color de pantalla. Esc cancela."
 
     w.hex.textEdited.emit("rojo")
     assert w.error_hex.isVisible() and w.hex.property("error_aspecto")
@@ -487,13 +489,9 @@ def test_p213_hex_numeros_avanzados_y_esfera(v):
     _previsualizar(p)
     assert v.visor.opacidad["op1.c1"] == pytest.approx(0.35)
 
-    w.tiempo_real.setChecked(False)
     anterior = w.previa.pixmap().cacheKey()
     w._personalizar(color=[1, 0, 0])
-    assert w.previa.pixmap().cacheKey() == anterior
-    w.renderizar.click()
     assert w.previa.pixmap().cacheKey() != anterior
-    w.tiempo_real.setChecked(True)
     anterior = w.previa.pixmap().cacheKey()
     w._personalizar(color=[0, 1, 0])
     assert w.previa.pixmap().cacheKey() != anterior
@@ -503,6 +501,50 @@ def test_p213_hex_numeros_avanzados_y_esfera(v):
     p.aceptar()
     _p, w = _abrir(v)
     assert w.modelo.titulo == "En este modelo (1)"
+
+
+def test_p213_cuadro_de_saturacion_y_brillo_con_tono_aparte(v):
+    from PySide6.QtCore import QPoint, Qt
+
+    _p, w = _abrir(v)
+    w.elegir(asp.buscar("Plástico - Brillante (Azul)"), desde_biblioteca=True)
+    e = w.colores.espectro
+    assert e.tono_aparte and e.accessibleName() == "Saturación y brillo"
+    tono = e.h
+    QTest.mouseClick(e, Qt.LeftButton, pos=QPoint(round(e.width() * 0.75), round(e.height() * 0.25)))
+    assert e.h == tono and e.s == pytest.approx(0.75, abs=0.02) and e.v == pytest.approx(0.75, abs=0.02)
+    assert w.colores.brillo_numero.value() == pytest.approx(round(e.v, 2))
+    imagen = e.grab().toImage()
+    assert min(imagen.pixelColor(2, 2).getRgb()[:3]) > 220             # blanco: saturación cero, brillo uno
+    assert max(imagen.pixelColor(e.width() - 3, e.height() - 3).getRgb()[:3]) < 35  # negro: brillo cero
+    w.colores.tono.setValue(0)
+    assert e.h == 0 and e.s == pytest.approx(0.75, abs=0.02) and e.v == pytest.approx(0.75, abs=0.02)
+    rojo = e.grab().toImage().pixelColor(e.width() - 3, 2)
+    assert rojo.red() > 180 and rojo.green() < 80 and rojo.blue() < 80
+
+
+def test_b920_deslizantes_cambian_acabados_de_cuerpo_y_cara_en_previa(v):
+    from PySide6.QtCore import Qt
+
+    p, w = _abrir(v)
+    cara = _hit_cara(v, ">Z", "op1.c1")
+    p.set_valor("objetos", [cara, _hit_cuerpo(v, "op2.c1")])
+    w.elegir(asp.buscar("Plástico - Brillante (Azul)"), desde_biblioteca=True)
+    _previsualizar(p)
+    antes = deepcopy(v._previa_aspecto["acabados"]["op2.c1"])
+    guardado = deepcopy(v.doc.propiedades)
+    w.avanzadas.boton.click()
+    QTest.keyClick(w.rugosidad.barra, Qt.Key_End)
+    QTest.keyClick(w.metalicidad.barra, Qt.Key_End)
+    _previsualizar(p)
+    acabados = v._previa_aspecto
+    assert antes["rugosidad"] < 1 and antes["metalico"] < 1
+    cuerpo = acabados["acabados"]["op2.c1"]
+    assert cuerpo["rugosidad"] == cuerpo["metalico"] == 1
+    assert list(acabados["acabados_caras"].values()) == [cuerpo]
+    assert v.doc.propiedades == guardado
+    p.cancelar()
+    assert not v._previa_aspecto
 
 
 # ---------------------------------------------------------------- selector rápido y Editor de materiales
@@ -987,6 +1029,7 @@ def test_p213_tarjeta_adaptable_en_simple_y_experto(v):
         v.resize(1024, 700)
         for tema, pct, modo in (("claro_moderno", 100, "simple"), ("oscuro_moderno", 100, "experto"),
                                 ("claro_moderno", 150, "simple")):
+            v.resize(1024, 1000 if pct == 100 else 700)
             v.prefs["interfaz/tamano_pct"] = pct
             v.prefs.q.setValue("interfaz/modo", modo)
             assert not v.aplicar_tema(tema)
@@ -1000,8 +1043,8 @@ def test_p213_tarjeta_adaptable_en_simple_y_experto(v):
             assert w.opciones.abierta == w.avanzadas.abierta == (modo == "experto")
             assert w.nombre_muestra.text() == "Varios" and w.quitar_color.isVisible()
             assert w.gotero.toolTip() and w.estrella.toolTip() and w.copiar.toolTip() and p.boton_ayuda.toolTip()
-            assert w.renderizar.toolTip() and w.tiempo_real.toolTip()
-            for control in (w.previa, w.renderizar, w.tiempo_real, w.hex, w.colores.espectro, w.colores.tono,
+            assert not w.gotero.icon().isNull()
+            for control in (w.previa, w.gotero, w.hex, w.colores.espectro, w.colores.tono,
                             w.colores.brillo, w.colores.brillo_numero, w.opacidad, w.colores.opacidad_numero,
                             w.buscador, w.pestanas, w.grilla, w.recientes_seccion, w.modelo):
                 assert control.isVisible() and not w.opciones.isAncestorOf(control)
@@ -1010,8 +1053,16 @@ def test_p213_tarjeta_adaptable_en_simple_y_experto(v):
             assert not w.recientes_seccion.abierta and not w.modelo.abierta
             assert w.modelo.boton.text().startswith("En este modelo (")
             assert all(w.pestanas.rect().contains(w.pestanas.tabRect(i)) for i in range(w.pestanas.count()))
-            assert p.desplazador.horizontalScrollBar().maximum() == 0
+            if pct == 150:
+                w.elegir(dict(asp.PREDETERMINADO, nombre="Metal azul anodizado de la biblioteca"))
+                QTest.qWait(20)
+            assert p.desplazador.horizontalScrollBar().maximum() == 0, (tema, pct)
             assert p.desplazador.widget().layout().minimumSize().width() <= p.desplazador.viewport().width()
+            if pct == 100:
+                vista = p.desplazador.viewport()
+                posiciones = [(s.titulo, s.mapTo(vista, s.rect().bottomLeft()).y(), vista.height())
+                              for s in (w.recientes_seccion, w.modelo)]
+                assert all(y <= alto for _titulo, y, alto in posiciones), posiciones
             assert not w.recientes_grilla.isVisible()
             assert len(w.colores.findChildren(QDoubleSpinBox)) == 2
             assert not p.desplazador.isAncestorOf(p.boton_ok)

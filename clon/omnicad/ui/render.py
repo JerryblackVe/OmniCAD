@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
                                QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, api
+from ..api.herramientas_aspecto import muestrear_aspecto
 from ..nucleo import aspectos as asp
 from ..nucleo import render_cpu as rc
 from ..nucleo.geometria import ErrorGeometria
@@ -50,7 +51,9 @@ from ..timeline import aspectos_doc as ad
 from ..timeline.ops_insertar import calcomanias_vigentes
 from ..timeline.operaciones import propiedades_cuerpo
 from . import estilo_asas, temas
-from .aspectos_ui import PanelAspectos, RadiosAplicarA
+from .aspectos_ui import PanelAspectos
+from .comando import hit_desde_ref
+from .comandos.aspecto import GestosAspecto
 from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
 from .cinta import ESPACIOS, accion_secundaria, grupo_secundario
 from .formulario import ANCHOS, armar_cabecera, fila_mensaje, poner_mensaje
@@ -566,7 +569,10 @@ class LienzoRender(Visor3D):
     def elegir_entidad(self, pos, filtros=None, a_traves=False):   # misma firma que Visor3D (cuerpos y caras)
         filtros = set(filtros if filtros is not None else (self.filtro or ()))
         if "cara" in filtros and not self.transformaciones:     # las caras las elige el visor, sobre la forma
-            return super().elegir_entidad(pos, {"cara"}, a_traves)
+            if filtros == {"cara"} or not QApplication.keyboardModifiers() & Qt.ShiftModifier:
+                cara = super().elegir_entidad(pos, {"cara"}, a_traves)
+                if cara is not None:
+                    return cara
         if "cuerpo" not in filtros:
             return None
         o, d = self.rayo(pos)
@@ -1316,7 +1322,10 @@ class PanelFlotante(QFrame):
     def ajustar_alto(self, disponible):
         """El cuerpo toma su alto natural o, si el panel no entra en `disponible` (el alto del lienzo), el que deja: se desplaza."""
         natural = self.desplazador.widget().sizeHint().height() + 2 * self.desplazador.frameWidth()
-        otros = self._cabecera.sizeHint().height() + self.layout().spacing() + self.layout().contentsMargins().bottom()
+        layout = self.layout()
+        otros = sum(item.sizeHint().height() for i in range(layout.count())
+                    if (item := layout.itemAt(i)).widget() is not self.desplazador)
+        otros += layout.spacing() * (layout.count() - 1) + layout.contentsMargins().bottom()
         self.desplazador.setFixedHeight(max(80, min(natural, disponible - otros)))
         self.adjustSize()
 
@@ -1510,48 +1519,35 @@ class PanelEscena(PanelFlotante):
 
 
 class PanelAspecto(PanelFlotante):
-    """CONFIGURAR › Aspecto [GUID-118C6889]: el mismo panel del espacio Diseño (`aspectos_ui.PanelAspectos`): «Aplicar a»
-    cuerpos o caras, «En este diseño» (con su menú, el selector rápido y el Editor de materiales) y la biblioteca
-    (OmniCAD, Mis aspectos, Favoritos). Elegí un aspecto y hacé clic en un cuerpo o una cara para aplicarlo (como
-    arrastrarlo en Fusion), o usá «Aplicar a la selección». Lo que se edita en «En este diseño» se ve en el lienzo al
-    instante y la ventana lo escribe en el diseño al aplicar, al cerrar el panel o al salir."""
+    """CONFIGURAR › Aspecto [GUID-118C6889]: la misma tarjeta del espacio Diseño y selección mixta de cuerpos y caras.
+    Elegí un aspecto y hacé clic en un cuerpo o una cara para aplicarlo, o usá «Aplicar a la selección». Lo editado se
+    ve en el lienzo al instante y se escribe al aplicar, al cerrar el panel o al salir."""
     aplicar = Signal()                  # «Aplicar a la selección»
     quitar = Signal()
     cambiado = Signal()                 # se editó «En este diseño» o se eligió otro aspecto
-    modo_cambiado = Signal(str)         # "cuerpos" | "caras"
 
-    def __init__(self, doc, parent=None):
+    def __init__(self, doc, parent=None, *, experto=False):
         super().__init__("Aspecto", parent)
+        self.setFixedWidth(ANCHOS["ancho"])
+        self.desplazador.setFixedWidth(ANCHOS["ancho"])
+        self.cuerpo.setSpacing(4)
         self.doc = doc
-        self.radios = RadiosAplicarA()
-        self.cuerpo.addWidget(self.radios)
-        self.aspectos = PanelAspectos(ad.lista(doc))
+        self.aspectos = PanelAspectos(ad.lista(doc), experto=experto)
         self.cuerpo.addWidget(self.aspectos, 1)
-        self.ayuda = QLabel()
+        self.ayuda = QLabel("Clic: cara · Mayús: cuerpo · Ctrl: sumar")
         self.ayuda.setWordWrap(True)
         temas.poner_rol(self.ayuda, "tenue")
         self.cuerpo.addWidget(self.ayuda)
         botones = QHBoxLayout()
-        self.b_aplicar = QPushButton("Aplicar a la selección")
-        self.b_aplicar.setObjectName("boton_primario")
-        self.b_quitar = QPushButton("Quitar aspecto")
+        botones.setContentsMargins(8, 0, 8, 0)
+        botones.addStretch(1)
+        self.b_aplicar = QPushButton("Aplicar a la selección", objectName="boton_primario")
         botones.addWidget(self.b_aplicar)
-        botones.addWidget(self.b_quitar)
-        self.cuerpo.addLayout(botones)
+        self.layout().addLayout(botones)
         self.b_aplicar.clicked.connect(self.aplicar.emit)
-        self.b_quitar.clicked.connect(self.quitar.emit)
+        self.aspectos.quitar_color.clicked.connect(self.quitar.emit)
         self.aspectos.cambiado.connect(self.cambiado.emit)
-        self.radios.cambiado.connect(self._modo)
         self.sincronizar()
-        self._modo(self.modo())
-
-    def modo(self):
-        return "caras" if self.radios.r_caras.isChecked() else "cuerpos"
-
-    def _modo(self, modo):
-        self.ayuda.setText("Elegí un aspecto y hacé clic en " + ("una cara" if modo == "caras" else "un cuerpo")
-                           + " para aplicarlo.")
-        self.modo_cambiado.emit(modo)
 
     def elegido(self):
         """Nombre del aspecto elegido (de la biblioteca o de «En este diseño») o None."""
@@ -1923,11 +1919,17 @@ class VentanaRender(QMainWindow):
         self.panel_escena = PanelEscena()
         self.panel_escena.escena_cambiada.connect(self.set_escena)
         self.panel_escena.cerrado.connect(lambda: self._panel_cerrado(self.panel_escena))
-        self.panel_aspecto = PanelAspecto(doc)
+        prefs = getattr(parent, "prefs", None)
+        experto = prefs is not None and prefs.q.value("interfaz/modo") == "experto"
+        self.panel_aspecto = PanelAspecto(doc, experto=experto and prefs.q.value("aspecto/mas_opciones", True, type=bool))
+        if experto:
+            self.panel_aspecto.aspectos.opciones.plegada.connect(
+                lambda abierta: prefs.q.setValue("aspecto/mas_opciones", abierta))
         self.panel_aspecto.aplicar.connect(self._aplicar_a_la_seleccion)
         self.panel_aspecto.quitar.connect(self._quitar_de_la_seleccion)
         self.panel_aspecto.cambiado.connect(self._vista)
-        self.panel_aspecto.modo_cambiado.connect(self._modo_aspecto)
+        self.panel_aspecto.aspectos.elegir_usos.connect(self._elegir_usos_aspecto)
+        self._gestos_aspecto = None
         self.panel_aspecto.cerrado.connect(lambda: self._panel_cerrado(self.panel_aspecto))
         for p in (self.panel_escena, self.panel_aspecto):
             p.hide()
@@ -2005,29 +2007,33 @@ class VentanaRender(QMainWindow):
         cid = hit.get("cuerpo")
         cara = (cid, hit["ref"], hit.get("dibujo") or []) if hit.get("tipo") == "cara" else None
         elegido = self.panel_aspecto.aspectos.elegido if not self.panel_aspecto.isHidden() else None
-        if elegido is not None:
+        mods = QApplication.keyboardModifiers()
+        if elegido is not None and not mods & Qt.ControlModifier:
             if cara:
                 self.aplicar_aspecto(elegido, caras=[cara[:2]])
             else:
                 self.aplicar_aspecto(elegido, [cid])
                 self.seleccionar([cid])
             return
-        sumar = bool(QApplication.keyboardModifiers() & (Qt.ControlModifier | Qt.ShiftModifier))
+        sumar = bool(mods & Qt.ControlModifier)
         if cara:
             ya = any(x[:2] == cara[:2] for x in self.caras_elegidas)
             self.caras_elegidas = ([x for x in self.caras_elegidas if x[:2] != cara[:2]] + ([] if ya else [cara])
                                    if sumar else [cara])
-            self.seleccion = []
+            if not sumar:
+                self.seleccion = []
             self._resaltar()
             self.indicar(f"{len(self.caras_elegidas)} cara(s) elegida(s).")
         elif sumar:
-            self.seleccionar([c for c in self.seleccion if c != cid] + ([] if cid in self.seleccion else [cid]))
+            self.seleccionar([c for c in self.seleccion if c != cid] + ([] if cid in self.seleccion else [cid]),
+                             conservar_caras=True)
         else:
             self.seleccionar([cid])
 
-    def seleccionar(self, ids):
+    def seleccionar(self, ids, conservar_caras=False):
         self.seleccion = [c for c in ids if c in self.lienzo.objetos]
-        self.caras_elegidas = []
+        if not conservar_caras:
+            self.caras_elegidas = []
         self._resaltar()
         if self.seleccion:
             nombres = ", ".join(self.lienzo.objetos[c]["nombre"] for c in self.seleccion)
@@ -2035,16 +2041,62 @@ class VentanaRender(QMainWindow):
 
     def _resaltar(self):
         _resaltar_cuerpos(self.lienzo, self.seleccion, [p for _c, _r, prims in self.caras_elegidas for p in prims])
+        w = self.panel_aspecto.aspectos
+        actuales = []
+        cuerpos, caras = self._objetivos()
+        for cid, ref in [*((c, None) for c in cuerpos), *caras]:
+            if cid in self.doc.estado_final.cuerpos:
+                actuales.append(self._muestrear_aspecto(cid, ref))
+        w.mostrar_actuales(actuales)
+        propio = bool(self.caras_elegidas) or any(
+            (p := self.doc.propiedades.get(cid, {})).get("apariencia") is not None or bool(ad.caras_propias(p))
+            for cid in self.seleccion)
+        w.quitar_color.setEnabled(propio)
 
-    def _modo_aspecto(self, _modo=None):
-        """Cambió «Aplicar a» (o se abrió o cerró el panel): el lienzo elige cuerpos o caras y se suelta lo elegido."""
-        caras = not self.panel_aspecto.isHidden() and self.panel_aspecto.modo() == "caras"
-        self.lienzo.set_resalte_contorno(not self.panel_aspecto.isHidden())      # el relleno azul taparía el color
-        filtro = {"cara"} if caras else {"cuerpo"}
+    def _muestrear_aspecto(self, cid, ref, _malla=None):
+        cuerpo = self.doc.estado_final.cuerpos[cid]
+        base = self.lienzo.objetos.get(cid, {}).get("color")
+        if ref is not None:
+            ref = ad.ref_cara_propia(self.doc, cid, ref)
+        a, _origen = muestrear_aspecto(self.doc, cuerpo, ref, base)
+        return self.panel_aspecto.aspectos.entrada(a.get("id")) or a
+
+    def _soltar_aspecto(self, hit, aspecto):
+        cid = hit["ref"]["cuerpo"]
+        if hit["tipo"] == "cara":
+            self.aplicar_aspecto(aspecto, caras=[(cid, hit["ref"])])
+        else:
+            self.aplicar_aspecto(aspecto, [cid])
+
+    def _elegir_usos_aspecto(self, aid):
+        cuerpos, caras = ad.usos_seleccionables(self.doc, aid)
+        estado = self.doc.estado_final
+        self.caras_elegidas = [(cid, ref, hit_desde_ref(ref, estado)["dibujo"])
+                               for cid, ref in caras if cid in self.lienzo.objetos]
+        self.seleccionar(cuerpos, conservar_caras=True)
+
+    def _modo_aspecto(self):
+        """Con Aspecto abierto el lienzo elige cuerpos y caras juntos, como en Diseño."""
+        abierto = not self.panel_aspecto.isHidden()
+        if abierto and self._gestos_aspecto is None:
+            p = self.panel_aspecto
+            self._gestos_aspecto = GestosAspecto(p, p.aspectos, [self.lienzo], self._muestrear_aspecto,
+                                               self._soltar_aspecto, lambda texto, _tipo: self.indicar(texto),
+                                               lambda mensaje="": self.indicar(mensaje))
+        elif not abierto:
+            self._cerrar_gestos_aspecto()
+        self.lienzo.set_resalte_contorno(abierto)      # el relleno azul taparía el color
+        filtro = {"cuerpo", "cara"} if abierto else {"cuerpo"}
         if self.lienzo.filtro != filtro:
             self.lienzo.set_filtro(filtro)
             self.seleccion, self.caras_elegidas = [], []
             self._resaltar()
+
+    def _cerrar_gestos_aspecto(self):
+        if self._gestos_aspecto is not None:
+            self._gestos_aspecto.cerrar()
+            self._gestos_aspecto.deleteLater()
+            self._gestos_aspecto = None
 
     def _aplicar_a_la_seleccion(self):
         elegido = self.panel_aspecto.aspectos.elegido
@@ -2057,10 +2109,8 @@ class VentanaRender(QMainWindow):
         self.quitar_aspecto(*self._objetivos())
 
     def _objetivos(self):
-        """(ids de cuerpos, [(id de cuerpo, referencia de cara)]) elegidos en el lienzo según «Aplicar a»."""
-        if self.panel_aspecto.modo() == "caras":
-            return [], [x[:2] for x in self.caras_elegidas]
-        return list(self.seleccion), []
+        """(ids de cuerpos, [(id de cuerpo, referencia de cara)]) de la selección mixta del lienzo."""
+        return list(self.seleccion), [x[:2] for x in self.caras_elegidas]
 
     def _escribir_aspectos(self, elegido=None, cuerpos=(), caras=()):
         """Escribe en el documento, en UN paso de deshacer y con las mismas funciones que las herramientas
@@ -2087,8 +2137,7 @@ class VentanaRender(QMainWindow):
         existentes = self.doc.estado_final.cuerpos
         ids, caras = [c for c in ids if c in existentes], [(c, r) for c, r in caras if c in existentes]
         if not ids and not caras:
-            self.indicar("Elegí una cara en el lienzo." if self.panel_aspecto.modo() == "caras"
-                         else "Elegí un cuerpo en el lienzo.")
+            self.indicar("Elegí los cuerpos o las caras en el lienzo.")
             return False
         if isinstance(aspecto, str):
             nombre, aspecto = aspecto, self.panel_aspecto.por_nombre(aspecto)
@@ -2101,8 +2150,9 @@ class VentanaRender(QMainWindow):
             self.indicar(str(e))
             return False
         self.actualizar()
-        self.indicar(f"Aspecto «{aspecto['nombre']}» aplicado a "
-                     + (f"{len(ids)} cuerpo(s)." if ids else f"{len(caras)} cara(s)."))
+        destinos = [f"{len(ids)} cuerpo(s)"] if ids else []
+        destinos += [f"{len(caras)} cara(s)"] if caras else []
+        self.indicar(f"Aspecto «{aspecto['nombre']}» aplicado a {' y '.join(destinos)}.")
         self.cambiado.emit()
         return True
 
@@ -2135,6 +2185,7 @@ class VentanaRender(QMainWindow):
         self._modo_aspecto()
 
     def closeEvent(self, e):
+        self._cerrar_gestos_aspecto()
         self._confirmar_aspectos()
         super().closeEvent(e)
 

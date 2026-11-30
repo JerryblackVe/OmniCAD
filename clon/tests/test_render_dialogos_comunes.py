@@ -69,9 +69,9 @@ def test_los_paneles_flotantes_de_render_usan_la_cabecera_movible_y_el_ancho_com
     from omnicad.ui import render as ur
     from omnicad.ui.formulario import ANCHOS
     from omnicad.ui.superposiciones import CabeceraMovible
-    for panel in (ur.PanelEscena(), ur.PanelAspecto(crear_documento_ejemplo())):
+    for panel, ancho in ((ur.PanelEscena(), "normal"), (ur.PanelAspecto(crear_documento_ejemplo()), "ancho")):
         cab = panel.findChild(CabeceraMovible)
-        assert cab is not None and panel.width() == ANCHOS["normal"] and panel.posicion_usuario is None
+        assert cab is not None and panel.width() == ANCHOS[ancho] and panel.posicion_usuario is None
         titulo = cab.findChild(QLabel, "titulo_comando")
         assert titulo.text() == titulo.text().upper() and titulo.text()
         cruz = next(b for b in cab.findChildren(QToolButton) if b.text() == "✕")
@@ -131,7 +131,7 @@ def _pie_a_la_vista(widget, desplazador):
 def test_los_paneles_escena_y_aspecto_entran_en_el_lienzo_y_se_desplazan_si_no_caben(qapp, alto):
     """UI-1: el cuerpo tiene barra; la cabecera (con ✕) y el pie siempre se alcanzan, en cualquier alto de la ventana."""
     v = _ventana_render(qapp, alto)
-    for mostrar, panel, ultimo in (("mostrar_escena", "panel_escena", "oclusion"), ("mostrar_aspecto", "panel_aspecto", "b_quitar")):
+    for mostrar, panel in (("mostrar_escena", "panel_escena"), ("mostrar_aspecto", "panel_aspecto")):
         getattr(v, mostrar)()
         qapp.processEvents()
         p = getattr(v, panel)
@@ -139,8 +139,22 @@ def test_los_paneles_escena_y_aspecto_entran_en_el_lienzo_y_se_desplazan_si_no_c
         barra = p.desplazador.verticalScrollBar()
         # B-327: a 900 de alto el panel entra; con DejaVu (Linux) el de aspecto necesita hasta 14 px más, y se desplaza
         assert (barra.maximum() <= 16) if alto == 900 else barra.maximum() > 0, (panel, barra.maximum())
-        barra.setValue(barra.maximum())
-        assert _pie_a_la_vista(getattr(p, ultimo), p.desplazador), (panel, ultimo)
+        if panel == "panel_aspecto":
+            assert not p.desplazador.isAncestorOf(p.b_aplicar) and p.rect().contains(p.b_aplicar.geometry())
+        else:
+            barra.setValue(barra.maximum())
+            assert _pie_a_la_vista(p.oclusion, p.desplazador)
+    v.close()
+
+
+def test_aspecto_muestra_plegables_y_aplicar_sin_scroll_a_100(qapp):
+    v = _ventana_render(qapp, 1000)
+    v.mostrar_aspecto()
+    qapp.processEvents()
+    p, w = v.panel_aspecto, v.panel_aspecto.aspectos
+    assert p.desplazador.verticalScrollBar().maximum() == 0
+    for control in (w.recientes_seccion, w.modelo):
+        assert _pie_a_la_vista(control, p.desplazador)
     v.close()
 
 

@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Aspecto en el espacio RENDERIZAR: el mismo panel y la misma biblioteca que en Diseño, todo lo que se aplica pasa por
-`timeline/aspectos_doc.py` (un paso de deshacer, entra en «En este diseño»), «Aplicar a: Caras» y la vista previa de lo
-que se edita sin escribirlo."""
+"""Aspecto en RENDERIZAR: la misma tarjeta y biblioteca que en Diseño, selección mixta y todo lo aplicado por
+`timeline/aspectos_doc.py` (un paso de deshacer, entra en «En este diseño»), con vista previa antes de escribir."""
 import os
 import sys
 
@@ -128,25 +127,31 @@ def test_aplicar_a_caras_se_ve_en_el_lienzo_y_se_puede_quitar(vr):
     assert "caras" not in doc.propiedades.get(cid, {}) and len([m for m in v.lienzo._mallas if m["id"] == cid]) == 1
 
 
-def test_elegir_una_cara_con_el_panel_en_modo_caras(vr):
+def test_elegir_caras_y_cuerpos_con_la_tarjeta_unificada(vr, monkeypatch):
     v, s, cid = vr
     v.mostrar_aspecto()
-    assert v.lienzo.filtro == {"cuerpo"}
-    v.panel_aspecto.radios.r_caras.setChecked(True)
-    assert v.lienzo.filtro == {"cara"} and v.panel_aspecto.modo() == "caras"
+    assert v.lienzo.filtro == {"cuerpo", "cara"}
+    assert not hasattr(v.panel_aspecto, "radios") and not hasattr(v.panel_aspecto, "modo")
     ref = _cara_superior(s, cid)
     cara = ad.cara_de(s.doc.estado_final, ref)
     centro = geo.teselar(cara)[0].mean(axis=0)
-    hit = v.lienzo.elegir_entidad(v.lienzo.proyectar(centro).toPoint())
+    pos = v.lienzo.proyectar(centro).toPoint()
+    hit = v.lienzo.elegir_entidad(pos)
     assert hit["tipo"] == "cara" and hit["cuerpo"] == cid and ad.cara_de(s.doc.estado_final, hit["ref"]).IsSame(cara)
     v._clic_cuerpo(hit)                                                         # sin aspecto elegido: la elige
     assert [x[:2] for x in v.caras_elegidas] == [(cid, hit["ref"])]
     v._clic_cuerpo(hit)
     assert [x[:2] for x in v.caras_elegidas] == [(cid, hit["ref"])]            # sin Ctrl no la alterna
+    monkeypatch.setattr(QApplication, "keyboardModifiers", staticmethod(lambda: Qt.ControlModifier | Qt.ShiftModifier))
+    cuerpo = v.lienzo.elegir_entidad(pos)
+    assert cuerpo["tipo"] == "cuerpo"
+    v._clic_cuerpo(cuerpo)                                                    # Ctrl+Mayús suma el cuerpo a la cara
+    assert v._objetivos() == ([cid], [(cid, hit["ref"])])
     v.panel_aspecto._seleccionar(ROJO)
     assert v.panel_aspecto.elegido() == ROJO
     v.panel_aspecto.b_aplicar.click()                                           # «Aplicar a la selección»
-    assert len(s.doc.propiedades[cid]["caras"]) == 1
+    cuerpos, caras = ad.usos(s.doc, "asp1")
+    assert cuerpos == [cid] and [r for c, r in caras if c == cid] == [hit["ref"]]
     v.panel_aspecto.cerrar()
     assert v.lienzo.filtro == {"cuerpo"}
     v.seleccionar([cid])
@@ -198,14 +203,36 @@ def test_nuevo_en_el_panel_se_escribe_con_su_id_al_aplicar(vr):
     assert v.panel_aspecto.aspectos.elegido["id"] == "asp2" and v.panel_aspecto.aspectos.diseno == lista
 
 
-def test_el_panel_usa_la_misma_biblioteca_que_diseno(vr):
+def test_el_panel_usa_la_misma_tarjeta_y_biblioteca_que_diseno(vr):
     from omnicad.ui.aspectos_ui import PanelAspectos
     v, _s, _cid = vr
     w = v.panel_aspecto.aspectos
-    assert type(w) is PanelAspectos and w.pestanas.count() == 3
-    hojas = sum(w.arbol.topLevelItem(i).childCount() for i in range(w.arbol.topLevelItemCount()))
-    assert hojas == len(asp.BIBLIOTECA) > 45
-    assert w.arbol.topLevelItemCount() == len(asp.categorias_con_aspectos(asp.BIBLIOTECA))
+    assert type(w) is PanelAspectos and w.pestanas.count() == 6
+    assert w.grilla.count() == len(asp.BIBLIOTECA) > 45
+    assert not hasattr(w, "arbol") and not hasattr(w, "renderizar") and not hasattr(w, "tiempo_real")
+    assert not w.previa.pixmap().isNull() and w.hex.text().startswith("#")
+    assert not w.gotero.icon().isNull() and w.gotero.text() == ""
+    assert not w.recientes_seccion.isHidden() and not w.modelo.isHidden()
+
+
+def test_gotero_de_render_copia_una_cara_y_se_limpia_al_cerrar(vr):
+    v, s, cid = vr
+    ref = _cara_superior(s, cid)
+    assert v.aplicar_aspecto(ROJO, caras=[(cid, ref)])
+    v.show()
+    v.mostrar_aspecto()
+    QTest.qWait(10)
+    w = v.panel_aspecto.aspectos
+    centro = geo.teselar(ad.cara_de(s.doc.estado_final, ref))[0].mean(axis=0)
+    pos = v.lienzo.proyectar(centro).toPoint()
+    cursor = QApplication.overrideCursor()
+    QTest.mouseClick(w.gotero, Qt.LeftButton)
+    QTest.mouseClick(v.lienzo, Qt.LeftButton, pos=pos)
+    assert w.elegido["nombre"] == ROJO and not w.gotero.isChecked()
+    assert v._objetivos() == ([], [])
+    w.gotero.click()
+    v.panel_aspecto.cerrar()
+    assert not w.gotero.isChecked() and QApplication.overrideCursor() == cursor
 
 
 def test_propiedades_con_es_una_vista_previa_que_no_toca_el_documento(vr):

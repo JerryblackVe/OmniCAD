@@ -35,11 +35,12 @@ def _rgb_de(texto):
         raise ErrorComando("El color tiene que tener el formato #rrggbb.") from e
 
 
-class _GestosAspecto(QObject):
-    def __init__(self, panel, muestras):
+class GestosAspecto(QObject):
+    def __init__(self, panel, muestras, visores, muestrear, soltar, indicar, marcar_destino):
         super().__init__(panel)
         self.panel, self.muestras = panel, muestras
-        self.visores = [(v, v.acceptDrops()) for v in panel.ctx.ventana.area.visores]
+        self.muestrear, self.soltar, self.indicar, self._marcar_destino = muestrear, soltar, indicar, marcar_destino
+        self.visores = [(v, v.acceptDrops()) for v in visores]
         self.cubiertas = []
         for visor, _ in self.visores:
             visor.setAcceptDrops(True)
@@ -48,6 +49,7 @@ class _GestosAspecto(QObject):
 
     def cerrar(self):
         self.muestras.gotero.setChecked(False)
+        self.muestras.gotero.toggled.disconnect(self._activar_gotero)
         for visor, recibia in self.visores:
             visor.removeEventFilter(self)
             visor.setAcceptDrops(recibia)
@@ -79,8 +81,7 @@ class _GestosAspecto(QObject):
             if QWidget.mouseGrabber() is self.panel:
                 self.panel.releaseMouse()
             QApplication.restoreOverrideCursor()
-        self.panel._mostrar("Tocá una cara o un color de pantalla. Esc cancela." if activo else "",
-                            tipo="instruccion")
+        self.indicar("Tocá una cara o un color de pantalla. Esc cancela." if activo else "", "instruccion")
 
     def _tomar_muestra(self, e):
         pos = e.globalPosition()
@@ -96,7 +97,7 @@ class _GestosAspecto(QObject):
                     malla = next((m for m in visor._mallas if m["id"] == cid), None)
                     ref = hit["ref"] if hit["tipo"] == "cara" else None
                     self._marcar_destino()
-                    self.muestras.elegir(self.panel.comando._muestrear(self.panel, cid, ref, malla))
+                    self.muestras.elegir(self.muestrear(cid, ref, malla))
                     return
                 break
         pantalla = QApplication.screenAt(punto)
@@ -109,19 +110,11 @@ class _GestosAspecto(QObject):
                 self.muestras.elegir(asp.normalizar({"nombre": "Color de pantalla",
                                                     "color": [color.redF(), color.greenF(), color.blueF()]}))
                 return
-        self.panel._mostrar("No se pudo leer ese píxel.", tipo="invalido")
-
-    def _marcar_destino(self, mensaje=""):
-        boton = self.panel.filas_sel["objetos"].boton
-        boton.setProperty("error_aspecto", bool(mensaje))
-        boton.style().unpolish(boton)
-        boton.style().polish(boton)
-        if mensaje:
-            self.panel._mostrar(mensaje, tipo="invalido")
+        self.indicar("No se pudo leer ese píxel.", "invalido")
 
     def eventFilter(self, visor, e):
         tipo = e.type()
-        panel, muestras = self.panel, self.muestras
+        muestras = self.muestras
         if muestras.gotero.isChecked():
             if tipo == QEvent.ApplicationStateChange and QApplication.applicationState() != Qt.ApplicationActive:
                 muestras.gotero.setChecked(False)
@@ -147,14 +140,7 @@ class _GestosAspecto(QObject):
                 e.ignore()
                 return True
             self._marcar_destino()
-            cid = hit["ref"]["cuerpo"]
-            ref = ad.ref_cara_propia(panel.ctx.doc, cid, hit["ref"]) if hit["tipo"] == "cara" else None
-            clave = "objetos"
-            seleccion = panel.valores.get(clave) or []
-            resto = [h for h in seleccion if h["ref"] != hit["ref"]]
-            if len(resto) != len(seleccion):
-                panel.set_valor(clave, resto)
-            panel.comando._anotar(panel, [(copy.deepcopy(muestras.arrastrado), cid, ref)])
+            self.soltar(hit, muestras.arrastrado)
         e.acceptProposedAction()
         return True
 
@@ -190,7 +176,7 @@ class Aspecto(Comando):
     def _panel(self, panel):
         ajustes = panel.ctx.ventana.prefs.q if panel.ctx.ventana is not None else None
         experto = ajustes is not None and ajustes.value("interfaz/modo") == "experto"
-        w = PanelAspectos(ad.lista(panel.ctx.doc), visor=True,
+        w = PanelAspectos(ad.lista(panel.ctx.doc),
                           experto=experto and ajustes.value("aspecto/mas_opciones", True, type=bool))
         if experto:
             w.opciones.plegada.connect(lambda abierta: ajustes.setValue("aspecto/mas_opciones", abierta))
@@ -265,30 +251,35 @@ class Aspecto(Comando):
             self._anotar(panel, [(None, cid, ref) for cid, ref in [*((c, None) for c in cuerpos), *caras]])
 
     def _previa(self, v, doc):
-        previa = {"cuerpos": {}, "caras": [], "opacidad": {}, "opacidad_caras": {}}
+        previa = {"cuerpos": {}, "opacidad": {}, "opacidad_caras": {}, "acabados": {}, "acabados_caras": {}}
         sin_apariencia, quitar_caras = set(), set()
         caras_rgb = {}
 
         def pintar(a, cuerpos, caras):
+            acabado = asp.acabado_de(a)
             for cid in cuerpos:
                 previa["cuerpos"][cid] = a["color"]
-                previa["opacidad"][cid] = 1 - a.get("transparencia", 0)
+                previa["opacidad"][cid] = 1 - acabado["transparencia"]
+                previa["acabados"][cid] = acabado
                 sin_apariencia.discard(cid)
             for cid, r in caras:
                 k = (cid, _clave_ref(r))
                 caras_rgb[k] = (cid, r, a["color"])
-                previa["opacidad_caras"][k] = 1 - a.get("transparencia", 0)
+                previa["opacidad_caras"][k] = 1 - acabado["transparencia"]
+                previa["acabados_caras"][k] = acabado
 
         def quitar(cuerpos, caras):
             for cid in cuerpos:
                 previa["cuerpos"].pop(cid, None)
                 previa["opacidad"].pop(cid, None)
+                previa["acabados"].pop(cid, None)
                 sin_apariencia.add(cid)
             for cid, ref in caras:
                 k = (cid, _clave_ref(ref))
                 quitar_caras.add(k)
                 caras_rgb.pop(k, None)
                 previa["opacidad_caras"].pop(k, None)
+                previa["acabados_caras"].pop(k, None)
 
         def quitar_caras_de(cuerpos):
             if cuerpos:
@@ -325,8 +316,33 @@ class Aspecto(Comando):
     def preparar_panel(self, panel):
         panel.visor.set_resalte_contorno(True)       # lo elegido se marca con el contorno: el color real se ve entero
         self._panel_comando = panel
-        self._gestos = _GestosAspecto(panel, self._widget_panel) if panel.ctx.ventana is not None else None
+        self._gestos = None
+        if panel.ctx.ventana is not None:
+            self._gestos = GestosAspecto(
+                panel, self._widget_panel, panel.ctx.ventana.area.visores,
+                lambda cid, ref, malla: self._muestrear(panel, cid, ref, malla),
+                lambda hit, aspecto: self._soltar(panel, hit, aspecto),
+                lambda texto, tipo: panel._mostrar(texto, tipo=tipo),
+                lambda mensaje="": self._marcar_destino(panel, mensaje))
         self._actualizar_muestra(panel)
+
+    def _soltar(self, panel, hit, aspecto):
+        cid = hit["ref"]["cuerpo"]
+        ref = ad.ref_cara_propia(panel.ctx.doc, cid, hit["ref"]) if hit["tipo"] == "cara" else None
+        seleccion = panel.valores.get("objetos") or []
+        resto = [h for h in seleccion if h["ref"] != hit["ref"]]
+        if len(resto) != len(seleccion):
+            panel.set_valor("objetos", resto)
+        self._anotar(panel, [(copy.deepcopy(aspecto), cid, ref)])
+
+    @staticmethod
+    def _marcar_destino(panel, mensaje):
+        boton = panel.filas_sel["objetos"].boton
+        boton.setProperty("error_aspecto", bool(mensaje))
+        boton.style().unpolish(boton)
+        boton.style().polish(boton)
+        if mensaje:
+            panel._mostrar(mensaje, tipo="invalido")
 
     def al_cambiar(self, panel, clave):
         if clave in ("objetos", "pintadas", "diseno"):
