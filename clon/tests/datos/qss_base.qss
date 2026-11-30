@@ -91,10 +91,17 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #seleccion_cmd { text-align: left; padding: 3px 8px; border: 1px solid #36424f; background: #202934; }
 #seleccion_cmd[activa="true"] { border: 1px solid #ff7d0a; background: #3b2c20; color: #5aa9ff; }
 #seleccion_cmd[lleno="true"] { color: #e8ecf1; }
+#seleccion_cmd[error_aspecto="true"] { border-color: #ff8a80; }
+#muestras_aspecto::item { border: 2px solid transparent; border-radius: 6px; }
+#muestras_aspecto::item:selected { background: transparent; border-color: #ff7d0a; }
+#chips_aspecto::tab { background: #202934; border: 1px solid #36424f; border-radius: 4px; padding: 4px 6px; margin-right: 4px; }
+#chips_aspecto::tab:hover { background: #28323e; }
+#chips_aspecto::tab:selected { background: #40301f; border-color: #ff7d0a; color: #ffffff; }
 #referencia_cmd { border: 1px solid #ff7d0a; background: #3b2c20; }
 #paleta_boceto QScrollArea, #paleta_boceto QScrollArea > QWidget > QWidget { background: transparent; }
 QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #panel_comando QLineEdit, #panel_comando QComboBox, #panel_comando QSpinBox { padding: 2px 4px; }
+#panel_comando QLineEdit[error_aspecto="true"] { border-color: #ff8a80; background: #5c2a2d; }
 #panel_comando QScrollArea, #panel_comando QScrollArea > QWidget > QWidget { background: transparent; }
 #panel_flotante QScrollArea, #panel_flotante QScrollArea > QWidget > QWidget { background: transparent; }
 #mensaje_comando { color: #ff8a80; }

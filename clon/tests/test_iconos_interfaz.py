@@ -62,10 +62,11 @@ def test_con_iconos_recorre_submenus_y_respeta_atajos_y_acciones(app_qt):
 def test_menu_aplica_iconos_a_mas_del_80_por_ciento_de_sus_textos(app_qt, monkeypatch, tipo):
     arbol = QTreeWidget()
     arbol.arbol = arbol
+    arbol.claves_seleccionadas = lambda: []   # el Navegador real lo expone (acciones_navegador.elementos)
     estado = SimpleNamespace(cuerpos={"cuerpo": None}, componentes={},
                              bocetos={"boceto": SimpleNamespace(perfiles=[])})
     # ASM-9: menu_raiz consulta el componente activo; el Documento real siempre expone este método.
-    ventana = SimpleNamespace(navegador=arbol, doc=SimpleNamespace(estado_final=estado, operaciones=[],
+    ventana = SimpleNamespace(navegador=arbol, doc=SimpleNamespace(estado_final=estado, operaciones=[], propiedades={},
                                                                    componente_activo=lambda: ""),
                               modo_boceto=SimpleNamespace(activo=False), ocultos=set(),
                               acciones={clave: QAction(arbol) for clave in ("configurar", "nuevo_dibujo", "grupo_rigido")})
