@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Aspectos (MODIFICAR › Aspecto de Fusion): biblioteca, Mis aspectos, favoritos, «En este diseño», asignación a
 cuerpos y a CARAS, y las herramientas set_appearance / edit_appearance / manage_appearance / list_appearances."""
+from copy import deepcopy
 import json
 
 import numpy as np
@@ -174,7 +175,6 @@ def test_set_appearance_con_la_biblioteca_crea_el_aspecto_del_diseno_y_lo_reusa(
     r = _ok(s, "set_appearance", bodies=["op2.c1"], appearance="asp1", color="#112233")   # por id y con otro color
     assert r["appearance_id"] == "asp2" and ad.buscar(s.doc, "asp2")["nombre"] == "Hormigón - Liso (1)"
     _falla(s, "set_appearance", "NOT_FOUND", bodies=["op1.c1"], appearance="Plutonio")
-    _falla(s, "set_appearance", "INVALID_ARGUMENTS", bodies=["op1.c1"], faces=">Z")
 
 
 def test_set_appearance_en_caras_pinta_la_cara_y_no_el_cuerpo():
@@ -197,22 +197,75 @@ def test_set_appearance_en_caras_pinta_la_cara_y_no_el_cuerpo():
     assert r["cleared"] and "caras" not in s.doc.propiedades.get("op1.c1", {})
 
 
-def test_pintar_el_cuerpo_lo_deja_entero_y_clear_false_conserva_las_caras_con_aviso():
-    """H-73 (Gerardo, 2026-11-05): pintar un cuerpo lo pinta ENTERO, también las caras que tenían color propio.
-    clear_face_overrides=false las conserva y avisa cuántas tapan al cuerpo."""
+def test_pintar_el_cuerpo_conserva_las_caras_salvo_clear_true():
+    """P-212 conserva las caras por defecto; la opción explícita anterior sigue disponible."""
     s = _escena()
     _ok(s, "set_appearance", faces=">Z", body="op1.c1", color="#000000")
-    r = _ok(s, "set_appearance", bodies=["op1.c1"], color="#ffffff")
+    r = _ok(s, "set_appearance", bodies=["op1.c1"], color="#ffffff", clear_face_overrides=True)
     assert r["face_overrides_removed"] == 1 and "caras" not in s.doc.propiedades["op1.c1"]
     assert ad.caras_con_aspecto(s.doc, s.doc.estado_final) == []
     _ok(s, "undo")                                                              # quitar las caras es parte del mismo paso
     assert len(s.doc.propiedades["op1.c1"]["caras"]) == 1
-    r = api.llamar(s, "set_appearance", {"bodies": ["op1.c1"], "appearance": "Granito - Gris",
-                                         "clear_face_overrides": False})
+    r = api.llamar(s, "set_appearance", {"bodies": ["op1.c1"], "appearance": "Granito - Gris"})
     assert r["ok"] and r["result"]["face_overrides_kept"] == 1 and "conservan su propio aspecto" in r["avisos"][0]
     assert len(s.doc.propiedades["op1.c1"]["caras"]) == 1                       # la cara negra sigue tapando al cuerpo
-    r = _ok(s, "set_appearance", bodies=["op1.c1"])                              # sin aspecto: todo vuelve al material
-    assert r["cleared"] and "op1.c1" not in s.doc.propiedades
+    r = _ok(s, "set_appearance", bodies=["op1.c1"])
+    assert r["cleared"] and s.doc.propiedad("op1.c1", "apariencia") is None
+    assert len(s.doc.propiedades["op1.c1"]["caras"]) == 1
+
+
+def test_p212_asigna_y_quita_seleccion_mixta_en_un_paso():
+    s = _escena()
+    cid = "op1.c1"
+    _ok(s, "set_material", bodies=[cid], material="ABS")
+    _ok(s, "set_appearance", body=cid, faces="<Z", color="#ff0000")
+    destino = {"bodies": [cid], "body": cid, "faces": ">Z"}
+    r = _ok(s, "set_appearance", **destino, appearance="Granito - Gris")
+    assert r["faces"] == 1 and r["face_overrides_kept"] == 1
+    guardado = deepcopy(s.doc.a_dict())
+    _falla(s, "clear_appearance", "BODY_NOT_FOUND", bodies=["mal"], body=cid, faces=">Z")
+    assert s.doc.a_dict() == guardado
+    assert _ok(s, "clear_appearance", **destino) == {"bodies": [cid], "faces": 1}
+    assert _ok(s, "pick_appearance", body=cid, face=">Z")["source"] == "material"
+    assert _ok(s, "pick_appearance", body=cid, face="<Z")["appearance"]["color"] == "#ff0000"
+    assert ad.buscar(s.doc, "asp1")["nombre"] == "Granito - Gris"
+    _ok(s, "undo")
+    assert s.doc.a_dict() == guardado
+    r = _ok(s, "set_appearance", **destino, color="#ffffff", clear_face_overrides=True)
+    assert r["face_overrides_removed"] == 1
+    assert len(ad.caras_con_aspecto(s.doc, s.doc.estado_final)) == 1
+
+
+def test_p212_quita_una_cara_pintada_con_referencia_anterior():
+    s = _escena()
+    cid = "op1.c1"
+    _ok(s, "set_appearance", body=cid, faces=">Z", color="#ff0000")
+    cara, = s.doc.propiedades[cid]["caras"]
+    antigua = {k: v for k, v in cara["ref"].items() if k not in ("indice", "de")}
+    assert antigua != cara["ref"]
+    s.doc.set_propiedades({cid: {"caras": [dict(cara, ref=antigua)]}})
+    _ok(s, "clear_appearance", body=cid, faces=">Z")
+    assert not ad.caras_con_aspecto(s.doc, s.doc.estado_final)
+
+
+def test_p212_mcp_pinta_y_cli_quita_la_mezcla(tmp_path, capsys):
+    import asyncio
+    from omnicad.cli import main
+    from omnicad.servidor_mcp.servidor import crear_servidor
+
+    s = _escena()
+    cid = "op1.c1"
+    mezcla = {"bodies": [cid], "body": cid, "faces": ">Z"}
+    servidor = crear_servidor(sesion=s, herramientas=["set_appearance", "clear_appearance"])
+    try:
+        r = asyncio.run(servidor.call_tool("set_appearance", dict(mezcla, color="#0000ff")))
+        assert not r.is_error and json.loads(r.content[0].text)["result"]["faces"] == 1
+    finally:
+        servidor.cerrar()
+    ruta = tmp_path / "mixto.omnicad"
+    proyecto.guardar(s.doc, ruta)
+    assert main(["call", "clear_appearance", "--doc", str(ruta), "--json", "--args", json.dumps(mezcla)]) == 0
+    assert json.loads(capsys.readouterr().out)["result"] == {"bodies": [cid], "faces": 1}
 
 
 def test_quitar_saca_el_aspecto_del_cuerpo_y_de_la_cara_y_conserva_quitar_caras():

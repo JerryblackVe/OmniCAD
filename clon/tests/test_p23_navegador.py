@@ -323,7 +323,7 @@ def test_menu_cuerpo_en_orden_con_separadores_y_no_disponibles(v):
     assert [a.text().split("\t")[0] if not a.isSeparator() else "---" for a in m.actions()] == [
         "Desplazar al grupo", "---", "Nuevo grupo", "Crear conjunto de selección", "---", "Mover/copiar",
         "Crear componentes a partir de cuerpos", "Configurar", "Activar conjuntos de contactos", "Material físico…",
-        "Aspecto…", "Controles de mapa de textura", "Eliminar anulación de aspecto", "Propiedades", "---",
+        "Aspecto…", "Controles de mapa de textura", "Quitar color propio", "Propiedades", "---",
         "Guardar como malla", "---", "Copiar", "Cortar", "Suprimir", "Quitar", "Cambiar nombre", "---",
         "Control de detalles de visualización", "Mostrar/ocultar", "Mostrar todo", "Control de opacidad",
         "Seleccionable/no seleccionable", "Aislar", "Desaislar", "---", "Buscar en la ventana",
@@ -367,7 +367,8 @@ def test_menu_abre_comando_con_cuerpos_correctos(v, raiz, texto, clave):
     etiqueta = texto + ("…" if not raiz and texto in ("Material físico", "Aspecto") else "")
     accion(menu_de(v, objetivo), etiqueta).trigger()
     assert v.panel.comando.CLAVE == clave
-    assert [h["ref"]["cuerpo"] for h in v.panel.valores["cuerpos"]] == (ids if raiz else [ids[1]])
+    campo = "objetos" if clave == "aspecto" else "cuerpos"
+    assert [h["ref"]["cuerpo"] for h in v.panel.valores[campo]] == (ids if raiz else [ids[1]])
 
 
 def test_crear_componente_desde_cuerpo_usa_seleccion_y_crea_operacion(v):
@@ -425,7 +426,7 @@ def test_quitar_anulacion_de_aspecto_reusa_api_y_admite_deshacer(v):
     s = api.Sesion(v.doc)
     assert api.llamar(s, "set_material", {"bodies": ids, "material": "Acero"})["ok"]
     assert api.llamar(s, "set_appearance", {"bodies": ids, "color": "#ff0000"})["ok"]
-    accion(menu_de(v, ids[0]), "Eliminar anulación de aspecto").trigger()
+    accion(menu_de(v, ids[0]), "Quitar color propio").trigger()
     assert v.doc.propiedad(ids[0], "apariencia") is None
     assert v.doc.propiedad(ids[0], "material") == "Acero"
     assert v.doc.propiedad(ids[1], "apariencia") == [1, 0, 0]

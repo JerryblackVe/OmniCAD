@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · P-212 (Parcial).** Verificados selección mixta, «Quitar color propio» y prioridad de la cara en Diseño; `clear_appearance` en MCP/CLI. Ruff limpio, 112 tests OK y cuatro capturas nuevas en Qt Windows. Falta cronometrar la tarea del novato (E7/E11).
 - **2026-11-29 · B-911.** Cinco archivos verdes en Windows: Extruir (≤45 caracteres), caza (sin firma B-516), asistente (25.546 tokens), tipografía (QSS global) y previa (tiempo de la gruesa). 239 passed, 1 xfailed; afectados directos 691 passed, 21 skipped; ruff limpio. B-873 actualizado.
 - **2026-11-29 · P-211 (2ª pasada, Parcial).** Tarjeta del boceto, «Varios» de 44 px, edición compartida y usuarios en UI/MCP/CLI. Ruff limpio; 648+67 tests OK, captura Qt Windows al 150 %, 25.556/25.575 tokens. Quedan novato, arrastre físico y transparencia real.
 - **2026-11-29 · P-211 (Parcial).** Gotero, muestras, opacidad, favoritos, filtro, arrastre y previa en Diseño; `pick_appearance` en MCP/CLI. Previa de 20 cajas: 0,624 → 0,175 ms sin dibujar. Ruff limpio, 598 tests OK. Falta validar con un novato y probar arrastre real.
@@ -458,6 +459,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-11-29] Usá una copia profunda de `doc.a_dict()` para comparar tras deshacer: la receta devuelta comparte propiedades mutables. · Evidencia: `test_p212_cinco_colores_mezclados_recolorea_y_deshace`.
 - [2026-11-29] Antes de recortar una descripción por el tope del asistente, comprobá si el caso medido carga su esquema o solo su nombre. · Evidencia: B-911, `get_worst_freezes` en el índice subió de 25.574 a 25.579 tokens sin cargar su esquema.
 - [2026-11-29] Al sumar nombres al catálogo, medí el peor caso del Asistente y recortá texto redundante antes de tocar el límite. · Evidencia: P-211, `test_asistente_alcance.py`; Hacer bajó de 25.583 a 25.556 con tope 25.575.
 - [2026-11-29] Para simular el arrastre en Qt sin advertencias, construí `QDragEnterEvent` con `QPointF`; el constructor con `QPoint` quedó obsoleto. · Evidencia: `test_p211_soltar_varias_muestras_usa_el_objetivo_bajo_el_cursor_y_un_deshacer`.

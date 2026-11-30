@@ -1507,11 +1507,10 @@ class VentanaPrincipal(QMainWindow):
     def _apariencias(self, estado):
         """Color de cada cuerpo según Aspecto o, si no tiene, según su Material físico (como Fusion)."""
         from ..nucleo.analisis import TABLA_MATERIALES
+        propiedades = self._previa_aspecto.get("propiedades", self.doc.propiedades)
         salida = {}
         for cid, c in estado.cuerpos.items():
-            props = propiedades_cuerpo(self.doc.propiedades, c)
-            if cid in self._previa_aspecto.get("sin_apariencia", ()):
-                props.pop("apariencia", None)
+            props = propiedades_cuerpo(propiedades, c)
             if props.get("apariencia"):
                 salida[cid] = tuple(props["apariencia"])
             elif props.get("material") in TABLA_MATERIALES:
@@ -1533,8 +1532,9 @@ class VentanaPrincipal(QMainWindow):
         base, opacidad = {}, {}
         familia_activa = familia(estado, comp_activo) if comp_activo else ()
         previa = self._previa_aspecto.get("opacidad", {})
+        propiedades = self._previa_aspecto.get("propiedades", self.doc.propiedades)
         for cid, c in estado.cuerpos.items():
-            props = propiedades_cuerpo(self.doc.propiedades, c)
+            props = propiedades_cuerpo(propiedades, c)
             local = props.get("opacidad", 1.0)
             if comp_activo and c.componente not in familia_activa:
                 local = min(local, 0.25)
@@ -1563,11 +1563,10 @@ class VentanaPrincipal(QMainWindow):
         del panel Aspecto) de los cuerpos visibles. La malla de cada una se guarda por (forma del cuerpo, referencia)."""
         from ..timeline import aspectos_doc
         previa = [p for p in self._previa_aspecto.get("caras", []) if p[0] in estado.cuerpos]
-        sin_caras = self._previa_aspecto.get("sin_caras", ())      # «Quitar el aspecto de sus caras» (H-73)
         reemplazadas = {(cid, _clave_cara(None, ref)[1]) for cid, ref, _rgb in previa}
         reemplazadas.update(self._previa_aspecto.get("quitar_caras", ()))
         propias = [p for p in aspectos_doc.caras_con_aspecto(self.doc, estado)
-                   if p[0] not in sin_caras and (not reemplazadas or (p[0], _clave_cara(None, p[1])[1]) not in reemplazadas)]
+                    if not reemplazadas or (p[0], _clave_cara(None, p[1])[1]) not in reemplazadas]
         salida, usadas = [], set()
         opacidades = {}
         guardadas = {(cid, _clave_cara(None, ref)[1]): c.get("acabado") or {}
@@ -2514,11 +2513,16 @@ class VentanaPrincipal(QMainWindow):
         if (hit is not None and self.panel is None and not self.modo_boceto.activo
                 and all(h["ref"] != hit["ref"] for h in self.seleccion)):
             self._seleccionar([hit])
-        return self.abrir_menu_radial(pos_global)
+        filas = []
+        if self.panel is not None and self.panel.comando.CLAVE == "aspecto":
+            panel = self.panel
+            if hit is not None or panel.valores.get("objetos"):
+                filas.append(("Quitar color propio", lambda: panel.comando.quitar_color(panel, hit)))
+        return self.abrir_menu_radial(pos_global, filas)
 
-    def abrir_menu_radial(self, pos_global):
+    def abrir_menu_radial(self, pos_global, filas=()):
         from .menu_radial import MenuRadial
-        contexto = [] if self.panel is not None else self._filas_origen(pos_global) + self._contexto_radial()
+        contexto = list(filas) if self.panel is not None else self._filas_origen(pos_global) + self._contexto_radial()
         menu = MenuRadial(self._items_radial(), contexto, self)
         menu.abrir(pos_global)
         self._menu_radial = menu
@@ -2681,8 +2685,8 @@ class VentanaPrincipal(QMainWindow):
             clase = {"mover": MoverCopiar, "aspecto": Aspecto, "material": MaterialFisico, "quitar": Quitar,
                      "suprimir": Suprimir}[accion]
             ids = list(estado.cuerpos) if clave == "__raiz__" else [clave]
-            self.ejecutar_comando(clase(), valores={"cuerpos" if accion != "suprimir" else "objetos":
-                                                     self._hits_cuerpos(ids, estado)})
+            self.ejecutar_comando(clase(), valores={"objetos" if accion in ("aspecto", "suprimir") else "cuerpos":
+                                                      self._hits_cuerpos(ids, estado)})
 
     def claves_navegador_de(self, op_id):
         """Claves del navegador de lo que crea el paso `op_id` (su boceto, plano, unión, componente o cuerpos); si

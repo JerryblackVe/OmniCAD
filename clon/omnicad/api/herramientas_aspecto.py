@@ -2,7 +2,7 @@
 """
 Herramientas de aspectos (MODIFICAR › Aspecto de Fusion): la biblioteca, «Mis aspectos», los favoritos, los aspectos del
 diseño («En este diseño») y su editor de materiales. `set_appearance` (herramientas_material.py) los asigna a cuerpos
-o a caras; el panel Aspecto de la ventana usa estas mismas herramientas.
+ y caras en la misma llamada; `clear_appearance` quita solo el aspecto propio de la selección.
 
 Cada aspecto se describe con:
   color «#rrggbb»; reflectance, roughness, metallic, transparency y varnish de 0 a 1; translucency {enabled, depth_mm,
@@ -112,24 +112,48 @@ def aspecto_por_nombre(doc, texto):
     return ad.buscar(doc, texto) or _buscar_fuera_del_diseno(texto)
 
 
-def muestrear_aspecto(doc, cuerpo, ref=None, color_base=None, *, ignorar_apariencia=False):
+def objetivos_aspecto(sesion, bodies, faces, body):
+    """Resuelve juntos los cuerpos y las caras; `body` solo acota el selector de caras."""
+    from .herramientas_material import _cuerpos
+    from .herramientas_modificar import _refs
+
+    cuerpos = _cuerpos(sesion, bodies) if bodies or faces is None else []
+    caras = []
+    if faces is not None:
+        refs, elegidos = _refs(sesion, faces, "cara", body)
+        caras = [(c.id, ad.ref_cara_propia(sesion.doc, c.id, ref))
+                 for (c, _), ref in zip(elegidos, refs, strict=True)]
+    return cuerpos, caras
+
+
+@herramienta("clear_appearance", "material", "Quita el aspecto propio sin borrar la muestra. Cada cara vuelve "
+             "al aspecto del cuerpo y cada cuerpo al aspecto por defecto.", modifica=True)
+def clear_appearance(sesion, bodies: list[str] | None = None, faces: str | list[str] | None = None,
+                     body: str | None = None):
+    """
+    bodies: ids o nombres de cuerpos; combina con faces.
+    faces: selector de caras o ids de find_faces.
+    body: cuerpo donde evaluar el selector de caras.
+    """
+    cuerpos, caras = objetivos_aspecto(sesion, bodies, faces, body)
+    ad.quitar(sesion.doc, cuerpos, caras)
+    return {"bodies": cuerpos, "faces": len(caras)}
+
+
+def muestrear_aspecto(doc, cuerpo, ref=None, color_base=None, *, sin_aspecto=()):
     """Aspecto efectivo y su origen: primero la cara, luego el cuerpo y por último el material."""
     from ..nucleo.analisis import TABLA_MATERIALES
 
-    props = propiedades_cuerpo(doc.propiedades, cuerpo)
+    propiedades = ad.sin_aspecto_propio(doc.propiedades, sin_aspecto)
+    props = propiedades_cuerpo(propiedades, cuerpo)
     if ref is not None:
-        propias = ad.caras_propias(props)
-        cara = next((p for r, p in propias if r == ref), None)
-        if cara is None and propias:
-            estado = doc.estado_final
-            forma = ad.cara_de(estado, ref)
-            if forma is not None:
-                cara = next((p for r, p in propias if (f := ad.cara_de(estado, r)) is not None and f.IsSame(forma)), None)
+        ref = ad.ref_cara_propia(doc, cuerpo.id, ref)
+        cara = next((p for r, p in ad.caras_propias(props) if r == ref), None)
         if cara is not None:
             return _aspecto_de_propiedades(doc, cara), "face"
-    if not ignorar_apariencia and props.get("apariencia") is not None:
+    if props.get("apariencia") is not None:
         origen = next((p for cid in (cuerpo.id, *getattr(cuerpo, "origen", ()))
-                       if "apariencia" in (p := doc.propiedades.get(cid, {}))), props)
+                       if "apariencia" in (p := propiedades.get(cid, {}))), props)
         return _aspecto_de_propiedades(doc, origen), "body"
     material = props.get("material")
     if material in TABLA_MATERIALES:

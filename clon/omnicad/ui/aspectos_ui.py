@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Panel ASPECTO de Fusion 360 (MODIFICAR › Aspecto): «Aplicar a» cuerpos o caras, «En este diseño» con miniaturas y su
+Panel ASPECTO (MODIFICAR › Aspecto): «En este diseño» con miniaturas y su
 menú (Editar, Duplicar, Suprimir, Quitar y suprimir, Copiar en Mis aspectos, Añadir a Favoritos), la biblioteca con
 buscador, familias y pestañas (Aspectos de OmniCAD / Mis aspectos / Favoritos), el selector rápido de un aspecto y el
 Editor de materiales.
@@ -642,20 +642,18 @@ class EditorMateriales(QDialog):
 
 # ---------------------------------------------------------------- el panel
 class RadiosAplicarA(QWidget):
-    """«Aplicar a:  (•) Cuerpos/componentes  ( ) Caras» del panel Aspecto."""
+    """«Aplicar a» del panel Aspecto de Render; Diseño usa selección mixta."""
     cambiado = Signal(str)
 
-    def __init__(self, valor="cuerpos", parent=None, *, horizontal=False):
+    def __init__(self, valor="cuerpos", parent=None):
         super().__init__(parent)
-        v = QHBoxLayout(self) if horizontal else QVBoxLayout(self)
+        v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.addWidget(QLabel("<b>Aplicar a:</b>"))
-        self.r_cuerpos = QRadioButton("Cuerpos" if horizontal else "Cuerpos/componentes")
+        self.r_cuerpos = QRadioButton("Cuerpos/componentes")
         self.r_caras = QRadioButton("Caras")
         v.addWidget(self.r_cuerpos)
         v.addWidget(self.r_caras)
-        if horizontal:
-            v.addStretch()
         self.set_valor(valor)
         self.r_cuerpos.toggled.connect(lambda b: self.cambiado.emit("cuerpos" if b else "caras"))
 
@@ -756,6 +754,10 @@ class PanelAspectos(QWidget):
         self.copiar.clicked.connect(lambda: self.copiar_en_mis(self._actual()))
         fila.addWidget(self.copiar)
         v.addLayout(fila)
+        if visor:
+            self.quitar_color = QPushButton("Quitar color propio", enabled=False)
+            self.quitar_color.setToolTip("Devuelve la cara al color del cuerpo y el cuerpo a su color por defecto.")
+            v.addWidget(self.quitar_color, alignment=Qt.AlignLeft)
         self.titulo_diseno = QLabel("<b>En este diseño</b>")
         self.lista = _ListaMuestras(objectName="muestras_aspecto")
         self.lista.conectar_muestras(self, self._de_lista, visor)

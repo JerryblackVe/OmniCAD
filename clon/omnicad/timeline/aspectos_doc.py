@@ -14,6 +14,7 @@ aspecto del diseño los pone al día a todos a la vez.
 Las funciones de acá modifican el documento con UNA instantánea de deshacer (`Documento.set_propiedades`).
 """
 import copy
+from collections import ChainMap
 
 from ..nucleo import aspectos as asp
 from ..nucleo import geometria as geo
@@ -123,9 +124,11 @@ def _sin_caras(quitar_caras):
     return {"caras": None} if quitar_caras else {}
 
 
-def caras_pintadas_de(doc, cuerpos):
-    """{id de cuerpo: cuántas caras con aspecto propio} de esos cuerpos (las que tapan el aspecto del cuerpo)."""
-    return {cid: n for cid in cuerpos if (n := len(caras_propias(doc.propiedades.get(cid, {}))))}
+def caras_pintadas_de(doc, cuerpos, caras=()):
+    """{id: cantidad de caras con aspecto propio que no están elegidas}."""
+    elegidas = _por_cuerpo(caras)
+    return {cid: n for cid in cuerpos if (n := sum(ref not in elegidas.get(cid, ())
+                                                   for ref, _ in caras_propias(doc.propiedades.get(cid, {}))))}
 
 
 def asignar(doc, aspecto, cuerpos=(), caras=(), origen=None, quitar_caras=False):
@@ -137,7 +140,7 @@ def asignar(doc, aspecto, cuerpos=(), caras=(), origen=None, quitar_caras=False)
     for cid in cuerpos:
         cambios.setdefault(cid, {}).update(_con_aspecto(entrada), **_sin_caras(quitar_caras))
     for cid, refs in _por_cuerpo(caras).items():
-        actuales = [c for c in _cambios_de_cuerpo(doc, cid).get("caras", []) if c["ref"] not in refs]
+        actuales = _caras_restantes(doc, cid, refs, quitar_caras and cid in cuerpos)
         cambios.setdefault(cid, {})["caras"] = actuales + [dict(_con_aspecto(entrada), ref=ref) for ref in refs]
     doc.set_propiedades(cambios)
     return entrada
@@ -148,7 +151,7 @@ def asignar_color(doc, rgb, cuerpos=(), caras=(), quitar_caras=False):
     suelto = {"apariencia": list(rgb), "acabado": None, "aspecto": None}
     cambios = {cid: dict(suelto, **_sin_caras(quitar_caras)) for cid in cuerpos}
     for cid, refs in _por_cuerpo(caras).items():
-        actuales = [c for c in _cambios_de_cuerpo(doc, cid).get("caras", []) if c["ref"] not in refs]
+        actuales = _caras_restantes(doc, cid, refs, quitar_caras and cid in cuerpos)
         cambios.setdefault(cid, {})["caras"] = actuales + [dict(suelto, ref=ref) for ref in refs]
     doc.set_propiedades(cambios)
 
@@ -160,12 +163,19 @@ def quitar(doc, cuerpos=(), caras=(), quitar_caras=False):
     cambios = {}
     _limpiar_usos(doc, cambios, cuerpos, caras)
     if quitar_caras:
-        por_caras = _por_cuerpo(caras)
         for cid in cuerpos:
-            if cid not in por_caras:                                  # si el cuerpo está en `caras`, gana el filtrado
-                cambios.setdefault(cid, {})["caras"] = None
+            cambios.setdefault(cid, {})["caras"] = None
     if cambios:
         doc.set_propiedades(cambios)
+
+
+def sin_aspecto_propio(propiedades, cuerpos):
+    """Propiedades para la previa de quitar: se omite el aspecto propio, no el color heredado."""
+    if not cuerpos:
+        return propiedades
+    sin_aspecto = {cid: {k: v for k, v in propiedades.get(cid, {}).items()
+                         if k not in ("apariencia", "acabado", "aspecto")} for cid in cuerpos}
+    return ChainMap(sin_aspecto, propiedades)
 
 
 def _repartir(doc, entradas):
@@ -244,9 +254,15 @@ def _limpiar_usos(doc, cambios, cuerpos, caras):
     for cid in cuerpos:
         cambios.setdefault(cid, {}).update({"apariencia": None, "acabado": None, "aspecto": None})
     for cid, refs in _por_cuerpo(caras).items():
-        actuales = cambios.get(cid, {}).get("caras") or _cambios_de_cuerpo(doc, cid).get("caras") or []
-        resto = [c for c in actuales if c["ref"] not in refs]
+        actuales = cambios.get(cid, {}).get("caras", _cambios_de_cuerpo(doc, cid).get("caras"))
+        resto = [c for c in actuales or () if c["ref"] not in refs]
         cambios.setdefault(cid, {})["caras"] = resto or None
+
+
+def _caras_restantes(doc, cid, refs, quitar_todas):
+    if quitar_todas:
+        return []
+    return [c for c in _cambios_de_cuerpo(doc, cid).get("caras", []) if c["ref"] not in refs]
 
 
 def reemplazar_lista(doc, nueva, quitar_usos=()):
@@ -306,18 +322,18 @@ def propiedades_con(doc, nueva, quitar_usos=()):
     return salida
 
 
-def aplicar_panel(doc, diseno, elegido=None, cuerpos=(), caras=(), rgb=None, quitar_usos=()):
+def aplicar_panel(doc, diseno, elegido=None, cuerpos=(), caras=(), rgb=None, quitar_usos=(), *, quitar_caras=True):
     """Lo que escribe el panel Aspecto al aplicar (Aceptar en Diseño, aplicar en Render): la lista editada de «En este
     diseño» (`diseno`, None = sin tocarla) y después el color suelto `rgb` o el aspecto `elegido` en los cuerpos y las
-    caras. `quitar_usos`: ids que «Quitar y suprimir» saca además de los cuerpos y caras que los usan. Un cuerpo queda
-    ENTERO con lo elegido: pierde los aspectos propios de sus caras (pedido de Gerardo, 2026-11-05). Devuelve
+    caras. `quitar_usos`: ids que «Quitar y suprimir» saca además de sus usuarios. Render sigue pintando el cuerpo entero;
+    Diseño conserva las caras propias no elegidas (`quitar_caras=False`, P-212). Devuelve
     {id provisorio: id definitivo} de los aspectos nuevos. Pensada para correr en una transacción."""
     mapa = reemplazar_lista(doc, diseno, quitar_usos) if diseno is not None and diseno != lista(doc) else {}
     if rgb is not None:
-        asignar_color(doc, rgb, cuerpos, caras, quitar_caras=True)
+        asignar_color(doc, rgb, cuerpos, caras, quitar_caras=quitar_caras)
     elif elegido is not None:
         origen = None if "id" in elegido else ("mis" if elegido["nombre"] in asp.cargar_usuario()["mis"] else "biblioteca")
-        asignar(doc, elegido, cuerpos, caras, origen, quitar_caras=True)
+        asignar(doc, elegido, cuerpos, caras, origen, quitar_caras=quitar_caras)
     return mapa
 
 
@@ -327,6 +343,18 @@ def cara_de(estado, ref):
         return ent.resolver(ref, estado).forma
     except ent.ErrorReferencia:
         return None
+
+
+def ref_cara_propia(doc, cid, ref):
+    """Reusa la referencia pintada si todavía apunta a la misma cara, aunque hayan cambiado sus cotas."""
+    propias = caras_propias(doc.propiedades.get(cid, {}))
+    if not propias or any(r == ref for r, _ in propias):
+        return ref
+    estado = doc.estado_final
+    cara = cara_de(estado, ref)
+    if cara is not None:
+        return next((r for r, _ in propias if (f := cara_de(estado, r)) is not None and f.IsSame(cara)), ref)
+    return ref
 
 
 def caras_propias(props):

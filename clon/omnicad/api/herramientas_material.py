@@ -256,41 +256,27 @@ def get_bill_of_materials(sesion, csv_path: str | None = None, overwrite: bool =
     return resultado
 
 
-@herramienta("set_appearance", "material", "Cambia cómo se ven cuerpos o CARAS (MODIFICAR › Aspecto, «Aplicar a»: "
-             "Cuerpos/componentes o Caras): un aspecto del diseño, de la biblioteca o de Mis aspectos (appearance, p. ej. "
-             "'Aluminio - Anodizado (rojo)', 'Hormigón - Liso'; list_appearances los lista) y/o un color propio (color "
-             "«#rrggbb» o [r, g, b]). Con los dos, el acabado del aspecto con ese color. Con solo el color, pinta con "
-             "un color suelto. Sin ninguno, quita el aspecto (vuelve al color del material, o al del cuerpo en las "
-             "caras). Pintar un cuerpo lo deja ENTERO de ese aspecto: sus caras con aspecto propio lo pierden, salvo "
-             "clear_face_overrides=false (las conserva y avisa cuántas tapan al cuerpo). No cambia la masa.", modifica=True)
+@herramienta("set_appearance", "material", "Pinta cuerpos y caras juntos, sin cambiar la masa. Acepta un aspecto "
+             "(list_appearances), un color propio o ambos. Sin ambos, quita el aspecto propio.", modifica=True)
 def set_appearance(sesion, bodies: list[str] | None = None, appearance: str | None = None,
                    color: str | list[float] | None = None, faces: str | list[str] | None = None,
-                   body: str | None = None, clear_face_overrides: bool = True):
+                   body: str | None = None, clear_face_overrides: bool = False):
     """
-    bodies: ids o nombres de los cuerpos (Aplicar a: Cuerpos/componentes).
+    bodies: ids o nombres de cuerpos; combina con faces.
     appearance: nombre o id de un aspecto del diseño, de la biblioteca o de Mis aspectos (sin distinguir mayúsculas); vacío = solo el color.
     color: color propio «#rrggbb» o [r, g, b] (0..1 o 0..255); vacío = el del aspecto.
-    faces: caras en vez de cuerpos (Aplicar a: Caras): selector (">Z"), id de find_faces ("Cuerpo1/F6") o lista de ellos.
+    faces: selector (">Z"), id de find_faces ("Cuerpo1/F6") o lista de ellos.
     body: cuerpo sobre el que se evalúan los selectores de faces; vacío = el único cuerpo del documento.
-    clear_face_overrides: con bodies, true (por defecto) quita el aspecto propio de sus caras; false las conserva.
+    clear_face_overrides: true quita el aspecto de las caras no seleccionadas de bodies; false lo conserva.
     """
     from ..nucleo import aspectos as asp
     from ..timeline import aspectos_doc as ad
-    from .herramientas_aspecto import aspecto_por_nombre
-    from .herramientas_modificar import _refs
+    from .herramientas_aspecto import aspecto_por_nombre, objetivos_aspecto
     doc = sesion.doc
-    if faces is not None and bodies:
-        raise error("INVALID_ARGUMENTS", "Pasá cuerpos (bodies) o caras (faces), no los dos: «Aplicar a» es uno solo.")
-    caras = []
-    if faces is not None:
-        refs, elegidos = _refs(sesion, faces, "cara", body)
-        caras = [(c.id, ref) for (c, _e), ref in zip(elegidos, refs, strict=True)]
-        ids = list(dict.fromkeys(cid for cid, _ in caras))
-    else:
-        ids = _cuerpos(sesion, bodies)
+    cuerpos, caras = objetivos_aspecto(sesion, bodies, faces, body)
+    ids = list(dict.fromkeys([*cuerpos, *(cid for cid, _ in caras)]))
     rgb = None if color is None else color_rgb(color)
-    cuerpos = [] if faces is not None else ids
-    pintadas = ad.caras_pintadas_de(doc, cuerpos)          # antes de cambiar nada: las que tapan al cuerpo
+    pintadas = ad.caras_pintadas_de(doc, cuerpos, caras)    # las caras no elegidas tapan al cuerpo
     entrada = None
     try:
         if appearance is not None and str(appearance).strip():
@@ -315,8 +301,7 @@ def set_appearance(sesion, bodies: list[str] | None = None, appearance: str | No
     if pintadas:
         salida["face_overrides_removed" if clear_face_overrides else "face_overrides_kept"] = sum(pintadas.values())
         if not clear_face_overrides:
-            sesion.avisar(f"{sum(pintadas.values())} cara(s) conservan su propio aspecto y tapan el del cuerpo; "
-                          "sin clear_face_overrides=false quedan con el del cuerpo.")
+            sesion.avisar(f"{sum(pintadas.values())} cara(s) conservan su propio aspecto.")
     if entrada is not None:
         salida["appearance_id"] = entrada["id"]
     return salida

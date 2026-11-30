@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Panel ASPECTO (MODIFICAR › Aspecto): lo que se elige se ve en el modelo al instante, Cancelar lo descarta y Aceptar lo
 escribe en UN paso de deshacer; cuerpos y caras; «En este diseño» con su menú; selector rápido y Editor de materiales."""
+from copy import deepcopy
 import os
 
 import pytest
@@ -89,7 +90,7 @@ def _previsualizar(p):
 # ---------------------------------------------------------------- el panel
 def test_el_panel_trae_grilla_chips_buscador_y_en_este_diseno(v):
     p, w = _abrir(v)
-    assert {"aplicar_a", "cuerpos", "caras", "aspecto"} <= set(p.widgets)
+    assert set(p.filas_sel) == {"objetos"} and "aplicar_a" not in p.widgets
     assert [w.pestanas.tabText(i) for i in range(w.pestanas.count())] == [
         "Todos", "Metal", "Plástico", "Madera", "Vidrio", "Goma"]
     w.buscador.setText("granito")
@@ -104,7 +105,7 @@ def test_el_panel_trae_grilla_chips_buscador_y_en_este_diseno(v):
 
 def test_lo_elegido_se_ve_al_instante_y_cancelar_lo_descarta(v):
     p, w = _abrir(v)
-    p.valores["cuerpos"] = [_hit_cuerpo(v, "op1.c1")]
+    p.set_valor("objetos", [_hit_cuerpo(v, "op1.c1")])
     antes = _color_en_el_visor(v, "op1.c1")
     w.elegir(asp.buscar("Hormigón - Liso"), desde_biblioteca=True)
     _previsualizar(p)
@@ -120,7 +121,7 @@ def test_lo_elegido_se_ve_al_instante_y_cancelar_lo_descarta(v):
 
 def test_aceptar_aplica_a_los_cuerpos_en_un_solo_paso_de_deshacer(v):
     p, w = _abrir(v)
-    p.valores["cuerpos"] = [_hit_cuerpo(v, "op1.c1"), _hit_cuerpo(v, "op2.c1")]
+    p.set_valor("objetos", [_hit_cuerpo(v, "op1.c1"), _hit_cuerpo(v, "op2.c1")])
     w.elegir(asp.buscar("Mármol - Blanco"), desde_biblioteca=True)
     p.aceptar()
     assert v.panel is None and v._previa_aspecto == {}
@@ -133,9 +134,7 @@ def test_aceptar_aplica_a_los_cuerpos_en_un_solo_paso_de_deshacer(v):
 
 def test_aplicar_a_caras_pinta_solo_la_cara_en_vivo_y_al_aceptar(v):
     p, w = _abrir(v)
-    p.widgets["aplicar_a"].set_valor("caras")
-    p.valores["caras"] = [_hit_cara(v, ">Z", "op1.c1")]
-    assert v.panel.valores["aplicar_a"] == "caras"
+    p.set_valor("objetos", [_hit_cara(v, ">Z", "op1.c1")])
     w.elegir(asp.buscar("Pintura - Brillante (Rojo)"), desde_biblioteca=True)
     _previsualizar(p)
     rojo = tuple(asp.BIBLIOTECA["Pintura - Brillante (Rojo)"]["color"])
@@ -149,12 +148,12 @@ def test_aplicar_a_caras_pinta_solo_la_cara_en_vivo_y_al_aceptar(v):
     assert v.visor.caras_pintadas == []
 
 
-def test_caras_elegidas_antes_de_abrir_abren_en_caras_y_se_pintan(v):
-    """B-198: con caras preseleccionadas, Aspecto abría en «Cuerpos» y escondía las caras (Aceptar pedía cuerpos)."""
+def test_caras_elegidas_antes_de_abrir_se_pintan(v):
+    """B-198: la cara preseleccionada se recibe en el campo visible."""
     v._seleccionar([_hit_cara(v, ">Z", "op1.c1")])
     p, w = _abrir(v)
-    assert p.valores["aplicar_a"] == "caras" and p.widgets["aplicar_a"].r_caras.isChecked()
-    assert p._a_la_vista(p._por_clave["caras"]) and not p._a_la_vista(p._por_clave["cuerpos"])
+    assert [h["tipo"] for h in p.valores["objetos"]] == ["cara"]
+    assert p._a_la_vista(p._por_clave["objetos"])
     w.elegir(asp.buscar("Pintura - Brillante (Rojo)"), desde_biblioteca=True)
     p.aceptar()
     assert v.panel is None and len(v.doc.propiedades["op1.c1"]["caras"]) == 1
@@ -174,22 +173,19 @@ def _ventana_en_el_visor(visor, desde, hasta):
     ev(QEvent.MouseButtonRelease, hasta, Qt.LeftButton, Qt.NoButton)
 
 
-def test_ventana_dentro_de_aspecto_elige_todas_las_caras_o_cuerpos(v):
+def test_ventana_dentro_de_aspecto_suma_caras_a_un_cuerpo(v):
     """H-72: en Fusion, arrastrar una ventana dentro del comando elige de una lo que encierra (no hace falta un clic
     por cara: en el video del 2026-11-05 hicieron ~30 para pintar cinco letras)."""
     v.visor.encuadrar()
     QTest.qWait(10)
     esquinas = ((3, 3), (v.visor.width() - 3, v.visor.height() - 3))
     p, w = _abrir(v)
-    assert v.visor.ventana_en_comando                    # el campo Cuerpos admite varios: arrastrar hace la ventana
+    assert v.visor.ventana_en_comando
+    assert v._elegido_en_navegador("op1.c1")
     _ventana_en_el_visor(v.visor, *esquinas)
-    assert sorted(h["ref"]["cuerpo"] for h in p.valores["cuerpos"]) == ["op1.c1", "op2.c1"]
-    p.widgets["aplicar_a"].set_valor("caras")
-    _ventana_en_el_visor(v.visor, *esquinas)
-    caras = p.valores["caras"]
-    assert len(caras) == 9 and {h["tipo"] for h in caras} == {"cara"}       # 6 de la caja + 3 del cilindro
+    assert [h["tipo"] for h in p.valores["objetos"]] == ["cuerpo"] + ["cara"] * 9
     _ventana_en_el_visor(v.visor, *esquinas)                                  # otra vez: no duplica ni quita
-    assert len(p.valores["caras"]) == 9
+    assert len(p.valores["objetos"]) == 10
     w.elegir(asp.buscar("Pintura - Brillante (Rojo)"), desde_biblioteca=True)
     p.aceptar()
     assert len(v.doc.propiedades["op1.c1"]["caras"]) == 6 and not v.visor.ventana_en_comando
@@ -205,12 +201,13 @@ def test_seleccion_de_pintura_dentro_de_aspecto_suma_lo_que_toca(v):
     assert v.visor.modo == "sel_pintura"
     (a, b), _ok = v.visor.puntos_pantalla(np.array([[0, 0, 20.0], [90, 0, 30.0]]))   # arriba de la caja y del cilindro
     _ventana_en_el_visor(v.visor, tuple(map(float, a)), tuple(map(float, b)))
-    assert sorted(h["ref"]["cuerpo"] for h in p.valores["cuerpos"]) == ["op1.c1", "op2.c1"]
+    assert {h["tipo"] for h in p.valores["objetos"]} == {"cara"}
+    assert {h["ref"]["cuerpo"] for h in p.valores["objetos"]} == {"op1.c1", "op2.c1"}
     v.acciones["sel_pintura"].trigger()                                       # otra vez: vuelve a la selección común
     assert v.visor.modo is None
 
 
-def _clic_en_el_visor(visor, pos, doble=False):
+def _clic_en_el_visor(visor, pos, doble=False, mods=None, boton=None):
     """Clic izquierdo como una persona. Doble: Qt manda press, release, press, doble clic y release (registro del
     2026-11-05: cada doble clic de Gerardo dejó dos «clic»)."""
     from PySide6.QtCore import QEvent, QPointF, Qt
@@ -218,20 +215,19 @@ def _clic_en_el_visor(visor, pos, doble=False):
 
     def ev(tipo, boton, botones):
         q = QPointF(*pos)
-        QApplication.sendEvent(visor, QMouseEvent(tipo, q, visor.mapToGlobal(q), boton, botones, Qt.NoModifier))
+        QApplication.sendEvent(visor, QMouseEvent(tipo, q, visor.mapToGlobal(q), boton, botones, mods or Qt.NoModifier))
+    boton = boton or Qt.LeftButton
     ev(QEvent.MouseMove, Qt.NoButton, Qt.NoButton)
-    ev(QEvent.MouseButtonPress, Qt.LeftButton, Qt.LeftButton)
-    ev(QEvent.MouseButtonRelease, Qt.LeftButton, Qt.NoButton)
+    ev(QEvent.MouseButtonPress, boton, boton)
+    ev(QEvent.MouseButtonRelease, boton, Qt.NoButton)
     if doble:
         ev(QEvent.MouseButtonPress, Qt.LeftButton, Qt.LeftButton)
         ev(QEvent.MouseButtonDblClick, Qt.LeftButton, Qt.LeftButton)
         ev(QEvent.MouseButtonRelease, Qt.LeftButton, Qt.NoButton)
 
 
-def test_placa_con_letras_caras_elegidas_todas_blancas_y_despues_el_cuerpo_entero_negro(v):
-    """B-200 y H-73, el caso de Gerardo (2026-11-05): placa con letras unidas y sueltas. En «Caras» se pintan TODAS las
-    caras elegidas, también las elegidas con doble clic (antes el segundo clic la soltaba y quedaba sin pintar). En
-    «Cuerpos» el cuerpo queda ENTERO del color nuevo: ninguna cara conserva otro color."""
+def test_placa_con_letras_conserva_colores_de_caras_al_pintar_el_cuerpo(v):
+    """B-200: doble clic no suelta la cara. P-212: la placa negra conserva sus letras blancas."""
     import numpy as np
     s = api.Sesion()
     assert api.llamar(s, "create_box", {"length": 120, "width": 40, "height": 2, "name": "Placa"})["ok"]
@@ -244,27 +240,26 @@ def test_placa_con_letras_caras_elegidas_todas_blancas_y_despues_el_cuerpo_enter
     QTest.qWait(10)
     arriba = v.visor.puntos_pantalla(np.array([[x, 0, 6.0] for x in (-40, -20, 0, 20, 40)]))[0]
     p, w = _abrir(v)
-    p.widgets["aplicar_a"].set_valor("caras")
     for k, pos in enumerate(arriba):                              # la cara de arriba de cada letra
         _clic_en_el_visor(v.visor, tuple(map(float, pos)), doble=k % 2 == 1)
-    assert len(p.valores["caras"]) == 5
+    assert len(p.valores["objetos"]) == 5
     w.elegir(asp.buscar("Plástico - Brillante (Blanco)"), desde_biblioteca=True)
     p.aceptar()
     pintadas = ad.caras_con_aspecto(v.doc, v.doc.estado_final)
     blanco = pytest.approx(asp.BIBLIOTECA["Plástico - Brillante (Blanco)"]["color"])
     assert len(pintadas) == 5 and all(rgb == blanco for _c, _r, rgb in pintadas)
     assert len(v.visor.caras_pintadas) == 5
-    p, w = _abrir(v)                                              # ahora la placa entera en negro
-    _clic_en_el_visor(v.visor, tuple(map(float, v.visor.puntos_pantalla(np.array([[0, -17, 2.0]]))[0][0])))
-    assert [h["ref"]["cuerpo"] for h in p.valores["cuerpos"]] == ["op1.c1"]
+    p, w = _abrir(v)
+    assert v._elegido_en_navegador("op1.c1")
+    assert [h["ref"]["cuerpo"] for h in p.valores["objetos"]] == ["op1.c1"]
     w.elegir(asp.buscar("Plástico - Brillante (Negro)"), desde_biblioteca=True)
     _previsualizar(p)
-    assert {c for c, *_r in v.visor.caras_pintadas} == {"op3.c1", "op5.c1"}   # la previa ya muestra la placa entera
+    assert len(v.visor.caras_pintadas) == 5
     p.aceptar()
-    assert "caras" not in v.doc.propiedades["op1.c1"]
-    assert {c for c, _r, _rgb in ad.caras_con_aspecto(v.doc, v.doc.estado_final)} == {"op3.c1", "op5.c1"}
-    v.doc.deshacer()                                              # deshacer devuelve las letras blancas de la placa
     assert len(v.doc.propiedades["op1.c1"]["caras"]) == 3
+    assert v.doc.propiedad("op1.c1", "apariencia") == asp.buscar("Plástico - Brillante (Negro)")["color"]
+    v.doc.deshacer()
+    assert v.doc.propiedad("op1.c1", "apariencia") is None
 
 
 def test_ventana_y_pintura_no_pasan_el_maximo_del_campo(v):
@@ -272,13 +267,12 @@ def test_ventana_y_pintura_no_pasan_el_maximo_del_campo(v):
     v.visor.encuadrar()
     QTest.qWait(10)
     p, _w = _abrir(v)
-    p.widgets["aplicar_a"].set_valor("caras")
-    p._por_clave["caras"].maximo = 2
+    p._por_clave["objetos"].maximo = 2
     try:
         _ventana_en_el_visor(v.visor, (3, 3), (v.visor.width() - 3, v.visor.height() - 3))
-        assert len(p.valores["caras"]) == 2
+        assert len(p.valores["objetos"]) == 2
     finally:
-        p._por_clave["caras"].maximo = None
+        p._por_clave["objetos"].maximo = None
 
 
 def test_material_fisico_desde_la_ventana_da_masa_y_color(v):
@@ -356,7 +350,7 @@ def test_menu_de_en_este_diseno_duplicar_suprimir_copiar_y_favoritos(v):
     w.favorito(w.entrada("asp1"), True)
     assert asp.cargar_usuario()["favoritos"] == ["Hormigón - Liso"]
     copia = w.duplicar("asp1")
-    p.valores["cuerpos"] = [_hit_cuerpo(v, "op2.c1")]
+    p.set_valor("objetos", [_hit_cuerpo(v, "op2.c1")])
     w.elegir(copia["id"])
     p.aceptar()                                                          # el duplicado entra al diseño y se asigna
     assert [a["nombre"] for a in ad.lista(v.doc)] == ["Hormigón - Liso", "Hormigón - Liso (1)"]
@@ -396,7 +390,7 @@ def test_editar_uno_de_la_biblioteca_deja_una_copia_en_el_diseno(v):
     selector.cambiado.emit({"color": [0.2, 0.2, 0.9], "nombre": "Acero azul"})
     assert w.elegido["nombre"] == "Acero azul" and w.elegido["color"] == [0.2, 0.2, 0.9]
     assert asp.BIBLIOTECA["Acero - Pulido"]["color"] != [0.2, 0.2, 0.9]
-    p.valores["cuerpos"] = [_hit_cuerpo(v, "op1.c1")]
+    p.set_valor("objetos", [_hit_cuerpo(v, "op1.c1")])
     p.aceptar()
     assert ad.buscar(v.doc, "Acero azul")["origen"] == "biblioteca" and v.doc.propiedad("op1.c1", "aspecto") == "asp1"
 
@@ -407,7 +401,7 @@ def test_aceptar_sin_nada_elegido_avisa_y_no_cierra(v):
     assert v.panel is p and "Elegí un aspecto" in p.mensaje.text()
     w.elegir(asp.buscar("Goma - Gris"), desde_biblioteca=True)
     p.aceptar()
-    assert v.panel is p and "Seleccioná los cuerpos" in p.mensaje.text()
+    assert v.panel is p and "Elegí los cuerpos o caras" in p.mensaje.text()
 
 
 def test_el_color_hex_de_siempre_sigue_funcionando(v):
@@ -415,7 +409,7 @@ def test_el_color_hex_de_siempre_sigue_funcionando(v):
     from omnicad.ui.comandos import CATALOGO
     cmd = CATALOGO["aspecto"]()
     ctx = ContextoComando(v.doc)
-    valores = {c.clave: c.defecto for c in cmd.campos(ctx)} | {"cuerpos": [_hit_cuerpo(v, "op1.c1")], "hex": "#ff0000"}
+    valores = {c.clave: c.defecto for c in cmd.campos(ctx)} | {"objetos": [_hit_cuerpo(v, "op1.c1")], "hex": "#ff0000"}
     cmd.aplicar(valores, ctx)
     assert v.doc.propiedad("op1.c1", "apariencia") == [1.0, 0.0, 0.0] and ad.lista(v.doc) == []
     with pytest.raises(Exception, match="#rrggbb"):
@@ -536,6 +530,7 @@ def test_el_editor_no_lee_una_imagen_gigante_ni_una_que_no_es_imagen(v, tmp_path
 
 def test_p211_gotero_copia_cara_o_cuerpo_sin_cambiar_la_seleccion(v):
     import numpy as np
+    from PySide6.QtCore import Qt
     assert api.llamar(v.sesion_aspecto, "set_appearance", {
         "bodies": ["op1.c1"], "appearance": "Goma - Negra"})["ok"]
     assert api.llamar(v.sesion_aspecto, "set_appearance", {
@@ -543,17 +538,16 @@ def test_p211_gotero_copia_cara_o_cuerpo_sin_cambiar_la_seleccion(v):
     p, w = _abrir(v)
     v.visor.encuadrar()
     pos = tuple(v.visor.puntos_pantalla(np.array([[0, 0, 20.0]]))[0][0])
-    p.set_valor("cuerpos", [_hit_cuerpo(v, "op2.c1")])
+    p.set_valor("objetos", [_hit_cuerpo(v, "op2.c1")])
     w.gotero.click()
-    _clic_en_el_visor(v.visor, pos)
+    _clic_en_el_visor(v.visor, pos, mods=Qt.ShiftModifier)
     assert not w.gotero.isChecked()
     assert w.elegido["nombre"] == "Goma - Negra"
-    assert [h["ref"]["cuerpo"] for h in p.valores["cuerpos"]] == ["op2.c1"]
-    p.widgets["aplicar_a"].set_valor("caras")
+    assert [h["ref"]["cuerpo"] for h in p.valores["objetos"]] == ["op2.c1"]
     w.gotero.click()
     _clic_en_el_visor(v.visor, pos)
     assert w.elegido["nombre"] == "Vidrio - Transparente"
-    assert w.opacidad.value() < 100 and not p.valores.get("caras")
+    assert w.opacidad.value() < 100 and [h["tipo"] for h in p.valores["objetos"]] == ["cuerpo"]
 
 
 def test_p211_hover_y_opacidad_sin_rearmar_el_visor(v, monkeypatch):
@@ -563,7 +557,7 @@ def test_p211_hover_y_opacidad_sin_rearmar_el_visor(v, monkeypatch):
     _previsualizar(p)
     assert not p.boton_ok.isEnabled() and "Elegí un aspecto" in p.boton_ok.toolTip()
     assert p.boton_cancelar.geometry().x() < p.boton_ok.geometry().x()
-    p.set_valor("cuerpos", [_hit_cuerpo(v, "op1.c1")])
+    p.set_valor("objetos", [_hit_cuerpo(v, "op1.c1")])
     w.elegir(asp.buscar("Goma - Negra"))
     w.buscador.setText("Granito")
     item = w.grilla.item(0)
@@ -619,9 +613,8 @@ def test_p211_muestra_varios_y_recolorea_solo_la_seleccion(v, modo):
         destino = {"body": cid, "faces": ">Z"} if modo == "caras" else {"bodies": [cid]}
         assert api.llamar(s, "set_appearance", dict(destino, color=color))["ok"]
     p, w = _abrir(v)
-    p.widgets["aplicar_a"].set_valor(modo)
     hits = [_hit_cara(v, ">Z", c) if modo == "caras" else _hit_cuerpo(v, c) for c in cuerpos]
-    p.set_valor(modo, hits)
+    p.set_valor("objetos", hits)
     img = w.muestra.pixmap().toImage()
     assert img.width() == img.height() == 44 and w.nombre_muestra.text() == "Varios"
     assert img.pixelColor(11, 22).name() == "#ff0000" and img.pixelColor(33, 22).name() == "#0000ff"
@@ -636,8 +629,7 @@ def test_p211_muestra_varios_y_recolorea_solo_la_seleccion(v, modo):
         args = {"body": cid} | ({"face": ">Z"} if modo == "caras" else {})
         assert api.llamar(s, "pick_appearance", args)["result"]["appearance"]["color"] == "#ff0200"
     p, w = _abrir(v)
-    p.widgets["aplicar_a"].set_valor(modo)
-    p.set_valor(modo, hits[:1])
+    p.set_valor("objetos", hits[:1])
     w.elegir(asp.buscar("Goma - Negra"))
     p.aceptar()
     for i, cid in enumerate(cuerpos):
@@ -659,8 +651,8 @@ def test_p211_menu_elige_cuerpos_y_caras_que_usan_un_aspecto(v):
     accion = next(a for a in menu.actions() if a.text() == "Elegir los que lo usan")
     assert accion.isEnabled()
     accion.trigger()
-    assert [h["ref"]["cuerpo"] for h in p.valores["cuerpos"]] == ["op1.c1"]
-    assert [h["ref"] for h in p.valores["caras"]] == [_hit_cara(v, ">Z", "op2.c1")["ref"]]
+    assert [h["ref"] for h in p.valores["objetos"]] == [
+        _hit_cuerpo(v, "op1.c1")["ref"], _hit_cara(v, ">Z", "op2.c1")["ref"]]
     assert w.elegido is None and w.nombre_muestra.text() == "Color actual"
 
 
@@ -672,7 +664,7 @@ def test_p211_copiar_favorito_y_exportar_no_reasignan_el_color(v, tmp_path, monk
     assert api.llamar(s, "set_appearance", {"bodies": ["op1.c1"], "color": "#a04060"})["ok"]
     antes = s.doc.a_dict()
     p, w = _abrir(v)
-    p.set_valor("cuerpos", [_hit_cuerpo(v, "op1.c1")])
+    p.set_valor("objetos", [_hit_cuerpo(v, "op1.c1")])
     w.copiar.click()
     w.estrella.click()
     assert w.elegido is None and w.favoritas.count() == 1 and w.mis.count() == 1
@@ -700,23 +692,22 @@ def test_p211_soltar_varias_muestras_usa_el_objetivo_bajo_el_cursor_y_un_deshace
     mime = QMimeData()
     mime.setData(MIME_ASPECTO, b"")
 
-    def soltar(a, pos):
+    def soltar(a, pos, mods=Qt.NoModifier):
         w.arrastrado = a
         q = QPointF(*pos)
-        entrada = QDragEnterEvent(q, Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+        entrada = QDragEnterEvent(q, Qt.CopyAction, mime, Qt.LeftButton, mods)
         QApplication.sendEvent(v.visor, entrada)
-        evento = QDropEvent(q, Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+        evento = QDropEvent(q, Qt.CopyAction, mime, Qt.LeftButton, mods)
         QApplication.sendEvent(v.visor, evento)
         w.arrastrado = None
         return evento.isAccepted()
 
     assert not soltar(asp.buscar("Goma - Negra"), (-10, -10))
     assert not p.valores.get("pintadas")
-    assert "Soltá sobre un cuerpo." in p.mensaje.text()
-    assert p.filas_sel["cuerpos"].boton.property("error_aspecto")
-    assert soltar(asp.buscar("Goma - Negra"), arriba[0])
-    assert not p.filas_sel["cuerpos"].boton.property("error_aspecto")
-    p.widgets["aplicar_a"].set_valor("caras")
+    assert p.mensaje.text() == "Soltá sobre una cara o un cuerpo." and p.icono_mensaje.text()
+    assert p.filas_sel["objetos"].boton.property("error_aspecto")
+    assert soltar(asp.buscar("Goma - Negra"), arriba[0], Qt.ShiftModifier)
+    assert not p.filas_sel["objetos"].boton.property("error_aspecto")
     assert soltar(asp.buscar("Vidrio - Transparente"), arriba[1])
     _previsualizar(p)
     assert not v.doc.modificado and p.boton_ok.isEnabled()
@@ -732,19 +723,107 @@ def test_p211_soltar_varias_muestras_usa_el_objetivo_bajo_el_cursor_y_un_deshace
     assert not ad.lista(v.doc) and not v.visor.caras_pintadas
 
 
-def test_p211_tarjeta_adaptable_en_simple_y_experto(v):
+def _cinco_colores(v):
+    cid = "op1.c1"
+    selectores = (">Z", "<Z", ">X", "<X")
+    colores = ("#bc414a", "#3188cb", "#42a657", "#e6ab41", "#ac63c3")
+    s = v.sesion_aspecto
+    assert api.llamar(s, "set_appearance", {"bodies": [cid], "color": colores[0]})["ok"]
+    for selector, color in zip(selectores, colores[1:], strict=True):
+        assert api.llamar(s, "set_appearance", {"body": cid, "faces": selector, "color": color})["ok"]
+    return [_hit_cuerpo(v, cid), *(_hit_cara(v, sel, cid) for sel in selectores)], colores
+
+
+def test_p212_cinco_colores_mezclados_recolorea_y_deshace(v):
+    hits, colores = _cinco_colores(v)
+    v._seleccionar(hits)
+    p, w = _abrir(v)
+    assert [h["tipo"] for h in p.valores["objetos"]] == ["cuerpo"] + ["cara"] * 4
+    img = w.muestra.pixmap().toImage()
+    assert w.nombre_muestra.text() == "Varios"
+    assert tuple(img.pixelColor(x, 22).name() for x in (4, 13, 22, 31, 39)) == colores
+    anterior = deepcopy(v.doc.a_dict())
+    w.elegir(asp.buscar("Goma - Negra"))
+    _previsualizar(p)
+    negro = pytest.approx(asp.buscar("Goma - Negra")["color"])
+    assert _color_en_el_visor(v, "op1.c1") == negro
+    assert len(v.visor.caras_pintadas) == 4 and all(rgb == negro for *_, rgb in v.visor.caras_pintadas)
+    assert v.doc.a_dict() == anterior
+    p.aceptar()
+    assert len(ad.usos(v.doc, "asp1")[1]) == 4 and ad.usos(v.doc, "asp1")[0] == ["op1.c1"]
+    v.doc.deshacer()
+    assert v.doc.a_dict() == anterior
+
+
+def test_p212_quitar_con_boton_y_clic_derecho_sin_borrar_las_otras_caras(v):
+    import numpy as np
+    from PySide6.QtCore import Qt
+    from omnicad.ui.menu_radial import _Fila
+
+    hits, colores = _cinco_colores(v)
+    antes = deepcopy(v.doc.a_dict())
+    p, w = _abrir(v)
+    p.set_valor("objetos", hits[1:2])
+    w.quitar_color.click()
+    _previsualizar(p)
+    assert w.muestra.pixmap().toImage().pixelColor(22, 22).name() == colores[0]
+    assert len(v.visor.caras_pintadas) == 3 and v.doc.a_dict() == antes
+    p.cancelar()
+    assert v.doc.a_dict() == antes and len(v.visor.caras_pintadas) == 4
+
+    v.visor.encuadrar()
+    p, _w = _abrir(v)
+    p.set_valor("objetos", hits[:2])
+    pos = tuple(v.visor.puntos_pantalla(np.array([[0, 0, 20.0]]))[0][0])
+    _clic_en_el_visor(v.visor, pos, boton=Qt.RightButton)
+    menu = v._menu_radial
+    fila = next(f for f in menu.findChildren(_Fila) if f.texto == "Quitar color propio")
+    QTest.mouseClick(fila, Qt.LeftButton)
+    QTest.qWait(1)  # el menú cierra antes de ejecutar, en el siguiente turno de Qt
+    _previsualizar(p)
+    assert _color_en_el_visor(v, "op1.c1") is None and len(v.visor.caras_pintadas) == 3
+    p.aceptar()
+    assert v.doc.propiedad("op1.c1", "apariencia") is None and len(v.visor.caras_pintadas) == 3
+    v.doc.deshacer()
+    assert v.doc.a_dict() == antes
+
+    p, _w = _abrir(v)  # fuera de la selección, el clic derecho quita solo lo tocado
+    p.set_valor("objetos", hits[1:2])
+    p.comando.quitar_color(p, hits[2])
+    p.aceptar()
+    assert [c["ref"] for c in v.doc.propiedades["op1.c1"]["caras"]] == [hits[i]["ref"] for i in (1, 3, 4)]
+
+
+def test_p212_quitar_color_de_una_copia_recupera_el_original_en_previa(v):
+    s = v.sesion_aspecto
+    assert api.llamar(s, "set_appearance", {"bodies": ["op1.c1"], "appearance": "Vidrio - Transparente"})["ok"]
+    assert api.llamar(s, "move_body", {"body": "op1.c1", "translate": [0, 150, 0], "copy": True})["ok"]
+    copia = next(c for c in s.doc.estado_final.cuerpos if c not in ("op1.c1", "op2.c1"))
+    assert api.llamar(s, "set_appearance", {"bodies": [copia], "appearance": "Goma - Negra"})["ok"]
+    p, w = _abrir(v)
+    p.set_valor("objetos", [_hit_cuerpo(v, copia)])
+    w.quitar_color.click()
+    _previsualizar(p)
+    assert _color_en_el_visor(v, copia) == _color_en_el_visor(v, "op1.c1")
+    assert v.visor.opacidad[copia] == v.visor.opacidad["op1.c1"]
+    assert w.muestra.toolTip() == "Vidrio - Transparente"
+    p.aceptar()
+    assert _color_en_el_visor(v, copia) == _color_en_el_visor(v, "op1.c1")
+    assert v.visor.opacidad[copia] == v.visor.opacidad["op1.c1"]
+
+
+def test_p212_tarjeta_adaptable_en_simple_y_experto(v):
     from pathlib import Path
     from PySide6.QtWidgets import QSpinBox
     from omnicad.ui.aspectos_ui import Colores
 
     tam = v.size()
     fuente = v.prefs["interfaz/tamano_pct"]
-    capturas = os.environ.get("OMNICAD_CAPTURAS_P211")
+    capturas = os.environ.get("OMNICAD_CAPTURAS_P212")
     recientes = Colores.recientes[:]
     try:
         Colores.recientes[:] = [[0.74, 0.25, 0.29], [0.19, 0.53, 0.80]]
-        for cid, color in (("op1.c1", "#bc414a"), ("op2.c1", "#3188cb")):
-            assert api.llamar(v.sesion_aspecto, "set_appearance", {"bodies": [cid], "color": color})["ok"]
+        hits, _ = _cinco_colores(v)
         for nombre in ("Cromo - Pulido", "Vidrio - Transparente"):
             asp.marcar_favorito(nombre)
         v.resize(1024, 700)
@@ -754,9 +833,10 @@ def test_p211_tarjeta_adaptable_en_simple_y_experto(v):
             v.prefs.q.setValue("interfaz/modo", modo)
             assert not v.aplicar_tema(tema)
             p, w = _abrir(v)
-            p.set_valor("cuerpos", [_hit_cuerpo(v, c) for c in ("op1.c1", "op2.c1")])
+            p.set_valor("objetos", hits)
             QTest.qWait(10)
             assert w.opciones.abierta == (modo == "experto")
+            assert w.nombre_muestra.text() == "Varios" and w.quitar_color.isVisible()
             assert w.gotero.toolTip() and w.estrella.toolTip() and w.copiar.toolTip() and p.boton_ayuda.toolTip()
             for control in (w.colores.espectro, w.colores.tono, w.opacidad, w.favoritas, w.buscador, w.pestanas, w.grilla):
                 assert control.isVisible() and not w.opciones.isAncestorOf(control)
@@ -771,12 +851,12 @@ def test_p211_tarjeta_adaptable_en_simple_y_experto(v):
                 ruta = Path(capturas)
                 ruta.mkdir(parents=True, exist_ok=True)
                 p.desplazador.verticalScrollBar().setValue(0)
-                assert v.grab().save(str(ruta / f"aspecto-pasada2-{tema}-{pct}.png"))
+                assert v.grab().save(str(ruta / f"aspecto-mixto-{tema}-{pct}.png"))
                 if pct == 150:
                     barra = p.desplazador.verticalScrollBar()
                     barra.setValue(barra.maximum())
                     QTest.qWait(10)
-                    assert v.grab().save(str(ruta / "aspecto-pasada2-biblioteca-150.png"))
+                    assert v.grab().save(str(ruta / "aspecto-mixto-biblioteca-150.png"))
             p.cancelar()
     finally:
         Colores.recientes[:] = recientes

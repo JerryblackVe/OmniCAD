@@ -22,7 +22,7 @@ ICONOS_MENU = {
     "Aspecto…": "aspecto",
     "Aspecto": "aspecto",
     "Controles de mapa de textura": "aspecto",
-    "Eliminar anulación de aspecto": "aspecto",
+    "Quitar color propio": "aspecto",
     "Propiedades": "medir",
     "Guardar como malla": "exportar_malla",
     "Suprimir": "suprimir",
@@ -151,7 +151,7 @@ def menu(v, item):
         m.addAction("Material físico…", lambda: v._accion_navegador("material", clave))
         m.addAction("Aspecto…", lambda: v._accion_navegador("aspecto", clave))
         no_disponible(m, "Controles de mapa de textura")
-        m.addAction("Eliminar anulación de aspecto", lambda: llamar(v, "set_appearance", bodies=ids))
+        m.addAction("Quitar color propio", lambda: llamar(v, "clear_appearance", bodies=ids))
     prop = m.addAction("Propiedades", lambda: propiedades(v, ids))
     prop.setEnabled(bool(ids))
     prop.setToolTip("El grupo está vacío." if not ids else "Mide las propiedades de los elementos elegidos.")

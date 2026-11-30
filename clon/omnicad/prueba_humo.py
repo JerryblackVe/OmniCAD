@@ -1061,9 +1061,9 @@ def ejecutar():
     QTest.qWait(80)
     p25 = v.panel
     w25 = p25.widgets["aspecto"]
-    r.check(w25.arbol.topLevelItemCount() >= 10 and w25.pestanas.count() == 3 and not p25.grab().isNull(),
-            "P25a: el panel Aspecto trae la biblioteca por familias, el buscador y las tres pestañas")
-    p25.valores["cuerpos"] = [hit_desde_ref({"tipo": "cuerpo", "cuerpo": piezas[0]}, doc23.estado_final)]
+    r.check(w25.grilla.count() >= 10 and w25.pestanas.count() == 6 and not p25.grab().isNull(),
+            "P25a: el panel Aspecto trae la grilla y los filtros por material")
+    p25.set_valor("objetos", [hit_desde_ref({"tipo": "cuerpo", "cuerpo": piezas[0]}, doc23.estado_final)])
     antes_color = v._apariencias(doc23.estado_final).get(piezas[0])
     w25.elegir(aspectos_core.buscar("Hormigón - Liso"), desde_biblioteca=True)
     p25._t_previa.stop()
@@ -1079,16 +1079,15 @@ def ejecutar():
     QTest.qWait(80)
     p25 = v.panel
     w25 = p25.widgets["aspecto"]
-    p25.widgets["aplicar_a"].set_valor("caras")
     from .api import selectores as _sl
     (cuerpo_c, elem_c), = _sl.elegir(api.Sesion(doc23), ">Z", "cara", piezas[2])
     cara_hit = hit_desde_ref(_sl.referencia(cuerpo_c, elem_c), doc23.estado_final)
-    p25.valores["caras"] = [cara_hit]
+    p25.set_valor("objetos", [cara_hit])
     w25.elegir(aspectos_core.buscar("Pintura - Brillante (Rojo)"), desde_biblioteca=True)
     p25._t_previa.stop()
     p25._calcular_previa()
     r.check(len(v.visor.caras_pintadas) == 1 and v.visor.caras_pintadas[0][0] == piezas[2],
-            "P25c: «Aplicar a: Caras» pinta solo la cara elegida, en vivo")
+            "P25c: Aspecto pinta solo la cara elegida, en vivo")
     p25.aceptar()
     r.check(len(doc23.propiedades.get(piezas[2], {}).get("caras", [])) == 1 and len(v.visor.caras_pintadas) == 1,
             "P25c: Aceptar guarda la cara pintada (un paso de deshacer)")
