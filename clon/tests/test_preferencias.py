@@ -21,6 +21,68 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QSettings, Qt  # noqa: E402
 
 
+@pytest.fixture
+def prefs(tmp_path, monkeypatch):
+    from omnicad.nucleo import motor
+    from omnicad.ui.preferencias import Preferencias
+
+    monkeypatch.setattr(motor, "_preferencias", motor._preferencias)
+    return Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat))
+
+
+def test_escribir_y_restablecer_el_motor_invalida_la_cache(prefs):
+    from omnicad.ui.preferencias import Preferencias
+
+    otra = Preferencias(QSettings(prefs.q.fileName(), QSettings.IniFormat))
+    clave = "geometria/motor"
+    assert prefs[clave] == "opencascade"
+    otra[clave] = "omnikernel"
+    assert otra[clave] == "omnikernel"
+    assert prefs[clave] == "omnikernel"
+    prefs.restablecer()
+    assert prefs[clave] == otra[clave] == "opencascade"
+
+
+def test_migrar_ajustes_invalida_el_motor_ya_leido(prefs, tmp_path):
+    from omnicad.ui.preferencias import migrar_ajustes
+
+    clave = "geometria/motor"
+    viejos = QSettings(str(tmp_path / "viejos.ini"), QSettings.IniFormat)
+    viejos.setValue(clave, "omnikernel")
+    assert prefs[clave] == "opencascade"
+    assert migrar_ajustes(prefs.q, viejos)
+    assert prefs[clave] == "omnikernel"
+
+
+@pytest.mark.parametrize("fallar_al_leer", [True, False])
+def test_si_falla_la_cache_lee_el_motor_ya_modificado(prefs, monkeypatch, fallar_al_leer):
+    class CacheRota(dict):
+        def __getitem__(self, clave):
+            if fallar_al_leer:
+                raise RuntimeError("fallo de caché al leer")
+            return super().__getitem__(clave)
+
+        def __setitem__(self, clave, valor):
+            raise RuntimeError("fallo de caché al guardar")
+
+    clave = "geometria/motor"
+    assert prefs[clave] == "opencascade"
+    prefs[clave] = "omnikernel"
+    with monkeypatch.context() as parche:
+        parche.setattr(prefs, "_cache", CacheRota())
+        assert prefs[clave] == "omnikernel"
+        assert prefs._cache is None
+
+
+def test_lee_ajustes_escritos_desde_otra_instancia_de_qsettings(prefs):
+    clave = "unidades/precision"
+    assert prefs[clave] == 3
+    otros = QSettings(prefs.q.fileName(), QSettings.IniFormat)
+    otros.setValue(clave, 5)
+    otros.sync()
+    assert prefs[clave] == 5
+
+
 @pytest.fixture(scope="module")
 def ventana(tmp_path_factory):
     from PySide6.QtTest import QTest

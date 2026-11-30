@@ -150,18 +150,23 @@ PERFILES = {
 # «automático» daban los mismos 17244 triángulos en el modelo del bench (2026-10-09).
 DETALLES = {"automatico": (None, 0.3), "bajo": (0.2, 0.6), "medio": (0.05, 0.3), "alto": (0.01, 0.2)}
 MAX_RECIENTES = 15
+_revision_motor = 0
 
 
 def migrar_ajustes(nuevos, viejos):
     """Copia las preferencias guardadas con el nombre anterior, solo si las nuevas todavía están vacías."""
+    global _revision_motor
     if nuevos.allKeys() or not viejos.allKeys():
         return False
-    for clave in viejos.allKeys():
-        valor = viejos.value(clave)
-        if clave == "general/raton" and valor == "fusionclone":
-            valor = "omnicad"
-        nuevos.setValue(clave, valor)
-    nuevos.sync()
+    try:
+        for clave in viejos.allKeys():
+            valor = viejos.value(clave)
+            if clave == "general/raton" and valor == "fusionclone":
+                valor = "omnicad"
+            nuevos.setValue(clave, valor)
+        nuevos.sync()
+    finally:
+        _revision_motor += 1
     return True
 
 
@@ -173,9 +178,32 @@ class Preferencias:
             ajustes = QSettings(NOMBRE_APP, NOMBRE_APP)
             migrar_ajustes(ajustes, QSettings(NOMBRE_ANTERIOR, NOMBRE_ANTERIOR))
         self.q = ajustes
+        self._cache = {}
         motor.configurar_preferencias(self)
 
     def __getitem__(self, clave):
+        # El despacho geométrico consulta esta clave en caliente; la API no puede escribirla por fuera.
+        cache = self._cache
+        if clave != "geometria/motor" or cache is None:
+            return self._leer(clave)
+        revision = _revision_motor
+        try:
+            anterior, valor = cache[clave]
+            if anterior == revision:
+                return valor
+        except KeyError:
+            pass
+        except Exception:
+            self._cache = None
+            return self._leer(clave)
+        valor = self._leer(clave)
+        try:
+            cache[clave] = revision, valor  # si hubo una escritura entre tanto, no se reutiliza
+        except Exception:
+            self._cache = None
+        return valor
+
+    def _leer(self, clave):
         defecto = DEFECTOS[clave]
         valor = self.q.value(clave, defecto)
         if isinstance(defecto, bool):
@@ -188,14 +216,23 @@ class Preferencias:
         return str(valor)
 
     def __setitem__(self, clave, valor):
+        global _revision_motor
         if clave not in DEFECTOS:
             raise KeyError(clave)
-        self.q.setValue(clave, valor)
+        try:
+            self.q.setValue(clave, valor)
+        finally:
+            if clave == "geometria/motor":
+                _revision_motor += 1
 
     def restablecer(self):
-        for clave in DEFECTOS:
-            if not clave.startswith("vista/") or clave.startswith("vista/efecto_"):
-                self.q.remove(clave)
+        global _revision_motor
+        try:
+            for clave in DEFECTOS:
+                if not clave.startswith("vista/") or clave.startswith("vista/efecto_"):
+                    self.q.remove(clave)
+        finally:
+            _revision_motor += 1
 
     # ------------------------------------------------------------ proyectos recientes (panel de datos)
     def recientes(self):
