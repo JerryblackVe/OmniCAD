@@ -14,7 +14,7 @@ import copy
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QMimeData, QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QCursor, QDrag, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QCursor, QDrag, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QValidator
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMenu, QMessageBox,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QStyle, QStyleOptionSlider, QStylePainter, QTabBar,
@@ -114,25 +114,57 @@ class BotonColor(QPushButton):
         dialogo.deleteLater()
 
 
+class _NumeroAcabado(NumeroDecimal):
+    def validate(self, texto, pos):
+        # No dejes que Qt rechace una tecla y termine confirmando otro número.
+        return QValidator.Acceptable, texto, pos
+
+    def numero_escrito(self, texto):
+        try:
+            valor = float(texto.strip().replace(",", "."))
+        except ValueError:
+            return None
+        return valor if self.minimum() <= valor <= self.maximum() else None
+
+    def valueFromText(self, texto):
+        valor = self.numero_escrito(texto)
+        return self.value() if valor is None else valor
+
+
 class Deslizante(QWidget):
     """Deslizador de 0 a 1 con su número (como las filas del Editor de materiales)."""
     cambiado = Signal(float)
 
-    def __init__(self, valor=0.0, maximo=1.0, decimales=2, parent=None):
+    def __init__(self, valor=0.0, maximo=1.0, decimales=2, parent=None, *, campo_acabado=None):
         super().__init__(parent)
-        fila = QHBoxLayout(self)
+        caja = QVBoxLayout(self)
+        caja.setContentsMargins(0, 0, 0, 0)
+        fila = QHBoxLayout()
         fila.setContentsMargins(0, 0, 0, 0)
+        caja.addLayout(fila)
         self.maximo = maximo
-        self.numero = NumeroDecimal(decimals=decimales, minimum=0.0, maximum=maximo, singleStep=maximo / 100)
+        clase = _NumeroAcabado if campo_acabado else NumeroDecimal
+        self.numero = clase(decimals=decimales, minimum=0.0, maximum=maximo, singleStep=maximo / 100)
         self.numero.setFixedWidth(72)
         self.barra = QSlider(Qt.Horizontal, minimum=0, maximum=1000)
         fila.addWidget(self.barra, 1)
         fila.addWidget(self.numero)
+        self.error = None
+        if campo_acabado:
+            self.numero.setAccessibleName(campo_acabado)
+            self.barra.setAccessibleName(campo_acabado)
+            self.numero.setKeyboardTracking(False)
+            self.error = QLabel("✖ Escribí un número entre 0 y 1.")
+            self.error.setProperty("rol", "error")
+            caja.addWidget(self.error)
+            self.numero.lineEdit().textEdited.connect(
+                lambda texto: self._marcar_error(self.numero.numero_escrito(texto) is None))
         self.set_valor(valor)
         self.numero.valueChanged.connect(self._numero)
         self.barra.valueChanged.connect(self._barra)
 
     def set_valor(self, v):
+        self._marcar_error(False)
         for w in (self.numero, self.barra):
             w.blockSignals(True)
         self.numero.setValue(float(v))
@@ -150,11 +182,20 @@ class Deslizante(QWidget):
         self.cambiado.emit(v)
 
     def _barra(self, n):
+        self._marcar_error(False)
         v = n / 1000 * self.maximo
         self.numero.blockSignals(True)
         self.numero.setValue(v)
         self.numero.blockSignals(False)
         self.cambiado.emit(self.numero.value())
+
+    def _marcar_error(self, invalido):
+        if self.error is not None:
+            self.error.setVisible(invalido)
+            campo = self.numero.lineEdit()
+            campo.setProperty("error_aspecto", invalido)
+            campo.style().unpolish(campo)
+            campo.style().polish(campo)
 
 
 def _gradiente_tono(ancho):
@@ -171,6 +212,20 @@ class _BarraColor(QSlider):
         super().__init__(Qt.Horizontal, maximum=maximo, value=valor, accessibleName=nombre)
         self.setToolTip(f"{nombre} (flechas)")
         self.rgb = None
+
+    def mousePressEvent(self, e):
+        if self.rgb is None and e.button() == Qt.LeftButton:
+            opcion = QStyleOptionSlider()
+            self.initStyleOption(opcion)
+            estilo = self.style()
+            asa = estilo.subControlRect(QStyle.CC_Slider, opcion, QStyle.SC_SliderHandle, self)
+            punto = e.position().toPoint()
+            if not asa.contains(punto):
+                pista = estilo.subControlRect(QStyle.CC_Slider, opcion, QStyle.SC_SliderGroove, self)
+                self.setSliderPosition(QStyle.sliderValueFromPosition(
+                    self.minimum(), self.maximum(), punto.x() - pista.x() - asa.width() // 2,
+                    pista.width() - asa.width(), opcion.upsideDown))
+        super().mousePressEvent(e)
 
     def paintEvent(self, _e):
         p = QStylePainter(self)
@@ -875,7 +930,8 @@ class PanelAspectos(QWidget):
         v.addLayout(editor)
 
         self.avanzadas = Seccion("Propiedades avanzadas", abierta=experto)
-        self.rugosidad, self.metalicidad = Deslizante(), Deslizante()
+        self.rugosidad = Deslizante(campo_acabado="Rugosidad")
+        self.metalicidad = Deslizante(campo_acabado="Metalicidad")
         for fila, (titulo, control) in enumerate((("Rugosidad", self.rugosidad), ("Metalicidad", self.metalicidad))):
             self.avanzadas.grilla.addWidget(QLabel(titulo), fila, 0)
             self.avanzadas.grilla.addWidget(control, fila, 1)
@@ -1140,16 +1196,6 @@ class PanelAspectos(QWidget):
         self._mostrar_elegido()
         self.llenar_diseno()
         self.cambiado.emit()
-
-    def sincronizar(self, diseno, usados, mapa=None):
-        """Pone la copia de trabajo al día con el diseño (después de escribirlo o de que cambió por otro lado): `usados`
-        son los ids con quien los usa y `mapa` los ids definitivos de los aspectos nuevos ({provisorio: definitivo})."""
-        self.diseno = copy.deepcopy(diseno)
-        self.usados = set(usados)
-        self.quitar_usos.clear()                       # lo de «Quitar y suprimir» ya se escribió (o se descartó)
-        if self.elegido is not None and self.elegido.get("id") in (mapa or {}):
-            self.elegido["id"] = mapa[self.elegido["id"]]
-        self.llenar_diseno()
 
     # ------------------------------------------------------------ «En este diseño»
     def _menu_diseno(self, pos):

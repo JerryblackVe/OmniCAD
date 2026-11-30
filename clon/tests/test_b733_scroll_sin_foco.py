@@ -13,9 +13,13 @@ from omnicad.ui.objetos_vectoriales import PanelObjetos
 def test_areas_de_scroll_sin_foco():
     QApplication.instance() or QApplication([])
     lz = Lienzo(Boceto(), TablaParametros().evaluar)
-    paneles = [PanelObjetos(lz.objetos, lz), ur.PanelEscena(), ur.PanelAspecto(crear_documento_ejemplo())]
+    render = ur.VentanaRender(crear_documento_ejemplo())
+    render.mostrar_aspecto()
+    paneles = [PanelObjetos(lz.objetos, lz), render.panel_escena, render.panel_aspecto]
     for p in paneles:
         areas = p.findChildren(QScrollArea)
         assert areas, type(p).__name__
         assert all(a.focusPolicy() == Qt.NoFocus for a in areas), type(p).__name__
+    render.panel_aspecto.cancelar()
+    render.close()
     lz.deleteLater()

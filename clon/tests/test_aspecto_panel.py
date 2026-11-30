@@ -88,6 +88,41 @@ def _previsualizar(p):
 
 
 # ---------------------------------------------------------------- el panel
+def test_b921_acabados_leen_el_numero_completo_y_avisan_sin_cambiarlo(v):
+    from PySide6.QtCore import Qt
+    _p, w = _abrir(v)
+    w.avanzadas.boton.click()
+    v.activateWindow()
+    QTest.qWait(10)
+    for control, clave in ((w.rugosidad, "aspereza"), (w.metalicidad, "metalico")):
+        campo = control.numero.lineEdit()
+        for texto, esperado in (("1", 1), ("0,25", 0.25), ("1,0", 1), ("0.6", 0.6),
+                                ("-5", None), ("abc", None), ("1,5", None), ("nan", None)):
+            antes = control.valor()
+            control.numero.setFocus()
+            QTest.keyClick(campo, Qt.Key_A, Qt.ControlModifier)
+            QTest.keyClicks(campo, texto)
+            assert campo.text() == texto
+            QTest.keyClick(campo, Qt.Key_Tab)
+            assert control.valor() == pytest.approx(antes if esperado is None else esperado)
+            assert w.elegido[clave] == pytest.approx(control.valor())
+            assert control.error.isVisible() == (esperado is None)
+            assert campo.property("error_aspecto") == (esperado is None)
+
+
+def test_b923_clic_en_el_tono_salta_hasta_el_punto(v):
+    from PySide6.QtCore import QPoint, Qt
+    _p, w = _abrir(v)
+    w.hex.selectAll()
+    QTest.keyClicks(w.hex, "#FF0000")
+    barra = w.colores.tono
+    assert barra.value() == 0
+    QTest.mouseClick(barra, Qt.LeftButton, pos=QPoint(3 * barra.width() // 4, barra.height() // 2))
+    assert 700 < barra.value() < 800
+    r, g, b = w.elegido["color"]
+    assert g < 0.05 and b > 0.95 and 0.2 < r < 0.8
+
+
 def test_el_panel_trae_grilla_chips_buscador_y_en_este_diseno(v):
     p, w = _abrir(v)
     assert set(p.filas_sel) == {"objetos"} and "aplicar_a" not in p.widgets

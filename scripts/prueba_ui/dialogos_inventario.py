@@ -25,6 +25,21 @@ boceto = next(iter(est.bocetos.values())).boceto
 malla = [c for c in est.cuerpos.values() if c.tipo == "malla"]
 
 
+def aspecto_render():
+    from omnicad.ui.render import VentanaRender
+    rv = VentanaRender(s.doc, v)
+    rv.resize(v.size())
+    A.mostrar(rv)
+    rv.mostrar_aspecto()
+    return rv.panel_aspecto
+
+
+def cerrar_aspecto_render(panel):
+    rv = panel.window()
+    A.cerrar(rv)                            # cierra Aspecto por Cancelar, igual que al salir del espacio
+    rv.deleteLater()
+
+
 def fabricas():
     from omnicad.ui import (administrar, animacion, aspectos_ui, dialogo_autorestringir, dialogo_parametros, dialogos, dibujo, guardar_malla,
                             mas_comando, modo_boceto, panel_patron, panel_simetria, panel_transformar, render)
@@ -36,7 +51,7 @@ def fabricas():
     yield "render · Capturar imagen", "render.DialogoRenderizar",         lambda: render.DialogoRenderizar(v, (1280, 720), "captura.png", captura=True)
     yield "render · Lienzo", "render.DialogoLienzo", lambda: render.DialogoLienzo(v, 2, True)
     yield "render · panel Configuración de escena", "render.PanelEscena", lambda: render.PanelEscena(v.area)
-    yield "render · panel Aspecto", "render.PanelAspecto", lambda: render.PanelAspecto(s.doc, v.area)
+    yield "render · panel Aspecto", "comandos.aspecto.Aspecto", aspecto_render, cerrar_aspecto_render
     yield "boceto · Autorrestringir", "dialogo_autorestringir.DialogoAutoRestringir", \
         lambda: dialogo_autorestringir.DialogoAutoRestringir(boceto, {}, None, v)
     yield "malla · Guardar malla", "guardar_malla.DialogoGuardarMalla", \
@@ -55,7 +70,7 @@ def fabricas():
     yield "ajustes · Atajo", "mas_comando.DialogoAtajo", lambda: mas_comando.DialogoAtajo("Extruir", "E", "E", lambda _t: None, v)
 
 
-def medir(nombre, clase, fabrica):
+def medir(nombre, clase, fabrica, cerrar=None):
     d = fabrica()
     d.show()
     A.esperar(120)
@@ -68,15 +83,18 @@ def medir(nombre, clase, fabrica):
             "con_desplazamiento": bool(scroll), "botones_fuera": fuera,
             "desborde_horizontal": any(sc.horizontalScrollBar().isVisible() for sc in scroll)}
     d.grab().save(str(CARPETA / (nombre.replace(" · ", "_").replace(" ", "_").replace("(", "").replace(")", "") + ".png")))
-    d.close()
-    d.deleteLater()
+    if cerrar is None:
+        d.close()
+        d.deleteLater()
+    else:
+        cerrar(d)
     return fila
 
 
 filas = []
-for nombre, clase, fab in fabricas():
+for nombre, clase, fab, *cerrar in fabricas():
     try:
-        f = medir(nombre, clase, fab)
+        f = medir(nombre, clase, fab, *cerrar)
         ok = f["cabe_en_1280x720"] and not f["botones_fuera"] and not f["desborde_horizontal"]
         A.reg(AR, nombre, ok, json.dumps({k: x for k, x in f.items() if k not in ("nombre", "clase")}, ensure_ascii=False))
     except Exception as e:  # noqa: BLE001 — un diálogo que no se puede armar sin su contexto se anota, no corta el inventario

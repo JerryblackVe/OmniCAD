@@ -1105,14 +1105,16 @@ def ejecutar():
             "P25d: el selector rápido y el Editor de materiales abren y cambian el aspecto en vivo")
     w25.editor.close()
     v.panel.cancelar()
-    # P25e: el mismo panel en RENDERIZAR: aplicar pasa por «En este diseño» (cuerpos y caras, un paso de deshacer)
+    # P25e: la misma tarjeta en RENDERIZAR guarda al aceptar (cuerpos y caras, un paso de deshacer).
     rv = v.abrir_espacio("render")
     QTest.qWait(120)
+    rv.seleccionar([piezas[0]])
     rv.mostrar_aspecto()
     QTest.qWait(60)
     pa = rv.panel_aspecto
-    r.check(rv.isVisible() and pa.aspectos.arbol.topLevelItemCount() >= 10 and pa.aspectos.pestanas.count() == 3
-            and not pa.grab().isNull(), "P25e: RENDERIZAR › Aspecto trae la biblioteca por familias y las tres pestañas")
+    wa = pa.widgets["aspecto"]
+    r.check(rv.isVisible() and wa.arbol.topLevelItemCount() >= 10 and wa.pestanas.count() == 6
+            and not pa.grab().isNull(), "P25e: RENDERIZAR › Aspecto trae la biblioteca por familias y las seis pestañas")
     # P24e: la calcomanía también está en RENDERIZAR (antes solo la dibujaba el visor de Diseño)
     r.check(deco in [i for i, _ in rv.lienzo.config.lienzos], "P24e: RENDERIZAR recibe la calcomanía del diseño")
     if rv.lienzo.gl_disponible():
@@ -1123,29 +1125,36 @@ def ejecutar():
         sin = rv.lienzo.renderizar_imagen(240, 160, 1, "gl").astype(int)
         rv.lienzo.config.lienzos = puestas
         r.check(int((_np.abs(con - sin).sum(axis=2) > 60).sum()) > 50, "P24e: el render GL pinta la calcomanía sobre su cara")
-    pa._seleccionar("Hormigón - Liso")
-    rv._clic_cuerpo({"cuerpo": piezas[0]})
+    wa.elegir(aspectos_core.buscar("Hormigón - Liso"), desde_biblioteca=True)
+    pa.boton_ok.click()
     lista_r = aspectos_doc.lista(doc23)
+    rv.seleccionar([])
+    rv.mostrar_aspecto()
+    pa = rv.panel_aspecto
+    wa = pa.widgets["aspecto"]
     r.check(len(lista_r) == 1 and doc23.propiedades[piezas[0]].get("aspecto") == lista_r[0]["id"]
-            and pa.aspectos.diseno == lista_r and rv.lienzo.objetos[piezas[0]]["acabado"]["nombre"] == "Hormigón - Liso",
-            "P25e: aplicar en RENDERIZAR crea la entrada en «En este diseño» y se ve en el lienzo")
-    pa.radios.r_caras.setChecked(True)
+            and wa.diseno == lista_r and rv.lienzo.objetos[piezas[0]]["acabado"]["nombre"] == "Hormigón - Liso",
+            "P25e: Aceptar en RENDERIZAR crea la entrada en «En este diseño» y se ve en el lienzo")
     rv.lienzo.encuadrar()
-    pa._seleccionar("Pintura - Brillante (Rojo)")
     ancho_l, alto_l = rv.lienzo.width(), rv.lienzo.height()
     hit_r = next((h for fx in (0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65)
                   if (h := rv.lienzo.elegir_entidad(QPoint(int(ancho_l * fx), alto_l // 2), {"cara"}))), None)
     r.check(hit_r is not None and hit_r["tipo"] == "cara", "P25e: el lienzo de RENDERIZAR elige caras")
-    rv._clic_cuerpo(hit_r)
-    cuerpo_r = hit_r["cuerpo"]
-    r.check(len(doc23.propiedades[cuerpo_r].get("caras", [])) == 1
-            and len([m for m in rv.lienzo._mallas if m["id"] == cuerpo_r]) == 2,
-            "P25e: «Aplicar a: Caras» pinta solo esa cara en el lienzo de RENDERIZAR")
-    for _ in range(2):                                     # cada aplicar es UN paso de deshacer
+    if hit_r is not None:
+        rv.lienzo.entidad_elegida.emit(hit_r)
+        wa.elegir(aspectos_core.buscar("Pintura - Brillante (Rojo)"), desde_biblioteca=True)
+        pa.boton_ok.click()
+        cuerpo_r = hit_r["cuerpo"]
+        r.check(len(doc23.propiedades[cuerpo_r].get("caras", [])) == 1
+                and len([m for m in rv.lienzo._mallas if m["id"] == cuerpo_r]) == 2,
+                "P25e: Aceptar pinta solo la cara elegida en el lienzo de RENDERIZAR")
+    else:
+        pa.cancelar()
+    for _ in range(2 if hit_r is not None else 1):          # cada Aceptar es UN paso de deshacer
         doc23.deshacer()
     rv.actualizar()
     r.check(not aspectos_doc.lista(doc23) and not any(doc23.propiedades.get(c) for c in piezas),
-            "P25e: deshacer saca lo aplicado en RENDERIZAR (un paso por aplicar)")
+            "P25e: deshacer saca lo aplicado en RENDERIZAR (un paso por Aceptar)")
     rv.close()
     doc23.modificado = False
     v.doc.modificado = False

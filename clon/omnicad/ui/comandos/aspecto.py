@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-MODIFICAR › Aspecto (tecla A). A diferencia de Fusion, Diseño elige cuerpos y caras en el mismo campo
+Aspecto (tecla A) en Diseño y Renderizar. A diferencia de Fusion, elige cuerpos y caras en el mismo campo
 (P-212, «App para todos», regla 14). Repintar un cuerpo quita los colores propios de sus caras (B-916).
 
 Lo que se elige se ve en el modelo al instante (`ventana._previa_aspecto`, sin tocar el documento); «Cancelar» lo
@@ -174,7 +174,8 @@ class Aspecto(Comando):
 
     # ------------------------------------------------------------ widgets
     def _panel(self, panel):
-        ajustes = panel.ctx.ventana.prefs.q if panel.ctx.ventana is not None else None
+        prefs = getattr(panel.ctx.ventana, "prefs", None)
+        ajustes = prefs.q if prefs is not None else None
         experto = ajustes is not None and ajustes.value("interfaz/modo") == "experto"
         w = PanelAspectos(ad.lista(panel.ctx.doc),
                           experto=experto and ajustes.value("aspecto/mas_opciones", True, type=bool))
@@ -314,7 +315,10 @@ class Aspecto(Comando):
         return previa
 
     def preparar_panel(self, panel):
+        panel.desplazador.setFocusPolicy(Qt.NoFocus)  # B-733: Tab no cae en el área de desplazamiento.
         panel.visor.set_resalte_contorno(True)       # lo elegido se marca con el contorno: el color real se ve entero
+        if panel.activa is None:
+            panel._activar(panel._por_clave["objetos"])
         self._panel_comando = panel
         self._gestos = None
         if panel.ctx.ventana is not None:
@@ -405,10 +409,10 @@ class Aspecto(Comando):
             self._gestos.cerrar()
         ventana = ctx.ventana
         if ventana is not None:
-            ventana.visor.set_resalte_contorno(False)
-        if ventana is not None and ventana._previa_aspecto:
-            ventana._previa_aspecto = {}
-            ventana._refrescar_previa_aspecto()
+            self._panel_comando.visor.set_resalte_contorno(False)
+            if ventana._previa_aspecto:
+                ventana._previa_aspecto = {}
+                ventana._refrescar_previa_aspecto()
 
     def _falta(self, v, doc):
         elegido = v.get("aspecto") is not None or bool(v.get("hex"))

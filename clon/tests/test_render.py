@@ -365,6 +365,7 @@ def test_selector_de_preajustes(qapp):
 def test_dialogos_y_paneles(qapp, monkeypatch, tmp_path):
     from PySide6.QtWidgets import QDialog
     from omnicad.ejemplo import crear_documento_ejemplo
+    from omnicad.nucleo import aspectos
     from omnicad.ui import render as ur
     v = ur.VentanaRender(crear_documento_ejemplo())
     d = ur.DialogoRenderizar(v, (640, 480), tmp_path / "a.png")
@@ -378,11 +379,14 @@ def test_dialogos_y_paneles(qapp, monkeypatch, tmp_path):
     assert v.panel_escena.rugosidad.valor() == pytest.approx(rc.ESCENA_DEFECTO["rugosidad_suelo"])
     v.panel_escena.suelo.setChecked(False)
     assert recibidas and recibidas[-1]["suelo"] is False and v.lienzo.escena["suelo"] is False
-    v.mostrar_aspecto()
-    v.panel_aspecto._seleccionar("Oro - Pulido")
-    assert v.panel_aspecto.elegido() == "Oro - Pulido"
     cid = list(v.lienzo.objetos)[0]
-    v._clic_cuerpo({"cuerpo": cid})                              # con el panel abierto, el clic aplica el aspecto
+    v._clic_cuerpo({"cuerpo": cid})
+    v.mostrar_aspecto()
+    p = v.panel_aspecto
+    w = p.widgets["aspecto"]
+    w.elegir(aspectos.buscar("Oro - Pulido"), desde_biblioteca=True)
+    assert w.elegido["nombre"] == "Oro - Pulido"
+    p.aceptar()
     assert v.doc.propiedades[cid]["acabado"]["nombre"] == "Oro - Pulido"
     v.alternar_lienzo(True)
     assert v.lienzo.alta_calidad and v.acciones["lienzo"].isChecked()

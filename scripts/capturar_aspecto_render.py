@@ -11,7 +11,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "clon"))
-os.environ["QT_QPA_PLATFORM"] = "windows"
+os.environ.setdefault("QT_QPA_PLATFORM", "windows" if sys.platform == "win32" else "xcb")
 os.environ["OMNICAD_ASPECTOS"] = str(Path(tempfile.mkdtemp(prefix="omnicad_aspectos_")) / "aspectos.json")
 
 from PySide6.QtGui import QSurfaceFormat
@@ -27,7 +27,9 @@ app = QApplication([])
 
 from omnicad import api
 from omnicad.api import selectores as sl
+from omnicad.nucleo import aspectos
 from omnicad.timeline import aspectos_doc as ad
+from omnicad.ui.comando import hit_desde_ref
 from omnicad.ui.render import VentanaRender
 
 
@@ -51,17 +53,29 @@ v.lienzo.encuadrar()
 v.aplicar_aspecto("Pintura - Metalizada (Azul)", [caja])
 v.aplicar_aspecto("Latón - Pulido", [cilindro])
 v.aplicar_aspecto("Pintura - Brillante (Rojo)", caras=[(caja, sl.referencia(c, e))])
+QTest.qWait(600)   # que corra la actualización encolada antes de abrir la tarjeta: si no, la cierra
+v.seleccionar([caja])
 v.mostrar_aspecto()
 QTest.qWait(400)
 pa = v.panel_aspecto
-pa._seleccionar("Oro - Pulido")
+wa = pa.widgets["aspecto"]
+wa.elegir(aspectos.buscar("Oro - Pulido"), desde_biblioteca=True)
 QTest.qWait(300)
 _foto(v, destino / "render_aspecto_ventana.png")
-pa.radios.r_caras.setChecked(True)
+pa.cancelar()
+v.seleccionar([])
+v.mostrar_aspecto()
+pa = v.panel_aspecto
+wa = pa.widgets["aspecto"]
+v.lienzo.entidad_elegida.emit(hit_desde_ref(sl.referencia(c, e), s.doc.estado_final))
 QTest.qWait(200)
 _foto(v, destino / "render_aspecto_modo_caras.png")
+pa.cancelar()
+v.mostrar_aspecto()
+pa = v.panel_aspecto
+wa = pa.widgets["aspecto"]
 aid = ad.lista(s.doc)[1]["id"]                                  # el latón, para editarlo
-selector = pa.aspectos.editar(aid)
+selector = wa.editar(aid)
 QTest.qWait(300)
 selector.cambiado.emit({"color": [0.2, 0.55, 0.3]})            # como mover el espectro: se ve en el lienzo sin escribir
 QTest.qWait(300)
@@ -69,8 +83,9 @@ _foto(selector, destino / "render_aspecto_selector_rapido.png")
 _foto(v, destino / "render_aspecto_vista_previa.png")
 selector.avanzada.emit()
 QTest.qWait(400)
-_foto(pa.aspectos.editor, destino / "render_aspecto_editor_materiales.png")
-pa.aspectos.editor.close()
+_foto(wa.editor, destino / "render_aspecto_editor_materiales.png")
+wa.editor.close()
+pa.cancelar()
 s.doc.modificado = False
 v.close()
 print("listo:", destino)

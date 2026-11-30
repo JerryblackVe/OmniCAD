@@ -107,7 +107,7 @@ def test_aspecto_en_render_resalta_con_contorno_solo_con_el_panel_abierto(app_qt
     assert not v.lienzo.resalte_contorno
     v.mostrar_aspecto()
     assert v.lienzo.resalte_contorno
-    v.panel_aspecto.cerrar()
+    v.panel_aspecto.cancelar()
     assert not v.lienzo.resalte_contorno
     s.doc.modificado = False
     v.close()

@@ -78,7 +78,9 @@ def test_aplicar_en_render_pasa_por_aspectos_del_diseno(vr):
     lista = ad.lista(doc)
     assert [a["nombre"] for a in lista] == ["Latón - Pulido"]                  # entró en «En este diseño»
     assert doc.propiedades[cid]["aspecto"] == lista[0]["id"]
-    assert v.panel_aspecto.aspectos.diseno == lista and not v.panel_aspecto.pendiente()
+    v.mostrar_aspecto()
+    assert v.panel_aspecto.widgets["aspecto"].diseno == lista
+    v.panel_aspecto.cancelar()
     assert v.lienzo.objetos[cid]["acabado"]["nombre"] == "Latón - Pulido"
     otro = list(doc.estado_final.cuerpos)[1]
     assert v.aplicar_aspecto("Latón - Pulido", [otro])
@@ -88,7 +90,7 @@ def test_aplicar_en_render_pasa_por_aspectos_del_diseno(vr):
     doc.deshacer()
     assert not ad.lista(doc) and cid not in doc.propiedades
     v.actualizar()
-    assert v.panel_aspecto.aspectos.diseno == [] and v.lienzo.objetos[cid]["acabado"]["nombre"] == rc.ASPECTO_DEFECTO
+    assert v.lienzo.objetos[cid]["acabado"]["nombre"] == rc.ASPECTO_DEFECTO
 
 
 def test_aplicar_acepta_el_aspecto_como_dict_o_nombre_de_mis_aspectos(vr):
@@ -97,8 +99,11 @@ def test_aplicar_acepta_el_aspecto_como_dict_o_nombre_de_mis_aspectos(vr):
     assert v.aplicar_aspecto("mi acero", [cid])
     assert ad.lista(s.doc)[0]["origen"] == "mis" and s.doc.propiedades[cid]["acabado"]["nombre"] == "Mi acero"
     aid = ad.lista(s.doc)[0]["id"]
-    v.panel_aspecto.aspectos.cambiar(aid, {"aspereza": 0.77})                   # editado en el panel, sin escribir
-    assert v.aplicar_aspecto("Mi acero", [cid]) and len(ad.lista(s.doc)) == 1    # por nombre usa lo editado: no suma otro
+    v.mostrar_aspecto()
+    p = v.panel_aspecto
+    p.widgets["aspecto"].cambiar(aid, {"aspereza": 0.77})
+    p.aceptar()
+    assert len(ad.lista(s.doc)) == 1
     assert ad.lista(s.doc)[0]["aspereza"] == 0.77
     assert not v.aplicar_aspecto("No existe", [cid])
     assert not v.aplicar_aspecto(mio, [])                                      # sin destino no aplica nada
@@ -129,7 +134,9 @@ def test_aplicar_a_caras_se_ve_en_el_lienzo_y_se_puede_quitar(vr):
 
 def test_elegir_caras_y_cuerpos_con_la_tarjeta_unificada(vr, monkeypatch):
     v, s, cid = vr
+    v.show()
     v.mostrar_aspecto()
+    p = v.panel_aspecto
     assert v.lienzo.filtro == {"cuerpo", "cara"}
     assert not hasattr(v.panel_aspecto, "radios") and not hasattr(v.panel_aspecto, "modo")
     ref = _cara_superior(s, cid)
@@ -138,21 +145,20 @@ def test_elegir_caras_y_cuerpos_con_la_tarjeta_unificada(vr, monkeypatch):
     pos = v.lienzo.proyectar(centro).toPoint()
     hit = v.lienzo.elegir_entidad(pos)
     assert hit["tipo"] == "cara" and hit["cuerpo"] == cid and ad.cara_de(s.doc.estado_final, hit["ref"]).IsSame(cara)
-    v._clic_cuerpo(hit)                                                         # sin aspecto elegido: la elige
-    assert [x[:2] for x in v.caras_elegidas] == [(cid, hit["ref"])]
-    v._clic_cuerpo(hit)
-    assert [x[:2] for x in v.caras_elegidas] == [(cid, hit["ref"])]            # sin Ctrl no la alterna
-    monkeypatch.setattr(QApplication, "keyboardModifiers", staticmethod(lambda: Qt.ControlModifier | Qt.ShiftModifier))
+    v.lienzo.entidad_elegida.emit(hit)
+    assert [h["ref"] for h in p.valores["objetos"]] == [hit["ref"]]
+    monkeypatch.setattr(QApplication, "keyboardModifiers", staticmethod(lambda: Qt.ShiftModifier))
     cuerpo = v.lienzo.elegir_entidad(pos)
     assert cuerpo["tipo"] == "cuerpo"
-    v._clic_cuerpo(cuerpo)                                                    # Ctrl+Mayús suma el cuerpo a la cara
-    assert v._objetivos() == ([cid], [(cid, hit["ref"])])
-    v.panel_aspecto._seleccionar(ROJO)
-    assert v.panel_aspecto.elegido() == ROJO
-    v.panel_aspecto.b_aplicar.click()                                           # «Aplicar a la selección»
+    v.lienzo.entidad_elegida.emit(cuerpo)
+    assert [h["tipo"] for h in p.valores["objetos"]] == ["cara", "cuerpo"]
+    p.widgets["aspecto"].elegir(asp.buscar(ROJO))
+    QTest.qWait(10)
+    assert v.lienzo.objetos[cid]["caras"][0]["color"] == pytest.approx(asp.buscar(ROJO)["color"])
+    assert not ad.lista(s.doc)
+    p.boton_ok.click()
     cuerpos, caras = ad.usos(s.doc, "asp1")
     assert cuerpos == [cid] and [r for c, r in caras if c == cid] == [hit["ref"]]
-    v.panel_aspecto.cerrar()
     assert v.lienzo.filtro == {"cuerpo"}
     v.seleccionar([cid])
     v.mostrar_escena()
@@ -160,53 +166,56 @@ def test_elegir_caras_y_cuerpos_con_la_tarjeta_unificada(vr, monkeypatch):
     assert v.seleccion == [cid]                                                 # cerrar otro panel no suelta lo elegido
 
 
-def test_lo_editado_se_ve_sin_escribir_y_se_escribe_al_salir(vr):
+def test_lo_editado_se_ve_sin_escribir_y_se_escribe_al_aceptar(vr):
     v, s, cid = vr
     doc = s.doc
     v.aplicar_aspecto("Latón - Pulido", [cid])
     aid = ad.lista(doc)[0]["id"]
     original = ad.lista(doc)[0]["color"]
-    v.panel_aspecto.aspectos.cambiar(aid, {"color": [0.1, 0.2, 0.9]})          # como el selector rápido
-    assert v.panel_aspecto.pendiente()
+    v.mostrar_aspecto()
+    p = v.panel_aspecto
+    p.widgets["aspecto"].cambiar(aid, {"color": [0.1, 0.2, 0.9]})
+    QTest.qWait(10)
     assert v.lienzo.objetos[cid]["color"] == pytest.approx([0.1, 0.2, 0.9])    # se ve al instante
     assert ad.lista(doc)[0]["color"] == original and doc.propiedades[cid]["apariencia"] != [0.1, 0.2, 0.9]
-    v.close()                                                                   # al salir se escribe, en un paso
+    p.aceptar()
     assert ad.lista(doc)[0]["color"] == [0.1, 0.2, 0.9] and doc.propiedades[cid]["apariencia"] == [0.1, 0.2, 0.9]
     doc.deshacer()
     assert ad.lista(doc)[0]["color"] == original and doc.propiedades[cid]["apariencia"] == original
 
 
-def test_cerrar_el_panel_escribe_lo_editado_y_otro_cambio_descarta_lo_pendiente(vr):
+def test_cerrar_la_ventana_descarta_la_edicion_de_aspecto(vr):
     v, s, cid = vr
     doc = s.doc
     v.aplicar_aspecto("Latón - Pulido", [cid])
     aid = ad.lista(doc)[0]["id"]
     v.mostrar_aspecto()
-    v.panel_aspecto.aspectos.cambiar(aid, {"aspereza": 0.9})
-    v.panel_aspecto.cerrar()
-    assert ad.lista(doc)[0]["aspereza"] == 0.9 and not v.panel_aspecto.pendiente()
-    v.panel_aspecto.aspectos.cambiar(aid, {"aspereza": 0.3})
-    doc.deshacer()                                                              # cambió por otro lado: lo pendiente ya no vale
-    v.actualizar()
-    assert not v.panel_aspecto.pendiente() and v.panel_aspecto.aspectos.diseno == ad.lista(doc)
+    original = ad.buscar(doc, aid)["aspereza"]
+    v.panel_aspecto.widgets["aspecto"].cambiar(aid, {"aspereza": 0.9})
+    v.close()
+    assert ad.buscar(doc, aid)["aspereza"] == original and v.panel_aspecto is None
 
 
 def test_nuevo_en_el_panel_se_escribe_con_su_id_al_aplicar(vr):
     v, s, cid = vr
     v.aplicar_aspecto("Latón - Pulido", [cid])
-    copia = v.panel_aspecto.aspectos.duplicar(ad.lista(s.doc)[0]["id"])       # «Duplicar» del menú de «En este diseño»
-    assert copia["id"].startswith("nuevo") and v.panel_aspecto.pendiente()
-    v.panel_aspecto.aspectos.elegir(copia["id"])
-    assert v.aplicar_aspecto(v.panel_aspecto.aspectos.elegido, [cid])
+    v.seleccionar([cid])
+    v.mostrar_aspecto()
+    p = v.panel_aspecto
+    w = p.widgets["aspecto"]
+    copia = w.duplicar(ad.lista(s.doc)[0]["id"])
+    assert copia["id"].startswith("nuevo")
+    w.elegir(copia["id"])
+    p.aceptar()
     lista = ad.lista(s.doc)
     assert [a["id"] for a in lista] == ["asp1", "asp2"] and s.doc.propiedades[cid]["aspecto"] == "asp2"
-    assert v.panel_aspecto.aspectos.elegido["id"] == "asp2" and v.panel_aspecto.aspectos.diseno == lista
 
 
 def test_el_panel_usa_la_misma_tarjeta_y_biblioteca_que_diseno(vr):
     from omnicad.ui.aspectos_ui import PanelAspectos
     v, _s, _cid = vr
-    w = v.panel_aspecto.aspectos
+    v.mostrar_aspecto()
+    w = v.panel_aspecto.widgets["aspecto"]
     assert type(w) is PanelAspectos and w.pestanas.count() == 6
     assert w.grilla.count() == len(asp.BIBLIOTECA) > 45
     assert not hasattr(w, "arbol") and not hasattr(w, "renderizar") and not hasattr(w, "tiempo_real")
@@ -222,16 +231,16 @@ def test_gotero_de_render_copia_una_cara_y_se_limpia_al_cerrar(vr):
     v.show()
     v.mostrar_aspecto()
     QTest.qWait(10)
-    w = v.panel_aspecto.aspectos
+    w = v.panel_aspecto.widgets["aspecto"]
     centro = geo.teselar(ad.cara_de(s.doc.estado_final, ref))[0].mean(axis=0)
     pos = v.lienzo.proyectar(centro).toPoint()
     cursor = QApplication.overrideCursor()
     QTest.mouseClick(w.gotero, Qt.LeftButton)
     QTest.mouseClick(v.lienzo, Qt.LeftButton, pos=pos)
     assert w.elegido["nombre"] == ROJO and not w.gotero.isChecked()
-    assert v._objetivos() == ([], [])
+    assert not v.panel_aspecto.valores["objetos"]
     w.gotero.click()
-    v.panel_aspecto.cerrar()
+    v.panel_aspecto.cancelar()
     assert not w.gotero.isChecked() and QApplication.overrideCursor() == cursor
 
 
@@ -245,6 +254,44 @@ def test_propiedades_con_es_una_vista_previa_que_no_toca_el_documento(vr):
     previa = ad.propiedades_con(doc, lista)
     assert previa is not doc.propiedades and previa[cid]["apariencia"] == [0.0, 1.0, 0.0]
     assert doc.propiedades[cid]["apariencia"] != [0.0, 1.0, 0.0]
+
+
+def test_b922_renderizar_conserva_el_cuerpo_y_previsualiza_sin_aceptar(vr):
+    from PySide6.QtGui import QColor
+    v, s, cid = vr
+    assert v.aplicar_aspecto(ROJO, [cid])
+    original = list(s.doc.propiedades[cid]["apariencia"])
+    v.show()
+    v.seleccionar([cid])
+    boton = next(b for b in v.cinta.findChildren(QToolButton) if b.defaultAction() is v.acciones["aspecto"])
+    QTest.mouseClick(boton, Qt.LeftButton)
+    p = v.panel_aspecto
+    w = p.widgets["aspecto"]
+    assert w.nombre_muestra.text() == ROJO
+    assert w.hex.text() == QColor.fromRgbF(*original).name().upper()
+    QTest.qWait(10)
+    assert not p.boton_ok.isEnabled()
+    QTest.mouseClick(w.hex, Qt.LeftButton)
+    assert [h["ref"]["cuerpo"] for h in p.valores["objetos"]] == [cid]
+    QTest.keyClick(w.hex, Qt.Key_A, Qt.ControlModifier)
+    QTest.keyClicks(w.hex, "#00FF00")
+    QTest.qWait(10)
+    assert v.lienzo.objetos[cid]["color"] == [0, 1, 0]
+    assert s.doc.propiedades[cid]["apariencia"] == original
+    assert p.boton_cancelar.text() == "Cancelar" and p.boton_ok.text() == "Aceptar"
+    assert p.boton_ok.x() > p.boton_cancelar.x()
+    QTest.mouseClick(p.boton_cancelar, Qt.LeftButton)
+    assert v.panel_aspecto is None and v.seleccion == [cid]
+    assert v.lienzo.objetos[cid]["color"] == original
+
+    v.mostrar_aspecto()
+    p = v.panel_aspecto
+    p.widgets["aspecto"].elegir(asp.normalizar({"color": [0, 1, 0]}))
+    QTest.qWait(10)
+    QTest.mouseClick(p.boton_ok, Qt.LeftButton)
+    assert v.panel_aspecto is None and s.doc.propiedades[cid]["apariencia"] == [0, 1, 0]
+    s.doc.deshacer()
+    assert s.doc.propiedades[cid]["apariencia"] == original
 
 
 def test_malla_suave_aparte_parte_la_malla_sin_perder_triangulos():
