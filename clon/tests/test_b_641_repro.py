@@ -10,8 +10,10 @@ import pytest
 
 @pytest.mark.lento
 @pytest.mark.skipif(
-    sys.platform.startswith("linux") and (os.environ.get("QT_QPA_PLATFORM") != "xcb" or not os.environ.get("DISPLAY")),
-    reason="El banco necesita un visor OpenGL: QT_QPA_PLATFORM=xcb y xvfb-run -a",
+    os.environ.get("QT_QPA_PLATFORM") in ("offscreen", "minimal")
+    or (sys.platform.startswith("linux")
+        and (os.environ.get("QT_QPA_PLATFORM") != "xcb" or not os.environ.get("DISPLAY"))),
+    reason="El banco necesita un contexto OpenGL real (QT_QPA_PLATFORM=windows, o xcb con xvfb-run -a)",
 )
 def test_banco_de_rosca_modelada_completa_las_mediciones(tmp_path):
     clon = Path(__file__).resolve().parents[1]

@@ -20,7 +20,7 @@ import pytest
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
 from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt
 
-from omnicad import api
+from omnicad import api, nativo
 from omnicad.nucleo import geometria as geo, revision
 from omnicad.nucleo import solidos_crear as sc
 from omnicad.nucleo import solidos_modificar as sm
@@ -28,6 +28,8 @@ from omnicad.nucleo import superficies as sf
 from test_b173_solevacion_plegada import _secciones
 from test_b_633_repro import _pieza
 from test_solevacion_lisa import ALTO, _circulo, _ranura
+
+requiere_bvh = pytest.mark.skipif(not hasattr(nativo.disponible(), "Bvh"), reason="La prueba exige el BVH nativo")
 
 
 def _sin_llegar():
@@ -81,6 +83,7 @@ def test_comparar_con_entrada_sin_analisis_no_rechaza():
     assert avisos == [aviso["mensaje"]]
 
 
+@requiere_bvh
 def test_vaciado_de_la_tina_revisa_rapido_y_sin_cruces():
     """La compuerta ya no espera el BOP de todo el sólido: revisa la pared nueva por malla en menos de 5 s."""
     forma = sc.solevar([_circulo(30, 0), _ranura(ALTO)])
@@ -105,6 +108,7 @@ def test_vaciado_de_la_tina_revisa_rapido_y_sin_cruces():
     assert geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
 
 
+@requiere_bvh
 def test_compuerta_del_vaciado_rechaza_un_cruce_real():
     """Dos cajas superpuestas tienen cruces comprobados por BOP y por la malla: no pasan como una pared válida."""
     entrada = geo.caja(10, 10, 10)

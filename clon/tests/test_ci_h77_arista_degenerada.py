@@ -25,7 +25,7 @@ def test_el_selector_circle_no_elige_la_arista_degenerada_de_la_punta():
     todas = _llamar(s, "find_edges")["edges"]
     circulos = _llamar(s, "find_edges", selector="%CIRCLE")["edges"]
     assert any(not e["length"] for e in todas)                        # la punta del cono (largo 0) sigue en la lista…
-    assert [round(e["radius"]) for e in circulos] == [35, 35, 25]     # …pero %CIRCLE solo trae los círculos reales
+    assert sorted(round(e["radius"]) for e in circulos) == [25, 35, 35]  # %CIRCLE trae los reales, en cualquier orden OCC
     assert all(e["length"] > 0 for e in circulos)
 
 

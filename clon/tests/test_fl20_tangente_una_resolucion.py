@@ -64,7 +64,8 @@ def test_una_sola_resolucion_y_el_mismo_resultado(monkeypatch, tipo, otra):
     solver.acomodar_tangente(antes, [k, o], lz.valores_cotas())
     assert solver.resolver(antes, lz.valores_cotas()).ok and lz.resultado.ok
     assert _coords(b) == pytest.approx(_coords(antes), abs=1e-6)
-    assert [b.coords(p) for p in b.curvas[k].puntos()] == pytest.approx(arco, abs=1e-6)   # el arco queda quieto
+    plano = [v for p in b.curvas[k].puntos() for v in b.coords(p)]     # approx no compara bien tuplas anidadas
+    assert plano == pytest.approx([v for q in arco for v in q], abs=1e-6)   # el arco queda quieto
     if otra == "circulo":
         assert b.radio(o) == pytest.approx(8, abs=1e-6)             # BOC-83: no cambia el radio
         assert math.dist(b.coords(b.curvas[k].centro), b.coords(b.curvas[o].centro)) == pytest.approx(18, abs=1e-6)

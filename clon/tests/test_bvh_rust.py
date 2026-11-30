@@ -58,6 +58,19 @@ def _igual(ref, rust, indices=True):
         assert np.array_equal(i0, i1)
 
 
+def test_primer_choque_con_una_direccion_compartida(monkeypatch):
+    tris = _caja_triangulada()
+    o = np.tile([0.5, 0.5, 5.0], (20, 1))
+    o[1::2, :2] = 9.0                                 # mezcla choques y rayos que pasan de largo
+    monkeypatch.setenv("OMNICAD_SIN_RUST", "1")
+    ref = revision.primer_choque(o, np.array([0.0, 0.0, -1.0]), tris, EPS)
+    assert ref[0][::2] == pytest.approx(np.full(10, 3.0))
+    assert np.all(np.isinf(ref[0][1::2])) and np.all(ref[1][1::2] == -1)
+    monkeypatch.delenv("OMNICAD_SIN_RUST")
+    if hasattr(nativo.disponible(), "Bvh"):
+        _igual(ref, revision.primer_choque(o, np.array([0.0, 0.0, -1.0]), tris, EPS))
+
+
 def test_primer_choque_igual_a_numpy_con_aciertos_y_fallos(rs, monkeypatch):
     tris = _sopa(400)
     o, d = _rayos(1500)

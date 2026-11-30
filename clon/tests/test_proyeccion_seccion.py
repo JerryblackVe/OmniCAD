@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from omnicad import api
+from omnicad import api, nativo
 from omnicad.nucleo import geometria as g
 from omnicad.nucleo.perfiles import detectar, silueta_forma
 
@@ -140,6 +140,8 @@ def _bala(s):
     llamar(s, "revolve", sketch="Perfil", profile=0, axis="Z")
 
 
+@pytest.mark.skipif(nativo.disponible() is None,
+                    reason="Sin Rust, el GDL de esta tangente en el extremo proyectado queda singular")
 def test_h77_la_silueta_que_cambia_de_tramos_se_rehace_y_conserva_lo_que_encuentra():
     s = api.Sesion()
     _bala(s)

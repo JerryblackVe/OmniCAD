@@ -657,6 +657,8 @@ def primer_choque(origenes, direcciones, triangulos, eps):
     distancia, indice = np.full(len(O), np.inf), np.full(len(O), -1, np.int64)
     if not len(O) or not len(T):
         return distancia, indice
+    if len(D) == 1:                                  # como el BVH: una dirección vale para todos los rayos
+        D = np.broadcast_to(D, O.shape)
     rs = nativo.disponible()
     if hasattr(rs, "Bvh"):                            # un .pyd viejo no la trae: rige numpy
         return rs.Bvh(np.ascontiguousarray(T)).primer_choque(np.ascontiguousarray(O), np.ascontiguousarray(D),

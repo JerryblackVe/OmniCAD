@@ -210,7 +210,8 @@ def test_b392_reglada_desde_aristas_de_un_prisma_extruido():
     llamar(s, "create_sketch")
     llamar(s, "draw_rectangle", x1=0, y1=0, x2=60, y2=40)
     llamar(s, "extrude", sketch="Boceto1")
-    for args, caras, superficie in (({"edges": ["Cuerpo1/E4"]}, 1, 600), ({"edges": ">Z", "body": "Cuerpo1"}, 4, 2000),
+    arista = next(e["id"] for e in llamar(s, "find_edges", body="Cuerpo1")["edges"] if e["center"] == [30.0, 0.0, 10.0])
+    for args, caras, superficie in (({"edges": [arista]}, 1, 600), ({"edges": ">Z", "body": "Cuerpo1"}, 4, 2000),
                                     ({"edges": ">Z", "body": "Cuerpo1", "surface_type": "tangent", "angle": 30}, 4, 2000)):
         r = _revision(s, creado(s, "create_ruled_surface", **args))
         assert (r["valid"], r["self_intersections"], r["faces"], r["high_tolerances"]) == (True, 0, caras, 0), args
