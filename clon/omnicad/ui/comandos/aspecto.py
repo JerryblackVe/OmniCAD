@@ -11,13 +11,15 @@ import copy
 import json
 
 from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtWidgets import QApplication, QWidget
 
 from ... import api
 from ...api.herramientas_aspecto import muestrear_aspecto
+from ...nucleo import aspectos as asp
 from ...nucleo import geometria as geo
 from ...nucleo.render_cpu import COLOR_MALLA, COLOR_SUPERFICIE
 from ...timeline import aspectos_doc as ad
-from ..aspectos_ui import MIME_ASPECTO, PanelAspectos
+from ..aspectos_ui import MIME_ASPECTO, PanelAspectos, cursor_gotero
 from ..comando import Comando, ErrorComando, Personalizado, Seleccion, Texto, hit_desde_ref
 
 
@@ -38,15 +40,76 @@ class _GestosAspecto(QObject):
         super().__init__(panel)
         self.panel, self.muestras = panel, muestras
         self.visores = [(v, v.acceptDrops()) for v in panel.ctx.ventana.area.visores]
-        self.pulsado = False
+        self.cubiertas = []
         for visor, _ in self.visores:
             visor.setAcceptDrops(True)
             visor.installEventFilter(self)
+        muestras.gotero.toggled.connect(self._activar_gotero)
 
     def cerrar(self):
+        self.muestras.gotero.setChecked(False)
         for visor, recibia in self.visores:
             visor.removeEventFilter(self)
             visor.setAcceptDrops(recibia)
+
+    def _activar_gotero(self, activo):
+        app = QApplication.instance()
+        if activo:
+            QApplication.setOverrideCursor(cursor_gotero())
+            if QApplication.platformName() == "windows":
+                # Qt no puede capturar clics sobre otra aplicación en Windows
+                # (QColorDialog::pickScreenColor). Alfa 0 deja pasar los clics.
+                for pantalla in QApplication.screens():
+                    cubierta = QWidget(self.panel.window(), Qt.Tool | Qt.FramelessWindowHint
+                                       | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+                    cubierta.setAttribute(Qt.WA_ShowWithoutActivating)
+                    cubierta.setWindowOpacity(1 / 255)
+                    cubierta.setGeometry(pantalla.geometry())
+                    cubierta.show()
+                    self.cubiertas.append(cubierta)
+            else:
+                self.panel.grabMouse()
+            app.installEventFilter(self)
+        else:
+            app.removeEventFilter(self)
+            for cubierta in self.cubiertas:
+                cubierta.hide()
+                cubierta.deleteLater()
+            self.cubiertas.clear()
+            if QWidget.mouseGrabber() is self.panel:
+                self.panel.releaseMouse()
+            QApplication.restoreOverrideCursor()
+        self.panel._mostrar("Tocá una cara o un color de pantalla. Esc cancela." if activo else "",
+                            tipo="instruccion")
+
+    def _tomar_muestra(self, e):
+        pos = e.globalPosition()
+        punto = pos.toPoint()
+        self.muestras.gotero.setChecked(False)  # quitar la cubierta antes de buscar la cara o leer el píxel
+        widget = QApplication.widgetAt(punto)
+        for visor, _ in self.visores:
+            if widget is visor or (widget is not None and visor.isAncestorOf(widget)):
+                tipos = {"cuerpo"} if e.modifiers() & Qt.ShiftModifier else {"cara"}
+                hit = visor.elegir_entidad(visor.mapFromGlobal(pos), tipos)
+                if hit is not None:
+                    cid = hit["ref"]["cuerpo"]
+                    malla = next((m for m in visor._mallas if m["id"] == cid), None)
+                    ref = hit["ref"] if hit["tipo"] == "cara" else None
+                    self._marcar_destino()
+                    self.muestras.elegir(self.panel.comando._muestrear(self.panel, cid, ref, malla))
+                    return
+                break
+        pantalla = QApplication.screenAt(punto)
+        if pantalla is not None:
+            local = punto - pantalla.geometry().topLeft()
+            imagen = pantalla.grabWindow(0, local.x(), local.y(), 1, 1).toImage()
+            if not imagen.isNull():
+                color = imagen.pixelColor(0, 0)
+                self._marcar_destino()
+                self.muestras.elegir(asp.normalizar({"nombre": "Color de pantalla",
+                                                    "color": [color.redF(), color.greenF(), color.blueF()]}))
+                return
+        self.panel._mostrar("No se pudo leer ese píxel.", tipo="invalido")
 
     def _marcar_destino(self, mensaje=""):
         boton = self.panel.filas_sel["objetos"].boton
@@ -59,26 +122,23 @@ class _GestosAspecto(QObject):
     def eventFilter(self, visor, e):
         tipo = e.type()
         panel, muestras = self.panel, self.muestras
-        if tipo == QEvent.MouseButtonPress and muestras.gotero.isChecked() and e.button() == Qt.LeftButton:
-            self.pulsado = True
-            return True
-        if tipo == QEvent.MouseButtonRelease and self.pulsado and e.button() == Qt.LeftButton:
-            self.pulsado = False
-            hit = self._destino(visor, e)
-            if hit is None:
-                self._marcar_destino("Tocá una cara o un cuerpo.")
-            else:
-                self._marcar_destino()
-                cid = hit["ref"]["cuerpo"]
-                malla = next((m for m in visor._mallas if m["id"] == cid), None)
-                ref = hit["ref"] if hit["tipo"] == "cara" else None
-                a = panel.comando._muestrear(panel, cid, ref, malla)
+        if muestras.gotero.isChecked():
+            if tipo == QEvent.ApplicationStateChange and QApplication.applicationState() != Qt.ApplicationActive:
                 muestras.gotero.setChecked(False)
-                muestras.elegir(a)
-            return True
+            if tipo in (QEvent.ShortcutOverride, QEvent.KeyPress) and e.key() == Qt.Key_Escape:
+                e.accept()
+                if tipo == QEvent.KeyPress:
+                    muestras.gotero.setChecked(False)
+                return True
+            if isinstance(visor, QWidget) and tipo in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick,
+                                                       QEvent.MouseButtonRelease):
+                if tipo == QEvent.MouseButtonRelease and e.button() == Qt.LeftButton:
+                    self._tomar_muestra(e)
+                return True
         if tipo not in (QEvent.DragEnter, QEvent.DragMove, QEvent.Drop):
             return False
-        if muestras.arrastrado is None or not e.mimeData().hasFormat(MIME_ASPECTO):
+        if (muestras.arrastrado is None or not any(visor is v for v, _ in self.visores)
+                or not e.mimeData().hasFormat(MIME_ASPECTO)):
             return False
         if tipo == QEvent.Drop:
             hit = self._destino(visor, e)
@@ -109,7 +169,7 @@ class _GestosAspecto(QObject):
 class Aspecto(Comando):
     CLAVE, TITULO, ICONO, ATAJO = "aspecto", "Aspecto", "aspecto", "A"
     AYUDA = ("Tocá caras en el modelo y cuerpos en el navegador para elegirlos juntos. "
-             "Al usar el gotero o arrastrar una muestra, mantené Mayús para apuntar a un cuerpo.")
+             "El gotero copia el aspecto de una cara o el color de un píxel; Esc lo cancela y Mayús apunta a un cuerpo, también al arrastrar.")
     SIN_OP, PREVIA = True, False
     ACEPTAR_A_LA_DERECHA = True
     MODIFICADORES = {}
@@ -266,9 +326,6 @@ class Aspecto(Comando):
         self._panel_comando = panel
         self._gestos = _GestosAspecto(panel, self._widget_panel) if panel.ctx.ventana is not None else None
         self._actualizar_muestra(panel)
-        self._widget_panel.gotero.toggled.connect(
-            lambda activo: panel._mostrar("Tocá una cara (Mayús para un cuerpo)." if activo else "",
-                                            tipo="instruccion"))
 
     def al_cambiar(self, panel, clave):
         if clave in ("objetos", "pintadas", "diseno"):

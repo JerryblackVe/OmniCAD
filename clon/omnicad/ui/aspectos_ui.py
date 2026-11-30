@@ -14,7 +14,7 @@ import copy
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QMimeData, QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QDrag, QIcon, QImage, QLinearGradient, QPainter, QPixmap
+from PySide6.QtGui import QColor, QCursor, QDrag, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMenu,
                                QMessageBox, QPushButton, QRadioButton, QScrollArea, QSlider, QStyle, QStyleOptionSlider,
@@ -26,6 +26,32 @@ from .formulario import NumeroDecimal, Seccion
 from .iconos import icono
 
 _ICONOS = {}
+
+
+def cursor_gotero():
+    """Pipeta de doble contorno, con el punto de muestreo en la punta."""
+    imagen = QPixmap(24, 24)
+    imagen.fill(Qt.transparent)
+    dibujo = QPainterPath()
+    dibujo.moveTo(3, 20)
+    dibujo.lineTo(5, 15)
+    dibujo.lineTo(13, 7)
+    dibujo.lineTo(12, 6)
+    dibujo.lineTo(14, 4)
+    dibujo.lineTo(16, 6)
+    dibujo.lineTo(18, 4)
+    dibujo.quadTo(22, 3, 20, 7)
+    dibujo.lineTo(18, 9)
+    dibujo.lineTo(20, 11)
+    dibujo.lineTo(18, 13)
+    dibujo.lineTo(17, 12)
+    dibujo.lineTo(8, 20)
+    dibujo.closeSubpath()
+    with QPainter(imagen) as pintor:
+        pintor.setRenderHint(QPainter.Antialiasing)
+        for color, ancho in ((Qt.white, 3), (Qt.black, 1.4)):
+            pintor.strokePath(dibujo, QPen(color, ancho, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    return QCursor(imagen, 3, 20)
 
 
 def icono_de(aspecto, tam=48):
@@ -742,7 +768,7 @@ class PanelAspectos(QWidget):
             fila.addWidget(self.nombre_muestra)
         fila.addStretch()
         self.gotero = QPushButton("Gotero", checkable=True)
-        self.gotero.setToolTip("Gotero: copiar el aspecto del visor (Espacio)")
+        self.gotero.setToolTip("Gotero (Espacio): copiar un aspecto o un color de pantalla. Esc cancela.")
         self.gotero.setVisible(visor)
         fila.addWidget(self.gotero)
         self.estrella = QToolButton()

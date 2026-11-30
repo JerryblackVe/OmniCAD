@@ -592,7 +592,73 @@ def test_p211_gotero_copia_cara_o_cuerpo_sin_cambiar_la_seleccion(v):
     w.gotero.click()
     _clic_en_el_visor(v.visor, pos)
     assert w.elegido["nombre"] == "Vidrio - Transparente"
+    assert w.elegido == next(a for a in ad.lista(v.doc) if a["nombre"] == "Vidrio - Transparente")
     assert w.opacidad.value() < 100 and [h["tipo"] for h in p.valores["objetos"]] == ["cuerpo"]
+
+
+def test_b912_cursor_y_escape_cancelan_solo_el_gotero(v, app_qt):
+    from PySide6.QtCore import QEvent, QPoint, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    p, w = _abrir(v)
+    w.elegir(asp.buscar("Goma - Negra"))
+    antes = deepcopy(w.elegido)
+    cursor_anterior = app_qt.overrideCursor()
+    w.gotero.click()
+    cursor = app_qt.overrideCursor()
+    assert cursor is not None and cursor.shape() == Qt.BitmapCursor
+    assert cursor.hotSpot() == QPoint(3, 20)
+    QApplication.sendEvent(w.buscador, QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier))
+    assert not w.gotero.isChecked() and v.panel is p
+    assert w.elegido == antes and app_qt.overrideCursor() == cursor_anterior
+    w.gotero.click()
+    p.cancelar()
+    assert app_qt.overrideCursor() == cursor_anterior
+
+
+@pytest.mark.parametrize("zona", ["fondo", "tarjeta", "exterior"])
+def test_b912_gotero_copia_el_pixel_de_la_pantalla(v, monkeypatch, zona):
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtGui import QColor, QPixmap
+
+    p, w = _abrir(v)
+    w.elegir(asp.buscar("Vidrio - Transparente"))
+    p.set_valor("objetos", [_hit_cuerpo(v, "op2.c1")])
+    destino = {"fondo": v.visor, "tarjeta": w.gotero, "exterior": p}[zona]
+    global_ = (v.frameGeometry().topLeft() - QPoint(40, 30) if zona == "exterior"
+               else destino.mapToGlobal(QPoint(4, 4)))
+    if zona == "fondo":
+        monkeypatch.setattr(v.visor, "elegir_entidad", lambda *args: None)
+
+    origen = global_ - QPoint(13, 29)
+    capturas = []
+
+    class Pantalla:
+        def geometry(self):
+            return QRect(origen.x(), origen.y(), 500, 300)
+
+        def grabWindow(self, *args):
+            capturas.append(args)
+            pix = QPixmap(2, 2)
+            pix.setDevicePixelRatio(2)
+            pix.fill(QColor(17, 85, 221))
+            return pix
+
+    def pantalla_en(pos):
+        assert pos == global_
+        return Pantalla()
+
+    monkeypatch.setattr(QApplication, "screenAt", pantalla_en)
+    monkeypatch.setattr(QApplication, "platformName", lambda: "windows")
+    w.gotero.click()
+    assert p.comando._gestos.cubiertas
+    local = destino.mapFromGlobal(global_)
+    _clic_en_el_visor(destino, (local.x(), local.y()))
+    assert capturas == [(0, 13, 29, 1, 1)]
+    assert not w.gotero.isChecked() and not p.comando._gestos.cubiertas
+    assert w.elegido["color"] == pytest.approx([17 / 255, 85 / 255, 221 / 255])
+    assert w.elegido["transparencia"] == 0 and "id" not in w.elegido
+    assert [h["ref"]["cuerpo"] for h in p.valores["objetos"]] == ["op2.c1"]
 
 
 def test_p211_hover_y_opacidad_sin_rearmar_el_visor(v, monkeypatch):
