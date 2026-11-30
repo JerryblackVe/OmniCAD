@@ -2,7 +2,7 @@
 """
 Herramientas de aspectos (MODIFICAR › Aspecto de Fusion): la biblioteca, «Mis aspectos», los favoritos, los aspectos del
 diseño («En este diseño») y su editor de materiales. `set_appearance` (herramientas_material.py) los asigna a cuerpos
- y caras en la misma llamada; `clear_appearance` quita solo el aspecto propio de la selección.
+ y caras en la misma llamada; `clear_appearance` quita el aspecto propio del cuerpo entero o de las caras elegidas.
 
 Cada aspecto se describe con:
   color «#rrggbb»; reflectance, roughness, metallic, transparency y varnish de 0 a 1; translucency {enabled, depth_mm,
@@ -127,7 +127,7 @@ def objetivos_aspecto(sesion, bodies, faces, body):
 
 
 @herramienta("clear_appearance", "material", "Quita el aspecto propio sin borrar la muestra. Cada cara vuelve "
-             "al aspecto del cuerpo y cada cuerpo al aspecto por defecto.", modifica=True)
+              "al aspecto del cuerpo; cada cuerpo vuelve entero al aspecto por defecto.", modifica=True)
 def clear_appearance(sesion, bodies: list[str] | None = None, faces: str | list[str] | None = None,
                      body: str | None = None):
     """
@@ -136,7 +136,7 @@ def clear_appearance(sesion, bodies: list[str] | None = None, faces: str | list[
     body: cuerpo donde evaluar el selector de caras.
     """
     cuerpos, caras = objetivos_aspecto(sesion, bodies, faces, body)
-    ad.quitar(sesion.doc, cuerpos, caras)
+    ad.quitar(sesion.doc, cuerpos, caras, quitar_caras=True)
     return {"bodies": cuerpos, "faces": len(caras)}
 
 

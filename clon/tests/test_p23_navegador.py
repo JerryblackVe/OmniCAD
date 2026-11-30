@@ -484,6 +484,9 @@ def test_quitar_anulacion_de_aspecto_reusa_api_y_admite_deshacer(v):
     ids = list(v.doc.estado_final.cuerpos)
     s = api.Sesion(v.doc)
     assert api.llamar(s, "set_material", {"bodies": ids, "material": "Acero"})["ok"]
+    assert not accion(menu_de(v, ids[0]), "Quitar color propio").isEnabled()
+    assert api.llamar(s, "set_appearance", {"body": ids[0], "faces": ">Z", "color": "#0000ff"})["ok"]
+    assert accion(menu_de(v, ids[0]), "Quitar color propio").isEnabled()
     assert api.llamar(s, "set_appearance", {"bodies": ids, "color": "#ff0000"})["ok"]
     accion(menu_de(v, ids[0]), "Quitar color propio").trigger()
     assert v.doc.propiedad(ids[0], "apariencia") is None

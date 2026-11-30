@@ -3,6 +3,7 @@ from PySide6.QtWidgets import QInputDialog, QMenu
 
 from .. import api, deshabilitado
 from ..api.herramientas_navegador import datos_navegador
+from ..timeline.aspectos_doc import caras_propias
 from .iconos import icono
 from .navegador import ROL_CLAVE, ROL_TIPO
 
@@ -159,7 +160,9 @@ def menu(v, item):
         m.addAction("Material físico…", lambda: v._accion_navegador("material", clave))
         m.addAction("Aspecto…", lambda: v._accion_navegador("aspecto", clave))
         no_disponible(m, "Controles de mapa de textura")
-        m.addAction("Quitar color propio", lambda: llamar(v, "clear_appearance", bodies=ids))
+        quitar = m.addAction("Quitar color propio", lambda: llamar(v, "clear_appearance", bodies=ids))
+        quitar.setEnabled(any(p.get("apariencia") is not None or caras_propias(p)
+                              for cid in ids if (p := v.doc.propiedades.get(cid))))
     prop = m.addAction("Propiedades", lambda: propiedades(v, ids))
     prop.setEnabled(bool(ids))
     prop.setToolTip("El grupo está vacío." if not ids else "Mide las propiedades de los elementos elegidos.")

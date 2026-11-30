@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 MODIFICAR › Aspecto (tecla A). A diferencia de Fusion, Diseño elige cuerpos y caras en el mismo campo
-(P-212, «App para todos», regla 14). Las caras con color propio mandan salvo que también estén elegidas.
+(P-212, «App para todos», regla 14). Repintar un cuerpo quita los colores propios de sus caras (B-916).
 
 Lo que se elige se ve en el modelo al instante (`ventana._previa_aspecto`, sin tocar el documento); «Cancelar» lo
 descarta y «Aceptar» lo escribe con las mismas funciones que las herramientas `set_appearance`, `edit_appearance` y
@@ -162,15 +162,43 @@ class Aspecto(Comando):
     @staticmethod
     def _anotar(panel, cambios):
         pintadas = {(cid, _clave_ref(ref)): (a, cid, ref) for a, cid, ref in panel.valores.get("pintadas", ())}
-        pintadas.update({(cid, _clave_ref(ref)): (a, cid, ref) for a, cid, ref in cambios})
+        for a, cid, ref in cambios:
+            if ref is None:
+                pintadas = {k: cambio for k, cambio in pintadas.items() if k[0] != cid}
+            pintadas[cid, _clave_ref(ref)] = (a, cid, ref)
         panel._cambiar("pintadas", list(pintadas.values()))
 
-    def quitar_color(self, panel, hit=None):
+    def _destino_quitar(self, panel, hit):
         seleccion = panel.valores.get("objetos") or []
         if hit is not None and all(h["ref"] != hit["ref"] for h in seleccion):
             seleccion = [hit]
-        cuerpos, caras = self._objetivos({"objetos": seleccion}, panel.ctx.doc)
-        if cuerpos or caras:
+        return self._objetivos({"objetos": seleccion}, panel.ctx.doc)
+
+    def _hay_color_propio(self, panel, cuerpos, caras):
+        if caras:
+            return True
+        pintadas = panel.valores.get("pintadas", ())
+        quitados = self._widget_panel.quitar_usos
+        for cid in cuerpos:
+            cambios = {_clave_ref(ref): a for a, c, ref in pintadas if c == cid}
+            if any(a is not None for a in cambios.values()):
+                return True
+            if _clave_ref(None) in cambios:
+                continue
+            props = panel.ctx.doc.propiedades.get(cid, {})
+            if props.get("apariencia") is not None and props.get("aspecto") not in quitados:
+                return True
+            if any(p.get("aspecto") not in quitados and _clave_ref(ref) not in cambios
+                   for ref, p in ad.caras_propias(props)):
+                return True
+        return False
+
+    def puede_quitar_color(self, panel, hit=None):
+        return self._hay_color_propio(panel, *self._destino_quitar(panel, hit))
+
+    def quitar_color(self, panel, hit=None):
+        cuerpos, caras = self._destino_quitar(panel, hit)
+        if self._hay_color_propio(panel, cuerpos, caras):
             self._widget_panel.elegido = panel.valores["aspecto"] = None
             panel.valores["hex"] = ""
             self._anotar(panel, [(None, cid, ref) for cid, ref in [*((c, None) for c in cuerpos), *caras]])
@@ -201,6 +229,12 @@ class Aspecto(Comando):
                 caras_rgb.pop(k, None)
                 previa["opacidad_caras"].pop(k, None)
 
+        def quitar_caras_de(cuerpos):
+            if cuerpos:
+                quitar([], [(cid, ref) for cid in cuerpos
+                            for ref, _ in ad.caras_propias(doc.propiedades.get(cid, {}))])
+                quitar([], [(cid, ref) for cid, ref, _ in caras_rgb.values() if cid in cuerpos])
+
         originales = {a["id"]: a for a in ad.lista(doc)}
         for a in v.get("diseno") or []:           # un aspecto del diseño editado: quienes lo usan ya lo muestran
             o = originales.get(a["id"])
@@ -211,6 +245,7 @@ class Aspecto(Comando):
             quitar(*ad.usos(doc, aid))
         for a, cid, ref in v.get("pintadas", ()):
             destino = ([cid], []) if ref is None else ([], [(cid, ref)])
+            quitar_caras_de(destino[0])
             if a is None:
                 quitar(*destino)
             else:
@@ -219,6 +254,7 @@ class Aspecto(Comando):
         a = v.get("muestra_sobre") or ({"color": rgb} if rgb is not None else v.get("aspecto"))
         if a is not None:
             cuerpos, caras = self._objetivos(v, doc)
+            quitar_caras_de(cuerpos)
             pintar(a, cuerpos, caras)
         previa["caras"] = list(caras_rgb.values())
         previa["quitar_caras"] = quitar_caras
@@ -241,7 +277,7 @@ class Aspecto(Comando):
     def _actualizar_muestra(self, panel):
         cuerpos, caras = self._objetivos(panel.valores, panel.ctx.doc)
         mallas = {m["id"]: m for m in panel.visor._mallas}
-        self._widget_panel.quitar_color.setEnabled(bool(cuerpos or caras))
+        self._widget_panel.quitar_color.setEnabled(self._hay_color_propio(panel, cuerpos, caras))
         self._widget_panel.mostrar_actuales([
             self._muestrear(panel, cid, ref, mallas.get(cid))
             for cid, ref in [*((c, None) for c in cuerpos), *caras] if cid in panel.ctx.estado.cuerpos])
@@ -260,7 +296,7 @@ class Aspecto(Comando):
             if clave in pintadas:
                 if pintadas[clave] is not None:
                     return pintadas[clave]
-            else:
+            elif None not in pintadas:
                 a, origen = muestrear_aspecto(doc, cuerpo, ref, base)
                 if origen == "face" and a.get("id") not in w.quitar_usos:
                     return w.entrada(a.get("id")) or a
@@ -323,16 +359,13 @@ class Aspecto(Comando):
             try:
                 if hay_cambios:
                     ad.reemplazar_lista(doc, diseno, v.get("quitar_usos") or ())
-                pintadas = v.get("pintadas", ())
-                quitar_cuerpos = [c for a, c, r in pintadas if a is None and r is None]
-                quitar_caras = [(c, r) for a, c, r in pintadas if a is None and r is not None]
-                ad.quitar(doc, quitar_cuerpos, quitar_caras)
-                for a, cid, ref in pintadas:
-                    if a is None:
-                        continue
+                for a, cid, ref in v.get("pintadas", ()):
                     destino = ([cid], []) if ref is None else ([], [(cid, ref)])
-                    ad.aplicar_panel(doc, None, a, *destino, quitar_caras=False)
-                ad.aplicar_panel(doc, None, elegido, cuerpos, caras, rgb, quitar_caras=False)
+                    if a is None:
+                        ad.quitar(doc, *destino, quitar_caras=True)
+                    else:
+                        ad.aplicar_panel(doc, None, a, *destino)
+                ad.aplicar_panel(doc, None, elegido, cuerpos, caras, rgb)
             except geo.ErrorGeometria as e:
                 raise ErrorComando(str(e)) from e
 

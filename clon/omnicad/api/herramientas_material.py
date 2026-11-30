@@ -260,14 +260,14 @@ def get_bill_of_materials(sesion, csv_path: str | None = None, overwrite: bool =
              "(list_appearances), un color propio o ambos. Sin ambos, quita el aspecto propio.", modifica=True)
 def set_appearance(sesion, bodies: list[str] | None = None, appearance: str | None = None,
                    color: str | list[float] | None = None, faces: str | list[str] | None = None,
-                   body: str | None = None, clear_face_overrides: bool = False):
+                   body: str | None = None, clear_face_overrides: bool = True):
     """
     bodies: ids o nombres de cuerpos; combina con faces.
     appearance: nombre o id de un aspecto del diseño, de la biblioteca o de Mis aspectos (sin distinguir mayúsculas); vacío = solo el color.
     color: color propio «#rrggbb» o [r, g, b] (0..1 o 0..255); vacío = el del aspecto.
     faces: selector (">Z"), id de find_faces ("Cuerpo1/F6") o lista de ellos.
     body: cuerpo sobre el que se evalúan los selectores de faces; vacío = el único cuerpo del documento.
-    clear_face_overrides: true quita el aspecto de las caras no seleccionadas de bodies; false lo conserva.
+    clear_face_overrides: true (por defecto) reemplaza el aspecto del cuerpo entero; false conserva el de sus caras no seleccionadas.
     """
     from ..nucleo import aspectos as asp
     from ..timeline import aspectos_doc as ad
@@ -276,7 +276,7 @@ def set_appearance(sesion, bodies: list[str] | None = None, appearance: str | No
     cuerpos, caras = objetivos_aspecto(sesion, bodies, faces, body)
     ids = list(dict.fromkeys([*cuerpos, *(cid for cid, _ in caras)]))
     rgb = None if color is None else color_rgb(color)
-    pintadas = ad.caras_pintadas_de(doc, cuerpos, caras)    # las caras no elegidas tapan al cuerpo
+    pintadas = ad.caras_pintadas_de(doc, cuerpos, caras)
     entrada = None
     try:
         if appearance is not None and str(appearance).strip():

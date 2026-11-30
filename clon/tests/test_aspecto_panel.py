@@ -226,8 +226,8 @@ def _clic_en_el_visor(visor, pos, doble=False, mods=None, boton=None):
         ev(QEvent.MouseButtonRelease, Qt.LeftButton, Qt.NoButton)
 
 
-def test_placa_con_letras_conserva_colores_de_caras_al_pintar_el_cuerpo(v):
-    """B-200: doble clic no suelta la cara. P-212: la placa negra conserva sus letras blancas."""
+def test_placa_con_letras_pinta_enteras_solo_las_unidas_al_cuerpo(v):
+    """B-200: doble clic no suelta la cara. B-916: solo las letras unidas pasan a negro."""
     import numpy as np
     s = api.Sesion()
     assert api.llamar(s, "create_box", {"length": 120, "width": 40, "height": 2, "name": "Placa"})["ok"]
@@ -254,12 +254,57 @@ def test_placa_con_letras_conserva_colores_de_caras_al_pintar_el_cuerpo(v):
     assert [h["ref"]["cuerpo"] for h in p.valores["objetos"]] == ["op1.c1"]
     w.elegir(asp.buscar("Plástico - Brillante (Negro)"), desde_biblioteca=True)
     _previsualizar(p)
-    assert len(v.visor.caras_pintadas) == 5
+    assert len(v.visor.caras_pintadas) == 2
     p.aceptar()
-    assert len(v.doc.propiedades["op1.c1"]["caras"]) == 3
+    assert not v.doc.propiedad("op1.c1", "caras")
     assert v.doc.propiedad("op1.c1", "apariencia") == asp.buscar("Plástico - Brillante (Negro)")["color"]
     v.doc.deshacer()
     assert v.doc.propiedad("op1.c1", "apariencia") is None
+
+
+def test_b916_pintar_caja_reemplaza_dos_colores_de_cara_en_previa_y_al_aceptar(v):
+    cid = "op1.c1"
+    s = v.sesion_aspecto
+    for cara, color in ((">Z", "#ff0000"), ("<Z", "#0000ff")):
+        assert api.llamar(s, "set_appearance", {"body": cid, "faces": cara, "color": color})["ok"]
+    assert len(v.visor.caras_pintadas) == 2
+    antes = deepcopy(v.doc.a_dict())
+    v.seleccionar_cuerpos([cid])
+    p, w = _abrir(v)
+    assert [h["ref"] for h in p.valores["objetos"]] == [{"tipo": "cuerpo", "cuerpo": cid}]
+    w.colores.cambiado.emit([0.0, 1.0, 0.0])
+    _previsualizar(p)
+    assert _color_en_el_visor(v, cid) == pytest.approx((0, 1, 0))
+    assert not v.visor.caras_pintadas
+    assert v.doc.a_dict() == antes
+    p.aceptar()
+    muestras = api.llamar(s, "pick_appearance", {"body": cid, "faces": "%PLANE"})["result"]["samples"]
+    assert [(m["source"], m["appearance"]["color"]) for m in muestras] == [("body", "#00ff00")] * 6
+    v.doc.deshacer()
+    assert v.doc.a_dict() == antes
+
+
+def test_b916_quitar_color_de_cuerpo_se_habilita_con_color_propio_de_cara(v):
+    cid = "op1.c1"
+    p, w = _abrir(v)
+    p.set_valor("objetos", [_hit_cuerpo(v, cid)])
+    assert not w.quitar_color.isEnabled()
+    p.cancelar()
+
+    s = v.sesion_aspecto
+    assert api.llamar(s, "set_appearance", {"body": cid, "faces": ">Z", "color": "#ff0000"})["ok"]
+    antes = deepcopy(v.doc.a_dict())
+    p, w = _abrir(v)
+    p.set_valor("objetos", [_hit_cuerpo(v, cid)])
+    assert w.quitar_color.isEnabled()
+    w.quitar_color.click()
+    _previsualizar(p)
+    assert not w.quitar_color.isEnabled() and not v.visor.caras_pintadas
+    assert v.doc.a_dict() == antes
+    p.aceptar()
+    assert not v.doc.propiedad(cid, "caras")
+    v.doc.deshacer()
+    assert v.doc.a_dict() == antes
 
 
 def test_ventana_y_pintura_no_pasan_el_maximo_del_campo(v):
@@ -706,18 +751,21 @@ def test_p211_soltar_varias_muestras_usa_el_objetivo_bajo_el_cursor_y_un_deshace
     assert not p.valores.get("pintadas")
     assert p.mensaje.text() == "Soltá sobre una cara o un cuerpo." and p.icono_mensaje.text()
     assert p.filas_sel["objetos"].boton.property("error_aspecto")
+    assert soltar(asp.buscar("Vidrio - Transparente"), arriba[0])
     assert soltar(asp.buscar("Goma - Negra"), arriba[0], Qt.ShiftModifier)
     assert not p.filas_sel["objetos"].boton.property("error_aspecto")
     assert soltar(asp.buscar("Vidrio - Transparente"), arriba[1])
     _previsualizar(p)
     assert not v.doc.modificado and p.boton_ok.isEnabled()
     assert _color_en_el_visor(v, "op1.c1") == pytest.approx(asp.buscar("Goma - Negra")["color"])
-    _, vertices, _, _ = v.visor.caras_pintadas[0]
+    (cid, vertices, _, _), = v.visor.caras_pintadas
+    assert cid == "op2.c1"
     assert 0 < v.visor._alfa_caras_aspecto[id(vertices)] < 1
     malla = next(m for m in v.visor._mallas if m["id"] == "op2.c1")
     assert len(v.visor._mallas_partidas_aspecto["op2.c1"][1][0]) < len(malla["v"])
     p.aceptar()
     assert v.doc.propiedad("op1.c1", "aspecto") and len(v.doc.propiedad("op2.c1", "caras")) == 1
+    assert not v.doc.propiedad("op1.c1", "caras")
     assert v.visor.acceptDrops() == recibia
     v.doc.deshacer()
     assert not ad.lista(v.doc) and not v.visor.caras_pintadas
@@ -781,9 +829,9 @@ def test_p212_quitar_con_boton_y_clic_derecho_sin_borrar_las_otras_caras(v):
     QTest.mouseClick(fila, Qt.LeftButton)
     QTest.qWait(1)  # el menú cierra antes de ejecutar, en el siguiente turno de Qt
     _previsualizar(p)
-    assert _color_en_el_visor(v, "op1.c1") is None and len(v.visor.caras_pintadas) == 3
+    assert _color_en_el_visor(v, "op1.c1") is None and not v.visor.caras_pintadas
     p.aceptar()
-    assert v.doc.propiedad("op1.c1", "apariencia") is None and len(v.visor.caras_pintadas) == 3
+    assert v.doc.propiedad("op1.c1", "apariencia") is None and not v.visor.caras_pintadas
     v.doc.deshacer()
     assert v.doc.a_dict() == antes
 

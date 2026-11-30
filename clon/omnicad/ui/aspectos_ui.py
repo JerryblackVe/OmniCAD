@@ -756,7 +756,7 @@ class PanelAspectos(QWidget):
         v.addLayout(fila)
         if visor:
             self.quitar_color = QPushButton("Quitar color propio", enabled=False)
-            self.quitar_color.setToolTip("Devuelve la cara al color del cuerpo y el cuerpo a su color por defecto.")
+            self.quitar_color.setToolTip("Quita el color del cuerpo entero o solo de las caras elegidas (Espacio).")
             v.addWidget(self.quitar_color, alignment=Qt.AlignLeft)
         self.titulo_diseno = QLabel("<b>En este diseño</b>")
         self.lista = _ListaMuestras(objectName="muestras_aspecto")

@@ -325,8 +325,8 @@ def propiedades_con(doc, nueva, quitar_usos=()):
 def aplicar_panel(doc, diseno, elegido=None, cuerpos=(), caras=(), rgb=None, quitar_usos=(), *, quitar_caras=True):
     """Lo que escribe el panel Aspecto al aplicar (Aceptar en Diseño, aplicar en Render): la lista editada de «En este
     diseño» (`diseno`, None = sin tocarla) y después el color suelto `rgb` o el aspecto `elegido` en los cuerpos y las
-    caras. `quitar_usos`: ids que «Quitar y suprimir» saca además de sus usuarios. Render sigue pintando el cuerpo entero;
-    Diseño conserva las caras propias no elegidas (`quitar_caras=False`, P-212). Devuelve
+    caras. `quitar_usos`: ids que «Quitar y suprimir» saca además de sus usuarios. Diseño y Render pintan el cuerpo entero.
+    Devuelve
     {id provisorio: id definitivo} de los aspectos nuevos. Pensada para correr en una transacción."""
     mapa = reemplazar_lista(doc, diseno, quitar_usos) if diseno is not None and diseno != lista(doc) else {}
     if rgb is not None:

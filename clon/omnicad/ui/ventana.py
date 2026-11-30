@@ -2525,7 +2525,7 @@ class VentanaPrincipal(QMainWindow):
         filas = []
         if self.panel is not None and self.panel.comando.CLAVE == "aspecto":
             panel = self.panel
-            if hit is not None or panel.valores.get("objetos"):
+            if panel.comando.puede_quitar_color(panel, hit):
                 filas.append(("Quitar color propio", lambda: panel.comando.quitar_color(panel, hit)))
         return self.abrir_menu_radial(pos_global, filas)
 

@@ -197,21 +197,24 @@ def test_set_appearance_en_caras_pinta_la_cara_y_no_el_cuerpo():
     assert r["cleared"] and "caras" not in s.doc.propiedades.get("op1.c1", {})
 
 
-def test_pintar_el_cuerpo_conserva_las_caras_salvo_clear_true():
-    """P-212 conserva las caras por defecto; la opción explícita anterior sigue disponible."""
+def test_b916_pintar_el_cuerpo_reemplaza_las_caras_salvo_clear_false():
     s = _escena()
     _ok(s, "set_appearance", faces=">Z", body="op1.c1", color="#000000")
-    r = _ok(s, "set_appearance", bodies=["op1.c1"], color="#ffffff", clear_face_overrides=True)
-    assert r["face_overrides_removed"] == 1 and "caras" not in s.doc.propiedades["op1.c1"]
+    _ok(s, "set_appearance", faces="<Z", body="op1.c1", color="#ff0000")
+    r = _ok(s, "set_appearance", bodies=["op1.c1"], color="#ffffff")
+    muestras = _ok(s, "pick_appearance", body="op1.c1", faces="%PLANE")["samples"]
+    assert [(m["source"], m["appearance"]["color"]) for m in muestras] == [("body", "#ffffff")] * 6
+    assert r["face_overrides_removed"] == 2 and "caras" not in s.doc.propiedades["op1.c1"]
     assert ad.caras_con_aspecto(s.doc, s.doc.estado_final) == []
     _ok(s, "undo")                                                              # quitar las caras es parte del mismo paso
-    assert len(s.doc.propiedades["op1.c1"]["caras"]) == 1
-    r = api.llamar(s, "set_appearance", {"bodies": ["op1.c1"], "appearance": "Granito - Gris"})
-    assert r["ok"] and r["result"]["face_overrides_kept"] == 1 and "conservan su propio aspecto" in r["avisos"][0]
-    assert len(s.doc.propiedades["op1.c1"]["caras"]) == 1                       # la cara negra sigue tapando al cuerpo
+    assert len(s.doc.propiedades["op1.c1"]["caras"]) == 2
+    r = api.llamar(s, "set_appearance", {"bodies": ["op1.c1"], "appearance": "Granito - Gris",
+                                        "clear_face_overrides": False})
+    assert r["ok"] and r["result"]["face_overrides_kept"] == 2 and "conservan su propio aspecto" in r["avisos"][0]
+    assert len(s.doc.propiedades["op1.c1"]["caras"]) == 2
     r = _ok(s, "set_appearance", bodies=["op1.c1"])
     assert r["cleared"] and s.doc.propiedad("op1.c1", "apariencia") is None
-    assert len(s.doc.propiedades["op1.c1"]["caras"]) == 1
+    assert not s.doc.propiedad("op1.c1", "caras")
 
 
 def test_p212_asigna_y_quita_seleccion_mixta_en_un_paso():
@@ -220,14 +223,14 @@ def test_p212_asigna_y_quita_seleccion_mixta_en_un_paso():
     _ok(s, "set_material", bodies=[cid], material="ABS")
     _ok(s, "set_appearance", body=cid, faces="<Z", color="#ff0000")
     destino = {"bodies": [cid], "body": cid, "faces": ">Z"}
-    r = _ok(s, "set_appearance", **destino, appearance="Granito - Gris")
+    r = _ok(s, "set_appearance", **destino, appearance="Granito - Gris", clear_face_overrides=False)
     assert r["faces"] == 1 and r["face_overrides_kept"] == 1
     guardado = deepcopy(s.doc.a_dict())
     _falla(s, "clear_appearance", "BODY_NOT_FOUND", bodies=["mal"], body=cid, faces=">Z")
     assert s.doc.a_dict() == guardado
     assert _ok(s, "clear_appearance", **destino) == {"bodies": [cid], "faces": 1}
     assert _ok(s, "pick_appearance", body=cid, face=">Z")["source"] == "material"
-    assert _ok(s, "pick_appearance", body=cid, face="<Z")["appearance"]["color"] == "#ff0000"
+    assert _ok(s, "pick_appearance", body=cid, face="<Z")["source"] == "material"
     assert ad.buscar(s.doc, "asp1")["nombre"] == "Granito - Gris"
     _ok(s, "undo")
     assert s.doc.a_dict() == guardado

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-29 · B-916 (Parcial UX).** Repintar el cuerpo quita los colores de cara en previa, al aceptar y por API (caja 4/6 → 6/6; tests `b916`). «Quitar color propio» exige color propio si solo se eligen cuerpos. Ruff limpio; 665 + 27 + 3 pruebas OK. Falta cronometrar al novato.
 - **2026-11-29 · P-212 (Parcial).** Verificados selección mixta, «Quitar color propio» y prioridad de la cara en Diseño; `clear_appearance` en MCP/CLI. Ruff limpio, 112 tests OK y cuatro capturas nuevas en Qt Windows. Falta cronometrar la tarea del novato (E7/E11).
 - **2026-11-29 · B-915 (Parcial UX).** Grupos dentro de Cuerpos/Bocetos sin migrar archivos, aviso mixto y ojo por miembros. Regresión de clic rojo en HEAD, verde con el cambio; 816 passed, 21 skipped; 4 OK en Qt Windows; ruff limpio. Queda control al 150 % (recorte de etiqueta preexistente).
 - **2026-11-29 · B-911.** Cinco archivos verdes en Windows: Extruir (≤45 caracteres), caza (sin firma B-516), asistente (25.546 tokens), tipografía (QSS global) y previa (tiempo de la gruesa). 239 passed, 1 xfailed; afectados directos 691 passed, 21 skipped; ruff limpio. B-873 actualizado.
@@ -460,6 +461,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-11-29] Al repintar un cuerpo, quitá los colores propios de sus caras tanto en la previa como al guardar; si solo se eligen caras, no toques el resto. · Evidencia: corrección de Gerardo 21:40 y regresiones B-916.
 - [2026-11-29] Usá una copia profunda de `doc.a_dict()` para comparar tras deshacer: la receta devuelta comparte propiedades mutables. · Evidencia: `test_p212_cinco_colores_mezclados_recolorea_y_deshace`.
 - [2026-11-29] Para probar un menú contextual de Qt, dejá que abra con `exec` real y programá el clic con `QTimer.singleShot`; sustituir `QMenu.exec` en la clase no interceptó la llamada de PySide6. · Evidencia: B-915, traza bloqueada en `Navegador._menu` y regresión verde con el temporizador.
 - [2026-11-29] Antes de recortar una descripción por el tope del asistente, comprobá si el caso medido carga su esquema o solo su nombre. · Evidencia: B-911, `get_worst_freezes` en el índice subió de 25.574 a 25.579 tokens sin cargar su esquema.

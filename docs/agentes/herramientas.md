@@ -5290,12 +5290,12 @@ Pinta cuerpos y caras juntos, sin cambiar la masa. Acepta un aspecto (list_appea
   - `color` (texto o lista de número o null; opcional, por defecto `null`): color propio «#rrggbb» o [r, g, b] (0..1 o 0..255); vacío = el del aspecto.
   - `faces` (texto o lista de texto o null; opcional, por defecto `null`): selector (">Z"), id de find_faces ("Cuerpo1/F6") o lista de ellos.
   - `body` (texto; opcional, por defecto `null`): cuerpo sobre el que se evalúan los selectores de faces; vacío = el único cuerpo del documento.
-  - `clear_face_overrides` (true/false; opcional, por defecto `false`): true quita el aspecto de las caras no seleccionadas de bodies; false lo conserva.
+  - `clear_face_overrides` (true/false; opcional, por defecto `true`): true (por defecto) reemplaza el aspecto del cuerpo entero; false conserva el de sus caras no seleccionadas.
 - CLI: `omnicad call set_appearance --doc pieza.omnicad`
 
 ### `clear_appearance`
 
-Quita el aspecto propio sin borrar la muestra. Cada cara vuelve al aspecto del cuerpo y cada cuerpo al aspecto por defecto.
+Quita el aspecto propio sin borrar la muestra. Cada cara vuelve al aspecto del cuerpo; cada cuerpo vuelve entero al aspecto por defecto.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
