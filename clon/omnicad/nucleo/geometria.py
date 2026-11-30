@@ -16,6 +16,7 @@ import math
 import os
 import random
 import time
+import weakref
 from functools import lru_cache
 
 import numpy as np
@@ -2105,6 +2106,30 @@ def _partir_caras_malla(forma, originales, tramos):
 
 
 _division_vista = lru_cache(maxsize=4)(_dividir_para_malla)
+_mallas_vista = weakref.WeakKeyDictionary()
+
+
+def _triangulaciones_vigentes(forma, calidad):
+    """Reusa la malla nativa solo si el cuerpo, sus caras, su triangulación y la calidad siguen vigentes.
+
+    Se guarda la marca del mallador, no la triangulación: si otro consumidor reemplaza la malla de una cara
+    compartida, no queremos retener la malla anterior ni usar el atajo con la nueva."""
+    guardada = _mallas_vista.get(forma)
+    if guardada is None or guardada[0] != calidad:
+        return None
+    actuales, anteriores = caras(forma), guardada[1]
+    if len(actuales) != len(anteriores):
+        return None
+    salida = []
+    for cara, (anterior, marca) in zip(actuales, anteriores, strict=True):
+        if marca is None or not cara.IsEqual(anterior):
+            return None
+        loc = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(cara, loc)
+        if tri is None or tri.Parameters() is not marca or not tri.NbTriangles() or _cara_incompleta(tri):
+            return None
+        salida.append((cara, tri, loc))
+    return salida
 
 
 def _triangulaciones_vista(forma, deflexion, angular, rehacer=False):
@@ -2123,7 +2148,18 @@ def _triangulaciones_vista(forma, deflexion, angular, rehacer=False):
         if all(t is not None and t.NbTriangles() and not _cara_incompleta(t) for _, _, t, _ in salida):
             yield from salida
             return
-    for cara, tri, loc in _triangulaciones(forma, deflexion, angular, rehacer):
+    calidad = deflexion, angular
+    salida = None
+    if not rehacer:
+        try:
+            salida = _triangulaciones_vigentes(forma, calidad)
+        except Exception:  # noqa: BLE001 — la caché no impide mallar por el camino normal
+            pass
+    if salida is None:
+        salida = list(_triangulaciones(forma, deflexion, angular, rehacer))
+        with contextlib.suppress(Exception):
+            _mallas_vista[forma] = calidad, [(c, t.Parameters()) for c, t, _ in salida]
+    for cara, tri, loc in salida:
         yield cara, cara, tri, loc
 
 
@@ -2135,6 +2171,8 @@ def teselar_por_cara(forma, deflexion=0.05, angular=0.3, rehacer=False):
     for cara, parche, tri, loc in _triangulaciones_vista(forma, deflexion, angular, rehacer):
         grupos.setdefault(cara, []).append(_triangulos_cara(parche, tri, loc))
     return [(cara, partes[0] if len(partes) == 1 else np.concatenate(partes)) for cara, partes in grupos.items()]
+
+
 def teselar_por_cara_con_indices(forma, deflexion=0.05, angular=0.3, rehacer=False):
     """[(cara, triángulos Kx3x3, índices Kx3, triangulación, ubicación)] como `teselar_por_cara`, con lo que el muestreo de
     `analisis` necesita de cada cara sin volver a calcularlo (REN-06)."""
