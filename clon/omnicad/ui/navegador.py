@@ -275,6 +275,7 @@ class Navegador(QFrame):
         v.addWidget(self.arbol)
         self._expandidos = set(EXPANDIDOS_INICIALES)
         self._items = {}
+        self._orden_seleccion = []
 
     def _filtrar(self, texto):
         """PL11 (Plasticity: buscador en el Outliner): lo que no contiene el texto (ni tiene un hijo
@@ -377,13 +378,19 @@ class Navegador(QFrame):
             carpeta = self._item(raiz, "__analisis__", "Análisis", "carpeta", "carpeta")
             for ident, nombre, visible, ico in self.analisis:
                 self._item(carpeta, ident, nombre, ico, "analisis", visible)
+        grupos = []
         for gid, fila in self.organizacion["grupos"].items():
-            grupo = self._item(raiz, gid, fila["nombre"], "carpeta", "grupo", True)
-            for cid in fila["miembros"]:
-                it = self.item(cid)
-                if it is not None and it.data(0, ROL_TIPO) in ("cuerpo", "boceto"):
-                    padre = it.parent()
-                    grupo.addChild(padre.takeChild(padre.indexOfChild(it)))
+            miembros = [it for cid in fila["miembros"] if (it := self.item(cid)) is not None
+                        and it.data(0, ROL_TIPO) in ("cuerpo", "boceto")]
+            carpeta = miembros[0].parent() if miembros else raiz
+            visible = any(it.data(0, ROL_OJO) for it in miembros) if miembros else None
+            grupo = self._item(carpeta, gid, fila["nombre"], "carpeta", "grupo", visible)
+            grupos.append((grupo, miembros))
+        # Primero se decide la carpeta original de todos; todavía no se movió ningún miembro.
+        for grupo, miembros in grupos:
+            for it in miembros:
+                padre = it.parent()
+                grupo.addChild(padre.takeChild(padre.indexOfChild(it)))
         if self.organizacion["conjuntos"]:
             carpeta = self._item(raiz, "__conjuntos__", "Conjuntos de selección", "carpeta", "carpeta")
             for cid, fila in self.organizacion["conjuntos"].items():
@@ -393,6 +400,7 @@ class Navegador(QFrame):
             it.setSelected(clave in elegidos)
         if clave_actual in self._items:
             self.arbol.setCurrentItem(self._items[clave_actual], 0, QItemSelectionModel.NoUpdate)
+        self.claves_seleccionadas()
         bloqueo.unblock()
         self.ajustar_alto()
 
@@ -548,11 +556,21 @@ class Navegador(QFrame):
                     self.arbol.setCurrentItem(ultimo, 0, QItemSelectionModel.NoUpdate)
                 self.ajustar_alto()
                 self.arbol.scrollToItem(ultimo)
+            if cambia:
+                self._orden_seleccion = claves
+                self.claves_seleccionadas()
 
     # ------------------------------------------------------------ interacción
+    def claves_seleccionadas(self):
+        """Conserva el orden de elección aunque Qt devuelva las filas en otro orden."""
+        elegidos = dict.fromkeys(it.data(0, ROL_CLAVE) for it in self.arbol.selectedItems())
+        anteriores = [k for k in self._orden_seleccion if k in elegidos]
+        self._orden_seleccion = list(dict.fromkeys(anteriores + list(elegidos)))
+        return self._orden_seleccion
+
     def _seleccion_cambiada(self):
-        self.seleccion_cambiada.emit([it.data(0, ROL_CLAVE) for it in self.arbol.selectedItems()
-                                     if it.data(0, ROL_TIPO) in RENOMBRABLES | TIPOS_BOCETO])
+        self.seleccion_cambiada.emit([k for k in self.claves_seleccionadas()
+                                     if self.item(k).data(0, ROL_TIPO) in RENOMBRABLES | TIPOS_BOCETO])
 
     def _clic(self, item, _col):
         # B-540: clic lento (otro clic sobre el mismo nombre, más pausado que un doble clic) renombra, como Fusion

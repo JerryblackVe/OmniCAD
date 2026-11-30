@@ -502,7 +502,7 @@ Lista los grupos y conjuntos de selección guardados en el navegador y los bocet
 
 ### `manage_browser`
 
-Organiza cuerpos, bocetos y calcomanías: crea grupos y conjuntos de selección, mueve elementos entre grupos, renombra o suprime un grupo (sin borrar su contenido). Se guarda en el proyecto y admite deshacer.
+Organiza cuerpos, bocetos y calcomanías: crea grupos y conjuntos de selección, mueve elementos entre grupos, renombra o suprime un grupo (sin borrar su contenido). Los grupos mixtos siguen la carpeta del primer cuerpo o boceto y emiten un aviso. Se guarda en el proyecto y admite deshacer.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:

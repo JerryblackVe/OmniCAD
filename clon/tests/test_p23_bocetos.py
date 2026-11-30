@@ -27,9 +27,32 @@ def test_grupo_y_conjunto_desde_menu_boceto(boceto, monkeypatch):
     gid = r["result"]["id"]
     accion(accion(menu_de(v, ident), "Desplazar al grupo").menu(), "Bocetos").trigger()
     assert v.navegador.item(ident).parent().data(0, Qt.UserRole) == gid
+    assert v.navegador.item(gid).parent() is v.navegador.item("__bocetos__")
     monkeypatch.setattr(QInputDialog, "getText", lambda *_a, **_kw: ("Conjunto de boceto", True))
     accion(menu_de(v, ident), "Crear conjunto de selección").trigger()
     assert api.llamar(s, "get_browser_state", {})["result"]["selection_sets"][0]["items"] == [ident]
+
+
+@pytest.mark.parametrize("primero, carpeta", [("cuerpo", "Cuerpos"), ("boceto", "Bocetos")])
+def test_b915_grupo_mixto_avisa_y_respeta_el_primer_elemento(boceto, monkeypatch, primero, carpeta):
+    from test_p23_navegador import clicar_fila, elegidos
+
+    v, ident = boceto
+    cid = next(iter(v.doc.estado_final.cuerpos))
+    ids = [cid, ident] if primero == "cuerpo" else [ident, cid]
+    clicar_fila(v, ids[0])
+    clicar_fila(v, ids[1], Qt.ControlModifier)
+    assert elegidos(v) == set(ids)
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_: ("Mixto", True))
+
+    # El clic derecho sobre el segundo no cambia el orden que se eligió.
+    accion(menu_de(v, ids[1]), "Nuevo grupo").trigger()
+    grupos = api.llamar(api.Sesion(v.doc), "get_browser_state", {})["result"]["groups"]
+    assert len(grupos) == 1 and grupos[0]["items"] == ids
+    grupo = v.navegador.item(grupos[0]["id"])
+    assert grupo.parent().text(0) == carpeta
+    assert [grupo.child(i).data(0, Qt.UserRole) for i in range(grupo.childCount())] == ids
+    assert v.timeline.estado.text() == f"⚠ Mezcla de tipos: el grupo va en {carpeta}."
 
 
 def test_extruir_del_menu_usa_perfiles_y_crea_volumen(boceto):

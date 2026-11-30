@@ -1905,6 +1905,15 @@ class VentanaPrincipal(QMainWindow):
         if clave.startswith("analisis:"):
             self.doc.alternar_analisis(clave.split(":", 1)[1])
             return
+        if clave.startswith("grupo:"):
+            from .acciones_navegador import elementos
+            ids = elementos(self, clave)
+            if self.ocultos.issuperset(ids):
+                self.ocultos.difference_update(ids)
+            else:
+                self.ocultos.update(ids)
+            self._refrescar_visibilidad()
+            return
         especiales = {"__raiz__": "todo", "__origen__": "origen", "__planos__": "planos", "__cuerpos__": "cuerpos",
                       "__bocetos__": "bocetos", "__calcomanias__": "calcomanias"}
         if clave in especiales:

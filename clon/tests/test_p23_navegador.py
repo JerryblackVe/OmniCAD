@@ -1,13 +1,14 @@
 """P23: efectos de la selección y de los menús del navegador."""
 import pytest
-from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtCore import QPoint, QSettings, Qt, QTimer
+from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QInputDialog
 
 from omnicad import api
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OpPrimitiva
-from omnicad.ui.navegador import ROL_CLAVE
+from omnicad.ui.navegador import ROL_CLAVE, ROL_OJO
 
 
 @pytest.fixture(scope="module")
@@ -132,6 +133,57 @@ def menu_de(v, clave):
 
 def accion(menu, texto):
     return next(a for a in menu.actions() if a.text().split("\t")[0] == texto)
+
+
+def test_b915_nuevo_grupo_por_clic_derecho_es_hijo_de_cuerpos(v, monkeypatch):
+    ids = list(v.doc.estado_final.cuerpos)[:2]
+    clicar_fila(v, ids[0])
+    clicar_fila(v, ids[1], Qt.ControlModifier)
+    assert elegidos(v) == set(ids)
+    arbol = v.navegador.arbol
+    pos = arbol.visualItemRect(v.navegador.item(ids[1])).center()
+    viewport = arbol.viewport()
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_: ("Grupo de piezas", True))
+    menu_original = v.navegador.menu_elemento
+
+    def elegir(menu):
+        try:
+            rect = menu.actionGeometry(accion(menu, "Nuevo grupo"))
+            QTest.mouseClick(menu, Qt.LeftButton, pos=rect.center())
+        finally:
+            menu.close()
+
+    def abrir(item):
+        menu = menu_original(item)
+        QTimer.singleShot(0, lambda: elegir(menu))
+        return menu
+
+    monkeypatch.setattr(v.navegador, "menu_elemento", abrir)
+    QTest.mouseClick(viewport, Qt.RightButton, pos=pos)
+    # QTest no genera el evento de menú contextual nativo de Windows por el clic.
+    evento = QContextMenuEvent(QContextMenuEvent.Mouse, pos, viewport.mapToGlobal(pos))
+    QApplication.sendEvent(viewport, evento)
+    grupo = v.navegador.item(ids[0]).parent()
+    assert grupo.text(0) == "Grupo de piezas"
+    assert grupo.childCount() == 2
+    assert grupo.parent() is v.navegador.item("__cuerpos__"), (
+        grupo.parent().data(0, ROL_CLAVE), "__cuerpos__")
+
+
+def test_b915_ojo_del_grupo_alterna_solo_sus_miembros(v):
+    ids = list(v.doc.estado_final.cuerpos)
+    r = api.llamar(api.Sesion(v.doc), "manage_browser", {"action": "create_group", "name": "G", "items": ids[:2]})
+    gid = r["result"]["id"]
+    arbol = v.navegador.arbol
+    v.vis["bocetos"] = False
+    for ocultos in (set(ids[:2]), set()):
+        grupo = v.navegador.item(gid)
+        rect = arbol.visualItemRect(grupo)
+        QTest.mouseClick(arbol.viewport(), Qt.LeftButton, pos=QPoint(rect.left() + 10, rect.center().y()))
+        assert v.ocultos == ocultos
+        assert not v.vis["bocetos"]
+        assert v.navegador.item(gid).data(0, ROL_OJO) == (not ocultos)
+        assert {m["id"] for m in v.visor._mallas} == set(ids) - ocultos
 
 
 def test_menu_nuevo_grupo_desplazar_y_deshacer(v, monkeypatch):
@@ -288,7 +340,14 @@ def test_grupos_persisten_y_entrada_invalida_no_modifica(v, tmp_path):
     assert not api.llamar(s, "manage_browser", {"action": "move", "group": "nada", "items": ids})["ok"]
     assert v.doc.a_dict() == antes
     ruta = proyecto.guardar(v.doc, tmp_path / "grupos.omnicad")
-    assert api.llamar(api.Sesion(proyecto.abrir(ruta)), "get_browser_state", {}) == api.llamar(s, "get_browser_state", {})
+    reabierto = proyecto.abrir(ruta)
+    estado = api.llamar(s, "get_browser_state", {})
+    assert api.llamar(api.Sesion(reabierto), "get_browser_state", {}) == estado
+    assert reabierto.propiedad("__navegador__", "organizacion") == {
+        "grupos": {"grupo:1": {"nombre": "G", "miembros": ids}}, "conjuntos": {}}
+    v.set_documento(reabierto)
+    assert v.navegador.item("grupo:1").parent() is v.navegador.item("__cuerpos__")
+    assert not reabierto.modificado
 
 
 def test_api_visibilidad_y_atajo_v_comparten_efecto(v, tmp_path):

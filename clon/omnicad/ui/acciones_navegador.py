@@ -79,8 +79,8 @@ def elementos(v, clave):
     if clave in datos["grupos"]:
         estado = v.doc.estado_final
         return [i for i in datos["grupos"][clave]["miembros"] if i in estado.cuerpos or i in estado.bocetos]
-    elegidos = [it.data(0, ROL_CLAVE) for it in v.navegador.arbol.selectedItems()
-                if it.data(0, ROL_TIPO) in ("cuerpo", "boceto")]
+    elegidos = [k for k in v.navegador.claves_seleccionadas()
+                if v.navegador.item(k).data(0, ROL_TIPO) in ("cuerpo", "boceto")]
     return elegidos if clave in elegidos else [clave]
 
 
@@ -98,8 +98,16 @@ def organizar(v, accion, clave, grupo=None):
         nombre, ok = QInputDialog.getText(v, "Navegador", "Nombre:")
         if not ok:
             return
-    return llamar(v, "manage_browser", action=accion, items=ids if accion != "rename_group" else [],
-                  name=nombre, group=grupo)
+    r = llamar(v, "manage_browser", action=accion, items=ids if accion != "rename_group" else [],
+               name=nombre, group=grupo)
+    if r["ok"]:
+        if accion == "create_group":
+            gid = r["result"]["id"]
+            if v.navegador.revelar(gid):
+                v.navegador.item(gid).setExpanded(True)
+        if r["avisos"]:
+            v.mensaje(f"⚠ {r['avisos'][0]}")
+    return r
 
 
 def mostrar(v, ids, visible):
@@ -343,6 +351,7 @@ def menu_boceto(v, item):
     grupos.addAction("Carpeta original", lambda: organizar(v, "move", clave))
     for gid, fila in datos_navegador(v.doc)["grupos"].items():
         grupos.addAction(fila["nombre"], lambda _=False, g=gid: organizar(v, "move", clave, g))
+    m.addAction("Nuevo grupo", lambda: organizar(v, "create_group", clave))
     m.addAction("Crear conjunto de selección", lambda: organizar(v, "create_set", clave))
     extruir = m.addAction("Extruir\tE", lambda: extruir_boceto(v, clave))
     extruir.setEnabled(bool(br.perfiles))

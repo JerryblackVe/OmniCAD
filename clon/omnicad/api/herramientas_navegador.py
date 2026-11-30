@@ -51,6 +51,7 @@ def get_browser_state(sesion):
 
 @herramienta("manage_browser", "documento", "Organiza cuerpos, bocetos y calcomanías: crea grupos y conjuntos de selección, "
              "mueve elementos entre grupos, renombra o suprime un grupo (sin borrar su contenido). "
+             "Los grupos mixtos siguen la carpeta del primer cuerpo o boceto y emiten un aviso. "
              "Se guarda en el proyecto y admite deshacer.", modifica=True)
 def manage_browser(sesion, action: Literal["create_group", "create_set", "move", "rename_group", "delete_group"],
                    items: list[str] | None = None, name: str = "", group: str | None = None):
@@ -83,7 +84,14 @@ def manage_browser(sesion, action: Literal["create_group", "create_set", "move",
         for fila in grupos.values():
             fila["miembros"] = [i for i in fila["miembros"] if i not in ids]
         if ident is not None:
-            grupos[ident]["miembros"].extend(ids)
+            miembros = grupos[ident]["miembros"]
+            miembros.extend(ids)
+            estado = sesion.doc.estado_final
+            carpetas = list(dict.fromkeys(
+                "Cuerpos" if i in estado.cuerpos else "Bocetos"
+                for i in miembros if i in estado.cuerpos or i in estado.bocetos))
+            if len(carpetas) > 1:
+                sesion.avisar(f"Mezcla de tipos: el grupo va en {carpetas[0]}.")
     elif action == "rename_group":
         grupos[group]["nombre"] = name.strip()
     elif action == "delete_group":
