@@ -1,4 +1,5 @@
 ## Registro
+- **2026-11-30 · P-214c.** Aspecto vuelve al armado aprobado de P-213b (esfera de 160 px, fila Color con #hex y gotero, cuadro del tono) sin encimar nada; P-214 lo había achicado para no tener scroll. `test_aspecto_panel.py` falla si la esfera se achica o la muestra y el cuadro se superponen; captura Windows en `evidencias/P-214c/`.
 - **2026-11-30 · P-214 cerrado.** Aspecto: ayuda en Recientes vacío, filtro Colores en Biblioteca y la tarjeta entra sin scroll a 1400×900 con las tres secciones abiertas en Diseño y Renderizar, también en Windows (`test_aspecto_panel.py::test_p214_tres_secciones_abiertas_sin_scroll_a_1400_por_900`; capturas en `evidencias/P-214/windows/`).
 - **2026-11-30 · B-925/926.** `test_preferencias.py`: selector oculto sin teclado (B-925 Parcial: falta repetir el gesto de E11 en Windows); 121 % escrito se guarda exacto (B-926 cerrado). Ruff limpio; 14 OK en Xvfb y afectados 129 + 698 OK.
 - **2026-11-30 · B-924 cerrado.** Ctrl+Z y Ctrl+Y en Renderizar usan los atajos editables de Diseño. `test_b924_atajos_render.py` rojo antes, verde en Windows y Linux; F11 verde en Windows (569 OK), ruff limpio.
@@ -476,6 +477,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-11-30] Un cambio de UI no se integra con tests verdes: mirar la captura de Windows contra la anterior y la referencia, como usuario (CLAUDE.md regla 20). · Evidencia: P-214 (0c8954b4) encimó el color y achicó la esfera con todo verde; Gerardo lo vio.
 - [2026-11-30] No tomes `QTest.keyClick(widget, ...)` como prueba de que Qt enruta la tecla al foco: también entrega al widget oculto indicado. · Evidencia: B-925, el combo cambiaba con la tecla dirigida, pero no al enviarla al buscador enfocado.
 - [2026-11-30] Al reemplazar una tarjeta flotante por `PanelComando`, verificá que el scroll siga fuera del recorrido de Tab. · Evidencia: `test_b733_scroll_sin_foco.py` quedó rojo con la tarjeta nueva y pasó al restaurar `Qt.NoFocus`.
 - [2026-11-30] Para compactar Aspecto, medí los ítems visibles del layout: el plano de la tarjeta usa `ALTO_TONO_ASPECTO`, no `ALTO_ESPECTRO_ASPECTO`, y la muestra mixta conserva 44×44. · Evidencia: mediciones P-213c y `test_p211_muestra_varios_y_recolorea_solo_la_seleccion`.

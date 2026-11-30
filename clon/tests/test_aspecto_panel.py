@@ -174,8 +174,25 @@ def test_p214_colores_sueltos_se_eligen_en_la_biblioteca(v, monkeypatch):
     assert w.grilla.count() and w.grilla.obtener(w.grilla.item(0))["categoria"] == "Metal"
 
 
-def test_p214_tres_secciones_abiertas_sin_scroll_a_1400_por_900(v, monkeypatch):
-    from PySide6.QtCore import QPoint
+def test_p214c_esfera_grande_y_muestra_encima_del_cuadro_de_tono(v):
+    from PySide6.QtCore import QPoint, QRect
+    from omnicad.ui import temas
+
+    p, w = _abrir(v)
+    p.set_valor("objetos", [_hit_cuerpo(v, "op1.c1")])
+    QTest.qWait(100)
+    esfera = w.previa.pixmap().deviceIndependentSize()
+    assert min(esfera.width(), esfera.height(), w.previa.width(), w.previa.height()) >= temas.LADO_PREVIA_ASPECTO
+
+    tono = w.colores.espectro
+    assert w.muestra.isVisible() and tono.isVisible()
+    muestra = QRect(w.muestra.mapTo(w, QPoint()), w.muestra.size())
+    cuadro = QRect(tono.mapTo(w, QPoint()), tono.size())
+    assert not muestra.intersects(cuadro)
+    assert cuadro.left() <= muestra.left() and muestra.bottom() < cuadro.top()
+
+
+def test_p214c_secciones_cerradas_sin_scroll_y_botones_visibles_a_1400_por_900(v, monkeypatch):
     from omnicad.ui.aspectos_ui import PanelAspectos
     from omnicad.ui.render import VentanaRender
 
@@ -184,7 +201,6 @@ def test_p214_tres_secciones_abiertas_sin_scroll_a_1400_por_900(v, monkeypatch):
     assert api.llamar(v.sesion_aspecto, "set_appearance", {"bodies": ["op1.c1"], "appearance": nombre})["ok"]
     tam = v.size()
     render = VentanaRender(v.doc)
-    medidas = []
     try:
         for ventana in (v, render):
             ventana.resize(1400, 900)
@@ -195,20 +211,24 @@ def test_p214_tres_secciones_abiertas_sin_scroll_a_1400_por_900(v, monkeypatch):
                 render.mostrar_aspecto()
                 p = render.panel_aspecto
                 w = p.widgets["aspecto"]
-            for seccion in (w.avanzadas, w.recientes_seccion, w.modelo):
+            secciones = (w.avanzadas, w.recientes_seccion, w.modelo)
+            assert not any(seccion.abierta for seccion in secciones)
+            QTest.qWait(100)
+            assert ventana.width() == 1400 and ventana.height() == 900
+            assert p.desplazador.horizontalScrollBar().maximum() == 0
+            assert p.desplazador.verticalScrollBar().maximum() == 0
+            for seccion in secciones:
                 seccion.boton.setChecked(True)
             QTest.qWait(100)
-            vista = p.desplazador.viewport()
-            medidas.append((p.desplazador.horizontalScrollBar().maximum(),
-                            p.desplazador.verticalScrollBar().maximum(),
-                            w.modelo.mapTo(vista, QPoint(0, w.modelo.height())).y() <= vista.height()))
-            assert ventana.width() == 1400 and ventana.height() == 900
             assert w.recientes_grilla.isVisible() and w.lista.isVisible()
             assert w.rugosidad.isVisible() and w.metalicidad.isVisible()
+            assert w.rugosidad.mapTo(w, w.rugosidad.rect().topLeft()).y() == (
+                w.metalicidad.mapTo(w, w.metalicidad.rect().topLeft()).y())
             assert not w.opciones.abierta and not w.colores.brillo.isVisible() and not w.opacidad.isVisible()
-            assert p.boton_ok.isVisible() and p.boton_cancelar.isVisible()
+            for boton in (p.boton_cancelar, p.boton_ok):
+                assert boton.isVisible() and not p.desplazador.isAncestorOf(boton)
+                assert p.rect().contains(boton.geometry())
             p.cancelar()
-        assert medidas == [(0, 0, True), (0, 0, True)]
     finally:
         render.close()
         v.resize(tam)

@@ -904,26 +904,24 @@ class PanelAspectos(QWidget):
     def _armar_tarjeta(self, v, experto):
         editor = QHBoxLayout()
         izquierda = QVBoxLayout()
-        izquierda.setSpacing(4)
+        self.previa = QLabel(alignment=Qt.AlignCenter, accessibleName="Vista previa del material")
+        self.previa.setMinimumSize(QSize(temas.LADO_PREVIA_ASPECTO, temas.LADO_PREVIA_ASPECTO))
+        izquierda.addWidget(self.previa)
+        izquierda.addWidget(self.quitar_color)
+        izquierda.addStretch(1)
+        editor.addLayout(izquierda)
+
+        derecha = QVBoxLayout()
+        derecha.setSpacing(4)
         nombre = QHBoxLayout()
         self.nombre_muestra.setAccessibleName("Nombre del aspecto")
         nombre.addWidget(self.nombre_muestra, 1)
         nombre.addWidget(self.estrella)
         nombre.addWidget(self.copiar)
-        izquierda.addLayout(nombre)
-        self.previa = QLabel(alignment=Qt.AlignCenter, accessibleName="Vista previa del material")
-        muestra = QHBoxLayout()
-        muestra.addWidget(self.previa, 1)
-        muestra.addWidget(self.muestra)
-        izquierda.addLayout(muestra)
-        izquierda.addWidget(self.quitar_color)
-        izquierda.addStretch(1)
-        editor.addLayout(izquierda, 1)
-
-        derecha = QVBoxLayout()
-        derecha.setSpacing(4)
+        derecha.addLayout(nombre)
         color = QHBoxLayout()
         color.addWidget(QLabel("Color:"))
+        color.addWidget(self.muestra)
         self.hex = QLineEdit(accessibleName="Color hexadecimal", placeholderText="#RRGGBB", maxLength=7)
         self.hex.setToolTip("Código de color #rrggbb (editable)")
         self.hex.textEdited.connect(self._hex_editado)
@@ -1032,7 +1030,7 @@ class PanelAspectos(QWidget):
 
     def _actualizar_previa(self):
         base = self._base_visible()
-        self.previa.setPixmap(icono_de(base, temas.ALTO_BIBLIOTECA_ASPECTO))
+        self.previa.setPixmap(icono_de(base, temas.LADO_PREVIA_ASPECTO))
         self.previa.setToolTip(f"Vista previa de {base['nombre']}")
 
     def _hex_editado(self, texto):
