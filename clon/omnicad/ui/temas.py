@@ -740,9 +740,20 @@ def qss_activo():
 
 def aplicar_a_app(app):
     """Estilo Fusion (respeta la paleta en todos los widgets) + paleta + QSS del tema activo en la aplicación."""
+    from shiboken6 import isValid
+
     from . import iconos_tema
     iconos_tema.instalar()          # los íconos oscuros se ven sobre un tema oscuro (se fija con el tema de arranque)
-    if app.style().objectName().lower() != "fusion":
-        app.setStyle("Fusion")
-    app.setPalette(paleta(activo()))
-    app.setStyleSheet(qss_activo())
+    # B-928: el QSS genera eventos masivos que cruzan a Python aunque el registro los ignore.
+    filtros = tuple(f for f in getattr(app, "_filtros_registro_uso", ()) if isValid(f))
+    for filtro in filtros:
+        app.removeEventFilter(filtro)
+    try:
+        if app.style().objectName().lower() != "fusion":
+            app.setStyle("Fusion")
+        app.setPalette(paleta(activo()))
+        app.setStyleSheet(qss_activo())
+    finally:
+        for filtro in filtros:
+            if isValid(filtro) and filtro in app._filtros_registro_uso:
+                app.installEventFilter(filtro)
