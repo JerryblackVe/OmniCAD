@@ -87,7 +87,7 @@ _PERFILES = {
     "normal": {**_APARIENCIA_BASE, "interfaz/tamano_pct": 100},
     "lectura_comoda": {**_APARIENCIA_BASE, "interfaz/tamano_pct": 120, "boceto/tamano_cotas_pct": 120},
 }
-_EFECTOS_BASE = {"vista/efecto_cupula": True, "vista/efecto_suelo": False,
+_EFECTOS_BASE = {"vista/efecto_suelo": False,
                  "vista/efecto_sombra_suelo": False, "vista/efecto_reflejo": False}
 _PRESETS = {
     "rendimiento": {**_EFECTOS_BASE, "vista/efecto_aa": False, "graficos/detalle": "bajo", "graficos/dinamico": True},

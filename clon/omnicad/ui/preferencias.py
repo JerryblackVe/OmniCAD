@@ -129,7 +129,7 @@ EFECTOS = ("cupula", "suelo", "sombra_suelo", "reflejo", "aa")
 # Valores predefinidos de gráficos. Fusion trae Rendimiento, Calidad y Personalizar; «Equilibrado» lo pidió el usuario
 # (2026-10-09). Cada uno fija todo junto: efectos, detalle de las piezas y «Dinámico». El límite de cuadros no: es
 # para ahorrar batería y lo elige cada uno. Tocar cualquiera de estas claves pasa a «Personalizar».
-_EFECTOS_BASE = {"vista/efecto_cupula": True, "vista/efecto_suelo": False, "vista/efecto_sombra_suelo": False,
+_EFECTOS_BASE = {"vista/efecto_suelo": False, "vista/efecto_sombra_suelo": False,
                  "vista/efecto_reflejo": False}
 PRESETS = {
     "rendimiento": {**_EFECTOS_BASE, "vista/efecto_aa": False, "graficos/detalle": "bajo", "graficos/dinamico": True},

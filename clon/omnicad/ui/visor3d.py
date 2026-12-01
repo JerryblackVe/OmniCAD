@@ -1436,9 +1436,14 @@ class Visor3D(QOpenGLWidget):
         for ident, _nombre, pl in self.config.planos_usuario:
             limites, extendido = self._medida(ident)
             if limites is None:
-                cu, cv = pl.a_uv(self.objetivo)
-                lado = L * (ESCALA_EXTENDIDO if extendido else 1.0)
-                limites = (cu - lado, cv - lado, cu + lado, cv + lado)
+                if extendido:
+                    cu, cv = pl.a_uv(self.objetivo)
+                    radio = L * ESCALA_EXTENDIDO
+                else:
+                    caja = self._caja_escena()
+                    cu, cv = pl.a_uv(pl.origen if caja is None else (caja[0] + caja[1]) / 2)
+                    radio = 5.0 if caja is None else max(5.0, float(np.max(caja[1] - caja[0])) / 2)
+                limites = (cu - radio, cv - radio, cu + radio, cv + radio)
             salida.append((ident, pl, limites))
         return salida
 
@@ -1462,9 +1467,18 @@ class Visor3D(QOpenGLWidget):
         salida = []
         for ref, pl, (_u0, _v0, u1, v1) in self.planos_elegibles():
             origen = ref in ("XY", "XZ", "YZ")
-            if self.plano_visible(ref) and vis.get("nombres_planos_origen" if origen else "nombres_planos_construccion"):
+            if (self.plano_visible(ref) and not self._plano_secundario(pl)
+                    and vis.get("nombres_planos_origen" if origen else "nombres_planos_construccion")):
                 salida.append((ref if origen else nombres[ref], pl.a_3d(u1, v1)))
         return salida
+
+    def _plano_secundario(self, plano):
+        """En edición cuenta la coincidencia geométrica, no la identidad del marco del boceto."""
+        activo = self.plano_boceto
+        return activo is not None and (
+            abs(activo.normal @ plano.u) > 1e-6 or abs(activo.normal @ plano.v) > 1e-6
+            or abs(activo.normal @ (plano.origen - activo.origen)) > 1e-6
+        )
 
     def _tooltip_plano(self, hover, e):
         """B-762: el plano bajo el cursor dice su nombre junto al cursor (Fusion); sobre una cara o fuera, sin cartel."""
@@ -2513,7 +2527,7 @@ class Visor3D(QOpenGLWidget):
         if not eligiendo:                   # al pedir un plano se dibujan después, encima del cuerpo (`_planos_encima`)
             for ref, pl, rect in self.planos_elegibles():
                 if self.plano_visible(ref):
-                    self._cuadro_plano(pl, rect, NARANJA_PLANO, 0.12, False)
+                    self._cuadro_plano(pl, rect, NARANJA_PLANO, 0.02 if self._plano_secundario(pl) else 0.12)
         if vis["ejes_origen"]:
             GL.glLineWidth(1.0)      # B-761: finos, como Fusion
             GL.glBegin(GL.GL_LINES)
