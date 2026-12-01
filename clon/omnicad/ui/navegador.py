@@ -3,7 +3,7 @@
 Navegador flotante sobre el lienzo (arriba a la izquierda), como el BROWSER de Fusion 360:
 componente raíz → Configuración del documento (unidades) → Vistas guardadas → Origen (O, X, Y, Z,
 XY, XZ, YZ) → Construcción (planos de desfase) → Cuerpos → Bocetos.
-Cada fila es una "cajita" clara sobre el fondo oscuro; el ojo muestra/oculta (clic sobre el ojo).
+El árbol tiene un fondo uniforme según el tema y el entorno; el ojo a la izquierda muestra u oculta.
 Doble clic sobre un boceto lo edita (como "Editar boceto" en Fusion); sobre una vista guardada, la
 restaura. Clic derecho: nueva vista con nombre, renombrar o eliminar vistas, editar boceto o plano.
 """
@@ -42,23 +42,25 @@ class _Delegado(QStyledItemDelegate):
         return f, texto, con_ojo, ancho
 
     def paint(self, p, option, index):
-        f, texto, con_ojo, ancho = self._medidas(option, index)
+        f, texto, con_ojo, _ancho = self._medidas(option, index)
         r = option.rect
-        caja = QRectF(r.left() + 1, r.top() + 2, ancho, r.height() - 4)
+        caja = QRectF(r.left() + 1, r.top() + 2, max(0, r.width() - 2), r.height() - 4)
         p.save()
+        p.setClipRect(r, Qt.IntersectClip)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
         c = temas.colores_navegador(self.parent().entorno_oscuro())
-        fila = QColor(c["nav_fila"])
         origen = index.data(ROL_ORIGEN)
         elegido = bool(option.state & QStyle.State_Selected)
-        p.setBrush(QColor(c["seleccion"]) if elegido else          # lo elegido se ve elegido (con o sin marca)
-                   QColor(temas.ORIGEN[origen]) if origen else fila)
-        p.drawRect(caja)
+        sobre = bool(option.state & QStyle.State_MouseOver)
+        if elegido or origen or sobre:
+            p.setBrush(QColor(c["seleccion"] if elegido else temas.ORIGEN[origen] if origen else c["hover"]))
+            p.drawRect(caja)
         if index.data(ROL_MUESTRA):
             p.fillRect(QRectF(caja.left(), caja.top(), 3, caja.height()), QColor(index.data(ROL_MUESTRA)))
         if origen:
             p.setPen(QPen(QColor(temas.ORIGEN["borde"]), 1.5 if origen == "creo" else 1))
+            p.setBrush(Qt.NoBrush)
             p.drawRect(caja)
             p.setPen(Qt.NoPen)
         x = caja.left() + 4
@@ -78,9 +80,11 @@ class _Delegado(QStyledItemDelegate):
         elif origen:
             color_texto = QColor(temas.ORIGEN["texto"])
         else:
-            color_texto = QColor(c["texto"]) if index.data(ROL_OJO) is not False else QColor(c["nav_oculto"])
+            color_texto = QColor(c["texto"] if sobre or index.data(ROL_OJO) is not False else c["nav_oculto"])
         p.setPen(color_texto)
-        p.drawText(QRectF(x, caja.top(), caja.right() - x, caja.height()), Qt.AlignVCenter | Qt.AlignLeft, texto)
+        ancho_texto = max(0, int(caja.right() - x - 4))
+        texto = QFontMetricsF(f).elidedText(texto, Qt.ElideRight, ancho_texto)
+        p.drawText(QRectF(x, caja.top(), ancho_texto, caja.height()), Qt.AlignVCenter | Qt.AlignLeft, texto)
         p.restore()
 
     def sizeHint(self, option, index):
@@ -114,11 +118,19 @@ class _Arbol(QTreeWidget):
     def __init__(self, *args, **kw):
         super().__init__(*args, **kw)
         self.setFocusPolicy(Qt.StrongFocus)              # H-71: el árbol toma el foco del teclado
+        self.setMouseTracking(True)
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
         self.setDragDropMode(QAbstractItemView.DragDrop)
         self.setDefaultDropAction(Qt.CopyAction)        # el modelo no reordena solo: lo resuelve el callback
         self._arrastre = None
+
+    def paintEvent(self, evento):
+        """Fondo continuo antes de pintar las filas; respeta el entorno del visor (B-756)."""
+        p = QPainter(self.viewport())
+        p.fillRect(evento.rect(), QColor(temas.colores_navegador(self.entorno_oscuro())["nav_fila"]))
+        p.end()
+        super().paintEvent(evento)
 
     @staticmethod
     def _clave(it):
