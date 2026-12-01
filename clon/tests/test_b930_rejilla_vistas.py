@@ -80,3 +80,14 @@ def test_rejilla_apagada_no_dibuja_sus_referencias(dibujo):
     visor.paintGL()
     rejilla.assert_not_called()
     assert all(llamada.args != (gl.GL_POINTS,) for llamada in gl.glBegin.call_args_list)
+
+
+def test_b930_rejilla_llena_la_vista(dibujo):
+    """Gerardo 1/12: en FRONTAL la rejilla tiene que llenar toda la ventana, como Fusion."""
+    visor = dibujo[0]
+    visor.resize(1400, 850)
+    visor.vista("frente")
+    paso = visor.paso_rejilla()
+    assert visor.limite_rejilla(paso) >= visor._medio_lado_vista()
+    visor.vista("iso")
+    assert visor._medio_lado_vista() == 0.0          # en isométrica sigue la rejilla finita de B-764

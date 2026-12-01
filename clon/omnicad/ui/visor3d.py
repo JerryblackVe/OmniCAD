@@ -2393,7 +2393,15 @@ class Visor3D(QOpenGLWidget):
         caja = self._caja_escena()
         modelo = float(max(np.abs(caja[0]).max(), np.abs(caja[1]).max())) if caja is not None else 0.0
         mayor = paso * self.subdivisiones_rejilla()
-        return math.ceil(paso_lindo(max(REJILLA_MEDIO_LADO_MIN, REJILLA_POR_MODELO * modelo)) / mayor) * mayor
+        minimo = max(REJILLA_MEDIO_LADO_MIN, self._medio_lado_vista())   # B-930: como Fusion, llena la vista
+        return math.ceil(paso_lindo(max(minimo, REJILLA_POR_MODELO * modelo)) / mayor) * mayor
+
+    def _medio_lado_vista(self):
+        """Media diagonal de la ventana del visor, en mm, si la rejilla se mira de frente (vistas Frontal, Superior…);
+        en perspectiva oblicua 0: ahí sigue la rejilla finita de B-764."""
+        if abs(float(self.R[2] @ self._plano_rejilla_diseno().normal)) < 0.98:
+            return 0.0
+        return math.hypot(self.width(), self.height()) / 2 / self.px_por_mm()
 
     def opacidad_rasante(self, plano):
         """B-764: mirada rasante, la rejilla es un moiré que se deforma al orbitar: se apaga bajo ~17° de elevación."""
@@ -2428,7 +2436,7 @@ class Visor3D(QOpenGLWidget):
             rojo, verde, azul = temas.rgb_f(temas.color("rejilla"))
         else:
             rojo, verde, azul = (0.62, 0.66, 0.74) if oscuro else (0.35, 0.38, 0.45)
-        n = 40
+        n = max(40, math.ceil(self._medio_lado_vista() / paso) + 2 * self.subdivisiones_rejilla())  # B-930: el desvanecido empieza fuera de la vista
         ext = paso * n
         cu, cv = plano.a_uv(self.objetivo)
         cada = self.subdivisiones_rejilla()
