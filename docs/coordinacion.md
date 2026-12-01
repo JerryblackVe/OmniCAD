@@ -190,7 +190,6 @@ de OpenCode; las demás la enlazan.
 
   | Orden | Modelo | Para qué |
   |---|---|---|
-  | 0 (hasta el 23/11) | `opencode-go/glm-5.3`: promo de OpenCode Go (Gerardo, 19/11), primero hasta el domingo 23/11; después vuelve al puesto 6 | Todo, mientras dure; Extra Usage apagado, sin comprar créditos |
   | 1–2 | CodeBuddy gratis: `cb:hy3`, `cb:deepseek-v4.1-flash` (`~/.local/cb/codebuddy -p -y --model <m>`, Node 22 propio) | Lo mecánico; ~8 s, 4 a la vez; corta con 429 al quedarse sin cupo |
   | 3–4 | OpenCode Go gratis (Gerardo, 19/11): `opencode-go/beam-free`, `opencode-go/hy4-flash-free` | Lo mecánico con herramientas; 10–13 s. `iceman-contributor-free` y `longcat-2.5-free` no andan hasta que Gerardo cambie la consola |
   | 5–6 | OpenCode Go con cupo pago (suscripción de Gerardo; Extra Usage apagado, nunca prenderlo ni comprar créditos): `opencode-go/glm-5.3` (~44 s), `opencode-go/kimi-k3.1-pro` (~4 min) | Tareas de varios archivos; si el cupo se acaba, el vigía rota. Descartados en la prueba del 19/11: `gpt-6-luna` (tocó de más), `qwen4-max` (no terminó en 5 min), `deepseek-v4-pro` (falló)
@@ -208,7 +207,6 @@ de OpenCode; las demás la enlazan.
   1) Tope por hora de corridas de Go en `VIGIA_GO_HORA` (el vigía no lee el uso de Go, así que las cuenta). 2) Con el semanal al 80 %, el coordinador
   apaga Go con `touch ~/coordinador/opencode_cola/go_apagado` y vuelven los gratis y CodeBuddy; se reanuda borrando ese archivo. 3) Un 429 o «limit» de
   un modelo de Go pausa Go 5 h (`opencode_cola/go_pausa`) y rotan los demás. En el script: `go_libre`, `omitir`.
-  Promo de `glm-5.3` (USD 200 de API, hasta el 23/11): también lo frena `go_apagado` y tiene su propio tope por hora (`VIGIA_GLM_HORA`; el semanal de Go subió del 29 al 50 % en 1 h); además lo frena un 429. Después del 23/11 vuelve a las reglas de arriba.
   **Cupo de OpenAI (Gerardo, 2026-11-18):** compartido entre todos los modelos de Codex, con tope cada 5 h y otro semanal
   (el 18/11 se fue el 36 % del semanal en ~12 h). Se guarda para lo difícil; lo mecánico va a CodeBuddy y MiniMax. Un
   «usage limit» no lo da por muerto: el vigía lo vuelve a probar en cada tarea nueva y vuelve solo al reiniciarse las 5 h.
