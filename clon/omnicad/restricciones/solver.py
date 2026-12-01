@@ -190,6 +190,7 @@ class _Sistema:
         self.x0 = np.array(x0, dtype=float)
         self.largos_angulo = []     # B-786: (línea, largo inicial) de las cotas de ángulo
         self._extra = []
+        self._tramos_tangencia = {}
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
         self.quietas = set()         # B-667: incógnitas de una spline con Perpendicular a una línea: se mueve la línea
         self._dvar = {}              # (madre, copia) de un desfase de curva libre → índice de su distancia (incógnita)
@@ -907,6 +908,11 @@ class _Sistema:
         mejor = min(((math.dist(q, mas_cercano(pb0, q)[2]), q) for q in ma), key=lambda z: z[0])[1]
         ta, tb = _contacto_exacto(pa0, pb0, mas_cercano(pa0, mejor)[0], mas_cercano(pb0, mejor)[0])
         ja, jb = self._parametro(ta), self._parametro(tb)
+        for j, cid, prim in ((ja, e[0], pa0), (jb, e[1], pb0)):
+            curva = self.b.curvas[cid]
+            a, z, periodica = dominio(prim)
+            if not periodica and a < z and (isinstance(curva, Linea) or curva.proyectada):
+                self._tramos_tangencia[j] = a, z
 
         def f(x, a=e[0], c=e[1], ja=ja, jb=jb):
             pa, pb = self.prim(x, a), self.prim(x, c)
@@ -1048,6 +1054,15 @@ def _jacobiano(sis, x, h=1e-7):
     evaluaciones: el polígono de 24 lados pasaba de 95 evaluaciones por jacobiano a unas 5. En cada una solo se
     reevalúan los términos que leen alguna columna perturbada (el resto vale lo mismo que en x): con 100 splines
     encadenadas, cada término es una fracción mínima de las evaluaciones."""
+    pasos = None
+    if tramos := getattr(sis, "_tramos_tangencia", None):
+        # El residuo ya recorta el contacto. En el borde, derivar hacia afuera inventa una columna nula.
+        x = x.copy()
+        pasos = np.full(len(x), h)
+        for j, (a, z) in tramos.items():
+            x[j] = min(max(x[j], a), z)
+            if x[j] + h > z:
+                pasos[j] = -min(h, x[j] - a) if x[j] - a > z - x[j] else z - x[j]
     patron, inicio, lee = _patron(sis, x)
     f0 = sis.residuos(x)
     J = np.zeros(patron.shape)
@@ -1058,14 +1073,15 @@ def _jacobiano(sis, x, h=1e-7):
     try:
         for cols in sis._coloreo[1]:
             xp = x.copy()
-            xp[cols] += h
+            paso = h if pasos is None else pasos[cols]
+            xp[cols] += paso
             if movible:
                 sis._movida = (x, xp, cols)
             f = f0.copy()
             for t in np.flatnonzero(lee[:, cols].any(axis=1)):
                 r = sis.terminos[t](xp)
                 f[inicio[t]:inicio[t] + len(r)] = r
-            J[:, cols] = ((f - f0) / h)[:, None] * patron[:, cols]
+            J[:, cols] = (f - f0)[:, None] / paso * patron[:, cols]
     finally:
         if movible:
             sis._movida = None

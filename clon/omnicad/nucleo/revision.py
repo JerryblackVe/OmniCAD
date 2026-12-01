@@ -632,7 +632,7 @@ def _orden_morton(puntos):
     q = np.floor((puntos - lo) / np.maximum(hi - lo, 1e-300) * 1023).astype(np.int64)
     codigo = np.zeros(len(puntos), np.int64)
     for bit in range(10):
-        for eje in range(3):
+        for eje in range(puntos.shape[1]):
             codigo |= ((q[:, eje] >> bit) & 1) << (3 * bit + eje)
     return np.argsort(codigo, kind="stable")
 
@@ -642,21 +642,49 @@ def _preparar(a, e1, e2):
     return a, e1, e2, N, np.linalg.norm(N, axis=1), np.einsum("ij,ij->i", a, N), np.cross(e2, a), np.cross(a, e1)
 
 
+def _choques_paralelos(O, D, T, tri, eps, sanos, distancia, indice):
+    """Los rayos son puntos en la proyección a lo largo de D: los fallos tampoco necesitan una pasada global."""
+    eje = int(np.argmax(np.abs(D[0])))
+    otros = [i for i in range(3) if i != eje]
+    pendiente = D[0, otros] / D[0, eje]
+    origen = T[0, 0]
+
+    def proyectar(p):
+        p = p - origen
+        return p[..., otros] - p[..., eje, None] * pendiente
+
+    planos, puntos = proyectar(T), proyectar(O)
+    lo, hi = planos.min(axis=1), planos.max(axis=1)
+    # Incluye los bordes que admite la tolerancia baricéntrica de _choques y el redondeo de la proyección.
+    margen = 4e-9 * (hi - lo) + 16 * np.finfo(float).eps * max(np.abs(T).max(), np.abs(O).max())
+    lo, hi = (lo - margen).T, (hi + margen).T
+    orden = _orden_morton(puntos)
+    for i in range(0, len(orden), _RAYOS_POR_TANDA):
+        r = orden[i:i + _RAYOS_POR_TANDA]
+        a, b = puntos[r].min(0), puntos[r].max(0)
+        cand = np.flatnonzero((hi[0] >= a[0]) & (lo[0] <= b[0]) & (hi[1] >= a[1]) & (lo[1] <= b[1]))
+        if len(cand):
+            t, j = _choques(O[r], D[r], tuple(x[cand] for x in tri), eps)
+            ok = j >= 0
+            distancia[r[ok]], indice[r[ok]] = t[ok], sanos[cand[j[ok]]]
+
+
 def primer_choque(origenes, direcciones, triangulos, eps):
     """(t, triángulo) del primer triángulo que corta cada rayo origen + t·dirección con t > eps; (inf, −1) si
     ninguno. `triangulos`: Tx3x3; direcciones unitarias.
 
     Möller–Trumbore vectorizado con una dirección por rayo (`analisis._rayos_chocan` es el caso de una dirección
     común): los productos mixtos se arman como (rayos x 3) @ (3 x triángulos), sin arreglos de rayos x triángulos
-    x 3. Para no probar cada rayo contra todos los triángulos, la búsqueda va por alcances crecientes (diagonal/64,
-    ×4 cada vez): cada tanda de rayos vecinos prueba solo los triángulos cuya caja toca la de sus segmentos, y un
-    choque a menos del alcance ya es el más cercano; los que no chocan pasan a la vuelta siguiente."""
+    x 3. Si comparten dirección, se filtra por la proyección de cada triángulo. Si no, la búsqueda va por alcances
+    crecientes (diagonal/64, ×4 cada vez): cada tanda de rayos vecinos prueba solo los triángulos cuya caja toca la
+    de sus segmentos. Un choque a menos del alcance ya es el más cercano; los demás pasan a la vuelta siguiente."""
     O = np.asarray(origenes, float).reshape(-1, 3)
     D = np.asarray(direcciones, float).reshape(-1, 3)
     T = np.asarray(triangulos, float).reshape(-1, 3, 3)
     distancia, indice = np.full(len(O), np.inf), np.full(len(O), -1, np.int64)
     if not len(O) or not len(T):
         return distancia, indice
+    paralelos = len(D) == 1 and np.any(D)
     if len(D) == 1:                                  # como el BVH: una dirección vale para todos los rayos
         D = np.broadcast_to(D, O.shape)
     rs = nativo.disponible()
@@ -665,8 +693,13 @@ def primer_choque(origenes, direcciones, triangulos, eps):
                                                               eps, 0.0, 1e-9)
     e1, e2 = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
     sanos = np.flatnonzero(np.linalg.norm(np.cross(e1, e2), axis=1) > 1e-300)
+    if not len(sanos):
+        return distancia, indice
     T, e1, e2 = T[sanos], e1[sanos], e2[sanos]
     todos = _preparar(T[:, 0], e1, e2)
+    if paralelos:
+        _choques_paralelos(O, D, T, todos, eps, sanos, distancia, indice)
+        return distancia, indice
     lo_t, hi_t = T.min(axis=1), T.max(axis=1)
     diag = float(np.linalg.norm(hi_t.max(0) - lo_t.min(0))) or 1.0
     pendientes = _orden_morton(O)                     # rayos vecinos en la misma tanda: cajas chicas
