@@ -186,8 +186,8 @@ ESCENA_DEFECTO = {
     "exposicion": 0.0,             # EV
 }
 CIELO_DEFECTO = ((0.93, 0.93, 0.94), (0.70, 0.71, 0.73), 0.95)       # «Fotomatón»: arriba, abajo, luz
-# Entornos: Fusion usa imágenes HDR; acá cada uno es un degradado de fondo (la "cúpula") con su
-# intensidad de luz. Los nombres son los del menú de Fusion; el aspecto es una aproximación.
+# Entornos: aproximamos la luz HDR de Fusion con un degradado (visible solo si el render usa fondo de entorno)
+# y una intensidad. El visor de Diseño conserva su fondo sólido.
 # La interfaz actualiza "tema" al cambiar de tema (ui/visor3d.py › _entorno_tema): sin ventana queda
 # el valor de fábrica de acá.
 ENTORNOS = {
@@ -198,6 +198,13 @@ ENTORNOS = {
     "infinito": ("Grupo de infinito", (0.97, 0.97, 0.98), (0.84, 0.86, 0.90), 0.95),
     "habitacion_gris": ("Habitación gris", (0.62, 0.62, 0.63), (0.40, 0.40, 0.41), 0.90),
     "azul_tranquilidad": ("Azul tranquilidad", (0.62, 0.75, 0.90), (0.26, 0.36, 0.56), 0.90),
+    "luz_suave": ("Luz suave", (0.83, 0.83, 0.83), (0.72, 0.72, 0.72), 0.27),
+    "luz_calida": ("Luz cálida", (0.96, 0.82, 0.66), (0.69, 0.54, 0.38), 0.68),
+    "luz_fria": ("Luz fría", (0.67, 0.83, 0.98), (0.37, 0.53, 0.70), 0.68),
+    "brillos_marcados": ("Brillos marcados", (0.78, 0.78, 0.78), (0.20, 0.20, 0.20), 1.05),
+    "estudio_neutro": ("Estudio neutro", (0.78, 0.78, 0.78), (0.51, 0.51, 0.51), 0.57),
+    "campo": ("Campo", (0.67, 0.83, 0.95), (0.49, 0.63, 0.34), 0.72),
+    "plaza": ("Plaza", (0.79, 0.88, 0.97), (0.65, 0.60, 0.52), 0.88),
 }
 
 

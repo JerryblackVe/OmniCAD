@@ -322,7 +322,7 @@ Consulta las preferencias autorizadas, sus valores por defecto y opciones válid
 
 - Modifica el documento: no.
 - Parámetros:
-  - `keys` (lista de texto o null; opcional, por defecto `null`): claves a consultar; omitido devuelve toda la lista blanca de preferencias. Las de fuente devuelven una lista de opciones vacía: aceptan el nombre de cualquier fuente instalada (en «boceto/fuente_cotas», vacío = la de la interfaz). Las de color aceptan «#rrggbb» o vacío (el color del tema).
+  - `keys` (lista de texto o null; opcional, por defecto `null`): claves a consultar; omitido devuelve toda la lista blanca de preferencias. Las de fuente devuelven una lista de opciones vacía: aceptan el nombre de cualquier fuente instalada (en «boceto/fuente_cotas», vacío = la de la interfaz). Las de color aceptan «#rrggbb» o vacío (de fábrica).
 - CLI: `omnicad call get_preferences --doc pieza.omnicad`
 
 ### `reset_overlay_style`
@@ -340,7 +340,7 @@ Valida y guarda una preferencia autorizada. No modifica el documento ni entra en
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros:
   - `key` (texto; obligatorio): clave autorizada devuelta por get_preferences; permisos, motor, temas y rutas están prohibidos.
-  - `value` (texto o entero o número o true/false; obligatorio): valor del tipo y de las opciones indicados por get_preferences. Las fuentes son texto libre («Segoe UI»; en «boceto/fuente_cotas» vacío = la de la interfaz) y los colores «#rrggbb» o vacío (el del tema).
+  - `value` (texto o entero o número o true/false; obligatorio): valor del tipo y de las opciones indicados por get_preferences. Las fuentes son texto libre («Segoe UI»; en «boceto/fuente_cotas» vacío = la de la interfaz) y los colores «#rrggbb» o vacío. En «interfaz/fondo_visor», vacío sigue al tema; en «interfaz/grilla_visor», vacío ajusta el contraste automáticamente.
 - CLI: `omnicad call set_preference --doc pieza.omnicad key=… value=…`
 
 ### `list_shortcuts`
@@ -5575,7 +5575,7 @@ Guarda el estilo visual del visor: uno de los seis de Fusion (shaded, shaded_hid
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `style` ("shaded" | "shaded_hidden_edges" | "shaded_visible_edges" | "wireframe" | "wireframe_hidden_edges" | "wireframe_visible_edges" o null; opcional, por defecto `null`): shaded, shaded_hidden_edges (sombreado con aristas ocultas), shaded_visible_edges (sombreado con solo aristas visibles), wireframe, wireframe_hidden_edges o wireframe_visible_edges.
-  - `environment` (texto; opcional, por defecto `null`): entorno de iluminación (clave de render_cpu.ENTORNOS, p. ej. fotomaton o tema).
+  - `environment` (texto; opcional, por defecto `null`): iluminación del visor (p. ej. fotomaton, tema, luz_suave, luz_calida, luz_fria, brillos_marcados, estudio_neutro, campo o plaza). En la ventana el fondo sigue siendo sólido.
   - `shadows` (true/false; opcional, por defecto `null`): sombras del suelo.
   - `reflections` (true/false; opcional, por defecto `null`): reflejos en el suelo.
   - `ambient_occlusion` (true/false; opcional, por defecto `null`): oclusión ambiental.

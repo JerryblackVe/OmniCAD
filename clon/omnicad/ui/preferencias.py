@@ -11,9 +11,9 @@ import functools
 import subprocess
 import threading
 
-from PySide6.QtCore import QRectF, QSettings, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QRectF, QSettings, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QPainter, QPen
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSpinBox,
                                QMessageBox, QStackedWidget, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
@@ -44,6 +44,7 @@ DEFECTOS = {
     "interfaz/color_texto": "",               # vacío = el del tema; '#rrggbb' lo pisa (si conserva el contraste)
     "interfaz/color_texto_tenue": "",
     "interfaz/color_acento": "",
+    **temas.COLORES_VISOR,
     "boceto/fuente_cotas": "",                # vacío = la fuente de la interfaz
     "boceto/tamano_cotas_pct": 100,           # 70 a 200, de a 5: el texto de las cotas y etiquetas del boceto
     # Ayudas de dibujo del boceto (ui/editor_boceto.py › AJUSTES_INFERENCIA); lo mismo en api/herramientas_preferencias.py
@@ -180,6 +181,7 @@ class Preferencias:
         self.q = ajustes
         self._cache = {}
         motor.configurar_preferencias(self)
+        temas.configurar_lienzo(self)
 
     def __getitem__(self, clave):
         # El despacho geométrico consulta esta clave en caliente; la API no puede escribirla por fuera.
@@ -224,6 +226,8 @@ class Preferencias:
         finally:
             if clave == "geometria/motor":
                 _revision_motor += 1
+        if clave in temas.COLORES_VISOR:
+            temas.configurar_lienzo(self)
 
     def restablecer(self):
         global _revision_motor
@@ -233,6 +237,7 @@ class Preferencias:
                     self.q.remove(clave)
         finally:
             _revision_motor += 1
+        temas.configurar_lienzo(self)
 
     # ------------------------------------------------------------ proyectos recientes (panel de datos)
     def recientes(self):
@@ -550,6 +555,78 @@ class CampoColor(QWidget):
         self.cambiado.emit()
 
 
+class CampoColorLienzo(QWidget):
+    cambiado = Signal()
+
+    def __init__(self, clave, valor, titulo):
+        super().__init__()
+        self.clave, self.titulo = clave, titulo
+        self._valor = temas.normalizar_color(valor) or ""
+        self.muestras = []
+        caja = QVBoxLayout(self)
+        caja.setContentsMargins(0, 0, 0, 0)
+        fondo = clave == temas.FONDO_VISOR
+        if fondo:
+            for cantidad in (4, 3):
+                fila = QHBoxLayout()
+                for _ in range(cantidad):
+                    boton = QPushButton(checkable=True, autoDefault=False)
+                    boton.clicked.connect(lambda _=False, b=boton: self.setValue(b.property("color_lienzo")))
+                    fila.addWidget(boton)
+                    self.muestras.append(boton)
+                fila.addStretch()
+                caja.addLayout(fila)
+        fila = QHBoxLayout()
+        if not fondo:
+            self.automatica = QPushButton("Automática", checkable=True, autoDefault=False)
+            self.automatica.clicked.connect(lambda: self.setValue(""))
+            fila.addWidget(self.automatica)
+        self.elegir = QPushButton("Elegir…", autoDefault=False, accessibleName=f"Elegir color: {titulo}")
+        self.elegir.clicked.connect(self._elegir)
+        fila.addWidget(self.elegir)
+        fila.addStretch()
+        caja.addLayout(fila)
+        self.refrescar()
+
+    def changeEvent(self, evento):
+        super().changeEvent(evento)
+        if evento.type() == QEvent.PaletteChange:
+            self.refrescar()
+
+    def refrescar(self):
+        fondo, grilla, _ = temas.colores_lienzo()
+        if self.clave == temas.FONDO_VISOR:
+            base = temas.color("visor_arriba")
+            for boton, (nombre, color) in zip(self.muestras, temas.muestras_fondo(), strict=True):
+                boton.setProperty("color_lienzo", color)
+                boton.setIcon(temas.icono_muestra(color or base))
+                boton.setToolTip(nombre)
+                boton.setAccessibleName(f"Fondo: {nombre}")
+                boton.setChecked(color == self._valor)
+            actual = self._valor or base
+        else:
+            self.automatica.setChecked(not self._valor)
+            actual = self._valor or grilla
+        self.elegir.setIcon(temas.icono_muestra(actual))
+
+    def _elegir(self):
+        fondo, grilla, _ = temas.colores_lienzo()
+        inicial = self._valor or (fondo if self.clave == temas.FONDO_VISOR else grilla)
+        color = QColorDialog.getColor(QColor(inicial), self, self.titulo)
+        if color.isValid():
+            self.setValue(color.name())
+
+    def value(self):
+        return self._valor
+
+    def setValue(self, valor):
+        color = temas.normalizar_color(valor) or ""
+        if color != self._valor:
+            self._valor = color
+            self.cambiado.emit()
+        self.refrescar()
+
+
 # (página, padre, título en el árbol, descripción, [(clave, etiqueta, tipo, opciones)])
 _MOTIVO_UNICA = {"Idioma del usuario": "OmniCAD está solo en español por ahora.",
                  "Orientación de modelado por defecto": "Por ahora solo Z hacia arriba (Y hacia arriba: pendiente)."}
@@ -608,8 +685,9 @@ PAGINAS = [
         (None, "Estado", "estado_registro", None),
         (None, "Carpeta del registro", "acciones_registro", None),
     ]),
-    ("apariencia", None, "Apariencia", "Tema, perfil, fuente, tamaño y color del texto de la interfaz y de las cotas del "
-     "boceto. Se aplica al instante, sin reiniciar; un color solo se aplica si se lee bien sobre el tema", [
+    ("apariencia", None, "Apariencia", "Fondo y grilla de la vista 3D, tema y texto de la interfaz", [
+        (temas.FONDO_VISOR, "Fondo", "color_lienzo", None),
+        (temas.GRILLA_VISOR, "Grilla", "color_lienzo", None),
         ("general/tema", "Tema de la interfaz", "tema", None),
         (None, "Temas propios", "acciones_tema", None),
         ("interfaz/perfil", "Perfil de apariencia", "combo",
@@ -662,7 +740,6 @@ PAGINAS = [
         ("graficos/luces", "Iluminación de la vista", "combo",
          [("una", "Una luz"), ("tres", "Tres puntos (principal, relleno y contorno)")]),
         ("graficos/indicador_giro", "Mostrar el centro de giro al orbitar", "check", None),
-        ("vista/efecto_cupula", "Cúpula de entorno", "check", None),
         ("vista/efecto_suelo", "Plano del suelo", "check", None),
         ("vista/efecto_sombra_suelo", "Sombra en el suelo", "check", None),
         ("vista/efecto_reflejo", "Reflejo en el suelo", "check", None),
@@ -737,7 +814,7 @@ CLAVES_ASAS = estilo_asas.CLAVES      # Asas y superposiciones: al instante, com
 # Apariencia al instante (como Gráficos): cada cambio se escribe y se ve; Cancelar vuelve a lo que había.
 CLAVES_APARIENCIA = ("interfaz/perfil", "interfaz/fuente", "interfaz/tamano_pct", "interfaz/color_texto",
                      "interfaz/color_texto_tenue", "interfaz/color_acento", "boceto/fuente_cotas",
-                     "boceto/tamano_cotas_pct")
+                     "boceto/tamano_cotas_pct", *temas.COLORES_VISOR)
 
 
 def _combo_temas(actual):
@@ -1005,6 +1082,14 @@ class DialogoPreferencias(QDialog):
                 form.addRow(texto, c)
                 self.controles[clave] = c
                 continue
+            if tipo == "color_lienzo":
+                c = CampoColorLienzo(clave, actual, etiqueta)
+                c.cambiado.connect(self._cambio)
+                c.cambiado.connect(lambda k=clave: self._apariencia_cambiada(k))
+                form.addRow(texto, c)
+                self.controles[clave] = c
+                self._ayuda(clave, c, form)
+                continue
             if tipo == "pagina_asas":                 # P-149: vista previa, ajustes globales y «Avanzado» (ui/pagina_asas.py)
                 from .pagina_asas import PaginaAsas
                 self.pagina_asas = PaginaAsas(self.prefs)
@@ -1218,6 +1303,8 @@ class DialogoPreferencias(QDialog):
         valores = self._valores()
         for clave in CLAVES_APARIENCIA:
             self.prefs[clave] = valores[clave]
+        for clave in temas.COLORES_VISOR:
+            self.controles[clave].refrescar()
         self._mostrar_aviso_apariencia()
         self.apariencia_cambiada.emit()
 
@@ -1510,7 +1597,7 @@ class DialogoPreferencias(QDialog):
             c.setText(str(valor))
         elif isinstance(c, (QSlider, QSpinBox, QDoubleSpinBox)):
             c.setValue(valor)
-        elif isinstance(c, CampoColor):
+        elif isinstance(c, (CampoColor, CampoColorLienzo)):
             c.setValue(valor)
         else:
             c.setChecked(bool(valor))
@@ -1618,7 +1705,7 @@ class DialogoPreferencias(QDialog):
                 c.setPlainText(valor)
             elif isinstance(c, (PaginaAtajos, PaginaCinta)):
                 c.setValue(valor)
-            elif isinstance(c, CampoColor):
+            elif isinstance(c, (CampoColor, CampoColorLienzo)):
                 c.setValue(valor)
             elif isinstance(c, QDoubleSpinBox):
                 c.setValue(float(valor))

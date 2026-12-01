@@ -39,7 +39,7 @@ def test_catalogo_y_descripciones():
 def test_entornos_y_escena_inicial():
     s = api.Sesion()
     biblioteca = _llamar(s, "list_render_environments")
-    assert len(biblioteca["environments"]) == len(rc.ENTORNOS) == 7
+    assert len(biblioteca["environments"]) == len(rc.ENTORNOS) == 14
     assert biblioteca["default"] == rc.ESCENA_DEFECTO["entorno"]
     for entorno in biblioteca["environments"]:
         nombre, arriba, abajo, intensidad = rc.ENTORNOS[entorno["id"]]

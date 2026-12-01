@@ -492,7 +492,7 @@ def set_visual_style(sesion, style: Literal["shaded", "shaded_hidden_edges", "sh
                      ambient_occlusion: bool | None = None, ground_plane: bool | None = None, clear: bool = False):
     """
     style: shaded, shaded_hidden_edges (sombreado con aristas ocultas), shaded_visible_edges (sombreado con solo aristas visibles), wireframe, wireframe_hidden_edges o wireframe_visible_edges.
-    environment: entorno de iluminación (clave de render_cpu.ENTORNOS, p. ej. fotomaton o tema).
+    environment: iluminación del visor (p. ej. fotomaton, tema, luz_suave, luz_calida, luz_fria, brillos_marcados, estudio_neutro, campo o plaza). En la ventana el fondo sigue siendo sólido.
     shadows: sombras del suelo.
     reflections: reflejos en el suelo.
     ambient_occlusion: oclusión ambiental.

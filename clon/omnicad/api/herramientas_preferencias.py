@@ -3,7 +3,7 @@ import os
 import re
 
 from .. import NOMBRE_APP
-from ..ui import estilo_asas
+from ..ui import estilo_asas, temas
 from .errores import error
 from .registro import herramienta
 
@@ -37,6 +37,7 @@ _OPCIONES = {
     "interfaz/color_texto": ("", []),
     "interfaz/color_texto_tenue": ("", []),
     "interfaz/color_acento": ("", []),
+    **{k: (v, []) for k, v in temas.COLORES_VISOR.items()},
     "boceto/fuente_cotas": ("", []),
     "boceto/tamano_cotas_pct": (100, list(range(70, 201, 5))),
     "boceto/inferencias": (True, [False, True]),
@@ -76,7 +77,7 @@ _OPCIONES = {
     **{k: (v, _opciones_asas(k)) for k, v in estilo_asas.DEFECTOS.items()},
 }
 _FUENTES = {"interfaz/fuente", "boceto/fuente_cotas"}          # texto libre: un nombre de fuente (o "" en cotas)
-_COLORES = {"interfaz/color_texto", "interfaz/color_texto_tenue", "interfaz/color_acento"} | {
+_COLORES = {"interfaz/color_texto", "interfaz/color_texto_tenue", "interfaz/color_acento", *temas.COLORES_VISOR} | {
     k for k in estilo_asas.DEFECTOS if k.endswith("_color")}
 _HEX = re.compile(r"#[0-9a-fA-F]{6}")
 # Perfiles de apariencia (los mismos de ui/preferencias.py › PERFILES): fijan tipografía y colores juntos.
@@ -138,12 +139,13 @@ def _validar(key, value):
                         "instalada, por ejemplo «Segoe UI».")
         return nombre
     if key in _COLORES:
+        de_fabrica = "grilla automática" if key == temas.GRILLA_VISOR else "color del tema"
         if not isinstance(value, str):
-            raise error("INVALID_ARGUMENTS", f"«{key}» espera un color «#rrggbb» o vacío (el del tema), no {value!r}.")
+            raise error("INVALID_ARGUMENTS", f"«{key}» espera un color «#rrggbb» o vacío ({de_fabrica}), no {value!r}.")
         color = value.strip()
         if color and not _HEX.fullmatch(color):
             raise error("INVALID_ARGUMENTS", f"«{color}» no es un color #rrggbb: usá «#rrggbb» o vacío para "
-                        "dejar el color del tema.")
+                         f"volver a: {de_fabrica}.")
         return color.lower()
     if isinstance(defecto, float):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
@@ -157,7 +159,7 @@ def _validar(key, value):
 @herramienta("get_preferences", "documento", "Consulta las preferencias autorizadas, sus valores por defecto y opciones válidas.")
 def get_preferences(sesion, keys: list[str] | None = None):
     """
-    keys: claves a consultar; omitido devuelve toda la lista blanca de preferencias. Las de fuente devuelven una lista de opciones vacía: aceptan el nombre de cualquier fuente instalada (en «boceto/fuente_cotas», vacío = la de la interfaz). Las de color aceptan «#rrggbb» o vacío (el color del tema).
+    keys: claves a consultar; omitido devuelve toda la lista blanca de preferencias. Las de fuente devuelven una lista de opciones vacía: aceptan el nombre de cualquier fuente instalada (en «boceto/fuente_cotas», vacío = la de la interfaz). Las de color aceptan «#rrggbb» o vacío (de fábrica).
     """
     claves = list(_OPCIONES) if keys is None else keys
     for clave in claves:
@@ -185,7 +187,7 @@ def reset_overlay_style(sesion):
 def set_preference(sesion, key: str, value: str | int | float | bool):
     """
     key: clave autorizada devuelta por get_preferences; permisos, motor, temas y rutas están prohibidos.
-    value: valor del tipo y de las opciones indicados por get_preferences. Las fuentes son texto libre («Segoe UI»; en «boceto/fuente_cotas» vacío = la de la interfaz) y los colores «#rrggbb» o vacío (el del tema).
+    value: valor del tipo y de las opciones indicados por get_preferences. Las fuentes son texto libre («Segoe UI»; en «boceto/fuente_cotas» vacío = la de la interfaz) y los colores «#rrggbb» o vacío. En «interfaz/fondo_visor», vacío sigue al tema; en «interfaz/grilla_visor», vacío ajusta el contraste automáticamente.
     """
     _exigir_clave(key)
     value = _validar(key, value)
@@ -207,6 +209,8 @@ def set_preference(sesion, key: str, value: str | int | float | bool):
     ajustes.sync()
     if ajustes.status() != ajustes.Status.NoError:
         raise error("FILE_ERROR", "No se pudieron guardar las preferencias.")
+    if key in temas.COLORES_VISOR:
+        temas.configurar_lienzo({k: _valor(ajustes, k) for k in temas.COLORES_VISOR})
     return {"key": key, "value": _valor(ajustes, key), "updated": cambios}
 
 

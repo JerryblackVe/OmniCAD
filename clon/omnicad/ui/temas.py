@@ -18,6 +18,7 @@ Este módulo no importa Qt al cargarse (solo `aplicar_a_app` y `paleta` lo hacen
 import json
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 from string import Template
 
@@ -29,6 +30,63 @@ SISTEMA = "sistema"                       # «Tema del sistema»: el claro u osc
 PREFIJO_USUARIO = "usuario:"
 VAR_CARPETA = "OMNICAD_TEMAS_DIR"        # reemplaza la carpeta de temas del usuario (pruebas, capturas)
 MIN_CONTRASTE = 4.5                       # WCAG AA para texto normal
+FONDO_VISOR = "interfaz/fondo_visor"
+GRILLA_VISOR = "interfaz/grilla_visor"
+COLORES_VISOR = dict.fromkeys((FONDO_VISOR, GRILLA_VISOR), "")
+
+_MUESTRAS_VISOR = (
+    ("Gris", "#e0e0e0", "#383838"), ("Pizarra", "#cbd5e1", "#364152"),
+    ("Azul", "#caddf1", "#203955"), ("Verde", "#d4e4da", "#263f38"),
+    ("Arena", "#e8decc", "#4c3e32"), ("Malva", "#e8dceb", "#493649"),
+)
+
+
+def muestras_fondo():
+    oscuro = luminancia(color("visor_arriba")) < 0.18
+    return [("Del tema", "")] + [(nombre, noche if oscuro else dia) for nombre, dia, noche in _MUESTRAS_VISOR]
+
+
+def icono_muestra(color):
+    from PySide6.QtGui import QColor, QIcon, QPixmap
+
+    muestra = QPixmap(LADO_MUESTRA_COLOR, LADO_MUESTRA_COLOR)
+    muestra.fill(QColor(color))
+    return QIcon(muestra)
+
+
+_colores_visor = (None, None)
+_al_cambiar_lienzo = []
+
+
+def observar_lienzo(funcion):
+    _al_cambiar_lienzo.append(funcion)
+
+
+def configurar_lienzo(valores):
+    global _colores_visor
+    nuevos = tuple(normalizar_color(valores[k]) for k in COLORES_VISOR)
+    if nuevos != _colores_visor:
+        _colores_visor = nuevos
+        for refrescar in _al_cambiar_lienzo:
+            refrescar()
+
+
+def colores_lienzo():
+    fondo, grilla = _colores_visor
+    return _colores_lienzo(fondo or color("visor_arriba"), grilla)
+
+
+@lru_cache(maxsize=32)
+def _colores_lienzo(fondo, grilla):
+    oscuro = luminancia(fondo) < 0.179
+    if not grilla:      # automática: el fondo corrido un 30 % hacia blanco o negro; se ve, pero suave como en Fusion
+        f = [int(fondo[i:i + 2], 16) for i in (1, 3, 5)]
+        extremo = 255 if oscuro else 0
+        grilla = "#" + "".join(f"{round(c + (extremo - c) * _GRILLA_AUTO):02x}" for c in f)
+    return fondo, grilla, oscuro
+
+
+_GRILLA_AUTO = 0.30
 
 # Orden y significado de los tokens (también es la lista de claves válidas de un tema de usuario).
 DESCRIPCION_COLORES = {
@@ -237,6 +295,7 @@ def normalizar_color(valor):
     return "#" + "".join(c * 2 for c in v[1:]) if len(v) == 4 else v
 
 
+@lru_cache(maxsize=64)
 def rgb_f(color):
     """'#rrggbb' → (r, g, b) en 0..1 (lo que usa el visor OpenGL)."""
     return tuple(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))

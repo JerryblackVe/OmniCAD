@@ -629,17 +629,28 @@ class BarraNavegacion(QFrame):
         sub = m.addMenu("Entorno")
         g = QActionGroup(self)
         self._opcion(sub, ENTORNOS["tema"][0], "entorno", "tema", grupo=g,
-                     ayuda="El fondo de la vista sale del tema activo de la interfaz.")
+                     ayuda="Usa la luz predeterminada del visor.")
         sub.addSeparator()
         self._titulo(sub, "Entornos de temas")
         for clave in ("fotomaton", "rubicon", "cielo_oscuro"):
             self._opcion(sub, "   " + ENTORNOS[clave][0], "entorno", clave, grupo=g,
-                         ayuda="Cambia el fondo y la luz con que se ve el modelo.")
+                         ayuda="Cambia la luz del modelo sin cambiar el fondo.")
+        sub.addSeparator()
+        self._titulo(sub, "Iluminación")
+        for clave, ayuda in (
+                ("luz_suave", "Luz pareja, con sombras suaves."),
+                ("luz_calida", "Luz con tonos dorados."),
+                ("luz_fria", "Luz con tonos azulados."),
+                ("brillos_marcados", "Realza los brillos para ver empalmes y uniones."),
+                ("estudio_neutro", "Luz y reflejos grises para ver el color de la pieza."),
+                ("campo", "Luz de cielo abierto con rebote verdoso del suelo."),
+                ("plaza", "Luz de día con rebote cálido del pavimento.")):
+            self._opcion(sub, "   " + ENTORNOS[clave][0], "entorno", clave, grupo=g, ayuda=ayuda)
         sub.addSeparator()
         self._titulo(sub, "Entornos heredados")
         for clave in ("infinito", "habitacion_gris", "azul_tranquilidad"):
             self._opcion(sub, "   " + ENTORNOS[clave][0], "entorno", clave, grupo=g,
-                         ayuda="Cambia el fondo y la luz con que se ve el modelo.")
+                         ayuda="Cambia la luz del modelo sin cambiar el fondo.")
         sub = m.addMenu("Valor predefinido de gráficos")
         g = QActionGroup(self)
         for clave, texto, ayuda in (
@@ -656,7 +667,6 @@ class BarraNavegacion(QFrame):
             f"Valor predefinido de gráficos: {self.ctl.valor_vista('preset')}")))
         sub.addSeparator()
         for clave, texto, activa, ayuda in (
-                ("cupula", "Cúpula de entorno", True, "Dibujar el degradado del entorno alrededor del modelo."),
                 ("suelo", "Plano del suelo", True, "Dibujar el plano que apoya al modelo."),
                 ("sombra_suelo", "Sombra en el suelo", True, "La sombra del modelo sobre el plano del suelo."),
                 ("reflejo", "Reflejo en el suelo", True, "Reflejar el modelo en el plano del suelo."),

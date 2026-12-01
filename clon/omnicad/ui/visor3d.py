@@ -14,7 +14,7 @@ Navegación como la de Fusion 360 (ver docs/investigacion_boceto_fusion.md):
     de frente a una cara o a un plano).
   - Elección de planos de origen, planos de construcción y caras planas con el ratón
     ("Crear boceto" y "Mirar a").
-Dibujo: 6 estilos visuales, entornos (fondo + luz), efectos (cúpula, plano del suelo, sombra y
+Dibujo: 6 estilos visuales, fondo sólido, entornos de luz y efectos (plano del suelo, sombra y
 reflejo en el suelo, anti-aliasing), visibilidad del origen y de los planos de construcción,
 rejilla del diseño o del boceto activo, sombreado azul de perfiles y "Corte" por el plano del boceto.
 Eje Z hacia arriba (como la opción "Z hacia arriba" de Fusion; práctico para impresión 3D).
@@ -25,6 +25,7 @@ import math
 import os
 import time
 import weakref
+from contextvars import ContextVar
 
 import numpy as np
 from OpenGL import GL
@@ -113,8 +114,18 @@ ENTORNOS["tema"] = _entorno_tema()
 temas.observar(lambda: ENTORNOS.__setitem__("tema", _entorno_tema()))      # al cambiar de tema, cambia el fondo
 # Con el tema oscuro Fusion ilumina con el entorno: los cuerpos se ven gris medio, con poco contraste entre
 # caras y brillos marcados en las curvas (medido en el video: arriba #666, costados #393939–#5f5f5f).
-LUZ_AMBIENTE = {"tema": 0.11}            # el resto de los entornos: 0.30
-LUZ_BRILLO = {"tema": (1.0, 20.0)}       # (intensidad especular de la luz, shininess); el resto: (0.35, 48)
+# Ambiente RGB, tinte de la luz directa, fuerza del reflejo y dureza del brillo del material por defecto.
+LUZ_VISOR_DEFECTO = ((0.30, 0.30, 0.30 * 1.04), (1.0, 1.0, 1.0), 1.0, 48.0)
+LUZ_ENTORNO = {
+    "tema": ((0.11, 0.11, 0.11 * 1.04), (1.0, 1.0, 1.0), 1.0, 20.0),
+    "luz_suave": ((0.62, 0.62, 0.62), (1.0, 1.0, 1.0), 0.24, 16.0),
+    "luz_calida": ((0.39, 0.33, 0.27), (1.0, 0.86, 0.70), 0.85, 38.0),
+    "luz_fria": ((0.28, 0.34, 0.40), (0.73, 0.87, 1.0), 0.85, 38.0),
+    "brillos_marcados": ((0.15, 0.15, 0.15), (1.0, 1.0, 1.0), 1.9, 65.0),
+    "estudio_neutro": ((0.40, 0.40, 0.40), (1.0, 1.0, 1.0), 1.0, 36.0),
+    "campo": ((0.30, 0.40, 0.29), (0.90, 0.96, 1.0), 0.55, 26.0),
+    "plaza": ((0.40, 0.35, 0.29), (0.95, 0.98, 1.0), 1.18, 52.0),
+}
 
 
 def _material_aspecto(color, acabado):
@@ -317,6 +328,9 @@ def tramos_desvanecidos(extremos, centro_uv, radio, k=16):
     return pares, np.clip((1.0 - r) / 0.4, 0.0, 1.0)
 
 
+_grilla_en_dibujo = ContextVar("grilla_en_dibujo", default=None)
+
+
 def lineas_rejilla(plano, paso, centro_uv, rgb, oscuro, n=40, cada=5, limite=None):
     """(vértices, colores RGBA) float32 para GL_LINES de la rejilla: hasta 2n+1 líneas por eje alrededor de `centro_uv`,
     más marcadas cada `cada` (las subdivisiones de la rejilla), que se desvanecen hacia el borde. Con `limite` la rejilla
@@ -335,7 +349,11 @@ def lineas_rejilla(plano, paso, centro_uv, rgb, oscuro, n=40, cada=5, limite=Non
     extremos = np.concatenate([np.stack([np.stack([u, np.full_like(u, v0)], 1), np.stack([u, np.full_like(u, v1)], 1)], 1),
                                np.stack([np.stack([np.full_like(v, u0), v], 1), np.stack([np.full_like(v, u1), v], 1)], 1)])
     mayor = np.concatenate([np.round(u / paso).astype(int) % cada == 0, np.round(v / paso).astype(int) % cada == 0])
-    alfa = np.where(mayor, 0.40, 0.16) if oscuro else np.where(mayor, 0.45, 0.22)
+    if estilo := _grilla_en_dibujo.get():
+        rgb, oscuro = estilo
+        alfa = np.where(mayor, 0.90, 0.16 if oscuro else 0.22)
+    else:
+        alfa = np.where(mayor, 0.40, 0.16) if oscuro else np.where(mayor, 0.45, 0.22)
     k = 16
     uv, desvanecer = tramos_desvanecidos(extremos, centro_uv, ext, k)
     vertices = plano.origen + np.outer(uv[:, 0], plano.u) + np.outer(uv[:, 1], plano.v)
@@ -561,12 +579,29 @@ class ConfigVista:
         self.indicador_giro = True          # cruz en el centro de giro mientras se orbita, como Fusion
 
     def colores_fondo(self):
-        _, arriba, abajo, _ = ENTORNOS.get(self.entorno, ENTORNOS["tema"])
-        return (arriba, abajo) if self.efectos.get("cupula", True) else (arriba, arriba)
+        rgb = temas.rgb_f(temas.colores_lienzo()[0])
+        return rgb, rgb
 
     def oscuro(self):
-        arriba, abajo = self.colores_fondo()
-        return sum(arriba) + sum(abajo) < 6 * 0.45
+        """Compatibilidad con la paleta del navegador por entorno (B-756)."""
+        fondo, _, oscuro = temas.colores_lienzo()
+        if self.entorno != "tema" and fondo == temas.color("visor_arriba"):
+            _, arriba, abajo, _ = ENTORNOS.get(self.entorno, ENTORNOS["tema"])
+            return sum(arriba) + sum(abajo) < 6 * 0.45
+        return oscuro
+
+    def fondo_oscuro(self):
+        return temas.colores_lienzo()[2]
+
+
+def _refrescar_lienzo():
+    if isinstance(app := QApplication.instance(), QApplication):
+        for widget in app.allWidgets():
+            if isinstance(widget, Visor3D):
+                widget.update()
+
+
+temas.observar_lienzo(_refrescar_lienzo)
 
 
 class Visor3D(QOpenGLWidget):
@@ -659,6 +694,7 @@ class Visor3D(QOpenGLWidget):
         self._t_lod = QTimer(self, singleShot=True, interval=0)
         self._t_lod.timeout.connect(self._calcular_lod)
         self._rejilla_cache = (None, None)  # (clave, geometría de la última rejilla y sus ejes)
+        self._colores_lienzo = None
         self._caja_cache = (None, None, None)   # (_mallas, _bocetos, caja) de `_caja_escena`
         self._ultimo, self._boton, self._accion = None, None, None
         self._banda, self._banda_inicio = None, None
@@ -2363,22 +2399,12 @@ class Visor3D(QOpenGLWidget):
         GL.glBlendFuncSeparate(GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA, GL.GL_ONE, GL.GL_ONE_MINUS_SRC_ALPHA)
 
     def _fondo(self):
-        GL.glDisable(GL.GL_DEPTH_TEST)
-        GL.glDisable(GL.GL_LIGHTING)
-        GL.glMatrixMode(GL.GL_PROJECTION)
-        GL.glLoadIdentity()
-        GL.glMatrixMode(GL.GL_MODELVIEW)
-        GL.glLoadIdentity()
-        arriba, abajo = self.config.colores_fondo()
-        GL.glBegin(GL.GL_QUADS)
-        GL.glColor3f(*arriba)
-        GL.glVertex2f(-1, 1)
-        GL.glVertex2f(1, 1)
-        GL.glColor3f(*abajo)
-        GL.glVertex2f(1, -1)
-        GL.glVertex2f(-1, -1)
-        GL.glEnd()
-        GL.glEnable(GL.GL_DEPTH_TEST)
+        colores = temas.colores_lienzo()
+        if self._colores_lienzo != colores:
+            self._colores_lienzo = colores
+            self._rejilla_cache = (None, None)
+        GL.glClearColor(*temas.rgb_f(colores[0]), 1.0)
+        GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT | GL.GL_STENCIL_BUFFER_BIT)
 
     def _z_suelo(self):
         if self.config.desfase_suelo:
@@ -2699,7 +2725,7 @@ class Visor3D(QOpenGLWidget):
         estilo = self.config.estilo_visual
         con_color = estilo.startswith("sombreado")
         solo_profundidad = estilo in ("alambrico_ocultas", "alambrico_visibles")
-        oscuro = self.config.oscuro()
+        oscuro = self.config.fondo_oscuro()
         if con_color or solo_profundidad:
             GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
             GL.glPolygonOffset(1.0, 1.0)
@@ -2734,7 +2760,7 @@ class Visor3D(QOpenGLWidget):
             GL.glDepthFunc(GL.GL_LESS)
 
     def _efectos_suelo(self, z):
-        ef, oscuro = self.config.efectos, self.config.oscuro()
+        ef, oscuro = self.config.efectos, self.config.fondo_oscuro()
         caja = self._caja_escena()
         radio = 50.0 if caja is None else max(float(np.linalg.norm(caja[1] - caja[0])), 10.0)
         c = self.objetivo
@@ -2809,7 +2835,6 @@ class Visor3D(QOpenGLWidget):
         # No se llama `_pintar`: LienzoRender (render.py) tiene su propio `_pintar` con otra firma, y sin GLSL cae acá.
         self._barrer_buffers()
         self._elegir_niveles()
-        GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT | GL.GL_STENCIL_BUFFER_BIT)
         (GL.glEnable if cfg.efectos.get("aa", True) else GL.glDisable)(GL.GL_MULTISAMPLE)
         self._fondo()
         proy, vista = self._matrices()
@@ -2818,8 +2843,8 @@ class Visor3D(QOpenGLWidget):
         GL.glMatrixMode(GL.GL_MODELVIEW)
         GL.glLoadIdentity()
         luz = ENTORNOS.get(cfg.entorno, ENTORNOS["tema"])[3]
-        amb = LUZ_AMBIENTE.get(cfg.entorno, 0.30)
-        brillo, dureza = LUZ_BRILLO.get(cfg.entorno, (0.35, 48.0))
+        ambiente, (rojo, verde, azul), reflejo, dureza = LUZ_ENTORNO.get(cfg.entorno, LUZ_VISOR_DEFECTO)
+        brillo = 1.0 if cfg.entorno == "tema" else 0.35
         self._material_base_gl = dureza, (0.35 * brillo, 0.35 * brillo, 0.35 * brillo, 1.0)
         luces = LUCES_VISOR.get(cfg.luces, LUCES_VISOR["una"])
         for i in range(len(LUCES_VISOR["tres"])):
@@ -2828,11 +2853,11 @@ class Visor3D(QOpenGLWidget):
                 GL.glDisable(ident)
                 continue
             posicion, k_dif, k_esp = luces[i]
-            a = amb if i == 0 else 0.0                       # el ambiente se suma una sola vez
+            difusa, especular = luz * k_dif, reflejo * k_esp
             GL.glEnable(ident)
-            GL.glLightfv(ident, GL.GL_DIFFUSE, (luz * k_dif, luz * k_dif, luz * k_dif, 1))
-            GL.glLightfv(ident, GL.GL_AMBIENT, (a, a, a * 1.04, 1))
-            GL.glLightfv(ident, GL.GL_SPECULAR, (k_esp, k_esp, k_esp, 1))
+            GL.glLightfv(ident, GL.GL_DIFFUSE, (difusa * rojo, difusa * verde, difusa * azul, 1))
+            GL.glLightfv(ident, GL.GL_AMBIENT, (*ambiente, 1) if i == 0 else (0, 0, 0, 1))
+            GL.glLightfv(ident, GL.GL_SPECULAR, (especular * rojo, especular * verde, especular * azul, 1))
             GL.glLightfv(ident, GL.GL_POSITION, (*posicion, 0.0))   # luces fijas respecto de la cámara
         GL.glLoadMatrixf(vista.T.astype(np.float32))
         GL.glEnableClientState(GL.GL_VERTEX_ARRAY)
@@ -2841,12 +2866,18 @@ class Visor3D(QOpenGLWidget):
         z = self._z_suelo()
         if any(cfg.efectos.get(k) for k in ("suelo", "sombra_suelo", "reflejo")):
             self._efectos_suelo(z)
-        if self.plano_boceto is not None:
-            if self.opciones_boceto.get("rejilla", True):
-                self._rejilla(self.plano_boceto, self.paso_boceto or self.paso_rejilla())
-        elif cfg.rejilla:
-            paso = self.paso_rejilla()
-            self._rejilla(self._plano_rejilla_diseno(), paso, limite=self.limite_rejilla(paso))
+        # El generador conserva su contrato fuera del dibujo; _rejilla pertenece a B-930.
+        _, grilla, oscuro = self._colores_lienzo
+        estilo = _grilla_en_dibujo.set((temas.rgb_f(grilla), oscuro))
+        try:
+            if self.plano_boceto is not None:
+                if self.opciones_boceto.get("rejilla", True):
+                    self._rejilla(self.plano_boceto, self.paso_boceto or self.paso_rejilla())
+            elif cfg.rejilla:
+                paso = self.paso_rejilla()
+                self._rejilla(self._plano_rejilla_diseno(), paso, limite=self.limite_rejilla(paso))
+        finally:
+            _grilla_en_dibujo.reset(estilo)
         self._origen_y_planos()
 
         for i, (n, o) in enumerate(self._planos_corte()):
@@ -2862,7 +2893,7 @@ class Visor3D(QOpenGLWidget):
 
         if cfg.visibilidad.get("bocetos", True) and len(self._bocetos):
             GL.glLineWidth(2.0)
-            GL.glColor3f(*((0.35, 0.62, 1.0) if cfg.oscuro() else (0.10, 0.35, 0.85)))
+            GL.glColor3f(*((0.35, 0.62, 1.0) if cfg.fondo_oscuro() else (0.10, 0.35, 0.85)))
             self._apuntar(self._bocetos)
             GL.glDrawArrays(GL.GL_LINES, 0, len(self._bocetos))
         if cfg.visibilidad.get("bocetos", True):
@@ -2870,7 +2901,7 @@ class Visor3D(QOpenGLWidget):
                 GL.glEnable(GL.GL_LINE_STIPPLE)
                 GL.glLineStipple(3, 0x5555)
                 GL.glLineWidth(1.4)
-                GL.glColor3f(*((0.78, 0.78, 0.82) if cfg.oscuro() else (0.38, 0.38, 0.42)))
+                GL.glColor3f(*((0.78, 0.78, 0.82) if cfg.fondo_oscuro() else (0.38, 0.38, 0.42)))
                 self._apuntar(self._construccion)
                 GL.glDrawArrays(GL.GL_LINES, 0, len(self._construccion))
                 GL.glDisable(GL.GL_LINE_STIPPLE)
