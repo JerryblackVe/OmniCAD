@@ -55,3 +55,13 @@ def test_una_pieza_libre_enterrada_no_es_un_falso_positivo():
     chica = BRepBuilderAPI_NurbsConvert(geo.caja(4, 4, 4, origen=(8, 8, 8)), True).Shape()
     assert geo._volumenes_entrada(grande, chica) is None
     assert geo._problema_booleana(grande, chica, "unir", grande, None) is None
+
+
+def test_b832_comun_erroneo_no_oculta_pieza_perdida(monkeypatch):
+    grande = BRepBuilderAPI_NurbsConvert(geo.caja(20, 20, 20), True).Shape()
+    chica = BRepBuilderAPI_NurbsConvert(geo.caja(4, 4, 4, origen=(20, 8, 8)), True).Shape()
+    assert geo._volumenes_entrada(grande, chica) is None
+    # Simula un común que afirma que la pieza pegada está enteramente dentro.
+    monkeypatch.setattr(geo, "_booleana", lambda *_args, **_kwargs: chica)
+    problema = geo._problema_booleana(grande, chica, "unir", grande, None)
+    assert problema is not None and problema[0] == 2 and "perdió una pieza" in problema[1]

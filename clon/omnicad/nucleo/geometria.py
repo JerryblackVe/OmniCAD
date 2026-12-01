@@ -787,12 +787,21 @@ def _union_libre_perdida(objetivo, herramienta, resultado):
     solo se tocaban por una cara perdía uno según el estado de memoria del kernel (cavidad 3250,8 + prisma 70,6 = 3250,8).
     La integración por defecto erra en B-spline (B-249) pero es coherente entre las entradas y el resultado: si la unión
     casi no sumó y la chica no estaba adentro (el común es poco), se perdió una pieza. El común (caro) se pide solo en
-    ese caso sospechoso. Devuelve el problema o None."""
+    ese caso sospechoso, después de comprobar puntos de la pieza chica en el resultado (B-832: el común también
+    puede mentir). Devuelve el problema o None."""
     try:
         va, vb, vr = (abs(_integral(f, BRepGProp.VolumeProperties_s)) for f in (objetivo, herramienta, resultado))
         chica, sumado = min(va, vb), vr - max(va, vb)
         if chica <= 0 or sumado >= chica / 4:
             return None
+        forma_chica = objetivo if va <= vb else herramienta
+        try:
+            afuera = _parte_afuera(forma_chica, resultado, al_menos=_MUESTRAS_AFUERA)
+        except Exception:  # noqa: BLE001 — si falla el muestreo, rige el control anterior
+            afuera = None
+        if afuera is not None and afuera > 0.25:
+            perdido = chica * afuera
+            return 2, f"la unión perdió una pieza ({perdido:.6g} mm³ aprox.)", perdido, va + vb
         comun = abs(_integral(_booleana(objetivo, herramienta, "intersecar", paralelo=False),
                               BRepGProp.VolumeProperties_s))
     except Exception:  # noqa: BLE001 — sin medir no se puede afirmar nada: camino de siempre
