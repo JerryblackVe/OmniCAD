@@ -318,8 +318,8 @@ class VentanaPrincipal(QMainWindow):
         self.area.viewcube.al_elegir_camara = lambda clave: self.cambiar_vista("camara", clave)
         self.area.viewcube.al_guardar_vistas = self._guardar_vistas_viewcube
         self.navegador = Navegador()
-        self.navegador.arbol.entorno_oscuro = lambda: (None if self.visor.config.entorno == "tema"
-                                                       else self.visor.config.oscuro())
+        # B-756: seguir el fondo que se dibuja, no el entorno de iluminación guardado.
+        self.navegador.arbol.entorno_oscuro = lambda: self.visor.config.fondo_oscuro()
         from . import acciones_navegador
         self.navegador.menu_elemento = lambda item: acciones_navegador.menu(self, item)
         self.navegador.menu_boceto = lambda item: navegador_boceto.menu(self, item)

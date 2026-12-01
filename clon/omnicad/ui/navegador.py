@@ -63,24 +63,30 @@ class _Delegado(QStyledItemDelegate):
             p.setBrush(Qt.NoBrush)
             p.drawRect(caja)
             p.setPen(Qt.NoPen)
-        x = caja.left() + 4
-        y = caja.center().y() - 8
-        tam, dpr = QSize(16, 16), p.device().devicePixelRatioF()       # el vector se dibuja a 16 px reales, no se achica el de 32
-        if con_ojo:
-            visible = bool(index.data(ROL_OJO))
-            p.drawPixmap(QPointF(x, y), icono("ojo" if visible else "ojo_no").pixmap(tam, dpr))
-            x += 20
-        nombre, estado = index.data(ROL_ICONO) or "", index.data(ROL_ESTADO)
-        ico = icono_con_insignia(nombre, estado) if estado else icono(nombre)
-        p.drawPixmap(QPointF(x, y), ico.pixmap(tam, dpr))
-        x += 22
-        p.setFont(f)
         if elegido:
             color_texto = QColor(c["seleccion_texto"])          # lo elegido: texto de la selección (se lee siempre)
         elif origen:
             color_texto = QColor(temas.ORIGEN["texto"])
         else:
             color_texto = QColor(c["texto"] if sobre or index.data(ROL_OJO) is not False else c["nav_oculto"])
+        x = caja.left() + 4
+        y = caja.center().y() - 8
+        tam, dpr = QSize(16, 16), p.device().devicePixelRatioF()       # el vector se dibuja a 16 px reales, no se achica el de 32
+        if con_ojo:
+            visible = bool(index.data(ROL_OJO))
+            # El ícono del ojo es monocromo: usar el contraste de esta fila, no el de la cinta.
+            pm = icono("ojo" if visible else "ojo_no").pixmap(tam, dpr).copy()
+            tinte = QPainter(pm)
+            tinte.setCompositionMode(QPainter.CompositionMode_SourceIn)
+            tinte.fillRect(pm.rect(), color_texto)
+            tinte.end()
+            p.drawPixmap(QPointF(x, y), pm)
+            x += 20
+        nombre, estado = index.data(ROL_ICONO) or "", index.data(ROL_ESTADO)
+        ico = icono_con_insignia(nombre, estado) if estado else icono(nombre)
+        p.drawPixmap(QPointF(x, y), ico.pixmap(tam, dpr))
+        x += 22
+        p.setFont(f)
         p.setPen(color_texto)
         ancho_texto = max(0, int(caja.right() - x - 4))
         texto = QFontMetricsF(f).elidedText(texto, Qt.ElideRight, ancho_texto)
@@ -199,6 +205,17 @@ class _Arbol(QTreeWidget):
         else:
             p.drawPolyline(QPolygonF([QPointF(cx - 2, cy - 4), QPointF(cx + 2, cy), QPointF(cx - 2, cy + 4)]))
         p.restore()
+
+
+def _refrescar_lienzo():
+    """Repintar el navegador cuando cambia el fondo, aunque el tema no cambie."""
+    if isinstance(app := QApplication.instance(), QApplication):
+        for widget in app.allWidgets():
+            if isinstance(widget, _Arbol):
+                widget.viewport().update()
+
+
+temas.observar_lienzo(_refrescar_lienzo)
 
 
 RENOMBRABLES = {"cuerpo", "boceto", "plano", "eje", "punto", "calcomania", "objeto_boceto"}

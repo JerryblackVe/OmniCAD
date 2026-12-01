@@ -359,17 +359,33 @@ def test_b756_navegador_contraste_en_tema_y_entorno(clave, entorno):
         assert temas.razon_contraste(c[texto], c[fondo]) >= temas.MIN_CONTRASTE
 
 
-def test_b756_la_ventana_cambia_la_paleta_del_navegador_sin_cambiar_tema(qapp, prefs):
+@pytest.mark.parametrize("clave", ["oscuro_moderno", "azul_profesional", "claro_moderno"])
+def test_b756_la_ventana_cambia_la_paleta_del_navegador_sin_cambiar_tema(qapp, prefs, clave):
     from omnicad.ui.ventana import VentanaPrincipal
 
-    prefs["general/tema"] = "oscuro_moderno"
+    prefs["general/tema"] = clave
     ventana = VentanaPrincipal(prefs=prefs)
     try:
         arbol = ventana.navegador.arbol
-        for entorno, paleta in (("tema", "oscuro_moderno"), ("fotomaton", "claro_moderno"), ("tema", "oscuro_moderno")):
+        # Fotomatón modifica la iluminación, no el fondo uniforme que dibuja el visor.
+        # Cambiar el fondo explícito sí debe invertir el contraste, aun con el mismo tema.
+        for entorno in ("tema", "fotomaton", "cielo_oscuro", "tema"):
             ventana.cambiar_vista("entorno", entorno)
-            assert temas.clave_activa() == "oscuro_moderno"
-            assert temas.colores_navegador(arbol.entorno_oscuro())["nav_fila"] == temas.INCLUIDOS[paleta]["colores"]["nav_fila"]
+            for fondo in ("", temas.INCLUIDOS["claro_moderno"]["colores"]["visor_arriba"],
+                          temas.INCLUIDOS["azul_profesional"]["colores"]["visor_arriba"], ""):
+                prefs[temas.FONDO_VISOR] = fondo
+                qapp.processEvents()
+                fondo_real = fondo or temas.color("visor_arriba")
+                assert ventana.visor.config.colores_fondo()[0] == temas.rgb_f(fondo_real)
+                oscuro = temas.luminancia(fondo_real) < 0.179
+                assert arbol.entorno_oscuro() == oscuro
+                c = temas.colores_navegador(arbol.entorno_oscuro())
+                assert (temas.luminancia(c["nav_fila"]) < 0.18) == oscuro
+                assert temas.razon_contraste(c["texto"], c["nav_fila"]) >= temas.MIN_CONTRASTE
+                assert temas.clave_activa() == clave
+                if oscuro == (temas.luminancia(temas.color("nav_fila")) < 0.18):
+                    assert c["nav_fila"] == temas.color("nav_fila")
     finally:
+        prefs[temas.FONDO_VISOR] = ""
         ventana.close()
         ventana.deleteLater()
