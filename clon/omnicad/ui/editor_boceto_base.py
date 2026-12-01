@@ -1,5 +1,6 @@
 """LienzoBaseMixin: métodos del lienzo por tema."""
 
+from ..restricciones import objetos as _objetos
 from .editor_boceto_comun import (
     AVISO_BORRADAS,
     Boceto,
@@ -14,6 +15,7 @@ from .editor_boceto_comun import (
     QPointF,
     Qt,
     RADIO_INTERIOR_PX,
+    RESTRICCIONES_HERRAMIENTA,
     Spline,
     TIPOS_COTA,
     TIPOS_RESTRICCION,
@@ -412,6 +414,55 @@ class LienzoBaseMixin:
         self.borrar_seleccion()
         self.update()
 
+    def _clic_cota(self, pos):
+        # Antes de confirmar, medir en una copia: salir con Esc no cambia la matriz ni la receta.
+        b = self.b
+        if not b.objetos:
+            return super()._clic_cota(pos)
+        refs = {*self.picks, self.entidad_en(pos)}
+        if any(refs.intersection(lados | puntos) and not np.array_equal(b.objetos[oid]["matriz"], _objetos.IDENTIDAD)
+               for oid, _t, lados, puntos in _objetos.marcos_editables(b)):
+            try:
+                self.b = b.copia()
+                _objetos.vincular_marcos(self.b, refs)
+                return super()._clic_cota(pos)
+            except ErrorBoceto as e:
+                self.mensaje.emit(str(e))
+                return None
+            finally:
+                self.b = b
+        return super()._clic_cota(pos)
+
+    def _presionar_marco(self, pos):
+        if any(i in lados for _oid, _t, lados, _pts in _objetos.marcos_editables(self.b) for i in self.seleccion):
+            return False  # Elegir una línea no activa las asas del objeto de texto.
+        return super()._presionar_marco(pos)
+
+    def _dibujar_capa_curvas(self, p, capa, cuadros):
+        elegidos = set(self.seleccion) | set(self.picks)
+        if elegidos and self.b.objetos:
+            dentro = _objetos.indice(self.b)
+            for oid, t, lados, _pts in _objetos.marcos_editables(self.b):
+                if not self.b.objetos[oid]["visible"] or t.id == self._texto_oculto:
+                    continue
+                for i in sorted(lados & elegidos & dentro.keys()):
+                    c = self.b.curvas[i]
+                    if self._visible(c):
+                        color, ancho = self._color_curva(c, (), ())
+                        capa.append((i, color.rgba(), ancho, Qt.DashLine, tuple(self._polilineas(c)), None))
+        super()._dibujar_capa_curvas(p, capa, cuadros)
+
+    def aplicar_restriccion(self, tipo, ents):
+        if tipo == "horizontal_vertical" and len(ents) == 1 and ents[0] in self.b.curvas:
+            if any(ents[0] in lados for _oid, _t, lados, _pts in _objetos.marcos_editables(self.b)):
+                (x0, y0), (x1, y1) = self.b.primitivas(ents[0])[0][2:]
+                tipo = "horizontal" if abs(x1 - x0) >= abs(y1 - y0) else "vertical"
+        self._marcos_por_vincular = ents
+        try:
+            return super().aplicar_restriccion(tipo, ents)
+        finally:
+            self._marcos_por_vincular = ()
+
     def aplicar_cambio(self, funcion, operacion=False, anclar=True, quieta=None, tangentes=()):
         """Aplica una modificación. Si deja en conflicto un boceto que estaba bien, se deshace sola.
         Lo que crean las herramientas de dibujo toma el tipo de línea elegido (normal / línea central).
@@ -425,6 +476,10 @@ class LienzoBaseMixin:
         vinculos = set(self.b.restricciones) | set(self.b.cotas)
         self._instantanea()
         try:
+            refs = getattr(self, "_marcos_por_vincular", ())
+            if self.herramienta == "cota" and self._cota_abierta is not None:
+                refs = self._cota_abierta[1]
+            _objetos.vincular_marcos(self.b, refs)
             funcion()
             if self._post_crear is not None:        # cotas de lo escrito en las cajas de valor
                 self._post_crear(sorted(set(self.b.curvas) - antes))
@@ -672,6 +727,26 @@ class LienzoBaseMixin:
         return mejor
 
     def entidad_en(self, pos):
+        if (self.herramienta in ("seleccionar", "cota") or self.herramienta in RESTRICCIONES_HERRAMIENTA
+                ) and not self.objetos.modo_perfiles:
+            mejor, distancia = None, 6.0
+            for oid, t, lados, _pts in _objetos.marcos_editables(self.b):
+                if not self.b.objetos[oid]["visible"] or t.id == self._texto_oculto:
+                    continue
+                for lado in sorted(lados):
+                    c = self.b.curvas[lado]
+                    if not self._visible(c):
+                        continue
+                    a, b = (self.a_px(*q) for q in self.b.primitivas(lado)[0][2:])
+                    if self.herramienta != "seleccionar":
+                        for pid, q in zip(c.puntos(), (a, b), strict=True):
+                            if math.hypot(q.x() - pos.x(), q.y() - pos.y()) < TOL_PUNTO:
+                                return pid
+                    d = _dist_px(pos, a, b)
+                    if d < distancia:
+                        mejor, distancia = lado, d
+            if mejor is not None:
+                return mejor
         if self.herramienta == "seleccionar":
             if self.objetos.modo_perfiles:
                 return None

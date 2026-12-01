@@ -147,14 +147,24 @@ class _Texto:
         self.agregar_restriccion("paralela", [lados[0], lados[2]])
         self.agregar_restriccion("paralela", [lados[1], lados[3]])
         t.marco, t.ancho_caja = [der, arriba], float(ancho)
+        if self.objetos:
+            from . import objetos
+            registro = objetos.indice(self).get(tid)
+            if registro is not None and (registro[0] != registro[1] or self.objetos[registro[1]].get("pasos")
+                                         or tuple(map(tuple, registro[2])) != objetos.IDENTIDAD):
+                self.objetos[registro[1]]["entidades"].extend(lados)
+                objetos.invalidar(self)
         return lados
 
     def marco_texto_ajustado(self, tid, ancho=0.0, alto=0.0):
         """Marco que rodea las letras del texto (Fusion: Text › marco); `ancho`/`alto` > 0 lo fijan a mano."""
         t = self.curvas[tid]
-        pts = [q for p in self.primitivas(tid) for q in ((p[2], p[3]) if p[0] == "linea" else p[2])] or [(0, 0)]
-        w = max(q[0] for q in pts) - min(q[0] for q in pts)
-        h = max(q[1] for q in pts) - min(q[1] for q in pts)
+        prims = primitivas_entidad(t, self.coords, curvas=self.curvas)
+        pts = [q for p in prims for q in ((p[2], p[3]) if p[0] == "linea" else p[2])] or [(0, 0)]
+        a = math.radians(t.angulo)
+        c, s = math.cos(a), math.sin(a)
+        xs, ys = zip(*((x * c + y * s, -x * s + y * c) for x, y in pts), strict=True)
+        w, h = max(xs) - min(xs), max(ys) - min(ys)
         ancho = ancho if ancho > 0 else t.ancho_caja or w or t.altura      # con caja de ancho, el marco la respeta
         return self.agregar_marco_texto(tid, ancho, alto if alto > 0 else h or t.altura)
 
@@ -183,8 +193,9 @@ class _Texto:
         """Gira el texto (y su marco) hasta `angulo` grados alrededor de `pivote` (por defecto, su ancla)."""
         t = self.curvas[tid]
         actual = math.degrees(_medidas_marco(*map(self.coords, t.puntos()))[0]) if t.marco else t.angulo
-        self.transformar([tid] + self._lineas_auxiliares(t), angulo=angulo - actual,
-                         centro=self.coords(t.punto) if pivote is None else pivote)
+        if abs(math.remainder(angulo - actual, 360)) > 1e-10:
+            self.transformar([tid] + self._lineas_auxiliares(t), angulo=angulo - actual,
+                              centro=self.coords(t.punto) if pivote is None else pivote)
         t.angulo = float(angulo)
 
     def desglosar_texto(self, tid):

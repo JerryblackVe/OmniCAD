@@ -2363,6 +2363,8 @@ Cambia un texto existente del boceto (un paso de deshacer): lo que no se pasa qu
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = el último boceto del timeline.
   - `character_spacing` (número; opcional, por defecto `null`): lo mismo en %, como Character Spacing de Fusion: % del ancho medio de la fuente (en lugar de letter_spacing).
   - `height_basis` ("letter_a" | "font_size" o null; opcional, por defecto `null`): qué mide height: letter_a (el alto de la A, como Fusion y los textos nuevos) o font_size (el tamaño de la fuente, los textos anteriores). Cambiarlo agranda o achica las letras.
+  - `frame` (true/false; opcional, por defecto `false`): true agrega un marco acotable si no hay uno; no quita ni reemplaza un marco existente.
+  - `frame_height` (número; opcional, por defecto `0.0`): alto inicial del marco en mm al crearlo (0 = automático); el ancho inicial es box_width.
 - CLI: `omnicad call edit_text --doc pieza.omnicad entity=…`
 
 ### `explode_text`

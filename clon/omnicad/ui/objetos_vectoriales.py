@@ -129,12 +129,15 @@ class ControlObjetos:
                 self._clave_marcos, self._marcos = (l._generacion, tuple(b.objetos), l._texto_oculto), {}
             visibles = ob.curvas_visibles(b)
             for oid in ob.raices(b):
-                prims = [p for cid in ob.curvas(b, [oid]) for p in b.primitivas(cid)]
+                ids = ob.curvas(b, [oid])
+                prims = [p for cid in ids for p in b.primitivas(cid)]
                 # Contenido resuelto del texto, sin cambiar la receta del editor.
-                if any(isinstance(b.curvas[i], Texto) for i in ob.curvas(b, [oid])):
-                    reales = l.geometria_real()
-                    ids = set(ob.curvas(b, [oid]))
-                    prims = [p for p in reales if p[1] in ids]
+                textos = {i for i in ids if isinstance(b.curvas[i], Texto)}
+                if textos:
+                    # La geometría de perfiles no trae los lados de construcción del marco.
+                    ids = set(ids)
+                    lados = {lid for i in textos if b.curvas[i].marco for lid in b._lineas_auxiliares(b.curvas[i])}
+                    prims = [p for p in prims if p[1] in lados] + [p for p in l.geometria_real() if p[1] in ids]
                 mundo = _camino([puntos_primitiva(p, 64) for p in prims if p[1] != l._texto_oculto
                                  and p[1] in visibles and l._visible(b.curvas[p[1]])])
                 t = self._a_pantalla(np.eye(3))
@@ -382,9 +385,36 @@ class ControlObjetos:
             if d["tipo"] == "pivote":
                 self.aplicar(lambda: [ob.poner_pivote(self.l.b, i, d["nuevo_pivote"]) for i in self.seleccion()])
             else:
-                self.aplicar(lambda: ob.transformar(self.l.b, self.seleccion(), d["m"]))
+                self.aplicar(lambda: self._transformar(self.seleccion(), d["m"]))
         self.notificar()
         self.l.update()
+
+    def _transformar(self, ids, m, parametros=None, *, pasos=None):
+        """Adopta los lados libres antes de aplicar la misma matriz que al texto."""
+        b = self.l.b
+        indice = ob.indice(b)
+        cambios = False
+        for oid in ids:
+            for cid in ob.curvas(b, [oid]):
+                t = b.curvas[cid]
+                if not isinstance(t, Texto) or not t.marco:
+                    continue
+                lados = set(b._lineas_auxiliares(t))
+                sueltos = lados - indice.keys()
+                if not sueltos:
+                    continue
+                puntos = set(b.puntos_de(list(lados)))
+                afectados = lados | puntos | {cid}
+                if (any(afectados.intersection(c.entidades) for c in b.cotas.values()) or
+                    any(afectados.intersection(r.entidades) and not (
+                        set(r.entidades) <= lados and r.tipo in ("paralela", "perpendicular"))
+                        for r in b.restricciones.values())):
+                    raise ErrorBoceto("Marco con cotas: cambialo desde el boceto.")
+                b.objetos[indice[cid][1]]["entidades"].extend(sorted(sueltos))
+                cambios = True
+        if cambios:
+            ob.invalidar(b)
+        ob.transformar(b, ids, m, parametros, pasos=pasos)
 
     def cancelar(self):
         if self.arrastre is None and self.previa is None and self.previa_pivote is None:
@@ -500,7 +530,7 @@ class ControlObjetos:
                     pasos = [{"matriz": np.linalg.inv(marco).tolist()}, {"parametros": parametros},
                              {"matriz": marco.tolist()}]
                     parametros = None
-        return self.aplicar(lambda: ob.transformar(self.l.b, ids, m, parametros, pasos=pasos))
+        return self.aplicar(lambda: self._transformar(ids, m, parametros, pasos=pasos))
 
     def dibujar(self, p):
         datos = self._datos()

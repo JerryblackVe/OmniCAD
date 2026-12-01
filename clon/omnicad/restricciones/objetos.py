@@ -2,7 +2,7 @@
 """Objetos rígidos del boceto: identidad y jerarquía sobre las curvas originales.
 
 Las curvas siguen siendo la única geometría y conservan sus ids de perfil. Las matrices se
-aplican al consultar primitivas, nunca a los puntos del solver. No hay Qt ni geometría visual aquí.
+aplican al consultar primitivas, salvo al vincular un marco de texto al solver. No hay Qt aquí.
 """
 import copy
 import math
@@ -108,6 +108,55 @@ def aplicar_a_primitivas(b, cid, prims):
             p = inmutable(p)
         salida.append(primitiva_cacheada(p, m))
     return salida
+
+
+def marcos_editables(b):
+    """Marco de un texto independiente: (objeto, texto, lados, puntos)."""
+    from .boceto_entidades import Texto
+
+    for oid, o in b.objetos.items():
+        t = b.curvas.get(o.get("texto_automatico"))
+        if not isinstance(t, Texto) or not t.marco or t.camino in b.curvas or o["bloqueado"] or o.get("pasos"):
+            continue
+        if indice(b).get(t.id, (None,))[0] != oid:
+            continue
+        lados = set(b._lineas_auxiliares(t))
+        if len(lados) == 4 and set(o["entidades"]) <= lados | {t.id}:
+            yield oid, t, lados, set(b.puntos_de(lados))
+
+
+def vincular_marcos(b, ids):
+    """Fusion SketchText.boundaryLines: un marco acotado comparte las coordenadas del boceto."""
+    from .boceto_primitivas import _medidas_marco
+
+    ids = set(ids)
+    if not ids:
+        return
+    for oid, t, lados, puntos in marcos_editables(b):
+        o = b.objetos[oid]
+        if "marco_base" in o or not ids.intersection(lados | puntos):
+            continue
+        # No mover puntos compartidos con geometría ajena al marco.
+        m = matriz(o["matriz"])
+        if not np.array_equal(m, IDENTIDAD):
+            externos = any(c.id not in lados | {t.id} and puntos.intersection(c.puntos()) for c in b.curvas.values())
+            if externos or puntos & b.puntos_fijos():
+                raise _error("El marco tiene puntos compartidos o fijos: no se puede vincular transformado.")
+        _g, ancho, alto = _medidas_marco(*map(b.coords, t.puntos()))
+        xy = {p: tuple(m[:2, :2] @ b.coords(p) + m[:2, 2]) for p in puntos}
+        a, z, h = (np.asarray(xy[p]) for p in t.puntos())
+        _g, nuevo_ancho, nuevo_alto = _medidas_marco(a, z, h)
+        if min(ancho, abs(alto), nuevo_ancho, abs(nuevo_alto)) < 1e-9:
+            raise _error("El marco del texto no tiene ancho o alto.")
+        if abs(np.dot(z - a, h - a)) > 1e-7 * nuevo_ancho * math.dist(a, h):
+            raise _error("El marco está sesgado: enderezalo antes de acotarlo.")
+        o["marco_base"] = [ancho, alto, nuevo_ancho, nuevo_alto]
+        for p, (x, y) in xy.items():
+            b.puntos[p].x, b.puntos[p].y = float(x), float(y)
+        if o["pivote"] is not None:
+            o["pivote"] = (m[:2, :2] @ o["pivote"] + m[:2, 2]).tolist()
+        o["matriz"] = [list(f) for f in IDENTIDAD]
+        invalidar(b)
 
 
 def curvas(b, ids):
@@ -294,6 +343,8 @@ def mover_a_grupo(b, ids, grupo=None):
             raise _error("Ese objeto es parte de un SVG, un DXF o un texto: no se saca de su recurso.")
         if b.objetos[i]["bloqueado"]:
             raise _error("Desbloqueá el objeto antes de cambiarlo de grupo.")
+        if grupo is not None and "marco_base" in b.objetos[i]:
+            raise _error("El marco acotado no se puede mover a un grupo vectorial.")
         q = grupo
         while q is not None:
             if q == i:
@@ -372,6 +423,8 @@ def crear(b, entidades, nombre="Objeto vectorial"):
     ids = list(dict.fromkeys(entidades))
     if not ids:
         raise _error("Elegí al menos un elemento para crear el objeto.")
+    if any("marco_base" in b.objetos.get(i, {}) for i in ids):
+        raise _error("El marco acotado no se puede mover a un grupo vectorial.")
     ocupados = {i for o in b.objetos.values() for i in o["entidades"]}
     if ocupados.intersection(ids):
         raise _error("Elegí los objetos completos; esos elementos ya pertenecen a un objeto.")
@@ -401,6 +454,11 @@ def validar(b):
                 or oid in b.curvas or oid in b.puntos or oid in b.restricciones or oid in b.cotas or not o["entidades"]):
             raise _error("Identificador de objeto repetido u objeto vacío en el proyecto.")
         matriz(o["matriz"])
+        if "marco_base" in o:
+            base = o["marco_base"]
+            if (not isinstance(base, list) or len(base) != 4 or
+                    not all(isinstance(v, (int, float)) and math.isfinite(v) and abs(v) >= 1e-9 for v in base)):
+                raise _error("El tamaño base del marco de texto no es válido.")
         p = o.get("pivote")
         if p is not None and (len(p) != 2 or not all(math.isfinite(float(v)) for v in p)):
             raise _error("El pivote del objeto debe ser un punto finito en milímetros.")
@@ -629,6 +687,9 @@ def transformar(b, ids, m, parametros=None, *, pasos=None):
     if any(b.objetos[i]["bloqueado"] for i in ids):
         raise _error("Hay un objeto bloqueado: desbloquealo antes de transformarlo.")
     conjuntos = [set(curvas(b, [i])) for i in ids]
+    ind = indice(b)
+    if any("marco_base" in b.objetos[ind[cid][1]] for cids in conjuntos for cid in cids):
+        raise _error("El marco está vinculado al boceto. Cambialo con sus cotas o restricciones.")
     if any(a & z for k, a in enumerate(conjuntos) for z in conjuntos[k + 1:]):
         raise _error("No se puede transformar a la vez un grupo y uno de sus elementos.")
     anteriores = {i: b.objetos[i]["matriz"] for i in ids}
@@ -728,6 +789,9 @@ def desagrupar(b, oid):
 
 def duplicar(b, ids, dx=10.0, dy=0.0):
     """Duplica objetos y su jerarquía con nuevos ids; las curvas se copian una sola vez."""
+    ids = list(ids)
+    if any("marco_base" in b.objetos.get(i, {}) for i in ids):
+        raise _error("No se puede duplicar el marco acotado como objeto vectorial.")
     salida = []
     for oid in ids:
         if oid not in raices(b):

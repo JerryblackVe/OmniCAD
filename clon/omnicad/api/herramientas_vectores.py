@@ -358,7 +358,8 @@ def edit_text(sesion, entity: int, text: str | None = None, x: float | None = No
               decoration_thickness: float | None = None, no_wrap: bool | None = None,
               kerning_pairs: list[list[float]] | None = None, pivot: list[float] | str | None = None,
               sketch: str | None = None, character_spacing: float | None = None,
-              height_basis: Literal["letter_a", "font_size"] | None = None):
+               height_basis: Literal["letter_a", "font_size"] | None = None,
+               frame: bool = False, frame_height: float = 0.0):
     """
     entity: id de la curva de texto (get_sketch).
     text: texto nuevo ('\\n' separa líneas; {parámetro} muestra su valor); actualiza su parámetro Text si lo tiene.
@@ -396,10 +397,15 @@ def edit_text(sesion, entity: int, text: str | None = None, x: float | None = No
     no_wrap: true hace que box_width no parta las líneas.
     kerning_pairs: kerning a mano entre letras: lista de [posición, mm] (reemplaza la anterior; [] la borra).
     pivot: [x, y] en mm o corner:tl, corner:tr, corner:bl, corner:br, corner:center del marco actual; vacío = el ancla del texto.
+    frame: true agrega un marco acotable si no hay uno; no quita ni reemplaza un marco existente.
+    frame_height: alto inicial del marco en mm al crearlo (0 = automático); el ancho inicial es box_width.
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     """
     _exigir_finitos({k: v for k, v in (("x", x), ("y", y), ("height", height), ("angle", angle))
-                     if v is not None})
+                      if v is not None})
+    _exigir_finitos({"frame_height": frame_height})
+    if frame_height < 0 or (frame_height and not frame):
+        raise error("INVALID_ARGUMENTS", "frame_height no puede ser negativo y requiere frame=true.")
     altura, altura_expr = (None, None) if height is None else _altura(sesion, height)
     op = _opciones_texto(letter_spacing, line_spacing, align, anchor, box_width, flip_h, flip_v, kerning, skew,
                          scale_x, scale_y, baseline_shift, case, underline, strikethrough, decoration_thickness,
@@ -408,7 +414,10 @@ def edit_text(sesion, entity: int, text: str | None = None, x: float | None = No
 
     def cambiar(b):
         t = _texto_de(b, entity)
-        pivote = _pivote_texto(b, entity, pivot)
+        if frame and op.get("camino", t.camino) is not None:
+            raise error("INVALID_ARGUMENTS", "El texto en curva no usa un marco rectangular.")
+        if frame_height and t.marco:
+            raise error("INVALID_ARGUMENTS", "El marco ya existe: para cambiar su altura, editá la cota del lado.")
         nuevo_texto = _contenido_texto(t, sesion.doc.parametros.valores()) if text is None else str(text).replace("\\n", "\n")
         validar_texto_boceto(nuevo_texto, altura)
         _f, _b, _i = (t.fuente if font is None else font), (t.negrita if bold is None else bold), \
@@ -437,10 +446,6 @@ def edit_text(sesion, entity: int, text: str | None = None, x: float | None = No
             t.altura_expr = altura_expr or (f"{altura:.12g} mm" if t.parametro_altura else None)
         if height_basis is not None:
             t.altura_a = height_basis == "letter_a"
-        if angle is not None and (pivot is not None or t.marco):
-            b.girar_texto(entity, float(angle), pivote)
-        elif angle is not None:
-            t.angulo = float(angle)
         for k, v in op.items():
             if k in ("espaciado", "interlineado", "ancho_caja", "camino_pos", "camino_desfase", "inclinacion",
                      "escala_h", "escala_v", "desfase_base", "grosor_decoracion"):
@@ -450,6 +455,18 @@ def edit_text(sesion, entity: int, text: str | None = None, x: float | None = No
             elif k == "ajustes_kerning":
                 v = [[int(i), float(x)] for i, x in v]
             setattr(t, k, v)
+        if frame and not t.marco:
+            guardado = t.texto
+            t.texto = nuevo_texto
+            try:
+                b.marco_texto_ajustado(entity, box_width or 0.0, frame_height)
+            finally:
+                t.texto = guardado
+        pivote = _pivote_texto(b, entity, pivot)
+        if angle is not None and (pivot is not None or t.marco):
+            b.girar_texto(entity, float(angle), pivote)
+        elif angle is not None:
+            t.angulo = float(angle)
         if (x is not None or y is not None) and t.marco:     # el marco entero se corre con su esquina
             px, py = b.coords(t.punto)
             b.transformar([entity] + b._lineas_auxiliares(t), (px if x is None else x) - px,

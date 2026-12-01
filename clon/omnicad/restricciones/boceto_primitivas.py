@@ -214,13 +214,31 @@ def primitivas_entidad(c, P, R=None, curvas=None):
         ox, oy = P(c.punto)
         ang = math.radians(c.angulo)
         opciones = c.opciones_contorno()
+        sx = sy = 1.0
         if c.marco:
             ang, ancho, alto = _medidas_marco(P(c.punto), P(c.marco[0]), P(c.marco[1]))
             sube = {"arriba": alto, "medio": alto / 2}.get(c.ancla_v, 0.0)
             ox, oy = ox - math.sin(ang) * sube, oy + math.cos(ang) * sube
             ancla = "abajo" if c.ancla_v == "base" else c.ancla_v
+            # El solver consulta otras curvas con accesores propios; los textos usan las coords del boceto.
+            boceto = getattr(P, "__self__", None)
+            if getattr(boceto, "objetos", None):
+                from . import objetos
+                registro = objetos.indice(boceto).get(c.id)
+                o = boceto.objetos[registro[1]] if registro else {}
+                if "marco_base" in o:
+                    ancho_local, alto_local, ancho_base, alto_base = o["marco_base"]
+                    fx, fy = ancho / ancho_base, alto / alto_base
+                    if o.get("proporciones", True):
+                        fx = fy = max((fx, fy), key=lambda f: abs(f - 1.0))
+                    sx, sy = fx * ancho_base / ancho_local, fy * alto_base / alto_local
+                    ancho = ancho_local
             opciones = opciones[:3] + (ancla, ancho) + opciones[5:]
-        T = lambda q: (lambda r: (r[0] + ox, r[1] + oy))(_rot(q[0], q[1], ang))  # noqa: E731
+
+        def T(q):
+            x, y = _rot(q[0] * sx, q[1] * sy, ang)
+            return x + ox, y + oy
+
         salida = []
         for prim in _contornos_texto(c.texto, c.fuente, c.tamano_fuente(), c.negrita, c.cursiva, opciones):
             if prim[0] == "linea":

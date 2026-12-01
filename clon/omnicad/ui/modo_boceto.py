@@ -1184,7 +1184,10 @@ class PanelCaracter(QFrame):
         try:
             self.pivote.setCurrentIndex(max(0, self.pivote.findData(o.get("pivote_texto"))))
             self.con_marco.setChecked(bool(o.get("marco_texto")))
-            self.con_marco.setEnabled(not o.get("marco_fijo"))     # un marco ya hecho no se quita desde acá
+            self.con_marco.setEnabled(not o.get("marco_fijo"))
+            self.con_marco.setText("Marco agregado" if o.get("marco_fijo") else "Con marco")
+            self.con_marco.setToolTip("El texto ya tiene marco. Esta opción lo agrega, no lo quita."
+                                      if o.get("marco_fijo") else "Agrega un marco alrededor del texto.")
             self._pivote_segun_marco()
             self.parametro_texto.setText(o.get("parametro_texto") or "Sin parámetro ligado")
             self.valor_parametro_texto.setText(self._contenido.text() if self._contenido is not None
