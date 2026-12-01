@@ -19,6 +19,7 @@ from pathlib import Path
 # Una estimación prudente deja margen al tope de turno.py cuando faltan mediciones.
 SEGUNDOS_SIN_MEDIR = 30
 TOPE_GRUPO = 400
+SOLOS = tuple(Path(__file__).with_name("tests_solos.txt").read_text(encoding="utf-8").splitlines())
 
 
 def _git(raiz, *argumentos):
@@ -167,12 +168,15 @@ def seleccionar(raiz, desde="HEAD", hasta=None):
 
 
 def agrupar(tests, tiempos):
-    """Agrupa en menos de TOPE_GRUPO (400) s estimados; sin medición usa 30 s, uno indivisible va solo."""
-    grupos, grupo, total = [], [], 0.0
+    """Agrupa por tiempos; los archivos de SOLOS van en su propio proceso (B-865)."""
+    grupos, solos, grupo, total = [], [], [], 0.0
     for test in sorted(tests):
         segundos = float(tiempos.get(test, SEGUNDOS_SIN_MEDIR))
         if not math.isfinite(segundos) or segundos < 0:
             raise ValueError(f"Tiempo inválido para {test}: {segundos}")
+        if Path(test).name in SOLOS:
+            solos.append([test])
+            continue
         if grupo and total + segundos >= TOPE_GRUPO:
             grupos.append(grupo)
             grupo, total = [], 0.0
@@ -180,7 +184,7 @@ def agrupar(tests, tiempos):
         total += segundos
     if grupo:
         grupos.append(grupo)
-    return grupos
+    return grupos + solos
 
 
 def _correr_grupo(raiz, grupo, numero, rapido=False):

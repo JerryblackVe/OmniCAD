@@ -18,7 +18,7 @@ CLON = Path(__file__).resolve().parent.parent / "clon"
 SALIDA = CLON.parent / "evidencias" / f"suite_pc_{date.today():%Y%m%d}"
 # Lanzan la app entera como hijo: dentro de un lote el tope de memoria de turno.py (job object, suma a todos los
 # procesos) los mata en silencio (B-272). Cada uno corre en su propio pytest.
-SOLOS = ("test_motor.py",)
+SOLOS = tuple(Path(__file__).with_name("tests_solos.txt").read_text(encoding="utf-8").splitlines())
 
 
 def armar_lotes(archivos, n, solos=SOLOS):
