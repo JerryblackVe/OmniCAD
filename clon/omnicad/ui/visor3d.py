@@ -146,6 +146,8 @@ PX_ZOOM_ARRASTRE = 30 * math.log(ZOOM_MUESCA) / math.log(1 / 0.88)
 # B-764: la rejilla del diseño es finita como la de Fusion: medio lado mínimo en mm y cuántas veces el tamaño del modelo.
 REJILLA_MEDIO_LADO_MIN = 100.0
 REJILLA_POR_MODELO = 3.0
+_REJILLA_RASANTE = 0.3
+_PLANOS_REJILLA = {nombre: geo.Plano(nombre) for nombre in ("XY", "XZ", "YZ")}
 AZUL_PERFIL = (0.55, 0.80, 1.0)       # celeste suave del perfil, como el de Fusion
 # Etiqueta del valor de una cota guía (Medir): va sobre la vista 3D, así que lleva fondo y texto propios (se lee
 # igual con cualquier tema y cualquier fondo del visor).
@@ -527,7 +529,7 @@ class ConfigVista:
         self.aspecto = "acero"
         self.efectos = {"cupula": True, "suelo": False, "sombra_suelo": False, "reflejo": False, "aa": True}
         self.desfase_suelo = False
-        self.rejilla = True                 # rejilla de esbozo (la del diseño, sobre el suelo)
+        self.rejilla = True                 # rejilla del espacio de diseño
         self.rejilla_bloqueada = False      # el paso deja de adaptarse al zoom
         self.paso_bloqueado = None
         self.rejilla_fija = None            # None = adaptativa; (espaciado mayor, subdivisiones)
@@ -656,7 +658,7 @@ class Visor3D(QOpenGLWidget):
         self._niveles = np.zeros(0, int)   # nivel de detalle de cada malla en el cuadro actual
         self._t_lod = QTimer(self, singleShot=True, interval=0)
         self._t_lod.timeout.connect(self._calcular_lod)
-        self._rejilla_cache = (None, None)  # (clave, (vértices, colores)) de la última rejilla
+        self._rejilla_cache = (None, None)  # (clave, geometría de la última rejilla y sus ejes)
         self._caja_cache = (None, None, None)   # (_mallas, _bocetos, caja) de `_caja_escena`
         self._ultimo, self._boton, self._accion = None, None, None
         self._banda, self._banda_inicio = None, None
@@ -2395,7 +2397,28 @@ class Visor3D(QOpenGLWidget):
 
     def opacidad_rasante(self, plano):
         """B-764: mirada rasante, la rejilla es un moiré que se deforma al orbitar: se apaga bajo ~17° de elevación."""
-        return min(1.0, abs(float(self.R[2] @ plano.normal)) / 0.3)
+        return min(1.0, abs(float(self.R[2] @ plano.normal)) / _REJILLA_RASANTE)
+
+    def _plano_rejilla_diseno(self):
+        # Con XY de canto, la normal más alineada con la cámara da la rejilla menos deformada.
+        x, y, z = self.R[2]
+        if abs(z) >= _REJILLA_RASANTE:
+            return _PLANOS_REJILLA["XY"]
+        return _PLANOS_REJILLA["YZ" if abs(x) >= abs(y) else "XZ"]
+
+    @staticmethod
+    def _ejes_rejilla(plano, cu, cv, ext, limite):
+        a0, a1 = (-limite, limite) if limite is not None else (-np.inf, np.inf)
+        for eje, ext_uv in ((plano.u, ((max(cu - ext, a0), 0), (min(cu + ext, a1), 0))),
+                            (plano.v, ((0, max(cv - ext, a0)), (0, min(cv + ext, a1))))):
+            if sum(ext_uv[0]) >= sum(ext_uv[1]):     # la ventana quedó fuera de la rejilla finita
+                continue
+            uv, desvanecer = tramos_desvanecidos(np.array([ext_uv], float), (cu, cv), ext)
+            col = np.empty((len(uv), 4), np.float32)
+            col[:, :3] = COLOR_EJE[int(np.argmax(np.abs(eje)))]
+            col[:, 3] = 0.85 * desvanecer
+            ver = (plano.origen + np.outer(uv[:, 0], plano.u) + np.outer(uv[:, 1], plano.v)).astype(np.float32)
+            yield ver, col
 
     def _rejilla(self, plano, paso, color_ejes=True, limite=None):
         """Rejilla sobre un plano, centrada en la zona que se está mirando (líneas mayores cada `subdivisiones_rejilla`),
@@ -2410,37 +2433,26 @@ class Visor3D(QOpenGLWidget):
         cu, cv = plano.a_uv(self.objetivo)
         cada = self.subdivisiones_rejilla()
         cu, cv = round(cu / (cada * paso)) * cada * paso, round(cv / (cada * paso)) * cada * paso
-        clave = (tuple(plano.origen), tuple(plano.u), tuple(plano.v), paso, cu, cv, rojo, verde, azul, oscuro, cada, limite)
+        clave = (tuple(plano.origen), tuple(plano.u), tuple(plano.v), paso, cu, cv, rojo, verde, azul, oscuro, cada,
+                 limite, color_ejes)
         if self._rejilla_cache[0] != clave:     # cambia al desplazar o al cambiar el paso, no en cada cuadro
-            self._rejilla_cache = (clave, lineas_rejilla(plano, paso, (cu, cv), (rojo, verde, azul), oscuro, n, cada,
-                                                         limite))
-        vertices, colores = self._rejilla_cache[1]
+            lineas = lineas_rejilla(plano, paso, (cu, cv), (rojo, verde, azul), oscuro, n, cada, limite)
+            ejes = tuple(self._ejes_rejilla(plano, cu, cv, ext, limite)) if color_ejes else ()
+            self._rejilla_cache = (clave, (lineas, ejes))
+        lineas, ejes = self._rejilla_cache[1]
         rasante = self.opacidad_rasante(plano)
-        if rasante < 1.0:
-            colores = colores * np.array([1, 1, 1, rasante], np.float32)
         GL.glDepthMask(GL.GL_FALSE)        # sin escribir profundidad: una cara pegada al plano del boceto tapa la rejilla
         GL.glEnableClientState(GL.GL_VERTEX_ARRAY)
         GL.glEnableClientState(GL.GL_COLOR_ARRAY)
-        if len(vertices):
-            GL.glLineWidth(1.0)
+        for i, (vertices, colores) in enumerate((lineas, *ejes)):
+            if not len(vertices):
+                continue
+            if rasante < 1.0:
+                colores = colores * np.array([1, 1, 1, rasante], np.float32)
+            GL.glLineWidth(1.5 if i else 1.0)
             GL.glColorPointer(4, GL.GL_FLOAT, 0, colores)
             GL.glVertexPointer(3, GL.GL_FLOAT, 0, vertices)
             GL.glDrawArrays(GL.GL_LINES, 0, len(vertices))
-        if color_ejes:   # ejes del plano (X rojo, Y verde, Z azul según hacia dónde apuntan), hasta donde llega la rejilla
-            a0, a1 = (-limite, limite) if limite is not None else (-np.inf, np.inf)
-            for eje, ext_uv in ((plano.u, ((max(cu - ext, a0), 0), (min(cu + ext, a1), 0))),
-                                (plano.v, ((0, max(cv - ext, a0)), (0, min(cv + ext, a1))))):
-                if sum(ext_uv[0]) >= sum(ext_uv[1]):     # la ventana quedó fuera de la rejilla finita
-                    continue
-                uv, desvanecer = tramos_desvanecidos(np.array([ext_uv], float), (cu, cv), ext)
-                col = np.empty((len(uv), 4), np.float32)
-                col[:, :3] = COLOR_EJE[int(np.argmax(np.abs(eje)))]
-                col[:, 3] = 0.85 * desvanecer * rasante
-                ver = (plano.origen + np.outer(uv[:, 0], plano.u) + np.outer(uv[:, 1], plano.v)).astype(np.float32)
-                GL.glLineWidth(1.5)
-                GL.glColorPointer(4, GL.GL_FLOAT, 0, col)
-                GL.glVertexPointer(3, GL.GL_FLOAT, 0, ver)
-                GL.glDrawArrays(GL.GL_LINES, 0, len(ver))
         GL.glDisableClientState(GL.GL_COLOR_ARRAY)
         GL.glDepthMask(GL.GL_TRUE)
 
@@ -2477,7 +2489,8 @@ class Visor3D(QOpenGLWidget):
                     GL.glVertex3f(0, 0, 0)
                     GL.glVertex3f(*(np.identity(3)[i] * L))
             GL.glEnd()
-        if vis["punto_origen"] and (cfg.origen.get("o") or eligiendo):
+        origen_rejilla = cfg.rejilla and self.plano_boceto is None
+        if vis["punto_origen"] and (cfg.origen.get("o") or eligiendo or origen_rejilla):
             GL.glPointSize(7.0)
             GL.glColor3f(1, 1, 1)
             GL.glBegin(GL.GL_POINTS)
@@ -2825,7 +2838,7 @@ class Visor3D(QOpenGLWidget):
                 self._rejilla(self.plano_boceto, self.paso_boceto or self.paso_rejilla())
         elif cfg.rejilla:
             paso = self.paso_rejilla()
-            self._rejilla(geo.Plano("XY"), paso, limite=self.limite_rejilla(paso))
+            self._rejilla(self._plano_rejilla_diseno(), paso, limite=self.limite_rejilla(paso))
         self._origen_y_planos()
 
         for i, (n, o) in enumerate(self._planos_corte()):
