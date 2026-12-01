@@ -57,3 +57,17 @@ def test_clic_lento_renombra_y_doble_clic_no(tmp_path):
         v.close()
         v.deleteLater()
         app.processEvents()
+
+
+def test_item_borrado_no_rompe():
+    """Error del 1/12 (informe sesion-20261201-073215): el clic lento llegaba a una fila ya borrada del árbol."""
+    from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem
+
+    from omnicad.ui.navegador import Navegador
+    QApplication.instance() or QApplication([])
+    arbol = QTreeWidget()
+    it = QTreeWidgetItem(arbol, ["x"])
+    nav = Navegador.__new__(Navegador)
+    nav._items = {"k": it}
+    arbol.clear()                     # Qt borra la fila; el dict la sigue guardando
+    assert nav.item("k") is None

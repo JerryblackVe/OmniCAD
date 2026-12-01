@@ -9,6 +9,7 @@ restaura. Clic derecho: nueva vista con nombre, renombrar o eliminar vistas, edi
 """
 import time
 
+from shiboken6 import isValid
 from PySide6.QtCore import QEvent, QItemSelectionModel, QPointF, QRectF, QSignalBlocker, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QStyle, QStyledItemDelegate,
@@ -469,7 +470,8 @@ class Navegador(QFrame):
         self.ajustar_alto()
 
     def item(self, clave):
-        return self._items.get(clave)
+        it = self._items.get(clave)
+        return it if it is not None and isValid(it) else None    # la fila pudo borrarse al rehacer el árbol
 
     def _fila_visible(self, it):
         """¿La fila se ve? Lo está si no la oculta el filtro y todas sus ramas de arriba están abiertas."""
