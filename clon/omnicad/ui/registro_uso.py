@@ -4,6 +4,7 @@ import sys
 import threading
 import time
 from collections import deque
+from weakref import WeakSet
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, QUrl, qInstallMessageHandler
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
@@ -137,7 +138,10 @@ class RegistroVentana(QObject):
         self._anterior_excepcion = sys.excepthook
         sys.excepthook = self._excepcion
         self._anterior_qt = qInstallMessageHandler(self._mensaje_qt)
-        QApplication.instance().installEventFilter(self)
+        app = QApplication.instance()
+        app._filtros_registro_uso = getattr(app, "_filtros_registro_uso", WeakSet())
+        app._filtros_registro_uso.add(self)
+        app.installEventFilter(self)
         v.visor._cuadros_uso = deque(maxlen=6000)
         self._ultimo = self._muestra = time.perf_counter()
         self._cpu_ultimo = time.process_time()
@@ -184,6 +188,7 @@ class RegistroVentana(QObject):
         app = QApplication.instance()
         if app is not None:
             app.removeEventFilter(self)
+            getattr(app, "_filtros_registro_uso", set()).discard(self)
 
     def _excepcion(self, tipo, valor, tb):
         error(valor, origen="qt_slot", comando=self._comando())
