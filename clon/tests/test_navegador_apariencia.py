@@ -8,6 +8,11 @@ from omnicad.ui import temas
 from omnicad.ui.navegador import Navegador
 
 
+def _cerca(a, b, tolerancia=3):
+    """El fondo es translúcido (50 %): al premultiplicar el color cambia 1 o 2 unidades por canal."""
+    return all(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) <= tolerancia for i in (1, 3, 5))
+
+
 def _color_en(arbol, x, y):
     pm = arbol.viewport().grab()
     dpr = pm.devicePixelRatio()
@@ -40,7 +45,7 @@ def test_navegador_fondo_continuo_y_seleccion_segun_tema_y_entorno():
                 c = temas.colores_navegador(entorno)
 
                 # El hueco entre filas también tiene el fondo del entorno, no el del lienzo.
-                assert _color_en(arbol, x, rect.top() + 1) == c["nav_fila"]
+                assert _cerca(_color_en(arbol, x, rect.top() + 1), c["nav_fila"])
                 # El ojo de la izquierda debe leerse también con paletas cruzadas.
                 pm = arbol.viewport().grab()
                 img, dpr = pm.toImage(), pm.devicePixelRatio()
@@ -49,7 +54,7 @@ def test_navegador_fondo_continuo_y_seleccion_segun_tema_y_entorno():
                                for py in range(round((rect.center().y() - 8) * dpr), round((rect.center().y() + 8) * dpr)))
                 assert any(temas.razon_contraste(color, c["nav_fila"]) >= 3 for color in colores_ojo)
                 item.setSelected(True)
-                assert _color_en(arbol, x, rect.center().y()) == c["seleccion"]
+                assert _cerca(_color_en(arbol, x, rect.center().y()), c["seleccion"])
                 assert temas.clave_activa() == clave
     finally:
         nav.close()

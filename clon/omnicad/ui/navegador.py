@@ -24,6 +24,7 @@ ROL_MUESTRA = Qt.UserRole + 6         # color del componente (Mostrar colores de
 ROL_CLAVE, ROL_OJO, ROL_ICONO, ROL_TIPO, ROL_ESTADO = (Qt.UserRole, Qt.UserRole + 1, Qt.UserRole + 2, Qt.UserRole + 3,
                                                       Qt.UserRole + 4)
 ALTO_FILA = 24
+OPACIDAD_FONDO = 128   # 50 %: el árbol deja ver el lienzo detrás (pedido de Gerardo, 2026-12-01)
 EXPANDIDOS_INICIALES = {"__raiz__", "__config__", "__cuerpos__", "__bocetos__", "__planos__", "__analisis__",
                         "__uniones__", "__calcomanias__"}
 ORIGEN = [("__o__", "O", "punto"), ("__x__", "X", "linea"), ("__y__", "Y", "linea"), ("__z__", "Z", "linea"),
@@ -133,10 +134,17 @@ class _Arbol(QTreeWidget):
 
     def paintEvent(self, evento):
         """Fondo continuo antes de pintar las filas; respeta el entorno del visor (B-756)."""
+        fondo = QColor(temas.colores_navegador(self.entorno_oscuro())["nav_fila"])
+        fondo.setAlpha(OPACIDAD_FONDO)
         p = QPainter(self.viewport())
-        p.fillRect(evento.rect(), QColor(temas.colores_navegador(self.entorno_oscuro())["nav_fila"]))
+        p.setCompositionMode(QPainter.CompositionMode_Source)     # reemplaza lo anterior: no se acumula la transparencia
+        p.fillRect(evento.rect(), fondo)
         p.end()
         super().paintEvent(evento)
+
+    def scrollContentsBy(self, dx, dy):
+        """Con fondo translúcido, desplazar los píxeles ya pintados los mezclaría dos veces: se repinta todo."""
+        self.viewport().update()
 
     @staticmethod
     def _clave(it):
