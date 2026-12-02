@@ -39,7 +39,7 @@ def test_tamano_predeterminado_sigue_la_caja_y_no_el_zoom(visor, ancho):
     assert rect() == limites
     u0, v0, u1, v1 = limites
     assert u1 - u0 == pytest.approx(v1 - v0)
-    assert u1 - u0 == pytest.approx(max(10, ancho or 0))
+    assert u1 - u0 == pytest.approx(max(10, 0.4 * (ancho or 0)))  # P-219: misma proporción que el origen
     assert (u1 + u0) / 2 == pytest.approx(0 if ancho is None else 100 + ancho / 2)
 
 

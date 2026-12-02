@@ -62,6 +62,7 @@ _OPCIONES = {
     "graficos/fps_minimo": (30, [15, 20, 30, 45, 60]),
     "graficos/limite_fps": (0, [0, 60, 30, 15]),
     "graficos/luces": ("una", ["una", "tres"]),
+    "graficos/tamano_planos": ("normal", ["chico", "normal", "grande"]),
     "graficos/indicador_giro": (True, [False, True]),
     "unidades/precision": (3, list(range(6))),
     "unidades/precision_angular": (1, list(range(4))),
@@ -186,7 +187,7 @@ def reset_overlay_style(sesion):
              "ni entra en deshacer; los ajustes se usan cuando la aplicación los relee.", modifica=True, transaccion=False)
 def set_preference(sesion, key: str, value: str | int | float | bool):
     """
-    key: clave autorizada devuelta por get_preferences; permisos, motor, temas y rutas están prohibidos.
+    key: clave autorizada devuelta por get_preferences; permisos, motor, temas y rutas están prohibidos. Para «Tamaño de planos» usá graficos/tamano_planos con chico, normal o grande.
     value: valor del tipo y de las opciones indicados por get_preferences. Las fuentes son texto libre («Segoe UI»; en «boceto/fuente_cotas» vacío = la de la interfaz) y los colores «#rrggbb» o vacío. En «interfaz/fondo_visor», vacío sigue al tema; en «interfaz/grilla_visor», vacío ajusta el contraste automáticamente.
     """
     _exigir_clave(key)

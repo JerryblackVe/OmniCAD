@@ -339,7 +339,7 @@ Valida y guarda una preferencia autorizada. No modifica el documento ni entra en
 
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros:
-  - `key` (texto; obligatorio): clave autorizada devuelta por get_preferences; permisos, motor, temas y rutas están prohibidos.
+  - `key` (texto; obligatorio): clave autorizada devuelta por get_preferences; permisos, motor, temas y rutas están prohibidos. Para «Tamaño de planos» usá graficos/tamano_planos con chico, normal o grande.
   - `value` (texto o entero o número o true/false; obligatorio): valor del tipo y de las opciones indicados por get_preferences. Las fuentes son texto libre («Segoe UI»; en «boceto/fuente_cotas» vacío = la de la interfaz) y los colores «#rrggbb» o vacío. En «interfaz/fondo_visor», vacío sigue al tema; en «interfaz/grilla_visor», vacío ajusta el contraste automáticamente.
 - CLI: `omnicad call set_preference --doc pieza.omnicad key=… value=…`
 

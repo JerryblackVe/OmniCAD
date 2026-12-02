@@ -558,6 +558,7 @@ class ConfigVista:
                             "nombres_planos_origen": True}
         self.origen = {}                    # "o", "x", "y", "z", "xy", "xz", "yz" → visible (navegador)
         self.planos_usuario = []            # [(id, nombre, geo.Plano)] visibles
+        self.tamano_planos = "normal"
         self.medidas = {}                   # id de plano o eje → {"redimensionar", "limites"}: `EstadoModelo.medidas`
         self.lienzos = []                   # [(id, datos)] imágenes de INSERTAR › Lienzo / Calcomanía visibles
         self.esquema_raton = "fusion"
@@ -1405,7 +1406,15 @@ class Visor3D(QOpenGLWidget):
         return max(1, int(self.config.rejilla_fija[1])) if self.config.rejilla_fija else 5
 
     # ------------------------------------------------------------ elegir planos y caras
+    def _lado_planos(self):
+        """Lado predeterminado en mm: proporción de origen de B-762 con el mínimo de B-931."""
+        caja = self._caja_escena()
+        ancho = 0.0 if caja is None else float(np.max(caja[1] - caja[0]))
+        return max(10.0, 0.4 * ancho) * {"chico": 0.75, "normal": 1.0, "grande": 1.5}.get(
+            self.config.tamano_planos, 1.0)
+
     def _tam_planos(self):
+        """Escala de la vista para ejes y contornos extendidos, no para los planos predeterminados."""
         return self.distancia * 0.22
 
     def eligiendo_planos(self):
@@ -1420,29 +1429,20 @@ class Visor3D(QOpenGLWidget):
             return bool(vis["planos_origen"] and cfg.origen.get(ref.lower()))
         return bool(vis["planos_usuario"])
 
-    def _rect_origen(self, plano, L):
-        """Rectángulo uv de un plano de origen: (0, 0, L, L); al pedir un plano de boceto es chico, un 40 % de la pieza,
-        pegado al origen (B-762: como Fusion; se dibuja encima del cuerpo, así que no hace falta que asome)."""
-        caja = self._caja_escena() if self.eligiendo_planos() else None
-        if caja is None:
-            return (0.0, 0.0, L, L)
-        lado = 0.4 * max(float(np.max(caja[1] - caja[0])), 1e-3)
-        return (0.0, 0.0, lado, lado)
-
     def planos_elegibles(self):
         """Planos que se pueden elegir: (ref, plano, rectángulo en uv)."""
-        L = self._tam_planos()
-        salida = [(n, geo.Plano(n), self._rect_origen(geo.Plano(n), L)) for n in ("XY", "XZ", "YZ")]
+        lado = self._lado_planos()
+        salida = [(n, geo.Plano(n), (0.0, 0.0, lado, lado)) for n in ("XY", "XZ", "YZ")]
         for ident, _nombre, pl in self.config.planos_usuario:
             limites, extendido = self._medida(ident)
             if limites is None:
                 if extendido:
                     cu, cv = pl.a_uv(self.objetivo)
-                    radio = L * ESCALA_EXTENDIDO
+                    radio = self._tam_planos() * ESCALA_EXTENDIDO
                 else:
                     caja = self._caja_escena()
                     cu, cv = pl.a_uv(pl.origen if caja is None else (caja[0] + caja[1]) / 2)
-                    radio = 5.0 if caja is None else max(5.0, float(np.max(caja[1] - caja[0])) / 2)
+                    radio = lado / 2
                 limites = (cu - radio, cv - radio, cu + radio, cv + radio)
             salida.append((ident, pl, limites))
         return salida

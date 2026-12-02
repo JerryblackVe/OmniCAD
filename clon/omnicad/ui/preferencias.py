@@ -92,6 +92,7 @@ DEFECTOS = {
     "graficos/fps_minimo": 30,               # Fusion «Minimum framerate during navigation (FPS)»
     "graficos/limite_fps": 0,                # 0 = sin límite; 30 o 15 ahorran batería
     "graficos/luces": "una",                 # iluminación del visor: una (la de siempre) o tres (tres puntos)
+    "graficos/tamano_planos": "normal",
     "graficos/indicador_giro": True,         # cruz en el centro de giro mientras se orbita (como Fusion)
     **estilo_asas.DEFECTOS,                  # P-149: color, tamaño y opacidad de asas y superposiciones del visor
     "unidades/precision": 3,
@@ -739,6 +740,8 @@ PAGINAS = [
          [(0, "Sin límite"), (60, "60"), (30, "30 (ahorro de batería)"), (15, "15 (máximo ahorro de batería)")]),
         ("graficos/luces", "Iluminación de la vista", "combo",
          [("una", "Una luz"), ("tres", "Tres puntos (principal, relleno y contorno)")]),
+        ("graficos/tamano_planos", "Tamaño de planos", "combo",
+         [("chico", "Chico"), ("normal", "Normal"), ("grande", "Grande")]),
         ("graficos/indicador_giro", "Mostrar el centro de giro al orbitar", "check", None),
         ("vista/efecto_suelo", "Plano del suelo", "check", None),
         ("vista/efecto_sombra_suelo", "Sombra en el suelo", "check", None),
