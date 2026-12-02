@@ -85,11 +85,17 @@ def guardar_autorizados(nombres):
 
 
 class Plugin:
-    """Declara herramientas antes de registrarlas en OmniCAD."""
+    """Declara herramientas y operaciones antes de registrarlas en OmniCAD."""
 
     def __init__(self, version_api: int):
         self.version_api = version_api
         self._herramientas = {}
+        self._operaciones = []
+
+    def operacion(self, clase):
+        """Declara una subclase de Operacion con TIPO estable y prefijado."""
+        self._operaciones.append(clase)
+        return clase
 
     def herramienta(self, nombre, descripcion, *, modifica=False):
         """Declara una función con sesión, anotaciones y docstring de la API."""
@@ -105,7 +111,30 @@ class Plugin:
         return declarar
 
 
-def _cargar_plugins(registrar, catalogo):
+def _registrar_operaciones(plugin, nombre, operaciones):
+    if not plugin._operaciones:
+        return
+    if operaciones is None:
+        raise ValueError("Registro de operaciones no disponible")
+    tipos = operaciones.TIPOS_OPERACION
+    prefijo = f"plugin_{nombre}__"
+    for clase in plugin._operaciones:
+        if (not isinstance(clase, type) or not issubclass(clase, operaciones.Operacion)
+                or clase.ejecutar is operaciones.Operacion.ejecutar):
+            raise ValueError("Clase de operación inválida")
+        tipo = clase.TIPO
+        if (not isinstance(tipo, str) or not tipo.startswith(prefijo)
+                or not _id_valido(tipo[len(prefijo):]) or tipo in tipos):
+            raise ValueError("Tipo de operación inválido o repetido")
+        if (not isinstance(clase.PARAMS, dict) or not all(isinstance(k, str) for k in clase.PARAMS)
+                or not set(clase.EXPRESIONES) <= clase.PARAMS.keys()
+                or not isinstance(clase.ETIQUETA, str) or not clase.ETIQUETA.strip()):
+            raise ValueError("Parámetros de operación inválidos")
+        json.dumps(clase.PARAMS, allow_nan=False)
+        tipos[tipo] = clase
+
+
+def _cargar_plugins(registrar, catalogo, operaciones=None):
     """Carga solo los plugins autorizados al arrancar; revierte el registro fallido.
 
     No aísla código Python: los paquetes deben ser de confianza. La lista vacía
@@ -121,6 +150,8 @@ def _cargar_plugins(registrar, catalogo):
         return
     for nombre in permitidos:
         anterior = catalogo.copy()
+        tipos = operaciones.TIPOS_OPERACION if operaciones is not None else None
+        anteriores = tipos.copy() if tipos is not None else None
         try:
             if not _id_valido(nombre):
                 raise ValueError("Nombre de plugin inválido")
@@ -130,8 +161,9 @@ def _cargar_plugins(registrar, catalogo):
             plugin = sdk_paquetes.cargar(*coincidencias[0])
             if not isinstance(plugin, Plugin) or plugin.version_api != VERSION_API:
                 raise ValueError("Versión de plugin incompatible")
-            if not plugin._herramientas:
-                raise ValueError("Plugin sin herramientas")
+            if not (plugin._herramientas or plugin._operaciones):
+                raise ValueError("Plugin vacío")
+            _registrar_operaciones(plugin, nombre, operaciones)
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
                 if "__" in clave or clave.startswith("_"):
@@ -141,4 +173,7 @@ def _cargar_plugins(registrar, catalogo):
         except Exception:
             catalogo.clear()
             catalogo.update(anterior)
+            if tipos is not None:
+                tipos.clear()
+                tipos.update(anteriores)
             _LOG.exception("No se pudo cargar el plugin %s", nombre)

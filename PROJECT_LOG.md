@@ -1,5 +1,7 @@
 ## Registro
 
+- **2026-12-02 · SDK de plugins fase 4 (parche de ChatGPT).** `@plugin.operacion`: operaciones de timeline de plugins (tipo `plugin_<id>__<tipo>`), guardadas en la receta; abrir sin el plugin autorizado se rechaza («Falta plugin»); la caché no se reutiliza desde el primer paso de plugin. Toca documento.py, operaciones.py, proyecto.py. ruff limpio, 952 tests de documento/proyecto/caché/API/SDK verdes; la suite completa queda para la noche. ponytail-review no corrido (cupo).
+
 - **2026-12-02 · SDK de plugins fase 3 (parche de ChatGPT).** `sdk_paquetes.py` + botón «Instalar plugin…»: copia una rueda `.whl` pura a `plugins/` de la carpeta de datos, sin pip ni extraer ni activar; se importa solo al autorizar. Doc y brechas_mcp al día. ruff limpio, 86 tests verdes, captura mirada. ponytail-review no corrido (cupo).
 
 - **2026-12-02 · SDK de plugins fase 2 (parche de ChatGPT).** Archivo › Plugins…: activa paquetes ya instalados y guarda `plugins.json` en la carpeta de datos (solo reinicio; `OMNICAD_PLUGINS` manda y bloquea el gestor); conftest fija la variable vacía. Regeneré `catalogo_atajos.py`. ruff limpio, 268 tests verdes, captura del diálogo mirada. ponytail-review no corrido (cupo).

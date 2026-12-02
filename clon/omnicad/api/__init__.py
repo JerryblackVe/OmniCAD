@@ -14,6 +14,7 @@ import importlib
 import pkgutil
 
 from ..sdk import _cargar_plugins
+from ..timeline import operaciones as _operaciones
 from .registro import Expr, Imagen, _CATALOGO, catalogo, herramienta, llamar
 from .errores import ErrorAPI
 from .sesion import Sesion
@@ -23,6 +24,6 @@ for _modulo in pkgutil.iter_modules(__path__):
         importlib.import_module(f"{__name__}.{_modulo.name}")
 
 # Solo complementos instalados y autorizados explícitamente.
-_cargar_plugins(herramienta, _CATALOGO)
+_cargar_plugins(herramienta, _CATALOGO, _operaciones)
 
 __all__ = ["Sesion", "herramienta", "catalogo", "llamar", "ErrorAPI", "Imagen", "Expr"]

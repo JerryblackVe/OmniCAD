@@ -102,7 +102,7 @@ La versión de API debe coincidir. Un fallo de registro no deja herramientas par
 **Límites:** los plugins son código Python de confianza con los permisos del proceso; no son una
 caja de seguridad. La reversión se limita al catálogo, no a efectos externos de un paquete.
 En modo MCP vivo, el mismo plugin debe estar activo en el servidor y en la aplicación.
-El gestor no agrega todavía operaciones propias de timeline, tarjetas ni cinta.
+El gestor no agrega todavía tarjetas ni cinta para plugins.
 Generá el catálogo de referencia con `OMNICAD_PLUGINS` definida como cadena vacía; con plugins activos la CLI puede listar su API.
 
 ### Instalación gráfica de paquetes locales (fase 3)
@@ -118,3 +118,43 @@ Debe poder importarse desde ZIP (usar recursos de paquete, no rutas físicas al 
 La instalación y autorización son decisiones locales de confianza: no se exponen al MCP ni a la CLI.
 Las herramientas del plugin sí aparecen en ambos catálogos tras autorizar y reiniciar.
 Los paquetes instalados previamente en el entorno Python siguen siendo compatibles.
+
+### Operaciones paramétricas de plugins (fase 4)
+
+Además de `@plugin.herramienta`, un plugin autorizado puede declarar una subclase de `Operacion`:
+
+```python
+from omnicad.sdk import Plugin
+from omnicad.timeline.operaciones import Operacion
+from omnicad.nucleo import geometria as geo
+
+plugin = Plugin(1)
+
+@plugin.operacion
+class Caja(Operacion):
+    """Crea una caja cúbica."""
+    TIPO = "plugin_mediciones__caja_v1"  # ID del plugin y tipo estable de receta
+    ETIQUETA, ICONO = "Caja", "C"
+    PARAMS = {"lado": "10 mm"}
+    EXPRESIONES = ("lado",)
+
+    def ejecutar(self, estado, ctx):
+        lado = ctx.evaluar(self.p["lado"])
+        estado.nuevo_cuerpo(self.id, geo.caja(lado, lado, lado))
+```
+
+Usá `list_operation_types`, `describe_operation`, `run_operation` y `edit_feature` desde MCP/CLI.
+La operación se guarda en la receta y usa el historial, parámetros, recálculo y deshacer existentes.
+El tipo debe ser `plugin_<id>__<tipo>`; los valores por defecto deben ser JSON y las expresiones
+claves de `PARAMS`. Si cambia el significado de una operación, conservá la clase anterior o agregá
+un tipo nuevo (por ejemplo `caja_v2`). No sustituyas tipos nativos ni los de otros plugins.
+El registro de operaciones y herramientas se revierte conjuntamente si falla un plugin.
+
+El documento y los trabajadores sin ventana reconstruyen solo tipos de plugins ya autorizados.
+Un archivo no activa ni instala plugins. Si falta uno requerido, se rechaza la apertura para no
+perder pasos; activá la versión compatible y reiniciá. La caché guardada no se reutiliza desde
+el primer paso activo de plugin, para no conservar geometría de otro código.
+Las operaciones deben ser deterministas: no modificar `self.p` ni las formas recibidas en el lugar,
+no importar Qt, usar el estado del modelo y `ctx.evaluar` para las expresiones. Las clases de estado
+que se transportan al trabajador siguen siendo las nativas. No se incluye todavía una tarjeta
+personalizada de edición ni un botón en la cinta; la edición se hace con la API de operaciones.

@@ -1839,8 +1839,27 @@ def _codificable(texto):
         return False
 
 
+def es_tipo_plugin(tipo):
+    """Reconoce el espacio de nombres reservado a plugins, no un módulo importable."""
+    return isinstance(tipo, str) and tipo.startswith("plugin_")
+
+
+def clase_operacion(tipo):
+    """Resuelve una clase; los trabajadores sin ventana cargan solo plugins autorizados."""
+    clase = TIPOS_OPERACION.get(tipo) if isinstance(tipo, str) else None
+    if clase is None and es_tipo_plugin(tipo):
+        # La API registra ambos catálogos de forma atómica. La receta nunca elige qué importar.
+        from .. import api  # noqa: F401
+        clase = TIPOS_OPERACION.get(tipo)
+        if clase is None:
+            from ..sdk import _id_valido
+            nombre = tipo[len("plugin_"):].partition("__")[0]
+            raise ErrorOperacion(f"Falta plugin: {nombre}" if _id_valido(nombre) else "Falta plugin de operación")
+    return clase
+
+
 def operacion_desde_dict(d):
-    clase = TIPOS_OPERACION.get(d["tipo"])
+    clase = clase_operacion(d["tipo"])
     if clase is None:
         raise ErrorOperacion(f"Tipo de operación desconocido: {d['tipo']}")
     exigir_nombre(d.get("nombre"))

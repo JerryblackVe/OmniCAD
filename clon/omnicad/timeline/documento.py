@@ -35,7 +35,7 @@ from ..nucleo.geometria import ErrorGeometria
 from ..restricciones import ErrorBoceto
 from .entidades import ErrorReferencia
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
-                          exigir_nombre, operacion_desde_dict, propiedades_cuerpo)
+                          clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict, propiedades_cuerpo)
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
 
@@ -134,7 +134,7 @@ def _migrar(d):
     cálculo, `migrar_receta` le completa lo que le falta para que se calcule como antes (p. ej. las uniones
     sin «version_marco»)."""
     tipo = d.get("tipo") if isinstance(d, dict) else None
-    migrar = getattr(TIPOS_OPERACION.get(tipo) if isinstance(tipo, str) else None, "migrar_receta", None)
+    migrar = getattr(clase_operacion(tipo), "migrar_receta", None)
     return migrar(d) if migrar else d
 
 
@@ -371,6 +371,8 @@ class Documento:
         for n, d in enumerate(datos.get("operaciones", []), 1):    # B-285: un id raro rompía después delete_feature
             if not isinstance(d.get("id"), str) or not d["id"].strip():
                 raise ErrorOperacion(f"Paso {n}: id de texto, llegó {d.get('id')!r}.")
+            if es_tipo_plugin(d.get("tipo")):
+                clase_operacion(d["tipo"])  # falla antes de modificar el documento o lanzar el trabajador
         ids = Counter(d.get("id") for d in datos.get("operaciones", []))
         if repetidos := sorted((i for i, n in ids.items() if n > 1), key=str):      # B-262: un paso taparía al otro
             raise ErrorOperacion(f"La receta repite el id de paso {', '.join(map(str, repetidos))}.")
@@ -1587,9 +1589,9 @@ class Documento:
             pasos = getattr(op, "pasos_repetidos", None)
             if pasos is not None and not op.suprimida:
                 salida |= set(pasos())
-        # Un origen externo puede cambiar aunque la receta local conserve la misma huella.
+        # Un origen externo o el código de un plugin pueden cambiar con la misma receta.
         for i, op in enumerate(self.operaciones):
-            if op.TIPO == "derivacion" and not op.suprimida:
+            if (op.TIPO == "derivacion" or es_tipo_plugin(op.TIPO)) and not op.suprimida:
                 salida.update(o.id for o in self.operaciones[i:])
                 break
         return salida

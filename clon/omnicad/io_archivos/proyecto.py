@@ -40,7 +40,7 @@ from ..nucleo import intercambio
 from ..nucleo import motor
 from ..reintentos import reintentar
 from ..timeline.documento import Documento, ErrorDocumento
-from ..timeline.operaciones import ErrorOperacion
+from ..timeline.operaciones import ErrorOperacion, es_tipo_plugin
 from ..timeline.parametros import ErrorExpresion
 
 EXTENSION = ".omnicad"
@@ -608,6 +608,8 @@ def abrir_sin_verificar(ruta, esperar=None):
         with Path(ruta).open("rb") as archivo, zipfile.ZipFile(archivo) as z:
             vieja = _json(_leer_miembro(z, "manifiesto.json")).get("version_aplicacion")
             texto_receta = _leer_miembro(z, "receta.json")
+            if any(es_tipo_plugin(d.get("tipo")) for d in _json(texto_receta).get("operaciones", [])):
+                return None  # la vista sin verificar nunca ejecuta código de plugins
             meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
             if (aislado.EN_HIJO or motor.motor_activo() != "opencascade" or not isinstance(vieja, str)
                     or vieja == VERSION and meta.get("codigo") == _huella_codigo()        # B-909: al día, sin previa
