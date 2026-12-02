@@ -654,6 +654,7 @@ class VentanaPrincipal(QMainWindow):
             A(f"filtro_{clave}", texto, lambda activo, c=clave: self._filtro_seleccion(c, activo), None, ayuda,
               None, True)
         A("preferencias", "Preferencias…", self.preferencias, None, "Preferencias de OmniCAD", "engranaje")
+        A("plugins", "Plugins…", self.gestionar_plugins, None, "Activar plugins instalados.")
         A("asistente", "Asistente IA", self.mostrar_asistente, "Ctrl+Shift+A",
           "Panel de chat con IA: explica, muestra, guía o hace el modelo con vos. Proveedor y modelo en "
           "Preferencias › Asistente IA.", "asistente", True)
@@ -701,6 +702,7 @@ class VentanaPrincipal(QMainWindow):
         for clave in ("panel_datos", "ver_navegador", "ver_viewcube", "ver_barra_nav", "ver_timeline"):
             vista.addAction(self.acciones[clave])
         m.addSeparator()
+        m.addAction(self.acciones["plugins"])
         m.addAction(self.acciones["salir"])
         m.aboutToShow.connect(lambda: self.acciones["recuperados"].setEnabled(
             bool(proyecto.pendientes_de_recuperacion(self.prefs.recientes()))))
@@ -1027,6 +1029,10 @@ class VentanaPrincipal(QMainWindow):
         self.asistente.setVisible(visible)
         if visible:
             self.asistente.campo.setFocus()
+
+    def gestionar_plugins(self, _marcado=False):
+        from .dialogo_plugins import DialogoPlugins
+        DialogoPlugins(self).exec()
 
     def preferencias(self, _marcado=False, pagina="general"):
         dlg = DialogoPreferencias(self.prefs, self, pagina)

@@ -89,7 +89,10 @@ def doblar(sesion, longitud: float):
 
 Instalá únicamente paquetes de confianza en el entorno de OmniCAD. Para activar el ejemplo,
 configurá `OMNICAD_PLUGINS=mediciones` antes de arrancar OmniCAD, la CLI o el servidor MCP.
-Podés separar varios IDs con comas; sin la variable no se descubre ni carga ningún plugin.
+Podés separar varios IDs con comas. También podés activar paquetes ya instalados desde Archivo › Plugins:
+marcá los de confianza, aceptá y reiniciá OmniCAD, la CLI y el servidor MCP. La selección se guarda en
+`plugins.json` de la carpeta de datos de OmniCAD; sin selección no se descubre ni carga ningún plugin.
+Si `OMNICAD_PLUGINS` está definida, incluso vacía, tiene prioridad y el gestor es de solo lectura.
 Reiniciá para aplicar cambios. La herramienta se identifica como `plugin_mediciones__doblar`
 en el catálogo `avanzado`. El registro usa la API existente; `modifica=True` activa su transacción.
 Los nombres usan minúsculas ASCII, números y guion bajo, empiezan con letra y tienen hasta 24
@@ -99,5 +102,5 @@ La versión de API debe coincidir. Un fallo de registro no deja herramientas par
 **Límites:** los plugins son código Python de confianza con los permisos del proceso; no son una
 caja de seguridad. La reversión se limita al catálogo, no a efectos externos de un paquete.
 En modo MCP vivo, el mismo plugin debe estar activo en el servidor y en la aplicación.
-Esta fase no agrega operaciones propias de timeline, tarjetas, cinta ni gestor gráfico.
-Generá el catálogo de referencia sin plugins activos; con plugins activos la CLI puede listar su API.
+El gestor activa paquetes ya instalados; todavía no instala paquetes ni agrega operaciones propias de timeline, tarjetas o cinta.
+Generá el catálogo de referencia con `OMNICAD_PLUGINS` definida como cadena vacía; con plugins activos la CLI puede listar su API.

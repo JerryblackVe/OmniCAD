@@ -1,13 +1,73 @@
 """SDK v1: herramientas Python de confianza, sin Qt ni dependencias nuevas."""
+import json
 import logging
 import os
 import re
+from collections import Counter
 from importlib.metadata import entry_points
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from . import carpeta_datos
 
 VERSION_API = 1
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
+
+
+
+def _id_valido(nombre):
+    return (isinstance(nombre, str) and _NOMBRE.fullmatch(nombre) is not None
+            and "__" not in nombre and not nombre.endswith("_"))
+
+
+def plugins_instalados():
+    """IDs y cantidad de entradas instaladas, sin importar código de plugins."""
+    return dict(sorted(Counter(p.name for p in entry_points(group=GRUPO_ENTRADA)
+                               if _id_valido(p.name)).items()))
+
+
+def autorizados():
+    """Autorización para el próximo arranque; la variable explícita tiene prioridad."""
+    if "OMNICAD_PLUGINS" in os.environ:
+        nombres = (nombre.strip() for nombre in os.environ["OMNICAD_PLUGINS"].split(","))
+        return tuple(dict.fromkeys(nombre for nombre in nombres if nombre))
+    try:
+        with (carpeta_datos() / "plugins.json").open(encoding="utf-8") as archivo:
+            nombres = json.loads(archivo.read(65537))
+        if not isinstance(nombres, list) or not all(_id_valido(n) for n in nombres):
+            raise ValueError("Lista de plugins inválida")
+        return tuple(dict.fromkeys(nombres))
+    except FileNotFoundError:
+        return ()
+    except (OSError, ValueError):
+        _LOG.exception("No se pudo leer la lista de plugins")
+        return ()
+
+
+def guardar_autorizados(nombres):
+    """Persiste una selección explícita; nunca importa ni ejecuta los paquetes."""
+    if "OMNICAD_PLUGINS" in os.environ:
+        raise ValueError("La variable OMNICAD_PLUGINS tiene prioridad")
+    nombres = tuple(nombres)
+    if not all(_id_valido(n) for n in nombres):
+        raise ValueError("ID de plugin inválido")
+    instalados = plugins_instalados()
+    if any(instalados.get(n) != 1 for n in nombres):
+        raise ValueError("Plugin ausente o duplicado")
+    ruta = carpeta_datos() / "plugins.json"
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    temporal = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=ruta.parent,
+                                delete=False) as archivo:
+            temporal = Path(archivo.name)
+            json.dump(sorted(set(nombres)), archivo)
+        os.replace(temporal, ruta)
+    finally:
+        if temporal is not None:
+            temporal.unlink(missing_ok=True)
 
 
 class Plugin:
@@ -37,21 +97,18 @@ def _cargar_plugins(registrar, catalogo):
     No aísla código Python: los paquetes deben ser de confianza. La lista vacía
     no descubre ni importa paquetes. Los cambios requieren reiniciar el proceso.
     """
-    autorizados = dict.fromkeys(
-        nombre.strip() for nombre in os.environ.get("OMNICAD_PLUGINS", "").split(",")
-        if nombre.strip()
-    )
-    if not autorizados:
+    permitidos = autorizados()
+    if not permitidos:
         return
     try:
         entradas = tuple(entry_points(group=GRUPO_ENTRADA))
     except Exception:
         _LOG.exception("No se pudieron descubrir plugins")
         return
-    for nombre in autorizados:
+    for nombre in permitidos:
         anterior = catalogo.copy()
         try:
-            if not _NOMBRE.fullmatch(nombre):
+            if not _id_valido(nombre):
                 raise ValueError("Nombre de plugin inválido")
             coincidencias = [punto for punto in entradas if punto.name == nombre]
             if len(coincidencias) != 1:
@@ -63,7 +120,7 @@ def _cargar_plugins(registrar, catalogo):
                 raise ValueError("Plugin sin herramientas")
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
-                if "__" in nombre or "__" in clave or nombre.endswith("_") or clave.startswith("_"):
+                if "__" in clave or clave.startswith("_"):
                     raise ValueError("Nombre de plugin o herramienta inválido")
                 registrar(f"plugin_{nombre}__{clave}", "avanzado", descripcion,
                           modifica=modifica)(funcion)

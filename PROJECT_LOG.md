@@ -1,5 +1,7 @@
 ## Registro
 
+- **2026-12-02 · SDK de plugins fase 2 (parche de ChatGPT).** Archivo › Plugins…: activa paquetes ya instalados y guarda `plugins.json` en la carpeta de datos (solo reinicio; `OMNICAD_PLUGINS` manda y bloquea el gestor); conftest fija la variable vacía. Regeneré `catalogo_atajos.py`. ruff limpio, 268 tests verdes, captura del diálogo mirada. ponytail-review no corrido (cupo).
+
 - **2026-12-01 · SDK de plugins fase 1 (parche de ChatGPT).** `omnicad/sdk.py`: herramientas Python de confianza por entry point `omnicad.plugins`, solo las listadas en `OMNICAD_PLUGINS`; van al grupo avanzado como `plugin_<id>__<nombre>`; si una falla se revierte el catálogo. README de agentes al día. ruff limpio, 1435 tests verdes. ponytail-review no corrido (cupo).
 
 - **2026-12-01 · P-219 planos de origen y desfase.** Sol (VPS) + ajuste del maestro: lado fijo común (32 mm) con Chico/Normal/Grande en Preferencias › Gráficos; el desfase sin límites propios ya no se mide por los cuerpos (B-593 actualizado). ruff limpio, 383 tests verdes, capturas en evidencias/p219. Parcial: falta verlo en ventana real (150 %, temas). ponytail-review no corrido (cupo al 97 %).
