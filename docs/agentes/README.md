@@ -100,10 +100,10 @@ caracteres; no se admite el separador `__`. El ID del plugin tampoco puede termi
 La versión de API debe coincidir. Un fallo de registro no deja herramientas parcialmente registradas.
 
 **Límites:** los plugins son código Python de confianza con los permisos del proceso; no son una
-caja de seguridad. La reversión se limita al catálogo, no a efectos externos de un paquete.
+caja de seguridad. La reversión se limita a los registros, no a efectos externos de un paquete.
 En modo MCP vivo, el mismo plugin debe estar activo en el servidor y en la aplicación.
-El gestor no agrega todavía tarjetas ni cinta para plugins.
-Generá el catálogo de referencia con `OMNICAD_PLUGINS` definida como cadena vacía; con plugins activos la CLI puede listar su API.
+Generá los catálogos de referencia (herramientas, comandos, atajos y cinta) con `OMNICAD_PLUGINS`
+definida como cadena vacía; con plugins activos la CLI puede listar su API.
 
 ### Instalación gráfica de paquetes locales (fase 3)
 
@@ -156,5 +156,27 @@ perder pasos; activá la versión compatible y reiniciá. La caché guardada no 
 el primer paso activo de plugin, para no conservar geometría de otro código.
 Las operaciones deben ser deterministas: no modificar `self.p` ni las formas recibidas en el lugar,
 no importar Qt, usar el estado del modelo y `ctx.evaluar` para las expresiones. Las clases de estado
-que se transportan al trabajador siguen siendo las nativas. No se incluye todavía una tarjeta
-personalizada de edición ni un botón en la cinta; la edición se hace con la API de operaciones.
+que se transportan al trabajador siguen siendo las nativas.
+
+### Tarjetas y cinta de plugins (fase 5 inicial)
+
+Una operación del plugin puede declarar su tarjeta nativa, sin importar Qt. Después de la clase
+`Caja` del ejemplo anterior:
+
+```python
+plugin.comando(Caja, [("lado", "Lado", "longitud")],
+               icono="caja", ayuda="Crea una caja cúbica.")
+```
+
+Los campos son ternas `(clave de PARAMS, etiqueta, tipo)`; hasta cinco por tarjeta. Tipos:
+`longitud`, `angulo`, `escalar` (claves de `EXPRESIONES`); `casilla` (bool); `texto` (str);
+`cuerpo` (ID de un cuerpo, con valor por defecto vacío, elegido en la vista). Ordená primero
+las selecciones. Los parámetros no mostrados conservan su valor al editar. La tarjeta usa el
+panel, la vista previa, los temas y el historial nativos; el plugin debe validar sus entradas.
+La clave del comando es el `TIPO` de la operación. En UTILIDADES › COMPLEMENTOS aparecen todos
+los comandos visuales autorizados (los primeros tres también como botones grandes de fábrica).
+Los atajos y la cinta personal reutilizan los catálogos de OmniCAD. El mismo comando se usa al
+editar el paso. MCP/CLI siguen usando `run_operation` y `edit_feature`.
+Se admiten iconos nativos por nombre (si no existe se usa `caja`); SVG propios, selección de caras
+u aristas, manipuladores y tarjetas a medida quedan fuera de esta primera integración visual.
+No se carga Qt desde el SDK. Se mantiene el protocolo de autorización y reinicio.

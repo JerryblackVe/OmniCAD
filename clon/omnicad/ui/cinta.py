@@ -439,7 +439,13 @@ class Cinta(QWidget):
         if pestana == FAVORITAS[0] and favoritas:
             salida.append((FAVORITAS[1], favoritas, [_i(self.acciones[c].property("titulo") or c, c) for c in favoritas]))
         for titulo, rapidos, items in grupos:
-            elegidos = self._personal.get(f"{pestana}/{titulo}")
+            seccion = f"{pestana}/{titulo}"
+            if seccion == "UTILIDADES/COMPLEMENTOS":
+                from ..sdk import COMANDOS_VISUALES
+                rapidos = [c for c in cp.SECCIONES[seccion] if c in self.acciones]
+                items = [*items, *(_i(self.acciones[c].property("titulo"), c)
+                                   for c in COMANDOS_VISUALES if c in self.acciones)]
+            elegidos = self._personal.get(seccion)
             if elegidos is not None:
                 rapidos = [c for c in elegidos if c in self.acciones]
             salida.append((titulo, rapidos, items))

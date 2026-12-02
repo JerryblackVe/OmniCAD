@@ -29,6 +29,14 @@ from . import sustentabilidad  # noqa: E402,F401  (INSPECCIONAR › Sustainabili
 from . import proyectar_boceto  # noqa: E402,F401  (BOCETO › Proyectar/Incluir: curvas 3D)
 from . import asas_extra  # noqa: E402,F401  (engancha asas en la vista a comandos ya registrados)
 
+# La API registra solo los plugins autorizados; las tarjetas se arman acá, nunca en el núcleo.
+from ... import api as _api  # noqa: E402,F401
+from ...sdk import COMANDOS_VISUALES  # noqa: E402
+from .plugins import crear_comando  # noqa: E402
+
+for _tipo, _declaracion in COMANDOS_VISUALES.items():
+    registrar(crear_comando(_tipo, _declaracion))
+
 
 def comando_para(op):
     """Clase de comando que edita esa operación. Si varios comandos crean el mismo tipo de operación

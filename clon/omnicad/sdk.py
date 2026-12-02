@@ -14,6 +14,7 @@ VERSION_API = 1
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
+COMANDOS_VISUALES = {}  # tipo de operación → (clase, campos, icono, ayuda)
 
 
 
@@ -91,11 +92,22 @@ class Plugin:
         self.version_api = version_api
         self._herramientas = {}
         self._operaciones = []
+        self._comandos = {}
 
     def operacion(self, clase):
         """Declara una subclase de Operacion con TIPO estable y prefijado."""
         self._operaciones.append(clase)
         return clase
+
+    def comando(self, clase, campos, *, icono, ayuda):
+        """Declara la tarjeta nativa de una operación propia, sin importar Qt.
+
+        Cada campo es (clave, etiqueta, tipo). Se muestran hasta cinco campos;
+        el resto de los parámetros conserva el valor por defecto o ya guardado.
+        """
+        if clase in self._comandos:
+            raise ValueError("Comando repetido en el plugin")
+        self._comandos[clase] = (tuple(tuple(campo) for campo in campos), icono, ayuda)
 
     def herramienta(self, nombre, descripcion, *, modifica=False):
         """Declara una función con sesión, anotaciones y docstring de la API."""
@@ -134,6 +146,48 @@ def _registrar_operaciones(plugin, nombre, operaciones):
         tipos[tipo] = clase
 
 
+def _validar_comandos(plugin):
+    """Valida descripciones sin Qt y devuelve solo declaraciones completas."""
+    resultado = {}
+    for clase, (campos, icono, ayuda) in plugin._comandos.items():
+        if clase not in plugin._operaciones or not 1 <= len(campos) <= 5:
+            raise ValueError("Comando sin operación o campos inválidos")
+        if not isinstance(icono, str) or not _id_valido(icono):
+            raise ValueError("Icono inválido")
+        if not isinstance(ayuda, str) or not ayuda.strip():
+            raise ValueError("Falta ayuda del comando")
+        claves = set()
+        for clave, etiqueta, tipo in campos:
+            if clave not in clase.PARAMS or clave in claves or not isinstance(etiqueta, str) or not etiqueta.strip():
+                raise ValueError("Campo inválido o repetido")
+            defecto = clase.PARAMS[clave]
+            if tipo in ("longitud", "angulo", "escalar"):
+                valido = clave in clase.EXPRESIONES and type(defecto) in (str, int, float)
+            elif tipo == "casilla":
+                valido = type(defecto) is bool and clave not in clase.EXPRESIONES
+            elif tipo in ("texto", "cuerpo"):
+                valido = isinstance(defecto, str) and clave not in clase.EXPRESIONES
+                if tipo == "cuerpo":
+                    valido = valido and defecto == ""
+            else:
+                valido = False
+            if not valido:
+                raise ValueError("Tipo de campo incompatible")
+            claves.add(clave)
+        resultado[clase.TIPO] = (clase, campos, icono, ayuda)
+    return resultado
+
+
+def _publicar_comandos(atajos, secciones):
+    """Añade los comandos autorizados a los catálogos sin importar Qt."""
+    for tipo, (clase, _campos, _icono, _ayuda) in COMANDOS_VISUALES.items():
+        atajos[tipo] = (clase.ETIQUETA, "")
+    if COMANDOS_VISUALES:
+        base = secciones["UTILIDADES/COMPLEMENTOS"]
+        # El menú contiene todos; solo los primeros tres son botones grandes de fábrica.
+        secciones["UTILIDADES/COMPLEMENTOS"] = list(dict.fromkeys([*base, *list(COMANDOS_VISUALES)[:3]]))
+
+
 def _cargar_plugins(registrar, catalogo, operaciones=None):
     """Carga solo los plugins autorizados al arrancar; revierte el registro fallido.
 
@@ -164,12 +218,14 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
             if not (plugin._herramientas or plugin._operaciones):
                 raise ValueError("Plugin vacío")
             _registrar_operaciones(plugin, nombre, operaciones)
+            comandos = _validar_comandos(plugin)
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
                 if "__" in clave or clave.startswith("_"):
                     raise ValueError("Nombre de plugin o herramienta inválido")
                 registrar(f"plugin_{nombre}__{clave}", "avanzado", descripcion,
                           modifica=modifica)(funcion)
+            COMANDOS_VISUALES.update(comandos)
         except Exception:
             catalogo.clear()
             catalogo.update(anterior)
