@@ -1,0 +1,124 @@
+"""Instalación real de ruedas locales sin importar código hasta autorizarlo."""
+import sys
+from types import SimpleNamespace
+from zipfile import ZipFile
+
+import pytest
+
+from omnicad import sdk, sdk_paquetes
+
+
+@pytest.fixture
+def entorno(monkeypatch, tmp_path):
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path / "datos")
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
+    monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
+    # No contamina otros tests con los módulos cargados desde la rueda temporal.
+    monkeypatch.delitem(sys.modules, "omnicad_plugin_prueba", raising=False)
+    monkeypatch.delitem(sys.modules, "omnicad_plugin_prueba.calculo", raising=False)
+    yield tmp_path
+    sys.modules.pop("omnicad_plugin_prueba.calculo", None)
+    sys.modules.pop("omnicad_plugin_prueba", None)
+
+
+def rueda(carpeta, *, extra=None, tag="py3-none-any", entrada="prueba = omnicad_plugin_prueba:plugin"):
+    ruta = carpeta / "omnicad_plugin_prueba-1.0-py3-none-any.whl"
+    info = "omnicad_plugin_prueba-1.0.dist-info"
+    with ZipFile(ruta, "w") as zip_:
+        zip_.writestr(f"{info}/WHEEL", f"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: {tag}\n")
+        zip_.writestr(f"{info}/METADATA", "Name: omnicad-plugin-prueba\nVersion: 1.0\n")
+        zip_.writestr(f"{info}/RECORD", "")
+        zip_.writestr(f"{info}/entry_points.txt", f"[omnicad.plugins]\n{entrada}\n")
+        zip_.writestr("omnicad_plugin_prueba/__init__.py", '''from omnicad.sdk import Plugin
+plugin = Plugin(1)
+@plugin.herramienta("doblar", "Duplica una longitud")
+def doblar(sesion, longitud: float):
+    """longitud: medida en milímetros."""
+    from .calculo import doble
+    return doble(longitud)
+''')
+        zip_.writestr("omnicad_plugin_prueba/calculo.py", "def doble(x): return x * 2\n")
+        if extra:
+            zip_.writestr(extra, "contenido")
+    return ruta
+
+
+def test_instala_sin_importar_y_carga_al_reiniciar(entorno):
+    origen = rueda(entorno)
+    assert sdk.instalar_plugin(origen) == "prueba"
+    destino = entorno / "datos/plugins/prueba.whl"
+    assert destino.read_bytes() == origen.read_bytes()
+    assert sdk.plugins_instalados() == {"prueba": 1}
+    assert sdk.autorizados() == ()
+    assert "omnicad_plugin_prueba" not in sys.modules
+    assert str(destino) not in sys.path
+    catalogo = {}
+
+    def registrar(nombre, grupo, descripcion, modifica=False):
+        def guardar(funcion):
+            catalogo[nombre] = funcion
+            return funcion
+        return guardar
+
+    sdk._cargar_plugins(registrar, catalogo)
+    assert catalogo == {}
+    sdk.guardar_autorizados(["prueba"])
+    sdk._cargar_plugins(registrar, catalogo)
+    assert str(destino) not in sys.path
+    assert sdk.plugins_instalados() == {"prueba": 1}
+    assert catalogo["plugin_prueba__doblar"](None, 12.5) == 25.0
+
+
+@pytest.mark.parametrize("opciones", [
+    {"extra": "../fuera.py"}, {"extra": "omnicad.py"}, {"extra": "inicio.pth"},
+    {"tag": "cp312-cp312-win_amd64"}, {"entrada": "prueba = otro:plugin"},
+    {"entrada": "prueba = omnicad_plugin_prueba:plugin\notro = omnicad_plugin_otro:plugin"},
+])
+def test_rechaza_paquetes_incompatibles(entorno, opciones):
+    with pytest.raises(ValueError):
+        sdk.instalar_plugin(rueda(entorno, **opciones))
+    assert not list((entorno / "datos/plugins").iterdir())
+    assert "omnicad_plugin_prueba" not in sys.modules
+
+
+def test_no_sobrescribe(entorno):
+    origen = rueda(entorno)
+    sdk.instalar_plugin(origen)
+    destino = entorno / "datos/plugins/prueba.whl"
+    original = destino.read_bytes()
+    rueda(entorno, extra="omnicad_plugin_prueba/nuevo.py")
+    with pytest.raises(ValueError, match="Ya existe"):
+        sdk.instalar_plugin(origen)
+    assert destino.read_bytes() == original
+    assert list(destino.parent.iterdir()) == [destino]
+
+
+def test_rechaza_id_externo_o_autorizacion_antigua(entorno, monkeypatch):
+    origen = rueda(entorno)
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [SimpleNamespace(name="prueba")])
+    with pytest.raises(ValueError, match="Ya existe"):
+        sdk.instalar_plugin(origen)
+    sdk.guardar_autorizados(["prueba"])
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
+    with pytest.raises(ValueError, match="Ya existe"):
+        sdk.instalar_plugin(origen)
+    assert sdk.plugins_instalados() == {}
+
+
+def test_variable_explicita_impide_instalar(entorno, monkeypatch):
+    monkeypatch.setenv("OMNICAD_PLUGINS", "")
+    with pytest.raises(ValueError, match="prioridad"):
+        sdk.instalar_plugin(rueda(entorno))
+    assert not (entorno / "datos").exists()
+
+
+def test_tope_archivo_y_contenido(entorno, monkeypatch):
+    origen = rueda(entorno)
+    monkeypatch.setattr(sdk_paquetes, "TOPE_ARCHIVO", 10)
+    with pytest.raises(ValueError, match="grande"):
+        sdk.instalar_plugin(origen)
+    monkeypatch.setattr(sdk_paquetes, "TOPE_ARCHIVO", 16 * 1024 * 1024)
+    monkeypatch.setattr(sdk_paquetes, "TOPE_CONTENIDO", 10)
+    with pytest.raises(ValueError, match="grande"):
+        sdk.instalar_plugin(origen)
+    assert not list((entorno / "datos/plugins").iterdir())

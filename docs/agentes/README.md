@@ -71,10 +71,10 @@ Un paquete separado declara el punto de entrada en su `pyproject.toml`:
 
 ```toml
 [project.entry-points."omnicad.plugins"]
-mediciones = "mi_plugin:plugin"
+mediciones = "omnicad_plugin_mediciones:plugin"
 ```
 
-En `mi_plugin.py`:
+En `omnicad_plugin_mediciones.py`:
 
 ```python
 from omnicad.sdk import Plugin
@@ -102,5 +102,19 @@ La versión de API debe coincidir. Un fallo de registro no deja herramientas par
 **Límites:** los plugins son código Python de confianza con los permisos del proceso; no son una
 caja de seguridad. La reversión se limita al catálogo, no a efectos externos de un paquete.
 En modo MCP vivo, el mismo plugin debe estar activo en el servidor y en la aplicación.
-El gestor activa paquetes ya instalados; todavía no instala paquetes ni agrega operaciones propias de timeline, tarjetas o cinta.
+El gestor no agrega todavía operaciones propias de timeline, tarjetas ni cinta.
 Generá el catálogo de referencia con `OMNICAD_PLUGINS` definida como cadena vacía; con plugins activos la CLI puede listar su API.
+
+### Instalación gráfica de paquetes locales (fase 3)
+
+Archivo › Plugins › Instalar plugin: elegí una rueda local `.whl` de confianza y confirmá la copia.
+Luego marcá el plugin, aceptá y reiniciá la app, la CLI y el MCP. Instalar no autoriza el plugin;
+la copia permanece aunque canceles el diálogo. No se sustituye un ID instalado ni autorizado.
+Esta modalidad admite una rueda `py3-none-any`, con un único punto de entrada `omnicad.plugins`,
+un módulo o paquete raíz `omnicad_plugin_<id>` y sus metadatos `.dist-info`; no admite distribución
+de dependencias, archivos `.data` ni extensiones nativas. El paquete se conserva como ZIP en
+la carpeta de datos `plugins/`, sin pip, sin extracción y sin modificar el entorno Python.
+Debe poder importarse desde ZIP (usar recursos de paquete, no rutas físicas al módulo).
+La instalación y autorización son decisiones locales de confianza: no se exponen al MCP ni a la CLI.
+Las herramientas del plugin sí aparecen en ambos catálogos tras autorizar y reiniciar.
+Los paquetes instalados previamente en el entorno Python siguen siendo compatibles.

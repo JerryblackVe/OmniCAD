@@ -1,9 +1,10 @@
-"""Gestor de activación de plugins instalados; no ejecuta código de terceros."""
+"""Gestor de instalación y activación de plugins; no ejecuta código de terceros."""
 import logging
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QListWidget, QListWidgetItem, QVBoxLayout
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QLabel, QListWidget, QListWidgetItem,
+                               QMessageBox, QPushButton, QVBoxLayout)
 
 from .. import sdk
 
@@ -23,6 +24,10 @@ class DialogoPlugins(QDialog):
         layout.addWidget(aviso)
         self.lista = QListWidget()
         layout.addWidget(self.lista)
+        self.instalar = QPushButton("Instalar plugin…")
+        self.instalar.setToolTip("Instalar un paquete local de confianza")
+        self.instalar.clicked.connect(self._instalar)
+        layout.addWidget(self.instalar)
         self.estado = QLabel()
         self.estado.setWordWrap(True)
         layout.addWidget(self.estado)
@@ -33,14 +38,20 @@ class DialogoPlugins(QDialog):
         self.botones.rejected.connect(self.reject)
         layout.addWidget(self.botones)
         self._items = {}
+        self._listar(set(sdk.autorizados()))
+
+    def _listar(self, seleccion):
+        self.lista.clear()
+        self._items.clear()
+        self.estado.clear()
         try:
             instalados = sdk.plugins_instalados()
         except Exception:
             _LOG.exception("No se pudieron descubrir plugins")
             self.estado.setText("No se pudieron listar los plugins")
             self.botones.button(QDialogButtonBox.Ok).setEnabled(False)
-            return
-        seleccion = set(sdk.autorizados())
+            self.instalar.setEnabled(False)
+            return False
         for nombre in sorted(set(instalados) | seleccion):
             cantidad = instalados.get(nombre, 0)
             texto = nombre if cantidad == 1 else f"{nombre} (no disponible)"
@@ -55,9 +66,29 @@ class DialogoPlugins(QDialog):
         if not instalados:
             self.estado.setText("No hay plugins instalados")
         if "OMNICAD_PLUGINS" in os.environ:
+            self.instalar.setEnabled(False)
             self.lista.setEnabled(False)
             self.botones.button(QDialogButtonBox.Ok).setEnabled(False)
             self.estado.setText("Controlado por OMNICAD_PLUGINS")
+        return True
+
+    def _instalar(self):
+        ruta, _ = QFileDialog.getOpenFileName(self, "Instalar plugin", "", "Paquetes Python (*.whl)")
+        if not ruta:
+            return
+        respuesta = QMessageBox.question(self, "Instalar plugin", "¿Instalar este plugin de confianza?\nLa copia se guarda aunque canceles.",
+                                         QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if respuesta != QMessageBox.Yes:
+            return
+        seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
+        try:
+            sdk.instalar_plugin(ruta)
+        except Exception:
+            _LOG.exception("No se pudo instalar el plugin")
+            self.estado.setText("No disponible: paquete inválido o repetido")
+            return
+        if self._listar(seleccion):
+            self.estado.setText("Plugin instalado. Marcá para activar.")
 
     def _guardar(self):
         nombres = [n for n, item in self._items.items() if item.checkState() == Qt.Checked]

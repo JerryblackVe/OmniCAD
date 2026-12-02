@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialogButtonBox
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QFileDialog, QMessageBox
 
 from omnicad import sdk
 from omnicad.ui.dialogo_plugins import DialogoPlugins
@@ -47,5 +47,35 @@ def test_variable_bloquea_edicion(app_plugins, monkeypatch):
     dlg = DialogoPlugins()
     assert dlg.lista.item(0).checkState() == Qt.Checked
     assert not dlg.lista.isEnabled()
+    assert not dlg.instalar.isEnabled()
     assert not dlg.botones.button(QDialogButtonBox.Ok).isEnabled()
+    dlg.close()
+
+
+def test_instalar_no_activa_y_conserva_seleccion(app_plugins, monkeypatch):
+    dlg = DialogoPlugins()
+    dlg.show()
+    dlg.lista.setCurrentRow(0)
+    QTest.keyClick(dlg.lista, Qt.Key_Space)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: ("otro.whl", ""))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.No)
+    llamados = []
+
+    def instalar(ruta):
+        llamados.append(ruta)
+        monkeypatch.setattr(sdk, "entry_points", lambda **_: [SimpleNamespace(name="prueba"),
+                                                               SimpleNamespace(name="otro")])
+        return "otro"
+
+    monkeypatch.setattr(sdk, "instalar_plugin", instalar)
+    QTest.mouseClick(dlg.instalar, Qt.LeftButton)
+    assert llamados == []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.Yes)
+    QTest.mouseClick(dlg.instalar, Qt.LeftButton)
+    assert llamados == ["otro.whl"]
+    assert dlg._items["otro"].checkState() == Qt.Unchecked
+    assert dlg._items["prueba"].checkState() == Qt.Checked
+    assert sdk.autorizados() == ()
+    QTest.mouseClick(dlg.botones.button(QDialogButtonBox.Ok), Qt.LeftButton)
+    assert sdk.autorizados() == ("prueba",)
     dlg.close()

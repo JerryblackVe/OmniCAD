@@ -1,5 +1,7 @@
 ## Registro
 
+- **2026-12-02 · SDK de plugins fase 3 (parche de ChatGPT).** `sdk_paquetes.py` + botón «Instalar plugin…»: copia una rueda `.whl` pura a `plugins/` de la carpeta de datos, sin pip ni extraer ni activar; se importa solo al autorizar. Doc y brechas_mcp al día. ruff limpio, 86 tests verdes, captura mirada. ponytail-review no corrido (cupo).
+
 - **2026-12-02 · SDK de plugins fase 2 (parche de ChatGPT).** Archivo › Plugins…: activa paquetes ya instalados y guarda `plugins.json` en la carpeta de datos (solo reinicio; `OMNICAD_PLUGINS` manda y bloquea el gestor); conftest fija la variable vacía. Regeneré `catalogo_atajos.py`. ruff limpio, 268 tests verdes, captura del diálogo mirada. ponytail-review no corrido (cupo).
 
 - **2026-12-01 · SDK de plugins fase 1 (parche de ChatGPT).** `omnicad/sdk.py`: herramientas Python de confianza por entry point `omnicad.plugins`, solo las listadas en `OMNICAD_PLUGINS`; van al grupo avanzado como `plugin_<id>__<nombre>`; si una falla se revierte el catálogo. README de agentes al día. ruff limpio, 1435 tests verdes. ponytail-review no corrido (cupo).

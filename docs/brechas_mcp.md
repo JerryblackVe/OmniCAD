@@ -260,6 +260,7 @@ Se descartan, porque no le sirven a un agente:
 
 | Qué | Por qué no tiene herramienta |
 |---|---|
+| Instalar y autorizar plugins desde Archivo › Plugins | La persona decide qué código Python local es de confianza. Un agente no debe darse permisos para cargarlo. Las herramientas del plugin sí se exponen en MCP y CLI. |
 | Estudio de movimiento: reproducir hacia atrás y adelante, paso a paso, modo (en un sentido, ida y vuelta, bucle) y velocidad (ASM-14) | Es tiempo real de la vista: un agente pide un valor y lee el resultado. Lo que sí le sirve (todas las uniones con su valor a la vez, y dónde queda cada componente) es `motion_study_pose`; recorrer una unión con choques es `motion_study`. |
 | «Animar» del diálogo Vínculo de movimiento (ASM-13) | Mueve solo el dibujo mientras el diálogo está abierto. Para ver el vínculo, `create_motion_link` y `motion_study_pose`. |
 | Lector de miniaturas del Explorador de Windows (H-112) | Configura Windows, no el documento: es el subcomando de la CLI `omnicad miniaturas instalar\|quitar\|estado`, como `setup`. La miniatura sí la escribe `save_document`. |

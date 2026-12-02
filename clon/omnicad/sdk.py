@@ -8,7 +8,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import carpeta_datos
+from . import carpeta_datos, sdk_paquetes
 
 VERSION_API = 1
 GRUPO_ENTRADA = "omnicad.plugins"
@@ -22,9 +22,23 @@ def _id_valido(nombre):
             and "__" not in nombre and not nombre.endswith("_"))
 
 
+def _entradas():
+    yield from ((punto, None) for punto in entry_points(group=GRUPO_ENTRADA))
+    yield from sdk_paquetes.entradas_locales(carpeta_datos() / "plugins", GRUPO_ENTRADA, _id_valido)
+
+
+def instalar_plugin(ruta):
+    """Guarda un paquete local de confianza, sin activarlo."""
+    if "OMNICAD_PLUGINS" in os.environ:
+        raise ValueError("La variable OMNICAD_PLUGINS tiene prioridad")
+    # Un permiso antiguo para un paquete ausente no debe activar otro recién instalado.
+    return sdk_paquetes.instalar(ruta, carpeta_datos() / "plugins", GRUPO_ENTRADA, _id_valido,
+                                 lambda: set(plugins_instalados()) | set(autorizados()))
+
+
 def plugins_instalados():
     """IDs y cantidad de entradas instaladas, sin importar código de plugins."""
-    return dict(sorted(Counter(p.name for p in entry_points(group=GRUPO_ENTRADA)
+    return dict(sorted(Counter(p.name for p, _ruta in _entradas()
                                if _id_valido(p.name)).items()))
 
 
@@ -101,7 +115,7 @@ def _cargar_plugins(registrar, catalogo):
     if not permitidos:
         return
     try:
-        entradas = tuple(entry_points(group=GRUPO_ENTRADA))
+        entradas = tuple(_entradas())
     except Exception:
         _LOG.exception("No se pudieron descubrir plugins")
         return
@@ -110,10 +124,10 @@ def _cargar_plugins(registrar, catalogo):
         try:
             if not _id_valido(nombre):
                 raise ValueError("Nombre de plugin inválido")
-            coincidencias = [punto for punto in entradas if punto.name == nombre]
+            coincidencias = [(punto, ruta) for punto, ruta in entradas if punto.name == nombre]
             if len(coincidencias) != 1:
                 raise ValueError("Plugin ausente o duplicado")
-            plugin = coincidencias[0].load()
+            plugin = sdk_paquetes.cargar(*coincidencias[0])
             if not isinstance(plugin, Plugin) or plugin.version_api != VERSION_API:
                 raise ValueError("Versión de plugin incompatible")
             if not plugin._herramientas:
