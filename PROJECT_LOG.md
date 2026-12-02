@@ -1,5 +1,7 @@
 ## Registro
 
+- **2026-12-02 · SDK de plugins fase 6 (parche de ChatGPT).** Campos cara/arista/vértice e íconos PNG. Corregí su test (ids cortos). ruff limpio, tests sdk/cinta/atajos verdes, probado en la ventana (claro/oscuro). ponytail-review: Ship.
+
 - **2026-12-02 · SDK de plugins fase 5 (parche de ChatGPT).** `plugin.comando`: tarjeta nativa y botón en UTILIDADES › COMPLEMENTOS para operaciones de plugin. ruff limpio, 234 tests verdes; probado en la ventana con un plugin de ejemplo (crear 30 mm, editar 20 mm, cinta; capturas en evidencias/p219/plug_*). ponytail-review no corrido (cupo).
 
 - **2026-12-02 · SDK de plugins fase 4 (parche de ChatGPT).** `@plugin.operacion`: operaciones de timeline de plugins (tipo `plugin_<id>__<tipo>`), guardadas en la receta; abrir sin el plugin autorizado se rechaza («Falta plugin»); la caché no se reutiliza desde el primer paso de plugin. Toca documento.py, operaciones.py, proyecto.py. ruff limpio, 952 tests de documento/proyecto/caché/API/SDK verdes; la suite completa queda para la noche. ponytail-review no corrido (cupo).
@@ -500,6 +502,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-02] En `parametrize` con datos grandes poner `ids=` cortos: pytest guarda el id en una variable de entorno y Windows corta en 32767. · Evidencia: `tests/test_sdk_comandos.py::test_icono_invalido_revierte_registro` no llegaba a correr.
 - [2026-11-30] En Git Bash de Windows, `sed -i` quita los CR: en archivos CRLF (temas.py, omnicad.iss) reescribe el archivo entero. Editá esos con Python en bytes. · Evidencia: P-215 temas.py 745/743 líneas cambiadas; omnicad.iss 89/80 tras `sed -i`.
 - [2026-11-30] Un cambio de UI no se integra con tests verdes: mirar la captura de Windows contra la anterior y la referencia, como usuario (CLAUDE.md regla 20). · Evidencia: P-214 (0c8954b4) encimó el color y achicó la esfera con todo verde; Gerardo lo vio.
 - [2026-11-30] No tomes `QTest.keyClick(widget, ...)` como prueba de que Qt enruta la tecla al foco: también entrega al widget oculto indicado. · Evidencia: B-925, el combo cambiaba con la tecla dirigida, pero no al enviarla al buscador enfocado.

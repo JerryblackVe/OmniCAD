@@ -96,3 +96,55 @@ def test_comando_necesita_operacion_propia(entorno):
     plugin.comando(_Caja, [("lado", "Lado", "longitud")], icono="caja", ayuda="Caja.")
     cargar(plugin)
     assert not operaciones.TIPOS_OPERACION and not sdk.COMANDOS_VISUALES
+
+
+@pytest.mark.parametrize("tipo", ["cara", "arista", "vertice"])
+def test_referencia_visual_persistente(entorno, monkeypatch, tipo):
+    operaciones, _, cargar = entorno
+    monkeypatch.setattr(_Caja, "PARAMS", dict(_Caja.PARAMS, referencia=None))
+    campos = [("referencia", "Referencia", tipo)]
+    cargar(_declarar(campos))
+    assert operaciones.TIPOS_OPERACION[_Caja.TIPO] is _Caja
+    assert sdk.COMANDOS_VISUALES[_Caja.TIPO][1] == tuple(campos)
+
+
+@pytest.mark.parametrize("defecto", ["", {}, [], 0, True])
+def test_referencia_visual_exige_defecto_nulo(entorno, monkeypatch, defecto):
+    operaciones, _, cargar = entorno
+    monkeypatch.setattr(_Caja, "PARAMS", dict(_Caja.PARAMS, referencia=defecto))
+    cargar(_declarar([("referencia", "Cara", "cara")]))
+    assert not operaciones.TIPOS_OPERACION and not sdk.COMANDOS_VISUALES
+
+
+def test_referencia_visual_no_admite_expresion(entorno, monkeypatch):
+    operaciones, _, cargar = entorno
+    monkeypatch.setattr(_Caja, "PARAMS", dict(_Caja.PARAMS, referencia=None))
+    monkeypatch.setattr(_Caja, "EXPRESIONES", (*_Caja.EXPRESIONES, "referencia"))
+    cargar(_declarar([("referencia", "Arista", "arista")]))
+    assert not operaciones.TIPOS_OPERACION and not sdk.COMANDOS_VISUALES
+
+
+def _png():
+    from base64 import b64decode
+
+    return b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAM0lEQVR4nO3OQQEAMAjEsGNWpnMecTRk8EkNNHVf/y"
+        "x2NucAAAAAAAAAAAAAAAAAAABJMkzeAq/TM7QKAAAAAElFTkSuQmCC"
+    )
+
+
+def test_icono_png_publicado_sin_qt(entorno):
+    _, _, cargar = entorno
+    datos = _png()
+    cargar(_declarar([("lado", "Lado", "longitud")], icono=datos))
+    assert sdk.COMANDOS_VISUALES[_Caja.TIPO][2] == datos
+
+
+@pytest.mark.parametrize("icono", [b"png", b"x" * 65537, "C:/icono.png", "https://example.org/icono.png",
+    _png()[:16] + (129).to_bytes(4, "big") + _png()[20:],
+    _png()[:20] + (16).to_bytes(4, "big") + _png()[24:]],
+    ids=["basura", "grande", "ruta", "url", "129px", "no_cuadrado"])
+def test_icono_invalido_revierte_registro(entorno, icono):
+    operaciones, _, cargar = entorno
+    cargar(_declarar([("lado", "Lado", "longitud")], icono=icono))
+    assert not operaciones.TIPOS_OPERACION and not sdk.COMANDOS_VISUALES

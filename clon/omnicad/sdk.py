@@ -15,6 +15,8 @@ GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
 COMANDOS_VISUALES = {}  # tipo de operación → (clase, campos, icono, ayuda)
+REFERENCIAS_VISUALES = frozenset(("cara", "arista", "vertice"))
+_TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 
 
 
@@ -104,6 +106,7 @@ class Plugin:
 
         Cada campo es (clave, etiqueta, tipo). Se muestran hasta cinco campos;
         el resto de los parámetros conserva el valor por defecto o ya guardado.
+        Icono: nombre nativo o bytes PNG cuadrados.
         """
         if clase in self._comandos:
             raise ValueError("Comando repetido en el plugin")
@@ -146,13 +149,25 @@ def _registrar_operaciones(plugin, nombre, operaciones):
         tipos[tipo] = clase
 
 
+def _icono_valido(icono):
+    if isinstance(icono, str):
+        return _id_valido(icono)
+    # Comprueba tamaño y cabecera antes de que Qt intente decodificarlo.
+    if (not isinstance(icono, bytes) or not 33 <= len(icono) <= _TOPE_ICONO
+            or icono[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
+        return False
+    ancho = int.from_bytes(icono[16:20], "big")
+    alto = int.from_bytes(icono[20:24], "big")
+    return 1 <= ancho == alto <= 128
+
+
 def _validar_comandos(plugin):
     """Valida descripciones sin Qt y devuelve solo declaraciones completas."""
     resultado = {}
     for clase, (campos, icono, ayuda) in plugin._comandos.items():
         if clase not in plugin._operaciones or not 1 <= len(campos) <= 5:
             raise ValueError("Comando sin operación o campos inválidos")
-        if not isinstance(icono, str) or not _id_valido(icono):
+        if not _icono_valido(icono):
             raise ValueError("Icono inválido")
         if not isinstance(ayuda, str) or not ayuda.strip():
             raise ValueError("Falta ayuda del comando")
@@ -169,6 +184,8 @@ def _validar_comandos(plugin):
                 valido = isinstance(defecto, str) and clave not in clase.EXPRESIONES
                 if tipo == "cuerpo":
                     valido = valido and defecto == ""
+            elif tipo in REFERENCIAS_VISUALES:
+                valido = defecto is None and clave not in clase.EXPRESIONES
             else:
                 valido = False
             if not valido:

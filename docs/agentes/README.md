@@ -177,6 +177,31 @@ La clave del comando es el `TIPO` de la operación. En UTILIDADES › COMPLEMENT
 los comandos visuales autorizados (los primeros tres también como botones grandes de fábrica).
 Los atajos y la cinta personal reutilizan los catálogos de OmniCAD. El mismo comando se usa al
 editar el paso. MCP/CLI siguen usando `run_operation` y `edit_feature`.
-Se admiten iconos nativos por nombre (si no existe se usa `caja`); SVG propios, selección de caras
-u aristas, manipuladores y tarjetas a medida quedan fuera de esta primera integración visual.
+Se admiten iconos nativos por nombre (si no existe se usa `caja`). Manipuladores y tarjetas a
+medida quedan fuera de esta integración visual.
 No se carga Qt desde el SDK. Se mantiene el protocolo de autorización y reinicio.
+
+### Selección de subformas e iconos propios (fase 6)
+
+Los tipos de campo `cara`, `arista` y `vertice` eligen una sola subforma en el visor. La clave
+correspondiente de `PARAMS` debe tener `None` por defecto y no ser una expresión. Ejemplo:
+
+```python
+# En la clase de operación: PARAMS = {"referencia": None, "distancia": "2 mm"}
+# EXPRESIONES = ("distancia",)
+plugin.comando(MiOperacion, [("referencia", "Cara", "cara"),
+                             ("distancia", "Distancia", "longitud")],
+               icono="caja", ayuda="Modifica la cara elegida.")
+```
+
+El valor guardado es la referencia persistente nativa (`tipo`, `cuerpo`, `firma`), no un número
+ni una forma OCC. En `ejecutar` comprobá el tipo esperado y usá `entidades.resolver(ref, estado)`;
+para declarar dependencias, sumá `entidades.dependencias(ref)` al método `dependencias()`.
+La tarjeta recupera la elección al editar y rechaza referencias perdidas. MCP/CLI reciben el mismo
+dict persistente en `run_operation` y `edit_feature`; se conserva el formato en la receta.
+
+Para un icono propio, pasá bytes PNG cuadrados (hasta 128 × 128 px y 64 KiB), preferentemente
+con fondo transparente. Por ejemplo, durante la declaración del plugin, leé un recurso del paquete
+con `importlib.resources.files(__package__).joinpath("icono.png").read_bytes()` y pasá esos bytes
+como `icono`. No se admiten rutas ni URLs como iconos personalizados. La interfaz dibuja la imagen
+en su grilla nativa y usa `caja` si no puede decodificarla. El SDK sigue sin depender de Qt.
