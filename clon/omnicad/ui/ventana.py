@@ -3238,8 +3238,10 @@ class VentanaPrincipal(QMainWindow):
             return True
         panel, previa, mallas = self.panel, self._estado_previa, None
         # solo un paso nuevo al final: al editar o con el marcador atrás, la previa no es el estado final (pasos posteriores)
-        if (not edicion and self.doc.marcador == len(self.doc.operaciones) and panel is not None and previa is not None
-                and panel._previa_ok and panel.ultima_op is not None and panel.ultima_op.a_dict() == op.a_dict()):
+        # una previa aproximada tampoco sirve: su malla no es la de la forma final
+        if (not edicion and not op.PREVIA_APROXIMADA and self.doc.marcador == len(self.doc.operaciones)
+                and panel is not None and previa is not None and panel._previa_ok
+                and panel.ultima_op is not None and panel.ultima_op.a_dict() == op.a_dict()):
             # la previa al día de esta operación ya está mallada (en la ventana o aparte); no la gruesa ni la de prismas
             cache, gruesas = self.visor._cache, self.visor._previa_gruesa
             del_hijo = getattr(previa, "_mallas_gruesas", ())        # REN-13: la gruesa del proceso aparte

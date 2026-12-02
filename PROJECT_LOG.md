@@ -1,6 +1,6 @@
 ## Registro
 
-- **2026-12-02 · SDK plugins.** Previa aproximada optativa (parche de ChatGPT); agregado: si falla, calcula la exacta. `test_sdk_previa_aproximada.py`, 46 archivos: 919 OK, 1 inestable (ren05 huérfanos, solo pasa), ruff y ventana OK. Falta el test Orgánico rc5 (sin .whl).
+- **2026-12-02 · SDK plugins.** Previa aproximada optativa (ChatGPT); agregado: si falla, calcula la exacta, y Aceptar ya no dibuja la malla aproximada. `test_sdk_previa_aproximada.py`; 919/920 (ren05 inestable, solo pasa), ruff y ventana OK. Falta el test Orgánico rc5 (sin .whl).
 - **2026-12-02 · SDK de plugins: actualizar y eliminar (parche de ChatGPT).** Corregí: volvía a faltar el aviso de reinicio y al actualizar quedaba tildada la versión nueva. ruff limpio; 49 grupos: 5 rojos que ya fallaban sin el parche (B-933); ventana mirada (evidencias/p219/gest_*). ponytail-review: Ship.
 
 - **2026-12-02 · SDK de plugins fase 6 (parche de ChatGPT).** Campos cara/arista/vértice e íconos PNG. Corregí su test (ids cortos). ruff limpio, tests sdk/cinta/atajos verdes, probado en la ventana (claro/oscuro). ponytail-review: Ship.
@@ -505,6 +505,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-02] Una previa que no es la forma final no dona sus mallas al Aceptar; en la prueba de ventana medí el volumen DIBUJADO, no solo el del documento. · Evidencia: `test_aceptar_no_dibuja_la_malla_aproximada`; la captura mostraba la muesca de 4 mm con el documento en 8 mm.
 - [2026-12-02] En `parametrize` con datos grandes poner `ids=` cortos: pytest guarda el id en una variable de entorno y Windows corta en 32767. · Evidencia: `tests/test_sdk_comandos.py::test_icono_invalido_revierte_registro` no llegaba a correr.
 - [2026-11-30] En Git Bash de Windows, `sed -i` quita los CR: en archivos CRLF (temas.py, omnicad.iss) reescribe el archivo entero. Editá esos con Python en bytes. · Evidencia: P-215 temas.py 745/743 líneas cambiadas; omnicad.iss 89/80 tras `sed -i`.
 - [2026-11-30] Un cambio de UI no se integra con tests verdes: mirar la captura de Windows contra la anterior y la referencia, como usuario (CLAUDE.md regla 20). · Evidencia: P-214 (0c8954b4) encimó el color y achicó la esfera con todo verde; Gerardo lo vio.

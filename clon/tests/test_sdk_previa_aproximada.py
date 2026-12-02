@@ -64,3 +64,18 @@ def test_aproximada_que_falla_cae_a_la_exacta(monkeypatch):
                             operacion="cortar", objetivo=cid))
     previa, _ = doc.previsualizar(Falla(doc.nuevo_id(), cuerpo=cid), aproximada=True)
     assert geo.volumen(previa.cuerpos[cid].forma) == pytest.approx(984)     # exacta, sobre el estado sin tocar
+
+
+@pytest.mark.parametrize("aproximada", [True, False])
+def test_aceptar_no_dibuja_la_malla_aproximada(aproximada):
+    from types import SimpleNamespace as N
+
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    op, forma, mallas = _Previa("op2"), object(), []
+    op.PREVIA_APROXIMADA = aproximada
+    ventana = N(panel=N(_previa_ok=True, ultima_op=op), _estado_previa=N(cuerpos={"c": N(forma=forma)}),
+                doc=N(marcador=0, operaciones=[]), visor=N(_cache={id(forma): (forma, 1, 2, 3)}, _previa_gruesa=set()),
+                _cambio_aparte=lambda _hacer, _repetir, m: mallas.append(m))
+    VentanaPrincipal._comando_aceptado(ventana, op, False)
+    assert mallas == [None if aproximada else {"c": (1, 2, 3)}]
