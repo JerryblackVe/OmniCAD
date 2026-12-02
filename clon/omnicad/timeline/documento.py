@@ -1271,11 +1271,16 @@ class Documento:
         return len(self._usados)
 
     # ------------------------------------------------------------ cálculo
-    def previsualizar(self, op, indice=None, en_vivo=False):
+    def previsualizar(self, op, indice=None, en_vivo=False, aproximada=False):
         """Ejecuta `op` sobre una COPIA del estado en `indice` (por defecto, el marcador) sin tocar el
         documento: es la vista previa de los diálogos de comando. Devuelve (estado, avisos); los errores
         de la operación se propagan para que el diálogo los muestre. `en_vivo`: una previa que se repite (arrastrar
         una asa) corre en este proceso aunque el documento pase el umbral del proceso aparte (P-42); aceptar se ensaya aislado."""
+        # Solo un consumidor visual puede pedir una aproximación. No pasa por el
+        # prevuelo de cambios ni por la memoria que se reutiliza al aceptar.
+        aproximada = aproximada and getattr(op, "PREVIA_APROXIMADA", False)
+        if aproximada:
+            self._previa = None
         indice = self.marcador if indice is None else indice
         entrada = self.estado_en(indice)
         tabla = self.parametros
@@ -1290,7 +1295,7 @@ class Documento:
                   "indice": indice if posicion is None else posicion, "operacion": op.a_dict()}
         if posicion is not None and posicion != indice:
             cambio["indice_previa"] = indice
-        calculo = None if en_vivo else self._prevuelo_cambio(cambio, previa=True)
+        calculo = None if en_vivo or aproximada else self._prevuelo_cambio(cambio, previa=True)
         if calculo is not None:
             previa = calculo["previa"]
             if previa is None:
@@ -1311,7 +1316,7 @@ class Documento:
             valores = tabla.valores()
         except ErrorExpresion:
             valores = {}
-        receta, m = _receta(op), self._previa
+        receta, m = (None if aproximada else _receta(op)), self._previa
         # La misma previa otra vez (el temporizador del diálogo con los mismos valores): no se vuelve a calcular.
         if (m is not None and receta is not None and op.MEMORIZABLE and m["receta"] == receta and m["entrada"] is entrada
                 and m["motor"] == self.motor and all(valores.get(n, _FALTA) == v for n, v in m["valores"].items())):
@@ -1320,11 +1325,17 @@ class Documento:
         estado = entrada.copia()
         estado.anotar_lecturas()
         ctx = Contexto(valores, op.id not in self._sin_partir)
+        ctx.previa_aproximada = aproximada
         if self.al_calcular is not None:
             self.al_calcular(op)
         inicio = time.perf_counter()
         try:
             op.calcular(estado, ctx)
+        except Exception:
+            if not aproximada:
+                raise
+            logging.getLogger(__name__).exception("Falló la previa aproximada: se calcula la exacta")
+            return self.previsualizar(op, indice, en_vivo=True)     # vía rápida: otra copia del estado, sin su error
         finally:
             lecturas = estado.cerrar_lecturas()
         if op.TIPO == "derivacion" and op.p["parametros"]:

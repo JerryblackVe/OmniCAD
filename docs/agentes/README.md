@@ -215,3 +215,13 @@ con fondo transparente. Por ejemplo, durante la declaración del plugin, leé un
 con `importlib.resources.files(__package__).joinpath("icono.png").read_bytes()` y pasá esos bytes
 como `icono`. No se admiten rutas ni URLs como iconos personalizados. La interfaz dibuja la imagen
 en su grilla nativa y usa `caja` si no puede decodificarla. El SDK sigue sin depender de Qt.
+
+### Vista previa aproximada (optativa)
+
+Una operación costosa puede declarar `PREVIA_APROXIMADA = True` y, en `ejecutar`, consultar
+`getattr(ctx, "previa_aproximada", False)`. Solo la vista visual pide esa aproximación.
+La forma aproximada no se guarda ni se reutiliza al aceptar: el cálculo definitivo, MCP/CLI,
+reconstrucción y deshacer conservan el resultado exacto. Si la aproximación falla, OmniCAD calcula la
+previa exacta sobre el estado sin modificar. No cambiar `self.p` ni las formas recibidas.
+El plugin debe avisar que se muestra una aproximación. Si la aplicación no incluye esta
+ampliación, el complemento sigue calculando la forma definitiva como antes.

@@ -366,7 +366,7 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
         if formas and op.TIPO == "extrusion" and op.p["operacion"] == "cortar":
             # La booleana ya arma la herramienta; la ventana solo necesita sus triángulos.
             op._guardar_herramienta_previa = True
-        estado, avisos = doc.previsualizar(op, indice, en_vivo=True)
+        estado, avisos = doc.previsualizar(op, indice, en_vivo=True, aproximada=True)
         ms_kernel = (time.perf_counter() - inicio) * 1000
         _ultima_previa = receta, operacion, indice, op, estado, avisos, ms_kernel
     fin_kernel = time.perf_counter()

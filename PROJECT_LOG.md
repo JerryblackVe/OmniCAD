@@ -1,5 +1,6 @@
 ## Registro
 
+- **2026-12-02 · SDK plugins.** Previa aproximada optativa (parche de ChatGPT); agregado: si falla, calcula la exacta. `test_sdk_previa_aproximada.py`, 46 archivos: 919 OK, 1 inestable (ren05 huérfanos, solo pasa), ruff y ventana OK. Falta el test Orgánico rc5 (sin .whl).
 - **2026-12-02 · SDK de plugins: actualizar y eliminar (parche de ChatGPT).** Corregí: volvía a faltar el aviso de reinicio y al actualizar quedaba tildada la versión nueva. ruff limpio; 49 grupos: 5 rojos que ya fallaban sin el parche (B-933); ventana mirada (evidencias/p219/gest_*). ponytail-review: Ship.
 
 - **2026-12-02 · SDK de plugins fase 6 (parche de ChatGPT).** Campos cara/arista/vértice e íconos PNG. Corregí su test (ids cortos). ruff limpio, tests sdk/cinta/atajos verdes, probado en la ventana (claro/oscuro). ponytail-review: Ship.

@@ -355,6 +355,7 @@ class Contexto:
         self.usados = set()       # nombres de parámetros que leyó la operación al ejecutarse
         self.valores = _Lecturas(valores_parametros, self.usados)
         self.avisos = []
+        self.previa_aproximada = False  # solo dibujo; jamás al aceptar ni reconstruir
         self.revisar_autointersecciones = False   # B-196/B-358: analizar la forma creada (no en la vista previa)
         self.revisiones = []      # REN-14: lo que la previa no analizó; Aceptar lo corre sobre su forma (None: no se reusa)
         self.partir = partir      # False en un paso de receta vieja: el corte no divide el cuerpo (`Documento._sin_partir`)
@@ -570,6 +571,7 @@ class Operacion:
     # False si el resultado depende de algo fuera del estado y de los parámetros (un archivo externo) o el paso cambia
     # el documento al calcularse: entonces la memoria por paso del documento nunca lo reusa (`Documento._de_memo`).
     MEMORIZABLE = True
+    PREVIA_APROXIMADA = False  # opt-in: ctx.previa_aproximada permite una forma solo visual
     REVISA_AUTOINTERSECCIONES = False
 
     def __init__(self, id, nombre=None, suprimida=False, **params):
