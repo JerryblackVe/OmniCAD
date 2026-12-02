@@ -79,3 +79,49 @@ def test_instalar_no_activa_y_conserva_seleccion(app_plugins, monkeypatch):
     QTest.mouseClick(dlg.botones.button(QDialogButtonBox.Ok), Qt.LeftButton)
     assert sdk.autorizados() == ("prueba",)
     dlg.close()
+
+
+def test_actualizar_y_eliminar_piden_confirmacion(app_plugins, monkeypatch):
+    editables = {"prueba"}
+    monkeypatch.setattr(sdk, "plugins_editables", lambda: set(editables))
+    monkeypatch.setattr(sdk, "plugins_instalados", lambda: dict.fromkeys(editables, 1))
+    llamados = []
+    monkeypatch.setattr(sdk, "actualizar_plugin", lambda n, r: llamados.append((n, r)))
+
+    def eliminar(nombre):
+        llamados.append(nombre)
+        editables.remove(nombre)
+
+    monkeypatch.setattr(sdk, "eliminar_plugin", eliminar)
+    dlg = DialogoPlugins()
+    dlg.show()
+    dlg.lista.setCurrentRow(0)
+    assert dlg.actualizar.isEnabled() and dlg.eliminar.isEnabled()
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: ("nueva.whl", ""))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.No)
+    QTest.mouseClick(dlg.actualizar, Qt.LeftButton)
+    QTest.mouseClick(dlg.eliminar, Qt.LeftButton)
+    assert llamados == []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.Yes)
+    dlg._items["prueba"].setCheckState(Qt.Checked)  # tilde sin aceptar: no pasa al código nuevo
+    QTest.mouseClick(dlg.actualizar, Qt.LeftButton)
+    assert llamados == [("prueba", "nueva.whl")]
+    dlg.lista.setCurrentRow(0)
+    assert dlg._items["prueba"].checkState() == Qt.Unchecked
+    QTest.mouseClick(dlg.eliminar, Qt.LeftButton)
+    assert llamados == [("prueba", "nueva.whl"), "prueba"]
+    assert dlg.lista.count() == 0
+    assert not dlg.actualizar.isEnabled() and not dlg.eliminar.isEnabled()
+    dlg.close()
+
+
+def test_no_edita_plugin_externo_o_activo(app_plugins, monkeypatch):
+    dlg = DialogoPlugins()
+    dlg.lista.setCurrentRow(0)
+    assert not dlg.actualizar.isEnabled() and not dlg.eliminar.isEnabled()
+    dlg.close()
+    monkeypatch.setenv("OMNICAD_PLUGINS", "prueba")
+    dlg = DialogoPlugins()
+    dlg.lista.setCurrentRow(0)
+    assert not dlg.actualizar.isEnabled() and not dlg.eliminar.isEnabled()
+    dlg.close()

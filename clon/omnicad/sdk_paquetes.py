@@ -70,8 +70,8 @@ def entradas_locales(carpeta, grupo, id_valido):
             _LOG.exception("No se pudo leer un paquete local")
 
 
-def instalar(ruta, carpeta, grupo, id_valido, instalados):
-    """Copia localmente sin activar, sobrescribir ni instalar dependencias."""
+def instalar(ruta, carpeta, grupo, id_valido, instalados, *, actualizar=None):
+    """Valida y copia; solo reemplaza al actualizar explícitamente el mismo ID."""
     ruta = Path(ruta)
     if not ruta.name.endswith("-py3-none-any.whl"):
         raise ValueError("Elegí un paquete Python .whl")
@@ -85,10 +85,18 @@ def instalar(ruta, carpeta, grupo, id_valido, instalados):
                 raise ValueError("Paquete demasiado grande")
             destino.write(datos)
         punto = inspeccionar(temporal, grupo, id_valido)
-        if punto.name in instalados():
-            raise ValueError("Ya existe un plugin con ese ID")
-        # Publicación atómica sin reemplazar un archivo de otra sesión.
-        os.link(temporal, carpeta / f"{punto.name}.whl")
+        destino = carpeta / f"{punto.name}.whl"
+        if actualizar is not None:
+            if punto.name != actualizar:
+                raise ValueError("El paquete es de otro plugin")
+            if punto.name not in instalados() or not destino.is_file():
+                raise ValueError("Plugin no disponible para actualizar")
+            os.replace(temporal, destino)
+        else:
+            if punto.name in instalados():
+                raise ValueError("Ya existe un plugin con ese ID")
+            # Publicación atómica sin reemplazar un archivo de otra sesión.
+            os.link(temporal, destino)
         return punto.name
     finally:
         if temporal is not None:

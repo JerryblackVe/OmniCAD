@@ -1,5 +1,7 @@
 ## Registro
 
+- **2026-12-02 · SDK de plugins: actualizar y eliminar (parche de ChatGPT).** Corregí: volvía a faltar el aviso de reinicio y al actualizar quedaba tildada la versión nueva. ruff limpio; 49 grupos: 5 rojos que ya fallaban sin el parche (B-933); ventana mirada (evidencias/p219/gest_*). ponytail-review: Ship.
+
 - **2026-12-02 · SDK de plugins fase 6 (parche de ChatGPT).** Campos cara/arista/vértice e íconos PNG. Corregí su test (ids cortos). ruff limpio, tests sdk/cinta/atajos verdes, probado en la ventana (claro/oscuro). ponytail-review: Ship.
 
 - **2026-12-02 · SDK de plugins fase 5 (parche de ChatGPT).** `plugin.comando`: tarjeta nativa y botón en UTILIDADES › COMPLEMENTOS para operaciones de plugin. ruff limpio, 234 tests verdes; probado en la ventana con un plugin de ejemplo (crear 30 mm, editar 20 mm, cinta; capturas en evidencias/p219/plug_*). ponytail-review no corrido (cupo).

@@ -109,15 +109,25 @@ definida como cadena vacía; con plugins activos la CLI puede listar su API.
 
 Archivo › Plugins › Instalar plugin: elegí una rueda local `.whl` de confianza y confirmá la copia.
 Luego marcá el plugin, aceptá y reiniciá la app, la CLI y el MCP. Instalar no autoriza el plugin;
-la copia permanece aunque canceles el diálogo. No se sustituye un ID instalado ni autorizado.
+la copia permanece aunque canceles el diálogo. Instalar no sustituye un ID instalado ni autorizado.
 Esta modalidad admite una rueda `py3-none-any`, con un único punto de entrada `omnicad.plugins`,
 un módulo o paquete raíz `omnicad_plugin_<id>` y sus metadatos `.dist-info`; no admite distribución
 de dependencias, archivos `.data` ni extensiones nativas. El paquete se conserva como ZIP en
 la carpeta de datos `plugins/`, sin pip, sin extracción y sin modificar el entorno Python.
 Debe poder importarse desde ZIP (usar recursos de paquete, no rutas físicas al módulo).
-La instalación y autorización son decisiones locales de confianza: no se exponen al MCP ni a la CLI.
+La instalación, actualización, eliminación y autorización son decisiones locales de confianza:
+no se exponen al MCP ni a la CLI.
 Las herramientas del plugin sí aparecen en ambos catálogos tras autorizar y reiniciar.
 Los paquetes instalados previamente en el entorno Python siguen siendo compatibles.
+
+**Actualizar o eliminar:** guardá tus diseños, cerrá las otras sesiones de OmniCAD, CLI y MCP,
+desmarcá el plugin, aceptá y reiniciá. Elegilo en Archivo › Plugins y pulsá Actualizar plugin o
+Eliminar plugin. Confirmá la acción: se aplica al archivo aunque luego canceles el diálogo.
+Actualizar valida el mismo ID antes de reemplazar la rueda; si falla, conserva la anterior.
+Solo se modifican ruedas locales desactivadas y no importadas; no paquetes del entorno Python.
+Tras actualizar, marcá el plugin y reiniciá para usarlo. Eliminar no borra diseños, pero los que
+lo necesitan no se podrán abrir hasta reinstalar una versión compatible. Las actualizaciones
+son locales y explícitas; elegí únicamente código de confianza compatible con tus recetas.
 
 ### Operaciones paramétricas de plugins (fase 4)
 

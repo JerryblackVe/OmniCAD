@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import sys
 from collections import Counter
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -37,6 +38,32 @@ def instalar_plugin(ruta):
     # Un permiso antiguo para un paquete ausente no debe activar otro recién instalado.
     return sdk_paquetes.instalar(ruta, carpeta_datos() / "plugins", GRUPO_ENTRADA, _id_valido,
                                  lambda: set(plugins_instalados()) | set(autorizados()))
+
+
+def plugins_editables():
+    """Solo ruedas locales, únicas, desactivadas y no importadas en este proceso."""
+    if "OMNICAD_PLUGINS" in os.environ:
+        return set()
+    entradas = [(p, ruta) for p, ruta in _entradas() if _id_valido(p.name)]
+    cantidades = Counter(p.name for p, _ in entradas)
+    activos = set(autorizados())
+    return {p.name for p, ruta in entradas if ruta is not None and cantidades[p.name] == 1
+            and p.name not in activos and p.module.split(".", 1)[0] not in sys.modules}
+
+
+def actualizar_plugin(nombre, ruta):
+    """Reemplaza una rueda local desactivada sin importarla ni autorizarla."""
+    if nombre not in plugins_editables():
+        raise ValueError("Desactivá el plugin y reiniciá primero")
+    return sdk_paquetes.instalar(ruta, carpeta_datos() / "plugins", GRUPO_ENTRADA, _id_valido,
+                                 plugins_editables, actualizar=nombre)
+
+
+def eliminar_plugin(nombre):
+    """Elimina únicamente la rueda local desactivada que eligió la persona."""
+    if nombre not in plugins_editables():
+        raise ValueError("Desactivá el plugin y reiniciá primero")
+    (carpeta_datos() / "plugins" / f"{nombre}.whl").unlink()
 
 
 def plugins_instalados():

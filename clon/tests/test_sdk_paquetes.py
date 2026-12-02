@@ -122,3 +122,97 @@ def test_tope_archivo_y_contenido(entorno, monkeypatch):
     with pytest.raises(ValueError, match="grande"):
         sdk.instalar_plugin(origen)
     assert not list((entorno / "datos/plugins").iterdir())
+
+
+def test_actualiza_mismo_id_sin_importar(entorno):
+    origen = rueda(entorno)
+    sdk.instalar_plugin(origen)
+    destino = entorno / "datos/plugins/prueba.whl"
+    original = destino.read_bytes()
+    rueda(entorno, extra="omnicad_plugin_prueba/nuevo.py")
+    assert sdk.plugins_editables() == {"prueba"}
+    assert sdk.actualizar_plugin("prueba", origen) == "prueba"
+    assert destino.read_bytes() == origen.read_bytes() != original
+    assert sdk.autorizados() == ()
+    assert "omnicad_plugin_prueba" not in sys.modules
+    assert list(destino.parent.iterdir()) == [destino]
+
+
+def test_actualizacion_invalida_conserva_original(entorno):
+    origen = rueda(entorno)
+    sdk.instalar_plugin(origen)
+    destino = entorno / "datos/plugins/prueba.whl"
+    original = destino.read_bytes()
+    rueda(entorno, extra="../fuera.py")
+    with pytest.raises(ValueError):
+        sdk.actualizar_plugin("prueba", origen)
+    assert destino.read_bytes() == original
+    assert list(destino.parent.iterdir()) == [destino]
+
+
+def test_actualizacion_de_otro_id_conserva_original(entorno):
+    origen = rueda(entorno)
+    sdk.instalar_plugin(origen)
+    destino = entorno / "datos/plugins/prueba.whl"
+    original = destino.read_bytes()
+    otro = entorno / "omnicad_plugin_otro-1.0-py3-none-any.whl"
+    with ZipFile(origen) as entrada, ZipFile(otro, "w") as salida:
+        for nombre in entrada.namelist():
+            datos = entrada.read(nombre)
+            if nombre.endswith("entry_points.txt"):
+                datos = datos.replace(b"prueba", b"otro")
+            salida.writestr(nombre.replace("prueba", "otro"), datos)
+    with pytest.raises(ValueError, match="otro plugin"):
+        sdk.actualizar_plugin("prueba", otro)
+    assert destino.read_bytes() == original
+    assert sdk.plugins_instalados() == {"prueba": 1}
+
+
+def test_elimina_solo_local_desactivado(entorno):
+    origen = rueda(entorno)
+    sdk.instalar_plugin(origen)
+    sdk.eliminar_plugin("prueba")
+    assert sdk.plugins_instalados() == {}
+    assert sdk.autorizados() == ()
+    assert origen.is_file()
+    with pytest.raises(ValueError):
+        sdk.eliminar_plugin("../prueba")
+
+
+@pytest.mark.parametrize("bloqueo", ["autorizado", "importado", "variable", "duplicado", "externo"])
+def test_no_modifica_plugin_en_uso_o_externo(entorno, monkeypatch, bloqueo):
+    origen = rueda(entorno)
+    if bloqueo != "externo":
+        sdk.instalar_plugin(origen)
+    destino = entorno / "datos/plugins/prueba.whl"
+    if bloqueo == "autorizado":
+        sdk.guardar_autorizados(["prueba"])
+    elif bloqueo == "importado":
+        monkeypatch.setitem(sys.modules, "omnicad_plugin_prueba", SimpleNamespace())
+    elif bloqueo == "variable":
+        monkeypatch.setenv("OMNICAD_PLUGINS", "")
+    else:
+        monkeypatch.setattr(sdk, "entry_points", lambda **_: [SimpleNamespace(name="prueba")])
+    assert sdk.plugins_editables() == set()
+    with pytest.raises(ValueError):
+        sdk.actualizar_plugin("prueba", origen)
+    with pytest.raises(ValueError):
+        sdk.eliminar_plugin("prueba")
+    assert destino.is_file() == (bloqueo != "externo")
+
+
+def test_actualizacion_fallida_no_pierde_rueda(entorno, monkeypatch):
+    origen = rueda(entorno)
+    sdk.instalar_plugin(origen)
+    destino = entorno / "datos/plugins/prueba.whl"
+    original = destino.read_bytes()
+    rueda(entorno, extra="omnicad_plugin_prueba/nuevo.py")
+
+    def falla(*_):
+        raise PermissionError("archivo en uso")
+
+    monkeypatch.setattr(sdk_paquetes.os, "replace", falla)
+    with pytest.raises(PermissionError):
+        sdk.actualizar_plugin("prueba", origen)
+    assert destino.read_bytes() == original
+    assert list(destino.parent.iterdir()) == [destino]
