@@ -63,3 +63,41 @@ Las tres salen de un solo catálogo (`clon/omnicad/api/`): una herramienta se de
 - Las reglas y las recetas están en [AGENTS.md](../../AGENTS.md).
 - Verificar un cambio: `omnicad dev check` ([cli.md](cli.md#dev)), o `run_checks` en el MCP con `--dev`.
 - Este directorio se mantiene con el programa: `herramientas.md` se regenera con `omnicad tools --markdown --output docs/agentes/herramientas.md` y un test avisa si quedó viejo.
+
+## SDK de plugins (fase 1)
+
+El SDK experimental permite desarrollar herramientas Python sin editar OmniCAD por cada herramienta.
+Un paquete separado declara el punto de entrada en su `pyproject.toml`:
+
+```toml
+[project.entry-points."omnicad.plugins"]
+mediciones = "mi_plugin:plugin"
+```
+
+En `mi_plugin.py`:
+
+```python
+from omnicad.sdk import Plugin
+
+plugin = Plugin(version_api=1)
+
+@plugin.herramienta("doblar", "Duplica una longitud")
+def doblar(sesion, longitud: float):
+    """longitud: medida en milímetros."""
+    return {"longitud": 2 * longitud}
+```
+
+Instalá únicamente paquetes de confianza en el entorno de OmniCAD. Para activar el ejemplo,
+configurá `OMNICAD_PLUGINS=mediciones` antes de arrancar OmniCAD, la CLI o el servidor MCP.
+Podés separar varios IDs con comas; sin la variable no se descubre ni carga ningún plugin.
+Reiniciá para aplicar cambios. La herramienta se identifica como `plugin_mediciones__doblar`
+en el catálogo `avanzado`. El registro usa la API existente; `modifica=True` activa su transacción.
+Los nombres usan minúsculas ASCII, números y guion bajo, empiezan con letra y tienen hasta 24
+caracteres; no se admite el separador `__`. El ID del plugin tampoco puede terminar en `_`.
+La versión de API debe coincidir. Un fallo de registro no deja herramientas parcialmente registradas.
+
+**Límites:** los plugins son código Python de confianza con los permisos del proceso; no son una
+caja de seguridad. La reversión se limita al catálogo, no a efectos externos de un paquete.
+En modo MCP vivo, el mismo plugin debe estar activo en el servidor y en la aplicación.
+Esta fase no agrega operaciones propias de timeline, tarjetas, cinta ni gestor gráfico.
+Generá el catálogo de referencia sin plugins activos; con plugins activos la CLI puede listar su API.

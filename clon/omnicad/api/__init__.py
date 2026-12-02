@@ -13,12 +13,16 @@ Cómo se agrega una herramienta: ver `registro.py`. Convención de imágenes: `I
 import importlib
 import pkgutil
 
-from .registro import Expr, Imagen, catalogo, herramienta, llamar
+from ..sdk import _cargar_plugins
+from .registro import Expr, Imagen, _CATALOGO, catalogo, herramienta, llamar
 from .errores import ErrorAPI
 from .sesion import Sesion
 # Cada módulo `herramientas_*.py` registra sus herramientas al importarse: se cargan todos solos.
 for _modulo in pkgutil.iter_modules(__path__):
     if _modulo.name.startswith("herramientas_"):
         importlib.import_module(f"{__name__}.{_modulo.name}")
+
+# Solo complementos instalados y autorizados explícitamente.
+_cargar_plugins(herramienta, _CATALOGO)
 
 __all__ = ["Sesion", "herramienta", "catalogo", "llamar", "ErrorAPI", "Imagen", "Expr"]
