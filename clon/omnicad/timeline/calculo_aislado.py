@@ -5,12 +5,18 @@ El grafo conserva las formas y objetos compartidos entre pasos: no copia una for
 Solo se reconstruyen clases conocidas del modelo. No admite pickle, nombres de módulos ni código recibido.
 """
 import base64
+import contextlib
 import io
+import json
 import math
 import os
+import shutil
+import subprocess
+import tempfile
 import time
 import zlib
 from functools import partial
+from pathlib import Path
 
 import numpy as np
 
@@ -28,6 +34,11 @@ CARAS_MALLA_GRUESA = 64
 FORMAS_POR_TROZO = 8
 _ultima_previa = None     # REN-13: (receta, operación, índice, op, estado, avisos, ms del kernel) de la última previa
 _bases_por_mallar, _bases_malladas = [], []     # B-840: (forma de partida, deflexión, angular), ver `mallar_bases`
+# B-337: procesos que mallan en paralelo los cuerpos de un STEP grande (con 1 no hay nada que repartir). Tope 3 por
+# memoria: con 6 el pico del Extrusor subía 1 GB (PC de 13 GB) para ganar solo 1 s.
+AYUDANTES = min(3, (os.cpu_count() or 2) // 2)
+TOPE_AYUDANTE = 300     # segundos; pasado eso, el trabajador malla lo que falte
+_ayudantes = []         # [(proceso, carpeta)], ver `preparar_ayudantes`
 
 
 def _clases():
@@ -339,8 +350,10 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False):
         tiene = aislado.formas_enviadas or {}
         formas = {cid: c.forma for cid, c in doc.estado_final.cuerpos.items()
                   if id(c.forma) not in tiene and not es_malla(c.forma)}
-        _mallar_juntos(formas.values(), *mallar)
-        datos["mallas"] = {cid: _malla(f, *mallar) for cid, f in formas.items()}
+        datos["mallas"] = _mallas_repartidas(formas, mallar)
+        resto = {cid: f for cid, f in formas.items() if cid not in datos["mallas"]}
+        _mallar_juntos(resto.values(), *mallar)
+        datos["mallas"].update((cid, _malla(f, *mallar)) for cid, f in resto.items())
     try:
         calculo = _codificar(datos, estados[:iguales], perfiles_diferidos=perfiles_diferidos)
     except (TypeError, ValueError):
@@ -382,6 +395,86 @@ def _mallar_juntos(formas, deflexion, angular):
                 BRepMesh_IncrementalMesh(geo.compuesto(grupo), d, False, angular, True)
             except Exception:  # noqa: BLE001 — una vía rápida: `_malla` malla cada cuerpo por el camino de siempre
                 pass
+
+
+def preparar_ayudantes():
+    """B-337: arranca los procesos que mallan en paralelo. Cargan OCP (~1,6 s) mientras el trabajador traduce el STEP y
+    esperan la señal de `_mallas_repartidas`. Si uno no arranca, malla el trabajador como siempre."""
+    while AYUDANTES > 1 and len(_ayudantes) < AYUDANTES:
+        carpeta = Path(tempfile.mkdtemp(prefix="omnicad_mallas_"))
+        try:
+            hijo = subprocess.Popen(aislado._comando("mallar", carpeta), cwd=aislado._RAIZ, stdin=subprocess.PIPE,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    creationflags=aislado._SIN_VENTANA, env=aislado._entorno_hijo())
+        except OSError:
+            shutil.rmtree(carpeta, ignore_errors=True)
+            return
+        _ayudantes.append((hijo, carpeta))
+
+
+def soltar_ayudantes():
+    """Cierra los ayudantes que queden (sin la entrada estándar salen solos) y borra sus carpetas."""
+    while _ayudantes:
+        hijo, carpeta = _ayudantes.pop()
+        hijo.kill()
+        with contextlib.suppress(OSError):
+            hijo.stdin.close()
+        hijo.wait()
+        shutil.rmtree(carpeta, ignore_errors=True)
+
+
+def _mallas_repartidas(formas, mallar):
+    """{id: malla} de `formas` ({id: forma}) hecha por los ayudantes de `preparar_ayudantes`, repartidas por caras.
+    Las copias de una misma pieza van al mismo ayudante: comparten la malla. Falta lo de un ayudante que falló o
+    tardó más de TOPE_AYUDANTE: `_empaquetar` lo malla acá. Sin ayudantes preparados, {}."""
+    from OCP.TopAbs import TopAbs_FORWARD
+    from OCP.TopLoc import TopLoc_Location
+    hechas = {}
+    try:
+        if not _ayudantes or len(formas) < 2:
+            return hechas
+        piezas = {}
+        for cid, f in formas.items():
+            piezas.setdefault(hash(f.Located(TopLoc_Location()).Oriented(TopAbs_FORWARD)), []).append(cid)
+        grupos, carga = [[] for _ in _ayudantes], [0] * len(_ayudantes)
+        for peso, ids in sorted(((len(geo.caras(formas[ids[0]])) + 20, ids) for ids in piezas.values()), reverse=True):
+            k = carga.index(min(carga))
+            grupos[k] += ids
+            carga[k] += peso
+        for (hijo, carpeta), ids in zip(_ayudantes, grupos, strict=True):
+            brep = _brep_binario(geo.compuesto([formas[cid] for cid in ids])) if ids else ""
+            (carpeta / "args.json").write_text(json.dumps({"brep": brep, "mallar": list(mallar)}), encoding="utf-8")
+            with contextlib.suppress(OSError):      # un ayudante que ya cayó: lo suyo lo malla el trabajador
+                hijo.stdin.write(b"\n")
+                hijo.stdin.flush()
+        limite = time.monotonic() + TOPE_AYUDANTE
+        for (hijo, carpeta), ids in zip(_ayudantes, grupos, strict=True):
+            try:
+                if ids and hijo.wait(max(0.0, limite - time.monotonic())) == 0:
+                    with np.load(carpeta / "mallas.npz") as z:
+                        hechas.update((cid, (z[f"v{i}"], z[f"n{i}"], z[f"a{i}"])) for i, cid in enumerate(ids))
+            except Exception:  # noqa: BLE001 — una vía rápida: lo de este ayudante lo malla el trabajador
+                pass
+        return hechas
+    except Exception:  # noqa: BLE001 — lo mismo si no se pudo repartir: todo por el camino de siempre
+        return hechas
+    finally:
+        soltar_ayudantes()
+
+
+def ayudante_mallas(carpeta):
+    """En el proceso ayudante: espera la señal, malla los cuerpos de `args.json` como el trabajador y deja mallas.npz."""
+    next(aislado.pedidos_del_padre())
+    args = json.loads(aislado.reintentar((carpeta / "args.json").read_text, encoding="utf-8"))
+    if not args["brep"]:
+        return 0
+    formas, mallar = list(consultas.hijos_compuesto(_forma_binaria(args["brep"]))), tuple(args["mallar"])
+    _mallar_juntos(formas, *mallar)
+    arrays = {}
+    for i, forma in enumerate(formas):
+        arrays[f"v{i}"], arrays[f"n{i}"], arrays[f"a{i}"] = _malla(forma, *mallar)
+    np.savez(carpeta / "mallas.npz", **arrays)
+    return 0
 
 
 def _malla(forma, deflexion, angular, gruesa=False):

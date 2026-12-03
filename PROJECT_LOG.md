@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · B-337b.** Hasta 3 ayudantes mallan en paralelo al abrir un STEP grande. Windows, Extrusor 24,2 → 20,3 s, pico 2,0 → 2,4 GB. Meta ½ no: queda `Transfer`. `test_b337_mallas_repartidas.py`.
 - **2026-12-03 · P-240c UX de plugins.** Lista UX aplicada; `test_sdk*` 155 OK y ruff en Windows, capturas miradas. Falta novato (E11). Nuevas B-951/2/3, P-247.
 - **2026-12-03 · B-461 y P-78 cerrados.** Editar y crear rosca modelada no traban: VPS M10×30 0,50 s; en Windows la ventana muestra la barra. `test_b461_editar_rosca_ventana.py`. Meta M5 (<0,5 s): P-249.
 - **2026-12-03 · P-243.** Abrir un proyecto con un plugin sin activar dice cuál activar, ya no «dañada». `test_sdk_timeline.py`, ruff limpio en Windows.
@@ -533,6 +534,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-03] El `Transfer` de un STEP no se reparte desde Python: en OCP `Interface_InterfaceModel.Number` da 0, `TransientProcess.Bind` no ata y `EntityFromShapeResult` da None para las formas XCAF; `STEPControl_Reader.TransferOne(n)` sí anda en otro proceso. Repartir en procesos, no en hilos (OCP no suelta el GIL). · Evidencia: perfiles de B-337b en la VPS.
 - [2026-12-02] Una previa que no es la forma final no dona sus mallas al Aceptar; en la prueba de ventana medí el volumen DIBUJADO, no solo el del documento. · Evidencia: `test_aceptar_no_dibuja_la_malla_aproximada`; la captura mostraba la muesca de 4 mm con el documento en 8 mm.
 - [2026-12-02] En `parametrize` con datos grandes poner `ids=` cortos: pytest guarda el id en una variable de entorno y Windows corta en 32767. · Evidencia: `tests/test_sdk_comandos.py::test_icono_invalido_revierte_registro` no llegaba a correr.
 - [2026-11-30] En Git Bash de Windows, `sed -i` quita los CR: en archivos CRLF (temas.py, omnicad.iss) reescribe el archivo entero. Editá esos con Python en bytes. · Evidencia: P-215 temas.py 745/743 líneas cambiadas; omnicad.iss 89/80 tras `sed -i`.

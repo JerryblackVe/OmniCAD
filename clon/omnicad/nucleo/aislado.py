@@ -290,12 +290,19 @@ def _recalcular_documento(receta, sin_memoria=False, mallar=None):
     """`sin_memoria`: «Calcular todo» ejecuta de verdad cada paso, también los que el trabajador tiene en memoria."""
     from ..timeline.calculo_aislado import _empaquetar
 
-    with _motor.fijar_motor("opencascade"):
-        doc = _documento(receta)
-        if sin_memoria and formas_enviadas is not None:
-            doc.olvidar_memoria()
-            doc.recalcular(0)
-        return _empaquetar(doc, mallar=mallar)
+    from ..timeline import calculo_aislado
+    # B-337: abrir un STEP grande (nada enviado aún); mallan en paralelo mientras se traduce
+    if mallar is not None and not formas_enviadas and _textos_grandes(receta):
+        calculo_aislado.preparar_ayudantes()
+    try:
+        with _motor.fijar_motor("opencascade"):
+            doc = _documento(receta)
+            if sin_memoria and formas_enviadas is not None:
+                doc.olvidar_memoria()
+                doc.recalcular(0)
+            return _empaquetar(doc, mallar=mallar)
+    finally:
+        calculo_aislado.soltar_ayudantes()
 
 
 def _previa_visual(receta, operacion, indice, deflexion, angular, formas=False, gruesa=False):
@@ -633,6 +640,10 @@ def principal(argv):
     tarea, carpeta = argv[0], Path(argv[1])
     if tarea == "trabajador":
         return aislado._trabajar(carpeta)
+    if tarea == "mallar":          # B-337: carga OCP antes de la señal del trabajador
+        from ..timeline import calculo_aislado
+        with _motor.fijar_motor("opencascade"):
+            return calculo_aislado.ayudante_mallas(carpeta)
     next(pedidos_del_padre())     # B-397: vigila la tubería también durante una sola tarea
     args = json.loads(reintentar((carpeta / "args.json").read_text, encoding="utf-8"))
     if tarea in _TAREAS_JSON:
