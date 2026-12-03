@@ -358,16 +358,21 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False):
 def _mallar_juntos(formas, deflexion, angular):
     """B-337: OCC reparte en hilos solo las caras de UNA llamada; de a un cuerpo, los 257 del brazo se mallaban en serie
     (3,9 → 2,2 s). Malla juntos los de igual deflexión y `_malla` encuentra la malla hecha (la misma). Quedan para
-    `_malla`: los de 1 a 3 caras (un tubo de B-516 malla una copia partida) y los que comparten una cara con uno ya
-    puesto (dos hilos no escriben la misma). Si falla, `_malla` malla como antes."""
+    `_malla`: los de 1 a 3 caras con una B-spline (un tubo de B-516 malla una copia partida; P-227: los demás de pocas
+    caras, 118 del brazo, eran 2,7 s de malla en serie) y los que comparten una cara con uno ya puesto (dos hilos no
+    escriben la misma). Si falla, `_malla` malla como antes."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.GeomAbs import GeomAbs_BSplineSurface
     from OCP.TopAbs import TopAbs_FORWARD
     from OCP.TopLoc import TopLoc_Location
     from ..nucleo import render_cpu
     grupos, puestas, origen = {}, set(), TopLoc_Location()
     for forma in formas:
-        caras = {hash(c.Located(origen).Oriented(TopAbs_FORWARD)) for c in geo.caras(forma)}
-        if len(caras) > 3 and puestas.isdisjoint(caras):
+        lista = geo.caras(forma)
+        caras = {hash(c.Located(origen).Oriented(TopAbs_FORWARD)) for c in lista}
+        tubo = len(caras) <= 3 and any(BRepAdaptor_Surface(c).GetType() == GeomAbs_BSplineSurface for c in lista)
+        if not tubo and puestas.isdisjoint(caras):
             puestas |= caras
             d = render_cpu.deflexion_automatica(forma) if deflexion is None else deflexion
             grupos.setdefault(d, []).append(forma)

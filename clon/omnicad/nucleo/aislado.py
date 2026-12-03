@@ -243,11 +243,17 @@ def _prevuelo_abrir(ruta, mallar=None, sin_verificar=False):
     mostrarlos mientras se verifica; no queda como documento vivo (`proyecto.abrir_sin_verificar`)."""
     global documento_vivo
     from ..io_archivos import proyecto
-    from ..timeline.calculo_aislado import _codificar, _empaquetar, _malla
+    from .render_cpu import es_malla
+    from ..timeline.calculo_aislado import _codificar, _empaquetar, _malla, _mallar_juntos
 
     with _motor.fijar_motor("opencascade"):
         if sin_verificar:
             estado = proyecto.estado_guardado(ruta)
+            if mallar is not None:      # P-227: en hilos, como `_empaquetar`; si falla, `_malla` malla de a uno
+                try:
+                    _mallar_juntos([c.forma for c in estado.cuerpos.values() if not es_malla(c.forma)], *mallar)
+                except Exception:  # noqa: BLE001 — vía rápida (B-453): cae sola al camino de siempre
+                    pass
             mallas = {cid: _malla(c.forma, *mallar) for cid, c in estado.cuerpos.items()} if mallar is not None else {}
             return {"calculo": _codificar({"estado": estado, "mallas": mallas}, transporte=False)}
         doc = proyecto.abrir(ruta)
