@@ -530,7 +530,11 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
         if formas and op.TIPO == "extrusion" and op.p["operacion"] == "cortar":
             # La booleana ya arma la herramienta; la ventana solo necesita sus triángulos.
             op._guardar_herramienta_previa = True
-        estado, avisos = doc.previsualizar(op, indice, en_vivo=True, aproximada=True)
+        aislado.EN_PREVIA = True
+        try:
+            estado, avisos = doc.previsualizar(op, indice, en_vivo=True, aproximada=True)
+        finally:
+            aislado.EN_PREVIA, doc._previa = False, None     # B-644: Aceptar no reusa una forma solo para dibujar
         ms_kernel = (time.perf_counter() - inicio) * 1000
         _ultima_previa = receta, operacion, indice, op, estado, avisos, ms_kernel
     fin_kernel = time.perf_counter()

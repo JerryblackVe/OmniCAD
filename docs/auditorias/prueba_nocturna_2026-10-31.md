@@ -447,6 +447,7 @@ Prompt en `docs/arreglos_qwen.md` (B-210, B-211, B-214, B-216, B-217, B-209, H-9
 | B-548 en Windows (E11): Patrón rectangular, teclear Cantidad 4 y después clic en «Extensión total» (en el campo y en el rótulo) y teclear 380: tiene que quedar Cantidad 4 y Extensión 380. Captura si el 380 cae en Cantidad (en la VPS no se reprodujo). |
 | B-549 en Windows (E11): Extruir un perfil sobre una placa VISIBLE con Unir y con Cortar: no tiene que salir «No tocó ningún cuerpo» (en la VPS no se reprodujo); con la placa oculta tiene que decir que está oculta. |
 | H-91 en Fusion (E11): ¿una solevación cerrada admite condiciones de borde? ¿«Punto tangente» va con línea central? La ayuda (loft-reference) no lo dice; capturas para E2. |
+| B-644 en Windows (E11): exprimidor (`~/coordinador/casos/exprimidor_empalme_lento.brep`), Empalme de las 13 crestas con 1 mm y arrastrar el asa del radio hacia 10: cada paso con previa en menos de 1,5 s, el asa frena en el último radio sano con «Radio máx.», sin «Calculando…» eterno. Comparar con Fusion: ¿qué radio admite? |
 
 ## 7. Orden de la noche
 

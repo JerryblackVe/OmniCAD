@@ -393,6 +393,8 @@ def _autointersecciones_seguras(forma, limite, plazo, *, partir=False):
             return _autointersecciones(forma, limite)
         except Exception:  # noqa: BLE001 — vía rápida: si falla, el camino de siempre
             pass
+    if aislado.EN_PREVIA:       # B-644: igual que un tope agotado, pero sin esperarlo (5 s por paso del arrastre)
+        return None, [], False
     clave = hash(forma), partir
     previo = _AGOTADAS.get(clave)
     if previo is not None and time.monotonic() - previo[2] > VENCE_AGOTADA:

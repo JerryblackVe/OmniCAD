@@ -59,6 +59,9 @@ _TAREAS_MALLAN = {"prevuelo_parametros", "prevuelo_cambio", "prevuelo_abrir", "r
 TEXTO_GRANDE = 1 << 20      # P-225: un texto de un paso más largo (el STEP importado: 48 MB) viaja una sola vez al trabajador
 PACIENCIA_PREVIA = 10                 # segundos para una previa vieja antes de cerrar al trabajador (rehacer el documento cuesta más)
 EN_HIJO = False
+# B-644: calculando una vista previa visual en el trabajador. Lo que se dibuja no se acepta (Aceptar recalcula el paso
+# con todas sus revisiones), así que ahí no se abre otro proceso para contar cruces ni se pega lo que solo se ve igual.
+EN_PREVIA = False
 # En el trabajador: el documento al día y lo que el padre ya tiene (id(objeto) → (número, huella, objeto); huella → número),
 # que no se vuelve a mandar. `formas_enviadas` es None en un hijo de una sola tarea. Las mantiene `_codificar`.
 documento_vivo = None

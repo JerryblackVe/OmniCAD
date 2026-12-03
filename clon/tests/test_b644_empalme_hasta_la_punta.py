@@ -55,3 +55,51 @@ def test_b644_si_la_via_rapida_falla_queda_el_empalme_de_siempre(punta_agujeread
     resultado = sm.empalme(forma, [{"aristas": aristas, "radio": 2.0}])
     normal = _sin_via_rapida(monkeypatch, forma, aristas, 2.0)
     assert geo.es_valida(resultado) and geo.volumen(resultado) == pytest.approx(geo.volumen(normal), abs=1e-6)
+
+
+def test_b644_en_la_previa_la_punta_va_al_lado_sin_pegar(punta_agujereada, monkeypatch):
+    """La previa del trabajador no paga la unión (1,3-2 s por paso en el exprimidor): se ve igual; Aceptar la pega."""
+    forma, aristas = punta_agujereada
+    pegada = sm.empalme(forma, [{"aristas": aristas, "radio": 0.3}])
+    uniones = []
+    original = geo.booleano
+    monkeypatch.setattr(geo, "booleano", lambda o, h, op, *a: uniones.append(op) or original(o, h, op, *a))
+    monkeypatch.setattr(aislado, "EN_PREVIA", True)
+    previa = sm.empalme(forma, [{"aristas": aristas, "radio": 0.3}])
+    assert "unir" not in uniones and geo.solidos(previa)
+    assert sum(map(geo.volumen, geo.solidos(previa))) == pytest.approx(geo.volumen(pegada), abs=1e-3)
+
+
+def test_b644_crestas_vecinas_que_no_entran_dan_error_enseguida(punta_agujereada, monkeypatch):
+    """Dos aristas que bordean la misma cara de la punta: si el radio no entra junto a la bolita, la previa da el aviso sin
+    el empalme de siempre sobre la pieza entera (13 aristas del exprimidor con radio 2: más de 600 s); fuera de la previa,
+    el de siempre."""
+    forma, _ = punta_agujereada
+    crestas = [e for e in sm._aristas(forma) if not BRep_Tool.Degenerated_s(e) and sm._puntas(forma, [e])]
+    par = next([a, b] for a in crestas for b in crestas if a is not b and sm._par_vecino(forma, [a, b]) is not None)
+    sobre = []
+    original = sm.BRepFilletAPI_MakeFillet
+    monkeypatch.setattr(sm, "BRepFilletAPI_MakeFillet", lambda f: sobre.append(f) or original(f))
+    monkeypatch.setattr(aislado, "EN_PREVIA", True)
+    with pytest.raises(geo.ErrorGeometria, match="cerca de la punta"):
+        sm.empalme(forma, [{"aristas": par, "radio": 2.0}])
+    assert sobre and not any(f.IsSame(forma) for f in sobre)
+    monkeypatch.setattr(aislado, "EN_PREVIA", False)       # Aceptar: el empalme de siempre sí lo logra
+    assert geo.es_valida(sm.empalme(forma, [{"aristas": par, "radio": 2.0}]))
+
+
+def test_b644_la_previa_no_espera_la_revision_de_cruces_aparte(monkeypatch):
+    """En la previa del trabajador, la revisión que iría a otro proceso cuenta como tope agotado sin esperarlo (5 s por
+    paso); fuera de la previa, se corre como siempre."""
+    from omnicad.nucleo import revision
+    pedidas = []
+    monkeypatch.setattr(aislado, "correr", lambda *a, **k: pedidas.append(a[0]) or (0, [], True))
+    s = BRepOffsetAPI_ThruSections(True, False)
+    for a, z in ((20, 0), (10, 20)):
+        s.AddWire(BRepBuilderAPI_MakePolygon(gp_Pnt(-a, -a, z), gp_Pnt(a, -a, z), gp_Pnt(a, a, z), gp_Pnt(-a, a, z), True).Wire())
+    s.Build()
+    libre = geo.solidos(s.Shape())[0]
+    monkeypatch.setattr(aislado, "EN_PREVIA", True)
+    assert revision._autointersecciones_seguras(libre, 1, 5.0) == (None, [], False) and not pedidas
+    monkeypatch.setattr(aislado, "EN_PREVIA", False)
+    assert revision._autointersecciones_seguras(libre, 1, 5.0) == (0, [], True) and pedidas == ["autointersecciones"]

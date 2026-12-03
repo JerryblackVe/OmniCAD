@@ -684,10 +684,32 @@ def _puntas(forma, aristas):
     return puntas
 
 
+class _NoEntraEnLaPunta(geo.ErrorGeometria):
+    """B-644, solo en la vista previa: dos aristas elegidas bordean una cara que se cierra en la punta y el radio no entra
+    junto a la bolita. El empalme de siempre puede tardar más que la previa (13 aristas del exprimidor con radio 2: más de
+    600 s; la previa se corta a los 30 s), así que el aviso sale enseguida y el asa frena en el último radio sano."""
+
+
+def _par_vecino(forma, aristas):
+    """Índices (i, j) de las dos primeras aristas de la lista que bordean la misma cara, o None."""
+    vecinas = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    vistas = []
+    for j, e in enumerate(aristas):
+        for c in _padres(vecinas, e):
+            i = next((i for i, v in vistas if c.IsSame(v)), None)
+            if i is not None:
+                return i, j
+            vistas.append((j, c))
+    return None
+
+
 def _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas):
     """B-644: el empalme de OpenCascade que llega a una punta tarda minutos (una arista del exprimidor: 133 s). Se saca
     una bolita chica alrededor de cada punta, se empalma lo demás y se vuelve a pegar la punta tal cual: 0,4 s, y el
-    volumen difiere del empalme completo en 0,002 mm³. Si algo falla, quien llama sigue con el empalme de siempre."""
+    volumen difiere del empalme completo en 0,002 mm³. En la previa, si el radio no entra en lo demás, `_NoEntraEnLaPunta`;
+    si algo más falla, quien llama sigue con el empalme de siempre. En la vista previa del trabajador (`aislado.EN_PREVIA`) la
+    punta va al lado, sin pegar: se ve igual y pegarla costaba 1,3-2 s por paso del arrastre; Aceptar la pega."""
+    from . import aislado
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeSphere
     lo, hi = geo.caja_envolvente(forma)
     h = min(0.5, 0.005 * float(np.linalg.norm(np.subtract(hi, lo))))     # mm: lo que queda sin redondear junto a la punta
@@ -704,10 +726,33 @@ def _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas):
                 return nueva
         raise geo.ErrorGeometria("No se encontró la arista recortada.")
 
+    par = _par_vecino(forma, [e for g in grupos for e in g.get("aristas") or []])
     grupos = [dict(g, aristas=[reubicar(e) for e in g.get("aristas") or []]) for g in grupos]
-    if _puntas(resto, [e for g in grupos for e in g["aristas"]]):
+    recortadas = [e for g in grupos for e in g["aristas"]]
+    if _puntas(resto, recortadas):
         raise geo.ErrorGeometria("La bolita no separó la punta.")     # sin esto, `empalme` volvería a entrar acá
-    resultado = _validar(geo.booleano(empalme(resto, grupos, cadena_tangente=cadena_tangente), punta, "unir"), "Empalme")
+    radios = {float(g.get("radio", 0)) for g in grupos if g.get("tipo", "constante") == "constante"}
+    corta = par is not None and aislado.EN_PREVIA      # fuera de la previa, el empalme de siempre: puede lograrlo (pirámide: 3 s)
+    if corta and len(radios) == 1 == len(grupos):
+        # Si el par vecino no entra, las demás tampoco: 0,2 s en vez de 1,4-1,6 s con las 13 del exprimidor (radio 4 a 10)
+        prueba, r = BRepFilletAPI_MakeFillet(resto), radios.pop()
+        for k in par:
+            prueba.Add(r, recortadas[k])
+        try:
+            prueba.Build()
+        except Exception:  # noqa: BLE001 — StdFail_NotDone
+            pass
+        if not prueba.IsDone():
+            raise _NoEntraEnLaPunta("⚠ Sin vista previa con este radio cerca de la punta: achicalo")
+    try:
+        empalmado = empalme(resto, grupos, cadena_tangente=cadena_tangente)
+    except geo.ErrorGeometria as e:
+        if corta:
+            raise _NoEntraEnLaPunta("⚠ Sin vista previa con este radio cerca de la punta: achicalo") from e
+        raise
+    if aislado.EN_PREVIA:
+        return geo.compuesto([empalmado, punta])
+    resultado = _validar(geo.booleano(empalmado, punta, "unir"), "Empalme")
     if len(geo.solidos(resultado)) != len(geo.solidos(forma)):
         raise geo.ErrorGeometria("La punta no quedó pegada.")
     return resultado
@@ -759,7 +804,9 @@ def empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=N
     if puntas:
         try:
             return _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas)
-        except Exception:  # noqa: BLE001 — vía rápida (B-644): ante cualquier falla, el empalme de siempre
+        except _NoEntraEnLaPunta:
+            raise
+        except Exception:  # noqa: BLE001 — vía rápida (B-644): ante cualquier otra falla, el empalme de siempre
             pass
     mf = BRepFilletAPI_MakeFillet(forma)
     vecinas, cajas, empalmadas = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE), {}, []
