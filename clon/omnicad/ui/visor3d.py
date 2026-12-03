@@ -1462,14 +1462,18 @@ class Visor3D(QOpenGLWidget):
 
     def etiquetas_planos(self):
         """[(nombre, punto 3D)] de los planos visibles cuyo nombre va en el lienzo, en una esquina de su cuadro."""
+        return [(nombre, pl.a_3d(r[2], r[3])) for _ref, nombre, pl, r in self._planos_con_nombre()]
+
+    def _planos_con_nombre(self):
+        """[(ref, nombre, plano, rectángulo en uv)] de los de `etiquetas_planos`; el nombre va en la esquina (u1, v1)."""
         cfg, vis = self.config, self.config.visibilidad
         nombres = {i: n for i, n, _pl in cfg.planos_usuario}
         salida = []
-        for ref, pl, (_u0, _v0, u1, v1) in self.planos_elegibles():
+        for ref, pl, rect in self.planos_elegibles():
             origen = ref in ("XY", "XZ", "YZ")
             if (self.plano_visible(ref) and not self._plano_secundario(pl)
                     and vis.get("nombres_planos_origen" if origen else "nombres_planos_construccion")):
-                salida.append((ref if origen else nombres[ref], pl.a_3d(u1, v1)))
+                salida.append((ref, ref if origen else nombres[ref], pl, rect))
         return salida
 
     def _plano_secundario(self, plano):
@@ -2164,6 +2168,20 @@ class Visor3D(QOpenGLWidget):
         # 5) caras, cuerpos y planos
         planos = []
         if "plano" in filtros:
+            # B-934: el nombre se pinta encima de las piezas: clicarlo elige su plano aunque esté entero adentro de una
+            fm = self._nombres_planos.fontMetrics()
+            # con dos nombres encimados gana el más cercano
+            for ref, nombre, pl, (u0, v0, u1, v1) in sorted(self._planos_con_nombre(),
+                                                           key=lambda f: float((f[2].a_3d(*f[3][2:]) - o) @ d)):
+                p = pl.a_3d(u1, v1)
+                s, ok = self._a_pantalla(p, mvp)
+                x, y = round(s[0][0]) + 4, round(s[0][1]) - 4               # donde lo escribe EtiquetasPlanos
+                if ok[0] and 0 <= q[0] - x <= fm.horizontalAdvance(nombre) and -fm.ascent() <= q[1] - y <= fm.descent():
+                    e = [pl.a_3d(u, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
+                    tris = np.array([e[0], e[1], e[2], e[0], e[2], e[3]])
+                    borde = np.array([e[0], e[1], e[1], e[2], e[2], e[3], e[3], e[0]])    # "lineas": se ve a través
+                    return _hit("plano", {"tipo": "plano", "id": ref}, [("tris", tris, None, 0.40), ("lineas", borde, None, 2)],
+                                float((p - o) @ d), p, plano=pl)
             todos = self.eligiendo_planos()
             # B-445: con una cara de cuerpo bajo el cursor gana la cara; el plano solo con su borde o su etiqueta
             cara_gana = cara_hit is not None and bool(filtros & {"cara", "cara_plana"}) and not a_traves and not todos   # B-762: al pedir plano, el plano gana
