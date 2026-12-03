@@ -1203,8 +1203,7 @@ def _soldar(m, tolerancia):
         vecinos = arbol.query_ball_point(muestra, tolerancia, return_length=True).mean() - 1
         # El segundo término deja soldar una sopa de triángulos enorme (pocos vecinos por vértice, muchos pares).
         if vecinos * len(v) / 2 > max(TOPE_PARES_SOLDAR, 20 * len(v)):
-            raise geo.ErrorGeometria(f"La distancia de {tolerancia:g} mm es demasiado grande para esta malla: "
-                                     "juntaría demasiados vértices. Usá una distancia menor.")
+            raise geo.ErrorGeometria("Distancia demasiado grande: usá una menor.")
         pares = arbol.query_pairs(tolerancia, output_type="ndarray")
         if len(pares):
             N = len(v)
