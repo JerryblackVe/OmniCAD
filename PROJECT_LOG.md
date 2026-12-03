@@ -1,5 +1,6 @@
 ## Registro
 
+- **2026-12-03 · B-337 (parcial).** Apertura más rápida: tope de 100 tramos por tubo, cuerpos mallados juntos y BREP binario. STEP 48 MB 24,0 → 14,9 s (VPS); reabrir el Brazo 14,4 → 11,3 s (Windows). `tests/test_b337_mallar_juntos.py`. Nuevas: P-225 a P-227.
 - **2026-12-03 · B-934.** Un plano de desfase entero dentro de una pieza se elige clicando su nombre en el lienzo (el contorno se ve a través); P-219 igual. `ui/visor3d.py`; `tests/test_b934_nombre_de_plano_clicable.py` (3) y b621 sin medida. Ruff limpio. Nuevas: B-935, B-936, P-224.
 - **2026-12-03 · B-914 (parcial).** La vista provisional al abrir sale de los cuerpos finales guardados, sin ejecutar pasos: Brazo en la PC 37,7 → 11,5 s (VPS 38,3 → 10,4); el definitivo tarda igual (92,9 s). Prueba: `tests/test_b914_cache_apertura.py`. Nuevas: P-221, P-222, P-223.
 - **2026-12-03 · P-220.** Texto repetido de la API recortado: margen de tokens 12→310 sin subir el tope; clics de B-621, B-623 y H-54 desde `planos_elegibles()`. VPS: 2460 OK en 72 archivos; Windows: los del ítem. Ruff limpio.

@@ -39,7 +39,7 @@ def cache_vacia():
 def _contar(monkeypatch):
     llamadas = []
     original = geo._indices_cara
-    monkeypatch.setattr(geo, "_indices_cara", lambda cara, tri, loc: llamadas.append(cara) or original(cara, tri, loc))
+    monkeypatch.setattr(geo, "_indices_cara", lambda cara, tri, loc, *resto: llamadas.append(cara) or original(cara, tri, loc, *resto))
     return llamadas
 
 

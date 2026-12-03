@@ -2089,7 +2089,9 @@ def _dividir_para_malla(forma):
             sup.D1((u0 + u1) / 2, (v0 + v1) / 2, gp_Pnt(), du, dv)
             # Longitud aproximada en el centro del dominio: no partir bobinas cortas que ya se mallan rápido.
             if dv.Magnitude() * (v1 - v0) > 128 * du.Magnitude() * (u1 - u0):
-                return _partir_caras_malla(forma, originales, max(50, 2 * (bs.NbVKnots() - 1)))
+                # B-337: partir cuesta más que lineal (990 tramos de la bobina de un STEP: 5,9 s; 100: 0,3 s) y más
+                # tramos no ahorran malla: los mismos ~1,3 M triángulos
+                return _partir_caras_malla(forma, originales, min(max(50, 2 * (bs.NbVKnots() - 1)), 100))
     except Exception:  # noqa: BLE001 — OCP expone sus excepciones por separado; vuelve al mallado normal
         return None
     return None
@@ -2332,16 +2334,20 @@ def _triangular_poligono(pts):
 
 
 def _nodos_mundo(tri, loc):
+    if loc.IsIdentity():     # B-337: una llamada a OCC por nodo y no cinco (la malla del visor siempre llega así)
+        nodo = tri.Node
+        return np.array([nodo(i).Coord() for i in range(1, tri.NbNodes() + 1)], float).reshape(-1, 3)
     trsf = loc.Transformation()
     return np.array([[p.X(), p.Y(), p.Z()] for p in
                      (tri.Node(i).Transformed(trsf) for i in range(1, tri.NbNodes() + 1))], float)
 
 
-def _indices_cara(cara, tri, loc):
-    """Índices Kx3 de los triángulos de la cara con su orientación, sin los que apuntan a un nodo sin llenar."""
+def _indices_cara(cara, tri, loc, nodos=None):
+    """Índices Kx3 de los triángulos de la cara con su orientación, sin los que apuntan a un nodo sin llenar.
+    `nodos`: los de `_nodos_mundo`, si ya están."""
     idx = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], int).reshape(-1, 3) - 1
     if len(np.unique(idx)) < tri.NbNodes():
-        idx = idx[_nodos_de_la_cara(cara, _nodos_mundo(tri, loc))[idx].all(axis=1)]
+        idx = idx[_nodos_de_la_cara(cara, _nodos_mundo(tri, loc) if nodos is None else nodos)[idx].all(axis=1)]
     if cara.Orientation() == TopAbs_REVERSED:
         idx = idx[:, [0, 2, 1]]
     return idx
@@ -2349,8 +2355,9 @@ def _indices_cara(cara, tri, loc):
 
 def _malla_cara(cara, tri, loc):
     """(triángulos Kx3x3 en coordenadas del mundo, índices Kx3): los índices se calculan una sola vez por cara (REN-06)."""
-    idx = _indices_cara(cara, tri, loc)
-    return _nodos_mundo(tri, loc)[idx], idx
+    nodos = _nodos_mundo(tri, loc)
+    idx = _indices_cara(cara, tri, loc, nodos)
+    return nodos[idx], idx
 def _triangulos_cara(cara, tri, loc):
     """Triángulos Kx3x3 en coordenadas del mundo, con el mismo orden y precisión de OCC."""
     return _malla_cara(cara, tri, loc)[0]

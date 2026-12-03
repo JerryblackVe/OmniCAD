@@ -5,6 +5,7 @@ El grafo conserva las formas y objetos compartidos entre pasos: no copia una for
 Solo se reconstruyen clases conocidas del modelo. No admite pickle, nombres de módulos ni código recibido.
 """
 import base64
+import io
 import math
 import os
 import time
@@ -141,7 +142,7 @@ def _codificar(raiz, conservar=(), transporte=True, perfiles_diferidos=False):
 
     inicio = guardar(raiz)
     grafo = {"version": 1, "raiz": inicio, "nodos": nodos,
-             "brep": [intercambio.brep_a_texto(geo.compuesto(formas[i:i + FORMAS_POR_TROZO]), 1)
+             "brep": [_brep_binario(geo.compuesto(formas[i:i + FORMAS_POR_TROZO]))
                       for i in range(0, len(formas), FORMAS_POR_TROZO)]}
     if mallas_perfiles:
         if fin_malla * 12 > _TOPE_BYTES:
@@ -159,6 +160,26 @@ def _codificar(raiz, conservar=(), transporte=True, perfiles_diferidos=False):
         aislado.marca_enviada = f"{os.getpid()}.{aislado.proxima_forma}"
         grafo.update(marca=aislado.marca_enviada, parcial=bool(enviadas), retiradas=sorted(retiradas))
     return grafo
+
+
+def _brep_binario(forma):
+    """B-337: el BREP de un envío en el formato binario de OCC (zlib + base64). Como texto tardaba 4 veces más en
+    escribirse (STEP de 284 cuerpos: 1,4 → 0,3 s) y 2 en leerse (0,55 → 0,24 s). Las dos puntas usan el mismo OCC y
+    nada lo guarda: las recetas y la caché siguen en texto (`intercambio.brep_a_texto`)."""
+    from OCP.BinTools import BinTools, BinTools_FormatVersion
+    memoria = io.BytesIO()
+    BinTools.Write_s(forma, memoria, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+    return base64.b64encode(zlib.compress(memoria.getvalue(), 1)).decode("ascii")
+
+
+def _forma_binaria(texto):
+    from OCP.BinTools import BinTools
+    from OCP.TopoDS import TopoDS_Shape
+    forma = TopoDS_Shape()
+    BinTools.Read_s(forma, io.BytesIO(zlib.decompress(base64.b64decode(texto, validate=True))))
+    if forma.IsNull():
+        raise ValueError("El BREP del cálculo está vacío.")
+    return forma
 
 
 def completar_huellas():
@@ -202,7 +223,7 @@ def _decodificar(grafo):
         raise ValueError("El resultado del cálculo tiene demasiados objetos.")
     formas = []
     for texto in grafo.get("brep") or ():
-        formas += [intercambio.convertir_forma(f) for f in consultas.hijos_compuesto(intercambio.forma_de_texto(texto))]
+        formas += [intercambio.convertir_forma(f) for f in consultas.hijos_compuesto(_forma_binaria(texto))]
         time.sleep(0)           # B-888: suelta el GIL entre trozos (cada lectura de OCC lo retiene); FL-22: sin espera fija, con 182 trozos 0,001 s sumaba 0,2–4 s
     vigentes = {}
 
@@ -316,8 +337,10 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False):
     if mallar is not None and previa is None:   # B-337: OCC no suelta el GIL; mallar un cuerpo de un STEP trababa 28 s
         from ..nucleo.render_cpu import es_malla
         tiene = aislado.formas_enviadas or {}
-        datos["mallas"] = {cid: _malla(c.forma, *mallar) for cid, c in doc.estado_final.cuerpos.items()
-                           if id(c.forma) not in tiene and not es_malla(c.forma)}
+        formas = {cid: c.forma for cid, c in doc.estado_final.cuerpos.items()
+                  if id(c.forma) not in tiene and not es_malla(c.forma)}
+        _mallar_juntos(formas.values(), *mallar)
+        datos["mallas"] = {cid: _malla(f, *mallar) for cid, f in formas.items()}
     try:
         calculo = _codificar(datos, estados[:iguales], perfiles_diferidos=perfiles_diferidos)
     except (TypeError, ValueError):
@@ -330,6 +353,30 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False):
     if aislado.formas_enviadas is not None:
         aislado.estados_enviados = list(estados)
     return salida
+
+
+def _mallar_juntos(formas, deflexion, angular):
+    """B-337: OCC reparte en hilos solo las caras de UNA llamada; de a un cuerpo, los 257 del brazo se mallaban en serie
+    (3,9 → 2,2 s). Malla juntos los de igual deflexión y `_malla` encuentra la malla hecha (la misma). Quedan para
+    `_malla`: los de 1 a 3 caras (un tubo de B-516 malla una copia partida) y los que comparten una cara con uno ya
+    puesto (dos hilos no escriben la misma). Si falla, `_malla` malla como antes."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.TopAbs import TopAbs_FORWARD
+    from OCP.TopLoc import TopLoc_Location
+    from ..nucleo import render_cpu
+    grupos, puestas, origen = {}, set(), TopLoc_Location()
+    for forma in formas:
+        caras = {hash(c.Located(origen).Oriented(TopAbs_FORWARD)) for c in geo.caras(forma)}
+        if len(caras) > 3 and puestas.isdisjoint(caras):
+            puestas |= caras
+            d = render_cpu.deflexion_automatica(forma) if deflexion is None else deflexion
+            grupos.setdefault(d, []).append(forma)
+    for d, grupo in grupos.items():
+        if len(grupo) > 1:
+            try:
+                BRepMesh_IncrementalMesh(geo.compuesto(grupo), d, False, angular, True)
+            except Exception:  # noqa: BLE001 — una vía rápida: `_malla` malla cada cuerpo por el camino de siempre
+                pass
 
 
 def _malla(forma, deflexion, angular, gruesa=False):
