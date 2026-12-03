@@ -454,6 +454,9 @@ def abrir(ruta, esperar=None, aparte=False):
             raise ErrorProyecto(f"El proyecto tiene una operación que esta OmniCAD ({VERSION}) no conoce "
                                 f"({e}): fue guardado con una versión más nueva aunque comparta el mismo "
                                 "número de versión.") from None
+        if str(e).startswith("Falta plugin"):     # P-243: el archivo está bien, falta activar el plugin
+            que = str(e).partition(": ")[2] or "que usa este proyecto"
+            raise ErrorProyecto(f"Falta activar el plugin {que}: Archivo › Plugins…, marcalo y reiniciá OmniCAD.") from None
         raise ErrorProyecto(f"La receta del proyecto está dañada o es incompatible: {e}") from None
     except (ErrorDocumento, ErrorExpresion, KeyError, TypeError, ValueError) as e:
         raise ErrorProyecto(f"La receta del proyecto está dañada o es incompatible: {e}") from None

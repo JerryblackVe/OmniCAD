@@ -165,7 +165,7 @@ Dentro de `ejecutar(self, estado, ctx)`:
 
 Desde un agente: `run_operation` (`type`, `params`) agrega el paso, `edit_feature` lo cambia y `describe_operation`
 muestra sus parámetros. Un archivo que usa un plugin que no está activo no se abre (para no perder pasos): avisa
-«Falta plugin: <ID>».
+«Falta activar el plugin <ID>: Archivo › Plugins…, marcalo y reiniciá OmniCAD».
 
 ## Tarjetas: el diálogo de la operación
 
@@ -295,7 +295,7 @@ eliminar son decisiones de la persona: no hay herramientas MCP ni CLI para eso, 
 | `declará antes la clase con @plugin.operacion` | `plugin.comando` va después de `@plugin.operacion` |
 | `El plugin necesita el SDK 1.1` | Actualizá OmniCAD o bajá `sdk_minimo` |
 | `Plugin vacío` | Declará al menos una herramienta, operación, panel o evento |
-| `Falta plugin: <ID>` (al abrir) | Activá ese plugin y reiniciá |
+| `Falta activar el plugin <ID>` (al abrir) | Activá ese plugin y reiniciá |
 
 ## Lista de control antes de compartirlo
 

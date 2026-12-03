@@ -105,7 +105,8 @@ from omnicad.io_archivos import proyecto
 try:
     proyecto.abrir(sys.argv[1])
 except proyecto.ErrorProyecto as e:
-    assert "Falta plugin" in str(e), str(e)
+    assert "Falta activar el plugin" in str(e) and "Archivo › Plugins" in str(e), str(e)   # P-243
+    assert "dañada" not in str(e), str(e)
 else:
     raise AssertionError("Abrió una receta sin el plugin autorizado")
 '''
