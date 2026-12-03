@@ -1345,13 +1345,60 @@ def _desfase_cuerpo(forma, distancia, union):
 
 
 def agrandar_con_holgura(forma, holgura):
-    """P-156: el cuerpo agrandado `holgura` mm por lado, con las aristas redondeadas (Combinar › Cortar con «Dejar
-    holgura»: el molde queda con juego parejo para la pieza impresa). B-609: con varios sólidos el kernel no desfasa
-    el conjunto: se desfasa cada sólido y se devuelven juntos."""
-    solidos = geo.solidos(forma)
-    if len(solidos) > 1:
-        return geo.compuesto([_desfase_cuerpo(s, float(holgura), GeomAbs_Arc) for s in solidos])
-    return _desfase_cuerpo(forma, float(holgura), GeomAbs_Arc)
+    """P-156: el cuerpo agrandado `holgura` mm por lado (Combinar › Cortar con «Dejar holgura»: el molde queda con juego
+    parejo para la pieza impresa). B-609: cada sólido por separado; un prisma recto, por su perfil (aristas de las tapas
+    vivas); el resto, con el desfase 3D del kernel (aristas redondeadas)."""
+    agrandados = [_prisma_agrandado(s, float(holgura)) or _desfase_cuerpo(s, float(holgura), GeomAbs_Arc)
+                  for s in geo.solidos(forma)]
+    return agrandados[0] if len(agrandados) == 1 else geo.compuesto(agrandados)
+
+
+def _prisma_agrandado(solido, holgura):
+    """B-609: un prisma recto (cilindro, caja, prisma de n lados, perno con plano) agrandado `holgura` por lado sin el
+    desfase 3D del cuerpo entero, que en Windows fallaba con un perno común: el perfil se desfasa en 2D con esquinas
+    redondeadas y se extruye con `holgura` de más de cada lado (las aristas de las tapas quedan vivas: ahí el juego es
+    algo mayor). None si no es un prisma recto o el atajo sale mal: entonces va el desfase 3D."""
+    try:
+        planas, ejes = [], []
+        for cara in geo.caras(solido):
+            sup = BRepAdaptor_Surface(cara)
+            if sup.GetType() == GeomAbs_Plane:
+                planas.append((cara, *map(np.asarray, _punto_normal(cara))))
+            elif sup.GetType() == GeomAbs_Cylinder:
+                eje = sup.Cylinder().Axis().Direction()
+                ejes.append(np.array([eje.X(), eje.Y(), eje.Z()]))
+            else:
+                return None
+        prismas = []
+        for base, p, normal in planas:
+            d = -normal       # de la tapa de abajo hacia la de arriba
+            tapas = [q for _, q, m in planas if abs(float(m @ d)) > 1 - 1e-9]
+            lados = (sum(abs(float(m @ d)) <= 1e-9 for _, _, m in planas)
+                     + sum(abs(float(e @ d)) > 1 - 1e-9 for e in ejes))
+            if len(tapas) == 2 and len(tapas) + lados == len(planas) + len(ejes):
+                prismas.append((max(float((q - p) @ d) for q in tapas), base, d))
+        if not prismas:
+            return None
+        alto, base, d = max(prismas, key=lambda x: x[0])     # el eje más largo: en un perno, el del agujero
+        area = geo.area(base)
+        if alto <= 0 or abs(area * alto - geo.volumen_exacto(solido)) > 1e-7 * area * alto:
+            return None
+        from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeOffset
+        from OCP.TopAbs import TopAbs_WIRE
+        mo = BRepOffsetAPI_MakeOffset(TopoDS.Face(base), GeomAbs_Arc)
+        mo.Perform(holgura)
+        alambres = list(geo._explorar(mo.Shape(), TopAbs_WIRE)) if mo.IsDone() else []
+        if len(alambres) != 1:
+            return None
+        perfil = geo.trasladar(BRepBuilderAPI_MakeFace(TopoDS.Wire(alambres[0]), True).Face(), tuple(-holgura * d))
+        resultado = BRepPrimAPI_MakePrism(perfil, gp_Vec(*((alto + 2 * holgura) * d))).Shape()
+        largo = geo.longitud(BRepTools.OuterWire_s(TopoDS.Face(base)))
+        tope = (area + largo * holgura + math.pi * holgura ** 2) * (alto + 2 * holgura)    # perfil convexo; cóncavo, menos
+        if geo.es_valida(resultado) and area * (alto + 2 * holgura) < geo.volumen_exacto(resultado) <= tope * (1 + 1e-7):
+            return resultado
+    except Exception:  # noqa: BLE001 — el atajo nunca muestra su error: va el desfase 3D
+        pass
+    return None
 
 
 def _desfase_una_vez(forma, distancia, union):

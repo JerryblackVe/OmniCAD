@@ -97,8 +97,8 @@ def test_p156_el_molde_deja_holgura_y_la_herramienta_no_cambia(prefs):
             print_clearance=holgura)
         vols[holgura] = {c["name"]: c["volume"] for c in _ok(s, "get_scene_info")["bodies"]}
     assert vols[0.2]["Pieza"] == pytest.approx(1000, rel=1e-6)
-    hueco = 27000 - vols[0.2]["Molde"]          # cubo agrandado 0,2 con aristas y esquinas redondeadas
-    assert hueco == pytest.approx(1000 + 6 * 100 * 0.2 + 12 * 10 * 3.14159 * 0.04 / 4 + 4 / 3 * 3.14159 * 0.008, rel=1e-3)
+    hueco = 27000 - vols[0.2]["Molde"]    # B-609: perfil agrandado 0,2 (esquinas redondeadas) y 0,2 más arriba y abajo
+    assert hueco == pytest.approx((100 + 40 * 0.2 + 3.14159265 * 0.04) * 10.4, rel=1e-6)
 
 
 def test_p156_usar_este_valor_guarda_la_holgura_del_agujero():
@@ -166,9 +166,74 @@ def test_b609_herramienta_de_varios_solidos_y_mensaje_de_un_renglon(prefs, monke
     def falla(*_):
         raise geo.ErrorGeometria("detalle del kernel")
     monkeypatch.setattr(sm, "_desfase_cuerpo", falla)
+    monkeypatch.setattr(sm, "_prisma_agrandado", lambda *_: None)
     s = api.Sesion()
     _ok(s, "set_preference", key="impresion/holgura_mm", value=0.15)
     _perno_en_cilindro(s)
     r = api.llamar(s, "boolean_operation", {"target": "Cuerpo1", "tools": ["Cuerpo2"], "operation": "cut",
                                             "keep_tools": True, "print_clearance": "general"})
     assert not r["ok"] and r["mensaje"].endswith(": ⚠ No pude dejar 0,15 mm de holgura en esta pieza"), r
+
+
+def _perno(s, forma):
+    """El cuerpo perno, coaxial con Cuerpo1; devuelve su id."""
+    if forma == "cilindro":
+        _ok(s, "create_cylinder", height=20, diameter=10, name="Cuerpo2")
+    elif forma == "caja":
+        _ok(s, "create_box", length=10, width=10, height=20, name="Cuerpo2")
+    elif forma == "prisma":
+        boceto = _ok(s, "create_sketch", plane="XY")["sketch"]["id"]
+        _ok(s, "create_polygon", sides=6, radius=5)
+        return _ok(s, "extrude", sketch=boceto, profile=0, distance=20, operation="new_body")["bodies_created"][0]["id"]
+    else:       # perno con plano (D): un cilindro ya cortado por un paso anterior
+        _ok(s, "create_cylinder", height=20, diameter=10, name="Cuerpo2")
+        _ok(s, "create_box", length=4, width=10, height=20, x=5, operation="cut", target="Cuerpo2")
+    return s.cuerpo("Cuerpo2").id
+
+
+@pytest.mark.parametrize("forma", ["cilindro", "caja", "prisma", "perno_d"])
+@pytest.mark.parametrize("otra, por_lado", [("printed", 0.075), ("metal", 0.15)])
+def test_b609_perno_caja_y_prisma_sin_el_desfase_3d(prefs, monkeypatch, forma, otra, por_lado):
+    """B-609: el desfase 3D del cuerpo entero (el que en Windows fallaba con un perno común) no hace falta en un prisma
+    recto: se agranda el perfil y se extruye. El juego medido entre el perno y el agujero es justo el de la casilla
+    (Metálica: 0,15 por lado; Impresa: la mitad, como dice su ayuda)."""
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import solidos_modificar as sm
+
+    def falla(*_):
+        raise geo.ErrorGeometria("el desfase 3D falló")
+    monkeypatch.setattr(sm, "_desfase_cuerpo", falla)
+    s = api.Sesion()
+    _ok(s, "set_preference", key="impresion/holgura_mm", value=0.15)
+    _ok(s, "create_cylinder", height=20, diameter=40, name="Cuerpo1")
+    perno = _perno(s, forma)
+    volumen_perno = geo.volumen(s.cuerpo(perno).forma)
+    _ok(s, "boolean_operation", target="Cuerpo1", tools=[perno], operation="cut", keep_tools=True,
+        print_clearance="general", other_part=otra)
+    cuerpos = {"Cuerpo1": s.cuerpo("Cuerpo1").forma, "Cuerpo2": s.cuerpo(perno).forma}
+    assert all(geo.es_valida(f) for f in cuerpos.values())
+    assert geo.volumen(cuerpos["Cuerpo2"]) == pytest.approx(volumen_perno, rel=1e-9)      # el perno no cambia
+    juego = BRepExtrema_DistShapeShape(cuerpos["Cuerpo1"], cuerpos["Cuerpo2"])
+    assert juego.IsDone() and juego.Value() == pytest.approx(por_lado, abs=1e-6)
+    seccion = (3.14159265358979 * 400 * 20 - geo.volumen(cuerpos["Cuerpo1"])) / 20      # hueco pasante de 20
+    area = volumen_perno / 20
+    if forma != "perno_d":      # perfil convexo: área + perímetro · h + π h² (esquinas redondeadas)
+        perimetro = {"cilindro": 3.14159265358979 * 10, "caja": 40, "prisma": 30}[forma]
+        assert seccion == pytest.approx(area + perimetro * por_lado + 3.14159265358979 * por_lado ** 2, rel=1e-6)
+
+
+def test_b609_si_el_atajo_del_prisma_falla_va_el_desfase_3d(prefs, monkeypatch):
+    """Si el perfil extruido sale mal, el corte cae solo al desfase 3D de antes (todas las aristas redondeadas)."""
+    from omnicad.nucleo import solidos_modificar as sm
+
+    def falla(*_):
+        raise RuntimeError("el kernel no pudo")
+    monkeypatch.setattr(sm, "BRepPrimAPI_MakePrism", falla)
+    s = api.Sesion()
+    _ok(s, "create_box", length=30, width=30, height=30, name="Molde")
+    _ok(s, "create_box", length=10, width=10, height=10, z=10, name="Pieza")
+    _ok(s, "boolean_operation", target="Molde", tools=["Pieza"], operation="cut", keep_tools=True, print_clearance=0.2)
+    hueco = 27000 - next(c["volume"] for c in _ok(s, "get_scene_info")["bodies"] if c["name"] == "Molde")
+    assert hueco == pytest.approx(1000 + 6 * 100 * 0.2 + 12 * 10 * 3.14159265 * 0.04 / 4 + 4 / 3 * 3.14159265 * 0.008,
+                                  rel=1e-6)
