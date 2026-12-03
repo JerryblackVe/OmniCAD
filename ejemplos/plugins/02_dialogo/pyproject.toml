@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-placa"
+version = "1.0.0"
+description = "Ejemplo con diálogo: una placa con agujeros en una tarjeta propia."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+placa = "omnicad_plugin_placa:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

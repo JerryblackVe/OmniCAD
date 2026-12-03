@@ -1,0 +1,315 @@
+# Cómo hacer plugins para OmniCAD
+
+Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
+SDK **1.1** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+
+## Qué puede hacer un plugin
+
+| Querés… | Usás | Se ve en |
+|---|---|---|
+| Una función que llama un agente o la terminal | `@plugin.herramienta` | MCP y CLI (`omnicad call`) |
+| Un paso nuevo del timeline, con parámetros y recálculo | `@plugin.operacion` | Timeline, receta `.omnicad`, MCP y CLI |
+| Una tarjeta con campos, selección en la vista y vista previa | `plugin.comando` | Cinta UTILIDADES › COMPLEMENTOS |
+| Un panel que muestra un texto calculado | `@plugin.panel` | Cinta, MCP y CLI |
+| Reaccionar cuando se guarda, se abre o cambia el diseño | `@plugin.evento` | — |
+| Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
+
+**Límites honestos:** un plugin es código Python con los permisos de OmniCAD (no hay caja de seguridad), no
+importa Qt, no dibuja asas en la vista ni arma widgets propios, y los paneles muestran texto. Los cambios se ven
+al reiniciar OmniCAD, la CLI y el servidor MCP.
+
+## Empezar en 5 minutos
+
+1. Copiá la carpeta [`ejemplos/plugins/01_simple`](../../ejemplos/plugins/01_simple) a una carpeta tuya.
+2. Elegí un **ID**: minúsculas, números y `_`, empieza con letra, hasta 24 caracteres, sin `__` y sin terminar en `_`
+   (por ejemplo `mis_medidas`). Renombrá el archivo a `omnicad_plugin_<ID>.py` y cambiá el ID en `pyproject.toml`.
+3. Armá el paquete (no hace falta pip ni internet):
+   ```bash
+   omnicad call pack_plugin folder=/ruta/a/mi_plugin
+   ```
+   Deja `dist/omnicad_plugin_<...>-py3-none-any.whl` dentro de la carpeta.
+4. En OmniCAD: **Archivo › Plugins › Instalar plugin…**, elegí el `.whl`, confirmá, marcá el plugin y **Aceptar**.
+5. Reiniciá OmniCAD. Comprobá que cargó:
+   ```bash
+   omnicad call list_plugins
+   ```
+   Si `loaded` es `false`, `error` dice por qué, en una línea.
+
+## Los tres ejemplos
+
+Los tres se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, instalar, activar y usar).
+
+| Carpeta | ID | Muestra |
+|---|---|---|
+| [`01_simple`](../../ejemplos/plugins/01_simple) | `medidas` | Herramienta, panel, preferencia y evento |
+| [`02_dialogo`](../../ejemplos/plugins/02_dialogo) | `placa` | Operación con tarjeta de 7 campos: longitudes, entero, lista y «Más opciones» |
+| [`03_parametrica`](../../ejemplos/plugins/03_parametrica) | `saliente` | Operación que elige una cara, depende de ella y sigue al modelo cuando cambia |
+
+## La carpeta de un plugin
+
+```text
+mi_plugin/
+├── pyproject.toml
+└── omnicad_plugin_mis_medidas.py      (o la carpeta omnicad_plugin_mis_medidas/ con __init__.py)
+```
+
+`pyproject.toml`:
+
+```toml
+[project]
+name = "omnicad-plugin-mis-medidas"
+version = "1.0.0"
+description = "Qué hace, en una línea."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+mis_medidas = "omnicad_plugin_mis_medidas:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+```
+
+Reglas del paquete: un solo plugin por paquete, el módulo raíz se llama `omnicad_plugin_<ID>`, Python puro
+(sin extensiones nativas ni dependencias que haya que instalar) y tiene que poder importarse desde un ZIP: para leer
+un archivo propio usá `importlib.resources.files(__package__).joinpath("icono.png").read_bytes()`, nunca una ruta
+física.
+
+## El objeto `plugin`
+
+```python
+from omnicad.sdk import Plugin
+
+plugin = Plugin(1, sdk_minimo="1.1", descripcion="Qué hace, en una línea.")
+```
+
+- `1` es la versión de la API. Si OmniCAD cambia algo de forma incompatible, sube a 2 y los plugins viejos no cargan,
+  con un error que lo dice.
+- `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`. Si la
+  OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1».
+- `descripcion`: se ve en Archivo › Plugins y en `list_plugins`.
+- La variable debe llamarse como dice el punto de entrada (`:plugin`).
+
+## Herramientas (MCP y CLI)
+
+```python
+@plugin.herramienta("volumen_total", "Suma el volumen de los cuerpos sólidos, en mm³.")
+def volumen_total(sesion, cuerpo: str = ""):
+    """cuerpo: id o nombre de un cuerpo; vacío = todos los sólidos."""
+    cuerpos = [sesion.cuerpo(cuerpo)] if cuerpo else list(sesion.doc.estado_final.cuerpos.values())
+    return {"volume_mm3": sum(geo.volumen(c.forma) for c in cuerpos)}
+```
+
+- El nombre final es `plugin_<ID>__<nombre>` (acá `plugin_medidas__volumen_total`), en el grupo `avanzado`.
+- El primer argumento es la sesión (`sesion.doc` es el documento; `sesion.cuerpo(ref)` y `sesion.paso(ref)`
+  buscan por id o nombre). Los demás llevan tipo (`str`, `int`, `float`, `bool`, `list[...]`, `dict`,
+  `Literal[...]`, `X | None`) y una línea `parametro: descripción` en el docstring.
+- Nombres de herramienta, parámetros y claves del resultado en inglés; textos en español.
+- `modifica=True` si cambia el documento: la llamada se vuelve un paso de deshacer y se revierte si falla.
+- Para fallar con un error claro: `from omnicad.api.errores import error` y
+  `raise error("INVALID_ARGUMENTS", "El cuerpo tiene que ser sólido.")`.
+- Uso: `omnicad call plugin_medidas__volumen_total --doc pieza.omnicad` o, desde un agente, la herramienta MCP del
+  mismo nombre.
+
+## Operaciones del timeline
+
+Una operación es un paso del timeline: se guarda en la receta, se recalcula cuando cambian los pasos anteriores o los
+parámetros, y entra en deshacer.
+
+```python
+from omnicad.nucleo import geometria as geo
+from omnicad.timeline.operaciones import ErrorOperacion, Operacion
+
+@plugin.operacion
+class Caja(Operacion):
+    """Caja cúbica. En Fusion: Crear › Caja."""
+    TIPO = "plugin_mis_medidas__caja_v1"
+    ETIQUETA, ICONO = "Caja", "C"
+    PARAMS = {"lado": "10 mm"}
+    EXPRESIONES = ("lado",)
+
+    def ejecutar(self, estado, ctx):
+        lado = ctx.evaluar(self.p["lado"])
+        if lado <= 0:
+            raise ErrorOperacion("El lado tiene que ser mayor que cero.")
+        estado.nuevo_cuerpo(self.id, geo.caja(lado, lado, lado))
+```
+
+| Atributo | Qué es |
+|---|---|
+| `TIPO` | `plugin_<ID>__<nombre>`. Es la clave en la receta: **no la cambies nunca**. Si cambia el significado, dejá la clase vieja y agregá `caja_v2` |
+| `ETIQUETA`, `ICONO` | Nombre del paso en el timeline y su letra |
+| `PARAMS` | Valores por defecto, que se puedan guardar en JSON |
+| `EXPRESIONES` | Claves de `PARAMS` que son expresiones (`"ancho / 2"`, `"10 mm"`, `"45 deg"`) |
+
+Dentro de `ejecutar(self, estado, ctx)`:
+
+- `ctx.evaluar(expr)` da milímetros (o grados con `ctx.evaluar(expr, ANGULO)`, de `omnicad.timeline.parametros`).
+  Así la operación sigue a los parámetros del usuario.
+- `estado.cuerpos` es `{id: Cuerpo}` (`.forma` es la forma de OpenCascade, `.nombre`, `.tipo`).
+- `estado.nuevo_cuerpo(self.id, forma)` crea un cuerpo. Para unir o cortar contra uno existente:
+  `aplicar_resultado(estado, ctx, self.id, forma, "unir" | "cortar" | "intersecar" | "nuevo", objetivo=id_cuerpo)`.
+- La geometría sale de `omnicad.nucleo.geometria` (`caja`, `cilindro`, `trasladar`, `cortar_varias`, `unir_todos`,
+  `volumen`, `centro_masa`, `es_valida`…).
+- Para fallar: `raise ErrorOperacion("mensaje claro en español")`. El paso queda en rojo con ese texto.
+
+**Reglas de oro** (si no, el modelo cambia solo al abrirlo otro día):
+
+1. Determinista: el mismo `self.p` y el mismo estado dan la misma forma. No leas preferencias, la hora ni archivos
+   dentro de `ejecutar`.
+2. No cambies `self.p` ni las formas que recibís: creá formas nuevas.
+3. Si usás algo de otro paso (una cara, un cuerpo, un boceto), declaralo en `dependencias()` (ver la sección
+   de selección).
+4. Las operaciones pesadas pueden dar una previa aproximada: `PREVIA_APROXIMADA = True` y, en `ejecutar`,
+   `getattr(ctx, "previa_aproximada", False)`. Al aceptar siempre se calcula la forma exacta.
+
+Desde un agente: `run_operation` (`type`, `params`) agrega el paso, `edit_feature` lo cambia y `describe_operation`
+muestra sus parámetros. Un archivo que usa un plugin que no está activo no se abre (para no perder pasos): avisa
+«Falta plugin: <ID>».
+
+## Tarjetas: el diálogo de la operación
+
+```python
+plugin.comando(Placa, [
+    ("ancho", "Ancho", "longitud"),
+    ("agujeros", "Cantidad de agujeros", "entero", {"minimo": 1, "maximo": 50}),
+    ("forma", "Forma", "opciones", {"opciones": {"redondo": "Redondo", "cuadrado": "Cuadrado"}}),
+    ("margen", "Margen", "longitud", {"ayuda": "Del borde al primer agujero."}),
+], icono="caja", ayuda="Crea una placa con una fila de agujeros.")
+```
+
+Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, extras)`. El valor por defecto en
+`PARAMS` tiene que coincidir con el tipo:
+
+| Tipo | Control | Valor por defecto en `PARAMS` | ¿En `EXPRESIONES`? |
+|---|---|---|---|
+| `longitud`, `angulo`, `escalar` | Campo con unidades | `"10 mm"`, `"30 deg"`, `"2"` | Sí |
+| `entero` | Número entero | `3` (extras `minimo` y `maximo`; por defecto 0 y 100000) | No |
+| `opciones` | Lista desplegable | Una de las claves de `opciones` (extra obligatorio: `{clave: texto}`) | No |
+| `casilla` | Casilla | `True` o `False` | No |
+| `texto` | Texto | `""` o un texto | No |
+| `cuerpo` | Elegir un cuerpo en la vista | `""` (se guarda el id) | No |
+| `cuerpos` | Elegir uno o más cuerpos | `[]` (lista de ids) | No |
+| `cara`, `arista`, `vertice` | Elegir una en la vista | `None` (se guarda la referencia) | No |
+| `caras`, `aristas`, `vertices` | Elegir una o más | `[]` (lista de referencias) | No |
+
+- Extra `ayuda`: el texto del tooltip del campo, para todos los tipos.
+- Hasta 15 campos. Los primeros **5** se ven y el resto va a «Más opciones» (protocolo de interfaz de OmniCAD):
+  poné primero las selecciones y lo imprescindible.
+- Los parámetros sin campo conservan su valor al editar el paso.
+- `icono`: el nombre de un ícono de OmniCAD (si no existe se usa `caja`) o los bytes de un PNG cuadrado de hasta
+  128 × 128 px y 64 KiB.
+- La tarjeta usa la vista previa, Aceptar/Cancelar, deshacer y la edición con doble clic del timeline de OmniCAD.
+  La clave del comando es el `TIPO`: se le puede poner atajo y sumarlo a la cinta personal.
+
+## Selección y referencias
+
+Lo que se elige en la vista se guarda como una **referencia persistente** (un dict con `tipo`, `cuerpo` y `firma`),
+que sigue a la cara aunque el modelo cambie. En la operación:
+
+```python
+from omnicad.timeline import entidades as ent
+
+def dependencias(self):
+    return super().dependencias() | ent.dependencias(self.p["cara"])
+
+def ejecutar(self, estado, ctx):
+    cara = ent.resolver(self.p["cara"], estado)   # .forma, .cuerpo, .plano (None si no es plana)
+```
+
+Con `caras`/`aristas`/`vertices` recorré la lista y sumá `ent.dependencias(ref)` de cada una. Un `cuerpo` es su id:
+`estado.cuerpos[self.p["cuerpo"]]`. Desde MCP/CLI se pasa el mismo dict en `run_operation`; una manera de obtenerlo
+es `refs.referencia(id_cuerpo, subforma, forma)` de `omnicad.nucleo.referencias` (lo usa el ejemplo 3 en su test).
+
+## Paneles
+
+```python
+@plugin.panel("resumen", "Resumen de cuerpos", icono="caja", ayuda="Lista los cuerpos y su volumen.")
+def resumen(sesion):
+    return "\n".join(c.nombre for c in sesion.doc.estado_final.cuerpos.values())
+```
+
+La función recibe la sesión y devuelve un texto (hasta 20 000 caracteres). En la ventana es un botón de
+UTILIDADES › COMPLEMENTOS que abre una tarjeta con ese texto; para los agentes es la herramienta
+`plugin_<ID>__resumen`, que devuelve `{"text": ...}`. Si la función falla, el panel muestra «No disponible: motivo».
+La función corre en la ventana al abrir el panel: tiene que ser rápida y no cambiar el documento (para cambiarlo,
+usá una herramienta con `modifica=True` o una operación).
+
+## Eventos
+
+```python
+@plugin.evento("documento_guardado")
+def al_guardar(doc, ruta):
+    ...
+```
+
+| Evento | Cuándo | Segundo argumento |
+|---|---|---|
+| `documento_abierto` | Al abrir un `.omnicad` (también uno que se deriva) | Ruta del archivo |
+| `documento_guardado` | Al guardar (el autoguardado no avisa) | Ruta final |
+| `paso_agregado` | Al agregar un paso al timeline | La operación |
+| `paso_editado` | Al cambiar un paso | La operación nueva |
+
+Los manejadores corren en el mismo hilo que la acción: tienen que ser rápidos. Si fallan, OmniCAD lo anota en el
+registro y sigue; nunca corta la acción. No cambies el documento desde un evento.
+
+## Preferencias
+
+```python
+plugin.preferencia("decimales", "Decimales", 2, ayuda="Cifras después de la coma.")
+
+valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defecto
+```
+
+- Tipos: `bool`, `int`, `float` o `str` (el del valor por defecto). Se guardan en `plugins_preferencias.json` de la
+  carpeta de datos de OmniCAD.
+- La persona las cambia en **Archivo › Plugins › (elegir el plugin) › Preferencias…**; un agente con
+  `get_plugin_settings` y `set_plugin_settings`.
+- Úsalas en herramientas, paneles y eventos, **no** en `ejecutar` de una operación (rompería el recálculo).
+
+## Probar mientras lo hacés
+
+- Más rápido que reinstalar: instalá tu carpeta en el entorno de OmniCAD con `pip install -e /ruta/a/mi_plugin`
+  y arrancá con la variable `OMNICAD_PLUGINS=<ID>` (varios, separados por comas). Con la variable puesta,
+  Archivo › Plugins queda de solo lectura.
+- `omnicad call list_plugins` dice qué cargó y, si no cargó, el motivo exacto (qué campo, qué tipo, qué versión).
+- `omnicad call check_plugin_package path=dist/<archivo>.whl` revisa el paquete sin ejecutar su código.
+- Un test con pytest: copiá el patrón de `clon/tests/test_sdk_ejemplos.py` (empaqueta, instala en una carpeta
+  temporal, activa y llama `run_operation`). Comprobá un número (volumen, caja envolvente) y `geo.es_valida`.
+
+## Actualizar, desactivar y eliminar
+
+Guardá tus diseños y cerrá las otras sesiones de OmniCAD, CLI y MCP. En Archivo › Plugins: desmarcá el plugin,
+Aceptar y reiniciá. Después elegilo y usá **Actualizar plugin…** (mismo ID) o **Eliminar plugin…**. Marcalo de nuevo
+y reiniciá. Los diseños que usan sus operaciones no se abren mientras falte el plugin. Instalar, activar, actualizar y
+eliminar son decisiones de la persona: no hay herramientas MCP ni CLI para eso, a propósito.
+
+## Errores frecuentes
+
+| Mensaje en `list_plugins` | Qué corregir |
+|---|---|
+| `El punto de entrada debe ser un objeto Plugin` | `pyproject.toml` apunta a otra variable: `<ID> = "omnicad_plugin_<ID>:plugin"` |
+| `TIPO '…' inválido o repetido` | El `TIPO` debe empezar con `plugin_<ID>__` y no repetirse |
+| `campo «x»: no está en PARAMS` | La clave del campo no existe en `PARAMS` |
+| `campo «x»: el tipo «…» no coincide…` | Mirá la tabla de tipos: valor por defecto y `EXPRESIONES` |
+| `declará antes la clase con @plugin.operacion` | `plugin.comando` va después de `@plugin.operacion` |
+| `El plugin necesita el SDK 1.1` | Actualizá OmniCAD o bajá `sdk_minimo` |
+| `Plugin vacío` | Declará al menos una herramienta, operación, panel o evento |
+| `Falta plugin: <ID>` (al abrir) | Activá ese plugin y reiniciá |
+
+## Lista de control antes de compartirlo
+
+- [ ] `pack_plugin` arma el `.whl` y `check_plugin_package` lo da por válido.
+- [ ] `list_plugins` muestra `loaded: true` y ningún `error`.
+- [ ] Cada operación da el mismo resultado al reabrir el archivo y al cambiar un parámetro.
+- [ ] Cada error dice qué hacer, en una línea y en español.
+- [ ] La tarjeta tiene como mucho 5 campos a la vista y una `ayuda` corta.
+- [ ] Un test con un resultado numérico.
+
+## Para una IA que hace un plugin
+
+Seguí esta guía en orden: copiá el ejemplo más parecido de `ejemplos/plugins/`, cambiá el ID en los tres lugares
+(`pyproject.toml`, nombre del módulo y prefijo de `TIPO`), escribí el código, armá el paquete con `pack_plugin` y
+pedile a la persona que lo instale y lo active en Archivo › Plugins (vos no podés). Después de reiniciar, verificá con
+`list_plugins` y probá cada herramienta u operación con un resultado numérico. No pongas `__` en los nombres, no
+importes Qt y no cambies un `TIPO` ya publicado.

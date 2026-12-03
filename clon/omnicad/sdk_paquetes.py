@@ -1,15 +1,18 @@
 """Paquetes Python de confianza: conserva la rueda ZIP, sin pip ni extracción."""
+import base64
 import configparser
+import hashlib
 import logging
 import os
 import re
 import sys
+import tomllib
 from email.parser import Parser
 from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 _LOG = logging.getLogger(__name__)
 TOPE_ARCHIVO = 16 * 1024 * 1024
@@ -115,3 +118,64 @@ def cargar(punto, ruta):
         return punto.load()
     finally:
         sys.path.remove(str(ruta))
+
+
+def empaquetar(carpeta, salida, grupo, id_valido):
+    """Arma la rueda `py3-none-any` de un proyecto con `pyproject.toml`, sin pip ni red, y la valida como al instalar."""
+    carpeta = Path(carpeta)
+    try:
+        with (carpeta / "pyproject.toml").open("rb") as archivo:
+            proyecto = tomllib.load(archivo).get("project")
+    except FileNotFoundError:
+        raise ValueError(f"Falta pyproject.toml en {carpeta}") from None
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"pyproject.toml inválido: {exc}") from None
+    if not isinstance(proyecto, dict):
+        raise ValueError("pyproject.toml: falta la tabla [project]")
+    nombre, version = proyecto.get("name"), proyecto.get("version")
+    if not isinstance(nombre, str) or not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?", nombre):
+        raise ValueError("pyproject.toml: falta [project] name (letras, números, «-», «_» o «.»)")
+    if not isinstance(version, str) or not re.fullmatch(r"\d+(\.\d+)*((a|b|rc)\d+)?", version):
+        raise ValueError("pyproject.toml: falta [project] version, como «1.0.0»")
+    entradas = proyecto.get("entry-points", {})
+    entradas = entradas.get(grupo, {}) if isinstance(entradas, dict) else None
+    if not isinstance(entradas, dict) or len(entradas) != 1:
+        raise ValueError(f'pyproject.toml: declará un solo plugin en [project.entry-points."{grupo}"]')
+    (id_plugin, valor), = entradas.items()
+    if not id_valido(id_plugin) or not isinstance(valor, str):
+        raise ValueError(f"ID de plugin inválido: {id_plugin!r}")
+    modulo = f"omnicad_plugin_{id_plugin}"
+    if (carpeta / modulo).is_dir():
+        archivos = [p for p in sorted((carpeta / modulo).rglob("*"))
+                    if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"]
+    elif (carpeta / f"{modulo}.py").is_file():
+        archivos = [carpeta / f"{modulo}.py"]
+    else:
+        raise ValueError(f"Falta {modulo}.py o la carpeta {modulo}/ junto a pyproject.toml")
+    distribucion = re.sub(r"[-_.]+", "_", nombre)
+    info = f"{distribucion}-{version}.dist-info"
+    resumen = " ".join(str(proyecto.get("description", "")).split())
+    miembros = {p.relative_to(carpeta).as_posix(): p.read_bytes() for p in archivos}
+    miembros[f"{info}/METADATA"] = (f"Metadata-Version: 2.1\nName: {nombre}\nVersion: {version}\n"
+                                    f"Summary: {resumen}\n").encode("utf-8")
+    miembros[f"{info}/WHEEL"] = b"Wheel-Version: 1.0\nGenerator: omnicad\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
+    miembros[f"{info}/entry_points.txt"] = f"[{grupo}]\n{id_plugin} = {valor}\n".encode("utf-8")
+    registro = [f"{n},sha256={base64.urlsafe_b64encode(hashlib.sha256(d).digest()).rstrip(b'=').decode()},{len(d)}"
+                for n, d in miembros.items()]
+    miembros[f"{info}/RECORD"] = ("\n".join([*registro, f"{info}/RECORD,,"]) + "\n").encode("utf-8")
+    salida = Path(salida)
+    salida.mkdir(parents=True, exist_ok=True)
+    destino = salida / f"{distribucion}-{version}-py3-none-any.whl"
+    temporal = None
+    try:
+        with NamedTemporaryFile(dir=salida, suffix=".whl", delete=False) as destino_temporal:
+            temporal = Path(destino_temporal.name)
+            with ZipFile(destino_temporal, "w", ZIP_DEFLATED) as zip_:
+                for nombre_miembro, datos in miembros.items():
+                    zip_.writestr(nombre_miembro, datos)
+        inspeccionar(temporal, grupo, id_valido)
+        os.replace(temporal, destino)
+    finally:
+        if temporal is not None:
+            temporal.unlink(missing_ok=True)
+    return destino

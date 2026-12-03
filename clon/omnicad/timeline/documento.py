@@ -26,7 +26,7 @@ import time
 import traceback
 import uuid
 from collections import Counter
-from .. import registro_uso
+from .. import registro_uso, sdk
 from ..registro_uso.ganchos import calculo as registrar_calculo
 
 from ..nucleo import consultas
@@ -522,6 +522,7 @@ class Documento:
         self.marcador += 1
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
+        sdk.emitir("paso_agregado", self, op)
         return self.resultados[i]
 
     def reemplazar(self, op_id, nueva, revisar_autointersecciones=True, aparte=False):
@@ -537,6 +538,7 @@ class Documento:
         self.parametros, self._contador_cotas = tabla, contador
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
+        sdk.emitir("paso_editado", self, nueva)
         return self.resultados[i]
 
     def pegar(self, receta, usa=()):

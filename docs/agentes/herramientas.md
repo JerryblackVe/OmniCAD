@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-443 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+448 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 16 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 21 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 8 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6457,6 +6457,11 @@ Cualquier operación, receta, código y guía.
 | [`execute_code`](#execute_code) | sí | Ejecuta código Python con api, sesion, doc y llamar(nombre, args) ya definidos. |
 | [`get_guide`](#get_guide) | no | Guía corta para agentes (ciclo de trabajo, unidades, cómo leer errores). |
 | [`search_help`](#search_help) | no | Busca en la ayuda LOCAL de OmniCAD (catálogo de herramientas, guía para agentes y documentación del repo si está) y devuelve fragmentos cortos con su fuente, para responder «¿cómo se hace…?» citando de dónde sale. |
+| [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, y sus herramientas, operaciones, paneles, eventos y preferencias; más la versión del SDK. |
+| [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo: clave, etiqueta, valor, valor por defecto, tipo y ayuda. |
+| [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo. |
+| [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete .whl de plugin sin importar su código: dice su ID y su punto de entrada, o por qué Archivo › Plugins lo rechazaría. |
+| [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
 | [`report_issue_url`](#report_issue_url) | no | Prepara un issue de GitHub con el texto elegido, la versión y el SO. Solo devuelve la URL: no abre el navegador, no envía datos ni lee el registro local. |
 | [`get_usage_settings`](#get_usage_settings) | no | Devuelve todas las opciones del registro LOCAL (valores actuales, rango y valor de fábrica) y su estado: espacio usado, sesiones, carpeta y si está pausado por poco disco. |
 | [`set_usage_logging`](#set_usage_logging) | no | Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes, modo detallado). |
@@ -6540,6 +6545,52 @@ Busca en la ayuda LOCAL de OmniCAD (catálogo de herramientas, guía para agente
   - `query` (texto; obligatorio): qué se busca, en pocas palabras (p. ej. "empalme", "agujero roscado", "fillet").
   - `limit` (entero; opcional, por defecto `5`): cuántos resultados como máximo, de 1 a 20.
 - CLI: `omnicad call search_help --doc pieza.omnicad query=…`
+
+### `list_plugins`
+
+Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, y sus herramientas, operaciones, paneles, eventos y preferencias; más la versión del SDK.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call list_plugins --doc pieza.omnicad`
+
+### `get_plugin_settings`
+
+Lee las preferencias de un plugin activo: clave, etiqueta, valor, valor por defecto, tipo y ayuda.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `plugin` (texto; obligatorio): ID del plugin (p. ej. 'mediciones'); list_plugins lo muestra.
+- CLI: `omnicad call get_plugin_settings --doc pieza.omnicad plugin=…`
+
+### `set_plugin_settings`
+
+Cambia preferencias de un plugin activo. Cada valor debe tener el tipo de su valor por defecto; se guardan para los próximos arranques.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `plugin` (texto; obligatorio): ID del plugin activo.
+  - `values` (objeto; obligatorio): {clave: valor}, p. ej. {"margen": 2.5, "avisar": true}.
+- CLI: `omnicad call set_plugin_settings --doc pieza.omnicad plugin=… values=…`
+
+### `check_plugin_package`
+
+Revisa un paquete .whl de plugin sin importar su código: dice su ID y su punto de entrada, o por qué Archivo › Plugins lo rechazaría.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): ruta del archivo .whl.
+- CLI: `omnicad call check_plugin_package --doc pieza.omnicad path=…`
+
+### `pack_plugin`
+
+Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `folder` (texto; obligatorio): carpeta del plugin, con pyproject.toml y el módulo omnicad_plugin_<id>.
+  - `output` (texto; opcional, por defecto `null`): carpeta donde dejar el .whl; por defecto, <folder>/dist.
+- CLI: `omnicad call pack_plugin --doc pieza.omnicad folder=…`
 
 ### `report_issue_url`
 

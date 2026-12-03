@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-saliente"
+version = "1.0.0"
+description = "Ejemplo paramétrico: un saliente cilíndrico sobre la cara que elijas, que sigue al modelo."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+saliente = "omnicad_plugin_saliente:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

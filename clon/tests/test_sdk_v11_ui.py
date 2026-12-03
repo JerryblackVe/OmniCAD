@@ -1,0 +1,134 @@
+"""SDK 1.1 en la interfaz: selección múltiple, panel de texto, motivo de carga y preferencias (P-240)."""
+from types import SimpleNamespace
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QCheckBox, QDialogButtonBox, QDoubleSpinBox, QLineEdit, QSpinBox
+
+from omnicad import sdk
+from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import referencias as refs
+from omnicad.timeline.documento import Documento
+from omnicad.timeline.operaciones import Operacion, OpPrimitiva, TIPOS_OPERACION
+from omnicad.ui.comando import ContextoComando, ErrorComando, Info, hit_desde_ref
+from omnicad.ui.comandos.plugins import crear_comando
+
+
+class _Marcas(Operacion):
+    TIPO = "plugin_prueba__marcas_v1"
+    ETIQUETA = "Marcas"
+    PARAMS = {"caras": [], "cuerpos": []}
+    EXPRESIONES = ()
+
+    def ejecutar(self, estado, ctx):
+        from omnicad.timeline import entidades as ent
+        for ref in self.p["caras"]:
+            ent.resolver(ref, estado)
+
+
+def test_seleccion_multiple_ida_y_vuelta(monkeypatch):
+    monkeypatch.setitem(TIPOS_OPERACION, _Marcas.TIPO, _Marcas)
+    doc = Documento()
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja"))
+    cid = next(iter(doc.estado_final.cuerpos))
+    forma = doc.estado_final.cuerpos[cid].forma
+    caras = [refs.referencia(cid, c, forma) for c in list(refs.subformas(forma, "cara"))[:2]]
+    comando = crear_comando(_Marcas.TIPO, (_Marcas, (("caras", "Caras", "caras"), ("cuerpos", "Cuerpos", "cuerpos")),
+                                           "caja", "Marcas."))()
+    ctx = ContextoComando(doc)
+    campos = comando.campos(ctx)
+    assert campos[0].filtros == {"cara"} and campos[0].maximo is None and campos[1].filtros == {"cuerpo"}
+    cuerpo = [{"ref": {"tipo": "cuerpo", "cuerpo": cid}}]
+    with pytest.raises(ErrorComando, match="una cara"):
+        comando.construir({"caras": [], "cuerpos": cuerpo}, ctx)
+    with pytest.raises(ErrorComando, match="cuerpo"):
+        comando.construir({"caras": [hit_desde_ref(caras[0], doc.estado_final)], "cuerpos": []}, ctx)
+    op = comando.construir({"caras": [hit_desde_ref(r, doc.estado_final) for r in caras], "cuerpos": cuerpo}, ctx)
+    assert op.p == {"caras": caras, "cuerpos": [cid]}
+    assert doc.agregar(op).estado == "ok"
+    valores = comando.desde_op(op, ContextoComando(doc, op=op))
+    assert [h["ref"] for h in valores["caras"]] == caras
+    assert [h["ref"]["cuerpo"] for h in valores["cuerpos"]] == [cid]
+
+
+def test_panel_muestra_texto_o_motivo():
+    panel = sdk._Panel("Resumen", lambda sesion: f"{len(sesion.doc.operaciones)} pasos")
+    comando = crear_comando("plugin_prueba__resumen", (panel, (), "caja", "Resumen."))()
+    ctx = ContextoComando(Documento())
+    (campo,) = comando.campos(ctx)
+    assert comando.SIN_OP and isinstance(campo, Info)
+    assert campo.funcion({}, ctx) == "0 pasos"
+    panel.funcion = lambda sesion: 1 / 0
+    assert campo.funcion({}, ctx) == "No disponible: division by zero"
+    assert geo.es_valida(geo.caja(1, 1, 1))     # el panel no tocó el núcleo
+
+
+@pytest.fixture
+def app_plugins(monkeypatch, tmp_path):
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [SimpleNamespace(name="prueba", load=lambda: None),
+                                                            SimpleNamespace(name="roto", load=lambda: None)])
+    monkeypatch.setattr(sdk, "CARGADOS", {})
+    monkeypatch.setattr(sdk, "ERRORES_CARGA", {"roto": "El plugin necesita el SDK 9.0; esta OmniCAD tiene el 1.1"})
+    plugin = sdk.Plugin(1, descripcion="Plugin de prueba.")
+    for i, (clave, defecto) in enumerate((("avisar", True), ("decimales", 2), ("margen", 1.5), ("prefijo", "P"),
+                                          ("tope", 10), ("color", "azul"))):
+        plugin.preferencia(clave, f"Opción {i + 1}", defecto, ayuda=f"Ayuda {clave}.")
+    plugin.id = "prueba"
+    sdk.CARGADOS["prueba"] = plugin
+    return app
+
+
+def test_gestor_muestra_motivo_y_abre_preferencias(app_plugins, monkeypatch, tmp_path):
+    from omnicad.ui import dialogo_plugins
+
+    dlg = dialogo_plugins.DialogoPlugins()
+    dlg.show()
+    textos = [dlg.lista.item(i).text() for i in range(dlg.lista.count())]
+    assert textos == ["prueba", "roto (no cargó)"]
+    assert dlg.lista.item(1).toolTip() == "No disponible: El plugin necesita el SDK 9.0; esta OmniCAD tiene el 1.1"
+    assert dlg.lista.item(0).toolTip() == "Plugin de prueba."
+    dlg.lista.setCurrentRow(1)
+    assert not dlg.preferencias.isEnabled() and dlg.preferencias.toolTip().startswith("No disponible:")
+    assert dlg.estado.text() == "No cargó: El plugin necesita el SDK 9.0; esta OmniCAD tiene el 1.1"
+    dlg.lista.setCurrentRow(0)
+    assert dlg.preferencias.isEnabled()
+    abiertos = []
+    monkeypatch.setattr(dialogo_plugins.DialogoPreferenciasPlugin, "exec", lambda self: abiertos.append(self.nombre))
+    QTest.mouseClick(dlg.preferencias, Qt.LeftButton)
+    assert abiertos == ["prueba"]
+    malo = tmp_path / "x-py3-none-any.whl"
+    malo.write_bytes(b"no es zip")
+    monkeypatch.setattr(dialogo_plugins.QFileDialog, "getOpenFileName", lambda *a, **k: (str(malo), ""))
+    monkeypatch.setattr(dialogo_plugins.QMessageBox, "question", lambda *a, **k: dialogo_plugins.QMessageBox.Yes)
+    QTest.mouseClick(dlg.instalar, Qt.LeftButton)
+    assert dlg.estado.text().startswith("No se pudo instalar: ")
+    dlg.close()
+
+
+def test_preferencias_cinco_a_la_vista_y_guardan(app_plugins):
+    from omnicad.ui.dialogo_plugins import DialogoPreferenciasPlugin
+
+    sdk.guardar_preferencias("prueba", {"color": "verde"})
+    dlg = DialogoPreferenciasPlugin("prueba")
+    dlg.show()
+    seccion = dlg.mas.parent()
+    assert seccion.resumen.isVisible() and seccion.resumen.text() == "Opción 6: verde"
+    controles = dlg.controles
+    assert [type(c) for c in controles.values()] == [QCheckBox, QSpinBox, QDoubleSpinBox, QLineEdit, QSpinBox,
+                                                    QLineEdit]
+    assert all(c.isVisible() for c in list(controles.values())[:5]) and not controles["color"].isVisible()
+    assert controles["margen"].toolTip() == "Ayuda margen."
+    QTest.mouseClick(dlg.mas, Qt.LeftButton)
+    assert controles["color"].isVisible()
+    controles["decimales"].setValue(4)
+    controles["avisar"].setChecked(False)
+    controles["color"].selectAll()
+    QTest.keyClicks(controles["color"], "rojo")
+    QTest.mouseClick(dlg.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok), Qt.LeftButton)
+    assert dlg.result() == dlg.DialogCode.Accepted
+    assert sdk.preferencias_de("prueba") == {"avisar": False, "decimales": 4, "margen": 1.5, "prefijo": "P",
+                                             "tope": 10, "color": "rojo"}

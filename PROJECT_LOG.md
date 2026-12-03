@@ -1,5 +1,6 @@
 ## Registro
 
+- **2026-12-03 · P-240 Parcial.** SDK de plugins 1.1: tarjetas de 15 campos, paneles, eventos, preferencias, 5 herramientas, guía y 3 ejemplos. `test_sdk_v11*`, `test_sdk_ejemplos`; 1498 OK y ruff en Windows. Nueva: P-243.
 - **2026-12-03 · P-239.** Malla de 100 MB, Windows: abrir 12,48 → 1,39 s, insertar 8,07 → 1,28 s (Rust `unir_vertices`: `maturin develop --release`). `test_p239_apertura_malla.py` 7 OK, ruff limpio. Nuevas: P-241, P-242.
 - **2026-12-03 · B-929 cerrado.** Marco del texto: la cota a medio poner sigue el giro, anda en grupos y por la API; con fórmulas, aviso. `test_b929_marco_texto.py`; 350 OK y ruff en Windows; captura a 100 y 150 % mirada.
 - **2026-12-03 · Resto de P-225 y P-230.** Filas P-237 y P-238; B-948 visto en Windows (captura `evidencias/integracion/parches/win/`); P-230 en ventana real (tema del sistema, novato) va a la lista nocturna #8. Arrastrar con un comando abierto queda igual que con el menú: sin fila.

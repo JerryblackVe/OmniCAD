@@ -41,6 +41,10 @@ PISTAS = {
     "MOTOR_INCOMPATIBLE": ["Recalculá el documento completo con el motor elegido."],
     "INVALID_ARGUMENTS": ["Revisá nombres y tipos de los argumentos contra el esquema de la herramienta."],
     "UNKNOWN_TOOL": ["catalogo() o la lista de herramientas del MCP dice qué nombres existen."],
+    "PLUGIN_NOT_LOADED": ["list_plugins dice qué plugins cargaron y por qué no cargó cada uno.",
+                          "Se activa en Archivo › Plugins (o con OMNICAD_PLUGINS) y se reinicia OmniCAD."],
+    "INVALID_PLUGIN_PACKAGE": ["La guía docs/plugins/README.md muestra la estructura de un plugin.",
+                               "pack_plugin arma el .whl desde la carpeta con pyproject.toml."],
     "FEATURE_DISABLED": ["Esa función hoy no anda y está apagada a propósito; el ID del bug abierto está en el mensaje "
                          "(docs/seguimiento/bugs.md). Vuelve cuando el bug se cierre.", "Probá otra herramienta que haga algo parecido."],
     "TOOL_NOT_AVAILABLE": ["Usá buscar_herramientas o elegí una herramienta habilitada para el asistente."],

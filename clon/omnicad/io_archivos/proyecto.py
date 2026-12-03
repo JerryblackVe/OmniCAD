@@ -34,7 +34,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from .. import NOMBRE_APP, VERSION, carpeta_datos
+from .. import NOMBRE_APP, VERSION, carpeta_datos, sdk
 from ..nucleo import geometria as geo
 from ..nucleo import intercambio
 from ..nucleo import motor
@@ -340,8 +340,11 @@ from ..registro_uso.ganchos import archivo as _registrar_archivo
 
 
 @_registrar_archivo("archivo_guardar")
-def guardar(doc, ruta, miniatura_png=None, incluir_cache=True):
-    return _escribir(*_preparar(doc, ruta), miniatura_png, doc if incluir_cache else None)
+def guardar(doc, ruta, miniatura_png=None, incluir_cache=True, avisar=True):
+    final = _escribir(*_preparar(doc, ruta), miniatura_png, doc if incluir_cache else None)
+    if avisar:   # el autoguardado no avisa a los plugins
+        sdk.emitir("documento_guardado", doc, str(final))
+    return final
 
 
 def _json_bytes(datos, **opciones):
@@ -458,6 +461,7 @@ def abrir(ruta, esperar=None, aparte=False):
     doc.ruta = str(ruta)
     if ruta_cache is not None and cache is None and calculo is None and not doc.modificado:
         _guardar_cache_local(ruta_cache, doc, texto_receta)
+    sdk.emitir("documento_abierto", doc, str(ruta))
     return doc
 
 
@@ -489,7 +493,7 @@ def autoguardar(doc, miniatura_png=None):
     """Guarda una copia de seguridad SIN marcar el documento como guardado."""
     esperar_autoguardado()
     destino = ruta_autoguardado(doc)
-    guardar(doc, destino, miniatura_png, incluir_cache=False)
+    guardar(doc, destino, miniatura_png, incluir_cache=False, avisar=False)
     return destino
 
 
