@@ -246,7 +246,7 @@ def recordar_en_experto(seccion, prefs, clave):
     ajustes = getattr(prefs, "q", None)
     if seccion is None or ajustes is None or ajustes.value("interfaz/modo") != "experto":
         return
-    llave = f"plugins/mas_opciones/{clave}"
+    llave = f"plugins/mas_opciones/{clave}"       # el nombre viene de P-240; hoy valen todas las tarjetas
     if ajustes.value(llave, False, type=bool):
         seccion.boton.setChecked(True)
     seccion.plegada.connect(lambda abierta: ajustes.setValue(llave, abierta))

@@ -328,6 +328,7 @@ def test_b770_anclar_al_final_quitar_y_persistir(ini):
         QTest.mouseClick(mas, Qt.LeftButton, Qt.NoModifier, mas.actionGeometry(mas.actions()[1]).center())
         QTest.qWait(30)
 
+    QSettings(ini, QSettings.IniFormat).setValue("interfaz/modo", "experto")      # parte de la cinta completa (P-247)
     v = _ventana(ini)
     # Un menú abierto debe alternar sobre la lista vigente, no la capturada al abrirlo.
     retenido = v._filtro_mas.construir_menu(v.acciones["caja"], grupo(v).menu())

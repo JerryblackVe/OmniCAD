@@ -31,7 +31,7 @@ from ..registro_uso.ganchos import aviso as registrar_aviso
 from ..registro_uso.ganchos import error as registrar_error
 from . import formato, preajustes_ui, temas
 from .campo_expresion import CampoExpresion
-from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, Seccion, armar_cabecera, describir_ref,
+from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, Seccion, armar_cabecera, describir_ref, recordar_en_experto,
                          describir_seleccion, fila_mensaje, poner_mensaje, texto_filtros)
 from .iconos import icono
 
@@ -1135,6 +1135,7 @@ class PanelComando(QFrame):
         primera = next((c for c in self.campos if isinstance(c, Seleccion) and self._a_la_vista(c)
                         and not self.valores.get(c.clave)), None)
         self._activar(primera)
+        recordar_en_experto(self.seccion, getattr(ctx.ventana, "prefs", None), comando.CLAVE)   # UX-16
         comando.preparar_panel(self)
         self._programar()
         self._registrar_uso("comando_abierto")

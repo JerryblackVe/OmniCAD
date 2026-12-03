@@ -220,7 +220,7 @@ class FiltroMas(QObject):
         grupo = self._grupo_cinta(accion, origen)
         if grupo is not None:
             seccion = grupo.property("seccion_cinta")
-            claves = v.cinta._personal.get(seccion, cp.SECCIONES.get(seccion, []))
+            claves = v.cinta.botones(seccion)
             en_barra = clave in claves
         else:
             en_barra = clave in leer_barra(v.prefs)
@@ -265,7 +265,7 @@ class FiltroMas(QObject):
         v = self.ventana
         if seccion not in cp.SECCIONES:
             return
-        claves = v.cinta._personal.get(seccion, cp.SECCIONES[seccion])
+        claves = v.cinta.botones(seccion)
         if clave not in claves and len(claves) >= cp.maximo(seccion):
             v.mensaje("La barra está llena")
             return

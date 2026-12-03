@@ -15,6 +15,30 @@ from .catalogo_cinta import SECCIONES
 MAXIMO = 8          # botones grandes por sección: con más, la cinta no entra en una pantalla de 1024 px
 
 
+# UX-16, modo simple: cada sección deja un botón grande (el de uso más común, el primero de fábrica) salvo estas; así una
+# pestaña lleva 12 como mucho. El resto sigue en el menú de cada grupo. shortcut: BOCETO conserva crear, modificar y
+# restricciones enteros (P-187, a la vista como en Fusion).
+SIMPLE = {
+    **{s: SECCIONES[s] for s in ("BOCETO/CREAR", "BOCETO/MODIFICAR", "BOCETO/RESTRICCIONES")},
+    "SÓLIDO/CREAR": ["extruir", "revolucion", "agujero", "boceto"],
+    "SÓLIDO/MODIFICAR": ["empalme_3d", "mover_copiar"],
+    "SUPERFICIE/CREAR": ["boceto", "sup_extruir", "sup_revolucion", "parche"],
+    "SUPERFICIE/MODIFICAR": ["recortar_sup", "coser"],
+    "MALLA/CREAR": ["insertar_malla", "malla_teselar"],
+    "MALLA/PREPARAR": ["reparar_malla", "limpiar_malla"],
+    "CHAPA/CREAR": ["boceto", "pestana", "pestana_contorno", "dobladillo"],
+    "CHAPA/MODIFICAR": ["plegar", "desplegar"],
+    "PLÁSTICO/CREAR": ["boceto", "saliente"],
+    "PLÁSTICO/MODIFICAR": ["vaciado", "empalme_3d"],
+}
+
+
+def de_modo(seccion, simple):
+    """Los botones grandes de fábrica de la sección en el modo de la interfaz (`interfaz/modo`)."""
+    base = SECCIONES.get(seccion, [])
+    return list(SIMPLE.get(seccion, base[:1]) if simple else base)
+
+
 def maximo(seccion):
     """Botones grandes que admite la sección: MAXIMO, o los de fábrica si son más (RESTRICCIONES del boceto, P-187)."""
     return max(MAXIMO, len(SECCIONES.get(seccion, ())))

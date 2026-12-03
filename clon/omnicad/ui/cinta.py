@@ -353,7 +353,7 @@ class Cinta(QWidget):
     aviso = Signal(str)
     """Barra de comandos con pestañas. `acciones`: dict clave → QAction de la ventana."""
 
-    def __init__(self, acciones, parent=None):
+    def __init__(self, acciones, parent=None, simple=False):
         super().__init__(parent)
         self.setObjectName("cinta")
         self.setAttribute(Qt.WA_StyledBackground, True)
@@ -396,6 +396,7 @@ class Cinta(QWidget):
         self.pila.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.pestanas = []
         self._personal = {}               # P-164: «PESTAÑA/GRUPO» → botones elegidos en Preferencias › Cinta
+        self.simple = simple              # UX-16: la cinta del modo simple muestra menos botones grandes
         self._paginas = [*PESTANAS, *CONTEXTUALES]       # (nombre, grupos) de cada página de la pila, en su orden
         for i, (nombre, grupos) in enumerate(PESTANAS):
             b = _Pestana(nombre)
@@ -446,19 +447,28 @@ class Cinta(QWidget):
                 items = [*items, *(_i(self.acciones[c].property("titulo"), c)
                                    for c in COMANDOS_VISUALES if c in self.acciones)]
             elegidos = self._personal.get(seccion)
+            if elegidos is None and self.simple and seccion in cp.SECCIONES:
+                elegidos = cp.de_modo(seccion, True)
             if elegidos is not None:
                 rapidos = [c for c in elegidos if c in self.acciones]
             salida.append((titulo, rapidos, items))
         return salida
 
-    def personalizar(self, personal):
+    def botones(self, seccion):
+        """Las claves que la sección muestra ahora: las elegidas por la persona o las de fábrica del modo."""
+        return list(self._personal.get(seccion, cp.de_modo(seccion, self.simple)))
+
+    def personalizar(self, personal, simple=None):
         """Pone los botones elegidos en Preferencias › Cinta ({«PESTAÑA/GRUPO»: [claves]}); rehace solo las pestañas que
         cambiaron."""
         antes, self._personal = self._personal, dict(personal)
+        cambio_modo = simple is not None and simple != self.simple
+        if cambio_modo:
+            self.simple = simple
         actual = self.pila.currentIndex()
         for i, (nombre, grupos) in enumerate(self._paginas):
             claves = {k for k in {**antes, **self._personal} if k.startswith(nombre + "/")}
-            if all(antes.get(k) == self._personal.get(k) for k in claves):
+            if not cambio_modo and all(antes.get(k) == self._personal.get(k) for k in claves):
                 continue
             viejo = self.pila.widget(i)
             self.pila.insertWidget(i, self._fila_grupos(self._efectivos(nombre, grupos), nombre))
@@ -502,7 +512,7 @@ class Cinta(QWidget):
         seccion = f"{pestana}/{titulo}"
         if seccion not in cp.SECCIONES or clave not in self.acciones:
             return
-        actual = list(self._personal.get(seccion, cp.SECCIONES[seccion]))
+        actual = self.botones(seccion)
         if clave in actual:
             self.aviso.emit("Ya está en la barra.")
         elif len(actual) >= cp.maximo(seccion):

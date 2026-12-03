@@ -38,6 +38,7 @@ DEFECTOS = {
     "geometria/motor": "opencascade",
     "general/tema": temas.DEFECTO,            # ui/temas.py: oscuro_moderno, claro_moderno, … o usuario:<archivo>
     # Apariencia (Preferencias › Apariencia): tipografía y colores de texto por encima del tema elegido
+    "interfaz/modo": "simple",                # UX-16: simple (menos botones en la cinta) o experto
     "interfaz/fuente": "Segoe UI",            # vacío no vale: siempre hay una fuente para la interfaz
     "interfaz/tamano_pct": 100,               # 80 a 150, de a 5: 100 es el 9pt de siempre
     "interfaz/perfil": "personalizado",       # normal, lectura_comoda o personalizado (ver PERFILES)
@@ -640,6 +641,8 @@ PAGINAS = [
     ("general", None, "General", "Preferencias que controlan el comportamiento general de la interfaz de usuario", [
         (None, "Idioma del usuario", "combo", [("es", "Español | Español")]),
         (None, "Orientación de modelado por defecto", "combo", [("z", "Z hacia arriba")]),
+        ("interfaz/modo", "Modo de la interfaz", "combo",
+         [("simple", "Simple: cinta con lo de uso común"), ("experto", "Experto: cinta completa")]),
         ("general/autoguardado_min", "Intervalo de copia de seguridad de recuperación automática (minutos)", "entero", (1, 60)),
         ("general/info_herramientas", "Mostrar información de herramientas", "check", None),
         ("navegador/no_desplegar_al_seleccionar", "Al seleccionar en el visor, no desplegar el navegador "

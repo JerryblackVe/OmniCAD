@@ -79,6 +79,8 @@ def test_la_cinta_toma_los_botones_elegidos_y_la_seccion_favoritas(qapp, tmp_pat
     from omnicad.ui.preferencias import Preferencias
     from omnicad.ui.ventana import VentanaPrincipal
     v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.prefs["interfaz/modo"] = "experto"                   # parte de la cinta completa (P-247)
+    v.aplicar_preferencias()
     try:
         antes = _botones(v.cinta, "SÓLIDO")
         assert antes[:5] == ["extruir", "revolucion", "agujero", "patron_rectangular_3d", "boceto"]

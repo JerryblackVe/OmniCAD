@@ -31,6 +31,7 @@ _OPCIONES = {
     "general/info_herramientas": (True, [False, True]),
     "navegador/no_desplegar_al_seleccionar": (False, [False, True]),
     "general/autoguardado_min": (1, list(range(1, 61))),
+    "interfaz/modo": ("simple", ["simple", "experto"]),
     "interfaz/fuente": ("Segoe UI", []),
     "interfaz/tamano_pct": (100, list(range(80, 151, 5))),
     "interfaz/perfil": ("personalizado", ["personalizado", "normal", "lectura_comoda"]),
@@ -187,7 +188,7 @@ def reset_overlay_style(sesion):
              "ni entra en deshacer; los ajustes se usan cuando la aplicación los relee.", modifica=True, transaccion=False)
 def set_preference(sesion, key: str, value: str | int | float | bool):
     """
-    key: clave autorizada devuelta por get_preferences; permisos, motor, temas y rutas están prohibidos. Para «Tamaño de planos» usá graficos/tamano_planos con chico, normal o grande.
+    key: clave autorizada devuelta por get_preferences; permisos, motor, temas y rutas están prohibidos. Para «Tamaño de planos» usá graficos/tamano_planos con chico, normal o grande. «interfaz/modo» (simple o experto) es el modo de la interfaz: en simple la cinta muestra menos botones grandes y el resto queda en el menú de cada grupo.
     value: valor del tipo y de las opciones indicados por get_preferences. Las fuentes son texto libre («Segoe UI»; en «boceto/fuente_cotas» vacío = la de la interfaz) y los colores «#rrggbb» o vacío. En «interfaz/fondo_visor», vacío sigue al tema; en «interfaz/grilla_visor», vacío ajusta el contraste automáticamente.
     """
     _exigir_clave(key)

@@ -390,7 +390,7 @@ class VentanaPrincipal(QMainWindow):
         self.panel_datos = PanelDatos(self.prefs)
         self.panel_datos.abrir.connect(self._abrir_reciente)
         self.panel_datos.cerrar.connect(lambda: self.acciones["panel_datos"].trigger())   # trigger, no setChecked: solo trigger emite triggered (B-289)
-        self.cinta = Cinta(self.acciones)
+        self.cinta = Cinta(self.acciones, simple=self.prefs["interfaz/modo"] != "experto")
         self.cinta.cambio_personal.connect(self._guardar_cinta)
         self.cinta.aviso.connect(self.mensaje)
         self._espacios = {}                 # espacio de trabajo → su ventana (DIBUJO, RENDERIZAR, ANIMACIÓN)
@@ -858,7 +858,7 @@ class VentanaPrincipal(QMainWindow):
         c.tamano_planos = p["graficos/tamano_planos"]
         self.aplicar_teclas()
         if getattr(self, "cinta", None) is not None:
-            self.cinta.personalizar(cinta_personal.leer(p["cinta/personal"]))
+            self.cinta.personalizar(cinta_personal.leer(p["cinta/personal"]), simple=p["interfaz/modo"] != "experto")
             self._instalar_filtros_cinta()
         self.refrescar_barra_fijados()
         if self.asistente is not None:
