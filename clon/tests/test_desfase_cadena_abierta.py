@@ -85,6 +85,7 @@ def test_si_la_banda_falla_cae_al_camino_normal_sobre_un_cuerpo_ya_desfasado(mon
     norte = max(geo.caras(modificada), key=lambda c: geo.centro_masa(c, True)[1])
     esperado = sm.desfasar_caras(modificada, [este, norte], 0.5)
     monkeypatch.setattr(sm, "_bandas_de_cadena_abierta", lambda *a, **kw: None)
+    monkeypatch.setattr(sm, "_banda_por_franjas", lambda *a, **kw: None)    # B-503: la otra vía de la banda
     resultado = sm.desfasar_caras(modificada, [este, norte], 0.5)
     assert geo.es_valida(resultado)
     assert geo.volumen_exacto(resultado) == pytest.approx(geo.volumen_exacto(esperado))

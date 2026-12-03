@@ -2158,6 +2158,54 @@ def _bandas_de_cadena_abierta(alambre, caras, dist, esquinas, *, aproximar):
         return None
 
 
+def _banda_por_franjas(alambre, caras, dist, eje):
+    """B-503: la banda de una cadena abierta cuando OCC recorta su desfase 2D (la «U» del pie de la «@» de Arial: al
+    crecer, las dos paredes se chocan). Es lo que queda a ≤ |dist| de alguna arista de la cadena, del lado pedido y
+    frente a ella (sin las puntas redondas de los extremos): la unión de las franjas de cada arista, partida por la
+    cadena, por el borde de cada franja y por la normal de cada extremo; cada celda se decide por un punto adentro.
+    None si algo no cierra."""
+    from OCP.BRepExtrema import BRepExtrema_IsVertex
+    from . import vectores
+
+    def frente(punto, i):
+        """(distancia a la arista i, ¿del lado de `dist` y frente a ella, no pasado un extremo?, normal)."""
+        d = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(punto).Vertex(), aristas[i])
+        d.Perform()
+        t = (BRep_Tool.Parameter_s(TopoDS.Vertex(d.SupportOnShape2(1)), aristas[i])
+             if d.SupportTypeShape2(1) == BRepExtrema_IsVertex else d.ParOnEdgeS2(1)[0])
+        n = np.asarray(_normal_en_arista(aristas[i], paredes[i], t), float)
+        c = d.PointOnShape2(1)
+        lado = (min(c.Distance(p) for p in puntas) > 1e-6
+                and float((np.asarray(punto.Coord()) - np.asarray(c.Coord())) @ n) * dist > 0)
+        return d.Value(), lado, n
+
+    try:
+        r = abs(dist)
+        aristas = [TopoDS.Edge(a) for a in geo._explorar(alambre, TopAbs_EDGE)]
+        paredes = [next(c for c in caras if _contiene(_unicos(c, TopAbs_EDGE), a)) for a in aristas]
+        puntas = _extremos_cadena(alambre)
+        plano = BRepBuilderAPI_MakeFace(gp_Pln(puntas[0], gp_Dir(*map(float, eje)))).Face()
+        franjas = vectores._franjas(plano, r, aristas)
+        region = vectores.booleana_caras(franjas, [], "union")
+        a, b = geo.caja_envolvente(region)
+        largo = 2 * float(np.linalg.norm(np.subtract(b, a))) + 4 * r    # la normal cruza toda la región
+        cortes = []
+        for p in puntas:
+            n = min((frente(p, i) for i in range(len(aristas))), key=lambda m: m[0])[2]
+            extremos = (np.asarray(p.Coord()) + s * largo * n for s in (-1, 1))
+            cortes.append(BRepBuilderAPI_MakeEdge(*(gp_Pnt(*e) for e in extremos)).Edge())
+        bordes = [e for f in franjas for e in geo._explorar(f, TopAbs_EDGE)]
+        banda = []
+        for celda in geo.caras(_partir(region, aristas + cortes + bordes)):
+            x = vectores._punto_adentro(celda)
+            if x is not None and any(d <= r + 1e-7 and lado for d, lado, _n in (frente(x, i) for i in range(len(aristas)))):
+                banda.append(celda)
+        banda = geo.caras(vectores.booleana_caras(banda, [], "union")) if banda else []
+        return banda if banda and all(map(geo.es_valida, banda)) else None
+    except Exception:  # noqa: BLE001 — una vía rápida: el camino de siempre decide
+        return None
+
+
 def _desfase_del_lazo(lazo, d, esquinas):
     """B-844: caras del desfase 2D de `lazo` (d > 0 = encierra más área). OpenCascade suma dos veces la posición de las
     aristas de un cuerpo (el contorno queda a otra altura) y desfasa al revés una cara que mira hacia -eje (un anillo
@@ -2265,10 +2313,12 @@ def _desfase_por_contorno(forma, caras, dist):
                 for esquinas, aproximar in intentos:
                     banda = _bandas_de_cadena_abierta(alambre.Wire(), grupo, dist, esquinas, aproximar=aproximar)
                     if banda is not None:
-                        bandas.setdefault(tuple(alturas), []).extend(banda)
                         break
                 else:
-                    return None
+                    banda = _banda_por_franjas(alambre.Wire(), grupo, dist, eje)
+                    if banda is None:
+                        return None
+                bandas.setdefault(tuple(alturas), []).extend(banda)
                 continue
             abierta_ya_nurbs = False       # la conversión de los lazos cerrados sigue siendo necesaria
             lazo = BRepBuilderAPI_MakeFace(alambre.Wire(), True).Face()
@@ -2295,7 +2345,7 @@ def _desfase_por_contorno(forma, caras, dist):
             banda = (vectores.booleana_caras(nuevas, [lazo], "resta") if d > 0
                      else vectores.booleana_caras([lazo], nuevas, "resta") if nuevas else lazo)
             bandas.setdefault(tuple(alturas), []).extend(geo.caras(banda))
-        resultado = forma
+        prismas = []
         for (z0, z1), caras_banda in bandas.items():
             region = vectores.booleana_caras(caras_banda, [], "union")
             # las caras de la región no se pisan: un solo prisma (geo.extruir las une y su control de volumen
@@ -2305,9 +2355,19 @@ def _desfase_por_contorno(forma, caras, dist):
                 prisma = BRepBuilderAPI_NurbsConvert(prisma, True).Shape()  # letras: sin esto la unión daba inválida
             if not geo.es_valida(prisma):    # el desfase 2D dejó un contorno que se cruza (la «@», el hueco de la «e»)
                 return None
-            booleana = geo.booleano if abierta_ya_nurbs else _booleana_pegada
-            resultado = booleana(resultado, prisma, "unir" if dist > 0 else "cortar")
-        return _validar(_unificar(resultado), "Desfase de caras")
+            prismas.append(prisma)
+        v0, cambio = geo.volumen_exacto(forma), 1e-3 * sum(geo.volumen_exacto(p) for p in prismas)
+        intentos = (geo.booleano,) if abierta_ya_nurbs else (_booleana_pegada, geo.booleano)
+        for booleana in intentos:
+            resultado = forma
+            for prisma in prismas:
+                resultado = booleana(resultado, prisma, "unir" if dist > 0 else "cortar")
+            unido = _unificar(resultado)
+            # Con letras la pegada pasa sin volúmenes que la revisen (B-107): la «@» +0,5 salía inválida y −0,5 no
+            # cortaba nada. Entonces decide la de siempre; si tampoco cambia nada, el camino de siempre.
+            if abs(geo.volumen_exacto(unido) - v0) > cambio and (geo.es_valida(unido) or booleana is intentos[-1]):
+                return _validar(unido, "Desfase de caras")
+        return None
     except Exception:  # noqa: BLE001 — un atajo: el camino de siempre decide
         return None
 

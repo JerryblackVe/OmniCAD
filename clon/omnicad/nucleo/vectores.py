@@ -134,12 +134,13 @@ def desfase_caras(caras, distancia, esquinas="redondas"):
     return salida
 
 
-def _franjas(cara, r):
+def _franjas(cara, r, aristas=None):
     """B-503: las franjas a ≤ r de cada arista de la región (su contorno desfasado, con puntas redondas). Restadas,
-    achican la región sin el desfase de OpenCascade, que falla cuando un trazo se parte (la cola de la «e», la «@»)."""
+    achican la región sin el desfase de OpenCascade, que falla cuando un trazo se parte (la cola de la «e», la «@»).
+    `aristas`: las de una cadena abierta sobre el plano de `cara`, en lugar de las de la región."""
     plano = BRepBuilderAPI_MakeFace(BRepAdaptor_Surface(TopoDS.Face(cara)).Plane()).Face()   # una recta sola no lo define
     franjas = []
-    for arista in geo._explorar(cara, TopAbs_EDGE):
+    for arista in geo._explorar(cara, TopAbs_EDGE) if aristas is None else aristas:
         if BRep_Tool.IsClosed_s(TopoDS.Edge(arista)):
             # shortcut: una curva cerrada se desfasa a un solo lado; si una letra o un SVG la trae, armar su anillo
             raise geo.ErrorGeometria(f"No se pudo hacer el desfase de {-r} mm.")
