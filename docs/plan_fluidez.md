@@ -2,7 +2,7 @@
 
 Fecha: 2026-11-13. Pedido de Gerardo: «tomá como prioridad mejorar el rendimiento, debe ir todo fluido».
 Armado en el chat de la PC (solo plan; ejecuta la VPS). Base: `vps/main` 71d6045b. Estado de cada paquete: filas FL-* de
-[mejoras.md](seguimiento/mejoras.md) (F6 es P-78; F7 es RS-X4; F9 › huérfanos es B-396). Registro de uso de origen:
+[mejoras.md](seguimiento/mejoras.md) (F6 es P-249, antes P-78; F7 es RS-X4; F9 › huérfanos es B-396). Registro de uso de origen:
 `evidencias/reportes_pc/2026-11-13_plan_fluidez/`.
 
 **Objetivo:** que la ventana nunca se congele y que cada cambio se vea al instante.

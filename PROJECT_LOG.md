@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · B-461 y P-78 cerrados.** Editar y crear rosca modelada no traban: VPS M10×30 0,50 s; en Windows la ventana muestra la barra. `test_b461_editar_rosca_ventana.py`. Meta M5 (<0,5 s): P-249.
 - **2026-12-03 · P-243.** Abrir un proyecto con un plugin sin activar dice cuál activar, ya no «dañada». `test_sdk_timeline.py`, ruff limpio en Windows.
 - **2026-12-03 · P-240 cerrado.** «Más opciones» de Preferencias alineado y tarjeta Placa probada como usuario; miradas en Windows. `test_sdk*` 122 OK, ruff limpio. UX sin revisar: atajo/cinta, modo simple, novato (lista nocturna).
 - **2026-12-03 · B-592 cerrado.** Reproducido: un oyente que falla en `agregar` dejaba el paso dos veces; al abrir uno repetido el marcador queda en su paso y el aviso lo dice. `test_b592_paso_repetido.py`; ruff y 64 OK en Windows. Nueva: B-950.
