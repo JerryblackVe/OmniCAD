@@ -39,16 +39,20 @@ def ventana(tmp_path):
 def test_b335_abrir_step_no_le_reenvia_la_receta_al_trabajador(tmp_path, monkeypatch, ventana):
     v, app = ventana
     monkeypatch.setattr(comando, "PREVIA_APARTE", True)
+    monkeypatch.setattr(aislado, "TRABAJADOR", True)
     ruta = _step_con_estructura(tmp_path / "conjunto.step")
-    recetas, original = [], aislado.precalentar
+    relleno = ("/* el texto pasa de TEXTO_GRANDE, como los 48 MB de Extrusor */\n" * (aislado.TEXTO_GRANDE // 60 + 1))
+    ruta.write_text(ruta.read_text().replace("DATA;", "DATA;\n" + relleno.rstrip(), 1))
+    envios, original = [], aislado._Trabajador.enviar
 
-    def precalentar_lento(receta=None, doc=None):
-        recetas.append(receta)
-        if receta is not None:
-            time.sleep(0.6)             # lo que tarda en Windows codificar y escribir los 48 MB del STEP de Extrusor
-        return original(receta, doc)
+    def enviar(self, tarea, datos):
+        original(self, tarea, datos)
+        envios.append((tarea, (self.carpeta / "args.json").stat().st_size))
 
-    monkeypatch.setattr(aislado, "precalentar", precalentar_lento)
+    monkeypatch.setattr(aislado._Trabajador, "enviar", enviar)
+    # P-225: el trabajador ya armó el STEP; escribirle la caché (Write_s retiene el GIL) no le sirve de nada
+    monkeypatch.setattr(aislado, "_cache_para_trabajador", lambda doc: pytest.fail("armó la caché de lo ya armado"))
+    aislado._trabajador_vivo().ahorro_cache = 99.0      # lo que dejó el documento anterior
     viejo, hueco, limite = v.doc, 0.0, time.perf_counter() + 60
     v.abrir_ruta(str(ruta), aparte=True)
     while v.doc is viejo and time.perf_counter() < limite:
@@ -58,7 +62,10 @@ def test_b335_abrir_step_no_le_reenvia_la_receta_al_trabajador(tmp_path, monkeyp
         time.sleep(0.002)
     assert v.doc is not viejo and {c.nombre for c in v.doc.estado_final.cuerpos.values()} == {"Placa", "Perno"}
     assert hueco * 1000 < UMBRALES["bloqueo_ui_ms"], f"la ventana quedó {hueco * 1000:.0f} ms sin responder"
-    assert recetas == [None]            # el trabajador sigue vivo (repuesto), pero no recibe lo que ya armó
+    armado, *despues = [(t, b) for t, b in envios if t in ("recalcular_documento", "calentar")]
+    assert armado[0] == "recalcular_documento" and armado[1] > aislado.TEXTO_GRANDE
+    assert despues and all(t == "calentar" and 50 * b < aislado.TEXTO_GRANDE for t, b in despues)   # sin el texto
+    assert aislado._trabajador.ahorro_cache is None     # nada del documento anterior
 
 
 def test_b335_la_caja_de_la_escena_sale_de_la_caja_de_cada_cuerpo():

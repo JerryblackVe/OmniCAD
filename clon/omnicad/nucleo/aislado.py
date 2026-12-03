@@ -56,12 +56,14 @@ TRABAJADOR = sys.platform != "win32" or os.environ.get("OMNICAD_PREVIA_EN_VENTAN
 # B-337: (deflexión, ángulo) del visor; la ventana lo fija y el hijo malla lo nuevo de un cálculo (OCC no suelta el GIL).
 MALLAR = None
 _TAREAS_MALLAN = {"prevuelo_parametros", "prevuelo_cambio", "prevuelo_abrir", "recalcular_documento"}
+TEXTO_GRANDE = 1 << 20      # P-225: un texto de un paso más largo (el STEP importado: 48 MB) viaja una sola vez al trabajador
 PACIENCIA_PREVIA = 10                 # segundos para una previa vieja antes de cerrar al trabajador (rehacer el documento cuesta más)
 EN_HIJO = False
 # En el trabajador: el documento al día y lo que el padre ya tiene (id(objeto) → (número, huella, objeto); huella → número),
 # que no se vuelve a mandar. `formas_enviadas` es None en un hijo de una sola tarea. Las mantiene `_codificar`.
 documento_vivo = None
 formas_enviadas = None
+textos_recibidos = {}       # P-225: los textos grandes de la última receta recibida (`_receta_completa`)
 huellas_enviadas = {}
 huellas_pendientes = []     # FL-22: id de formas enviadas sin huella todavía (`calculo_aislado.completar_huellas`)
 estados_enviados = []
@@ -432,6 +434,44 @@ def _fallo(e):
     return {"_fallo": _motivo(e), "_interno": not del_valor}
 
 
+class TextoFaltante(Exception):
+    """P-225: llegó una referencia a un texto que el trabajador no tiene; el padre repite el pedido con el texto."""
+
+
+def _textos_grandes(receta):
+    """P-225: {(paso, parámetro): texto} de los textos de más de TEXTO_GRANDE en los parámetros de los pasos de `receta`
+    (el contenido de un STEP o IGES importado)."""
+    return {(i, k): v for i, op in enumerate(receta.get("operaciones") or ()) if isinstance(op, dict)
+            for k, v in (op.get("params") or {}).items() if isinstance(v, str) and len(v) > TEXTO_GRANDE}
+
+
+def _receta_liviana(receta, textos, anteriores):
+    """P-225, en el padre: `receta` con cada texto grande (`textos`) que el trabajador ya recibió en la receta anterior
+    (`anteriores`) cambiado por {"__texto_de__": [paso, parámetro]} de esa receta. Codificar y escribir los 48 MB de un
+    STEP trababa la ventana ~0,3 s en cada previa. Se compara por identidad o contenido, nunca por un resumen."""
+    ops = None
+    for (i, k), texto in textos.items():
+        de = next((pos for pos, t in anteriores.items() if t is texto or t == texto), None)
+        if de is not None:
+            ops = ops or list(receta["operaciones"])
+            ops[i] = dict(ops[i], params=dict(ops[i]["params"], **{k: {"__texto_de__": list(de)}}))
+    return receta if ops is None else dict(receta, operaciones=ops)
+
+
+def _receta_completa(receta):
+    """P-225, en el trabajador: repone los textos que llegaron como {"__texto_de__": [paso, parámetro]} con los de la
+    receta anterior y recuerda los de esta (el padre hace lo mismo en `_Trabajador.enviar`)."""
+    global textos_recibidos
+    for op in receta.get("operaciones") or ():
+        p = op.get("params") if isinstance(op, dict) else None
+        for k, v in list((p or {}).items()):
+            if isinstance(v, dict) and list(v) == ["__texto_de__"]:
+                if tuple(v["__texto_de__"]) not in textos_recibidos:
+                    raise TextoFaltante(f"el proceso aparte no tiene el texto del paso {v['__texto_de__'][0] + 1}")
+                p[k] = textos_recibidos[tuple(v["__texto_de__"])]
+    textos_recibidos = _textos_grandes(receta)
+
+
 def _atender(tarea, args):
     """Un pedido del trabajador. Un error (una previa con un valor imposible) no lo mata: vuelve como texto, y solo si
     el documento quedó a medias se descarta (el próximo pedido lo arma de la receta)."""
@@ -440,12 +480,14 @@ def _atender(tarea, args):
         formas_enviadas, huellas_enviadas = {}, {}
     os.chdir(args.pop("_cwd"))     # las rutas relativas del documento (derivaciones) valen desde el padre
     try:
+        if isinstance(args.get("receta"), dict):
+            _receta_completa(args["receta"])
         return _TAREAS_JSON[tarea](**args)
     except Exception as e:      # noqa: BLE001 — lo que falle en un pedido se informa y el trabajador sigue
         doc = documento_vivo
         if doc is not None and (doc.a_dict() != args.get("receta") or len(doc._estados) != len(doc.operaciones)):
             documento_vivo = None
-        return _fallo(e)
+        return dict(_fallo(e), **({"_texto": True} if isinstance(e, TextoFaltante) else {}))
     finally:
         os.chdir(_RAIZ)         # una carpeta tomada de directorio actual no se puede mover ni borrar en Windows
         if documento_vivo is not None:
@@ -735,6 +777,8 @@ class _Trabajador:
         self.ahorro_cache = None        # FL-18: segundos de los pasos que la caché le ahorró (None: no se sabe)
         self.con_cache = False          # REN-04b: armó su documento con pasos ya calculados por la ventana (ver costo_reinicio)
         self.armo_abierto = False       # REN-16: armó con `prevuelo_abrir` el documento que la ventana va a recibir
+        self.receta = None              # P-225: la última receta que recibió: su documento vivo sale de ella
+        self.textos = {}                # P-225: los textos grandes de esa receta, que ya tiene (`_receta_liviana`)
         baja = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if repuesto else 0     # `_prioridad_normal`
         try:
             self.errores = (self.carpeta / "errores.txt").open("wb")
@@ -769,11 +813,17 @@ class _Trabajador:
         _marcar(self.carpeta / "recibido", borrar=True)
         _marcar(self.carpeta / "avance", borrar=True)       # FL-3c: el avance del pedido anterior no vale
         self.enviado = time.time()
+        receta = datos.get("receta")
+        textos = _textos_grandes(receta) if isinstance(receta, dict) else None
+        if textos:
+            datos = dict(datos, receta=_receta_liviana(receta, textos, self.textos))
         try:
             reintentar((self.carpeta / "args.json").write_text, json.dumps(datos, default=_a_json), encoding="utf-8",
                        newline="\n")
         except OSError as e:
             raise ArchivoTrabado() from e
+        if textos is not None:          # como `_receta_completa` en el trabajador
+            self.receta, self.textos = receta, textos
         self._avisar(tarea)
 
     def termino(self):
@@ -818,6 +868,8 @@ class _Trabajador:
         if esperar is not None:
             esperar(time.monotonic() - inicio)
         resultado = self.recoger()
+        if resultado.get("_texto") and self.proceso.poll() is None:
+            return self.pedir(tarea, datos, tope, esperar)     # P-225: `recoger` vació los textos: ahora va entero
         if "_fallo" in resultado:
             raise TareaAislada(f"el proceso aparte falló ({resultado['_fallo']})")
         return resultado
@@ -854,6 +906,8 @@ class _Trabajador:
             # REN-05: rehacer el documento (lo que cuesta pasarse a un repuesto ya despierto), medido en este documento
             self.sincronizar = (max(0.0, listo - max(despierto.stat().st_mtime, self.primer_pedido))
                                 if despierto.exists() else self.arranque)
+        if "_fallo" in resultado:
+            self.textos = {}            # P-225: por si no tenía un texto: el próximo pedido lo manda entero
         if resultado.get("_cerrar"):
             self.cerrar()
         return resultado
@@ -929,8 +983,9 @@ def precalentar(receta=None, doc=None):
     if receta is None:
         return
     # REN-16: si ya armó este documento al abrirlo, escribir la caché (Write_s retiene el GIL: 1,3 s) no le sirve de nada.
-    # Si no es el mismo (se canceló la apertura), lo rehace él, sin trabar la ventana.
-    armado = _trabajador is not None and _trabajador.armo_abierto
+    # Si no es el mismo (se canceló la apertura), lo rehace él, sin trabar la ventana. P-225: tampoco si ya recibió esta
+    # receta (un STEP abierto lo arma el trabajador con `recalcular_documento`).
+    armado = _trabajador is not None and (_trabajador.armo_abierto or _trabajador.receta == receta)
     if armado:
         _trabajador.armo_abierto = False
     cache = None if armado else _cache_para_trabajador(doc)
