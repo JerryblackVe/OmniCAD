@@ -64,6 +64,11 @@ class _Delegado(QStyledItemDelegate):
             p.setBrush(Qt.NoBrush)
             p.drawRect(caja)
             p.setPen(Qt.NoPen)
+        if index.data(ROL_CLAVE) == getattr(self.parent(), "destino", None):    # P-230: dónde caería lo arrastrado
+            p.setPen(QPen(QColor(c["texto"]), 2))
+            p.setBrush(Qt.NoBrush)
+            p.drawRect(caja)
+            p.setPen(Qt.NoPen)
         if elegido:
             color_texto = QColor(c["seleccion_texto"])          # lo elegido: texto de la selección (se lee siempre)
         elif origen:
@@ -115,12 +120,16 @@ class _Delegado(QStyledItemDelegate):
 
 
 class _Arbol(QTreeWidget):
-    """Árbol del navegador. En edición de boceto permite arrastrar una fila de objeto sobre un grupo para
+    """Árbol del navegador. Los cuerpos elegidos se arrastran a un grupo, o a «Cuerpos» para sacarlos (P-230).
+    En edición de boceto permite arrastrar una fila de objeto sobre un grupo para
     moverla a ese grupo (un paso de deshacer del boceto) y recibe el foco del teclado para navegar con flechas
     y renombrar con F2 (H-71)."""
 
     entorno_oscuro = staticmethod(lambda: None)  # la ventana consulta el entorno vigente del visor
     on_dejar_en_grupo = None   # callable(origen_clave, destino_clave) -> bool; lo pone modo_boceto al editar
+    on_dejar_cuerpos = None    # callable(ids, grupo o None) -> bool; lo pone la ventana (P-230)
+    destino = None             # clave de la fila resaltada mientras se arrastran cuerpos
+    previa = ()                # las claves elegidas si el último clic simple cayó sobre una selección múltiple (P-231)
 
     def __init__(self, *args, **kw):
         super().__init__(*args, **kw)
@@ -130,6 +139,7 @@ class _Arbol(QTreeWidget):
         self.setAcceptDrops(True)
         self.setDragDropMode(QAbstractItemView.DragDrop)
         self.setDefaultDropAction(Qt.CopyAction)        # el modelo no reordena solo: lo resuelve el callback
+        self.setDropIndicatorShown(False)               # el destino lo resalta el delegado (P-230)
         self._arrastre = None
 
     def paintEvent(self, evento):
@@ -167,31 +177,93 @@ class _Arbol(QTreeWidget):
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
-            c = self._clave(self.itemAt(e.position().toPoint()))
-            self._arrastre = c if self._es_objeto(c) else None
+            it = self.itemAt(e.position().toPoint())
+            c = self._clave(it)
+            self._arrastre = c if self._es_objeto(c) or self._es_cuerpo(it) else None
+            elegidos = [self._clave(i) for i in self.selectedItems()]
+            self.previa = elegidos if not e.modifiers() and len(elegidos) > 1 and c in elegidos else ()
         super().mousePressEvent(e)
 
+    def startDrag(self, acciones):
+        super().startDrag(acciones)             # vuelve al soltar o cancelar (Esc): ahí no llega el soltar del mouse
+        self._arrastre = None
+        self._resaltar_destino(None)
+
+    def mouseReleaseEvent(self, e):
+        self._arrastre = None                   # fue un clic: lo que llegue arrastrado de afuera no se acepta
+        super().mouseReleaseEvent(e)
+
+    @staticmethod
+    def _es_cuerpo(it):
+        return it is not None and it.data(0, ROL_TIPO) == "cuerpo"
+
+    def _soltar_cuerpos(self, pos):
+        """(fila destino, id del grupo o None, ids) si lo arrastrado son cuerpos y ahí se pueden soltar; si no, None.
+        Destino: un grupo (o un cuerpo que ya está dentro) o la carpeta «Cuerpos», siempre del mismo componente."""
+        if self.on_dejar_cuerpos is None or self._arrastre is None or self._es_objeto(self._arrastre):
+            return None
+        elegidos = [i for i in self.selectedItems() if self._es_cuerpo(i)]
+        if self._arrastre not in map(self._clave, elegidos):
+            return None
+        it = self.itemAt(pos)
+        if self._es_cuerpo(it) and it.parent().data(0, ROL_TIPO) == "grupo":
+            it = it.parent()
+        if it is None:
+            return None
+        clave = self._clave(it)
+        if it.data(0, ROL_TIPO) == "grupo":
+            grupo, carpeta = clave, it.parent()
+        elif clave == "__cuerpos__" or clave.endswith(":cuerpos"):
+            grupo, carpeta = None, it
+        else:
+            return None
+        for i in elegidos:
+            origen = i.parent().parent() if i.parent().data(0, ROL_TIPO) == "grupo" else i.parent()
+            if self._clave(origen) != self._clave(carpeta):
+                return None
+        if all(self._clave(i.parent()) == clave for i in elegidos):
+            return None                         # ya están ahí: no hay nada que mover
+        return it, grupo, [self._clave(i) for i in elegidos]
+
+    def _resaltar_destino(self, clave):
+        if clave != self.destino:
+            self.destino = clave
+            self.viewport().update()
+
     def dragEnterEvent(self, e):
-        if self._arrastre is not None and self.on_dejar_en_grupo is not None:
+        if self._arrastre is None:
+            e.ignore()
+        elif self.on_dejar_en_grupo is not None if self._es_objeto(self._arrastre) else self.on_dejar_cuerpos is not None:
             e.acceptProposedAction()
         else:
             e.ignore()
 
     def dragMoveEvent(self, e):
-        if self._arrastre is None or self.on_dejar_en_grupo is None:
-            e.ignore()
-            return
-        dest = self._clave(self.itemAt(e.position().toPoint()))
-        if self._grupo_de(dest) is not None:
+        super().dragMoveEvent(e)                # desplaza solo cuando se arrastra contra el borde
+        pos = e.position().toPoint()
+        cuerpos = self._soltar_cuerpos(pos)
+        self._resaltar_destino(self._clave(cuerpos[0]) if cuerpos else None)
+        objeto = (self._es_objeto(self._arrastre) and self.on_dejar_en_grupo is not None
+                  and self._grupo_de(self._clave(self.itemAt(pos))) is not None)
+        if cuerpos or objeto:
             e.acceptProposedAction()
         else:
             e.ignore()
 
+    def dragLeaveEvent(self, e):
+        self._resaltar_destino(None)
+        super().dragLeaveEvent(e)
+
     def dropEvent(self, e):
         origen = self._arrastre
-        dest = self._clave(self.itemAt(e.position().toPoint()))
+        pos = e.position().toPoint()
+        dest = self._clave(self.itemAt(pos))
+        cuerpos = self._soltar_cuerpos(pos)
+        self._resaltar_destino(None)
         hecho = False
-        if origen is not None and dest is not None and self.on_dejar_en_grupo is not None:
+        if cuerpos:
+            hecho = bool(self.on_dejar_cuerpos(cuerpos[2], cuerpos[1]))
+        elif self._es_objeto(origen) and dest is not None and self.on_dejar_en_grupo is not None:
             if self._grupo_de(dest) is not None:
                 hecho = bool(self.on_dejar_en_grupo(origen, dest))
         if hecho:
@@ -420,7 +492,8 @@ class Navegador(QFrame):
         for gid, fila in self.organizacion["grupos"].items():
             miembros = [it for cid in fila["miembros"] if (it := self.item(cid)) is not None
                         and it.data(0, ROL_TIPO) in ("cuerpo", "boceto")]
-            carpeta = miembros[0].parent() if miembros else raiz
+            # un grupo vaciado se queda en «Cuerpos»: se le puede volver a soltar encima (P-230)
+            carpeta = miembros[0].parent() if miembros else self._items.get("__cuerpos__", raiz)
             visible = any(it.data(0, ROL_OJO) for it in miembros) if miembros else None
             grupo = self._item(carpeta, gid, fila["nombre"], "carpeta", "grupo", visible)
             grupos.append((grupo, miembros))
@@ -608,8 +681,15 @@ class Navegador(QFrame):
         return self._orden_seleccion
 
     def _seleccion_cambiada(self):
+        # la vista solo refleja cuerpos y bocetos: planos, ejes, puntos y calcomanías elegidos no se sueltan (P-231)
+        solo_aca = [k for k in self.claves_seleccionadas()
+                    if self.item(k).data(0, ROL_TIPO) in ("plano", "eje", "punto", "calcomania")]
         self.seleccion_cambiada.emit([k for k in self.claves_seleccionadas()
                                      if self.item(k).data(0, ROL_TIPO) in RENOMBRABLES | TIPOS_BOCETO])
+        with QSignalBlocker(self.arbol):
+            for clave in solo_aca:
+                if (it := self.item(clave)) is not None:
+                    it.setSelected(True)
 
     def _clic(self, item, _col):
         # B-540: clic lento (otro clic sobre el mismo nombre, más pausado que un doble clic) renombra, como Fusion
@@ -633,6 +713,12 @@ class Navegador(QFrame):
         if tipo in ("calcomania", "boceto"):
             self.editar.emit(clave)              # como «Editar boceto» / «Editar calcomanía» del menú
         elif tipo in RENOMBRABLES:
+            if clave in self.arbol.previa:          # P-231: el primer clic del doble clic había dejado uno solo
+                with QSignalBlocker(self.arbol):
+                    for k in self.arbol.previa:
+                        if (it := self.item(k)) is not None:
+                            it.setSelected(True)
+                self._seleccion_cambiada()
             self.renombrar_en_linea(item)
         elif tipo == "union":
             self.editar.emit(clave.split("_")[0])

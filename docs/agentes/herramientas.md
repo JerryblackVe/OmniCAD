@@ -302,11 +302,11 @@ Borra pasos del timeline (una lista va junta, en un solo deshacer). No se puede 
 
 ### `rename`
 
-Renombra un paso del timeline o un cuerpo.
+Renombra un paso del timeline o un cuerpo. Con una lista en target, todos toman el mismo nombre en un solo paso de deshacer (renombrar varios en el navegador).
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
-  - `target` (texto; obligatorio): id o nombre actual del paso o del cuerpo.
+  - `target` (texto o lista de texto; obligatorio): id o nombre actual del paso o del cuerpo; o una lista de ellos, para ponerles a todos new_name.
   - `new_name` (texto; obligatorio): nombre nuevo (no vacío).
   - `kind` ("auto" | "feature" | "body"; opcional, por defecto `"auto"`): "feature" o "body" para desambiguar; "auto" busca primero entre los pasos y después entre los cuerpos.
 - CLI: `omnicad call rename --doc pieza.omnicad target=… new_name=…`
@@ -2085,11 +2085,11 @@ Mueve, rota, escala y refleja (escala -1) objetos completos en un solo deshacer.
 
 ### `set_vector_object`
 
-Cambia nombre, visibilidad, bloqueo, participación en perfiles, proporciones o pivote; las tres primeras son independientes y cambiar el pivote no mueve el objeto.
+Cambia nombre, visibilidad, bloqueo, participación en perfiles, proporciones o pivote; las tres primeras son independientes y cambiar el pivote no mueve el objeto. Con una lista en object, todos reciben lo mismo (p. ej. el mismo nombre) en un solo paso de deshacer.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
-  - `object` (entero; obligatorio): id estable del objeto.
+  - `object` (entero o lista de entero; obligatorio): id estable del objeto, o una lista de ids.
   - `name` (texto; opcional, por defecto `null`): nuevo nombre; vacío conserva el actual.
   - `visible` (true/false; opcional, por defecto `null`): false oculta la representación; los perfiles CAD conservan su geometría.
   - `locked` (true/false; opcional, por defecto `null`): true impide seleccionar y transformar accidentalmente.

@@ -5,7 +5,8 @@ from .. import api, deshabilitado
 from ..api.herramientas_navegador import datos_navegador
 from ..timeline.aspectos_doc import caras_propias
 from .iconos import icono
-from .navegador import ROL_CLAVE, ROL_TIPO
+from . import navegador_boceto
+from .navegador import RENOMBRABLES, ROL_CLAVE, ROL_TIPO
 
 CAPAS_BOCETO = {"profile": "perfil", "dimensions": "cotas", "projected": "proyectadas", "construction": "construccion",
                 "grid": "rejilla", "snap": "forzar", "cut": "corte", "points": "puntos", "constraints": "restricciones"}
@@ -109,6 +110,36 @@ def organizar(v, accion, clave, grupo=None):
         if r["avisos"]:
             v.mensaje(f"⚠ {r['avisos'][0]}")
     return r
+
+
+def mover_cuerpos(v, ids, grupo):
+    """P-230: soltar cuerpos arrastrados en un grupo, o en «Cuerpos» (grupo None). Un paso de deshacer."""
+    if not llamar(v, "manage_browser", action="move", items=ids, group=grupo)["ok"]:
+        return False
+    if grupo and v.navegador.revelar(grupo):
+        v.navegador.item(grupo).setExpanded(True)
+    return True
+
+
+def renombrar_varios(v, tipo, clave, nombre):
+    """P-231: si lo renombrado en el lugar es parte de una selección múltiple, todos toman el nombre en un solo paso
+    de deshacer. False si había uno solo (sigue el camino de siempre)."""
+    nav = v.navegador
+    boceto = tipo == "objeto_boceto"            # lo del boceto en edición no se mezcla con lo del documento
+    claves = [k for k in nav.claves_seleccionadas()
+              if (t := nav.item(k).data(0, ROL_TIPO)) in RENOMBRABLES and (t == "objeto_boceto") == boceto]
+    if clave not in claves or len(claves) < 2:
+        return False
+    if boceto:
+        navegador_boceto.renombrar(v, claves, nombre)
+        return True
+    # un cuerpo se nombra por su id; un plano, boceto o calcomanía, por el id de su paso
+    objetivos = [k if nav.item(k).data(0, ROL_TIPO) == "cuerpo" else k.split("_")[0] for k in claves]
+    if not api.llamar(api.Sesion(v.doc), "rename", {"target": list(dict.fromkeys(objetivos)), "new_name": nombre})["ok"]:
+        v.mensaje("✖ No se pudo renombrar: probá otro nombre", 10000)     # UX-9: el detalle de la API es largo
+        nav._firma = None                       # la fila editada quedó con lo escrito: se rearma con el nombre real
+        v._refrescar_visibilidad()
+    return True
 
 
 def mostrar(v, ids, visible):

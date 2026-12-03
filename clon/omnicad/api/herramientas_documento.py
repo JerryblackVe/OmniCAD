@@ -867,39 +867,54 @@ def _avisar_duplicado(sesion, nuevo, id_propio, cuerpos):
                       f"({', '.join(repetidos)}): buscarlo por nombre va a dar AMBIGUOUS_REFERENCE; usá el id.")
 
 
-@herramienta("rename", "documento", "Renombra un paso del timeline o un cuerpo.", modifica=True)
-def rename(sesion, target: str, new_name: str, kind: Literal["auto", "feature", "body"] = "auto"):
+@herramienta("rename", "documento", "Renombra un paso del timeline o un cuerpo. Con una lista en target, todos "
+             "toman el mismo nombre en un solo paso de deshacer (renombrar varios en el navegador).", modifica=True)
+def rename(sesion, target: str | list[str], new_name: str, kind: Literal["auto", "feature", "body"] = "auto"):
     """
-    target: id o nombre actual del paso o del cuerpo.
+    target: id o nombre actual del paso o del cuerpo; o una lista de ellos, para ponerles a todos new_name.
     new_name: nombre nuevo (no vacío).
     kind: "feature" o "body" para desambiguar; "auto" busca primero entre los pasos y después entre los cuerpos.
     """
     nuevo = new_name.strip()
     if not nuevo:
         raise error("INVALID_ARGUMENTS", "El nombre nuevo está vacío.")
+    varios = isinstance(target, list)
+    if varios and not target:
+        raise error("INVALID_ARGUMENTS", "La lista de elementos a renombrar está vacía.")
+    # primero se encuentran todos: al renombrar, el nombre nuevo no puede volver ambiguo al que falta buscar
+    elegidos = {}
+    for t in target if varios else [target]:
+        que, objeto = _a_renombrar(sesion, t, kind)
+        elegidos[que, objeto.id] = objeto
+    hechos = []
+    for (que, ident), objeto in elegidos.items():
+        _exigir_no_id(nuevo, ident)
+        if not varios:                          # con varios, los nombres repetidos son lo pedido
+            _avisar_duplicado(sesion, nuevo, ident, cuerpos=que == "body")
+        if que == "feature":
+            anterior = objeto.nombre
+            sesion.doc.renombrar(ident, nuevo)
+        else:
+            anterior = sesion.nombre_cuerpo(objeto)
+            sesion.doc.set_propiedad([ident], "nombre", nuevo)
+        hechos.append({"kind": que, "id": ident, "old_name": anterior, "new_name": nuevo})
+    return {"renamed": hechos, "new_name": nuevo} if varios else hechos[0]
+
+
+def _a_renombrar(sesion, target, kind):
+    """("feature", paso) o ("body", cuerpo) que nombra `target`."""
     if kind in ("auto", "feature"):
         try:
-            op = sesion.paso(target)
+            return "feature", sesion.paso(target)
         except ErrorAPI as e:
             if kind == "feature" or e.error_kind != "FEATURE_NOT_FOUND":
                 raise
-        else:
-            _exigir_no_id(nuevo, op.id)
-            _avisar_duplicado(sesion, nuevo, op.id, cuerpos=False)
-            anterior = op.nombre
-            sesion.doc.renombrar(op.id, nuevo)
-            return {"kind": "feature", "id": op.id, "old_name": anterior, "new_name": nuevo}
     try:
-        c = sesion.cuerpo(target)
+        return "body", sesion.cuerpo(target)
     except ErrorAPI as e:
         if kind == "body" or e.error_kind != "BODY_NOT_FOUND":
             raise
         raise error("NOT_FOUND", f"No existe un paso ni un cuerpo '{target}'.") from None
-    _exigir_no_id(nuevo, c.id)
-    _avisar_duplicado(sesion, nuevo, c.id, cuerpos=True)
-    anterior = sesion.nombre_cuerpo(c)
-    sesion.doc.set_propiedad([c.id], "nombre", nuevo)
-    return {"kind": "body", "id": c.id, "old_name": anterior, "new_name": nuevo}
 
 
 # ---------------------------------------------------------------- recuperación (P21)

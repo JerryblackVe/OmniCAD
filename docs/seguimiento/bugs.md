@@ -122,6 +122,7 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-945 | Malla › la partición de tubos de B-516 (queda como respaldo de P-226 y en `_por_malla`) da normales desviadas ~50° de mediana contra la cara en la bobina `CuCoil` (se ve más oscura) | Abierto | Baja | Corregir las normales de la partición o retirarla donde ya alcanza `_mallar_tubo` | informe de P-226 (VPS, 2026-12-03): desvío mediano 50° → 9° con la malla propia | 2026-12-03 |
 | B-946 | Exportar › clic derecho en un componente › «Guardar como malla» exporta todo lo visible del diseño, no solo ese componente | Abierto | Media | Que desde el menú de un componente se tilden solo sus cuerpos (como Fusion) | informe de B-939 (VPS, 2026-12-03) | 2026-12-03 |
 | B-947 | Exportar › si en «Guardar como malla» se escribe el nombre sin extensión, puede reemplazar un archivo que ya existe sin preguntar | Abierto | Media | Agregar la extensión antes de comprobar si existe y preguntar siempre antes de pisar | informe de B-939 (`ponytail-review`, VPS, 2026-12-03) | 2026-12-03 |
+| B-948 | Tema claro › el árbol del Navegador queda gris oscuro y las flechas de plegar casi no se ven | Abierto | Media | Que el fondo del árbol y las flechas salgan de `ui/temas.py` en los dos temas | captura de P-230 (`P-230_captura_claro_150.png`, VPS, 2026-12-03) | 2026-12-03 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 

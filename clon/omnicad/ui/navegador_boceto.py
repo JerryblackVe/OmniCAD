@@ -127,9 +127,10 @@ def _renombrar_curva(v, cid):
         _props_curva(v, cid, nombre=nombre.strip())
 
 
-def renombrar(v, clave, nombre):
-    oid = id_de(clave)
-    _cambiar(v, lambda b: b.objetos[oid].update(nombre=nombre))
+def renombrar(v, claves, nombre):
+    """Una fila o varias (P-231): un solo paso de deshacer del boceto."""
+    ids = {id_de(k) for k in ([claves] if isinstance(claves, str) else claves)}
+    _cambiar(v, lambda b: [b.objetos[i].update(nombre=nombre) for i in ids])
 
 
 def _bandera(v, ids, clave, valor):

@@ -5,6 +5,7 @@ from PySide6.QtCore import QPoint, QSettings, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox
 
+from omnicad import api
 from omnicad.restricciones import Boceto
 from omnicad.restricciones import objetos as ob
 
@@ -285,3 +286,25 @@ def test_h69_curva_suelta_desde_el_navegador(ventana, monkeypatch):
     lz.deshacer()
     QApplication.processEvents()
     assert lz._visible(lz.b.curvas[cid]) and "[sin perfiles]" in nav.item(clave).text(0)
+
+
+def test_renombrar_varios_objetos_del_boceto_en_un_paso(ventana):
+    """P-231: dos objetos elegidos en el navegador del boceto toman el nombre escrito en uno; un Ctrl+Z los devuelve."""
+    v, svg, disco = ventana
+    nav = v.navegador
+    v.editar_operacion("sk")
+    QApplication.processEvents()
+    lz = v.modo_boceto.lienzo
+    antes = [lz.b.objetos[i]["nombre"] for i in (svg, disco)]
+    _clic(nav, f"bo:{svg}")
+    _clic(nav, f"bo:{disco}", Qt.ControlModifier)
+    assert nav.renombrar_en_linea(nav.item(f"bo:{disco}"))
+    nav.item(f"bo:{disco}").setText(0, "Igual")                       # lo que escribe la caja al confirmar
+    QApplication.processEvents()
+    assert [lz.b.objetos[i]["nombre"] for i in (svg, disco)] == ["Igual", "Igual"]
+    lz.deshacer()
+    assert [lz.b.objetos[i]["nombre"] for i in (svg, disco)] == antes
+    s = api.Sesion(v.doc)
+    v.modo_boceto.terminar()
+    r = api.llamar(s, "set_vector_object", {"object": [svg, disco], "name": "Otro", "sketch": "sk"})
+    assert r["ok"], r

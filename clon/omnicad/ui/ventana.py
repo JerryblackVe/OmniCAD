@@ -324,6 +324,7 @@ class VentanaPrincipal(QMainWindow):
         self.navegador.menu_elemento = lambda item: acciones_navegador.menu(self, item)
         self.navegador.menu_boceto = lambda item: navegador_boceto.menu(self, item)
         self.navegador.arbol.on_dejar_en_grupo = lambda o, d: navegador_boceto._mover_desde_arbol(self, o, d)
+        self.navegador.arbol.on_dejar_cuerpos = lambda ids, g: acciones_navegador.mover_cuerpos(self, ids, g)
         self.area.anclar_arriba_izq(self.navegador)
         self.barra_nav = BarraNavegacion(self.visor, self)
         self.area.set_barra(self.barra_nav)
@@ -2933,6 +2934,9 @@ class VentanaPrincipal(QMainWindow):
 
     def _renombrar_desde_navegador(self, tipo, clave, nombre):
         """Nombre nuevo escrito en el lugar en el navegador (doble clic o F2)."""
+        from .acciones_navegador import renombrar_varios
+        if renombrar_varios(self, tipo, clave, nombre):
+            return
         if tipo == "objeto_boceto":
             navegador_boceto.renombrar(self, clave, nombre)
         elif tipo == "cuerpo":

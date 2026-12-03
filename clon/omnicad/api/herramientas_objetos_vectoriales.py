@@ -303,13 +303,14 @@ def transform_vector_objects(sesion, objects: list[int], dx: Expr = 0, dy: Expr 
 
 
 @herramienta("set_vector_object", "vectores", "Cambia nombre, visibilidad, bloqueo, participación en perfiles, proporciones o pivote; "
-             "las tres primeras son independientes y cambiar el pivote no mueve el objeto.", modifica=True)
-def set_vector_object(sesion, object: int, name: str | None = None, visible: bool | None = None,
+             "las tres primeras son independientes y cambiar el pivote no mueve el objeto. Con una lista en object, todos "
+             "reciben lo mismo (p. ej. el mismo nombre) en un solo paso de deshacer.", modifica=True)
+def set_vector_object(sesion, object: int | list[int], name: str | None = None, visible: bool | None = None,
                       locked: bool | None = None, keep_proportions: bool | None = None,
                       pivot: list[float] | None = None, sketch: str | None = None, reset_transform: bool = False,
                       in_profiles: bool | None = None):
     """
-    object: id estable del objeto.
+    object: id estable del objeto, o una lista de ids.
     name: nuevo nombre; vacío conserva el actual.
     visible: false oculta la representación; los perfiles CAD conservan su geometría.
     locked: true impide seleccionar y transformar accidentalmente.
@@ -320,19 +321,24 @@ def set_vector_object(sesion, object: int, name: str | None = None, visible: boo
     reset_transform: true restablece matriz y pivote a la importación, sin cambiar los ids ni reabrir el archivo.
     """
     def cambiar(b):
-        _exigir(b, [object])
+        ids = object if isinstance(object, list) else [object]
+        if not ids:
+            raise error("INVALID_ARGUMENTS", "La lista de objetos está vacía.")
+        _exigir(b, ids)
         if reset_transform:
-            ob.restablecer(b, [object])
+            ob.restablecer(b, ids)
         if name is not None and not name.strip():
             raise error("INVALID_ARGUMENTS", "El nombre no puede quedar vacío.")
         for k, v in (("nombre", name and name.strip()), ("visible", visible), ("bloqueado", locked),
                      ("proporciones", keep_proportions), ("perfiles", in_profiles)):
             if v is not None:
-                b.objetos[object][k] = v
+                for i in ids:
+                    b.objetos[i][k] = v
         if pivot is not None:
             if len(pivot) != 2:
                 raise error("INVALID_ARGUMENTS", "pivot es [x, y] en milímetros.")
-            ob.poner_pivote(b, object, pivot)
+            for i in ids:
+                ob.poner_pivote(b, i, pivot)
         return {"object_id": object}
     return _editar(sesion, sketch, cambiar)
 
