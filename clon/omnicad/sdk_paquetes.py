@@ -12,7 +12,7 @@ from importlib.metadata import EntryPoint
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 _LOG = logging.getLogger(__name__)
 TOPE_ARCHIVO = 16 * 1024 * 1024
@@ -24,7 +24,11 @@ def inspeccionar(ruta, grupo, id_valido):
     """Lee metadatos sin importar código; admite una sola extensión Python pura."""
     if ruta.stat().st_size > TOPE_ARCHIVO:
         raise ValueError("Paquete demasiado grande")
-    with ZipFile(ruta) as zip_:
+    try:
+        paquete = ZipFile(ruta)
+    except BadZipFile as exc:
+        raise ValueError("no es un plugin válido") from exc
+    with paquete as zip_:
         miembros = zip_.infolist()
         nombres = [m.filename for m in miembros]
         if (len(miembros) > TOPE_MIEMBROS or len(set(nombres)) != len(nombres)

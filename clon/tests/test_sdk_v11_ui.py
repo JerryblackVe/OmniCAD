@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QDialogButtonBox, QDoubleSpinBox, QLineEdit, QSpinBox
+from PySide6.QtWidgets import QApplication, QCheckBox, QDoubleSpinBox, QLineEdit, QSpinBox
 
 from omnicad import sdk
 from omnicad.nucleo import geometria as geo
@@ -60,7 +60,7 @@ def test_panel_muestra_texto_o_motivo():
     assert comando.SIN_OP and isinstance(campo, Info)
     assert campo.funcion({}, ctx) == "0 pasos"
     panel.funcion = lambda sesion: 1 / 0
-    assert campo.funcion({}, ctx) == "No disponible: division by zero"
+    assert campo.funcion({}, ctx) == "⚠ No disponible: division by zero"
     assert geo.es_valida(geo.caja(1, 1, 1))     # el panel no tocó el núcleo
 
 
@@ -93,7 +93,8 @@ def test_gestor_muestra_motivo_y_abre_preferencias(app_plugins, monkeypatch, tmp
     assert dlg.lista.item(0).toolTip() == "Plugin de prueba."
     dlg.lista.setCurrentRow(1)
     assert not dlg.preferencias.isEnabled() and dlg.preferencias.toolTip().startswith("No disponible:")
-    assert dlg.estado.text() == "No cargó: El plugin necesita el SDK 9.0; esta OmniCAD tiene el 1.1"
+    assert dlg.estado.text().startswith("⚠ No cargó: ") and len(dlg.estado.text()) <= 60
+    assert dlg.estado.toolTip() == "No cargó: El plugin necesita el SDK 9.0; esta OmniCAD tiene el 1.1"
     dlg.lista.setCurrentRow(0)
     assert dlg.preferencias.isEnabled()
     abiertos = []
@@ -105,7 +106,8 @@ def test_gestor_muestra_motivo_y_abre_preferencias(app_plugins, monkeypatch, tmp
     monkeypatch.setattr(dialogo_plugins.QFileDialog, "getOpenFileName", lambda *a, **k: (str(malo), ""))
     monkeypatch.setattr(dialogo_plugins.QMessageBox, "question", lambda *a, **k: dialogo_plugins.QMessageBox.Yes)
     QTest.mouseClick(dlg.instalar, Qt.LeftButton)
-    assert dlg.estado.text().startswith("No se pudo instalar: ")
+    assert dlg.estado.text() == "⚠ No se pudo instalar: no es un plugin válido"
+    assert dlg.estado.toolTip() == "No se pudo instalar: no es un plugin válido"
     dlg.close()
 
 
@@ -130,7 +132,27 @@ def test_preferencias_cinco_a_la_vista_y_guardan(app_plugins):
     controles["avisar"].setChecked(False)
     controles["color"].selectAll()
     QTest.keyClicks(controles["color"], "rojo")
-    QTest.mouseClick(dlg.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok), Qt.LeftButton)
+    QTest.mouseClick(dlg.boton_ok, Qt.LeftButton)
     assert dlg.result() == dlg.DialogCode.Accepted
     assert sdk.preferencias_de("prueba") == {"avisar": False, "decimales": 4, "margen": 1.5, "prefijo": "P",
                                              "tope": 10, "color": "rojo"}
+
+
+def test_preferencias_del_plugin_recuerdan_mas_opciones_en_experto(app_plugins, tmp_path):
+    """UX-16: abierto desde el gestor de una ventana en modo experto, «Más opciones» queda como se dejó."""
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QWidget
+
+    from omnicad.ui.dialogo_plugins import DialogoPlugins, DialogoPreferenciasPlugin
+
+    ventana = QWidget()
+    ventana.prefs = SimpleNamespace(q=QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat))
+    gestor = DialogoPlugins(ventana)
+    for modo, esperado in (("simple", False), ("experto", True)):
+        ventana.prefs.q.setValue("interfaz/modo", modo)
+        dlg = DialogoPreferenciasPlugin("prueba", gestor)
+        assert not dlg.mas.isChecked()
+        dlg.mas.click()
+        assert DialogoPreferenciasPlugin("prueba", gestor).mas.isChecked() is esperado, modo

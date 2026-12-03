@@ -1,23 +1,28 @@
-"""P-240: la tarjeta del ejemplo 02 (Placa) en la ventana real, usada como una persona: teclear valores raros,
-Aceptar sin tocar nada, Esc, deshacer y editar el paso. El plugin se carga con el cargador real, desde su .whl."""
+"""P-240: el ejemplo 02 (Placa) en la ventana real, usado como una persona: teclear valores raros, Aceptar sin tocar
+nada, Esc, deshacer, editar el paso, asignarle atajo, anclarlo en la cinta y modo experto. El plugin se carga con el cargador real, desde su .whl."""
 import sys
 from pathlib import Path
 
 import pytest
 from _calculo_aparte import esperar_barra
 from PySide6.QtCore import QSettings, Qt
+from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QAbstractButton, QApplication, QToolButton
 
 from omnicad import api, sdk
-from omnicad.api import registro
+from omnicad.api import catalogo_atajos, catalogo_cinta, registro
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import referencias as refs
 from omnicad.timeline import operaciones
 from omnicad.ui import comando as ui_comando
+from omnicad.ui.comando import hit_desde_ref
 from omnicad.ui import comandos as ui_comandos
+from omnicad.ui import dialogo_plugins
 from omnicad.ui import temas
+from omnicad.ui import ventana as ui_ventana
 from omnicad.ui.comandos.plugins import crear_comando
-from omnicad.ui.preferencias import Preferencias
+from omnicad.ui.preferencias import DialogoPreferencias, Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
 EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "02_dialogo"
@@ -42,6 +47,10 @@ def ventana(monkeypatch, tmp_path):
     clase = crear_comando(TIPO, sdk.COMANDOS_VISUALES[TIPO])
     monkeypatch.setitem(ui_comandos.CATALOGO, TIPO, clase)
     monkeypatch.setitem(ui_comandos.POR_TIPO, TIPO, clase)
+    # Lo que hace `omnicad.api` al arrancar: el comando entra en los catálogos de atajos y de cinta.
+    monkeypatch.setitem(catalogo_atajos.CATALOGO, TIPO, ("Placa con agujeros", ""))
+    monkeypatch.setitem(catalogo_cinta.SECCIONES, "UTILIDADES/COMPLEMENTOS", ["secuencias"])
+    sdk._publicar_comandos(catalogo_atajos.CATALOGO, catalogo_cinta.SECCIONES)
     app = QApplication.instance() or QApplication([])
     v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
     v.resize(1280, 800)
@@ -145,3 +154,112 @@ def test_placa_como_usuario(ventana, tmp_path):
     QTest.mouseClick(panel.boton_ok, Qt.LeftButton)
     esperar_barra(v)
     assert len(v.doc.operaciones) == 1 and _volumen(v) == pytest.approx(esperado(espesor=10), rel=1e-3)
+
+
+def _preferencias(v, pagina):
+    dlg = DialogoPreferencias(v.prefs, v, pagina)
+    dlg.aplicado.connect(v._aplicar_ahora)
+    dlg.show()
+    return dlg
+
+
+def _aceptar_preferencias(dlg):
+    boton = next(b for b in dlg.findChildren(QAbstractButton) if b.text() == "Aceptar")
+    QTest.mouseClick(boton, Qt.LeftButton)
+    QTest.qWait(50)
+
+
+def test_atajo_y_cinta_del_comando_de_plugin(ventana):
+    """UX-14 y UX-15: se le asigna una tecla y se ancla en la cinta desde Preferencias, como a cualquier comando."""
+    v = ventana
+    dlg = _preferencias(v, "atajos")
+    pagina = dlg.controles["atajos/teclas"]
+    QTest.keyClicks(pagina.buscar, "agujeros")
+    QTest.mouseClick(pagina.arbol.viewport(), Qt.LeftButton,
+                     pos=pagina.arbol.visualItemRect(pagina.items[TIPO]).center())
+    pagina.editor.setFocus()
+    QTest.keyClick(pagina.editor, Qt.Key_J, Qt.ControlModifier | Qt.AltModifier)
+    QTest.qWait(1200)                     # el editor de teclas confirma al rato de soltar
+    _aceptar_preferencias(dlg)
+    accion = v.acciones[TIPO]
+    assert accion.shortcut() == QKeySequence("Ctrl+Alt+J")
+    assert "Placa con agujeros" in accion.toolTip() and "J" in accion.toolTip()          # UX-12: nombre y tecla
+
+    dlg = _preferencias(v, "cinta")
+    pagina = dlg.controles["cinta/personal"]
+    item = next(pagina.lista.item(i) for i in range(pagina.lista.count())
+                if pagina.lista.item(i).data(Qt.UserRole) == TIPO)
+    pagina.lista.itemDoubleClicked.emit(item)
+    _aceptar_preferencias(dlg)
+    assert TIPO in v.prefs["cinta/personal"]
+    assert any(b.defaultAction() is accion for b in v.cinta.findChildren(QToolButton, "boton_cinta"))
+
+
+def test_mas_opciones_se_recuerda_solo_en_experto(ventana):
+    v = ventana
+
+    def abrir():
+        panel = v.ejecutar_comando(ui_comandos.CATALOGO[TIPO]())
+        QTest.qWait(20)
+        return panel
+
+    for modo, esperado in (("simple", False), ("experto", True)):
+        v.prefs.q.setValue("interfaz/modo", modo)
+        ui_comando._SECCIONES_ABIERTAS.clear()
+        panel = abrir()
+        assert not panel.seccion.abierta
+        panel.seccion.boton.click()
+        panel.cancelar()
+        ui_comando._SECCIONES_ABIERTAS.clear()      # como al volver a abrir OmniCAD
+        panel = abrir()
+        assert panel.seccion.abierta is esperado, modo
+        panel.cancelar()
+
+
+def test_plugins_avisa_que_hay_que_reiniciar(ventana, monkeypatch):
+    avisos = []
+    monkeypatch.setattr(ui_ventana.QMessageBox, "information", lambda *a: avisos.append(a[2]))
+
+    def destildar(dlg):
+        dlg.lista.item(0).setCheckState(Qt.Unchecked)
+        dlg.show()
+        QTest.qWait(20)
+        assert dlg.boton_cancelar.x() < dlg.boton_ok.x()                      # UX-6, igual en todos los sistemas
+        assert dlg.texto_ayuda.isHidden()
+        QTest.mouseClick(dlg.boton_ayuda, Qt.LeftButton)                     # UX-13
+        assert not dlg.texto_ayuda.isHidden()
+        QTest.mouseClick(dlg.boton_ok, Qt.LeftButton)
+        return dlg.result()
+
+    monkeypatch.setattr(dialogo_plugins.DialogoPlugins, "exec", destildar)
+    ventana.gestionar_plugins()
+    assert len(avisos) == 1 and "UTILIDADES" in avisos[0]
+    monkeypatch.setattr(dialogo_plugins.DialogoPlugins, "exec", lambda dlg: 1)       # Aceptar sin cambiar nada
+    ventana.gestionar_plugins()
+    assert len(avisos) == 1
+
+
+class _EnCara(operaciones.Operacion):
+    TIPO = "plugin_prueba__en_cara_v1"
+    ETIQUETA = "En una cara"
+    PARAMS = {"cara": None}
+
+    def ejecutar(self, estado, ctx):
+        """Alcanza con que la tarjeta arme el paso: no cambia el modelo."""
+
+
+def test_aceptar_gris_hasta_elegir_la_cara(ventana, monkeypatch):
+    """UX-7: una tarjeta de plugin que pide una selección no deja Aceptar encendido sin ella."""
+    v = ventana
+    monkeypatch.setitem(operaciones.TIPOS_OPERACION, _EnCara.TIPO, _EnCara)
+    v.doc.agregar(operaciones.OpPrimitiva(v.doc.nuevo_id(), forma="caja"))
+    clase = crear_comando(_EnCara.TIPO, (_EnCara, (("cara", "Cara", "cara"),), "caja", "Elegí una cara."))
+    panel = v.ejecutar_comando(clase())
+    QTest.qWait(300)
+    assert not panel.boton_ok.isEnabled() and "una cara" in panel.mensaje.text()
+    cuerpo = next(iter(v.doc.estado_final.cuerpos))
+    forma = v.doc.estado_final.cuerpos[cuerpo].forma
+    cara = refs.referencia(cuerpo, list(refs.subformas(forma, "cara"))[0], forma)
+    panel.set_valor("cara", [hit_desde_ref(cara, v.doc.estado_final)])
+    QTest.qWait(300)
+    assert panel.boton_ok.isEnabled()

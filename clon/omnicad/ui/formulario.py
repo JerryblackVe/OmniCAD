@@ -241,6 +241,17 @@ class Seccion(QWidget):
         self.boton.setText(f"{self.titulo} ●" if texto and not self.abierta else self.titulo)
 
 
+def recordar_en_experto(seccion, prefs, clave):
+    """UX-16: en modo experto «Más opciones» queda como la dejó la persona; en simple arranca plegada."""
+    ajustes = getattr(prefs, "q", None)
+    if seccion is None or ajustes is None or ajustes.value("interfaz/modo") != "experto":
+        return
+    llave = f"plugins/mas_opciones/{clave}"
+    if ajustes.value(llave, False, type=bool):
+        seccion.boton.setChecked(True)
+    seccion.plegada.connect(lambda abierta: ajustes.setValue(llave, abierta))
+
+
 def armar_cabecera(tarjeta, cancelar, extras=(), tooltip_cerrar="Cancelar (Esc)"):
     """Cabecera movible de un panel de herramienta: ícono, título (el que ajusta el panel), los botones `extras` y ✕
     (Cancelar, Esc; sin `cancelar` no hay ✕). Arrastrarla mueve el panel (`tarjeta.posicion_usuario`); el doble clic lo devuelve a su lugar.

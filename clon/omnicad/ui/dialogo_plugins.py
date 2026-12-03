@@ -3,19 +3,50 @@ import logging
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QGridLayout, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QVBoxLayout)
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QToolButton,
+                               QVBoxLayout)
 
 from .. import sdk
-from .formulario import ANCHO_ETIQUETA, Seccion
+from . import temas
+from .formulario import ANCHO_ETIQUETA, Seccion, recordar_en_experto
 
 _LOG = logging.getLogger(__name__)
 
 
-def _motivo(exc, tope=140):
-    """El error en un renglón, para la línea de estado."""
+def _motivo(exc, tope=300):
+    """El error en un renglón."""
     texto = " ".join(str(exc).split()) or type(exc).__name__
     return texto if len(texto) <= tope else texto[:tope - 1] + "…"
+
+
+def _decir(estado, texto, error=False):
+    """La línea de estado. Un error va en rojo, con ícono y en 60 letras (UX-9); entero, al pasar el mouse."""
+    estado.setText(_motivo(f"⚠ {texto}", 60) if error else texto)
+    estado.setToolTip(texto if error else "")
+    temas.poner_rol(estado, "error" if error else "tenue")
+
+
+def _pie(dialogo, layout, ayuda, al_aceptar):
+    """«?» a la izquierda (UX-13); Cancelar y Aceptar abajo a la derecha, igual en todos los sistemas (UX-6)."""
+    dialogo.texto_ayuda = QLabel(ayuda, wordWrap=True)
+    dialogo.texto_ayuda.hide()
+    temas.poner_rol(dialogo.texto_ayuda, "tenue")
+    layout.addWidget(dialogo.texto_ayuda)
+    dialogo.boton_ayuda = QToolButton(text="?", checkable=True, toolTip="Qué hace esta ventana")
+    dialogo.boton_ayuda.toggled.connect(dialogo.texto_ayuda.setVisible)
+    dialogo.boton_cancelar = QPushButton("Cancelar", toolTip="Cancelar (Esc)")
+    dialogo.boton_cancelar.setAutoDefault(False)
+    dialogo.boton_cancelar.clicked.connect(dialogo.reject)
+    dialogo.boton_ok = QPushButton("Aceptar", toolTip="Aceptar (Enter)")
+    dialogo.boton_ok.setDefault(True)
+    dialogo.boton_ok.clicked.connect(al_aceptar)
+    fila = QHBoxLayout()
+    fila.addWidget(dialogo.boton_ayuda)
+    fila.addStretch(1)
+    fila.addWidget(dialogo.boton_cancelar)
+    fila.addWidget(dialogo.boton_ok)
+    layout.addLayout(fila)
 
 
 class DialogoPlugins(QDialog):
@@ -25,12 +56,10 @@ class DialogoPlugins(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Plugins")
         self.setObjectName("dlg_plugins")
+        self.ensurePolished()     # con la letra del tema: que un error de 60 letras entre en un renglón (UX-9, UX-17)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
         layout = QVBoxLayout(self)
-        aviso = QLabel("Activá solo plugins de confianza.\nLos cambios se aplican al reiniciar.\n"
-                       "Para actualizar o eliminar, desactivá primero.")
-        aviso.setWordWrap(True)
-        aviso.setToolTip("Cerrá las otras sesiones de OmniCAD, CLI y MCP.")
-        layout.addWidget(aviso)
+        layout.addWidget(QLabel("Activá solo plugins de confianza.", wordWrap=True))
         self.lista = QListWidget()
         layout.addWidget(self.lista)
         self.instalar = QPushButton("Instalar plugin…")
@@ -49,12 +78,8 @@ class DialogoPlugins(QDialog):
         self.estado = QLabel()
         self.estado.setWordWrap(True)
         layout.addWidget(self.estado)
-        self.botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        self.botones.button(QDialogButtonBox.Ok).setText("Aceptar")
-        self.botones.button(QDialogButtonBox.Cancel).setText("Cancelar")
-        self.botones.accepted.connect(self._guardar)
-        self.botones.rejected.connect(self.reject)
-        layout.addWidget(self.botones)
+        _pie(self, layout, "Marcá un plugin y reiniciá OmniCAD: sus comandos salen en UTILIDADES › COMPLEMENTOS. "
+             "Para actualizarlo o eliminarlo, destildalo, reiniciá y cerrá las otras sesiones.", self._guardar)
         self._items = {}
         self._editables = set()
         self.lista.currentItemChanged.connect(self._habilitar_edicion)
@@ -71,8 +96,8 @@ class DialogoPlugins(QDialog):
             self._editables = sdk.plugins_editables()
         except Exception:
             _LOG.exception("No se pudieron descubrir plugins")
-            self.estado.setText("No se pudieron listar los plugins")
-            self.botones.button(QDialogButtonBox.Ok).setEnabled(False)
+            _decir(self.estado, "No se pudieron listar los plugins", True)
+            self.boton_ok.setEnabled(False)
             self.instalar.setEnabled(False)
             return False
         for nombre in sorted(set(instalados) | seleccion):
@@ -93,12 +118,12 @@ class DialogoPlugins(QDialog):
                     item.setToolTip(sdk.CARGADOS[nombre].descripcion or "Activo")
         self._habilitar_edicion()
         if not instalados:
-            self.estado.setText("No hay plugins instalados")
+            _decir(self.estado, "No hay plugins instalados")
         if "OMNICAD_PLUGINS" in os.environ:
             self.instalar.setEnabled(False)
             self.lista.setEnabled(False)
-            self.botones.button(QDialogButtonBox.Ok).setEnabled(False)
-            self.estado.setText("Controlado por OMNICAD_PLUGINS")
+            self.boton_ok.setEnabled(False)
+            _decir(self.estado, "Controlado por OMNICAD_PLUGINS")
         return True
 
     def _nombre_elegido(self):
@@ -121,7 +146,7 @@ class DialogoPlugins(QDialog):
         self.preferencias.setToolTip("Opciones del plugin elegido" if con_preferencias
                                      else "No disponible: el plugin no está activo o no tiene opciones")
         if nombre in sdk.ERRORES_CARGA:
-            self.estado.setText(f"No cargó: {_motivo(sdk.ERRORES_CARGA[nombre])}")
+            _decir(self.estado, f"No cargó: {_motivo(sdk.ERRORES_CARGA[nombre])}", True)
 
     def _preferencias(self):
         nombre = self._nombre_elegido()
@@ -142,10 +167,10 @@ class DialogoPlugins(QDialog):
             sdk.actualizar_plugin(nombre, ruta)
         except Exception as exc:
             _LOG.exception("No se pudo actualizar el plugin")
-            self.estado.setText(f"No se pudo actualizar: {_motivo(exc)}")
+            _decir(self.estado, f"No se pudo actualizar: {_motivo(exc)}", True)
             return
         if self._listar(seleccion):
-            self.estado.setText("Plugin actualizado. Marcá para activar.")
+            _decir(self.estado, "Plugin actualizado. Marcá para activar.")
 
     def _eliminar(self):
         nombre = self._nombre_elegido()
@@ -159,10 +184,10 @@ class DialogoPlugins(QDialog):
             sdk.eliminar_plugin(nombre)
         except Exception as exc:
             _LOG.exception("No se pudo eliminar el plugin")
-            self.estado.setText(f"No se pudo eliminar: {_motivo(exc)}")
+            _decir(self.estado, f"No se pudo eliminar: {_motivo(exc)}", True)
             return
         if self._listar(seleccion - {nombre}):
-            self.estado.setText("Plugin eliminado")
+            _decir(self.estado, "Plugin eliminado")
 
     def _instalar(self):
         ruta, _ = QFileDialog.getOpenFileName(self, "Instalar plugin", "", "Paquetes Python (*.whl)")
@@ -177,10 +202,10 @@ class DialogoPlugins(QDialog):
             sdk.instalar_plugin(ruta)
         except Exception as exc:
             _LOG.exception("No se pudo instalar el plugin")
-            self.estado.setText(f"No se pudo instalar: {_motivo(exc)}")
+            _decir(self.estado, f"No se pudo instalar: {_motivo(exc)}", True)
             return
         if self._listar(seleccion):
-            self.estado.setText("Plugin instalado. Marcá para activar.")
+            _decir(self.estado, "Plugin instalado. Marcá para activar.")
 
     def _guardar(self):
         nombres = [n for n, item in self._items.items() if item.checkState() == Qt.Checked]
@@ -188,7 +213,7 @@ class DialogoPlugins(QDialog):
             sdk.guardar_autorizados(nombres)
         except Exception:
             _LOG.exception("No se pudo guardar la selección de plugins")
-            self.estado.setText("No se pudo guardar la selección")
+            _decir(self.estado, "No se pudo guardar la selección", True)
             return
         self.accept()
 
@@ -244,12 +269,9 @@ class DialogoPreferenciasPlugin(QDialog):
         self.estado = QLabel()
         self.estado.setWordWrap(True)
         layout.addWidget(self.estado)
-        botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        botones.button(QDialogButtonBox.Ok).setText("Aceptar")
-        botones.button(QDialogButtonBox.Cancel).setText("Cancelar")
-        botones.accepted.connect(self._guardar)
-        botones.rejected.connect(self.reject)
-        layout.addWidget(botones)
+        _pie(self, layout, "Opciones propias de este plugin. Quedan guardadas para la próxima vez.", self._guardar)
+        recordar_en_experto(mas if len(self.controles) > 5 else None, getattr(parent and parent.parent(), "prefs", None),
+                            f"preferencias_{nombre}")
 
     def valores(self):
         salida = {}
@@ -267,6 +289,6 @@ class DialogoPreferenciasPlugin(QDialog):
             sdk.guardar_preferencias(self.nombre, self.valores())
         except (OSError, ValueError) as exc:
             _LOG.exception("No se pudieron guardar las preferencias del plugin")
-            self.estado.setText(f"No se pudo guardar: {_motivo(exc)}")
+            _decir(self.estado, f"No se pudo guardar: {_motivo(exc)}", True)
             return
         self.accept()

@@ -282,6 +282,7 @@ class Comando:
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     TEXTO_ACEPTAR = "Aceptar"
     ACEPTAR_A_LA_DERECHA = False
+    GRIS_SIN_DATOS = False   # UX-7: mientras falte algo por elegir, Aceptar gris (el motivo, en el renglón de abajo)
     SIN_OP = False           # comandos que no agregan un paso al timeline (aspecto, medir…): usan `aplicar`
     # PL2 (Plasticity: teclas de opción a la vista): lo que hace cada tecla MIENTRAS el comando está
     # abierto, p. ej. {"Mayús": "simétrico", "Ctrl": "copiar"}; el panel lo muestra en el pie.
@@ -1984,6 +1985,8 @@ class PanelComando(QFrame):
             if isinstance(e, ErrorSeleccion):
                 self._seleccion_invalida = self.filas_sel[e.campo].boton
                 self._seleccion_invalida.setStyleSheet(f"background: {temas.color('campo_error')};")
+                self.boton_ok.setEnabled(False)
+            elif self.comando.GRIS_SIN_DATOS and isinstance(e, ErrorComando):
                 self.boton_ok.setEnabled(False)
             self._mostrar(str(e), tipo="invalido" if isinstance(e, (ErrorSeleccion, ErrorExpresion)) else "instruccion")
             if isinstance(e, ErrorExpresion):

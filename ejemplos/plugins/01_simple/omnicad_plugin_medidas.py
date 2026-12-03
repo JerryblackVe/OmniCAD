@@ -20,7 +20,7 @@ def volumen_total(sesion, cuerpo: str = ""):
     return {"volume_mm3": sum(geo.volumen(c.forma) for c in cuerpos), "bodies": len(cuerpos)}
 
 
-@plugin.panel("resumen", "Resumen de cuerpos", icono="caja", ayuda="Lista los cuerpos sólidos y su volumen.")
+@plugin.panel("resumen", "Resumen de cuerpos", icono="lista_materiales", ayuda="Lista los cuerpos sólidos y su volumen.")
 def resumen(sesion):
     decimales = plugin.preferencias["decimales"]
     cuerpos = _solidos(sesion)

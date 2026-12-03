@@ -46,7 +46,7 @@ plugin.comando(Saliente, [
     ("diametro", "Diámetro", "longitud"),
     ("alto", "Alto", "longitud", {"ayuda": "Hacia afuera al unir; hacia adentro al cortar."}),
     ("operacion", "Operación", "opciones", {"opciones": {"unir": "Unir", "cortar": "Cortar"}}),
-], icono="caja", ayuda="Agrega un cilindro centrado en la cara elegida.")
+], icono="saliente", ayuda="Agrega un cilindro centrado en la cara elegida.")
 
 
 @plugin.evento("paso_agregado")

@@ -9,12 +9,18 @@ from ...timeline import entidades as ent
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from ..comando import (Casilla, Comando, Entero, ErrorComando, Expresion, Info, Opciones, Seleccion, Texto, hits,
                        hits_cuerpos)
+from ..formulario import recordar_en_experto
 from ..iconos import DIBUJOS
 
 
 class _ComandoPlugin(Comando):
     ACEPTAR_A_LA_DERECHA = True
+    GRIS_SIN_DATOS = True
     CAMPOS_SDK = ()
+
+    def preparar_panel(self, panel):
+        super().preparar_panel(panel)
+        recordar_en_experto(panel.seccion, getattr(panel.ctx.ventana, "prefs", None), self.CLAVE)
 
     def campos(self, ctx):
         campos = []
@@ -103,7 +109,8 @@ class _PanelPlugin(Comando):
         try:
             return texto_panel(self.PANEL_SDK, Sesion(ctx.doc))
         except Exception as exc:     # el error del plugin, en un renglón dentro del panel
-            return f"No disponible: {exc}"[:200]
+            texto = " ".join(f"⚠ No disponible: {exc}".split())     # UX-9: un renglón de 60 letras
+            return texto if len(texto) <= 60 else texto[:59] + "…"
 
     def aplicar(self, v, ctx):
         """Cerrar no cambia el diseño."""

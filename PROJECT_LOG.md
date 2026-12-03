@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · P-240c UX de plugins.** Lista UX aplicada; `test_sdk*` 155 OK y ruff en Windows, capturas miradas. Falta novato (E11). Nuevas B-951/2/3, P-247.
 - **2026-12-03 · B-461 y P-78 cerrados.** Editar y crear rosca modelada no traban: VPS M10×30 0,50 s; en Windows la ventana muestra la barra. `test_b461_editar_rosca_ventana.py`. Meta M5 (<0,5 s): P-249.
 - **2026-12-03 · P-243.** Abrir un proyecto con un plugin sin activar dice cuál activar, ya no «dañada». `test_sdk_timeline.py`, ruff limpio en Windows.
 - **2026-12-03 · P-240 cerrado.** «Más opciones» de Preferencias alineado y tarjeta Placa probada como usuario; miradas en Windows. `test_sdk*` 122 OK, ruff limpio. UX sin revisar: atajo/cinta, modo simple, novato (lista nocturna).

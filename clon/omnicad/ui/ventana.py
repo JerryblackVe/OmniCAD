@@ -1032,8 +1032,13 @@ class VentanaPrincipal(QMainWindow):
             self.asistente.campo.setFocus()
 
     def gestionar_plugins(self, _marcado=False):
+        from .. import sdk
         from .dialogo_plugins import DialogoPlugins
-        DialogoPlugins(self).exec()
+        antes = set(sdk.autorizados())
+        if DialogoPlugins(self).exec() and set(sdk.autorizados()) != antes:
+            # Sin este aviso la persona marca el plugin, no ve ningún cambio y no sabe qué hacer (UX-19).
+            QMessageBox.information(self, NOMBRE_APP, "Cerrá OmniCAD y volvé a abrirlo.\n"
+                                    "Los comandos de plugins salen en UTILIDADES › COMPLEMENTOS.")
 
     def preferencias(self, _marcado=False, pagina="general"):
         dlg = DialogoPreferencias(self.prefs, self, pagina)
