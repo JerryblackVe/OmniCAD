@@ -64,7 +64,7 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 - `main` vive en GitHub (remoto `origin`); la copia de trabajo es la PC de Gerardo (Windows, `D:\PROGRAMA`), con el
   Python del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows se miden en la PC.
 - La VPS corre solo en `~/OmniCAD`, puesta al día por `git bundle` sin push, con `nice` (comparte CPU con SolidCraft; nunca tocar `~/SolidCraft`). Ahí van la suite completa, mutaciones y tests con ventana (`xvfb-run -a`).
-- Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>-<ID>` al lado
+- Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>/.worktrees/<ID>`, dentro
   del repo).
 - Tests de a 1 con `scripts/turno.py` (`OMNICAD_TURNOS=1`, a mano en la PC: una sola corrida pesada a la vez por la
   memoria; Gerardo, 2026-11-14). Vale para las sesiones; la suite nocturna y el vigía llevan su propio tope ([docs/coordinacion.md](docs/coordinacion.md)).

@@ -15,7 +15,7 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
 - Ojo: en la VPS `~/chat_maestro.txt` y `~/coordinador/opencode_cola/` son de SolidCraft o viejos: no pisarlos.
   Diferencias de fuentes en Linux: B-326.
 - Cambio de máquina que suba el costo: pide a Gerardo (tope USD 290/mes).
-- Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>-<ID>` al lado del
+- Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>/.worktrees/<ID>`, dentro del
   repo). Rust ya está instalado (`omnicad._rs`).
 - La regla de memoria de la PC (13 GB, `main.log`) aplica siempre (abajo, «Memoria de la PC»).
 - OpenCode 1.19.5 instalado en la PC (`~/.opencode/bin/opencode`, pedido de Gerardo 2026-11-11): cuentas y modelos en
@@ -171,7 +171,7 @@ Para encadenar fases (p. ej. `docs/plan_boceto.md`) sin que Gerardo esté presen
   Gerardo lo pide. El brief siguiente nombra `docs/fusion_docs/` y exige `ponytail` y `ponytail-review`.
 - El estado de cada fase vive en `docs/seguimiento/`.
 - **Un ítem cerrado antes del siguiente** (regla en `CLAUDE.md`): cada ítem va en su worktree, `bash scripts/worktree_item.sh
-  crear <ID>` crea la rama `item/<ID>` y la carpeta `<repo>-<ID>` (usa el `clon/.venv` del repo principal) y, ya fusionada
+  crear <ID>` crea la rama `item/<ID>` y la carpeta `<repo>/.worktrees/<ID>` (usa el `clon/.venv` del repo principal) y, ya fusionada
   la rama, `bash scripts/worktree_item.sh borrar <ID>` borra las dos. Los briefs siguen `docs/brief.md`.
 - **Limpieza semanal de worktrees (OK de Gerardo, 2026-11-17)**: `scripts/limpiar_worktrees.sh` (hoy a mano / en la PC,
   los domingos). Borra solo worktrees sin cambios sin guardar, sin commits fuera de main, sin tarea en la cola de OpenCode
@@ -350,7 +350,7 @@ de OpenCode; las demás la enlazan.
 - Fusion: primero `scripts/fusion_docs.py buscar/ver`. Fusion abierto solo para comparar comportamiento que la ayuda no aclara. Chequeo: `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:27182/mcp` (000 = Fusion cerrado). Fusion lo abre el chat maestro o E11 en la PC; cualquier sesión se lo pide al chat maestro.
 
 ## E11 · Computer Use en la PC
-- Dónde: sesión de Claude en la PC de Gerardo, checkout D:/PROGRAMA-noche (o D:/PROGRAMA al día con main). Herramientas: mcp__computer-use (request_access a OmniCAD y Fusion 360), MCP fusion360 local, capturas y grabación.
+- Dónde: sesión de Claude en la PC de Gerardo, checkout D:/PROGRAMA al día con main. Herramientas: mcp__computer-use (request_access a OmniCAD y Fusion 360), MCP fusion360 local, capturas y grabación.
 - Cuándo: solo con el OK explícito de Gerardo en el momento (nunca porque la PC parezca quieta). Antes de arrancar, avisa al coordinador; al terminar, devuelve la PC (cierra Fusion si lo abrió, como pide la regla de Fusion).
 - Cómo prueba: sigue los 10 puntos de «toda prueba como usuario humano» y la sección 4b de la skill omnicad-test, pero con mouse y teclado reales. Modela una pieza real de principio a fin, cambia una cota, guarda y reabre. Hace lo mismo en Fusion y compara resultado, opciones y mensajes.
 - Evidencia por falla en evidencias/reportes_pc/AAAA-MM-DD_<tema>/: capturas (antes/después), video si la falla es de movimiento o tiempo, pasos numerados reproducibles, versión (git rev-parse --short HEAD), qué hace Fusion en el mismo caso. Respeta los límites de intentos (`CLAUDE.md` › «Límites de intentos»).

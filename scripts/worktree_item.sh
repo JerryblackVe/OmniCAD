@@ -17,11 +17,12 @@ IFS= read -r -d '' registro < <(git worktree list --porcelain -z)
 raiz=$(git -C "${registro#worktree }" rev-parse --show-toplevel)
 comun=$(git -C "$raiz" rev-parse --path-format=absolute --git-common-dir)
 rama="item/$id"
-destino="$raiz-$id"
+destino="$raiz/.worktrees/$id"  # todo dentro del repo (Gerardo, 2026-12-03: «nada puede estar fuera»)
 
 if [[ $accion == crear ]]; then
     ! git -C "$raiz" show-ref --verify --quiet "refs/heads/$rama" || fallar "Ya existe la rama $rama."
     [[ ! -e $destino && ! -L $destino ]] || fallar "Ya existe la carpeta $destino."
+    grep -qxF .worktrees/ "$comun/info/exclude" 2>/dev/null || { mkdir -p "$comun/info" && echo .worktrees/ >> "$comun/info/exclude"; }
     git -C "$raiz" worktree add -b "$rama" "$destino" main >&2
     metadatos=$(git -C "$destino" rev-parse --absolute-git-dir)
     printf '%s\n' "$rama" > "$metadatos/worktree-item"

@@ -58,7 +58,7 @@ def _rechaza_sin_cambios(bash, repo, *argumentos):
 def _crear(bash, repo, identificador="G-01", origen=None):
     resultado = _script(bash, origen or repo, "crear", identificador)
     assert resultado.returncode == 0, resultado.stdout + resultado.stderr
-    destino = repo.with_name(f"{repo.name}-{identificador}")
+    destino = repo / ".worktrees" / identificador
     assert destino.is_dir()
     assert _git(destino, "branch", "--show-current") == f"item/{identificador}"
     assert _git(destino, "rev-parse", "HEAD") == _git(repo, "rev-parse", "main")
@@ -114,7 +114,7 @@ def test_crear_desde_cualquier_origen_usa_principal_y_main(repo, bash, origen):
     assert _git(repo, "branch", "--show-current") == "trabajo"
     assert not _git(destino, "status", "--porcelain=v1", "--untracked-files=all")
     if carpeta != repo:
-        assert not carpeta.with_name(f"{carpeta.name}-G-01").exists()
+        assert not (carpeta / ".worktrees" / "G-01").exists()
 
 
 def test_crear_repetido_conserva_worktree_y_rama(repo, bash):
@@ -141,8 +141,8 @@ def test_argumentos_invalidos_no_alteran_nada(repo, bash, argumentos):
 
 
 def test_carpeta_preexistente_conserva_contenido_y_no_crea_rama(repo, bash):
-    destino = repo.with_name(f"{repo.name}-G-01")
-    destino.mkdir()
+    destino = repo / ".worktrees" / "G-01"
+    destino.mkdir(parents=True)
     testigo = destino / "contenido.txt"
     testigo.write_text("Contenido ajeno\n", encoding="utf-8")
     _rechaza_sin_cambios(bash, repo, "crear", "G-01")
@@ -153,7 +153,7 @@ def test_carpeta_preexistente_conserva_contenido_y_no_crea_rama(repo, bash):
 def test_rama_preexistente_no_crea_carpeta_ni_cambia_referencia(repo, bash):
     _git(repo, "branch", "item/G-01", "main")
     _rechaza_sin_cambios(bash, repo, "crear", "G-01")
-    assert not repo.with_name(f"{repo.name}-G-01").exists()
+    assert not (repo / ".worktrees" / "G-01").exists()
 
 
 def test_borrar_commit_no_fusionado_conserva_rama_y_worktree(repo, bash):
@@ -184,7 +184,7 @@ def test_borrar_dirty_conserva_contenido_indice_y_worktree(repo, bash, cambio):
 
 
 def test_borrar_worktree_manual_con_patron_item_jamas_lo_elimina(repo, bash):
-    destino = repo.with_name(f"{repo.name}-G-01")
+    destino = repo / ".worktrees" / "G-01"
     _git(repo, "worktree", "add", "-b", "item/G-01", destino.as_posix(), "main")
     _rechaza_sin_cambios(bash, repo, "borrar", "G-01")
     assert (destino / "control.txt").read_text(encoding="utf-8") == "Contenido inicial\n"
