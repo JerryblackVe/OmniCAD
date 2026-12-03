@@ -110,15 +110,23 @@ def aplicar_a_primitivas(b, cid, prims):
     return salida
 
 
+def ancestros(b, oid):
+    """El objeto y los grupos que lo contienen, de adentro hacia afuera."""
+    arriba, cadena = padres(b), [oid]
+    while cadena[-1] in arriba:
+        cadena.append(arriba[cadena[-1]])
+    return cadena
+
+
 def marcos_editables(b):
-    """Marco de un texto independiente: (objeto, texto, lados, puntos)."""
+    """Marco de un texto suelto o dentro de un grupo: (objeto, texto, lados, puntos)."""
     from .boceto_entidades import Texto
 
     for oid, o in b.objetos.items():
         t = b.curvas.get(o.get("texto_automatico"))
-        if not isinstance(t, Texto) or not t.marco or t.camino in b.curvas or o["bloqueado"] or o.get("pasos"):
+        if not isinstance(t, Texto) or not t.marco or t.camino in b.curvas:
             continue
-        if indice(b).get(t.id, (None,))[0] != oid:
+        if indice(b).get(t.id, (None, None))[1] != oid or any(b.objetos[k]["bloqueado"] for k in ancestros(b, oid)):
             continue
         lados = set(b._lineas_auxiliares(t))
         if len(lados) == 4 and set(o["entidades"]) <= lados | {t.id}:
@@ -136,8 +144,11 @@ def vincular_marcos(b, ids):
         o = b.objetos[oid]
         if "marco_base" in o or not ids.intersection(lados | puntos):
             continue
+        cadena = ancestros(b, oid)
+        if any(b.objetos[k].get("pasos") for k in cadena):
+            raise _error("Texto con fórmulas: su marco no se acota ni se restringe.")
         # No mover puntos compartidos con geometría ajena al marco.
-        m = matriz(o["matriz"])
+        m = acumulada(b, oid)
         if not np.array_equal(m, IDENTIDAD):
             externos = any(c.id not in lados | {t.id} and puntos.intersection(c.puntos()) for c in b.curvas.values())
             if externos or puntos & b.puntos_fijos():
@@ -155,7 +166,33 @@ def vincular_marcos(b, ids):
             b.puntos[p].x, b.puntos[p].y = float(x), float(y)
         if o["pivote"] is not None:
             o["pivote"] = (m[:2, :2] @ o["pivote"] + m[:2, 2]).tolist()
-        o["matriz"] = [list(f) for f in IDENTIDAD]
+        # Dentro de un grupo, la matriz local anula la del grupo: el marco queda en las coordenadas del boceto.
+        o["matriz"] = np.linalg.inv(acumulada(b, cadena[1])).tolist() if len(cadena) > 1 else [list(f) for f in IDENTIDAD]
+        invalidar(b)
+
+
+def adoptar_lados_marco(b, ids):
+    """Los lados sueltos del marco de un texto pasan a su objeto: se transforman con la misma matriz que el texto."""
+    from .boceto_entidades import Texto
+
+    ind, cambios = indice(b), False
+    for cid in curvas(b, ids):
+        t = b.curvas[cid]
+        if not isinstance(t, Texto) or not t.marco:
+            continue
+        lados = set(b._lineas_auxiliares(t))
+        sueltos = lados - ind.keys()
+        if not sueltos:
+            continue
+        afectados = lados | set(b.puntos_de(list(lados))) | {cid}
+        if (any(afectados.intersection(c.entidades) for c in b.cotas.values()) or
+            any(afectados.intersection(r.entidades) and not (
+                set(r.entidades) <= lados and r.tipo in ("paralela", "perpendicular"))
+                for r in b.restricciones.values())):
+            raise _error("Marco con cotas: cambialo desde el boceto.")
+        b.objetos[ind[cid][1]]["entidades"].extend(sorted(sueltos))
+        cambios = True
+    if cambios:
         invalidar(b)
 
 
@@ -343,8 +380,6 @@ def mover_a_grupo(b, ids, grupo=None):
             raise _error("Ese objeto es parte de un SVG, un DXF o un texto: no se saca de su recurso.")
         if b.objetos[i]["bloqueado"]:
             raise _error("Desbloqueá el objeto antes de cambiarlo de grupo.")
-        if grupo is not None and "marco_base" in b.objetos[i]:
-            raise _error("El marco acotado no se puede mover a un grupo vectorial.")
         q = grupo
         while q is not None:
             if q == i:
@@ -423,8 +458,6 @@ def crear(b, entidades, nombre="Objeto vectorial"):
     ids = list(dict.fromkeys(entidades))
     if not ids:
         raise _error("Elegí al menos un elemento para crear el objeto.")
-    if any("marco_base" in b.objetos.get(i, {}) for i in ids):
-        raise _error("El marco acotado no se puede mover a un grupo vectorial.")
     ocupados = {i for o in b.objetos.values() for i in o["entidades"]}
     if ocupados.intersection(ids):
         raise _error("Elegí los objetos completos; esos elementos ya pertenecen a un objeto.")

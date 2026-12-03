@@ -188,8 +188,8 @@ class _Consultas:
         fijos = {p.id for p in self.puntos.values() if p.proyectado}
         if self.objetos:
             from . import objetos
-            fijos.update(p for cid, (raiz, _hoja, _m) in objetos.indice(self).items()
-                         if not self.objetos[raiz].get("texto_automatico") for p in self.curvas[cid].puntos())
+            fijos.update(p for cid, (_raiz, hoja, _m) in objetos.indice(self).items()      # un texto, aun en un grupo
+                         if not self.objetos[hoja].get("texto_automatico") for p in self.curvas[cid].puntos())
         for c in self.curvas.values():
             if c.proyectada:
                 fijos.update(c.puntos())

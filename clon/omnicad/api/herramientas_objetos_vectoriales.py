@@ -297,6 +297,7 @@ def transform_vector_objects(sesion, objects: list[int], dx: Expr = 0, dy: Expr 
         # La historia paramétrica se reproduce en coordenadas del boceto: solo vale para objetos raíz. Dentro de un
         # grupo el valor queda fijo (exacto, sin fórmula).
         raices = set(ob.raices(b))
+        ob.adoptar_lados_marco(b, objects)      # el marco del texto gira con sus letras, como en la interfaz
         ob.transformar(b, objects, ob.afin(**valores), parametros=datos if raices.issuperset(objects) else None)
         return {"object_ids": objects}
     return _editar(sesion, sketch, cambiar)

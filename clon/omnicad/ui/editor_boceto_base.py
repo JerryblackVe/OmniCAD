@@ -1,5 +1,7 @@
 """LienzoBaseMixin: métodos del lienzo por tema."""
 
+import contextlib
+
 from ..restricciones import objetos as _objetos
 from .editor_boceto_comun import (
     AVISO_BORRADAS,
@@ -414,24 +416,39 @@ class LienzoBaseMixin:
         self.borrar_seleccion()
         self.update()
 
+    @contextlib.contextmanager
+    def _marco_como_se_ve(self, refs):
+        """Fusion acota el marco del texto tal como se ve (girado o dentro de un grupo). Antes de confirmar, la cota
+        se mide y se dibuja en una copia con el marco vinculado: salir con Esc no cambia la receta. Da el error o None."""
+        b, refs = self.b, set(refs)
+        if not (refs and b.objetos and any(refs & (lados | puntos) and "marco_base" not in b.objetos[oid]
+                                  for oid, _t, lados, puntos in _objetos.marcos_editables(b))):
+            yield None
+            return
+        # shortcut: copia el boceto en cada cuadro mientras se acota un marco (~35 ms con 5000 líneas); cachear por _generacion si molesta.
+        copia = b.copia()
+        try:
+            _objetos.vincular_marcos(copia, refs)
+        except ErrorBoceto as e:
+            yield str(e)
+            return
+        self.b = copia
+        try:
+            yield None
+        finally:
+            self.b = b
+
     def _clic_cota(self, pos):
-        # Antes de confirmar, medir en una copia: salir con Esc no cambia la matriz ni la receta.
-        b = self.b
-        if not b.objetos:
-            return super()._clic_cota(pos)
-        refs = {*self.picks, self.entidad_en(pos)}
-        if any(refs.intersection(lados | puntos) and not np.array_equal(b.objetos[oid]["matriz"], _objetos.IDENTIDAD)
-               for oid, _t, lados, puntos in _objetos.marcos_editables(b)):
-            try:
-                self.b = b.copia()
-                _objetos.vincular_marcos(self.b, refs)
-                return super()._clic_cota(pos)
-            except ErrorBoceto as e:
-                self.mensaje.emit(str(e))
+        with self._marco_como_se_ve({*self.picks, self.entidad_en(pos)} if self.b.objetos else ()) as error:
+            if error:
+                self.mensaje.emit(error)
                 return None
-            finally:
-                self.b = b
-        return super()._clic_cota(pos)
+            return super()._clic_cota(pos)
+
+    def _dibujar_cotas(self, p):
+        # La cota a medio poner sigue al marco como se ve, igual que al hacer clic.
+        with self._marco_como_se_ve(self.picks if self.herramienta == "cota" else ()):
+            return super()._dibujar_cotas(p)
 
     def _presionar_marco(self, pos):
         if any(i in lados for _oid, _t, lados, _pts in _objetos.marcos_editables(self.b) for i in self.seleccion):
@@ -443,7 +460,7 @@ class LienzoBaseMixin:
         if elegidos and self.b.objetos:
             dentro = _objetos.indice(self.b)
             for oid, t, lados, _pts in _objetos.marcos_editables(self.b):
-                if not self.b.objetos[oid]["visible"] or t.id == self._texto_oculto:
+                if t.id == self._texto_oculto or not all(self.b.objetos[k]["visible"] for k in _objetos.ancestros(self.b, oid)):
                     continue
                 for i in sorted(lados & elegidos & dentro.keys()):
                     c = self.b.curvas[i]
@@ -731,7 +748,7 @@ class LienzoBaseMixin:
                 ) and not self.objetos.modo_perfiles:
             mejor, distancia = None, 6.0
             for oid, t, lados, _pts in _objetos.marcos_editables(self.b):
-                if not self.b.objetos[oid]["visible"] or t.id == self._texto_oculto:
+                if t.id == self._texto_oculto or not all(self.b.objetos[k]["visible"] for k in _objetos.ancestros(self.b, oid)):
                     continue
                 for lado in sorted(lados):
                     c = self.b.curvas[lado]

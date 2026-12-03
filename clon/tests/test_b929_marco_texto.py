@@ -7,8 +7,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from omnicad import api
-from omnicad.api.herramientas_boceto import op_boceto
-from omnicad.restricciones import Boceto
+from omnicad.api.herramientas_boceto import boceto_resuelto, op_boceto
+from omnicad.restricciones import Boceto, ErrorBoceto
 from omnicad.restricciones import objetos
 from omnicad.timeline.parametros import TablaParametros
 from omnicad.ui.editor_boceto import Lienzo
@@ -126,12 +126,15 @@ def _caja_letras(lz, tid):
     return x0, y0, x1 - x0, y1 - y0
 
 
+@pytest.mark.parametrize("en_grupo", [False, True])
 @pytest.mark.parametrize("giro", [0, 61.6])
-def test_lados_vectorizados_se_eligen_y_una_cota_a_otra_linea_mueve_letras(lienzo, giro):
+def test_lados_vectorizados_se_eligen_y_una_cota_a_otra_linea_mueve_letras(lienzo, giro, en_grupo):
     lz = lienzo
     tid = lz.b.agregar_texto((-20, 0), "I")
     lados = lz.b.agregar_marco_texto(tid, 40, 10)
     oid = next(iter(lz.b.objetos))
+    if en_grupo:  # se mueve y gira el grupo, no el texto
+        oid = objetos.crear(lz.b, [oid], "Grupo")
     lz.resolver()
     lz.seleccion = [oid]
     assert lz.objetos.confirmar_campo("y", 12, "12")
@@ -230,3 +233,83 @@ def test_horizontal_y_coincidente_usando_el_marco_girado(lienzo):
     _clic(lz, lz.a_px(*lz.b.coords(q)))
     assert lz.b.coords(p) == pytest.approx(lz.b.coords(q))
     assert any(r.tipo == "coincidente" and r.entidades == [p, q] for r in lz.b.restricciones.values())
+
+
+def test_vista_previa_de_la_cota_sigue_al_marco_girado(lienzo):
+    lz = lienzo
+    tid = lz.b.agregar_texto((-20, 0), "I")
+    lados = lz.b.agregar_marco_texto(tid, 40, 10)
+    lz.resolver()
+    lz.seleccion = list(lz.b.objetos)
+    assert lz.objetos.confirmar_campo("angulo", 61.6, "61.6")
+    lz.seleccion = []
+    visto = lz.b.primitivas(lados[0])[0][2:]
+    receta = lz.b.a_dict()
+    lz.set_herramienta("cota")
+    _clic(lz, _punto_medio(lz, lados[0]))
+    pintadas = []
+    cota_viva = lz._cota_viva
+
+    def espia():
+        viva = cota_viva()
+        pintadas.append((lz.b.ejes_cota(viva)[:2], lz.b.medir(viva)))
+        return viva
+    lz._cota_viva = espia
+    lz._pos_cursor = lz.a_px(-20, 30)
+    lz.grab()
+    (extremos, medida), = pintadas
+    assert [*extremos[0], *extremos[1]] == pytest.approx([*visto[0], *visto[1]]) and medida == pytest.approx(40)
+    assert lz.b.a_dict() == receta
+
+
+def test_marco_de_texto_con_formulas_avisa_y_no_cambia(lienzo):
+    lz = lienzo
+    tid = lz.b.agregar_texto((-20, 0), "I")
+    lados = lz.b.agregar_marco_texto(tid, 40, 10)
+    oid = next(iter(lz.b.objetos))
+    m = objetos.afin(angulo=30)
+    objetos.transformar(lz.b, [oid], m, pasos=[{"matriz": m.tolist()}])
+    lz.resolver()
+    avisos = []
+    lz.mensaje.connect(avisos.append)
+    receta = lz.b.a_dict()
+    lz.set_herramienta("cota")
+    _clic(lz, _punto_medio(lz, lados[0]))
+    assert avisos[-1] == "Texto con fórmulas: su marco no se acota ni se restringe."
+    assert lz.picks == [] and lz.b.a_dict() == receta
+
+
+def test_texto_con_marco_acotado_se_agrupa_sin_moverse(lienzo):
+    lz = lienzo
+    tid = lz.b.agregar_texto((-20, 0), "I")
+    lados = lz.b.agregar_marco_texto(tid, 40, 10)
+    oid = next(iter(lz.b.objetos))
+    objetos.transformar(lz.b, [oid], objetos.afin(dx=5, angulo=30))
+    objetos.vincular_marcos(lz.b, [lados[0]])
+    antes = objetos.caja(lz.b, [tid])
+    gid = objetos.crear(lz.b, [oid], "Grupo")
+    assert objetos.caja(lz.b, [tid]) == pytest.approx(antes)
+    with pytest.raises(ErrorBoceto, match="vinculado"):
+        objetos.transformar(lz.b, [gid], objetos.afin(dx=5))
+
+
+def test_api_acota_el_marco_girado_dentro_de_un_grupo():
+    s = api.Sesion()
+    assert api.llamar(s, "create_sketch", {"plane": "XY"})["ok"]
+    assert api.llamar(s, "add_text", {"text": "I", "x": 0, "y": 0})["ok"]
+    b = op_boceto(s, None).boceto
+    tid = next(i for i, c in b.curvas.items() if c.tipo == "texto")
+    assert api.llamar(s, "edit_text", {"entity": tid, "frame": True, "frame_height": 8})["ok"]
+    oid = next(iter(op_boceto(s, None).boceto.objetos))
+    assert api.llamar(s, "group_vector_objects", {"objects": [oid]})["ok"]
+    r = api.llamar(s, "transform_vector_objects", {"objects": [oid], "angle": 90})  # dentro del grupo: sin fórmula
+    assert r["ok"], r
+    b = op_boceto(s, None).boceto
+    lado = b._lineas_auxiliares(b.curvas[tid])[1]
+    (x0, y0), (x1, y1) = b.primitivas(lado)[0][2:]
+    assert abs(x1 - x0) > 7.9 and abs(y1 - y0) < 1e-6  # el lateral girado se ve horizontal
+    r = api.llamar(s, "add_dimension", {"sketch": "op1", "type": "distance", "entities": [lado], "value": 12})
+    assert r["ok"], r
+    assert "marco_base" in op_boceto(s, None).boceto.objetos[oid]
+    resuelto = boceto_resuelto(s, op_boceto(s, None)).boceto
+    assert math.dist(*resuelto.primitivas(lado)[0][2:]) == pytest.approx(12)

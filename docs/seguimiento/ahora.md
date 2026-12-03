@@ -10,7 +10,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| b929-vps (VPS) | B-929 | Marco del texto en boceto, visible y editable como geometría |
 | b337-loop (VPS, `~/OmniCAD-B-337b`) | B-337 | Abrir un STEP grande más rápido, en loop |
 | b914-loop (VPS) | B-914 | Abrir un `.omnicad` más rápido, en loop |
 | p239-loop (VPS) | P-239 | Abrir mallas grandes más rápido, en loop |

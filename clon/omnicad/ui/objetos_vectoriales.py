@@ -392,28 +392,7 @@ class ControlObjetos:
     def _transformar(self, ids, m, parametros=None, *, pasos=None):
         """Adopta los lados libres antes de aplicar la misma matriz que al texto."""
         b = self.l.b
-        indice = ob.indice(b)
-        cambios = False
-        for oid in ids:
-            for cid in ob.curvas(b, [oid]):
-                t = b.curvas[cid]
-                if not isinstance(t, Texto) or not t.marco:
-                    continue
-                lados = set(b._lineas_auxiliares(t))
-                sueltos = lados - indice.keys()
-                if not sueltos:
-                    continue
-                puntos = set(b.puntos_de(list(lados)))
-                afectados = lados | puntos | {cid}
-                if (any(afectados.intersection(c.entidades) for c in b.cotas.values()) or
-                    any(afectados.intersection(r.entidades) and not (
-                        set(r.entidades) <= lados and r.tipo in ("paralela", "perpendicular"))
-                        for r in b.restricciones.values())):
-                    raise ErrorBoceto("Marco con cotas: cambialo desde el boceto.")
-                b.objetos[indice[cid][1]]["entidades"].extend(sorted(sueltos))
-                cambios = True
-        if cambios:
-            ob.invalidar(b)
+        ob.adoptar_lados_marco(b, ids)
         ob.transformar(b, ids, m, parametros, pasos=pasos)
 
     def cancelar(self):

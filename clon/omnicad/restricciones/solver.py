@@ -1226,8 +1226,8 @@ def _fijos(b):
     fijos_p.update(p.id for p in b.puntos.values() if p.proyectado)
     if b.objetos:
         from . import objetos
-        for cid, (raiz, _hoja, _m) in objetos.indice(b).items():
-            if b.objetos[raiz].get("texto_automatico"):
+        for cid, (_raiz, hoja, _m) in objetos.indice(b).items():
+            if b.objetos[hoja].get("texto_automatico"):          # un texto, aun dentro de un grupo
                 continue
             fijos_p.update(b.curvas[cid].puntos())
             fijos_r.add(cid)

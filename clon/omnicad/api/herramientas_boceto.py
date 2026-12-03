@@ -1473,6 +1473,15 @@ def draw_spline(sesion, points: list[list[float]], spline_type: Literal["fit_poi
                     construccion=construction, central=centerline, anclar=True)
 
 
+def _vincular_marcos(b, entities, kind):
+    """Como la interfaz (B-929): restringir o acotar el marco de un texto lo pasa a las coordenadas del boceto."""
+    from ..restricciones import objetos
+    try:
+        objetos.vincular_marcos(b, entities)
+    except ErrorBoceto as e:
+        raise error(kind, str(e)) from e
+
+
 @herramienta("add_constraint", "boceto",
              "Restringe entidades del boceto (ids de get_sketch: curvas y puntos). Si "
              "choca con las existentes, falla sin cambiar nada. Entidades por tipo: horizontal y "
@@ -1503,6 +1512,7 @@ def add_constraint(sesion, sketch: str,
         _sincronizar_con_solver(sesion, op, b)
     b.asegurar_referencias(entities)
     _exigir_entidades(b, entities)
+    _vincular_marcos(b, entities, "INVALID_CONSTRAINT")
     antes = _claves(b)
     # P-94: coincidir con el origen un punto ya anclado ahí cambia el ancla por la coincidencia (no sobre-define)
     ancla = []
@@ -1653,6 +1663,7 @@ def add_dimension(sesion, sketch: str,
     _sincronizar_con_solver(sesion, op, b)
     b.asegurar_referencias(entities)
     _exigir_entidades(b, entities)
+    _vincular_marcos(b, entities, "INVALID_DIMENSION")
     interno = COTAS[type]
     # Fusion: una cota con la línea central es un DIÁMETRO (el doble de la distancia al eje).
     diametral = type == "diameter" and len(entities) == 2 and any(
