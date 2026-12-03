@@ -63,7 +63,7 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 > **Desde 2026-11-27 (Gerardo: «TRABAJAMOS CON EL VPS»)** la VPS `omnicad-vps` (Google Cloud) es el banco de pruebas pesadas; `main` sigue en la PC. Detalle en `docs/coordinacion.md` › «VPS».
 - `main` vive en GitHub (remoto `origin`); la copia de trabajo es la PC de Gerardo (Windows, `D:\PROGRAMA`), con el
   Python del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows se miden en la PC.
-- La VPS corre solo en `~/OmniCAD`, puesta al día por `git bundle` sin push, con `nice` (comparte CPU con SolidCraft; nunca tocar `~/SolidCraft`). Ahí van la suite completa, mutaciones y tests con ventana (`xvfb-run -a`).
+- La VPS corre solo en `~/OmniCAD`, puesta al día por `git bundle` sin push, con `nice` (comparte CPU con SolidCraft; nunca tocar `~/SolidCraft`). Ahí van la suite completa, mutaciones y tests con ventana (`xvfb-run -a`); turnos de a 6 (la variable `OMNICAD_TURNOS` va en 6 en su `~/.bashrc`: 16 núcleos, 64 GB).
 - Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>/.worktrees/<ID>`, dentro
   del repo).
 - Tests de a 1 con `scripts/turno.py` (`OMNICAD_TURNOS=1`, a mano en la PC: una sola corrida pesada a la vez por la
