@@ -20,7 +20,7 @@ class PaginaAtajos(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._efectivo = at.efectivos({})
+        self._efectivo, self._ajenas = at.efectivos({}), {}
         self.buscar = QLineEdit(placeholderText="Buscar un comando o una tecla…", clearButtonEnabled=True)
         self.arbol = QTreeWidget(objectName="lista_atajos")
         self.arbol.setHeaderLabels(["Comando", "Atajo"])
@@ -61,10 +61,11 @@ class PaginaAtajos(QWidget):
 
     # --- el control, para Preferencias
     def value(self):
-        return json.dumps(at.diferencias(self._efectivo), sort_keys=True)
+        return json.dumps({**self._ajenas, **at.diferencias(self._efectivo)}, sort_keys=True)
 
     def setValue(self, texto):
-        self._efectivo = at.efectivos(at.leer(texto))
+        teclas = at.leer(texto)
+        self._efectivo, self._ajenas = at.efectivos(teclas), at.ajenas(teclas)
         self._refrescar()
 
     def valido(self):

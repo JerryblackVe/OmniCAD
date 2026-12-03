@@ -135,9 +135,11 @@ class PaginaCinta(QWidget):
         with QSignalBlocker(self.tira):
             self.tira.clear()
             for clave in self._efectivo[self._actual()]:
-                it = QListWidgetItem(self._icono(clave), cp.titulo(clave).rstrip("…"))
+                accion = self._acciones.get(clave)          # un plugin activo trae su título en la acción
+                titulo = (accion and accion.property("titulo")) or cp.titulo(clave)
+                it = QListWidgetItem(self._icono(clave), titulo.rstrip("…"))
                 it.setData(Qt.UserRole, clave)
-                it.setToolTip(cp.titulo(clave))
+                it.setToolTip(titulo)
                 self.tira.addItem(it)
         self._contar()
 

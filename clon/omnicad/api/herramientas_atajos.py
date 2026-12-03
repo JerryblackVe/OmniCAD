@@ -42,7 +42,7 @@ def list_shortcuts(sesion, query: str | None = None, only_changed: bool = False)
     filas = [_fila(c, efectivo, choque) for c in sorted(at.CATALOGO, key=at.titulo)
              if (not q or q in c.lower() or q in at.titulo(c).lower() or q in efectivo[c].lower())
              and (not only_changed or c in teclas)]
-    return {"shortcuts": filas, "changed": len(teclas), "conflicts": len(choque)}
+    return {"shortcuts": filas, "changed": len(teclas) - len(at.ajenas(teclas)), "conflicts": len(choque)}
 
 
 @herramienta("set_shortcut", "documento", "Cambia, agrega o quita el atajo de un comando (Preferencias › Atajos de teclado, "
@@ -66,7 +66,7 @@ def set_shortcut(sesion, command: str, keys: str):
         raise error("SHORTCUT_CONFLICT", f"{nueva} ya la usa «{at.titulo(otros[0])}» ({otros[0]}).",
                     "Quitale ese atajo antes con set_shortcut(command=…, keys='').")
     efectivo[command] = nueva
-    _guardar(ajustes, at.diferencias(efectivo))
+    _guardar(ajustes, {**at.ajenas(teclas), **at.diferencias(efectivo)})
     return {"command": command, "title": at.titulo(command), "current": nueva, "default": at.CATALOGO[command][1]}
 
 

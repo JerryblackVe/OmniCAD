@@ -502,7 +502,7 @@ class Cinta(QWidget):
         seccion = f"{pestana}/{titulo}"
         if seccion not in cp.SECCIONES or clave not in self.acciones:
             return
-        actual = [c for c in self._personal.get(seccion, cp.SECCIONES[seccion]) if c in self.acciones]
+        actual = list(self._personal.get(seccion, cp.SECCIONES[seccion]))
         if clave in actual:
             self.aviso.emit("Ya está en la barra.")
         elif len(actual) >= cp.maximo(seccion):

@@ -8,6 +8,7 @@ que no está ahí queda como de fábrica.
 """
 import json
 
+from .atajos import de_plugin
 from .catalogo_atajos import CATALOGO as COMANDOS
 from .catalogo_cinta import SECCIONES
 
@@ -31,7 +32,7 @@ def leer(texto):
     salida = {}
     for seccion, claves in datos.items():
         if seccion in SECCIONES and isinstance(claves, list):
-            limpias = list(dict.fromkeys(c for c in claves if isinstance(c, str) and c in COMANDOS))
+            limpias = list(dict.fromkeys(c for c in claves if isinstance(c, str) and (c in COMANDOS or de_plugin(c))))
             salida[seccion] = limpias[:maximo(seccion)]
     return salida
 
@@ -47,7 +48,7 @@ def diferencias(efectiva):
 
 
 def titulo(clave):
-    return COMANDOS[clave][0]
+    return COMANDOS[clave][0] if clave in COMANDOS else "Comando de plugin"
 
 
 def validar(seccion, claves):
@@ -56,7 +57,7 @@ def validar(seccion, claves):
         return "No existe la sección «%s»." % seccion
     if not isinstance(claves, list) or not all(isinstance(c, str) for c in claves):
         return "Las herramientas van en una lista de claves de comando."
-    malas = [c for c in claves if c not in COMANDOS]
+    malas = [c for c in claves if c not in COMANDOS and not de_plugin(c)]
     if malas:
         return "No existe el comando «%s»." % malas[0]
     if len(set(claves)) != len(claves):

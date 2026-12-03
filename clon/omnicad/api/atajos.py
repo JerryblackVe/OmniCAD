@@ -45,6 +45,16 @@ def normalizar(texto):
     return "+".join([m for m in _MODIFICADORES if m in nombres] + [tecla])
 
 
+def de_plugin(clave):
+    """Un comando de plugin no está en los catálogos: lo suyo se conserva aunque esté desactivado (B-951)."""
+    return clave.startswith("plugin_")
+
+
+def ajenas(teclas):
+    """Lo de comandos de plugin: no se muestra, pero se vuelve a guardar tal cual."""
+    return {c: t for c, t in teclas.items() if de_plugin(c)}
+
+
 def leer(texto):
     """{clave: combinación} de la preferencia `atajos/teclas`; un JSON roto, ajeno o con valores inválidos se ignora."""
     try:
@@ -53,7 +63,7 @@ def leer(texto):
         return {}
     if not isinstance(datos, dict):
         return {}
-    return {str(c): n for c, t in datos.items() if c in CATALOGO and isinstance(t, str)
+    return {str(c): n for c, t in datos.items() if (c in CATALOGO or de_plugin(str(c))) and isinstance(t, str)
             and (n := normalizar(t)) is not None}
 
 

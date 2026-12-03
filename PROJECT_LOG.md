@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · B-951 cerrado.** El atajo y el botón de un plugin apagado se conservan (Preferencias, API y anclar en la cinta). `test_b951_plugin_apagado.py`.
 - **2026-12-03 · P-99 cerrada.** Extruir mide «¿se apoya?» por perfil y con vía rápida. Windows, llavero 17 perfiles: bloqueo máx. 228–238 → 96–120 ms (tope 250). `test_p99_perfil_apoyado.py`.
 - **2026-12-03 · B-609 cerrado.** Holgura de Combinar: un prisma recto se agranda por su perfil 2D, sin el desfase 3D que fallaba en Windows. `test_p156_holgura_impresion.py`; en Windows 1646 tests OK. Falta E11 en la app; nueva B-957.
 - **2026-12-03 · P-249 cerrada (meta M5).** Cilindro liso de largo completo: la varilla sola, sin 3 booleanas. Windows por API: M20×60 0,48 → 0,39 s; M10×30 0,41 → 0,33 s; mismo volumen. `test_p249_rosca_cilindro_liso.py`.
