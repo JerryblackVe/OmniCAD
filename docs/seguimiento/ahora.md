@@ -13,7 +13,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | b337-loop (VPS, `~/OmniCAD-B-337b`) | B-337 | Abrir un STEP grande más rápido, en loop |
 | b914-loop (VPS) | B-914 | Abrir un `.omnicad` más rápido, en loop |
 
-**Foco del 19/11 (Gerardo: «que los agentes solo trabajen en boseto»): solo boceto en Ahora y Sigue; sin fecha de corte hasta cerrar el «Listo cuando» de `plan_boceto_perfecto.md`.** Plan: [plan_boceto_perfecto.md](../plan_boceto_perfecto.md).
+**Del 3 al 5/12 (Gerardo): usar todo el cupo, sin Parcial, todo en main antes del 5/12; foco: velocidad de apertura (B-337, B-914, P-239) y SDK de plugins (P-240).**
 
 ## Sigue (en orden)
 
