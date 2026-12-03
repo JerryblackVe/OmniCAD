@@ -3,11 +3,11 @@ import logging
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QGridLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QVBoxLayout)
 
 from .. import sdk
-from .formulario import Seccion
+from .formulario import ANCHO_ETIQUETA, Seccion
 
 _LOG = logging.getLogger(__name__)
 
@@ -203,7 +203,11 @@ class DialogoPreferenciasPlugin(QDialog):
         self.setObjectName("dlg_preferencias_plugin")
         layout = QVBoxLayout(self)
         plugin, valores = sdk.CARGADOS[nombre], sdk.preferencias_de(nombre)
-        principal, mas, resumen = QFormLayout(), Seccion("Más opciones"), []
+        mas, resumen = Seccion("Más opciones"), []
+        principal = QGridLayout()      # como la grilla de «Más opciones», para que las dos columnas queden alineadas
+        principal.setHorizontalSpacing(mas.grilla.horizontalSpacing())
+        principal.setVerticalSpacing(mas.grilla.verticalSpacing())
+        principal.setColumnStretch(1, 1)
         self.controles = {}
         for i, (clave, (etiqueta, defecto, ayuda)) in enumerate(plugin._preferencias.items()):
             valor = valores[clave]
@@ -224,13 +228,13 @@ class DialogoPreferenciasPlugin(QDialog):
                 control.setMaxLength(1000)
             control.setObjectName(f"pref_{clave}")
             control.setToolTip(ayuda or etiqueta)
-            if i < 5:
-                principal.addRow(etiqueta, control)
-            else:
-                mas.grilla.addWidget(QLabel(etiqueta), i - 5, 0)
-                mas.grilla.addWidget(control, i - 5, 1)
-                if valor != defecto:
-                    resumen.append(f"{etiqueta}: {valor}")
+            grilla, fila = (principal, i) if i < 5 else (mas.grilla, i - 5)
+            rotulo = QLabel(etiqueta, objectName="etiqueta_cmd", wordWrap=True)
+            rotulo.setFixedWidth(ANCHO_ETIQUETA)
+            grilla.addWidget(rotulo, fila, 0)
+            grilla.addWidget(control, fila, 1)
+            if i >= 5 and valor != defecto:
+                resumen.append(f"{etiqueta}: {valor}")
             self.controles[clave] = control
         layout.addLayout(principal)
         if len(self.controles) > 5:

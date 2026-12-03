@@ -302,7 +302,7 @@ eliminar son decisiones de la persona: no hay herramientas MCP ni CLI para eso, 
 - [ ] `pack_plugin` arma el `.whl` y `check_plugin_package` lo da por válido.
 - [ ] `list_plugins` muestra `loaded: true` y ningún `error`.
 - [ ] Cada operación da el mismo resultado al reabrir el archivo y al cambiar un parámetro.
-- [ ] Cada error dice qué hacer, en una línea y en español.
+- [ ] Cada error dice qué hacer, en español y en un renglón de hasta 60 caracteres.
 - [ ] La tarjeta tiene como mucho 5 campos a la vista y una `ayuda` corta.
 - [ ] Un test con un resultado numérico.
 

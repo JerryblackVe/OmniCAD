@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QCheckBox, QDialogButtonBox, QDoubleSpinBox, QLineEdit, QSpinBox
 
@@ -124,6 +124,8 @@ def test_preferencias_cinco_a_la_vista_y_guardan(app_plugins):
     assert controles["margen"].toolTip() == "Ayuda margen."
     QTest.mouseClick(dlg.mas, Qt.LeftButton)
     assert controles["color"].isVisible()
+    x = {c.mapTo(dlg, QPoint(0, 0)).x() for c in controles.values()}
+    assert len(x) == 1, x        # los campos de «Más opciones» alineados con los de arriba
     controles["decimales"].setValue(4)
     controles["avisar"].setChecked(False)
     controles["color"].selectAll()

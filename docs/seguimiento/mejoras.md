@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 17 · Parcial 14 · Sin verificar 2.
+Abierto 17 · Parcial 13 · Sin verificar 2.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
@@ -45,7 +45,6 @@ Abierto 17 · Parcial 14 · Sin verificar 2.
 | P-31-lic | Respetar licencias AGPL-3.0 (PartMode, QymCAD, Chili3D): solo ideas, nunca código | Sin verificar | Media | Regla de proceso, no tarea; no se puede comprobar contra el código. | PROJECT_LOG.md:117 | 2026-10-20 |
 | P-157 | Reorganizar Preferencias como Fusion: cada opción en su página, visual, poco texto, nada cortado a 1024×700, grisados con su motivo (Gerardo, 2026-11-15) | Abierto | Alta | Ver la ficha «P-157» en Detalle; junta P-152, CF-7, CF-8, NOV-tip-2/3/4 y P-2d | Gerardo, `evidencias/reportes_pc/2026-11-15_gerardo_preferencias/` | 2026-11-15 |
 | P-158 | Mensajes de los paneles cortos y gráficos en toda la app (Gerardo, 2026-11-15): 1 renglón con ícono, el tope a la vista en el asa y el campo y la previa en rojo, sin consejos largos; auditoría de todos los mensajes y test de largo | Parcial | Alta | Hecho en Bocetos, Sólido y Superficie: auditoría, test con tope y 157 mensajes acortados (55 + 102), el Empalme incluido. Bocetos y Sólido ya están en 0 (P-158d y P-158f; el test lo comprueba). Quedan Malla, Chapa, Ensamblar, Inspeccionar y el resto, el «?» con el detalle y el tope rojo en el asa | Gerardo, `clon/tests/test_p158_mensajes_cortos.py`, `docs/auditoria_mensajes_paneles.md` | 2026-11-15 |
-| P-240 | SDK de plugins completo: tarjetas de hasta 15 campos (entero, opciones, selección múltiple, ayuda, «Más opciones»), paneles, eventos, preferencias, `sdk_minimo`, motivo de carga visible, empaquetar sin pip, 5 herramientas MCP/CLI y guía [plugins/README.md](../plugins/README.md) con 3 ejemplos | Parcial | Alta | Falta: en Preferencias el campo de «Más opciones» no se alinea con los 5 de arriba (Windows, 2026-12-03); probar la tarjeta del ejemplo 02 en la app (lista nocturna) y la suite nocturna. Hecho: Plugins y Preferencias miradas en Windows a 100 %, claro y oscuro | `tests/test_sdk_v11.py`, `tests/test_sdk_ejemplos.py`, `tests/test_sdk_v11_ui.py` | 2026-12-03 |
 | P-243 | Abrir › un `.omnicad` que usa un plugin no activo dice «La receta del proyecto está dañada o es incompatible: Falta plugin: x»: tendría que decir que falta activar el plugin x (Archivo › Plugins) y no que el archivo está dañado | Abierto | Baja | Mensaje propio en `proyecto.abrir` para «Falta plugin» con su test | `io_archivos/proyecto.py:456`, visto en P-240 | 2026-12-03 |
 
 ## Hallazgos de pruebas de uso

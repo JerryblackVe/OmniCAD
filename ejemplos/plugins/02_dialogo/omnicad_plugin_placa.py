@@ -24,10 +24,10 @@ class Placa(Operacion):
         if min(ancho, largo, espesor, diametro) <= 0:
             raise ErrorOperacion("Las medidas tienen que ser mayores que cero.")
         if not 1 <= n <= 50 or diametro >= largo or 2 * margen >= ancho:
-            raise ErrorOperacion("Los agujeros no entran en la placa: achicá el diámetro, el margen o la cantidad.")
+            raise ErrorOperacion("No entran los agujeros: achicá diámetro o margen.")
         paso = (ancho - 2 * margen) / (n - 1) if n > 1 else 0
         if n > 1 and paso <= diametro:
-            raise ErrorOperacion("Los agujeros se tocan: bajá la cantidad o el diámetro.")
+            raise ErrorOperacion("Los agujeros se tocan: bajá cantidad o diámetro.")
         placa = geo.caja(ancho, largo, espesor)
         xs = [margen + i * paso for i in range(n)] if n > 1 else [ancho / 2]
         if self.p["forma"] == "cuadrado":

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · P-240 cerrado.** «Más opciones» de Preferencias alineado y tarjeta Placa probada como usuario; miradas en Windows. `test_sdk*` 122 OK, ruff limpio. UX sin revisar: atajo/cinta, modo simple, novato (lista nocturna).
 - **2026-12-03 · B-592 cerrado.** Reproducido: un oyente que falla en `agregar` dejaba el paso dos veces; al abrir uno repetido el marcador queda en su paso y el aviso lo dice. `test_b592_paso_repetido.py`; ruff y 64 OK en Windows. Nueva: B-950.
 - **2026-12-03 · Orden de D:\ (Gerardo).** Worktrees nuevos en `<repo>/.worktrees/<ID>` (worktree_item.sh se ignora solo en .git/info/exclude); quitados 10 worktrees viejos con respaldo en privado/respaldo_worktrees_2026-12-03; voronoi a .worktrees; OMNICAD_ARCHIVO a privado/. test_worktree_item 44 OK, tests_afectados 850 OK, ruff limpio.
 
