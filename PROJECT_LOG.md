@@ -1,5 +1,6 @@
 ## Registro
 
+- **2026-12-03 · B-335 (parcial).** El detalle a distancia se calcula en un proceso aparte (`aislado` › `mallas_lod`), no en la ventana: STEP 48 MB, mayor hueco de Qt 6,82 → 0,22 s (VPS); en Windows 6,19 → 0,19 s. `tests/test_b335_detalle_aparte.py`. Nuevas: B-937, B-938, P-228, P-229.
 - **2026-12-03 · B-337 (parcial).** Apertura más rápida: tope de 100 tramos por tubo, cuerpos mallados juntos y BREP binario. STEP 48 MB 24,0 → 14,9 s (VPS); reabrir el Brazo 14,4 → 11,3 s (Windows). `tests/test_b337_mallar_juntos.py`. Nuevas: P-225 a P-227.
 - **2026-12-03 · B-934.** Un plano de desfase entero dentro de una pieza se elige clicando su nombre en el lienzo (el contorno se ve a través); P-219 igual. `ui/visor3d.py`; `tests/test_b934_nombre_de_plano_clicable.py` (3) y b621 sin medida. Ruff limpio. Nuevas: B-935, B-936, P-224.
 - **2026-12-03 · B-914 (parcial).** La vista provisional al abrir sale de los cuerpos finales guardados, sin ejecutar pasos: Brazo en la PC 37,7 → 11,5 s (VPS 38,3 → 10,4); el definitivo tarda igual (92,9 s). Prueba: `tests/test_b914_cache_apertura.py`. Nuevas: P-221, P-222, P-223.

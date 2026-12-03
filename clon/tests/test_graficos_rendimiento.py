@@ -242,6 +242,15 @@ def _estado_cilindro():
     return doc.estado_final
 
 
+def _esperar_lod(visor):
+    """Corre el cálculo del detalle a la distancia (B-335: en un proceso aparte) hasta traer el resultado."""
+    visor._calcular_lod()
+    while visor._lod_lote:
+        visor._lod_lote[0].join(120)
+        visor._calcular_lod()
+    visor._t_lod.stop()
+
+
 def test_de_lejos_se_dibuja_una_malla_mas_gruesa_y_de_cerca_la_fina(visor):
     visor.resize(800, 600)
     visor.set_modelo(_estado_cilindro())
@@ -250,7 +259,7 @@ def test_de_lejos_se_dibuja_una_malla_mas_gruesa_y_de_cerca_la_fina(visor):
     assert visor.triangulos_dibujados() == fina and not visor._lod_pendientes
     visor.distancia *= 30                                      # la pieza queda de unos 20 px
     assert visor.triangulos_dibujados() == fina and visor._lod_pendientes   # mientras se calcula, la fina
-    visor._calcular_lod()
+    _esperar_lod(visor)
     lejos = visor.triangulos_dibujados()
     assert lejos < fina / 2 and not visor._lod_pendientes
     visor.config.detalle_distancia = False
@@ -274,12 +283,11 @@ def test_el_detalle_a_distancia_repinta_una_vez_al_terminar(visor, monkeypatch):
     assert visor._lod_pendientes
     repintes = []
     monkeypatch.setattr(visor, "update", lambda *a: repintes.append(1))
-    monkeypatch.setattr(visor3d, "PRESUPUESTO_LOD_S", -1.0)      # una vuelta sin tiempo: queda todo pendiente
-    visor._calcular_lod()
-    assert visor._lod_pendientes and repintes == []
-    monkeypatch.setattr(visor3d, "PRESUPUESTO_LOD_S", 1.0)
-    visor._calcular_lod()
-    visor._t_lod.stop()
+    visor._calcular_lod()                       # lanza el lote en un proceso aparte: sin repintar todavía
+    assert visor._lod_lote and not visor._lod_pendientes and repintes == []
+    visor.triangulos_dibujados()                # otro cuadro mientras se calcula: no lo vuelve a pedir
+    assert not visor._lod_pendientes
+    _esperar_lod(visor)
     assert not visor._lod_pendientes and repintes == [1]
 
 

@@ -23,6 +23,8 @@ import ctypes
 import json
 import math
 import os
+import tempfile
+import threading
 import time
 import weakref
 from contextvars import ContextVar
@@ -35,6 +37,7 @@ from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
 from .. import nativo
+from ..nucleo import aislado
 from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
 from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE, ENTORNOS, es_malla  # noqa: F401 — se re-exportan
@@ -305,7 +308,25 @@ DEGRADACION = (("reflejo",), ("suelo", "sombra_suelo"), ("aa",))
 # a lo sumo su deflexión: el nivel vale solo si esa deflexión en pantalla queda bajo ERROR_LOD_PX (no se nota).
 NIVELES_LOD = ((4.0, 2.0, 96.0), (16.0, 4.0, 24.0))
 ERROR_LOD_PX, ANGULO_LOD_MAX = 0.5, 1.0
-PRESUPUESTO_LOD_S = 0.012          # tiempo por vuelta para calcular mallas gruesas sin trabar la interfaz
+TOPE_LOD_S = 300.0                 # B-335: plazo del proceso aparte que calcula las mallas gruesas
+
+
+def _mallas_lod_aparte(pedidos, mallas):
+    """En un hilo: las mallas gruesas de `pedidos` [(clave, forma, deflexión, ángulo)], hechas en un proceso aparte; deja
+    `v<i>` y `n<i>` en `mallas`. El BREP va binario y de a una pieza: el texto de una pieza de 1900 caras retenía el GIL
+    0,5 s. Si algo falla no deja nada y se sigue viendo la fina."""
+    from OCP.BinTools import BinTools, BinTools_FormatVersion
+    try:
+        with tempfile.TemporaryDirectory(prefix="omnicad_lod_", ignore_cleanup_errors=True) as tmp:
+            for i, (_clave, forma, _d, _a) in enumerate(pedidos):
+                BinTools.Write_s(forma, os.path.join(tmp, f"{i}.bin"), False, False,
+                                 BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+            aislado._correr("mallas_lod", TOPE_LOD_S, {"carpeta": tmp, "pedidos": [p[2:] for p in pedidos],
+                                                       "_cwd": os.getcwd()})
+            with np.load(os.path.join(tmp, "lod.npz")) as z:
+                mallas.update((k, z[k]) for k in z.files)
+    except Exception:  # noqa: BLE001 — vía rápida: si falla, la fina (B-453)
+        mallas.clear()
 
 
 def nivel_lod(diametro_px, deflexion_px):
@@ -692,7 +713,8 @@ class Visor3D(QOpenGLWidget):
         self._lod_pendientes = {}          # (id(forma), nivel) → (forma, deflexión fina, nivel), a calcular
         self._lod_datos = (np.zeros((0, 3)), np.zeros(0), np.zeros(0))   # centros, radios y deflexiones de _mallas
         self._niveles = np.zeros(0, int)   # nivel de detalle de cada malla en el cuadro actual
-        self._t_lod = QTimer(self, singleShot=True, interval=0)
+        self._lod_lote = None              # (hilo, pedidos, mallas) del cálculo en curso en un proceso aparte
+        self._t_lod = QTimer(self, singleShot=True, interval=50)
         self._t_lod.timeout.connect(self._calcular_lod)
         self._rejilla_cache = (None, None)  # (clave, geometría de la última rejilla y sus ejes)
         self._colores_lienzo = None
@@ -980,6 +1002,7 @@ class Visor3D(QOpenGLWidget):
         """Tras cambiar la calidad del teselado ("Valor predefinido de gráficos")."""
         self._limpiar_malla = True
         self._cache, self._pick, self._lod, self._lod_pendientes = {}, {}, {}, {}
+        self._lod_lote = None              # lo que traiga el cálculo en curso es del detalle viejo
 
     # ------------------------------------------------------------ mallas en la placa de video y detalle a la distancia
     def _buffer_gl(self, arr):
@@ -1053,22 +1076,35 @@ class Visor3D(QOpenGLWidget):
         return (datos[1], datos[2]) if datos is not None else (m["v"], m["n"])
 
     def _calcular_lod(self):
-        """Calcula mallas gruesas pendientes, con un tope de tiempo por vuelta para no trabar la interfaz."""
-        fin = time.perf_counter() + PRESUPUESTO_LOD_S
-        while self._lod_pendientes and time.perf_counter() < fin:
-            clave, (forma, defl, nivel) = self._lod_pendientes.popitem()
-            f_defl, f_ang, _ = NIVELES_LOD[nivel - 1]
-            try:
-                v, n = geo.teselar_aparte(forma, defl * f_defl, min(self.config.angular * f_ang, ANGULO_LOD_MAX))
-            except Exception:  # noqa: BLE001 — si una pieza no se puede mallar más gruesa, sigue con la fina
-                v = None
-            fina = self._cache.get(clave[0])
-            # Solo vale si ahorra triángulos (en una pieza de caras planas sale igual: no gasta memoria de la placa).
-            self._lod[clave] = (forma, v, n) if v is not None and fina and 0 < len(v) < len(fina[1]) else None
-        if self._lod_pendientes:
-            self._t_lod.start()     # B-335: se repinta al terminar; con 379 cuerpos cada cuadro cuesta 0,3 s y
-        else:                       # repintar en cada vuelta trababa la ventana ~45 s después de abrir un STEP
+        """B-335: las mallas gruesas pendientes se calculan en un proceso aparte (el mallador de OCC no suelta el GIL: en
+        el hilo de la ventana o en otro hilo la trababa, 6 s con una bobina). Mientras tanto se dibuja la fina; si el
+        proceso falla, la fina queda. Se repinta una vez por lote, al traerlo."""
+        lote = self._lod_lote
+        if lote is not None:
+            hilo, pedidos, mallas = lote
+            if hilo.is_alive():
+                self._t_lod.start()
+                return
+            self._lod_lote = None
+            for i, (clave, forma, _d, _a) in enumerate(pedidos):
+                fina, v = self._cache.get(clave[0]), mallas.get(f"v{i}")
+                if fina is None:
+                    continue            # la pieza ya no está
+                # Solo vale si ahorra triángulos (en una pieza de caras planas sale igual: no gasta memoria de la placa).
+                self._lod[clave] = (forma, v, mallas[f"n{i}"]) if v is not None and 0 < len(v) < len(fina[1]) else None
             self.update()
+        if self._lod_pendientes:
+            pedidos = []
+            for clave, (forma, defl, nivel) in self._lod_pendientes.items():
+                f_defl, f_ang, _ = NIVELES_LOD[nivel - 1]
+                pedidos.append((clave, forma, defl * f_defl, min(self.config.angular * f_ang, ANGULO_LOD_MAX)))
+                self._lod[clave] = None         # mientras llega, la fina (y no se vuelve a pedir en cada cuadro)
+            self._lod_pendientes = {}
+            mallas = {}
+            hilo = threading.Thread(target=_mallas_lod_aparte, args=(pedidos, mallas), daemon=True)
+            self._lod_lote = (hilo, pedidos, mallas)
+            hilo.start()
+            self._t_lod.start()
 
     def triangulos_dibujados(self):
         """Triángulos de los cuerpos que se dibujan en el cuadro actual (con el detalle a la distancia)."""

@@ -112,7 +112,7 @@ def _medir_lejos(visor, cuadros, app):
         visor.config.detalle_distancia = activo
         visor.triangulos_dibujados()                # pide las mallas gruesas que falten y espera que se calculen
         limite = time.perf_counter() + 20
-        while visor._lod_pendientes and time.perf_counter() < limite:
+        while (visor._lod_pendientes or visor._lod_lote) and time.perf_counter() < limite:
             app.processEvents()
         salida["triangulos" + clave] = visor.triangulos_dibujados()
         salida["ms_medio" + clave] = round(statistics.mean(_ms_por_cuadro(visor, cuadros)), 2)

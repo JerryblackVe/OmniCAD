@@ -344,6 +344,27 @@ def _relleno_boceto(boceto, plano, geometria):
     return {"tris": base64.b64encode(tris.tobytes()).decode("ascii")}
 
 
+def _mallas_lod(carpeta, pedidos):
+    """B-335: mallas gruesas del detalle a la distancia del visor, fuera de la ventana (el mallador de OCC no suelta el
+    GIL: en un hilo la trababa igual). `carpeta`: un `<i>.bin` (BREP binario, sin malla) por pedido; `pedidos`:
+    [deflexión, ángulo] de cada uno. Deja `lod.npz` con `v<i>` y `n<i>`; la pieza que falla no está y se ve la fina."""
+    import numpy as np
+    from OCP.BinTools import BinTools
+    from OCP.TopoDS import TopoDS_Shape
+
+    from . import geometria as geo
+    mallas = {}
+    for i, (deflexion, angular) in enumerate(pedidos):
+        try:
+            forma = TopoDS_Shape()
+            BinTools.Read_s(forma, str(Path(carpeta) / f"{i}.bin"))
+            mallas[f"v{i}"], mallas[f"n{i}"] = geo.teselar(forma, deflexion, angular)
+        except Exception:  # noqa: BLE001, S112 — una pieza que no se malla más gruesa sigue con la fina
+            continue
+    np.savez(Path(carpeta) / "lod.npz", **mallas)
+    return {}
+
+
 def _con_forma(tarea, ruta, **args):
     """Una tarea de `_TAREAS` hecha en el trabajador: la forma llega en un BREP escrito por el padre."""
     return {"resultado": _TAREAS[tarea](intercambio.leer_brep(Path(ruta)), **args)}    # el trabajador contesta dicts
@@ -352,7 +373,7 @@ def _con_forma(tarea, ruta, **args):
 _TAREAS_JSON = {"prevuelo_parametros": _prevuelo_parametros, "prevuelo_cambio": _prevuelo_cambio,
                 "prevuelo_abrir": _prevuelo_abrir, "recalcular_documento": _recalcular_documento, "calentar": _calentar,
                 "previa_visual": _previa_visual, "solape_herramienta": _solape_herramienta, "con_forma": _con_forma,
-                "ensayar_lectura": _ensayar_lectura, "relleno_boceto": _relleno_boceto}
+                "ensayar_lectura": _ensayar_lectura, "relleno_boceto": _relleno_boceto, "mallas_lod": _mallas_lod}
 
 
 def _a_json(o):
