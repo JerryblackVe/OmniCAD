@@ -928,7 +928,9 @@ class Visor3D(QOpenGLWidget):
             preparada = None            # B-337 (regla de B-453): una malla de afuera rota se ignora y se malla acá
         v, n = (preparada[:2] if preparada is not None else
                 teselar_cuerpo(forma, defl, self.config.angular, self._limpiar_malla, _previa=gruesa))
-        mn, mx = (v.min(axis=0), v.max(axis=0)) if len(v) else (np.zeros(3), np.zeros(3))
+        # P-239: por columna; v.min(axis=0) sobre (N, 3) tardaba 0,42 s con 6 M de vértices, por columna 0,02 s
+        mn, mx = ((np.array([v[:, i].min() for i in range(3)]), np.array([v[:, i].max() for i in range(3)]))
+                  if len(v) else (np.zeros(3), np.zeros(3)))
         return (forma, v, n, preparada[2] if preparada is not None else aristas_cuerpo(forma),
                 (mn + mx) / 2, float(np.linalg.norm(mx - mn)) / 2, defl, (mn, mx))
 

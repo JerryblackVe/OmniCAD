@@ -4,6 +4,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 mod bvh;
+mod malla;
 mod perfiles;
 mod spline;
 mod zstd;
@@ -203,6 +204,7 @@ fn _rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(spline::spline_extremos, m)?)?;
     m.add_function(wrap_pyfunction!(spline::spline_quintica_extremos, m)?)?;
     m.add_function(wrap_pyfunction!(zstd::zstd_descomprimir, m)?)?;
+    m.add_function(wrap_pyfunction!(malla::unir_vertices, m)?)?;
     m.add_class::<bvh::Bvh>()?;
     Ok(())
 }

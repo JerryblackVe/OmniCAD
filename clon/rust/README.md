@@ -19,6 +19,10 @@ devuelve arrays. Sin módulo compilado se usa la referencia Python. `OMNICAD_SIN
   solver. Sin ellas (módulo viejo) rige Python; paridad en `tests/test_solver_splines.py`.
 - **Zstandard del `.f3d`** (`src/zstd.rs`, RS-R1): `zstd_descomprimir(datos, tope)` con el crate `ruzstd`; mismos bytes y errores que
   `io_archivos/zstd_puro.py` (respaldo), con tope de salida contra zip bombs. Lo llama `zstd_puro.descomprimir`.
+- **Unir vértices de una malla** (`src/malla.rs`, P-239): `unir_vertices(puntos N×3)` → (vértices distintos en orden de primera
+  aparición, índice de cada punto), con una tabla hash abierta; -0,0 cuenta como 0,0. Lo usa `nucleo/malla.py` ›
+  `Malla.desde_triangulos` (Insertar malla: STL, OBJ, 3MF, PLY); respaldo numpy `_unir_vertices`. 6 M de puntos: ~0,1 s
+  contra 1,9 s (lexsort) y 4,8 s (el `np.unique` de antes). Paridad: `tests/test_p239_apertura_malla.py`.
 - **BVH de triángulos** (`src/bvh.rs`, RS-R3): clase `Bvh(triángulos)` y `primer_choque(orígenes, direcciones, eps, det_abs,
   det_rel)`: el primer triángulo que corta cada rayo, en lote y sin el GIL. Lo usan `nucleo/revision.py` (`primer_choque`,
   `espesores`) y `ui/visor3d.py` / `ui/render.py` (picking), que guardan un BVH por cuerpo; respaldo numpy. Banco antes/después:

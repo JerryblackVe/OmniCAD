@@ -86,9 +86,10 @@ def documento_desde_archivo(ruta, unidades="mm", progreso=None, esperar=None):
         progreso("Armando el documento…")
     doc.operaciones = [op] + [_paso_boceto(doc.nuevo_id(), k, b) for k, b in enumerate(bocetos, 1)]
     doc.marcador = len(doc.operaciones)
-    if esperar is not None and doc._prevuelo_corresponde(aparte=True):
+    if esperar is not None and ext not in MALLAS and doc._prevuelo_corresponde(aparte=True):
         # B-337: el lector de OpenCascade no suelta el GIL (un STEP de 95 MB, minutos): en otro hilo la ventana seguiría
-        # congelada. El proceso aparte de B-48 lo calcula y la ventana espera atendiendo con `esperar`.
+        # congelada. El proceso aparte de B-48 lo calcula y la ventana espera atendiendo con `esperar`. Una malla no usa
+        # OpenCascade y numpy suelta el GIL: mandarla y traerla costaba 4,7 s de 15,6 con un STL de 100 MB (P-239).
         doc.al_esperar = esperar
         try:
             doc._aplicar_calculo(doc._solicitar_calculo("recalcular_documento", {"receta": doc.a_dict()}))

@@ -20,10 +20,12 @@ import warnings
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 import numpy as np
+from .. import nativo
 from . import motor as _motor
 
 
@@ -105,11 +107,13 @@ class Malla:
         t = np.asarray(triangulos, dtype=np.float64).reshape(-1, 3, 3)
         if not len(t):
             return cls(np.zeros((0, 3)), np.zeros((0, 3), np.int64))
-        unicos, primero, inv = np.unique(t.reshape(-1, 3), axis=0, return_index=True, return_inverse=True)
-        orden = np.argsort(primero)              # orden de primera aparición (estable en ida y vuelta)
-        rango = np.empty_like(orden)
-        rango[orden] = np.arange(len(orden))
-        return cls(unicos[orden], rango[inv.reshape(-1)].reshape(-1, 3), grupos)
+        p = np.ascontiguousarray(t.reshape(-1, 3))
+        try:
+            unicos, indices = nativo.disponible().unir_vertices(p)      # P-239: Rust, 0,1 s con 6 M de vértices
+            unicos = unicos.reshape(-1, 3)
+        except (AttributeError, ValueError):     # sin el módulo Rust (None) o uno viejo sin la función: numpy
+            unicos, indices = _unir_vertices(p)
+        return cls(unicos, indices.reshape(-1, 3), grupos)
 
     def __repr__(self):
         return f"Malla({len(self.vertices)} vértices, {len(self.caras)} caras, {len(np.unique(self.grupos))} grupos)"
@@ -166,9 +170,11 @@ class Malla:
 
     def a_dict(self):
         """Forma serializable a JSON (arrays comprimidos en base64) para la receta del proyecto."""
+        # P-239: los tres arrays a la vez (zlib suelta el GIL): 0,76 s → 0,4 s con 2 M de caras
+        with ThreadPoolExecutor(3) as hilos:
+            v, c, g = hilos.map(_a_b64, (self.vertices.astype("<f8"), self.caras.astype("<i4"), self.grupos.astype("<i4")))
         return {"formato": "omnicad.malla/1", "n_vertices": len(self.vertices), "n_caras": len(self.caras),
-                "vertices": _a_b64(self.vertices.astype("<f8")), "caras": _a_b64(self.caras.astype("<i4")),
-                "grupos": _a_b64(self.grupos.astype("<i4"))}
+                "vertices": v, "caras": c, "grupos": g}
 
     @classmethod
     def desde_dict(cls, datos):
@@ -182,8 +188,25 @@ class Malla:
         return cls(v, c, g)
 
 
+def _unir_vertices(p):
+    """Referencia numpy de `_rs.unir_vertices`: (vértices distintos de `p` (N×3) en orden de primera aparición, índice de
+    cada fila en ellos). P-239: lexsort (estable) en vez de np.unique(axis=0), 4,8 s → 1,9 s con 6 M de filas."""
+    o = np.lexsort((p[:, 2], p[:, 1], p[:, 0]))
+    s = p[o]
+    nuevo = np.ones(len(p), bool)
+    np.any(s[1:] != s[:-1], axis=1, out=nuevo[1:])
+    primero = o[nuevo]                       # el primero de cada tramo igual es su primera aparición
+    orden = np.argsort(primero)
+    rango = np.empty_like(orden)
+    rango[orden] = np.arange(len(orden))
+    inv = np.empty(len(p), np.int64)
+    inv[o] = np.cumsum(nuevo) - 1
+    return p[primero[orden]], rango[inv]
+
+
 def _a_b64(arr):
-    return base64.b64encode(zlib.compress(np.ascontiguousarray(arr).tobytes(), 6)).decode("ascii")
+    # P-239: nivel 1, no 6: 0,7 s en vez de 3,8 s con 2 M de caras, y el archivo solo crece un 1 %
+    return base64.b64encode(zlib.compress(np.ascontiguousarray(arr).tobytes(), 1)).decode("ascii")
 
 
 def _de_b64(texto):
