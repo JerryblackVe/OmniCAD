@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · B-958 (caza).** Limpiar malla con distancia enorme avisa en vez de agotar la memoria (`test_malla.py`). Nuevas B-959 a B-961, B-968, P-251 y P-252.
 - **2026-12-03 · P-247 cerrado.** `interfaz/modo` en Preferencias y API; simple (por defecto) deja 12 botones por pestaña (BOCETO no, P-250); experto recuerda «Más opciones». `test_p247_modo_interfaz.py`. En Windows 100 % mirado.
 - **2026-12-03 · B-951 cerrado.** El atajo y el botón de un plugin apagado se conservan (Preferencias, API y anclar en la cinta). `test_b951_plugin_apagado.py`.
 - **2026-12-03 · P-99 cerrada.** Extruir mide «¿se apoya?» por perfil y con vía rápida. Windows, llavero 17 perfiles: bloqueo máx. 228–238 → 96–120 ms (tope 250). `test_p99_perfil_apoyado.py`.

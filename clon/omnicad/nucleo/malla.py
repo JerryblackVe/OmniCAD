@@ -1185,6 +1185,9 @@ def refinar_triangulos(m, *, longitud_maxima=0.0, relacion_aspecto=0.0):
 
 
 # ---------------------------------------------------------------- reparar
+TOPE_PARES_SOLDAR = 20_000_000     # pares de vértices a unir (~1 GB); más que eso agota la memoria y cierra la app
+
+
 def _soldar(m, tolerancia):
     """Une los vértices a menos de `tolerancia` (0 = idénticos) y quita las caras que quedan degeneradas."""
     v, c = m.vertices, m.caras
@@ -1194,7 +1197,15 @@ def _soldar(m, tolerancia):
         from scipy.sparse import coo_matrix
         from scipy.sparse.csgraph import connected_components
         from scipy.spatial import cKDTree
-        pares = cKDTree(v).query_pairs(tolerancia, output_type="ndarray")
+        arbol = cKDTree(v)
+        # Pares estimados con ~1000 vértices de muestra: contarlos todos tarda minutos con una distancia grande.
+        muestra = v[::max(1, len(v) // 1000)]
+        vecinos = arbol.query_ball_point(muestra, tolerancia, return_length=True).mean() - 1
+        # El segundo término deja soldar una sopa de triángulos enorme (pocos vecinos por vértice, muchos pares).
+        if vecinos * len(v) / 2 > max(TOPE_PARES_SOLDAR, 20 * len(v)):
+            raise geo.ErrorGeometria(f"La distancia de {tolerancia:g} mm es demasiado grande para esta malla: "
+                                     "juntaría demasiados vértices. Usá una distancia menor.")
+        pares = arbol.query_pairs(tolerancia, output_type="ndarray")
         if len(pares):
             N = len(v)
             ncomp, etiqueta = connected_components(

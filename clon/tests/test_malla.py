@@ -565,6 +565,14 @@ def test_fusionar_por_distancia():
         ml.fusionar_por_distancia(m, -1)
 
 
+def test_fusionar_con_distancia_enorme_avisa_en_vez_de_agotar_la_memoria(esfera, monkeypatch):
+    """B-958: en una retícula de 270 mil vértices, 22 mm pedían 3·10^11 pares y el sistema mataba la app."""
+    monkeypatch.setattr(ml, "TOPE_PARES_SOLDAR", 20)
+    with pytest.raises(g.ErrorGeometria, match="demasiado grande"):
+        ml.fusionar_por_distancia(esfera, 100)                # todos con todos
+    assert len(ml.fusionar_por_distancia(cubo(), 0.001).vertices) == 8
+
+
 def test_disolver_degenerados():
     astilla = _cubo_con_astilla(5.0)
     assert ml.analizar(astilla)["degenerados"] == 1
