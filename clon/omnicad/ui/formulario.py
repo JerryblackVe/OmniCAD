@@ -261,7 +261,7 @@ def armar_cabecera(tarjeta, cancelar, extras=(), tooltip_cerrar="Cancelar (Esc)"
     h = QHBoxLayout(cab)
     h.setContentsMargins(8, 4, 4, 4)
     icono = QLabel()
-    titulo = QLabel(objectName="titulo_comando")
+    titulo = QLabel(objectName="titulo_comando", wordWrap=True)    # B-952: un título largo baja de renglón, no se corta
     titulo.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
     h.addWidget(icono)
     h.addWidget(titulo, 1)

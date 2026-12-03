@@ -1365,12 +1365,24 @@ class PanelComando(QFrame):
             return
         self._titulo_actual = (titulo, ico)
         completo = titulo.upper() if self.ctx.op is None else f"EDITAR {titulo.upper()}"
-        # Un título largo se corta con «…» (con el completo en el tooltip): nunca ensancha el panel.
-        sitio = self.ancho_panel - (122 if self.boton_preajustes is not None else 96)       # lo que dejan el ícono y los botones
-        self.titulo.setText(self.titulo.fontMetrics().elidedText(completo, Qt.ElideRight, sitio)
-                            if self.titulo.fontMetrics().horizontalAdvance(completo) * 1.15 > sitio else completo)
+        self.titulo.setText(completo)
         self.titulo.setToolTip(completo)
         self.icono_titulo.setPixmap(icono(ico).pixmap(18, 18))
+        if not hasattr(self, "desplazador"):       # al armar: la tarjeta se ensancha si ni la palabra más larga entra (B-952)
+            self._ensanchar_para_el_titulo(completo)
+        # El alto de la tarjeta no ve el de un texto con varios renglones: sin esto el mensaje se encima con los campos.
+        self.titulo.setMinimumHeight(0)
+        self.titulo.setMinimumHeight(self.titulo.heightForWidth(self.ancho_panel - self._resto_cabecera))
+
+    def _ensanchar_para_el_titulo(self, completo):
+        self.titulo.ensurePolished()
+        fila = self.titulo.parentWidget().layout()
+        otros = [w for w in (fila.itemAt(i).widget() for i in range(fila.count())) if w is not self.titulo and not w.isHidden()]
+        margen = fila.contentsMargins()
+        resto = (sum(w.sizeHint().width() for w in otros) + fila.spacing() * len(otros) + margen.left() + margen.right() + 4)
+        palabra = max(map(self.titulo.fontMetrics().horizontalAdvance, completo.split()), default=0)
+        self.ancho_panel = max(self.ancho_panel, resto + palabra)
+        self._resto_cabecera = resto
 
     def showEvent(self, e):
         super().showEvent(e)
