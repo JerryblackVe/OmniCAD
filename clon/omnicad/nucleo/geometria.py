@@ -2069,32 +2069,117 @@ def _adentro(a, b, tolerancia):
 
 
 # ---------------------------------------------------------------- teselado para el visor y exportación
-def _dividir_para_malla(forma):
-    """B-516: divide solo la copia de un tubo B-spline largo y angosto. Devuelve la copia y los tramos por cara real."""
+def _tubo_largo(forma):
+    """B-516: (caras, lateral) de un tubo B-spline largo y angosto (un lateral cerrado en U, la sección, y abierto en
+    V, el recorrido, con o sin las dos tapas); None si no lo es."""
     from OCP.GeomAbs import GeomAbs_BSplineSurface
 
     originales = [TopoDS.Face(c) for c in itertools.islice(_explorar(forma, TopAbs_FACE), 4)]
     if not 1 <= len(originales) <= 3:       # un lateral circular, con o sin las dos tapas
         return None
+    for cara in originales:
+        sup = BRepAdaptor_Surface(cara)
+        if sup.GetType() != GeomAbs_BSplineSurface or not sup.IsUClosed() or sup.IsVClosed():
+            continue
+        bs = sup.BSpline()
+        if bs.NbVPoles() <= 4 * bs.NbUPoles():
+            continue
+        u0, u1, v0, v1 = sup.FirstUParameter(), sup.LastUParameter(), sup.FirstVParameter(), sup.LastVParameter()
+        du, dv = gp_Vec(), gp_Vec()
+        sup.D1((u0 + u1) / 2, (v0 + v1) / 2, gp_Pnt(), du, dv)
+        # Longitud aproximada en el centro del dominio: no partir bobinas cortas que ya se mallan rápido.
+        if dv.Magnitude() * (v1 - v0) > 128 * du.Magnitude() * (u1 - u0):
+            return originales, cara
+    return None
+
+
+def _dividir_para_malla(forma):
+    """B-516: divide solo la copia de un tubo B-spline largo y angosto. Devuelve la copia y los tramos por cara real."""
     try:
-        for cara in originales:
-            sup = BRepAdaptor_Surface(cara)
-            if sup.GetType() != GeomAbs_BSplineSurface or not sup.IsUClosed() or sup.IsVClosed():
-                continue
-            bs = sup.BSpline()
-            if bs.NbVPoles() <= 4 * bs.NbUPoles():
-                continue
-            u0, u1, v0, v1 = sup.FirstUParameter(), sup.LastUParameter(), sup.FirstVParameter(), sup.LastVParameter()
-            du, dv = gp_Vec(), gp_Vec()
-            sup.D1((u0 + u1) / 2, (v0 + v1) / 2, gp_Pnt(), du, dv)
-            # Longitud aproximada en el centro del dominio: no partir bobinas cortas que ya se mallan rápido.
-            if dv.Magnitude() * (v1 - v0) > 128 * du.Magnitude() * (u1 - u0):
-                # B-337: partir cuesta más que lineal (990 tramos de la bobina de un STEP: 5,9 s; 100: 0,3 s) y más
-                # tramos no ahorran malla: los mismos ~1,3 M triángulos
-                return _partir_caras_malla(forma, originales, min(max(50, 2 * (bs.NbVKnots() - 1)), 100))
+        tubo = _tubo_largo(forma)
+        if tubo is None:
+            return None
+        originales, lateral = tubo
+        nudos = BRepAdaptor_Surface(lateral).BSpline().NbVKnots()
+        # B-337: partir cuesta más que lineal (990 tramos de la bobina de un STEP: 5,9 s; 100: 0,3 s) y más
+        # tramos no ahorran malla: los mismos ~1,3 M triángulos
+        return _partir_caras_malla(forma, originales, min(max(50, 2 * (nudos - 1)), 100))
     except Exception:  # noqa: BLE001 — OCP expone sus excepciones por separado; vuelve al mallado normal
         return None
-    return None
+
+
+def _estaciones(lineas, params, deflexion, angular, minimo):
+    """Parámetros donde cortar una dirección de la superficie para que cada tramo gire hasta `angular` y se aparte hasta
+    `deflexion` de su cuerda (flecha ≈ largo² · curvatura / 8), como pide BRepMesh. `lineas` (L, M, 3): isolíneas
+    muestreadas densas en `params` (M); vale la más exigente de ellas en cada tramo."""
+    d = np.diff(lineas, axis=1)
+    largo = np.linalg.norm(d, axis=2)
+    t = d / np.maximum(largo, 1e-300)[..., None]
+    giro = np.arccos(np.clip((t[:, 1:] * t[:, :-1]).sum(axis=2), -1.0, 1.0))
+    giro = np.pad(giro, ((0, 0), (1, 0))) / 2 + np.pad(giro, ((0, 0), (0, 1))) / 2   # de cada muestra a sus tramos
+    curvatura = giro / np.maximum(largo, 1e-300)
+    necesarios = np.maximum(giro / angular, largo * np.sqrt(curvatura / (8 * deflexion))).max(axis=0) + 1e-9
+    acumulado = np.concatenate([[0.0], np.cumsum(necesarios)])
+    n = max(math.ceil(acumulado[-1]), minimo)
+    return np.interp(np.linspace(0.0, acumulado[-1], n + 1), acumulado, params)
+
+
+def _mallar_tubo(forma, deflexion, angular):
+    """P-226: malla propia del lateral de un tubo largo (`_tubo_largo`): una grilla en (u, v) con los cortes justos para
+    la deflexión y el ángulo pedidos. BRepMesh ponía 1,29 M triángulos en la bobina `CuCoil` de un STEP (12,7 s al
+    abrir); la grilla, 99 mil (1,54 m de alambre: los cortes que pide la deflexión de 0,01 mm). Se malla una copia
+    (como `_dividir_para_malla`); las tapas, con BRepMesh. Devuelve [(cara real, cara de la copia, triangulación,
+    ubicación)] en el orden de `caras(forma)`, o None (camino normal)."""
+    try:
+        tubo = _tubo_largo(forma)
+        if tubo is None:
+            return None
+        originales, lateral = tubo
+        copia = BRepBuilderAPI_Copy(forma, False, False)
+        local = TopoDS.Face(copia.ModifiedShape(lateral).Located(TopLoc_Location()))
+        sup = BRepAdaptor_Surface(local)
+        u0, u1, v0, v1 = sup.FirstUParameter(), sup.LastUParameter(), sup.FirstVParameter(), sup.LastVParameter()
+        bs = sup.BSpline()
+        a0, a1, b0, b1 = bs.Bounds()
+        if max(abs(u0 - a0), abs(u1 - a1), abs(v0 - b0), abs(v1 - b1)) > 1e-7 * (abs(u1 - u0) + abs(v1 - v0)):
+            return None                     # lateral recortado: la grilla no seguiría su borde
+        valor = sup.Value
+        densas_u = np.linspace(u0, u1, max(64, 8 * (bs.NbUKnots() - 1)) + 1)
+        densas_v = np.linspace(v0, v1, min(max(64, 8 * (bs.NbVKnots() - 1)), 20000) + 1)
+        secciones = [[valor(u, v).Coord() for u in densas_u] for v in np.linspace(v0, v1, 5)]
+        recorridos = [[valor(u, v).Coord() for v in densas_v] for u in np.linspace(u0, u1, 5)[:4]]
+        us = _estaciones(np.array(secciones, float), densas_u, deflexion, angular, 8)
+        vs = _estaciones(np.array(recorridos, float), densas_v, deflexion, angular, 1)
+        nu, nv = len(us), len(vs)
+        tri = Poly_Triangulation(nu * nv, 2 * (nu - 1) * (nv - 1), True)
+        for j, v in enumerate(vs):
+            for i, u in enumerate(us):
+                k = j * nu + i + 1
+                tri.SetNode(k, valor(u, v))
+                tri.SetUVNode(k, gp_Pnt2d(float(u), float(v)))
+        k = 1
+        for j in range(nv - 1):
+            for i in range(nu - 1):
+                a = j * nu + i + 1          # antihorario en (u, v), como malla OCC una cara directa
+                tri.SetTriangle(k, Poly_Triangle(a, a + 1, a + nu + 1))
+                tri.SetTriangle(k + 1, Poly_Triangle(a, a + nu + 1, a + nu))
+                k += 2
+        tri.Deflection(deflexion)
+        cara_lateral = TopoDS.Face(copia.ModifiedShape(lateral))
+        BRep_Builder().UpdateFace(cara_lateral, tri)
+        salida = []
+        for original in originales:
+            cara = TopoDS.Face(copia.ModifiedShape(original))
+            if not original.IsSame(lateral):
+                BRepMesh_IncrementalMesh(cara, deflexion, False, angular, False)
+            loc = TopLoc_Location()
+            t = BRep_Tool.Triangulation_s(cara, loc)
+            if t is None or not t.NbTriangles() or _cara_incompleta(t):
+                return None
+            salida.append((original, cara, t, loc))
+        return salida
+    except Exception:  # noqa: BLE001 — una vía rápida: si no puede, el tubo se malla como antes
+        return None
 
 
 def _partir_caras_malla(forma, originales, tramos):
@@ -2117,6 +2202,7 @@ def _partir_caras_malla(forma, originales, tramos):
 
 
 _division_vista = lru_cache(maxsize=4)(_dividir_para_malla)
+_tubo_vista = lru_cache(maxsize=8)(_mallar_tubo)
 _mallas_vista = weakref.WeakKeyDictionary()
 
 
@@ -2145,6 +2231,10 @@ def _triangulaciones_vigentes(forma, calidad):
 
 def _triangulaciones_vista(forma, deflexion, angular, rehacer=False):
     """(cara real, tramo mallado, triangulación, ubicación): el dibujo y la selección comparten la copia."""
+    tubo = (_mallar_tubo if rehacer else _tubo_vista)(forma, deflexion, angular)
+    if tubo is not None:
+        yield from tubo
+        return
     division = _division_vista(forma)
     if division is not None:
         copia, grupos = division
