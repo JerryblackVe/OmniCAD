@@ -28,7 +28,7 @@ def test_paso_repetido_identico_se_quita_con_aviso():
 def test_mismo_id_con_datos_distintos_sigue_rechazado():
     datos = _receta_con_repetido()
     datos["operaciones"][-1] = {**datos["operaciones"][-1], "nombre": "otro"}
-    with pytest.raises(ErrorOperacion, match="repite el id"):
+    with pytest.raises(ErrorOperacion, match="mismo número interno"):
         Documento.desde_dict(datos)
 
 

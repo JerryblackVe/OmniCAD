@@ -375,7 +375,7 @@ class Documento:
                 clase_operacion(d["tipo"])  # falla antes de modificar el documento o lanzar el trabajador
         ids = Counter(d.get("id") for d in datos.get("operaciones", []))
         if repetidos := sorted((i for i, n in ids.items() if n > 1), key=str):      # B-262: un paso taparía al otro
-            raise ErrorOperacion(f"La receta repite el id de paso {', '.join(map(str, repetidos))}.")
+            raise ErrorOperacion(f"Dos pasos distintos usan el mismo número interno ({', '.join(map(str, repetidos))}).")
         for d in datos.get("operaciones", []):
             if d.get("tipo") == "scu":
                 for sufijo in ("_o", "_x", "_y", "_z", "_xy", "_xz", "_yz"):
@@ -1701,19 +1701,21 @@ class Documento:
         doc.unidades = cls.unidades_de(datos)
         doc.instrucciones = cls.instrucciones_de(datos)
         # B-643: un archivo con un paso repetido idéntico (mismo id y mismos datos) se abre sin el repetido, con aviso.
-        ops, vistos = [], set()
-        for d in datos.get("operaciones", []):
+        originales = datos.get("operaciones", [])
+        marcador = datos.get("marcador", len(originales))
+        ops, vistos, nuevo_marcador = [], set(), 0
+        for k, d in enumerate(originales):
             clave = json.dumps(d, sort_keys=True, default=str)
             if clave not in vistos:
                 vistos.add(clave)
                 ops.append(d)
+                nuevo_marcador += k < marcador      # B-592: el marcador sigue en el mismo paso
         doc.avisos_apertura = []
-        if len(ops) < len(datos.get("operaciones", [])):
-            quitados = len(datos["operaciones"]) - len(ops)
-            datos = {**datos, "operaciones": ops,
-                     "marcador": min(datos.get("marcador", len(ops)), len(ops))}
+        if quitados := len(originales) - len(ops):
+            datos = {**datos, "operaciones": ops, "marcador": nuevo_marcador}
             cache, _calculo = None, None       # la caché y el ensayo eran de la receta con el repetido
-            doc.avisos_apertura.append(f"⚠ El archivo tenía {quitados} paso(s) repetido(s): se quitaron. Guardalo para arreglarlo.")
+            que = "un paso repetido: se quitó" if quitados == 1 else f"{quitados} pasos repetidos: se quitaron"
+            doc.avisos_apertura.append(f"⚠ El archivo tenía {que}. Guardalo para que quede arreglado.")
         doc._cache = cache or {}
         try:
             doc._cargar(datos, _calculo)
