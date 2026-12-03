@@ -384,12 +384,18 @@ def lineas_rejilla(plano, paso, centro_uv, rgb, oscuro, n=40, cada=5, limite=Non
     return vertices.astype(np.float32), colores.astype(np.float32)
 
 
+def _caja_hecha(m):
+    """(mín, máx) que `datos_cuerpo` dejó en la malla `m` del visor, o None si no hay o ya no es la de sus vértices."""
+    caja = m.get("caja")
+    return caja[1:] if caja is not None and caja[0] is m["v"] else None
+
+
 def _datos_movidos(forma, t, datos):
     """Datos de dibujo de `forma` a partir de los de otro cuerpo con la misma geometría movida por la gp_Trsf `t`: su
     malla, sus aristas y su caja movidas, sin teselar de nuevo (B-425: un patrón de 5000 copias teselaba 5000 veces)."""
     m = np.array([[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)])
     r, d = m[:, :3], m[:, 3]
-    _forma, v, n, seg, centro, radio, defl = datos
+    _forma, v, n, seg, centro, radio, defl = datos[:7]
     return (forma, (v @ r.T + d).astype(np.float32), (n @ r.T).astype(np.float32), (seg @ r.T + d).astype(np.float32),
             r @ centro + d, radio, defl)
 
@@ -849,7 +855,8 @@ class Visor3D(QOpenGLWidget):
                 nuevas.append({"v": datos[1], "n": datos[2], "seg": datos[3], "indice": i, "id": c.id,
                                 "color": tuple(color) if color is not None else None, "tipo": tipo,
                                 "material_gl": self._material_cuerpo(c, color, propiedades, previa),
-                                "forma": None if es_malla(c.forma) else c.forma})   # las mallas no tienen niveles
+                                "forma": None if es_malla(c.forma) else c.forma,    # las mallas no tienen niveles
+                                "caja": (datos[1], *datos[7]) if len(datos) > 7 else None})   # B-335: (v, mín, máx)
                 lod.append(datos[4:7])
                 formas[c.id] = c.forma
         vivas = cache.keys() | {id(f) for f in (self.formas_para_elegir or {}).values()}   # B-543: se eligen sin dibujarse
@@ -923,7 +930,7 @@ class Visor3D(QOpenGLWidget):
                 teselar_cuerpo(forma, defl, self.config.angular, self._limpiar_malla, _previa=gruesa))
         mn, mx = (v.min(axis=0), v.max(axis=0)) if len(v) else (np.zeros(3), np.zeros(3))
         return (forma, v, n, preparada[2] if preparada is not None else aristas_cuerpo(forma),
-                (mn + mx) / 2, float(np.linalg.norm(mx - mn)) / 2, defl)
+                (mn + mx) / 2, float(np.linalg.norm(mx - mn)) / 2, defl, (mn, mx))
 
     def _datos_de_copia(self, forma, cache):
         """B-425: los datos de una copia rígida de patrón, movidos desde los de su original ya mallado en este cuadro o
@@ -1137,7 +1144,9 @@ class Visor3D(QOpenGLWidget):
         return ACERO if self.config.aspecto == "acero" else PALETA[indice % len(PALETA)]
 
     def _puntos_escena(self):
-        partes = [m["v"] for m in self._mallas if len(m["v"])] + ([self._bocetos] if len(self._bocetos) else [])
+        """Los vértices que no traen su caja hecha: los bocetos y una malla cambiada después de `set_modelo`."""
+        partes = [m["v"] for m in self._mallas if len(m["v"]) and _caja_hecha(m) is None]
+        partes += [self._bocetos] if len(self._bocetos) else []
         return np.concatenate(partes) if partes else None
 
     def _caja_escena(self):
@@ -1145,8 +1154,12 @@ class Visor3D(QOpenGLWidget):
         efectos del suelo la piden en cada cuadro y recorrer todos los vértices costaba ~6 ms con 55 000 triángulos."""
         mallas, bocetos, caja = self._caja_cache
         if mallas is not self._mallas or bocetos is not self._bocetos:   # las dos listas se reemplazan, no se tocan
+            # B-335: cada cuerpo trae su caja de `datos_cuerpo` (al abrir, hecha en otro hilo): recorrer acá los 1,9 M
+            # de vértices de un STEP trababa la ventana 0,3 s antes del primer cuadro
+            cajas = [c for m in self._mallas if len(m["v"]) and (c := _caja_hecha(m)) is not None]
             pts = self._puntos_escena()
-            caja = None if pts is None else (pts.min(axis=0), pts.max(axis=0))
+            cajas += [] if pts is None else [(pts.min(axis=0), pts.max(axis=0))]
+            caja = (np.min([c[0] for c in cajas], axis=0), np.max([c[1] for c in cajas], axis=0)) if cajas else None
             self._caja_cache = (self._mallas, self._bocetos, caja)
         return caja
 

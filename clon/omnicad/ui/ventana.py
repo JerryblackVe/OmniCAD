@@ -1284,7 +1284,7 @@ class VentanaPrincipal(QMainWindow):
             self._espera.cancelado = False
             raise aislado.Cancelado("lo cancelaste")
 
-    def set_documento(self, doc):
+    def set_documento(self, doc, armado_aparte=False):
         if self.dlg_parametros is not None:
             self.dlg_parametros.close()
         if self.modo_boceto.activo:
@@ -1294,7 +1294,8 @@ class VentanaPrincipal(QMainWindow):
         self.doc = doc
         from . import comando
         if comando.PREVIA_APARTE:       # FL-9: las previas van al trabajador: que tenga el documento armado antes de la primera
-            aislado.precalentar(doc.a_dict(), doc)
+            # B-335: si el trabajador lo acaba de armar (abrir un STEP), reenviarle la receta (48 MB) trababa la ventana 0,5 s
+            aislado.precalentar(None if armado_aparte else doc.a_dict(), doc)
         elif not doc._prevuelo_corresponde():        # un documento chico no necesita el trabajador: su memoria se libera
             aislado.cerrar_trabajador()
         doc.al_calcular = self._calculando
@@ -3737,8 +3738,8 @@ class VentanaPrincipal(QMainWindow):
             return
         self._externo_abierto(ruta, doc, avisos)
 
-    def _externo_abierto(self, ruta, doc, avisos):
-        self.set_documento(doc)
+    def _externo_abierto(self, ruta, doc, avisos, armado_aparte=False):
+        self.set_documento(doc, armado_aparte)
         self._recordar(ruta)
         if avisos:
             QMessageBox.information(self, f"Abierto: {Path(ruta).name}", "\n\n".join(avisos))
@@ -3748,7 +3749,7 @@ class VentanaPrincipal(QMainWindow):
         ventana sigue viva con la barra (Cancelar o Esc dejan el documento de antes)."""
         def fabricar(cortar):
             doc, avisos = abrir_externo.documento_desde_archivo(ruta, unidades, esperar=cortar)
-            return (doc, avisos), doc.estado_final
+            return (doc, avisos, doc._prevuelo_corresponde(aparte=True)), doc.estado_final   # lo armó el trabajador
 
         self._trabajar_aparte(f"Abriendo «{Path(ruta).name}»…", f"Apertura de «{Path(ruta).name}»", fabricar,
                               lambda r: self._externo_abierto(ruta, *r), (OSError, ValueError))
