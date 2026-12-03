@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""B-914: una caché recalculada al abrir no requiere volver a guardar el proyecto."""
+"""B-914: una caché recalculada al abrir no requiere volver a guardar el proyecto, y uno guardado con otra versión se ve
+enseguida con sus cuerpos finales guardados, sin ejecutar ningún paso, mientras se verifica."""
 import json
 import os
 import zipfile
@@ -8,8 +9,9 @@ import pytest
 
 from omnicad import api
 from omnicad.io_archivos import proyecto
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
-from omnicad.timeline import documento
+from omnicad.timeline import documento, operaciones
 
 
 def _cambiar_miembro(ruta, nombre, cambiar):
@@ -111,3 +113,74 @@ def test_cache_local_limpia_vencidas_y_limita_el_total(pieza, monkeypatch):
     assert not vencida.exists() and not anterior.exists()
     (entrada,) = carpeta.glob("*.zip")
     assert entrada.stat().st_size <= 4096
+
+
+def _pieza_de_otra_version(tmp_path, monkeypatch):
+    """Caja con empalme guardada con otra versión: su cuerpo final ya lo modificó un paso posterior al que lo creó."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "datos"))
+    sesion = api.Sesion()
+    assert api.llamar(sesion, "create_box", {"length": 30, "width": 20, "height": 10})["ok"]
+    assert api.llamar(sesion, "fillet", {"edges": ">Z", "radius": 3})["ok"]
+    ruta = tmp_path / "pieza.omnicad"
+    with monkeypatch.context() as m:
+        m.setattr(proyecto, "VERSION", "0.0.0-otra")
+        m.setattr(documento, "_SEGUNDOS_CACHE", 0)
+        proyecto.guardar(sesion.doc, ruta)
+    return ruta, _volumen(sesion.doc)
+
+
+def test_vista_de_otra_version_sale_de_los_cuerpos_guardados_sin_ejecutar_pasos(tmp_path, monkeypatch):
+    ruta, volumen = _pieza_de_otra_version(tmp_path, monkeypatch)
+    assert volumen < 30 * 20 * 10
+
+    def ejecutar(*args, **kwargs):
+        pytest.fail("La vista guardada ejecutó un paso.")
+
+    with monkeypatch.context() as m:
+        for clase in operaciones.TIPOS_OPERACION.values():
+            m.setattr(clase, "ejecutar", ejecutar)
+        estado = proyecto.estado_guardado(ruta)
+    (cuerpo,) = estado.cuerpos.values()
+    assert geo.es_valida(cuerpo.forma) and geo.volumen(cuerpo.forma) == pytest.approx(volumen)
+    assert cuerpo.tipo == "solido"
+
+
+def test_el_proceso_aparte_tampoco_ejecuta_pasos(tmp_path, monkeypatch):
+    """En el hijo no se puede espiar `ejecutar`: un paso que esta versión no conoce haría fallar cualquier recálculo."""
+    ruta, volumen = _pieza_de_otra_version(tmp_path, monkeypatch)
+    with zipfile.ZipFile(ruta) as z:
+        receta = json.loads(z.read("receta.json"))
+    receta["operaciones"].append({"tipo": "op_de_una_version_nueva", "id": "op99", "p": {}})
+    _cambiar_miembro(ruta, "receta.json", lambda datos: datos.update(receta))
+    with zipfile.ZipFile(ruta) as z:
+        huella = proyecto._huella(z.read("receta.json"), "0.0.0-otra")
+    _cambiar_miembro(ruta, "cache/pasos.json", lambda meta: meta.update(huella=huella))
+    monkeypatch.setattr(aislado, "MALLAR", (None, 0.5))     # el detalle del visor, como lo fija la ventana
+    try:
+        estado = proyecto.abrir_sin_verificar(ruta)
+    finally:
+        aislado.cerrar_trabajador()
+    (cuerpo,) = estado.cuerpos.values()
+    assert geo.volumen(cuerpo.forma) == pytest.approx(volumen)
+    assert set(estado._mallas_hijo) == {cuerpo.id}          # las mallas las hizo el hijo
+
+
+@pytest.mark.parametrize("caso", ["otra_receta", "otro_motor", "incompleta", "sin_finales", "danada"])
+def test_cuerpos_guardados_que_no_sirven_esperan_la_verificacion(tmp_path, monkeypatch, caso):
+    ruta, _ = _pieza_de_otra_version(tmp_path, monkeypatch)
+    cambios = {"otra_receta": lambda meta: meta.update(huella="otra"), "otro_motor": lambda meta: meta.update(motor="omnikernel"),
+               "incompleta": lambda meta: meta.update(finales=99), "sin_finales": lambda meta: meta.pop("finales"),
+               "danada": lambda meta: None}
+    _cambiar_miembro(ruta, "cache/pasos.json", cambios[caso])
+    if caso == "danada":
+        with zipfile.ZipFile(ruta) as z:
+            miembros = {n: z.read(n) for n in z.namelist()}
+        with zipfile.ZipFile(ruta, "w") as z:
+            for n, contenido in miembros.items():
+                z.writestr(n, b"no es un brep" if n == "cache/cuerpos.brep" else contenido)
+    with pytest.raises(proyecto.ErrorProyecto):
+        proyecto.estado_guardado(ruta)
+    try:
+        assert proyecto.abrir_sin_verificar(ruta) is None
+    finally:
+        aislado.cerrar_trabajador()

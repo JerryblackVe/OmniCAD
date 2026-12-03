@@ -40,7 +40,7 @@ from ..nucleo import intercambio
 from ..nucleo import motor
 from ..reintentos import reintentar
 from ..timeline.documento import Documento, ErrorDocumento
-from ..timeline.operaciones import ErrorOperacion, es_tipo_plugin
+from ..timeline.operaciones import ErrorOperacion
 from ..timeline.parametros import ErrorExpresion
 
 EXTENSION = ".omnicad"
@@ -194,10 +194,20 @@ def _escribir_cache(z, doc, receta, *, solo_pasos=False):
                                                    "codigo": _huella_codigo(), "finales": finales, "pasos": pasos}, ensure_ascii=False))
 
 
-def _leer_cache(z, receta, vieja=None):
+def _partes_cache(z):
+    """Las formas de cache/cuerpos.brep, en el orden en que se guardaron (las `finales` primero)."""
+    fd, brep = tempfile.mkstemp(suffix=".brep")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(_leer_miembro(z, "cache/cuerpos.brep"))
+        return intercambio.partes_de_brep(brep)
+    finally:
+        os.remove(brep)
+
+
+def _leer_cache(z, receta):
     """{índice de paso: (datos, formas)} para `Documento.desde_dict`, o None si no hay caché de pasos, es de otra
-    receta o versión (huella distinta) o está dañada: entonces se recalcula todo, como en los proyectos viejos.
-    `vieja`: la versión de la app que guardó el proyecto; su caché vale sin verificar (REN-16, `abrir_sin_verificar`)."""
+    receta o versión (huella distinta) o está dañada: entonces se recalcula todo, como en los proyectos viejos."""
     if motor.motor_activo() == "omnikernel":
         return _leer_cache_omnikernel(z, receta)
     teselados = _leer_cache_teselados(z, receta)
@@ -206,18 +216,10 @@ def _leer_cache(z, receta, vieja=None):
     try:
         meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
         if (meta.get("motor", "opencascade") != "opencascade" or meta.get("version") != VERSION_CACHE
-                or not (meta.get("huella") == _huella(receta) and meta.get("codigo") == _huella_codigo()
-                        or vieja and meta.get("huella") == _huella(receta, vieja))):
+                or meta.get("huella") != _huella(receta) or meta.get("codigo") != _huella_codigo()):
             log.info("La caché del proyecto no corresponde a esta receta o versión: se recalcula todo.")
             return teselados or None
-        fd, brep = tempfile.mkstemp(suffix=".brep")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(_leer_miembro(z, "cache/cuerpos.brep"))
-            partes = intercambio.partes_de_brep(brep)
-        finally:
-            os.remove(brep)
-        return _cache_de_partes(meta["pasos"], partes) | teselados
+        return _cache_de_partes(meta["pasos"], _partes_cache(z)) | teselados
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, OSError, zipfile.BadZipFile, zlib.error,
             NotImplementedError, geo.ErrorGeometria, RecursionError) as e:
         log.warning("La caché del proyecto está dañada (%s): se recalcula todo.", e)
@@ -397,10 +399,10 @@ def _json(texto):
 
 
 @_registrar_archivo("archivo_abrir")
-def abrir(ruta, esperar=None, aparte=False, sin_verificar=False):
+def abrir(ruta, esperar=None, aparte=False):
     """`esperar(segundos)`: la ventana avisa y repinta mientras el hijo ensaya un proyecto grande (B-48). `aparte`: también
     un proyecto chico sin caché válida (guardado con otra versión) se recalcula en el proceso aparte (FL-3: `motor_cohete`,
-    41 pasos, recalculaba 5,5 s en el hilo de la ventana). `sin_verificar`: ver `abrir_sin_verificar`."""
+    41 pasos, recalculaba 5,5 s en el hilo de la ventana)."""
     ruta = Path(ruta)
     calculo, cache = None, None
     ruta_cache = None
@@ -422,13 +424,11 @@ def abrir(ruta, esperar=None, aparte=False, sin_verificar=False):
             occ = motor.motor_activo() == "opencascade"
             aislable, pasos = not aislado.EN_HIJO and occ, len(receta.get("operaciones", []))
             if not (aislable and pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS):
-                cache = _leer_cache(z, texto_receta, sin_verificar and manifiesto.get("version_aplicacion"))
-                if cache is None and occ and pasos and not sin_verificar:
+                cache = _leer_cache(z, texto_receta)
+                if cache is None and occ and pasos:
                     ruta_cache = _ruta_cache_local(archivo)
                     if ruta_cache is not None:
                         cache = _leer_cache_local(ruta_cache, texto_receta)
-            if sin_verificar and cache is None:      # dañada: mostrarla sería recalcular todo, y eso ya lo hace `abrir`
-                raise ErrorProyecto("La caché guardada no se puede leer: se espera la verificación.")
             if aislable and cache is None and (pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS or aparte and pasos):
                 try:
                     from ..timeline.calculo_aislado import _leer_calculo
@@ -599,29 +599,67 @@ def suprimir_copia(ruta):
     reintentar(Path(ruta).unlink, missing_ok=True)
 
 
+def _cache_guardada(z):
+    """(versión que guardó el proyecto, cache/pasos.json) si su caché es de esta misma receta y trae los cuerpos finales;
+    si no (de otra receta u otro motor, vieja o dañada), ErrorProyecto."""
+    try:
+        vieja = _json(_leer_miembro(z, "manifiesto.json")).get("version_aplicacion")
+        meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
+        if (isinstance(vieja, str) and meta.get("motor", "opencascade") == "opencascade"
+                and meta.get("version") == VERSION_CACHE and isinstance(meta.get("finales"), int) and meta["finales"] > 0
+                and meta.get("huella") == _huella(_leer_miembro(z, "receta.json"), vieja)):
+            return vieja, meta
+    except (KeyError, TypeError, ValueError, AttributeError, OSError, zipfile.BadZipFile, zlib.error, NotImplementedError):
+        pass
+    raise ErrorProyecto("El proyecto no trae cuerpos guardados de esta receta.")
+
+
+def estado_guardado(ruta):
+    """B-914: los cuerpos finales que guardó el proyecto (las `finales` primeras formas de cache/cuerpos.brep), sin
+    ejecutar ningún paso, sea cual sea la versión que lo guardó: la vista de `abrir_sin_verificar` (Fusion abre mostrando
+    lo guardado y no recalcula la línea de tiempo). Solo para mirar. ErrorProyecto si no se puede: se espera a `abrir`."""
+    from ..timeline.operaciones import Cuerpo, EstadoModelo
+    try:
+        with zipfile.ZipFile(ruta) as z:
+            finales = _cache_guardada(z)[1]["finales"]
+            partes = _partes_cache(z)
+    except (OSError, zipfile.BadZipFile, zlib.error, NotImplementedError, geo.ErrorGeometria, RecursionError) as e:
+        raise ErrorProyecto(f"Los cuerpos guardados no se pueden leer ({e}).") from e
+    if len(partes) < finales:
+        raise ErrorProyecto("Los cuerpos guardados están incompletos.")
+    # shortcut: sin nombre ni color ni cuerpos de malla (cache/pasos.json no los guarda para los finales); si la vista
+    # tiene que verse igual que lo verificado, guardarlos junto a `finales` (con VERSION_CACHE nueva).
+    estado = EstadoModelo()
+    for k, forma in enumerate(partes[:finales], 1):
+        estado.cuerpos[f"guardado{k}"] = Cuerpo(f"guardado{k}", f"Cuerpo{k}", forma, "",
+                                                "solido" if geo.solidos(forma) else "superficie")
+    return estado
+
+
 def abrir_sin_verificar(ruta, esperar=None):
-    """REN-16 (C13): el proyecto armado con la caché que guardó otra versión de OmniCAD para esta misma receta, sin
-    recalcular, en el proceso aparte: la ventana lo muestra mientras `abrir` lo verifica (Fusion abre mostrando el modelo
-    guardado). Solo para mirar: nunca se edita. Si ya hay caché local, o no se puede dar una previa, se espera a `abrir`."""
+    """REN-16 (C13): el modelo tal como lo guardó otra versión de OmniCAD (B-914: sus cuerpos finales, sin ejecutar ningún
+    paso, ver `estado_guardado`), armado en el proceso aparte: la ventana lo muestra mientras `abrir` lo verifica. Devuelve
+    el EstadoModelo con las mallas que hizo el hijo, solo para mirar: nunca se edita. Si la caché está al día o ya hay
+    caché local, o no se puede dar una vista, devuelve None y se espera a `abrir`."""
     from ..nucleo import aislado
     try:
         with Path(ruta).open("rb") as archivo, zipfile.ZipFile(archivo) as z:
-            vieja = _json(_leer_miembro(z, "manifiesto.json")).get("version_aplicacion")
-            texto_receta = _leer_miembro(z, "receta.json")
-            if any(es_tipo_plugin(d.get("tipo")) for d in _json(texto_receta).get("operaciones", [])):
-                return None  # la vista sin verificar nunca ejecuta código de plugins
-            meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
-            if (aislado.EN_HIJO or motor.motor_activo() != "opencascade" or not isinstance(vieja, str)
-                    or vieja == VERSION and meta.get("codigo") == _huella_codigo()        # B-909: al día, sin previa
-                    or meta.get("huella") != _huella(texto_receta, vieja)):
+            vieja, meta = _cache_guardada(z)
+            if (aislado.EN_HIJO or motor.motor_activo() != "opencascade"
+                    or vieja == VERSION and meta.get("codigo") == _huella_codigo()):       # B-909: al día, sin previa
                 return None
             ruta_cache = _ruta_cache_local(archivo)
             if ruta_cache is not None and ruta_cache.is_file():
                 return None  # B-914: no competir con la apertura rápida; `abrir` valida la caché de verdad
-        from ..timeline.calculo_aislado import _leer_calculo
+        from ..timeline.calculo_aislado import _decodificar
+        from ..timeline.operaciones import EstadoModelo
         salida = aislado.correr_json("prevuelo_abrir", {"ruta": str(Path(ruta).resolve()), "sin_verificar": True},
                                      aislado.TOPE_PREVUELO_ABRIR, esperar)
-        return Documento.desde_dict(_json(texto_receta), None, _calculo=_leer_calculo(salida))
+        datos = _decodificar(salida["calculo"])
+        if not isinstance(datos["estado"], EstadoModelo) or not isinstance(datos["mallas"], dict):
+            raise ValueError("El hijo no entregó los cuerpos guardados.")
+        datos["estado"]._mallas_hijo = datos["mallas"]     # B-337: la ventana no malla (`VentanaPrincipal._mallas_de`)
+        return datos["estado"]
     except aislado.Cancelado:
         raise                                    # FL-25: la persona cortó la apertura mientras se armaba la vista previa
     except Exception:  # noqa: BLE001 — vía rápida: si falla, la ventana espera a `abrir`, como antes

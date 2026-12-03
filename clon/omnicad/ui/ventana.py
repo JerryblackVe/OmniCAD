@@ -3606,7 +3606,7 @@ class VentanaPrincipal(QMainWindow):
                 try:
                     previa = proyecto.abrir_sin_verificar(origen, esperar_previa)
                     if previa is not None and not terminada.is_set():
-                        vista.append((previa.estado_final, self._mallas_de(previa.estado_final)))
+                        vista.append((previa, self._mallas_de(previa)))
                 except aislado.Cancelado:
                     pass
 

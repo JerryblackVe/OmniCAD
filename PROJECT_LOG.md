@@ -1,5 +1,6 @@
 ## Registro
 
+- **2026-12-03 · B-914 (parcial).** La vista provisional al abrir sale de los cuerpos finales guardados, sin ejecutar pasos: Brazo en la PC 37,7 → 11,5 s (VPS 38,3 → 10,4); el definitivo tarda igual (92,9 s). Prueba: `tests/test_b914_cache_apertura.py`. Nuevas: P-221, P-222, P-223.
 - **2026-12-03 · P-220.** Texto repetido de la API recortado: margen de tokens 12→310 sin subir el tope; clics de B-621, B-623 y H-54 desde `planos_elegibles()`. VPS: 2460 OK en 72 archivos; Windows: los del ítem. Ruff limpio.
 - **2026-12-03 · B-933.** 5 rojos de main en verde: 3 tests de ventana clican dentro de los planos chicos de P-219; texto repetido de la API recortado, tope de tokens igual. Verdes en Linux (1540) y en Windows (los del ítem). Nuevas: B-934 y P-220.
 - **2026-12-02 · SDK plugins.** Previa aproximada optativa (ChatGPT); agregado: si falla, calcula la exacta, y Aceptar ya no dibuja la malla aproximada. `test_sdk_previa_aproximada.py`; 919/920 (ren05 inestable, solo pasa), ruff y ventana OK. Falta el test Orgánico rc5 (sin .whl).

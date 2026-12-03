@@ -239,14 +239,19 @@ def _prevuelo_cambio(receta, cambio, previa=False, mallar=None, perfiles_diferid
 
 def _prevuelo_abrir(ruta, mallar=None, sin_verificar=False):
     """Ensaya abrir un proyecto grande (B-48): si el kernel cae al reconstruirlo, la app no lo abre y sigue viva.
-    `sin_verificar` (REN-16): con la caché de otra versión, solo para mostrar; no queda como documento vivo."""
+    `sin_verificar` (REN-16, B-914): solo los cuerpos finales guardados y sus mallas, sin ejecutar ningún paso, para
+    mostrarlos mientras se verifica; no queda como documento vivo (`proyecto.abrir_sin_verificar`)."""
     global documento_vivo
     from ..io_archivos import proyecto
-    from ..timeline.calculo_aislado import _empaquetar
+    from ..timeline.calculo_aislado import _codificar, _empaquetar, _malla
 
     with _motor.fijar_motor("opencascade"):
-        doc = proyecto.abrir(ruta, sin_verificar=sin_verificar)
-        if formas_enviadas is not None and not sin_verificar:
+        if sin_verificar:
+            estado = proyecto.estado_guardado(ruta)
+            mallas = {cid: _malla(c.forma, *mallar) for cid, c in estado.cuerpos.items()} if mallar is not None else {}
+            return {"calculo": _codificar({"estado": estado, "mallas": mallas}, transporte=False)}
+        doc = proyecto.abrir(ruta)
+        if formas_enviadas is not None:
             documento_vivo = doc
         return _empaquetar(doc, mallar=mallar)
 

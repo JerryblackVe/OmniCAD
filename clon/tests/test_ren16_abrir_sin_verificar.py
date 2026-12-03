@@ -53,7 +53,8 @@ def _reemplazar(ruta, miembro, datos):
 
 
 def _volumenes(doc):
-    return sorted(round(geo.volumen(c.forma)) for c in doc.estado_final.cuerpos.values())
+    """De un documento, o del estado que devuelve `abrir_sin_verificar`."""
+    return sorted(round(geo.volumen(c.forma)) for c in getattr(doc, "estado_final", doc).cuerpos.values())
 
 
 @pytest.fixture(autouse=True)
@@ -107,14 +108,13 @@ def _esperar(condicion, segundos=60):
 
 def test_cancelar_la_verificacion_deja_el_documento_y_el_modelo_de_antes(tmp_path, monkeypatch, ventana):
     ruta, _ = _guardado(tmp_path, monkeypatch)
-    soltar, abrir = threading.Event(), proyecto.abrir
+    soltar = threading.Event()
 
     def verificar_colgado(origen, *a, **k):         # la verificación no termina hasta que se cancela
         soltar.wait(60)
         raise aislado.TareaAislada("cortado")
 
-    monkeypatch.setattr(proyecto, "abrir", lambda origen, *a, **k: (abrir(origen, *a, **k) if k.get("sin_verificar")
-                                                                    else verificar_colgado(origen)))
+    monkeypatch.setattr(proyecto, "abrir", verificar_colgado)
     viejo = ventana.doc
     ventana.abrir_ruta(str(ruta), aparte=True)
     _esperar(lambda: len(ventana.visor._mallas) == 2)        # se ve el guardado (2 cuerpos) mientras verifica
@@ -147,5 +147,6 @@ def test_cache_de_otra_version_danada_no_se_recalcula_para_mostrarla(tmp_path, m
     """Mostrarla sería recalcular todo antes de la verificación, que recalcula todo otra vez: se espera a `abrir`."""
     ruta, _ = _guardado(tmp_path, monkeypatch, cambiar_geometria=False)
     _reemplazar(ruta, "cache/cuerpos.brep", b"no es un brep")
-    with pytest.raises(proyecto.ErrorProyecto, match="se espera la verificación"):
-        proyecto.abrir(ruta, sin_verificar=True)
+    with pytest.raises(proyecto.ErrorProyecto, match="no se pueden leer"):
+        proyecto.estado_guardado(ruta)
+    assert proyecto.abrir_sin_verificar(ruta) is None
