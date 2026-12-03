@@ -3915,12 +3915,11 @@ class VentanaPrincipal(QMainWindow):
         try:
             cuerpos = caja.cuerpos_elegidos()
             rutas = ex.rutas_malla(cuerpos, ruta, formato=formato, estructura=opciones["estructura"])
-            existentes = [p for p in rutas if p.exists()]
-            if opciones["estructura"] == "uno_por_cuerpo" and existentes and not utilidad:
-                if QMessageBox.question(self, "Reemplazar archivos", f"Ya existen {len(existentes)} archivo(s). "
-                                        "¿Reemplazarlos?", QMessageBox.Yes | QMessageBox.No,
-                                        QMessageBox.No) != QMessageBox.Yes:
-                    return
+            # Con un solo archivo, «Guardar como» ya preguntó por él, pero no por el `.mtl` de un OBJ.
+            existentes = [a for r in rutas for a in ex.archivos_de_malla(r)
+                          if a.exists() and (opciones["estructura"] == "uno_por_cuerpo" or a != r)]
+            if existentes and not utilidad and not self._confirmar_reemplazo(existentes):
+                return
         except (geo.ErrorGeometria, ex.ErrorExportacion, RuntimeError, OSError) as e:
             QMessageBox.critical(self, "No se pudo guardar la malla", str(e))
             return
@@ -3959,6 +3958,11 @@ class VentanaPrincipal(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self, "No se pudo guardar la malla", str(e))
 
+    def _confirmar_reemplazo(self, existentes):
+        mas = f" y {len(existentes) - 1} más" if len(existentes) > 1 else ""
+        return QMessageBox.question(self, "Reemplazar archivos", f"Ya existe «{existentes[0].name}»{mas}. ¿Reemplazar?",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
+
     def exportar(self, formato_salida=None):
         cuerpos = list(self.doc.estado_final.cuerpos.values())
         if not cuerpos:
@@ -3976,6 +3980,20 @@ class VentanaPrincipal(QMainWindow):
         if sufijo not in formatos:                    # sin extensión: la del filtro elegido
             sufijo = next((f for f in formatos if f"*.{f}" in filtro), formatos[0])
             ruta = f"{ruta}.{sufijo}"
+        afuera = ""
+        if sufijo in ex.EXTENSIONES_MALLA:            # B-942: las mallas llevan solo lo visible
+            from .guardar_malla import ocultos_de_ventana
+            cuerpos = [c for c in cuerpos if not es_patron_plano(c)]
+            ocultos = ocultos_de_ventana(self, cuerpos)
+            visibles = [c for c in cuerpos if c.id not in ocultos]
+            if not visibles:
+                QMessageBox.information(self, NOMBRE_APP, "No hay cuerpos visibles para exportar.")
+                return
+            afuera = f"; {len(cuerpos) - len(visibles)} oculto(s) quedaron afuera" if len(visibles) < len(cuerpos) else ""
+            cuerpos = visibles
+        mtl = [a for a in ex.archivos_de_malla(ruta)[1:] if a.exists()]
+        if mtl and not self._confirmar_reemplazo(mtl):
+            return
         try:
             n = ex.exportar(cuerpos, ruta, self.doc.propiedades)
             extra = f" ({n} triángulos)" if isinstance(n, int) else ""
@@ -3983,7 +4001,7 @@ class VentanaPrincipal(QMainWindow):
                         if sufijo in ("step", "stp", "iges", "igs", "brep", "brp") else [])
             aviso = (f"; {len(omitidas)} de malla quedaron afuera (los formatos B-rep no las guardan: "
                      "convertilas antes)") if omitidas else ""
-            self.mensaje(f"Exportado {len(cuerpos)} cuerpo(s) a {ruta}{extra}{aviso}", 6000)
+            self.mensaje(f"Exportado {len(cuerpos)} cuerpo(s) a {ruta}{extra}{aviso}{afuera}", 6000)
         except (ex.ErrorExportacion, RuntimeError, OSError) as e:
             QMessageBox.critical(self, "No se pudo exportar", str(e))
 

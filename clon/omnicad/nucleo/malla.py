@@ -15,11 +15,13 @@ import itertools
 import math
 import re
 import struct
+import unicodedata
 import warnings
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 from pathlib import Path
+from xml.sax.saxutils import quoteattr
 
 import numpy as np
 from . import motor as _motor
@@ -635,27 +637,53 @@ def leer_stl(ruta, *, unidades="mm"):
     return Malla.desde_triangulos(tris * f)
 
 
-def escribir_stl(m, ruta, *, binario=True, unidades="mm"):
+def _lista_mallas(m):
+    return list(m) if isinstance(m, (list, tuple)) else [m]
+
+
+def _nombre_limpio(nombre):
+    """Nombre de cuerpo en una sola línea, sin caracteres de control ni sustitutos (puede venir de un archivo ajeno)."""
+    return "".join(ch if ch.isprintable() else " " for ch in str(nombre)).strip()
+
+
+def _nombre_ascii(nombre):
+    plano = unicodedata.normalize("NFKD", _nombre_limpio(nombre)).encode("ascii", "ignore").decode()
+    return plano.strip() or "cuerpo"
+
+
+def _hexa(color):
+    return "#" + "".join(f"{round(255 * min(1.0, max(0.0, float(x)))):02X}" for x in color[:3])
+
+
+def escribir_stl(m, ruta, *, binario=True, unidades="mm", nombres=None):
     """Guardar como malla STL binario o ASCII [MESH-SAVE-AS-MESH]. El binario guarda float32 (norma STL);
-    el ASCII guarda los float64 completos. Devuelve la cantidad de triángulos."""
-    t = m.triangulos() / _factor(unidades)
-    n = m.normales_caras()
+    el ASCII guarda los float64 completos. `m`: una malla o una lista (un cuerpo cada una); `nombres`: uno por malla.
+    ASCII: un bloque `solid <nombre>` por malla (sin tildes). El STL no tiene color y el binario tampoco tiene
+    cuerpos: los nombres solo van, recortados, en su cabecera de 80 bytes. Devuelve la cantidad de triángulos."""
+    mallas = _lista_mallas(m)
+    nombres = [_nombre_ascii(n) for n in nombres] if nombres else None
+    bloques = [(malla.triangulos() / _factor(unidades), malla.normales_caras()) for malla in mallas]
+    total = sum(len(t) for t, _n in bloques)
     if binario:
-        reg = np.zeros(len(t), _DT_STL)
-        reg["normal"], reg["v"] = n, t
+        cabecera = "OmniCAD STL" + (": " + ", ".join(nombres) if nombres else "")
         with open(ruta, "wb") as fh:
-            fh.write(b"OmniCAD STL".ljust(80, b" "))
-            fh.write(struct.pack("<I", len(t)))
-            fh.write(reg.tobytes())
+            fh.write(cabecera.encode("ascii")[:80].ljust(80, b" "))
+            fh.write(struct.pack("<I", total))
+            for t, n in bloques:
+                reg = np.zeros(len(t), _DT_STL)
+                reg["normal"], reg["v"] = n, t
+                fh.write(reg.tobytes())
     else:
-        lineas = ["solid omnicad"]
-        for nn, tt in zip(n.tolist(), t.tolist(), strict=True):
-            lineas.append(f"  facet normal {nn[0]:.6e} {nn[1]:.6e} {nn[2]:.6e}\n    outer loop")
-            lineas.extend(f"      vertex {p[0]!r} {p[1]!r} {p[2]!r}" for p in tt)
-            lineas.append("    endloop\n  endfacet")
-        lineas.append("endsolid omnicad\n")
-        Path(ruta).write_text("\n".join(lineas), encoding="ascii")
-    return len(t)
+        lineas = []
+        for (t, n), nombre in zip(bloques, nombres or ["omnicad"] * len(bloques), strict=True):
+            lineas.append(f"solid {nombre}")
+            for nn, tt in zip(n.tolist(), t.tolist(), strict=True):
+                lineas.append(f"  facet normal {nn[0]:.6e} {nn[1]:.6e} {nn[2]:.6e}\n    outer loop")
+                lineas.extend(f"      vertex {p[0]!r} {p[1]!r} {p[2]!r}" for p in tt)
+                lineas.append("    endloop\n  endfacet")
+            lineas.append(f"endsolid {nombre}")
+        Path(ruta).write_text("\n".join(lineas) + "\n", encoding="ascii", newline="\n")
+    return total
 
 
 def leer_obj(ruta, *, unidades="mm"):
@@ -695,19 +723,41 @@ def leer_obj(ruta, *, unidades="mm"):
     return Malla(np.array(verts) * f, caras, [ids[nm] for nm in nombres])
 
 
-def escribir_obj(m, ruta, *, unidades="mm", nombre="malla"):
-    """Guardar como OBJ [MESH-SAVE-AS-MESH] con un 'g grupo_N' por grupo de caras (se recuperan al leer)."""
-    v = m.vertices / _factor(unidades)
-    lineas = [f"# OmniCAD OBJ, unidades: {unidades}", f"o {nombre}"]
-    lineas += [f"v {x!r} {y!r} {z!r}" for x, y, z in v.tolist()]
-    previo = None
-    for (a, b, c), g in zip((m.caras + 1).tolist(), m.grupos.tolist(), strict=True):
-        if g != previo:
-            lineas.append(f"g grupo_{g}")
-            previo = g
-        lineas.append(f"f {a} {b} {c}")
-    Path(ruta).write_text("\n".join(lineas) + "\n", encoding="utf-8")
-    return len(m.caras)
+def escribir_obj(m, ruta, *, unidades="mm", nombres=None, colores=None):
+    """Guardar como OBJ [MESH-SAVE-AS-MESH]. Una malla: un 'g grupo_N' por grupo de caras. Una lista: un objeto
+    `o <nombre>` por malla con su grupo (se recuperan al leer, aun con nombres repetidos). `colores` (r, g, b 0..1,
+    uno por malla): escribe al lado el `.mtl` del mismo nombre y un `usemtl` por objeto."""
+    mallas = _lista_mallas(m)
+    nombres = nombres or ["malla"] * len(mallas)
+    ruta = Path(ruta)
+    lineas = [f"# OmniCAD OBJ, unidades: {unidades}"]
+    materiales = {}
+    if colores:
+        lineas.append(f"mtllib {ruta.with_suffix('.mtl').name}")
+    base = 1
+    for k, malla in enumerate(mallas):
+        # Una barra al final de la línea la uniría con la siguiente (norma OBJ).
+        lineas.append(f"o {_nombre_limpio(nombres[k]).rstrip(chr(92)).strip() or 'cuerpo'}")
+        lineas += [f"v {x!r} {y!r} {z!r}" for x, y, z in (malla.vertices / _factor(unidades)).tolist()]
+        if colores:
+            material = f"color_{_hexa(colores[k])[1:]}"
+            materiales[material] = colores[k]
+            lineas.append(f"usemtl {material}")
+        grupos = malla.grupos.tolist() if not isinstance(m, (list, tuple)) else [k] * len(malla.caras)
+        previo = None
+        for (a, b, c), g in zip((malla.caras + base).tolist(), grupos, strict=True):
+            if g != previo:
+                lineas.append(f"g grupo_{g}")
+                previo = g
+            lineas.append(f"f {a} {b} {c}")
+        base += len(malla.vertices)
+    ruta.write_text("\n".join(lineas) + "\n", encoding="utf-8", newline="\n")
+    if colores:
+        mtl = ["# OmniCAD MTL"]
+        for material, color in materiales.items():
+            mtl += [f"newmtl {material}", "Kd " + " ".join(f"{float(x):.6f}" for x in color[:3])]
+        ruta.with_suffix(".mtl").write_text("\n".join(mtl) + "\n", encoding="utf-8", newline="\n")
+    return sum(len(malla.caras) for malla in mallas)
 
 
 _TIPOS_3MF = ('<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -736,21 +786,31 @@ def _leer_miembro_3mf(z, nombre):
     return z.read(nombre)
 
 
-def escribir_3mf(m, ruta, *, unidades="mm"):
+def escribir_3mf(m, ruta, *, unidades="mm", nombres=None, colores=None):
     """Guardar como 3MF [MESH-SAVE-AS-MESH]: un objeto por malla (`m` es una malla o una lista de mallas: así cada
-    cuerpo exportado queda como una pieza aparte), unidad declarada en el archivo. Devuelve los triángulos escritos."""
-    mallas = list(m) if isinstance(m, (list, tuple)) else [m]
+    cuerpo exportado queda como una pieza aparte), unidad declarada en el archivo. `nombres` va en `name` de cada
+    `<object>`; `colores` (r, g, b 0..1) va en `m:colorgroup` (extensión Materials), uno por color distinto:
+    OrcaSlicer y Bambu Studio leen ese elemento, con ese prefijo, y no `basematerials`. Devuelve los triángulos."""
+    mallas = _lista_mallas(m)
+    hexas = [_hexa(c) for c in colores] if colores else []
+    grupos = {h: i for i, h in enumerate(dict.fromkeys(hexas), 1)}        # los id de recursos son únicos
+    ids = range(len(grupos) + 1, len(grupos) + len(mallas) + 1)
+    ns_color = ' xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02"' if grupos else ""
     partes = ['<?xml version="1.0" encoding="UTF-8"?>',
-              f'<model unit="{_NOMBRE_3MF[unidades]}" xml:lang="es-AR" xmlns="{_NS_3MF}">',
+              f'<model unit="{_NOMBRE_3MF[unidades]}" xml:lang="es-AR" xmlns="{_NS_3MF}"{ns_color}>',
               '<metadata name="Application">OmniCAD</metadata>', "<resources>"]
-    for k, malla in enumerate(mallas, 1):
-        partes.append(f'<object id="{k}" type="model"><mesh><vertices>')
+    partes += [f'<m:colorgroup id="{i}"><m:color color="{h}"/></m:colorgroup>' for h, i in grupos.items()]
+    for k, (oid, malla) in enumerate(zip(ids, mallas, strict=True)):
+        atributos = f" name={quoteattr(_nombre_limpio(nombres[k]))}" if nombres else ""
+        if hexas:
+            atributos += f' pid="{grupos[hexas[k]]}" pindex="0"'
+        partes.append(f'<object id="{oid}" type="model"{atributos}><mesh><vertices>')
         partes += [f'<vertex x="{x!r}" y="{y!r}" z="{z!r}"/>'
                    for x, y, z in (malla.vertices / _factor(unidades)).tolist()]
         partes.append("</vertices><triangles>")
         partes += [f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in malla.caras.tolist()]
         partes.append("</triangles></mesh></object>")
-    partes.append("</resources><build>" + "".join(f'<item objectid="{k}"/>' for k in range(1, len(mallas) + 1))
+    partes.append("</resources><build>" + "".join(f'<item objectid="{k}"/>' for k in ids)
                   + "</build></model>")
     with zipfile.ZipFile(ruta, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", _TIPOS_3MF)

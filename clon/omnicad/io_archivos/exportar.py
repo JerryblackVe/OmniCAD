@@ -7,7 +7,6 @@ createSTEPExportOptions` y `ImportManager.createSTEPImportOptions` (informe_anal
 STL y OBJ son mallas (se teselan desde el B-rep); STEP conserva el B-rep exacto.
 """
 import math
-import struct
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +22,7 @@ FORMATOS = {"stl": "STL (malla)", "obj": "OBJ (malla)", "3mf": "3MF (malla para 
 FORMATOS_MALLA = {"3mf": "3MF", "stl_binario": "STL (binario)", "stl_ascii": "STL (ASCII)", "obj": "OBJ"}
 UNIDADES_MALLA = {"mm": "mm", "cm": "cm", "m": "m", "in": "pulgadas", "ft": "pies"}
 ANGULO_MALLA = math.degrees(0.3)
+EXTENSIONES_MALLA = ("stl", "obj", "3mf", "ply", "glb", "gltf")     # por defecto llevan solo lo visible (B-942)
 
 
 class ErrorExportacion(RuntimeError):
@@ -66,61 +66,49 @@ def _unir_mallas(mallas):
     return Malla(np.concatenate(vs), np.concatenate(cs), np.concatenate(gs))
 
 
-def exportar_stl(cuerpos, ruta, deflexion=0.02, binario=True):
-    """STL de todos los cuerpos. deflexion = desvío máximo de la malla respecto del sólido (mm)."""
-    cuerpos = _cuerpos(cuerpos)
-    triangulos = []
-    for c in cuerpos:
+def _nombres_y_colores(cuerpos, propiedades):
+    """(nombres visibles, colores r, g, b 0..1 como en el visor) de los cuerpos (B-939)."""
+    from ..nucleo.render_cpu import color_y_acabado
+    from .gltf import _props
+    props = [_props(c, propiedades) for c in cuerpos]
+    return ([str(p.get("nombre") or getattr(c, "nombre", "") or getattr(c, "id", "Cuerpo")) for c, p in zip(cuerpos, props, strict=True)],
+            [color_y_acabado(c, p)[0] for c, p in zip(cuerpos, props, strict=True)])
+
+
+def _mallas_por_cuerpo(cuerpos, deflexion):
+    """(cuerpos, mallas) de los cuerpos que tienen triángulos."""
+    from ..nucleo.malla import Malla
+    con, mallas = [], []
+    for c in _cuerpos(cuerpos):
         v, i = _indexados(c.forma, deflexion)
         if len(i):
-            triangulos.append(np.asarray(v, np.float64)[np.asarray(i, int)])
-    if not triangulos:
+            con.append(c)
+            mallas.append(Malla(v, i))
+    if not mallas:
         raise ErrorExportacion("La malla quedó vacía.")
-    tri = np.concatenate(triangulos)
-    normales = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    largo = np.linalg.norm(normales, axis=1, keepdims=True)
-    largo[largo == 0] = 1
-    normales /= largo
-    ruta = Path(ruta)
-    if binario:
-        with open(ruta, "wb") as f:
-            f.write(b"OmniCAD STL".ljust(80, b" "))
-            f.write(struct.pack("<I", len(tri)))
-            # Todo de una: un registro de 50 bytes por triángulo (struct.pack por triángulo: 1,6 s con 327 k).
-            registros = np.zeros(len(tri), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("atributo", "<u2")])
-            registros["n"], registros["v"] = normales, tri
-            f.write(registros.tobytes())
-    else:
-        with open(ruta, "w", encoding="ascii") as f:
-            f.write("solid omnicad\n")
-            for n, t in zip(normales, tri, strict=True):
-                f.write(f"  facet normal {n[0]:.6e} {n[1]:.6e} {n[2]:.6e}\n    outer loop\n")
-                for p in t:
-                    f.write(f"      vertex {p[0]:.6e} {p[1]:.6e} {p[2]:.6e}\n")
-                f.write("    endloop\n  endfacet\n")
-            f.write("endsolid omnicad\n")
-    return len(tri)
+    return con, mallas
 
 
-def exportar_obj(cuerpos, ruta, deflexion=0.02):
-    """OBJ con un grupo por cuerpo (vértices compartidos dentro de cada cuerpo)."""
-    cuerpos = _cuerpos(cuerpos)
-    total, base = 0, 1
-    with open(ruta, "w", encoding="utf-8") as f:
-        f.write("# OmniCAD OBJ — unidades: mm\n")
-        for c in cuerpos:
-            v, idx = _indexados(c.forma, deflexion)
-            nombre = "".join(ch if ch.isalnum() else "_" for ch in c.nombre)
-            f.write(f"o {nombre}\n")
-            for p in v:
-                f.write(f"v {p[0]:.6f} {p[1]:.6f} {p[2]:.6f}\n")
-            for t in idx:
-                f.write(f"f {t[0] + base} {t[1] + base} {t[2] + base}\n")
-            base += len(v)
-            total += len(idx)
-    if total == 0:
-        raise ErrorExportacion("La malla quedó vacía.")
-    return total
+def exportar_stl(cuerpos, ruta, deflexion=0.02, binario=True, propiedades=None):
+    """STL de todos los cuerpos, con sus nombres (`malla.escribir_stl`). deflexion = desvío máximo de la malla
+    respecto del sólido (mm)."""
+    from ..nucleo import malla
+    con, mallas = _mallas_por_cuerpo(cuerpos, deflexion)
+    return malla.escribir_stl(mallas, ruta, binario=binario, nombres=_nombres_y_colores(con, propiedades)[0])
+
+
+def exportar_obj(cuerpos, ruta, deflexion=0.02, propiedades=None):
+    """OBJ con un objeto por cuerpo, con su nombre y su color (`.mtl` al lado)."""
+    from ..nucleo import malla
+    con, mallas = _mallas_por_cuerpo(cuerpos, deflexion)
+    nombres, colores = _nombres_y_colores(con, propiedades)
+    return malla.escribir_obj(mallas, ruta, nombres=nombres, colores=colores)
+
+
+def archivos_de_malla(destino):
+    """Archivos que se escriben al guardar en `destino`: un OBJ lleva además su `.mtl`."""
+    destino = Path(destino)
+    return [destino, destino.with_suffix(".mtl")] if destino.suffix.lower() == ".obj" else [destino]
 
 
 def _forma_brep(cuerpos):
@@ -188,16 +176,17 @@ def rutas_malla(cuerpos, ruta, *, formato=None, estructura="un_archivo"):
 
 def exportar_malla(cuerpos, ruta, deflexion=0.02, *, formato=None, unidades="mm", estructura="un_archivo",
                    refinamiento="personalizado", desviacion=None, angulo=ANGULO_MALLA,
-                   longitud_maxima=0.0, relacion_aspecto=0.0, sobrescribir=True):
+                   longitud_maxima=0.0, relacion_aspecto=0.0, sobrescribir=True, propiedades=None):
     """Guardar como malla: 3MF, STL binario/ASCII u OBJ; conserva PLY para los llamadores anteriores.
     Devuelve los triángulos escritos; unidades mm/cm/m/in/ft. 0 desactiva arista/aspecto.
-    Por defecto conserva 0,02 mm, 0,3 radianes y un archivo; 3MF conserva un objeto por cuerpo."""
+    Por defecto conserva 0,02 mm, 0,3 radianes y un archivo; 3MF y OBJ llevan un objeto por cuerpo con su nombre y
+    color (`propiedades`: las del documento); STL ASCII, un `solid` con nombre por cuerpo."""
     from ..nucleo import malla
     lista = _cuerpos(cuerpos)
     rutas = rutas_malla(lista, ruta, formato=formato, estructura=estructura)
     if unidades not in UNIDADES_MALLA:
         raise ErrorExportacion(f"Unidad desconocida: {unidades}")
-    for destino in rutas:
+    for destino in [a for r in rutas for a in archivos_de_malla(r)]:
         if destino.is_dir():
             raise ErrorExportacion(f"El destino es una carpeta: {destino}")
         if destino.exists() and not sobrescribir:
@@ -205,16 +194,20 @@ def exportar_malla(cuerpos, ruta, deflexion=0.02, *, formato=None, unidades="mm"
     mallas = preparar_mallas(lista, refinamiento=refinamiento,
                             desviacion=deflexion if desviacion is None else desviacion, angulo=angulo,
                             longitud_maxima=longitud_maxima, relacion_aspecto=relacion_aspecto)
-    lotes = [[m] for m in mallas] if estructura == "uno_por_cuerpo" else [mallas]
+    datos = list(zip(mallas, *_nombres_y_colores(lista, propiedades), strict=True))
+    lotes = [[d] for d in datos] if estructura == "uno_por_cuerpo" else [datos]
     for destino, lote in zip(rutas, lotes, strict=True):
+        partes, nombres, colores = (list(x) for x in zip(*lote, strict=True))
         opciones = {"unidades": UNIDADES_MALLA[unidades]}
-        if destino.suffix.lower() == ".3mf":
-            malla.escribir_3mf(lote, destino, **opciones)
+        extension = destino.suffix.lower()
+        if extension == ".3mf":
+            malla.escribir_3mf(partes, destino, nombres=nombres, colores=colores, **opciones)
+        elif extension == ".obj":
+            malla.escribir_obj(partes, destino, nombres=nombres, colores=colores, **opciones)
+        elif extension == ".stl":
+            malla.escribir_stl(partes, destino, nombres=nombres, binario=formato != "stl_ascii", **opciones)
         else:
-            total = _unir_mallas(lote)
-            if destino.suffix.lower() == ".stl":
-                opciones["binario"] = formato != "stl_ascii"
-            malla.escribir(total, destino, **opciones)
+            malla.escribir(_unir_mallas(partes), destino, **opciones)
     return sum(len(m.caras) for m in mallas)
 
 
@@ -280,7 +273,7 @@ from ..registro_uso.ganchos import archivo as _registrar_archivo
 @_registrar_archivo("exportar")
 def exportar(cuerpos, ruta, propiedades=None):
     """Elige el formato por la extensión del archivo. `propiedades` (las del documento: aspecto, acabado, opacidad y
-    nombre de cada cuerpo) solo las usa glTF, el único formato que guarda materiales."""
+    nombre de cada cuerpo) las usan las mallas: glTF (materiales), 3MF y OBJ (nombre y color) y STL (nombre)."""
     ext = Path(ruta).suffix.lower().lstrip(".")
     ext = {"stp": "step", "igs": "iges", "brp": "brep"}.get(ext, ext)
     funciones = {"stl": exportar_stl, "obj": exportar_obj, "step": exportar_step, "3mf": exportar_malla,
@@ -289,6 +282,8 @@ def exportar(cuerpos, ruta, propiedades=None):
         return exportar_gltf(cuerpos, ruta, propiedades)
     if ext not in funciones:
         raise ErrorExportacion(f"Formato no soportado: .{ext} (usá {', '.join('.' + f for f in FORMATOS)})")
+    if ext in ("stl", "obj", "3mf", "ply"):
+        return funciones[ext](cuerpos, ruta, propiedades=propiedades)
     return funciones[ext](cuerpos, ruta)
 
 

@@ -11,7 +11,20 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QFormLayo
 from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
 from ..io_archivos import exportar as ex
 from ..nucleo import geometria as geo
+from ..timeline.ops_ensamblar import cuerpos_ocultos
 from .dialogos import _combo
+
+
+def ocultos_de_ventana(ventana, cuerpos):
+    """Ids de los cuerpos que la ventana no muestra: ojos del navegador, incluidos «Cuerpos» y el del documento."""
+    doc = getattr(ventana, "doc", None)
+    if doc is None:
+        return set()
+    vis = getattr(ventana, "vis", None)
+    if vis and not (vis["todo"] and vis["cuerpos"]):
+        return {c.id for c in cuerpos}
+    guardados = doc.propiedades.get("__navegador__", {}).get("ocultos", [])
+    return cuerpos_ocultos(doc.estado_final, getattr(ventana, "ocultos", guardados))
 
 
 class DialogoGuardarMalla(QDialog):
@@ -26,10 +39,15 @@ class DialogoGuardarMalla(QDialog):
         self._vuelta = 0
         self._recuento_listo.connect(self._mostrar_recuento)
         self.objetos = QListWidget()
+        # B-942: se tildan solo los visibles; lo elegido a mano que está todo oculto se respeta (clic derecho sobre él).
+        ocultos = ocultos_de_ventana(parent, self._cuerpos)
+        elegidos = {c.id for c in self._cuerpos if c.id in seleccionados}
+        tildados = elegidos - ocultos or elegidos or {c.id for c in self._cuerpos} - ocultos
         for c in self._cuerpos:
-            item = QListWidgetItem((nombres or {}).get(c.id, c.nombre), self.objetos)
+            nombre = (nombres or {}).get(c.id, c.nombre)
+            item = QListWidgetItem(f"{nombre} (oculto)" if c.id in ocultos else nombre, self.objetos)
             item.setData(Qt.UserRole, c.id)
-            item.setCheckState(Qt.Checked if not seleccionados or c.id in seleccionados else Qt.Unchecked)
+            item.setCheckState(Qt.Checked if c.id in tildados else Qt.Unchecked)
         self.objetos.setMaximumHeight(140)
         self.tipo_envio = _combo({"exportar": "Exportar", "utilidad": "Utilidad de impresión"}, "exportar")
         self.utilidades = ex.utilidades_impresion()
@@ -133,8 +151,11 @@ class DialogoGuardarMalla(QDialog):
         return [c for i, c in enumerate(self._cuerpos) if self.objetos.item(i).checkState() == Qt.Checked]
 
     def opciones(self):
-        """Opciones compartidas con io_archivos.exportar_malla."""
-        return dict(formato=self.formato.currentData(), unidades=self.unidad.currentData(),
+        """Opciones compartidas con io_archivos.exportar_malla. `propiedades`: nombres y colores del documento, copiados
+        porque se escribe en otro hilo (B-939)."""
+        doc = getattr(self.parent(), "doc", None)
+        return dict(propiedades={k: dict(v) for k, v in doc.propiedades.items()} if doc else None,
+                    formato=self.formato.currentData(), unidades=self.unidad.currentData(),
                     estructura=self.estructura.currentData(), refinamiento=self.refinamiento.currentData(),
                     **{k: campo.value() for k, campo in self.campos.items()})
 
@@ -148,7 +169,7 @@ class DialogoGuardarMalla(QDialog):
         """Cuenta los triángulos en otro hilo (B-882: teselar todos los cuerpos en el hilo de la ventana la trababa
         ~1,4 s por cambio). `preparar_mallas` trabaja sobre una copia de cada cuerpo; solo vale la última vuelta."""
         opciones = self.opciones()
-        for k in ("formato", "unidades", "estructura"):
+        for k in ("formato", "unidades", "estructura", "propiedades"):
             opciones.pop(k)
         cuerpos = self.cuerpos_elegidos()
         self._vuelta += 1

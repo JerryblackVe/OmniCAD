@@ -36,6 +36,7 @@ Archivo, escena, timeline y deshacer.
 
 | Herramienta | Modifica | Resumen |
 |---|---|---|
+| [`export_mesh`](#export_mesh) | no | Guardar como malla: 3MF, STL binario/ASCII u OBJ, unidades, un archivo o uno por cuerpo y refinado con recuento de triángulos. |
 | [`get_scene_info`](#get_scene_info) | no | Resumen del documento: nombre, archivo, cambios sin guardar, unidades, cuerpos (id, nombre, tipo, volumen mm³, área mm², caja envolvente y, en las superficies, normal: un punto y la dirección del lado positivo), bocetos (plano y perfiles), componentes (id, nombre, fijo, cuerpos, matriz 4×4 en mm), uniones (tipo, componente 1 que se mueve y 2, valores: rotation en grados, slide en mm), grupos rígidos, construcción (planos, ejes y puntos), cantidad de pasos del timeline y parámetros. summary=true: solo nombres y cantidades (para modelos grandes). |
 | [`select_bodies`](#select_bodies) | no | Selecciona cuerpos en la ventana y los revela en el navegador. |
 | [`set_document_units`](#set_document_units) | sí | Elige las unidades con que la app MUESTRA las medidas del documento (el menú «Unidades» de la barra de abajo): longitud en mm, cm, m, in o ft y masa en g, kg o lb. |
@@ -72,7 +73,6 @@ Archivo, escena, timeline y deshacer.
 | [`manage_configurations`](#manage_configurations) | sí | Consulta y edita la tabla de variantes de CONFIGURAR. Solo apply aplica parámetros y supresiones; cada edición o aplicación es un deshacer. |
 | [`manage_comments`](#manage_comments) | sí | Lista, agrega o borra comentarios del proyecto. |
 | [`list_recent_documents`](#list_recent_documents) | no | Lista los proyectos recientes existentes, en el orden del panel de datos. |
-| [`export_mesh`](#export_mesh) | no | Guardar como malla: 3MF, STL binario/ASCII u OBJ, unidades, un archivo o uno por cuerpo y refinado con recuento de triángulos. |
 | [`get_browser_state`](#get_browser_state) | no | Lista los grupos y conjuntos de selección guardados en el navegador y los bocetos con su estado, como los marca el navegador: status (fully_constrained = candado, over_constrained = marca roja de conflicto, under_constrained) y dof (grados de libertad). |
 | [`manage_browser`](#manage_browser) | sí | Organiza cuerpos, bocetos y calcomanías: crea grupos y conjuntos de selección, mueve elementos entre grupos, renombra o suprime un grupo (sin borrar su contenido). |
 | [`set_browser_visibility`](#set_browser_visibility) | no | Muestra u oculta cuerpos, componentes, bocetos, calcomanías o grupos en vivo, y los análisis (por su nombre: se guarda en el documento, sin ventana). |
@@ -94,6 +94,29 @@ Archivo, escena, timeline y deshacer.
 | [`duplicate_feature`](#duplicate_feature) | sí | Copia un paso del timeline (el Ctrl+C y Ctrl+V del timeline): mismo tipo y mismos parámetros, con id nuevo y nombre «X (1)», en el puesto donde el timeline inserta un paso nuevo (el marcador). |
 | [`get_selection`](#get_selection) | no | Lee lo que la persona tiene elegido en la ventana: cuerpos, caras, aristas, perfiles, bocetos, planos… Cada elemento trae su referencia persistente (ref), que sirve como argumento de las herramientas que reciben referencias. |
 | [`select_entities`](#select_entities) | no | Elige en la ventana cuerpos, caras, aristas o perfiles de boceto, por el mismo camino que el clic: quedan resaltados y en el navegador. |
+
+### `export_mesh`
+
+Guardar como malla: 3MF, STL binario/ASCII u OBJ, unidades, un archivo o uno por cuerpo y refinado con recuento de triángulos. Cada cuerpo lleva su nombre y color en 3MF (m:colorgroup) y OBJ (con su .mtl al lado); STL no tiene color y solo el ASCII separa los cuerpos por nombre. Sin bodies exporta solo los cuerpos visibles (include_hidden=true suma los ocultos). Las mallas existentes conservan sus facetas; los controles personalizados de arista y aspecto también las subdividen. Con purpose=print_utility abre además el archivo en una utilidad de impresión (slicer) instalada.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): archivo de destino con extensión correspondiente al formato (.3mf, .stl u .obj).
+  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos; vacío = los visibles del modelo, sin patrones planos.
+  - `format` ("3mf" | "stl_binario" | "stl_ascii" | "obj"; opcional, por defecto `"stl_binario"`): 3mf, stl_binario, stl_ascii u obj.
+  - `units` ("mm" | "cm" | "m" | "in" | "ft"; opcional, por defecto `"mm"`): unidad del archivo: mm, cm, m, in o ft; el modelo sigue en mm.
+  - `structure` ("un_archivo" | "uno_por_cuerpo"; opcional, por defecto `"un_archivo"`): un_archivo o uno_por_cuerpo; los separados llevan índice y nombre del cuerpo.
+  - `refinement` ("bajo" | "medio" | "alto" | "personalizado"; opcional, por defecto `"personalizado"`): bajo, medio, alto o personalizado; solo este último usa los cuatro controles numéricos.
+  - `surface_deviation` (número; opcional, por defecto `0.02`): desviación máxima de superficie en mm (por defecto 0,02).
+  - `normal_deviation` (número; opcional, por defecto `17.188733853924695`): desviación angular en grados (por defecto 0,3 radianes expresados en grados).
+  - `maximum_edge_length` (número; opcional, por defecto `0.0`): longitud máxima de arista en mm; 0 = sin límite.
+  - `aspect_ratio` (número; opcional, por defecto `0.0`): arista mayor / altura menor, mayor que 1,154701; 0 = sin límite.
+  - `overwrite` (true/false; opcional, por defecto `false`): true permite reemplazar archivos existentes; se comprueban todos antes de escribir.
+  - `create_folders` (true/false; opcional, por defecto `true`): true crea las carpetas que faltan; false falla si la carpeta no existe.
+  - `purpose` ("export" | "print_utility"; opcional, por defecto `"export"`): export solo guarda el archivo; print_utility lo guarda y lo abre en la utilidad de impresión.
+  - `application` (texto; opcional, por defecto `""`): con print_utility, nombre de una utilidad instalada (OrcaSlicer, PrusaSlicer, Bambu Studio, UltiMaker Cura, Creality Print) o ruta de un programa (Personalizada); vacío = la primera instalada. Sin ninguna, solo guarda y avisa.
+  - `include_hidden` (true/false; opcional, por defecto `false`): con bodies vacío, true exporta también los cuerpos ocultos en el navegador (ojo propio o del componente).
+- CLI: `omnicad call export_mesh --doc pieza.omnicad path=…`
 
 ### `get_scene_info`
 
@@ -212,14 +235,15 @@ Guarda el documento como proyecto .omnicad. Sin path, guarda en su archivo actua
 
 ### `export`
 
-Exporta cuerpos a un archivo; el formato sale de la extensión: .stl, .obj, .3mf, .ply (mallas), .glb/.gltf (glTF 2.0 para web y realidad aumentada: malla con el color y el acabado de cada cuerpo como material PBR, en metros y con Y arriba), .step/.stp, .iges/.igs, .brep (sólidos exactos) o .dxf (patrón plano de un cuerpo de chapa). Crea las carpetas que falten (create_folders=false para que falle con FILE_NOT_FOUND).
+Exporta cuerpos a un archivo; el formato sale de la extensión: .stl, .obj, .3mf, .ply (mallas), .glb/.gltf (glTF 2.0 para web y realidad aumentada: malla con el color y el acabado de cada cuerpo como material PBR, en metros y con Y arriba), .step/.stp, .iges/.igs, .brep (sólidos exactos) o .dxf (patrón plano de un cuerpo de chapa). En .3mf y .obj (que escribe además su .mtl) cada cuerpo lleva su nombre y color; en .stl, solo el nombre. Sin bodies, las mallas llevan solo los cuerpos visibles (include_hidden=true suma los ocultos). Crea las carpetas que falten (create_folders=false para que falle con FILE_NOT_FOUND).
 
 - Modifica el documento: no.
 - Parámetros:
   - `path` (texto; obligatorio): ruta del archivo a escribir.
-  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos; vacío = todos los cuerpos del final del timeline. En .dxf, un solo cuerpo de chapa o su patrón plano (vacío = el único cuerpo de chapa que haya).
+  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos; vacío = todos los cuerpos del final del timeline (en las mallas .stl, .obj, .3mf, .ply, .glb y .gltf, solo los visibles). En .dxf, un solo cuerpo de chapa o su patrón plano (vacío = el único cuerpo de chapa que haya).
   - `overwrite` (true/false; opcional, por defecto `false`): true para reemplazar el archivo si ya existe.
   - `create_folders` (true/false; opcional, por defecto `true`): true (por defecto) crea las carpetas de la ruta que no existen (se avisa); false = FILE_NOT_FOUND.
+  - `include_hidden` (true/false; opcional, por defecto `false`): en las mallas y con bodies vacío, true exporta también los cuerpos ocultos en el navegador.
 - CLI: `omnicad call export --doc pieza.omnicad path=…`
 
 ### `undo`
@@ -469,28 +493,6 @@ Lista los proyectos recientes existentes, en el orden del panel de datos.
 - Modifica el documento: no.
 - Parámetros: ninguno.
 - CLI: `omnicad call list_recent_documents --doc pieza.omnicad`
-
-### `export_mesh`
-
-Guardar como malla: 3MF, STL binario/ASCII u OBJ, unidades, un archivo o uno por cuerpo y refinado con recuento de triángulos. Las mallas existentes conservan sus facetas; los controles personalizados de arista y aspecto también las subdividen. Con purpose=print_utility abre además el archivo en una utilidad de impresión (slicer) instalada.
-
-- Modifica el documento: no.
-- Parámetros:
-  - `path` (texto; obligatorio): archivo de destino con extensión correspondiente al formato (.3mf, .stl u .obj).
-  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos; vacío = todos los del modelo, sin patrones planos.
-  - `format` ("3mf" | "stl_binario" | "stl_ascii" | "obj"; opcional, por defecto `"stl_binario"`): 3mf, stl_binario, stl_ascii u obj.
-  - `units` ("mm" | "cm" | "m" | "in" | "ft"; opcional, por defecto `"mm"`): unidad del archivo: mm, cm, m, in o ft; el modelo sigue en mm.
-  - `structure` ("un_archivo" | "uno_por_cuerpo"; opcional, por defecto `"un_archivo"`): un_archivo o uno_por_cuerpo; los separados llevan índice y nombre del cuerpo.
-  - `refinement` ("bajo" | "medio" | "alto" | "personalizado"; opcional, por defecto `"personalizado"`): bajo, medio, alto o personalizado; solo este último usa los cuatro controles numéricos.
-  - `surface_deviation` (número; opcional, por defecto `0.02`): desviación máxima de superficie en mm (por defecto 0,02).
-  - `normal_deviation` (número; opcional, por defecto `17.188733853924695`): desviación angular en grados (por defecto 0,3 radianes expresados en grados).
-  - `maximum_edge_length` (número; opcional, por defecto `0.0`): longitud máxima de arista en mm; 0 = sin límite.
-  - `aspect_ratio` (número; opcional, por defecto `0.0`): arista mayor / altura menor, mayor que 1,154701; 0 = sin límite.
-  - `overwrite` (true/false; opcional, por defecto `false`): true permite reemplazar archivos existentes; se comprueban todos antes de escribir.
-  - `create_folders` (true/false; opcional, por defecto `true`): true crea las carpetas que faltan; false falla si la carpeta no existe.
-  - `purpose` ("export" | "print_utility"; opcional, por defecto `"export"`): export solo guarda el archivo; print_utility lo guarda y lo abre en la utilidad de impresión.
-  - `application` (texto; opcional, por defecto `""`): con print_utility, nombre de una utilidad instalada (OrcaSlicer, PrusaSlicer, Bambu Studio, UltiMaker Cura, Creality Print) o ruta de un programa (Personalizada); vacío = la primera instalada. Sin ninguna, solo guarda y avisa.
-- CLI: `omnicad call export_mesh --doc pieza.omnicad path=…`
 
 ### `get_browser_state`
 

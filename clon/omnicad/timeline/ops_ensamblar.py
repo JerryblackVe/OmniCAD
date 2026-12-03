@@ -424,6 +424,14 @@ def familia(estado, comp):
     return salida
 
 
+def cuerpos_ocultos(estado, ocultos):
+    """Ids de los cuerpos que el navegador no muestra: su ojo, o el de su componente o el de uno de arriba (B-942).
+    `ocultos`: los ids con el ojo cerrado (`propiedades["__navegador__"]["ocultos"]`; puede venir de un archivo ajeno)."""
+    ocultos = {i for i in ocultos if isinstance(i, str)} if isinstance(ocultos, (list, set, frozenset)) else set()
+    comps = set().union(*(familia(estado, k) for k in ocultos if k in estado.componentes))
+    return {cid for cid, c in estado.cuerpos.items() if cid in ocultos or (c.componente and c.componente in comps)}
+
+
 def ruta_componente(estado, comp):
     """«Padre › Hijo»: el nombre del componente precedido por los de sus antecesores."""
     nombres, vistos = [], set()

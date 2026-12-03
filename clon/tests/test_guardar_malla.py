@@ -151,7 +151,7 @@ def test_api_con_todos_los_parametros_y_proteccion_de_destinos(tmp_path):
     args = dict(path=str(tmp_path / "subcarpeta" / "modelo.stl"), bodies=["op1.c1", "op2.c1"],
                 format="stl_ascii", units="cm", structure="uno_por_cuerpo", refinement="personalizado",
                 surface_deviation=0.03, normal_deviation=15, maximum_edge_length=2, aspect_ratio=3,
-                overwrite=False, create_folders=True, purpose="export", application="")
+                overwrite=False, create_folders=True, purpose="export", application="", include_hidden=False)
     r = api.llamar(sesion, "export_mesh", args)
     assert r["ok"], r
     resultado = r["result"]

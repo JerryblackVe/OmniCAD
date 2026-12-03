@@ -9,13 +9,14 @@ from collections import Counter
 from pathlib import Path
 from typing import Literal
 
-from ..io_archivos.exportar import FORMATOS, cuerpos_de_malla, exportar
+from ..io_archivos.exportar import EXTENSIONES_MALLA, FORMATOS, archivos_de_malla, cuerpos_de_malla, exportar
 from ..nucleo import geometria as geo
 from ..nucleo import motor
 from ..timeline import ops_chapa, parametros
 from ..timeline.documento import ErrorDocumento
 from .registro import herramienta
 from .errores import ErrorAPI, desde_mensaje, error
+from .herramientas_guardar_malla import cuerpos_a_exportar
 from .sesion import borrar_carpetas, crear_carpeta
 
 # Extensiones que escribe export (las de io_archivos.exportar, sus alias y el .dxf del patrón plano).
@@ -539,15 +540,20 @@ def _cuerpo_chapa(sesion, bodies):
 @herramienta("export", "documento", "Exporta cuerpos a un archivo; el formato sale de la extensión: .stl, .obj, .3mf, "
              ".ply (mallas), .glb/.gltf (glTF 2.0 para web y realidad aumentada: malla con el color y el acabado de "
              "cada cuerpo como material PBR, en metros y con Y arriba), .step/.stp, .iges/.igs, .brep (sólidos "
-             "exactos) o .dxf (patrón plano de un cuerpo de chapa). Crea las carpetas que falten "
+             "exactos) o .dxf (patrón plano de un cuerpo de chapa). En .3mf y .obj (que escribe además su .mtl) cada "
+             "cuerpo lleva su nombre y color; en .stl, solo el nombre. Sin bodies, las mallas llevan solo los cuerpos "
+             "visibles (include_hidden=true suma los ocultos). Crea las carpetas que falten "
              "(create_folders=false para que falle con FILE_NOT_FOUND).")
-def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool = False, create_folders: bool = True):
+def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool = False, create_folders: bool = True,
+           include_hidden: bool = False):
     """
     path: ruta del archivo a escribir.
-    bodies: ids o nombres de los cuerpos; vacío = todos los cuerpos del final del timeline. En .dxf, un solo
+    bodies: ids o nombres de los cuerpos; vacío = todos los cuerpos del final del timeline (en las mallas .stl,
+        .obj, .3mf, .ply, .glb y .gltf, solo los visibles). En .dxf, un solo
         cuerpo de chapa o su patrón plano (vacío = el único cuerpo de chapa que haya).
     overwrite: true para reemplazar el archivo si ya existe.
     create_folders: true (por defecto) crea las carpetas de la ruta que no existen (se avisa); false = FILE_NOT_FOUND.
+    include_hidden: en las mallas y con bodies vacío, true exporta también los cuerpos ocultos en el navegador.
     """
     if not str(path).strip():
         raise error("INVALID_ARGUMENTS", "path está vacío: tiene que ser la ruta del archivo a escribir, con extensión.")
@@ -557,11 +563,14 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
     dxf = ruta.suffix.lower() == ".dxf"
     if dxf:
         cuerpos = [_cuerpo_chapa(sesion, bodies)]
+    elif bodies:
+        cuerpos = [sesion.cuerpo(b) for b in bodies]
+    elif ruta.suffix.lower().lstrip(".") in EXTENSIONES_MALLA:
+        cuerpos = cuerpos_a_exportar(sesion, include_hidden)
     else:
-        cuerpos = ([sesion.cuerpo(b) for b in bodies] if bodies
-                   else ops_chapa.cuerpos_del_modelo(sesion.doc.estado_final))   # sin patrones planos
-    if ruta.exists() and not overwrite:
-        raise error("FILE_EXISTS", f"Ya existe el archivo: {ruta}")
+        cuerpos = ops_chapa.cuerpos_del_modelo(sesion.doc.estado_final)   # sin patrones planos
+    if existente := next((a for a in archivos_de_malla(ruta) if a.exists() and not overwrite), None):
+        raise error("FILE_EXISTS", f"Ya existe el archivo: {existente}")
     if ruta.suffix.lower() not in FORMATOS_EXPORTACION:    # antes de crear carpetas para nada
         raise error("INVALID_FORMAT", f"Formato no soportado: {ruta.suffix or '(sin extensión)'} (usá "
                     f"{', '.join(sorted(FORMATOS_EXPORTACION))}).")
