@@ -673,6 +673,38 @@ def _adentro_de(clasificadores, p):
     return False
 
 
+def clasificadores(forma):
+    """P-99: los clasificadores de punto de cada sólido de `forma`, para preguntar muchas veces sin rearmarlos."""
+    return [_clasificador(s) for s in solidos(forma)]
+
+
+def punto_adentro(clasificadores, punto):
+    """P-99: True si `punto` cae estrictamente adentro (no sobre la superficie) de alguno de los sólidos."""
+    p = gp_Pnt(*map(float, punto))
+    for c in clasificadores:
+        c.Perform(p, 1e-7)
+        if c.State() == TopAbs_IN:
+            return True
+    return False
+
+
+def sobre_cara_plana(forma, punto, normal, tolerancia=1e-7):
+    """P-99: True si `punto` cae dentro de una cara plana de `forma` que está en el plano de normal `normal` (o su
+    opuesta) que pasa por el punto: un perfil con ese punto interior comparte área con la cara."""
+    n, punto = np.asarray(normal, float), np.asarray(punto, float)
+    for cara in caras(forma):
+        sup = BRepAdaptor_Surface(cara)
+        if sup.GetType() != GeomAbs_Plane:
+            continue
+        ax = sup.Plane().Position()
+        d, o = ax.Direction(), ax.Location()
+        m = np.array([d.X(), d.Y(), d.Z()])
+        if (abs(abs(float(m @ n)) - 1) <= 1e-9 and abs(float((punto - (o.X(), o.Y(), o.Z())) @ m)) <= tolerancia
+                and _dentro_de_cara(cara, punto, tolerancia)):
+            return True
+    return False
+
+
 def _muestras_adentro(forma, cuantas, intentos):
     """Hasta `cuantas` puntos al azar del interior de `forma`. Semilla fija: el veredicto no cambia de corrida a corrida."""
     caja = _caja_occ(forma, 1e-5, holgada=True)

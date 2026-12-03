@@ -165,19 +165,39 @@ def _area_comun(cara, solido):
 
 
 def perfil_apoyado(ctx, v, apoyos, cajas):
-    """B-344: perfil, cara o superficie sobre un sólido visible, con área (una arista sola no cuenta). Se mide una vez por selección,
-    no en cada cuadro del arrastre (P-99)."""
+    """B-344: perfil, cara o superficie sobre un sólido visible, con área (una arista sola no cuenta). P-99: se mide una
+    vez por perfil, no por selección: sumar o quitar uno no vuelve a cruzar los demás con el sólido (en el llavero, cada
+    cruce cuesta ~0,15 s), y con uno ya apoyado no se mide nada más."""
     if v.get("inicio", "plano") != "plano":
         return False
-    clave = repr([h["ref"] for h in v.get("perfiles") or []])
+    return any(_perfil_apoyado(ctx, h, apoyos, cajas) for h in v.get("perfiles") or [])
+
+
+def _perfil_apoyado(ctx, hit, apoyos, cajas):
+    clave = repr(hit["ref"])
     if clave not in apoyos:
         from .. import manipuladores as mp
-        entidades = [mp.entidad(h, ctx.estado) for h in v.get("perfiles") or []]
-        formas = [e.forma for e in entidades if e is not None and e.forma is not None]
-        apoyos[clave] = any(
-            _area_comun(f, c.forma) > 1e-6 for f in formas for c in solidos_visibles(ctx)
-            if _cajas_tocan(geo.caja_envolvente(f), caja_cuerpo(c, cajas)))
+        entidad = mp.entidad(hit, ctx.estado)
+        f = None if entidad is None else entidad.forma
+        cerca = [] if f is None else [c for c in solidos_visibles(ctx)
+                                      if _cajas_tocan(geo.caja_envolvente(f), caja_cuerpo(c, cajas))]
+        apoyos[clave] = (any(_apoyado_rapido(f, c, apoyos) for c in cerca)
+                         or any(_area_comun(f, c.forma) > 1e-6 for c in cerca))
     return apoyos[clave]
+
+
+def _apoyado_rapido(cara, cuerpo, apoyos):
+    """P-99: vía rápida del cruce: un punto interior del perfil adentro del sólido, o sobre una cara plana suya en el mismo
+    plano, ya da área común (~5 ms contra 0,15–6 s de la booleana en el llavero). Si no lo decide o falla, va la booleana."""
+    try:
+        if ("clasificadores", cuerpo.id) not in apoyos:
+            apoyos["clasificadores", cuerpo.id] = []          # si falla al armarlo, no se reintenta con cada perfil
+            apoyos["clasificadores", cuerpo.id] = geo.clasificadores(cuerpo.forma)
+        punto, plano = geo.punto_dentro(cara), geo.plano_de_cara(cara)
+        return (geo.punto_adentro(apoyos["clasificadores", cuerpo.id], punto)
+                or plano is not None and geo.sobre_cara_plana(cuerpo.forma, punto, plano.normal))
+    except Exception:  # noqa: BLE001 — la vía rápida nunca muestra su error
+        return False
 
 
 def ajustar_operacion(comando, panel, auto):

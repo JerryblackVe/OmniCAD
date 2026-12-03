@@ -32,7 +32,7 @@ COORDINADOR» al principio de cada prompt).
 
 | Orden | Auditoría | Dueña además de su lista | Le saca a otra |
 |---|---|---|---|
-| 1 | Fluidez: [plan_fluidez.md](../plan_fluidez.md), filas FL-* (reemplaza a AG-8) | P-99 y las filas de rendimiento sin dueña | — |
+| 1 | Fluidez: [plan_fluidez.md](../plan_fluidez.md), filas FL-* (reemplaza a AG-8) | Las filas de rendimiento sin dueña | — |
 | 2 | CONSTRUIR (AG-7) | Referencias persistentes a caras, aristas y vértices | — |
 | 3 | Herramientas 3D (AG-2) | Patrón, Simetría, Engrosar | — |
 | 4 | MODIFICAR (AG-4) | Mover/copiar, Alinear, Apoyar en el plano | Aspecto → AG-9; Lista de materiales → AG-5 |

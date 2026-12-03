@@ -321,7 +321,7 @@ class Extruir(Comando):
         self._ajustando = False
         fijar_al_elegir(self, panel)
         self._cajas = {}                         # id de cuerpo → caja envolvente: el estado no cambia con el panel abierto
-        self._apoyos = {}                        # B-344: selección de perfiles → ¿se apoya en un sólido visible?
+        self._apoyos = {}                        # B-344/P-99: perfil → ¿se apoya en un sólido visible? (y los clasificadores)
         self._hijo, self._op_hijo = None, None
         self._herramienta_previa = None
         self._t_hijo = None
