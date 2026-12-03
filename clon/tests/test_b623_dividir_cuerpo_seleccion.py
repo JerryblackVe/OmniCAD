@@ -50,7 +50,7 @@ def test_b623_elegir_la_herramienta_primero_y_despues_el_cuerpo(ventana):
     p = v.ejecutar_comando(CATALOGO["dividir_cuerpo"]())
     assert p.activa.clave == "cuerpo" and not p.valores["cuerpo"]
 
-    _clic(v.visor, [0.0, 0.0, 40.0])                 # el plano: no lo acepta «Cuerpo», pasa a «Herramientas»
+    _clic(v.visor, [0.0, 10.0, 40.0])                # el plano (su centro, P-219): no lo acepta «Cuerpo», pasa a «Herramientas»
     assert [h["ref"]["tipo"] for h in p.valores["herramienta"]] == ["plano"]
     assert p.activa.clave == "cuerpo"                # el campo que falta queda activo (antes seguía en la herramienta)
 

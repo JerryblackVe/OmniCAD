@@ -1,5 +1,6 @@
 ## Registro
 
+- **2026-12-03 · B-933.** 5 rojos de main en verde: 3 tests de ventana clican dentro de los planos chicos de P-219; texto repetido de la API recortado, tope de tokens igual. Verdes en Linux (1540) y en Windows (los del ítem). Nuevas: B-934 y P-220.
 - **2026-12-02 · SDK plugins.** Previa aproximada optativa (ChatGPT); agregado: si falla, calcula la exacta, y Aceptar ya no dibuja la malla aproximada. `test_sdk_previa_aproximada.py`; 919/920 (ren05 inestable, solo pasa), ruff y ventana OK. Falta el test Orgánico rc5 (sin .whl).
 - **2026-12-02 · SDK de plugins: actualizar y eliminar (parche de ChatGPT).** Corregí: volvía a faltar el aviso de reinicio y al actualizar quedaba tildada la versión nueva. ruff limpio; 49 grupos: 5 rojos que ya fallaban sin el parche (B-933); ventana mirada (evidencias/p219/gest_*). ponytail-review: Ship.
 

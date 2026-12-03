@@ -200,7 +200,7 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
         sketch es id o nombre y profile usa las opciones de profile (0 por defecto). Sin sketch, profile ni open_curves externos.
     distance: distancia de extrusión: número en mm o expresión, p. ej. "espesor" o "2 * radio".
     operation: new_body, new_component (en un componente), join, cut, intersect o auto ("cut" si la extrusión comparte volumen con un sólido visible o con target; "join" si no se mete y el perfil es una cara (faces) de ese sólido; si no, "new_body"; apoyarse en una cara no cuenta).
-    direction: "one_side", "two_sides" o "symmetric".
+    direction: lados de la extrusión.
     taper_angle: conicidad en grados (número o expresión): positivo ensancha hacia el final, negativo estrecha; 0 = recto.
     target: cuerpo(s) afectados por join, cut, intersect o auto (id o nombre); vacío = los sólidos visibles que toca.
     distance2: distancia del segundo lado con direction="two_sides"; vacío = igual a distance.
@@ -211,7 +211,7 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     thin: true hace una extrusión delgada (pared de wall_thickness) en lugar de sólida.
     wall_thickness: espesor de la pared en mm (número o expresión); solo con thin. Vacío = el espesor de la regla de
         plástico del componente (1 mm si no hay regla asignada).
-    wall_location: lado del contorno donde va la pared: "side1", "side2" o "center"; solo con thin.
+    wall_location: lado del contorno donde va la pared; solo con thin.
     start: dónde empieza la extrusión: "profile_plane" (el plano del perfil), "offset" (a start_offset de él) o "object" (en la cara plana o plano start_object).
     start_offset: desfase del inicio en mm según la dirección (número o expresión); con start=offset desde el perfil, con start=object desde el objeto; 0 por defecto.
     start_object: cara plana (selector o id) o plano de construcción donde empieza; con start=object.

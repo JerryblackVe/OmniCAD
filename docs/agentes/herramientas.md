@@ -776,7 +776,7 @@ Crea un parámetro de usuario. Con kind=auto la magnitud sale de la expresión: 
 
 ### `set_parameter`
 
-Cambia la expresión, el comentario, la unidad, el favorito o el nombre de un parámetro existente y recalcula el modelo. Renombrar actualiza los parámetros, pasos, cotas y textos que lo citan. Si algún paso queda con error, el cambio se descarta (salvo con keep_errors). Con un parámetro dN también cambia la cota o el paso del que sale. El valor de una cota de referencia (driven) es medido y no se puede editar; se puede citar en otras expresiones.
+Cambia la expresión, el comentario, la unidad, el favorito o el nombre de un parámetro existente y recalcula el modelo. Renombrar actualiza los parámetros, pasos, cotas y textos que lo citan. Si algún paso queda con error, el cambio se descarta. Con un parámetro dN también cambia la cota o el paso del que sale. El valor de una cota de referencia (driven) es medido y no se puede editar; se puede citar en otras expresiones.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -786,7 +786,7 @@ Cambia la expresión, el comentario, la unidad, el favorito o el nombre de un pa
   - `new_name` (texto; opcional, por defecto `null`): nombre nuevo; lo que citaba el nombre viejo pasa a citar el nuevo; vacío = no cambia.
   - `unit` (texto; opcional, por defecto `null`): unidad nueva, p. ej. "in", "mm^2", "text", "" para sin unidad; solo en parámetros de usuario; null = no cambia.
   - `favorite` (true/false; opcional, por defecto `null`): true o false pone o quita la estrella; null = no cambia.
-  - `keep_errors` (true/false; opcional, por defecto `false`): true deja en rojo (con aviso) los pasos que fallen con el valor nuevo en vez de descartar el cambio; sirve para teclear un texto de boceto letra a letra.
+  - `keep_errors` (true/false; opcional, por defecto `false`): true deja en rojo (con aviso) los pasos que fallen con el valor nuevo en vez de descartar el cambio.
 - CLI: `omnicad call set_parameter --doc pieza.omnicad name=…`
 
 ### `delete_parameter`
@@ -1081,7 +1081,7 @@ Restringe entidades del boceto (ids de get_sketch: curvas y puntos). Si choca co
 - Parámetros:
   - `sketch` (texto; obligatorio): id o nombre del boceto.
   - `type` ("coincident" | "horizontal" | "vertical" | "parallel" | "perpendicular" | "equal" | "tangent" | "concentric" | "midpoint" | "fix" | "collinear" | "symmetry" | "curvature" | "polygon"; obligatorio): tipo de restricción.
-  - `entities` (lista de entero; obligatorio): ids de las entidades (curvas o puntos); en coincident y tangent el orden no importa; en concentric, midpoint y equal la primera queda quieta y se mueve la segunda; en symmetry el eje va último; origen 0, eje X -1 y eje Y -2 son referencias fijas reservadas.
+  - `entities` (lista de entero; obligatorio): ids de las entidades (curvas o puntos); en coincident y tangent el orden no importa; en concentric, midpoint y equal la primera queda quieta y se mueve la segunda; en symmetry el eje va último.
 - CLI: `omnicad call add_constraint --doc pieza.omnicad sketch=… type=… entities=…`
 
 ### `replace_constraint`
@@ -2337,8 +2337,8 @@ Cambia un texto existente del boceto (un paso de deshacer): lo que no se pasa qu
   - `italic` (true/false; opcional, por defecto `null`): cursiva.
   - `letter_spacing` (número; opcional, por defecto `null`): mm extra entre letras.
   - `line_spacing` (número; opcional, por defecto `null`): factor del salto de línea.
-  - `align` ("left" | "center" | "right" o null; opcional, por defecto `null`): left, center o right.
-  - `anchor` ("baseline" | "top" | "middle" | "bottom" o null; opcional, por defecto `null`): baseline, top, middle o bottom.
+  - `align` ("left" | "center" | "right" o null; opcional, por defecto `null`): alineación.
+  - `anchor` ("baseline" | "top" | "middle" | "bottom" o null; opcional, por defecto `null`): ancla vertical.
   - `box_width` (número; opcional, por defecto `null`): ancho de la caja en mm (0 = sin caja).
   - `flip_h` (true/false; opcional, por defecto `null`): espejo horizontal.
   - `flip_v` (true/false; opcional, por defecto `null`): espejo vertical.
@@ -2353,9 +2353,9 @@ Cambia un texto existente del boceto (un paso de deshacer): lo que no se pasa qu
   - `scale_x` (número; opcional, por defecto `null`): ancho de las letras en % (1 a 1000).
   - `scale_y` (número; opcional, por defecto `null`): alto de las letras en % (1 a 1000).
   - `baseline_shift` (número; opcional, por defecto `null`): mm que sube (+) o baja (-) todo el texto.
-  - `case` ("none" | "upper" | "lower" | "title" | "small_caps" o null; opcional, por defecto `null`): none, upper, lower, title o small_caps.
-  - `underline` ("none" | "single" | "double" o null; opcional, por defecto `null`): none, single o double.
-  - `strikethrough` ("none" | "single" | "double" o null; opcional, por defecto `null`): none, single o double.
+  - `case` ("none" | "upper" | "lower" | "title" | "small_caps" o null; opcional, por defecto `null`): mayúsculas.
+  - `underline` ("none" | "single" | "double" o null; opcional, por defecto `null`): subrayado.
+  - `strikethrough` ("none" | "single" | "double" o null; opcional, por defecto `null`): tachado.
   - `decoration_thickness` (número; opcional, por defecto `null`): grosor en mm de las barras (0 = el de la fuente).
   - `no_wrap` (true/false; opcional, por defecto `null`): true hace que box_width no parta las líneas.
   - `kerning_pairs` (lista de lista de número o null; opcional, por defecto `null`): kerning a mano entre letras: lista de [posición, mm] (reemplaza la anterior; [] la borra).
@@ -2666,7 +2666,7 @@ Extruye perfiles coplanares de uno (sketch y profile) o varios bocetos (profiles
   - `profile` (entero o lista de entero o texto; opcional, por defecto `0`): perfil(es): índice (get_sketch los lista), lista de índices, "all", "largest", "text" (las letras de los textos, sin sus huecos), "text:<id>" o "sketch" (todos los perfiles sin esos huecos). Se ignora con open_curves.
   - `distance` (número o expresión; opcional, por defecto `"10 mm"`): distancia de extrusión: número en mm o expresión, p. ej. "espesor" o "2 * radio".
   - `operation` ("new_body" | "new_component" | "join" | "cut" | "intersect" | "auto"; opcional, por defecto `"new_body"`): new_body, new_component (en un componente), join, cut, intersect o auto ("cut" si la extrusión comparte volumen con un sólido visible o con target; "join" si no se mete y el perfil es una cara (faces) de ese sólido; si no, "new_body"; apoyarse en una cara no cuenta).
-  - `direction` ("one_side" | "two_sides" | "symmetric"; opcional, por defecto `"one_side"`): "one_side", "two_sides" o "symmetric".
+  - `direction` ("one_side" | "two_sides" | "symmetric"; opcional, por defecto `"one_side"`): lados de la extrusión.
   - `taper_angle` (número o expresión; opcional, por defecto `0`): conicidad en grados (número o expresión): positivo ensancha hacia el final, negativo estrecha; 0 = recto.
   - `target` (texto o lista de texto o null; opcional, por defecto `null`): cuerpo(s) afectados por join, cut, intersect o auto (id o nombre); vacío = los sólidos visibles que toca.
   - `distance2` (número o expresión; opcional, por defecto `null`): distancia del segundo lado con direction="two_sides"; vacío = igual a distance.
@@ -2674,7 +2674,7 @@ Extruye perfiles coplanares de uno (sketch y profile) o varios bocetos (profiles
   - `faces` (texto o lista de texto o null; opcional, por defecto `null`): caras planas (selector o id de find_faces, o lista) usadas como perfil, solas o junto con los perfiles de boceto; tienen que ser coplanares. Extruir solo una cara de un cuerpo: operation="join" la empuja hacia afuera (agrega material); operation="cut" la empuja hacia adentro (corta; ver reverse).
   - `thin` (true/false; opcional, por defecto `false`): true hace una extrusión delgada (pared de wall_thickness) en lugar de sólida.
   - `wall_thickness` (número o expresión; opcional, por defecto `null`): espesor de la pared en mm (número o expresión); solo con thin. Vacío = el espesor de la regla de plástico del componente (1 mm si no hay regla asignada).
-  - `wall_location` ("side1" | "side2" | "center"; opcional, por defecto `"side1"`): lado del contorno donde va la pared: "side1", "side2" o "center"; solo con thin.
+  - `wall_location` ("side1" | "side2" | "center"; opcional, por defecto `"side1"`): lado del contorno donde va la pared; solo con thin.
   - `start` ("profile_plane" | "offset" | "object"; opcional, por defecto `"profile_plane"`): dónde empieza la extrusión: "profile_plane" (el plano del perfil), "offset" (a start_offset de él) o "object" (en la cara plana o plano start_object).
   - `start_offset` (número o expresión; opcional, por defecto `0`): desfase del inicio en mm según la dirección (número o expresión); con start=offset desde el perfil, con start=object desde el objeto; 0 por defecto.
   - `start_object` (texto; opcional, por defecto `null`): cara plana (selector o id) o plano de construcción donde empieza; con start=object.

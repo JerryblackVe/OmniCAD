@@ -374,8 +374,8 @@ def edit_text(sesion, entity: int, text: str | None = None, x: float | None = No
     letter_spacing: mm extra entre letras.
     character_spacing: lo mismo en %, como Character Spacing de Fusion: % del ancho medio de la fuente (en lugar de letter_spacing).
     line_spacing: factor del salto de línea.
-    align: left, center o right.
-    anchor: baseline, top, middle o bottom.
+    align: alineación.
+    anchor: ancla vertical.
     box_width: ancho de la caja en mm (0 = sin caja).
     flip_h: espejo horizontal.
     flip_v: espejo vertical.
@@ -390,9 +390,9 @@ def edit_text(sesion, entity: int, text: str | None = None, x: float | None = No
     scale_x: ancho de las letras en % (1 a 1000).
     scale_y: alto de las letras en % (1 a 1000).
     baseline_shift: mm que sube (+) o baja (-) todo el texto.
-    case: none, upper, lower, title o small_caps.
-    underline: none, single o double.
-    strikethrough: none, single o double.
+    case: mayúsculas.
+    underline: subrayado.
+    strikethrough: tachado.
     decoration_thickness: grosor en mm de las barras (0 = el de la fuente).
     no_wrap: true hace que box_width no parta las líneas.
     kerning_pairs: kerning a mano entre letras: lista de [posición, mm] (reemplaza la anterior; [] la borra).
