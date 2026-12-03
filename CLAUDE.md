@@ -181,6 +181,14 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 Medido el 16/11: plan Pro, semanal al 77 % con 2,7 días hasta el reinicio, sesiones con 200–575 mil tokens de
 contexto. Cada turno relee el contexto entero: **el tamaño del contexto es el gasto principal**. Vale para el
 coordinador, E1–E11 y el chat maestro.
+
+**Del 3 al 5/12 manda esto sobre el ritmo (Gerardo, 2026-12-03: «la suscripción es hasta el 5 de diciembre, quiero
+aprovechar todo lo que pueda»; «todos los bugs y mejoras se hagan en su totalidad, sin parcial»):** usar todo el cupo,
+sin guardar para después del 5/12; hasta 5 sesiones de Claude trabajando a la vez más el chat maestro, mientras la
+ventana de 5 h no pase del 90 %. Cada ítem lleva una meta numérica de cierre; al tope de intentos se informa y se
+relanza en una sesión nueva, y la fila se cierra solo en la meta. Todo parche queda integrado en `main` antes del 5/12.
+La VPS se puede agrandar si la cola de turno o la carga lo piden («si necesita más capacidad en el VPS lo puedes
+agregar»), sin cortar sesiones en curso, avisando el costo. Los números 1 a 6 de abajo siguen valiendo en lo demás.
 1. **Contexto chico.** Ítem cerrado → nota de traspaso de 5 líneas en el Registro de `PROJECT_LOG.md` →
    `clear_session` → brief nuevo que empieza leyendo la nota. **Tope: 40 % de contexto para el chat maestro y el
    coordinador, 35 % para E1–E11; aviso al 30 % para todos** (lo mide el hook `ctx25.py`, que dice el tope de cada rol; el nombre es histórico). Quién vacía a quién: E1–E11, el coordinador (nota + `clear_session` + brief); el coordinador y el
