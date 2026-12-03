@@ -375,7 +375,7 @@ class Documento:
                 clase_operacion(d["tipo"])  # falla antes de modificar el documento o lanzar el trabajador
         ids = Counter(d.get("id") for d in datos.get("operaciones", []))
         if repetidos := sorted((i for i, n in ids.items() if n > 1), key=str):      # B-262: un paso taparía al otro
-            raise ErrorOperacion(f"Dos pasos distintos usan el mismo número interno ({', '.join(map(str, repetidos))}).")
+            raise ErrorOperacion(f"Pasos con el mismo número interno: {', '.join(map(str, repetidos))}.")
         for d in datos.get("operaciones", []):
             if d.get("tipo") == "scu":
                 for sufijo in ("_o", "_x", "_y", "_z", "_xy", "_xz", "_yz"):
