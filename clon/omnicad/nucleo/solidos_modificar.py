@@ -2158,51 +2158,80 @@ def _bandas_de_cadena_abierta(alambre, caras, dist, esquinas, *, aproximar):
         return None
 
 
-def _banda_por_franjas(alambre, caras, dist, eje):
-    """B-503: la banda de una cadena abierta cuando OCC recorta su desfase 2D (la «U» del pie de la «@» de Arial: al
-    crecer, las dos paredes se chocan). Es lo que queda a ≤ |dist| de alguna arista de la cadena, del lado pedido y
-    frente a ella (sin las puntas redondas de los extremos): la unión de las franjas de cada arista, partida por la
-    cadena, por el borde de cada franja y por la normal de cada extremo; cada celda se decide por un punto adentro.
-    None si algo no cierra."""
-    from OCP.BRepExtrema import BRepExtrema_IsVertex
+def _partes_por_arista(alambre, caras, dist, eje):
+    """B-503/B-963: la banda de una cadena abierta, arista por arista (sin unir). Cada arista sola se desfasa en 1 ms;
+    una recta (OCC no deduce su plano) y una curva más cerrada que |dist| (no tiene desfase) toman su franja del lado
+    pedido. En cada esquina convexa, la cuña entre los dos desfases prolongados: esquina viva como Fusion. Unidas, son
+    lo que queda a ≤ |dist| de la cadena, de su lado. Devuelve (partes, ¿alguna curva más cerrada que |dist|?): con una
+    así, el desfase de la cadena entera de OCC se traba (la «@» de Arial, 5,5 s para fallar). None si algo falla."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon
+    from OCP.BRepTools import BRepTools_WireExplorer
     from . import vectores
 
-    def frente(punto, i):
-        """(distancia a la arista i, ¿del lado de `dist` y frente a ella, no pasado un extremo?, normal)."""
-        d = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(punto).Vertex(), aristas[i])
-        d.Perform()
-        t = (BRep_Tool.Parameter_s(TopoDS.Vertex(d.SupportOnShape2(1)), aristas[i])
-             if d.SupportTypeShape2(1) == BRepExtrema_IsVertex else d.ParOnEdgeS2(1)[0])
-        n = np.asarray(_normal_en_arista(aristas[i], paredes[i], t), float)
-        c = d.PointOnShape2(1)
-        lado = (min(c.Distance(p) for p in puntas) > 1e-6
-                and float((np.asarray(punto.Coord()) - np.asarray(c.Coord())) @ n) * dist > 0)
-        return d.Value(), lado, n
+    r, signo = abs(dist), (1.0 if dist > 0 else -1.0)
 
-    try:
-        r = abs(dist)
-        aristas = [TopoDS.Edge(a) for a in geo._explorar(alambre, TopAbs_EDGE)]
-        paredes = [next(c for c in caras if _contiene(_unicos(c, TopAbs_EDGE), a)) for a in aristas]
-        puntas = _extremos_cadena(alambre)
-        plano = BRepBuilderAPI_MakeFace(gp_Pln(puntas[0], gp_Dir(*map(float, eje)))).Face()
-        franjas = vectores._franjas(plano, r, aristas)
-        region = vectores.booleana_caras(franjas, [], "union")
-        a, b = geo.caja_envolvente(region)
-        largo = 2 * float(np.linalg.norm(np.subtract(b, a))) + 4 * r    # la normal cruza toda la región
-        cortes = []
-        for p in puntas:
-            n = min((frente(p, i) for i in range(len(aristas))), key=lambda m: m[0])[2]
-            extremos = (np.asarray(p.Coord()) + s * largo * n for s in (-1, 1))
-            cortes.append(BRepBuilderAPI_MakeEdge(*(gp_Pnt(*e) for e in extremos)).Edge())
-        bordes = [e for f in franjas for e in geo._explorar(f, TopAbs_EDGE)]
-        banda = []
-        for celda in geo.caras(_partir(region, aristas + cortes + bordes)):
+    def lado(arista, pared, t):
+        return signo * np.asarray(_normal_en_arista(arista, pared, t), float)
+
+    def poligono(puntos):
+        return BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakePolygon(*(gp_Pnt(*map(float, p)) for p in puntos), True).Wire(),
+                                       True).Face()
+
+    def franja_de_un_lado(arista, pared):
+        """Las celdas de la franja de la arista que quedan de su lado y frente a ella (sin las puntas redondas)."""
+        cur = BRepAdaptor_Curve(arista)
+        a, b = geo.caja_envolvente(arista)
+        largo = float(np.linalg.norm(np.subtract(b, a))) + 2 * r           # la normal cruza toda la franja
+        extremos, cortes = [], []
+        for t in (cur.FirstParameter(), cur.LastParameter()):
+            p, n = cur.Value(t), lado(arista, pared, t)
+            extremos.append(p)
+            cortes.append(BRepBuilderAPI_MakeEdge(*(gp_Pnt(*map(float, _np(p) + s * largo * n)) for s in (-1, 1))).Edge())
+        celdas = []
+        for celda in geo.caras(_partir(geo.compuesto(vectores._franjas(plano, r, [arista])), [arista] + cortes)):
             x = vectores._punto_adentro(celda)
-            if x is not None and any(d <= r + 1e-7 and lado for d, lado, _n in (frente(x, i) for i in range(len(aristas)))):
-                banda.append(celda)
-        banda = geo.caras(vectores.booleana_caras(banda, [], "union")) if banda else []
-        return banda if banda and all(map(geo.es_valida, banda)) else None
-    except Exception:  # noqa: BLE001 — una vía rápida: el camino de siempre decide
+            if x is None:
+                continue
+            d = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(x).Vertex(), arista)
+            d.Perform()
+            c = d.PointOnShape2(1)
+            if d.SupportTypeShape2(1) == BRepExtrema_IsVertex or min(c.Distance(e) for e in extremos) < 1e-6:
+                continue                                               # pasado un extremo: la vecina o la cuña
+            if d.Value() <= r + 1e-7 and float((_np(x) - _np(c)) @ lado(arista, pared, d.ParOnEdgeS2(1)[0])) > 0:
+                celdas.append(celda)
+        return celdas
+
+    def hacia(arista, vertice):
+        """Dirección con que la arista sale del vértice."""
+        t, cur = BRep_Tool.Parameter_s(vertice, arista), BRepAdaptor_Curve(arista)
+        return _tangente_en_vertice(arista, vertice) * (1 if t - cur.FirstParameter() < cur.LastParameter() - t else -1)
+
+    from OCP.BRepExtrema import BRepExtrema_IsVertex
+    try:
+        orden, ex = [], BRepTools_WireExplorer(alambre)
+        while ex.More():
+            orden.append((TopoDS.Edge(ex.Current()), ex.CurrentVertex()))
+            ex.Next()
+        paredes = [next(c for c in caras if _contiene(_unicos(c, TopAbs_EDGE), a)) for a, _v in orden]
+        plano = BRepBuilderAPI_MakeFace(gp_Pln(BRep_Tool.Pnt_s(orden[0][1]), gp_Dir(*map(float, eje)))).Face()
+        partes, cerrada = [], False
+        for (arista, _v), pared in zip(orden, paredes, strict=True):
+            p0, p1 = _extremos_cadena(BRepBuilderAPI_MakeWire(arista).Wire())
+            banda = None
+            if geo.longitud(arista) - p0.Distance(p1) > 1e-6:     # una recta sola (o una B-spline recta): OCC se cae
+                banda = _bandas_de_cadena_abierta(BRepBuilderAPI_MakeWire(arista).Wire(), [pared], dist, "vivas",
+                                                  aproximar=True)
+                cerrada = cerrada or banda is None
+            partes += banda if banda is not None else franja_de_un_lado(arista, pared)
+        for (ai, _vi), (aj, v), pi, pj in zip(orden[:-1], orden[1:], paredes[:-1], paredes[1:], strict=True):
+            mi = lado(ai, pi, BRep_Tool.Parameter_s(v, ai))
+            mj = lado(aj, pj, BRep_Tool.Parameter_s(v, aj))
+            coseno = float(mi @ mj)
+            if float(mi @ hacia(aj, v)) < -1e-9 and -1 + 1e-6 < coseno < 1 - 1e-12:       # esquina convexa
+                V = _np(BRep_Tool.Pnt_s(v))
+                partes.append(poligono((V, V + r * mi, V + r * (mi + mj) / (1 + coseno), V + r * mj)))
+        return partes, cerrada
+    except Exception:  # noqa: BLE001 — una vía rápida: el desfase de la cadena entera decide
         return None
 
 
@@ -2260,7 +2289,7 @@ def _desfase_por_contorno(forma, caras, dist):
             juntos = [g for g in grupos if any(_contiene(aristas[i], a) for j in g for a in aristas[j])]
             grupos = [g for g in grupos if not any(g is j for j in juntos)] + [[i] + [k for g in juntos for k in g]]
         grupos = [[caras[i] for i in g] for g in grupos]
-        eje, bandas = None, {}
+        eje, bandas, de_aristas = None, {}, False
         # B-857: en una cadena abierta ya NURBS, reconvertir el prisma y probar la unión pegada agrega ~4 s y OCC la invalida.
         tipos = [BRepAdaptor_Surface(c).GetType() for c in geo.caras(forma)]
         abierta_ya_nurbs = (GeomAbs_BSplineSurface in tipos
@@ -2306,18 +2335,22 @@ def _desfase_por_contorno(forma, caras, dist):
             if abierto:     # cadena abierta (B-842): banda propia; una cara suelta, el camino de siempre
                 if len(grupo) < 2:
                     return None
-                intentos = [(esquinas, varias_curvas) for esquinas in orden_esquinas]
-                if dist < 0 and varias_curvas:
-                    # B-842: al entrar, SetApprox puede recortar la cadena de splines casi tangentes.
-                    intentos.append(("vivas", False))
-                for esquinas, aproximar in intentos:
-                    banda = _bandas_de_cadena_abierta(alambre.Wire(), grupo, dist, esquinas, aproximar=aproximar)
-                    if banda is not None:
-                        break
-                else:
-                    banda = _banda_por_franjas(alambre.Wire(), grupo, dist, eje)
-                    if banda is None:
-                        return None
+                por_arista, banda = _partes_por_arista(alambre.Wire(), grupo, dist, eje), None
+                if por_arista is None or not por_arista[1]:
+                    # la cadena entera primero: sus caras dejan reconocer la cadena al desfasar de nuevo (B-857)
+                    intentos = [(esquinas, varias_curvas) for esquinas in orden_esquinas]
+                    if dist < 0 and varias_curvas:
+                        # B-842: al entrar, SetApprox puede recortar la cadena de splines casi tangentes.
+                        intentos.append(("vivas", False))
+                    for esquinas, aproximar in intentos:
+                        banda = _bandas_de_cadena_abierta(alambre.Wire(), grupo, dist, esquinas, aproximar=aproximar)
+                        if banda is not None:
+                            break
+                if banda is None and por_arista is not None:
+                    banda = geo.caras(vectores.booleana_caras(por_arista[0], [], "union"))
+                    de_aristas = True
+                if not banda or not all(map(geo.es_valida, banda)):
+                    return None
                 bandas.setdefault(tuple(alturas), []).extend(banda)
                 continue
             abierta_ya_nurbs = False       # la conversión de los lazos cerrados sigue siendo necesaria
@@ -2345,19 +2378,22 @@ def _desfase_por_contorno(forma, caras, dist):
             banda = (vectores.booleana_caras(nuevas, [lazo], "resta") if d > 0
                      else vectores.booleana_caras([lazo], nuevas, "resta") if nuevas else lazo)
             bandas.setdefault(tuple(alturas), []).extend(geo.caras(banda))
+        # B-963: la banda hecha arista por arista, pegada, sale inválida o no corta (la «@»: 0,3–3,6 s perdidos); sin
+        # pegar, el prisma tampoco se convierte a NURBS (0,2 s y la booleana 0,3 s más lenta)
+        pegar = not abierta_ya_nurbs and not de_aristas
         prismas = []
         for (z0, z1), caras_banda in bandas.items():
             region = vectores.booleana_caras(caras_banda, [], "union")
             # las caras de la región no se pisan: un solo prisma (geo.extruir las une y su control de volumen
             # rechazaba la letra por 0,02 mm³)
             prisma = BRepPrimAPI_MakePrism(geo.compuesto(geo.caras(region)), gp_Vec(*map(float, eje * (z1 - z0)))).Shape()
-            if vectores._curvas_libres(region) and not abierta_ya_nurbs:
+            if pegar and vectores._curvas_libres(region):
                 prisma = BRepBuilderAPI_NurbsConvert(prisma, True).Shape()  # letras: sin esto la unión daba inválida
             if not geo.es_valida(prisma):    # el desfase 2D dejó un contorno que se cruza (la «@», el hueco de la «e»)
                 return None
             prismas.append(prisma)
         v0, cambio = geo.volumen_exacto(forma), 1e-3 * sum(geo.volumen_exacto(p) for p in prismas)
-        intentos = (geo.booleano,) if abierta_ya_nurbs else (_booleana_pegada, geo.booleano)
+        intentos = (_booleana_pegada, geo.booleano) if pegar else (geo.booleano,)
         for booleana in intentos:
             resultado = forma
             for prisma in prismas:

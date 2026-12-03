@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · B-963 (Parcial).** Desfase de cadena abierta arista por arista, con esquinas vivas. Windows: «@» 11 caras +0,5 de 7,9 a 2,9 s; -0,5 2,8 s; 1 cara 1,1–2,0 s. Falta ≤1 s. `test_desfase_cadena_abierta.py`.
 - **2026-12-03 · B-503 cerrado.** Cara de desfase ±0,5 sobre la «@» con Cadena tangente. Windows: antes +0,5 fallaba (9,8 s) y -0,5 no cambiaba nada; ahora válidos, 7,9 y 2,3 s. `test_b503_arroba.py`. Nuevas: B-962, B-963.
 - **2026-12-03 · B-644 cerrado.** Empalme del exprimidor, 13 aristas: la previa llega en cada radio. Windows: radio 1: 8,2 → 0,8 s; radios 2–10: cortado a 30 s → 0,4–0,7 s con aviso. `test_b644_empalme_hasta_la_punta.py`. Sigue B-975.
 - **2026-12-03 · B-952 cerrado.** Título de tarjeta en dos renglones y tarjeta más ancha si una palabra no entra: 0 de 171 cortados al 150 % (antes 99). `test_b952_titulo_entero.py`. Windows: 21 → 0 de 189 cortados; corregido un mensaje encimado.

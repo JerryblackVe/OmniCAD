@@ -57,7 +57,8 @@ def test_once_caras_de_la_arroba_con_cadena_tangente(pieza, d, monkeypatch):
     assert _valida(r) and geo.es_valida(r)
     # el cálculo directo: la banda de la cadena, extruida y sumada o restada con la booleana de siempre
     prismas = []
-    monkeypatch.setattr(sm, "_booleana_pegada", lambda f, prisma, op: prismas.append(prisma) or geo.booleano(f, prisma, op))
+    original = geo.booleano
+    monkeypatch.setattr(geo, "booleano", lambda f, prisma, op, *a: prismas.append(prisma) or original(f, prisma, op, *a))
     sm._desfase_por_contorno(forma, cadena, d)
     monkeypatch.undo()
     assert prismas

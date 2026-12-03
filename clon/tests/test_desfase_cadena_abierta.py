@@ -76,6 +76,19 @@ def test_cadena_abierta_de_caras_planas(distancia, cambio):
     assert geo.volumen_exacto(resultado) - 1000 == pytest.approx(cambio)
 
 
+@pytest.mark.parametrize("distancia, cambio", [(0.5, 102.5), (-0.5, -97.5)])
+def test_banda_arista_por_arista_con_esquina_viva(distancia, cambio, monkeypatch):
+    """B-963: sin el desfase de la cadena entera de OCC, la banda sale de cada arista y la esquina convexa queda viva
+    como en Fusion (redondeada eran 0,54 mm³ de menos)."""
+    caja = geo.caja(10, 10, 10)
+    este = max(geo.caras(caja), key=lambda c: geo.centro_masa(c, True)[0])
+    norte = max(geo.caras(caja), key=lambda c: geo.centro_masa(c, True)[1])
+    monkeypatch.setattr(sm, "_bandas_de_cadena_abierta", lambda *a, **kw: None)
+    resultado = sm._desfase_por_contorno(caja, [este, norte], distancia)
+    assert resultado is not None and geo.es_valida(resultado)
+    assert geo.volumen_exacto(resultado) - 1000 == pytest.approx(cambio, abs=1e-9)
+
+
 def test_si_la_banda_falla_cae_al_camino_normal_sobre_un_cuerpo_ya_desfasado(monkeypatch):
     caja = geo.caja(10, 10, 10)
     este = max(geo.caras(caja), key=lambda c: geo.centro_masa(c, True)[0])
@@ -85,7 +98,7 @@ def test_si_la_banda_falla_cae_al_camino_normal_sobre_un_cuerpo_ya_desfasado(mon
     norte = max(geo.caras(modificada), key=lambda c: geo.centro_masa(c, True)[1])
     esperado = sm.desfasar_caras(modificada, [este, norte], 0.5)
     monkeypatch.setattr(sm, "_bandas_de_cadena_abierta", lambda *a, **kw: None)
-    monkeypatch.setattr(sm, "_banda_por_franjas", lambda *a, **kw: None)    # B-503: la otra vía de la banda
+    monkeypatch.setattr(sm, "_partes_por_arista", lambda *a, **kw: None)    # B-963: la otra vía de la banda
     resultado = sm.desfasar_caras(modificada, [este, norte], 0.5)
     assert geo.es_valida(resultado)
     assert geo.volumen_exacto(resultado) == pytest.approx(geo.volumen_exacto(esperado))
