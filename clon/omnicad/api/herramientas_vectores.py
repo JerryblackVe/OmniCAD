@@ -239,18 +239,12 @@ def _verificar_fuente(font, bold, italic):
 
 @herramienta("add_text", "vectores",
              "Escribe un texto en el boceto (un paso de deshacer). Sus letras forman perfiles que se pueden extruir "
-             "o cortar. Crea los parámetros automáticos Text y Text_height (como Fusion). (x, y) es el ancla: por defecto la esquina izquierda de la línea base. Varias líneas con "
-             "'\\n'; con box_width > 0 las líneas se parten en palabras. Fuente: cualquier familia instalada "
-             "(list_fonts) o la ruta a un .ttf/.otf. TEXTO EN CURVA: con path_entity (una línea, arco, círculo, "
-             "elipse o spline del boceto) las letras siguen esa curva y (x, y, angle) no se usan; para un círculo, "
-             "texto arriba por fuera = path_side right + path_position 0.25, abajo por dentro = left + 0.75. "
-             "Opciones de carácter como un panel de diseño: kerning, skew (inclinación), scale_x / scale_y (%), "
-             "baseline_shift, case (mayúsculas, minúsculas, título, versalitas), underline / strikethrough "
-             "(simple o doble, forman perfiles) con decoration_thickness, y no_wrap. MARCO (Fusion: el rectángulo "
-             "de Text): frame=true dibuja 4 líneas de construcción desde (x, y) (esquina de abajo a la izquierda) que "
-             "se acotan y restringen; el texto se acomoda adentro según align y anchor. height acepta un parámetro "
-             "(«h_texto») y lo sigue. Crea un parámetro de texto Text, Text_1… ligado al contenido. "
-             "Dentro de {…} vale 'texto' + parámetro, p. ej. {'Rev ' + rev}.",
+             "o cortar. Crea los parámetros automáticos Text y Text_height (como Fusion). (x, y) es el ancla: por "
+             "defecto la esquina izquierda de la línea base. Varias líneas con '\\n'. TEXTO EN CURVA: con path_entity "
+             "(línea, arco, círculo, elipse o spline) las letras la siguen y (x, y, angle) no se usan; en un círculo, "
+             "arriba por fuera = path_side right + path_position 0.25, abajo por dentro = left + 0.75. MARCO (el "
+             "rectángulo de Text de Fusion): frame=true lo dibuja con (x, y) abajo a la izquierda; el texto se "
+             "acomoda adentro según align y anchor.",
              modifica=True)
 def add_text(sesion, text: str, x: float = 0.0, y: float = 0.0, height: Expr = 5.0, angle: float = 0.0,
              font: str = "Arial", bold: bool = False, italic: bool = False, letter_spacing: float = 0.0,
@@ -268,12 +262,12 @@ def add_text(sesion, text: str, x: float = 0.0, y: float = 0.0, height: Expr = 5
              frame_height: float = 0.0, sketch: str | None = None, pivot: list[float] | str | None = None,
              character_spacing: float | None = None):
     """
-    text: contenido del parámetro automático Text (Text_1… si ya existe); '\\n' separa líneas. Con {parámetro} o {expresión:formato} (p. ej. 'Ancho {ancho:.1f} mm') muestra el valor y se actualiza solo; {'Rev ' + rev} junta texto y valores.
+    text: contenido del parámetro automático Text (Text_1… si ya existe); '\\n' separa líneas. Con {parámetro} o {expresión:formato} (p. ej. 'Ancho {ancho:.1f} mm') muestra el valor y se actualiza solo; {'Rev ' + rev} los junta.
     x: x del ancla (mm).
     y: y del ancla (mm).
-    height: alto de la letra A en mm, como Fusion (positivo), o una expresión con parámetros: queda en el parámetro Text_height.
+    height: alto de la letra A en mm, como Fusion (positivo), o una expresión con parámetros («h_texto») que sigue.
     angle: giro del texto en grados alrededor de pivot (antihorario; por defecto, el ancla).
-    font: familia (Arial, Segoe UI…) o ruta a un archivo de fuente.
+    font: familia (Arial, Segoe UI…; list_fonts) o ruta a un archivo de fuente.
     bold: negrita (el peso más cercano a 700 de la familia).
     italic: cursiva.
     letter_spacing: mm extra entre letras (negativo junta).
@@ -285,12 +279,12 @@ def add_text(sesion, text: str, x: float = 0.0, y: float = 0.0, height: Expr = 5
     flip_h: espejo horizontal del texto dentro de su bloque.
     flip_v: espejo vertical del texto dentro de su bloque.
     path_entity: id de la curva (get_sketch) que sigue el texto; vacío = texto recto.
-    path_side: left = letras a la izquierda del sentido de la curva; right = la recorre al revés (letras del otro lado, se siguen leyendo derechas).
+    path_side: left = letras a la izquierda de la curva; right = del otro lado, recorriéndola al revés.
     path_placement: above = la línea base apoya en la curva; below = las letras cuelgan del otro lado, con la misma lectura (Placement de Fusion).
     path_position: ancla manual 0-1 en la curva (círculo: 0.25 = arriba). Omitir = alineado al camino (path_aligned en get_sketch).
     path_offset: mm entre la curva y la línea base (positivo = hacia el lado de las letras).
     fit_path: true reparte el texto en todo el largo de la curva.
-    kerning: false ignora los pares de letras (kerning) de la fuente.
+    kerning: false ignora el kerning de la fuente.
     skew: inclinación de las letras en grados (-80 a 80; no es la cursiva de la fuente).
     scale_x: ancho de las letras en % del normal (1 a 1000).
     scale_y: alto de las letras en % del normal (1 a 1000).
@@ -380,8 +374,8 @@ def edit_text(sesion, entity: int, text: str | None = None, x: float | None = No
     flip_h: espejo horizontal.
     flip_v: espejo vertical.
     path_entity: id de la curva que sigue el texto; 0 = quitar la curva (texto recto otra vez).
-    path_side: left o right (lado de la curva).
-    path_placement: above (apoyado en la curva) o below (colgando de ella, con la misma lectura).
+    path_side: lado de la curva.
+    path_placement: apoyado en la curva o colgando de ella.
     path_position: ancla manual 0-1 en la curva; omitir conserva la actual.
     path_offset: mm entre la curva y la línea base.
     fit_path: repartir el texto en todo el largo.

@@ -1623,11 +1623,10 @@ def _exigir_entidades(b, ids):
              "arco, en un radio o diámetro hacia dónde sale la línea y en las demás dónde va el texto. Origen 0, eje X -1, "
              "eje Y -2. Cada cota recibe un name dN único en el documento, "
              "visible en get_parameters y citable en expresiones de otras cotas, parámetros y operaciones. "
-             "reference=true crea una cota de referencia: mide sin restringir e ignora value. Una cota driving "
+             "Una cota driving "
              "redundante o en conflicto se crea como referencia con aviso y converted_to_reference=true. En angle, "
-             "`near` [x, y] elige qué ángulo se mide, como el cursor en Fusion: el del cuadrante entre las dos rectas "
-             "que contiene ese punto (45° o 135° en la misma figura); sin near mide entre las líneas tal como se "
-             "dibujaron. El cuadrante (0..3) se guarda y get_sketch lo muestra como quadrant.",
+             "`near` elige qué ángulo se mide, como el cursor en Fusion (45° o 135° en la misma figura); el cuadrante "
+             "(0..3) se guarda y get_sketch lo muestra como quadrant.",
              modifica=True)
 def add_dimension(sesion, sketch: str,
                   type: Literal["distance", "horizontal", "vertical", "radius", "diameter", "angle", "offset"],  # noqa: A002

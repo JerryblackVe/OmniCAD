@@ -351,7 +351,10 @@ def test_h54_proyectar_elige_plano_eje_y_puntos_y_aceptar_deja_el_vinculo(v54):
     QApplication.processEvents()
     lz = _proyectar(ventana)
     tarjeta = ventana.modo_boceto.tarjeta
-    for punto in ((40, 5, 30), (30, 0, 0), (0, 0, 47), (50, 50, 0)):      # el primero, dentro del plano Guia (P-219)
+    guia = s.paso("Guia").id
+    pl, (u0, v0, u1, v1) = next((p, r) for ref, p, r in ventana.visor.planos_elegibles() if ref == guia)
+    en_guia = pl.a_3d(u0 + 0.7 * (u1 - u0), v0 + 0.7 * (v1 - v0))       # dentro del plano Guia, fuera de su centro
+    for punto in (en_guia, (30, 0, 0), (0, 0, 47), (50, 50, 0)):
         _clic(ventana, punto)
     assert [e["tipo"] for e in lz._elegidos_proy] == ["plano", "eje", "punto", "punto_boceto"]
     assert ([lz._nombre_elegido(e) for e in lz._elegidos_proy]

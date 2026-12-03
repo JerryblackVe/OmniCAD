@@ -610,7 +610,7 @@ def _referencias_agujero(sesion, edges, distances, body):
 @herramienta("create_hole", "solido", "Hace agujeros redondos hacia adentro del material: simples, abocardados "
              "(counterbore) o avellanados (countersink), ciegos (depth), pasantes (through_all) o hasta una cara, "
              "plano o cuerpo (to). Tres formas de ubicarlos: (1) ASOCIATIVA, en puntos de un boceto: sketch + "
-             "sketch_points (ids de get_sketch, p. ej. el centro de un círculo); el agujero sigue al punto si el boceto "
+             "sketch_points; el agujero sigue al punto si el boceto "
              "o sus cotas cambian, perpendicular al plano del boceto y hacia el lado del material (flip lo invierte); "
              "face es opcional (elige el cuerpo). (2) FIJA, sobre una cara plana: face con un selector (p. ej. '>Z') o "
              "un id de find_faces ('Cuerpo1/F6'; UNA cara plana) y points: [u, v] en mm en los ejes x,y de un boceto "
@@ -620,11 +620,10 @@ def _referencias_agujero(sesion, edges, distances, body):
              "aristas rectas (paramétrico). hole_tap: simple, clearance (agujero de paso ISO 273 para el tornillo "
              "thread='M8' con fit close/normal/loose), cosmetic (rosca solo informativa; diámetro = diameter o la broca "
              "de roscar), modeled (rosca real: thread, thread_class '6H', '2B', 'auto' o '' y print_clearance para "
-             "imprimir en 3D) o taper (rosca cónica de tubería R/NPT: agujero cónico 1:16, rosca cosmética). El fondo "
-             "es plano salvo drill_tip=true (cono de tip_angle, 118° por defecto). Una cuarta forma, ASOCIATIVA: "
+             "imprimir en 3D) o taper (rosca cónica de tubería R/NPT: agujero cónico 1:16, rosca cosmética). Una cuarta "
+             "forma, ASOCIATIVA: "
              "positions con vértices [x, y, z] del modelo o puntos de construcción (el agujero entra hacia −Z; flip lo "
-             "invierte). flip vale en todas las formas y bodies agujerea varios cuerpos a la vez. Medidas en número "
-             "(mm) o expresión.", modifica=True)
+             "invierte). Medidas en número (mm) o expresión.", modifica=True)
 def create_hole(sesion, diameter: Expr | None = None, face: str | None = None, points: list[list[float]] | None = None,
                 depth: Expr | None = None, through_all: bool = False,
                 hole_type: Literal["simple", "counterbore", "countersink"] = "simple",
