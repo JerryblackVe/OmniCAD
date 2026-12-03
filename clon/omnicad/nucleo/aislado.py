@@ -261,7 +261,9 @@ def _prevuelo_abrir(ruta, mallar=None, sin_verificar=False):
         doc = proyecto.abrir(ruta)
         if formas_enviadas is not None:
             documento_vivo = doc
-        return _empaquetar(doc, mallar=mallar)
+        # B-914: solo el trabajador guarda las que falten (en su rato libre); un hijo de una tarea no tiene ese rato
+        mallas_en = proyecto.ruta_mallas_local(ruta, mallar) if mallar is not None and formas_enviadas is not None else None
+        return _empaquetar(doc, mallar=mallar, mallas_en=mallas_en)
 
 
 def _ensayar_lectura(ruta, formato):
@@ -272,13 +274,20 @@ def _ensayar_lectura(ruta, formato):
     return {"ok": True}
 
 
-def _calentar(receta, cache=None):
+def _calentar(receta, cache=None, ruta=None):
     """FL-9: arma el documento en el trabajador antes de la primera previa (ver `precalentar`). `cache`: {carpeta, pasos}
-    de `_cache_para_trabajador`; la carpeta se borra acá."""
+    de `_cache_para_trabajador`; la carpeta se borra acá. `ruta` (B-914): el proyecto que la ventana abrió de su caché
+    local; el trabajador lo abre de esa misma caché."""
+    global documento_vivo
     try:
         from ..io_archivos import proyecto
         pasos = proyecto.cache_de_carpeta(cache["carpeta"], cache["pasos"]) if cache else None
         with _motor.fijar_motor("opencascade"):
+            if ruta is not None and formas_enviadas is not None:
+                try:
+                    documento_vivo = proyecto.abrir(ruta)
+                except Exception:  # noqa: BLE001 — vía rápida (B-453): sin esa caché arma la receta como siempre
+                    documento_vivo = None
             _documento(receta, pasos)
     finally:
         if cache:
@@ -628,6 +637,10 @@ def _trabajar(carpeta):
         try:
             calculo_aislado.mallar_bases()      # B-840: también con el padre contestado
         except Exception:  # noqa: BLE001 — vía rápida: sin la malla de partida, la próxima previa malla todo
+            pass
+        try:
+            calculo_aislado.guardar_mallas()     # B-914: la próxima apertura de ese archivo no malla
+        except Exception:  # noqa: BLE001 — sin esa caché, la próxima apertura malla como siempre
             pass
         faulthandler.cancel_dump_traceback_later()
 
@@ -999,9 +1012,12 @@ def precalentar(receta=None, doc=None):
     armado = _trabajador is not None and (_trabajador.armo_abierto or _trabajador.receta == receta)
     if armado:
         _trabajador.armo_abierto = False
-    cache = None if armado else _cache_para_trabajador(doc)
+    # B-914: abierto en la ventana de la caché local: el trabajador la lee él (escribirla acá retiene el GIL)
+    ruta = str(Path(doc.ruta).resolve()) if not armado and getattr(doc, "_abierto_de_cache_local", False) else None
+    cache = None if armado or ruta else _cache_para_trabajador(doc)
     try:
-        calculo = CalculoPendiente("calentar", {"receta": receta, **({"cache": cache} if cache else {})})
+        calculo = CalculoPendiente("calentar", {"receta": receta, **({"cache": cache} if cache else {}),
+                                                **({"ruta": ruta} if ruta else {})})
     except TareaAislada:
         calculo = None                  # la primera previa lo vuelve a intentar e informa
     if calculo is None or calculo.trabajador is None:
@@ -1010,7 +1026,7 @@ def precalentar(receta=None, doc=None):
         if cache:
             shutil.rmtree(cache["carpeta"], ignore_errors=True)
         return
-    calculo.trabajador.con_cache = bool(cache) or armado     # REN-04b: lo que cuesta uno nuevo no se midió
+    calculo.trabajador.con_cache = bool(cache or ruta) or armado     # REN-04b: lo que cuesta uno nuevo no se midió
     # FL-18: lo que la caché le ahorró; siempre se reasigna (un documento anterior en el mismo trabajador no vale)
     calculo.trabajador.ahorro_cache = (sum(p["duracion"] for p in cache["pasos"])
                                        if cache and all("duracion" in p for p in cache["pasos"]) else None)

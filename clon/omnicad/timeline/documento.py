@@ -1078,7 +1078,8 @@ class Documento:
         tampoco cuentan los pasos ya suprimidos, salvo el que se está reactivando (`desde`)."""
         from ..nucleo import aislado
 
-        return (not aislado.EN_HIJO and motor.motor_activo() == "opencascade"
+        # B-914: en uno grande, `_cache` solo viene de la caché local (`proyecto.abrir`), que ya pasó el ensayo aparte
+        return (not aislado.EN_HIJO and not self._cache and motor.motor_activo() == "opencascade"
                 and (aparte or sum(not op.suprimida for op in self.operaciones[:self.marcador]) + reactivados
                      >= aislado.UMBRAL_PREVUELO_PARAMETROS
                      or sum(d for j, d in enumerate(self._duraciones[:len(self.operaciones)])

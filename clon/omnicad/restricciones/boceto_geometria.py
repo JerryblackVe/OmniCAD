@@ -96,6 +96,17 @@ def _funciones_base(nudos, p, t, k):
 
 
 def _resolver_lineal(A, B):
+    if len(A) > 64:
+        # B-914: la matriz de interpolación es de banda; densa, OpenBLAS con muchos hilos en una CPU ocupada tardaba
+        # 0,1-1,4 s por spline de 200-1500 puntos (11 del Brazo: 1,2 s al abrir). Dispersa: ~1-20 ms, sin hilos.
+        import warnings
+        from scipy.sparse import csc_matrix
+        from scipy.sparse.linalg import spsolve
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")                # singular: avisa y da nan; cae a la densa de abajo
+            X = spsolve(csc_matrix(A), B)
+        if np.all(np.isfinite(X)):
+            return X.reshape(np.shape(B))
     try:
         return np.linalg.solve(A, B)
     except np.linalg.LinAlgError:

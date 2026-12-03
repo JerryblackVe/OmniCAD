@@ -59,6 +59,7 @@ TOPE_MIEMBRO_ZIP = 512 * 1024 * 1024
 TOPE_MINIATURA = 16 * 1024 * 1024
 TOPE_CACHE_LOCAL = 64 * 1024 * 1024  # por entrada, tanto en disco como descomprimida
 TOPE_TOTAL_CACHE_LOCAL = 256 * 1024 * 1024
+TOPE_MALLAS_LOCAL = 128 * 1024 * 1024  # B-914: las mallas del visor del Brazo (734 mil triángulos) pesan ~60 MB
 VIDA_CACHE_LOCAL = 30 * 24 * 60 * 60
 
 log = logging.getLogger(__name__)
@@ -259,8 +260,8 @@ def _leer_cache_local(ruta, receta):
 def _limpiar_cache_local(carpeta):
     vencimiento = time.time() - VIDA_CACHE_LOCAL
     entradas = []
-    for ruta in carpeta.glob("*.zip"):
-        if re.fullmatch(r"[0-9a-f]{64}\.zip", ruta.name):
+    for ruta in carpeta.glob("*"):
+        if re.fullmatch(r"[0-9a-f]{64}(?:\.zip|-m[0-9a-f]{8}\.npz)", ruta.name):
             try:
                 datos = ruta.stat()
                 entradas.append((datos.st_mtime, datos.st_size, ruta))
@@ -291,6 +292,72 @@ def _guardar_cache_local(ruta, doc, receta):
                 _limpiar_cache_local(ruta.parent)
     except Exception:  # noqa: BLE001 — abrir es válido aunque no se pueda guardar la caché
         log.debug("No se pudo guardar la caché local de apertura.", exc_info=True)
+
+
+def ruta_mallas_local(ruta, mallar):
+    """B-914: la caché local de las mallas del visor de este archivo, al lado de la de pasos (mismo hash del archivo y del
+    código), con el detalle `mallar` ((deflexión, angular) de `aislado.MALLAR`) en el nombre. None si no se puede."""
+    try:
+        with Path(ruta).open("rb") as archivo:
+            base = _ruta_cache_local(archivo)
+    except OSError:
+        return None
+    if base is None:
+        return None
+    detalle = hashlib.sha256(json.dumps(list(mallar)).encode("ascii")).hexdigest()[:8]
+    return base.with_name(f"{base.stem}-m{detalle}.npz")
+
+
+def leer_mallas_local(ruta, formas):
+    """{id de cuerpo: (vértices, normales, aristas)} de `guardar_mallas_local`, solo los de `formas` ({id: forma})
+    con la misma cantidad de caras. {} si no hay o no se puede leer: se malla."""
+    import numpy as np
+    try:
+        if ruta is None or ruta.stat().st_size > TOPE_MALLAS_LOCAL:
+            return {}
+        with np.load(ruta, allow_pickle=False) as z:
+            cuerpos, cortes = json.loads(z["cuerpos"].tobytes()), z["cortes"]
+            v, n, a = z["v"], z["n"], z["a"]
+        if (cortes.shape != (len(cuerpos) + 1, 2) or v.dtype != np.float32 or n.shape != v.shape or v.shape[1:] != (3,)
+                or a.shape[1:] != (3,) or tuple(cortes[-1]) != (len(v), len(a)) or (np.diff(cortes, axis=0) < 0).any()):
+            return {}
+        hechas = {}
+        for k, (cid, caras) in enumerate(cuerpos):
+            forma = formas.get(cid)
+            if forma is not None and len(geo.caras(forma)) == caras:
+                (v0, a0), (v1, a1) = cortes[k], cortes[k + 1]
+                hechas[cid] = v[v0:v1], n[v0:v1], a[a0:a1]
+        return hechas
+    except FileNotFoundError:
+        return {}
+    except Exception:  # noqa: BLE001 — la caché de mallas nunca impide abrir: se malla como siempre
+        log.debug("No se pudo leer la caché local de mallas.", exc_info=True)
+        return {}
+
+
+def guardar_mallas_local(ruta, mallas, cuerpos):
+    """Guarda `mallas` ({id: (vértices, normales, aristas)}) de los `cuerpos` ({id: Cuerpo}) para `leer_mallas_local`.
+    Si no puede, no pasa nada: la próxima apertura malla como siempre."""
+    import numpy as np
+    try:
+        ids = [cid for cid in mallas if cid in cuerpos]
+        if not ids:
+            return
+        partes = [mallas[cid] for cid in ids]
+        cortes = np.zeros((len(ids) + 1, 2), np.int64)
+        cortes[1:] = np.cumsum([(len(p[0]), len(p[2])) for p in partes], axis=0)
+        datos = [[cid, len(geo.caras(cuerpos[cid].forma))] for cid in ids]
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ruta.parent) as carpeta:
+            temporal = Path(carpeta) / "mallas.npz"
+            np.savez(temporal, cuerpos=np.frombuffer(json.dumps(datos).encode("utf-8"), np.uint8), cortes=cortes,
+                     **{k: np.concatenate([p[i] for p in partes]).astype(np.float32, copy=False)
+                        for i, k in enumerate("vna")})
+            if temporal.stat().st_size <= TOPE_MALLAS_LOCAL:
+                os.replace(temporal, ruta)
+                _limpiar_cache_local(ruta.parent)
+    except Exception:  # noqa: BLE001 — abrir es válido aunque no se pueda guardar la caché
+        log.debug("No se pudo guardar la caché local de mallas.", exc_info=True)
 
 
 def _escribir_cache_omnikernel(z, doc, receta):
@@ -426,12 +493,15 @@ def abrir(ruta, esperar=None, aparte=False):
             from ..nucleo import aislado
             occ = motor.motor_activo() == "opencascade"
             aislable, pasos = not aislado.EN_HIJO and occ, len(receta.get("operaciones", []))
-            if not (aislable and pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS):
+            grande = aislable and pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS
+            if not grande:
                 cache = _leer_cache(z, texto_receta)
-                if cache is None and occ and pasos:
-                    ruta_cache = _ruta_cache_local(archivo)
-                    if ruta_cache is not None:
-                        cache = _leer_cache_local(ruta_cache, texto_receta)
+            if cache is None and occ and pasos:
+                # B-914: uno grande también: su caché local la dejó el proceso aparte al abrirlo (ya pasó el ensayo)
+                ruta_cache = _ruta_cache_local(archivo)
+                if ruta_cache is not None:
+                    cache = _leer_cache_local(ruta_cache, texto_receta)
+            local = grande and cache is not None
             if aislable and cache is None and (pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS or aparte and pasos):
                 try:
                     from ..timeline.calculo_aislado import _leer_calculo
@@ -464,6 +534,12 @@ def abrir(ruta, esperar=None, aparte=False):
     doc.ruta = str(ruta)
     if ruta_cache is not None and cache is None and calculo is None and not doc.modificado:
         _guardar_cache_local(ruta_cache, doc, texto_receta)
+    if local:
+        doc._abierto_de_cache_local = True      # el trabajador lee la misma caché (`aislado.precalentar`)
+        if aislado.MALLAR is not None:          # y la ventana no malla: Brazo, 257 cuerpos en 6 s
+            from ..nucleo.render_cpu import es_malla
+            formas = {cid: c.forma for cid, c in doc.estado_final.cuerpos.items() if not es_malla(c.forma)}
+            doc.estado_final._mallas_hijo = leer_mallas_local(ruta_mallas_local(ruta, aislado.MALLAR), formas)
     sdk.emitir("documento_abierto", doc, str(ruta))
     return doc
 
@@ -647,7 +723,8 @@ def abrir_sin_verificar(ruta, esperar=None):
     """REN-16 (C13): el modelo tal como lo guardó otra versión de OmniCAD (B-914: sus cuerpos finales, sin ejecutar ningún
     paso, ver `estado_guardado`), armado en el proceso aparte: la ventana lo muestra mientras `abrir` lo verifica. Devuelve
     el EstadoModelo con las mallas que hizo el hijo, solo para mirar: nunca se edita. Si la caché está al día o ya hay
-    caché local, o no se puede dar una vista, devuelve None y se espera a `abrir`."""
+    caché local (B-914: con ella `abrir` tarda ~1 s y una vista aparte solo le disputaba el GIL), o no se puede dar una
+    vista, devuelve None y se espera a `abrir`."""
     from ..nucleo import aislado
     try:
         with Path(ruta).open("rb") as archivo, zipfile.ZipFile(archivo) as z:

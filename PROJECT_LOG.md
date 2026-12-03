@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · B-914 (2.ª tanda).** Reapertura desde caché local con mallas `.npz`. Windows, Brazo 11,0 → 1,46 s; primera 96 → 97 s, igual. `test_b914_cache_apertura.py`. P-223 resuelta; nuevas P-244, P-245.
 - **2026-12-03 · Traspaso P-240c.** Siguen B-951 → P-247 → B-952 (un worktree y parche c/u, OMNICAD_TURNOS=6). B-951: `api/atajos.py` y `cinta_personal.py` descartan claves `plugin_*`. P-247: F0.4 de `plan_ux.md`. B-952: recorte en `ui/comando.py`.
 - **2026-12-03 · B-953 cerrado.** Aviso de paso repetido acortado; `test_p158_mensajes_cortos` y `test_b643_paso_repetido_al_abrir` verdes.
 - **2026-12-03 · B-337b.** Hasta 3 ayudantes mallan en paralelo al abrir un STEP grande. Windows, Extrusor 24,2 → 20,3 s, pico 2,0 → 2,4 GB. Meta ½ no: queda `Transfer`. `test_b337_mallas_repartidas.py`.

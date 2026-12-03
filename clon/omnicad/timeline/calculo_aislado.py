@@ -39,6 +39,7 @@ _bases_por_mallar, _bases_malladas = [], []     # B-840: (forma de partida, defl
 AYUDANTES = min(3, (os.cpu_count() or 2) // 2)
 TOPE_AYUDANTE = 300     # segundos; pasado eso, el trabajador malla lo que falte
 _ayudantes = []         # [(proceso, carpeta)], ver `preparar_ayudantes`
+_mallas_por_guardar = None     # B-914: (ruta, mallas, cuerpos) de la última apertura, ver `guardar_mallas`
 
 
 def _clases():
@@ -226,6 +227,15 @@ def mallar_bases():
     _bases_malladas = hechas
 
 
+def guardar_mallas():
+    """B-914: guarda, con el padre ya contestado, las mallas que la última apertura hizo y no estaban en la caché local."""
+    global _mallas_por_guardar
+    pendiente, _mallas_por_guardar = _mallas_por_guardar, None
+    if pendiente is not None:
+        from ..io_archivos.proyecto import guardar_mallas_local
+        guardar_mallas_local(*pendiente)
+
+
 def _decodificar(grafo):
     if not isinstance(grafo, dict) or grafo.get("version") != 1 or not isinstance(grafo.get("nodos"), list):
         raise ValueError("El hijo no entregó un resultado de cálculo válido.")
@@ -330,10 +340,12 @@ def _decodificar(grafo):
     return raiz
 
 
-def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False):
+def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False, mallas_en=None):
     """El cálculo de `doc` para el padre. En el trabajador no viajan los estados del principio que no cambiaron desde
     la respuesta anterior: una edición cuesta por los pasos que siguen, no por todo el historial. `mallar` ((deflexión,
-    ángulo) del visor, ver `aislado.MALLAR`): también la malla de los cuerpos finales que el padre todavía no tiene."""
+    ángulo) del visor, ver `aislado.MALLAR`): también la malla de los cuerpos finales que el padre todavía no tiene.
+    `mallas_en` (B-914, al abrir): la caché local de esas mallas; se usa la que hay y la que falte se guarda después."""
+    global _mallas_por_guardar
     estados, iguales = doc._estados, 0
     if aislado.formas_enviadas:                  # vacía: el padre no tiene la respuesta anterior
         previos = aislado.estados_enviados
@@ -350,10 +362,17 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False):
         tiene = aislado.formas_enviadas or {}
         formas = {cid: c.forma for cid, c in doc.estado_final.cuerpos.items()
                   if id(c.forma) not in tiene and not es_malla(c.forma)}
-        datos["mallas"] = _mallas_repartidas(formas, mallar)
-        resto = {cid: f for cid, f in formas.items() if cid not in datos["mallas"]}
+        hechas = {}
+        if mallas_en is not None:
+            from ..io_archivos.proyecto import leer_mallas_local
+            hechas = leer_mallas_local(mallas_en, formas)
+        faltan = {cid: f for cid, f in formas.items() if cid not in hechas}
+        datos["mallas"] = hechas | _mallas_repartidas(faltan, mallar)
+        resto = {cid: f for cid, f in faltan.items() if cid not in datos["mallas"]}
         _mallar_juntos(resto.values(), *mallar)
         datos["mallas"].update((cid, _malla(f, *mallar)) for cid, f in resto.items())
+        if mallas_en is not None and faltan:
+            _mallas_por_guardar = mallas_en, datos["mallas"], dict(doc.estado_final.cuerpos)
     try:
         calculo = _codificar(datos, estados[:iguales], perfiles_diferidos=perfiles_diferidos)
     except (TypeError, ValueError):
