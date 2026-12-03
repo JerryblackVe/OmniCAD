@@ -66,7 +66,7 @@ from .solidos_crear_roscas import (  # noqa: F401
     _EXTRAS, _FRACCION, _GRUESA_POR_D, _ISO_FINA, _ISO_GRUESA, _MUESTRAS_HELICE, _NPT, _ORDEN_FAMILIAS,
     _POR_FAMILIA, _POR_TEXTO, _SUMADAS, _TRAPEZOIDAL, _UNC, _UNF, _WHITWORTH_H, _armar_surco, _armar_tabla,
     _barrer_surco, _barrido_helicoidal, _candidatas_auto, _caras_cilindricas, _clave, _clave_rosca,
-    _cortar_helicoidal, _desfases_clase, _en_tramos, _exigir_volumen, _f, _fase_rosca, _fila, _helice,
+    _cilindro_liso, _cortar_helicoidal, _desfases_clase, _en_tramos, _exigir_volumen, _f, _fase_rosca, _fila, _helice,
     _holgura_rosca, _ordenar_familias, _perfil_clase, _perfil_surco, _primera, _radio_cilindro, _radio_hueco,
     _rosca_directa, _surco_en_origen, _surco_rosca, _torno_surco, _tramo_axial, _trapecio_surco, _varilla_roscada,
     _volumen_ok, _volumen_surco, analizar_rosca, caras_sobre_cilindro, datos_rosca, designaciones_rosca,

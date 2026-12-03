@@ -703,6 +703,20 @@ def _es_cilindro_completo(cuerpo, o, z):
     return cilindros == 1
 
 
+def _cilindro_liso(cuerpo, o, z, z0, largo):
+    """P-249: el radio si el cuerpo es un cilindro coaxial que va justo de z0 a z0 + largo; si no, 0."""
+    if not _es_cilindro_completo(cuerpo, o, z):
+        return 0.0
+    radio, alturas = 0.0, []
+    for cara in geo.caras(cuerpo):
+        sup = BRepAdaptor_Surface(TopoDS.Face(cara))
+        if sup.GetType() == GeomAbs_Cylinder:
+            radio = sup.Cylinder().Radius()
+        else:
+            alturas.append(float((_xyz(sup.Plane().Location()) - o) @ z))
+    return radio if np.allclose(sorted(alturas), (z0, z0 + largo), rtol=0, atol=1e-7) else 0.0
+
+
 def rosca(cuerpo, cara=None, *, designacion=None, longitud=None, desfase=0.0, modelada=True, mano="derecha",
           interna=None, invertir=False, familia=None, clase="", holgura=0.0, tabla=True):
     """Rosca (Thread) de Fusion [GUID-7BD8CD24…, GUID-C37E8172…] sobre una cara cilíndrica del cuerpo.
@@ -888,15 +902,21 @@ def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno, i
         r_in, w_in, r_out, w_out, r_torno, torno = _surco_rosca(o, z, datos["diametro"], paso, z0, largo, interna,
                                                                 "derecha", radio, tramo_torno=tramo_torno,
                                                                 solo_trapecio=True, **perfil)
+        # P-249: un cilindro liso que la rosca cubre entero, torneado y sin el tramo, no deja nada: va la varilla sola
+        liso = not interna and _cilindro_liso(cuerpo, o, z, z0, largo) >= (radio if torno is None else r_torno) - 1e-9
         if torno is not None:     # la cresta se tornea en toda la cara, como en el corte de siempre
-            cuerpo, radio = geo.booleano(cuerpo, torno, "cortar"), r_torno
+            cuerpo = (geo.cilindro(r_torno, largo, base=tuple(o + z * z0), eje=tuple(z)) if liso
+                      else geo.booleano(cuerpo, torno, "cortar"))
+            radio = r_torno
         x = _perpendicular(z) * (-1.0 if _fase_rosca(z) else 1.0)     # la misma fase que el surco (B-79)
         lugar = gp_Trsf()
         lugar.SetDisplacement(gp_Ax3(), gp_Ax3(_pnt(o + z * z0), _gdir(z), _gdir(x)))
         tuerca = r_out + paso / 2 if interna else 0.0     # el tubo que se cambia por la tuerca
         cilindro = geo.cilindro(tuerca or radio, largo, base=tuple(o + z * z0), eje=tuple(z))
-        vacio = geo.booleano(cilindro, cuerpo, "cortar")     # B-547: el hueco de un cuello vaciado no se rellena
-        if interna:     # lo único que puede faltar es el agujero mismo
+        vacio = None if liso else geo.booleano(cilindro, cuerpo, "cortar")     # B-547: el hueco de un cuello vaciado no se rellena
+        if liso:
+            hueco = 0.0
+        elif interna:     # lo único que puede faltar es el agujero mismo
             if abs(geo.volumen(vacio) - math.pi * radio ** 2 * largo) > 1e-6 * geo.volumen(cilindro):
                 return None
             hueco, vacio = 0.0, None
@@ -912,8 +932,8 @@ def _rosca_directa(cuerpo, o, z, z0, largo, radio, datos, perfil, tramo_torno, i
         varilla = varilla.Moved(TopLoc_Location(lugar))
         if hueco:
             vacio = None
-        resto = geo.booleano(cuerpo, cilindro, "cortar")
-        if geo.esta_vacia(resto):
+        resto = None if liso else geo.booleano(cuerpo, cilindro, "cortar")
+        if resto is None or geo.esta_vacia(resto):
             hecho = varilla
         else:     # sin `geo.booleano`: unificaría las caras de una vuelta (ver `_varilla_roscada`)
             op, args, herr = BRepAlgoAPI_Fuse(), List_TopoDS_Shape(), List_TopoDS_Shape()
