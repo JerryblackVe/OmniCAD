@@ -331,7 +331,7 @@ def _surco_rosca(origen, eje, diametro, paso, z0, largo, interna, mano, radio_ca
     rel_extra, extra = extra, extra * paso         # el surco sobresale del material para cortar limpio
     if not 0 < angulo < 90 or not d1 < d2 < diametro:
         raise geo.ErrorGeometria("Perfil de rosca inválido.")
-    if abs(desfase) >= (diametro - d1) / 4:
+    if abs(desfase) >= d1 / 2:     # H-118: el surco se corre entero; el único tope es que el fondo no pase el eje
         raise geo.ErrorGeometria("La holgura de la rosca es demasiado grande.")
     r_fondo = (diametro / 2 + desfase if interna else d1 / 2 - desfase) if fondo is None else float(fondo) / 2
     if interna:
