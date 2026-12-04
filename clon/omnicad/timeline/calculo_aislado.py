@@ -6,7 +6,6 @@ Solo se reconstruyen clases conocidas del modelo. No admite pickle, nombres de m
 """
 import base64
 import contextlib
-import io
 import json
 import math
 import os
@@ -177,23 +176,11 @@ def _codificar(raiz, conservar=(), transporte=True, perfiles_diferidos=False):
 
 
 def _brep_binario(forma):
-    """B-337: el BREP de un envío en el formato binario de OCC (zlib + base64). Como texto tardaba 4 veces más en
-    escribirse (STEP de 284 cuerpos: 1,4 → 0,3 s) y 2 en leerse (0,55 → 0,24 s). Las dos puntas usan el mismo OCC y
-    nada lo guarda: las recetas y la caché siguen en texto (`intercambio.brep_a_texto`)."""
-    from OCP.BinTools import BinTools, BinTools_FormatVersion
-    memoria = io.BytesIO()
-    BinTools.Write_s(forma, memoria, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
-    return base64.b64encode(zlib.compress(memoria.getvalue(), 1)).decode("ascii")
+    return intercambio.brep_a_binario(forma)
 
 
 def _forma_binaria(texto):
-    from OCP.BinTools import BinTools
-    from OCP.TopoDS import TopoDS_Shape
-    forma = TopoDS_Shape()
-    BinTools.Read_s(forma, io.BytesIO(zlib.decompress(base64.b64decode(texto, validate=True))))
-    if forma.IsNull():
-        raise ValueError("El BREP del cálculo está vacío.")
-    return forma
+    return intercambio.binario_a_brep(texto)
 
 
 def completar_huellas():
@@ -399,14 +386,11 @@ def _mallar_juntos(formas, deflexion, angular):
     caras, 118 del brazo, eran 2,7 s de malla en serie), los de aristas de miles de polos (P-246: la varilla roscada
     de un STEP, con malla propia) y los que comparten una cara con uno ya puesto (dos hilos no escriben la misma). Si
     falla, `_malla` malla como antes."""
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.TopAbs import TopAbs_FORWARD
-    from OCP.TopLoc import TopLoc_Location
     from ..nucleo import render_cpu
-    grupos, puestas, origen = {}, set(), TopLoc_Location()
+    grupos, puestas = {}, set()
     for forma in formas:
         lista = geo.caras(forma)
-        caras = {hash(c.Located(origen).Oriented(TopAbs_FORWARD)) for c in lista}
+        caras = {intercambio.clave_sin_ubicacion(c) for c in lista}
         try:            # P-232b: los demás B-spline de pocas caras (6 del Brazo) se mallaban de a uno en serie
             tubo = geo._tubo_largo(forma) is not None or geo._aristas_largas(forma)
         except Exception:  # noqa: BLE001 — una vía rápida (B-453): si no se puede clasificar, lo malla `_malla`
@@ -418,7 +402,7 @@ def _mallar_juntos(formas, deflexion, angular):
     for d, grupo in grupos.items():
         if len(grupo) > 1:
             try:
-                BRepMesh_IncrementalMesh(geo.compuesto(grupo), d, False, angular, True)
+                intercambio.mallar_en_hilos(geo.compuesto(grupo), d, angular)
             except Exception:  # noqa: BLE001 — una vía rápida: `_malla` malla cada cuerpo por el camino de siempre
                 pass
 
@@ -458,15 +442,13 @@ def _mallas_repartidas(formas, mallar):
     """{id: malla} de `formas` ({id: forma}) hecha por los ayudantes de `preparar_ayudantes`, repartidas por caras.
     Las copias de una misma pieza van al mismo ayudante: comparten la malla. Falta lo de un ayudante que falló o
     tardó más de TOPE_AYUDANTE: `_empaquetar` lo malla acá. Sin ayudantes preparados, {}."""
-    from OCP.TopAbs import TopAbs_FORWARD
-    from OCP.TopLoc import TopLoc_Location
     hechas = {}
     try:
         if not _ayudantes or len(formas) < 2:
             return hechas
         piezas = {}
         for cid, f in formas.items():
-            piezas.setdefault(hash(f.Located(TopLoc_Location()).Oriented(TopAbs_FORWARD)), []).append(cid)
+            piezas.setdefault(intercambio.clave_sin_ubicacion(f), []).append(cid)
         grupos, carga = [[] for _ in _ayudantes], [0] * len(_ayudantes)
         for peso, ids in sorted(((len(geo.caras(formas[ids[0]])) + 20, ids) for ids in piezas.values()), reverse=True):
             k = carga.index(min(carga))
@@ -564,32 +546,17 @@ def _leer_step_repartido(texto):
 
 
 def _traducir_parte(ruta, reps):
-    """Los sólidos de una parte de `intercambio.partir_step`, traducidos como el lector completo, o None."""
-    from OCP.IFSelect import IFSelect_RetDone
-    from OCP.STEPControl import STEPControl_Reader
-    lector, solidos = STEPControl_Reader(), []
-    if lector.ReadFile(str(ruta)) != IFSelect_RetDone:
-        return None
-    for i, lista in enumerate(reps, 1):
-        antes = lector.NbShapes()
-        if not lector.TransferOne(i) or lector.NbShapes() != antes + 1:
-            return None
-        propios = geo.solidos(lector.Shape(lector.NbShapes()))
-        if len(propios) != len(lista) or not all(s.Location().IsIdentity() for s in propios):
-            return None
-        solidos += propios
-    return solidos
+    return intercambio.traducir_parte_step(ruta, reps)
 
 
 def _mallas_de(cuerpos, mallar):
     """Las mallas de `cuerpos` como las hace `_empaquetar`. B-337: la copia de una pieza ya mallada toma esa malla
     movida (`_malla_movida`): las dos varillas roscadas de la impresora se mallaban cada una (1,2 s)."""
-    from OCP.TopLoc import TopLoc_Location
     _mallar_juntos(cuerpos, *mallar)
-    hechas, mallas, origen = {}, [], TopLoc_Location()
+    hechas, mallas = {}, []
     for c in cuerpos:
         try:
-            clave = (hash(c.Located(origen)), int(c.Orientation()))
+            clave = intercambio.clave_orientada(c)
             m = next((m for m in (_malla_movida(o, mo, c, mallar) for o, mo in hechas.get(clave, ())) if m), None)
         except Exception:  # noqa: BLE001 — una vía rápida (B-453): si no se puede mover, se malla como siempre
             clave, m = None, None
@@ -621,9 +588,6 @@ def _malla_movida(origen, malla, destino, mallar):
 def _ayudante_step(carpeta, args, pedidos):
     """En el ayudante: traduce su parte del STEP (`_traducir_parte`), la deja en formas.bin y, con las ubicaciones de
     cada copia (copias.json), la malla como `_empaquetar`."""
-    from OCP.gp import gp_Trsf
-    from OCP.TopAbs import TopAbs_Orientation
-    from OCP.TopLoc import TopLoc_Location
     solidos = _traducir_parte(carpeta / "parte.step", args["reps"])
     if solidos is None:
         return 1
@@ -631,9 +595,7 @@ def _ayudante_step(carpeta, args, pedidos):
     next(pedidos)
     cuerpos = []
     for i, valores, orientacion in json.loads(aislado.reintentar((carpeta / "copias.json").read_text, encoding="utf-8")):
-        t = gp_Trsf()
-        t.SetValues(*valores)
-        cuerpos.append(solidos[i].Located(TopLoc_Location(t)).Oriented(TopAbs_Orientation(orientacion)))
+        cuerpos.append(intercambio.ubicada(solidos[i], valores, orientacion))
     np.savez(carpeta / "mallas.npz", **{f"{x}{j}": a for j, m in enumerate(_mallas_de(cuerpos, tuple(args["mallar"])))
                                         for x, a in zip("vna", m, strict=True)})
     return 0

@@ -316,12 +316,11 @@ def _mallas_lod_aparte(pedidos, mallas):
     """En un hilo: las mallas gruesas de `pedidos` [(clave, forma, deflexión, ángulo)], hechas en un proceso aparte; deja
     `v<i>` y `n<i>` en `mallas`. El BREP va binario y de a una pieza: el texto de una pieza de 1900 caras retenía el GIL
     0,5 s. Si algo falla no deja nada y se sigue viendo la fina."""
-    from OCP.BinTools import BinTools, BinTools_FormatVersion
+    from ..nucleo import intercambio
     try:
         with tempfile.TemporaryDirectory(prefix="omnicad_lod_", ignore_cleanup_errors=True) as tmp:
             for i, (_clave, forma, _d, _a) in enumerate(pedidos):
-                BinTools.Write_s(forma, os.path.join(tmp, f"{i}.bin"), False, False,
-                                 BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+                intercambio.escribir_brep_binario(forma, os.path.join(tmp, f"{i}.bin"))
             aislado._correr("mallas_lod", TOPE_LOD_S, {"carpeta": tmp, "pedidos": [p[2:] for p in pedidos],
                                                        "_cwd": os.getcwd()})
             with np.load(os.path.join(tmp, "lod.npz")) as z:

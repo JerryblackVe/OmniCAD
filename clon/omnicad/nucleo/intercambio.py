@@ -543,4 +543,74 @@ def convertir_forma(forma):
     return convertir[forma.ShapeType()](forma)
 
 
+# ---------------------------------------------------------------- B-959: lo del kernel que usa `timeline.calculo_aislado`
+def brep_a_binario(forma):
+    """B-337: el BREP de un envío en el formato binario de OCC (zlib + base64). Como texto tardaba 4 veces más en
+    escribirse (STEP de 284 cuerpos: 1,4 → 0,3 s) y 2 en leerse (0,55 → 0,24 s). Las dos puntas usan el mismo OCC y
+    nada lo guarda: las recetas y la caché siguen en texto (`brep_a_texto`)."""
+    import base64
+    import zlib
+    memoria = io.BytesIO()
+    BinTools.Write_s(forma, memoria, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+    return base64.b64encode(zlib.compress(memoria.getvalue(), 1)).decode("ascii")
+
+
+def binario_a_brep(texto):
+    """La forma de `brep_a_binario`; ValueError si viene vacía."""
+    import base64
+    import zlib
+    forma = TopoDS_Shape()
+    BinTools.Read_s(forma, io.BytesIO(zlib.decompress(base64.b64decode(texto, validate=True))))
+    if forma.IsNull():
+        raise ValueError("El BREP del cálculo está vacío.")
+    return forma
+
+
+def escribir_brep_binario(forma, ruta):
+    """El BREP binario de OCC en el archivo `ruta`, sin comprimir (lo lee el proceso de las mallas gruesas)."""
+    BinTools.Write_s(forma, str(ruta), False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+
+
+def clave_sin_ubicacion(forma):
+    """Hash de `forma` sin ubicación y hacia adelante: las copias de una misma pieza dan la misma clave."""
+    from OCP.TopAbs import TopAbs_FORWARD
+    return hash(forma.Located(TopLoc_Location()).Oriented(TopAbs_FORWARD))
+
+
+def clave_orientada(forma):
+    """(hash de `forma` sin ubicación, orientación): dos copias de una pieza que pueden compartir malla."""
+    return hash(forma.Located(TopLoc_Location())), int(forma.Orientation())
+
+
+def mallar_en_hilos(forma, deflexion, angular):
+    """Malla de OCC de `forma` (deflexión absoluta, en paralelo por caras)."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    BRepMesh_IncrementalMesh(forma, deflexion, False, angular, True)
+
+
+def ubicada(forma, valores, orientacion):
+    """`forma` con la transformación de los 12 `valores` (gp_Trsf.SetValues) y la orientación `orientacion` (int)."""
+    from OCP.gp import gp_Trsf
+    from OCP.TopAbs import TopAbs_Orientation
+    t = gp_Trsf()
+    t.SetValues(*valores)
+    return forma.Located(TopLoc_Location(t)).Oriented(TopAbs_Orientation(orientacion))
+
+
+def traducir_parte_step(ruta, reps):
+    """Los sólidos de una parte de `partir_step`, traducidos como el lector completo, o None."""
+    lector, propios_todos = STEPControl_Reader(), []
+    if lector.ReadFile(str(ruta)) != IFSelect_RetDone:
+        return None
+    for i, lista in enumerate(reps, 1):
+        antes = lector.NbShapes()
+        if not lector.TransferOne(i) or lector.NbShapes() != antes + 1:
+            return None
+        propios = solidos(lector.Shape(lector.NbShapes()))
+        if len(propios) != len(lista) or not all(s.Location().IsIdentity() for s in propios):
+            return None
+        propios_todos += propios
+    return propios_todos
+
+
 _motor.registrar(globals(), _iniciar_opencascade)
