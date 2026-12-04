@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · B-738 (Parcial).** Test giro por giro con lo medido en Fusion: en Windows 22 OK y 24 xfail; `escala_manija` sin cambios, no llega al 2,5 %. `test_b738_manija_giro.py`. Pedido a E11 en la fila.
 - **2026-12-03 · P-10b-f Parcial (R4).** Solver de bocetos en Rust. Windows, arrastre por evento: polígono 11,6→2,8 ms; placa 5,9→1,2; 6 placas 4,4→1,4. Idéntico bit a bit al anterior. `test_p10bf_solver_rust.py`. Faltan tangencias/splines, R5, R9.
 - **2026-12-03 · B-963 (Parcial).** Desfase de cadena abierta arista por arista, con esquinas vivas. Windows: «@» 11 caras +0,5 de 7,9 a 2,9 s; -0,5 2,8 s; 1 cara 1,1–2,0 s. Falta ≤1 s. `test_desfase_cadena_abierta.py`.
 - **2026-12-03 · B-503 cerrado.** Cara de desfase ±0,5 sobre la «@» con Cadena tangente. Windows: antes +0,5 fallaba (9,8 s) y -0,5 no cambiaba nada; ahora válidos, 7,9 y 2,3 s. `test_b503_arroba.py`. Nuevas: B-962, B-963.
