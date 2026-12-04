@@ -246,7 +246,11 @@ arrastrar(QPoint(0, 0), QEvent.MouseButtonRelease, Qt.NoButton)
 A.reg(AR, "no se sale de la vista", v.area.rect().contains(t.geometry()), t.geometry())
 t.posicion_usuario = None
 v.area.reubicar()
-for h in ("sk_circulo", "sk_poligono_inscrito", "sk_desfase", "sk_cota", "sk_perfil_giratorio", "sk_isoparametrica", "sk_intersecar"):
+v.modo_boceto.acciones["sk_circulo"].trigger()
+A.esperar(120)
+A.reg(AR, "sk_circulo: con solo «Tipo» no abre tarjeta (P-192: el tipo ya está en la cinta)", not t.isVisible(),
+      v.modo_boceto.lienzo.herramienta)
+for h in ("sk_poligono_inscrito", "sk_desfase", "sk_cota", "sk_perfil_giratorio", "sk_isoparametrica", "sk_intersecar"):
     v.modo_boceto.acciones[h].trigger()
     A.esperar(120)
     herr = v.modo_boceto.lienzo.herramienta
@@ -289,7 +293,9 @@ trabajo = L("create_sketch", name="Trabajo", plane=">Z")["sketch"]["id"]
 A.esperar(300)
 v.editar_operacion(trabajo)
 A.esperar(500)
-v.visor.encuadrar()
+# B-1034: al reeditar, la cámara mira el boceto desde arriba y la cara superior tapa el eje X; la persona gira a la
+# isométrica del ViewCube, como la vista del test H-54
+v.visor.vista("iso")
 A.esperar(250)
 lz = v.modo_boceto.lienzo
 lz.mensaje.connect(MENSAJES.append)
@@ -308,13 +314,16 @@ def punto_de_clic(tipo, candidatos):
     return None
 
 
-for tipo, candidatos in (("plano", [(40, y, z) for z in (47, 60, 30, 20, 70) for y in (20, -20, 30, -30, 0)]),
+guia = s.paso("Guia").id
+pl, (u0, v0, u1, v1) = next((p, r) for ref, p, r in v.visor.planos_elegibles() if ref == guia)
+for tipo, candidatos in (("plano", [tuple(pl.a_3d(u0 + f * (u1 - u0), v0 + f * (v1 - v0))) for f in (0.7, 0.8, 0.6)]),   # dentro de Guia (H-54), no en XZ
                          ("eje", [(x, 0, 0) for x in (30, 25, 20, 35, 38, 15)]),
                          ("punto", [(0, 0, 47)]),
                          ("punto_boceto", [(50, 50, 0)])):
     donde = punto_de_clic(tipo, candidatos)
     A.reg(AR, f"hay un {tipo} de trabajo a la vista en el modelo", donde is not None, donde)
-    clic(lz, donde)
+    if donde is not None:               # B-1034: sin punto a la vista ya quedó en rojo; el clic en None rompía la pieza
+        clic(lz, donde)
 tipos = [e["tipo"] for e in lz._elegidos_proy]
 A.reg(AR, "la tarjeta elige plano, eje, punto de trabajo y punto de boceto",
       tipos == ["plano", "eje", "punto", "punto_boceto"], tipos)
