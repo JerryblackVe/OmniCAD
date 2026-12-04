@@ -301,6 +301,24 @@ def abrir(v, clave):
     return panel
 
 
+def pulsar_cinta(v, accion):
+    """Clic en el botón de la cinta; si su grupo quedó compactado (B-423/B-495), el ítem del menú del título, como hace la
+    persona. Falla si la acción no está ni a la vista ni en ese menú."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QToolButton
+    b = next((b for b in v.cinta.findChildren(QToolButton) if b.defaultAction() is accion and b.isVisible()), None)
+    if b is not None:
+        QTest.mouseClick(b, Qt.LeftButton)
+    else:
+        menus = [t.menu() for t in v.cinta.findChildren(QToolButton, "titulo_grupo") if t.isVisible() and t.menu()]
+        items = [a for m in menus for a in m.actions()]
+        if not any(a is accion or (a.menu() and accion in a.menu().actions()) for a in items):
+            raise LookupError(f"«{accion.text()}» no está en la cinta ni en el menú de su grupo")
+        accion.trigger()
+    esperar(120)
+
+
 def elegir(panel, campo, *hits):
     """Como la persona: activa el campo y hace clic en cada entidad."""
     c = next(c for c in panel.campos if c.clave == campo)

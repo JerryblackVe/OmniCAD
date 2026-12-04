@@ -63,9 +63,8 @@ def tecla(k, mod=Qt.NoModifier):
     A.esperar(90)
 
 
-def boton_cinta(clave):
-    accion = v.modo_boceto.acciones[clave]
-    return next(b for b in v.cinta.findChildren(QToolButton) if b.defaultAction() is accion and b.isVisible())
+def pulsar_cinta(clave):
+    A.pulsar_cinta(v, v.modo_boceto.acciones[clave])
 
 
 def campo():
@@ -90,7 +89,7 @@ def radios():
 
 def empezar(x=30, y=0, lado=(60, 0)):
     """Botón Desfase de la cinta, clic en la curva y llevar el ratón al lado (afuera por defecto)."""
-    QTest.mouseClick(boton_cinta("sk_desfase"), Qt.LeftButton)
+    pulsar_cinta("sk_desfase")
     A.esperar(120)
     clic(x, y)
     mover(*lado)
@@ -132,8 +131,8 @@ for texto, nuevo in tabla:
 A.foto(v, "desfase_tabla")
 
 # 2. Rechazos: -30 (radio cero), -40 (negativo), 0, vacío, enorme, texto; con mensaje que explica y sin previa vieja
-for texto, fragmento in (("-30", "en cero"), ("-40", "negativo"), ("0", "cero: no hay nada"), ("", "Escribí la distancia"),
-                         ("1e9", "no puede pasar de"), ("abc", "Nombre desconocido")):
+for texto, fragmento in (("-30", "en cero"), ("-40", "negativo"), ("0", "es cero"), ("", "Escribí la distancia"),
+                         ("1e9", "máximo"), ("abc", "Nombre desconocido")):
     empezar()
     teclear("20")
     ok_antes = previa()[0] == [50.0]
@@ -258,7 +257,7 @@ tecla(Qt.Key_Y, Qt.ControlModifier)
 A.reg(AR + " · deshacer", "Ctrl+Y dos veces rehace los dos desfases", radios() == hecho and lz.resultado.ok, f"{radios()} vs {hecho}")
 
 # 7. Rectángulo (cadena cerrada): hacia adentro con signo, esquina que no entra
-QTest.mouseClick(boton_cinta("sk_desfase"), Qt.LeftButton)
+pulsar_cinta("sk_desfase")
 A.esperar(100)
 clic(100, -20)
 mover(100, -40)
@@ -268,7 +267,7 @@ xs = sorted({round(q[0], 3) for poli in polis for q in poli})
 A.reg(AR + " · cadena", "rectángulo de 40x40 con -3: la previa va de 83 a 117 y dice «Hacia adentro»", not err and nota == "Hacia adentro" and xs == [83.0, 117.0], f"{xs} {nota}")
 teclear("-25")
 polis, nota, err = lz._previa_desfase()
-A.reg(AR + " · cadena", "-25 en un rectángulo de 40: se rechaza diciendo que un segmento queda con largo cero o al revés", err and "largo cero o al revés" in nota, nota)
+A.reg(AR + " · cadena", "-25 en un rectángulo de 40: se rechaza diciendo que un segmento queda en cero", err and "queda en cero" in nota, nota)
 teclear("-3")
 QTest.keyClick(campo(), Qt.Key_Return)
 A.esperar(150)

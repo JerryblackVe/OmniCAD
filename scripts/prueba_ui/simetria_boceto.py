@@ -72,9 +72,8 @@ def ventana(x0, y0, x1, y1):
     A.esperar(120)
 
 
-def boton_cinta(clave):
-    accion = v.modo_boceto.acciones[clave]
-    return next(b for b in v.cinta.findChildren(QToolButton) if b.defaultAction() is accion and b.isVisible())
+def pulsar_cinta(clave):
+    A.pulsar_cinta(v, v.modo_boceto.acciones[clave])
 
 
 def pulsar(boton):
@@ -106,7 +105,7 @@ def abrir_simetria():
     """Lo que hace la persona: apretar «Simetría» en la cinta del boceto."""
     lz.set_herramienta("seleccionar")
     lz.seleccion = []
-    pulsar(boton_cinta("sk_simetria"))
+    pulsar_cinta("sk_simetria")
 
 
 def elegir_tres_lineas():
@@ -291,8 +290,8 @@ def errores():
     clic(-120, -48)                                          # el círculo
     A.reg(AR + " · mensajes", "clic sobre un círculo: «la línea de simetría tiene que ser recta»", "recta" in panel.mensaje.text() and lz._eje_simetria is None, panel.mensaje.text())
     clic(-25, 0)                                             # la misma línea que ya es objeto, ahora como eje
-    A.reg(AR + " · mensajes", "la única línea elegida como eje: «elegí la geometría a reflejar» y Aceptar deshabilitado",
-          "Además de la línea" in panel.mensaje.text() and not panel.boton_ok.isEnabled(), panel.mensaje.text())
+    A.reg(AR + " · mensajes", "la única línea elegida como eje: «elegí qué reflejar» y Aceptar deshabilitado",
+          "además del eje" in panel.mensaje.text() and not panel.boton_ok.isEnabled(), panel.mensaje.text())
     tecla(Qt.Key_Return)
     A.reg(AR + " · mensajes", "Enter en ese estado no crea nada", n_curvas() == antes and panel.isVisible(), f"curvas={n_curvas()}")
     A.foto(v, "simetria_5_mensaje")

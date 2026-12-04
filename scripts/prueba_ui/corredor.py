@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Corredor común: prueba un comando de punta a punta en la ventana real (elegir con el visor, valores, vista previa,
 aceptar, reabrir para editar, deshacer) y los casos negativos (sin selección, expresión mala, Esc)."""
+import traceback
+
 import arnes as A
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
@@ -124,7 +126,8 @@ def caso(v, area, clave, sel, vals=None, esperado=None, deshacer=True, foto=None
                   "" if ok else f"pasos {A.n_ops(v)} (eran {n0}); {A.cuerpos_resumen(v)}")
         return resultado
     except Exception as e:  # noqa: BLE001
-        A.reg(area, f"{nombre}: EXCEPCIÓN", False, f"{type(e).__name__}: {e}")
+        traceback.print_exc()
+        A.reg(area, f"{nombre}: EXCEPCIÓN", False, f"{type(e).__name__}: {e} | {traceback.format_exc().splitlines()[-3:]}")
         if v.panel is not None and v.panel.isVisible():
             v.panel.cancelar()
         return None

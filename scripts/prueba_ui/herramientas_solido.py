@@ -248,6 +248,10 @@ def editar_cara_contorno():
     teclear(p.widgets["dx"], "0 mm")
     teclear(p.widgets["dz"], "6 mm")
     A.esperar(700)
+    for _ in range(1200):            # P-78: la previa vuelve del proceso aparte
+        if p._hijo_previa is None:
+            break
+        A.esperar(50)
     A.foto(v, "editar_cara_contorno")
     A.reg(AR, "mover el contorno: la vista previa anda", p._previa_ok, p.mensaje.text())
     p.aceptar()

@@ -82,9 +82,8 @@ def boton_cinta(clave):
     return next(b for b in v.cinta.findChildren(QToolButton) if b.defaultAction() is accion and b.isVisible())
 
 
-def pulsar(boton):
-    QTest.mouseClick(boton, Qt.LeftButton)
-    A.esperar(120)
+def pulsar_cinta(clave):
+    A.pulsar_cinta(v, v.modo_boceto.acciones[clave])
 
 
 def n_restr(tipo=None):
@@ -154,11 +153,14 @@ def menu():
         A.reg(AR + " · menú", f"{herr}: existe la acción y tiene ícono", acc is not None and not acc.icon().isNull(), "")
         if acc is None:
             continue
-        b = boton_cinta(clave)
+        try:
+            b = boton_cinta(clave)
+        except StopIteration:      # compactada (B-423/B-495): el ítem vive en el menú del título
+            b = acc
         A.reg(AR + " · menú", f"{herr}: el botón está activo y su nombre dice «{nombre.split('/')[0]}»",
               b.isEnabled() and nombre.split("/")[0].lower() in (acc.text() + b.toolTip()).lower(),
               f"texto={acc.text()!r} tooltip={b.toolTip()[:60]!r} activo={b.isEnabled()}")
-        pulsar(b)
+        pulsar_cinta(clave)
         A.reg(AR + " · menú", f"{herr}: el clic activa la herramienta", lz.herramienta == herr, f"herramienta={lz.herramienta}")
         A.reg(AR + " · menú", f"{herr}: el mensaje de ayuda dice qué hacer", bool(MENSAJES) and nombre.split("/")[0] in MENSAJES[-1],
               MENSAJES[-1][:90] if MENSAJES else "")
@@ -174,7 +176,7 @@ def ciclo(nombre):
     area = AR + f" · {nombre}"
     gdl0, restr0 = lz.resultado.gdl, n_restr()
     herr = HERRAMIENTA[tipo]
-    pulsar(boton_cinta(f"sk_{herr}"))
+    pulsar_cinta(f"sk_{herr}")
     picks = [ents[0]] if tipo == "poligono" else list(ents)
     # Fusion: una línea, un clic; coincidente/punto medio: primero el punto
     for e in picks:
@@ -247,14 +249,14 @@ def seleccion_primero():
     clic(*punto_de_clic(b, ents[0]))
     clic(*punto_de_clic(b, ents[1]), mod=Qt.ControlModifier)
     A.reg(area, "dos líneas elegidas con Ctrl+clic", set(lz.seleccion) == set(ents), f"seleccion={lz.seleccion}")
-    pulsar(boton_cinta("sk_r_paralela"))
+    pulsar_cinta("sk_r_paralela")
     A.reg(area, "al apretar «Paralelo» se aplica sin más clics", n_restr("paralela") == 1 and cumple(), f"msg={MENSAJES[-1:]}")
     # H/V con dos líneas elegidas: cada una queda horizontal (Fusion)
     b2, _t, e2, _c, _m2, _q2 = mate.ESCENARIOS["paralela"]()
     instalar(b2)
     clic(*punto_de_clic(b2, e2[0]))
     clic(*punto_de_clic(b2, e2[1]), mod=Qt.ControlModifier)
-    pulsar(boton_cinta("sk_r_horizontal_vertical"))
+    pulsar_cinta("sk_r_horizontal_vertical")
     horizontales = [r for r in b2.restricciones.values() if r.tipo in ("horizontal", "vertical")]
     A.reg(area, "H/V con dos líneas elegidas restringe LAS DOS", len(horizontales) == 2, f"restr={[(r.tipo, r.entidades) for r in b2.restricciones.values()]}")
     limpiar()
@@ -265,16 +267,16 @@ def sobra_y_choca():
     b, _t, ents, _c, _m, _q = mate.ESCENARIOS["horizontal"]()
     instalar(b)
     area = AR + " · repetir y contradecir"
-    pulsar(boton_cinta("sk_r_horizontal_vertical"))
+    pulsar_cinta("sk_r_horizontal_vertical")
     clic(*punto_de_clic(b, ents[0]))
     A.reg(area, "la primera horizontal se pone", n_restr("horizontal") == 1, "")
-    pulsar(boton_cinta("sk_r_horizontal_vertical"))
+    pulsar_cinta("sk_r_horizontal_vertical")
     clic(*punto_de_clic(b, ents[0]))
     A.reg(area, "repetirla NO la agrega (no quita ningún grado de libertad)", n_restr() == 1, f"restr={n_restr()}")
     A.reg(area, "y lo dice con un mensaje claro", bool(MENSAJES) and "sobre" in MENSAJES[-1].lower(), MENSAJES[-1:] and MENSAJES[-1])
     A.foto(v, "restr_repetida")
     # contradecir: vertical sobre la misma línea (ya horizontal) → colapsa → conflicto
-    pulsar(boton_cinta("sk_r_horizontal_vertical"))
+    pulsar_cinta("sk_r_horizontal_vertical")
     l = ents[0]
     lz.aplicar_restriccion("vertical", [l])
     A.reg(area, "una vertical sobre la línea horizontal se rechaza", n_restr("vertical") == 0 and lz.resultado.ok,
@@ -374,7 +376,7 @@ def fijar():
     b.agregar_linea(a, c)
     instalar(b)
     gdl0 = lz.resultado.gdl
-    pulsar(boton_cinta("sk_r_fijo"))
+    pulsar_cinta("sk_r_fijo")
     clic(40, 30)
     r = next((r for r in b.restricciones.values() if r.tipo == "fijo"), None)
     A.reg(area, "un clic en el punto lo fija", r is not None and r.entidades == [a], f"restr={[(r.tipo, r.entidades) for r in b.restricciones.values()]}")
@@ -389,7 +391,7 @@ def fijar():
     arrastrar(80, 50, 90, 70)
     A.reg(area, "el otro extremo sí se mueve y el fijo se queda", b.coords(a) == (40, 30) and math.dist(b.coords(c), (90, 70)) < 0.05, f"{b.coords(a)} {b.coords(c)}")
     limpiar()                                           # el punto arrastrado quedó elegido: con la herramienta activada se fijaría solo
-    pulsar(boton_cinta("sk_r_fijo"))
+    pulsar_cinta("sk_r_fijo")
     clic(40, 30)
     A.reg(area, "otro clic con Fijar anula la fijación", not any(x.tipo == "fijo" for x in b.restricciones.values()), f"restr={len(b.restricciones)}")
     tecla(Qt.Key_Z, Qt.ControlModifier)
@@ -404,7 +406,7 @@ def incompatible_y_esc():
     k = b.agregar_circulo((60, 40), 10)
     ln = b.agregar_linea((20, 70), (100, 80))
     instalar(b)
-    pulsar(boton_cinta("sk_r_paralela"))
+    pulsar_cinta("sk_r_paralela")
     clic(*punto_de_clic(b, k))
     clic(*punto_de_clic(b, ln))
     A.reg(area, "Paralelo con un círculo y una línea no crea nada", n_restr() == 0, f"restr={n_restr()}")
@@ -413,9 +415,8 @@ def incompatible_y_esc():
     clic(*punto_de_clic(b, ln))
     A.reg(area, "un solo clic queda esperando el segundo", lz.picks == [ln], f"picks={lz.picks}")
     tecla(Qt.Key_Escape)
-    A.reg(area, "Esc corta lo que estaba a medias y la herramienta sigue", not lz.picks and lz.herramienta == "r_paralela", f"{lz.herramienta} picks={lz.picks}")
-    tecla(Qt.Key_Escape)
-    A.reg(area, "otro Esc sale a Seleccionar", lz.herramienta == "seleccionar", lz.herramienta)
+    A.reg(area, "Esc corta lo que estaba a medias y sale a Seleccionar (B-654/B-655: un solo Esc, como Fusion)",
+          not lz.picks and lz.herramienta == "seleccionar", f"{lz.herramienta} picks={lz.picks}")
     tecla(Qt.Key_Delete)
     A.reg(area, "Supr sin nada elegido no rompe ni borra", len(b.curvas) == 2 and not A.ERRORES, "")
     limpiar()
@@ -463,7 +464,7 @@ def deprisa():
     b, _tipo, ents, cumple, mover, _q = mate.ESCENARIOS["paralela"]()
     instalar(b)
     for i in range(12):
-        pulsar(boton_cinta("sk_r_paralela"))
+        pulsar_cinta("sk_r_paralela")
         clic(*punto_de_clic(b, ents[0]))
         clic(*punto_de_clic(b, ents[1]))
         if i % 3 == 0:
@@ -537,7 +538,7 @@ def rendimiento():
         lz.seleccion = []
         A.reg(area, "elegir una línea con un clic", statistics.median(tiempos) < 250, f"mediana {statistics.median(tiempos):.0f} ms (máx {max(tiempos):.0f})")
         t0 = time.perf_counter()
-        pulsar(boton_cinta("sk_r_paralela"))
+        pulsar_cinta("sk_r_paralela")
         QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, px(*punto_de_clic(b, ls[n // 2 - 1])))
         QTest.mouseClick(lz, Qt.LeftButton, Qt.NoModifier, px(*punto_de_clic(b, ls[n // 2 + 1])))
         QApplication.processEvents()
@@ -727,7 +728,7 @@ def _caso(tipo, clases, ctx=None):
     n0 = len(MENSAJES)
     r0 = n_restr()
     ok_antes = lz.resultado.ok
-    pulsar(boton_cinta(f"sk_{HERRAMIENTA[tipo] if tipo in HERRAMIENTA else 'r_' + tipo}"))
+    pulsar_cinta(f"sk_{HERRAMIENTA[tipo] if tipo in HERRAMIENTA else 'r_' + tipo}")
     for e in ents:
         clic(*punto_de_clic(b, e))
     A.esperar(80)
@@ -820,7 +821,7 @@ def matriz():
             e = _crear(b, k, 60, 40)
             instalar(b)
             gdl0, n0, r0 = lz.resultado.gdl, len(MENSAJES), n_restr()
-            pulsar(boton_cinta(f"sk_{herr}"))
+            pulsar_cinta(f"sk_{herr}")
             clic(*punto_de_clic(b, e))
             A.esperar(80)
             creada, aviso = n_restr() == r0 + 1, (MENSAJES[n0:] or [""])[-1]
