@@ -11,3 +11,12 @@ crate-type = ["cdylib"]
 pyo3 = { version = "0.23", features = ["extension-module"] }
 numpy = "0.23"
 ruzstd = "0.9"
+
+# P-10b-d: módulo más chico y rápido. Sin panic = "abort": PyO3 convierte los pánicos en excepciones de Python.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+debug = 0
