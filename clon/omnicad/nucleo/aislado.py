@@ -940,14 +940,26 @@ class _Trabajador:
             self.cerrar()
         return resultado
 
-    def cerrar(self):
+    def cerrar(self, esperar=True):
+        """Mata el proceso y limpia. B-546: sin `esperar`, recoger al muerto (~200 ms con OCC cargado) y borrar su carpeta
+        van en otro hilo: el corte de una previa vieja no traba la ventana."""
         if self.proceso is not None and self.proceso.poll() is None:
             self.proceso.kill()
-            self.proceso.wait()
+            if not esperar:
+                threading.Thread(target=self._limpiar, daemon=True).start()
+                return
+        self._limpiar()
+
+    def _limpiar(self):
         if self.proceso is not None:
+            self.proceso.wait()
             self.proceso.stdin.close()
         if hasattr(self, "errores"):
             self.errores.close()
+            try:            # Windows: el python que abre el lanzador del venv tarda en soltarlo y la carpeta quedaba
+                reintentar((self.carpeta / "errores.txt").unlink, missing_ok=True)
+            except OSError:
+                pass
         self.temporal.cleanup()
 
 
@@ -957,13 +969,13 @@ _ocupado = threading.Lock()
 _previa_en_curso = None             # la CalculoPendiente que el trabajador está atendiendo
 
 
-def cerrar_trabajador(repuesto=True):
+def cerrar_trabajador(repuesto=True, esperar=True):
     """Cierra el trabajador y suelta lo que este proceso guardaba de sus respuestas; con `repuesto`, también el repuesto
     (al salir o al dejar de usarlos: sin procesos huérfanos). REN-05: sin él, el repuesto queda para el próximo pedido."""
     global _trabajador, _repuesto, formas_recibidas, estados_recibidos, marca_recibida, _previa_en_curso
     _previa_en_curso = None
     if _trabajador is not None:
-        _trabajador.cerrar()
+        _trabajador.cerrar() if esperar else _trabajador.cerrar(esperar=False)
         _trabajador = None
     if repuesto and _repuesto is not None:
         _repuesto.cerrar()
@@ -1268,7 +1280,7 @@ class CalculoPendiente:
         """Deja de esperarla. En el trabajador sigue corriendo y se le da tiempo a terminar; con `ya`, se lo cierra."""
         if self.trabajador is not None:
             if _previa_en_curso is self and ya:
-                cerrar_trabajador(repuesto=False)
+                cerrar_trabajador(repuesto=False, esperar=False)
             elif _previa_en_curso is self and self.limite is None:
                 self.limite = time.monotonic() + PACIENCIA_PREVIA
                 reloj = threading.Timer(PACIENCIA_PREVIA, _vencio_previa, (self,))

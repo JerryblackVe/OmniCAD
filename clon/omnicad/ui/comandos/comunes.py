@@ -190,12 +190,13 @@ def _apoyado_rapido(cara, cuerpo, apoyos):
     """P-99: vía rápida del cruce: un punto interior del perfil adentro del sólido, o sobre una cara plana suya en el mismo
     plano, ya da área común (~5 ms contra 0,15–6 s de la booleana en el llavero). Si no lo decide o falla, va la booleana."""
     try:
+        punto, plano = geo.punto_dentro(cara), geo.plano_de_cara(cara)
+        if plano is not None and geo.sobre_cara_plana(cuerpo.forma, punto, plano.normal):
+            return True             # B-546: el caso común (boceto sobre una cara) no arma el clasificador (~70 ms)
         if ("clasificadores", cuerpo.id) not in apoyos:
             apoyos["clasificadores", cuerpo.id] = []          # si falla al armarlo, no se reintenta con cada perfil
             apoyos["clasificadores", cuerpo.id] = geo.clasificadores(cuerpo.forma)
-        punto, plano = geo.punto_dentro(cara), geo.plano_de_cara(cara)
-        return (geo.punto_adentro(apoyos["clasificadores", cuerpo.id], punto)
-                or plano is not None and geo.sobre_cara_plana(cuerpo.forma, punto, plano.normal))
+        return geo.punto_adentro(apoyos["clasificadores", cuerpo.id], punto)
     except Exception:  # noqa: BLE001 — la vía rápida nunca muestra su error
         return False
 

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-546 cerrada.** Cortar la previa no espera al trabajador; en Windows borra su carpeta temporal. Llavero 17 perfiles (Windows): abrir ≤86 ms, cancelar ≤61, escribir ≤216 (tope 250). `test_b546_extruir_sin_trabas.py`. Nueva B-987.
 - **2026-12-04 · B-914c/d (Parcial).** Windows, Brazo: 1.ª 96→46 s, reapertura 11→0,8 s (metas cumplidas); paleta reabre en 4,5 s (meta 3). Caché con todos los pasos en BREP binario. `test_b914_cache_apertura.py`, 2378 pruebas. Nueva P-254.
 - **2026-12-04 · B-972 (Parcial, Unir).** Herramienta enterrada: rayo, vértices únicos y recuerdo (VPS 6,4→1,26 s). En Windows el contorno de 13174 mm² sigue en 12-14 s: no entra al atajo. `test_b972_unir_enterrada_rapida.py`.
 - **2026-12-04 · B-983 cerrado.** Pulsar/tirar, Desfase de superficie, Engrosar y lámina del perno dan igual en x=0–580: sin cambio de código. Guarda `test_b983_desfases_lejos_del_origen.py`. Nuevas B-984, B-985.

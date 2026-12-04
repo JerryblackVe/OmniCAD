@@ -51,7 +51,7 @@ def test_p99_via_rapida_da_lo_mismo_que_la_booleana(escena, monkeypatch, caso):
 def test_p99_si_la_via_rapida_falla_decide_la_booleana(escena, monkeypatch, caso):
     ctx, hits = escena
     booleanas = []
-    monkeypatch.setattr(comunes.geo, "clasificadores", lambda forma: 1 / 0)
+    monkeypatch.setattr(comunes.geo, "punto_dentro", lambda cara: 1 / 0)        # la vía rápida falla al empezar
     original = comunes._area_comun
     monkeypatch.setattr(comunes, "_area_comun", lambda *a: booleanas.append(1) or original(*a))
     assert _apoyado(ctx, [hits[caso]]) is True
