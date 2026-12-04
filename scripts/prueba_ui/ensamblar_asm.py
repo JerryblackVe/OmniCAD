@@ -568,7 +568,7 @@ def restricciones():
                 lambda: abs(abs(caja(rcaja)[5] - 20.0) - 5.0) < 0.01)
     restriccion("Alinear con límite y «Usar desfase como apoyo» fuera del rango (error)",
                 [("ref1", cara(rcaja, (0, 0, 1))), ("ref2", cara(rfijo, (0, 0, 1)))],
-                {"desfase": "8 mm", "maximo": "5 mm", "apoyo": True}, "alinear_apoyo_fuera", None, rechaza="apoyo")
+                {"desfase": "8 mm", "maximo": "5 mm", "apoyo": True}, "alinear_apoyo_fuera", None, rechaza="límite máximo")   # P-158: aviso de 1 renglón
     restriccion("Tangente (esfera sobre la tapa del bloque)",
                 [("ref1", curva(resf, "esfera")), ("ref2", cara(rfijo, (0, 0, 1)))], {"tipo": "tangente"}, "tangente_esfera",
                 lambda: abs(caja(resf)[2] - 20.0) < 0.01)
@@ -577,7 +577,7 @@ def restricciones():
                 lambda: abs(caja(rcaja)[1] - (-100 + 8)) < 0.01 or abs(caja(rcaja)[1] - (-100 - 8)) < 0.01)
     restriccion("Tangente con «Todas las caras» apagado (la caja no llega a tocar el cilindro)",
                 [("ref1", cara(rcaja, (0, -1, 0))), ("ref2", curva(rcil, "cilindro"))], {"tipo": "tangente", "todas_caras": False},
-                "tangente_una_cara_lejos", None, rechaza="Todas las caras")
+                "tangente_una_cara_lejos", None, rechaza="para tocarse")   # P-158: aviso de 1 renglón
     restriccion("Tangente con «Todas las caras» apagado (la caja toca al cilindro)",
                 [("ref1", cara(rtoca, (0, -1, 0))), ("ref2", curva(rcil, "cilindro"))], {"tipo": "tangente", "todas_caras": False},
                 "tangente_una_cara", lambda: abs(caja(rtoca)[1] - (-100 + 8)) < 0.01 or abs(caja(rtoca)[1] - (-100 - 8)) < 0.01)

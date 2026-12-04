@@ -110,7 +110,7 @@ def item_menu(clave):
     i = next(k for k, (n, _g) in enumerate(__import__("omnicad.ui.cinta", fromlist=["PESTANAS"]).PESTANAS) if n == "SÓLIDO")
     QTest.mouseClick(c.pestanas[i], Qt.LeftButton)
     for b in c.pila.currentWidget().findChildren(QToolButton):
-        if b.menu() is None or b.popupMode() != QToolButton.InstantPopup or "CONSTRUIR" not in b.text():
+        if b.menu() is None or b.popupMode() != QToolButton.InstantPopup or "CONSTRUIR" not in (b.property("titulo_completo") or b.text()):   # B-533: en chico dice «▾»
             continue
         for a in b.menu().actions():
             if a is v.acciones.get(clave):
@@ -490,7 +490,7 @@ caso("punto_ruta", {"r0": cur("Cad", 0)}, {"posicion": "0.75"}, _punto((230, 0, 
 # Puntos de forzado
 caso("punto_vertice", {"r0": forzar(centro_sup)}, {}, _punto(centro_sup), ctx=" (centro de cara)")
 caso("punto_vertice", {"r0": forzar(M["frente"])}, {}, _punto(M["frente"]), ctx=" (centro de arista)")
-caso("punto_vertice", {"r0": forzar((-110, -15, 20))}, {}, _punto((-110, -15, 20)), ctx=" (punto de arista)")
+caso("punto_vertice", {"r0": forzar((-100, -15, 20))}, {}, _punto((-100, -15, 20)), ctx=" (punto de arista)")   # B-544: a 5 mm del vértice, gana el vértice (11 px)
 caso("punto_vertice", {"r0": forzar((-160 + 10 * math.cos(math.radians(-90)), -10, 15))}, {}, _punto((-160, -10, 15)), ctx=" (tangencial del cilindro)")
 caso("plano_tres_puntos", {"r0": forzar(centro_sup), "r1": vert("a"), "r2": vert("b")}, {}, _plano(centro_sup, Z), ctx=" (forzado)")
 caso("eje_dos_puntos", {"r0": forzar(centro_sup), "r1": forzar(M["der"])}, {}, _eje(centro_sup, (1, 0, 0)), ctx=" (forzado)")

@@ -123,7 +123,7 @@ compartida = lambda: [A.hit_arista(v, quilt, lineal=True, cerca=(110, -10, 5))] 
 libre = lambda: [A.hit_arista(v, quilt, lineal=True, cerca=(110, 0, 10))]  # noqa: E731  (borde de arriba, sin vecina)
 run("sup_empalme arista compartida", lambda: C.caso(v, AR, "sup_empalme", {"aristas": compartida}, {"medida": "1 mm"}, foto="sup_empalme"))
 run("sup_empalme chaflán", lambda: C.caso(v, AR, "sup_empalme", {"aristas": compartida}, {"tipo": "chaflan", "medida": "1 mm"}, etiqueta="sup_empalme chaflán", rt=False))
-run("sup_empalme arista libre", lambda: C.caso(v, AR, "sup_empalme", {"aristas": libre}, {"medida": "1 mm"}, etiqueta="sup_empalme sobre arista LIBRE", error="arista es libre"))
+run("sup_empalme arista libre", lambda: C.caso(v, AR, "sup_empalme", {"aristas": libre}, {"medida": "1 mm"}, etiqueta="sup_empalme sobre arista LIBRE", error="arista de dos caras"))
 run("sup_empalme negativos", lambda: C.negativos(v, AR, "sup_empalme", {"aristas": compartida}, "medida", malos=("abc", "0 mm", "-1 mm", "500 mm")))
 
 # 12 Recortar / Destrimar (encadenados: recortar queda) -----------------------------------------------------------------------

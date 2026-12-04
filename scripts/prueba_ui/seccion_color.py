@@ -84,6 +84,7 @@ A.foto(v, "seccion_color_aceptada")
 # «Del componente» también se acepta (el botón de color queda oculto) y se guarda sin color propio
 pc = A.abrir(v, "seccion")
 A.elegir(pc, "plano", A.hit_plano(v, "XY"))
+pc.set_valor("desfase", "15 mm")                     # a 0 mm el plano toca la base y no corta
 pc.set_valor("color_modo", "componente")
 pc.aceptar()
 A.esperar(300)

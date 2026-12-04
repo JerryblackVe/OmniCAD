@@ -3,6 +3,7 @@
 import re
 
 from PySide6.QtCore import QElapsedTimer, QStringListModel, Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QCompleter, QLineEdit
 
 from ..timeline.parametros import ErrorExpresion
@@ -55,7 +56,8 @@ class CampoExpresion(QLineEdit):
         self.ctx, self.tipo = ctx, tipo
         self._expresion = None
         self._doble_clic = QElapsedTimer()
-        self.accion_fx = self.addAction(icono("parametros"), QLineEdit.ActionPosition.TrailingPosition)
+        self.accion_fx = QAction(icono("parametros"), "", self)    # creada en Python: la que devuelve addAction(ícono, …)
+        self.addAction(self.accion_fx, QLineEdit.ActionPosition.TrailingPosition)   # puede traer un envoltorio viejo
         self.accion_fx.setCheckable(True)
         self.accion_fx.setToolTip("Alternar entre la expresión y su valor")
         self.accion_fx.toggled.connect(self._alternar)

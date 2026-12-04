@@ -78,7 +78,7 @@ def item_menu(clave):
     i = next(k for k, (n, _g) in enumerate(cinta_mod.PESTANAS) if n == "SÓLIDO")
     QTest.mouseClick(c.pestanas[i], Qt.LeftButton)
     for b in c.pila.currentWidget().findChildren(QToolButton):
-        if b.menu() is None or b.popupMode() != QToolButton.InstantPopup or "INSPECCIONAR" not in b.text():
+        if b.menu() is None or b.popupMode() != QToolButton.InstantPopup or "INSPECCIONAR" not in (b.property("titulo_completo") or b.text()):   # B-533: en chico dice «▾»
             continue
         for a in b.menu().actions():
             if a is v.acciones.get(clave):
