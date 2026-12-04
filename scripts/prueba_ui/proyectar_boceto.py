@@ -39,10 +39,13 @@ MENSAJES = []
 def entrar():
     v.crear_boceto()
     A.esperar(120)
-    QTest.mouseClick(v.visor, Qt.LeftButton, Qt.NoModifier, v.visor.proyectar(np.array(CARA)).toPoint())
+    # B-762: al pedir plano, el plano de origen apuntado gana a la cara; (-8, -8) queda fuera del cuadro XY y CARA no
+    # siempre (B-1025: tras reencuadrar caía en XY y el boceto nacía sin el contorno automático)
+    QTest.mouseClick(v.visor, Qt.LeftButton, Qt.NoModifier, v.visor.proyectar(np.array([-8.0, -8.0, 47.0])).toPoint())
     A.esperar(450)
     lz = v.modo_boceto.lienzo
     lz.mensaje.connect(MENSAJES.append)
+    assert v.modo_boceto.datos.get("cara"), "el boceto no nació sobre la cara superior"
     return lz
 
 

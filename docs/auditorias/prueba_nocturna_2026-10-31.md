@@ -408,6 +408,7 @@ Prompt en `docs/arreglos_qwen.md` (B-210, B-211, B-214, B-216, B-217, B-209, H-9
 - **Falta (fase 3, 2026-11-07):** `tests/test_boceto_combinaciones.py` (nuevo, por API) en la suite completa; sus combinaciones 1-8 siguen sin probarse desde la ventana (fase 6).
 - **Falta (P-11j, 2026-12-04):** `tests/test_f3d_reales.py` en la PC (lee `~/Desktop/f3z`): EXTRUSOR XOX ahora espera (72, 111, 173775,1, 67, 0), medido en la VPS con `inspect_f3d`; CARTERA, SHERPA y BINCHA sin cambios.
 - **2026-12-04, CAZA-UI (integrador, Windows):** correr `todo.py restricciones_boceto simetria_boceto desfase_boceto solido_modificar herramientas_solido`: en la VPS quedaron solo los rojos con fila (B-690, B-1027, B-1031); el «FLUIDEZ» de `solido_crear` (un `qWait` de 1,4 s) solo se midió en la VPS.
+- **2026-12-04, B-1025 (integrador, Windows):** correr `todo.py proyectar_boceto`: el tramo del vínculo apagado ya pasa; quedan solo los rojos con fila (B-1034 eje de origen tapado, B-1035 chequeo viejo de Círculo).
 
 ## 4. Cosas que ninguna prueba cubre todavía
 
