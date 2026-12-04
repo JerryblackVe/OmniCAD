@@ -146,9 +146,10 @@ def test_union_que_comparte_solo_una_cara_avisa(s):
     assert len(cuerpos(s)) == 1      # se unió (se avisa, no se excluye)
 
 
-def test_extruir_desde_una_cara_no_avisa_la_cara_de_partida_pero_si_un_cuerpo_ajeno(s):
+def test_extruir_desde_una_cara_no_avisa_la_cara_de_partida_y_deja_aparte_al_que_solo_se_apoya(s):
     """B-281: extruir (o revolver) una cara, o un boceto sobre ella, uniendo comparte esa cara con su cuerpo: no es un aviso.
-    Un cuerpo ajeno que solo toca el costado de la herramienta sigue avisando (B-38)."""
+    Un cuerpo ajeno que solo toca el costado de la herramienta ya no se une («Unir como Fusion», decisión de Gerardo
+    4/12): queda aparte y sin aviso."""
     llamar(s, "create_box", length=20, width=10, height=10, anchor="corner")
 
     def arriba():
@@ -173,8 +174,8 @@ def test_extruir_desde_una_cara_no_avisa_la_cara_de_partida_pero_si_un_cuerpo_aj
     ok(api.llamar(s, "undo"))
     llamar(s, "create_box", length=5, width=10, height=5, anchor="corner", x=20, z=10)   # pegada al costado
     llamar(s, "extrude", faces=[arriba()], distance=5, operation="join")
-    paso = ultimo_paso()
-    assert paso["status"] == "warning" and "Cuerpo2" in paso["message"] and "Cuerpo1" not in paso["message"]
+    assert ultimo_paso()["status"] != "warning"
+    assert sorted(c["name"] for c in cuerpos(s).values()) == ["Cuerpo1", "Cuerpo2"]
 
 
 def test_perfil_se_reenlaza_cuando_el_contorno_cambia(s):

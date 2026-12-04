@@ -434,9 +434,46 @@ def _clasificadores_o_nada(herramienta):
         return []
 
 
+UNIR_DE_UNA = 2          # B-972: desde cuántos cuerpos Unir va por la pasada (la base sola primero, en modo pegado)
+SOLO_UNA_CARA = "{} se unió a la herramienta compartiendo solo una cara (sin solape)."
+
+
+def _solo_una_cara(herramienta, objetivos, bases, clasificar):
+    """B-972: los cuerpos que se unen a la herramienta compartiendo solo una cara (`SOLO_UNA_CARA`), sin unir de a uno:
+    un plano de los ejes los deja de un lado y a la herramienta del otro. Las `bases`, de donde nace la herramienta, no.
+    De a uno se avisa si no comparte volumen con lo ya unido; acá, con la herramienta: un cuerpo que solo se apoya en
+    ella pero entra en otro también se avisa. None si alguno no se sabe barato: entonces se une de a uno."""
+    avisar = []
+    for c in objetivos:
+        if c in bases:
+            continue
+        if geo._separadas_por_plano(c.forma, herramienta):
+            avisar.append(c)
+        elif not geo.solapa(c.forma, clasificar()):
+            return None
+    return avisar
+
+
+def _unir_de_una(herramienta, objetivos, bases):
+    """B-972: la herramienta unida a los `objetivos` en una pasada del kernel (de a uno, cada unión revisa un resultado
+    cada vez más grande); la base, el cuerpo de donde nace, antes y sola: apoyada en un plano, el modo pegado la une en
+    segundos. Con los controles de la unión de a uno: válida, estanca, sin sólidos de más, volumen creíble y ningún cuerpo
+    perdido (sus vértices, adentro o sobre la unión). (forma, avisos), o None si algo no da: entonces se une de a uno."""
+    avisos = []
+    inicio = geo.booleano(herramienta, bases[0].forma, "unir", avisos) if bases else herramienta
+    forma = geo.unir_de_una_pasada([inicio, *(c.forma for c in objetivos if c not in bases)])
+    if (forma is None or len(geo.solidos(forma)) > len(geo.solidos(herramienta)) or not geo.es_valida(forma)
+            or not rv.es_estanca(forma)):
+        return None
+    clasificadores = geo.clasificadores_rayo(forma)
+    if not all(geo.contiene_vertices(f, clasificadores) for f in (herramienta, *(c.forma for c in objetivos))):
+        return None
+    return forma, avisos
+
+
 def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", tipo="solido", apoyos=None, limites=None):
     """Aplica una forma recién creada según FeatureOperations. `objetivo`: id de un cuerpo, lista de ids
-    ("Objetos para cortar" de Fusion) o vacío = automático (los cuerpos sólidos que toca). `apoyos`: función que da
+    ("Objetos para cortar" de Fusion) o vacío = automático (los cuerpos sólidos que toca; P-257: con base, sin los que solo se apoyan). `apoyos`: función que da
     puntos del perfil de partida; el cuerpo que los toca es la base (la cara o el boceto de donde nace la herramienta).
     Devuelve los ids de cuerpos afectados. La herramienta queda anotada en `estado.herramientas[op_id]` (el patrón
     de operaciones la repite)."""
@@ -450,7 +487,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
     if operacion not in OPERACIONES_COMBINAR:
         raise ErrorOperacion(f"Operación desconocida: {operacion}")
     lista = list(objetivo) if isinstance(objetivo, (list, tuple)) else [objetivo] if objetivo else []
-    puntos_apoyo = None
+    puntos_apoyo, bases = None, []
     if lista:
         objetivos = [estado.cuerpo(o) for o in lista]
     else:
@@ -464,6 +501,14 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             clasificar = functools.cache(lambda: _clasificadores_o_nada(herramienta))
             objetivos = [c for c in objetivos
                          if _toca(c, herramienta, (limites or {}).get(c.id), puntos_apoyo or (), clasificar)]
+            try:
+                bases = [c for c in objetivos if geo.apoyos_tocan(c.forma, puntos_apoyo or (), 1e-3)]
+            except Exception:  # noqa: BLE001 — sin bases se une con todo lo que toca, como antes
+                bases = []
+            if bases:
+                # P-257: como Join de Fusion, la herramienta se une al cuerpo de donde nace y a los que comparten volumen
+                # con ella; los que solo se apoyan (un plano los separa) quedan aparte («paleta lucia»: 25 diseños, 9 s)
+                objetivos = [c for c in objetivos if c in bases or not geo._separadas_por_plano(c.forma, herramienta)]
     if not objetivos:
         # B-549: si el cuerpo está pero oculto, el mensaje dice la causa (regla 14: un renglón, sin jerga)
         ocultos = [] if lista else [c for c in solidos if c.id in ctx.ocultos or c.componente in ctx.ocultos]
@@ -482,10 +527,21 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             # (4 s con la Placa de «paleta lucia», 3-6 s con 15 letras). La unión exacta, sus avisos y sus errores son
             # de Aceptar y de reconstruir
             return [estado.nuevo_cuerpo(op_id, s) for s in geo.solidos(herramienta) or [herramienta]]
-        resultado = herramienta
+        resultado, avisos, puntos = None, [], puntos_apoyo
+        if len(objetivos) >= UNIR_DE_UNA:
+            try:
+                una_cara = [] if lista else _solo_una_cara(herramienta, objetivos, bases, clasificar)
+                de_una = None if una_cara is None else _unir_de_una(herramienta, objetivos, bases[:1])
+            except Exception:  # noqa: BLE001 — vía rápida (B-453): si falla, se une de a uno
+                de_una = None
+            if de_una is not None:
+                resultado, avisos = de_una
+                for c in una_cara:
+                    ctx.aviso(SOLO_UNA_CARA.format(c.nombre))
+        de_a_uno = resultado is None   # sin la pasada, o si no se pudo comprobar
+        resultado = herramienta if de_a_uno else resultado
         v_previa = None                # volumen de lo acumulado hasta acá (se mide una vez)
-        avisos, puntos = [], puntos_apoyo
-        for c in objetivos:
+        for c in objetivos if de_a_uno else ():
             nueva = geo.booleano(resultado, c.forma, "unir", avisos)
             # Integración exacta: barata. `geo.volumen` malla el cuerpo entero si tiene caras libres (20 s en 500 B-spline)
             # y solo se pide para confirmar un aviso de pérdida de material.
@@ -502,7 +558,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                     # B-281: el cuerpo de donde nace la herramienta siempre comparte esa cara; no es un cuerpo ajeno
                     # tolerancia de 1e-3: el punto sale de una malla float32 y a 100+ mm de origen cae ~1e-6 fuera de la cara
                     if not geo.apoyos_tocan(c.forma, puntos, 1e-3):
-                        ctx.aviso(f"{c.nombre} se unió a la herramienta compartiendo solo una cara (sin solape).")
+                        ctx.aviso(SOLO_UNA_CARA.format(c.nombre))
             # Una unión no puede pesar menos que lo que ya había (B-52: unir una primitiva a un cuerpo
             # compuesto descartaba en silencio un sólido entero — la espiral, −3.194 mm³).
             v_menor = max(v_previa, v_c)

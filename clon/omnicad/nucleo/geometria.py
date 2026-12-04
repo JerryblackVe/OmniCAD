@@ -721,6 +721,8 @@ def clasificadores(forma):
 
 
 VERTICES_TOCA = 64      # B-972: cuántos vértices clasifica `vertice_toca` como mucho (~1 ms cada uno)
+ARISTAS_SOLAPA = 64     # B-972: cuántas aristas mira `solapa` como mucho
+VERTICES_CONTENIDOS = 8  # B-972: cuántos vértices de cada cuerpo revisa `contiene_vertices` (~2 ms cada uno)
 
 
 def clasificadores_rayo(forma):
@@ -742,6 +744,24 @@ def vertice_toca(forma, clasificadores, caja):
     cerca = (p for p in puntos if x0 - t <= p.X() <= x1 + t and y0 - t <= p.Y() <= y1 + t and z0 - t <= p.Z() <= z1 + t)
     # shortcut: sin vértice adentro o sobre (una cara apoyada sin vértice común) decide `se_tocan`, como siempre
     return any(_adentro_de(clasificadores, p) for p in itertools.islice(cerca, VERTICES_TOCA))
+
+
+def solapa(forma, clasificadores, cuantas=ARISTAS_SOLAPA):
+    """B-972: True si el punto medio de alguna arista de `forma` cae estrictamente adentro de un sólido de `clasificadores`:
+    entonces las formas comparten volumen, no solo una cara (un punto del borde de `forma` con un entorno adentro de la
+    otra). Solo afirma: con False, quien llama decide de otro modo."""
+    for e in itertools.islice(_explorar(forma, TopAbs_EDGE), cuantas):
+        c = BRepAdaptor_Curve(TopoDS.Edge(e))
+        if punto_adentro(clasificadores, c.Value((c.FirstParameter() + c.LastParameter()) / 2).Coord()):
+            return True
+    return False
+
+
+def contiene_vertices(forma, clasificadores, cuantos=VERTICES_CONTENIDOS):
+    """B-972: True si los primeros `cuantos` vértices de `forma` caen adentro de, o sobre, los sólidos de `clasificadores`
+    (los de una unión que la incluye): una unión que perdió un cuerpo entero (B-52, B-125) deja sus vértices afuera."""
+    puntos = (BRep_Tool.Pnt_s(TopoDS.Vertex(v)) for v in itertools.islice(_explorar(forma, TopAbs_VERTEX), cuantos))
+    return all(_adentro_de(clasificadores, p) for p in puntos)
 
 
 def punto_adentro(clasificadores, punto):
@@ -1577,6 +1597,26 @@ def _union_general_creible(formas, unida):
         return True
 
 
+def unir_de_una_pasada(formas):
+    """La unión de todas las `formas` en una operación general del kernel, o None si su resultado no es creíble
+    (`_union_general_creible`): quien llama une de a pares, que sí reintenta."""
+    from OCP.collections import List_TopoDS_Shape
+    args, herr = List_TopoDS_Shape(), List_TopoDS_Shape()
+    args.Append(formas[0])
+    for f in formas[1:]:
+        herr.Append(f)
+    op = BRepAlgoAPI_Fuse()
+    op.SetArguments(args)
+    op.SetTools(herr)
+    op.SetRunParallel(PARALELO)
+    op.SetNonDestructive(True)   # B-48: no escribir en las entradas
+    op.Build()
+    if not op.IsDone() or op.Shape().IsNull():
+        return None
+    unida = _quitar_cables_colgados(unificar_caras(op.Shape()))
+    return unida if _union_general_creible(formas, unida) else None
+
+
 def unir_todos(formas):
     """Une todas las formas. Con más de dos, una sola operación general (una pasada del kernel en vez de una unión
     por pieza contra un resultado cada vez más grande: con el texto de un repujado era lo que más tardaba)."""
@@ -1585,21 +1625,9 @@ def unir_todos(formas):
         raise ErrorGeometria("No hay geometría para unir.")
     if len(formas) > 2:
         try:
-            from OCP.collections import List_TopoDS_Shape
-            args, herr = List_TopoDS_Shape(), List_TopoDS_Shape()
-            args.Append(formas[0])
-            for f in formas[1:]:
-                herr.Append(f)
-            op = BRepAlgoAPI_Fuse()
-            op.SetArguments(args)
-            op.SetTools(herr)
-            op.SetRunParallel(PARALELO)
-            op.SetNonDestructive(True)   # B-48: no escribir en las entradas
-            op.Build()
-            if op.IsDone() and not op.Shape().IsNull():
-                unida = _quitar_cables_colgados(unificar_caras(op.Shape()))
-                if _union_general_creible(formas, unida):
-                    return unida
+            unida = unir_de_una_pasada(formas)
+            if unida is not None:
+                return unida
         except Exception:  # noqa: BLE001 — si la operación general no puede, queda la unión de a pares
             pass
     resultado = formas[0]

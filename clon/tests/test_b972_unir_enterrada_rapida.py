@@ -162,3 +162,78 @@ def test_unir_automatico_toca_por_vertice_sin_se_tocan_y_cae_al_normal(monkeypat
         raise RuntimeError("clasificador roto")
 
     assert ops._toca(SimpleNamespace(forma=placa), marco, clasificar=roto)
+
+
+def _unir_varios(monkeypatch, pasada=None, todos=False):
+    """Extruir › Unir automático desde la cara de arriba de una placa YA modificada (B-453) que toca cuatro cuerpos: la
+    placa (la base), dos cajas que entran en la herramienta y una apoyada encima (solo una cara). `pasada`: reemplazo de
+    `geo.unir_de_una_pasada`. `todos`: los cuatro cuerpos elegidos a mano. Devuelve (volumen unido, volumen de la apoyada o None, avisos, veces que se llamó la pasada)."""
+    from omnicad.restricciones.boceto import Boceto
+    from omnicad.timeline.documento import Documento
+    from omnicad.timeline.operaciones import OpBoceto, OpExtrusion, OpPrimitiva
+
+    llamadas, original = [], geo.unir_de_una_pasada
+    monkeypatch.setattr(geo, "unir_de_una_pasada", lambda formas: llamadas.append(1) or (pasada or original)(formas))
+    doc = Documento()
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="60", largo="40", alto="4"))
+    placa = next(iter(doc.estado_final.cuerpos))
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="cilindro", radio="3", alto="10", x="15", y="20", z="-3",
+                            operacion="cortar", objetivo=placa))
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="4", largo="4", alto="2", x="20", y="15", z="6"))
+    apoyada = list(doc.estado_final.cuerpos)[-1]
+    for x in (30, 40):
+        doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="4", largo="4", alto="3", x=str(x), y="20", z="5"))
+    boceto = Boceto()
+    boceto.agregar_rectangulo((10, 10), (50, 30))
+    doc.agregar(OpBoceto(doc.nuevo_id(), desplazamiento="4 mm", boceto=boceto))
+    bid = doc.operaciones[-1].id
+    perfiles = [OpExtrusion.referencia_perfil(p) for p in doc.estado_final.bocetos[bid].perfiles]
+    resultado = doc.agregar(OpExtrusion(doc.nuevo_id(), boceto=bid, perfiles=perfiles, distancia="2 mm",
+                                        operacion="unir", objetivos=list(doc.estado_final.cuerpos) if todos else []))
+    cuerpos = doc.estado_final.cuerpos
+    unido = cuerpos[placa]
+    assert geo.es_valida(unido.forma) and len(cuerpos) == (1 if todos else 2)
+    v_apoyada = None if todos else geo.volumen(cuerpos[apoyada].forma)
+    return geo.volumen(unido.forma), v_apoyada, resultado.mensaje, len(llamadas)
+
+
+_UNIDO = 60 * 40 * 4 - 3 ** 2 * 3.141592653589793 * 4 + 40 * 20 * 2 + 2 * 4 * 4 * 2    # cada caja entra 1 mm
+
+
+def test_unir_varios_en_una_pasada_como_de_a_uno_y_la_apoyada_aparte(monkeypatch):
+    """P-257: como Join de Fusion, la herramienta se une a la placa de donde nace y a las cajas que entran en ella; la
+    apoyada encima queda aparte, sin aviso. B-972: con 3 cuerpos los suma en una pasada del kernel (27 de a uno: 37 s
+    en «paleta lucia») y da el mismo cuerpo que de a uno."""
+    from omnicad.timeline import operaciones as ops
+
+    v_una, v_apoyada, avisos_una, pasadas = _unir_varios(monkeypatch)
+    assert pasadas == 1
+    monkeypatch.setattr(ops, "UNIR_DE_UNA", 99)
+    v_uno, _, avisos_uno, pasadas = _unir_varios(monkeypatch)
+    assert pasadas == 0
+    assert v_una == pytest.approx(v_uno, rel=1e-6) and v_una == pytest.approx(_UNIDO, rel=1e-3)
+    assert v_apoyada == pytest.approx(4 * 4 * 2) and avisos_una == avisos_uno and "una cara" not in avisos_una
+
+
+@pytest.mark.parametrize("falla", ["pierde", "lanza"])
+def test_unir_en_una_pasada_cae_a_de_a_uno(monkeypatch, falla):
+    """Si la pasada pierde un cuerpo (sus vértices quedan afuera) o falla, se une de a uno con el mismo resultado."""
+    def mala(formas):
+        if falla == "lanza":
+            raise RuntimeError("kernel roto")
+        return formas[0]                                  # la base y la herramienta, sin las dos cajas
+
+    v, _, _, pasadas = _unir_varios(monkeypatch, mala)
+    assert pasadas == 1 and v == pytest.approx(_UNIDO, rel=1e-3)
+
+
+def test_unir_elegidos_a_mano_en_una_pasada_como_de_a_uno(monkeypatch):
+    """B-972: con los cuerpos elegidos a mano, la pasada une también la apoyada y, como de a uno, sin avisos (ni de la
+    placa, que sin la base automática también comparte solo una cara)."""
+    from omnicad.timeline import operaciones as ops
+
+    volumen, _, mensaje, llamadas = _unir_varios(monkeypatch, todos=True)
+    monkeypatch.setattr(ops, "UNIR_DE_UNA", 99)
+    volumen_de_a_uno, _, mensaje_de_a_uno, _ = _unir_varios(monkeypatch, todos=True)
+    assert llamadas == 1 and mensaje == mensaje_de_a_uno == ""
+    assert abs(volumen - (_UNIDO + 32)) < 1e-3 and abs(volumen - volumen_de_a_uno) < 1e-3

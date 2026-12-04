@@ -202,7 +202,7 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     operation: new_body, new_component (en un componente), join, cut, intersect o auto ("cut" si la extrusión comparte volumen con un sólido visible o con target; "join" si no se mete y el perfil es una cara (faces) de ese sólido; si no, "new_body"; apoyarse en una cara no cuenta).
     direction: lados de la extrusión.
     taper_angle: conicidad en grados (número o expresión): positivo ensancha hacia el final, negativo estrecha; 0 = recto.
-    target: cuerpo(s) afectados por join, cut, intersect o auto (id o nombre); vacío = los sólidos visibles que toca.
+    target: cuerpo(s) afectados por join, cut, intersect o auto (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     distance2: distancia del segundo lado con direction="two_sides"; vacío = igual a distance.
     reverse: true para extruir hacia el lado contrario de la normal del plano. Vacío = automático: un cut entra al
         material (sobre una cara, o con faces como único perfil, va contra la normal exterior; en un boceto flotante
@@ -399,7 +399,7 @@ def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int 
     operation: "new_body", "join", "cut" o "intersect".
     direction: "one_side", "two_sides" o "symmetric" (el ángulo se reparte a los dos lados).
     angle2: ángulo del segundo lado con direction="two_sides"; vacío = igual a angle.
-    target: cuerpo(s) afectados por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca.
+    target: cuerpo(s) afectados por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     reverse: true para girar en el sentido contrario.
     faces: caras planas (selector o id de find_faces, o lista) usadas como perfil, solas o junto con los perfiles de sketch.
     body: cuerpo donde se evalúan los selectores de faces y de axis (arista o cara); vacío = el único cuerpo.
@@ -485,7 +485,7 @@ def sweep(sesion, sketch: str | None = None, profile: Perfiles = 0, path_sketch:
     guide_surface: caras (selector o ids) sobre las que va la ruta; el perfil sigue su normal; sin carril ni torsión.
     taper_angle: ángulo de conicidad en grados.
     twist_angle: torsión total en grados (máximo ±3600; ±1800 en rutas cerradas; la ruta no puede tener esquinas).
-    target: cuerpo(s) afectados por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca.
+    target: cuerpo(s) afectados por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     faces: cara plana (selector o id de find_faces) usada como perfil, sola o junto con los perfiles de sketch.
     path_edges: aristas de un cuerpo (selector "edges:…" o ids de find_edges, o lista) como ruta continua, en lugar de path_sketch.
     rail_sketch: id o nombre del boceto del carril guía (tipo «ruta + carril»); vacío = sin carril.
@@ -626,7 +626,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
     operation: "new_body", "join", "cut" o "intersect".
     ruled: true para tramos rectos entre secciones.
     closed: true para cerrar el sólido uniendo la última sección con la primera.
-    target: cuerpo(s) afectados por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca.
+    target: cuerpo(s) afectados por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     sections: secciones en orden, en lugar de sketches: {"sketch": id, "profile": índice} (profile 0 por defecto), una cara o arista (selector o id de find_faces / find_edges), un vértice [x, y, z] o un punto de construcción (id o nombre). Mínimo dos.
     rails: curvas guía {"sketch": id, "curve": n} o aristas (selector o id), una por carril; cualquier cantidad de carriles.
     center_line: la línea central de la solevación: {"sketch": id, "curve": n} o aristas; no se combina con rails.
@@ -740,7 +740,7 @@ def create_box(sesion, length: Expr, width: Expr, height: Expr, x: Expr = 0, y: 
     y: y del centro de la base o de la esquina mínima, según anchor (mm).
     z: z de la base (mm).
     operation: "new_body", "join", "cut" o "intersect".
-    target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca.
+    target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo con operation "new_body".
     anchor: "center" sitúa (x, y, z) en el centro de la base; "corner", en la esquina mínima (crece hacia +X, +Y, +Z).
     plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal y la altura crece por la normal.
@@ -779,7 +779,7 @@ def create_cylinder(sesion, height: Expr, radius: Expr | None = None, x: Expr = 
     y: y del centro de la base (mm).
     z: z de la base (mm).
     operation: "new_body", "join", "cut" o "intersect".
-    target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca.
+    target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     diameter: diámetro en mm, en vez de radius (como el panel Cilindro de la app); el paso guarda la mitad.
     name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo con operation "new_body".
     plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal y el eje va por la normal.
@@ -802,7 +802,7 @@ def create_sphere(sesion, radius: Expr | None = None, x: Expr = 0, y: Expr = 0, 
     y: y del centro (mm).
     z: z del centro (mm).
     operation: "new_body", "join", "cut" o "intersect".
-    target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca.
+    target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     diameter: diámetro en mm, en vez de radius (como el panel Esfera de la app); el paso guarda la mitad.
     name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo con operation "new_body".
     plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal y el centro queda a esa altura.
@@ -829,7 +829,7 @@ def create_torus(sesion, major_radius: Expr | None = None, minor_radius: Expr | 
     y: y del centro (mm).
     z: z del centro (mm).
     operation: "new_body", "join", "cut" o "intersect".
-    target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca.
+    target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     major_diameter: diámetro del círculo que recorre el centro del tubo, en vez de major_radius (panel Toroide).
     minor_diameter: diámetro del tubo, en vez de minor_radius.
     name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo con operation "new_body".
