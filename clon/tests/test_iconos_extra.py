@@ -24,7 +24,7 @@ SECCIONES = {
     "MODIFICAR": ["pulsar_tirar", "empalme_3d", "chaflan_3d", "quitar_empalmes", "vaciado", "desmoldeo",
                   "escala_3d", "desfase_cara", "desfase_aristas", "apoyar",
                   "reemplazar_cara", "dividir_cara", "dividir_cuerpo", "division_silueta", "mover_copiar", "alinear",
-                  "suprimir", "quitar", "eliminar_caras", "eliminar_operaciones", "reemplazar_primitivas", "reticula_volumetrica", "material_fisico", "aspecto", "administrar_materiales", "lista_materiales"],
+                  "suprimir", "quitar", "eliminar_caras", "eliminar_operaciones", "reemplazar_primitivas", "reticula_volumetrica", "voronoi", "material_fisico", "aspecto", "administrar_materiales", "lista_materiales"],
     "CONSTRUIR": ["scu", "plano_angulo", "plano_tangente", "plano_medio", "plano_perpendicular", "plano_dos_aristas",
                   "plano_tres_puntos", "plano_ruta", "eje_cilindro", "eje_perpendicular", "eje_dos_planos",
                   "eje_dos_puntos", "eje_arista", "punto_vertice", "punto_dos_aristas", "punto_tres_planos",
@@ -95,7 +95,7 @@ def _alfas(img):
 
 def test_estan_todos_y_no_sobran(modulos):
     _, extra = modulos
-    assert len(NOMBRES) == len(set(NOMBRES)) == 202
+    assert len(NOMBRES) == len(set(NOMBRES)) == 203
     assert sorted(extra.DIBUJOS_EXTRA) == sorted(NOMBRES)
 
 
