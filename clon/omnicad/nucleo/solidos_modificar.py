@@ -2929,6 +2929,13 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
     con_filete = bool(filetes)
     if con_filete and any(_plano_de_cara(c) is None for c in todas):
         raise geo.ErrorGeometria("Una rosca no se desfasa: editala › Holgura.")
+    # B-1009: con Cadena tangente, la pared curva de un perno arrastra su empalme y, por él, la tapa de la placa; como
+    # Fusion («las caras curvas tangentes»), la placa queda y el empalme se rehace como sin la cadena (B-997)
+    if tangente and len(todas) > len(caras) and any(_plano_de_cara(c) is None for c in caras):
+        curvas = [c for c in todas if _contiene(caras, c) or _plano_de_cara(c) is None]
+        if len(curvas) < len(todas) and (rehecho := _desfase_con_empalmes_de_base(forma, curvas, caras, dist,
+                                                                                   avisos)) is not None:
+            return rehecho
     if not con_filete and (rapido := _cilindro_directo(forma, todas, dist)) is not None:
         return rapido
     if not con_filete and (rapido := _desfase_por_contorno(forma, todas, dist)) is not None:
@@ -2972,9 +2979,12 @@ def _desfase_con_empalmes_de_base(forma, curvas, elegidas, dist, avisos):
     """B-997: el kernel iguala el desfase de las caras tangentes, así que con la pared de un perno y el empalme de su base
     bajaba también la tapa de la placa. Como el traslado de B-434, el empalme conserva su radio y la placa queda: se quita
     el empalme, se desfasan las demás `curvas` y se vuelve a empalmar el borde nuevo. None si ninguna vecina agregada a las
-    `elegidas` es un empalme de radio fijo (tórico o cilíndrico) apoyado en una cara plana que queda."""
-    arista_caras = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    `elegidas` es un empalme de radio fijo (tórico o cilíndrico) entre las `curvas` y una cara plana que queda (la otra
+    media caña de una ranura redondeada, tangente solo a planas, no es un empalme)."""
     agregadas = [c for c in curvas if not _contiene(elegidas, c)]
+    if not any(BRepAdaptor_Surface(c).GetType() in (GeomAbs_Torus, GeomAbs_Cylinder) for c in agregadas):
+        return None                                 # B-503: la cadena de una letra, sin el análisis de su entorno
+    arista_caras = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
     entorno = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()     # B-973: sin analizar el cuerpo entero
     for c in agregadas:
         entorno.Add(c)
@@ -2984,9 +2994,9 @@ def _desfase_con_empalmes_de_base(forma, curvas, elegidas, dist, avisos):
     analisis = _analisis(geo.compuesto([entorno.FindKey(i) for i in range(1, entorno.Size() + 1)]), 1.0)
     empalmes = []                                   # (cara, radio, planos de apoyo)
     for c in agregadas:
-        apoyos = [p for o in _vecinas_tangentes(analisis, arista_caras, c)
-                  if not _contiene(curvas, o) and (p := _plano_de_cara(o)) is not None]
-        if not apoyos:
+        tangentes = list(_vecinas_tangentes(analisis, arista_caras, c))
+        apoyos = [p for o in tangentes if not _contiene(curvas, o) and (p := _plano_de_cara(o)) is not None]
+        if not apoyos or not any(_contiene(curvas, o) and not o.IsSame(c) for o in tangentes):
             continue
         sup = BRepAdaptor_Surface(c)
         tipo = sup.GetType()
