@@ -277,7 +277,7 @@ def _ensayar_lectura(ruta, formato):
     return {"ok": True}
 
 
-def _calentar(receta, cache=None, ruta=None):
+def _calentar(receta=None, cache=None, ruta=None):
     """FL-9: arma el documento en el trabajador antes de la primera previa (ver `precalentar`). `cache`: {carpeta, pasos}
     de `_cache_para_trabajador`; la carpeta se borra acá. `ruta` (B-914): el proyecto que la ventana abrió de su caché
     local; el trabajador lo abre de esa misma caché."""
@@ -291,7 +291,12 @@ def _calentar(receta, cache=None, ruta=None):
                     documento_vivo = proyecto.abrir(ruta)
                 except Exception:  # noqa: BLE001 — vía rápida (B-453): sin esa caché arma la receta como siempre
                     documento_vivo = None
-            _documento(receta, pasos)
+            elif pasos:
+                # P-253: es otro documento (el vacío del arranque o el proyecto anterior): `_documento` usa la caché solo
+                # al armar de cero; sobre el viejo rehacía todo («paleta lucia»: 31 s hasta la 1.ª previa)
+                documento_vivo = None
+            if receta is not None:          # P-253: sin receta, abre `ruta` a la vez que la ventana
+                _documento(receta, pasos)
     finally:
         if cache:
             shutil.rmtree(cache["carpeta"], ignore_errors=True)
@@ -1007,31 +1012,37 @@ def _cache_para_trabajador(doc):
     return {"carpeta": carpeta, "pasos": pasos}
 
 
-def precalentar(receta=None, doc=None):
+def precalentar(receta=None, doc=None, archivo=None):
     """FL-9: el trabajador arranca y arma `receta` ya, para que la primera previa no espere abrir el proceso, importar OCP
     y rehacer el documento (2,3 s con un barrido sencillo). Sin `receta`, solo lo abre (en la portada). `doc`: el documento de
-    esa receta, ya calculado; si es pesado el trabajador recibe sus pasos lentos en vez de rehacerlos. No espera nada: el
-    pedido que llegue atrás espera su turno, y si el trabajador está ocupado no se abre otro proceso para esto."""
-    if (not TRABAJADOR or _motor.motor_activo() == "omnikernel" or _previa_en_curso is not None
-            or not _ocupado.acquire(blocking=False)):
+    esa receta, ya calculado; si es pesado el trabajador recibe sus pasos lentos en vez de rehacerlos. `archivo` (P-253, sin
+    `receta`): el proyecto que la ventana empieza a abrir; el trabajador lo abre a la vez, así la 1.ª previa no espera que
+    rehaga después lo que la caché no guarda (los bocetos de «paleta lucia»: 2,5 s). No espera nada: el pedido que llegue
+    atrás espera su turno, y si el trabajador está ocupado no se abre otro proceso para esto."""
+    if not TRABAJADOR or _motor.motor_activo() == "omnikernel" or not _ocupado.acquire(blocking=False):
         return
     try:
+        # Un calentado ya contestado queda «en curso» hasta que alguien recoge su respuesta: sin esto, abrir un
+        # proyecto después del calentado del arranque no calentaba nada y la 1.ª previa armaba todo («paleta»: 25 s)
+        _soltar_previa()
+        if _previa_en_curso is not None:
+            return
         _trabajador_vivo()
         _abrir_repuesto()               # REN-05: despierto antes de la 1.ª previa, por si hay que cortarla al teclear
     except TareaAislada:
         return                          # la primera previa lo vuelve a intentar e informa
     finally:
         _ocupado.release()
-    if receta is None:
+    if receta is None and archivo is None:
         return
     # REN-16: si ya armó este documento al abrirlo, escribir la caché (Write_s retiene el GIL: 1,3 s) no le sirve de nada.
     # Si no es el mismo (se canceló la apertura), lo rehace él, sin trabar la ventana. P-225: tampoco si ya recibió esta
     # receta (un STEP abierto lo arma el trabajador con `recalcular_documento`).
-    armado = _trabajador is not None and (_trabajador.armo_abierto or _trabajador.receta == receta)
+    armado = receta is not None and _trabajador is not None and (_trabajador.armo_abierto or _trabajador.receta == receta)
     if armado:
         _trabajador.armo_abierto = False
     # B-914: abierto en la ventana de la caché local: el trabajador la lee él (escribirla acá retiene el GIL)
-    ruta = str(Path(doc.ruta).resolve()) if not armado and getattr(doc, "_abierto_de_cache_local", False) else None
+    ruta = archivo or (str(Path(doc.ruta).resolve()) if not armado and getattr(doc, "_abierto_de_cache_local", False) else None)
     cache = None if armado or ruta else _cache_para_trabajador(doc)
     try:
         calculo = CalculoPendiente("calentar", {"receta": receta, **({"cache": cache} if cache else {}),
@@ -1045,6 +1056,9 @@ def precalentar(receta=None, doc=None):
             shutil.rmtree(cache["carpeta"], ignore_errors=True)
         return
     calculo.trabajador.con_cache = bool(cache or ruta) or armado     # REN-04b: lo que cuesta uno nuevo no se midió
+    # P-253: el `precalentar` de después de abrir no le manda la caché: lo encuentra armado (o lo ajusta por la memoria
+    # por paso). shortcut: si el trabajador no pudo abrir el archivo, ese pedido lo rehace sin caché; lento, pero bien.
+    calculo.trabajador.armo_abierto = archivo is not None
     # FL-18: lo que la caché le ahorró; siempre se reasigna (un documento anterior en el mismo trabajador no vale)
     calculo.trabajador.ahorro_cache = (sum(p["duracion"] for p in cache["pasos"])
                                        if cache and all("duracion" in p for p in cache["pasos"]) else None)

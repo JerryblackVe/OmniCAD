@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-253 (Parcial).** «paleta lucia»: 1.ª previa 25,6 → 0,23 s (Windows). Abre a la vez en el trabajador; un calentado ya contestado no frena el siguiente. Sin caché, abrir 27,8 → 30 s. `test_p253_…`. Falta el Aceptar.
 - **2026-12-04 · B-546, arreglo.** Cerrar el trabajador soltaba el global después de esperar: otro hilo abría uno y se perdía vivo (rojo en `test_fl9_precalentar`). Se suelta antes. `test_b546_extruir_sin_trabas.py`.
 - **2026-12-04 · B-546 cerrada.** Cortar la previa no espera al trabajador; en Windows borra su carpeta temporal. Llavero 17 perfiles (Windows): abrir ≤86 ms, cancelar ≤61, escribir ≤216 (tope 250). `test_b546_extruir_sin_trabas.py`. Nueva B-987.
 - **2026-12-04 · B-914c/d (Parcial).** Windows, Brazo: 1.ª 96→46 s, reapertura 11→0,8 s (metas cumplidas); paleta reabre en 4,5 s (meta 3). Caché con todos los pasos en BREP binario. `test_b914_cache_apertura.py`, 2378 pruebas. Nueva P-254.

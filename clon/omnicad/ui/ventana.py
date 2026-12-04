@@ -229,6 +229,11 @@ class _FiltroAyuda(QObject):
         return False
 
 
+def _previa_aparte():
+    from . import comando             # se lee al usarlo: los tests lo cambian con monkeypatch
+    return comando.PREVIA_APARTE
+
+
 def _precargar_scipy():
     """FL-8b: scipy se carga en un hilo aparte al abrir la ventana. Si no, la paga el hilo de la ventana la primera vez
     que se usa: el solver del primer boceto que se cierra (`least_squares`, 2,3 a 3,3 s en Windows) y la primera vista
@@ -3583,7 +3588,7 @@ class VentanaPrincipal(QMainWindow):
             if aparte:
                 self._abrir_en_hilo(origen, ruta, copia)
                 return
-            self._abierto(proyecto.abrir(origen, self._esperando_calculo), origen, ruta, copia)
+            self._abierto(proyecto.abrir(origen, self._esperando_calculo, trabajador=_previa_aparte()), origen, ruta, copia)
         except (proyecto.ErrorProyecto, OSError, ValueError, KeyError) as e:
             QMessageBox.critical(self, "No se pudo abrir", str(e))
 
@@ -3623,7 +3628,7 @@ class VentanaPrincipal(QMainWindow):
             hilo_previa = threading.Thread(target=armar_previa, daemon=True)
             hilo_previa.start()
             try:
-                doc = proyecto.abrir(origen, aparte=True)
+                doc = proyecto.abrir(origen, aparte=True, trabajador=_previa_aparte())
             finally:
                 terminada.set()
                 hilo_previa.join()

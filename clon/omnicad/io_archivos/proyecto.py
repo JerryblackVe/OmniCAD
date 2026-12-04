@@ -478,10 +478,11 @@ def _json(texto):
 
 
 @_registrar_archivo("archivo_abrir")
-def abrir(ruta, esperar=None, aparte=False):
+def abrir(ruta, esperar=None, aparte=False, trabajador=False):
     """`esperar(segundos)`: la ventana avisa y repinta mientras el hijo ensaya un proyecto grande (B-48). `aparte`: también
     un proyecto chico sin caché válida (guardado con otra versión) se recalcula en el proceso aparte (FL-3: `motor_cohete`,
-    41 pasos, recalculaba 5,5 s en el hilo de la ventana)."""
+    41 pasos, recalculaba 5,5 s en el hilo de la ventana). `trabajador` (P-253): la ventana hace sus previas en el
+    trabajador; si no lo armó el ensayo, que lo abra a la vez (`aislado.precalentar`)."""
     ruta = Path(ruta)
     calculo, cache = None, None
     ruta_cache = None
@@ -526,6 +527,8 @@ def abrir(ruta, esperar=None, aparte=False):
         raise ErrorProyecto("El archivo está dañado o no es un ZIP.") from None
     except (zlib.error, NotImplementedError):
         raise ErrorProyecto("El archivo está dañado: su ZIP usa una compresión o una versión que no se puede leer.") from None
+    if trabajador and calculo is None:
+        aislado.precalentar(archivo=str(ruta.resolve()))
     try:
         doc = Documento.desde_dict(receta, cache, _calculo=calculo)
     except ErrorOperacion as e:
