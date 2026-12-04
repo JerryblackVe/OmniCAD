@@ -52,7 +52,7 @@ MAX_INTENTOS_EXTRA = 6       # alternativas repetidas que se descartan antes de 
 TOPE_TERMINAR_AUTO = 250      # «Terminar con AutoConstrain» de Fusion no corre con más de 250 entidades
 # P-10b-f: códigos de los términos que Rust evalúa (`rust/src/solver.rs`, mismos números y mismas cuentas)
 _DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG, _TANG, _CURV, _TPERP, _TLA, _TLC, _CC, \
-    _SPT, _SDIST, _SPERP, _POLV, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
+    _SPT, _SDIST, _SPERP, _LIBRE_21, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
     _EDES, _ELD = range(32)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
@@ -159,6 +159,7 @@ class _Sistema:
         self.deriva, mismo_radio = self._derivar(grupo, quieto) if derivar else ({}, {})
         raiz, self._cumplidas = self._fusionar() if fusionar else ((lambda k: k), set())
         self._cumplidas |= {r.id for r in self.deriva.values()} | set(mismo_radio.values())
+        self._cumplidas |= self._implicadas_poligono()
         # idx_p[pid] = (índice de x, índice de y). Fusionadas, varias coordenadas comparten una incógnita, que
         # arranca en su promedio; `cuenta` dice cuántas coordenadas representa cada incógnita.
         self.idx_p, self.idx_r, x0, cuenta, var = {}, {}, [], [], {}
@@ -235,6 +236,27 @@ class _Sistema:
                 padre[raiz((a, k))] = raiz((c, k))
             cumplidas.add(r.id)
         return raiz, cumplidas
+
+    def _implicadas_poligono(self):
+        """B-994: en un polígono circunscrito (todas sus líneas tangentes al mismo círculo), el centro del polígono es el
+        del círculo y su radio, la distancia del centro a un lado: eso implica las tangencias y, con el polígono regular,
+        los lados iguales. Repetidas, esas filas no coinciden al linealizar (error ~δ²/R al arrastrar un vértice δ) y el
+        LM lo pagaba achicando el polígono a un punto. Devuelve los ids que sobran y anota {id del polígono: círculo}."""
+        self._circulo_poligono, sobran = {}, set()
+        tangentes = {}                                  # {línea: {círculo: id de la tangencia}}
+        for r in self._restricciones:
+            if r.tipo == "tangente" and len(r.entidades) == 2:
+                l, c = r.entidades if self.b.tipo_de(r.entidades[0]) == "linea" else r.entidades[::-1]
+                if self.b.tipo_de(l) == "linea" and isinstance(self.b.curvas.get(c), Circulo):
+                    tangentes.setdefault(l, {})[c] = r.id
+        for r in self._restricciones:
+            comunes = set.intersection(*(set(tangentes.get(l, ())) for l in r.entidades)) if r.tipo == "poligono" else ()
+            if comunes:
+                c = self._circulo_poligono[r.id] = min(comunes)
+                lados = set(r.entidades)
+                sobran |= {tangentes[l][c] for l in r.entidades}
+                sobran |= {q.id for q in self._restricciones if q.tipo == "igual" and set(q.entidades) <= lados}
+        return sobran
 
     def _derivar(self, grupo, quieto):
         """BOC-61: la copia de un patrón no es incógnita: `P` la calcula desde su original (y el centro) con el giro o
@@ -582,7 +604,7 @@ class _Sistema:
                 elif tipos[0] in ELIPTICAS:
                     T.append(lambda x, c1=e[0], c2=e[1]: [self.Rv(x, c1) - self.Rv(x, c2)])
             elif t == "poligono":
-                self._poligono(b.vertices_cadena(e))
+                self._poligono(e, self._circulo_poligono.get(r.id))
             elif t == "desfase":
                 self.originales.update(e[:1] if len(e) < 4 else (e[0], e[2]))
                 if len(e) == 2:
@@ -1061,32 +1083,45 @@ class _Sistema:
         self.terminos.append(f)
         self._c_spline(_SPERP, s, [j] + self._ol(l))
 
-    def _poligono(self, vertices):
-        """Polígono regular por vértices = centro + radio·(cos, sin)(giro + k·2π/m), con el centro, el radio y el giro
-        como incógnitas auxiliares. Antes se pedían «radios iguales al centroide y lados iguales»: esa forma deja una
-        familia plana (el tamaño) por la que el solver se escapaba al arrastrar un vértice, de a poco hasta achicar el
-        polígono a un punto."""
+    def _poligono(self, lineas, circulo=None):
+        """Polígono regular: cada vértice es el primero girado k·2π/m alrededor del centro, v_k = c + Rot(k·paso)(v_0 − c).
+        El centro es el del círculo del polígono circunscrito (`_implicadas_poligono`), que además queda a la distancia de
+        su radio del primer lado; sin círculo, el centro es una incógnita auxiliar. Antes se pedían «radios iguales al
+        centroide y lados iguales» (una familia plana por la que el solver se escapaba al arrastrar) y después centro,
+        radio y giro auxiliares (B-994: no lineal y, con las tangencias repetidas, el LM achicaba el polígono a un punto)."""
+        vertices = self.b.vertices_cadena(lineas)
         m = len(vertices)
         P0 = [self.P(self.x0, v) for v in vertices]
-        cx, cy = sum(p[0] for p in P0) / m, sum(p[1] for p in P0) / m
-        radio = sum(math.hypot(p[0] - cx, p[1] - cy) for p in P0) / m
         area = sum(P0[i][0] * P0[(i + 1) % m][1] - P0[(i + 1) % m][0] * P0[i][1] for i in range(m))
         paso = (2 * math.pi / m) * (1.0 if area >= 0 else -1.0)         # el sentido en que se recorre la cadena
-        jc, jd, jr, jf = (self._parametro(v) for v in (cx, cy, radio, math.atan2(P0[0][1] - cy, P0[0][0] - cx)))
+        giros = [(math.cos(k * paso), math.sin(k * paso)) for k in range(1, m)]
+        # B-991: el centro pesa como un radio. Con 1e-8 el ruido de las diferencias finitas (~1e-8) movía la traslación
+        # libre en el primer paso de LM: acotar un lado mandaba el polígono a metros. Como Fusion, el centro queda.
+        if circulo is None:
+            jc, jd = (self._parametro(sum(p[e] for p in P0) / m) for e in (0, 1))
+            oc, centro = [jc, jd], (lambda x: (x[jc], x[jd]))
+            self.quietas.update((jc, jd))
+        else:
+            pc = self.b.curvas[circulo].centro
+            oc, centro = self._op(pc), (lambda x: self.P(x, pc))
+            self.quietas.update(self.idx_p.get(pc, ()))
 
         def f(x, vs=tuple(vertices)):
+            (ax, ay), (cx, cy) = self.P(x, vs[0]), centro(x)
             salida = []
-            for k, v in enumerate(vs):
+            for v, (ca, sa) in zip(vs[1:], giros, strict=True):
                 px, py = self.P(x, v)
-                a = x[jf] + k * paso
-                salida += [px - (x[jc] + x[jr] * math.cos(a)), py - (x[jd] + x[jr] * math.sin(a))]
+                salida += [cx + ca * (ax - cx) - sa * (ay - cy) - px, cy + sa * (ax - cx) + ca * (ay - cy) - py]
             return salida
         self.terminos.append(f)
-        # B-991: el centro auxiliar pesa como un radio. Con 1e-8 el ruido de las diferencias finitas (~1e-8) movía la
-        # traslación libre en el primer paso de LM: acotar un lado mandaba el polígono a metros. Como Fusion, el centro queda.
-        self.quietas.update((jc, jd))
-        for k, v in enumerate(vertices):
-            self._c(_POLV, self._op(v) + [jc, jd, jr, jf], (k * paso,))
+        for v, g in zip(vertices[1:], giros, strict=True):
+            self._c(_ROT, self._op(vertices[0]) + self._op(v) + oc, g)
+        if circulo is not None:      # el radio, como la tangencia a un arco (`_tangencia`): sin contacto que se escape
+            l = lineas[0]
+            s = _signo(self.dist_signada(self.x0, self.C(self.x0, circulo), l))
+            self.terminos.append(lambda x, l=l, c=circulo, s=s: [s * self.dist_signada(x, self.C(x, c), l) - self.R(x, c)])
+            bandera, rad = self._orad(circulo)
+            self._c(_TLA, self._op(pc) + self._ol(l) + rad, (s, bandera))
 
     def _pares_simetricos(self, e, tipos):
         """Pares de puntos que deben quedar espejados. En dos líneas se emparejan los extremos

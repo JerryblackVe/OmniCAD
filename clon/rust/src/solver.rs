@@ -30,7 +30,7 @@ const CC: u8 = 17; // |c1 − c2| − (R1 + R2) o − s·(R1 − R2) (tangencia 
 const SPT: u8 = 18; // 2 filas: S(t) − p, t dentro del tramo (`_contacto_punto`)
 const SDIST: u8 = 19; // 2 filas: |p − S(t)| − v y (p − S(t))·S'/|S'| (`_distancia_spline`)
 const SPERP: u8 = 20; // 2 filas: S(t) sobre la recta ab y ab perpendicular a S' (`_perpendicular_spline`)
-const POLV: u8 = 21; // 2 filas: vértice p − (c + r·(cos, sen)(giro + k·paso)) (`_poligono`)
+// 21: libre (era POLV; desde B-994 el polígono regular va por ROT y TLA)
 // Desfases (`separacion`: lado = [tipo 0 recta | 1 radios, banderas de R]; recta: p, a, b; radios: los de la copia y la madre)
 const SEPV: u8 = 22; // s·separación − v (la cota de un desfase)
 const SEP2: u8 = 23; // s·separación B − separación A (dos desfases con la misma distancia)
@@ -70,7 +70,6 @@ fn forma(tipo: u8) -> Option<(usize, usize, usize)> {
         CC => (12, 4, 1),
         SPT | SPERP => (0, 2, 2), // operandos: los puntos de la spline (k[1]), t y p (o la línea)
         SDIST => (0, 3, 2),
-        POLV => (6, 1, 2),
         SEPV => (0, 5, 1), // operandos: los del lado (6 u 8, según su tipo)
         SEP2 => (0, 7, 1),
         DESL => (8, 0, 1),
@@ -391,11 +390,6 @@ fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64], cache: &mut Option<Int
         DESC => {
             let (u0, u1) = unitario(o[2] - o[0], o[3] - o[1]);
             f[0] = u0 * (o[5] - o[1]) - u1 * (o[4] - o[0]);
-        }
-        POLV => {
-            let a = o[5] + k[0];
-            f[0] = o[0] - (o[2] + o[4] * a.cos());
-            f[1] = o[1] - (o[3] + o[4] * a.sin());
         }
         SPT | SDIST | SPERP => {
             let np = k[1] as usize;
