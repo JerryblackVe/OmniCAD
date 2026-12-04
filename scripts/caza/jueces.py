@@ -286,6 +286,9 @@ def juez_mover(api, rehacer, tool, args, f):
     """Mover la pieza entera antes del paso no le cambia el volumen."""
     if not movible(args) or not f:
         return None
+    props = next((h["esquema"]["properties"] for h in api.catalogo() if h["nombre"] == tool), {})
+    if any(k not in args and p.get("default") in ("XY", "XZ", "YZ") for k, p in props.items()):
+        return None             # B-1036: un plano del origen por defecto (neutral="XY") no se mueve con la pieza
     otra = rehacer()
     if not api.llamar(otra, "move_body", {"body": [c["id"] for c in foto(api, otra).values()],
                                           "translate": [13.7, -7.3, 5.1]}).get("ok"):

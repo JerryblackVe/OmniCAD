@@ -229,6 +229,14 @@ def test_mover_solo_vale_para_pasos_con_ids():
     assert not j.movible({"feature": "op3"})
 
 
+def test_mover_no_juzga_un_paso_con_plano_del_origen_por_defecto():
+    """B-1036: `draft` sin `neutral` toma el plano XY del origen, que no se mueve con la pieza."""
+    rehacer = Mock()
+    args = {"body": "op2.c1", "faces": ["Cuerpo1/F3"], "angle": -30}
+    assert j.juez_mover(api, rehacer, "draft", args, {"c": {"v": 1.0}}) is None
+    rehacer.assert_not_called()
+
+
 def test_las_medidas_salen_de_la_pieza():
     caras = [{"body": "c", "type": "plane", "normal": [0, 0, 1], "center": [0, 0, 5]},
              {"body": "c", "type": "plane", "normal": [0, 0, -1], "center": [0, 0, 3]}]

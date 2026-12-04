@@ -3,7 +3,5 @@
   "proceso|create_volumetric_lattice|colgado": "B-378",
   "geometria|create_lip_groove|no_manifold": "B-910",
   "geometria|shell_mesh|invalido": "B-802",
-  "mover|draft|volumen_cambia": "B-1036",
-  "geometria|untrim_surface|autointersecciones": "B-1037",
   "geometria|convert_mesh|autointersecciones": "B-1038"
 }

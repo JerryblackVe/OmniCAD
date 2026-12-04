@@ -370,6 +370,21 @@ def test_destrimar_cilindro_recupera_limites_naturales():
     area(s, cid, 100 * math.pi)
 
 
+@pytest.mark.parametrize("extension, cuerpos", [(0, 1), (5, 2), (200, 2)])
+def test_b1037_destrimar_y_estirar_una_cara_de_caja_no_cruza_el_cuerpo(extension, cuerpos):
+    """B-1037: la cara estirada ya no calza con sus vecinas: queda como superficie aparte, sin autointersecciones."""
+    s = api.Sesion()
+    caja = creado(s, "create_surface_box", length=40, width=30, height=20)
+    antes = geo.area(s.cuerpo(caja).forma)
+    r = api.llamar(s, "untrim_surface", {"faces": [f"{caja}/F3"], "extend": extension})
+    revision = llamar(s, "check_geometry", self_intersection=True)["bodies"]
+    assert len(revision) == cuerpos and all(c["self_intersections"] == 0 and c["valid"] for c in revision)
+    if cuerpos == 2:
+        assert len(geo.caras(s.cuerpo(caja).forma)) == 5
+        assert geo.area(s.cuerpo(r["result"]["bodies_created"][0]["id"]).forma) > antes / 6
+        assert "superficie aparte" in " ".join(r["avisos"])
+
+
 @pytest.mark.parametrize("contornos", ["outer", "inner", "all"])
 def test_destrimar_despues_de_recortar_recupera_el_tubo(contornos):
     """SUP-5: Destrimar deshace el recorte con los límites de la cara sin recortar."""

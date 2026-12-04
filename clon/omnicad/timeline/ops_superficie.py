@@ -422,7 +422,14 @@ class OpDestrimar(_OpSuperficie):
             if self.p["mantener_copia"]:
                 estado.nuevo_cuerpo(self.id, _sf().descoser(e.forma)[0], "superficie", apariencia=c.apariencia)
             resto = [f for f in geo.caras(c.forma) if not f.IsSame(e.forma)]
-            c.forma = _sf().coser(resto + [nueva])["forma"] if resto else nueva
+            cosido = _sf().coser(resto + [nueva]) if resto else {"forma": nueva}
+            if resto and cosido["aristas_libres"] > _sf().coser(geo.caras(c.forma))["aristas_libres"]:
+                # B-1037: la cara ya no calza con sus vecinas (se cruzaría con ellas): queda como superficie aparte
+                c.forma = _sf().coser(resto)["forma"]
+                estado.nuevo_cuerpo(self.id, nueva, "superficie", apariencia=c.apariencia)
+                ctx.aviso("La cara destrimada ya no calza con las vecinas: queda como superficie aparte.")
+            else:
+                c.forma = cosido["forma"]
 
 
 class OpExtenderSup(_OpSuperficie):

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · CAZA-UI2b.** B-1036: falso positivo de la caza (juez_mover salta el plano del origen por defecto; test_caza_regresion). B-1037: Destrimar deja aparte la cara que ya no calza con sus vecinas, con aviso (test_api_superficie::test_b1037_*).
 - **2026-12-04 · CAZA-UI2.** prueba_ui y caza (superficie a ensamblar), VPS. Arreglado: «QAction already deleted» al reabrir Unión tras un valor malo (fx creada en Python, `test_campo_expresion_fx.py`). Pruebas viejas al día (B-533, B-544, P-158, Sección). Nuevas: B-1036 a B-1038, B-1040 y B-1041.
 - **2026-12-04 · F11-C (B-1032).** Aceptar de `test_fluidez[c]` (empalme en prisma de 200 caras) 573 → 311 ms (VPS): `_zona_cambiada` tomaba la caja entera de la tapa plana y revisaba cruces en las 201 caras (0,3 s); ahora, sus aristas nuevas: 7 caras, 15 ms. `test_f11c_zona_empalme.py`.
 - **2026-12-04 · B-337 (Parcial).** `partir_step` con bytes: 3,02 → 2,10 s. Copias de una pieza toman su malla movida: etapa de mallas 9,80 → 8,7 s (−10 %), total 23 → 21,2 s, mismo resultado (`test_b337_mallas_repartidas.py`). Piso: traducir la varilla roscada (~8 s).
