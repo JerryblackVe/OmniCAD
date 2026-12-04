@@ -504,10 +504,12 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
     for c in objetivos:
         if not lista and not _toca(c, herramienta):
             continue
-        if lista and operacion == "cortar" and not geo.se_tocan(c.forma, herramienta):
-            ctx.aviso(f"La herramienta no toca a {c.nombre}: no le cortó nada.")
         avisos = []
         nueva = geo.booleano(c.forma, herramienta, operacion, avisos)
+        # B-914 (como B-887): `se_tocan` solo sirve al aviso y eran 13 s al abrir el Brazo Robótico; si el volumen
+        # cambió, la herramienta tocaba
+        if lista and operacion == "cortar" and _mismo_volumen(c.forma, nueva) and not geo.se_tocan(c.forma, herramienta):
+            ctx.aviso(f"La herramienta no toca a {c.nombre}: no le cortó nada.")
         for texto in avisos:
             ctx.aviso(f"{c.nombre}: {texto}")
         if geo.esta_vacia(nueva) and operacion == "intersecar":      # T-22: igual que Combinar, nada se borra
@@ -521,6 +523,12 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
     if not afectados:
         ctx.aviso("La herramienta no toca ningún cuerpo: no cambió nada.")
     return afectados
+
+
+def _mismo_volumen(a, b):
+    """True si la integral exacta (barata) no ve cambio de volumen entre `a` y `b`: un corte que no tocó."""
+    va = geo.volumen_exacto(a)
+    return abs(va - geo.volumen_exacto(b)) <= max(abs(va), 1.0) * 1e-6
 
 
 def _dependencia_de_cuerpo(cid):
@@ -1687,18 +1695,22 @@ class OpCombinar(Operacion):
             avisos = []
             resultado = geo.booleano(resultado, formas[h.id], self.p["operacion"], avisos)
             # B-887: `se_tocan` cuesta ~0,1 s por corte y solo sirve al aviso: si el volumen cambió, la herramienta tocaba
-            if self.p["operacion"] == "cortar" and abs(geo.volumen(parcial) - geo.volumen(resultado)) <= max(
-                    geo.volumen(parcial), 1.0) * 1e-6 and not geo.se_tocan(parcial, formas[h.id]):
+            if (self.p["operacion"] == "cortar" and _mismo_volumen(parcial, resultado)
+                    and not geo.se_tocan(parcial, formas[h.id])):
                 ctx.aviso(f"{h.nombre} no toca a {objetivo.nombre}: no le cortó nada.")
             if self.p["operacion"] == "unir":
                 # Una unión no puede pesar menos que lo que ya había (B-52: la unión de la espiral
                 # del motor descartaba un sólido entero del compuesto en silencio).
+                # B-914: integral exacta primero (como `aplicar_resultado`); `geo.volumen` malla las caras libres
+                # (4,7 s al abrir el Brazo Robótico) y solo confirma una pérdida
                 if v_previa is None:
-                    v_previa = geo.volumen(forma_objetivo)
-                v_nueva = geo.volumen(resultado)
-                if v_nueva < v_previa - max(v_previa, 1.0) * 5e-4:      # B-308: un resultado roto no se acepta
-                    raise ErrorOperacion(f"{objetivo.nombre} y {h.nombre}: la unión perdió {v_previa - v_nueva:.2f} "
-                                         "mm³.")
+                    v_previa = geo.volumen_exacto(forma_objetivo)
+                v_nueva = geo.volumen_exacto(resultado)
+                if v_nueva < v_previa - max(v_previa, 1.0) * 5e-4:
+                    v_antes, v_despues = geo.volumen(parcial), geo.volumen(resultado)
+                    if v_despues < v_antes - max(v_antes, 1.0) * 5e-4:      # B-308: un resultado roto no se acepta
+                        raise ErrorOperacion(f"{objetivo.nombre} y {h.nombre}: la unión perdió "
+                                             f"{v_antes - v_despues:.2f} mm³.")
                 v_previa = v_nueva
                 # Tampoco puede quedar peor que las entradas (B-37/B-52): más sólidos que la suma de
                 # las partes (explotó), partes que se tocaban y no se fusionaron (la espiral contra la

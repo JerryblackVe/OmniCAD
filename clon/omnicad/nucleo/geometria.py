@@ -755,7 +755,7 @@ def _muestras_adentro(forma, cuantas, intentos):
     c0, c1 = caja.CornerMin(), caja.CornerMax()
     clasificadores = [_ClasificadorRayo(s) for s in solidos(forma)]      # B-972: el exacto solo si el rayo roza
     rng = random.Random("b39-enterrada")
-    malla = _malla_para_muestrear(forma, caja) if len(caras(forma)) > _CARAS_MUESTREO_EXACTO else None
+    malla = _malla_si_conviene(forma, caja, clasificadores)
     dados = hechos = 0
     while hechos < intentos:
         tanda = [(rng.uniform(c0.X(), c1.X()), rng.uniform(c0.Y(), c1.Y()), rng.uniform(c0.Z(), c1.Z()))
@@ -778,13 +778,28 @@ def _muestras_adentro(forma, cuantas, intentos):
                     return
 
 
-_CARAS_MUESTREO_EXACTO = 12     # hasta acá el clasificador exacto cuesta ~0,02 ms por punto: la malla no ahorra
 _CELDAS_MUESTREO = 128          # celdas por lado de la grilla que marca la banda cercana a la superficie
+_MS_PUNTO_MALLA = 0.1           # B-914: ms por punto del clasificador exacto desde los que conviene armar la malla
+
+
+def _malla_si_conviene(forma, caja, clasificadores):
+    """`_malla_para_muestrear` solo si el clasificador exacto es caro en `forma`: 8 puntos de la caja pasan de
+    _MS_PUNTO_MALLA ms cada uno (0,004 en una caja, 1,3 en una pieza de 7 caras del Brazo Robótico; la malla cuesta
+    4-9 ms de una vez). Las dos vías dan las mismas muestras: el tiempo solo elige la más rápida."""
+    c0, c1 = caja.CornerMin(), caja.CornerMax()
+    rng = random.Random("b914")
+    inicio = time.perf_counter()
+    for _ in range(8):
+        _adentro_de(clasificadores, gp_Pnt(rng.uniform(c0.X(), c1.X()), rng.uniform(c0.Y(), c1.Y()),
+                                           rng.uniform(c0.Z(), c1.Z())))
+    lento = (time.perf_counter() - inicio) * 1000 / 8 > _MS_PUNTO_MALLA
+    return _malla_para_muestrear(forma, caja) if lento else None
 
 
 def _malla_para_muestrear(forma, caja):
     """RS-X4: malla de `forma` para clasificar al vuelo los puntos lejos de la superficie (el clasificador exacto
-    cuesta 0,4–1 ms por punto en piezas de 100 caras y era el 50 % de combinar en motor_impreso). Devuelve
+    cuesta 0,4–1 ms por punto en piezas de 100 caras y era el 50 % de combinar en motor_impreso; B-914: también en
+    piezas de pocas caras, 1,3 ms por punto en una de 7 caras del Brazo Robótico). Devuelve
     (triángulos, normales, origen, celda, marca de celdas cerca de la superficie) o None si la malla no es fiel: su
     volumen tiene que dar el exacto (una cara sin mallar o invertida cambiaría el veredicto lejos de la superficie)."""
     c0, c1 = np.array(caja.CornerMin().Coord()), np.array(caja.CornerMax().Coord())
@@ -853,7 +868,11 @@ def _parte_afuera(chica, grande, cuantas=_MUESTRAS_AFUERA, al_menos=1):
     muestras = list(_muestras_adentro(chica, cuantas, 20 * cuantas))
     if len(muestras) < al_menos:
         return None
-    return sum(not _adentro_de(clasificadores, p) for p in muestras) / len(muestras)
+    caja = _caja_occ(grande, 1e-5, holgada=True)
+    malla = None if caja is None else _malla_si_conviene(grande, caja, clasificadores)
+    por_malla = _adentro_por_malla(malla, np.array([p.Coord() for p in muestras])) if malla else [None] * len(muestras)
+    return sum(not (_adentro_de(clasificadores, p) if v is None else v)
+               for p, v in zip(muestras, por_malla, strict=True)) / len(muestras)
 
 
 def _union_libre_perdida(objetivo, herramienta, resultado):
@@ -1525,7 +1544,8 @@ def compuesto(formas):
 # ---------------------------------------------------------------- consultas
 # Caras que la integración de OpenCascade resuelve bien (las barridas por una curva también: es una sola dirección).
 _CONTROL_RELATIVO = 1e-3          # malla de control: desvío relativo al tamaño de cada cara (rápida, ~0,3 s)
-_DEFLEXION_FINA = 3e-5            # malla fina: de la diagonal de la caja (~0,01 mm en una pieza de 300 mm)
+_DEFLEXION_FINA = 6e-5            # malla fina: de la diagonal de la caja (~0,02 mm en una pieza de 300 mm; B-914: con
+                                  # 3e-5 daba 2-6e-5 menos de volumen en 2,5 veces el tiempo, 2-5 s en el Brazo Robótico)
 _DEFLEXION_MINIMA = 0.01          # mm: menos hace fallar el mallado de algunas B-spline (queda una cara sin malla)
 _ERROR_GROSERO = 0.05             # diferencia relativa a partir de la cual la integración exacta se descarta
 _EPS_VOLUMEN = 1e-8               # error relativo de la integración adaptativa del volumen de una forma libre (B-129)
@@ -2000,11 +2020,11 @@ def se_tocan(a, b, tolerancia=1e-6):
         if xa is None or xa.IsOut(bb):
             continue
         for j, fb, xb in cercanas_b:
-            if not xa.IsOut(xb):
-                if con_malla and ((i, j) not in pares or _mallas_lejanas(fa, fb, tolerancia + 4 * _DEFLEXION_MALLA_SE_TOCAN, cajas_tri)):
-                    continue     # la malla gruesa ya las separa: dos tapas planas de un logo a 10 mm costaban 0,3 s exactas
-                pendientes.append((cajas_tri.get(("dist", id(fa), id(fb)), 0.0), len(pendientes), fa, fb))
+            if not xa.IsOut(xb) and (not con_malla or (i, j) in pares):
+                pendientes.append((_distancia_rala(fa, fb, cajas_tri) if con_malla else 0.0, len(pendientes), fa, fb))
     for _, _, fa, fb in sorted(pendientes, key=lambda p: p[:2]):     # primero las más cercanas: la que toca suele ser la primera
+        if con_malla and _mallas_lejanas(fa, fb, tolerancia + 4 * _DEFLEXION_MALLA_SE_TOCAN, cajas_tri):
+            continue     # la malla gruesa ya las separa: dos tapas planas de un logo a 10 mm costaban 0,3 s exactas
         d = BRepExtrema_DistShapeShape(fa, fb)
         if d.IsDone() and d.Value() <= tolerancia:
             return True
@@ -2055,10 +2075,11 @@ def _mallas_lejanas(fa, fb, margen, cache):
 
 PUNTOS_MALLA_SE_TOCAN = 200_000    # tope de puntos de muestra por cara en `_puntos_lejanos`
 _PASO_MUESTRA_SE_TOCAN = 0.1
+_MUESTRAS_RALAS_SE_TOCAN = 4000   # B-914: puntos por cara de la submuestra que busca primero un par cercano
 
 
 def _muestras_cara(cara, tri, cache):
-    """(cara, puntos Nx3, h, [árbol]): cada triángulo de `cara` subdividido en n×n según su lado más largo, y la cota `h` de
+    """(cara, puntos Nx3, h, [árbol, árbol ralo]): cada triángulo de `cara` subdividido en n×n según su lado más largo, y la cota `h` de
     cuánto se aleja cualquier punto de la malla del punto de muestra más cercano (el lado más largo de un subtriángulo).
     El paso arranca en _PASO_MUESTRA_SE_TOCAN y se duplica hasta entrar en PUNTOS_MALLA_SE_TOCAN puntos."""
     clave = ("muestras", id(cara))
@@ -2077,27 +2098,48 @@ def _muestras_cara(cara, tri, cache):
             w1, w2 = (u[sel] / m)[:, None], (v[sel] / m)[:, None]
             t = tri[n == m]
             pts.append((t[:, 0, None, :] * (1 - w1 - w2) + t[:, 1, None, :] * w1 + t[:, 2, None, :] * w2).reshape(-1, 3))
-        cache[clave] = (cara, np.concatenate(pts), float((largos / n).max()), [None])     # [None]: el árbol, si hace falta
+        cache[clave] = (cara, np.concatenate(pts), float((largos / n).max()), [None, None])   # los árboles (todas, ralas)
     return cache[clave]
 
 
 def _puntos_lejanos(fa, fb, margen, tri_a, tri_b, cache):
     """True solo si las mallas de `fa` y `fb` están a más de `margen`, medido entre puntos de muestra: la distancia entre
     muestras menos la cota `h` de cada lado es una cota inferior de la distancia entre mallas. Cubre lo que la caja y
-    el plano de `_mallas_lejanas` no separan (caras curvas a 0,5-9 mm: un par exacto costaba 0,1-0,8 s). Si no están
-    lejos, deja en `cache` la distancia entre muestras para medir primero los pares más cercanos."""
+    el plano de `_mallas_lejanas` no separan (caras curvas a 0,5-9 mm: un par exacto costaba 0,1-0,8 s)."""
     from scipy.spatial import cKDTree
     if 3 * max(len(tri_a), len(tri_b)) > PUNTOS_MALLA_SE_TOCAN:     # B-884: ni a 1 punto por vértice entra; va el exacto
         return False
     _, pa, ha, _ = _muestras_cara(fa, tri_a, cache)
     _, pb, hb, arbol = _muestras_cara(fb, tri_b, cache)
+    tope = margen + ha + hb
+    if _distancia_rala(fa, fb, cache) <= tope:      # B-914: lo común (367 de 367 pares del Brazo Robótico): no hace
+        return False                                 # falta el árbol de todas las muestras (0,03-0,4 s por par)
+    pa = pa[((pa >= pb.min(axis=0) - tope) & (pa <= pb.max(axis=0) + tope)).all(axis=1)]   # lo lejano sale sin consultar el árbol
     if arbol[0] is None:
         arbol[0] = cKDTree(pb)
-    tope = margen + ha + hb
-    pa = pa[((pa >= pb.min(axis=0) - tope) & (pa <= pb.max(axis=0) + tope)).all(axis=1)]   # lo lejano sale sin consultar el árbol
     cerca = arbol[0].query(pa, k=1, distance_upper_bound=tope)[0].min() if len(pa) else np.inf
-    cache[("dist", id(fa), id(fb))] = float(cerca)
     return bool(np.isinf(cerca))
+
+
+def _distancia_rala(fa, fb, cache):
+    """B-914: distancia entre submuestras (_MUESTRAS_RALAS_SE_TOCAN puntos por cara) de las muestras de `_muestras_cara`:
+    cota por arriba de la de todas. Ordena los pares de `se_tocan`, que paga `_mallas_lejanas` solo hasta el primero que
+    toca, y le ahorra a `_puntos_lejanos` el árbol de todas si ya entra en su tope. inf si no se puede medir."""
+    clave = ("rala", id(fa), id(fb))
+    if clave not in cache:
+        cache[clave] = np.inf
+        try:
+            from scipy.spatial import cKDTree
+            da, db = _datos_malla(fa, cache), _datos_malla(fb, cache)
+            if da is not None and db is not None and 3 * max(len(da[2]), len(db[2])) <= PUNTOS_MALLA_SE_TOCAN:
+                pa = _muestras_cara(fa, da[2], cache)[1]
+                _, pb, _, arbol = _muestras_cara(fb, db[2], cache)
+                if arbol[1] is None:
+                    arbol[1] = cKDTree(pb[::max(1, len(pb) // _MUESTRAS_RALAS_SE_TOCAN)])
+                cache[clave] = float(arbol[1].query(pa[::max(1, len(pa) // _MUESTRAS_RALAS_SE_TOCAN)], k=1)[0].min())
+        except Exception:  # noqa: BLE001 — vía rápida: sin ella se ordena por el índice y sigue el árbol de todas
+            pass
+    return cache[clave]
 
 
 def _caras_cercanas_malla(a, b, tolerancia):
@@ -2114,7 +2156,8 @@ def _caras_cercanas_malla(a, b, tolerancia):
             if any(sum(1 for _ in _explorar(f, TopAbs_EDGE)) > ARISTAS_CARA_MALLA_SE_TOCAN for f in caras(forma)):
                 return None          # B-889: la placa de 3000 agujeros; el exacto, filtrado por cajas, tarda 0,3 s
             copia = BRepBuilderAPI_Copy(forma).Shape()
-            BRepMesh_IncrementalMesh(copia, _DEFLEXION_MALLA_SE_TOCAN, False, 0.5, False)
+            # B-914: en paralelo; en un hilo, la pieza grande del Brazo Robótico (100 mil triángulos) tardaba 1,5 s
+            BRepMesh_IncrementalMesh(copia, _DEFLEXION_MALLA_SE_TOCAN, False, 0.5, True)
             if any(BRep_Tool.Triangulation_s(f, TopLoc_Location()) is None for f in caras(copia)):
                 return None
             copias.append(copia)

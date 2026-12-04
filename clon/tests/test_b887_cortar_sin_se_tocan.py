@@ -44,3 +44,18 @@ def test_cortar_con_herramienta_apoyada_no_avisa():
     r = _cortar(s, a, b)
     assert r["ok"], r
     assert not any("no le cortó nada" in x for x in r["avisos"])
+
+
+def test_primitiva_que_corta_un_objetivo_elegido_no_llama_a_se_tocan(monkeypatch):
+    """B-914: lo mismo en `aplicar_resultado` (primitiva, agujero, extrusión con objetivo elegido): 13 s al abrir el
+    Brazo Robótico. Si corta, sin `se_tocan`; lejos, el aviso sigue."""
+    s = api.Sesion()
+    a = _caja(s, 0)
+    llamadas = []
+    original = geo.se_tocan
+    monkeypatch.setattr(geo, "se_tocan", lambda *x, **k: llamadas.append(1) or original(*x, **k))
+    caja = {"length": 10, "width": 10, "height": 10, "operation": "cut", "target": a}
+    r = api.llamar(s, "create_box", caja | {"x": 5})
+    assert r["ok"] and not llamadas and not r["avisos"], r
+    r = api.llamar(s, "create_box", caja | {"x": 50})
+    assert r["ok"] and llamadas and any("no toca a" in x and "no le cortó nada" in x for x in r["avisos"]), r

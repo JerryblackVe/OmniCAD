@@ -2,6 +2,7 @@
 """B-914: una caché recalculada al abrir no requiere volver a guardar el proyecto, y uno guardado con otra versión se ve
 enseguida con sus cuerpos finales guardados, sin ejecutar ningún paso, mientras se verifica."""
 import json
+import math
 import os
 import zipfile
 
@@ -113,6 +114,35 @@ def test_cache_local_limpia_vencidas_y_limita_el_total(pieza, monkeypatch):
     assert not vencida.exists() and not anterior.exists()
     (entrada,) = carpeta.glob("*.zip")
     assert entrada.stat().st_size <= 4096
+
+
+@pytest.mark.parametrize("danada", [False, True])
+def test_cache_local_trae_los_pasos_rapidos_en_binario(tmp_path, monkeypatch, danada):
+    """B-914: la caché local guarda también los pasos que el proyecto no guarda por rápidos (el Brazo rehacía 327 al
+    reabrir, 0,45 s), en BREP binario; si el binario está dañado se recalcula, sin error."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "datos"))
+    monkeypatch.setattr(documento, "_SEGUNDOS_CACHE", 1e9)       # ningún paso es «lento»
+    sesion = api.Sesion()
+    assert api.llamar(sesion, "create_box", {"length": 30, "width": 20, "height": 10})["ok"]
+    assert api.llamar(sesion, "fillet", {"edges": "|Z", "body": "Cuerpo1", "radius": 2})["ok"]
+    ruta = tmp_path / "pieza.omnicad"
+    proyecto.guardar(sesion.doc, ruta)
+    volumen = _volumen(proyecto.abrir(ruta))
+    assert volumen == pytest.approx(6000 - 40 * (4 - math.pi))
+    (entrada,) = (tmp_path / "datos" / "OmniCAD" / "cache" / "apertura").glob("*.zip")
+    with zipfile.ZipFile(entrada) as z:
+        assert "cache/cuerpos.bin" in z.namelist() and "cache/cuerpos.brep" not in z.namelist()
+        assert len(json.loads(z.read("cache/pasos.json"))["pasos"]) == 2
+        miembros = {n: z.read(n) for n in z.namelist()}
+    if danada:
+        miembros["cache/cuerpos.bin"] = b"no soy un BREP"
+        with zipfile.ZipFile(entrada, "w", zipfile.ZIP_DEFLATED) as z:
+            for n, contenido in miembros.items():
+                z.writestr(n, contenido)
+    else:
+        for op in sesion.doc.operaciones:
+            monkeypatch.setattr(type(op), "ejecutar", lambda *a, **k: pytest.fail("Reabrir ejecutó un paso."))
+    assert _volumen(proyecto.abrir(ruta)) == pytest.approx(volumen)
 
 
 def _pieza_de_otra_version(tmp_path, monkeypatch):

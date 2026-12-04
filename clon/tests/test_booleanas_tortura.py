@@ -167,7 +167,6 @@ def test_rsx4_la_malla_da_las_mismas_muestras_que_el_clasificador_exacto(monkeyp
         a = math.radians(30 * i)
         rueda = geo.booleano(rueda, geo.cilindro(2.5, 6, (19 * math.cos(a), 19 * math.sin(a), 0)), "cortar")
     tapa = geo.caja(80, 80, 20, (0, -40, -5))
-    assert len(geo.caras(rueda)) > geo._CARAS_MUESTREO_EXACTO
     caja = geo._caja_occ(rueda, 1e-5, holgada=True)
     malla = geo._malla_para_muestrear(rueda, caja)
     assert malla is not None and geo._malla_para_muestrear(rueda.Reversed(), caja) is None
@@ -175,9 +174,11 @@ def test_rsx4_la_malla_da_las_mismas_muestras_que_el_clasificador_exacto(monkeyp
     puntos = np.random.default_rng(1).uniform(-30, 30, (400, 3)) * (1, 1, 0.1) + (0, 0, 3)
     assert sum(v is not None for v in geo._adentro_por_malla(malla, puntos)) > 100     # la malla decide de verdad
     for forma in (rueda, rueda.Reversed()):
+        monkeypatch.setattr(geo, "_MS_PUNTO_MALLA", -1.0)        # B-914: la malla siempre, aunque el exacto sea barato
         rapidas = [p.Coord() for p in geo._muestras_adentro(forma, 500, 10000)]
         rapido = geo._parte_afuera(forma, tapa, 500, al_menos=500)
-        monkeypatch.setattr(geo, "_CARAS_MUESTREO_EXACTO", 10**9)
+        monkeypatch.undo()
+        monkeypatch.setattr(geo, "_malla_para_muestrear", lambda *a: None)
         assert [p.Coord() for p in geo._muestras_adentro(forma, 500, 10000)] == rapidas
         assert geo._parte_afuera(forma, tapa, 500, al_menos=500) == rapido
         monkeypatch.undo()

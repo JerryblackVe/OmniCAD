@@ -106,12 +106,13 @@ def _huella_codigo():
     return h.hexdigest() if archivos else None
 
 
-def _indexar_pasos(doc, formas):
-    """Los pasos lentos de `doc` con sus formas indexadas en `formas` (que ya trae las finales, y crece con las propias de
-    cada paso, sin repetir las que comparten): [{datos del paso, "formas": [posiciones en `formas`]}]."""
+def _indexar_pasos(doc, formas, minimo=None):
+    """Los pasos lentos de `doc` (`minimo`: el de `pasos_para_cache`) con sus formas indexadas en `formas` (que ya trae las
+    finales, y crece con las propias de cada paso, sin repetir las que comparten): [{datos del paso, "formas": [posiciones
+    en `formas`]}]."""
     indice = {id(f): k for k, f in enumerate(formas)}
     pasos = []
-    for datos, propias in doc.pasos_para_cache():
+    for datos, propias in doc.pasos_para_cache(minimo):
         for f in propias:
             if id(f) not in indice:
                 indice[id(f)] = len(formas)
@@ -172,7 +173,9 @@ def _leer_cache_teselados(z, receta):
 
 def _escribir_cache(z, doc, receta, *, solo_pasos=False):
     """cache/cuerpos.brep (cuerpos finales + formas de los pasos lentos, en un solo compuesto: comparten caras y
-    no ocupan dos veces) y cache/pasos.json. Los teselados se conservan aparte en precisión completa."""
+    no ocupan dos veces) y cache/pasos.json. Los teselados se conservan aparte en precisión completa. `solo_pasos` (la
+    caché local de apertura): sin los finales, con TODOS los pasos y en cache/cuerpos.bin (B-914: el Brazo rehacía 327
+    pasos rápidos al reabrir, 0,45 s, y el BREP de texto se lee en el doble de tiempo)."""
     if doc.motor == "omnikernel":
         _escribir_cache_omnikernel(z, doc, receta)
         return
@@ -180,23 +183,29 @@ def _escribir_cache(z, doc, receta, *, solo_pasos=False):
     formas = [] if solo_pasos else [
         c.forma for c in doc.estado_final.cuerpos.values() if getattr(c, "tipo", "solido") != "malla"]
     finales = len(formas)
-    pasos = _indexar_pasos(doc, formas)
+    pasos = _indexar_pasos(doc, formas, 0 if solo_pasos else None)
     if not formas:
         return
-    fd, brep = tempfile.mkstemp(suffix=".brep")
-    os.close(fd)
-    try:
-        intercambio.escribir_brep(geo.compuesto(formas), brep)
-        z.write(brep, "cache/cuerpos.brep")
-    finally:
-        os.remove(brep)
+    if solo_pasos:
+        z.writestr("cache/cuerpos.bin", intercambio.brep_binario(geo.compuesto(formas)))
+    else:
+        fd, brep = tempfile.mkstemp(suffix=".brep")
+        os.close(fd)
+        try:
+            intercambio.escribir_brep(geo.compuesto(formas), brep)
+            z.write(brep, "cache/cuerpos.brep")
+        finally:
+            os.remove(brep)
     if pasos:
         z.writestr("cache/pasos.json", json.dumps({"version": VERSION_CACHE, "motor": "opencascade", "huella": _huella(receta),
                                                    "codigo": _huella_codigo(), "finales": finales, "pasos": pasos}, ensure_ascii=False))
 
 
-def _partes_cache(z):
-    """Las formas de cache/cuerpos.brep, en el orden en que se guardaron (las `finales` primero)."""
+def _partes_cache(z, local=False):
+    """Las formas de cache/cuerpos.brep, en el orden en que se guardaron (las `finales` primero). `local`: la caché local
+    de apertura, que las trae en cache/cuerpos.bin (el binario solo se lee de lo que escribió esta OmniCAD)."""
+    if local and "cache/cuerpos.bin" in z.namelist():
+        return intercambio.partes_de_brep(None, _leer_miembro(z, "cache/cuerpos.bin"))
     fd, brep = tempfile.mkstemp(suffix=".brep")
     try:
         with os.fdopen(fd, "wb") as f:
@@ -206,7 +215,7 @@ def _partes_cache(z):
         os.remove(brep)
 
 
-def _leer_cache(z, receta):
+def _leer_cache(z, receta, local=False):
     """{índice de paso: (datos, formas)} para `Documento.desde_dict`, o None si no hay caché de pasos, es de otra
     receta o versión (huella distinta) o está dañada: entonces se recalcula todo, como en los proyectos viejos."""
     if motor.motor_activo() == "omnikernel":
@@ -220,7 +229,7 @@ def _leer_cache(z, receta):
                 or meta.get("huella") != _huella(receta) or meta.get("codigo") != _huella_codigo()):
             log.info("La caché del proyecto no corresponde a esta receta o versión: se recalcula todo.")
             return teselados or None
-        return _cache_de_partes(meta["pasos"], _partes_cache(z)) | teselados
+        return _cache_de_partes(meta["pasos"], _partes_cache(z, local)) | teselados
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, OSError, zipfile.BadZipFile, zlib.error,
             NotImplementedError, geo.ErrorGeometria, RecursionError) as e:
         log.warning("La caché del proyecto está dañada (%s): se recalcula todo.", e)
@@ -249,7 +258,7 @@ def _leer_cache_local(ruta, receta):
             if os.fstat(archivo.fileno()).st_size <= TOPE_CACHE_LOCAL:
                 with zipfile.ZipFile(archivo) as z:
                     if _cache_local_cabe(z):
-                        return _leer_cache(z, receta)
+                        return _leer_cache(z, receta, local=True)
     except FileNotFoundError:
         pass
     except Exception:  # noqa: BLE001 — la caché local nunca debe impedir abrir el proyecto

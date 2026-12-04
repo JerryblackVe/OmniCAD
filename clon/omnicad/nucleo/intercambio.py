@@ -14,7 +14,8 @@ def _iniciar_opencascade():
     global Interface_Static, Message, Quantity_Color, STEPCAFControl_Reader, STEPControl_AsIs
     global STEPControl_Reader, STEPControl_Writer, Sequence_TDF_Label, TCollection_ExtendedString, TDF_Label
     global TDataStd_Name, TDocStd_Document, TopLoc_Location, TopTools_FormatVersion, TopoDS_Iterator
-    global TopoDS_Shape, XCAFDoc_ColorTool, XCAFDoc_ColorType, XCAFDoc_DocumentTool
+    global TopoDS_Shape, XCAFDoc_ColorTool, XCAFDoc_ColorType, XCAFDoc_DocumentTool, BinTools, BinTools_FormatVersion
+    from OCP.BinTools import BinTools, BinTools_FormatVersion
     from OCP.BRep import BRep_Builder
     from OCP.BRepTools import BRepTools
     from OCP.IFSelect import IFSelect_RetDone
@@ -458,10 +459,25 @@ def leer_brep(ruta):
     return forma
 
 
-def partes_de_brep(ruta):
+def brep_binario(forma):
+    """Forma → bytes del BREP binario de OCC (`BinTools`), sin la malla de pantalla. B-914: se lee en la mitad de tiempo
+    que el de texto; solo para la caché local de apertura, que escribe y lee esta misma OmniCAD."""
+    memoria = io.BytesIO()
+    BinTools.Write_s(forma, memoria, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+    return memoria.getvalue()
+
+
+def partes_de_brep(ruta, binario=None):
     """Las formas de un BREP que guardó un compuesto (`escribir_brep(geo.compuesto(formas), ruta)`), en el mismo
-    orden en que entraron."""
-    compuesto = leer_brep(ruta)       # vivo mientras se recorre: el iterador no retiene la forma que recorre
+    orden en que entraron. `binario`: en lugar de `ruta`, los bytes de `brep_binario`."""
+    if binario is None:
+        compuesto = leer_brep(ruta)       # vivo mientras se recorre: el iterador no retiene la forma que recorre
+    else:
+        compuesto = TopoDS_Shape()
+        try:
+            BinTools.Read_s(compuesto, io.BytesIO(binario))
+        except Exception as e:  # noqa: BLE001 — OCC levanta Standard_Failure con un binario dañado
+            raise ErrorGeometria("No se pudo leer el BREP binario.") from e
     it, partes = TopoDS_Iterator(compuesto), []
     while it.More():
         partes.append(it.Value())

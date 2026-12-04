@@ -400,7 +400,10 @@ def _mover_cuerpo(c, m):
         nueva.vertices = (np.c_[nueva.vertices, np.ones(len(nueva.vertices))] @ m.T)[:, :3]
         c.forma = nueva
     else:
-        c.forma = geo.transformar(c.forma, m)
+        # B-914: como una ocurrencia de Fusion, la misma geometría con otra ubicación (las 15 uniones del Brazo copiaban
+        # 671 cuerpos al reabrir, 0,15 s); una simetría o una escala salen como copia de verdad
+        from ..nucleo import solidos_crear
+        c.forma = solidos_crear.instanciar(c.forma, m)
 
 
 def _mover_componentes(estado, comps, m):
