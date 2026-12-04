@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-963 cerrado.** Cara de desfase en la «@»: sin booleana 3D (`_sin_booleana`; si falla, la de siempre). Windows +0,5 1,40 → 0,48 s; −0,5 1,21 → 0,43 s. `test_b963_*` en `test_b503_arroba.py`. Nuevas B-986 y B-990.
 - **2026-12-04 · B-984 cerrado.** Desfase de superficie de ese perno entero: agudo y redondeado ±0,2 salen (Windows ≤0,37 s); respaldo `ShapeDivideClosed`. `test_b984_desfase_superficie_perno.py`.
 - **2026-12-04 · B-985 cerrado.** Pulsar/tirar del cilindro de un perno con ranura: se parte la cara cerrada, se desfasa y se vuelve a juntar (`_partir_cerradas`); Windows ≤0,11 s. `test_b985_pulsar_cilindro_ranurado.py`.
 - **2026-12-04 · P-253 (Parcial).** «paleta lucia»: 1.ª previa 25,6 → 0,23 s (Windows). Abre a la vez en el trabajador; un calentado ya contestado no frena el siguiente. Sin caché, abrir 27,8 → 30 s. `test_p253_…`. Falta el Aceptar.

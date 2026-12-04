@@ -6,6 +6,7 @@ letras no hay volúmenes de entrada que la revisen (B-107). Ahora decide la bool
 Con la Arial de Windows, al crecer chocan las dos paredes de la «U» del pie de la «a» y OCC recorta el desfase 2D de la
 cadena: la banda sale de las franjas de sus aristas. Una pieza por cada fuente instalada (en la VPS, la Arial se suma
 con OMNICAD_FUENTES)."""
+import numpy as np
 import pytest
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.TopAbs import TopAbs_EDGE
@@ -34,14 +35,27 @@ def pieza(request):
                                                   "operation": "join"})):
             assert api.llamar(s, nombre, args)["ok"], nombre
         forma = next(iter(s.doc.estado_final.cuerpos.values())).forma
-        tapa = min((c for c in geo.caras(forma) if geo.centro_masa(c, True)[2] > 5.9),
-                   key=lambda c: geo.centro_masa(c, True)[0])                       # la de la «@»
-        bordes = sm._unicos(tapa, TopAbs_EDGE)
-        paredes = sorted((c for c in geo.caras(forma) if 3.1 < geo.centro_masa(c, True)[2] < 5.9
-                          and any(sm._contiene(bordes, a) for a in sm._unicos(c, TopAbs_EDGE))),
-                         key=lambda c: geo.centro_masa(c, True)[0])
-        assert len(paredes) > 11
-        yield s, forma, paredes[:11]
+        yield s, forma, _paredes_de_la_arroba(forma)
+
+
+def _paredes_de_la_arroba(forma):
+    """Las 11 paredes de más a la izquierda que tocan la tapa de la «@»."""
+    tapa = min((c for c in geo.caras(forma) if geo.centro_masa(c, True)[2] > 5.9),
+               key=lambda c: geo.centro_masa(c, True)[0])                       # la de la «@»
+    bordes = sm._unicos(tapa, TopAbs_EDGE)
+    paredes = sorted((c for c in geo.caras(forma) if 3.1 < geo.centro_masa(c, True)[2] < 5.9
+                      and any(sm._contiene(bordes, a) for a in sm._unicos(c, TopAbs_EDGE))),
+                     key=lambda c: geo.centro_masa(c, True)[0])
+    assert len(paredes) > 11
+    return paredes[:11]
+
+
+def _mismo_cuerpo(a, b):
+    """B-963: misma caja y mismo volumen total. Sin comparar el área: en la «@» ya desfasada, la booleana deja una aleta
+    de espesor cero (B-986) que suma área sin volumen; ni el cambio de volumen: la integral de dos cuerpos iguales
+    armados distinto difiere hasta ~2e-3 en las extrusiones largas de una B-spline. Restarlos tarda minutos."""
+    return (np.allclose(geo.caja_envolvente(a), geo.caja_envolvente(b), atol=1e-6)
+            and geo.volumen_exacto(a) == pytest.approx(geo.volumen_exacto(b), rel=1e-5))
 
 
 def _valida(forma):
@@ -55,7 +69,9 @@ def test_once_caras_de_la_arroba_con_cadena_tangente(pieza, d, monkeypatch):
     cadena = sm.caras_en_cadena(forma, caras, coplanares=False)
     r = sm.desfasar_caras(forma, caras, d)
     assert _valida(r) and geo.es_valida(r)
-    # el cálculo directo: la banda de la cadena, extruida y sumada o restada con la booleana de siempre
+    # el cálculo directo: la banda de la cadena, extruida y sumada o restada con la booleana de siempre (B-963: sin
+    # el armado sin booleana)
+    monkeypatch.setattr(sm, "_sin_booleana", lambda *a: None)
     prismas = []
     original = geo.booleano
     monkeypatch.setattr(geo, "booleano", lambda f, prisma, op, *a: prismas.append(prisma) or original(f, prisma, op, *a))
@@ -66,8 +82,36 @@ def test_once_caras_de_la_arroba_con_cadena_tangente(pieza, d, monkeypatch):
     for prisma in prismas:
         directo = geo.booleano(directo, prisma, "unir" if d > 0 else "cortar")
     cambio = geo.volumen_exacto(r) - geo.volumen_exacto(forma)
-    assert cambio == pytest.approx(geo.volumen_exacto(directo) - geo.volumen_exacto(forma), rel=1e-4)
+    # B-963: armado sin booleana, la integral exacta erra ~2e-4 en las extrusiones largas de una B-spline
+    assert cambio == pytest.approx(geo.volumen_exacto(directo) - geo.volumen_exacto(forma), rel=1e-3)
+    assert _mismo_cuerpo(r, directo)
     assert (cambio > 0) == (d > 0)          # antes −0,5 daba «OK» con 0 mm³
+
+
+@pytest.mark.parametrize("d", [0.5, -0.5])
+def test_b963_sin_booleana_sobre_un_cuerpo_ya_modificado_da_lo_mismo_que_la_booleana(pieza, d, request, monkeypatch):
+    """B-963 (regla de B-453): la «@» de Arial arma su banda arista por arista y se desfasa sin booleana. Sobre la placa
+    ya modificada por un paso anterior (un agujero) da el mismo cuerpo que la booleana; si falla adentro, vuelve sola
+    a la booleana. Con otras fuentes la banda sale de la cadena entera y decide la booleana de siempre."""
+    if request.node.callspec.params["pieza"] != "Arial":
+        pytest.skip("solo la «@» de Arial arma la banda arista por arista")
+    _s, forma, _caras = pieza
+    modificada = geo.booleano(forma, geo.cilindro(3, 3, base=(40, -40, 0)), "cortar")
+    caras = _paredes_de_la_arroba(modificada)
+    usado = []
+    atajo = sm._sin_booleana
+    monkeypatch.setattr(sm, "_sin_booleana", lambda *a: usado.append(r := atajo(*a)) or r)
+    rapido = sm.desfasar_caras(modificada, caras, d)
+    assert usado and usado[-1] is not None
+    monkeypatch.setattr(sm, "_sin_booleana", lambda *a: None)
+    booleana = sm.desfasar_caras(modificada, caras, d)
+    monkeypatch.setattr(sm, "_sin_booleana", atajo)
+    monkeypatch.setattr(sm, "BRepBuilderAPI_MakeSolid", lambda *a: 1 / 0)       # una falla adentro del atajo
+    cae = sm.desfasar_caras(modificada, caras, d)
+    for r in (rapido, booleana, cae):
+        assert _valida(r)
+    assert _mismo_cuerpo(rapido, booleana)
+    assert geo.volumen_exacto(cae) == pytest.approx(geo.volumen_exacto(booleana), rel=1e-9)
 
 
 def test_aparte_da_lo_mismo_que_en_la_ventana(pieza):

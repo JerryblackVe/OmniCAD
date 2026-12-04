@@ -325,7 +325,10 @@ def _analisis(forma, tol_ang):
 
 
 def _tipos_arista(analisis, arista):
-    return {iv.Type() for iv in analisis.Type(arista)}
+    intervalos = analisis.Type(arista)
+    if intervalos.Size() == 1:      # B-963: recorrer la lista de OCP cuesta 0,5 ms por arista; casi siempre trae uno
+        return {intervalos.First().Type()}
+    return {iv.Type() for iv in intervalos}
 
 
 # ---------------------------------------------------------------- selección (cadenas tangentes)
@@ -2451,6 +2454,169 @@ def _cilindro_directo(forma, caras, dist):
         return None
 
 
+def _sin_booleana(forma, paredes, region, eje, z0, z1, dist, mapa):
+    """B-963: el resultado de la extrusión de `region` (banda en el plano z0, normal `eje`) sumada (dist > 0) o restada
+    entre las tapas z0 y z1, armado sin la booleana 3D: la tapa de arriba y la base cambian en 2D, las paredes que
+    cambian se rehacen extruyendo las aristas nuevas de la tapa, y todo se cose. En la «@» la booleana 3D tardaba
+    0,63 s fija (el prisma contra sus paredes B-spline). None si algo no cierra (aristas libres, más de una cáscara,
+    las áreas de arriba y abajo no cambian igual, BRepCheck): decide la booleana (regla de B-453). `mapa`: arista → caras
+    del cuerpo."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.TopAbs import TopAbs_REVERSED, TopAbs_WIRE
+    try:
+        if len(_unicos(forma, TopAbs_SHELL)) != 1:
+            return None
+        h = z1 - z0
+
+        def a_la_altura(cara, z):      # el sentido de su normal sobre el eje si es plana y perpendicular, a esa altura
+            sup = BRepAdaptor_Surface(TopoDS.Face(cara))     # sin centroide (_plano_de_cara): 667 caras en la «@»
+            if sup.GetType() != GeomAbs_Plane:
+                return 0
+            plano = sup.Plane()
+            n = _np(plano.Axis().Direction()) * (-1 if cara.Orientation() == TopAbs_REVERSED else 1)
+            if np.linalg.norm(np.cross(n, eje)) > 1e-9 or abs(float(_np(plano.Location()) @ eje) - z) > 1e-6:
+                return 0
+            return 1 if float(n @ eje) > 0 else -1
+
+        def plana(a, b, sentidos, afuera, z):
+            # la cara cuya normal mira fuera de la franja (`afuera`) es una tapa del material: crece si se suma
+            if len(set(sentidos)) != 1:
+                return []
+            op = BRepAlgoAPI_Fuse() if (sentidos[0] == afuera) == (dist > 0) else BRepAlgoAPI_Cut()
+            op.SetArguments(_lista_occ(a))
+            # la banda con la normal de la cara: con la contraria, UnifySameDomain no las junta
+            op.SetTools(_lista_occ([c if a_la_altura(c, z) == sentidos[0] else TopoDS.Face(c.Reversed()) for c in b]))
+            op.SetFuzzyValue(1e-5)
+            op.SetRunParallel(geo.PARALELO)       # la «@»: 0,1 → 0,06 s cada una
+            op.Build()
+            if not op.IsDone():
+                return []
+            # sin unir aristas: las que no cambian siguen siendo las del cuerpo, con sus paredes
+            unir = ShapeUpgrade_UnifySameDomain(op.Shape(), False, True, False)
+            unir.Build()
+            return geo.caras(unir.Shape())
+
+        tapas, arriba = [], []
+        for pared in paredes:
+            for arista in _unicos(pared, TopAbs_EDGE):
+                for vecina in _padres(mapa, arista):
+                    if not _contiene(tapas, vecina) and (sentido := a_la_altura(vecina, z1)):
+                        tapas.append(TopoDS.Face(vecina))
+                        arriba.append(sentido)
+        # la cara de arriba de un prisma: una copia trasladada no se une con la tapa (UnifySameDomain no la ve plana igual)
+        arriba_banda = geo.caras(BRepPrimAPI_MakePrism(region, gp_Vec(*map(float, eje * h))).LastShape())
+        tapas_n = plana(tapas, arriba_banda, arriba, 1, z1)
+        viejas = [a for t in tapas for a in _unicos(t, TopAbs_EDGE)]
+        siguen = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()      # la «@»: recorrer las listas tardaba 22 ms
+        for arista in viejas:
+            siguen.Add(arista)
+        nuevas = [a for t in tapas_n for a in _unicos(t, TopAbs_EDGE) if not siguen.Contains(a)]
+        siguen.Clear()
+        for t in tapas_n:
+            for arista in _unicos(t, TopAbs_EDGE):
+                siguen.Add(arista)
+        # se van las paredes de las aristas de la tapa que cambiaron; abajo cambian las bases donde se apoyaban
+        quitar, bases, abajo = list(tapas), [], []
+        for arista in viejas:
+            if not siguen.Contains(arista):
+                quitar += [TopoDS.Face(p) for p in _padres(mapa, arista) if not _contiene(quitar, p)]
+        for pared in quitar[len(tapas):]:
+            for arista in _unicos(pared, TopAbs_EDGE):
+                for vecina in _padres(mapa, arista):
+                    if not _contiene(bases, vecina) and (sentido := a_la_altura(vecina, z0)):
+                        bases.append(TopoDS.Face(vecina))
+                        abajo.append(sentido)
+        if not tapas_n or not bases or not all(_contiene(quitar, p) for p in paredes):
+            return None
+        bajar = gp_Vec(*map(float, -eje * h))
+
+        def caja(lazo):         # las dos esquinas: en la «@» el borde y sus agujeros tienen casi el mismo centro
+            c = Bnd_Box()
+            BRepBndLib.Add_s(lazo, c)
+            return np.array(c.CornerMin().Coord() + c.CornerMax().Coord())
+
+        def cara_en(base, lazos):      # la superficie de la base: los lazos que quedan traen sus curvas sobre ella
+            hacer = BRepBuilderAPI_MakeFace(BRep_Tool.Surface_s(base), TopoDS.Wire(lazos[0]), True)
+            for lazo in lazos[1:]:
+                hacer.Add(TopoDS.Wire(lazo))
+            arreglo = ShapeFix_Face(hacer.Face())      # el sentido de cada lazo, según sea borde o agujero
+            arreglo.Perform()
+            return TopoDS.Face(arreglo.Face().Oriented(base.Orientation()))
+
+        def bases_nuevas():
+            """La base sin la booleana 2D (la «@»: 75–100 ms): cada lazo que tocaba una pared quitada se cambia por el
+            lazo de la tapa nueva con aristas nuevas más parecido, bajado a z0. Uno nuevo entero que sobra es, si borde
+            de su tapa, un agujero más de la base (la «@» achicada se parte en 5) y, si agujero, una isla (la «@»
+            engordada toca la cola: dos caras más abajo). Un par mal elegido lo frena la comparación de áreas de abajo,
+            y [] deja decidir a la booleana."""
+            if len(set(abajo)) != 1:
+                return []
+            de_ahora = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+            for arista in nuevas:
+                de_ahora.Add(arista)
+            libres = []          # (lazo bajado, su caja, nuevo entero, borde de su tapa)
+            for t in tapas_n:
+                borde = BRepTools.OuterWire_s(t)
+                for lazo in _unicos(t, TopAbs_WIRE):
+                    son = [de_ahora.Contains(a) for a in _unicos(lazo, TopAbs_EDGE)]
+                    if any(son):
+                        bajado = BRepPrimAPI_MakePrism(lazo, bajar).LastShape().Reversed()
+                        libres.append((bajado, caja(bajado), all(son), lazo.IsSame(borde)))
+            idas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+            for pared in quitar[len(tapas):]:
+                for arista in _unicos(pared, TopAbs_EDGE):
+                    idas.Add(arista)
+            todos = []
+            for base in bases:
+                exterior, lazos = BRepTools.OuterWire_s(base), []
+                for lazo in _unicos(base, TopAbs_WIRE):
+                    if any(idas.Contains(a) for a in _unicos(lazo, TopAbs_EDGE)):
+                        if not libres:
+                            return []
+                        c = caja(lazo)
+                        lazo_n = libres.pop(min(range(len(libres)), key=lambda i: float(np.linalg.norm(libres[i][1] - c))))[0]
+                    else:
+                        lazo_n = lazo
+                    lazos.insert(0, lazo_n) if lazo.IsSame(exterior) else lazos.append(lazo_n)
+                todos.append(lazos)
+            if not all(entero for _l, _c, entero, _b in libres) or (len(bases) > 1 and any(b for *_x, b in libres)):
+                return []
+            todos[0] += [lazo for lazo, _c, _e, borde in libres if borde]
+            # sin BRepCheck por cara (35 ms): los lazos que se cruzan (la banda pisa otra letra) los ve el del sólido
+            return ([cara_en(base, lazos) for base, lazos in zip(bases, todos, strict=True)]
+                    + [cara_en(bases[0], [lazo]) for lazo, _c, _e, borde in libres if not borde])
+
+        bases_n = bases_nuevas()
+        nuevas_paredes = [c for a in nuevas for c in geo.caras(BRepPrimAPI_MakePrism(a, bajar).Shape())]
+        # arriba y abajo cambia la misma área (la banda menos lo que pisa el cuerpo), o algo quedó en el medio (una letra
+        # vecina que la banda toca: las paredes nuevas la cruzarían sin que el cosido ni BRepCheck lo vean); la «@», ≤ 1,4e-4
+        cambio_t = abs(sum(map(geo.area, tapas_n)) - sum(map(geo.area, tapas)))
+        cambio_b = abs(sum(map(geo.area, bases_n)) - sum(map(geo.area, bases)))
+        if not bases_n or cambio_t < TOL or abs(cambio_t - cambio_b) > 1e-3 * cambio_t:
+            return None
+        coser = BRepBuilderAPI_Sewing(TOL)
+        quedan = [c for c in geo.caras(forma) if not _contiene(quitar, c) and not _contiene(bases, c)]
+        for cara in quedan:
+            coser.Add(cara)
+        for cara in tapas_n + bases_n + nuevas_paredes:
+            coser.Add(cara)
+        coser.Perform()
+        cascaras = _unicos(coser.SewedShape(), TopAbs_SHELL)
+        if coser.NbFreeEdges() or coser.NbMultipleEdges() or len(cascaras) != 1:
+            return None
+        solido = BRepBuilderAPI_MakeSolid(TopoDS.Shell(cascaras[0])).Solid()
+        # una cara que ya era del cuerpo conserva su sentido: el sólido mira afuera sin OrientClosedSolid (20 ms)
+        cosida = coser.Modified(quedan[0])
+        if next(c for c in geo.caras(solido) if c.IsSame(cosida)).Orientation() != quedan[0].Orientation():
+            BRepLib.OrientClosedSolid_s(solido)
+        resultado = _unificar(solido)
+        return resultado if geo.es_valida(resultado) else None
+    except Exception:  # noqa: BLE001 — un atajo: la booleana decide
+        return None
+
+
 def _desfase_por_contorno(forma, caras, dist):
     """B-503: caras laterales de una extrusión entre dos planos (letras o un logo en relieve, un bolsillo): el contorno
     de cada lazo se desfasa en 2D, y la banda que cambia se extruye entre las mismas tapas y se suma o se resta. Como
@@ -2476,14 +2642,21 @@ def _desfase_por_contorno(forma, caras, dist):
         tipos = [BRepAdaptor_Surface(c).GetType() for c in geo.caras(forma)]
         abierta_ya_nurbs = (GeomAbs_BSplineSurface in tipos
                             and all(t in (GeomAbs_Plane, GeomAbs_BSplineSurface) for t in tipos))
+        planos = []         # (cara, plano): la tapa y la base son vecinas de cada pared (la «@»: 153 → 5 planos)
         for grupo in grupos:
             vecinas, normales = [], []
             for cara in grupo:
-                normales.append(np.asarray(_punto_normal(cara)[1], float))
+                # B-963: la normal en el centro de sus parámetros (sin centroide: 0,02 s en la «@»); solo se compara la dirección
+                u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+                n = _normal_en(cara, (u0 + u1) / 2, (v0 + v1) / 2)[1]
+                normales.append(np.asarray(n if n.any() else _punto_normal(cara)[1], float))
                 for arista in _unicos(cara, TopAbs_EDGE):
                     for vecina in geo.lista_occ(mapa.FindFromKey(arista)):
                         if not _contiene(grupo, vecina):
-                            plano = _plano_de_cara(TopoDS.Face(vecina))
+                            plano = next((p for c, p in planos if c.IsSame(vecina)), False)
+                            if plano is False:
+                                plano = _plano_de_cara(TopoDS.Face(vecina))
+                                planos.append((vecina, plano))
                             if plano is not None:
                                 vecinas.append((plano, arista))
             # Las tapas son perpendiculares a TODAS las paredes elegidas; una pared fija en la punta de una
@@ -2565,6 +2738,12 @@ def _desfase_por_contorno(forma, caras, dist):
         pegar = not abierta_ya_nurbs and not de_aristas
         prismas = []
         for (z0, z1), caras_banda in bandas.items():
+            # sin unir la banda antes: la tapa y la base se suman o restan con sus partes (la «@»: 0,06–0,11 s menos).
+            # Solo con la banda arista por arista: las paredes de la cadena entera o de un lazo salen de la booleana
+            # pegada como NURBS, y el desfase siguiente las reconoce así (B-857; extruidas, la caja perdía su esquina viva)
+            if len(bandas) == 1 and de_aristas and (rapido := _sin_booleana(forma, caras, geo.compuesto(caras_banda),
+                                                                            eje, z0, z1, dist, mapa)) is not None:
+                return _validar(rapido, "Desfase de caras")
             region = vectores.booleana_caras(caras_banda, [], "union")
             # las caras de la región no se pisan: un solo prisma (geo.extruir las une y su control de volumen
             # rechazaba la letra por 0,02 mm³)
