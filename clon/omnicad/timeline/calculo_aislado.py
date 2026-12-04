@@ -372,10 +372,11 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False, mallas_
         datos["mallas"] = hechas | {cid: m for cid, f in faltan.items() if (m := _malla_lista(f)) is not None}
         datos["mallas"].update(_mallas_repartidas({cid: f for cid, f in faltan.items() if cid not in datos["mallas"]},
                                                   mallar))
-        resto = {cid: f for cid, f in faltan.items() if cid not in datos["mallas"]}
+        # B-979: una malla vacía de la vía rápida (ayudante o caché) dejaba el cuerpo invisible: la hace el trabajador
+        resto = {cid: f for cid, f in formas.items() if not len(datos["mallas"].get(cid, ((),))[0])}
         _mallar_juntos(resto.values(), *mallar)
         datos["mallas"].update((cid, _malla(f, *mallar)) for cid, f in resto.items())
-        if mallas_en is not None and faltan:
+        if mallas_en is not None and (faltan or resto):
             _mallas_por_guardar = mallas_en, datos["mallas"], dict(doc.estado_final.cuerpos)
     try:
         calculo = _codificar(datos, estados[:iguales], perfiles_diferidos=perfiles_diferidos)

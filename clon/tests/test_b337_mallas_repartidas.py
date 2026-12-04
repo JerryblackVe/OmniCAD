@@ -202,3 +202,36 @@ def test_si_un_ayudante_muere_al_partir_va_el_lector_completo(ensamble):
     datos = intercambio.leer_step_estructura_texto(ensamble)
     assert len(datos["cuerpos"]) == 3 and all(len(geo.caras(c["forma"])) > 1 for c in datos["cuerpos"])
     assert not calculo_aislado.mallas_listas and not calculo_aislado._ayudantes and not carpeta.exists()
+
+
+@pytest.mark.parametrize("via", ["step_repartido", "ayudantes", "cache"])
+def test_b979_una_malla_vacia_de_la_via_rapida_la_hace_el_trabajador(monkeypatch, tmp_path, via):
+    """B-979: en Windows, 7 de 379 cuerpos de la impresora llegaron del ayudante con la malla vacía y quedaban invisibles.
+    Una malla vacía no cuenta como hecha: el trabajador malla ese cuerpo (los demás conservan la del ayudante). La
+    caché de B-914 pudo guardar una vacía de una apertura anterior: tampoco cuenta."""
+    from omnicad.io_archivos import proyecto
+    from omnicad.timeline.calculo_aislado import _empaquetar, _leer_calculo
+    s = api.Sesion()
+    assert api.llamar(s, "create_box", {"length": 20, "width": 20, "height": 20})["ok"]
+    assert api.llamar(s, "fillet", {"edges": "|Z", "radius": 3})["ok"]          # ya modificado por un paso anterior
+    assert api.llamar(s, "create_cylinder", {"radius": 5, "height": 30, "x": 50})["ok"]
+    cuerpos = s.doc.estado_final.cuerpos
+    vacia = (np.zeros((0, 3), np.float32), np.zeros((0, 3), np.float32), np.zeros((0, 3), np.float32))
+    marca = tuple(np.ones((3, 3), np.float32) for _ in range(3))                  # la «del ayudante», intacta
+    caja, cilindro = list(cuerpos)
+    if via == "step_repartido":
+        monkeypatch.setitem(calculo_aislado.mallas_listas, hash(cuerpos[caja].forma), [(cuerpos[caja].forma, vacia)])
+        monkeypatch.setitem(calculo_aislado.mallas_listas, hash(cuerpos[cilindro].forma),
+                            [(cuerpos[cilindro].forma, marca)])
+    elif via == "ayudantes":
+        monkeypatch.setattr(calculo_aislado, "_mallas_repartidas", lambda formas, mallar: {caja: vacia, cilindro: marca})
+    else:
+        monkeypatch.setattr(proyecto, "leer_mallas_local", lambda ruta, formas: {caja: vacia, cilindro: marca})
+        monkeypatch.setattr(calculo_aislado, "_mallas_por_guardar", None)
+    en = tmp_path / "mallas" if via == "cache" else None
+    mallas = _leer_calculo(_empaquetar(s.doc, mallar=MALLAR, mallas_en=en))["estados"][s.doc.marcador - 1]._mallas_hijo
+    _iguales(mallas[caja], calculo_aislado._malla(cuerpos[caja].forma, *MALLAR))
+    assert len(mallas[caja][0]) > 0
+    _iguales(mallas[cilindro], marca)
+    if via == "cache":                                                            # y se guarda la buena
+        assert len(calculo_aislado._mallas_por_guardar[1][caja][0]) > 0
