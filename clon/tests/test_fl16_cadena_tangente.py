@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """FL-16: la cadena tangente de muchas caras (las 164 paredes de «@tienda») o aristas hace un solo análisis del cuerpo
-(antes uno por cara: 7 s) y da lo mismo que pedirla cara por cara."""
+(antes uno por cara: 7 s; B-973: antes, uno de las caras y sus vecinas) y da lo mismo que pedirla cara por cara."""
 from omnicad import api
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import solidos_modificar as sm
@@ -37,7 +37,7 @@ def test_texto_un_solo_analisis_y_la_misma_cadena(monkeypatch):
         llamadas = _contar(monkeypatch, "_analisis")
         cadena = sm.caras_en_cadena(forma, paredes, coplanares=coplanares)
         monkeypatch.undo()
-        assert len(llamadas) == 1
+        assert len(llamadas) <= 2         # B-973: uno de las caras y sus vecinas y, si la cadena sale, uno del cuerpo
         assert len(cadena) == len(esperado) and all(sm._contiene(cadena, c) for c in esperado)
 
 

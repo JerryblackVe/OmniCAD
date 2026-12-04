@@ -368,6 +368,8 @@ def caras_tangentes(forma, cara, tol_ang=1.0, *, coplanares=True):
 
 def _vecina_coplanar_suelta(forma, caras):
     """True si una cara plana de `caras` sigue, en el mismo plano, en una vecina que no está en `caras`."""
+    if all(_plano_de_cara(f) is None for f in caras):     # B-973: sin planas, el análisis del cuerpo (0,4 s) sobra
+        return False
     analisis = _analisis(forma, 1.0)
     arista_caras = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
     return any(_plano_de_cara(otra) is not None and not _contiene(caras, otra)
@@ -377,9 +379,19 @@ def _vecina_coplanar_suelta(forma, caras):
 
 def caras_en_cadena(forma, caras, tol_ang=1.0, *, coplanares=True):
     """Las `caras` y las tangentes a ellas, sin repetir (Tangent Chain / Chain Selection de una lista de caras).
-    FL-16: un solo análisis del cuerpo para toda la lista (uno por cara tardaba 7 s con las 164 paredes de un texto)."""
-    analisis = _analisis(forma, tol_ang)
+    FL-16: un solo análisis del cuerpo para toda la lista (uno por cara tardaba 7 s con las 164 paredes de un texto).
+    B-973: primero se analizan solo las caras y sus vecinas (el tipo de una arista depende de sus dos caras): sin tangentes
+    hacia afuera de la lista la cadena es la lista, sin el análisis del cuerpo entero (0,4 s en una placa de 1000 caras)."""
     arista_caras = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    entorno = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    for cara in caras:
+        entorno.Add(cara)
+        for arista in _unicos(cara, TopAbs_EDGE):
+            for vecina in _padres(arista_caras, arista):
+                entorno.Add(vecina)
+    analisis = _analisis(geo.compuesto([entorno.FindKey(i) for i in range(1, entorno.Size() + 1)]), tol_ang)
+    if any(not _contiene(caras, otra) for cara in caras for otra in _vecinas_tangentes(analisis, arista_caras, cara)):
+        analisis = _analisis(forma, tol_ang)
     vistas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
     cadena = []
     for cara in caras:
@@ -1918,10 +1930,9 @@ def _es_filete(cara, n=400):
     (alrededor de la binormal media), así una onda, que dobla para un lado y para el otro, no suma vueltas."""
     from OCP.GeomAbs import GeomAbs_SurfaceOfExtrusion
     from . import referencias as refs
-    if not refs.cara_libre(cara):
-        return False
     sup = BRepAdaptor_Surface(cara)
-    if sup.GetType() == GeomAbs_SurfaceOfExtrusion:     # B-963: una extrusión recta no es helicoidal (letras: 0,25 s)
+    # B-963/B-973: una extrusión recta (letras, logos) no es una hélice; muestrearla costaba 1,4 s
+    if not refs.cara_libre(cara) or sup.GetType() == GeomAbs_SurfaceOfExtrusion:
         return False
     u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
     vueltas = 0.0
@@ -2273,15 +2284,16 @@ def _desfase_del_lazo(lazo, d, esquinas):
     """B-844: caras del desfase 2D de `lazo` (d > 0 = encierra más área). OpenCascade suma dos veces la posición de las
     aristas de un cuerpo (el contorno queda a otra altura) y desfasa al revés una cara que mira hacia -eje (un anillo
     extruido hacia abajo daba un cilindro flaco en el centro): se vuelve al plano del lazo y, si el área cambia al
-    revés, se repite con el alambre dado vuelta. Sin salida buena, el resultado de la primera vuelta."""
+    revés, se repite con el alambre dado vuelta y, si sigue al revés (B-973: un círculo de una sola arista, el agujero
+    de un Cortar, no cambia al darlo vuelta), con la distancia opuesta. Sin salida buena, el de la primera vuelta."""
     from OCP.TopAbs import TopAbs_WIRE
     from . import vectores
     pos = BRepAdaptor_Surface(lazo).Plane().Position()
     origen, normal = np.array(pos.Location().Coord()), np.array(pos.Direction().Coord())
     area0 = geo.area(lazo)
 
-    def desfasar(cara):
-        caras = [c for s in vectores.desfase_caras([cara], d, esquinas)
+    def desfasar(cara, dist=d):
+        caras = [c for s in vectores.desfase_caras([cara], dist, esquinas)
                  for c in (geo.caras(s) or [BRepBuilderAPI_MakeFace(TopoDS.Wire(w), True).Face()
                                             for w in _unicos(s, TopAbs_WIRE)])]
         for i, c in enumerate(caras):
@@ -2300,7 +2312,117 @@ def _desfase_del_lazo(lazo, d, esquinas):
     alambre = TopoDS.Wire(_unicos(lazo, TopAbs_WIRE)[0].Reversed())
     segunda = desfasar(BRepBuilderAPI_MakeFace(alambre, True).Face())
     area = sum(geo.area(c) for c in segunda)
-    return segunda if (area > area0) == (d > 0) else primera
+    if (area > area0) == (d > 0):
+        return segunda
+    tercera = desfasar(lazo, -d)
+    area = sum(geo.area(c) for c in tercera)
+    return tercera if (area > area0) == (d > 0) else primera
+
+
+def _cilindro_directo(forma, caras, dist):
+    """B-973: un agujero o un perno (una cara cilíndrica entera, con su costura, entre dos tapas planas perpendiculares
+    al eje) se desfasa cambiando su radio: la misma topología con otra geometría, como Fusion (~20 ms). En una placa de
+    1000 caras la booleana del contorno tardaba 1–2 s y el offset 3D, 14 s sin salir. None si no es eso, si otra forma
+    del cuerpo queda en la franja que barre la pared o si algo falla: sigue el camino de siempre (regla de B-453)."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+    from OCP.BRepTools import BRepTools_ReShape
+    from OCP.GeomAbs import GeomAbs_Circle
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.gp import gp_Ax2
+    try:
+        if len(caras) != 1 or BRepAdaptor_Surface(caras[0]).GetType() != GeomAbs_Cylinder:
+            return None
+        cara = caras[0]
+        aristas = [TopoDS.Edge(e) for e in _unicos(cara, TopAbs_EDGE)]
+        costuras = [e for e in aristas if BRep_Tool.IsClosed_s(e, cara)]
+        circulos = [e for e in aristas if not BRep_Tool.IsClosed_s(e, cara)]
+        if len(costuras) != 1 or len(circulos) != 2 or not cara.Location().IsIdentity():
+            return None
+        cil = BRepAdaptor_Surface(cara).Cylinder()
+        o, z, r = _np(cil.Location()), _np(cil.Axis().Direction()), cil.Radius()
+
+        def radial(q):
+            return (q - o) - z * float((q - o) @ z)
+
+        p, n = _punto_normal(cara)
+        r2 = r + dist if float(radial(np.asarray(p, float)) @ np.asarray(n, float)) > 0 else r - dist
+        if r2 <= 1e-6:               # un agujero que se tapa: el camino de siempre (B-856)
+            return None
+        mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+        tapas, alturas = [], []
+        for e in circulos:
+            curva = BRepAdaptor_Curve(e)
+            if curva.GetType() != GeomAbs_Circle or not e.Location().IsIdentity():
+                return None
+            circ = curva.Circle()
+            if (abs(circ.Radius() - r) > 1e-7 or np.linalg.norm(np.cross(_np(circ.Axis().Direction()), z)) > 1e-9
+                    or np.linalg.norm(radial(_np(circ.Location()))) > 1e-7):
+                return None
+            otras = [TopoDS.Face(f) for f in _padres(mapa, e) if not f.IsSame(cara)]
+            plano = _plano_de_cara(otras[0]) if len(otras) == 1 else None
+            if plano is None or np.linalg.norm(np.cross(np.asarray(plano.normal, float), z)) > 1e-9:
+                return None
+            tapas.append(otras[0])
+            alturas.append(float((_np(circ.Location()) - o) @ z))
+        # Nada más del cuerpo puede tocar el tubo que barre la pared (cajas primero: casi siempre no queda ninguna)
+        h0, h1 = min(alturas), max(alturas)
+        tubo = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(*map(float, o + z * h0)), gp_Dir(*map(float, z))),
+                                        max(r, r2), h1 - h0).Shape()
+        caja = Bnd_Box()
+        BRepBndLib.Add_s(tubo, caja)
+        caja.Enlarge(TOL)
+        propias = [cara] + tapas
+        cerca = [x for x in geo.caras(forma) if not _contiene(propias, x)]
+        cerca += [x for t in tapas for x in _unicos(t, TopAbs_EDGE) if not _contiene(aristas, x)]
+        for x in cerca:
+            b = Bnd_Box()
+            BRepBndLib.Add_s(x, b, True)
+            if not caja.IsOut(b) and BRepExtrema_DistShapeShape(tubo, x).Value() <= TOL:
+                return None
+        # La copia trae geometría propia: cambiarla no toca la forma del paso anterior
+        copia = BRepBuilderAPI_Copy(cara, True, False)
+        nueva = TopoDS.Face(copia.Shape())
+        sup = BRep_Tool.Surface_s(nueva, TopLoc_Location())
+        while hasattr(sup, "BasisSurface"):
+            sup = sup.BasisSurface()
+        sup.SetRadius(r2)
+        cambio = BRepTools_ReShape()
+        cambio.Replace(cara, nueva)
+        for e in aristas:
+            en = TopoDS.Edge(copia.ModifiedShape(e))
+            curva = BRep_Tool.Curve_s(en, TopLoc_Location(), 0.0, 0.0)
+            while hasattr(curva, "BasisCurve"):
+                curva = curva.BasisCurve()
+            if _contiene(circulos, e):
+                curva.SetRadius(r2)
+            else:                    # la costura: corrida hacia afuera (o adentro) lo que cambia el radio
+                q = _np(curva.Value(curva.FirstParameter()))
+                curva.Translate(gp_Vec(*map(float, radial(q) / np.linalg.norm(radial(q)) * (r2 - r))))
+            cambio.Replace(e, en.Oriented(e.Orientation()))
+        constructor = BRep_Builder()
+        for v in _unicos(cara, TopAbs_VERTEX):
+            vn = TopoDS.Vertex(copia.ModifiedShape(v))
+            q = _np(BRep_Tool.Pnt_s(vn))
+            constructor.UpdateVertex(vn, gp_Pnt(*map(float, q + radial(q) / np.linalg.norm(radial(q)) * (r2 - r))),
+                                     BRep_Tool.Tolerance_s(vn))
+            cambio.Replace(v, vn.Oriented(v.Orientation()))
+        resultado = cambio.Apply(forma)
+        # Se revisa lo que cambió (la pared y sus tapas); el resto es el cuerpo de entrada (REN-15)
+        mapa = _ancestros(resultado, TopAbs_EDGE, TopAbs_FACE)
+        tocadas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+        for e in _unicos(nueva, TopAbs_EDGE):
+            for f in _padres(mapa, e):
+                tocadas.Add(f)
+        if tocadas.Size() != 3 or not all(BRepCheck_Analyzer(tocadas.FindKey(i), True).IsValid() for i in (1, 2, 3)):
+            return None
+        geo._recordar_valida(resultado, (forma,))
+        return resultado
+    except Exception:  # noqa: BLE001 — un atajo: el camino de siempre decide
+        return None
 
 
 def _desfase_por_contorno(forma, caras, dist):
@@ -2469,10 +2591,11 @@ def exigir_distancia_desfase(forma, caras, distancia):
     # Una selección parcial puede atravesar su franja y dejar material en la vecina: lo decide el resultado.
     if _vecina_coplanar_suelta(forma, caras):
         return
-    caja = geo.caja_envolvente(forma)
+    caja = None
     for cara in caras:
         plano = _plano_de_cara(cara)
         if plano is not None:
+            caja = geo.caja_envolvente(forma) if caja is None else caja     # B-973: solo con planas (0,13 s en 1000 caras)
             # La caja da un límite conservador: una cara oblicua puede agotarse antes, nunca después.
             fondo = np.where(plano.normal >= 0, caja[0], caja[1])
             limite = float((plano.origen - fondo) @ plano.normal)
@@ -2503,6 +2626,8 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
     con_filete = bool(filetes)
     if con_filete and any(_plano_de_cara(c) is None for c in todas):
         raise geo.ErrorGeometria("Una rosca no se desfasa: editala › Holgura.")
+    if not con_filete and (rapido := _cilindro_directo(forma, todas, dist)) is not None:
+        return rapido
     if not con_filete and (rapido := _desfase_por_contorno(forma, todas, dist)) is not None:
         return rapido
     resultado, dada_vuelta = None, False

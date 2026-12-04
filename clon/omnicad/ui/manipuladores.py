@@ -1930,7 +1930,9 @@ class GestorManipuladores(QObject):
                 if caja.text() != texto:
                     caja.setText(texto)
                     caja.setCursorPosition(0)
-                estilo = qss_caja() + (QSS_CAJA_ROJA if clave in getattr(self.panel, "invalidos", ()) else "")   # B-375
+                roja = clave in getattr(self.panel, "invalidos", ()) and not any(      # B-375
+                    c.clave == clave and self.panel._a_medio_teclear(c) for c in getattr(self.panel, "campos", ()))  # B-973
+                estilo = qss_caja() + (QSS_CAJA_ROJA if roja else "")
                 if caja.styleSheet() != estilo:        # setStyleSheet repule el widget: caro en cada movimiento
                     caja.setStyleSheet(estilo)
                     caja.setFixedWidth(round(112 * estilo_asas.tamano("cajas")))

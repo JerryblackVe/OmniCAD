@@ -52,6 +52,8 @@ TIPOS_LIVIANOS = ("plano", "eje", "punto")
 PREVIA_APARTE = os.environ.get("OMNICAD_PREVIA_EN_VENTANA") != "1"
 # Comandos cuya sección «Más opciones» quedó abierta (se recuerda mientras dure la sesión: no hace falta reabrirla cada vez).
 _SECCIONES_ABIERTAS = set()
+# B-973: «-», «+», «.» o «-.» solos son un número a medio escribir, no un error de sintaxis (en el campo con el foco)
+_A_MEDIO_TECLEAR = re.compile(r"\s*[-+]?\.?\s*")
 
 
 def _firma_previa(op):
@@ -1582,6 +1584,10 @@ class PanelComando(QFrame):
             if numerico and self._visible(c):
                 w = self.widgets[c.clave]
                 tipo = c.tipo if isinstance(c, Expresion) else ESCALAR
+                if self._a_medio_teclear(c):
+                    w.setStyleSheet("")
+                    self.invalidos.add(c.clave)      # sin rojo ni mensaje, pero Aceptar sigue apagado
+                    continue
                 try:
                     val = acotar(self.ctx.evaluar(w.text(), tipo), tipo)
                     if c.validar is not None:
@@ -1965,7 +1971,14 @@ class PanelComando(QFrame):
     def _poner_intervalo_previa(self, ms):
         self._t_previa.setInterval(0 if ms < PREVIA_CUADRO_MS else int(min(ms, PREVIA_ESPERA_MAX_MS)))     # `ms` puede ser inf
 
+    def _a_medio_teclear(self, c):
+        w = dict.get(self.widgets, c.clave)      # sin armar la fila de un campo oculto (B-545)
+        return (isinstance(c, Expresion) and isinstance(w, QLineEdit) and w.hasFocus() and bool(w.text().strip())
+                and _A_MEDIO_TECLEAR.fullmatch(w.text()) is not None)
+
     def _calcular_previa_ahora(self, en_ventana=False):
+        if any(self._a_medio_teclear(c) and self._visible(c) for c in self.campos):
+            return False             # B-973: quedan la previa y el mensaje de antes hasta que llegue el número
         if self._seleccion_invalida is not None:
             self._seleccion_invalida.setStyleSheet("")
             self._seleccion_invalida = None
