@@ -326,7 +326,7 @@ def test_codex_de_la_store_fuera_del_path(monkeypatch, tmp_path):
         llamadas.append(argv)
         return agente_local.subprocess.CompletedProcess(argv, 0, (str(exe.parents[2]) + "\r\n").encode(), b"")
 
-    monkeypatch.setattr(agente_local.shutil, "which", lambda nombre: None)
+    monkeypatch.setattr(agente_local.shutil, "which", lambda *a, **k: None)
     monkeypatch.setattr(agente_local.os, "name", "nt")
     monkeypatch.setattr(agente_local.subprocess, "run", run)
     agente_local.codex_de_la_store.cache_clear()
@@ -385,7 +385,7 @@ def test_matar_usa_taskkill_con_el_arbol_en_windows(monkeypatch):
 
 
 def test_ejecutable_ausente_mensaje_claro(monkeypatch):
-    monkeypatch.setattr(agente_local.shutil, "which", lambda nombre: None)
+    monkeypatch.setattr(agente_local.shutil, "which", lambda *a, **k: None)
     with pytest.raises(ErrorProveedor, match="Claude Code no está instalado"):
         config.crear_proveedor({"proveedor": "claude_code"})
     with pytest.raises(ErrorProveedor, match="en «D:/no/existe.exe»"):
@@ -393,7 +393,7 @@ def test_ejecutable_ausente_mensaje_claro(monkeypatch):
 
 
 def test_crear_proveedor_arma_el_agente_con_ruta_modelo_y_variante(monkeypatch):
-    monkeypatch.setattr(agente_local.shutil, "which", lambda nombre: nombre if nombre.endswith(".exe") else None)
+    monkeypatch.setattr(agente_local.shutil, "which", lambda nombre, **k: nombre if nombre.endswith(".exe") else None)
     a = config.crear_proveedor({"proveedor": "opencode", "ruta_opencode": "D:/oc/opencode.exe", "variante": " high ",
                                 "modelo": ""})
     assert (a.ruta, a.modelo, a.variante) == ("D:/oc/opencode.exe", "openai/gpt-6.1-sol", "high")

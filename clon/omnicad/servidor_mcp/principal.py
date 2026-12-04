@@ -67,6 +67,8 @@ def _parser():
                    help="vivo: la app abierta (puente en vivo); sin_ventana: un documento propio; auto (por defecto): "
                         "la app si está escuchando y si no, sin ventana")
     p.add_argument("--doc", metavar="RUTA", help="proyecto .omnicad para abrir al arrancar (implica --modo sin_ventana)")
+    p.add_argument("--guardar-cambios", action="store_true",
+                   help="con --doc: guarda en ese archivo después de cada cambio")
     p.add_argument("--toolsets", metavar="LISTA", help="grupos de herramientas separados por coma "
                    f"(por defecto: {','.join(GRUPOS_POR_DEFECTO)})")
     p.add_argument("--tools", metavar="LISTA", help="solo estas herramientas, por nombre y separadas por coma (dentro "
@@ -98,6 +100,8 @@ def main(argv=None):
     if args.port is not None and not 1 <= args.port <= 65535:
         parser.error("--port tiene que estar entre 1 y 65535")
     modo = args.modo
+    if args.guardar_cambios and not args.doc:
+        parser.error("--guardar-cambios necesita --doc")
     if args.doc:
         if modo == "vivo":
             parser.error("--doc abre un documento sin ventana: no se combina con --modo vivo")
@@ -125,6 +129,7 @@ def main(argv=None):
             return 2
     servidor = crear_servidor(sesion, toolsets, args.dev, args.log_level, modo=modo, herramientas=herramientas,
                               meta=args.meta_tools)
+    servidor.guardar_en = args.doc if args.guardar_cambios else None
     try:
         if args.http:
             puerto = args.port or PUERTO_POR_DEFECTO

@@ -153,7 +153,7 @@ fuera, a propósito. Un agente externo ya ES el asistente:
 no necesita hablar con otro, y las teclas, la tarjeta Aplicar y los botones del panel no le sirven. Lo útil sí está, en
 el grupo `asistente` (fuera de los grupos por defecto del MCP porque gasta plata): `get_assistant_config`,
 `set_assistant_config`, `assistant_ask` (pedido sin ventana; no corre en vivo), `list_assistant_chats` y
-`get_assistant_chat` (el historial; borrar un chat es un gesto de la persona en el panel). `set_assistant_config` no
+`get_assistant_chat` (el historial; borrar un chat es un gesto de la persona en el panel). `detect_assistant_clis` (P-261) dice qué CLI hay instalados y dónde. `set_assistant_config` no
 toca la clave de API (va en una variable de entorno), ni las rutas de los ejecutables de Claude Code, Codex u OpenCode
 (un agente haría correr otro programa), ni una `base_url` ajena (la clave viajaría a otro servidor).
 

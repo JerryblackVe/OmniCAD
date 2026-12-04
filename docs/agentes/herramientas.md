@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-456 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+457 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -27,7 +27,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
 | [avanzado](#grupo-avanzado) | 21 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
-| [asistente](#grupo-asistente) | 8 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
+| [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
 
 ## Grupo documento
@@ -6824,6 +6824,7 @@ Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el his
 | [`set_assistant_config`](#set_assistant_config) | sí | Cambia la configuración del Asistente IA (solo los campos pasados). |
 | [`get_project_instructions`](#get_project_instructions) | no | Instrucciones de este proyecto para el Asistente IA: van dentro del .omnicad y se suman a las propias (get_assistant_config). |
 | [`set_project_instructions`](#set_project_instructions) | sí | Cambia las instrucciones de este proyecto para el Asistente IA. Se guardan con el diseño (save_document) pero no entran en deshacer, como los comentarios. |
+| [`detect_assistant_clis`](#detect_assistant_clis) | no | Qué CLI de IA hay instalados en esta PC (Claude Code, Codex, OpenCode) y dónde, buscados solos como en Preferencias › Asistente IA (PATH, carpetas de instalación típicas y la app de Codex de la Microsoft Store), y cuál usa quien nunca eligió proveedor. |
 | [`list_assistant_models`](#list_assistant_models) | no | Modelos que se pueden elegir para el Asistente IA, como el combo «Modelo» de Preferencias: los de OpenCode y Codex los pregunta a su CLI; los de Claude Code son sus alias y nombres; por API, GET /models (no gasta). |
 | [`assistant_ask`](#assistant_ask) | sí | Corre un pedido al Asistente IA SIN ventana, sobre el documento de esta sesión, con el proveedor configurado (get_assistant_config). |
 | [`list_assistant_chats`](#list_assistant_chats) | no | Lista los chats guardados del Asistente (el más nuevo primero): id, título, fecha, modo, proveedor, modelo y cantidad de mensajes. |
@@ -6872,6 +6873,14 @@ Cambia las instrucciones de este proyecto para el Asistente IA. Se guardan con e
   - `instructions` (texto; obligatorio): texto de hasta 4000 caracteres (p. ej. "pared mínima de 2 mm, todo para imprimir en PLA"); "" las borra.
 - CLI: `omnicad call set_project_instructions --doc pieza.omnicad instructions=…`
 
+### `detect_assistant_clis`
+
+Qué CLI de IA hay instalados en esta PC (Claude Code, Codex, OpenCode) y dónde, buscados solos como en Preferencias › Asistente IA (PATH, carpetas de instalación típicas y la app de Codex de la Microsoft Store), y cuál usa quien nunca eligió proveedor. No los lanza.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call detect_assistant_clis --doc pieza.omnicad`
+
 ### `list_assistant_models`
 
 Modelos que se pueden elegir para el Asistente IA, como el combo «Modelo» de Preferencias: los de OpenCode y Codex los pregunta a su CLI; los de Claude Code son sus alias y nombres; por API, GET /models (no gasta). Con el esfuerzo que admite cada uno cuando el CLI lo informa.
@@ -6884,7 +6893,7 @@ Modelos que se pueden elegir para el Asistente IA, como el combo «Modelo» de P
 
 ### `assistant_ask`
 
-Corre un pedido al Asistente IA SIN ventana, sobre el documento de esta sesión, con el proveedor configurado (get_assistant_config). GASTA en la API elegida. Es UN paso de deshacer. En Guiar y Hacer no hay tarjeta de plan: los cambios se aprueban solos (lo dice un aviso).
+Corre un pedido al Asistente IA SIN ventana, sobre el documento de esta sesión, con el proveedor configurado (get_assistant_config). GASTA en la API elegida. Si nunca se eligió proveedor, usa el primer CLI instalado (su suscripción) sobre una copia del diseño. Es UN paso de deshacer. En Guiar y Hacer no hay tarjeta de plan: los cambios se aprueban solos (lo dice un aviso).
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:

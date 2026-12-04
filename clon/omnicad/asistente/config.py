@@ -24,22 +24,31 @@ AGENTES_LOCALES = ("claude_code", "codex", "opencode")
 # Preferencias del asistente (prefijo «asistente/»): las usan la ventana (ui/preferencias.py) y el catálogo
 # (api/herramientas_asistente.py). Nunca la clave: sale de la variable de entorno del proveedor.
 DEFECTOS = {
-    "proveedor": "anthropic",
+    "proveedor": "anthropic",     # sin elegir ninguno: el primer CLI instalado (proveedor_por_defecto)
     "modelo": "",            # vacío = el de fábrica del proveedor
     "base_url": "",          # vacío = la del proveedor (OpenAI, OpenRouter, Ollama)
     "modo": "guiar",
     "tope_usd": 0.5,         # gasto máximo por pedido; 0 = sin tope
     "imagenes": True,        # mandarle al modelo las imágenes del visor
     "variante": "",          # esfuerzo: --variant de OpenCode o model_reasoning_effort de Codex; vacío = el de fábrica
-    "ruta_claude_code": "",  # modo suscripción: ruta del CLI; vacío = el del PATH
+    "ruta_claude_code": "",  # modo suscripción: ruta del CLI; vacío = se busca solo
     "ruta_codex": "",
     "ruta_opencode": "",
     "instrucciones": "",     # instrucciones propias de la persona (IA-12): van al prompt de todos los chats
     "permisos": "una_vez",   # cuándo pregunta (IA-15): cada_paso, una_vez o nunca (asistente/herramientas.PERMISOS)
     "ver_herramientas": False,   # el chat muestra una línea por herramienta que usa la IA (IA-15)
 }
-# Lo que lee crear_proveedor de las preferencias (prefijo «asistente/»). ruta_<agente> vacía = el del PATH.
+# Lo que lee crear_proveedor de las preferencias (prefijo «asistente/»). ruta_<agente> vacía = se busca solo.
 CLAVES = ("proveedor", "modelo", "base_url", "variante") + tuple(f"ruta_{a}" for a in AGENTES_LOCALES)
+
+
+def proveedor_por_defecto(rutas=None):
+    """El de quien nunca eligió: el primer CLI instalado (Claude Code, Codex, OpenCode) y, sin ninguno, la API de
+    Claude. Sin `rutas` (lo ya detectado) busca acá, sin el Codex de la Store (PowerShell tarda ~1 s y esto corre en
+    el hilo de la ventana). OMNICAD_PROVEEDOR_DEFECTO lo fija (las pruebas no dependen de lo instalado)."""
+    return os.environ.get("OMNICAD_PROVEEDOR_DEFECTO") or next(
+        (t for t in AGENTES_LOCALES if (rutas.get(t) if rutas is not None else agente_local.ejecutable(t, store=False))),
+        DEFECTOS["proveedor"])
 
 
 def variable_clave(proveedor):

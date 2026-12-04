@@ -4,6 +4,10 @@ Grupo `asistente`, FUERA de los grupos por defecto del MCP: `assistant_ask` gast
 chat no está acá (un agente externo ya ES el asistente: ver docs/brechas_mcp.md). La clave de API nunca pasa por estas
 herramientas: se lee de la variable de entorno del proveedor y solo se informa si está definida.
 """
+import json
+import tempfile
+import time
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -13,6 +17,7 @@ from .errores import error
 from .herramientas_preferencias import _ajustes
 from .registro import herramienta
 
+TOPE_CLI_S = 900             # s: un CLI colgado no deja assistant_ask esperando para siempre
 TOPE_PROMPT = 20000          # caracteres, como el campo del panel: un pegado gigante por error gastaría plata
 # Un agente solo puede apuntar base_url a la de un proveedor o a la propia PC: con otra dirección la clave de OpenAI
 # del entorno viajaría a un servidor ajeno. Otra dirección la elige la persona en Preferencias › Asistente IA.
@@ -23,6 +28,8 @@ def _leer_config(ajustes):
     """Las preferencias «asistente/*» con su tipo (mismo criterio que ui/preferencias.Preferencias)."""
     cfg = {}
     for clave, defecto in config.DEFECTOS.items():
+        if clave == "proveedor" and not ajustes.contains("asistente/proveedor"):
+            defecto = config.proveedor_por_defecto()
         valor = ajustes.value(f"asistente/{clave}", defecto)
         if isinstance(defecto, bool):
             valor = valor if isinstance(valor, bool) else str(valor).lower() in ("true", "1")
@@ -157,6 +164,17 @@ def set_project_instructions(sesion, instructions: str):
     return get_project_instructions(sesion)
 
 
+@herramienta("detect_assistant_clis", "asistente", "Qué CLI de IA hay instalados en esta PC (Claude Code, Codex, "
+             "OpenCode) y dónde, buscados solos como en Preferencias › Asistente IA (PATH, carpetas de instalación "
+             "típicas y la app de Codex de la Microsoft Store), y cuál usa quien nunca eligió proveedor. No los lanza.")
+def detect_assistant_clis(sesion):
+    from ..asistente import modelos  # adentro: importa agente_local (ciclo)
+    cfg = _leer_config(_ajustes())
+    rutas = modelos.detectar_clis({t: cfg[f"ruta_{t}"] for t in config.AGENTES_LOCALES})
+    return {"clis": [{"provider": t, "installed": bool(r), "path": r or ""} for t, r in rutas.items()],
+            "provider": cfg["proveedor"], "default_provider": config.proveedor_por_defecto()}
+
+
 @herramienta("list_assistant_models", "asistente", "Modelos que se pueden elegir para el Asistente IA, como el combo "
              "«Modelo» de Preferencias: los de OpenCode y Codex los pregunta a su CLI; los de Claude Code son sus alias "
              "y nombres; por API, GET /models (no gasta). Con el esfuerzo que admite cada uno cuando el CLI lo informa.")
@@ -179,7 +197,8 @@ def list_assistant_models(sesion, provider: str | None = None, refresh: bool = F
 
 
 @herramienta("assistant_ask", "asistente", "Corre un pedido al Asistente IA SIN ventana, sobre el documento de esta "
-             "sesión, con el proveedor configurado (get_assistant_config). GASTA en la API elegida. Es UN paso de "
+             "sesión, con el proveedor configurado (get_assistant_config). GASTA en la API elegida. Si nunca se "
+             "eligió proveedor, usa el primer CLI instalado (su suscripción) sobre una copia del diseño. Es UN paso de "
              "deshacer. En Guiar y Hacer no hay tarjeta de plan: los cambios se aprueban solos (lo dice un aviso).",
              modifica=True)
 def assistant_ask(sesion, prompt: str, mode: Literal["explicar", "mostrar", "guiar", "hacer"] = "hacer",
@@ -204,7 +223,16 @@ def assistant_ask(sesion, prompt: str, mode: Literal["explicar", "mostrar", "gui
             bloques += adjuntos.preparar(ruta, i).bloques
         except adjuntos.ErrorAdjunto as e:
             raise error("INVALID_ARGUMENTS", str(e)) from None
-    cfg = _leer_config(_ajustes())
+    ajustes = _ajustes()
+    cfg = _leer_config(ajustes)
+    if not ajustes.contains("asistente/proveedor"):     # nunca eligió: el primer CLI detectado (o la API)
+        from ..asistente import modelos
+        cfg["proveedor"] = config.proveedor_por_defecto(
+            modelos.detectar_clis({t: cfg[f"ruta_{t}"] for t in config.AGENTES_LOCALES}))
+        if cfg["proveedor"] in config.AGENTES_LOCALES:
+            if attachments:        # como el panel: la IA puede usar las rutas (insert_svg, insert_dxf)
+                prompt += "\n\nArchivos adjuntos: " + ", ".join(attachments)
+            return _pedir_al_cli(sesion, cfg, prompt, mode, bloques)
     if cfg["proveedor"] in config.AGENTES_LOCALES:
         raise error("PROVIDER_ERROR", f"El proveedor {cfg['proveedor']!r} (modo suscripción) trabaja sobre la ventana "
                     "abierta: sin ventana no tiene documento.",
@@ -246,6 +274,50 @@ def assistant_ask(sesion, prompt: str, mode: Literal["explicar", "mostrar", "gui
             "turns": resultado["vueltas"], "usage": {"input_tokens": resultado["uso"]["entrada"],
                                                     "output_tokens": resultado["uso"]["salida"],
                                                     "cost_usd": resultado["uso"]["costo_usd"]}}
+
+
+def _pedir_al_cli(sesion, cfg, prompt, mode, bloques):
+    """assistant_ask sin ventana con un CLI: trabaja sobre una copia del diseño y el resultado vuelve como un paso."""
+    from ..asistente.prompt import armar_sistema
+    from ..asistente.proveedores.agente_local import AgenteLocal
+    from ..asistente.proveedores.base import ErrorProveedor
+    from ..io_archivos import proyecto
+
+    tipo, doc = cfg["proveedor"], sesion.doc
+    textos, usadas = [], []
+
+    def al_evento(clase, datos):
+        if clase == "texto":
+            textos.append(datos)
+        elif clase == "herramienta":
+            usadas.append({"name": datos["nombre"], "ok": bool(datos["respuesta"].get("ok"))})
+        elif clase in ("error", "aviso"):
+            sesion.avisar(datos)
+
+    with tempfile.TemporaryDirectory(prefix="omnicad_pedido_", ignore_cleanup_errors=True) as carpeta:
+        copia = Path(carpeta) / "pedido.omnicad"
+        ruta, modificado = doc.ruta, doc.modificado
+        proyecto.guardar(doc, copia, incluir_cache=False, avisar=False)
+        doc.ruta, doc.modificado = ruta, modificado      # la copia no es «guardar el diseño»
+        antes, limite = copia.read_bytes(), time.monotonic() + TOPE_CLI_S
+        try:
+            agente = AgenteLocal(tipo, cfg[f"ruta_{tipo}"], cfg["modelo"],
+                                 cfg["variante"] if tipo != "claude_code" else "")
+            agente.documento = str(copia)
+            r = agente.correr(prompt, armar_sistema(sesion, mode, None, cfg["instrucciones"]), mode, al_evento,
+                              cancelado=lambda: time.monotonic() > limite,
+                              adjuntos=[b for b in bloques if b["tipo"] in ("imagen", "documento")])
+        except ErrorProveedor as e:
+            raise error("PROVIDER_ERROR", str(e)) from None
+        if mode in ("guiar", "hacer") and copia.read_bytes() != antes:
+            sesion.avisar(f"Modo {mode} sin ventana: no hay tarjeta de plan, los cambios se aprobaron solos.")
+            previo = json.dumps(doc.a_dict())
+            doc._cargar(proyecto.abrir(copia).a_dict())
+            doc._deshacer.append(previo)
+            doc._rehacer.clear()
+            doc.modificado = True
+    return {"text": "\n\n".join(textos), "tools": usadas, "stop_reason": r["motivo"], "turns": 0,
+            "usage": {"input_tokens": r["uso"]["entrada"], "output_tokens": r["uso"]["salida"], "cost_usd": 0.0}}
 
 
 @herramienta("list_assistant_chats", "asistente", "Lista los chats guardados del Asistente (el más nuevo primero): "

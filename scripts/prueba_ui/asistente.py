@@ -343,6 +343,8 @@ def suscripcion(p):
           combo.currentData() == "claude_code" and "suscripción" in estado and "no ve ni guarda" in estado, estado[:90])
     A.reg(AR, "Preferencias: la ruta del ejecutable aparece autodetectada (o dice que no está)",
           bool(ruta.placeholderText()) and ruta.text() == "", ruta.placeholderText())
+    QTest.mouseClick(dlg.seccion_mas.boton, Qt.LeftButton)          # P-261: las rutas viven en «Más opciones»
+    A.esperar(50)
     QTest.mouseClick(ruta, Qt.LeftButton)
     QTest.keyClicks(ruta, "D:/no/existe/claude.exe")
     A.foto(dlg, "asistente_pref_suscripcion")

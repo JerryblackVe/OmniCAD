@@ -1,68 +1,117 @@
 """Modelos disponibles de cada proveedor del Asistente (IA-10), para el combo «Modelo» de Preferencias. Sin Qt.
 
-- OpenCode: `opencode models --verbose` (un `proveedor/modelo` por línea seguido de su JSON, con las variantes).
+- OpenCode: `opencode models --verbose` (un `proveedor/modelo` por línea seguido de su JSON, con las variantes); si
+  no lo entiende, `opencode models` (solo los nombres).
 - Codex: `codex debug models` (catálogo JSON; solo los de visibilidad «list», con sus niveles de esfuerzo); si el
   comando falla, la caché `~/.codex/models_cache.json`. El de fábrica es el `model` de `~/.codex/config.toml`.
-- Claude Code no tiene comando para listar: sus alias y los nombres completos actuales.
+- Claude Code no tiene comando para listar: sus alias y los nombres completos actuales; el de fábrica es el `model`
+  de `~/.claude/settings.json`.
 - Por API: `GET /models` (no gasta). Con los que piden clave, solo si la variable de la clave está definida.
+
+Los tres CLI se buscan solos (agente_local.ejecutable); `detectar_clis` dice cuáles están.
 
 El resultado queda en memoria mientras dure la sesión (`refrescar=True` lo vuelve a pedir). Nunca lanza: si algo
 falla, la lista viene vacía y `motivo` dice por qué.
 """
 import json
 import os
+import re
 import subprocess
 import tomllib
 import urllib.request
 from pathlib import Path
 
 from . import config
-from .proveedores.agente_local import AGENTES, LANZAR, ejecutable
+from .proveedores.agente_local import AGENTES, SEGURO, correr_corto, ejecutable
 
-CLAUDE_CODE = ["fable", "opus", "sonnet", "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5",
+CLAUDE_CODE = ["fable", "opus", "sonnet", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5",
                "claude-haiku-5-5"]
-ESPERA = 20          # s: listar no puede trabar Preferencias (corre en un hilo, pero el CLI podría colgarse)
+ESPERA = 45          # s: el CLI podría colgarse (corre en un hilo); el primer arranque de OpenCode pasa los 20 s
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _memoria = {}
+
+
+def detectar_clis(rutas=None):
+    """{tipo: ruta del CLI o None} de Claude Code, Codex y OpenCode. `rutas`: {tipo: la escrita en Preferencias}."""
+    return {tipo: ejecutable(tipo, (rutas or {}).get(tipo, "")) for tipo in config.AGENTES_LOCALES}
+
+
+def _no_instalado(tipo, ruta):
+    return (f"no se encuentra «{AGENTES[tipo][1]}» en «{ruta}»" if ruta else
+            f"no se encontró {AGENTES[tipo][0]} en esta PC")
 
 
 def _correr(tipo, ruta, *args):
     exe = ejecutable(tipo, ruta)
     if exe is None:
-        raise RuntimeError(f"no se encuentra «{AGENTES[tipo][1]}» (instalalo o poné su ruta)")
-    r = subprocess.run([exe, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=ESPERA, **LANZAR)
+        raise RuntimeError(_no_instalado(tipo, ruta))
+    try:
+        r = correr_corto([exe, *args], ESPERA)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"{AGENTES[tipo][0]} no respondió en {ESPERA} s") from None
     if r.returncode != 0:
         raise RuntimeError(r.stderr.decode("utf-8", "replace").strip()[-200:] or f"código de salida {r.returncode}")
     return r.stdout.decode("utf-8", "replace")
 
 
 def _opencode(ruta):
-    """{modelo: [variantes]} en el orden de `opencode models --verbose`."""
-    texto, salida, i = _correr("opencode", ruta, "models", "--verbose"), {}, 0
+    """{modelo: [variantes]} en el orden de `opencode models --verbose`; los avisos sueltos del CLI se saltean."""
+    def es_modelo(linea):
+        return "/" in linea and SEGURO.match(linea)
+
+    try:
+        texto = ANSI.sub("", _correr("opencode", ruta, "models", "--verbose"))
+    except RuntimeError as e:
+        if "--verbose" not in str(e) and "unknown" not in str(e).lower():
+            raise
+        texto = ""
+    salida, i = {}, 0
     decodificar = json.JSONDecoder().raw_decode
     while (llave := texto.find("{", i)) >= 0:
-        modelo = texto[i:llave].strip()
-        datos, i = decodificar(texto, llave)
-        salida[modelo] = list(datos.get("variants") or {}) if isinstance(datos, dict) else []
+        lineas = texto[i:llave].strip().splitlines()
+        try:
+            datos, i = decodificar(texto, llave)
+        except ValueError:      # una llave suelta en un aviso
+            i = llave + 1
+            continue
+        if lineas and es_modelo(lineas[-1].strip()):
+            salida[lineas[-1].strip()] = list(datos.get("variants") or {}) if isinstance(datos, dict) else []
+    if not salida:              # versión sin --verbose o con otro formato: al menos los nombres
+        lineas = ANSI.sub("", _correr("opencode", ruta, "models")).splitlines()
+        salida = {x.strip(): [] for x in lineas if es_modelo(x.strip())}
     return salida
 
 
 def _codex(ruta):
     """{modelo: [esfuerzos]} de los modelos visibles de Codex, y el de fábrica de su config."""
+    casa = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
     try:
-        catalogo = json.loads(_correr("codex", ruta, "debug", "models"))
+        texto = _correr("codex", ruta, "debug", "models")
+        catalogo = json.JSONDecoder().raw_decode(texto, max(texto.find("{"), 0))[0]   # puede venir con avisos antes
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
-        cache = Path.home() / ".codex" / "models_cache.json"
+        cache = casa / "models_cache.json"
         if not cache.is_file():
             raise                                # sin caché, que se vea por qué falló el comando
         catalogo = json.loads(cache.read_text(encoding="utf-8"))
     modelos = {m["slug"]: [n["effort"] for n in m.get("supported_reasoning_levels") or []]
-               for m in catalogo["models"] if m.get("visibility") == "list"}
+               for m in catalogo["models"] if m.get("visibility") in (None, "list")}
     try:
-        cfg = tomllib.loads((Path.home() / ".codex" / "config.toml").read_text(encoding="utf-8"))
+        cfg = tomllib.loads((casa / "config.toml").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         cfg = {}
     fabrica = " · ".join(str(cfg[k]) for k in ("model", "model_reasoning_effort") if cfg.get(k))
     return modelos, fabrica
+
+
+def _claude():
+    """Los alias y nombres de Claude Code, y el modelo de su configuración (el que usa sin elegir)."""
+    casa = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    try:
+        fabrica = json.loads((casa / "settings.json").read_text(encoding="utf-8")).get("model")
+    except (OSError, ValueError, AttributeError):
+        fabrica = None
+    fabrica = fabrica if isinstance(fabrica, str) and SEGURO.match(fabrica) else ""
+    return list(dict.fromkeys(CLAUDE_CODE + ([fabrica] if fabrica else []))), fabrica
 
 
 def _api(proveedor, base_url):
@@ -92,8 +141,10 @@ def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):
     resultado = {"modelos": [], "fabrica": config.PROVEEDORES.get(proveedor, ("", "", ""))[2], "variantes": {},
                  "motivo": ""}
     try:
+        if proveedor in AGENTES and ejecutable(proveedor, ruta) is None:   # ni la caché de Codex: no se puede usar
+            raise RuntimeError(_no_instalado(proveedor, ruta))
         if proveedor == "claude_code":
-            resultado["modelos"] = list(CLAUDE_CODE)
+            resultado["modelos"], resultado["fabrica"] = _claude()
         elif proveedor == "opencode":
             resultado["variantes"] = _opencode(ruta)
             resultado["modelos"] = list(resultado["variantes"])
@@ -104,6 +155,8 @@ def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):
             resultado["modelos"] = _api(proveedor, base_url)
         else:
             raise RuntimeError(f"proveedor desconocido: {proveedor!r}")
+        if proveedor in AGENTES and not resultado["modelos"]:
+            raise RuntimeError(f"{AGENTES[proveedor][0]} no devolvió ningún modelo")
     except Exception as e:  # noqa: BLE001 — salida de otro programa o de la red: se informa, nunca rompe Preferencias
         resultado["motivo"] = (str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}")[:300]
     if resultado["modelos"] or not resultado["motivo"]:

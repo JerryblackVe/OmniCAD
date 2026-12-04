@@ -29,6 +29,7 @@ from mcp_types import Tool, ToolAnnotations
 
 from .. import VERSION, api
 from ..asistente.herramientas import TOPE_BUSQUEDA, Herramientas, encontrar, recortar, resumen
+from ..io_archivos import proyecto
 from . import textos
 from .conversion import a_resultado_mcp
 from .puente_cliente import ClientePuente
@@ -76,6 +77,7 @@ class ServidorOmniCAD(MCPServer):
         if modo not in MODOS:
             raise ValueError(f"Modo desconocido: {modo} (válidos: {', '.join(MODOS)})")
         self.sesion = sesion
+        self.guardar_en = None      # --guardar-cambios: el .omnicad que se reescribe tras cada cambio
         self.modo = modo
         self.cliente = None if modo == "sin_ventana" else (cliente or ClientePuente())
         self.modo_activo = None                     # "vivo" | "sin_ventana": el de la última llamada
@@ -107,7 +109,10 @@ class ServidorOmniCAD(MCPServer):
         if nombre == HERRAMIENTA_MODO["nombre"] and self.cliente is not None:
             return self._get_mode()
         if self.cliente is None or self._herramientas.get(nombre, {}).get("grupo") == "dev":
-            return api.llamar(self.sesion, nombre, args)
+            respuesta = api.llamar(self.sesion, nombre, args)
+            if self.guardar_en and respuesta.get("ok") and self._herramientas.get(nombre, {}).get("modifica"):
+                proyecto.guardar(self.sesion.doc, self.guardar_en, incluir_cache=False, avisar=False)
+            return respuesta
         if self.modo == "vivo":
             respuesta = self.cliente.llamar(nombre, args)
             self.modo_activo = None if respuesta.get("error_kind") == "APP_NOT_RUNNING" else "vivo"

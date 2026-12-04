@@ -27,6 +27,8 @@ os.environ["OMNICAD_PLUGINS"] = ","     # «,» y no «»: Windows borra la vari
 if sys.platform == "win32":
     from omnicad.nucleo import aislado
     aislado.TRABAJADOR = True
+# El proveedor del Asistente sin elegir no depende de los CLI instalados en la máquina que corre las pruebas (P-261).
+os.environ.setdefault("OMNICAD_PROVEEDOR_DEFECTO", "anthropic")
 # El historial del Asistente (asistente/historial.py) nunca se escribe en la carpeta del usuario durante las pruebas.
 os.environ.setdefault("OMNICAD_ASISTENTE_DIR", tempfile.mkdtemp(prefix="omnicad_chats_"))
 os.environ.setdefault("OMNICAD_PREAJUSTES", os.path.join(tempfile.mkdtemp(prefix="omnicad_preajustes_"), "preajustes.json"))

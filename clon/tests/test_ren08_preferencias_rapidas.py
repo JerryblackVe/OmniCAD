@@ -1,10 +1,19 @@
 """REN-08: abrir Preferencias no repite trabajo que no cambia (la lectura de las fuentes) ni espera al PATH en el hilo de la ventana."""
+import gc
 import os
 import threading
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _dialogos_destruidos_en_este_hilo():
+    """Un diálogo de Preferencias SIN ventana madre (los de estas pruebas; la app siempre le pone una) queda en un ciclo:
+    si lo recoge la basura desde otro hilo, Qt se cae con un segmentation fault en una prueba cualquiera de después."""
+    yield
+    gc.collect()
 
 
 @pytest.fixture(scope="module")

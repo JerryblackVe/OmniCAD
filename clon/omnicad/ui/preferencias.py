@@ -15,15 +15,15 @@ from PySide6.QtCore import QEvent, QRectF, QSettings, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QPainter, QPen
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSpinBox,
-                               QMessageBox, QStackedWidget, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+                               QMessageBox, QStackedWidget, QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
 
-from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
+from .formulario import NumeroDecimal, Seccion, recordar_en_experto     # B-202: acepta «0.25» y «0,25»
 from .. import NOMBRE_APP
 from .. import registro_uso
 from ..asistente import config as config_asistente
 from ..asistente import modelos
-from ..asistente.proveedores.agente_local import AGENTES, AgenteLocal, ejecutable
+from ..asistente.proveedores.agente_local import AGENTES, AgenteLocal, codex_de_la_store, ejecutable
 from ..asistente.proveedores.base import ErrorProveedor
 from ..nucleo import motor
 from ..timeline.documento import TOPE_INSTRUCCIONES
@@ -209,6 +209,8 @@ class Preferencias:
 
     def _leer(self, clave):
         defecto = DEFECTOS[clave]
+        if clave == "asistente/proveedor" and not self.q.contains(clave):
+            defecto = config_asistente.proveedor_por_defecto()      # P-261: el primer CLI instalado
         valor = self.q.value(clave, defecto)
         if isinstance(defecto, bool):
             return valor if isinstance(valor, bool) else str(valor).lower() in ("true", "1")
@@ -772,13 +774,12 @@ PAGINAS = [
     ]),
     ("asistente", None, "Asistente IA", "Con qué IA habla el Asistente. La clave de API sale de una variable de "
      "entorno: OmniCAD nunca la guarda ni la muestra", [
+        (None, "Ayuda", "ayuda_pagina",
+         "El Asistente usa una IA instalada en esta PC (OmniCAD la busca sola) o una API con tu clave. "
+         "Elegí el proveedor y tocá «Probar conexión»."),
         ("asistente/proveedor", "Proveedor", "combo", [(k, v[0]) for k, v in config_asistente.PROVEEDORES.items()]),
         ("asistente/modelo", "Modelo", "modelo", None),
-        ("asistente/base_url", "Dirección del servidor (base_url)", "texto", None),
-        ("asistente/variante", "Esfuerzo (variante de OpenCode, esfuerzo de Codex)", "editable", None),
-        ("asistente/ruta_claude_code", "Ruta de Claude Code", "texto", None),
-        ("asistente/ruta_codex", "Ruta de Codex", "texto", None),
-        ("asistente/ruta_opencode", "Ruta de OpenCode", "texto", None),
+        (None, "En esta PC", "estado_clis", None),
         (None, "Clave de API", "estado_clave", None),
         ("asistente/modo", "Modo por defecto", "combo",
          [("explicar", "Explicar"), ("mostrar", "Mostrar"), ("guiar", "Guiar"), ("hacer", "Hacer")]),
@@ -786,14 +787,23 @@ PAGINAS = [
         ("asistente/permisos", "Permisos", "combo", [("cada_paso", "Preguntar en cada paso"),
                                                      ("una_vez", "Preguntar una vez por pedido"),
                                                      ("nunca", "No preguntar")]),
+        (None, "Conexión", "probar", None),
+        ("asistente/base_url", "Dirección del servidor (base_url)", "texto", None),
+        ("asistente/variante", "Esfuerzo (variante de OpenCode, esfuerzo de Codex)", "editable", None),
+        ("asistente/ruta_claude_code", "Ruta de Claude Code", "ruta_cli", None),
+        ("asistente/ruta_codex", "Ruta de Codex", "ruta_cli", None),
+        ("asistente/ruta_opencode", "Ruta de OpenCode", "ruta_cli", None),
         ("asistente/imagenes", "Mandar imágenes del visor al modelo", "check", None),
         ("asistente/ver_herramientas", "Mostrar las herramientas que usa la IA", "check", None),
         ("asistente/instrucciones", "Instrucciones propias (valen para todos los chats)", "texto_largo", None),
-        (None, "Conexión", "probar", None),
     ]),
 ]
 
 
+# UX-5: a la vista quedan 5 campos (proveedor, modelo, modo, tope y permisos); el resto, en «Más opciones».
+AVANZADAS_ASISTENTE = ("asistente/base_url", "asistente/variante", "asistente/ruta_claude_code", "asistente/ruta_codex",
+                       "asistente/ruta_opencode", "asistente/imagenes", "asistente/ver_herramientas",
+                       "asistente/instrucciones")
 CLAVES_GRAFICOS = tuple(clave for pagina, *_r, filas in PAGINAS if pagina == "graficos" for clave, *_x in filas if clave)
 # Preferencias › Registro de uso: tooltip corto y una línea de ayuda bajo la fila, para todas las opciones.
 AYUDAS_REGISTRO = {
@@ -871,6 +881,7 @@ class DialogoPreferencias(QDialog):
         self.rutas_listas.connect(self._rutas_listas)
         self._rutas = _ULTIMAS_RUTAS_CLI   # {tipo: ruta del CLI o None}; None hasta que un hilo la encuentra
         self._buscando_rutas = False
+        self.seccion_mas = None        # Asistente IA › «Más opciones» (UX-5)
         self.controles = _ControlesPerezosos(self)   # clave → widget (solo de las páginas ya armadas)
         self._pendientes = {}          # índice de la pila → (filas, descripción) de las páginas sin armar
         self._indice_de_clave = {}     # clave → índice de su página
@@ -1004,7 +1015,19 @@ class DialogoPreferencias(QDialog):
         form.setContentsMargins(20, 20, 20, 20)
         if not filas:
             form.addRow(QLabel("Elegí una subcategoría en el árbol de la izquierda.", wordWrap=True))
+        principal = form
         for clave, etiqueta, tipo, opciones in filas:
+            form = principal
+            if clave in AVANZADAS_ASISTENTE:
+                if self.seccion_mas is None:
+                    self.seccion_mas, cuerpo = Seccion("Más opciones"), QWidget()
+                    avanzado = QFormLayout(cuerpo)
+                    avanzado.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                    avanzado.setContentsMargins(0, 4, 0, 0)
+                    self.seccion_mas.grilla.addWidget(cuerpo, 0, 0, 1, 2)
+                    principal.addRow(self.seccion_mas)
+                    recordar_en_experto(self.seccion_mas, self.prefs, "asistente")
+                form = avanzado
             actual = self.prefs[clave] if clave else None
             texto = _EtiquetaFila(etiqueta)           # F3: con letra grande la etiqueta crece sin cortarse
             if tipo == "numero":
@@ -1143,6 +1166,27 @@ class DialogoPreferencias(QDialog):
                 c = QLineEdit(actual, clearButtonEnabled=True)
                 c.setMinimumWidth(220)
                 c.textChanged.connect(self._cambio)
+            elif tipo == "ruta_cli":
+                c = QLineEdit(actual, clearButtonEnabled=True)
+                c.setMinimumWidth(220)
+                c.setToolTip("Se detecta sola. Escribila solo si OmniCAD no lo encuentra.")
+                c.textChanged.connect(self._cambio)
+                c.textChanged.connect(self._poner_rutas)
+                c.editingFinished.connect(self._pedir_modelos)
+            elif tipo == "estado_clis":
+                self.estado_clis = QLabel("buscando…", objectName="estado_clis", wordWrap=True)
+                form.addRow(texto, self.estado_clis)
+                continue
+            elif tipo == "ayuda_pagina":                  # UX-13
+                self.b_ayuda = QToolButton(text="?", toolTip=opciones)
+                self.b_ayuda.setAccessibleName("Ayuda del Asistente IA")
+                self.b_ayuda.clicked.connect(
+                    lambda _=False, b=self.b_ayuda: QToolTip.showText(b.mapToGlobal(b.rect().bottomLeft()), b.toolTip(), b))
+                fila = QHBoxLayout()
+                fila.addStretch(1)
+                fila.addWidget(self.b_ayuda)
+                form.addRow(fila)
+                continue
             elif tipo in ("modelo", "editable"):     # lista de opciones, pero se puede escribir cualquier otra
                 c = QComboBox(editable=True, insertPolicy=QComboBox.NoInsert, minimumWidth=220,
                               sizeAdjustPolicy=QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -1153,14 +1197,15 @@ class DialogoPreferencias(QDialog):
                 c.currentTextChanged.connect(self._cambio)
                 if tipo == "modelo":
                     c.currentTextChanged.connect(self._llenar_variantes)
-                    self.b_modelos = QToolButton(text="↻", toolTip="Volver a pedir la lista de modelos.")
-                    self.b_modelos.clicked.connect(lambda: self._pedir_modelos(refrescar=True))
+                    self.b_modelos = QToolButton(text="↻", toolTip="Volver a buscar los programas y sus modelos.")
+                    self.b_modelos.clicked.connect(self._buscar_de_nuevo)
                     self.estado_modelos = QLabel(objectName="estado_modelos", wordWrap=True)   # un motivo largo no ensancha
                     temas.poner_rol(self.estado_modelos, "tenue")
                     fila = QHBoxLayout()
-                    for control, estirar in ((c, 3), (self.b_modelos, 0), (self.estado_modelos, 1)):
+                    for control, estirar in ((c, 1), (self.b_modelos, 0)):
                         fila.addWidget(control, estirar)
                     form.addRow(texto, fila)
+                    form.addRow("", self.estado_modelos)       # renglón propio: el aviso entra en uno
                     self.controles[clave] = c
                     continue
             elif tipo == "decimal":
@@ -1174,7 +1219,6 @@ class DialogoPreferencias(QDialog):
                 self.estado_clave = QLabel(objectName="estado_clave", wordWrap=True)
                 form.addRow(texto, self.estado_clave)
                 self.controles["asistente/proveedor"].currentIndexChanged.connect(self._estado_clave)
-                self._estado_clave()
                 continue
             elif tipo == "probar":
                 form.addRow(texto, self._probar_conexion())
@@ -1202,6 +1246,9 @@ class DialogoPreferencias(QDialog):
             if clave:
                 self.controles[clave] = c
                 self._ayuda(clave, c, form)
+        if any(f[2] == "estado_clave" for f in filas):      # con todos sus campos armados (los de «Más opciones» también)
+            self._estado_clave()
+            self._resumir_mas()
         return w
 
     # ------------------------------------------------------------ registro de uso
@@ -1376,10 +1423,11 @@ class DialogoPreferencias(QDialog):
             self._pedir_modelos()
         self.controles["asistente/base_url"].setPlaceholderText(
             "no se usa" if agente else f"de fábrica: {base_url or 'la de Anthropic'}")
+        self._buscar_rutas()
         self._poner_rutas()
         if agente:
-            texto, rol = (f"No hace falta: usa el {AGENTES[proveedor][0]} instalado y logueado en esta PC, con tu "
-                          "suscripción. OmniCAD no ve ni guarda tu cuenta; si no está logueado, abrí una terminal y "
+            texto, rol = (f"No hace falta: {AGENTES[proveedor][0]} usa tu suscripción con su propio inicio de sesión. "
+                          "OmniCAD no ve ni guarda tu cuenta; si no está logueado, abrí una terminal y "
                           f"corré «{AGENTES[proveedor][1]}».", "tenue")
         elif variable is None:
             texto, rol = "No hace falta: el servidor local no pide clave.", "tenue"
@@ -1390,30 +1438,70 @@ class DialogoPreferencias(QDialog):
         self.estado_clave.setText(texto)
         temas.poner_rol(self.estado_clave, rol)
 
-    def _poner_rutas(self):
-        """Rutas autodetectadas de los CLI (lo escrito acá manda). REN-08: buscarlas puede tardar ~1 s la primera vez
-        (Codex de la Store pregunta a PowerShell): se buscan en un hilo y el diálogo no se espera; mientras tanto se
-        muestra lo que halló la apertura anterior, o «buscando…»."""
-        if not self._buscando_rutas:
-            self._buscando_rutas = True
+    def _resumir_mas(self):
+        """UX-5: con «Más opciones» cerrada se ve qué tiene puesto adentro (nada si está todo de fábrica)."""
+        valores = self._valores()
+        nombres = {"asistente/base_url": "servidor propio", "asistente/variante": "esfuerzo",
+                   "asistente/ruta_claude_code": "ruta propia", "asistente/ruta_codex": "ruta propia",
+                   "asistente/ruta_opencode": "ruta propia", "asistente/imagenes": "sin imágenes",
+                   "asistente/ver_herramientas": "ver herramientas", "asistente/instrucciones": "instrucciones"}
+        puestos = [n for k, n in nombres.items() if k in valores and valores[k] != DEFECTOS[k]]
+        self.seccion_mas.set_resumen(" · ".join(dict.fromkeys(puestos)))
 
-            def buscar():
-                rutas = {tipo: ejecutable(tipo) for tipo in config_asistente.AGENTES_LOCALES}
-                try:
-                    self.rutas_listas.emit(rutas)
-                except RuntimeError:             # se cerró Preferencias mientras buscaba
-                    pass
+    def _buscar_rutas(self):
+        """Detecta los CLI (P-261) al armar la página y al elegir proveedor. REN-08: puede tardar ~1 s (Codex de la
+        Store pregunta a PowerShell): va en un hilo y el diálogo no se espera."""
+        if self._buscando_rutas:
+            return
+        self._buscando_rutas = True
 
-            threading.Thread(target=buscar, daemon=True, name="rutas_cli").start()
+        def buscar():
+            rutas = {tipo: ejecutable(tipo) for tipo in config_asistente.AGENTES_LOCALES}
+            try:
+                self.rutas_listas.emit(rutas)
+            except RuntimeError:             # se cerró Preferencias mientras buscaba
+                pass
+
+        threading.Thread(target=buscar, daemon=True, name="rutas_cli").start()
+
+    def _poner_rutas(self, *_):
+        """Muestra lo detectado (lo escrito a mano manda) y deja en gris los programas que no están; mientras se busca
+        se ve lo que halló la apertura anterior, o «buscando…»."""
+        combo = self.controles["asistente/proveedor"]
+        resumen = []
         for tipo in config_asistente.AGENTES_LOCALES:
-            ruta = (self._rutas or {}).get(tipo)
-            self.controles[f"asistente/ruta_{tipo}"].setPlaceholderText(
-                ruta or ("buscando…" if self._rutas is None else f"no se encuentra «{AGENTES[tipo][1]}» en el PATH"))
+            campo = self.controles[f"asistente/ruta_{tipo}"]
+            detectada = (self._rutas or {}).get(tipo)
+            campo.setPlaceholderText(detectada or
+                                     ("buscando…" if self._rutas is None else "no se encontró en esta PC"))
+            if self._rutas is None:
+                continue
+            nombre = AGENTES[tipo][0]
+            escrita = campo.text().strip()
+            hay = bool(ejecutable(tipo, escrita) if escrita else detectada)
+            resumen.append(f"{'✓' if hay else '✗'} {nombre}")
+            i = combo.findData(tipo)
+            combo.setItemText(i, config_asistente.PROVEEDORES[tipo][0] if hay else
+                              f"{nombre} — No disponible: no instalado")
+            combo.model().item(i).setEnabled(hay)
+        if resumen:
+            self.estado_clis.setText(" · ".join(resumen))
 
     def _rutas_listas(self, rutas):
         global _ULTIMAS_RUTAS_CLI
+        self._buscando_rutas = False
         self._rutas = _ULTIMAS_RUTAS_CLI = rutas
         self._poner_rutas()
+        combo = self.controles["asistente/proveedor"]
+        # quien nunca eligió y no lo tocó: el primero detectado (recién acá se sabe del Codex de la Store)
+        if (not self.prefs.q.contains("asistente/proveedor")
+                and combo.currentData() == self.prefs["asistente/proveedor"]):
+            combo.setCurrentIndex(combo.findData(config_asistente.proveedor_por_defecto(rutas)))
+
+    def _buscar_de_nuevo(self):
+        codex_de_la_store.cache_clear()          # por si se instaló con Preferencias abierto
+        self._buscar_rutas()
+        self._pedir_modelos(refrescar=True)
 
     def _pedir_modelos(self, refrescar=False):
         """Pide en un hilo los modelos del proveedor elegido (IA-10): el diálogo no se congela mientras el CLI o la
@@ -1451,8 +1539,16 @@ class DialogoPreferencias(QDialog):
         c.setEditText(texto)
         c.blockSignals(False)
         n = len(resultado["modelos"])
-        self.estado_modelos.setText(f"✗ {resultado['motivo']}" if not n and resultado["motivo"] else f"{n} modelos")
-        temas.poner_rol(self.estado_modelos, "error" if not n and resultado["motivo"] else "tenue")
+        motivo = "" if n else resultado["motivo"]
+        texto = f"✗ {motivo}" if motivo else f"{n} modelos"
+        if motivo and pedido[0] in config_asistente.AGENTES_LOCALES:    # 1 renglón; el detalle, al pasar el mouse
+            if len(motivo) > 43:
+                motivo = AGENTES[pedido[0]][0] + (" no está en la ruta escrita" if motivo.startswith("no se encuentra")
+                                                  else " no respondió bien")
+            texto = f"✗ No disponible: {motivo}"
+        self.estado_modelos.setText(texto)
+        self.estado_modelos.setToolTip(resultado["motivo"])
+        temas.poner_rol(self.estado_modelos, "error" if motivo else "tenue")
         self._llenar_variantes()
 
     def _llenar_variantes(self, *_):
@@ -1491,6 +1587,8 @@ class DialogoPreferencias(QDialog):
             return
         self.b_probar.setEnabled(False)
         self.resultado_conexion.setText("Probando…")
+        # La ruta va en la ayuda: sin espacios no se parte y ensancha todo el diálogo.
+        self.resultado_conexion.setToolTip(str(proveedor.ruta) if isinstance(proveedor, AgenteLocal) else "")
         temas.poner_rol(self.resultado_conexion, "tenue")
 
         def probar():
@@ -1501,8 +1599,7 @@ class DialogoPreferencias(QDialog):
                     version, error = None, e
                 else:
                     error = "no respondió a --version"
-                self.conexion_probada.emit(f"✓ Encontrado: {version} ({proveedor.ruta})." if version else
-                                           f"✗ {proveedor.nombre} ({proveedor.ruta}) {error}.")
+                self.conexion_probada.emit(f"✓ Encontrado: {version}." if version else f"✗ {proveedor.nombre} {error}.")
                 return
             try:
                 r = proveedor.responder("", [{"rol": "usuario", "contenido": [
@@ -1585,6 +1682,8 @@ class DialogoPreferencias(QDialog):
         return any(isinstance(c, (CampoNumero, PaginaAtajos, PaginaCinta)) and not c.valido() for c in self.controles.values())
 
     def _cambio(self, *_):
+        if self.seccion_mas is not None and "asistente/instrucciones" in dict.keys(self.controles):
+            self._resumir_mas()
         for c in self.controles.values():
             if isinstance(c, CampoNumero):
                 c._validar()                       # una regla cruzada (capturas ≤ total) se ve al instante

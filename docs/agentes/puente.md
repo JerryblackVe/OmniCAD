@@ -35,7 +35,13 @@ En Preferencias › Asistente IA, los proveedores «Claude Code (tu suscripción
 - El CLI ve una lista corta (`omnicad-mcp --tools`): el núcleo, `get_guide` y las de vista que permita el modo; las
   demás operaciones siguen al alcance con `describe_operation` y `run_operation`. La carpeta del `puente.json` va
   explícita en la config del MCP (Codex no le pasa el entorno).
-- Codex de la Microsoft Store queda fuera del PATH: OmniCAD lo encuentra preguntándole a Windows (`Get-AppxPackage`).
+- Los tres CLI se detectan solos: el PATH, las carpetas de instalación típicas de Windows y Linux (npm, pnpm, bun,
+  nvm, `~/.local/bin`, WinGet, scoop…) y, para Codex de la Microsoft Store, preguntándole a Windows
+  (`Get-AppxPackage`). Una ruta escrita en «Más opciones» manda. Quien nunca eligió proveedor usa el primero que haya.
+  `detect_assistant_clis` dice qué hay y dónde.
+- `assistant_ask` sin ventana y sin proveedor elegido usa el primer CLI que haya: el CLI trabaja sobre una copia del
+  diseño (`omnicad-mcp --doc … --guardar-cambios`, sin `--meta-tools`: solo las herramientas que el modo permite) y
+  el resultado vuelve como un paso de deshacer.
 - Código: `clon/omnicad/asistente/proveedores/agente_local.py`.
 
 ### Registro de uso local

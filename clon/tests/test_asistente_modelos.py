@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Modelos de cada proveedor del Asistente (IA-10, asistente/modelos.py) SIN lanzar procesos ni ir a la red:
-`subprocess.run` y `urlopen` parcheados con salidas grabadas el 2026-10-25 en esta PC (opencode `models --verbose`,
+`correr_corto` y `urlopen` parcheados con salidas grabadas el 2026-10-25 en esta PC (opencode `models --verbose`,
 `codex debug models` y `~/.codex/config.toml`, recortados a pocos modelos y campos)."""
 import io
 import json
@@ -32,7 +32,7 @@ CONFIG_CODEX = 'model = "gpt-6.1-sol"\nmodel_reasoning_effort = "medium"\n\n[mcp
 
 @pytest.fixture
 def cli(monkeypatch, tmp_path):
-    """CLI «instalados», casa propia (para ~/.codex) y `subprocess.run` que contesta lo que diga `cli.salidas`."""
+    """CLI «instalados», casa propia (para ~/.codex) y `correr_corto` que contesta lo que diga `cli.salidas`."""
     monkeypatch.setattr(modelos, "_memoria", {})
     monkeypatch.setattr(modelos, "ejecutable", lambda tipo, ruta="": f"C:/bin/{tipo}.exe")
     monkeypatch.setattr(modelos.Path, "home", lambda: tmp_path)
@@ -42,8 +42,8 @@ def cli(monkeypatch, tmp_path):
     class Cli:
         salidas, llamadas = {}, []
 
-    def run(argv, **kw):
-        Cli.llamadas.append((argv, kw))
+    def run(argv, espera):
+        Cli.llamadas.append((argv, espera))
         salida = Cli.salidas[argv[1]]
         if isinstance(salida, Exception):
             raise salida
@@ -51,7 +51,7 @@ def cli(monkeypatch, tmp_path):
         return subprocess.CompletedProcess(argv, codigo, texto.encode() if codigo == 0 else b"",
                                            b"" if codigo == 0 else texto.encode())
 
-    monkeypatch.setattr(modelos.subprocess, "run", run)
+    monkeypatch.setattr(modelos, "correr_corto", run)
     return Cli
 
 
@@ -61,8 +61,8 @@ def test_opencode_lista_modelos_y_variantes_sin_shell_y_con_timeout(cli):
     assert r["modelos"] == ["opencode/beam-free", "opencode/big-pickle", "openai/gpt-6.1-sol"]
     assert r["variantes"]["opencode/beam-free"] == ["low", "medium", "high"] and r["variantes"]["opencode/big-pickle"] == []
     assert r["fabrica"] == "openai/gpt-6.1-sol" and r["motivo"] == ""
-    argv, kw = cli.llamadas[0]
-    assert argv == ["C:/bin/opencode.exe", "models", "--verbose"] and "shell" not in kw and kw["timeout"] == modelos.ESPERA
+    argv, espera = cli.llamadas[0]
+    assert argv == ["C:/bin/opencode.exe", "models", "--verbose"] and espera == modelos.ESPERA
     assert modelos.modelos_disponibles("opencode") is r and len(cli.llamadas) == 1        # en memoria
     modelos.modelos_disponibles("opencode", refrescar=True)
     assert len(cli.llamadas) == 2
@@ -90,9 +90,9 @@ def test_claude_code_alias_y_nombres_sin_lanzar_nada(cli):
 
 @pytest.mark.parametrize("salida, motivo", [
     (FileNotFoundError("no existe"), "FileNotFoundError"),
-    (subprocess.TimeoutExpired("opencode", 20), "TimeoutExpired"),
+    (subprocess.TimeoutExpired("opencode", 45), "no respondió en 45 s"),
     ((1, "Error: not logged in"), "not logged in"),
-    ("{ esto no es JSON", "JSONDecodeError"),
+    ("{ esto no es JSON", "no devolvió ningún modelo"),
 ])
 def test_un_cli_que_falla_da_lista_vacia_y_motivo_y_no_queda_en_memoria(cli, salida, motivo):
     cli.salidas = {"models": salida}

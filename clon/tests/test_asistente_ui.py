@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Panel del Asistente IA (ui/asistente.py) con la ventana real offscreen y el ProveedorFalso: sin red ni gasto."""
+import gc
 import json
 import os
 import sys
@@ -18,6 +19,14 @@ from omnicad.asistente.proveedores.base import (ErrorProveedor, PedidoHerramient
                                                 Respuesta)
 
 CAJA = PedidoHerramienta("h1", "create_box", {"length": 40, "width": 30, "height": 20})
+
+
+@pytest.fixture(autouse=True)
+def _dialogos_destruidos_en_este_hilo():
+    """Un diálogo de Preferencias SIN ventana madre (los de estas pruebas; la app siempre le pone una) queda en un ciclo:
+    si lo recoge la basura desde otro hilo, Qt se cae con un segmentation fault en una prueba cualquiera de después."""
+    yield
+    gc.collect()
 
 
 @pytest.fixture(scope="module")

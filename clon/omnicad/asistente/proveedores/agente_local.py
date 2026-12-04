@@ -17,6 +17,7 @@ temporal del pedido con nombre propio (`adjunto_1.png`…): ninguna ruta de la p
 import base64
 import binascii
 import functools
+import glob
 import json
 import os
 import re
@@ -53,13 +54,99 @@ else:
     LANZAR = {"start_new_session": True}
 
 
-def ejecutable(tipo, ruta=""):
-    """Ruta completa del CLI (la de Preferencias o la del PATH); None si no está."""
-    ruta = (ruta or "").strip()
-    encontrado = shutil.which(ruta or AGENTES[tipo][1])
-    if encontrado is None and not ruta and tipo == "codex" and os.name == "nt":
+# Dónde dejan los CLI sus instaladores (npm, pnpm, bun, volta, scoop, winget, el propio de cada uno…), por si no están
+# en el PATH: una app abierta desde el menú no ve lo que agrega la terminal (nvm, ~/.local/bin…). `*` = glob.
+CARPETAS_WINDOWS = (
+    "%APPDATA%/npm", "%LOCALAPPDATA%/pnpm", "%LOCALAPPDATA%/Volta/bin", "%LOCALAPPDATA%/Yarn/bin",
+    "%LOCALAPPDATA%/Microsoft/WinGet/Links", "%LOCALAPPDATA%/Microsoft/WindowsApps",
+    "%LOCALAPPDATA%/Programs/OpenAI/Codex/bin", "%LOCALAPPDATA%/OpenAI/Codex/bin", "%LOCALAPPDATA%/OpenAI/Codex/bin/*",
+    "%LOCALAPPDATA%/Programs/*", "%LOCALAPPDATA%/Programs/*/bin",
+    "%USERPROFILE%/.local/bin", "%USERPROFILE%/.claude/local", "%USERPROFILE%/.opencode/bin",
+    "%USERPROFILE%/.bun/bin", "%USERPROFILE%/.cargo/bin", "%USERPROFILE%/scoop/shims", "%ProgramData%/chocolatey/bin",
+    "%NVM_SYMLINK%", "%ProgramFiles%/nodejs",
+    "%USERPROFILE%/.vscode/extensions/openai.chatgpt-*/bin/windows-*",       # Codex que trae la extensión de VS Code
+)
+CARPETAS_LINUX = (
+    "~/.local/bin", "~/.claude/local", "~/.opencode/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
+    "~/.volta/bin", "~/.yarn/bin", "~/.local/share/pnpm", "~/.nvm/versions/node/*/bin",
+    "~/.local/share/fnm/node-versions/*/installation/bin", "/usr/local/bin", "/usr/bin", "/snap/bin",
+    "/home/linuxbrew/.linuxbrew/bin", "/opt/homebrew/bin", "~/.vscode/extensions/openai.chatgpt-*/bin/linux-*",
+)
+
+
+def path_de_windows():
+    """Las carpetas del PATH guardado en Windows (usuario y equipo): lo que vería «where codex» en una terminal nueva,
+    aunque OmniCAD se haya abierto antes de instalar el CLI («where» desde OmniCAD miraría su PATH viejo)."""
+    try:
+        import winreg
+    except ImportError:
+        return []
+    salida = []
+    for raiz, clave in ((winreg.HKEY_CURRENT_USER, "Environment"),
+                        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(raiz, clave) as llave:
+                salida += os.path.expandvars(winreg.QueryValueEx(llave, "Path")[0]).split(";")
+        except OSError:
+            pass
+    return [c for c in salida if c]
+
+
+def carpetas_tipicas():
+    """Las carpetas de CARPETAS_* que existen en esta PC (de un glob, la versión más nueva primero)."""
+    salida = []
+    for patron in CARPETAS_WINDOWS if os.name == "nt" else CARPETAS_LINUX:
+        if patron.startswith("%"):
+            variable, _, resto = patron[1:].partition("%")
+            if not os.environ.get(variable):
+                continue
+            patron = os.environ[variable] + resto
+        patron = os.path.expanduser(patron)
+        if "*" in patron:   # v22 va antes que v9: se ordena por los números, no por letras
+            salida += sorted(glob.glob(patron), reverse=True,
+                             key=lambda c: [int(n) for n in re.findall(r"\d+", c)])
+        else:
+            salida.append(patron)
+    if os.name == "nt":
+        salida += path_de_windows()
+    return [os.path.normpath(c) for c in salida if os.path.isdir(c)]   # en Windows, todo con «\\» (lo pide cmd.exe)
+
+
+def ejecutable(tipo, ruta="", store=True):
+    """Ruta completa del CLI; None si no está. La escrita en Preferencias manda; vacía, se busca sola: PATH, carpetas
+    típicas y (Codex en Windows, con `store`) la app de la Microsoft Store."""
+    ruta = (ruta or "").strip().strip('"')      # «Copiar como ruta» de Windows la pega entre comillas
+    if ruta:
+        return shutil.which(ruta)
+    comando = AGENTES[tipo][1]
+    encontrado = shutil.which(comando)
+    if encontrado is None:
+        carpetas = carpetas_tipicas()
+        encontrado = shutil.which(comando, path=os.pathsep.join(carpetas)) if carpetas else None
+    if encontrado is None and store and tipo == "codex" and os.name == "nt":
         encontrado = codex_de_la_store()
     return encontrado
+
+
+def entorno_cli(exe):
+    """Entorno para lanzar `exe`: los CLI de npm son guiones que buscan «node». Si su carpeta no está en el PATH va
+    primera (nvm: ahí está su node); las típicas van al final."""
+    path, carpeta = os.environ.get("PATH", ""), os.path.dirname(exe)
+    partes = [*([] if carpeta in path.split(os.pathsep) else [carpeta]), path, *carpetas_tipicas()]
+    return {**os.environ, "PATH": os.pathsep.join(p for p in partes if p)}
+
+
+def correr_corto(argv, espera):
+    """`subprocess.run` de un comando corto de un CLI que, si no responde en `espera` s, mata el árbol entero: con un
+    `.cmd` de npm, `run` mata solo a cmd.exe y se queda esperando a node para siempre."""
+    with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          env=entorno_cli(argv[0]), **LANZAR) as proceso:
+        try:
+            salida, errores = proceso.communicate(timeout=espera)
+        except BaseException:
+            matar(proceso)
+            raise
+    return subprocess.CompletedProcess(argv, proceso.returncode, salida, errores)
 
 
 @functools.cache
@@ -121,6 +208,8 @@ def _respuesta(contenido, es_error):
 class AgenteLocal:
     """Un CLI instalado. `sesion` es el id de su conversación: el panel lo guarda para seguir el chat."""
 
+    documento = None   # sin ventana (assistant_ask): el .omnicad sobre el que trabaja, en vez de la app abierta
+
     def __init__(self, tipo, ruta="", modelo="", variante=""):
         if tipo not in AGENTES:
             raise ErrorProveedor(f"Agente desconocido: {tipo!r}. Opciones: {', '.join(AGENTES)}.")
@@ -128,7 +217,8 @@ class AgenteLocal:
         self.tipo, self.nombre = tipo, nombre
         self.ruta = ejecutable(tipo, ruta)
         if self.ruta is None:
-            donde = f"en «{ruta}»" if (ruta or "").strip() else f"en el PATH (comando «{comando}»)"
+            donde = (f"en «{ruta}»" if (ruta or "").strip() else
+                     f"en el PATH ni en las carpetas habituales (comando «{comando}»)")
             raise ErrorProveedor(f"{nombre} no está instalado o no se encuentra {donde}. Instalalo y logueate, o "
                                  "poné la ruta del ejecutable en Preferencias › Asistente IA.")
         for valor in (modelo, variante):
@@ -141,8 +231,7 @@ class AgenteLocal:
 
     def version(self):
         """`<cli> --version` (Preferencias › Probar conexión): confirma que está instalado; el login lo ve el pedido."""
-        r = subprocess.run([self.ruta, "--version"], capture_output=True, stdin=subprocess.DEVNULL, timeout=60,
-                           **LANZAR)
+        r = correr_corto([self.ruta, "--version"], 60)
         salida = (r.stdout or r.stderr).decode("utf-8", "replace").strip()
         return salida.splitlines()[0][:80] if r.returncode == 0 and salida else None
 
@@ -152,7 +241,10 @@ class AgenteLocal:
         `archivos`: (ruta, tipo del bloque) de los adjuntos copiados ahí."""
         # El servidor MCP expone SOLO las del CLI (--tools): los tres CLI ven la misma lista, sin listas por CLI ni el
         # tope de 8191 caracteres de cmd.exe; los cambios igual los frena la tarjeta Aplicar del panel.
-        mcp = MCP + ["--tools", ",".join(herramientas.Herramientas(modo=modo).para_cli()), "--meta-tools"]
+        # Sin ventana no hay filtro del puente: sin --meta-tools, la lista del modo es todo lo que puede tocar.
+        base = MCP if self.documento is None else [*MCP[:3], "--doc", self.documento, "--guardar-cambios"]
+        mcp = base + ["--tools", ",".join(herramientas.Herramientas(modo=modo).para_cli())]
+        mcp += ["--meta-tools"] if self.documento is None else []
         # Explícita en la config del MCP: Codex no le pasa el entorno, y sin esto omnicad-mcp podría ir al puente.json
         # de OTRA OmniCAD abierta (pasó el 2026-10-25 en la prueba real de Codex).
         entorno = {protocolo_puente.VARIABLE_CARPETA: str(self.carpeta_puente or protocolo_puente.carpeta_info())}
@@ -335,7 +427,7 @@ class AgenteLocal:
             try:
                 # cwd en la carpeta temporal: el agente no lee ni toca archivos de donde se abrió OmniCAD
                 self.proceso = proceso = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                           cwd=carpeta, env={**os.environ, **extra}, **LANZAR)
+                                           cwd=carpeta, env={**entorno_cli(self.ruta), **extra}, **LANZAR)
             except OSError as e:
                 raise ErrorProveedor(f"No se pudo lanzar {self.nombre} ({self.ruta}): {e}") from None
             errores = deque(maxlen=40)
