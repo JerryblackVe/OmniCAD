@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · P-246 cerrado.** Varilla roscada cosida como cinta; impresora en Windows, mediana 35,7 → 27,1 s (9 y 14 corridas, 17,8-48,6). `test_p246_malla_cinta.py`. Nuevas: B-978, B-979 (cuerpos sin malla, de B-337c).
 - **2026-12-03 · B-337c (Parcial).** `Transfer` de STEP repartido. Windows, Extrusor: 20,6 → 12,8 s (mediana de 3), memoria igual. `test_b337_mallas_repartidas.py` y 105 archivos vecinos OK, ruff limpio. Falta la impresora (P-246).
 - **2026-12-03 · B-738 (Parcial).** Test giro por giro con lo medido en Fusion: en Windows 22 OK y 24 xfail; `escala_manija` sin cambios, no llega al 2,5 %. `test_b738_manija_giro.py`. Pedido a E11 en la fila.
 - **2026-12-03 · P-10b-f Parcial (R4).** Solver de bocetos en Rust. Windows, arrastre por evento: polígono 11,6→2,8 ms; placa 5,9→1,2; 6 placas 4,4→1,4. Idéntico bit a bit al anterior. `test_p10bf_solver_rust.py`. Faltan tangencias/splines, R5, R9.

@@ -2214,6 +2214,181 @@ def _mallar_tubo(forma, deflexion, angular):
         return None
 
 
+POLOS_CINTA = 2000          # P-246: la hélice de la varilla de la impresora tiene 72 mil; BRepMesh tardaba 9 a 15 s por cara
+
+
+def _aristas_largas(forma):
+    """P-246: True si `forma` tiene una arista B-spline de miles de polos (las hélices de una rosca modelada de un STEP):
+    con ellas BRepMesh tarda segundos por cara aunque la malla salga chica."""
+    from OCP.GeomAbs import GeomAbs_BSplineCurve
+    for e in _explorar(forma, TopAbs_EDGE):
+        curva = BRepAdaptor_Curve(TopoDS.Edge(e))
+        if curva.GetType() == GeomAbs_BSplineCurve and curva.NbPoles() >= POLOS_CINTA:
+            return True
+    return False
+
+
+def _coser(s, c1, c2):
+    """Triángulos entre dos cadenas abiertas que corren juntas: avanza por la que tiene el punto siguiente más atrás en
+    `s`, la posición a lo largo de la cinta (la diagonal más corta en 3D se desfasaba una vuelta entre hélices
+    vecinas). Salen en el sentido del contorno que recorre c1 y después c2 al revés."""
+    tris, i, j = [], 0, 0
+    while i < len(c1) - 1 or j < len(c2) - 1:
+        if j == len(c2) - 1 or (i < len(c1) - 1 and s[c1[i + 1]] <= s[c2[j + 1]]):
+            tris.append((c1[i], c1[i + 1], c2[j]))
+            i += 1
+        else:
+            tris.append((c1[i], c2[j + 1], c2[j]))
+            j += 1
+    return tris
+
+
+def _orejas(p, uv, poligono, signo):
+    """Triangula un polígono chico (índices en el sentido `signo` en (u, v)) cortando cada vez la oreja de diagonal 3D
+    más corta: en la punta de una cinta une los dos bordes que corren casi juntos. None si se traba."""
+    v, tris = list(poligono), []
+    while len(v) > 3:
+        mejor = None
+        for k in range(len(v)):
+            a, b, c = v[k - 1], v[k], v[(k + 1) % len(v)]
+            if _cruz2(uv[b] - uv[a], uv[c] - uv[a]) * signo <= 0:
+                continue
+            q = uv[[x for x in v if x not in (a, b, c)]]
+            if ((_cruz2(uv[b] - uv[a], q - uv[a]) * signo >= 0) & (_cruz2(uv[c] - uv[b], q - uv[b]) * signo >= 0)
+                    & (_cruz2(uv[a] - uv[c], q - uv[c]) * signo >= 0)).any():
+                continue                # otro punto del contorno adentro o sobre la diagonal
+            largo = np.dot(p[a] - p[c], p[a] - p[c])
+            if mejor is None or largo < mejor[0]:
+                mejor = largo, k
+        if mejor is None:
+            return None
+        k = mejor[1]
+        tris.append((v[k - 1], v[k], v[(k + 1) % len(v)]))
+        del v[k]
+    return tris + [tuple(v)]
+
+
+def _triangular_cinta(cara, deflexion, angular, parametros):
+    """P-246: Poly_Triangulation de una cara «cinta» (un solo contorno: dos aristas largas y, en las puntas, aristas
+    que suman menos del 5 %): el flanco o el fondo de una rosca. Discretiza el contorno como BRepMesh (deflexión y
+    ángulo) y cose los dos lados; `parametros` comparte la discretización de cada arista entre sus dos caras. None si
+    la cara no es una cinta, si un triángulo queda dado vuelta en (u, v) o si se aparta de la superficie más que 1,5
+    veces la deflexión. `cara` sin ubicación: los nodos quedan en su sistema propio."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve2d
+    if sum(1 for _ in _explorar(cara, TopAbs_WIRE)) != 1:
+        return None
+    tramos = []
+    recorrido = BRepTools_WireExplorer(BRepTools.OuterWire_s(cara), cara)
+    while recorrido.More():
+        arista = recorrido.Current()
+        curva, clave = BRepAdaptor_Curve(arista), hash(arista.Oriented(TopAbs_FORWARD))   # `==` de OCP es identidad
+        if clave not in parametros or not parametros[clave][0].IsSame(arista):
+            d = GCPnts_TangentialDeflection(curva, angular, deflexion)
+            parametros[clave] = arista, [d.Parameter(i) for i in range(1, d.NbPoints() + 1)]
+        ts = parametros[clave][1][::-1] if arista.Orientation() == TopAbs_REVERSED else parametros[clave][1]
+        plano = BRepAdaptor_Curve2d(arista, cara)
+        tramos.append((np.array([curva.Value(t).Coord() for t in ts[:-1]]),
+                       np.array([plano.Value(t).Coord() for t in ts[:-1]])))
+        recorrido.Next()
+    largos = [np.linalg.norm(np.diff(np.vstack([xyz, siguiente[0][:1]]), axis=0), axis=1).sum()
+              for (xyz, _), siguiente in zip(tramos, tramos[1:] + tramos[:1], strict=True)]
+    a, b = sorted(np.argsort(largos)[-2:])
+    if len(tramos) < 4 or b - a in (1, len(tramos) - 1) or largos[a] + largos[b] < 0.95 * sum(largos):
+        return None
+    p, uv = np.vstack([x for x, _ in tramos]), np.vstack([u for _, u in tramos])
+    inicios = np.cumsum([0] + [len(x) for x, _ in tramos])
+    sa, sb, n = inicios[a], inicios[b], len(p)
+    ea, eb = inicios[a + 1] - 1, inicios[b + 1] - 1          # el último punto de cada arista larga
+    # La posición a lo largo de la cinta: constante en la dirección que en 3D cruza la arista A en su medio (en un
+    # flanco de rosca, la recta u de la superficie va sesgada y emparejaba puntos a un tercio de vuelta).
+    sup, medio = BRepAdaptor_Surface(cara), (sa + ea) // 2
+    du, dv = gp_Vec(), gp_Vec()
+    sup.D1(*uv[medio], gp_Pnt(), du, dv)
+    jac = np.array([du.Coord(), dv.Coord()]).T
+    tangente = jac @ (uv[medio + 1] - uv[medio - 1])
+    cruce = np.linalg.lstsq(jac, np.cross(np.cross(jac[:, 0], jac[:, 1]), tangente), rcond=None)[0]
+    s = _cruz2(cruce, uv)
+    if s[ea] < s[sa]:
+        s = -s
+    rieles = np.arange(sa, ea + 1), np.arange(eb, sb - 1, -1)  # A y B al revés van en el mismo sentido
+    if any((np.diff(s[r]) <= 0).any() for r in rieles):
+        return None
+    bajo, alto = max(s[sa], s[eb]), min(s[ea], s[sb])
+    c1, c2 = (r[(s[r] >= bajo) & (s[r] <= alto)] for r in rieles)
+    if min(len(c1), len(c2)) < 2:
+        return None
+    area = _cruz2(uv, np.roll(uv, -1, axis=0)).sum()
+    tris = _coser(s, c1, c2)
+    # Las puntas, donde una arista larga sigue sola: de B a A por E2, y de A a B por E1.
+    for desde, hasta in ((c2[0], c1[0]), (c1[-1], c2[-1])):
+        tapa = np.arange(desde, desde + (hasta - desde) % n + 1) % n
+        orejas = _orejas(p, uv, tapa, np.sign(area)) if len(tapa) >= 3 else []
+        if orejas is None:
+            return None
+        tris += orejas
+    tris = np.array(tris, int)
+    lado = _cruz2(uv[tris[:, 1]] - uv[tris[:, 0]], uv[tris[:, 2]] - uv[tris[:, 0]])
+    if len(tris) != n - 2 or not (np.sign(lado) == np.sign(area)).all() or area == 0:
+        return None                     # una punta rara se dobló: BRepMesh
+    if area < 0:
+        tris = tris[:, [0, 2, 1]]       # antihorario en (u, v), como malla OCC una cara directa
+    centro, centro_uv = p[tris].mean(axis=1), uv[tris].mean(axis=1)
+    # 1,5 veces: las cuerdas del borde ya se apartan hasta la deflexión y el medio de un triángulo suma la curvatura
+    # de través (anillo de una bobina: 1,04 veces); una cinta mal cosida se aparta una vuelta entera.
+    if max(np.linalg.norm(centro[k] - sup.Value(*centro_uv[k]).Coord()) for k in range(len(tris))) > 1.5 * deflexion:
+        return None
+    tri = Poly_Triangulation(n, len(tris), True)
+    for k in range(n):
+        tri.SetNode(k + 1, gp_Pnt(*p[k]))
+        tri.SetUVNode(k + 1, gp_Pnt2d(*uv[k]))
+    for k, (i, j, m) in enumerate(tris.tolist(), 1):
+        tri.SetTriangle(k, Poly_Triangle(i + 1, j + 1, m + 1))
+    tri.Deflection(deflexion)
+    return tri
+
+
+def _mallar_cinta(forma, deflexion, angular):
+    """P-246: malla propia de un cuerpo con aristas de miles de polos (`_aristas_largas`): la varilla roscada de un STEP
+    (9 caras, 55 MB) tardaba 14,6 s en BRepMesh. Las caras con esas aristas se cosen como cintas
+    (`_triangular_cinta`); las demás, con BRepMesh. Se malla una copia, como `_mallar_tubo`, y devuelve lo mismo que
+    él, o None (camino normal) si una cara no se puede."""
+    try:
+        if not _aristas_largas(forma):
+            return None
+        copia, parametros, salida = BRepBuilderAPI_Copy(forma, False, False), {}, []
+        # ModifiedShape la devuelve siempre FORWARD: sin su orientación, una cara invertida se dibujaba al revés
+        pares = [(o, TopoDS.Face(copia.ModifiedShape(o).Oriented(o.Orientation()))) for o in caras(forma)]
+        cintas = [_aristas_largas(cara) for _, cara in pares]
+        # Primero BRepMesh en las demás caras; las cintas toman su misma división de las aristas que comparten (sin
+        # ella quedaban grietas con los conos de las puntas de la varilla: 185 lados abiertos).
+        for (_, cara), cinta in zip(pares, cintas, strict=True):
+            if cinta:
+                continue
+            BRepMesh_IncrementalMesh(cara, deflexion, False, angular, False)
+            local, loc = TopoDS.Face(cara.Located(TopLoc_Location())), TopLoc_Location()
+            tri = BRep_Tool.Triangulation_s(local, loc)
+            for arista in _explorar(local, TopAbs_EDGE) if tri is not None else ():
+                pol = BRep_Tool.PolygonOnTriangulation_s(TopoDS.Edge(arista), tri, loc)
+                if pol is not None and pol.HasParameters():
+                    ts = pol.Parameters()
+                    parametros[hash(arista.Oriented(TopAbs_FORWARD))] = arista, sorted(
+                        ts.Value(k) for k in range(ts.Lower(), ts.Upper() + 1))
+        for (original, cara), cinta in zip(pares, cintas, strict=True):
+            if cinta:
+                tri = _triangular_cinta(TopoDS.Face(cara.Located(TopLoc_Location())), deflexion, angular, parametros)
+                if tri is None:
+                    return None
+                BRep_Builder().UpdateFace(cara, tri)
+            loc = TopLoc_Location()
+            t = BRep_Tool.Triangulation_s(cara, loc)
+            if t is None or not t.NbTriangles() or _cara_incompleta(t):
+                return None
+            salida.append((original, cara, t, loc))
+        return salida
+    except Exception:  # noqa: BLE001 — una vía rápida: si no puede, el cuerpo se malla como antes
+        return None
+
+
 def _partir_caras_malla(forma, originales, tramos):
     from OCP.ShapeUpgrade import ShapeUpgrade_ShapeDivideArea
 
@@ -2235,6 +2410,7 @@ def _partir_caras_malla(forma, originales, tramos):
 
 _division_vista = lru_cache(maxsize=4)(_dividir_para_malla)
 _tubo_vista = lru_cache(maxsize=8)(_mallar_tubo)
+_cinta_vista = lru_cache(maxsize=8)(_mallar_cinta)
 _mallas_vista = weakref.WeakKeyDictionary()
 
 
@@ -2264,6 +2440,8 @@ def _triangulaciones_vigentes(forma, calidad):
 def _triangulaciones_vista(forma, deflexion, angular, rehacer=False):
     """(cara real, tramo mallado, triangulación, ubicación): el dibujo y la selección comparten la copia."""
     tubo = (_mallar_tubo if rehacer else _tubo_vista)(forma, deflexion, angular)
+    if tubo is None:
+        tubo = (_mallar_cinta if rehacer else _cinta_vista)(forma, deflexion, angular)
     if tubo is not None:
         yield from tubo
         return
