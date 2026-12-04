@@ -74,7 +74,7 @@ def test_aceptar_no_dibuja_la_malla_aproximada(aproximada):
 
     op, forma, mallas = _Previa("op2"), object(), []
     op.PREVIA_APROXIMADA = aproximada
-    ventana = N(panel=N(_previa_ok=True, ultima_op=op), _estado_previa=N(cuerpos={"c": N(forma=forma)}),
+    ventana = N(panel=N(_previa_ok=True, ultima_op=op, aceptar=None), _estado_previa=N(cuerpos={"c": N(forma=forma)}),
                 doc=N(marcador=0, operaciones=[]), visor=N(_cache={id(forma): (forma, 1, 2, 3)}, _previa_gruesa=set()),
                 _cambio_aparte=lambda _hacer, _repetir, m: mallas.append(m))
     VentanaPrincipal._comando_aceptado(ventana, op, False)

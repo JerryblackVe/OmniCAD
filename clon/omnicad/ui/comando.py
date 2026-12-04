@@ -2412,7 +2412,9 @@ class PanelComando(QFrame):
 
     # ------------------------------------------------------------ cierre
     def aceptar(self):
-        if self._sobre_hit is not None:         # con el cursor aún sobre algo, lo que se acepta es lo elegido, no su previa
+        if self.cerrando:       # B-1031: ver `cancelar`
+            return
+        if self._sobre_hit is not None:        # con el cursor aún sobre algo, lo que se acepta es lo elegido, no su previa
             self._sobre_hit = None
             self._calcular_previa()
         for _ in range(3):              # la previa puede ajustar un valor (Extruir pasa a Cortar) y pedir otra
@@ -2437,7 +2439,7 @@ class PanelComando(QFrame):
                         raise                   # Esc en plena espera: lo atiende `_intentar` de la ventana
                     fallo.append(e)
             # B-893: con la ventana, su cálculo aparte va en otro hilo (FL-3b) y Aceptar se repite al terminar
-            hecho = v._cambio_aparte(aplicar, lambda: self.cerrando or self.aceptar()) if v is not None else aplicar() or True
+            hecho = v._cambio_aparte(aplicar, self.aceptar) if v is not None else aplicar() or True
             if fallo:
                 self._mostrar(str(fallo[0]), aviso=True)
                 return
@@ -2476,6 +2478,8 @@ class PanelComando(QFrame):
         self.aceptado.emit(op)
 
     def cancelar(self):
+        if self.cerrando:       # B-1031: otro aviso cerraría el panel que la ventana abrió después de este
+            return
         self._registrar_uso("comando_cancelado")
         self._cerrar()
         self.cancelado.emit()

@@ -3113,7 +3113,7 @@ class VentanaPrincipal(QMainWindow):
                 self.mensaje("Cálculo cancelado: el documento quedó como estaba.", 5000)
                 panel = self.panel
                 if panel is not None:
-                    QTimer.singleShot(0, panel, lambda: panel.cerrando or panel.cancelar())
+                    QTimer.singleShot(0, panel, panel.cancelar)
                 return False
             from ..registro_uso.ganchos import error
             error(e, origen="ui")
@@ -3479,7 +3479,7 @@ class VentanaPrincipal(QMainWindow):
                       if not es_malla(c.forma) and id(c.forma) not in gruesas and cid not in del_hijo
                       and (datos := cache.get(id(c.forma)))}
         hecho = self._cambio_aparte(lambda: self._reemplazar(op, aparte) if edicion else self._agregar(op, aparte, True),
-                                    None if panel is None else lambda: panel.cerrando or panel.aceptar(), mallas)
+                                    None if panel is None else panel.aceptar, mallas)
         if not hecho:
             return hecho                # None: se calcula aparte y el panel vuelve a Aceptar al terminar (FL-3b)
         if not edicion and op.TIPO == "extrusion":      # B-755: como Fusion, el boceto que la extrusión consumió se oculta

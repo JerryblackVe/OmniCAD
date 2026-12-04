@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1031 cerrada.** La acción fx de `CampoExpresion` la crea Python (la de Qt volvía como envoltorio borrado) y un panel cerrado ignora otro Cancelar o Aceptar. `prueba_ui/solido_crear.py` sin la excepción; `tests/test_b1031_panel_cerrado_no_cierra_otro.py`.
 - **2026-12-04 · B-1039.** Panel Carácter: el campo de tamaño sigue la letra y el número (96 px a 100 %, como antes; 130 a 150 %), ya no corta «5.00 mm». `test_paneles_boceto_comunes.py`. Queda B-1044 (filtro de fuentes).
 - **2026-12-04 · P-11j.** XOX: 0 cuerpos sin ubicar (antes 3). `f3d_escena.asignar` ya no cuenta el registro sin malla gemelo de cada cuerpo al emparejar bloques libres por caras. `test_p11a_f3d_instancias`.
 - **2026-12-04 · B-1024.** Moleteado del XOX: la intcurve periódica de ACIS (cierre 2) se arma periódica en OCC; la arista que cruza la costura ya no extrapola. Idler Tension Screw válido, 1051 mm³ (malla 1050). `test_f3d_nativo`.
