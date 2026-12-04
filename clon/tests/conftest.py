@@ -22,7 +22,7 @@ os.environ.setdefault("OMNICAD_SIN_ANIMACION", "1")
 # resultado al volver de `_calcular_previa`. Lo aparte lo prueban test_fl1_previa_aparte.py y scripts/prueba_ui.
 os.environ.setdefault("OMNICAD_PREVIA_EN_VENTANA", "1")
 # Las pruebas no cargan plugins reales ni las autorizaciones guardadas del usuario.
-os.environ["OMNICAD_PLUGINS"] = ""
+os.environ["OMNICAD_PLUGINS"] = ","     # «,» y no «»: Windows borra la variable vacía y el proceso hijo no la hereda
 # B-562: en Windows esa variable además apaga el trabajador (salida de escape de B-418): las pruebas lo usan como la app.
 if sys.platform == "win32":
     from omnicad.nucleo import aislado
