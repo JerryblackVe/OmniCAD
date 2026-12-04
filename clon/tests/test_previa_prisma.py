@@ -333,8 +333,10 @@ def test_extruir_una_cara_que_pasa_sola_a_unir_arrastra_el_prisma(tmp_path, monk
         p._t_previa.stop()
         p._calcular_previa()
         assert p._previa_ok and p.valores["operacion"] == "unir"
-        unido = v.visor._estado.cuerpos[cid].forma
-        assert not rc.es_malla(unido) and geo.volumen_exacto(unido) == pytest.approx(40 * 30 * 30, rel=1e-6)
+        # B-598: al soltar sale del kernel la herramienta sola, en el color de la previa; la caja queda y une Aceptar
+        (suelta,) = [c.forma for k, c in v.visor._estado.cuerpos.items() if k not in p.ctx.estado.cuerpos]
+        assert not rc.es_malla(suelta) and geo.volumen_exacto(suelta) == pytest.approx(40 * 30 * 20, rel=1e-6)
+        assert v.visor._estado.cuerpos[cid].forma is forma
         p.cancelar()
     finally:
         v.doc.modificado = False

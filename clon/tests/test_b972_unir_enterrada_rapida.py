@@ -112,11 +112,10 @@ def test_cruzadas_no_usan_el_modo_pegado():
     assert not geo._separadas_por_plano(placa, geo.caja(40, 20, 2, (10, 10, 3)))
 
 
-def test_previa_de_unir_es_aproximada_y_aceptar_exacto(monkeypatch):
-    """La previa de Extruir › Unir sobre un cuerpo pesado y YA modificado (B-453) dibuja la herramienta junto a él, sin la
-    booleana; Aceptar calcula la unión exacta. Un cuerpo chico y Cortar siguen con la previa exacta."""
+def test_previa_de_unir_es_aproximada_y_aceptar_exacto():
+    """La previa de Extruir › Unir sobre un cuerpo YA modificado (B-453) dibuja la herramienta junto a él, sin la
+    booleana (B-598: cualquiera sea su tamaño); Aceptar calcula la unión exacta. Cortar sigue con la previa exacta."""
     from omnicad.restricciones.boceto import Boceto
-    from omnicad.timeline import operaciones as ops
     from omnicad.timeline.documento import Documento
     from omnicad.timeline.operaciones import OpBoceto, OpExtrusion, OpPrimitiva
 
@@ -132,9 +131,6 @@ def test_previa_de_unir_es_aproximada_y_aceptar_exacto(monkeypatch):
     bid = doc.operaciones[-1].id
     perfiles = [OpExtrusion.referencia_perfil(p) for p in doc.estado_final.bocetos[bid].perfiles]
     op = OpExtrusion(doc.nuevo_id(), boceto=bid, perfiles=perfiles, distancia="2 mm", operacion="unir", objetivos=[placa])
-    chica, _ = doc.previsualizar(op, en_vivo=True, aproximada=True)
-    assert len(chica.cuerpos) == 1                      # 7 caras: sigue exacta
-    monkeypatch.setattr(ops, "CARAS_UNIR_APROXIMADA", 6)
     previa, _ = doc.previsualizar(op, en_vivo=True, aproximada=True)
     assert len(previa.cuerpos) == 2 and previa.cuerpos[placa].forma is doc.estado_final.cuerpos[placa].forma
     assert doc.agregar(op).estado == "ok"

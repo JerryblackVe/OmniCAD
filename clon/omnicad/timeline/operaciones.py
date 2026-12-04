@@ -434,9 +434,6 @@ def _clasificadores_o_nada(herramienta):
         return []
 
 
-CARAS_UNIR_APROXIMADA = 200     # B-972: desde cuántas caras de un objetivo la previa de Unir no hace la booleana
-
-
 def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", tipo="solido", apoyos=None, limites=None):
     """Aplica una forma recién creada según FeatureOperations. `objetivo`: id de un cuerpo, lista de ids
     ("Objetos para cortar" de Fusion) o vacío = automático (los cuerpos sólidos que toca). `apoyos`: función que da
@@ -480,10 +477,10 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                              else f"No hay cuerpos sobre los que {verbo}.")
 
     if operacion == "unir":
-        if ctx.previa_aproximada and any(len(geo.caras(c.forma)) > CARAS_UNIR_APROXIMADA for c in objetivos):
-            # B-972: la previa dibuja la herramienta junto a los cuerpos, sin la unión (la Placa de «paleta lucia», de
-            # ~1600 caras, tardaba 4 s); Aceptar y reconstruir calculan la exacta. Un cuerpo chico sigue exacto: sus
-            # errores y avisos se ven antes de aceptar
+        if ctx.previa_aproximada:
+            # B-972/B-598: la previa dibuja la herramienta junto a los cuerpos, en el color de la previa, sin la unión
+            # (4 s con la Placa de «paleta lucia», 3-6 s con 15 letras). La unión exacta, sus avisos y sus errores son
+            # de Aceptar y de reconstruir
             return [estado.nuevo_cuerpo(op_id, s) for s in geo.solidos(herramienta) or [herramienta]]
         resultado = herramienta
         v_previa = None                # volumen de lo acumulado hasta acá (se mide una vez)

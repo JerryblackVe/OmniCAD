@@ -191,8 +191,8 @@ def test_previa_extruye_tres_perfiles_sobre_una_base_ya_modificada(hijo, monkeyp
     monkeypatch.setattr(geo, "punto_toca", lento)
     monkeypatch.setattr(geo, "_aristas_libres_y_no_manifold_por_recorrido", recorrer_aristas)
     monkeypatch.setattr(geo, "_problema_booleana", revisar_booleana)
-    previa = previa_visual(doc.a_dict(), op.a_dict(), None, 0.1, 0.5, True)
-    estado, avisos = leer_previa_visual(previa, doc.estado_final)
+    # B-598: la previa de la ventana muestra solo la herramienta; la unión exacta (con su revisión de aristas) es la de Aceptar
+    estado, avisos = doc.previsualizar(op, en_vivo=True)
     (cuerpo,) = estado.cuerpos.values()
     assert cuerpo.id == "op1.c1" and not avisos
     assert len(geo.solidos(cuerpo.forma)) == 1 and geo.es_valida(cuerpo.forma)

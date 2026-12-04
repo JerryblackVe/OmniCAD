@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-598b (Parcial).** La previa de Unir muestra solo la herramienta; Aceptar une exacto. Windows LINCES: previa 0,73 s, exacta 5,8 s. 530 tests OK, captura mirada. Nuevas B-995 (3 de 15 letras) y B-996.
 - **2026-12-04 · B-990 cerrado.** Cara de desfase de una sola cara curva sin Cadena tangente: va con sus vecinas curvas tangentes, como Fusion (4 s y error → 0,4 s). `test_b503_arroba.py::test_b990_…`. Nueva B-997.
 - **2026-12-04 · B-991 cerrado.** Cota del lado de un polígono circunscrito: lo mandaba a metros; el centro auxiliar pesa como un radio (`solver.py`, `quietas`). `test_b991_poligono_circunscrito_cota.py`; ref p10bf regrabada. Nuevas B-992 y B-994.
 - **2026-12-04 · B-972 (Parcial, `_toca`).** Unir automático: un vértice adentro o sobre la herramienta basta. Windows «paleta lucia»: previa 23 → 1,05 s, Aceptar 62 → 40,3 s. 3 lotes de tests OK; los rojos eran ajenos (H-118 y plugins de la PC), arreglados.
