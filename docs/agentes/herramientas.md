@@ -1042,8 +1042,8 @@ Dibuja un rectángulo (4 líneas con restricciones horizontal y vertical). Tres 
   - `center_y` (número; opcional, por defecto `null`): y del centro.
   - `origin_x` (número; opcional, por defecto `null`): x de la esquina mínima (forma esquina + tamaño; 0 si solo se da origin_y).
   - `origin_y` (número; opcional, por defecto `null`): y de la esquina mínima.
-  - `width` (número; opcional, por defecto `null`): tamaño en x del boceto (mm, mayor que cero), para las formas con tamaño.
-  - `height` (número; opcional, por defecto `null`): tamaño en y del boceto (mm, mayor que cero), para las formas con tamaño.
+  - `width` (número; opcional, por defecto `null`): tamaño en x del boceto (mm, distinto de cero; negativo dibuja hacia -x), para las formas con tamaño.
+  - `height` (número; opcional, por defecto `null`): tamaño en y del boceto (mm, distinto de cero; negativo dibuja hacia -y), para las formas con tamaño.
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = el último boceto del timeline.
   - `construction` (true/false; opcional, por defecto `false`): true para un rectángulo de construcción (no forma perfiles).
   - `center_diagonals` (true/false; opcional, por defecto `false`): true (con center_x/center_y y tamaño) agrega las diagonales de construcción y el punto central con restricción de punto medio.

@@ -416,6 +416,9 @@ def test_b479_rectangulo_con_tamano_negativo_invierte_el_lado(s):
     assert perf["area"] == pytest.approx(200.0)
     r2 = api.llamar(s, "draw_rectangle", {"center_x": 0, "center_y": 0, "width": 10, "height": -5})
     assert r2["ok"], r2
+    # CAZA-BOC: la doc dice lo mismo que el código (la caza tomaba el negativo por inválido)
+    docs = next(h for h in api.catalogo() if h["nombre"] == "draw_rectangle")["esquema"]["properties"]
+    assert all("distinto de cero" in docs[k]["description"] for k in ("width", "height"))
 
 
 # ---------------------------------------------------------------- entradas no finitas y medidas inválidas
@@ -516,7 +519,7 @@ def test_spline_y_rectangulo_degenerados_se_rechazan(s):
     for args in ({"origin_x": 0, "origin_y": 0, "width": 0, "height": 5},
                  {"center_x": 0, "center_y": 0, "width": 10, "height": 0}):
         r = api.llamar(s, "draw_rectangle", args)
-        assert r["error_kind"] == "INVALID_GEOMETRY" and "mayores que cero" in r["mensaje"], r
+        assert r["error_kind"] == "INVALID_GEOMETRY" and "distintos de cero" in r["mensaje"], r
     assert foto(s) == antes
 
 

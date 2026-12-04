@@ -1191,8 +1191,8 @@ def draw_rectangle(sesion, x1: float | None = None, y1: float | None = None, x2:
     center_y: y del centro.
     origin_x: x de la esquina mínima (forma esquina + tamaño; 0 si solo se da origin_y).
     origin_y: y de la esquina mínima.
-    width: tamaño en x del boceto (mm, mayor que cero), para las formas con tamaño.
-    height: tamaño en y del boceto (mm, mayor que cero), para las formas con tamaño.
+    width: tamaño en x del boceto (mm, distinto de cero; negativo dibuja hacia -x), para las formas con tamaño.
+    height: tamaño en y del boceto (mm, distinto de cero; negativo dibuja hacia -y), para las formas con tamaño.
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     construction: true para un rectángulo de construcción (no forma perfiles).
     center_diagonals: true (con center_x/center_y y tamaño) agrega las diagonales de construcción y el punto central con restricción de punto medio.
@@ -1221,7 +1221,7 @@ def draw_rectangle(sesion, x1: float | None = None, y1: float | None = None, x2:
             raise error("INVALID_ARGUMENTS", "Indicá las dos esquinas (x1, y1, x2, y2) o un tamaño (width y height) "
                         "con center_x/center_y o con origin_x/origin_y.")
         if abs(width) < 1e-9 or abs(height) < 1e-9:
-            raise error("INVALID_GEOMETRY", f"width y height tienen que ser mayores que cero (llegaron {width:g} y "
+            raise error("INVALID_GEOMETRY", f"width y height tienen que ser distintos de cero (llegaron {width:g} y "
                         f"{height:g}).")
         if center_x is not None or center_y is not None:
             cx, cy = center_x or 0.0, center_y or 0.0
