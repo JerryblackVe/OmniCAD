@@ -813,9 +813,9 @@ def _datos_rust(geometria):
 
 
 def _arreglo_coherente(r):
-    """True si el arreglo planar `r` tiene sus regiones: en un grafo plano son aristas − vértices + componentes. Un
-    cruce casi tangente puede desordenar las curvas en un vértice, y Rust une caras sin avisar (B-137: el disco
-    desaparece cuando la base de una letra apoya sobre el círculo)."""
+    """True si el arreglo planar `r` tiene sus regiones: en un grafo plano son aristas − vértices + componentes. Red
+    de seguridad: un cruce que Rust no ve deja el grafo sin ser plano y Rust une caras sin avisar (B-137 y RS-X8: el
+    disco desaparecía cuando la base de una letra cortaba el círculo casi tangente)."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     nv, piezas = len(r[0]), r[1]

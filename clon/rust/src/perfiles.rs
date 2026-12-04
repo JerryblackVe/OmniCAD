@@ -160,6 +160,10 @@ fn newton2(a: &Curva, b: &Curva, mut ta: f64, mut tb: f64) -> Result<Option<(f64
         if det.abs() < 1e-7 * escala {
             return if hyp(f) < 1e-6 { Err("cruce tangente".into()) } else { Ok(None) };
         }
+        // RS-X8: en un cruce casi tangente el paso amplifica el redondeo (÷ seno del ángulo) y no baja de 1e-12
+        if hyp(f) <= 1e-13 * (1.0 + hyp(pa)) {
+            return Ok(Some((ta, tb)));
+        }
         let (rx, ry) = (-f[0], -f[1]);
         let dta = (-rx * db[1] + db[0] * ry) / det;
         let dtb = (da[0] * ry - da[1] * rx) / det;
@@ -189,6 +193,61 @@ fn proyectar(c: &Curva, q: P2, ini: f64) -> (f64, f64) {
         }
     }
     (t, dist(c.pt(t), q))
+}
+
+/// Parámetro de `c` en `t` llevado a su rango, dando la vuelta en un círculo entero; None si queda afuera.
+fn en_rango(c: &Curva, t: f64) -> Option<f64> {
+    let t = if matches!(c.g, Geo::Circ(..)) && c.t1 - c.t0 > TAU - 1e-9 { c.t0 + (t - c.t0).rem_euclid(TAU) } else { t };
+    (c.t0..=c.t1).contains(&t).then_some(t)
+}
+
+/// RS-X8: en un cruce casi tangente las curvas se separan menos que la sagita de sus cuerdas y éstas dan semillas para
+/// uno solo de dos cruces vecinos (o para ninguno). Desde el cruce `(ta, tb)` se recorre `a` a cada lado, con pasos que
+/// se duplican, mientras siga a menos de `banda` de `b`; si cambia de lado de `b`, el otro cruce se acota por bisección.
+fn cruces_vecinos(a: &Curva, b: &Curva, ta: f64, tb: f64, banda: f64) -> Vec<(f64, f64)> {
+    // distancia con signo de a(t) a b y el parámetro de b más cercano; None si cae fuera de b
+    let lado = |t: f64, tb: f64| -> Option<(f64, f64)> {
+        let p = a.pt(t);
+        if let Geo::Circ(c, r) = b.g {
+            return en_rango(b, (p[1] - c[1]).atan2(p[0] - c[0])).map(|tb| (dist(p, c) - r, tb));
+        }
+        let (tb, _) = proyectar(b, p, tb);
+        if tb <= b.t0 || tb >= b.t1 {
+            return None;
+        }
+        let (q, d) = (b.pt(tb), b.der(tb));
+        Some((cruz(d, [p[0] - q[0], p[1] - q[1]]) / hyp(d).max(1e-300), tb))
+    };
+    let ruido = 1e-12 * (1.0 + hyp(a.pt(ta)));
+    let va = hyp(a.der(ta)).max(1e-300);
+    let mut vecinos = Vec::new();
+    for dir in [-1.0, 1.0] {
+        let (mut s, mut tbp, mut previo) = (1e-6, tb, None::<(f64, f64)>);
+        for _ in 0..64 {
+            let Some(t) = en_rango(a, ta + dir * s / va) else { break };
+            let Some((h, tbn)) = lado(t, tbp) else { break };
+            tbp = tbn;
+            if h.abs() > ruido {
+                if let Some((tp, hp)) = previo.filter(|&(_, hp)| (hp > 0.0) != (h > 0.0)) {
+                    let (mut lo, mut hi) = (tp, t);
+                    for _ in 0..80 {
+                        let m = 0.5 * (lo + hi);
+                        let Some((hm, tbm)) = lado(m, tbp) else { break };
+                        tbp = tbm;
+                        if (hm > 0.0) == (hp > 0.0) { lo = m } else { hi = m }
+                    }
+                    vecinos.push((0.5 * (lo + hi), tbp));
+                    break;
+                }
+                previo = Some((t, h));
+            }
+            if h.abs() > banda {
+                break;
+            }
+            s *= 2.0;
+        }
+    }
+    vecinos
 }
 
 /// Distancia de `p` al segmento `a`-`b`.
@@ -453,18 +512,32 @@ fn calcular(curvas: &[Curva], gap: f64) -> Result<Salida, String> {
     // B-677: un toque tangente (un arco apoyado en una recta) puede no cruzar ninguna cuerda: se busca en las curvas
     // reales y, si al final ningún evento lo marca, no se puede certificar y rige el Splitter.
     let mut sospechas: Vec<(usize, usize, P2)> = Vec::new();
-    let sospecha = |ca: &Cuerda, cb: &Cuerda| -> Option<(usize, usize, P2)> {
+    // RS-X8: antes de sospechar se busca el cruce real con Newton desde `semilla`, el cruce aproximado de las cuerdas si
+    // lo hay: cerca de la tangencia dos cruces caen entre cuerdas vecinas y `acercar`, desde el medio de una cuerda
+    // larga (una recta es una sola), se arrastra y queda lejos de los dos, sin cruce ni sospecha
+    let sospecha = |ca: &Cuerda, cb: &Cuerda, semilla: Option<(f64, f64)>, ev: &mut Vec<(usize, f64, P2)>, sospechas: &mut Vec<(usize, usize, P2)>| {
         let (a, b) = (&curvas[ca.c], &curvas[cb.c]);
         let curvo = |c: &Curva| if matches!(c.g, Geo::Linea(..)) { 0.0 } else { SAGITA };
         if ca.c == cb.c || curvo(a) + curvo(b) == 0.0 {
-            return None;
+            return;
         }
         let ds = dist_seg(ca.pa, cb.pa, cb.pb).min(dist_seg(ca.pb, cb.pa, cb.pb)).min(dist_seg(cb.pa, ca.pa, ca.pb)).min(dist_seg(cb.pb, ca.pa, ca.pb));
         if ds > gap + 2.0 * (curvo(a) + curvo(b)) {
-            return None;
+            return;
         }
-        let (d, p) = acercar(a, b, 0.5 * (ca.a + ca.b), 0.5 * (cb.a + cb.b));
-        if d <= gap { Some((ca.c, cb.c, p)) } else { None }
+        let (ta, tb) = semilla.unwrap_or((0.5 * (ca.a + ca.b), 0.5 * (cb.a + cb.b)));
+        if let Some((ra, rb)) = newton2(a, b, ta, tb).ok().flatten() {
+            for (sa, sb) in std::iter::once((ra, rb)).chain(cruces_vecinos(a, b, ra, rb, 4.0 * SAGITA)) {
+                let q = a.pt(sa);
+                ev.push((ca.c, sa, q));
+                ev.push((cb.c, sb, q));
+            }
+            return;
+        }
+        let (d, p) = acercar(a, b, ta, tb);
+        if d <= gap {
+            sospechas.push((ca.c, cb.c, p));
+        }
     };
     for ii in 0..orden.len() {
         let ca = &cuerdas[orden[ii]];
@@ -502,7 +575,7 @@ fn calcular(curvas: &[Curva], gap: f64) -> Result<Salida, String> {
                         return Err("curvas superpuestas".into());
                     }
                 }
-                sospechas.extend(sospecha(ca, cb));
+                sospecha(ca, cb, None, &mut ev, &mut sospechas);
                 continue;
             }
             let s = cruz(qp, d2) / cr;
@@ -511,7 +584,8 @@ fn calcular(curvas: &[Curva], gap: f64) -> Result<Salida, String> {
             let (sa, sb) = (if matches!(a.g, Geo::Linea(..)) { 0.0 } else { SAGITA }, if matches!(b.g, Geo::Linea(..)) { 0.0 } else { SAGITA });
             let (ms, mu) = if sa + sb == 0.0 { (tol / l1, tol / l2) } else { (((tol + 2.0 * sb) * l2 / cr.abs()).min(1.0), ((tol + 2.0 * sa) * l1 / cr.abs()).min(1.0)) };
             if s < -ms || s > 1.0 + ms || u < -mu || u > 1.0 + mu {
-                sospechas.extend(sospecha(ca, cb));
+                let semilla = (ca.a + s.clamp(0.0, 1.0) * (ca.b - ca.a), cb.a + u.clamp(0.0, 1.0) * (cb.b - cb.a));
+                sospecha(ca, cb, Some(semilla), &mut ev, &mut sospechas);
                 continue;
             }
             if misma {
@@ -564,7 +638,7 @@ fn calcular(curvas: &[Curva], gap: f64) -> Result<Salida, String> {
                 match newton2(a, b, ta0, tb0)? {
                     Some(r) => r,
                     None => {
-                        sospechas.extend(sospecha(ca, cb));
+                        sospecha(ca, cb, Some((ta0, tb0)), &mut ev, &mut sospechas);
                         continue;
                     }
                 }
@@ -579,6 +653,13 @@ fn calcular(curvas: &[Curva], gap: f64) -> Result<Salida, String> {
             }
             ev.push((ca.c, ta, p));
             ev.push((cb.c, tb, p));
+            if !matches!((&a.g, &b.g), (Geo::Linea(..), Geo::Linea(..))) {
+                for (sa, sb) in cruces_vecinos(a, b, ta, tb, 4.0 * SAGITA) {
+                    let q = a.pt(sa);
+                    ev.push((ca.c, sa, q));
+                    ev.push((cb.c, sb, q));
+                }
+            }
         }
     }
 
@@ -1042,5 +1123,19 @@ mod pruebas {
         let s = calcular(&c, 1e-4).unwrap();
         assert_eq!(s.area.len(), 2);
         assert!((s.area.iter().sum::<f64>() - PI * 100.0).abs() < 1e-8);
+    }
+
+    #[test]
+    fn recta_casi_tangente_corta_dos_veces_el_circulo() {
+        // RS-X8: a 0,0025 rad los dos cruces caen entre cuerdas vecinas y ninguna se corta: daba 1 cara sin avisar
+        let (a, b) = ([-57.07792573384253, -9.708630661624044], [-56.93052601138098, 9.035673831404036]);
+        let c = vec![Curva { g: Geo::Circ([0., 0.], 57.0), t0: 0.0, t1: TAU }, linea(a, b)];
+        let s = calcular(&c, 1e-4).unwrap();
+        let h = cruz([b[0] - a[0], b[1] - a[1]], a).abs() / dist(a, b);
+        let fi = 2.0 * (h / 57.0).acos();
+        let lonja = 57.0 * 57.0 / 2.0 * (fi - fi.sin());
+        let mut ar = s.area.clone();
+        ar.sort_by(|x, y| x.total_cmp(y));
+        assert!(ar.len() == 2 && (ar[0] - lonja).abs() < 1e-4 * lonja, "{ar:?} {lonja}");
     }
 }

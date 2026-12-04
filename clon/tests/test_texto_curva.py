@@ -202,13 +202,15 @@ def test_extruir_un_resto_sin_area_se_rechaza_con_un_mensaje_claro(monkeypatch):
 
 @hay_arial
 @pytest.mark.skipif(nativo.disponible() is None, reason="Sin el módulo de Rust")
-@pytest.mark.parametrize("lado, posicion", [("right", 0.1), ("right", 0.2), ("right", 0.475), ("left", 0.075), ("left", 0.1)])
+@pytest.mark.parametrize("lado, posicion", [("right", 0.05), ("left", 0.1), ("left", 0.45), ("left", 0.875)])
 def test_el_disco_no_se_pierde_cuando_una_letra_apoya_sobre_el_circulo(lado, posicion):
-    """B-137: en estas posiciones el arreglo planar de Rust unía caras sin avisar (6 perfiles y 692 mm² contra 9 y 10985)."""
+    """B-137 y RS-X8: la base de una letra corta el círculo dos veces casi tangente. Rust perdía uno o los dos cruces:
+    caía a OpenCascade (0,875) o daba sin avisar 22 perfiles contra 24 (0,1 y 0,45) u 8 contra 9 (0,05)."""
     s = api.Sesion()
     _c, _t, br = hola(s, path_side=lado, path_position=posicion)
     referencia = pf._detectar_occ(br.boceto.geometria(), br.plano)
-    juntos = pf.detectar(br.boceto.geometria(), br.plano)
+    juntos = pf._detectar_rust(br.boceto.geometria(), br.plano)
+    assert juntos is not None and len(juntos) == len(referencia)
     assert sum(p.area for p in juntos) == pytest.approx(sum(p.area for p in referencia), abs=0.01)
     assert max(p.area for p in juntos) == pytest.approx(max(p.area for p in referencia), abs=0.01)
 

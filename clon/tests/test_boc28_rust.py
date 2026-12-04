@@ -137,6 +137,26 @@ def test_b677_toque_tangente_y_rectas_casi_encimadas_dan_los_perfiles_de_fusion(
     assert perfiles._detectar_rust(h, PLANO) is None
 
 
+@pytest.mark.parametrize("sin_rust", [False, True])
+@pytest.mark.parametrize("a, b", [
+    ((51.12138879580815, -27.602645194663708), (56.64456164734983, -9.771333501926119)),
+    ((25.695115779467756, 51.8836018438934), (40.77293728040591, 40.74672721986259)),
+    ((-57.07792573384253, -9.708630661624044), (-56.93052601138098, 9.035673831404036))])
+def test_rsx8_recta_casi_tangente_corta_dos_veces_el_circulo(monkeypatch, sin_rust, a, b):
+    """RS-X8: la base de una letra de «HOLA» corta el círculo a 0,003 rad. Los dos cruces quedan a menos de una sagita
+    de las cuerdas: Newton no daba por convergido uno (el redondeo oscila más que 1e-12), las dos semillas iban al
+    mismo o ninguna cuerda se cortaba, y Rust perdía la lonja sin avisar (1 cara en vez de 2)."""
+    g = [("circulo", 1, (0.0, 0.0), 57.0), _linea(2, a, b)]
+    fi = 2 * math.acos(abs(a[0] * b[1] - a[1] * b[0]) / math.dist(a, b) / 57)
+    lonja = 57 ** 2 / 2 * (fi - math.sin(fi))                       # 1,7e-4 mm²: `detectar` la descarta (_sin_area)
+    if sin_rust:
+        monkeypatch.setenv("OMNICAD_SIN_RUST", "1")
+    else:
+        assert min(p.area for p in _comparar(g, 2)) == pytest.approx(lonja, rel=1e-4)
+    perfiles._CACHE_PERFILES.clear()
+    assert [p.area for p in perfiles.detectar(g, PLANO)] == pytest.approx([math.pi * 57 ** 2 - lonja], abs=1e-6)
+
+
 def test_elipse_y_sin_rust_usan_la_referencia(monkeypatch):
     g = _rect(1, -5, -5, 5, 5) + [("elipse", 2, (0.0, 0.0), 3.0, 2.0, 0.3)]
     assert perfiles._detectar_rust(g, PLANO) is None
