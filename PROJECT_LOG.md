@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-04 · B-984 cerrado.** Desfase de superficie de ese perno entero: agudo y redondeado ±0,2 salen (Windows ≤0,37 s); respaldo `ShapeDivideClosed`. `test_b984_desfase_superficie_perno.py`.
+- **2026-12-04 · B-985 cerrado.** Pulsar/tirar del cilindro de un perno con ranura: se parte la cara cerrada, se desfasa y se vuelve a juntar (`_partir_cerradas`); Windows ≤0,11 s. `test_b985_pulsar_cilindro_ranurado.py`.
 - **2026-12-04 · P-253 (Parcial).** «paleta lucia»: 1.ª previa 25,6 → 0,23 s (Windows). Abre a la vez en el trabajador; un calentado ya contestado no frena el siguiente. Sin caché, abrir 27,8 → 30 s. `test_p253_…`. Falta el Aceptar.
 - **2026-12-04 · B-546, arreglo.** Cerrar el trabajador soltaba el global después de esperar: otro hilo abría uno y se perdía vivo (rojo en `test_fl9_precalentar`). Se suelta antes. `test_b546_extruir_sin_trabas.py`.
 - **2026-12-04 · B-546 cerrada.** Cortar la previa no espera al trabajador; en Windows borra su carpeta temporal. Llavero 17 perfiles (Windows): abrir ≤86 ms, cancelar ≤61, escribir ≤216 (tope 250). `test_b546_extruir_sin_trabas.py`. Nueva B-987.
@@ -566,6 +568,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-04] MakeOffsetShape no desfasa (agudo) un cilindro cortado con su cara cerrada entera; partida con `ShapeUpgrade_ShapeDivideClosed` sale exacto. · Evidencia: `tests/test_b984_desfase_superficie_perno.py`.
 - [2026-12-03] Para dar lo mismo que Python en Rust, `math.hypot`/`math.dist` se copian (`vector_norm` de CPython 3.12): el `hypot` de libm difiere 1 ulp en ~0,6 % y, dividido por el paso del jacobiano, movía el resultado 3e-9 mm. · Evidencia: `test_p10bf_solver_rust.py::test_distancia_igual_bit_a_bit_que_math_dist`.
 - [2026-12-03] Una referencia numérica grabada en Linux no vale a 1e-9 en Windows: antes de culpar al parche, comparar contra el código anterior en la misma PC. · Evidencia: `test_p10bf_solver_rust.py` (HEAD se aparta 3e-7).
 - [2026-12-03] El `Transfer` de un STEP no se reparte desde Python: en OCP `Interface_InterfaceModel.Number` da 0, `TransientProcess.Bind` no ata y `EntityFromShapeResult` da None para las formas XCAF; `STEPControl_Reader.TransferOne(n)` sí anda en otro proceso. Repartir en procesos, no en hilos (OCP no suelta el GIL). · Evidencia: perfiles de B-337b en la VPS.

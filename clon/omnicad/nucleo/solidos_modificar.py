@@ -1991,6 +1991,32 @@ def _sin_biseles_vecinos(forma, caras, dist):
     return df.Shape(), nuevas
 
 
+def _partir_cerradas(forma, caras):
+    """B-985: el offset de OCC no sale con una cara cerrada (un cilindro entero, con su costura) recortada por otra
+    forma (la ranura de un perno); partida en dos por la costura, sí (~15 ms). (forma partida, caras a desfasar en
+    ella) o (None, None) si ninguna de las `caras` es cerrada."""
+    from OCP.ShapeUpgrade import ShapeUpgrade_ShapeDivideClosed
+    if not any(BRep_Tool.IsClosed_s(TopoDS.Edge(e), c) for c in caras for e in _unicos(c, TopAbs_EDGE)):
+        return None, None
+    division = ShapeUpgrade_ShapeDivideClosed(forma)
+    division.SetNbSplitPoints(1)
+    division.Perform()
+    contexto = division.GetContext()
+    return division.Result(), [x for c in caras for x in geo.caras(contexto.Value(c))]
+
+
+def _juntar_curvas(forma):
+    """Une otra vez las mitades que dejó `_partir_cerradas` (Fusion deja un solo cilindro); entre caras planas no se
+    junta nada."""
+    u = ShapeUpgrade_UnifySameDomain(forma, True, True, False)
+    arista_caras = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    for e in _aristas(forma):
+        if any(_plano_de_cara(TopoDS.Face(f)) is not None for f in _padres(arista_caras, e)):
+            u.KeepShape(e)
+    u.Build()
+    return u.Shape()
+
+
 def _empalmes_del_borde(forma, caras):
     """B-434: si todas las `caras` son planas con la misma normal n y sus vecinas tangentes curvas (los empalmes del
     borde) terminan solo en paredes perpendiculares a n, devuelve (n, empalmes); si no, (None, []). Fusion traslada esos
@@ -2638,6 +2664,10 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
             sin_biseles, nuevas = _sin_biseles_vecinos(forma, todas, dist)
             if sin_biseles is not None:
                 resultado, dada_vuelta = _desfase_kernel(sin_biseles, nuevas, dist)
+        if resultado is None and (partida := _partir_cerradas(forma, todas))[0] is not None:
+            resultado, dada_vuelta = _desfase_kernel(*partida, dist)
+            if resultado is not None:
+                resultado = _juntar_curvas(resultado)
     if dada_vuelta:
         raise geo.ErrorGeometria(f"Desfase de {abs(dist):g} mm: da vuelta la cara.")
     if resultado is None:

@@ -1735,14 +1735,27 @@ def _desfase_imposible(original, resultado, distancia, *, engrosado=False):
         return True             # un cuerpo desfasado hasta la mitad de su grosor queda chato (o «al revés»)
     borde = geo.compuesto(geo.caras(original))     # la superficie, no el sólido: adentro de un sólido la distancia es 0
     for cara in geo.caras(resultado):
-        medida = BRepExtrema_DistShapeShape(cara, borde)
-        medida.Perform()
+        try:        # B-984: con la esquina redondeada de un perno con ranura el constructor ya tira StdFail_NotDone
+            medida = BRepExtrema_DistShapeShape(cara, borde)
+            medida.Perform()
+        except Exception:  # noqa: BLE001 — la medida no llegó: igual que `not IsDone`
+            continue
         if not medida.IsDone():
             continue
         x = medida.Value()
         if x < d * (1 - 1e-3) - 1e-6 and not (engrosado and x <= 1e-4 * max(1.0, d)):
             return True
     return False
+
+
+def _piel_desfasada(forma, distancia, junta):
+    """La piel desfasada del kernel (MakeOffsetShape), o None si no salió."""
+    off = BRepOffsetAPI_MakeOffsetShape()
+    try:
+        off.PerformByJoin(forma, float(distancia), 1e-6, BRepOffset_Skin, False, False, junta)
+    except Exception:  # noqa: BLE001 — fallos de OCC sin texto útil: rige el mensaje del desfase
+        return None
+    return _simplificar(off.Shape()) if off.IsDone() and not off.Shape().IsNull() else None
 
 
 def desfasar_superficie(forma, distancia, *, tipo="agudo", avisos=None):
@@ -1755,16 +1768,21 @@ def desfasar_superficie(forma, distancia, *, tipo="agudo", avisos=None):
         raise geo.ErrorGeometria(f"Tipo de desfase desconocido: {tipo}")
     if _punta_de_cono(forma):
         raise geo.ErrorGeometria("El desfase falló: " + _PUNTA_DE_CONO)
-    off = BRepOffsetAPI_MakeOffsetShape()
-    off.PerformByJoin(forma, float(distancia), 1e-6, BRepOffset_Skin, False, False, junta)
-    if not off.IsDone():
-        raise geo.ErrorGeometria("Desfase: la distancia no entra.")
-    resultado = None if off.Shape().IsNull() else _simplificar(off.Shape())
+    resultado = _piel_desfasada(forma, distancia, junta)
+    mal = resultado is None or _desfase_imposible(forma, resultado, distancia)
+    if mal:
+        # B-984: con la cara cerrada de un cilindro cortado (perno con ranura) el kernel no sale; partida en dos, sí
+        from OCP.ShapeUpgrade import ShapeUpgrade_ShapeDivideClosed
+        partir = ShapeUpgrade_ShapeDivideClosed(forma)
+        partir.SetNbSplitPoints(1)
+        if partir.Perform():
+            resultado = _piel_desfasada(partir.Result(), distancia, junta)
+            mal = resultado is None or _desfase_imposible(forma, resultado, distancia)
     from . import revision                  # local: revision carga medio núcleo
     # B-171: un desfase enorme puede cruzarse consigo mismo sin que lo vea _desfase_imposible.
     # B-855: si el análisis no llega (frío), no se rechaza (una operación que hoy anda no puede fallar porque la
     # compuerta no llegó a contar): con `avisos` queda el aviso de 1 renglón, igual frío y caliente.
-    if resultado is None or _desfase_imposible(forma, resultado, distancia):
+    if mal:
         raise geo.ErrorGeometria(f"Desfase de {abs(distancia):g} mm: se cruza sola.")
     cantidad, problemas, completo = revision._autointersecciones_seguras(resultado, 1, 5.0)
     if cantidad:
