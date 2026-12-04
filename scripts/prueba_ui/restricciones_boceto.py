@@ -573,7 +573,8 @@ FAMILIA = {"circulo_proy": "circulo", "linea_constr": "linea", "punto_proy": "pu
 # Lo que Fusion admite (SKT-CONSTRAIN-*). Si acá se rechaza un par de esta tabla, es una diferencia con Fusion.
 ADMITE = {
     "coincidente": lambda a, b: "punto" in (a, b),
-    "tangente": lambda a, b: "punto" not in (a, b) and (a, b) != ("linea", "linea"),
+    # línea y spline sin punto en común: Fusion no la admite (lo midió E11, B-690; `deshabilitado` «restriccion.linea_spline»)
+    "tangente": lambda a, b: "punto" not in (a, b) and (a, b) != ("linea", "linea") and {a, b} != {"linea", "spline"},
     "igual": lambda a, b: (a, b) in (("linea", "linea"), ("circulo", "circulo"), ("arco", "arco"), ("arco", "circulo"), ("circulo", "arco")),
     "paralela": lambda a, b: (a, b) == ("linea", "linea"),
     "perpendicular": lambda a, b: (a, b) == ("linea", "linea"),

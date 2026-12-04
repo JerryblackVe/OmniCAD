@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-690 (pieza).** El rojo «tangente línea + spline: Fusion lo admite» de `restricciones_boceto` era la tabla ADMITE vieja: E11 midió que Fusion solo la acepta con extremo común (B-690 cerrado el 21/11) y la app ya la deja en gris. Tabla al día; app sin cambios.
 - **2026-12-04 · B-1034, B-1033.** Pieza `proyectar_boceto`: al reeditar, la cámara mira desde arriba y la cara tapa el eje X; ahora gira a la isométrica, elige Guia por `planos_elegibles` (H-54) y no hace clic en None. Círculo sin tarjeta (P-192). 56 comprobaciones, 0 ✗.
 - **2026-12-04 · B-1030 (Revolución, clic real).** No era la app: con un solo perfil Revolución ya lo toma (PERFIL_UNICO, como Fusion) y el clic de la pieza lo sacaba. `pieza_revolucion` ahora comprueba que lo toma solo y pasa al Eje: 78 comprobaciones, 0 ✗.
 - **2026-12-04 · B-1025.** No era la app: en la pieza `proyectar_boceto` el clic de `entrar()` caía en el cuadro XY (B-762) y el boceto nacía sin contorno; clic en (-8,-8,47) y assert de cara. Pieza llega a H-54; test_sin_vinculo_no_sigue_al_modelo verde. Filas B-1034, B-1035.
