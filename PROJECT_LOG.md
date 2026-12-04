@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-983 cerrado.** Pulsar/tirar, Desfase de superficie, Engrosar y lámina del perno dan igual en x=0–580: sin cambio de código. Guarda `test_b983_desfases_lejos_del_origen.py`. Nuevas B-984, B-985.
 - **2026-12-04 · B-979 cerrado.** `_empaquetar`: una malla vacía del ayudante, los ayudantes o la caché la rehace el trabajador. Windows: 12 aperturas, 379/379, 17,6–21,4 s. `test_b337_mallas_repartidas.py`. Nueva B-980 (causa en Windows).
 - **2026-12-03 · P-10b-f rondas 3 y 4.** Tangencias, splines, hover y de Boor en Rust (`.pyd` recompilado en Windows). RS-R9 y RS-R5 cerrados; RS-R4 Parcial. `test_r5_spline_rust`, `test_r9_hover_rust`; referencia de splines solo en Linux.
 - **2026-12-03 · B-973 cerrado.** Desfase del agujero Ø5,1 (paleta lucia): fallaba a los 13 s → ±0,05 válidos en 0,33 s en Windows (`_cilindro_directo`); «-» al teclear sin error. `test_b973_*`. Nueva P-253.
