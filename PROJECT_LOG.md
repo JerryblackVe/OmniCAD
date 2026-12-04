@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-993 cerrada.** Rosca modelada: holgura igual o mayor que la altura del filete (M30×1,5: 0,812 mm) da «⚠ Holgura muy grande: menos de 0,812 mm.» en vez de dejar la tuerca en 4 sólidos. `test_h118_holgura_rosca.py`.
 - **2026-12-04 · B-1000.** Acotar el lado de un polígono deja el centro quieto (inscrito 3 lados cota 30: 9,8 → 0 mm), con y sin Rust. Referencia P-10b-f «poligonos» regrabada. Resto: B-1008. `test_b1000_poligono_centro_quieto.py`.
 - **2026-12-04 · B-975.** Previa del empalme hasta la punta = Aceptar (proceso aparte, tope 8 s). Windows, pirámide r2 y r3: mismo volumen, previa 2,4 s, Aceptar 1,0 s (antes la previa daba error). Resto: B-1007. `test_b975_previa_punta.py`.
 - **2026-12-04 · B-1006 cerrada.** El ícono deshabilitado es gris a `temas.OPACIDAD_INACTIVO`, no el gris de Qt. Contraste oscuro_moderno 13,3 → 2,9; los 9 temas ≤ 3; Windows bien en 3 temas. `test_iconos_tema_vivo.py::test_b1006_*`.

@@ -30,5 +30,14 @@ def test_h118_holgura_055_corre_el_filete_entero(interna):
 
 
 def test_h118_holgura_que_pasa_el_eje_da_error_claro():
-    with pytest.raises(geo.ErrorGeometria, match="holgura de la rosca es demasiado grande"):
+    with pytest.raises(geo.ErrorGeometria, match=r"(?i)holgura.*grande"):
         _roscada(False, 1.3, "M3", radio=1.5)
+
+
+@pytest.mark.parametrize("interna", [False, True])
+@pytest.mark.parametrize("holgura", [13.5, 0.82])
+def test_b993_holgura_mayor_que_el_filete_da_error_claro(interna, holgura):
+    """B-993: con más holgura que la altura del filete (M30×1,5: (30 − 28,376)/2 = 0,812 mm) la rosca no engrana con
+    nada; antes 13,5 mm dejaba la tuerca en 4 sólidos y el tornillo en un hilo de 33 de 7069 mm³, sin avisar."""
+    with pytest.raises(geo.ErrorGeometria, match=r"Holgura muy grande: menos de 0,812 mm"):
+        _roscada(interna, holgura)

@@ -272,6 +272,10 @@ def _perfil_clase(datos, clase, interna, holgura, tabla):
     tablas de Fusion modelan sus Ø mayor y menor (Tr12×3 7e: 8,3175 y 11,882; 7H: 9,1575 y 12,5); `False` deja esos
     diámetros como quedaban en las recetas viejas. Sin tabla, la cresta exterior va al centro de tolerancia (B-250)."""
     a, holgura = _desfases_clase(datos, clase, interna), _holgura_rosca(holgura)
+    filete = (datos["diametro"] - datos["diametro_menor"]) / 2
+    if holgura >= filete:     # B-993: más que la altura del filete no engrana con nada (M30×1,5 con 13,5 mm: tuerca en 4 sólidos)
+        mm = f"{filete:.3f}".replace(".", ",")
+        raise geo.ErrorGeometria(f"⚠ Holgura muy grande: menos de {mm} mm.")
     if not interna and a["cresta"] is None and a["limites"] is not None:
         minimo, maximo = a["limites"]["diametro_mayor"]
         a["cresta"] = (minimo + maximo) / 2
@@ -331,7 +335,7 @@ def _surco_rosca(origen, eje, diametro, paso, z0, largo, interna, mano, radio_ca
     rel_extra, extra = extra, extra * paso         # el surco sobresale del material para cortar limpio
     if not 0 < angulo < 90 or not d1 < d2 < diametro:
         raise geo.ErrorGeometria("Perfil de rosca inválido.")
-    if abs(desfase) >= d1 / 2:     # H-118: el surco se corre entero; el único tope es que el fondo no pase el eje
+    if abs(desfase) >= d1 / 2:     # H-118: que el fondo no pase el eje; la holgura ya topea antes (B-993, `_perfil_clase`)
         raise geo.ErrorGeometria("La holgura de la rosca es demasiado grande.")
     r_fondo = (diametro / 2 + desfase if interna else d1 / 2 - desfase) if fondo is None else float(fondo) / 2
     if interna:
