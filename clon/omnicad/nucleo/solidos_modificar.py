@@ -203,7 +203,19 @@ def _zona_cambiada(entrada, resultado):
     nuevas = [c for c in _unicos(resultado, TopAbs_FACE) if not previas.Contains(c)]
     if not nuevas:
         return None, None
-    cajas = [geo.caja_aproximada(c) for c in nuevas]
+    aristas_antes, aristas_despues = (IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher() for _ in range(2))
+    TopExp.MapShapes_s(entrada, TopAbs_EDGE, aristas_antes)
+    TopExp.MapShapes_s(resultado, TopAbs_EDGE, aristas_despues)
+    cajas = [geo.caja_aproximada(a) for a in _unicos(entrada, TopAbs_EDGE) if not aristas_despues.Contains(a)]
+    for c in nuevas:
+        # F11-C: una cara plana que conserva aristas solo cambió entre sus aristas nuevas y las que se fueron; la caja
+        # entera de la tapa de un prisma de 200 caras empalmado en una arista metía todas las caras (0,3 s)
+        aristas = _unicos(c, TopAbs_EDGE)
+        cambiadas = [a for a in aristas if not aristas_antes.Contains(a)]
+        if 0 < len(cambiadas) < len(aristas) and BRepAdaptor_Surface(TopoDS.Face(c)).GetType() == GeomAbs_Plane:
+            cajas += [geo.caja_aproximada(a) for a in cambiadas]
+        else:
+            cajas.append(geo.caja_aproximada(c))
     zona = (tuple(min(c[0][i] for c in cajas) for i in range(3)), tuple(max(c[1][i] for c in cajas) for i in range(3)))
     return tuple(geo.compuesto([c for c in _unicos(f, TopAbs_FACE)
                                 if geo.cajas_se_tocan(geo.caja_aproximada(c), zona, 1e-3)]) for f in (resultado, entrada))
