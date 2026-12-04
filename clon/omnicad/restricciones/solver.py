@@ -197,7 +197,7 @@ class _Sistema:
         self._extra = []
         self._tramos_tangencia = {}
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
-        self.quietas = set()         # pesan como un radio: spline con Perpendicular (B-667), centro de polígono (B-991)
+        self.quietas = self._centros_inscritos()     # pesan como un radio: spline con Perpendicular (B-667), centro de polígono (B-991)
         self._dvar = {}              # (madre, copia) de un desfase de curva libre → índice de su distancia (incógnita)
         self.terminos = []
         self._desc, self._fijos_rs, self._sin_cinta, self._cinta = [], [], False, None     # P-10b-f: la cinta de Rust (`_c`)
@@ -257,6 +257,25 @@ class _Sistema:
                 sobran |= {tangentes[l][c] for l in r.entidades}
                 sobran |= {q.id for q in self._restricciones if q.tipo == "igual" and set(q.entidades) <= lados}
         return sobran
+
+    def _centros_inscritos(self):
+        """B-1000: las incógnitas del centro del círculo de un polígono inscrito (3 vértices o más coincidentes con el
+        círculo y dos lados iguales entre ellos). Pesan como un radio, como el centro del circunscrito (B-991): acotar un
+        lado achica el polígono alrededor del centro, como Fusion; el radio pesa ×1000 y sin esto el centro se corría."""
+        en = {}                                         # {círculo: puntos coincidentes con él}
+        for r in self._restricciones:
+            if r.tipo == "coincidente" and len(r.entidades) == 2:
+                p, c = r.entidades if self.b.tipo_de(r.entidades[0]) == "punto" else r.entidades[::-1]
+                if self.b.tipo_de(p) == "punto" and isinstance(self.b.curvas.get(c), Circulo):
+                    en.setdefault(c, set()).add(p)
+        quietas = set()
+        for r in self._restricciones:
+            if r.tipo == "igual" and all(self.b.tipo_de(l) == "linea" for l in r.entidades):
+                extremos = set().union(*(self.b.curvas[l].puntos() for l in r.entidades))
+                for c, ps in en.items():
+                    if len(ps) >= 3 and extremos <= ps:
+                        quietas.update(self.idx_p.get(self.b.curvas[c].centro, ()))
+        return quietas
 
     def _derivar(self, grupo, quieto):
         """BOC-61: la copia de un patrón no es incógnita: `P` la calcula desde su original (y el centro) con el giro o
@@ -2043,7 +2062,9 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
     # el radio de un original: así sigue pesando más que el de su copia desfasada. B-649: también al arrastrar (mover
     # el centro de un círculo tangente lo agrandaba); arrastrar el borde cambia el radio antes de resolver.
     pesos[list(set(sis.idx_r.values()))] *= _PESO_RADIO
-    pesos[list(sis.quietas)] *= _PESO_RADIO       # B-667: la spline de una Perpendicular queda; gira la línea
+    # B-667: la spline de una Perpendicular queda. B-1000: sin arrastre (una cota), el centro del polígono pesa más que su
+    # radio y el polígono se achica alrededor; al arrastrar, como un radio (B-994: el vértice tira del tamaño)
+    pesos[list(sis.quietas)] *= _PESO_RADIO if arrastrado in sis.idx_p else _PESO_RADIO ** 2
     if arrastrado in sis.idx_p:
         ij = list(sis.idx_p[arrastrado])
         pesos[ij] = _PESO_ARRASTRE
