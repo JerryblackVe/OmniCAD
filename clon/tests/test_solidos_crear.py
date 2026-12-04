@@ -766,8 +766,9 @@ def test_rosca_con_holgura_para_imprimir():
     con_6g = g.volumen(cil) - g.volumen(sc.rosca(cil, designacion="M10", longitud=4.5, clase="6g"))
     holgada = g.volumen(cil) - g.volumen(sc.rosca(cil, designacion="M10", longitud=4.5, clase="6g", holgura=0.1))
     assert holgada > con_6g + 1.0
+    assert g.es_valida(sc.rosca(cil, designacion="M10", longitud=4.5, holgura=0.5))   # H-118: más de medio filete vale
     with pytest.raises(g.ErrorGeometria):
-        sc.rosca(cil, designacion="M10", longitud=4.5, holgura=0.5)           # más que la mitad del filete
+        sc.rosca(cil, designacion="M10", longitud=4.5, holgura=4.5)           # el fondo pasaría el eje
     # M3 con holgura 0,12: la cresta queda sin espesor y se tornea (antes el surco se tocaba consigo mismo). Se va
     # el 84 % del anillo entre el diámetro menor y el mayor (cuenta a mano del perfil corrido 0,12 mm).
     d1 = sc.datos_rosca("M3")["diametro_menor"]
