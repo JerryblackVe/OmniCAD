@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 16 · Parcial 13 · Sin verificar 2.
+Abierto 15 · Parcial 14 · Sin verificar 2.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
@@ -36,7 +36,7 @@ Abierto 16 · Parcial 13 · Sin verificar 2.
 | P-32 | Probar omnikernel ante uniones casi tangentes | Bloqueado | Media | Suspendido: OmniKernel en pausa (Gerardo, 2026-11-14). Comparar b39-1414 y el fuzzer; integrar solo si resuelve sin perder material. | scripts/fuzz_b39.py; tests/test_b39_revision.py | 2026-10-27 |
 | P-10b-e | Fase 2: malla en Rust (R7, R2, R8, R10) con BVH R3 | Abierto | Alta | Reducir malla, half-edge, soldado y E/S de texto siguen en Python. | clon/rust/src/lib.rs solo tiene 3 funciones de render | 2026-10-20 |
 | P-10b-g | Fase 4: remallado R6 en Rust y subir los topes | Abierto | Alta | Remallar sigue en Python con topes de 100 000 triángulos. | omnicad/nucleo/malla.py (TRIANGULOS_MAXIMOS_REMALLADO) | 2026-10-20 |
-| P-10b-f | Fase 3: boceto en Rust (R5, solver R4, R9) | Abierto | Muy alta | Medir el solver antes de migrarlo a Rust. | omnicad/restricciones/solver.py; clon/rust/ | 2026-10-20 |
+| P-10b-f | Fase 3: boceto en Rust (R5, solver R4, R9) | Parcial | Muy alta | R4 hecho para líneas, círculos, arcos y patrones (arrastre del polígono de 24: 8,3 → 2,5 ms). Faltan en la cinta: tangencias, splines, elipses y desfases (siguen en Python); R5 y R9. | rust/src/solver.rs; tests/test_p10bf_solver_rust.py | 2026-12-03 |
 | P-9j | Auditar pantallas: estados vacíos, errores e identidad visual | Parcial | Media | Completar la revisión de estados e identidad visual tras 13 pantallas. | scripts/capturas_ui.py; evidencias/capturas/p9b_despues | 2026-10-20 |
 | P-22d | Verificar tablas ISO 965/273 y reglas de chapa contra la norma | Parcial | Media | Verificar ISO 273 y K-factor de chapa. | omnicad/nucleo/tolerancias.py:10,163-200; commit 992b93c | 2026-10-20 |
 | P-10b-c | Fase 5: previa asíncrona, memo por paso y firmas | Parcial | Alta | Completar P6 y deshacer serializado en un hilo. | omnicad/timeline/documento.py; omnicad/io_archivos/proyecto.py | 2026-10-20 |

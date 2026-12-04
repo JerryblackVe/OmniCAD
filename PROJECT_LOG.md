@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · P-10b-f Parcial (R4).** Solver de bocetos en Rust. Windows, arrastre por evento: polígono 11,6→2,8 ms; placa 5,9→1,2; 6 placas 4,4→1,4. Idéntico bit a bit al anterior. `test_p10bf_solver_rust.py`. Faltan tangencias/splines, R5, R9.
 - **2026-12-03 · B-963 (Parcial).** Desfase de cadena abierta arista por arista, con esquinas vivas. Windows: «@» 11 caras +0,5 de 7,9 a 2,9 s; -0,5 2,8 s; 1 cara 1,1–2,0 s. Falta ≤1 s. `test_desfase_cadena_abierta.py`.
 - **2026-12-03 · B-503 cerrado.** Cara de desfase ±0,5 sobre la «@» con Cadena tangente. Windows: antes +0,5 fallaba (9,8 s) y -0,5 no cambiaba nada; ahora válidos, 7,9 y 2,3 s. `test_b503_arroba.py`. Nuevas: B-962, B-963.
 - **2026-12-03 · B-644 cerrado.** Empalme del exprimidor, 13 aristas: la previa llega en cada radio. Windows: radio 1: 8,2 → 0,8 s; radios 2–10: cortado a 30 s → 0,4–0,7 s con aviso. `test_b644_empalme_hasta_la_punta.py`. Sigue B-975.
@@ -549,6 +550,8 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-03] Para dar lo mismo que Python en Rust, `math.hypot`/`math.dist` se copian (`vector_norm` de CPython 3.12): el `hypot` de libm difiere 1 ulp en ~0,6 % y, dividido por el paso del jacobiano, movía el resultado 3e-9 mm. · Evidencia: `test_p10bf_solver_rust.py::test_distancia_igual_bit_a_bit_que_math_dist`.
+- [2026-12-03] Una referencia numérica grabada en Linux no vale a 1e-9 en Windows: antes de culpar al parche, comparar contra el código anterior en la misma PC. · Evidencia: `test_p10bf_solver_rust.py` (HEAD se aparta 3e-7).
 - [2026-12-03] El `Transfer` de un STEP no se reparte desde Python: en OCP `Interface_InterfaceModel.Number` da 0, `TransientProcess.Bind` no ata y `EntityFromShapeResult` da None para las formas XCAF; `STEPControl_Reader.TransferOne(n)` sí anda en otro proceso. Repartir en procesos, no en hilos (OCP no suelta el GIL). · Evidencia: perfiles de B-337b en la VPS.
 - [2026-12-02] Una previa que no es la forma final no dona sus mallas al Aceptar; en la prueba de ventana medí el volumen DIBUJADO, no solo el del documento. · Evidencia: `test_aceptar_no_dibuja_la_malla_aproximada`; la captura mostraba la muesca de 4 mm con el documento en 8 mm.
 - [2026-12-02] En `parametrize` con datos grandes poner `ids=` cortos: pytest guarda el id en una variable de entorno y Windows corta en 32767. · Evidencia: `tests/test_sdk_comandos.py::test_icono_invalido_revierte_registro` no llegaba a correr.

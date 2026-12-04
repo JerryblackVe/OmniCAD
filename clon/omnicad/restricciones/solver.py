@@ -50,6 +50,8 @@ _ESCALA_CURVATURA = 100.0    # mm²
 TOPE_AUTO_RESTRINGIR = 500
 MAX_INTENTOS_EXTRA = 6       # alternativas repetidas que se descartan antes de rendirse (cada una cuesta un cálculo entero)
 TOPE_TERMINAR_AUTO = 250      # «Terminar con AutoConstrain» de Fusion no corre con más de 250 entidades
+# P-10b-f: códigos de los términos que Rust evalúa (`rust/src/solver.rs`, mismos números y mismas cuentas)
+_DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG = range(12)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
 PASO_JACOBIANO_LM = 1e-5    # SOLVER-FUSION: paso del jacobiano de LM en un evento de arrastre (Fusion lo deriva exacto,
@@ -195,11 +197,13 @@ class _Sistema:
         self.quietas = set()         # B-667: incógnitas de una spline con Perpendicular a una línea: se mueve la línea
         self._dvar = {}              # (madre, copia) de un desfase de curva libre → índice de su distancia (incógnita)
         self.terminos = []
+        self._desc, self._fijos_rs, self._sin_cinta, self._cinta = [], [], False, None     # P-10b-f: la cinta de Rust (`_c`)
         self._armar()
         if self._extra:
             self.x0 = np.concatenate([self.x0, np.array(self._extra, dtype=float)])
         self.cuenta = np.ones(len(self.x0))
         self.cuenta[:len(cuenta)] = cuenta
+        self._cinta = self._compilar_cinta()
 
     def _fusionar(self):
         """SC4 (colocación por construcción): las coincidencias punto-punto y las horizontales/verticales se cumplen
@@ -459,6 +463,7 @@ class _Sistema:
             if isinstance(c, Arco):
                 T.append(lambda x, c=c: [math.dist(self.P(x, c.inicio), self.P(x, c.centro))
                                          - math.dist(self.P(x, c.fin), self.P(x, c.centro))])
+                self._c(_DIST2, self._op(c.inicio) + self._op(c.centro) + self._op(c.fin) + self._op(c.centro))
             elif isinstance(c, ArcoElipse):
                 T.append(lambda x, c=c: [self.sobre_elipse(x, self.P(x, c.inicio), c.id),
                                          self.sobre_elipse(x, self.P(x, c.fin), c.id)])
@@ -471,10 +476,16 @@ class _Sistema:
             if t == "coincidente":
                 if tipos[1] == "punto":
                     T.append(lambda x, a=e[0], c=e[1]: [self.P(x, a)[0] - self.P(x, c)[0], self.P(x, a)[1] - self.P(x, c)[1]])
+                    pa, pc = self._op(e[0]), self._op(e[1])
+                    self._c(_DIF, [pa[0], pc[0]], (1, 0))
+                    self._c(_DIF, [pa[1], pc[1]], (1, 0))
                 elif tipos[1] == "linea":
                     T.append(lambda x, a=e[0], l=e[1]: [self.dist_signada(x, self.P(x, a), l)])
+                    self._c(_DSIG, self._op(e[0]) + self._ol(e[1]), (1, 0))
                 elif tipos[1] in CIRCULARES:
                     T.append(lambda x, a=e[0], c=e[1]: [math.dist(self.P(x, a), self.C(x, c)) - self.R(x, c)])
+                    bandera, rad = self._orad(e[1])
+                    self._c(_PCIRC, self._op(e[0]) + self._op(b.curvas[e[1]].centro) + rad, (bandera,))
                 elif tipos[1] in ELIPTICAS:
                     T.append(lambda x, a=e[0], c=e[1]: [self.sobre_elipse(x, self.P(x, a), c)])
                 else:
@@ -483,8 +494,11 @@ class _Sistema:
                 k = 1 if t == "horizontal" else 0
                 if tipos == ["linea"]:
                     T.append(lambda x, l=e[0], k=k: [self.L(x, l)[0][k] - self.L(x, l)[1][k]])
+                    ol = self._ol(e[0])
+                    self._c(_DIF, [ol[k], ol[2 + k]], (1, 0))
                 else:
                     T.append(lambda x, a=e[0], c=e[1], k=k: [self.P(x, a)[k] - self.P(x, c)[k]])
+                    self._c(_DIF, [self._op(e[0])[k], self._op(e[1])[k]], (1, 0))
             elif t == "perpendicular" and "spline" in tipos:
                 self._perpendicular_spline(e, tipos)
             elif t in ("paralela", "perpendicular"):
@@ -498,17 +512,22 @@ class _Sistema:
                         return [(u[0] * v[1] - u[1] * v[0]) / (nu * nv) * escala]
                     return [(u[0] * v[0] + u[1] * v[1]) / (nu * nv) * escala]
                 T.append(f)
+                if tipos == ["linea", "linea"]:
+                    self._c(_PARPERP, self._ol(e[0]) + self._ol(e[1]), (t == "paralela",))
             elif t == "igual":
                 if tipos == ["punto"] * 4:
                     T.append(lambda x, a=e[0], c=e[1], d=e[2], f=e[3]:
                              [math.dist(self.P(x, a), self.P(x, c)) - math.dist(self.P(x, d), self.P(x, f))])
+                    self._c(_DIST2, [o for p in e for o in self._op(p)])
                 elif tipos == ["linea", "linea"]:
                     T.append(lambda x, l1=e[0], l2=e[1]: [math.dist(*self.L(x, l1)) - math.dist(*self.L(x, l2))])
+                    self._c(_DIST2, self._ol(e[0]) + self._ol(e[1]))
                 elif tipos[0] in ELIPTICAS:
                     T.append(lambda x, c1=e[0], c2=e[1]: [self.elipse(x, c1)[1] - self.elipse(x, c2)[1],
                                                           self.elipse(x, c1)[2] - self.elipse(x, c2)[2]])
                 else:
                     T.append(lambda x, c1=e[0], c2=e[1]: [self.R(x, c1) - self.R(x, c2)])
+                    self._radios_iguales(e)
             elif t == "tangente":
                 self._tangencia(e, tipos)
             elif t == "curvatura":
@@ -521,6 +540,9 @@ class _Sistema:
             elif t == "concentrica":
                 T.append(lambda x, c1=e[0], c2=e[1]: [self.C(x, c1)[0] - self.C(x, c2)[0],
                                                       self.C(x, c1)[1] - self.C(x, c2)[1]])
+                o1, o2 = self._op(b.curvas[e[0]].centro), self._op(b.curvas[e[1]].centro)
+                self._c(_DIF, [o1[0], o2[0]], (1, 0))
+                self._c(_DIF, [o1[1], o2[1]], (1, 0))
             elif t == "punto_medio" and tipos[1] == "arco":
                 def f(x, p=e[0], k=e[1]):
                     prim, q = self.prim(x, k), self.P(x, p)
@@ -533,13 +555,21 @@ class _Sistema:
                     (a, bb), q = (self.P(x, a), self.P(x, c)), self.P(x, p)
                     return [q[0] - (a[0] + bb[0]) / 2, q[1] - (a[1] + bb[1]) / 2]
                 T.append(f)
+                q, a, z = self._op(e[0]), self._op(extremos[0]), self._op(extremos[1])
+                self._c(_MEDIO, [q[0], a[0], z[0]])
+                self._c(_MEDIO, [q[1], a[1], z[1]])
             elif t == "colineal":
                 T.append(lambda x, l1=e[0], l2=e[1]: [self.dist_signada(x, q, l1) for q in self.L(x, l2)])
+                o1, o2 = self._ol(e[0]), self._ol(e[1])
+                self._c(_DSIG, o2[:2] + o1, (1, 0))
+                self._c(_DSIG, o2[2:] + o1, (1, 0))
             elif t == "simetrica":
                 for a, c in self._pares_simetricos(e, tipos):
                     T.append(lambda x, a=a, c=c, l=e[2]: self._simetria(x, a, c, l))
+                    self._c(_SIMET, self._op(a) + self._op(c) + self._ol(e[2]))
                 if tipos[0] in CIRCULARES:
                     T.append(lambda x, c1=e[0], c2=e[1]: [self.R(x, c1) - self.R(x, c2)])
+                    self._radios_iguales(e)
                 elif tipos[0] in ELIPTICAS:
                     T.append(lambda x, c1=e[0], c2=e[1]: [self.Rv(x, c1) - self.Rv(x, c2)])
             elif t == "poligono":
@@ -571,15 +601,24 @@ class _Sistema:
                             return [o[0] + ca * (px - o[0]) - sa * (py - o[1]) - qx,
                                     o[1] + sa * (px - o[0]) + ca * (py - o[1]) - qy]
                         T.append(f)
+                        k = len(self._fijos_rs)
+                        self._fijos_rs += [float(centro_fijo[0]), float(centro_fijo[1])]
+                        ang = r.datos.get("angulo", 0.0)
+                        self._c(_ROT, self._op(e[0]) + self._op(e[1]) + [-k - 1, -k - 2], (math.cos(ang), math.sin(ang)))
                     else:
                         T.append(lambda x, a=e[0], c=e[1], dx=r.datos.get("dx", 0.0), dy=r.datos.get("dy", 0.0):
                                  [self.P(x, c)[0] - self.P(x, a)[0] - dx, self.P(x, c)[1] - self.P(x, a)[1] - dy])
+                        pa, pc = self._op(e[0]), self._op(e[1])
+                        self._c(_DIF, [pc[0], pa[0]], (1, r.datos.get("dx", 0.0)))
+                        self._c(_DIF, [pc[1], pa[1]], (1, r.datos.get("dy", 0.0)))
                 else:
                     def f(x, a=e[0], c=e[1], o=e[2], ang=r.datos.get("angulo", 0.0)):
                         (px, py), (qx, qy), (ox, oy) = self.P(x, a), self.P(x, c), self.P(x, o)
                         ca, sa = math.cos(ang), math.sin(ang)
                         return [ox + ca * (px - ox) - sa * (py - oy) - qx, oy + sa * (px - ox) + ca * (py - oy) - qy]
                     T.append(f)
+                    ang = r.datos.get("angulo", 0.0)
+                    self._c(_ROT, self._op(e[0]) + self._op(e[1]) + self._op(e[2]), (math.cos(ang), math.sin(ang)))
 
         for c in self._cotas:
             if c.id not in self.valores:
@@ -591,6 +630,8 @@ class _Sistema:
             if t in ("radio", "diametro"):
                 k = 1.0 if t == "radio" else 2.0
                 T.append(lambda x, cid=e[0], v=v, k=k: [k * self.R(x, cid) - v])
+                bandera, rad = self._orad(e[0])
+                self._c(_RK, rad, (bandera, k, v))
             elif t == "desfase":
                 self.originales.add(e[0])
                 if (e[0], e[1]) in self._dvar:             # BOC-72: la restricción trae la distancia, la cota la fija
@@ -618,31 +659,41 @@ class _Sistema:
                     # Como paralela/perpendicular: residuo en mm, sin perder peso ni rango al crecer las líneas.
                     return [(math.atan2(abs(u[0] * w[1] - u[1] * w[0]), u[0] * w[0] + u[1] * w[1]) - v) * escala]
                 T.append(f)
+                self._c(_ANG, self._ol(e[0]) + self._ol(e[1]),
+                        (*signos_cuadrante(c.datos.get("cuadrante")), math.radians(v), escala0))
             elif t in ("distancia_h", "distancia_v"):
                 k = 0 if t == "distancia_h" else 1
                 s = c.datos.get("signo", 1.0)
                 if tipos == ["linea"]:
                     T.append(lambda x, l=e[0], k=k, s=s, v=v: [s * (self.L(x, l)[1][k] - self.L(x, l)[0][k]) - v])
+                    ol = self._ol(e[0])
+                    self._c(_DIF, [ol[2 + k], ol[k]], (s, v))
                 else:
                     T.append(lambda x, p1=e[0], p2=e[1], k=k, s=s, v=v: [s * (self.P(x, p2)[k] - self.P(x, p1)[k]) - v])
+                    self._c(_DIF, [self._op(e[1])[k], self._op(e[0])[k]], (s, v))
             elif set(tipos) & set(CIRCULARES):
                 self._distancia_circulo(e, tipos, c.datos.get("modo", "centro"), v)
             elif sorted(tipos) == ["punto", "spline"]:
                 self._distancia_spline(e, tipos, v)
             elif tipos == ["punto", "punto"]:
                 T.append(lambda x, p1=e[0], p2=e[1], v=v: [math.dist(self.P(x, p1), self.P(x, p2)) - v])
+                self._c(_DIST, self._op(e[0]) + self._op(e[1]), (v,))
             elif tipos == ["linea"]:
                 T.append(lambda x, l=e[0], v=v: [math.dist(*self.L(x, l)) - v])
+                self._c(_DIST, self._ol(e[0]), (v,))
             elif tipos == ["punto", "linea"]:
                 s = _signo(self.dist_signada(x0, self.P(x0, e[0]), e[1]))
                 T.append(lambda x, p=e[0], l=e[1], s=s, v=v: [s * self.dist_signada(x, self.P(x, p), l) - v])
+                self._c(_DSIG, self._op(e[0]) + self._ol(e[1]), (s, v))
             elif tipos == ["linea", "punto"]:
                 s = _signo(self.dist_signada(x0, self.P(x0, e[1]), e[0]))
                 T.append(lambda x, l=e[0], p=e[1], s=s, v=v: [s * self.dist_signada(x, self.P(x, p), l) - v])
+                self._c(_DSIG, self._op(e[1]) + self._ol(e[0]), (s, v))
             elif tipos == ["linea", "linea"]:
                 s = _signo(self.dist_signada(x0, self.P(x0, b.curvas[e[1]].p1), e[0]))
                 T.append(lambda x, l1=e[0], l2=e[1], s=s, v=v:
                          [s * self.dist_signada(x, self.P(x, b.curvas[l2].p1), l1) - v])
+                self._c(_DSIG, self._op(b.curvas[e[1]].p1) + self._ol(e[0]), (s, v))
 
     def _distancia_circulo(self, e, tipos, modo, v):
         """Distancia con un círculo o arco (BOC-3): el signo y si dos círculos están anidados se toman de la
@@ -1029,7 +1080,65 @@ class _Sistema:
         medio = ((pa[0] + pc[0]) / 2, (pa[1] + pc[1]) / 2)
         return [self.dist_signada(x, medio, lid), ((pc[0] - pa[0]) * dx + (pc[1] - pa[1]) * dy) / n]
 
+    # ---- P-10b-f: cada término que Rust sabe evaluar se describe al agregarlo (`_c`); si todos lo están, la cinta
+    # (`omnicad._rs.CintaBoceto`) da los residuos y el jacobiano sin llamar a Python. Si no, o sin el módulo, Python.
+    def _op(self, pid):
+        """Operandos (x, y) de un punto: el índice de su incógnita o, si es fijo, -(k+1) de la constante k."""
+        if pid in self.idx_p:
+            return list(self.idx_p[pid])
+        if pid in self.deriva:            # la copia de un patrón se calcula en Python (`_copia`)
+            self._sin_cinta = True
+            return [0, 0]
+        k = len(self._fijos_rs)
+        self._fijos_rs += list(self.b.coords(pid))
+        return [-k - 1, -k - 2]
+
+    def _ol(self, lid):
+        ln = self.b.curvas[lid]
+        return self._op(ln.p1) + self._op(ln.p2)
+
+    def _orad(self, cid):
+        """(bandera, 4 operandos) de `R`: 0 = el radio guardado de un círculo, 1 = |inicio − centro| de un arco."""
+        c = self.b.curvas[cid]
+        if isinstance(c, Circulo):
+            if cid in self.idx_r:
+                return 0.0, [self.idx_r[cid]] * 4
+            self._fijos_rs.append(c.radio)
+            return 0.0, [-len(self._fijos_rs)] * 4
+        if not isinstance(c, Arco):
+            self._sin_cinta = True
+            return 0.0, [0] * 4
+        return 1.0, self._op(c.centro) + self._op(c.inicio)
+
+    def _radios_iguales(self, e):
+        (b1, r1), (b2, r2) = self._orad(e[0]), self._orad(e[1])
+        self._c(_RDIF, r1 + r2, (b1, b2))
+
+    def _c(self, tipo, ops, k=()):
+        """Describe (para Rust) las filas del último término agregado, en orden."""
+        self._desc.append((len(self.terminos) - 1, tipo, ops, [float(v) for v in k]))
+
+    def _compilar_cinta(self):
+        rs = nativo.disponible()
+        if (self._sin_cinta or not self.terminos or not hasattr(rs, "CintaBoceto")
+                or [d[0] for d in self._desc] != sorted(d[0] for d in self._desc)
+                or {d[0] for d in self._desc} != set(range(len(self.terminos)))):
+            return None
+        try:   # vía rápida: si algo no cierra, cae sola a Python (CLAUDE.md, «Toda vía rápida o caché»)
+            cinta = rs.CintaBoceto([d[1] for d in self._desc], [o for d in self._desc for o in d[2]],
+                                   [v for d in self._desc for v in d[3]], [float(v) for v in self._fijos_rs],
+                                   len(self.x0))
+            x = np.ascontiguousarray(self.x0, dtype=float)
+            python = np.concatenate([np.asarray(f(x), dtype=float) for f in self.terminos])
+            if python.shape == (cinta.filas,) and np.max(np.abs(cinta.residuos(x) - python)) <= 1e-9:
+                return cinta
+        except Exception:
+            pass
+        return None
+
     def residuos(self, x):
+        if self._cinta is not None:
+            return self._cinta.residuos(np.ascontiguousarray(x, dtype=float))
         salida = []
         for f in self.terminos:
             salida.extend(f(x))
@@ -1054,6 +1163,8 @@ def _jacobiano(sis, x, h=1e-7):
     evaluaciones: el polígono de 24 lados pasaba de 95 evaluaciones por jacobiano a unas 5. En cada una solo se
     reevalúan los términos que leen alguna columna perturbada (el resto vale lo mismo que en x): con 100 splines
     encadenadas, cada término es una fracción mínima de las evaluaciones."""
+    if getattr(sis, "_cinta", None) is not None:      # P-10b-f: las mismas diferencias finitas, en Rust
+        return sis._cinta.jacobiano(np.ascontiguousarray(x, dtype=float), float(h))
     pasos = None
     if tramos := getattr(sis, "_tramos_tangencia", None):
         # El residuo ya recorta el contacto. En el borde, derivar hacia afuera inventa una columna nula.

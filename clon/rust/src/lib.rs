@@ -6,6 +6,7 @@ use pyo3::prelude::*;
 mod bvh;
 mod malla;
 mod perfiles;
+mod solver;
 mod spline;
 mod zstd;
 
@@ -206,5 +207,6 @@ fn _rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(zstd::zstd_descomprimir, m)?)?;
     m.add_function(wrap_pyfunction!(malla::unir_vertices, m)?)?;
     m.add_class::<bvh::Bvh>()?;
+    m.add_class::<solver::CintaBoceto>()?;
     Ok(())
 }

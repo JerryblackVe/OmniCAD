@@ -23,6 +23,11 @@ devuelve arrays. Sin módulo compilado se usa la referencia Python. `OMNICAD_SIN
   aparición, índice de cada punto), con una tabla hash abierta; -0,0 cuenta como 0,0. Lo usa `nucleo/malla.py` ›
   `Malla.desde_triangulos` (Insertar malla: STL, OBJ, 3MF, PLY); respaldo numpy `_unir_vertices`. 6 M de puntos: ~0,1 s
   contra 1,9 s (lexsort) y 4,8 s (el `np.unique` de antes). Paridad: `tests/test_p239_apertura_malla.py`.
+- **Términos del solver de bocetos** (`src/solver.rs`, P-10b-f, R4): clase `CintaBoceto` con `residuos(x)` y `jacobiano(x, h)`.
+  `restricciones/solver.py` describe cada término al armarlo (`_Sistema._c`); si todos están descritos (líneas, puntos,
+  círculos, arcos, cotas, patrones), los residuos y el jacobiano salen de Rust con las mismas cuentas y las mismas
+  diferencias finitas (`math.hypot` copiado bit a bit); si no (tangencias, splines, elipses, desfases), rige Python.
+  Arrastrar el polígono de 24: 8,3 → 2,5 ms por evento. Paridad 1e-9 contra la referencia grabada: `tests/test_p10bf_solver_rust.py`.
 - **BVH de triángulos** (`src/bvh.rs`, RS-R3): clase `Bvh(triángulos)` y `primer_choque(orígenes, direcciones, eps, det_abs,
   det_rel)`: el primer triángulo que corta cada rayo, en lote y sin el GIL. Lo usan `nucleo/revision.py` (`primer_choque`,
   `espesores`) y `ui/visor3d.py` / `ui/render.py` (picking), que guardan un BVH por cuerpo; respaldo numpy. Banco antes/después:
