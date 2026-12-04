@@ -193,6 +193,23 @@ def test_partir_step_no_parte_si_una_entidad_no_empieza_renglon(ensamble):
     assert intercambio.partir_step(pegado.encode("utf-8"), 3) is None
 
 
+def test_partir_step_con_renglones_que_siguen_una_entidad(ensamble):
+    """B-337: un renglón que empieza con «#» sin ser una entidad (la lista de un CLOSED_SHELL partida en dos) no la
+    corta: reparte igual que sin el salto y la entidad entera va en su parte. Un número repetido no se parte."""
+    from omnicad.nucleo import intercambio
+    i = ensamble.index("#", ensamble.index("CLOSED_SHELL") + 20)
+    partido = ensamble[:i] + "\n" + ensamble[i:]
+    entidad = partido[partido.rindex("\n#", 0, i) + 1:partido.index(";", i) + 1]
+    assert "\n#" in entidad
+    _, trozos = intercambio.partir_step(partido.encode("utf-8"), 3)
+    _, originales = intercambio.partir_step(ensamble.encode("utf-8"), 3)
+    assert [reps for _, reps in trozos] == [reps for _, reps in originales]
+    assert any(entidad.encode("utf-8") in parte for parte, _ in trozos)
+    renglon = partido[partido.rindex("\n#", 0, i) + 1:partido.index("\n", partido.rindex("\n#", 0, i) + 1) + 1]
+    j = partido.index("ENDSEC;", partido.index("DATA;"))
+    assert intercambio.partir_step((partido[:j] + renglon + partido[j:]).encode("utf-8"), 3) is None
+
+
 def test_si_un_ayudante_muere_al_partir_va_el_lector_completo(ensamble):
     from omnicad.nucleo import intercambio
     calculo_aislado.preparar_ayudantes(MALLAR)

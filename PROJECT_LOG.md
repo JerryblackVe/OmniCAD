@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-337 (Parcial).** `partir_step` con bytes enteros: impresora 3,02 → 2,10 s (−30 %), mismo resultado; ~0,9 de 22,2 s en la ruta crítica. Domina la espera a los ayudantes (~7,3 s), sin traza.
 - **2026-12-04 · CAZA-CONF · B-1019 cerrada.** El confirmador de la caza tiraba todo «acepta_invalido» (la capa A firmaba con el parámetro y la repetición sin él): ahora lo pone `juez_contrato`. `test_caza_regresion.py::test_confirmar_repite_un_contrato_que_acepta_un_invalido`.
 - **2026-12-04 · CAZA-BOC · B-1017 cerrada.** `cazar.py tema boceto` (668 casos) y `tema solido` (214): 0 rojos nuevos; B-378 visto. `draw_rectangle` decía «mayor que cero» y acepta negativos (B-479): doc y mensaje, «distinto de cero». `test_api_boceto.py::test_b479_*`.
 - **2026-12-04 · B-840 (Parcial, intento 4).** La previa aproximada de Unir corta `_toca` en el primer cuerpo que toca (`operaciones.aplicar_resultado`). Logo GLAM, VPS, trabajador tibio: kernel 303–342 → 145–149 ms. Falta la PC. `test_b840_previa_unir_un_cuerpo`.

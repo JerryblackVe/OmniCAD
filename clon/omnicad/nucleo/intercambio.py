@@ -304,7 +304,7 @@ def leer_step_estructura_texto(texto):
     return _desde_texto(texto, ".step", leer_step_estructura)
 
 
-_DEF_STEP = re.compile(rb"(?m)^#(\d+)\s*=\s*([A-Z0-9_]*)")
+_DEF_STEP = re.compile(rb"(?m)^#(?:(\d+)(\s*=\s*)([A-Z0-9_]*))?")     # una entidad o un renglón que sigue a otra
 _REF_STEP = re.compile(rb"#(\d+)")
 
 
@@ -325,19 +325,29 @@ def partir_step(texto, partes):
         fin = texto.index(b"ENDSEC;", ini)
     except ValueError:
         return None
-    ms = list(_DEF_STEP.finditer(texto, ini, fin))
+    # B-337: los renglones que empiezan con «#» salen de los bytes enteros y un findall dice cuáles son entidades, en
+    # lugar de un Match por entidad (impresora: 3,0 → 2,1 s)
+    b = np.frombuffer(texto, dtype=np.uint8)
+    inicios = np.flatnonzero((b[ini:fin] == 35) & (b[ini - 1:fin - 1] == 10)) + ini
+    ms = _DEF_STEP.findall(texto, ini, fin)     # uno por cada renglón con «#»: la cabecera no lleva otro
+    if len(ms) != len(inicios):
+        return None
+    es = np.fromiter((bool(m[0]) for m in ms), dtype=bool, count=len(ms))
+    inicios, ms = inicios[es], [m for m in ms if m[0]]
     if not ms:
         return None
-    ids = np.fromiter((int(m.group(1)) for m in ms), dtype=np.int64, count=len(ms))
-    inicios = np.fromiter((m.start() for m in ms), dtype=np.int64, count=len(ms))
-    finales = np.append(inicios[1:], fin)
+    ids = np.array([int(m[0]) for m in ms], dtype=np.int64)
+    cabezas = (inicios + 1 + np.array([len(m[0]) + len(m[1]) + len(m[2]) for m in ms])).tolist()
+    finales = np.append(inicios[1:], fin).tolist()
+    inicios = inicios.tolist()
     pos = np.full(int(ids.max()) + 1, -1, dtype=np.int64)
     pos[ids] = np.arange(len(ids))
-    if len(np.unique(ids)) != len(ids):
+    if np.count_nonzero(pos >= 0) != len(ids):     # un número repetido
         return None
+    pos = pos.tolist()
 
     def refs(j):
-        salida = [int(pos[int(r)]) if int(r) < len(pos) else -1 for r in _REF_STEP.findall(texto, ms[j].end(), finales[j])]
+        salida = [pos[int(r)] if int(r) < len(pos) else -1 for r in _REF_STEP.findall(texto, cabezas[j], finales[j])]
         if -1 in salida:        # dos entidades en un renglón o una que falta: una parte quedaría sin ella
             raise LookupError(ids[j])
         return salida
@@ -351,7 +361,7 @@ def partir_step(texto, partes):
                     cola.append(p)
         return vistos
 
-    tipos = [m.group(2) for m in ms]
+    tipos = [m[2] for m in ms]
     solidos_ = [k for k, t in enumerate(tipos) if t in (b"MANIFOLD_SOLID_BREP", b"BREP_WITH_VOIDS")]
     contexto = {}
     try:
@@ -401,7 +411,7 @@ def partir_step(texto, partes):
             continue
         s, cs, af, fb, vl, v, pv, sf, ax, p0, dz = int(ids[k]), *range(nuevo, nuevo + 10)
         nuevo += 10
-        nombre = _TEXTO.search(texto[ms[k].end():finales[k]].decode("latin-1"))
+        nombre = _TEXTO.search(texto[cabezas[k]:finales[k]].decode("latin-1"))
         piezas.append((
             f"#{s}=MANIFOLD_SOLID_BREP('{nombre.group(1) if nombre else ''}',#{cs});\n"
             f"#{cs}=CLOSED_SHELL('',(#{af}));\n#{af}=ADVANCED_FACE('',(#{fb}),#{sf},.T.);\n"
