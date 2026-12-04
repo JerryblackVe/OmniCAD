@@ -73,8 +73,9 @@ def test_b644_en_la_previa_la_punta_va_al_lado_sin_pegar(punta_agujereada, monke
 def test_b644_crestas_vecinas_que_no_entran_dan_error_enseguida(punta_agujereada, monkeypatch):
     """Dos aristas que bordean la misma cara de la punta: si el radio no entra junto a la bolita y el empalme de siempre no
     termina a tiempo en el proceso aparte (B-975; 13 aristas del exprimidor con radio 2: más de 600 s), la previa da el
-    aviso sin ese empalme sobre la pieza entera en el trabajador; fuera de la previa, el de siempre."""
+    aviso sin ese empalme sobre la pieza entera en el trabajador; al Aceptar, el de siempre en el proceso aparte (B-1007)."""
     forma, _ = punta_agujereada
+    real = aislado.correr
     monkeypatch.setattr(aislado, "correr", lambda *a, **k: (_ for _ in ()).throw(aislado.TiempoAgotado("pasó de 10 s")))
     monkeypatch.setattr(sm, "_PUNTA_AGOTADA", {})
     crestas = [e for e in sm._aristas(forma) if not BRep_Tool.Degenerated_s(e) and sm._puntas(forma, [e])]
@@ -86,7 +87,9 @@ def test_b644_crestas_vecinas_que_no_entran_dan_error_enseguida(punta_agujereada
     with pytest.raises(geo.ErrorGeometria, match="cerca de la punta"):
         sm.empalme(forma, [{"aristas": par, "radio": 2.0}])
     assert sobre and not any(f.IsSame(forma) for f in sobre)
-    monkeypatch.setattr(aislado, "EN_PREVIA", False)       # Aceptar: el empalme de siempre sí lo logra
+    monkeypatch.setattr(aislado, "EN_PREVIA", False)       # Aceptar: el empalme de siempre sí lo logra (aparte, a tiempo)
+    monkeypatch.setattr(aislado, "correr", real)
+    monkeypatch.setattr(sm, "_PUNTA_AGOTADA", {})
     assert geo.es_valida(sm.empalme(forma, [{"aristas": par, "radio": 2.0}]))
 
 

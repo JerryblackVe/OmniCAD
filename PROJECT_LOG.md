@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1007 Sólido.** Empalme hasta la punta al Aceptar: si falla la vía rápida, el de siempre va aparte con tope; exprimidor radio 2–10: error de 1 renglón en 8,1 s (antes >600 s). `_correr` ya acepta tareas que devuelven None. `test_b1007_aceptar_punta.py`.
 - **2026-12-04 · P-11l (Parcial).** Bocetos de .f3d con varios componentes: par firme + mayoría de caja, o id del flujo (`.smb` = `.smbh` + 15, formato nuevo), entra el bloque entero. CARTERA 108 → 152 de 177, SHERPA 26 → 31 de 38. `test_f3d_bocetos`.
 - **2026-12-04 · P-261.** Detecta solo Claude Code, Codex y OpenCode; `assistant_ask` sin ventana usa el primer CLI; tarjeta con 5 campos, «?» y «Más opciones». Visto en Windows (los 3 CLI y sus modelos); la ruta larga ensanchaba el diálogo: va en la ayuda. `test_p261_detectar_clis.py`.
 - **2026-12-04 · B-1008 Bocetos.** El triángulo inscrito con lado 0,1 o 0,01 daba «inconsistente»: la semilla de B-413 llevaba un vértice junto al otro sobre el círculo viejo (mínimo falso). Los lados de un polígono inscrito ya no se adelantan (`_acomodar_cotas`); test_b1000 +4 casos.
@@ -615,6 +616,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-04] Una tarea de `aislado._TAREAS` puede devolver None: `_correr` revisaba `"_fallo" in resultado` y daba TypeError solo con `EN_HIJO` (el trabajador lo envuelve). · Evidencia: B-1007, test_b975 al Aceptar por el proceso aparte.
 - [2026-12-04] Un test que crea un diálogo Qt sin ventana madre hace `gc.collect()` al terminar: si la basura lo recoge otro hilo, segfault en una prueba posterior cualquiera. · Evidencia: `tests/test_asistente_ui.py` rc=245 en 5/8 sin él, 0 en 8/8 con él.
 - [2026-12-04] Un script de prueba fuera de `clon/` (p. ej. en el scratchpad) importa el `omnicad` del venv (el de main), no el del worktree: correrlo con `PYTHONPATH=.` desde `clon/` del worktree y confirmar `omnicad.__file__`. · Evidencia: B-1008, con y sin B-1000 daba los mismos números.
 - [2026-12-04] Si cambia cómo se pinta un estado de un ícono (gris translúcido), correr también los tests que miden sus píxeles. · Evidencia: B-1006 (f68affb7) dejó rojo `test_b423_textos_ventana_chica.py`.

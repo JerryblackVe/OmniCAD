@@ -18,6 +18,7 @@ Límites del kernel (no los tiene OpenCascade, no se emulan):
 import math
 import os
 import tempfile
+import time
 
 import numpy as np
 from . import motor as _motor
@@ -710,14 +711,15 @@ def _puntas(forma, aristas):
 
 
 class _NoEntraEnLaPunta(geo.ErrorGeometria):
-    """B-644, solo en la vista previa: dos aristas elegidas bordean una cara que se cierra en la punta, el radio no entra
-    junto a la bolita y el empalme de siempre no termina a tiempo (13 aristas del exprimidor con radio 2: más de 600 s; la
-    previa se corta a los 30 s): el aviso sale y el asa frena en el último radio sano."""
+    """B-644: el radio no entra junto a la bolita de la punta y el empalme de siempre no termina a tiempo (13 aristas del
+    exprimidor con radio 2: más de 600 s). En la previa, el aviso sale y el asa frena en el último radio sano; al Aceptar
+    o recalcular, el error (B-1007)."""
 
 
 _PUNTA_AGOTADA = {}         # B-975: (hash de la forma, aristas) → (forma, menor radio que pasó del tope)
 _MAX_PUNTA_AGOTADA = 8
 _SIN_PREVIA_PUNTA = "⚠ Sin vista previa con este radio cerca de la punta: achicalo"
+_NO_TERMINA_PUNTA = "⚠ El empalme no termina con este radio cerca de la punta: achicalo"
 
 
 def tope_punta_previa():
@@ -728,11 +730,14 @@ def tope_punta_previa():
     return aislado.PACIENCIA_PREVIA - 2
 
 
-def _previa_de_siempre(forma, grupos, cadena_tangente):
-    """B-975: en la previa, el empalme de siempre en un proceso aparte con tope (`tope_punta_previa`): si termina, la
-    previa muestra lo mismo que Aceptar; si pasa del tope, `_NoEntraEnLaPunta`, y en el mismo arrastre un radio igual o
-    mayor da el aviso sin esperar."""
+def _de_siempre_aparte(forma, grupos, cadena_tangente, desde=None):
+    """B-975: el empalme de siempre en un proceso aparte con tope (`tope_punta_previa`): si termina, la previa muestra lo
+    mismo que Aceptar; si pasa del tope, `_NoEntraEnLaPunta`, y un radio igual o mayor da el aviso sin esperar. B-1007:
+    también al Aceptar y al recalcular, que esperaban más de 600 s: con `desde` (cuándo empezó el empalme), el tope es
+    lo que queda de `tope_punta_previa`, así el error de 1 renglón sale antes de 10 s (la vía rápida ya gastó hasta 2,3 s).
+    shortcut: el aviso de cruces de `avisos` no vuelve del proceso aparte; si hace falta, que `_empalme_aparte` lo devuelva."""
     from . import aislado, intercambio
+    aviso = _SIN_PREVIA_PUNTA if aislado.EN_PREVIA else _NO_TERMINA_PUNTA
     todas = _aristas(forma)
     indices = [[next(i for i, t in enumerate(todas) if t.IsSame(e)) for e in g.get("aristas") or []] for g in grupos]
     radio = float(grupos[0].get("radio", 0)) if len(grupos) == 1 and grupos[0].get("tipo", "constante") == "constante" \
@@ -740,26 +745,27 @@ def _previa_de_siempre(forma, grupos, cadena_tangente):
     clave = hash(forma), str(indices)
     previo = _PUNTA_AGOTADA.get(clave)
     if radio is not None and previo is not None and previo[0].IsSame(forma) and radio >= previo[1]:
-        raise _NoEntraEnLaPunta(_SIN_PREVIA_PUNTA)
+        raise _NoEntraEnLaPunta(aviso)
     sin_aristas = [{k: v for k, v in g.items() if k != "aristas"} for g in grupos]
     with tempfile.TemporaryDirectory(prefix="omnicad_empalme_", ignore_cleanup_errors=True) as tmp:
         salida = os.path.join(tmp, "empalme.brep")
         try:
-            error = aislado.correr("empalme_de_siempre", forma, tope_punta_previa(), grupos=sin_aristas, indices=indices,
+            tope = tope_punta_previa() if desde is None else max(1.0, tope_punta_previa() - (time.monotonic() - desde))
+            error = aislado.correr("empalme_de_siempre", forma, tope, grupos=sin_aristas, indices=indices,
                                    cadena_tangente=cadena_tangente, salida=salida)
         except aislado.TareaAislada as e:
             if isinstance(e, aislado.TiempoAgotado) and radio is not None:
                 _PUNTA_AGOTADA[clave] = (forma, radio)        # guarda la forma: su dirección no se reutiliza mientras esté
                 while len(_PUNTA_AGOTADA) > _MAX_PUNTA_AGOTADA:
                     del _PUNTA_AGOTADA[next(iter(_PUNTA_AGOTADA))]
-            raise _NoEntraEnLaPunta(_SIN_PREVIA_PUNTA) from e
+            raise _NoEntraEnLaPunta(aviso) from e
         if error is not None:
             raise geo.ErrorGeometria(error)           # el mismo error que daría Aceptar
         return intercambio.leer_brep(salida)
 
 
 def _empalme_aparte(forma, grupos, indices, cadena_tangente, salida):
-    """Lo que corre el proceso aparte de `_previa_de_siempre`: deja el empalme de siempre en `salida` (BREP) y devuelve
+    """Lo que corre el proceso aparte de `_de_siempre_aparte`: deja el empalme de siempre en `salida` (BREP) y devuelve
     None, o el texto de su error."""
     from . import intercambio
     todas = _aristas(forma)
@@ -824,12 +830,12 @@ def _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas):
         except Exception:  # noqa: BLE001 — StdFail_NotDone
             pass
         if not prueba.IsDone():
-            return _previa_de_siempre(forma, originales, cadena_tangente)
+            return _de_siempre_aparte(forma, originales, cadena_tangente)
     try:
         empalmado = empalme(resto, grupos, cadena_tangente=cadena_tangente)
     except geo.ErrorGeometria:
         if corta:
-            return _previa_de_siempre(forma, originales, cadena_tangente)
+            return _de_siempre_aparte(forma, originales, cadena_tangente)
         raise
     if aislado.EN_PREVIA:
         return geo.compuesto([empalmado, punta])
@@ -884,12 +890,13 @@ def empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=N
     puntas = via_punta and _puntas(forma, [e for g in grupos
                                            for e in _ampliar_tangentes(forma, g.get("aristas") or [], cadena_tangente)])
     if puntas:
+        desde = time.monotonic()
         try:
             return _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas)
         except _NoEntraEnLaPunta:
             raise
-        except Exception:  # noqa: BLE001 — vía rápida (B-644): ante cualquier otra falla, el empalme de siempre
-            pass
+        except Exception:  # noqa: BLE001 — vía rápida (B-644): ante otra falla, el de siempre, aparte y con tope (B-1007)
+            return _de_siempre_aparte(forma, grupos, cadena_tangente, desde)
     mf = BRepFilletAPI_MakeFillet(forma)
     vecinas, cajas, empalmadas = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE), {}, []
     for grupo in grupos:

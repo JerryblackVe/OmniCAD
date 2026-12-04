@@ -1414,7 +1414,7 @@ def _correr(tarea, tope, args, forma=None, esperar=None):
             resultado = json.loads(reintentar(salida.read_text, encoding="utf-8"))
         except (OSError, ValueError) as e:
             raise TareaAislada(f"el proceso aparte dejó un resultado ilegible ({e})") from e
-        if "_fallo" in resultado:
+        if isinstance(resultado, dict) and "_fallo" in resultado:      # B-1007: una tarea puede devolver None
             raise TareaAislada(f"el proceso aparte falló ({resultado['_fallo']})")
         return resultado
 
