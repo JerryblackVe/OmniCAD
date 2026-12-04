@@ -46,6 +46,7 @@ from .. import NOMBRE_APP, api
 from ..nucleo import aspectos as asp
 from ..nucleo import render_cpu as rc
 from ..nucleo.geometria import ErrorGeometria
+from ..nucleo.malla import caja_columnas
 from ..timeline import aspectos_doc as ad
 from ..timeline.ops_insertar import calcomanias_vigentes
 from ..timeline.operaciones import propiedades_cuerpo
@@ -521,7 +522,7 @@ class LienzoRender(Visor3D):
                     v, n, seg = hecho[1:]
                 caja = anteriores.get(("caja", id(v)))
                 if caja is None or caja[0] is not v:      # la caja también, por arreglo (retenido en la entrada)
-                    caja = (v, (v.min(0).astype(float), v.max(0).astype(float)))
+                    caja = (v, tuple(x.astype(float) for x in caja_columnas(v)))
                 self._transformados[("caja", id(v))] = caja
                 mallas.append({"v": np.ascontiguousarray(v, _F), "n": np.ascontiguousarray(n, _F),
                                "seg": np.ascontiguousarray(seg, _F), "loc": parte["loc0"], "indice": o["indice"],

@@ -151,7 +151,7 @@ class Malla:
         if not len(self.caras):
             return None
         usados = self.vertices[np.unique(self.caras)]
-        return tuple(map(float, usados.min(0))), tuple(map(float, usados.max(0)))
+        return tuple(tuple(map(float, x)) for x in caja_columnas(usados))
 
     def es_cerrada(self):
         """Estanca y orientada (Mesh Is Closed + Mesh Is Oriented de Fusion): cada arista la comparten
@@ -231,9 +231,19 @@ def analizar(m):
             "volumen": vol, "area": m.area()}
 
 
+def caja_columnas(v):
+    """(mínimos, máximos) por columna de un arreglo (N, k) no vacío. P-239/P-254: `v.min(0)` sobre una malla (N, 3)
+    recorre fila por fila y tarda ~15 veces más (6 M de vértices float32: 0,41 s contra 0,02 s)."""
+    return (np.array([v[:, i].min() for i in range(v.shape[1])]),
+            np.array([v[:, i].max() for i in range(v.shape[1])]))
+
+
 # ---------------------------------------------------------------- topología
 def _diagonal(v):
-    return float(np.linalg.norm(v.max(0) - v.min(0))) if len(v) else 0.0
+    if not len(v):
+        return 0.0
+    mn, mx = caja_columnas(v)
+    return float(np.linalg.norm(mx - mn))
 
 
 def _medias_aristas(caras):

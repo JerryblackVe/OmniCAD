@@ -42,6 +42,7 @@ from ..io_archivos import exportar as ex
 from ..nucleo import aislado
 from ..nucleo import geometria as geo
 from ..nucleo.analisis import colores_grupos_malla
+from ..nucleo.malla import caja_columnas
 from ..restricciones import Boceto
 from ..timeline import entidades as ent
 from ..timeline.aspectos_doc import colores_componentes
@@ -2136,7 +2137,7 @@ class VentanaPrincipal(QMainWindow):
         ids = []
         for m in self.visor._mallas:
             v = m["v"]
-            diag = float(np.linalg.norm(v.max(axis=0) - v.min(axis=0))) if len(v) else 0.0
+            diag = float(np.linalg.norm(np.ptp(caja_columnas(v), axis=0))) if len(v) else 0.0
             if minimo <= diag <= maximo and m["id"] in estado.cuerpos:
                 ids.append(m["id"])
         self._seleccionar(self._hits_cuerpos(ids))

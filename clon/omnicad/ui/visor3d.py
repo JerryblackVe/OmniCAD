@@ -40,6 +40,7 @@ from .. import nativo
 from ..nucleo import aislado
 from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
+from ..nucleo.malla import caja_columnas
 from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE, ENTORNOS, es_malla  # noqa: F401 — se re-exportan
 from ..nucleo.render_cpu import (DEFLEXION_MAX, DEFLEXION_MIN, FACTOR_DETALLE_AUTO,  # noqa: F401 — se re-exportan
                                 deflexion_automatica)
@@ -928,9 +929,7 @@ class Visor3D(QOpenGLWidget):
             preparada = None            # B-337 (regla de B-453): una malla de afuera rota se ignora y se malla acá
         v, n = (preparada[:2] if preparada is not None else
                 teselar_cuerpo(forma, defl, self.config.angular, self._limpiar_malla, _previa=gruesa))
-        # P-239: por columna; v.min(axis=0) sobre (N, 3) tardaba 0,42 s con 6 M de vértices, por columna 0,02 s
-        mn, mx = ((np.array([v[:, i].min() for i in range(3)]), np.array([v[:, i].max() for i in range(3)]))
-                  if len(v) else (np.zeros(3), np.zeros(3)))
+        mn, mx = caja_columnas(v) if len(v) else (np.zeros(3), np.zeros(3))
         return (forma, v, n, preparada[2] if preparada is not None else aristas_cuerpo(forma),
                 (mn + mx) / 2, float(np.linalg.norm(mx - mn)) / 2, defl, (mn, mx))
 
@@ -1568,7 +1567,7 @@ class Visor3D(QOpenGLWidget):
         clave = ("caja_tris", id(self._formas[cid]))
         if clave not in self._pick:
             v = tris.reshape(-1, 3)
-            self._pick[clave] = (v.min(0), v.max(0))
+            self._pick[clave] = caja_columnas(v)
         return rayo_caja(o, d, *self._pick[clave]) < limite
 
     def _rayo_cuerpo(self, cid, o, d, limite=math.inf):

@@ -26,6 +26,7 @@ import math
 import numpy as np
 
 from . import geometria as geo
+from .malla import caja_columnas
 
 FORMAS_BARRAS = ("cross", "x_cell", "x_cell_25d", "custom")
 FORMAS_TPMS = ("gyroid", "schwarz_p", "schwarz_d")
@@ -427,7 +428,7 @@ def reticula_malla(cuerpo, tipo, solidez_en, rejilla, resolucion=8):
     tris = _triangulos(cuerpo, h / 20)
     if not len(tris):
         raise geo.ErrorGeometria("El cuerpo no tiene superficie para llenar.")
-    lo, hi = tris.reshape(-1, 3).min(0), tris.reshape(-1, 3).max(0)
+    lo, hi = caja_columnas(tris.reshape(-1, 3))
     # corrida una fracción rara del paso: un nodo sobre la pared daría g = 0 y triángulos degenerados (malla no cerrada)
     xs, ys, zs = (np.arange(lo[k] - 0.9137 * h, hi[k] + 1.5 * h, h) for k in range(3))
     if len(xs) * len(ys) * len(zs) > MAXIMO_MUESTRAS:

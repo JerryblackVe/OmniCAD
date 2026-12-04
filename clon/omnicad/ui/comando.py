@@ -2142,7 +2142,7 @@ class PanelComando(QFrame):
             self._prisma_previa = None
             return False
         from ..nucleo import geometria as geo, render_cpu as rc
-        from ..nucleo.malla import Malla
+        from ..nucleo.malla import Malla, caja_columnas
         from ..timeline.operaciones import Contexto
         import numpy as np
 
@@ -2186,7 +2186,7 @@ class PanelComando(QFrame):
             a2 = self.ctx.evaluar(p["angulo2"], ANGULO) if p.get("direccion") == "dos_lados" else 0.0
             a, b = tramo_revolucion(p, self.ctx.evaluar(p["angulo"], ANGULO), a2)
             mallas = {cid: rc.revolucion_visual(*datos, a, b) for cid, datos in plantillas.items()}
-            cajas = {cid: (m[0].min(0), m[0].max(0)) for cid, m in mallas.items()}
+            cajas = {cid: caja_columnas(m[0]) for cid, m in mallas.items()}
         rojo = None
         if p["operacion"] == "cortar":       # la pieza queda como está y encima va la herramienta en rojo
             from .manipuladores import tris_rojos

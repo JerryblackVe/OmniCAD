@@ -26,6 +26,7 @@ import numpy as np
 
 from .. import NOMBRE_APP, VERSION
 from ..nucleo import render_cpu as rc
+from ..nucleo.malla import caja_columnas
 from .exportar import ErrorExportacion
 
 MAGICO_GLB, CHUNK_JSON, CHUNK_BIN = 0x46546C67, 0x4E4F534A, 0x004E4942      # "glTF", "JSON", "BIN\0"
@@ -144,9 +145,10 @@ def armar_gltf(cuerpos, *, propiedades=None, deflexion=0.02, nombre=NOMBRE_APP):
                 materiales.append(material)
             tipo_indice, dt = (UINT16, "<u2") if len(pos) <= 65535 else (UINT32, "<u4")
             i_pos = len(accesores)
+            caja = caja_columnas(pos)
             accesores.append({"bufferView": _agregar_vista(buffer, vistas, pos.astype("<f4").tobytes(), ARRAY_BUFFER),
                               "componentType": FLOAT, "count": len(pos), "type": "VEC3",
-                              "min": [float(x) for x in pos.min(0)], "max": [float(x) for x in pos.max(0)]})
+                              "min": caja[0].tolist(), "max": caja[1].tolist()})
             accesores.append({"bufferView": _agregar_vista(buffer, vistas, nor.astype("<f4").tobytes(), ARRAY_BUFFER),
                               "componentType": FLOAT, "count": len(nor), "type": "VEC3"})
             accesores.append({"bufferView": _agregar_vista(buffer, vistas, tris.astype(dt).tobytes(),

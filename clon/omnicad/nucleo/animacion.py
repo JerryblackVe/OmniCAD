@@ -31,6 +31,7 @@ import math
 import numpy as np
 
 from . import geometria as geo
+from .malla import caja_columnas
 from . import render_cpu as rc
 
 TIPOS = {"transformar": "Transformar", "restaurar": "Restaurar posición", "explosion": "Explosión",
@@ -115,7 +116,7 @@ def centros_de(estado):
     for cid, c in estado.cuerpos.items():
         if rc.es_malla(c.forma):
             v = np.asarray(c.forma.vertices, float)
-            caja = (v.min(0), v.max(0)) if len(v) else None
+            caja = caja_columnas(v) if len(v) else None
         else:
             caja = geo.caja_envolvente(c.forma)
         salida[cid] = (np.asarray(caja[0], float) + np.asarray(caja[1], float)) / 2 if caja else np.zeros(3)

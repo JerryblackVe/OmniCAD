@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Campos y conversiones que comparten varios comandos (operación booleana, perfiles, objetivos)."""
 from ...nucleo import geometria as geo
-from ...nucleo.malla import Malla
+from ...nucleo.malla import Malla, caja_columnas
 from ...timeline.operaciones import OPERACIONES_CUERPO
 from ...timeline import analisis_vista as av
 from ...timeline.parametros import ESCALAR, LONGITUD
@@ -151,7 +151,8 @@ def caja_nueva(estado, cid, forma):
         return geo.caja_envolvente(forma)
     # REN-13: la malla gruesa se aparta de la superficie hasta 4 × 0,5 mm (deflexión máxima del detalle automático)
     h = 2.5 if cid in getattr(estado, "_mallas_gruesas", ()) else 1.0
-    return tuple((malla[0].min(0) - h).tolist()), tuple((malla[0].max(0) + h).tolist())
+    mn, mx = caja_columnas(malla[0])
+    return tuple((mn - h).tolist()), tuple((mx + h).tolist())
 
 
 def _cajas_tocan(a, b):
