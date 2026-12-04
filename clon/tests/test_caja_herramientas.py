@@ -34,6 +34,8 @@ def caja(tmp_path):
     c = CajaHerramientas(acciones, prefs, ventana)
     ventana.show()
     QTest.qWaitForWindowExposed(ventana)
+    ventana.activateWindow()            # xvfb sin gestor de ventanas no la activa sola: sin esto no hay foco
+    assert QTest.qWaitForWindowActive(ventana)
     c.abrir("diseno", QPoint(100, 100))
     yield c, prefs, disparadas
     c.cerrar()

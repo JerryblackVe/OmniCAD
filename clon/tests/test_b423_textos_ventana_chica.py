@@ -138,11 +138,9 @@ def test_iconos_enteros_sin_superposicion_y_accesos_restaurados(ventana):
         icono = b.icon()
         pixmap = icono.pixmap(b.iconSize(), QIcon.Normal)
         original = pixmap.toImage()
-        colores = {original.pixel(x, y) for x in range(original.width()) for y in range(original.height())
-                    if original.pixelColor(x, y).alpha() == 255}
         pintado = b.grab().toImage()
-        # Algunos colores del ícono también aparecen en el rótulo o el marco nativos de Qt.
-        # Un ícono transparente del mismo tamaño conserva el diseño y permite descartarlos.
+        # La silueta pintada es lo que cambia contra el mismo botón con un ícono transparente del mismo tamaño (conserva
+        # el diseño, el rótulo y el marco). Por colores no se puede: el ícono deshabilitado es translúcido (B-1006).
         transparente = QPixmap(pixmap.size())
         transparente.setDevicePixelRatio(pixmap.devicePixelRatio())
         transparente.fill(Qt.transparent)
@@ -153,14 +151,14 @@ def test_iconos_enteros_sin_superposicion_y_accesos_restaurados(ventana):
             b.setIcon(icono)
         assert pintado.size() == fondo.size()
 
-        def caja(imagen, colores, fondo=None):
-            puntos = [(x, y) for x in range(imagen.width()) for y in range(imagen.height())
-                      if imagen.pixel(x, y) in colores and (fondo is None or imagen.pixel(x, y) != fondo.pixel(x, y))]
+        def caja(puntos):
             assert puntos
             xs, ys = zip(*puntos, strict=True)
             return max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
-        ancho, alto = caja(pintado, colores, fondo)
-        ancho_original, alto_original = caja(original, colores)
+        ancho, alto = caja([(x, y) for x in range(pintado.width()) for y in range(pintado.height())
+                            if pintado.pixel(x, y) != fondo.pixel(x, y)])
+        ancho_original, alto_original = caja([(x, y) for x in range(original.width()) for y in range(original.height())
+                                              if original.pixelColor(x, y).alpha() > 0])
         assert ancho / alto == pytest.approx(ancho_original / alto_original, rel=0.1), b.text()
 
     v.cinta.ocultar_contextual("BOCETO")

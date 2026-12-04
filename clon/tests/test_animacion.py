@@ -520,6 +520,7 @@ def test_E_sigue_siendo_explosion_manual(ventana, monkeypatch):
     monkeypatch.setattr(v, "comando", lambda tipo, **kw: disparadas.append((tipo, kw)))
     monkeypatch.setattr(v, "dialogo_publicar", lambda: disparadas.append("publicar"))
     v.show()
+    v.activateWindow()
     assert QTest.qWaitForWindowActive(v)
     assert [k for k, a in v.acciones.items() if a.shortcut() == QKeySequence(Qt.Key_E)] == []
     grisados = [a for a in v.cinta.no_disponibles if a.text() == "Explosión manual"]

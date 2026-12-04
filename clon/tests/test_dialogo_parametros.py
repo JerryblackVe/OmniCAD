@@ -390,6 +390,8 @@ def test_borrar_el_dialogo_con_el_poblar_diferido_pendiente_no_escapa(s, app_qt,
 def test_b555_tab_pasa_de_expresion_a_comentarios(dlg):
     dlg.b_mas.click()
     n = dlg.dlg_nuevo
+    n.activateWindow()                   # xvfb sin gestor de ventanas no activa la ventana nueva: sin esto no hay foco
+    assert QTest.qWaitForWindowActive(n)
     n.expresion.setFocus()
     QTest.keyClicks(n.expresion, "w")
     QTest.qWait(20)
@@ -409,6 +411,8 @@ def test_b555_tab_pasa_de_expresion_a_comentarios(dlg):
 def test_b555_tab_y_shift_tab_con_y_sin_sugerencias(dlg, sugerencias, atras):
     dlg.b_mas.click()
     n = dlg.dlg_nuevo
+    n.activateWindow()                   # xvfb sin gestor de ventanas no activa la ventana nueva: sin esto no hay foco
+    assert QTest.qWaitForWindowActive(n)
     n.expresion.setFocus()
     QTest.keyClicks(n.expresion, "w" if sugerencias else "12")
     QTest.qWait(20)
