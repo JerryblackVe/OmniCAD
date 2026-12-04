@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · Voronoi sin OpenCascade.** `nucleo/voronoi.py` carga OCP solo con ese motor (`_iniciar_opencascade`); `test_motor.py` (2 rojos) vuelve a verde. 50 OK, ruff limpio.
 - **2026-12-04 · B-1042.** Al abrir sin archivo ahora se ve Inicio (`OmniCAD.py` llama `mostrar_inicio`); con archivo, `--ejemplo`, `--puente` o la humo, el documento como antes. `test_b1042_arranque_en_inicio.py` (falla sin el arreglo).
 - **2026-12-04 · REN05.** `test_ren05_repuesto` fallaba en la VPS cargada: el corte mata sin esperar (B-546) y el muerto seguía contando como vivo (3 > 2). `_cortar` espera hasta 10 s a que muera; tope intacto. 11 OK; 4 corridas a la vez OK; ruff limpio.
 - **2026-12-04 · B-959.** Las 15 importaciones de OCP fuera del núcleo (calculo_aislado.py, visor3d.py) pasan a funciones de nucleo/intercambio.py (brep_a_binario, clave_sin_ubicacion, traducir_parte_step…). test_consultas_motor::test_solo_el_nucleo_importa_el_kernel vuelve a verde.

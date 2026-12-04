@@ -1,25 +1,39 @@
 """Voronoi 3D: barras de aristas celulares dentro de un sólido, en milímetros."""
 from itertools import combinations
 
-from . import geometria as geo
-
 import numpy as np
 from scipy.spatial import HalfspaceIntersection, QhullError, cKDTree
-from OCP.BRep import BRep_Builder, BRep_Tool
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Section
-from OCP.BRepAdaptor import BRepAdaptor_Curve
-from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
-                                BRepBuilderAPI_MakeWire)
-from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipe
-from OCP.BRepBndLib import BRepBndLib
-from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeSphere
-from OCP.Bnd import Bnd_Box
-from OCP.TopAbs import TopAbs_IN
-from OCP.TopoDS import TopoDS_Compound
-from OCP.collections import List_TopoDS_Shape
-from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Lin, gp_Pnt, gp_Vec
-from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+
+from . import motor as _motor
+
+
+def _iniciar_opencascade():
+    global BRep_Builder, BRep_Tool, BRepAlgoAPI_Common, BRepAlgoAPI_Section, BRepAdaptor_Curve
+    global BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeWire
+    global BRepOffsetAPI_MakePipe, BRepBndLib, BRepClass3d_SolidClassifier, BRepPrimAPI_MakeCylinder
+    global BRepPrimAPI_MakeSphere, Bnd_Box, TopAbs_IN, TopoDS_Compound, List_TopoDS_Shape, gp_Ax2, gp_Circ, gp_Dir
+    global gp_Lin, gp_Pnt, gp_Vec, IntCurvesFace_ShapeIntersector
+    from OCP.BRep import BRep_Builder, BRep_Tool
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Section
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
+                                    BRepBuilderAPI_MakeWire)
+    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipe
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeSphere
+    from OCP.Bnd import Bnd_Box
+    from OCP.TopAbs import TopAbs_IN
+    from OCP.TopoDS import TopoDS_Compound
+    from OCP.collections import List_TopoDS_Shape
+    from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Lin, gp_Pnt, gp_Vec
+    from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+
+
+if _motor.motor_activo() == "opencascade":
+    _iniciar_opencascade()
+
+from . import geometria as geo
 
 
 def caja(cuerpo):
@@ -505,3 +519,6 @@ def estructura(cuerpo, puntos, espesor):
     if volumen > geo.volumen_exacto(cuerpo) * (1 + 1e-6):
         raise geo.ErrorGeometria("Reducí el espesor: las barras se solapan demasiado.")
     return compuesto
+
+
+_motor.registrar(globals(), _iniciar_opencascade)
