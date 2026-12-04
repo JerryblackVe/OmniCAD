@@ -164,38 +164,31 @@ Pick any item and open an [Issue](https://github.com/JerryblackVe/OmniCAD/issues
 - **FORM workspace** (T-spline subdivision surfaces): not started yet.
 - **Fusion `.f3d` files** with their operation history.
 - **Assemblies:** activating a component, contact sets, more joint position modes and motion limits, a fuller motion study.
-- **Performance:** more hot paths in Rust and C++. Preview of heavy parts already runs in a persistent worker: the first one takes as long as before, the next ones 0.05 to 0.22 s on a 76-face plate; Shell on a 206-face plate still takes about 4 s.
+- **Performance:** more hot paths in Rust and C++ (meshes, large sketches), accepting in the background and opening large projects faster. Preview of heavy parts already runs in a persistent worker: the first one takes as long as before, the next ones 0.05 to 0.22 s on a 76-face plate; Shell on a 206-face plate still takes about 4 s.
 - **Bug fixing:** see Known issues below.
 
 ### Known issues
 
-There are 32 open bugs today (full list in [docs/seguimiento/bugs.md](docs/seguimiento/bugs.md), Spanish). Those that may affect you:
+There are 113 bugs on record: 59 open, 37 partly fixed, 16 unverified and 1 blocked (full list in [docs/seguimiento/bugs.md](docs/seguimiento/bugs.md), Spanish). Those that may affect you:
 
-- **May close the app:** the Loft preview, a small fillet on a shelled part, Lip on a sphere, and opening a damaged STEP file.
-- A fillet or chamfer larger than the wall of a shell leaves loose fins and the step still reports success: apply it before the shell.
-- Other operations at extreme sizes can leave a broken body without warning: chamfer larger than the radius, pipe along cornered edges, large offset, and a hole tangent to two walls.
-- Cutting with a sphere almost tangent to a wall can remove too little without warning.
-- Tessellating or comparing with a mesh leaves a few very thin faces open on parts with over a thousand faces.
-- A body that moves to another component can keep following the joint of its previous component.
-- Re-solving a sketch with a tangent to a spline shifts it slightly each time.
-- Projecting a curved body seen from the side gives its edges, not a closed silhouette.
-- An old document with a piece of a split letter picked by hand no longer computes: pick the text again in that step.
-- A Minimum radius analysis saved earlier paints whole walls of a shell.
+- **May close the app:** a kernel crash while recomputing, and asking for properties after a Loft.
+- **Large files:** opening or importing a heavy STEP file can freeze the window for a while.
+- **Heavy operations:** in complex projects (text, fillets) some previews and OK take a long time; a fillet that runs up to a tip may never finish.
+- **Solid, edge cases:** Join can fail on parts that only touch on a face; Shell and Thicken can fail on slotted parts.
+- **Export:** «Guardar como malla» (save as mesh) from a component exports everything visible, and a name typed without an extension can replace a file without asking.
 - `.f3d` import: some bodies of a test design are still unplaced.
 - On Linux with native Wayland, pop-up menus close by themselves (the app forces X11, so it does not get in the way).
-- Very rarely, recomputing parameters in a 148-step document brought the kernel down; it could not be reproduced.
 
 ### Next improvements
 
-What already exists and can be better (about 140 rows in [docs/seguimiento/mejoras.md](docs/seguimiento/mejoras.md)):
+What already exists and can be better (about 120 rows in [docs/seguimiento/mejoras.md](docs/seguimiento/mejoras.md)):
 
-- **Performance:** more Rust (meshes, sketch solver, sketch drawing, reduce and remesh).
+- **Performance:** more Rust (meshes, sketch redraw, reduce and remesh).
 - **Interface:** review every screen (empty states, errors, texts) and the typography.
 - **Testing and installers:** GitHub CI and macOS, and `.deb` or Flatpak packages.
 - **Fusion-like defaults:** for example, Extrude starts at 10 mm while Fusion starts at 0 mm.
-- **Analysis:** region and country for the carbon footprint, and environment maps that reflect per face.
 
-Functions that do not exist yet: about 225 rows in [docs/seguimiento/faltantes.md](docs/seguimiento/faltantes.md).
+Missing features: about 50 rows in [docs/seguimiento/faltantes.md](docs/seguimiento/faltantes.md); what is left for later is in [docs/seguimiento/despues.md](docs/seguimiento/despues.md).
 
 ## Disclaimer
 

@@ -173,47 +173,38 @@ El proyecto busca crecer de forma colaborativa. Empezá por [CONTRIBUTING.md](CO
 - **Espacio FORMA** (superficies de subdivisión T-splines): no existe todavía; es el pendiente más grande.
 - **Menús y navegador:** los menús contextuales y varias opciones de la cinta que faltan frente a Fusion 360.
 - **Abrir `.f3d`** de Fusion con su historial de operaciones y los diseños referenciados de un `.f3z`.
-- **Rendimiento:** pasar los cuellos de botella a Rust y C++ (mallas, solver de bocetos) y acelerar las más pesadas. La vista previa de piezas pesadas ya usa un trabajador persistente: la primera tarda como antes y las siguientes 0,05 a 0,22 s en una placa de 76 caras; el Vaciado de una placa de 206 caras sigue en unos 4 s.
+- **Rendimiento:** pasar a Rust y C++ lo que sigue pesado (mallas, bocetos grandes), aceptar en segundo plano y abrir más rápido los proyectos grandes. La vista previa de piezas pesadas ya usa un trabajador persistente: la primera tarda como antes y las siguientes 0,05 a 0,22 s en una placa de 76 caras; el Vaciado de una placa de 206 caras sigue en unos 4 s.
 - **Interfaz:** pulido visual y sistema de temas propios que el usuario pueda crear y compartir.
 - **Corrección de errores:** ver «Errores conocidos» más abajo.
 
 Próximas funciones de boceto y modelado (lo que todavía falta frente a Fusion):
 
 - Hélice 3D como curva de boceto (hoy hay solo espiral plana).
-- Grupos en la línea de tiempo.
 
 Estado de cada punto, verificado contra el código: [docs/seguimiento/](docs/seguimiento/README.md).
 
 ### Errores conocidos
 
-Hoy hay 32 errores abiertos (lista completa en [docs/seguimiento/bugs.md](docs/seguimiento/bugs.md)). Los que pueden afectarte:
+Hoy hay 113 errores anotados: 59 abiertos, 37 a medias, 16 sin verificar y 1 bloqueado (lista completa en [docs/seguimiento/bugs.md](docs/seguimiento/bugs.md)). Los que pueden afectarte:
 
-- **Pueden cerrar la app:** la vista previa de Solevación, un empalme chico sobre un vaciado, el Labio sobre una esfera y abrir un STEP dañado.
-- Un empalme o chaflán más grande que la pared de un vaciado deja aletas sueltas y el paso sale bien: hacelo antes del vaciado.
-- Otras operaciones con medidas al límite pueden dejar un cuerpo roto sin avisar: chaflán mayor que el radio, tubo por aristas con esquinas, desfase grande y agujero tangente a dos paredes.
-- Cortar con una esfera casi tangente a una pared puede quitar de menos sin avisar.
-- Teselar o comparar con una malla deja abiertas unas pocas caras muy finas en piezas con más de mil caras.
-- Un cuerpo que pasa a otro componente puede seguir a la unión del componente anterior.
-- Volver a resolver un boceto con una tangente a un spline lo corre un poco cada vez.
-- Proyectar un cuerpo curvo visto de costado no da su silueta cerrada, solo sus aristas.
-- Un documento viejo con un pedazo de letra partida elegido a mano ya no calcula: hay que volver a elegir el texto en ese paso.
-- Un análisis de Radio mínimo guardado antes pinta las paredes enteras de un vaciado.
+- **Pueden cerrar la app:** una caída del kernel al recalcular y pedir propiedades después de una Solevación.
+- **Archivos grandes:** abrir o importar un STEP pesado puede congelar la ventana un rato.
+- **Operaciones pesadas:** en proyectos complejos (texto, empalmes) algunas vistas previas y Aceptar tardan mucho; un empalme que llega hasta una punta puede no terminar.
+- **Sólido, casos límite:** Unir puede fallar con piezas que solo se tocan en una cara; el vaciado y el engrosado de piezas con ranuras pueden fallar.
+- **Exportar:** «Guardar como malla» desde un componente exporta todo lo visible, y si escribís el nombre sin extensión puede reemplazar un archivo sin preguntar.
 - Importar `.f3d`: faltan por ubicar algunos cuerpos de un diseño de prueba.
 - En Linux con Wayland nativo los menús emergentes se cierran solos (la app fuerza X11 y no molesta).
-- Muy rara vez, recalcular parámetros en un documento de 148 pasos tumbó el kernel; no se pudo reproducir.
 
 ### Próximas mejoras
 
-Lo que ya existe y se puede hacer mejor (unas 140 filas en [docs/seguimiento/mejoras.md](docs/seguimiento/mejoras.md)):
+Lo que ya existe y se puede hacer mejor (unas 120 filas en [docs/seguimiento/mejoras.md](docs/seguimiento/mejoras.md)):
 
-- **Rendimiento:** más Rust (mallas, solver de bocetos, dibujo del boceto, reducir y remallar).
+- **Rendimiento:** más Rust (mallas, repintado del boceto, reducir y remallar).
 - **Interfaz:** revisar cada pantalla (estados vacíos, errores, textos) y la tipografía.
 - **Pruebas e instaladores:** CI en GitHub y macOS, y paquetes `.deb` o Flatpak.
 - **Valores de fábrica como Fusion:** por ejemplo, Extruir arranca en 10 mm y Fusion en 0 mm.
-- **Análisis:** región y país para la huella de carbono, y mapa de entorno con reflejo por cara.
 
-Funciones que todavía no existen: unas 225 filas en [docs/seguimiento/faltantes.md](docs/seguimiento/faltantes.md).
-
+Funciones que todavía faltan: unas 50 filas en [docs/seguimiento/faltantes.md](docs/seguimiento/faltantes.md); lo que queda para más adelante, en [docs/seguimiento/despues.md](docs/seguimiento/despues.md).
 
 ## Aviso
 
