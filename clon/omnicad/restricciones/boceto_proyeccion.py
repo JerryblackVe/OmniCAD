@@ -1,4 +1,5 @@
 """Boceto 2D: proyeccion."""
+import itertools
 import math
 import copy
 
@@ -6,6 +7,8 @@ from .boceto_entidades import (
     Arco, ArcoElipse, Circulo, Elipse, ELIPTICAS, ErrorBoceto, LARGO_EJE_VACIO, Linea, MITAD_EJE_MINIMA, Spline,
 )
 from .boceto_geometria import distancia_primitiva, dominio, evaluar_primitiva, firma_primitiva
+
+_POR_CELDA = 5e5        # celdas de 2e-6 mm: dos puntos a menos de 1e-6 caen en la misma o en una vecina
 
 
 class _Proyeccion:
@@ -26,17 +29,28 @@ class _Proyeccion:
         arcos, elipses y splines. Devuelve los ids, los reutilizados incluidos."""
         if origen is not None:
             primitivas = self.derivar_proyeccion(origen, primitivas)
-        existentes = [p for p in self.puntos.values() if p.proyectado]
+        # B-914e: los proyectados por celda (el recorrido lineal era cuadrático: Boceto4 de la paleta, 2,1 M de `hypot`)
+        celdas, orden = {}, itertools.count()
+
+        def anotar(p):
+            celdas.setdefault((math.floor(p.x * _POR_CELDA), math.floor(p.y * _POR_CELDA)), []).append((next(orden), p))
+
+        for p in self.puntos.values():
+            if p.proyectado:
+                anotar(p)
         previas = self.ocultos_por_proyeccion_auto()[0]
         vinculados = self._puntos_vinculados() if origen is None else ()
         propios = {}
 
         def buscar(xy):
-            for p in existentes:
-                if math.hypot(p.x - xy[0], p.y - xy[1]) < 1e-6:
-                    return p.id
+            """El primer proyectado (en orden de alta) a menos de 1e-6 de `xy`, o uno nuevo."""
+            i, j = math.floor(xy[0] * _POR_CELDA), math.floor(xy[1] * _POR_CELDA)
+            cerca = [(k, p) for di in (-1, 0, 1) for dj in (-1, 0, 1) for k, p in celdas.get((i + di, j + dj), ())
+                     if math.hypot(p.x - xy[0], p.y - xy[1]) < 1e-6]
+            if cerca:
+                return min(cerca, key=lambda c: c[0])[1].id
             pid = self.agregar_punto(xy[0], xy[1], proyectado=True)
-            existentes.append(self.puntos[pid])
+            anotar(self.puntos[pid])
             return pid
 
         def punto(xy):

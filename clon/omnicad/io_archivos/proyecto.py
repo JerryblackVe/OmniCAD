@@ -548,10 +548,16 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
         _guardar_cache_local(ruta_cache, doc, texto_receta)
     if local:
         doc._abierto_de_cache_local = True      # el trabajador lee la misma caché (`aislado.precalentar`)
-        if aislado.MALLAR is not None:          # y la ventana no malla: Brazo, 257 cuerpos en 6 s
-            from ..nucleo.render_cpu import es_malla
-            formas = {cid: c.forma for cid, c in doc.estado_final.cuerpos.items() if not es_malla(c.forma)}
-            doc.estado_final._mallas_hijo = leer_mallas_local(ruta_mallas_local(ruta, aislado.MALLAR), formas)
+    if aislado.MALLAR is not None:
+        # y la ventana no malla: Brazo, 257 cuerpos en 6 s. B-914e: tampoco uno chico (paleta, 1,65 s en Windows)
+        from ..nucleo.render_cpu import es_malla
+        formas = {cid: c.forma for cid, c in doc.estado_final.cuerpos.items() if not es_malla(c.forma)}
+        ruta_mallas = ruta_mallas_local(ruta, aislado.MALLAR)
+        leidas = leer_mallas_local(ruta_mallas, formas) if cache is not None else {}
+        if cache is not None:
+            doc.estado_final._mallas_hijo = leidas
+        if not local and ruta_mallas is not None and len(leidas) < len(formas):
+            doc._mallas_por_guardar = ruta_mallas      # las guarda la ventana con las que muestra (el trabajador, las de uno grande)
     sdk.emitir("documento_abierto", doc, str(ruta))
     return doc
 

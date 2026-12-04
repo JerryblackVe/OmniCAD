@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-914 cerrado (B-914e).** Mallas en la caché local también en proyectos chicos y puntos proyectados por celda. Windows, paleta, reapertura dibujada 4,6–4,7 → 2,8 s (meta ≤ 3); capturas iguales. `test_b914e_reapertura.py`, `evidencias/integracion/medir_b914e.py`.
 - **2026-12-04 · P-254 cerrado.** Caja de malla por columna (`malla.caja_columnas`: pick, prisma, render, filtro, retícula, animación, glTF). Windows, 6 M de vértices: 209 → 27 ms. 661 tests OK; captura idéntica. `test_p254_caja_columnas.py`.
 - **2026-12-04 · B-972 integrada (Parcial).** Previa de Unir sin booleana y modo pegado. Windows con Objetos = Placa: previa 8,2 → 0,3 s. En la ventana (automáticos): previa cortada → 23 s, Aceptar 62 s; el cuello es `_toca` (22 s). 644 tests OK.
 - **2026-12-04 · P-10b-f integrada (rondas 5–7).** Spline, polígono, desfases y elipses en la cinta Rust. Windows: polígonos 70 → 4 ms, desfases 97 → 3,7. 85 archivos de test; rojo solo B-968 (previo). Ajustados 2 tests viejos. Nueva B-991.

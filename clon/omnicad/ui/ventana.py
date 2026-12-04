@@ -3602,6 +3602,13 @@ class VentanaPrincipal(QMainWindow):
         self._recordar(ruta)
         if getattr(doc, "avisos_apertura", None):      # B-643: se quitó un paso repetido al abrir
             self.mensaje(doc.avisos_apertura[0], 15000)
+        ruta_mallas = vars(doc).pop("_mallas_por_guardar", None)
+        if ruta_mallas is not None:                    # B-914e: las que se ven, para que la próxima apertura no malle
+            cuerpos = {cid: c for cid, c in doc.estado_final.cuerpos.items() if not es_malla(c.forma)}
+            mallas = {cid: datos[1:4] for cid, c in cuerpos.items()
+                      if (datos := self.visor._cache.get(id(c.forma))) is not None}
+            threading.Thread(target=proyecto.guardar_mallas_local, args=(ruta_mallas, mallas, cuerpos),
+                             daemon=True).start()
 
     def _abrir_en_hilo(self, origen, ruta, copia):
         """FL-3: arma el proyecto en otro hilo (el recálculo va al proceso aparte, que no toma el GIL) mientras la ventana
