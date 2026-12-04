@@ -158,6 +158,8 @@ def main(argv=None):
     elif args.ejemplo:
         ventana.cargar_ejemplo()
     else:
+        if not args.puente:                      # con el puente, la persona mira como el agente arma el modelo
+            ventana.mostrar_inicio()             # B-1042: sin archivo se arranca en Inicio
         ventana.verificar_autoguardado_huerfano(solo_avisar=args.puente)    # con el puente, un diálogo modal lo bloquearía
     return app.exec()
 
