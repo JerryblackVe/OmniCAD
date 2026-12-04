@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-997.** Cara de desfase sin Cadena tangente en la pared de un perno con empalme en la base: se quita el empalme, se desfasa la pared y se vuelve a empalmar con su radio; la placa queda (−1: Δv −1805 → −288, 0,19 s). Nueva B-1009. `test_b997_desfase_perno_empalme.py`.
 - **2026-12-04 · B-1005 Tests.** Los 8 de ventana fallaban solo con `QT_QPA_PLATFORM=xcb` (offscreen pasa). 7: no activaban la ventana antes del foco; ahora `activateWindow` + `qWaitForWindowActive`. p217: el test pedía contraste 3 y la grilla aprobada en la PC es 30 % (≈2); verifica ese color exact
 - **2026-12-04 · H-120 Voronoi 3D (Parcial), en main.** Rama `trabajo/voronoi-3d` (efd776b0, f3f3fbc4); choque en `calculo_aislado.py` resuelto. Falta unión exacta y prueba del novato. B-1012. B-1013 (barras sueltas) cerrado: una red unida, visto en Windows (cubo 40, Aceptar 1,0 s). `test_voronoi_*.py`.
 - **2026-12-04 · B-993 cerrada.** Rosca modelada: holgura igual o mayor que la altura del filete (M30×1,5: 0,812 mm) da «⚠ Holgura muy grande: menos de 0,812 mm.» en vez de dejar la tuerca en 4 sólidos. `test_h118_holgura_rosca.py`.

@@ -2940,7 +2940,8 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
         curvas = [c for c in caras_en_cadena(forma, todas, coplanares=False)
                   if _contiene(todas, c) or _plano_de_cara(c) is None]
         if len(curvas) > len(todas):
-            return desfasar_caras(forma, curvas, dist, tangente=False, avisos=avisos)
+            rehecho = _desfase_con_empalmes_de_base(forma, curvas, todas, dist, avisos)
+            return rehecho if rehecho is not None else desfasar_caras(forma, curvas, dist, tangente=False, avisos=avisos)
     resultado, dada_vuelta = None, False
     # B-280: con la otra mitad de una cara partida al lado, el kernel corre las dos; la extrusión deja el escalón
     if not con_filete and not _vecina_coplanar_suelta(forma, todas):
@@ -2965,6 +2966,67 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
     if _cruza_mas_que(forma, resultado, avisos):    # B-525: el kernel daba «ok» con caras aplastadas que se cruzan
         raise geo.ErrorGeometria("⚠ Las caras se chocan: probá menos distancia")
     return resultado
+
+
+def _desfase_con_empalmes_de_base(forma, curvas, elegidas, dist, avisos):
+    """B-997: el kernel iguala el desfase de las caras tangentes, así que con la pared de un perno y el empalme de su base
+    bajaba también la tapa de la placa. Como el traslado de B-434, el empalme conserva su radio y la placa queda: se quita
+    el empalme, se desfasan las demás `curvas` y se vuelve a empalmar el borde nuevo. None si ninguna vecina agregada a las
+    `elegidas` es un empalme de radio fijo (tórico o cilíndrico) apoyado en una cara plana que queda."""
+    arista_caras = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    agregadas = [c for c in curvas if not _contiene(elegidas, c)]
+    entorno = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()     # B-973: sin analizar el cuerpo entero
+    for c in agregadas:
+        entorno.Add(c)
+        for arista in _unicos(c, TopAbs_EDGE):
+            for vecina in _padres(arista_caras, arista):
+                entorno.Add(vecina)
+    analisis = _analisis(geo.compuesto([entorno.FindKey(i) for i in range(1, entorno.Size() + 1)]), 1.0)
+    empalmes = []                                   # (cara, radio, planos de apoyo)
+    for c in agregadas:
+        apoyos = [p for o in _vecinas_tangentes(analisis, arista_caras, c)
+                  if not _contiene(curvas, o) and (p := _plano_de_cara(o)) is not None]
+        if not apoyos:
+            continue
+        sup = BRepAdaptor_Surface(c)
+        tipo = sup.GetType()
+        if tipo not in (GeomAbs_Torus, GeomAbs_Cylinder):
+            return None
+        empalmes.append((c, sup.Torus().MinorRadius() if tipo == GeomAbs_Torus else sup.Cylinder().Radius(), apoyos))
+    if not empalmes:
+        return None
+    df = BRepAlgoAPI_Defeaturing()
+    df.SetShape(forma)
+    for c, _r, _p in empalmes:
+        df.AddFaceToRemove(c)
+    df.SetRunParallel(False)
+    df.Build()
+    if not df.IsDone() or not all(df.IsDeleted(c) for c, _r, _p in empalmes):
+        raise geo.ErrorGeometria("⚠ El empalme de la base no se rehace")
+    quedan = [c for c in curvas if not any(c.IsSame(e) for e, _r, _p in empalmes)]
+    nuevas = [TopoDS.Face(x) for c in quedan for x in (geo.lista_occ(df.Modified(c)) or [c])]
+    movido = desfasar_caras(df.Shape(), nuevas, dist, tangente=False, avisos=avisos)
+    superficies = [BRep_Tool.Surface_s(c) for c in nuevas]
+
+    def borde_nuevo(arista, planos):
+        """La arista sobre un plano de apoyo y a |dist| de las caras movidas (antes de moverlas): el borde a empalmar."""
+        curva = BRepAdaptor_Curve(arista)
+        for t in np.linspace(curva.FirstParameter(), curva.LastParameter(), 3):
+            p = curva.Value(t)
+            if not any(abs(float((_np(p) - pl.origen) @ pl.normal)) < 1e-6 for pl in planos):
+                return False
+            lejos = [GeomAPI_ProjectPointOnSurf(p, s) for s in superficies]
+            if abs(min((x.LowerDistance() for x in lejos if x.NbPoints()), default=math.inf) - abs(dist)) > 1e-5:
+                return False
+        return True
+    grupos = {}
+    for _c, radio, planos in empalmes:
+        aristas = [e for e in _aristas(movido) if borde_nuevo(e, planos)]
+        if not aristas:
+            raise geo.ErrorGeometria("⚠ El empalme de la base no se rehace")
+        grupo = grupos.setdefault(round(radio, 9), [])
+        grupo += [e for e in aristas if not _contiene(grupo, e)]
+    return empalme(movido, [{"aristas": a, "tipo": "constante", "radio": r} for r, a in grupos.items()], avisos=avisos)
 
 
 def _largo_extension(cara, destino, d, diag):
