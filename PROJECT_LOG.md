@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-975.** Previa del empalme hasta la punta = Aceptar (proceso aparte, tope 8 s). Windows, pirámide r2 y r3: mismo volumen, previa 2,4 s, Aceptar 1,0 s (antes la previa daba error). Resto: B-1007. `test_b975_previa_punta.py`.
 - **2026-12-04 · B-1006 cerrada.** El ícono deshabilitado es gris a `temas.OPACIDAD_INACTIVO`, no el gris de Qt. Contraste oscuro_moderno 13,3 → 2,9; los 9 temas ≤ 3; Windows bien en 3 temas. `test_iconos_tema_vivo.py::test_b1006_*`.
 - **2026-12-04 · B-960 cerrada.** En Explicar/Mostrar el Asistente podía abrir, cambiar y cerrar (con discard) pestañas (P-255): ahora son `CON_EFECTOS`; `check_plugin_package` solo lee. `test_asistente_prompt.py::test_regla_de_modos`.
 - **2026-12-04 · P-260 cerrado.** get_scene_info del Brazo (257 cuerpos) 7,4 → 0,013 s (VPS; Windows 0,011), JSON idéntico: `_medidas` recuerda volumen, área y caja por forma (WeakKeyDictionary). Lo lento era medir 8 cuerpos libres. `test_p260_scene_info_cache.py`.

@@ -153,8 +153,13 @@ def _silueta_exacta(forma, origen, normal, u):
     return perfiles.hlr_exacto_texto(forma, origen, normal, u)
 
 
+def _empalme_de_siempre(forma, grupos, indices, cadena_tangente, salida):
+    from . import solidos_modificar
+    return solidos_modificar._empalme_aparte(forma, grupos, indices, cadena_tangente, salida)
+
+
 _TAREAS = {"autointersecciones": _autointersecciones, "proyeccion_exacta": _proyeccion_exacta,
-           "silueta_exacta": _silueta_exacta}
+           "silueta_exacta": _silueta_exacta, "empalme_de_siempre": _empalme_de_siempre}
 
 
 def _documento(receta, cache=None):

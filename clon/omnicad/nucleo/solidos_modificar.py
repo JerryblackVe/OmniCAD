@@ -16,6 +16,8 @@ Límites del kernel (no los tiene OpenCascade, no se emulan):
 - Desmoldeo: solo caras planas, cilíndricas o cónicas (BRepOffsetAPI_DraftAngle); sin "Parting Line".
 """
 import math
+import os
+import tempfile
 
 import numpy as np
 from . import motor as _motor
@@ -708,9 +710,65 @@ def _puntas(forma, aristas):
 
 
 class _NoEntraEnLaPunta(geo.ErrorGeometria):
-    """B-644, solo en la vista previa: dos aristas elegidas bordean una cara que se cierra en la punta y el radio no entra
-    junto a la bolita. El empalme de siempre puede tardar más que la previa (13 aristas del exprimidor con radio 2: más de
-    600 s; la previa se corta a los 30 s), así que el aviso sale enseguida y el asa frena en el último radio sano."""
+    """B-644, solo en la vista previa: dos aristas elegidas bordean una cara que se cierra en la punta, el radio no entra
+    junto a la bolita y el empalme de siempre no termina a tiempo (13 aristas del exprimidor con radio 2: más de 600 s; la
+    previa se corta a los 30 s): el aviso sale y el asa frena en el último radio sano."""
+
+
+_PUNTA_AGOTADA = {}         # B-975: (hash de la forma, aristas) → (forma, menor radio que pasó del tope)
+_MAX_PUNTA_AGOTADA = 8
+_SIN_PREVIA_PUNTA = "⚠ Sin vista previa con este radio cerca de la punta: achicalo"
+
+
+def tope_punta_previa():
+    """Segundos del empalme de siempre en la previa (B-975; pirámide de B-644 con radio 2: 2,8 s): menos que la paciencia
+    con una previa vieja, así el trabajador corta a su hijo antes de que lo cierren a él (si no, el hijo quedaría huérfano
+    hasta que OCC suelte, más de 600 s en el exprimidor)."""
+    from . import aislado
+    return aislado.PACIENCIA_PREVIA - 2
+
+
+def _previa_de_siempre(forma, grupos, cadena_tangente):
+    """B-975: en la previa, el empalme de siempre en un proceso aparte con tope (`tope_punta_previa`): si termina, la
+    previa muestra lo mismo que Aceptar; si pasa del tope, `_NoEntraEnLaPunta`, y en el mismo arrastre un radio igual o
+    mayor da el aviso sin esperar."""
+    from . import aislado, intercambio
+    todas = _aristas(forma)
+    indices = [[next(i for i, t in enumerate(todas) if t.IsSame(e)) for e in g.get("aristas") or []] for g in grupos]
+    radio = float(grupos[0].get("radio", 0)) if len(grupos) == 1 and grupos[0].get("tipo", "constante") == "constante" \
+        else None
+    clave = hash(forma), str(indices)
+    previo = _PUNTA_AGOTADA.get(clave)
+    if radio is not None and previo is not None and previo[0].IsSame(forma) and radio >= previo[1]:
+        raise _NoEntraEnLaPunta(_SIN_PREVIA_PUNTA)
+    sin_aristas = [{k: v for k, v in g.items() if k != "aristas"} for g in grupos]
+    with tempfile.TemporaryDirectory(prefix="omnicad_empalme_", ignore_cleanup_errors=True) as tmp:
+        salida = os.path.join(tmp, "empalme.brep")
+        try:
+            error = aislado.correr("empalme_de_siempre", forma, tope_punta_previa(), grupos=sin_aristas, indices=indices,
+                                   cadena_tangente=cadena_tangente, salida=salida)
+        except aislado.TareaAislada as e:
+            if isinstance(e, aislado.TiempoAgotado) and radio is not None:
+                _PUNTA_AGOTADA[clave] = (forma, radio)        # guarda la forma: su dirección no se reutiliza mientras esté
+                while len(_PUNTA_AGOTADA) > _MAX_PUNTA_AGOTADA:
+                    del _PUNTA_AGOTADA[next(iter(_PUNTA_AGOTADA))]
+            raise _NoEntraEnLaPunta(_SIN_PREVIA_PUNTA) from e
+        if error is not None:
+            raise geo.ErrorGeometria(error)           # el mismo error que daría Aceptar
+        return intercambio.leer_brep(salida)
+
+
+def _empalme_aparte(forma, grupos, indices, cadena_tangente, salida):
+    """Lo que corre el proceso aparte de `_previa_de_siempre`: deja el empalme de siempre en `salida` (BREP) y devuelve
+    None, o el texto de su error."""
+    from . import intercambio
+    todas = _aristas(forma)
+    grupos = [dict(g, aristas=[todas[i] for i in idx]) for g, idx in zip(grupos, indices, strict=True)]
+    try:
+        intercambio.escribir_brep(empalme(forma, grupos, cadena_tangente=cadena_tangente, via_punta=False), salida)
+    except geo.ErrorGeometria as e:
+        return str(e)
+    return None
 
 
 def _par_vecino(forma, aristas):
@@ -750,7 +808,7 @@ def _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas):
         raise geo.ErrorGeometria("No se encontró la arista recortada.")
 
     par = _par_vecino(forma, [e for g in grupos for e in g.get("aristas") or []])
-    grupos = [dict(g, aristas=[reubicar(e) for e in g.get("aristas") or []]) for g in grupos]
+    originales, grupos = grupos, [dict(g, aristas=[reubicar(e) for e in g.get("aristas") or []]) for g in grupos]
     recortadas = [e for g in grupos for e in g["aristas"]]
     if _puntas(resto, recortadas):
         raise geo.ErrorGeometria("La bolita no separó la punta.")     # sin esto, `empalme` volvería a entrar acá
@@ -766,12 +824,12 @@ def _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas):
         except Exception:  # noqa: BLE001 — StdFail_NotDone
             pass
         if not prueba.IsDone():
-            raise _NoEntraEnLaPunta("⚠ Sin vista previa con este radio cerca de la punta: achicalo")
+            return _previa_de_siempre(forma, originales, cadena_tangente)
     try:
         empalmado = empalme(resto, grupos, cadena_tangente=cadena_tangente)
-    except geo.ErrorGeometria as e:
+    except geo.ErrorGeometria:
         if corta:
-            raise _NoEntraEnLaPunta("⚠ Sin vista previa con este radio cerca de la punta: achicalo") from e
+            return _previa_de_siempre(forma, originales, cadena_tangente)
         raise
     if aislado.EN_PREVIA:
         return geo.compuesto([empalmado, punta])
@@ -781,7 +839,7 @@ def _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas):
     return resultado
 
 
-def empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=None):
+def empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=None, via_punta=True):
     """Empalme (Fillet, tipo Fillet) por conjuntos de selección, cada uno con su tipo de radio.
 
     grupos: [{"aristas": [TopoDS_Edge], "tipo": "constante" | "variable" | "cuerda",
@@ -823,7 +881,8 @@ def empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=N
     forma, grupos, sin_justas = _empalmar_caras_justas(forma, grupos, cadena_tangente)
     if not grupos:
         return forma
-    puntas = _puntas(forma, [e for g in grupos for e in _ampliar_tangentes(forma, g.get("aristas") or [], cadena_tangente)])
+    puntas = via_punta and _puntas(forma, [e for g in grupos
+                                           for e in _ampliar_tangentes(forma, g.get("aristas") or [], cadena_tangente)])
     if puntas:
         try:
             return _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas)
