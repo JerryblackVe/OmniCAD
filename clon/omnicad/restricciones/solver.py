@@ -197,7 +197,7 @@ class _Sistema:
         self._extra = []
         self._tramos_tangencia = {}
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
-        self.quietas = self._centros_inscritos()     # pesan como un radio: spline con Perpendicular (B-667), centro de polígono (B-991)
+        self.quietas, self.inscritos = self._centros_inscritos()     # pesan como un radio: spline con Perpendicular (B-667), centro de polígono (B-991)
         self._dvar = {}              # (madre, copia) de un desfase de curva libre → índice de su distancia (incógnita)
         self.terminos = []
         self._desc, self._fijos_rs, self._sin_cinta, self._cinta = [], [], False, None     # P-10b-f: la cinta de Rust (`_c`)
@@ -259,8 +259,8 @@ class _Sistema:
         return sobran
 
     def _centros_inscritos(self):
-        """B-1000: las incógnitas del centro del círculo de un polígono inscrito (3 vértices o más coincidentes con el
-        círculo y dos lados iguales entre ellos). Pesan como un radio, como el centro del circunscrito (B-991): acotar un
+        """B-1000: (incógnitas del centro del círculo de un polígono inscrito, sus vértices); el polígono tiene 3 vértices
+        o más coincidentes con el círculo y dos lados iguales entre ellos. Las del centro pesan como un radio, como el centro del circunscrito (B-991): acotar un
         lado achica el polígono alrededor del centro, como Fusion; el radio pesa ×1000 y sin esto el centro se corría."""
         en = {}                                         # {círculo: puntos coincidentes con él}
         for r in self._restricciones:
@@ -268,14 +268,15 @@ class _Sistema:
                 p, c = r.entidades if self.b.tipo_de(r.entidades[0]) == "punto" else r.entidades[::-1]
                 if self.b.tipo_de(p) == "punto" and isinstance(self.b.curvas.get(c), Circulo):
                     en.setdefault(c, set()).add(p)
-        quietas = set()
+        quietas, vertices = set(), set()
         for r in self._restricciones:
             if r.tipo == "igual" and all(self.b.tipo_de(l) == "linea" for l in r.entidades):
                 extremos = set().union(*(self.b.curvas[l].puntos() for l in r.entidades))
                 for c, ps in en.items():
                     if len(ps) >= 3 and extremos <= ps:
                         quietas.update(self.idx_p.get(self.b.curvas[c].centro, ()))
-        return quietas
+                        vertices |= extremos
+        return quietas, vertices
 
     def _derivar(self, grupo, quieto):
         """BOC-61: la copia de un patrón no es incógnita: `P` la calcula desde su original (y el centro) con el giro o
@@ -2029,7 +2030,9 @@ def _acomodar_cotas(sis, ancla):
         if c.tipo not in ("distancia", "distancia_h", "distancia_v") or v is None or tipos not in (["linea"], ["punto", "punto"]):
             continue
         viejo, nuevo = sorted(sis.b.curvas[c.entidades[0]].puntos() if tipos == ["linea"] else c.entidades)
-        if nuevo not in sis.idx_p:
+        # B-1008: el lado de un polígono inscrito se achica alrededor del centro (B-1000); llevar un vértice junto al otro
+        # sobre el círculo viejo dejaba un mínimo falso (triángulo de radio 40 a lado 0,1: «inconsistente»)
+        if nuevo not in sis.idx_p or {viejo, nuevo} <= sis.inscritos:
             continue
         (ax, ay), (bx, by) = sis.P(ancla, viejo), sis.P(ancla, nuevo)
         i, j = sis.idx_p[nuevo]

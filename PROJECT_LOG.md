@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1008 Bocetos.** El triángulo inscrito con lado 0,1 o 0,01 daba «inconsistente»: la semilla de B-413 llevaba un vértice junto al otro sobre el círculo viejo (mínimo falso). Los lados de un polígono inscrito ya no se adelantan (`_acomodar_cotas`); test_b1000 +4 casos.
 - **2026-12-04 · B-1010.** Ranura redondeada con empalme en la base: sus caras planas se desfasan con las medias cañas y solo queda la placa, perpendicular al eje (`_paredes`); antes daba error (main: Δv −2802, ahora −688 como la ranura de r4). `test_b997_desfase_perno_empalme.py`.
 - **2026-12-04 · B-1009.** Lo mismo CON Cadena tangente: la tapa de la placa sale de la cadena y el empalme se rehace (−1: Δv −1600 → −288). La otra media caña de una ranura ya no cuenta como empalme. Nueva B-1010. `test_b997_desfase_perno_empalme.py`.
 - **2026-12-04 · B-997.** Cara de desfase sin Cadena tangente en la pared de un perno con empalme en la base: se quita el empalme, se desfasa la pared y se vuelve a empalmar con su radio; la placa queda (−1: Δv −1805 → −288, 0,19 s). Nueva B-1009. `test_b997_desfase_perno_empalme.py`.
@@ -612,6 +613,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-04] Un script de prueba fuera de `clon/` (p. ej. en el scratchpad) importa el `omnicad` del venv (el de main), no el del worktree: correrlo con `PYTHONPATH=.` desde `clon/` del worktree y confirmar `omnicad.__file__`. · Evidencia: B-1008, con y sin B-1000 daba los mismos números.
 - [2026-12-04] Si cambia cómo se pinta un estado de un ícono (gris translúcido), correr también los tests que miden sus píxeles. · Evidencia: B-1006 (f68affb7) dejó rojo `test_b423_textos_ventana_chica.py`.
 - [2026-12-04] Clippy sí corre en la VPS (`~/.cargo/bin`): `CARGO_TARGET_DIR=<scratch> cargo clippy --release -- -D warnings` desde `clon/rust`, sin esperar a Windows. · Evidencia: RS-R4, 15 avisos → 0.
 - [2026-12-04] En el solver de bocetos, no repitas filas que otra restricción ya implica (tangencias, iguales): con la regularización de 1e-8 del arrastre, el error de linealización entre filas redundantes lo paga el LM con un salto enorme en una dirección libre. · Evidencia: B-994, `tests/test_b994_poligono_arrastre.py`.
