@@ -31,7 +31,7 @@ Abierto 15 · Parcial 14 · Sin verificar 2.
 | P-35 | El volumen exacto de cuerpos B-spline cuesta 0,5 s por llamada | Abierto | Baja | Guardar el volumen por forma o evitar mediciones sin aviso posible. | omnicad/timeline/operaciones.py; omnicad/nucleo/geometria.py | 2026-10-26 |
 | P-36 | BRepCheck omite caras con más de 200 contornos | Parcial | Baja | Distinguir y revisar solo los contornos nuevos tras una booleana. | omnicad/nucleo/geometria.py (_es_valida_tras_booleana) | 2026-10-26 |
 | P-33 | CI de main con ruff y pytest rápido en cada push | Abierto | Media | Crear el workflow y adaptar tests OpenGL; pendiente de Gerardo. | .github/workflows/ (solo instaladores.yml); AGENTS.md:50 | 2026-10-25 |
-| P-10b-d | Fase 1: Rust y Zstandard con instalador | Abierto | Media | Zstandard ya está en Rust (RS-R1) y `Cargo.toml` tiene LTO fino (en Windows el `.pyd` y los tiempos no cambian: 844 → 854 KB). Falta probar el `.pyd` en PyInstaller y el instalador. | omnicad/io_archivos/zstd_puro.py; clon/rust/src/lib.rs | 2026-10-20 |
+| P-258 | Instaladores publicados sin Rust: ni `instalador/armar.py` ni `instaladores.yml` compilan `clon/rust` (maturin), así que el `.exe` y el AppImage de GitHub caen a Python (Zstandard, solver, rayos). Compilar antes de PyInstaller y que el armado falle si falta `_rs`. | Abierto | Media | A mano ya anda: instalador de prueba de Windows con `_rs` (P-10b-d, 4/12). | instalador/armar.py; .github/workflows/instaladores.yml | 2026-12-04 |
 | P-10b-j | Bajar el dibujo Qt del boceto (11 ms con 10 000 puntos al mover la cámara) | Abierto | Media | Bajar de 5 ms el repintado completo del boceto. | PROJECT_LOG.md:341 | 2026-10-20 |
 | P-22c | Casos límite y tolerancias explícitas en solver e intersecciones | Abierto | Media | Esferas anidadas y banda de tangencia sin tratar. | omnicad/restricciones/solver.py sin tratamiento de tangencia | 2026-10-20 |
 | P-32 | Probar omnikernel ante uniones casi tangentes | Bloqueado | Media | Suspendido: OmniKernel en pausa (Gerardo, 2026-11-14). Comparar b39-1414 y el fuzzer; integrar solo si resuelve sin perder material. | scripts/fuzz_b39.py; tests/test_b39_revision.py | 2026-10-27 |
@@ -344,10 +344,6 @@ Reemplaza y junta (filas borradas el 2026-11-15; su detalle queda acá):
 ### P-33 · CI de main con ruff y pytest rápido en cada push
 
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** CI en GitHub para main: ruff y pytest rápido en cada push (sin la prueba de humo, que pide ventana) · **Queda:** Todo. AGENTS.md (Seguridad) ya exige «subir solo con la CI verde» pero no hay workflow: solo `instaladores.yml`, por tag. Puede pedir ajustar tests que necesitan OpenGL en la máquina de GitHub. Pendiente por decisión de Gerardo (2026-10-25). · **Evidencia:** .github/workflows/ (solo instaladores.yml); AGENTS.md:50
-
-### P-10b-d · Fase 1: Rust y Zstandard con instalador
-
-- **Historia (movida de la fila, 2026-11-13):** **Qué:** Fase 1: andamiaje Rust + R1 (Zstandard) de punta a punta con el instalador · **Queda:** Mover el descompresor zstd_puro a Rust y probar empaquetado .pyd en PyInstaller e instalador. · **Evidencia:** omnicad/io_archivos/zstd_puro.py sigue en Python puro; clon/rust/src/lib.rs sin zstd
 
 ### P-10b-j · Bajar el dibujo Qt del boceto (11 ms con 10 000 puntos al mover la cámara)
 

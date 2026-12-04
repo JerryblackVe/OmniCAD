@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-10b-d.** Instalador de prueba (otro AppId, `D:`, ya desinstalado): `_rs.pyd` instalado, un `.f3d` descomprime por Rust (4 veces) y el solver corre en Rust. El `.spec` ya no reparte `_rs.pdb`. Queda P-258 (CI sin Rust).
 - **2026-12-04 · B-972 (Parcial, unir en una pasada).** La base sola y el resto en una pasada; como Fusion (Gerardo), lo que solo se apoya queda aparte. «paleta lucia»: VPS Aceptar 38,5→7,7 s; Windows previa 1,2-1,7 s, Aceptar 6,8-9,1 s. `test_b972_unir_enterrada_rapida.py`.
 - **2026-12-04 · Traspaso B-972e (tope de 6 iteraciones).** Empalme del contorno de la Placa: fallan 2 uniones del dato (Béziers del boceto): E13→E15 (manija 0,05 mm, quiebre 0,08°) y el arranque E2→E1. NURBS ni tolerancia lo arreglan. `evidencias/b972e/partir.py`.
 - **2026-12-04 · B-992 cerrado.** Acotar el lado de un triángulo circunscrito ya no da «inconsistente»: lo arregló B-994. PC: 12 tests OK, ruff limpio. `test_b992_triangulo_cota.py`. Nueva B-1000.
