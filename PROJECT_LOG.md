@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-337 (Parcial).** `partir_step` con bytes: 3,02 → 2,10 s. Copias de una pieza toman su malla movida: etapa de mallas 9,80 → 8,7 s (−10 %), total 23 → 21,2 s, mismo resultado (`test_b337_mallas_repartidas.py`). Piso: traducir la varilla roscada (~8 s).
 - **2026-12-04 · F11-BANCO (B-937, B-941).** VPS: no faltaba ninguna pieza; sin gestor de ventanas Supr y Ctrl+O no llegaban (g, h, l, p, t colgados): `_ventana` activa la ventana; `evidencias/` se crea en worktrees; presupuestos p–t (q omitida por B-337); c4 aísla HOME; nueva B-1032 (c).
 - **2026-12-04 · B-1015.** Vaciado afilado: con una arista tangente en una parte y viva en otra entre caras curvas (solevación círculo → polígono) va directo al plan B. B-1014: 114 → 5,3 s en la VPS, mismo volumen (61 654 mm³). Windows: 82,7 → 4,9 s. `test_b1015_vaciado_arista_mixta.py`.
 - **2026-12-04 · ROJOS-XVFB.** 7 rojos de la suite en la VPS, todos del test: 6 sin activar la ventana bajo xvfb (`activateWindow` + `qWaitForWindowActive`) y b423 medía por colores opacos un ícono translúcido (B-1006). Nueva B-1023 (tooltip en paralelo).

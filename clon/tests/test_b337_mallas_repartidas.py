@@ -60,6 +60,27 @@ def test_sin_ayudantes_preparados_no_reparte():
     assert calculo_aislado._mallas_repartidas(_formas(), MALLAR) == {}
 
 
+@pytest.mark.parametrize("falla", [False, True])
+def test_una_copia_movida_toma_la_malla_de_su_pieza(monkeypatch, falla):
+    """B-337: la copia girada y movida de una pieza ya empalmada (la misma forma con otra ubicación) toma la malla de
+    la pieza movida, sin mallarla otra vez; si mover falla, se malla como siempre (B-453)."""
+    from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+    from OCP.TopLoc import TopLoc_Location
+    caja = _formas()["caja"]
+    t = gp_Trsf()
+    t.SetRotation(gp_Ax1(gp_Pnt(), gp_Dir(0, 0, 1)), 0.7)
+    t.SetTranslationPart(gp_Vec(5, 60, 2))
+    copia = caja.Moved(TopLoc_Location(t))
+    if falla:
+        monkeypatch.setattr(calculo_aislado, "_malla_movida", lambda *a: 1 / 0)
+    malla, contar = calculo_aislado._malla, []
+    monkeypatch.setattr(calculo_aislado, "_malla", lambda *a, **k: contar.append(1) or malla(*a, **k))
+    hechas = calculo_aislado._mallas_de([caja, copia], MALLAR)
+    assert len(contar) == (2 if falla else 1)
+    for x, y in zip(hechas[1], malla(copia, *MALLAR), strict=True):
+        assert x.dtype == y.dtype and x.shape == y.shape and np.allclose(x, y, atol=1e-4)
+
+
 @pytest.mark.parametrize("enviadas, arranca", [(None, True), ({"op1.c1": 1}, False)])
 def test_solo_arrancan_al_abrir_el_step(monkeypatch, enviadas, arranca):
     """Un recálculo posterior del mismo documento (ya mandó cuerpos a la ventana) no paga el arranque de los ayudantes."""

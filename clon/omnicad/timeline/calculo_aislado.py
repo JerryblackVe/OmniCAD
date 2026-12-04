@@ -582,9 +582,40 @@ def _traducir_parte(ruta, reps):
 
 
 def _mallas_de(cuerpos, mallar):
-    """Las mallas de `cuerpos` como las hace `_empaquetar`."""
+    """Las mallas de `cuerpos` como las hace `_empaquetar`. B-337: la copia de una pieza ya mallada toma esa malla
+    movida (`_malla_movida`): las dos varillas roscadas de la impresora se mallaban cada una (1,2 s)."""
+    from OCP.TopLoc import TopLoc_Location
     _mallar_juntos(cuerpos, *mallar)
-    return [_malla(c, *mallar) for c in cuerpos]
+    hechas, mallas, origen = {}, [], TopLoc_Location()
+    for c in cuerpos:
+        try:
+            clave = (hash(c.Located(origen)), int(c.Orientation()))
+            m = next((m for m in (_malla_movida(o, mo, c, mallar) for o, mo in hechas.get(clave, ())) if m), None)
+        except Exception:  # noqa: BLE001 — una vía rápida (B-453): si no se puede mover, se malla como siempre
+            clave, m = None, None
+        if m is None:
+            m = _malla(c, *mallar)
+            if clave is not None:
+                hechas.setdefault(clave, []).append((c, m))
+        mallas.append(m)
+    return mallas
+
+
+def _malla_movida(origen, malla, destino, mallar):
+    """La malla de `origen` (la misma forma) llevada a `destino`, o None si no es una copia rígida (espejo o escala) o si
+    el detalle automático le daría otra deflexión."""
+    from ..nucleo import render_cpu
+    if not origen.IsPartner(destino):
+        return None
+    if mallar[0] is None and render_cpu.deflexion_automatica(origen) != render_cpu.deflexion_automatica(destino):
+        return None
+    t = destino.Location().Transformation().Multiplied(origen.Location().Transformation().Inverted())
+    if t.IsNegative() or abs(t.ScaleFactor() - 1) > 1e-9:
+        return None
+    r = np.array([[t.Value(i, j) for j in (1, 2, 3)] for i in (1, 2, 3)])
+    d = np.array([t.Value(i, 4) for i in (1, 2, 3)])
+    v, n, a = malla
+    return ((v @ r.T + d).astype(np.float32), (n @ r.T).astype(np.float32), (a @ r.T + d).astype(np.float32))
 
 
 def _ayudante_step(carpeta, args, pedidos):
