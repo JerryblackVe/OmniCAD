@@ -372,7 +372,10 @@ def construir():
     foto("boceto")
 
     panel = A.abrir(v, "revolucion")
-    elegir_punto(panel, "perfiles", (5, 0, 20))
+    # PERFIL_UNICO: con un solo perfil a la vista lo toma solo (como Fusion); un clic encima lo sacaría
+    A.reg(AR, "Revolución toma sola el único perfil y pasa al Eje",
+          len(panel.valores.get("perfiles") or []) == 1 and panel.activa.clave == "eje",
+          [h["ref"] for h in panel.valores.get("perfiles") or []])
     elegidos = elegir_punto(panel, "eje", (0, 0, 20))
     A.reg(AR, "el eje elegido pasa por el lado vertical del perfil",
           len(elegidos) == 1 and (elegidos[0]["ref"] == {"tipo": "eje", "id": "Z"}

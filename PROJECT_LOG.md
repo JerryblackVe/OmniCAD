@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1030 (Revolución, clic real).** No era la app: con un solo perfil Revolución ya lo toma (PERFIL_UNICO, como Fusion) y el clic de la pieza lo sacaba. `pieza_revolucion` ahora comprueba que lo toma solo y pasa al Eje: 78 comprobaciones, 0 ✗.
 - **2026-12-04 · B-1025.** No era la app: en la pieza `proyectar_boceto` el clic de `entrar()` caía en el cuadro XY (B-762) y el boceto nacía sin contorno; clic en (-8,-8,47) y assert de cara. Pieza llega a H-54; test_sin_vinculo_no_sigue_al_modelo verde. Filas B-1034, B-1035.
 - **2026-12-04 · B-1038.** Convertir malla: los triángulos alineados (altura < 1e-6 mm) se voltean antes de armar el B-rep (malla.py › _corregir_degenerados con `altura` y vueltas); 17 autointersecciones → 0. Test test_api_malla.py::test_b1038_*.
 - **2026-12-04 · CAZA-UI2b.** B-1036: falso positivo de la caza (juez_mover salta el plano del origen por defecto; test_caza_regresion). B-1037: Destrimar deja aparte la cara que ya no calza con sus vecinas, con aviso (test_api_superficie::test_b1037_*).
