@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-972 (Parcial, `_toca`).** Unir automático: un vértice adentro o sobre la herramienta basta. Windows «paleta lucia»: previa 23 → 1,05 s, Aceptar 62 → 40,3 s. 3 lotes de tests OK; los rojos eran ajenos (H-118 y plugins de la PC), arreglados.
 - **2026-12-04 · P-10b-f cerrada.** Meta < 5 ms en el arrastre del octógono: VPS 4,8 y Windows 3,8 ms (3 corridas, `evidencias/integracion/medir_p10bf.py`; `tests/test_p10bf_solver_rust.py`). Lo que falta de la cinta Rust sigue en RS-R4.
 - **2026-12-04 · H-118 (Parcial).** Holgura de rosca modelada: el tope (D−d1)/4 pasa a d1/2; el surco se corre entero. Windows, M30×1,5 0,55 y 1,1 mm: válidas en 0,13–0,27 s. `tests/test_h118_holgura_rosca.py`, 213 OK. Falta decidir el perfil de desfase de Fusion.
 - **2026-12-04 · B-963 (5.ª vuelta).** Extra sobre lo cerrado: bandas en un solo BRepCheck y mapas en vez de `_contiene`. Windows +0,5 0,48 → 0,44 s; −0,5 0,44 → 0,39 s. Mismo cuerpo. Nueva B-989 (tolerancias de la entrada retocadas).
@@ -580,6 +581,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-04] Al cambiar un tope o un mensaje, buscar los tests por la función que lo llama (`grep -l holgura tests/`), no por el nombre del archivo. · Evidencia: `test_solidos_crear.py` quedó rojo tras H-118 (8b439b08).
 - [2026-12-04] Nunca `faulthandler.dump_traceback_later` en un proceso que sigue trabajando: lee las pilas sin el GIL y cae si el principal corre Python; volcar desde un `threading.Timer` con `faulthandler.dump_traceback`. · Evidencia: `tests/test_b908_caida_nativa.py`, estrés 3/3 caídas → 0/3 (B-908).
 - [2026-12-04] MakeOffsetShape no desfasa (agudo) un cilindro cortado con su cara cerrada entera; partida con `ShapeUpgrade_ShapeDivideClosed` sale exacto. · Evidencia: `tests/test_b984_desfase_superficie_perno.py`.
 - [2026-12-03] Para dar lo mismo que Python en Rust, `math.hypot`/`math.dist` se copian (`vector_norm` de CPython 3.12): el `hypot` de libm difiere 1 ulp en ~0,6 % y, dividido por el paso del jacobiano, movía el resultado 3e-9 mm. · Evidencia: `test_p10bf_solver_rust.py::test_distancia_igual_bit_a_bit_que_math_dist`.

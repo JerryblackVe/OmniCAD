@@ -142,3 +142,27 @@ def test_previa_de_unir_es_aproximada_y_aceptar_exacto(monkeypatch):
     assert geo.es_valida(cuerpo.forma) and geo.volumen(cuerpo.forma) == pytest.approx(v_placa + 40 * 20 * 2, rel=1e-6)
     corte = OpExtrusion(doc.nuevo_id(), boceto=bid, perfiles=perfiles, distancia="1 mm", invertir=True, operacion="cortar")
     assert not corte.PREVIA_APROXIMADA
+
+
+def test_unir_automatico_toca_por_vertice_sin_se_tocan_y_cae_al_normal(monkeypatch):
+    """Unir automático pregunta a cada cuerpo si toca la herramienta: un vértice adentro o sobre ella basta (la de 618
+    caras de «paleta lucia» tardaba hasta 7 s por cuerpo en `se_tocan`). La placa está YA modificada (B-453). Sin
+    vértice adentro, o si el clasificador falla, decide `se_tocan` como siempre."""
+    from types import SimpleNamespace
+
+    from omnicad.timeline import operaciones as ops
+
+    placa = _placa_con_agujeros()
+    marco = geo.booleano(geo.caja(40, 20, 2, (10, 10, 4)), geo.caja(10, 10, 2, (25, 15, 4)), "cortar")
+    en_el_hueco = geo.caja(4, 4, 1, (28, 18, 4))         # dentro de la caja del marco, sin tocarlo
+    clasificadores = geo.clasificadores_rayo(marco)
+    original, medidos = geo.se_tocan, []
+    monkeypatch.setattr(geo, "se_tocan", lambda a, b, *r: medidos.append(1) or original(a, b, *r))
+
+    assert ops._toca(SimpleNamespace(forma=placa), marco, clasificar=lambda: clasificadores) and not medidos
+    assert not ops._toca(SimpleNamespace(forma=en_el_hueco), marco, clasificar=lambda: clasificadores) and medidos
+
+    def roto():
+        raise RuntimeError("clasificador roto")
+
+    assert ops._toca(SimpleNamespace(forma=placa), marco, clasificar=roto)

@@ -37,6 +37,7 @@ def _esperado():
 def test_b598_la_cara_limite_alcanza_para_saber_que_cuerpo_unir(monkeypatch):
     medidas, original = [], geo.se_tocan
     monkeypatch.setattr(geo, "se_tocan", lambda a, b, *x: medidas.append(a.ShapeType()) or original(a, b, *x))
+    monkeypatch.setattr(geo, "vertice_toca", lambda *a: False)     # B-972 lo resuelve antes por un vértice de la caja
     assert _unir_hasta_la_cara_de_abajo() == pytest.approx(_esperado(), rel=1e-6)
     assert TopAbs_FACE in medidas and not {TopAbs_SOLID, TopAbs_COMPOUND} & set(medidas)   # la cara, nunca el cuerpo entero
 

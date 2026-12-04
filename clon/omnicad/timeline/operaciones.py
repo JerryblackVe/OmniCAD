@@ -12,6 +12,7 @@ Equivalencias con Fusion 360 (informe_analisis.md §3.1, §3.3, §5):
     como BoxFeature… TorusFeature en Fusion.
 """
 import copy
+import functools
 import json
 import math
 import re
@@ -394,19 +395,27 @@ def poner_resultado(estado, ctx, op_id, c, nueva):
     return [c.id] + [estado.nuevo_cuerpo(op_id, s, c.tipo, **atributos_copia(c)) for s in partes[1:]]
 
 
-def _toca(c, herramienta, cara=None, apoyos=()):
+def _toca(c, herramienta, cara=None, apoyos=(), clasificar=None):
     """¿El cuerpo toca a la herramienta? B-403: la caja envolvente (cacheada) descarta a los lejanos sin pagar `se_tocan`.
     B-598: `cara`, la del cuerpo donde termina la herramienta («Hasta la cara»): tocarla basta y se mide en 0,1 s; el
     cuerpo entero contra 15 letras B-spline tardaba 108 s. Si no la toca o falla, se mide el cuerpo como siempre.
     B-840: `apoyos`, puntos del perfil de partida (la herramienta los contiene): si uno está sobre el cuerpo, lo toca y
-    no hace falta `se_tocan` (0,73 s contra el logo de 451 caras; un punto cuesta 0,09 s)."""
-    if not geo.cajas_se_tocan(geo.caja_envolvente(c.forma), geo.caja_envolvente(herramienta)):
+    no hace falta `se_tocan` (0,73 s contra el logo de 451 caras; un punto cuesta 0,09 s).
+    B-972: `clasificar`, función que da `geo.clasificadores_rayo(herramienta)` (armados una vez para todos los cuerpos): un
+    vértice del cuerpo adentro o sobre la herramienta basta."""
+    caja = geo.caja_envolvente(herramienta)
+    if not geo.cajas_se_tocan(geo.caja_envolvente(c.forma), caja):
         return False
     try:
         # shortcut: tolerancia de 1e-3 (la de B-281, el punto sale de una malla float32), no la de 1e-6 de se_tocan
         if geo.apoyos_tocan(c.forma, apoyos, 1e-3):
             return True
     except Exception:  # noqa: BLE001 — vía rápida: si falla, el camino de siempre
+        pass
+    try:
+        if clasificar is not None and geo.vertice_toca(c.forma, clasificar(), caja):
+            return True
+    except Exception:  # noqa: BLE001 — vía rápida (B-453): si falla, el camino de siempre
         pass
     if cara is not None:
         try:
@@ -415,6 +424,14 @@ def _toca(c, herramienta, cara=None, apoyos=()):
         except Exception:  # noqa: BLE001 — vía rápida: si falla, el camino de siempre
             pass
     return geo.se_tocan(c.forma, herramienta)
+
+
+def _clasificadores_o_nada(herramienta):
+    """`geo.clasificadores_rayo`, o [] si fallan (`functools.cache` no guarda errores: se rearmarían en cada cuerpo)."""
+    try:
+        return geo.clasificadores_rayo(herramienta)
+    except Exception:  # noqa: BLE001 — vía rápida (B-453): sin clasificadores, `_toca` mide como siempre
+        return []
 
 
 CARAS_UNIR_APROXIMADA = 200     # B-972: desde cuántas caras de un objetivo la previa de Unir no hace la booleana
@@ -447,7 +464,9 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                 puntos_apoyo = apoyos() if apoyos else None
             except Exception:  # noqa: BLE001 — vía rápida de `_toca`: sin los puntos, mide `se_tocan` como siempre
                 puntos_apoyo = None
-            objetivos = [c for c in objetivos if _toca(c, herramienta, (limites or {}).get(c.id), puntos_apoyo or ())]
+            clasificar = functools.cache(lambda: _clasificadores_o_nada(herramienta))
+            objetivos = [c for c in objetivos
+                         if _toca(c, herramienta, (limites or {}).get(c.id), puntos_apoyo or (), clasificar)]
     if not objetivos:
         # B-549: si el cuerpo está pero oculto, el mensaje dice la causa (regla 14: un renglón, sin jerga)
         ocultos = [] if lista else [c for c in solidos if c.id in ctx.ocultos or c.componente in ctx.ocultos]

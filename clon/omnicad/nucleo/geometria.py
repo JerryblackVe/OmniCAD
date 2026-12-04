@@ -720,6 +720,30 @@ def clasificadores(forma):
     return [_clasificador(s) for s in solidos(forma)]
 
 
+VERTICES_TOCA = 64      # B-972: cuántos vértices clasifica `vertice_toca` como mucho (~1 ms cada uno)
+
+
+def clasificadores_rayo(forma):
+    """B-972: como `clasificadores`, pero por rayo (`_ClasificadorRayo`): ~1 ms por punto contra 45 ms del exacto en una
+    herramienta de 618 caras. Responde «adentro o sobre» (para `_adentro_de` y `vertice_toca`), no «estrictamente adentro»."""
+    return [_ClasificadorRayo(s) for s in solidos(forma)]
+
+
+def vertice_toca(forma, clasificadores, caja):
+    """B-972: True si algún vértice de `forma` cae adentro de, o sobre, los sólidos de `clasificadores`
+    (`clasificadores_rayo(otra)`, armados una vez); `caja`, la de `caja_envolvente(otra)`, salta los vértices lejanos. Solo
+    afirma el contacto: con False, el llamador mide `se_tocan`. Los diseños apoyados en la Placa de «paleta lucia»
+    tardaban hasta 7 s cada uno en `se_tocan` contra la tapa de 616 aristas de la herramienta; un vértice, ~1 ms."""
+    if caja is None:
+        return False
+    (x0, y0, z0), (x1, y1, z1) = caja
+    t = 1e-6
+    puntos = (BRep_Tool.Pnt_s(TopoDS.Vertex(v)) for v in _explorar(forma, TopAbs_VERTEX))
+    cerca = (p for p in puntos if x0 - t <= p.X() <= x1 + t and y0 - t <= p.Y() <= y1 + t and z0 - t <= p.Z() <= z1 + t)
+    # shortcut: sin vértice adentro o sobre (una cara apoyada sin vértice común) decide `se_tocan`, como siempre
+    return any(_adentro_de(clasificadores, p) for p in itertools.islice(cerca, VERTICES_TOCA))
+
+
 def punto_adentro(clasificadores, punto):
     """P-99: True si `punto` cae estrictamente adentro (no sobre la superficie) de alguno de los sólidos."""
     p = gp_Pnt(*map(float, punto))
