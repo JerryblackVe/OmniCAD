@@ -116,6 +116,14 @@ def _contiene(lista, forma):
     return any(forma.IsSame(x) for x in lista)
 
 
+def _primera_vez(vistas, forma):
+    """Agrega `forma` al IndexedMap `vistas`; True si no estaba."""
+    if vistas.Contains(forma):
+        return False
+    vistas.Add(forma)
+    return True
+
+
 def _lista_occ(formas):
     lista = List_TopoDS_Shape()
     for f in formas:
@@ -2169,7 +2177,7 @@ def _unir_tramos_del_offset(alambre, offset, d):
         return None
 
 
-def _bandas_de_cadena_abierta(alambre, caras, dist, esquinas, *, aproximar):
+def _bandas_de_cadena_abierta(alambre, caras, dist, esquinas, *, aproximar, revisar=True):
     """Caras de la banda entre una cadena plana abierta y su desfase; None si OCC no la calcula."""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeWire
     from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeOffset
@@ -2223,7 +2231,7 @@ def _bandas_de_cadena_abierta(alambre, caras, dist, esquinas, *, aproximar):
                 if not cerrado.IsDone() or not cerrado.Wire().Closed():
                     return None
                 banda = BRepBuilderAPI_MakeFace(cerrado.Wire(), True).Face()
-                if not geo.es_valida(banda) or geo.area(banda) < 1e-9:
+                if (revisar and not geo.es_valida(banda)) or geo.area(banda) < 1e-9:
                     return None
                 bandas.append(banda)
             return bandas or None
@@ -2286,16 +2294,33 @@ def _partes_por_arista(alambre, caras, dist, eje):
         while ex.More():
             orden.append((TopoDS.Edge(ex.Current()), ex.CurrentVertex()))
             ex.Next()
-        paredes = [next(c for c in caras if _contiene(_unicos(c, TopAbs_EDGE), a)) for a, _v in orden]
+        de_arista, cual = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher(), []     # arista → su primera cara
+        for cara in caras:
+            for a in _unicos(cara, TopAbs_EDGE):
+                if not de_arista.Contains(a):
+                    de_arista.Add(a)
+                    cual.append(cara)
+        paredes = [cual[de_arista.FindIndex(a) - 1] for a, _v in orden if de_arista.Contains(a)]
+        if len(paredes) != len(orden):
+            return None
         plano = BRepBuilderAPI_MakeFace(gp_Pln(BRep_Tool.Pnt_s(orden[0][1]), gp_Dir(*map(float, eje)))).Face()
-        partes, cerrada = [], False
+        partes, cerrada, bandas = [], False, []
         for (arista, _v), pared in zip(orden, paredes, strict=True):
             p0, p1 = _extremos_cadena(BRepBuilderAPI_MakeWire(arista).Wire())
             banda = None
             if geo.longitud(arista) - p0.Distance(p1) > 1e-6:     # una recta sola (o una B-spline recta): OCC se cae
                 banda = _bandas_de_cadena_abierta(BRepBuilderAPI_MakeWire(arista).Wire(), [pared], dist, "vivas",
-                                                  aproximar=True)
+                                                  aproximar=True, revisar=False)
                 cerrada = cerrada or banda is None
+            bandas.append(banda)
+        # B-963: un BRepCheck para todas (la «@»: 43 de a una, 40 ms, que además llenaban la caché de válidas); si
+        # alguna falla, se busca cuál y esa va como franja, como antes
+        juntas = [c for b in bandas if b is not None for c in b]
+        if juntas and not geo._brepcheck_estable(geo.compuesto(juntas)):
+            for i, banda in enumerate(bandas):
+                if banda is not None and not all(map(geo._brepcheck_estable, banda)):
+                    bandas[i], cerrada = None, True
+        for (arista, _v), pared, banda in zip(orden, paredes, bandas, strict=True):
             partes += banda if banda is not None else franja_de_un_lado(arista, pared)
         for (ai, _vi), (aj, v), pi, pj in zip(orden[:-1], orden[1:], paredes[:-1], paredes[1:], strict=True):
             mi = lado(ai, pi, BRep_Tool.Parameter_s(v, ai))
@@ -2498,11 +2523,11 @@ def _sin_booleana(forma, paredes, region, eje, z0, z1, dist, mapa):
             unir.Build()
             return geo.caras(unir.Shape())
 
-        tapas, arriba = [], []
+        tapas, arriba, vistas = [], [], IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()    # cada vecina, una vez
         for pared in paredes:
             for arista in _unicos(pared, TopAbs_EDGE):
                 for vecina in _padres(mapa, arista):
-                    if not _contiene(tapas, vecina) and (sentido := a_la_altura(vecina, z1)):
+                    if _primera_vez(vistas, vecina) and (sentido := a_la_altura(vecina, z1)):
                         tapas.append(TopoDS.Face(vecina))
                         arriba.append(sentido)
         # la cara de arriba de un prisma: una copia trasladada no se une con la tapa (UnifySameDomain no la ve plana igual)
@@ -2522,10 +2547,11 @@ def _sin_booleana(forma, paredes, region, eje, z0, z1, dist, mapa):
         for arista in viejas:
             if not siguen.Contains(arista):
                 quitar += [TopoDS.Face(p) for p in _padres(mapa, arista) if not _contiene(quitar, p)]
+        vistas.Clear()
         for pared in quitar[len(tapas):]:
             for arista in _unicos(pared, TopAbs_EDGE):
                 for vecina in _padres(mapa, arista):
-                    if not _contiene(bases, vecina) and (sentido := a_la_altura(vecina, z0)):
+                    if _primera_vez(vistas, vecina) and (sentido := a_la_altura(vecina, z0)):
                         bases.append(TopoDS.Face(vecina))
                         abajo.append(sentido)
         if not tapas_n or not bases or not all(_contiene(quitar, p) for p in paredes):
@@ -2597,7 +2623,10 @@ def _sin_booleana(forma, paredes, region, eje, z0, z1, dist, mapa):
         if not bases_n or cambio_t < TOL or abs(cambio_t - cambio_b) > 1e-3 * cambio_t:
             return None
         coser = BRepBuilderAPI_Sewing(TOL)
-        quedan = [c for c in geo.caras(forma) if not _contiene(quitar, c) and not _contiene(bases, c)]
+        vistas.Clear()
+        for cara in quitar + bases:
+            vistas.Add(cara)
+        quedan = [c for c in geo.caras(forma) if not vistas.Contains(c)]
         for cara in quedan:
             coser.Add(cara)
         for cara in tapas_n + bases_n + nuevas_paredes:
@@ -2631,11 +2660,21 @@ def _desfase_por_contorno(forma, caras, dist):
     try:
         mapa = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher()
         TopExp.MapShapesAndAncestors_s(forma, TopAbs_EDGE, TopAbs_FACE, mapa)
-        aristas = [_unicos(c, TopAbs_EDGE) for c in caras]
+        elegidas, cual = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher(), []   # B-963: sin IsSame en listas (la «@»: 40 ms)
+        for i, cara in enumerate(caras):
+            if not elegidas.Contains(cara):
+                elegidas.Add(cara)
+                cual.append(i)
+
+        def indice(cara):               # el de la cara entre las elegidas, -1 si no es
+            k = elegidas.FindIndex(cara)
+            return cual[k - 1] if k else -1
+        toca = [{indice(v) for a in _unicos(c, TopAbs_EDGE) for v in geo.lista_occ(mapa.FindFromKey(a))} for c in caras]
         grupos = []                        # lazos: índices de caras elegidas unidas por aristas
         for i in range(len(caras)):
-            juntos = [g for g in grupos if any(_contiene(aristas[i], a) for j in g for a in aristas[j])]
+            juntos = [g for g in grupos if any(j in toca[i] for j in g)]
             grupos = [g for g in grupos if not any(g is j for j in juntos)] + [[i] + [k for g in juntos for k in g]]
+        de_grupo = [set(g) for g in grupos]
         grupos = [[caras[i] for i in g] for g in grupos]
         eje, bandas, de_aristas = None, {}, False
         # B-857: en una cadena abierta ya NURBS, reconvertir el prisma y probar la unión pegada agrega ~4 s y OCC la invalida.
@@ -2643,7 +2682,7 @@ def _desfase_por_contorno(forma, caras, dist):
         abierta_ya_nurbs = (GeomAbs_BSplineSurface in tipos
                             and all(t in (GeomAbs_Plane, GeomAbs_BSplineSurface) for t in tipos))
         planos = []         # (cara, plano): la tapa y la base son vecinas de cada pared (la «@»: 153 → 5 planos)
-        for grupo in grupos:
+        for grupo, propias in zip(grupos, de_grupo, strict=True):
             vecinas, normales = [], []
             for cara in grupo:
                 # B-963: la normal en el centro de sus parámetros (sin centroide: 0,02 s en la «@»); solo se compara la dirección
@@ -2652,7 +2691,7 @@ def _desfase_por_contorno(forma, caras, dist):
                 normales.append(np.asarray(n if n.any() else _punto_normal(cara)[1], float))
                 for arista in _unicos(cara, TopAbs_EDGE):
                     for vecina in geo.lista_occ(mapa.FindFromKey(arista)):
-                        if not _contiene(grupo, vecina):
+                        if indice(vecina) not in propias:
                             plano = next((p for c, p in planos if c.IsSame(vecina)), False)
                             if plano is False:
                                 plano = _plano_de_cara(TopoDS.Face(vecina))

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-963 (5.ª vuelta).** Extra sobre lo cerrado: bandas en un solo BRepCheck y mapas en vez de `_contiene`. Windows +0,5 0,48 → 0,44 s; −0,5 0,44 → 0,39 s. Mismo cuerpo. Nueva B-989 (tolerancias de la entrada retocadas).
 - **2026-12-04 · B-908 cerrado.** La caída de gatoRL era `dump_traceback_later` en el trabajador: ahora vuelca un `threading.Timer`. Windows: 16 de 16 aperturas sin caída. `tests/test_b908_caida_nativa.py`. Nueva B-988.
 - **2026-12-04 · P-10b-f ronda 8 integrada (Parcial).** Bloque del jacobiano reusado, `hypot` con FMA y `_lmder` directo. Windows: polígonos 4,0 → 3,8 ms, splines 4,6 → 4,2. ruff limpio; cargo 11 OK; 472 tests OK, 6 omitidos.
 - **2026-12-04 · P-10b-d (Parcial).** `Cargo.toml`: LTO fino, 1 unidad, strip y `debug=0` en dev. Windows sin ganancia: `.pyd` 844 → 854 KB, rayos y arrastre de boceto iguales (5 vueltas alternadas). 733 tests OK, cargo test 11 OK. Falta el instalador.

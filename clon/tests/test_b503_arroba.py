@@ -9,7 +9,7 @@ con OMNICAD_FUENTES)."""
 import numpy as np
 import pytest
 from OCP.BRepCheck import BRepCheck_Analyzer
-from OCP.TopAbs import TopAbs_EDGE
+from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE
 
 from omnicad import api
 from omnicad.nucleo import aislado, fuentes, motor
@@ -112,6 +112,22 @@ def test_b963_sin_booleana_sobre_un_cuerpo_ya_modificado_da_lo_mismo_que_la_bool
         assert _valida(r)
     assert _mismo_cuerpo(rapido, booleana)
     assert geo.volumen_exacto(cae) == pytest.approx(geo.volumen_exacto(booleana), rel=1e-9)
+    # las bandas se revisan juntas; si el conjunto falla, de a una: las válidas siguen y el cuerpo es el mismo
+    monkeypatch.undo()
+    revisar, juntas, sueltas = geo._brepcheck_estable, [], []
+
+    def falla_junta(forma):
+        if forma.ShapeType() == TopAbs_COMPOUND and not geo.solidos(forma) and len(geo.caras(forma)) > 1:
+            juntas.append(forma)
+            return False
+        if forma.ShapeType() == TopAbs_FACE:
+            sueltas.append(forma)
+        return revisar(forma)
+    monkeypatch.setattr(geo, "_brepcheck_estable", falla_junta)
+    de_a_una = sm.desfasar_caras(modificada, caras, d)
+    de_banda = geo.caras(juntas[0])[0] if juntas else None
+    assert any(de_banda.IsSame(c) for c in sueltas), "las bandas no se revisaron de a una"
+    assert _valida(de_a_una) and _mismo_cuerpo(de_a_una, rapido)
 
 
 def test_aparte_da_lo_mismo_que_en_la_ventana(pieza):
