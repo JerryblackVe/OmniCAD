@@ -155,7 +155,7 @@ run("mover_copiar", lambda: (
     C.caso(v, AR, "mover_copiar", {"bocetos": lambda: [A.hit_curva(v, s, "Circ")]}, {"objeto": "bocetos", "tipo": "traslacion", "dx": "10 mm"},
            etiqueta="mover una curva del boceto", rt=False),
     C.caso(v, AR, "mover_copiar", {"bocetos": lambda: [A.hit_curva(v, s, "Rect")]}, {"objeto": "bocetos", "tipo": "traslacion", "dx": "10 mm"},
-           etiqueta="mover una curva anclada al origen", rt=False, error="geometría fija"),
+           etiqueta="mover una curva anclada al origen (suelta el anclaje y avisa, como Fusion: B-538)", rt=False),
     C.caso(v, AR, "mover_copiar", {"bocetos": lambda: [A.hit_curva(v, s, "Rect")]}, {"objeto": "bocetos", "tipo": "traslacion", "dx": "10 mm", "copiar": True},
            etiqueta="copiar una curva del boceto", rt=False),
     C.negativos(v, AR, "mover_copiar", {"cuerpos": cuerpo(caja), "direccion": eje("X")}, "distancia", malos=("abc", "1e9 mm"), vals={"tipo": "traslacion"})))

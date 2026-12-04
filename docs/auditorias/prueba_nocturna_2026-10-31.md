@@ -412,6 +412,7 @@ Prompt en `docs/arreglos_qwen.md` (B-210, B-211, B-214, B-216, B-217, B-209, H-9
 - **2026-12-04, B-1030 Revolución (integrador, Windows):** correr `todo.py pieza_revolucion`: en la VPS, 78 comprobaciones y 0 ✗ (el perfil único ya viene elegido al abrir).
 - **2026-12-04, B-1025 (integrador, Windows):** correr `todo.py proyectar_boceto`: en la VPS, 56 comprobaciones y 0 ✗ (con B-1034 y B-1035).
 - **2026-12-04, CAZA-UI (integrador, Windows):** correr `todo.py restricciones_boceto simetria_boceto desfase_boceto solido_modificar herramientas_solido`: en la VPS quedaron solo los rojos con fila (B-1027, B-1031; el de B-690 era la tabla de la pieza); el «FLUIDEZ» de `solido_crear` (un `qWait` de 1,4 s) solo se midió en la VPS.
+- **2026-12-04, CAZA-UI (integrador, Windows):** correr `todo.py restricciones_boceto simetria_boceto desfase_boceto solido_modificar herramientas_solido`: en la VPS quedaron solo los rojos con fila (B-690, B-1031); el «FLUIDEZ» de `solido_crear` (un `qWait` de 1,4 s) solo se midió en la VPS.
 
 ## 4. Cosas que ninguna prueba cubre todavía
 
