@@ -704,6 +704,17 @@ def _reticula_volumetrica(p):
     p.drawLine(QPointF(4, 4), QPointF(28, 28))
 
 
+def _voronoi(p):
+    """Cuadro partido en celdas irregulares."""
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(AZUL_BORDE, 1.8))
+    p.drawRoundedRect(QRectF(4, 4, 24, 24), 2, 2)
+    p.setPen(QPen(GRIS_OSCURO, 1.8, Qt.SolidLine, Qt.RoundCap))
+    for x1, y1, x2, y2 in ((4, 12, 12, 14), (12, 14, 17, 4), (12, 14, 13, 21), (13, 21, 4, 24),
+                           (13, 21, 22, 19), (22, 19, 28, 12), (22, 19, 20, 28)):
+        p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
+
+
 def _operacion_base(p):
     _guiones(p, GRIS_OSCURO, 1.2)
     p.drawRoundedRect(QRectF(3, 3, 26, 26), 4, 4)
@@ -2625,7 +2636,7 @@ DIBUJOS_EXTRA = {
     "engrosar": _engrosar, "relleno_contorno": _relleno_contorno, "cuerpo_envolvente": _cuerpo_envolvente,
     "volumen_fluido": _volumen_fluido, "buscar_similares": _buscar_similares,
     "regla_plastico": _regla_plastico, "reglas_plastico": _reglas_plastico, "consejos_diseno": _consejos_diseno,
-    "patron_geometrico": _patron_geometrico, "reconocer_funciones": _reconocer_funciones, "reticula_volumetrica": _reticula_volumetrica,
+    "patron_geometrico": _patron_geometrico, "reconocer_funciones": _reconocer_funciones, "reticula_volumetrica": _reticula_volumetrica, "voronoi": _voronoi,
     "operacion_base": _operacion_base, "derivar": _derivar, "crear_forma": _crear_forma,
     "engranaje_3d": _engranaje_3d, "eje_escalonado": _eje_escalonado,
     # variantes de comandos hermanos (ICO-4)

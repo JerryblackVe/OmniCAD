@@ -177,4 +177,5 @@ CLAVES = frozenset({
     "vectorizar_imagen",
     "vinculo_movimiento",
     "volumen_fluido",
+    "voronoi_3d",
 })

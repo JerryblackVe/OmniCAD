@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-455 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+456 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -16,7 +16,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
-| [solido](#grupo-solido) | 87 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
+| [solido](#grupo-solido) | 88 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
@@ -2728,6 +2728,7 @@ Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones.
 | [`create_surface_torus`](#create_surface_torus) | sí | Crea una superficie con forma de toroide (Fusion: Surface › Torus). |
 | [`create_surface_coil`](#create_surface_coil) | sí | Crea una superficie con forma de bobina o espiral (Fusion: Surface › Coil). |
 | [`create_surface_pipe`](#create_surface_pipe) | sí | Crea una superficie con forma de tubería sobre una ruta (Fusion: Surface › Pipe). |
+| [`create_voronoi`](#create_voronoi) | sí | Recorta una red de barras Voronoi dentro de un sólido, sin fusionarlas. |
 
 ### `extrude`
 
@@ -4299,6 +4300,20 @@ Crea una superficie con forma de tubería sobre una ruta (Fusion: Surface › Pi
   - `thickness` (número o expresión; opcional, por defecto `0.5`): espesor de la pared en mm con hollow=true.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores.
 - CLI: `omnicad call create_surface_pipe --doc pieza.omnicad path=…`
+
+### `create_voronoi`
+
+Recorta una red de barras Voronoi dentro de un sólido, sin fusionarlas. El volumen del compuesto puede contar solapes.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `body` (texto; obligatorio): nombre o id del sólido.
+  - `point_count` (entero; opcional, por defecto `5`): cantidad de puntos automáticos (3 a 200; sujeta al límite de barras).
+  - `thickness` (número o expresión; opcional, por defecto `0.8`): diámetro de barra en mm.
+  - `regularity` (número o expresión; opcional, por defecto `65`): regularidad de la distribución automática, de 0 a 100.
+  - `seed` (entero; opcional, por defecto `42`): semilla reproducible de los puntos automáticos.
+  - `points` (lista de lista de número o null; opcional, por defecto `null`): puntos manuales XYZ en mm; si se omite, se generan automáticamente.
+- CLI: `omnicad call create_voronoi --doc pieza.omnicad body=…`
 
 ## Grupo chapa
 

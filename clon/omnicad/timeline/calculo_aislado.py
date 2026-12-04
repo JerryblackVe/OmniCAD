@@ -661,6 +661,29 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
         if formas and op.TIPO == "extrusion" and op.p["operacion"] == "cortar":
             # La booleana ya arma la herramienta; la ventana solo necesita sus triángulos.
             op._guardar_herramienta_previa = True
+        if op.TIPO == "voronoi_3d":
+            try:
+                from .operaciones import Contexto
+                from ..nucleo.voronoi import malla_previa
+                dibujo = op.datos_previa(entrada, Contexto(doc.parametros.valores()))
+                tris = malla_previa(dibujo["aristas"], dibujo["espesor"])
+                normales = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+                longitudes = np.linalg.norm(normales, axis=1)
+                if not np.isfinite(tris).all() or not np.isfinite(longitudes).all() or (longitudes <= 0).any():
+                    raise ValueError("Malla de previa degenerada")
+                normales /= longitudes[:, None]
+                malla = (tris.reshape(-1, 3).astype(np.float32),
+                         np.repeat(normales, 3, axis=0).astype(np.float32), np.zeros((0, 3), np.float32))
+                ms = (time.perf_counter() - inicio) * 1000
+                return _codificar({"mallas": {op.p["cuerpo"]: malla}, "nuevos": {},
+                                   "avisos": ["Previa aproximada; sólido al aceptar." if dibujo["admite_solido"]
+                                              else "Demasiadas barras; reducí los puntos."],
+                                   "cuerpos": list(entrada.cuerpos), "formas": {}, "ms": ms,
+                                   "voronoi_previa": dibujo, "etapas": {"t_ini": t_ini, "t_fin": time.time(),
+                                   "recalculo_ms": (inicio - t_perf) * 1000, "kernel_ms": ms, "malla_ms": 0}},
+                                  transporte=False)
+            except Exception:  # noqa: BLE001 — si falla la vía rápida, va a la exacta
+                pass
         aislado.EN_PREVIA = True
         try:
             estado, avisos = doc.previsualizar(op, indice, en_vivo=True, aproximada=True)
@@ -736,6 +759,7 @@ def leer_previa_visual(salida, entrada):
     estado._tris_corte = datos.get("tris_corte")
     estado._etapas = datos.get("etapas")
     estado._mallas_gruesas = frozenset(datos.get("gruesas", ()))    # REN-13: Aceptar no las reusa
+    estado._voronoi_previa = datos.get("voronoi_previa")
     return estado, datos["avisos"]
 
 

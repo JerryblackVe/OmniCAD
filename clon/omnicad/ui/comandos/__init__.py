@@ -49,3 +49,5 @@ def comando_para(op):
         if c.CLASE_OP is not None and c.CLASE_OP.TIPO == op.TIPO and variante and op.p.get(variante[0]) == variante[1]:
             return c
     return POR_TIPO.get(op.TIPO)
+
+from . import voronoi  # noqa: E402,F401
