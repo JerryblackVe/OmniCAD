@@ -974,12 +974,14 @@ def cerrar_trabajador(repuesto=True, esperar=True):
     (al salir o al dejar de usarlos: sin procesos huérfanos). REN-05: sin él, el repuesto queda para el próximo pedido."""
     global _trabajador, _repuesto, formas_recibidas, estados_recibidos, marca_recibida, _previa_en_curso
     _previa_en_curso = None
-    if _trabajador is not None:
-        _trabajador.cerrar() if esperar else _trabajador.cerrar(esperar=False)
-        _trabajador = None
-    if repuesto and _repuesto is not None:
-        _repuesto.cerrar()
-        _repuesto = None
+    # Se suelta el global ANTES de cerrar: cerrar espera, y mientras tanto otro hilo (deshacer) puede abrir uno nuevo.
+    viejo, _trabajador = _trabajador, None
+    if viejo is not None:
+        viejo.cerrar() if esperar else viejo.cerrar(esperar=False)
+    if repuesto:
+        viejo, _repuesto = _repuesto, None
+        if viejo is not None:
+            viejo.cerrar()
     formas_recibidas, estados_recibidos, marca_recibida = {}, [], None
 
 

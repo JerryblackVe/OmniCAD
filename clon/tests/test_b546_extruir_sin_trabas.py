@@ -3,6 +3,7 @@
 vieja ya no espera en el hilo principal a que muera su trabajador (~200 ms), y un perfil sobre una cara del sólido no
 arma el clasificador de puntos (~70 ms con 414 caras)."""
 import threading
+from types import SimpleNamespace
 
 from omnicad.nucleo import aislado
 from omnicad.ui.comandos import comunes
@@ -34,6 +35,18 @@ def test_b546_al_cerrar_el_documento_se_espera_como_siempre():
     trabajador = aislado._trabajador
     aislado.cerrar_trabajador()
     assert trabajador.proceso.poll() is not None and not trabajador.carpeta.exists()
+
+
+def test_b546_cerrar_no_pierde_el_trabajador_que_otro_hilo_abre_mientras_tanto(monkeypatch):
+    nuevo = SimpleNamespace(cerrar=lambda *a, **k: None)     # el cierre entre pruebas lo cierra
+
+    class Viejo:
+        def cerrar(self):                           # mientras espera al muerto, deshacer abre otro desde su hilo
+            monkeypatch.setattr(aislado, "_trabajador", nuevo)
+
+    monkeypatch.setattr(aislado, "_trabajador", Viejo())
+    aislado.cerrar_trabajador(repuesto=False)
+    assert aislado._trabajador is nuevo             # sin referencia quedaba vivo y sin cerrar
 
 
 def test_b546_perfil_sobre_una_cara_no_arma_el_clasificador(escena, monkeypatch):  # noqa: F811
