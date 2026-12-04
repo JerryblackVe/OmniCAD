@@ -2932,9 +2932,9 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
     # B-1009: con Cadena tangente, la pared curva de un perno arrastra su empalme y, por él, la tapa de la placa; como
     # Fusion («las caras curvas tangentes»), la placa queda y el empalme se rehace como sin la cadena (B-997)
     if tangente and len(todas) > len(caras) and any(_plano_de_cara(c) is None for c in caras):
-        curvas = [c for c in todas if _contiene(caras, c) or _plano_de_cara(c) is None]
-        if len(curvas) < len(todas) and (rehecho := _desfase_con_empalmes_de_base(forma, curvas, caras, dist,
-                                                                                   avisos)) is not None:
+        paredes = _paredes(todas, caras)
+        if len(paredes) < len(todas) and (rehecho := _desfase_con_empalmes_de_base(forma, paredes, caras, dist,
+                                                                                    avisos)) is not None:
             return rehecho
     if not con_filete and (rapido := _cilindro_directo(forma, todas, dist)) is not None:
         return rapido
@@ -2944,10 +2944,10 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
     # una cara curva va con sus vecinas curvas tangentes (las planas, como la placa bajo un empalme, quedan): el kernel
     # tardaba 4 s en fallar con la sola
     if not tangente and any(_plano_de_cara(c) is None for c in todas):
-        curvas = [c for c in caras_en_cadena(forma, todas, coplanares=False)
-                  if _contiene(todas, c) or _plano_de_cara(c) is None]
+        cadena = caras_en_cadena(forma, todas, coplanares=False)
+        curvas = [c for c in cadena if _contiene(todas, c) or _plano_de_cara(c) is None]
         if len(curvas) > len(todas):
-            rehecho = _desfase_con_empalmes_de_base(forma, curvas, todas, dist, avisos)
+            rehecho = _desfase_con_empalmes_de_base(forma, _paredes(cadena, todas), todas, dist, avisos)
             return rehecho if rehecho is not None else desfasar_caras(forma, curvas, dist, tangente=False, avisos=avisos)
     resultado, dada_vuelta = None, False
     # B-280: con la otra mitad de una cara partida al lado, el kernel corre las dos; la extrusión deja el escalón
@@ -2973,6 +2973,19 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
     if _cruza_mas_que(forma, resultado, avisos):    # B-525: el kernel daba «ok» con caras aplastadas que se cruzan
         raise geo.ErrorGeometria("⚠ Las caras se chocan: probá menos distancia")
     return resultado
+
+
+def _paredes(cadena, elegidas):
+    """B-1010: las caras de la `cadena` que se desfasan con las `elegidas`, sin las planas que la cierran por un empalme
+    (la tapa de la placa bajo un perno). Con una pared cilíndrica elegida, solo quedan quietas las planas perpendiculares
+    a su eje: las caras planas de una ranura redondeada se mueven con sus medias cañas."""
+    ejes = [_np(BRepAdaptor_Surface(c).Cylinder().Axis().Direction()) for c in elegidas
+            if BRepAdaptor_Surface(c).GetType() == GeomAbs_Cylinder]
+
+    def quieta(c):
+        p = _plano_de_cara(c)
+        return p is not None and (not ejes or any(abs(float(p.normal @ e)) > 1 - 1e-9 for e in ejes))
+    return [c for c in cadena if _contiene(elegidas, c) or not quieta(c)]
 
 
 def _desfase_con_empalmes_de_base(forma, curvas, elegidas, dist, avisos):

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1010.** Ranura redondeada con empalme en la base: sus caras planas se desfasan con las medias cañas y solo queda la placa, perpendicular al eje (`_paredes`); antes daba error (main: Δv −2802, ahora −688 como la ranura de r4). `test_b997_desfase_perno_empalme.py`.
 - **2026-12-04 · B-1009.** Lo mismo CON Cadena tangente: la tapa de la placa sale de la cadena y el empalme se rehace (−1: Δv −1600 → −288). La otra media caña de una ranura ya no cuenta como empalme. Nueva B-1010. `test_b997_desfase_perno_empalme.py`.
 - **2026-12-04 · B-997.** Cara de desfase sin Cadena tangente en la pared de un perno con empalme en la base: se quita el empalme, se desfasa la pared y se vuelve a empalmar con su radio; la placa queda (−1: Δv −1805 → −288, 0,19 s). Nueva B-1009. `test_b997_desfase_perno_empalme.py`.
 - **2026-12-04 · B-1005 Tests.** Los 8 de ventana fallaban solo con `QT_QPA_PLATFORM=xcb` (offscreen pasa). 7: no activaban la ventana antes del foco; ahora `activateWindow` + `qWaitForWindowActive`. p217: el test pedía contraste 3 y la grilla aprobada en la PC es 30 % (≈2); verifica ese color exact
