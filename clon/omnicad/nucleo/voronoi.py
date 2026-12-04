@@ -2,7 +2,6 @@
 from itertools import combinations
 
 import numpy as np
-from scipy.spatial import HalfspaceIntersection, QhullError, cKDTree
 
 from . import motor as _motor
 
@@ -119,6 +118,7 @@ def generar_puntos(cuerpo, cantidad, semilla=0, regularidad=0.0):
     Relajación de Lloyd aproximada sobre muestras interiores; en cuerpos
     cóncavos se conserva el punto anterior si el centro cae fuera.
     """
+    from scipy.spatial import cKDTree
     if type(cantidad) is not int or not 3 <= cantidad <= 200:
         raise geo.ErrorGeometria("Cantidad de puntos: entre 3 y 200.")
     if type(semilla) is not int or not 0 <= semilla < 2**32:
@@ -167,6 +167,7 @@ def aristas_voronoi(puntos, minimo, maximo, caras=None):
     Si se pasa la lista `caras`, le agrega cada cara entre dos celdas
     como polígono ordenado (array Kx3, en milímetros).
     """
+    from scipy.spatial import HalfspaceIntersection, QhullError
     puntos = np.asarray(puntos, dtype=float)
     minimo, maximo = np.asarray(minimo, float), np.asarray(maximo, float)
     if (puntos.ndim != 2 or puntos.shape[1] != 3 or not 3 <= len(puntos) <= 200
@@ -264,6 +265,7 @@ def curvas_borde(cuerpo, caras, interiores, radio):
     interiores entre sí y con todas las caras (B-1013). Un detalle que cae
     entero en una celda (un agujero, un pilar) se une con un corte plano.
     """
+    from scipy.spatial import cKDTree
     # Las aristas propias del cuerpo también son bordes de celda: unen la red
     # alrededor de agujeros y vaciados. Las costuras de las caras cerradas no.
     costuras = [a for c in geo.caras(cuerpo) for a in geo._aristas_unicas(c)

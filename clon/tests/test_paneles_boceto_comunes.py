@@ -130,6 +130,7 @@ def test_b1026_si_falta_poco_junta_las_filas_en_vez_de_poner_barra(app_qt, falta
     p.show()
     app_qt.processEvents()
     natural = p.findChild(CabeceraMovible).sizeHint().height() + p.cuerpo.sizeHint().height()
+    natural += p.height() - p.contentsRect().height()     # el marco del tema, si otra prueba lo dejó puesto
     p.ajustar_alto(natural - falta)
     app_qt.processEvents()
     assert p.height() <= natural - falta
