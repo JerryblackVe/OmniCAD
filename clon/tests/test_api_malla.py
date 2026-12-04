@@ -383,3 +383,17 @@ def test_b526_teselado_guardado_sin_recalcular(s, tmp_path, monkeypatch):
     assert np.array_equal(antes.grupos, despues.grupos)
     assert antes.volumen() == despues.volumen()
     assert despues.es_cerrada()
+
+
+def test_b1038_convertir_la_malla_de_un_ahusado_cerrado_no_cruza_caras():
+    """B-1038: el ahusado que se cierra deja una tira de 0,004 mm; su teselado trae triángulos alineados (altura
+    ~1e-7 mm) que el B-rep facetado dejaba como aristas encimadas: 17 autointersecciones. Ahora se voltean."""
+    s = api.Sesion()
+    llamar(s, "create_sketch", plane="XZ")
+    llamar(s, "draw_rectangle", x1=0, y1=0, x2=60, y2=40)
+    llamar(s, "draw_circle", center_x=30, center_y=20, radius=8)
+    llamar(s, "extrude", sketch="Boceto1", profile="all", distance=45, taper_angle=-30)
+    llamar(s, "tessellate", bodies=["op2.c1"])
+    nuevo = llamar(s, "convert_mesh", bodies=["op3.c1"])["bodies_created"][0]["id"]
+    revision = llamar(s, "check_geometry", body=nuevo)["bodies"][0]
+    assert revision["valid"] and revision["closed"] and revision["self_intersections"] == 0, revision

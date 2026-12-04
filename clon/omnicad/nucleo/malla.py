@@ -1237,12 +1237,15 @@ def _sin_degenerados(m):
     return _compactar(m.vertices, c[ok], m.grupos[ok])
 
 
-def _corregir_degenerados(m):
+def _corregir_degenerados(m, altura=0.0, vueltas=10):
     """Caras de área ~0 con tres vértices distintos (alineados): se voltea su arista más larga con la
-    vecina (quedan dos triángulos sanos); si no hay vecina, se quita."""
+    vecina (quedan dos triángulos sanos); si no hay vecina, se quita. `altura` (mm): también cuenta como
+    alineada la cara cuya altura sobre su arista más larga es menor (B-1038). La cara cuya vecina también es mala
+    espera a la vuelta siguiente (hasta `vueltas`): quitarla abría la malla."""
     v, c = m.vertices, m.caras.copy()
     areas = m.areas_caras()
-    malas = np.flatnonzero(areas <= (1e-9 * (_diagonal(v) or 1.0)) ** 2)
+    largo = np.max([np.linalg.norm(v[c[:, (r + 1) % 3]] - v[c[:, r]], axis=1) for r in range(3)], axis=0)
+    malas = np.flatnonzero((areas <= (1e-9 * (_diagonal(v) or 1.0)) ** 2) | (2 * areas < altura * largo))
     if not len(malas):
         return m
     ternas = []                             # (cara, i, j, k): i-j es su arista más larga
@@ -1258,11 +1261,14 @@ def _corregir_degenerados(m):
     codigos = he[:, 0].astype(np.int64) * n + he[:, 1]
     hallados = np.flatnonzero(np.isin(codigos, [j * n + i for _f, i, j, _k in ternas]))
     duenio = {(int(he[h, 0]), int(he[h, 1])): int(h) // 3 for h in hallados}
-    tocadas, quitar = set(), []
+    tocadas, quitar, esperan = set(), [], []
     for f, i, j, k in ternas:
         vecina = duenio.get((j, i))
-        if vecina is None or vecina in tocadas or f in tocadas or areas[vecina] <= areas[f]:
+        if vecina is None:
             quitar.append(f)
+            continue
+        if vecina in tocadas or f in tocadas or areas[vecina] <= areas[f]:
+            esperan.append(f)
             continue
         cv = c[vecina].tolist()
         d = next(x for x in cv if x not in (i, j))
@@ -1270,6 +1276,9 @@ def _corregir_degenerados(m):
         tocadas.update((f, vecina))
     ok = np.ones(len(c), bool)
     ok[quitar] = False
+    if esperan and tocadas and vueltas > 1:
+        return _corregir_degenerados(_compactar(v, c[ok], m.grupos[ok]), altura, vueltas - 1)
+    ok[esperan] = False
     return _compactar(v, c[ok], m.grupos[ok])
 
 
@@ -2501,7 +2510,8 @@ def a_brep(m, *, metodo="facetado", max_triangulos=50000):
     vecinas del mismo grupo (ShapeUpgrade_UnifySameDomain; no reconoce cilindros ni conos)."""
     if metodo not in ("facetado", "prismatico"):
         raise geo.ErrorGeometria(f"Método de conversión desconocido: {metodo}")
-    base = _sin_degenerados(m)
+    # B-1038: una cara con altura bajo la tolerancia del kernel deja aristas encimadas (el B-rep se autointersecta)
+    base = _sin_degenerados(_corregir_degenerados(m, altura=1e-6))
     v, c, g = base.vertices, base.caras, base.grupos
     if not len(c):
         raise geo.ErrorGeometria("La malla está vacía.")

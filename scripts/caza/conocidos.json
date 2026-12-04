@@ -2,6 +2,5 @@
   "proceso||cierre_fffffffa": "B-327",
   "proceso|create_volumetric_lattice|colgado": "B-378",
   "geometria|create_lip_groove|no_manifold": "B-910",
-  "geometria|shell_mesh|invalido": "B-802",
-  "geometria|convert_mesh|autointersecciones": "B-1038"
+  "geometria|shell_mesh|invalido": "B-802"
 }
