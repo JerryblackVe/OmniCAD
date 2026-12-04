@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · B-963 (2.ª vuelta, Parcial).** `_es_filete` descarta las extrusiones rectas: la «@» 1,9 → 1,6 s (VPS). Windows («@», +0,5/−0,5): 3,9/3,3 → 3,7/3,1 s. Falta ≤1 s. `test_b356_onda_no_es_rosca.py`.
 - **2026-12-03 · P-246 cerrado.** Varilla roscada cosida como cinta; impresora en Windows, mediana 35,7 → 27,1 s (9 y 14 corridas, 17,8-48,6). `test_p246_malla_cinta.py`. Nuevas: B-978, B-979 (cuerpos sin malla, de B-337c).
 - **2026-12-03 · B-337c (Parcial).** `Transfer` de STEP repartido. Windows, Extrusor: 20,6 → 12,8 s (mediana de 3), memoria igual. `test_b337_mallas_repartidas.py` y 105 archivos vecinos OK, ruff limpio. Falta la impresora (P-246).
 - **2026-12-03 · B-738 (Parcial).** Test giro por giro con lo medido en Fusion: en Windows 22 OK y 24 xfail; `escala_manija` sin cambios, no llega al 2,5 %. `test_b738_manija_giro.py`. Pedido a E11 en la fila.

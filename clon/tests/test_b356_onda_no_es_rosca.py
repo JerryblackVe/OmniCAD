@@ -52,3 +52,20 @@ def test_la_cara_en_onda_se_desfasa(distancia):
     onda = next(c for c in geo.caras(forma) if refs.cara_libre(c))
     assert geo.volumen(sm.desfasar_caras(forma, [onda], distancia)) == pytest.approx(
         geo.volumen(forma) + 40 * 20 * distancia, rel=2e-2)
+
+
+def test_una_pared_extruida_en_espiral_no_es_un_filete():
+    """B-963: una extrusión recta no es helicoidal aunque su curva dé 2 vueltas (antes contaba como rosca y bloqueaba el
+    Desfase); las 142 paredes de letras de la «@» se descartan sin muestrear (0,25 s)."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
+    from OCP.GeomAPI import GeomAPI_PointsToBSpline
+    from OCP.gp import gp_Pnt, gp_Vec
+    from OCP.OCP.collections import Array1_gp_Pnt
+    puntos = Array1_gp_Pnt(1, 81)
+    for i in range(81):
+        t = i / 80 * 4 * math.pi                        # 2 vueltas
+        puntos.SetValue(i + 1, gp_Pnt((5 + t) * math.cos(t), (5 + t) * math.sin(t), 0))
+    arista = BRepBuilderAPI_MakeEdge(GeomAPI_PointsToBSpline(puntos).Curve()).Edge()
+    pared = geo.caras(BRepPrimAPI_MakePrism(arista, gp_Vec(0, 0, 5)).Shape())[0]
+    assert refs.cara_libre(pared) and not sm._es_filete(pared)

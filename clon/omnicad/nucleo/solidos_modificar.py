@@ -1885,10 +1885,13 @@ def _es_filete(cara, n=400):
     """True si la cara es de forma libre y da más de 1,5 vueltas netas por su iso más enroscada: el filete de una rosca
     modelada (M8 de 20 mm: 16 vueltas; M28 de 3 mm: 1,8). Una solevación da menos de 1. B-356: el giro va con signo
     (alrededor de la binormal media), así una onda, que dobla para un lado y para el otro, no suma vueltas."""
+    from OCP.GeomAbs import GeomAbs_SurfaceOfExtrusion
     from . import referencias as refs
     if not refs.cara_libre(cara):
         return False
     sup = BRepAdaptor_Surface(cara)
+    if sup.GetType() == GeomAbs_SurfaceOfExtrusion:     # B-963: una extrusión recta no es helicoidal (letras: 0,25 s)
+        return False
     u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
     vueltas = 0.0
     for pts in ([sup.Value((u0 + u1) / 2, t) for t in np.linspace(v0, v1, n)],
