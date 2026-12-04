@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-972 (Parcial, Unir).** Herramienta enterrada: rayo, vértices únicos y recuerdo (VPS 6,4→1,26 s). En Windows el contorno de 13174 mm² sigue en 12-14 s: no entra al atajo. `test_b972_unir_enterrada_rapida.py`.
 - **2026-12-04 · B-983 cerrado.** Pulsar/tirar, Desfase de superficie, Engrosar y lámina del perno dan igual en x=0–580: sin cambio de código. Guarda `test_b983_desfases_lejos_del_origen.py`. Nuevas B-984, B-985.
 - **2026-12-04 · B-979 cerrado.** `_empaquetar`: una malla vacía del ayudante, los ayudantes o la caché la rehace el trabajador. Windows: 12 aperturas, 379/379, 17,6–21,4 s. `test_b337_mallas_repartidas.py`. Nueva B-980 (causa en Windows).
 - **2026-12-03 · P-10b-f rondas 3 y 4.** Tangencias, splines, hover y de Boor en Rust (`.pyd` recompilado en Windows). RS-R9 y RS-R5 cerrados; RS-R4 Parcial. `test_r5_spline_rust`, `test_r9_hover_rust`; referencia de splines solo en Linux.

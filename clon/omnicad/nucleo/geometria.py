@@ -673,6 +673,48 @@ def _adentro_de(clasificadores, p):
     return False
 
 
+class _ClasificadorRayo:
+    """B-972: «¿adentro o sobre?» de `_adentro_de` con un rayo y la paridad de sus cruces. `IntCurvesFace_ShapeIntersector`
+    ordena las caras en un árbol de cajas: 0,6 ms por punto contra 7 ms del clasificador exacto en la Placa de 971 caras
+    de «paleta lucia» (420 vértices de la herramienta enterrada costaban 3,6 s). Si el rayo pasa por un borde o roza
+    una cara, decide el clasificador exacto."""
+
+    def __init__(self, solido):
+        from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+        from OCP.gp import gp_Lin
+        self.solido, self.exacto, self.linea = solido, None, gp_Lin
+        self.direccion = gp_Dir(0.5773, 0.5774, 0.5775)     # sin alinear con los ejes, como `_adentro_por_malla`
+        self.rayo = IntCurvesFace_ShapeIntersector()
+        self.rayo.Load(solido, 1e-7)
+
+    def Perform(self, p, tolerancia):
+        from OCP.IntCurveSurface import IntCurveSurface_Tangent
+        from OCP.TopAbs import TopAbs_OUT
+        self.estado = None
+        try:
+            self.rayo.Perform(self.linea(p, self.direccion), -tolerancia, 1e9)
+            cruces = 0
+            for i in range(1, self.rayo.NbPnt() + 1):
+                if abs(self.rayo.WParameter(i)) <= tolerancia:
+                    self.estado = TopAbs_ON                     # el punto está sobre una cara
+                    return
+                if self.rayo.State(i) != TopAbs_IN or self.rayo.Transition(i) == IntCurveSurface_Tangent:
+                    break                                       # borde o roce: la paridad no es confiable
+                cruces += 1
+            else:
+                self.estado = TopAbs_IN if cruces % 2 else TopAbs_OUT
+                return
+        except Exception:  # noqa: BLE001 — vía rápida (B-453): si el rayo falla, decide el exacto
+            pass
+        if self.exacto is None:
+            self.exacto = _clasificador(self.solido)
+        self.exacto.Perform(p, tolerancia)
+        self.estado = self.exacto.State()
+
+    def State(self):
+        return self.estado
+
+
 def clasificadores(forma):
     """P-99: los clasificadores de punto de cada sólido de `forma`, para preguntar muchas veces sin rearmarlos."""
     return [_clasificador(s) for s in solidos(forma)]
@@ -711,7 +753,7 @@ def _muestras_adentro(forma, cuantas, intentos):
     if caja is None:
         return
     c0, c1 = caja.CornerMin(), caja.CornerMax()
-    clasificadores = [_clasificador(s) for s in solidos(forma)]
+    clasificadores = [_ClasificadorRayo(s) for s in solidos(forma)]      # B-972: el exacto solo si el rayo roza
     rng = random.Random("b39-enterrada")
     malla = _malla_para_muestrear(forma, caja) if len(caras(forma)) > _CARAS_MUESTREO_EXACTO else None
     dados = hechos = 0
@@ -1056,13 +1098,14 @@ def _cara_cruza(base, forma, holgura=1e-3):
     por cara (el centro de su rango UV, si cae en la cara): solo descarta, nunca confirma."""
     from OCP.BRepClass import BRepClass_FaceClassifier
     clasificadores = [_clasificador(s) for s in solidos(forma)]
+    caja = _caja_occ(forma, 1e-5, holgada=True)     # B-972: un centro fuera de la caja no está adentro (0,24 s en 971 caras)
     for f in _explorar(base, TopAbs_FACE):
         cara = TopoDS.Face(f)
         u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
         u, v = (u0 + u1) / 2, (v0 + v1) / 2
-        if BRepClass_FaceClassifier(cara, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN:
-            continue
         p = BRepAdaptor_Surface(cara).Value(u, v)
+        if (caja is not None and caja.IsOut(p)) or BRepClass_FaceClassifier(cara, gp_Pnt2d(u, v), 1e-7).State() != TopAbs_IN:
+            continue
         for c in clasificadores:
             c.Perform(p, holgura)          # con holgura: un contacto casi tangente (B-39) cuenta como borde, no adentro
             if c.State() == TopAbs_IN:
@@ -1087,9 +1130,36 @@ def _queda_enterrada(forma, base):
     ba, bb = _caja_occ(base, 1e-5, holgada=True), _caja_occ(forma, 1e-5, holgada=True)
     if ba is None or bb is None or not _caja_adentro(bb, ba):
         return False
-    clasificadores = [_clasificador(s) for s in solidos(base)]   # FL-3d: uno por sólido; armarlo por punto costaba 14-33 ms
+    # B-972: Aceptar repite la consulta de la previa (0,9 s en «paleta lucia») sobre el mismo cuerpo con la misma
+    # herramienta, armada de otra manera (otro BREP: la previa lleva ubicaciones). Clave: el cuerpo (como `_CAJAS`, con
+    # sus hijos) y la geometría de la herramienta.
+    g = GProp_GProps()
+    BRepGProp.VolumeProperties_s(forma, g)
+    c, m = g.CentreOfMass(), g.MatrixOfInertia()     # vértices e inercia: una herramienta y su espejo comparten centro y caja
+    vertices = sorted(tuple(float(f"{x:.9g}") for x in BRep_Tool.Pnt_s(TopoDS.Vertex(v)).Coord())
+                      for v in _subformas_unicas(forma, TopAbs_VERTEX))
+    clave = (base, len(caras(forma)), *vertices,
+             *(float(f"{x:.9g}") for x in (g.Mass(), c.X(), c.Y(), c.Z(),
+                                           *(m.Value(i, j) for i, j in ((1, 1), (2, 2), (3, 3), (1, 2), (1, 3), (2, 3))))))
+    guardado = _ENTERRADAS.get(clave)
+    if guardado is not None and guardado[0] == base.NbChildren():
+        return guardado[1]
+    enterrada = _confirmar_enterrada(forma, base)
+    if len(_ENTERRADAS) >= _TOPE_ENTERRADAS:
+        _ENTERRADAS.clear()
+    _ENTERRADAS[clave] = (base.NbChildren(), enterrada)
+    return enterrada
 
-    for v in _explorar(forma, TopAbs_VERTEX):
+
+_ENTERRADAS, _TOPE_ENTERRADAS = {}, 8      # chico: cada entrada retiene un cuerpo entero
+
+
+def _confirmar_enterrada(forma, base):
+    """Lo caro de `_queda_enterrada`, ya pasadas las cajas: vértices, caras, muestras y la resta."""
+    # FL-3d: uno por sólido; armarlo por punto costaba 14-33 ms. B-972: por rayo, el exacto solo si el rayo roza
+    clasificadores = [_ClasificadorRayo(s) for s in solidos(base)]
+
+    for v in _subformas_unicas(forma, TopAbs_VERTEX):      # B-972: cada vértice una vez (se repetía ~6 veces)
         if not _adentro_de(clasificadores, BRep_Tool.Pnt_s(TopoDS.Vertex(v))):
             return False
     if _cara_cruza(base, forma):

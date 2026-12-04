@@ -1,0 +1,82 @@
+# -*- coding: utf-8 -*-
+"""B-972: Extruir › Unir de una herramienta enterrada en un cuerpo de muchas caras («paleta lucia») tardaba 6 s en la
+previa y otro tanto en Aceptar. El atajo B-39 ahora clasifica por rayo (`_ClasificadorRayo`), cada vértice una vez, y
+recuerda la respuesta para la misma herramienta sobre el mismo cuerpo (la previa y Aceptar preguntan lo mismo)."""
+import random
+
+import pytest
+from OCP.gp import gp_Pnt
+
+from omnicad.nucleo import geometria as geo
+
+
+def _placa_con_agujeros():
+    """Cuerpo YA modificado por pasos anteriores (B-453): una placa de 4 mm con dos agujeros pasantes."""
+    placa = geo.caja(60, 40, 4)
+    for x in (15, 45):
+        placa = geo.booleano(placa, geo.cilindro(3, 10, (x, 20, -3)), "cortar")
+    return placa
+
+
+def _espiar_booleana(monkeypatch):
+    original, llamadas = geo._booleana, []
+
+    def espia(objetivo, herramienta, operacion, **kw):
+        llamadas.append(operacion)
+        return original(objetivo, herramienta, operacion, **kw)
+
+    monkeypatch.setattr(geo, "_booleana", espia)
+    return llamadas
+
+
+def test_rayo_coincide_con_el_clasificador_exacto():
+    placa = _placa_con_agujeros()
+    rayo, exacto = geo._ClasificadorRayo(placa), geo._clasificador(placa)
+    azar = random.Random(972)
+    puntos = [(azar.uniform(-5, 65), azar.uniform(-5, 45), azar.uniform(-2, 6)) for _ in range(300)]
+    puntos += [(30, 20, 4), (0, 0, 0), (60, 20, 2), (15, 20, 2), (18, 20, 2), (30, 20, 2)]   # cara, vértice, agujero
+    for x, y, z in puntos:
+        p = gp_Pnt(x, y, z)
+        rayo.Perform(p, 1e-6)
+        exacto.Perform(p, 1e-6)
+        assert rayo.State() == exacto.State(), (x, y, z)
+
+
+def test_union_enterrada_en_cuerpo_modificado_devuelve_el_mismo_cuerpo_y_recuerda(monkeypatch):
+    placa = _placa_con_agujeros()
+    llamadas = _espiar_booleana(monkeypatch)
+    unida = geo.booleano(placa, geo.caja(5, 5, 2, (25, 15, 1)), "unir")
+    assert unida is placa and geo.es_valida(unida)
+    assert geo.volumen(unida) == pytest.approx(60 * 40 * 4 - 2 * 3.14159265 * 9 * 4, rel=1e-4)
+    assert llamadas == ["cortar"]
+    llamadas.clear()
+    # Aceptar arma la misma herramienta de nuevo (otro BREP, misma geometría): no repite la consulta.
+    assert geo.booleano(placa, geo.caja(5, 5, 2, (25, 15, 1)), "unir") is placa
+    assert llamadas == []
+
+
+def test_herramienta_distinta_no_usa_lo_recordado():
+    placa = _placa_con_agujeros()
+    assert geo.booleano(placa, geo.caja(5, 5, 2, (25, 15, 1)), "unir") is placa
+    afuera = geo.caja(5, 5, 2, (25, 15, 3))                                     # asoma 1 mm sobre la placa
+    unida = geo.booleano(placa, afuera, "unir")
+    assert unida is not placa and geo.es_valida(unida)
+    assert geo.volumen(unida) == pytest.approx(geo.volumen(placa) + 25, rel=1e-6)
+
+
+def _zeta(celdas):
+    forma = None
+    for i, j in celdas:
+        celda = geo.caja(1, 1, 1, (i, j, 0))
+        forma = celda if forma is None else geo.booleano(forma, celda, "unir")
+    return forma
+
+
+def test_herramienta_espejada_con_igual_volumen_centro_y_caja_no_usa_lo_recordado():
+    """La Z y su espejo tienen el mismo volumen, centro y caja: los vértices y la inercia las separan."""
+    base = geo.booleano(geo.caja(5, 5, 3, (-1, -1, -1)), geo.cilindro(0.2, 5, (0.5, 2.5, -1)), "cortar")
+    z = _zeta([(0, 0), (1, 0), (1, 1), (1, 2), (2, 2)])
+    espejo = _zeta([(2, 0), (1, 0), (1, 1), (1, 2), (0, 2)])                   # pisa el agujero en (0,5; 2,5)
+    assert geo.booleano(base, z, "unir") is base
+    unida = geo.booleano(base, espejo, "unir")
+    assert unida is not base and geo.volumen(unida) > geo.volumen(base) + 0.1
