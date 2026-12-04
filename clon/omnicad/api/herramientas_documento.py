@@ -5,6 +5,7 @@ import fnmatch
 import math
 import re
 import time
+import weakref
 from collections import Counter
 from pathlib import Path
 from typing import Literal
@@ -37,13 +38,34 @@ def _r_chico(x):
     return None if x is None else round(float(x), 4) if abs(x) >= 1e-3 else float(f"{x:.4g}")
 
 
+# P-260: forma → (tipo, hijos, (volumen, área, caja)). Débil: se va con la forma, sin tope ni memoria retenida. Las
+# cachés del núcleo guardan 16 formas y el Brazo Robótico tiene 257 cuerpos: cada get_scene_info medía todo (7,4 s).
+_MEDIDAS = weakref.WeakKeyDictionary()
+
+
+def _medidas(forma, tipo):
+    """(volumen, área, caja) de un sólido o superficie, recordados por forma. `hijos` detecta un compuesto al que se le
+    agregó algo (como `geo.caja_envolvente`). Si la caché falla, se mide por el camino normal."""
+    try:
+        guardada = _MEDIDAS.get(forma)
+        if guardada is not None and guardada[:2] == (tipo, forma.NbChildren()):
+            return guardada[2]
+    except Exception:  # noqa: BLE001 — caché: cualquier falla cae a medir
+        pass
+    medidas = (geo.volumen(forma) if tipo == "solido" else None, geo.area(forma), geo.caja_envolvente(forma))
+    try:
+        _MEDIDAS[forma] = (tipo, forma.NbChildren(), medidas)
+    except Exception:  # noqa: BLE001
+        pass
+    return medidas
+
+
 def _info_cuerpo(sesion, c):
     forma, tipo = c.forma, getattr(c, "tipo", "solido")
     if tipo == "malla":
         volumen, area, caja = forma.volumen(), forma.area(), forma.caja()
     else:
-        volumen = geo.volumen(forma) if tipo == "solido" else None
-        area, caja = geo.area(forma), geo.caja_envolvente(forma)
+        volumen, area, caja = _medidas(forma, tipo)
     info = {"id": c.id, "name": sesion.nombre_cuerpo(c), "type": {"solido": "solid", "superficie": "surface",
                                                                    "malla": "mesh"}.get(tipo, tipo),
             "volume": _r_chico(volumen), "area": _r(area), "bounding_box": None}
