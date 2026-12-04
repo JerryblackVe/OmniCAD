@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-10b-f ronda 8 integrada (Parcial).** Bloque del jacobiano reusado, `hypot` con FMA y `_lmder` directo. Windows: polígonos 4,0 → 3,8 ms, splines 4,6 → 4,2. ruff limpio; cargo 11 OK; 472 tests OK, 6 omitidos.
 - **2026-12-04 · P-10b-d (Parcial).** `Cargo.toml`: LTO fino, 1 unidad, strip y `debug=0` en dev. Windows sin ganancia: `.pyd` 844 → 854 KB, rayos y arrastre de boceto iguales (5 vueltas alternadas). 733 tests OK, cargo test 11 OK. Falta el instalador.
 - **2026-12-04 · B-950 cerrado.** Un oyente que falla en `Documento._notificar` va al log y se sigue con los demás: el cambio hecho ya no se da por fallido. `test_b950_oyente_falla.py`; 280 tests OK en Windows.
 - **2026-12-04 · B-914 cerrado (B-914e).** Mallas en la caché local también en proyectos chicos y puntos proyectados por celda. Windows, paleta, reapertura dibujada 4,6–4,7 → 2,8 s (meta ≤ 3); capturas iguales. `test_b914e_reapertura.py`, `evidencias/integracion/medir_b914e.py`.

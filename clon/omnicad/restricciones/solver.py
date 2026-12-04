@@ -1269,10 +1269,16 @@ class _Sistema:
 
 def _lm(fun, x, jac, tol, tope):
     """Levenberg-Marquardt de MINPACK con los mismos números que `least_squares(method="lm")` (mismo `lmder`, sin
-    escala, factor 100), sin el envoltorio que compara y copia cada `x`: devuelve x, nfev, status (0 = se agotó) y cost."""
+    escala, factor 100), sin el envoltorio que compara y copia cada `x`: devuelve x, nfev, status (0 = se agotó) y cost.
+    Llama directo a `_lmder`, el mismo que usa `leastsq`, sin su prueba de formas (una evaluación y un jacobiano de
+    más) ni la covarianza que no se usa. Si scipy cambia ese nombre, va por `leastsq`, con los mismos números."""
     from types import SimpleNamespace
-    from scipy.optimize import leastsq
-    x, _, info, _, ier = leastsq(fun, x, Dfun=jac, full_output=True, xtol=tol, ftol=tol, gtol=tol, maxfev=tope)
+    try:
+        from scipy.optimize._minpack import _lmder
+        x, info, ier = _lmder(fun, jac, np.array(x, dtype=float).ravel(), (), 1, 0, tol, tol, tol, tope, 100.0, None)
+    except ImportError:
+        from scipy.optimize import leastsq
+        x, _, info, _, ier = leastsq(fun, x, Dfun=jac, full_output=True, xtol=tol, ftol=tol, gtol=tol, maxfev=tope)
     return SimpleNamespace(x=x, nfev=info["nfev"], status=0 if ier == 5 else 1, cost=0.5 * float(info["fvec"] @ info["fvec"]))
 
 
@@ -2003,7 +2009,17 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
             jac = lambda x: np.vstack([_jacobiano(sis, x, paso), dw, _jacobiano(reg, x)])  # noqa: E731
         else:
             fun = lambda x: np.concatenate([sis.residuos(x), w * (x - ancla)])  # noqa: E731
-            jac = lambda x: np.vstack([_jacobiano(sis, x, paso), dw])  # noqa: E731
+            bloque = []     # [J; diag(w)] armado una vez: cada jacobiano pisa sus filas (MINPACK copia lo que recibe)
+
+            def jac(x):
+                if not bloque:
+                    bloque.append(np.vstack([_jacobiano(sis, x, paso), dw]))
+                elif sis._cinta is not None:      # Rust pisa sus casillas en el bloque (fuera del patrón quedan en 0)
+                    sis._cinta.jacobiano(np.ascontiguousarray(x, dtype=float), float(paso), bloque[0])
+                else:
+                    J = _jacobiano(sis, x, paso)
+                    bloque[0][:len(J)] = J
+                return bloque[0]
         from scipy.optimize import least_squares   # perezoso: importarlo cuesta ~0,8 s al arrancar la CLI y el MCP
         # Levenberg-Marquardt (MINPACK, QR): "trf" hacía una SVD por iteración y con los hilos de OpenBLAS cada
         # una costaba ~2,4 ms en matrices de 100×100; con "lm" el arrastre del polígono de 24 lados baja a ~15 ms.

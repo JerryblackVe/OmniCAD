@@ -3,7 +3,7 @@
 //! `_jacobiano` (diferencias finitas hacia adelante con el paso h), así los resultados no cambian: lo que cambia es que
 //! no se llama a una función de Python por término y por columna. Un término sin descripción deja el sistema en Python.
 use numpy::ndarray::Array2;
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1};
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadwriteArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -89,6 +89,22 @@ fn forma(tipo: u8) -> Option<(usize, usize, usize)> {
 /// exacta, cuadrados y suma sin error, raíz y una corrección). El `hypot` de libm difiere en 1 ulp en ~0,6 % de los
 /// casos, y eso dividido por el paso del jacobiano movía el resultado 3e-9 mm.
 pub(crate) fn hypot(a: f64, b: f64) -> f64 {
+    #[cfg(target_arch = "x86_64")]
+    if std::is_x86_feature_detected!("fma") {
+        // SAFETY: la CPU tiene FMA. La fma por hardware redondea igual que la de software: mismos bits, sin la llamada.
+        return unsafe { hypot_fma(a, b) };
+    }
+    hypot_base(a, b)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "fma")]
+unsafe fn hypot_fma(a: f64, b: f64) -> f64 {
+    hypot_base(a, b)
+}
+
+#[inline(always)]
+fn hypot_base(a: f64, b: f64) -> f64 {
     let (a, b) = (a.abs(), b.abs());
     let max = a.max(b);
     if max.is_infinite() {
@@ -435,6 +451,7 @@ pub struct CintaBoceto {
     ks: Vec<f64>,
     ini_ks: Vec<usize>,
     fila: Vec<usize>,
+    nf: Vec<usize>, // filas de cada término
     filas: usize,
     n: usize,
     fijos: Vec<f64>,
@@ -454,9 +471,8 @@ impl CintaBoceto {
         for (v, &j) in o.iter_mut().zip(ops) {
             *v = if j >= 0 { x[j as usize] } else { self.fijos[(-j - 1) as usize] };
         }
-        let filas = forma(self.tipos[t]).map_or(0, |(_, _, r)| r);
         evaluar(self.tipos[t], o, &self.ks[self.ini_ks[t]..self.ini_ks[t + 1]],
-                &mut f[self.fila[t]..self.fila[t] + filas], cache);
+                &mut f[self.fila[t]..self.fila[t] + self.nf[t]], cache);
     }
 
     fn todos(&self, x: &[f64], cache: &mut Option<Interpolada>) -> Vec<f64> {
@@ -481,6 +497,7 @@ impl CintaBoceto {
     #[new]
     fn nueva(tipos: Vec<u8>, ops: Vec<i64>, ks: Vec<f64>, fijos: Vec<f64>, n: usize) -> PyResult<Self> {
         let (mut ini_ops, mut ini_ks, mut fila) = (vec![0], vec![0], Vec::with_capacity(tipos.len()));
+        let mut nfs = Vec::with_capacity(tipos.len());
         let mut filas = 0;
         let mut por_columna = vec![Vec::new(); n];
         for (t, &tipo) in tipos.iter().enumerate() {
@@ -538,12 +555,13 @@ impl CintaBoceto {
             ini_ops.push(b);
             ini_ks.push(ini_ks[t] + nk);
             fila.push(filas);
+            nfs.push(nf);
             filas += nf;
         }
         if ini_ops[tipos.len()] != ops.len() || ini_ks[tipos.len()] != ks.len() {
             return Err(PyValueError::new_err("Cinta del solver con datos de más."));
         }
-        Ok(CintaBoceto { tipos, ops, ini_ops, ks, ini_ks, fila, filas, n, fijos, por_columna })
+        Ok(CintaBoceto { tipos, ops, ini_ops, ks, ini_ks, fila, nf: nfs, filas, n, fijos, por_columna })
     }
 
     /// Los residuos en x (las filas de `_Sistema.residuos`).
@@ -553,28 +571,48 @@ impl CintaBoceto {
     }
 
     /// El jacobiano de `_jacobiano(sis, x, h)`: (f(x + h·e_j) − f(x)) / h, solo en las filas que leen la columna j.
-    fn jacobiano<'py>(&self, py: Python<'py>, x: PyReadonlyArray1<'_, f64>, h: f64) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    /// Con `out` (C contiguo, n columnas y al menos `filas` filas) lo escribe en sus primeras filas y devuelve None:
+    /// solo pisa las casillas del patrón, así que el resto de esas filas tiene que llegar en cero.
+    #[pyo3(signature = (x, h, out=None))]
+    fn jacobiano<'py>(&self, py: Python<'py>, x: PyReadonlyArray1<'_, f64>, h: f64,
+                      out: Option<PyReadwriteArray2<'_, f64>>) -> PyResult<Option<Bound<'py, PyArray2<f64>>>> {
         let x = self.x(&x)?;
+        let (m, n) = (self.filas, self.n);
+        let mut propio = Vec::new();
+        let mut out = out;
+        let j: &mut [f64] = match out.as_mut() {
+            Some(o) => {
+                let (fo, co) = o.as_array().dim();
+                if co != n || fo < m {
+                    return Err(PyValueError::new_err("El bloque del jacobiano no tiene la forma de la cinta."));
+                }
+                &mut o.as_slice_mut()?[..m * n]
+            }
+            None => {
+                propio.resize(m * n, 0.0);
+                &mut propio
+            }
+        };
         let mut cache = None;
         let f0 = self.todos(x, &mut cache);
-        let (m, n) = (self.filas, self.n);
-        let mut j = vec![0.0; m * n];
         let mut xp = x.to_vec();
         let mut f = f0.clone();
         for c in 0..n {
             xp[c] = x[c] + h;
             for &t in &self.por_columna[c] {
                 self.termino(t, &xp, &mut f, &mut cache);
-                let r = forma(self.tipos[t]).map_or(0, |(_, _, r)| r);
-                for fi in self.fila[t]..self.fila[t] + r {
+                for fi in self.fila[t]..self.fila[t] + self.nf[t] {
                     j[fi * n + c] = (f[fi] - f0[fi]) / h;
                     f[fi] = f0[fi];
                 }
             }
             xp[c] = x[c];
         }
-        let j = Array2::from_shape_vec((m, n), j).map_err(|e| PyValueError::new_err(e.to_string()))?;
-        Ok(j.into_pyarray(py))
+        if out.is_some() {
+            return Ok(None);
+        }
+        let j = Array2::from_shape_vec((m, n), propio).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(Some(j.into_pyarray(py)))
     }
 
     #[getter]

@@ -319,6 +319,32 @@ def test_distancia_igual_bit_a_bit_que_math_dist(monkeypatch):
     assert cinta.residuos(pts.ravel().copy()).tolist() == [math.dist(p, (0.0, 0.0)) for p in pts.tolist()]
 
 
+def test_jacobiano_en_el_bloque_de_salida(monkeypatch):
+    """El arrastre reusa el bloque [J; diag(w)]: Rust escribe J en sus primeras filas, igual que el jacobiano nuevo."""
+    _con_rust(True, monkeypatch)
+    pts = np.random.default_rng(3).normal(size=(5, 2)) * 10
+    cinta = nativo.disponible().CintaBoceto([S._DIST] * 5, [o for i in range(5) for o in (2 * i, 2 * i + 1, -1, -2)],
+                                            [3.0] * 5, [1.0, -2.0], 10)
+    x = pts.ravel().copy()
+    bloque = np.zeros((5 + 10, 10))
+    assert cinta.jacobiano(x, 1e-7, bloque) is None
+    assert np.array_equal(bloque[:5], cinta.jacobiano(x, 1e-7)) and not bloque[5:].any()
+    with pytest.raises(ValueError):
+        cinta.jacobiano(x, 1e-7, np.zeros((4, 10)))
+
+
+def test_lm_sin_lmder_va_por_leastsq(monkeypatch):
+    """`solver._lm` llama al `_lmder` privado de scipy; si desaparece, `leastsq` da los mismos números."""
+    import types
+    fun = lambda x: np.array([x[0] ** 2 + x[1] - 3, x[0] - x[1] ** 3, 1e-3 * (x[0] - 1)])  # noqa: E731
+    jac = lambda x: np.array([[2 * x[0], 1.0], [1.0, -3 * x[1] ** 2], [1e-3, 0.0]])  # noqa: E731
+    directo = S._lm(fun, np.array([2.0, 0.5]), jac, 1e-14, 60)
+    monkeypatch.setitem(sys.modules, "scipy.optimize._minpack", types.ModuleType("sin_lmder"))   # leastsq guarda el suyo
+    respaldo = S._lm(fun, np.array([2.0, 0.5]), jac, 1e-14, 60)
+    assert directo.x.tolist() == respaldo.x.tolist()
+    assert (directo.nfev, directo.status, directo.cost) == (respaldo.nfev, respaldo.status, respaldo.cost)
+
+
 @pytest.mark.parametrize("armar", [lambda: placas(2), tangencias, splines], ids=["placas2", "tangencias", "splines"])
 def test_jacobiano_igual_al_de_python(armar, monkeypatch):
     """Mismos residuos y mismo jacobiano (diferencias finitas, mismos pasos) en cada grupo, sobre un cuerpo ya
