@@ -1007,10 +1007,40 @@ def _es_valida_tras_booleana(resultado, entradas, caras_intactas=()):
         valida = BRepCheck_Analyzer(nuevas, GeomControls=True, theIsParallel=False).IsValid()
     else:
         valida = _brepcheck_estable(nuevas)
+    valida = valida and _cascaras_orientables(resultado, nuevas, viejas)
     if VALIDACION == "comparar" and valida and not _brepcheck_estable(resultado) and all(map(es_valida, entradas)):
         DISCREPANCIAS.append(f"{len(caras(resultado))} caras: por partes «válido», entero «inválido»")
         return False
     return valida
+
+
+def _cascaras_orientables(resultado, nuevas, viejas):
+    """B-962: lo que ninguna revisión por cara ve, una cáscara que no se puede orientar (la «@» +0,5 de B-503, unida
+    pegada: 253 caras válidas). Cada arista de una cara nueva, o compartida por dos entradas, la recorren sus caras
+    tantas veces en un sentido como en el otro. Las demás unen dos caras viejas de la misma entrada, ya orientadas.
+    `BRepCheck_Shell.Orientation` lo ve igual, pero recorre la cara de 3000 contornos por cada vecina (+0,25 s)."""
+    revisar = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    for a in _explorar(nuevas, TopAbs_EDGE):
+        revisar.Add(a)
+    grande = max(viejas, key=lambda m: m.Size(), default=None)
+    for m in viejas:                        # la banda del desfase sale de caras del cuerpo: comparten aristas
+        if m is not grande:
+            for a in (m.FindKey(i) for i in range(1, m.Size() + 1)):
+                if any(o.Contains(a) for o in viejas if o is not m):
+                    revisar.Add(a)
+    vecinas, tocadas = IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher(), \
+        IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
+    TopExp.MapShapesAndAncestors_s(resultado, TopAbs_EDGE, TopAbs_FACE, vecinas)
+    for i in range(1, revisar.Size() + 1):
+        if vecinas.Contains(revisar.FindKey(i)):
+            for c in lista_occ(vecinas.FindFromKey(revisar.FindKey(i))):
+                tocadas.Add(c)
+    sentidos = {}
+    for c in (tocadas.FindKey(i) for i in range(1, tocadas.Size() + 1)):
+        for a in _explorar(c, TopAbs_EDGE):         # con la orientación de la cara ya aplicada
+            if (k := revisar.FindIndex(a)) and a.Orientation() in (TopAbs_FORWARD, TopAbs_REVERSED):
+                sentidos.setdefault(k, [0, 0])[a.Orientation() == TopAbs_REVERSED] += 1
+    return all(ida == vuelta or ida + vuelta < 2 for ida, vuelta in sentidos.values())
 
 
 def _contar(forma, tipo):

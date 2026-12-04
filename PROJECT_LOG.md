@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-962 cerrado.** La revisión por partes de una booleana ve una cáscara que no se orienta (`geo._cascaras_orientables`). Windows: suma 17 ms en 2,9 s (3036 caras). ms. Tests 938 OK. `test_b962_cascara_pegada.py`.
 - **2026-12-04 · B-598b (Parcial).** La previa de Unir muestra solo la herramienta; Aceptar une exacto. Windows LINCES: previa 0,73 s, exacta 5,8 s. 530 tests OK, captura mirada. Nuevas B-995 (3 de 15 letras) y B-996.
 - **2026-12-04 · B-990 cerrado.** Cara de desfase de una sola cara curva sin Cadena tangente: va con sus vecinas curvas tangentes, como Fusion (4 s y error → 0,4 s). `test_b503_arroba.py::test_b990_…`. Nueva B-997.
 - **2026-12-04 · B-991 cerrado.** Cota del lado de un polígono circunscrito: lo mandaba a metros; el centro auxiliar pesa como un radio (`solver.py`, `quietas`). `test_b991_poligono_circunscrito_cota.py`; ref p10bf regrabada. Nuevas B-992 y B-994.
@@ -584,6 +585,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-04] Una revisión por partes de BRepCheck no ve la orientación de la cáscara, y `BRepCheck_Analyzer` tampoco la mira en una cáscara suelta (solo dentro de un sólido): probarla en un sólido. · Evidencia: `tests/test_b962_cascara_pegada.py`.
 - [2026-12-04] Al cambiar un tope o un mensaje, buscar los tests por la función que lo llama (`grep -l holgura tests/`), no por el nombre del archivo. · Evidencia: `test_solidos_crear.py` quedó rojo tras H-118 (8b439b08).
 - [2026-12-04] Nunca `faulthandler.dump_traceback_later` en un proceso que sigue trabajando: lee las pilas sin el GIL y cae si el principal corre Python; volcar desde un `threading.Timer` con `faulthandler.dump_traceback`. · Evidencia: `tests/test_b908_caida_nativa.py`, estrés 3/3 caídas → 0/3 (B-908).
 - [2026-12-04] MakeOffsetShape no desfasa (agudo) un cilindro cortado con su cara cerrada entera; partida con `ShapeUpgrade_ShapeDivideClosed` sale exacto. · Evidencia: `tests/test_b984_desfase_superficie_perno.py`.

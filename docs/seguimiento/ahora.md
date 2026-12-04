@@ -12,7 +12,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 |---|---|---|
 | b337-loop (VPS, `~/OmniCAD-B-337b`) | B-337 | Abrir un STEP grande más rápido, en loop |
 | VPS «P-10b-f solver…» | B-994 | Arrastrar un vértice de un polígono circunscrito sin cotas lo achica a un punto |
-| VPS «B-738 spline…» | B-962 | `es_valida` por partes acepta una booleana pegada rota |
 | VPS «B-969 Vaciado…» | B-995 | «LINCES»: al recalcular, el texto da 3 regiones en vez de 15 y la extrusión pierde letras |
 | VPS «Herramientas lentas…» | B-972 | Unir lento en «paleta lucia» |
 

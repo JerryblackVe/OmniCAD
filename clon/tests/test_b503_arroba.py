@@ -59,7 +59,7 @@ def _mismo_cuerpo(a, b):
 
 
 def _valida(forma):
-    """BRepCheck entero: `geo.es_valida` da por buena una booleana revisada solo en lo que cambió."""
+    """BRepCheck entero, sin la memoria de `geo.es_valida` (B-962: su revisión por partes ya ve la cáscara)."""
     return BRepCheck_Analyzer(forma).IsValid()
 
 
