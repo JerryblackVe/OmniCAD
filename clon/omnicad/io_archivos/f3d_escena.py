@@ -228,7 +228,8 @@ def asignar(escena, solidos):
     y cantidad de caras); entre dos iguales en caja y volumen (dos piezas espejo) gana el de centro de masa más cercano; los emparejamientos votan qué componente de la escena es cada bloque BREP, y todos los
     cuerpos del bloque (también los ocultos, que no traen malla) toman las matrices de ese componente. Un componente que
     se quedó sin bloque porque era una copia idéntica de otro (el lector descarta los cuerpos repetidos) comparte el
-    bloque de su gemelo; un bloque sin malla visible se empareja por la cantidad de caras de sus cuerpos.
+    bloque de su gemelo; un bloque que sigue libre se empareja por la cantidad de caras de sus cuerpos (la malla tosca
+    de una pieza chica y curva pierde más volumen que la tolerancia, y un B-rep mal convertido no da la caja).
 
     Fusion guarda en el bloque de un componente también cuerpos VIEJOS de su historial (el del panel de la cartera de
     ejemplo trae 83 cuerpos y el diseño tiene 1). Si todos los cuerpos de la escena de los componentes de un bloque ya
@@ -299,9 +300,19 @@ def asignar(escena, solidos):
     por_bloque, por_nodo = {}, {}
     for s in solidos:
         por_bloque.setdefault(s["bloque"], []).append(s["caras"])
+    gemelos = {}                    # casi cada cuerpo con malla trae un registro sin malla de iguales caras: no es otro cuerpo
     for c in escena.cuerpos:
-        if c["nodo"] is not None:
-            por_nodo.setdefault(nodos[c["nodo"]]["primario"], []).append(c["caras"])
+        if c["nodo"] is not None and c["vol_mm3"] is not None:
+            k = (nodos[c["nodo"]]["primario"], c["caras"])
+            gemelos[k] = gemelos.get(k, 0) + 1
+    for c in escena.cuerpos:
+        if c["nodo"] is None:
+            continue
+        k = (nodos[c["nodo"]]["primario"], c["caras"])
+        if c["vol_mm3"] is None and gemelos.get(k, 0) > 0:          # P-11j: con él, XOX no emparejaba 3 bloques
+            gemelos[k] -= 1
+            continue
+        por_nodo.setdefault(k[0], []).append(c["caras"])
     libres_b = [b for b in por_bloque if b not in bloque_de]
     libres_n = [p for p in por_nodo if p not in nodo_de]
     for b in libres_b:

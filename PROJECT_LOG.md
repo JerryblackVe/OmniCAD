@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-11j.** XOX: 0 cuerpos sin ubicar (antes 3). `f3d_escena.asignar` ya no cuenta el registro sin malla gemelo de cada cuerpo al emparejar bloques libres por caras. Moleteado mal convertido: B-1024. `test_p11a_f3d_instancias`.
 - **2026-12-04 · B-598c (Parcial, sin código).** VPS: Aceptar de las 15 letras en la ventana 4,0–4,5 s; trabajador 2,7 s (Unir 1,3: kernel 0,8). Pegado, OBB, difuso y por sólido sin ganancia: < 2 s exige otro camino. Nuevas B-1028 y B-1018.
 - **2026-12-04 · ENSAYO-INST.** AppImage de `main` en la VPS (`armar.py`, con `_rs`): abre `.omnicad` y `.f3d` (226 cuerpos) sin Traceback; CLI, MCP y render andan. Arreglo: `cli setup` pedía `pip install` en la app instalada (`test_setup.py`, 45 OK, ruff limpio). `VERSION` sigue 0.3.1.
 - **2026-12-04 · B-608 (Parcial).** Empalme y Chaflán en 4 aristas de una caja de boceto (r50 → r5 → Aceptar): 0,25 s en la ventana de la VPS, sin proceso aparte (vía de caras planas). Test nuevo: volumen, validez, < 1 s. Falta medir en Windows. `test_b608_empalme_caja_en_ventana.py`.

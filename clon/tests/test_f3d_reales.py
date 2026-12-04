@@ -27,7 +27,7 @@ ESPERADO = {
     "ABANICO TELA  CAE v1.f3d": (21, 21, 301935.5, 0, 0),
     "CARTERA GOTICA v2.f3d": (10, 11, 395336.1, 10, 0),
     "EXTRUSOR SHERPA MINI MOD v6.f3d": (32, 50, 36090.6, 31, 0),
-    "EXTRUSOR XOX.f3z": (72, 111, 173767.6, 64, 3),
+    "EXTRUSOR XOX.f3z": (72, 111, 173775.1, 67, 0),
 }
 
 

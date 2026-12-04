@@ -492,3 +492,22 @@ def test_un_texto_separado_del_bloque_por_el_de_un_boceto_no_es_su_nombre(tmp_pa
     """El extrusor de ejemplo: «CrearComponentes» (una operación), el BREP.*.smb del boceto y recién el bloque."""
     comps, _ = f3d_nativo.leer_componentes(_con_flujo(tmp_path, "CrearComponentes", entre="BREP.cccc.smb"))
     assert comps[0]["nombre"] is None
+
+
+def test_un_bloque_libre_se_empareja_por_caras_sin_contar_el_gemelo_sin_malla():
+    """P-11j (XOX): la malla de un perno de 3 mm de radio da 148,2 mm³ y su B-rep 152,9 (−3,1 %, fuera del 3 %). El
+    bloque queda libre y se empareja por la cantidad de caras: el registro sin malla que acompaña al cuerpo no cuenta
+    como otro cuerpo. Un segundo componente igual (par ambiguo) deja todo como estaba."""
+    caja = (np.array([-3.14, -25.0, -3.14]), np.array([3.14, 0.0, 3.14]))
+
+    def escena(n):
+        nodos = [{"primario": k} for k in range(n)]
+        cuerpos = [{"nodo": k, "caras": 29, "vol_mm3": 148.2, "lo": caja[0], "hi": caja[1]} for k in range(n)]
+        cuerpos += [{"nodo": k, "caras": 29, "vol_mm3": None, "lo": None, "hi": None} for k in range(n)]  # su par sin malla
+        return _EscenaFalsa(nodos, cuerpos, {k: [_traslacion(10.0 * (k + 1))] for k in range(n)})
+    perno = {"bloque": 0, "tipo": "solido", "caras": 29, "lo": caja[0], "hi": caja[1], "caja": lambda: caja,
+             "vol": lambda: 152.9}
+    matrices, info = f3d_escena.asignar(escena(1), [perno])
+    assert matrices[0][0][0, 3] == pytest.approx(10.0) and info["componentes_ubicados"] == 1
+    matrices, _ = f3d_escena.asignar(escena(2), [perno])
+    assert matrices == [None]
