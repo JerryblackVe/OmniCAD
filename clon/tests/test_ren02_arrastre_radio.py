@@ -96,7 +96,6 @@ def test_arco_concentrico_con_cota_de_diametro_en_un_boceto_ya_editado():
 
 
 def test_un_evento_hace_a_lo_sumo_dos_least_squares_con_diez_partes(monkeypatch):
-    from scipy import optimize
     b = Boceto()
     for i in range(10):
         lados = b.agregar_rectangulo((30 * i, 0), (30 * i + 20, 10))
@@ -106,8 +105,8 @@ def test_un_evento_hace_a_lo_sumo_dos_least_squares_con_diez_partes(monkeypatch)
     lz, _ = _lienzo(b)
     assert lz._modo_arrastre(k) == "radio"                # al apretar (una vez por arrastre, no por evento)
     cuenta = []
-    original = optimize.least_squares
-    monkeypatch.setattr(optimize, "least_squares", lambda *a, **kw: (cuenta.append(1), original(*a, **kw))[1])
+    original = solver._lm
+    monkeypatch.setattr(solver, "_lm", lambda *a: (cuenta.append(1), original(*a))[1])
     lz._mover_curva(k, "radio", (30 * 9 + 13.5, 5))
     assert 1 <= len(cuenta) <= 2 and lz.resultado.ok
 
@@ -190,14 +189,13 @@ def test_radio_acotado_nunca_llega_a_cero_y_al_soltar_queda_resuelto():
 
 
 def test_arco_en_una_parte_de_mas_de_40_puntos(monkeypatch):
-    from scipy import optimize
     b, lineas, arco = _cadena()
     lz, llamadas = _lienzo(b)
     assert len(b.puntos) > solver.UMBRAL_VENTANA
     _arrastrar_radio(lz, arco, [11, 12])
     cuenta = []
-    original = optimize.least_squares
-    monkeypatch.setattr(optimize, "least_squares", lambda *a, **kw: (cuenta.append(1), original(*a, **kw))[1])
+    original = solver._lm
+    monkeypatch.setattr(solver, "_lm", lambda *a: (cuenta.append(1), original(*a))[1])
     cx, cy = lz.b.coords(lz.b.curvas[arco].centro)
     lz._mover_curva(arco, "radio", (cx + 13, cy))         # un evento (sin `_modo_arrastre`, que es de al apretar)
     assert llamadas == [True] * 3 and 1 <= len(cuenta) <= 2

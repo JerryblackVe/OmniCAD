@@ -212,6 +212,7 @@ def test_jacobiano_del_desfase_de_spline_por_filas_da_lo_mismo(monkeypatch):
     import numpy as np
     from omnicad.restricciones import solver as S
     sis = _spline_larga_ya_modificada()
+    sis._cinta = None       # el coloreo es el del jacobiano de Python (con la cinta, Rust deriva por su cuenta)
     atados = [f for f in sis.terminos if hasattr(f, "propias")]
     assert atados
     J, colores = S._jacobiano(sis, sis.x0), len(sis._coloreo[1])

@@ -144,12 +144,66 @@ def splines():
     return b, v, b.curvas[s1].pts[2]
 
 
+def poligonos():
+    """Polígonos circunscritos (los que llevan la restricción `poligono`, `_poligono`) con su cota de lado."""
+    from omnicad.restricciones.boceto_crear import agregar_poligono
+    b, v = Boceto(), {}
+    for i in range(3):
+        ls, _ = agregar_poligono(b, (i * 100, 0), 40, 6 + i, 0.3 * i, circunscrito=True)
+        v[b.agregar_cota("distancia", [ls[0]], "30")] = 30
+    return b, v, b.curvas[ls[2]].p1
+
+
+def desfases():
+    """Rectángulo con un empalme y su desfase simétrico (Desfase de Fusion): distancias ligadas, extremos y cotas."""
+    b, v = Boceto(), {}
+    pts = [(0, 0), (80, 0), (80, 50), (0, 50)]
+    r = [b.agregar_linea(pts[i], pts[(i + 1) % 4]) for i in range(4)]
+    for i in range(4):
+        b.agregar_restriccion("coincidente", [b.curvas[r[i]].p2, b.curvas[r[(i + 1) % 4]].p1])
+    for i, t in enumerate(("horizontal", "vertical", "horizontal", "vertical")):
+        b.agregar_restriccion(t, [r[i]])
+    b.empalme(r[0], r[1], 8)
+    b.desfasar(r[0], 5.0, direccion="simetrico")
+    v.update({k: float(c.expresion) for k, c in b.cotas.items()})
+    return b, v, b.curvas[r[2]].p1
+
+
+def elipses():
+    """Punto sobre elipse, tangentes a una elipse (en un extremo, libre y a un arco de elipse) y elipses iguales."""
+    b, v = Boceto(), {}
+    e1 = b.agregar_elipse((0, 0), (40, 0), 20)
+    t = b.agregar_linea((60, 30), (20, 18))
+    b.agregar_restriccion("coincidente", [b.curvas[t].p2, e1])
+    b.agregar_restriccion("tangente", [t, e1])
+    b.agregar_restriccion("tangente", [b.agregar_linea((-60, -24), (60, -24)), e1])
+    b.agregar_restriccion("igual", [e1, b.agregar_elipse((120, 0), (150, 0), 15)])
+    e3 = b.agregar_elipse((0, -100), (30, -100), 12)
+    b.agregar_linea((-40, -110), (40, -90))
+    b.partir(e3, (0, -88))
+    arco = next(k for k, c in b.curvas.items() if c.tipo == "arco_elipse")
+    b.agregar_restriccion("tangente", [b.agregar_linea((-50, -80), (50, -80)), arco])
+    return b, v, b.curvas[t].p1
+
+
+def desfases_elipse():
+    """Desfase de una elipse: copia elipse (elegida cerca de un eje) y copia spline atada a la madre."""
+    b, v = Boceto(), {}
+    e = b.agregar_elipse((0, 0), (40, 0), 20)
+    b.desfasar(e, 4.0, elipse=True)
+    b.desfasar(b.agregar_elipse((0, -80), (40, -80), 20), 4.0)
+    v.update({k: float(c.expresion) for k, c in b.cotas.items()})
+    return b, v, b.curvas[e].mayor
+
+
 # Sin el módulo, la quíntica la arma Python (`interpolar_spline`) y no `spline_quintica_extremos`: las dos se apartan
 # ~1e-12 y, con grados de libertad sueltos, el solver termina en otra solución (0,19 mm, ya antes de la cinta). Con
 # splines, la vía de Python que se compara es la del módulo cargado sin la cinta.
 CON_MODULO = {"splines"}
+REF_DE_LINUX = {"splines", "poligonos", "desfases"}     # con libertades sueltas: en Windows dan otra solución
 ESCENARIOS = {"poligono24": poligono, "placa": lambda: placas(1), "placas6": lambda: placas(6),
-              "tangencias": tangencias, "splines": splines}
+              "tangencias": tangencias, "splines": splines, "poligonos": poligonos, "desfases": desfases,
+              "elipses": elipses, "desfases_elipse": desfases_elipse}
 
 
 def correr(nombre):
@@ -208,10 +262,10 @@ def _sin_cinta(_sistema):
 @pytest.mark.parametrize("con", [True, False], ids=["rust", "python"])
 @pytest.mark.parametrize("nombre", list(ESCENARIOS))
 def test_igual_que_la_referencia(nombre, con, monkeypatch):
-    if nombre in CON_MODULO and sys.platform != "linux":
-        # La referencia de splines se grabó en Linux; con libertades sueltas, otro SciPy/BLAS termina en otra solución
+    if nombre in REF_DE_LINUX and sys.platform != "linux":
+        # La referencia de splines, polígonos y desfases se grabó en Linux; con libertades sueltas, otro SciPy/BLAS termina en otra solución
         # (en Windows, igual antes y después de la cinta). La equivalencia Rust/Python la cubre el test de abajo.
-        pytest.skip("referencia de splines grabada en Linux")
+        pytest.skip("referencia grabada en Linux")
     _con_rust(con, monkeypatch, nombre)
     _comparar(correr(nombre), json.loads(REF.read_text(encoding="utf-8"))[nombre], nombre, TOL_REF)
 
@@ -222,6 +276,15 @@ def test_rust_igual_que_python(nombre, monkeypatch):
     python = correr(nombre)
     _con_rust(True, monkeypatch)
     _comparar(correr(nombre), python, nombre)
+
+
+@pytest.mark.parametrize("armar", [poligonos, desfases, elipses, desfases_elipse],
+                         ids=["poligonos", "desfases", "elipses", "desfases_elipse"])
+def test_poligono_y_desfase_en_la_cinta(armar, monkeypatch):
+    """El polígono regular, los desfases de rectas, arcos y elipses y las elipses ya no mandan su grupo a Python."""
+    _con_rust(True, monkeypatch)
+    b, v, _ = armar()
+    assert all(S._Sistema(b, v, g, fusionar=True)._cinta is not None for g in S._grupos(b) if g["p"])
 
 
 def test_usa_rust_y_cae_a_python(monkeypatch):
@@ -235,12 +298,13 @@ def test_usa_rust_y_cae_a_python(monkeypatch):
 
 
 def test_lo_que_rust_no_describe_va_por_python(monkeypatch):
-    """Una tangencia con una elipse no tiene descripción en Rust: su grupo entero sigue por Python."""
+    """Una tangencia entre un círculo y una elipse (contacto general) no tiene descripción en Rust: su grupo entero
+    sigue por Python."""
     _con_rust(True, monkeypatch)
     b, v = Boceto(), {}
-    ln = b.agregar_linea((0, 0), (50, 0))
+    ci = b.agregar_circulo((0, 0), 8)
     c = b.agregar_elipse((20, 12), (40, 12), 10, ejes=False)
-    b.agregar_restriccion("tangente", [ln, c])
+    b.agregar_restriccion("tangente", [ci, c])
     assert all(S._Sistema(b, v, g)._cinta is None for g in S._grupos(b) if g["p"])
     assert resolver(b, v).ok
 
@@ -276,6 +340,41 @@ def test_jacobiano_igual_al_de_python(armar, monkeypatch):
             sis._cinta = None
             lento = S._jacobiano(sis, x, h)
             assert np.abs(rapido - lento).max() <= 1e-6, h      # 1 ulp del residuo / h
+
+
+def _sobre_spline(grado):
+    """Tres puntos sobre una spline de ajuste, una cota de distancia a ella y una línea perpendicular (R5)."""
+    b, v = Boceto(), {}
+    s = b.agregar_spline([(0, 0), (20, 15), (40, 5), (60, 20), (80, 0), (100, 10)])
+    b.curvas[s].grado = grado
+    for x, y in ((10, 9), (50, 13), (90, 4)):
+        b.agregar_restriccion("coincidente", [b.agregar_punto(x, y), s])
+    v[b.agregar_cota("distancia", [b.agregar_punto(30, 30), s], "12")] = 12
+    b.agregar_restriccion("perpendicular", [b.agregar_linea((-30, 20), (-20, 40)), s])
+    return b, v, b.curvas[s].pts[2]
+
+
+@pytest.mark.parametrize("armar", [lambda: _sobre_spline(3), lambda: _sobre_spline(5)], ids=["cubica", "quintica"])
+def test_spline_en_la_cinta(armar, monkeypatch):
+    """Punto sobre spline, distancia y perpendicular a una spline entran en la cinta. Rust interpola la
+    spline por su cuenta (redondeo ~1e-11), así que se compara con tolerancia (Gerardo, 2026-12-04): el mismo
+    arrastre de un boceto ya resuelto da lo mismo con y sin cinta."""
+    salidas = []
+    for con in (True, False):
+        _con_rust(con, monkeypatch, "splines")
+        b, v, pid = armar()
+        monkeypatch.setattr(S._Sistema, "_compilar_cinta", _sin_cinta)
+        previo = resolver(b, v)
+        monkeypatch.undo()
+        _con_rust(con, monkeypatch, "splines")
+        assert all((S._Sistema(b, v, g, fusionar=True)._cinta is not None) == con for g in S._grupos(b) if g["p"])
+        x0, y0 = b.coords(pid)
+        for i in range(4):
+            b.puntos[pid].x, b.puntos[pid].y = x0 + 0.7 * (i + 1), y0 - 0.4 * (i + 1)
+            previo = resolver(b, v, arrastrado=pid, previo=previo)
+            assert previo.ok
+        salidas.append({k: (p.x, p.y) for k, p in b.puntos.items()})
+    assert max(math.dist(salidas[0][k], salidas[1][k]) for k in salidas[1]) < 1e-6
 
 
 if __name__ == "__main__":

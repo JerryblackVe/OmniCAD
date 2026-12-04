@@ -321,13 +321,18 @@ def test_coincidente_con_otro_punto_fijo_conserva_una_linea_oblicua(monkeypatch)
     b.agregar_restriccion("coincidente", [c, fijo])
     for i in range(3000):
         b.agregar_linea((i, 100), (i + 1, 101))
-    numerico, tamanos = scipy.optimize.least_squares, []
+    numerico, lm, tamanos = scipy.optimize.least_squares, scipy.optimize.leastsq, []
 
     def contar(fun, inicio, **opciones):
         tamanos.append(len(inicio))
         return numerico(fun, inicio, **opciones)
 
+    def contar_lm(fun, inicio, **opciones):     # «lm» va por `leastsq` (`solver._lm`)
+        tamanos.append(len(inicio))
+        return lm(fun, inicio, **opciones)
+
     monkeypatch.setattr(scipy.optimize, "least_squares", contar)
+    monkeypatch.setattr(scipy.optimize, "leastsq", contar_lm)
     assert resolver(b).ok
     assert b.coords(c) == pytest.approx((-120, 0), abs=1e-6)
     assert b.coords(a) == pytest.approx((-185, -50), abs=1e-6)

@@ -54,7 +54,7 @@ fn derivadas(polos: &[[f64; 2]], nudos: &[f64], grado: usize, t: f64) -> ([f64; 
 
 /// [C, C', C''] (hasta `derivadas`; el resto en 0) de una B-spline, racional con `pesos`: `evaluar_bspline` de
 /// `boceto_geometria.py` con las mismas cuentas en el mismo orden (da lo mismo bit a bit).
-fn evaluar(polos: &[[f64; 2]], nudos: &[f64], grado: usize, pesos: Option<&[f64]>, t: f64, derivadas: usize) -> [[f64; 2]; 3] {
+pub(crate) fn evaluar(polos: &[[f64; 2]], nudos: &[f64], grado: usize, pesos: Option<&[f64]>, t: f64, derivadas: usize) -> [[f64; 2]; 3] {
     let mut c: Vec<[f64; 3]> = match pesos {
         Some(w) => polos.iter().zip(w).map(|(q, &wi)| [q[0] * wi, q[1] * wi, wi]).collect(),
         None => polos.iter().map(|q| [q[0], q[1], 1.0]).collect(),
@@ -295,6 +295,16 @@ pub fn spline_extremos(
 
 /// `spline_extremos` sin Python (la usa también la cinta del solver): None si el sistema es singular.
 pub(crate) fn extremos(q: &[[f64; 2]], grado: usize) -> Option<[f64; 8]> {
+    let (polos, nudos, p) = interpolar(q, grado)?;
+    let (t0, t1) = (nudos[p], nudos[nudos.len() - p - 1]);
+    let (a1, a2) = derivadas(&polos, &nudos, p, t0);
+    let (b1, b2) = derivadas(&polos, &nudos, p, t1);
+    Some([a1[0], a1[1], a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]])
+}
+
+/// (polos, nudos, grado) de la spline de ajuste abierta y sin manijas por `q` (`interpolar_spline`); None si el sistema
+/// es singular. La usan `extremos` y la cinta del solver.
+pub(crate) fn interpolar(q: &[[f64; 2]], grado: usize) -> Option<(Vec<[f64; 2]>, Vec<f64>, usize)> {
     let m = q.len() - 1;
     let ub = parametros_cuerda(q);
     let (n, p) = (m, grado.min(m));
@@ -309,10 +319,7 @@ pub(crate) fn extremos(q: &[[f64; 2]], grado: usize) -> Option<[f64; 8]> {
         }
     }
     let polos = resolver(matriz, q.to_vec())?;
-    let (t0, t1) = (nudos[p], nudos[nudos.len() - p - 1]);
-    let (a1, a2) = derivadas(&polos, &nudos, p, t0);
-    let (b1, b2) = derivadas(&polos, &nudos, p, t1);
-    Some([a1[0], a1[1], a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]])
+    Some((polos, nudos, p))
 }
 
 /// Derivada d-ésima de N_{k-p..k,p}(t) (como `_base_derivada` de `boceto_geometria.py`).
@@ -395,6 +402,14 @@ pub fn spline_quintica_extremos(pts: PyReadonlyArray2<'_, f64>) -> PyResult<(f64
 
 /// `spline_quintica_extremos` sin Python (la usa también la cinta del solver): None si el sistema es singular.
 pub(crate) fn extremos_quintica(q: &[[f64; 2]]) -> Option<[f64; 8]> {
+    let (polos, nudos, p) = interpolar_quintica(q)?;
+    let (a1, a2) = derivadas(&polos, &nudos, p, 0.0);
+    let (b1, b2) = derivadas(&polos, &nudos, p, 1.0);
+    Some([a1[0], a1[1], a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]])
+}
+
+/// (polos, nudos, 5) de la quíntica de ajuste de Fusion por `q` (`_quintica_fusion`), resuelta densa; None si es singular.
+pub(crate) fn interpolar_quintica(q: &[[f64; 2]]) -> Option<(Vec<[f64; 2]>, Vec<f64>, usize)> {
     let (m, p) = (q.len() - 1, 5usize);
     // parámetros centrípetos regularizados (`parametros_cuerda(Q, 5)`)
     let mut cuerdas: Vec<f64> = (1..=m)
@@ -433,9 +448,7 @@ pub(crate) fn extremos_quintica(q: &[[f64; 2]]) -> Option<[f64; 8]> {
         }
         d[n + fila] = [punto[0] * escala, punto[1] * escala];
     }
-    let sol = resolver(k_mat, d)?;
-    let polos = &sol[..n];
-    let (a1, a2) = derivadas(polos, &nudos, p, 0.0);
-    let (b1, b2) = derivadas(polos, &nudos, p, 1.0);
-    Some([a1[0], a1[1], a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]])
+    let mut sol = resolver(k_mat, d)?;
+    sol.truncate(n);
+    Some((sol, nudos, p))
 }

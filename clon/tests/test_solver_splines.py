@@ -235,6 +235,8 @@ def test_rs_s1_un_sistema_grande_va_con_trf_y_da_lo_mismo_que_lm(monkeypatch):
     base, v = contorno_splines(60)
     metodos, original = [], so.least_squares
     monkeypatch.setattr(so, "least_squares", lambda *a, **k: (metodos.append(k.get("method")), original(*a, **k))[1])
+    lm = so.leastsq     # «lm» va por `leastsq` (`solver._lm`): el mismo MINPACK sin el envoltorio
+    monkeypatch.setattr(so, "leastsq", lambda *a, **k: (metodos.append("lm"), lm(*a, **k))[1])
     con_trf = base.copia()
     r_trf = S.resolver(con_trf, v)
     assert set(metodos) == {"trf"}

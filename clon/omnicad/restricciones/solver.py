@@ -51,8 +51,9 @@ TOPE_AUTO_RESTRINGIR = 500
 MAX_INTENTOS_EXTRA = 6       # alternativas repetidas que se descartan antes de rendirse (cada una cuesta un cálculo entero)
 TOPE_TERMINAR_AUTO = 250      # «Terminar con AutoConstrain» de Fusion no corre con más de 250 entidades
 # P-10b-f: códigos de los términos que Rust evalúa (`rust/src/solver.rs`, mismos números y mismas cuentas)
-_DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG, _TANG, _CURV, _TPERP, _TLA, _TLC, _CC \
-    = range(18)
+_DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG, _TANG, _CURV, _TPERP, _TLA, _TLC, _CC, \
+    _SPT, _SDIST, _SPERP, _POLV, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
+    _EDES, _ELD = range(32)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
 PASO_JACOBIANO_LM = 1e-5    # SOLVER-FUSION: paso del jacobiano de LM en un evento de arrastre (Fusion lo deriva exacto,
@@ -468,6 +469,8 @@ class _Sistema:
             elif isinstance(c, ArcoElipse):
                 T.append(lambda x, c=c: [self.sobre_elipse(x, self.P(x, c.inicio), c.id),
                                          self.sobre_elipse(x, self.P(x, c.fin), c.id)])
+                self._c(_ELI, self._op(c.inicio) + self._oelipse(c.id))
+                self._c(_ELI, self._op(c.fin) + self._oelipse(c.id))
         for r in self._restricciones:
             t = r.tipo
             e = r.entidades
@@ -489,6 +492,7 @@ class _Sistema:
                     self._c(_PCIRC, self._op(e[0]) + self._op(b.curvas[e[1]].centro) + rad, (bandera,))
                 elif tipos[1] in ELIPTICAS:
                     T.append(lambda x, a=e[0], c=e[1]: [self.sobre_elipse(x, self.P(x, a), c)])
+                    self._c(_ELI, self._op(e[0]) + self._oelipse(e[1]))
                 else:
                     self._contacto_punto(e[0], e[1])
             elif t in ("horizontal", "vertical"):
@@ -526,6 +530,9 @@ class _Sistema:
                 elif tipos[0] in ELIPTICAS:
                     T.append(lambda x, c1=e[0], c2=e[1]: [self.elipse(x, c1)[1] - self.elipse(x, c2)[1],
                                                           self.elipse(x, c1)[2] - self.elipse(x, c2)[2]])
+                    o1, o2 = self._oelipse(e[0]), self._oelipse(e[1])
+                    self._c(_DIST2, o1[2:4] + o1[:2] + o2[2:4] + o2[:2])
+                    self._c(_DIF, [o1[4], o2[4]], (1, 0))
                 else:
                     T.append(lambda x, c1=e[0], c2=e[1]: [self.R(x, c1) - self.R(x, c2)])
                     self._radios_iguales(e)
@@ -583,6 +590,8 @@ class _Sistema:
                 elif len(e) == 4:
                     s = _signo(self.separacion(self.x0, e[0], e[1]) * self.separacion(self.x0, e[2], e[3]))
                     T.append(lambda x, e=tuple(e), s=s: [s * self.separacion(x, e[2], e[3]) - self.separacion(x, e[0], e[1])])
+                    (ka, oa), (kb, ob) = self._osep(e[0], e[1]), self._osep(e[2], e[3])
+                    self._c(_SEP2, oa + ob, (s, *ka, *kb))
                 else:
                     def f(x, k=e[0], p=e[1], q=e[2]):
                         a, c = self.P(x, p), self.P(x, q)
@@ -593,6 +602,10 @@ class _Sistema:
                         u = _unitario((a[0] - o[0], a[1] - o[1]))
                         return [_cruz(u, (c[0] - o[0], c[1] - o[1]))]
                     T.append(f)
+                    if isinstance(self.b.curvas[e[0]], Linea):
+                        self._c(_DESL, self._ol(e[0]) + self._op(e[1]) + self._op(e[2]))
+                    else:
+                        self._c(_DESC, self._op(self.b.curvas[e[0]].centro) + self._op(e[1]) + self._op(e[2]))
             elif t == "patron":
                 if len(e) == 2:
                     centro_fijo = r.datos.get("centro")      # B-55: giro alrededor de un centro FIJO (coordenadas)
@@ -638,6 +651,8 @@ class _Sistema:
                 self.originales.add(e[0])
                 if (e[0], e[1]) in self._dvar:             # BOC-72: la restricción trae la distancia, la cota la fija
                     T.append(lambda x, j=self._dvar[e[0], e[1]], v=v: [x[j] - v])
+                    self._fijos_rs.append(0.0)
+                    self._c(_DIF, [self._dvar[e[0], e[1]], -len(self._fijos_rs)], (1.0, v))
                 elif tipos[0] in ("spline", *ELIPTICAS):
                     self._desfase_normal(e[0], e[1], v, c.datos.get("lado"))
                 else:
@@ -646,6 +661,8 @@ class _Sistema:
                     if v < 0:
                         c.datos["lado"] = lado
                     T.append(lambda x, o=e[0], d=e[1], v=v, s=lado: [s * self.separacion(x, o, d) - v])
+                    kl, ol = self._osep(e[0], e[1])
+                    self._c(_SEPV, ol, (lado, v, *kl))
             elif t == "angulo":
                 (a0, b0), (c0, d0) = self.L(x0, e[0]), self.L(x0, e[1])
                 # B-786: la escala se congela con la geometría inicial; si dependiera de x, el solver achicaba las
@@ -724,6 +741,7 @@ class _Sistema:
             w = (a[0] - q[0], a[1] - q[1])
             return [math.hypot(*w) - v, (w[0] * d[0] + w[1] * d[1]) / (math.hypot(*d) or 1e-12)]
         self.terminos.append(f)
+        self._c_spline(_SDIST, k, [j] + self._op(p), (v,))
 
     def _desfase_libre(self, madre, copia, lado, parametros=None):
         """Restricción de desfase de una curva libre (BOC-72): lo mismo que `_desfase_normal` pero con la distancia como
@@ -742,6 +760,7 @@ class _Sistema:
                 k = 1 + s * x[j] / (a1 or 1e-12)
                 return [(m2x - c2x) - k * (m1x - cx), (m2y - c2y) - k * (m1y - cy), b2 - b1 - s * x[j]]
             self.terminos.append(f)
+            self._c(_EDES, self._oelipse(madre) + self._oelipse(copia) + [j], (lado or 1.0,))
             return
         prim0 = self.prim(self.x0, madre)
         p0 = self.P(self.x0, self.b.curvas[copia].pts[0])
@@ -778,6 +797,7 @@ class _Sistema:
                 dist = distancia if jd is None else x[jd]
                 return [p[0] - q[0] + lado * dist * uy, p[1] - q[1] - lado * dist * ux]
             self.terminos.append(f)
+            self._c_desfase(madre, pid, j, 0.0, lado, distancia, jd)
         if atados:
             self._desfase_atados(madre, atados, distancia, jd)
 
@@ -811,6 +831,8 @@ class _Sistema:
         if ix is not None:      # P-185: cada fila lee su punto (más la madre y la distancia); ver `_patron`
             f.propias = [self.idx_p[p] for p in pids for _xy in range(2)]
         self.terminos.append(f)
+        for pid, tg, lado in atados:
+            self._c_desfase(madre, pid, None, tg, lado, distancia, jd)
 
     def _contacto_punto(self, pid, cid):
         """Punto sobre una curva libre (spline o cónica): un parámetro auxiliar t y P(t) = punto."""
@@ -825,6 +847,7 @@ class _Sistema:
             p = self.P(x, pid)
             return [q[0] - p[0], q[1] - p[1]]
         self.terminos.append(f)
+        self._c_spline(_SPT, cid, [j] + self._op(pid))
 
     def _extremo_sobre(self, c, l):
         """Extremo de la curva `c` que una restricción «coincidente» deja sobre la línea `l`, o None."""
@@ -919,6 +942,7 @@ class _Sistema:
                     u = _unitario((bb[0] - a[0], bb[1] - a[1]))
                     return [(u[0] * n[0] + u[1] * n[1]) * _ESCALA_TANGENTE]
                 T.append(f)
+                self._c(_ELN, self._ol(l) + self._op(sobre) + self._oelipse(c))
                 return
             if isinstance(self.b.curvas[c], Elipse):
                 # B-669 (gemelo de B-650): el contacto Q(u) = a + u·(b − a), con u acotado al tramo de la línea; Q sobre
@@ -942,6 +966,7 @@ class _Sistema:
                     n, d = self._normal_elipse(x, c, q), _unitario((bb[0] - a[0], bb[1] - a[1]))
                     return [self.sobre_elipse(x, q, c), (d[0] * n[0] + d[1] * n[1]) * _ESCALA_TANGENTE]
                 T.append(f)
+                self._c(_ELT, self._ol(l) + [j] + self._oelipse(c))
                 return
             s = _signo(self.dist_signada(x0, self.C(x0, c), l))   # arco de elipse: la elipse entera, como los arcos
 
@@ -953,6 +978,7 @@ class _Sistema:
                 nv = -n[0] * math.sin(ang) + n[1] * math.cos(ang)
                 return [s * self.dist_signada(x, self.C(x, c), l) - math.hypot(a * nu, bb * nv)]
             T.append(f)
+            self._c(_ELA, self._ol(l) + self._oelipse(c), (s,))
             return
         for c, o in ((e[0], e[1]), (e[1], e[0])):
             sobre = self._extremo_sobre(c, o)
@@ -1033,6 +1059,7 @@ class _Sistema:
             u = _unitario((bb[0] - a[0], bb[1] - a[1]))
             return [self.dist_signada(x, C, l), (u[0] * v[0] + u[1] * v[1]) * _ESCALA_TANGENTE]
         self.terminos.append(f)
+        self._c_spline(_SPERP, s, [j] + self._ol(l))
 
     def _poligono(self, vertices):
         """Polígono regular por vértices = centro + radio·(cos, sin)(giro + k·2π/m), con el centro, el radio y el giro
@@ -1055,6 +1082,8 @@ class _Sistema:
                 salida += [px - (x[jc] + x[jr] * math.cos(a)), py - (x[jd] + x[jr] * math.sin(a))]
             return salida
         self.terminos.append(f)
+        for k, v in enumerate(vertices):
+            self._c(_POLV, self._op(v) + [jc, jd, jr, jf], (k * paso,))
 
     def _pares_simetricos(self, e, tipos):
         """Pares de puntos que deben quedar espejados. En dos líneas se emparejan los extremos
@@ -1127,6 +1156,55 @@ class _Sistema:
         (b1, r1), (b2, r2) = self._orad(e[0]), self._orad(e[1])
         self._c(_RDIF, r1 + r2, (b1, b2))
 
+    def _c_desfase(self, madre, pid, j, t, lado, distancia, jd):
+        """Un punto pid de la copia desfasada de una elipse entera (`_ELD`), con su t incógnita j (`_desfase_normal`) o
+        guardado t (`_desfase_atados`). Otra madre deja el grupo en Python: con una spline, Rust la interpola con otro
+        redondeo (~1e-11) y las diferencias finitas lo agrandan hasta 1,4e-9 mm entre resolver en partes y todo junto
+        (`test_ren03_incremental`)."""
+        if not isinstance(self.b.curvas[madre], Elipse):
+            self._sin_cinta = True
+            return
+        resto = self._op(pid) + self._odist(distancia, jd)
+        self._c(_ELD, self._oelipse(madre) + ([j] if j is not None else []) + resto, (j is not None, t, lado))
+
+    def _odist(self, distancia, jd):
+        """Operando de la distancia de un desfase: su incógnita `jd` o la constante."""
+        if jd is not None:
+            return [jd]
+        self._fijos_rs.append(distancia)
+        return [-len(self._fijos_rs)]
+
+    def _oelipse(self, cid):
+        """Operandos de `elipse(x, cid)`: centro, mayor y radio menor (su incógnita o la constante guardada)."""
+        c = self.b.curvas[cid]
+        if cid not in self.idx_r:
+            self._fijos_rs.append(c.radio_menor)
+        return self._op(c.centro) + self._op(c.mayor) + [self.idx_r.get(cid, -len(self._fijos_rs))]
+
+    def _osep(self, o, d):
+        """(lado, operandos) de `separacion(x, o, d)` para la cinta: recta (0) o radios (1, con las banderas de `R`)."""
+        if isinstance(self.b.curvas[o], Linea):
+            return (0.0, 0.0, 0.0), self._op(self.b.curvas[d].p1) + self._ol(o)
+        (bd, rd), (bo, ro) = self._orad(d), self._orad(o)
+        return (1.0, bd, bo), rd + ro
+
+    def _ospline(self, cid):
+        """[tipo, operandos de sus puntos] de una spline que la cinta interpola igual que Python (de ajuste, abierta, sin
+        manijas, cúbica o quíntica de hasta `PUNTOS_QUINTICA_RUST` puntos: `spline.rs`); si no, None y la cinta queda
+        afuera."""
+        c = self.b.curvas[cid]
+        if (isinstance(c, Spline) and CACHE_SPLINES and c.modo == "ajuste" and not c.cerrada and not c.manijas
+                and (c.grado == 3 or c.grado == 5 and len(c.pts) <= PUNTOS_QUINTICA_RUST)):
+            return [2.0 if c.grado == 3 else 3.0, [o for q in c.pts for o in self._op(q)]]
+        self._sin_cinta = True
+        return None
+
+    def _c_spline(self, tipo, cid, resto, k=()):
+        """`_SPT`, `_SDIST` o `_SPERP` de la spline cid: sus puntos, después `resto` (t y el punto o la línea)."""
+        lado = self._ospline(cid)
+        if lado is not None:
+            self._c(tipo, lado[1] + resto, (lado[0], len(lado[1]), *k))
+
     def _c_extremos(self, tipo, a, pa, c, pc):
         """`_TANG` o `_CURV` entre el extremo pa de la curva a y el pc de c: líneas, arcos y las splines que `extremo`
         resuelve en Rust (`_extremo_spline`: de ajuste, abiertas y sin manijas, cúbicas o quínticas de hasta
@@ -1138,11 +1216,9 @@ class _Sistema:
                 lado, ini = [0.0, self._ol(cid)], pid == curva.p1
             elif isinstance(curva, Arco):
                 lado, ini = [1.0, self._op(curva.centro) + self._op(curva.inicio) + self._op(curva.fin)], pid == curva.inicio
-            elif (isinstance(curva, Spline) and CACHE_SPLINES and curva.modo == "ajuste" and not curva.cerrada
-                  and not curva.manijas and (curva.grado == 3 or curva.grado == 5 and len(curva.pts) <= PUNTOS_QUINTICA_RUST)):
-                lado, ini = [2.0 if curva.grado == 3 else 3.0, [o for q in curva.pts for o in self._op(q)]], pid == curva.pts[0]
+            elif (lado := self._ospline(cid)) is not None:
+                ini = pid == curva.pts[0]
             else:
-                self._sin_cinta = True
                 return
             ops += lado[1]
             k += [lado[0], float(ini), float(len(lado[1]))]
@@ -1189,6 +1265,15 @@ class _Sistema:
                 c.radio = float(abs(x[i]))
             else:
                 c.radio_menor = float(abs(x[i]))
+
+
+def _lm(fun, x, jac, tol, tope):
+    """Levenberg-Marquardt de MINPACK con los mismos números que `least_squares(method="lm")` (mismo `lmder`, sin
+    escala, factor 100), sin el envoltorio que compara y copia cada `x`: devuelve x, nfev, status (0 = se agotó) y cost."""
+    from types import SimpleNamespace
+    from scipy.optimize import leastsq
+    x, _, info, _, ier = leastsq(fun, x, Dfun=jac, full_output=True, xtol=tol, ftol=tol, gtol=tol, maxfev=tope)
+    return SimpleNamespace(x=x, nfev=info["nfev"], status=0 if ier == 5 else 1, cost=0.5 * float(info["fvec"] @ info["fvec"]))
 
 
 def _jacobiano(sis, x, h=1e-7):
@@ -1911,9 +1996,14 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
 
     def corrida(x_inicio, ancla, w, tol=1e-14, meseta=False):
         reg = _QuietasCopias(sis, ancla)
-        fun = lambda x: np.concatenate([sis.residuos(x), w * (x - ancla), reg.residuos(x)])  # noqa: E731
         paso = 1e-7 if con_rango else PASO_JACOBIANO_LM
-        jac = lambda x: np.vstack([_jacobiano(sis, x, paso), np.diag(w)] + ([_jacobiano(reg, x)] if sis.deriva else []))  # noqa: E731
+        dw = np.diag(w)
+        if sis.deriva:
+            fun = lambda x: np.concatenate([sis.residuos(x), w * (x - ancla), reg.residuos(x)])  # noqa: E731
+            jac = lambda x: np.vstack([_jacobiano(sis, x, paso), dw, _jacobiano(reg, x)])  # noqa: E731
+        else:
+            fun = lambda x: np.concatenate([sis.residuos(x), w * (x - ancla)])  # noqa: E731
+            jac = lambda x: np.vstack([_jacobiano(sis, x, paso), dw])  # noqa: E731
         from scipy.optimize import least_squares   # perezoso: importarlo cuesta ~0,8 s al arrancar la CLI y el MCP
         # Levenberg-Marquardt (MINPACK, QR): "trf" hacía una SVD por iteración y con los hilos de OpenBLAS cada
         # una costaba ~2,4 ms en matrices de 100×100; con "lm" el arrastre del polígono de 24 lados baja a ~15 ms.
@@ -1932,9 +2022,8 @@ def _resolver_grupo(sis, arrastrado, con_rango=True, menor_cambio=False, referen
                 from scipy.sparse import csr_matrix
                 r = least_squares(fun, x, jac=lambda x: csr_matrix(jac(x)), method="trf", tr_solver="lsmr",
                                   xtol=tol, ftol=tol, gtol=tol, max_nfev=min(TROZO_EVALUACIONES, tope - hechas))
-            else:
-                r = least_squares(fun, x, jac=jac, method="lm", xtol=tol, ftol=tol, gtol=tol,
-                                  max_nfev=min(TROZO_EVALUACIONES, tope - hechas))
+            else:   # el mismo MINPACK que least_squares(method="lm"), sin su envoltorio (~2 ms por arrastre del octógono)
+                r = _lm(fun, x, jac, tol, min(TROZO_EVALUACIONES, tope - hechas))
             x, hechas = r.x, hechas + r.nfev
             if r.status != 0 or hechas >= tope or float(np.max(np.abs(sis.residuos(x)), initial=0.0)) < cumple:
                 return x

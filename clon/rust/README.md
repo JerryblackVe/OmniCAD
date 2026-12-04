@@ -27,7 +27,11 @@ devuelve arrays. Sin módulo compilado se usa la referencia Python. `OMNICAD_SIN
   `restricciones/solver.py` describe cada término al armarlo (`_Sistema._c`); si todos están descritos (líneas, puntos,
   círculos, arcos, cotas, patrones), los residuos y el jacobiano salen de Rust con las mismas cuentas y las mismas
   diferencias finitas (`math.hypot` copiado bit a bit); también tangencias (línea–arco, línea–círculo, círculo–círculo)
-  y tangencia o curvatura con splines de ajuste abiertas (`TANG`, `CURV`, `extremo`); lo demás (elipses, desfases), Python.
+  y tangencia o curvatura con splines de ajuste abiertas (`TANG`, `CURV`, `extremo`); punto sobre spline, distancia y
+  perpendicular a spline (`SPT`, `SDIST`, `SPERP`: Rust interpola la spline, iguales a Python con tolerancia 1e-6 mm,
+  no bit a bit); polígono circunscrito (`POLV`) y desfases de rectas y arcos (`SEPV`, `SEP2`, `DESL`, `DESC`); elipses (`ELI`, `ELN`,
+  `ELT`, `ELA`) y desfases de elipses (`ELD`, `EDES`); lo demás (splines cerradas o con manijas, desfases con madre
+  spline, tangencias de contacto general con elipses o splines), Python.
   Arrastrar el polígono de 24: 8,3 → 2,5 ms por evento. Paridad 1e-9 contra la referencia grabada: `tests/test_p10bf_solver_rust.py`.
 - **Splines del boceto** (`src/spline.rs`, R5): `bspline_evaluar` (detrás de `evaluar_bspline`: C, C' y C''), `bspline_puntos` y
   `bspline_mas_cercano` (de Boor racional, sección áurea; detrás de `boceto_geometria._con_rust`), igual bit a bit:
