@@ -95,7 +95,61 @@ def placas(n):
     return b, v, b.curvas[inc].p2
 
 
-ESCENARIOS = {"poligono24": poligono, "placa": lambda: placas(1), "placas6": lambda: placas(6)}
+def tangencias():
+    """Un rectángulo con empalmes (G1 en extremos comunes) y cada forma de tangencia de líneas, arcos y círculos."""
+    b, v = Boceto(), {}
+    r = b.agregar_rectangulo((0, 0), (100, 60))
+    for i in range(4):
+        b.empalme(r[i], r[(i + 1) % 4], 8)
+    v[b.agregar_cota("distancia", [r[0]], "90")] = 90
+    c1, c2 = b.agregar_circulo((30, 80), 10), b.agregar_circulo((52, 80), 12)
+    b.agregar_restriccion("tangente", [c1, c2])                       # exterior
+    c3 = b.agregar_circulo((50, 82), 4)
+    b.agregar_restriccion("tangente", [c2, c3])                       # interior
+    ln = b.agregar_linea((0, 100), (100, 100))
+    b.agregar_restriccion("tangente", [ln, c2])                       # contacto sobre el tramo (B-650)
+    a = b.agregar_arco_centro((150, 30), (170, 30), (150, 50))
+    la = b.agregar_linea((120, 55), (190, 55))
+    b.agregar_restriccion("tangente", [la, a])                        # arco contra la recta
+    a2 = b.agregar_arco_centro((171, -21), (170, -40), (190, -20))
+    lb = b.agregar_linea((140, -40), (200, -40))
+    b.agregar_restriccion("coincidente", [b.curvas[a2].inicio, lb])
+    b.agregar_restriccion("tangente", [lb, a2])                       # extremo del arco sobre la línea (B-255)
+    c4 = b.agregar_circulo((250, 0), 15)
+    lc = b.agregar_linea((265, 0), (270, 30))
+    b.agregar_restriccion("coincidente", [b.curvas[lc].p1, c4])
+    b.agregar_restriccion("tangente", [lc, c4])                       # extremo de la línea sobre el círculo (B-561)
+    return b, v, b.curvas[r[1]].p2
+
+
+def splines():
+    """Línea → spline de ajuste (Tangente) → arco (Curvatura, G2) y una segunda spline tangente a la primera."""
+    b, v = Boceto(), {}
+    ln = b.agregar_linea((-40, 0), (0, 0))
+    v[b.agregar_cota("distancia", [ln], "40")] = 40
+    b.agregar_restriccion("horizontal", [ln])
+    b.agregar_restriccion("fijo", [b.curvas[ln].p1])
+    s1 = b.agregar_spline([(0, 1), (20, 8), (40, 5), (60, 15)])
+    b.agregar_restriccion("coincidente", [b.curvas[ln].p2, b.curvas[s1].pts[0]])
+    b.agregar_restriccion("tangente", [ln, s1])
+    a = b.agregar_arco_centro((60, 40), (61, 15), (85, 40))
+    b.agregar_restriccion("coincidente", [b.curvas[s1].pts[-1], b.curvas[a].inicio])
+    b.agregar_restriccion("curvatura", [s1, a])
+    s2 = b.agregar_spline([(86, 41), (100, 60), (120, 55)])
+    b.agregar_restriccion("coincidente", [b.curvas[a].fin, b.curvas[s2].pts[0]])
+    b.agregar_restriccion("tangente", [a, s2])
+    s3 = b.agregar_spline([(121, 56), (140, 40), (160, 45)])
+    b.agregar_restriccion("coincidente", [b.curvas[s2].pts[-1], b.curvas[s3].pts[0]])
+    b.agregar_restriccion("tangente", [s2, s3])
+    return b, v, b.curvas[s1].pts[2]
+
+
+# Sin el módulo, la quíntica la arma Python (`interpolar_spline`) y no `spline_quintica_extremos`: las dos se apartan
+# ~1e-12 y, con grados de libertad sueltos, el solver termina en otra solución (0,19 mm, ya antes de la cinta). Con
+# splines, la vía de Python que se compara es la del módulo cargado sin la cinta.
+CON_MODULO = {"splines"}
+ESCENARIOS = {"poligono24": poligono, "placa": lambda: placas(1), "placas6": lambda: placas(6),
+              "tangencias": tangencias, "splines": splines}
 
 
 def correr(nombre):
@@ -136,25 +190,35 @@ def _comparar(a, ref, donde="", tol=TOL):
         assert a == ref, donde
 
 
-def _con_rust(con, monkeypatch):
-    if con:
+def _con_rust(con, monkeypatch, nombre=None):
+    if con or nombre in CON_MODULO:
         monkeypatch.delenv("OMNICAD_SIN_RUST", raising=False)
         if not hasattr(nativo.disponible(), "CintaBoceto"):
             pytest.skip("omnicad._rs sin CintaBoceto (módulo sin compilar o viejo)")
+        if not con:
+            monkeypatch.setattr(S._Sistema, "_compilar_cinta", _sin_cinta)
     else:
         monkeypatch.setenv("OMNICAD_SIN_RUST", "1")
+
+
+def _sin_cinta(_sistema):
+    return None
 
 
 @pytest.mark.parametrize("con", [True, False], ids=["rust", "python"])
 @pytest.mark.parametrize("nombre", list(ESCENARIOS))
 def test_igual_que_la_referencia(nombre, con, monkeypatch):
-    _con_rust(con, monkeypatch)
+    if nombre in CON_MODULO and sys.platform != "linux":
+        # La referencia de splines se grabó en Linux; con libertades sueltas, otro SciPy/BLAS termina en otra solución
+        # (en Windows, igual antes y después de la cinta). La equivalencia Rust/Python la cubre el test de abajo.
+        pytest.skip("referencia de splines grabada en Linux")
+    _con_rust(con, monkeypatch, nombre)
     _comparar(correr(nombre), json.loads(REF.read_text(encoding="utf-8"))[nombre], nombre, TOL_REF)
 
 
 @pytest.mark.parametrize("nombre", list(ESCENARIOS))
 def test_rust_igual_que_python(nombre, monkeypatch):
-    _con_rust(False, monkeypatch)
+    _con_rust(False, monkeypatch, nombre)
     python = correr(nombre)
     _con_rust(True, monkeypatch)
     _comparar(correr(nombre), python, nombre)
@@ -171,13 +235,13 @@ def test_usa_rust_y_cae_a_python(monkeypatch):
 
 
 def test_lo_que_rust_no_describe_va_por_python(monkeypatch):
-    """Una tangencia (o una spline) no tiene descripción en Rust: el sistema entero sigue por Python."""
+    """Una tangencia con una elipse no tiene descripción en Rust: su grupo entero sigue por Python."""
     _con_rust(True, monkeypatch)
     b, v = Boceto(), {}
     ln = b.agregar_linea((0, 0), (50, 0))
-    c = b.agregar_circulo((20, 12), 10)
+    c = b.agregar_elipse((20, 12), (40, 12), 10, ejes=False)
     b.agregar_restriccion("tangente", [ln, c])
-    assert S._Sistema(b, v, S._grupos(b)[0])._cinta is None
+    assert all(S._Sistema(b, v, g)._cinta is None for g in S._grupos(b) if g["p"])
     assert resolver(b, v).ok
 
 
@@ -191,27 +255,33 @@ def test_distancia_igual_bit_a_bit_que_math_dist(monkeypatch):
     assert cinta.residuos(pts.ravel().copy()).tolist() == [math.dist(p, (0.0, 0.0)) for p in pts.tolist()]
 
 
-def test_jacobiano_igual_al_de_python(monkeypatch):
-    """Mismo jacobiano (diferencias finitas, mismos pasos) en un cuerpo ya modificado por un arrastre anterior."""
+@pytest.mark.parametrize("armar", [lambda: placas(2), tangencias, splines], ids=["placas2", "tangencias", "splines"])
+def test_jacobiano_igual_al_de_python(armar, monkeypatch):
+    """Mismos residuos y mismo jacobiano (diferencias finitas, mismos pasos) en cada grupo, sobre un cuerpo ya
+    modificado por un arrastre anterior."""
     _con_rust(True, monkeypatch)
-    b, v, pid = placas(2)
+    b, v, pid = armar()
     previo = resolver(b, v)
     b.puntos[pid].x += 3.0
     resolver(b, v, arrastrado=pid, previo=previo)
-    g = next(g for g in S._grupos(b) if pid in g["p"])
-    sis = S._Sistema(b, v, g, fusionar=True)
-    assert sis._cinta is not None
-    x = sis.x0 + 0.01 * np.sin(np.arange(len(sis.x0)))
-    np.testing.assert_allclose(sis.residuos(x), np.concatenate([f(x) for f in sis.terminos]), rtol=0, atol=1e-12)
-    cinta = sis._cinta
-    for h in (1e-7, S.PASO_JACOBIANO_LM):
-        sis._cinta = cinta
-        rapido = S._jacobiano(sis, x, h)
-        sis._cinta = None
-        lento = S._jacobiano(sis, x, h)
-        assert np.abs(rapido - lento).max() <= 1e-6, h      # 1 ulp del residuo / h
+    for g in S._grupos(b):
+        sis = S._Sistema(b, v, g, fusionar=True)
+        assert sis._cinta is not None
+        x = sis.x0 + 0.01 * np.sin(np.arange(len(sis.x0)))
+        np.testing.assert_allclose(sis.residuos(x), np.concatenate([f(x) for f in sis.terminos]), rtol=0, atol=1e-12)
+        cinta = sis._cinta
+        for h in (1e-7, S.PASO_JACOBIANO_LM):
+            sis._cinta = cinta
+            rapido = S._jacobiano(sis, x, h)
+            sis._cinta = None
+            lento = S._jacobiano(sis, x, h)
+            assert np.abs(rapido - lento).max() <= 1e-6, h      # 1 ulp del residuo / h
 
 
 if __name__ == "__main__":
-    REF.write_text(json.dumps({k: correr(k) for k in ESCENARIOS}, separators=(",", ":")), encoding="utf-8")
+    ref = {k: correr(k) for k in ESCENARIOS if k not in CON_MODULO}
+    S._Sistema._compilar_cinta = _sin_cinta
+    os.environ.pop("OMNICAD_SIN_RUST", None)
+    ref.update({k: correr(k) for k in CON_MODULO})
+    REF.write_text(json.dumps({k: ref[k] for k in ESCENARIOS}, separators=(",", ":")), encoding="utf-8")
     print("grabado", REF, "OMNICAD_SIN_RUST =", os.environ.get("OMNICAD_SIN_RUST"))

@@ -26,8 +26,14 @@ devuelve arrays. Sin módulo compilado se usa la referencia Python. `OMNICAD_SIN
 - **Términos del solver de bocetos** (`src/solver.rs`, P-10b-f, R4): clase `CintaBoceto` con `residuos(x)` y `jacobiano(x, h)`.
   `restricciones/solver.py` describe cada término al armarlo (`_Sistema._c`); si todos están descritos (líneas, puntos,
   círculos, arcos, cotas, patrones), los residuos y el jacobiano salen de Rust con las mismas cuentas y las mismas
-  diferencias finitas (`math.hypot` copiado bit a bit); si no (tangencias, splines, elipses, desfases), rige Python.
+  diferencias finitas (`math.hypot` copiado bit a bit); también tangencias (línea–arco, línea–círculo, círculo–círculo)
+  y tangencia o curvatura con splines de ajuste abiertas (`TANG`, `CURV`, `extremo`); lo demás (elipses, desfases), Python.
   Arrastrar el polígono de 24: 8,3 → 2,5 ms por evento. Paridad 1e-9 contra la referencia grabada: `tests/test_p10bf_solver_rust.py`.
+- **Splines del boceto** (`src/spline.rs`, R5): `bspline_evaluar` (detrás de `evaluar_bspline`: C, C' y C''), `bspline_puntos` y
+  `bspline_mas_cercano` (de Boor racional, sección áurea; detrás de `boceto_geometria._con_rust`), igual bit a bit:
+  `tests/test_r5_spline_rust.py`.
+- **Curva bajo el cursor** (`src/golpe.rs`, R9): `segmentos_cercanos(s, x, y, radio)` filtra y ordena los segmentos en px
+  para `_curva_cercana`, con respaldo numpy: `tests/test_r9_hover_rust.py`.
 - **BVH de triángulos** (`src/bvh.rs`, RS-R3): clase `Bvh(triángulos)` y `primer_choque(orígenes, direcciones, eps, det_abs,
   det_rel)`: el primer triángulo que corta cada rayo, en lote y sin el GIL. Lo usan `nucleo/revision.py` (`primer_choque`,
   `espesores`) y `ui/visor3d.py` / `ui/render.py` (picking), que guardan un BVH por cuerpo; respaldo numpy. Banco antes/después:

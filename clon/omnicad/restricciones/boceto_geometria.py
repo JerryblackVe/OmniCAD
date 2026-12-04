@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 
+from .. import nativo
 from .boceto_entidades import _DOS_PI, ErrorBoceto
 
 
@@ -51,7 +52,14 @@ def _ctrl_derivada(ctrl, nudos, p):
 
 
 def evaluar_bspline(polos, nudos, grado, pesos, t, derivadas=0):
-    """[C, C', C''][:derivadas+1] de una B-spline (racional si hay pesos) en t."""
+    """[C, C', C''][:derivadas+1] de una B-spline (racional si hay pesos) en t. R5: con el módulo Rust
+    (`bspline_evaluar`, mismas cuentas, igual bit a bit); si no está o rechaza la spline, el Python de abajo."""
+    rs = nativo.disponible()
+    if rs is not None and derivadas <= 2:
+        try:
+            return rs.bspline_evaluar(polos, nudos, grado, pesos, t, derivadas)
+        except (TypeError, ValueError, AttributeError):
+            pass
     w = pesos if pesos and len(pesos) == len(polos) else [1.0] * len(polos)   # B-605: pesos de más (archivo externo) se ignoran
     ctrl = [(x * wi, y * wi, wi) for (x, y), wi in zip(polos, w, strict=True)]
     hs, k, q = [], list(nudos), grado
@@ -491,7 +499,26 @@ def puntos_primitiva(prim, pasos=64):
         return [tuple(prim[2]), tuple(prim[3])]
     t0, t1, _ = dominio(prim)
     n = _cantidad_muestras(prim, pasos)
-    return [evaluar_primitiva(prim, t0 + (t1 - t0) * i / n)[0] for i in range(n + 1)]
+    ts = [t0 + (t1 - t0) * i / n for i in range(n + 1)]
+    return _puntos_spline(prim, ts) or [evaluar_primitiva(prim, t)[0] for t in ts]
+
+
+def _con_rust(prim, nombre, *args):
+    """R5: la función `nombre` del módulo Rust para una spline (mismas cuentas que `evaluar_bspline`), o None si no
+    hay módulo, no es spline o falla: entonces sigue el camino de Python."""
+    rs = nativo.disponible()
+    if rs is None or prim[0] != "spline":
+        return None
+    try:
+        return getattr(rs, nombre)(np.asarray(prim[2], dtype=float).reshape(-1, 2), [float(u) for u in prim[3]],
+                                   int(prim[4]), None if prim[5] is None else [float(w) for w in prim[5]], *args)
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def _puntos_spline(prim, ts):
+    a = _con_rust(prim, "bspline_puntos", ts)
+    return None if a is None else [(x, y) for x, y in a.tolist()]
 
 
 def firma_primitiva(prim):
@@ -509,7 +536,7 @@ def _muestras(prim, pasos=96):
     t0, t1, _ = dominio(prim)
     n = _cantidad_muestras(prim, pasos)
     ts = [t0 + (t1 - t0) * i / n for i in range(n + 1)]
-    return ts, [evaluar_primitiva(prim, t)[0] for t in ts]
+    return ts, _puntos_spline(prim, ts) or [evaluar_primitiva(prim, t)[0] for t in ts]
 
 
 def mas_cercano(prim, q):
@@ -535,6 +562,9 @@ def mas_cercano(prim, q):
         p = evaluar_primitiva(prim, t)[0]
         return t, math.dist(p, q), p
     ts, pts = _muestras(prim, 128)
+    r = _con_rust(prim, "bspline_mas_cercano", ts, float(q[0]), float(q[1]))
+    if r is not None:      # las splines no son periódicas (`dominio`)
+        return r[0], r[1], (r[2], r[3])
     i = min(range(len(pts)), key=lambda k: (pts[k][0] - q[0]) ** 2 + (pts[k][1] - q[1]) ** 2)
     lo, hi = ts[max(0, i - 1)], ts[min(len(ts) - 1, i + 1)]
     t0, t1, periodica = dominio(prim)

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · P-10b-f rondas 3 y 4.** Tangencias, splines, hover y de Boor en Rust (`.pyd` recompilado en Windows). RS-R9 y RS-R5 cerrados; RS-R4 Parcial. `test_r5_spline_rust`, `test_r9_hover_rust`; referencia de splines solo en Linux.
 - **2026-12-03 · B-973 cerrado.** Desfase del agujero Ø5,1 (paleta lucia): fallaba a los 13 s → ±0,05 válidos en 0,33 s en Windows (`_cilindro_directo`); «-» al teclear sin error. `test_b973_*`. Nueva P-253.
 - **2026-12-03 · B-969 cerrado.** Vaciado: `_en_el_origen` repite el desfase centrado si en su lugar falla (perno con ranura, x=0-540). `test_b969_*` y los tests del importador OK en Windows. Nuevas B-981 a B-983.
 - **2026-12-03 · B-966 cerrado.** Cortar con holgura desfasa en el origen. `test_b966_holgura_lejos_del_origen.py` (3 OK en Windows) y el perno de E11 en x=480: 0,075/0,15/0,2/1 mm cortan en 0,23 s. Gemelo en Vaciado: B-969.

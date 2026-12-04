@@ -1,7 +1,7 @@
 //! Geometría de B-splines del boceto (B-111, R5 chica): tangente y curvatura en los extremos de una spline de ajuste.
 //! Misma cuenta, en el mismo orden, que `restricciones/boceto.py` (`interpolar_spline`, `_de_boor`, `evaluar_bspline`):
 //! el solver la pide miles de veces por jacobiano y en Python cada una cuesta ~100 µs.
-use numpy::PyReadonlyArray2;
+use numpy::{PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -48,16 +48,26 @@ fn ctrl_derivada(ctrl: &[[f64; 3]], nudos: &[f64], p: usize) -> (Vec<[f64; 3]>, 
 
 /// (C', C'') de una B-spline no racional en t (los pesos valen 1, como en el camino de Python).
 fn derivadas(polos: &[[f64; 2]], nudos: &[f64], grado: usize, t: f64) -> ([f64; 2], [f64; 2]) {
-    let mut c: Vec<[f64; 3]> = polos.iter().map(|q| [q[0], q[1], 1.0]).collect();
+    let [_, c1, c2] = evaluar(polos, nudos, grado, None, t, 2);
+    (c1, c2)
+}
+
+/// [C, C', C''] (hasta `derivadas`; el resto en 0) de una B-spline, racional con `pesos`: `evaluar_bspline` de
+/// `boceto_geometria.py` con las mismas cuentas en el mismo orden (da lo mismo bit a bit).
+fn evaluar(polos: &[[f64; 2]], nudos: &[f64], grado: usize, pesos: Option<&[f64]>, t: f64, derivadas: usize) -> [[f64; 2]; 3] {
+    let mut c: Vec<[f64; 3]> = match pesos {
+        Some(w) => polos.iter().zip(w).map(|(q, &wi)| [q[0] * wi, q[1] * wi, wi]).collect(),
+        None => polos.iter().map(|q| [q[0], q[1], 1.0]).collect(),
+    };
     let (mut k, mut q) = (nudos.to_vec(), grado as isize);
     let mut hs: Vec<[f64; 3]> = Vec::with_capacity(3);
-    for orden in 0..3 {
+    for orden in 0..=derivadas {
         hs.push(if q >= 0 && !c.is_empty() {
             de_boor(&c, &k, q as usize, t)
         } else {
             [0.0; 3]
         });
-        if orden < 2 {
+        if orden < derivadas {
             if q <= 0 || c.len() < 2 {
                 c.clear();
                 q = -1;
@@ -69,6 +79,7 @@ fn derivadas(polos: &[[f64; 2]], nudos: &[f64], grado: usize, t: f64) -> ([f64; 
             }
         }
     }
+    hs.resize(3, [0.0; 3]);
     let (a, a1, a2) = (hs[0], hs[1], hs[2]);
     let ws = if a[2] != 0.0 { a[2] } else { 1e-300 };
     let c0 = [a[0] / ws, a[1] / ws];
@@ -77,7 +88,112 @@ fn derivadas(polos: &[[f64; 2]], nudos: &[f64], grado: usize, t: f64) -> ([f64; 
         (a2[0] - 2.0 * a1[2] * c1[0] - a2[2] * c0[0]) / ws,
         (a2[1] - 2.0 * a1[2] * c1[1] - a2[2] * c0[1]) / ws,
     ];
-    (c1, c2)
+    [c0, c1, c2]
+}
+
+/// Los polos (n × 2) y los pesos válidos de una spline de Python (`None` si no hay o no cuadran, como B-605).
+fn leer_spline(polos: &PyReadonlyArray2<'_, f64>, nudos: &[f64], grado: usize) -> PyResult<Vec<[f64; 2]>> {
+    let a = polos.as_array();
+    if a.ncols() != 2 || a.nrows() <= grado || grado < 1 || nudos.len() != a.nrows() + grado + 1 {
+        return Err(PyValueError::new_err("Spline mal formada (polos n×2 con n > grado, n + grado + 1 nudos)."));
+    }
+    Ok((0..a.nrows()).map(|i| [a[[i, 0]], a[[i, 1]]]).collect())
+}
+
+fn pesos_validos(pesos: &Option<Vec<f64>>, n: usize) -> Option<&[f64]> {
+    pesos.as_deref().filter(|w| !w.is_empty() && w.len() == n)
+}
+
+/// R5: `evaluar_bspline(polos, nudos, grado, pesos, t, derivadas)` de Python: [C, C', C''][..=derivadas], igual bit a bit.
+/// Rechaza (ValueError) lo que Python evalúa con índices negativos (n ≤ grado) o derivadas > 2: ahí sigue Python.
+#[pyfunction]
+#[pyo3(signature = (polos, nudos, grado, pesos, t, derivadas = 0))]
+pub fn bspline_evaluar(
+    polos: Vec<(f64, f64)>,
+    nudos: Vec<f64>,
+    grado: usize,
+    pesos: Option<Vec<f64>>,
+    t: f64,
+    derivadas: usize,
+) -> PyResult<Vec<(f64, f64)>> {
+    let n = polos.len();
+    if n <= grado || grado < 1 || nudos.len() != n + grado + 1 || derivadas > 2 {
+        return Err(PyValueError::new_err("Spline mal formada para Rust."));
+    }
+    let q: Vec<[f64; 2]> = polos.iter().map(|&(x, y)| [x, y]).collect();
+    let r = evaluar(&q, &nudos, grado, pesos_validos(&pesos, n), t, derivadas);
+    Ok(r[..=derivadas].iter().map(|p| (p[0], p[1])).collect())
+}
+
+/// R5: C(t) de una spline en cada t de `ts` (m × 2), como `evaluar_primitiva(prim, t)[0]` uno por uno.
+#[pyfunction]
+#[pyo3(signature = (polos, nudos, grado, pesos, ts))]
+pub fn bspline_puntos<'py>(
+    py: Python<'py>,
+    polos: PyReadonlyArray2<'_, f64>,
+    nudos: Vec<f64>,
+    grado: usize,
+    pesos: Option<Vec<f64>>,
+    ts: Vec<f64>,
+) -> PyResult<Bound<'py, PyArray2<f64>>> {
+    let q = leer_spline(&polos, &nudos, grado)?;
+    let w = pesos_validos(&pesos, q.len());
+    let datos: Vec<Vec<f64>> = ts.iter().map(|&t| evaluar(&q, &nudos, grado, w, t, 0)[0].to_vec()).collect();
+    Ok(PyArray2::from_vec2(py, &datos)?)
+}
+
+/// R5: `mas_cercano(prim, q)` de una spline: (t, distancia, x, y). Muestras en `ts` (las de `_muestras(prim, 128)`),
+/// la más cercana y 60 pasos de sección áurea entre sus vecinas, con las mismas cuentas que Python.
+#[pyfunction]
+#[pyo3(signature = (polos, nudos, grado, pesos, ts, qx, qy))]
+#[allow(clippy::too_many_arguments)]
+pub fn bspline_mas_cercano(
+    polos: PyReadonlyArray2<'_, f64>,
+    nudos: Vec<f64>,
+    grado: usize,
+    pesos: Option<Vec<f64>>,
+    ts: Vec<f64>,
+    qx: f64,
+    qy: f64,
+) -> PyResult<(f64, f64, f64, f64)> {
+    let q = leer_spline(&polos, &nudos, grado)?;
+    if ts.is_empty() {
+        return Err(PyValueError::new_err("Sin muestras."));
+    }
+    let w = pesos_validos(&pesos, q.len());
+    let c = |t: f64| evaluar(&q, &nudos, grado, w, t, 0)[0];
+    // `**2` de Python llama a pow() de la libm; LLVM cambiaría powf(2.0) por x*x, que en casos raros redondea distinto.
+    let dos = std::hint::black_box(2.0);
+    let f = |t: f64| {
+        let p = c(t);
+        (p[0] - qx).powf(dos) + (p[1] - qy).powf(dos)
+    };
+    let mut i = 0;
+    let mut mejor = f64::INFINITY;
+    for (k, &t) in ts.iter().enumerate() {
+        let v = f(t);
+        if v < mejor {
+            (i, mejor) = (k, v);
+        }
+    }
+    let (mut a, mut b) = (ts[i.saturating_sub(1)], ts[(i + 1).min(ts.len() - 1)]);
+    let g = (5f64.sqrt() - 1.0) / 2.0;
+    let (mut cc, mut d) = (b - g * (b - a), a + g * (b - a));
+    let (mut fc, mut fd) = (f(cc), f(d));
+    for _ in 0..60 {
+        if fc < fd {
+            (b, d, fd) = (d, cc, fc);
+            cc = b - g * (b - a);
+            fc = f(cc);
+        } else {
+            (a, cc, fc) = (cc, d, fd);
+            d = a + g * (b - a);
+            fd = f(d);
+        }
+    }
+    let t = (a + b) / 2.0;
+    let p = c(t);
+    Ok((t, crate::solver::hypot(p[0] - qx, p[1] - qy), p[0], p[1]))
 }
 
 /// N_{k-p..k,p}(t) (algoritmo A2.2 de Piegl y Tiller).
@@ -173,8 +289,14 @@ pub fn spline_extremos(
         return Err(PyValueError::new_err("Una spline necesita 2+ puntos (m×2) y grado ≥ 1."));
     }
     let q: Vec<[f64; 2]> = (0..a.nrows()).map(|i| [a[[i, 0]], a[[i, 1]]]).collect();
+    let d = extremos(&q, grado).ok_or_else(|| PyValueError::new_err("Sistema singular."))?;
+    Ok((d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]))
+}
+
+/// `spline_extremos` sin Python (la usa también la cinta del solver): None si el sistema es singular.
+pub(crate) fn extremos(q: &[[f64; 2]], grado: usize) -> Option<[f64; 8]> {
     let m = q.len() - 1;
-    let ub = parametros_cuerda(&q);
+    let ub = parametros_cuerda(q);
     let (n, p) = (m, grado.min(m));
     let mut nudos = vec![0.0; p + 1];
     nudos.extend((1..=n - p).map(|j| ub[j..j + p].iter().sum::<f64>() / p as f64));
@@ -186,11 +308,11 @@ pub fn spline_extremos(
             matriz[fila][k - p + j] = v;
         }
     }
-    let polos = resolver(matriz, q).ok_or_else(|| PyValueError::new_err("Sistema singular."))?;
+    let polos = resolver(matriz, q.to_vec())?;
     let (t0, t1) = (nudos[p], nudos[nudos.len() - p - 1]);
     let (a1, a2) = derivadas(&polos, &nudos, p, t0);
     let (b1, b2) = derivadas(&polos, &nudos, p, t1);
-    Ok((a1[0], a1[1], a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]))
+    Some([a1[0], a1[1], a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]])
 }
 
 /// Derivada d-ésima de N_{k-p..k,p}(t) (como `_base_derivada` de `boceto_geometria.py`).
@@ -267,6 +389,12 @@ pub fn spline_quintica_extremos(pts: PyReadonlyArray2<'_, f64>) -> PyResult<(f64
         return Err(PyValueError::new_err("Una spline necesita 2+ puntos (m×2)."));
     }
     let q: Vec<[f64; 2]> = (0..a.nrows()).map(|i| [a[[i, 0]], a[[i, 1]]]).collect();
+    let d = extremos_quintica(&q).ok_or_else(|| PyValueError::new_err("Sistema singular."))?;
+    Ok((d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]))
+}
+
+/// `spline_quintica_extremos` sin Python (la usa también la cinta del solver): None si el sistema es singular.
+pub(crate) fn extremos_quintica(q: &[[f64; 2]]) -> Option<[f64; 8]> {
     let (m, p) = (q.len() - 1, 5usize);
     // parámetros centrípetos regularizados (`parametros_cuerda(Q, 5)`)
     let mut cuerdas: Vec<f64> = (1..=m)
@@ -295,7 +423,7 @@ pub fn spline_quintica_extremos(pts: PyReadonlyArray2<'_, f64>) -> PyResult<(f64
     }
     let h_max = h2.iter().flatten().fold(0.0f64, |acc, v| acc.max(v.abs()));
     let mut d = vec![[0.0; 2]; tam];
-    for (fila, (&u, punto)) in ub.iter().zip(&q).enumerate() {
+    for (fila, (&u, punto)) in ub.iter().zip(q).enumerate() {
         let k = tramo(&nudos, p, n - 1, u);
         let base = funciones_base(&nudos, p, u, k);
         let escala = h_max / base.iter().fold(0.0f64, |acc, v| acc.max(v.abs()));
@@ -305,9 +433,9 @@ pub fn spline_quintica_extremos(pts: PyReadonlyArray2<'_, f64>) -> PyResult<(f64
         }
         d[n + fila] = [punto[0] * escala, punto[1] * escala];
     }
-    let sol = resolver(k_mat, d).ok_or_else(|| PyValueError::new_err("Sistema singular."))?;
+    let sol = resolver(k_mat, d)?;
     let polos = &sol[..n];
     let (a1, a2) = derivadas(polos, &nudos, p, 0.0);
     let (b1, b2) = derivadas(polos, &nudos, p, 1.0);
-    Ok((a1[0], a1[1], a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]))
+    Some([a1[0], a1[1], a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]])
 }

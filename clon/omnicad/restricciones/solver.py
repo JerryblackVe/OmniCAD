@@ -51,7 +51,8 @@ TOPE_AUTO_RESTRINGIR = 500
 MAX_INTENTOS_EXTRA = 6       # alternativas repetidas que se descartan antes de rendirse (cada una cuesta un cálculo entero)
 TOPE_TERMINAR_AUTO = 250      # «Terminar con AutoConstrain» de Fusion no corre con más de 250 entidades
 # P-10b-f: códigos de los términos que Rust evalúa (`rust/src/solver.rs`, mismos números y mismas cuentas)
-_DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG = range(12)
+_DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG, _TANG, _CURV, _TPERP, _TLA, _TLC, _CC \
+    = range(18)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
 PASO_JACOBIANO_LM = 1e-5    # SOLVER-FUSION: paso del jacobiano de LM en un evento de arrastre (Fusion lo deriva exacto,
@@ -537,6 +538,7 @@ class _Sistema:
                     (ta, ka), (tb, kb) = self.extremo(x, a, pa), self.extremo(x, c, pb)
                     return [_cruz(ta, tb) * _ESCALA_TANGENTE, (ka + kb) * _ESCALA_CURVATURA]
                 T.append(f)
+                self._c_extremos(_CURV, e[0], pa, e[1], pb)
             elif t == "concentrica":
                 T.append(lambda x, c1=e[0], c2=e[1]: [self.C(x, c1)[0] - self.C(x, c2)[0],
                                                       self.C(x, c1)[1] - self.C(x, c2)[1]])
@@ -842,6 +844,7 @@ class _Sistema:
             pa, pb = comun
             T.append(lambda x, a=e[0], c=e[1], pa=pa, pb=pb:
                      [_cruz(self.extremo(x, a, pa)[0], self.extremo(x, c, pb)[0]) * _ESCALA_TANGENTE])
+            self._c_extremos(_TANG, e[0], pa, e[1], pb)
             return
         if "linea" in tipos and (tipos[0] in CIRCULARES or tipos[1] in CIRCULARES):
             l, c = (e[0], e[1]) if tipos[0] == "linea" else (e[1], e[0])
@@ -853,6 +856,7 @@ class _Sistema:
                     (a, bb) = self.L(x, l)
                     return [_cruz(_unitario((bb[0] - a[0], bb[1] - a[1])), self.extremo(x, c, p)[0]) * _ESCALA_TANGENTE]
                 T.append(f)
+                self._c_extremos(_TANG, l, self.b.curvas[l].p1, c, sobre)   # la línea desde p1: su vector unitario
                 return
             sobre = self._extremo_sobre(l, c)
             if sobre is not None:
@@ -863,10 +867,13 @@ class _Sistema:
                     u, v = _unitario((bb[0] - a[0], bb[1] - a[1])), _unitario((q[0] - o[0], q[1] - o[1]))
                     return [(u[0] * v[0] + u[1] * v[1]) * _ESCALA_TANGENTE]
                 T.append(f)
+                self._c(_TPERP, self._ol(l) + self._op(sobre) + self._op(self.b.curvas[c].centro))
                 return
             if not isinstance(self.b.curvas[c], Circulo):   # arcos: contra el círculo entero (BOC-52, aviso aparte)
                 s = _signo(self.dist_signada(x0, self.C(x0, c), l))
                 T.append(lambda x, l=l, c=c, s=s: [s * self.dist_signada(x, self.C(x, c), l) - self.R(x, c)])
+                bandera, rad = self._orad(c)
+                self._c(_TLA, self._op(self.b.curvas[c].centro) + self._ol(l) + rad, (s, bandera))
                 return
             # B-650/B-651 (Fusion: «se tocan sin cruzarse»): el contacto Q(u) = a + u·(b − a), con u acotado al tramo
             # como B-564. Con la recta infinita el contacto se iba a la prolongación y, al arrastrar, el otro extremo
@@ -883,6 +890,8 @@ class _Sistema:
                 d = _unitario((bb[0] - a[0], bb[1] - a[1]))
                 return [math.hypot(*q) - self.R(x, c), q[0] * d[0] + q[1] * d[1]]
             T.append(f)
+            bandera, rad = self._orad(c)
+            self._c(_TLC, self._ol(l) + self._op(self.b.curvas[c].centro) + [j] + rad, (bandera,))
             return
         if tipos[0] in CIRCULARES and tipos[1] in CIRCULARES:
             c1, c2 = e
@@ -893,8 +902,12 @@ class _Sistema:
                 T.append(lambda x, c1=c1, c2=c2, s=s: [math.dist(self.C(x, c1), self.C(x, c2))
                                                        - s * (self.R(x, c1) - self.R(x, c2))])
             else:                  # tangencia exterior
+                s = 0.0
                 T.append(lambda x, c1=c1, c2=c2: [math.dist(self.C(x, c1), self.C(x, c2))
                                                   - (self.R(x, c1) + self.R(x, c2))])
+            (b1, r1), (b2, r2) = self._orad(c1), self._orad(c2)
+            self._c(_CC, self._op(self.b.curvas[c1].centro) + self._op(self.b.curvas[c2].centro) + r1 + r2,
+                    (b1, b2, float(s != 0.0), s))
             return
         if "linea" in tipos and (tipos[0] in ELIPTICAS or tipos[1] in ELIPTICAS):
             l, c = (e[0], e[1]) if tipos[0] == "linea" else (e[1], e[0])
@@ -1113,6 +1126,27 @@ class _Sistema:
     def _radios_iguales(self, e):
         (b1, r1), (b2, r2) = self._orad(e[0]), self._orad(e[1])
         self._c(_RDIF, r1 + r2, (b1, b2))
+
+    def _c_extremos(self, tipo, a, pa, c, pc):
+        """`_TANG` o `_CURV` entre el extremo pa de la curva a y el pc de c: líneas, arcos y las splines que `extremo`
+        resuelve en Rust (`_extremo_spline`: de ajuste, abiertas y sin manijas, cúbicas o quínticas de hasta
+        `PUNTOS_QUINTICA_RUST` puntos); lo demás, Python."""
+        ops, k = [], []
+        for cid, pid in ((a, pa), (c, pc)):
+            curva = self.b.curvas[cid]
+            if isinstance(curva, Linea):
+                lado, ini = [0.0, self._ol(cid)], pid == curva.p1
+            elif isinstance(curva, Arco):
+                lado, ini = [1.0, self._op(curva.centro) + self._op(curva.inicio) + self._op(curva.fin)], pid == curva.inicio
+            elif (isinstance(curva, Spline) and CACHE_SPLINES and curva.modo == "ajuste" and not curva.cerrada
+                  and not curva.manijas and (curva.grado == 3 or curva.grado == 5 and len(curva.pts) <= PUNTOS_QUINTICA_RUST)):
+                lado, ini = [2.0 if curva.grado == 3 else 3.0, [o for q in curva.pts for o in self._op(q)]], pid == curva.pts[0]
+            else:
+                self._sin_cinta = True
+                return
+            ops += lado[1]
+            k += [lado[0], float(ini), float(len(lado[1]))]
+        self._c(tipo, ops, k)
 
     def _c(self, tipo, ops, k=()):
         """Describe (para Rust) las filas del último término agregado, en orden."""

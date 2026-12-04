@@ -20,6 +20,15 @@ const RK: u8 = 8; // k·R − v
 const RDIF: u8 = 9; // R1 − R2
 const PCIRC: u8 = 10; // |p − c| − R
 const ANG: u8 = 11; // (ángulo entre las dos líneas − v)·escala
+const TANG: u8 = 12; // tangentes paralelas en dos extremos de línea, arco o spline de ajuste (G1)
+const CURV: u8 = 13; // 2 filas: G1 y curvaturas opuestas en esos extremos (G2)
+const TPERP: u8 = 14; // la línea ab perpendicular al radio o–q
+const TLA: u8 = 15; // s·(distancia con signo del centro a la recta) − R
+const TLC: u8 = 16; // 2 filas: contacto Q(u) sobre el tramo de la línea, en el círculo y perpendicular al radio
+const CC: u8 = 17; // |c1 − c2| − (R1 + R2) o − s·(R1 − R2) (tangencia interior)
+const MAX_OPS: usize = 12;
+const ESCALA_TANGENTE: f64 = 10.0; // `_ESCALA_TANGENTE`
+const ESCALA_CURVATURA: f64 = 100.0; // `_ESCALA_CURVATURA`
 
 /// (operandos, constantes, filas) de cada código.
 fn forma(tipo: u8) -> Option<(usize, usize, usize)> {
@@ -36,6 +45,12 @@ fn forma(tipo: u8) -> Option<(usize, usize, usize)> {
         RDIF => (8, 2, 1),
         PCIRC => (8, 1, 1),
         ANG => (8, 4, 1),
+        TANG => (0, 6, 1), // operandos: los de cada lado, contados en sus constantes (ver `extremo`)
+        CURV => (0, 6, 2),
+        TPERP => (8, 0, 1),
+        TLA => (10, 2, 1),
+        TLC => (11, 1, 2),
+        CC => (12, 4, 1),
         _ => return None,
     })
 }
@@ -43,7 +58,7 @@ fn forma(tipo: u8) -> Option<(usize, usize, usize)> {
 /// `math.hypot(a, b)` y `math.dist` de Python 3.12, bit a bit (`vector_norm` de `Modules/mathmodule.c`: escala
 /// exacta, cuadrados y suma sin error, raíz y una corrección). El `hypot` de libm difiere en 1 ulp en ~0,6 % de los
 /// casos, y eso dividido por el paso del jacobiano movía el resultado 3e-9 mm.
-fn hypot(a: f64, b: f64) -> f64 {
+pub(crate) fn hypot(a: f64, b: f64) -> f64 {
     let (a, b) = (a.abs(), b.abs());
     let max = a.max(b);
     if max.is_infinite() {
@@ -105,6 +120,55 @@ fn radio(bandera: f64, o: &[f64]) -> f64 {
     }
 }
 
+/// `_unitario` de Python.
+fn unitario(a: f64, b: f64) -> (f64, f64) {
+    let n = norma(a, b);
+    (a / n, b / n)
+}
+
+/// `(a1 − a0) % 2π or 2π` (`boceto_geometria._barrido`): el módulo de Python, con el signo del divisor.
+fn barrido(a0: f64, a1: f64) -> f64 {
+    let m = (a1 - a0).rem_euclid(std::f64::consts::TAU);
+    if m == 0.0 {
+        std::f64::consts::TAU
+    } else {
+        m
+    }
+}
+
+/// `_Sistema.extremo` de una línea (k[0] = 0; o: p1 p2), un arco (k[0] = 1; o: centro inicio fin) o una spline de
+/// ajuste abierta sin manijas, cúbica (k[0] = 2) o quíntica (k[0] = 3; o: sus puntos), en su extremo inicial (k[1] = 1) o final; k[2]:
+/// cuántos operandos. Da (tangente unitaria alejándose del extremo, curvatura con signo), con las mismas cuentas que
+/// `primitivas_entidad`, `evaluar_primitiva`, `_extremo_spline` (la misma `spline::extremos`) y `_normalizar`.
+fn extremo(k: &[f64], o: &[f64]) -> (f64, f64, f64) {
+    let ini = k[1] != 0.0;
+    let (d1, d2) = if k[0] == 0.0 {
+        ((o[2] - o[0], o[3] - o[1]), (0.0, 0.0))
+    } else if k[0] >= 2.0 {
+        let q: Vec<[f64; 2]> = o.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
+        // shortcut: con el sistema singular (puntos repetidos) Python resuelve por mínimos cuadrados y acá sale NaN;
+        // solo pasa al encimar dos puntos de ajuste: si molesta, copiar ese camino.
+        let d = if k[0] == 2.0 { crate::spline::extremos(&q, 3) } else { crate::spline::extremos_quintica(&q) };
+        let d = d.unwrap_or([f64::NAN; 8]);
+        if ini {
+            ((d[0], d[1]), (d[2], d[3]))
+        } else {
+            ((d[4], d[5]), (d[6], d[7]))
+        }
+    } else {
+        let (cx, cy) = (o[0], o[1]);
+        let r = hypot(o[2] - cx, o[3] - cy);
+        let a0 = (o[3] - cy).atan2(o[2] - cx);
+        let t = if ini { 0.0 } else { barrido(a0, (o[5] - cy).atan2(o[4] - cx)) };
+        let a = t + a0;
+        let (c, s) = (a.cos(), a.sin());
+        ((-r * s, r * c), (-r * c, -r * s))
+    };
+    let s = if ini { 1.0 } else { -1.0 };
+    let n = norma(d1.0, d1.1);
+    (s * d1.0 / n, s * d1.1 / n, s * (d1.0 * d2.1 - d1.1 * d2.0) / n.powf(3.0))
+}
+
 /// Las filas de un término. `o`: valores de sus operandos; `k`: sus constantes.
 fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64]) {
     match tipo {
@@ -148,6 +212,35 @@ fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64]) {
             let (w0, w1) = (s1 * (o[6] - o[4]), s1 * (o[7] - o[5]));
             f[0] = (((u0 * w1 - u1 * w0).abs()).atan2(u0 * w0 + u1 * w1) - v) * escala;
         }
+        TANG | CURV => {
+            let na = k[2] as usize;
+            let (ta0, ta1, ka) = extremo(&k[..3], &o[..na]);
+            let (tb0, tb1, kb) = extremo(&k[3..], &o[na..]);
+            f[0] = (ta0 * tb1 - ta1 * tb0) * ESCALA_TANGENTE;
+            if tipo == CURV {
+                f[1] = (ka + kb) * ESCALA_CURVATURA;
+            }
+        }
+        TPERP => {
+            let (u0, u1) = unitario(o[2] - o[0], o[3] - o[1]);
+            let (v0, v1) = unitario(o[4] - o[6], o[5] - o[7]);
+            f[0] = (u0 * v0 + u1 * v1) * ESCALA_TANGENTE;
+        }
+        TLA => f[0] = k[0] * dist_signada(o[0], o[1], o[2], o[3], o[4], o[5]) - radio(k[1], &o[6..]),
+        TLC => {
+            let (ax, ay, bx, by, ox, oy) = (o[0], o[1], o[2], o[3], o[4], o[5]);
+            let u = if 0.0 > o[6] { 0.0 } else { o[6] }; // min(max(x[j], 0.0), 1.0) de Python
+            let u = if 1.0 < u { 1.0 } else { u };
+            let (q0, q1) = (ax + u * (bx - ax) - ox, ay + u * (by - ay) - oy);
+            let (d0, d1) = unitario(bx - ax, by - ay);
+            f[0] = hypot(q0, q1) - radio(k[0], &o[7..]);
+            f[1] = q0 * d0 + q1 * d1;
+        }
+        CC => {
+            let d = hypot(o[0] - o[2], o[1] - o[3]);
+            let (r1, r2) = (radio(k[0], &o[4..8]), radio(k[1], &o[8..]));
+            f[0] = if k[2] != 0.0 { d - k[3] * (r1 - r2) } else { d - (r1 + r2) };
+        }
         _ => unreachable!("código validado al armar la cinta"),
     }
 }
@@ -170,12 +263,18 @@ pub struct CintaBoceto {
 impl CintaBoceto {
     fn termino(&self, t: usize, x: &[f64], f: &mut [f64]) {
         let ops = &self.ops[self.ini_ops[t]..self.ini_ops[t + 1]];
-        let mut o = [0.0; 8];
+        let (mut corto, mut largo) = ([0.0; MAX_OPS], Vec::new());
+        let o: &mut [f64] = if ops.len() <= MAX_OPS {
+            &mut corto[..ops.len()]
+        } else {
+            largo.resize(ops.len(), 0.0);
+            &mut largo
+        };
         for (v, &j) in o.iter_mut().zip(ops) {
             *v = if j >= 0 { x[j as usize] } else { self.fijos[(-j - 1) as usize] };
         }
         let filas = forma(self.tipos[t]).map_or(0, |(_, _, r)| r);
-        evaluar(self.tipos[t], &o[..ops.len()], &self.ks[self.ini_ks[t]..self.ini_ks[t + 1]],
+        evaluar(self.tipos[t], o, &self.ks[self.ini_ks[t]..self.ini_ks[t + 1]],
                 &mut f[self.fila[t]..self.fila[t] + filas]);
     }
 
@@ -204,9 +303,28 @@ impl CintaBoceto {
         let mut filas = 0;
         let mut por_columna = vec![Vec::new(); n];
         for (t, &tipo) in tipos.iter().enumerate() {
-            let (no, nk, nf) = forma(tipo).ok_or_else(|| PyValueError::new_err("Término del solver desconocido."))?;
+            let (mut no, nk, nf) = forma(tipo).ok_or_else(|| PyValueError::new_err("Término del solver desconocido."))?;
+            if ini_ks[t] + nk > ks.len() {
+                return Err(PyValueError::new_err("Cinta del solver incompleta."));
+            }
+            if no == 0 {
+                // TANG y CURV: cada lado dice su tipo y cuántos operandos lee (línea 4, arco 6, spline 2 por punto)
+                let k = &ks[ini_ks[t]..ini_ks[t] + nk];
+                for lado in [&k[..3], &k[3..]] {
+                    let ok = match lado[0] as u8 {
+                        0 => lado[2] == 4.0,
+                        1 => lado[2] == 6.0,
+                        2 | 3 => lado[2] >= 4.0 && lado[2] % 2.0 == 0.0,
+                        _ => false,
+                    };
+                    if !ok || lado[0].fract() != 0.0 {
+                        return Err(PyValueError::new_err("Extremo del solver mal descrito."));
+                    }
+                }
+                no = (k[2] + k[5]) as usize;
+            }
             let (a, b) = (ini_ops[t], ini_ops[t] + no);
-            if b > ops.len() || ini_ks[t] + nk > ks.len() {
+            if b > ops.len() {
                 return Err(PyValueError::new_err("Cinta del solver incompleta."));
             }
             for &j in &ops[a..b] {

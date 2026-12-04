@@ -2,6 +2,7 @@
 
 import contextlib
 
+from .. import nativo
 from ..restricciones import objetos as _objetos
 from .editor_boceto_comun import (
     AVISO_BORRADAS,
@@ -51,6 +52,26 @@ from PySide6.QtGui import QRegion
 from PySide6.QtWidgets import QWidget
 
 MARGEN_REPINTADO_PX = 60       # REN-09: lo que rodea a lo movido (cotas, glifos, el trazo y la punta de los puntos)
+
+
+def _segmentos_cercanos(s, x, y, radio):
+    """(índices, distancias) de los segmentos s (n, 4: ax ay bx by, en píxeles) a menos de `radio` de (x, y), por
+    distancia y a igual distancia por índice. R9: con Rust (`omnicad._rs.segmentos_cercanos`) no arma arrays de n
+    elementos por cada cuenta; si no está o falla, numpy con las mismas cuentas."""
+    rs = nativo.disponible()
+    if rs is not None and hasattr(rs, "segmentos_cercanos"):
+        try:    # vía rápida: si algo falla, cae sola a numpy (CLAUDE.md, «Toda vía rápida o caché»)
+            return rs.segmentos_cercanos(s, float(x), float(y), float(radio))
+        except Exception:
+            pass
+    ax, ay, bx, by = s.T
+    dx, dy = bx - ax, by - ay
+    L2 = np.maximum(dx * dx + dy * dy, 1e-18)
+    t = np.clip(((x - ax) * dx + (y - ay) * dy) / L2, 0.0, 1.0)
+    d = np.hypot(x - ax - t * dx, y - ay - t * dy)
+    i = np.flatnonzero(d < radio)
+    i = i[np.argsort(d[i], kind="stable")]
+    return i, d[i]
 
 
 class LienzoBaseMixin:
@@ -680,6 +701,21 @@ class LienzoBaseMixin:
             self._segs_uv = (clave, np.concatenate(ids), np.concatenate(a), np.concatenate(b))
         return self._segs_uv[1:]
 
+    def _segmentos_px(self):
+        """(ids, s): los segmentos de `_segmentos_uv` en píxeles, s = (n, 4) con ax ay bx by, guardados mientras no
+        cambien la geometría ni la vista (R9: proyectarlos en cada movimiento del ratón era un tercio del hover)."""
+        ids, a, b = self._segmentos_uv()
+        if self.visor is not None and self._mvp is None:
+            self._camara()
+        objetos = (ids, self._mvp, self.plano)          # se comparan por identidad, como `_a_px_m`
+        valores = ((self.visor.width(), self.visor.height()) if self.visor is not None
+                   else (tuple(self.centro), self.escala, self.width(), self.height()))
+        viejo = getattr(self, "_segs_px", None)
+        if viejo is None or any(x is not y for x, y in zip(viejo[0], objetos, strict=True)) or viejo[1] != valores:
+            (ax, ay), (bx, by) = self._uv_px(a), self._uv_px(b)
+            self._segs_px = (objetos, valores, np.ascontiguousarray(np.column_stack([ax, ay, bx, by]), dtype=float))
+        return ids, self._segs_px[2]
+
     def _punto_cercano(self, pos, excluir=None, radio_px=TOL_PUNTO):
         ids, x, y = self._puntos_en_px()
         if not len(ids):
@@ -695,23 +731,23 @@ class LienzoBaseMixin:
 
     def _curva_cercana(self, pos, radio_px=6.0, tipos=None, interior=False):
         mejor, dmin = None, radio_px
-        validas = [c for c in self.b.curvas.values() if self._visible(c) and not (tipos and c.tipo not in tipos)]
+        dentro = ()
         if self.b.objetos and tipos != ("texto",):
             from ..restricciones import objetos
             dentro = objetos.indice(self.b)
-            validas = [c for c in validas if isinstance(c, Texto) or c.id not in dentro]
-        ids, a, b = self._segmentos_uv()        # RS-X3: la distancia a todos los segmentos de una vez (no los textos)
-        if len(ids):
-            (ax, ay), (bx, by) = self._uv_px(a), self._uv_px(b)
-            dx, dy, px, py = bx - ax, by - ay, pos.x(), pos.y()
-            L2 = np.maximum(dx * dx + dy * dy, 1e-18)
-            t = np.clip(((px - ax) * dx + (py - ay) * dy) / L2, 0.0, 1.0)
-            d = np.hypot(px - ax - t * dx, py - ay - t * dy)
-            d[~np.isin(ids, [c.id for c in validas if not isinstance(c, Texto)])] = np.inf
-            i = int(np.argmin(d))
-            if d[i] < dmin:
-                mejor, dmin = int(ids[i]), float(d[i])
-        for c in validas:
+
+        def valida(c):
+            return (self._visible(c) and not (tipos and c.tipo not in tipos)
+                    and (isinstance(c, Texto) or c.id not in dentro))
+        ids, s = self._segmentos_px()       # RS-X3 y R9: todos los segmentos de una vez (no los textos)
+        for i, d in zip(*_segmentos_cercanos(s, pos.x(), pos.y(), dmin), strict=True):
+            c = self.b.curvas[int(ids[i])]  # el más cercano de las curvas que valen (R9: solo se miran las cercanas)
+            if valida(c):
+                mejor, dmin = c.id, float(d)
+                break
+        for c in self.b.curvas.values():
+            if not (isinstance(c, Texto) or interior and isinstance(c, Circulo)) or not valida(c):
+                continue
             if interior and isinstance(c, Circulo) and radio_px * 0.8 < dmin:
                 # círculo chico (un agujero): también se agarra desde adentro, cediendo ante lo que esté más cerca
                 centro = self.a_px(*self.b.coords(c.centro))
