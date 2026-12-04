@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-258 (Parcial).** `armar.py` compila `clon/rust` antes de congelar y no empaqueta sin `_rs`. En Windows, armado real con `_rs.pyd` adentro; falta verlo en GitHub Actions. `test_p258_instalador_con_rust.py`.
 - **2026-12-04 · P-232 (Parcial).** `malla_suave`: normal de respaldo solo donde hace falta y sin `np.unique`. Brazo (257 cuerpos): VPS 2,76 → 2,46 s; Windows 3,83 → 3,43 s, mallas idénticas; meta 1 s no. `test_p232_malla_suave_rapida.py`.
 - **2026-12-04 · P-10b-d.** Instalador de prueba (otro AppId, `D:`, ya desinstalado): `_rs.pyd` instalado, un `.f3d` descomprime por Rust (4 veces) y el solver corre en Rust. El `.spec` ya no reparte `_rs.pdb`. Queda P-258 (CI sin Rust).
 - **2026-12-04 · B-972 (Parcial, unir en una pasada).** La base sola y el resto en una pasada; como Fusion (Gerardo), lo que solo se apoya queda aparte. «paleta lucia»: VPS Aceptar 38,5→7,7 s; Windows previa 1,2-1,7 s, Aceptar 6,8-9,1 s. `test_b972_unir_enterrada_rapida.py`.

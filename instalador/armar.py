@@ -35,6 +35,18 @@ def _correr(argv, **kw):
     subprocess.run([str(a) for a in argv], check=True, **kw)
 
 
+def compilar_rust():
+    """P-258: sin `omnicad._rs` la app instalada cae a Python sin avisar. VIRTUAL_ENV: maturin instala en este Python."""
+    _correr([sys.executable, "-m", "maturin", "develop", "--release"], cwd=REPO / "clon" / "rust",
+            env={**os.environ, "VIRTUAL_ENV": sys.prefix})
+
+
+def comprobar_rust():
+    carpeta = DIST / "OmniCAD" / "_internal" / "omnicad"
+    if not any(p.suffix in (".pyd", ".so") for p in carpeta.glob("_rs*")):
+        sys.exit(f"Falta el módulo Rust `_rs` en {carpeta}: no se arma un instalador sin él (clon/rust).")
+
+
 def congelar():
     _correr([sys.executable, "-m", "PyInstaller", AQUI / "omnicad.spec", "--noconfirm",
              "--distpath", DIST, "--workpath", BUILD])
@@ -94,9 +106,11 @@ def main(argv=None):
     ap.add_argument("--sin-pyinstaller", action="store_true", help="reusar instalador/dist/OmniCAD (no volver a congelar)")
     args = ap.parse_args(argv)
     if not args.sin_pyinstaller:
+        compilar_rust()
         congelar()
     if not (DIST / "OmniCAD").is_dir():
         sys.exit(f"Falta la carpeta congelada {DIST / 'OmniCAD'}: corré sin --sin-pyinstaller.")
+    comprobar_rust()
     if sys.platform == "win32":
         salida = instalador_windows()
     elif sys.platform.startswith("linux"):

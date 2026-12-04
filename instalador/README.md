@@ -23,7 +23,9 @@ Los dos llevan adentro Python, Qt y OpenCascade (unos 600 MB instalado).
 
 ## Armarlos en una PC
 
-Hacen falta las dependencias del proyecto y PyInstaller (`requisitos.txt`) en el venv:
+Hacen falta las dependencias del proyecto, PyInstaller y maturin (`requisitos.txt`) en el venv, y Rust
+([rustup](https://rustup.rs)): `armar.py` compila `clon/rust` antes de congelar y no empaqueta sin el módulo.
+En Windows, cerrá antes OmniCAD y los agentes (`omnicad-mcp`): con el módulo abierto no se puede reemplazar.
 
 ```
 clon/.venv/Scripts/python.exe -m pip install -r instalador/requisitos.txt
