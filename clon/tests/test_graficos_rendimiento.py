@@ -36,7 +36,8 @@ def test_deflexion_automatica_sigue_al_tamano_con_topes():
     assert visor3d.deflexion_automatica(grande) == pytest.approx(min(1732.05 * visor3d.FACTOR_DETALLE_AUTO,
                                                                      visor3d.DEFLEXION_MAX), rel=1e-3)
     media = geo.caja(100, 100, 100, (0, 0, 0))
-    assert visor3d.deflexion_automatica(media) == pytest.approx(173.205 * visor3d.FACTOR_DETALLE_AUTO, rel=1e-3)
+    # P-232b: en escalones de 2^(1/4), a lo sumo un 9 % del valor proporcional
+    assert visor3d.deflexion_automatica(media) == pytest.approx(173.205 * visor3d.FACTOR_DETALLE_AUTO, rel=0.095)
 
 
 def test_deflexion_automatica_no_mide_la_caja_exacta(monkeypatch):
@@ -47,7 +48,7 @@ def test_deflexion_automatica_no_mide_la_caja_exacta(monkeypatch):
     assert (an <= mn + 1e-6).all() and (ax >= mx - 1e-6).all()        # más grande o igual, nunca más chica
     monkeypatch.setattr(geo, "caja_envolvente", lambda *a: pytest.fail("midió la caja exacta"))
     esperada = np.linalg.norm(mx - mn) * visor3d.FACTOR_DETALLE_AUTO        # 41,2 mm de diagonal: entre los topes
-    assert visor3d.deflexion_automatica(c) == pytest.approx(esperada, rel=0.05)
+    assert visor3d.deflexion_automatica(c) == pytest.approx(esperada, rel=0.1)       # P-232b: escalón ±9 % y caja ≥
 
 
 def test_niveles_de_detalle_ordenados():

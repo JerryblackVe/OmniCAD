@@ -42,7 +42,11 @@ def deflexion_automatica(forma):
         diag = float(np.linalg.norm(np.asarray(mx, float) - np.asarray(mn, float)))
     except Exception:  # noqa: BLE001 — una forma rara no debe impedir dibujar: se usa el medio
         return 0.05
-    return min(max(diag * FACTOR_DETALLE_AUTO, DEFLEXION_MIN), DEFLEXION_MAX)
+    d = max(diag * FACTOR_DETALLE_AUTO, DEFLEXION_MIN)
+    # P-232b: en escalones de 2^(1/4) (±9 %), para que `_mallar_juntos` malle juntos, con hilos, los cuerpos de un mismo
+    # escalón; con un valor por cuerpo, 73 del Brazo quedaban solos y se mallaban en serie
+    escalon = 2 ** 0.25
+    return min(DEFLEXION_MIN * escalon ** round(math.log(d / DEFLEXION_MIN, escalon)), DEFLEXION_MAX)
 
 
 def deflexion_para(forma, deflexion=None, *, cam=None, alto=600, caja=None):

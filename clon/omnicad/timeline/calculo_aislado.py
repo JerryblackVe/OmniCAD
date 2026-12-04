@@ -395,13 +395,11 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False, mallas_
 def _mallar_juntos(formas, deflexion, angular):
     """B-337: OCC reparte en hilos solo las caras de UNA llamada; de a un cuerpo, los 257 del brazo se mallaban en serie
     (3,9 → 2,2 s). Malla juntos los de igual deflexión y `_malla` encuentra la malla hecha (la misma). Quedan para
-    `_malla`: los de 1 a 3 caras con una B-spline (un tubo de B-516 malla una copia partida; P-227: los demás de pocas
+    `_malla`: los tubos largos (`geo._tubo_largo`: B-516 y P-226 mallan una copia propia; P-227: los demás de pocas
     caras, 118 del brazo, eran 2,7 s de malla en serie), los de aristas de miles de polos (P-246: la varilla roscada
     de un STEP, con malla propia) y los que comparten una cara con uno ya puesto (dos hilos no escriben la misma). Si
     falla, `_malla` malla como antes."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.GeomAbs import GeomAbs_BSplineSurface
     from OCP.TopAbs import TopAbs_FORWARD
     from OCP.TopLoc import TopLoc_Location
     from ..nucleo import render_cpu
@@ -409,8 +407,10 @@ def _mallar_juntos(formas, deflexion, angular):
     for forma in formas:
         lista = geo.caras(forma)
         caras = {hash(c.Located(origen).Oriented(TopAbs_FORWARD)) for c in lista}
-        tubo = (len(caras) <= 3 and any(BRepAdaptor_Surface(c).GetType() == GeomAbs_BSplineSurface for c in lista)
-                or geo._aristas_largas(forma))
+        try:            # P-232b: los demás B-spline de pocas caras (6 del Brazo) se mallaban de a uno en serie
+            tubo = geo._tubo_largo(forma) is not None or geo._aristas_largas(forma)
+        except Exception:  # noqa: BLE001 — una vía rápida (B-453): si no se puede clasificar, lo malla `_malla`
+            tubo = True
         if not tubo and puestas.isdisjoint(caras):
             puestas |= caras
             d = render_cpu.deflexion_automatica(forma) if deflexion is None else deflexion
