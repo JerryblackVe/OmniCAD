@@ -626,12 +626,17 @@ def _trabajar(carpeta):
     from ..timeline import calculo_aislado  # noqa: F401 — FL-9: OCP y el timeline (~1,5 s) antes del primer pedido
     _calentar_calculos()
     import faulthandler
-    pila = reintentar((carpeta / "pila.txt").open, "w", encoding="utf-8")     # B-418: dónde se traba en Windows (lo escribe un hilo de C)
+    pila = reintentar((carpeta / "pila.txt").open, "w", encoding="utf-8")     # B-418: dónde se traba en Windows
     _prioridad_normal()
     _marcar(carpeta / "despierto")
     for linea in pedidos_del_padre():
         _marcar(carpeta / "recibido")       # B-418: el padre sabe que el pedido llegó (si no, lo reintenta)
-        faulthandler.dump_traceback_later(PLAZO_PILA, file=pila)
+        # B-908: un hilo de Python, con el GIL; `dump_traceback_later` las lee desde C sin él y, si el principal corre
+        # Python (gatoRL: `fuentes.catalogo` a los 20 s), lee una pila liberada y tira el trabajador (0xC0000005).
+        # shortcut: si el principal se traba en C con el GIL tomado, la pila sale cuando lo suelta.
+        vigia = threading.Timer(PLAZO_PILA, faulthandler.dump_traceback, kwargs={"file": pila})
+        vigia.daemon = True
+        vigia.start()
         args = json.loads(reintentar((carpeta / "args.json").read_text, encoding="utf-8"))
         tope = args.pop("_tope_mb")
         salida = _atender(linea.decode("ascii").strip(), args)
@@ -651,7 +656,7 @@ def _trabajar(carpeta):
             calculo_aislado.guardar_mallas()     # B-914: la próxima apertura de ese archivo no malla
         except Exception:  # noqa: BLE001 — sin esa caché, la próxima apertura malla como siempre
             pass
-        faulthandler.cancel_dump_traceback_later()
+        vigia.cancel()
 
 
 def principal(argv):

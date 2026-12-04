@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-908 cerrado.** La caída de gatoRL era `dump_traceback_later` en el trabajador: ahora vuelca un `threading.Timer`. Windows: 16 de 16 aperturas sin caída. `tests/test_b908_caida_nativa.py`. Nueva B-988.
 - **2026-12-04 · P-10b-f ronda 8 integrada (Parcial).** Bloque del jacobiano reusado, `hypot` con FMA y `_lmder` directo. Windows: polígonos 4,0 → 3,8 ms, splines 4,6 → 4,2. ruff limpio; cargo 11 OK; 472 tests OK, 6 omitidos.
 - **2026-12-04 · P-10b-d (Parcial).** `Cargo.toml`: LTO fino, 1 unidad, strip y `debug=0` en dev. Windows sin ganancia: `.pyd` 844 → 854 KB, rayos y arrastre de boceto iguales (5 vueltas alternadas). 733 tests OK, cargo test 11 OK. Falta el instalador.
 - **2026-12-04 · B-950 cerrado.** Un oyente que falla en `Documento._notificar` va al log y se sigue con los demás: el cambio hecho ya no se da por fallido. `test_b950_oyente_falla.py`; 280 tests OK en Windows.
@@ -576,6 +577,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-04] Nunca `faulthandler.dump_traceback_later` en un proceso que sigue trabajando: lee las pilas sin el GIL y cae si el principal corre Python; volcar desde un `threading.Timer` con `faulthandler.dump_traceback`. · Evidencia: `tests/test_b908_caida_nativa.py`, estrés 3/3 caídas → 0/3 (B-908).
 - [2026-12-04] MakeOffsetShape no desfasa (agudo) un cilindro cortado con su cara cerrada entera; partida con `ShapeUpgrade_ShapeDivideClosed` sale exacto. · Evidencia: `tests/test_b984_desfase_superficie_perno.py`.
 - [2026-12-03] Para dar lo mismo que Python en Rust, `math.hypot`/`math.dist` se copian (`vector_norm` de CPython 3.12): el `hypot` de libm difiere 1 ulp en ~0,6 % y, dividido por el paso del jacobiano, movía el resultado 3e-9 mm. · Evidencia: `test_p10bf_solver_rust.py::test_distancia_igual_bit_a_bit_que_math_dist`.
 - [2026-12-03] Una referencia numérica grabada en Linux no vale a 1e-9 en Windows: antes de culpar al parche, comparar contra el código anterior en la misma PC. · Evidencia: `test_p10bf_solver_rust.py` (HEAD se aparta 3e-7).
