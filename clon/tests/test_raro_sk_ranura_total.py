@@ -44,6 +44,16 @@ def _completar_ancho(lz):
     QApplication.instance().processEvents()
 
 
+def _mover_y_esperar(lz, x, y):
+    """Con xcb el movimiento llega después (un Enter vacío toma el ancho del ratón): se espera a que llegue."""
+    T._mover(lz, x, y)
+    for _ in range(200):
+        if lz.cursor == (float(x), float(y)):
+            break
+        QTest.qWait(10)
+    assert lz.cursor == (float(x), float(y)), lz.cursor
+
+
 CASOS = [
     # (campo, texto, valido)
     ("largo", "", True),
@@ -115,13 +125,7 @@ def test_valores_raros_de_sk_ranura_total_no_rompen_el_boceto(app_qt, campo, tex
         _escribir_return(w1, "40")
         QApplication.instance().processEvents()
         assert lz.entrada is None
-        T._mover(lz, 10, 3)
-        # con xcb el movimiento llega después (el ancho vacío toma el del ratón): se espera a que llegue
-        for _ in range(200):
-            if lz.cursor == (10.0, 3.0):
-                break
-            QTest.qWait(10)
-        assert lz.cursor == (10.0, 3.0), lz.cursor
+        _mover_y_esperar(lz, 10, 3)
         antes_curvas = len(lz.b.curvas)
         lz._editar_campo_vivo("0")
         assert lz.entrada is not None
@@ -157,3 +161,31 @@ def test_valores_raros_de_sk_ranura_total_no_rompen_el_boceto(app_qt, campo, tex
         resolver(lz.b)
     except Exception as e:  # noqa: BLE001
         pytest.fail(f"resolver crashed at end: {e}")
+
+
+@pytest.mark.parametrize("con_clic", [False, True], ids=["enter", "clic"])
+def test_b1022_ancho_cero_avisa_y_conserva_los_extremos_y_el_largo(app_qt, con_clic):
+    """B-1022: el ancho en 0 (ratón sobre el eje) avisa y se queda en el paso del ancho, sin tirar lo marcado."""
+    lz = T._lienzo(app_qt, Boceto())
+    mensajes = []
+    lz.mensaje.connect(mensajes.append)
+    lz.set_herramienta("ranura_total")
+    T._clic(lz, 0, 0)
+    T._mover(lz, 20, 0)
+    _escribir_return(_abrir_campo(lz, "largo"), "40")
+    QApplication.instance().processEvents()
+    _mover_y_esperar(lz, 10, 0)
+    if con_clic:
+        T._clic(lz, 10, 0)
+    else:
+        lz._editar_campo_vivo("0")
+        _escribir_return(lz.entrada.campos[0], "")
+    QApplication.instance().processEvents()
+    assert not lz.b.curvas
+    assert [xy for _, xy in lz.clics] == [(0.0, 0.0), (40.0, 0.0)]
+    assert mensajes[-1] == "La ranura necesita un ancho."
+    T._clic(lz, 10, 3)
+    QApplication.instance().processEvents()
+    assert len(lz.b.curvas) == 5
+    # el largo escrito sigue: su cota entre centros es 40 − 6 de ancho
+    assert "34" in [k.expresion for k in lz.b.cotas.values() if k.tipo == "distancia"], lz.b.cotas

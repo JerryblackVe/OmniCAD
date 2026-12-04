@@ -410,7 +410,7 @@ class LienzoCrearMixin:
         if tipo == "arco_3p":
             puntos = [c[0][1], c[1][1], c[2][1]]
         ancho = 2 * self._ancho_ranura(h, c[:n], cur)
-        self.aplicar_cambio(lambda: self.b.agregar_ranura(tipo, puntos, ancho, self.construccion))
+        return self.aplicar_cambio(lambda: self.b.agregar_ranura(tipo, puntos, ancho, self.construccion))
 
     def _escalar(self, nombre, texto):
         """Campo sin unidad (Rho, Vueltas): admite expresiones; el error de 1 renglón lleva el nombre del campo."""
@@ -565,8 +565,10 @@ class LienzoCrearMixin:
                                                               self.construccion))
             self.clics = []
         elif h.startswith("ranura_") and len(c) == (3 if h in ("ranura_centro", "ranura_total", "ranura_punto") else 4):
-            self._crear_ranura(h, c, c[-1][1])
-            self.clics = []
+            if self._crear_ranura(h, c, c[-1][1]):
+                self.clics = []
+            else:
+                c.pop()                 # B-1022: ancho 0 u otro error: avisa y sigue en el paso del ancho
         elif h in SPLINES and len(c) >= 2:
             if h == "spline_ajuste" and len(c) >= 4 and math.dist(c[-1][1], c[0][1]) < 1e-9:
                 self._terminar_spline(cerrar=True)

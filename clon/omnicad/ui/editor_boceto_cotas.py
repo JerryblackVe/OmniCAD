@@ -589,11 +589,11 @@ class LienzoCotasMixin:
             self._post_crear = None
             self._sentido_vivo = None
         if h in VIVAS:
-            if set(self.b.curvas) != antes or len(self.clics) <= n:
+            if set(self.b.curvas) != antes or len(self.clics) < n:
                 if set(self.b.curvas) != antes or not self.clics:
                     self._inf_inicio = None
                 self._reiniciar_vivo()          # se creó la geometría (o se cortó): cajas nuevas
-            else:
+            else:                               # (un clic rechazado, B-1022, sigue en su paso con lo escrito)
                 self._activo = 0                # paso siguiente de la misma herramienta
 
     def _horizontal_o_vertical(self, lineas, bloqueos):

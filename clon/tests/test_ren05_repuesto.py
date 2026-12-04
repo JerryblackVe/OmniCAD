@@ -66,8 +66,11 @@ def _con_repuesto(datos):
 def _cortar(datos):
     """Un corte de REN-04: un valor nuevo cancela la previa en curso cerrando su trabajador."""
     calculo = aislado.CalculoPendiente("previa_visual", datos)
-    assert calculo.trabajador is not None
+    cortado = calculo.trabajador
+    assert cortado is not None
     calculo.cancelar(ya=True)
+    # B-546: se lo mata sin esperarlo; con la VPS cargada todavía moría al contar los procesos de la previa siguiente
+    _esperar(lambda: cortado.proceso.poll() is not None, 10)
 
 
 def _pids_vivos(pids):

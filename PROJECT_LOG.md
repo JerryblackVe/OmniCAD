@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · REN05.** `test_ren05_repuesto` fallaba en la VPS cargada: el corte mata sin esperar (B-546) y el muerto seguía contando como vivo (3 > 2). `_cortar` espera hasta 10 s a que muera; tope intacto. 11 OK; 4 corridas a la vez OK; ruff limpio.
 - **2026-12-04 · B-959.** Las 15 importaciones de OCP fuera del núcleo (calculo_aislado.py, visor3d.py) pasan a funciones de nucleo/intercambio.py (brep_a_binario, clave_sin_ubicacion, traducir_parte_step…). test_consultas_motor::test_solo_el_nucleo_importa_el_kernel vuelve a verde.
 - **2026-12-04 · B-337 (Parcial).** `partir_step` en numpy: 3,2 → 1,05 s. Copias de una pieza toman su malla movida: mallas 9,80 → 8,5–8,7 s. Impresora 23 → 19,5–20,6 s (−14 %), mismo resultado (`test_b337_mallas_repartidas.py`). Piso: traducir la varilla roscada (~8 s).
 - **2026-12-04 · B-1027.** Mover/Copiar una curva anclada al origen: la app ya la mueve, suelta el anclaje y avisa como Fusion (B-538); la prueba de ventana esperaba un rechazo y ahora espera eso. `test_b1027_mover_curva_anclada.py`. Prueba de ventana sin correr.
