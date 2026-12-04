@@ -417,6 +417,9 @@ def _toca(c, herramienta, cara=None, apoyos=()):
     return geo.se_tocan(c.forma, herramienta)
 
 
+CARAS_UNIR_APROXIMADA = 200     # B-972: desde cuántas caras de un objetivo la previa de Unir no hace la booleana
+
+
 def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", tipo="solido", apoyos=None, limites=None):
     """Aplica una forma recién creada según FeatureOperations. `objetivo`: id de un cuerpo, lista de ids
     ("Objetos para cortar" de Fusion) o vacío = automático (los cuerpos sólidos que toca). `apoyos`: función que da
@@ -458,6 +461,11 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                              else f"No hay cuerpos sobre los que {verbo}.")
 
     if operacion == "unir":
+        if ctx.previa_aproximada and any(len(geo.caras(c.forma)) > CARAS_UNIR_APROXIMADA for c in objetivos):
+            # B-972: la previa dibuja la herramienta junto a los cuerpos, sin la unión (la Placa de «paleta lucia», de
+            # ~1600 caras, tardaba 4 s); Aceptar y reconstruir calculan la exacta. Un cuerpo chico sigue exacto: sus
+            # errores y avisos se ven antes de aceptar
+            return [estado.nuevo_cuerpo(op_id, s) for s in geo.solidos(herramienta) or [herramienta]]
         resultado = herramienta
         v_previa = None                # volumen de lo acumulado hasta acá (se mide una vez)
         avisos, puntos = [], puntos_apoyo
@@ -1271,6 +1279,12 @@ class OpExtrusion(_OpConPerfiles):
     sobre los cuerpos automáticos o los elegidos en «Objetos para cortar»."""
     TIPO, ETIQUETA, ICONO = "extrusion", "Extrusión", "⬆"
     _guardar_herramienta_previa = False
+
+    @property
+    def PREVIA_APROXIMADA(self):
+        """B-972: la previa de Unir no hace la booleana (`aplicar_resultado`); la de Cortar o Nuevo sigue exacta."""
+        return self.p.get("operacion") == "unir"
+
     MENSAJE_CARAS = "Las caras elegidas no miran para el mismo lado: extruí cada cara por separado."
     PARAMS = {"boceto": "", "perfiles": [], "caras": [], "tipo": "solida", "inicio": "plano", "desfase_inicio": "0 mm",
               # El panel y la API arrancan en «Longitud total» (H-86); acá queda "mitad": es lo que calcula una

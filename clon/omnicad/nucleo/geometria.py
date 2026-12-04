@@ -1249,7 +1249,29 @@ def booleano(objetivo, herramienta, operacion, avisos=None):
             return objetivo
         if _queda_enterrada(objetivo, herramienta):
             return herramienta
+        if _separadas_por_plano(objetivo, herramienta):
+            # B-972: solo se tocan en un plano (una extrusión apoyada en la cara): sin cruces reales, el modo pegado del
+            # kernel no recalcula cada contacto (contorno de «paleta lucia» sobre la Placa, 2 mm: 7,3 → 2,6 s en paralelo)
+            revision = []
+            try:
+                resultado, intactas = _booleana(objetivo, herramienta, operacion, pegar=True, con_historial=True,
+                                                revision_aristas=revision)
+                if _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, intactas,
+                                      revision_aristas=revision) is None:
+                    return resultado
+            except ErrorGeometria:
+                pass                        # vía rápida (B-453): decide el camino normal
     return _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos)
+
+
+def _separadas_por_plano(a, b, holgura=1e-4):
+    """B-972: True si un plano de los ejes deja `a` de un lado y `b` del otro (sus cajas a lo sumo se tocan): las dos
+    formas solo pueden tocarse en ese plano. Cajas baratas: son más grandes que las exactas, nunca dan un falso True."""
+    ca, cb = _caja_occ(a, 0, holgada=True), _caja_occ(b, 0, holgada=True)
+    if ca is None or cb is None:
+        return False
+    a0, a1, b0, b1 = ca.CornerMin().Coord(), ca.CornerMax().Coord(), cb.CornerMin().Coord(), cb.CornerMax().Coord()
+    return any(a1[i] <= b0[i] + holgura or b1[i] <= a0[i] + holgura for i in range(3))
 
 
 def cortar_varias(objetivo, formas, avisos=None):

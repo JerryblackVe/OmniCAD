@@ -80,3 +80,65 @@ def test_herramienta_espejada_con_igual_volumen_centro_y_caja_no_usa_lo_recordad
     assert geo.booleano(base, z, "unir") is base
     unida = geo.booleano(base, espejo, "unir")
     assert unida is not base and geo.volumen(unida) > geo.volumen(base) + 0.1
+
+
+def _apoyada():
+    """Una extrusión apoyada en la cara de arriba de la placa que pasa sobre los dos agujeros (el contorno de E11)."""
+    return geo.caja(40, 20, 2, (10, 10, 4))
+
+
+@pytest.mark.parametrize("falla_pegado", [False, True])
+def test_unir_apoyada_usa_el_modo_pegado_y_cae_al_normal(monkeypatch, falla_pegado):
+    placa = _placa_con_agujeros()
+    herramienta = _apoyada()
+    assert geo._separadas_por_plano(placa, herramienta)
+    original, modos = geo._booleana, []
+
+    def espia(objetivo, h, operacion, **kw):
+        modos.append(kw.get("pegar", False))
+        if falla_pegado and kw.get("pegar"):
+            raise geo.ErrorGeometria("pegado imposible")
+        return original(objetivo, h, operacion, **kw)
+
+    monkeypatch.setattr(geo, "_booleana", espia)
+    resultado = geo.booleano(placa, herramienta, "unir")
+    assert modos[0] is True and (len(modos) > 1) == falla_pegado
+    assert geo.es_valida(resultado) and len(geo.solidos(resultado)) == 1
+    assert geo.volumen(resultado) == pytest.approx(geo.volumen(placa) + geo.volumen(herramienta), rel=1e-6)
+
+
+def test_cruzadas_no_usan_el_modo_pegado():
+    placa = _placa_con_agujeros()
+    assert not geo._separadas_por_plano(placa, geo.caja(40, 20, 2, (10, 10, 3)))
+
+
+def test_previa_de_unir_es_aproximada_y_aceptar_exacto(monkeypatch):
+    """La previa de Extruir › Unir sobre un cuerpo pesado y YA modificado (B-453) dibuja la herramienta junto a él, sin la
+    booleana; Aceptar calcula la unión exacta. Un cuerpo chico y Cortar siguen con la previa exacta."""
+    from omnicad.restricciones.boceto import Boceto
+    from omnicad.timeline import operaciones as ops
+    from omnicad.timeline.documento import Documento
+    from omnicad.timeline.operaciones import OpBoceto, OpExtrusion, OpPrimitiva
+
+    doc = Documento()
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="60", largo="40", alto="4"))
+    placa = next(iter(doc.estado_final.cuerpos))
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="cilindro", radio="3", alto="10", x="15", y="20", z="-3",
+                            operacion="cortar", objetivo=placa))
+    v_placa = geo.volumen(doc.estado_final.cuerpos[placa].forma)
+    boceto = Boceto()
+    boceto.agregar_rectangulo((10, 10), (50, 30))
+    doc.agregar(OpBoceto(doc.nuevo_id(), desplazamiento="4 mm", boceto=boceto))
+    bid = doc.operaciones[-1].id
+    perfiles = [OpExtrusion.referencia_perfil(p) for p in doc.estado_final.bocetos[bid].perfiles]
+    op = OpExtrusion(doc.nuevo_id(), boceto=bid, perfiles=perfiles, distancia="2 mm", operacion="unir", objetivos=[placa])
+    chica, _ = doc.previsualizar(op, en_vivo=True, aproximada=True)
+    assert len(chica.cuerpos) == 1                      # 7 caras: sigue exacta
+    monkeypatch.setattr(ops, "CARAS_UNIR_APROXIMADA", 6)
+    previa, _ = doc.previsualizar(op, en_vivo=True, aproximada=True)
+    assert len(previa.cuerpos) == 2 and previa.cuerpos[placa].forma is doc.estado_final.cuerpos[placa].forma
+    assert doc.agregar(op).estado == "ok"
+    (cuerpo,) = doc.estado_final.cuerpos.values()
+    assert geo.es_valida(cuerpo.forma) and geo.volumen(cuerpo.forma) == pytest.approx(v_placa + 40 * 20 * 2, rel=1e-6)
+    corte = OpExtrusion(doc.nuevo_id(), boceto=bid, perfiles=perfiles, distancia="1 mm", invertir=True, operacion="cortar")
+    assert not corte.PREVIA_APROXIMADA
