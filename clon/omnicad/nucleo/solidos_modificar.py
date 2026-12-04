@@ -1453,7 +1453,36 @@ def _cascara(forma, caras, espesor, union):
 
 
 def _cascara_del_kernel(forma, caras, espesor, union):
+    if union == GeomAbs_Intersection and geo.es_forma_libre(forma) and _arista_mixta(forma):
+        raise geo.ErrorGeometria(_falla_kernel(forma, espesor))     # B-1015: sigue el plan B sin esperar al kernel
     return _en_el_origen(forma, lambda f, cs: _cascara_una_vez(f, cs, espesor, union), caras)
+
+
+def _arista_mixta(forma):
+    """B-1015: ¿hay una arista entre dos caras curvas que es tangente en una parte y viva en otra (la solevación de un
+    círculo a un polígono)? Ahí la unión afilada del kernel falla siempre, y tarda en fallar de 7 s a 2 min (B-1014).
+    shortcut: medido en solevaciones círculo → polígono y la tina (sin aristas mixtas, el kernel sí puede); si aparece un
+    cuerpo con arista mixta que el kernel vacía bien, afinar la regla."""
+    try:
+        return _hay_arista_mixta(forma)
+    except Exception:  # noqa: BLE001 — si no se puede medir (una arista sin curva en su cara), decide el kernel
+        return False
+
+
+def _hay_arista_mixta(forma):
+    mapa = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE)
+    for arista in _aristas(forma):
+        caras = [TopoDS.Face(c) for c in _padres(mapa, arista)]
+        if len(caras) != 2 or any(BRepAdaptor_Surface(c).GetType() == GeomAbs_Plane for c in caras):
+            continue
+        curva = BRepAdaptor_Curve(arista)
+        t0, t1 = curva.FirstParameter(), curva.LastParameter()
+        angulos = [math.degrees(math.acos(max(-1.0, min(1.0, float(
+            _normal_en_arista(arista, caras[0], t) @ _normal_en_arista(arista, caras[1], t))))))
+            for t in np.linspace(t0, t1, 11)]
+        if min(angulos) < 1 and max(angulos) > 5:
+            return True
+    return False
 
 
 def _cascara_una_vez(forma, caras, espesor, union):
