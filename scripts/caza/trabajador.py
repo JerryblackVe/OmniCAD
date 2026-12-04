@@ -233,7 +233,6 @@ def contratos(ped):
                 s = rehacer_receta(pieza, carpeta)
             if falla:
                 falla = _firma_interna(falla, h["nombre"])
-                falla["kind"] = f"{falla['kind']}:{param}" if param and falla["kind"] == "acepta_invalido" else falla["kind"]
                 fallos.append({"fallo": falla, "receta": [*pieza, paso]})
     return {"fallos": fallos, "avance": avance, "hechos": i if i < len(variantes) else 0}
 

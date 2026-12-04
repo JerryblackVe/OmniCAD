@@ -70,7 +70,8 @@ def juez_contrato(respuesta, invalido=None, exito=False):
     if not isinstance(respuesta, dict) or "ok" not in respuesta:
         return fallo("contrato", "respuesta_rara", repr(respuesta)[:200])
     if respuesta["ok"]:
-        return fallo("contrato", "acepta_invalido", f"aceptó {invalido}") if invalido else None
+        # el parámetro va en la firma: el contrato (capa A) y la repetición del confirmador dan la misma (CAZA-CONF)
+        return fallo("contrato", f"acepta_invalido:{invalido}", f"aceptó {invalido}") if invalido else None
     kind, mensaje = respuesta.get("error_kind"), respuesta.get("mensaje")
     if not kind:
         return fallo("contrato", "sin_error_kind", respuesta)

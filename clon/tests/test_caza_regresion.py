@@ -108,7 +108,7 @@ def test_el_contrato_marca_lo_suelto_y_acepta_lo_claro():
     assert j.juez_contrato({"ok": False, "mensaje": "x"})["kind"] == "sin_error_kind"
     assert j.juez_contrato({"ok": False, "error_kind": "INTERNAL_ERROR", "mensaje": "x"})["kind"] == "INTERNAL_ERROR"
     assert j.juez_contrato({"ok": False, "error_kind": "OPERATION_FAILED", "mensaje": "command not done, object is invalid"})
-    assert j.juez_contrato({"ok": True}, "radius")["kind"] == "acepta_invalido"
+    assert j.juez_contrato({"ok": True}, "radius")["kind"] == "acepta_invalido:radius"
     assert j.juez_contrato({"ok": False, "error_kind": "INVALID_ARGUMENTS", "mensaje": "start=object necesita una cara."}) is None
 
 
@@ -267,3 +267,14 @@ def test_repetir_confirma_tambien_los_pendientes_sin_confirmar(tmp_path, capsys)
         assert "Sigue fallando" in capsys.readouterr().out
         assert fuente.pedir.call_args.args[0]["pasos"] == receta
         assert cazar.repetir_firma("proceso|no_existe|colgado") == 2
+
+
+def test_confirmar_repite_un_contrato_que_acepta_un_invalido(proceso):
+    """CAZA-CONF: la capa A firmaba «acepta_invalido:width» y la repetición «acepta_invalido», así que el confirmador
+    decía «No se repite» y tiraba el caso (draw_rectangle con width -1, 4/12). Ahora la firma es una sola."""
+    receta = [{"tool": "create_sketch", "args": {"plane": "XY"}},
+              {"tool": "draw_rectangle", "args": {"origin_x": 0, "origin_y": 0, "width": -1, "height": 5},
+               "invalido": "width"}]
+    firma = "contrato|draw_rectangle|acepta_invalido:width"
+    caso = cazar.confirmar(proceso, firma, {"capa": "A", "receta": receta, "ignorar": []}, False, 60)
+    assert caso and caso["firma"] == firma
