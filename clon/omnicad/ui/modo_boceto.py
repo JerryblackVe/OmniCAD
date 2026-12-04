@@ -847,7 +847,6 @@ class PanelCaracter(QFrame):
         self.estilo.currentIndexChanged.connect(self._estilo_elegido)
         self.altura = self._spin("altura_texto", 0.1, 10000.0, 0.5, " mm", "<b>Tamaño</b><br>Altura de la letra "
                                  "en mm (la misma que «Altura» de la barra del texto).")
-        self.altura.setFixedWidth(96)
         self.b_kerning = QToolButton(text="V/A")
         self.b_kerning.setCheckable(True)
         self.b_kerning.setToolTip("<b>Kerning de la fuente</b><br>Usa los pares de letras que trae la fuente "
@@ -981,6 +980,7 @@ class PanelCaracter(QFrame):
         self.desplazador.setWidget(self.cuerpo)
         v.addWidget(self.desplazador, 1)
         v.addWidget(self.fila_aceptar)          # fuera del scroll: siempre a la vista
+        self.altura.valueChanged.connect(lambda _: self._reubicar())      # B-1039: un número más largo, otro ancho
         self._agarre = _AgarreTamano(self)
         self._agarre.raise_()
         self.ajustar()
@@ -1076,6 +1076,10 @@ class PanelCaracter(QFrame):
     def ajustar(self):
         """Tamaño: el que hace falta para el contenido o el que eligió la persona si es mayor, sin pasar del alto
         disponible (UI-8: lo que sobra se desplaza con la barra del cuerpo)."""
+        # B-1039: 96 px es el diseño a 100 %; con letra grande o un número largo, lo que pida el texto (si no, se corta)
+        letra = self.altura.lineEdit().fontMetrics()
+        texto = max(letra.horizontalAdvance("100.00 mm"), letra.horizontalAdvance(self.altura.lineEdit().text()))
+        self.altura.setFixedWidth(max(96, texto + 26))
         plegado = not self.desplazador.isVisibleTo(self)
         cab = self._cabecera.sizeHint()
         pie = 0 if self.fila_aceptar.isHidden() else self.fila_aceptar.sizeHint().height()   # ✕ y Aceptar, fuera del scroll
@@ -1158,6 +1162,7 @@ class PanelCaracter(QFrame):
             sp.blockSignals(False)
         self.par.setEnabled(bool(hay_par))
         self.par.setToolTip(self._AYUDA_PAR if hay_par else "No disponible: ponete entre dos letras.")
+        self.ajustar()                                  # B-1039: el tamaño llegó sin señal: el campo se vuelve a medir
 
     def ligar_contenido(self, campo):
         """B-665: con el cuadro de texto abierto, «Contenido» muestra lo que se escribe en el visor y escribir acá
@@ -1240,6 +1245,7 @@ class PanelCaracter(QFrame):
         finally:
             for w in widgets:
                 w.blockSignals(False)
+        self.ajustar()                                  # B-1039: idem
 
 
 class _PanelPerezoso:

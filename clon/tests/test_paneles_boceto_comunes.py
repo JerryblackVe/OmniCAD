@@ -154,6 +154,24 @@ def test_b1026_aceptar_y_cancelar_no_tapan_las_filas_al_escribir(app_qt):
     assert p.desplazador.verticalScrollBar().maximum() == 0
 
 
+def test_b1039_el_tamano_se_lee_entero_con_letra_grande(app_qt):
+    """Con la letra a 150 % «5.00 mm» salía cortado: el campo tenía 96 px fijos. A 100 % sigue en 96."""
+    area = _Area()
+    p = PanelCaracter(area)
+    area.show()
+    p.show()
+    app_qt.processEvents()
+    assert p.altura.width() == 96
+    p.setStyleSheet("* { font-size: 20pt; }")
+    p.ajustar_alto(900)
+    app_qt.processEvents()
+    campo = p.altura.lineEdit()
+    for valor in (5.0, 1000.0):
+        p.altura.setValue(valor)
+        app_qt.processEvents()
+        assert campo.width() >= campo.fontMetrics().horizontalAdvance(campo.text()) + 4, campo.text()
+
+
 @pytest.mark.parametrize("alto", [720, 520, 420])
 def test_el_panel_caracter_no_pasa_del_alto_del_lienzo_y_su_cuerpo_se_desplaza(app_qt, alto):
     """UI-8: mide ≈ 540 px; en una ventana baja se achica, la cabecera queda a la vista y lo de abajo se alcanza con la barra,
