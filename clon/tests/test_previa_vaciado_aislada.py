@@ -400,7 +400,9 @@ def test_un_hijo_que_pasa_su_plazo_se_corta_y_avisa(ventana, monkeypatch):
     hijo = p._hijo_previa
     hijo.tope = 0.0
     esperar(p)
-    assert hijo.proceso.poll() is not None
+    # B-996: el corte mata al proceso y lo recoge en otro hilo (B-546: la ventana no espera); mientras, poll() da None.
+    # Muerto por el corte: termina enseguida y no con 0 (un trabajador sin matar no termina; un hijo que acabó solo, da 0)
+    assert hijo.proceso.wait(timeout=10) != 0
     assert not p._previa_ok and "tardaba demasiado" in p.mensaje.text()
     assert not any(es_malla(c.forma) for c in ventana.visor._estado.cuerpos.values())
     assert ventana.panel is p
