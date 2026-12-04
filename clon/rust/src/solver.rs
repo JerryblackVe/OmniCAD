@@ -26,7 +26,7 @@ const TPERP: u8 = 14; // la línea ab perpendicular al radio o–q
 const TLA: u8 = 15; // s·(distancia con signo del centro a la recta) − R
 const TLC: u8 = 16; // 2 filas: contacto Q(u) sobre el tramo de la línea, en el círculo y perpendicular al radio
 const CC: u8 = 17; // |c1 − c2| − (R1 + R2) o − s·(R1 − R2) (tangencia interior)
-// Con una spline de ajuste (k[0] = 2 cúbica, 3 quíntica; k[1] = operandos de sus puntos), t = x[j] y S(t) su punto:
+// Con una spline de ajuste (k[0]: su tipo, `es_spline`; k[1]: sus operandos, los de `_ospline`), t = x[j] y S(t) su punto:
 const SPT: u8 = 18; // 2 filas: S(t) − p, t dentro del tramo (`_contacto_punto`)
 const SDIST: u8 = 19; // 2 filas: |p − S(t)| − v y (p − S(t))·S'/|S'| (`_distancia_spline`)
 const SPERP: u8 = 20; // 2 filas: S(t) sobre la recta ab y ab perpendicular a S' (`_perpendicular_spline`)
@@ -42,7 +42,9 @@ const ELN: u8 = 27; // la recta ab perpendicular a la normal de la elipse en su 
 const ELT: u8 = 28; // 2 filas: contacto Q(u) sobre el tramo de ab, en la elipse y ab perpendicular a su normal (B-669)
 const ELA: u8 = 29; // s·(distancia con signo del centro a ab) − hypot(a·nu, b·nv): tangente a un arco de elipse
 const EDES: u8 = 30; // 3 filas: copia de una elipse desfasada (`_desfase_libre`): eje mayor alargado y radio menor
-const ELD: u8 = 31; // 2 filas: p − E(t) ± lado·distancia·normal de una elipse entera madre (t incógnita si k[0] = 1)
+// RS-R4: con una curva cualquiera (`curva_en`; k = [tipo, 0, operandos], sus operandos primero)
+const DESN: u8 = 31; // 2 filas: p − C(t) ± lado·distancia·normal de la madre (k[3] = 1: t incógnita; si no, t = k[4])
+const CONT: u8 = 32; // 3 filas: contacto general de dos curvas, Ca(ta) = Cb(tb) y tangentes paralelas (`_tangencia`)
 const MAX_OPS: usize = 12;
 const ESCALA_TANGENTE: f64 = 10.0; // `_ESCALA_TANGENTE`
 const ESCALA_CURVATURA: f64 = 100.0; // `_ESCALA_CURVATURA`
@@ -79,7 +81,8 @@ fn forma(tipo: u8) -> Option<(usize, usize, usize)> {
         ELT => (10, 0, 2),
         ELA => (9, 1, 1),
         EDES => (11, 1, 3),
-        ELD => (0, 3, 2), // operandos: la elipse, t si k[0] = 1, p y la distancia
+        DESN => (0, 6, 2), // operandos: la madre, t si k[3] = 1, p y la distancia
+        CONT => (0, 6, 3),
         _ => return None,
     })
 }
@@ -224,19 +227,17 @@ fn barrido(a0: f64, a1: f64) -> f64 {
 }
 
 /// `_Sistema.extremo` de una línea (k[0] = 0; o: p1 p2), un arco (k[0] = 1; o: centro inicio fin) o una spline de
-/// ajuste abierta sin manijas, cúbica (k[0] = 2) o quíntica (k[0] = 3; o: sus puntos), en su extremo inicial (k[1] = 1) o final; k[2]:
+/// ajuste (k[0]: su tipo de `spline::interpolar_lado`; o: lo de `_ospline`), en su extremo inicial (k[1] = 1) o final; k[2]:
 /// cuántos operandos. Da (tangente unitaria alejándose del extremo, curvatura con signo), con las mismas cuentas que
 /// `primitivas_entidad`, `evaluar_primitiva`, `_extremo_spline` (la misma `spline::extremos`) y `_normalizar`.
-fn extremo(k: &[f64], o: &[f64]) -> (f64, f64, f64) {
+fn extremo(k: &[f64], o: &[f64], cache: &mut Cache) -> (f64, f64, f64) {
     let ini = k[1] != 0.0;
     let (d1, d2) = if k[0] == 0.0 {
         ((o[2] - o[0], o[3] - o[1]), (0.0, 0.0))
     } else if k[0] >= 2.0 {
-        let q: Vec<[f64; 2]> = o.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
         // shortcut: con el sistema singular (puntos repetidos) Python resuelve por mínimos cuadrados y acá sale NaN;
         // solo pasa al encimar dos puntos de ajuste: si molesta, copiar ese camino.
-        let d = if k[0] == 2.0 { crate::spline::extremos(&q, 3) } else { crate::spline::extremos_quintica(&q) };
-        let d = d.unwrap_or([f64::NAN; 8]);
+        let d = spline_de(cache, k[0], o).map_or([f64::NAN; 8], |(polos, nudos, p)| crate::spline::extremos_de(polos, nudos, *p));
         if ini {
             ((d[0], d[1]), (d[2], d[3]))
         } else {
@@ -256,12 +257,105 @@ fn extremo(k: &[f64], o: &[f64]) -> (f64, f64, f64) {
     (s * d1.0 / n, s * d1.1 / n, s * (d1.0 * d2.1 - d1.1 * d2.0) / n.powf(3.0))
 }
 
-/// La última spline interpolada: los términos de una misma spline (y las columnas del jacobiano que no la mueven)
-/// la reusan en vez de volver a resolver su sistema. Clave exacta (tipo y puntos): da lo mismo bit a bit.
-type Interpolada = (f64, Vec<[f64; 2]>, Option<(Vec<[f64; 2]>, Vec<f64>, usize)>);
+/// Las últimas splines interpoladas: los términos de una misma spline (y las columnas del jacobiano que no la mueven)
+/// la reusan en vez de volver a resolver su sistema. Clave exacta (tipo y bits de sus operandos): da lo mismo bit a bit.
+/// Guarda hasta `SPLINES_EN_CACHE`, así una tangencia entre dos splines no las rearma una a la otra.
+type Spline = (Vec<[f64; 2]>, Vec<f64>, usize);
+type Cache = Vec<(f64, Vec<u64>, Option<Spline>)>;
+const SPLINES_EN_CACHE: usize = 4;
+
+/// La spline de tipo `tipo` y operandos `o` (`spline::interpolar_lado`), de la caché o interpolada; None si es singular.
+fn spline_de<'a>(cache: &'a mut Cache, tipo: f64, o: &[f64]) -> Option<&'a Spline> {
+    let clave = |c: &(f64, Vec<u64>, Option<Spline>)| c.0 == tipo && c.1.iter().copied().eq(o.iter().map(|v| v.to_bits()));
+    let i = match cache.iter().position(clave) {
+        Some(i) => i,
+        None => {
+            if cache.len() == SPLINES_EN_CACHE {
+                cache.remove(0);
+            }
+            cache.push((tipo, o.iter().map(|v| v.to_bits()).collect(), crate::spline::interpolar_lado(tipo as u32, o)));
+            cache.len() - 1
+        }
+    };
+    cache[i].2.as_ref()
+}
+
+/// Tipos de spline de `_ospline`: 2 cúbica, 3 quíntica, +4 cerrada, +8 con manijas.
+fn es_spline(tipo: f64) -> bool {
+    tipo.fract() == 0.0 && (2.0..16.0).contains(&tipo) && matches!(tipo as u32 & 3, 2 | 3)
+}
+
+/// RS-R4: [C, C'] de una curva en `_en_tramo(prim, t)` (`evaluar_primitiva(prim, t, 1)`), con las mismas cuentas que
+/// `primitivas_entidad`. k = [tipo, _, operandos]: 0 línea (p1 p2), 1 arco (centro inicio fin), una spline
+/// (`es_spline`), 20 círculo (centro y radio), 21 elipse (`_oelipse`) y 22 arco de elipse (`_oelipse`, inicio, fin).
+/// None: spline singular o tipo desconocido.
+fn curva_en(k: &[f64], o: &[f64], t: f64, cache: &mut Cache) -> Option<[[f64; 2]; 2]> {
+    let tramo = |t: f64, a: f64, z: f64| {
+        let t = if a > t { a } else { t }; // min(max(t, a), z) de Python
+        if z < t { z } else { t }
+    };
+    let elipse_en = |e: &[f64], u: f64| {
+        let (cx, cy, a, b, ang) = elipse(e);
+        let (c, s, ca, sa) = (u.cos(), u.sin(), ang.cos(), ang.sin());
+        let (lx, ly, dx, dy) = (a * c, b * s, -a * s, b * c);
+        [[ca * lx - sa * ly + cx, sa * lx + ca * ly + cy], [ca * dx - sa * dy, sa * dx + ca * dy]]
+    };
+    Some(match k[0] {
+        0.0 => {
+            let t = tramo(t, 0.0, 1.0);
+            [[o[0] + t * (o[2] - o[0]), o[1] + t * (o[3] - o[1])], [o[2] - o[0], o[3] - o[1]]]
+        }
+        1.0 | 20.0 => {
+            let (cx, cy) = (o[0], o[1]);
+            let (r, a) = if k[0] == 20.0 {
+                (o[2], t + 0.0)
+            } else {
+                let a0 = (o[3] - cy).atan2(o[2] - cx);
+                (hypot(o[2] - cx, o[3] - cy), tramo(t, 0.0, barrido(a0, (o[5] - cy).atan2(o[4] - cx))) + a0)
+            };
+            let (c, s) = (a.cos(), a.sin());
+            [[cx + r * c, cy + r * s], [-r * s, r * c]]
+        }
+        21.0 => elipse_en(o, t + 0.0),
+        22.0 => {
+            let (cx, cy, a, b, ang) = elipse(o);
+            let o_1e12 = |v: f64| if v == 0.0 { 1e-12 } else { v };
+            let parametro = |qx: f64, qy: f64| {
+                // `parametro_elipse`: q girado −ang alrededor del centro
+                let (c, s) = ((-ang).cos(), (-ang).sin());
+                let (dx, dy) = (qx - cx, qy - cy);
+                ((s * dx + c * dy) / o_1e12(b)).atan2((c * dx - s * dy) / o_1e12(a))
+            };
+            let (t0, t1) = (parametro(o[5], o[6]), parametro(o[7], o[8]));
+            elipse_en(o, tramo(t, 0.0, barrido(t0, t1)) + t0)
+        }
+        tipo if es_spline(tipo) => {
+            let (polos, nudos, p) = spline_de(cache, tipo, o)?;
+            let t = tramo(t, nudos[*p], nudos[nudos.len() - p - 1]);
+            let [c, d, _] = crate::spline::evaluar(polos, nudos, *p, None, t, 1);
+            [c, d]
+        }
+        _ => return None,
+    })
+}
+
+/// Cuántos operandos lee una curva de `curva_en` (k = [tipo, _, operandos]); None si la descripción no cierra.
+fn ops_curva(k: &[f64]) -> Option<usize> {
+    let n = k[2];
+    let esperado = match k[0] {
+        0.0 => 4.0,
+        1.0 => 6.0,
+        20.0 => 3.0,
+        21.0 => 5.0,
+        22.0 => 9.0,
+        t if es_spline(t) && n >= 4.0 && n.fract() == 0.0 => n,
+        _ => return None,
+    };
+    (n == esperado).then_some(n as usize)
+}
 
 /// Las filas de un término. `o`: valores de sus operandos; `k`: sus constantes.
-fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64], cache: &mut Option<Interpolada>) {
+fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64], cache: &mut Cache) {
     match tipo {
         DIF => f[0] = k[0] * (o[0] - o[1]) - k[1],
         DIST => f[0] = hypot(o[0] - o[2], o[1] - o[3]) - k[0],
@@ -305,8 +399,8 @@ fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64], cache: &mut Option<Int
         }
         TANG | CURV => {
             let na = k[2] as usize;
-            let (ta0, ta1, ka) = extremo(&k[..3], &o[..na]);
-            let (tb0, tb1, kb) = extremo(&k[3..], &o[na..]);
+            let (ta0, ta1, ka) = extremo(&k[..3], &o[..na], cache);
+            let (tb0, tb1, kb) = extremo(&k[3..], &o[na..], cache);
             f[0] = (ta0 * tb1 - ta1 * tb0) * ESCALA_TANGENTE;
             if tipo == CURV {
                 f[1] = (ka + kb) * ESCALA_CURVATURA;
@@ -328,24 +422,37 @@ fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64], cache: &mut Option<Int
             f[1] = q0 * d0 + q1 * d1;
         }
         ELI => f[0] = sobre_elipse(o[0], o[1], &o[2..]),
-        ELD => {
-            // `evaluar_primitiva` de la elipse (B-710: `_normales` divide por el `np.hypot` de libm, no por `_unitario`)
-            let (cx, cy, a, b, ang) = elipse(&o[..5]);
-            let (t, r) = if k[0] != 0.0 { (o[5], &o[6..]) } else { (k[1], &o[5..]) };
-            let (c, s, ca, sa) = (t.cos(), t.sin(), ang.cos(), ang.sin());
-            let (lx, ly, dx, dy) = (a * c, b * s, -a * s, b * c);
-            let (qx, qy) = (ca * lx - sa * ly + cx, sa * lx + ca * ly + cy);
-            let (dx, dy) = (ca * dx - sa * dy, sa * dx + ca * dy);
-            let (u0, u1) = if k[0] != 0.0 {
-                unitario(dx, dy)
-            } else {
-                let n = dx.hypot(dy);
-                let n = if n == 0.0 { 1.0 } else { n };
-                (dx / n, dy / n)
+        DESN => {
+            let nm = k[2] as usize;
+            let (t, r) = if k[3] != 0.0 { (o[nm], &o[nm + 1..]) } else { (k[4], &o[nm..]) };
+            let Some([q, d]) = curva_en(k, &o[..nm], t, cache) else {
+                f.iter_mut().for_each(|v| *v = f64::NAN);
+                return;
             };
-            let ld = k[2] * r[2];
-            f[0] = r[0] - qx + ld * u1;
-            f[1] = r[1] - qy - ld * u0;
+            let (u0, u1) = if k[3] != 0.0 {
+                unitario(d[0], d[1])
+            } else {
+                // `_normales` (B-710) divide por el `np.hypot` de libm, no por `_unitario`
+                let n = d[0].hypot(d[1]);
+                let n = if n == 0.0 { 1.0 } else { n };
+                (d[0] / n, d[1] / n)
+            };
+            let ld = k[5] * r[2];
+            f[0] = r[0] - q[0] + ld * u1;
+            f[1] = r[1] - q[1] - ld * u0;
+        }
+        CONT => {
+            let (na, nb) = (k[2] as usize, k[5] as usize);
+            let (ja, jb) = (o[na + nb], o[na + nb + 1]);
+            let (Some([ca, da]), Some([cb, db])) = (curva_en(&k[..3], &o[..na], ja, cache),
+                                                    curva_en(&k[3..], &o[na..na + nb], jb, cache)) else {
+                f.iter_mut().for_each(|v| *v = f64::NAN);
+                return;
+            };
+            let ((ua0, ua1), (ub0, ub1)) = (unitario(da[0], da[1]), unitario(db[0], db[1]));
+            f[0] = ca[0] - cb[0];
+            f[1] = ca[1] - cb[1];
+            f[2] = (ua0 * ub1 - ua1 * ub0) * ESCALA_TANGENTE;
         }
         EDES => {
             let a1 = hypot(o[2] - o[0], o[3] - o[1]);
@@ -393,13 +500,8 @@ fn evaluar(tipo: u8, o: &[f64], k: &[f64], f: &mut [f64], cache: &mut Option<Int
         }
         SPT | SDIST | SPERP => {
             let np = k[1] as usize;
-            let q: Vec<[f64; 2]> = o[..np].chunks_exact(2).map(|p| [p[0], p[1]]).collect();
-            if !matches!(cache, Some((kc, qc, _)) if *kc == k[0] && *qc == q) {
-                let s = if k[0] == 2.0 { crate::spline::interpolar(&q, 3) } else { crate::spline::interpolar_quintica(&q) };
-                *cache = Some((k[0], q, s));
-            }
             // shortcut: sistema singular (puntos de ajuste encimados) da NaN, como en `extremo`.
-            let Some((_, _, Some((polos, nudos, p)))) = cache.as_ref() else {
+            let Some((polos, nudos, p)) = spline_de(cache, k[0], &o[..np]) else {
                 f.iter_mut().for_each(|v| *v = f64::NAN);
                 return;
             };
@@ -453,7 +555,7 @@ pub struct CintaBoceto {
 }
 
 impl CintaBoceto {
-    fn termino(&self, t: usize, x: &[f64], f: &mut [f64], cache: &mut Option<Interpolada>) {
+    fn termino(&self, t: usize, x: &[f64], f: &mut [f64], cache: &mut Cache) {
         let ops = &self.ops[self.ini_ops[t]..self.ini_ops[t + 1]];
         let (mut corto, mut largo) = ([0.0; MAX_OPS], Vec::new());
         let o: &mut [f64] = if ops.len() <= MAX_OPS {
@@ -469,7 +571,7 @@ impl CintaBoceto {
                 &mut f[self.fila[t]..self.fila[t] + self.nf[t]], cache);
     }
 
-    fn todos(&self, x: &[f64], cache: &mut Option<Interpolada>) -> Vec<f64> {
+    fn todos(&self, x: &[f64], cache: &mut Cache) -> Vec<f64> {
         let mut f = vec![0.0; self.filas];
         for t in 0..self.tipos.len() {
             self.termino(t, x, &mut f, cache);
@@ -500,20 +602,23 @@ impl CintaBoceto {
                 return Err(PyValueError::new_err("Cinta del solver incompleta."));
             }
             let k = &ks[ini_ks[t]..ini_ks[t] + nk];
+            let mal = |que: &str| PyValueError::new_err(format!("{que} del solver mal descrito."));
             if matches!(tipo, SPT | SDIST | SPERP) {
-                if !(k[0] == 2.0 || k[0] == 3.0) || !(k[1] >= 4.0 && k[1] % 2.0 == 0.0) {
-                    return Err(PyValueError::new_err("Spline del solver mal descrita."));
+                if !es_spline(k[0]) || !(k[1] >= 4.0 && k[1].fract() == 0.0) {
+                    return Err(mal("Término de spline"));
                 }
                 no = k[1] as usize + if tipo == SPERP { 5 } else { 3 };
-            } else if tipo == ELD {
-                if !(k[0] == 0.0 || k[0] == 1.0) {
-                    return Err(PyValueError::new_err("Desfase del solver mal descrito."));
+            } else if tipo == DESN {
+                if !(k[3] == 0.0 || k[3] == 1.0) {
+                    return Err(mal("Desfase"));
                 }
-                no = 8 + k[0] as usize;
+                no = ops_curva(k).ok_or_else(|| mal("Desfase"))? + 3 + k[3] as usize;
+            } else if tipo == CONT {
+                no = ops_curva(&k[..3]).zip(ops_curva(&k[3..])).map(|(a, b)| a + b + 2).ok_or_else(|| mal("Contacto"))?;
             } else if matches!(tipo, SEPV | SEP2) {
                 let lados: &[f64] = if tipo == SEPV { &k[2..] } else { &k[1..] };
                 no = 0;
-                for lado in lados.chunks_exact(3) {
+                for lado in lados.as_chunks::<3>().0 {
                     if !(lado[0] == 0.0 || lado[0] == 1.0) {
                         return Err(PyValueError::new_err("Desfase del solver mal descrito."));
                     }
@@ -522,13 +627,7 @@ impl CintaBoceto {
             } else if no == 0 {
                 // TANG y CURV: cada lado dice su tipo y cuántos operandos lee (línea 4, arco 6, spline 2 por punto)
                 for lado in [&k[..3], &k[3..]] {
-                    let ok = match lado[0] as u8 {
-                        0 => lado[2] == 4.0,
-                        1 => lado[2] == 6.0,
-                        2 | 3 => lado[2] >= 4.0 && lado[2] % 2.0 == 0.0,
-                        _ => false,
-                    };
-                    if !ok || lado[0].fract() != 0.0 {
+                    if !(lado[0] < 16.0 && ops_curva(lado).is_some()) {
                         return Err(PyValueError::new_err("Extremo del solver mal descrito."));
                     }
                 }
@@ -561,7 +660,7 @@ impl CintaBoceto {
     /// Los residuos en x (las filas de `_Sistema.residuos`).
     fn residuos<'py>(&self, py: Python<'py>, x: PyReadonlyArray1<'_, f64>) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let x = self.x(&x)?;
-        Ok(PyArray1::from_vec(py, self.todos(x, &mut None)))
+        Ok(PyArray1::from_vec(py, self.todos(x, &mut Vec::new())))
     }
 
     /// El jacobiano de `_jacobiano(sis, x, h)`: (f(x + h·e_j) − f(x)) / h, solo en las filas que leen la columna j.
@@ -587,7 +686,7 @@ impl CintaBoceto {
                 &mut propio
             }
         };
-        let mut cache = None;
+        let mut cache = Vec::new();
         let f0 = self.todos(x, &mut cache);
         let mut xp = x.to_vec();
         let mut f = f0.clone();

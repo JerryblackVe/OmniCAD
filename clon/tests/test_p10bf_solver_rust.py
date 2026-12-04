@@ -298,13 +298,11 @@ def test_usa_rust_y_cae_a_python(monkeypatch):
 
 
 def test_lo_que_rust_no_describe_va_por_python(monkeypatch):
-    """Una tangencia entre un círculo y una elipse (contacto general) no tiene descripción en Rust: su grupo entero
-    sigue por Python."""
+    """Una spline de puntos de control no tiene descripción en Rust: su grupo entero sigue por Python."""
     _con_rust(True, monkeypatch)
     b, v = Boceto(), {}
-    ci = b.agregar_circulo((0, 0), 8)
-    c = b.agregar_elipse((20, 12), (40, 12), 10, ejes=False)
-    b.agregar_restriccion("tangente", [ci, c])
+    s = b.agregar_spline([(0, 0), (20, 15), (40, 5), (60, 20)], modo="control")
+    b.agregar_restriccion("coincidente", [b.agregar_punto(30, 10), s])
     assert all(S._Sistema(b, v, g)._cinta is None for g in S._grupos(b) if g["p"])
     assert resolver(b, v).ok
 
@@ -401,6 +399,96 @@ def test_spline_en_la_cinta(armar, monkeypatch):
             assert previo.ok
         salidas.append({k: (p.x, p.y) for k, p in b.puntos.items()})
     assert max(math.dist(salidas[0][k], salidas[1][k]) for k in salidas[1]) < 1e-6
+
+
+def splines_cerradas():
+    """RS-R4: splines de ajuste cerradas, cúbica y quíntica, con un punto encima y una cota de distancia a cada una."""
+    b, v = Boceto(), {}
+    for grado, oy in ((3, 0), (5, 80)):
+        s = b.agregar_spline([(0, oy), (30, oy + 20), (60, oy + 5), (40, oy - 25)], grado=grado, cerrada=True)
+        b.agregar_restriccion("coincidente", [b.agregar_punto(28, oy + 19), s])
+        v[b.agregar_cota("distancia", [b.agregar_punto(80, oy + 30), s], "15")] = 15
+    return b, v, b.curvas[s].pts[1]
+
+
+def splines_manijas():
+    """RS-R4: splines con manijas (de tangente, y de tangente con curvatura), cúbica y quíntica, tangentes a una línea
+    en su extremo."""
+    b, v = Boceto(), {}
+    for grado, oy in ((3, 0), (5, 80)):
+        ln = b.agregar_linea((-40, oy), (0, oy))
+        b.agregar_restriccion("horizontal", [ln])
+        s = b.agregar_spline([(0, oy + 1), (20, oy + 8), (40, oy + 5), (60, oy + 15)], grado=grado)
+        b.agregar_restriccion("coincidente", [b.curvas[ln].p2, b.curvas[s].pts[0]])
+        b.agregar_restriccion("tangente", [ln, s])
+        b.activar_manija(s, b.curvas[s].pts[1], angulo=20)
+        b.activar_manija(s, b.curvas[s].pts[2], curvatura=0.01)
+    return b, v, b.curvas[s].pts[3]
+
+
+def tangencias_generales():
+    """RS-R4: tangencias de contacto general (sin extremo común): círculo–elipse, elipse–elipse, spline–círculo y arco
+    de elipse–círculo."""
+    b, v = Boceto(), {}
+    ci = b.agregar_circulo((0, 0), 8)
+    e1 = b.agregar_elipse((20, 12), (40, 12), 10, ejes=False)
+    b.agregar_restriccion("tangente", [ci, e1])
+    e2 = b.agregar_elipse((66, 12), (80, 12), 6, ejes=False)
+    b.agregar_restriccion("tangente", [e1, e2])
+    s = b.agregar_spline([(0, -40), (20, -25), (40, -35), (60, -20)])
+    b.agregar_restriccion("tangente", [s, b.agregar_circulo((30, -14), 8)])
+    e3 = b.agregar_elipse((0, -100), (30, -100), 12, ejes=False)
+    b.agregar_linea((-40, -110), (40, -90))
+    b.partir(e3, (0, -88))
+    arco = next(k for k, c in b.curvas.items() if c.tipo == "arco_elipse")
+    b.agregar_restriccion("tangente", [arco, b.agregar_circulo((0, -80), 7)])
+    return b, v, b.curvas[e2].centro
+
+
+def desfases_madre():
+    """RS-R4: desfases con madre spline (cúbica y quíntica) y arco de elipse."""
+    b, v = Boceto(), {}
+    b.desfasar(b.agregar_spline([(0, 0), (30, 20), (60, 5), (90, 25)]), 4.0)
+    s5 = b.agregar_spline([(0, 60), (30, 80), (60, 65), (90, 85)], grado=5)
+    b.desfasar(s5, 4.0)
+    e = b.agregar_elipse((0, -100), (30, -100), 12, ejes=False)
+    b.agregar_linea((-40, -110), (40, -90))
+    b.partir(e, (0, -88))
+    b.desfasar(next(k for k, c in b.curvas.items() if c.tipo == "arco_elipse"), 3.0)
+    v.update({k: float(c.expresion) for k, c in b.cotas.items()})
+    return b, v, b.curvas[s5].pts[1]
+
+
+@pytest.mark.parametrize("armar, tolerancia", [(splines_cerradas, 1e-6), (splines_manijas, 1e-6),
+                                               (tangencias_generales, 1e-6), (desfases_madre, 1e-5)],
+                         ids=["cerradas", "manijas", "tangencias", "desfases"])
+def test_rsr4_en_la_cinta_igual_que_python(armar, tolerancia, monkeypatch):
+    """RS-R4: splines cerradas o con manijas, tangencias de contacto general y desfases con madre spline o arco de
+    elipse van por la cinta y, arrastrando un boceto ya resuelto, dan lo mismo que Python (con tolerancia: Rust
+    interpola las splines por su cuenta, como en `test_spline_en_la_cinta`). El desfase de una spline deja libre el
+    parámetro de cada punto desfasado: el arrastre se corre ~4e-6 mm por esa holgura, con la solución de Rust
+    cumpliendo las ecuaciones de Python."""
+    salidas, residuos = [], []
+    for con in (True, False):
+        _con_rust(con, monkeypatch, "splines")
+        b, v, pid = armar()
+        monkeypatch.setattr(S._Sistema, "_compilar_cinta", _sin_cinta)
+        previo = resolver(b, v)
+        monkeypatch.undo()
+        _con_rust(con, monkeypatch, "splines")
+        assert all((S._Sistema(b, v, g, fusionar=True)._cinta is not None) == con for g in S._grupos(b) if g["p"])
+        x0, y0 = b.coords(pid)
+        for i in range(4):
+            b.puntos[pid].x, b.puntos[pid].y = x0 + 0.7 * (i + 1), y0 - 0.4 * (i + 1)
+            previo = resolver(b, v, arrastrado=pid, previo=previo)
+            assert previo.ok
+        salidas.append({k: (p.x, p.y) for k, p in b.puntos.items()})
+        monkeypatch.setattr(S._Sistema, "_compilar_cinta", _sin_cinta)
+        sistemas = [S._Sistema(b, v, g, fusionar=True) for g in S._grupos(b) if g["p"]]
+        residuos.append(max(np.abs(sis.residuos(sis.x0)).max() for sis in sistemas))
+        monkeypatch.undo()
+    assert max(math.dist(salidas[0][k], salidas[1][k]) for k in salidas[1]) < tolerancia
+    assert residuos[0] <= 10 * residuos[1] + 1e-9      # la solución de Rust cumple las ecuaciones de Python
 
 
 if __name__ == "__main__":

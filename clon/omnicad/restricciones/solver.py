@@ -53,7 +53,7 @@ TOPE_TERMINAR_AUTO = 250      # «Terminar con AutoConstrain» de Fusion no corr
 # P-10b-f: códigos de los términos que Rust evalúa (`rust/src/solver.rs`, mismos números y mismas cuentas)
 _DIF, _DIST, _DIST2, _DSIG, _PARPERP, _MEDIO, _SIMET, _ROT, _RK, _RDIF, _PCIRC, _ANG, _TANG, _CURV, _TPERP, _TLA, _TLC, _CC, \
     _SPT, _SDIST, _SPERP, _LIBRE_21, _SEPV, _SEP2, _DESL, _DESC, _ELI, _ELN, _ELT, _ELA, \
-    _EDES, _ELD = range(32)
+    _EDES, _DESN, _CONT = range(33)
 TROZO_EVALUACIONES = 60     # evaluaciones por tramo de Levenberg-Marquardt (ver `_resolver_grupo`)
 PUNTOS_QUINTICA_RUST = 20   # hasta acá la quíntica va por Rust (densa, O(n³)); con más, la dispersa de Python es más rápida
 PASO_JACOBIANO_LM = 1e-5    # SOLVER-FUSION: paso del jacobiano de LM en un evento de arrastre (Fusion lo deriva exacto,
@@ -1032,6 +1032,9 @@ class _Sistema:
             Cb, Db = evaluar_primitiva(pb, _en_tramo(pb, x[jb]), 1)
             return [Ca[0] - Cb[0], Ca[1] - Cb[1], _cruz(_unitario(Da), _unitario(Db)) * _ESCALA_TANGENTE]
         T.append(f)
+        ca, cb = self._ocurva(e[0]), self._ocurva(e[1])
+        if ca is not None and cb is not None:
+            self._c(_CONT, ca[1] + cb[1] + [ja, jb], ca[0] + cb[0])
 
     def _perpendicular_spline(self, e, tipos):
         """B-586 (como Fusion): la línea queda normal a la spline. Su recta pasa por un punto S(t) de la spline (t es
@@ -1195,22 +1198,42 @@ class _Sistema:
         self._c(_RDIF, r1 + r2, (b1, b2))
 
     def _c_desfase(self, madre, pid, j, t, lado, distancia, jd):
-        """Un punto pid de la copia desfasada de una elipse entera (`_ELD`), con su t incógnita j (`_desfase_normal`) o
-        guardado t (`_desfase_atados`). Otra madre deja el grupo en Python: con una spline, Rust la interpola con otro
-        redondeo (~1e-11) y las diferencias finitas lo agrandan hasta 1,4e-9 mm entre resolver en partes y todo junto
-        (`test_ren03_incremental`)."""
-        if not isinstance(self.b.curvas[madre], Elipse):
-            self._sin_cinta = True
-            return
-        resto = self._op(pid) + self._odist(distancia, jd)
-        self._c(_ELD, self._oelipse(madre) + ([j] if j is not None else []) + resto, (j is not None, t, lado))
+        """Un punto pid de la copia desfasada de la madre (`_DESN`, cualquier curva de `_ocurva`), con su t incógnita j
+        (`_desfase_normal`) o guardado t (`_desfase_atados`)."""
+        curva = self._ocurva(madre)
+        if curva is not None:
+            resto = self._op(pid) + self._odist(distancia, jd)
+            self._c(_DESN, curva[1] + ([j] if j is not None else []) + resto, (*curva[0], j is not None, t, lado))
 
     def _odist(self, distancia, jd):
         """Operando de la distancia de un desfase: su incógnita `jd` o la constante."""
-        if jd is not None:
-            return [jd]
-        self._fijos_rs.append(distancia)
+        return [jd] if jd is not None else self._ofijo(distancia)
+
+    def _ofijo(self, valor):
+        """Operando de una constante."""
+        self._fijos_rs.append(float(valor))
         return [-len(self._fijos_rs)]
+
+    def _ocurva(self, cid):
+        """RS-R4: ((tipo, 0, operandos), operandos) de una curva para `curva_en` de Rust: línea 0, arco 1, spline (su tipo
+        de `_ospline`), círculo 20, elipse 21, arco de elipse 22. Otra curva: None y el grupo queda en Python."""
+        c = self.b.curvas[cid]
+        if isinstance(c, Linea):
+            tipo, ops = 0.0, self._ol(cid)
+        elif isinstance(c, Arco):
+            tipo, ops = 1.0, self._op(c.centro) + self._op(c.inicio) + self._op(c.fin)
+        elif isinstance(c, Circulo):
+            tipo, ops = 20.0, self._op(c.centro) + ([self.idx_r[cid]] if cid in self.idx_r else self._ofijo(c.radio))
+        elif isinstance(c, Elipse):
+            tipo, ops = 21.0, self._oelipse(cid)
+        elif isinstance(c, ArcoElipse):
+            tipo, ops = 22.0, self._oelipse(cid) + self._op(c.inicio) + self._op(c.fin)
+        elif (lado := self._ospline(cid)) is not None:
+            tipo, ops = lado
+        else:
+            self._sin_cinta = True
+            return None
+        return (tipo, 0.0, float(len(ops))), ops
 
     def _oelipse(self, cid):
         """Operandos de `elipse(x, cid)`: centro, mayor y radio menor (su incógnita o la constante guardada)."""
@@ -1227,15 +1250,21 @@ class _Sistema:
         return (1.0, bd, bo), rd + ro
 
     def _ospline(self, cid):
-        """[tipo, operandos de sus puntos] de una spline que la cinta interpola igual que Python (de ajuste, abierta, sin
-        manijas, cúbica o quíntica de hasta `PUNTOS_QUINTICA_RUST` puntos: `spline.rs`); si no, None y la cinta queda
-        afuera."""
+        """[tipo, operandos] de una spline de ajuste que la cinta interpola como `primitivas_entidad`
+        (`spline::interpolar_lado`): cúbica (2) o quíntica de hasta `PUNTOS_QUINTICA_RUST` puntos (3), +4 cerrada, +8 con
+        manijas (primero cuántas; después sus puntos y, por manija, punta, índice, si tiene curvatura y la curvatura). Si
+        no, None y la cinta queda afuera."""
         c = self.b.curvas[cid]
-        if (isinstance(c, Spline) and CACHE_SPLINES and c.modo == "ajuste" and not c.cerrada and not c.manijas
+        if not (isinstance(c, Spline) and CACHE_SPLINES and c.modo == "ajuste"
                 and (c.grado == 3 or c.grado == 5 and len(c.pts) <= PUNTOS_QUINTICA_RUST)):
-            return [2.0 if c.grado == 3 else 3.0, [o for q in c.pts for o in self._op(q)]]
-        self._sin_cinta = True
-        return None
+            self._sin_cinta = True
+            return None
+        ops = [o for q in c.pts for o in self._op(q)]
+        manijas = [] if c.cerrada else [m for m in c.manijas if m[0] in c.pts]     # como `_derivadas_manijas`
+        for a, punta, k in manijas:
+            ops += self._op(punta) + self._ofijo(c.pts.index(a)) + self._ofijo(k is not None) + self._ofijo(k or 0.0)
+        tipo = (2.0 if c.grado == 3 else 3.0) + 4.0 * bool(c.cerrada) + 8.0 * bool(manijas)
+        return [tipo, (self._ofijo(len(manijas)) if manijas else []) + ops]
 
     def _c_spline(self, tipo, cid, resto, k=()):
         """`_SPT`, `_SDIST` o `_SPERP` de la spline cid: sus puntos, después `resto` (t y el punto o la línea)."""

@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-04 · B-972f (Parcial).** Aceptar de Extruir › Unir en «paleta lucia» 62 → 7,66 s (VPS); la unión exacta de OCC no baja de ~5,4 s. Aceptar en segundo plano queda como P-259, después de la versión.
+- **2026-12-04 · RS-R4.** Cinta Rust con splines cerradas o con manijas, desfases de spline y elipse (`DESN`) y tangencias generales (`CONT`). Windows, arrastre: cerradas 19 → 6 ms, manijas 49 → 4, tangencias 126 → 99, desfase 32 → 15. `test_p10bf_solver_rust.py`.
 - **2026-12-04 · P-255 (Parcial).** Pestañas de documento; MCP `*_document_tab`. Windows: pestaña del Brazo 241 ms la primera, 124–139 después (meta ≤ 0,3 s); 3 temas legibles. Falta Inicio en la casa. Nueva B-1005. `test_pestanas_documentos.py`.
 - **2026-12-04 · P-232b (Parcial).** Deflexión automática en escalones de 2^(1/4) y `_mallar_juntos` deja solos solo los `_tubo_largo`. Brazo: VPS 6,3 → 5,55 s; Windows 4,87 → 4,49 s, ventana igual. `test_p232b_mallar_juntos.py`.
 - **2026-12-04 · B-1004 cerrada.** AutoConstrain de 376 entidades: `_auto` corre con un hilo de OpenBLAS (`un_hilo`). VPS cargada 28,2 → 1,13 s; Windows quieta 1,24 → 0,84 s. `test_b1004_auto_un_hilo.py` (falla sin el arreglo).
@@ -597,6 +599,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-04] Clippy sí corre en la VPS (`~/.cargo/bin`): `CARGO_TARGET_DIR=<scratch> cargo clippy --release -- -D warnings` desde `clon/rust`, sin esperar a Windows. · Evidencia: RS-R4, 15 avisos → 0.
 - [2026-12-04] En el solver de bocetos, no repitas filas que otra restricción ya implica (tangencias, iguales): con la regularización de 1e-8 del arrastre, el error de linealización entre filas redundantes lo paga el LM con un salto enorme en una dirección libre. · Evidencia: B-994, `tests/test_b994_poligono_arrastre.py`.
 - [2026-12-04] Una revisión por partes de BRepCheck no ve la orientación de la cáscara, y `BRepCheck_Analyzer` tampoco la mira en una cáscara suelta (solo dentro de un sólido): probarla en un sólido. · Evidencia: `tests/test_b962_cascara_pegada.py`.
 - [2026-12-04] Al cambiar un tope o un mensaje, buscar los tests por la función que lo llama (`grep -l holgura tests/`), no por el nombre del archivo. · Evidencia: `test_solidos_crear.py` quedó rojo tras H-118 (8b439b08).

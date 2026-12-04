@@ -5,6 +5,9 @@ use numpy::{PyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
+/// (vértices soldados, índices) de `unir_vertices`.
+type Soldada<'py> = (Bound<'py, PyArray1<f64>>, Bound<'py, PyArray1<i64>>);
+
 const VACIO: u32 = u32::MAX;
 
 fn claves(p: &[f64], i: usize) -> [u64; 3] {
@@ -52,7 +55,7 @@ fn unir(p: &[f64]) -> (Vec<f64>, Vec<i64>) {
 pub fn unir_vertices<'py>(
     py: Python<'py>,
     puntos: PyReadonlyArray2<'py, f64>,
-) -> PyResult<(Bound<'py, PyArray1<f64>>, Bound<'py, PyArray1<i64>>)> {
+) -> PyResult<Soldada<'py>> {
     let p = puntos.as_slice().map_err(|_| PyValueError::new_err("Los puntos deben ser un arreglo float64 contiguo."))?;
     if puntos.shape()[1] != 3 || p.len() / 3 >= VACIO as usize {
         return Err(PyValueError::new_err("Los puntos deben ser N×3, con menos de 4.294.967.295 filas."));

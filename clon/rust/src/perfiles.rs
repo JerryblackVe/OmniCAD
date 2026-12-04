@@ -325,7 +325,7 @@ fn punto_interior(anillos: &[Vec<P2>], caja: [f64; 4]) -> P2 {
             }
         }
         xs.sort_by(f64::total_cmp);
-        tramos.extend(xs.chunks_exact(2).map(|par| (par[1] - par[0], [0.5 * (par[0] + par[1]), y])));
+        tramos.extend(xs.as_chunks::<2>().0.iter().map(|par| (par[1] - par[0], [0.5 * (par[0] + par[1]), y])));
     }
     tramos.sort_by(|a, b| b.0.total_cmp(&a.0));
     for &(ancho, q) in tramos.iter().take(8) {
