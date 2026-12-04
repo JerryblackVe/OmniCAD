@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-337 (Parcial).** `partir_step` en numpy: 3,2 → 1,05 s. Copias de una pieza toman su malla movida: mallas 9,80 → 8,5–8,7 s. Impresora 23 → 19,5–20,6 s (−14 %), mismo resultado (`test_b337_mallas_repartidas.py`). Piso: traducir la varilla roscada (~8 s).
 - **2026-12-04 · B-1027.** Mover/Copiar una curva anclada al origen: la app ya la mueve, suelta el anclaje y avisa como Fusion (B-538); la prueba de ventana esperaba un rechazo y ahora espera eso. `test_b1027_mover_curva_anclada.py`. Prueba de ventana sin correr.
 - **2026-12-04 · B-1026.** Panel Carácter a 800×520: si faltan pocos píxeles junta las filas (sin barra); y al escribir, ✕/Aceptar ya no tapan las filas (`ajustar` no contaba el pie). `test_paneles_boceto_comunes.py`, `paneles_boceto.py` 128 sin ✗.
 - **2026-12-04 · B-690 (pieza).** El rojo «tangente línea + spline: Fusion lo admite» de `restricciones_boceto` era la tabla ADMITE vieja: E11 midió que Fusion solo la acepta con extremo común (B-690 cerrado el 21/11) y la app ya la deja en gris. Tabla al día; app sin cambios.

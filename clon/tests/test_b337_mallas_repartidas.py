@@ -231,6 +231,20 @@ def test_partir_step_con_renglones_que_siguen_una_entidad(ensamble):
     assert intercambio.partir_step((partido[:j] + renglon + partido[j:]).encode("utf-8"), 3) is None
 
 
+def test_partir_step_con_espacios_y_tipos_dentro_de_un_texto(ensamble):
+    """B-337: «#n = TIPO» con espacios reparte igual, y un nombre que dice «=MANIFOLD_SOLID_BREP» no es un sólido."""
+    import re
+
+    from omnicad.nucleo import intercambio
+    _, originales = intercambio.partir_step(ensamble.encode("utf-8"), 3)
+    espaciado = re.sub(r"(?m)^(#\d+)=", r"\1 =  ", ensamble)
+    nombre = ensamble.index("'", ensamble.index("PRODUCT("))
+    engano = ensamble[:nombre + 1] + "x=MANIFOLD_SOLID_BREP " + ensamble[nombre + 1:]
+    for texto in (espaciado, engano):
+        _, trozos = intercambio.partir_step(texto.encode("utf-8"), 3)
+        assert [reps for _, reps in trozos] == [reps for _, reps in originales]
+
+
 def test_si_un_ayudante_muere_al_partir_va_el_lector_completo(ensamble):
     from omnicad.nucleo import intercambio
     calculo_aislado.preparar_ayudantes(MALLAR)

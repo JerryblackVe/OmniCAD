@@ -304,8 +304,12 @@ def leer_step_estructura_texto(texto):
     return _desde_texto(texto, ".step", leer_step_estructura)
 
 
-_DEF_STEP = re.compile(rb"(?m)^#(?:(\d+)(\s*=\s*)([A-Z0-9_]*))?")     # una entidad o un renglón que sigue a otra
-_REF_STEP = re.compile(rb"#(\d+)")
+_TIPO_STEP = re.compile(rb"=\s*([A-Z0-9_]*SHAPE_REPRESENTATION|MANIFOLD_SOLID_BREP|BREP_WITH_VOIDS)(?![A-Z0-9_])")
+
+
+def _es_cabeza(texto, inicio, tipo):
+    """Si el tipo que empieza en `tipo` es el de la entidad que empieza en `inicio` («#n = TIPO»)."""
+    return re.fullmatch(rb"#\d+\s*=\s*", texto[inicio:tipo]) is not None
 
 
 def partir_step(texto, partes):
@@ -325,32 +329,47 @@ def partir_step(texto, partes):
         fin = texto.index(b"ENDSEC;", ini)
     except ValueError:
         return None
-    # B-337: los renglones que empiezan con «#» salen de los bytes enteros y un findall dice cuáles son entidades, en
-    # lugar de un Match por entidad (impresora: 3,0 → 2,1 s)
+    # B-337: entidades y referencias salen de los bytes enteros con numpy, todas a la vez, en lugar de un Match por
+    # entidad (impresora: 2,9 → 0,9 s)
     b = np.frombuffer(texto, dtype=np.uint8)
-    inicios = np.flatnonzero((b[ini:fin] == 35) & (b[ini - 1:fin - 1] == 10)) + ini
-    ms = _DEF_STEP.findall(texto, ini, fin)     # uno por cada renglón con «#»: la cabecera no lleva otro
-    if len(ms) != len(inicios):
+    lugares = np.flatnonzero(b[ini:fin] == 35) + ini
+    lugares = lugares[(b[lugares + 1] >= 48) & (b[lugares + 1] <= 57)]      # «#» sin número (en un texto) no cuenta
+    numeros, sigue = np.zeros(len(lugares), dtype=np.int64), np.ones(len(lugares), dtype=bool)
+    despues = lugares + 1
+    for k in range(1, 19):      # un dígito por vuelta, en todos los «#n» a la vez
+        d = b[np.minimum(lugares + k, len(b) - 1)].astype(np.int64) - 48
+        sigue &= (d >= 0) & (d <= 9)
+        if not sigue.any():
+            break
+        numeros = np.where(sigue, numeros * 10 + d, numeros)
+        despues += sigue
+    else:
+        return None             # un número que no entra en 64 bits
+    es = b[lugares - 1] == 10   # una entidad: «#n», espacios, «=» al empezar el renglón
+    blancos = np.frombuffer(b" \t\r\n\f\v", dtype=np.uint8)     # los de «\s»
+    while (blanco := es & np.isin(b[despues], blancos)).any():
+        despues += blanco
+    es &= b[despues] == 61
+    inicios, ids = lugares[es], numeros[es]
+    if not len(ids):
         return None
-    es = np.fromiter((bool(m[0]) for m in ms), dtype=bool, count=len(ms))
-    inicios, ms = inicios[es], [m for m in ms if m[0]]
-    if not ms:
-        return None
-    ids = np.array([int(m[0]) for m in ms], dtype=np.int64)
-    cabezas = (inicios + 1 + np.array([len(m[0]) + len(m[1]) + len(m[2]) for m in ms])).tolist()
     finales = np.append(inicios[1:], fin).tolist()
-    inicios = inicios.tolist()
     pos = np.full(int(ids.max()) + 1, -1, dtype=np.int64)
     pos[ids] = np.arange(len(ids))
     if np.count_nonzero(pos >= 0) != len(ids):     # un número repetido
         return None
-    pos = pos.tolist()
+    numeros, duenio = numeros[~es], np.searchsorted(inicios, lugares[~es], "right") - 1
+    destino = np.where(numeros < len(pos), pos[np.minimum(numeros, len(pos) - 1)], -1)
+    if (destino < 0).any():     # dos entidades en un renglón o una que falta: una parte quedaría sin ella
+        return None
+    destino, desde = destino.tolist(), np.searchsorted(duenio, np.arange(len(ids) + 1)).tolist()
+    # el tipo solo hace falta para los sólidos y las representaciones: los que no empiezan su entidad no cuentan
+    cabeza = {int(i): m.group(1) for m in _TIPO_STEP.finditer(texto, ini, fin)
+              if (i := np.searchsorted(inicios, m.start(), "right") - 1) >= 0 and _es_cabeza(texto, inicios[i], m.start(1))}
+    inicios = inicios.tolist()
 
     def refs(j):
-        salida = [pos[int(r)] if int(r) < len(pos) else -1 for r in _REF_STEP.findall(texto, cabezas[j], finales[j])]
-        if -1 in salida:        # dos entidades en un renglón o una que falta: una parte quedaría sin ella
-            raise LookupError(ids[j])
-        return salida
+        return destino[desde[j]:desde[j + 1]]
 
     def cierre(k):
         vistos, cola = {k}, [k]
@@ -361,28 +380,24 @@ def partir_step(texto, partes):
                     cola.append(p)
         return vistos
 
-    tipos = [m[2] for m in ms]
-    solidos_ = [k for k, t in enumerate(tipos) if t in (b"MANIFOLD_SOLID_BREP", b"BREP_WITH_VOIDS")]
+    solidos_ = sorted(k for k, t in cabeza.items() if t in (b"MANIFOLD_SOLID_BREP", b"BREP_WITH_VOIDS"))
     contexto = {}
-    try:
-        for j, t in enumerate(tipos):
-            if t.endswith(b"SHAPE_REPRESENTATION") and len(r := refs(j)) > 1:
-                for item in r[:-1]:
-                    contexto.setdefault(item, set()).add(r[-1])
-        if not solidos_ or any(len(contexto.get(k, ())) != 1 for k in solidos_):
-            return None
-        cierres = {k: cierre(k) for k in solidos_}
-        marcas = set(solidos_)
-        esqueleto = set(range(len(ms))) - set().union(*cierres.values()) | marcas
-        cola = [j for j in esqueleto if j not in marcas]
-        while cola:             # lo que nombra algo del esqueleto (el estilo de una cara, un eje compartido) vuelve
-            for p in refs(cola.pop()):
-                if p not in esqueleto:
-                    esqueleto.add(p)
-                    cola.append(p)
-        contextos = {c: cierre(c) for k in solidos_ for c in contexto[k]}
-    except LookupError:
+    for j, t in sorted(cabeza.items()):
+        if t.endswith(b"SHAPE_REPRESENTATION") and len(r := refs(j)) > 1:
+            for item in r[:-1]:
+                contexto.setdefault(item, set()).add(r[-1])
+    if not solidos_ or any(len(contexto.get(k, ())) != 1 for k in solidos_):
         return None
+    cierres = {k: cierre(k) for k in solidos_}
+    marcas = set(solidos_)
+    esqueleto = set(range(len(ids))) - set().union(*cierres.values()) | marcas
+    cola = [j for j in esqueleto if j not in marcas]
+    while cola:             # lo que nombra algo del esqueleto (el estilo de una cara, un eje compartido) vuelve
+        for p in refs(cola.pop()):
+            if p not in esqueleto:
+                esqueleto.add(p)
+                cola.append(p)
+    contextos = {c: cierre(c) for k in solidos_ for c in contexto[k]}
     grupos, carga = [[] for _ in range(partes)], [0] * partes
     carga[-1] = len(esqueleto)      # la última parte es de quien lee el esqueleto: empieza después
     for k in sorted(solidos_, key=lambda k: -len(cierres[k])):
@@ -411,7 +426,7 @@ def partir_step(texto, partes):
             continue
         s, cs, af, fb, vl, v, pv, sf, ax, p0, dz = int(ids[k]), *range(nuevo, nuevo + 10)
         nuevo += 10
-        nombre = _TEXTO.search(texto[cabezas[k]:finales[k]].decode("latin-1"))
+        nombre = _TEXTO.search(texto[inicios[k]:finales[k]].decode("latin-1"))
         piezas.append((
             f"#{s}=MANIFOLD_SOLID_BREP('{nombre.group(1) if nombre else ''}',#{cs});\n"
             f"#{cs}=CLOSED_SHELL('',(#{af}));\n#{af}=ADVANCED_FACE('',(#{fb}),#{sf},.T.);\n"
