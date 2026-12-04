@@ -18,8 +18,7 @@ def test_excepcion_al_notificar_no_repite_el_paso(tmp_path):
             raise RuntimeError("objeto borrado")
     doc.suscribir(oyente)
     sk = OpBoceto(doc.nuevo_id(), "Boceto2", plano="XY", boceto=boceto_perfil_revolucion())
-    with pytest.raises(RuntimeError):
-        doc.agregar(sk)
+    doc.agregar(sk)                     # B-950: el oyente roto va al log, no hace fallar el paso
     with pytest.raises(ErrorDocumento, match="ya está"):      # reintentar el mismo paso no lo duplica
         doc.agregar(sk)
     perfil = doc.estado_final.bocetos[sk.id].perfiles[0]

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-950 cerrado.** Un oyente que falla en `Documento._notificar` va al log y se sigue con los demás: el cambio hecho ya no se da por fallido. `test_b950_oyente_falla.py`; 280 tests OK en Windows.
 - **2026-12-04 · B-914 cerrado (B-914e).** Mallas en la caché local también en proyectos chicos y puntos proyectados por celda. Windows, paleta, reapertura dibujada 4,6–4,7 → 2,8 s (meta ≤ 3); capturas iguales. `test_b914e_reapertura.py`, `evidencias/integracion/medir_b914e.py`.
 - **2026-12-04 · P-254 cerrado.** Caja de malla por columna (`malla.caja_columnas`: pick, prisma, render, filtro, retícula, animación, glTF). Windows, 6 M de vértices: 209 → 27 ms. 661 tests OK; captura idéntica. `test_p254_caja_columnas.py`.
 - **2026-12-04 · B-972 integrada (Parcial).** Previa de Unir sin booleana y modo pegado. Windows con Objetos = Placa: previa 8,2 → 0,3 s. En la ventana (automáticos): previa cortada → 23 s, Aceptar 62 s; el cuello es `_toca` (22 s). 644 tests OK.

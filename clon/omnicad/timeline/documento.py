@@ -277,7 +277,10 @@ class Documento:
             self._aviso_diferido = True
             return
         for f in list(self._oyentes):
-            f()
+            try:
+                f()
+            except Exception:       # B-950: el cambio ya está hecho; un oyente roto no lo da por fallido
+                log.exception("Falló un oyente al avisar el cambio del documento; se sigue con los demás")
 
     # ------------------------------------------------------------ consultas
     def nuevo_id(self):
