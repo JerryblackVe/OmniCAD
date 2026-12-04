@@ -2874,6 +2874,14 @@ def desfasar_caras(forma, caras, distancia, *, tangente=True, avisos=None):
         return rapido
     if not con_filete and (rapido := _desfase_por_contorno(forma, todas, dist)) is not None:
         return rapido
+    # B-990, como Fusion: «las caras curvas tangentes de al lado se desfasan cuando es posible». Sin Cadena tangente,
+    # una cara curva va con sus vecinas curvas tangentes (las planas, como la placa bajo un empalme, quedan): el kernel
+    # tardaba 4 s en fallar con la sola
+    if not tangente and any(_plano_de_cara(c) is None for c in todas):
+        curvas = [c for c in caras_en_cadena(forma, todas, coplanares=False)
+                  if _contiene(todas, c) or _plano_de_cara(c) is None]
+        if len(curvas) > len(todas):
+            return desfasar_caras(forma, curvas, dist, tangente=False, avisos=avisos)
     resultado, dada_vuelta = None, False
     # B-280: con la otra mitad de una cara partida al lado, el kernel corre las dos; la extrusión deja el escalón
     if not con_filete and not _vecina_coplanar_suelta(forma, todas):

@@ -11,8 +11,9 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | Sesión | Ítem | Qué |
 |---|---|---|
 | b337-loop (VPS, `~/OmniCAD-B-337b`) | B-337 | Abrir un STEP grande más rápido, en loop |
+| VPS «P-10b-f solver…» | B-994 | Arrastrar un vértice de un polígono circunscrito sin cotas lo achica a un punto |
+| VPS «B-738 spline…» | B-962 | `es_valida` por partes acepta una booleana pegada rota |
 | VPS «B-969 Vaciado…» | B-598 | Vista previa de Unir: solo la herramienta; Aceptar hace la cuenta exacta |
-| VPS «B-963 desfase…» | B-990 | Cara de desfase de una sola cara de letra curva |
 | VPS «Herramientas lentas…» | B-972 | Unir lento en «paleta lucia» |
 
 **Del 3 al 5/12 (Gerardo): usar todo el cupo, sin Parcial, todo en main antes del 5/12; foco: velocidad de apertura (B-337, B-914, P-239) y SDK de plugins (P-240).**

@@ -130,6 +130,17 @@ def test_b963_sin_booleana_sobre_un_cuerpo_ya_modificado_da_lo_mismo_que_la_bool
     assert _valida(de_a_una) and _mismo_cuerpo(de_a_una, rapido)
 
 
+@pytest.mark.parametrize("d", [0.5, -0.5])
+def test_b990_una_cara_curva_sin_cadena_tangente_se_desfasa_con_sus_tangentes(pieza, d):
+    """B-990, como Fusion («las caras curvas tangentes de al lado se desfasan cuando es posible»): una sola pared de la
+    «@» sin Cadena tangente daba «No se pudo desfasar» tras 4 s de kernel; ahora va con sus vecinas curvas tangentes
+    (las planas de la cadena quedan: por eso no siempre es lo mismo que con la cadena)."""
+    _s, forma, paredes = pieza
+    suelta = sm.desfasar_caras(forma, paredes[:1], d, tangente=False)
+    assert _valida(suelta)
+    assert d * (geo.volumen_exacto(suelta) - geo.volumen_exacto(forma)) > 10       # se movió de verdad, hacia donde va
+
+
 def test_aparte_da_lo_mismo_que_en_la_ventana(pieza):
     """El paso calculado en el proceso aparte (la previa y el Aceptar de la ventana) da el mismo cuerpo, sin error."""
     s, _forma, caras = pieza

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-990 cerrado.** Cara de desfase de una sola cara curva sin Cadena tangente: va con sus vecinas curvas tangentes, como Fusion (4 s y error → 0,4 s). `test_b503_arroba.py::test_b990_…`. Nueva B-997.
 - **2026-12-04 · B-991 cerrado.** Cota del lado de un polígono circunscrito: lo mandaba a metros; el centro auxiliar pesa como un radio (`solver.py`, `quietas`). `test_b991_poligono_circunscrito_cota.py`; ref p10bf regrabada. Nuevas B-992 y B-994.
 - **2026-12-04 · B-972 (Parcial, `_toca`).** Unir automático: un vértice adentro o sobre la herramienta basta. Windows «paleta lucia»: previa 23 → 1,05 s, Aceptar 62 → 40,3 s. 3 lotes de tests OK; los rojos eran ajenos (H-118 y plugins de la PC), arreglados.
 - **2026-12-04 · P-10b-f cerrada.** Meta < 5 ms en el arrastre del octógono: VPS 4,8 y Windows 3,8 ms (3 corridas, `evidencias/integracion/medir_p10bf.py`; `tests/test_p10bf_solver_rust.py`). Lo que falta de la cinta Rust sigue en RS-R4.
