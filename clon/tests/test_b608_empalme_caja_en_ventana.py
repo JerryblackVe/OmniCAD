@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication
 from omnicad import api
 from omnicad.timeline.ops_modificar import OpChaflan, OpEmpalme
 from omnicad.ui import comando
-from omnicad.ui.comandos.modificar import Empalme
+from omnicad.ui.comandos.modificar import Chaflan, Empalme
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
@@ -93,3 +93,53 @@ def test_b611_el_aviso_de_chaflan_lleva_un_solo_simbolo(ventana):
     assert p.mensaje.text() == "⚠ Chaflán: distancia muy grande. Achicala."
     p._mostrar("⚠ El radio no entra: achicalo.", tipo="error")      # uno solo no se toca
     assert p.mensaje.text() == "⚠ El radio no entra: achicalo."
+
+
+@pytest.mark.parametrize("clase,clave,volumen", [(Empalme, "radio", 603696.1), (Chaflan, "distancia", 600261.7)])
+def test_caso_de_la_fila_caja_de_boceto_en_menos_de_1_s(tmp_path, monkeypatch, clase, clave, volumen):
+    """El caso del video: caja de 2 pasos (boceto + extruir) de 143×106×40, 4 aristas de arriba; 50 mm no entra, 5 mm sí.
+    Previas y Aceptar en la ventana, sin proceso aparte y en menos de 1 s (VPS: 0,25 s), con el volumen del kernel."""
+    import time
+
+    import numpy as np
+
+    from omnicad.nucleo import aislado
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+    monkeypatch.setattr(comando, "PREVIA_APARTE", True)
+    s = api.Sesion()
+    _llamar(s, "create_sketch", plane="XY")
+    _llamar(s, "draw_rectangle", x1=0, y1=0, x2=143, y2=106)
+    _llamar(s, "extrude", sketch=s.doc.operaciones[0].id, distance="40 mm")
+    app = QApplication.instance() or QApplication([])
+    v = VentanaPrincipal(s.doc, prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.show()
+    try:
+        aislado.cerrar_trabajador()
+        monkeypatch.setattr(aislado, "_trabajador_vivo", lambda: pytest.fail("abrió el proceso aparte"))
+        (cid, c), = v.doc.estado_final.cuerpos.items()
+        arriba = [refs.referencia(cid, a, c.forma) for a in refs.subformas(c.forma, "arista")
+                  if np.isclose(refs.firma(a)["medio"][2], 40)]
+        t = time.perf_counter()
+        p = v.ejecutar_comando(clase())
+        p.set_valor("aristas", [{"ref": r} for r in arriba])
+        p.set_valor(clave, "50 mm")
+        p._t_previa.stop()
+        p._calcular_previa()
+        assert not p._previa_ok and not p._previa_aparte and "⚠" in p.mensaje.text()
+        p.set_valor(clave, "5 mm")
+        p._t_previa.stop()
+        p._calcular_previa()
+        assert p._previa_ok and not p._previa_aparte
+        p.aceptar()
+        app.processEvents()
+        assert time.perf_counter() - t < 1.0
+        assert v.doc.resultados[-1].estado == "ok"
+        forma = v.doc.estado_final.cuerpos[cid].forma
+        assert geo.es_valida(forma) and geo.volumen(forma) == pytest.approx(volumen, rel=1e-6)
+    finally:
+        for pestana in v._pestanas:
+            pestana.doc.modificado = False
+        v.close()
+        v.deleteLater()
+        app.processEvents()

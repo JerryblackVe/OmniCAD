@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-608 (Parcial).** Empalme y Chaflán en 4 aristas de una caja de boceto (r50 → r5 → Aceptar): 0,25 s en la ventana de la VPS, sin proceso aparte (vía de caras planas). Test nuevo: volumen, validez, < 1 s. Falta medir en Windows. `test_b608_empalme_caja_en_ventana.py`.
 - **2026-12-04 · B-1014 Parcial (era «B-867»).** Vaciado de solevación ancha fuera de centro: si la unión del plan B no deja el hueco entero, corta de a una (844 737 → 61 654 mm³); respaldo B-969 con caras. `test_b1014_vaciado_solevacion_ancha.py`. Falta Windows; lentitud: B-1015.
 - **2026-12-04 · B-972g (Parcial).** Unir automático: la base apoyada se pega sin la revisión de `geo.booleano` (`operaciones._unir_base`). VPS Aceptar 7,8 → 7,1 s, mismo volumen; ≤5 s no: piso 5,4 s. `test_b972_unir_enterrada_rapida.py`.
 - **2026-12-04 · P-11l.** Bocetos de .f3d con varios componentes: la cita del flujo liga cada `.smb` con su `.smbh` (los dos formatos); raíz en el mundo; versiones viejas y repetidos afuera. CARTERA 147 y SHERPA 36, sin aviso. `test_f3d_bocetos`.
