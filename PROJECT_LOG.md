@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-960 cerrada.** En Explicar/Mostrar el Asistente podía abrir, cambiar y cerrar (con discard) pestañas (P-255): ahora son `CON_EFECTOS`; `check_plugin_package` solo lee. `test_asistente_prompt.py::test_regla_de_modos`.
 - **2026-12-04 · P-260 cerrado.** get_scene_info del Brazo (257 cuerpos) 7,4 → 0,013 s (VPS; Windows 0,011), JSON idéntico: `_medidas` recuerda volumen, área y caja por forma (WeakKeyDictionary). Lo lento era medir 8 cuerpos libres. `test_p260_scene_info_cache.py`.
 - **2026-12-04 · RS-X8.** No era el orden angular: en un cruce casi tangente `perfiles.rs` perdía uno o los dos cruces. Newton acepta el residuo de redondeo y `cruces_vecinos` busca el otro. «HOLA» Arial: 41/80 → 0/80 mal o delegadas. Tests: `test_boc28_rust`, `test_texto_curva`.
 - **2026-12-04 · P-256 (Parcial) y P-255 cerrado.** La casa abre Inicio (`ui/pantalla_inicio.py`): abre, crea, importa y recupera en pestañas. Windows: 151 ms la primera, 25 después; 3 temas bien. Nuevas B-999 y B-1006. `test_p256_pantalla_inicio.py`, `test_pestanas_documentos.py`.

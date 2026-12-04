@@ -13,7 +13,7 @@ from omnicad.asistente.proveedores.base import PedidoHerramienta, ProveedorFalso
 
 # Parámetros que delatan escritura en disco o en la biblioteca; estas dos herramientas solo leen el archivo.
 ESCRIBE = {"path", "csv_path", "overwrite", "save", "export", "create_folders"}
-SOLO_LEEN_ARCHIVO = {"inspect_f3d", "inspect_svg"}
+SOLO_LEEN_ARCHIVO = {"inspect_f3d", "inspect_svg", "check_plugin_package"}
 
 
 @pytest.fixture
@@ -51,6 +51,9 @@ def test_regla_de_modos():
     # Guarda: una herramienta nueva que escribe archivos con modifica=False tiene que figurar en CON_EFECTOS.
     sospechosas = {n for n in explicar if ESCRIBE & set(todas[n]["esquema"].get("properties", {}))}
     assert sospechosas == SOLO_LEEN_ARCHIVO
+    # B-960: las pestañas tocan la ventana (cerrar puede descartar cambios); abrir una no pisa su archivo.
+    assert not {"open_document_tab", "switch_document_tab", "close_document_tab"} & (explicar | mostrar)
+    assert not Herramientas().pisa_archivo("open_document_tab", {"path": __file__})
     # buscar_herramientas tampoco las devuelve en Explicar.
     herramientas = Herramientas(modo="explicar")
     assert "extrude" not in [h["name"] for h in herramientas.buscar(grupo="solido")["result"]["enabled"]]

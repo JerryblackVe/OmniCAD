@@ -30,6 +30,7 @@ CON_EFECTOS = {
     "run_graph", "discard_recoverable_document", "define_material", "delete_material", "create_sheet_metal_rule",
     "delete_sheet_metal_rule", "add_font_folder", "decal_view", "set_browser_visibility", "sketch_view",
     "create_plastic_rule", "delete_plastic_rule", "manage_command_presets", "manage_carbon_materials",
+    "open_document_tab", "switch_document_tab", "close_document_tab",
 }
 # Mostrar suma mover la cámara y elegir en la ventana (set_view figura como modifica, pero solo guarda la cámara).
 VISTA = {"set_view", "select_bodies", "select_entities", "find_in_window", "select_by_boundary"}
@@ -140,7 +141,7 @@ class Herramientas:
 
     def pisa_archivo(self, nombre, args):
         """Guardar o exportar encima de un archivo que ya existe: escribe fuera del documento y no se deshace."""
-        if nombre not in CON_EFECTOS or not isinstance(args, dict):
+        if nombre not in CON_EFECTOS - {"open_document_tab"} or not isinstance(args, dict):  # esa solo lee
             return False
         ruta = args.get("path") or args.get("csv_path")
         if nombre == "save_document" and not ruta and self.ruta_doc is not None:
