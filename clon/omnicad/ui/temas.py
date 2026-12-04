@@ -30,6 +30,7 @@ SISTEMA = "sistema"                       # «Tema del sistema»: el claro u osc
 PREFIJO_USUARIO = "usuario:"
 VAR_CARPETA = "OMNICAD_TEMAS_DIR"        # reemplaza la carpeta de temas del usuario (pruebas, capturas)
 MIN_CONTRASTE = 4.5                       # WCAG AA para texto normal
+OPACIDAD_INACTIVO = 0.35                  # B-1006: un ícono deshabilitado es su versión gris a esta opacidad
 FONDO_VISOR = "interfaz/fondo_visor"
 GRILLA_VISOR = "interfaz/grilla_visor"
 COLORES_VISOR = dict.fromkeys((FONDO_VISOR, GRILLA_VISOR), "")

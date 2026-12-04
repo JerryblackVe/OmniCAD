@@ -14,6 +14,8 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QIconEngine, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient
 
+from . import temas
+
 AZUL_ARRIBA, AZUL_FRENTE, AZUL_LADO, AZUL_BORDE = (QColor("#9fcff5"), QColor("#4a9be0"), QColor("#2b78c2"),
                                                   QColor("#1d5a94"))
 GRIS_OSCURO, GRIS, VERDE, NARANJA, ROJO = (QColor("#4d4d4d"), QColor("#9a9a9a"), QColor("#2fa84f"),
@@ -44,7 +46,12 @@ class IconoVivo(QIconEngine):
         base = _PIXMAPS.get((self.clave, lado))
         if base is None:
             base = _PIXMAPS[(self.clave, lado)] = self.dibujar(lado)
-        # El gris del deshabilitado y el tinte de seleccionado los genera el estilo de Qt a partir del normal.
+        if mode == QIcon.Disabled:
+            apagado = _PIXMAPS.get((self.clave, lado, mode))
+            if apagado is None:
+                apagado = _PIXMAPS[(self.clave, lado, mode)] = _apagado(base)
+            return apagado
+        # El tinte de seleccionado lo genera el estilo de Qt a partir del normal.
         return base if mode == QIcon.Normal else QIcon(base).pixmap(QSize(lado, lado), mode, state)
 
     def paint(self, painter, rect, mode, state):
@@ -54,6 +61,19 @@ class IconoVivo(QIconEngine):
         destino = QRectF(0, 0, lado / dpr, lado / dpr)
         destino.moveCenter(QPointF(centro.x(), centro.y()))
         painter.drawPixmap(destino, self.pixmap(QSize(lado, lado), mode, state), QRectF(0, 0, lado, lado))
+
+
+def _apagado(pm):
+    """B-1006: la versión deshabilitada de `pm`, gris y a `temas.OPACIDAD_INACTIVO`: se ve apagada sobre cualquier fondo.
+    El gris de Qt conservaba el brillo: en un tema oscuro los trazos pasan al color del texto (`iconos_tema`) y el
+    deshabilitado se veía casi igual que el habilitado (contraste 11,6 contra 15,8)."""
+    img = pm.toImage().convertToFormat(QImage.Format_ARGB32)
+    px = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.width(), 4).copy()     # B, G, R, A
+    px[..., :3] = (px[..., :3].astype(np.float32) @ np.float32([0.114, 0.587, 0.299]))[..., None].astype(np.uint8)
+    px[..., 3] = (px[..., 3] * temas.OPACIDAD_INACTIVO).astype(np.uint8)
+    salida = QPixmap.fromImage(QImage(px.tobytes(), img.width(), img.height(), img.width() * 4, QImage.Format_ARGB32).copy())
+    salida.setDevicePixelRatio(pm.devicePixelRatio())
+    return salida
 
 
 @lru_cache(maxsize=None)

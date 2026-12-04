@@ -92,3 +92,28 @@ def test_el_navegador_guarda_el_estado_de_cada_fila():
     nav.estados = {"op2.c1": "aviso"}
     nav.actualizar("Doc", [("op2.c1", "Cuerpo1"), ("op3.c1", "Cuerpo2")], [], set(), vis)
     assert nav.item("op2.c1").data(0, ROL_ESTADO) == "aviso" and nav.item("op3.c1").data(0, ROL_ESTADO) is None
+
+
+def _contraste_con_el_fondo(ico, modo, fondo):
+    """Contraste WCAG (percentil 95 de los píxeles dibujados) del ícono a 32 px pintado sobre `fondo`."""
+    import numpy as np
+    from PySide6.QtGui import QImage
+    img = ico.pixmap(32, 32, modo).toImage().convertToFormat(QImage.Format_ARGB32)
+    px = np.frombuffer(img.constBits(), np.uint8).reshape(img.height(), img.width(), 4).astype(float)
+    alfa, f = px[..., 3:4] / 255, np.array(temas.rgb_f(fondo)) * 255
+    c = (px[..., 2::-1] * alfa + f * (1 - alfa)) / 255
+    lum = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) @ np.array([0.2126, 0.7152, 0.0722])
+    lf = temas.luminancia(fondo)
+    return np.percentile(((np.maximum(lum, lf) + 0.05) / (np.minimum(lum, lf) + 0.05))[px[..., 3] > 0], 95)
+
+
+@pytest.mark.parametrize("clave", list(temas.INCLUIDOS))
+def test_b1006_el_icono_deshabilitado_se_ve_apagado_en_cada_tema(clave):
+    """B-1006: en oscuro_moderno el gris de Qt dejaba el deshabilitado casi como el habilitado (contraste 11,6 contra
+    15,8); ahora es gris a `temas.OPACIDAD_INACTIVO` y queda apagado en todos los temas."""
+    temas.activar(clave)
+    fondo = temas.activo()["fondo"]
+    for nombre in ("extruir", "boceto", "ojo"):
+        ico = iconos.icono(nombre)
+        normal, apagado = (_contraste_con_el_fondo(ico, m, fondo) for m in (QIcon.Normal, QIcon.Disabled))
+        assert apagado <= 3.0 and apagado <= normal / 2, (nombre, normal, apagado)
