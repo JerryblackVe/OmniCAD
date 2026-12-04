@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-337 (Parcial).** Medida la impresora en la VPS (`lote_214112`): domina mallas y aristas (10,2 s); ruta crítica `partir_step` 3,1 s en serie + espera a los ayudantes ~7,3 s. Sin arreglo: VPS con carga 169 al corte.
 - **2026-12-04 · B-1007 Sólido.** Empalme hasta la punta al Aceptar: si falla la vía rápida, el de siempre va aparte con tope; exprimidor radio 2–10: error de 1 renglón en 8,1 s (antes >600 s). `_correr` ya acepta tareas que devuelven None. `test_b1007_aceptar_punta.py`.
 - **2026-12-04 · P-11l (Parcial).** Bocetos de .f3d con varios componentes: par firme + mayoría de caja, o id del flujo (`.smb` = `.smbh` + 15, formato nuevo), entra el bloque entero. CARTERA 108 → 152 de 177, SHERPA 26 → 31 de 38. `test_f3d_bocetos`.
 - **2026-12-04 · P-261.** Detecta solo Claude Code, Codex y OpenCode; `assistant_ask` sin ventana usa el primer CLI; tarjeta con 5 campos, «?» y «Más opciones». Visto en Windows (los 3 CLI y sus modelos); la ruta larga ensanchaba el diálogo: va en la ayuda. `test_p261_detectar_clis.py`.
