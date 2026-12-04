@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-840 (Parcial, intento 4).** La previa aproximada de Unir corta `_toca` en el primer cuerpo que toca (`operaciones.aplicar_resultado`). Logo GLAM, VPS, trabajador tibio: kernel 303–342 → 145–149 ms. Falta la PC. `test_b840_previa_unir_un_cuerpo`.
 - **2026-12-04 · B-337 (Parcial).** Medida la impresora en la VPS (`lote_214112`): domina mallas y aristas (10,2 s); ruta crítica `partir_step` 3,1 s en serie + espera a los ayudantes ~7,3 s. Sin arreglo: VPS con carga 169 al corte.
 - **2026-12-04 · B-1007 Sólido.** Empalme hasta la punta al Aceptar: si falla la vía rápida, el de siempre va aparte con tope; exprimidor radio 2–10: error de 1 renglón en 8,1 s (antes >600 s). `_correr` ya acepta tareas que devuelven None. `test_b1007_aceptar_punta.py`.
 - **2026-12-04 · P-11l (Parcial).** Bocetos de .f3d con varios componentes: par firme + mayoría de caja, o id del flujo (`.smb` = `.smbh` + 15, formato nuevo), entra el bloque entero. CARTERA 108 → 152 de 177, SHERPA 26 → 31 de 38. `test_f3d_bocetos`.

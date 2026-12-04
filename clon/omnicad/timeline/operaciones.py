@@ -13,6 +13,7 @@ Equivalencias con Fusion 360 (informe_analisis.md §3.1, §3.3, §5):
 """
 import copy
 import functools
+import itertools
 import json
 import math
 import re
@@ -499,8 +500,12 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             except Exception:  # noqa: BLE001 — vía rápida de `_toca`: sin los puntos, mide `se_tocan` como siempre
                 puntos_apoyo = None
             clasificar = functools.cache(lambda: _clasificadores_o_nada(herramienta))
-            objetivos = [c for c in objetivos
-                         if _toca(c, herramienta, (limites or {}).get(c.id), puntos_apoyo or (), clasificar)]
+            tocan = (c for c in objetivos
+                     if _toca(c, herramienta, (limites or {}).get(c.id), puntos_apoyo or (), clasificar))
+            # B-840: la previa aproximada dibuja solo la herramienta (abajo); basta saber si toca alguno, para el aviso de
+            # «No tocó». Medir los demás costaba 0,17-0,24 s en el logo: un cuerpo cerca que no toca pagaba `se_tocan` entero.
+            # shortcut: corta en el primero que toca, en el orden de los cuerpos; si la base viene después de uno así, se paga igual
+            objetivos = list(itertools.islice(tocan, 1)) if ctx.previa_aproximada else list(tocan)
             try:
                 bases = [c for c in objetivos if geo.apoyos_tocan(c.forma, puntos_apoyo or (), 1e-3)]
             except Exception:  # noqa: BLE001 — sin bases se une con todo lo que toca, como antes
