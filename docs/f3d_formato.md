@@ -52,9 +52,15 @@ de la tabla del flujo. Límites conocidos:
 - con más de un componente (P-11l): el flujo de diseño lista cada `BREP.*.smbh` pegado a su `BREP.*.smb` (CARTERA GOTICA:
   el `.smb` va 900–3 400 bytes DESPUÉS de su `.smbh`; EXTRUSOR SHERPA: 186 bytes ANTES; BINCHA: después). `f3d_nativo`
   liga cada `.smb` con el `.smbh` más cercano en el flujo y deja pasar solo los bocetos cuyos puntos caen dentro de la
-  caja de ese componente (±0,05 mm): dos pruebas que coinciden. Es una pista, no la cadena de ids real: medido, el `.smb`
-  vecino no siempre es el dueño (EXTRUSOR SHERPA: 2 de 7 bloques no coinciden con la geometría). Resultado: CARTERA GOTICA
-  108 de 177 bocetos, EXTRUSOR SHERPA 26 de 38; el resto se declara en un aviso. Falta la cadena de ids (registros que citan
+  caja de ese componente (±0,05 mm): dos pruebas que coinciden. Si el par es firme (el `.smbh` también tiene a ese
+  `.smb` como el más cercano) y la caja confirma la mitad o más de los bocetos del bloque, entra el bloque entero: los
+  perfiles de un corte o de un boceto más grande que la pieza quedan afuera de los cuerpos (CARTERA GOTICA: 15 de 76 en
+  el componente de las dos copias). En el formato nuevo (registros de clase 395/417, BINCHA 390/411) cada nombre va
+  precedido de `01` + su id de objeto (u32) y el del `.smb` es el del `.smbh` + 15: las 6 parejas de CARTERA GOTICA y la de
+  BINCHA. Con eso el par es seguro y entra el bloque entero si el componente tiene cuerpos (de ahí sale su matriz). El
+  formato viejo de EXTRUSOR SHERPA (clases 314/424) no guarda esa relación: ahí el vecino es una pista (2 de 7 bloques
+  no coinciden con la geometría). Resultado: CARTERA GOTICA 152 de 177 bocetos ligados (se importan 150 por el tope),
+  EXTRUSOR SHERPA 31 de 38; el resto se declara en un aviso. Falta la cadena de ids (registros que citan
   el id de objeto `0x3247x` lejos de la tabla, −280 KB y −306 KB);
 - tope de 150 bocetos y 30 000 trazos por archivo.
 

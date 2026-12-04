@@ -14,9 +14,10 @@ from omnicad.io_archivos.abrir_externo import documento_desde_archivo
 from omnicad.nucleo import geometria as geo
 
 
-def _sab_perfiles(z=0.0, normal=(0.0, 0.0, 1.0)):
-    """Un cuerpo de hoja con tres caras en el plano z: un cuadrado de 1 cm, un disco de 0,25 cm y un semidisco."""
-    m = _Modelo()
+def _sab_perfiles(z=0.0, normal=(0.0, 0.0, 1.0), m=None, dx=0.0):
+    """Un cuerpo de hoja con tres caras en el plano z: un cuadrado de 1 cm, un disco de 0,25 cm y un semidisco (con `m`,
+    un cuerpo más en ese modelo, corrido `dx` cm en X)."""
+    m = _Modelo() if m is None else m
     _, shell = _cuerpo_vacio(m, con_marca=False)
     u = (1.0, 0.0, 0.0)
 
@@ -31,18 +32,18 @@ def _sab_perfiles(z=0.0, normal=(0.0, 0.0, 1.0)):
         m.poner(vb, 3, e)
         return e
 
-    esquinas = [(0.0, 0.0, z), (1.0, 0.0, z), (1.0, 1.0, z), (0.0, 1.0, z)]
+    esquinas = [(dx, 0.0, z), (dx + 1.0, 0.0, z), (dx + 1.0, 1.0, z), (dx, 1.0, z)]
     cuadrado = [(recta(esquinas[i], esquinas[(i + 1) % 4]), False) for i in range(4)]
-    v = _vertice(m, (3.25, 3.0, z))
-    curva = m.nuevo("ellipse-curve", (3.0, 3.0, z), (0.0, 0.0, 1.0), (0.25, 0.0, 0.0), 1.0, False, False)
+    v = _vertice(m, (dx + 3.25, 3.0, z))
+    curva = m.nuevo("ellipse-curve", (dx + 3.0, 3.0, z), (0.0, 0.0, 1.0), (0.25, 0.0, 0.0), 1.0, False, False)
     circulo = m.nuevo("edge", v, 0.0, v, 2 * math.pi, m.N, curva, False, "unknown")
     m.poner(v, 3, circulo)
-    va, vb = _vertice(m, (5.25, 0.5, z)), _vertice(m, (4.75, 0.5, z))
-    curva = m.nuevo("ellipse-curve", (5.0, 0.5, z), (0.0, 0.0, 1.0), (0.25, 0.0, 0.0), 1.0, False, False)
+    va, vb = _vertice(m, (dx + 5.25, 0.5, z)), _vertice(m, (dx + 4.75, 0.5, z))
+    curva = m.nuevo("ellipse-curve", (dx + 5.0, 0.5, z), (0.0, 0.0, 1.0), (0.25, 0.0, 0.0), 1.0, False, False)
     arco = m.nuevo("edge", va, 0.0, vb, math.pi, m.N, curva, False, "unknown")
     m.poner(va, 3, arco)
     m.poner(vb, 3, arco)
-    base = recta((4.75, 0.5, z), (5.25, 0.5, z))
+    base = recta((dx + 4.75, 0.5, z), (dx + 5.25, 0.5, z))
     _caras(m, shell, [(plano(), False, [cuadrado]), (plano(), False, [[(circulo, False)]]),
                       (plano(), False, [[(arco, False), (base, False)]])])
     return m
@@ -212,3 +213,49 @@ def test_con_varios_componentes_si_la_caja_no_confirma_el_boceto_no_entra(tmp_pa
     bocetos = []
     _, avisos = f3d_nativo.leer_componentes(f3d, bocetos=bocetos)
     assert bocetos == [] and any("1 bocetos" in a and "2 componentes" in a for a in avisos)
+
+
+def _dos_bocetos_y_flujo(tmp_path, orden):
+    """Cubo aaaa de 1 cm, cubo cccc de 6 cm y bloques de bocetos: bbbb con dos bocetos (uno dentro del cubo grande y una
+    copia corrida 7 cm en X, fuera de todo) y dddd con uno solo dentro del cubo grande; el flujo nombra los archivos de
+    `orden`, cada uno precedido por su cantidad de bytes de relleno."""
+    m = _sab_perfiles()
+    _sab_perfiles(m=m, dx=7.0)
+    def nombre(n, ident=None):      # con `ident`, el registro del formato nuevo: 0x01, id, 7 ceros y el largo
+        texto = f"BREP.{n}".encode("utf-16-le")
+        if ident is None:
+            return texto
+        return b"\x01" + ident.to_bytes(4, "little") + bytes(7) + (len(texto) // 2).to_bytes(4, "little") + texto
+    flujo = b"".join(b"\x01" * relleno + nombre(*resto) for relleno, *resto in orden)
+    return _zip_f3d(tmp_path / "dos.f3d", [(_CARPETA + "BREP.aaaa.smbh", _sab(_sab_cubo().r)),
+                                           (_CARPETA + "BREP.cccc.smbh", _sab(_sab_cubo(lado=6.0).r)),
+                                           (_CARPETA + "BREP.bbbb.smb", _sab(m.r)),
+                                           (_CARPETA + "BREP.dddd.smb", _sab(_sab_perfiles(dx=0.5).r)), (_FLUJO, flujo)])
+
+
+def test_con_par_firme_y_la_caja_que_confirma_la_mitad_entra_el_bloque_entero(tmp_path):
+    """P-11l: bbbb y cccc se eligen uno al otro en el flujo (par firme) y la caja confirma uno de sus dos bocetos: la caja
+    prueba el par, así que entra también el que sobresale (como los perfiles de un corte, CARTERA GOTICA)."""
+    f3d = _dos_bocetos_y_flujo(tmp_path, [(9, "aaaa.smbh"), (4000, "cccc.smbh"), (500, "bbbb.smb"), (1500, "dddd.smb")])
+    bocetos = []
+    _, avisos = f3d_nativo.leer_componentes(f3d, bocetos=bocetos)
+    assert sorted(b["marco"]["origen"] == [0.0, 0.0, 0.0] for b in bocetos) == [True, True, True]
+    assert len(bocetos) == 3 and not any("no se importaron" in a for a in avisos)
+
+
+def test_sin_par_firme_cada_boceto_necesita_su_caja(tmp_path):
+    """dddd queda más cerca de cccc que bbbb, así que bbbb no es par firme: de sus dos bocetos entra solo el confirmado."""
+    f3d = _dos_bocetos_y_flujo(tmp_path, [(9, "aaaa.smbh"), (4000, "cccc.smbh"), (500, "dddd.smb"), (1000, "bbbb.smb")])
+    bocetos = []
+    _, avisos = f3d_nativo.leer_componentes(f3d, bocetos=bocetos)
+    assert len(bocetos) == 2 and any("1 bocetos" in a and "2 componentes" in a for a in avisos)
+
+
+def test_con_el_id_del_flujo_el_par_es_seguro_aunque_la_caja_no_alcance(tmp_path):
+    """P-11l: bbbb no es par firme por cercanía, pero su id es el de cccc + 15 (formato nuevo, CARTERA GOTICA): entran sus
+    dos bocetos, también el que sobresale del cubo."""
+    f3d = _dos_bocetos_y_flujo(tmp_path, [(9, "aaaa.smbh"), (4000, "cccc.smbh", 100), (500, "dddd.smb"),
+                                          (1000, "bbbb.smb", 115)])
+    bocetos = []
+    _, avisos = f3d_nativo.leer_componentes(f3d, bocetos=bocetos)
+    assert len(bocetos) == 3 and not any("no se importaron" in a for a in avisos)

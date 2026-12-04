@@ -164,21 +164,25 @@ def leer_componentes_bytes(datos, nombre="Fusion", resumen=None, progreso=None, 
 
 
 def _smb_de_cada_componente(flujo, smb, smbh):
-    """{`BREP.*.smb`: `BREP.*.smbh` de su componente}. El flujo de diseño lista cada componente y sus bocetos uno junto al
-    otro (BINCHA, CARTERA GOTICA y EXTRUSOR SHERPA); se liga cada `.smb` con el `.smbh` más cercano en el flujo. Es una
-    pista, no una prueba: quien la usa la confirma con la geometría (`_bocetos_ubicados`)."""
+    """({`BREP.*.smb`: `BREP.*.smbh` de su componente}, {los `.smb` de par firme}, {los de par seguro por id}). El flujo de diseño lista cada
+    componente y sus bocetos uno junto al otro (BINCHA, CARTERA GOTICA y EXTRUSOR SHERPA); se liga cada `.smb` con el
+    `.smbh` más cercano en el flujo. Firme: ese `.smbh` también tiene a este `.smb` como el más cercano (EXTRUSOR SHERPA:
+    dos `.smb` antes del mismo `.smbh`, el lejano no lo es), o el id de objeto que precede al nombre del `.smb` es el del
+    `.smbh` + 15 (formato nuevo: las 6 parejas de CARTERA GOTICA y la de BINCHA; el viejo de SHERPA no lo cumple). Sin el
+    id es una pista, no una prueba: quien la usa la confirma con la geometría (`_bocetos_ubicados`)."""
     if flujo is None:
-        return {}
+        return {}, set(), set()
     def lugar(archivo):
         return flujo.find(archivo.encode("utf-16-le"))
     lugares = {h: lugar(h) for h in smbh}
     lugares = {h: q for h, q in lugares.items() if q >= 0}
-    pares = {}
-    for s in smb:
-        q = lugar(s)
-        if q >= 0 and lugares:
-            pares[s] = min(lugares, key=lambda h: abs(lugares[h] - q))
-    return pares
+    de_smb = {s: q for s in smb if (q := lugar(s)) >= 0}
+    pares = {s: min(lugares, key=lambda h: abs(lugares[h] - q)) for s, q in de_smb.items() if lugares}
+    firmes = {s for s, h in pares.items() if min(de_smb, key=lambda t: abs(de_smb[t] - lugares[h])) == s}
+    def id_objeto(q):      # el id va en los 4 bytes que siguen a 0x01, 15 antes del nombre
+        return int.from_bytes(flujo[q - 15:q - 11], "little") if q >= 16 and flujo[q - 16] == 1 else None
+    seguros = {s for s, h in pares.items() if (i := id_objeto(lugares[h])) is not None and id_objeto(de_smb[s]) == i + 15}
+    return pares, firmes, seguros
 
 
 def _bocetos_ubicados(datos, bloques_smb, partes, marcos, nombre, avisos, flujo=None, archivos=()):
@@ -186,7 +190,8 @@ def _bocetos_ubicados(datos, bloques_smb, partes, marcos, nombre, avisos, flujo=
     componente son de ese y se mueven con su matriz. Con varios, el archivo no dice de cuál es cada bloque fuera del flujo
     propietario, y ni la caja de los cuerpos alcanza (415 de 418 perfiles de CARTERA GOTICA caen en más de un componente):
     se liga cada bloque con el componente que el flujo pone a su lado, y solo entran los bocetos que además caen dentro
-    de la caja de ese componente (dos pruebas que coinciden); el resto se declara en un aviso (P-11l)."""
+    de la caja de ese componente (dos pruebas que coinciden). Con un par firme del flujo, si la caja confirma la mitad
+    o más de los bocetos del bloque, entran todos. El resto se declara en un aviso (P-11l)."""
     from . import f3d_bocetos
     por_bloque = {}
     for info in sorted(bloques_smb, key=lambda i: i.filename):
@@ -210,17 +215,23 @@ def _bocetos_ubicados(datos, bloques_smb, partes, marcos, nombre, avisos, flujo=
         return [_mover_boceto(b, M) for b in salida]
     if not todos:
         return []
-    pares = _smb_de_cada_componente(flujo, list(por_bloque), list(archivos))
+    pares, firmes, seguros = _smb_de_cada_componente(flujo, list(por_bloque), list(archivos))
     elegidos, sin_ligar = [], 0
     for smb, lista in por_bloque.items():
         bloque = archivos.index(pares[smb]) if smb in pares and pares[smb] in archivos else None
         cajas = [p[2] for p in partes if p[3] == bloque and len(p[2]) >= 8]
         M = next((marcos[k][0] for k, p in enumerate(partes) if p[3] == bloque and marcos[k]), np.eye(4))
+        lista = f3d_bocetos.sin_repetidos(lista)
         if cajas:
             lo = np.min([np.array(c[2:5]) for c in cajas], axis=0) - TOL_CAJA_MM
             hi = np.max([np.array(c[5:8]) for c in cajas], axis=0) + TOL_CAJA_MM
-        for b in f3d_bocetos.sin_repetidos(lista):
-            if cajas and all((q >= lo).all() and (q <= hi).all() for q in f3d_bocetos.puntos_3d(b)):
+        dentro = [bool(cajas) and all((q >= lo).all() and (q <= hi).all() for q in f3d_bocetos.puntos_3d(b)) for b in lista]
+        # Par firme y la caja confirma la mayoría: la caja prueba el par, no cada perfil (los de un corte o un boceto
+        # más grande que la pieza quedan afuera de los cuerpos: CARTERA GOTICA, 15 de 76 en un mismo componente).
+        # Con el id del flujo el par es seguro: entra todo si se sabe dónde está el componente (si tiene cuerpos).
+        todo = (smb in firmes and 2 * sum(dentro) >= len(lista)) or (smb in seguros and any(p[3] == bloque for p in partes))
+        for b, ok in zip(lista, dentro, strict=True):
+            if ok or todo:
                 elegidos.append(_mover_boceto(b, M))
             else:
                 sin_ligar += 1

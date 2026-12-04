@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-11l (Parcial).** Bocetos de .f3d con varios componentes: par firme + mayoría de caja, o id del flujo (`.smb` = `.smbh` + 15, formato nuevo), entra el bloque entero. CARTERA 108 → 152 de 177, SHERPA 26 → 31 de 38. `test_f3d_bocetos`.
 - **2026-12-04 · P-261.** Detecta solo Claude Code, Codex y OpenCode; `assistant_ask` sin ventana usa el primer CLI; tarjeta con 5 campos, «?» y «Más opciones». Visto en Windows (los 3 CLI y sus modelos); la ruta larga ensanchaba el diálogo: va en la ayuda. `test_p261_detectar_clis.py`.
 - **2026-12-04 · B-1008 Bocetos.** El triángulo inscrito con lado 0,1 o 0,01 daba «inconsistente»: la semilla de B-413 llevaba un vértice junto al otro sobre el círculo viejo (mínimo falso). Los lados de un polígono inscrito ya no se adelantan (`_acomodar_cotas`); test_b1000 +4 casos.
 - **2026-12-04 · B-1010.** Ranura redondeada con empalme en la base: sus caras planas se desfasan con las medias cañas y solo queda la placa, perpendicular al eje (`_paredes`); antes daba error (main: Δv −2802, ahora −688 como la ranura de r4). `test_b997_desfase_perno_empalme.py`.
