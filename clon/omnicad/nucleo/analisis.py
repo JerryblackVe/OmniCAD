@@ -534,12 +534,19 @@ def centro_de_masa(formas, densidades=None):
 def _props_nodos(cara, tri, idx, tris, curvatura):
     """Normal exacta (hacia afuera del material) y curvaturas en cada nodo de la triangulación."""
     m = tri.NbNodes()
-    # Respaldo: normal promediada de los triángulos (polos de esferas, nodos sin UV).
-    nt = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
-    plana = np.zeros((m, 3))
-    for k in range(3):
-        np.add.at(plana, idx[:, k], nt)
-    plana = _normalizar_filas(plana)
+
+    def plana():
+        """Respaldo: normal promediada de los triángulos (polos de esferas, nodos sin UV). P-232: solo si hace falta."""
+        nt = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+        suma = np.zeros((m, 3))
+        for k in range(3):
+            np.add.at(suma, idx[:, k], nt)
+        return _normalizar_filas(suma)
+
+    def con_respaldo(n):
+        buenas = np.einsum("ij,ij->i", n, n) > 0.25          # |n| > 0,5
+        return n if buenas.all() else np.where(buenas[:, None], n, plana())
+
     curv = np.zeros((m, 4)) if curvatura else None
     sup = BRepAdaptor_Surface(cara)
     signo = -1.0 if cara.Orientation() == TopAbs_REVERSED else 1.0
@@ -550,15 +557,12 @@ def _props_nodos(cara, tri, idx, tris, curvatura):
     if not curvatura:
         natural = _normal_natural(sup, idx, tris, m)
         if natural is not None:   # REN-12: cilindro, cono, esfera y toro sin recorrer los nodos
-            buenas = np.linalg.norm(natural, axis=1) > 0.5
-            return np.where(buenas[:, None], natural * signo, plana), curv
+            return con_respaldo(natural * signo), curv
     if not tri.HasUVNodes():
-        return plana, curv
+        return plana(), curv
     if not curvatura:   # FL-10: B-spline y demás, las normales de todos los nodos en una sola llamada de OCC
-        bloque = _normal_en_bloque(cara, tri, m) * signo
-        buenas = np.linalg.norm(bloque, axis=1) > 0.5
-        return np.where(buenas[:, None], bloque, plana), curv
-    normales = plana.copy()
+        return con_respaldo(_normal_en_bloque(cara, tri, m) * signo), curv
+    normales = plana()
     if curvatura:
         curv[:] = np.nan
     props = BRepLProp_SLProps(sup, 2 if curvatura else 1, 1e-9)

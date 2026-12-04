@@ -2863,7 +2863,9 @@ def _indices_cara(cara, tri, loc, nodos=None):
     """Índices Kx3 de los triángulos de la cara con su orientación, sin los que apuntan a un nodo sin llenar.
     `nodos`: los de `_nodos_mundo`, si ya están."""
     idx = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], int).reshape(-1, 3) - 1
-    if len(np.unique(idx)) < tri.NbNodes():
+    usados = np.zeros(tri.NbNodes(), bool)
+    usados[idx] = True                      # P-232: más barato que np.unique
+    if not usados.all():
         idx = idx[_nodos_de_la_cara(cara, _nodos_mundo(tri, loc) if nodos is None else nodos)[idx].all(axis=1)]
     if cara.Orientation() == TopAbs_REVERSED:
         idx = idx[:, [0, 2, 1]]
