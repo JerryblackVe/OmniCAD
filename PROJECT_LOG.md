@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-11l.** Bocetos de .f3d con varios componentes: la cita del flujo liga cada `.smb` con su `.smbh` (los dos formatos); raíz en el mundo; versiones viejas y repetidos afuera. CARTERA 147 y SHERPA 36, sin aviso. `test_f3d_bocetos`.
 - **2026-12-04 · B-337 (Parcial).** `partir_step` con bytes enteros: impresora 3,02 → 2,10 s (−30 %), mismo resultado; ~0,9 de 22,2 s en la ruta crítica. Domina la espera a los ayudantes (~7,3 s), sin traza.
 - **2026-12-04 · CAZA-CONF · B-1019 cerrada.** El confirmador de la caza tiraba todo «acepta_invalido» (la capa A firmaba con el parámetro y la repetición sin él): ahora lo pone `juez_contrato`. `test_caza_regresion.py::test_confirmar_repite_un_contrato_que_acepta_un_invalido`.
 - **2026-12-04 · CAZA-BOC · B-1017 cerrada.** `cazar.py tema boceto` (668 casos) y `tema solido` (214): 0 rojos nuevos; B-378 visto. `draw_rectangle` decía «mayor que cero» y acepta negativos (B-479): doc y mensaje, «distinto de cero». `test_api_boceto.py::test_b479_*`.

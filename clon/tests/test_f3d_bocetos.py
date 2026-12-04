@@ -215,10 +215,10 @@ def test_con_varios_componentes_si_la_caja_no_confirma_el_boceto_no_entra(tmp_pa
     assert bocetos == [] and any("1 bocetos" in a and "2 componentes" in a for a in avisos)
 
 
-def _dos_bocetos_y_flujo(tmp_path, orden):
+def _dos_bocetos_y_flujo(tmp_path, orden, extra=()):
     """Cubo aaaa de 1 cm, cubo cccc de 6 cm y bloques de bocetos: bbbb con dos bocetos (uno dentro del cubo grande y una
     copia corrida 7 cm en X, fuera de todo) y dddd con uno solo dentro del cubo grande; el flujo nombra los archivos de
-    `orden`, cada uno precedido por su cantidad de bytes de relleno."""
+    `orden`, cada uno precedido por su cantidad de bytes de relleno (un `bytes` va tal cual); `extra`, más archivos."""
     m = _sab_perfiles()
     _sab_perfiles(m=m, dx=7.0)
     def nombre(n, ident=None):      # con `ident`, el registro del formato nuevo: 0x01, id, 7 ceros y el largo
@@ -226,11 +226,17 @@ def _dos_bocetos_y_flujo(tmp_path, orden):
         if ident is None:
             return texto
         return b"\x01" + ident.to_bytes(4, "little") + bytes(7) + (len(texto) // 2).to_bytes(4, "little") + texto
-    flujo = b"".join(b"\x01" * relleno + nombre(*resto) for relleno, *resto in orden)
+    flujo = b"".join(e if isinstance(e, bytes) else b"\x01" * e[0] + nombre(*e[1:]) for e in orden)
     return _zip_f3d(tmp_path / "dos.f3d", [(_CARPETA + "BREP.aaaa.smbh", _sab(_sab_cubo().r)),
                                            (_CARPETA + "BREP.cccc.smbh", _sab(_sab_cubo(lado=6.0).r)),
                                            (_CARPETA + "BREP.bbbb.smb", _sab(m.r)),
-                                           (_CARPETA + "BREP.dddd.smb", _sab(_sab_perfiles(dx=0.5).r)), (_FLUJO, flujo)])
+                                           (_CARPETA + "BREP.dddd.smb", _sab(_sab_perfiles(dx=0.5).r)), (_FLUJO, flujo),
+                                           *extra])
+
+
+def _cita(id_smb, id_smbh):
+    """Registro de componente del flujo: cita el id de su `.smb` y, unos bytes después, el de su `.smbh`."""
+    return b"\x01" + id_smb.to_bytes(4, "little") + bytes(20) + b"\x01" + id_smbh.to_bytes(4, "little") + bytes(8)
 
 
 def test_con_par_firme_y_la_caja_que_confirma_la_mitad_entra_el_bloque_entero(tmp_path):
@@ -251,11 +257,39 @@ def test_sin_par_firme_cada_boceto_necesita_su_caja(tmp_path):
     assert len(bocetos) == 2 and any("1 bocetos" in a and "2 componentes" in a for a in avisos)
 
 
-def test_con_el_id_del_flujo_el_par_es_seguro_aunque_la_caja_no_alcance(tmp_path):
-    """P-11l: bbbb no es par firme por cercanía, pero su id es el de cccc + 15 (formato nuevo, CARTERA GOTICA): entran sus
-    dos bocetos, también el que sobresale del cubo."""
-    f3d = _dos_bocetos_y_flujo(tmp_path, [(9, "aaaa.smbh"), (4000, "cccc.smbh", 100), (500, "dddd.smb"),
-                                          (1000, "bbbb.smb", 115)])
+def test_con_la_cita_del_flujo_el_par_es_seguro_aunque_la_caja_no_alcance(tmp_path):
+    """P-11l: bbbb no es par firme por cercanía, pero el registro de su componente cita su id y el de cccc (CARTERA
+    GOTICA, EXTRUSOR SHERPA): entran sus dos bocetos, también el que sobresale del cubo."""
+    f3d = _dos_bocetos_y_flujo(tmp_path, [_cita(207, 100), (9, "aaaa.smbh"), (4000, "cccc.smbh", 100),
+                                          (500, "dddd.smb"), (1000, "bbbb.smb", 207)])
     bocetos = []
     _, avisos = f3d_nativo.leer_componentes(f3d, bocetos=bocetos)
     assert len(bocetos) == 3 and not any("no se importaron" in a for a in avisos)
+
+
+def test_los_bocetos_de_una_version_vieja_del_componente_no_se_importan_ni_se_avisan(tmp_path):
+    """P-11l: eeee es una versión vieja de cccc (el mismo cubo, marca de tiempo anterior: `_sin_repetidos` la descarta) y
+    el flujo liga ffff con eeee: su boceto no está en el diseño actual (CARTERA GOTICA, 25 bocetos)."""
+    viejo = _sab_cubo(lado=6.0)
+    for _, campos in viejo.r:
+        if campos and campos[-1] == 1.79e15:
+            campos[-1] = 1.7e15
+    f3d = _dos_bocetos_y_flujo(tmp_path, [_cita(315, 300), (9, "aaaa.smbh"), (4000, "cccc.smbh"), (500, "bbbb.smb"),
+                                          (1500, "dddd.smb"), (9000, "eeee.smbh", 300), (500, "ffff.smb", 315)],
+                               [(_CARPETA + "BREP.eeee.smbh", _sab(viejo.r)),
+                                (_CARPETA + "BREP.ffff.smb", _sab(_sab_perfiles(dx=20.0).r))])
+    bocetos = []
+    _, avisos = f3d_nativo.leer_componentes(f3d, bocetos=bocetos)
+    assert len(bocetos) == 3 and not any("no se importaron" in a for a in avisos)
+
+
+def test_los_bocetos_de_la_raiz_van_en_el_mundo(tmp_path):
+    """P-11l: el primer registro de componente del flujo cita ffff y ningún `.smbh`: es la raíz (EXTRUSOR SHERPA), sus
+    bocetos van sin mover y los confirma la caja del diseño entero, aunque el `.smbh` vecino sea el cubo chico."""
+    raiz = b"\x01" + (400).to_bytes(4, "little") + bytes(40)
+    f3d = _dos_bocetos_y_flujo(tmp_path, [raiz, (9, "aaaa.smbh"), (10, "ffff.smb", 400), (4000, "cccc.smbh"),
+                                          (500, "bbbb.smb"), (1500, "dddd.smb")],
+                               [(_CARPETA + "BREP.ffff.smb", _sab(_sab_perfiles(dx=0.3).r))])
+    bocetos = []
+    _, avisos = f3d_nativo.leer_componentes(f3d, bocetos=bocetos)
+    assert len(bocetos) == 4 and not any("no se importaron" in a for a in avisos)

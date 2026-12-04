@@ -2,7 +2,7 @@
 
 Cómo abre OmniCAD un `.f3d` sin Fusion (`clon/omnicad/io_archivos/f3d_*.py`) y hasta dónde llega. Medido con los
 ejemplos de `~/Desktop/f3z` (BINCHA, abanicos, cartera, extrusor). Lo que falta está en
-[seguimiento/faltantes.md](seguimiento/faltantes.md) (P-11h, P-11l, P-11m, FU-8).
+[seguimiento/faltantes.md](seguimiento/faltantes.md) (P-11h, P-11m, FU-8).
 
 ## Qué trae el ZIP
 
@@ -49,19 +49,17 @@ de la tabla del flujo. Límites conocidos:
 
 - solo salen las regiones CERRADAS: los trazos abiertos, la construcción, las cotas, las restricciones y los nombres no
   están en el `.smb` (P-11m);
-- con más de un componente (P-11l): el flujo de diseño lista cada `BREP.*.smbh` pegado a su `BREP.*.smb` (CARTERA GOTICA:
-  el `.smb` va 900–3 400 bytes DESPUÉS de su `.smbh`; EXTRUSOR SHERPA: 186 bytes ANTES; BINCHA: después). `f3d_nativo`
-  liga cada `.smb` con el `.smbh` más cercano en el flujo y deja pasar solo los bocetos cuyos puntos caen dentro de la
-  caja de ese componente (±0,05 mm): dos pruebas que coinciden. Si el par es firme (el `.smbh` también tiene a ese
-  `.smb` como el más cercano) y la caja confirma la mitad o más de los bocetos del bloque, entra el bloque entero: los
-  perfiles de un corte o de un boceto más grande que la pieza quedan afuera de los cuerpos (CARTERA GOTICA: 15 de 76 en
-  el componente de las dos copias). En el formato nuevo (registros de clase 395/417, BINCHA 390/411) cada nombre va
-  precedido de `01` + su id de objeto (u32) y el del `.smb` es el del `.smbh` + 15: las 6 parejas de CARTERA GOTICA y la de
-  BINCHA. Con eso el par es seguro y entra el bloque entero si el componente tiene cuerpos (de ahí sale su matriz). El
-  formato viejo de EXTRUSOR SHERPA (clases 314/424) no guarda esa relación: ahí el vecino es una pista (2 de 7 bloques
-  no coinciden con la geometría). Resultado: CARTERA GOTICA 152 de 177 bocetos ligados (se importan 150 por el tope),
-  EXTRUSOR SHERPA 31 de 38; el resto se declara en un aviso. Falta la cadena de ids (registros que citan
-  el id de objeto `0x3247x` lejos de la tabla, −280 KB y −306 KB);
+- con más de un componente (P-11l): el flujo de diseño nombra cada archivo con un registro (`01`, id de objeto u32, 7
+  ceros, largo y el nombre en UTF-16) y el registro de cada componente cita el id de su `.smb` y, unos bytes después, el
+  de su `.smbh` (173 en CARTERA GOTICA y EXTRUSOR SHERPA, 279 en BINCHA; los dos formatos). Con esa cita el par es
+  seguro y entra el bloque entero, también los perfiles de un corte o de un boceto más grande que la pieza, que quedan
+  afuera de los cuerpos (CARTERA GOTICA: 15 de 76 en un mismo componente). Si el `.smbh` es una versión vieja de otro
+  (`_sin_repetidos` lo descarta), sus bocetos tampoco están en el diseño actual y no se importan (CARTERA GOTICA: 25,
+  todos repetidos en el bloque nuevo). La raíz es el primer registro de componente del flujo: si no cita ningún
+  `.smbh` (EXTRUSOR SHERPA), sus bocetos van sin mover y los confirma la caja del diseño entero. Sin cita, el `.smb` se
+  liga con el `.smbh` más cercano en el flujo y la caja de ese componente (±0,05 mm) confirma cada boceto, o el bloque
+  entero si el par es firme y la caja confirma la mitad. Al final se sacan los repetidos dentro de cada componente. Resultado:
+  CARTERA GOTICA 147 bocetos y EXTRUSOR SHERPA 36, todos en su componente y sin aviso;
 - tope de 150 bocetos y 30 000 trazos por archivo.
 
 ## Historial: lo que se lee y lo que no (P-11h, FU-8)

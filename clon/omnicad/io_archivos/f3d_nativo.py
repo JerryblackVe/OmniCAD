@@ -164,25 +164,44 @@ def leer_componentes_bytes(datos, nombre="Fusion", resumen=None, progreso=None, 
 
 
 def _smb_de_cada_componente(flujo, smb, smbh):
-    """({`BREP.*.smb`: `BREP.*.smbh` de su componente}, {los `.smb` de par firme}, {los de par seguro por id}). El flujo de diseño lista cada
-    componente y sus bocetos uno junto al otro (BINCHA, CARTERA GOTICA y EXTRUSOR SHERPA); se liga cada `.smb` con el
-    `.smbh` más cercano en el flujo. Firme: ese `.smbh` también tiene a este `.smb` como el más cercano (EXTRUSOR SHERPA:
-    dos `.smb` antes del mismo `.smbh`, el lejano no lo es), o el id de objeto que precede al nombre del `.smb` es el del
-    `.smbh` + 15 (formato nuevo: las 6 parejas de CARTERA GOTICA y la de BINCHA; el viejo de SHERPA no lo cumple). Sin el
-    id es una pista, no una prueba: quien la usa la confirma con la geometría (`_bocetos_ubicados`)."""
+    """({`BREP.*.smb`: `BREP.*.smbh` de su componente}, {los `.smb` de par firme}, {los de par seguro}, el `.smb` de la
+    raíz o None). Seguro: el flujo de diseño nombra cada archivo con un registro (0x01, id de objeto u32, 7 ceros, largo)
+    y el registro de cada componente cita el id de su `.smb` y, unos bytes después, el de su `.smbh` (173 en CARTERA
+    GOTICA y EXTRUSOR SHERPA, 279 en BINCHA). Sin esa cita se liga el `.smb` con el `.smbh` más cercano en el flujo; firme si ese `.smbh`
+    también lo tiene como el más cercano (EXTRUSOR SHERPA: dos `.smb` antes del mismo `.smbh`, el lejano no lo es). Es
+    una pista, no una prueba: quien la usa la confirma con la geometría (`_bocetos_ubicados`). La raíz: el primer
+    registro de componente del flujo, si no cita ningún `.smbh` (EXTRUSOR SHERPA: la raíz no tiene cuerpos)."""
     if flujo is None:
-        return {}, set(), set()
+        return {}, set(), set(), None
     def lugar(archivo):
         return flujo.find(archivo.encode("utf-16-le"))
+    def id_objeto(q):
+        ok = q >= 16 and flujo[q - 16] == 1 and flujo[q - 11:q - 4] == bytes(7)
+        return int.from_bytes(flujo[q - 15:q - 11], "little") if ok else None
     lugares = {h: lugar(h) for h in smbh}
     lugares = {h: q for h, q in lugares.items() if q >= 0}
     de_smb = {s: q for s in smb if (q := lugar(s)) >= 0}
     pares = {s: min(lugares, key=lambda h: abs(lugares[h] - q)) for s, q in de_smb.items() if lugares}
     firmes = {s for s, h in pares.items() if min(de_smb, key=lambda t: abs(de_smb[t] - lugares[h])) == s}
-    def id_objeto(q):      # el id va en los 4 bytes que siguen a 0x01, 15 antes del nombre
-        return int.from_bytes(flujo[q - 15:q - 11], "little") if q >= 16 and flujo[q - 16] == 1 else None
-    seguros = {s for s, h in pares.items() if (i := id_objeto(lugares[h])) is not None and id_objeto(de_smb[s]) == i + 15}
-    return pares, firmes, seguros
+    de_id = {i: h for h, q in lugares.items() if (i := id_objeto(q)) is not None}
+    seguros, primera, sin_dueno = set(), {}, set()
+    for s, q in de_smb.items():
+        if (i := id_objeto(q)) is None:
+            continue
+        cita, duenos, j = b"\x01" + i.to_bytes(4, "little"), set(), -1
+        while (j := flujo.find(cita, j + 1)) >= 0:
+            primera.setdefault(s, j)
+            d = next((d for d in range(5, min(400, len(flujo) - j - 4)) if flujo[j + d] == 1
+                      and int.from_bytes(flujo[j + d + 1:j + d + 5], "little") in de_id), None)
+            if d is not None:
+                duenos.add(de_id[int.from_bytes(flujo[j + d + 1:j + d + 5], "little")])
+        if len(duenos) == 1:
+            pares[s] = duenos.pop()
+            seguros.add(s)
+        elif not duenos:
+            sin_dueno.add(s)
+    raiz = min(primera, key=primera.get, default=None)
+    return pares, firmes - seguros, seguros, raiz if raiz in sin_dueno else None
 
 
 def _bocetos_ubicados(datos, bloques_smb, partes, marcos, nombre, avisos, flujo=None, archivos=()):
@@ -215,30 +234,42 @@ def _bocetos_ubicados(datos, bloques_smb, partes, marcos, nombre, avisos, flujo=
         return [_mover_boceto(b, M) for b in salida]
     if not todos:
         return []
-    pares, firmes, seguros = _smb_de_cada_componente(flujo, list(por_bloque), list(archivos))
-    elegidos, sin_ligar = [], 0
+    pares, firmes, seguros, raiz = _smb_de_cada_componente(flujo, list(por_bloque), list(archivos))
+    elegidos, afuera = [], []
     for smb, lista in por_bloque.items():
         bloque = archivos.index(pares[smb]) if smb in pares and pares[smb] in archivos else None
+        tiene = any(p[3] == bloque for p in partes)
+        if smb in seguros and bloque is not None and not tiene:
+            continue        # su `.smbh` es una versión vieja de otro (`_sin_repetidos`): CARTERA GOTICA, 25 bocetos ya en el nuevo
         cajas = [p[2] for p in partes if p[3] == bloque and len(p[2]) >= 8]
         M = next((marcos[k][0] for k, p in enumerate(partes) if p[3] == bloque and marcos[k]), np.eye(4))
+        if smb == raiz:      # la raíz va en coordenadas del mundo: su caja es la de todo el diseño
+            M = np.eye(4)
+            esquinas = [np.array([[x, y, z, 1.0] for x in (f[2], f[5]) for y in (f[3], f[6]) for z in (f[4], f[7])])
+                        @ np.asarray(m).T for (_, _, f, _), ms in zip(partes, marcos, strict=True) if len(f) >= 8
+                        for m in (ms or [np.eye(4)])]
+            cajas = [(0, 0, *np.min([e.min(0) for e in esquinas], 0)[:3], *np.max([e.max(0) for e in esquinas], 0)[:3])
+                     ] if esquinas else []
         lista = f3d_bocetos.sin_repetidos(lista)
         if cajas:
             lo = np.min([np.array(c[2:5]) for c in cajas], axis=0) - TOL_CAJA_MM
             hi = np.max([np.array(c[5:8]) for c in cajas], axis=0) + TOL_CAJA_MM
         dentro = [bool(cajas) and all((q >= lo).all() and (q <= hi).all() for q in f3d_bocetos.puntos_3d(b)) for b in lista]
-        # Par firme y la caja confirma la mayoría: la caja prueba el par, no cada perfil (los de un corte o un boceto
-        # más grande que la pieza quedan afuera de los cuerpos: CARTERA GOTICA, 15 de 76 en un mismo componente).
-        # Con el id del flujo el par es seguro: entra todo si se sabe dónde está el componente (si tiene cuerpos).
-        todo = (smb in firmes and 2 * sum(dentro) >= len(lista)) or (smb in seguros and any(p[3] == bloque for p in partes))
+        # Par seguro, o firme y la caja confirma la mayoría: entra el bloque entero (los perfiles de un corte o de un
+        # boceto más grande que la pieza quedan afuera de los cuerpos: CARTERA GOTICA, 15 de 76 en un mismo componente).
+        todo = (smb in seguros and tiene) or (smb in firmes and 2 * sum(dentro) >= len(lista))
         for b, ok in zip(lista, dentro, strict=True):
-            if ok or todo:
-                elegidos.append(_mover_boceto(b, M))
-            else:
-                sin_ligar += 1
+            (elegidos if ok or todo else afuera).append((b, M))
+    locales = f3d_bocetos.sin_repetidos([b for b, _ in elegidos])
+    sin_ligar = len(f3d_bocetos.sin_repetidos(locales + [b for b, _ in afuera])) - len(locales)   # sin los repetidos
     if sin_ligar:
         avisos.append(f"{sin_ligar} bocetos de {nombre} no se importaron: el archivo tiene {len(componentes)} "
                       "componentes y no se pudo ligar cada boceto con el suyo.")
-    return f3d_bocetos.limitar(elegidos, avisos, nombre)
+    por_matriz = {}                 # sin repetidos dentro de cada componente: entre dos componentes son bocetos distintos
+    for b, M in elegidos:
+        por_matriz.setdefault(np.asarray(M).tobytes(), []).append(_mover_boceto(b, M))
+    salida = [b for lista in por_matriz.values() for b in f3d_bocetos.sin_repetidos(lista)]
+    return f3d_bocetos.limitar(salida, avisos, nombre)
 
 
 def _mover_boceto(b, M):
