@@ -608,6 +608,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-04] Si cambia cómo se pinta un estado de un ícono (gris translúcido), correr también los tests que miden sus píxeles. · Evidencia: B-1006 (f68affb7) dejó rojo `test_b423_textos_ventana_chica.py`.
 - [2026-12-04] Clippy sí corre en la VPS (`~/.cargo/bin`): `CARGO_TARGET_DIR=<scratch> cargo clippy --release -- -D warnings` desde `clon/rust`, sin esperar a Windows. · Evidencia: RS-R4, 15 avisos → 0.
 - [2026-12-04] En el solver de bocetos, no repitas filas que otra restricción ya implica (tangencias, iguales): con la regularización de 1e-8 del arrastre, el error de linealización entre filas redundantes lo paga el LM con un salto enorme en una dirección libre. · Evidencia: B-994, `tests/test_b994_poligono_arrastre.py`.
 - [2026-12-04] Una revisión por partes de BRepCheck no ve la orientación de la cáscara, y `BRepCheck_Analyzer` tampoco la mira en una cáscara suelta (solo dentro de un sólido): probarla en un sólido. · Evidencia: `tests/test_b962_cascara_pegada.py`.

@@ -134,10 +134,9 @@ def test_iconos_enteros_sin_superposicion_y_accesos_restaurados(ventana):
                 assert any(b.defaultAction() in m.actions() for m in menus), b.text()
 
         # Medir la silueta pintada, no solo el iconSize declarado: el layout la recortaba.
-        b = visibles[0]
-        modo = QIcon.Normal if b.isEnabled() else QIcon.Disabled
+        b = next(b for b in visibles if b.isEnabled())   # el gris deshabilitado es translúcido (B-1006): sin color pleno
         icono = b.icon()
-        pixmap = icono.pixmap(b.iconSize(), modo)
+        pixmap = icono.pixmap(b.iconSize(), QIcon.Normal)
         original = pixmap.toImage()
         colores = {original.pixel(x, y) for x in range(original.width()) for y in range(original.height())
                     if original.pixelColor(x, y).alpha() == 255}
