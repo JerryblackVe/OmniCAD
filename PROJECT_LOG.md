@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-03 · B-969 cerrado.** Vaciado: `_en_el_origen` repite el desfase centrado si en su lugar falla (perno con ranura, x=0-540). `test_b969_*` y los tests del importador OK en Windows. Nuevas B-981 a B-983.
 - **2026-12-03 · B-966 cerrado.** Cortar con holgura desfasa en el origen. `test_b966_holgura_lejos_del_origen.py` (3 OK en Windows) y el perno de E11 en x=480: 0,075/0,15/0,2/1 mm cortan en 0,23 s. Gemelo en Vaciado: B-969.
 - **2026-12-03 · B-963 (2.ª vuelta, Parcial).** `_es_filete` descarta las extrusiones rectas: la «@» 1,9 → 1,6 s (VPS). Windows («@», +0,5/−0,5): 3,9/3,3 → 3,7/3,1 s. Falta ≤1 s. `test_b356_onda_no_es_rosca.py`.
 - **2026-12-03 · P-246 cerrado.** Varilla roscada cosida como cinta; impresora en Windows, mediana 35,7 → 27,1 s (9 y 14 corridas, 17,8-48,6). `test_p246_malla_cinta.py`. Nuevas: B-978, B-979 (cuerpos sin malla, de B-337c).

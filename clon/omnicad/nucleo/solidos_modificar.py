@@ -1351,6 +1351,10 @@ def _cascara(forma, caras, espesor, union):
 
 
 def _cascara_del_kernel(forma, caras, espesor, union):
+    return _en_el_origen(forma, lambda f, cs: _cascara_una_vez(f, cs, espesor, union), caras)
+
+
+def _cascara_una_vez(forma, caras, espesor, union):
     ts = BRepOffsetAPI_MakeThickSolid()
     try:
         ts.MakeThickSolidByJoin(forma, _lista_occ(caras), float(espesor), TOL, BRepOffset_Skin, False, False, union)
@@ -1395,18 +1399,32 @@ def agrandar_con_holgura(forma, holgura):
     """P-156: el cuerpo agrandado `holgura` mm por lado (Combinar › Cortar con «Dejar holgura»: el molde queda con juego
     parejo para la pieza impresa). B-609: cada sólido por separado; un prisma recto, por su perfil (aristas de las tapas
     vivas); el resto, con el desfase 3D del kernel (aristas redondeadas)."""
-    agrandados = [_prisma_agrandado(s, float(holgura)) or _desfase_en_el_origen(s, float(holgura))
+    agrandados = [_prisma_agrandado(s, float(holgura)) or _desfase_cuerpo(s, float(holgura), GeomAbs_Arc)
                   for s in geo.solidos(forma)]
     return agrandados[0] if len(agrandados) == 1 else geo.compuesto(agrandados)
 
 
-def _desfase_en_el_origen(solido, distancia):
-    """B-966: el desfase 3D del kernel anda o falla según DÓNDE está el cuerpo (un perno con ranura en x=480 sí, en
-    x=440 no): se hace con el cuerpo llevado al origen y se devuelve a su lugar."""
-    (x0, y0, z0), (x1, y1, z1) = geo.caja_envolvente(solido)
-    centro = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
-    desfasado = _desfase_cuerpo(geo.trasladar(solido, tuple(-c for c in centro)), distancia, GeomAbs_Arc)
-    return geo.trasladar(desfasado, centro)
+def _en_el_origen(forma, kernel, caras=()):
+    """B-966 y B-969: los desfases 3D del kernel (MakeOffsetShape, MakeThickSolid) andan o fallan según DÓNDE está el
+    cuerpo (un perno con ranura en x=440 falla y en el origen anda). `kernel(forma, caras)` corre primero donde está
+    el cuerpo (lo que ya anda queda igual); si da error, se repite como respaldo con el cuerpo centrado en el origen
+    (las caras, las mismas del cuerpo movido) y el resultado vuelve a su lugar. Si el respaldo también falla, rige el
+    error del camino normal."""
+    try:
+        return kernel(forma, list(caras))
+    except geo.ErrorGeometria as normal:
+        caja = geo.caja_envolvente(forma)
+        if caja is None:
+            raise
+        (x0, y0, z0), (x1, y1, z1) = caja
+        ida = gp_Trsf()
+        ida.SetTranslation(gp_Vec(-(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2))
+        try:
+            movida = BRepBuilderAPI_Transform(forma, ida, True)
+            resultado = kernel(movida.Shape(), [movida.ModifiedShape(c) for c in caras])
+            return BRepBuilderAPI_Transform(resultado, ida.Inverted(), True).Shape()
+        except Exception:  # noqa: BLE001 — respaldo: cualquier fallo deja el error del camino normal
+            raise normal from None
 
 
 def _prisma_agrandado(solido, holgura):
@@ -1458,6 +1476,10 @@ def _prisma_agrandado(solido, holgura):
 
 
 def _desfase_una_vez(forma, distancia, union):
+    return _en_el_origen(forma, lambda f, _caras: _desfase_en_su_lugar(f, distancia, union))
+
+
+def _desfase_en_su_lugar(forma, distancia, union):
     mo = BRepOffsetAPI_MakeOffsetShape()
     try:
         mo.PerformByJoin(forma, float(distancia), TOL, BRepOffset_Skin, False, False, union)
