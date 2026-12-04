@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1026.** Panel Carácter a 800×520: si faltan pocos píxeles junta las filas (sin barra); y al escribir, ✕/Aceptar ya no tapan las filas (`ajustar` no contaba el pie). `test_paneles_boceto_comunes.py`, `paneles_boceto.py` 128 sin ✗.
 - **2026-12-04 · B-690 (pieza).** El rojo «tangente línea + spline: Fusion lo admite» de `restricciones_boceto` era la tabla ADMITE vieja: E11 midió que Fusion solo la acepta con extremo común (B-690 cerrado el 21/11) y la app ya la deja en gris. Tabla al día; app sin cambios.
 - **2026-12-04 · B-1034, B-1033.** Pieza `proyectar_boceto`: al reeditar, la cámara mira desde arriba y la cara tapa el eje X; ahora gira a la isométrica, elige Guia por `planos_elegibles` (H-54) y no hace clic en None. Círculo sin tarjeta (P-192). 56 comprobaciones, 0 ✗.
 - **2026-12-04 · B-1030 (Revolución, clic real).** No era la app: con un solo perfil Revolución ya lo toma (PERFIL_UNICO, como Fusion) y el clic de la pieza lo sacaba. `pieza_revolucion` ahora comprueba que lo toma solo y pasa al Eje: 78 comprobaciones, 0 ✗.

@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest  # noqa: E402
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QMouseEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication, QToolButton, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLineEdit, QToolButton, QWidget  # noqa: E402
 
 from omnicad.ui import formulario as F  # noqa: E402
 from omnicad.ui.modo_boceto import PanelCaracter  # noqa: E402
@@ -119,6 +119,38 @@ def test_patron_y_transformar_usan_las_mismas_lineas_de_estado(app_qt):
         assert p.icono_guia.text() == "➜" and p.icono_mensaje.text() == "✖"
         assert p.guia.text() == "Elegí el centro." and p.mensaje.text() == "La cantidad tiene que ser 2 o más."
         assert p.mensaje.maximumWidth() == p.ANCHO - 44
+
+
+@pytest.mark.parametrize("falta, barra_esperada", [(0, False), (20, False), (90, True)])
+def test_b1026_si_falta_poco_junta_las_filas_en_vez_de_poner_barra(app_qt, falta, barra_esperada):
+    """A 800×520 faltaban 23 px: las filas se juntan y no hay barra; si ni así entra, filas de siempre y barra."""
+    area = _Area()
+    p = PanelCaracter(area)
+    area.show()
+    p.show()
+    app_qt.processEvents()
+    natural = p.findChild(CabeceraMovible).sizeHint().height() + p.cuerpo.sizeHint().height()
+    p.ajustar_alto(natural - falta)
+    app_qt.processEvents()
+    assert p.height() <= natural - falta
+    assert (p.desplazador.verticalScrollBar().maximum() > 0) == barra_esperada
+    assert p.cuerpo.layout().spacing() == (3 if falta == 20 else 6)
+
+
+def test_b1026_aceptar_y_cancelar_no_tapan_las_filas_al_escribir(app_qt):
+    area = _Area()
+    p = PanelCaracter(area)
+    area.show()
+    p.show()
+    p.ajustar_alto(800)
+    app_qt.processEvents()
+    alto = p.height()
+    campo = QLineEdit("Texto", area)
+    p.ligar_contenido(campo)                      # lo que pasa al empezar a escribir: aparecen ✕ y Aceptar
+    app_qt.processEvents()
+    assert p.fila_aceptar.isVisible() and p.height() >= alto + p.fila_aceptar.height()
+    assert p.fila_aceptar.geometry().top() > p.desplazador.geometry().bottom()
+    assert p.desplazador.verticalScrollBar().maximum() == 0
 
 
 @pytest.mark.parametrize("alto", [720, 520, 420])

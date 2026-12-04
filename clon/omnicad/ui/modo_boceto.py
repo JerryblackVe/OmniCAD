@@ -1065,18 +1065,35 @@ class PanelCaracter(QFrame):
         self._disponible = disponible
         self.ajustar()
 
+    def _juntar_filas(self, juntas):
+        c = self.cuerpo.layout()
+        c.setSpacing(3 if juntas else 6)
+        c.setContentsMargins(8, 4 if juntas else 6, 8, 4 if juntas else 8)
+        for i in range(c.count()):          # las filas heredan la separación del padre: de costado no cambian
+            if c.itemAt(i).layout() is not None:
+                c.itemAt(i).layout().setSpacing(6)
+
     def ajustar(self):
         """Tamaño: el que hace falta para el contenido o el que eligió la persona si es mayor, sin pasar del alto
         disponible (UI-8: lo que sobra se desplaza con la barra del cuerpo)."""
-        natural = self.cuerpo.sizeHint()
         plegado = not self.desplazador.isVisibleTo(self)
         cab = self._cabecera.sizeHint()
-        tope = natural.height() if self._disponible is None else max(80, self._disponible - cab.height())
+        pie = 0 if self.fila_aceptar.isHidden() else self.fila_aceptar.sizeHint().height()   # ✕ y Aceptar, fuera del scroll
+        borde = self.height() - self.contentsRect().height()          # el marco del tema: sin él, el pie pisa 2 px
+        fijo = cab.height() + pie + borde
+        libre = None if self._disponible is None else max(80, self._disponible - fijo)
+        self._juntar_filas(False)
+        if libre is not None and self.cuerpo.sizeHint().height() > libre:
+            self._juntar_filas(True)                            # B-1026: si falta poco, así entra sin barra
+            if self.cuerpo.sizeHint().height() > libre:
+                self._juntar_filas(False)                       # ni así: las filas de siempre y barra
+        natural = self.cuerpo.sizeHint()
+        tope = natural.height() if libre is None else libre
         alto_cuerpo = 0 if plegado else min(natural.height(), tope)
         barra = not plegado and alto_cuerpo < natural.height()
         self.desplazador.setMinimumHeight(alto_cuerpo)
         ancho = max(cab.width(), natural.width() + (self.desplazador.verticalScrollBar().sizeHint().width() if barra else 0))
-        alto = max(cab.height() + alto_cuerpo, self._tam_usuario[1])
+        alto = max(fijo + alto_cuerpo, self._tam_usuario[1])
         if self._disponible is not None:
             alto = min(alto, self._disponible)
         self.resize(max(ancho, self._tam_usuario[0]), alto)
@@ -1151,6 +1168,7 @@ class PanelCaracter(QFrame):
         self._copiar_contenido(campo.text())
         campo.textChanged.connect(self._copiar_contenido)
         campo.destroyed.connect(lambda *_: self._soltar_contenido(campo))
+        QTimer.singleShot(0, self, self._reubicar)      # B-1026: aparecen el pie y la fila del parámetro: otro alto
 
     def _copiar_contenido(self, texto):
         if self.valor_parametro_texto.text() != texto:      # igual: no mover el cursor de quien escribe acá
@@ -1161,6 +1179,7 @@ class PanelCaracter(QFrame):
             self._contenido = None
             self.fila_aceptar.hide()
             self.valor_parametro_texto.setEnabled(self._con_parametro)
+            QTimer.singleShot(0, self, self._reubicar)
 
     def _pivote_segun_marco(self):
         con = self.con_marco.isChecked()
