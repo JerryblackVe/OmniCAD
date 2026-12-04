@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-04 · P-11j.** XOX: 0 cuerpos sin ubicar (antes 3). `f3d_escena.asignar` ya no cuenta el registro sin malla gemelo de cada cuerpo al emparejar bloques libres por caras. `test_p11a_f3d_instancias`.
+- **2026-12-04 · B-1024.** Moleteado del XOX: la intcurve periódica de ACIS (cierre 2) se arma periódica en OCC; la arista que cruza la costura ya no extrapola. Idler Tension Screw válido, 1051 mm³ (malla 1050). `test_f3d_nativo`.
 - **2026-12-04 · Corte v0.4.0.** Tag y push en 962ee576; humo OK; suite repetida verde salvo B-1011; instaladores de Windows y AppImage probados. El AppImage de la VPS no trae glibc 2.35: vale el de la CI.
 - **2026-12-04 · B-996.** Era el test: el corte por plazo mata al trabajador y lo recoge en otro hilo (B-546) y `poll()` da None mientras tanto. Ahora exige que muera por el corte (`wait(10) != 0`); sin el kill falla. `test_previa_vaciado_aislada.py`.
 - **2026-12-04 · 3 rojos del corte v0.4.0.** Voronoi carga scipy recién al usarlo (`nucleo/voronoi.py`); `create_voronoi` en la lista del test del grupo sólido; B-1026 cuenta el marco del tema que dejaba `test_temas`. 130 + 663 OK, ruff limpio.
@@ -654,6 +656,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-04] Una B-spline de ACIS con cierre 2 (periódica) va periódica en OCC: el rango de una arista puede pasar el último nudo y una curva sujeta extrapola. · Evidencia: test_f3d_nativo.py::test_una_arista_sobre_una_intcurve_periodica_puede_cruzar_la_costura (B-1024).
 - [2026-12-04] En PySide6 no guardes la `QAction` que devuelve `QLineEdit.addAction(ícono, posición)`: puede traer un envoltorio viejo que muere con el panel anterior; creala en Python y pasala a `addAction(accion, posición)`. · Evidencia: `test_campo_expresion_fx.py` (rojo con el código viejo).
 - [2026-12-04] Una vía rápida con `except Exception: pass` esconde su propio error (`_unicos` da `TopoDS_Shape` y `BRepAdaptor_Surface` pide `TopoDS.Face`): el test mide la vía rápida directo, no solo el resultado. · Evidencia: `tests/test_f11c_zona_empalme.py` (F11-C).
 - [2026-12-04] En xvfb (sin gestor de ventanas) una ventana nueva no queda activa: antes de un atajo (Supr, Ctrl+O) llamar `A.activar(v)` + `QTest.qWaitForWindowActive`; si no, el atajo se pierde y el banco cuelga hasta su tope. · Evidencia: `scripts/bench_fluidez.py::_ventana`, escenarios g y h (F11-BANCO).

@@ -518,3 +518,17 @@ def test_f3d_avisa_la_etapa_en_que_va(tmp_path):
     assert [e.split(" ")[0] for e in etapas] == ["Leyendo", "Descomprimiendo", "Leyendo", "Armando", "Ubicando"]
     doc, _ = documento_desde_archivo(f3d, progreso=etapas.append)
     assert etapas[-1] == "Armando el documento…" and len(doc.estado_final.cuerpos) == 1
+
+
+def test_una_arista_sobre_una_intcurve_periodica_puede_cruzar_la_costura():
+    """B-1024: en el moleteado del «Idler Tension Screw» (XOX) la arista del extremo de cada surco recorre su curva
+    periódica de 0,183 a 0,274 con nudos de 0 a 0,183. Sin la curva periódica, OCC extrapolaba y el borde salía
+    1,2 mm afuera de la pieza (sólido inválido)."""
+    puntos = [(math.cos(a), math.sin(a), 0.0) for a in (0, 1.2, 2.4, 3.6, 4.8)] + [(1.0, 0.0, 0.0)]
+    bs3 = {"grado": 3, "racional": False, "cierre": 2, "nudos": [0.0, 1.0, 2.0, 3.0], "mults": [3, 1, 1, 3],
+           "puntos": puntos}
+    abierta = acis_occ._bspline_curva({**bs3, "cierre": 0})
+    curva = acis_occ._bspline_curva(bs3)
+    for t in (0.4, 1.3, 2.7):                             # dentro de los nudos, la misma curva
+        assert curva.Value(t).Distance(abierta.Value(t)) < 1e-9
+    assert curva.Value(3.5).Distance(abierta.Value(0.5)) < 1e-9     # pasada la costura, la vuelta siguiente

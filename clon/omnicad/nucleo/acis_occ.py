@@ -494,8 +494,12 @@ def _bspline_curva(bs3, invertir=False):
     for k, p in enumerate(puntos, 1):
         polos.SetValue(k, gp_Pnt(p[0], p[1], p[2]))
     if bs3["racional"]:
-        return Geom_BSplineCurve(polos, _arr_real([p[3] for p in puntos]), _arr_real(nudos), _arr_ent(mults), grado)
-    return Geom_BSplineCurve(polos, _arr_real(nudos), _arr_ent(mults), grado)
+        curva = Geom_BSplineCurve(polos, _arr_real([p[3] for p in puntos]), _arr_real(nudos), _arr_ent(mults), grado)
+    else:
+        curva = Geom_BSplineCurve(polos, _arr_real(nudos), _arr_ent(mults), grado)
+    if bs3["cierre"] == 2 and curva.IsClosed():     # periódica en ACIS: una arista puede cruzar la costura (B-1024)
+        curva.SetPeriodic()
+    return curva
 
 
 def _bspline_superficie(bs3):
