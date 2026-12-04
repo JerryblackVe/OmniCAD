@@ -93,7 +93,8 @@ def ventana(tmp_path):
     v = VentanaPrincipal(s.doc, prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
     v.show()
     yield v
-    v.doc.modificado = False
+    for p in v._pestanas:    # P-255: lo de antes sigue en su pestaña; sin cambios no pregunta
+        p.doc.modificado = False
     v.close()
     v.deleteLater()
     app.processEvents()

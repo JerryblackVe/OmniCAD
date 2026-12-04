@@ -290,7 +290,8 @@ def ventana(tmp_path_factory):
     v.show()
     app.processEvents()
     yield v
-    v.doc.modificado = False
+    for p in v._pestanas:    # P-255: lo de antes sigue en su pestaña; sin cambios no pregunta
+        p.doc.modificado = False
     v.close()
     v.deleteLater()
     app.processEvents()

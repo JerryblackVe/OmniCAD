@@ -46,7 +46,8 @@ def ventana(app_qt, tmp_path_factory):
     yield v
     v._puente_sesion = False
     v._aplicar_puente()
-    v.doc.modificado = False
+    for p in v._pestanas:    # P-255: lo de antes sigue en su pestaña; sin cambios no pregunta
+        p.doc.modificado = False
     v.close()
     v.deleteLater()
     QTest.qWait(1)
@@ -227,20 +228,17 @@ def test_recuperar_un_huerfano_y_guardarlo_borra_la_copia_vieja(v, carpeta_auto,
     assert not v.doc.modificado and "*" not in v.windowTitle()
 
 
-def test_recuperar_pregunta_antes_de_pisar_un_documento_con_cambios(v, carpeta_auto, monkeypatch):
-    """Archivo › Recuperar documentos reemplazaba el documento abierto sin preguntar: se perdía el trabajo."""
-    copia = _guardar_con_hora(_doc_con_caja(), carpeta_auto / "sin_titulo_77.autoguardado.omnicad")
+def test_recuperar_no_pisa_un_documento_con_cambios(v, carpeta_auto, monkeypatch):
+    """Archivo › Recuperar documentos reemplazaba el documento abierto sin preguntar: se perdía el trabajo. Desde P-255
+    el recuperado abre en su pestaña y el que tenía cambios queda en la suya, sin preguntar nada."""
+    _guardar_con_hora(_doc_con_caja(), carpeta_auto / "sin_titulo_77.autoguardado.omnicad")
     _dialogo_que_elige(monkeypatch, proyecto.pendientes_de_recuperacion()[0])
     v.doc.agregar(OpPrimitiva(v.doc.nuevo_id(), forma="cilindro", radio=5, alto=20))
     abierto = v.doc
-
-    _responder(monkeypatch, v, 2)                                        # Cancelar: queda lo que había
+    preguntas = _responder(monkeypatch, v)
     v.verificar_autoguardado_huerfano()
-    assert v.doc is abierto and copia.exists()
-
-    preguntas = _responder(monkeypatch, v, 1)                            # No guardar: ahora sí entra el recuperado
-    v.verificar_autoguardado_huerfano()
-    assert v.doc is not abierto and v.doc.nombre == "Recuperado" and len(preguntas) == 1
+    assert v.doc is not abierto and v.doc.nombre == "Recuperado" and not preguntas
+    assert abierto in [p.doc for p in v._pestanas] and abierto.modificado
 
 
 def test_la_copia_del_documento_abierto_no_se_ofrece_como_recuperable(v, carpeta_auto, monkeypatch):

@@ -66,7 +66,8 @@ def ventana(app_qt, tmp_path_factory):
     v.show()
     QTest.qWait(1)
     yield v
-    v.doc.modificado = False
+    for p in v._pestanas:    # P-255: lo de antes sigue en su pestaña; sin cambios no pregunta
+        p.doc.modificado = False
     v.close()
     v.deleteLater()
     QTest.qWait(1)

@@ -55,7 +55,8 @@ def test_fl3e_las_caras_pintadas_se_mallan_en_el_hilo_de_abrir_sobre_cuerpo_ya_u
         assert np.array_equal(pintadas[0][1], armadas[0][1]) and pintadas[0][3] == armadas[0][3]
         assert abs(float(pintadas[0][1][:, 2].min()) - 15.0) < 1e-6      # la cara de arriba del cuerpo unido
     finally:
-        v.doc.modificado = False
+        for p in v._pestanas:    # P-255: lo de antes sigue en su pestaña; sin cambios no pregunta
+            p.doc.modificado = False
         v.close()
         v.deleteLater()
         app.processEvents()

@@ -5,14 +5,14 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-448 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+452 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
 
 | Grupo | Herramientas | Para qué |
 |---|---|---|
-| [documento](#grupo-documento) | 58 | Archivo, escena, timeline y deshacer. |
+| [documento](#grupo-documento) | 62 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
@@ -81,6 +81,12 @@ Archivo, escena, timeline y deshacer.
 | [`set_body_opacity`](#set_body_opacity) | sí | Cambia el Control de opacidad de cuerpos del navegador. |
 | [`isolate_bodies`](#isolate_bodies) | sí | Muestra solo los cuerpos elegidos; restore vuelve a mostrar todos. |
 | [`sketch_view`](#sketch_view) | no | Opera el boceto en la ventana: editar, seleccionar su plano, mirar de frente, encuadrar, encontrar en el timeline, terminar el boceto (finish: sale del editor y guarda; finish_with_auto_constrain: lo restringe automáticamente antes, y si no puede lo termina igual) o mostrar/ocultar las opciones de la paleta del boceto (perfil, cotas, proyectadas, construcción, rejilla, forzar a la rejilla, corte, puntos y restricciones). |
+| [`get_selection`](#get_selection) | no | Lee lo que la persona tiene elegido en la ventana: cuerpos, caras, aristas, perfiles, bocetos, planos… Cada elemento trae su referencia persistente (ref), que sirve como argumento de las herramientas que reciben referencias. |
+| [`select_entities`](#select_entities) | no | Elige en la ventana cuerpos, caras, aristas o perfiles de boceto, por el mismo camino que el clic: quedan resaltados y en el navegador. |
+| [`list_document_tabs`](#list_document_tabs) | no | Lista las pestañas de documento abiertas en la ventana: nombre, archivo, si tiene cambios sin guardar, cuántos pasos tiene y cuál está a la vista (las demás herramientas trabajan sobre esa). |
+| [`open_document_tab`](#open_document_tab) | no | Abre un proyecto .omnicad en una pestaña nueva (si ya está abierto, pasa a su pestaña) o, sin path, un diseño nuevo vacío. |
+| [`switch_document_tab`](#switch_document_tab) | no | Pone a la vista otra pestaña de documento, con su deshacer, su cámara y su selección (no recalcula nada), o la pantalla Inicio con tab="home". Solo en vivo. |
+| [`close_document_tab`](#close_document_tab) | no | Cierra una pestaña de documento (vacío = la que está a la vista). |
 | [`manage_command_presets`](#manage_command_presets) | no | Preajustes de los diálogos de comandos (Nervio, Red, Agujero…; Fusion: Create and use presets): valores guardados con un nombre para volver a usarlos. |
 | [`manage_selection_sets`](#manage_selection_sets) | sí | Conjuntos de selección guardados en el diseño (Seleccionar › Crear conjunto de selección): guarda cuerpos, caras o aristas bajo un nombre, los vuelve a elegir, les suma objetos (update) o los borra. |
 | [`select_by_boundary`](#select_by_boundary) | no | Elige los objetos que quedan dentro o fuera de un límite 3D (Seleccionar › Herramientas de selección › Por límite): una caja, un cilindro (eje X) o una esfera centrada en un cuerpo o en un punto. |
@@ -92,8 +98,6 @@ Archivo, escena, timeline y deshacer.
 | [`get_profile_sketches`](#get_profile_sketches) | no | Bocetos que usa un paso del timeline (perfiles de una extrusión o revolución, ruta de un barrido…), en orden: lo mismo que abre «Editar boceto de perfil» en el timeline. |
 | [`manage_feature_groups`](#manage_feature_groups) | sí | Carpetas del timeline (Fusion: Organize features into groups). action=create junta dos o más pasos (steps, con name opcional); rename le cambia el nombre a una carpeta (group, name); ungroup borra la carpeta y deja sus pasos sueltos, en el mismo orden (Edit Group › Expand); list las muestra todas. |
 | [`duplicate_feature`](#duplicate_feature) | sí | Copia un paso del timeline (el Ctrl+C y Ctrl+V del timeline): mismo tipo y mismos parámetros, con id nuevo y nombre «X (1)», en el puesto donde el timeline inserta un paso nuevo (el marcador). |
-| [`get_selection`](#get_selection) | no | Lee lo que la persona tiene elegido en la ventana: cuerpos, caras, aristas, perfiles, bocetos, planos… Cada elemento trae su referencia persistente (ref), que sirve como argumento de las herramientas que reciben referencias. |
-| [`select_entities`](#select_entities) | no | Elige en la ventana cuerpos, caras, aristas o perfiles de boceto, por el mismo camino que el clic: quedan resaltados y en el navegador. |
 
 ### `export_mesh`
 
@@ -575,6 +579,64 @@ Opera el boceto en la ventana: editar, seleccionar su plano, mirar de frente, en
   - `visible` (true/false; opcional, por defecto `null`): estado de la opción de la paleta; omitido la alterna (solo las acciones de opción).
 - CLI: `omnicad call sketch_view --doc pieza.omnicad sketch=… action=…`
 
+### `get_selection`
+
+Lee lo que la persona tiene elegido en la ventana: cuerpos, caras, aristas, perfiles, bocetos, planos… Cada elemento trae su referencia persistente (ref), que sirve como argumento de las herramientas que reciben referencias. Solo en vivo; no cambia el documento.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call get_selection --doc pieza.omnicad`
+
+### `select_entities`
+
+Elige en la ventana cuerpos, caras, aristas o perfiles de boceto, por el mismo camino que el clic: quedan resaltados y en el navegador. Solo en vivo; no cambia el documento. Las caras y aristas se eligen con selectores (">Z", "|Z") o ids de find_faces / find_edges.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `kind` ("body" | "face" | "edge" | "profile"; obligatorio): body (cuerpos), face (caras), edge (aristas) o profile (perfiles de un boceto).
+  - `selector` (texto o lista de texto o null; opcional, por defecto `null`): body: ids o nombres de cuerpos; face y edge: selector o ids de find_faces / find_edges (o lista). No se usa con profile.
+  - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores de face y edge; vacío = el único cuerpo.
+  - `sketch` (texto; opcional, por defecto `null`): profile: id o nombre del boceto.
+  - `profile` (entero o lista de entero o texto; opcional, por defecto `"all"`): profile: índice, lista de índices, "all" o "largest".
+  - `mode` ("replace" | "add" | "remove"; opcional, por defecto `"replace"`): replace (por defecto) cambia la selección; add suma a la actual; remove la resta.
+- CLI: `omnicad call select_entities --doc pieza.omnicad kind=…`
+
+### `list_document_tabs`
+
+Lista las pestañas de documento abiertas en la ventana: nombre, archivo, si tiene cambios sin guardar, cuántos pasos tiene y cuál está a la vista (las demás herramientas trabajan sobre esa). Solo en vivo.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call list_document_tabs --doc pieza.omnicad`
+
+### `open_document_tab`
+
+Abre un proyecto .omnicad en una pestaña nueva (si ya está abierto, pasa a su pestaña) o, sin path, un diseño nuevo vacío. Las pestañas que ya estaban siguen abiertas con sus cambios. Solo en vivo; para archivos de otros programas usá open_document.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; opcional, por defecto `null`): ruta del proyecto .omnicad (o .fclone). Vacío = un diseño nuevo en su pestaña.
+- CLI: `omnicad call open_document_tab --doc pieza.omnicad`
+
+### `switch_document_tab`
+
+Pone a la vista otra pestaña de documento, con su deshacer, su cámara y su selección (no recalcula nada), o la pantalla Inicio con tab="home". Solo en vivo.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `tab` (entero o texto; obligatorio): índice de la pestaña (0 = la primera, como en list_document_tabs) o "home" para la pantalla Inicio.
+- CLI: `omnicad call switch_document_tab --doc pieza.omnicad tab=…`
+
+### `close_document_tab`
+
+Cierra una pestaña de documento (vacío = la que está a la vista). Si tiene cambios sin guardar falla con UNSAVED_CHANGES, salvo discard=true, que los descarta junto con su autoguardado. Cerrar la última deja un diseño nuevo. Solo en vivo.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `tab` (entero; opcional, por defecto `null`): índice de la pestaña (como en list_document_tabs). Vacío = la que está a la vista.
+  - `discard` (true/false; opcional, por defecto `false`): true descarta los cambios sin guardar de esa pestaña (no se pueden recuperar).
+- CLI: `omnicad call close_document_tab --doc pieza.omnicad`
+
 ### `manage_command_presets`
 
 Preajustes de los diálogos de comandos (Nervio, Red, Agujero…; Fusion: Create and use presets): valores guardados con un nombre para volver a usarlos. Se guardan solo en esta PC, no en el diseño. Cada preajuste es un dict {campo del diálogo: valor} con texto, números o casillas; lo que se elige en la vista no se guarda. action=list muestra los nombres (con sort_by) y el predeterminado; get devuelve los valores de uno (para pasarlos a la herramienta del comando); save crea o actualiza; rename y delete; set_default elige qué trae el diálogo al abrirse (factory, last_used o el nombre de un preajuste).
@@ -704,28 +766,6 @@ Copia un paso del timeline (el Ctrl+C y Ctrl+V del timeline): mismo tipo y mismo
 - Parámetros:
   - `feature` (texto; obligatorio): id o nombre del paso a copiar.
 - CLI: `omnicad call duplicate_feature --doc pieza.omnicad feature=…`
-
-### `get_selection`
-
-Lee lo que la persona tiene elegido en la ventana: cuerpos, caras, aristas, perfiles, bocetos, planos… Cada elemento trae su referencia persistente (ref), que sirve como argumento de las herramientas que reciben referencias. Solo en vivo; no cambia el documento.
-
-- Modifica el documento: no.
-- Parámetros: ninguno.
-- CLI: `omnicad call get_selection --doc pieza.omnicad`
-
-### `select_entities`
-
-Elige en la ventana cuerpos, caras, aristas o perfiles de boceto, por el mismo camino que el clic: quedan resaltados y en el navegador. Solo en vivo; no cambia el documento. Las caras y aristas se eligen con selectores (">Z", "|Z") o ids de find_faces / find_edges.
-
-- Modifica el documento: no.
-- Parámetros:
-  - `kind` ("body" | "face" | "edge" | "profile"; obligatorio): body (cuerpos), face (caras), edge (aristas) o profile (perfiles de un boceto).
-  - `selector` (texto o lista de texto o null; opcional, por defecto `null`): body: ids o nombres de cuerpos; face y edge: selector o ids de find_faces / find_edges (o lista). No se usa con profile.
-  - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores de face y edge; vacío = el único cuerpo.
-  - `sketch` (texto; opcional, por defecto `null`): profile: id o nombre del boceto.
-  - `profile` (entero o lista de entero o texto; opcional, por defecto `"all"`): profile: índice, lista de índices, "all" o "largest".
-  - `mode` ("replace" | "add" | "remove"; opcional, por defecto `"replace"`): replace (por defecto) cambia la selección; add suma a la actual; remove la resta.
-- CLI: `omnicad call select_entities --doc pieza.omnicad kind=…`
 
 ## Grupo parametros
 
@@ -5439,6 +5479,7 @@ Ver y medir el resultado.
 | [`parameter_sweep`](#parameter_sweep) | no | Barrido de parámetros: recalcula el diseño con cada valor del parámetro entre start y stop (en la unidad del parámetro) y devuelve una fila por valor con las medidas pedidas. |
 | [`design_advice`](#design_advice) | no | Consejos de diseño para moldeo por inyección (Plástico › Inspeccionar › Design Advice): revisa un cuerpo contra una regla de plástico y la dirección de extracción del molde. |
 | [`get_face_grid`](#get_face_grid) | no | Grilla de control de una cara para edit_face (no cambia el documento): sus puntos sobre la cara, cuáles mueven el contorno (contour: las caras vecinas lo siguen) y cuáles quedan fijos (fixed: en una costura o afuera de la cara). |
+| [`capture_viewport`](#capture_viewport) | no | Captura la vista 3D REAL de la ventana de OmniCAD tal como la ve la persona: cámara, estilo visual, entorno, selección y análisis mostrados. |
 | [`find_features`](#find_features) | no | Reconoce las funciones que forman un cuerpo sin historial, por ejemplo uno importado (SÓLIDO › CREAR › Reconocer funciones): agujeros (diámetro, profundidad, pasante, avellanado, punto de entrada), empalmes (radio, convexo o cóncavo), chaflanes (ancho, ángulo y distancia), extrusión (el cuerpo entero es un prisma: dirección, distancia y área del perfil), revolución (todas las caras giran alrededor de un eje: eje y ángulo) y grupos de agujeros, empalmes o chaflanes iguales: patrón rectangular (direcciones, cantidad y paso), circular (eje, cantidad y paso angular) o simetría (plano X, Y o Z por el centro de la caja del cuerpo). |
 | [`compare_to_mesh`](#compare_to_mesh) | no | Compara dos cuerpos, cada uno sólido, superficie o malla (el mapa de desviación de INSPECCIONAR › Mapa de desviación, con números): desviación en los dos sentidos (máxima, media, percentil 95), % de superficie dentro de tolerance, diferencia de volumen, solapamiento (intersección sobre unión, solo con cuerpos cerrados) y zonas fuera de tolerancia (centro, caja, área, cuánto sobra y cuánto falta). |
 | [`show_deviation_map`](#show_deviation_map) | sí | Agrega el Mapa de desviación de INSPECCIONAR a la carpeta Análisis: pinta body según cuánto se aparta de reference, verde a amarillo dentro de tolerance, rojo donde sobra y azul donde falta. get_viewport_image lo dibuja; manage_analysis lo oculta o lo quita. |
@@ -5452,7 +5493,6 @@ Ver y medir el resultado.
 | [`manage_named_views`](#manage_named_views) | sí | Lista, guarda, aplica, renombra o elimina vistas con nombre compatibles con el navegador de la ventana. |
 | [`set_grid`](#set_grid) | sí | Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento incremental de las asas con sus incrementos (Rejilla y forzados › Definir incrementos). |
 | [`set_home_view`](#set_home_view) | sí | Fija o restablece la vista Inicio del ViewCube (la casita) o la vista de una de sus caras: «Establecer la vista actual como Inicio / como Frontal» y «Restablecer» de su menú. |
-| [`capture_viewport`](#capture_viewport) | no | Captura la vista 3D REAL de la ventana de OmniCAD tal como la ve la persona: cámara, estilo visual, entorno, selección y análisis mostrados. |
 
 ### `thread_info`
 
@@ -5743,6 +5783,16 @@ Grilla de control de una cara para edit_face (no cambia el documento): sus punto
   - `contour_spacing` (número o expresión; opcional, por defecto `0`): Espaciado de contorno en mm: suma una fila de cuadros a esa distancia del contorno; 0 = ninguna.
 - CLI: `omnicad call get_face_grid --doc pieza.omnicad face=…`
 
+### `capture_viewport`
+
+Captura la vista 3D REAL de la ventana de OmniCAD tal como la ve la persona: cámara, estilo visual, entorno, selección y análisis mostrados. Solo en vivo. Para una imagen sin ventana, con la cámara que pidas, usá get_viewport_image.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `width` (entero; opcional, por defecto `null`): ancho en píxeles de la imagen devuelta (16 a 4096); con height. Vacío = el tamaño de la vista en pantalla.
+  - `height` (entero; opcional, por defecto `null`): alto en píxeles de la imagen devuelta (16 a 4096); con width.
+- CLI: `omnicad call capture_viewport --doc pieza.omnicad`
+
 ### `find_features`
 
 Reconoce las funciones que forman un cuerpo sin historial, por ejemplo uno importado (SÓLIDO › CREAR › Reconocer funciones): agujeros (diámetro, profundidad, pasante, avellanado, punto de entrada), empalmes (radio, convexo o cóncavo), chaflanes (ancho, ángulo y distancia), extrusión (el cuerpo entero es un prisma: dirección, distancia y área del perfil), revolución (todas las caras giran alrededor de un eje: eje y ángulo) y grupos de agujeros, empalmes o chaflanes iguales: patrón rectangular (direcciones, cantidad y paso), circular (eje, cantidad y paso angular) o simetría (plano X, Y o Z por el centro de la caja del cuerpo). Cada función trae los ids de sus caras (find_faces). Solo lee: rebuild_features rehace en el timeline los agujeros, empalmes y chaflanes. No cambia el documento.
@@ -5910,16 +5960,6 @@ Fija o restablece la vista Inicio del ViewCube (la casita) o la vista de una de 
   - `reset` (true/false; opcional, por defecto `false`): borra el Inicio (o la vista de esa cara) y vuelve a la de fábrica.
   - `bodies` (lista de texto o null; opcional, por defecto `null`): cuerpos que se encuadran para calcular el Inicio; vacío = todos.
 - CLI: `omnicad call set_home_view --doc pieza.omnicad`
-
-### `capture_viewport`
-
-Captura la vista 3D REAL de la ventana de OmniCAD tal como la ve la persona: cámara, estilo visual, entorno, selección y análisis mostrados. Solo en vivo. Para una imagen sin ventana, con la cámara que pidas, usá get_viewport_image.
-
-- Modifica el documento: no.
-- Parámetros:
-  - `width` (entero; opcional, por defecto `null`): ancho en píxeles de la imagen devuelta (16 a 4096); con height. Vacío = el tamaño de la vista en pantalla.
-  - `height` (entero; opcional, por defecto `null`): alto en píxeles de la imagen devuelta (16 a 4096); con width.
-- CLI: `omnicad call capture_viewport --doc pieza.omnicad`
 
 ## Grupo animacion
 

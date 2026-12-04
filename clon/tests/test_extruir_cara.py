@@ -173,7 +173,8 @@ def ventana(tmp_path):
     v.cargar_ejemplo()
     QTest.qWait(30)
     yield v
-    v.doc.modificado = False
+    for p in v._pestanas:    # P-255: lo de antes sigue en su pestaña; sin cambios no pregunta
+        p.doc.modificado = False
     v.close()
     v.deleteLater()
     QTest.qWait(10)

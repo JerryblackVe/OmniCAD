@@ -38,7 +38,9 @@ ESPERADAS = {"documento": {"get_scene_info", "new_document", "open_document", "s
                             "manage_selection_sets", "select_by_boundary", "select_by_seed_and_boundary",
                             "manage_command_presets",
                             # SC9: carpetas del timeline y copiar un paso (tests/test_timeline_grupos.py)
-                            "manage_feature_groups", "duplicate_feature"},
+                            "manage_feature_groups", "duplicate_feature",
+                            # P-255: pestañas de documento (tests/test_pestanas_documentos.py)
+                            "list_document_tabs", "open_document_tab", "switch_document_tab", "close_document_tab"},
              "parametros": {"get_parameters", "get_parameter_units", "create_parameter", "set_parameter", "delete_parameter", "export_parameters",
                            "import_parameters"}}
 
@@ -59,7 +61,7 @@ def temporales():
 def test_herramientas_registradas_por_grupo():
     for grupo, nombres in ESPERADAS.items():
         assert {h["nombre"] for h in api.catalogo(grupo)} == nombres
-    assert len(api.catalogo(["documento", "parametros"])) == 65
+    assert len(api.catalogo(["documento", "parametros"])) == 69
 
 
 def test_esquemas_validos_y_documentados():

@@ -433,8 +433,18 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #vacio_caja, #atajo_teclado { color: $texto_tenue; }
 #chinche:checked { background: $activo; border-color: $activo_borde; }
 
-#pestana_doc { background: $entrada; border: 1px solid $borde; border-bottom: 0;
-               border-top-left-radius: 3px; border-top-right-radius: 3px; padding: 3px 16px; }
+/* P-255: pestañas de documento. Contraste de cada par: pestanas_documentos.PARES_CONTRASTE (test por tema). */
+QTabBar#pestanas_docs { background: transparent; }
+QTabBar#pestanas_docs::tab { background: transparent; color: $texto_tenue; border: 0; border-bottom: 2px solid transparent;
+                             padding: 0 6px; margin-right: 1px; min-width: 24px; }
+QTabBar#pestanas_docs::tab:hover { background: $hover; color: $texto; }
+QTabBar#pestanas_docs::tab:selected { background: $entrada; color: $texto; border-bottom-color: $acento; }
+QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
+#punto_sin_guardar { background: transparent; border: 0; }
+#punto_sin_guardar[visible_punto="true"] { background: $acento; border: 1px solid $texto_tenue; border-radius: 4px; }
+#cerrar_pestana { padding: 0 3px; color: $texto_tenue; }
+#cerrar_pestana:hover { color: $texto; }
+#pestana_mas { padding: 0 6px; font-size: $fs9; }
 
 #panel_datos { background: $panel; }
 #panel_datos QListWidget { background: $panel; border: 0; }

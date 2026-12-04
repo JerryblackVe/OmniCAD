@@ -26,9 +26,9 @@ import numpy as np
 from shiboken6 import isValid
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QInputEvent, QKeySequence
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu,
-                               QMessageBox, QSizePolicy, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
+from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon, QInputEvent, QKeySequence, QPixmap
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
+                               QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado
 from ..ejemplo import crear_documento_ejemplo
@@ -64,6 +64,7 @@ from .modo_boceto import ModoBoceto
 from .navegador import ORIGEN, Navegador
 from .panel_datos import PanelDatos
 from .panel_timeline import PanelTimeline
+from .pestanas_documentos import LADO_MINIATURA, Pestana, PestanasDocumentos, misma_ruta
 from .preferencias import DETALLES, EFECTOS, PERFILES, PRESETS, DialogoPreferencias, Preferencias
 from .superposiciones import AreaVisor, BarraNavegacion
 from .visor3d import ENTORNOS, ESTILOS, Visor3D, es_malla
@@ -265,6 +266,7 @@ def _casi_igual(a, b, tol=1e-9):
 class VentanaPrincipal(QMainWindow):
     _autoguardado_listo = Signal(object, object)    # (destino, error) desde el hilo del autoguardado
     _malla_guardada = Signal(object, int, object)    # (contexto, triángulos, error) desde el hilo de Guardar como malla
+    inicio_mostrado = Signal()                      # P-255: la casa de las pestañas puso a la vista la pantalla Inicio
 
     def __init__(self, doc=None, prefs=None):
         super().__init__()
@@ -281,6 +283,8 @@ class VentanaPrincipal(QMainWindow):
         self._avisos_tema = self.aplicar_tema()     # antes de crear los widgets: nacen con el estilo del tema
         QGuiApplication.styleHints().colorSchemeChanged.connect(self._al_cambiar_esquema)
         self.doc = None
+        self._pestanas = []                 # P-255: [Pestana] en el orden de la barra; `_indice_doc` es la del documento a la vista
+        self._indice_doc = 0
         self.dlg_parametros = None
         self.ocultos = set()
         self.patron_activo = None           # id del patrón plano en pantalla (Activar patrón plano), o None
@@ -410,9 +414,19 @@ class VentanaPrincipal(QMainWindow):
         derecha.setContentsMargins(0, 0, 0, 0)
         derecha.setSpacing(0)
         derecha.addWidget(self._crear_barra_app())
-        derecha.addWidget(self.cinta)
-        derecha.addWidget(self.area, 1)
-        derecha.addWidget(self.timeline)
+        self.trabajo = QWidget()            # P-255: cinta, vista y timeline; la casa de las pestañas lo cambia por Inicio
+        t = QVBoxLayout(self.trabajo)
+        t.setContentsMargins(0, 0, 0, 0)
+        t.setSpacing(0)
+        t.addWidget(self.cinta)
+        t.addWidget(self.area, 1)
+        t.addWidget(self.timeline)
+        self.pagina_inicio = QWidget(objectName="pagina_inicio")    # lugar de la pantalla Inicio: `poner_pantalla_inicio`
+        QVBoxLayout(self.pagina_inicio).setContentsMargins(0, 0, 0, 0)
+        self.paginas = QStackedWidget()
+        self.paginas.addWidget(self.trabajo)
+        self.paginas.addWidget(self.pagina_inicio)
+        derecha.addWidget(self.paginas, 1)
         central = QWidget()
         h = QHBoxLayout(central)
         h.setContentsMargins(0, 0, 0, 0)
@@ -428,6 +442,8 @@ class VentanaPrincipal(QMainWindow):
         # se congela: las automáticas, en medio de un cambio, solo recorren lo nuevo
         self._t_basura = QTimer(self, singleShot=True, interval=2000)
         self._t_basura.timeout.connect(self._juntar_basura)
+        self._t_miniatura = QTimer(self, singleShot=True, interval=1500)     # P-255: la miniatura de la pestaña, ya quieta
+        self._t_miniatura.timeout.connect(self._poner_miniatura)
         self._info_sel = ""                 # medidas de lo elegido ("1 Perfil | Área: …"), abajo a la derecha
         self._avisos_vistos = None          # avisos/errores del timeline ya anunciados con el aviso flotante
         self.temporizador = QTimer(self)
@@ -525,6 +541,12 @@ class VentanaPrincipal(QMainWindow):
         A = self._accion
         A("nuevo", "Nuevo diseño", self.nuevo, "Ctrl+N")
         A("abrir", "Abrir…", self.abrir, "Ctrl+O", "Abrir un proyecto .omnicad")
+        A("cerrar_pestana", "Cerrar diseño", lambda: self.cerrar_pestana(), "Ctrl+W",
+          "Cierra la pestaña del diseño a la vista; si tiene cambios, pregunta si guardarlos")
+        A("pestana_siguiente", "Pestaña siguiente", lambda: self._pestana_vecina(1), "Ctrl+Tab",
+          "Pasa al diseño abierto de la pestaña de la derecha")
+        A("pestana_anterior", "Pestaña anterior", lambda: self._pestana_vecina(-1), "Ctrl+Shift+Tab",
+          "Pasa al diseño abierto de la pestaña de la izquierda")
         A("recuperados", "Recuperar documentos…", self.verificar_autoguardado_huerfano, None,
           "Abre «Documentos recuperados»: las copias de autoguardado con cambios sin guardar, con su "
           "fecha y carpeta; se pueden abrir o suprimir (la copia, nunca el proyecto).")
@@ -701,7 +723,7 @@ class VentanaPrincipal(QMainWindow):
             m.addAction(self.acciones[clave])
         a = m.addAction("Añadir a ensamblaje")
         a.setEnabled(False)
-        for clave in ("abrir", "recuperados", None, "guardar", "guardar_como", "exportar", None, "nuevo_dibujo",
+        for clave in ("abrir", "recuperados", None, "guardar", "guardar_como", "cerrar_pestana", "exportar", None, "nuevo_dibujo",
                       "impresion3d", "captura", None, "ejemplo"):
             m.addSeparator() if clave is None else m.addAction(self.acciones[clave])
         m.addSeparator()
@@ -730,9 +752,11 @@ class VentanaPrincipal(QMainWindow):
         self._lay_fijados.setSpacing(2)
         h.addLayout(self._lay_fijados)
         h.addSpacing(10)
-        self.pestana_doc = QLabel(objectName="pestana_doc", alignment=Qt.AlignCenter)
-        self.pestana_doc.setMinimumWidth(200)
-        h.addWidget(self.pestana_doc, 1)
+        self.pestanas = PestanasDocumentos()
+        self.pestanas.elegida.connect(self._al_elegir_pestana)
+        self.pestanas.cerrar_pedido.connect(self.cerrar_pestana)
+        self.pestanas.nuevo_pedido.connect(self.nuevo)
+        h.addWidget(self.pestanas, 1)
         h.addSpacing(10)
         ayuda = QToolButton()
         ayuda.setIcon(icono("ayuda"))
@@ -1297,6 +1321,21 @@ class VentanaPrincipal(QMainWindow):
             raise aislado.Cancelado("lo cancelaste")
 
     def set_documento(self, doc):
+        """Muestra `doc` en la pestaña actual, en lugar del que tenía (pruebas, puente, recuperar). Para abrirlo aparte,
+        en su pestaña: `abrir_en_pestana`."""
+        if not self._pestanas:
+            self._indice_doc = self.pestanas.agregar(doc.nombre, doc.modificado, doc.ruta)
+            self._pestanas.append(Pestana(doc))
+        else:
+            self._pestanas[self._indice_doc] = Pestana(doc)
+        self.paginas.setCurrentWidget(self.trabajo)
+        self.pestanas.poner_actual(self._indice_doc)
+        self._mostrar_documento(doc)
+
+    def _mostrar_documento(self, doc, pestana=None):
+        """Pone `doc` a la vista. Con `pestana` vuelve a su cámara y a lo que tenía elegido (sin recalcular nada)."""
+        if self.doc is not None and self._actualizar in self.doc._oyentes:
+            self.doc.desuscribir(self._actualizar)       # queda abierto en su pestaña: sus cambios no repintan este
         if self.dlg_parametros is not None:
             self.dlg_parametros.close()
         if self.modo_boceto.activo:
@@ -1325,7 +1364,142 @@ class VentanaPrincipal(QMainWindow):
             self.comentarios.set_documento(doc)
         if self.asistente is not None:
             self.asistente.revisar_instrucciones()
-        QTimer.singleShot(0, self.visor, self.visor.encuadrar)
+        if pestana is None or pestana.camara is None:
+            QTimer.singleShot(0, self.visor, self.visor.encuadrar)
+            return
+        self.visor._poner_camara(pestana.camara)
+        self.visor._orto_cara = pestana.orto_cara
+        self.visor.update()
+        try:
+            self._seleccionar(pestana.seleccion)
+        except (KeyError, ValueError, AttributeError):  # lo elegido ya no existe: queda sin elegir
+            self._seleccionar([])
+
+    # ------------------------------------------------------------ pestañas de documento (P-255)
+    def _refrescar_pestana(self):
+        if self._pestanas:
+            self.pestanas.refrescar(self._indice_doc, self.doc.nombre, self.doc.modificado, self.doc.ruta)
+
+    def _poner_miniatura(self):
+        if self._pestanas and self.visor.isVisible() and self.paginas.currentWidget() is self.trabajo:
+            imagen = self.visor.grabFramebuffer()
+            lado = min(imagen.width(), imagen.height())     # el cuadrado del medio, donde está la pieza encuadrada
+            imagen = imagen.copy((imagen.width() - lado) // 2, (imagen.height() - lado) // 2, lado, lado).scaled(
+                2 * LADO_MINIATURA, 2 * LADO_MINIATURA, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self.pestanas.poner_miniatura(self._indice_doc, QIcon(QPixmap.fromImage(imagen)))
+
+    def _guardar_estado_pestana(self):
+        p = self._pestanas[self._indice_doc]
+        p.por_autoguardar = bool(p.doc.modificado)     # atrás no cambia: un autoguardado más alcanza
+        p.camara, p.orto_cara = self.visor._camara(), self.visor._orto_cara
+        p.seleccion = list(self.seleccion)
+        p.mallas = dict(self.visor._cache)
+
+    def _al_elegir_pestana(self, i):
+        if i >= 0:
+            self.cambiar_pestana(i)
+        elif not self.mostrar_inicio():
+            self.pestanas.poner_actual(self._indice_doc)
+
+    def mostrar_inicio(self):
+        """La casa: la pantalla Inicio en lugar de la cinta, la vista y el timeline. El documento sigue abierto.
+        False si todavía no hay pantalla Inicio (la casa está en gris) o un boceto no se pudo terminar."""
+        if not self.pestanas.barra.isTabEnabled(0) or not self._salir_de_boceto():
+            return False
+        self.paginas.setCurrentWidget(self.pagina_inicio)
+        self.pestanas.poner_actual(-1)
+        self.inicio_mostrado.emit()
+        return True
+
+    def poner_pantalla_inicio(self, widget):
+        """Pone la pantalla Inicio (`ui/pantalla_inicio.py`) en su lugar y habilita la casa."""
+        self.pagina_inicio.layout().addWidget(widget)
+        self.pestanas.poner_inicio_disponible(True)
+
+    def cambiar_pestana(self, i):
+        """Pone a la vista el documento `i` con su deshacer, su cámara, su selección y sus mallas, sin recalcularlo.
+        False si no se pudo (un boceto que no terminó)."""
+        if not 0 <= i < len(self._pestanas):
+            return False
+        if i != self._indice_doc and not self._salir_de_boceto():
+            self.pestanas.poner_actual(self._indice_doc)
+            return False
+        self.paginas.setCurrentWidget(self.trabajo)
+        self.pestanas.poner_actual(i)
+        if i == self._indice_doc:
+            return True
+        self._guardar_estado_pestana()
+        self._indice_doc, p = i, self._pestanas[i]
+        self.visor._cache.update(p.mallas)
+        self._mostrar_documento(p.doc, p)
+        return True
+
+    def _pestana_vecina(self, paso):
+        if self._pestanas:
+            self.cambiar_pestana((self._indice_doc + paso) % len(self._pestanas))
+
+    def abrir_en_pestana(self, doc, reemplazar_vacio=True):
+        """`doc` en una pestaña nueva, que queda a la vista. Con `reemplazar_vacio`, un «Sin título» sin tocar deja su
+        lugar (abrir un archivo al arrancar no deja una pestaña vacía atrás)."""
+        actual = self._pestanas[self._indice_doc].doc if self._pestanas else None
+        if actual is None or (reemplazar_vacio and not actual.modificado and not actual.operaciones and not actual.ruta):
+            self.set_documento(doc)
+            return
+        self._guardar_estado_pestana()
+        self._pestanas.append(Pestana(doc))
+        self._indice_doc = self.pestanas.agregar(doc.nombre, doc.modificado, doc.ruta)
+        self.paginas.setCurrentWidget(self.trabajo)
+        self.pestanas.poner_actual(self._indice_doc)
+        self._mostrar_documento(doc)
+
+    def cerrar_pestana(self, i=None, descartar=False):
+        """× de una pestaña (Ctrl+W: la actual). Con cambios la pone a la vista y pregunta Guardar / No guardar / Cancelar;
+        con `descartar` (agentes) no pregunta y borra su autoguardado. Cerrar la última deja un diseño nuevo."""
+        i = self._indice_doc if i is None else i
+        if not 0 <= i < len(self._pestanas):
+            return False
+        doc = self._pestanas[i].doc
+        if not descartar and doc.modificado and not self.cambiar_pestana(i):
+            return False
+        if i == self._indice_doc and not self._salir_de_boceto():
+            return False
+        if descartar:
+            proyecto.borrar_autoguardado(doc)
+        elif i == self._indice_doc and not self._confirmar_descartar():
+            return False
+        if len(self._pestanas) == 1:
+            self.set_documento(Documento())
+            return True
+        del self._pestanas[i]
+        self.pestanas.quitar(i)
+        if i < self._indice_doc:
+            self._indice_doc -= 1
+        elif i == self._indice_doc:
+            self._indice_doc = j = min(i, len(self._pestanas) - 1)
+            self.visor._cache.update(self._pestanas[j].mallas)
+            self._mostrar_documento(self._pestanas[j].doc, self._pestanas[j])
+            self.paginas.setCurrentWidget(self.trabajo)
+        self.pestanas.poner_actual(-1 if self.paginas.currentWidget() is self.pagina_inicio else self._indice_doc)
+        return True
+
+    def listar_pestanas(self):
+        """Las pestañas para los agentes (`list_document_tabs`)."""
+        return {"tabs": [{"index": i, "name": p.doc.nombre, "path": p.doc.ruta, "modified": bool(p.doc.modificado),
+                          "steps": len(p.doc.operaciones), "active": i == self._indice_doc}
+                         for i, p in enumerate(self._pestanas)],
+                "home_visible": self.paginas.currentWidget() is self.pagina_inicio}
+
+    def abrir_pestana(self, ruta=None):
+        """`open_document_tab`: un proyecto en su pestaña (o la suya si ya está abierto), o sin `ruta` un diseño nuevo.
+        Sin diálogos: un archivo que no abre lanza su error y lo informa la herramienta."""
+        abierta = next((i for i, p in enumerate(self._pestanas) if misma_ruta(p.doc.ruta, ruta)), None)
+        if ruta is None:
+            self.abrir_en_pestana(Documento(), reemplazar_vacio=False)
+        elif abierta is not None:
+            self.cambiar_pestana(abierta)
+        else:
+            self._abierto(proyecto.abrir(ruta, self._esperando_calculo, trabajador=_previa_aparte()), ruta, ruta, None)
+        return self.listar_pestanas()
 
     def _actualizar_deshacer(self):
         """Dentro del boceto valen el Deshacer y el Rehacer del editor (historial propio): quedan activos siempre, no
@@ -1356,7 +1530,8 @@ class VentanaPrincipal(QMainWindow):
         self.timeline.actualizar(self.doc)
         modificado = " *" if self.doc.modificado else ""
         self.setWindowTitle(f"{self.doc.nombre}{modificado} — {NOMBRE_APP} {VERSION}")
-        self.pestana_doc.setText(f"{self.doc.nombre}{modificado}")
+        self._refrescar_pestana()
+        self._t_miniatura.start()
         self._actualizar_deshacer()
         errores = sum(1 for r in self.doc.resultados if r.estado == "error")
         avisos = sum(1 for r in self.doc.resultados if r.estado == "aviso")
@@ -3548,18 +3723,18 @@ class VentanaPrincipal(QMainWindow):
         return False
 
     def nuevo(self):
-        if self._salir_de_boceto() and self._confirmar_descartar():
-            self.set_documento(Documento())
+        if self._salir_de_boceto():
+            self.abrir_en_pestana(Documento(), reemplazar_vacio=False)
 
     def abrir(self):
-        if not self._salir_de_boceto() or not self._confirmar_descartar():
+        if not self._salir_de_boceto():
             return
         ruta, _ = QFileDialog.getOpenFileName(self, "Abrir", "", FILTRO_ABRIR)
         if ruta:
             self.abrir_ruta(ruta, aparte=True)
 
     def _abrir_reciente(self, ruta):
-        if self._salir_de_boceto() and self._confirmar_descartar():
+        if self._salir_de_boceto():
             self.abrir_ruta(ruta, aparte=True)
 
     def abrir_ruta(self, ruta, preguntar=True, aparte=False):
@@ -3567,7 +3742,12 @@ class VentanaPrincipal(QMainWindow):
         `preguntar=False` (la app arrancó con el puente para agentes: un diálogo modal lo dejaría en APP_BUSY) abre
         el guardado, deja la copia donde está y avisa en la barra. `aparte` (lo que abre la persona): un proyecto se arma
         en otro hilo, con su recálculo en el proceso aparte; la ventana sigue viva con una barra y Cancelar y el documento
-        llega después (FL-3). Sin `aparte` (pruebas, guiones), vuelve con el documento ya abierto."""
+        llega después (FL-3). Sin `aparte` (pruebas, guiones), vuelve con el documento ya abierto.
+        Cada archivo va en su pestaña; si ya está abierto, solo se pasa a la suya (P-255)."""
+        abierta = next((i for i, p in enumerate(self._pestanas) if misma_ruta(p.doc.ruta, ruta)), None)
+        if abierta is not None:
+            self.cambiar_pestana(abierta)
+            return
         if abrir_externo.es_externo(ruta):
             self._abrir_externo(ruta, aparte)
             return
@@ -3598,7 +3778,7 @@ class VentanaPrincipal(QMainWindow):
             proyecto.suprimir_copia(copia)         # se descarta la copia (si no abría, la copia era lo único que quedaba)
         doc.ruta, doc.nombre = str(ruta), Path(ruta).stem
         doc.modificado = origen != ruta or bool(getattr(doc, "avisos_apertura", None))
-        self.set_documento(doc)
+        self.abrir_en_pestana(doc)
         self._recordar(ruta)
         if getattr(doc, "avisos_apertura", None):      # B-643: se quitó un paso repetido al abrir
             self.mensaje(doc.avisos_apertura[0], 15000)
@@ -3761,7 +3941,7 @@ class VentanaPrincipal(QMainWindow):
         self._externo_abierto(ruta, doc, avisos)
 
     def _externo_abierto(self, ruta, doc, avisos):
-        self.set_documento(doc)
+        self.abrir_en_pestana(doc)
         self._recordar(ruta)
         if avisos:
             QMessageBox.information(self, f"Abierto: {Path(ruta).name}", "\n\n".join(avisos))
@@ -3856,16 +4036,20 @@ class VentanaPrincipal(QMainWindow):
 
     def autoguardar(self):
         """La receta se lee acá; el ZIP se escribe en un hilo (con un proyecto grande trababa la ventana) y el
-        resultado vuelve por `_autoguardado_listo`, que Qt entrega en el hilo de la ventana."""
-        if not self.doc.modificado:
-            return
+        resultado vuelve por `_autoguardado_listo`, que Qt entrega en el hilo de la ventana. P-255: los de todas las
+        pestañas con cambios; la miniatura, solo la del que está a la vista."""
         if self.puente is not None and getattr(self.puente.sesion, "latido", None) is not None:
             return      # B-16: corre execute_code (su latido procesa eventos): no guardar un estado a medio aplicar
-        try:
-            proyecto.autoguardar_en_hilo(self.doc, lambda destino, error: self._autoguardado_listo.emit(destino, error),
-                                         self.visor.captura_png())
-        except (OSError, RuntimeError) as e:          # al leer la receta o crear la carpeta, antes del hilo
-            self._al_autoguardar(None, e)
+        for p in self._pestanas:
+            doc = p.doc
+            if not doc.modificado or (doc is not self.doc and not p.por_autoguardar):
+                continue
+            p.por_autoguardar = False
+            try:
+                proyecto.autoguardar_en_hilo(doc, lambda destino, error: self._autoguardado_listo.emit(destino, error),
+                                             self.visor.captura_png() if doc is self.doc else None)
+            except (OSError, RuntimeError) as e:      # al leer la receta o crear la carpeta, antes del hilo
+                self._al_autoguardar(None, e)
 
     def _al_autoguardar(self, destino, error):
         if error is None:
@@ -3884,9 +4068,9 @@ class VentanaPrincipal(QMainWindow):
         abre nada. Las copias que quedan siguen accesibles por Archivo › Recuperar documentos.
         `solo_avisar` (la app arrancó con el puente para agentes): en vez del diálogo, que es modal y dejaba al puente
         respondiendo APP_BUSY hasta que alguien hiciera clic (T-15 de la prueba de tortura), un mensaje en la barra."""
-        propia = proyecto.ruta_autoguardado(self.doc)         # la copia del documento abierto no es «recuperable»
+        propias = {proyecto.ruta_autoguardado(p.doc) for p in self._pestanas}   # la copia de lo abierto no es «recuperable»
         filas = [f for f in proyecto.pendientes_de_recuperacion(self.prefs.recientes())
-                 if Path(f["backup"]) != propia]
+                 if Path(f["backup"]) not in propias]
         if not filas:
             return
         if solo_avisar:
@@ -3904,9 +4088,8 @@ class VentanaPrincipal(QMainWindow):
         except (proyecto.ErrorProyecto, OSError, ValueError) as e:
             QMessageBox.critical(self, "No se pudo recuperar", str(e))
             return
-        # El documento que está abierto no se pisa sin preguntar (si tiene cambios: ¿Guardar los cambios?).
-        if self._salir_de_boceto() and self._confirmar_descartar():
-            self.set_documento(doc)
+        if self._salir_de_boceto():         # P-255: en su pestaña; el que estaba abierto queda en la suya
+            self.abrir_en_pestana(doc)
 
     def exportar_malla(self):
         from .guardar_malla import DialogoGuardarMalla
@@ -4086,8 +4269,8 @@ class VentanaPrincipal(QMainWindow):
         self._cambio_aparte(lambda: self._agregar(op))      # B-892
 
     def cargar_ejemplo(self):
-        if self._salir_de_boceto() and self._confirmar_descartar():
-            self.set_documento(crear_documento_ejemplo())
+        if self._salir_de_boceto():
+            self.abrir_en_pestana(crear_documento_ejemplo())
 
     def acerca_de(self):
         QMessageBox.about(self, f"Acerca de {NOMBRE_APP}",
@@ -4114,8 +4297,15 @@ class VentanaPrincipal(QMainWindow):
             return
         super().keyPressEvent(e)
 
+    def _confirmar_cerrar_todo(self):
+        """Al salir: cada pestaña con cambios, a la vista, pregunta lo suyo; Cancelar en una frena la salida."""
+        for i in range(len(self._pestanas)):
+            if self._pestanas[i].doc.modificado and not (self.cambiar_pestana(i) and self._confirmar_descartar()):
+                return False
+        return True
+
     def closeEvent(self, e):
-        if self._salir_de_boceto() and self._confirmar_descartar():
+        if self._salir_de_boceto() and self._confirmar_cerrar_todo():
             proyecto.esperar_autoguardado()   # no cortar un ZIP a medio escribir (quedaría el temporal)
             if self.puente is not None:
                 self.puente.detener()         # cierra las conexiones y borra puente.json

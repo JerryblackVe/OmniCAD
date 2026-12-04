@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-255 (Parcial).** Pestañas de documento; MCP `*_document_tab`. Windows: pestaña del Brazo 241 ms la primera, 124–139 después (meta ≤ 0,3 s); 3 temas legibles. Falta Inicio en la casa. Nueva B-1005. `test_pestanas_documentos.py`.
 - **2026-12-04 · P-232b (Parcial).** Deflexión automática en escalones de 2^(1/4) y `_mallar_juntos` deja solos solo los `_tubo_largo`. Brazo: VPS 6,3 → 5,55 s; Windows 4,87 → 4,49 s, ventana igual. `test_p232b_mallar_juntos.py`.
 - **2026-12-04 · B-1004 cerrada.** AutoConstrain de 376 entidades: `_auto` corre con un hilo de OpenBLAS (`un_hilo`). VPS cargada 28,2 → 1,13 s; Windows quieta 1,24 → 0,84 s. `test_b1004_auto_un_hilo.py` (falla sin el arreglo).
 - **2026-12-04 · P-258 (Parcial).** `armar.py` compila `clon/rust` antes de congelar y no empaqueta sin `_rs`. En Windows, armado real con `_rs.pyd` adentro; falta verlo en GitHub Actions. `test_p258_instalador_con_rust.py`.

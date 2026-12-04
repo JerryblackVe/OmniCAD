@@ -67,6 +67,9 @@ class PuenteAgentes(QObject):
         self.sesion.capturar_visor = getattr(ventana, "capturar_visor", None)
         self.sesion.leer_seleccion = getattr(ventana, "leer_seleccion", None)
         self.sesion.seleccionar_entidades = getattr(ventana, "seleccionar_entidades", None)
+        for nombre in ("listar_pestanas", "abrir_pestana", "cambiar_pestana", "cerrar_pestana", "mostrar_inicio"):    # P-255
+            setattr(self.sesion, nombre, getattr(ventana, nombre, None))
+        self.sesion.motivo_ocupado = self.motivo_ocupado
         self.sesion.seleccionar_objetos_vectoriales = self._seleccionar_objetos_vectoriales
         self.sesion.al_cambiar_espacios = getattr(ventana, "releer_espacios", None)
         self.sesion.al_deshacer = getattr(ventana, "_deshacer_doc", None)

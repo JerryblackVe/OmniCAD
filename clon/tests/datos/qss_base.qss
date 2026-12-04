@@ -49,8 +49,18 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #vacio_caja, #atajo_teclado { color: #9aa5b4; }
 #chinche:checked { background: #3b2c20; border-color: #ff7d0a; }
 
-#pestana_doc { background: #202934; border: 1px solid #36424f; border-bottom: 0;
-               border-top-left-radius: 3px; border-top-right-radius: 3px; padding: 3px 16px; }
+/* P-255: pestañas de documento. Contraste de cada par: pestanas_documentos.PARES_CONTRASTE (test por tema). */
+QTabBar#pestanas_docs { background: transparent; }
+QTabBar#pestanas_docs::tab { background: transparent; color: #9aa5b4; border: 0; border-bottom: 2px solid transparent;
+                             padding: 0 6px; margin-right: 1px; min-width: 24px; }
+QTabBar#pestanas_docs::tab:hover { background: #28323e; color: #e8ecf1; }
+QTabBar#pestanas_docs::tab:selected { background: #202934; color: #e8ecf1; border-bottom-color: #ff7d0a; }
+QTabBar#pestanas_docs::tab:disabled { color: #5d6877; }
+#punto_sin_guardar { background: transparent; border: 0; }
+#punto_sin_guardar[visible_punto="true"] { background: #ff7d0a; border: 1px solid #9aa5b4; border-radius: 4px; }
+#cerrar_pestana { padding: 0 3px; color: #9aa5b4; }
+#cerrar_pestana:hover { color: #e8ecf1; }
+#pestana_mas { padding: 0 6px; font-size: 9pt; }
 
 #panel_datos { background: #161d26; }
 #panel_datos QListWidget { background: #161d26; border: 0; }

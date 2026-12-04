@@ -37,7 +37,8 @@ def ventana(tmp_path, monkeypatch):
     yield v
     if v.panel is not None:
         v.panel.cancelar()
-    v.doc.modificado = False
+    for p in v._pestanas:    # P-255: lo de antes sigue en su pestaña; sin cambios no pregunta
+        p.doc.modificado = False
     v.close()
     v.deleteLater()
     app.processEvents()
