@@ -2430,6 +2430,7 @@ def contar_entidades(b):
     return len(b.curvas) + len(b.puntos.keys() - en_curvas)
 
 
+@un_hilo()      # B-1004: miles de productos chicos de `_GradosAuto`; con hilos de OpenBLAS sin tope, 28 s en vez de 1
 def _auto(b, valores_cotas, tol_angulo, tol_distancia, tipos, limite, datum, excluir):
     """Núcleo de AutoConstrain: agrega a `b` lo que cumple y baja los grados de libertad. Devuelve
     (sugerencias, gdl inicial, gdl final)."""
