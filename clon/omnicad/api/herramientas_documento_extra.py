@@ -1,9 +1,9 @@
 """Configuraciones, comentarios y proyectos recientes del documento."""
 import copy
 from datetime import datetime
-from pathlib import Path
 from typing import Literal
 
+from ..io_archivos import recientes
 from ..timeline.parametros import TablaParametros
 from .errores import error
 from .registro import herramienta
@@ -150,18 +150,49 @@ def manage_comments(sesion, action: Literal["list", "add", "delete"] = "list", t
                          for i, c in enumerate(doc.comentarios)]}
 
 
-@herramienta("list_recent_documents", "documento", "Lista los proyectos recientes existentes, en el orden del panel de datos.")
-def list_recent_documents(sesion):
-    """
-    """
-    from .herramientas_preferencias import _ajustes
-    rutas = _ajustes().value("recientes", [])
+def _rutas_recientes(ajustes):
+    rutas = ajustes.value("recientes", [])
     if isinstance(rutas, str):
         rutas = [rutas] if rutas else []
+    return [str(r) for r in rutas or []]
+
+
+_TIPOS_RECIENTE = {"diseno": "design", "step": "step", "importado": "imported"}
+
+
+@herramienta("list_recent_documents", "documento", "Lista los documentos recientes (los de la pantalla de Inicio y el "
+             "panel de datos), en su orden: tipo (design, step o imported), si el archivo sigue estando y, en los "
+             "proyectos, cuántos cuerpos tienen.")
+def list_recent_documents(sesion, include_missing: bool = False):
+    """
+    include_missing: true incluye también los que ya no están en su lugar (exists=false).
+    """
+    from .herramientas_preferencias import _ajustes
     documentos = []
-    for ruta in rutas or []:
-        p = Path(str(ruta))
-        if p.is_file():
-            documentos.append({"path": str(p), "name": p.stem,
-                               "modified": datetime.fromtimestamp(p.stat().st_mtime).isoformat()})
+    for ruta in _rutas_recientes(_ajustes()):
+        d = recientes.datos(ruta)
+        if d["existe"] or include_missing:
+            documentos.append({"path": d["ruta"], "name": d["nombre"], "kind": _TIPOS_RECIENTE[d["tipo"]],
+                               "exists": d["existe"],
+                               "bodies": recientes.cuerpos(ruta) if d["existe"] else None,
+                               "modified": datetime.fromtimestamp(d["modificado"]).isoformat() if d["existe"] else None})
     return {"documents": documentos}
+
+
+@herramienta("forget_recent_document", "documento", "Quita un documento de la lista de recientes («Quitar de la lista»). "
+             "No borra el archivo.", modifica=True, transaccion=False)
+def forget_recent_document(sesion, path: str):
+    """
+    path: ruta tal como la da list_recent_documents.
+    """
+    from .herramientas_preferencias import _ajustes
+    ajustes = _ajustes()
+    rutas = _rutas_recientes(ajustes)
+    quedan = [r for r in rutas if r.lower() != path.lower()]
+    if len(quedan) == len(rutas):
+        raise error("INVALID_ARGUMENTS", f"«{path}» no está en los recientes.", "list_recent_documents los lista.")
+    ajustes.setValue("recientes", quedan)
+    ajustes.sync()
+    if ajustes.status() != ajustes.Status.NoError:
+        raise error("FILE_ERROR", "No se pudieron guardar las preferencias.")
+    return {"removed": path, "remaining": len(quedan)}

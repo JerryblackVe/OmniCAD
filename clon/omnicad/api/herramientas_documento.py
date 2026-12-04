@@ -325,6 +325,32 @@ def new_document(sesion, name: str = "Sin título", discard: bool = False, examp
     return {"name": sesion.doc.nombre}
 
 
+@herramienta("list_examples", "documento", "Lista las piezas de ejemplo de la pantalla de Inicio («Aprendé con "
+             "ejemplos»).")
+def list_examples(sesion):
+    """
+    """
+    from ..ejemplo import EJEMPLOS
+    return {"examples": [{"example": clave, "name": nombre, "summary": linea}
+                         for clave, (nombre, linea, _crear) in EJEMPLOS.items()]}
+
+
+@herramienta("open_example", "documento", "Abre una pieza de ejemplo (list_examples) como documento nuevo en lugar del "
+             "actual. Si el actual tiene cambios sin guardar falla con UNSAVED_CHANGES, salvo discard=true.",
+             modifica=True, transaccion=False)
+def open_example(sesion, example: str, discard: bool = False):
+    """
+    example: clave de list_examples ('placa', 'caja', 'brida'…).
+    discard: true para descartar los cambios sin guardar del documento actual.
+    """
+    from ..ejemplo import EJEMPLOS, crear_ejemplo
+    if example not in EJEMPLOS:
+        raise error("INVALID_ARGUMENTS", f"No existe el ejemplo «{example}».", "list_examples los lista.")
+    _exigir_sin_cambios(sesion, discard)
+    sesion.doc = crear_ejemplo(example)
+    return {"example": example, "name": sesion.doc.nombre, "bodies": len(sesion.doc.estado_final.cuerpos)}
+
+
 _UNIDADES_MALLA = {"mm": "mm", "cm": "cm", "m": "m", "in": "pulgadas", "ft": "pies"}
 
 

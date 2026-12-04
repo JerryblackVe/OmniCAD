@@ -146,6 +146,32 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #galeria_render { background: #1c232c; border-top: 1px solid #36424f; }
 #galeria_render QListWidget { background: transparent; border: 0; }
 
+#pantalla_inicio, #inicio_scroll, #inicio_contenido { background: #161d26; border: 0; }
+#inicio_titulo { font-size: 14pt; font-weight: 600; }
+#inicio_nombre { font-weight: 600; }
+#inicio_nombre_grande { font-size: 11pt; font-weight: 600; }
+/* borde de abajo más grueso: sombra suave sin pasar el texto por un efecto gráfico (que lo pone borroso) */
+#tarjeta_inicio { background: #212a35; border: 1px solid #28323d; border-bottom: 3px solid #28323d;
+                  border-radius: 12px; }
+#tarjeta_inicio[pulsable="true"]:hover { border-color: #ff7d0a; }
+#tarjeta_inicio[pulsable="true"]:focus { border: 2px solid #ff7d0a; }
+#tarjeta_inicio[primaria="true"] { background: #ff7d0a; border-color: #ff7d0a; }
+#tarjeta_inicio[primaria="true"]:hover { background: #ff9233; border-color: #ff9233; }
+#tarjeta_inicio[primaria="true"]:focus { border: 2px solid #e8ecf1; }
+#tarjeta_inicio[primaria="true"] QLabel { color: #1a1206; }
+#inicio_unidad { background: transparent; color: #1a1206; border: 1px solid #1a1206;
+                 border-radius: 8px; padding: 2px 10px; }
+#inicio_unidad:hover { background: #ff9233; }
+#inicio_unidad:checked { background: #212a35; color: #e8ecf1; border-color: #212a35; }
+#inicio_buscar { background: #202934; border: 1px solid #36424f; border-radius: 8px;
+                 padding: 4px 8px; placeholder-text-color: #9aa5b4; }  /* sin esto Qt lo atenúa al 50 % */
+#inicio_buscar:focus { border-color: #ff7d0a; }
+#inicio_filtro { background: #202934; border: 1px solid #36424f; border-radius: 8px;
+                 padding: 3px 12px; }
+#inicio_filtro:hover { background: #28323e; border-color: #3b4756; }
+#inicio_filtro:checked { background: #40301f; color: #ffffff; border-color: #ff7d0a; }
+#pantalla_inicio #boton_primario { border-radius: 8px; padding: 6px 18px; font-weight: 600; }
+
 #AvisoFlotante { background: #151c24; border: 1px solid #36424f; border-radius: 2px; }
 #AvisoFlotante QLabel { background: transparent; }
 #AvisoFlotante QToolButton { border: none; color: #9aa5b4; font-size: 14px; }

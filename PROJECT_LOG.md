@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-256 (Parcial) y P-255 cerrado.** La casa abre Inicio (`ui/pantalla_inicio.py`): abre, crea, importa y recupera en pestañas. Windows: 151 ms la primera, 25 después; 3 temas bien. Nuevas B-999 y B-1006. `test_p256_pantalla_inicio.py`, `test_pestanas_documentos.py`.
 - **2026-12-04 · B-972f (Parcial).** Aceptar de Extruir › Unir en «paleta lucia» 62 → 7,66 s (VPS); la unión exacta de OCC no baja de ~5,4 s. Aceptar en segundo plano queda como P-259, después de la versión.
 - **2026-12-04 · RS-R4.** Cinta Rust con splines cerradas o con manijas, desfases de spline y elipse (`DESN`) y tangencias generales (`CONT`). Windows, arrastre: cerradas 19 → 6 ms, manijas 49 → 4, tangencias 126 → 99, desfase 32 → 15. `test_p10bf_solver_rust.py`.
 - **2026-12-04 · P-255 (Parcial).** Pestañas de documento; MCP `*_document_tab`. Windows: pestaña del Brazo 241 ms la primera, 124–139 después (meta ≤ 0,3 s); 3 temas legibles. Falta Inicio en la casa. Nueva B-1005. `test_pestanas_documentos.py`.

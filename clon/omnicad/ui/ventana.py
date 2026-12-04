@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBox
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado
-from ..ejemplo import crear_documento_ejemplo
+from ..ejemplo import crear_documento_ejemplo, crear_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
 from . import navegador_boceto
@@ -63,6 +63,7 @@ from .iconos import icono
 from .modo_boceto import ModoBoceto
 from .navegador import ORIGEN, Navegador
 from .panel_datos import PanelDatos
+from .pantalla_inicio import PantallaInicio
 from .panel_timeline import PanelTimeline
 from .pestanas_documentos import LADO_MINIATURA, Pestana, PestanasDocumentos, misma_ruta
 from .preferencias import DETALLES, EFECTOS, PERFILES, PRESETS, DialogoPreferencias, Preferencias
@@ -76,6 +77,9 @@ FILTRO_ABRIR = ";;".join([
     "Todos los archivos que se pueden abrir (*.omnicad *.fclone *.f3d *.f3z *.step *.stp *.iges *.igs *.stl *.obj "
     "*.3mf *.ply *.dxf *.brep *.brp)", FILTRO_PROYECTO, "Fusion 360 (*.f3d *.f3z)", "STEP (*.step *.stp)",
     "IGES (*.iges *.igs)", "Mallas (*.stl *.obj *.3mf *.ply)", "DXF (*.dxf)", "BREP de OpenCascade (*.brep *.brp)"])
+# P-256: lo único que desde Inicio no vuelve antes al diseño (no lo toca, o ya lleva a su pestaña al hacer algo).
+LIBRES_EN_INICIO = frozenset(("nuevo", "abrir", "recuperados", "ejemplo", "salir", "preferencias", "panel_datos",
+                             "acerca", "reportar", "plugins", "pestana_siguiente", "pestana_anterior"))
 VISIBILIDAD_INICIAL = {"todo": True, "origen": False, "planos": True, "cuerpos": True, "bocetos": True,
                        "calcomanias": True}
 CLAVES_VISIBILIDAD = ("planos_origen", "ejes_origen", "punto_origen", "planos_usuario", "bocetos",
@@ -421,7 +425,8 @@ class VentanaPrincipal(QMainWindow):
         t.addWidget(self.cinta)
         t.addWidget(self.area, 1)
         t.addWidget(self.timeline)
-        self.pagina_inicio = QWidget(objectName="pagina_inicio")    # lugar de la pantalla Inicio: `poner_pantalla_inicio`
+        self.pagina_inicio = QWidget(objectName="pagina_inicio")    # lugar de la pantalla Inicio: `_preparar_inicio`
+        self.inicio = None
         QVBoxLayout(self.pagina_inicio).setContentsMargins(0, 0, 0, 0)
         self.paginas = QStackedWidget()
         self.paginas.addWidget(self.trabajo)
@@ -532,6 +537,8 @@ class VentanaPrincipal(QMainWindow):
         a.setCheckable(marcable)
         if deshabilitado.entrada(clave):
             a.setEnabled(False)
+        if clave not in LIBRES_EN_INICIO:      # antes que `funcion`: nada le pasa a un diseño que no se ve
+            a.triggered.connect(lambda _=False: self._volver_al_diseno())
         a.triggered.connect(funcion)
         self.addAction(a)                   # así el atajo funciona aunque el menú esté cerrado
         self.acciones[clave] = a
@@ -1403,18 +1410,50 @@ class VentanaPrincipal(QMainWindow):
 
     def mostrar_inicio(self):
         """La casa: la pantalla Inicio en lugar de la cinta, la vista y el timeline. El documento sigue abierto.
-        False si todavía no hay pantalla Inicio (la casa está en gris) o un boceto no se pudo terminar."""
-        if not self.pestanas.barra.isTabEnabled(0) or not self._salir_de_boceto():
+        False si un boceto no se pudo terminar."""
+        if not self._salir_de_boceto():
             return False
+        self._preparar_inicio()
         self.paginas.setCurrentWidget(self.pagina_inicio)
         self.pestanas.poner_actual(-1)
         self.inicio_mostrado.emit()
         return True
 
-    def poner_pantalla_inicio(self, widget):
-        """Pone la pantalla Inicio (`ui/pantalla_inicio.py`) en su lugar y habilita la casa."""
-        self.pagina_inicio.layout().addWidget(widget)
-        self.pestanas.poner_inicio_disponible(True)
+    def _preparar_inicio(self):
+        """La pantalla Inicio (P-256), al día. Se arma la primera vez que se pide: no suma tiempo al arranque."""
+        en_uso = [proyecto.ruta_autoguardado(p.doc) for p in self._pestanas]    # lo abierto no es «recuperable»
+        if self.inicio is not None:
+            self.inicio.recargar(en_uso)
+            return
+        self.inicio = i = PantallaInicio(self.prefs, en_uso=en_uso)
+        i.nuevo.connect(self._nuevo_desde_inicio)
+        i.abrir.connect(self.abrir)
+        i.importar.connect(self.abrir)                  # «Abrir» ya acepta STEP, STL, .f3d y DXF, en su pestaña
+        i.abrir_ruta.connect(self._abrir_reciente)
+        i.continuar.connect(self._abrir_reciente)
+        i.recuperar.connect(self._recuperar_desde_inicio)
+        i.abrir_ejemplo.connect(self._abrir_ejemplo)
+        i.recientes_cambiados.connect(lambda: self.panel_datos.recargar())
+        self.pagina_inicio.layout().addWidget(i)
+
+    def _volver_al_diseno(self):
+        if self.paginas.currentWidget() is self.pagina_inicio:
+            self.cambiar_pestana(self._indice_doc)
+
+    def _nuevo_desde_inicio(self, unidad):
+        if self._salir_de_boceto():
+            doc = Documento()
+            doc.fijar_unidades(longitud=unidad)
+            doc.modificado = False                      # elegir la unidad no es un cambio que haya que guardar
+            self.abrir_en_pestana(doc, reemplazar_vacio=False)
+
+    def _abrir_ejemplo(self, clave):
+        if self._salir_de_boceto():
+            self.abrir_en_pestana(crear_ejemplo(clave))
+
+    def _recuperar_desde_inicio(self):
+        self.verificar_autoguardado_huerfano()
+        self._preparar_inicio()                         # lo abierto o suprimido deja de ofrecerse
 
     def cambiar_pestana(self, i):
         """Pone a la vista el documento `i` con su deshacer, su cámara, su selección y sus mallas, sin recalcularlo.

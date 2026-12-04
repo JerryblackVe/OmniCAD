@@ -57,7 +57,7 @@ class PestanasDocumentos(QWidget):
         self.barra.setUsesScrollButtons(True)
         self.barra.setIconSize(QSize(LADO_MINIATURA, LADO_MINIATURA))
         self.barra.addTab(icono("casa"), "")
-        self.poner_inicio_disponible(False)
+        self.barra.setTabToolTip(0, "<b>Inicio</b><br>Proyectos recientes y diseño nuevo.")
         self.barra.currentChanged.connect(lambda i: self.elegida.emit(i - 1))
         h.addWidget(self.barra)
         self.mas = QToolButton(objectName="pestana_mas", text="+")
@@ -66,13 +66,6 @@ class PestanasDocumentos(QWidget):
         self.mas.clicked.connect(self.nuevo_pedido)
         h.addWidget(self.mas)
         h.addStretch(1)                 # el ＋ va pegado a la última pestaña, como en Fusion
-
-    # ------------------------------------------------------------ Inicio
-    def poner_inicio_disponible(self, si):
-        """Regla 16: sin pantalla Inicio, la casa queda en gris con su motivo (la pone `ui/pantalla_inicio.py`)."""
-        self.barra.setTabEnabled(0, si)
-        self.barra.setTabToolTip(0, "<b>Inicio</b><br>Proyectos recientes y diseño nuevo." if si else
-                                 "<b>Inicio</b><br>No disponible: la pantalla Inicio todavía no está.")
 
     # ------------------------------------------------------------ documentos
     def cantidad(self):

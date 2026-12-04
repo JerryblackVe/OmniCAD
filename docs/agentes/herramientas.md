@@ -5,14 +5,14 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-452 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+455 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
 
 | Grupo | Herramientas | Para qué |
 |---|---|---|
-| [documento](#grupo-documento) | 62 | Archivo, escena, timeline y deshacer. |
+| [documento](#grupo-documento) | 65 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
@@ -43,6 +43,8 @@ Archivo, escena, timeline y deshacer.
 | [`recompute_all`](#recompute_all) | sí | Calcular todo (Ctrl+B; Compute All de Fusion): vuelve a ejecutar TODOS los pasos del timeline, sin reusar los resultados guardados de los pasos que no cambiaron. |
 | [`set_geometry_engine`](#set_geometry_engine) | sí | Elige el motor geométrico (Preferencias › Geometría): «opencascade» (el de siempre) u «omnikernel» (nativo, en Rust). |
 | [`new_document`](#new_document) | sí | Empieza un documento vacío (o el modelo de ejemplo con example=true) en lugar del actual. |
+| [`list_examples`](#list_examples) | no | Lista las piezas de ejemplo de la pantalla de Inicio («Aprendé con ejemplos»). |
+| [`open_example`](#open_example) | sí | Abre una pieza de ejemplo (list_examples) como documento nuevo en lugar del actual. |
 | [`open_document`](#open_document) | sí | Abre un archivo y lo deja como documento activo: proyecto .omnicad (o .fclone), o como documento nuevo con un paso de importación STEP (.step/.stp, con nombres, colores y componentes), IGES (.iges/.igs), malla (.stl, .obj, .3mf, .ply), DXF (boceto en XY), BREP (.brep/.brp, como operación base) o Fusion 360 (.f3d, .f3z: se leen sus cuerpos SIN Fusion, como operación base, cada componente en su lugar del ensamblaje y con una copia ligera por cada repetición; el historial, los parámetros y los nombres de los cuerpos no se leen; inspect_f3d cuenta qué trae). |
 | [`insert_file`](#insert_file) | sí | Inserta un archivo en el documento ACTUAL como un paso nuevo del timeline (Insertar de Fusion): STEP .step/.stp (con nombres, colores y componentes), IGES .iges/.igs, malla .stl/.obj/.3mf/.ply, B-rep de OpenCascade .brep/.brp, Fusion 360 .f3d/.f3z (sus cuerpos, leídos sin Fusion y con cada componente en su lugar) u otro diseño .omnicad/.fclone (entra como componente). |
 | [`insert_derive`](#insert_derive) | sí | Deriva de OTRO proyecto .omnicad al documento actual (Insert Derive de Fusion): los cuerpos, bocetos y parámetros elegidos entran como UN paso del timeline que guarda la ruta del origen y qué se derivó; al recalcular vuelve a leer el origen (si cambió, se actualiza; si falta, el paso queda con error). |
@@ -72,7 +74,8 @@ Archivo, escena, timeline y deshacer.
 | [`reset_ribbon`](#reset_ribbon) | sí | Devuelve una sección de la cinta (o toda) a sus botones de fábrica. |
 | [`manage_configurations`](#manage_configurations) | sí | Consulta y edita la tabla de variantes de CONFIGURAR. Solo apply aplica parámetros y supresiones; cada edición o aplicación es un deshacer. |
 | [`manage_comments`](#manage_comments) | sí | Lista, agrega o borra comentarios del proyecto. |
-| [`list_recent_documents`](#list_recent_documents) | no | Lista los proyectos recientes existentes, en el orden del panel de datos. |
+| [`list_recent_documents`](#list_recent_documents) | no | Lista los documentos recientes (los de la pantalla de Inicio y el panel de datos), en su orden: tipo (design, step o imported), si el archivo sigue estando y, en los proyectos, cuántos cuerpos tienen. |
+| [`forget_recent_document`](#forget_recent_document) | sí | Quita un documento de la lista de recientes («Quitar de la lista»). |
 | [`get_browser_state`](#get_browser_state) | no | Lista los grupos y conjuntos de selección guardados en el navegador y los bocetos con su estado, como los marca el navegador: status (fully_constrained = candado, over_constrained = marca roja de conflicto, under_constrained) y dof (grados de libertad). |
 | [`manage_browser`](#manage_browser) | sí | Organiza cuerpos, bocetos y calcomanías: crea grupos y conjuntos de selección, mueve elementos entre grupos, renombra o suprime un grupo (sin borrar su contenido). |
 | [`set_browser_visibility`](#set_browser_visibility) | no | Muestra u oculta cuerpos, componentes, bocetos, calcomanías o grupos en vivo, y los análisis (por su nombre: se guarda en el documento, sin ventana). |
@@ -180,6 +183,24 @@ Empieza un documento vacío (o el modelo de ejemplo con example=true) en lugar d
   - `discard` (true/false; opcional, por defecto `false`): true para descartar los cambios sin guardar del documento actual.
   - `example` (true/false; opcional, por defecto `false`): true abre el modelo de ejemplo (placa con agujero, aro, parámetros y booleanos) en lugar de uno vacío, como Ayuda › Cargar ejemplo.
 - CLI: `omnicad call new_document --doc pieza.omnicad`
+
+### `list_examples`
+
+Lista las piezas de ejemplo de la pantalla de Inicio («Aprendé con ejemplos»).
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call list_examples --doc pieza.omnicad`
+
+### `open_example`
+
+Abre una pieza de ejemplo (list_examples) como documento nuevo en lugar del actual. Si el actual tiene cambios sin guardar falla con UNSAVED_CHANGES, salvo discard=true.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `example` (texto; obligatorio): clave de list_examples ('placa', 'caja', 'brida'…).
+  - `discard` (true/false; opcional, por defecto `false`): true para descartar los cambios sin guardar del documento actual.
+- CLI: `omnicad call open_example --doc pieza.omnicad example=…`
 
 ### `open_document`
 
@@ -492,11 +513,21 @@ Lista, agrega o borra comentarios del proyecto. Se guardan con el diseño, pero 
 
 ### `list_recent_documents`
 
-Lista los proyectos recientes existentes, en el orden del panel de datos.
+Lista los documentos recientes (los de la pantalla de Inicio y el panel de datos), en su orden: tipo (design, step o imported), si el archivo sigue estando y, en los proyectos, cuántos cuerpos tienen.
 
 - Modifica el documento: no.
-- Parámetros: ninguno.
+- Parámetros:
+  - `include_missing` (true/false; opcional, por defecto `false`): true incluye también los que ya no están en su lugar (exists=false).
 - CLI: `omnicad call list_recent_documents --doc pieza.omnicad`
+
+### `forget_recent_document`
+
+Quita un documento de la lista de recientes («Quitar de la lista»). No borra el archivo.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `path` (texto; obligatorio): ruta tal como la da list_recent_documents.
+- CLI: `omnicad call forget_recent_document --doc pieza.omnicad path=…`
 
 ### `get_browser_state`
 

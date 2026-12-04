@@ -440,6 +440,7 @@ def _preparar(doc, ruta):
     version = 2 if datos["version_receta"] >= 2 else 1
     manifiesto = {"formato": FORMATO, "version_formato": version, "aplicacion": NOMBRE_APP,
                   "version_aplicacion": VERSION, "guardado": _ahora(), "nombre": doc.nombre,
+                  "cuerpos": len(doc.estado_final.cuerpos),
                   "unidades": {"longitud": "mm", "angulo": "deg"}}
     receta = _json_bytes(datos, indent=1)
     return ruta, manifiesto, receta

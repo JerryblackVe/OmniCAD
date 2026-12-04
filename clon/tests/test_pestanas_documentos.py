@@ -10,7 +10,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QSettings  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from omnicad import api  # noqa: E402
 from omnicad.api import protocolo_puente as proto  # noqa: E402
@@ -200,16 +200,74 @@ def test_abrir_un_archivo_ya_abierto_va_a_su_pestana(v, tmp_path):
     assert v.pestanas.cantidad() == 4 and v.pestanas.actual() == 0 and v.doc.nombre == "pieza"
 
 
-def test_la_casa_queda_en_gris_hasta_que_hay_pantalla_inicio(v):
-    assert not v.pestanas.barra.isTabEnabled(0) and "No disponible" in v.pestanas.barra.tabToolTip(0)
-    assert not v.mostrar_inicio()
+def _en_inicio(v):
+    v.pestanas.barra.setCurrentIndex(0)                      # clic en la casa
+    assert v.paginas.currentWidget() is v.pagina_inicio and v.pestanas.actual() == -1
+    return v.inicio
+
+
+def _en_el_diseno(v):
+    return v.paginas.currentWidget() is v.trabajo and v.pestanas.actual() == v._indice_doc
+
+
+def test_la_casa_muestra_inicio_y_nuevo_y_ejemplo_van_a_su_pestana(v):
+    assert v.pestanas.barra.isTabEnabled(0)
     avisos = []
     v.inicio_mostrado.connect(lambda: avisos.append(1))
-    v.poner_pantalla_inicio(QLabel("Inicio"))
-    v.pestanas.barra.setCurrentIndex(0)                      # clic en la casa
-    assert v.paginas.currentWidget() is v.pagina_inicio and avisos and v.pestanas.actual() == -1
-    v.cambiar_pestana(0)
-    assert v.paginas.currentWidget() is v.trabajo
+    inicio = _en_inicio(v)
+    assert avisos and inicio.isVisible()
+    antes = v.pestanas.cantidad()
+    inicio.nuevo.emit("in")
+    assert _en_el_diseno(v) and v.pestanas.cantidad() == antes + 1
+    assert v.doc.unidades["longitud"] == "in" and not v.doc.modificado
+    assert _en_inicio(v) is inicio                           # se arma una sola vez
+    inicio.nuevo.emit("mm")
+    assert v.doc.unidades["longitud"] == "mm" and v.pestanas.cantidad() == antes + 2
+    _en_inicio(v).abrir_ejemplo.emit("placa")
+    assert _en_el_diseno(v) and v.doc.operaciones and not v.doc.modificado
+
+
+@pytest.mark.parametrize("senal", ["abrir", "importar", "abrir_ruta", "continuar"])
+def test_lo_que_se_abre_desde_inicio_queda_en_su_pestana(v, tmp_path, monkeypatch, senal):
+    from omnicad.ui import ventana as modulo
+    ruta = tmp_path / f"{senal}.omnicad"
+    proyecto.guardar(_doc(senal), ruta)
+    elegido = [""]
+    monkeypatch.setattr(modulo.QFileDialog, "getOpenFileName", lambda *a: (elegido[0], ""))
+    inicio = _en_inicio(v)
+    if senal in ("abrir", "importar"):
+        getattr(inicio, senal).emit()
+        assert v.paginas.currentWidget() is v.pagina_inicio  # canceló: se queda en Inicio
+        elegido[0] = str(ruta)
+        getattr(inicio, senal).emit()
+    else:
+        getattr(inicio, senal).emit(str(ruta))
+    limite = time.monotonic() + 30
+    while v.doc.nombre != senal and time.monotonic() < limite:
+        QTest.qWait(20)
+    assert v.doc.nombre == senal and _en_el_diseno(v)
+    _en_inicio(v)                                            # el recién abierto queda en Recientes
+    assert str(ruta.resolve()) in v.prefs.recientes()
+
+
+def test_un_atajo_apretado_en_inicio_vuelve_antes_al_diseno(v):
+    _en_inicio(v)
+    v.acciones["panel_datos"].trigger()                      # no toca el diseño: Inicio sigue
+    v.acciones["panel_datos"].trigger()
+    assert v.paginas.currentWidget() is v.pagina_inicio
+    v.acciones["deshacer"].setEnabled(True)
+    v.acciones["deshacer"].trigger()
+    assert _en_el_diseno(v)
+
+
+def test_recuperar_y_quitar_de_recientes_desde_inicio(v, monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(v, "verificar_autoguardado_huerfano", lambda: llamadas.append("recuperar"))
+    monkeypatch.setattr(v.panel_datos, "recargar", lambda: llamadas.append("panel"))
+    inicio = _en_inicio(v)
+    inicio.recuperar.emit()
+    inicio.recientes_cambiados.emit()
+    assert llamadas == ["recuperar", "panel"] and v.paginas.currentWidget() is v.pagina_inicio
 
 
 def test_herramientas_de_pestanas_para_agentes(v, tmp_path):

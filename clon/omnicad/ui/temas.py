@@ -374,12 +374,21 @@ ANCHO_COLUMNA_PREVIA_ASPECTO = 120
 SEPARACION_EDITOR_ASPECTO = 10
 LADO_CUADRO_OPACIDAD = 4
 
+# Radios y espaciado de las tarjetas (UX-2) y medidas de la pantalla de Inicio (P-256).
+RADIO_CHICO, RADIO_MEDIANO, RADIO_GRANDE = 4, 8, 12
+ESPACIO_1, ESPACIO_2, ESPACIO_3, ESPACIO_4 = 4, 8, 12, 16
+ALTO_MINI_INICIO_ACCION = 52
+ALTO_MINI_INICIO_ULTIMO = 190
+ALTO_MINI_INICIO_RECIENTE = 124
+ALTO_MINI_INICIO_EJEMPLO = 60
+ANCHO_MINI_INICIO_EJEMPLO = 80
+
 # ---------------------------------------------------------------- hoja de estilo
 # Tipografía base: la fuente y el porcentaje de la interfaz (Preferencias › Apariencia). El 9pt de siempre es el 100 %.
 TIPOGRAFIA_DEFECTO = {"fuente": "Segoe UI", "tamano_pct": 100, "fuente_cotas": "", "tamano_cotas_pct": 100}
 # Cada tamaño de letra de la plantilla con su valor al 100 %; el porcentaje lo escala.
 _TAMANOS_QSS = {"fs9": (9, "pt"), "fs8": (8, "pt"), "px10": (10, "px"), "px11": (11, "px"),
-                "px13": (13, "px"), "px14": (14, "px")}
+                "px13": (13, "px"), "px14": (14, "px"), "fs11": (11, "pt"), "fs14": (14, "pt")}
 _tipografia = dict(TIPOGRAFIA_DEFECTO)
 
 PLANTILLA_QSS = Template("""
@@ -530,6 +539,32 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #galeria_render { background: $fondo; border-top: 1px solid $borde; }
 #galeria_render QListWidget { background: transparent; border: 0; }
 
+#pantalla_inicio, #inicio_scroll, #inicio_contenido { background: $panel; border: 0; }
+#inicio_titulo { font-size: $fs14; font-weight: 600; }
+#inicio_nombre { font-weight: 600; }
+#inicio_nombre_grande { font-size: $fs11; font-weight: 600; }
+/* borde de abajo más grueso: sombra suave sin pasar el texto por un efecto gráfico (que lo pone borroso) */
+#tarjeta_inicio { background: $tarjeta; border: 1px solid $borde_suave; border-bottom: 3px solid $borde_suave;
+                  border-radius: ${radio_grande}px; }
+#tarjeta_inicio[pulsable="true"]:hover { border-color: $acento; }
+#tarjeta_inicio[pulsable="true"]:focus { border: 2px solid $acento; }
+#tarjeta_inicio[primaria="true"] { background: $boton_primario; border-color: $boton_primario; }
+#tarjeta_inicio[primaria="true"]:hover { background: $boton_primario_hover; border-color: $boton_primario_hover; }
+#tarjeta_inicio[primaria="true"]:focus { border: 2px solid $texto; }
+#tarjeta_inicio[primaria="true"] QLabel { color: $boton_primario_texto; }
+#inicio_unidad { background: transparent; color: $boton_primario_texto; border: 1px solid $boton_primario_texto;
+                 border-radius: ${radio_mediano}px; padding: 2px 10px; }
+#inicio_unidad:hover { background: $boton_primario_hover; }
+#inicio_unidad:checked { background: $tarjeta; color: $texto; border-color: $tarjeta; }
+#inicio_buscar { background: $entrada; border: 1px solid $borde; border-radius: ${radio_mediano}px;
+                 padding: 4px 8px; placeholder-text-color: $texto_tenue; }  /* sin esto Qt lo atenúa al 50 % */
+#inicio_buscar:focus { border-color: $acento; }
+#inicio_filtro { background: $entrada; border: 1px solid $borde; border-radius: ${radio_mediano}px;
+                 padding: 3px 12px; }
+#inicio_filtro:hover { background: $hover; border-color: $hover_borde; }
+#inicio_filtro:checked { background: $seleccion; color: $seleccion_texto; border-color: $seleccion_borde; }
+#pantalla_inicio #boton_primario { border-radius: ${radio_mediano}px; padding: 6px 18px; font-weight: 600; }
+
 #AvisoFlotante { background: $flotante; border: 1px solid $borde; border-radius: 2px; }
 #AvisoFlotante QLabel { background: transparent; }
 #AvisoFlotante QToolButton { border: none; color: $texto_tenue; font-size: $px14; }
@@ -558,6 +593,7 @@ def generar_qss(colores, tipografia=None):
     `tipografia` (opcional) lleva «fuente» y «tamano_pct»: los tamaños de letra de la plantilla salen de ahí."""
     tip = {**TIPOGRAFIA_DEFECTO, **(tipografia or {})}
     valores = dict(colores)
+    valores["radio_grande"], valores["radio_mediano"] = RADIO_GRANDE, RADIO_MEDIANO
     # el nombre va entre comillas en la hoja de estilo: se sacan las comillas y el control (una fuente del API no
     # puede inyectar reglas en el QSS)
     valores["fuente"] = re.sub(r'["\\\x00-\x1f]', "", str(tip["fuente"] or TIPOGRAFIA_DEFECTO["fuente"])).strip()
