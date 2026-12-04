@@ -1171,6 +1171,9 @@ def buscar_por_firma_tolerante(perfiles, firma, centroide=None, plano=None, boce
                    "contorno (revisá la operación).")
 
 
+UNIDA = "unida"   # nota de `buscar_perfiles`: la región ya entra por otra referencia; no se avisa ni se repite
+
+
 def buscar_perfiles(perfiles, refs, plano=None, boceto=None):
     """Los perfiles de un paso, todos juntos: [(perfil o None, nota)] en el orden de `refs`. B-404: las letras de un
     texto tienen todas la firma del texto; cada una iba a la región más cercana a su centroide viejo y, con el texto
@@ -1189,10 +1192,28 @@ def buscar_perfiles(perfiles, refs, plano=None, boceto=None):
                                                        boceto)
             continue
         for i, perfil in zip(indices, _repartir(candidatos, centroides), strict=True):
+            if perfil is None and plano is not None and (letra := _letra_unida(candidatos, refs[i]["centroide"], plano)):
+                salida[i] = (letra, UNIDA)
+                continue
             salida[i] = (perfil, None) if perfil is not None else (
                 None, "Un perfil elegido ya no tiene región en el boceto (quedaron menos regiones que perfiles "
                       "elegidos): el paso sigue sin él; revisá la operación.")
     return salida
+
+
+def _letra_unida(candidatos, centroide, plano):
+    """B-995: la letra que hoy contiene una pieza de letras encimadas de una receta anterior a B-694 (que unió las piezas,
+    como Fusion), o None. El centroide guardado de la pieza puede caer fuera de ella (una medialuna) o en una astilla
+    que la unión descarta: vale la letra más cercana si está a menos del 10 % de su tamaño (LINCES: 1,2 mm de una
+    letra de 414 mm², 8,7 mm de la siguiente).
+    shortcut: el centroide sin el movimiento de `_repartir`; un texto viejo que además se movió pierde esas piezas."""
+    from .consultas import distancia_a_punto
+    punto = plano.a_3d(*centroide)
+    cerca = [(distancia_a_punto(p.cara, punto), p) for p in candidatos if p.cara is not None]
+    if not cerca:
+        return None
+    d, letra = min(cerca, key=lambda x: x[0])
+    return letra if d <= 0.1 * math.sqrt(letra.area) else None
 
 
 def _movimientos(a, b):

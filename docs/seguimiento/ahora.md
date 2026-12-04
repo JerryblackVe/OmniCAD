@@ -11,7 +11,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | Sesión | Ítem | Qué |
 |---|---|---|
 | b337-loop (VPS, `~/OmniCAD-B-337b`) | B-337 | Abrir un STEP grande más rápido, en loop |
-| VPS «B-969 Vaciado…» | B-995 | «LINCES»: al recalcular, el texto da 3 regiones en vez de 15 y la extrusión pierde letras |
 | VPS «Herramientas lentas…» | B-972 | Unir lento en «paleta lucia» |
 
 **Del 3 al 5/12 (Gerardo): usar todo el cupo, sin Parcial, todo en main antes del 5/12; foco: velocidad de apertura (B-337, B-914, P-239) y SDK de plugins (P-240).**

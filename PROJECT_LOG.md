@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-995 cerrada.** Las piezas de letras encimadas de una receta anterior a B-694 vuelven a su letra unida, sin avisos ni caras repetidas. Windows LINCES: 15 perfiles, 0 avisos (antes 12); 1868 tests OK. `test_b995_piezas_de_letras_unidas.py`.
 - **2026-12-04 · H-118 cerrada por decisión de Gerardo 04/12** (queda la holgura de OmniCAD, no se copia el perfil de desfase de Fusion); cubre `tests/test_h118_holgura_rosca.py`.
 - **2026-12-04 · B-994 cerrado.** Arrastrar un vértice de un polígono circunscrito ya no lo colapsa (`solver.py`, Rust sin POLV). Windows octógono: mediana 0,4 ms (sin Rust 5,5), radio estable. Tests 5633 OK. Falta mirarlo con mouse (lista nocturna). Nueva B-998.
 - **2026-12-04 · B-962 cerrado.** La revisión por partes de una booleana ve una cáscara que no se orienta (`geo._cascaras_orientables`). Windows: suma 17 ms en 2,9 s (3036 caras). ms. Tests 938 OK. `test_b962_cascara_pegada.py`.

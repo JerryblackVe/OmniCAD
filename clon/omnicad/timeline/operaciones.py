@@ -25,7 +25,7 @@ from ..nucleo import referencias as refs
 from ..nucleo import revision as rv
 from ..nucleo.malla import Malla
 from . import entidades as ent
-from ..nucleo.perfiles import buscar_perfiles, cara_sin_area, detectar_boceto
+from ..nucleo.perfiles import UNIDA, buscar_perfiles, cara_sin_area, detectar_boceto
 from ..restricciones import Boceto, resolver
 from ..restricciones.boceto import ErrorBoceto, Texto, distancia_punto_recta, expresiones_de_texto, validar_valor_cota
 from .parametros import (ANGULO, ESCALAR, LONGITUD, ErrorExpresion, ErrorMagnitud, acotar, evaluar, nombres_usados,
@@ -1209,7 +1209,7 @@ class _OpConPerfiles(Operacion):
         if self.p.get("boceto") is not None and not isinstance(self.p["boceto"], str):    # [] y {} también
             raise ParametroMalFormado(self.p["boceto"], 'se esperaba el id del boceto (texto, p. ej. "op1")')
         if self.p.get("perfiles"):
-            vistos, planos = set(), []
+            vistos, unidas, planos = set(), set(), []
             # B-637: Fusion pide perfiles COPLANARES, no del mismo boceto. Cada referencia trae su boceto (las
             # viejas caen al de la operación); se buscan agrupadas por él para no mezclar firmas de bocetos distintos.
             por_boceto = {}
@@ -1229,6 +1229,11 @@ class _OpConPerfiles(Operacion):
                 refs = [self.p["perfiles"][i] for i in indices]
                 pares = zip(refs, buscar_perfiles(br.perfiles, refs, br.plano, br.boceto), strict=True)
                 for i, (ref, (perfil, nota)) in zip(indices, pares, strict=True):
+                    if nota is UNIDA or (perfil is not None and id(perfil) in unidas):    # B-995: la misma letra unida
+                        unidas.add(id(perfil))
+                        if id(perfil) in vistos:
+                            continue
+                        nota = None
                     if perfil is not None and id(perfil) in vistos:     # B-404: dos referencias, una sola región
                         perfil, nota = None, "Dos perfiles elegidos son ahora la misma región del boceto: revisá la operación."
                     if perfil is None and nota:

@@ -28,7 +28,7 @@ import numpy as np
 
 from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
-from ..nucleo.perfiles import (aristas_boceto, buscar_perfiles, buscar_por_firma_tolerante, intersecar_forma,
+from ..nucleo.perfiles import (UNIDA, aristas_boceto, buscar_perfiles, buscar_por_firma_tolerante, intersecar_forma,
                                proyectar_forma,
                                proyectar_giro_forma, silueta_forma)
 
@@ -379,20 +379,20 @@ def _perfiles_juntos(lista, estado):
                                                               br.boceto), strict=True):
             if perfil is None:
                 raise ErrorReferencia(nota or "Un perfil seleccionado ya no existe en el boceto (cambió su contorno).")
-            if nota:
+            if nota and nota is not UNIDA:      # B-995: la letra unida se repite y abajo queda una vez
                 logging.getLogger("omnicad").warning(nota + " (boceto %s)", bid)
             salida[i] = Entidad("perfil", forma=perfil.cara, plano=br.plano, boceto=br, perfil=perfil)
     return salida
 
 
 def resolver_todas(lista, estado):
-    """Resuelve una lista de referencias (None = vacía). Las subformas del mismo cuerpo no se repiten."""
+    """Resuelve una lista de referencias (None = vacía). Las subformas del mismo cuerpo y los perfiles no se repiten."""
     if lista is not None and not isinstance(lista, (list, tuple)):
         raise ReferenciaMalFormada(lista, "se esperaba una lista de referencias")
     salida, juntos = [], _perfiles_juntos(lista or [], estado)
     for i, ref in enumerate(lista or []):
         ent = juntos[i] if i in juntos else resolver(ref, estado)
-        if ent.forma is not None and ent.tipo in ("cara", "arista", "vertice") and any(
+        if ent.forma is not None and ent.tipo in ("cara", "arista", "vertice", "perfil") and any(
                 e.forma is not None and e.forma.IsSame(ent.forma) for e in salida):
             continue
         salida.append(ent)
