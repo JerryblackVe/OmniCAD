@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · H-118 cerrada por decisión de Gerardo 04/12** (queda la holgura de OmniCAD, no se copia el perfil de desfase de Fusion); cubre `tests/test_h118_holgura_rosca.py`.
 - **2026-12-04 · B-994 cerrado.** Arrastrar un vértice de un polígono circunscrito ya no lo colapsa (`solver.py`, Rust sin POLV). Windows octógono: mediana 0,4 ms (sin Rust 5,5), radio estable. Tests 5633 OK. Falta mirarlo con mouse (lista nocturna). Nueva B-998.
 - **2026-12-04 · B-962 cerrado.** La revisión por partes de una booleana ve una cáscara que no se orienta (`geo._cascaras_orientables`). Windows: suma 17 ms en 2,9 s (3036 caras). ms. Tests 938 OK. `test_b962_cascara_pegada.py`.
 - **2026-12-04 · B-598b (Parcial).** La previa de Unir muestra solo la herramienta; Aceptar une exacto. Windows LINCES: previa 0,73 s, exacta 5,8 s. 530 tests OK, captura mirada. Nuevas B-995 (3 de 15 letras) y B-996.
