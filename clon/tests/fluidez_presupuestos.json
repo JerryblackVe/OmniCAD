@@ -73,5 +73,31 @@
   "bloqueo_max_ms": 5000,
   "primera_previa_ms": null,
   "aceptar_ms": null
+ },
+ "p": {
+  "bloqueo_max_ms": 171,
+  "primera_previa_ms": null,
+  "aceptar_ms": null
+ },
+ "q": {
+  "bloqueo_max_ms": null,
+  "primera_previa_ms": null,
+  "aceptar_ms": null,
+  "motivo_omision": "B-337: en la VPS la STEP de 95 MB no se lee en 900 s (el cálculo aislado se corta); sin medida no hay presupuesto"
+ },
+ "r": {
+  "bloqueo_max_ms": 188,
+  "primera_previa_ms": null,
+  "aceptar_ms": null
+ },
+ "s": {
+  "bloqueo_max_ms": 284,
+  "primera_previa_ms": null,
+  "aceptar_ms": 572
+ },
+ "t": {
+  "bloqueo_max_ms": 1018,
+  "primera_previa_ms": null,
+  "aceptar_ms": 5084
  }
 }

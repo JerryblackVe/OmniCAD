@@ -69,6 +69,7 @@ def test_fluidez_busca_las_piezas_en_el_repo_y_la_fuente_existe(monkeypatch, tmp
     pieza.parent.mkdir(parents=True)
     pieza.write_bytes(b"x")
     monkeypatch.setattr(f, "RAIZ", tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))          # B-941: sin las piezas de ~/piezas del usuario
     assert f._ruta_pieza("m") == pieza
     assert f._ruta_pieza("n") is None
     from omnicad.nucleo import fuentes

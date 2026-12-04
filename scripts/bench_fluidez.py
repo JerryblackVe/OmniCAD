@@ -129,6 +129,8 @@ def _ventana(sesion):
     try:
         if not ventana.visor.isValid():
             raise RuntimeError("No hay contexto OpenGL válido: usar QT_QPA_PLATFORM=xcb + xvfb-run -a")
+        A.activar(ventana)      # sin gestor de ventanas (xvfb) Supr y Ctrl+O no llegan a una ventana sin activar
+        QTest.qWaitForWindowActive(ventana, 2000)
         sonda.BLOQUEOS.clear()  # La construcción API y el arranque no son la acción medida.
         yield ventana
     finally:
@@ -722,6 +724,7 @@ ESCENARIOS["t"] = lambda: _escenario("t", _aceptar_motor)
 def correr_aislado(letra):
     """Una corrida en proceso propio; mata su grupo si excede trescientos segundos."""
     comando = [sys.executable, str(Path(__file__).resolve()), "--hijo", letra]
+    (RAIZ / "evidencias").mkdir(exist_ok=True)          # en un worktree no existe (está en .gitignore)
     with tempfile.TemporaryDirectory(prefix="fluidez_proceso_", dir=RAIZ / "evidencias") as carpeta:
         entorno = dict(os.environ, OMNICAD_CODIGO=str(RAIZ / "clon"), OMNICAD_FLUIDEZ="aviso",
                        OMNICAD_ASISTENTE_DIR=carpeta, OMNICAD_PREAJUSTES=str(Path(carpeta) / "preajustes.json"))
@@ -779,7 +782,6 @@ def main():
         parser.error("usar letras a–o, s o t y --rep mayor que cero")
     if sys.platform != "win32" and (os.environ.get("QT_QPA_PLATFORM") != "xcb" or not os.environ.get("DISPLAY")):
         parser.error("El visor exige QT_QPA_PLATFORM=xcb + xvfb-run -a (o DISPLAY real); offscreen no sirve")
-    (RAIZ / "evidencias").mkdir(exist_ok=True)
     resultados = []
     print("Escenario | Bloqueo máx. ms | Primera previa ms | Aceptar ms | Estado", flush=True)
     for letra in letras:
