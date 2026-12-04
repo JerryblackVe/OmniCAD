@@ -46,6 +46,8 @@ def editor():
     panel = PanelObjetos(lz.objetos, lz)
     panel.move(780, 0)
     lz.show()
+    lz.activateWindow()
+    assert QTest.qWaitForWindowActive(lz)         # B-1005: en X11 la ventana se activa después del show
     app.processEvents()
     QTest.mouseClick(lz, Qt.LeftButton, pos=lz.a_px(20, 15).toPoint())
     app.processEvents()

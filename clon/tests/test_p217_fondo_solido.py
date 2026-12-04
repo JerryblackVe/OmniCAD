@@ -48,6 +48,9 @@ def test_fondo_solido_elegido_en_todos_los_entornos(visor):
 
 @pytest.mark.parametrize("fondo", ["#f2f2f2", "#191919", "#767676"])
 def test_grilla_automatica_contrasta_sobre_el_fondo(visor, fondo):
+    """La grilla automática es el fondo corrido un 30 % hacia blanco o negro, suave como en Fusion (ajuste de P-217 en
+    la PC; la primera versión era negra o blanca y este test pedía contraste 3). En el dibujo, la línea mayor (alfa 0,9
+    de `lineas_rejilla`) sale con ese contraste exacto y nunca se pierde en el fondo (B-1005)."""
     v, _ajustes, prefs = visor
     prefs["interfaz/fondo_visor"] = fondo
     v.config.entorno = "fotomaton"
@@ -55,7 +58,10 @@ def test_grilla_automatica_contrasta_sobre_el_fondo(visor, fondo):
     colores = {imagen.pixelColor(x, y).name() for x in range(45, 195) for y in range(40, 145)}
     neutros = [c for c in colores if (q := QColor(c)).red() == q.green() == q.blue()]
     assert fondo in neutros
-    assert max(temas.razon_contraste(c, fondo) for c in neutros) >= 3
+    _, grilla, _ = temas.colores_lienzo()
+    mayor = QColor.fromRgbF(*(f + (g - f) * 0.9 for f, g in zip(temas.rgb_f(fondo), temas.rgb_f(grilla), strict=True)))
+    medido = max(temas.razon_contraste(c, fondo) for c in neutros)
+    assert medido == pytest.approx(temas.razon_contraste(mayor.name(), fondo), rel=0.06) and medido >= 1.5
 
 
 def test_apariencia_muestras_selector_y_cancelar(visor, app, monkeypatch):

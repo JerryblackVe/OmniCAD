@@ -52,6 +52,7 @@ def test_api_rechaza_con_el_mensaje_del_nucleo_y_sin_cambiar_el_documento(clave,
 
 def _teclear(campo, texto):
     campo.window().activateWindow()
+    assert QTest.qWaitForWindowActive(campo.window())     # B-1005: en X11 la ventana se activa después del show
     campo.setFocus()
     QTest.keyClick(campo, Qt.Key_A, Qt.ControlModifier)
     QTest.keyClicks(campo, texto)

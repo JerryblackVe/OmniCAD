@@ -23,6 +23,8 @@ def test_clic_lento_renombra_y_doble_clic_no(tmp_path):
     try:
         v.resize(1280, 800)
         v.show()
+        v.activateWindow()
+        assert QTest.qWaitForWindowActive(v)      # B-1005: en X11 la ventana se activa después del show
         app.processEvents()
         arbol = v.navegador.arbol
 

@@ -19,6 +19,7 @@ from omnicad.ui.ventana import VentanaPrincipal
 
 def _teclear(campo, texto):
     campo.window().activateWindow()
+    assert QTest.qWaitForWindowActive(campo.window())     # B-1005: en X11 la ventana se activa después del show
     campo.setFocus()
     QTest.keyClick(campo, Qt.Key_A, Qt.ControlModifier)
     QTest.keyClicks(campo, texto)

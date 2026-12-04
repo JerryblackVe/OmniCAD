@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1005 Tests.** Los 8 de ventana fallaban solo con `QT_QPA_PLATFORM=xcb` (offscreen pasa). 7: no activaban la ventana antes del foco; ahora `activateWindow` + `qWaitForWindowActive`. p217: el test pedía contraste 3 y la grilla aprobada en la PC es 30 % (≈2); verifica ese color exact
 - **2026-12-04 · H-120 Voronoi 3D (Parcial), en main.** Rama `trabajo/voronoi-3d` (efd776b0, f3f3fbc4); choque en `calculo_aislado.py` resuelto. Falta unión exacta y prueba del novato. B-1012. B-1013 (barras sueltas) cerrado: una red unida, visto en Windows (cubo 40, Aceptar 1,0 s). `test_voronoi_*.py`.
 - **2026-12-04 · B-993 cerrada.** Rosca modelada: holgura igual o mayor que la altura del filete (M30×1,5: 0,812 mm) da «⚠ Holgura muy grande: menos de 0,812 mm.» en vez de dejar la tuerca en 4 sólidos. `test_h118_holgura_rosca.py`.
 - **2026-12-04 · B-1000.** Acotar el lado de un polígono deja el centro quieto (inscrito 3 lados cota 30: 9,8 → 0 mm), con y sin Rust. Referencia P-10b-f «poligonos» regrabada. Resto: B-1008. `test_b1000_poligono_centro_quieto.py`.

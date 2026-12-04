@@ -42,6 +42,8 @@ def _panel(comando, doc, valores):
     panel = PanelComando(comando, ContextoComando(doc, None), visor, valores)
     panel.show()
     visor.show()
+    visor.activateWindow()
+    assert QTest.qWaitForWindowActive(visor)      # B-1005: en X11 la ventana se activa después del show
     for _ in range(3):
         QCoreApplication.processEvents()
     panel.manipuladores.sincronizar_cajas()

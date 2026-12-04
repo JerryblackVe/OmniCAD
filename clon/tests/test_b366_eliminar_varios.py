@@ -106,6 +106,8 @@ def test_menu_dice_eliminar_n_pasos_y_ventana_borra_todo(v):
 
 def test_tecla_supr_en_el_timeline_borra_los_pasos_elegidos(v):
     v.set_documento(_doc())
+    v.activateWindow()
+    assert QTest.qWaitForWindowActive(v)          # B-1005: en X11 la ventana se activa después del show
     v.timeline.lista.setFocus()
     _elegir(v, ["op3", "op4", "op5"])
     QTest.keyClick(v.timeline.lista, Qt.Key_Delete)

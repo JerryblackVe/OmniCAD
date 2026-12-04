@@ -33,7 +33,8 @@ def dialogo(qapp, tmp_path, monkeypatch):
     prefs = Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat))
     dlg = DialogoPreferencias(prefs, inicial="apariencia")      # P-157: los temas viven en Apariencia
     dlg.show()
-    QTest.qWait(1)
+    dlg.activateWindow()
+    assert QTest.qWaitForWindowActive(dlg)        # B-1005: en X11 la ventana se activa después del show
     yield dlg
     dlg.reject()
     dlg.deleteLater()
