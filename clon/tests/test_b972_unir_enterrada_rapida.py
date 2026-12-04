@@ -237,3 +237,24 @@ def test_unir_elegidos_a_mano_en_una_pasada_como_de_a_uno(monkeypatch):
     volumen_de_a_uno, _, mensaje_de_a_uno, _ = _unir_varios(monkeypatch, todos=True)
     assert llamadas == 1 and mensaje == mensaje_de_a_uno == ""
     assert abs(volumen - (_UNIDO + 32)) < 1e-3 and abs(volumen - volumen_de_a_uno) < 1e-3
+
+
+@pytest.mark.parametrize("pegado", ["bien", "pierde", "lanza"])
+def test_unir_varios_pega_la_base_sin_revisarla_y_cae_al_verificado(monkeypatch, pegado):
+    """B-972: en la pasada, la base apoyada se une en modo pegado sin la revisión de `geo.booleano` (la unión final se
+    revisa igual: 1 s de 7,8 en «paleta lucia»); si el pegado pierde volumen o falla, va por `geo.booleano`, igual."""
+    kernel, booleano, uniones = geo._booleana, geo.booleano, []
+
+    def roto(objetivo, herramienta, operacion, **kw):
+        if kw.get("pegar") and pegado == "lanza":
+            raise geo.ErrorGeometria("pegado imposible")
+        if kw.get("pegar") and pegado == "pierde":
+            return (objetivo, ()) if kw.get("con_historial") else objetivo     # la herramienta sola: perdió la base
+        return kernel(objetivo, herramienta, operacion, **kw)
+
+    monkeypatch.setattr(geo, "_booleana", roto)
+    monkeypatch.setattr(geo, "booleano", lambda o, h, op, avisos=None: (op == "unir" and uniones.append(1)) or
+                        booleano(o, h, op, avisos))
+    v, v_apoyada, _, pasadas = _unir_varios(monkeypatch)
+    assert pasadas == 1 and len(uniones) == (pegado != "bien")
+    assert v == pytest.approx(_UNIDO, rel=1e-3) and v_apoyada == pytest.approx(4 * 4 * 2)

@@ -455,13 +455,28 @@ def _solo_una_cara(herramienta, objetivos, bases, clasificar):
     return avisar
 
 
+def _unir_base(herramienta, base, avisos):
+    """B-972: la herramienta unida a su base. Apoyada en un plano, el modo pegado del kernel sin la revisión de
+    `geo.booleano` (1 s de 3,6 en «paleta lucia»): `_unir_de_una` revisa la unión final (válida, estanca, ningún cuerpo
+    perdido) y acá basta que el volumen sea la suma, porque solo se tocan. Si no, el camino verificado de siempre."""
+    if geo._separadas_por_plano(herramienta, base):
+        try:
+            unida = geo._booleana(herramienta, base, "unir", pegar=True)
+            suma = abs(geo.volumen_exacto(herramienta)) + abs(geo.volumen_exacto(base))
+            if abs(abs(geo.volumen_exacto(unida)) - suma) <= 1e-6 * suma:
+                return unida
+        except Exception:  # noqa: BLE001 — vía rápida (B-453): si falla, el camino verificado
+            pass
+    return geo.booleano(herramienta, base, "unir", avisos)
+
+
 def _unir_de_una(herramienta, objetivos, bases):
     """B-972: la herramienta unida a los `objetivos` en una pasada del kernel (de a uno, cada unión revisa un resultado
     cada vez más grande); la base, el cuerpo de donde nace, antes y sola: apoyada en un plano, el modo pegado la une en
     segundos. Con los controles de la unión de a uno: válida, estanca, sin sólidos de más, volumen creíble y ningún cuerpo
     perdido (sus vértices, adentro o sobre la unión). (forma, avisos), o None si algo no da: entonces se une de a uno."""
     avisos = []
-    inicio = geo.booleano(herramienta, bases[0].forma, "unir", avisos) if bases else herramienta
+    inicio = _unir_base(herramienta, bases[0].forma, avisos) if bases else herramienta
     forma = geo.unir_de_una_pasada([inicio, *(c.forma for c in objetivos if c not in bases)])
     if (forma is None or len(geo.solidos(forma)) > len(geo.solidos(herramienta)) or not geo.es_valida(forma)
             or not rv.es_estanca(forma)):
