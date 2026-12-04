@@ -440,8 +440,9 @@ def _planear(ns):
     try:
         importlib.metadata.distribution("omnicad")
     except importlib.metadata.PackageNotFoundError:
-        avisos.append("omnicad no está instalado en este Python (pip install -e .): el MCP registrado solo arranca si "
-                      "Python encuentra el paquete.")
+        if not getattr(sys, "frozen", False):       # la app instalada trae el paquete adentro (ENSAYO-INST)
+            avisos.append("omnicad no está instalado en este Python (pip install -e .): el MCP registrado solo arranca "
+                          "si Python encuentra el paquete.")
     return acciones, avisos
 
 

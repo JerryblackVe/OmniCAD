@@ -4,6 +4,7 @@
 Ninguna prueba toca la configuración real: todo va a una carpeta temporal (`--inicio`), HOME apunta a otra carpeta
 temporal y cualquier subproceso (`claude`) está prohibido salvo el simulado de la prueba que lo pide."""
 import argparse
+import importlib.metadata
 import json
 import os
 import re
@@ -244,6 +245,17 @@ def test_cline_json_roto_es_un_error_y_no_se_toca(capsys, home):
     assert codigo == 1 and estados(res)[("cline", "mcp")] == "error"
     assert ruta.read_text(encoding="utf-8") == "{esto no es json" and not list(ruta.parent.glob("*.bak"))
     assert estados(res)[("cline", "skill")] == "done"               # una falla no frena lo demás
+
+
+def test_en_la_app_instalada_no_pide_pip_install(capsys, monkeypatch, home):
+    """ENSAYO-INST: congelada (AppImage o .exe) el MCP que registra trae todo adentro: «pip install -e .» no aplica."""
+    def sin_paquete(nombre):
+        raise importlib.metadata.PackageNotFoundError(nombre)
+    monkeypatch.setattr(importlib.metadata, "distribution", sin_paquete)
+    argv = ("--cliente", "claude-code", "--skill-origen", SKILL.parent)
+    assert any("pip install" in a for a in setup_json(capsys, home, *argv)[1]["avisos"])
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert not any("pip install" in a for a in setup_json(capsys, home, *argv)[1]["avisos"])
 
 
 def test_cline_con_todos_solo_si_esta_instalado(capsys, home):
