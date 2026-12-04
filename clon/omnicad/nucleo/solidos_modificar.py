@@ -1343,12 +1343,25 @@ def _cascara_por_desfase(forma, caras, espesor):
             adentro.SetTranslation(gp_Vec(*(-solape * n)))
             herramientas += [BRepPrimAPI_MakePrism(BRepBuilderAPI_Transform(tapa, adentro, True).Shape(),
                                                    gp_Vec(*(n * (espesor * 1.5 + solape)))).Shape() for tapa in tapas]
-        resultado = geo.booleano(forma, geo.unir_todos(herramientas), "cortar")
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
         return None
-    if geo.volumen_exacto(resultado) >= geo.volumen_exacto(forma) or _resultado_imposible(forma, resultado, -espesor):
-        return None
-    return resultado
+    antes = geo.volumen_exacto(forma)
+    tope = antes - geo.volumen_exacto(cavidad) + 1e-4 * antes     # el hueco entero: los prismas solo sacan más
+    # B-1014: la unión de las herramientas a veces deja el cuerpo casi entero, válido y sin aviso; entonces, de a una
+    # (y de a una a veces da aristas no manifold donde la unión anda: B-855)
+    for juntas in (True, False):
+        try:
+            if juntas:
+                resultado = geo.booleano(forma, geo.unir_todos(herramientas), "cortar")
+            else:
+                resultado = forma
+                for herramienta in herramientas:
+                    resultado = geo.booleano(resultado, herramienta, "cortar")
+        except Exception:  # noqa: BLE001 — se prueba la otra forma; si ninguna sirve, rige el error del kernel
+            continue
+        if geo.volumen_exacto(resultado) <= tope and not _resultado_imposible(forma, resultado, -espesor):
+            return resultado
+    return None
 
 
 def _borde_con_bisel(forma, caras, espesor):
@@ -1510,7 +1523,7 @@ def _en_el_origen(forma, kernel, caras=()):
         ida.SetTranslation(gp_Vec(-(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2))
         try:
             movida = BRepBuilderAPI_Transform(forma, ida, True)
-            resultado = kernel(movida.Shape(), [movida.ModifiedShape(c) for c in caras])
+            resultado = kernel(movida.Shape(), [TopoDS.Face(movida.ModifiedShape(c)) for c in caras])  # B-1014: Surface_s pide cara
             return BRepBuilderAPI_Transform(resultado, ida.Inverted(), True).Shape()
         except Exception:  # noqa: BLE001 — respaldo: cualquier fallo deja el error del camino normal
             raise normal from None
