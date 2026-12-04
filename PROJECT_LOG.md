@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-10b-f cerrada.** Meta < 5 ms en el arrastre del octógono: VPS 4,8 y Windows 3,8 ms (3 corridas, `evidencias/integracion/medir_p10bf.py`; `tests/test_p10bf_solver_rust.py`). Lo que falta de la cinta Rust sigue en RS-R4.
 - **2026-12-04 · H-118 (Parcial).** Holgura de rosca modelada: el tope (D−d1)/4 pasa a d1/2; el surco se corre entero. Windows, M30×1,5 0,55 y 1,1 mm: válidas en 0,13–0,27 s. `tests/test_h118_holgura_rosca.py`, 213 OK. Falta decidir el perfil de desfase de Fusion.
 - **2026-12-04 · B-963 (5.ª vuelta).** Extra sobre lo cerrado: bandas en un solo BRepCheck y mapas en vez de `_contiene`. Windows +0,5 0,48 → 0,44 s; −0,5 0,44 → 0,39 s. Mismo cuerpo. Nueva B-989 (tolerancias de la entrada retocadas).
 - **2026-12-04 · B-908 cerrado.** La caída de gatoRL era `dump_traceback_later` en el trabajador: ahora vuelca un `threading.Timer`. Windows: 16 de 16 aperturas sin caída. `tests/test_b908_caida_nativa.py`. Nueva B-988.
