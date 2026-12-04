@@ -292,8 +292,142 @@ def leer_step_estructura(ruta):
     return {"componentes": componentes, "cuerpos": cuerpos}
 
 
+lector_repartido = None     # B-337: el trabajador con ayudantes listos (`calculo_aislado`): texto → datos o None
+
+
 def leer_step_estructura_texto(texto):
+    if lector_repartido is not None:
+        datos = lector_repartido(texto)
+        if datos is not None:
+            return datos
     return _desde_texto(texto, ".step", leer_step_estructura)
+
+
+_DEF_STEP = re.compile(rb"(?m)^#(\d+)\s*=\s*([A-Z0-9_]*)")
+_REF_STEP = re.compile(rb"#(\d+)")
+
+
+def partir_step(texto, partes):
+    """B-337: reparte la geometría de un STEP (bytes) para traducirla en `partes` procesos. Devuelve (esqueleto,
+    [(texto de la parte, [[S, ...] por representación])]) o None si no se puede.
+    El esqueleto es el archivo sin la geometría de los sólidos y con cada sólido S cambiado por una esfera chica
+    centrada en (S, 1, 0), en la unidad del archivo: traducirlo da el árbol, los nombres, los colores y las ubicaciones
+    (extrusor: Transfer 11 → 0,2 s); `numero_marcador` lee S de la esfera. Cada parte lleva sus sólidos con todo lo
+    que nombran, primero una representación por contexto (la unidad y la tolerancia del archivo) que los lista en
+    orden: `STEPControl_Reader.TransferOne(i)` la traduce como el lector completo. La última parte es para quien lee el
+    esqueleto: lleva menos.
+    shortcut: dos sólidos que comparten caras quedan con caras propias si caen en partes distintas (la geometría es
+    la misma); juntarlos si algún día importa la topología compartida."""
+    import numpy as np
+    try:
+        ini = texto.index(b"\nDATA;") + 6
+        fin = texto.index(b"ENDSEC;", ini)
+    except ValueError:
+        return None
+    ms = list(_DEF_STEP.finditer(texto, ini, fin))
+    if not ms:
+        return None
+    ids = np.fromiter((int(m.group(1)) for m in ms), dtype=np.int64, count=len(ms))
+    inicios = np.fromiter((m.start() for m in ms), dtype=np.int64, count=len(ms))
+    finales = np.append(inicios[1:], fin)
+    pos = np.full(int(ids.max()) + 1, -1, dtype=np.int64)
+    pos[ids] = np.arange(len(ids))
+    if len(np.unique(ids)) != len(ids):
+        return None
+
+    def refs(j):
+        salida = [int(pos[int(r)]) if int(r) < len(pos) else -1 for r in _REF_STEP.findall(texto, ms[j].end(), finales[j])]
+        if -1 in salida:        # dos entidades en un renglón o una que falta: una parte quedaría sin ella
+            raise LookupError(ids[j])
+        return salida
+
+    def cierre(k):
+        vistos, cola = {k}, [k]
+        while cola:
+            for p in refs(cola.pop()):
+                if p not in vistos:
+                    vistos.add(p)
+                    cola.append(p)
+        return vistos
+
+    tipos = [m.group(2) for m in ms]
+    solidos_ = [k for k, t in enumerate(tipos) if t in (b"MANIFOLD_SOLID_BREP", b"BREP_WITH_VOIDS")]
+    contexto = {}
+    try:
+        for j, t in enumerate(tipos):
+            if t.endswith(b"SHAPE_REPRESENTATION") and len(r := refs(j)) > 1:
+                for item in r[:-1]:
+                    contexto.setdefault(item, set()).add(r[-1])
+        if not solidos_ or any(len(contexto.get(k, ())) != 1 for k in solidos_):
+            return None
+        cierres = {k: cierre(k) for k in solidos_}
+        marcas = set(solidos_)
+        esqueleto = set(range(len(ms))) - set().union(*cierres.values()) | marcas
+        cola = [j for j in esqueleto if j not in marcas]
+        while cola:             # lo que nombra algo del esqueleto (el estilo de una cara, un eje compartido) vuelve
+            for p in refs(cola.pop()):
+                if p not in esqueleto:
+                    esqueleto.add(p)
+                    cola.append(p)
+        contextos = {c: cierre(c) for k in solidos_ for c in contexto[k]}
+    except LookupError:
+        return None
+    grupos, carga = [[] for _ in range(partes)], [0] * partes
+    carga[-1] = len(esqueleto)      # la última parte es de quien lee el esqueleto: empieza después
+    for k in sorted(solidos_, key=lambda k: -len(cierres[k])):
+        g = carga.index(min(carga))
+        grupos[g].append(k)
+        carga[g] += len(cierres[k])
+    nuevo = int(ids.max()) + 1
+    trozos = []
+    for ks in grupos:
+        por_contexto = {}
+        for k in ks:
+            por_contexto.setdefault(next(iter(contexto[k])), []).append(k)
+        reps, usadas = [], set()
+        for c, lista in por_contexto.items():
+            reps.append(b"#%d=ADVANCED_BREP_SHAPE_REPRESENTATION('',(%s),#%d);\n"
+                        % (nuevo, b",".join(b"#%d" % ids[k] for k in lista), ids[c]))
+            nuevo += 1
+            usadas |= contextos[c].union(*(cierres[k] for k in lista))
+        cuerpo = b"".join(texto[inicios[j]:finales[j]] for j in sorted(usadas))
+        trozos.append((texto[:ini] + b"\n" + b"".join(reps) + cuerpo + b"ENDSEC;\nEND-ISO-10303-21;\n",
+                       [[int(ids[k]) for k in lista] for lista in por_contexto.values()]))
+    piezas = [texto[:inicios[0]]]
+    for k in sorted(esqueleto):
+        if k not in marcas:
+            piezas.append(texto[inicios[k]:finales[k]])
+            continue
+        s, cs, af, fb, vl, v, pv, sf, ax, p0, dz = int(ids[k]), *range(nuevo, nuevo + 10)
+        nuevo += 10
+        nombre = _TEXTO.search(texto[ms[k].end():finales[k]].decode("latin-1"))
+        piezas.append((
+            f"#{s}=MANIFOLD_SOLID_BREP('{nombre.group(1) if nombre else ''}',#{cs});\n"
+            f"#{cs}=CLOSED_SHELL('',(#{af}));\n#{af}=ADVANCED_FACE('',(#{fb}),#{sf},.T.);\n"
+            f"#{fb}=FACE_BOUND('',#{vl},.T.);\n#{vl}=VERTEX_LOOP('',#{v});\n#{v}=VERTEX_POINT('',#{pv});\n"
+            f"#{pv}=CARTESIAN_POINT('',({s}.,1.,-0.25));\n#{sf}=SPHERICAL_SURFACE('',#{ax},0.25);\n"
+            f"#{ax}=AXIS2_PLACEMENT_3D('',#{p0},#{dz},$);\n#{p0}=CARTESIAN_POINT('',({s}.,1.,0.));\n"
+            f"#{dz}=DIRECTION('',(0.,0.,1.));\n").encode("latin-1"))
+    return b"".join(piezas) + texto[fin:], trozos
+
+
+def numero_marcador(forma):
+    """B-337: el S de una esfera de `partir_step` (None si `forma` no es una): el centro (S, 1, 0) escalado por la
+    unidad del archivo, leído sin las ubicaciones del árbol."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Sphere
+    from OCP.TopoDS import TopoDS
+    lista = caras(forma)
+    if len(lista) != 1:
+        return None
+    superficie = BRepAdaptor_Surface(TopoDS.Face(lista[0].Located(TopLoc_Location())))
+    if superficie.GetType() != GeomAbs_Sphere:
+        return None
+    c = superficie.Sphere().Location()
+    if c.Y() <= 0 or abs(c.Z()) > 1e-9 * c.Y():
+        return None
+    s = c.X() / c.Y()
+    return round(s) if abs(s - round(s)) < 1e-6 else None
 
 
 def escribir_brep(forma, ruta):

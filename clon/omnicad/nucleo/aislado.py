@@ -305,7 +305,7 @@ def _recalcular_documento(receta, sin_memoria=False, mallar=None):
     from ..timeline import calculo_aislado
     # B-337: abrir un STEP grande (nada enviado aún); mallan en paralelo mientras se traduce
     if mallar is not None and not formas_enviadas and _textos_grandes(receta):
-        calculo_aislado.preparar_ayudantes()
+        calculo_aislado.preparar_ayudantes(mallar)
     try:
         with _motor.fijar_motor("opencascade"):
             doc = _documento(receta)
@@ -315,6 +315,7 @@ def _recalcular_documento(receta, sin_memoria=False, mallar=None):
             return _empaquetar(doc, mallar=mallar)
     finally:
         calculo_aislado.soltar_ayudantes()
+        calculo_aislado.mallas_listas.clear()
 
 
 def _previa_visual(receta, operacion, indice, deflexion, angular, formas=False, gruesa=False):

@@ -40,6 +40,8 @@ AYUDANTES = min(3, (os.cpu_count() or 2) // 2)
 TOPE_AYUDANTE = 300     # segundos; pasado eso, el trabajador malla lo que falte
 _ayudantes = []         # [(proceso, carpeta)], ver `preparar_ayudantes`
 _mallas_por_guardar = None     # B-914: (ruta, mallas, cuerpos) de la última apertura, ver `guardar_mallas`
+_mallar_ayudantes = None    # (deflexión, angular) de `preparar_ayudantes`
+mallas_listas = {}      # {hash de la forma: [(forma, malla)]} que dejó `_leer_step_repartido` para `_empaquetar`
 
 
 def _clases():
@@ -367,7 +369,9 @@ def _empaquetar(doc, previa=None, mallar=None, perfiles_diferidos=False, mallas_
             from ..io_archivos.proyecto import leer_mallas_local
             hechas = leer_mallas_local(mallas_en, formas)
         faltan = {cid: f for cid, f in formas.items() if cid not in hechas}
-        datos["mallas"] = hechas | _mallas_repartidas(faltan, mallar)
+        datos["mallas"] = hechas | {cid: m for cid, f in faltan.items() if (m := _malla_lista(f)) is not None}
+        datos["mallas"].update(_mallas_repartidas({cid: f for cid, f in faltan.items() if cid not in datos["mallas"]},
+                                                  mallar))
         resto = {cid: f for cid, f in faltan.items() if cid not in datos["mallas"]}
         _mallar_juntos(resto.values(), *mallar)
         datos["mallas"].update((cid, _malla(f, *mallar)) for cid, f in resto.items())
@@ -416,9 +420,13 @@ def _mallar_juntos(formas, deflexion, angular):
                 pass
 
 
-def preparar_ayudantes():
-    """B-337: arranca los procesos que mallan en paralelo. Cargan OCP (~1,6 s) mientras el trabajador traduce el STEP y
-    esperan la señal de `_mallas_repartidas`. Si uno no arranca, malla el trabajador como siempre."""
+def preparar_ayudantes(mallar):
+    """B-337: arranca los procesos que traducen y mallan en paralelo. Cargan OCP (~1,6 s) mientras el trabajador parte
+    el STEP; los usa el primer STEP que se lea (`_leer_step_repartido`) o, si no, `_mallas_repartidas`. Si uno no
+    arranca, todo sigue por el camino de siempre."""
+    global _mallar_ayudantes
+    _mallar_ayudantes = tuple(mallar)
+    intercambio.lector_repartido = _leer_step_repartido
     while AYUDANTES > 1 and len(_ayudantes) < AYUDANTES:
         carpeta = Path(tempfile.mkdtemp(prefix="omnicad_mallas_"))
         try:
@@ -433,6 +441,7 @@ def preparar_ayudantes():
 
 def soltar_ayudantes():
     """Cierra los ayudantes que queden (sin la entrada estándar salen solos) y borra sus carpetas."""
+    intercambio.lector_repartido = None
     while _ayudantes:
         hijo, carpeta = _ayudantes.pop()
         hijo.kill()
@@ -481,10 +490,129 @@ def _mallas_repartidas(formas, mallar):
         soltar_ayudantes()
 
 
+def _malla_lista(forma):
+    return next((m for f, m in mallas_listas.get(hash(forma), ()) if f.IsEqual(forma)), None)
+
+
+def _leer_step_repartido(texto):
+    """B-337: `intercambio.leer_step_estructura` de un STEP con los ayudantes: cada uno traduce y malla su parte
+    (`intercambio.partir_step`) mientras el trabajador lee el esqueleto (árbol, nombres, colores y ubicaciones) y
+    después traduce y malla la última parte, la más chica; cada esfera del esqueleto se cambia por su sólido y la malla
+    queda en `mallas_listas`. Devuelve None si algo no cuadra: el trabajador lo lee entero."""
+    ayudantes = list(_ayudantes)
+    intercambio.lector_repartido = None         # los ayudantes sirven para un solo STEP
+    try:
+        partes = intercambio.partir_step(texto.encode("utf-8"), len(ayudantes) + 1)
+        if partes is None:
+            return None
+        esqueleto, trozos = partes
+        for (hijo, carpeta), (parte, reps) in zip(ayudantes, trozos, strict=False):
+            (carpeta / "parte.step").write_bytes(parte)
+            (carpeta / "args.json").write_text(json.dumps({"reps": reps, "mallar": list(_mallar_ayudantes)}),
+                                               encoding="utf-8")
+            hijo.stdin.write(b"\n")
+            hijo.stdin.flush()
+        ruta = ayudantes[0][1] / "esqueleto.step"
+        ruta.write_bytes(esqueleto)
+        datos = intercambio.leer_step_estructura(str(ruta))
+        donde = {s: (k, i) for k, (_, reps) in enumerate(trozos) for i, s in enumerate(s for r in reps for s in r)}
+        copias, destinos, vistos = [[] for _ in trozos], [], set()
+        for c in datos["cuerpos"]:
+            s = intercambio.numero_marcador(c["forma"]) if c["tipo"] == "solido" else None
+            if s is not None:
+                vistos.add(s)
+                k, i = donde[s]
+                t = c["forma"].Location().Transformation()
+                copias[k].append([i, [t.Value(f, col) for f in (1, 2, 3) for col in (1, 2, 3, 4)],
+                                  int(c["forma"].Orientation())])
+                destinos.append((c, k, i, len(copias[k]) - 1))
+        if vistos != set(donde):        # una esfera que no se leyó quedaría en lugar de su sólido
+            return None
+        for (hijo, carpeta), lista in zip(ayudantes, copias, strict=False):
+            (carpeta / "copias.json").write_text(json.dumps(lista), encoding="utf-8")
+            hijo.stdin.write(b"\n")
+            hijo.stdin.flush()
+        ruta.write_bytes(trozos[-1][0])
+        propios = _traducir_parte(ruta, trozos[-1][1])
+        if propios is None:
+            return None
+        mios = [(c, i) for c, k, i, _ in destinos if k == len(ayudantes)]
+        for c, i in mios:
+            c["forma"] = propios[i].Located(c["forma"].Location()).Oriented(c["forma"].Orientation())
+        mallas = [[] for _ in ayudantes] + [_mallas_de([c["forma"] for c, _ in mios], _mallar_ayudantes)]
+        limite, solidos = time.monotonic() + TOPE_AYUDANTE, []
+        for k, (hijo, carpeta) in enumerate(ayudantes):
+            if hijo.wait(max(0.0, limite - time.monotonic())) != 0:
+                return None
+            solidos.append(list(consultas.hijos_compuesto(_forma_binaria((carpeta / "formas.bin").read_text()))))
+            with np.load(carpeta / "mallas.npz") as z:
+                mallas[k] = [(z[f"v{j}"], z[f"n{j}"], z[f"a{j}"]) for j in range(len(copias[k]))]
+        for c, k, i, j in destinos:
+            if k < len(ayudantes):
+                marcador = c["forma"]
+                c["forma"] = solidos[k][i].Located(marcador.Location()).Oriented(marcador.Orientation())
+            mallas_listas.setdefault(hash(c["forma"]), []).append((c["forma"], mallas[k][j]))
+        return datos
+    except Exception:  # noqa: BLE001 — una vía rápida: cualquier cosa que no cuadre, el STEP se lee entero
+        mallas_listas.clear()
+        return None
+    finally:
+        soltar_ayudantes()
+
+
+def _traducir_parte(ruta, reps):
+    """Los sólidos de una parte de `intercambio.partir_step`, traducidos como el lector completo, o None."""
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.STEPControl import STEPControl_Reader
+    lector, solidos = STEPControl_Reader(), []
+    if lector.ReadFile(str(ruta)) != IFSelect_RetDone:
+        return None
+    for i, lista in enumerate(reps, 1):
+        antes = lector.NbShapes()
+        if not lector.TransferOne(i) or lector.NbShapes() != antes + 1:
+            return None
+        propios = geo.solidos(lector.Shape(lector.NbShapes()))
+        if len(propios) != len(lista) or not all(s.Location().IsIdentity() for s in propios):
+            return None
+        solidos += propios
+    return solidos
+
+
+def _mallas_de(cuerpos, mallar):
+    """Las mallas de `cuerpos` como las hace `_empaquetar`."""
+    _mallar_juntos(cuerpos, *mallar)
+    return [_malla(c, *mallar) for c in cuerpos]
+
+
+def _ayudante_step(carpeta, args, pedidos):
+    """En el ayudante: traduce su parte del STEP (`_traducir_parte`), la deja en formas.bin y, con las ubicaciones de
+    cada copia (copias.json), la malla como `_empaquetar`."""
+    from OCP.gp import gp_Trsf
+    from OCP.TopAbs import TopAbs_Orientation
+    from OCP.TopLoc import TopLoc_Location
+    solidos = _traducir_parte(carpeta / "parte.step", args["reps"])
+    if solidos is None:
+        return 1
+    (carpeta / "formas.bin").write_text(_brep_binario(geo.compuesto(solidos)), encoding="ascii")
+    next(pedidos)
+    cuerpos = []
+    for i, valores, orientacion in json.loads(aislado.reintentar((carpeta / "copias.json").read_text, encoding="utf-8")):
+        t = gp_Trsf()
+        t.SetValues(*valores)
+        cuerpos.append(solidos[i].Located(TopLoc_Location(t)).Oriented(TopAbs_Orientation(orientacion)))
+    np.savez(carpeta / "mallas.npz", **{f"{x}{j}": a for j, m in enumerate(_mallas_de(cuerpos, tuple(args["mallar"])))
+                                        for x, a in zip("vna", m, strict=True)})
+    return 0
+
+
 def ayudante_mallas(carpeta):
-    """En el proceso ayudante: espera la señal, malla los cuerpos de `args.json` como el trabajador y deja mallas.npz."""
-    next(aislado.pedidos_del_padre())
+    """En el proceso ayudante: espera la señal, malla los cuerpos de `args.json` como el trabajador y deja mallas.npz
+    (o traduce y malla su parte de un STEP: `_ayudante_step`)."""
+    pedidos = aislado.pedidos_del_padre()
+    next(pedidos)
     args = json.loads(aislado.reintentar((carpeta / "args.json").read_text, encoding="utf-8"))
+    if "reps" in args:
+        return _ayudante_step(carpeta, args, pedidos)
     if not args["brep"]:
         return 0
     formas, mallar = list(consultas.hijos_compuesto(_forma_binaria(args["brep"]))), tuple(args["mallar"])
