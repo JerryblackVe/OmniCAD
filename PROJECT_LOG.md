@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · ROJOS-ENSAYO.** `test_raro_sk_ranura_total[ancho_vacio]` no era de la app: con `xcb` el `mouseMove` llega tarde y el ancho salía 0; el test espera al cursor (`qWaitFor`). Filas B-1020 a B-1022 (B-1022: ancho 0 tira la ranura).
 - **2026-12-04 · VERSION-040.** Versión 0.4.0 (`__init__.py`, `pyproject.toml`), Hoja de ruta de los dos README al día con `docs/seguimiento/` y `_rs` recompilado en la VPS (`test_boc28_rust.py`: 3 rojos → 23 OK). 940 tests OK, ruff limpio.
 - **2026-12-04 · CAZA-UI.** prueba_ui de bocetos y sólido en la VPS (22 piezas): 11 rojos eran pruebas viejas (textos, Esc B-654, cinta compactada → `A.pulsar_cinta`, espera de previa aparte), arreglados. Filas B-1030…B-1029. Verde: simetría, desfase, herramientas_sólido.
 - **2026-12-04 · P-11j.** XOX: 0 cuerpos sin ubicar (antes 3). `f3d_escena.asignar` ya no cuenta el registro sin malla gemelo de cada cuerpo al emparejar bloques libres por caras. Moleteado mal convertido: B-1024. `test_p11a_f3d_instancias`.

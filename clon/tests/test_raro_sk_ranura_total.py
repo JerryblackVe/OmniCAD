@@ -116,6 +116,12 @@ def test_valores_raros_de_sk_ranura_total_no_rompen_el_boceto(app_qt, campo, tex
         QApplication.instance().processEvents()
         assert lz.entrada is None
         T._mover(lz, 10, 3)
+        # con xcb el movimiento llega después (el ancho vacío toma el del ratón): se espera a que llegue
+        for _ in range(200):
+            if lz.cursor == (10.0, 3.0):
+                break
+            QTest.qWait(10)
+        assert lz.cursor == (10.0, 3.0), lz.cursor
         antes_curvas = len(lz.b.curvas)
         lz._editar_campo_vivo("0")
         assert lz.entrada is not None
