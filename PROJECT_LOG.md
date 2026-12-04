@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-991 cerrado.** Cota del lado de un polígono circunscrito: lo mandaba a metros; el centro auxiliar pesa como un radio (`solver.py`, `quietas`). `test_b991_poligono_circunscrito_cota.py`; ref p10bf regrabada. Nuevas B-992 y B-994.
 - **2026-12-04 · B-972 (Parcial, `_toca`).** Unir automático: un vértice adentro o sobre la herramienta basta. Windows «paleta lucia»: previa 23 → 1,05 s, Aceptar 62 → 40,3 s. 3 lotes de tests OK; los rojos eran ajenos (H-118 y plugins de la PC), arreglados.
 - **2026-12-04 · P-10b-f cerrada.** Meta < 5 ms en el arrastre del octógono: VPS 4,8 y Windows 3,8 ms (3 corridas, `evidencias/integracion/medir_p10bf.py`; `tests/test_p10bf_solver_rust.py`). Lo que falta de la cinta Rust sigue en RS-R4.
 - **2026-12-04 · H-118 (Parcial).** Holgura de rosca modelada: el tope (D−d1)/4 pasa a d1/2; el surco se corre entero. Windows, M30×1,5 0,55 y 1,1 mm: válidas en 0,13–0,27 s. `tests/test_h118_holgura_rosca.py`, 213 OK. Falta decidir el perfil de desfase de Fusion.

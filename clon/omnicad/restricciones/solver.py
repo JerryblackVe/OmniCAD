@@ -196,7 +196,7 @@ class _Sistema:
         self._extra = []
         self._tramos_tangencia = {}
         self.originales = set()      # curvas con una copia desfasada (`_resolver_grupo` no las mueve si puede evitarlo)
-        self.quietas = set()         # B-667: incógnitas de una spline con Perpendicular a una línea: se mueve la línea
+        self.quietas = set()         # pesan como un radio: spline con Perpendicular (B-667), centro de polígono (B-991)
         self._dvar = {}              # (madre, copia) de un desfase de curva libre → índice de su distancia (incógnita)
         self.terminos = []
         self._desc, self._fijos_rs, self._sin_cinta, self._cinta = [], [], False, None     # P-10b-f: la cinta de Rust (`_c`)
@@ -1082,6 +1082,9 @@ class _Sistema:
                 salida += [px - (x[jc] + x[jr] * math.cos(a)), py - (x[jd] + x[jr] * math.sin(a))]
             return salida
         self.terminos.append(f)
+        # B-991: el centro auxiliar pesa como un radio. Con 1e-8 el ruido de las diferencias finitas (~1e-8) movía la
+        # traslación libre en el primer paso de LM: acotar un lado mandaba el polígono a metros. Como Fusion, el centro queda.
+        self.quietas.update((jc, jd))
         for k, v in enumerate(vertices):
             self._c(_POLV, self._op(v) + [jc, jd, jr, jf], (k * paso,))
 
