@@ -769,11 +769,21 @@ def test_preferencias_llenan_el_modelo_de_cada_cli_y_se_puede_escribir_otro(vent
     assert [variante.itemText(i) for i in range(variante.count())] == ["de fábrica", "medium"]
     variante.setCurrentIndex(1)
     proveedor.setCurrentIndex(proveedor.findData("opencode"))
-    assert _esperar_modelos(dlg) and modelo.currentText() == "gpt-6-luna"     # lo elegido no se borra al relistar
-    modelo.setEditText("openrouter/mi-modelo-propio")               # uno que no está en la lista
+    assert _esperar_modelos(dlg) and modelo.currentText() == ""     # B-1049: el modelo de Codex no pasa a OpenCode
+    modelo.setEditText("openrouter/mi-modelo-propio")               # uno que no está en la lista: sin esfuerzos
+    assert not variante.isEnabled() and variante.currentText() == "Este modelo no tiene esfuerzo"
+    modelo.setEditText("opencode/beam-free")
+    assert variante.isEnabled() and [variante.itemText(i) for i in range(variante.count())] == ["de fábrica", "low",
+                                                                                               "high"]
+    modelo.setEditText("openrouter/mi-modelo-propio")
+    proveedor.setCurrentIndex(proveedor.findData("codex"))          # vuelve con lo suyo
+    assert _esperar_modelos(dlg) and (modelo.currentText(), variante.currentText()) == ("gpt-6-luna", "medium")
+    proveedor.setCurrentIndex(proveedor.findData("opencode"))
+    assert _esperar_modelos(dlg) and modelo.currentText() == "openrouter/mi-modelo-propio"
     QTest.mouseClick(dlg.b_aceptar, Qt.LeftButton)
     assert (ventana.prefs["asistente/proveedor"], ventana.prefs["asistente/modelo"], ventana.prefs["asistente/variante"]) \
-        == ("opencode", "openrouter/mi-modelo-propio", "medium")
+        == ("opencode", "openrouter/mi-modelo-propio", "")
+    assert (ventana.prefs["asistente/modelo_codex"], ventana.prefs["asistente/variante_codex"]) == ("gpt-6-luna", "medium")
     otro = DialogoPreferencias(ventana.prefs, inicial="asistente")
     assert _esperar_modelos(otro) and otro.controles["asistente/modelo"].currentText() == "openrouter/mi-modelo-propio"
     otro.controles["asistente/modelo"].setCurrentIndex(0)           # «de fábrica: …» se guarda vacío

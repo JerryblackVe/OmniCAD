@@ -270,6 +270,7 @@ class AgenteLocal:
                     "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__omnicad",
                     "--permission-prompts", "none", "--append-system-prompt-file", sistema]
             argv += ["--model", self.modelo] if self.modelo else []
+            argv += ["--effort", self.variante] if self.variante else []
             argv += ["--resume", self.sesion] if self.sesion else []
             argv += ["--input-format", "stream-json"] if archivos else []   # los adjuntos van como bloques por stdin
             return argv, {"MCP_TOOL_TIMEOUT": str(ESPERA_HERRAMIENTA * 1000)}

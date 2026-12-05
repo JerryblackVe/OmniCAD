@@ -6861,12 +6861,12 @@ Cambia la configuración del Asistente IA (solo los campos pasados). No acepta c
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros:
   - `provider` (texto; opcional, por defecto `null`): proveedor (lista en get_assistant_config › providers), p. ej. "anthropic", "openai", "local".
-  - `model` (texto; opcional, por defecto `null`): modelo del proveedor; "" vuelve al de fábrica.
+  - `model` (texto; opcional, por defecto `null`): modelo del proveedor; "" vuelve al de fábrica. Cada proveedor guarda el suyo (y su esfuerzo).
   - `base_url` (texto; opcional, por defecto `null`): dirección del servidor: "" (la del proveedor), la de un proveedor conocido o una de esta PC (localhost).
   - `default_mode` ("explicar" | "mostrar" | "guiar" | "hacer" o null; opcional, por defecto `null`): modo con que arranca el panel.
   - `max_usd` (número; opcional, por defecto `null`): gasto máximo por pedido en USD, de 0 (sin tope) a 100.
   - `send_images` (true/false; opcional, por defecto `null`): si se le mandan al modelo las imágenes del visor.
-  - `effort` (texto; opcional, por defecto `null`): esfuerzo de OpenCode (--variant) o de Codex (model_reasoning_effort), p. ej. "high"; "" = el de fábrica.
+  - `effort` (texto; opcional, por defecto `null`): esfuerzo de Claude Code (--effort), OpenCode (--variant) o Codex (model_reasoning_effort), p. ej. "high"; los que acepta cada modelo, en list_assistant_models › efforts; "" = el de fábrica.
   - `instructions` (texto; opcional, por defecto `null`): instrucciones propias para todos los chats (hasta 4000 caracteres); "" las borra. No pueden saltear modos, la tarjeta Aplicar, los bloqueos ni el tope de gasto.
   - `permissions` ("cada_paso" | "una_vez" | "nunca" o null; opcional, por defecto `null`): cuándo pregunta el panel: "cada_paso" (cada tanda que cambia algo), "una_vez" (el plan, una vez por pedido) o "nunca" (sin tarjeta). Pisar un archivo existente pregunta siempre; los bloqueos y el tope siguen.
   - `show_tools` (true/false; opcional, por defecto `null`): si el chat del panel muestra una línea por herramienta que usa la IA.

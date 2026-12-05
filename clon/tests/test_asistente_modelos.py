@@ -152,8 +152,23 @@ def test_codex_recibe_el_esfuerzo_y_opencode_la_variante(monkeypatch):
     monkeypatch.setattr(config.agente_local, "AgenteLocal", lambda tipo, ruta, modelo, variante: (tipo, modelo, variante))
     assert config.crear_proveedor({"proveedor": "codex", "modelo": "gpt-6-luna", "variante": " high "}) == \
         ("codex", "gpt-6-luna", "high")
-    assert config.crear_proveedor({"proveedor": "claude_code", "variante": "high"})[2] == ""
+    assert config.crear_proveedor({"proveedor": "claude_code", "variante": "high"})[2] == "high"   # B-1049: --effort
     a = AgenteLocal.__new__(AgenteLocal)
     a.tipo, a.ruta, a.modelo, a.variante, a.sesion, a.carpeta_puente = "codex", "C:/bin/codex.exe", "", "high", None, None
     argv, _extra = a.argumentos("explicar", "C:/tmp", "C:/tmp/sistema.md")
     assert argv[argv.index('model_reasoning_effort="high"') - 1] == "-c" and argv[-1] == "-"
+
+
+def test_b1049_claude_code_trae_sus_esfuerzos_y_los_viejos_ninguno(cli, tmp_path):
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "settings.json").write_text('{"model": "claude-haiku-4-5"}', encoding="utf-8")
+    r = modelos.modelos_disponibles("claude_code")
+    assert r["variantes"]["opus"] == r["variantes"][""] == ["low", "medium", "high", "xhigh", "max"]
+    assert r["variantes"]["claude-haiku-4-5"] == [] and cli.llamadas == []
+
+
+def test_b1049_un_refresco_que_falla_deja_la_ultima_lista_buena(cli):
+    cli.salidas = {"models": OPENCODE}
+    buena = modelos.modelos_disponibles("opencode")
+    cli.salidas = {"models": (1, "Error: sin red")}
+    assert modelos.modelos_disponibles("opencode", refrescar=True) == buena and len(buena["modelos"]) == 3

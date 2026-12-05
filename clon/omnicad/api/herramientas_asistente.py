@@ -74,12 +74,13 @@ def set_assistant_config(sesion, provider: str | None = None, model: str | None 
                          show_tools: bool | None = None):
     """
     provider: proveedor (lista en get_assistant_config › providers), p. ej. "anthropic", "openai", "local".
-    model: modelo del proveedor; "" vuelve al de fábrica.
+    model: modelo del proveedor; "" vuelve al de fábrica. Cada proveedor guarda el suyo (y su esfuerzo).
     base_url: dirección del servidor: "" (la del proveedor), la de un proveedor conocido o una de esta PC (localhost).
     default_mode: modo con que arranca el panel.
     max_usd: gasto máximo por pedido en USD, de 0 (sin tope) a 100.
     send_images: si se le mandan al modelo las imágenes del visor.
-    effort: esfuerzo de OpenCode (--variant) o de Codex (model_reasoning_effort), p. ej. "high"; "" = el de fábrica.
+    effort: esfuerzo de Claude Code (--effort), OpenCode (--variant) o Codex (model_reasoning_effort), p. ej.
+        "high"; los que acepta cada modelo, en list_assistant_models › efforts; "" = el de fábrica.
     instructions: instrucciones propias para todos los chats (hasta 4000 caracteres); "" las borra. No pueden saltear
         modos, la tarjeta Aplicar, los bloqueos ni el tope de gasto.
     permissions: cuándo pregunta el panel: "cada_paso" (cada tanda que cambia algo), "una_vez" (el plan, una vez por
@@ -126,13 +127,21 @@ def set_assistant_config(sesion, provider: str | None = None, model: str | None 
         cambios["permisos"] = permissions
     if show_tools is not None:
         cambios["ver_herramientas"] = show_tools
+    pedidos = sorted(cambios)
     ajustes = _ajustes()
+    antes = _leer_config(ajustes)
+    nuevo = cambios.get("proveedor", antes["proveedor"])
+    if nuevo != antes["proveedor"]:      # B-1049: cada proveedor guarda su modelo y su esfuerzo; no pasan al otro
+        for k in ("modelo", "variante"):
+            cambios.setdefault(f"{k}_{antes['proveedor']}", antes[k])
+            cambios.setdefault(k, antes.get(f"{k}_{nuevo}", ""))
+    cambios.update({f"{k}_{nuevo}": cambios[k] for k in ("modelo", "variante") if k in cambios})
     for clave, valor in cambios.items():
         ajustes.setValue(f"asistente/{clave}", valor)
     ajustes.sync()
     if ajustes.status() != ajustes.Status.NoError:
         raise error("FILE_ERROR", "No se pudieron guardar las preferencias del Asistente.")
-    return {**_resumen(_leer_config(ajustes)), "updated": sorted(cambios)}
+    return {**_resumen(_leer_config(ajustes)), "updated": pedidos}
 
 
 def _instrucciones(texto):
@@ -302,7 +311,7 @@ def _pedir_al_cli(sesion, cfg, prompt, mode, bloques):
         antes, limite = copia.read_bytes(), time.monotonic() + TOPE_CLI_S
         try:
             agente = AgenteLocal(tipo, cfg[f"ruta_{tipo}"], cfg["modelo"],
-                                 cfg["variante"] if tipo != "claude_code" else "")
+                                 cfg["variante"])
             agente.documento = str(copia)
             r = agente.correr(prompt, armar_sistema(sesion, mode, None, cfg["instrucciones"]), mode, al_evento,
                               cancelado=lambda: time.monotonic() > limite,

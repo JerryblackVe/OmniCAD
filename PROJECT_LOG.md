@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1049.** Asistente: cada proveedor guarda su modelo y esfuerzo (`modelo_<p>`/`variante_<p>`); Esfuerzo en lista bajo Modelo, gris sin esfuerzos; Claude Code con `--effort`; ↻ fallido deja la última lista. Modo por defecto a «Más opciones» (UX-5). Tests b1049 + asistente verdes.
 - **2026-12-04 · P-262b (Parcial).** Voronoi orgánico: celdas muy distintas, malla propia + Taubin; previa 7,8→2,5 s, Aceptar 6,1→2,1 s (VPS). Esfera, cilindro, agujero y brida; Espesor mínimo (pref. impresion/pared_min_mm), avisos. B-1047 cerrado. Nuevo P-264.
 - **2026-12-04 · B-998 cerrado.** Polígono circunscrito con alguna tangencia borrada: con 3 o más que quedan y el círculo en el centro, el solver lo toma como su círculo (como B-994); arrastrar un vértice ya no lo achica a un punto. `solver.py`. Test `test_b998_*` (con y sin Rust), falla sin el arreglo.
 - **2026-12-04 · B-676 cerrado.** «Unir sin resultado estanco» (galería 55756 y 25387) ya no pasa: lo arregló B-699 (1e339084, curvas sueltas dentro del perfil), hallado por bisect. Test test_b676 (tubo + oreja, 168 013 mm³ como Fusion) falla antes de B-699 y pasa en main.

@@ -242,7 +242,7 @@ def test_lista_corta_por_modo_reusa_la_regla_de_herramientas():
 
 
 def test_claude_argumentos_segun_modo_y_sin_token_ni_pedido(lanzar):
-    a = AgenteLocal("claude_code", modelo="sonnet")
+    a = AgenteLocal("claude_code", modelo="sonnet", variante="xhigh")
     a.carpeta_puente = "D:/puente del panel"
     correr(a, lanzar, ProcesoFalso(CLAUDE), modo="explicar", texto="borrá todo & del C:")
     lanzado = lanzar[-1]
@@ -250,6 +250,7 @@ def test_claude_argumentos_segun_modo_y_sin_token_ni_pedido(lanzar):
     assert argv[argv.index("--allowedTools") + 1] == "mcp__omnicad"       # el servidor ya expone solo las del modo
     assert argv[argv.index("--tools") + 1] == "" and "--strict-mcp-config" in argv
     assert argv[argv.index("--model") + 1] == "sonnet" and "--resume" not in argv
+    assert argv[argv.index("--effort") + 1] == "xhigh"                    # B-1049
     mcp = json.loads(lanzado["archivos"]["mcp.json"])["mcpServers"]["omnicad"]
     assert mcp["args"][:4] == ["-m", "omnicad.servidor_mcp", "--modo", "vivo"] and mcp["command"] == sys.executable
     assert tools_del_mcp(mcp["args"]) == Herramientas(modo="explicar").para_cli()
@@ -419,7 +420,7 @@ def test_crear_proveedor_arma_el_agente_con_ruta_modelo_y_variante(monkeypatch):
                                 "modelo": ""})
     assert (a.ruta, a.modelo, a.variante) == ("D:/oc/opencode.exe", "openai/gpt-6.1-sol", "high")
     c = config.crear_proveedor({"proveedor": "claude_code", "ruta_claude_code": "C:/c/claude.exe", "variante": "high"})
-    assert (c.modelo, c.variante) == ("", "")   # la variante es solo de OpenCode
+    assert (c.modelo, c.variante) == ("", "high")   # B-1049: Claude Code también recibe el esfuerzo (--effort)
 
 
 # ---------------------------------------------------------------- en la ventana: puente temporal y tarjeta Aplicar

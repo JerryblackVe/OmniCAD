@@ -781,17 +781,17 @@ PAGINAS = [
          "Elegí el proveedor y tocá «Probar conexión»."),
         ("asistente/proveedor", "Proveedor", "combo", [(k, v[0]) for k, v in config_asistente.PROVEEDORES.items()]),
         ("asistente/modelo", "Modelo", "modelo", None),
+        ("asistente/variante", "Esfuerzo", "esfuerzo", None),        # B-1049: justo debajo de Modelo
         (None, "En esta PC", "estado_clis", None),
         (None, "Clave de API", "estado_clave", None),
-        ("asistente/modo", "Modo por defecto", "combo",
-         [("explicar", "Explicar"), ("mostrar", "Mostrar"), ("guiar", "Guiar"), ("hacer", "Hacer")]),
         ("asistente/tope_usd", "Tope de gasto por pedido (0 = sin tope)", "decimal", (0.0, 100.0)),
         ("asistente/permisos", "Permisos", "combo", [("cada_paso", "Preguntar en cada paso"),
                                                      ("una_vez", "Preguntar una vez por pedido"),
                                                      ("nunca", "No preguntar")]),
         (None, "Conexión", "probar", None),
+        ("asistente/modo", "Modo por defecto", "combo",
+         [("explicar", "Explicar"), ("mostrar", "Mostrar"), ("guiar", "Guiar"), ("hacer", "Hacer")]),
         ("asistente/base_url", "Dirección del servidor (base_url)", "texto", None),
-        ("asistente/variante", "Esfuerzo (variante de OpenCode, esfuerzo de Codex)", "editable", None),
         ("asistente/ruta_claude_code", "Ruta de Claude Code", "ruta_cli", None),
         ("asistente/ruta_codex", "Ruta de Codex", "ruta_cli", None),
         ("asistente/ruta_opencode", "Ruta de OpenCode", "ruta_cli", None),
@@ -802,8 +802,9 @@ PAGINAS = [
 ]
 
 
-# UX-5: a la vista quedan 5 campos (proveedor, modelo, modo, tope y permisos); el resto, en «Más opciones».
-AVANZADAS_ASISTENTE = ("asistente/base_url", "asistente/variante", "asistente/ruta_claude_code", "asistente/ruta_codex",
+# UX-5: a la vista quedan 5 campos (proveedor, modelo, esfuerzo, tope y permisos); el resto, en «Más opciones». El modo
+# por defecto va adentro (B-1049): el panel del Asistente tiene el suyo a la vista.
+AVANZADAS_ASISTENTE = ("asistente/modo", "asistente/base_url", "asistente/ruta_claude_code", "asistente/ruta_codex",
                        "asistente/ruta_opencode", "asistente/imagenes", "asistente/ver_herramientas",
                        "asistente/instrucciones")
 CLAVES_GRAFICOS = tuple(clave for pagina, *_r, filas in PAGINAS if pagina == "graficos" for clave, *_x in filas if clave)
@@ -879,6 +880,10 @@ class DialogoPreferencias(QDialog):
         self.crear_proveedor = config_asistente.crear_proveedor   # los tests ponen el proveedor falso
         self._pedido_modelos = None    # Asistente IA › Modelo: el último pedido de lista (los viejos se descartan)
         self._modelos = {"modelos": [], "fabrica": "", "variantes": {}, "motivo": ""}   # la última lista que llegó
+        # B-1049: cada proveedor guarda su modelo y su esfuerzo; al cambiar de proveedor no pasan al otro
+        self._elegidos = {}            # {proveedor: (modelo, esfuerzo)} de los que se dejaron en este diálogo
+        self._proveedor_visto = None
+        self._esfuerzo_deseado = ""    # el que eligió la persona; la lista lo muestra si el modelo lo acepta
         self.modelos_listos.connect(self._modelos_listos)
         self.rutas_listas.connect(self._rutas_listas)
         self._rutas = _ULTIMAS_RUTAS_CLI   # {tipo: ruta del CLI o None}; None hasta que un hilo la encuentra
@@ -1210,6 +1215,14 @@ class DialogoPreferencias(QDialog):
                     form.addRow("", self.estado_modelos)       # renglón propio: el aviso entra en uno
                     self.controles[clave] = c
                     continue
+            elif tipo == "esfuerzo":                  # B-1049: los esfuerzos del modelo elegido, nada a mano
+                c = QComboBox(minimumWidth=220, toolTip="Cuánto piensa la IA antes de responder. La lista sale del "
+                                                        "modelo elegido.")
+                c.addItem("de fábrica", "")
+                self._esfuerzo_deseado = actual
+                # al llenarla van las señales tapadas: un cambio de índice es de la persona
+                c.currentIndexChanged.connect(lambda _i, c=c: setattr(self, "_esfuerzo_deseado", c.currentData() or ""))
+                c.currentIndexChanged.connect(self._cambio)
             elif tipo == "decimal":
                 c = (NumeroDecimal(suffix=" mm", decimals=2, singleStep=0.05) if clave.startswith("impresion/")
                      else NumeroDecimal(suffix=" USD", decimals=2, singleStep=0.1))
@@ -1420,6 +1433,7 @@ class DialogoPreferencias(QDialog):
         proveedor = self.controles["asistente/proveedor"].currentData()
         _nombre, variable, modelo, base_url = config_asistente.PROVEEDORES[proveedor]
         agente = proveedor in config_asistente.AGENTES_LOCALES
+        self._cambiar_elegidos(proveedor)
         self.controles["asistente/modelo"].lineEdit().setPlaceholderText(f"de fábrica: {modelo or 'el que use el CLI'}")
         if self.arbol.currentItem() is self._items["asistente"]:     # perezoso: solo con la página a la vista
             self._pedir_modelos()
@@ -1440,10 +1454,22 @@ class DialogoPreferencias(QDialog):
         self.estado_clave.setText(texto)
         temas.poner_rol(self.estado_clave, rol)
 
+    def _cambiar_elegidos(self, proveedor):
+        """B-1049: deja el modelo y el esfuerzo del proveedor anterior y pone los del nuevo (o los que tenía guardados)."""
+        anterior, self._proveedor_visto = self._proveedor_visto, proveedor
+        if anterior is None or anterior == proveedor:
+            return
+        self._elegidos[anterior] = (self._valores()["asistente/modelo"], self._esfuerzo_deseado)
+        self._modelos = {"modelos": [], "fabrica": "", "variantes": {}, "motivo": ""}   # la del anterior no sirve
+        modelo, self._esfuerzo_deseado = self._elegidos.get(proveedor) or (
+            self.prefs[f"asistente/modelo_{proveedor}"], self.prefs[f"asistente/variante_{proveedor}"])
+        self.controles["asistente/modelo"].setEditText(modelo)
+        self._llenar_variantes()
+
     def _resumir_mas(self):
         """UX-5: con «Más opciones» cerrada se ve qué tiene puesto adentro (nada si está todo de fábrica)."""
         valores = self._valores()
-        nombres = {"asistente/base_url": "servidor propio", "asistente/variante": "esfuerzo",
+        nombres = {"asistente/modo": "modo", "asistente/base_url": "servidor propio",
                    "asistente/ruta_claude_code": "ruta propia", "asistente/ruta_codex": "ruta propia",
                    "asistente/ruta_opencode": "ruta propia", "asistente/imagenes": "sin imágenes",
                    "asistente/ver_herramientas": "ver herramientas", "asistente/instrucciones": "instrucciones"}
@@ -1554,18 +1580,26 @@ class DialogoPreferencias(QDialog):
         self._llenar_variantes()
 
     def _llenar_variantes(self, *_):
-        """Esfuerzos del modelo elegido (o del de fábrica), si el proveedor los informa (OpenCode, Codex)."""
+        """B-1049: los esfuerzos que acepta el modelo elegido (o el de fábrica) de este proveedor; gris si no tiene."""
         resultado = self._modelos
         modelo = self._valores()["asistente/modelo"] or resultado["fabrica"].split(" · ")[0]
+        esfuerzos = resultado["variantes"].get(modelo) or []
+        deseado = self._esfuerzo_deseado
+        if not resultado["modelos"]:             # la lista no llegó (o falló): se respeta lo guardado
+            esfuerzos = [deseado] if deseado else []
         c = self.controles["asistente/variante"]
-        texto = c.currentText()
+        antes = c.currentData()
         c.blockSignals(True)
         c.clear()
-        c.addItem("de fábrica", "")
-        for variante in resultado["variantes"].get(modelo) or []:
-            c.addItem(variante, variante)
-        c.setEditText(texto)
+        sin = bool(resultado["modelos"]) and not esfuerzos
+        c.addItem("Este modelo no tiene esfuerzo" if sin else "de fábrica", "")
+        for esfuerzo in esfuerzos:
+            c.addItem(esfuerzo, esfuerzo)
+        c.setCurrentIndex(max(c.findData(deseado), 0))
+        c.setEnabled(not sin)
         c.blockSignals(False)
+        if c.currentData() != antes:
+            self._cambio()
 
     def _probar_conexion(self):
         fila = QHBoxLayout()
@@ -1793,6 +1827,13 @@ class DialogoPreferencias(QDialog):
                 salida[clave] = c.value()
             else:
                 salida[clave] = c.value()
+        if "asistente/variante" in salida:          # B-1049: lo que cada proveedor tiene elegido
+            elegidos = {**self._elegidos, salida["asistente/proveedor"]: (salida["asistente/modelo"],
+                                                                         salida["asistente/variante"])}
+            for p in config_asistente.PROVEEDORES:
+                modelo, esfuerzo = elegidos.get(p) or (self.prefs[f"asistente/modelo_{p}"],
+                                                        self.prefs[f"asistente/variante_{p}"])
+                salida[f"asistente/modelo_{p}"], salida[f"asistente/variante_{p}"] = modelo, esfuerzo
         return salida
 
     def _cargar(self):
@@ -1837,6 +1878,8 @@ class DialogoPreferencias(QDialog):
 
     def _restablecer(self):
         self.prefs.restablecer()
+        self._elegidos.clear()
+        self._esfuerzo_deseado = self.prefs["asistente/variante"]
         self._cargar()
         self.b_aplicar.setEnabled(False)
         self.aplicado.emit()

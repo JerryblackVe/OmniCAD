@@ -6,6 +6,7 @@ import json
 import pytest
 
 from omnicad import api
+from omnicad.api import herramientas_asistente
 from omnicad.asistente import config, historial
 from omnicad.asistente.proveedores.base import ErrorProveedor, PedidoHerramienta, ProveedorFalso, Respuesta
 from omnicad.servidor_mcp.servidor import GRUPOS_CONOCIDOS, GRUPOS_POR_DEFECTO
@@ -242,3 +243,31 @@ def test_ask_en_vivo_lleva_la_seleccion_de_la_ventana(monkeypatch):
     monkeypatch.setattr(config, "crear_proveedor", lambda cfg: Lector([]))
     assert api.llamar(s, "assistant_ask", {"prompt": "que es esto?", "mode": "explicar"})["ok"]
     assert "cara plana de Cuerpo1 · 40 × 20 mm · área 800 mm² · ref Cuerpo1/F" in recibidos[0]
+
+
+def test_b1049_cada_proveedor_guarda_su_modelo_y_su_esfuerzo():
+    s = api.Sesion()
+    ajustes = herramientas_asistente._ajustes()                 # como lo dejaba la versión anterior: sin modelo_opencode
+    ajustes.setValue("asistente/proveedor", "opencode")
+    ajustes.setValue("asistente/modelo", "viejo/modelo")
+    ajustes.sync()
+    assert api.llamar(s, "set_assistant_config", {"provider": "codex"})["ok"]
+    assert api.llamar(s, "set_assistant_config", {"provider": "opencode"})["result"]["model"] == "viejo/modelo"
+    assert api.llamar(s, "set_assistant_config", {"provider": "opencode", "model": "nvidia/kimi-k3.1-pro",
+                                                  "effort": "high"})["ok"]
+    r = api.llamar(s, "set_assistant_config", {"provider": "codex"})["result"]
+    assert (r["model"], r["effort"], r["updated"]) == ("", "", ["proveedor"])     # el de OpenCode no pasa a Codex
+    assert api.llamar(s, "set_assistant_config", {"model": "gpt-6-luna", "effort": "medium"})["ok"]
+    r = api.llamar(s, "set_assistant_config", {"provider": "opencode"})["result"]
+    assert (r["model"], r["effort"]) == ("nvidia/kimi-k3.1-pro", "high")
+    r = api.llamar(s, "set_assistant_config", {"provider": "codex"})["result"]
+    assert (r["model"], r["effort"]) == ("gpt-6-luna", "medium")
+
+
+def test_b1049_list_assistant_models_trae_los_esfuerzos_de_claude_code(monkeypatch, tmp_path):
+    from omnicad.asistente import modelos
+    monkeypatch.setattr(modelos, "_memoria", {})
+    monkeypatch.setattr(modelos, "ejecutable", lambda tipo, ruta="": f"C:/bin/{tipo}.exe")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))          # sin settings.json: ningún modelo de fábrica
+    r = api.llamar(api.Sesion(), "list_assistant_models", {"provider": "claude_code"})["result"]
+    assert r["efforts"]["opus"] == ["low", "medium", "high", "xhigh", "max"] and "fable" in r["models"]

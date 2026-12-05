@@ -5,13 +5,14 @@
 - Codex: `codex debug models` (catálogo JSON; solo los de visibilidad «list», con sus niveles de esfuerzo); si el
   comando falla, la caché `~/.codex/models_cache.json`. El de fábrica es el `model` de `~/.codex/config.toml`.
 - Claude Code no tiene comando para listar: sus alias y los nombres completos actuales; el de fábrica es el `model`
-  de `~/.claude/settings.json`.
+  de `~/.claude/settings.json`. Esfuerzos (`--effort`): low, medium, high, xhigh y max en los modelos actuales; el
+  CLI baja en silencio el que su modelo no acepte. Los viejos de `SIN_ESFUERZO` no tienen (regla del CLI 2.1.334).
 - Por API: `GET /models` (no gasta). Con los que piden clave, solo si la variable de la clave está definida.
 
 Los tres CLI se buscan solos (agente_local.ejecutable); `detectar_clis` dice cuáles están.
 
 El resultado queda en memoria mientras dure la sesión (`refrescar=True` lo vuelve a pedir). Nunca lanza: si algo
-falla, la lista viene vacía y `motivo` dice por qué.
+falla, vuelve la última lista buena (B-1049) o, sin ninguna, la lista vacía y `motivo` dice por qué.
 """
 import json
 import os
@@ -26,6 +27,8 @@ from .proveedores.agente_local import AGENTES, SEGURO, correr_corto, ejecutable
 
 CLAUDE_CODE = ["fable", "opus", "sonnet", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5",
                "claude-haiku-5-5"]
+ESFUERZOS_CLAUDE = ["low", "medium", "high", "xhigh", "max"]
+SIN_ESFUERZO = re.compile(r"claude-3-|claude-(opus-4-[01]|sonnet-4-[05]|haiku-4-5)\b")
 ESPERA = 45          # s: el CLI podría colgarse (corre en un hilo); el primer arranque de OpenCode pasa los 20 s
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _memoria = {}
@@ -111,7 +114,9 @@ def _claude():
     except (OSError, ValueError, AttributeError):
         fabrica = None
     fabrica = fabrica if isinstance(fabrica, str) and SEGURO.match(fabrica) else ""
-    return list(dict.fromkeys(CLAUDE_CODE + ([fabrica] if fabrica else []))), fabrica
+    nombres = list(dict.fromkeys(CLAUDE_CODE + ([fabrica] if fabrica else [])))
+    # "" = sin elegir modelo: el que use el CLI, que también acepta --effort
+    return nombres, fabrica, {m: [] if SIN_ESFUERZO.search(m) else ESFUERZOS_CLAUDE for m in ["", *nombres]}
 
 
 def _api(proveedor, base_url):
@@ -144,7 +149,7 @@ def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):
         if proveedor in AGENTES and ejecutable(proveedor, ruta) is None:   # ni la caché de Codex: no se puede usar
             raise RuntimeError(_no_instalado(proveedor, ruta))
         if proveedor == "claude_code":
-            resultado["modelos"], resultado["fabrica"] = _claude()
+            resultado["modelos"], resultado["fabrica"], resultado["variantes"] = _claude()
         elif proveedor == "opencode":
             resultado["variantes"] = _opencode(ruta)
             resultado["modelos"] = list(resultado["variantes"])
@@ -161,4 +166,6 @@ def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):
         resultado["motivo"] = (str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}")[:300]
     if resultado["modelos"] or not resultado["motivo"]:
         _memoria[clave] = resultado        # una falla no queda guardada: el próximo intento vuelve a probar
+    elif clave in _memoria:                # ↻ que falla: sigue la última lista buena, sin mostrar el error (B-1049)
+        return _memoria[clave]
     return resultado

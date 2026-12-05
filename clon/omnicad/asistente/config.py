@@ -30,13 +30,15 @@ DEFECTOS = {
     "modo": "guiar",
     "tope_usd": 0.5,         # gasto máximo por pedido; 0 = sin tope
     "imagenes": True,        # mandarle al modelo las imágenes del visor
-    "variante": "",          # esfuerzo: --variant de OpenCode o model_reasoning_effort de Codex; vacío = el de fábrica
+    "variante": "",          # esfuerzo: --effort de Claude Code, --variant de OpenCode o model_reasoning_effort de Codex
     "ruta_claude_code": "",  # modo suscripción: ruta del CLI; vacío = se busca solo
     "ruta_codex": "",
     "ruta_opencode": "",
     "instrucciones": "",     # instrucciones propias de la persona (IA-12): van al prompt de todos los chats
     "permisos": "una_vez",   # cuándo pregunta (IA-15): cada_paso, una_vez o nunca (asistente/herramientas.PERMISOS)
     "ver_herramientas": False,   # el chat muestra una línea por herramienta que usa la IA (IA-15)
+    # B-1049: el modelo y el esfuerzo que cada proveedor tenía elegidos («modelo» y «variante» son los del elegido)
+    **{f"{k}_{p}": "" for p in PROVEEDORES for k in ("modelo", "variante")},
 }
 # Lo que lee crear_proveedor de las preferencias (prefijo «asistente/»). ruta_<agente> vacía = se busca solo.
 CLAVES = ("proveedor", "modelo", "base_url", "variante") + tuple(f"ruta_{a}" for a in AGENTES_LOCALES)
@@ -75,7 +77,7 @@ def crear_proveedor(config):
     modelo = modelo_de(config)
     if nombre in AGENTES_LOCALES:
         return agente_local.AgenteLocal(nombre, config.get(f"ruta_{nombre}") or "", modelo,
-                           (config.get("variante") or "").strip() if nombre in ("opencode", "codex") else "")
+                           (config.get("variante") or "").strip())
     if nombre == "anthropic":
         return ProveedorAnthropic(modelo)
     base_url = (config.get("base_url") or "").strip() or PROVEEDORES[nombre][3]
