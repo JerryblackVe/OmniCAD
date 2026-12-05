@@ -583,6 +583,26 @@ def centro_arista(arista):
     return punto_en_ruta(arista, 0.5)
 
 
+def cortador_de_rayos(forma):
+    """Árbol de cajas de las caras de `forma` para cortarla con muchos rayos (B-1056: el cursor de un boceto)."""
+    from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
+    cortador = IntCurvesFace_ShapeIntersector()
+    cortador.Load(forma, 1e-6)
+    return cortador
+
+
+def primer_corte(cortador, origen, direccion):
+    """(t, cara) del primer corte del rayo origen + t·direccion (t ≥ 0) con la forma de `cortador_de_rayos`; None si
+    no la toca."""
+    from OCP.gp import gp_Dir, gp_Lin
+    cortador.Perform(gp_Lin(gp_Pnt(*map(float, origen)), gp_Dir(*map(float, direccion))), 0.0, 1e7)
+    cortes = [(cortador.WParameter(i), i) for i in range(1, cortador.NbPnt() + 1)] if cortador.IsDone() else []
+    if not cortes:
+        return None
+    t, i = min(cortes)
+    return float(t), cortador.Face(i)
+
+
 def lugar_en_cara(cara, punto):
     """(s, t) del punto más cercano sobre la cara, como fracción de su rango (u, v): así el lugar tocado sigue a la cara
     cuando cambia de tamaño (`punto_lugar` lo vuelve a 3D)."""

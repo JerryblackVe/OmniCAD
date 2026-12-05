@@ -104,6 +104,19 @@ class Triada:
         return salida
 
 
+def modelo_de_la_vista(vis, lienzo):
+    """B-1056: lo que se ve del modelo (otros bocetos, cuerpos, construcción) donde se engancha el cursor del boceto que
+    edita `lienzo` (`timeline.enganche.Modelo`), o None sin documento."""
+    estado = lienzo.estado_referencias()
+    if estado is None:
+        return None
+    from ..timeline.enganche import modelo_de
+    ocultos = set(vis._ocultos) | set(vis._excluir_bocetos)
+    if not vis.config.visibilidad.get("bocetos", True):
+        ocultos |= set(estado.bocetos)
+    return modelo_de(estado, lienzo.op_boceto, ocultos, tuple(k for k, si in vis.config.origen.items() if si))
+
+
 def _dist_segmento(q, a, b):
     ab = b - a
     t = max(0.0, min(1.0, float((q - a) @ ab) / max(float(ab @ ab), 1e-12)))
@@ -122,6 +135,7 @@ class Interaccion3D(QObject):
         self.ayuda = None                  # `Ayuda3D` bajo el cursor: alineación, punto medio, intersección, tangente…
         self._proy = None                  # (clave, `Proyeccion`): el boceto 3D visto desde el plano activo
         self.uniones = {}                  # punto del clic (redondeado) → restricciones 3D que deja su ayuda (BOC-74)
+        self.refs_clic = {}                # punto del clic (redondeado) → referencia del modelo que sigue (B-1056)
         self._ayuda_clic = None
 
     # ------------------------------------------------------------ atajos al modo boceto
@@ -135,7 +149,7 @@ class Interaccion3D(QObject):
 
     def activar(self, valor):
         self.activo = bool(valor)
-        self.picks, self.arrastre, self.uniones = [], None, {}
+        self.picks, self.arrastre, self.uniones, self.refs_clic = [], None, {}, {}
         self._sin_ayuda()
         self.dibujar()
 
@@ -244,8 +258,20 @@ class Interaccion3D(QObject):
             return None
         tol = _AYUDA_PX / max(self.visor.px_por_mm(), 1e-9)
         lista = inf3.ayudas(self._proyeccion(), p, tol, self.picks[-1] if self.picks else None, previa=self.ayuda,
-                            rayo=self._rayo(pos))
+                            rayo=self._rayo(pos), modelo=modelo_de_la_vista(self.visor, self.modo.lienzo),
+                            plano=self.modo.plano)
         return lista[0] if lista else None
+
+    def _asa_que_manda(self, pos):
+        """El asa de la tríada bajo el cursor; sobre el plano de una de sus asas gana un punto (del boceto o del modelo)
+        que esté ahí: B-1056, el centro de un círculo en el origen, donde arranca la tríada."""
+        asa = self.asa_en(pos)
+        if asa is None or asa[0] != "plano" or self.herramienta in (None, "seleccionar"):
+            return asa
+        if self.punto_en(pos) is not None:
+            return None
+        a = self._ayuda_en(self.triada.punto_en_plano(*self._rayo(pos)), pos)
+        return None if a is not None and a.ref is not None and a.inferencia.clase == 0 else asa
 
     def _sin_ayuda(self):
         self.ayuda = None
@@ -257,7 +283,7 @@ class Interaccion3D(QObject):
     def _actualizar_ayuda(self, pos):
         """Con el ratón quieto sobre el plano activo: busca la ayuda y le avisa al lienzo (marcador y etiqueta)."""
         nueva = None
-        if self.punto_en(pos) is None and self.asa_en(pos) is None:
+        if self.punto_en(pos) is None and self._asa_que_manda(pos) is None:
             nueva = self._ayuda_en(self.triada.punto_en_plano(*self._rayo(pos)), pos)
         q = None if nueva is None else self.a_pantalla(nueva.punto)
         if q is None:
@@ -292,7 +318,7 @@ class Interaccion3D(QObject):
             if cid is None or not self.editar_isoparametrica(cid):
                 self._terminar_spline()
             return True
-        asa, inicio = self.asa_en(pos), None
+        asa, inicio = self._asa_que_manda(pos), None
         tri = self.triada
         if asa is not None and asa[0] != "plano":
             o, d = self._rayo(pos)
@@ -318,6 +344,11 @@ class Interaccion3D(QObject):
             self.uniones[self._clave(p)] = u
         else:
             self.uniones.pop(self._clave(p), None)         # un clic sin ayuda no hereda la de uno anterior en ese lugar
+        ref = getattr(self._ayuda_clic, "ref", None)
+        if ref is not None:
+            self.refs_clic[self._clave(p)] = ref
+        else:
+            self.refs_clic.pop(self._clave(p), None)
         self.picks.append(p)
         self.triada.origen = np.array(p, float)
         self._crear()
@@ -428,6 +459,11 @@ class Interaccion3D(QObject):
         al punto de cada clic y, con la línea, las de su último clic (perpendicular, eje). Solo las que ya se cumplen."""
         b = self.modo.boceto
         g, valores = b3.datos(b), self._valores_cotas()
+        for p in picks:                     # B-1056: el punto enganchado al modelo lo sigue (como Incluir geometría 3D)
+            ref = self.refs_clic.get(self._clave(p))
+            pid = next((k for k, q in g["puntos"].items() if math.dist(q, p) < 1e-6), None) if ref else None
+            if pid is not None:
+                b3.vincular_punto(b, pid, {"tool": "snap", "refs": [ref]})
         if valores is None:
             return
         nuevo = None if isinstance(nuevo, list) else nuevo        # un rectángulo: sus clics se unen por posición

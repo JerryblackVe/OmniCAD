@@ -16,7 +16,8 @@ Tipos de referencia (dicts serializables):
   - {"tipo": "boceto", "boceto": id}
   - {"tipo": "forzado", "modo": ..., "base": referencia, ...}           punto de forzado sobre una cara, arista o plano:
         centro_cara, tangencial ("indice"), lugar_cara ("uv": fracción del rango de la cara), centro_arista,
-        en_arista ("fraccion" del largo) o lugar_plano ("uv": coordenadas del plano)
+        en_arista ("fraccion" del largo), lugar_plano ("uv": coordenadas del plano) o en_eje ("distancia" en mm
+        desde el punto del eje), o centro_circulo (el centro de una arista circular, también de un arco)
 `resolver` devuelve una `Entidad` con lo que cada operación necesita (forma OCC, plano, eje o
 punto) y `dependencias` dice de qué pasos del timeline depende la referencia.
 """
@@ -99,10 +100,13 @@ def _problema_forzado(ref):
     elif modo == "en_arista":
         if not es_numero(ref.get("fraccion")):
             return "el modo «en_arista» necesita «fraccion»: un número"
+    elif modo == "en_eje":
+        if not es_numero(ref.get("distancia")):
+            return "el modo «en_eje» necesita «distancia»: mm desde el punto del eje"
     elif modo == "tangencial":
         if not isinstance(ref.get("indice"), int):
             return "el modo «tangencial» necesita «indice»: un entero"
-    elif modo not in ("centro_cara", "centro_arista"):
+    elif modo not in ("centro_cara", "centro_arista", "centro_circulo"):
         return f"modo de punto de forzado desconocido: «{modo}»"
     return None
 
@@ -317,6 +321,10 @@ def resolver(ref, estado):
         return ent
     if t == "punto_boceto":
         br = _boceto(estado, ref["boceto"])
+        puntos3d = br.boceto.geo3d.get("puntos", {})
+        if ref["punto"] not in br.boceto.puntos and ref["punto"] in puntos3d:     # B-1056: punto del Boceto 3D
+            from ..restricciones import boceto3d
+            return Entidad(t, punto=boceto3d.a_mundo(br.plano, puntos3d[ref["punto"]]), plano=br.plano, boceto=br)
         if ref["punto"] not in br.boceto.puntos:
             raise ErrorReferencia("El punto del boceto ya no existe.")
         return Entidad(t, punto=br.plano.a_3d(*br.boceto.coords(ref["punto"])), plano=br.plano, boceto=br)
@@ -334,6 +342,9 @@ def _punto_forzado(ref, estado):
     if modo == "libre":
         return np.asarray(ref["punto"], float)
     base = resolver(ref["base"], estado)
+    if modo == "en_eje":                       # B-1056: un punto sobre un eje, a `distancia` mm de su punto
+        p, d = como_eje(base)
+        return np.asarray(p, float) + geo_dir(d) * float(ref["distancia"])
     if modo == "lugar_plano":
         if base.plano is None:
             raise ErrorReferencia("El punto de forzado se perdió: su plano ya no está.")
@@ -351,6 +362,8 @@ def _punto_forzado(ref, estado):
         return puntos[ref["indice"]]
     if modo == "centro_arista":
         return cs.centro_arista(base.forma)
+    if modo == "centro_circulo":                 # B-1056: el centro de un arco (empalme, ranura), no su medio
+        return cs.punto_centro(base.forma)
     return cs.punto_en_ruta(base.forma, ref["fraccion"])
 
 

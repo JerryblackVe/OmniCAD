@@ -17,6 +17,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Bocetos:** la Línea y las demás herramientas se enganchan a cualquier punto del modelo (centros y puntos de otros bocetos, vértices, medios y centros de aristas, origen y construcción) y se resalta con su nombre; en Boceto 3D el punto queda ligado y sigue al modelo, y sin Boceto 3D se proyecta solo, como en Fusion. La polilínea sirve de línea central de una solevación.
 - **Plugins:** botón «Plugins…» en Utilidades › Complementos y en Secuencias de comandos; el selector recuerda la carpeta, la confirmación se entiende en 1 renglón y avisa si el plugin hace lento el arranque.
 - **Asistente IA:** con OpenCode y Claude Code el segundo mensaje de un chat ya no falla con «Location not found».
 - **Asistente IA:** si el modelo elegido no anda con tu cuenta (Codex con ChatGPT), te dice que elijas otro de la lista.

@@ -891,6 +891,37 @@ class LienzoBaseMixin:
         self.inf_lista = lista
         return lista[self._inf_alt % len(lista)] if lista else None
 
+    def _punto_del_modelo(self, pos):
+        """B-1056: el punto del modelo bajo el cursor (de otro boceto, vértice, medio o centro de arista, origen o punto
+        de construcción) proyectado al plano del boceto, como `Inferencia` con su referencia en `ref_modelo`; None si no
+        hay. Al hacer clic se proyecta de verdad (`proyectar_punto_modelo`) y queda ligado al modelo."""
+        if self.visor is None or self.plano is None:
+            return None
+        from ..restricciones.inferencia import Inferencia
+        from ..timeline.enganche import CLASE_PUNTO
+        from .triada3d import modelo_de_la_vista
+        modelo = modelo_de_la_vista(self.visor, self)
+        if modelo is None:
+            return None
+        o, d = self.visor.rayo(pos)
+        for e in modelo.buscar(o, d, TOL_PX / max(self.px_por_mm(), 1e-9), solo_puntos=True):
+            if e.clase == CLASE_PUNTO:
+                inf = Inferencia(e.tipo, tuple(map(float, self.plano.a_uv(e.punto))), None, None, [], e.etiqueta,
+                                 e.distancia, CLASE_PUNTO, (e.clave(),))
+                inf.ref_modelo = e.ref
+                return inf
+        return None
+
+    def proyectar_punto_modelo(self, inf):
+        """Proyecta al boceto el punto del modelo de `inf` (`_punto_del_modelo`), ligado si «Vínculo de proyección»
+        está prendido, en un paso de deshacer. Devuelve el id del punto o None."""
+        origen = {"modo": "project", "refs": [inf.ref_modelo]} if self.opciones["vinculo_proyeccion"] else None
+        ids = []
+        if not self.aplicar_cambio(lambda: ids.extend(self.b.agregar_proyeccion([], [inf.xy], False, origen)),
+                                   anclar=False):
+            return None
+        return ids[0] if ids else None
+
     def _ajustar(self, pos, excluir=None, base=None):
         """Punto existente y origen primero; después ajustes a objetos, alineaciones, H/V y rejilla."""
         previa = self.inf_actual
@@ -912,6 +943,12 @@ class LienzoBaseMixin:
         o = self.a_px(0.0, 0.0)
         if math.hypot(o.x() - pos.x(), o.y() - pos.y()) < TOL_PX:
             return None, (0.0, 0.0)                     # el origen del boceto también engancha
+        if (self.herramienta not in PICKS and self.herramienta != "seleccionar" and self.fase not in ("seleccion", "eje")
+                and self.ajustes_inf["inferencias"] and not self._modificadores_raton & Qt.ControlModifier):
+            externo = self._punto_del_modelo(pos)
+            if externo is not None:                     # B-1056: un punto del modelo, proyectado (Fusion: auto project)
+                self.inf_actual = externo
+                return None, externo.xy
         x, y = self.a_mm(pos)
         excluidos = [excluir] if excluir is not None else []
         excluidos += self._ocultos()[0]

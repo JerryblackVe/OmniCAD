@@ -55,6 +55,9 @@ def _arrastrar(lz, a, b):
 
 @pytest.fixture
 def boceto3d(v, tmp_path):
+    """Boceto 3D sobre XY con las cajas de `v` OCULTAS: desde B-1056 el cursor se engancha al modelo que se ve
+    (vértices, aristas y caras, como Fusion), y las cajas caen justo donde estas pruebas hacen clic en el plano de la
+    tríada. El enganche al modelo se prueba en `test_b1056_enganche_modelo.py`."""
     from omnicad.ui.puente import PuenteAgentes
     ident = v.doc.nuevo_id()
     v.doc.agregar(OpBoceto(ident, "Ruta 3D", plano="XY", boceto=Boceto()))
@@ -65,6 +68,9 @@ def boceto3d(v, tmp_path):
     visor = v.visor
     visor.vista("iso")
     visor.objetivo, visor.distancia = np.zeros(3), 200.0
+    QApplication.processEvents()
+    v.ocultos.update(v.doc.estado_final.cuerpos)        # con la vista ya fija (la vista iso se ajusta a lo visible)
+    v._refrescar_visibilidad()
     QApplication.processEvents()
     return m
 

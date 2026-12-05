@@ -1733,18 +1733,20 @@ Dice qué ayuda de dibujo (inferencia) propone la interfaz con el cursor en (x, 
 
 ### `draw_line_3d`
 
-Boceto 3D: dibuja una línea en el espacio (Fusion: 3D Sketch › Línea). Coordenadas del boceto en mm: x, y sobre su plano y z a lo largo de su normal (en un boceto sobre XY son las del mundo). Bloqueos de la tríada: axis + length dibuja desde start a lo largo de x, y o z (largo con signo) y deja la restricción de eje; plane = xy, yz o zx deja el final en el plano por start paralelo a ese (copia la coordenada normal de start). Un extremo que cae sobre un punto 3D existente lo comparte (cadena).
+Boceto 3D: dibuja una línea en el espacio (Fusion: 3D Sketch › Línea). Coordenadas del boceto en mm: x, y sobre su plano y z a lo largo de su normal (en un boceto sobre XY son las del mundo). Bloqueos de la tríada: axis + length dibuja desde start a lo largo de x, y o z (largo con signo) y deja la restricción de eje; plane = xy, yz o zx deja el final en el plano por start paralelo a ese (copia la coordenada normal de start). Un extremo que cae sobre un punto 3D existente lo comparte (cadena). start_reference / end_reference (la reference de infer_sketch_snap_3d: centro de un círculo de otro boceto, vértice, origen…) enganchan el extremo a ese punto del modelo y lo dejan ligado: si el modelo cambia, la línea lo sigue.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
-  - `start` (lista de número; obligatorio): punto inicial [x, y, z] en mm (coordenadas del boceto).
-  - `end` (lista de número o null; opcional, por defecto `null`): punto final [x, y, z]; vacío si se usa axis + length.
+  - `start` (lista de número o null; opcional, por defecto `null`): punto inicial [x, y, z] en mm (coordenadas del boceto); vacío si va start_reference.
+  - `end` (lista de número o null; opcional, por defecto `null`): punto final [x, y, z]; vacío si se usa axis + length o end_reference.
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto; vacío = el último boceto del timeline.
   - `axis` ("x" | "y" | "z" o null; opcional, por defecto `null`): bloqueo de eje de la tríada: la línea va de start a lo largo de x, y o z (necesita length, sin end).
   - `length` (número; opcional, por defecto `null`): con axis, largo en mm con signo (negativo = sentido contrario del eje).
   - `plane` ("xy" | "yz" | "zx" o null; opcional, por defecto `null`): bloqueo de plano de la tríada: el final queda en el plano xy, yz o zx que pasa por start.
   - `construction` (true/false; opcional, por defecto `false`): true para una línea de construcción (no forma rutas por defecto).
-- CLI: `omnicad call draw_line_3d --doc pieza.omnicad start=…`
+  - `start_reference` (objeto; opcional, por defecto `null`): punto del modelo donde empieza la línea (reference de infer_sketch_snap_3d); queda ligado a él.
+  - `end_reference` (objeto; opcional, por defecto `null`): punto del modelo donde termina la línea (reference de infer_sketch_snap_3d); queda ligado a él.
+- CLI: `omnicad call draw_line_3d --doc pieza.omnicad`
 
 ### `draw_spline_3d`
 
@@ -1979,7 +1981,7 @@ Boceto 3D: edita una Isoparametric Curve ya creada con vínculo (BOC-76): cambia
 
 ### `infer_sketch_snap_3d`
 
-Boceto 3D: dice qué ayuda de dibujo propone la interfaz con el cursor en [x, y, z] (Fusion: 3D Sketch › ayudas de dibujo): punto medio, intersección, sobre la curva, tangente y perpendicular desde un punto base, alineación con otros puntos (misma coordenada en el plano) y horizontal/vertical (los ejes de la tríada). El cursor se proyecta al plano de la tríada (plane por origin) y mira a lo largo de view_direction. Lo que es de la geometría engancha EN EL ESPACIO: el medio de una línea fuera del plano es ese punto 3D, no su proyección. Lo que es del plano (alineaciones, horizontal/vertical, intersección de lo que solo se cruza visto desde él) vuelve como un punto de él. Devuelve las candidatas ordenadas (la primera es la que se activa; alternative elige otra). Cada una trae en constraints las restricciones 3D que dejaría un clic ahí (la interfaz las agrega sola si la geometría ya las cumple): del punto del clic con una curva (midpoint, coincident, también con arcos, círculos, elipses, cónicas y splines) o de la línea que sale de base (perpendicular, tangent, axis, con el eje x, y o z en axis). No modifica el boceto.
+Boceto 3D: dice qué ayuda de dibujo propone la interfaz con el cursor en [x, y, z] (Fusion: 3D Sketch › ayudas de dibujo): punto medio, intersección, sobre la curva, tangente y perpendicular desde un punto base, alineación con otros puntos (misma coordenada en el plano) y horizontal/vertical (los ejes de la tríada). El cursor se proyecta al plano de la tríada (plane por origin) y mira a lo largo de view_direction. Lo que es de la geometría engancha EN EL ESPACIO: el medio de una línea fuera del plano es ese punto 3D, no su proyección. Lo que es del plano (alineaciones, horizontal/vertical, intersección de lo que solo se cruza visto desde él) vuelve como un punto de él. Devuelve las candidatas ordenadas (la primera es la que se activa; alternative elige otra). Cada una trae en constraints las restricciones 3D que dejaría un clic ahí (la interfaz las agrega sola si la geometría ya las cumple): del punto del clic con una curva (midpoint, coincident, también con arcos, círculos, elipses, cónicas y splines) o de la línea que sale de base (perpendicular, tangent, axis, con el eje x, y o z en axis). También engancha el MODELO (model): puntos de otros bocetos (center, endpoint, point, midpoint), vértices, medios y centros de aristas de cuerpos (vertex, midpoint, center), el origen y los puntos de construcción (origin, construction_point), y lugares sobre una curva de otro boceto, una arista, un eje o una cara (on_curve, on_edge, on_axis, on_face); esas traen reference: pasala a draw_line_3d (start_reference / end_reference) y el punto queda ligado, sigue al modelo. No modifica el boceto.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -1989,7 +1991,7 @@ Boceto 3D: dice qué ayuda de dibujo propone la interfaz con el cursor en [x, y,
   - `origin` (lista de número o null; opcional, por defecto `null`): punto [x, y, z] por el que pasa el plano (el origen de la tríada); vacío = el origen del boceto.
   - `base` (lista de número o null; opcional, por defecto `null`): punto anterior de la herramienta [x, y, z], donde esté en el espacio (para tangente, perpendicular y horizontal/vertical).
   - `tolerance` (número; opcional, por defecto `0.5`): radio de captura en mm alrededor del rayo del cursor.
-  - `types` (lista de texto o null; opcional, por defecto `null`): familias a considerar: midpoint, intersection, tangent, perpendicular, on_curve, alignment, horizontal, vertical; vacío = todas.
+  - `types` (lista de texto o null; opcional, por defecto `null`): familias a considerar: midpoint, intersection, tangent, perpendicular, on_curve, alignment, horizontal, vertical, model (puntos y lugares del modelo); vacío = todas.
   - `alternative` (entero; opcional, por defecto `0`): 0 = la mejor; 1, 2… recorren las otras en vueltas.
   - `view_direction` (lista de número o null; opcional, por defecto `null`): dirección [x, y, z] en la que mira la cámara (el rayo del cursor); vacío = perpendicular al plano.
 - CLI: `omnicad call infer_sketch_snap_3d --doc pieza.omnicad cursor=…`

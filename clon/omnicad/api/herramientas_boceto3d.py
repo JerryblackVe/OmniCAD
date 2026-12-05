@@ -110,19 +110,38 @@ def _cotas(sesion, b):
              "sobre su plano y z a lo largo de su normal (en un boceto sobre XY son las del mundo). Bloqueos de la "
              "tríada: axis + length dibuja desde start a lo largo de x, y o z (largo con signo) y deja la restricción "
              "de eje; plane = xy, yz o zx deja el final en el plano por start paralelo a ese (copia la coordenada "
-             "normal de start). Un extremo que cae sobre un punto 3D existente lo comparte (cadena).", modifica=True)
-def draw_line_3d(sesion, start: list[float], end: list[float] | None = None, sketch: str | None = None,
+             "normal de start). Un extremo que cae sobre un punto 3D existente lo comparte (cadena). start_reference / "
+             "end_reference (la reference de infer_sketch_snap_3d: centro de un círculo de otro boceto, vértice, origen…) "
+             "enganchan el extremo a ese punto del modelo y lo dejan ligado: si el modelo cambia, la línea lo sigue.",
+             modifica=True)
+def draw_line_3d(sesion, start: list[float] | None = None, end: list[float] | None = None, sketch: str | None = None,
                  axis: Literal["x", "y", "z"] | None = None, length: float | None = None,
-                 plane: Literal["xy", "yz", "zx"] | None = None, construction: bool = False):
+                 plane: Literal["xy", "yz", "zx"] | None = None, construction: bool = False,
+                 start_reference: dict | None = None, end_reference: dict | None = None):
     """
-    start: punto inicial [x, y, z] en mm (coordenadas del boceto).
-    end: punto final [x, y, z]; vacío si se usa axis + length.
+    start: punto inicial [x, y, z] en mm (coordenadas del boceto); vacío si va start_reference.
+    end: punto final [x, y, z]; vacío si se usa axis + length o end_reference.
+    start_reference: punto del modelo donde empieza la línea (reference de infer_sketch_snap_3d); queda ligado a él.
+    end_reference: punto del modelo donde termina la línea (reference de infer_sketch_snap_3d); queda ligado a él.
     sketch: id o nombre del boceto; vacío = el último boceto del timeline.
     axis: bloqueo de eje de la tríada: la línea va de start a lo largo de x, y o z (necesita length, sin end).
     length: con axis, largo en mm con signo (negativo = sentido contrario del eje).
     plane: bloqueo de plano de la tríada: el final queda en el plano xy, yz o zx que pasa por start.
     construction: true para una línea de construcción (no forma rutas por defecto).
     """
+    if start_reference is not None or end_reference is not None:
+        op = op_boceto(sesion, sketch)
+        br = boceto_resuelto(sesion, op)
+        if br is None:
+            raise error("SKETCH_NOT_FOUND", f"El boceto «{op.nombre}» no está disponible ahora.")
+        if start_reference is not None:
+            start = _punto_de_referencia(sesion, op, br.plano, start_reference, "start_reference")
+        if end_reference is not None:
+            if axis is not None:
+                raise error("INVALID_ARGUMENTS", "end_reference no va con axis + length.")
+            end = _punto_de_referencia(sesion, op, br.plano, end_reference, "end_reference")
+    if start is None:
+        raise error("INVALID_ARGUMENTS", "Falta start (o start_reference).")
     inicio = _punto(start, "start")
     if axis is not None:
         if end is not None or length is None:
@@ -146,6 +165,9 @@ def draw_line_3d(sesion, start: list[float], end: list[float] | None = None, ske
         cid = b3.agregar_linea(b, inicio, fin, construction)
         if axis is not None:
             b3.agregar_restriccion(b, "eje", [cid], eje=axis)
+        for pid, ref in zip(b3.datos(b)["curvas"][cid]["puntos"], (start_reference, end_reference), strict=True):
+            if ref is not None:                  # B-1056: el extremo sigue al punto del modelo
+                b3.vincular_punto(b, pid, {"tool": "snap", "refs": [ref]})
         return cid, _nuevas(b, antes, "restricciones")
     (cid, restricciones), op, br = _editar(sesion, sketch, crear)
     return _informe(sesion, op, br, entity=cid, points=op.boceto.geo3d["curvas"][cid]["puntos"],
@@ -731,7 +753,34 @@ def info_3d(sesion, b, br):
     return info
 
 
-_AYUDAS_3D = {k: v for k, v in _TIPOS_AYUDA.items() if v in inf3.TIPOS_3D}
+_AYUDAS_3D = {**{k: v for k, v in _TIPOS_AYUDA.items() if v in inf3.TIPOS_3D}, "model": "modelo"}
+# B-1056: nombre en la API de cada enganche al modelo (`timeline/enganche.py`)
+_NOMBRE_MODELO = {"centro": "center", "extremo": "endpoint", "punto": "point", "vertice": "vertex", "origen": "origin",
+                  "construccion": "construction_point", "sobre_arista": "on_edge",
+                  "sobre_eje": "on_axis", "sobre_cara": "on_face"}
+
+
+def _modelo(sesion, op):
+    """`enganche.Modelo` de lo que hay antes del boceto `op` y se ve (el navegador guarda lo oculto)."""
+    from ..timeline.enganche import modelo_de
+    doc = sesion.doc
+    ocultos = doc.propiedad("__navegador__", "ocultos", [])
+    return modelo_de(doc.estado_en(doc.indice(op.id)), op.id, [i for i in ocultos if isinstance(i, str)]
+                     if isinstance(ocultos, list) else [])
+
+
+def _punto_de_referencia(sesion, op, plano, ref, nombre):
+    """Coordenadas del boceto del punto que da la referencia del modelo `ref` (la `reference` de infer_sketch_snap_3d)."""
+    try:
+        e = ent.resolver(ref, sesion.doc.estado_en(sesion.doc.indice(op.id)))
+    except ent.ReferenciaMalFormada as ex:
+        raise error("INVALID_ARGUMENTS", f"'{nombre}': {ex}") from ex
+    except ent.ErrorReferencia as ex:
+        raise error("INVALID_ARGUMENTS", f"'{nombre}': {ex}",
+                    "Solo vale lo que está antes del boceto en el timeline: infer_sketch_snap_3d da las referencias.") from ex
+    if e.punto is None:
+        raise error("INVALID_ARGUMENTS", f"'{nombre}' no es un punto: usá la reference de infer_sketch_snap_3d.")
+    return b3.a_boceto(plano, e.punto)
 
 
 @herramienta("infer_sketch_snap_3d", "boceto",
@@ -745,7 +794,13 @@ _AYUDAS_3D = {k: v for k, v in _TIPOS_AYUDA.items() if v in inf3.TIPOS_3D}
              "activa; alternative elige otra). Cada una trae en constraints las restricciones 3D que dejaría un clic ahí "
              "(la interfaz las agrega sola si la geometría ya las cumple): del punto del clic con una curva (midpoint, "
              "coincident, también con arcos, círculos, elipses, cónicas y splines) o de la línea que sale de base "
-             "(perpendicular, tangent, axis, con el eje x, y o z en axis). No modifica el boceto.")
+             "(perpendicular, tangent, axis, con el eje x, y o z en axis). También engancha el MODELO (model): puntos de "
+             "otros bocetos (center, endpoint, point, midpoint), vértices, medios y centros de aristas de cuerpos "
+             "(vertex, midpoint, center), el origen y los puntos de construcción (origin, construction_point), y lugares "
+             "sobre una curva de otro boceto, una arista, un eje o una cara (on_curve, on_edge, on_axis, on_face); esas "
+             "traen reference: pasala "
+             "a draw_line_3d (start_reference / end_reference) y el punto queda ligado, sigue al modelo. No modifica el "
+             "boceto.")
 def infer_sketch_snap_3d(sesion, cursor: list[float], sketch: str | None = None,
                          plane: Literal["xy", "yz", "zx"] = "xy", origin: list[float] | None = None,
                          base: list[float] | None = None, tolerance: float = 0.5, types: list[str] | None = None,
@@ -757,7 +812,7 @@ def infer_sketch_snap_3d(sesion, cursor: list[float], sketch: str | None = None,
     origin: punto [x, y, z] por el que pasa el plano (el origen de la tríada); vacío = el origen del boceto.
     base: punto anterior de la herramienta [x, y, z], donde esté en el espacio (para tangente, perpendicular y horizontal/vertical).
     tolerance: radio de captura en mm alrededor del rayo del cursor.
-    types: familias a considerar: midpoint, intersection, tangent, perpendicular, on_curve, alignment, horizontal, vertical; vacío = todas.
+    types: familias a considerar: midpoint, intersection, tangent, perpendicular, on_curve, alignment, horizontal, vertical, model (puntos y lugares del modelo); vacío = todas.
     alternative: 0 = la mejor; 1, 2… recorren las otras en vueltas.
     view_direction: dirección [x, y, z] en la que mira la cámara (el rayo del cursor); vacío = perpendicular al plano.
     """
@@ -782,7 +837,10 @@ def infer_sketch_snap_3d(sesion, cursor: list[float], sketch: str | None = None,
     n = np.cross(u, v)
     al_plano = lambda p: p - n * float((p - o) @ n)  # noqa: E731
     proy = inf3.proyectar(br.boceto, br.plano, o, u, v)
-    lista = inf3.ayudas(proy, al_plano(c), tolerance, b, tipos, rayo=None if vista is None else (al_plano(c), vista))
+    d = n if vista is None else vista / np.linalg.norm(vista)
+    # el ojo, lejos detrás del plano: el modelo entre el ojo y el plano también se ve (y tapa)
+    lista = inf3.ayudas(proy, al_plano(c), tolerance, b, tipos, rayo=(al_plano(c) - d * 2 * MEDIDA_MAXIMA, d),
+                        modelo=_modelo(sesion, op) if "modelo" in tipos else None, plano=br.plano)
     triple = lambda p: [_r(float(x)) for x in p]  # noqa: E731
 
     def deja(a):
@@ -792,8 +850,9 @@ def infer_sketch_snap_3d(sesion, cursor: list[float], sketch: str | None = None,
         eje = next((k for k, e in b3.EJES.items() if abs(abs(float(d @ np.array(e))) - 1.0) < 1e-9), None)
         return [{"type": _A_INGLES[t], "entity": e, "applies_to": donde, **({"axis": eje} if t == "eje" else {})}
                 for donde, lista_u in (("point", un["punto"]), ("line", un["curva"])) for t, e in lista_u]
-    candidatas = [{"type": _NOMBRE_AYUDA[a.inferencia.tipo], "point": triple(a.punto), "label": a.etiqueta,
-                   "distance": _r(a.inferencia.distancia), "guides": [[triple(p), triple(q)] for p, q in a.guias],
-                   "constraints": deja(a)} for a in lista]
+    candidatas = [{"type": _NOMBRE_MODELO.get(a.tipo) or _NOMBRE_AYUDA[a.inferencia.tipo], "point": triple(a.punto),
+                   "label": a.etiqueta, "distance": _r(a.inferencia.distancia),
+                   "guides": [[triple(p), triple(q)] for p, q in a.guias], "constraints": deja(a),
+                   **({"reference": a.ref} if a.ref is not None else {})} for a in lista]
     return {"sketch": _paso(op), "plane": plane, "tolerance": tolerance, "count": len(lista),
             "selected": candidatas[alternative % len(lista)] if lista else None, "candidates": candidatas}

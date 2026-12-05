@@ -823,6 +823,13 @@ class LienzoInteraccionMixin:
                 elif (self.herramienta == "spline_ajuste" and len(self.clics) >= 3 and pid is None
                       and self.clics[0][0] is None and math.dist(xy, self.clics[0][1]) * self.px_por_mm() < TOL_PX):
                     xy = self.clics[0][1]
+                elif pid is None and getattr(self.inf_actual, "ref_modelo", None) is not None:
+                    pid = self.proyectar_punto_modelo(self.inf_actual)    # B-1056: el punto del modelo, proyectado
+                    self.inferencia = self.inf_actual = None
+                    if pid is None:
+                        self.update()
+                        return
+                    xy = self.b.coords(pid)
                 self._registrar_clic(pid, xy)
         self.update()
 

@@ -19,7 +19,8 @@ from . import boceto3d as b3
 from .boceto import Boceto, ErrorBoceto, circunferencia_3_puntos
 from .inferencia import FACTOR_HISTERESIS, TOPE_CRUCES, Indice, Inferencia, inferencias
 
-TIPOS_3D = ("medio", "interseccion", "tangente", "perpendicular", "curva", "alineacion", "horizontal", "vertical")
+TIPOS_3D = ("medio", "interseccion", "tangente", "perpendicular", "curva", "alineacion", "horizontal", "vertical",
+            "modelo")
 PLANOS = {"xy": ((1, 0, 0), (0, 1, 0)), "yz": ((0, 1, 0), (0, 0, 1)), "zx": ((0, 0, 1), (1, 0, 0))}   # (u, v) de la tríada sin girar
 TRAMOS_APROX = 24          # shortcut: elipse, cónica, spline y arco/círculo inclinados se aproximan con 24 tramos
 MUESTRAS = 72              # puntos por curva para buscarla cerca del rayo del cursor (después se afina)
@@ -36,6 +37,7 @@ class Ayuda3D:
     etiqueta: str = ""
     inferencia: Inferencia | None = None
     uniones: dict | None = None                     # lo que deja un clic (ver `uniones`), si la ayuda es del espacio
+    ref: dict | None = None                         # B-1056: referencia del modelo a la que queda ligado el punto
 
 
 class Proyeccion:
@@ -250,16 +252,35 @@ def uniones(proy, ayuda):
     return salida
 
 
-def ayudas(proy, cursor, tol, base=None, tipos=None, previa=None, rayo=None):
+def _del_modelo(modelo, plano, o, d, tol, cursor):
+    """B-1056: los puntos y lugares del modelo (`timeline.enganche.Modelo`, en el mundo) cerca del rayo, como ayudas en
+    coordenadas del boceto: quedan ligados a su referencia (`ref`), no dejan restricciones. Una cara detrás del plano
+    activo (`cursor`, su punto bajo el ratón) no: ahí se dibuja en el plano de la tríada."""
+    salida = []
+    for e in modelo.buscar(b3.a_mundo(plano, o), b3._vec(plano, d), tol):
+        q = np.array(b3.a_boceto(plano, e.punto), float)
+        if e.tipo == "sobre_cara" and cursor is not None and float((q - cursor) @ d) > tol:
+            continue
+        inf = Inferencia(e.tipo, (float(q[0]), float(q[1])), None, None, [], e.etiqueta, e.distancia, e.clase,
+                         (e.clave(),))
+        salida.append(Ayuda3D(e.tipo, q, [], e.etiqueta, inf, {"punto": [], "curva": []}, e.ref))
+    return salida
+
+
+def ayudas(proy, cursor, tol, base=None, tipos=None, previa=None, rayo=None, modelo=None, plano=None):
     """Las ayudas del cursor, la mejor primero. `cursor` es su punto sobre el plano activo (None si la vista lo mira de
     canto) y `rayo` (origen, dirección) la recta que el cursor ve en el espacio; sin rayo, la perpendicular al plano por
     el cursor. `tol` en mm; `base`, el punto anterior de la herramienta (para tangente, perpendicular y
-    horizontal/vertical); `previa`, la ayuda anterior (histéresis). Sin ayuda: lista vacía."""
+    horizontal/vertical); `previa`, la ayuda anterior (histéresis). Con `modelo` (`timeline.enganche.Modelo`) y el
+    `plano` del boceto también engancha los puntos del modelo (B-1056). Sin ayuda: lista vacía."""
     tipos = TIPOS_3D if tipos is None else tipos
     o, d = rayo if rayo is not None else (cursor, proy.n)
     o, d = np.asarray(o, float), np.asarray(d, float) / np.linalg.norm(d)
     anterior = previa.inferencia if previa is not None else None
-    salida = [a for a in _en_espacio(proy, o, d, tol * FACTOR_HISTERESIS if previa is not None else tol, base, tipos)
+    tol_h = tol * FACTOR_HISTERESIS if previa is not None else tol
+    externas = (_del_modelo(modelo, plano, o, d, tol_h, None if cursor is None else np.asarray(cursor, float))
+                if modelo is not None and "modelo" in tipos else [])
+    salida = [a for a in _en_espacio(proy, o, d, tol_h, base, tipos) + externas
               if a.inferencia.distancia <= tol or (anterior is not None and a.inferencia.clave() == anterior.clave())]
     del_plano = () if cursor is None else inferencias(
         proy.b2, proy.a_plano(cursor), tol, base=proy.a_plano(base) if base is not None else None, indice=proy.indice,
@@ -279,7 +300,7 @@ def ayudas(proy, cursor, tol, base=None, tipos=None, previa=None, rayo=None):
             etiqueta = f"Alineado con {_EJES[inf.tipo]}"
         salida.append(Ayuda3D(inf.tipo, punto, [(proy.a_3d(a), proy.a_3d(c)) for a, c in inf.guias], etiqueta, inf))
     salida.sort(key=lambda a: (a.inferencia.clase, round(a.inferencia.distancia, 9), a.tipo != "interseccion",
-                               a.inferencia.objetivo or 0, a.tipo))
+                               a.inferencia.objetivo or 0, "" if a.ref is not None else a.tipo))  # del modelo: su orden
     if anterior is not None and salida:                  # entre iguales, la que ya estaba activa no salta
         for i, a in enumerate(salida):
             if a.inferencia.clase == salida[0].inferencia.clase and a.inferencia.clave() == anterior.clave():

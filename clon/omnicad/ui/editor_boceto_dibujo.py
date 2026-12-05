@@ -42,6 +42,9 @@ from .editor_boceto_comun import (pasos_segun_zoom,
     vertices_estrella,
 )
 
+# B-1056: los tipos de enganche que son un punto del modelo (`timeline/enganche.py`): se resaltan llenos
+_PUNTOS_MODELO = ("centro", "extremo", "punto", "vertice", "origen", "construccion")
+
 
 class _Ocupadas:
     """Cajas ya ocupadas por textos e íconos, en una grilla de celdas: `choca` mira solo las de las celdas que toca la
@@ -932,6 +935,9 @@ class LienzoDibujoMixin:
                 p.drawPolygon(QPolygonF([QPointF(x, y - 6), QPointF(x + 6, y), QPointF(x, y + 6), QPointF(x - 6, y)]))
             elif inf.tipo == "sobre_curva":
                 p.drawEllipse(q, 5, 5)
+            elif inf.tipo in _PUNTOS_MODELO:              # B-1056: punto del modelo que se proyecta al hacer clic
+                p.setBrush(guia)
+                p.drawEllipse(q, 5, 5)
             if inf.restriccion:
                 nombre = ICONO_RESTRICCION.get(inf.restriccion[0], "r_coincidente")
                 p.drawPixmap(QRectF(x + 10, y + 6, 14, 14), icono(nombre).pixmap(28, 28), QRectF(0, 0, 28, 28))
@@ -972,6 +978,8 @@ class LienzoDibujoMixin:
         elif tipo.startswith("alineado"):
             p.drawPolygon(QPolygonF([QPointF(x, y - 6), QPointF(x + 6, y), QPointF(x, y + 6), QPointF(x - 6, y)]))
         else:
+            if tipo in _PUNTOS_MODELO:        # B-1056: un punto del modelo se resalta lleno, como en Fusion
+                p.setBrush(guia)
             p.drawEllipse(q, 5, 5)
         self._rotulo(p, q, texto, guia)
 
