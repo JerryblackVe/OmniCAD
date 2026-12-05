@@ -82,6 +82,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plan_b1056.md](plan_b1056.md) | B-1056: dibujar en 3D enganchado a cualquier punto del modelo y Solevación con guía, como Fusion (para OpenCode) |
 | [plan_solevacion.md](plan_solevacion.md) | Solevación completa y rápida en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
 | [plan_barrido.md](plan_barrido.md) | Barrido completo y rápido en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
+| [plan_nervio.md](plan_nervio.md) | Nervio completo y rápido en Sólido y Plástico, como Fusion (para OpenCode) |
 | [plan_navegador_tipos.md](plan_navegador_tipos.md) | El Navegador distingue sólidos, superficies y mallas, como Fusion (para OpenCode) |
 | [plan_reconstruir_solido.md](plan_reconstruir_solido.md) | De una malla a una pieza paramétrica (RI-1–RI-6, F10, F11) |
 | [plan_escaneo_celular.md](plan_escaneo_celular.md) | Escanear una pieza con el celular (ESC-1–ESC-7) |
