@@ -5,7 +5,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from omnicad import sdk, sdk_paquetes
+from omnicad import api, sdk, sdk_paquetes
 
 
 @pytest.fixture
@@ -21,7 +21,8 @@ def entorno(monkeypatch, tmp_path):
     sys.modules.pop("omnicad_plugin_prueba", None)
 
 
-def rueda(carpeta, *, extra=None, tag="py3-none-any", entrada="prueba = omnicad_plugin_prueba:plugin"):
+def rueda(carpeta, *, extra=None, tag="py3-none-any", entrada="prueba = omnicad_plugin_prueba:plugin",
+          codigo_calculo="def doble(x): return x * 2\n"):
     ruta = carpeta / "omnicad_plugin_prueba-1.0-py3-none-any.whl"
     info = "omnicad_plugin_prueba-1.0.dist-info"
     with ZipFile(ruta, "w") as zip_:
@@ -37,10 +38,29 @@ def doblar(sesion, longitud: float):
     from .calculo import doble
     return doble(longitud)
 ''')
-        zip_.writestr("omnicad_plugin_prueba/calculo.py", "def doble(x): return x * 2\n")
+        zip_.writestr("omnicad_plugin_prueba/calculo.py", codigo_calculo)
         if extra:
             zip_.writestr(extra, "contenido")
     return ruta
+
+
+@pytest.mark.parametrize(("codigo", "linea", "modulo"), [
+    ("# cálculo\nimport scipy\n", 2, "scipy"),
+    ("try:\n    from trimesh.creation import box\nexcept ImportError:\n    pass\n", 2, "trimesh"),
+    ("def calcular():\n    import scipy\n", None, None),
+    ("from .pandas import tabla\n", None, None),
+], ids=["arriba", "en_bloque_global", "en_funcion", "relativa"])
+def test_revisar_paquete_avisa_importaciones_pesadas(entorno, codigo, linea, modulo):
+    ruta = rueda(entorno, codigo_calculo=codigo)
+    revision = api.llamar(api.Sesion(), "check_plugin_package", {"path": str(ruta)})
+    assert revision["ok"] and revision["result"]["valid"], revision
+    assert "omnicad_plugin_prueba" not in sys.modules
+    if linea is None:
+        assert revision["avisos"] == []
+    else:
+        assert len(revision["avisos"]) == 1
+        assert f"omnicad_plugin_prueba/calculo.py:{linea}" in revision["avisos"][0]
+        assert modulo in revision["avisos"][0]
 
 
 def test_instala_sin_importar_y_carga_al_reiniciar(entorno):

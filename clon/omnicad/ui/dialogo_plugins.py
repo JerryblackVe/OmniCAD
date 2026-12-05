@@ -1,17 +1,19 @@
 """Gestor de instalación y activación de plugins; no ejecuta código de terceros."""
 import logging
 import os
+from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, QStandardPaths, Qt
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QToolButton,
                                QVBoxLayout)
 
-from .. import sdk
+from .. import NOMBRE_APP, sdk, sdk_paquetes
 from . import temas
 from .formulario import ANCHO_ETIQUETA, Seccion, recordar_en_experto
 
 _LOG = logging.getLogger(__name__)
+_CARPETA_PLUGIN = "plugins/ultima_carpeta"
 
 
 def _motivo(exc, tope=300):
@@ -153,11 +155,23 @@ class DialogoPlugins(QDialog):
         if nombre in sdk.CARGADOS:
             DialogoPreferenciasPlugin(nombre, self).exec()
 
+    def _elegir_paquete(self, titulo):
+        prefs = getattr(self.parent(), "prefs", None)
+        ajustes = prefs.q if prefs is not None else QSettings(NOMBRE_APP, NOMBRE_APP)
+        carpeta = ajustes.value(_CARPETA_PLUGIN, "", type=str)
+        if not os.path.isdir(carpeta):
+            descargas = QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
+            carpeta = descargas if os.path.isdir(descargas) else str(Path.home())
+        ruta, _ = QFileDialog.getOpenFileName(self, titulo, carpeta, "Paquetes Python (*.whl)")
+        if ruta:
+            ajustes.setValue(_CARPETA_PLUGIN, str(Path(ruta).absolute().parent))
+        return ruta
+
     def _actualizar(self):
         nombre = self._nombre_elegido()
         if nombre not in self._editables:
             return
-        ruta, _ = QFileDialog.getOpenFileName(self, "Actualizar plugin", "", "Paquetes Python (*.whl)")
+        ruta = self._elegir_paquete("Actualizar plugin")
         if not ruta or QMessageBox.question(self, "Actualizar plugin", "¿Reemplazar? No se puede deshacer.",
                                              QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
@@ -190,15 +204,25 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, "Plugin eliminado")
 
     def _instalar(self):
-        ruta, _ = QFileDialog.getOpenFileName(self, "Instalar plugin", "", "Paquetes Python (*.whl)")
+        ruta = self._elegir_paquete("Instalar plugin")
         if not ruta:
             return
-        respuesta = QMessageBox.question(self, "Instalar plugin", "¿Instalar este plugin de confianza?\nLa copia se guarda aunque canceles.",
-                                         QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-        if respuesta != QMessageBox.Yes:
-            return
-        seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
         try:
+            avisos = []
+            sdk_paquetes.inspeccionar(Path(ruta), sdk.GRUPO_ENTRADA, sdk._id_valido, avisar=avisos.append)
+            confirmacion = QMessageBox(QMessageBox.Question, "Instalar plugin",
+                                       "¿Instalar? Hacelo solo si confiás en quien lo hizo.",
+                                       QMessageBox.Yes | QMessageBox.No, self)
+            confirmacion.setDefaultButton(QMessageBox.No)
+            confirmacion.setTextFormat(Qt.PlainText)
+            if avisos:
+                confirmacion.setInformativeText(f"⚠ {avisos[0][0]}")
+                confirmacion.setDetailedText("\n".join(" — ".join(aviso) for aviso in avisos))
+            respuesta = confirmacion.exec()
+            confirmacion.deleteLater()
+            if respuesta != QMessageBox.Yes:
+                return
+            seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
             sdk.instalar_plugin(ruta)
         except Exception as exc:
             _LOG.exception("No se pudo instalar el plugin")

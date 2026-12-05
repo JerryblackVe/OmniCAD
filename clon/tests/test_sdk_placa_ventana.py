@@ -21,6 +21,7 @@ from omnicad.ui import comandos as ui_comandos
 from omnicad.ui import dialogo_plugins
 from omnicad.ui import temas
 from omnicad.ui import ventana as ui_ventana
+from omnicad.ui.administrar import DialogoScripts
 from omnicad.ui.comandos.plugins import crear_comando
 from omnicad.ui.preferencias import DialogoPreferencias, Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
@@ -49,7 +50,8 @@ def ventana(monkeypatch, tmp_path):
     monkeypatch.setitem(ui_comandos.POR_TIPO, TIPO, clase)
     # Lo que hace `omnicad.api` al arrancar: el comando entra en los catálogos de atajos y de cinta.
     monkeypatch.setitem(catalogo_atajos.CATALOGO, TIPO, ("Placa con agujeros", ""))
-    monkeypatch.setitem(catalogo_cinta.SECCIONES, "UTILIDADES/COMPLEMENTOS", ["secuencias"])
+    seccion = "UTILIDADES/COMPLEMENTOS"
+    monkeypatch.setitem(catalogo_cinta.SECCIONES, seccion, list(catalogo_cinta.SECCIONES[seccion]))
     sdk._publicar_comandos(catalogo_atajos.CATALOGO, catalogo_cinta.SECCIONES)
     app = QApplication.instance() or QApplication([])
     v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
@@ -237,6 +239,33 @@ def test_plugins_avisa_que_hay_que_reiniciar(ventana, monkeypatch):
     monkeypatch.setattr(dialogo_plugins.DialogoPlugins, "exec", lambda dlg: 1)       # Aceptar sin cambiar nada
     ventana.gestionar_plugins()
     assert len(avisos) == 1
+
+
+def test_complementos_abre_plugins_desde_cinta_y_secuencias(ventana, monkeypatch, tmp_path):
+    v = ventana
+    abiertos = []
+    monkeypatch.setattr(dialogo_plugins.DialogoPlugins, "exec", lambda dlg: abiertos.append(dlg.windowTitle()) or 0)
+    pestana = next(b for b in v.cinta.pestanas if b.text() == "UTILIDADES")
+    QTest.mouseClick(pestana, Qt.LeftButton)
+    for simple in (True, False):
+        v.cinta.personalizar({}, simple=simple)
+        pagina = v.cinta.pila.currentWidget()
+        boton = next(b for b in pagina.findChildren(QToolButton, "boton_cinta")
+                     if b.defaultAction() is v.acciones["plugins"])
+        assert boton.isVisible() and boton.isEnabled() and not boton.icon().isNull() and "Plugins" in boton.toolTip()
+        grupo = next(b for b in pagina.findChildren(QToolButton, "titulo_grupo")
+                     if b.property("seccion_cinta") == "UTILIDADES/COMPLEMENTOS")
+        assert grupo.menu().actions()[0] is v.acciones[TIPO]
+        QTest.mouseClick(boton, Qt.LeftButton)
+    assert abiertos == ["Plugins", "Plugins"]
+
+    dialogo = DialogoScripts(v, tmp_path / "scripts")
+    dialogo.show()
+    boton = next(b for b in dialogo.findChildren(QAbstractButton) if b.text() == "Plugins…")
+    assert boton.isVisible() and boton.isEnabled()
+    QTest.mouseClick(boton, Qt.LeftButton)
+    dialogo.close()
+    assert abiertos == ["Plugins", "Plugins", "Plugins"]
 
 
 class _EnCara(operaciones.Operacion):

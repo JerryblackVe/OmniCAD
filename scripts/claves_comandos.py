@@ -15,6 +15,7 @@ DESTINO = RAIZ / "omnicad" / "api" / "claves_comandos.py"
 def contenido():
     sys.path.insert(0, str(RAIZ))
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    os.environ["OMNICAD_PLUGINS"] = ","     # «,» y no «»: Windows borra la variable vacía y el proceso hijo no la hereda
     from omnicad.ui.comandos import CATALOGO
     lineas = "".join(f'    "{k}",\n' for k in sorted(CATALOGO))
     return ('# -*- coding: utf-8 -*-\n"""Claves de los comandos de la ventana (GENERADO por scripts/claves_comandos.py; no se edita a mano)."""\n'

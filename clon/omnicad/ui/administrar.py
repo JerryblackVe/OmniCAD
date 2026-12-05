@@ -264,12 +264,13 @@ class DialogoScripts(QDialog):
         self.carpeta.mkdir(parents=True, exist_ok=True)
         self.lista = QListWidget()
         self.salida = QPlainTextEdit(readOnly=True)
-        botones = {t: QPushButton(t) for t in ("Ejecutar", "Nuevo…", "Editar", "Abrir carpeta", "Actualizar")}
+        botones = {t: QPushButton(t) for t in ("Ejecutar", "Nuevo…", "Editar", "Abrir carpeta", "Actualizar", "Plugins…")}
         botones["Ejecutar"].clicked.connect(self.ejecutar)
         botones["Nuevo…"].clicked.connect(self.nuevo)
         botones["Editar"].clicked.connect(self.editar)
         botones["Abrir carpeta"].clicked.connect(lambda: self._abrir(self.carpeta))
         botones["Actualizar"].clicked.connect(self.cargar)
+        botones["Plugins…"].clicked.connect(ventana.gestionar_plugins)
         self.lista.itemDoubleClicked.connect(lambda *_: self.ejecutar())
         lay = QVBoxLayout(self)
         lay.addWidget(QLabel(f"Scripts en {self.carpeta} (reciben «app» y «doc»):"))

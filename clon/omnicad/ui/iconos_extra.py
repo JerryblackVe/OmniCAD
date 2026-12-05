@@ -2520,6 +2520,15 @@ def _secuencias(p):
         p.drawLine(QPointF(15, y), QPointF(28 - 4 * (k % 2), y))
 
 
+def _plugins(p):
+    """Enchufe de dos patas: un complemento se conecta a la app."""
+    p.setPen(QPen(AZUL_BORDE, 2, Qt.SolidLine, Qt.RoundCap))
+    p.drawLine(QPointF(16, 24), QPointF(16, 30))
+    q = _caja_c(p, 14, 14, 8)
+    for x in (3, 9):
+        _caja_en(p, q, x, 5, 8, 2.5, 4, 6, METAL, BORDE_METAL)
+
+
 # ================================================================ PASOS SIN COMANDO PROPIO
 def _grafo(p):
     """Programación visual: dos nodos de entrada conectados a una salida naranja."""
@@ -2727,6 +2736,7 @@ DIBUJOS_EXTRA = {
     "dibujo": _dibujo, "render": _render, "animacion": _animacion, "configuracion_tabla": _configuracion_tabla,
     "parametros_exportar": _parametros_exportar, "parametros_importar": _parametros_importar,
     "secuencias": _secuencias, "asistente": _asistente, "clip": _clip, "reportar_problema": _reportar_problema,
+    "plugins": _plugins,
     # pasos sin comando propio
     "grafo": _grafo, "insertar_diseno": _insertar_diseno, "importar_iges": _importar_iges,
     "borrar_caras": _borrar_caras, "calibracion_holguras": _calibracion_holguras,

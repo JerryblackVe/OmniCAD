@@ -1,4 +1,5 @@
 """Paquetes Python de confianza: conserva la rueda ZIP, sin pip ni extracción."""
+import ast
 import base64
 import configparser
 import hashlib
@@ -18,10 +19,46 @@ _LOG = logging.getLogger(__name__)
 TOPE_ARCHIVO = 16 * 1024 * 1024
 TOPE_CONTENIDO = 64 * 1024 * 1024
 TOPE_MIEMBROS = 1024
+_TOPE_CODIGO = 512 * 1024   # Leer el árbol consume más memoria que leer los bytes del ZIP.
+_IMPORTACIONES_PESADAS = {"scipy", "trimesh", "torch", "sklearn", "pandas", "matplotlib"}
 
 
-def inspeccionar(ruta, grupo, id_valido):
-    """Lee metadatos sin importar código; admite una sola extensión Python pura."""
+def _avisar_importaciones(zip_, miembros, avisar):
+    restante = _TOPE_CODIGO
+    for miembro in miembros:
+        nombre = miembro.filename
+        if not nombre.endswith(".py") or miembro.is_dir():
+            continue
+        if miembro.file_size > restante:
+            avisar(("Código muy grande", nombre))
+            continue
+        restante -= miembro.file_size
+        try:
+            arbol = ast.parse(zip_.read(miembro), filename=nombre)
+        except (SyntaxError, RecursionError):
+            avisar(("Código sin revisar", nombre))
+            continue
+        pendientes = list(reversed(arbol.body))
+        while pendientes:
+            nodo = pendientes.pop()
+            if isinstance(nodo, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if isinstance(nodo, ast.Import):
+                modulos = (alias.name for alias in nodo.names)
+            elif isinstance(nodo, ast.ImportFrom) and not nodo.level:
+                modulos = (nodo.module,)
+            else:
+                pendientes.extend(reversed([h for h in ast.iter_child_nodes(nodo)
+                                            if isinstance(h, (ast.stmt, ast.ExceptHandler, ast.match_case))]))
+                continue
+            for modulo in modulos:
+                raiz = modulo.split(".", 1)[0]
+                if raiz in _IMPORTACIONES_PESADAS:
+                    avisar((f"Arranque lento: {raiz}", f"{nombre}:{nodo.lineno}"))
+
+
+def inspeccionar(ruta, grupo, id_valido, *, avisar=None):
+    """Valida metadatos; si se piden avisos, devuelve pares (mensaje, ubicación) por esa vía sin importar código."""
     if ruta.stat().st_size > TOPE_ARCHIVO:
         raise ValueError("Paquete demasiado grande")
     try:
@@ -62,6 +99,8 @@ def inspeccionar(ruta, grupo, id_valido):
             raise ValueError("Contenido de plugin incompatible")
         if not ({modulo + ".py", modulo + "/__init__.py"} & set(nombres)):
             raise ValueError("Falta el módulo del plugin")
+        if avisar is not None:
+            _avisar_importaciones(zip_, miembros, avisar)
     return EntryPoint(name=nombre, value=valor, group=grupo)
 
 

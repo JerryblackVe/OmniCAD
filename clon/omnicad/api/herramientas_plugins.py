@@ -81,7 +81,8 @@ def check_plugin_package(sesion, path: str):
     if not ruta.is_file():
         raise error("FILE_NOT_FOUND", f"No existe el archivo {path}")
     try:
-        punto = sdk_paquetes.inspeccionar(ruta, sdk.GRUPO_ENTRADA, sdk._id_valido)
+        punto = sdk_paquetes.inspeccionar(ruta, sdk.GRUPO_ENTRADA, sdk._id_valido,
+                                          avisar=lambda aviso: sesion.avisar(" — ".join(aviso)))
     except Exception as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
     return {"id": punto.name, "entry_point": punto.value, "valid": True}

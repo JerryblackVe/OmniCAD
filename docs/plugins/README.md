@@ -18,6 +18,15 @@ SDK **1.1** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 importa Qt, no dibuja asas en la vista ni arma widgets propios, y los paneles muestran texto. Los cambios se ven
 al reiniciar OmniCAD, la CLI y el servidor MCP.
 
+Importá las bibliotecas pesadas (`scipy`, `trimesh`, `torch`, `sklearn`, `pandas`, `matplotlib`) dentro de la
+función que las usa, no arriba del archivo: así el plugin no demora el arranque.
+
+```python
+def suavizar(malla):
+    from scipy.ndimage import gaussian_filter
+    return gaussian_filter(malla, 1)
+```
+
 ## Empezar en 5 minutos
 
 1. Copiá la carpeta [`ejemplos/plugins/01_simple`](../../ejemplos/plugins/01_simple) a una carpeta tuya.
@@ -273,7 +282,9 @@ valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defect
   y arrancá con la variable `OMNICAD_PLUGINS=<ID>` (varios, separados por comas). Con la variable puesta,
   Archivo › Plugins queda de solo lectura.
 - `omnicad call list_plugins` dice qué cargó y, si no cargó, el motivo exacto (qué campo, qué tipo, qué versión).
-- `omnicad call check_plugin_package path=dist/<archivo>.whl` revisa el paquete sin ejecutar su código.
+- `omnicad call check_plugin_package path=dist/<archivo>.whl` revisa el paquete sin ejecutar su código. Si encuentra
+  una importación pesada fuera de una función, avisa con el archivo y la línea. Al instalar, podés verlos en
+  «Mostrar los detalles…» antes de confirmar.
 - Un test con pytest: copiá el patrón de `clon/tests/test_sdk_ejemplos.py` (empaqueta, instala en una carpeta
   temporal, activa y llama `run_operation`). Comprobá un número (volumen, caja envolvente) y `geo.es_valida`.
 

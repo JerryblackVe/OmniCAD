@@ -200,7 +200,8 @@ MALLA = [
 ADMINISTRAR = [("LISTA DE MATERIALES", ["lista_materiales"], [_i("Lista de materiales", "lista_materiales")])]
 UTILIDADES = [
     ("CREAR", ["impresion3d"], [_i("Impresión en 3D…", "impresion3d")]),
-    ("COMPLEMENTOS", ["secuencias"], [_i("Secuencias de comandos y complementos…", "secuencias")]),
+    ("COMPLEMENTOS", ["plugins", "secuencias"], [_i("Plugins…", "plugins"),
+                                                _i("Secuencias de comandos y complementos…", "secuencias")]),
     ("UTILIDAD", ["calcular"], [_i("Administrar materiales", ico="administrar_materiales"), _i("Administrar biblioteca de roscas", "biblioteca_roscas"),
                                 _i("Calcular todo", "calcular")]),
     INSPECCIONAR, SELECCIONAR]
@@ -445,8 +446,7 @@ class Cinta(QWidget):
             if seccion == "UTILIDADES/COMPLEMENTOS":
                 from ..sdk import COMANDOS_VISUALES
                 rapidos = [c for c in cp.SECCIONES[seccion] if c in self.acciones]
-                items = [*items, *(_i(self.acciones[c].property("titulo"), c)
-                                   for c in COMANDOS_VISUALES if c in self.acciones)]
+                items = [_i(self.acciones[c].property("titulo"), c) for c in COMANDOS_VISUALES if c in self.acciones] + items
             elegidos = self._personal.get(seccion)
             if elegidos is None and self.simple and seccion in cp.SECCIONES:
                 elegidos = cp.de_modo(seccion, True)

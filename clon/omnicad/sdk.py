@@ -8,6 +8,7 @@ import os
 import re
 import sys
 from collections import Counter
+from contextlib import suppress
 from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -471,6 +472,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
     except Exception:
         _LOG.exception("No se pudieron descubrir plugins")
         return
+    fechas = {}
     for nombre in permitidos:
         anterior = catalogo.copy()
         tipos = operaciones.TIPOS_OPERACION if operaciones is not None else None
@@ -481,7 +483,8 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
             coincidencias = [(punto, ruta) for punto, ruta in entradas if punto.name == nombre]
             if len(coincidencias) != 1:
                 raise ValueError("Plugin ausente o duplicado")
-            plugin = sdk_paquetes.cargar(*coincidencias[0])
+            punto, ruta = coincidencias[0]
+            plugin = sdk_paquetes.cargar(punto, ruta)
             if not isinstance(plugin, Plugin):
                 raise ValueError("El punto de entrada debe ser un objeto Plugin (plugin = Plugin(1))")
             if plugin.version_api != VERSION_API:
@@ -509,6 +512,9 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
             plugin.id = nombre
             CARGADOS[nombre] = plugin
             ERRORES_CARGA.pop(nombre, None)
+            if comandos and ruta is not None:
+                with suppress(OSError):
+                    fechas.update(dict.fromkeys(comandos, ruta.stat().st_mtime_ns))
         except Exception as exc:
             catalogo.clear()
             catalogo.update(anterior)
@@ -517,3 +523,8 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
                 tipos.update(anteriores)
             ERRORES_CARGA[nombre] = str(exc) or type(exc).__name__
             _LOG.exception("No se pudo cargar el plugin %s", nombre)
+    if fechas:
+        # La rueda local se escribe al instalar o actualizar. Solo cambia el orden de presentación.
+        recientes = sorted(COMANDOS_VISUALES.items(), key=lambda par: fechas.get(par[0], 0), reverse=True)
+        COMANDOS_VISUALES.clear()
+        COMANDOS_VISUALES.update(recientes)

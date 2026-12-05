@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""204 íconos extra (omnicad/ui/iconos_extra.py): están todos, cada uno pinta, no se repiten ni se salen
+"""205 íconos extra (omnicad/ui/iconos_extra.py): están todos, cada uno pinta, no se repiten ni se salen
 de la grilla, y no pisan a los de iconos.py.
 
 `python tests/test_iconos_extra.py` regenera la hoja de contacto en evidencias/capturas/iconos_extra.png.
@@ -49,7 +49,7 @@ SECCIONES = {
               "desgarro", "unir_plegando", "plegar", "desplegar", "patron_plano", "convertir_chapa", "replegar", "exportar_dxf_chapa"],
     "ESPACIOS / VARIOS": ["dibujo", "render", "animacion", "configuracion_tabla", "parametros_exportar",
                           "parametros_importar", "parametro_usuario", "estrella", "estrella_vacia", "mas", "copiar",
-                          "papelera", "info", "secuencias", "asistente", "clip", "reportar_problema", "mas_opciones"],
+                          "papelera", "info", "secuencias", "plugins", "asistente", "clip", "reportar_problema", "mas_opciones"],
     "BOCETO / PROYECTAR": ["proyectar_superficie", "curva_interseccion"],
     "PASOS SIN COMANDO": ["grafo", "insertar_diseno", "importar_iges", "borrar_caras", "calibracion_holguras"],
 }
@@ -95,7 +95,7 @@ def _alfas(img):
 
 def test_estan_todos_y_no_sobran(modulos):
     _, extra = modulos
-    assert len(NOMBRES) == len(set(NOMBRES)) == 204
+    assert len(NOMBRES) == len(set(NOMBRES)) == 205
     assert sorted(extra.DIBUJOS_EXTRA) == sorted(NOMBRES)
 
 

@@ -314,7 +314,7 @@ def test_arrancar_no_importa_scipy():
     codigo = ("import sys; import OmniCAD, omnicad.ui.ventana; OmniCAD._verificar_dependencias(); "
               "print(sorted(m for m in sys.modules if m.split('.')[0] == 'scipy'))")
     salida = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, timeout=120,
-                            cwd=Path(__file__).resolve().parents[1])
+                            cwd=Path(__file__).resolve().parents[1], env=dict(os.environ, OMNICAD_PLUGINS=","))
     assert salida.returncode == 0, salida.stderr
     assert salida.stdout.strip().splitlines()[-1] == "[]"
 

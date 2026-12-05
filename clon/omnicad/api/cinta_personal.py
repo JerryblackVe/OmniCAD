@@ -30,6 +30,7 @@ SIMPLE = {
     "CHAPA/MODIFICAR": ["plegar", "desplegar"],
     "PLÁSTICO/CREAR": ["boceto", "saliente"],
     "PLÁSTICO/MODIFICAR": ["vaciado", "empalme_3d"],
+    "UTILIDADES/COMPLEMENTOS": ["plugins", "secuencias"],
 }
 
 

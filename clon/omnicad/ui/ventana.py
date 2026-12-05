@@ -707,7 +707,7 @@ class VentanaPrincipal(QMainWindow):
             A(f"filtro_{clave}", texto, lambda activo, c=clave: self._filtro_seleccion(c, activo), None, ayuda,
               None, True)
         A("preferencias", "Preferencias…", self.preferencias, None, "Preferencias de OmniCAD", "engranaje")
-        A("plugins", "Plugins…", self.gestionar_plugins, None, "Activar plugins instalados.")
+        A("plugins", "Plugins…", self.gestionar_plugins, None, "Instalá o activá plugins de confianza.", "plugins")
         A("asistente", "Asistente IA", self.mostrar_asistente, "Ctrl+Shift+A",
           "Panel de chat con IA: explica, muestra, guía o hace el modelo con vos. Proveedor y modelo en "
           "Preferencias › Asistente IA.", "asistente", True)

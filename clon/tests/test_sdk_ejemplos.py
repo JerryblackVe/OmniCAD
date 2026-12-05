@@ -1,6 +1,7 @@
 """Los 3 ejemplos de docs/plugins/README.md, de punta a punta: empaquetar, instalar, activar y usar (P-240)."""
 import logging
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -26,16 +27,19 @@ def activar(monkeypatch, tmp_path):
     monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
     cargados = []
 
-    def cargar(carpeta):
-        respuesta = api.llamar(api.Sesion(), "pack_plugin", {"folder": str(EJEMPLOS / carpeta),
-                                                             "output": str(tmp_path / "dist")})
-        assert respuesta["ok"], respuesta
-        nombre = sdk.instalar_plugin(respuesta["result"]["path"])
-        sdk.guardar_autorizados([*sdk.autorizados(), nombre])
-        cargados.append(nombre)
+    def cargar(*carpetas):
+        for i, carpeta in enumerate(carpetas):
+            respuesta = api.llamar(api.Sesion(), "pack_plugin", {"folder": str(EJEMPLOS / carpeta),
+                                                                 "output": str(tmp_path / "dist")})
+            assert respuesta["ok"], respuesta
+            nombre = sdk.instalar_plugin(respuesta["result"]["path"])
+            fecha = 1_700_000_000 + i * 10
+            os.utime(tmp_path / "plugins" / f"{nombre}.whl", (fecha, fecha))
+            cargados.append(nombre)
+        sdk.guardar_autorizados(cargados)
         sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
-        assert sdk.ERRORES_CARGA == {} and nombre in sdk.CARGADOS
-        return sdk.CARGADOS[nombre]
+        assert sdk.ERRORES_CARGA == {} and set(cargados) == set(sdk.CARGADOS)
+        return sdk.CARGADOS[cargados[-1]]
 
     yield cargar
     for nombre in cargados:
@@ -57,6 +61,12 @@ def _caja():
     sesion = api.Sesion()
     sesion.doc.agregar(OpPrimitiva(sesion.doc.nuevo_id(), forma="caja"))
     return sesion
+
+
+def test_el_plugin_mas_nuevo_encabeza_los_comandos(activar):
+    activar("01_simple", "02_dialogo")
+    assert sdk.autorizados() == ("medidas", "placa")
+    assert list(sdk.COMANDOS_VISUALES) == ["plugin_placa__placa_v1", "plugin_medidas__resumen"]
 
 
 def test_simple_herramienta_panel_preferencia_y_evento(activar, tmp_path, caplog):
