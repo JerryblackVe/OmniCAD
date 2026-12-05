@@ -90,7 +90,8 @@ def test_el_navegador_guarda_el_estado_de_cada_fila():
     nav = Navegador()
     vis = {k: True for k in ("todo", "origen", "planos", "cuerpos", "bocetos", "calcomanias")}
     nav.estados = {"op2.c1": "aviso"}
-    nav.actualizar("Doc", [("op2.c1", "Cuerpo1"), ("op3.c1", "Cuerpo2")], [], set(), vis)
+    nav.actualizar("Doc", [("op2.c1", "Cuerpo1", "solido", "Cuerpo sólido"),
+                            ("op3.c1", "Cuerpo2", "solido", "Cuerpo sólido")], [], set(), vis)
     assert nav.item("op2.c1").data(0, ROL_ESTADO) == "aviso" and nav.item("op3.c1").data(0, ROL_ESTADO) is None
 
 
@@ -117,3 +118,11 @@ def test_b1006_el_icono_deshabilitado_se_ve_apagado_en_cada_tema(clave):
         ico = iconos.icono(nombre)
         normal, apagado = (_contraste_con_el_fondo(ico, m, fondo) for m in (QIcon.Normal, QIcon.Disabled))
         assert apagado <= 3.0 and apagado <= normal / 2, (nombre, normal, apagado)
+
+@pytest.mark.parametrize("tema", ["claro_moderno", "oscuro_moderno"])
+def test_p266_iconos_cuerpo_distintos_a_16_px(tema):
+    temas.activar(tema)
+    nombres = ("cuerpo", "cuerpo_superficie", "cuerpo_malla")
+    imagenes = [iconos.icono(n).pixmap(16, 16).toImage() for n in nombres]
+    assert all(any(img.pixelColor(x, y).alpha() > 80 for x in range(16) for y in range(16)) for img in imagenes)
+    assert len({bytes(img.constBits()) for img in imagenes}) == 3

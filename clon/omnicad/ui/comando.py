@@ -34,6 +34,7 @@ from .campo_expresion import CampoExpresion
 from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, Seccion, armar_cabecera, describir_ref, recordar_en_experto,
                          describir_seleccion, fila_mensaje, poner_mensaje, texto_filtros)
 from .iconos import icono
+from .tipos_cuerpo import icono_cuerpo
 
 
 # Vista previa «lo último gana» (P-41): cuánto se espera antes del próximo cálculo sigue a lo que costó el último.
@@ -749,17 +750,21 @@ class _FilaLista(QWidget):
     def _fila_elegida(self):
         self.panel._cambiar(f"fila_{self.campo.clave}", self.tabla.currentRow())
 
-    def set_estado(self, n, activa, _descripcion="", _detalle="", vacio="", items=()):
+    def set_estado(self, n, activa, _descripcion="", _detalle="", vacio="", items=(), iconos_items=()):
         self.mas.setChecked(activa)
         self.tabla.setToolTip(vacio)
         items = list(items) or [f"Elemento {i + 1}" for i in range(n)]
-        if items == self._items:
+        firma = (items, tuple(iconos_items))
+        if firma == self._items:
             return
-        self._items = items
+        self._items = firma
         self.tabla.blockSignals(True)
         self.tabla.setRowCount(n)
         for i, texto in enumerate(items):
-            self.tabla.setItem(i, 0, QTableWidgetItem(texto))
+            item = QTableWidgetItem(texto)
+            if i < len(iconos_items) and iconos_items[i]:
+                item.setIcon(icono(iconos_items[i]))
+            self.tabla.setItem(i, 0, item)
             if self.campo.celda:
                 self.tabla.setCellWidget(i, 1, self.campo.celda(self.panel, i, n))
         self.tabla.blockSignals(False)
@@ -816,9 +821,12 @@ class _FilaSeleccion(QWidget):
     def _armar_menu(self):
         self.menu.clear()
         for i, texto in enumerate(self._items):
-            self.menu.addAction(f"Quitar: {texto}").triggered.connect(lambda _=False, i=i: self.quitar.emit(self, i))
+            accion = self.menu.addAction(f"Quitar: {texto}")
+            if i < len(self._iconos_items) and self._iconos_items[i]:
+                accion.setIcon(icono(self._iconos_items[i]))
+            accion.triggered.connect(lambda _=False, i=i: self.quitar.emit(self, i))
 
-    def set_estado(self, n, activa, descripcion="", detalle="", vacio="", items=()):
+    def set_estado(self, n, activa, descripcion="", detalle="", vacio="", items=(), iconos_items=()):
         """`descripcion`/`detalle`/`vacio`/`items` los pasa el panel de comando; sin ellos queda el texto simple."""
         propio = bool(descripcion) or (n == 0 and bool(vacio))
         if n == 0 and getattr(self.campo, "texto_boton", ""):
@@ -830,6 +838,9 @@ class _FilaSeleccion(QWidget):
         texto = descripcion or (texto_vacio if n == 0 and vacio else (
             "Seleccionar" if n == 0 else (f"{n} seleccionado" if n == 1 else f"{n} seleccionados")))
         self._items = list(items)
+        self._iconos_items = tuple(iconos_items)
+        claves = set(self._iconos_items)
+        self.boton.setIcon(icono(next(iter(claves)) if len(claves) == 1 and None not in claves else "seleccionar"))
         self.boton.setToolTip(detalle or vacio)
         self.boton.poner(texto, propio)
         if self.boton.property("activa") != activa or self.boton.property("lleno") != (n > 0):
@@ -1737,7 +1748,13 @@ class PanelComando(QFrame):
             except Exception:  # noqa: BLE001 — una referencia que no se puede nombrar no tumba el panel
                 texto, detalle, items = (f"{len(hits)} seleccionado(s)" if hits else ""), "", []
             vacio = texto_filtros(campo.filtros, campo.maximo != 1)
-            fila.set_estado(len(hits), self.activa is not None and clave == self.activa.clave, texto, detalle, vacio, items)
+            iconos_items = []
+            for h in hits:
+                ref = h.get("ref") or {}
+                cuerpo = self.ctx.estado.cuerpos.get(ref.get("cuerpo")) if ref.get("tipo") == "cuerpo" else None
+                iconos_items.append(icono_cuerpo(cuerpo.tipo) if cuerpo is not None else None)
+            fila.set_estado(len(hits), self.activa is not None and clave == self.activa.clave, texto, detalle, vacio, items,
+                            iconos_items)
 
     def _quitar(self, campo, i):
         """Quita una sola referencia de un campo con varias (menú ▾ de la fila)."""

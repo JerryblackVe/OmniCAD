@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLay
 from . import formato, temas
 from .iconos import icono
 from .insignias import icono_con_insignia
+from .tipos_cuerpo import icono_cuerpo
 
 ROL_ORIGEN = Qt.UserRole + 5          # «creo» | «modifico»: lo resalta en amarillo («De dónde viene esta cara»)
 ROL_MUESTRA = Qt.UserRole + 6         # color del componente (Mostrar colores de componente y Muestra de color por componente)
@@ -331,7 +332,7 @@ class Navegador(QFrame):
         super().__init__(parent)
         self.analisis = []           # [(clave "analisis:Nombre", nombre, visible, ícono)] (los pasa la ventana)
         self.muestras = {}           # id de componente → color «#rrggbb» de su muestra (vacío: sin muestras)
-        self.componentes = []        # [(id, nombre, fijo, [(id de cuerpo, nombre)], id del padre o "")]
+        self.componentes = []        # [(id, nombre, fijo, filas de cuerpos, id del padre o "")]
         self.uniones = []            # [(id de la operación, nombre)]
         self.lienzos = []            # [(id, nombre, visible)] (Lienzos)
         self.calcomanias = []        # [(id, nombre)] (INSERTAR › Calcomanía), cada una con el cuerpo al que está pegada
@@ -421,8 +422,14 @@ class Navegador(QFrame):
         self._items[clave] = it
         return it
 
+    def _item_cuerpo(self, padre, elemento, ocultos):
+        ident, nombre, tipo, detalle = elemento
+        it = self._item(padre, ident, nombre, icono_cuerpo(tipo), "cuerpo", ident not in ocultos)
+        it.setToolTip(0, detalle)
+        return it
+
     def actualizar(self, titulo, cuerpos, bocetos, ocultos, vis, planos=(), vistas=()):
-        """cuerpos / bocetos / planos: [(id, nombre)]; vistas: [nombre];
+        """cuerpos: [(id, nombre, tipo, detalle)]; bocetos / planos: [(id, nombre, ...)]; vistas: [nombre];
         vis: dict con 'todo', 'origen', 'planos', 'cuerpos', 'bocetos'.
         Si no cambió nada de lo que se muestra, no se reconstruye (la ventana lo llama en cada aviso del documento)."""
         firma = repr((titulo, cuerpos, bocetos, sorted(ocultos), vis, planos, vistas, self.calcomanias,
@@ -460,6 +467,9 @@ class Navegador(QFrame):
             carpeta = self._item(raiz, clave, titulo_c, "carpeta", "carpeta", vis[clave.strip("_")])
             tipo = {"plano_desfase": "plano"}.get(ico, ico)
             for elemento in elementos:
+                if tipo == "cuerpo":
+                    self._item_cuerpo(carpeta, elemento, ocultos)
+                    continue
                 ident, nombre = elemento[0], elemento[1]
                 ico_e = elemento[2] if len(elemento) > 2 else ico
                 tipo_e = {"plano_desfase": "plano", "eje_arista": "eje", "punto_vertice": "punto"}.get(ico_e, tipo)
@@ -474,8 +484,8 @@ class Navegador(QFrame):
                               ident not in ocultos)
             if cuerpos_c:
                 carpeta_c = self._item(comp, f"{ident}:cuerpos", "Cuerpos", "carpeta", "carpeta")
-                for cid, nombre_c in cuerpos_c:
-                    self._item(carpeta_c, cid, nombre_c, "cuerpo", "cuerpo", cid not in ocultos)
+                for elemento in cuerpos_c:
+                    self._item_cuerpo(carpeta_c, elemento, ocultos)
         if self.lienzos:                    # carpeta «Lienzos»
             carpeta = self._item(raiz, "__lienzos__", "Lienzos", "carpeta", "carpeta")
             for ident, nombre, visible in self.lienzos:

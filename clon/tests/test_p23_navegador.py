@@ -550,3 +550,85 @@ def test_desaislar_y_buscar_en_timeline_tienen_efecto(v):
     assert not v.ocultos
     accion(menu_de(v, ids[1]), "Buscar en la secuencia temporal").trigger()
     assert v.timeline.lista.currentItem().data(Qt.UserRole) == v.doc.estado_final.cuerpos[ids[1]].op_id
+
+def test_p266_cuerpos_navegador_tarjetas_y_menus(v, tmp_path):
+    from types import SimpleNamespace
+    from omnicad.nucleo import malla as ml
+    from omnicad.ui.comando import ContextoComando, ListaSeleccion, PanelComando, Seleccion, _FilaLista, _FilaSeleccion
+    from omnicad.ui.iconos import icono
+    from omnicad.ui.navegador import ROL_ICONO, ROL_TIPO
+
+    s = api.Sesion(v.doc)
+
+    def llamar(herramienta, **args):
+        r = api.llamar(s, herramienta, args)
+        assert r["ok"], r
+        return r["result"]
+
+    solido = next(iter(v.doc.estado_final.cuerpos))
+    llamar("create_sketch", name="Perfil")
+    llamar("draw_line", sketch="Perfil", start_x=0, start_y=0, end_x=10, end_y=0)
+    curvas = s.doc.estado_final.bocetos[s.paso("Perfil").id].boceto.curvas
+    superficie = llamar("create_surface_extrude", profiles={"sketch": "Perfil", "curve": next(iter(curvas))},
+                        distance=5)["bodies_created"][0]["id"]
+    ruta = tmp_path / "triangulo.stl"
+    ml.escribir(ml.Malla([[0, 0, 0], [10, 0, 0], [0, 10, 0]], [[0, 1, 2]]), ruta)
+    llamar("insert_file", path=str(ruta))
+    malla = next(c.id for c in s.doc.estado_final.cuerpos.values() if c.tipo == "malla")
+    v.set_documento(s.doc)
+    ids = [solido, superficie, malla]
+    iconos = ["cuerpo", "cuerpo_superficie", "cuerpo_malla"]
+    detalles = ["Cuerpo sólido", "Superficie abierta", "Malla · 1 triángulo"]
+
+    def comprobar_filas():
+        for cid, ico, detalle in zip(ids, iconos, detalles, strict=True):
+            it = v.navegador.item(cid)
+            assert it.data(0, ROL_ICONO) == ico
+            assert it.data(0, ROL_TIPO) == "cuerpo"
+            assert it.toolTip(0) == detalle
+
+    comprobar_filas()
+    for cid in ids:
+        v.navegador.seleccionar([cid])
+        accion(menu_de(v, cid), "Cambiar nombre").trigger()
+        v.navegador.item(cid).setText(0, f"Pieza {cid}")
+        assert v.navegador.item(cid).text(0) == f"Pieza {cid}"
+        assert v.nombre_cuerpo(v.doc.estado_final.cuerpos[cid]) == f"Pieza {cid}"
+        accion(menu_de(v, cid), "Mostrar/ocultar").trigger()
+        assert cid in v.ocultos and not v.navegador.item(cid).data(0, ROL_OJO)
+        accion(menu_de(v, cid), "Mostrar/ocultar").trigger()
+        assert cid not in v.ocultos and v.navegador.item(cid).data(0, ROL_OJO)
+    comprobar_filas()
+    gid = llamar("manage_browser", action="create_group", name="Mixto", items=ids)["id"]
+    v._actualizar()
+    comprobar_filas()
+    assert all(v.navegador.item(cid).parent() == v.navegador.item(gid) for cid in ids)
+    llamar("manage_browser", action="delete_group", group=gid)
+    llamar("create_component", bodies=ids, name="Componente mixto")
+    v.set_documento(s.doc)
+    comprobar_filas()
+    assert all(v.navegador.item(cid).parent().data(0, ROL_CLAVE).endswith(":cuerpos") for cid in ids)
+
+    # La misma ruta que pinta las filas del panel, para ambos widgets de selección.
+    def pix(ico):
+        return bytes(ico.pixmap(16, 16).toImage().constBits())
+
+    campo = Seleccion("cuerpos", "Cuerpos", {"cuerpo"}, maximo=None)
+    fila = _FilaSeleccion(campo)
+    panel = SimpleNamespace(ctx=ContextoComando(v.doc), filas_sel={"cuerpos": fila},
+                            _por_clave={"cuerpos": campo}, valores={}, activa=None)
+    hits = [{"ref": {"tipo": "cuerpo", "cuerpo": cid}} for cid in ids]
+    for hit, ico in zip(hits, iconos, strict=True):
+        panel.valores["cuerpos"] = [hit]
+        PanelComando._pintar_filas(panel)
+        assert pix(fila.boton.icon()) == pix(icono(ico))
+    panel.valores["cuerpos"] = hits
+    PanelComando._pintar_filas(panel)
+    fila._armar_menu()
+    assert [pix(a.icon()) for a in fila.menu.actions()] == [pix(icono(i)) for i in iconos]
+    campo_lista = ListaSeleccion("cuerpos", "Cuerpos", {"cuerpo"})
+    tabla = _FilaLista(campo_lista, panel)
+    panel.filas_sel["cuerpos"] = tabla
+    panel._por_clave["cuerpos"] = campo_lista
+    PanelComando._pintar_filas(panel)
+    assert [pix(tabla.tabla.item(i, 0).icon()) for i in range(3)] == [pix(icono(i)) for i in iconos]

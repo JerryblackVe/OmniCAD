@@ -1691,9 +1691,12 @@ class VentanaPrincipal(QMainWindow):
                                    for n, a in self.doc.analisis.items()]
         self.navegador.muestras = ({k: "#%02x%02x%02x" % rgb for k, rgb in (muestras if estado_nav is estado else colores_componentes(self.doc, estado_nav)).items()}
                                    if self.prefs_colores_componente or self.timeline.color_componente else {})
+        from .tipos_cuerpo import detalle_cuerpo
+        filas_cuerpos = {c.id: (c.id, self.nombre_cuerpo(c), c.tipo, detalle_cuerpo(c))
+                         for c in estado_nav.cuerpos.values()}
         self.navegador.componentes = [
             (k, comp["nombre"] + ("  (activo)" if k == comp_activo else ""), comp.get("fijo", False),
-             [(c.id, self.nombre_cuerpo(c)) for c in estado_nav.cuerpos.values() if c.componente == k], comp.get("padre") or "")
+             [filas_cuerpos[c.id] for c in estado_nav.cuerpos.values() if c.componente == k], comp.get("padre") or "")
             for k, comp in estado_nav.componentes.items()]
         self.navegador.uniones = [(k, u["nombre"]) for k, u in estado_nav.uniones.items()]
         nombres = {o.id: o.nombre for o in self.doc.operaciones}     # el nombre vigente: renombrar no recalcula el estado
@@ -1718,7 +1721,7 @@ class VentanaPrincipal(QMainWindow):
                 bocetos_nav[op.id] = self.doc.estado_final.bocetos[op.id]
                 en_edicion[op.id] = (self.modo_boceto.lienzo.resultado if self.modo_boceto.boceto.curvas else None)
         from .navegador import estado_boceto
-        self.navegador.actualizar(titulo, [(k.id, self.nombre_cuerpo(k)) for k in estado_nav.cuerpos.values()
+        self.navegador.actualizar(titulo, [filas_cuerpos[k.id] for k in estado_nav.cuerpos.values()
                                            if not k.componente],
                                   [(b.op_id, nombres.get(b.op_id, b.nombre),
                                     *estado_boceto(en_edicion[b.op_id] if b.op_id in en_edicion

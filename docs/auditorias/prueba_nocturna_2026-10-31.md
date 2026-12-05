@@ -12,6 +12,8 @@ SUPERFICIE y ENSAMBLAR. Con las tres últimas juntas corrieron ruff (limpio) y s
 `test_formulario_paneles`, `test_b105_panel_chico`): 952 OK. Con la segunda tanda (sección 3d): ruff limpio y `test_sol15_bocetos`
 más esos mismos archivos, 944 OK. Con BOC-52, 77 y 78: ruff limpio y esos mismos archivos, 946 OK. **La programación de la sección 0 terminó. Falta el push, que espera el «sí» de Gerardo, y refrescar la página de seguimiento después.**
 
+- P-266: verificar el navegador y las tarjetas con los tres tipos de cuerpos, cambio de tipo, menús, tema y caché; ejecutar `tests/test_p266_tipos_cuerpo.py`, `tests/test_p23_navegador.py`, `tests/test_iconos_tema_vivo.py`, `tests/test_api_navegador.py` y `tests/test_doc_agentes.py` tras regenerar la documentación MCP/CLI. Windows/E7/E11: capturas y prueba de novato pendientes.
+
 ## 0. Programación de la sesión nocturna (de menor a mayor complejidad)
 
 Lanzada por Gerardo el 2026-10-31 a las 21:30. Extruir y Proyectar ya terminaron; prueba de humo con los dos, BOC-81 y el bloque 1: TODO OK (`evidencias/humo_2026-10-31/humo.txt`). Dos sesiones de ejecución, reusadas con `clear_session` + `SendMessage`: **A** `local_230279c4-0388-4bc1-b032-0782fcf6f3a7` y **B** `local_8d498caa-1987-4fbf-8d1c-464c5510c2a1`. Cada una toca archivos distintos; los comandos pesados van de a uno con `turno.py`.

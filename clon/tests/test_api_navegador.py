@@ -54,3 +54,16 @@ def test_busqueda_resuelve_nombres_y_valida_antes_de_llamar(sesion):
     assert api.llamar(sesion, "find_in_window", {"bodies": [nombre, ids[0]]})["result"] == {"bodies": [ids[0]]}
     assert not api.llamar(sesion, "find_in_window", {"bodies": [ids[1], "inexistente"]})["ok"]
     assert llamados == [ids, [ids[0]]]
+
+def test_p266_estado_navegador_y_escena_devuelven_tipos(sesion):
+    def llamar(nombre, **args):
+        r = api.llamar(sesion, nombre, args)
+        assert r["ok"], r
+        return r["result"]
+
+    solido, otro = list(sesion.doc.estado_final.cuerpos)
+    malla = llamar("tessellate", bodies=otro, keep_original=False)["bodies_created"][0]["id"]
+    superficie = llamar("create_surface_sphere", radius=3)["bodies_created"][0]["id"]
+    esperados = {solido: "solid", malla: "mesh", superficie: "surface"}
+    for herramienta, args in (("get_browser_state", {}), ("get_scene_info", {"summary": True}), ("get_scene_info", {})):
+        assert {c["id"]: c["type"] for c in llamar(herramienta, **args)["bodies"]} == esperados

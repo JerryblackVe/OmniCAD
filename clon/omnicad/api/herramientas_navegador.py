@@ -33,7 +33,7 @@ def _elementos(sesion, items):
 @herramienta("get_browser_state", "documento", "Lista los grupos y conjuntos de selección guardados en el navegador "
              "y los bocetos con su estado, como los marca el navegador: status (fully_constrained = candado, "
              "over_constrained = marca roja de conflicto, under_constrained) y dof (grados de libertad). Qué choca: "
-             "get_sketch › conflicts.")
+             "get_sketch › conflicts. Incluye los cuerpos con id, name y type (solid, surface, mesh).")
 def get_browser_state(sesion):
     from .herramientas_boceto import estado_solver
     datos = datos_navegador(sesion.doc)
@@ -42,7 +42,10 @@ def get_browser_state(sesion):
     for b in sesion.doc.estado_final.bocetos.values():
         status, dof = estado_solver(b)
         bocetos.append({"id": b.op_id, "name": nombres.get(b.op_id, b.nombre), "status": status, "dof": dof})
-    return {"groups": [{"id": k, "name": v["nombre"], "items": v["miembros"]}
+    tipos = {"solido": "solid", "superficie": "surface", "malla": "mesh"}
+    cuerpos = [{"id": c.id, "name": sesion.nombre_cuerpo(c), "type": tipos.get(c.tipo, c.tipo)}
+               for c in sesion.doc.estado_final.cuerpos.values()]
+    return {"bodies": cuerpos, "groups": [{"id": k, "name": v["nombre"], "items": v["miembros"]}
                        for k, v in datos["grupos"].items()],
             "selection_sets": [{"id": k, "name": v["nombre"], "items": v["miembros"]}
                                for k, v in datos["conjuntos"].items()],

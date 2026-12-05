@@ -467,6 +467,30 @@ def _cuerpo(p):
     _caja(p, 12, 12, 11, 16, 16, 1.0, (QColor("#dfe7ef"), QColor("#a9b6c4"), QColor("#8494a6")), QColor("#4a5563"))
 
 
+def _cuerpo_superficie(p):
+    colores = temas.activo()
+    p.setPen(QPen(QColor(colores["texto"]), 1.7))
+    p.setBrush(QColor(colores["enlace"]))
+    hoja = QPainterPath()
+    hoja.moveTo(3, 21)
+    hoja.cubicTo(11, 5, 19, 26, 29, 9)
+    hoja.lineTo(29, 16)
+    hoja.cubicTo(19, 33, 11, 12, 3, 28)
+    hoja.closeSubpath()
+    p.drawPath(hoja)
+
+
+def _cuerpo_malla(p):
+    colores = temas.activo()
+    p.setPen(QPen(QColor(colores["texto"]), 1.8))
+    p.setBrush(Qt.NoBrush)
+    a, b, c, d, e = (QPointF(*xy) for xy in ((3, 10), (19, 3), (29, 13), (23, 28), (8, 25)))
+    centro = QPointF(16, 16)
+    p.drawPolygon(QPolygonF([a, b, c, d, e]))
+    for punto in (a, b, c, d, e):
+        p.drawLine(centro, punto)
+
+
 def _carpeta(p):
     p.setPen(QPen(GRIS_OSCURO, 1.2))
     p.setBrush(QColor("#ffffff"))
@@ -1207,6 +1231,7 @@ DIBUJOS = {
     "guardar": _guardar, "deshacer": lambda p: _arco_flecha(p, False), "rehacer": lambda p: _arco_flecha(p, True),
     "ayuda": _ayuda, "engranaje": _engranaje, "ojo": _ojo, "ojo_no": lambda p: _ojo(p, True),
     "componente": _componente, "cuerpo": _cuerpo, "carpeta": _carpeta, "unidades": _unidades,
+    "cuerpo_superficie": _cuerpo_superficie, "cuerpo_malla": _cuerpo_malla,
     "origen": _origen, "orbita": _orbita, "encuadre": _encuadre, "zoom": _zoom, "ajustar": _ajustar, "buscar": _lupa, "chinche": _chinche,
     "visualizacion": _visualizacion, "rejilla": _rejilla, "casa": _casa, "captura": _captura,
     "tl_inicio": lambda p: _tl(p, "inicio"), "tl_anterior": lambda p: _tl(p, "anterior"),
