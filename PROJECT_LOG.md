@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-05 · ChatGPT.** Prompt maestro rev. 1.1 (`docs/chatgpt`): rama por ítem desde `main`, solo el ítem nombrado, no cierra filas, sin `.patch`. Fila P-265 (45 vs 60 caracteres). `tests_afectados.py` 564 OK, ruff limpio.
 - **2026-12-05 · B-1056.** Boceto: la Línea engancha puntos del modelo (`timeline/enganche.py`); 3D los liga, 2D los proyecta; `infer_sketch_snap_3d` da reference y `draw_line_3d` start/end_reference. `test_b1056_enganche_*` 12 OK; Windows: 2 ms por movimiento.
 - **2026-12-05 · B-1056 (2).** Un Deshacer borra la figura y sus puntos proyectados (también la Spline); no se duplica un punto. `test_b1056_enganche_modelo` 7 OK; VPS 161 archivos, 2698 OK y 1 caída del solver suelta (B-1057).
 - **2026-12-05 · P-263 cerrado.** Celosía con 8 patrones y `create_lattice_infill`. Se quitó el Voronoi 0.4.0 de 64 piezas que había vuelto (rompía H-120b). Windows: pausa 51 ms al Aceptar, tarea 5,1 s (registro_uso). Pared medida con rayos (`test_espesor_de_pared_medido_con_rayos`).
