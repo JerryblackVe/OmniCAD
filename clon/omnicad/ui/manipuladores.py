@@ -1711,6 +1711,7 @@ class GestorManipuladores(QObject):
         self._escribiendo = False
         self._sincronizando = False
         self._cerrado = False
+        self.oculto = False             # P-259: Aceptar calcula aparte con la tarjeta oculta
         self._firma = None
         self._huella = np.zeros((0, 3))     # puntos del mundo sobre las líneas de las asas: ahí no se pone ninguna caja
         self._redibujo_pendiente = False
@@ -1790,7 +1791,7 @@ class GestorManipuladores(QObject):
         self.redibujar()
 
     def redibujar(self):
-        if self._cerrado:
+        if self._cerrado or self.oculto:
             return
         prims, contornos, huella = [], [], []
         for m in self.manips:
@@ -1817,6 +1818,16 @@ class GestorManipuladores(QObject):
         """Dibujo extra de la vista previa del comando (p. ej. el agujero en rojo); None lo borra."""
         if not self._cerrado:
             self.visor.set_capa(CAPA_PREVIA, prims or None)
+
+    def ocultar(self, oculto):
+        """P-259: mientras Aceptar calcula aparte, las asas y sus cajas no se ven, como la tarjeta."""
+        self.oculto = oculto
+        if not oculto:
+            self.redibujar()
+            return
+        self.visor.set_capa(CAPA, None)
+        for caja in self.cajas.values():
+            caja.hide()
 
     def cerrar(self):
         if self._cerrado:
@@ -1857,7 +1868,7 @@ class GestorManipuladores(QObject):
     def _camara(self):
         """La cámara cambió (se emite en cada cuadro): el tamaño en pantalla tiene que seguir constante
         y las cajas siguen a sus manipuladores. Solo se redibuja si la cámara se movió de verdad."""
-        if self._cerrado:
+        if self._cerrado or self.oculto:
             return
         if self._firma_camara() != self._firma and not self._redibujo_pendiente:
             self._redibujo_pendiente = True
@@ -1871,7 +1882,7 @@ class GestorManipuladores(QObject):
 
     # ------------------------------------------------------------ cajas de valor
     def sincronizar_cajas(self):
-        if self._cerrado or self._sincronizando:
+        if self._cerrado or self._sincronizando or self.oculto:
             return
         self._sincronizando = True
         try:

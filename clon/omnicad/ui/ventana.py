@@ -159,12 +159,28 @@ class _FiltroEspera(QObject):
             return False
         elif t == QEvent.ShortcutOverride:
             evento.accept()                 # aceptado, los atajos de la ventana (Supr, Ctrl+Z…) no se disparan
+        elif t in (QEvent.KeyPress, QEvent.MouseButtonRelease):
+            # P-259: Deshacer descarta el paso que se calcula (como Cancelar); Guardar guarda al terminar
+            if t == QEvent.KeyPress:
+                clave = QKeySequence(evento.keyCombination())
+                accion = next((a for a in self._acciones() if a.shortcut() == clave), None)
+            else:
+                boton = ventana.childAt(ventana.mapFromGlobal(evento.globalPosition().toPoint()))
+                accion = boton.defaultAction() if isinstance(boton, QToolButton) else None
+            if accion is ventana.acciones.get("deshacer") and ventana.panel is not None:   # un deshacer aparte sigue
+                self.cancelado = True
+            elif accion is not None and accion is ventana.acciones.get("guardar"):
+                ventana._guardar_al_terminar = True
+                ventana.mensaje("Se guarda apenas termine el cálculo.", 5000)
         # el clic llega antes a la QWindow que al botón (y ahí se descarta): se mira qué hay bajo el puntero
         if t == QEvent.KeyPress and evento.key() == Qt.Key_Escape or t == QEvent.MouseButtonRelease and ventana.childAt(
                 ventana.mapFromGlobal(evento.globalPosition().toPoint())) in (
                 ventana.timeline.cancelar_espera, getattr(ventana.panel, "boton_cancelar", None)):
             self.cancelado = True
         return True
+
+    def _acciones(self):
+        return [a for a in (self.ventana.acciones.get(c) for c in ("deshacer", "guardar")) if a is not None]
 
 
 def _mostrar_avance(espera):
@@ -301,6 +317,7 @@ class VentanaPrincipal(QMainWindow):
         self.prefs_colores_componente = False   # INSPECCIONAR › Mostrar colores de componente (Mayús+N)
         self.prefs_grupos_caras = False         # INSPECCIONAR › Mostrar grupos de caras de malla (Mayús+F)
         self.panel = None                   # diálogo de comando abierto (PanelComando)
+        self._guardar_al_terminar = False   # P-259: Ctrl+S mientras se calcula aparte
         self._mallas_aparte = None          # FL-3b: mallas hechas en el hilo de `_cambio_aparte`, mientras se aplican
         self._espera = _FiltroEspera(self)
         self._espacio_en_botones = _EspacioEnBotones(self)
@@ -3324,6 +3341,7 @@ class VentanaPrincipal(QMainWindow):
             self._espera.cancelado = False
             self.timeline.espera.hide()
             self._fin_calculo()                     # saca el «Calculando…» de abajo (no si dice «cancelado»)
+            QTimer.singleShot(0, self._guardar_pendiente)      # después de adoptar lo calculado (P-259)
             if cancelada or doc is not self.doc or not self.isVisible():     # cerrar la ventana también descarta
                 if self.panel is not None:      # como Esc en la espera (B-418c): el comando también se cierra
                     self.panel.cancelar()
@@ -3357,6 +3375,12 @@ class VentanaPrincipal(QMainWindow):
         self.timeline.espera.show()
         reloj.start()
         return None
+
+    def _guardar_pendiente(self):
+        """P-259: el Guardar pedido mientras se calculaba aparte, cuando ya no queda otro cálculo en espera."""
+        if self._guardar_al_terminar and not self.timeline.espera.isVisible():
+            self._guardar_al_terminar = False
+            self.guardar()
 
     def _salir_de_boceto(self):
         """Antes de otro comando: termina el boceto activo (como Fusion), cancela la elección de plano y
@@ -3478,8 +3502,16 @@ class VentanaPrincipal(QMainWindow):
             mallas = {cid: datos[1:4] for cid, c in previa.cuerpos.items()
                       if not es_malla(c.forma) and id(c.forma) not in gruesas and cid not in del_hijo
                       and (datos := cache.get(id(c.forma)))}
+        def ver(visible):
+            # P-259: mientras se calcula aparte la tarjeta y sus asas se van; vuelven si falla, con su renglón de error
+            if panel is not None and not panel.cerrando:
+                panel.setVisible(visible)
+                if panel.manipuladores is not None:
+                    panel.manipuladores.ocultar(not visible)
         hecho = self._cambio_aparte(lambda: self._reemplazar(op, aparte) if edicion else self._agregar(op, aparte, True),
-                                    None if panel is None else panel.aceptar, mallas)
+                                    None if panel is None else panel.aceptar, mallas, lambda: ver(True))
+        if not hecho:
+            ver(hecho is not None)
         if not hecho:
             return hecho                # None: se calcula aparte y el panel vuelve a Aceptar al terminar (FL-3b)
         if not edicion and op.TIPO == "extrusion":      # B-755: como Fusion, el boceto que la extrusión consumió se oculta
