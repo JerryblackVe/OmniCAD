@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1040 y B-1041 (Parcial).** Windows: Mapa de desviación traba 1,2 y 0,8 s; Bobina de superficie 1,3 s; meta 0,25 s. `scripts/prueba_ui/mapa_desviacion.py`, `superficie_guias.py` › `sup_bobina`.
 - **2026-12-04 · CI de v0.4.0 (4 rojos de Windows).** F11-C elegía una arista cóncava (no era tolerancia); b167 no se cuelga, tope 40→120 s; B-1015 se saltea sin Rust (B-1046); B-1011 cerrado (el test admite P- y H-).
 - **2026-12-04 · P-259 cerrado.** Aceptar con cálculo aparte oculta tarjeta y asas (vuelven si falla); Ctrl+Z cancela, Ctrl+S guarda al terminar. VPS, «paleta lucia» Boceto4 › Unir: ventana libre en 0,03 s, cuerpo a los 16,7 s. Windows 100 %: 0,03 s, cuerpo a los 14,2 s; traba de 2,2 s al final (ya estaba: B-1045). `test_p259_aceptar_aparte.py`.
 - **2026-12-04 · B-1031 cerrada.** La acción fx de `CampoExpresion` la crea Python (la de Qt volvía como envoltorio borrado) y un panel cerrado ignora otro Cancelar o Aceptar. `prueba_ui/solido_crear.py` sin la excepción; `tests/test_b1031_panel_cerrado_no_cierra_otro.py`.
