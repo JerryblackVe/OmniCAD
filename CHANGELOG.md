@@ -5,6 +5,29 @@ Cambios destacados de cada versión publicada de OmniCAD, en español. Formato b
 
 ## [No publicada]
 
+## [0.4.0] — 2026-12-04
+
+### Agregado
+- **Pantalla de Inicio:** al abrir sin archivo, la app arranca en una casa con tus proyectos recientes y los ejemplos.
+- **Pestañas de documento:** abrí varias piezas a la vez; cada pestaña guarda su deshacer, su cámara y su selección.
+- **Voronoi 3D y orgánico:** vaciá una pieza con celdas tipo hueso o coral, y probalo también con la variante orgánica.
+- **Aceptar en segundo plano:** si el cálculo es largo, la tarjeta se cierra y la ventana sigue libre mientras termina.
+- **Instaladores con Rust:** el instalador de Windows y el AppImage traen el módulo rápido ya compilado.
+
+### Cambiado
+- **Asistente IA:** detecta solo Claude Code, Codex y OpenCode, y Explicar o Mostrar ya no tocan tus pestañas.
+- **Más rápido, sólido:** vaciado de una solevación de 82,7 a 4,9 s; la previa de Extruir de 1 s a 0,2 s (Windows).
+- **Más rápido, archivos grandes:** las mallas pesadas y los STEP grandes abren bastante más rápido.
+- **Más rápido, reabrir:** una pieza grande vuelve a abrir en menos de 1 s desde la caché local.
+- **Bocetos:** el arrastre de splines, polígonos y desfases tarda 4 ms (antes 70), y los polígonos admiten lados chicos y cotas bien puestas.
+- **Texto:** el panel Carácter sigue el tamaño de letra y el marco del texto se puede acotar.
+- **Más ordenado:** planos de construcción chicos como Fusion, grilla que sigue la vista, fondo del visor a elección y 458 herramientas MCP/CLI.
+
+### Corregido
+- **Sólido:** Cara de desfase, Empalme hasta la punta, Unir y Roscas dan el mismo resultado en la previa y al Aceptar.
+- **Archivos .f3d de Fusion:** se abren con sus componentes y los bocetos ligados a su bloque, sin cuerpos sueltos.
+- **Arreglos:** menos congelamientos al cambiar el tema, Convertir malla sin triángulos rotos y menos errores al editar plugins.
+
 ## [0.3.0] — 2026-11-13
 
 ### Agregado

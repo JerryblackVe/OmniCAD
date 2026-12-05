@@ -30,17 +30,17 @@ If it is useful to you, a donation helps keep it going.
 - **Text on a curve:** sketch text with all installed fonts, spacing, a Character panel, and text that follows a curve and extrudes cleanly.
 - **Constrained 2D sketches:** lines, arcs, circles, polygons, splines, dimensions and a constraint solver.
 - **Solids:** extrude, revolve, sweep, loft, primitives, fillet, chamfer, shell, draft, holes, threads, ribs, patterns,
-  mirror, booleans, split, scale, move and more.
+  mirror, booleans, 3D and organic Voronoi, split, scale, move and more.
 - **Surfaces, sheet metal and meshes:** patch, trim, stitch, thicken; flanges, bends and flat pattern; repair, remesh,
   reduce and smooth meshes.
 - **Basic assemblies:** components and subassemblies, joints, rigid groups, dragging with Capture and Revert, and fasteners.
 - **Rebuild solid:** turns an STL, OBJ or 3MF made of extrusions and revolves into a part with history, without AI, and compares the part to the mesh in a deviation map.
 - **Files:** open `.omnicad` project format (ZIP with a JSON recipe); exports STL, OBJ, 3MF, PLY, STEP, IGES and BREP;
-  imports STEP; sketches from DXF and SVG.
+  imports STEP and opens Fusion `.f3d` files with their components and sketches; sketches from DXF and SVG.
 - **Inspection:** volume, mass, area, bounding box, distances, angles, interference, draft, accessibility, minimum radius, zebra, curvature, section, carbon footprint (Sustainability Insights) and face groups.
-- **In-app AI assistant:** a chat that designs and edits the part with the program's own tools, using an API key or your Claude Code, Codex or OpenCode subscription.
-- **Interface:** 9 themes (modern dark, modern light, professional blue, minimalist, classic, graphite, violet, high contrast and mint) plus user themes
-  in a JSON file; toolbox on the S key (search and pin commands).
+- **In-app AI assistant:** a chat that designs and edits the part with the program's own tools, using an API key or your Claude Code, Codex or OpenCode subscription (detected automatically).
+- **Interface:** a Home screen with your recent projects, document tabs (each with its own undo, camera and selection), 9 themes (modern dark, modern light, professional blue, minimalist, classic, graphite, violet, high contrast and mint) plus user themes
+  in a JSON file; choosable viewport background; simple and expert modes; toolbox on the S key (search and pin commands).
 - **Geometry kernel:** [OpenCascade](https://dev.opencascade.org/) (B-rep).
 
 ## Examples of what has been built
@@ -76,18 +76,16 @@ omnicad setup --cliente todos --aplicar  # does it (backing up each file as .bak
 Tool names and parameters are in English (`create_box`, `fillet`, `radius`); descriptions and messages are in Spanish
 for now. Docs: [docs/agentes/](docs/agentes/README.md).
 
-## What's new in 0.3.0
+## What's new in 0.4.0
 
-- **Drag handles like Fusion's:** angle ring for Extrude, Sweep, Revolve and Loft; the Loft end-weight arrow, the blue Fillet pointer, a value box with parameters, and handles that stop at the part's limit.
-- **Preferences › Handles and overlays:** color, size and opacity of what is drawn over the viewport, also through MCP/CLI.
-- **More complete sketching:** single-line dimension, drag-to-trim, Fillet and Chamfer by vertex, splines up to degree 5 and patterns that follow parameters.
-- **Solid closer to Fusion:** two-sided Extrude, taper from tilted planes, Rib and Web using the plastic rule, and fields that used to be hidden now in plain view.
-- **Assemble with constraints:** Align, Angle, Center and Tangent between components, with a preview when you hover.
-- **Better threads:** tolerances from Fusion's tables, ANSI, GB and GOST sizes, and a shorter panel.
-- **Much faster:** a 1000-copy pattern from 104 s to 16 ms, 3D-sketch tangents in 11.5 ms, Extrude with many profiles without stalling, and taper with neighbouring profiles from 28 s to 1.8 s.
-- **Smoother window:** opening a heavy STEP no longer freezes it, and heavy previews run in a separate process.
-- **More robust:** a tampered STEP or IGES gives a clear error instead of closing the app, and an automatic bug hunter looks for failures on its own.
-- **For agents:** 423 MCP/CLI tools in 17 groups (up from 386), and it also runs on Linux.
+- **Home screen and tabs:** the app opens on Home and every document has its own tab, with its own undo, camera and selection.
+- **3D and organic Voronoi:** hollow a part with bone or coral-like cells.
+- **Accept in the background:** on a long calculation the card closes and the window stays free.
+- **Much faster:** shelling a loft from 82.7 to 4.9 s, Extrude preview from 1 s to 0.2 s, a 100 MB mesh opens from 12.5 to 1.4 s and sketch dragging takes 4 ms (Windows).
+- **Fusion `.f3d` files:** they open with components and sketches tied to their own block.
+- **AI assistant:** it finds Claude Code, Codex and OpenCode by itself.
+- **Installers with Rust:** Windows and AppImage ship the compiled fast module.
+- **For agents:** 458 MCP/CLI tools in 17 groups (up from 423).
 
 Full detail in the [CHANGELOG](CHANGELOG.md) (Spanish).
 

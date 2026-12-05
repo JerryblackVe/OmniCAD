@@ -27,17 +27,17 @@ Si te ayuda, una donación me ayuda a seguir.
 - **Bocetos 2D con restricciones:** líneas, arcos, círculos, polígonos, splines, cotas y un solver de restricciones.
 - **Texto y vectores:** texto de boceto con todas las fuentes instaladas (TrueType, OpenType, variables), espaciado, interlineado, alineación, caja, parámetros `{ancho}`, **texto sobre una curva** y un panel **Carácter** (kerning, inclinación, escala horizontal y vertical, línea base, mayúsculas / versalitas, subrayado y tachado que forman perfiles); el texto se edita con cursor, selección y portapapeles; insertar SVG por capas y colores, vectorizar una imagen, marco para mover, escalar, girar y espejar, unir / restar / intersecar perfiles, desfase y limpieza de geometría importada.
 - **Sólidos:** extrusión, revolución, barrido, solevación, primitivas, empalme, chaflán, vaciado, desmoldeo, agujeros,
-  roscas, nervios, patrones, simetría, booleanas, dividir, escalar, mover y más.
+  roscas, nervios, patrones, simetría, booleanas, Voronoi 3D y orgánico, dividir, escalar, mover y más.
 - **Superficies, chapa metálica y mallas:** parches, recortar, coser, engrosar; pestañas, pliegues y desplegado;
   reparar, remallar, reducir y suavizar mallas.
 - **Ensamblaje básico:** componentes y subensamblajes, uniones, grupos rígidos, arrastrar con Capturar y Revertir, y fijaciones (tornillería).
 - **Reconstruir sólido:** convierte un STL, OBJ o 3MF de extrusiones y revoluciones en una pieza con historial, sin IA, y compara la pieza con la malla en un mapa de desviación.
 - **Archivos:** proyecto `.omnicad` abierto (ZIP con receta JSON); exporta STL, OBJ, 3MF, PLY, STEP, IGES y BREP;
-  importa STEP; bocetos desde DXF, SVG e imágenes vectorizadas; guarda bocetos como DXF y SVG.
+  importa STEP y abre archivos `.f3d` de Fusion con sus componentes y bocetos; bocetos desde DXF, SVG e imágenes vectorizadas; guarda bocetos como DXF y SVG.
 - **Inspección:** volumen, masa, área, caja envolvente, distancias, ángulos, interferencias, desmoldeo, accesibilidad, radio mínimo, cebra, curvatura, sección, huella de carbono (Sustainability Insights) y grupos de caras.
-- **Asistente IA dentro de la app:** un chat que diseña y modifica la pieza con las herramientas del programa, con API o con tu suscripción de Claude Code, Codex u OpenCode.
-- **Interfaz:** 9 temas (oscuro moderno, claro moderno, azul profesional, minimalista, clásico, grafito, violeta, alto contraste y menta) y temas propios del
-  usuario en un archivo JSON; caja de herramientas con la tecla S (buscar y fijar comandos).
+- **Asistente IA dentro de la app:** un chat que diseña y modifica la pieza con las herramientas del programa, con API o con tu suscripción de Claude Code, Codex u OpenCode (los detecta solo).
+- **Interfaz:** pantalla de Inicio con tus proyectos recientes, pestañas de documento (cada una con su deshacer, cámara y selección), 9 temas (oscuro moderno, claro moderno, azul profesional, minimalista, clásico, grafito, violeta, alto contraste y menta) y temas propios del
+  usuario en un archivo JSON; fondo del visor a elección; modo simple y experto; caja de herramientas con la tecla S (buscar y fijar comandos).
 - **Kernel geométrico:** [OpenCascade](https://dev.opencascade.org/) (B-rep), el mismo tipo de núcleo que usan los CAD comerciales.
 
 ## Ejemplos de lo que se hizo
@@ -75,18 +75,16 @@ omnicad setup --cliente todos --aplicar  # lo hace (con copia .bak de cada archi
 Todo está en [docs/agentes/](docs/agentes/README.md): cómo conectar cada cliente, la CLI, el modo en vivo y la lista
 completa de herramientas.
 
-## Novedades de la 0.3.0
+## Novedades de la 0.4.0
 
-- **Asas como las de Fusion:** anillo de ángulo para Extruir, Barrido, Revolución y Solevación; flecha del Peso de despegue, puntero azul del Empalme, caja de valor con los parámetros y asas que frenan en el límite de la pieza.
-- **Preferencias › Asas y superposiciones:** color, tamaño y opacidad de lo que se dibuja sobre el visor, también por MCP/CLI.
-- **Boceto más completo:** cota de una línea sola, Recortar arrastrando, Empalme y Chaflán por vértice, spline hasta grado 5 y patrones que siguen a los parámetros.
-- **Sólido más fiel a Fusion:** Extruir «Dos lados», conicidad desde planos inclinados, Nervio y Red con la regla de plástico, y campos que antes estaban escondidos ahora a la vista.
-- **Ensamblar con restricciones:** Alinear, Ángulo, Centro y Tangente entre componentes, con vista previa al pasar el cursor.
-- **Rosca mejorada:** tolerancias con las tablas de Fusion, tamaños ANSI, GB y GOST, y un panel más corto.
-- **Mucho más rápido:** patrón de 1000 copias de 104 s a 16 ms, tangentes del boceto 3D en 11,5 ms, Extruir con muchos perfiles sin trabarse y la conicidad con perfiles vecinos de 28 s a 1,8 s.
-- **Ventana más fluida:** abrir un STEP pesado ya no la congela y las previas pesadas van a un proceso aparte.
-- **Más robusto:** un STEP o IGES alterado da un error claro en vez de cerrar la app, y un caza-errores automático busca fallos solo.
-- **Para agentes:** 423 herramientas MCP/CLI en 17 grupos (eran 386) y funciona también en Linux.
+- **Pantalla de Inicio y pestañas:** la app abre en Inicio y cada documento tiene su pestaña, con su deshacer, cámara y selección.
+- **Voronoi 3D y orgánico:** vaciá una pieza con celdas tipo hueso o coral.
+- **Aceptar en segundo plano:** si el cálculo es largo, la tarjeta se cierra y la ventana sigue libre.
+- **Mucho más rápido:** vaciado de una solevación de 82,7 a 4,9 s, previa de Extruir de 1 s a 0,2 s, malla de 100 MB abre de 12,5 a 1,4 s y arrastre de bocetos en 4 ms (Windows).
+- **Archivos `.f3d` de Fusion:** se abren con componentes y bocetos ligados a su bloque.
+- **Asistente IA:** detecta solo Claude Code, Codex y OpenCode.
+- **Instaladores con Rust:** Windows y AppImage traen el módulo rápido compilado.
+- **Para agentes:** 458 herramientas MCP/CLI en 17 grupos (eran 423).
 
 Detalle completo en el [CHANGELOG](CHANGELOG.md).
 
