@@ -83,6 +83,8 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plan_solevacion.md](plan_solevacion.md) | Solevación completa y rápida en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
 | [plan_barrido.md](plan_barrido.md) | Barrido completo y rápido en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
 | [plan_nervio.md](plan_nervio.md) | Nervio completo y rápido en Sólido y Plástico, como Fusion (para OpenCode) |
+| [plan_red.md](plan_red.md) | Red completa y rápida en Sólido y Plástico, después del Nervio (para OpenCode) |
+| [plan_bobina.md](plan_bobina.md) | Bobina completa y rápida en Sólido y Superficie, como Fusion (para OpenCode) |
 | [plan_navegador_tipos.md](plan_navegador_tipos.md) | El Navegador distingue sólidos, superficies y mallas, como Fusion (para OpenCode) |
 | [plan_reconstruir_solido.md](plan_reconstruir_solido.md) | De una malla a una pieza paramétrica (RI-1–RI-6, F10, F11) |
 | [plan_escaneo_celular.md](plan_escaneo_celular.md) | Escanear una pieza con el celular (ESC-1–ESC-7) |
