@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · H-120b (Parcial).** `voronoi.estructura`: cápsulas unidas con manifold3d y recortadas al sólido → 1 sólido facetado (cubo 20 mm: 0,35 s). Unir, Cortar e Intersecar andan (`test_combinar_con_la_red_une_corta_e_interseca`). Pieza voronoi_3d 48/48. Falta: 64 celdas 6,9 s (meta 3 s, a_brep).
 - **2026-12-04 · P-262b (Parcial).** Voronoi orgánico: celdas muy distintas, Taubin, grilla fina solo cerca de la piel (200 mm: 3 pasos); pared ≥ mínimo con margen (cilindro); previa 7,8→2,8 s, Aceptar 6,1→2,2 s (VPS). 4 formas; Espesor mínimo, avisos. B-1047 cerrado. Nuevo P-264.
 - **2026-12-04 · B-1049.** Asistente: cada proveedor guarda su modelo y esfuerzo (`modelo_<p>`/`variante_<p>`); Esfuerzo en lista bajo Modelo, gris sin esfuerzos; Claude Code con `--effort`; ↻ fallido deja la última lista. Modo por defecto a «Más opciones» (UX-5). Tests b1049 + asistente verdes.
 - **2026-12-04 · P-262b fuera de la 0.4.0.** `test_voronoi_organico` [cilindro] rojo en Windows (pared 0,66 mm < 0,8, avisa); se revirtió 88620a19. Parche: `.worktrees/P-262b` en la VPS.

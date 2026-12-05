@@ -1,12 +1,11 @@
 import numpy as np
 import pytest
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from OCP.GProp import GProp_GProps
-from OCP.collections import List_TopoDS_Shape
 from OCP.gp import gp_Pnt
 
 from omnicad.ejemplo import crear_documento_ejemplo
@@ -51,21 +50,6 @@ def test_estructura_valida_en_cuerpo_modificado():
     contiene(resultado, cuerpo)
 
 
-def _una_pieza(resultado):
-    """Fusiona las piezas del compuesto: si la red está unida queda un solo sólido."""
-    piezas = geo.solidos(resultado)
-    argumentos, herramientas = List_TopoDS_Shape(), List_TopoDS_Shape()
-    argumentos.Append(piezas[0])
-    for pieza in piezas[1:]:
-        herramientas.Append(pieza)
-    fusion = BRepAlgoAPI_Fuse()
-    fusion.SetArguments(argumentos)
-    fusion.SetTools(herramientas)
-    fusion.Build()
-    assert fusion.IsDone()
-    return fusion.Shape()
-
-
 def _placa_del_ejemplo():
     return next(iter(crear_documento_ejemplo().estado_final.cuerpos.values())).forma
 
@@ -78,8 +62,8 @@ def test_valores_por_defecto_dan_una_red_unida_que_toca_todas_las_caras(hacer):
     # Valores por defecto de OpVoronoi.PARAMS: 5 puntos, semilla 42, regularidad 65, espesor 0,8 mm.
     resultado = estructura(cuerpo, generar_puntos(cuerpo, 5, 42, .65), .8)
     assert geo.es_valida(resultado)
-    red = _una_pieza(resultado)
-    assert len(geo.solidos(red)) == 1
+    red = resultado
+    assert len(geo.solidos(red)) == 1      # H-120: una sola pieza, sin fusionar después
     for cara in geo.caras(cuerpo):
         assert BRepExtrema_DistShapeShape(red, cara).Value() < 1e-6
     assert 150 < volumen(red) < volumen(cuerpo) / 10  # rota: 71 mm³ en el cubo

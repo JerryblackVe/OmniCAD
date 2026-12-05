@@ -7,25 +7,19 @@ from . import motor as _motor
 
 
 def _iniciar_opencascade():
-    global BRep_Builder, BRep_Tool, BRepAlgoAPI_Common, BRepAlgoAPI_Section, BRepAdaptor_Curve
-    global BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeWire
-    global BRepOffsetAPI_MakePipe, BRepBndLib, BRepClass3d_SolidClassifier, BRepPrimAPI_MakeCylinder
-    global BRepPrimAPI_MakeSphere, Bnd_Box, TopAbs_IN, TopoDS_Compound, List_TopoDS_Shape, gp_Ax2, gp_Circ, gp_Dir
-    global gp_Lin, gp_Pnt, gp_Vec, IntCurvesFace_ShapeIntersector
+    global BRep_Builder, BRep_Tool, BRepAlgoAPI_Section, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    global BRepBndLib, BRepClass3d_SolidClassifier, Bnd_Box, TopAbs_IN, TopoDS_Compound, List_TopoDS_Shape
+    global gp_Dir, gp_Lin, gp_Pnt, IntCurvesFace_ShapeIntersector
     from OCP.BRep import BRep_Builder, BRep_Tool
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Section
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
-    from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
-                                    BRepBuilderAPI_MakeWire)
-    from OCP.BRepOffsetAPI import BRepOffsetAPI_MakePipe
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
     from OCP.BRepBndLib import BRepBndLib
     from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeSphere
     from OCP.Bnd import Bnd_Box
     from OCP.TopAbs import TopAbs_IN
     from OCP.TopoDS import TopoDS_Compound
     from OCP.collections import List_TopoDS_Shape
-    from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Lin, gp_Pnt, gp_Vec
+    from OCP.gp import gp_Dir, gp_Lin, gp_Pnt
     from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 
 
@@ -317,21 +311,6 @@ def aristas_borde(curvas, deflexion):
     return tramos[np.linalg.norm(tramos[:, 1] - tramos[:, 0], axis=1) > 1e-7]
 
 
-def _tubo(arista, radio):
-    """Tubo macizo de sección circular a lo largo de una arista; None si OCC no lo arma."""
-    curva = BRepAdaptor_Curve(arista)
-    punto, tangente = gp_Pnt(), gp_Vec()
-    curva.D1(curva.FirstParameter(), punto, tangente)
-    if tangente.Magnitude() < 1e-9:
-        return None
-    circulo = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(punto, gp_Dir(tangente)), radio)).Edge()
-    perfil = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(circulo).Wire()).Face()
-    tubo = BRepOffsetAPI_MakePipe(BRepBuilderAPI_MakeWire(arista).Wire(), perfil)
-    if not tubo.IsDone() or not geo.es_valida(tubo.Shape()):
-        return None
-    return tubo.Shape()
-
-
 def previa_aristas(cuerpo, puntos, segmentos=None):
     """Ejes de las barras recortados al sólido; no genera el B-rep pesado."""
     if segmentos is None:
@@ -436,10 +415,11 @@ def _candidatos(segmentos, minimo, maximo, margen):
 
 
 def estructura(cuerpo, puntos, espesor):
-    """Forma B-rep: barras con nodos redondeados, recortadas al cuerpo.
+    """Sólido facetado: barras con nodos redondeados, unidas en una pieza y recortadas al cuerpo.
 
-    Recorta cada pieza contra el cuerpo y devuelve un compuesto, sin fusionar
-    las piezas. El volumen del compuesto cuenta los solapes de sus sólidos.
+    Cada barra es una cápsula (casco de dos esferas); manifold3d las une de una vez y las interseca con el
+    cuerpo teselado, como el Voronoi orgánico (P-262). La unión exacta de OpenCascade salía inválida con 10
+    puntos y cerraba el proceso con 100 (H-120). Vuelve a B-rep para que Combinar la tome.
     """
     _validar_espesor(espesor)
     minimo, maximo = caja(cuerpo)
@@ -450,78 +430,38 @@ def estructura(cuerpo, puntos, espesor):
     if not all(_interior(clasificador, p) for p in puntos):
         raise geo.ErrorGeometria("Hay puntos fuera del sólido.")
     radio = float(espesor) / 2
-    # El nodo es apenas mayor que la barra para cubrir toda su sección.
-    radio_nodo = radio * 1.02
-    segmentos, nodos = _candidatos(segmentos, minimo, maximo, radio_nodo + 1e-7)
+    segmentos, nodos = _candidatos(segmentos, minimo, maximo, radio * 1.02 + 1e-7)
+    _validar_que_no_llena(nodos, minimo, maximo, radio * 1.02)
     # Sin los bordes de las celdas la red queda en barras sueltas (B-1013).
-    # Un tubo sigue la curva exacta: en cuerdas, la barra roza la pared de un agujero.
-    tubos, extremos = [], []
-    for curva in curvas_borde(cuerpo, caras, previa_aristas(cuerpo, puntos, segmentos), radio):
-        tubo = _tubo(curva, radio)
-        tramos = aristas_borde([curva], radio / 2)
-        if tubo is None:
-            segmentos = np.concatenate((segmentos, tramos))
-            extremos.append(tramos.reshape(-1, 3))
-        elif len(tramos):
-            tubos.append(tubo)
-            extremos.append(tramos[[0, -1], [0, 1]])
-    nodos = np.unique(np.round(np.concatenate([nodos, *extremos]), 8), axis=0)
-    if len(segmentos) + len(tubos) > MAXIMO_BARRAS:
+    borde = aristas_borde(curvas_borde(cuerpo, caras, previa_aristas(cuerpo, puntos, segmentos), radio), radio / 2)
+    barras = np.concatenate((segmentos, borde))
+    if len(barras) > MAXIMO_BARRAS:
         raise geo.ErrorGeometria("Demasiadas barras; reducí los puntos.")
-    if not len(segmentos) + len(tubos):
+    if not len(barras):
         raise geo.ErrorGeometria("No hay barras dentro del sólido.")
-    _validar_que_no_llena(nodos, minimo, maximo, radio_nodo)
-    # Acorta cada barra hasta el primer disco cubierto por la esfera del nodo.
-    entra = radio * (1.02 ** 2 - 1) ** .5
-    piezas = []
-    for a, b in segmentos:
-        eje = b - a
-        largo = float(np.linalg.norm(eje))
-        if largo <= 2 * entra:
-            continue  # las esferas de sus dos nodos ya cubren el tramo
-        direccion = eje / largo
-        piezas.append(BRepPrimAPI_MakeCylinder(
-            gp_Ax2(gp_Pnt(*map(float, a + direccion * entra)), gp_Dir(*map(float, direccion))),
-            radio, largo - 2 * entra).Shape())
-    piezas += tubos
-    for p in nodos:
-        piezas.append(BRepPrimAPI_MakeSphere(gp_Pnt(*map(float, p)), radio_nodo).Shape())
-    # Configurar antes de Build: el constructor con dos formas calcula enseguida
-    # y puede modificar la topología del cuerpo si no se activa el modo seguro.
-    herramienta = List_TopoDS_Shape()
-    herramienta.Append(cuerpo)
-    solidos = []
-    for pieza in piezas:
-        argumentos = List_TopoDS_Shape()
-        argumentos.Append(pieza)
-        comun = BRepAlgoAPI_Common()
-        comun.SetArguments(argumentos)
-        comun.SetTools(herramienta)
-        comun.SetRunParallel(geo.PARALELO)
-        comun.SetNonDestructive(True)
-        comun.Build()
-        if not comun.IsDone():
-            raise geo.ErrorGeometria("La estructura no es válida.")
-        salida = comun.Shape()
-        if not salida.IsNull():
-            solidos.append(salida)
-    if not solidos:
+    import manifold3d
+    from . import malla as ml
+    piel = ml.desde_brep(cuerpo)
+    solido = manifold3d.Manifold(manifold3d.Mesh64(
+        vert_properties=np.ascontiguousarray(piel.vertices), tri_verts=np.ascontiguousarray(piel.caras, np.uint64)))
+    if solido.status() != manifold3d.Error.NoError:
+        raise geo.ErrorGeometria("El sólido no se pudo teselar cerrado.")
+    esfera = manifold3d.Manifold.sphere(radio, 12)
+    red = manifold3d.Manifold.batch_boolean(
+        [manifold3d.Manifold.batch_hull([esfera.translate(tuple(a)), esfera.translate(tuple(b))])
+         for a, b in barras.tolist()], manifold3d.OpType.Add) ^ solido
+    if red.is_empty():
         raise geo.ErrorGeometria("La estructura no deja material.")
-    compuesto = geo.compuesto([s for salida in solidos for s in geo.solidos(salida)])
-    if not geo.es_valida(compuesto):
-        # Una barra casi tangente a la pared de un agujero deja un recorte
-        # inválido de décimas de mm³ (B-1013): se repara o se descarta.
-        sanos = [s if geo.es_valida(s) else geo.sanar_forma(s) for s in solidos]
-        compuesto = geo.compuesto([s for salida in sanos if geo.es_valida(salida)
-                                   for s in geo.solidos(salida)])
-    if not geo.es_valida(compuesto):
+    if red.volume() >= solido.volume() * 0.98:
+        raise geo.ErrorGeometria("Reducí el espesor: las barras llenan todo el cuerpo.")
+    salida = red.to_mesh64()
+    # manifold deja vértices repetidos en el mismo lugar: sin soldarlos, el B-rep tendría aristas de largo 0.
+    malla = ml._soldar(ml.Malla(np.asarray(salida.vert_properties, float)[:, :3],
+                                np.asarray(salida.tri_verts, np.int64).reshape(-1, 3)), 1e-4)
+    forma = ml.a_brep(malla, max_triangulos=500_000)
+    if not geo.es_valida(forma) or not geo.solidos(forma):
         raise geo.ErrorGeometria("La estructura no es válida.")
-    volumen = geo.volumen_exacto(compuesto)
-    if volumen <= 1e-12:
-        raise geo.ErrorGeometria("La estructura no deja material.")
-    if volumen > geo.volumen_exacto(cuerpo) * (1 + 1e-6):
-        raise geo.ErrorGeometria("Reducí el espesor: las barras se solapan demasiado.")
-    return compuesto
+    return forma
 
 
 _motor.registrar(globals(), _iniciar_opencascade)

@@ -133,3 +133,22 @@ def test_previa_aislada_y_fallback_en_cuerpo_modificado(monkeypatch):
     assert geo.es_valida(exacto.cuerpos[cuerpo.id].forma)
     assert 0 < geo.volumen(exacto.cuerpos[cuerpo.id].forma) < volumen
     assert geo.volumen(doc.estado_final.cuerpos[cuerpo.id].forma) == pytest.approx(volumen)
+
+
+def test_combinar_con_la_red_une_corta_e_interseca():
+    """H-120: la red era un compuesto de piezas sueltas y Combinar › Unir y Cortar fallaban."""
+    volumenes = {}
+    for operacion in ("join", "cut", "intersect"):
+        sesion = api.Sesion()
+        llamar(sesion, "create_box", length=20, width=20, height=20, name="Cubo")
+        llamar(sesion, "create_voronoi", body="Cubo", point_count=5, thickness=1)
+        (red,) = sesion.doc.estado_final.cuerpos.values()
+        assert len(geo.solidos(red.forma)) == 1
+        llamar(sesion, "create_box", length=10, width=10, height=30, x=5, y=5, z=-5, name="Barra")
+        llamar(sesion, "boolean_operation", target="Cubo", tools=["Barra"], operation=operacion)
+        (cuerpo,) = sesion.doc.estado_final.cuerpos.values()
+        assert geo.es_valida(cuerpo.forma) and len(geo.solidos(cuerpo.forma)) == 1
+        volumenes[operacion] = geo.volumen(cuerpo.forma)
+        volumenes["red"] = geo.volumen(red.forma)
+    assert volumenes["cut"] + volumenes["intersect"] == pytest.approx(volumenes["red"], rel=1e-6)
+    assert volumenes["join"] == pytest.approx(10 * 10 * 30 + volumenes["cut"], rel=1e-6)
