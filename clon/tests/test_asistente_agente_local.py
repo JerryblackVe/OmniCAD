@@ -216,6 +216,15 @@ def test_codex_sin_cupo_un_solo_error_y_que_hacer(lanzar):
     assert r["motivo"] == "error"
 
 
+def test_b1052_modelo_que_no_anda_con_la_cuenta_dice_que_hacer(lanzar):
+    """Prueba real del 2026-12-05: el modelo de ~/.codex/config.toml no anda con una cuenta de ChatGPT."""
+    msg = "The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account."
+    salida = [CODEX[0], CODEX[1], {"type": "error", "message": msg}, {"type": "turn.failed", "error": {"message": msg}}]
+    r, eventos = correr(AgenteLocal("codex"), lanzar, ProcesoFalso(salida, returncode=1))
+    avisos = [d for t, d in eventos if t == "aviso"]
+    assert len(avisos) == 1 and "no anda con tu cuenta" in avisos[0] and r["motivo"] == "error"
+
+
 def test_error_comun_sin_linea_de_cupo(lanzar):
     salida = [{"type": "error", "message": "stream disconnected"}]
     r, eventos = correr(AgenteLocal("codex"), lanzar, ProcesoFalso(salida, returncode=1))

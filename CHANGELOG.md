@@ -14,6 +14,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Asistente IA:** con OpenCode y Claude Code el segundo mensaje de un chat ya no falla con «Location not found».
+- **Asistente IA:** si el modelo elegido no anda con tu cuenta (Codex con ChatGPT), te dice que elijas otro de la lista.
 
 ## [0.4.0] — 2026-12-04
 

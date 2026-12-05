@@ -47,6 +47,8 @@ MCP = [sys.executable, "-m", "omnicad.servidor_mcp", "--modo", "vivo"]
 ESPERA_HERRAMIENTA = 300   # s: la persona puede tardar en apretar Aplicar en la tarjeta de plan
 NO_LOGUEADO = re.compile(r"log ?in|logged|authenticat|unauthori[sz]ed|\b401\b|api key|credential", re.I)
 SIN_CUPO = re.compile(r"capacity|rate.?limit|usage.?limit|quota|too many requests|\b429\b|overloaded", re.I)
+# p. ej. Codex: «The 'x' model is not supported when using Codex with a ChatGPT account» (su config pide otro)
+MODELO_NO_VA = re.compile(r"model.{0,40}not supported|model_not_found|unknown model|model.{0,40}does not exist", re.I)
 if os.name == "nt":
     # sin ventana de consola (OmniCAD es una app de ventanas) y en su propio grupo, para matar el árbol entero
     LANZAR = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
@@ -421,6 +423,10 @@ class AgenteLocal:
                 estado["ayuda_cupo"] = True
                 emitir("aviso", "El modelo está saturado o sin cupo: probá otro modelo en Preferencias › Asistente IA "
                                 "› Modelo, o esperá unos minutos.")
+            elif tipo == "error" and MODELO_NO_VA.search(datos) and not estado["ayuda_cupo"]:     # B-1052
+                estado["ayuda_cupo"] = True
+                emitir("aviso", "Ese modelo no anda con tu cuenta: elegí otro de la lista en Preferencias › "
+                                "Asistente IA › Modelo.")
 
         # B-1051: OpenCode y Claude Code atan cada chat a su carpeta de trabajo; si cambia en cada pedido, el segundo
         # mensaje no encuentra el chat («Location not found»). La de trabajo es fija; los archivos del pedido, aparte.
