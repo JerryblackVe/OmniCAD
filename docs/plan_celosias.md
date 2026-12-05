@@ -19,9 +19,27 @@ Fila en `docs/seguimiento/faltantes.md` (P-263). Este archivo es la especificaci
    forma.
 5. No instales paquetes: alcanza con `numpy`, `scipy` y `manifold3d`, que ya están en `clon/requirements.txt`.
 
+## 0b. Un solo lugar para todas las celosías (Gerardo, 4/12)
+
+Voronoi 3D (barras, H-120) y Voronoi orgánico (P-262) pasan a ser dos patrones más del mismo comando. Hay **un solo
+botón «Celosía»** en Sólido › Crear, en lugar de tres.
+- La lista Patrón queda: Voronoi (barras), Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y
+  Honeycomb deformado.
+- Los campos propios de cada patrón van en «Más opciones», con `visible_si=`:
+  - Voronoi (barras): puntos, puntos a mano y regularidad;
+  - Voronoi orgánico: celdas, tamaño de agujero (%) y suavidad.
+- Compatibilidad, sin romper nada:
+  - los `.omnicad` viejos con pasos de Voronoi se siguen abriendo y editando (mismo `TIPO` de operación o alias en
+    `POR_TIPO`);
+  - las herramientas MCP `create_voronoi` y `create_organic_voronoi` siguen andando y llaman a la nueva por dentro;
+  - `create_lattice_infill` es la nueva y acepta todos los patrones.
+- El código de cada patrón se queda en su archivo: `voronoi.py`, `voronoi_organico.py` y `celosias.py`. Solo se unen
+  la tarjeta, la operación y la herramienta.
+- Test: un paso de Voronoi guardado con la versión 0.4.0 se abre y recalcula igual con la tarjeta nueva.
+
 ## 1. Qué tiene que hacer el usuario
 
-Sólido › Crear › **Relleno de celosía**: elige un cuerpo, elige el patrón y la herramienta llena el cuerpo con esa
+Sólido › Crear › **Celosía**: elige un cuerpo, elige el patrón y la herramienta llena el cuerpo con esa
 celosía. Opcionalmente le deja una piel exterior. El resultado es una malla estanca, lista para imprimir, en el
 componente del cuerpo, igual que el Voronoi orgánico.
 
@@ -30,7 +48,7 @@ Tarjeta (UX-1…UX-20: máximo 5 campos visibles):
 | Campo visible | Tipo | Por defecto |
 |---|---|---|
 | Cuerpo | Selección | — |
-| Patrón | Opciones: Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay, Honeycomb deformado | Gyroid |
+| Patrón | Opciones: Voronoi (barras), Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay, Honeycomb deformado | Gyroid |
 | Tamaño de celda (mm) | Expresión | 10 |
 | Espesor (mm) | Expresión | 1,2 |
 | Piel exterior (mm) | Expresión (0 = sin piel) | 0 |
