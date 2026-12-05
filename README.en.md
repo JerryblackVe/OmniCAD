@@ -39,6 +39,7 @@ If it is useful to you, a donation helps keep it going.
   imports STEP and opens Fusion `.f3d` files with their components and sketches; sketches from DXF and SVG.
 - **Inspection:** volume, mass, area, bounding box, distances, angles, interference, draft, accessibility, minimum radius, zebra, curvature, section, carbon footprint (Sustainability Insights) and face groups.
 - **In-app AI assistant:** a chat that designs and edits the part with the program's own tools, using an API key or your Claude Code, Codex or OpenCode subscription (detected automatically).
+- **Plugins:** install, enable, update or remove plugins (`.whl`) from File › Plugins; their operations get a card, a ribbon button and a place in the timeline ([docs/plugins](docs/plugins/README.md)).
 - **Interface:** a Home screen with your recent projects, document tabs (each with its own undo, camera and selection), 9 themes (modern dark, modern light, professional blue, minimalist, classic, graphite, violet, high contrast and mint) plus user themes
   in a JSON file; choosable viewport background; simple and expert modes; toolbox on the S key (search and pin commands).
 - **Geometry kernel:** [OpenCascade](https://dev.opencascade.org/) (B-rep).
@@ -78,16 +79,9 @@ for now. Docs: [docs/agentes/](docs/agentes/README.md).
 
 ## What's new in 0.4.0
 
-- **Home screen and tabs:** the app opens on Home and every document has its own tab, with its own undo, camera and selection.
-- **3D and organic Voronoi:** hollow a part with bone or coral-like cells.
-- **Accept in the background:** on a long calculation the card closes and the window stays free.
-- **Much faster:** shelling a loft from 82.7 to 4.9 s, Extrude preview from 1 s to 0.2 s, a 100 MB mesh opens from 12.5 to 1.4 s and sketch dragging takes 4 ms (Windows).
-- **Fusion `.f3d` files:** they open with components and sketches tied to their own block.
-- **AI assistant:** it finds Claude Code, Codex and OpenCode by itself.
-- **Installers with Rust:** Windows and AppImage ship the compiled fast module.
-- **For agents:** 458 MCP/CLI tools in 17 groups (up from 423).
+A Home screen and tabs, 3D and organic Voronoi, plugins, a simple mode and a much faster app with big parts.
+Full detail in the [CHANGELOG](CHANGELOG.md) (Spanish) and on the [release page](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
-Full detail in the [CHANGELOG](CHANGELOG.md) (Spanish).
 
 ## Download (no coding needed)
 

@@ -169,6 +169,9 @@ modo en vivo y la lista de herramientas). Plan y estado: [docs/plan_mcp_cli.md](
 - Los `docs/brechas_*.md` y `docs/plan_*.md` son especificación: no llevan estados que contradigan el seguimiento.
 - Documento nuevo, movido o borrado: se actualiza `docs/README.md` (índice) en el mismo commit.
 
+**Novedades:** todo cambio que el usuario note suma una línea en `CHANGELOG.md` › «No publicada», en el mismo
+commit. El CHANGELOG es la única fuente: la Release de GitHub copia su sección y el README solo enlaza.
+
 **Hoja de ruta pública:** el README (sección «Hoja de ruta», y su par en `README.en.md`) resume por tema lo que
 falta para que cualquiera pueda tomar algo. Cuando un tema entero se termina o aparece uno nuevo en el
 seguimiento, se actualizan los dos README en el mismo turno (una línea por tema, sin detalle técnico).

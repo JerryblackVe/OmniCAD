@@ -132,6 +132,10 @@ jobs:
       contents: write    # crear la Release de GitHub
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      # Las notas salen del CHANGELOG (única fuente); falla si la versión no tiene sección.
+      - name: Notas de la Release
+        run: python3 scripts/notas_version.py "$GITHUB_REF_NAME" > notas.md
       - uses: actions/download-artifact@v4
         with:
           path: instaladores
@@ -139,4 +143,4 @@ jobs:
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65   # v2, pineada al SHA (git ls-remote refs/tags/v2)
         with:
           files: instaladores/*
-          generate_release_notes: true
+          body_path: notas.md

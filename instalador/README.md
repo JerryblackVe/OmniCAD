@@ -53,4 +53,7 @@ clon/.venv/Scripts/python.exe instalador/armar.py
 1. Subir el número en `clon/omnicad/__init__.py` (`VERSION`, lo leen la app y los instaladores) y en `clon/pyproject.toml`
    (`tests/test_recursos.py` falla si no coinciden; `pyproject` no puede leerlo de `omnicad` porque en Windows setuptools
    encuentra `OmniCAD.py`).
-2. `git tag v<versión>` y `git push origin v<versión>`: GitHub Actions arma los dos instaladores y los sube a la página de Releases.
+2. En `CHANGELOG.md`, la sección «No publicada» pasa a `## [<versión>] — AAAA-MM-DD` y se deja una «No publicada» vacía
+   arriba. Las notas de la Release salen de esa sección (`scripts/notas_version.py`): no se escriben a mano.
+   `tests/test_notas_version.py` falla si `VERSION` no tiene su sección.
+3. `git tag v<versión>` y `git push origin v<versión>`: GitHub Actions arma los dos instaladores y los sube a la página de Releases con esas notas.

@@ -36,6 +36,7 @@ Si te ayuda, una donación me ayuda a seguir.
   importa STEP y abre archivos `.f3d` de Fusion con sus componentes y bocetos; bocetos desde DXF, SVG e imágenes vectorizadas; guarda bocetos como DXF y SVG.
 - **Inspección:** volumen, masa, área, caja envolvente, distancias, ángulos, interferencias, desmoldeo, accesibilidad, radio mínimo, cebra, curvatura, sección, huella de carbono (Sustainability Insights) y grupos de caras.
 - **Asistente IA dentro de la app:** un chat que diseña y modifica la pieza con las herramientas del programa, con API o con tu suscripción de Claude Code, Codex u OpenCode (los detecta solo).
+- **Plugins:** instalá, activá, actualizá o borrá plugins (`.whl`) en Archivo › Plugins; sus operaciones tienen tarjeta, botón en la cinta y quedan en la línea de tiempo ([docs/plugins](docs/plugins/README.md)).
 - **Interfaz:** pantalla de Inicio con tus proyectos recientes, pestañas de documento (cada una con su deshacer, cámara y selección), 9 temas (oscuro moderno, claro moderno, azul profesional, minimalista, clásico, grafito, violeta, alto contraste y menta) y temas propios del
   usuario en un archivo JSON; fondo del visor a elección; modo simple y experto; caja de herramientas con la tecla S (buscar y fijar comandos).
 - **Kernel geométrico:** [OpenCascade](https://dev.opencascade.org/) (B-rep), el mismo tipo de núcleo que usan los CAD comerciales.
@@ -77,16 +78,9 @@ completa de herramientas.
 
 ## Novedades de la 0.4.0
 
-- **Pantalla de Inicio y pestañas:** la app abre en Inicio y cada documento tiene su pestaña, con su deshacer, cámara y selección.
-- **Voronoi 3D y orgánico:** vaciá una pieza con celdas tipo hueso o coral.
-- **Aceptar en segundo plano:** si el cálculo es largo, la tarjeta se cierra y la ventana sigue libre.
-- **Mucho más rápido:** vaciado de una solevación de 82,7 a 4,9 s, previa de Extruir de 1 s a 0,2 s, malla de 100 MB abre de 12,5 a 1,4 s y arrastre de bocetos en 4 ms (Windows).
-- **Archivos `.f3d` de Fusion:** se abren con componentes y bocetos ligados a su bloque.
-- **Asistente IA:** detecta solo Claude Code, Codex y OpenCode.
-- **Instaladores con Rust:** Windows y AppImage traen el módulo rápido compilado.
-- **Para agentes:** 458 herramientas MCP/CLI en 17 grupos (eran 423).
+Pantalla de Inicio y pestañas, Voronoi 3D y orgánico, plugins, modo simple y una app mucho más rápida con piezas grandes.
+Todo el detalle está en el [CHANGELOG](CHANGELOG.md) y en la [página de la versión](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
-Detalle completo en el [CHANGELOG](CHANGELOG.md).
 
 ## Descargar (sin programar)
 

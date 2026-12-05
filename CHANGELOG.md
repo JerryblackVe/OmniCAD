@@ -3,7 +3,14 @@
 Cambios destacados de cada versión publicada de OmniCAD, en español. Formato basado en
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+Es la única fuente de las novedades: la Release de GitHub copia la sección de su versión. Cómo se
+llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](instalador/README.md).
+
 ## [No publicada]
+
+### Cambiado
+- **Voronoi orgánico:** más rápido, con celdas de tamaños distintos y pared mínima garantizada para imprimir.
+- **Voronoi 3D:** sale en una sola pieza, y Unir y Cortar con otros cuerpos andan.
 
 ## [0.4.0] — 2026-12-04
 
@@ -11,25 +18,38 @@ Cambios destacados de cada versión publicada de OmniCAD, en español. Formato b
 - **Pantalla de Inicio:** al abrir sin archivo, la app arranca en una casa con tus proyectos recientes y los ejemplos.
 - **Pestañas de documento:** abrí varias piezas a la vez; cada pestaña guarda su deshacer, su cámara y su selección.
 - **Voronoi 3D y orgánico:** vaciá una pieza con celdas tipo hueso o coral, y probalo también con la variante orgánica.
+- **Plugins:** instalá un plugin desde un archivo `.whl`, activalo, actualizalo o borralo en Archivo › Plugins. Sus operaciones tienen tarjeta propia, botón en la cinta y quedan en la línea de tiempo. Si un proyecto usa un plugin apagado, la app dice cuál activar.
+- **Modo simple y experto:** en Preferencias; en modo simple la cinta muestra menos comandos.
 - **Aceptar en segundo plano:** si el cálculo es largo, la tarjeta se cierra y la ventana sigue libre mientras termina.
 - **Instaladores con Rust:** el instalador de Windows y el AppImage traen el módulo rápido ya compilado.
 
 ### Cambiado
-- **Asistente IA:** detecta solo Claude Code, Codex y OpenCode, y Explicar o Mostrar ya no tocan tus pestañas.
-- **Más rápido, sólido:** vaciado de una solevación de 82,7 a 4,9 s; la previa de Extruir de 1 s a 0,2 s (Windows).
-- **Más rápido, archivos grandes:** las mallas pesadas y los STEP grandes abren bastante más rápido.
+- **Asistente IA:** detecta solo Claude Code, Codex y OpenCode; cada uno guarda su modelo y su esfuerzo, elegidos de una lista; Explicar o Mostrar ya no tocan tus pestañas.
+- **Más rápido, sólido:** vaciado de una solevación de 82,7 a 4,9 s, Cara de desfase de 1,40 a 0,48 s y la previa de Extruir de 1 s a 0,2 s (Windows).
+- **Más rápido, archivos grandes:** un STEP grande abre de 44 a 13 s y una malla de 100 MB de 12,5 a 1,4 s (Windows).
 - **Más rápido, reabrir:** una pieza grande vuelve a abrir en menos de 1 s desde la caché local.
 - **Bocetos:** el arrastre de splines, polígonos y desfases tarda 4 ms (antes 70), y los polígonos admiten lados chicos y cotas bien puestas.
 - **Texto:** el panel Carácter sigue el tamaño de letra y el marco del texto se puede acotar.
-- **Más ordenado:** planos de construcción chicos como Fusion, grilla que sigue la vista, fondo del visor a elección y 458 herramientas MCP/CLI.
+- **Navegador:** arrastrá cuerpos a grupos, renombrá varios a la vez y elegí un plano tapado por la pieza clicando su nombre.
+- **Exportar:** cada cuerpo sale con su nombre y su color, y lo oculto no se exporta.
+- **Más ordenado:** planos de construcción chicos como Fusion, grilla que sigue la vista y fondo del visor a elección.
+- **Para agentes:** 458 herramientas MCP/CLI, y leer la escena de una pieza grande tarda 0,01 s (antes 7,4 s).
 
 ### Corregido
 - **Asistente IA:** con OpenCode 2.3 o más nuevo ya no falla con «Agent not found: "omnicad"».
 - **Sólido:** Cara de desfase, Empalme hasta la punta, Unir y Roscas dan el mismo resultado en la previa y al Aceptar.
+- **Sólido:** Vaciado, Pulsar/tirar y Desfase de superficie andan en un perno con ranura, y Cortar con holgura ya no falla según dónde está la pieza.
 - **Archivos .f3d de Fusion:** se abren con sus componentes y los bocetos ligados a su bloque, sin cuerpos sueltos.
-- **Arreglos:** menos congelamientos al cambiar el tema, Convertir malla sin triángulos rotos y menos errores al editar plugins.
+- **Arreglos:** menos congelamientos al cambiar el tema, Convertir malla sin triángulos rotos, Limpiar malla avisa en vez de agotar la memoria y menos errores al editar plugins.
 
-## [0.3.0] — 2026-11-13
+## [0.3.1] — 2026-11-30
+
+### Corregido
+- **Tarjeta Aspecto:** vuelve el armado aprobado: nada encimado, la esfera de vista previa más chica y «Quitar color propio» en una línea.
+- **Sin el módulo Rust:** los cálculos de choque de rayos ya no fallan cuando el módulo rápido no está.
+- **Abrir con:** en Windows, los archivos STEP y STL ofrecen OmniCAD en «Abrir con».
+
+## [0.3.0] — 2026-11-30
 
 ### Agregado
 - **Ensamblar**: la restricción de componentes muestra su vista previa al pasar el cursor sobre la cara, el eje o el plano, antes de elegir, y avisa los conflictos con las uniones.
