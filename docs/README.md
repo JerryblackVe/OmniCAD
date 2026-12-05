@@ -81,6 +81,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plan_plugins.md](plan_plugins.md) | Arreglos de plugins: B-954, B-956, B-938, B-968 y B-1012 (para OpenCode) |
 | [plan_b1056.md](plan_b1056.md) | B-1056: dibujar en 3D enganchado a cualquier punto del modelo y Solevación con guía, como Fusion (para OpenCode) |
 | [plan_solevacion.md](plan_solevacion.md) | Solevación completa y rápida en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
+| [plan_navegador_tipos.md](plan_navegador_tipos.md) | El Navegador distingue sólidos, superficies y mallas, como Fusion (para OpenCode) |
 | [plan_reconstruir_solido.md](plan_reconstruir_solido.md) | De una malla a una pieza paramétrica (RI-1–RI-6, F10, F11) |
 | [plan_escaneo_celular.md](plan_escaneo_celular.md) | Escanear una pieza con el celular (ESC-1–ESC-7) |
 | [plan_texto_vectores.md](plan_texto_vectores.md) | Plan de texto y vectores |
