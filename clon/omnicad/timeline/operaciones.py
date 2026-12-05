@@ -515,20 +515,27 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             except Exception:  # noqa: BLE001 — vía rápida de `_toca`: sin los puntos, mide `se_tocan` como siempre
                 puntos_apoyo = None
             clasificar = functools.cache(lambda: _clasificadores_o_nada(herramienta))
-            tocan = (c for c in objetivos
-                     if _toca(c, herramienta, (limites or {}).get(c.id), puntos_apoyo or (), clasificar))
-            # B-840: la previa aproximada dibuja solo la herramienta (abajo); basta saber si toca alguno, para el aviso de
-            # «No tocó». Medir los demás costaba 0,17-0,24 s en el logo: un cuerpo cerca que no toca pagaba `se_tocan` entero.
-            # shortcut: corta en el primero que toca, en el orden de los cuerpos; si la base viene después de uno así, se paga igual
-            objetivos = list(itertools.islice(tocan, 1)) if ctx.previa_aproximada else list(tocan)
-            try:
-                bases = [c for c in objetivos if geo.apoyos_tocan(c.forma, puntos_apoyo or (), 1e-3)]
-            except Exception:  # noqa: BLE001 — sin bases se une con todo lo que toca, como antes
-                bases = []
-            if bases:
+
+            def toca(c):
+                return _toca(c, herramienta, (limites or {}).get(c.id), puntos_apoyo or (), clasificar)
+            if ctx.previa_aproximada:
+                # B-840: la previa aproximada dibuja solo la herramienta (abajo); basta saber si toca alguno, para el aviso
+                # de «No tocó». Medir los demás costaba 0,17-0,24 s en el logo: un cuerpo cerca que no toca pagaba
+                # `se_tocan` entero.
+                # shortcut: corta en el primero que toca, en el orden de los cuerpos; si la base viene después de uno así, se paga igual
+                objetivos = list(itertools.islice(filter(toca, objetivos), 1))
+            else:
+                try:
+                    # B-403: un lejano no paga `punto_toca`
+                    bases = [c for c in objetivos if geo.cajas_holgadas_tocan(c.forma, herramienta)
+                             and geo.apoyos_tocan(c.forma, puntos_apoyo or (), 1e-3)]
+                except Exception:  # noqa: BLE001 — sin bases se une con todo lo que toca, como antes
+                    bases = []
                 # P-257: como Join de Fusion, la herramienta se une al cuerpo de donde nace y a los que comparten volumen
-                # con ella; los que solo se apoyan (un plano los separa) quedan aparte («paleta lucia»: 25 diseños, 9 s)
-                objetivos = [c for c in objetivos if c in bases or not geo._separadas_por_plano(c.forma, herramienta)]
+                # con ella; los que solo se apoyan (un plano los separa) quedan aparte («paleta lucia»: 25 diseños, 9 s).
+                # B-972b: sin medirlos (`_toca` de los 26 diseños, 0,69 s); la base toca: tiene un punto del perfil
+                objetivos = [c for c in objetivos
+                             if c in bases or not (bases and geo._separadas_por_plano(c.forma, herramienta)) and toca(c)]
     if not objetivos:
         # B-549: si el cuerpo está pero oculto, el mensaje dice la causa (regla 14: un renglón, sin jerga)
         ocultos = [] if lista else [c for c in solidos if c.id in ctx.ocultos or c.componente in ctx.ocultos]
@@ -592,7 +599,8 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
         principal.forma = resultado
         for c in objetivos[1:]:
             del estado.cuerpos[c.id]
-        if len(geo.solidos(resultado)) > len(geo.solidos(herramienta)) or not rv.es_estanca(resultado):
+        # B-972b: la pasada (`_unir_de_una`) ya lo exigió (0,08 s en «paleta lucia»)
+        if de_a_uno and (len(geo.solidos(resultado)) > len(geo.solidos(herramienta)) or not rv.es_estanca(resultado)):
             ctx.aviso(f"{principal.nombre}: la unión dejó el cuerpo partido, abierto o con aristas compartidas "
                       f"de más (posible contacto tangente o en cuña); {geo.REVISAR}")
         else:

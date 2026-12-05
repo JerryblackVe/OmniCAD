@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-04 · B-972b integrado (Parcial).** Windows, «paleta lucia» Unir: Aceptar 15,5–15,8 → 14,7 s. 644 tests de Unir/booleanas y seguimiento con -W error, ruff limpio.
+- **2026-12-05 · B-972b (Parcial).** Unir automático en «paleta lucia» sobre P-259: sin chequeo de invertidos en pegado y pasada, sin `_toca` de lo que un plano separa, sin `es_estanca` repetido. VPS Aceptar 6,4 → 5,2–5,6 s, 45777,0 mm³, 39 cuerpos. `test_b972_unir_enterrada_rapida.py`.
 - **2026-12-04 · P-262 integrado (Parcial).** Windows: cubo de 40, previa 7 s, Aceptar 6 s; oscuro y claro 150 %. Listas de dos tests al día (`test_api_solido`, `test_iconos_extra`). Nuevo B-1047 (caja azul en la previa).
 - **2026-12-04 · P-262 Voronoi orgánico.** `nucleo/voronoi_organico.py` (empalme + SDF + `level_set` + `smooth_out`), op, tarjeta y `create_organic_voronoi`: cubo de 40 → cáscara redondeada estanca de 1 pieza, 120 agujeros ovalados, ~5 s. `test_voronoi_organico` 8 OK, ruff limpio.
 - **2026-12-04 · B-1040 y B-1041 (Parcial).** Windows: Mapa de desviación traba 1,2 y 0,8 s; Bobina de superficie 1,3 s; meta 0,25 s. `scripts/prueba_ui/mapa_desviacion.py`, `superficie_guias.py` › `sup_bobina`.

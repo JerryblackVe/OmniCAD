@@ -541,6 +541,7 @@ def _booleana(objetivo, herramienta, operacion, *, paralelo=True, fuzzy=0.0, inv
     if pegar:
         from OCP.BOPAlgo import BOPAlgo_GlueShift
         op.SetGlue(BOPAlgo_GlueShift)
+        op.SetCheckInverted(False)   # B-972b: 0,1 s de 1,7 en «paleta lucia»; el pegado siempre se revisa por volumen
     if obb:
         op.SetUseOBB(True)
     op.Build()
@@ -1338,14 +1339,36 @@ def booleano(objetivo, herramienta, operacion, avisos=None):
     return _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos)
 
 
+_ULTIMA_HOLGADA = {}   # B-972b: la de la herramienta, que Unir compara con cada cuerpo (0,13 s en «paleta lucia»)
+
+
+def _caja_holgada(forma):
+    """`_caja_occ(forma, 0, holgada=True)` recordando la última forma pedida."""
+    hijos = forma.NbChildren()
+    guardada = _ULTIMA_HOLGADA.get(forma)
+    if guardada is not None and guardada[0] == hijos:
+        return guardada[1]
+    caja = _caja_occ(forma, 0, holgada=True)
+    _ULTIMA_HOLGADA.clear()
+    _ULTIMA_HOLGADA[forma] = (hijos, caja)
+    return caja
+
+
 def _separadas_por_plano(a, b, holgura=1e-4):
     """B-972: True si un plano de los ejes deja `a` de un lado y `b` del otro (sus cajas a lo sumo se tocan): las dos
     formas solo pueden tocarse en ese plano. Cajas baratas: son más grandes que las exactas, nunca dan un falso True."""
-    ca, cb = _caja_occ(a, 0, holgada=True), _caja_occ(b, 0, holgada=True)
+    ca, cb = _caja_occ(a, 0, holgada=True), _caja_holgada(b)
     if ca is None or cb is None:
         return False
     a0, a1, b0, b1 = ca.CornerMin().Coord(), ca.CornerMax().Coord(), cb.CornerMin().Coord(), cb.CornerMax().Coord()
     return any(a1[i] <= b0[i] + holgura or b1[i] <= a0[i] + holgura for i in range(3))
+
+
+def cajas_holgadas_tocan(a, b):
+    """B-972b: False solo si las cajas holgadas no se tocan; son más grandes que las exactas, nunca descartan de más
+    (la exacta de los 39 cuerpos de «paleta lucia» cuesta 0,3 s)."""
+    ca, cb = _caja_occ(a, 0, holgada=True), _caja_holgada(b)
+    return ca is None or cb is None or not ca.IsOut(cb)
 
 
 def cortar_varias(objetivo, formas, avisos=None):
@@ -1610,6 +1633,7 @@ def unir_de_una_pasada(formas):
     op.SetTools(herr)
     op.SetRunParallel(PARALELO)
     op.SetNonDestructive(True)   # B-48: no escribir en las entradas
+    op.SetCheckInverted(False)   # B-972b: 0,15 s de 1,4 en «paleta lucia»; el resultado lo revisa `_union_general_creible`
     op.Build()
     if not op.IsDone() or op.Shape().IsNull():
         return None

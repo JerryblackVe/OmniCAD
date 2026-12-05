@@ -258,3 +258,17 @@ def test_unir_varios_pega_la_base_sin_revisarla_y_cae_al_verificado(monkeypatch,
     v, v_apoyada, _, pasadas = _unir_varios(monkeypatch)
     assert pasadas == 1 and len(uniones) == (pegado != "bien")
     assert v == pytest.approx(_UNIDO, rel=1e-3) and v_apoyada == pytest.approx(4 * 4 * 2)
+
+
+def test_unir_automatico_no_mide_la_base_ni_lo_que_solo_se_apoya(monkeypatch):
+    """B-972b: con base, `_toca` mide solo los cuerpos que un plano no separa de la herramienta (las dos cajas que entran
+    en ella): la base tiene un punto del perfil y la apoyada encima queda aparte igual (0,69 s de los 26 diseños de
+    «paleta lucia»). Mismo resultado que antes."""
+    from omnicad.timeline import operaciones as ops
+
+    medidos, toca = [], ops._toca
+    monkeypatch.setattr(ops, "_toca", lambda c, *a, **k: medidos.append(geo.volumen(c.forma)) or toca(c, *a, **k))
+    v, v_apoyada, avisos, pasadas = _unir_varios(monkeypatch)
+    assert medidos == pytest.approx([4 * 4 * 3] * 2)
+    assert pasadas == 1 and v == pytest.approx(_UNIDO, rel=1e-3) and v_apoyada == pytest.approx(4 * 4 * 2)
+    assert "una cara" not in avisos
