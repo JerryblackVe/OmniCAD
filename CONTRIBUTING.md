@@ -22,7 +22,7 @@ python -m venv .venv
 ```
 
 En Linux: `python3 -m venv .venv` y `.venv/bin/python` en lugar de `.venv\Scripts\python.exe` (las librerías del
-sistema que pide Qt están en el [README](README.md#instalación-linux)). Lo mismo en los comandos de abajo.
+sistema que pide Qt están en el [README](README.md#correrlo-desde-el-código)). Lo mismo en los comandos de abajo.
 
 ## Verificar antes de mandar un cambio
 

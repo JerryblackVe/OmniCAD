@@ -79,7 +79,7 @@ Nota: se llamaba FusionClone hasta el 2026-10-09; los `.fclone` viejos se siguen
 
 ## Cómo correr la app
 Desde `clon/`, con el Python del venv: `.venv/Scripts/python.exe` en Windows, `.venv/bin/python` en Linux y macOS
-(en Linux, las librerías del sistema que pide Qt están en el README › Instalación (Linux)):
+(en Linux, las librerías del sistema que pide Qt están en el README › «Correrlo desde el código»):
 - `OmniCAD.py` abre la app; `OmniCAD.py proyecto.omnicad` abre un proyecto.
 - `OmniCAD.py --ejemplo` abre con el modelo de ejemplo.
 - `OmniCAD.py --prueba-humo` prueba automática de la interfaz (sale con 0 si pasa).
@@ -179,7 +179,7 @@ versión (`scripts/notas_version.py`) y el README solo enlaza. Nada de eso se es
   funciones ni de archivos. Cifras solo medidas, antes → después, con «(Windows)» si se midió ahí.
 - **Al publicar:** la lista de `instalador/README.md` › «Publicar una versión».
 
-**Hoja de ruta pública:** el README (sección «Hoja de ruta», y su par en `README.en.md`) resume por tema lo que
+**Hoja de ruta pública:** el README (sección «Contribuir y hoja de ruta», y su par en `README.en.md`) resume por tema lo que
 falta para que cualquiera pueda tomar algo. Cuando un tema entero se termina o aparece uno nuevo en el
 seguimiento, se actualizan los dos README en el mismo turno (una línea por tema, sin detalle técnico).
 

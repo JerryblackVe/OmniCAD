@@ -23,64 +23,47 @@ Si te ayuda, una donación me ayuda a seguir.
 
 ## Qué tiene
 
-- **Diseño paramétrico:** parámetros con unidades y expresiones (`ancho / 2 + 3 mm`, 35 familias de unidades, funciones y constantes), parámetros del modelo y de usuario, timeline editable, deshacer y rehacer.
-- **Bocetos 2D con restricciones:** líneas, arcos, círculos, polígonos, splines, cotas y un solver de restricciones.
-- **Texto y vectores:** texto de boceto con todas las fuentes instaladas (TrueType, OpenType, variables), espaciado, interlineado, alineación, caja, parámetros `{ancho}`, **texto sobre una curva** y un panel **Carácter** (kerning, inclinación, escala horizontal y vertical, línea base, mayúsculas / versalitas, subrayado y tachado que forman perfiles); el texto se edita con cursor, selección y portapapeles; insertar SVG por capas y colores, vectorizar una imagen, marco para mover, escalar, girar y espejar, unir / restar / intersecar perfiles, desfase y limpieza de geometría importada.
-- **Sólidos:** extrusión, revolución, barrido, solevación, primitivas, empalme, chaflán, vaciado, desmoldeo, agujeros,
-  roscas, nervios, patrones, simetría, booleanas, Voronoi 3D y orgánico, dividir, escalar, mover y más.
-- **Superficies, chapa metálica y mallas:** parches, recortar, coser, engrosar; pestañas, pliegues y desplegado;
-  reparar, remallar, reducir y suavizar mallas.
-- **Ensamblaje básico:** componentes y subensamblajes, uniones, grupos rígidos, arrastrar con Capturar y Revertir, y fijaciones (tornillería).
-- **Reconstruir sólido:** convierte un STL, OBJ o 3MF de extrusiones y revoluciones en una pieza con historial, sin IA, y compara la pieza con la malla en un mapa de desviación.
-- **Archivos:** proyecto `.omnicad` abierto (ZIP con receta JSON); exporta STL, OBJ, 3MF, PLY, STEP, IGES y BREP;
-  importa STEP y abre archivos `.f3d` de Fusion con sus componentes y bocetos; bocetos desde DXF, SVG e imágenes vectorizadas; guarda bocetos como DXF y SVG.
-- **Inspección:** volumen, masa, área, caja envolvente, distancias, ángulos, interferencias, desmoldeo, accesibilidad, radio mínimo, cebra, curvatura, sección, huella de carbono (Sustainability Insights) y grupos de caras.
-- **Asistente IA dentro de la app:** un chat que diseña y modifica la pieza con las herramientas del programa, con API o con tu suscripción de Claude Code, Codex u OpenCode (los detecta solo).
-- **Plugins:** instalá, activá, actualizá o borrá plugins (`.whl`) en Archivo › Plugins; sus operaciones tienen tarjeta, botón en la cinta y quedan en la línea de tiempo ([docs/plugins](docs/plugins/README.md)).
-- **Interfaz:** pantalla de Inicio con tus proyectos recientes, pestañas de documento (cada una con su deshacer, cámara y selección), 9 temas (oscuro moderno, claro moderno, azul profesional, minimalista, clásico, grafito, violeta, alto contraste y menta) y temas propios del
-  usuario en un archivo JSON; fondo del visor a elección; modo simple y experto; caja de herramientas con la tecla S (buscar y fijar comandos).
-- **Kernel geométrico:** [OpenCascade](https://dev.opencascade.org/) (B-rep), el mismo tipo de núcleo que usan los CAD comerciales.
+- **Diseño paramétrico:** parámetros con unidades y expresiones (`ancho / 2 + 3 mm`), timeline editable, deshacer y rehacer.
+- **Bocetos 2D:** líneas, arcos, círculos, polígonos, splines, cotas y restricciones.
+- **Texto y vectores:** todas las fuentes instaladas, texto sobre una curva, panel Carácter, SVG por capas y vectorizar imágenes.
+- **Sólidos:** extruir, revolución, barrido, solevación, empalme, chaflán, vaciado, agujeros, roscas, patrones, booleanas,
+  Voronoi 3D y orgánico, y más.
+- **Superficies, chapa y mallas:** parches, recortar, coser, engrosar; pliegues y desplegado; reparar y remallar mallas.
+- **Ensamblaje básico:** componentes, uniones, grupos rígidos y tornillería.
+- **Reconstruir sólido:** convierte un STL, OBJ o 3MF en una pieza con historial, sin IA.
+- **Archivos:** proyecto `.omnicad` abierto; exporta STL, OBJ, 3MF, PLY, STEP, IGES y BREP; importa STEP, DXF, SVG y `.f3d` de Fusion.
+- **Inspección:** volumen, masa, distancias, interferencias, desmoldeo, cebra, curvatura, sección y huella de carbono.
+- **Asistente IA:** un chat que diseña la pieza, con API o con tu Claude Code, Codex u OpenCode (los detecta solo).
+- **Plugins:** instalá, activá o borrá plugins (`.whl`) en Archivo › Plugins ([docs/plugins](docs/plugins/README.md)).
+- **Interfaz:** pantalla de Inicio, pestañas de documento, 9 temas y temas propios, modo simple y experto.
+- **Kernel:** [OpenCascade](https://dev.opencascade.org/) (B-rep), el mismo tipo de núcleo que usan los CAD comerciales.
 
 ## Ejemplos de lo que se hizo
 
-Un **motor turbofán a escala 1:1** (3,86 m de largo, Ø1,43 m), diseñado por un agente de IA en la app abierta (modo en vivo)
-y renderizado con el lienzo OpenGL de RENDERIZAR: 86 cuerpos y 174 pasos paramétricos. Perfiles girados para la góndola, el
-núcleo y la tobera; fan de 22 álabes con torsión (solevación y patrón circular); compresor de 9 etapas y turbina de 5
-(cientos de álabes por patrón); metales y pinturas de la biblioteca de aspectos, y una calcomanía de fibra de carbono
-sobre la góndola.
+Un **motor turbofán 1:1** (3,86 m) diseñado por un agente de IA en la app abierta: 86 cuerpos y 174 pasos paramétricos.
 
 ![Motor turbofán 1:1, vista de frente](docs/img/motor_reaccion_frente.png)
 ![Motor turbofán 1:1, vista trasera](docs/img/motor_reaccion_atras.png)
 
-Un **dron de hélices carenadas de 76 mm** (prototipo A1) listo para imprimir en 3D: 31 cuerpos, 73 pasos paramétricos y
-un parámetro de holgura (`holgura` = 0,12 mm) que ajusta todos los encastres. Chasis monobloque en PETG (132 × 132 mm),
-cuatro protectores de hélice y una carcasa desmontable con ranuras de ventilación, patas de TPU y apoyo antideslizante
-para la batería, y un cassette para el receptor ELRS. Cada pieza está nombrada por su material y las de referencia
-(`REF_NO_IMPRIMIR_…`: motores 1404, hélices tripala, batería Tattu 850 4S, ESC, controladora de vuelo y receptor) se
-ubican en su lugar para comprobar que todo entra antes de imprimir. Trae también una placa y un peine de calibración
-para medir qué holgura da tu impresora.
+Un **dron de 76 mm** listo para imprimir: 31 cuerpos, 73 pasos y un parámetro `holgura` que ajusta todos los encastres.
 
 ![Dron A1 de 76 mm, vista isométrica](docs/img/dron_a1_iso.png)
 
 ## Para agentes de IA
 
-OmniCAD trae un **servidor MCP** y una **CLI** (`omnicad`) que salen de un único catálogo de herramientas: lo que hace
-uno lo hace el otro. Un agente puede crear piezas, medirlas, mirar una imagen del resultado y exportarlas; también puede
-trabajar **en vivo** sobre la ventana abierta.
+OmniCAD trae un **servidor MCP** y una **CLI** (`omnicad`) con las mismas herramientas. Un agente puede crear piezas,
+medirlas, ver una imagen y exportarlas, también **en vivo** sobre la ventana abierta.
 
 ```
-omnicad setup --cliente todos            # muestra qué configuraría en Claude Code, OpenCode y Cline CLI
-omnicad setup --cliente todos --aplicar  # lo hace (con copia .bak de cada archivo)
+omnicad setup --cliente todos --aplicar  # conecta Claude Code, OpenCode y Cline CLI (con copia .bak)
 ```
 
-Todo está en [docs/agentes/](docs/agentes/README.md): cómo conectar cada cliente, la CLI, el modo en vivo y la lista
-completa de herramientas.
+Detalle: [docs/agentes/](docs/agentes/README.md).
 
 ## Novedades de la 0.4.0
 
 Pantalla de Inicio y pestañas, Voronoi 3D y orgánico, plugins, modo simple y una app mucho más rápida con piezas grandes.
 Todo el detalle está en el [CHANGELOG](CHANGELOG.md) y en la [página de la versión](https://github.com/JerryblackVe/OmniCAD/releases/latest).
-
 
 ## Descargar (sin programar)
 
@@ -91,12 +74,9 @@ Bajá el instalador de la [última versión](https://github.com/JerryblackVe/Omn
 | Windows 10/11 | `OmniCAD-…-windows-instalador.exe` | Abrilo y seguí los pasos. No pide administrador. |
 | Linux (Ubuntu 22.04 o más nuevo) | `OmniCAD-…-x86_64.AppImage` | Dale permiso de ejecución (`chmod +x`) y abrilo. |
 
-- Para conectar Claude Code u OpenCode: marcá la opción en el instalador, o corré `omnicad-cli setup --cliente todos --aplicar`.
-- ⚠ Windows puede avisar «Windows protegió su PC» porque el instalador no está firmado: «Más información» › «Ejecutar de todas formas».
+⚠ Windows puede avisar «Windows protegió su PC» (el instalador no está firmado): «Más información» › «Ejecutar de todas formas».
 
-Las secciones de abajo son para correrlo desde el código (para programar o probar lo último).
-
-## Instalación (Windows)
+## Correrlo desde el código
 
 Necesitás [Python 3.12](https://www.python.org/downloads/) y Git.
 
@@ -109,108 +89,43 @@ python -m venv .venv
 .venv\Scripts\python.exe OmniCAD.py --ejemplo
 ```
 
-- `OmniCAD.py` abre la app vacía; `OmniCAD.py pieza.omnicad` abre un proyecto.
-- Después de `pip install -e .` quedan los comandos `omnicad` (CLI) y `omnicad-mcp` (servidor MCP).
-## Instalación (Linux)
-
-Probado en Ubuntu 24.04 dentro de Windows con WSL2 (falta una PC con Linux nativo). Además de Python 3.12 y Git, Qt necesita algunas
-librerías del sistema:
+En Linux, lo mismo con `python3` y `.venv/bin/python`, y antes las librerías que pide Qt:
 
 ```
 sudo apt install python3-venv libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
   libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcb-randr0 \
   libfontconfig1 libdbus-1-3 libglib2.0-0t64 fonts-dejavu-core
-git clone https://github.com/JerryblackVe/OmniCAD.git
-cd OmniCAD/clon
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m pip install -e .
-.venv/bin/python OmniCAD.py --ejemplo
 ```
 
-- En WSL2, para dibujar con la placa de video (y no con el procesador): `export GALLIUM_DRIVER=d3d12` antes de abrir.
-- En Linux la app usa X11 (`xcb`; en escritorios Wayland, por XWayland): con Wayland nativo los menús emergentes
-  (menú radial) fallan. Para probar Wayland igual: `QT_QPA_PLATFORM=wayland`.
-- La app guarda lo suyo (autoguardado, temas) en `~/.local/share/OmniCAD`.
+- `pip install -e .` deja los comandos `omnicad` (CLI) y `omnicad-mcp` (servidor MCP).
+- Linux: probado en Ubuntu 24.04 sobre WSL2; usa X11 (con Wayland nativo los menús emergentes fallan). En WSL2,
+  `export GALLIUM_DRIVER=d3d12` dibuja con la placa de video.
 
-## Contribuir
+## Contribuir y hoja de ruta
 
-El proyecto busca crecer de forma colaborativa. Empezá por [CONTRIBUTING.md](CONTRIBUTING.md).
+Empezá por [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md) (arquitectura, reglas y recetas). Errores e ideas:
+[Issues](https://github.com/JerryblackVe/OmniCAD/issues). **¿Querés ayudar? Tomá cualquiera de estos temas:**
 
-- Para programar (personas o agentes de IA): [AGENTS.md](AGENTS.md) explica la arquitectura, las reglas y las recetas para
-  agregar operaciones, comandos y herramientas.
-- Arquitectura: [docs/arquitectura.md](docs/arquitectura.md). Bitácora y pendientes: [PROJECT_LOG.md](PROJECT_LOG.md).
-- Errores e ideas: [Issues](https://github.com/JerryblackVe/OmniCAD/issues).
+- **Más plataformas:** Linux nativo, macOS y el instalador de Windows probado en una PC limpia.
+- **Impresión 3D:** dividir con conectores, moldes, 3MF multicolor, soportes, perfiles de impresora y material.
+- **Engranajes de todo tipo:** una galería para crear engranajes y mecanismos.
+- **Idioma:** español e inglés en todo; primer arranque guiado.
+- **Integración:** Blender en los dos sentidos y más agentes de IA.
+- **Asistente IA:** respuesta en streaming y Ollama.
+- **Reconstruir sólido:** resultado con bocetos acotados, superficies libres y cortes oblicuos.
+- **Escanear con el celular:** filmar una pieza y reconstruirla en OmniCAD.
+- **Render, ensamblajes y plástico:** materiales y luces, animación y movimiento, encajes a presión y fijadores.
+- **Espacio FORMA** (superficies T-spline): el pendiente más grande.
+- **Fusion 360:** menús contextuales que faltan y abrir `.f3d` con su historial.
+- **Rendimiento:** más Rust y C++ en mallas y bocetos grandes.
 
-## Hoja de ruta
+Errores conocidos, mejoras y faltantes, verificados contra el código: [docs/seguimiento/](docs/seguimiento/README.md).
 
-**¿Querés ayudar? Elegí cualquiera de estos pendientes y abrí un [Issue](https://github.com/JerryblackVe/OmniCAD/issues) o un Pull Request.** Antes leé [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md).
+## Aviso y licencia
 
-- **Más plataformas:** Linux en una PC nativa (hoy probado en WSL2); macOS (hay que adaptar OpenGL 4.1, compilar el módulo Rust para Mac y firmar el instalador); validar el instalador de Windows en una PC limpia.
-- **Impresión 3D:** cortar y dividir con conectores, moldes, canales internos, jarrones y macetas paramétricos, articulaciones, booleanas con holgura, corte por contorno, relieve desde imagen, texturas, color y 3MF multicolor, soportes, disposición en cama, vista en realidad aumentada y video de presentación.
-- **Base para imprimir:** perfil de impresora y material, orientación recomendada, estimación de filamento y tiempo, cajas con tapa, bolsillos para imanes, insertos y rodamientos, y agujeros que imprimen sin soportes.
-- **Engranajes de todo tipo:** una galería con imágenes y explicación corta para crear engranajes cilíndricos, cónicos, sin fin, planetarios, especiales, cremalleras y mecanismos (Ginebra, trinquete, reductores), desde la interfaz, la CLI o un agente de IA.
-- **Idioma:** español e inglés en todo (interfaz, mensajes, herramientas y documentación); primer arranque guiado.
-- **Integración:** Blender en los dos sentidos; conectar más agentes de IA.
-- **Asistente IA:** ya viene en la app. Falta la respuesta en streaming, probarlo con Ollama y medir lo que gasta por paso.
-- **Reconstruir sólido:** ya convierte un STL, OBJ o 3MF de extrusiones, revoluciones, agujeros, empalmes y chaflanes en una pieza con historial, sin IA (`reconstruct_from_mesh`). Falta el panel dentro de MALLA, el resultado paramétrico (bocetos acotados y parámetros con nombre), la IA, las superficies libres y las piezas que combinan direcciones (cortes oblicuos, esquinas con esferas, moleteados).
-- **Escanear con el celular:** filmar una pieza y recibirla en OmniCAD lista para reconstruir.
-- **Render:** materiales, colores e iluminación; ideas de KeyShot y V-Ray.
-- **Vectores y texto:** curvas Bézier con manijas de tangente y simplificar con curvas ajustadas.
-- **Ensamblajes:** activar un componente, conjuntos de contacto, más modos de posición y límites de las uniones, animación, simulaciones y movimiento de piezas.
-- **Plástico:** encajes a presión, apoyos, salientes de dos lados, simplificar piezas y una biblioteca de fijadores.
-- **Funciones nuevas:** estilo Rhino, programación visual estilo Grasshopper, ideas de FreeCAD y Plasticity.
-- **Robustez:** piezas de referencia para verificar el motor, pruebas de robustez automáticas, nombres estables de caras y aristas, bocetos que no saltan, configuraciones, conjuntos de contacto, vistas guardadas y ratón 3D.
-- **Ideas de otros CAD libres:** que cada herramienta para agentes diga qué cambió de verdad, cambios de agente que se revisan antes de aplicarse, colores en el boceto para ver qué se puede mover, elegir caras por descripción y tutoriales que se reproducen paso a paso.
-- **Espacio FORMA** (superficies de subdivisión T-splines): no existe todavía; es el pendiente más grande.
-- **Menús y navegador:** los menús contextuales y varias opciones de la cinta que faltan frente a Fusion 360.
-- **Abrir `.f3d`** de Fusion con su historial de operaciones y los diseños referenciados de un `.f3z`.
-- **Rendimiento:** pasar a Rust y C++ lo que sigue pesado (mallas, bocetos grandes), aceptar en segundo plano y abrir más rápido los proyectos grandes. La vista previa de piezas pesadas ya usa un trabajador persistente: la primera tarda como antes y las siguientes 0,05 a 0,22 s en una placa de 76 caras; el Vaciado de una placa de 206 caras sigue en unos 4 s.
-- **Interfaz:** pulido visual y sistema de temas propios que el usuario pueda crear y compartir.
-- **Corrección de errores:** ver «Errores conocidos» más abajo.
+OmniCAD es un proyecto independiente: toma como referencia el **flujo de trabajo** de Fusion 360, Blender y Rhino, pero
+**no contiene código, textos ni recursos** de ellos, ni está afiliado a sus empresas. Fusion 360 es marca de Autodesk, Inc.;
+Rhinoceros y Grasshopper, de Robert McNeel & Associates.
 
-Próximas funciones de boceto y modelado (lo que todavía falta frente a Fusion):
-
-- Hélice 3D como curva de boceto (hoy hay solo espiral plana).
-
-Estado de cada punto, verificado contra el código: [docs/seguimiento/](docs/seguimiento/README.md).
-
-### Errores conocidos
-
-Hoy hay 113 errores anotados: 59 abiertos, 37 a medias, 16 sin verificar y 1 bloqueado (lista completa en [docs/seguimiento/bugs.md](docs/seguimiento/bugs.md)). Los que pueden afectarte:
-
-- **Pueden cerrar la app:** una caída del kernel al recalcular y pedir propiedades después de una Solevación.
-- **Archivos grandes:** abrir o importar un STEP pesado puede congelar la ventana un rato.
-- **Operaciones pesadas:** en proyectos complejos (texto, empalmes) algunas vistas previas y Aceptar tardan mucho; un empalme que llega hasta una punta puede no terminar.
-- **Sólido, casos límite:** Unir puede fallar con piezas que solo se tocan en una cara; el vaciado y el engrosado de piezas con ranuras pueden fallar.
-- **Exportar:** «Guardar como malla» desde un componente exporta todo lo visible, y si escribís el nombre sin extensión puede reemplazar un archivo sin preguntar.
-- Importar `.f3d`: faltan por ubicar algunos cuerpos de un diseño de prueba.
-- En Linux con Wayland nativo los menús emergentes se cierran solos (la app fuerza X11 y no molesta).
-
-### Próximas mejoras
-
-Lo que ya existe y se puede hacer mejor (unas 120 filas en [docs/seguimiento/mejoras.md](docs/seguimiento/mejoras.md)):
-
-- **Rendimiento:** más Rust (mallas, repintado del boceto, reducir y remallar).
-- **Interfaz:** revisar cada pantalla (estados vacíos, errores, textos) y la tipografía.
-- **Pruebas e instaladores:** CI en GitHub y macOS, y paquetes `.deb` o Flatpak.
-- **Valores de fábrica como Fusion:** por ejemplo, Extruir arranca en 10 mm y Fusion en 0 mm.
-
-Funciones que todavía faltan: unas 50 filas en [docs/seguimiento/faltantes.md](docs/seguimiento/faltantes.md); lo que queda para más adelante, en [docs/seguimiento/despues.md](docs/seguimiento/despues.md).
-
-## Aviso
-
-OmniCAD es un proyecto independiente. Toma como referencia el **flujo de trabajo** de programas como Fusion 360, Blender
-y Rhino, pero **no contiene código, textos ni recursos** de ellos. No está afiliado ni respaldado por Autodesk, la Blender
-Foundation ni Robert McNeel & Associates. Fusion 360 es marca de Autodesk, Inc.; Rhinoceros y Grasshopper son marcas de
-Robert McNeel & Associates.
-
-## Licencia
-
-[GNU GPL v3.0 o posterior](LICENSE). Podés usarlo, estudiarlo, modificarlo y compartirlo; si distribuís una versión
-modificada, tiene que seguir siendo libre con la misma licencia.
-
-## Apoyar el proyecto
-
-OmniCAD es libre y gratis, y lo hace una sola persona. Si te sirve, podés apoyarlo con una donación en
-[ko-fi.com/jerryblackve](https://ko-fi.com/jerryblackve). ¡Gracias!
+Licencia [GNU GPL v3.0 o posterior](LICENSE): podés usarlo, estudiarlo, modificarlo y compartirlo; una versión modificada
+que distribuyas tiene que seguir siendo libre.

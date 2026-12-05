@@ -26,62 +26,47 @@ If it is useful to you, a donation helps keep it going.
 
 ## Features
 
-- **Parametric design:** parameters with units and expressions (`ancho / 2 + 3 mm`, 35 unit families, functions and constants), model and user parameters, editable timeline, undo/redo.
-- **Text on a curve:** sketch text with all installed fonts, spacing, a Character panel, and text that follows a curve and extrudes cleanly.
-- **Constrained 2D sketches:** lines, arcs, circles, polygons, splines, dimensions and a constraint solver.
-- **Solids:** extrude, revolve, sweep, loft, primitives, fillet, chamfer, shell, draft, holes, threads, ribs, patterns,
-  mirror, booleans, 3D and organic Voronoi, split, scale, move and more.
-- **Surfaces, sheet metal and meshes:** patch, trim, stitch, thicken; flanges, bends and flat pattern; repair, remesh,
-  reduce and smooth meshes.
-- **Basic assemblies:** components and subassemblies, joints, rigid groups, dragging with Capture and Revert, and fasteners.
-- **Rebuild solid:** turns an STL, OBJ or 3MF made of extrusions and revolves into a part with history, without AI, and compares the part to the mesh in a deviation map.
-- **Files:** open `.omnicad` project format (ZIP with a JSON recipe); exports STL, OBJ, 3MF, PLY, STEP, IGES and BREP;
-  imports STEP and opens Fusion `.f3d` files with their components and sketches; sketches from DXF and SVG.
-- **Inspection:** volume, mass, area, bounding box, distances, angles, interference, draft, accessibility, minimum radius, zebra, curvature, section, carbon footprint (Sustainability Insights) and face groups.
-- **In-app AI assistant:** a chat that designs and edits the part with the program's own tools, using an API key or your Claude Code, Codex or OpenCode subscription (detected automatically).
-- **Plugins:** install, enable, update or remove plugins (`.whl`) from File › Plugins; their operations get a card, a ribbon button and a place in the timeline ([docs/plugins](docs/plugins/README.md)).
-- **Interface:** a Home screen with your recent projects, document tabs (each with its own undo, camera and selection), 9 themes (modern dark, modern light, professional blue, minimalist, classic, graphite, violet, high contrast and mint) plus user themes
-  in a JSON file; choosable viewport background; simple and expert modes; toolbox on the S key (search and pin commands).
-- **Geometry kernel:** [OpenCascade](https://dev.opencascade.org/) (B-rep).
+- **Parametric design:** parameters with units and expressions (`ancho / 2 + 3 mm`), editable timeline, undo and redo.
+- **2D sketches:** lines, arcs, circles, polygons, splines, dimensions and constraints.
+- **Text and vectors:** every installed font, text on a curve, a Character panel, layered SVG and image tracing.
+- **Solids:** extrude, revolve, sweep, loft, fillet, chamfer, shell, holes, threads, patterns, booleans,
+  3D and organic Voronoi, and more.
+- **Surfaces, sheet metal and meshes:** patch, trim, stitch, thicken; bends and flat pattern; repair and remesh meshes.
+- **Basic assemblies:** components, joints, rigid groups and fasteners.
+- **Rebuild solid:** turns an STL, OBJ or 3MF into a part with history, without AI.
+- **Files:** open `.omnicad` format; exports STL, OBJ, 3MF, PLY, STEP, IGES and BREP; imports STEP, DXF, SVG and Fusion `.f3d`.
+- **Inspection:** volume, mass, distances, interference, draft, zebra, curvature, section and carbon footprint.
+- **AI assistant:** a chat that designs the part, with an API key or your Claude Code, Codex or OpenCode (found automatically).
+- **Plugins:** install, enable or remove plugins (`.whl`) from File › Plugins ([docs/plugins](docs/plugins/README.md)).
+- **Interface:** Home screen, document tabs, 9 themes plus your own, simple and expert modes.
+- **Kernel:** [OpenCascade](https://dev.opencascade.org/) (B-rep), the same kind of kernel commercial CAD tools use.
 
 ## Examples of what has been built
 
-A **1:1 scale turbofan engine** (3.86 m long, Ø1.43 m), designed by an AI agent in the running app (live mode) and
-rendered with the OpenGL canvas of the RENDER space: 86 bodies and 174 parametric steps. Revolved profiles for the
-nacelle, core and nozzle; a 22-blade twisted fan (loft and circular pattern); a 9-stage compressor and a 5-stage turbine
-(hundreds of blades per pattern); metals and paints from the appearance library, and a carbon-fibre decal on the nacelle.
+A **1:1 turbofan engine** (3.86 m) designed by an AI agent in the open app: 86 bodies and 174 parametric steps.
 
 ![1:1 turbofan engine, front view](docs/img/motor_reaccion_frente.png)
 ![1:1 turbofan engine, rear view](docs/img/motor_reaccion_atras.png)
 
-A **76 mm ducted-prop drone** (prototype A1) ready for 3D printing: 31 bodies, 73 parametric steps and a clearance
-parameter (`holgura` = 0.12 mm) that tunes every fit. PETG monocoque chassis (132 × 132 mm), four prop guards and a
-removable shell with vent slots, TPU legs and a non-slip battery pad, plus a cassette for the ELRS receiver. Every part
-is named after its material, and the reference parts (`REF_NO_IMPRIMIR_…`: 1404 motors, three-blade props, Tattu 850 4S
-battery, ESC, flight controller and receiver) sit in place to check that everything fits before printing. It also
-includes a calibration plate and comb to find the clearance your printer needs.
+A **76 mm drone** ready to 3D print: 31 bodies, 73 steps and one `holgura` (clearance) parameter that sets every fit.
 
 ![A1 76 mm drone, isometric view](docs/img/dron_a1_iso.png)
 
 ## For AI agents
 
-OmniCAD ships an **MCP server** and a **CLI** (`omnicad`) generated from a single tool catalog, so both always match.
-An agent can create parts, measure them, look at a rendered image and export them; it can also work **live** on the
-open window.
+OmniCAD ships an **MCP server** and a **CLI** (`omnicad`) with the same tools. An agent can create parts, measure
+them, look at an image and export them, also **live** on the open window.
 
 ```
-omnicad setup --cliente todos            # shows what it would configure in Claude Code, OpenCode and Cline CLI
-omnicad setup --cliente todos --aplicar  # does it (backing up each file as .bak)
+omnicad setup --cliente todos --aplicar  # connects Claude Code, OpenCode and Cline CLI (with a .bak copy)
 ```
 
-Tool names and parameters are in English (`create_box`, `fillet`, `radius`); descriptions and messages are in Spanish
-for now. Docs: [docs/agentes/](docs/agentes/README.md).
+Details: [docs/agentes/](docs/agentes/README.md) (Spanish).
 
 ## What's new in 0.4.0
 
 A Home screen and tabs, 3D and organic Voronoi, plugins, a simple mode and a much faster app with big parts.
 Full detail in the [CHANGELOG](CHANGELOG.md) (Spanish) and on the [release page](https://github.com/JerryblackVe/OmniCAD/releases/latest).
-
 
 ## Download (no coding needed)
 
@@ -92,12 +77,9 @@ Get the installer from the [latest release](https://github.com/JerryblackVe/Omni
 | Windows 10/11 | `OmniCAD-…-windows-instalador.exe` | Run it and follow the steps. No admin needed. |
 | Linux (Ubuntu 22.04 or newer) | `OmniCAD-…-x86_64.AppImage` | Make it executable (`chmod +x`) and run it. |
 
-- To connect Claude Code or OpenCode: tick the option in the installer, or run `omnicad-cli setup --cliente todos --aplicar`.
-- ⚠ Windows may show "Windows protected your PC" because the installer is unsigned: "More info" › "Run anyway".
+⚠ Windows may say "Windows protected your PC" (the installer is not signed): "More info" › "Run anyway".
 
-The sections below are for running from source (to develop or try the latest).
-
-## Install (Windows)
+## Run from source
 
 You need [Python 3.12](https://www.python.org/downloads/) and Git.
 
@@ -110,90 +92,43 @@ python -m venv .venv
 .venv\Scripts\python.exe OmniCAD.py --ejemplo
 ```
 
-## Install (Linux)
-
-Tested on Ubuntu 24.04 inside Windows with WSL2 (native Linux not tested yet). Besides Python 3.12 and Git, Qt needs a few system
-libraries:
+On Linux, the same with `python3` and `.venv/bin/python`, after the libraries Qt needs:
 
 ```
 sudo apt install python3-venv libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
   libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 libxcb-randr0 \
   libfontconfig1 libdbus-1-3 libglib2.0-0t64 fonts-dejavu-core
-git clone https://github.com/JerryblackVe/OmniCAD.git
-cd OmniCAD/clon
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m pip install -e .
-.venv/bin/python OmniCAD.py --ejemplo
 ```
 
-- On WSL2, to draw with the graphics card (instead of the CPU): `export GALLIUM_DRIVER=d3d12` before launching.
-- On Linux the app uses X11 (`xcb`; on Wayland desktops, through XWayland): with native Wayland the popup menus
-  (radial menu) fail. To try Wayland anyway: `QT_QPA_PLATFORM=wayland`.
-- The app keeps its own files (autosave, themes) in `~/.local/share/OmniCAD`.
+- `pip install -e .` adds the `omnicad` (CLI) and `omnicad-mcp` (MCP server) commands.
+- Linux: tested on Ubuntu 24.04 under WSL2; it uses X11 (on native Wayland, pop-up menus fail). On WSL2,
+  `export GALLIUM_DRIVER=d3d12` draws with the graphics card.
 
-## Contributing
+## Contributing and roadmap
 
-The goal is to grow the project collaboratively. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and
-[AGENTS.md](AGENTS.md) (architecture, rules and recipes, for humans and AI coding agents alike).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) (architecture, rules and recipes). Bugs and ideas:
+[Issues](https://github.com/JerryblackVe/OmniCAD/issues). **Want to help? Pick any of these topics:**
 
-## Roadmap
-
-Pick any item and open an [Issue](https://github.com/JerryblackVe/OmniCAD/issues) or a Pull Request.
-
-- **More platforms:** native Linux (WSL2 is tested), macOS, and a clean-machine test of the Windows installer.
-- **3D printing:** split with connectors, molds, printer and material profiles, print-friendly holes, multicolor 3MF.
-- **Gears of every kind:** a gallery to create bevel, worm, planetary and special gears and mechanisms.
+- **More platforms:** native Linux, macOS, and the Windows installer tested on a clean PC.
+- **3D printing:** split with connectors, molds, multicolor 3MF, supports, printer and material profiles.
+- **Gears of every kind:** a gallery to create gears and mechanisms.
 - **Language:** Spanish and English everywhere; guided first launch.
-- **Integration:** two-way Blender integration; connecting more AI agents.
-- **AI assistant:** already in the app. Still missing: streaming replies, testing with Ollama and measuring what it spends per step.
-- **Rebuild solid:** an STL, OBJ or 3MF made of extrusions, revolves, holes, fillets and chamfers already becomes a part with history, without AI (`reconstruct_from_mesh`). Still missing: the panel inside MESH, a parametric result (dimensioned sketches and named parameters), AI, free-form surfaces and parts that combine directions (oblique cuts, corners with spheres, knurling).
-- **Phone scanning:** film a part and bring it into OmniCAD, ready to rebuild.
-- **Plastic design:** snap fits, rests, two-sided bosses, part simplification and a fastener library.
-- **Rendering:** materials, lighting, ideas from KeyShot and V-Ray.
-- **New tools:** Rhino-style surfaces, Grasshopper-style visual node canvas, ideas from FreeCAD, Plasticity
-  and other open-source CAD.
-- **FORM workspace** (T-spline subdivision surfaces): not started yet.
-- **Fusion `.f3d` files** with their operation history.
-- **Assemblies:** activating a component, contact sets, more joint position modes and motion limits, a fuller motion study.
-- **Performance:** more hot paths in Rust and C++ (meshes, large sketches), accepting in the background and opening large projects faster. Preview of heavy parts already runs in a persistent worker: the first one takes as long as before, the next ones 0.05 to 0.22 s on a 76-face plate; Shell on a 206-face plate still takes about 4 s.
-- **Bug fixing:** see Known issues below.
+- **Integration:** two-way Blender and more AI agents.
+- **AI assistant:** streaming replies and Ollama.
+- **Rebuild solid:** results with dimensioned sketches, free-form surfaces and oblique cuts.
+- **Phone scanning:** film a part and rebuild it in OmniCAD.
+- **Rendering, assemblies and plastics:** materials and lights, animation and motion, snap fits and fasteners.
+- **FORM workspace** (T-spline surfaces): the biggest missing piece.
+- **Fusion 360:** missing context menus and opening `.f3d` with its history.
+- **Performance:** more Rust and C++ for meshes and big sketches.
 
-### Known issues
+Known bugs, improvements and missing features, checked against the code: [docs/seguimiento/](docs/seguimiento/README.md) (Spanish).
 
-There are 113 bugs on record: 59 open, 37 partly fixed, 16 unverified and 1 blocked (full list in [docs/seguimiento/bugs.md](docs/seguimiento/bugs.md), Spanish). Those that may affect you:
+## Disclaimer and license
 
-- **May close the app:** a kernel crash while recomputing, and asking for properties after a Loft.
-- **Large files:** opening or importing a heavy STEP file can freeze the window for a while.
-- **Heavy operations:** in complex projects (text, fillets) some previews and OK take a long time; a fillet that runs up to a tip may never finish.
-- **Solid, edge cases:** Join can fail on parts that only touch on a face; Shell and Thicken can fail on slotted parts.
-- **Export:** «Guardar como malla» (save as mesh) from a component exports everything visible, and a name typed without an extension can replace a file without asking.
-- `.f3d` import: some bodies of a test design are still unplaced.
-- On Linux with native Wayland, pop-up menus close by themselves (the app forces X11, so it does not get in the way).
+OmniCAD is an independent project: it takes the **workflow** of Fusion 360, Blender and Rhino as a reference, but it
+**contains no code, text or assets** from them and is not affiliated with their companies. Fusion 360 is a trademark of
+Autodesk, Inc.; Rhinoceros and Grasshopper, of Robert McNeel & Associates.
 
-### Next improvements
-
-What already exists and can be better (about 120 rows in [docs/seguimiento/mejoras.md](docs/seguimiento/mejoras.md)):
-
-- **Performance:** more Rust (meshes, sketch redraw, reduce and remesh).
-- **Interface:** review every screen (empty states, errors, texts) and the typography.
-- **Testing and installers:** GitHub CI and macOS, and `.deb` or Flatpak packages.
-- **Fusion-like defaults:** for example, Extrude starts at 10 mm while Fusion starts at 0 mm.
-
-Missing features: about 50 rows in [docs/seguimiento/faltantes.md](docs/seguimiento/faltantes.md); what is left for later is in [docs/seguimiento/despues.md](docs/seguimiento/despues.md).
-
-## Disclaimer
-
-OmniCAD is an independent project. It takes the **workflow** of tools like Fusion 360, Blender and Rhino as a reference,
-but **contains no code, text or assets** from them, and is not affiliated with or endorsed by Autodesk, the Blender
-Foundation or Robert McNeel & Associates. Fusion 360 is a trademark of Autodesk, Inc.; Rhinoceros and Grasshopper are
-trademarks of Robert McNeel & Associates.
-
-## License
-
-[GNU GPL v3.0 or later](LICENSE).
-
-## Support the project
-
-OmniCAD is free and built by one person. If it helps you, you can support it with a donation at
-[ko-fi.com/jerryblackve](https://ko-fi.com/jerryblackve). Thank you!
+License [GNU GPL v3.0 or later](LICENSE): you can use, study, change and share it; a modified version you distribute
+must stay free.
