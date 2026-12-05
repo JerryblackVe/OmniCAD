@@ -35,6 +35,7 @@ CATALOGO = {
     'captura': ('Capturar imagen…', ''),
     'capturar_posicion': ('Capturar posición', ''),
     'cebra': ('Análisis cebra', ''),
+    'celosia': ('Celosía', ''),
     'centro_masa': ('Centro de masa', ''),
     'cerrar_pestana': ('Cerrar diseño', 'Ctrl+W'),
     'chaflan_3d': ('Chaflán', 'Ctrl+\\'),
@@ -336,6 +337,4 @@ CATALOGO = {
     'vista_frente': ('Frente', ''),
     'vista_iso': ('Vista inicial (isométrica)', ''),
     'volumen_fluido': ('Volumen de fluido', ''),
-    'voronoi_3d': ('Voronoi 3D', ''),
-    'voronoi_organico': ('Voronoi orgánico', ''),
 }

@@ -27,7 +27,7 @@ Si te ayuda, una donación me ayuda a seguir.
 - **Bocetos 2D:** líneas, arcos, círculos, polígonos, splines, cotas y restricciones.
 - **Texto y vectores:** todas las fuentes instaladas, texto sobre una curva, panel Carácter, SVG por capas y vectorizar imágenes.
 - **Sólidos:** extruir, revolución, barrido, solevación, empalme, chaflán, vaciado, agujeros, roscas, patrones, booleanas,
-  Voronoi 3D y orgánico, y más.
+  celosías para imprimir (Voronoi, Gyroid y 6 más), y más.
 - **Superficies, chapa y mallas:** parches, recortar, coser, engrosar; pliegues y desplegado; reparar y remallar mallas.
 - **Ensamblaje básico:** componentes, uniones, grupos rígidos y tornillería.
 - **Reconstruir sólido:** convierte un STL, OBJ o 3MF en una pieza con historial, sin IA.

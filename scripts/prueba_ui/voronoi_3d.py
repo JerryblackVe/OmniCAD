@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""H-120 · Voronoi 3D de barras en la ventana real, como una persona: cinta › Sólido › Modificar › Voronoi 3D, elegir el
+"""H-120 · Voronoi de barras en la ventana real: Sólido › Crear › Celosía › Voronoi (barras), elegir el
 cuerpo en el visor, teclear cada campo (vacío, 0, negativo, enorme, unidades, expresiones), Esc, Enter, deshacer y
 rehacer, guardar y reabrir, y la tarjeta en una ventana chica."""
 import sys
@@ -28,14 +28,19 @@ VOL_CAJA = geo.volumen(v.doc.estado_final.cuerpos[cid].forma)
 
 
 def volumen():
-    return geo.volumen(v.doc.estado_final.cuerpos[cid].forma)
+    (cuerpo,) = v.doc.estado_final.cuerpos.values()
+    return cuerpo.forma.volumen() if cuerpo.tipo == "malla" else geo.volumen(cuerpo.forma)
 
 
 def abrir_por_cinta():
-    """Como la persona: el menú del grupo MODIFICAR de la pestaña Sólido y su ítem Voronoi 3D."""
+    """El menú CREAR y el selector de patrón de Celosía."""
     A.MODALES.clear()
-    A.pulsar_cinta(v, v.acciones["voronoi_3d"])
+    A.pulsar_cinta(v, v.acciones["celosia"])
     A.esperar(200)
+    if v.panel is not None:
+        QTest.keyClick(v.panel.widgets["patron"], Qt.Key_Home)
+        if not v.panel.seccion.abierta:
+            QTest.mouseClick(v.panel.seccion.boton, Qt.LeftButton)
     return v.panel
 
 
@@ -65,7 +70,7 @@ def cerrar_si_abierto():
 
 def abrir_y_elegir():
     p = abrir_por_cinta()
-    A.reg(AR, "la cinta abre la tarjeta de Voronoi 3D", p is not None and p.comando.CLAVE == "voronoi_3d",
+    A.reg(AR, "la cinta abre Celosía con Voronoi (barras)", p is not None and p.valores["patron"] == "voronoi",
           f"modales={A.MODALES[-1:]}")
     if p is None:
         return None
@@ -111,7 +116,7 @@ def teclear_espesor():
                   A.n_ops(v) == n0 and v.panel is p, f"pasos {n0} → {A.n_ops(v)}")
     # Cantidad de puntos: el número de Qt descarta lo que sale de 3 a 200 (vuelve al valor anterior)
     for entrada, esperado in (("7", 7), ("0", 7), ("2", 7), ("999", 99), ("-4", 4), ("200", 200)):
-        w = p.widgets["cantidad"].numero
+        w = p.widgets["cantidad"]
         QTest.mouseClick(w, Qt.LeftButton)
         QTest.keyClick(w, Qt.Key_A, Qt.ControlModifier)
         QTest.keyClicks(w, entrada)
@@ -129,7 +134,7 @@ def puntos_manuales():
     p = abrir_y_elegir()
     if p is None:
         return
-    p.set_valor("modo", "manual")
+    QTest.keyClick(p.widgets["modo"], Qt.Key_End)
     A.esperar(100)
     for entrada, ok in (("abc", False), ("1 2 3; 4 5 6", False), ("1 2; 3 4 5; 6 7 8", False),
                         ("-5 -5 5; 5 -5 5; 0 5 5; 0 0 15", True), ("-5,5 -5 5; 5 -5 5; 0 5 5", True)):
@@ -156,13 +161,12 @@ def enter_deshacer_rehacer():
         A.esperar(50)
     dt = time.perf_counter() - t
     vol = volumen()
-    forma = v.doc.estado_final.cuerpos[cid].forma
-    piezas = len(geo.solidos(forma))
+    (cuerpo,) = v.doc.estado_final.cuerpos.values()
     A.reg(AR, "Enter en el campo acepta: un paso nuevo", A.n_ops(v) == n0 + 1 and st["previa_ok"],
           f"pasos {n0} → {A.n_ops(v)}; {dt:.2f} s")
     A.reg(AR, f"Aceptar tarda menos de {TOPE_S:.0f} s", dt < TOPE_S, f"{dt:.2f} s")
-    A.reg(AR, "la red es un sólido válido, de una pieza y más liviano que la caja",
-          geo.es_valida(forma) and piezas == 1 and 0 < vol < VOL_CAJA, f"válido={geo.es_valida(forma)}; piezas={piezas}; "
+    A.reg(AR, "la red es una malla cerrada y más liviana que la caja",
+          cuerpo.tipo == "malla" and cuerpo.forma.es_cerrada() and 0 < vol < VOL_CAJA,
           f"volumen {vol:.1f} de {VOL_CAJA:.1f}")
     A.deshacer(v)
     A.reg(AR, "deshacer vuelve a la caja", A.n_ops(v) == n0 and abs(volumen() - VOL_CAJA) < 1e-6, f"volumen={volumen():.1f}")
@@ -185,10 +189,10 @@ def guardar_reabrir(vol):
     v.acciones["abrir"].trigger()
     A.esperar(900)
     cuerpos = list(v.doc.estado_final.cuerpos.values())
-    vol2 = geo.volumen(cuerpos[0].forma) if len(cuerpos) == 1 else None
+    vol2 = volumen() if len(cuerpos) == 1 else None
     A.reg(AR, "reabrir recalcula la misma red", vol2 is not None and abs(vol2 - vol) < 1e-6 * vol,
           f"cuerpos={len(cuerpos)}; volumen={vol2}; antes {vol:.1f}")
-    return next((op for op in v.doc.operaciones if op.TIPO == "voronoi_3d"), None)
+    return next((op for op in v.doc.operaciones if op.TIPO == "celosia" and op.patron == "voronoi"), None)
 
 
 def ventana_chica(op):

@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-458 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+459 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -16,7 +16,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
-| [solido](#grupo-solido) | 89 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
+| [solido](#grupo-solido) | 90 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
@@ -2674,6 +2674,7 @@ Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones.
 | [`create_thread`](#create_thread) | sí | Rosca sobre caras cilíndricas (ejes o agujeros: se detecta solo), como el comando Rosca de Fusion. |
 | [`draft`](#draft) | sí | Desmoldeo: inclina caras un ángulo respecto de un plano neutro (la cara o el plano que no se mueve), para poder sacar la pieza del molde. |
 | [`create_clearance_test`](#create_clearance_test) | sí | Crea la pieza de calibración de holguras para impresión 3D (como la tira de tolerancias de Cura): una placa con count agujeros pasantes de Ø diameter + 2·holgura, con la holgura radial creciente desde start_clearance en saltos de step y su valor grabado junto a cada agujero, más un peine con los pernos de Ø diameter a la misma distancia. |
+| [`create_lattice_infill`](#create_lattice_infill) | sí | Llena un sólido con una celosía de malla cerrada y piel opcional. |
 | [`split_face`](#split_face) | sí | Divide caras con un plano, cara, arista o curva de boceto. split_type: surface (proyecta la herramienta sobre la cara, por defecto), vector (la proyecta a lo largo de direction y parte una vez por cada cruce) o closest_point (cada punto de la herramienta va al más cercano de la cara). |
 | [`split_body`](#split_body) | sí | Parte un cuerpo en varios con un plano, una cara u otro cuerpo. |
 | [`silhouette_split`](#silhouette_split) | sí | Divide un cuerpo por su silueta vista desde una dirección. operation: faces_only (solo parte las caras; el cuerpo sigue siendo uno), shelled_body (parte en dos un cuerpo vaciado) o solid_body (parte en dos un sólido). |
@@ -2728,7 +2729,7 @@ Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones.
 | [`create_surface_torus`](#create_surface_torus) | sí | Crea una superficie con forma de toroide (Fusion: Surface › Torus). |
 | [`create_surface_coil`](#create_surface_coil) | sí | Crea una superficie con forma de bobina o espiral (Fusion: Surface › Coil). |
 | [`create_surface_pipe`](#create_surface_pipe) | sí | Crea una superficie con forma de tubería sobre una ruta (Fusion: Surface › Pipe). |
-| [`create_voronoi`](#create_voronoi) | sí | Recorta una red de barras Voronoi dentro de un sólido, sin fusionarlas. |
+| [`create_voronoi`](#create_voronoi) | sí | Recorta una red de barras Voronoi dentro de un sólido. |
 | [`create_organic_voronoi`](#create_organic_voronoi) | sí | Convierte un sólido en una cáscara hueca de malla estanca, con las aristas redondeadas y un agujero redondeado por celda de Voronoi (lista para imprimir). |
 
 ### `extrude`
@@ -3383,6 +3384,35 @@ Crea la pieza de calibración de holguras para impresión 3D (como la tira de to
   - `thickness` (número o expresión; opcional, por defecto `3`): espesor de la placa en mm; el peine tiene un perno que la atraviesa.
   - `labels` (true/false; opcional, por defecto `true`): true para grabar la holgura de cada agujero (0,4 mm de profundidad).
 - CLI: `omnicad call create_clearance_test --doc pieza.omnicad diameter=…`
+
+### `create_lattice_infill`
+
+Llena un sólido con una celosía de malla cerrada y piel opcional.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `body` (texto; obligatorio): nombre o id del sólido.
+  - `pattern` (texto; opcional, por defecto `"gyroid"`): voronoi, organic_voronoi, gyroid, schwarz_p, diamond, spinodoid, delaunay o honeycomb.
+  - `cell_size` (número o expresión; opcional, por defecto `10`): tamaño de celda en mm, para Gyroid, Schwarz P, Diamond, Spinodoid y Honeycomb.
+  - `thickness` (número o expresión; opcional, por defecto `1.2`): espesor de pared o diámetro de barra en mm; Spinodoid usa density en su lugar.
+  - `skin` (número o expresión; opcional, por defecto `0`): espesor de la piel exterior en mm, hacia adentro. Cero deja ver la celosía.
+  - `mode` ("sheet" | "network"; opcional, por defecto `"sheet"`): sheet (lámina) o network (red), para Gyroid, Schwarz P y Diamond.
+  - `density` (número o expresión; opcional, por defecto `30`): porcentaje de material para Spinodoid, mayor que 0 y menor que 100.
+  - `cone_x` (número o expresión; opcional, por defecto `90`): ángulo en grados alrededor de X para Spinodoid, de 0 a 90. Cero apaga ese cono.
+  - `cone_y` (número o expresión; opcional, por defecto `90`): lo mismo alrededor de Y.
+  - `cone_z` (número o expresión; opcional, por defecto `90`): lo mismo alrededor de Z.
+  - `delaunay_points` (entero; opcional, por defecto `150`): cantidad de puntos de Delaunay, de 4 a 200.
+  - `amplitude` (número o expresión; opcional, por defecto `1.5`): amplitud en mm de la deformación del panal; cero da un panal recto.
+  - `wavelength` (número o expresión; opcional, por defecto `20`): largo de onda en mm de la deformación del panal.
+  - `seed` (entero; opcional, por defecto `42`): semilla reproducible de los patrones con azar.
+  - `smoothness` (número o expresión; opcional, por defecto `null`): suavidad de las uniones, de 0 a 100 %. Por defecto cero; 50 para Voronoi orgánico.
+  - `min_thickness` (número o expresión; opcional, por defecto `null`): pared mínima imprimible en mm; si se omite, se toma de Preferencias.
+  - `point_count` (entero; opcional, por defecto `5`): puntos automáticos de Voronoi (barras), de 3 a 200.
+  - `points` (lista de lista de número o null; opcional, por defecto `null`): puntos manuales XYZ en mm de Voronoi (barras); si se omite, se generan automáticamente.
+  - `regularity` (número o expresión; opcional, por defecto `65`): regularidad de los puntos automáticos de Voronoi (barras), de 0 a 100.
+  - `cells` (entero; opcional, por defecto `120`): celdas de Voronoi orgánico, de 2 a 500.
+  - `hole` (número o expresión; opcional, por defecto `85`): tamaño de los agujeros de Voronoi orgánico, de 10 a 90 % de la celda.
+- CLI: `omnicad call create_lattice_infill --doc pieza.omnicad body=…`
 
 ### `split_face`
 
@@ -4304,7 +4334,7 @@ Crea una superficie con forma de tubería sobre una ruta (Fusion: Surface › Pi
 
 ### `create_voronoi`
 
-Recorta una red de barras Voronoi dentro de un sólido, sin fusionarlas. El volumen del compuesto puede contar solapes.
+Recorta una red de barras Voronoi dentro de un sólido. Conserva el resultado como cuerpo sólido.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:

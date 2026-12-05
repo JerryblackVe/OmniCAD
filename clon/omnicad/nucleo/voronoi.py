@@ -414,13 +414,8 @@ def _candidatos(segmentos, minimo, maximo, margen):
     return segmentos[dentro], nodos
 
 
-def estructura(cuerpo, puntos, espesor):
-    """Sólido facetado: barras con nodos redondeados, unidas en una pieza y recortadas al cuerpo.
-
-    Cada barra es una cápsula (casco de dos esferas); manifold3d las une de una vez y las interseca con el
-    cuerpo teselado, como el Voronoi orgánico (P-262). La unión exacta de OpenCascade salía inválida con 10
-    puntos y cerraba el proceso con 100 (H-120). Vuelve a B-rep para que Combinar la tome.
-    """
+def segmentos_estructura(cuerpo, puntos, espesor):
+    """Ejes de las barras y sus bordes sobre la piel (B-1013)."""
     _validar_espesor(espesor)
     minimo, maximo = caja(cuerpo)
     puntos = np.asarray(puntos, dtype=float)
@@ -439,6 +434,13 @@ def estructura(cuerpo, puntos, espesor):
         raise geo.ErrorGeometria("Demasiadas barras; reducí los puntos.")
     if not len(barras):
         raise geo.ErrorGeometria("No hay barras dentro del sólido.")
+    return barras
+
+
+def red_manifold(cuerpo, puntos, espesor):
+    """Une las cápsulas de las barras a la vez y recorta la red contra el cuerpo teselado."""
+    barras = segmentos_estructura(cuerpo, puntos, espesor)
+    radio = float(espesor) / 2
     import manifold3d
     from . import malla as ml
     piel = ml.desde_brep(cuerpo)
@@ -450,11 +452,18 @@ def estructura(cuerpo, puntos, espesor):
     red = manifold3d.Manifold.batch_boolean(
         [manifold3d.Manifold.batch_hull([esfera.translate(tuple(a)), esfera.translate(tuple(b))])
          for a, b in barras.tolist()], manifold3d.OpType.Add) ^ solido
-    if red.is_empty():
+    if red.status() != manifold3d.Error.NoError or red.is_empty():
         raise geo.ErrorGeometria("La estructura no deja material.")
     if red.volume() >= solido.volume() * 0.98:
         raise geo.ErrorGeometria("Reducí el espesor: las barras llenan todo el cuerpo.")
-    salida = red.to_mesh64()
+    return red
+
+
+def estructura(cuerpo, puntos, espesor):
+    """Sólido facetado para los pasos Voronoi que usan Combinar y otras herramientas B-rep (H-120)."""
+    from . import malla as ml
+
+    salida = red_manifold(cuerpo, puntos, espesor).to_mesh64()
     # manifold deja vértices repetidos en el mismo lugar: sin soldarlos, el B-rep tendría aristas de largo 0.
     malla = ml._soldar(ml.Malla(np.asarray(salida.vert_properties, float)[:, :3],
                                 np.asarray(salida.tri_verts, np.int64).reshape(-1, 3)), 1e-4)

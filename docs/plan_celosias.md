@@ -123,7 +123,8 @@ Coordenadas normalizadas: `X = 2π·x/L`, `Y = 2π·y/L` y `Z = 2π·z/L`, con `
 
 Con el cubo de 40 mm, cada patrón:
 - da **1 pieza estanca** (manifold válido);
-- tiene un volumen en rango: lámina de 1,2 mm → entre 10 % y 35 % del cubo;
+- tiene un volumen en rango: lámina de 1,2 mm con celda de 16 mm → entre 10 % y 35 % del cubo (con 10 mm, Diamond da
+  39 %: es el patrón con más superficie, no un error);
 - llega a las 6 caras;
 - con piel > 0, el volumen sube y las caras quedan cerradas.
 

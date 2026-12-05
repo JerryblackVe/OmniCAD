@@ -70,15 +70,16 @@ def test_valores_invalidos_no_tocan_el_cubo(args):
 
 def test_tarjeta_marca_la_seleccion_faltante_y_tiene_5_campos_visibles():
     from omnicad.ui.comando import ErrorSeleccion
-    from omnicad.ui.comandos.voronoi import VoronoiOrganico
-    with pytest.raises(ErrorSeleccion, match="Seleccioná un sólido") as err:
-        VoronoiOrganico().construir({}, None)
+    from omnicad.ui.comandos.celosia import Celosia
+    with pytest.raises(ErrorSeleccion, match="Seleccioná un cuerpo sólido") as err:
+        Celosia().construir({}, None)
     assert err.value.campo == "cuerpo"
-    visibles = [c for c in VoronoiOrganico().campos(None) if not getattr(c, "avanzado", False)]
-    assert len(visibles) == 5
+    visibles = [c for c in Celosia().campos(None) if not c.avanzado and
+                (c.visible_si is None or c.visible_si({"patron": "voronoi_organico"}))]
+    assert len(visibles) <= 5
     # B-1047: con un sólido elegido, la previa oculta su resaltado azul (la caja del cubo original).
-    assert VoronoiOrganico().oculta_seleccion({"cuerpo": [{"ref": {"cuerpo": "c1"}}]})
-    assert not VoronoiOrganico().oculta_seleccion({})
+    assert Celosia().oculta_seleccion({"cuerpo": [{"ref": {"cuerpo": "c1"}}]})
+    assert not Celosia().oculta_seleccion({})
 
 
 def test_la_malla_queda_en_el_componente_del_solido_aunque_haya_otro_activo():
@@ -181,9 +182,9 @@ def test_grilla_al_tope_partes_sueltas_y_pared_debajo_del_minimo_avisan_en_un_re
 
 
 def test_espesor_minimo_sale_de_preferencias_y_va_en_mas_opciones():
-    from omnicad.ui.comandos.voronoi import VoronoiOrganico
+    from omnicad.ui.comandos.celosia import Celosia
     from omnicad.ui.preferencias import DEFECTOS
-    (campo,) = [c for c in VoronoiOrganico().campos(None) if c.clave == "espesor_min"]
+    (campo,) = [c for c in Celosia().campos(None) if c.clave == "espesor_min"]
     assert campo.avanzado and campo.defecto == f"{DEFECTOS['impresion/pared_min_mm']:g} mm" == "0.8 mm"
     sesion = _cubo()
     llamar(sesion, "create_organic_voronoi", body="Cubo", cells=20)

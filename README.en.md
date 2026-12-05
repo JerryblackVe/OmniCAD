@@ -30,7 +30,7 @@ If it is useful to you, a donation helps keep it going.
 - **2D sketches:** lines, arcs, circles, polygons, splines, dimensions and constraints.
 - **Text and vectors:** every installed font, text on a curve, a Character panel, layered SVG and image tracing.
 - **Solids:** extrude, revolve, sweep, loft, fillet, chamfer, shell, holes, threads, patterns, booleans,
-  3D and organic Voronoi, and more.
+  print-ready lattices (Voronoi, Gyroid and 6 more), and more.
 - **Surfaces, sheet metal and meshes:** patch, trim, stitch, thicken; bends and flat pattern; repair and remesh meshes.
 - **Basic assemblies:** components, joints, rigid groups and fasteners.
 - **Rebuild solid:** turns an STL, OBJ or 3MF into a part with history, without AI.

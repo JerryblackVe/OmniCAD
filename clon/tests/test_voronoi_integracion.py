@@ -34,9 +34,9 @@ def test_voronoi_api_invalido():
 
 def test_voronoi_marca_la_seleccion_faltante():
     from omnicad.ui.comando import ErrorSeleccion
-    from omnicad.ui.comandos.voronoi import Voronoi3D
-    with pytest.raises(ErrorSeleccion, match="Seleccioná un sólido") as err:
-        Voronoi3D().construir({}, None)
+    from omnicad.ui.comandos.celosia import Celosia
+    with pytest.raises(ErrorSeleccion, match="Seleccioná un cuerpo sólido") as err:
+        Celosia().construir({}, None)
     assert err.value.campo == "cuerpo"
 
 
@@ -59,13 +59,13 @@ def test_previa_voronoi_sobre_cuerpo_modificado():
 
 def test_manipulador_voronoi_conserva_los_puntos_y_el_cuerpo():
     from omnicad.ui.comando import ContextoComando
-    from omnicad.ui.comandos.voronoi import Voronoi3D
+    from omnicad.ui.comandos.celosia import Celosia
     sesion = api.Sesion()
     llamar(sesion, "create_box", length=10, width=10, height=10, name="Cubo", anchor="corner")
     (cuerpo,) = sesion.doc.estado_final.cuerpos.values()
-    comando = Voronoi3D()
+    comando = Celosia()
     puntos = [[1., 1., 1.], [9., 1., 1.], [1., 9., 1.], [1., 1., 9.]]
-    v = {"cuerpo": [{"ref": {"tipo": "cuerpo", "cuerpo": cuerpo.id}}], "modo": "automatico",
+    v = {"cuerpo": [{"ref": {"tipo": "cuerpo", "cuerpo": cuerpo.id}}], "patron": "voronoi", "modo": "automatico",
          "cantidad": 4, "regularidad": 65, "semilla": 42, "espesor": "0.8 mm", "puntos": ""}
     comando._firma_generados = comando._firma_auto(v)
     comando._generados = puntos

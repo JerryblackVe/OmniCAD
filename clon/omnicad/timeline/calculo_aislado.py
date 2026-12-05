@@ -654,7 +654,7 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
         if formas and op.TIPO == "extrusion" and op.p["operacion"] == "cortar":
             # La booleana ya arma la herramienta; la ventana solo necesita sus triángulos.
             op._guardar_herramienta_previa = True
-        if op.TIPO == "voronoi_3d":
+        if getattr(op, "previa_barras", False):
             try:
                 from .operaciones import Contexto
                 from ..nucleo.voronoi import malla_previa
@@ -669,7 +669,7 @@ def previa_visual(receta, operacion, indice, deflexion, angular, formas=False, g
                          np.repeat(normales, 3, axis=0).astype(np.float32), np.zeros((0, 3), np.float32))
                 ms = (time.perf_counter() - inicio) * 1000
                 return _codificar({"mallas": {op.p["cuerpo"]: malla}, "nuevos": {},
-                                   "avisos": ["Previa aproximada; sólido al aceptar." if dibujo["admite_solido"]
+                                    "avisos": ["Previa aproximada de las barras." if dibujo["admite_solido"]
                                               else "Demasiadas barras; reducí los puntos."],
                                    "cuerpos": list(entrada.cuerpos), "formas": {}, "ms": ms,
                                    "voronoi_previa": dibujo, "etapas": {"t_ini": t_ini, "t_fin": time.time(),

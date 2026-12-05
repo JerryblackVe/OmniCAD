@@ -113,15 +113,14 @@ _FIN_CREAR = [
     _i("Origen de la unión", "origen_union")]
 SOLIDO = [
     ("CREAR", ["extruir", "revolucion", "agujero", "patron_rectangular_3d", "boceto"],
-     _COMIENZO_CREAR + [SEP] + _FIN_CREAR),
+     _COMIENZO_CREAR + [_i("Celosía", "celosia")] + _FIN_CREAR),
     ("MODIFICAR", ["empalme_3d", "vaciado", "combinar", "dividir_cuerpo", "mover_copiar"], [
         _i("Pulsar/Tirar", "pulsar_tirar"), _i("Empalme", "empalme_3d"), _i("Chaflán", "chaflan_3d"),
         _i("Quitar empalmes", "quitar_empalmes"), SEP,
         _i("Vaciado", "vaciado"), _i("Desmoldeo", "desmoldeo"), _i("Escala", "escala_3d"), _i("Combinar", "combinar"),
         _i("Desfase", "desfase"), _i("Reemplazar cara", "reemplazar_cara"), _i("Editar cara", "editar_cara"), _i("Dividir cara", "dividir_cara"),
         _i("Dividir cuerpo", "dividir_cuerpo"), _i("División de silueta", "division_silueta"),
-        _i("Entramado volumétrico", "reticula_volumetrica"), _i("Voronoi 3D", "voronoi_3d"),
-        _i("Voronoi orgánico", "voronoi_organico"), SEP,
+        _i("Entramado volumétrico", "reticula_volumetrica"), SEP,
         _i("Mover/copiar", "mover_copiar"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Suprimir", "suprimir"), _i("Quitar", "quitar"),
         SEP, _sub("Simplificar", [_i("Eliminar caras", "eliminar_caras"), _i("Eliminar operaciones", "eliminar_operaciones"),
                                   _i("Reemplazar con primitivas", "reemplazar_primitivas")]), SEP,
@@ -175,7 +174,8 @@ PLASTICO = [
         _i("Administrar reglas de plástico", "reglas_plastico")]),
     ("CREAR", ["boceto", "saliente", "grampa", "labio", "apoyo", "nervio", "red", "patron_geometrico"], _COMIENZO_CREAR + [
         _i("Saliente de fijación", "saliente"), _i("Grampa de fijación", "grampa", ico="encaje_presion"),
-        _i("Labio", "labio"), _i("Apoyo", "apoyo"), _i("Patrón geométrico", "patron_geometrico"), SEP] + _FIN_CREAR),
+        _i("Labio", "labio"), _i("Apoyo", "apoyo"), _i("Patrón geométrico", "patron_geometrico"), SEP,
+        _i("Celosía", "celosia")] + _FIN_CREAR),
     ("MODIFICAR", ["vaciado", "desmoldeo", "empalme_3d"], [
         _i("Vaciado", "vaciado"), _i("Desmoldeo", "desmoldeo"), _i("Empalme", "empalme_3d"),
         _i("Chaflán", "chaflan_3d")]),

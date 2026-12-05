@@ -28,7 +28,7 @@ HERRAMIENTAS = {
     "multitransformar": "multi_transform", "simetria_3d": "mirror", "empalme_3d": "fillet",
     "chaflan_3d": "chamfer", "quitar_empalmes": "remove_fillets", "vaciado": "shell", "desmoldeo": "draft",
     "combinar": "boolean_operation", "desfase": "offset_faces", "desfase_cara": "offset_faces",
-    "voronoi_3d": "create_voronoi", "voronoi_organico": "create_organic_voronoi",
+    "celosia": "create_lattice_infill",
     "mover_copiar": "move_body", "apoyar": "drop_to_plane", "suprimir": "suppress_feature", "plugins": "list_plugins",
     "eliminar_caras": "delete_faces", "eliminar_operaciones": "remove_features", "reemplazar_primitivas": "replace_with_primitive",
     "material_fisico": "set_material", "aspecto": "set_appearance", "parametros": "set_parameter",

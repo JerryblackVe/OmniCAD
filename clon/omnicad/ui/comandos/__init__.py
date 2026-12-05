@@ -50,4 +50,4 @@ def comando_para(op):
             return c
     return POR_TIPO.get(op.TIPO)
 
-from . import voronoi  # noqa: E402,F401
+from . import celosia  # noqa: E402,F401

@@ -2010,4 +2010,4 @@ def operacion_desde_dict(d):
 from . import (ops_calibracion, ops_chapa, ops_construir, ops_derivacion, ops_engranaje, ops_ensamblar, ops_fijacion,  # noqa: E402,F401
                 ops_grafo, ops_insertar, ops_malla, ops_modificar, ops_revision, ops_solido, ops_superficie)
 
-from . import ops_voronoi  # noqa: E402,F401
+from . import ops_celosia  # noqa: E402,F401

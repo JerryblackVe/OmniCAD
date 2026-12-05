@@ -2214,7 +2214,7 @@ class PanelComando(QFrame):
         return True
 
     def _previa_pesada(self, op, tope_ms=None):
-        if op.TIPO == "voronoi_3d" and PREVIA_APARTE and self.ctx.doc.motor == "opencascade":
+        if op.TIPO in ("celosia", "voronoi_3d", "voronoi_organico") and PREVIA_APARTE and self.ctx.doc.motor == "opencascade":
             return True
         if self.ctx.doc.motor != "opencascade" or op.TIPO in TIPOS_LIVIANOS:
             return False

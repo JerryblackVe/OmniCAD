@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-EXCEPCIONES = {}
+EXCEPCIONES = {
+    frozenset({"celosia", "voronoi_3d", "voronoi_organico"}): "Pasos de Voronoi guardados antes de P-263: los edita la tarjeta Celosía.",
+}
 EXCEPCIONES_COMANDOS = {}
 
 # Distancia = diferencia media de color (RGB) a 24 px sobre blanco (scripts/hoja_iconos.py › distancia). Par más cercano

@@ -178,8 +178,96 @@ def _min_suave(valores, k):
     return (m - k * np.log(np.exp(-(valores - m) / k).sum(axis=1, keepdims=True)))[:, 0]
 
 
+def _unir_suave(a, b, k):
+    """Mínimo de dos distancias con redondeo solo donde se acercan a menos de k."""
+    minimo = np.minimum(a, b)
+    if k > 0:
+        mezcla = np.maximum(k - np.abs(a - b), 0) / k
+        minimo -= mezcla**2 * k / 4
+    return minimo
+
+
+def _cascara(sd, espesor):
+    """Distancia negativa en una piel de `espesor` hacia adentro del sólido."""
+    return np.abs(sd + espesor / 2) - espesor / 2
+
+
+def _grilla(caja, h, margen):
+    lo, hi = caja[0] - margen, caja[1] + margen
+    return lo, np.ceil((hi - lo) / h).astype(int) + 1
+
+
+def _distancia_grilla(puntos, normales, lo, n, h, cota, es_interior=None):
+    """Distancia con signo (+ afuera), índices de la banda y pies sobre la superficie."""
+    from scipy.ndimage import label
+    from scipy.spatial import cKDTree
+
+    arbol = cKDTree(puntos)
+    nb = -(-n // _BLOQUE)
+    centros = lo + h * (_BLOQUE * np.stack(np.meshgrid(*map(np.arange, nb), indexing="ij"), -1).reshape(-1, 3)
+                        + (_BLOQUE - 1) / 2)
+    activo = np.isfinite(arbol.query(centros, distance_upper_bound=cota + 0.87 * (_BLOQUE - 1) * h, workers=-1)[0])
+    activo = activo.reshape(nb).repeat(_BLOQUE, 0).repeat(_BLOQUE, 1).repeat(_BLOQUE, 2)[:n[0], :n[1], :n[2]]
+    ia = np.flatnonzero(activo)
+    P = lo + h * np.stack(np.unravel_index(ia, n), -1)
+    # Primero aproximada; después exacta por tandas. Fuera de cota/2 solo se necesita el signo.
+    aprox = arbol.query(P, distance_upper_bound=cota, workers=-1, eps=1)[0]
+    d, cual = np.full(len(P), np.inf), np.full(len(P), len(puntos))
+    limites = np.linspace(0, cota, 8)[1:]
+    de_tanda = np.searchsorted(limites, aprox)
+    for k, hasta in enumerate(limites):
+        tanda = de_tanda == k
+        d[tanda], cual[tanda] = arbol.query(P[tanda], distance_upper_bound=hasta * (1 + 1e-9), workers=-1)
+    cual = np.minimum(cual, len(puntos) - 1)
+    q = puntos[cual]
+    normal = ((P - q) * normales[cual]).sum(1)
+    de_costado = d**2 - normal**2 > (h / 2) ** 2
+    q = np.where(de_costado[:, None], q, P - normal[:, None] * normales[cual])
+    sd = np.zeros(int(np.prod(n)), np.float32)
+    sd[ia] = np.where(de_costado, np.where(normal > 0, d, -d), normal)
+    lejos = np.ones(len(sd), bool)
+    lejos[ia] = ~np.isfinite(d)
+    grupos_lejos, cuantos = label(lejos.reshape(n))
+    if es_interior is None:  # el Voronoi orgánico solo usa la banda que rodea la piel
+        cara_grilla = np.concatenate([grupos_lejos[[0, -1]].ravel(), grupos_lejos[:, [0, -1]].ravel(),
+                                      grupos_lejos[:, :, [0, -1]].ravel()])
+        afuera = np.isin(grupos_lejos, cara_grilla[cara_grilla > 0]).reshape(-1)
+        sd[lejos] = np.where(afuera[lejos], cota, -cota)
+    elif cuantos:
+        # Una cavidad cerrada también está afuera: clasificar una muestra de cada región lejana.
+        grupos, ejemplos = np.unique(grupos_lejos.ravel(), return_index=True)
+        signos = np.ones(cuantos + 1, np.float32)
+        for g, i in zip(grupos, ejemplos, strict=True):
+            if g and es_interior(lo + h * np.asarray(np.unravel_index(i, n))):
+                signos[g] = -1
+        sd[lejos] = cota * signos[grupos_lejos.ravel()[lejos]]
+    return sd, ia, q
+
+
+def _distancia_cuerpo(forma, solidos, lo, n, h, piel, k, malla=None):
+    """Distancia en una banda mayor que la piel; conserva también los huecos cerrados del sólido original."""
+    from .consultas import dentro_solidos
+    from .malla import caja_columnas, desde_brep
+
+    m = malla if malla is not None else desde_brep(forma, refinamiento="personalizado", desviacion=h / 10, angulo=10)
+    if not m.es_cerrada():
+        raise geo.ErrorGeometria("No se pudo teselar cerrado el cuerpo.")
+    if len(m.vertices) == 8 and len(m.caras) == 12:
+        a, b = caja_columnas(m.vertices)
+        caras = m.triangulos()
+        if ((caras == a).all(axis=1) | (caras == b).all(axis=1)).any(axis=1).all():
+            # En una caja alineada la distancia es exacta; no hace falta muestrear sus seis planos.
+            ejes = np.ix_(*(o + h * np.arange(ni) for o, ni in zip(lo, n, strict=True)))
+            x, y, z = [np.maximum(ai - e, e - bi) for ai, bi, e in zip(a, b, ejes, strict=True)]
+            return (np.sqrt(sum(np.maximum(0, q)**2 for q in (x, y, z))) +
+                    np.minimum(0, np.maximum(np.maximum(x, y), z))).ravel().astype(np.float32)
+    puntos, normales = _muestras(m, h / 2, np.random.default_rng(42))
+    cota = 2 * (piel + k + 2 * h)
+    return _distancia_grilla(puntos, normales, lo, n, h, cota, es_interior=lambda p: dentro_solidos(solidos, p))[0]
+
+
 def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0, semilla=42, espesor_min=0.8,
-                     avisar=None):
+                     avisar=None, *, piel=0):
     """Cáscara hueca de `forma` (sólido OCC) con un agujero redondeado por celda de Voronoi sobre toda la piel.
 
     celdas: cantidad total de celdas (2 a 500), más chicas cerca de las aristas.
@@ -190,6 +278,7 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
     semilla: semilla reproducible del reparto de celdas.
     espesor_min: pared más fina imprimible en mm: los nervios no bajan de ahí y, al terminar, se mide la pared.
     avisar: función que recibe los avisos de 1 renglón (grilla al tope, pared por debajo del mínimo), o None.
+    piel: cierre exterior opcional de ese espesor en mm, conservando el hueco interior.
     Devuelve una `malla.Malla` estanca de una sola pieza.
     """
     from scipy.ndimage import gaussian_filter, label
@@ -207,12 +296,15 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
     if not (math.isfinite(espesor_min) and espesor_min >= 0):
         raise geo.ErrorGeometria("El espesor mínimo no puede ser negativo.")
     avisar = avisar or (lambda texto: None)
-    if not geo.solidos(forma):
+    solidos = geo.solidos(forma)
+    if not solidos:
         raise geo.ErrorGeometria("Voronoi orgánico necesita un sólido.")
     caja = np.array(geo.caja_envolvente(forma), float)
     tam = caja[1] - caja[0]
     if espesor * 2 >= tam.min():
         raise geo.ErrorGeometria(f"Espesor: menor que {tam.min() / 2:.3g} mm (mitad del lado menor).")
+    if not 0 <= piel < tam.min() / 2:
+        raise geo.ErrorGeometria("La piel debe ser menor que medio cuerpo.")
     rng = np.random.default_rng(int(semilla))
     base = ml.desde_brep(forma, refinamiento="alto")
     radio = suavidad / 100 * 0.45 * tam.min()          # 50 % de suavidad: radio del 22,5 % del lado menor
@@ -223,19 +315,20 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
     # Paso de la grilla según el tamaño y el espesor: 3 pasos en la pared (el alisado hace el resto). Solo cuentan
     # los puntos cerca de la piel (a menos de `cota`, redondeado a bloques); si el tope no deja, se avisa (con menos
     # de 1,6 pasos la pared ni se resuelve).
+    pared = min(espesor, piel) if piel else espesor
     margen = espesor
     k3 = max(suavidad / 100 * espesor, 1e-9)                      # unión suave nervio-cáscara (3D)
     t = m.triangulos()
     area = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum() / 2
-    h = espesor / 3
-    while (area * 2 * (espesor + k3 + 4 * h) / h**3 > _TOPE_GRILLA      # banda de ±cota (medido: ~1,2 veces lo real)
+    h = pared / 3
+    while (area * 2 * (max(piel, espesor) + k3 + 4 * h) / h**3 > _TOPE_GRILLA  # banda de ±cota
            or np.prod(tam + 2 * margen) / h**3 > _TOPE_TOTAL):
         h *= 1.05
-    cota = espesor + k3 + 4 * h
-    if h > espesor / 1.6:
+    cota = max(piel, espesor) + k3 + 4 * h
+    if h > pared / 1.6:
         raise geo.ErrorGeometria(f"Pared muy fina para este tamaño: mínimo {1.6 * h:.2g} mm.")
-    if h > espesor / 3 * 1.001:
-        avisar(f"Pieza grande para esta pared: la grilla da {espesor / h:.1f} pasos en el espesor (lo justo son 3); "
+    if h > pared / 3 * 1.001:
+        avisar(f"Pieza grande para esta pared: la grilla da {pared / h:.1f} pasos en el espesor (lo justo son 3); "
                f"la pared puede salir despareja.")
     if espesor < espesor_min:
         avisar(f"La pared de {espesor:.2g} mm es más fina que el mínimo imprimible ({espesor_min:.2g} mm).")
@@ -246,49 +339,11 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
     lado = math.sqrt(area / 6)          # cubo de igual área
     sitios, radios = _sitios(puntos, peso, int(celdas), lado, rng)
 
-    # Grilla del campo. Lejos de la piel solo importa el signo: la búsqueda se corta en `cota` (sin cota, el centro
-    # de un cubo empata con miles de muestras y la búsqueda tarda 10 s), solo se calculan los bloques que pueden
-    # tener piel a menos de `cota`, y lo lejano se marca adentro o afuera según toque o no el borde de la grilla.
-    lo, hi = caja[0] - margen, caja[1] + margen
-    n = np.ceil((hi - lo) / h).astype(int) + 1
-    arbol = cKDTree(puntos)
-    nb = -(-n // _BLOQUE)
-    centros = lo + h * (_BLOQUE * np.stack(np.meshgrid(*map(np.arange, nb), indexing="ij"), -1).reshape(-1, 3)
-                        + (_BLOQUE - 1) / 2)
-    activo = np.isfinite(arbol.query(centros, distance_upper_bound=cota + 0.87 * (_BLOQUE - 1) * h, workers=-1)[0])
-    activo = activo.reshape(nb).repeat(_BLOQUE, 0).repeat(_BLOQUE, 1).repeat(_BLOQUE, 2)[:n[0], :n[1], :n[2]]
-    ia = np.flatnonzero(activo)
-    P = lo + h * np.stack(np.unravel_index(ia, n), -1)
-    # Primero aproximada (eps=1: hasta el doble de lejos, 5 veces más rápida) y después exacta por tandas de
-    # distancia, cada una con su tope: la búsqueda exacta con tope `cota` para todos tardaba 0,6 s.
-    # shortcut: con eps=1 el árbol poda en cota/2, así que algunos puntos entre cota/2 y cota quedan «lejos» (±cota);
-    # ahí la cáscara ya es negativa y la malla no cambia (medido: 3e-4 mm en total; buscar hasta 2·cota sumaba 0,2 s).
-    aprox = arbol.query(P, distance_upper_bound=cota, workers=-1, eps=1)[0]
-    d, cual = np.full(len(P), np.inf), np.full(len(P), len(puntos))
-    limites = np.linspace(0, cota, 8)[1:]
-    de_tanda = np.searchsorted(limites, aprox)          # lo que pasa la cota (inf) no cae en ninguna
-    for k, hasta in enumerate(limites):
-        tanda = de_tanda == k
-        d[tanda], cual[tanda] = arbol.query(P[tanda], distance_upper_bound=hasta * (1 + 1e-9), workers=-1)
-    cual = np.minimum(cual, len(puntos) - 1)
-    q = puntos[cual]
-    normal = ((P - q) * normales[cual]).sum(1)
-    # Distancia con signo (+ afuera): sobre la piel, la proyección a lo largo de la normal (no tiene el
-    # serrucho de las muestras); pasado un borde (muestra de costado), la distancia euclídea.
-    de_costado = d**2 - normal**2 > (h / 2) ** 2
-    q = np.where(de_costado[:, None], q, P - normal[:, None] * normales[cual])   # pie sobre la superficie
-    sd = np.zeros(int(np.prod(n)), np.float32)       # float32: en una pieza grande la grilla entera es de millones
-    sd[ia] = np.where(de_costado, np.where(normal > 0, d, -d), normal)
-    lejos = np.ones(len(sd), bool)
-    lejos[ia] = ~np.isfinite(d)
-    grupos_lejos = label(lejos.reshape(n))[0]
-    cara_grilla = np.concatenate([grupos_lejos[[0, -1]].ravel(), grupos_lejos[:, [0, -1]].ravel(),
-                                  grupos_lejos[:, :, [0, -1]].ravel()])
-    afuera = np.isin(grupos_lejos, cara_grilla[cara_grilla > 0]).reshape(-1)
-    sd[lejos] = np.where(afuera[lejos], cota, -cota)
+    lo, n = _grilla(caja, h, margen + (.37 * h if piel else 0))
+    sd, ia, q = _distancia_grilla(puntos, normales, lo, n, h, cota)
     if suavidad > 0:      # alisa lo que queda del muestreo (sigma en puntos de grilla)
         sd = gaussian_filter(sd.reshape(n), 0.6, mode="nearest").reshape(-1)
-    cascara = espesor / 2 - np.abs(sd + espesor / 2)
+    cascara = -_cascara(sd, espesor)
     campo = cascara.copy()
     en_banda = np.abs(sd[ia] + espesor / 2) < espesor / 2 + k3 + 2 * h    # la banda queda adentro de los bloques
     banda, q = ia[en_banda], q[en_banda]
@@ -315,11 +370,12 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
     # Piso del nervio: medio espesor mínimo más lo que se comen la unión suave (k3/4) y el alisado (h/2).
     t = np.maximum((1 - agujero / 100) * ancho, max(0.75 * h, espesor_min / 2 + k3 / 4 + h / 2))
     nervio = t - r
-    a, b = cascara[banda], nervio
-    mezcla = np.maximum(k3 - np.abs(a - b), 0) / k3
-    campo[banda] = np.minimum(a, b) - mezcla**2 * k3 / 4        # intersección suave
+    campo[banda] = _unir_suave(cascara[banda], nervio, k3)      # intersección (positivo = material)
     if suavidad > 0:      # piel de plástico: sin la textura de las muestras ni quiebres en los nervios
         campo = gaussian_filter(campo.reshape(n), 0.8, mode="nearest").reshape(-1)
+    if piel:
+        exterior = _distancia_cuerpo(forma, solidos, lo, n, h, piel, k3, base)
+        campo = np.minimum(-exterior, -_unir_suave(-campo, _cascara(exterior, piel), k3))
     # Una sola pieza: fuera las astillas sueltas y adentro los huecos cerrados (los de la grilla, en 6 vecinos).
     grupos, cuantos = label(campo.reshape(n) > 0)
     if not cuantos:
@@ -330,9 +386,10 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
         avisar(f"Se descartó el {100 * (1 - tamanos.max() / tamanos.sum()):.0f} % del material (partes sueltas): "
                f"hay zonas más finas que la pared; bajá el espesor.")
     campo[(grupos > 0) & (grupos != np.argmax(tamanos) + 1)] = -h
-    vacio = label(campo.reshape(n) <= 0)[0]
-    borde = np.unique(np.concatenate([vacio[[0, -1]].ravel(), vacio[:, [0, -1]].ravel(), vacio[:, :, [0, -1]].ravel()]))
-    campo[(vacio.reshape(-1) > 0) & ~np.isin(vacio.reshape(-1), borde)] = h
+    if not piel:
+        vacio = label(campo.reshape(n) <= 0)[0]
+        borde = np.unique(np.concatenate([vacio[[0, -1]].ravel(), vacio[:, [0, -1]].ravel(), vacio[:, :, [0, -1]].ravel()]))
+        campo[(vacio.reshape(-1) > 0) & ~np.isin(vacio.reshape(-1), borde)] = h
     campo[campo == 0] = -1e-9
     v, caras = _mallar(campo, n, lo, h)
     if suavidad > 0:

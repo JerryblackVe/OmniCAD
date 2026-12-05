@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 14 · Parcial 4.
+Abierto 14 · Parcial 6 · Sin verificar 2.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
@@ -30,7 +30,6 @@ Abierto 14 · Parcial 4.
 | P-11i | Referencias externas de un .f3z (diseños hijos referenciados) | Abierto | Muy alta | Se identifican las ocurrencias externas pero no se decodifica su disposición interna. | PROJECT_LOG.md:32 (upgrades3, SIN RESOLVER) | 2026-10-20 |
 | P-12h | Hélice de boceto | Parcial | Media | Existe la espiral 2D; falta la hélice 3D (barrer/roscar a lo largo de ella). | omnicad/ui/modo_boceto.py:54; omnicad/ui/editor_boceto.py:1154; omnicad/ui/cinta_boceto.py:32 | 2026-10-20 |
 | P-262 | Voronoi orgánico (Gerardo, 4/12): el sólido pasa a cáscara hueca de malla estanca, con aristas redondeadas y un agujero redondeado por celda de Voronoi, uniones suaves, lista para imprimir | Parcial | Media | Hecho en núcleo, operación, tarjeta (Sólido › Modificar) y `create_organic_voronoi`; cubo de 40 con 120 celdas: previa 2,8 s y Aceptar 2,2 s en la VPS con carga 11 (~180 mil triángulos; Windows midió 7 y 6 s antes de P-262b). P-262b: 1–2 agujeros enormes por cara mezclados con medianos y chicos, piel alisada; anda en esfera, cilindro, pieza con agujero y piezas reales (1 pieza estanca, < 3 s; motor_cohete 6,4 s); «Espesor mínimo» (Preferencias › impresion/pared_min_mm) y avisos de 1 renglón (grilla al tope, pared fina, partes sueltas). Grilla fina solo cerca de la piel: caja de 200×200×40 y cubo de 120 con 3 pasos en la pared de 2 mm, sin avisos (9 y 7,5 s). Falta: nervios más finos como en su foto, medir en Windows, la prueba de novato y que Gerardo lo mire; con su OK se borra la fila. Aristas cóncavas de piezas no convexas: el signo sale de la normal de la muestra más cercana | tests/test_voronoi_organico.py | 2026-12-04 |
-| P-263 | Celosía: un solo comando con Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb (Gerardo, 4/12) | Abierto | Alta | Prioridad 2: todo; para OpenCode después de la 0.4.0. Especificación en [plan_celosias.md](../plan_celosias.md) | Pedido de Gerardo 4/12 | 2026-12-04 |
 | P-27-6 | Más formas para insertar (cono, pirámide, cuña, cápsula) | Parcial | Media | Agregar cono, pirámide, cuña y cápsula. La holgura en booleanas ya está: Combinar › Cortar › «Dejar holgura». | omnicad/api/herramientas_solido.py:327 (create_box); herramientas create_cylinder/sphere/torus | 2026-10-20 |
 
 ## Hallazgos de pruebas de uso

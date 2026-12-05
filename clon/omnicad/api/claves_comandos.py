@@ -21,6 +21,7 @@ CLAVES = frozenset({
     "calibracion_holguras",
     "capturar_posicion",
     "cebra",
+    "celosia",
     "centro_masa",
     "chaflan_3d",
     "cilindro",
@@ -177,6 +178,4 @@ CLAVES = frozenset({
     "vectorizar_imagen",
     "vinculo_movimiento",
     "volumen_fluido",
-    "voronoi_3d",
-    "voronoi_organico",
 })
