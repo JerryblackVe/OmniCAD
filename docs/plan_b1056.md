@@ -1,4 +1,4 @@
-# Plan: B-1056, unir con una línea los centros de círculos de bocetos distintos (como Fusion)
+# Plan: B-1056, dibujar en 3D enganchado a cualquier punto del modelo (como Fusion)
 
 Pedido de Gerardo (5/12), con 2 videos. Para OpenCode, con un modelo gratis. La fila está en
 `docs/seguimiento/bugs.md`. Este archivo es la especificación: no lleva estados.
@@ -20,10 +20,23 @@ Pedido de Gerardo (5/12), con 2 videos. Para OpenCode, con un modelo gratis. La 
 
 ## 1. Qué tiene que poder hacer el usuario (copiado del video de Fusion)
 
+El video usa dos centros de círculos, pero el ejemplo no es el límite: la Línea (y toda herramienta de dibujo
+del boceto) se engancha a **cualquier punto de referencia** visible del modelo, sea del boceto que sea:
+- de otros bocetos: puntos sueltos, extremos y puntos medios de líneas y arcos, centros de círculos, arcos y
+  elipses, puntos de spline y el centro de un polígono;
+- de los cuerpos: vértices, puntos medios de aristas y centros de aristas circulares (agujeros, bordes);
+- de construcción: el origen, los puntos de construcción y los ejes, y los puntos de un plano;
+- también **sobre** una curva o una cara (un punto que queda apoyado sobre ella), como en Fusion.
+
+Cuál de estos engancha Fusion en un boceto 3D, y con qué prioridad cuando hay varios cerca, se saca de su ayuda
+(sección 0, punto 2): no lo inventes. Lo que Fusion no engancha, no se agrega.
+
+
 1. Hay dos círculos, cada uno en su boceto y en planos distintos.
 2. Crea un boceto nuevo y marca «Boceto 3D» en la paleta.
 3. Con Línea, hace clic en el centro del primer círculo: el punto **se resalta** y la línea se engancha. Hace clic
-   en un punto intermedio y después en el centro del otro círculo, que también se engancha.
+   en un punto intermedio y después en el centro del otro círculo, que también se engancha. Lo mismo con cualquier
+   punto de la lista de arriba.
 4. Termina el boceto y queda una polilínea 3D unida a los dos centros. Si un círculo se mueve, la línea lo sigue.
 5. Solevación entre los dos círculos, con esa línea como guía (`center_line`), da **un sólido válido**.
 
@@ -38,13 +51,14 @@ Lo que hace Fusion, leelo en su ayuda: no lo inventes.
    - plano de desfase a Z = 100 y círculo de radio 20 en (100, 0);
    - un tercer boceto con `infer_sketch_snap_3d` cerca de cada centro.
    Hoy no devuelve los centros de los otros bocetos: el test tiene que fallar antes del arreglo.
-2. **Enganche en 3D:** en «Boceto 3D», los candidatos suman los centros, los extremos y los puntos de los **otros
-   bocetos visibles** y los vértices de los cuerpos, en coordenadas del mundo. El punto enganchado queda ligado a su
+2. **Enganche en 3D:** en «Boceto 3D», los candidatos suman **todos los puntos de la lista de la sección 1**, de
+   los bocetos, cuerpos y elementos de construcción visibles, en coordenadas del mundo. Un test por familia: un
+   punto de otro boceto, un vértice de cuerpo, el centro de un agujero y el origen. El punto enganchado queda ligado a su
    origen, igual que una geometría incluida (`include_3d_geometry`), para que siga los cambios.
 3. **Los dos clics del video:** reproducí con eventos simulados dos clics de Línea sobre esos centros en un boceto
    2D sobre YZ. Encontrá por qué no queda ningún segmento y arreglalo en la causa.
-4. **Resaltado:** en el modo boceto se ven los centros de los círculos de otros bocetos, y se resaltan al pasar el
-   cursor, como los del boceto activo.
+4. **Resaltado:** al pasar el cursor, cualquier punto de la lista se resalta (con su tipo: «Centro», «Extremo»,
+   «Vértice», «Punto medio»), igual que los del boceto activo.
 5. **Solevación con la línea como guía:** test de punta a punta con la polilínea del paso 2. Tiene que dar 1 sólido,
    `geo.es_valida`, un volumen en rango y la caja que esperás. Si `loft` no toma una polilínea 3D como
    `center_line`, ese es el arreglo de este paso.
