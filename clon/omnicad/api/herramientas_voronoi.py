@@ -34,7 +34,7 @@ def create_voronoi(sesion, body: str, point_count: int = 5, thickness: Expr = 0.
              "Convierte un sólido en una cáscara hueca de malla estanca, con las aristas redondeadas y un agujero "
              "redondeado por celda de Voronoi (lista para imprimir). El sólido pasa a ser un cuerpo de malla.", modifica=True)
 def create_organic_voronoi(sesion, body: str, cells: int = 120, wall: Expr = 2.0, hole: Expr = 85,
-                           smoothness: Expr = 50, seed: int = 42):
+                           smoothness: Expr = 50, seed: int = 42, min_thickness: Expr | None = None):
     """
     body: nombre o id del sólido.
     cells: cantidad total de celdas (2 a 500), más chicas cerca de las aristas.
@@ -42,10 +42,15 @@ def create_organic_voronoi(sesion, body: str, cells: int = 120, wall: Expr = 2.0
     hole: tamaño del agujero en % de la celda, de 10 a 90.
     smoothness: redondeo de aristas, agujeros y uniones, de 0 a 100 %.
     seed: semilla reproducible del reparto de celdas.
+    min_thickness: pared más fina imprimible en mm (los nervios no bajan de ahí; avisa si al medir queda menos); si se omite, la de Preferencias (impresion/pared_min_mm).
     """
+    if min_thickness is None:
+        from .herramientas_preferencias import pared_minima
+        min_thickness = f"{pared_minima():g} mm"
     if type(cells) is not int or not 2 <= cells <= 500:
         raise error("INVALID_ARGUMENTS", "Celdas: entre 2 y 500.")
     if type(seed) is not int or not 0 <= seed < 2**31:
         raise error("INVALID_ARGUMENTS", "Variación fuera de rango.")
     return _crear(sesion, OpVoronoiOrganico, cuerpo=sesion.cuerpo(body).id, celdas=cells, espesor=texto_expr(wall),
-                  agujero=texto_expr(hole), suavidad=texto_expr(smoothness), semilla=seed)
+                  agujero=texto_expr(hole), suavidad=texto_expr(smoothness), semilla=seed,
+                  espesor_min=texto_expr(min_thickness))

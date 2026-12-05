@@ -4328,6 +4328,7 @@ Convierte un sólido en una cáscara hueca de malla estanca, con las aristas red
   - `hole` (número o expresión; opcional, por defecto `85`): tamaño del agujero en % de la celda, de 10 a 90.
   - `smoothness` (número o expresión; opcional, por defecto `50`): redondeo de aristas, agujeros y uniones, de 0 a 100 %.
   - `seed` (entero; opcional, por defecto `42`): semilla reproducible del reparto de celdas.
+  - `min_thickness` (número o expresión; opcional, por defecto `null`): pared más fina imprimible en mm (los nervios no bajan de ahí; avisa si al medir queda menos); si se omite, la de Preferencias (impresion/pared_min_mm).
 - CLI: `omnicad call create_organic_voronoi --doc pieza.omnicad body=…`
 
 ## Grupo chapa

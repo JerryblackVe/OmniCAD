@@ -3,8 +3,9 @@
 Equivale a lo que en Grasshopper se arma con Dendro o Weaverbird (Voronoi sobre la superficie, engrosar y
 suavizar); Fusion no tiene un comando propio. Las aristas se redondean con un empalme y se arma un campo de
 distancia (SDF, positivo adentro): cáscara de espesor `espesor` hacia adentro, intersecada en forma suave con una
-red de nervios que siguen los bordes de las celdas de Voronoi sobre toda la piel (más chicas cerca de las aristas).
-`manifold3d` (Manifold.level_set) lo convierte en una malla estanca. Sin Qt y sin timeline.
+red de nervios que siguen los bordes de celdas de Voronoi de tamaños muy distintos (pocas enormes, algunas medianas
+y muchas chicas). Tetraedros en marcha en numpy la convierten en una malla estanca y un alisado de Taubin la deja
+lisa. Sin Qt y sin timeline.
 """
 import math
 
@@ -53,9 +54,9 @@ def _aristas(m, paso):
     return a[fila] + s[:, None] * (b[fila] - a[fila])
 
 
-def _sitios(puntos, peso, celdas, rng, vueltas=2):
-    """Centros de celda sobre toda la piel: más densos donde pesa más (cerca de las aristas); pocas vueltas de
-    Lloyd con peso, para que las celdas queden parejas pero de tamaños distintos, como en una espuma."""
+def _lloyd(puntos, peso, celdas, rng, vueltas=2):
+    """Centros de celda: más densos donde pesa más (cerca de las aristas); pocas vueltas de Lloyd con peso, para
+    que las celdas queden parejas pero de tamaños distintos, como en una espuma."""
     from scipy.spatial import cKDTree
     s = puntos[rng.choice(len(puntos), celdas, replace=False, p=peso / peso.sum())]
     arbol = cKDTree(puntos)
@@ -66,6 +67,95 @@ def _sitios(puntos, peso, celdas, rng, vueltas=2):
         centro = np.where(cuenta > 0, suma / np.maximum(cuenta, 1e-300), s)
         s = puntos[arbol.query(centro)[1]]       # el centroide se vuelve a apoyar sobre la piel
     return s
+
+
+def _sitios(puntos, peso, celdas, lado, rng):
+    """Centros y radios de las celdas: ~1,5 enormes por cara (agujero del 40–50 % del lado), algunas medianas lejos
+    de las aristas y el resto chicas, más densas en las aristas. Devuelve (sitios, radios)."""
+    from scipy.spatial import cKDTree
+    grandes = min(9, celdas // 6)
+    radios = np.concatenate([rng.uniform(0.24, 0.28, grandes), rng.uniform(0.11, 0.16, min(12, celdas // 6))]) * lado
+    lejos_borde = 1 / peso**2                    # las grandes, en medio de las caras (como en la foto)
+    sitios, r_ok = [], []
+    for r in radios:
+        for c in rng.choice(len(puntos), 64, p=lejos_borde / lejos_borde.sum()):
+            if all(np.linalg.norm(puntos[c] - s) >= 0.95 * (r + rs) for s, rs in zip(sitios, r_ok, strict=True)):
+                sitios.append(puntos[c])
+                r_ok.append(r)
+                break
+    libre = np.ones(len(puntos), bool)
+    if sitios:
+        d, i = cKDTree(sitios).query(puntos)
+        libre = d > np.asarray(r_ok)[i]
+    chicas = min(celdas - len(sitios), int(libre.sum()) // 8)
+    if chicas < 2:
+        raise geo.ErrorGeometria("Muy pocas celdas para este sólido: subí la cantidad.")
+    s = _lloyd(puntos[libre], peso[libre], chicas, rng)
+    r_chico = cKDTree(s).query(s, k=2)[0][:, 1] / 2      # media distancia a la vecina más cercana
+    return np.concatenate([np.reshape(sitios, (-1, 3)), s]), np.concatenate([r_ok, r_chico])
+
+
+def _mallar(campo, n, lo, h):
+    """Superficie `campo` = 0 (positivo adentro) por tetraedros en marcha: 6 tetraedros de Kuhn por cubo de la
+    grilla, iguales en todos los cubos, así las caras vecinas coinciden y la malla sale estanca. En numpy (sin
+    VTK: el instalador no lo trae) y solo en los cubos que cruzan la superficie."""
+    from itertools import permutations
+    paso = np.array([n[1] * n[2], n[2], 1])
+    pos = (campo > 0).reshape(n)
+    esq = [pos[dx:n[0] - 1 + dx, dy:n[1] - 1 + dy, dz:n[2] - 1 + dz] for dx in (0, 1) for dy in (0, 1) for dz in (0, 1)]
+    cruza = np.logical_or.reduce(esq) & ~np.logical_and.reduce(esq)
+    ci, cj, ck = np.nonzero(cruza)
+    base = ci * paso[0] + cj * paso[1] + ck
+    tets, signo = [], []
+    for orden in permutations(range(3)):     # del vértice (0,0,0) al (1,1,1) por cada orden de los ejes
+        e, idx, ejes = np.zeros(3, int), [0], []
+        for eje in orden:
+            e[eje] += 1
+            idx.append(int(e @ paso))
+            ejes.append(np.eye(3)[eje])
+        tets.append(idx)
+        signo.append(np.linalg.det(np.cumsum(ejes, 0)) > 0)
+    T = (base[:, None, None] + np.array(tets)[None]).reshape(-1, 4)
+    adentro = campo[T] > 0
+    cuenta = adentro.sum(1)
+    orden = np.argsort(~adentro, axis=1, kind="stable")       # los de adentro primero
+    T = np.take_along_axis(T, orden, 1)
+    # Orientación: con el tetraedro positivo y un orden par, los triángulos de abajo miran hacia afuera del
+    # material; si no, se dan vuelta.
+    impar = sum(orden[:, i] > orden[:, j] for i in range(4) for j in range(i + 1, 4)) % 2 == 1
+    al_reves = impar ^ ~np.tile(signo, len(base))
+    uno, tres, dos = T[cuenta == 1], T[cuenta == 3], T[cuenta == 2]
+    vuelta = np.concatenate([al_reves[cuenta == 1], al_reves[cuenta == 3], al_reves[cuenta == 2], al_reves[cuenta == 2]])
+    # Cada triángulo, como 3 aristas (adentro, afuera) de la grilla.
+    tri = np.concatenate([
+        np.stack([uno[:, [0, 1]], uno[:, [0, 2]], uno[:, [0, 3]]], 1),
+        np.stack([tres[:, [0, 3]], tres[:, [1, 3]], tres[:, [2, 3]]], 1),
+        np.stack([dos[:, [0, 2]], dos[:, [0, 3]], dos[:, [1, 3]]], 1),
+        np.stack([dos[:, [0, 2]], dos[:, [1, 3]], dos[:, [1, 2]]], 1)])
+    claves, caras = np.unique(np.sort(tri, axis=2).reshape(-1, 2) @ np.array([len(campo), 1]), return_inverse=True)
+    a, b = claves // len(campo), claves % len(campo)
+    adentro_a = campo[a] > 0
+    a, b = np.where(adentro_a, a, b), np.where(adentro_a, b, a)
+    t = (campo[a] / (campo[a] - campo[b]))[:, None]
+    punto = lambda i: lo + h * np.stack(np.unravel_index(i, n), -1)   # noqa: E731
+    v = punto(a) + t * (punto(b) - punto(a))
+    caras = caras.reshape(-1, 3)
+    caras[vuelta] = caras[vuelta][:, ::-1]
+    return v, caras
+
+
+def _alisar(v, caras, vueltas):
+    """Alisado de Taubin (λ/μ): piel lisa de plástico sin encoger la pieza."""
+    from scipy.sparse import coo_matrix
+    i = np.concatenate([caras[:, 0], caras[:, 1], caras[:, 2], caras[:, 1], caras[:, 2], caras[:, 0]])
+    j = np.concatenate([caras[:, 1], caras[:, 2], caras[:, 0], caras[:, 0], caras[:, 1], caras[:, 2]])
+    A = coo_matrix((np.ones(len(i)), (i, j)), shape=(len(v), len(v))).tocsr()
+    A.data[:] = 1                                   # cada arista vecina cuenta una vez
+    grado = np.asarray(A.sum(1))
+    for _ in range(vueltas):
+        for f in (0.5, -0.53):
+            v = v + f * (A @ v / grado - v)
+    return v
 
 
 def _redondear(forma, radio):
@@ -85,7 +175,8 @@ def _min_suave(valores, k):
     return (m - k * np.log(np.exp(-(valores - m) / k).sum(axis=1, keepdims=True)))[:, 0]
 
 
-def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0, semilla=42):
+def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0, semilla=42, espesor_min=0.8,
+                     avisar=None):
     """Cáscara hueca de `forma` (sólido OCC) con un agujero redondeado por celda de Voronoi sobre toda la piel.
 
     celdas: cantidad total de celdas (2 a 500), más chicas cerca de las aristas.
@@ -94,9 +185,10 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
     suavidad: 0 a 100 %: redondeo de las aristas (al 100 %, radio del 45 % del lado menor), de los agujeros y
         de las uniones entre nervio y cáscara.
     semilla: semilla reproducible del reparto de celdas.
+    espesor_min: pared más fina imprimible en mm: los nervios no bajan de ahí y, al terminar, se mide la pared.
+    avisar: función que recibe los avisos de 1 renglón (grilla al tope, pared por debajo del mínimo), o None.
     Devuelve una `malla.Malla` estanca de una sola pieza.
     """
-    import manifold3d
     from scipy.ndimage import gaussian_filter, label
     from scipy.spatial import cKDTree
 
@@ -109,6 +201,9 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
         raise geo.ErrorGeometria("Tamaño de agujero: entre 10 % y 90 %.")
     if not 0 <= suavidad <= 100:
         raise geo.ErrorGeometria("Suavidad: entre 0 % y 100 %.")
+    if not (math.isfinite(espesor_min) and espesor_min >= 0):
+        raise geo.ErrorGeometria("El espesor mínimo no puede ser negativo.")
+    avisar = avisar or (lambda texto: None)
     if not geo.solidos(forma):
         raise geo.ErrorGeometria("Voronoi orgánico necesita un sólido.")
     caja = np.array(geo.caja_envolvente(forma), float)
@@ -118,22 +213,28 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
     rng = np.random.default_rng(int(semilla))
     base = ml.desde_brep(forma, refinamiento="alto")
     radio = suavidad / 100 * 0.45 * tam.min()          # 50 % de suavidad: radio del 22,5 % del lado menor
-    redondeada = _redondear(forma, radio) if radio > espesor else None
+    con_aristas = len(np.unique(base.grupos)) > 1      # una esfera no tiene qué redondear (el intento cuesta 1,8 s)
+    redondeada = _redondear(forma, radio) if radio > espesor and con_aristas else None
     m = ml.desde_brep(redondeada, refinamiento="alto") if redondeada is not None else base
 
-    # Paso de la grilla: resuelve la pared (≥ 4 puntos en el espesor) sin pasar el tope de puntos.
+    # Paso de la grilla según el tamaño y el espesor: 3 pasos en la pared (el alisado hace el resto), sin pasar
+    # el tope de puntos; si el tope no deja, se avisa (con menos de 1,6 pasos la pared ni se resuelve).
     margen = espesor
-    h = max(espesor / 4, float(np.prod(tam + 2 * margen) / _TOPE_GRILLA) ** (1 / 3))
+    h = max(espesor / 3, float(np.prod(tam + 2 * margen) / _TOPE_GRILLA) ** (1 / 3))
     if h > espesor / 1.6:
         raise geo.ErrorGeometria(f"Pared muy fina para este tamaño: mínimo {1.6 * h:.2g} mm.")
+    if h > espesor / 3 * 1.001:
+        avisar(f"Pieza grande para esta pared: la grilla da {espesor / h:.1f} pasos en el espesor (lo justo son 3); "
+               f"la pared puede salir despareja.")
+    if espesor < espesor_min:
+        avisar(f"La pared de {espesor:.2g} mm es más fina que el mínimo imprimible ({espesor_min:.2g} mm).")
     puntos, normales = _muestras(m, h / 2, rng)
     bordes = _aristas(base, h / 3)     # aristas vivas del sólido original: ahí las celdas son más chicas
     cerca_borde = cKDTree(bordes).query(puntos, workers=-1)[0] if len(bordes) else np.full(len(puntos), np.inf)
     peso = 1 + 10 * np.exp(-cerca_borde / (0.1 * tam.min()))
-    celdas = min(int(celdas), len(puntos) // 8)
-    if celdas < 2:
-        raise geo.ErrorGeometria("Muy pocas celdas para este sólido: subí la cantidad.")
-    sitios = _sitios(puntos, peso, celdas, rng)
+    t = m.triangulos()
+    lado = math.sqrt(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum() / 12)  # cubo de igual área
+    sitios, radios = _sitios(puntos, peso, int(celdas), lado, rng)
     k3 = max(suavidad / 100 * espesor, 1e-9)                      # unión suave nervio-cáscara (3D)
 
     # Grilla del campo.
@@ -144,8 +245,19 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
     # Lejos de la piel solo importa el signo: la búsqueda se corta en `cota` (sin cota, el centro de un cubo
     # empata con miles de muestras y la búsqueda tarda 10 s) y lo lejano se marca adentro o afuera según toque o
     # no el borde de la grilla.
-    cota = espesor + k3 + 8 * h
-    d, cual = cKDTree(puntos).query(P, distance_upper_bound=cota, workers=-1)
+    cota = espesor + k3 + 4 * h
+    arbol = cKDTree(puntos)
+    # Primero aproximada (eps=1: hasta el doble de lejos, 5 veces más rápida) y después exacta por tandas de
+    # distancia, cada una con su tope: la búsqueda exacta con tope `cota` para todos tardaba 0,6 s.
+    # shortcut: con eps=1 el árbol poda en cota/2, así que algunos puntos entre cota/2 y cota quedan «lejos» (±cota);
+    # ahí la cáscara ya es negativa y la malla no cambia (medido: 3e-4 mm en total; buscar hasta 2·cota sumaba 0,2 s).
+    aprox = arbol.query(P, distance_upper_bound=cota, workers=-1, eps=1)[0]
+    d, cual = np.full(len(P), np.inf), np.full(len(P), len(puntos))
+    limites = np.linspace(0, cota, 8)[1:]
+    de_tanda = np.searchsorted(limites, aprox)          # lo que pasa la cota (inf) no cae en ninguna
+    for k, hasta in enumerate(limites):
+        tanda = de_tanda == k
+        d[tanda], cual[tanda] = arbol.query(P[tanda], distance_upper_bound=hasta * (1 + 1e-9), workers=-1)
     lejos = ~np.isfinite(d)
     cual = np.minimum(cual, len(puntos) - 1)
     q = puntos[cual]
@@ -166,50 +278,57 @@ def cascara_organica(forma, celdas=120, espesor=2.0, agujero=85.0, suavidad=50.0
     cascara = espesor / 2 - np.abs(sd + espesor / 2)
     campo = cascara.copy()
     banda = np.abs(sd + espesor / 2) < espesor / 2 + k3 + 2 * h
-    # Nervios: distancia al borde de la celda (mínimo suave de las bisectrices con las vecinas más cercanas).
-    # Con el redondeo proporcional a la celda, cada agujero sale ovalado y las paredes, en forma de hueso.
-    kk = min(7, len(sitios))
-    dist, idx = cKDTree(sitios).query(q[banda], k=kk, workers=-1)
+    # Nervios: distancia al borde de la celda en el diagrama de potencia (cada celda pesa su radio²: las grandes
+    # empujan a las chicas), como mínimo suave de las bisectrices con las vecinas. La potencia |q - s|² - r² es la
+    # distancia en 4D a los sitios levantados a (s, √(R² - r²)), así un árbol KD da las vecinas en orden.
+    kk = min(8, len(sitios))
+    alto = np.sqrt(radios.max() ** 2 - radios**2)
+    dist, idx = cKDTree(np.column_stack([sitios, alto])).query(np.column_stack([q[banda], np.zeros(banda.sum())]),
+                                                               k=kk, workers=-1)
     s1 = sitios[idx[:, 0]]
     sep = np.linalg.norm(sitios[idx[:, 1:]] - s1[:, None], axis=2)
-    bis = (dist[:, 1:] ** 2 - dist[:, :1] ** 2) / np.maximum(2 * sep, 1e-12)
-    # Radio de cada celda (media distancia a su vecina más cercana), mezclado entre las celdas vecinas con peso
-    # 1/d⁴: si saltara de una celda a la otra, el nervio cambiaría de ancho justo en su centro (paredes con bultos).
-    radio_celda = cKDTree(sitios).query(sitios, k=2)[0][:, 1] / 2
-    peso_vecina = 1 / np.maximum(dist, 1e-9) ** 4
-    escala = (radio_celda[idx] * peso_vecina).sum(1) / peso_vecina.sum(1)
-    r = _min_suave(bis, max(suavidad, 1) / 100 * 0.75 * escala)
-    t = np.maximum((1 - agujero / 100) * escala, 0.75 * h)       # medio ancho de nervio, según la celda
+    exceso = dist[:, 1:] ** 2 - dist[:, :1] ** 2
+    bis = exceso / np.maximum(2 * sep, 1e-12)
+    # Radio de la celda mezclado con las vecinas según cuánto más lejos están en potencia: continuo de un lado y
+    # del otro del nervio (si saltara, el nervio cambiaría de ancho justo en su centro y saldrían bultos).
+    r_tipico = np.median(radios)
+    peso_vecina = np.exp(-np.column_stack([np.zeros(len(dist)), exceso]) / r_tipico**2)
+    escala = (radios[idx] * peso_vecina).sum(1) / peso_vecina.sum(1)
+    # Radio de redondeo como el nervio (no como la celda): en una celda enorme, k grande cerraría el agujero
+    # (el mínimo suave baja k·ln(vecinas) en el medio).
+    ancho = np.sqrt(escala * r_tipico)
+    r = _min_suave(bis, max(suavidad, 1) / 100 * 0.75 * ancho)
+    t = np.maximum((1 - agujero / 100) * ancho, max(0.75 * h, espesor_min / 2))   # nervios casi parejos
     nervio = t - r
     a, b = cascara[banda], nervio
     mezcla = np.maximum(k3 - np.abs(a - b), 0) / k3
     campo[banda] = np.minimum(a, b) - mezcla**2 * k3 / 4        # intersección suave
-    rejilla = campo.reshape(n).tolist()
-    nx, ny, nz = (int(x) - 1 for x in n)
-    x0, y0, z0 = (float(x) for x in lo)
-    inv = 1 / h
-
-    def f(x, y, z):
-        fx, fy, fz = (x - x0) * inv, (y - y0) * inv, (z - z0) * inv
-        i, j, k = int(fx), int(fy), int(fz)
-        if not (0 <= i < nx and 0 <= j < ny and 0 <= k < nz and fx >= 0 and fy >= 0 and fz >= 0):
-            return -1.0
-        u, v, w = fx - i, fy - j, fz - k
-        a0, a1 = rejilla[i], rejilla[i + 1]
-        c00 = a0[j][k] + (a1[j][k] - a0[j][k]) * u
-        c01 = a0[j][k + 1] + (a1[j][k + 1] - a0[j][k + 1]) * u
-        c10 = a0[j + 1][k] + (a1[j + 1][k] - a0[j + 1][k]) * u
-        c11 = a0[j + 1][k + 1] + (a1[j + 1][k + 1] - a0[j + 1][k + 1]) * u
-        c0, c1 = c00 + (c10 - c00) * v, c01 + (c11 - c01) * v
-        return c0 + (c1 - c0) * w
-
-    sol = manifold3d.Manifold.level_set(f, [*lo, *hi], h, 0.0, h / 20)
-    piezas = sol.decompose()
-    if not piezas:
+    if suavidad > 0:      # piel de plástico: sin la textura de las muestras ni quiebres en los nervios
+        campo = gaussian_filter(campo.reshape(n), 0.8, mode="nearest").reshape(-1)
+    # Una sola pieza: fuera las astillas sueltas y adentro los huecos cerrados (los de la grilla, en 6 vecinos).
+    grupos, cuantos = label(campo.reshape(n) > 0)
+    if not cuantos:
         raise geo.ErrorGeometria("Sin material: bajá el agujero o subí el espesor.")
-    sol = max(piezas, key=lambda p: p.volume())       # las astillas sueltas (si las hay) no se imprimen
-    if suavidad > 0:      # superficie G1 sobre la malla del level set: sin facetas en los bordes redondeados
-        sol = sol.smooth_out(90).refine(2)
-    malla = sol.to_mesh()
-    caras = np.asarray(malla.tri_verts, np.int64)
-    return ml.Malla(np.asarray(malla.vert_properties, float)[:, :3], caras)
+    grupos = grupos.reshape(-1)
+    tamanos = np.bincount(grupos)[1:]
+    if tamanos.max() < 0.9 * tamanos.sum():     # una parte más fina que la pared se cae: decirlo, no esconderlo
+        avisar(f"Se descartó el {100 * (1 - tamanos.max() / tamanos.sum()):.0f} % del material (partes sueltas): "
+               f"hay zonas más finas que la pared; bajá el espesor.")
+    campo[(grupos > 0) & (grupos != np.argmax(tamanos) + 1)] = -h
+    vacio = label(campo.reshape(n) <= 0)[0]
+    borde = np.unique(np.concatenate([vacio[[0, -1]].ravel(), vacio[:, [0, -1]].ravel(), vacio[:, :, [0, -1]].ravel()]))
+    campo[(vacio.reshape(-1) > 0) & ~np.isin(vacio.reshape(-1), borde)] = h
+    campo[campo == 0] = -1e-9
+    v, caras = _mallar(campo, n, lo, h)
+    if suavidad > 0:
+        v = _alisar(v, caras, max(1, round(suavidad / 5)))
+    malla = ml.Malla(v, caras)
+    if espesor_min > 0:
+        # Pared más fina por rayos; el 1 % más bajo se descarta: son rayos que rozan el canto redondeado de un
+        # agujero (cuerda corta, no pared fina).
+        from .revision import espesores
+        fina = float(np.nanpercentile(espesores(malla)[1], 1))
+        if fina < espesor_min:
+            avisar(f"Pared más fina: {fina:.2g} mm, menos que el mínimo imprimible de {espesor_min:.2g} mm: "
+                   f"bajá el agujero o subí el espesor.")
+    return malla
