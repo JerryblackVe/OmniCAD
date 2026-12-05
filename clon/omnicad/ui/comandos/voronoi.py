@@ -228,7 +228,17 @@ class VoronoiOrganico(Comando):
                 Expresion("espesor", "Espesor de pared", "2 mm"),
                 Deslizador("agujero", "Tamaño de agujero (%)", 85, 10, 90),
                 Deslizador("suavidad", "Suavidad (%)", 50, 0, 100),
+                Expresion("espesor_min", "Espesor mínimo", f"{self._pared_minima(ctx):g} mm", avanzado=True,
+                          ayuda="Pared más fina que se puede imprimir: los nervios no bajan de ahí."),
                 Entero("semilla", "Variación", 42, 0, 2**31-1, avanzado=True)]
+
+    @staticmethod
+    def _pared_minima(ctx):
+        """La de Preferencias › Impresión 3D (P-262b)."""
+        if getattr(ctx, "ventana", None) is not None:
+            return ctx.ventana.prefs["impresion/pared_min_mm"]
+        from ..preferencias import DEFECTOS
+        return DEFECTOS["impresion/pared_min_mm"]
 
     def construir(self, v, ctx):
         if not v.get("cuerpo"):
@@ -238,8 +248,13 @@ class VoronoiOrganico(Comando):
             raise ErrorComando("Voronoi orgánico necesita un sólido.")
         if ctx.evaluar(v["espesor"]) <= 0:
             raise ErrorComando("El espesor debe ser positivo.")
+        if ctx.evaluar(v["espesor_min"]) < 0:
+            raise ErrorComando("El espesor mínimo no puede ser negativo.")
         return self.crear_op(OpVoronoiOrganico, v, ctx, cuerpo=cuerpo, celdas=v["celdas"], espesor=v["espesor"],
-                             agujero=str(v["agujero"]), suavidad=str(v["suavidad"]), semilla=v["semilla"])
+                             agujero=str(v["agujero"]), suavidad=str(v["suavidad"]), semilla=v["semilla"],
+                             espesor_min=v["espesor_min"])
+
+    oculta_seleccion = Voronoi3D.oculta_seleccion      # B-1047: la previa reemplaza al sólido elegido
 
     def desde_op(self, op, ctx):
         p = op.p

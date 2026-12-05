@@ -74,6 +74,7 @@ DEFECTOS = {
     "registro/captura_error": False,
     "registro/retencion_dias": 7,
     "impresion/holgura_mm": 0.2,          # P-156: holgura de impresión 3D por lado (la placa de calibración la fija)
+    "impresion/pared_min_mm": 0.8,        # P-262b: pared más fina que se puede imprimir (Voronoi orgánico)
     "registro/tope_total_mb": 150,
     "registro/tope_capturas_mb": 50,
     "registro/disco_libre_min_gb": 2.0,
@@ -766,6 +767,7 @@ PAGINAS = [
     ("impresion", None, "Impresión 3D", "Agranda los agujeros y achica los tornillos para que encajen al imprimir. "
      "Probá la placa de calibración y poné el valor del agujero que mejor encaja", [
         ("impresion/holgura_mm", "Holgura de impresión (mm por lado)", "decimal", (0.0, 1.0)),
+        ("impresion/pared_min_mm", "Pared mínima imprimible (mm)", "decimal", (0.0, 1.0)),
     ]),
     ("unidades", None, "Unidades por defecto", "Unidades por defecto de cada espacio de trabajo", []),
     ("diseno", "unidades", "Diseño", "Unidades por defecto del espacio de trabajo Diseño", [

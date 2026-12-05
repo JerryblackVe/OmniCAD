@@ -49,8 +49,9 @@ class OpVoronoi(Operacion):
 class OpVoronoiOrganico(Operacion):
     """Voronoi orgánico (P-262): el sólido pasa a ser una malla hueca con un agujero redondeado por celda."""
     TIPO, ETIQUETA, ICONO = "voronoi_organico", "Voronoi orgánico", "▦"
-    PARAMS = {"cuerpo": "", "celdas": 120, "espesor": "2 mm", "agujero": "85", "suavidad": "50", "semilla": 42}
-    EXPRESIONES = ("espesor", "agujero", "suavidad")
+    PARAMS = {"cuerpo": "", "celdas": 120, "espesor": "2 mm", "agujero": "85", "suavidad": "50", "semilla": 42,
+              "espesor_min": "0.8 mm"}
+    EXPRESIONES = ("espesor", "agujero", "suavidad", "espesor_min")
 
     def dependencias(self):
         return _deps_objetivo(self.p["cuerpo"]) - {self.id}
@@ -65,7 +66,7 @@ class OpVoronoiOrganico(Operacion):
         try:
             malla = voronoi_organico.cascara_organica(
                 cuerpo.forma, p["celdas"], ctx.evaluar(p["espesor"]), ctx.evaluar(p["agujero"], ESCALAR),
-                ctx.evaluar(p["suavidad"], ESCALAR), p["semilla"])
+                ctx.evaluar(p["suavidad"], ESCALAR), p["semilla"], ctx.evaluar(p["espesor_min"]), avisar=ctx.aviso)
         except geo.ErrorGeometria as err:
             raise ErrorOperacion(str(err)) from err
         estado.nuevo_cuerpo(self.id, malla, "malla", nombre=cuerpo.nombre, apariencia=cuerpo.apariencia,

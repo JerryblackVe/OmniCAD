@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · P-262b (Parcial).** Voronoi orgánico: celdas muy distintas, Taubin, grilla fina solo cerca de la piel (200 mm: 3 pasos); pared ≥ mínimo con margen (cilindro); previa 7,8→2,8 s, Aceptar 6,1→2,2 s (VPS). 4 formas; Espesor mínimo, avisos. B-1047 cerrado. Nuevo P-264.
 - **2026-12-04 · B-1049.** Asistente: cada proveedor guarda su modelo y esfuerzo (`modelo_<p>`/`variante_<p>`); Esfuerzo en lista bajo Modelo, gris sin esfuerzos; Claude Code con `--effort`; ↻ fallido deja la última lista. Modo por defecto a «Más opciones» (UX-5). Tests b1049 + asistente verdes.
 - **2026-12-04 · P-262b fuera de la 0.4.0.** `test_voronoi_organico` [cilindro] rojo en Windows (pared 0,66 mm < 0,8, avisa); se revirtió 88620a19. Parche: `.worktrees/P-262b` en la VPS.
 - **2026-12-04 · B-998 cerrado.** Polígono circunscrito con alguna tangencia borrada: con 3 o más que quedan y el círculo en el centro, el solver lo toma como su círculo (como B-994); arrastrar un vértice ya no lo achica a un punto. `solver.py`. Test `test_b998_*` (con y sin Rust), falla sin el arreglo.
