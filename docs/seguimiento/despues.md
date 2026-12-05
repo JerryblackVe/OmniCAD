@@ -299,7 +299,7 @@ Parcial 1.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| IA-2 | Proveedores API: Anthropic y OpenAI compatibles | Parcial | Media | Agregar SSE, probar Ollama y devolver pensamiento de Claude; medir tokens por paso con la API (los CLI ya se midieron, IA-11); prueba paga con OK. | tests/test_asistente_proveedores.py; omnicad/asistente/proveedores/anthropic.py | 2026-10-25 |
+| IA-2 | Proveedores API: Anthropic y OpenAI compatibles | Parcial | Media | Streaming SSE y razonamiento de Claude: plan en docs/plan_ia2.md (OpenCode). Sin Ollama (Gerardo, 5/12); la prueba paga, cuando Gerardo quiera. | tests/test_asistente_proveedores.py; omnicad/asistente/proveedores/anthropic.py | 2026-10-25 |
 
 ## Faltantes › SolidCraft
 

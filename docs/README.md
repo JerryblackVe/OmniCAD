@@ -77,7 +77,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [viewcube.md](viewcube.md) | ViewCube: tabla «zona → qué hace» (26 vistas, triángulos, flechas de rodar, casita, menú ▽, animación) y su API |
 | [plan_caza_errores.md](plan_caza_errores.md) | Programa que busca errores solo (`scripts/caza/`): capas, jueces automáticos, comandos y cómo quedó |
 | [plan_celosias.md](plan_celosias.md) | Celosía (P-263): un solo comando con Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb |
-| [plan_ia2.md](plan_ia2.md) | IA-2: proveedores por API con streaming, razonamiento de Claude y Ollama (para OpenCode) |
+| [plan_ia2.md](plan_ia2.md) | IA-2: proveedores por API con streaming y razonamiento de Claude (para OpenCode) |
 | [plan_reconstruir_solido.md](plan_reconstruir_solido.md) | De una malla a una pieza paramétrica (RI-1–RI-6, F10, F11) |
 | [plan_escaneo_celular.md](plan_escaneo_celular.md) | Escanear una pieza con el celular (ESC-1–ESC-7) |
 | [plan_texto_vectores.md](plan_texto_vectores.md) | Plan de texto y vectores |

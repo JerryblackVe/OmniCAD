@@ -1,4 +1,4 @@
-# Plan: IA-2, proveedores por API completos (streaming, razonamiento de Claude y Ollama)
+# Plan: IA-2, proveedores por API completos (streaming y razonamiento de Claude)
 
 Pedido de Gerardo (5/12): el Asistente IA sin nada en Parcial. Para OpenCode, con un modelo gratis. Fila: IA-2 en
 `docs/seguimiento/despues.md`. Este archivo es la especificación: no lleva estados.
@@ -19,7 +19,7 @@ Pedido de Gerardo (5/12): el Asistente IA sin nada en Parcial. Para OpenCode, co
 
 ## 1. Qué tiene que ver el usuario
 
-- **Streaming:** con un proveedor por API (Anthropic, OpenAI, OpenRouter u Ollama), el texto del Asistente aparece
+- **Streaming:** con un proveedor por API (Anthropic, OpenAI u OpenRouter), el texto del Asistente aparece
   mientras se escribe, en la misma burbuja, en vez de llegar todo junto al final.
 - **Razonamiento de Claude:** con Anthropic, el razonamiento del modelo se puede ver plegado (una línea «Pensó…» que
   se abre con un clic, como la línea de herramienta). Por defecto está plegado.
@@ -44,8 +44,8 @@ Pedido de Gerardo (5/12): el Asistente IA sin nada en Parcial. Para OpenCode, co
 5. **Razonamiento:** se activa con el parámetro de la documentación actual, solo en los modelos que lo admiten.
    Los bloques de razonamiento vuelven tal cual en el historial del pedido. Eso lo exige la API cuando hay
    herramientas: buscá en la documentación cómo se devuelven sin cambiarlos. En la UI van plegados.
-6. **Ollama:** el proveedor `local` (OpenAI compatible en `http://localhost:11434/v1`) usa el mismo streaming. Si
-   Ollama está instalado, probalo de verdad con un modelo chico. Si no está, decilo en el informe: no lo instales.
+6. **Ollama:** fuera de este ítem (Gerardo, 5/12: no se instala). El proveedor `local` (OpenAI compatible) usa el
+   mismo streaming y su test grabado alcanza.
 7. MCP y CLI (regla 10): nada nuevo; `assistant_ask` usa el streaming solo si le sirve. Doc regenerada si cambió algo.
 
 ## 3. Tests (`clon/tests/test_asistente_proveedores.py` y `test_asistente_ui.py`)
@@ -65,8 +65,8 @@ Pedido de Gerardo (5/12): el Asistente IA sin nada en Parcial. Para OpenCode, co
 2. Lista de control de `docs/protocolo_ux.md` con evidencia (la burbuja que crece y la línea «Pensó…»).
 3. Entrada de 300 caracteres como mucho en `PROJECT_LOG.md › Registro` y una línea en `CHANGELOG.md` › «No publicada»
    (AGENTS.md › «Novedades»).
-4. La fila IA-2 se borra solo si quedó todo, Ollama incluido. Si falta la prueba real de Ollama o de la API paga,
-   queda Parcial y dice qué falta.
+4. La fila IA-2 se borra si quedó todo con sus tests. La prueba real con la API paga la hace Gerardo cuando quiera:
+   no frena el cierre.
 5. Sin commit y sin push: entregá `git diff > evidencias/IA-2.patch` y un informe de 10 líneas con los hallazgos de
    `ponytail-review`.
 6. Tope: 6 iteraciones. Si algo no sale, anotalo en el informe y seguí con el resto.
