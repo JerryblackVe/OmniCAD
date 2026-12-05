@@ -178,4 +178,5 @@ CLAVES = frozenset({
     "vinculo_movimiento",
     "volumen_fluido",
     "voronoi_3d",
+    "voronoi_organico",
 })

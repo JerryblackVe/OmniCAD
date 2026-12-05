@@ -337,4 +337,5 @@ CATALOGO = {
     'vista_iso': ('Vista inicial (isométrica)', ''),
     'volumen_fluido': ('Volumen de fluido', ''),
     'voronoi_3d': ('Voronoi 3D', ''),
+    'voronoi_organico': ('Voronoi orgánico', ''),
 }

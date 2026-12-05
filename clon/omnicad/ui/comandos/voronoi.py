@@ -5,7 +5,7 @@ from PySide6.QtCore import QEvent, QObject, Qt
 
 from ...nucleo import voronoi
 
-from ...timeline.ops_voronoi import OpVoronoi
+from ...timeline.ops_voronoi import OpVoronoi, OpVoronoiOrganico
 from ...timeline.parametros import ESCALAR
 from ..comando import (Comando, Deslizador, Entero, ErrorComando, ErrorSeleccion, Expresion,
                        Opciones, Seleccion, Texto, hits_cuerpos)
@@ -210,3 +210,41 @@ class Voronoi3D(Comando):
 
 
 registrar(Voronoi3D)
+
+
+class VoronoiOrganico(Comando):
+    """Sólido › Modificar › Voronoi orgánico (P-262): cáscara hueca con un agujero redondeado por celda."""
+    CLAVE, TITULO, ICONO = "voronoi_organico", "Voronoi orgánico", "voronoi_organico"
+    CLASE_OP = OpVoronoiOrganico
+    ACEPTAR_A_LA_DERECHA = True
+    AYUDA = "Vacía el sólido, redondea sus aristas y le abre un agujero redondeado por celda. Queda una malla lista para imprimir."
+
+    def verificar(self, ctx):
+        return Voronoi3D.verificar(self, ctx)
+
+    def campos(self, ctx):
+        return [Seleccion("cuerpo", "Sólido", {"cuerpo"}),
+                Deslizador("celdas", "Celdas", 120, 2, 500),
+                Expresion("espesor", "Espesor de pared", "2 mm"),
+                Deslizador("agujero", "Tamaño de agujero (%)", 85, 10, 90),
+                Deslizador("suavidad", "Suavidad (%)", 50, 0, 100),
+                Entero("semilla", "Variación", 42, 0, 2**31-1, avanzado=True)]
+
+    def construir(self, v, ctx):
+        if not v.get("cuerpo"):
+            raise ErrorSeleccion("cuerpo", "Seleccioná un sólido.")
+        cuerpo = v["cuerpo"][0]["ref"]["cuerpo"]
+        if getattr(ctx.estado.cuerpos[cuerpo], "tipo", "solido") != "solido":
+            raise ErrorComando("Voronoi orgánico necesita un sólido.")
+        if ctx.evaluar(v["espesor"]) <= 0:
+            raise ErrorComando("El espesor debe ser positivo.")
+        return self.crear_op(OpVoronoiOrganico, v, ctx, cuerpo=cuerpo, celdas=v["celdas"], espesor=v["espesor"],
+                             agujero=str(v["agujero"]), suavidad=str(v["suavidad"]), semilla=v["semilla"])
+
+    def desde_op(self, op, ctx):
+        p = op.p
+        return dict(p, cuerpo=hits_cuerpos([p["cuerpo"]], ctx.estado),
+                    agujero=round(ctx.evaluar(p["agujero"], ESCALAR)), suavidad=round(ctx.evaluar(p["suavidad"], ESCALAR)))
+
+
+registrar(VoronoiOrganico)
