@@ -39,6 +39,7 @@ def video(v, tmp_path):
     _api(pa, "create_construction_plane", plane="XY", offset=100, name="PlanoZ")
     _api(pa, "create_sketch", plane="PlanoZ", name="Boceto2")
     _api(pa, "draw_circle", radius=20, center_x=100, sketch="Boceto2")
+    _api(pa, "draw_circle", radius=10, center_x=100, center_y=60, sketch="Boceto2")     # centro en (100, 60, 100)
     _api(pa, "create_sketch", plane="YZ", name="Boceto3")
     ident = next(o.id for o in v.doc.operaciones if o.nombre == "Boceto3")
     _api(pa, "sketch_view", sketch=ident, action="edit")
@@ -106,6 +107,39 @@ def test_la_spline_y_su_punto_proyectado_se_deshacen_en_un_paso(video, herramien
     assert m.boceto.curvas and m.boceto.proyecciones
     lz.deshacer()
     assert not m.boceto.curvas and not m.boceto.proyecciones
+
+
+def test_la_linea_entre_dos_puntos_proyectados_se_deshace_en_un_paso(video):
+    m, _pa = video
+    m.acciones["sk_linea"].trigger()
+    lz = m.lienzo
+    m.v.visor.azimut, m.v.visor.elevacion = 84.0, 12.0
+    QApplication.processEvents()
+    for c in (C2, np.array([100.0, 60, 100])):
+        q = m.v.visor.proyectar(c) + QPointF(2, 2)
+        _mover(lz, q)
+        _clic(lz, q)
+    assert len(m.boceto.curvas) == 1 and len(m.boceto.proyecciones) == 2
+    lz.deshacer()
+    assert not m.boceto.curvas and not m.boceto.proyecciones
+
+
+def test_el_punto_puesto_a_proposito_no_se_deshace_con_la_linea_siguiente(video):
+    m, _pa = video
+    m.acciones["sk_punto"].trigger()
+    lz = m.lienzo
+    m.v.visor.azimut, m.v.visor.elevacion = 84.0, 12.0
+    QApplication.processEvents()
+    q = m.v.visor.proyectar(C2) + QPointF(2, 2)
+    _mover(lz, q)
+    _clic(lz, q)
+    m.acciones["sk_linea"].trigger()
+    for d in (QPointF(0, 0), QPointF(90, 60)):
+        _mover(lz, q + d)
+        _clic(lz, q + d)
+    assert len(m.boceto.curvas) == 1 and len(m.boceto.proyecciones) == 1
+    lz.deshacer()
+    assert not m.boceto.curvas and len(m.boceto.proyecciones) == 1
 
 
 def test_proyectar_sobre_un_punto_que_ya_esta_no_lo_duplica(video):

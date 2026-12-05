@@ -929,6 +929,8 @@ class LienzoBaseMixin:
         if not self.aplicar_cambio(lambda: ids.extend(self.b.agregar_proyeccion([], [inf.xy], False, origen)),
                                    anclar=False) or not ids:
             return None
+        if self.herramienta == "punto":
+            return ids[0]                      # ahí el punto es la figura: tiene su propio paso de Deshacer
         previa = self._enganche
         seguida = previa is not None and len(self.historial) > 1 and self.historial[-2] is previa[1]
         self._enganche = (previa[0] if seguida else self.historial[-1], self.historial[-1],
