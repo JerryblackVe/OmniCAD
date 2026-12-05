@@ -3,12 +3,14 @@ Una arista entre dos caras curvas que es tangente en una parte y viva en otra (c
 unión afilada del kernel: con una así se va directo al plan B."""
 import pytest
 
+from omnicad import nativo
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import solidos_modificar as sm
 from test_b1014_vaciado_solevacion_ancha import _solevacion_ancha
 from test_solevacion_lisa import ALTO, _circulo, _ranura, sc
 
 
+@pytest.mark.skipif(nativo.disponible() is None, reason="B-1046: sin Rust este vaciado da un cruce falso")
 def test_con_arista_mixta_va_al_plan_b_sin_esperar_al_kernel(monkeypatch):
     forma = _solevacion_ancha()
     base = min(geo.caras(forma), key=lambda c: abs(geo.centro_masa(c, True)[2]))

@@ -41,4 +41,4 @@ def test_filas_abiertas_solo_boceto_abiertas_y_fuera_de_ahora():
     ids = {i for i, _ in m.filas_abiertas()}
     ahora = (m.SEGUIMIENTO / "ahora.md").read_text(encoding="utf-8")
     assert not any(i in ahora for i in ids)
-    assert all(i.startswith("B-") for i in ids)
+    assert all(i[0] in "BPFH" for i in ids)          # bugs, mejoras y faltantes (80cd0e37, 20/11)

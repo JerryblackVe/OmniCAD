@@ -18,7 +18,9 @@ def test_f11c_zona_del_empalme_queda_cerca_de_la_arista():
     assert api.llamar(s, "sketch_from_spec", {"name": "Estrella", "plane": "XY", "entities": lineas})["ok"]
     cid = api.llamar(s, "extrude", {"sketch": "Estrella", "distance": 30})["result"]["bodies_created"][0]["id"]
     forma = s.cuerpo(cid).forma
-    arista = next(a for a in refs.subformas(forma, "arista") if abs(refs.direccion_curva(a)[2]) > 0.99)
+    # una arista de las que sobresalen (radio 150): en una entrante el empalme suma material y el orden cambia por sistema
+    arista = next(a for a in refs.subformas(forma, "arista")
+                  if abs(refs.direccion_curva(a)[2]) > 0.99 and np.hypot(*refs.firma_arista(a)["medio"][:2]) > 145)
     resultado = sm.empalme(forma, [{"aristas": [arista], "radio": 2.0}])
     zona_resultado, zona_entrada = sm._zona_cambiada(forma, resultado)
     assert len(geo.caras(resultado)) == n + 3 and geo.es_valida(resultado)

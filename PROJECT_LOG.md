@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · CI de v0.4.0 (4 rojos de Windows).** F11-C elegía una arista cóncava (no era tolerancia); b167 no se cuelga, tope 40→120 s; B-1015 se saltea sin Rust (B-1046); B-1011 cerrado (el test admite P- y H-).
 - **2026-12-04 · P-259 cerrado.** Aceptar con cálculo aparte oculta tarjeta y asas (vuelven si falla); Ctrl+Z cancela, Ctrl+S guarda al terminar. VPS, «paleta lucia» Boceto4 › Unir: ventana libre en 0,03 s, cuerpo a los 16,7 s. Windows 100 %: 0,03 s, cuerpo a los 14,2 s; traba de 2,2 s al final (ya estaba: B-1045). `test_p259_aceptar_aparte.py`.
 - **2026-12-04 · B-1031 cerrada.** La acción fx de `CampoExpresion` la crea Python (la de Qt volvía como envoltorio borrado) y un panel cerrado ignora otro Cancelar o Aceptar. `prueba_ui/solido_crear.py` sin la excepción; `tests/test_b1031_panel_cerrado_no_cierra_otro.py`.
 - **2026-12-04 · B-1039.** Panel Carácter: el campo de tamaño sigue la letra y el número (96 px a 100 %, como antes; 130 a 150 %), ya no corta «5.00 mm». `test_paneles_boceto_comunes.py`. Queda B-1044 (filtro de fuentes).
