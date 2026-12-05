@@ -113,7 +113,7 @@ def lineas_herramienta(p):
 
 def test_pedido_crea_una_caja_y_muestra_la_linea_de_herramienta(panel, ventana):
     panel.modo.setCurrentIndex(panel.modo.findData("hacer"))
-    panel.guion = [Respuesta(herramientas=[CAJA], uso={"entrada": 100, "salida": 20, "costo_usd": 0.001}),
+    panel.guion = [Respuesta(herramientas=[CAJA], uso={"entrada": 100, "salida": 20, "costo_usd": 0.001, "cache": 80}),
                    Respuesta(texto="Listo: caja de 40 x 30 x 20 mm.", uso={"entrada": 150, "salida": 10,
                                                                            "costo_usd": 0.002})]
     escribir(panel, "hace una caja")
@@ -123,7 +123,7 @@ def test_pedido_crea_una_caja_y_muestra_la_linea_de_herramienta(panel, ventana):
     assert [o.TIPO for o in ventana.doc.operaciones] == ["primitiva"]
     assert lineas_herramienta(panel) == ["✓ create_box → op1"]
     assert panel.b_enviar.text() == "Enviar" and panel.campo.toPlainText() == ""
-    assert "250 tokens de entrada" in panel.pie.text() and "0,0030 USD" in panel.pie.text()
+    assert "250 tokens de entrada (80 de caché" in panel.pie.text() and "0,0030 USD" in panel.pie.text()   # IA-11
     assert ventana.windowTitle().startswith("*") or ventana.doc.modificado
 
 

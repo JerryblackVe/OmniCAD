@@ -150,7 +150,7 @@ def test_opencode_traduce_texto_herramientas_imagen_y_uso(lanzar):
     assert herr[0]["respuesta"]["result"]["feature"]["id"] == "op1"
     assert [d for t, d in eventos if t == "texto"] == ["Caja de 10 × 10 × 10 mm creada."]
     assert [d.png[:4] for t, d in eventos if t == "imagen"] == [b"\x89PNG"]
-    assert r == {"motivo": "fin", "uso": {"entrada": 183 + 89344 + 657 + 89472, "salida": 50, "costo_usd": None}}
+    assert r == {"motivo": "fin", "uso": {"entrada": 183 + 89344 + 657 + 89472, "salida": 50, "cache": 89344 + 89472, "costo_usd": None}}
     assert a.sesion == "ses_A1"
 
 
@@ -160,7 +160,7 @@ def test_claude_traduce_eventos_sesion_imagen_y_uso_sin_costo(lanzar):
     assert [t for t, _ in eventos] == ["texto", "herramienta", "imagen", "texto", "uso"]
     h = eventos[1][1]
     assert h["nombre"] == "create_box" and h["respuesta"]["ok"] and h["args"] == {"length": 10}
-    assert eventos[-1][1] == {"entrada": 1110, "salida": 50, "costo_usd": None}   # suscripción: sin USD
+    assert eventos[-1][1] == {"entrada": 1110, "salida": 50, "costo_usd": None, "cache": 1000}   # suscripción: sin USD
     assert r["motivo"] == "fin" and a.sesion == "uuid-1"
 
 
@@ -169,7 +169,7 @@ def test_codex_traduce_eventos_del_esquema_documentado(lanzar):
     r, eventos = correr(a, lanzar, ProcesoFalso(CODEX))
     assert [t for t, _ in eventos] == ["herramienta", "texto", "uso"]
     assert eventos[0][1]["nombre"] == "create_box" and eventos[0][1]["respuesta"]["ok"]
-    assert r["uso"] == {"entrada": 2000, "salida": 40, "costo_usd": None} and a.sesion == "0199a213-81c0"
+    assert r["uso"] == {"entrada": 2000, "salida": 40, "cache": 1500, "costo_usd": None} and a.sesion == "0199a213-81c0"
 
 
 def test_call_tool_se_muestra_con_el_nombre_real(lanzar):

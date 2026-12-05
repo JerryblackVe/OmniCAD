@@ -837,7 +837,8 @@ class PanelAsistente(QDockWidget):
             self.pie.clear()
             return
         costo = "costo no informado" if u["costo_usd"] is None else _usd(u["costo_usd"])
-        self.pie.setText(f"Último pedido: {u['entrada']} tokens de entrada · {u['salida']} de salida · {costo}")
+        cache = f" ({u['cache']} de caché, ~10 % del costo)" if u.get("cache") else ""      # IA-11
+        self.pie.setText(f"Último pedido: {u['entrada']} tokens de entrada{cache} · {u['salida']} de salida · {costo}")
 
     # ------------------------------------------------------------ eventos del hilo de trabajo (llegan en cola)
     @Slot(str, object)
@@ -872,7 +873,7 @@ class PanelAsistente(QDockWidget):
             self._agregar_texto(f"⚠ {datos}", "aviso")
         elif tipo == "uso":
             u = self._uso
-            for k in ("entrada", "salida"):
+            for k in ("entrada", "salida", "cache"):
                 u[k] += datos.get(k) or 0
             if datos.get("costo_usd") is not None:
                 u["costo_usd"] = (u["costo_usd"] or 0) + datos["costo_usd"]
@@ -1147,7 +1148,7 @@ class PanelAsistente(QDockWidget):
         ejecutar = self._ejecutor.ejecutar
         if not prefs["asistente/imagenes"]:
             ejecutar = lambda nombre, args: bucle.sin_imagenes(self._ejecutor.ejecutar(nombre, args))  # noqa: E731
-        self._uso = {"entrada": 0, "salida": 0, "costo_usd": None}
+        self._uso = {"entrada": 0, "salida": 0, "cache": 0, "costo_usd": None}
         self._mostrar_uso()
         self._apagar_deshacer()
         self._marca = marca.tomar(self.ventana.doc)

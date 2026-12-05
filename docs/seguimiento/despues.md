@@ -295,12 +295,11 @@ Abierto 1.
 
 ## Faltantes › Asistente IA (chat dentro de la app)
 
-Parcial 2.
+Parcial 1.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| IA-2 | Proveedores API: Anthropic y OpenAI compatibles | Parcial | Media | Agregar SSE, probar Ollama y devolver pensamiento de Claude; prueba paga con OK. | tests/test_asistente_proveedores.py; omnicad/asistente/proveedores/anthropic.py | 2026-10-25 |
-| IA-11 | Herramientas eficientes desde el chat del asistente | Parcial | Alta | Medir tokens por paso con el uso de API, solo con OK de Gerardo. | omnicad/asistente/herramientas.py; tests/test_asistente_alcance.py | 2026-10-25 |
+| IA-2 | Proveedores API: Anthropic y OpenAI compatibles | Parcial | Media | Agregar SSE, probar Ollama y devolver pensamiento de Claude; medir tokens por paso con la API (los CLI ya se midieron, IA-11); prueba paga con OK. | tests/test_asistente_proveedores.py; omnicad/asistente/proveedores/anthropic.py | 2026-10-25 |
 
 ## Faltantes › SolidCraft
 
@@ -637,9 +636,6 @@ Abierto 3.
 
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Proveedores por API: Anthropic Messages y OpenAI compatible (OpenAI, OpenRouter, Ollama) **Queda:** Queda: streaming SSE (hoy la respuesta llega completa); prueba real con Ollama (no está instalado en esta PC); devolver los bloques de pensamiento de Claude entre vueltas; prueba paga solo con OK de Gerardo. **Evidencia:** omnicad/asistente/proveedores/anthropic.py; omnicad/asistente/proveedores/openai_compat.py; tests/test_asistente_proveedores.py
 
-### IA-11 · Herramientas eficientes desde el chat del asistente
-
-- **Historia (movida de la fila, 2026-11-13):** **Qué:** Todas las herramientas desde el chat del asistente, de forma eficiente (índice en el prompt, buscar_herramientas por consulta, find_tools/call_tool en el MCP de los CLI, caché del prompt) **Queda:** Queda: medir los tokens por paso con el uso que reporta la API (Anthropic u OpenAI: gasta, solo con OK de Gerardo); Codex informa 56,8 mil de entrada en un pedido de una vuelta, que suma su propio prompt de sistema (lo nuestro mide 19,2 mil). **Evidencia:** omnicad/asistente/herramientas.py; omnicad/servidor_mcp/servidor.py; tests/test_asistente_alcance.py; prueba real con Codex del 2026-10-25
 
 ### SC7 · Análisis del estudio de movimiento: gráficos, rastro, choques
 

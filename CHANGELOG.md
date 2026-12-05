@@ -11,6 +11,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Cambiado
 - **Voronoi orgánico:** más rápido, con celdas de tamaños distintos y pared mínima garantizada para imprimir.
 - **Voronoi 3D:** sale en una sola pieza, y Unir y Cortar con otros cuerpos andan.
+- **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
 - **Asistente IA:** con OpenCode y Claude Code el segundo mensaje de un chat ya no falla con «Location not found».

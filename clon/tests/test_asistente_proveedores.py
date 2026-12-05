@@ -108,14 +108,14 @@ def test_anthropic_traduce_la_respuesta_y_el_costo(red):
     respuesta = anthropic.ProveedorAnthropic(clave=CLAVE).responder("", CHAT[:1], HERRAMIENTAS)
     assert respuesta.texto == "Creo la caja."
     assert [(p.id, p.nombre, p.args) for p in respuesta.herramientas] == [("toolu_1", "create_box", {"length": 40})]
-    assert respuesta.uso == {"entrada": 1000, "salida": 500, "costo_usd": pytest.approx(0.014)}
+    assert respuesta.uso == {"entrada": 1000, "salida": 500, "costo_usd": pytest.approx(0.014), "cache": 0}
     assert anthropic.costo_usd("modelo-desconocido", 1000, 500) is None
     # con caché: la leída cuesta 0,1× y la escrita 1,25× la entrada; «entrada» suma las tres
     red.respuestas = [{"content": [{"type": "text", "text": "ok"}], "usage": {
         "input_tokens": 100, "output_tokens": 500, "cache_creation_input_tokens": 1000,
         "cache_read_input_tokens": 10000}}]
     respuesta = anthropic.ProveedorAnthropic(clave=CLAVE).responder("", CHAT[:1], HERRAMIENTAS)
-    assert respuesta.uso == {"entrada": 11100, "salida": 500,
+    assert respuesta.uso == {"entrada": 11100, "salida": 500, "cache": 10000,
                              "costo_usd": pytest.approx((100 + 1250 + 1000) * 4 / 1e6 + 500 * 20 / 1e6)}
 
 
@@ -176,7 +176,7 @@ def test_openai_traduce_respuesta_uso_y_costo_de_openrouter(red, monkeypatch):
     assert respuesta.texto == ""
     assert [(p.id, p.nombre, p.args) for p in respuesta.herramientas] == [
         ("c1", "create_box", {"length": 40}), ("llamada_1", "create_box", {"_argumentos_invalidos": "{roto"})]
-    assert respuesta.uso == {"entrada": 120, "salida": 30, "costo_usd": 0.0021}
+    assert respuesta.uso == {"entrada": 120, "salida": 30, "costo_usd": 0.0021, "cache": 0}
 
 
 def test_openai_respuesta_sin_mensaje(red):

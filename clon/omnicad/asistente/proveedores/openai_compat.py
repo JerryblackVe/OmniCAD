@@ -90,4 +90,5 @@ class ProveedorOpenAI(Proveedor):
         uso = datos.get("usage") or {}
         return Respuesta(texto=mensaje.get("content") or "", herramientas=pedidos,
                          uso={"entrada": uso.get("prompt_tokens") or 0, "salida": uso.get("completion_tokens") or 0,
-                              "costo_usd": uso.get("cost")})
+                              "costo_usd": uso.get("cost"),
+                              "cache": (uso.get("prompt_tokens_details") or {}).get("cached_tokens") or 0})

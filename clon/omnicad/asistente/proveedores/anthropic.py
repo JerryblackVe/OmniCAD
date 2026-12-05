@@ -90,5 +90,5 @@ class ProveedorAnthropic(Proveedor):
             herramientas=[PedidoHerramienta(b["id"], b["name"], b.get("input") or {})
                           for b in contenido if b.get("type") == "tool_use"],
             uso={"entrada": entrada + escrita + leida, "salida": salida,
-                 "costo_usd": costo_usd(self.modelo, entrada, salida, escrita, leida)},
+                 "costo_usd": costo_usd(self.modelo, entrada, salida, escrita, leida), "cache": leida},
         )

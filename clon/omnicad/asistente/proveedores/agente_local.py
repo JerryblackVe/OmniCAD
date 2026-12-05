@@ -358,7 +358,8 @@ class AgenteLocal:
                 u = evento.get("usage") or {}
                 emitir("uso", {"entrada": sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens",
                                                                          "cache_read_input_tokens")),
-                               "salida": u.get("output_tokens") or 0, "costo_usd": None})
+                               "salida": u.get("output_tokens") or 0, "costo_usd": None,
+                               "cache": u.get("cache_read_input_tokens") or 0})
                 if evento.get("is_error") or evento.get("subtype") != "success":
                     error(f"Claude Code terminó con error: {evento.get('result') or evento.get('subtype')}")
         elif self.tipo == "opencode":
@@ -378,7 +379,8 @@ class AgenteLocal:
                 t = parte.get("tokens") or {}
                 cache = t.get("cache") or {}
                 emitir("uso", {"entrada": (t.get("input") or 0) + (cache.get("read") or 0) + (cache.get("write") or 0),
-                               "salida": (t.get("output") or 0) + (t.get("reasoning") or 0), "costo_usd": None})
+                               "salida": (t.get("output") or 0) + (t.get("reasoning") or 0), "costo_usd": None,
+                               "cache": cache.get("read") or 0})
             elif tipo == "error":
                 e = evento.get("error") or {}
                 error("OpenCode: " + str((e.get("data") or {}).get("message") or e.get("message") or e.get("name")
@@ -397,7 +399,7 @@ class AgenteLocal:
             elif tipo == "turn.completed":
                 u = evento.get("usage") or {}
                 emitir("uso", {"entrada": u.get("input_tokens") or 0, "salida": u.get("output_tokens") or 0,
-                               "costo_usd": None})
+                               "costo_usd": None, "cache": u.get("cached_input_tokens") or 0})
             elif tipo in ("turn.failed", "error"):
                 error("Codex: " + str((evento.get("error") or {}).get("message") or evento.get("message") or evento))
 
@@ -409,7 +411,8 @@ class AgenteLocal:
         `cancelado()` se consulta cada 0,1 s: si da True, se mata el árbol de procesos y el motivo es «cancelado».
         Los archivos temporales (config MCP y prompt de sistema) se borran al terminar, pase lo que pase.
         """
-        resultado = {"motivo": "fin", "uso": {"entrada": 0, "salida": 0, "costo_usd": None}}
+        # «cache»: la parte de la entrada que el modelo relee de su caché (cuesta ~10 %; IA-11)
+        resultado = {"motivo": "fin", "uso": {"entrada": 0, "salida": 0, "cache": 0, "costo_usd": None}}
         estado = {"pendientes": {}, "error": "", "errores": set(), "ayuda_cupo": False}
 
         def emitir(tipo, datos):
@@ -418,8 +421,8 @@ class AgenteLocal:
                     return
                 estado["errores"].add(datos)
             if tipo == "uso":
-                for k in ("entrada", "salida"):
-                    resultado["uso"][k] += datos[k]
+                for k in ("entrada", "salida", "cache"):
+                    resultado["uso"][k] += datos.get(k) or 0
             if al_evento is not None:
                 al_evento(tipo, datos)
             if tipo == "error" and SIN_CUPO.search(datos) and not estado["ayuda_cupo"]:
