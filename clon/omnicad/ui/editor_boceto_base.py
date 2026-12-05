@@ -541,6 +541,11 @@ class LienzoBaseMixin:
             self.resolver()
             self.mensaje.emit("Eso entra en conflicto con las restricciones que ya había (sobre-restringe): se deshizo.")
             return False
+        if (self._enganche and set(self.b.curvas) - antes and len(self.historial) > 1
+                and self.historial[-2] is self._enganche[1] and self._enganche[2] & {c[0] for c in self.clics}):
+            # B-1056: la figura y los puntos que se proyectaron para dibujarla son un solo paso de Deshacer
+            del self.historial[next((i for i, f in enumerate(self.historial) if f is self._enganche[0]), -2) + 1:]
+            self._enganche = None
         self.pila_rehacer.clear()
         self.perfiles_sel = []                     # los índices de perfil dejan de valer al cambiar el boceto
         if foto_uso is not None:
@@ -914,13 +919,21 @@ class LienzoBaseMixin:
 
     def proyectar_punto_modelo(self, inf):
         """Proyecta al boceto el punto del modelo de `inf` (`_punto_del_modelo`), ligado si «Vínculo de proyección»
-        está prendido, en un paso de deshacer. Devuelve el id del punto o None."""
+        está prendido, en un paso de deshacer (`aplicar_cambio` lo junta con la figura que lo usa). Devuelve el id del
+        punto o None."""
+        ya = next((i for i, p in self.b.puntos.items() if math.dist((p.x, p.y), inf.xy) < 1e-6), None)
+        if ya is not None:
+            return ya                          # ya hay un punto justo ahí (vista inclinada): no se duplica
         origen = {"modo": "project", "refs": [inf.ref_modelo]} if self.opciones["vinculo_proyeccion"] else None
         ids = []
         if not self.aplicar_cambio(lambda: ids.extend(self.b.agregar_proyeccion([], [inf.xy], False, origen)),
-                                   anclar=False):
+                                   anclar=False) or not ids:
             return None
-        return ids[0] if ids else None
+        previa = self._enganche
+        seguida = previa is not None and len(self.historial) > 1 and self.historial[-2] is previa[1]
+        self._enganche = (previa[0] if seguida else self.historial[-1], self.historial[-1],
+                          (previa[2] if seguida else set()) | {ids[0]})
+        return ids[0]
 
     def _ajustar(self, pos, excluir=None, base=None):
         """Punto existente y origen primero; después ajustes a objetos, alineaciones, H/V y rejilla."""

@@ -678,8 +678,8 @@ class LienzoCrearMixin:
         h, c = self.herramienta, list(self.clics)
         if cerrar and c and len(c) > 1 and math.dist(c[-1][1], c[0][1]) < 1e-9:
             c.pop()
-        self.clics = []
         if len(c) < 2:
+            self.clics = []
             return None
         puntos = [pid if pid is not None else xy for pid, xy in c]
         modo = "ajuste" if h == "spline_ajuste" else "control"
@@ -689,6 +689,7 @@ class LienzoCrearMixin:
         def crear():
             nuevo["id"] = self.b.agregar_spline(puntos, modo, grado, cerrar, construccion=self.construccion)
         self.aplicar_cambio(crear)
+        self.clics = []                   # B-1056: se vacían después, para juntar sus puntos proyectados en un Deshacer
         return nuevo.get("id")
 
     def _seleccion_util(self):

@@ -347,6 +347,7 @@ class Lienzo(_LienzoBaseMixin,
         self._t_diagnostico.timeout.connect(self._sondear_conflictos)
         self.previa_auto = []
         self.entrada = None
+        self._enganche = None   # B-1056: (foto antes del 1.er punto proyectado, foto del último, ids proyectados)
         self._proy_fusion = 0                      # B-256: aristas proyectadas por la Curva de fusión en curso
         self._asas = None                          # asas de arrastre de la herramienta (ui/asas_boceto.py)
         self.patron = ControlPatron(self)          # Patrón rectangular y circular: estado, vista previa y panel

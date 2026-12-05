@@ -9,7 +9,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
-from PySide6.QtCore import QPointF  # noqa: E402
+from PySide6.QtCore import QPointF, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from omnicad.nucleo import geometria as geo  # noqa: E402
@@ -86,6 +87,33 @@ def test_video_boceto2d_dos_clics_de_linea_proyectan_los_centros(video):
     assert m.boceto.puntos[linea.p2].proyectado
     (registro,) = [r for r in m.boceto.proyecciones if linea.p2 in r["ids"]]
     assert registro["refs"][0]["tipo"] == "punto_boceto"                         # ligado: sigue al círculo
+    lz.deshacer()                                    # la línea y su punto proyectado son UN paso de Deshacer
+    assert not m.boceto.curvas and not m.boceto.proyecciones
+
+
+@pytest.mark.parametrize("herramienta", ["sk_spline_ajuste", "sk_spline_control"])
+def test_la_spline_y_su_punto_proyectado_se_deshacen_en_un_paso(video, herramienta):
+    m, _pa = video
+    m.acciones[herramienta].trigger()
+    lz = m.lienzo
+    m.v.visor.azimut, m.v.visor.elevacion = 84.0, 12.0
+    QApplication.processEvents()
+    q = m.v.visor.proyectar(C2) + QPointF(2, 2)
+    for d in (QPointF(0, 0), QPointF(90, 60), QPointF(30, 120), QPointF(-60, 90)):
+        _mover(lz, q + d)
+        _clic(lz, q + d)
+    QTest.keyClick(lz, Qt.Key_Return)
+    assert m.boceto.curvas and m.boceto.proyecciones
+    lz.deshacer()
+    assert not m.boceto.curvas and not m.boceto.proyecciones
+
+
+def test_proyectar_sobre_un_punto_que_ya_esta_no_lo_duplica(video):
+    m, _pa = video
+    pid = m.boceto.agregar_punto(0, 100)
+    antes = len(m.boceto.puntos)
+    assert m.lienzo.proyectar_punto_modelo(SimpleNamespace(xy=(0.0, 100.0), ref_modelo=None)) == pid
+    assert len(m.boceto.puntos) == antes
 
 
 @pytest.mark.parametrize("en_3d", [False, True])
