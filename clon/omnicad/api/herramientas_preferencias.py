@@ -75,7 +75,6 @@ _OPCIONES = {
     "vista/efecto_aa": (True, [False, True]),
     "timeline/color_componente": (False, [False, True]),
     "impresion/holgura_mm": (0.2, []),      # P-156: mm por lado, de 0 a 1 (la usa print_clearance="general")
-    "impresion/pared_min_mm": (0.8, []),    # P-262b: mm, de 0 a 1 (la usa create_organic_voronoi)
     # P-149: color, tamaño y opacidad de asas y superposiciones (la tabla y los valores de fábrica viven en ui/estilo_asas.py)
     **{k: (v, _opciones_asas(k)) for k, v in estilo_asas.DEFECTOS.items()},
 }
@@ -220,8 +219,3 @@ def set_preference(sesion, key: str, value: str | int | float | bool):
 def holgura_general():
     """P-156: la holgura de impresión 3D de Preferencias, en mm por lado (`print_clearance="general"`)."""
     return _valor(_ajustes(), "impresion/holgura_mm")
-
-
-def pared_minima():
-    """P-262b: la pared más fina imprimible de Preferencias, en mm (`min_thickness` de create_organic_voronoi)."""
-    return _valor(_ajustes(), "impresion/pared_min_mm")
