@@ -250,13 +250,23 @@ class _Sistema:
                 if self.b.tipo_de(l) == "linea" and isinstance(self.b.curvas.get(c), Circulo):
                     tangentes.setdefault(l, {})[c] = r.id
         for r in self._restricciones:
-            comunes = set.intersection(*(set(tangentes.get(l, ())) for l in r.entidades)) if r.tipo == "poligono" else ()
+            # B-998: con una tangencia borrada, las que quedan (3 o más) siguen fijando el círculo si está en el centro
+            comunes = [c for c in {c for l in r.entidades for c in tangentes.get(l, ())}
+                       if sum(c in tangentes.get(l, ()) for l in r.entidades) >= min(3, len(r.entidades))
+                       and self._en_el_centro(c, r.entidades)] if r.tipo == "poligono" else ()
             if comunes:
                 c = self._circulo_poligono[r.id] = min(comunes)
                 lados = set(r.entidades)
-                sobran |= {tangentes[l][c] for l in r.entidades}
+                sobran |= {tangentes[l][c] for l in r.entidades if c in tangentes.get(l, ())}
                 sobran |= {q.id for q in self._restricciones if q.tipo == "igual" and set(q.entidades) <= lados}
         return sobran
+
+    def _en_el_centro(self, circulo, lineas):
+        """B-998: el centro del círculo cae dentro de su radio del centroide del polígono (no es un círculo tangente a
+        tres lados desde afuera)."""
+        vs = [self.b.coords(v) for v in self.b.vertices_cadena(lineas)]
+        c = self.b.curvas[circulo]
+        return math.dist(self.b.coords(c.centro), (sum(v[0] for v in vs) / len(vs), sum(v[1] for v in vs) / len(vs))) < c.radio
 
     def _centros_inscritos(self):
         """B-1000: (incógnitas del centro del círculo de un polígono inscrito, sus vértices); el polígono tiene 3 vértices

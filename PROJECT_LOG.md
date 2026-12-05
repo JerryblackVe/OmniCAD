@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-998 cerrado.** Polígono circunscrito con alguna tangencia borrada: con 3 o más que quedan y el círculo en el centro, el solver lo toma como su círculo (como B-994); arrastrar un vértice ya no lo achica a un punto. `solver.py`. Test `test_b998_*` (con y sin Rust), falla sin el arreglo.
 - **2026-12-04 · B-676 cerrado.** «Unir sin resultado estanco» (galería 55756 y 25387) ya no pasa: lo arregló B-699 (1e339084, curvas sueltas dentro del perfil), hallado por bisect. Test test_b676 (tubo + oreja, 168 013 mm³ como Fusion) falla antes de B-699 y pasa en main.
 - **2026-12-04 · B-1048.** Asistente › OpenCode: «Agent not found: omnicad». `--standalone` solo si `run --help` lo trae (`test_opencode_con_servicio_de_fondo_usa_servidor_propio`). Chat real sin probar: NVIDIA 429/503.
 - **2026-12-04 · H-120 (Parcial).** Pieza `prueba_ui/voronoi_3d.py`: 47 de 48. Espesor enorme: aviso en previa y Aceptar (`test_espesor_enorme_avisa_en_la_previa_y_al_aceptar`). Unir y Cortar fallan con la red; la unión exacta de OCC (5 variantes) sale inválida, lenta o con segfault.
