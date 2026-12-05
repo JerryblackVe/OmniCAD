@@ -53,7 +53,15 @@ clon/.venv/Scripts/python.exe instalador/armar.py
 1. Subir el número en `clon/omnicad/__init__.py` (`VERSION`, lo leen la app y los instaladores) y en `clon/pyproject.toml`
    (`tests/test_recursos.py` falla si no coinciden; `pyproject` no puede leerlo de `omnicad` porque en Windows setuptools
    encuentra `OmniCAD.py`).
-2. En `CHANGELOG.md`, la sección «No publicada» pasa a `## [<versión>] — AAAA-MM-DD` y se deja una «No publicada» vacía
-   arriba. Las notas de la Release salen de esa sección (`scripts/notas_version.py`): no se escriben a mano.
+2. Que no falte nada: `git log --oneline v<anterior>..HEAD` contra la sección «No publicada» de `CHANGELOG.md`. Lo
+   que el usuario note y no esté se agrega con las reglas de AGENTS.md › «Novedades». Así se perdieron los plugins
+   en la 0.4.0.
+3. En `CHANGELOG.md`, «No publicada» pasa a `## [<versión>] — AAAA-MM-DD`, y arriba queda una «No publicada» vacía.
    `tests/test_notas_version.py` falla si `VERSION` no tiene su sección.
-3. `git tag v<versión>` y `git push origin v<versión>`: GitHub Actions arma los dos instaladores y los sube a la página de Releases con esas notas.
+4. README y `README.en.md`, «Novedades de la <versión>»: una línea con los temas grandes y el enlace al CHANGELOG.
+   La lista no se copia.
+5. Ver cómo queda la nota: `python scripts/notas_version.py <versión>`.
+6. Con el «sí» de Gerardo: `git tag v<versión>` y `git push origin v<versión>`. GitHub Actions arma los dos
+   instaladores y publica la Release con esa nota. Si la sección falta, la CI no publica.
+7. Si después falta algo en la nota, no se edita en GitHub. Se corrige el CHANGELOG, se commitea y se reemplaza la nota:
+   `python scripts/notas_version.py <versión> > notas.md` y `gh release edit v<versión> --notes-file notas.md`.

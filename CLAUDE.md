@@ -106,7 +106,7 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 ## Regla: commit automático del coordinador (Gerardo, 2026-11-05)
 - **El coordinador hace commit solo, sin preguntar, cada vez que una tarea o tanda queda verificada**: tests verdes
   (los rojos que ya fallaban, con su fila), `ruff check .` limpio y `tests_afectados.py --correr` verde (la suite y la humo corren de noche), más seguimiento,
-  `PROJECT_LOG.md` y lista nocturna al día. Un commit por tarea o tanda.
+  `PROJECT_LOG.md`, lista nocturna y `CHANGELOG.md` › «No publicada» (AGENTS.md › «Novedades») al día. Un commit por tarea o tanda.
 - `git add` explícito, archivo por archivo (nunca `privado/`, `analisis/`, `evidencias/`, `docs/fusion_docs/`,
   `PROJECT_CONTEXT.md` ni `.agents/`). Mensaje con qué se hizo y los IDs.
 - **El `push` sigue siendo solo con el pedido de Gerardo.** Las sesiones de ejecución no commitean.

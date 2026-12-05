@@ -169,8 +169,15 @@ modo en vivo y la lista de herramientas). Plan y estado: [docs/plan_mcp_cli.md](
 - Los `docs/brechas_*.md` y `docs/plan_*.md` son especificación: no llevan estados que contradigan el seguimiento.
 - Documento nuevo, movido o borrado: se actualiza `docs/README.md` (índice) en el mismo commit.
 
-**Novedades:** todo cambio que el usuario note suma una línea en `CHANGELOG.md` › «No publicada», en el mismo
-commit. El CHANGELOG es la única fuente: la Release de GitHub copia su sección y el README solo enlaza.
+**Novedades (`CHANGELOG.md`, única fuente; Gerardo, 2026-12-05):** la Release de GitHub copia la sección de su
+versión (`scripts/notas_version.py`) y el README solo enlaza. Nada de eso se escribe a mano por separado.
+- **Qué entra:** lo que el usuario note: función nueva, cambio que se ve, bug que se veía y ya no, velocidad medida.
+  No entran tests, docs internas, seguimiento ni cambios por dentro.
+- **Cuándo:** en el mismo commit que el cambio, en «No publicada», bajo `### Agregado`, `### Cambiado` o
+  `### Corregido`. Si el tema ya tiene línea, se amplía esa línea en vez de sumar otra.
+- **Cómo:** una línea `- **Tema:** qué puede hacer ahora el usuario.` En sus palabras, sin IDs, sin nombres de
+  funciones ni de archivos. Cifras solo medidas, antes → después, con «(Windows)» si se midió ahí.
+- **Al publicar:** la lista de `instalador/README.md` › «Publicar una versión».
 
 **Hoja de ruta pública:** el README (sección «Hoja de ruta», y su par en `README.en.md`) resume por tema lo que
 falta para que cualquiera pueda tomar algo. Cuando un tema entero se termina o aparece uno nuevo en el
