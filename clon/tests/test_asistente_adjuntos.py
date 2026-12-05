@@ -199,6 +199,7 @@ class _Proceso:
 def lanzar(monkeypatch, tmp_path):
     """Popen parcheado: guarda argv, stdin y los archivos que había en la carpeta del pedido (en bytes)."""
     monkeypatch.setattr(agente_local.shutil, "which", lambda nombre: f"C:/bin/{nombre}.cmd")
+    monkeypatch.setattr(agente_local, "opencode_standalone", lambda ruta: False)   # sin preguntarle al CLI (B-1048)
     monkeypatch.setenv("OMNICAD_PUENTE_DIR", str(tmp_path))
     lanzados = []
 

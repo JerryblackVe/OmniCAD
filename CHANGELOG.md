@@ -24,6 +24,7 @@ Cambios destacados de cada versión publicada de OmniCAD, en español. Formato b
 - **Más ordenado:** planos de construcción chicos como Fusion, grilla que sigue la vista, fondo del visor a elección y 458 herramientas MCP/CLI.
 
 ### Corregido
+- **Asistente IA:** con OpenCode 2.3 o más nuevo ya no falla con «Agent not found: "omnicad"».
 - **Sólido:** Cara de desfase, Empalme hasta la punta, Unir y Roscas dan el mismo resultado en la previa y al Aceptar.
 - **Archivos .f3d de Fusion:** se abren con sus componentes y los bocetos ligados a su bloque, sin cuerpos sueltos.
 - **Arreglos:** menos congelamientos al cambiar el tema, Convertir malla sin triángulos rotos y menos errores al editar plugins.

@@ -11,6 +11,7 @@ import io
 import json
 import os
 import sys
+import subprocess
 import threading
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from omnicad.asistente import config  # noqa: E402
 from omnicad.asistente.herramientas import Herramientas  # noqa: E402
 from omnicad.asistente.proveedores import agente_local  # noqa: E402
 from omnicad.asistente.proveedores.agente_local import AgenteLocal  # noqa: E402
+_STANDALONE = agente_local.opencode_standalone     # la real: el fixture `lanzar` la tapa
 from omnicad.asistente.proveedores.base import ErrorProveedor  # noqa: E402
 # importado acá: importarlo por primera vez desde el hilo del pedido se colgó (2026-10-25, causa sin investigar)
 from omnicad.servidor_mcp.puente_cliente import ClientePuente  # noqa: E402
@@ -107,6 +109,7 @@ class ProcesoFalso:
 def lanzar(monkeypatch, tmp_path):
     """Parchea which (CLI «instalado») y Popen; devuelve la lista de lanzamientos: (argv, kwargs, proceso)."""
     monkeypatch.setattr(agente_local.shutil, "which", lambda nombre: f"C:/bin/{nombre}.cmd")
+    monkeypatch.setattr(agente_local, "opencode_standalone", lambda ruta: False)   # sin preguntarle al CLI (B-1048)
     puente = tmp_path / "puente"
     puente.mkdir()
     (puente / "puente.json").write_text(json.dumps({"port": 27191, "token": TOKEN}), encoding="utf-8")
@@ -296,6 +299,24 @@ def test_opencode_config_en_linea_con_la_lista_del_modo(lanzar):
     assert cfg["mcp"]["omnicad"]["environment"] == {"OMNICAD_PUENTE_DIR": os.environ["OMNICAD_PUENTE_DIR"]}
     correr(a, lanzar, ProcesoFalso(OPENCODE), modo="guiar")
     assert lanzar[-1]["argv"][lanzar[-1]["argv"].index("-s") + 1] == "ses_A1"
+
+
+def test_opencode_con_servicio_de_fondo_usa_servidor_propio(lanzar, monkeypatch):
+    """B-1048: OpenCode ≥ 2.3 conecta `run` al servicio de fondo, que ignora la config en línea («Agent not found:
+    omnicad»). Si la versión acepta --standalone, va; si no (versiones viejas), no se pasa."""
+    ayudas = {"nueva": b"  --standalone  Run with a private server instead of the background service",
+              "vieja": b"  --agent string  Agent to use"}
+    monkeypatch.setattr(agente_local, "opencode_standalone", _STANDALONE)
+    for version, esperado in (("nueva", True), ("vieja", False)):
+        agente_local.opencode_standalone.cache_clear()
+        monkeypatch.setattr(agente_local, "correr_corto",
+                            lambda argv, espera, version=version: subprocess.CompletedProcess(argv, 0, ayudas[version], b""))
+        correr(AgenteLocal("opencode", modelo="nvidia/kimi-k3.1"), lanzar, ProcesoFalso(OPENCODE))
+        assert ("--standalone" in lanzar[-1]["argv"]) is esperado
+    agente_local.opencode_standalone.cache_clear()
+    monkeypatch.setattr(agente_local, "correr_corto", lambda *a: (_ for _ in ()).throw(OSError("no está")))
+    assert agente_local.opencode_standalone("C:/bin/opencode.cmd") is False
+    agente_local.opencode_standalone.cache_clear()
 
 
 def test_codex_argumentos_coinciden_con_su_help(lanzar):

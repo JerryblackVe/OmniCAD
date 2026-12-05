@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · B-1048.** Asistente › OpenCode: «Agent not found: omnicad». `--standalone` solo si `run --help` lo trae (`test_opencode_con_servicio_de_fondo_usa_servidor_propio`). Chat real sin probar: NVIDIA 429/503.
 - **2026-12-04 · H-120 (Parcial).** Pieza `prueba_ui/voronoi_3d.py`: 47 de 48. Espesor enorme: aviso en previa y Aceptar (`test_espesor_enorme_avisa_en_la_previa_y_al_aceptar`). Unir y Cortar fallan con la red; la unión exacta de OCC (5 variantes) sale inválida, lenta o con segfault.
 - **2026-12-04 · B-972b integrado (Parcial).** Windows, «paleta lucia» Unir: Aceptar 15,5–15,8 → 14,7 s. 644 tests de Unir/booleanas y seguimiento con -W error, ruff limpio.
 - **2026-12-04 · B-972b (Parcial).** Unir automático en «paleta lucia» sobre P-259: sin chequeo de invertidos en pegado y pasada, sin `_toca` de lo que un plano separa, sin `es_estanca` repetido. VPS Aceptar 6,4 → 5,2–5,6 s, 45777,0 mm³, 39 cuerpos. `test_b972_unir_enterrada_rapida.py`.

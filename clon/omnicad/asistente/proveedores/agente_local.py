@@ -150,6 +150,18 @@ def correr_corto(argv, espera):
 
 
 @functools.cache
+def opencode_standalone(ruta):
+    """True si `opencode run` acepta `--standalone` (OpenCode ≥ 2.3, B-1048): sin esa opción `run` se conecta al
+    servicio de fondo (`opencode serve --service`), que no lee OPENCODE_CONFIG_CONTENT y no conoce el agente
+    «omnicad». Las versiones viejas no tienen la opción y la rechazan. Se pregunta una vez por ruta."""
+    try:
+        r = correr_corto([ruta, "run", "--help"], 60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return b"--standalone" in r.stdout + r.stderr
+
+
+@functools.cache
 def codex_de_la_store():
     """Codex de la app de la Microsoft Store: queda fuera del PATH, en la carpeta del paquete (su versión cambia con
     cada actualización, así que se pregunta a Windows). Una sola vez por sesión: PowerShell tarda ~1 s."""
@@ -272,6 +284,7 @@ class AgenteLocal:
                                             # solo las de OmniCAD en el contexto: los MCP del usuario no gastan tokens
                                             "tools": {"*": False, "omnicad_*": True}}}}
             argv = [self.ruta, "run", "--format", "json", "--agent", "omnicad", "--title", "OmniCAD"]
+            argv += ["--standalone"] if opencode_standalone(self.ruta) else []    # B-1048: la config en línea
             argv += ["-m", self.modelo] if self.modelo else []
             argv += ["--variant", self.variante] if self.variante else []
             argv += ["-s", self.sesion] if self.sesion else []
