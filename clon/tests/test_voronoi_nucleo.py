@@ -11,7 +11,7 @@ from OCP.gp import gp_Pnt
 
 from omnicad.ejemplo import crear_documento_ejemplo
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo.voronoi import aristas_voronoi, caja, estructura, generar_puntos
+from omnicad.nucleo.voronoi import aristas_voronoi, caja, datos_previa, estructura, generar_puntos
 
 
 def volumen(cuerpo):
@@ -256,12 +256,13 @@ def test_estructura_con_ciento_cincuenta_puntos():
     assert 0 < volumen(resultado) < volumen(cuerpo)
 
 
-def test_espesor_enorme_no_duplica_el_cuerpo():
+def test_espesor_enorme_avisa_en_la_previa_y_al_aceptar():
+    # H-120: antes devolvía el cuerpo igual y Aceptar creaba un paso que no hacía nada.
     cuerpo = BRepPrimAPI_MakeBox(10., 10., 10.).Shape()
-    resultado = estructura(cuerpo, generar_puntos(cuerpo, 5, 42, .65), 1e6)
-    assert BRepCheck_Analyzer(resultado).IsValid()
-    assert len(geo.solidos(resultado)) == 1
-    assert volumen(resultado) == pytest.approx(1000.)
+    puntos = generar_puntos(cuerpo, 5, 42, .65)
+    for funcion in (estructura, datos_previa):
+        with pytest.raises(geo.ErrorGeometria, match="llenan todo el cuerpo"):
+            funcion(cuerpo, puntos, 1e6)
 
 
 def test_el_volumen_de_las_barras_no_supera_al_original():

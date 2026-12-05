@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-04 · H-120 (Parcial).** Pieza `prueba_ui/voronoi_3d.py`: 47 de 48. Espesor enorme: aviso en previa y Aceptar (`test_espesor_enorme_avisa_en_la_previa_y_al_aceptar`). Unir y Cortar fallan con la red; la unión exacta de OCC (5 variantes) sale inválida, lenta o con segfault.
 - **2026-12-04 · B-972b integrado (Parcial).** Windows, «paleta lucia» Unir: Aceptar 15,5–15,8 → 14,7 s. 644 tests de Unir/booleanas y seguimiento con -W error, ruff limpio.
 - **2026-12-05 · B-972b (Parcial).** Unir automático en «paleta lucia» sobre P-259: sin chequeo de invertidos en pegado y pasada, sin `_toca` de lo que un plano separa, sin `es_estanca` repetido. VPS Aceptar 6,4 → 5,2–5,6 s, 45777,0 mm³, 39 cuerpos. `test_b972_unir_enterrada_rapida.py`.
 - **2026-12-04 · P-262 integrado (Parcial).** Windows: cubo de 40, previa 7 s, Aceptar 6 s; oscuro y claro 150 %. Listas de dos tests al día (`test_api_solido`, `test_iconos_extra`). Nuevo B-1047 (caja azul en la previa).

@@ -391,6 +391,12 @@ def _validar_espesor(espesor):
         raise geo.ErrorGeometria("El espesor debe ser positivo.")
 
 
+def _validar_que_no_llena(nodos, minimo, maximo, radio_nodo):
+    """Una esfera que llega a la esquina más lejana de la caja deja el cuerpo igual: no hay red."""
+    if len(nodos) and np.any(np.linalg.norm(np.maximum(nodos - minimo, maximo - nodos), axis=1) <= radio_nodo):
+        raise geo.ErrorGeometria("Reducí el espesor: las barras llenan todo el cuerpo.")
+
+
 def datos_previa(cuerpo, puntos, espesor):
     """Ejes recortados y puntos, sin fabricar ni modificar el sólido."""
     _validar_espesor(espesor)
@@ -402,7 +408,8 @@ def datos_previa(cuerpo, puntos, espesor):
     aristas = np.concatenate((aristas, borde))
     if not len(aristas):
         raise geo.ErrorGeometria("No hay ejes dentro del sólido.")
-    candidatas, _ = _candidatos(segmentos, minimo, maximo, float(espesor) / 2 * 1.02 + 1e-7)
+    candidatas, nodos = _candidatos(segmentos, minimo, maximo, float(espesor) / 2 * 1.02 + 1e-7)
+    _validar_que_no_llena(nodos, minimo, maximo, float(espesor) / 2 * 1.02)
     return {"puntos": np.asarray(puntos, float), "aristas": aristas.reshape(-1, 3),
             "espesor": float(espesor),
             "admite_solido": len(candidatas) + len(borde) <= MAXIMO_BARRAS}
@@ -463,13 +470,7 @@ def estructura(cuerpo, puntos, espesor):
         raise geo.ErrorGeometria("Demasiadas barras; reducí los puntos.")
     if not len(segmentos) + len(tubos):
         raise geo.ErrorGeometria("No hay barras dentro del sólido.")
-    # Si una esfera cubre hasta la esquina más lejana de la caja, el resultado
-    # es todo el cuerpo. Evita devolver varias copias superpuestas.
-    distancias = np.linalg.norm(np.maximum(nodos - minimo, maximo - nodos), axis=1)
-    if np.any(distancias <= radio_nodo):
-        if not geo.es_valida(cuerpo):
-            raise geo.ErrorGeometria("La estructura no es válida.")
-        return cuerpo
+    _validar_que_no_llena(nodos, minimo, maximo, radio_nodo)
     # Acorta cada barra hasta el primer disco cubierto por la esfera del nodo.
     entra = radio * (1.02 ** 2 - 1) ** .5
     piezas = []
