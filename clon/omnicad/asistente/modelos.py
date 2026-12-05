@@ -102,8 +102,18 @@ def _codex(ruta):
         cfg = tomllib.loads((casa / "config.toml").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         cfg = {}
+    if modelos and cfg.get("model") not in modelos:     # B-1054: el de su config no está en su cuenta: no anda
+        cfg["model"] = next(iter(modelos))
     fabrica = " · ".join(str(cfg[k]) for k in ("model", "model_reasoning_effort") if cfg.get(k))
     return modelos, fabrica
+
+
+def codex_sin_elegir(ruta=""):
+    """Modelo que va a Codex cuando la persona no eligió: el de fábrica de la lista (B-1054). Si el de su config no
+    está entre los de su cuenta, Codex falla con «model is not supported»; "" si no se pudo saber."""
+    r = modelos_disponibles("codex", ruta)
+    modelo = r["fabrica"].split(" · ")[0]
+    return modelo if modelo in r["modelos"] else ""
 
 
 def _claude():

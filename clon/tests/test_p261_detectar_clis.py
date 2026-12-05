@@ -311,6 +311,9 @@ def test_preferencias_detecta_solo_y_deja_en_gris_lo_que_no_esta(app, tmp_path, 
     dlg._modelos_listos(dlg._pedido_modelos, largo)                   # ruta mal escrita: no dice «no respondió»
     assert dlg.estado_modelos.text() == "✗ No disponible: Codex no está en la ruta escrita"
     assert dlg.estado_modelos.toolTip() == largo["motivo"]
+    for motivo in ("El sistema no puede ejecutar el programa especificado.", "memory allocation of 196604 bytes failed"):
+        dlg._modelos_listos(dlg._pedido_modelos, {**largo, "motivo": motivo})      # B-1053: Windows sin memoria
+        assert dlg.estado_modelos.text() == "✗ No disponible: falta memoria, cerrá programas y tocá ↻"
     dlg.reject()
 
 

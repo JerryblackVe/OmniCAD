@@ -47,6 +47,9 @@ MCP = [sys.executable, "-m", "omnicad.servidor_mcp", "--modo", "vivo"]
 ESPERA_HERRAMIENTA = 300   # s: la persona puede tardar en apretar Aplicar en la tarjeta de plan
 NO_LOGUEADO = re.compile(r"log ?in|logged|authenticat|unauthori[sz]ed|\b401\b|api key|credential", re.I)
 SIN_CUPO = re.compile(r"capacity|rate.?limit|usage.?limit|quota|too many requests|\b429\b|overloaded", re.I)
+# Windows sin memoria: el CLI no arranca (CreateProcess) o node no puede reservar (B-1053, 5/12)
+SIN_MEMORIA = re.compile(r"memory allocation|out of memory|not enough memory|no puede ejecutar el programa|"
+                         r"memoria insuficiente|insufficient (system )?resources", re.I)
 # p. ej. Codex: «The 'x' model is not supported when using Codex with a ChatGPT account» (su config pide otro)
 MODELO_NO_VA = re.compile(r"model.{0,40}not supported|model_not_found|unknown model|model.{0,40}does not exist", re.I)
 if os.name == "nt":
@@ -427,6 +430,9 @@ class AgenteLocal:
                 estado["ayuda_cupo"] = True
                 emitir("aviso", "Ese modelo no anda con tu cuenta: elegí otro de la lista en Preferencias › "
                                 "Asistente IA › Modelo.")
+            elif tipo == "error" and SIN_MEMORIA.search(datos) and not estado["ayuda_cupo"]:      # B-1053
+                estado["ayuda_cupo"] = True
+                emitir("aviso", "A la PC le falta memoria: cerrá programas o sesiones que no uses y probá de nuevo.")
 
         # B-1051: OpenCode y Claude Code atan cada chat a su carpeta de trabajo; si cambia en cada pedido, el segundo
         # mensaje no encuentra el chat («Location not found»). La de trabajo es fija; los archivos del pedido, aparte.
@@ -453,7 +459,8 @@ class AgenteLocal:
                 self.proceso = proceso = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                            cwd=fija, env={**entorno_cli(self.ruta), **extra}, **LANZAR)
             except OSError as e:
-                raise ErrorProveedor(f"No se pudo lanzar {self.nombre} ({self.ruta}): {e}") from None
+                falta = " A la PC le falta memoria: cerrá programas y probá de nuevo." if SIN_MEMORIA.search(str(e)) else ""
+                raise ErrorProveedor(f"No se pudo lanzar {self.nombre} ({self.ruta}): {e}{falta}") from None
             errores = deque(maxlen=40)
             lector = threading.Thread(target=lambda: errores.extend(
                 l.decode("utf-8", "replace").rstrip() for l in proceso.stderr), daemon=True)

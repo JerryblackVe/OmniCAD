@@ -23,7 +23,7 @@ from .. import NOMBRE_APP
 from .. import registro_uso
 from ..asistente import config as config_asistente
 from ..asistente import modelos
-from ..asistente.proveedores.agente_local import AGENTES, AgenteLocal, codex_de_la_store, ejecutable
+from ..asistente.proveedores.agente_local import AGENTES, SIN_MEMORIA, AgenteLocal, codex_de_la_store, ejecutable
 from ..asistente.proveedores.base import ErrorProveedor
 from ..nucleo import motor
 from ..timeline.documento import TOPE_INSTRUCCIONES
@@ -1570,7 +1570,9 @@ class DialogoPreferencias(QDialog):
         motivo = "" if n else resultado["motivo"]
         texto = f"✗ {motivo}" if motivo else f"{n} modelos"
         if motivo and pedido[0] in config_asistente.AGENTES_LOCALES:    # 1 renglón; el detalle, al pasar el mouse
-            if len(motivo) > 43:
+            if SIN_MEMORIA.search(motivo):          # B-1053: Windows no pudo lanzar el CLI
+                motivo = "falta memoria, cerrá programas y tocá ↻"
+            elif len(motivo) > 43:
                 motivo = AGENTES[pedido[0]][0] + (" no está en la ruta escrita" if motivo.startswith("no se encuentra")
                                                   else " no respondió bien")
             texto = f"✗ No disponible: {motivo}"

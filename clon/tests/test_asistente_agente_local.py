@@ -225,6 +225,13 @@ def test_b1052_modelo_que_no_anda_con_la_cuenta_dice_que_hacer(lanzar):
     assert len(avisos) == 1 and "no anda con tu cuenta" in avisos[0] and r["motivo"] == "error"
 
 
+def test_b1053_sin_memoria_dice_que_hacer(lanzar):
+    salida = [CODEX[0], CODEX[1], {"type": "error", "message": "memory allocation of 196604 bytes failed"}]
+    r, eventos = correr(AgenteLocal("codex"), lanzar, ProcesoFalso(salida, returncode=1))
+    avisos = [d for t, d in eventos if t == "aviso"]
+    assert len(avisos) == 1 and "falta memoria" in avisos[0] and r["motivo"] == "error"
+
+
 def test_error_comun_sin_linea_de_cupo(lanzar):
     salida = [{"type": "error", "message": "stream disconnected"}]
     r, eventos = correr(AgenteLocal("codex"), lanzar, ProcesoFalso(salida, returncode=1))

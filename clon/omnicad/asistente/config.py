@@ -76,6 +76,9 @@ def crear_proveedor(config):
         raise ErrorProveedor(f"Proveedor desconocido: {nombre!r}. Opciones: {', '.join(PROVEEDORES)}.")
     modelo = modelo_de(config)
     if nombre in AGENTES_LOCALES:
+        if nombre == "codex" and not modelo:        # B-1054: el de su config puede no andar con su cuenta
+            from . import modelos
+            modelo = modelos.codex_sin_elegir(config.get("ruta_codex") or "")
         return agente_local.AgenteLocal(nombre, config.get(f"ruta_{nombre}") or "", modelo,
                            (config.get("variante") or "").strip())
     if nombre == "anthropic":

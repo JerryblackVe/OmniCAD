@@ -7,7 +7,13 @@ Servidor MCP de OmniCAD (stdio y HTTP local). Las herramientas salen solas de `o
 
 El paquete no se llama `omnicad/mcp` porque chocaría con el paquete `mcp` del SDK.
 """
-from .principal import main
-from .servidor import ServidorOmniCAD, crear_servidor
+import os
+
+# Antes de numpy: con un hilo por núcleo, OpenBLAS reserva ~700 MB por proceso (924 → 216 MB comprometidos), y cada
+# sesión de agente y cada pedido del Asistente abre un servidor. Sin memoria, Windows no lanza los CLI (B-1053).
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+from .principal import main  # noqa: E402
+from .servidor import ServidorOmniCAD, crear_servidor  # noqa: E402
 
 __all__ = ["main", "crear_servidor", "ServidorOmniCAD"]

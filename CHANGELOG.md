@@ -15,6 +15,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Corregido
 - **Asistente IA:** con OpenCode y Claude Code el segundo mensaje de un chat ya no falla con «Location not found».
 - **Asistente IA:** si el modelo elegido no anda con tu cuenta (Codex con ChatGPT), te dice que elijas otro de la lista.
+- **Asistente IA:** con Codex sin modelo elegido usa uno de tu cuenta, aunque su configuración pida uno que no tenés.
+- **Asistente IA:** si a la PC le falta memoria lo dice, en vez de «no respondió bien».
+- **Para agentes:** cada servidor MCP ocupa 216 MB en vez de 924 MB, así varios agentes abiertos no agotan la memoria.
 
 ## [0.4.0] — 2026-12-04
 

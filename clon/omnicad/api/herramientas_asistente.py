@@ -288,11 +288,10 @@ def assistant_ask(sesion, prompt: str, mode: Literal["explicar", "mostrar", "gui
 def _pedir_al_cli(sesion, cfg, prompt, mode, bloques):
     """assistant_ask sin ventana con un CLI: trabaja sobre una copia del diseño y el resultado vuelve como un paso."""
     from ..asistente.prompt import armar_sistema
-    from ..asistente.proveedores.agente_local import AgenteLocal
     from ..asistente.proveedores.base import ErrorProveedor
     from ..io_archivos import proyecto
 
-    tipo, doc = cfg["proveedor"], sesion.doc
+    doc = sesion.doc
     textos, usadas = [], []
 
     def al_evento(clase, datos):
@@ -310,8 +309,7 @@ def _pedir_al_cli(sesion, cfg, prompt, mode, bloques):
         doc.ruta, doc.modificado = ruta, modificado      # la copia no es «guardar el diseño»
         antes, limite = copia.read_bytes(), time.monotonic() + TOPE_CLI_S
         try:
-            agente = AgenteLocal(tipo, cfg[f"ruta_{tipo}"], cfg["modelo"],
-                                 cfg["variante"])
+            agente = config.crear_proveedor(cfg)     # B-1054: Codex sin modelo elegido usa uno de su cuenta
             agente.documento = str(copia)
             r = agente.correr(prompt, armar_sistema(sesion, mode, None, cfg["instrucciones"]), mode, al_evento,
                               cancelado=lambda: time.monotonic() > limite,

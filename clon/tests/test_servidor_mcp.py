@@ -367,3 +367,13 @@ def test_el_middleware_http_rechaza_sin_token_y_deja_pasar_con_el_correcto():
     assert malo["status"] == 401
     assert bueno["status"] == 200 and bueno["cuerpo"] == b"ok"
     assert dentro == ["/mcp"]                    # solo el pedido con el token correcto llegó al app
+
+
+def test_b1053_el_servidor_usa_un_hilo_de_openblas():
+    """Con un hilo por núcleo OpenBLAS reserva ~700 MB por servidor; con varios agentes abiertos, Windows se quedaba
+    sin memoria y no lanzaba los CLI del Asistente (medido el 5/12: 924 → 216 MB comprometidos)."""
+    entorno = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}
+    r = subprocess.run([sys.executable, "-c", "import omnicad.servidor_mcp, os, numpy;"
+                        "print(os.environ['OPENBLAS_NUM_THREADS'])"], capture_output=True, text=True, env=entorno,
+                       cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), timeout=120)
+    assert r.stdout.strip() == "1", r.stderr[-300:]

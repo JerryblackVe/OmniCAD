@@ -82,6 +82,16 @@ def test_codex_si_el_comando_falla_usa_la_cache(cli, tmp_path):
     assert modelos.modelos_disponibles("codex")["modelos"] == ["gpt-6.1-sol", "gpt-6-luna"]
 
 
+def test_b1054_codex_con_un_modelo_en_su_config_que_no_esta_en_su_cuenta(cli, tmp_path):
+    """Prueba real del 5/12: la config pedía gpt-6.1-sol, que una cuenta de ChatGPT no tiene, y cada pedido fallaba."""
+    cli.salidas = {"debug": json.dumps({"models": [m for m in json.loads(CODEX)["models"] if m["slug"] != "gpt-6.1-sol"]})}
+    r = modelos.modelos_disponibles("codex")
+    assert r["fabrica"] == "gpt-6-luna · medium" and modelos.codex_sin_elegir() == "gpt-6-luna"
+    modelos._memoria.clear()
+    cli.salidas = {"debug": CODEX}                     # el de su config está en su cuenta: va ese
+    assert modelos.codex_sin_elegir() == "gpt-6.1-sol"
+
+
 def test_claude_code_alias_y_nombres_sin_lanzar_nada(cli):
     r = modelos.modelos_disponibles("claude_code")
     assert r["modelos"][:3] == ["fable", "opus", "sonnet"] and "claude-opus-5-5" in r["modelos"]
