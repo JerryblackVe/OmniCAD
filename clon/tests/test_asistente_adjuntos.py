@@ -205,8 +205,9 @@ def lanzar(monkeypatch, tmp_path):
 
     def popen(argv, **kw):
         proceso = _Proceso()
-        lanzados.append({"argv": argv, "cwd": kw["cwd"], "proceso": proceso, "archivos": {
-            n: Path(kw["cwd"], n).read_bytes() for n in os.listdir(kw["cwd"])}})
+        carpeta = str(max(Path(kw["cwd"]).glob("pedido_*"), key=os.path.getmtime))   # B-1051: subcarpeta del pedido
+        lanzados.append({"argv": argv, "cwd": carpeta, "proceso": proceso, "archivos": {
+            n: Path(carpeta, n).read_bytes() for n in os.listdir(carpeta)}})
         return proceso
 
     monkeypatch.setattr(agente_local.subprocess, "Popen", popen)

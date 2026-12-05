@@ -121,9 +121,11 @@ def lanzar(monkeypatch, tmp_path):
     respuestas = []
 
     def popen(argv, **kw):
-        archivos = {n: Path(kw["cwd"], n).read_text(encoding="utf-8") for n in os.listdir(kw["cwd"])}
+        # los archivos del pedido van en una subcarpeta de la de trabajo fija (B-1051): la más nueva
+        carpeta = max(Path(kw["cwd"]).glob("pedido_*"), key=os.path.getmtime)
+        archivos = {n: Path(carpeta, n).read_text(encoding="utf-8") for n in os.listdir(carpeta)}
         proceso = respuestas.pop(0)
-        lanzados.append({"argv": argv, "kw": kw, "proceso": proceso, "archivos": archivos})
+        lanzados.append({"argv": argv, "kw": kw, "proceso": proceso, "archivos": archivos, "carpeta": carpeta})
         return proceso
 
     monkeypatch.setattr(agente_local.subprocess, "Popen", popen)
@@ -368,8 +370,16 @@ def test_codex_de_la_store_fuera_del_path(monkeypatch, tmp_path):
 
 def test_archivos_temporales_se_borran_al_terminar(lanzar):
     correr(AgenteLocal("claude_code"), lanzar, ProcesoFalso(CLAUDE))
-    carpeta = lanzar[-1]["kw"]["cwd"]
+    carpeta = lanzar[-1]["carpeta"]
     assert set(lanzar[-1]["archivos"]) == {"mcp.json", "sistema.md"} and not os.path.exists(carpeta)
+
+
+def test_b1051_todos_los_pedidos_corren_en_la_misma_carpeta(lanzar):
+    """OpenCode y Claude Code atan el chat a su carpeta: si cambia, el segundo mensaje da «Location not found»."""
+    agente = AgenteLocal("opencode")
+    correr(agente, lanzar, ProcesoFalso(OPENCODE))
+    correr(agente, lanzar, ProcesoFalso(OPENCODE))
+    assert lanzar[-1]["kw"]["cwd"] == lanzar[-2]["kw"]["cwd"] and os.path.isdir(lanzar[-1]["kw"]["cwd"])
 
 
 def test_valores_que_cmd_interpretaria_se_rechazan(lanzar):
@@ -391,7 +401,7 @@ def test_cancelar_mata_el_arbol_de_procesos(lanzar, monkeypatch):
                         cancelado=lambda: pedido.is_set() or bool(pedido.set()))   # cancela al primer vistazo
     assert matados == [4242] and r["motivo"] == "cancelado"
     assert not [d for t, d in eventos if t == "error"]       # cancelar no es un error
-    assert not os.path.exists(lanzar[-1]["kw"]["cwd"])
+    assert not os.path.exists(lanzar[-1]["carpeta"])
 
 
 def test_matar_usa_taskkill_con_el_arbol_en_windows(monkeypatch):
@@ -613,7 +623,7 @@ def test_salida_que_rompe_el_traductor_no_deja_el_cli_corriendo(lanzar, monkeypa
     monkeypatch.setattr(AgenteLocal, "traducir", lambda *a: 1 / 0)
     with pytest.raises(ZeroDivisionError):
         correr(AgenteLocal("claude_code"), lanzar, ProcesoFalso(CLAUDE))
-    assert matados == [4242] and not os.path.exists(lanzar[-1]["kw"]["cwd"])
+    assert matados == [4242] and not os.path.exists(lanzar[-1]["carpeta"])
 
 
 @pytest.mark.parametrize("tipo, salida", [("claude_code", CLAUDE), ("codex", CODEX), ("opencode", OPENCODE)])

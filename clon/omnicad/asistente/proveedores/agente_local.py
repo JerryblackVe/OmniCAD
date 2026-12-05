@@ -422,7 +422,11 @@ class AgenteLocal:
                 emitir("aviso", "El modelo está saturado o sin cupo: probá otro modelo en Preferencias › Asistente IA "
                                 "› Modelo, o esperá unos minutos.")
 
-        with tempfile.TemporaryDirectory(prefix="omnicad_agente_", ignore_cleanup_errors=True) as carpeta:
+        # B-1051: OpenCode y Claude Code atan cada chat a su carpeta de trabajo; si cambia en cada pedido, el segundo
+        # mensaje no encuentra el chat («Location not found»). La de trabajo es fija; los archivos del pedido, aparte.
+        fija = os.path.join(tempfile.gettempdir(), "omnicad_agente")
+        os.makedirs(fija, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="pedido_", dir=fija, ignore_cleanup_errors=True) as carpeta:
             ruta_sistema = os.path.join(carpeta, "sistema.md")
             with open(ruta_sistema, "w", encoding="utf-8") as f:
                 f.write(sistema)
@@ -439,9 +443,9 @@ class AgenteLocal:
                     {"type": "text", "text": texto}, *map(_bloque, adjuntos)]}}) + "\n"
             argv, extra = self.argumentos(modo, carpeta, ruta_sistema, archivos)
             try:
-                # cwd en la carpeta temporal: el agente no lee ni toca archivos de donde se abrió OmniCAD
+                # cwd en una carpeta propia: el agente no lee ni toca archivos de donde se abrió OmniCAD
                 self.proceso = proceso = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                           cwd=carpeta, env={**entorno_cli(self.ruta), **extra}, **LANZAR)
+                                           cwd=fija, env={**entorno_cli(self.ruta), **extra}, **LANZAR)
             except OSError as e:
                 raise ErrorProveedor(f"No se pudo lanzar {self.nombre} ({self.ruta}): {e}") from None
             errores = deque(maxlen=40)
