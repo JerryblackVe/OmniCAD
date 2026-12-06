@@ -1819,9 +1819,12 @@ def _desfase_imposible(original, resultado, distancia, *, engrosado=False):
             geo.volumen_exacto(resultado) <= 1e-9 * abs(geo.volumen_exacto(original)):
         return True             # un cuerpo desfasado hasta la mitad de su grosor queda chato (o «al revés»)
     borde = geo.compuesto(geo.caras(original))     # la superficie, no el sólido: adentro de un sólido la distancia es 0
+    medida = BRepExtrema_DistShapeShape()
+    medida.LoadS2(borde)
+    medida.SetMultiThread(engrosado and geo.PARALELO)
     for cara in geo.caras(resultado):
         try:        # B-984: con la esquina redondeada de un perno con ranura el constructor ya tira StdFail_NotDone
-            medida = BRepExtrema_DistShapeShape(cara, borde)
+            medida.LoadS1(cara)
             medida.Perform()
         except Exception:  # noqa: BLE001 — la medida no llegó: igual que `not IsDone`
             continue
@@ -2517,25 +2520,31 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
                 return resultado
         except Exception:  # noqa: BLE001 — vía rápida: el camino de siempre conserva el error útil
             pass
-    op = BRepOffset_MakeOffset()
-    op.Initialize(base, float(espesor), 1e-6, BRepOffset_Skin, False, False, junta, True, False)
-    op.MakeOffsetShape()
-    resultado = _simplificar(op.Shape()) if op.IsDone() and not op.Shape().IsNull() else None
-    if resultado is None or not geo.solidos(resultado):
-        fallo = "El engrosado no produjo un sólido." if resultado is not None else "No se pudo engrosar con ese espesor."
-        if banda is not None:
-            try:
-                from .engrosar_reglada import engrosar_banda
-                resultado = engrosar_banda(banda, espesor)
-            except Exception:  # noqa: BLE001 — construcción opcional: conservar el diagnóstico del kernel
-                resultado = None
+    def aceptable(resultado):
+        return (geo.es_valida(resultado) and geo.volumen_exacto(resultado) > 0
+                and not _desfase_imposible(base, resultado, espesor, engrosado=True))
+
+    resultado = None
+    if banda is not None:
+        try:
+            # En bandas regladas cerradas el desfase general puede dedicar un segundo a fallar antes de llegar acá.
+            from .engrosar_reglada import engrosar_banda
+            candidato = engrosar_banda(banda, espesor)
+            if candidato is not None and aceptable(candidato):
+                resultado = candidato
+        except Exception:  # noqa: BLE001 — construcción opcional: conservar el diagnóstico del kernel
+            pass
+    if resultado is None:
+        op = BRepOffset_MakeOffset()
+        op.Initialize(base, float(espesor), 1e-6, BRepOffset_Skin, False, False, junta, True, False)
+        op.MakeOffsetShape()
+        resultado = _simplificar(op.Shape()) if op.IsDone() and not op.Shape().IsNull() else None
         if resultado is None or not geo.solidos(resultado):
+            fallo = "El engrosado no produjo un sólido." if resultado is not None else "No se pudo engrosar con ese espesor."
             raise geo.ErrorGeometria(fallo)
-    # Más grueso que el radio de curvatura, el kernel daba «ok» con un sólido inválido (cilindro de radio 10 engrosado
-    # 10 hacia adentro), dado vuelta por el eje (12 mm: un tubo de radio 2 a 10) o con volumen negativo (25 mm).
-    if (not geo.es_valida(resultado) or geo.volumen_exacto(resultado) <= 0
-            or _desfase_imposible(base, resultado, espesor, engrosado=True)):
-        raise geo.ErrorGeometria(f"Espesor {abs(espesor):g} mm: probá menos.")
+        # El kernel puede producir un sólido inválido si el espesor supera el radio de curvatura.
+        if not aceptable(resultado):
+            raise geo.ErrorGeometria(f"Espesor {abs(espesor):g} mm: probá menos.")
     from . import revision                  # local: revision carga medio núcleo
     # B-394: tres caras de una caja abierta (borde + dos paredes) daban «ok» con 6 autointersecciones en las esquinas.
     # B-853: con 5 s el análisis de la banda (B-633) no llegaba ni con el trabajador caliente (6–10 s): el veredicto

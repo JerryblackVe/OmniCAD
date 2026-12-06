@@ -309,10 +309,11 @@ def _punto_comun(formas):
     return _punto_en(formas[0]) if formas else None
 
 
-def _analizador_autointersecciones(forma):
+def _analizador_autointersecciones(forma, paralelo=False):
     analizador = BOPAlgo_ArgumentAnalyzer()
     analizador.SetShape1(forma)
     analizador.SelfInterMode = True
+    analizador.SetRunParallel(paralelo)
     analizador.Perform()
     return analizador
 
@@ -330,7 +331,16 @@ def _autointersecciones(forma, limite, *, partir=False):
                     return 0, [], True
             except Exception:  # noqa: BLE001 — si el análisis de la copia falla, se usa el original
                 pass
-    analizador = _analizador_autointersecciones(forma)
+    # B-1062: en una forma libre el análisis en paralelo es ~5 veces más rápido; si no llega a completarse
+    # (la cadena de una rosca lo aborta), se repite en serie como siempre.
+    paralelo = geo.PARALELO and geo.es_forma_libre(forma)
+    resultado = _contar_autointersecciones(_analizador_autointersecciones(forma, paralelo), limite)
+    if paralelo and not resultado[2]:
+        resultado = _contar_autointersecciones(_analizador_autointersecciones(forma), limite)
+    return resultado
+
+
+def _contar_autointersecciones(analizador, limite):
     if not analizador.HasFaulty():
         return 0, [], True
     cantidad, problemas, completo = 0, [], True
