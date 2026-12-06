@@ -243,8 +243,9 @@ def ejecutar(tarea, pedido, modelo, variante, esperar_fin=True):
     # shortcut: 90 min de tope por corrida; una tarea más larga se reanuda con `-s <sesión>` en otra corrida.
     interno = (f'timeout 5400 ~/.opencode/bin/opencode run {ops}"$(cat {q(carpeta + ".pedido.md")})" '
                f'> {q(carpeta + ".log")} 2>&1; echo $? > {q(carpeta + ".rc")}')
-    afuera = (f"cd {q(carpeta)} && rm -f {q(carpeta + '.rc')} && PYTHONPATH={q(carpeta)}/clon "
-              f"setsid nohup bash -c {q(interno)} < /dev/null > /dev/null 2>&1 &")
+    # El `&` va sobre el grupo entero y con la salida cortada: si no, ssh espera hasta que OpenCode termina.
+    afuera = (f"( cd {q(carpeta)} && rm -f {q(carpeta + '.rc')} && PYTHONPATH={q(carpeta)}/clon "
+              f"setsid nohup bash -c {q(interno)} ) < /dev/null > /dev/null 2>&1 &")
     if subprocess.run(["ssh", "-o", "BatchMode=yes", host(), f"bash -lic {q(afuera)}"], capture_output=True).returncode:
         raise Fallo("No pude lanzar OpenCode en la VPS.")
     print(f"OpenCode trabajando en la VPS ({tarea}).")
