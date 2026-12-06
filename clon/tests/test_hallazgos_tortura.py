@@ -95,8 +95,8 @@ def test_t01_check_geometry_cuenta_el_aviso_si_el_hijo_se_cuelga(monkeypatch):
 
 def test_t01_el_hijo_se_mata_al_pasar_el_tope():
     forma = _forma(_solevado())
-    with pytest.raises(aislado.TiempoAgotado, match=r"pasó de 0,05 s y se cortó"):
-        aislado.correr("autointersecciones", forma, 0.05, limite=5)         # python tarda más en arrancar
+    with pytest.raises(aislado.TiempoAgotado, match=r"pasó de 0,001 s y se cortó"):
+        aislado.correr("autointersecciones", forma, 0.001, limite=5)        # ni el análisis en paralelo (B-1062) llega en 1 ms
     with pytest.raises(ValueError, match="desconocida"):
         aislado.correr("nada", forma, 1)
 

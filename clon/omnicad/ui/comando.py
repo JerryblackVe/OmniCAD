@@ -1750,8 +1750,9 @@ class PanelComando(QFrame):
             vacio = texto_filtros(campo.filtros, campo.maximo != 1)
             iconos_items = []
             for h in hits:
-                ref = h.get("ref") or {}
-                cuerpo = self.ctx.estado.cuerpos.get(ref.get("cuerpo")) if ref.get("tipo") == "cuerpo" else None
+                ref = h.get("ref")
+                cuerpo = (self.ctx.estado.cuerpos.get(ref.get("cuerpo"))
+                          if isinstance(ref, dict) and ref.get("tipo") == "cuerpo" else None)
                 iconos_items.append(icono_cuerpo(cuerpo.tipo) if cuerpo is not None else None)
             fila.set_estado(len(hits), self.activa is not None and clave == self.activa.clave, texto, detalle, vacio, items,
                             iconos_items)
