@@ -1544,8 +1544,11 @@ def agrandar_con_holgura(forma, holgura):
     """P-156: el cuerpo agrandado `holgura` mm por lado (Combinar › Cortar con «Dejar holgura»: el molde queda con juego
     parejo para la pieza impresa). B-609: cada sólido por separado; un prisma recto, por su perfil (aristas de las tapas
     vivas); el resto, con el desfase 3D del kernel (aristas redondeadas)."""
-    agrandados = [_prisma_agrandado(s, float(holgura)) or _desfase_cuerpo(s, float(holgura), GeomAbs_Arc)
-                  for s in geo.solidos(forma)]
+    try:
+        agrandados = [_prisma_agrandado(s, float(holgura)) or _desfase_cuerpo(s, float(holgura), GeomAbs_Arc)
+                      for s in geo.solidos(forma)]
+    except _DesfaseNoTermina as e:      # B-1063: el aviso del vaciado no sirve acá
+        raise geo.ErrorGeometria("No se pudo dejar holgura: el kernel no termina con este valor. Probá otro.") from e
     return agrandados[0] if len(agrandados) == 1 else geo.compuesto(agrandados)
 
 

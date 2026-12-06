@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 import pytest
+from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
 
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import solidos_modificar as sm
@@ -27,8 +28,16 @@ def test_el_vaciado_que_el_kernel_no_termina_se_corta_con_un_error_corto(monkeyp
 
 def test_un_cuerpo_con_caras_libres_sano_se_desfasa_en_el_proceso_aparte():
     """Sin regresión: el camino aparte devuelve el hueco de un cuerpo libre sano (una caja pasada a B-spline)."""
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
     forma = BRepBuilderAPI_NurbsConvert(geo.caja(40, 30, 20), True).Shape()
     assert geo.es_forma_libre(forma)
     hueco = sm._desfase_acotado(forma, -1.0, sm.GeomAbs_Arc)
     assert geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
+
+
+def test_la_holgura_con_el_desfase_que_no_termina_no_habla_de_vaciar(monkeypatch):
+    def no_termina(*_a):
+        raise sm._DesfaseNoTermina("No se pudo vaciar: x")
+    monkeypatch.setattr(sm, "_desfase_cuerpo", no_termina)
+    with pytest.raises(geo.ErrorGeometria, match="holgura") as e:
+        sm.agrandar_con_holgura(BRepBuilderAPI_NurbsConvert(geo.caja(10, 10, 10), True).Shape(), 1.0)
+    assert "vaciar" not in str(e.value)
