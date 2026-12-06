@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-06 · B-1064 (Sin reproducir).** API rectangular→circular y rectangular→rectangular: ambos anillos se rechazan antes del kernel (0,0032/0,0014 s), sin agregar paso; falta la receta o selección del video. Sin cambios de código.
 - **2026-12-06 · B-1061.** Aceptar Engrosar rechaza la revisión incompleta al crear o editar, conserva receta e historial y muestra el error en el panel (`test_b1061_aceptar_engrosar.py`). Sin cambios en el núcleo. Ruff limpio, 8 tests OK.
 - **2026-12-06 · B-1062 (Parcial).** Engrosar 2 mm, círculo→rectángulo: 10,70→2,53 s, mismo volumen y 0 cruces (`test_b_633_repro.py`). En Linux/Xvfb Aceptar: pausa máxima 74 ms; falta reproducir el mallado del reporte original. Ruff limpio, 304 tests OK.
 - **2026-12-06 · Solevación F2.** Seis perfiles: Δ +0,024 %. B-1060 cerrado (`test_solevacion_fase2.py`, 20° con peso 0,2–5). B-1059 rechaza el retorno; queda el lazo radial. B-478: tres variantes de guía fuera de meta. H-91/SUP-13 abiertos. Ruff limpio; 895 tests OK.
