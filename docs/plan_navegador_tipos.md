@@ -13,7 +13,7 @@ sólido y cuál superficie. Fusion sí los distingue. Para OpenCode. Este archiv
      `"T-Spline body"`.
    - Mirá las imágenes de los artículos que encuentres. Si la ayuda no alcanza para saber los íconos, pedile a
      Gerardo **una captura del Navegador de Fusion** con un sólido, una superficie y una malla, antes de dibujarlos.
-4. **Dónde se trabaja:** el código y los tests, en la VPS (`~/OmniCAD`, con `xvfb-run -a`). Las capturas, en la PC
+4. **Dónde se trabaja:** el código y los tests, en la VPS, en la copia de la tarea ([coordinacion.md › Tareas en la VPS](coordinacion.md#tareas-en-la-vps)), con `xvfb-run -a`. Las capturas, en la PC
    con Windows al 100 %.
 5. Agregá una fila nueva en `docs/seguimiento/mejoras.md` con el siguiente ID libre (mirá todos los worktrees), antes
    de tocar el código.

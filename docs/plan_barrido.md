@@ -13,7 +13,7 @@ la especificación: no lleva estados; el estado vive en `docs/seguimiento/`.
    - `docs/fusion_docs/contenido/fusion-model/sweep-reference-01a5bc5f7a3.md` y `sweep-a-solid-body-a72e2dc4e40.md`;
    - `docs/fusion_docs/contenido/fusion-patch/sweep-a-surface-body-e0d108c0f5c.md`;
    - para Plástico: `scripts/fusion_docs.py buscar "plastic sweep"` y `"plastic rule"`.
-3. **Dónde se trabaja:** el código y los tests, en la VPS (`~/OmniCAD`, con `xvfb-run -a` y `nice`). Las medidas en
+3. **Dónde se trabaja:** el código y los tests, en la VPS, en la copia de la tarea ([coordinacion.md › Tareas en la VPS](coordinacion.md#tareas-en-la-vps)), con `xvfb-run -a` y `nice`. Las medidas en
    ms y las capturas, en la PC con Windows al 100 %. Tests de a uno con `scripts/turno.py`.
 4. No instales paquetes. Pruebas con eventos simulados, nunca con el cursor real.
 5. Antes de cambiar nada, medí cómo está hoy: cada caso de la sección 3, con su tiempo y su resultado. Esa tabla es la

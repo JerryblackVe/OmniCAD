@@ -101,6 +101,7 @@ Por tarea, máximo **6 iteraciones** (cambio → prueba → mirar). Por problema
 
 ## 11. Cola de trabajo y paralelismo
 - La cola es `docs/seguimiento/ahora.md`. Trabajás **solo** el ID que Gerardo nombre en el chat o el marcado «ChatGPT» ahí, **uno a la vez**. Si no hay ninguno: `[[ESTADO: BLOQUEADO]]`.
+- Si escribís un pedido para OpenCode en la VPS: no nombres `~/OmniCAD`; decí «trabajá en la carpeta donde te abrieron» (`docs/coordinacion.md` › «Tareas en la VPS»).
 - **No tomes un ítem que otro agente tiene en «Ahora»**, ni toques sus archivos. Si necesitás un cambio en un archivo ajeno, anotalo en la fila, no lo hagas.
 - Si el ítem depende de algo externo (una pieza que no está en GitHub, una prueba con mouse real), cambiá a otro ítem independiente y dejá anotado qué falta.
 - Ítems con prueba de ventana con mouse real (E11) o que requieren Fusion abierto: marcalos «pendiente de Gerardo/E11», no los des por cerrados.

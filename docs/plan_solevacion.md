@@ -13,7 +13,7 @@ vive en `docs/seguimiento/`.
    - `docs/fusion_docs/contenido/fusion-model/loft-reference-8029ab6fc24.md` y `loft-a-solid-body-5f6fd54753a.md`;
    - `docs/fusion_docs/contenido/fusion-patch/loft-reference-surface-0ea20d24a0a.md` y `loft-a-surface-body-ffec479d037.md`;
    - para Plástico: `scripts/fusion_docs.py buscar "plastic loft"` y `"plastic rule"`.
-3. **Dónde se trabaja:** el código y los tests, en la VPS (`~/OmniCAD`, con `xvfb-run -a` y `nice`). Las medidas en
+3. **Dónde se trabaja:** el código y los tests, en la VPS, en la copia de la tarea ([coordinacion.md › Tareas en la VPS](coordinacion.md#tareas-en-la-vps)), con `xvfb-run -a` y `nice`. Las medidas en
    ms y las capturas, en la PC con Windows al 100 %. Tests de a uno con `scripts/turno.py`.
 4. No instales paquetes. Pruebas con eventos simulados, nunca con el cursor real.
 5. Antes de cambiar algo, medí cómo está hoy: cada caso de la sección 3 con su tiempo y su resultado. Esa tabla es la

@@ -8,8 +8,8 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
   del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows corren directo en la PC.
 
 ## VPS: banco de pruebas pesadas (Gerardo, 2026-11-27: «TRABAJAMOS CON EL VPS»)
-- `omnicad-vps` corre suite completa, archivos relacionados, mutaciones y tests con ventana (`xvfb-run -a`), varios a la vez. Solo en `~/OmniCAD`.
-- Se pone al día con `git bundle` de `main` y de la rama del ítem → `scp` → `git fetch`. Sin push a GitHub.
+- `omnicad-vps` corre suite completa, archivos relacionados, mutaciones y tests con ventana (`xvfb-run -a`), varios a la vez. Solo en `~/OmniCAD` y sus copias de tarea.
+- Se pone al día con `git bundle` → `scp` → `git fetch`. Sin push a GitHub.
 - Comparte CPU con SolidCraft: mirar `uptime` antes de lanzar y usar `nice`. Nunca tocar `~/SolidCraft`.
 - No usar la VPS para mediciones en ms ni para lo propio de Windows (REN-04, REN-05): eso se mide en la PC.
 - Ojo: en la VPS `~/chat_maestro.txt` y `~/coordinador/opencode_cola/` son de SolidCraft o viejos: no pisarlos.
@@ -25,6 +25,18 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
   para las sesiones: la suite nocturna corre en 4 partes por su cuenta y la verificación de la cola (`scripts/verif_tarea.sh`)
   corre sin turno. El cupo lo maneja Gerardo. La tabla de sesiones vive solo en `CLAUDE.md`.
 - El `push` a GitHub sigue siendo solo con su pedido (remoto `origin`; acceso con `gh` de la cuenta JerryblackVe desde el 2026-11-11, token en `~/.config/gh/hosts.yml`, nunca en el repo).
+
+### Tareas en la VPS
+Toda tarea de OpenCode en la VPS se abre y se cierra con `scripts/vps.py`, desde la PC. Nunca se trabaja en
+`~/OmniCAD` a secas: ahí se mezclan tareas y queda una copia vieja.
+- `clon/.venv/Scripts/python.exe scripts/vps.py abrir <ID>`: copia limpia de `main` de la PC (con commit) y OpenCode
+  adentro. La misma tarea sin cerrar se sigue en su carpeta; con otra abierta se niega (`--ademas` para dos a propósito).
+- `clon/.venv/Scripts/python.exe scripts/vps.py cerrar <ID>`: trae a `evidencias/vps/<ID>_<fecha>/` el parche
+  (con los archivos nuevos) y los informes. Quien integra aplica el parche en su worktree.
+  Se cierra con OpenCode ya cerrado y la tarea entera terminada: si se vuelve a abrir el mismo ID, la copia sale de
+  `main`, sin lo que todavía no se integró.
+- El ID de seguimiento se pide antes de abrir: dos tareas a la vez pueden elegir el mismo número nuevo.
+- Las carpetas cerradas quedan en la VPS; borrarlas pide el OK de Gerardo.
 
 ## Dirección del chat maestro (Gerardo, 2026-11-16)
 - `~/omnicad_chat_maestro.txt` en la PC (creado 2026-11-27; no usar `~/chat_maestro.txt`, que es de SolidCraft en la VPS): 1.ª línea, el **nombre exacto** de la sesión del chat maestro actual tal como sale en

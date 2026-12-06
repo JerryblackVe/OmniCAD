@@ -13,7 +13,7 @@ especificación: no lleva estados; el estado vive en `docs/seguimiento/`.
    - `docs/fusion_docs/contenido/fusion-model/rib-reference-74df3f99244.md` y `create-a-rib-b1cf2b2623b.md`;
    - para Plástico, `scripts/fusion_docs.py buscar "plastic rule thickness"` y `"rib plastic"`: en Fusion la regla de
      plástico da el grosor del Nervio.
-3. **Dónde se trabaja:** el código y los tests, en la VPS (`~/OmniCAD`, con `xvfb-run -a` y `nice`). Las medidas en
+3. **Dónde se trabaja:** el código y los tests, en la VPS, en la copia de la tarea ([coordinacion.md › Tareas en la VPS](coordinacion.md#tareas-en-la-vps)), con `xvfb-run -a` y `nice`. Las medidas en
    ms y las capturas, en la PC con Windows al 100 %. Tests de a uno con `scripts/turno.py`.
 4. No instales paquetes. Pruebas con eventos simulados, nunca con el cursor real.
 5. Antes de cambiar nada, medí cómo está hoy: cada caso de la sección 3, con su tiempo y su resultado. Esa tabla es la

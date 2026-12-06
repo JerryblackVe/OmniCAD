@@ -15,7 +15,7 @@ especificación: no lleva estados; el estado vive en `docs/seguimiento/`.
    (`solidos_crear_nervios.py`). Reusá lo que dejó el Nervio: el desmoldeo con el signo de Fusion, el grosor desde la
    regla, los preajustes, las asas y la tarjeta de 5 campos. No dupliques nada. Si el Nervio todavía no está hecho,
    frená y avisá.
-4. **Dónde se trabaja:** el código y los tests, en la VPS (`~/OmniCAD`, con `xvfb-run -a` y `nice`). Las medidas en
+4. **Dónde se trabaja:** el código y los tests, en la VPS, en la copia de la tarea ([coordinacion.md › Tareas en la VPS](coordinacion.md#tareas-en-la-vps)), con `xvfb-run -a` y `nice`. Las medidas en
    ms y las capturas, en la PC con Windows al 100 %. Tests de a uno con `scripts/turno.py`.
 5. No instales paquetes. Pruebas con eventos simulados, nunca con el cursor real.
 6. Antes de cambiar nada, medí cómo está hoy cada caso de la sección 3 (tiempo y resultado): es la línea de base.
