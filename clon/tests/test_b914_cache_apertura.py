@@ -4,6 +4,7 @@ enseguida con sus cuerpos finales guardados, sin ejecutar ningún paso, mientras
 import json
 import math
 import os
+import time
 import zipfile
 
 import pytest
@@ -109,6 +110,7 @@ def test_cache_local_limpia_vencidas_y_limita_el_total(pieza, monkeypatch):
     for entrada in (vencida, anterior):
         entrada.write_bytes(b"x" * 4096)
     os.utime(vencida, (1, 1))
+    os.utime(anterior, (time.time() + 100, time.time() + 100))      # B-1070: más nueva que la recién guardada
     monkeypatch.setattr(proyecto, "TOPE_TOTAL_CACHE_LOCAL", 4096)
     assert _volumen(proyecto.abrir(ruta)) == pytest.approx(7000)
     assert not vencida.exists() and not anterior.exists()

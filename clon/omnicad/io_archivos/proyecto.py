@@ -266,7 +266,7 @@ def _leer_cache_local(ruta, receta):
     return None
 
 
-def _limpiar_cache_local(carpeta):
+def _limpiar_cache_local(carpeta, conservar=None):
     vencimiento = time.time() - VIDA_CACHE_LOCAL
     entradas = []
     for ruta in carpeta.glob("*"):
@@ -280,6 +280,8 @@ def _limpiar_cache_local(carpeta):
     for fecha, tamano, ruta in sorted(entradas):
         if fecha >= vencimiento and total <= TOPE_TOTAL_CACHE_LOCAL:
             break
+        if ruta == conservar:      # B-1070: la recién guardada nunca se borra (con fecha igual o futura otra iba detrás)
+            continue
         try:
             ruta.unlink(missing_ok=True)
             total -= tamano
@@ -298,7 +300,7 @@ def _guardar_cache_local(ruta, doc, receta):
                     return
             if temporal.stat().st_size <= TOPE_CACHE_LOCAL:
                 os.replace(temporal, ruta)
-                _limpiar_cache_local(ruta.parent)
+                _limpiar_cache_local(ruta.parent, ruta)
     except Exception:  # noqa: BLE001 — abrir es válido aunque no se pueda guardar la caché
         log.debug("No se pudo guardar la caché local de apertura.", exc_info=True)
 
@@ -364,7 +366,7 @@ def guardar_mallas_local(ruta, mallas, cuerpos):
                         for i, k in enumerate("vna")})
             if temporal.stat().st_size <= TOPE_MALLAS_LOCAL:
                 os.replace(temporal, ruta)
-                _limpiar_cache_local(ruta.parent)
+                _limpiar_cache_local(ruta.parent, ruta)
     except Exception:  # noqa: BLE001 — abrir es válido aunque no se pueda guardar la caché
         log.debug("No se pudo guardar la caché local de mallas.", exc_info=True)
 

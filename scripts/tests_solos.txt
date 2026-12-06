@@ -1,1 +1,2 @@
 test_motor.py
+test_caza_regresion.py
