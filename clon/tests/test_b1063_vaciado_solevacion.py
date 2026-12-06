@@ -1,0 +1,34 @@
+"""B-1063: el vaciado de un cuerpo cerrado (sin caras quitadas) de una solevación de secciones desfasadas no terminaba: el
+desfase del kernel (`BRepOffsetAPI_MakeOffsetShape`) pasa de 280 s, y Aceptar esperaba 900 s. Ahora un cuerpo libre se
+desfasa en un proceso aparte con tope (`TOPE_DESFASE`) y sale un error de 1 renglón."""
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import solidos_modificar as sm
+from omnicad.timeline.documento import Documento
+
+RECETA = json.loads((Path(__file__).parent / "datos" / "b1063_receta.json").read_text(encoding="utf-8"))   # reporte del 6/12
+
+
+def test_el_vaciado_que_el_kernel_no_termina_se_corta_con_un_error_corto(monkeypatch):
+    (forma,) = (c.forma for c in Documento.desde_dict(RECETA).estado_final.cuerpos.values())
+    assert geo.es_forma_libre(forma)
+    monkeypatch.setattr(sm, "TOPE_DESFASE", 3.0)
+    t = time.monotonic()
+    with pytest.raises(geo.ErrorGeometria, match="No se pudo vaciar") as e:
+        sm.vaciado(forma, [], espesor_interior=1.0)
+    assert time.monotonic() - t < 15          # sin el tope: más de 280 s
+    assert "\n" not in str(e.value) and len(str(e.value)) < 90
+
+
+def test_un_cuerpo_con_caras_libres_sano_se_desfasa_en_el_proceso_aparte():
+    """Sin regresión: el camino aparte devuelve el hueco de un cuerpo libre sano (una caja pasada a B-spline)."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert
+    forma = BRepBuilderAPI_NurbsConvert(geo.caja(40, 30, 20), True).Shape()
+    assert geo.es_forma_libre(forma)
+    hueco = sm._desfase_acotado(forma, -1.0, sm.GeomAbs_Arc)
+    assert geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)

@@ -19,6 +19,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Vaciado:** en una solevación de secciones desfasadas, un espesor que el motor no puede calcular ya no deja la app esperando 15 minutos: avisa en 1 renglón «No se pudo vaciar» a los pocos segundos.
 - **Engrosar:** si no se puede comprobar el resultado, Aceptar deja el documento como estaba y muestra el error en el panel.
 - **Solevación:** los perfiles circulares coaxiales conservan el ángulo al cambiar el peso de despegue, y Superficie rechaza las láminas cuando detecta paredes que se cruzan.
 - **Bocetos:** la Línea y las demás herramientas se enganchan a cualquier punto del modelo (centros y puntos de otros bocetos, vértices, medios y centros de aristas, origen y construcción) y se resalta con su nombre; en Boceto 3D el punto queda ligado y sigue al modelo, y sin Boceto 3D se proyecta solo, como en Fusion. La polilínea sirve de línea central de una solevación. Un solo Deshacer borra la figura y los puntos que proyectó.

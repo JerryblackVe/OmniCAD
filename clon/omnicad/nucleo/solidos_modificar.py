@@ -1531,10 +1531,12 @@ def _desfase_cuerpo(forma, distancia, union):
     if distancia < 0 and (mensaje := _demasiado_grueso(forma, distancia, hueco=True)):
         raise geo.ErrorGeometria(mensaje)
     try:
-        return _desfase_una_vez(forma, distancia, union)
+        return _desfase_acotado(forma, distancia, union)
+    except _DesfaseNoTermina:
+        raise                       # B-1063: ya gastó todo el tope; reintentar con otra unión lo duplicaría
     except geo.ErrorGeometria:
         if distancia < 0 and union != GeomAbs_Arc:
-            return _desfase_una_vez(forma, distancia, GeomAbs_Arc)
+            return _desfase_acotado(forma, distancia, GeomAbs_Arc)
         raise
 
 
@@ -1615,6 +1617,48 @@ def _prisma_agrandado(solido, holgura):
             return resultado
     except Exception:  # noqa: BLE001 — el atajo nunca muestra su error: va el desfase 3D
         pass
+    return None
+
+
+class _DesfaseNoTermina(geo.ErrorGeometria):
+    """El desfase del kernel pasó de `TOPE_DESFASE` s y se cortó."""
+
+
+TOPE_DESFASE = 25.0    # s; el desfase de un cuerpo libre sano tarda ≤ 5 s (B-1014: 5,3 s); el de la solevación de B-1063 no termina
+_NO_TERMINA_DESFASE = "No se pudo vaciar: el kernel no termina con este espesor. Probá otro."
+
+
+def _desfase_acotado(forma, distancia, union):
+    """B-1063: `_desfase_una_vez` con tope. `BRepOffsetAPI_MakeOffsetShape` en una solevación de secciones desfasadas no
+    termina (más de 280 s, y Aceptar esperaba 900 s): un cuerpo libre se desfasa en un proceso aparte que se corta a los
+    `TOPE_DESFASE` s con un error de 1 renglón. Los prismas y primitivas (sin caras libres) siguen en el proceso.
+    shortcut: un desfase libre sano que pase de `TOPE_DESFASE` s también se rechaza; subir el tope si aparece."""
+    from . import aislado, intercambio
+    if not geo.es_forma_libre(forma):
+        return _desfase_una_vez(forma, distancia, union)
+    with tempfile.TemporaryDirectory(prefix="omnicad_desfase_", ignore_cleanup_errors=True) as tmp:
+        salida = os.path.join(tmp, "desfase.brep")
+        try:
+            error = aislado.correr("desfase_de_cuerpo", forma, TOPE_DESFASE, distancia=float(distancia),
+                                   redondeada=union == GeomAbs_Arc, salida=salida)
+        except aislado.TiempoAgotado as e:
+            raise _DesfaseNoTermina(_NO_TERMINA_DESFASE) from e
+        except aislado.TareaAislada as e:
+            raise geo.ErrorGeometria(_falla_kernel(forma, distancia, hueco=True)) from e
+        if error is not None:
+            raise geo.ErrorGeometria(error)           # el mismo error que daría el desfase en el proceso
+        return intercambio.leer_brep(salida)
+
+
+def _desfase_aparte(forma, distancia, redondeada, salida):
+    """Lo que corre el proceso aparte de `_desfase_acotado`: deja el desfase en `salida` (BREP) y devuelve None, o el
+    texto de su error."""
+    from . import intercambio
+    try:
+        union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
+        intercambio.escribir_brep(_desfase_una_vez(forma, distancia, union), salida)
+    except geo.ErrorGeometria as e:
+        return str(e)
     return None
 
 
