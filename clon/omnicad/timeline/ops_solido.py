@@ -50,17 +50,18 @@ def _cruces(forma):
     return (None if n is None else sum("cara" in p["mensaje"] for p in problemas)), problemas
 
 
-def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None):
+def _exigir_sin_autointersecciones(ctx, forma, que, causa, antes=None, *, superficie=False):
     """Un paso no deja un cuerpo que se cruza consigo mismo (B-462, como Fusion: ASM_SELF_INTER): es un error, con el
     mismo análisis BOPAlgo que usa el desfase de superficies (`nucleo/superficies.py`). BRepCheck no lo ve: el barrido
     de un perfil r15 en un arco R10 da «válido» con volumen −22206. `que` es lo que creó el paso y `causa` cómo
     evitarlo. `antes`: el cuerpo antes del paso, cuyas autointersecciones no son de este paso (Labio). La vista previa
     no analiza (es para mirar rápido): ahí solo se rechaza el volumen negativo, que es barato."""
-    if antes is None and geo.volumen_exacto(forma) < 0:
+    if not superficie and antes is None and geo.volumen_exacto(forma) < 0:
         raise ErrorOperacion(f"⚠ {que} se autointerseca: {causa}")
     if not ctx.revisar_autointersecciones:
         if ctx.revisiones is not None:     # REN-14: Aceptar la corre sobre esta misma forma en vez de recalcular
-            ctx.revisiones.append(lambda c: _exigir_sin_autointersecciones(c, forma, que, causa, antes))
+            ctx.revisiones.append(lambda c: _exigir_sin_autointersecciones(c, forma, que, causa, antes,
+                                                                         superficie=superficie))
         return
     n, problemas = _cruces(forma)
     if n is None:                                  # no se pudo contar (forma B-spline lenta): tampoco queda callado

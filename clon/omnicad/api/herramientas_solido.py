@@ -609,8 +609,9 @@ def _condicion_borde(cond, sesion=None, body=None):
              "{\"sketch\", \"curve\"} o aristas) o center_line (una línea central), sin combinar las dos. start_condition y end_condition fijan cómo sale la "
              "superficie de la primera y la última sección: {\"type\": \"free\"} o {\"type\": \"direction\", \"angle\": "
              "grados desde la normal de la sección (0 = perpendicular, como Fusion; da vueltas), \"weight\": 1} o {\"type\": \"tangent\" | \"smooth\", "
-             "\"face\": cara, \"weight\": 1} (tangente a esa cara, que tiene la sección en su borde); aproximado con una "
-             "sección auxiliar, solo en la solevación lisa (sin rails, center_line, ruled ni closed). section_conditions pone una condición direction en secciones intermedias. "
+             "\"face\": cara, \"weight\": 1} (tangente a esa cara, que tiene la sección en su borde). Las condiciones se "
+             "pueden usar con una guía, no con ruled ni closed; point_tangent no admite center_line. "
+             "section_conditions pone una condición direction en secciones intermedias. "
              "merge_tangent_edges une las caras tangentes. smooth (G2) es como tangent y sigue también la curvatura de la cara. "
              "point_tangent (con weight) crea una cúpula en un extremo que es un punto; sin condición queda agudo.",
              modifica=True)

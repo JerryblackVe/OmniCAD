@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-06 · Solevación F2.** Seis perfiles: Δ +0,024 %. B-1060 cerrado (`test_solevacion_fase2.py`, 20° con peso 0,2–5). B-1059 rechaza el retorno; queda el lazo radial. B-478: tres variantes de guía fuera de meta. H-91/SUP-13 abiertos. Ruff limpio; 895 tests OK.
 - **2026-12-05 · P-267 VPS sin desorden.** `scripts/vps.py ejecutar <ID> <pedido>`: copia limpia de main, OpenCode sin pantalla en la VPS y trae el parche solo (+ abrir/cerrar/estado). Probado real; 6 planes corregidos. ruff y 10 tests OK.
 - **2026-12-05 · P-266 (rama ChatGPT, a `main`).** Revisada: ruff limpio, 2238 tests directos OK, `herramientas.md` regenerada. Windows 100/150 % mirado. Faltan Fusion, fluidez, lista UX y novato. Visto B-1058.
 - **2026-12-05 · ChatGPT.** Prompt maestro rev. 1.1 (`docs/chatgpt`): rama por ítem desde `main`, solo el ítem nombrado, no cierra filas, sin `.patch`. Fila P-265 (45 vs 60 caracteres). `tests_afectados.py` 564 OK, ruff limpio.
@@ -689,6 +690,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-06] Medí la tangente sobre la cara final, no sobre las muestras antes de reconstruirla. · Evidencia: `test_solevacion_fase2.py` mide el borde con pesos 0,2–5; la fase 1 midió −81,722° donde se pidieron 20°.
 - [2026-12-05] No envolver `tests_afectados.py --correr` en `turno.py`: ya toma el turno por grupo y se esperan entre sí. · Evidencia: corrida de P-267 colgada 10 min con dos `turno.py` anidados.
 - [2026-12-05] El árbol del Navegador es transparente: un `navegador.grab()` suelto en tema oscuro sale gris aunque la app esté bien; comparar con la misma captura de `main`. · Evidencia: `ui/temas.py` `#arbol_navegador { background: transparent }`.
 - [2026-12-05] Un módulo nuevo fuera de `nucleo/` no importa OCP, ni para un rayo: va una función en `nucleo/` (`construccion.primer_corte`). · Evidencia: `test_consultas_motor.py::test_solo_el_nucleo_importa_el_kernel` rojo con `timeline/enganche.py:182`.

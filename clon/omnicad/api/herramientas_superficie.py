@@ -252,7 +252,7 @@ def _condicion(cond, sesion, body):
              "sale de la primera y la última: free, direction (ángulo y peso), tangent y smooth (G1 y G2 contra una cara, con "
              "alineación de bordes), o point_tangent (cúpula en un punto; sin condición un punto queda agudo). rails (cualquier "
              "cantidad, tocan cada sección; con closed, lazos cerrados) y center_line guían la forma y se combinan con las "
-             "condiciones: entre rieles manda la condición y sobre cada riel, el riel.", modifica=True)
+             "condiciones: entre rieles manda la condición y sobre cada riel, el riel. Rechaza las autointersecciones de cara detectadas.", modifica=True)
 def create_surface_loft(sesion, profiles: list[str | dict], closed: bool = False, ruled: bool = False,
                         body: str | None = None, rails: list[str | dict] | None = None,
                         center_line: list[str | dict] | None = None, start_condition: dict | None = None,

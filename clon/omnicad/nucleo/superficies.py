@@ -1006,6 +1006,81 @@ def _cupula(secs, inicio, fin, solido):
     return r["forma"]
 
 
+def _solevar_coaxial(secs, inicio, fin, medias, solido):
+    """Solevación [SFC-LOFT] entre círculos coaxiales: girar el meridiano sin volver a muestrearlo."""
+    from OCP.Geom import Geom_BSplineCurve
+    from OCP.GeomAbs import GeomAbs_Circle
+    from OCP.OCP.collections import Array1_gp_Pnt, Array1_int
+    from scipy.interpolate import CubicHermiteSpline, CubicSpline, make_interp_spline
+
+    bordes = (inicio, fin)
+    if any(c and c.get("tipo", "libre") not in ("libre", "direccion") for c in bordes):
+        return None
+    if medias or (len(secs) < 4 and not any(c and c.get("tipo") == "direccion" for c in bordes)):
+        return None
+    circulos = []
+    for tipo, perfil in secs:
+        if tipo != "alambre" or not BRep_Tool.IsClosed_s(perfil):
+            return None
+        aristas = geo._aristas_unicas(perfil)
+        if len(aristas) != 1:
+            return None
+        curva = BRepAdaptor_Curve(aristas[0])
+        if curva.GetType() != GeomAbs_Circle:
+            return None
+        circulos.append(curva.Circle())
+    c = _np(circulos[0].Location())
+    eje = circulos[0].Axis().Direction()
+    n = _np(eje)
+    radial = _np(circulos[0].XAxis().Direction())
+    centros = np.array([_np(q.Location()) - c for q in circulos])
+    if centros[-1] @ n < 0:
+        n = -n
+    z = centros @ n
+    if (np.any(np.diff(z) <= _TOL) or np.any(np.linalg.norm(centros - z[:, None] * n, axis=1) > _TOL)
+            or any(not eje.IsParallel(q.Axis().Direction(), 1e-9) for q in circulos)):
+        return None
+    datos = np.column_stack(([q.Radius() for q in circulos], z))
+
+    def condicion(cond, signo):
+        if not cond or cond.get("tipo", "libre") == "libre":
+            return "not-a-knot"
+        angulo, peso = (float(cond.get("angulo", 0)) + 180) % 360 - 180, float(cond.get("peso", 1))
+        if not -90 < angulo < 90 or not peso > 0:
+            raise geo.ErrorGeometria("Ángulo entre −90° y 90°; peso positivo.")
+        a = math.radians(angulo)
+        return 1, peso * np.array([signo * math.sin(a), math.cos(a)])
+
+    bc = condicion(inicio, 1), condicion(fin, -1)
+    curva = CubicSpline(z, datos, bc_type=bc)
+    if len(z) == 2 and np.any(curva(z, 1)[:, 1] <= 0):
+        # Con un extremo libre, la parábola puede volver hacia atrás. Darle al libre la dirección de la cuerda.
+        derivadas = curva(z, 1)
+        cuerda = (datos[-1] - datos[0]) / z[-1]
+        for i, borde in enumerate(bc):
+            if isinstance(borde, str):
+                derivadas[i] = cuerda
+        curva = CubicHermiteSpline(z, datos, derivadas)
+    spline = make_interp_spline(z, datos, bc_type=([(1, curva(z[0], 1))], [(1, curva(z[-1], 1))]))
+    if np.any(spline.c[:, 0] <= 0):
+        return None  # no girar un meridiano que puede cortar el eje
+    nudos, multiplicidades = np.unique(spline.t, return_counts=True)
+    puntos = Array1_gp_Pnt(1, len(spline.c))
+    ks, ms = Array1_double(1, len(nudos)), Array1_int(1, len(nudos))
+    for i, (r, h) in enumerate(spline.c, 1):
+        puntos.SetValue(i, _pnt(c + r * radial + h * n))
+    for i, (k, m) in enumerate(zip(nudos, multiplicidades, strict=True), 1):
+        ks.SetValue(i, float(k))
+        ms.SetValue(i, int(m))
+    meridiano = BRepBuilderAPI_MakeEdge(Geom_BSplineCurve(puntos, ks, ms, spline.k)).Edge()
+    pared = BRepPrimAPI_MakeRevol(meridiano, gp_Ax1(_pnt(c), gp_Dir(*n)), True).Shape()
+    if not solido:
+        return pared
+    tapas = [BRepBuilderAPI_MakeFace(secs[i][1], True).Face() for i in (0, -1)]
+    resultado = coser([pared, *tapas], _TOL)
+    return resultado["forma"] if resultado["es_solido"] else None
+
+
 def _auxiliares(sec, otra, cond, signo, exacta=False):
     """Secciones auxiliares de la condición `cond` del perfil `sec` hacia su vecino `otra`, de la más cercana a la más
     lejana. La solevación pasa por ellas: así sale con la dirección pedida (aproximación, como en la solevación sólida).
@@ -1375,6 +1450,16 @@ def solevar_superficie(secciones, *, cerrada=False, reglada=False, rieles=(), li
         raise geo.ErrorGeometria("Cerrada: sin condiciones ni línea central.")
     exacta = (condicion_exacta and condiciones and not condiciones_medias and linea_central is None
               and _exacta_posible(secs, (condicion_inicio, condicion_fin)))
+    forma = None
+    if condicion_exacta and not (guiada or cerrada or reglada):
+        from . import solidos_crear_solevacion as sl
+        forma = _solevar_coaxial(secs, condicion_inicio, condicion_fin, condiciones_medias, False)
+        if (forma is None and not condiciones and len(secs) == 2 and all(t == "alambre" for t, _ in secs)
+                and not sl._planos_paralelos(secs)):
+            forma = sl._loft_liso(secs, False, False, False)  # codo: la pared tampoco debe cruzar su borde
+    if forma is not None:
+        forma = _simplificar(forma)
+        return _simplificar(geo.unificar_caras(forma)) if fusionar_tangentes else forma
     if rieles or exacta:
         forma = _solevar_con_rieles(secs, [_alambre_unico(r, "El riel") for r in rieles], condicion_inicio, condicion_fin,
                                     condiciones_medias, cerrada, exacta)

@@ -604,7 +604,11 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
             ps.MakeSolid()
         forma = ps.Shape()
     else:
-        forma = sfc._cupula(secs, condicion_inicio, condicion_fin, solido) if condiciones else None
+        forma = (sfc._solevar_coaxial(exteriores, condicion_inicio, condicion_fin, condiciones_medias, solido)
+                 if condicion_exacta and not (cerrada or reglada) and not any(s[2] for s in secs if s[0] == "alambre")
+                 else None)
+        if forma is None and condiciones:
+            forma = sfc._cupula(secs, condicion_inicio, condicion_fin, solido)
         if forma is None and exacta:
             forma = sfc._solevar_con_rieles(exteriores, [], condicion_inicio, condicion_fin, None, False, True,
                                             solido=solido)

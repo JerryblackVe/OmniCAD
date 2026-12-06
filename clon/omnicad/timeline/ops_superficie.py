@@ -14,7 +14,7 @@ from .operaciones import (ANGULO, OPERACIONES_CUERPO, ErrorOperacion, Operacion,
                           _migrador, _resolver, _resolver_todas, _version_de, aplicar_resultado, espesor_plastico,
                           registrar_operacion)
 from .ops_modificar import OpEmpalme, empalme_de_reglas
-from .ops_solido import OpBobina, OpTuberia, _en_cadena, _migrar_angulo_despegue
+from .ops_solido import OpBobina, OpTuberia, _en_cadena, _exigir_sin_autointersecciones, _migrar_angulo_despegue
 
 LADOS = {"un_lado": "Un lado", "dos_lados": "Dos lados", "simetrica": "Simétrica"}
 
@@ -246,6 +246,7 @@ class OpSupSolevacion(_OpSuperficie):
               "condicion_inicio": None, "condicion_fin": None, "condiciones_medias": {}, "fusionar_tangentes": False,
               "cadena": False, "condicion_exacta": False, "version_angulo": 2}
     REFS = ("secciones", "carriles", "linea_central")
+    REVISA_AUTOINTERSECCIONES = True
     migrar_receta = staticmethod(_migrar_angulo_despegue)       # P-147d: el ángulo de despegue, desde la normal
 
     def dependencias(self):
@@ -286,13 +287,15 @@ class OpSupSolevacion(_OpSuperficie):
             if not any(a.IsSame(x) for otro in rieles for x in otro for a in riel):     # otro tramo de una cadena ya elegida
                 rieles.append(riel)
         central = _curvas(p["linea_central"], estado, "la línea central")[1] if p["linea_central"] else None
-        self._nuevo(estado, ctx, _sf().solevar_superficie(
+        forma = _sf().solevar_superficie(
             secciones, cerrada=p["cerrada"], reglada=p["reglada"], rieles=rieles, linea_central=central,
             condicion_inicio=self._condicion(p["condicion_inicio"], ents, 0, ctx, estado),
             condicion_fin=self._condicion(p["condicion_fin"], ents, -1, ctx, estado),
             condiciones_medias={int(k): self._condicion(c, ents, int(k), ctx, estado)
                                 for k, c in p["condiciones_medias"].items()},
-            fusionar_tangentes=p["fusionar_tangentes"], condicion_exacta=p["condicion_exacta"]))
+            fusionar_tangentes=p["fusionar_tangentes"], condicion_exacta=p["condicion_exacta"])
+        _exigir_sin_autointersecciones(ctx, forma, "La lámina", "reordená los perfiles.", superficie=True)
+        self._nuevo(estado, ctx, forma)
 
 
 class OpParche(_OpSuperficie):
