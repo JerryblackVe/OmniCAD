@@ -1547,8 +1547,9 @@ def agrandar_con_holgura(forma, holgura):
     try:
         agrandados = [_prisma_agrandado(s, float(holgura)) or _desfase_cuerpo(s, float(holgura), GeomAbs_Arc)
                       for s in geo.solidos(forma)]
-    except _DesfaseNoTermina as e:      # B-1063: el aviso del vaciado no sirve acá
-        raise geo.ErrorGeometria("No se pudo dejar holgura: el kernel no termina con este valor. Probá otro.") from e
+    except geo.ErrorGeometria as e:     # los avisos del desfase hablan de «vaciar»: acá es la holgura
+        raise geo.ErrorGeometria(f"No se pudo dejar holgura: el kernel no pudo con {float(holgura):g} mm en esta "
+                                 "geometría. Probá otro valor.") from e
     return agrandados[0] if len(agrandados) == 1 else geo.compuesto(agrandados)
 
 

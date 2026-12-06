@@ -34,10 +34,11 @@ def test_un_cuerpo_con_caras_libres_sano_se_desfasa_en_el_proceso_aparte():
     assert geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
 
 
-def test_la_holgura_con_el_desfase_que_no_termina_no_habla_de_vaciar(monkeypatch):
-    def no_termina(*_a):
-        raise sm._DesfaseNoTermina("No se pudo vaciar: x")
-    monkeypatch.setattr(sm, "_desfase_cuerpo", no_termina)
-    with pytest.raises(geo.ErrorGeometria, match="holgura") as e:
-        sm.agrandar_con_holgura(BRepBuilderAPI_NurbsConvert(geo.caja(10, 10, 10), True).Shape(), 1.0)
-    assert "vaciar" not in str(e.value)
+def test_la_holgura_que_el_kernel_no_puede_no_habla_de_vaciar(monkeypatch):
+    for error in (sm._DesfaseNoTermina("No se pudo vaciar: x"), geo.ErrorGeometria("El vaciado falló: y")):
+        def falla(*_a, error=error):
+            raise error
+        monkeypatch.setattr(sm, "_desfase_cuerpo", falla)
+        with pytest.raises(geo.ErrorGeometria, match="holgura") as e:
+            sm.agrandar_con_holgura(BRepBuilderAPI_NurbsConvert(geo.caja(10, 10, 10), True).Shape(), 1.0)
+        assert "vaci" not in str(e.value) and "\n" not in str(e.value)
