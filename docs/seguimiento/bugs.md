@@ -8,6 +8,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| B-1062 | Superficie › Engrosar sobre una superficie libre (solevación): lento. Kernel 2,7 s + revisión de autointersecciones 7,3 s (0 cruces); en la app, previa 3,8 s y tres congelamientos de 1,4–1,6 s tras Aceptar | Abierto | Media | Meta: kernel + revisión del repro ≤ 3 s en total (hoy 9,9 s), ningún bloqueo de la ventana > 250 ms, `tests/test_fluidez.py` verde, sin aprobar en silencio una superficie sin comprobar (B-394, B-853) | Repro sin ventana: loft círculo → rectángulo, `thicken` espesor 2; registro de uso de la sesión del 6/12 (bloqueos en `geometria._integrar_malla`) | 2026-12-06 |
 | B-1059 | Superficie › Solevación: cruces en la pared o en sus bordes | Abierto | Alta | El retorno coaxial se rechaza y el codo del repro sale sin cruces. Falta construir el lazo radial sano sin carriles y distinguir cruces reales de contactos tangentes cuando el análisis solo marca aristas. | `clon/tests/test_solevacion_fase2.py`; casos 4 y 11 de `evidencias/solevacion_fase1.md` | 2026-12-06 |
 | B-1058 | Sólido › Combinar: con superficies como cuerpos de herramienta la previa dice «La operación 'unir' falló en el kernel», sin decir que no sirven | Sin verificar | Baja | Reproducirlo eligiendo con el mouse; filtrar la selección o dar un mensaje claro como Fusion | `clon/omnicad/nucleo/geometria.py` (mensaje); visto el 5/12 en `main` con la selección puesta por código | 2026-12-05 |
 | B-1057 | Bocetos › en Linux la app puede caerse («Segmentation fault») dentro del solver mientras el diagnóstico de restricciones corre en otro hilo: una vez en `test_f5_avisa_que_calcula_y_luego_el_resultado` con 6 tests en paralelo; sola pasa 6 de 6 | Abierto | Media | Repetir con carga en la VPS y `faulthandler`; ver `solver.jac` (Rust) desde el hilo de `conflictos_sin_esperar` | `tests/test_conflictos_boceto.py::test_f5_avisa_que_calcula_y_luego_el_resultado` (VPS) | 2026-12-05 |
@@ -155,6 +156,11 @@ Cada fila salió de comparar ENSAMBLAR (uniones, componentes, grupo rígido, ví
 
 Ficha original de cada bug abierto o parcial (del PROJECT_LOG al 2026-10-20); se borra junto con su fila. La tabla
 de arriba manda sobre este texto.
+
+### B-1062 · Engrosar de una superficie libre es lento
+
+- **Medido (6/12):** repro sin ventana (loft círculo → rectángulo, espesor 2): total 9,89 s = kernel 2,65 s + `revision._autointersecciones_seguras` 7,32 s (0 cruces). En la app: previa 3,8 s (kernel 3,67 s) y, tras Aceptar, tres bloqueos de la ventana de 1,4–1,6 s en `geometria._integrar_malla`.
+- **Meta:** kernel + revisión ≤ 3 s en el repro, bloqueos < 250 ms, `tests/test_fluidez.py` verde, sin perder la compuerta de B-394/B-853.
 
 ### B-1059 · Solevación de superficie con cruces
 

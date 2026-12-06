@@ -3143,16 +3143,8 @@ class VentanaPrincipal(QMainWindow):
                 QMessageBox.warning(self, NOMBRE_APP, str(e))
             return False
 
-    def _agregar(self, op, aparte=False, desde_panel=False):
+    def _agregar(self, op, aparte=False):
         res = self.doc.agregar(op, aparte=aparte)
-        if desde_panel and res.estado == "error":     # B-503: como una previa que falla: el paso no queda y el panel lo dice
-            diferir, self.doc.diferir_calculo = self.doc.diferir_calculo, False   # un CalculoDiferido acá repetía el agregar
-            try:
-                self.doc.deshacer()
-            finally:
-                self.doc.diferir_calculo = diferir
-            self.doc._rehacer.pop()
-            raise ErrorDocumento(res.mensaje)
         self._informar(op, res)
 
     def _reemplazar(self, op, aparte=False):
@@ -3511,7 +3503,19 @@ class VentanaPrincipal(QMainWindow):
                 panel.setVisible(visible)
                 if panel.manipuladores is not None:
                     panel.manipuladores.ocultar(not visible)
-        hecho = self._cambio_aparte(lambda: self._reemplazar(op, aparte) if edicion else self._agregar(op, aparte, True),
+        def aplicar():
+            from .. import api
+
+            sesion = api.Sesion(self.doc)
+            with sesion.transaccion():
+                sesion.tolerar_errores = True   # solo se rechaza el paso que se está aceptando, no los posteriores
+                res = (self.doc.reemplazar(op.id, op, aparte=aparte) if edicion
+                       else self.doc.agregar(op, aparte=aparte))
+                if res.estado == "error":    # B-503/B-1061: no confirmar ni perder el historial de Rehacer
+                    raise ErrorDocumento(res.mensaje)
+            self._informar(op, res)
+
+        hecho = self._cambio_aparte(aplicar,
                                     None if panel is None else panel.aceptar, mallas, lambda: ver(True))
         if not hecho:
             ver(hecho is not None)
