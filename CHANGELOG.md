@@ -12,7 +12,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Celosía:** un solo botón en Sólido › Crear llena cualquier cuerpo con 8 patrones (Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb), con piel exterior opcional y lista para imprimir.
 
 ### Cambiado
-- **Navegador y tarjetas:** íconos distintos para sólidos, superficies y mallas; el Navegador indica si la superficie está abierta o cerrada y cuántos triángulos tiene la malla (P-266).
+- **Navegador y tarjetas:** íconos distintos para sólidos, superficies y mallas; el Navegador indica si la superficie está abierta o cerrada y cuántos triángulos tiene la malla.
 - **Voronoi orgánico:** más rápido, con celdas de tamaños distintos y pared mínima garantizada para imprimir.
 - **Voronoi 3D:** sale en una sola pieza, y Unir y Cortar con otros cuerpos andan.
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
