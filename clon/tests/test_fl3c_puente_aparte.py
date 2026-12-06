@@ -175,3 +175,77 @@ def test_b1066_con_un_boceto_proyectado_antes_el_paso_nuevo_al_final_igual_va_ap
     tareas.clear()
     ok(s, "create_box", **UNIR)
     assert tareas == []
+
+
+def _receta_solevacion():
+    import json
+    from pathlib import Path
+    return json.loads((Path(__file__).parent / "datos" / "b1063_receta.json").read_text(encoding="utf-8"))
+
+
+def test_b1066_apply_recipe_en_vivo_calcula_aparte_y_da_el_mismo_cuerpo(monkeypatch):
+    """`apply_recipe` cargaba la receta de la solevación círculo→ranura en la ventana (11,8 s): con `nuevos_aparte` la
+    calcula el proceso aparte entera (con los efectos de sus bocetos) y el cuerpo es el mismo."""
+    receta, tareas, original = _receta_solevacion(), [], Documento.calcular_aparte
+
+    def calcular(doc, tarea, datos, esperar=None):
+        tareas.append(tarea)
+        return original(doc, tarea, datos, esperar)
+
+    monkeypatch.setattr(Documento, "calcular_aparte", calcular)
+    s = api.Sesion()
+    s.doc.nuevos_aparte = True
+    ok(s, "apply_recipe", recipe=receta)
+    assert tareas == ["recalcular_documento"]
+    assert [r.estado for r in s.doc.resultados] == ["ok"] * 4
+    assert _volumen(s.doc) == pytest.approx(60786.84, rel=1e-6)
+
+
+def test_b1066_apply_recipe_sin_nuevos_aparte_o_barata_no_lo_manda_aparte(monkeypatch):
+    receta = _receta_solevacion()
+    receta["operaciones"] = [o for o in receta["operaciones"] if o["tipo"] != "solevacion"]
+    tareas, original = [], Documento.calcular_aparte
+    monkeypatch.setattr(Documento, "calcular_aparte", lambda doc, t, d, e=None: tareas.append(t) or original(doc, t, d, e))
+    s = api.Sesion()
+    ok(s, "apply_recipe", recipe=receta)                 # fuera del puente en vivo: como siempre
+    caja = api.Sesion()
+    ok(caja, "create_box", length=5, width=5, height=5)
+    s2 = api.Sesion()
+    s2.doc.nuevos_aparte = True
+    ok(s2, "apply_recipe", recipe=ok(caja, "get_recipe")["recipe"])     # solo una caja: barata, se queda en la ventana
+    assert tareas == [] and len(s2.doc.operaciones) == 1
+
+
+def test_b1066_aceptar_conserva_las_mallas_hechas_aparte_aunque_la_ventana_se_redibuje(ventana):
+    """Al aceptar, el aviso diferido redibuja la previa del panel y vaciaba la caché del visor: la malla hecha aparte se
+    rehacía en la ventana (solevación círculo→ranura: 310 ms de parada). Tienen que quedar al terminar `_cambio_aparte`."""
+    ventana.set_documento(Documento())
+    doc, visor = ventana.doc, ventana.visor
+    centinela = {123456789: ("malla hecha aparte",)}
+    visor.precargar(centinela)
+    doc._notificar()
+    assert 123456789 not in visor._cache                 # el redibujo de la ventana sí vacía lo que no está en el modelo
+    doc._precalculo, ventana._mallas_aparte = [("tarea", {}, {})], centinela
+    try:
+        assert ventana._cambio_aparte(lambda: doc._notificar() or True)
+    finally:
+        doc._precalculo = ventana._mallas_aparte = None
+    assert 123456789 in visor._cache
+
+
+def test_b1066_execute_code_manda_aparte_solo_los_pasos_costosos(ventana, monkeypatch):
+    """`execute_code` tiene la ventana tomada y repite pasos: manda aparte solo los de `TIPOS_COSTOSOS` (acá, el chaflán
+    hace de costoso para no esperar una solevación); el cilindro, que no lo es, se calcula en la ventana."""
+    from omnicad.timeline import documento
+    from omnicad.ui.puente import PuenteAgentes
+    ventana.set_documento(Documento())
+    ventana.prefs["general/puente_codigo"] = True
+    monkeypatch.setattr(documento, "TIPOS_COSTOSOS", ("chaflan",))
+    tareas, original = [], Documento.calcular_aparte
+    monkeypatch.setattr(Documento, "calcular_aparte", lambda doc, t, d, e=None: tareas.append(t) or original(doc, t, d, e))
+    codigo = ("llamar('create_cylinder', {'radius': 5, 'height': 30})\n"
+              "llamar('chamfer', {'edges': '>Z', 'distance': 1})\n")
+    r = PuenteAgentes(ventana).ejecutar("execute_code", {"code": codigo})
+    assert r["ok"], r
+    assert tareas == ["prevuelo_cambio"]
+    assert len(ventana.doc.operaciones) == 2 and not ventana.doc.nuevos_aparte

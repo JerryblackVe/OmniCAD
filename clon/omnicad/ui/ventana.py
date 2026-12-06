@@ -3275,15 +3275,13 @@ class VentanaPrincipal(QMainWindow):
         previos, mallas_previas = list(doc._precalculo or ()), self._mallas_aparte or {}
         doc.diferir_calculo = len(previos) < 4
         # B-899: al repetir, la ventana se redibuja una vez al final, no con cada cambio ni al volver atrás si otro se difiere
-        avisos, antes, pendiente = bool(previos) and not doc.diferir_avisos, doc.estado_final, None
+        avisos, antes, pendiente, hecho = bool(previos) and not doc.diferir_avisos, doc.estado_final, None, None
         doc.diferir_avisos = doc.diferir_avisos or avisos
         try:
             hecho = self._intentar(funcion)
         except CalculoDiferido as d:
             pendiente = d
         else:
-            if hecho and self._mallas_aparte:       # la previa del panel, aún a la vista, las sacó de la caché del visor
-                self.visor.precargar(self._mallas_aparte)
             if hecho and mallas_previa and (final := doc.estado_final) is not None:
                 # B-907: calculado en la ventana (mover, FL-5), el cuerpo de la previa tampoco se vuelve a mallar (B-337)
                 final._mallas_hijo = {**mallas_previa, **vars(final).get("_mallas_hijo", {})}
@@ -3294,6 +3292,10 @@ class VentanaPrincipal(QMainWindow):
                 doc.diferir_avisos, avisar, doc._aviso_diferido = False, doc._aviso_diferido, False
                 if avisar and (pendiente is None or doc.estado_final is not antes):    # volvió a la foto: ya está a la vista
                     self._intentar(doc._notificar)
+            if hecho and self._mallas_aparte:
+                # B-1066: la previa del panel, aún a la vista, saca de la caché del visor (también al avisar) las mallas hechas
+                # aparte; sin esto Aceptar las rehacía en la ventana (solevación círculo→ranura: 310 ms de parada)
+                self.visor.precargar(self._mallas_aparte)
         resultado = {}
 
         def cortar(_segundos=0):

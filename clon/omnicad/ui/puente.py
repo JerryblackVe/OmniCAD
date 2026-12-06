@@ -359,8 +359,8 @@ class PuenteAgentes(QObject):
         copia_anterior = proyecto.ruta_autoguardado(doc)     # por si la herramienta guarda en otra ruta o cambia de documento
         habia_cambios = doc.modificado
         # FL-3c: un paso nuevo no traba la ventana (Unir 17 perfiles: 5 s); execute_code ya la tiene tomada con su diálogo y
-        # mandaría al proceso aparte cada paso de su bucle con la receta entera
-        doc.nuevos_aparte = modifica and herramienta != "execute_code"
+        # mandaría al proceso aparte cada paso de su bucle con la receta entera: solo manda los costosos (B-1066)
+        doc.nuevos_aparte = modifica and (True if herramienta != "execute_code" else "costosos")
         doc.diferir_avisos = modifica           # FL-3c: la ventana se actualiza al final, con las mallas de `_mallar_en_hilo`
         latido, dialogo = self._dialogo_codigo() if herramienta == "execute_code" else (None, None)
         self.sesion.latido = latido

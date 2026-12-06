@@ -658,7 +658,7 @@ def apply_recipe(sesion, recipe: dict, mode: Literal["replace", "append"] = "rep
     try:
         if mode == "replace":
             doc._guardar_para_deshacer()
-            doc._cargar(recipe)
+            doc._cargar(recipe, aparte=doc.nuevos_aparte is True)     # B-1066: en vivo, la receta pesada no traba la ventana
             doc.nombre = recipe.get("nombre", "Sin título")
             doc.vistas, doc.espacios = dict(recipe.get("vistas", {})), dict(recipe.get("espacios", {}))
             doc.comentarios = [dict(c) for c in recipe.get("comentarios", [])]
@@ -685,7 +685,7 @@ def apply_recipe(sesion, recipe: dict, mode: Literal["replace", "append"] = "rep
             for k, v in props.items():
                 combinada["propiedades"].setdefault(k, v)
             doc._guardar_para_deshacer()
-            doc._cargar(combinada)
+            doc._cargar(combinada, aparte=doc.nuevos_aparte is True)
         for o, r in zip(doc.operaciones, doc.resultados, strict=False):      # un paso nuevo con error = receta mala
             if r.estado == "error" and estados.get(o.id, ("",))[0] != "error":
                 raise desde_mensaje(r.mensaje, f"El paso «{o.nombre}» ({o.id}) de la receta falló y se deshizo (el documento quedó como estaba): ")

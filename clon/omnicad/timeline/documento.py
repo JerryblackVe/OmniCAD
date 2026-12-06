@@ -100,6 +100,9 @@ def _cambios_de_cuerpos(antes, despues, solo_mallas=False):
 
 
 _FALTA = object()      # parámetro que un paso consultó y no existía
+# shortcut: solo la solevación tiene medida (11 s en la ventana, B-1066); el barrido es de la misma familia libre del kernel.
+# Si otro tipo congela la ventana desde execute_code, se agrega acá.
+TIPOS_COSTOSOS = ("solevacion", "barrido")
 
 
 def _mismo_valor(a, b):
@@ -368,9 +371,10 @@ class Documento:
         self._rehacer.pop()
         self._cargar(datos, calculo)
 
-    def _cargar(self, datos, calculo=None):
+    def _cargar(self, datos, calculo=None, aparte=False):
         """Deshacer/rehacer: vuelve a la receta `datos` recalculando solo desde el primer paso que cambia (antes
-        recalculaba desde el paso 0: con una rosca modelada de 30 s, cada deshacer tardaba ~35 s)."""
+        recalculaba desde el paso 0: con una rosca modelada de 30 s, cada deshacer tardaba ~35 s). `aparte`: B-1066,
+        `apply_recipe` en vivo; si el proceso aparte falla, se calcula aquí como siempre."""
         for n, d in enumerate(datos.get("operaciones", []), 1):    # B-285: un id raro rompía después delete_feature
             if not isinstance(d.get("id"), str) or not d["id"].strip():
                 raise ErrorOperacion(f"Paso {n}: id de texto, llegó {d.get('id')!r}.")
@@ -388,7 +392,13 @@ class Documento:
         for props in (datos.get("propiedades") or {}).values():                   # B-262: nombres de cuerpos también
             exigir_nombre(props.get("nombre") if isinstance(props, dict) else None)
         if calculo is None:
-            calculo = self._prevuelo_receta(datos)
+            try:
+                calculo = self._prevuelo_receta(datos, aparte)
+            except ErrorDocumento as e:
+                from ..nucleo.aislado import Cancelado
+                if not aparte or isinstance(e.__cause__, Cancelado):
+                    raise
+                calculo = self._prevuelo_receta(datos)
         antes_ops, antes_marcador, antes_props = self.operaciones, self.marcador, self.propiedades
         antes_valores = self._valores_o_nada()
         self.parametros = TablaParametros.desde_lista(datos.get("parametros"))
@@ -512,7 +522,7 @@ class Documento:
         # B-1066: un paso al final solo calcula aparte él mismo (los anteriores ya están hechos aquí): un boceto con proyecciones
         # antes no lo deja en la ventana (solevar círculo→ranura la congelaba ~11 s).
         al_final = desde == self.marcador == len(self.operaciones)
-        forzado = (not aparte and self.nuevos_aparte
+        forzado = (not aparte and self._nuevo_aparte(op)
                    and not self._pasos_con_efectos_propios([op] if al_final else self.operaciones))
         try:
             calculo = (None if not aparte and desde == self.marcador and _barata(cambio["operacion"])   # FL-5
@@ -1118,6 +1128,11 @@ class Documento:
                 and not cambiados & set().union(*self._usados[:k])
                 and all(datos.get(c) == actual.get(c) for c in fijos))
 
+    def _nuevo_aparte(self, op):
+        """`nuevos_aparte` True: todo paso nuevo va aparte; "costosos" (execute_code, que ya tiene la ventana tomada y
+        repite pasos en un bucle): solo los de `TIPOS_COSTOSOS`, cuyo cálculo en la ventana la congelaba (B-1066)."""
+        return self.nuevos_aparte is True or (bool(self.nuevos_aparte) and op.TIPO in TIPOS_COSTOSOS)
+
     def _pasos_con_efectos_propios(self, pasos):
         """Hay un boceto con proyecciones o textos paramétricos: al calcular deja en el propio paso (`rehechas`, `perdidas`,
         `_textos_parametricos`) lo que el proceso aparte no trae de vuelta (la silueta rehecha perdía sus ids). Con 60 pasos o
@@ -1131,8 +1146,9 @@ class Documento:
             return
         return self._solicitar_calculo("prevuelo_parametros", {"receta": self.a_dict(), "parametros": tabla.a_lista()})
 
-    def _prevuelo_receta(self, datos):
-        """Calcula una receta propuesta antes de mover el historial o consumir una entrada de deshacer."""
+    def _prevuelo_receta(self, datos, aparte=False):
+        """Calcula una receta propuesta antes de mover el historial o consumir una entrada de deshacer. `aparte`: aunque el
+        documento sea chico (B-1066, `apply_recipe` en vivo); una receta de solo primitivas baratas igual se queda aquí."""
         operaciones = datos.get("operaciones", [])
         if not isinstance(operaciones, list) or not all(isinstance(o, dict) for o in operaciones):
             return None                 # la validación habitual informa el dato mal formado
@@ -1141,7 +1157,7 @@ class Documento:
             return None
         activos = sum(not o.get("suprimida", False) for o in operaciones[:max(0, marcador)])
         anteriores = sum(not o.suprimida for o in self.operaciones[:self.marcador])
-        if self._prevuelo_corresponde(max(0, activos - anteriores)) and not self._receta_barata(datos):
+        if self._prevuelo_corresponde(max(0, activos - anteriores), aparte) and not self._receta_barata(datos):
             return self._solicitar_calculo("recalcular_documento", {"receta": datos})
 
     def _prevuelo_cambio(self, cambio, previa=False, aparte=False):
