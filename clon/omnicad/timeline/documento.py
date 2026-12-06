@@ -509,7 +509,11 @@ class Documento:
         tabla, contador = self._tabla_cotas(self.operaciones[:self.marcador] + [op] + self.operaciones[self.marcador:])
         desde = min(self.marcador, self._primer_afectado(tabla))
         cambio = {"tipo": "agregar", "indice": self.marcador, "operacion": op.a_dict()}
-        forzado = not aparte and self.nuevos_aparte and not self._pasos_con_efectos_propios()
+        # B-1066: un paso al final solo calcula aparte él mismo (los anteriores ya están hechos aquí): un boceto con proyecciones
+        # antes no lo deja en la ventana (solevar círculo→ranura la congelaba ~11 s).
+        al_final = desde == self.marcador == len(self.operaciones)
+        forzado = (not aparte and self.nuevos_aparte
+                   and not self._pasos_con_efectos_propios([op] if al_final else self.operaciones))
         try:
             calculo = (None if not aparte and desde == self.marcador and _barata(cambio["operacion"])   # FL-5
                        else self._prevuelo_cambio(cambio, aparte=aparte or forzado))
@@ -1114,12 +1118,12 @@ class Documento:
                 and not cambiados & set().union(*self._usados[:k])
                 and all(datos.get(c) == actual.get(c) for c in fijos))
 
-    def _pasos_con_efectos_propios(self):
+    def _pasos_con_efectos_propios(self, pasos):
         """Hay un boceto con proyecciones o textos paramétricos: al calcular deja en el propio paso (`rehechas`, `perdidas`,
         `_textos_parametricos`) lo que el proceso aparte no trae de vuelta (la silueta rehecha perdía sus ids). Con 60 pasos o
         más el hueco ya existía; el criterio de costo no lo agranda."""
         return any(getattr(getattr(op, "boceto", None), "proyecciones", None) or getattr(op, "_textos_parametricos", None)
-                   for op in self.operaciones)
+                   for op in pasos)
 
     def _prevuelo_parametros(self, tabla):
         """Calcula sin modificar el documento ni deshacer; omite documentos chicos, OmniKernel y el propio hijo."""

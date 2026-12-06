@@ -150,3 +150,28 @@ def test_fl3c_la_barra_muestra_los_pasos_y_no_se_cierra_sola(ventana, monkeypatc
         assert (espera.minimum(), espera.maximum(), max(espera.value(), 0)) == rango
     assert not espera.wasCanceled()
     espera.deleteLater()
+
+
+def test_b1066_con_un_boceto_proyectado_antes_el_paso_nuevo_al_final_igual_va_aparte(monkeypatch):
+    """Solevar círculo→ranura congelaba ~11 s la ventana: el boceto con proyecciones antes dejaba el paso en el hilo de la
+    ventana. Un paso al final solo calcula aparte él mismo, así que va aparte; en el medio (recalcula pasos con efectos) no."""
+    import json
+    from pathlib import Path
+    receta = json.loads((Path(__file__).parent / "datos" / "b1063_receta.json").read_text(encoding="utf-8"))
+    receta["operaciones"] = [o for o in receta["operaciones"] if o["tipo"] != "solevacion"]
+    s, tareas, original = api.Sesion(Documento.desde_dict(receta)), [], Documento.calcular_aparte
+    assert s.doc._pasos_con_efectos_propios(s.doc.operaciones)
+
+    def calcular(doc, tarea, datos, esperar=None):
+        tareas.append(tarea)
+        return original(doc, tarea, datos, esperar)
+
+    monkeypatch.setattr(Documento, "calcular_aparte", calcular)
+    s.doc.nuevos_aparte = True
+    ok(s, "create_cylinder", radius=5, height=30)
+    ok(s, "create_box", **UNIR)
+    assert tareas == ["prevuelo_cambio"]            # el cilindro es barato: solo la unión va aparte
+    s.doc.marcador -= 1                              # en el medio, los pasos de después se recalculan aquí: como antes
+    tareas.clear()
+    ok(s, "create_box", **UNIR)
+    assert tareas == []

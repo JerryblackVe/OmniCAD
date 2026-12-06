@@ -19,6 +19,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Solevación por agente:** pedir desde un agente una solevación pesada (círculo a ranura) con un boceto proyectado antes ya no deja la ventana sin responder: se calcula aparte.
 - **Vaciado:** en una solevación de secciones desfasadas, un espesor que el motor no puede calcular ya no deja la app esperando 15 minutos: avisa en 1 renglón «No se pudo vaciar» a los pocos segundos, también cuando se quita una cara.
 - **Engrosar:** si no se puede comprobar el resultado, Aceptar deja el documento como estaba y muestra el error en el panel.
 - **Solevación:** los perfiles circulares coaxiales conservan el ángulo al cambiar el peso de despegue, y Superficie rechaza las láminas cuando detecta paredes que se cruzan.
