@@ -104,3 +104,28 @@ def test_opencode_arranca_en_la_copia_y_con_el_entorno_de_entrada(monkeypatch, t
     assert (bash, modo) == ("bash", "-lic")  # sin login la VPS no trae cargo ni pip en el PATH
     assert adentro.startswith("cd /home/u/OmniCAD/.worktrees/P-1 && PYTHONPATH=/home/u/OmniCAD/.worktrees/P-1/clon ")
     assert shlex.split(adentro)[-2:] == ["-s", "ses 1"]
+
+
+def test_ejecutar_lanza_opencode_suelto_con_el_pedido_y_el_modelo_de_la_vps(monkeypatch, tmp_path):
+    pedido = tmp_path / "pedido.md"
+    pedido.write_text("hacé X", encoding="utf-8")
+    enviados, lanzados = [], []
+    monkeypatch.setattr(vps, "preparar", lambda tarea, ademas: {"carpeta": "/v/OmniCAD/.worktrees/P-1"})
+    monkeypatch.setattr(vps, "ssh", lambda orden, entrada=None: enviados.append((orden, entrada)) or subprocess.CompletedProcess(orden, 1))
+    monkeypatch.setattr(vps, "host", lambda: "yo@maquina")
+    monkeypatch.setattr(vps.subprocess, "run", lambda orden, **k: lanzados.append(orden) or subprocess.CompletedProcess(orden, 0))
+    assert vps.ejecutar("P-1", str(pedido), None, "high", esperar_fin=False) == 0
+    assert enviados[-1] == ("cat > /v/OmniCAD/.worktrees/P-1.pedido.md", b"hac\xc3\xa9 X")  # el pedido viaja por stdin
+    bash, modo, afuera = shlex.split(lanzados[0][-1])
+    assert (bash, modo) == ("bash", "-lic") and "setsid nohup" in afuera and afuera.rstrip().endswith("&")
+    interno = shlex.split(afuera)[shlex.split(afuera).index("-c") + 1]  # lo que queda suelto en la VPS
+    assert "-m openai/gpt-6.2-sol --variant high" in interno and "P-1.rc" in interno
+
+
+def test_ejecutar_no_lanza_otro_opencode_si_ya_hay_uno_trabajando(monkeypatch, tmp_path):
+    pedido = tmp_path / "pedido.md"
+    pedido.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(vps, "preparar", lambda tarea, ademas: {"carpeta": "/v/P-1"})
+    monkeypatch.setattr(vps, "ssh", lambda orden, entrada=None: subprocess.CompletedProcess(orden, 0))  # log sin .rc
+    with pytest.raises(vps.Fallo, match="ya está trabajando"):
+        vps.ejecutar("P-1", str(pedido), None, None)

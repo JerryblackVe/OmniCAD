@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-05 · P-267 VPS sin desorden.** `scripts/vps.py abrir|cerrar|estado`: copia limpia por tarea, frena si hay otra sin cerrar, trae parche e informes. 6 planes y `coordinacion.md` actualizados. `test_vps.py`; probado en la VPS real.
+- **2026-12-05 · P-267 VPS sin desorden.** `scripts/vps.py ejecutar <ID> <pedido>`: copia limpia de main, OpenCode sin pantalla en la VPS y trae el parche solo (+ abrir/cerrar/estado). Probado real; 6 planes corregidos. ruff y 10 tests OK.
 - **2026-12-05 · P-266 (rama ChatGPT, a `main`).** Revisada: ruff limpio, 2238 tests directos OK, `herramientas.md` regenerada. Windows 100/150 % mirado. Faltan Fusion, fluidez, lista UX y novato. Visto B-1058.
 - **2026-12-05 · ChatGPT.** Prompt maestro rev. 1.1 (`docs/chatgpt`): rama por ítem desde `main`, solo el ítem nombrado, no cierra filas, sin `.patch`. Fila P-265 (45 vs 60 caracteres). `tests_afectados.py` 564 OK, ruff limpio.
 - **2026-12-05 · B-1056.** Boceto: la Línea engancha puntos del modelo (`timeline/enganche.py`); 3D los liga, 2D los proyecta; `infer_sketch_snap_3d` da reference y `draw_line_3d` start/end_reference. `test_b1056_enganche_*` 12 OK; Windows: 2 ms por movimiento.

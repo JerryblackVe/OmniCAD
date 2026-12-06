@@ -1,7 +1,10 @@
 """Abrir y cerrar una tarea de OpenCode en la VPS sin mezclar trabajos (P-267).
 
 Desde la PC, en la raíz del repo:
-    clon/.venv/Scripts/python.exe scripts/vps.py abrir <ID>    copia limpia de main y OpenCode adentro
+    clon/.venv/Scripts/python.exe scripts/vps.py ejecutar <ID> <pedido.md> [--modelo p/m] [--variante v]   (modelo: gpt-6.2-sol)
+        TODO SOLO: copia limpia, OpenCode sin terminal en la VPS con ese pedido, espera y trae el resultado
+        (`--sin-esperar` lo deja corriendo; `esperar <ID>` retoma la espera y cierra al terminar bien)
+    clon/.venv/Scripts/python.exe scripts/vps.py abrir <ID>    lo mismo a mano: OpenCode con pantalla, en tu terminal
     clon/.venv/Scripts/python.exe scripts/vps.py cerrar <ID>   trae parche e informes a evidencias/vps/
     clon/.venv/Scripts/python.exe scripts/vps.py estado        qué tareas hay en la VPS
 
@@ -22,6 +25,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 
 REF = "refs/remotes/pc/main"
@@ -186,7 +190,8 @@ def pedir(*orden):
                   input=Path(__file__).read_bytes())
 
 
-def abrir(tarea, ademas, args_opencode, con_opencode=True):
+def preparar(tarea, ademas):
+    """Manda main a la VPS y deja la copia limpia de la tarea; devuelve sus datos."""
     raiz = principal()
     if git(raiz, "status", "--porcelain", "--untracked-files=no"):
         print("⚠ Hay cambios sin commit en la PC: a la VPS solo va lo que está en main.")
@@ -203,12 +208,70 @@ def abrir(tarea, ademas, args_opencode, con_opencode=True):
     else:
         print(f"Copia limpia para {tarea}, de main {datos['base'][:8]}.")
     print(f"Carpeta: {datos['carpeta']}")
+    return datos
+
+
+def abrir(tarea, ademas, args_opencode, con_opencode=True):
+    datos = preparar(tarea, ademas)
     if not con_opencode:
         return 0
     carpeta = shlex.quote(datos["carpeta"])
     orden = f"cd {carpeta} && PYTHONPATH={carpeta}/clon ~/.opencode/bin/opencode {shlex.join(args_opencode)}"
     # -lic: un `ssh host orden` a secas arranca sin cargo ni pip en el PATH (no lee .profile ni .bashrc entero).
     return subprocess.call(["ssh", "-t", host(), f"bash -lic {shlex.quote(orden)}"])
+
+
+def ssh(orden, entrada=None):
+    return subprocess.run(["ssh", "-o", "BatchMode=yes", host(), orden], input=entrada, capture_output=True)
+
+
+# El que anda hoy en la VPS (sesión de ChatGPT de Gerardo); los de OpenCode Go dan «Invalid credential» allá.
+MODELO_VPS = "openai/gpt-6.2-sol"
+TOPE_ESPERA_MIN = 100  # un poco más que el `timeout 5400` de la corrida: si pasa, la VPS se reinició
+
+
+def ejecutar(tarea, pedido, modelo, variante, esperar_fin=True):
+    """Copia limpia + OpenCode sin terminal, suelto en la VPS (sigue aunque se corte la PC) + trae el resultado."""
+    texto = Path(pedido).read_bytes()
+    carpeta = preparar(tarea, False)["carpeta"]
+    q, ops = shlex.quote, f"-m {shlex.quote(modelo or MODELO_VPS)} "
+    if not ssh(f"test -f {q(carpeta + '.log')} && ! test -f {q(carpeta + '.rc')}").returncode:
+        raise Fallo(f"OpenCode ya está trabajando en {tarea}: esperalo con `esperar {tarea}`.")
+    if variante:
+        ops += f"--variant {q(variante)} "
+    ssh(f"cat > {q(carpeta + '.pedido.md')}", texto)
+    # shortcut: 90 min de tope por corrida; una tarea más larga se reanuda con `-s <sesión>` en otra corrida.
+    interno = (f'timeout 5400 ~/.opencode/bin/opencode run {ops}"$(cat {q(carpeta + ".pedido.md")})" '
+               f'> {q(carpeta + ".log")} 2>&1; echo $? > {q(carpeta + ".rc")}')
+    afuera = (f"cd {q(carpeta)} && rm -f {q(carpeta + '.rc')} && PYTHONPATH={q(carpeta)}/clon "
+              f"setsid nohup bash -c {q(interno)} < /dev/null > /dev/null 2>&1 &")
+    if subprocess.run(["ssh", "-o", "BatchMode=yes", host(), f"bash -lic {q(afuera)}"], capture_output=True).returncode:
+        raise Fallo("No pude lanzar OpenCode en la VPS.")
+    print(f"OpenCode trabajando en la VPS ({tarea}).")
+    return esperar(tarea) if esperar_fin else 0
+
+
+def esperar(tarea):
+    """Espera a que OpenCode termine; si salió bien, cierra y trae el resultado."""
+    carpeta = next((d["carpeta"] for d in json.loads(pedir("estado")) if d["id"] == tarea), None)
+    if not carpeta:
+        raise Fallo(f"No hay una tarea {tarea} abierta en la VPS.")
+    carpeta = shlex.quote(carpeta)
+    for minutos in range(TOPE_ESPERA_MIN):
+        r = ssh(f"cat {carpeta}.rc 2>/dev/null; true").stdout.decode().strip()
+        if r:
+            break
+        time.sleep(60)
+        if minutos % 5 == 4:
+            print(f"… {minutos + 1} min trabajando")
+    else:
+        raise Fallo(f"⚠ {tarea}: {TOPE_ESPERA_MIN} min sin respuesta (¿se reinició la VPS?). Seguí con `esperar {tarea}`.")
+    cola = ssh(f"tail -n 15 {carpeta}.log").stdout.decode("utf-8", "replace")
+    print(cola.rstrip())
+    if r != "0":
+        print(f"⚠ OpenCode terminó con error ({r}): la tarea {tarea} queda abierta en la VPS.")
+        return 1
+    return cerrar(tarea)
 
 
 def cerrar(tarea):
@@ -230,20 +293,34 @@ def main(argv):
         return 0
     corte = argv.index("--") if "--" in argv else len(argv)
     args, extra = argv[:corte], argv[corte + 1:]
+    valores = {}
+    for nombre in ("--modelo", "--variante"):
+        if nombre in args:
+            i = args.index(nombre)
+            if i + 1 >= len(args):
+                raise Fallo(f"Falta el valor de {nombre}.")
+            valores[nombre] = args[i + 1]
+            del args[i:i + 2]
     banderas = {a for a in args if a.startswith("--")}
     args = [a for a in args if a not in banderas]
-    if banderas - {"--ademas", "--sin-opencode"}:
-        raise Fallo(f"Opción desconocida: {', '.join(banderas - {'--ademas', '--sin-opencode'})}")
+    conocidas = {"--ademas", "--sin-opencode", "--sin-esperar"}
+    if banderas - conocidas:
+        raise Fallo(f"Opción desconocida: {', '.join(sorted(banderas - conocidas))}")
     if args == ["estado"]:
         for d in json.loads(pedir("estado")):
             print(f"{d['id']}: {d['estado']} · {d['carpeta']} · base {d['base'][:8]}")
         return 0
-    if len(args) != 2 or args[0] not in ("abrir", "cerrar"):
+    if args[:1] == ["ejecutar"] and len(args) == 3:
+        return ejecutar(validar(args[1]), args[2], valores.get("--modelo"), valores.get("--variante"),
+                        "--sin-esperar" not in banderas)
+    if len(args) != 2 or args[0] not in ("abrir", "cerrar", "esperar"):
         print(__doc__)
         return 2
     tarea = validar(args[1])
     if args[0] == "cerrar":
         return cerrar(tarea)
+    if args[0] == "esperar":
+        return esperar(tarea)
     return abrir(tarea, "--ademas" in banderas, extra, con_opencode="--sin-opencode" not in banderas)
 
 
