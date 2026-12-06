@@ -312,10 +312,10 @@ def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True):
     v1, v2 = medida(forma), medida(otra)
     if abs(v1 - v2) <= 1e-6 * max(abs(v1), abs(v2), 1.0):
         return forma
-    p1, p2 = _plegada(forma, solido), _plegada(otra, solido)
     # B-855: sin conteo (frío) no se rechaza (principio de Gerardo: una operación que hoy anda no puede fallar porque
     # la compuerta no llegó a contar): None cuenta como «no plegada», como antes de B-855.
-    return otra if p1 and not p2 else forma
+    # B-1066: `otra` solo importa si la primera se pliega; si está sana no se paga su revisión (~2 s en un solevado libre).
+    return otra if _plegada(forma, solido) and not _plegada(otra, solido) else forma
 
 
 def _plegada(forma, solido=True):

@@ -53,6 +53,22 @@ def test_un_cuerpo_con_caras_libres_sano_se_desfasa_en_el_proceso_aparte():
     assert geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
 
 
+def test_solevar_no_revisa_la_segunda_variante_si_la_primera_esta_sana(monkeypatch):
+    """B-1066: armar esa receta pagaba 3 revisiones de autointersecciones en proceso aparte (~2 s cada una); la de la
+    variante «sin ajuste» solo importa si la primera se pliega, así que sobra: quedan 2 (la del paso la exige B-462)."""
+    from omnicad.nucleo import aislado
+    tareas = []
+    real = aislado.correr
+
+    def contar(tarea, *a, **k):
+        tareas.append(tarea)
+        return real(tarea, *a, **k)
+    monkeypatch.setattr(aislado, "correr", contar)
+    (forma,) = (c.forma for c in Documento.desde_dict(RECETA).estado_final.cuerpos.values())
+    assert geo.es_valida(forma) and geo.volumen_exacto(forma) > 0
+    assert tareas.count("autointersecciones") == 2, tareas
+
+
 def test_la_holgura_que_el_kernel_no_puede_no_habla_de_vaciar(monkeypatch):
     for error in (sm._DesfaseNoTermina("No se pudo vaciar: x"), geo.ErrorGeometria("El vaciado falló: y")):
         def falla(*_a, error=error):
