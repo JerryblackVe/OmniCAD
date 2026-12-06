@@ -531,7 +531,7 @@ Quita un documento de la lista de recientes («Quitar de la lista»). No borra e
 
 ### `get_browser_state`
 
-Lista los grupos y conjuntos de selección guardados en el navegador y los bocetos con su estado, como los marca el navegador: status (fully_constrained = candado, over_constrained = marca roja de conflicto, under_constrained) y dof (grados de libertad). Qué choca: get_sketch › conflicts.
+Lista los grupos y conjuntos de selección guardados en el navegador y los bocetos con su estado, como los marca el navegador: status (fully_constrained = candado, over_constrained = marca roja de conflicto, under_constrained) y dof (grados de libertad). Qué choca: get_sketch › conflicts. Incluye los cuerpos con id, name y type (solid, surface, mesh).
 
 - Modifica el documento: no.
 - Parámetros: ninguno.

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-05 · P-266 (rama ChatGPT, a `main`).** Revisada: ruff limpio, 2238 tests directos OK, `herramientas.md` regenerada. Windows 100/150 % mirado. Faltan Fusion, fluidez, lista UX y novato. Visto B-1058.
 - **2026-12-05 · ChatGPT.** Prompt maestro rev. 1.1 (`docs/chatgpt`): rama por ítem desde `main`, solo el ítem nombrado, no cierra filas, sin `.patch`. Fila P-265 (45 vs 60 caracteres). `tests_afectados.py` 564 OK, ruff limpio.
 - **2026-12-05 · B-1056.** Boceto: la Línea engancha puntos del modelo (`timeline/enganche.py`); 3D los liga, 2D los proyecta; `infer_sketch_snap_3d` da reference y `draw_line_3d` start/end_reference. `test_b1056_enganche_*` 12 OK; Windows: 2 ms por movimiento.
 - **2026-12-05 · B-1056 (2).** Un Deshacer borra la figura y sus puntos proyectados (también la Spline); no se duplica un punto. `test_b1056_enganche_modelo` 7 OK; VPS 161 archivos, 2698 OK y 1 caída del solver suelta (B-1057).
@@ -687,6 +688,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-05] El árbol del Navegador es transparente: un `navegador.grab()` suelto en tema oscuro sale gris aunque la app esté bien; comparar con la misma captura de `main`. · Evidencia: `ui/temas.py` `#arbol_navegador { background: transparent }`.
 - [2026-12-05] Un módulo nuevo fuera de `nucleo/` no importa OCP, ni para un rayo: va una función en `nucleo/` (`construccion.primer_corte`). · Evidencia: `test_consultas_motor.py::test_solo_el_nucleo_importa_el_kernel` rojo con `timeline/enganche.py:182`.
 - [2026-12-05] Un cambio en el flujo común del dibujo del boceto se prueba con TODAS las herramientas: la Spline vaciaba `self.clics` antes de `aplicar_cambio`. · Evidencia: `test_la_spline_y_su_punto_proyectado_se_deshacen_en_un_paso`.
 - [2026-12-05] Para contar piezas de un `level_set` de Manifold, comprobá también la malla al reimportarla: se pueden separar uniones de ancho cero. · Evidencia: cubo Gyroid de P-263, 6 partes en el resultado nativo, 11 tras reimportarlo sin limpiar; `test_celosias.py` valida la malla entregada.
