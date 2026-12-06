@@ -26,6 +26,25 @@ def test_el_vaciado_que_el_kernel_no_termina_se_corta_con_un_error_corto(monkeyp
     assert "\n" not in str(e.value) and len(str(e.value)) < 90
 
 
+def test_el_vaciado_con_cara_quitada_que_el_kernel_no_termina_se_corta_igual(monkeypatch):
+    """Gemelo visto en la ventana: con una cara quitada el kernel (`MakeThickSolid`) tampoco termina en esa solevación."""
+    (forma,) = (c.forma for c in Documento.desde_dict(RECETA).estado_final.cuerpos.values())
+    monkeypatch.setattr(sm, "TOPE_DESFASE", 3.0)
+    t = time.monotonic()
+    with pytest.raises(geo.ErrorGeometria, match="No se pudo vaciar") as e:
+        sm.vaciado(forma, [geo.caras(forma)[3]], espesor_interior=1.0)
+    assert time.monotonic() - t < 3.0 + 4.0     # un solo tope: el respaldo en el origen no repite la espera
+    assert "\n" not in str(e.value) and len(str(e.value)) < 90
+
+
+def test_la_cascara_de_un_cuerpo_libre_sano_sale_del_proceso_aparte():
+    """Sin regresión: una caja pasada a B-spline vaciada con una cara quitada da la caja hueca."""
+    forma = BRepBuilderAPI_NurbsConvert(geo.caja(40, 30, 20), True).Shape()
+    assert geo.es_forma_libre(forma)
+    hueco = sm._cascara_acotada(forma, [geo.caras(forma)[0]], -2.0, sm.GeomAbs_Arc)
+    assert geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
+
+
 def test_un_cuerpo_con_caras_libres_sano_se_desfasa_en_el_proceso_aparte():
     """Sin regresión: el camino aparte devuelve el hueco de un cuerpo libre sano (una caja pasada a B-spline)."""
     forma = BRepBuilderAPI_NurbsConvert(geo.caja(40, 30, 20), True).Shape()

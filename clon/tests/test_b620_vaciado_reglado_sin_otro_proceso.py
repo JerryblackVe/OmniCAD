@@ -46,6 +46,7 @@ def test_b620_vaciado_reglado_se_revisa_en_el_trabajador(doc_cortado, monkeypatc
     forma = doc_cortado.estado_final.cuerpos["op1.c1"].forma
     assert geo.es_forma_libre(forma) and revision._pocos_polos(forma)
     monkeypatch.setattr(aislado, "EN_HIJO", True)
+    monkeypatch.setattr(solidos_modificar, "_cascara_acotada", solidos_modificar._cascara_una_vez)   # B-1063: su proceso con tope no es el de cruces
     monkeypatch.setattr(aislado, "_correr", lambda *a, **k: pytest.fail("abrió otro proceso para revisar los cruces"))
     volumen = geo.volumen(forma)
     assert _vaciar(doc_cortado).estado == "ok"
@@ -65,6 +66,7 @@ def test_b620_si_la_via_rapida_falla_va_al_proceso_aparte(doc_cortado, monkeypat
         raise RuntimeError("BOP falló en el trabajador")
 
     monkeypatch.setattr(aislado, "EN_HIJO", True)
+    monkeypatch.setattr(solidos_modificar, "_cascara_acotada", solidos_modificar._cascara_una_vez)   # B-1063: su proceso con tope no es el de cruces
     monkeypatch.setattr(solidos_modificar, "_cruces_pared_malla", fallar_malla)
     monkeypatch.setattr(revision, "_autointersecciones", fallar_bop)
     monkeypatch.setattr(aislado, "_correr", lambda *a, **k: llamadas.append(a) or (0, [], True))

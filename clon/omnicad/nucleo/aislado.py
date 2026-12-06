@@ -163,9 +163,14 @@ def _desfase_de_cuerpo(forma, distancia, redondeada, salida):
     return solidos_modificar._desfase_aparte(forma, distancia, redondeada, salida)
 
 
+def _cascara_de_cuerpo(forma, indices, espesor, redondeada, salida):
+    from . import solidos_modificar
+    return solidos_modificar._cascara_aparte(forma, indices, espesor, redondeada, salida)
+
+
 _TAREAS = {"autointersecciones": _autointersecciones, "proyeccion_exacta": _proyeccion_exacta,
            "silueta_exacta": _silueta_exacta, "empalme_de_siempre": _empalme_de_siempre,
-           "desfase_de_cuerpo": _desfase_de_cuerpo}
+           "desfase_de_cuerpo": _desfase_de_cuerpo, "cascara_de_cuerpo": _cascara_de_cuerpo}
 
 
 def _documento(receta, cache=None):

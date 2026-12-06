@@ -1450,6 +1450,8 @@ def _cascara(forma, caras, espesor, union):
         if not geo.solidos(resultado) or _resultado_imposible(forma, resultado, espesor):
             raise geo.ErrorGeometria(_falla_kernel(forma, espesor))
         return resultado
+    except _DesfaseNoTermina:
+        raise                       # B-1063: el kernel ya gastó el tope; los planes B parten del mismo desfase
     except geo.ErrorGeometria as e:
         alternativo = (_cascara_por_desfase(forma, caras, -espesor) if espesor < 0
                        else _cascara_exterior_por_desfase(forma, caras, espesor))
@@ -1467,7 +1469,7 @@ def _cascara(forma, caras, espesor, union):
 def _cascara_del_kernel(forma, caras, espesor, union):
     if union == GeomAbs_Intersection and geo.es_forma_libre(forma) and _arista_mixta(forma):
         raise geo.ErrorGeometria(_falla_kernel(forma, espesor))     # B-1015: sigue el plan B sin esperar al kernel
-    return _en_el_origen(forma, lambda f, cs: _cascara_una_vez(f, cs, espesor, union), caras)
+    return _en_el_origen(forma, lambda f, cs: _cascara_acotada(f, cs, espesor, union), caras)
 
 
 def _arista_mixta(forma):
@@ -1561,6 +1563,8 @@ def _en_el_origen(forma, kernel, caras=()):
     error del camino normal."""
     try:
         return kernel(forma, list(caras))
+    except _DesfaseNoTermina:
+        raise                       # B-1063: ya gastó el tope; centrar el cuerpo no lo hace terminar y duplicaría la espera
     except geo.ErrorGeometria as normal:
         caja = geo.caja_envolvente(forma)
         if caja is None:
@@ -1638,7 +1642,7 @@ def _desfase_acotado(forma, distancia, union):
     `TOPE_DESFASE` s con un error de 1 renglón. Los prismas y primitivas (sin caras libres) siguen en el proceso.
     shortcut: un desfase libre sano que pase de `TOPE_DESFASE` s también se rechaza; subir el tope si aparece."""
     from . import aislado, intercambio
-    if not geo.es_forma_libre(forma):
+    if aislado.EN_PREVIA or not geo.es_forma_libre(forma):      # la previa ya tiene su propio corte (PACIENCIA_PREVIA)
         return _desfase_una_vez(forma, distancia, union)
     with tempfile.TemporaryDirectory(prefix="omnicad_desfase_", ignore_cleanup_errors=True) as tmp:
         salida = os.path.join(tmp, "desfase.brep")
@@ -1661,6 +1665,42 @@ def _desfase_aparte(forma, distancia, redondeada, salida):
     try:
         union = GeomAbs_Arc if redondeada else GeomAbs_Intersection        # el enum no viaja por JSON
         intercambio.escribir_brep(_desfase_una_vez(forma, distancia, union), salida)
+    except geo.ErrorGeometria as e:
+        return str(e)
+    return None
+
+
+def _cascara_acotada(forma, caras, espesor, union):
+    """B-1063 (gemelo con caras quitadas): `_cascara_una_vez` con tope. `MakeThickSolid` en la misma solevación tampoco
+    termina (más de 75 s y Aceptar esperaba 900 s): un cuerpo libre se vacía en un proceso aparte que se corta a los
+    `TOPE_DESFASE` s con el error de 1 renglón. Los prismas y primitivas siguen en el proceso."""
+    from . import aislado, intercambio
+    if aislado.EN_PREVIA or not geo.es_forma_libre(forma):      # la previa ya tiene su propio corte (PACIENCIA_PREVIA)
+        return _cascara_una_vez(forma, caras, espesor, union)
+    todas = geo.caras(forma)
+    indices = [next(i for i, t in enumerate(todas) if t.IsSame(c)) for c in caras]
+    with tempfile.TemporaryDirectory(prefix="omnicad_cascara_", ignore_cleanup_errors=True) as tmp:
+        salida = os.path.join(tmp, "cascara.brep")
+        try:
+            error = aislado.correr("cascara_de_cuerpo", forma, TOPE_DESFASE, indices=indices, espesor=float(espesor),
+                                   redondeada=union == GeomAbs_Arc, salida=salida)
+        except aislado.TiempoAgotado as e:
+            raise _DesfaseNoTermina(_NO_TERMINA_DESFASE) from e
+        except aislado.TareaAislada as e:
+            raise geo.ErrorGeometria(_falla_kernel(forma, espesor)) from e
+        if error is not None:
+            raise geo.ErrorGeometria(error)
+        return intercambio.leer_brep(salida)
+
+
+def _cascara_aparte(forma, indices, espesor, redondeada, salida):
+    """Lo que corre el proceso aparte de `_cascara_acotada`: deja la cáscara en `salida` (BREP) y devuelve None, o el
+    texto de su error."""
+    from . import intercambio
+    todas = geo.caras(forma)
+    try:
+        union = GeomAbs_Arc if redondeada else GeomAbs_Intersection
+        intercambio.escribir_brep(_cascara_una_vez(forma, [todas[i] for i in indices], espesor, union), salida)
     except geo.ErrorGeometria as e:
         return str(e)
     return None
