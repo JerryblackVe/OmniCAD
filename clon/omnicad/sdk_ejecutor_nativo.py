@@ -308,7 +308,8 @@ def valor_argumento(nombre, declarado, valor):
 
 def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
-    entrada, una copia del archivo `entrada`. Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
+    entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
+    `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
     if not gestor.disponible():
         raise ValueError(gestor.NO_DISPONIBLE)
     registro = gestor.instalados().get(nombre)
@@ -335,8 +336,12 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
     trabajo.mkdir(parents=True)
     try:
         if entrada is not None:
-            shutil.copyfile(entrada, trabajo / f"entrada.{tarea['input']}")
-            textos["entrada"] = str(trabajo / f"entrada.{tarea['input']}")
+            destino = trabajo / f"entrada.{tarea['input']}"
+            if callable(entrada):
+                entrada(destino)
+            else:
+                shutil.copyfile(entrada, destino)
+            textos["entrada"] = str(destino)
         salida = trabajo / f"salida.{tarea['output']}" if tarea["output"] else None
         if salida is not None:
             textos["salida"] = str(salida)

@@ -89,7 +89,7 @@ def _con_tarea(**cambios):
     _con_tarea(args={"factor": {"type": "choice", "label": "x", "default": "c", "options": ["a", "b"]}}),
     _con_tarea(args={"entrada": {"type": "bool", "label": "x", "default": True}}),
     _con_tarea(limits={"seconds": 0}), _con_tarea(limits={"cpu": 5}),
-    {"permissions": ["motores", "mallas"]},          # salida sin «aplicar_resultados»
+    {"permissions": ["motores", "aplicar_resultados"]},          # STL sin «mallas»
     {"resources": ["resources/falta.txt"]},
     {"config": {"ruta": "C:/Windows"}}, {"config": {"ruta": "../afuera"}}, {"config": {"lista": [1]}},
     {"licenses": [{**_LICENCIA, "notice": "LICENSES/otra.txt"}]}, {"licenses": [{**_LICENCIA, "spdx": "MIT;rm"}]},
@@ -98,6 +98,12 @@ def _con_tarea(**cambios):
 def test_manifiesto_completo_invalido(tmp_path, cambios):
     with pytest.raises(ValueError):
         inspeccionar(_completo(tmp_path, **cambios), id_valido)
+
+
+def test_salida_sin_aplicar_resultados_es_valida(tmp_path):
+    """Sin «aplicar_resultados» el resultado se ve o se exporta, pero no se aplica (sdk_tareas_nativas)."""
+    manifiesto = inspeccionar(_completo(tmp_path, permissions=["motores", "mallas"]), id_valido)
+    assert "aplicar_resultados" not in manifiesto["permissions"]
 
 
 def test_relacion_de_expansion(tmp_path):

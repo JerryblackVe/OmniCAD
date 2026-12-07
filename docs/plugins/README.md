@@ -323,6 +323,16 @@ tamaño de la carpeta del trabajo, y cancela cuando la persona lo pide. Si no pu
 **Qué NO aísla todavía.** El motor corre con los permisos de la persona: puede usar la red y leer sus archivos.
 Instalá solo plugins de autores en los que confiás.
 
+**Geometría.** Una tarea declara `input` y `output` (`step`, `stl` o nada). El motor nunca toca el documento:
+
+| Paso | Qué pasa | Permiso |
+|---|---|---|
+| Entrada | OmniCAD escribe una copia de los cuerpos elegidos en `{entrada}` (STEP: sólidos y superficies; STL: también mallas) | `solidos` (STEP) o `mallas` (STL) |
+| Salida | El motor escribe `{salida}`. OmniCAD la lee y la valida: STEP válido o STL de hasta 2.000.000 de triángulos, a menos de 1 km del origen, hasta 256 MiB (STEP) o ~95 MiB (STL) | el mismo del formato |
+| Aplicar | Agrega UN paso nuevo (Operación base o Insertar malla) con la geometría guardada en el archivo: los cuerpos de antes quedan, se deshace con Ctrl+Z y el archivo se abre aunque el plugin no esté | `aplicar_resultados` |
+
+Sin `aplicar_resultados` el resultado se puede ver y exportar, pero no entra al documento.
+
 ## Errores frecuentes
 
 | Mensaje en `list_plugins` | Qué corregir |

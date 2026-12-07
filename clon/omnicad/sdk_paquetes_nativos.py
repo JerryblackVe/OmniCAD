@@ -102,8 +102,10 @@ def _tarea(nombre, tarea, motores, permisos, id_valido):
             f"Motor no declarado en {que}")
     _exigir(_texto(tarea["title"], 60) and _texto(tarea.get("help", "-")), f"Textos inválidos en {que}")
     _exigir(tarea["input"] in (None, *FORMATOS) and tarea["output"] in (None, *FORMATOS), f"Formato inválido en {que}")
-    for formato, permiso in ((tarea["input"], _PERMISO_FORMATO.get(tarea["input"])),
-                             (tarea["output"], "aplicar_resultados" if tarea["output"] else None)):
+    # Leer o devolver geometría pide su permiso; aplicar el resultado al documento pide además «aplicar_resultados»
+    # (sin él, el resultado se ve o se exporta).
+    for formato in (tarea["input"], tarea["output"]):
+        permiso = _PERMISO_FORMATO.get(formato)
         _exigir(permiso is None or permiso in permisos, f"{que.capitalize()} usa «{formato}» sin pedir «{permiso}»")
     args = tarea.get("args", {})
     _exigir(isinstance(args, dict) and len(args) <= 15, f"Argumentos inválidos en {que}")

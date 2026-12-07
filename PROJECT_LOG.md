@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-07 · P-268 etapa 3a.** sdk_tareas_nativas: entrada = copia STEP/STL de los cuerpos elegidos; resultado revisado (tope, caras, válido, cerca del origen) y aplicado como 1 paso deshacible que abre sin plugin; salida pide solo su formato, aplicar pide aplicar_resultados. 798 OK, ruff limpio.
 - **2026-12-07 · P-268 etapa 2 (p268-sdk).** Ejecutor nativo (`sdk_ejecutor_nativo.py`): Job Object con topes de tiempo, CPU, memoria y disco, cancelar, progreso; ejemplo Rust EXE+DLL (`ejemplos/plugins/motor_nativo`). AppContainer a P-271. 14 pruebas OK.
 - **2026-12-07 · P-268 etapa 1 (p268-sdk).** Gestor de plugins nativos (`sdk_gestor_nativo.py`): instalar, actualizar, quitar, autorizar por identidad y config; 3 herramientas MCP/CLI; diálogo con tarjeta «Autorizar». 456 pruebas OK, ruff limpio. P2 a P-269 y P-270.
 - **2026-12-07 · P-268 etapa 0 (p268-sdk).** Manifiesto `.omplugin` format 1 completo (compat, tareas tipadas, recursos, config, licencias), tope de expansión, test `a\b` en Windows y `guardar()` en español. `test_sdk_*nativ*.py`: 76 OK; ruff limpio.
