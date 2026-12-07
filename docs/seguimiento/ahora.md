@@ -10,14 +10,14 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| e4-solev-fusion (PC, Fusion abierto) | H-91 → SUP-13 → B-478 → P-181 → P-147 | Solevación contra Fusion, uno por uno |
-| e5-h83-solevar (worktree H-83) | H-83 (solo Solevar) | Componente nuevo al Solevar, sólido y superficie |
+| e4-solev-fusion (PC, Fusion abierto) | H-91 → SUP-13 → B-478 → P-181 | Solevación contra Fusion, uno por uno |
+| e5-h83-solevar (worktree P-147) | P-147 | Asas de Ángulo y Peso de despegue |
+| e10-b1072 (worktree por ítem) | B-1072 → B-1075 | Traba tras editar una solevación de superficie; Vaciado de la cara lateral |
 
 ## Sigue (en orden)
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 
-Solevación, bugs sueltos: B-1072 (se reprodujo con mouse real) y B-1075 (Vaciado de la cara lateral), a sesión aparte.
 
 | # | Ítem | Qué |
 |---|---|---|
