@@ -17,7 +17,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 
-Solevación con mouse real (E11, esperan el OK de Gerardo para mover el cursor): B-465, B-1071, B-1072, B-1014 y B-172.
+Solevación, bugs sueltos: B-1072 (se reprodujo con mouse real) y B-1075 (Vaciado de la cara lateral), a sesión aparte.
 
 | # | Ítem | Qué |
 |---|---|---|
