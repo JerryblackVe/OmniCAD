@@ -1006,6 +1006,56 @@ def _cupula(secs, inicio, fin, solido):
     return r["forma"]
 
 
+def _derivada_libre(c, d, largo, peso, al_reves=False):
+    """Derivada del extremo libre de una solevación de dos perfiles con «Dirección» en el otro, como Fusion: c va del primer perfil
+    al último (por punto), d es la derivada del extremo con condición por unidad del parámetro, que mide `largo`; `al_reves` si la
+    condición está en el último. D1 = 2c + (1 − w)·L·u − (c·u)/w·u, con u la dirección de salida y w = máx(peso, 1). Sacada de los
+    polos de Fusion (H-91, 2026-12-07): círculos, cuadrado, rectángulo y triángulo, ángulos 15–60°, pesos 0,5–3, alturas 30 y 60."""
+    if al_reves:
+        return -_derivada_libre(-c, -d, largo, peso)
+    u = d / np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), 1e-12)
+    w = max(peso, 1.0)
+    cu = np.sum(c * u, axis=-1, keepdims=True)
+    return (2.0 * c + (1.0 - w) * largo * u - cu / w * u) / largo
+
+
+def _rectos(puntos):
+    """Por tramo de un contorno muestreado (tramo, punto, xyz): ¿es un segmento recto?"""
+    salida = []
+    for t in puntos:
+        cuerda = t[-1] - t[0]
+        largo = float(np.linalg.norm(cuerda))
+        lejos = np.linalg.norm(np.cross(t - t[0], cuerda / max(largo, 1e-12)), axis=1).max() if largo > 1e-9 else 1.0
+        salida.append(bool(lejos < 1e-3 * max(largo, 1.0)))       # el remuestreo corre los vértices ~0,05 mm
+    return salida
+
+
+def _lineal(valores, rectos, fr):
+    """En los tramos rectos, `valores` (tramo, punto, xyz) pasa a ser la interpolación lineal de sus dos puntas, como en Fusion:
+    sus caras son regladas entre vértice y vértice."""
+    salida = valores.copy()
+    for j, recto in enumerate(rectos):
+        if recto:
+            salida[j] = (1.0 - fr)[:, None] * valores[j][0] + fr[:, None] * valores[j][-1]
+    return salida
+
+
+def _inglete(puntos, avance, angulo, peso, rectos, fr):
+    """«Dirección» en un perfil con vértices, como Fusion (H-91, 2026-12-07): la salida por unidad de avance es
+    peso·normalizar(cos a·f + sin a·ν), con f el avance de la solevación y ν la normal del contorno hacia afuera; en cada
+    vértice ν es el inglete (ν1 + ν2)/(1 + ν1·ν2) de los dos lados, y en los lados rectos la salida va en línea recta de
+    vértice a vértice. Fusion no mira el signo del ángulo. Sacado de sus polos: cuadrado, rectángulo y triángulo."""
+    a = math.radians(abs((float(angulo) + 180.0) % 360.0 - 180.0))
+    vueltas = sum(np.cross(t[0], s[0]) for t, s in zip(puntos, np.roll(puntos, -1, axis=0), strict=True)) @ avance
+    nu = np.cross(np.gradient(puntos, axis=1), avance) * (1.0 if vueltas > 0 else -1.0)
+    nu /= np.maximum(np.linalg.norm(nu, axis=-1, keepdims=True), 1e-12)
+    for j in range(len(puntos)):
+        n1, n2 = nu[j - 1][-1].copy(), nu[j][0].copy()
+        nu[j][0] = nu[j - 1][-1] = (n1 + n2) / max(1.0 + float(n1 @ n2), 1e-6)
+    d = math.cos(a) * avance + math.sin(a) * nu
+    return _lineal(peso * d / np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), 1e-12), rectos, fr)
+
+
 def _solevar_coaxial(secs, inicio, fin, medias, solido):
     """Solevación [SFC-LOFT] entre círculos coaxiales: girar el meridiano sin volver a muestrearlo."""
     from OCP.Geom import Geom_BSplineCurve
@@ -1042,17 +1092,24 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido):
         return None
     datos = np.column_stack(([q.Radius() for q in circulos], z))
 
-    def condicion(cond, signo):
+    def condicion(cond):
         if not cond or cond.get("tipo", "libre") == "libre":
             return "not-a-knot"
         angulo, peso = (float(cond.get("angulo", 0)) + 180) % 360 - 180, float(cond.get("peso", 1))
         if not -90 < angulo < 90 or not peso > 0:
             raise geo.ErrorGeometria("Ángulo entre −90° y 90°; peso positivo.")
-        a = math.radians(angulo)
-        return 1, peso * np.array([signo * math.sin(a), math.cos(a)])
+        a = math.radians(abs(angulo))      # Fusion no mira el signo, y en los dos extremos inclina hacia afuera al avanzar
+        return 1, peso * np.array([math.sin(a), math.cos(a)])
 
-    bc = condicion(inicio, 1), condicion(fin, -1)
+    bc = condicion(inicio), condicion(fin)
     curva = CubicSpline(z, datos, bc_type=bc)
+    if len(z) == 2 and sum(isinstance(b, str) for b in bc) == 1:
+        derivadas = curva(z, 1)
+        libre = 0 if isinstance(bc[0], str) else 1
+        peso = float((fin if libre == 0 else inicio).get("peso", 1))
+        derivadas[libre] = _derivada_libre(datos[1] - datos[0], derivadas[1 - libre], z[-1], peso, libre == 0)
+        if derivadas[libre][1] > 0:        # shortcut: con peso > ~3 el libre volvería atrás; Fusion medido solo hasta 3
+            curva = CubicHermiteSpline(z, datos, derivadas)
     if len(z) == 2 and np.any(curva(z, 1)[:, 1] <= 0):
         # Con un extremo libre, la parábola puede volver hacia atrás. Darle al libre la dirección de la cuerda.
         derivadas = curva(z, 1)
@@ -1062,8 +1119,10 @@ def _solevar_coaxial(secs, inicio, fin, medias, solido):
                 derivadas[i] = cuerda
         curva = CubicHermiteSpline(z, datos, derivadas)
     spline = make_interp_spline(z, datos, bc_type=([(1, curva(z[0], 1))], [(1, curva(z[-1], 1))]))
-    if np.any(spline.c[:, 0] <= 0):
-        return None  # no girar un meridiano que puede cortar el eje
+    if np.any(spline(np.linspace(z[0], z[-1], 400))[:, 0] <= _TOL):
+        if len(z) == 2 and any(not isinstance(b, str) for b in bc):   # el camino general no clava el ángulo acá
+            raise geo.ErrorGeometria("La pared toca el eje: bajá el peso.")
+        return None  # no girar un meridiano que corta el eje
     nudos, multiplicidades = np.unique(spline.t, return_counts=True)
     puntos = Array1_gp_Pnt(1, len(spline.c))
     ks, ms = Array1_double(1, len(nudos)), Array1_int(1, len(nudos))
@@ -1213,6 +1272,10 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
     m = _MUESTRAS_PERFIL - (1 if anillo else 0)
     contornos = [_muestras(f, _MUESTRAS_PERFIL)[:fin_muestras] if t == "alambre" else np.tile(_np(BRep_Tool.Pnt_s(f)), (m, 1))
                  for t, f in secs]
+    for contorno, (t, f) in zip(contornos, secs, strict=True):   # la muestra de cada esquina, justo en el vértice: no lo recorta
+        vertices = np.array([_np(BRep_Tool.Pnt_s(TopoDS.Vertex(v))) for v in geo._explorar(f, TopAbs_VERTEX)]) if t == "alambre" else None
+        for q in _esquinas(f, _MUESTRAS_PERFIL) if t == "alambre" else ():
+            contorno[q % len(contorno)] = vertices[np.argmin(np.linalg.norm(vertices - contorno[q % len(contorno)], axis=1))]
     originales = list(contornos)
     n = len(secs)
     toques, en_riel = np.empty((len(rieles), n), int), np.empty((len(rieles), n))
@@ -1311,9 +1374,30 @@ def _solevar_con_rieles(secs, rieles, inicio=None, fin=None, medias=None, cerrad
 
     if exacta:
         lados = [(0, 1, 1.0, inicio), (n - 1, n - 2, -1.0, fin)]
+
+        def como_fusion(c, final):
+            """(condición, signo): en un perfil cerrado Fusion no mira el signo del ángulo y, al avanzar, inclina hacia afuera
+            en los dos extremos (en el último la pared llega desde adentro)."""
+            if c.get("tipo") != "direccion" or not anillo:
+                return c, 1.0
+            return {**c, "angulo": abs((float(c.get("angulo", 0.0)) + 180.0) % 360.0 - 180.0)}, -1.0 if final else 1.0
+
         bordes = [None if not c or c.get("tipo", "libre") == "libre" else _derivadas(
-            grilla[i], [contorno_aux(a) for a in _auxiliares(secs[i], secs[v], c, 1.0, True)], sentido, float(c.get("peso", 1.0)))
-            for i, v, sentido, c in lados]
+            grilla[i], [contorno_aux(a) for a in _auxiliares(secs[i], secs[v], *como_fusion(c, i == n - 1), True)], sentido,
+            float(c.get("peso", 1.0))) for i, v, sentido, c in lados]
+        rectos = [_rectos(g) if anillo and not rieles and k > 1 else [False] * k for g in (grilla[0], grilla[-1])]   # cada extremo, sus lados
+        for (i, v, sentido, c), b in zip(lados, bordes, strict=True):
+            if b is not None and any(rectos[i > 0]) and c.get("tipo") == "direccion":
+                avance = sentido * _normal_seccion(secs[i][1], centro(secs[v]) - centro(secs[i]))
+                b[0][:] = _inglete(grilla[i], avance, c.get("angulo", 0.0), float(c.get("peso", 1.0)), rectos[i > 0], fr)
+        libres = [b is None for b in bordes]
+        otro = fin if libres[0] else inicio
+        if n == 2 and not rieles and sum(libres) == 1 and otro.get("tipo") == "direccion":
+            j = libres.index(True)                 # Fusion: el extremo libre sale de la condición del otro (_derivada_libre)
+            libre = _lineal(_derivada_libre(grilla[1] - grilla[0], bordes[1 - j][0], x_reales[1] - x_reales[0],
+                                            float(otro.get("peso", 1.0)), j == 0), rectos[j > 0], fr)
+            if np.all(np.sum(libre * (grilla[1] - grilla[0]), axis=-1) > 0):   # shortcut: como en _solevar_coaxial
+                bordes[j] = (libre, None)
         if any(b is not None and b[1] is not None for b in bordes):
             cero = np.zeros_like(grilla[0])
             bc = [[(1, b[0]), (2, b[1] if b[1] is not None else cero)] if b is not None else [(2, cero), (3, cero)] for b in bordes]

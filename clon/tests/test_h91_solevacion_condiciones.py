@@ -3,13 +3,15 @@
 import math
 
 import pytest
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeVertex, BRepBuilderAPI_MakeWire
+from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeVertex,
+                                BRepBuilderAPI_MakeWire)
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
 from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import solidos_crear as sc
+from omnicad.nucleo import superficies as sf
 from omnicad.timeline.ops_solido import OpSolevacion
 
 DIRECCION = {"tipo": "direccion", "angulo": 30.0}
@@ -69,12 +71,12 @@ def test_punto_tangente_con_carril():
 
 
 def test_la_condicion_exacta_fija_la_salida_y_la_receta_vieja_no_cambia():
-    """Exacta: la derivada sale con la dirección pedida, sin pasar por secciones auxiliares (menos abultada). Una receta
+    """Exacta: la derivada sale con la dirección pedida, sin pasar por secciones auxiliares (como Fusion). Una receta
     vieja (sin `condicion_exacta`) da lo mismo que antes; la API y la ventana crean pasos exactos."""
     aprox, caja_aprox = _solevar(secciones=[circulo(10), circulo(10, 30)], condicion_inicio=DIRECCION)
     exacta, caja_exacta = _solevar(secciones=[circulo(10), circulo(10, 30)], condicion_inicio=DIRECCION, condicion_exacta=True)
-    assert aprox == pytest.approx(14156.9, rel=1e-3) and exacta == pytest.approx(11982.9, rel=1e-3)
-    assert caja_exacta[0] < caja_aprox[0]
+    assert aprox == pytest.approx(14156.9, rel=1e-3) and exacta == pytest.approx(14174.94, rel=0.015)   # Fusion, 2026-12-07
+    assert caja_exacta[0] > 13 and caja_aprox[0] > 13                                     # se abre en los dos
     tangente, caja = _solevar(secciones=[circulo(10), circulo(8, 30)], condicion_exacta=True,
                               condicion_inicio={"tipo": "tangente", "cara": _lateral()})
     assert caja[0] == pytest.approx(10, abs=0.01) and tangente == pytest.approx(7958.1, rel=0.02)   # sube vertical
@@ -141,3 +143,42 @@ def test_direccion_exacta_da_lo_mismo_que_fusion():
     v, _caja = _solevar(secciones=[circulo(10), circulo(10, 60)], condicion_inicio={"tipo": "direccion", "angulo": -30},
                         condicion_fin={"tipo": "direccion", "angulo": 30}, condicion_exacta=True)
     assert v == pytest.approx(19644.7, rel=2e-3)
+
+
+def poligono(puntos, z):
+    p = BRepBuilderAPI_MakePolygon()
+    for x, y in puntos:
+        p.Add(gp_Pnt(x, y, z))
+    p.Close()
+    return p.Wire()
+
+
+def _dir(angulo, peso=1.0):
+    return {"tipo": "direccion", "angulo": angulo, "peso": peso}
+
+
+CUADRADO, RECTANGULO, TRIANGULO = [(-10, -10), (10, -10), (10, 10), (-10, 10)], [(-10, -5), (10, -5), (10, 5), (-10, 5)], [(0, 0), (30, 0), (0, 15)]
+
+
+@pytest.mark.parametrize("puntos, kw, fusion", [
+    (CUADRADO, {"condicion_inicio": _dir(30)}, 17188.37),
+    (CUADRADO, {"condicion_inicio": _dir(-30, 2)}, 22728.47),                        # Fusion no mira el signo
+    (CUADRADO, {"condicion_inicio": _dir(30, 0.5)}, 15879.83),
+    (CUADRADO, {"condicion_fin": _dir(30)}, 7906.81),                                 # el final llega desde adentro
+    (CUADRADO, {"condicion_inicio": _dir(30), "condicion_fin": _dir(30)}, 12102.86),
+    (CUADRADO, {"condicion_inicio": _dir(30, 2), "condicion_fin": _dir(20, 0.5)}, 17835.34),
+    (RECTANGULO, {"condicion_inicio": _dir(30)}, 10028.17),
+    (TRIANGULO, {"condicion_inicio": _dir(30)}, 10244.89),
+])
+def test_direccion_en_poligonos_da_lo_mismo_que_fusion(puntos, kw, fusion):
+    """Polígonos a 30 mm, medidos en Fusion por la API (E4, 2026-12-07): las esquinas salen a inglete y los lados, rectos."""
+    v, _caja = _solevar(secciones=[poligono(puntos, 0), poligono(puntos, 30)], condicion_exacta=True, **kw)
+    assert v == pytest.approx(fusion, rel=5e-3)
+
+
+def test_superficie_con_direccion_da_el_area_de_fusion():
+    """SUP-13: la superficie sale igual que la cara lateral del sólido de Fusion (cuadrado 17188,37 mm³ → 2936,67 mm²)."""
+    for peso, area in ((1.0, 2936.67), (2.0, 3530.46)):
+        forma = sf.solevar_superficie([poligono(CUADRADO, 0), poligono(CUADRADO, 30)], condicion_exacta=True,
+                                      condicion_inicio=_dir(30, peso))
+        assert geo.es_valida(forma) and geo.area(forma) == pytest.approx(area, rel=5e-3)
