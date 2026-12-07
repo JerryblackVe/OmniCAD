@@ -228,7 +228,7 @@ de OpenCode; las demás la enlazan.
   «usage limit» no lo da por muerto: el vigía lo vuelve a probar en cada tarea nueva y vuelve solo al reiniciarse las 5 h.
   Con la cuenta ChatGPT NO andan `gpt-5.x`, `gpt-5.4-mini` ni `codex-spark`. La suscripción tiene límite de uso: con
   429 el vigía rota al siguiente, como con CodeBuddy.
-  La geometría difícil no va a OpenCode: va a Opus alto. Prohibidos:
+  La geometría difícil no va a OpenCode: va a Sonnet alto. Prohibidos:
   OpenCode Go (sin suscripción) y `mimo` (entrena con los datos).
 - **Modelo según el cupo**: si un modelo corta por límite, saldo o error, el vigía pasa la pieza al siguiente de la
   tabla sin preguntar (esta rotación es la excepción a «solo los modelos del brief» de `docs/brief.md`). A mano, prueba:
@@ -344,10 +344,10 @@ de OpenCode; las demás la enlazan.
   | Mecánica, formato fijo, mucho volumen, leer/buscar | Haiku 5.5 (o OpenCode con GLM) | sin esfuerzo |
   | Arreglo chico, UI, validaciones, tests, docs | Sonnet 5.5 | bajo o medio |
   | Feature normal, refactor, revisar un diff | Sonnet 5.5 | medio |
-  | Solver, geometría OCC, núcleo y velocidad (`CLAUDE.md` › Protocolo de ahorro, punto 3); auditoría a fondo | Opus 5.5 | alto |
+  | Solver, geometría OCC, núcleo y velocidad (`CLAUDE.md` › Protocolo de ahorro, punto 3); auditoría a fondo | Sonnet 5.5 | alto |
   | Solo si Gerardo lo pide por nombre | Fable 5.2 | — |
 
-- **Fable no se usa salvo que Gerardo lo pida por nombre (2026-11-01): consume mucho.** El tope es Opus alto.
+- **Fable no se usa salvo que Gerardo lo pida por nombre (2026-11-01): consume mucho.** El tope es Sonnet alto: nunca Opus (Gerardo, 2026-12-07).
 - **La calidad del código manda**: si la tarea toca solver, geometría, núcleo o es delicada, no se baja el
   esfuerzo para ahorrar. Se ahorra en lo mecánico, no en lo que decide si el código anda.
 - No se cambia el modelo en medio de un ítem salvo que se quede corto. Entre ítems sí: al vaciar la sesión, el
@@ -361,8 +361,8 @@ de OpenCode; las demás la enlazan.
 - El coordinador decide: reasignar, subir modelo un escalón (regla de modelos), partir el ítem o dejarlo Parcial en docs/seguimiento/.
 
 ## Avisos de recursos: formato
-- Una línea al empezar el ítem: «Recurso: <Opus alto | ultracode | Fusion abierto> — porque <qué de la tarea lo exige> — alternativa probada: <cuál y por qué no alcanzó>».
-- Ultracode (workflows multi-agente) solo en auditorías y jueces, como ya dice la memoria del coordinador; los arreglos siguen en Opus alto.
+- Una línea al empezar el ítem: «Recurso: <esfuerzo alto | ultracode | Fusion abierto> — porque <qué de la tarea lo exige> — alternativa probada: <cuál y por qué no alcanzó>».
+- Ultracode (workflows multi-agente) solo en auditorías y jueces, como ya dice la memoria del coordinador; los arreglos siguen en Sonnet alto.
 - Fusion: primero `scripts/fusion_docs.py buscar/ver`. Fusion abierto solo para comparar comportamiento que la ayuda no aclara. Chequeo: `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:27182/mcp` (000 = Fusion cerrado). Fusion lo abre el chat maestro o E11 en la PC; cualquier sesión se lo pide al chat maestro.
 
 ## E11 · Computer Use en la PC

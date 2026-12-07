@@ -19,7 +19,7 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 10. **Todo en MCP y CLI**: cada herramienta nueva con su versión para agentes, test y doc.
 11. **Avisos**: contexto en el tope, cupo semanal fuera de ritmo o al 90 % (Protocolo de ahorro), OpenCode y CodeBuddy siempre con trabajo (regla 18).
 12. **Hablarle corto a Gerardo**: 3–5 líneas, resultado primero, ⚠ para riesgos, una sola pregunta.
-13. **Cuidar los tokens, sin perder calidad (Gerardo, 2026-11-15: prioridad máxima)**: meta, una app usable para el 30/11. Modelo y esfuerzo justos (Opus solo en solver, geometría, núcleo y velocidad; lo demás en Sonnet; lo mecánico en OpenCode gratis o en scripts); leer solo lo necesario; nada de pruebas ni análisis repetidos; mensajes cortos; nada de prioridad 2 hasta terminar la 1. Sin capacidad ociosa en lo que suma a la meta, pero gastar menos vale más que gastar todo el cupo. Cómo se hace: sección «Protocolo de ahorro».
+13. **Cuidar los tokens, sin perder calidad (Gerardo, 2026-11-15: prioridad máxima)**: meta, una app usable para el 30/11. Modelo y esfuerzo justos (todo en Sonnet, nunca Opus: Protocolo de ahorro, punto 3; lo mecánico en OpenCode gratis o en scripts); leer solo lo necesario; nada de pruebas ni análisis repetidos; mensajes cortos; nada de prioridad 2 hasta terminar la 1. Sin capacidad ociosa en lo que suma a la meta, pero gastar menos vale más que gastar todo el cupo. Cómo se hace: sección «Protocolo de ahorro».
 14. **App para todos (Gerardo, 2026-11-15)**: OmniCAD se entiende desde un chico de 10 años hasta una persona de 100. Las reglas verificables viven solo en [docs/protocolo_ux.md](docs/protocolo_ux.md) (UX-1…UX-20, lista de control de 15 puntos); todo trabajo nuevo o cambiado de UI las cumple, pega la lista de control con evidencia en el informe y no se cierra sin ella (Gerardo, 2026-11-20). Lo que ya existe y no cumple se adapta (P-157, P-158, P-187, P-188).
 15. **Nunca ser complaciente (Gerardo, 2026-11-15)**: si un pedido, un plan o una idea (de Gerardo, del coordinador o de otra sesión) es mala idea, no conviene o no es lo adecuado, decirlo antes de hacerlo, en una línea, con la razón y la alternativa. Como expertos, no se ejecuta algo malo por darle el gusto a nadie; si es buena idea, se hace sin vueltas.
 16. **Lo que no funciona, en gris (Gerardo, 2026-11-16)**: toda función que no funciona queda deshabilitada, con un aviso chico «No disponible: <motivo>» de 1 renglón, hasta que funcione y esté probada. Se deshabilita lo más chico posible (la opción que falla, no el comando entero) y solo lo que falla de verdad en el uso común (rompe, pierde trabajo o no hace nada), no lo lento ni los casos raros. Vive en una lista central que leen la cinta, los menús, los paneles y la API (P-169); al cerrar el bug con su prueba, se vuelve a habilitar en el mismo commit.
@@ -83,12 +83,12 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 
   | Sesión | Carril | Modelo de partida |
   |---|---|---|
-  | E1 | Bocetos (crear, modificar, restricciones, cotas, solver) | Opus alto |
-  | E2 | Sólido › Crear | Opus alto |
-  | E3 | Sólido › Modificar | Opus alto |
-  | E4 | Superficie | Opus alto |
+  | E1 | Bocetos (crear, modificar, restricciones, cotas, solver) | Sonnet alto |
+  | E2 | Sólido › Crear | Sonnet alto |
+  | E3 | Sólido › Modificar | Sonnet alto |
+  | E4 | Superficie | Sonnet alto |
   | E5 | Construir, Inspeccionar, Ensamblar | Sonnet medio |
-  | E6 | Velocidad y Rust | Opus alto |
+  | E6 | Velocidad y Rust | Sonnet alto |
   | E7 | Pruebas como usuario (prueba_ui, caza, banco de fluidez) | Sonnet medio |
   | E8 | Linux, arreglos chicos, UI, docs | Sonnet medio |
   | E9 | Arreglos de prioridad 1 con OpenCode (las corridas las lanza el vigía; E9 las prepara cuando el coordinador se lo pide: «Protocolo de OpenCode») | Sonnet medio |
@@ -213,7 +213,7 @@ agregar»), sin cortar sesiones en curso, avisando el costo. Los números 1 a 6 
    - **Al 96 %** (Gerardo, 2026-11-23): solo OpenCode, también lo difícil, con los mejores modelos («Cupo semanal al 90 %» en [docs/coordinacion.md](docs/coordinacion.md)).
    - **Rojo** (90 %): se pausan E1–E11 y sigue OpenCode; el coordinador NO se pausa: con su ~5 % llena la cola de OpenCode, revisa lo que deja, integra una vez por día y atiende bloqueantes (Gerardo, 2026-11-17; «Cupo semanal al 90 %» en [docs/coordinacion.md](docs/coordinacion.md)).
 3. **Modelo por ítem, no por carril.** El coordinador lo elige en cada brief y lo cambia con `set_session_model` al
-   vaciar la sesión. Opus alto: solver, geometría OCC, núcleo y velocidad (ahí no se baja el esfuerzo). Sonnet medio:
+   vaciar la sesión. **Nunca Opus (Gerardo, 2026-12-07: «nunca uses Opus, todo se va a manejar con Sonnet»).** Sonnet alto: solver, geometría OCC, núcleo y velocidad (ahí no se baja el esfuerzo). Sonnet medio:
    UI, diálogos, selección, tests, docs e integración. OpenCode gratis o un script: lo mecánico (filas de seguimiento,
    doc generada, textos). Fable solo si Gerardo lo pide por nombre. Tabla de modelos con nombres vigentes: [docs/coordinacion.md](docs/coordinacion.md).
    Esfuerzo: arrancar en el más bajo que alcance (el maestro, en bajo); se sube solo cuando la tarea lo necesita y se vuelve a bajar al terminar (Gerardo, 2026-11-16).
@@ -237,7 +237,7 @@ agregar»), sin cortar sesiones en curso, avisando el costo. Los números 1 a 6 
 - El tope corta el trabajo, no lo cierra: sin ruff, tests y `ponytail-review` la fila sigue abierta como Parcial.
 
 ## Avisos de recursos (Gerardo, 2026-11-13)
-- Antes de empezar, la sesión avisa al coordinador en una línea si necesita Opus alto o ultracode (y qué de la tarea
+- Antes de empezar, la sesión avisa al coordinador en una línea si necesita esfuerzo alto o ultracode (y qué de la tarea
   lo justifica), Fusion abierto (MCP local en `127.0.0.1:27182`).
 - Primero lo barato: la ayuda local (`scripts/fusion_docs.py buscar`) antes que Fusion abierto; el modelo del
   «Protocolo de ahorro» antes que uno más caro.
