@@ -6,10 +6,11 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 18 · Parcial 16 · Sin verificar 2.
+Abierto 19 · Parcial 15 · Bloqueado 1 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| P-268 | 🚨 Prioridad 1 · SDK 2.0 profesional: paquetes `.omplugin` autosuficientes con motores nativos, sin romper los plugins `.whl` | Abierto | Muy alta | Formato, gestor, ejecución controlada sin conexión, integración con IA/MCP/CLI, guía, pruebas y ejemplo. [Ficha de aceptación](#p-268--sdk-20-profesional) | `clon/omnicad/sdk_paquetes.py` (ruedas de Python puro); `clon/omnicad/api/herramientas_plugins.py` | 2026-12-07 |
 | P-250 | UI › Modo simple (UX-16): Preferencias › Cinta muestra la cinta completa, y BOCETO lleva más de 12 botones (se dejó crear, modificar y restricciones de P-187) | Abierto | Baja | Que la página tome el modo; decidir qué baja en BOCETO | `clon/omnicad/ui/pagina_cinta.py`, `api/cinta_personal.py` › `SIMPLE` | 2026-12-03 |
 | P-251 | Caza › En `tema construir/inspeccionar/ensamblar` muchas herramientas nunca dan ok (eje y punto de construcción, `analyze_geometry`, `compare_to_mesh`, unión «como está construida», restricciones, accionar unión, vínculo de movimiento, grupo rígido, juegos de contacto): el generador no arma sus referencias; medir y mirar tampoco entran. Además `repetir` dice «Ya no falla» si el caso muere con otra firma (pasó con B-958) | Abierto | Media | Que `generador.py` arme referencias válidas para esas herramientas y que `repetir` informe cualquier fallo | `scripts/caza/generador.py`; `scripts/caza/cazar.py` (`repetir_firma`) | 2026-12-03 |
 | P-252 | Pruebas › En Linux `turno.py` no pone tope de memoria (solo en Windows): un caso de la caza pidió 60 GB en la VPS compartida y el sistema lo mató (B-958) | Abierto | Baja | Tope en Linux (`resource.RLIMIT_AS` o `systemd-run -p MemoryMax=`) que respete `OMNICAD_TURNO_TOPE_MB` | `scripts/turno.py` | 2026-12-03 |
@@ -296,6 +297,29 @@ Abierto 1.
 | NOV-tip-1 | Letra grande: títulos de cinta elididos y ventana mínima de 1038 px | Abierto | Media | Compactar títulos de grupo y botón de espacio de trabajo al 120–150 %. | omnicad/ui/cinta.py; evidencias/tipografia_ui/f3_ventana_150.py | 2026-10-28 |
 
 ## Detalle de lo abierto
+
+### P-268 · SDK 2.0 profesional
+
+**Encargo de Gerardo (7/12), prioridad 1.** ChatGPT es el único responsable del código, las pruebas y la documentación, en `trabajo/chatgpt-P-268` desde `main` de GitHub (informar SHA base). Sin trabajo paralelo sobre este ítem. El coordinador verifica, integra y cierra la fila; ChatGPT no escribe en `main`. Seguir [docs/brief.md](../brief.md) y el [prompt maestro de ChatGPT](../chatgpt/PROMPT_MAESTRO_OMNICAD.md).
+
+**Alcance:** SDK universal, sin depender de OmniEngineering ni agregar motores al instalador base. Debe permitir empaquetar a futuro XFOIL, AVL, CalculiX, Gmsh y laminadores 3D, sin incorporarlos en este ítem ni dar por autorizada su redistribución. Documentar origen, versión, licencia, avisos y entrega de fuentes cuando corresponda, también para las dependencias. Punto de partida: [SDK actual](../plugins/README.md).
+
+**Restricciones técnicas**
+
+- **Formato y tamaños.** `.omplugin` con manifiesto versionado: ID y versión, compatibilidad con OmniCAD/SDK y plataforma/arquitectura, entradas de motor, dependencias, recursos, configuración, permisos y SHA-256 de cada archivo de carga útil. Procesar por bloques, con topes configurables por OmniCAD y máximos finitos no ampliables por el paquete: tamaño comprimido y real descomprimido (total y por archivo), cantidad de archivos y relación de expansión. No relajar las reglas de `.whl`.
+- **Instalación segura y sin red.** Validar sin importar ni ejecutar código. Rechazar rutas absolutas o que escapen del destino, enlaces, nombres de dispositivo y flujos alternativos de NTFS, colisiones de nombres, archivos no declarados y hashes que no coincidan. Extraer solo en un área temporal privada y confirmar la instalación de forma atómica al terminar la validación. Una actualización fallida conserva la versión y configuración que funcionaban. Resolver binarios, DLL, dependencias y configuración desde el paquete, sin descargas, `pip`, cambios globales ni elevación.
+- **Confianza y permisos.** Mostrar capacidades solicitadas y exigir autorización local explícita antes de activar o conceder permisos nuevos. Denegar por defecto en las APIs del SDK; ni un documento ni IA/MCP/CLI pueden otorgarse permisos o activar el paquete. Los hashes comprueban integridad, no procedencia ni que el código sea seguro. Mantener el modelo de confianza explícita de `.whl`; no anunciar una caja de seguridad para nativos donde el sistema no la imponga.
+- **Ejecución controlada.** Solo motores declarados y autorizados, fuera del proceso de OmniCAD, sin shell ni comandos arbitrarios. Argumentos validados, entorno mínimo sin secretos y carpeta privada por trabajo. Progreso y estado sin bloquear la UI, salida acotada y límites efectivos de tiempo, CPU, memoria y espacio temporal. Cancelar, superar un límite o cerrar OmniCAD termina también los procesos hijos y descarta los resultados parciales. Limpiar temporales al terminar, también si falla. Documentar dónde se aplican los controles; no lanzar el motor si faltan controles exigidos.
+- **Geometría e integración.** Entregar copias o formatos validados de la geometría y mallas autorizadas, no el objeto vivo del documento. Validar las salidas antes de aplicarlas como una sola operación deshacible. Usar el catálogo común `clon/omnicad/api/` para que el Asistente IA, MCP y CLI descubran herramientas autorizadas y puedan iniciar, consultar progreso, cancelar y recuperar resultados con las mismas reglas, sin depender de Qt para uso sin ventana.
+
+**Criterios de aceptación**
+
+1. En OmniCAD instalado en Windows x64, el gestor instala, actualiza y desinstala el `.omplugin`; muestra sus permisos y lo deja inactivo hasta autorización explícita. Una actualización fallida retiene la versión anterior; desinstalar no borra proyectos ni archivos ajenos. Los `.whl` existentes siguen funcionando sin migración ni cambios de autorización.
+2. Un ejemplo propio y reproducible, con fuentes e instrucciones para construirlo, ejecuta un EXE que usa una DLL incluida y lee sus recursos/configuración. En una máquina limpia y desconectada, el paquete completo produce un resultado esperado sin instalar el motor aparte.
+3. Una prueba instala por bloques un `.omplugin` mayor que el tope de las ruedas actuales (16 MiB comprimidos) y documenta tamaño y memoria. Pruebas automatizadas rechazan entradas que exceden los límites, paquetes manipulados, rutas inseguras, enlaces y colisiones sin escribir fuera de la carpeta asignada ni ejecutar código.
+4. Una tarea larga mantiene la ventana operable dentro de `UMBRALES["bloqueo_ui_ms"]`. Las pruebas de cancelación, tiempo y recursos demuestran que no quedan procesos hijos, temporales ni cambios parciales en el documento. Se verifica el rechazo por falta de permiso y la validación de entradas y resultados de sólidos y mallas.
+5. La misma tarea se descubre y corre desde la interfaz, el Asistente IA, MCP y CLI, con estado, progreso, cancelación y resultado comprobables. La autorización no se puede saltar desde las herramientas ni al abrir un documento.
+6. La guía del SDK cubre formato, compatibilidad, empaquetado y ciclo de vida, motor offline, licencias, permisos y límites reales de aislamiento, geometría/mallas y uso desde IA/MCP/CLI. Entregar doc de herramientas regenerada, novedad en `CHANGELOG.md`, pruebas del SDK (incluida regresión `.whl`), ruff y `tests_afectados.py --correr` según el protocolo, lista de control de [UX](../protocolo_ux.md) y evidencia de Windows. Si falta una verificación, declararla; el coordinador la comprueba antes de integrar.
 
 ### P-158 · Mensajes de los paneles: cortos, con ícono y gráficos (Gerardo, 2026-11-15)
 Gerardo: «estos textos gigantes no los quiero. Son feos y el usuario no los va a entender. Hay que hacer la app más intuitiva, menos texto, más gráfica, más entendible hasta para un niño de 10 años». Caso: el aviso del Empalme de 6 renglones («el asa frena en 36.26 mm… reordená los empalmes del timeline…»).
