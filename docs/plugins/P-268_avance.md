@@ -68,3 +68,31 @@ son sintéticos. Se revisaron actualización fallida, conflictos de ID,
 bloqueo concurrente, compresión, cabecera truncada y límites. No integrar aún.
 El registro P-268 sigue ausente en la rama remota; el coordinador debe
 reconciliar su fila local. No se edita otra fila.
+
+## Tercera vuelta — preparación temporal y enlace de identidad
+
+sdk_preparacion_nativa.identidad devuelve ID, versión, plataforma, SHA-256
+del paquete y permisos declarados (todos juntos, ordenados). preparar
+exige una concesión exactamente igual, que deberá proporcionar el futuro
+gestor local de confianza, y un permiso declarado. La concesión no puede
+ser un parámetro de una herramienta del agente. Cambiar cualquier byte
+del paquete invalida la concesión, aunque no cambie la versión.
+
+Se copia por bloques a un directorio temporal que el gestor debe controlar,
+se verifica el ZIP copiado, se compara la identidad y se extraen solo los
+archivos inventariados, comprobando de nuevo los hashes. No se vuelve a
+leer la ruta original después de validar. Se limpia el directorio temporal
+al salir del contexto, también ante excepciones. No hay ejecución, carga
+de DLL, importación de código ni concesión de permisos en este módulo.
+No se ha implementado persistencia ni revocación local, ACL de Windows,
+recuperación tras caída, protección frente a procesos del mismo usuario
+ni aislamiento de motores. La copia y la extracción pueden coexistir en
+disco; el límite del ZIP y el del contenido no son una cuota del SO.
+
+Verificación de los 12 tests nuevos, módulo del lector idéntico al remoto
+(b982b4a69ff5ac4b5c566f5a1b00cbed6375127e), Python 3.13.5 Linux:
+12 passed, 154 warnings in 0.08s.
+py_compile sin errores; ruff: No module named ruff.
+No se volvieron a ejecutar los 33 tests anteriores, ni tests_afectados,
+Windows, UI, MCP/CLI o motores reales. Las advertencias son de is_reserved
+en Python 3.13. Pendiente del gestor local y del ejecutor nativo; no integrar.
