@@ -10,11 +10,14 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| e4-solev-fusion (PC, Fusion abierto) | H-91, SUP-13 | Solevación contra Fusion |
+| e4-solev-fusion (PC, Fusion abierto) | H-91 → SUP-13 → B-478 → P-181 → P-147 | Solevación contra Fusion, uno por uno |
+| e5-h83-solevar (worktree H-83) | H-83 (solo Solevar) | Componente nuevo al Solevar, sólido y superficie |
 
 ## Sigue (en orden)
 
-**Gerardo, 7/12: solo se trabaja la Solevación.** Lo de abajo espera a que él diga.
+**Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
+
+Solevación con mouse real (E11, esperan el OK de Gerardo para mover el cursor): B-465, B-1071, B-1072, B-1014 y B-172.
 
 | # | Ítem | Qué |
 |---|---|---|
@@ -23,7 +26,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
 | 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 
-Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo) y B-172 (sin la pieza original).
+Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).
 
 **Meta 30/11 (Gerardo, regla 13): app usable.** Fuera de la cola hasta esa fecha (siguen en sus listas): FL-14, P-159, B-405, B-389, P-134 y todo P2 (P-156 sí entra, Gerardo 15/11).
 
