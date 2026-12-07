@@ -10,15 +10,14 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| b337-loop (VPS, `~/OmniCAD-B-337b`) | B-337 | Abrir un STEP grande más rápido, en loop |
-| VPS «Herramientas lentas…» | B-972 | Unir lento en «paleta lucia» |
-
-**Del 3 al 5/12 (Gerardo): usar todo el cupo, sin Parcial, todo en main antes del 5/12; foco: velocidad de apertura (B-337, B-914, P-239) y SDK de plugins (P-240).**
+| — | — | Ninguna sesión trabajando (7/12: las de B-337 y B-972 ya no existen; su trabajo está en main) |
 
 ## Sigue (en orden)
 
 | # | Ítem | Qué |
 |---|---|---|
+| 0a | B-337 | Parcial: abrir un STEP grande más rápido (E6, Opus alto; seguir desde el Registro del 4/12) |
+| 0b | B-972 | Parcial: Unir lento en «paleta lucia», contorno de 13174 mm² en Windows (E6, Opus alto) |
 | 1 | B-738 | Parcial con datos de Fusion de E11 (giros 0/30/60/90°, `~/coordinador/casos/b463/e11_b738_giros.md`): ajustar `escala_manija` a esa dependencia de período 90° (E6 o E1, Opus alto, tras su ítem actual) |
 | 2 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 
