@@ -11,8 +11,8 @@ from ..nucleo import geometria as geo
 from ..nucleo.solidos_modificar import caras_en_cadena
 from . import entidades as ent
 from .operaciones import (ANGULO, OPERACIONES_CUERPO, ErrorOperacion, Operacion, OpPrimitiva, _caja_todo, _deps_objetivo,
-                          _migrador, _resolver, _resolver_todas, _version_de, aplicar_resultado, espesor_plastico,
-                          registrar_operacion)
+                          _migrador, _resolver, _resolver_todas, _version_de, aplicar_resultado, en_componente_nuevo,
+                          espesor_plastico, registrar_operacion)
 from .ops_modificar import OpEmpalme, empalme_de_reglas
 from .ops_solido import OpBobina, OpTuberia, _en_cadena, _exigir_sin_autointersecciones, _migrar_angulo_despegue
 
@@ -93,7 +93,10 @@ class _OpSuperficie(Operacion):
         # puede quedar como cuerpo. `aplicar_resultado` solo mira que no esté vacío.
         if not geo.es_valida(forma) or diagonal <= 0 or geo.area(forma) <= 1e-6 * diagonal * diagonal:
             raise ErrorOperacion("Superficie degenerada: revisá las curvas.")
-        self._registrar_usados(aplicar_resultado(estado, ctx, self.id, forma, "nuevo", tipo="superficie"))
+        afectados = aplicar_resultado(estado, ctx, self.id, forma, "nuevo", tipo="superficie")
+        self._registrar_usados(afectados)
+        if self.p.get("operacion") == "componente_nuevo":       # H-83: Operation › New Component
+            en_componente_nuevo(self, estado, afectados)
 
 
 class OpSupExtruir(_OpSuperficie):
@@ -244,7 +247,8 @@ class OpSupSolevacion(_OpSuperficie):
     TIPO, ETIQUETA, ICONO = "sup_solevacion", "Solevación de superficie", "⌓"
     PARAMS = {"secciones": [], "cerrada": False, "reglada": False, "carriles": [], "linea_central": [],
               "condicion_inicio": None, "condicion_fin": None, "condiciones_medias": {}, "fusionar_tangentes": False,
-              "cadena": False, "condicion_exacta": False, "version_angulo": 2}
+              "cadena": False, "condicion_exacta": False, "version_angulo": 2, "operacion": "nuevo"}
+    OPCIONES = {"operacion": {"nuevo": "Cuerpo nuevo", "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
     REVISA_AUTOINTERSECCIONES = True
     migrar_receta = staticmethod(_migrar_angulo_despegue)       # P-147d: el ángulo de despegue, desde la normal

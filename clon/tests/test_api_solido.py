@@ -875,3 +875,14 @@ def test_h83_extrude_new_component(s):
     assert r["component"]["id"] == r["feature"]["id"]
     assert s.doc.estado_final.cuerpos[cid].componente == r["component"]["id"]
     assert volumen(s, cid) == pytest.approx(200)
+
+
+def test_h83_loft_new_component(s):
+    llamar(s, "create_construction_plane", plane="XY", offset=20, name="Alto")
+    llamar(s, "sketch_from_spec", name="Base", entities=[{"type": "rectangle", "center": [0, 0], "width": 10, "height": 10}])
+    llamar(s, "sketch_from_spec", plane="Alto", name="Tope", entities=[{"type": "rectangle", "center": [0, 0], "width": 10, "height": 10}])
+    r = llamar(s, "loft", sketches=["Base", "Tope"], operation="new_component")
+    cid = r["bodies_created"][0]["id"]
+    assert r["component"]["id"] == r["feature"]["id"]
+    assert s.doc.estado_final.cuerpos[cid].componente == r["component"]["id"]
+    assert volumen(s, cid) == pytest.approx(2000)

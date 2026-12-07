@@ -616,15 +616,15 @@ def _condicion_borde(cond, sesion=None, body=None):
              "point_tangent (con weight) crea una cúpula en un extremo que es un punto; sin condición queda agudo.",
              modifica=True)
 def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | None = None,
-         operation: Operacion = "new_body", ruled: bool = False, closed: bool = False, target: Cuerpos | None = None,
-         sections: list[str | dict | list[float]] | None = None, rails: list[str | dict] | None = None,
+         operation: Literal["new_body", "new_component", "join", "cut", "intersect"] = "new_body", ruled: bool = False,
+         closed: bool = False, target: Cuerpos | None = None, sections: list[str | dict | list[float]] | None = None, rails: list[str | dict] | None = None,
          center_line: list[str | dict] | None = None, body: str | None = None, start_condition: dict | None = None,
          end_condition: dict | None = None, merge_tangent_edges: bool = False, section_conditions: dict | None = None,
          chain: bool = False):
     """
     sketches: ids o nombres de los bocetos, en el orden de las secciones; vacío si se da sections.
     profiles: un perfil por boceto (índice o "largest"); vacío = el perfil 0 de cada boceto.
-    operation: "new_body", "join", "cut" o "intersect".
+    operation: "new_body", "new_component" (el sólido en un componente nuevo, en el mismo paso), "join", "cut" o "intersect".
     ruled: true para tramos rectos entre secciones.
     closed: true para cerrar el sólido uniendo la última sección con la primera.
     target: cuerpo(s) afectados por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
@@ -690,9 +690,14 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
     guias["condicion_exacta"] = True        # H-91: las condiciones fijan la derivada de salida, como la superficie
     doc = sesion.doc
     op = OpSolevacion(doc.nuevo_id(), nombre_nuevo(doc, "Solevación", OpSolevacion), secciones=secciones,
-                      cerrada=closed, reglada=ruled, operacion=OPERACIONES[operation],
-                      objetivos=_objetivos(sesion, operation, target), **guias)
-    return _agregar(sesion, op, operation != "new_body")
+                      cerrada=closed, reglada=ruled,
+                      operacion="componente_nuevo" if operation == "new_component" else OPERACIONES[operation],
+                      objetivos=[] if operation == "new_component" else _objetivos(sesion, operation, target), **guias)
+    resultado = _agregar(sesion, op, operation not in ("new_body", "new_component"))
+    if operation == "new_component":
+        from .herramientas_ensamble import info_componente
+        resultado["component"] = info_componente(sesion, op.id)
+    return resultado
 
 
 # ---------------------------------------------------------------- primitivas

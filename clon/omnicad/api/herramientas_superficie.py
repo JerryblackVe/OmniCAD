@@ -257,7 +257,8 @@ def create_surface_loft(sesion, profiles: list[str | dict], closed: bool = False
                         body: str | None = None, rails: list[str | dict] | None = None,
                         center_line: list[str | dict] | None = None, start_condition: dict | None = None,
                         end_condition: dict | None = None, section_conditions: dict | None = None,
-                        merge_tangent_edges: bool = False, chain: bool = False):
+                        merge_tangent_edges: bool = False, chain: bool = False,
+                        operation: Literal["new_body", "new_component"] = "new_body"):
     """
     profiles: secciones ordenadas: curvas o perfiles {"sketch": "Boceto1", "profile": 0}, caras, aristas, cuerpos o puntos de boceto {"sketch": "Boceto1", "point": 1}.
     closed: une la última sección con la primera.
@@ -270,6 +271,7 @@ def create_surface_loft(sesion, profiles: list[str | dict], closed: bool = False
     section_conditions: condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición, 1 = la primera).
     merge_tangent_edges: true une las caras que quedan tangentes entre sí (Tangent Edges › Merge).
     chain: true suma a cada arista o curva de profiles y de rails las que le siguen tangentes (Chain Selection).
+    operation: "new_body" (cuerpo nuevo) o "new_component" (la superficie en un componente nuevo, en el mismo paso).
     """
     clase = ops.OpSupSolevacion
     refs = _seleccion(sesion, clase, "secciones", profiles, body, curvas=True)
@@ -277,7 +279,8 @@ def create_surface_loft(sesion, profiles: list[str | dict], closed: bool = False
         raise error("INVALID_ARGUMENTS", "Una solevación necesita al menos dos secciones.")
     if rails and center_line:
         raise error("INVALID_ARGUMENTS", "Pasá rails o center_line, no los dos.")
-    params = {"fusionar_tangentes": merge_tangent_edges, "cadena": chain, "condicion_exacta": True}
+    params = {"fusionar_tangentes": merge_tangent_edges, "cadena": chain, "condicion_exacta": True,
+              "operacion": "componente_nuevo" if operation == "new_component" else "nuevo"}
     if rails:
         params["carriles"] = _seleccion(sesion, clase, "carriles", rails, body, curvas=True)
     if center_line:
@@ -291,7 +294,11 @@ def create_surface_loft(sesion, profiles: list[str | dict], closed: bool = False
             if not str(k).isdigit() or not 1 < int(k) < n:
                 raise error("INVALID_ARGUMENTS", f"section_conditions: «{k}» no es una sección intermedia (de 2 a {n - 1}).")
         params["condiciones_medias"] = {str(int(k) - 1): _condicion(c, sesion, body) for k, c in section_conditions.items()}
-    return _crear(sesion, clase, secciones=refs, cerrada=closed, reglada=ruled, **params)
+    resultado = _crear(sesion, clase, secciones=refs, cerrada=closed, reglada=ruled, **params)
+    if operation == "new_component":
+        from .herramientas_ensamble import info_componente
+        resultado["component"] = info_componente(sesion, resultado["feature"]["id"])
+    return resultado
 
 
 @herramienta("offset_surface", "solido", "Crea una superficie paralela a caras o cuerpos.", modifica=True)

@@ -612,7 +612,7 @@ def test_paso_de_solevacion_saca_la_cara_del_perfil_y_reabre():
     op, _ = _ejecutar(doc, SupSolevacion, secciones=[hit, *lejos], condicion_inicio="tangente", peso_inicio="1.5",
                       alineacion_inicio="alinear", cadena=False)
     assert op.p["condicion_inicio"] == {"tipo": "tangente", "angulo": "0 deg", "peso": "1.5", "cara": None, "alineacion": "alinear"}
-    assert "operacion" not in op.p and g.es_valida(_ultimo(doc).forma)
+    assert op.p["operacion"] == "nuevo" and g.es_valida(_ultimo(doc).forma)
     assert _ultimo(doc).tipo == "superficie" and caja(_ultimo(doc).forma)[1][2] > 10.5
     _roundtrip(SupSolevacion, op, doc)
     op2, _ = _ejecutar(doc, SupSolevacion, secciones=[*lejos, hit], aristas_tangentes="fusionar", cadena=False)
@@ -774,7 +774,7 @@ def test_el_panel_de_las_primitivas_no_pide_operacion():
     from omnicad.ui.comando import ContextoComando
     from omnicad.ui.comandos import CATALOGO
     ctx = ContextoComando(Documento())
-    for clave in ("sup_caja", "sup_bobina", "sup_tuberia", "sup_solevacion"):
+    for clave in ("sup_caja", "sup_bobina", "sup_tuberia"):     # la solevación sí la pide: Cuerpo o Componente nuevo (H-83)
         campos = {c.clave: c for c in CATALOGO[clave]().campos(ctx)}
         assert not campos["operacion"].visible_si({"operacion": "unir"}), clave
 

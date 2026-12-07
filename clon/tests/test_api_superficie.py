@@ -523,3 +523,14 @@ def test_superficies_degeneradas_avisan_y_no_crean_el_paso():
         assert r["error_kind"] == "OPERATION_FAILED", (nombre, r)
         assert "degenerada" in r["mensaje"], (nombre, r)
         assert json.dumps(s.doc.a_dict(), sort_keys=True) == antes
+
+
+def test_h83_surface_loft_new_component():
+    s = api.Sesion()
+    perfiles = [linea(s, "L1"), linea(s, "L2", (0, 10), (20, 10))]
+    r = llamar(s, "create_surface_loft", profiles=perfiles, ruled=True, operation="new_component")
+    cid = r["bodies_created"][0]["id"]
+    assert r["component"]["id"] == r["feature"]["id"]
+    assert s.cuerpo(cid).componente == r["component"]["id"]
+    area(s, cid, 200)
+    assert "component" not in llamar(s, "create_surface_loft", profiles=perfiles, ruled=True)

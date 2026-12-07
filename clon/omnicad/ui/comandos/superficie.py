@@ -210,14 +210,19 @@ ALINEACION = {"libre": "Bordes libres", "alinear": "Alinear bordes", "superficie
 
 @con_analisis
 class SupSolevacion(Solevacion):
-    """El panel de la solevación sólida (filas de perfiles con su condición, rieles o línea central), sin Operación. Suma
-    lo que es de superficie: alineación de bordes y la cara de Tangente, que sale sola del perfil."""
+    """El panel de la solevación sólida (filas de perfiles con su condición, rieles o línea central), con Operación solo
+    Cuerpo nuevo o Componente nuevo (Fusion). Suma lo que es de superficie: alineación de bordes y la cara de Tangente,
+    que sale sola del perfil."""
     CLAVE, TITULO, ICONO = "sup_solevacion", "Solevación de superficie", "sup_solevacion"
     AYUDA = "Crea una superficie que pasa por varias curvas (secciones) en orden."
     CLASE_OP = OpSupSolevacion
+    # La superficie nunca une ni corta: la operación automática de la sólida queda siempre fija.
+    _fija = property(lambda self: True, lambda self, _v: None)
 
     def campos(self, ctx):
-        campos = _solo_cuerpo_nuevo(super().campos(ctx))
+        campos = [c for c in super().campos(ctx) if c.clave != "objetivos"]
+        op = next(c for c in campos if c.clave == "operacion")
+        op.opciones = {k: op.opciones[k] for k in ("nuevo", "componente_nuevo")}
         i = next(k for k, c in enumerate(campos) if c.clave == "guia")
         for lado in ("fin", "inicio"):
             campos.insert(i, Opciones(f"alineacion_{lado}", f"Alineación ({'primer' if lado == 'inicio' else 'último'} perfil)", ALINEACION,
@@ -236,12 +241,11 @@ class SupSolevacion(Solevacion):
         return Solevacion._condicion(v, lado)
 
     def crear_op(self, clase, v, ctx, **params):
-        for k in ("operacion", "objetivos"):
-            params.pop(k, None)
+        params.pop("objetivos", None)
         return super().crear_op(OpSupSolevacion, v, ctx, **params)   # `condicion_exacta` llega de Solevacion (H-91)
 
     def desde_op(self, op, ctx):
-        v = dict(super().desde_op(op, ctx), operacion="nuevo")
+        v = dict(super().desde_op(op, ctx), operacion=op.p.get("operacion", "nuevo"))
         for lado in ("inicio", "fin"):
             c = op.p.get(f"condicion_{lado}") or {}
             v[f"alineacion_{lado}"] = c.get("alineacion", "libre")

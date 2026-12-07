@@ -201,7 +201,7 @@ class Solevacion(Comando):
                 Casilla("reglada", "Tramos rectos", avanzado=True),
                 Texto("medias", "Perfiles intermedios", "", visible_si=lambda v: False,
                       ayuda="Dirección en los perfiles de en medio. Por ejemplo «2:60:1; 3:90:1.5»: el n.º cuenta desde 1 (el primer perfil) y solo vale entre el 2.º y el penúltimo."),
-                campo_operacion(), campo_objetivos()]
+                campo_operacion(componente=True), campo_objetivos()]
 
     def _de_fila(self, v):
         return str(v["fila_secciones"]) in self._filas_medias(v)
@@ -302,7 +302,8 @@ class Solevacion(Comando):
                              cerrada=v["cerrada"], reglada=v["reglada"], operacion=v["operacion"],
                              condicion_inicio=self._condicion(v, "inicio"), condicion_fin=self._condicion(v, "fin"),
                              condiciones_medias=medias, fusionar_tangentes=v.get("aristas_tangentes") == "fusionar",
-                             cadena=bool(v.get("cadena")), objetivos=objetivos(v))
+                             cadena=bool(v.get("cadena")),
+                             objetivos=[] if v["operacion"] == "componente_nuevo" else objetivos(v))
 
     def desde_op(self, op, ctx):
         v = dict(op.p, guia="linea_central" if op.p.get("linea_central") else "carriles",

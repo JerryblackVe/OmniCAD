@@ -17,7 +17,7 @@ from . import entidades as ent
 from .operaciones import (ANGULO, OPERACIONES_CUERPO, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo,
                           angulo_desmoldeo_plastico, espesor_plastico, radio_nominal_plastico,
                           _migrador, _resolver, _resolver_todas, _version_de, aplicar_resultado, atributos_copia,
-                          poner_resultado, registrar_operacion)
+                          en_componente_nuevo, poner_resultado, registrar_operacion)
 from .parametros import ESCALAR, ErrorExpresion
 
 ESPESORES = ("simetrica", "lado1", "lado2")     # dirección del espesor de nervio y red (nucleo.solidos_crear)
@@ -142,8 +142,13 @@ class _OpCrear(Operacion):
                 _deps_objetivo(p.get("objetivo")) | _deps_objetivo(p.get("cuerpos"))) - {self.id}
 
     def _aplicar(self, estado, ctx, forma, operacion=None):
-        self._registrar_usados(aplicar_resultado(estado, ctx, self.id, forma, operacion or self.p.get("operacion", "nuevo"),
-                                                 self.p.get("objetivos") or ""))
+        operacion = operacion or self.p.get("operacion", "nuevo")
+        componente = operacion == "componente_nuevo"
+        afectados = aplicar_resultado(estado, ctx, self.id, forma, "nuevo" if componente else operacion,
+                                      "" if componente else self.p.get("objetivos") or "")
+        self._registrar_usados(afectados)
+        if componente:
+            en_componente_nuevo(self, estado, afectados)
 
 
 class OpBarrido(_OpCrear):
@@ -254,7 +259,7 @@ class OpSolevacion(_OpCrear):
               "operacion": "nuevo", "objetivos": [], "condicion_inicio": None, "condicion_fin": None,
               "fusionar_tangentes": False, "condiciones_medias": {}, "cadena": False, "version_angulo": 2,
               "condicion_exacta": False}      # H-91: las recetas viejas siguen con secciones auxiliares
-    OPCIONES = {"operacion": OPERACIONES_CUERPO}
+    OPCIONES = {"operacion": {**OPERACIONES_CUERPO, "componente_nuevo": "Componente nuevo"}}
     REFS = ("secciones", "carriles", "linea_central")
     migrar_receta = staticmethod(_migrar_angulo_despegue)       # P-147d: el ángulo de despegue, desde la normal
 
