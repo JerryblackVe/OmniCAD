@@ -487,6 +487,17 @@ def _unir_de_una(herramienta, objetivos, bases):
     return forma, avisos
 
 
+def en_componente_nuevo(op, estado, afectados):
+    """H-83 (Operation › New Component de Fusion): los cuerpos que creó `op` van a un componente nuevo, con el id y el
+    nombre del paso, hijo del componente activo; todo en una sola operación del timeline."""
+    padre = estado.componente_activo if estado.componente_activo in estado.componentes else ""
+    matriz = estado.componentes.get(padre, {}).get("matriz", np.identity(4).tolist())
+    estado.componentes[op.id] = {"nombre": op.nombre, "padre": padre, "fijo": False,
+                                 "matriz": copy.deepcopy(matriz), "base": copy.deepcopy(matriz)}
+    for cid in afectados:
+        estado.cuerpo(cid).componente = op.id
+
+
 def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", tipo="solido", apoyos=None, limites=None):
     """Aplica una forma recién creada según FeatureOperations. `objetivo`: id de un cuerpo, lista de ids
     ("Objetos para cortar" de Fusion) o vacío = automático (los cuerpos sólidos que toca; P-257: con base, sin los que solo se apoyan). `apoyos`: función que da
@@ -1441,13 +1452,7 @@ class OpExtrusion(_OpConPerfiles):
         self._registrar_usados(afectados)
         _exigir_cuerpo_con_volumen(estado, afectados)
         if componente_nuevo:
-            # H-83: una sola operación de timeline, con componente propio.
-            padre = estado.componente_activo if estado.componente_activo in estado.componentes else ""
-            matriz = estado.componentes.get(padre, {}).get("matriz", np.identity(4).tolist())
-            estado.componentes[self.id] = {"nombre": self.nombre, "padre": padre, "fijo": False,
-                                           "matriz": copy.deepcopy(matriz), "base": copy.deepcopy(matriz)}
-            for cid in afectados:
-                estado.cuerpo(cid).componente = self.id
+            en_componente_nuevo(self, estado, afectados)
         if self._guardar_herramienta_previa:
             self._herramienta_previa = forma
 

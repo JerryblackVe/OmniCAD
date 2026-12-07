@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Solevar en un componente nuevo:** Solevar, sólido o superficie, puede crear el cuerpo directamente en un componente nuevo, como Extruir.
 - **Celosía:** un solo botón en Sólido › Crear llena cualquier cuerpo con 8 patrones (Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb), con piel exterior opcional y lista para imprimir.
 
 ### Cambiado

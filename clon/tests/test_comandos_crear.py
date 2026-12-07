@@ -697,3 +697,49 @@ def test_h83_extruir_crea_componente_en_un_paso():
     assert g.volumen(_ultimo(doc).forma) == pytest.approx(200)
     doc.deshacer()
     assert not doc.estado_final.componentes and not doc.estado_final.cuerpos
+
+
+def _dos_rectangulos(doc):
+    """Dos rectángulos de 10 × 10 a 20 mm de distancia: perfiles para solevar (sólido 2000 mm³)."""
+    b1, _ = _boceto(doc, rect=((-5, -5), (5, 5)))
+    doc.agregar(OpPlano(doc.nuevo_id(), "Plano1", base="XY", distancia="20 mm"))
+    b = Boceto()
+    b.agregar_rectangulo((-5, -5), (5, 5))
+    op2 = OpBoceto(doc.nuevo_id(), plano=doc.operaciones[-1].id, boceto=b)
+    doc.agregar(op2)
+    return [_perfil(doc, b1), _perfil(doc, op2.id)]
+
+
+def test_h83_solevacion_crea_componente_en_un_paso():
+    from omnicad.ui.comando import ContextoComando
+    from omnicad.ui.comandos.crear import Solevacion
+    doc = Documento()
+    secciones = _dos_rectangulos(doc)
+    campos = {c.clave: c for c in Solevacion().campos(ContextoComando(doc))}
+    assert "componente_nuevo" in campos["operacion"].opciones
+    assert not campos["objetivos"].visible_si({"operacion": "componente_nuevo"})
+    pasos = len(doc.operaciones)
+    op = _ejecutar(doc, Solevacion, secciones=secciones, operacion="componente_nuevo")
+    assert len(doc.operaciones) == pasos + 1 and op.p["objetivos"] == []
+    assert _ultimo(doc).componente == op.id and doc.estado_final.componentes[op.id]["nombre"] == op.nombre
+    assert g.es_valida(_ultimo(doc).forma) and g.volumen(_ultimo(doc).forma) == pytest.approx(2000, rel=1e-4)
+    assert Solevacion().desde_op(op, ContextoComando(doc, op))["operacion"] == "componente_nuevo"
+    doc.deshacer()
+    assert not doc.estado_final.componentes
+
+
+def test_h83_solevacion_de_superficie_crea_componente_en_un_paso():
+    from omnicad.ui.comando import ContextoComando
+    from omnicad.ui.comandos.superficie import SupSolevacion
+    doc = Documento()
+    secciones = _dos_rectangulos(doc)
+    campos = {c.clave: c for c in SupSolevacion().campos(ContextoComando(doc))}
+    assert list(campos["operacion"].opciones) == ["nuevo", "componente_nuevo"] and "objetivos" not in campos
+    assert SupSolevacion()._fija        # la superficie nunca pasa sola a Unir o Cortar
+    op = _ejecutar(doc, SupSolevacion, secciones=secciones, operacion="componente_nuevo")
+    cuerpo = _ultimo(doc)
+    assert cuerpo.tipo == "superficie" and cuerpo.componente == op.id and op.id in doc.estado_final.componentes
+    assert g.area(cuerpo.forma) == pytest.approx(4 * 10 * 20, rel=1e-4)
+    assert SupSolevacion().desde_op(op, ContextoComando(doc, op))["operacion"] == "componente_nuevo"
+    otra = _ejecutar(doc, SupSolevacion, secciones=secciones)      # Cuerpo nuevo, como antes
+    assert otra.p["operacion"] == "nuevo" and not _ultimo(doc).componente

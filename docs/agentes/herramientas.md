@@ -2830,7 +2830,7 @@ Solevación: un sólido que pasa por los perfiles de varios bocetos, en el orden
 - Parámetros:
   - `sketches` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los bocetos, en el orden de las secciones; vacío si se da sections.
   - `profiles` (lista de entero o texto o null; opcional, por defecto `null`): un perfil por boceto (índice o "largest"); vacío = el perfil 0 de cada boceto.
-  - `operation` ("new_body" | "join" | "cut" | "intersect"; opcional, por defecto `"new_body"`): "new_body", "join", "cut" o "intersect".
+  - `operation` ("new_body" | "new_component" | "join" | "cut" | "intersect"; opcional, por defecto `"new_body"`): "new_body", "new_component" (el sólido en un componente nuevo, en el mismo paso), "join", "cut" o "intersect".
   - `ruled` (true/false; opcional, por defecto `false`): true para tramos rectos entre secciones.
   - `closed` (true/false; opcional, por defecto `false`): true para cerrar el sólido uniendo la última sección con la primera.
   - `target` (texto o lista de texto o null; opcional, por defecto `null`): cuerpo(s) afectados por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
@@ -4073,6 +4073,7 @@ Crea una superficie entre secciones ordenadas, abiertas o cerradas. start_condit
   - `section_conditions` (objeto; opcional, por defecto `null`): condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición, 1 = la primera).
   - `merge_tangent_edges` (true/false; opcional, por defecto `false`): true une las caras que quedan tangentes entre sí (Tangent Edges › Merge).
   - `chain` (true/false; opcional, por defecto `false`): true suma a cada arista o curva de profiles y de rails las que le siguen tangentes (Chain Selection).
+  - `operation` ("new_body" | "new_component"; opcional, por defecto `"new_body"`): "new_body" (cuerpo nuevo) o "new_component" (la superficie en un componente nuevo, en el mismo paso).
 - CLI: `omnicad call create_surface_loft --doc pieza.omnicad profiles=…`
 
 ### `offset_surface`
