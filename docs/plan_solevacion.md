@@ -57,7 +57,7 @@ Copiá las opciones y el comportamiento de la ayuda de Fusion (sección 0); acá
 ## 3. Casos que tienen que andar (la tabla de pruebas)
 
 Cada caso tiene su test con un **número** (volumen, área, caja envolvente o desvío contra Fusion) y `geo.es_valida`.
-Si Fusion dio un valor (ver B-478, H-91 y SUP-13), el resultado queda a menos de 0,5 % de ese valor.
+Si Fusion dio un valor (ver B-478, H-122 y B-1077), el resultado queda a menos de 0,5 % de ese valor.
 
 | # | Caso |
 |---|---|
@@ -131,7 +131,7 @@ normal si falla, y lleva un test sobre un cuerpo ya modificado por un paso anter
 | Fase | Qué | Filas que cierra |
 |---|---|---|
 | 1 | Línea de base: la sección 3 medida, sin cambiar nada | — |
-| 2 | Exactitud contra Fusion: 6 perfiles, línea central curva, condiciones combinadas, superficie | B-478, H-91, SUP-13 |
+| 2 | Exactitud contra Fusion: 6 perfiles, línea central curva, condiciones combinadas, superficie | B-478, H-122, B-1077 |
 | 3 | Lo que falta: esquinas emparejadas, perfiles abiertos, orden cruzado, componente nuevo, análisis | H-83 (parte de solevación) |
 | 4 | Velocidad: la tabla de la sección 4 | P-181 y el peso 1000 de B-478 |
 | 5 | Interfaz y asas | P-147, B-465, B-759 (la parte de la solevación) |

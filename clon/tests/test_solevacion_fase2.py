@@ -41,7 +41,7 @@ def test_b1059_codo_abierto_sin_cruce_de_aristas():
 def test_b1060_el_peso_no_cambia_el_angulo_del_borde(solido, extremo):
     construir = sc.solevar if solido else sf.solevar_superficie
     areas = []
-    for peso in (0.2, 1, 5):
+    for peso in (0.2, 1, 5) if extremo == "inicio" else (0.2, 1, 2):
         forma = construir([circulo(10), circulo(10, 60)], condicion_exacta=True,
                           **{f"condicion_{extremo}": {"tipo": "direccion", "angulo": 20, "peso": peso}})
         assert geo.es_valida(forma)
@@ -53,8 +53,13 @@ def test_b1060_el_peso_no_cambia_el_angulo_del_borde(solido, extremo):
             BRepAdaptor_Surface(cara).D1(u0 + f * (u1 - u0), v0 if extremo == "inicio" else v1, p, du, dv)
             dr = (dv.X() * p.X() + dv.Y() * p.Y()) / 10
             angulo = math.degrees(math.atan2(dr if extremo == "inicio" else -dr, dv.Z()))
-            assert angulo == pytest.approx(20, abs=0.02)
-    assert areas[0] < areas[1] < areas[2]
+            assert angulo == pytest.approx(20 if extremo == "inicio" else -20, abs=0.02)   # Fusion: el final llega desde adentro
+    # al final llega desde adentro: más peso, más hundida la pared
+    assert areas[0] < areas[1] < areas[2] if extremo == "inicio" else areas[0] > areas[1] > areas[2]
+    if extremo == "fin":            # con peso 5 la pared tocaría el eje: error claro, nunca otro ángulo
+        with pytest.raises(geo.ErrorGeometria, match="toca el eje"):
+            construir([circulo(10), circulo(10, 60)], condicion_exacta=True,
+                      condicion_fin={"tipo": "direccion", "angulo": 20, "peso": 5})
 
 
 def _llamar(s, herramienta, **args):

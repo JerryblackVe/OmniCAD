@@ -124,7 +124,7 @@ def test_condicion_libre_y_peso():
     assert _volumen(s) == pytest.approx(math.pi * 100 * 30, rel=1e-3)
     llamar(t, "loft", sketches=["Base", "Tapa"], end_condition={"type": "direction", "angle": 30, "weight": 2},
            merge_tangent_edges=True)
-    assert _volumen(t) > math.pi * 100 * 30
+    assert _volumen(t) < math.pi * 100 * 30     # Fusion (H-91): el final llega desde adentro; con 30° y peso 1 el radio baja a ~5
 
 
 @pytest.mark.parametrize("peso, se_pliega", [(1, False), (5, True)])
