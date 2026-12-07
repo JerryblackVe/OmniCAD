@@ -1,0 +1,198 @@
+"""P-268 etapa 1: gestor local de plugins nativos. Instala, autoriza, actualiza y quita sin ejecutar nada."""
+import sys
+from pathlib import Path
+
+import pytest
+from _omplugin import escribir, manifiesto
+from test_sdk_paquetes import rueda
+
+from omnicad import api, sdk
+from omnicad import sdk_almacen_nativo as almacen
+from omnicad import sdk_gestor_nativo as gestor
+
+_TAREA = {"engine": "motor", "title": "Escalar", "input": "stl", "output": "stl",
+          "command": ["{entrada}", "{salida}"], "limits": {"seconds": 99999, "memory_mb": 256}}
+_LICENCIA = {"component": "motor", "spdx": "MIT", "notice": "LICENSES/motor.txt"}
+
+
+@pytest.fixture
+def datos(monkeypatch, tmp_path):
+    carpeta = tmp_path / "datos"
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: carpeta)
+    monkeypatch.setattr(gestor, "carpeta_datos", lambda: carpeta)
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
+    monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
+    return carpeta
+
+
+def _paquete(tmp_path, version="1.0.0", contenido=b"motor", nombre="motor", archivos=None, **cambios):
+    archivos = archivos or {"engines/motor.exe": contenido, "LICENSES/motor.txt": b"MIT"}
+    base = {"permissions": ["motores", "mallas", "aplicar_resultados"], "tasks": {"escalar": _TAREA},
+            "config": {"precision": 3, "modo": "rapido"}, "licenses": [_LICENCIA], **cambios}
+    return escribir(tmp_path / f"{nombre}-{version}.omplugin", archivos,
+                    manifiesto(archivos, nombre=nombre, version=version, **base))
+
+
+def _versiones(datos, nombre="motor"):
+    return sorted(h.name for h in (datos / "plugins_nativos" / nombre).iterdir() if h.is_dir())
+
+
+def test_instala_sin_autorizar(datos, tmp_path):
+    resultado = gestor.instalar(_paquete(tmp_path))
+    assert resultado["id"] == "motor"
+    assert list(gestor.instalados()) == ["motor"]
+    assert not gestor.concedido("motor")
+    assert (gestor.extraccion("motor") / "engines" / "motor.exe").read_bytes() == b"motor"
+    resumen = gestor.resumen(gestor.instalados()["motor"])
+    assert resumen["granted"] is False and resumen["kind"] == "native"
+    assert resumen["tasks"][0]["limits"] == {"seconds": 3600, "memory_mb": 256, "disk_mb": 4096}
+    assert resumen["licenses"] == [{"component": "motor", "spdx": "MIT"}]
+    with pytest.raises(ValueError, match="ya está instalado"):
+        gestor.instalar(_paquete(tmp_path, version="2.0.0"))
+
+
+def test_conceder_y_revocar(datos, tmp_path):
+    gestor.instalar(_paquete(tmp_path))
+    gestor.conceder("motor")
+    assert gestor.concedido("motor")
+    gestor.revocar("motor")
+    assert not gestor.concedido("motor")
+    with pytest.raises(ValueError, match="no está instalado"):
+        gestor.conceder("otro")
+
+
+def test_actualizar_pide_autorizar_y_conserva_config(datos, tmp_path):
+    gestor.instalar(_paquete(tmp_path))
+    gestor.conceder("motor")
+    assert gestor.guardar_config("motor", {"precision": 5}) == {"precision": 5, "modo": "rapido"}
+    vieja = _versiones(datos)
+    gestor.actualizar("motor", _paquete(tmp_path, "2.0.0", b"motor 2", config={"precision": 3, "nuevo": True}))
+    assert not gestor.concedido("motor")
+    assert gestor.config("motor") == {"precision": 5, "nuevo": True}
+    assert _versiones(datos) != vieja and len(_versiones(datos)) == 1
+    assert (gestor.extraccion("motor") / "engines" / "motor.exe").read_bytes() == b"motor 2"
+    with pytest.raises(ValueError, match="ya está instalada"):
+        gestor.actualizar("motor", tmp_path / "motor-2.0.0.omplugin")
+
+
+@pytest.mark.parametrize("valores", [{"otra": 1}, {"modo": "C:/Windows"}, {"precision": "mucho"}, []])
+def test_config_invalida(datos, tmp_path, valores):
+    gestor.instalar(_paquete(tmp_path))
+    with pytest.raises(ValueError):
+        gestor.guardar_config("motor", valores)
+    assert gestor.config("motor") == {"precision": 3, "modo": "rapido"}
+
+
+def test_actualizacion_fallida_conserva_anterior(datos, tmp_path, monkeypatch):
+    origen = _paquete(tmp_path)
+    gestor.instalar(origen)
+    gestor.conceder("motor")
+    antes = gestor.instalados()["motor"], _versiones(datos)
+
+    def falla(*_):
+        raise RuntimeError("corte a mitad de la extracción")
+
+    monkeypatch.setattr(gestor, "_extraer", falla)
+    with pytest.raises(RuntimeError):
+        gestor.actualizar("motor", _paquete(tmp_path, "2.0.0", b"motor 2"))
+    assert (gestor.instalados()["motor"], _versiones(datos)) == antes
+    assert gestor.concedido("motor")
+    assert (datos / "plugins_nativos" / "motor.omplugin").read_bytes() == origen.read_bytes()
+    assert (gestor.extraccion("motor") / "engines" / "motor.exe").read_bytes() == b"motor"
+
+
+def test_desinstalar_solo_lo_suyo(datos, tmp_path):
+    gestor.instalar(_paquete(tmp_path))
+    gestor.instalar(_paquete(tmp_path, nombre="otro"))
+    gestor.conceder("motor")
+    gestor.conceder("otro")
+    ajeno = datos / "plugins_nativos" / "notas.txt"
+    ajeno.write_text("de la persona")
+    gestor.desinstalar("motor")
+    assert list(gestor.instalados()) == ["otro"] and gestor.concedido("otro")
+    assert ajeno.exists() and not (datos / "plugins_nativos" / "motor.omplugin").exists()
+    with pytest.raises(ValueError, match="no está instalado"):
+        gestor.desinstalar("motor")
+
+
+def test_ids_no_chocan_con_ruedas(datos, tmp_path):
+    assert sdk.instalar_plugin(rueda(tmp_path)) == "prueba"
+    with pytest.raises(ValueError):
+        gestor.instalar(_paquete(tmp_path, nombre="prueba"))
+    assert "prueba" not in gestor.ids()
+    sdk.eliminar_plugin("prueba")
+    gestor.instalar(_paquete(tmp_path, nombre="prueba"))
+    with pytest.raises(ValueError):
+        sdk.instalar_plugin(rueda(tmp_path))
+    assert not (datos / "plugins" / "prueba.whl").exists()
+
+
+def test_variable_de_entorno_no_autoriza(datos, tmp_path, monkeypatch):
+    monkeypatch.setenv("OMNICAD_PLUGINS", "motor")
+    gestor.instalar(_paquete(tmp_path))
+    assert not gestor.concedido("motor")
+    assert gestor.resumen(gestor.instalados()["motor"])["granted"] is False
+
+
+def test_ningun_modulo_del_catalogo_concede():
+    """La autorización es una decisión de la persona en la ventana: ni el MCP ni la CLI pueden darla."""
+    raiz = Path(gestor.__file__).parent
+    culpables = [str(r.relative_to(raiz)) for r in raiz.rglob("*.py")
+                 if r.name != "sdk_gestor_nativo.py" and "ui" not in r.relative_to(raiz).parts
+                 and "conceder(" in r.read_text(encoding="utf-8")]
+    assert culpables == []
+
+
+def test_herramienta_instala_sin_autorizar(datos, tmp_path):
+    respuesta = api.llamar(api.Sesion(), "install_native_plugin", {"path": str(_paquete(tmp_path))})
+    assert respuesta["ok"], respuesta
+    nativos = api.llamar(api.Sesion(), "list_plugins", {})["result"]["native_plugins"]
+    assert [(p["id"], p["granted"]) for p in nativos] == [("motor", False)]
+    ajuste = api.llamar(api.Sesion(), "set_plugin_settings", {"plugin": "motor", "values": {"precision": 4}})
+    assert {s["key"]: s["value"] for s in ajuste["result"]["settings"]} == {"precision": 4, "modo": "rapido"}
+    revision = api.llamar(api.Sesion(), "check_plugin_package", {"path": str(_paquete(tmp_path, "2.0.0"))})
+    assert revision["result"]["kind"] == "native" and revision["result"]["tasks"] == ["escalar"]
+    falta = api.llamar(api.Sesion(), "install_native_plugin", {"path": str(tmp_path / "no.omplugin")})
+    assert falta["error_kind"] == "FILE_NOT_FOUND"
+    assert api.llamar(api.Sesion(), "uninstall_native_plugin", {"plugin": "motor"})["ok"]
+    assert api.llamar(api.Sesion(), "list_plugins", {})["result"]["native_plugins"] == []
+
+
+def test_extraccion_detecta_cambio(datos, tmp_path):
+    gestor.instalar(_paquete(tmp_path))
+    exe = gestor.extraccion("motor") / "engines" / "motor.exe"
+    exe.write_bytes(b"troyano")
+    with pytest.raises(ValueError, match="cambiaron"):
+        gestor.extraccion("motor")
+
+
+def test_limpiar_restos_y_respeta_cerrojo(datos, tmp_path):
+    gestor.instalar(_paquete(tmp_path))
+    base = datos / "plugins_nativos"
+    restos = [base / "tmp_corte", base / "huerfano.omplugin", base / "medio" / "x", base / "motor" / "viejo" / "y",
+              base / "motor" / "tmp_registro"]
+    for resto in restos:
+        resto.parent.mkdir(parents=True, exist_ok=True)
+        resto.write_bytes(b"resto")
+    with almacen._exclusion(base):
+        gestor.limpiar()     # otro OmniCAD instalando: no toca nada
+    assert all(r.exists() for r in restos)
+    sdk._cargar_plugins(lambda *_: None, {})     # el arranque limpia
+    assert not any(r.exists() for r in restos) and not (base / "medio").exists()
+    assert (gestor.extraccion("motor") / "engines" / "motor.exe").read_bytes() == b"motor"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="El límite de 260 caracteres es de Windows")
+def test_ruta_larga(datos, tmp_path):
+    interna = "resources/" + "/".join(["c" * 50] * 4) + "/datos.bin"
+    archivos = {"engines/motor.exe": b"motor", "LICENSES/motor.txt": b"MIT", interna: b"datos"}
+    gestor.instalar(_paquete(tmp_path, archivos=archivos))
+    destino = gestor.extraccion("motor").joinpath(*interna.split("/"))
+    assert len(str(destino)) > 260 and destino.read_bytes() == b"datos"
+
+
+def test_fuera_de_windows_queda_en_gris(datos, tmp_path, monkeypatch):
+    gestor.instalar(_paquete(tmp_path))
+    monkeypatch.setattr(gestor.platform, "machine", lambda: "ARM64")
+    resumen = gestor.resumen(gestor.instalados()["motor"])
+    assert resumen["available"] is False and resumen["unavailable_reason"] == gestor.NO_DISPONIBLE

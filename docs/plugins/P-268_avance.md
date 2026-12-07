@@ -73,6 +73,9 @@ reconciliar su fila local. No se edita otra fila.
 
 ## Tercera vuelta — preparación temporal y enlace de identidad
 
+(Etapa 1 de Claude: este módulo se reemplazó por `sdk_gestor_nativo`, que extrae una sola vez por versión en
+`<datos>/plugins_nativos/<id>/<sha16>/` y guarda la concesión; lo de abajo queda como historia.)
+
 sdk_preparacion_nativa.identidad devuelve ID, versión, plataforma, SHA-256
 del paquete y permisos declarados (todos juntos, ordenados). preparar
 exige una concesión exactamente igual, que deberá proporcionar el futuro

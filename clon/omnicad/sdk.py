@@ -51,9 +51,10 @@ def instalar_plugin(ruta):
     """Guarda un paquete local de confianza, sin activarlo."""
     if "OMNICAD_PLUGINS" in os.environ:
         raise ValueError("La variable OMNICAD_PLUGINS tiene prioridad")
-    # Un permiso antiguo para un paquete ausente no debe activar otro recién instalado.
+    from . import sdk_gestor_nativo    # importa este módulo: va acá para no hacer un ciclo
+    # Un permiso antiguo para un paquete ausente no debe activar otro recién instalado; un .omplugin ya ocupa su ID.
     return sdk_paquetes.instalar(ruta, carpeta_datos() / "plugins", GRUPO_ENTRADA, _id_valido,
-                                 lambda: set(plugins_instalados()) | set(autorizados()))
+                                 lambda: set(plugins_instalados()) | set(autorizados()) | sdk_gestor_nativo.ids())
 
 
 def plugins_editables():
@@ -464,6 +465,11 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
     No aísla código Python: los paquetes deben ser de confianza. La lista vacía
     no descubre ni importa paquetes. Los cambios requieren reiniciar el proceso.
     """
+    try:
+        from . import sdk_gestor_nativo
+        sdk_gestor_nativo.limpiar()     # restos de una instalación nativa cortada por una caída
+    except Exception:
+        _LOG.exception("No se pudieron limpiar los temporales de plugins nativos")
     permitidos = autorizados()
     if not permitidos:
         return

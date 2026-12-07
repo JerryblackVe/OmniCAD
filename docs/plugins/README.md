@@ -293,7 +293,12 @@ valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defect
 Guardá tus diseños y cerrá las otras sesiones de OmniCAD, CLI y MCP. En Archivo › Plugins: desmarcá el plugin,
 Aceptar y reiniciá. Después elegilo y usá **Actualizar plugin…** (mismo ID) o **Eliminar plugin…**. Marcalo de nuevo
 y reiniciá. Los diseños que usan sus operaciones no se abren mientras falte el plugin. Instalar, activar, actualizar y
-eliminar son decisiones de la persona: no hay herramientas MCP ni CLI para eso, a propósito.
+eliminar una rueda `.whl` son decisiones de la persona: no hay herramientas MCP ni CLI para eso, a propósito.
+
+Los plugins nativos `.omplugin` (motores de Windows que corren fuera de OmniCAD, P-268) se instalan, actualizan y
+quitan en la misma ventana o con `install_native_plugin`, `update_native_plugin` y `uninstall_native_plugin`. Ninguna
+herramienta los autoriza: quedan inactivos hasta que la persona revisa sus permisos, licencias y límites y los autoriza
+en Archivo › Plugins. Cada versión nueva pide autorizar de nuevo; la configuración se conserva.
 
 ## Errores frecuentes
 

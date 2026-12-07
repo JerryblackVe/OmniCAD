@@ -5,15 +5,18 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, QStandardPaths, Qt
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QToolButton,
-                               QVBoxLayout)
+                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
+                               QSpinBox, QToolButton, QVBoxLayout)
 
-from .. import NOMBRE_APP, sdk, sdk_paquetes
+from .. import NOMBRE_APP, sdk, sdk_gestor_nativo, sdk_paquetes
 from . import temas
 from .formulario import ANCHO_ETIQUETA, Seccion, recordar_en_experto
 
 _LOG = logging.getLogger(__name__)
 _CARPETA_PLUGIN = "plugins/ultima_carpeta"
+_TOPE_AVISO = 20000      # letras de cada aviso de licencia en la ventana
+_PERMISOS = {"motores": "Correr sus programas, fuera de OmniCAD", "solidos": "Leer y escribir sólidos (STEP)",
+             "mallas": "Leer y escribir mallas (STL)", "aplicar_resultados": "Cambiar tu diseño con el resultado"}
 
 
 def _motivo(exc, tope=300):
@@ -77,12 +80,16 @@ class DialogoPlugins(QDialog):
         self.preferencias = QPushButton("Preferencias…")
         self.preferencias.clicked.connect(self._preferencias)
         layout.addWidget(self.preferencias)
+        self.autorizar = QPushButton("Autorizar…")
+        self.autorizar.clicked.connect(self._autorizar)
+        layout.addWidget(self.autorizar)
         self.estado = QLabel()
         self.estado.setWordWrap(True)
         layout.addWidget(self.estado)
         _pie(self, layout, "Marcá un plugin y reiniciá OmniCAD: sus comandos salen en UTILIDADES › COMPLEMENTOS. "
              "Para actualizarlo o eliminarlo, destildalo, reiniciá y cerrá las otras sesiones.", self._guardar)
         self._items = {}
+        self._nativos = {}
         self._editables = set()
         self.lista.currentItemChanged.connect(self._habilitar_edicion)
         self._listar(set(sdk.autorizados()))
@@ -91,11 +98,13 @@ class DialogoPlugins(QDialog):
         self._editables = set()
         self.lista.clear()
         self._items.clear()
+        self._nativos.clear()
         self._habilitar_edicion()
         self.estado.clear()
         try:
             instalados = sdk.plugins_instalados()
             self._editables = sdk.plugins_editables()
+            nativos = sdk_gestor_nativo.instalados()
         except Exception:
             _LOG.exception("No se pudieron descubrir plugins")
             _decir(self.estado, "No se pudieron listar los plugins", True)
@@ -118,8 +127,15 @@ class DialogoPlugins(QDialog):
                     item.setToolTip(f"No disponible: {_motivo(sdk.ERRORES_CARGA[nombre], 300)}")
                 elif nombre in sdk.CARGADOS:
                     item.setToolTip(sdk.CARGADOS[nombre].descripcion or "Activo")
+        for nombre, registro in nativos.items():    # no se tildan: se autorizan con su ventana
+            datos = sdk_gestor_nativo.resumen(registro)
+            item = QListWidgetItem(f"{nombre} {datos['version']} "
+                                   f"({'autorizado' if datos['granted'] else 'sin autorizar'})", self.lista)
+            item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
+            item.setToolTip(datos["unavailable_reason"] or "Plugin nativo: corre fuera de OmniCAD")
+            self._nativos[nombre] = item
         self._habilitar_edicion()
-        if not instalados:
+        if not instalados and not nativos:
             _decir(self.estado, "No hay plugins instalados")
         if "OMNICAD_PLUGINS" in os.environ:
             self.instalar.setEnabled(False)
@@ -129,11 +145,13 @@ class DialogoPlugins(QDialog):
         return True
 
     def _nombre_elegido(self):
-        return next((n for n, item in self._items.items() if item is self.lista.currentItem()), None)
+        return next((n for n, item in (*self._items.items(), *self._nativos.items())
+                     if item is self.lista.currentItem()), None)
 
     def _habilitar_edicion(self, *_):
         nombre = self._nombre_elegido()
-        habilitado = nombre in self._editables
+        nativo = nombre in self._nativos
+        habilitado = nombre in self._editables or nativo
         motivo = "No disponible: externo, activo o en uso"
         if nombre is None:
             motivo = "No disponible: elegí un plugin"
@@ -143,17 +161,46 @@ class DialogoPlugins(QDialog):
                              (self.eliminar, "Eliminar el plugin elegido")):
             boton.setEnabled(habilitado)
             boton.setToolTip(texto if habilitado else motivo)
-        con_preferencias = nombre in sdk.CARGADOS and bool(sdk.CARGADOS[nombre]._preferencias)
+        con_preferencias = (nombre in sdk.CARGADOS and bool(sdk.CARGADOS[nombre]._preferencias)
+                            or nativo and bool(sdk_gestor_nativo.config(nombre)))
         self.preferencias.setEnabled(con_preferencias)
         self.preferencias.setToolTip("Opciones del plugin elegido" if con_preferencias
                                      else "No disponible: el plugin no está activo o no tiene opciones")
+        concedido = nativo and sdk_gestor_nativo.concedido(nombre)
+        self.autorizar.setEnabled(nativo)
+        self.autorizar.setText("Quitar autorización" if concedido else "Autorizar…")
+        self.autorizar.setToolTip("Que deje de correr hasta que lo autorices otra vez" if concedido
+                                  else "Ver qué puede hacer y autorizarlo" if nativo
+                                  else "No disponible: elegí un plugin nativo (.omplugin)")
         if nombre in sdk.ERRORES_CARGA:
             _decir(self.estado, f"No cargó: {_motivo(sdk.ERRORES_CARGA[nombre])}", True)
 
     def _preferencias(self):
         nombre = self._nombre_elegido()
-        if nombre in sdk.CARGADOS:
+        if nombre in sdk.CARGADOS or nombre in self._nativos:
             DialogoPreferenciasPlugin(nombre, self).exec()
+
+    def _autorizar(self):
+        nombre = self._nombre_elegido()
+        if nombre not in self._nativos:
+            return
+        if not sdk_gestor_nativo.concedido(nombre):
+            if not DialogoAutorizarNativo(nombre, self).exec():
+                return
+        elif QMessageBox.question(self, "Quitar autorización", "¿Quitar? No va a correr hasta autorizarlo otra vez.",
+                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        else:
+            try:
+                sdk_gestor_nativo.revocar(nombre)
+            except (OSError, ValueError) as exc:
+                _LOG.exception("No se pudo quitar la autorización")
+                _decir(self.estado, f"No se pudo quitar: {_motivo(exc)}", True)
+                return
+        seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
+        if self._listar(seleccion):
+            self.lista.setCurrentItem(self._nativos.get(nombre))
+            _decir(self.estado, "Autorizado" if sdk_gestor_nativo.concedido(nombre) else "Autorización quitada")
 
     def _elegir_paquete(self, titulo):
         prefs = getattr(self.parent(), "prefs", None)
@@ -162,14 +209,14 @@ class DialogoPlugins(QDialog):
         if not os.path.isdir(carpeta):
             descargas = QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
             carpeta = descargas if os.path.isdir(descargas) else str(Path.home())
-        ruta, _ = QFileDialog.getOpenFileName(self, titulo, carpeta, "Paquetes Python (*.whl)")
+        ruta, _ = QFileDialog.getOpenFileName(self, titulo, carpeta, "Plugins (*.whl *.omplugin)")
         if ruta:
             ajustes.setValue(_CARPETA_PLUGIN, str(Path(ruta).absolute().parent))
         return ruta
 
     def _actualizar(self):
         nombre = self._nombre_elegido()
-        if nombre not in self._editables:
+        if nombre not in self._editables and nombre not in self._nativos:
             return
         ruta = self._elegir_paquete("Actualizar plugin")
         if not ruta or QMessageBox.question(self, "Actualizar plugin", "¿Reemplazar? No se puede deshacer.",
@@ -178,24 +225,33 @@ class DialogoPlugins(QDialog):
         # El código nuevo no hereda un tilde puesto sobre la versión anterior.
         seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked} - {nombre}
         try:
-            sdk.actualizar_plugin(nombre, ruta)
+            if nombre in self._nativos:
+                sdk_gestor_nativo.actualizar(nombre, ruta)    # la versión nueva pide autorización otra vez
+            else:
+                sdk.actualizar_plugin(nombre, ruta)
         except Exception as exc:
             _LOG.exception("No se pudo actualizar el plugin")
             _decir(self.estado, f"No se pudo actualizar: {_motivo(exc)}", True)
             return
         if self._listar(seleccion):
-            _decir(self.estado, "Plugin actualizado. Marcá para activar.")
+            if nombre in self._nativos:
+                self.lista.setCurrentItem(self._nativos[nombre])
+            _decir(self.estado, "Plugin actualizado. Autorizalo para usarlo." if nombre in self._nativos
+                   else "Plugin actualizado. Marcá para activar.")
 
     def _eliminar(self):
         nombre = self._nombre_elegido()
-        if nombre not in self._editables:
+        if nombre not in self._editables and nombre not in self._nativos:
             return
         if QMessageBox.question(self, "Eliminar plugin", "¿Eliminar? Sus diseños necesitarán el plugin.",
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
         try:
-            sdk.eliminar_plugin(nombre)
+            if nombre in self._nativos:
+                sdk_gestor_nativo.desinstalar(nombre)
+            else:
+                sdk.eliminar_plugin(nombre)
         except Exception as exc:
             _LOG.exception("No se pudo eliminar el plugin")
             _decir(self.estado, f"No se pudo eliminar: {_motivo(exc)}", True)
@@ -206,6 +262,9 @@ class DialogoPlugins(QDialog):
     def _instalar(self):
         ruta = self._elegir_paquete("Instalar plugin")
         if not ruta:
+            return
+        if Path(ruta).suffix.lower() == ".omplugin":
+            self._instalar_nativo(ruta)
             return
         try:
             avisos = []
@@ -231,6 +290,19 @@ class DialogoPlugins(QDialog):
         if self._listar(seleccion):
             _decir(self.estado, "Plugin instalado. Marcá para activar.")
 
+    def _instalar_nativo(self, ruta):
+        """Instala sin autorizar: los permisos se ven y se aceptan en «Autorizar…»."""
+        seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
+        try:
+            nombre = sdk_gestor_nativo.instalar(ruta)["id"]
+        except Exception as exc:
+            _LOG.exception("No se pudo instalar el plugin nativo")
+            _decir(self.estado, f"No se pudo instalar: {_motivo(exc)}", True)
+            return
+        if self._listar(seleccion):
+            self.lista.setCurrentItem(self._nativos.get(nombre))
+            _decir(self.estado, "Plugin instalado. Autorizalo para usarlo.")
+
     def _guardar(self):
         nombres = [n for n, item in self._items.items() if item.checkState() == Qt.Checked]
         try:
@@ -251,14 +323,21 @@ class DialogoPreferenciasPlugin(QDialog):
         self.setWindowTitle(f"Preferencias de {nombre}")
         self.setObjectName("dlg_preferencias_plugin")
         layout = QVBoxLayout(self)
-        plugin, valores = sdk.CARGADOS[nombre], sdk.preferencias_de(nombre)
+        nativos = sdk_gestor_nativo.instalados()
+        if nombre in nativos:     # nativo: las opciones que declara su manifiesto
+            valores = sdk_gestor_nativo.config(nombre)
+            opciones = {c: (c, d, "") for c, d in nativos[nombre]["manifest"].get("config", {}).items()}
+            self._guardar_en = sdk_gestor_nativo.guardar_config
+        else:
+            opciones, valores = sdk.CARGADOS[nombre]._preferencias, sdk.preferencias_de(nombre)
+            self._guardar_en = sdk.guardar_preferencias
         mas, resumen = Seccion("Más opciones"), []
         principal = QGridLayout()      # como la grilla de «Más opciones», para que las dos columnas queden alineadas
         principal.setHorizontalSpacing(mas.grilla.horizontalSpacing())
         principal.setVerticalSpacing(mas.grilla.verticalSpacing())
         principal.setColumnStretch(1, 1)
         self.controles = {}
-        for i, (clave, (etiqueta, defecto, ayuda)) in enumerate(plugin._preferencias.items()):
+        for i, (clave, (etiqueta, defecto, ayuda)) in enumerate(opciones.items()):
             valor = valores[clave]
             if type(defecto) is bool:
                 control = QCheckBox()
@@ -310,9 +389,71 @@ class DialogoPreferenciasPlugin(QDialog):
 
     def _guardar(self):
         try:
-            sdk.guardar_preferencias(self.nombre, self.valores())
+            self._guardar_en(self.nombre, self.valores())
         except (OSError, ValueError) as exc:
             _LOG.exception("No se pudieron guardar las preferencias del plugin")
             _decir(self.estado, f"No se pudo guardar: {_motivo(exc)}", True)
+            return
+        self.accept()
+
+
+class DialogoAutorizarNativo(QDialog):
+    """Qué puede hacer un plugin nativo antes de autorizarlo: permisos, tareas con sus topes y licencias."""
+
+    def __init__(self, nombre, parent=None):
+        super().__init__(parent)
+        self.nombre = nombre
+        self.setWindowTitle(f"Autorizar {nombre}")
+        self.setObjectName("dlg_autorizar_nativo")
+        self.ensurePolished()     # como la lista: un error de 60 letras entra en un renglón (UX-9)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
+        layout = QVBoxLayout(self)
+        datos = sdk_gestor_nativo.resumen(sdk_gestor_nativo.instalados()[nombre])
+        layout.addWidget(QLabel(f"{nombre} {datos['version']} va a poder:", wordWrap=True))
+        self.permisos = QLabel("\n".join(f"• {_PERMISOS.get(p, p)}" for p in datos["permissions"]), wordWrap=True)
+        layout.addWidget(self.permisos)
+        self.tareas = QLabel("\n".join(
+            f"• {t['title']}: hasta {t['limits']['seconds']} s, {t['limits']['memory_mb']} MB de memoria y "
+            f"{t['limits']['disk_mb']} MB de disco" for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
+        self.tareas.setToolTip("Si una tarea pasa sus topes, OmniCAD la corta")
+        layout.addWidget(self.tareas)
+        mas = Seccion("Más opciones")
+        self.licencias = QPlainTextEdit(readOnly=True)     # los avisos pueden ser largos: con su propia barra
+        self.licencias.setMaximumHeight(self.fontMetrics().lineSpacing() * 12)
+        self.licencias.setToolTip("Avisos de licencia del paquete")
+        mas.grilla.addWidget(self.licencias, 0, 0)
+        mas.set_resumen(", ".join(f"{li['component']} ({li['spdx']})" for li in datos["licenses"]) or "Sin licencias")
+        self.mas = mas.boton
+        layout.addWidget(mas)
+        self.estado = QLabel(wordWrap=True)
+        layout.addWidget(self.estado)
+        _pie(self, layout, "Autorizá solo si confiás en quien lo hizo. Cada versión nueva pide autorización otra vez.",
+             self._guardar)
+        self.boton_ok.setText("Autorizar")
+        self.boton_ok.setToolTip("Autorizar esta versión (Enter)")
+        try:
+            self.licencias.setPlainText(self._avisos())
+        except (OSError, ValueError) as exc:     # archivos tocados después de instalar: no se autoriza a ciegas
+            _decir(self.estado, f"No disponible: {_motivo(exc)}", True)
+            self.boton_ok.setEnabled(False)
+
+    def _avisos(self):
+        carpeta = sdk_gestor_nativo.extraccion(self.nombre)
+        licencias = sdk_gestor_nativo.instalados()[self.nombre]["manifest"].get("licenses", [])
+        partes = []
+        for licencia in licencias:
+            with open(carpeta.joinpath(*licencia["notice"].split("/")), encoding="utf-8", errors="replace") as f:
+                aviso = f.read(_TOPE_AVISO + 1)
+            if len(aviso) > _TOPE_AVISO:
+                aviso = aviso[:_TOPE_AVISO] + "…"
+            partes.append(f"{licencia['component']} ({licencia['spdx']})\n{aviso.strip()}")
+        return "\n\n".join(partes) or "El paquete no declara licencias de terceros"
+
+    def _guardar(self):
+        try:
+            sdk_gestor_nativo.conceder(self.nombre)
+        except (OSError, ValueError) as exc:
+            _LOG.exception("No se pudo autorizar el plugin nativo")
+            _decir(self.estado, f"No se pudo autorizar: {_motivo(exc)}", True)
             return
         self.accept()

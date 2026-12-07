@@ -32,12 +32,12 @@ def _exclusion(carpeta):
                 fcntl.flock(archivo, fcntl.LOCK_UN)
 
 
-def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, **limites):
+def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=None, **limites):
     """Copia, verifica y publica un ZIP sin ejecutar nada.
 
     La carpeta es privada del usuario; ocupados() consulta los IDs ajenos.
-    El gestor deberá revocar permisos antes de actualizar y coordinar el
-    cerrojo con las ruedas. No es todavía una API pública de instalación.
+    preparar(copia, datos, sha256) corre con el cerrojo tomado, antes de publicar: si falla, no se publica nada.
+    La usa `sdk_gestor_nativo`, que es la API de instalación.
     """
     ruta, carpeta = Path(ruta), Path(carpeta)
     if ruta.suffix.lower() != ".omplugin":
@@ -66,14 +66,18 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, **limites):
             final = carpeta / f"{nombre}.omplugin"
             if nombre in ocupados():
                 raise ValueError("ID de plugin ocupado")
+            if actualizar is None and final.exists():
+                raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar")
+            if actualizar is not None and (actualizar != nombre or not final.is_file()):
+                raise ValueError("Plugin distinto o ausente")
+            if preparar is not None:
+                preparar(temporal, datos, suma.hexdigest())
             if actualizar is None:
                 try:  # No reemplaza si alguien publicó antes.
                     os.link(temporal, final)
                 except FileExistsError:
                     raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar") from None
             else:
-                if actualizar != nombre or not final.is_file():
-                    raise ValueError("Plugin distinto o ausente")
                 os.replace(temporal, final)
             return {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"]}
     finally:
