@@ -195,7 +195,7 @@ class Solevacion(Comando):
                 Botones("guia", "Tipo de guía", {"carriles": ("Raíles", "guia_carriles"), "linea_central": ("Línea central", "guia_central")}),
                 ListaSeleccion("carriles", "Raíles", CURVA, minimo=0, visible_si=lambda v: v.get("guia") == "carriles"),
                 ListaSeleccion("linea_central", "Línea central", CURVA, minimo=0, visible_si=lambda v: v.get("guia") == "linea_central"),
-                Casilla("cadena", "Selección de cadena", True, ayuda="Suma a cada arista de un cuerpo las que le siguen tangentes."),
+                Casilla("cadena", "Selección de cadena", True, ayuda="Suma a cada arista de un cuerpo o curva de boceto las que le siguen tangentes."),
                 Casilla("cerrada", "Cerrado"),
                 Botones("aristas_tangentes", "Aristas tangentes", {"fusionar": ("Fusionar", "tan_fusionar"), "mantener": ("Mantener", "tan_mantener")}),
                 Casilla("reglada", "Tramos rectos", avanzado=True),

@@ -94,3 +94,25 @@ def test_b1073_la_arista_de_la_vista_previa_no_se_elige(escena):
         q = visor.proyectar(punto)
         hit = visor.elegir_entidad(QPoint(int(q.x()), int(q.y())), {filtro})
         assert hit is None or hit.get("cuerpo") != previa, hit
+
+
+def test_linea_central_desde_el_panel_solevacion_crea_el_cuerpo(escena):
+    """Tipo de guía «Línea central» en el panel: se elige una línea de boceto y Aceptar crea la solevación."""
+    sesion, ventana, cuerpo, perfiles = escena
+    _llamar(sesion, "sketch_from_spec", plane="XZ", entities=[{"type": "line", "start": [0, 0], "end": [0, 20]}])
+    boceto = sesion.doc.operaciones[-1].id
+    curva = next(iter(sesion.doc.estado_final.bocetos[boceto].boceto.curvas))
+    panel = ventana.ejecutar_comando(Solevacion())
+    for ref in perfiles:
+        ventana.visor.entidad_elegida.emit(hit_desde_ref(ref, panel.ctx.estado))
+    panel.set_valores({"guia": "linea_central"})
+    panel._activar(panel._por_clave["linea_central"])
+    ventana.visor.entidad_elegida.emit(hit_desde_ref({"tipo": "curva_boceto", "boceto": boceto, "curva": curva}, panel.ctx.estado))
+    QTest.qWait(500)
+    assert panel._previa_ok, panel.mensaje.text()
+    assert len(panel.valores["linea_central"]) == 1 and panel.valores["cadena"] is True
+    QTest.mouseClick(panel.boton_ok, Qt.LeftButton)
+    assert ventana.panel is None
+    nuevos = [c for cid, c in ventana.doc.estado_final.cuerpos.items() if cid != cuerpo]
+    assert len(nuevos) == 1 and geo.es_valida(nuevos[0].forma)
+    assert geo.volumen(nuevos[0].forma) == pytest.approx(math.pi * 25 * 20, rel=0.01)
