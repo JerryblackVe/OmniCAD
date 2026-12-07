@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-07 · P-181 (E5).** Solevación lisa de 2 perfiles en planos cruzados: el sentido de la sección auxiliar lo fija la normal de la tapa, sin análisis (solo si es ⟂ a la cuerda, como antes). A/B 15 codos: ~85 → ~47 ms. `test_p181_loft_liso_sin_analisis.py`; ruff limpio.
 - **2026-12-07 · P-147 (E5).** Ángulo de despegue sin signo y con vueltas (`angulo_sin_signo`, op sólida y de superficie, API); anillo 0–89,9°. Medido contra Fusion (nota de E4). Falta ≥90° → H-121. `test_p147_*` verdes, ruff limpio.
 
 - **2026-12-07 · B-1075.** Vaciado interior: abre una cara B-spline desde la cavidad desfasada sin tocar las vecinas. `test_b1075_vaciado_cara_lateral.py`: 4 fallos sin el arreglo, 7 OK con él; ruff limpio. Rojo previo de la tina: B-1076.

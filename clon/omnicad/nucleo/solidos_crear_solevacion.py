@@ -445,12 +445,33 @@ def _cruces_de_caras(forma):
     return None if n is None else sum("cara" in p["mensaje"] for p in problemas)
 
 
+def _normal_fija_el_final(exteriores):
+    """P-181: True si la normal de la tapa del final fija el sentido de su sección auxiliar: `_con_condiciones` la
+    orienta hacia el otro perfil, y eso alcanza salvo que sea perpendicular a la cuerda (ahí los dos sentidos son
+    posibles). Medido en 15 codos al azar: con la normal orientada, el análisis siempre elegía ese mismo sentido."""
+    (_, w0), (_, w1) = exteriores
+    cuerda = _unit(_centro_alambre(w0) - _centro_alambre(w1))
+    normal = np.asarray(geo.plano_de_cara(BRepBuilderAPI_MakeFace(w1, True).Face()).normal, float)
+    return abs(float(cuerda @ normal)) > 0.05   # ~3°: cerca de perpendicular el sentido lo decide el ruido; ahí, el análisis
+
+
 def _loft_liso(exteriores, solido, reglada, cerrada):
     """B-618: solevación lisa entre dos secciones en planos que se cruzan. La reglada se mete en la tapa (la superficie
     es tangente al plano de la tapa y la cruza); Fusion soleva liso. Se agregan dos secciones auxiliares perpendiculares
-    a los perfiles; el sentido de la del final no lo fija la geometría (la normal es perpendicular a la cuerda), así que
-    se prueban los dos y queda el que no se cruza.
+    a los perfiles. P-181: el sentido de la del final lo fija la normal de la tapa orientada hacia el otro perfil, sin
+    análisis de autointersecciones (Aceptar igual revisa el paso: `ops_solido._exigir_sin_autointersecciones`); solo si
+    esa normal es perpendicular a la cuerda se prueban los dos sentidos y queda el que no se cruza.
     B-855: si un sentido no llegó a contar (frío), no se rechaza por eso: como antes, queda el otro o el de siempre."""
+    try:
+        fija = _normal_fija_el_final(exteriores)
+    except Exception:  # noqa: BLE001 — sin plano o cuerda legible: se decide con el análisis, como antes
+        fija = False
+    if fija:
+        try:
+            return _loft(_con_condiciones(exteriores, _CONDICION_PERPENDICULAR, _CONDICION_PERPENDICULAR),
+                         solido, reglada, cerrada, _suavizar=False)
+        except geo.ErrorGeometria:
+            return None
     for signo in (1.0, -1.0):
         try:
             forma = _loft(_con_condiciones(exteriores, _CONDICION_PERPENDICULAR, _CONDICION_PERPENDICULAR,
