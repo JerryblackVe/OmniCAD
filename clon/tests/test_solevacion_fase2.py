@@ -4,7 +4,7 @@ import math
 import pytest
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepTools import BRepTools
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
 from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt, gp_Vec
 
 from omnicad import api
@@ -63,7 +63,47 @@ def _llamar(s, herramienta, **args):
     return r["result"]
 
 
-def test_b1059_no_confirma_una_lamina_que_vuelve_sobre_si_misma():
+def _radiales(n=4, R=30, r=5):
+    """Círculos en planos radiales (tangentes a un anillo de radio R), a igual ángulo: el lazo del toro."""
+    secciones = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        eje = gp_Ax2(gp_Pnt(R * math.cos(a), R * math.sin(a), 0), gp_Dir(-math.sin(a), math.cos(a), 0),
+                     gp_Dir(math.cos(a), math.sin(a), 0))
+        secciones.append(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Circ(eje, r)).Edge()).Wire())
+    return secciones
+
+
+def test_b1059_lazo_radial_cerrado_es_sano():
+    """Cuatro círculos r5 sobre una circunferencia R30: una sola cara tipo toro. BOPAlgo la marcaba como cruce por su
+    propia costura; partida en caras sencillas no cruza (y el sólido pesa lo de un toro, +8 % por la interpolación)."""
+    secciones = _radiales()
+    lamina = sf.solevar_superficie(secciones, cerrada=True)
+    assert geo.es_valida(lamina) and len(geo.caras(lamina)) == 1
+    cantidad, _, completa = revision._autointersecciones_seguras(lamina, 1, 10)
+    assert completa and cantidad == 0
+    solido = sc.solevar(secciones, cerrada=True)
+    toro = 2 * math.pi**2 * 30 * 5**2
+    assert geo.es_valida(solido) and toro < geo.volumen_exacto(solido) < toro * 1.12
+
+
+def test_b1059_un_cruce_real_sigue_marcado():
+    """Moño: cuatro círculos cuyo camino se cruza en el centro. El arreglo de la costura no puede tapar este cruce."""
+    puntos = [(20, 20, 0), (-20, -20, 0), (20, -20, 0), (-20, 20, 0)]
+    secciones = []
+    for i, c in enumerate(puntos):
+        sig, ant = puntos[(i + 1) % 4], puntos[i - 1]
+        t = gp_Dir(sig[0] - ant[0], sig[1] - ant[1], 0)
+        eje = gp_Ax2(gp_Pnt(*c), t, gp_Dir(0, 0, 1))
+        secciones.append(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Circ(eje, 3)).Edge()).Wire())
+    lamina = sf.solevar_superficie(secciones, cerrada=True)
+    cantidad, _, completa = revision._autointersecciones_seguras(lamina, 1, 10)
+    assert completa and cantidad >= 1
+
+
+def test_b1059_tres_circulos_coaxiales_cerrados_dan_una_lamina_sin_cruces():
+    """Radios 10, 6 y 10 en z = 0, 30 y 60 con Cerrado: el perfil de revolución del retorno queda por fuera del de ida
+    (r 14 contra 10) y la malla propia no encuentra ningún cruce; antes se rechazaba por la costura (falso)."""
     s = api.Sesion()
     secciones = []
     for i, (r, z) in enumerate(((10, 0), (6, 30), (10, 60))):
@@ -72,11 +112,34 @@ def test_b1059_no_confirma_una_lamina_que_vuelve_sobre_si_misma():
         _llamar(s, "create_sketch", name=nombre, plane=plano)
         _llamar(s, "draw_circle", sketch=nombre, radius=r)
         secciones.append({"sketch": nombre, "profile": 0})
-    entrada = len(s.doc.operaciones)
-    r = api.llamar(s, "create_surface_loft", {"profiles": secciones, "closed": True})
-    assert not r["ok"] and "autointerseca" in r["mensaje"], r
-    assert len(s.doc.operaciones) == entrada and not s.doc.estado_final.cuerpos
-    _llamar(s, "create_surface_loft", profiles=[secciones[0], secciones[-1]])
+    _llamar(s, "create_surface_loft", profiles=secciones, closed=True)
     (cuerpo,) = s.doc.estado_final.cuerpos.values()
-    assert geo.es_valida(cuerpo.forma)
-    assert geo.area(cuerpo.forma) == pytest.approx(1200 * math.pi, rel=1e-5)
+    assert geo.es_valida(cuerpo.forma) and geo.area(cuerpo.forma) == pytest.approx(8393.4, rel=1e-3)
+    _llamar(s, "create_surface_loft", profiles=[secciones[0], secciones[-1]])
+    assert len(s.doc.estado_final.cuerpos) == 2
+
+
+def test_b1065_si_el_kernel_no_solevia_el_mensaje_dice_que_cambiar(monkeypatch):
+    """Cuando ThruSections no termina, el error nombra la causa probable y qué hacer (1 renglón, ≤ 45 caracteres)."""
+    from omnicad.nucleo import solidos_crear_solevacion as sol
+
+    class SinTerminar:
+        def __init__(self, *a):
+            pass
+
+        def CheckCompatibility(self, *a):
+            pass
+
+        def AddWire(self, *a):
+            pass
+
+        def Build(self):
+            pass
+
+        def IsDone(self):
+            return False
+
+    monkeypatch.setattr(sol, "BRepOffsetAPI_ThruSections", SinTerminar)
+    with pytest.raises(geo.ErrorGeometria, match="Perfiles muy finos o juntos") as e:
+        sol._loft_directo([("alambre", circulo(5, 0)), ("alambre", circulo(5, 10))], False, False, False)
+    assert len(str(e.value)) <= 45

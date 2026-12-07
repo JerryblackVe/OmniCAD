@@ -337,7 +337,25 @@ def _autointersecciones(forma, limite, *, partir=False):
     resultado = _contar_autointersecciones(_analizador_autointersecciones(forma, paralelo), limite)
     if paralelo and not resultado[2]:
         resultado = _contar_autointersecciones(_analizador_autointersecciones(forma), limite)
+    if resultado[0] and _cruce_solo_por_costura(forma):
+        return 0, [], True
     return resultado
+
+
+def _cruce_solo_por_costura(forma):
+    """B-1059: BOPAlgo cuenta como cruce una cara que se cierra sobre sí misma (el solevado cerrado de 4 círculos
+    radiales es UNA cara tipo toro y toca su propia costura). Partida en caras sencillas no hay cruces: era costura.
+    Un cruce real sigue marcado en la copia partida; solo se paga cuando ya hubo un hallazgo."""
+    try:
+        from OCP.ShapeUpgrade import ShapeUpgrade_ShapeDivideClosed      # local: solo cuando ya hubo un hallazgo
+        division = ShapeUpgrade_ShapeDivideClosed(forma)
+        division.Perform()
+        partida = division.Result()
+        if len(geo.caras(partida)) <= len(geo.caras(forma)):
+            return False                                   # no había nada que partir: el hallazgo es real
+        return not _analizador_autointersecciones(partida).HasFaulty()
+    except Exception:  # noqa: BLE001 — si no se puede partir, el hallazgo queda como estaba
+        return False
 
 
 def _contar_autointersecciones(analizador, limite):

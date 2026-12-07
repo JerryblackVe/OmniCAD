@@ -1805,10 +1805,11 @@ def _cruces_triangulacion(origen, destino=None):
     return int(np.count_nonzero(hit))
 
 
-def _cruces_pared_malla(forma, resultado):
-    """Cruces de las caras nuevas entre sí y contra las conservadas; los cruces viejos no bloquean el vaciado."""
+def _cruces_pared_malla(forma, resultado, sin_bvh=False):
+    """Cruces de las caras nuevas entre sí y contra las conservadas; los cruces viejos no bloquean el vaciado.
+    `sin_bvh`: con NumPy (B-1046: solo para confirmar un positivo del BOP en una forma libre)."""
     from .. import nativo
-    if not hasattr(nativo.disponible(), "Bvh"):
+    if not sin_bvh and not hasattr(nativo.disponible(), "Bvh"):
         raise RuntimeError("BVH nativo no disponible")     # NumPy tarda 27 s en la tina: mejor el BOP seguro anterior
     previas = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
     TopExp.MapShapes_s(forma, TopAbs_FACE, previas)
@@ -1853,6 +1854,13 @@ def _exigir_pared_sin_cruces(forma, resultado, avisos=None):
                 avisos.append("Vaciado: no se revisaron los cruces.")
             return
         n = max(0, n - (antes or 0))
+    if n and geo.es_forma_libre(resultado):
+        # B-1046: sin BVH nativo el BOP marca un cruce falso en la solevación ancha; la malla con NumPy lo descarta (~2 s). shortcut: en una tina gruesa tarda ~27 s, solo cuando el BOP ya marcó un cruce.
+        try:
+            if _cruces_pared_malla(forma, resultado, sin_bvh=True) == 0:
+                return
+        except Exception:  # noqa: BLE001 — sin malla, queda el veredicto del BOP
+            pass
     if n:
         raise geo.ErrorGeometria(f"Vaciado: el espesor no cabe ({n} cruces).")
 

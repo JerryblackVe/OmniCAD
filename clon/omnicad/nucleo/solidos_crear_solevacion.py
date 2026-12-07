@@ -296,7 +296,7 @@ def _loft_directo(alambres, solido, reglada, cerrada, compatibilizar=True):
         ts.AddWire(alambres[0][1])
     ts.Build()
     if not ts.IsDone():
-        raise geo.ErrorGeometria("El kernel no pudo solevar estas secciones.")
+        raise geo.ErrorGeometria("Perfiles muy finos o juntos: probá otros.")      # B-1065: la causa probable y qué hacer, 1 renglón
     forma = ts.Shape()
     # Con distinta cantidad de aristas (rectángulo → círculo) el ajuste es imprescindible: no hay otra versión.
     if not compatibilizar or len({len(geo._aristas_unicas(f)) for t, f in alambres if t != "vertice"}) > 1:
