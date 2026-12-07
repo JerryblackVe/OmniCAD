@@ -42,3 +42,6 @@ CLAUDE.local.md
 
 # Estado interno de agentes externos (Kiro y otros): no es del proyecto
 /.agents/
+
+# Ejemplo de motor nativo compilado (se rehace con cargo build --release --offline)
+/ejemplos/plugins/motor_nativo/target/

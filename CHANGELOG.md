@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Plugins nativos:** instalar, actualizar y quitar paquetes `.omplugin` desde Plugins; cada uno se autoriza a mano, viendo qué puede hacer, sus topes y sus licencias.
+- **Plugins nativos:** instalar, actualizar y quitar paquetes `.omplugin` desde Plugins; cada uno se autoriza a mano, viendo qué puede hacer, sus topes y sus licencias. Sus motores corren aislados en Windows, con tope de tiempo, memoria y disco, y se pueden cancelar sin dejar procesos ni archivos; trae un motor de ejemplo con su propia DLL.
 - **Solevar en un componente nuevo:** Solevar, sólido o superficie, puede crear el cuerpo directamente en un componente nuevo, como Extruir.
 - **Celosía:** un solo botón en Sólido › Crear llena cualquier cuerpo con 8 patrones (Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb), con piel exterior opcional y lista para imprimir.
 

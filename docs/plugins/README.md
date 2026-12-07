@@ -300,6 +300,29 @@ quitan en la misma ventana o con `install_native_plugin`, `update_native_plugin`
 herramienta los autoriza: quedan inactivos hasta que la persona revisa sus permisos, licencias y límites y los autoriza
 en Archivo › Plugins. Cada versión nueva pide autorizar de nuevo; la configuración se conserva.
 
+## Plugins nativos: motores de Windows
+
+Ejemplo completo, con fuentes y pasos para compilarlo sin red: [`motor_nativo`](../../ejemplos/plugins/motor_nativo)
+(un EXE en Rust que usa su propia DLL, lee un recurso y la configuración, y escala una malla STL).
+
+**Cómo corre una tarea.** OmniCAD arma la línea de comandos con la plantilla `command` del manifiesto (sin shell; los
+argumentos son tipados y se validan antes) y lanza el motor dentro de un objeto de trabajo de Windows:
+
+| Qué ve el motor | Dónde |
+|---|---|
+| Su carpeta actual | Una carpeta propia del trabajo, que se borra si falla, se cancela o pasa un tope |
+| `config.json` | En la carpeta actual: la configuración del plugin |
+| Sus recursos y DLL | En la carpeta de la versión instalada (`engines/`, `resources/`…), junto al EXE |
+| Entorno | Solo `SystemRoot`, `PATH` = carpeta del motor, `TEMP`/`TMP` = carpeta del trabajo |
+| Progreso | Líneas `PROGRESO n` (0 a 100) en su salida; del resto se guardan los últimos 64 KB |
+
+**Qué impone OmniCAD.** El sistema operativo corta por memoria, tiempo de CPU y cantidad de procesos, impide que un
+hijo se escape del trabajo y mata todo si OmniCAD se cierra o se cae. OmniCAD corta además por tiempo real y por el
+tamaño de la carpeta del trabajo, y cancela cuando la persona lo pide. Si no puede poner un control, no lanza el motor.
+
+**Qué NO aísla todavía.** El motor corre con los permisos de la persona: puede usar la red y leer sus archivos.
+Instalá solo plugins de autores en los que confiás.
+
 ## Errores frecuentes
 
 | Mensaje en `list_plugins` | Qué corregir |

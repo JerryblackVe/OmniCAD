@@ -466,8 +466,9 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
     no descubre ni importa paquetes. Los cambios requieren reiniciar el proceso.
     """
     try:
-        from . import sdk_gestor_nativo
+        from . import sdk_ejecutor_nativo, sdk_gestor_nativo
         sdk_gestor_nativo.limpiar()     # restos de una instalación nativa cortada por una caída
+        sdk_ejecutor_nativo.limpiar()   # carpetas de trabajos de un OmniCAD que se cerró
     except Exception:
         _LOG.exception("No se pudieron limpiar los temporales de plugins nativos")
     permitidos = autorizados()
