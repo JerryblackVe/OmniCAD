@@ -346,6 +346,10 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
         if salida is not None:
             textos["salida"] = str(salida)
         (trabajo / "config.json").write_text(json.dumps(gestor.config(nombre)), encoding="utf-8")
+        # Marca de qué corre acá, antes de lanzar: si OmniCAD se cae, la carpeta que `limpiar` encuentra lo dice. El
+        # estado vivo está en `sdk_tareas_nativas` (el motor muere con el proceso que lo lanzó: ningún otro lo sigue).
+        (trabajo / "estado.json").write_text(json.dumps({"plugin": nombre, "task": tarea_id, "state": "corriendo"}),
+                                             encoding="utf-8")
         argv = [_corta(motor)] + [re.sub(r"^\{([a-z][a-z0-9_]*)\}$", lambda m: textos[m[1]], t)
                                   for t in tarea["command"]]
         entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),

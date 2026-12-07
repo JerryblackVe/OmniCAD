@@ -333,6 +333,17 @@ Instalá solo plugins de autores en los que confiás.
 
 Sin `aplicar_resultados` el resultado se puede ver y exportar, pero no entra al documento.
 
+**Dónde se corre una tarea.** La misma tarea, con su estado, avance, Cancelar y resultado, desde cuatro lugares. Ninguno
+puede autorizar un plugin: eso lo hace solo la persona en Archivo › Plugins › Autorizar.
+
+| Desde | Cómo |
+|---|---|
+| La ventana | Archivo › Plugins, elegí el plugin y **Correr tarea…**: tarea, cuerpos y valores (5 a la vista, el resto en «Más opciones»), barra de avance, Cancelar, y al terminar **Aplicar** o **Exportar…** |
+| MCP y Asistente | `list_plugin_tasks`, `start_plugin_task`, `get_plugin_task` (estado y avance), `cancel_plugin_task`, `get_plugin_task_result` (`apply` y/o `export_path`) |
+| CLI | `omnicad plugin-task <plugin> <tarea> [clave=valor…] --doc pieza.omnicad --bodies c1 --apply` espera mostrando el avance; Ctrl+C cancela. `start_plugin_task` no sirve en `call` ni `batch`: el motor se corta cuando termina el proceso |
+
+Los trabajos viven en memoria mientras OmniCAD (o la CLI) está abierto: se guardan los últimos 10 terminados.
+
 ## Errores frecuentes
 
 | Mensaje en `list_plugins` | Qué corregir |

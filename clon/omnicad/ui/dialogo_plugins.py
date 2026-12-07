@@ -83,6 +83,9 @@ class DialogoPlugins(QDialog):
         self.autorizar = QPushButton("Autorizar…")
         self.autorizar.clicked.connect(self._autorizar)
         layout.addWidget(self.autorizar)
+        self.correr = QPushButton("Correr tarea…")
+        self.correr.clicked.connect(self._correr)
+        layout.addWidget(self.correr)
         self.estado = QLabel()
         self.estado.setWordWrap(True)
         layout.addWidget(self.estado)
@@ -172,8 +175,20 @@ class DialogoPlugins(QDialog):
         self.autorizar.setToolTip("Que deje de correr hasta que lo autorices otra vez" if concedido
                                   else "Ver qué puede hacer y autorizarlo" if nativo
                                   else "No disponible: elegí un plugin nativo (.omplugin)")
+        motivo = (sdk_gestor_nativo.NO_DISPONIBLE if not sdk_gestor_nativo.disponible()
+                  else "No disponible: elegí un plugin nativo" if not nativo
+                  else "No disponible: primero autorizalo" if not concedido
+                  else "No disponible: no hay un diseño abierto" if getattr(self.parent(), "doc", None) is None
+                  else "No disponible: el plugin no trae tareas"
+                  if not sdk_gestor_nativo.instalados()[nombre]["manifest"].get("tasks") else None)
+        self.correr.setEnabled(motivo is None)
+        self.correr.setToolTip(motivo or "Correr una tarea del plugin sobre una copia de los cuerpos")
         if nombre in sdk.ERRORES_CARGA:
             _decir(self.estado, f"No cargó: {_motivo(sdk.ERRORES_CARGA[nombre])}", True)
+
+    def _correr(self):
+        from .dialogo_tarea_nativa import DialogoTareaNativa
+        DialogoTareaNativa(self._nombre_elegido(), self.parent().doc, self).exec()
 
     def _preferencias(self):
         nombre = self._nombre_elegido()

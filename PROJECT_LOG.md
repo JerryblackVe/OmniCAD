@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-07 · P-268 etapa 3b.** Un registro de trabajos (sdk_tareas_nativas) para tarjeta Correr tarea, Asistente, MCP (5 *_plugin_task) y CLI `plugin-task` (Ctrl+C cancela); la tarjeta no traba la ventana (<250 ms medido). 1174 OK, ruff limpio.
 - **2026-12-07 · P-268 etapa 3a.** sdk_tareas_nativas: entrada = copia STEP/STL de los cuerpos elegidos; resultado revisado (tope, caras, válido, cerca del origen) y aplicado como 1 paso deshacible que abre sin plugin; salida pide solo su formato, aplicar pide aplicar_resultados. 798 OK, ruff limpio.
 - **2026-12-07 · P-268 etapa 2 (p268-sdk).** Ejecutor nativo (`sdk_ejecutor_nativo.py`): Job Object con topes de tiempo, CPU, memoria y disco, cancelar, progreso; ejemplo Rust EXE+DLL (`ejemplos/plugins/motor_nativo`). AppContainer a P-271. 14 pruebas OK.
 - **2026-12-07 · P-268 etapa 1 (p268-sdk).** Gestor de plugins nativos (`sdk_gestor_nativo.py`): instalar, actualizar, quitar, autorizar por identidad y config; 3 herramientas MCP/CLI; diálogo con tarjeta «Autorizar». 456 pruebas OK, ruff limpio. P2 a P-269 y P-270.
@@ -716,6 +717,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-07] En Windows, escribir con Python en modo texto cambia LF↔CRLF y deja el archivo entero en el diff: usar read_bytes/write_bytes y mirar `git diff --stat`. · Evidencia: P-268 3b, CHANGELOG y errores.py con diff completo.
 - [2026-12-07] Para abrir una cara B-spline tras desfasar un sólido, comprobá si el BREP conserva la superficie base de la cara interior antes de intentar reconstruirla. · Evidencia: B-1075, las cuatro caras desfasadas conservan los parámetros de la original.
 - [2026-12-06] Al probar el rechazo de Aceptar, dejá algo por rehacer: comprobar solo la receta no detecta que volver atrás borró ese historial. · Evidencia: `test_b1061_aceptar_engrosar.py` en rojo para el alta con el arreglo anterior.
 - [2026-12-06] En OCP, si necesitás configurar `BRepExtrema_DistShapeShape`, cargá las formas antes de `Perform()` con el constructor vacío: el constructor con dos formas ya calcula. · Evidencia: B-1062, la misma revisión de distancias bajó de ~1,8 s a ~0,4 s al calcular una sola vez en paralelo.

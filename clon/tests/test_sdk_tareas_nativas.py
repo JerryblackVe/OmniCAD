@@ -153,3 +153,217 @@ def test_de_punta_a_punta_con_el_ejemplo_rust(monkeypatch, tmp_path):
     tareas.aplicar(sesion.doc, "motor_nativo", malla, "Escalada")
     assert len(sesion.doc.estado_final.cuerpos) == 2
     assert not any((carpeta / "trabajos").iterdir())
+
+
+# --- etapa 3b: el registro de trabajos y las herramientas genéricas (MCP, Asistente, CLI) ---
+PY = getattr(sys, "_base_executable", sys.executable)
+WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="Los objetos de trabajo son de Windows")
+_TAREAS = {"copiar": {"title": "Copiar", "input": "stl", "output": "stl", "args": {}},
+           "dormir": {"title": "Dormir", "input": None, "output": None, "args": {}}}
+_COPIAR = "import shutil;print('PROGRESO 50', flush=True);shutil.copy('entrada.stl', 'salida.stl')"
+_DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
+
+
+@pytest.fixture
+def motor(monkeypatch, tmp_path, plugin):
+    """El motor es un Python con `motor["codigo"]`, dentro de su objeto de trabajo de verdad."""
+    import os
+    import uuid
+    estado = {"codigo": _COPIAR, "limites": {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50},
+              "carpetas": []}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {"permissions": plugin["permisos"],
+                                                                              "tasks": _TAREAS}}})
+    monkeypatch.setattr(tareas, "_TRABAJOS", {})
+
+    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
+        carpeta = tmp_path / "trabajos" / uuid.uuid4().hex
+        carpeta.mkdir(parents=True)
+        if entrada:
+            entrada(carpeta / "entrada.stl")
+        entorno = {"SystemRoot": os.environ["SystemRoot"], "PATH": os.path.dirname(PY), "TEMP": str(carpeta),
+                   "TMP": str(carpeta)}
+        estado["carpetas"].append(carpeta)
+        return ejecutor.Ejecucion([PY, "-c", estado["codigo"]], carpeta, entorno, estado["limites"],
+                                  salida=carpeta / "salida.stl" if _TAREAS[tarea_id]["output"] else None)
+    monkeypatch.setattr(ejecutor, "iniciar_tarea", iniciar_tarea)
+    return estado
+
+
+@WINDOWS
+def test_la_api_corre_exporta_y_aplica(tmp_path, motor):
+    sesion = _caja()
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "copiar", "bodies": [cuerpo]})
+    assert r["ok"] and r["result"]["state"] == "corriendo", r
+    job = r["result"]["job"]
+    assert tareas.trabajo(job).esperar(30) == "listo"
+    r = api.llamar(sesion, "get_plugin_task", {"job": job})
+    assert r["result"]["state"] == "listo" and r["result"]["progress"] == 1.0 and r["result"]["has_result"]
+    assert not motor["carpetas"][0].exists()               # el resultado ya está en memoria: sin temporales
+    salida = tmp_path / "copia.stl"
+    r = api.llamar(sesion, "get_plugin_task_result", {"job": job, "apply": True, "export_path": str(salida)})
+    assert r["ok"] and r["result"]["kind"] == "mesh" and salida.is_file(), r
+    assert sum(map(tuple, r["result"]["bbox"]), ()) == pytest.approx((-5, -5, 0, 5, 5, 10))
+    assert len(sesion.doc.estado_final.cuerpos) == 2
+    assert api.llamar(sesion, "undo", {})["ok"] and len(sesion.doc.estado_final.cuerpos) == 1
+
+
+@WINDOWS
+def test_cancelar_y_el_tope_no_dejan_procesos_ni_temporales(motor):
+    from test_sdk_ejecutor_nativo import _muere, _pid
+    sesion = api.Sesion()
+    motor["codigo"] = _DORMIR
+    job = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})["result"]["job"]
+    pid = _pid(tareas.trabajo(job).ejecucion)
+    r = api.llamar(sesion, "cancel_plugin_task", {"job": job})
+    assert r["result"]["state"] == "cancelado" and _muere(pid)
+    r = api.llamar(sesion, "get_plugin_task_result", {"job": job})
+    assert r["error_kind"] == "TASK_NOT_READY"
+    motor["limites"]["seconds"] = 1
+    job = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})["result"]["job"]
+    pid = _pid(tareas.trabajo(job).ejecucion)
+    assert tareas.trabajo(job).esperar(30) == "tiempo" and _muere(pid)
+    assert not any(c.exists() for c in motor["carpetas"])
+    assert [t["state"] for t in api.llamar(sesion, "get_plugin_task", {})["result"]["jobs"]] == ["cancelado", "tiempo"]
+
+
+@WINDOWS
+def test_la_cli_espera_y_ctrl_c_cancela(motor, monkeypatch, capsys):
+    from test_sdk_ejecutor_nativo import _muere
+
+    from omnicad.cli import cmd_plugin, main
+    assert main(["call", "start_plugin_task", "plugin=motor", "task=dormir"]) == 2     # el motor moriría con la CLI
+    assert "plugin-task" in capsys.readouterr().err
+    motor["codigo"] = _DORMIR
+    vistos, dormir = [], cmd_plugin.time.sleep
+
+    def interrumpir(_segundos):
+        vistos.append(tareas.trabajos()[0])
+        if "pid " in vistos[0].ejecucion.salida_motor:
+            raise KeyboardInterrupt
+    monkeypatch.setattr(cmd_plugin.time, "sleep", interrumpir)
+    assert main(["plugin-task", "motor", "dormir"]) == 130
+    t = vistos[0]
+    assert t.esperar(10) == "cancelado"
+    assert _muere(int(t.ejecucion.salida_motor.split("pid ")[1].split()[0]))
+    assert not motor["carpetas"][0].exists()
+    monkeypatch.setattr(cmd_plugin.time, "sleep", dormir)        # una tarea sin resultado que termina bien sale con 0
+    motor["codigo"] = "print('hecho')"
+    assert main(["plugin-task", "motor", "dormir"]) == 0
+
+
+def test_errores_de_las_herramientas(plugin, monkeypatch):
+    """Lo que puede correr en la VPS: ninguna de estas llega a lanzar un motor."""
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {"permissions": plugin["permisos"],
+                                                                              "tasks": _TAREAS}}})
+    sesion = _caja()
+    r = api.llamar(sesion, "list_plugin_tasks", {})
+    assert [t["task"] for t in r["result"]["tasks"]] == ["copiar", "dormir"] and r["result"]["tasks"][0]["can_apply"]
+    assert api.llamar(sesion, "list_plugin_tasks", {"plugin": "otro"})["error_kind"] == "NOT_FOUND"
+    assert api.llamar(sesion, "get_plugin_task", {"job": "nada"})["error_kind"] == "NOT_FOUND"
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir", "bodies": [cuerpo]})
+    assert r["error_kind"] == "INVALID_ARGUMENTS" and "no usa cuerpos" in r["mensaje"]
+    monkeypatch.setattr(gestor, "disponible", lambda: False)        # el rechazo fuera de Windows
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})
+    assert r["error_kind"] == "NATIVE_UNAVAILABLE" and r["mensaje"] == gestor.NO_DISPONIBLE
+    assert not api.llamar(sesion, "list_plugin_tasks", {})["result"]["tasks"][0]["can_run"]
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    plugin["autorizado"] = False
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})
+    assert r["error_kind"] == "PLUGIN_NOT_GRANTED", r
+
+
+# ---------------------------------------------------------------- tarjeta «Correr tarea» (etapa 3b)
+def _tarjeta(motor, tarea):
+    import time
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.registro_uso.detector import UMBRALES
+    from omnicad.ui.dialogo_tarea_nativa import DialogoTareaNativa
+    app = QApplication.instance() or QApplication([])
+    sesion = _caja()
+    dlg = DialogoTareaNativa("motor", sesion.doc)
+    dlg.tarea.setCurrentIndex(dlg.tarea.findData(tarea))
+    huecos = []
+
+    def clic(boton):
+        t0 = time.perf_counter()
+        QTest.mouseClick(boton, Qt.LeftButton)
+        huecos.append(time.perf_counter() - t0)
+
+    def hasta(condicion, segundos=30):
+        fin = time.perf_counter() + segundos
+        while not condicion():
+            assert time.perf_counter() < fin, dlg.estado.text()
+            t0 = time.perf_counter()
+            app.processEvents()           # corre el reloj de la tarjeta: cada vuelta es lo que la ventana queda trabada
+            huecos.append(time.perf_counter() - t0)
+            time.sleep(0.01)
+    tope = UMBRALES["bloqueo_ui_ms"] / 1000
+    return sesion, dlg, clic, hasta, lambda: max(huecos) < tope
+
+
+@WINDOWS
+def test_la_tarjeta_corre_aplica_sin_trabar_la_ventana(motor):
+    sesion, dlg, clic, hasta, fluida = _tarjeta(motor, "copiar")
+    assert dlg.cuerpos.item(0).checkState().value == 2             # un solo cuerpo: ya viene elegido
+    clic(dlg.boton_ok)
+    assert not dlg.boton_ok.isEnabled() and not dlg.avance.isHidden()
+    hasta(lambda: dlg.boton_ok.text() == "Aplicar")
+    assert dlg.boton_ok.isEnabled() and dlg.exportar.isEnabled() and dlg.estado.text() == "Listo. Aplicalo o exportalo."
+    clic(dlg.boton_ok)
+    assert dlg.result() == dlg.DialogCode.Accepted and len(sesion.doc.estado_final.cuerpos) == 2
+    assert fluida() and not any(c.exists() for c in motor["carpetas"])
+
+
+@WINDOWS
+def test_la_tarjeta_cancela_sin_dejar_procesos(motor):
+    from test_sdk_ejecutor_nativo import _muere, _pid
+    motor["codigo"] = _DORMIR
+    _, dlg, clic, hasta, fluida = _tarjeta(motor, "dormir")
+    assert dlg.cuerpos.isHidden()                             # la tarea no usa cuerpos: no se piden
+    clic(dlg.boton_ok)
+    hasta(lambda: dlg.trabajo is not None)
+    pid = _pid(dlg.trabajo.ejecucion)
+    trabajo = dlg.trabajo
+    clic(dlg.boton_cancelar)                                  # con la tarea corriendo, Cancelar la corta y no cierra
+    hasta(lambda: dlg.boton_ok.isEnabled())
+    assert trabajo.estado == "cancelado" and _muere(pid) and dlg.result() == 0 and not dlg.trabajo
+    assert dlg.estado.text() == "Tarea cancelada" and fluida()
+    assert not any(c.exists() for c in motor["carpetas"])
+
+
+def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch):
+    from PySide6.QtWidgets import QComboBox, QSpinBox
+    args = {"n": {"type": "int", "label": "Cantidad", "default": 3, "min": 1, "max": 10 ** 12},
+            "modo": {"type": "choice", "label": "Modo", "default": "b", "options": ["a", "b"]},
+            "liso": {"type": "bool", "label": "Liso", "default": True},
+            "paso": {"type": "float", "label": "Paso", "default": 0.5},
+            "otro": {"type": "float", "label": "Otro", "default": 1.0}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"t": {"title": "T", "input": "stl", "output": None, "args": args}}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: False)
+    _, dlg, *_ = _tarjeta(None, "t")
+    assert not dlg.boton_ok.isEnabled() and gestor.NO_DISPONIBLE in dlg.estado.text()
+    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 4 and not dlg.mas.isHidden()  # Tarea+Cuerpos+3 | 2
+    assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
+    assert isinstance(dlg.controles["modo"], QComboBox) and dlg.controles["modo"].currentText() == "b"
+
+
+def test_la_tarjeta_no_se_traba_si_lanzar_falla_de_golpe(plugin, monkeypatch):
+    """Un error inesperado al copiar los cuerpos vuelve a la tarjeta con ⚠ y la deja usable (no esperando para siempre)."""
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"t": {"title": "T", "input": "stl", "output": None, "args": {}}}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+
+    def roto(*_):
+        raise RuntimeError("se rompió la copia")
+    monkeypatch.setattr(tareas, "iniciar", roto)
+    _, dlg, clic, hasta, _ = _tarjeta(None, "t")
+    clic(dlg.boton_ok)
+    hasta(lambda: not dlg.reloj.isActive())
+    assert "se rompió la copia" in dlg.estado.text() and dlg.boton_ok.isEnabled() and dlg.trabajo is None

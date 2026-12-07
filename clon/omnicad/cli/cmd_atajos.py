@@ -78,8 +78,7 @@ def batch(ns):
     pasos = _leer_pasos(ns.pasos)
     indice = util.indice_catalogo()
     for n, nombre, _ in pasos:     # una herramienta inexistente es error de uso: se detecta antes de tocar nada
-        if nombre not in indice:
-            util.exigir_herramienta(nombre, indice)
+        util.exigir_herramienta(nombre, indice)
     sesion, abierto, previos, falla = util.abrir_sesion(ns.doc, autoguardado=bool(ns.doc) and not ns.no_save)
     if falla is not None:
         util.mostrar("open_document", falla, ns.json)

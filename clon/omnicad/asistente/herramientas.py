@@ -31,6 +31,7 @@ CON_EFECTOS = {
     "delete_sheet_metal_rule", "add_font_folder", "decal_view", "set_browser_visibility", "sketch_view",
     "create_plastic_rule", "delete_plastic_rule", "manage_command_presets", "manage_carbon_materials",
     "open_document_tab", "switch_document_tab", "close_document_tab",
+    "install_native_plugin", "update_native_plugin", "uninstall_native_plugin", "start_plugin_task", "cancel_plugin_task",
 }
 # Mostrar suma mover la cámara y elegir en la ventana (set_view figura como modifica, pero solo guarda la cámara).
 VISTA = {"set_view", "select_bodies", "select_entities", "find_in_window", "select_by_boundary"}

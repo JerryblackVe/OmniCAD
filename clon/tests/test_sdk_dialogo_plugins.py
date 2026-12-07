@@ -192,6 +192,9 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     assert item.text() == "motor 1.0.0 (sin autorizar)" and not item.flags() & Qt.ItemIsUserCheckable
     assert dlg.lista.currentItem() is item and dlg.autorizar.isEnabled() and dlg.preferencias.isEnabled()
     assert dlg.estado.text() == "Plugin instalado. Autorizalo para usarlo."
+    sin_correr = lambda motivo: (not dlg.correr.isEnabled() and dlg.correr.toolTip()  # noqa: E731
+                                 == (motivo if sdk_gestor_nativo.disponible() else sdk_gestor_nativo.NO_DISPONIBLE))
+    assert sin_correr("No disponible: primero autorizalo")
 
     tarjeta = DialogoAutorizarNativo("motor", dlg)
     assert "Correr sus programas" in tarjeta.permisos.text() and "mallas" in tarjeta.permisos.text()
@@ -204,6 +207,7 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     QTest.mouseClick(dlg.autorizar, Qt.LeftButton)
     assert sdk_gestor_nativo.concedido("motor")
     assert dlg._nativos["motor"].text() == "motor 1.0.0 (autorizado)" and dlg.autorizar.text() == "Quitar autorización"
+    assert sin_correr("No disponible: no hay un diseño abierto")          # sin ventana detrás no hay cuerpos
 
     preferencias = DialogoPreferenciasPlugin("motor", dlg)
     preferencias.controles["precision"].setValue(5)

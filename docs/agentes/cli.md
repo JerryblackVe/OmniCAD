@@ -67,6 +67,7 @@ Los dos dicts posibles con `--json`:
 | [`registro`](#registro) | ver el registro local de uso o seguirlo en vivo (`--seguir`) |
 | [`assistant_ask`](#assistant_ask) | pedirle algo al Asistente IA, sin ventana (gasta en la API) |
 | [`dev`](#dev) | verificar el programa (para quien lo desarrolla) |
+| [`plugin-task`](#plugin-task) | correr una tarea de un plugin nativo y esperar el resultado |
 
 ### tools
 
@@ -379,6 +380,22 @@ Instalado: C:\Users\yo\AppData\Local\OmniCAD\miniaturas\omnicad_miniatura.dll
   autoguardar) y la API o la CLI al guardar (render de 256 px; un documento sin cuerpos queda sin miniatura).
 - Comprobarla sin el Explorador: `powershell -File scripts/miniatura_windows.ps1 pieza.omnicad salida.png`.
 - No tiene herramienta en el MCP: configura Windows, no el documento (como `setup`).
+
+### plugin-task
+
+Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos, muestra el avance y
+espera el resultado. Solo en Windows; fuera de Windows sale con «No disponible».
+
+```
+$ omnicad plugin-task <plugin> <tarea> espesor=2 --doc pieza.omnicad --bodies c1 --apply
+```
+
+- `clave=valor`: los argumentos de la tarea (`omnicad call list_plugin_tasks` los lista con sus tipos y topes).
+- `--bodies`: los cuerpos que recibe el motor (id o nombre); `--apply` suma el resultado como un paso y guarda el
+  `--doc` (salvo `--no-save`); `--name` nombra ese paso; `--export ruta.step|ruta.stl` escribe el resultado.
+- Ctrl+C cancela: corta el motor y sus hijos y borra la carpeta del trabajo.
+- Salida: 0 ok, 1 la tarea falló o pasó un tope, 2 error de uso, 130 cancelada.
+- `start_plugin_task` no anda en `call` ni en `batch` (el trabajo vive en el proceso): para eso está este subcomando.
 
 ### setup
 

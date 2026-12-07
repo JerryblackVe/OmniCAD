@@ -1,10 +1,15 @@
 """P-268 etapa 3a: la geometría de las tareas de plugins nativos. El motor recibe una copia STEP o STL de los cuerpos
 elegidos (nunca el objeto vivo) y su resultado se valida antes de verse; aplicarlo agrega UN paso del timeline que
 guarda la geometría en la receta (el de Crear operación base, o el de Insertar malla): el documento se abre igual sin
-el plugin y se deshace con un Ctrl+Z."""
+el plugin y se deshace con un Ctrl+Z.
+
+Etapa 3b: `iniciar` / `trabajo` / `cancelar` son el único registro de trabajos; lo usan la tarjeta de la ventana, el
+Asistente IA, el MCP y la CLI (las herramientas `*_plugin_task`)."""
 import math
+import threading
 from pathlib import Path
 
+from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_gestor_nativo as gestor
 from .io_archivos import exportar
 from .nucleo import geometria as geo
@@ -72,3 +77,114 @@ def aplicar(doc, plugin, resultado, nombre):
                                                       "apariencia": None, "brep": intercambio.brep_a_texto(resultado)}])
     doc.agregar(op)
     return op
+
+
+# --- P-268 etapa 3b: un solo registro de trabajos ---
+TOPE_TERMINADOS = 10        # trabajos terminados que se recuerdan (cada uno puede guardar una malla grande)
+ACTIVOS = ("corriendo", "revisando")
+_TRABAJOS = {}
+_CANDADO = threading.Lock()
+
+
+class Trabajo:
+    """Una tarea lanzada. Un hilo espera al motor y, si terminó bien, lee y revisa el resultado fuera del hilo de la
+    ventana; recién ahí pasa a «listo». La carpeta del trabajo se borra siempre al terminar: el resultado queda en
+    memoria. Estados: corriendo, revisando, listo, fallido, cancelado, tiempo, cpu, memoria y disco."""
+
+    def __init__(self, plugin, tarea_id, tarea, ejecucion):
+        self.id, self.plugin, self.tarea_id = ejecucion.carpeta.name, plugin, tarea_id
+        self.titulo, self.formato = tarea["title"], tarea["output"]
+        self.ejecucion, self.estado, self.mensaje, self.resultado = ejecucion, "corriendo", "", None
+        self._hilo = threading.Thread(target=self._seguir, daemon=True, name=f"tarea-{self.id}")
+        self._hilo.start()
+
+    @property
+    def progreso(self):
+        return 1.0 if self.estado == "listo" else self.ejecucion.progreso
+
+    def esperar(self, timeout=None):
+        self._hilo.join(timeout)
+        return self.estado
+
+    def datos(self):
+        return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
+                "state": self.estado, "progress": self.progreso, "message": self.mensaje,
+                "has_result": self.resultado is not None, "engine_output": self.ejecucion.salida_motor[-2000:]}
+
+    def _seguir(self):
+        estado = self.ejecucion.esperar()
+        mensaje = self.ejecucion.mensaje
+        if estado == "terminado":
+            self.estado = "revisando"
+            try:
+                if self.formato:
+                    self.resultado = leer_resultado(self.ejecucion.salida, self.formato)
+                estado = "listo"
+            except Exception as error:          # hilo aparte: una falla rara no puede dejarlo «revisando» para siempre
+                estado, mensaje = "fallido", str(error) or type(error).__name__
+            finally:
+                self.ejecucion.descartar()       # sin temporales: el resultado ya está en memoria
+        self.mensaje, self.estado = mensaje, estado
+
+
+def iniciar(plugin, tarea_id, valores=None, cuerpos=None):
+    """Lanza la tarea con una copia de `cuerpos` si la pide y devuelve el `Trabajo` (no espera)."""
+    tarea = ((gestor.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(tarea_id)) or {}
+    if cuerpos and not tarea.get("input"):
+        raise ValueError(f"La tarea «{tarea_id}» no usa cuerpos")
+    entrada = escribir_entrada(cuerpos, tarea["input"]) if tarea.get("input") else None
+    nuevo = Trabajo(plugin, tarea_id, tarea, ejecutor.iniciar_tarea(plugin, tarea_id, valores, entrada))
+    with _CANDADO:
+        _TRABAJOS[nuevo.id] = nuevo
+        viejos = [t for t in _TRABAJOS.values() if t.estado not in ACTIVOS][:-TOPE_TERMINADOS]
+        for viejo in viejos:
+            del _TRABAJOS[viejo.id]
+    return nuevo
+
+
+def trabajo(job):
+    with _CANDADO:
+        encontrado = _TRABAJOS.get(job)
+    if encontrado is None:
+        raise LookupError(f"No hay un trabajo «{job}» en esta sesión de OmniCAD (los trabajos no sobreviven a cerrarla)")
+    return encontrado
+
+
+def trabajos():
+    with _CANDADO:
+        return list(_TRABAJOS.values())
+
+
+def cancelar(job):
+    """Corta el motor y sus hijos; la carpeta del trabajo se borra. Sin efecto si ya terminó."""
+    t = trabajo(job)
+    t.ejecucion.cancelar()
+    return t
+
+
+def resultado_listo(t):
+    if t.estado != "listo" or t.resultado is None:
+        raise RuntimeError(f"El trabajo «{t.id}» está {t.estado}" + (": no deja resultado" if t.estado == "listo" else
+                           ", todavía no hay resultado" if t.estado in ACTIVOS else f": {t.mensaje}"))
+    return t.resultado
+
+
+def exportar_resultado(job, ruta):
+    """Escribe el resultado revisado: un sólido o una superficie a .step/.stp, una malla a .stl."""
+    resultado, ruta = resultado_listo(trabajo(job)), Path(ruta)
+    sufijo = ruta.suffix.lower()
+    if isinstance(resultado, ml.Malla):
+        if sufijo != ".stl":
+            raise ValueError("El resultado es una malla: exportalo como .stl")
+        ml.escribir_stl(resultado, ruta)
+    elif sufijo in (".step", ".stp"):
+        intercambio.escribir_step(resultado, ruta)
+    else:
+        raise ValueError("El resultado es un sólido o una superficie: exportalo como .step")
+    return ruta
+
+
+def aplicar_trabajo(doc, job, nombre=None):
+    """Aplica el resultado revisado del trabajo como UN paso del timeline (ver `aplicar`)."""
+    t = trabajo(job)
+    return aplicar(doc, t.plugin, resultado_listo(t), nombre or t.titulo)
