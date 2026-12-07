@@ -11,15 +11,17 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | Sesión | Ítem | Qué |
 |---|---|---|
 | e4-solev-fusion (PC, Fusion abierto) | H-91, SUP-13 | Solevación contra Fusion |
-| e6-b337 (VPS) | B-337 | Abrir un STEP grande más rápido |
-| e6-b972 (PC) | B-972 | Unir lento en «paleta lucia» |
-| e1-b738 (VPS) | B-738 | Largo automático de la manija al girar |
 
 ## Sigue (en orden)
 
+**Gerardo, 7/12: solo se trabaja la Solevación.** Lo de abajo espera a que él diga.
+
 | # | Ítem | Qué |
 |---|---|---|
-| 1 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
+| 1 | B-337 | Parcial: abrir un STEP grande más rápido |
+| 2 | B-972 | Parcial: Unir lento en «paleta lucia» |
+| 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
+| 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo) y B-172 (sin la pieza original).
 
