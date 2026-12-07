@@ -277,6 +277,30 @@ def test_b464_punto_tangente_da_la_cupula_de_fusion(peso, fusion):
     assert geo.volumen(al_reves) == pytest.approx(fusion, rel=2e-4)
 
 
+def test_b1074_seleccion_de_cadena_suma_los_tramos_tangentes_del_carril():
+    """Con «Selección de cadena» un carril de dos tramos tangentes se elige por uno solo y llega a ambas secciones;
+    sin cadena el tramo suelto no toca la tapa y falla. Igual a un carril de un solo tramo."""
+    def tronco(partido, cadena):
+        s = api.Sesion()
+        llamar(s, "create_sketch", plane="XY", name="Base")
+        llamar(s, "draw_circle", radius=5)
+        plano = llamar(s, "create_construction_plane", plane="XY", offset=10)["plane"]["id"]
+        llamar(s, "create_sketch", plane=plano, name="Tapa")
+        llamar(s, "draw_circle", radius=8)
+        llamar(s, "create_sketch", plane="XZ", name="Carril")
+        tramos = [((5, 0), (6.5, 5)), ((6.5, 5), (8, 10))] if partido else [((5, 0), (8, 10))]
+        ids = [llamar(s, "draw_line", start_x=a[0], start_y=a[1], end_x=b[0], end_y=b[1])["entities"][0]["id"]
+               for a, b in tramos]
+        return s, api.llamar(s, "loft", {"sketches": ["Base", "Tapa"], "rails": [{"sketch": "Carril", "curve": ids[0]}],
+                                         "chain": cadena})
+    s0, r0 = tronco(False, False)
+    assert r0["ok"], r0
+    s1, r1 = tronco(True, True)
+    assert r1["ok"], r1
+    assert _volumen(s1) == pytest.approx(_volumen(s0), rel=1e-6)
+    assert not tronco(True, False)[1]["ok"]
+
+
 def test_h116_varios_carriles():
     """Fusion admite cualquier cantidad de raíles: dos rectos sobre un cilindro dan 18849,56 mm³ (medido en Fusion por E11);
     cuatro, uno por lado, dan el tronco de pirámide exacto."""
@@ -304,3 +328,21 @@ def test_h116_varios_carriles():
     assert con_carriles(lambda s: llamar(s, "draw_rectangle", x1=-5, y1=-5, x2=5, y2=5),
                         lambda s: llamar(s, "draw_rectangle", x1=-10, y1=-10, x2=10, y2=10),
                         10, lados) == pytest.approx(10 / 3 * (100 + 400 + 200), rel=1e-6)
+
+
+def test_cerrada_con_un_riel_en_lazo_da_un_toro_solido():
+    """Solevación cerrada con un riel en lazo: sólido válido (antes lo rechazaba); con línea central sigue prohibido."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt
+    from omnicad.nucleo import solidos_crear_solevacion as sv
+
+    anillos = []
+    for a in (0, 120, 240):
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        anillos.append(BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(30 * c, 30 * s, 0), gp_Dir(-s, c, 0), gp_Dir(c, s, 0)), 5.0)).Edge())
+    riel = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0)), 35.0)).Edge()
+    f = sv.solevar(anillos, carriles=[riel], cerrada=True)
+    assert geo.es_valida(f) and not geo.sin_volumen(f)
+    assert geo.volumen(f) == pytest.approx(2 * math.pi ** 2 * 30 * 25, rel=0.08)       # toro R=30, r=5 (3 secciones: algo menos)
+    with pytest.raises(geo.ErrorGeometria, match="línea central"):
+        sv.solevar(anillos, linea_central=riel, cerrada=True)

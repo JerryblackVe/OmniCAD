@@ -2073,6 +2073,8 @@ class Visor3D(QOpenGLWidget):
         if filtros & {"vertice", "punto"}:
             mejor = (TOL_PX_VERTICE, None)
             for cid in self._formas:
+                if cid in self.cuerpos_de_previa:      # B-1073: la vista previa no se elige, tampoco sus vértices
+                    continue
                 _, _, vertices, pts = self._datos_aristas(cid)
                 if not len(pts):
                     continue
@@ -2115,6 +2117,8 @@ class Visor3D(QOpenGLWidget):
             mejor = (TOL_PX_ARISTA, None)
             if filtros_arista:
                 for cid in self._formas:
+                    if cid in self.cuerpos_de_previa:      # B-1073: ni sus aristas (el riel «ya no existe» al aceptar)
+                        continue
                     aristas, polis, _, _ = self._datos_aristas(cid)
                     dists, quien = self._distancias_paquete(self._paquete_aristas(cid), q, mvp)
                     # solo las que quedan a menos de la tolerancia, de la más cerca a la más lejos

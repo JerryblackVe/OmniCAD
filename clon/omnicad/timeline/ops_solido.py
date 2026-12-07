@@ -246,8 +246,8 @@ def _migrar_angulo_despegue(d):
 
 class OpSolevacion(_OpCrear):
     """Solevación de Fusion [SLD-LOFT-SOLID]: perfiles en orden (o un punto en los extremos), carril o
-    línea central, cerrada y tramos rectos. `cadena` (Chain Selection): una arista de un cuerpo elegida como sección
-    suma las que le siguen tangentes."""
+    línea central, cerrada y tramos rectos. `cadena` (Chain Selection): una arista de un cuerpo o una curva de boceto,
+    elegida como sección o como carril, suma las que le siguen tangentes."""
     TIPO, ETIQUETA, ICONO = "solevacion", "Solevación", "⌓"
     REVISA_AUTOINTERSECCIONES = True
     PARAMS = {"secciones": [], "carriles": [], "linea_central": [], "cerrada": False, "reglada": False,
@@ -282,14 +282,18 @@ class OpSolevacion(_OpCrear):
     def ejecutar(self, estado, ctx):
         secciones = []
         for e in _resolver_todas(self.p["secciones"], estado):
-            if self.p.get("cadena") and e.tipo == "arista" and e.cuerpo is not None:
-                from ..nucleo.solidos_modificar import aristas_cadena_tangente
-                secciones.append(geo.compuesto(aristas_cadena_tangente(estado.cuerpo(e.cuerpo).forma, e.forma)))
+            if self.p.get("cadena") and e.tipo in ("arista", "curva_boceto"):
+                secciones.append(geo.compuesto(_en_cadena([e], [e.forma], estado)))
                 continue
             secciones.append(e.forma if e.forma is not None and e.tipo != "vertice" else ent.como_punto(e))
         if len(secciones) < 2:
             raise ErrorOperacion("Elegí al menos dos perfiles, en orden.")
-        carriles = [_aristas([r], estado)[1] for r in self.p["carriles"]]
+        carriles, formas_boceto = [], {}
+        for r in self.p["carriles"]:
+            ents_riel, aristas = _aristas([r], estado)
+            riel = _en_cadena(ents_riel, aristas, estado, formas_boceto) if self.p.get("cadena") else aristas
+            if not any(a.IsSame(x) for otro in carriles for x in otro for a in riel):    # otro tramo de una cadena ya elegida
+                carriles.append(riel)
         central = _aristas(self.p["linea_central"], estado)[1] if self.p["linea_central"] else None
         forma = _sc().solevar(secciones, carriles=[c[0] if len(c) == 1 else c for c in carriles], linea_central=central,
                               cerrada=self.p["cerrada"], reglada=self.p["reglada"],

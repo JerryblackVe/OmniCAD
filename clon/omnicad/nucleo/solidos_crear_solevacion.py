@@ -575,14 +575,14 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         raise geo.ErrorGeometria("Cerrada: sin condición de borde.")      # no tiene perfiles extremos
     if condiciones and reglada:
         raise geo.ErrorGeometria("Tramos rectos: sin condición de borde.")  # un tramo recto no sale con otra dirección
-    if cerrada and (linea_central is not None or carriles):
-        raise geo.ErrorGeometria("⚠ Cerrado no va con línea central ni carril.")
+    if cerrada and linea_central is not None:
+        raise geo.ErrorGeometria("⚠ Cerrado no va con línea central.")
     from . import superficies as sfc       # H-91: la superficie ya combina las condiciones con rieles y línea central
     exacta = (condicion_exacta and condiciones and not condiciones_medias and linea_central is None
               and sfc._exacta_posible(exteriores, (condicion_inicio, condicion_fin)))
     if carriles:
         forma = sfc._solevar_con_rieles(exteriores, [_alambre(c) for c in carriles], condicion_inicio, condicion_fin,
-                                        condiciones_medias, False, exacta, solido=solido)
+                                        condiciones_medias, bool(cerrada), exacta, solido=solido)
     elif linea_central is not None:
         if any(c and c.get("tipo") == "punto_tangente" for c in (condicion_inicio, condicion_fin)):
             raise geo.ErrorGeometria("Punto tangente: sin línea central.")  # las secciones de la cúpula se cruzarían

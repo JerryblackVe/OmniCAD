@@ -76,3 +76,21 @@ def test_sin_objetivo_abre_en_nuevo_y_muestra_la_solevacion(escena, origen):
     (nuevo,) = [c for cid, c in cuerpos.items() if cid != cuerpo]
     assert geo.es_valida(nuevo.forma)
     assert geo.volumen(nuevo.forma) == pytest.approx(math.pi * 25 * 20)
+
+
+def test_b1073_la_arista_de_la_vista_previa_no_se_elige(escena):
+    """Un clic sobre una arista (o vértice) del cuerpo de la previa no la elige: el riel «ya no existía» al aceptar."""
+    from PySide6.QtCore import QPoint
+    sesion, ventana, cuerpo, perfiles = escena
+    panel = ventana.ejecutar_comando(Solevacion())
+    for ref in perfiles:
+        ventana.visor.entidad_elegida.emit(hit_desde_ref(ref, panel.ctx.estado))
+    QTest.qWait(500)
+    assert panel._previa_ok and ventana.visor.cuerpos_de_previa
+    visor = ventana.visor
+    visor.vista("iso")
+    previa = next(iter(visor.cuerpos_de_previa))
+    for punto, filtro in (((5, 0, 10), "arista"), ((5, 0, 0), "vertice")):    # costura del cilindro y su extremo
+        q = visor.proyectar(punto)
+        hit = visor.elegir_entidad(QPoint(int(q.x()), int(q.y())), {filtro})
+        assert hit is None or hit.get("cuerpo") != previa, hit
