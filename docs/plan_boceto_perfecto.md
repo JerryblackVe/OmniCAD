@@ -124,7 +124,7 @@ Todo lo que figura **no** entra en la cola: tests a OpenCode, prueba de ventana 
 | INSPECCIONAR | Análisis de la isocurva | `isocurva` | sí (3) | sí (2) | B-515 |
 | INSPECCIONAR | Análisis de mapas de entorno | `mapa_entorno` | sí (2) | sí (1) | — |
 | INSPECCIONAR | Análisis de radio mínimo | `radio_minimo` | sí (2) | sí (1) | — |
-| INSPECCIONAR | Análisis de sección | `seccion` | sí (29) | sí (10) | B-688,P-181,P-22c |
+| INSPECCIONAR | Análisis de sección | `seccion` | sí (29) | sí (10) | B-688,P-22c |
 | INSPECCIONAR | Análisis de ángulo de desmoldeo | `angulo_desmoldeo` | sí (4) | sí (2) | — |
 | INSPECCIONAR | Análisis del mapa de curvatura | `mapa_curvatura` | sí (1) | sí (2) | — |
 | INSPECCIONAR | Barrido de parámetros | `barrido_parametros` | **no** | sí (1) | — |
