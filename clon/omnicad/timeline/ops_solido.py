@@ -233,6 +233,12 @@ def _angulo_desde_la_normal(texto):
     return f"{90 - float(m.group(1)):g} deg" if m else f"90 deg - ({texto})"
 
 
+def angulo_sin_signo(grados):
+    """P-147: como Loft de Fusion, el Ángulo de despegue no tiene signo (+30° y −30° dan lo mismo, medido en Fusion por
+    API) y da vueltas (−330° y 390° son 30°): se lleva a 0…180 desde la normal."""
+    return abs((float(grados) + 180.0) % 360.0 - 180.0)
+
+
 def _migrar_angulo_despegue(d):
     """`migrar_receta` de la Solevación (sólida y de superficie): una receta sin `version_angulo` guarda el Ángulo de
     despegue desde el plano; se pasa al de Fusion para que abra con el mismo sólido (P-147d)."""
@@ -273,7 +279,7 @@ class OpSolevacion(_OpCrear):
         c = cond if cond is not None else self.p.get(clave)
         if not c:
             return None
-        salida = {"tipo": c.get("tipo", "libre"), "angulo": ctx.evaluar(str(c.get("angulo", "0 deg")), ANGULO),
+        salida = {"tipo": c.get("tipo", "libre"), "angulo": angulo_sin_signo(ctx.evaluar(str(c.get("angulo", "0 deg")), ANGULO)),
                   "peso": ctx.evaluar(str(c.get("peso", "1")), "escalar")}
         if salida["tipo"] in ("tangente", "suave"):
             if not c.get("cara"):

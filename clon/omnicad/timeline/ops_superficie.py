@@ -14,7 +14,7 @@ from .operaciones import (ANGULO, OPERACIONES_CUERPO, ErrorOperacion, Operacion,
                           _migrador, _resolver, _resolver_todas, _version_de, aplicar_resultado, en_componente_nuevo,
                           espesor_plastico, registrar_operacion)
 from .ops_modificar import OpEmpalme, empalme_de_reglas
-from .ops_solido import OpBobina, OpTuberia, _en_cadena, _exigir_sin_autointersecciones, _migrar_angulo_despegue
+from .ops_solido import OpBobina, OpTuberia, _en_cadena, angulo_sin_signo, _exigir_sin_autointersecciones, _migrar_angulo_despegue
 
 LADOS = {"un_lado": "Un lado", "dos_lados": "Dos lados", "simetrica": "Simétrica"}
 
@@ -262,7 +262,7 @@ class OpSupSolevacion(_OpSuperficie):
         sección)."""
         if not cond:
             return None
-        salida = {"tipo": cond.get("tipo", "libre"), "angulo": ctx.evaluar(str(cond.get("angulo", "0 deg")), ANGULO),
+        salida = {"tipo": cond.get("tipo", "libre"), "angulo": angulo_sin_signo(ctx.evaluar(str(cond.get("angulo", "0 deg")), ANGULO)),
                   "peso": ctx.evaluar(str(cond.get("peso", "1")), "escalar"), "alineacion": cond.get("alineacion", "libre")}
         if salida["tipo"] in ("tangente", "suave"):
             e = _resolver(cond["cara"], estado) if cond.get("cara") else ents[i] if -len(ents) <= i < len(ents) else None
