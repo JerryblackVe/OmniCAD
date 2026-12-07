@@ -10,8 +10,8 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| e4-solev-fusion (PC, Fusion abierto) | B-478 → H-121 → H-122 → B-1077 | Solevación contra Fusion, uno por uno |
-| e5-h83-solevar (worktree P-181) | P-181 | Velocidad: Solevación de 2 perfiles en planos que se cruzan |
+| e4-solev-fusion (PC, Fusion abierto) | B-478 → H-121 → B-1077 | Solevación contra Fusion, uno por uno |
+| e5-h83-solevar (worktree H-122) | H-122 | Solevación con línea central y condiciones de borde como Fusion |
 | e10-b1072 (worktree B-1072) | B-1072 | Traba tras editar una solevación de superficie |
 | OpenCode Sol (VPS) | B-1076 | Vaciado de la tina (círculo → ranura) cortado a los 25 s |
 
