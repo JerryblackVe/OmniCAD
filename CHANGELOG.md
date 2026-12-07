@@ -13,7 +13,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Celosía:** un solo botón en Sólido › Crear llena cualquier cuerpo con 8 patrones (Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb), con piel exterior opcional y lista para imprimir.
 
 ### Cambiado
-- **Solevación:** una solevación cerrada (por ejemplo cuatro círculos en anillo) ya no se rechaza por un cruce falso; si el kernel no puede solevar, el aviso dice qué probar.
+- **Solevación:** una solevación cerrada (por ejemplo cuatro círculos en anillo) ya no se rechaza por un cruce falso; si el kernel no puede solevar, el aviso dice qué probar; el Ángulo de despegue ya no tiene signo, como en Fusion (−30° da lo mismo que 30°): antes un ángulo negativo iba hacia adentro y los archivos que lo tengan ahora abren con la solevación hacia afuera; su anillo va de 0° a 90°.
 - **Engrosar superficies:** la solevación de círculo a rectángulo de la prueba baja de 9,9 a 2,6 s (Windows) sin perder la comprobación de cruces.
 - **Navegador y tarjetas:** íconos distintos para sólidos, superficies y mallas; el Navegador indica si la superficie está abierta o cerrada y cuántos triángulos tiene la malla.
 - **Voronoi orgánico:** más rápido, con celdas de tamaños distintos y pared mínima garantizada para imprimir.

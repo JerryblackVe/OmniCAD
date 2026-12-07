@@ -110,12 +110,13 @@ def test_b212_nucleo_no_mezcla_carril_y_linea_central():
                    linea_central=[linea((0, 0, 0), (0, 0, 10))])
 
 
-def test_condicion_de_direccion_abre_o_cierra_la_superficie():
-    abierta, cerrada = _dos_circulos(), _dos_circulos()
-    llamar(abierta, "loft", sketches=["Base", "Tapa"], start_condition={"type": "direction", "angle": 45})
-    llamar(cerrada, "loft", sketches=["Base", "Tapa"], start_condition={"type": "direction", "angle": -45})
+def test_condicion_de_direccion_abre_la_superficie_sin_importar_el_signo():
+    """P-147: como Loft de Fusion (medido por API), el signo del ángulo no cuenta: −45° da lo mismo que 45°."""
+    mas, menos = _dos_circulos(), _dos_circulos()
+    llamar(mas, "loft", sketches=["Base", "Tapa"], start_condition={"type": "direction", "angle": 45})
+    llamar(menos, "loft", sketches=["Base", "Tapa"], start_condition={"type": "direction", "angle": -45})
     cilindro = math.pi * 100 * 30
-    assert _volumen(abierta) > cilindro > _volumen(cerrada) > 0                 # <90: se ensancha; >90: se angosta
+    assert _volumen(menos) == pytest.approx(_volumen(mas)) and _volumen(mas) > cilindro      # se ensancha
 
 
 def test_condicion_libre_y_peso():

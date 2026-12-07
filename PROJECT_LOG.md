@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-07 · P-147 (E5).** Ángulo de despegue sin signo y con vueltas (`angulo_sin_signo`, op sólida y de superficie, API); anillo 0–89,9°. Medido contra Fusion (nota de E4). Falta ≥90° → H-121. `test_p147_*` verdes, ruff limpio.
 
 - **2026-12-07 · H-83 Solevar con «Componente nuevo».** Sólido y superficie: diálogo, `loft`/`create_surface_loft(operation=new_component)`, `en_componente_nuevo` común; tests test_h83_* (UI y API), doc regenerada. Sigue Parcial: Revolución, Barrido, superficie extruida.
 - **2026-12-07 · Solevación con mouse real (E11).** Se cierran B-465, B-172, B-1014 y B-1071: no se repiten (2–3 intentos cada uno). B-1072 se reprodujo (pasa a Abierto). Nuevo B-1075 (Vaciado de la cara lateral). Evidencia: `evidencias/reportes_pc/2026-12-07_solevacion/`.

@@ -22,7 +22,7 @@ from ..nucleo.malla import Malla
 from ..timeline.operaciones import OpCombinar, OpExtrusion, OpPrimitiva, OpRevolucion
 from ..timeline.ops_chapa import es_patron_plano
 from ..timeline.ops_modificar import OpApoyar, OpMover
-from ..timeline.ops_solido import OpBarrido, OpMultitransformar, OpPatron, OpSimetria, OpSolevacion
+from ..timeline.ops_solido import OpBarrido, OpMultitransformar, OpPatron, OpSimetria, OpSolevacion, angulo_sin_signo
 from .errores import ErrorAPI, error
 from .herramientas_boceto import (boceto_activo, nombre_nuevo, referencia_plano_o_cara, seleccionar_perfiles,
                                   texto_expr)
@@ -579,8 +579,8 @@ def _condicion_borde(cond, sesion=None, body=None):
     if tipo not in ("free", "direction", "tangent", "smooth", "point_tangent"):
         raise error("INVALID_ARGUMENTS", "type es free, direction, tangent, smooth o point_tangent.")
     angulo, peso = cond.get("angle", 0), cond.get("weight", 1)
-    if isinstance(angulo, (int, float)) and not 0 < (90 - angulo) % 360 < 180:      # P-147d: desde la normal y da vueltas
-        raise error("INVALID_ARGUMENTS", "angle se mide desde la normal de la sección y tiene que quedar entre −90 y 90 grados.")
+    if isinstance(angulo, (int, float)) and angulo_sin_signo(angulo) >= 90:      # P-147: desde la normal, sin signo, da vueltas
+        raise error("INVALID_ARGUMENTS", "angle se mide desde la normal de la sección: menos de 90 grados (el signo no cuenta, como Fusion).")
     if isinstance(peso, (int, float)) and peso <= 0:
         raise error("INVALID_ARGUMENTS", "weight tiene que ser positivo.")
     salida = {"tipo": {"free": "libre", "direction": "direccion", "tangent": "tangente", "smooth": "suave",
@@ -608,7 +608,7 @@ def _condicion_borde(cond, sesion=None, body=None):
              "vértice [x, y, z] o un punto de construcción: sirve para terminar en punta), rails (curvas guía: "
              "{\"sketch\", \"curve\"} o aristas) o center_line (una línea central), sin combinar las dos. start_condition y end_condition fijan cómo sale la "
              "superficie de la primera y la última sección: {\"type\": \"free\"} o {\"type\": \"direction\", \"angle\": "
-             "grados desde la normal de la sección (0 = perpendicular, como Fusion; da vueltas), \"weight\": 1} o {\"type\": \"tangent\" | \"smooth\", "
+             "grados desde la normal de la sección (0 = perpendicular, como Fusion; menos de 90; el signo no cuenta), \"weight\": 1} o {\"type\": \"tangent\" | \"smooth\", "
              "\"face\": cara, \"weight\": 1} (tangente a esa cara, que tiene la sección en su borde). Las condiciones se "
              "pueden usar con una guía, no con ruled ni closed; point_tangent no admite center_line. "
              "section_conditions pone una condición direction en secciones intermedias. "
@@ -632,7 +632,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
     rails: curvas guía {"sketch": id, "curve": n} o aristas (selector o id), una por carril; cualquier cantidad de carriles.
     center_line: la línea central de la solevación: {"sketch": id, "curve": n} o aristas; no se combina con rails.
     body: cuerpo donde se evalúan los selectores de sections, rails y center_line; vacío = el único cuerpo.
-    start_condition: condición de borde de la primera sección: {"type": "free" | "direction" | "tangent" | "smooth" | "point_tangent", "angle": grados desde la normal de la sección (0 = perpendicular, por defecto, como Fusion), "weight": número (1 por defecto), "face": cara (selector o id; solo con tangent y smooth)}; point_tangent solo en un punto (cúpula; sin condición queda agudo).
+    start_condition: condición de borde de la primera sección: {"type": "free" | "direction" | "tangent" | "smooth" | "point_tangent", "angle": grados desde la normal de la sección (0 = perpendicular, por defecto, como Fusion; menos de 90; el signo no cuenta), "weight": número (1 por defecto), "face": cara (selector o id; solo con tangent y smooth)}; point_tangent solo en un punto (cúpula; sin condición queda agudo).
     end_condition: lo mismo para la última sección.
     section_conditions: condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
     merge_tangent_edges: true une las caras que quedan tangentes entre sí (Tangent Edges › Merge).

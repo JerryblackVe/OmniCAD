@@ -730,12 +730,18 @@ def test_p147_flechas_del_peso_de_despegue(app_qt):
         assert a.direccion == pytest.approx((0, 0, 1))        # del primer perfil al último, también en el último
     assert asas["peso_fin"].puntos(p.manipuladores)[0] == pytest.approx((0, 0, 62 + (2 - 1) * 4.5))   # peso 1: en el centro
     anillo = asas["angulo_fin"]                               # P-147c: el anillo del Ángulo, como Fusion (3a y 3b)
-    assert isinstance(anillo, mp.AnilloAngulo) and (anillo.minimo, anillo.maximo) == (-360.0, 360.0)   # sin tope
+    # P-147: sin signo, como Fusion: el asa va de la normal (0°) hasta casi acostada; 90° da error en el núcleo
+    assert isinstance(anillo, mp.AnilloAngulo) and (anillo.minimo, anillo.maximo) == (0.0, 89.9)
+    assert (anillo._acotar(-30), anillo._acotar(120)) == (0.0, 89.9)
     punto = anillo.asa(p.manipuladores)
     assert anillo.centro == pytest.approx((0, 0, 62))         # en el centro del perfil
     assert mp.unitario(punto - anillo.centro) == pytest.approx((0, 0, 1))      # a 0° (P-147d), justo encima de la flecha
     p.set_valor("angulo_fin", "90 deg")
     assert float((anillo.asa(p.manipuladores) - anillo.centro)[2]) == pytest.approx(0, abs=1e-9)  # a 90°, acostada
+    p.set_valor("angulo_fin", "30 deg")
+    mas = anillo.asa(p.manipuladores)
+    p.set_valor("angulo_fin", "-30 deg")                     # P-147: sin signo, se dibuja donde sale el sólido
+    assert anillo.asa(p.manipuladores) == pytest.approx(mas)
     p.set_valor("angulo_fin", "-360 deg")                    # da vueltas: −360 es lo mismo que 0
     assert mp.unitario(anillo.asa(p.manipuladores) - anillo.centro) == pytest.approx((0, 0, 1))
     p.cancelar()
@@ -755,6 +761,8 @@ def test_p147c_el_angulo_de_despegue_da_vueltas():
     volumen = {a: geo.volumen(sc.solevar([circulo, poligono.Wire()], condicion_inicio={"tipo": "direccion", "angulo": a}))
                for a in (30.0, -330.0, 390.0)}
     assert volumen[-330.0] == pytest.approx(volumen[30.0]) and volumen[390.0] == pytest.approx(volumen[30.0])
+    from omnicad.timeline.ops_solido import angulo_sin_signo
+    assert [angulo_sin_signo(a) for a in (30, -30, -330, 330, 390, 0, 89)] == pytest.approx([30, 30, 30, 30, 30, 0, 89])
     s = Sesion()
     for z in (0, 30):
         _llamar(s, "create_box", length=20, width=20, height=2, z=z)
@@ -1446,3 +1454,25 @@ def test_preajuste_mueve_el_numero_y_el_deslizador(app_qt):
     p.set_valores({"frecuencia": 40})
     assert p.widgets["frecuencia"].numero.value() == 40 and p.widgets["frecuencia"].deslizador.value() == 40
     p.cancelar()
+
+
+@pytest.mark.parametrize("superficie", [False, True])
+def test_p147_el_signo_del_angulo_no_cuenta(superficie):
+    """P-147: como Loft de Fusion (medido por API, 2026-12-07: +30° y −30° dan el mismo sólido y la misma superficie),
+    el signo del Ángulo de despegue no cuenta; 0° es la normal: el prisma recto (20 × 20 × 30 = 12000 mm³)."""
+    def solevar(angulo):
+        s = Sesion()
+        _llamar(s, "create_construction_plane", plane="XY", offset=30, name="Alto")
+        _llamar(s, "sketch_from_spec", name="Base", entities=[{"type": "rectangle", "center": [0, 0], "width": 20, "height": 20}])
+        _llamar(s, "sketch_from_spec", plane="Alto", name="Tope",
+                entities=[{"type": "rectangle", "center": [0, 0], "width": 20, "height": 20}])
+        cond = {"type": "direction", "angle": angulo, "weight": 1}
+        if superficie:
+            _llamar(s, "create_surface_loft", profiles=[{"sketch": b, "profile": 0} for b in ("Base", "Tope")], start_condition=cond)
+            return sum(geo.area(c.forma) for c in s.doc.estado_final.cuerpos.values())
+        r = _llamar(s, "loft", sketches=["Base", "Tope"], start_condition=cond)
+        return r["bodies_created"][0]["volume"]
+    medida = {a: solevar(a) for a in (30, -30, 0)}
+    assert medida[-30] == pytest.approx(medida[30], rel=1e-6)
+    if not superficie:
+        assert medida[0] == pytest.approx(12000, rel=5e-3)

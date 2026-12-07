@@ -348,7 +348,9 @@ def _asas_solevacion(self, ctx, v):
     (`superficies._auxiliares`). Con una fila
     elegida, solo la de ese perfil (como sus campos); sin fila, las de los dos extremos. Con la flecha va el anillo del
     Ángulo de despegue (P-139), centrado en el perfil y de canto a él, como en Fusion: el ángulo se mide desde la normal
-    (P-147d), así que a 0° el asa queda justo encima de la flecha y a 90°, acostada. No tiene tope: da vueltas."""
+    (P-147d), así que a 0° el asa queda justo encima de la flecha y a 90°, acostada. Como el signo no cuenta (P-147), el
+    asa va de 0° a 90°: no cruza la normal ni pasa el plano de la sección."""
+    from ...timeline.ops_solido import angulo_sin_signo
     from .crear import _en_fila, _fila_media
     mp = _mp()
     secs = v.get("secciones") or []
@@ -373,7 +375,10 @@ def _asas_solevacion(self, ctx, v):
         # como Fusion: con el peso por defecto (1) la flecha nace en el centro del perfil y el asa del ángulo queda encima
         salida.append(mp.Flecha(f"peso_{lado}", centro - n * k, n, factor=k, minimo=0.0, estricto=True))
         u = mp.unitario(plano.u)
-        salida.append(mp.AnilloAngulo(f"angulo_{lado}", centro, np.cross(n, u), n))   # como Fusion: 0° sobre la normal, sin tope
+        # como Fusion: 0° sobre la normal; 90° (acostada) da error en el núcleo: el asa frena un paso antes
+        anillo = mp.AnilloAngulo(f"angulo_{lado}", centro, np.cross(n, u), n, minimo=0.0, maximo=89.9)
+        anillo.ver = angulo_sin_signo           # −30° se dibuja donde sale el sólido: en 30°, como Fusion
+        salida.append(anillo)
     return salida
 
 

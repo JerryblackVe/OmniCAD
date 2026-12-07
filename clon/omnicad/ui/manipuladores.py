@@ -627,8 +627,10 @@ class Angulo(Manipulador):
     """Arco con asa: gira alrededor de `eje` (regla de la mano derecha) desde la dirección `inicio`.
     El asa está a `valor·factor` grados. `radio` en mm (p. ej. el radio del perfil que gira) o None
     para un radio constante en pantalla. `limites`: función que da {"minimo", "maximo"} y se llama al mover el asa
-    por primera vez, para un tope caro de medir."""
+    por primera vez, para un tope caro de medir. `ver`: función que pasa el valor del campo al ángulo que se dibuja
+    (P-147: el Ángulo de despegue sin signo)."""
     limites = None
+    ver = None
 
     def __init__(self, clave, centro, eje, inicio, radio=None, factor=1.0, minimo=-360.0, maximo=360.0,
                  caja=True, color=AMARILLO, estricto=False):
@@ -647,7 +649,8 @@ class Angulo(Manipulador):
         return RADIO_ANGULO * self.esc(g, self.centro)
 
     def _theta(self, g):
-        return math.radians(g.valor(self.clave) * self.factor)
+        valor = g.valor(self.clave)
+        return math.radians((self.ver(valor) if self.ver else valor) * self.factor)
 
     def _acotar(self, v):
         if self.limites is not None:
