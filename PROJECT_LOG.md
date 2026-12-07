@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-07 · P-268 etapa 0 (p268-sdk).** Manifiesto `.omplugin` format 1 completo (compat, tareas tipadas, recursos, config, licencias), tope de expansión, test `a\b` en Windows y `guardar()` en español. `test_sdk_*nativ*.py`: 76 OK; ruff limpio.
 - **2026-12-07 · P-268 · SDK 2.0 profesional.** Prioridad 1 en mejoras y «Ahora», solo para ChatGPT en rama propia. El coordinador verifica e integra. Sin cambios de código. Seguimiento: 552 pruebas pasaron; ruff limpio.
 - **2026-12-07 · P-181 (E5).** Solevación lisa de 2 perfiles en planos cruzados: el sentido de la sección auxiliar lo fija la normal de la tapa, sin análisis (solo si es ⟂ a la cuerda, como antes). A/B 15 codos: ~85 → ~47 ms. `test_p181_loft_liso_sin_analisis.py`; ruff limpio.
 - **2026-12-07 · P-147 (E5).** Ángulo de despegue sin signo y con vueltas (`angulo_sin_signo`, op sólida y de superficie, API); anillo 0–89,9°. Medido contra Fusion (nota de E4). Falta ≥90° → H-121. `test_p147_*` verdes, ruff limpio.

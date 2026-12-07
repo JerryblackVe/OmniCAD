@@ -1,62 +1,110 @@
 """Pruebas del lector inerte de P-268 (sin Qt ni motores)."""
-import hashlib
-import json
 import os
-import re
-from zipfile import ZIP_STORED, ZipFile
+from zipfile import ZIP_STORED
 
 import pytest
+from _omplugin import escribir, id_valido, manifiesto
 
+from omnicad import sdk_paquetes_nativos as nativos
 from omnicad.sdk_paquetes_nativos import inspeccionar
 
+_EXE = {"engines/motor.exe": b"No se ejecuta"}
+_TAREA = {"engine": "motor", "title": "Escalar", "input": "stl", "output": "stl",
+          "args": {"factor": {"type": "float", "label": "Factor", "default": 2.0, "min": 0.1, "max": 10}},
+          "command": ["--entrada", "{entrada}", "--salida", "{salida}", "--factor", "{factor}"],
+          "limits": {"seconds": 99999, "memory_mb": 256}}
+_LICENCIA = {"component": "motor", "spdx": "MIT", "notice": "LICENSES/motor.txt"}
 
-def _id_valido(nombre):
-    return isinstance(nombre, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,23}", nombre) is not None
+
+def _paquete(tmp_path, archivos=None, compresion=ZIP_STORED, **cambios):
+    archivos = dict(_EXE if archivos is None else archivos)
+    return escribir(tmp_path / "ejemplo.omplugin", archivos, manifiesto(archivos, **cambios), compresion)
 
 
-def _paquete(tmp_path, archivos, **cambios):
-    ruta = tmp_path / "ejemplo.omplugin"
-    manifiesto = {"format": 1, "id": "ejemplo", "version": "1.0.0", "platform": "win-amd64",
-                  "permissions": ["motores"], "engines": {"ejemplo": "engines/ejemplo.exe"},
-                  "files": {n: hashlib.sha256(d).hexdigest() for n, d in archivos.items()}}
-    manifiesto.update(cambios)
-    with ZipFile(ruta, "w", ZIP_STORED) as paquete:
-        paquete.writestr("manifest.json", json.dumps(manifiesto))
-        for nombre, datos in archivos.items():
-            paquete.writestr(nombre, datos)
-    return ruta
+def _completo(tmp_path, **cambios):
+    archivos = {**_EXE, "LICENSES/motor.txt": b"MIT", "resources/datos.txt": b"1 2 3"}
+    datos = {"permissions": ["motores", "mallas", "aplicar_resultados"], "tasks": {"escalar": _TAREA},
+             "resources": ["resources/datos.txt"], "config": {"precision": 3, "modo": "rapido"},
+             "licenses": [_LICENCIA], **cambios}
+    return _paquete(tmp_path, archivos, **datos)
 
 
 def test_paquete_grande(tmp_path):
-    archivos = {"engines/ejemplo.exe": b"No se ejecuta", "engines/ejemplo.dll": b"DLL",
-                "resources/datos.bin": os.urandom(17 * 1024**2)}
+    archivos = {**_EXE, "engines/motor.dll": b"DLL", "resources/datos.bin": os.urandom(17 * 1024**2)}
     ruta = _paquete(tmp_path, archivos)
     assert ruta.stat().st_size > 16 * 1024**2
-    assert inspeccionar(ruta, _id_valido)["id"] == "ejemplo"
+    assert inspeccionar(ruta, id_valido)["id"] == "motor"
     with pytest.raises(ValueError, match="Paquete demasiado grande"):
-        inspeccionar(ruta, _id_valido, tope_archivo=16 * 1024**2)
+        inspeccionar(ruta, id_valido, tope_archivo=16 * 1024**2)
     with pytest.raises(ValueError, match="Contenido demasiado grande"):
-        inspeccionar(ruta, _id_valido, tope_contenido=16 * 1024**2)
+        inspeccionar(ruta, id_valido, tope_contenido=16 * 1024**2)
 
 
-@pytest.mark.parametrize("nombre", ["../escape", "/absoluta", "C:/archivo", "a\\b", "aux.txt", "a:flujo",
-                                    "engines/EJEMPLO.exe", "engines/ejemplo.exe/otro", "ENGINES/otro.exe",
+@pytest.mark.parametrize("nombre", ["../escape", "/absoluta", "C:/archivo", "a\b", "aux.txt", "a:flujo",
+                                    "engines/MOTOR.exe", "engines/motor.exe/otro", "ENGINES/otro.exe",
                                     "archivo.", "a /b"])
 def test_rutas_inseguras(tmp_path, nombre):
-    ruta = _paquete(tmp_path, {"engines/ejemplo.exe": b"x", nombre: b"y"})
+    ruta = _paquete(tmp_path, {**_EXE, nombre: b"y"})
     with pytest.raises(ValueError, match="inseguro|incompatible"):
-        inspeccionar(ruta, _id_valido)
+        inspeccionar(ruta, id_valido)
 
 
 def test_hash_incorrecto(tmp_path):
-    ruta = _paquete(tmp_path, {"engines/ejemplo.exe": b"x"}, files={"engines/ejemplo.exe": "0" * 64})
+    ruta = _paquete(tmp_path, files={"engines/motor.exe": "0" * 64})
     with pytest.raises(ValueError, match="Integridad"):
-        inspeccionar(ruta, _id_valido)
+        inspeccionar(ruta, id_valido)
 
 
 @pytest.mark.parametrize("cambios", [{"permissions": []}, {"platform": "linux-x64"}, {"format": True},
-                                     {"engines": {"otro": "fuera.exe"}}, {"files": {}}, {"version": 1}])
+                                     {"engines": {"otro": "fuera.exe"}}, {"files": {}}, {"version": 1},
+                                     {"compat": {"omnicad": ">=0.4", "sdk": "1"}},
+                                     {"compat": {"omnicad": "0.4", "sdk": "2"}},
+                                     {"compat": {"omnicad": ">=99.0", "sdk": "2"}},
+                                     {"compat": {"omnicad": ">=0.4", "sdk": "2", "extra": 1}},
+                                     {"extra": 1}])
 def test_manifiesto_invalido(tmp_path, cambios):
-    ruta = _paquete(tmp_path, {"engines/ejemplo.exe": b"x"}, **cambios)
+    ruta = _paquete(tmp_path, **cambios)
     with pytest.raises(ValueError):
-        inspeccionar(ruta, _id_valido)
+        inspeccionar(ruta, id_valido)
+
+
+def test_manifiesto_completo_y_limites_recortados(tmp_path):
+    datos = inspeccionar(_completo(tmp_path), id_valido)
+    assert nativos.limites_efectivos(datos["tasks"]["escalar"]) == {
+        "seconds": nativos.LIMITES_MAXIMOS["seconds"], "memory_mb": 256,
+        "disk_mb": nativos.LIMITES_MAXIMOS["disk_mb"]}
+
+
+def _con_tarea(**cambios):
+    return {"tasks": {"escalar": {**_TAREA, **cambios}}}
+
+
+@pytest.mark.parametrize("cambios", [
+    _con_tarea(extra=1), _con_tarea(engine="otro"), _con_tarea(engine=["motor"]),
+    _con_tarea(command=["{nada}"]), _con_tarea(command="motor {entrada}"), _con_tarea(command=["a{entrada}"]),
+    _con_tarea(input="obj"), _con_tarea(input="step"), _con_tarea(output=None, command=["{salida}"]),
+    _con_tarea(args={"factor": {"type": "str", "label": "x", "default": "y"}}),
+    _con_tarea(args={"factor": {"type": "float", "label": "x", "default": 50, "max": 10}}),
+    _con_tarea(args={"factor": {"type": "int", "label": "x", "default": 1, "extra": 2}}),
+    _con_tarea(args={"factor": {"type": "choice", "label": "x", "default": "c", "options": ["a", "b"]}}),
+    _con_tarea(args={"entrada": {"type": "bool", "label": "x", "default": True}}),
+    _con_tarea(limits={"seconds": 0}), _con_tarea(limits={"cpu": 5}),
+    {"permissions": ["motores", "mallas"]},          # salida sin «aplicar_resultados»
+    {"resources": ["resources/falta.txt"]},
+    {"config": {"ruta": "C:/Windows"}}, {"config": {"ruta": "../afuera"}}, {"config": {"lista": [1]}},
+    {"licenses": [{**_LICENCIA, "notice": "LICENSES/otra.txt"}]}, {"licenses": [{**_LICENCIA, "spdx": "MIT;rm"}]},
+    {"licenses": [{**_LICENCIA, "extra": 1}]},
+])
+def test_manifiesto_completo_invalido(tmp_path, cambios):
+    with pytest.raises(ValueError):
+        inspeccionar(_completo(tmp_path, **cambios), id_valido)
+
+
+def test_relacion_de_expansion(tmp_path):
+    from zipfile import ZIP_DEFLATED
+    ruta = _paquete(tmp_path, {**_EXE, "resources/ceros.bin": bytes(8 * 1024**2)}, compresion=ZIP_DEFLATED)
+    with pytest.raises(ValueError, match="expansión"):
+        inspeccionar(ruta, id_valido)
+    assert inspeccionar(ruta, id_valido, tope_expansion=100_000)["id"] == "motor"
+    chico = _paquete(tmp_path, {**_EXE, "config.json": bytes(4096)}, compresion=ZIP_DEFLATED)
+    assert inspeccionar(chico, id_valido)["id"] == "motor"

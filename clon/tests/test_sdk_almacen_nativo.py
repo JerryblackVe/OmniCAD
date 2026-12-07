@@ -1,30 +1,21 @@
 """P-268: publicación inerte y límites del ZIP, sin Qt."""
 import hashlib
-import json
-import re
 import struct
 from zipfile import ZIP_BZIP2, ZipFile
 
 import pytest
+from _omplugin import escribir, manifiesto
+from _omplugin import id_valido as _id
 
 from omnicad import sdk_almacen_nativo as almacen, sdk_paquetes_nativos as paquetes
 
 
-def _id(nombre):
-    return isinstance(nombre, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,23}", nombre) is not None
-
-
 def _archivo(tmp_path, version="1.0.0", hash_valido=True, nombre="motor"):
-    ruta = tmp_path / "entrada.omplugin"
-    contenido = version.encode()
-    archivo = "engines/motor.exe"
-    manifiesto = {"format": 1, "id": nombre, "version": version, "platform": "win-amd64",
-                  "permissions": ["motores"], "engines": {"motor": archivo},
-                  "files": {archivo: hashlib.sha256(contenido).hexdigest() if hash_valido else "0" * 64}}
-    with ZipFile(ruta, "w") as zip_:
-        zip_.writestr("manifest.json", json.dumps(manifiesto))
-        zip_.writestr(archivo, contenido)
-    return ruta
+    archivos = {"engines/motor.exe": version.encode()}
+    datos = manifiesto(archivos, nombre, version)
+    if not hash_valido:
+        datos["files"] = {"engines/motor.exe": "0" * 64}
+    return escribir(tmp_path / "entrada.omplugin", archivos, datos)
 
 
 def test_instala_actualiza_sin_ejecutar(tmp_path):
@@ -35,7 +26,7 @@ def test_instala_actualiza_sin_ejecutar(tmp_path):
     final = carpeta / "motor.omplugin"
     assert final.read_bytes() == original
     assert resultado["sha256"] == hashlib.sha256(original).hexdigest()
-    with pytest.raises(FileExistsError):
+    with pytest.raises(ValueError, match="ya está instalado"):
         almacen.guardar(ruta, carpeta, _id, set)
     ruta = _archivo(tmp_path, "2.0.0", False)
     with pytest.raises(ValueError, match="Integridad"):

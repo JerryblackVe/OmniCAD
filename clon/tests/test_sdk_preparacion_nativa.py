@@ -1,30 +1,17 @@
 """P-268: concesiones exactas y extracción temporal sin ejecutar motores."""
 import hashlib
-import json
-import re
-from zipfile import ZipFile
 
 import pytest
+from _omplugin import escribir, manifiesto
+from _omplugin import id_valido as _id
 
 from omnicad import sdk_preparacion_nativa as preparacion
 
 
-def _id(nombre):
-    return isinstance(nombre, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,23}", nombre) is not None
-
-
 def _paquete(tmp_path, version="1.0.0", contenido=b"motor", permisos=None):
-    ruta = tmp_path / "motor.omplugin"
     archivos = {"engines/motor.exe": contenido, "engines/motor.dll": b"dll", "resources/a.txt": b"datos"}
-    datos = {"format": 1, "id": "motor", "version": version, "platform": "win-amd64",
-             "permissions": ["motores"] if permisos is None else permisos,
-             "files": {n: hashlib.sha256(d).hexdigest() for n, d in archivos.items()},
-             "engines": {"motor": "engines/motor.exe"}}
-    with ZipFile(ruta, "w") as archivo:
-        archivo.writestr("manifest.json", json.dumps(datos))
-        for nombre, valor in archivos.items():
-            archivo.writestr(nombre, valor)
-    return ruta, archivos
+    datos = manifiesto(archivos, version=version, permissions=["motores"] if permisos is None else permisos)
+    return escribir(tmp_path / "motor.omplugin", archivos, datos), archivos
 
 
 def test_preparar_extraccion_y_limpieza(tmp_path):

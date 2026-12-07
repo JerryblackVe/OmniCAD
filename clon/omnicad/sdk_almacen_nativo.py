@@ -67,8 +67,10 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, **limites):
             if nombre in ocupados():
                 raise ValueError("ID de plugin ocupado")
             if actualizar is None:
-                # No reemplaza si alguien publicó antes.
-                os.link(temporal, final)
+                try:  # No reemplaza si alguien publicó antes.
+                    os.link(temporal, final)
+                except FileExistsError:
+                    raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar") from None
             else:
                 if actualizar != nombre or not final.is_file():
                     raise ValueError("Plugin distinto o ausente")

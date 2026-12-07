@@ -300,7 +300,7 @@ Abierto 1.
 
 ### P-268 · SDK 2.0 profesional
 
-**Encargo de Gerardo (7/12), prioridad 1.** ChatGPT es el único responsable del código, las pruebas y la documentación, en `trabajo/chatgpt-P-268` desde `main` de GitHub (informar SHA base). Sin trabajo paralelo sobre este ítem. El coordinador verifica, integra y cierra la fila; ChatGPT no escribe en `main`. Seguir [docs/brief.md](../brief.md) y el [prompt maestro de ChatGPT](../chatgpt/PROMPT_MAESTRO_OMNICAD.md).
+**Encargo de Gerardo (7/12), prioridad 1.** Lo sigue Claude (`p268-sdk`) en `item/P-268`, por orden de Gerardo del 7/12, según el [plan por etapas](../plugins/P-268_plan.md); parte de las etapas de ChatGPT (`trabajo/chatgpt-P-268`). El coordinador verifica, integra y cierra la fila. Seguir [docs/brief.md](../brief.md).
 
 **Alcance:** SDK universal, sin depender de OmniEngineering ni agregar motores al instalador base. Debe permitir empaquetar a futuro XFOIL, AVL, CalculiX, Gmsh y laminadores 3D, sin incorporarlos en este ítem ni dar por autorizada su redistribución. Documentar origen, versión, licencia, avisos y entrega de fuentes cuando corresponda, también para las dependencias. Punto de partida: [SDK actual](../plugins/README.md).
 

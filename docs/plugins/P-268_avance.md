@@ -1,5 +1,7 @@
 # P-268 — avance del formato nativo (no integrar aún)
 
+> Reemplazado por [P-268_plan.md](P-268_plan.md): el esquema de 7 claves de abajo es el provisional; el manifiesto `format: 1` completo está en el plan y en `sdk_paquetes_nativos.py`.
+
 Base: ed90dfc5e0aca59b1353fb9b54ebc4ac9479c38a.
 
 El módulo sdk_paquetes_nativos.py valida el inventario de un ZIP sin instalar,
