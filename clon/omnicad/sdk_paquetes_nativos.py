@@ -4,13 +4,15 @@ import json
 import os
 import re
 import stat
+import struct
 from pathlib import PureWindowsPath
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 TOPE_ARCHIVO = 2 * 1024**3
 TOPE_CONTENIDO = 4 * 1024**3
 TOPE_MIEMBROS = 8192
 TOPE_MANIFIESTO = 1024**2
+TOPE_DIRECTORIO = 16 * 1024**2
 BLOQUE = 1024**2
 _MANIFIESTO = "manifest.json"
 _PERMISOS = {"motores", "solidos", "mallas", "aplicar_resultados"}
@@ -60,6 +62,40 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     return hashes
 
 
+def _directorio_acotado(origen, tamano, tope_miembros):
+    """Valida el directorio antes de que ZipFile lo cargue en memoria.
+
+    Formato 1: ZIP de un disco, sin comentario global ni directorio ZIP64.
+    Los tamaños ZIP64 de miembros individuales no cambian este directorio.
+    """
+    if tamano < 22:
+        raise ValueError("ZIP truncado")
+    origen.seek(tamano - 22)
+    firma, disco, disco_inicio, n_disco, n, longitud, inicio, comentario = struct.unpack(
+        "<4s4H2IH", origen.read(22))
+    if (firma != b"PK\x05\x06" or disco or disco_inicio or n_disco != n or comentario
+            or n == 65535 or inicio + longitud != tamano - 22):
+        raise ValueError("Directorio ZIP no admitido")
+    if n > tope_miembros or longitud > TOPE_DIRECTORIO:
+        raise ValueError("Directorio ZIP demasiado grande")
+    if tamano >= 42:
+        origen.seek(tamano - 42)
+        if origen.read(4) == b"PK\x06\x07":
+            raise ValueError("Directorio ZIP64 no admitido")
+    origen.seek(inicio)
+    fin = inicio + longitud
+    for _ in range(n):
+        cabecera = origen.read(46)
+        if len(cabecera) != 46 or cabecera[:4] != b"PK\x01\x02":
+            raise ValueError("Directorio ZIP inválido")
+        nombre, extra, comentario, disco = struct.unpack_from("<4H", cabecera, 28)
+        if disco or origen.tell() + nombre + extra + comentario > fin:
+            raise ValueError("Directorio ZIP inválido")
+        origen.seek(nombre + extra + comentario, os.SEEK_CUR)
+    if origen.tell() != fin:
+        raise ValueError("Cantidad ZIP incorrecta")
+
+
 def inspeccionar(ruta, id_valido, *, plataforma="win-amd64", tope_archivo=TOPE_ARCHIVO,
                 tope_contenido=TOPE_CONTENIDO, tope_miembros=TOPE_MIEMBROS):
     """Comprueba inventario y hashes por bloques. No extrae ni confía en el autor."""
@@ -67,8 +103,10 @@ def inspeccionar(ruta, id_valido, *, plataforma="win-amd64", tope_archivo=TOPE_A
         raise ValueError("Límites inválidos")
     try:
         with open(ruta, "rb") as origen:
-            if os.fstat(origen.fileno()).st_size > tope_archivo:
+            tamano = os.fstat(origen.fileno()).st_size
+            if tamano > tope_archivo:
                 raise ValueError("Paquete demasiado grande")
+            _directorio_acotado(origen, tamano, tope_miembros)
             with ZipFile(origen) as paquete:
                 miembros = paquete.infolist()
                 if len(miembros) > tope_miembros or sum(m.file_size for m in miembros) > tope_contenido:
@@ -80,7 +118,8 @@ def inspeccionar(ruta, id_valido, *, plataforma="win-amd64", tope_archivo=TOPE_A
                     tipo = stat.S_IFMT(miembro.external_attr >> 16)
                     if (ruta != miembro.orig_filename or not _ruta_valida(ruta) or miembro.is_dir()
                             or tipo not in (0, stat.S_IFREG) or miembro.external_attr & 0x400
-                            or miembro.flag_bits & 1):
+                            or miembro.flag_bits & 1
+                            or miembro.compress_type not in (ZIP_STORED, ZIP_DEFLATED)):
                         raise ValueError("Archivo de paquete inseguro")
                     clave = ruta.lower()
                     if clave in nombres or clave in directorios:
@@ -115,5 +154,5 @@ def inspeccionar(ruta, id_valido, *, plataforma="win-amd64", tope_archivo=TOPE_A
                     if cantidad != miembro.file_size or suma.hexdigest() != hashes[miembro.filename]:
                         raise ValueError("Integridad de archivo incorrecta")
                 return datos
-    except (BadZipFile, KeyError, UnicodeError, RecursionError) as exc:
+    except (BadZipFile, KeyError, UnicodeError, RecursionError, struct.error) as exc:
         raise ValueError("Paquete nativo inválido") from exc

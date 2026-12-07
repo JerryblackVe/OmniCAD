@@ -21,11 +21,10 @@ No hay PySide6 ni Windows. Los archivos de prueba EXE y DLL contienen datos
 sintéticos: no son binarios ejecutables.
 
 Pendiente antes de habilitar el formato:
-- Acotar también la lectura del directorio central ZIP antes de que ZipFile
-  reserve memoria; probar archivos truncados, enlaces, duplicados y límites.
-- Definir punto de entrada Python, versiones y extracción verificada en
-  staging privado, con publicación atómica, recuperación y exclusión entre
-  procesos. No volver a abrir una ruta mutable después de validarla.
+- Completar pruebas de ZIP con enlaces, duplicados y cabeceras ZIP64 falsas.
+- Definir punto de entrada Python y extracción verificada en staging privado,
+  recuperación tras caída y autorización vinculada al contenido. Coordinar
+  el cerrojo con el gestor .whl.
 - Integrar descubrimiento, instalador y diálogo de autorización local del
   SDK sin alterar el funcionamiento de las ruedas existentes. Los permisos
   deben vincularse a la versión e identidad del contenido.
@@ -44,3 +43,28 @@ Pendiente antes de habilitar el formato:
 El registro P-268 está en la PC del coordinador, todavía no en la base remota.
 No se cierra ni se modifica ninguna fila ajena. Este avance no es SDK 2.0
 operativo y no modifica interfaces existentes.
+
+## Segunda vuelta — almacenamiento inerte
+
+sdk_almacen_nativo.guardar copia por bloques a un temporal del directorio
+privado, calcula el SHA-256 del paquete y valida la copia antes de publicarla.
+El alta usa enlace duro sin reemplazo; la actualización usa os.replace.
+Una actualización fallida conserva el archivo anterior. No toca las
+preferencias ni autoriza o importa código. El cerrojo del SO excluye
+publicaciones simultáneas de este módulo; falta unificarlo con el SDK.
+Una caída puede dejar un temporal huérfano: falta su recuperación.
+No se conecta a la interfaz ni se ejecutan motores.
+
+El formato provisional limita el directorio central antes de abrir ZipFile,
+admite ZIP de un disco sin comentario global ni directorio ZIP64, y solo
+compresión almacenada o deflate. No es todavía un formato definitivo.
+El tope del directorio es 16 MiB; no equivale al tamaño del paquete.
+
+Verificación aislada en Linux, Python 3.13.5: 33 passed, 100 warnings in 0.17s.
+Incluye los 19 tests originales sin cambios y 14 nuevos. py_compile limpio.
+Advertencias de is_reserved en 3.13; ruff no disponible. No se ejecutaron
+tests_afectados, GUI, Windows, ni el entorno completo. Los datos EXE/DLL
+son sintéticos. Se revisaron actualización fallida, conflictos de ID,
+bloqueo concurrente, compresión, cabecera truncada y límites. No integrar aún.
+El registro P-268 sigue ausente en la rama remota; el coordinador debe
+reconciliar su fila local. No se edita otra fila.
