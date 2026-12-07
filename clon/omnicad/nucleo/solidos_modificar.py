@@ -1331,30 +1331,54 @@ def _tapa_del_hueco(cavidad, plano, profundidad):
     return salida
 
 
+def _tapa_curva_del_hueco(cavidad, cara, espesor):
+    """Busca la cara desfasada por su superficie base, que conserva los parámetros tras guardar la cavidad en BREP."""
+    from OCP.Geom import Geom_OffsetSurface
+
+    original = BRep_Tool.Surface_s(cara)
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(cara)
+    muestras = [(u, v, original.Value(u, v)) for u in (u0, (u0 + u1) / 2, u1) for v in (v0, (v0 + v1) / 2, v1)]
+    tapas = []
+    for tapa in geo.caras(cavidad):
+        superficie = BRep_Tool.Surface_s(tapa)
+        if isinstance(superficie, Geom_OffsetSurface) and abs(abs(superficie.Offset()) - espesor) <= TOL:
+            base = superficie.BasisSurface()
+            if all(base.Value(u, v).Distance(p) <= TOL for u, v, p in muestras):
+                tapas.append(tapa)
+    return tapas if len(tapas) == 1 else []
+
+
 def _cascara_por_desfase(forma, caras, espesor):
     """Plan B de `_cascara` hacia adentro (`espesor` > 0) cuando MakeThickSolid no puede, p. ej. con caras B-spline de una
     solevación (T-04 de la prueba de tortura): se desfasa el cuerpo ENTERO hacia adentro con unión redondeada (la que el
-    kernel sostiene en superficies libres), se le suma un prisma que sale por cada cara quitada plana y se resta del
-    cuerpo. None si no se pudo (cara quitada no plana, sin tapa en el desfase o resultado imposible)."""
-    if not caras or any(_plano_de_cara(c) is None for c in caras):
-        return None
+    kernel sostiene en superficies libres), se le suma un prisma que sale por la abertura y se resta del cuerpo."""
+    from OCP.Geom import Geom_BSplineSurface
+
     try:
+        planos = [_plano_de_cara(c) for c in caras]
+        curva = any(p is None for p in planos)
+        if not caras or (curva and (len(caras) != 1 or not isinstance(BRep_Tool.Surface_s(caras[0]), Geom_BSplineSurface))):
+            return None
         cavidad = _desfase_cuerpo(forma, -espesor, GeomAbs_Arc)
         herramientas = [cavidad]
-        for cara in caras:
-            plano = _plano_de_cara(cara)
-            tapas = _tapa_del_hueco(cavidad, plano, espesor)
+        for cara, plano in zip(caras, planos, strict=True):
+            tapas = (_tapa_curva_del_hueco(cavidad, cara, espesor) if curva else _tapa_del_hueco(cavidad, plano, espesor))
             if not tapas:
                 return None
             # B-536b: el prisma arranca adentro de la cavidad. Si solo la tocaba por la tapa, la unión de dos
             # cuerpos pegados por una cara perdía el prisma según el estado de memoria del kernel (y el corte salía
             # inválido); con caras B-spline el volumen no lo controla.
-            n = np.asarray(plano.normal, float)
+            # shortcut: una sola abertura B-spline que se pueda barrer en línea recta; si no alcanza, hace falta
+            # extender e intersectar las superficies vecinas en vez de barrer la tapa interior.
+            n = _punto_normal(tapas[0])[1] if curva else np.asarray(plano.normal, float)
             solape = min(0.05, espesor * 0.05)
-            adentro = gp_Trsf()
-            adentro.SetTranslation(gp_Vec(*(-solape * n)))
-            herramientas += [BRepPrimAPI_MakePrism(BRepBuilderAPI_Transform(tapa, adentro, True).Shape(),
-                                                   gp_Vec(*(n * (espesor * 1.5 + solape)))).Shape() for tapa in tapas]
+            recorrido = espesor * (3 if curva else 1.5) + solape
+            for tapa in tapas:
+                prisma = BRepPrimAPI_MakePrism(geo.trasladar(tapa, tuple(-solape * n)), gp_Vec(*(n * recorrido))).Shape()
+                if curva and (not geo.es_valida(prisma) or not geo.se_tocan(prisma, cara)
+                              or any(geo.se_tocan(prisma, c) for c in geo.caras(forma) if not c.IsSame(cara))):
+                    return None
+                herramientas.append(prisma)
     except Exception:  # noqa: BLE001 — cualquier fallo del plan B deja el error original del kernel, que es el que se informa
         return None
     antes = geo.volumen_exacto(forma)
@@ -1369,6 +1393,9 @@ def _cascara_por_desfase(forma, caras, espesor):
                 resultado = forma
                 for herramienta in herramientas:
                     resultado = geo.booleano(resultado, herramienta, "cortar")
+            if curva and (len(geo.solidos(resultado)) != 1 or len(_unicos(resultado, TopAbs_SHELL)) != 1
+                          or not geo.es_valida(resultado) or _cara_sigue_puesta(resultado, caras[0], espesor)):
+                continue
         except Exception:  # noqa: BLE001 — se prueba la otra forma; si ninguna sirve, rige el error del kernel
             continue
         if geo.volumen_exacto(resultado) <= tope and not _resultado_imposible(forma, resultado, -espesor):

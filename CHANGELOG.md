@@ -22,7 +22,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Solevación pesada:** crear la solevación de círculo a ranura (desde un agente, aplicando una receta o con el botón Aceptar) ya no deja la ventana sin responder: se calcula aparte y la malla no se rehace al aceptar.
-- **Vaciado:** en una solevación de secciones desfasadas, un espesor que el motor no puede calcular ya no deja la app esperando 15 minutos: avisa en 1 renglón «No se pudo vaciar» a los pocos segundos, también cuando se quita una cara.
+- **Vaciado:** ya podés abrir una cara lateral curva al vaciar hacia adentro una solevación de círculo a rectángulo. En una solevación de secciones desfasadas, un espesor que el motor no puede calcular ya no deja la app esperando 15 minutos: avisa en 1 renglón «No se pudo vaciar» a los pocos segundos, también cuando se quita una cara.
 - **Engrosar:** si no se puede comprobar el resultado, Aceptar deja el documento como estaba y muestra el error en el panel.
 - **Solevación:** con «Selección de cadena» el carril y las curvas de boceto suman todos sus tramos tangentes, la solevación cerrada acepta un carril en lazo (un toro) y la vista previa ya no deja elegir sus propias aristas como carril.
 - **Solevación:** los perfiles circulares coaxiales conservan el ángulo al cambiar el peso de despegue, y Superficie rechaza las láminas cuando detecta paredes que se cruzan.
