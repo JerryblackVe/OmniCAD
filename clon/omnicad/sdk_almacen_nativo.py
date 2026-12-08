@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from . import sdk_firmas_nativas as firmas
 from . import sdk_paquetes_nativos as paquetes
 
 
@@ -79,7 +80,8 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
                     raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar") from None
             else:
                 os.replace(temporal, final)
-            resultado = {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"]}
+            resultado = {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"],
+                         "publisher": firmas.exigir_firma(datos)}
             if "self_tests" in datos:
                 pruebas = datos["self_tests"]
                 resultado.update(self_tests=pruebas,

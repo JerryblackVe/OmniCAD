@@ -15,6 +15,7 @@ from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from . import sdk_datos_nativos as datos
+from . import sdk_firmas_nativas as firmas
 from .sdk_puertos_nativos import _claves, _exigir, _texto, validar_puertos
 
 VERSION_SDK = "2"
@@ -259,8 +260,9 @@ def _autopruebas(pruebas, motores, tareas):
 
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
-            ("tasks", "resources", "config", "licenses", "self_tests"))
-    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5), "Formato de manifiesto inválido")
+            ("tasks", "resources", "config", "licenses", "self_tests", "publisher"))
+    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5, 6), "Formato de manifiesto inválido")
+    firmas.exigir_firma(datos)
     _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
             "ID o versión inválidos")
     if datos["platform"] != plataforma:
@@ -292,7 +294,7 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     for nombre, tarea in tareas.items():
         _tarea(nombre, tarea, motores, permisos, id_valido, datos["format"])
     if "self_tests" in datos:
-        _exigir(datos["format"] == 5, "Self_tests requiere formato 5")
+        _exigir(datos["format"] >= 5, "Self_tests requiere formato 5")
         _autopruebas(datos["self_tests"], motores, tareas)
     recursos = datos.get("resources", [])
     _exigir(isinstance(recursos, list) and all(r in hashes for r in recursos) and len(set(recursos)) == len(recursos),

@@ -13,11 +13,13 @@ import json
 import logging
 import os
 import shutil
+import stat
 from pathlib import Path
 from zipfile import ZipFile
 
 from . import carpeta_datos, sdk
 from . import sdk_almacen_nativo as almacen
+from . import sdk_firmas_nativas as firmas
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import puertos
 
@@ -96,7 +98,8 @@ def identidad(registro):
     """Lo que se autoriza: cambia con cada versión, así una actualización pide autorizar de nuevo."""
     manifiesto = registro["manifest"]
     return {"id": manifiesto["id"], "version": manifiesto["version"], "platform": manifiesto["platform"],
-            "sha256": registro["sha256"], "permissions": sorted(manifiesto["permissions"])}
+            "sha256": registro["sha256"], "permissions": sorted(manifiesto["permissions"]),
+            **({"publisher_key": manifiesto["publisher"]["public_key"]} if manifiesto.get("format") == 6 else {})}
 
 
 def _concesiones():
@@ -107,7 +110,8 @@ def _concesiones():
 def concedido(nombre):
     """True solo si la persona autorizó ESTA versión exacta del paquete."""
     registro = _registro(nombre)
-    return registro is not None and _concesiones().get(nombre) == identidad(registro)
+    return (registro is not None and firmas.estado_firma(registro["manifest"])["state"] in ("valid", "unsigned")
+            and _concesiones().get(nombre) == identidad(registro))
 
 
 def _quitar_concesion(nombre):
@@ -122,6 +126,7 @@ def conceder(nombre, *, sha_esperado=None):
         registro = _exigir_registro(nombre)
         if sha_esperado is not None and registro["sha256"] != sha_esperado:
             raise ValueError("Cambió la versión: volvé a autorizar")
+        firmas.exigir_firma(registro["manifest"])
         concesiones = _concesiones()
         concesiones[nombre] = identidad(registro)
         sdk._escribir_json(carpeta() / _CONCESIONES, concesiones)
@@ -165,6 +170,8 @@ def _preparar(copia, datos, sha, actualizar):
     raiz, previo = _raiz(nombre), _registro(nombre)
     if previo is not None and not actualizar:
         raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar")
+    if previo is not None:
+        firmas.comprobar_actualizacion(previo["manifest"], datos)
     if previo is not None and previo["sha256"] == sha:
         raise ValueError("Esa versión ya está instalada")
     version = raiz / sha[:16]
@@ -216,6 +223,10 @@ def extraccion(nombre):
     """Carpeta de la versión vigente, si sus archivos siguen como se extrajeron (tamaño y fecha)."""
     registro = _exigir_registro(nombre)
     version = _raiz(nombre) / registro["sha256"][:16]
+    manifiesto = registro["manifest"]
+    firmado = firmas.exigir_firma(manifiesto)["state"] == "valid"
+    if firmado and set(registro["files"]) != set(manifiesto["files"]):
+        raise ValueError("Inventario firmado modificado")
     for ruta, (tamano, fecha) in registro["files"].items():
         try:
             estado = version.joinpath(*ruta.split("/")).stat()
@@ -223,6 +234,25 @@ def extraccion(nombre):
             estado = None
         if estado is None or (estado.st_size, estado.st_mtime_ns) != (tamano, fecha):
             raise ValueError(f"Los archivos del plugin {nombre} cambiaron: reinstalalo")
+        if firmado:
+            archivo = version
+            for parte in ruta.split("/"):
+                archivo /= parte
+                info = archivo.lstat()
+                if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+                    raise ValueError("Archivo firmado inseguro")
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("Archivo firmado inseguro")
+            with archivo.open("rb") as origen:
+                suma = hashlib.sha256()
+                cantidad = 0
+                while bloque := origen.read(paquetes.BLOQUE):
+                    cantidad += len(bloque)
+                    if cantidad > tamano:
+                        raise ValueError("Archivo firmado modificado")
+                    suma.update(bloque)
+            if cantidad != tamano or suma.hexdigest() != manifiesto["files"][ruta]:
+                raise ValueError("Archivo firmado modificado")
     return version
 
 
@@ -265,6 +295,10 @@ def guardar_config(nombre, valores):
     return nueva
 
 
+def estado_publicador(nombre):
+    return firmas.estado_firma(_exigir_registro(nombre)["manifest"])
+
+
 def resumen(registro):
     """Lo que ven la ventana y los agentes de un plugin nativo instalado."""
     manifiesto = registro["manifest"]
@@ -277,6 +311,7 @@ def resumen(registro):
     return {"id": manifiesto["id"], "kind": "native", "version": manifiesto["version"], "sha256": registro["sha256"],
             "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
             "available": disponible(), "unavailable_reason": None if disponible() else NO_DISPONIBLE,
+            "publisher": firmas.estado_firma(manifiesto),
             "tasks": tareas,
             **({"self_tests": manifiesto["self_tests"]} if "self_tests" in manifiesto else {}),
             "licenses": [{"component": li["component"], "spdx": li["spdx"]} for li in manifiesto.get("licenses", [])]}
