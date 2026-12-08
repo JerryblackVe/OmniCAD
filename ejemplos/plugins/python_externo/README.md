@@ -32,3 +32,34 @@ documento. La autoprueba usa el mismo intérprete e importa propio.py.
 
 En Linux requiere P-271 disponible; no hay reserva directa. Windows todavía
 avisa que no hay aislamiento de red ni archivos (P-290), pero sí Job Object.
+
+## Ejemplo científico (P-278, formato 9)
+
+Prepará offline una carpeta DEPS que contenga NumPy compatible con el
+intérprete incluido (por ejemplo numpy/, numpy.libs/ y sus metadatos en
+Linux). Incluí los avisos de licencia completos de NumPy y de las bibliotecas
+que redistribuís. No usar el site-packages de OmniCAD en producción. Si tu
+distribución requiere rutas de DLL/SO adicionales, declará cada directorio
+relativo a DEPS mediante --biblioteca; en Linux una wheel puede usar numpy.libs.
+En Windows el nombre depende de cómo fue preparada la distribución.
+
+    python empaquetar.py RUNTIME LICENSE.txt ciencia_externa.omplugin --platform linux-x64 --version 3.13.5 --dependencias DEPS --licencia-numpy NUMPY_LICENSE.txt --biblioteca numpy.libs
+
+El empaquetador de ejemplo no descarga ni instala nada. Al usar ZIP_STORED
+el contenido debe quedar por debajo de 8 GiB incluyendo encabezados;
+el lector de formato 9 acepta hasta 16 GiB extraídos con compresión acotada.
+
+    omnicad call check_plugin_package path=ciencia_externa.omplugin --json
+    omnicad call install_native_plugin path=ciencia_externa.omplugin --json
+
+Autorizar manualmente en Archivo › Plugins, y luego:
+
+    omnicad plugin-dependencies ciencia_externa --json
+    omnicad call diagnose_native_plugin plugin=ciencia_externa --json
+    omnicad plugin-task ciencia_externa suma --read resultado --json
+
+Resultado esperado: suma 14 y versión de NumPy. La autoprueba importa NumPy,
+ejecuta el cálculo bajo los mismos controles y limita hilos de BLAS para no
+agotar los 256 MiB de P-276. El autor debe verificar dependencias transitivas
+y el ABI del runtime en cada plataforma. Si se redistribuyen más componentes,
+agregar sus licencias al manifiesto.

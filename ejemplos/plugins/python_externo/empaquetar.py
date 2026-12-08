@@ -17,7 +17,19 @@ def huella(ruta):
     return suma.hexdigest()
 
 
-def empaquetar(runtime, licencia, destino, plataforma, version):
+def _incorporar(archivos, carpeta, prefijo):
+    for ruta in carpeta.rglob("*"):
+        if ruta.is_symlink():
+            raise ValueError(f"El runtime contiene un enlace: {ruta.relative_to(carpeta)}")
+        if ruta.is_dir():
+            continue
+        if not ruta.is_file():
+            raise ValueError("Runtime con archivo no regular")
+        archivos[prefijo + "/" + ruta.relative_to(carpeta).as_posix()] = ruta
+
+
+def empaquetar(runtime, licencia, destino, plataforma, version, *,
+               dependencias=None, licencia_numpy=None, bibliotecas=()):
     if plataforma not in ("win-amd64", "linux-x64") or not re.fullmatch(r"3\.\d+\.\d+", version):
         raise ValueError("Plataforma o versión inválida")
     runtime, licencia, destino = Path(runtime), Path(licencia), Path(destino).absolute()
@@ -28,15 +40,29 @@ def empaquetar(runtime, licencia, destino, plataforma, version):
         raise ValueError("La salida .omplugin debe estar fuera del runtime")
     archivos = {"engines/app/calculo.py": BASE / "calculo.py", "engines/app/propio.py": BASE / "propio.py",
                 "licenses/python.txt": licencia}
-    for ruta in runtime.rglob("*"):
-        if ruta.is_symlink():
-            raise ValueError(f"El runtime contiene un enlace: {ruta.relative_to(runtime)}")
-        if ruta.is_dir():
-            continue
-        if not ruta.is_file():
-            raise ValueError("Runtime con archivo no regular")
-        archivos["engines/python/" + ruta.relative_to(runtime).as_posix()] = ruta
-    if len(archivos) >= 8192 or sum(p.stat().st_size for p in archivos.values()) > 2 * 1024**3:
+    _incorporar(archivos, runtime, "engines/python")
+    cientifico = dependencias is not None
+    rutas = []
+    if cientifico:
+        dependencias = Path(dependencias)
+        if dependencias.is_symlink() or not dependencias.is_dir() or licencia_numpy is None:
+            raise ValueError("Elegí las dependencias preparadas y la licencia de NumPy")
+        dependencias = dependencias.resolve()
+        licencia_numpy = Path(licencia_numpy)
+        if not licencia_numpy.is_file() or licencia_numpy.is_symlink() or destino.resolve().is_relative_to(dependencias):
+            raise ValueError("Licencia o destino inválido")
+        for nombre in bibliotecas:
+            if (not all(re.fullmatch(r"[A-Za-z0-9_. -]+", parte) and parte not in (".", "..")
+                        for parte in nombre.split("/")) or not (dependencias / nombre).is_dir()):
+                raise ValueError("Ruta de biblioteca inválida")
+            rutas.append("engines/site/" + nombre)
+        _incorporar(archivos, dependencias, "engines/site")
+        archivos["engines/app/calculo_ciencia.py"] = BASE / "calculo_ciencia.py"
+        archivos["licenses/numpy.txt"] = licencia_numpy
+    elif licencia_numpy is not None or bibliotecas:
+        raise ValueError("Las bibliotecas requieren --dependencias")
+    if (len(archivos) >= (32768 if cientifico else 8192)
+            or sum(p.stat().st_size for p in archivos.values()) > (8 if cientifico else 2) * 1024**3):
         raise ValueError("Runtime supera los topes del ejemplo")
     exe = "engines/python/" + ("python.exe" if plataforma == "win-amd64" else "bin/python3")
     if exe not in archivos:
@@ -58,6 +84,16 @@ def empaquetar(runtime, licencia, destino, plataforma, version):
                                 "outputs": {"report": {"format": "json", "label": "Informe"}},
                                 "command": ["autoprueba", "{report}"],
                                 "limits": {"seconds": 10, "memory_mb": 256, "disk_mb": 16}}}}
+    if cientifico:
+        datos.update(format=9, id="ciencia_externa")
+        datos["python_engines"]["calculo"]["script"] = "engines/app/calculo_ciencia.py"
+        datos["licenses"].append({"component": "NumPy", "spdx": "BSD-3-Clause", "notice": "licenses/numpy.txt"})
+        datos["dependencies"] = {"calculo": {"libraries": rutas, "python_paths": ["engines/site"],
+                                             "components": ["NumPy"]}}
+        datos["tasks"]["suma"] = {"engine": "calculo", "title": "Suma de cuadrados", "inputs": {},
+                                 "outputs": {"resultado": {"format": "json", "label": "Resultado"}},
+                                 "command": ["calcular", "{resultado}"]}
+        del datos["tasks"]["cuadrado"]
     # 'x': no sobrescribir el paquete de otra persona; los nombres ZIP son relativos.
     with ZipFile(destino, "x", ZIP_STORED) as z:
         z.writestr("manifest.json", json.dumps(datos, ensure_ascii=False))
@@ -73,5 +109,9 @@ if __name__ == "__main__":
     p.add_argument("destino", type=Path)
     p.add_argument("--platform", choices=("win-amd64", "linux-x64"), required=True)
     p.add_argument("--version", required=True)
+    p.add_argument("--dependencias", type=Path, help="carpeta preparada con NumPy y sus bibliotecas")
+    p.add_argument("--licencia-numpy", type=Path, help="licencia y avisos completos de NumPy y sus bibliotecas")
+    p.add_argument("--biblioteca", action="append", default=[], help="directorio relativo dentro de dependencias")
     ns = p.parse_args()
-    print(empaquetar(ns.runtime, ns.licencia, ns.destino, ns.platform, ns.version))
+    print(empaquetar(ns.runtime, ns.licencia, ns.destino, ns.platform, ns.version,
+                     dependencias=ns.dependencias, licencia_numpy=ns.licencia_numpy, bibliotecas=ns.biblioteca))

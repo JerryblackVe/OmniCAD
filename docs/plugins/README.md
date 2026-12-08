@@ -696,3 +696,56 @@ autorizado es la comprobación dinámica.
 
 [Ejemplo offline](../../ejemplos/plugins/python_externo/README.md): empaquetar
 un CPython preparado, calcular 7² = 49, y leer el JSON con plugin-task.
+
+### Dependencias científicas incorporadas (formato 9, P-278)
+
+Un motor nativo o Python puede declarar sus bibliotecas y módulos propios.
+En formato 9 se admite el campo dependencies; ejemplo de fragmento:
+
+```json
+{
+  "format": 9,
+  "dependencies": {
+    "calculo": {
+      "libraries": ["engines/site/numpy.libs"],
+      "python_paths": ["engines/site"],
+      "components": ["NumPy"]
+    }
+  }
+}
+```
+
+El motor y todos los archivos deben estar inventariados con SHA-256. Se
+requiere permiso motores, una autoprueba por motor con dependencias, y licencias
+para cada componente. Un formato 9 puede no incluir Python; python_paths
+requiere un motor Python del contrato P-277. Las rutas son relativas al paquete,
+bajo engines/ o libraries/, hasta 16 por lista, sin enlaces, rutas externas,
+separadores de entorno ni expansión de variables. No se interpreta .pth
+ni se ejecuta pip. La inspección comprueba encabezados x64 de DLL/SO declaradas
+en esas carpetas, no su compatibilidad completa.
+
+Linux: LD_LIBRARY_PATH del motor contiene solo directorios declarados bajo
+/paquete, después de aplicar P-271. Nunca se pasa al lanzador de confianza.
+Windows: PATH del hijo incluye el directorio del ejecutable y las bibliotecas;
+Python registra las carpetas con add_dll_directory antes de importar módulos.
+Las DLL requeridas para iniciar el intérprete deben estar junto a python.exe;
+evitar DLL de igual nombre en varias carpetas. No se modifica el entorno de
+OmniCAD ni se promete aislamiento de archivos/red de Windows (P-290).
+La ruta de bibliotecas es una ayuda de resolución, no un nuevo límite de acceso.
+
+Formato 9: ZIP hasta 8 GiB, contenido hasta 16 GiB, 32768 miembros,
+manifiesto hasta 8 MiB y directorio central hasta 32 MiB. ZIP64 de un solo
+disco con directorio acotado y sin comentario global. Se conservan los límites
+previos en formatos anteriores y la relación de expansión 100. Se verifica
+espacio libre para copia y extracción, sin aumentar los límites por tarea.
+La instalación y la verificación de SHA-256 trabajan por bloques.
+El diagnóstico autorizado es la prueba dinámica de compatibilidad real.
+
+MCP get_plugin_dependencies(plugin) y CLI omnicad plugin-dependencies ID --json
+muestran declaración por motor, sin ejecutar. También check_plugin_package,
+list_plugins, list_plugin_tasks y diagnose_native_plugin exponen metadatos.
+En Autorizar/Correr tarea se ven los componentes, las rutas en tooltips y
+licencias en Más opciones. El comando plugin-task no necesita flags nuevos.
+
+[Ejemplo NumPy offline](../../ejemplos/plugins/python_externo/README.md):
+calcular la suma de cuadrados de [1,2,3] y leer 14 como JSON.
