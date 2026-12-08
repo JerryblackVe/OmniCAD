@@ -304,3 +304,264 @@ científico para recibir sus casos y devolver sus números.
 - Los parámetros se escriben como datos, nunca como código.
 - La vista previa no interpreta HTML ni fórmulas (un CSV con `=CMD(...)` se muestra como texto).
 - `read_plugin_task_output` lee solo de la carpeta del trabajo.
+
+## 7. Encargo completo · P-275 · Formatos 3MF, BREP, G-code, VTK y VTU
+
+**Rama:** `trabajo/chatgpt-P-275` desde el `main` con P-274 integrado (el SHA lo da el mensaje de Claude).
+
+**Objetivo.** Que una tarea intercambie los formatos que usan la impresión 3D, OpenCascade y el cálculo científico.
+- **3MF** se aplica como **malla**.
+- **BREP** se aplica como **cuerpo** exacto.
+- **G-code, VTK y VTU** quedan como **datos**, con su resumen y su vista previa. Verlos en el visor es P-283.
+
+**Qué hace OpenCascade con cada formato (comprobado el 8/12 en `cadquery-ocp`):**
+- BREP es el formato nativo de OCC: `BRepTools.Read_s` y `Write_s`, ya envueltos en `nucleo/intercambio.py`.
+- OCP no trae lector de 3MF, G-code, VTK ni VTU: sus únicos módulos de malla son `RWMesh` y `RWGltf`.
+  `IVtk*` es solo para mostrar con VTK, no para leer archivos.
+- 3MF ya lo lee y lo escribe `nucleo/malla.py`, con `zipfile` y `xml.etree` de la biblioteca estándar.
+- El paquete `vtk` 9.6.2 está en el venv solo porque lo arrastra `cadquery-ocp`. El instalador lo excluye
+  (`instalador/omnicad.spec:38`, `EXCLUIR`), así que **OmniCAD no puede importar `vtk`**.
+
+**Dependencias nuevas: ninguna.**
+- 3MF reusa el lector y el escritor que ya existen.
+- BREP usa OCC.
+- G-code se lee como texto.
+- VTK y VTU se leen con `struct`, `base64`, `zlib`, `xml.etree` y `numpy`, que ya están.
+- Los tests pueden usar `vtk` solo para comparar resultados, con `pytest.importorskip("vtk")`, nunca el código de la
+  app.
+- `lib3mf`, `trimesh` y `meshio` no están instalados y no se agregan.
+
+**Base que ya existe (P-273 y P-274), no se duplica:**
+- `sdk_paquetes_nativos.REGISTRO_FORMATOS`, con las filas `step`, `stl`, `json` y `csv`. P-275 agrega cinco filas.
+- `sdk_datos_nativos.Datos`, con `formato`, `contenido`, `resumen`, `leer` y `exportar`; también `leer_datos` y
+  `copiar_datos`. Las salidas de datos nuevas son `Datos`, así `leer_resultado` no les aplica el control de caja.
+- `sdk_tareas_nativas`: `leer_resultado`, `aplicar` (`ml.Malla` → `OpInsertarMalla`, forma OCC → `OpOperacionBase`) y
+  `exportar_resultado`.
+- `io_archivos/exportar.py`: `exportar_malla(..., formato="3mf")` y `exportar_brep(cuerpos, ruta)` para escribir las
+  entradas. No se escribe un escritor nuevo.
+- `nucleo/malla.leer_3mf` (unidades del archivo, transformadas, un grupo por objeto, tope `TOPE_MIEMBRO_3MF`).
+- `nucleo/intercambio.leer_brep` y `escribir_brep`.
+- `herramientas_plugins.get_plugin_task_result` y `read_plugin_task_output`, más `cli/cmd_plugin.py` con `--input`,
+  `--export` y `--read`.
+
+**Contrato:**
+- **Manifiesto `format: 4`.** Lo exige la regla de la sección 4: un formato nuevo va con `format: <n+1>`.
+  - `format: 3` acepta solo `step`, `stl`, `json` y `csv`.
+  - `format: 4` acepta todo el registro.
+  - Los formatos 1, 2 y 3 siguen igual.
+  - Un `format: 3` con un puerto `3mf` se rechaza con «Formato de puerto desconocido».
+  - Hoy la línea 161 de `sdk_paquetes_nativos.py` habilita todo el registro desde el 3. Eso se reemplaza por una tupla
+    `FORMATOS_V3`, junto a `FORMATOS_ANTERIORES`.
+- **Filas nuevas de `REGISTRO_FORMATOS`:**
+
+  | Clave | `extension` | `permiso` | `tope_bytes` | `escribir` (entrada) | `leer` (salida) | `aplicable` |
+  |---|---|---|---|---|---|---|
+  | `3mf` | `3mf` | `mallas` | 256 MiB | `exportar_malla(cuerpos, ruta, formato="3mf")` | `ml.leer_3mf` + tope de triángulos + caja | `True` |
+  | `brep` | `brep` | `solidos` | 256 MiB | `exportar_brep(cuerpos, ruta)` | `intercambio.leer_brep` + `geo.caras` + `geo.es_valida` + caja | `True` |
+  | `gcode` | `gcode` | `datos` | 256 MiB | `copiar_datos(..., "gcode")` | `Datos` con `resumen_gcode` | `False` |
+  | `vtk` | `vtk` | `datos` | 256 MiB | `copiar_datos(..., "vtk")` | `Datos` con `leer_vtk` | `False` |
+  | `vtu` | `vtu` | `datos` | 256 MiB | `copiar_datos(..., "vtu")` | `Datos` con `leer_vtu` | `False` |
+
+  - Los topes viven como constantes en `sdk_datos_nativos.py`, igual que `TOPE_JSON` y `TOPE_CSV`.
+  - El registro las nombra; no se repiten números.
+- **Permisos.** No hay permisos nuevos.
+  - 3MF usa `mallas` y BREP usa `solidos`.
+  - G-code, VTK y VTU usan `datos`.
+  - La etiqueta de `ui/dialogo_plugins.py:21` pasa a «Leer y escribir datos (JSON, CSV, G-code, VTK y VTU)».
+- **Fuentes de una entrada:**
+  - `3mf` y `brep`: cuerpos del documento, como `step` y `stl`, sin `source`. Un archivo de la persona entra por
+    Insertar, no por la tarea.
+  - `gcode`, `vtk` y `vtu`: `"source": "file"` obligatorio.
+  - En `sdk_puertos_nativos.validar_puertos`, `es_dato` deja de comparar contra `("json", "csv")` y pasa a ser
+    `formato_manifiesto >= 3 and not REGISTRO_FORMATOS[formato]["aplicable"]`.
+  - `"parameters"` sigue siendo solo de `json`.
+- **Partes del código que hoy solo conocen los formatos viejos, y qué hacen con P-275:**
+  - `sdk_datos_nativos.leer_datos`: tiene el dict de topes `{"json", "csv"}`, que suma `gcode`, `vtk` y `vtu`. Cada
+    formato valida y resume con su función.
+  - `Datos.leer`: suma `gcode` (renglones paginados) y `vtk`/`vtu` (filas paginadas).
+  - `Datos.rejilla()`: método nuevo. Devuelve la `Rejilla` de un `vtk`/`vtu` y es lo que usará P-283.
+  - `sdk_tareas_nativas.exportar_resultado`:
+    - malla → `.stl` o `.3mf` (`ml.escribir_3mf`);
+    - forma → `.step`/`.stp` o `.brep` (`intercambio.escribir_brep`);
+    - `Datos` → su extensión.
+  - `sdk_tareas_nativas`: suma `_leer_3mf` y `_leer_brep` al lado de `_leer_stl` y `_leer_step`, con los mismos
+    controles. Lo que pasa de `TOPE_TRIANGULOS` o queda a más de 1 km se rechaza.
+  - `herramientas_plugins.read_plugin_task_output`: el control «no es JSON ni CSV» pasa a aceptar todo `Datos`. Los
+    docstrings de `get_plugin_task_result` (`export_path`) y `read_plugin_task_output` nombran los formatos nuevos.
+  - `cli/cmd_plugin.py`: cambian los textos de ayuda de `--export` y `--read`.
+- **Módulo nuevo `clon/omnicad/sdk_formatos_ciencia.py`**, sin Qt y sin OCC:
+  - `resumen_gcode(contenido) -> dict`;
+  - `leer_vtk(contenido) -> Rejilla`;
+  - `leer_vtu(contenido) -> Rejilla`;
+  - `@dataclass Rejilla`, con estos campos:
+    - `puntos`: `(N, 3) float64`;
+    - `conectividad`: `int64`;
+    - `desplazamientos`: `int64`, de largo `celdas + 1`, empezando en 0;
+    - `tipos`: `uint8`, con los códigos de celda de VTK;
+    - `campos`: `{nombre: Campo(asociacion="point"|"cell", valores=(n, k) float64)}`.
+  - Más `Rejilla.resumen()`.
+- **G-code (texto):**
+  - UTF-8, con o sin BOM; renglones de 64 KiB como mucho; 20 000 000 renglones como mucho.
+  - Comentarios `;…` y `(…)`.
+  - Se interpretan `G0`, `G1` y `G2`/`G3` (los arcos cuentan; su caja usa los extremos), `G20`/`G21` (pulgadas o mm;
+    todo se informa en mm), `G90`/`G91`, `M82`/`M83` y `G92` (reinicio de E y de ejes).
+  - Lo demás se ignora sin error: un G-code no se ejecuta, se describe.
+  - Resumen: `{"bytes", "lines", "moves", "arcs", "extrude_mm", "layers", "bbox", "units"}`, donde:
+    - `extrude_mm` suma solo lo que avanza el E;
+    - `layers` es la cantidad de Z distintas con extrusión;
+    - `bbox` es la caja de los movimientos que extruyen (`null` si no hay);
+    - `units` es la unidad declarada en el archivo.
+- **VTK legacy (`.vtk`):**
+  - Versiones 2.0 a 5.1.
+  - `ASCII` o `BINARY`; el binario es big-endian, según la página oficial de VTK.
+  - `DATASET UNSTRUCTURED_GRID` o `POLYDATA`:
+    - POLYDATA convierte `VERTICES`, `LINES`, `POLYGONS` y `TRIANGLE_STRIPS` en celdas con los tipos 1, 4, 7 y 6;
+    - `CELLS` + `CELL_TYPES` en el diseño viejo (`n size` con el conteo adelante);
+    - en el 5.1, `CELLS n_offsets n_conn` + `OFFSETS <tipo>` + `CONNECTIVITY <tipo>`. Así lo escribe VTK 9.6, comprobado
+      el 8/12.
+  - `POINT_DATA` y `CELL_DATA` con `SCALARS` (con `LOOKUP_TABLE`, que se ignora), `VECTORS`, `NORMALS` y `FIELD`.
+  - Se saltean los bloques `METADATA`, que VTK 9 escribe.
+  - Tipos de dato: `bit`, `unsigned_char`, `char`, `unsigned_short`, `short`, `unsigned_int`, `int`, `unsigned_long`,
+    `long`, `float`, `double` y `vtktypeint64`/`vtktypeint32`.
+  - Cualquier otro `DATASET` (`STRUCTURED_POINTS`, `STRUCTURED_GRID`, `RECTILINEAR_GRID`, `FIELD` suelto) se rechaza
+    con «No disponible: VTK <tipo>; usá UNSTRUCTURED_GRID o POLYDATA».
+- **VTU (XML, `.vtu`):**
+  - Solo `VTKFile type="UnstructuredGrid"`. Otro `type` (`PolyData`, `ImageData`, `P…` paralelos) se rechaza con
+    «No disponible».
+  - Atributos `byte_order` (`LittleEndian`/`BigEndian`), `header_type` (`UInt32` o `UInt64`; si falta, `UInt32`) y
+    `compressor` (ausente o `vtkZLibDataCompressor`; otro se rechaza).
+  - `DataArray` con `format`:
+    - `ascii`;
+    - `binary`: base64 en línea;
+    - `appended`: con `offset`, sobre `AppendedData encoding="base64"` o `"raw"`, cuyo primer carácter `_` no es dato.
+  - Tipos `Int8` a `UInt64`, `Float32` y `Float64`.
+  - `Points`, más `Cells` con `connectivity`, `offsets` y `types`, más `PointData` y `CellData`.
+  - Varias `Piece` se concatenan, desplazando los índices.
+  - ⚠ La página oficial no describe el encabezado de los bloques binarios. Se toma el que escribe VTK 9.6:
+    - sin compresión, un entero con la cantidad de bytes;
+    - con zlib, `[bloques, tamaño de bloque, tamaño del último, tamaños comprimidos…]`, en el `header_type`;
+    - en `binary` en línea comprimido, el encabezado y los datos van en dos base64 seguidos.
+  - Se fija con los tests contra archivos escritos por `vtk`.
+  - `AppendedData` en `raw` no es XML válido. Se separa por bytes antes de parsear: se parsea el XML hasta
+    `<AppendedData` y los datos se toman de los bytes que siguen al `_`.
+- **Topes de VTK y VTU** (constantes en `sdk_formatos_ciencia.py`):
+  - 20 000 000 puntos y 20 000 000 celdas;
+  - 64 campos por asociación y 9 componentes por campo;
+  - 1 GiB descomprimido en total en un VTU, controlado bloque por bloque con `zlib.decompressobj(...).decompress(dato,
+    resto)` **antes** de reservar memoria;
+  - índices de conectividad dentro de `[0, N)`, desplazamientos crecientes y números finitos.
+- **XML hostil.** Antes de parsear un VTU, y antes de parsear un 3MF devuelto por un motor o insertado por la persona,
+  se rechaza todo `<!DOCTYPE` o `<!ENTITY`, solo con la biblioteca estándar, sin `defusedxml`.
+  - Va en `nucleo/malla.leer_3mf` mismo, así también protege Insertar malla.
+  - En el mismo lugar, un índice de triángulo fuera de rango o un número no válido dan `geo.ErrorGeometria`, no
+    `IndexError` ni `ValueError` sueltos.
+- **Resultado.** `get_plugin_task_result` › `outputs.<puerto>.summary`:
+  - `3mf`: como `stl`, `{"kind": "mesh", "bbox", "bytes", "triangles"}`, más `"objects"`;
+  - `brep`: como `step`;
+  - `gcode`: el resumen de arriba;
+  - `vtk`/`vtu`: `{"bytes", "points", "cells", "cell_types": {"<código>": n}, "bbox", "point_fields": [...],
+    "cell_fields": [...]}`, donde cada campo es `{"name", "components", "min", "max"}`.
+- **`read_plugin_task_output(job, output, offset=0, limit=100, field=None)`:**
+  - `gcode`: `{"lines": [...], "total"}`, paginado.
+  - `vtk`/`vtu` sin `field`: filas `[x, y, z]` de los puntos.
+  - `vtk`/`vtu` con `field`: las filas de ese campo, más `"association"`.
+  - `limit` va de 1 a 1000, como en CSV.
+  - Un `field` que no existe da `INVALID_ARGUMENTS`, con la lista de nombres en la pista.
+- **Aplicar:**
+  - `3mf` → `OpInsertarMalla`: un cuerpo de malla; los objetos del 3MF quedan como grupos de caras, igual que Insertar
+    malla.
+  - `brep` → `OpOperacionBase` (sólido o superficie).
+  - Los dos en UN paso de deshacer y con el permiso `aplicar_resultados`, como hoy.
+  - `gcode`, `vtk` y `vtu` no se aplican: Aplicar queda en gris con «No disponible: se ve en P-283; por ahora,
+    Exportar».
+- **API y CLI:**
+  - `inputs` acepta `{"file": "<ruta>"}` para `gcode`, `vtk` y `vtu`, y cuerpos para `3mf` y `brep`.
+  - CLI:
+    - `--input campo=@malla.vtu`;
+    - `--export trayectoria=t.gcode`;
+    - `--read campo --field altura --offset 0 --limit 100`, donde `--field` es nuevo.
+- **Interfaz** (`ui/dialogo_tarea_nativa.py`):
+  - salida `3mf`/`brep`: la misma fila que `stl`/`step`, con Aplicar y Exportar;
+  - salida `gcode`: el resumen en 1 renglón (capas, mm de filamento, caja), más una vista previa de 200 renglones como
+    mucho, sin cortar renglones, en «Más opciones», y Exportar;
+  - salida `vtk`/`vtu`: el resumen en 1 renglón (puntos, celdas, campos), más una tabla de campos (nombre, de puntos o
+    de celdas, componentes, mínimo, máximo) en «Más opciones», y Exportar;
+  - entrada `gcode`/`vtk`/`vtu`: el mismo campo de archivo con «Elegir…» de P-274.
+- **Ejemplo Rust** (`ejemplos/plugins/motor_nativo`, sigue **sin crates**, solo `std`):
+  - Tarea `campo_altura`: entrada `pieza` (stl, cuerpos). Lee el STL binario y no une vértices. Tiene dos salidas:
+    - `campo` (vtk legacy ASCII, `POLYDATA`), con el campo de puntos `altura` (= z) y el campo de celdas `area`;
+    - `campo_xml` (vtu, `format="ascii"`), con los mismos datos.
+  - Tarea `espiral`: argumentos `radio`, `altura` y `capa`, y salida `trayectoria` (gcode). Hace un vaso por capas:
+    `G21`, `G90`, `M83`, una vuelta circular de 72 segmentos `G1` por capa a Z constante (así cada capa es una sola
+    Z) y extrusión fija por mm.
+  - 3MF y BREP **no** van en Rust: un 3MF necesita escribir un ZIP y un BREP, la topología de OCC; los dos piden una
+    biblioteca. Se prueban con el motor de prueba de los tests (el patrón de `test_sdk_tareas_nativas.py`), en Python
+    con `zipfile` y OCC.
+
+**Criterios de aceptación (medibles):**
+1. Los paquetes `format: 1`, `2` y `3` que ya existen corren igual, y todos los `test_sdk_*.py` siguen pasando. Un
+   `format: 3` con un puerto `3mf` se rechaza, y el mismo paquete con `format: 4` se acepta.
+2. **3MF.** Una entrada `3mf` del cuerpo `c1` (caja de 10 × 20 × 30 mm) llega al motor con esa caja (tolerancia 1e-6).
+   - Un motor que devuelve un cubo de 10 mm en 3MF (12 triángulos, 2 objetos) se aplica en UN paso: 1 cuerpo de malla
+     de 12 triángulos y 2 grupos, caja `[0, 10]³` (1e-9) y volumen 1000 (1e-6).
+   - Ctrl+Z lo saca. Exportar `.3mf` y volver a leerlo da los mismos 12 triángulos.
+3. **BREP.** Una entrada `brep` de un cilindro de r = 5 y h = 10 vuelve del motor eco con un volumen de `250π`
+   (relativo 1e-9). Se aplica como sólido en UN paso. Exportar `.brep` y releerlo da el mismo volumen.
+4. **G-code.** `espiral` con `radio=20 altura=10 capa=0.2` da `layers = 50`, `units = "mm"`, `arcs = 0` y una `bbox` en
+   `[-20, 20]² × [0.2, 10]` (1e-6). `moves` y `extrude_mm` son exactos contra la fórmula de la tarea (1e-9).
+   - Un archivo fijo en `M82` con `G92 E0` y el mismo en `M83` dan el mismo `extrude_mm` (1e-9).
+   - CLI: `omnicad plugin-task motor_nativo espiral radio=20 altura=10 capa=0.2 --export trayectoria=t.gcode` devuelve
+     0, y `t.gcode` tiene ese resumen.
+5. **VTK y VTU.** `campo_altura` sobre el cubo de 10 mm da 36 puntos y 12 celdas en los dos formatos, `altura` en
+   [0, 10] y la suma de `area` = 600 (1e-9).
+   - Con `vtk` disponible, una rejilla de 2 tetraedros con un campo de puntos y uno de celdas escrita por VTK en estos
+     modos da los mismos puntos, celdas y campos (1e-12):
+     - legacy ASCII 5.1;
+     - legacy BINARY 4.2;
+     - VTU `ascii`;
+     - VTU `binary` sin compresión;
+     - VTU `binary` zlib;
+     - VTU `appended` base64;
+     - VTU `appended` raw.
+   - `read_plugin_task_output` con `field="altura"`, `offset=30` y `limit=100` devuelve 6 filas.
+6. **Rechazos.** Cada uno con su test y su mensaje de 1 renglón, sin `Traceback`:
+   - VTU con `<!DOCTYPE` o `<!ENTITY`;
+   - 3MF con `<!ENTITY`;
+   - VTU zlib que pasa de 1 GiB descomprimido, cortado antes de reservar memoria;
+   - VTU que declara más puntos que el tope;
+   - índice de celda fuera de rango;
+   - 3MF con índice de triángulo fuera de rango;
+   - 3MF por encima de `TOPE_TRIANGULOS`;
+   - BREP a más de 1 km;
+   - G-code con un renglón de más de 64 KiB;
+   - G-code que no es UTF-8, con el número de renglón;
+   - VTK `STRUCTURED_POINTS`;
+   - VTU `type="PolyData"`;
+   - `source` que falta en un puerto `gcode`.
+7. Los tests pasan en Windows y en Linux (WSL con usuario común). `herramientas.md` y `cli.md` están regenerados. La
+   guía `docs/plugins/README.md` tiene la sección «Formatos 3MF, BREP, G-code, VTK y VTU», con la tabla de qué se aplica
+   y qué queda como dato. `CHANGELOG.md` lleva su línea.
+
+**Casos límite con test:**
+- G-code vacío: 0 renglones, válido, con `bbox: null`.
+- G-code solo con `G0` (viajes sin extruir): `layers = 0`.
+- G-code en `G20`: la `bbox` sale en mm (× 25,4).
+- VTK y VTU con 0 celdas y puntos sueltos: válidos.
+- VTU con varias `Piece`: índices desplazados bien.
+- VTU `BigEndian`.
+- VTU con `header_type="UInt64"`.
+- Campo de 9 componentes (tensor).
+- 3MF con unidad `inch`.
+- 3MF con componentes anidados: las transformadas se aplican.
+- BREP de una superficie abierta: se aplica como superficie.
+- Un archivo de entrada que se borra entre elegirlo y correr: mensaje claro, sin lanzar.
+
+**Seguridad:**
+- Un G-code nunca se manda a una máquina ni a un puerto: OmniCAD solo lo describe, lo muestra como texto y lo exporta.
+- Todo XML (VTU y 3MF) se rechaza con DTD o entidades antes de parsear.
+- Los tamaños declarados en encabezados binarios se controlan contra el tope y contra los bytes que de verdad hay antes
+  de reservar memoria.
+- Los topes de bytes, puntos, celdas, triángulos y descompresión se controlan siempre, aunque el archivo venga del motor
+  autorizado.
+- `read_plugin_task_output` y la vista previa leen solo de la carpeta del trabajo y no interpretan nada: el texto se
+  muestra como texto.
