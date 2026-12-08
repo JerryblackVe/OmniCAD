@@ -3,7 +3,6 @@ import json
 import logging
 import secrets
 import threading
-from pathlib import Path
 
 from . import sdk_barrido_nativo as barrido
 from . import sdk_cola_nativa as cola

@@ -163,15 +163,18 @@ class DialogoTareaNativa(QDialog):
         self.historial.addItem("Sin trabajos guardados", None)
         self.ver_guardado = QPushButton("Ver", toolTip="Recuperar el resultado guardado")
         self.repetir_guardado = QPushButton("Volver a correr", toolTip="Usar las entradas originales guardadas")
-        for boton in (self.ver_guardado, self.repetir_guardado):
+        self.optimizar_guardado = QPushButton("Optimizar…", toolTip="Buscar los mejores argumentos con estas entradas")
+        for boton in (self.ver_guardado, self.repetir_guardado, self.optimizar_guardado):
             boton.setAutoDefault(False)
             boton.setEnabled(False)
         fila_historial.addWidget(self.historial, 1)
         fila_historial.addWidget(self.ver_guardado)
         fila_historial.addWidget(self.repetir_guardado)
+        fila_historial.addWidget(self.optimizar_guardado)
         self.historial.currentIndexChanged.connect(self._estado_guardado)
         self.ver_guardado.clicked.connect(lambda: self._abrir_guardado(False))
         self.repetir_guardado.clicked.connect(lambda: self._abrir_guardado(True))
+        self.optimizar_guardado.clicked.connect(self._optimizar_guardado)
         interior.addWidget(self.mas)
         self.salidas = QWidget()
         self.filas_salidas = QGridLayout(self.salidas)
@@ -245,10 +248,25 @@ class DialogoTareaNativa(QDialog):
         t = self.historial.currentData()
         self.ver_guardado.setEnabled(bool(t and t["state"] == "listo"))
         self.repetir_guardado.setEnabled(bool(t and t["can_retry"]))
+        declaracion = self.tareas.get(t["task"]) if t else None
+        optimizable = bool(t and t["can_retry"] and declaracion and declaracion.get("args") and
+                           any(p["format"] == "json" for p in puertos.puertos(declaracion)[1].values()))
+        self.optimizar_guardado.setEnabled(optimizable)
+        self.optimizar_guardado.setToolTip("Buscar los mejores argumentos con estas entradas" if optimizable else
+                                           "No disponible: requiere argumentos y una salida JSON")
         self.repetir_guardado.setToolTip("Usar las entradas originales guardadas" if t and t["can_retry"]
                                         else "No disponible: elegí nuevas entradas")
         if t and t["state"] in ("interrumpido", "no_recuperable"):
             _decir(self.estado, t["message"], True)
+
+    def _optimizar_guardado(self):
+        fila = self.historial.currentData()
+        if not fila or not self.optimizar_guardado.isEnabled():
+            return
+        from .dialogo_optimizacion_nativa import DialogoOptimizacionNativa
+
+        DialogoOptimizacionNativa(fila["job"], self.tareas[fila["task"]], self).exec()
+        self._actualizar_historial()
 
     def _abrir_guardado(self, repetir):
         fila = self.historial.currentData()

@@ -461,6 +461,42 @@ reanuda automáticamente: el trabajo queda interrumpido y puede repetirse con
 sus copias guardadas. El orden es FIFO, no hay prioridades ni dependencias
 automáticas. El tope limita motores, no suma sus límites individuales de memoria/CPU.
 
+### Optimizar argumentos de tareas (P-282)
+
+Primero corré una tarea autorizada que reciba los datos y cuerpos que querés
+mantener fijos y devuelva un JSON con una medida numérica (por ejemplo, `error`).
+El trabajo base tiene que ser repetible. Después elegí combinaciones de sus
+argumentos. Por ejemplo, para un motor cuyo resultado es
+`{"error": (pasos-3)**2}`, estos cinco casos tienen el mínimo en pasos=3:
+
+```bash
+omnicad plugin-optimize abcdef012345 --grid '{"pasos":[1,2,3,4,5]}' --output informe --metric error --max-runs 5 --max-seconds 300 --use-cache
+omnicad plugin-optimization --json
+```
+
+En MCP, `start_plugin_optimization` recibe job, grid, output, metric, direction
+(min/max), max_runs, max_seconds y use_cache; devuelve un ID. Consultalo con
+`get_plugin_optimization`; `cancel_plugin_optimization` solicita corte. En la
+ventana, Más opciones › Trabajos guardados › Optimizar… abre el mismo flujo.
+El informe muestra los IDs de cada corrida y el mejor candidato, sin aplicar
+automáticamente. Consultá el resultado de una corrida con get_plugin_task_result
+o desde el historial. Tras reiniciar, podés consultar el informe por su ID.
+
+Máximo 50 corridas (20 por defecto), 3600 segundos (300 por defecto). El tiempo
+incluye la cola. Al cancelar o alcanzar el tiempo no se inicia otra corrida;
+las operaciones de copia, revisión y corte pueden demorar la confirmación.
+Se conservan los resultados ya hechos, incluidos los de una optimización
+interrumpida. No se reanuda automáticamente. El mejor valor se elige solo
+entre las combinaciones terminadas con medida válida, no entre todos los
+valores posibles. Los empates favorecen el primer resultado válido.
+
+La opción de caché está apagada por defecto. Activala solo si el motor es
+determinista y no tiene efectos externos. Se usa la caché de P-270 por SHA de
+entradas, argumentos efectivos, paquete, configuración y plataforma. Una
+corrida reutilizada tiene su propio ID y copias verificadas. La cola P-281
+se respeta también al consultar la caché. `plugin-task --use-cache` permite
+activar esa misma caché fuera de una optimización; Volver a correr no la usa.
+
 ### Entradas y salidas (formato 2)
 
 Cada tarea declara hasta ocho puertos de entrada y ocho de salida, con nombre único (1–32 caracteres, letras

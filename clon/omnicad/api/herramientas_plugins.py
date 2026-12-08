@@ -321,6 +321,10 @@ def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: s
     salidas = _tarea(tareas.resultados_listos, t)
     datos = {"job": job, "outputs": {n: {"format": s["format"], "label": s["label"], "summary": _resumen_salida(s)}
                                       for n, s in salidas.items()}}
+    if getattr(t, "mensaje", "") == "Resultado reutilizado de caché":
+        estado = t.datos()
+        if estado.get("cache_hit"):
+            datos.update(cache_hit=True, cache_source=estado["cache_source"])
     if len(salidas) == 1:
         resumen = next(iter(datos["outputs"].values()))["summary"]
         if "kind" in resumen:
