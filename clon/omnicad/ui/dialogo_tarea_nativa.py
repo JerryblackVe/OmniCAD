@@ -18,6 +18,15 @@ PAUSA_MS = 100           # cada cuánto se mira el trabajo
 VISIBLES = 5             # campos a la vista (UX); el resto en «Más opciones»
 
 
+class _Decimal(QDoubleSpinBox):
+    """Hasta 4 decimales, pero muestra solo los que hacen falta: «2», no «2,0000»."""
+
+    def textFromValue(self, valor):
+        texto = self.locale().toString(valor, "f", self.decimals()).replace(self.locale().groupSeparator(), "")
+        coma = self.locale().decimalPoint()
+        return texto.rstrip("0").rstrip(coma) if coma in texto else texto
+
+
 def _control(arg):
     tipo = arg["type"]
     if tipo == "bool":
@@ -28,7 +37,7 @@ def _control(arg):
         control.addItems(arg["options"])
         control.setCurrentText(arg["default"])
     else:
-        control = QSpinBox() if tipo == "int" else QDoubleSpinBox(decimals=4)
+        control = QSpinBox() if tipo == "int" else _Decimal(decimals=4)
         tope = 2 ** 31 - 1          # QSpinBox es de 32 bits
         control.setRange(max(arg.get("min", -tope), -tope), min(arg.get("max", tope), tope))
         control.setValue(arg["default"])

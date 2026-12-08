@@ -6,7 +6,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QCheckBox, QDoubleSpinBox, QLineEdit, QSpinBox
 
-from omnicad import sdk
+from omnicad import sdk, sdk_gestor_nativo
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import referencias as refs
 from omnicad.timeline.documento import Documento
@@ -66,9 +66,15 @@ def test_panel_muestra_texto_o_motivo():
 
 @pytest.fixture
 def app_plugins(monkeypatch, tmp_path):
+    from PySide6.QtCore import QSettings
+
+    from omnicad.ui import dialogo_plugins
     app = QApplication.instance() or QApplication([])
+    # Sin esto, «Instalar» guardaba la carpeta de pytest en los ajustes reales (novato P-268).
+    monkeypatch.setattr(dialogo_plugins, "QSettings", lambda *_: QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat))
     monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
+    monkeypatch.setattr(sdk_gestor_nativo, "carpeta_datos", lambda: tmp_path)     # ni los .omplugin de la PC
     monkeypatch.setattr(sdk, "entry_points", lambda **_: [SimpleNamespace(name="prueba", load=lambda: None),
                                                             SimpleNamespace(name="roto", load=lambda: None)])
     monkeypatch.setattr(sdk, "CARGADOS", {})

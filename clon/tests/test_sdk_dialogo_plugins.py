@@ -102,6 +102,7 @@ def test_selector_recuerda_carpeta_y_confirma_en_un_renglon(app_plugins, monkeyp
     if hay_descargas:
         descargas.mkdir()
     monkeypatch.setattr(QStandardPaths, "writableLocation", lambda _: str(descargas))
+    monkeypatch.setattr(dialogo_plugins.tempfile, "gettempdir", lambda: str(tmp_path / "temporal"))
     elegida = tmp_path / "Mis plugins"
     elegida.mkdir()
     ruta = rueda(elegida)
@@ -130,6 +131,49 @@ def test_selector_recuerda_carpeta_y_confirma_en_un_renglon(app_plugins, monkeyp
     QTest.mouseClick(dialogo.actualizar, Qt.LeftButton)
     dialogo.close()
     assert carpetas == [str(descargas if hay_descargas else Path.home()), str(elegida)]
+
+
+def test_selector_no_vuelve_a_una_carpeta_temporal(app_plugins, monkeypatch, tmp_path):
+    """Novato P-268: «Instalar plugin…» abría en una carpeta de pytest guardada como «la última»; ahora va a Descargas."""
+    descargas = tmp_path / "Descargas"
+    descargas.mkdir()
+    monkeypatch.setattr(QStandardPaths, "writableLocation", lambda _: str(descargas))
+    dialogo_plugins.QSettings().setValue("plugins/ultima_carpeta", str(tmp_path))     # tmp_path vive en el temporal
+    carpetas = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda _p, _t, carpeta, _f: carpetas.append(carpeta) or ("", ""))
+    dlg = DialogoPlugins()
+    QTest.mouseClick(dlg.instalar, Qt.LeftButton)
+    dlg.close()
+    assert carpetas == [str(descargas)]
+
+
+def test_correr_tarea_cierra_plugins_y_la_abre_la_ventana(app_plugins, monkeypatch, tmp_path):
+    """Novato P-268: la tarea se abría arriba de Plugins (modal) y tapaba el resultado; ahora Plugins se cierra antes."""
+    from PySide6.QtWidgets import QWidget
+
+    from omnicad.ui import dialogo_tarea_nativa
+    from omnicad.ui.ventana import VentanaPrincipal
+    monkeypatch.setattr(sdk_gestor_nativo, "disponible", lambda: True)
+    sdk_gestor_nativo.instalar(_paquete(tmp_path))
+    sdk_gestor_nativo.conceder("motor")
+    ventana = QWidget()
+    ventana.doc = object()
+    abiertas = []
+    monkeypatch.setattr(dialogo_tarea_nativa.DialogoTareaNativa, "__init__",
+                        lambda self, nombre, doc, padre: abiertas.append((nombre, doc, padre)))
+    monkeypatch.setattr(dialogo_tarea_nativa.DialogoTareaNativa, "exec", lambda self: 0)
+
+    def exec_plugins(dlg):
+        dlg.show()
+        dlg.lista.setCurrentItem(dlg._nativos["motor"])
+        assert dlg.correr.isEnabled(), dlg.correr.toolTip()
+        QTest.mouseClick(dlg.correr, Qt.LeftButton)
+        assert abiertas == [] and not dlg.isVisible()     # cerró Plugins y no abrió nada encima
+        return dlg.result()
+
+    monkeypatch.setattr(DialogoPlugins, "exec", exec_plugins)
+    VentanaPrincipal.gestionar_plugins(ventana)
+    assert abiertas == [("motor", ventana.doc, ventana)]
 
 
 def test_actualizar_y_eliminar_piden_confirmacion(app_plugins, monkeypatch):
