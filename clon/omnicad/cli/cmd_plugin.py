@@ -1,0 +1,84 @@
+# -*- coding: utf-8 -*-
+"""Subcomando `plugin-task`: corre una tarea de un plugin nativo de punta a punta y espera (P-268). Usa las mismas
+herramientas que el MCP y el Asistente (start_plugin_task, get_plugin_task, cancel_plugin_task,
+get_plugin_task_result); Ctrl+C cancela el trabajo y no deja procesos ni temporales."""
+import json
+import time
+
+from . import util
+
+PAUSA = 0.25   # segundos entre consultas del estado
+
+
+def _args(pares):
+    args = {}
+    for par in pares:
+        clave, igual, texto = par.partition("=")
+        if not igual or not clave:
+            raise util.UsoError(f"Los argumentos de la tarea van como clave=valor, no '{par}'.")
+        try:
+            args[clave] = json.loads(texto)
+        except ValueError:
+            args[clave] = texto
+    return args
+
+
+def correr_tarea(ns):
+    sesion, abierto, previos, falla = util.abrir_sesion(ns.doc)
+    if falla is not None:
+        util.mostrar("open_document", falla, ns.json)
+        return 1
+    llamar = util.api().llamar
+    r = llamar(sesion, "start_plugin_task", {"plugin": ns.plugin, "task": ns.tarea, "bodies": ns.bodies or None,
+                                             "args": _args(ns.pares)})
+    if not r["ok"]:
+        util.mostrar("start_plugin_task", r, ns.json, previos)
+        return 1
+    job, ultimo = r["result"]["job"], None
+    try:
+        while r["ok"] and r["result"]["state"] in ("corriendo", "revisando"):
+            avance = r["result"]["progress"]
+            linea = f"{r['result']['state']} {'' if avance is None else f'{round(100 * avance)} % '}{r['result']['message']}"
+            if linea != ultimo and not ns.json:
+                util.decir(linea, error=True)
+                ultimo = linea
+            time.sleep(PAUSA)
+            r = llamar(sesion, "get_plugin_task", {"job": job})
+    except KeyboardInterrupt:
+        r = llamar(sesion, "cancel_plugin_task", {"job": job})
+        util.mostrar("cancel_plugin_task", r, ns.json)
+        return 130
+    if not r["ok"] or r["result"]["state"] != "listo":
+        util.mostrar("get_plugin_task", r, ns.json, previos)
+        return 1
+    if not r["result"]["has_result"] and not ns.apply and ns.export is None:
+        util.mostrar("get_plugin_task", r, ns.json, previos)     # la tarea no devuelve geometría: terminó bien
+        return 0
+    r = llamar(sesion, "get_plugin_task_result", {"job": job, "apply": ns.apply, "export_path": ns.export,
+                                                  "name": ns.name})
+    guardado = None
+    if r["ok"] and ns.apply and not ns.no_save and util.puede_guardar(sesion, abierto):
+        falla, guardado = util.guardar(sesion)
+        r = falla or r
+    util.mostrar("plugin-task", r, ns.json, previos, guardado)
+    return util.codigo(r)
+
+
+def registrar(sub, comun):
+    p = sub.add_parser(
+        "plugin-task", parents=[comun], help="corre una tarea de un plugin nativo y espera el resultado",
+        description="Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos "
+                    "elegidos, muestra el avance y, al terminar, describe el resultado, lo exporta (--export) y/o lo "
+                    "aplica como un paso del timeline (--apply, guarda el --doc salvo --no-save). Ctrl+C cancela. "
+                    "`omnicad call list_plugin_tasks` lista las tareas y sus argumentos.",
+        epilog="Salida: 0 ok, 1 la tarea falló o pasó un tope, 2 error de uso, 130 cancelada con Ctrl+C.")
+    p.add_argument("plugin", help="ID del plugin nativo")
+    p.add_argument("tarea", help="ID de la tarea")
+    p.add_argument("pares", nargs="*", metavar="clave=valor", help="argumentos de la tarea")
+    p.add_argument("--doc", metavar="archivo.omnicad", help="proyecto con los cuerpos (tiene que existir)")
+    p.add_argument("--bodies", nargs="+", metavar="cuerpo", help="cuerpos que recibe el motor (id o nombre)")
+    p.add_argument("--apply", action="store_true", help="agregar el resultado al documento como un paso nuevo")
+    p.add_argument("--name", help="nombre del paso al aplicar (si falta, el título de la tarea)")
+    p.add_argument("--export", metavar="ruta", help="escribir el resultado a .step (sólido o superficie) o .stl (malla)")
+    p.add_argument("--no-save", action="store_true", help="no guardar el archivo aunque se aplique")
+    p.set_defaults(func=correr_tarea)

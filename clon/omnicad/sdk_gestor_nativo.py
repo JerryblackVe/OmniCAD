@@ -1,0 +1,298 @@
+"""P-268: gestor local de plugins nativos `.omplugin` (guía: docs/plugins/README.md). No ejecuta código del paquete.
+
+Carpeta `<datos>/plugins_nativos/`:
+- `<id>.omplugin`: copia del paquete (la publica `sdk_almacen_nativo.guardar`).
+- `<id>/<sha16>/`: contenido extraído y verificado una sola vez por versión.
+- `<id>/registro.json`: la versión vigente (SHA-256, manifiesto, tamaño y fecha de cada archivo). Es la fuente de verdad.
+- `<id>/config.json`: valores del usuario; sobreviven a las actualizaciones.
+- `concesiones.json`: autorizaciones locales {id: identidad}. Solo las escribe la ventana (Archivo › Plugins); ninguna
+  herramienta del catálogo llama a `conceder`, y `OMNICAD_PLUGINS` no las toca (eso es solo para `.whl`).
+"""
+import hashlib
+import json
+import logging
+import os
+import platform
+import shutil
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+from . import carpeta_datos, sdk
+from . import sdk_almacen_nativo as almacen
+from . import sdk_paquetes_nativos as paquetes
+
+_LOG = logging.getLogger(__name__)
+NO_DISPONIBLE = "No disponible: los motores nativos solo corren en Windows"
+_REGISTRO = "registro.json"
+_CONFIG = "config.json"
+_CONCESIONES = "concesiones.json"
+_TOPE_JSON = 8 * 1024**2
+
+
+def carpeta():
+    return carpeta_datos() / "plugins_nativos"
+
+
+def disponible():
+    """Los motores son EXE de Windows x64: en otro sistema se instalan, pero no corren."""
+    return sys.platform == "win32" and platform.machine().lower() in ("amd64", "x86_64")
+
+
+def _larga(ruta):
+    # Sin el prefijo \\?\ Windows corta en 260 caracteres, y la ruta interna del paquete ya admite 240.
+    ruta = os.path.abspath(ruta)
+    return Path("\\\\?\\" + ruta) if os.name == "nt" and not ruta.startswith("\\\\") else Path(ruta)
+
+
+def _raiz(nombre):
+    if not sdk._id_valido(nombre):
+        raise ValueError(f"ID de plugin inválido: {nombre!r}")
+    return _larga(carpeta() / nombre)
+
+
+def _leer(ruta, defecto):
+    """JSON propio del gestor; si falta o está dañado vale `defecto` (deniega por defecto)."""
+    try:
+        with open(ruta, encoding="utf-8") as archivo:
+            return json.loads(archivo.read(_TOPE_JSON + 1))
+    except FileNotFoundError:
+        return defecto
+    except (OSError, ValueError):
+        _LOG.exception("No se pudo leer %s", ruta)
+        return defecto
+
+
+def _registro(nombre):
+    registro = _leer(_raiz(nombre) / _REGISTRO, None)
+    return registro if isinstance(registro, dict) and registro.get("manifest", {}).get("id") == nombre else None
+
+
+def _exigir_registro(nombre):
+    registro = _registro(nombre)
+    if registro is None:
+        raise ValueError(f"El plugin nativo {nombre} no está instalado")
+    return registro
+
+
+def instalados():
+    """{id: registro} de los plugins nativos instalados, sin abrir los paquetes."""
+    base = carpeta()
+    if not base.is_dir():
+        return {}
+    nombres = sorted(h.name for h in base.iterdir() if h.is_dir() and sdk._id_valido(h.name))
+    return {n: r for n in nombres if (r := _registro(n)) is not None}
+
+
+def ids():
+    """IDs ocupados por plugins nativos, también los que quedaron a medias."""
+    base = carpeta()
+    if not base.is_dir():
+        return set()
+    return {h.stem for h in base.glob("*.omplugin")} | {h.name for h in base.iterdir() if h.is_dir()}
+
+
+def identidad(registro):
+    """Lo que se autoriza: cambia con cada versión, así una actualización pide autorizar de nuevo."""
+    manifiesto = registro["manifest"]
+    return {"id": manifiesto["id"], "version": manifiesto["version"], "platform": manifiesto["platform"],
+            "sha256": registro["sha256"], "permissions": sorted(manifiesto["permissions"])}
+
+
+def _concesiones():
+    datos = _leer(carpeta() / _CONCESIONES, {})
+    return datos if isinstance(datos, dict) else {}
+
+
+def concedido(nombre):
+    """True solo si la persona autorizó ESTA versión exacta del paquete."""
+    registro = _registro(nombre)
+    return registro is not None and _concesiones().get(nombre) == identidad(registro)
+
+
+def _quitar_concesion(nombre):
+    concesiones = _concesiones()
+    if concesiones.pop(nombre, None) is not None:
+        sdk._escribir_json(carpeta() / _CONCESIONES, concesiones)
+
+
+def conceder(nombre):
+    """Autoriza la versión instalada. Solo la llama la ventana tras mostrar permisos, licencias y límites."""
+    with almacen._exclusion(carpeta()):
+        registro = _exigir_registro(nombre)
+        concesiones = _concesiones()
+        concesiones[nombre] = identidad(registro)
+        sdk._escribir_json(carpeta() / _CONCESIONES, concesiones)
+
+
+def revocar(nombre):
+    with almacen._exclusion(carpeta()):
+        _quitar_concesion(nombre)
+
+
+def _extraer(paquete_zip, datos, destino):
+    """Extrae solo los archivos del inventario, verificando tamaño y SHA-256 de cada uno."""
+    destino.mkdir(parents=True)
+    archivos = {}
+    with ZipFile(paquete_zip) as paquete:
+        for nombre, esperado in datos["files"].items():
+            info = paquete.getinfo(nombre)
+            archivo = destino.joinpath(*nombre.split("/"))
+            archivo.parent.mkdir(parents=True, exist_ok=True)
+            suma = hashlib.sha256()
+            cantidad = 0
+            with paquete.open(info) as origen, archivo.open("xb") as salida:
+                while bloque := origen.read(paquetes.BLOQUE):
+                    cantidad += len(bloque)
+                    if cantidad > info.file_size:
+                        raise ValueError("Contenido demasiado grande")
+                    suma.update(bloque)
+                    salida.write(bloque)
+            if cantidad != info.file_size or suma.hexdigest() != esperado:
+                raise ValueError("Integridad de archivo incorrecta")
+            estado = archivo.stat()
+            archivos[nombre] = [estado.st_size, estado.st_mtime_ns]
+    return archivos
+
+
+def _preparar(copia, datos, sha, actualizar):
+    """Corre con el cerrojo tomado y antes de publicar el paquete: un error acá no cambia nada de lo instalado."""
+    nombre = datos["id"]
+    raiz, previo = _raiz(nombre), _registro(nombre)
+    if previo is not None and not actualizar:
+        raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar")
+    if previo is not None and previo["sha256"] == sha:
+        raise ValueError("Esa versión ya está instalada")
+    version = raiz / sha[:16]
+    temporal = raiz / f"{sha[:16]}.tmp"
+    for resto in (temporal, version):     # restos de una caída: nunca la versión vigente (otro SHA)
+        shutil.rmtree(resto, ignore_errors=True)
+    try:
+        archivos = _extraer(copia, datos, temporal)
+        os.replace(temporal, version)
+    except BaseException:
+        shutil.rmtree(temporal, ignore_errors=True)
+        raise
+    # Este reemplazo atómico es el que confirma la versión nueva; lo de abajo es limpieza.
+    sdk._escribir_json(raiz / _REGISTRO, {"sha256": sha, "manifest": datos, "files": archivos})
+    for hijo in raiz.iterdir():
+        if hijo.is_dir() and hijo.name != version.name:
+            shutil.rmtree(hijo, ignore_errors=True)
+    _quitar_concesion(nombre)
+
+
+def instalar(ruta):
+    """Instala sin autorizar: queda inactivo hasta que la persona lo autorice en Archivo › Plugins."""
+    return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
+                           preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, False))
+
+
+def actualizar(nombre, ruta):
+    """Reemplaza la versión; si algo falla, queda la anterior entera. La concesión vieja deja de valer."""
+    _exigir_registro(nombre)
+    return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
+                           actualizar=nombre, preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, True))
+
+
+def desinstalar(nombre):
+    """Borra solo su paquete, su carpeta y su concesión: ni proyectos ni archivos ajenos."""
+    raiz = _raiz(nombre)
+    base = carpeta()
+    with almacen._exclusion(base):
+        paquete = base / f"{nombre}.omplugin"
+        if not raiz.exists() and not paquete.exists():
+            raise ValueError(f"El plugin nativo {nombre} no está instalado")
+        if raiz.exists():
+            shutil.rmtree(raiz)
+        paquete.unlink(missing_ok=True)
+        _quitar_concesion(nombre)
+
+
+def extraccion(nombre):
+    """Carpeta de la versión vigente, si sus archivos siguen como se extrajeron (tamaño y fecha)."""
+    registro = _exigir_registro(nombre)
+    version = _raiz(nombre) / registro["sha256"][:16]
+    for ruta, (tamano, fecha) in registro["files"].items():
+        try:
+            estado = version.joinpath(*ruta.split("/")).stat()
+        except OSError:
+            estado = None
+        if estado is None or (estado.st_size, estado.st_mtime_ns) != (tamano, fecha):
+            raise ValueError(f"Los archivos del plugin {nombre} cambiaron: reinstalalo")
+    return version
+
+
+def _valor_config(defecto, valor):
+    valor = sdk._valor_preferencia(defecto, valor)
+    if type(valor) is str and paquetes._RUTA_ABSOLUTA.search(valor):
+        raise ValueError
+    return valor
+
+
+def config(nombre):
+    """{clave: valor}: lo guardado si sigue valiendo para esta versión, si no el valor por defecto del paquete."""
+    defectos = _exigir_registro(nombre)["manifest"].get("config", {})
+    guardada = _leer(_raiz(nombre) / _CONFIG, {})
+    guardada = guardada if isinstance(guardada, dict) else {}
+    resultado = {}
+    for clave, defecto in defectos.items():
+        try:
+            resultado[clave] = _valor_config(defecto, guardada[clave])
+        except (KeyError, ValueError):
+            resultado[clave] = defecto
+    return resultado
+
+
+def guardar_config(nombre, valores):
+    """Valida contra la configuración que declara el paquete y guarda; devuelve la configuración resultante."""
+    if not isinstance(valores, dict):
+        raise ValueError("La configuración va como {clave: valor}")
+    nueva = config(nombre)
+    defectos = _exigir_registro(nombre)["manifest"].get("config", {})
+    for clave, valor in valores.items():
+        if clave not in nueva:
+            raise ValueError(f"El plugin {nombre} no tiene la opción «{clave}»; tiene: {', '.join(nueva) or 'ninguna'}")
+        defecto = defectos[clave]
+        try:
+            nueva[clave] = _valor_config(defecto, valor)
+        except ValueError:
+            raise ValueError(f"«{clave}» espera {type(defecto).__name__} sin rutas absolutas, como {defecto!r}") from None
+    sdk._escribir_json(_raiz(nombre) / _CONFIG, nueva)
+    return nueva
+
+
+def resumen(registro):
+    """Lo que ven la ventana y los agentes de un plugin nativo instalado."""
+    manifiesto = registro["manifest"]
+    return {"id": manifiesto["id"], "kind": "native", "version": manifiesto["version"], "sha256": registro["sha256"],
+            "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
+            "available": disponible(), "unavailable_reason": None if disponible() else NO_DISPONIBLE,
+            "tasks": [{"id": clave, "title": tarea["title"], "input": tarea["input"], "output": tarea["output"],
+                       "limits": paquetes.limites_efectivos(tarea)} for clave, tarea in manifiesto.get("tasks", {}).items()],
+            "licenses": [{"component": li["component"], "spdx": li["spdx"]} for li in manifiesto.get("licenses", [])]}
+
+
+def limpiar():
+    """Al arrancar: borra lo que dejó una instalación cortada. Si otro OmniCAD tiene el cerrojo, no toca nada."""
+    base = carpeta()
+    if not base.is_dir():
+        return
+    try:
+        with almacen._exclusion(base):
+            for hijo in base.iterdir():
+                if hijo.is_file() and hijo.name.startswith("tmp"):
+                    hijo.unlink()
+                elif hijo.suffix == ".omplugin" and not (base / hijo.stem / _REGISTRO).exists():
+                    hijo.unlink()
+                elif hijo.is_dir() and sdk._id_valido(hijo.name):
+                    raiz = _larga(hijo)
+                    if not (raiz / _REGISTRO).exists():
+                        shutil.rmtree(raiz)
+                    elif (registro := _registro(hijo.name)) is not None:
+                        for resto in raiz.iterdir():
+                            if resto.is_dir() and resto.name != registro["sha256"][:16]:
+                                shutil.rmtree(resto)
+                            elif resto.is_file() and resto.name.startswith("tmp"):
+                                resto.unlink()
+    except OSError:
+        _LOG.info("Limpieza de plugins nativos salteada: carpeta en uso", exc_info=True)

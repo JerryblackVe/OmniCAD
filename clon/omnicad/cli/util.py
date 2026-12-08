@@ -55,7 +55,14 @@ def indice_catalogo():
     return {h["nombre"]: h for h in api().catalogo()}
 
 
+# Lanzan algo que sigue corriendo: la CLI termina el proceso al volver y el motor se corta con él.
+SOLO_EN_VIVO = {"start_plugin_task": "omnicad plugin-task <plugin> <tarea> espera, muestra el avance y Ctrl+C cancela."}
+
+
 def exigir_herramienta(nombre, indice):
+    if nombre in SOLO_EN_VIVO:
+        raise UsoError(f"'{nombre}' no sirve en la CLI: el trabajo se corta cuando termina el proceso.",
+                       [SOLO_EN_VIVO[nombre]])
     if nombre not in indice:
         parecidas = difflib.get_close_matches(nombre, list(indice), n=3)
         raise UsoError(f"No existe la herramienta '{nombre}'.",

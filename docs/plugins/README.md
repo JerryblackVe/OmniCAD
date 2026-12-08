@@ -293,7 +293,82 @@ valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defect
 Guardá tus diseños y cerrá las otras sesiones de OmniCAD, CLI y MCP. En Archivo › Plugins: desmarcá el plugin,
 Aceptar y reiniciá. Después elegilo y usá **Actualizar plugin…** (mismo ID) o **Eliminar plugin…**. Marcalo de nuevo
 y reiniciá. Los diseños que usan sus operaciones no se abren mientras falte el plugin. Instalar, activar, actualizar y
-eliminar son decisiones de la persona: no hay herramientas MCP ni CLI para eso, a propósito.
+eliminar una rueda `.whl` son decisiones de la persona: no hay herramientas MCP ni CLI para eso, a propósito.
+
+Los plugins nativos `.omplugin` (motores de Windows que corren fuera de OmniCAD, P-268) se instalan, actualizan y
+quitan en la misma ventana o con `install_native_plugin`, `update_native_plugin` y `uninstall_native_plugin`. Ninguna
+herramienta los autoriza: quedan inactivos hasta que la persona revisa sus permisos, licencias y límites y los autoriza
+en Archivo › Plugins. Cada versión nueva pide autorizar de nuevo; la configuración se conserva.
+
+## Plugins nativos: motores de Windows
+
+Ejemplo completo, con fuentes y pasos para compilarlo sin red: [`motor_nativo`](../../ejemplos/plugins/motor_nativo)
+(un EXE en Rust que usa su propia DLL, lee un recurso y la configuración, y escala una malla STL).
+
+**El paquete `.omplugin`.** Es un ZIP con `manifest.json` en la raíz y el resto de los archivos. Todo funciona sin red:
+OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `cargo build --release --offline`.
+
+| Clave del manifiesto | Qué lleva |
+|---|---|
+| `format`, `id`, `version` | `1`, el ID del plugin y `x.y.z` |
+| `platform` | `win-amd64` (los motores solo corren en Windows de 64 bits; en Linux y macOS se rechaza con un aviso) |
+| `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
+| `permissions` | Lista de: `motores` (correr EXE), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
+| `files` | El SHA-256 de cada archivo del ZIP. Un archivo de más, de menos o cambiado: no se instala |
+| `engines` | `{"nombre": "engines/x.exe"}` |
+| `tasks` | Hasta 50: motor, título, plantilla `command`, `input`/`output`, `args` tipados y `limits` |
+| `resources`, `config` | Archivos de datos del paquete; configuración de tipos simples, sin rutas absolutas |
+| `licenses` | Por componente: `spdx` y el archivo de avisos incluido (`LICENSES/…`); se muestran antes de autorizar |
+
+**Límites del paquete.** Hasta 2 GiB comprimido, 4 GiB descomprimido, 8192 archivos y una expansión de 100 a 1. Se
+copia, revisa y extrae de a bloques de 1 MiB (un paquete de 17 MiB o de 40 MiB usa ~4 MiB de memoria). Se rechazan rutas
+con `..`, absolutas, con `\`, nombres reservados de Windows, dos nombres que solo difieren en mayúsculas, enlaces y
+archivos cifrados. Los `limits` de cada tarea (`seconds`, `memory_mb`, `disk_mb`) se recortan a 3600 s, 4096 MB y
+4096 MB: nunca más que eso.
+
+**Ciclo de vida.** Instalar → inactivo → la persona revisa y **Autoriza** → se pueden correr tareas. Actualizar instala
+la versión nueva al lado y recién entonces cambia: si algo falla queda la anterior, y la nueva pide autorizar otra vez.
+Desinstalar borra la versión y su autorización.
+
+**Cómo corre una tarea.** OmniCAD arma la línea de comandos con la plantilla `command` del manifiesto (sin shell; los
+argumentos son tipados y se validan antes) y lanza el motor dentro de un objeto de trabajo de Windows:
+
+| Qué ve el motor | Dónde |
+|---|---|
+| Su carpeta actual | Una carpeta propia del trabajo, que se borra si falla, se cancela o pasa un tope |
+| `config.json` | En la carpeta actual: la configuración del plugin |
+| Sus recursos y DLL | En la carpeta de la versión instalada (`engines/`, `resources/`…), junto al EXE |
+| Entorno | Solo `SystemRoot`, `PATH` = carpeta del motor, `TEMP`/`TMP` = carpeta del trabajo |
+| Progreso | Líneas `PROGRESO n` (0 a 100) en su salida; del resto se guardan los últimos 64 KB |
+
+**Qué impone OmniCAD.** El sistema operativo corta por memoria, tiempo de CPU y cantidad de procesos, impide que un
+hijo se escape del trabajo y mata todo si OmniCAD se cierra o se cae. OmniCAD corta además por tiempo real y por el
+tamaño de la carpeta del trabajo, y cancela cuando la persona lo pide. Si no puede poner un control, no lanza el motor.
+
+**Qué NO aísla todavía.** El motor corre con los permisos de la persona: puede usar la red y leer sus archivos.
+Instalá solo plugins de autores en los que confiás. El SHA-256 prueba que el paquete no se tocó, no quién lo
+hizo. Pendiente: AppContainer sin red ni archivos (P-271) y firma del publicador (P-269).
+
+**Geometría.** Una tarea declara `input` y `output` (`step`, `stl` o nada). El motor nunca toca el documento:
+
+| Paso | Qué pasa | Permiso |
+|---|---|---|
+| Entrada | OmniCAD escribe una copia de los cuerpos elegidos en `{entrada}` (STEP: sólidos y superficies; STL: también mallas) | `solidos` (STEP) o `mallas` (STL) |
+| Salida | El motor escribe `{salida}`. OmniCAD la lee y la valida: STEP válido o STL de hasta 2.000.000 de triángulos, a menos de 1 km del origen, hasta 256 MiB (STEP) o ~95 MiB (STL) | el mismo del formato |
+| Aplicar | Agrega UN paso nuevo (Operación base o Insertar malla) con la geometría guardada en el archivo: los cuerpos de antes quedan, se deshace con Ctrl+Z y el archivo se abre aunque el plugin no esté | `aplicar_resultados` |
+
+Sin `aplicar_resultados` el resultado se puede ver y exportar, pero no entra al documento.
+
+**Dónde se corre una tarea.** La misma tarea, con su estado, avance, Cancelar y resultado, desde cuatro lugares. Ninguno
+puede autorizar un plugin: eso lo hace solo la persona en Archivo › Plugins › Autorizar.
+
+| Desde | Cómo |
+|---|---|
+| La ventana | Archivo › Plugins, elegí el plugin y **Correr tarea…**: tarea, cuerpos y valores (5 a la vista, el resto en «Más opciones»), barra de avance, Cancelar, y al terminar **Aplicar** o **Exportar…** |
+| MCP y Asistente | `list_plugin_tasks`, `start_plugin_task`, `get_plugin_task` (estado y avance), `cancel_plugin_task`, `get_plugin_task_result` (`apply` y/o `export_path`) |
+| CLI | `omnicad plugin-task <plugin> <tarea> [clave=valor…] --doc pieza.omnicad --bodies c1 --apply` espera mostrando el avance; Ctrl+C cancela. `start_plugin_task` no sirve en `call` ni `batch`: el motor se corta cuando termina el proceso |
+
+Los trabajos viven en memoria mientras OmniCAD (o la CLI) está abierto: se guardan los últimos 10 terminados.
 
 ## Errores frecuentes
 

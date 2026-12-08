@@ -1,0 +1,1 @@
+Motor de ejemplo de OmniCAD: escala una malla STL con su propia DLL.

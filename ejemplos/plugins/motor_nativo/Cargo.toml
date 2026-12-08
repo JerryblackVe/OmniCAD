@@ -1,0 +1,23 @@
+[package]
+name = "motor_nativo"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Ejemplo de motor nativo para OmniCAD: un EXE que usa su propia DLL (sin dependencias)"
+publish = false
+
+# Sin crates externas: se compila con `cargo build --release --offline`.
+[dependencies]
+
+[lib]
+name = "calculo"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "motor"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"
+panic = "abort"

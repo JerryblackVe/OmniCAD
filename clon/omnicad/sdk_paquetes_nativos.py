@@ -1,0 +1,287 @@
+"""P-268: lectura inerte del formato nativo `.omplugin`; no instala ni ejecuta motores.
+
+Formato 1 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
+Un `.omplugin` no lleva Python que corra dentro de OmniCAD; el código Python sigue siendo `.whl`."""
+import hashlib
+import json
+import math
+import os
+import re
+import stat
+import struct
+from pathlib import PureWindowsPath
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
+
+VERSION_SDK = "2"
+TOPE_ARCHIVO = 2 * 1024**3
+TOPE_CONTENIDO = 4 * 1024**3
+TOPE_MIEMBROS = 8192
+TOPE_MANIFIESTO = 1024**2
+TOPE_DIRECTORIO = 16 * 1024**2
+TOPE_EXPANSION = 100           # descomprimido / comprimido, total y por archivo
+_MINIMO_EXPANSION = 1024**2    # un archivo chico muy comprimible (un .json) no es una bomba
+BLOQUE = 1024**2
+_MANIFIESTO = "manifest.json"
+_PERMISOS = {"motores", "solidos", "mallas", "aplicar_resultados"}
+FORMATOS = ("step", "stl")
+_PERMISO_FORMATO = {"step": "solidos", "stl": "mallas"}
+_TIPOS_ARG = ("float", "int", "bool", "choice")
+MARCADORES = ("entrada", "salida")
+# Máximos de OmniCAD: el paquete puede pedir menos, nunca más (se recorta).
+LIMITES_MAXIMOS = {"seconds": 3600, "memory_mb": 4096, "disk_mb": 4096}
+_TOPE_TEXTO = 1000
+_RUTA_ABSOLUTA = re.compile(r"^[A-Za-z]:|^[\\/]|(^|[\\/])\.\.([\\/]|$)")
+
+
+def _ruta_valida(ruta):
+    # Un subconjunto portable de Windows: sin ADS, dispositivos ni alias por punto final.
+    return (isinstance(ruta, str) and 0 < len(ruta) <= 240
+            and all(re.fullmatch(r"[A-Za-z0-9_. -]{1,100}", parte)
+                    and parte not in (".", "..") and not parte.endswith((".", " "))
+                    and not PureWindowsPath(parte).is_reserved()
+                    for parte in ruta.split("/")))
+
+
+def _objeto(pares):
+    resultado = {}
+    for clave, valor in pares:
+        if clave in resultado:
+            raise ValueError("Clave repetida en manifiesto")
+        resultado[clave] = valor
+    return resultado
+
+
+def _exigir(condicion, mensaje):
+    if not condicion:
+        raise ValueError(mensaje)
+
+
+def _claves(objeto, obligatorias, opcionales=(), que="manifiesto"):
+    """Claves exactas: una desconocida es rechazo, en cualquier nivel."""
+    _exigir(isinstance(objeto, dict) and set(obligatorias) <= set(objeto) <= {*obligatorias, *opcionales},
+            f"Claves inválidas en {que}")
+
+
+def _texto(valor, tope=_TOPE_TEXTO):
+    return isinstance(valor, str) and 0 < len(valor) <= tope and "\x00" not in valor
+
+
+def _numero(valor):
+    return type(valor) in (int, float) and math.isfinite(valor)
+
+
+def _version(texto, partes):
+    return tuple(int(p) for p in texto.split(".")) if re.fullmatch(
+        r"[0-9]{1,6}(\.[0-9]{1,6}){%d}" % (partes - 1), texto) else None
+
+
+def _argumento(nombre, arg):
+    """Argumento tipado de una tarea; en el formato 1 no hay texto libre."""
+    _exigir(isinstance(arg, dict) and arg.get("type") in _TIPOS_ARG, f"Tipo inválido en «{nombre}»")
+    tipo = arg["type"]
+    extra = {"float": ("min", "max"), "int": ("min", "max"), "bool": (), "choice": ("options",)}[tipo]
+    _claves(arg, ("type", "label", "default"), ("help", *extra), f"el argumento «{nombre}»")
+    _exigir(_texto(arg["label"], 60) and _texto(arg.get("help", "-")), f"Textos inválidos en «{nombre}»")
+    defecto = arg["default"]
+    if tipo == "bool":
+        _exigir(type(defecto) is bool, f"Valor por defecto inválido en «{nombre}»")
+    elif tipo == "choice":
+        opciones = arg["options"]
+        _exigir(isinstance(opciones, list) and 0 < len(opciones) <= 50 and all(_texto(o, 60) for o in opciones)
+                and len(set(opciones)) == len(opciones) and defecto in opciones, f"Opciones inválidas en «{nombre}»")
+    else:
+        numerico = _numero if tipo == "float" else (lambda v: type(v) is int)
+        _exigir(all(numerico(arg[k]) for k in ("min", "max") if k in arg) and numerico(defecto)
+                and arg.get("min", defecto) <= defecto <= arg.get("max", defecto), f"Rango inválido en «{nombre}»")
+
+
+def _tarea(nombre, tarea, motores, permisos, id_valido):
+    que = f"la tarea «{nombre}»"
+    _claves(tarea, ("engine", "title", "command", "input", "output"), ("help", "args", "limits"), que)
+    _exigir(id_valido(nombre) and isinstance(tarea["engine"], str) and tarea["engine"] in motores,
+            f"Motor no declarado en {que}")
+    _exigir(_texto(tarea["title"], 60) and _texto(tarea.get("help", "-")), f"Textos inválidos en {que}")
+    _exigir(tarea["input"] in (None, *FORMATOS) and tarea["output"] in (None, *FORMATOS), f"Formato inválido en {que}")
+    # Leer o devolver geometría pide su permiso; aplicar el resultado al documento pide además «aplicar_resultados»
+    # (sin él, el resultado se ve o se exporta).
+    for formato in (tarea["input"], tarea["output"]):
+        permiso = _PERMISO_FORMATO.get(formato)
+        _exigir(permiso is None or permiso in permisos, f"{que.capitalize()} usa «{formato}» sin pedir «{permiso}»")
+    args = tarea.get("args", {})
+    _exigir(isinstance(args, dict) and len(args) <= 15, f"Argumentos inválidos en {que}")
+    for clave, arg in args.items():
+        _exigir(id_valido(clave) and clave not in MARCADORES, f"Nombre de argumento inválido en {que}")
+        _argumento(clave, arg)
+    marcadores = {*args, *(m for m, f in (("entrada", "input"), ("salida", "output")) if tarea[f])}
+    comando = tarea["command"]
+    _exigir(isinstance(comando, list) and len(comando) <= 64 and all(_texto(t, 200) for t in comando),
+            f"Comando inválido en {que}")
+    for token in comando:
+        marcador = re.fullmatch(r"\{([a-z][a-z0-9_]*)\}", token)
+        _exigir(marcador and marcador[1] in marcadores or not marcador and not re.search(r"[{}]", token),
+                f"Marcador no declarado en {que}: {token}")
+    limites = tarea.get("limits", {})
+    _claves(limites, (), LIMITES_MAXIMOS, f"los límites de {que}")
+    _exigir(all(type(v) is int and v > 0 for v in limites.values()), f"Límites inválidos en {que}")
+
+
+def limites_efectivos(tarea):
+    """Lo que el paquete pide, recortado a los máximos de OmniCAD (nunca más)."""
+    pedidos = tarea.get("limits", {})
+    return {k: min(pedidos.get(k, tope), tope) for k, tope in LIMITES_MAXIMOS.items()}
+
+
+def _version_omnicad():
+    from . import VERSION
+    return _version(VERSION, 3)
+
+
+def _validar_manifiesto(datos, archivos, id_valido, plataforma):
+    _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
+            ("tasks", "resources", "config", "licenses"))
+    _exigir(type(datos["format"]) is int and datos["format"] == 1, "Formato de manifiesto inválido")
+    _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
+            "ID o versión inválidos")
+    if datos["platform"] != plataforma:
+        raise ValueError("Plataforma incompatible")
+    compat = datos["compat"]
+    _claves(compat, ("omnicad", "sdk"), (), "compat")
+    minima = isinstance(compat["omnicad"], str) and compat["omnicad"].startswith(">=") and _version(
+        compat["omnicad"][2:], 2)
+    _exigir(minima, "Compatibilidad inválida: «omnicad» va como «>=0.4»")
+    _exigir(compat["sdk"] == VERSION_SDK, f"El paquete pide el SDK {compat['sdk']!r}; OmniCAD tiene el {VERSION_SDK}")
+    _exigir(_version_omnicad()[:2] >= minima, f"Requiere OmniCAD {compat['omnicad'][2:]} o posterior")
+    permisos = datos["permissions"]
+    if (not isinstance(permisos, list) or not all(isinstance(p, str) and p in _PERMISOS for p in permisos)
+            or len(set(permisos)) != len(permisos)):
+        raise ValueError("Permisos inválidos")
+    hashes = datos["files"]
+    if (not isinstance(hashes, dict) or set(hashes) != archivos
+            or not all(isinstance(h, str) and re.fullmatch(r"[0-9a-f]{64}", h) for h in hashes.values())):
+        raise ValueError("Inventario de archivos inválido")
+    motores = datos["engines"]
+    if (not isinstance(motores, dict) or motores and "motores" not in permisos
+            or not all(id_valido(n) and isinstance(r, str) and r in hashes
+                       and r.startswith("engines/") and r.lower().endswith(".exe") for n, r in motores.items())):
+        raise ValueError("Declaración de motores inválida")
+    tareas = datos.get("tasks", {})
+    _exigir(isinstance(tareas, dict) and len(tareas) <= 50, "Tareas inválidas")
+    for nombre, tarea in tareas.items():
+        _tarea(nombre, tarea, motores, permisos, id_valido)
+    recursos = datos.get("resources", [])
+    _exigir(isinstance(recursos, list) and all(r in hashes for r in recursos) and len(set(recursos)) == len(recursos),
+            "Recursos no incluidos en el paquete")
+    config = datos.get("config", {})
+    _exigir(isinstance(config, dict) and len(config) <= 50 and all(
+        id_valido(k) and (type(v) is bool or _numero(v) or _texto(v) and not _RUTA_ABSOLUTA.search(v))
+        for k, v in config.items()), "Configuración inválida: tipos simples y sin rutas absolutas")
+    licencias = datos.get("licenses", [])
+    _exigir(isinstance(licencias, list) and len(licencias) <= 100, "Licencias inválidas")
+    for licencia in licencias:
+        _claves(licencia, ("component", "spdx", "notice"), ("version", "source"), "una licencia")
+        _exigir(_texto(licencia["component"], 100) and _texto(licencia.get("version", "-"), 40)
+                and _texto(licencia.get("source", "-")) and _texto(licencia["spdx"], 100)
+                and re.fullmatch(r"[A-Za-z0-9.+() -]+", licencia["spdx"])
+                and licencia["notice"] in hashes, "Licencia inválida: SPDX y archivo de avisos incluido")
+    return hashes
+
+
+def _directorio_acotado(origen, tamano, tope_miembros):
+    """Valida el directorio antes de que ZipFile lo cargue en memoria.
+
+    Formato 1: ZIP de un disco, sin comentario global ni directorio ZIP64.
+    Los tamaños ZIP64 de miembros individuales no cambian este directorio.
+    """
+    if tamano < 22:
+        raise ValueError("ZIP truncado")
+    origen.seek(tamano - 22)
+    firma, disco, disco_inicio, n_disco, n, longitud, inicio, comentario = struct.unpack(
+        "<4s4H2IH", origen.read(22))
+    if (firma != b"PK\x05\x06" or disco or disco_inicio or n_disco != n or comentario
+            or n == 65535 or inicio + longitud != tamano - 22):
+        raise ValueError("Directorio ZIP no admitido")
+    if n > tope_miembros or longitud > TOPE_DIRECTORIO:
+        raise ValueError("Directorio ZIP demasiado grande")
+    if tamano >= 42:
+        origen.seek(tamano - 42)
+        if origen.read(4) == b"PK\x06\x07":
+            raise ValueError("Directorio ZIP64 no admitido")
+    origen.seek(inicio)
+    fin = inicio + longitud
+    for _ in range(n):
+        cabecera = origen.read(46)
+        if len(cabecera) != 46 or cabecera[:4] != b"PK\x01\x02":
+            raise ValueError("Directorio ZIP inválido")
+        nombre, extra, comentario, disco = struct.unpack_from("<4H", cabecera, 28)
+        if disco or origen.tell() + nombre + extra + comentario > fin:
+            raise ValueError("Directorio ZIP inválido")
+        origen.seek(nombre + extra + comentario, os.SEEK_CUR)
+    if origen.tell() != fin:
+        raise ValueError("Cantidad ZIP incorrecta")
+
+
+def inspeccionar(ruta, id_valido, *, plataforma="win-amd64", tope_archivo=TOPE_ARCHIVO,
+                tope_contenido=TOPE_CONTENIDO, tope_miembros=TOPE_MIEMBROS, tope_expansion=TOPE_EXPANSION):
+    """Comprueba inventario y hashes por bloques. No extrae ni confía en el autor."""
+    if any(type(n) is not int or n <= 0 for n in (tope_archivo, tope_contenido, tope_miembros, tope_expansion)):
+        raise ValueError("Límites inválidos")
+    try:
+        with open(ruta, "rb") as origen:
+            tamano = os.fstat(origen.fileno()).st_size
+            if tamano > tope_archivo:
+                raise ValueError("Paquete demasiado grande")
+            _directorio_acotado(origen, tamano, tope_miembros)
+            with ZipFile(origen) as paquete:
+                miembros = paquete.infolist()
+                declarado = sum(m.file_size for m in miembros)
+                if len(miembros) > tope_miembros or declarado > tope_contenido:
+                    raise ValueError("Contenido demasiado grande")
+                if (declarado > _MINIMO_EXPANSION and declarado > tope_expansion * tamano
+                        or any(m.file_size > _MINIMO_EXPANSION and m.file_size > tope_expansion * m.compress_size
+                               for m in miembros)):
+                    raise ValueError("Relación de expansión excesiva")
+                nombres = set()
+                directorios = {}
+                for miembro in miembros:
+                    ruta = miembro.filename
+                    tipo = stat.S_IFMT(miembro.external_attr >> 16)
+                    if (ruta != miembro.orig_filename or not _ruta_valida(ruta) or miembro.is_dir()
+                            or tipo not in (0, stat.S_IFREG) or miembro.external_attr & 0x400
+                            or miembro.flag_bits & 1
+                            or miembro.compress_type not in (ZIP_STORED, ZIP_DEFLATED)):
+                        raise ValueError("Archivo de paquete inseguro")
+                    clave = ruta.lower()
+                    if clave in nombres or clave in directorios:
+                        raise ValueError("Ruta repetida o incompatible")
+                    partes = ruta.split("/")
+                    for i in range(1, len(partes)):
+                        prefijo = "/".join(partes[:i])
+                        plegado = prefijo.lower()
+                        if plegado in nombres or directorios.setdefault(plegado, prefijo) != prefijo:
+                            raise ValueError("Ruta repetida o incompatible")
+                    nombres.add(clave)
+                info = paquete.getinfo(_MANIFIESTO)
+                if info.file_size > TOPE_MANIFIESTO:
+                    raise ValueError("Manifiesto demasiado grande")
+                with paquete.open(info) as archivo:
+                    datos = json.loads(archivo.read(TOPE_MANIFIESTO + 1), object_pairs_hook=_objeto)
+                hashes = _validar_manifiesto(datos, {m.filename for m in miembros} - {_MANIFIESTO},
+                                             id_valido, plataforma)
+                total = info.file_size
+                for miembro in miembros:
+                    if miembro.filename == _MANIFIESTO:
+                        continue
+                    suma = hashlib.sha256()
+                    cantidad = 0
+                    with paquete.open(miembro) as archivo:
+                        while bloque := archivo.read(BLOQUE):
+                            cantidad += len(bloque)
+                            total += len(bloque)
+                            if cantidad > miembro.file_size or total > tope_contenido:
+                                raise ValueError("Contenido demasiado grande")
+                            suma.update(bloque)
+                    if cantidad != miembro.file_size or suma.hexdigest() != hashes[miembro.filename]:
+                        raise ValueError("Integridad de archivo incorrecta")
+                return datos
+    except (BadZipFile, KeyError, TypeError, UnicodeError, RecursionError, struct.error) as exc:
+        raise ValueError("Paquete nativo inválido") from exc

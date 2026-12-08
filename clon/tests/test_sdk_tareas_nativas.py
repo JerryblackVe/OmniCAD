@@ -1,0 +1,371 @@
+"""P-268 etapa 3a: la geometría de un plugin nativo entra como copia y vuelve validada; aplicarla es UN paso que
+guarda la geometría en la receta (el documento se abre sin el plugin) y pide «aplicar_resultados»."""
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+from omnicad import api
+from omnicad import sdk_ejecutor_nativo as ejecutor
+from omnicad import sdk_gestor_nativo as gestor
+from omnicad import sdk_tareas_nativas as tareas
+from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import malla as ml
+from omnicad.timeline.documento import Documento
+
+
+def _caja():
+    sesion = api.Sesion()
+    resultado = api.llamar(sesion, "create_box", {"length": 10, "width": 10, "height": 10})
+    assert resultado["ok"], resultado
+    return sesion
+
+
+@pytest.fixture
+def plugin(monkeypatch):
+    """Un plugin instalado y autorizado; `permisos` y `autorizado` se cambian por prueba."""
+    estado = {"permisos": ["motores", "solidos", "mallas", "aplicar_resultados"], "autorizado": True}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {"permissions": estado["permisos"]}}})
+    monkeypatch.setattr(gestor, "concedido", lambda nombre: estado["autorizado"] and nombre == "motor")
+    return estado
+
+
+@pytest.mark.parametrize("formato", ["step", "stl"])
+def test_la_entrada_es_una_copia_que_se_lee_de_vuelta(tmp_path, formato):
+    sesion = _caja()
+    ruta = tmp_path / f"entrada.{formato}"
+    tareas.escribir_entrada(list(sesion.doc.estado_final.cuerpos.values()), formato)(ruta)
+    resultado = tareas.leer_resultado(ruta, formato)
+    if formato == "step":
+        assert geo.volumen(resultado) == pytest.approx(1000)
+    else:
+        assert resultado.volumen() == pytest.approx(1000) and len(resultado.caras) == 12
+    with pytest.raises(ValueError, match="al menos un cuerpo"):
+        tareas.escribir_entrada([], formato)
+
+
+def test_aplicar_step_es_un_paso_que_se_deshace_y_se_abre_sin_plugin(tmp_path, plugin):
+    sesion = _caja()
+    ruta = tmp_path / "salida.step"
+    tareas.escribir_entrada(list(sesion.doc.estado_final.cuerpos.values()), "step")(ruta)
+    pasos = len(sesion.doc.operaciones)
+    op = tareas.aplicar(sesion.doc, "motor", tareas.leer_resultado(ruta, "step"), "Resultado")
+    cuerpos = sesion.doc.estado_final.cuerpos
+    assert len(sesion.doc.operaciones) == pasos + 1 and len(cuerpos) == 2      # el original queda
+    nuevo = next(c for c in cuerpos.values() if c.nombre == "Resultado")
+    assert nuevo.tipo == "solido" and geo.volumen(nuevo.forma) == pytest.approx(1000)
+    reabierto = Documento.desde_dict(sesion.doc.a_dict())                      # sin el plugin: la receta basta
+    assert len(reabierto.estado_final.cuerpos) == 2 and reabierto.resultado(op.id).estado != "error"
+    sesion.doc.deshacer()
+    assert len(sesion.doc.operaciones) == pasos and len(sesion.doc.estado_final.cuerpos) == 1
+
+
+def test_aplicar_stl_agrega_una_malla(tmp_path, plugin):
+    sesion = _caja()
+    malla = ml.Malla.desde_triangulos([[(0, 0, 0), (10, 0, 0), (0, 10, 0)]])
+    tareas.aplicar(sesion.doc, "motor", malla, "Malla del motor")
+    nuevo = next(c for c in sesion.doc.estado_final.cuerpos.values() if c.nombre == "Malla del motor")
+    assert nuevo.tipo == "malla" and len(nuevo.forma.caras) == 1
+
+
+def test_sin_aplicar_resultados_se_ve_pero_no_se_aplica(tmp_path, plugin):
+    sesion = _caja()
+    ruta = tmp_path / "salida.stl"
+    tareas.escribir_entrada(list(sesion.doc.estado_final.cuerpos.values()), "stl")(ruta)
+    plugin["permisos"] = ["motores", "mallas"]
+    malla = tareas.leer_resultado(ruta, "stl")                  # se puede ver o exportar
+    ml.escribir_stl(malla, tmp_path / "exportado.stl")
+    assert ml.leer_stl(tmp_path / "exportado.stl").volumen() == pytest.approx(1000, rel=1e-4)
+    with pytest.raises(PermissionError, match="ver o exportar"):
+        tareas.aplicar(sesion.doc, "motor", malla, "Resultado")
+    plugin["permisos"].append("aplicar_resultados")
+    plugin["autorizado"] = False
+    with pytest.raises(PermissionError, match="no está autorizado"):
+        tareas.aplicar(sesion.doc, "motor", malla, "Resultado")
+    with pytest.raises(PermissionError):
+        tareas.aplicar(sesion.doc, "otro", malla, "Resultado")
+    assert len(sesion.doc.estado_final.cuerpos) == 1
+
+
+def _stl_ascii(ruta, puntos):
+    ruta.write_text("solid x\nfacet normal 0 0 1\nouter loop\n" + "".join(f"vertex {x} {y} {z}\n" for x, y, z in puntos)
+                    + "endloop\nendfacet\nendsolid x\n")
+    return ruta
+
+
+def test_rechaza_resultados_que_no_sirven(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="sin dejar resultado"):
+        tareas.leer_resultado(tmp_path / "no_esta.stl", "stl")
+    (tmp_path / "basura.stl").write_bytes(b"hola")
+    with pytest.raises(ValueError, match="no se pudo leer"):
+        tareas.leer_resultado(tmp_path / "basura.stl", "stl")
+    (tmp_path / "basura.step").write_bytes(b"hola")
+    with pytest.raises(ValueError, match="no se pudo leer"):
+        tareas.leer_resultado(tmp_path / "basura.step", "step")
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.gp import gp_Pnt
+
+    from omnicad.nucleo import intercambio
+    intercambio.escribir_step(BRepBuilderAPI_MakeEdge(gp_Pnt(0, 0, 0), gp_Pnt(1, 0, 0)).Edge(), tmp_path / "linea.step")
+    with pytest.raises(ValueError, match="con caras"):                    # solo una línea: sería un cuerpo invisible
+        tareas.leer_resultado(tmp_path / "linea.step", "step")
+    lejos = _stl_ascii(tmp_path / "lejos.stl", [(0, 0, 0), (2e6, 0, 0), (0, 1, 0)])
+    with pytest.raises(ValueError, match="lejos del origen"):
+        tareas.leer_resultado(lejos, "stl")
+    no_finito = _stl_ascii(tmp_path / "nan.stl", [(0, 0, 0), ("nan", 0, 0), (0, 1, 0)])
+    with pytest.raises(ValueError, match="no se pudo leer"):
+        tareas.leer_resultado(no_finito, "stl")
+    bueno = _stl_ascii(tmp_path / "bueno.stl", [(0, 0, 0), (1, 0, 0), (0, 1, 0)])
+    monkeypatch.setitem(tareas.TOPE_RESULTADO, "stl", 10)
+    with pytest.raises(ValueError, match="pesa más"):
+        tareas.leer_resultado(bueno, "stl")
+    monkeypatch.setattr(tareas, "TOPE_TRIANGULOS", 0)
+    monkeypatch.setitem(tareas.TOPE_RESULTADO, "stl", 2**20)
+    with pytest.raises(ValueError, match="triángulos"):
+        tareas.leer_resultado(bueno, "stl")
+
+
+_EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Los motores nativos corren en Windows")
+@pytest.mark.skipif(not (_EJEMPLO / "target" / "release" / "motor.exe").is_file(),
+                    reason="Falta compilar el ejemplo: cargo build --release --offline en ejemplos/plugins/motor_nativo")
+def test_de_punta_a_punta_con_el_ejemplo_rust(monkeypatch, tmp_path):
+    from omnicad import sdk
+    carpeta = tmp_path / "datos"
+    for modulo in (sdk, gestor, ejecutor):
+        monkeypatch.setattr(modulo, "carpeta_datos", lambda: carpeta)
+    especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
+    modulo = importlib.util.module_from_spec(especificacion)
+    especificacion.loader.exec_module(modulo)
+    gestor.instalar(modulo.empaquetar(tmp_path / "motor_nativo.omplugin"))
+    gestor.conceder("motor_nativo")
+    sesion = _caja()
+    entrada = tareas.escribir_entrada(list(sesion.doc.estado_final.cuerpos.values()), "stl")
+    ejecucion = ejecutor.iniciar_tarea("motor_nativo", "escalar", {"escala": 2.0}, entrada)
+    assert ejecucion.esperar(60) == "terminado", ejecucion.salida_motor
+    malla = tareas.leer_resultado(ejecucion.salida, "stl")
+    ejecucion.descartar()
+    # la caja va de (-5, -5, 0) a (5, 5, 10): escaló ×2 alrededor de su centro (0, 0, 5)
+    assert sum(malla.caja(), ()) == pytest.approx((-10, -10, -5, 10, 10, 15))
+    tareas.aplicar(sesion.doc, "motor_nativo", malla, "Escalada")
+    assert len(sesion.doc.estado_final.cuerpos) == 2
+    assert not any((carpeta / "trabajos").iterdir())
+
+
+# --- etapa 3b: el registro de trabajos y las herramientas genéricas (MCP, Asistente, CLI) ---
+PY = getattr(sys, "_base_executable", sys.executable)
+WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="Los objetos de trabajo son de Windows")
+_TAREAS = {"copiar": {"title": "Copiar", "input": "stl", "output": "stl", "args": {}},
+           "dormir": {"title": "Dormir", "input": None, "output": None, "args": {}}}
+_COPIAR = "import shutil;print('PROGRESO 50', flush=True);shutil.copy('entrada.stl', 'salida.stl')"
+_DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
+
+
+@pytest.fixture
+def motor(monkeypatch, tmp_path, plugin):
+    """El motor es un Python con `motor["codigo"]`, dentro de su objeto de trabajo de verdad."""
+    import os
+    import uuid
+    estado = {"codigo": _COPIAR, "limites": {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50},
+              "carpetas": []}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {"permissions": plugin["permisos"],
+                                                                              "tasks": _TAREAS}}})
+    monkeypatch.setattr(tareas, "_TRABAJOS", {})
+
+    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
+        carpeta = tmp_path / "trabajos" / uuid.uuid4().hex
+        carpeta.mkdir(parents=True)
+        if entrada:
+            entrada(carpeta / "entrada.stl")
+        entorno = {"SystemRoot": os.environ["SystemRoot"], "PATH": os.path.dirname(PY), "TEMP": str(carpeta),
+                   "TMP": str(carpeta)}
+        estado["carpetas"].append(carpeta)
+        return ejecutor.Ejecucion([PY, "-c", estado["codigo"]], carpeta, entorno, estado["limites"],
+                                  salida=carpeta / "salida.stl" if _TAREAS[tarea_id]["output"] else None)
+    monkeypatch.setattr(ejecutor, "iniciar_tarea", iniciar_tarea)
+    return estado
+
+
+@WINDOWS
+def test_la_api_corre_exporta_y_aplica(tmp_path, motor):
+    sesion = _caja()
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "copiar", "bodies": [cuerpo]})
+    assert r["ok"] and r["result"]["state"] == "corriendo", r
+    job = r["result"]["job"]
+    assert tareas.trabajo(job).esperar(30) == "listo"
+    r = api.llamar(sesion, "get_plugin_task", {"job": job})
+    assert r["result"]["state"] == "listo" and r["result"]["progress"] == 1.0 and r["result"]["has_result"]
+    assert not motor["carpetas"][0].exists()               # el resultado ya está en memoria: sin temporales
+    salida = tmp_path / "copia.stl"
+    r = api.llamar(sesion, "get_plugin_task_result", {"job": job, "apply": True, "export_path": str(salida)})
+    assert r["ok"] and r["result"]["kind"] == "mesh" and salida.is_file(), r
+    assert sum(map(tuple, r["result"]["bbox"]), ()) == pytest.approx((-5, -5, 0, 5, 5, 10))
+    assert len(sesion.doc.estado_final.cuerpos) == 2
+    assert api.llamar(sesion, "undo", {})["ok"] and len(sesion.doc.estado_final.cuerpos) == 1
+
+
+@WINDOWS
+def test_cancelar_y_el_tope_no_dejan_procesos_ni_temporales(motor):
+    from test_sdk_ejecutor_nativo import _muere, _pid
+    sesion = api.Sesion()
+    motor["codigo"] = _DORMIR
+    job = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})["result"]["job"]
+    pid = _pid(tareas.trabajo(job).ejecucion)
+    r = api.llamar(sesion, "cancel_plugin_task", {"job": job})
+    assert r["result"]["state"] == "cancelado" and _muere(pid)
+    r = api.llamar(sesion, "get_plugin_task_result", {"job": job})
+    assert r["error_kind"] == "TASK_NOT_READY"
+    motor["limites"]["seconds"] = 1
+    job = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})["result"]["job"]
+    pid = _pid(tareas.trabajo(job).ejecucion)
+    assert tareas.trabajo(job).esperar(30) == "tiempo" and _muere(pid)
+    assert not any(c.exists() for c in motor["carpetas"])
+    assert [t["state"] for t in api.llamar(sesion, "get_plugin_task", {})["result"]["jobs"]] == ["cancelado", "tiempo"]
+
+
+@WINDOWS
+def test_la_cli_espera_y_ctrl_c_cancela(motor, monkeypatch, capsys):
+    from test_sdk_ejecutor_nativo import _muere
+
+    from omnicad.cli import cmd_plugin, main
+    assert main(["call", "start_plugin_task", "plugin=motor", "task=dormir"]) == 2     # el motor moriría con la CLI
+    assert "plugin-task" in capsys.readouterr().err
+    motor["codigo"] = _DORMIR
+    vistos, dormir = [], cmd_plugin.time.sleep
+
+    def interrumpir(_segundos):
+        vistos.append(tareas.trabajos()[0])
+        if "pid " in vistos[0].ejecucion.salida_motor:
+            raise KeyboardInterrupt
+    monkeypatch.setattr(cmd_plugin.time, "sleep", interrumpir)
+    assert main(["plugin-task", "motor", "dormir"]) == 130
+    t = vistos[0]
+    assert t.esperar(10) == "cancelado"
+    assert _muere(int(t.ejecucion.salida_motor.split("pid ")[1].split()[0]))
+    assert not motor["carpetas"][0].exists()
+    monkeypatch.setattr(cmd_plugin.time, "sleep", dormir)        # una tarea sin resultado que termina bien sale con 0
+    motor["codigo"] = "print('hecho')"
+    assert main(["plugin-task", "motor", "dormir"]) == 0
+
+
+def test_errores_de_las_herramientas(plugin, monkeypatch):
+    """Lo que puede correr en la VPS: ninguna de estas llega a lanzar un motor."""
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {"permissions": plugin["permisos"],
+                                                                              "tasks": _TAREAS}}})
+    sesion = _caja()
+    r = api.llamar(sesion, "list_plugin_tasks", {})
+    assert [t["task"] for t in r["result"]["tasks"]] == ["copiar", "dormir"] and r["result"]["tasks"][0]["can_apply"]
+    assert api.llamar(sesion, "list_plugin_tasks", {"plugin": "otro"})["error_kind"] == "NOT_FOUND"
+    assert api.llamar(sesion, "get_plugin_task", {"job": "nada"})["error_kind"] == "NOT_FOUND"
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir", "bodies": [cuerpo]})
+    assert r["error_kind"] == "INVALID_ARGUMENTS" and "no usa cuerpos" in r["mensaje"]
+    monkeypatch.setattr(gestor, "disponible", lambda: False)        # el rechazo fuera de Windows
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})
+    assert r["error_kind"] == "NATIVE_UNAVAILABLE" and r["mensaje"] == gestor.NO_DISPONIBLE
+    assert not api.llamar(sesion, "list_plugin_tasks", {})["result"]["tasks"][0]["can_run"]
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    plugin["autorizado"] = False
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})
+    assert r["error_kind"] == "PLUGIN_NOT_GRANTED", r
+
+
+# ---------------------------------------------------------------- tarjeta «Correr tarea» (etapa 3b)
+def _tarjeta(motor, tarea):
+    import time
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.registro_uso.detector import UMBRALES
+    from omnicad.ui.dialogo_tarea_nativa import DialogoTareaNativa
+    app = QApplication.instance() or QApplication([])
+    sesion = _caja()
+    dlg = DialogoTareaNativa("motor", sesion.doc)
+    dlg.tarea.setCurrentIndex(dlg.tarea.findData(tarea))
+    huecos = []
+
+    def clic(boton):
+        t0 = time.perf_counter()
+        QTest.mouseClick(boton, Qt.LeftButton)
+        huecos.append(time.perf_counter() - t0)
+
+    def hasta(condicion, segundos=30):
+        fin = time.perf_counter() + segundos
+        while not condicion():
+            assert time.perf_counter() < fin, dlg.estado.text()
+            t0 = time.perf_counter()
+            app.processEvents()           # corre el reloj de la tarjeta: cada vuelta es lo que la ventana queda trabada
+            huecos.append(time.perf_counter() - t0)
+            time.sleep(0.01)
+    tope = UMBRALES["bloqueo_ui_ms"] / 1000
+    return sesion, dlg, clic, hasta, lambda: max(huecos) < tope
+
+
+@WINDOWS
+def test_la_tarjeta_corre_aplica_sin_trabar_la_ventana(motor):
+    sesion, dlg, clic, hasta, fluida = _tarjeta(motor, "copiar")
+    assert dlg.cuerpos.item(0).checkState().value == 2             # un solo cuerpo: ya viene elegido
+    clic(dlg.boton_ok)
+    assert not dlg.boton_ok.isEnabled() and not dlg.avance.isHidden()
+    hasta(lambda: dlg.boton_ok.text() == "Aplicar")
+    assert dlg.boton_ok.isEnabled() and dlg.exportar.isEnabled() and dlg.estado.text() == "Listo. Aplicalo o exportalo."
+    clic(dlg.boton_ok)
+    assert dlg.result() == dlg.DialogCode.Accepted and len(sesion.doc.estado_final.cuerpos) == 2
+    assert fluida() and not any(c.exists() for c in motor["carpetas"])
+
+
+@WINDOWS
+def test_la_tarjeta_cancela_sin_dejar_procesos(motor):
+    from test_sdk_ejecutor_nativo import _muere, _pid
+    motor["codigo"] = _DORMIR
+    _, dlg, clic, hasta, fluida = _tarjeta(motor, "dormir")
+    assert dlg.cuerpos.isHidden()                             # la tarea no usa cuerpos: no se piden
+    clic(dlg.boton_ok)
+    hasta(lambda: dlg.trabajo is not None)
+    pid = _pid(dlg.trabajo.ejecucion)
+    trabajo = dlg.trabajo
+    clic(dlg.boton_cancelar)                                  # con la tarea corriendo, Cancelar la corta y no cierra
+    hasta(lambda: dlg.boton_ok.isEnabled())
+    assert trabajo.estado == "cancelado" and _muere(pid) and dlg.result() == 0 and not dlg.trabajo
+    assert dlg.estado.text() == "Tarea cancelada" and fluida()
+    assert not any(c.exists() for c in motor["carpetas"])
+
+
+def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch):
+    from PySide6.QtWidgets import QComboBox, QSpinBox
+    args = {"n": {"type": "int", "label": "Cantidad", "default": 3, "min": 1, "max": 10 ** 12},
+            "modo": {"type": "choice", "label": "Modo", "default": "b", "options": ["a", "b"]},
+            "liso": {"type": "bool", "label": "Liso", "default": True},
+            "paso": {"type": "float", "label": "Paso", "default": 0.5},
+            "otro": {"type": "float", "label": "Otro", "default": 1.0}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"t": {"title": "T", "input": "stl", "output": None, "args": args}}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: False)
+    _, dlg, *_ = _tarjeta(None, "t")
+    assert not dlg.boton_ok.isEnabled() and gestor.NO_DISPONIBLE in dlg.estado.text()
+    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 4 and not dlg.mas.isHidden()  # Tarea+Cuerpos+3 | 2
+    assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
+    assert isinstance(dlg.controles["modo"], QComboBox) and dlg.controles["modo"].currentText() == "b"
+
+
+def test_la_tarjeta_no_se_traba_si_lanzar_falla_de_golpe(plugin, monkeypatch):
+    """Un error inesperado al copiar los cuerpos vuelve a la tarjeta con ⚠ y la deja usable (no esperando para siempre)."""
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"t": {"title": "T", "input": "stl", "output": None, "args": {}}}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+
+    def roto(*_):
+        raise RuntimeError("se rompió la copia")
+    monkeypatch.setattr(tareas, "iniciar", roto)
+    from omnicad.ui.dialogo_tarea_nativa import SIN_PREVIA
+    _, dlg, clic, hasta, _ = _tarjeta(None, "t")
+    assert dlg.estado.text() == SIN_PREVIA and len(SIN_PREVIA) <= 60       # UX-8: sin previa, lo dice
+    clic(dlg.boton_ok)
+    hasta(lambda: not dlg.reloj.isActive())
+    assert "se rompió la copia" in dlg.estado.text() and dlg.boton_ok.isEnabled() and dlg.trabajo is None

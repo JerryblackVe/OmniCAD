@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-459 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+467 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 21 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 29 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6592,11 +6592,19 @@ Cualquier operación, receta, código y guía.
 | [`execute_code`](#execute_code) | sí | Ejecuta código Python con api, sesion, doc y llamar(nombre, args) ya definidos. |
 | [`get_guide`](#get_guide) | no | Guía corta para agentes (ciclo de trabajo, unidades, cómo leer errores). |
 | [`search_help`](#search_help) | no | Busca en la ayuda LOCAL de OmniCAD (catálogo de herramientas, guía para agentes y documentación del repo si está) y devuelve fragmentos cortos con su fuente, para responder «¿cómo se hace…?» citando de dónde sale. |
-| [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, y sus herramientas, operaciones, paneles, eventos y preferencias; más la versión del SDK. |
-| [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo: clave, etiqueta, valor, valor por defecto, tipo y ayuda. |
-| [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo. |
-| [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete .whl de plugin sin importar su código: dice su ID y su punto de entrada, o por qué Archivo › Plugins lo rechazaría. |
+| [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, y sus herramientas, operaciones, paneles, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
+| [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda. |
+| [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo o la configuración de un plugin nativo. |
+| [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. |
 | [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
+| [`install_native_plugin`](#install_native_plugin) | no | Instala un plugin nativo .omplugin (motores de Windows fuera de proceso) sin ejecutarlo. |
+| [`update_native_plugin`](#update_native_plugin) | no | Reemplaza la versión de un plugin nativo instalado. |
+| [`uninstall_native_plugin`](#uninstall_native_plugin) | no | Quita un plugin nativo: borra su paquete, sus archivos y su autorización. |
+| [`list_plugin_tasks`](#list_plugin_tasks) | no | Lista las tareas de los plugins nativos instalados: qué cuerpos piden (STEP o STL), qué devuelven, sus argumentos con tipo y rango, sus límites y si se pueden correr y aplicar. |
+| [`start_plugin_task`](#start_plugin_task) | no | Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos elegidos y vuelve enseguida con el id del trabajo; get_plugin_task dice cómo va. |
+| [`get_plugin_task`](#get_plugin_task) | no | Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado o el tope que pasó (tiempo, cpu, memoria, disco), con su progreso y la salida del motor. |
+| [`cancel_plugin_task`](#cancel_plugin_task) | no | Cancela un trabajo de plugin nativo: corta el motor y todos sus procesos y borra su carpeta; el documento no cambia. |
+| [`get_plugin_task_result`](#get_plugin_task_result) | sí | Toma el resultado revisado de un trabajo listo: lo describe, lo exporta (.step o .stl) y/o lo aplica como UN paso del timeline que se deshace y se abre sin el plugin. |
 | [`report_issue_url`](#report_issue_url) | no | Prepara un issue de GitHub con el texto elegido, la versión y el SO. Solo devuelve la URL: no abre el navegador, no envía datos ni lee el registro local. |
 | [`get_usage_settings`](#get_usage_settings) | no | Devuelve todas las opciones del registro LOCAL (valores actuales, rango y valor de fábrica) y su estado: espacio usado, sesiones, carpeta y si está pausado por poco disco. |
 | [`set_usage_logging`](#set_usage_logging) | no | Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes, modo detallado). |
@@ -6683,7 +6691,7 @@ Busca en la ayuda LOCAL de OmniCAD (catálogo de herramientas, guía para agente
 
 ### `list_plugins`
 
-Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, y sus herramientas, operaciones, paneles, eventos y preferencias; más la versión del SDK.
+Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, y sus herramientas, operaciones, paneles, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.
 
 - Modifica el documento: no.
 - Parámetros: ninguno.
@@ -6691,7 +6699,7 @@ Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaro
 
 ### `get_plugin_settings`
 
-Lee las preferencias de un plugin activo: clave, etiqueta, valor, valor por defecto, tipo y ayuda.
+Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6700,21 +6708,21 @@ Lee las preferencias de un plugin activo: clave, etiqueta, valor, valor por defe
 
 ### `set_plugin_settings`
 
-Cambia preferencias de un plugin activo. Cada valor debe tener el tipo de su valor por defecto; se guardan para los próximos arranques.
+Cambia preferencias de un plugin activo o la configuración de un plugin nativo. Cada valor debe tener el tipo de su valor por defecto; se guardan para los próximos usos.
 
 - Modifica el documento: no.
 - Parámetros:
-  - `plugin` (texto; obligatorio): ID del plugin activo.
+  - `plugin` (texto; obligatorio): ID del plugin activo o nativo.
   - `values` (objeto; obligatorio): {clave: valor}, p. ej. {"margen": 2.5, "avisar": true}.
 - CLI: `omnicad call set_plugin_settings --doc pieza.omnicad plugin=… values=…`
 
 ### `check_plugin_package`
 
-Revisa un paquete .whl de plugin sin importar su código: dice su ID y su punto de entrada, o por qué Archivo › Plugins lo rechazaría.
+Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría.
 
 - Modifica el documento: no.
 - Parámetros:
-  - `path` (texto; obligatorio): ruta del archivo .whl.
+  - `path` (texto; obligatorio): ruta del archivo .whl o .omplugin.
 - CLI: `omnicad call check_plugin_package --doc pieza.omnicad path=…`
 
 ### `pack_plugin`
@@ -6726,6 +6734,86 @@ Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml
   - `folder` (texto; obligatorio): carpeta del plugin, con pyproject.toml y el módulo omnicad_plugin_<id>.
   - `output` (texto; opcional, por defecto `null`): carpeta donde dejar el .whl; por defecto, <folder>/dist.
 - CLI: `omnicad call pack_plugin --doc pieza.omnicad folder=…`
+
+### `install_native_plugin`
+
+Instala un plugin nativo .omplugin (motores de Windows fuera de proceso) sin ejecutarlo. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): ruta del archivo .omplugin.
+- CLI: `omnicad call install_native_plugin --doc pieza.omnicad path=…`
+
+### `update_native_plugin`
+
+Reemplaza la versión de un plugin nativo instalado. Si algo falla queda la anterior entera; la versión nueva vuelve a pedir la autorización de la persona.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `plugin` (texto; obligatorio): ID del plugin nativo instalado; list_plugins lo muestra en native_plugins.
+  - `path` (texto; obligatorio): ruta del .omplugin nuevo, con el mismo ID.
+- CLI: `omnicad call update_native_plugin --doc pieza.omnicad plugin=… path=…`
+
+### `uninstall_native_plugin`
+
+Quita un plugin nativo: borra su paquete, sus archivos y su autorización. No toca proyectos ni otros plugins.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `plugin` (texto; obligatorio): ID del plugin nativo instalado.
+- CLI: `omnicad call uninstall_native_plugin --doc pieza.omnicad plugin=…`
+
+### `list_plugin_tasks`
+
+Lista las tareas de los plugins nativos instalados: qué cuerpos piden (STEP o STL), qué devuelven, sus argumentos con tipo y rango, sus límites y si se pueden correr y aplicar.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `plugin` (texto; opcional, por defecto `null`): ID de un plugin nativo para ver solo sus tareas; vacío, todas.
+- CLI: `omnicad call list_plugin_tasks --doc pieza.omnicad`
+
+### `start_plugin_task`
+
+Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos elegidos y vuelve enseguida con el id del trabajo; get_plugin_task dice cómo va. El motor corre fuera de OmniCAD con límites de tiempo, memoria y disco. En la CLI usá `omnicad plugin-task`, que espera.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `plugin` (texto; obligatorio): ID del plugin nativo (list_plugin_tasks).
+  - `task` (texto; obligatorio): ID de la tarea dentro del plugin.
+  - `bodies` (lista de texto o null; opcional, por defecto `null`): cuerpos que recibe el motor como copia (id o nombre); solo si la tarea pide entrada.
+  - `args` (objeto; opcional, por defecto `null`): valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
+- CLI: `omnicad call start_plugin_task --doc pieza.omnicad plugin=… task=…`
+
+### `get_plugin_task`
+
+Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado o el tope que pasó (tiempo, cpu, memoria, disco), con su progreso y la salida del motor.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `job` (texto; opcional, por defecto `null`): id que devolvió start_plugin_task; vacío, todos los trabajos de esta sesión de OmniCAD.
+- CLI: `omnicad call get_plugin_task --doc pieza.omnicad`
+
+### `cancel_plugin_task`
+
+Cancela un trabajo de plugin nativo: corta el motor y todos sus procesos y borra su carpeta; el documento no cambia.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `job` (texto; obligatorio): id del trabajo.
+  - `wait` (true/false; opcional, por defecto `true`): esperar (hasta 10 s) a que el motor quede cortado antes de volver.
+- CLI: `omnicad call cancel_plugin_task --doc pieza.omnicad job=…`
+
+### `get_plugin_task_result`
+
+Toma el resultado revisado de un trabajo listo: lo describe, lo exporta (.step o .stl) y/o lo aplica como UN paso del timeline que se deshace y se abre sin el plugin. Aplicar pide el permiso «aplicar_resultados» del plugin.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `job` (texto; obligatorio): id del trabajo, en estado listo.
+  - `apply` (true/false; opcional, por defecto `false`): agregar el resultado al documento como un paso nuevo.
+  - `export_path` (texto; opcional, por defecto `null`): ruta absoluta .step (sólido o superficie) o .stl (malla) donde escribir el resultado.
+  - `name` (texto; opcional, por defecto `null`): nombre del paso al aplicar; si falta, el título de la tarea.
+- CLI: `omnicad call get_plugin_task_result --doc pieza.omnicad job=…`
 
 ### `report_issue_url`
 

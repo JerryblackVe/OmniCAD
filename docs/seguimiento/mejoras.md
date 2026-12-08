@@ -300,7 +300,7 @@ Abierto 1.
 
 ### P-268 · SDK 2.0 profesional
 
-**Encargo de Gerardo (7/12), prioridad 1.** ChatGPT es el único responsable del código, las pruebas y la documentación, en `trabajo/chatgpt-P-268` desde `main` de GitHub (informar SHA base). Sin trabajo paralelo sobre este ítem. El coordinador verifica, integra y cierra la fila; ChatGPT no escribe en `main`. Seguir [docs/brief.md](../brief.md) y el [prompt maestro de ChatGPT](../chatgpt/PROMPT_MAESTRO_OMNICAD.md).
+**Encargo de Gerardo (7/12), prioridad 1.** Lo sigue Claude (`p268-sdk`) en `item/P-268`, por orden de Gerardo del 7/12, según el [plan por etapas](../plugins/P-268_plan.md); parte de las etapas de ChatGPT (`trabajo/chatgpt-P-268`). El coordinador verifica, integra y cierra la fila. Seguir [docs/brief.md](../brief.md).
 
 **Alcance:** SDK universal, sin depender de OmniEngineering ni agregar motores al instalador base. Debe permitir empaquetar a futuro XFOIL, AVL, CalculiX, Gmsh y laminadores 3D, sin incorporarlos en este ítem ni dar por autorizada su redistribución. Documentar origen, versión, licencia, avisos y entrega de fuentes cuando corresponda, también para las dependencias. Punto de partida: [SDK actual](../plugins/README.md).
 
@@ -320,6 +320,8 @@ Abierto 1.
 4. Una tarea larga mantiene la ventana operable dentro de `UMBRALES["bloqueo_ui_ms"]`. Las pruebas de cancelación, tiempo y recursos demuestran que no quedan procesos hijos, temporales ni cambios parciales en el documento. Se verifica el rechazo por falta de permiso y la validación de entradas y resultados de sólidos y mallas.
 5. La misma tarea se descubre y corre desde la interfaz, el Asistente IA, MCP y CLI, con estado, progreso, cancelación y resultado comprobables. La autorización no se puede saltar desde las herramientas ni al abrir un documento.
 6. La guía del SDK cubre formato, compatibilidad, empaquetado y ciclo de vida, motor offline, licencias, permisos y límites reales de aislamiento, geometría/mallas y uso desde IA/MCP/CLI. Entregar doc de herramientas regenerada, novedad en `CHANGELOG.md`, pruebas del SDK (incluida regresión `.whl`), ruff y `tests_afectados.py --correr` según el protocolo, lista de control de [UX](../protocolo_ux.md) y evidencia de Windows. Si falta una verificación, declararla; el coordinador la comprueba antes de integrar.
+
+**Falta verificar (7/12, al cerrar la etapa 3c):** criterios 1 y 2 en OmniCAD instalado con el instalador y en una máquina limpia sin red (lo probado es la copia de desarrollo en Windows), y la prueba del novato (UX-19) de las tarjetas Autorizar y Correr tarea, a cargo de E11 con el OK de Gerardo.
 
 ### P-158 · Mensajes de los paneles: cortos, con ícono y gráficos (Gerardo, 2026-11-15)
 Gerardo: «estos textos gigantes no los quiero. Son feos y el usuario no los va a entender. Hay que hacer la app más intuitiva, menos texto, más gráfica, más entendible hasta para un niño de 10 años». Caso: el aviso del Empalme de 6 renglones («el asa frena en 36.26 mm… reordená los empalmes del timeline…»).

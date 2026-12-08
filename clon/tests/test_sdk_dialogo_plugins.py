@@ -6,11 +6,12 @@ import pytest
 from PySide6.QtCore import QSettings, QStandardPaths, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
+from test_sdk_gestor_nativo import _paquete
 from test_sdk_paquetes import rueda
 
-from omnicad import sdk
+from omnicad import sdk, sdk_gestor_nativo
 from omnicad.ui import dialogo_plugins
-from omnicad.ui.dialogo_plugins import DialogoPlugins
+from omnicad.ui.dialogo_plugins import DialogoAutorizarNativo, DialogoPlugins, DialogoPreferenciasPlugin
 
 
 @pytest.fixture
@@ -19,6 +20,7 @@ def app_plugins(monkeypatch, tmp_path):
     monkeypatch.setattr(dialogo_plugins, "QSettings", lambda *_: QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat))
     monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
+    monkeypatch.setattr(sdk_gestor_nativo, "carpeta_datos", lambda: tmp_path)
 
     def prohibido():
         pytest.fail("El gestor no debe importar el plugin")
@@ -174,3 +176,67 @@ def test_no_edita_plugin_externo_o_activo(app_plugins, monkeypatch):
     dlg.lista.setCurrentRow(0)
     assert not dlg.actualizar.isEnabled() and not dlg.eliminar.isEnabled()
     dlg.close()
+
+
+def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp_path):
+    """P-268: el .omplugin se instala sin autorizar; la persona ve permisos, topes y licencias y recién ahí autoriza."""
+    ruta = str(_paquete(tmp_path))
+    filtros = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda _p, _t, _c, filtro: filtros.append(filtro) or (ruta, ""))
+    dlg = DialogoPlugins()
+    dlg.show()
+    QTest.mouseClick(dlg.instalar, Qt.LeftButton)
+    assert "*.omplugin" in filtros[0]
+    assert not sdk_gestor_nativo.concedido("motor")
+    item = dlg._nativos["motor"]
+    assert item.text() == "motor 1.0.0 (sin autorizar)" and not item.flags() & Qt.ItemIsUserCheckable
+    assert dlg.lista.currentItem() is item and dlg.autorizar.isEnabled() and dlg.preferencias.isEnabled()
+    assert dlg.estado.text() == "Plugin instalado. Autorizalo para usarlo."
+    sin_correr = lambda motivo: (not dlg.correr.isEnabled() and dlg.correr.toolTip()  # noqa: E731
+                                 == (motivo if sdk_gestor_nativo.disponible() else sdk_gestor_nativo.NO_DISPONIBLE))
+    assert sin_correr("No disponible: primero autorizalo")
+
+    tarjeta = DialogoAutorizarNativo("motor", dlg)
+    assert "Correr sus programas" in tarjeta.permisos.text() and "mallas" in tarjeta.permisos.text()
+    assert "hasta 1 hora, 256 MB de memoria" in tarjeta.tareas.text()      # sin cuentas (UX)
+    assert tarjeta.licencias.toPlainText() == "MIT"     # el resumen ya dice «motor (MIT)»: no se repite
+    assert tarjeta.licencias.height() < tarjeta.fontMetrics().lineSpacing() * 3     # alto justo, no un cuadro vacío
+    QTest.mouseClick(tarjeta.boton_cancelar, Qt.LeftButton)
+    assert not sdk_gestor_nativo.concedido("motor")
+    monkeypatch.setattr(DialogoAutorizarNativo, "exec", lambda self: QTest.mouseClick(self.boton_ok, Qt.LeftButton)
+                        or self.result())
+    QTest.mouseClick(dlg.autorizar, Qt.LeftButton)
+    assert sdk_gestor_nativo.concedido("motor")
+    assert dlg._nativos["motor"].text() == "motor 1.0.0 (autorizado)" and dlg.autorizar.text() == "Quitar autorización"
+    assert sin_correr("No disponible: no hay un diseño abierto")          # sin ventana detrás no hay cuerpos
+
+    preferencias = DialogoPreferenciasPlugin("motor", dlg)
+    preferencias.controles["precision"].setValue(5)
+    QTest.mouseClick(preferencias.boton_ok, Qt.LeftButton)
+    assert sdk_gestor_nativo.config("motor") == {"precision": 5, "modo": "rapido"}
+
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.Yes)
+    QTest.mouseClick(dlg.autorizar, Qt.LeftButton)
+    assert not sdk_gestor_nativo.concedido("motor")
+    ruta = str(_paquete(tmp_path, version="2.0.0"))
+    QTest.mouseClick(dlg.actualizar, Qt.LeftButton)
+    assert dlg._nativos["motor"].text() == "motor 2.0.0 (sin autorizar)"
+    assert sdk_gestor_nativo.config("motor") == {"precision": 5, "modo": "rapido"}
+    QTest.mouseClick(dlg.eliminar, Qt.LeftButton)
+    assert sdk_gestor_nativo.instalados() == {} and "motor" not in dlg._nativos
+    dlg.close()
+
+
+def test_nativo_tocado_no_se_autoriza(app_plugins, tmp_path):
+    sdk_gestor_nativo.instalar(_paquete(tmp_path))
+    (sdk_gestor_nativo.extraccion("motor") / "engines" / "motor.exe").write_bytes(b"otro programa")
+    tarjeta = DialogoAutorizarNativo("motor")
+    assert not tarjeta.boton_ok.isEnabled() and tarjeta.estado.text().startswith("⚠ No disponible")
+    tarjeta.close()
+
+
+def test_topes_en_unidades_que_se_entienden():
+    """La tarjeta Autorizar dice «1 hora» y «4 GB», no «3600 s» ni «4096 MB» (UX, P-268)."""
+    from omnicad.ui.dialogo_plugins import _megas, _tiempo
+    assert [_tiempo(s) for s in (3600, 7200, 120, 90)] == ["1 hora", "2 horas", "2 min", "90 s"]
+    assert [_megas(mb) for mb in (4096, 256, 1500)] == ["4 GB", "256 MB", "1500 MB"]
