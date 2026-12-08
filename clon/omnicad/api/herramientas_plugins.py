@@ -12,6 +12,7 @@ from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_diagnostico_nativo as diagnostico
 from .. import sdk_firmas_nativas as firmas
 from .. import sdk_enlaces_nativos as enlaces
+from .. import sdk_optimizacion_nativa as optimizacion
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
@@ -225,13 +226,15 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
              "cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. El motor corre "
              "fuera de OmniCAD con límites de tiempo, memoria y disco. En la CLI usá `omnicad plugin-task`, que espera.")
 def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None = None, args: dict | None = None,
-                      inputs: dict[str, list[str] | dict] | None = None, sequential: bool = False):
+                      inputs: dict[str, list[str] | dict] | None = None, sequential: bool = False,
+                      use_cache: bool = False):
     """plugin: ID del plugin nativo (list_plugin_tasks).
     task: ID de la tarea dentro del plugin.
     bodies: cuerpos (id o nombre) para una tarea de un solo puerto de entrada.
     args: valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
     inputs: mapa puerto → lista de cuerpos, {"file": "ruta"}, {"parameters": true} o {"job": "ID", "output": "puerto"} para enlazar una salida lista del mismo formato; no se combina con bodies.
-    sequential: esperar turno exclusivo, sin otros motores simultáneos."""
+    sequential: esperar turno exclusivo, sin otros motores simultáneos.
+    use_cache: reusar resultado idéntico solo si determinista y sin efectos externos."""
     tarea = ((sdk_gestor_nativo.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(task))
     if tarea is None:
         raise error("INVALID_ARGUMENTS", "No existe la tarea del plugin", "Consultá list_plugin_tasks.")
@@ -245,13 +248,15 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
             raise error("INVALID_ARGUMENTS", str(exc), f"Puertos válidos: {', '.join(declarados) or 'ninguno'}") from None
         entradas = {n: valor if declarados[n].get("source") or enlaces.es_enlace(valor)
                     else [sesion.cuerpo(ref) for ref in valor] for n, valor in elegidos.items()}
-        opciones = {"entradas": entradas, **({"exclusivo": True} if sequential else {})}
+        opciones = {"entradas": entradas, **({"exclusivo": True} if sequential else {}),
+                    **({"usar_cache": True} if use_cache else {})}
         if any(declarados[n].get("source") == "parameters" for n in entradas):
             opciones["documento"] = sesion.doc
         t = _tarea(tareas.iniciar, plugin, task, args, **opciones)
     else:
         cuerpos = [sesion.cuerpo(ref) for ref in bodies or []]
-        t = _tarea(tareas.iniciar, plugin, task, args, cuerpos, **({"exclusivo": True} if sequential else {}))
+        t = _tarea(tareas.iniciar, plugin, task, args, cuerpos, **({"exclusivo": True} if sequential else {}),
+                   **({"usar_cache": True} if use_cache else {}))
     return t.datos()
 
 
@@ -400,3 +405,37 @@ def get_native_publisher_status(sesion, plugin: str):
     if plugin not in sdk_gestor_nativo.instalados():
         raise error("NOT_FOUND", "Plugin nativo no instalado")
     return _nativo(sdk_gestor_nativo.estado_publicador, plugin)
+
+
+
+@herramienta("start_plugin_optimization", "avanzado",
+             "Optimiza argumentos de una tarea nativa usando las entradas de un trabajo guardado. "
+             "Devuelve un ID; las corridas conservan sus resultados sin modificar el documento.")
+def start_plugin_optimization(sesion, job: str, grid: dict, output: str, metric: str,
+                              direction: str = "min", max_runs: int = 20, max_seconds: int = 300,
+                              use_cache: bool = False):
+    """job: ID de un trabajo base repetible.
+    grid: mapa argumento a lista de valores; producto cartesiano acotado.
+    output: puerto de salida JSON.
+    metric: clave numérica de primer nivel del JSON.
+    direction: min o max.
+    max_runs: máximo de corridas, de 1 a 50.
+    max_seconds: tiempo total, de 1 a 3600 segundos, incluida la cola.
+    use_cache: reusar resultados solo si determinista y sin efectos externos."""
+    return _tarea(optimizacion.iniciar, job, grid, output, metric, direction, max_runs, max_seconds, use_cache)
+
+
+@herramienta("get_plugin_optimization", "avanzado",
+             "Consulta el informe de optimización, filas parciales y mejor candidato. Vacío lista los informes.")
+def get_plugin_optimization(sesion, optimization: str | None = None):
+    """optimization: ID de optimización; vacío, todos los informes guardados."""
+    if optimization is None:
+        return {"optimizations": _tarea(optimizacion.listar)}
+    return _tarea(optimizacion.consultar, optimization)
+
+
+@herramienta("cancel_plugin_optimization", "avanzado",
+             "Solicita cancelar una optimización de esta sesión; conserva corridas y resultados anteriores.")
+def cancel_plugin_optimization(sesion, optimization: str):
+    """optimization: ID de optimización."""
+    return _tarea(optimizacion.cancelar, optimization)

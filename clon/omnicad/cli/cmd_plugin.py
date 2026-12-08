@@ -77,7 +77,8 @@ def correr_tarea(ns):
     llamar = util.api().llamar
     r = llamar(sesion, "start_plugin_task", {"plugin": ns.plugin, "task": ns.tarea, "bodies": ns.bodies or None,
                                              "args": _args(ns.pares), "inputs": entradas,
-                                             **({"sequential": True} if getattr(ns, "sequential", False) else {})})
+                                             **({"sequential": True} if getattr(ns, "sequential", False) else {}),
+                                             **({"use_cache": True} if getattr(ns, "use_cache", False) else {})})
     if not r["ok"]:
         util.mostrar("start_plugin_task", r, ns.json, previos)
         return 1
@@ -98,6 +99,8 @@ def correr_tarea(ns):
     if not r["ok"] or r["result"]["state"] != "listo":
         util.mostrar("get_plugin_task", r, ns.json, previos)
         return 1
+    if r["result"].get("cache_hit") and not ns.json:
+        util.decir("Resultado reutilizado de caché", error=True)
     if not r["result"]["has_result"] and not aplicar and exportar is None and ns.read is None:
         util.mostrar("get_plugin_task", r, ns.json, previos)     # la tarea no devuelve geometría: terminó bien
         return 0
@@ -151,7 +154,60 @@ def repetir_trabajo(ns):
     return 0 if r["ok"] and r["result"]["state"] == "listo" else 1
 
 
+def optimizar(ns):
+    try:
+        grilla = json.loads(ns.grid)
+    except ValueError as exc:
+        raise util.UsoError("La grilla debe ser un objeto JSON") from exc
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    if falla is not None:
+        util.mostrar("start_plugin_optimization", falla, ns.json, previos)
+        return 1
+    llamar = util.api().llamar
+    r = llamar(sesion, "start_plugin_optimization", {
+        "job": ns.job, "grid": grilla, "output": ns.output, "metric": ns.metric,
+        "direction": ns.direction, "max_runs": ns.max_runs, "max_seconds": ns.max_seconds,
+        "use_cache": ns.use_cache})
+    if not r["ok"]:
+        util.mostrar("start_plugin_optimization", r, ns.json, previos)
+        return 1
+    args = {"optimization": r["result"]["optimization"]}
+    cortado = False
+    try:
+        while r["ok"] and r["result"]["state"] == "corriendo":
+            time.sleep(PAUSA)
+            r = llamar(sesion, "get_plugin_optimization", args)
+    except KeyboardInterrupt:
+        cortado = True
+        r = llamar(sesion, "cancel_plugin_optimization", args)
+        while r["ok"] and r["result"]["state"] == "corriendo":
+            time.sleep(PAUSA)
+            r = llamar(sesion, "get_plugin_optimization", args)
+    util.mostrar("get_plugin_optimization", r, ns.json, previos)
+    return 130 if cortado else (0 if r["ok"] and r["result"]["state"] == "listo" else 1)
+
+
+def informe_optimizacion(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_plugin_optimization", {"optimization": ns.optimization})
+    util.mostrar("get_plugin_optimization", r, ns.json, previos)
+    return util.codigo(r)
+
+
 def registrar(sub, comun):
+    opt = sub.add_parser("plugin-optimize", parents=[comun], help="optimiza argumentos de un trabajo base")
+    opt.add_argument("job", help="ID del trabajo base")
+    opt.add_argument("--grid", required=True, help="objeto JSON argumento a lista de valores")
+    opt.add_argument("--output", required=True, help="puerto JSON de objetivo")
+    opt.add_argument("--metric", required=True, help="clave numérica de objetivo")
+    opt.add_argument("--direction", choices=("min", "max"), default="min")
+    opt.add_argument("--max-runs", type=int, default=20)
+    opt.add_argument("--max-seconds", type=int, default=300)
+    opt.add_argument("--use-cache", action="store_true", help="reusar resultados deterministas sin efectos externos")
+    opt.set_defaults(func=optimizar)
+    informe = sub.add_parser("plugin-optimization", parents=[comun], help="consulta optimizaciones guardadas")
+    informe.add_argument("optimization", nargs="?", help="ID; vacío lista informes")
+    informe.set_defaults(func=informe_optimizacion)
     listar = sub.add_parser("plugin-jobs", parents=[comun], help="lista trabajos activos y guardados")
     listar.set_defaults(func=listar_trabajos)
     repetir = sub.add_parser("plugin-retry", parents=[comun], help="repite un trabajo con sus entradas guardadas")
@@ -180,5 +236,6 @@ def registrar(sub, comun):
     p.add_argument("--offset", type=int, default=0, help="primera fila o renglón (desde 0)")
     p.add_argument("--limit", type=int, default=100, help="cantidad máxima de filas o renglones (1 a 1000)")
     p.add_argument("--sequential", action="store_true", help="espera un turno exclusivo sin otros motores")
+    p.add_argument("--use-cache", action="store_true", help="reusar resultado determinista sin efectos externos")
     p.add_argument("--no-save", action="store_true", help="no guardar el archivo aunque se aplique")
     p.set_defaults(func=correr_tarea)
