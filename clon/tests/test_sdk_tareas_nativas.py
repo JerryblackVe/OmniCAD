@@ -529,6 +529,30 @@ def test_p274_tarjeta_datos(tmp_path, monkeypatch, plugin):
     dlg.close()
 
 
+def test_p274_previas_a_la_vista(monkeypatch, plugin):
+    """Al abrir «Más opciones» con las previas, la tarjeta crece: nada queda tras el scroll (captura del 8/12)."""
+    from PySide6.QtWidgets import QApplication
+
+    declaracion = {"title": "Datos", "inputs": {}, "outputs": {
+        n: {"format": "csv", "label": n} for n in ("resumen", "normalizada")}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"datos": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    _, dlg, *_ = _tarjeta(None, "datos")
+    dlg.show()
+    dlg.trabajo = SimpleNamespace(tarea=declaracion, resultados={n: {"format": "csv", "label": n}
+                                                                 for n in ("resumen", "normalizada")},
+                                  vistas_datos={n: "a,b\n1,2" for n in ("resumen", "normalizada")})
+    try:
+        dlg._mostrar_salidas()
+        dlg.mas.boton.click()
+        QApplication.processEvents()
+        assert dlg.scroll.verticalScrollBar().maximum() == 0
+    finally:
+        dlg.trabajo = None
+        dlg.close()
+
+
 def test_p274_autorizacion_datos():
     from omnicad.ui.dialogo_plugins import _PERMISOS
 

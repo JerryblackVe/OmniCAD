@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-08 · P-274 verificado.** SDK 2.1 datos JSON/CSV (de ChatGPT): 7 criterios OK, manifiesto 3 se queda; ruff limpio; tests SDK Windows y 1074 en WSL con cargo. Arreglos: pista OUTPUT_TOO_LARGE, tarjeta crece con las previas (test_p274_previas_a_la_vista), fixture Linux. Integrar.
 - **2026-12-08 · P-273 verificado.** SDK 2.1 (entradas y salidas múltiples, de ChatGPT): 7 criterios OK; ruff limpio; 388 tests Windows y 208 en WSL (usuario común, cargo build). Arreglo: filas de resultados fuera del scroll (test_p273_filas_de_resultados_a_la_vista). Veredicto: integrar.
 - **2026-12-08 · P-272 cerrado.** Plugins nativos en Linux: 272 tests SDK OK en Ubuntu 24.04 (WSL) como root y como usuario común (systemd --user, sin root), ejemplo Rust incluido; OOMPolicy=continue para memory.events; Ctrl+C de la CLI parcha solo su time. Ruff limpio.
 - **2026-12-08 · P-272 plugins nativos en Linux.** Ejecutor en cgroup v2 (systemd-run --user --scope: memoria sin swap, procesos, CPU, cgroup.kill, centinela), motor ELF linux-x64, ejemplo Rust y guía. 758 tests OK, ruff limpio. Linux en gris hasta correr test_sdk_ejecutor_nativo en Linux real.

@@ -24,6 +24,7 @@ def motor_datos(tmp_path, monkeypatch):
     for modulo in (sdk, gestor, ejecutor):
         monkeypatch.setattr(modulo, "carpeta_datos", lambda: carpeta)
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
+    monkeypatch.setattr(gestor.paquetes, "plataforma_actual", lambda: "win-amd64" if WIN else "linux-x64")
     spec = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)

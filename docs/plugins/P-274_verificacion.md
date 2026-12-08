@@ -1,4 +1,6 @@
-# P-274 · Verificación pendiente
+# P-274 · Verificación
+
+> Verificado por Claude el 2026-12-08: ver «Verificación de Claude» al final. Lo de abajo es el informe de ChatGPT.
 
 Rama trabajo/chatgpt-P-274, base d550a3bb. Sexta vuelta. Manifiesto 3 habilitado en esta rama. No integrar hasta verificar los criterios pendientes.
 
@@ -97,3 +99,54 @@ de Windows/Linux. No se regeneraron docs/agentes/herramientas.md ni docs/agentes
 - Revisar la compatibilidad de permisos y rutas ambiguas de CLI: para nombres relativos con = usar ./ o --export-port.
   No hay nuevo aislamiento de procesos; P-271 sigue pendiente.
 - No cerrar el ítem hasta los siete criterios del plan. Tope de seis vueltas alcanzado. No empezar P-275.
+
+## Verificación de Claude (2026-12-08)
+
+Veredicto: **integrar**. Los 7 criterios del plan (sección 6) se cumplen con pruebas reales.
+
+- **Manifiesto 3: se queda.** Los puertos de datos traen claves nuevas (`source`, `apply`) y los permisos `datos` y
+  `parametros`; subir el formato hace que un OmniCAD viejo rechace el paquete con un mensaje claro en vez de
+  ignorarlas. Los formatos 1 y 2 siguen igual (criterio 1). Cuesta unas 6 líneas.
+- **Windows:** ruff limpio; `tests/test_sdk_*.py`, `test_doc_agentes`, `test_seguimiento`, `test_setup`, `test_cli`
+  en verde (tests_afectados elige más de 15 grupos por `api/errores.py`: regla 4). `cargo build --release --offline`
+  del ejemplo: 2 s, sin avisos.
+- **WSL (Ubuntu 24.04, usuario prueba, xvfb):** ruff limpio; `cargo build --release --offline`; SDK + doc + seguimiento
+  + CLI: `1074 passed, 2 skipped` (los 2 son de Windows).
+- **Casos límite** (tests de ChatGPT, revisados): CSV vacío, con BOM, comillas, multilínea, columnas distintas, no UTF-8;
+  JSON > 1 MiB → `OUTPUT_TOO_LARGE`; páginas fuera de rango y `limit` fuera de 1–1000; `apply` sin `parametros` o con
+  el permiso revocado → error y documento intacto; Aplicar + deshacer devuelve `largo` de 20 a 10 mm en un paso.
+- **Carga:** CSV de 82,5 MiB y 4,9 M filas: validar 1,5 s, última página 1,2 s, previa al instante (Windows).
+  Cada página relee desde el principio; corre fuera del hilo de la ventana.
+
+Arreglos de Claude:
+- `api/errores.py`: faltaba `OUTPUT_TOO_LARGE` en `PISTAS` (lo lanza `read_plugin_task_output`).
+- `ui/dialogo_tarea_nativa.py`: la tarjeta crece (hasta el 80 % de la pantalla) cuando se abre «Más opciones» o
+  llegan los resultados: antes las vistas previas quedaban en un scroll mínimo y la fila de «Más opciones» se cortaba.
+  La previa CSV ya no parte las filas en dos renglones. Test `test_p274_previas_a_la_vista` (falla sin el arreglo).
+- `tests/test_sdk_ejemplo_datos.py`: en Linux el ejemplo se empaqueta `linux-x64`; el fixture no re-parcheaba la
+  plataforma (la de conftest es `win-amd64`) y fallaban 2 tests.
+- `docs/agentes/herramientas.md` regenerada; `docs/agentes/cli.md`: `@archivo.csv`, `@parametros`, `--read` con
+  `--offset`/`--limit` y exportar `.json`/`.csv`.
+
+### Lista de control UX (con evidencia)
+
+Capturas en `evidencias/p274_tarjeta/` (Qt por defecto, no `offscreen`): `claro_moderno_100_*`, `oscuro_moderno_100_*`,
+`claro_moderno_150_*`; pasos 1 vacío, 2 CSV elegido, 3 resultado, 3b previa abierta, 4–6 parámetros.
+
+1. Una tarjeta: todo en `DialogoTareaNativa`; resultados y previas dentro de la misma (capturas 3 y 3b). ✔
+2. ≤ 5 campos: tarea + entrada visibles; las previas en «Más opciones» con resumen «Vistas previas de datos» (3b). ✔
+3. Correr/Cancelar abajo a la derecha, a la vista a 100 % y 150 %, sin scroll (360×524 y 480×708). ✔
+4. Sin archivo, Correr queda gris; se habilita al elegir uno (capturas 1 y 2; ruta con acentos). ✔
+5. Previa: el motor no da previa en vivo («No disponible», SIN_PREVIA); vistas de datos al terminar (3b). ✔
+6. Mensajes de 1 renglón: «No disponible: Salida solo para leer o exportar» (47 caracteres) en el tooltip; estado
+   «Listo. Leé o exportá…». No hay dibujo que marcar (salida de datos). ✔
+7. Deshacer: Aplicar parámetros = un paso; deshacer devuelve 10 mm (test `test_escalar_parametros_api_deshacer` y
+   captura 6). ✔
+8. Tooltips: Elegir, Quitar, Aplicar (con motivo si está gris), Exportar, previa (`dialogo_tarea_nativa.py`). ✔
+9. Ayuda: el pie explica copia de datos y un solo paso de deshacer. ✔
+10. Atajos/cinta: sin comando nuevo de ventana; MCP `read_plugin_task_output` y CLI `--read` al día, doc regenerada. ✔
+11. Modo simple y experto: la tarjeta no cambia con el modo. ✔
+12. Tema claro, oscuro y 150 %: capturas de los tres; sin `#rrggbb` ni `border-radius` nuevos. ✔
+13. Animaciones: ninguna. ✔
+14. Prueba del novato: ⚠ pendiente (E11 con el OK de Gerardo).
+15. Sin repetir reglas: solo enlace al protocolo. ✔

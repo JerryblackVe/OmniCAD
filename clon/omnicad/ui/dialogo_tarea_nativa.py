@@ -5,7 +5,7 @@ import logging
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton,
                                QScrollArea, QSpinBox,
@@ -111,9 +111,9 @@ class DialogoTareaNativa(QDialog):
         layout = QVBoxLayout(self)
         contenido = QWidget()
         interior = QVBoxLayout(contenido)
-        scroll = QScrollArea(widgetResizable=True)
-        scroll.setWidget(contenido)
-        layout.addWidget(scroll)
+        self.scroll = QScrollArea(widgetResizable=True)
+        self.scroll.setWidget(contenido)
+        layout.addWidget(self.scroll)
         self.grilla = QGridLayout()
         self.grilla.setColumnStretch(1, 1)
         interior.addLayout(self.grilla)
@@ -124,6 +124,7 @@ class DialogoTareaNativa(QDialog):
         self.entradas = {}
         self.mas = Seccion("Más opciones")
         self.mas.resumen.setTextFormat(Qt.PlainText)
+        self.mas.plegada.connect(self._crecer)
         interior.addWidget(self.mas)
         self.salidas = QWidget()
         self.filas_salidas = QGridLayout(self.salidas)
@@ -401,13 +402,20 @@ class DialogoTareaNativa(QDialog):
             control.setEnabled(False)
         self._mostrar_vistas_datos()
         self.salidas.show()
-        self.resize(self.size().expandedTo(self.sizeHint()))  # crece (nunca se achica): nada queda cortado
+        self._crecer()
         self.boton_ok.setText("Aplicar todo")
         self.boton_ok.setEnabled(any(b.isEnabled() for b in self._botones_aplicar.values()))
         self.boton_ok.setToolTip("Aplicar los resultados pendientes (Enter)" if self.boton_ok.isEnabled() else
                                  "No disponible: no hay resultados aplicables")
         _decir(self.estado, "Listo. Aplicá o exportá los resultados." if self.boton_ok.isEnabled() else
                "Listo. Leé o exportá los resultados.")
+
+    def _crecer(self, *_):
+        """Crece (nunca se achica) hasta mostrar todo el contenido, sin pasar el 80 % de la pantalla."""
+        self.layout().activate()
+        falta = max(0, self.scroll.widget().sizeHint().height() - self.scroll.viewport().height())
+        alto = min(self.height() + falta, self.screen().availableGeometry().height() * 8 // 10)
+        self.resize(self.size().expandedTo(self.sizeHint()).expandedTo(QSize(0, alto)))
 
     def _mostrar_vistas_datos(self):
         vistas = getattr(self.trabajo, "vistas_datos", {})
@@ -417,7 +425,7 @@ class DialogoTareaNativa(QDialog):
             fila = self.mas.grilla.rowCount()
             rotulo = QLabel(self.trabajo.resultados[nombre]["label"], wordWrap=True)
             rotulo.setTextFormat(Qt.PlainText)
-            previa = QPlainTextEdit(readOnly=True)
+            previa = QPlainTextEdit(readOnly=True, lineWrapMode=QPlainTextEdit.NoWrap)  # una fila por renglón
             previa.setPlainText(texto)
             previa.setMaximumHeight(self.fontMetrics().lineSpacing() * 8)
             previa.setToolTip("Vista previa; exportá para leer todos los datos")
