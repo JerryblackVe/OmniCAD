@@ -63,6 +63,7 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
                 destino.flush()
                 os.fsync(destino.fileno())
             datos = paquetes.inspeccionar(temporal, id_valido, **limites)
+            publicador = firmas.exigir_firma(datos)
             nombre = datos["id"]
             final = carpeta / f"{nombre}.omplugin"
             if nombre in ocupados():
@@ -81,7 +82,7 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
             else:
                 os.replace(temporal, final)
             resultado = {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"],
-                         "publisher": firmas.exigir_firma(datos)}
+                         "publisher": publicador}
             if "self_tests" in datos:
                 pruebas = datos["self_tests"]
                 resultado.update(self_tests=pruebas,

@@ -31,6 +31,7 @@ from pathlib import Path
 
 from . import carpeta_datos
 from . import sdk_almacen_nativo as almacen
+from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import preparar_archivos, puertos
@@ -473,6 +474,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     if registro is None:
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
     if not gestor.concedido(nombre):
+        firmas.exigir_firma(registro["manifest"])
         raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
     if sha_esperado is not None and registro["sha256"] != sha_esperado:
         raise ValueError("Cambió la versión instalada")
