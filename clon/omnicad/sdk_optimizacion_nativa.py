@@ -154,6 +154,8 @@ def iniciar(job, grilla, puerto, medida, direccion="min", max_corridas=20, max_s
     if direccion not in ("min", "max") or not _texto(medida, 128) or type(usar_cache) is not bool:
         raise ValueError("Objetivo u opción de caché inválidos")
     carpeta_base = tareas._base_historial() / job
+    if not carpeta_base.is_dir():
+        raise LookupError("No existe el trabajo base")
     base = historial.recuperar(carpeta_base)
     if not tareas._puede_repetir(base):
         raise ValueError("No disponible: elegí un trabajo base repetible")
