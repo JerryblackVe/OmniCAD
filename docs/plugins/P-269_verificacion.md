@@ -137,8 +137,11 @@ con `cryptography 50.0.2` y Python 3.12.10 del venv de la PC.
 - **Doc:** `docs/agentes/herramientas.md` regenerado (470 herramientas, incluye `get_native_publisher_status`) y
   `docs/agentes/cli.md` con `plugin-publisher`. `test_doc_agentes.py` en verde.
 - **Salidas reales:** `ruff check .` → `All checks passed!`. `pytest tests/ -q -k sdk` → `643 passed, 12 skipped,
-  1 failed`: el rojo es `test_la_tarjeta_corre_aplica_sin_trabar_la_ventana`, timing `fluida()` a 250 ms, que pasa
-  3/3 aislado y en una corrida de 719 tests; es carga de otros agentes (fila P-291), no el código de P-269.
+  1 failed`: el rojo es `test_la_tarjeta_corre_aplica_sin_trabar_la_ventana`, timing `fluida()` a 250 ms. En `-k sdk`
+  corren antes las pruebas del ejecutor con subprocesos reales y el hueco de la ventana supera 250 ms; el mismo test
+  pasa 3/3 aislado y en una corrida de 719 tests donde va antes del ejecutor. Es carga del entorno (fila P-291), no
+  el código de P-269: su camino usa `DialogoTareaNativa` con `ejecutor.iniciar_tarea` y `gestor.concedido`
+  sustituidos, y no toca los archivos cambiados.
   Doc/claves/seguimiento y los tests de firma/gestor/API/UI/ejemplo: `719 passed, 4 skipped`.
 - **Rust:** `src/` del ejemplo no cambió (solo `empaquetar.py`); no se recompiló.
 - **Limitaciones:** no se probó Linux/WSL, ni la UI real a 150 %, ni la suite nocturna. El grafo de
