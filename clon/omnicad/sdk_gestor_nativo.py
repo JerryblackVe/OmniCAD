@@ -21,6 +21,7 @@ from . import sdk_aislamiento_nativo as aislamiento
 from . import sdk_almacen_nativo as almacen
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_python_nativo as python
+from . import sdk_zip_nativo as zip_nativo
 from .sdk_puertos_nativos import puertos
 
 _LOG = logging.getLogger(__name__)
@@ -29,7 +30,7 @@ NO_DISPONIBLE = {"win-amd64": aislamiento.SIN_WINDOWS, "linux-x64": aislamiento.
 _REGISTRO = "registro.json"
 _CONFIG = "config.json"
 _CONCESIONES = "concesiones.json"
-_TOPE_JSON = 8 * 1024**2
+_TOPE_JSON = zip_nativo.TOPE_REGISTRO
 
 
 def carpeta():
@@ -61,7 +62,10 @@ def _leer(ruta, defecto):
     """JSON propio del gestor; si falta o está dañado vale `defecto` (deniega por defecto)."""
     try:
         with open(ruta, encoding="utf-8") as archivo:
-            return json.loads(archivo.read(_TOPE_JSON + 1))
+            contenido = archivo.read(_TOPE_JSON + 1)
+            if len(contenido) > _TOPE_JSON:
+                raise ValueError("Registro demasiado grande")
+            return json.loads(contenido)
     except FileNotFoundError:
         return defecto
     except (OSError, ValueError):
@@ -143,6 +147,8 @@ def _extraer(paquete_zip, datos, destino):
     destino.mkdir(parents=True)
     archivos = {}
     with ZipFile(paquete_zip) as paquete:
+        if shutil.disk_usage(destino).free < sum(paquete.getinfo(n).file_size for n in datos["files"]):
+            raise ValueError("Espacio insuficiente para extraer el paquete")
         for nombre, esperado in datos["files"].items():
             info = paquete.getinfo(nombre)
             archivo = destino.joinpath(*nombre.split("/"))
