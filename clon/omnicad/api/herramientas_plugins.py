@@ -291,8 +291,9 @@ def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: s
         datos.update(kind=resumen["kind"], bbox=resumen["bbox"])
     if outputs is not None and not apply:
         raise error("INVALID_ARGUMENTS", "Outputs requiere apply")
-    elegidas = list(salidas) if outputs is None else outputs
-    if apply and (not elegidas or len(set(elegidas)) != len(elegidas) or set(elegidas) - salidas.keys()):
+    aplicables = {n for n, s in salidas.items() if sdk_paquetes_nativos.REGISTRO_FORMATOS[s["format"]]["aplicable"]}
+    elegidas = [n for n in salidas if n in aplicables] if outputs is None else outputs
+    if apply and (not elegidas or len(set(elegidas)) != len(elegidas) or set(elegidas) - aplicables):
         raise error("INVALID_ARGUMENTS", "Salidas a aplicar inválidas", f"Puertos válidos: {', '.join(salidas)}")
     if output is not None and export_path is None:
         raise error("INVALID_ARGUMENTS", "Output requiere export_path")

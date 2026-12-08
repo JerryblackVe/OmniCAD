@@ -27,14 +27,43 @@ _MINIMO_EXPANSION = 1024**2    # un archivo chico muy comprimible (un .json) no 
 BLOQUE = 1024**2
 _MANIFIESTO = "manifest.json"
 _PERMISOS = {"motores", "solidos", "mallas", "aplicar_resultados"}
-FORMATOS = ("step", "stl")
-EXTENSIONES = {formato: formato for formato in FORMATOS}
-_PERMISO_FORMATO = {"step": "solidos", "stl": "mallas"}
 _TIPOS_ARG = ("float", "int", "bool", "choice")
 MARCADORES = ("entrada", "salida")
 # Máximos de OmniCAD: el paquete puede pedir menos, nunca más (se recorta).
 LIMITES_MAXIMOS = {"seconds": 3600, "memory_mb": 4096, "disk_mb": 4096}
 _RUTA_ABSOLUTA = re.compile(r"^[A-Za-z]:|^[\\/]|(^|[\\/])\.\.([\\/]|$)")
+
+
+def _escribir_step(cuerpos, ruta):
+    from .io_archivos.exportar import exportar_step
+    return exportar_step(cuerpos, ruta)
+
+
+def _escribir_stl(cuerpos, ruta):
+    from .io_archivos.exportar import exportar_stl
+    return exportar_stl(cuerpos, ruta)
+
+
+def _leer_step(ruta):
+    from .sdk_tareas_nativas import _leer_step as leer
+    return leer(ruta)
+
+
+def _leer_stl(ruta):
+    from .sdk_tareas_nativas import _leer_stl as leer
+    return leer(ruta)
+
+
+# P-273: registro único, con importaciones diferidas para validar ZIP sin OCC.
+REGISTRO_FORMATOS = {
+    "step": {"extension": "step", "permiso": "solidos", "tope_bytes": 256 * 2**20,
+             "escribir": _escribir_step, "leer": _leer_step, "aplicable": True},
+    "stl": {"extension": "stl", "permiso": "mallas", "tope_bytes": 84 + 50 * 2_000_000,
+            "escribir": _escribir_stl, "leer": _leer_stl, "aplicable": True},
+}
+FORMATOS = tuple(REGISTRO_FORMATOS)
+EXTENSIONES = {n: f["extension"] for n, f in REGISTRO_FORMATOS.items()}
+_PERMISO_FORMATO = {n: f["permiso"] for n, f in REGISTRO_FORMATOS.items()}
 
 
 def _ruta_valida(ruta):

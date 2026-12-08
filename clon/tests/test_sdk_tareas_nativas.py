@@ -374,3 +374,38 @@ def test_la_tarjeta_no_se_traba_si_lanzar_falla_de_golpe(plugin, monkeypatch):
     clic(dlg.boton_ok)
     hasta(lambda: not dlg.reloj.isActive())
     assert "se rompió la copia" in dlg.estado.text() and dlg.boton_ok.isEnabled() and dlg.trabajo is None
+
+
+def test_p273_tarjeta_puertos(monkeypatch, plugin):
+    from PySide6.QtWidgets import QComboBox
+
+    declaracion = {"title": "Unir", "inputs": {
+        f"p{i}": {"format": "stl", "label": f"Pieza {i}"} for i in range(6)},
+        "outputs": {"union": {"format": "stl", "label": "Unión"}}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {
+            "unir": declaracion, "antigua": {"title": "Antigua", "input": "stl", "output": None}}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    sesion, dlg, *_ = _tarjeta(None, "unir")
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    assert len(dlg.entradas) == 6 and dlg.grilla.rowCount() == 5
+    assert not dlg.mas.isHidden()
+    assert all(isinstance(c, QComboBox) and c.currentData() == cuerpo for c in dlg.entradas.values())
+    dlg.entradas["p0"].setCurrentIndex(0)
+    assert not dlg.boton_ok.isEnabled()
+    dlg.entradas["p0"].setCurrentIndex(1)
+    assert dlg.boton_ok.isEnabled()
+    assert set(dlg._seleccion()) == set(declaracion["inputs"])
+    dlg.entradas["p0"].setCurrentIndex(0)
+    assert not dlg.boton_ok.isEnabled()
+    dlg.tarea.setCurrentIndex(dlg.tarea.findData("antigua"))
+    assert dlg.boton_ok.isEnabled() and set(dlg.entradas) == {"entrada"}
+
+
+def test_p273_autorizar_muestra_formatos():
+    from omnicad.ui.dialogo_plugins import _detalle_tarea
+
+    texto = _detalle_tarea({"title": "Unir", "limits": {"seconds": 60, "memory_mb": 256, "disk_mb": 512},
+                            "inputs": {"a": {"label": "Pieza", "format": "step"}},
+                            "outputs": {"union": {"label": "Malla", "format": "stl"}}})
+    assert "Lee: Pieza (STEP)" in texto and "Escribe: Malla (STL)" in texto

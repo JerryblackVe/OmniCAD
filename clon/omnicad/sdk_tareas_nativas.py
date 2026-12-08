@@ -13,7 +13,6 @@ from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_gestor_nativo as gestor
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_puertos_nativos as puertos
-from .io_archivos import exportar
 from .nucleo import geometria as geo
 from .nucleo import intercambio
 from .nucleo import malla as ml
@@ -22,37 +21,44 @@ from .timeline.operaciones import OpOperacionBase
 from .timeline.ops_malla import OpInsertarMalla
 
 CAJA_MAXIMA = 1e6           # mm: un resultado que llega a 1 km del origen es basura del motor
-TOPE_RESULTADO = {"stl": 84 + 50 * TOPE_TRIANGULOS,      # un STL binario con el tope de triángulos (~95 MiB)
-                  "step": 256 * 2**20}
+TOPE_RESULTADO = {n: f["tope_bytes"] for n, f in paquetes.REGISTRO_FORMATOS.items()}
 
 
 def escribir_entrada(cuerpos, formato):
     """La función que deja la copia de `cuerpos` en la carpeta del trabajo (`iniciar_tarea(..., entrada=)`)."""
     if not cuerpos:
         raise ValueError("Elegí al menos un cuerpo para la tarea")
-    if formato == "step":
-        return lambda ruta: exportar.exportar_step(cuerpos, ruta)
-    return lambda ruta: exportar.exportar_stl(cuerpos, ruta)
+    if formato not in paquetes.REGISTRO_FORMATOS:
+        raise ValueError("Formato de entrada desconocido")
+    escribir = paquetes.REGISTRO_FORMATOS[formato]["escribir"]
+    return lambda ruta: escribir(cuerpos, ruta)
+
+
+def _leer_stl(ruta):
+    resultado = ml.leer_stl(ruta)
+    if len(resultado.caras) > TOPE_TRIANGULOS:
+        raise ValueError(f"El resultado tiene más de {TOPE_TRIANGULOS:,} triángulos".replace(",", "."))
+    return resultado, resultado.caja()
+
+
+def _leer_step(ruta):
+    resultado = intercambio.leer_step(ruta)
+    if not geo.caras(resultado) or not geo.es_valida(resultado):
+        raise ValueError("El resultado del motor no es una geometría válida con caras")
+    return resultado, geo.caja_envolvente(resultado)
 
 
 def leer_resultado(ruta, formato):
     """Lee y valida lo que dejó el motor: una forma OCC (STEP) o una `Malla` (STL). ValueError si no sirve."""
     ruta = Path(ruta)
+    if formato not in paquetes.REGISTRO_FORMATOS:
+        raise ValueError("Formato de salida desconocido")
     if not ruta.is_file():
         raise ValueError("El motor terminó sin dejar resultado")
     if ruta.stat().st_size > TOPE_RESULTADO[formato]:
         raise ValueError(f"El resultado pesa más de {TOPE_RESULTADO[formato] // 2**20} MiB")
     try:
-        if formato == "stl":
-            resultado = ml.leer_stl(ruta)
-            if len(resultado.caras) > TOPE_TRIANGULOS:
-                raise ValueError(f"El resultado tiene más de {TOPE_TRIANGULOS:,} triángulos".replace(",", "."))
-            caja = resultado.caja()
-        else:
-            resultado = intercambio.leer_step(ruta)
-            if not geo.caras(resultado) or not geo.es_valida(resultado):     # sin caras sería un cuerpo invisible
-                raise ValueError("El resultado del motor no es una geometría válida con caras")
-            caja = geo.caja_envolvente(resultado)
+        resultado, caja = paquetes.REGISTRO_FORMATOS[formato]["leer"](ruta)
     except geo.ErrorGeometria as e:
         raise ValueError(f"El resultado del motor no se pudo leer: {e}") from e
     if caja is None or not all(math.isfinite(v) and abs(v) <= CAJA_MAXIMA for punto in caja for v in punto):
@@ -230,4 +236,8 @@ def exportar_resultado(job, ruta, puerto=None):
 def aplicar_trabajo(doc, job, nombre=None, puerto=None):
     """Aplica el resultado revisado del trabajo como UN paso del timeline (ver `aplicar`)."""
     t = trabajo(job)
-    return aplicar(doc, t.plugin, resultado_listo(t, puerto), nombre or t.titulo)
+    resultado = resultado_listo(t, puerto)
+    salida = t.resultados[puerto] if puerto is not None else next(iter(t.resultados.values()))
+    if not paquetes.REGISTRO_FORMATOS[salida["format"]]["aplicable"]:
+        raise ValueError("Esta salida no se aplica al diseño")
+    return aplicar(doc, t.plugin, resultado, nombre or t.titulo)
