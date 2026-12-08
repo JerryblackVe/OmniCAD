@@ -146,3 +146,50 @@ def comprobar_salida(trabajo, ruta, puerto, tope):
             "Archivo de salida inseguro")
     _exigir(estado.st_size <= tope, "Resultado supera el tamaño permitido")
     return estado.st_size
+
+
+def preparar_archivos(trabajo, tarea, extensiones, fuentes, valores):
+    """Crea copias de las entradas y reserva las rutas de salida antes de lanzar.
+
+    fuentes contiene rutas o funciones de escritura del SDK, nunca del manifiesto.
+    El llamador elimina toda la carpeta si falla alguna copia.
+    """
+    import shutil
+
+    entradas, _ = puertos(tarea)
+    _exigir(isinstance(fuentes, dict) and fuentes.keys() <= entradas.keys(), "Puerto de entrada desconocido")
+    for nombre, puerto in entradas.items():
+        _exigir(not puerto["required"] or fuentes.get(nombre) is not None, "Falta una entrada obligatoria")
+    rutas_entrada, rutas_salida = rutas(trabajo, tarea, extensiones)
+    textos = dict(valores)
+    ausentes = set()
+    for nombre, ruta in rutas_entrada.items():
+        fuente = fuentes.get(nombre)
+        if fuente is None:
+            ausentes.add(nombre)
+            continue
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        if callable(fuente):
+            fuente(ruta)
+        else:
+            shutil.copyfile(fuente, ruta)
+        textos[nombre] = str(ruta)
+    for nombre, ruta in rutas_salida.items():
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        textos[nombre] = str(ruta)
+    return resolver_comando(tarea["command"], textos, ausentes), rutas_salida
+
+
+def leer_salidas(trabajo, tarea, extensiones, topes, lector):
+    """Devuelve todas las salidas válidas juntas, o falla sin entregar ninguna."""
+    _, salidas = puertos(tarea)
+    _, caminos = rutas(trabajo, tarea, extensiones)
+    resultados = {}
+    for nombre, puerto in salidas.items():
+        formato = puerto["format"]
+        ruta = caminos[nombre]
+        cantidad = comprobar_salida(trabajo, ruta, puerto, topes[formato])
+        if cantidad is not None:
+            resultados[nombre] = {"format": formato, "label": puerto["label"], "bytes": cantidad,
+                                  "resultado": lector(ruta, formato)}
+    return resultados

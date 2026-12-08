@@ -14,7 +14,7 @@ import sys
 from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
-from .sdk_puertos_nativos import _claves, _exigir, _texto
+from .sdk_puertos_nativos import _claves, _exigir, _texto, validar_puertos
 
 VERSION_SDK = "2"
 TOPE_ARCHIVO = 2 * 1024**3
@@ -28,6 +28,7 @@ BLOQUE = 1024**2
 _MANIFIESTO = "manifest.json"
 _PERMISOS = {"motores", "solidos", "mallas", "aplicar_resultados"}
 FORMATOS = ("step", "stl")
+EXTENSIONES = {formato: formato for formato in FORMATOS}
 _PERMISO_FORMATO = {"step": "solidos", "stl": "mallas"}
 _TIPOS_ARG = ("float", "int", "bool", "choice")
 MARCADORES = ("entrada", "salida")
@@ -83,24 +84,30 @@ def _argumento(nombre, arg):
                 and arg.get("min", defecto) <= defecto <= arg.get("max", defecto), f"Rango inválido en «{nombre}»")
 
 
-def _tarea(nombre, tarea, motores, permisos, id_valido):
+def _tarea(nombre, tarea, motores, permisos, id_valido, formato=1):
     que = f"la tarea «{nombre}»"
-    _claves(tarea, ("engine", "title", "command", "input", "output"), ("help", "args", "limits"), que)
+    campos = ("input", "output") if formato == 1 else ("inputs", "outputs")
+    _claves(tarea, ("engine", "title", "command", *campos), ("help", "args", "limits"), que)
     _exigir(id_valido(nombre) and isinstance(tarea["engine"], str) and tarea["engine"] in motores,
             f"Motor no declarado en {que}")
     _exigir(_texto(tarea["title"], 60) and _texto(tarea.get("help", "-")), f"Textos inválidos en {que}")
-    _exigir(tarea["input"] in (None, *FORMATOS) and tarea["output"] in (None, *FORMATOS), f"Formato inválido en {que}")
-    # Leer o devolver geometría pide su permiso; aplicar el resultado al documento pide además «aplicar_resultados»
-    # (sin él, el resultado se ve o se exporta).
-    for formato in (tarea["input"], tarea["output"]):
-        permiso = _PERMISO_FORMATO.get(formato)
-        _exigir(permiso is None or permiso in permisos, f"{que.capitalize()} usa «{formato}» sin pedir «{permiso}»")
+    if formato == 1:
+        _exigir(tarea["input"] in (None, *FORMATOS) and tarea["output"] in (None, *FORMATOS),
+                f"Formato inválido en {que}")
+        # Leer o devolver geometría pide su permiso; aplicar pide además «aplicar_resultados».
+        for tipo in (tarea["input"], tarea["output"]):
+            permiso = _PERMISO_FORMATO.get(tipo)
+            _exigir(permiso is None or permiso in permisos, f"{que.capitalize()} usa «{tipo}» sin pedir «{permiso}»")
     args = tarea.get("args", {})
     _exigir(isinstance(args, dict) and len(args) <= 15, f"Argumentos inválidos en {que}")
     for clave, arg in args.items():
         _exigir(id_valido(clave) and clave not in MARCADORES, f"Nombre de argumento inválido en {que}")
         _argumento(clave, arg)
-    marcadores = {*args, *(m for m, f in (("entrada", "input"), ("salida", "output")) if tarea[f])}
+    if formato == 1:
+        marcadores = {*args, *(m for m, f in (("entrada", "input"), ("salida", "output")) if tarea[f])}
+    else:
+        entradas, salidas = validar_puertos(tarea, permisos, _PERMISO_FORMATO)
+        marcadores = {*args, *entradas, *salidas}
     comando = tarea["command"]
     _exigir(isinstance(comando, list) and len(comando) <= 64 and all(_texto(t, 200) for t in comando),
             f"Comando inválido en {que}")

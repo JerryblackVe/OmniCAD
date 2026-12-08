@@ -31,7 +31,7 @@ from pathlib import Path
 from . import carpeta_datos
 from . import sdk_gestor_nativo as gestor
 from . import sdk_paquetes_nativos as paquetes
-from .sdk_puertos_nativos import resolver_comando
+from .sdk_puertos_nativos import preparar_archivos, puertos
 
 TOPE_SALIDA = 64 * 1024          # lo que se guarda de la salida del motor (lo último)
 MAXIMO_PROCESOS = 32             # el motor y sus hijos, a la vez
@@ -455,7 +455,7 @@ def valor_argumento(nombre, declarado, valor):
     return repr(float(valor)) if tipo == "float" else str(valor)
 
 
-def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
+def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -476,30 +476,29 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
     if extra := set(valores) - set(declarados):
         raise ValueError(f"Argumentos desconocidos: {', '.join(sorted(extra))}")
     textos = {k: valor_argumento(k, d, valores.get(k, d["default"])) for k, d in declarados.items()}
-    if bool(tarea["input"]) != (entrada is not None):
-        raise ValueError(f"La tarea «{tarea_id}» {'pide' if tarea['input'] else 'no lleva'} un archivo de entrada")
+    puertos_entrada, _ = puertos(tarea)
+    if entradas is not None and entrada is not None:
+        raise ValueError("Elegí entrada o entradas, no ambas")
+    if entradas is None:
+        if "inputs" not in tarea and bool(tarea["input"]) != (entrada is not None):
+            raise ValueError(f"La tarea «{tarea_id}» {'pide' if tarea['input'] else 'no lleva'} un archivo de entrada")
+        if entrada is not None and len(puertos_entrada) != 1:
+            raise ValueError("La tarea no tiene una única entrada")
+        entradas = {next(iter(puertos_entrada)): entrada} if entrada is not None else {}
     paquete = Path(_corta(gestor.extraccion(nombre)))       # comprueba que sus archivos no cambiaron
     motor = paquete.joinpath(*manifiesto["engines"][tarea["engine"]].split("/"))
     limites = paquetes.limites_efectivos(tarea)
     trabajo = carpeta_trabajos() / secrets.token_hex(6)
     trabajo.mkdir(parents=True)
     try:
-        if entrada is not None:
-            destino = trabajo / f"entrada.{tarea['input']}"
-            if callable(entrada):
-                entrada(destino)
-            else:
-                shutil.copyfile(entrada, destino)
-            textos["entrada"] = str(destino)
-        salida = trabajo / f"salida.{tarea['output']}" if tarea["output"] else None
-        if salida is not None:
-            textos["salida"] = str(salida)
+        argumentos, salidas = preparar_archivos(trabajo, tarea, paquetes.EXTENSIONES, entradas, textos)
+        salida = salidas.get("salida") if "inputs" not in tarea else None
         (trabajo / "config.json").write_text(json.dumps(gestor.config(nombre)), encoding="utf-8")
         # Marca de qué corre acá, antes de lanzar: si OmniCAD se cae, la carpeta que `limpiar` encuentra lo dice. El
         # estado vivo está en `sdk_tareas_nativas` (el motor muere con el proceso que lo lanzó: ningún otro lo sigue).
         (trabajo / "estado.json").write_text(json.dumps({"plugin": nombre, "task": tarea_id, "state": "corriendo"}),
                                              encoding="utf-8")
-        argv = [_corta(motor)] + resolver_comando(tarea["command"], textos)
+        argv = [_corta(motor)] + argumentos
         if os.name == "nt":
             entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),
                        "TEMP": str(trabajo), "TMP": str(trabajo)}

@@ -171,3 +171,60 @@ def test_carpeta_salida_enlace(tmp_path):
         pytest.skip("El sistema no permite enlaces simbólicos")
     with pytest.raises(ValueError, match="Carpeta de salida insegura"):
         p.comprobar_salida(trabajo, trabajo / "salida/union.stl", salidas["union"], 100)
+
+
+def test_preparar_archivos_y_salidas(tmp_path):
+    tarea = _tarea()
+    tarea["command"] = ["{a}", "{b}", "{union}", "{solo_a}", "{escala}"]
+    fuente = tmp_path / "original.step"
+    fuente.write_bytes(b"pieza")
+    trabajo = tmp_path / "trabajo"
+    trabajo.mkdir()
+    extensiones = {"step": "step", "stl": "stl"}
+    argv, salidas = p.preparar_archivos(trabajo, tarea, extensiones, {"a": fuente}, {"escala": "2"})
+    assert argv == [str(trabajo / "entrada/a.step"), str(salidas["union"]), str(salidas["solo_a"]), "2"]
+    assert (trabajo / "entrada/a.step").read_bytes() == b"pieza"
+    assert fuente.read_bytes() == b"pieza"
+    salidas["union"].write_bytes(b"malla")
+    (trabajo / "salida/ignorado.stl").write_bytes(b"otro")
+    resultados = p.leer_salidas(trabajo, tarea, extensiones, {"step": 100, "stl": 100},
+                                lambda ruta, formato: ruta.read_bytes())
+    assert resultados == {"union": {"format": "stl", "label": "Unión", "bytes": 5, "resultado": b"malla"}}
+
+
+def test_preparar_dos_copias_y_legacy(tmp_path):
+    tarea = _tarea()
+    tarea["command"] = ["{a}", "{b}", "{union}", "{solo_a}"]
+    fuente = tmp_path / "original"
+    fuente.write_bytes(b"cuerpo")
+    trabajo = tmp_path / "trabajo"
+    trabajo.mkdir()
+    extensiones = {"step": "step", "stl": "stl"}
+    argv, _ = p.preparar_archivos(trabajo, tarea, extensiones, {"a": fuente, "b": fuente}, {})
+    assert argv[:2] == [str(trabajo / "entrada/a.step"), str(trabajo / "entrada/b.stl")]
+    assert all((trabajo / ruta).read_bytes() == b"cuerpo" for ruta in ("entrada/a.step", "entrada/b.stl"))
+    antigua = {"input": "stl", "output": "stl", "command": ["{entrada}", "{salida}", "{escala}"]}
+    argv, salidas = p.preparar_archivos(trabajo, antigua, extensiones,
+                                      {"entrada": lambda ruta: ruta.write_bytes(b"copia")}, {"escala": "2.0"})
+    assert argv == [str(trabajo / "entrada.stl"), str(trabajo / "salida.stl"), "2.0"]
+    assert salidas == {"salida": trabajo / "salida.stl"}
+    assert (trabajo / "entrada.stl").read_bytes() == b"copia"
+
+
+def test_preparar_rechaza_antes_de_copiar(tmp_path):
+    tarea = _tarea()
+    tarea["command"] = []
+    with pytest.raises(ValueError, match="obligatoria"):
+        p.preparar_archivos(tmp_path, tarea, {}, {"b": lambda ruta: pytest.fail("No debe copiar")}, {})
+    assert not list(tmp_path.iterdir())
+
+
+def test_leer_salidas_falla_si_falta_obligatoria(tmp_path):
+    tarea = _tarea()
+    tarea["outputs"]["solo_a"]["required"] = True
+    carpeta = tmp_path / "salida"
+    carpeta.mkdir()
+    (carpeta / "union.stl").write_bytes(b"malla")
+    with pytest.raises(ValueError, match="La tarea no devolvió «Copia»"):
+        p.leer_salidas(tmp_path, tarea, {"step": "step", "stl": "stl"}, {"step": 100, "stl": 100},
+                       lambda ruta, formato: ruta.read_bytes())
