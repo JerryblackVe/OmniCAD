@@ -108,6 +108,7 @@ class Trabajo:
         self.titulo, self.tarea = tarea["title"], tarea
         self.formato = tarea.get("output")
         self.resultados = {}
+        self.vistas_datos = {}
         self._cancelado = threading.Event()
         self._publicacion = threading.Lock()
         self.ejecucion, self.estado, self.mensaje, self.resultado = ejecucion, "corriendo", "", None
@@ -136,13 +137,15 @@ class Trabajo:
     def _seguir(self):
         estado = self.ejecucion.esperar()
         mensaje = self.ejecucion.mensaje
-        resultados = {}
+        resultados, vistas = {}, {}
         if estado == "terminado":
             self.estado = "revisando"
             try:
                 if not self._cancelado.is_set():
                     resultados = puertos.leer_salidas(self.ejecucion.carpeta, self.tarea, paquetes.EXTENSIONES,
                                                      TOPE_RESULTADO, leer_resultado)
+                    vistas = {n: datos.vista_previa(s["resultado"]) for n, s in resultados.items()
+                              if isinstance(s["resultado"], datos.Datos)}
                 estado = "listo"
             except Exception as error:          # hilo aparte: una falla rara no puede dejarlo «revisando» para siempre
                 estado, mensaje = "fallido", str(error) or type(error).__name__
@@ -153,6 +156,7 @@ class Trabajo:
                 estado, mensaje = "cancelado", "Tarea cancelada"
             if estado == "listo":
                 self.resultados = resultados
+                self.vistas_datos = vistas
                 if len(resultados) == 1:
                     self.resultado = next(iter(resultados.values()))["resultado"]
             self.mensaje, self.estado = mensaje, estado

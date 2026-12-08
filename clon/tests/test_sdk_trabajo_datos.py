@@ -38,6 +38,7 @@ def _trabajo(tmp_path, monkeypatch, contenido=b'{"media":2.5}'):
 def test_resultados_datos_sin_carpeta(tmp_path, monkeypatch):
     t = _trabajo(tmp_path, monkeypatch)
     assert t.estado == "listo" and not t.ejecucion.carpeta.exists()
+    assert t.vistas_datos == {"resumen": '{\n  "media": 2.5\n}', "tabla": "a | b\n1 | 2\n3 | 4"}
     assert tareas.resultado_listo(t, "resumen").leer() == {"media": 2.5}
     assert tareas.resultado_listo(t, "tabla").leer(1) == [["3", "4"]]
     assert tareas.exportar_resultado(t.id, tmp_path / "r.csv", "tabla").read_bytes() == b"a,b\n1,2\n3,4\n"

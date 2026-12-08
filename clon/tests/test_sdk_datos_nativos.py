@@ -98,3 +98,31 @@ def test_topes_y_archivo_borrado(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="No se encuentra"):
         datos.copiar_datos(ruta, tmp_path / "copia.csv", "csv")
     assert not (tmp_path / "copia.csv").exists()
+
+
+def test_previa_json_acotada(tmp_path):
+    resultado = datos.leer_datos(_archivo(tmp_path, "json", b'{"x":[1,2]}'), "json")
+    assert datos.vista_previa(resultado) == '{\n  "x": [\n    1,\n    2\n  ]\n}'
+    contenido = json.dumps(list(range(1000))).encode()
+    resultado = datos.leer_datos(_archivo(tmp_path, "json", contenido), "json")
+    previa = datos.vista_previa(resultado)
+    assert len(previa.splitlines()) == 200 and previa.endswith("…")
+    resultado = datos.leer_datos(_archivo(tmp_path, "json", b'"' + b'x' * (2**21) + b'"'), "json")
+    assert "exportá" in datos.vista_previa(resultado)
+
+
+def test_previa_csv_texto_y_20_filas(tmp_path):
+    contenido = ('a,b\n' + '"<b>texto</b>",=CMD(1)\n' + '1,2\n' * 18 + '20,20\n21,21\n').encode()
+    resultado = datos.leer_datos(_archivo(tmp_path, "csv", contenido), "csv")
+    previa = datos.vista_previa(resultado)
+    assert "<b>texto</b> | =CMD(1)" in previa
+    assert "20 | 20" in previa and "21 | 21" not in previa
+    assert len(previa.splitlines()) == 22
+
+
+def test_previa_csv_celdas_grandes(tmp_path):
+    contenido = (','.join('c' + str(i) for i in range(1000)) + '\n' + ','.join('x' * 200 for _ in range(1000))).encode()
+    resultado = datos.leer_datos(_archivo(tmp_path, "csv", contenido), "csv")
+    previa = datos.vista_previa(resultado)
+    assert len(previa) <= 32_000 and previa.endswith("…")
+    assert "x" * 127 + "…" in previa

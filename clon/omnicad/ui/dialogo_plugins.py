@@ -17,7 +17,8 @@ _LOG = logging.getLogger(__name__)
 _CARPETA_PLUGIN = "plugins/ultima_carpeta"
 _TOPE_AVISO = 20000      # letras de cada aviso de licencia en la ventana
 _PERMISOS = {"motores": "Correr sus programas, fuera de OmniCAD", "solidos": "Leer y escribir sólidos (STEP)",
-             "mallas": "Leer y escribir mallas (STL)", "aplicar_resultados": "Cambiar tu diseño con el resultado"}
+             "mallas": "Leer y escribir mallas (STL)", "aplicar_resultados": "Cambiar tu diseño con el resultado",
+             "datos": "Leer y escribir datos (JSON y CSV)", "parametros": "Cambiar parámetros existentes"}
 
 
 def _motivo(exc, tope=300):

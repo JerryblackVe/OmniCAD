@@ -477,3 +477,60 @@ def test_p273_rust_varios_puertos_api_cli(monkeypatch, tmp_path):
                  "--input", f"a={a}", "--input", f"b={b}", "--apply", "union"]) == 0
     assert len(proyecto.abrir(ruta).operaciones) == pasos + 1
     assert not any((carpeta / "trabajos").iterdir())
+
+
+
+def test_p274_tarjeta_datos(tmp_path, monkeypatch, plugin):
+    from PySide6.QtWidgets import QFileDialog, QLabel, QPlainTextEdit
+
+    from omnicad.ui import dialogo_tarea_nativa as tarjeta
+
+    declaracion = {"title": "Datos", "inputs": {
+        "tabla": {"format": "csv", "label": "Tabla", "source": "file"},
+        "caso": {"format": "json", "label": "Caso", "source": "parameters"}},
+        "outputs": {"resumen": {"format": "json", "label": "Resumen", "apply": "parameters"},
+                    "normalizada": {"format": "csv", "label": "Normalizada"}}}
+    plugin["permisos"] = ["motores", "datos"]
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"datos": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    _, dlg, *_ = _tarjeta(None, "datos")
+    assert not dlg.boton_ok.isEnabled()
+    assert isinstance(dlg.entradas["caso"], QLabel)
+    archivo = tmp_path / "medición.csv"
+    archivo.write_text("a,b\n1,2\n", encoding="utf-8")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: (str(archivo), ""))
+    monkeypatch.setattr(tarjeta, "QSettings", lambda *a: SimpleNamespace(
+        value=lambda *a, **k: "", setValue=lambda *a: None))
+    dlg.entradas["tabla"].elegir.click()
+    assert dlg.boton_ok.isEnabled()
+    assert dlg._seleccion() == {"tabla": {"file": str(archivo)}, "caso": {"parameters": True}}
+    dlg.trabajo = SimpleNamespace(tarea=declaracion, resultados={
+        "resumen": {"format": "json", "label": "Resumen"},
+        "normalizada": {"format": "csv", "label": "Normalizada"}},
+        vistas_datos={"resumen": '{"a": 1}', "normalizada": "<b>texto</b> | =CMD(1)"})
+    dlg._mostrar_salidas()
+    assert not dlg._botones_aplicar["resumen"].isEnabled()
+    assert "parametros" in dlg._botones_aplicar["resumen"].toolTip()
+    assert not dlg._botones_aplicar["normalizada"].isEnabled()
+    assert not dlg.mas.isHidden()
+    textos = [w.toPlainText() for w in dlg.mas.findChildren(QPlainTextEdit)]
+    assert "<b>texto</b> | =CMD(1)" in textos
+    trabajo = dlg.trabajo
+    dlg.trabajo = None
+    dlg.close()
+    plugin["permisos"].append("parametros")
+    _, dlg, *_ = _tarjeta(None, "datos")
+    dlg.trabajo = trabajo
+    dlg._mostrar_salidas()
+    assert dlg._botones_aplicar["resumen"].isEnabled()
+    assert not dlg._botones_aplicar["normalizada"].isEnabled()
+    dlg.trabajo = None
+    dlg.close()
+
+
+def test_p274_autorizacion_datos():
+    from omnicad.ui.dialogo_plugins import _PERMISOS
+
+    assert _PERMISOS["datos"] == "Leer y escribir datos (JSON y CSV)"
+    assert _PERMISOS["parametros"] == "Cambiar parámetros existentes"
