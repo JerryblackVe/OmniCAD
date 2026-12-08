@@ -31,11 +31,11 @@ TAREA = {
 }
 
 
-def manifiesto(datos, linux=LINUX, *, formato=2):
-    if formato not in (1, 2):
+def manifiesto(datos, linux=LINUX, *, formato=3):
+    if formato not in (1, 2, 3):
         raise ValueError("Formato de ejemplo desconocido")
     tareas = {"escalar": TAREA}
-    if formato == 2:
+    if formato >= 2:
         escalar = {k: v for k, v in TAREA.items() if k not in ("input", "output", "command")}
         escalar.update(inputs={"pieza": {"format": "stl", "label": "Cuerpos", "multiple": True}},
                        outputs={"resultado": {"format": "stl", "label": "Resultado"}},
@@ -48,11 +48,30 @@ def manifiesto(datos, linux=LINUX, *, formato=2):
                         "solo_a": {"format": "stl", "label": "Copia A"}},
             "command": ["unir_mallas", "{a}", "{b}", "{union}", "{solo_a}"],
             "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512}}}
+    permisos = ["motores", "mallas", "aplicar_resultados"]
+    if formato == 3:
+        permisos += ["datos", "parametros"]
+        tareas["estadisticas"] = {
+            "engine": "motor", "title": "Estadísticas",
+            "inputs": {"tabla": {"format": "csv", "label": "Tabla", "source": "file"}},
+            "outputs": {"resumen": {"format": "json", "label": "Resumen"},
+                        "normalizada": {"format": "csv", "label": "Normalizada"}},
+            "command": ["estadisticas", "{tabla}", "{resumen}", "{normalizada}"],
+            "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512},
+        }
+        tareas["escalar_parametros"] = {
+            "engine": "motor", "title": "Escalar parámetros",
+            "inputs": {"caso": {"format": "json", "label": "Caso", "source": "parameters"}},
+            "outputs": {"nuevos": {"format": "json", "label": "Nuevos valores", "apply": "parameters"}},
+            "command": ["escalar_parametros", "{caso}", "{nuevos}", "{factor}"],
+            "args": {"factor": {"type": "float", "label": "Factor", "default": 2.0, "min": -100, "max": 100}},
+            "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512},
+        }
     return {
-        "format": formato, "id": "motor_nativo", "version": "1.1.0" if formato == 2 else "1.0.0",
+        "format": formato, "id": "motor_nativo", "version": {1: "1.0.0", 2: "1.1.0", 3: "1.2.0"}[formato],
         "platform": "linux-x64" if linux else "win-amd64",
         "compat": {"omnicad": ">=0.4", "sdk": "2"},
-        "permissions": ["motores", "mallas", "aplicar_resultados"],
+        "permissions": permisos,
         "files": {ruta: hashlib.sha256(contenido).hexdigest() for ruta, contenido in datos.items()},
         "engines": {"motor": "engines/motor" if linux else "engines/motor.exe"},
         "tasks": tareas,
@@ -62,7 +81,7 @@ def manifiesto(datos, linux=LINUX, *, formato=2):
     }
 
 
-def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin", *, formato=2):
+def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin", *, formato=3):
     origenes = archivos()
     faltan = [str(r) for r in origenes.values() if not r.is_file()]
     if faltan:
