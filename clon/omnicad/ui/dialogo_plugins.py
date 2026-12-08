@@ -177,7 +177,9 @@ class DialogoPlugins(QDialog):
             item = QListWidgetItem(f"{nombre} {datos['version']} "
                                    f"({'autorizado' if datos['granted'] else 'sin autorizar'})", self.lista)
             item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
-            item.setToolTip(datos["unavailable_reason"] or "Plugin nativo: corre fuera de OmniCAD")
+            item.setToolTip(datos["publisher"]["message"] + ("\n" + datos["unavailable_reason"]
+                            if datos["unavailable_reason"] else ""))
+            item.setText(item.text() + " · " + datos["publisher"]["message"])
             self._nativos[nombre] = item
         self._habilitar_edicion()
         if not instalados and not nativos:
@@ -380,7 +382,7 @@ class DialogoPlugins(QDialog):
         seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked} - {nombre}
         try:
             if nombre in self._nativos:
-                sdk_gestor_nativo.actualizar(nombre, ruta)    # la versión nueva pide autorización otra vez
+                resultado = sdk_gestor_nativo.actualizar(nombre, ruta)    # la versión nueva pide autorización otra vez
             else:
                 sdk.actualizar_plugin(nombre, ruta)
         except Exception as exc:
@@ -390,7 +392,7 @@ class DialogoPlugins(QDialog):
         if self._listar(seleccion):
             if nombre in self._nativos:
                 self.lista.setCurrentItem(self._nativos[nombre])
-            _decir(self.estado, "Plugin actualizado. Autorizalo para usarlo." if nombre in self._nativos
+            _decir(self.estado, resultado["publisher"]["message"] if nombre in self._nativos
                    else "Plugin actualizado. Marcá para activar.")
 
     def _eliminar(self):
@@ -448,14 +450,15 @@ class DialogoPlugins(QDialog):
         """Instala sin autorizar: los permisos se ven y se aceptan en «Autorizar…»."""
         seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
         try:
-            nombre = sdk_gestor_nativo.instalar(ruta)["id"]
+            resultado = sdk_gestor_nativo.instalar(ruta)
+            nombre = resultado["id"]
         except Exception as exc:
             _LOG.exception("No se pudo instalar el plugin nativo")
             _decir(self.estado, f"No se pudo instalar: {_motivo(exc)}", True)
             return
         if self._listar(seleccion):
             self.lista.setCurrentItem(self._nativos.get(nombre))
-            _decir(self.estado, "Plugin instalado. Autorizalo para usarlo.")
+            _decir(self.estado, resultado["publisher"]["message"])
 
     def _guardar(self):
         if self._hilo_diagnostico is not None:
@@ -568,6 +571,18 @@ class DialogoAutorizarNativo(QDialog):
         self._sha_mostrado = registro["sha256"]
         datos = sdk_gestor_nativo.resumen(registro)
         layout.addWidget(QLabel(f"{nombre} {datos['version']} va a poder:", wordWrap=True))
+        firma = datos["publisher"]
+        self.publicador = QLabel(firma["message"], wordWrap=True)
+        self.publicador.setTextFormat(Qt.PlainText)
+        self.publicador.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        if firma["fingerprint"]:
+            self.publicador.setText(f"{firma['message']}\nNombre declarado: {firma['name']}\n"
+                                    f"Huella SHA-256: {firma['fingerprint']}")
+        layout.addWidget(self.publicador)
+        self.confirmar_publicador = QCheckBox("Leí el aviso del publicador")
+        self.confirmar_publicador.setToolTip("Compará la huella por un canal independiente antes de autorizar")
+        layout.addWidget(self.confirmar_publicador)
+        self._firma_admisible = firma["state"] in ("valid", "unsigned")
         self.permisos = QLabel("\n".join(f"• {_PERMISOS.get(p, p)}" for p in datos["permissions"]), wordWrap=True)
         layout.addWidget(self.permisos)
         self.tareas = QLabel("\n".join(_detalle_tarea(t) for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
@@ -589,17 +604,28 @@ class DialogoAutorizarNativo(QDialog):
              self._guardar)
         self.boton_ok.setText("Autorizar")
         self.boton_ok.setToolTip("Autorizar esta versión (Enter)")
+        self._avisos_validos = True
         try:
             avisos = self._avisos()
         except (OSError, ValueError) as exc:     # archivos tocados después de instalar: no se autoriza a ciegas
             _decir(self.estado, f"No disponible: {_motivo(exc)}", True)
-            self.boton_ok.setEnabled(False)
+            self._avisos_validos = False
             avisos = ""
+        self.confirmar_publicador.toggled.connect(self._validar_publicador)
+        self._validar_publicador()
         self.licencias.setPlainText(avisos)
         # alto justo para el aviso (un renglón de más de ~55 letras se parte); uno más largo, con su barra
         renglones = min(sum(max(1, -(-len(linea) // 55)) for linea in avisos.split("\n")), 12)
         margen = 2 * (self.licencias.frameWidth() + self.licencias.document().documentMargin())
         self.licencias.setFixedHeight(int(self.fontMetrics().lineSpacing() * renglones + margen))
+
+    def _validar_publicador(self, *_):
+        habilitado = self._firma_admisible and self._avisos_validos and self.confirmar_publicador.isChecked()
+        self.boton_ok.setEnabled(habilitado)
+        self.boton_ok.setToolTip("Autorizar esta versión (Enter)" if habilitado else
+                                 "No disponible: firma no verificable" if not self._firma_admisible else
+                                 "No disponible: archivos no verificados" if not self._avisos_validos else
+                                 "No disponible: leé y marcá el aviso")
 
     def _avisos(self):
         carpeta = sdk_gestor_nativo.extraccion(self.nombre)
@@ -617,6 +643,8 @@ class DialogoAutorizarNativo(QDialog):
 
     def _guardar(self):
         try:
+            if not self.boton_ok.isEnabled():
+                return
             sdk_gestor_nativo.conceder(self.nombre, sha_esperado=self._sha_mostrado)
         except (OSError, ValueError) as exc:
             _LOG.exception("No se pudo autorizar el plugin nativo")

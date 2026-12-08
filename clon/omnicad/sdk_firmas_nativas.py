@@ -1,4 +1,4 @@
-"""P-269: firma Ed25519 de manifiestos; no certifica el nombre del publicador."""
+"""P-269: firma ECDSA P-256/SHA-256 de manifiestos; no certifica el nombre del publicador."""
 import hashlib
 import json
 import re
@@ -7,7 +7,7 @@ import unicodedata
 SIN_FIRMA = "Sin firma del publicador"
 VALIDA = "Firma válida; identidad no certificada"
 INVALIDA = "Firma del publicador inválida"
-SIN_BIBLIOTECA = "No disponible: falta cryptography/Ed25519"
+SIN_BIBLIOTECA = "No disponible: falta cryptography/ECDSA"
 
 
 def bytes_firmados(manifiesto):
@@ -24,9 +24,10 @@ def _nombre_valido(nombre):
 
 def _biblioteca():
     from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
 
-    return Ed25519PublicKey, InvalidSignature, UnsupportedAlgorithm
+    return ec, hashes, InvalidSignature, UnsupportedAlgorithm
 
 
 def _resultado(estado, mensaje, nombre=None, huella=None):
@@ -40,17 +41,18 @@ def estado_firma(manifiesto):
     p = manifiesto.get("publisher")
     if (manifiesto.get("format") != 6 or not isinstance(p, dict)
             or set(p) != {"name", "public_key", "signature"} or not _nombre_valido(p["name"])
-            or not isinstance(p["public_key"], str) or not re.fullmatch(r"[0-9a-f]{64}", p["public_key"])
-            or not isinstance(p["signature"], str) or not re.fullmatch(r"[0-9a-f]{128}", p["signature"])):
+            or not isinstance(p["public_key"], str) or not re.fullmatch(r"04[0-9a-f]{128}", p["public_key"])
+            or not isinstance(p["signature"], str) or not re.fullmatch(r"(?:[0-9a-f]{2}){8,72}", p["signature"])):
         return _resultado("invalid", INVALIDA)
     clave = bytes.fromhex(p["public_key"])
     huella = hashlib.sha256(clave).hexdigest()
     try:
-        publica, firma_invalida, no_soportado = _biblioteca()
+        ec, hashes, firma_invalida, no_soportado = _biblioteca()
     except (ImportError, OSError):
         return _resultado("unavailable", SIN_BIBLIOTECA, p["name"], huella)
     try:
-        publica.from_public_bytes(clave).verify(bytes.fromhex(p["signature"]), bytes_firmados(manifiesto))
+        publica = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), clave)
+        publica.verify(bytes.fromhex(p["signature"]), bytes_firmados(manifiesto), ec.ECDSA(hashes.SHA256()))
     except no_soportado:
         return _resultado("unavailable", SIN_BIBLIOTECA, p["name"], huella)
     except (firma_invalida, ValueError, TypeError, RecursionError):
@@ -73,13 +75,16 @@ def comprobar_actualizacion(anterior, nuevo):
 
 
 def firmar(manifiesto, nombre, privada):
-    """Solo para el publicador local: recibe una clave Ed25519 ya cargada."""
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    """Solo para el publicador local: recibe una clave P-256 ya cargada."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
 
-    if not isinstance(privada, Ed25519PrivateKey) or not _nombre_valido(nombre):
-        raise ValueError("Clave Ed25519 o publicador inválido")
+    if (not isinstance(privada, ec.EllipticCurvePrivateKey) or not isinstance(privada.curve, ec.SECP256R1)
+            or not _nombre_valido(nombre)):
+        raise ValueError("Clave P-256 o publicador inválido")
     nuevo = {**manifiesto, "format": 6, "publisher": {
-        "name": nombre, "public_key": privada.public_key().public_bytes_raw().hex()}}
-    nuevo["publisher"]["signature"] = privada.sign(bytes_firmados(nuevo)).hex()
+        "name": nombre, "public_key": privada.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint).hex()}}
+    nuevo["publisher"]["signature"] = privada.sign(bytes_firmados(nuevo), ec.ECDSA(hashes.SHA256())).hex()
     exigir_firma(nuevo)
     return nuevo

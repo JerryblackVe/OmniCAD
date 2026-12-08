@@ -672,28 +672,28 @@ No depende de P-271 (sección 9 en su rama). Solo P-269.
 clave de firma, mostrar su huella y conservar continuidad de publicador en las actualizaciones.
 Una clave entregada por el paquete no certifica por sí sola el nombre de una persona o empresa.
 
-**Biblioteca:** Ed25519 de `cryptography` (46.0.4 instalada en el entorno de ChatGPT).
-SHA-256 de hashlib para huella e inventario. Sin nuevas dependencias ni criptografía propia.
+**Biblioteca:** ECDSA P-256 (secp256r1) con SHA-256 de `cryptography` (46.0.4 instalada en el entorno de ChatGPT).
+SHA-256 de hashlib para huella e inventario. Se descartó Ed25519: la prueba local de esta biblioteca aceptó una clave pública identidad con firma degenerada. P-256 valida el punto con la biblioteca, sin controles criptográficos propios. Sin nuevas dependencias ni criptografía propia.
 No figura como dependencia directa en requirements.txt: si no está disponible en la PC,
 rechazar paquetes firmados; los anteriores se identifican explícitamente como sin firma.
 
 **Contrato exacto:**
 - Manifiesto `format: 6`, conserva los contratos 1–5 y sus tareas. En 6 se exige
-  `"publisher": {"name":"Nombre declarado","public_key":"<64 hex minúscula>","signature":"<128 hex minúscula>"}`.
-  Clave pública Ed25519 cruda de 32 bytes, firma de 64 bytes. Nombre de 1–100 caracteres
+  `"publisher": {"name":"Nombre declarado","public_key":"<130 hex minúscula>","signature":"<DER hex minúscula>"}`.
+  Clave pública P-256 X9.62 sin compresión (65 bytes, prefijo 04), firma ECDSA DER (8–72 bytes). Nombre de 1–100 caracteres
   visibles, sin controles ni saltos. Claves extra o faltantes: rechazo.
   Formatos 1–5 rechazan publisher; formato 6 conserva self_tests opcional.
 - Bytes firmados: UTF-8 de json.dumps del objeto completo, con publisher.signature omitido,
   sort_keys=True, separators=(",",":"), ensure_ascii=True, allow_nan=False.
   Sin BOM ni salto final. Incluye ID, versión, plataforma, permisos, motores, tareas,
   nombre, clave e inventario SHA-256 de todos los archivos. La firma no cubre metadatos ZIP
-  irrelevantes. JSON duplicado o no finito se rechaza. Verificar con Ed25519PublicKey.verify;
+  irrelevantes. JSON duplicado o no finito se rechaza. Verificar con EllipticCurvePublicKey.from_encoded_point y verify con ECDSA(SHA256);
   error claro y ningún cambio de instalación si es inválida o falta en formato 6.
 - Formatos 1–5 sin firma siguen instalables e inactivos; cada inspección, instalación,
   actualización, listado y autorización los identifica como «Sin firma del publicador».
   No presentar clave propia del paquete como identidad certificada.
   Firma válida: «Firma válida; identidad no certificada». Mostrar nombre declarado y
-  SHA-256 completo (64 hex) de la clave pública cruda, para comparar por canal independiente.
+  SHA-256 completo (64 hex) de los 65 bytes de la clave pública X9.62, para comparar por canal independiente.
   La autorización local de la versión sigue siendo la única decisión de confianza;
   no existe CA, confianza global automática, red, claves privadas guardadas ni revocación remota.
 - Antes de actualizar un paquete firmado, exigir la misma clave pública y firma válida
@@ -712,7 +712,7 @@ rechazar paquetes firmados; los anteriores se identifican explícitamente como s
   ninguna herramienta de firma, concesión ni importación de clave privada a MCP.
 - CLI: `omnicad plugin-publisher <plugin> [--json]`, 0 si válida, 1 si ausente,
   inválida o biblioteca no disponible. La comprobación de paquetes sigue en check_plugin_package.
-  Ejemplo de publicador: script local del ejemplo motor_nativo, recibe PEM Ed25519 privada
+  Ejemplo de publicador: script local del ejemplo motor_nativo, recibe PEM P-256 privada
   existente por ruta y firma manifiesto en formato 6; no guarda ni muestra la clave privada.
   Sin clave el empaquetador conserva formato anterior y avisa que no está firmado.
   Pruebas crean claves efímeras en memoria; ninguna clave privada en Git.
@@ -723,7 +723,7 @@ rechazar paquetes firmados; los anteriores se identifican explícitamente como s
 - Guía, CHANGELOG, catálogos regenerados, lista UX. No tocar PROJECT_LOG.md.
 
 **Criterios de aceptación (medibles):**
-1. Formatos 1–5 intactos y aviso explícito; formato 6 válido con Ed25519, rechaza ausencia,
+1. Formatos 1–5 intactos y aviso explícito; formato 6 válido con ECDSA, rechaza ausencia,
    claves desconocidas, firma mal formada, duplicados, NaN, nombre inválido.
 2. Alterar un byte de motor o modificar ID, versión, permiso, tarea, nombre, clave o hash
    sin firmar otra vez produce rechazo antes de publicar, incluso recalculando inventario.
@@ -731,7 +731,7 @@ rechazar paquetes firmados; los anteriores se identifican explícitamente como s
    clave distinta, firma incorrecta o degradación a sin firma conserva la versión anterior.
 4. Biblioteca ausente: firmado no se instala ni autoriza; antiguos muestran sin firma.
    Registro firmado alterado no se concede ni corre. Ningún paquete ejecutado al inspeccionar.
-5. Huella coincide con SHA-256 de clave cruda; MCP/CLI/instalación/listado muestran estado
+5. Huella coincide con SHA-256 de clave X9.62; MCP/CLI/instalación/listado muestran estado
    consistente, códigos CLI 0/1, no devuelven secretos ni certifican identidad falsa.
 6. Tarjeta muestra aviso incluso sin firma, huella completa y confirmación; firma inválida
    deja Autorizar gris. Probar texto plano, cambio de versión mientras abierta, 150 % y lista UX.

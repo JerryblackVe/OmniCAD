@@ -126,7 +126,8 @@ def conceder(nombre, *, sha_esperado=None):
         registro = _exigir_registro(nombre)
         if sha_esperado is not None and registro["sha256"] != sha_esperado:
             raise ValueError("Cambió la versión: volvé a autorizar")
-        firmas.exigir_firma(registro["manifest"])
+        if firmas.exigir_firma(registro["manifest"])["state"] == "valid":
+            extraccion(nombre)
         concesiones = _concesiones()
         concesiones[nombre] = identidad(registro)
         sdk._escribir_json(carpeta() / _CONCESIONES, concesiones)
@@ -227,6 +228,11 @@ def extraccion(nombre):
     firmado = firmas.exigir_firma(manifiesto)["state"] == "valid"
     if firmado and set(registro["files"]) != set(manifiesto["files"]):
         raise ValueError("Inventario firmado modificado")
+    esperados = {version}
+    if firmado:
+        info = version.lstat()
+        if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+            raise ValueError("Versión firmada insegura")
     for ruta, (tamano, fecha) in registro["files"].items():
         try:
             estado = version.joinpath(*ruta.split("/")).stat()
@@ -238,6 +244,7 @@ def extraccion(nombre):
             archivo = version
             for parte in ruta.split("/"):
                 archivo /= parte
+                esperados.add(archivo)
                 info = archivo.lstat()
                 if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
                     raise ValueError("Archivo firmado inseguro")
@@ -253,6 +260,11 @@ def extraccion(nombre):
                     suma.update(bloque)
             if cantidad != tamano or suma.hexdigest() != manifiesto["files"][ruta]:
                 raise ValueError("Archivo firmado modificado")
+    if firmado:
+        for directorio in {p.parent for p in esperados if p != version} | {version}:
+            with os.scandir(directorio) as miembros:
+                if any(directorio / miembro.name not in esperados for miembro in miembros):
+                    raise ValueError("Archivo ajeno al inventario firmado")
     return version
 
 

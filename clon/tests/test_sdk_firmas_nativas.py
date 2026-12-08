@@ -1,11 +1,12 @@
-"""P-269: Ed25519 real, manifiesto completo e inventario ZIP."""
+"""P-269: ECDSA real, manifiesto completo e inventario ZIP."""
 import copy
 import hashlib
 import json
 from zipfile import ZipFile
 
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 from omnicad import sdk_firmas_nativas as firmas
 from omnicad import sdk_paquetes_nativos as paquetes
@@ -17,7 +18,7 @@ from _omplugin import id_valido, manifiesto, escribir
 def firmado():
     archivos = {"engines/motor.exe": b"motor", "resources/aviso.txt": b"aviso"}
     m = manifiesto(archivos, format=5)
-    clave = Ed25519PrivateKey.generate()
+    clave = ec.generate_private_key(ec.SECP256R1())
     return archivos, firmas.firmar(m, "Publicador ñ", clave), clave
 
 
@@ -31,8 +32,9 @@ def test_firma_real(tmp_path, firmado):
     assert revisar(ruta) == m
     estado = firmas.estado_firma(m)
     assert estado == {"state": "valid", "name": "Publicador ñ", "message": firmas.VALIDA,
-                      "fingerprint": hashlib.sha256(clave.public_key().public_bytes_raw()).hexdigest()}
-    clave.public_key().verify(bytes.fromhex(m["publisher"]["signature"]), firmas.bytes_firmados(m))
+                      "fingerprint": hashlib.sha256(clave.public_key().public_bytes(
+                          serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)).hexdigest()}
+    clave.public_key().verify(bytes.fromhex(m["publisher"]["signature"]), firmas.bytes_firmados(m), ec.ECDSA(hashes.SHA256()))
     assert firmas.estado_firma(dict(reversed(list(m.items())))) == estado
 
 
@@ -41,7 +43,7 @@ def test_firma_real(tmp_path, firmado):
 def test_manifiesto_modificado(tmp_path, firmado, campo):
     archivos, m, _ = firmado
     if campo in ("name", "public_key", "signature"):
-        m["publisher"][campo] = {"name": "Otro", "public_key": "00" * 32, "signature": "00" * 64}[campo]
+        m["publisher"][campo] = {"name": "Otro", "public_key": "04" + "00" * 64, "signature": "00" * 64}[campo]
     elif campo == "files":
         archivos["engines/motor.exe"] = b"otro"
         m["files"]["engines/motor.exe"] = hashlib.sha256(b"otro").hexdigest()
@@ -69,7 +71,7 @@ def test_firma_mal_formada(tmp_path, firmado, caso):
     elif caso == "truncada":
         m["publisher"]["signature"] = "aa"
     elif caso == "mayuscula":
-        m["publisher"]["public_key"] = "AA" * 32
+        m["publisher"]["public_key"] = "04" + "AA" * 64
     elif caso == "nombre":
         m["publisher"]["name"] = "a\nb"
     else:
@@ -113,7 +115,7 @@ def test_continuidad(firmado):
     nuevo = manifiesto(archivos, version="2.0.0", format=5)
     firmas.comprobar_actualizacion(m, firmas.firmar(nuevo, "Publicador ñ", clave))
     with pytest.raises(ValueError, match="Cambió"):
-        firmas.comprobar_actualizacion(m, firmas.firmar(nuevo, "Publicador ñ", Ed25519PrivateKey.generate()))
+        firmas.comprobar_actualizacion(m, firmas.firmar(nuevo, "Publicador ñ", ec.generate_private_key(ec.SECP256R1())))
     with pytest.raises(ValueError, match="falta la firma"):
         firmas.comprobar_actualizacion(m, nuevo)
     firmas.comprobar_actualizacion(nuevo, m)
@@ -121,3 +123,11 @@ def test_continuidad(firmado):
     alterado["version"] = "2.0.0"
     with pytest.raises(ValueError, match="Firma"):
         firmas.comprobar_actualizacion(m, alterado)
+
+
+def test_clave_publica_degenerada(firmado):
+    _, m, _ = firmado
+    m["publisher"]["public_key"] = "04" + "00" * 64
+    assert firmas.estado_firma(m)["state"] == "invalid"
+    with pytest.raises(ValueError, match="P-256"):
+        firmas.firmar(m, "Otra curva", ec.generate_private_key(ec.SECP384R1()))
