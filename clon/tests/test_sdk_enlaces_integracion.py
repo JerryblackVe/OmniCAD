@@ -3,6 +3,7 @@ import json
 from threading import Event
 
 import pytest
+from test_sdk_ejecutor_nativo import NATIVO, PY, _entorno
 
 from omnicad import sdk_ejecutor_nativo as ejecutor
 from omnicad import sdk_historial_nativo as historial
@@ -206,3 +207,68 @@ def test_geometria_formato_uno_copia_exacta(tmp_path, monkeypatch):
     fuente(ruta)
     assert ruta.read_bytes() == original
     assert geo.volumen(tareas.leer_resultado(ruta, "step")) == pytest.approx(6000)
+
+
+
+@NATIVO
+def test_motores_encadenados_mcp_cli(tmp_path, monkeypatch):
+    from omnicad import api
+    from omnicad.cli import main
+
+    limites = {"seconds": 30, "memory_mb": 256, "disk_mb": 16}
+    producir = {**PRODUCTORA, "command": ["producir", "{informe}"], "limits": limites}
+    analizar = {"engine": "motor", "title": "Analizar",
+                "inputs": {"origen": {"format": "json", "label": "Origen", "source": "file"}},
+                "outputs": {"informe": {"format": "json", "label": "Informe"}},
+                "command": ["analizar", "{origen}", "{informe}"], "limits": limites}
+    registros = {
+        n: {"sha256": h * 64, "manifest": {"format": 3, "permissions": ["motores", "datos"],
+             "engines": {"motor": "engines/motor.exe"}, "tasks": {id_tarea: declaracion}}}
+        for n, h, id_tarea, declaracion in (("motor", "a", "producir", producir),
+                                            ("otro", "b", "analizar", analizar))}
+    monkeypatch.setattr(tareas.gestor, "instalados", lambda: registros)
+    monkeypatch.setattr(tareas.gestor, "concedido", lambda n: n in registros)
+    monkeypatch.setattr(tareas.gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas.gestor, "config", lambda _: {})
+    monkeypatch.setattr(tareas.gestor, "extraccion", lambda _: tmp_path)
+    monkeypatch.setattr(tareas.gestor, "carpeta", lambda: tmp_path)
+    monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
+    monkeypatch.setattr(tareas, "_TRABAJOS", {})
+    ejecucion_real = ejecutor.Ejecucion
+    codigo = """import json, sys
+from pathlib import Path
+if sys.argv[1] == "producir":
+    Path(sys.argv[2]).write_bytes(b'{"valor":5}')
+else:
+    anterior = json.loads(Path(sys.argv[2]).read_bytes())
+    Path(sys.argv[3]).write_text(json.dumps({"valor": anterior["valor"] * 2}), encoding="utf-8")
+"""
+
+    def ejecutar(argv, carpeta, entorno, limites_job, **opciones):
+        return ejecucion_real([PY, "-c", codigo, *argv[1:]], carpeta, _entorno(carpeta), limites_job, **opciones)
+
+    monkeypatch.setattr(ejecutor, "Ejecucion", ejecutar)
+    sesion = api.Sesion()
+    a = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "producir"})
+    assert a["ok"], a
+    job_a = a["result"]["job"]
+    assert tareas.trabajo(job_a).esperar(30) == "listo"
+    tareas._TRABAJOS.clear()
+    del registros["motor"]  # El productor ya no está instalado; solo quedan sus copias.
+    ref_a = {"job": job_a, "output": "informe"}
+    b = api.llamar(sesion, "start_plugin_task", {"plugin": "otro", "task": "analizar",
+                                                "inputs": {"origen": ref_a}})
+    assert b["ok"], b
+    job_b = b["result"]["job"]
+    trabajo_b = tareas.trabajo(job_b)
+    assert trabajo_b.esperar(30) == "listo"
+    assert trabajo_b.datos()["links"] == {"origen": ref_a}
+    carpeta_b = tareas._base_historial() / job_b
+    assert historial.verificar(carpeta_b, historial.recuperar(carpeta_b), 0)["origen"].read_bytes() == CONTENIDO
+    r = api.llamar(sesion, "read_plugin_task_output", {"job": job_b, "output": "informe"})
+    assert r["ok"] and r["result"]["value"]["valor"] == 10
+    previos = {t.id for t in tareas.trabajos()}
+    assert main(["plugin-task", "otro", "analizar", "--input", f"origen=@job:{job_b}:informe", "--json"]) == 0
+    [job_c] = {t.id for t in tareas.trabajos()} - previos
+    r = api.llamar(sesion, "read_plugin_task_output", {"job": job_c, "output": "informe"})
+    assert r["ok"] and r["result"]["value"]["valor"] == 20
