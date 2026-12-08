@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 19 · Parcial 15 · Bloqueado 1 · Sin verificar 3.
+Abierto 19 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|

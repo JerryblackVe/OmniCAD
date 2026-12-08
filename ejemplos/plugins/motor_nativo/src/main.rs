@@ -1,23 +1,22 @@
-//! motor.exe: motor de ejemplo para la SDK 2.0 de OmniCAD.
+//! motor: motor de ejemplo para la SDK 2.0 de OmniCAD (Windows: `motor.exe`; Linux: `motor`).
 //!
-//! Uso: `motor.exe <entrada.stl> <salida.stl> <escala>` (STL binario).
-//! - Carga `calculo.dll` desde su propia carpeta, por ruta completa (nunca por el orden de búsqueda).
+//! Uso: `motor <entrada.stl> <salida.stl> <escala>` (STL binario).
+//! - Carga su biblioteca (`calculo.dll` en Windows, `libcalculo.so` en Linux) desde su propia carpeta, por ruta
+//!   completa (nunca por el orden de búsqueda).
 //! - Lee su recurso `resources/aviso.txt` (en la carpeta de la versión instalada, junto a `engines/`).
 //! - Lee `config.json` de la carpeta de trabajo (su carpeta actual): con `"centrar": true` escala alrededor del
 //!   centro de la pieza; si no, alrededor del origen.
 //! - Avisa el progreso con líneas `PROGRESO n` (0 a 100).
-use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 type FnEscalar = unsafe extern "system" fn(*mut f32, u32, f32, f32, f32, f32);
 type FnVersion = unsafe extern "system" fn() -> u32;
 
-#[link(name = "kernel32")]
-extern "system" {
-    fn LoadLibraryW(nombre: *const u16) -> *mut c_void;
-    fn GetProcAddress(modulo: *mut c_void, nombre: *const u8) -> *mut c_void;
-}
+#[cfg(windows)]
+const BIBLIOTECA: &str = "calculo.dll";
+#[cfg(unix)]
+const BIBLIOTECA: &str = "libcalculo.so";
 
 const TOPE_TRIANGULOS: u32 = 20_000_000;
 
@@ -37,33 +36,69 @@ fn carpeta_exe() -> Result<PathBuf, String> {
 }
 
 fn cargar_calculo(carpeta: &Path) -> Result<FnEscalar, String> {
-    let ruta: Vec<u16> = carpeta.join("calculo.dll").as_os_str().encode_wide_nul();
     unsafe {
-        let modulo = LoadLibraryW(ruta.as_ptr());
+        let modulo = sistema::abrir(&carpeta.join(BIBLIOTECA));
         if modulo.is_null() {
-            return Err("no se pudo cargar calculo.dll".into());
+            return Err(format!("no se pudo cargar {BIBLIOTECA}"));
         }
-        let version = GetProcAddress(modulo, b"version_calculo\0".as_ptr());
-        let escalar = GetProcAddress(modulo, b"escalar\0".as_ptr());
+        let version = sistema::simbolo(modulo, b"version_calculo\0");
+        let escalar = sistema::simbolo(modulo, b"escalar\0");
         if version.is_null() || escalar.is_null() {
-            return Err("calculo.dll no tiene las funciones esperadas".into());
+            return Err(format!("{BIBLIOTECA} no tiene las funciones esperadas"));
         }
         let version: FnVersion = std::mem::transmute(version);
         if version() != 1 {
-            return Err("calculo.dll es de otra versión".into());
+            return Err(format!("{BIBLIOTECA} es de otra versión"));
         }
-        Ok(std::mem::transmute::<*mut c_void, FnEscalar>(escalar))
+        Ok(std::mem::transmute::<*mut std::ffi::c_void, FnEscalar>(escalar))
     }
 }
 
-trait AnchoNulo {
-    fn encode_wide_nul(&self) -> Vec<u16>;
+#[cfg(windows)]
+mod sistema {
+    use std::ffi::c_void;
+    use std::path::Path;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryW(nombre: *const u16) -> *mut c_void;
+        fn GetProcAddress(modulo: *mut c_void, nombre: *const u8) -> *mut c_void;
+    }
+
+    pub unsafe fn abrir(ruta: &Path) -> *mut c_void {
+        use std::os::windows::ffi::OsStrExt;
+        let ancho: Vec<u16> = ruta.as_os_str().encode_wide().chain(Some(0)).collect();
+        LoadLibraryW(ancho.as_ptr())
+    }
+
+    pub unsafe fn simbolo(modulo: *mut c_void, nombre: &[u8]) -> *mut c_void {
+        GetProcAddress(modulo, nombre.as_ptr())
+    }
 }
 
-impl AnchoNulo for std::ffi::OsStr {
-    fn encode_wide_nul(&self) -> Vec<u16> {
-        use std::os::windows::ffi::OsStrExt;
-        self.encode_wide().chain(Some(0)).collect()
+#[cfg(unix)]
+mod sistema {
+    use std::ffi::{c_char, c_int, c_void, CString};
+    use std::path::Path;
+
+    const RTLD_NOW: c_int = 2;
+
+    #[link(name = "dl")]
+    extern "C" {
+        fn dlopen(ruta: *const c_char, modo: c_int) -> *mut c_void;
+        fn dlsym(modulo: *mut c_void, nombre: *const c_char) -> *mut c_void;
+    }
+
+    pub unsafe fn abrir(ruta: &Path) -> *mut c_void {
+        use std::os::unix::ffi::OsStrExt;
+        match CString::new(ruta.as_os_str().as_bytes()) {
+            Ok(texto) => dlopen(texto.as_ptr(), RTLD_NOW),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }
+
+    pub unsafe fn simbolo(modulo: *mut c_void, nombre: &[u8]) -> *mut c_void {
+        dlsym(modulo, nombre.as_ptr().cast())
     }
 }
 

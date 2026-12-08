@@ -1,5 +1,6 @@
 """Arma `target/motor_nativo.omplugin` con lo que dejó `cargo build --release --offline`. Solo usa la biblioteca
-estándar de Python. Uso, desde esta carpeta: `python empaquetar.py`."""
+estándar de Python. Uso, desde esta carpeta: `python empaquetar.py`. El paquete es de la plataforma donde se
+compiló: win-amd64 (motor.exe + calculo.dll) en Windows, linux-x64 (motor + libcalculo.so) en Linux."""
 import hashlib
 import json
 import sys
@@ -8,12 +9,19 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 AQUI = Path(__file__).resolve().parent
 COMPILADO = AQUI / "target" / "release"
-ARCHIVOS = {
-    "engines/motor.exe": COMPILADO / "motor.exe",
-    "engines/calculo.dll": COMPILADO / "calculo.dll",
-    "resources/aviso.txt": AQUI / "resources" / "aviso.txt",
-    "LICENSES/motor_nativo.txt": AQUI / "LICENSE",
-}
+LINUX = sys.platform.startswith("linux")
+
+
+def archivos(linux=LINUX):
+    motor, biblioteca = ("motor", "libcalculo.so") if linux else ("motor.exe", "calculo.dll")
+    return {
+        f"engines/{motor}": COMPILADO / motor,
+        f"engines/{biblioteca}": COMPILADO / biblioteca,
+        "resources/aviso.txt": AQUI / "resources" / "aviso.txt",
+        "LICENSES/motor_nativo.txt": AQUI / "LICENSE",
+    }
+
+
 TAREA = {
     "engine": "motor", "title": "Escalar malla",
     "help": "Agranda o achica una malla STL con el motor nativo de ejemplo.",
@@ -23,13 +31,13 @@ TAREA = {
 }
 
 
-def manifiesto(datos):
+def manifiesto(datos, linux=LINUX):
     return {
-        "format": 1, "id": "motor_nativo", "version": "1.0.0", "platform": "win-amd64",
+        "format": 1, "id": "motor_nativo", "version": "1.0.0", "platform": "linux-x64" if linux else "win-amd64",
         "compat": {"omnicad": ">=0.4", "sdk": "2"},
         "permissions": ["motores", "mallas", "aplicar_resultados"],
         "files": {ruta: hashlib.sha256(contenido).hexdigest() for ruta, contenido in datos.items()},
-        "engines": {"motor": "engines/motor.exe"},
+        "engines": {"motor": "engines/motor" if linux else "engines/motor.exe"},
         "tasks": {"escalar": TAREA},
         "resources": ["resources/aviso.txt"],
         "config": {"centrar": True},
@@ -38,10 +46,11 @@ def manifiesto(datos):
 
 
 def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin"):
-    faltan = [str(r) for r in ARCHIVOS.values() if not r.is_file()]
+    origenes = archivos()
+    faltan = [str(r) for r in origenes.values() if not r.is_file()]
     if faltan:
         raise SystemExit("Falta compilar: cargo build --release --offline\n" + "\n".join(faltan))
-    datos = {ruta: origen.read_bytes() for ruta, origen in ARCHIVOS.items()}
+    datos = {ruta: origen.read_bytes() for ruta, origen in origenes.items()}
     with ZipFile(destino, "w", ZIP_DEFLATED) as paquete:
         paquete.writestr("manifest.json", json.dumps(manifiesto(datos), indent=2))
         for ruta, contenido in datos.items():

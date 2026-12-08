@@ -85,6 +85,32 @@ def test_manifiesto_invalido(tmp_path, cambios):
         inspeccionar(ruta, id_valido)
 
 
+_ELF = b"\x7fELF\x02\x01\x01" + bytes(11) + b"\x3e\x00" + bytes(44)      # ELF de 64 bits, x86-64
+
+
+@pytest.mark.parametrize("ruta, motor, valido", [
+    ("engines/motor", _ELF, True),
+    ("engines/motor", b"MZ" + bytes(62), False),                          # un EXE de Windows
+    ("engines/motor", _ELF[:18] + b"\xb7\x00" + _ELF[20:], False),        # ELF de ARM64
+    ("engines/motor", _ELF[:4] + b"\x01" + _ELF[5:], False),              # ELF de 32 bits
+    ("engines/motor.exe", _ELF, False),                                   # en Linux el motor no lleva .exe
+])
+def test_motor_de_linux_es_elf_x64(tmp_path, ruta, motor, valido):
+    paquete = _paquete(tmp_path, {ruta: motor}, platform="linux-x64", engines={"motor": ruta})
+    if valido:
+        assert inspeccionar(paquete, id_valido, plataforma="linux-x64")["platform"] == "linux-x64"
+    else:
+        with pytest.raises(ValueError):
+            inspeccionar(paquete, id_valido, plataforma="linux-x64")
+    with pytest.raises(ValueError):                                       # en Windows no se instala
+        inspeccionar(paquete, id_valido, plataforma="win-amd64")
+
+
+def test_plataforma_no_soportada(tmp_path):
+    with pytest.raises(ValueError, match="Plataforma no soportada"):
+        inspeccionar(_paquete(tmp_path), id_valido, plataforma="mac-arm64")
+
+
 def test_manifiesto_completo_y_limites_recortados(tmp_path):
     datos = inspeccionar(_completo(tmp_path), id_valido)
     assert nativos.limites_efectivos(datos["tasks"]["escalar"]) == {

@@ -1,15 +1,19 @@
-"""P-268 etapa 2: corre una tarea de un plugin nativo `.omplugin` fuera de OmniCAD, dentro de un objeto de trabajo
-(Job Object) de Windows. Guía y límites reales de aislamiento: docs/plugins/README.md › «Plugins nativos».
+"""P-268 etapa 2 y P-272: corre una tarea de un plugin nativo `.omplugin` fuera de OmniCAD, dentro de un objeto de
+trabajo (Job Object) en Windows o de un grupo de control (cgroup v2, vía systemd) en Linux. Guía y límites reales de
+aislamiento: docs/plugins/README.md › «Plugins nativos».
 
 Dónde se aplica cada control:
 - Solo motores declarados y autorizados (`sdk_gestor_nativo.concedido`) con sus archivos intactos (`extraccion`).
 - Sin shell: la línea de comandos sale de la plantilla del manifiesto, con argumentos tipados y validados acá.
-- Entorno mínimo (`SystemRoot`, `PATH` = carpeta del motor, `TEMP`/`TMP` = carpeta del trabajo); sin secretos.
-- El Job (el sistema operativo) impone: memoria, tiempo de CPU, cantidad de procesos, prioridad baja, sin escaparse
-  del trabajo (sin «breakaway») y que todo muera si OmniCAD se cierra o se cae (KILL_ON_JOB_CLOSE).
+- Entorno mínimo (`PATH` = carpeta del motor, temporales = carpeta del trabajo; en Windows también `SystemRoot`);
+  sin secretos.
+- El sistema operativo impone: memoria, cantidad de procesos, prioridad baja, que los hijos no se escapen y que todo
+  muera si OmniCAD se cierra o se cae. Windows: el Job (KILL_ON_JOB_CLOSE, sin «breakaway»), también el tiempo de
+  CPU. Linux: el cgroup (`memory.max` sin intercambio, `pids.max`, `cgroup.kill`); el CPU se lee de `cpu.stat`.
 - Este módulo impone: tiempo real y disco (vigila la carpeta del trabajo), salida acotada y cancelación.
 - No corta la red ni impide leer archivos del usuario: el motor corre con los permisos de la persona.
-Si falta un control exigido, el motor no arranca: el proceso se crea suspendido y se mata sin haber corrido.
+Si falta un control exigido, el motor no arranca: en Windows el proceso se crea suspendido y se mata sin haber
+corrido; en Linux un centinela espera adentro del cgroup a que OmniCAD compruebe los topes.
 """
 import functools
 import json
@@ -19,6 +23,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -103,56 +108,22 @@ def tamano_carpeta(carpeta):
     return total
 
 
-class Ejecucion:
-    """Un proceso (y sus hijos) dentro de un Job con límites. `estado`: corriendo, terminado, fallido, cancelado,
-    tiempo, cpu, memoria o disco. Al terminar mal borra la carpeta del trabajo; si terminó bien la deja para quien
-    lea el resultado, que llama a `descartar()` cuando lo tomó.
+class _Ejecucion:
+    """Un proceso (y sus hijos) encerrado con límites del sistema operativo. `estado`: corriendo, terminado, fallido,
+    cancelado, tiempo, cpu, memoria o disco. Al terminar mal borra la carpeta del trabajo; si terminó bien la deja
+    para quien lea el resultado, que llama a `descartar()` cuando lo tomó.
 
     limites: seconds (tiempo real), cpu_seconds, memory_mb y disk_mb (lo que el motor suma a la carpeta del trabajo).
+    Cada plataforma pone `_lanzar`, `_aviso`, `_matar`, `_quedan` y `_cerrar_handles`; la vigilancia es una sola.
     """
 
     def __init__(self, argv, carpeta, entorno, limites, *, salida=None):
-        ctypes, wintypes, k32, ntdll, Extendida, Puerto, Cuentas = _winapi()
-        self._ctypes, self._wintypes, self._k32, self._Cuentas = ctypes, wintypes, k32, Cuentas
         self.carpeta, self.salida, self.limites = Path(carpeta), salida and Path(salida), dict(limites)
         self.estado, self.codigo, self.progreso, self.mensaje = "corriendo", None, None, ""
         self._salida_motor = bytearray()
         self._cancelar = threading.Event()
-        self._job = self._puerto = None
-        try:
-            self._job = k32.CreateJobObjectW(None, None)        # sin seguridad heredable: no pasa a los hijos
-            _exigir_windows(self._job, "crear el objeto de trabajo")
-            self._puerto = k32.CreateIoCompletionPort(wintypes.HANDLE(-1), None, 0, 1)
-            _exigir_windows(self._puerto, "crear el puerto de avisos")
-            puerto = Puerto(None, self._puerto)
-            _exigir_windows(k32.SetInformationJobObject(self._job, _CLASE_PUERTO, ctypes.byref(puerto),
-                                                        ctypes.sizeof(puerto)), "asociar el puerto de avisos")
-            info = Extendida()
-            basica = info.BasicLimitInformation
-            basica.LimitFlags = (_LIMITE_CERRAR | _LIMITE_MEMORIA_TRABAJO | _LIMITE_TIEMPO_TRABAJO | _LIMITE_PROCESOS
-                                 | _LIMITE_PRIORIDAD | _LIMITE_EXCEPCION)          # sin BREAKAWAY_OK
-            basica.PerJobUserTimeLimit = int(self.limites["cpu_seconds"]) * 10**7   # en unidades de 100 ns
-            basica.ActiveProcessLimit = MAXIMO_PROCESOS
-            basica.PriorityClass = _PRIORIDAD_BAJA                    # la ventana de OmniCAD sigue fluida
-            info.JobMemoryLimit = int(self.limites["memory_mb"]) * 2**20
-            _exigir_windows(k32.SetInformationJobObject(self._job, _CLASE_LIMITES, ctypes.byref(info),
-                                                        ctypes.sizeof(info)), "poner los límites del trabajo")
-            # subprocess hereda solo los 3 handles estándar (lista explícita: close_fds=True); sin shell.
-            self._proceso = subprocess.Popen(
-                argv, cwd=self.carpeta, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT, creationflags=_SUSPENDIDO | _SIN_VENTANA, close_fds=True)
-            try:
-                _exigir_windows(k32.AssignProcessToJobObject(self._job, int(self._proceso._handle)),
-                                "meter el motor en el objeto de trabajo")
-                _exigir_windows(ntdll.NtResumeProcess(int(self._proceso._handle)) == 0, "arrancar el motor")
-            except BaseException:
-                self._proceso.kill()                                   # nunca corrió: estaba suspendido
-                self._proceso.wait()
-                self._proceso.stdout.close()
-                raise
-        except BaseException:
-            self._cerrar_handles()
-            raise
+        self._motivo = None
+        self._lanzar(argv, entorno)              # si falta un control, lanza OSError sin dejar nada corriendo
         self._inicio = time.monotonic()
         self._lector = threading.Thread(target=self._leer, daemon=True, name="motor-salida")
         self._vigia = threading.Thread(target=self._vigilar, daemon=True, name="motor-vigia")
@@ -190,36 +161,18 @@ class Ejecucion:
                 del self._salida_motor[:-TOPE_SALIDA]
         self._proceso.stdout.close()
 
-    def _mensaje(self, espera_ms):
-        w = self._wintypes
-        mensaje, clave, dato = w.DWORD(), self._ctypes.c_size_t(), self._ctypes.c_void_p()
-        if self._k32.GetQueuedCompletionStatus(self._puerto, self._ctypes.byref(mensaje), self._ctypes.byref(clave),
-                                               self._ctypes.byref(dato), espera_ms):
-            return mensaje.value
-        return None
-
-    def _activos(self):
-        cuentas = self._Cuentas()
-        if not self._k32.QueryInformationJobObject(self._job, _CLASE_CUENTAS, self._ctypes.byref(cuentas),
-                                                   self._ctypes.sizeof(cuentas), None):
-            return 0
-        return cuentas.ActiveProcesses
-
     def _cortar(self, motivo):
         self._motivo = self._motivo or motivo
-        self._k32.TerminateJobObject(self._job, 1)
+        self._matar()
 
     def _vigilar(self):
-        self._motivo = None
         disco = int(self.limites["disk_mb"]) * 2**20 + tamano_carpeta(self.carpeta)   # la entrada no cuenta
         proximo_disco = 0.0
         try:
             while True:
-                mensaje = self._mensaje(50)
-                if mensaje in (_MSG_MEMORIA_TRABAJO, _MSG_MEMORIA_PROCESO):
-                    self._cortar("memoria")
-                elif mensaje == _MSG_FIN_TIEMPO:               # el sistema ya lo terminó
-                    self._motivo = self._motivo or "cpu"
+                termino = self._proceso.poll() is not None
+                if motivo := self._aviso(50):   # memoria o CPU: lo que vio el sistema
+                    self._cortar(motivo)
                 ahora = time.monotonic()
                 if self._cancelar.is_set():
                     self._cortar("cancelado")
@@ -229,9 +182,9 @@ class Ejecucion:
                     proximo_disco = ahora + 0.25
                     if tamano_carpeta(self.carpeta) > disco:
                         self._cortar("disco")
-                if self._proceso.poll() is not None:
-                    self._k32.TerminateJobObject(self._job, 1)   # el motor terminó: no quedan nietos sueltos
-                    if self._activos() == 0:
+                if termino:
+                    self._matar()                              # el motor terminó: no quedan nietos sueltos
+                    if not self._quedan():
                         break
             self._lector.join(5)
             self.codigo = self._proceso.returncode
@@ -240,7 +193,7 @@ class Ejecucion:
                 estado, self.mensaje = "fallido", "El motor terminó sin dejar el resultado"
             self.mensaje = self.mensaje or _MENSAJES.get(estado, "")
         except BaseException as error:                        # nunca dejar el trabajo «corriendo» para siempre
-            self._k32.TerminateJobObject(self._job, 1)
+            self._matar()
             estado, self.mensaje = "fallido", f"Error al vigilar el motor: {error}"
         finally:
             self._cerrar_handles()
@@ -248,12 +201,205 @@ class Ejecucion:
             shutil.rmtree(self.carpeta, ignore_errors=True)   # sin resultados parciales ni temporales
         self.estado = estado
 
+
+class _EjecucionWindows(_Ejecucion):
+    """Dentro de un objeto de trabajo (Job Object): el proceso se crea suspendido, se mete en el Job y recién ahí
+    arranca."""
+
+    def _lanzar(self, argv, entorno):
+        ctypes, wintypes, k32, ntdll, Extendida, Puerto, Cuentas = _winapi()
+        self._ctypes, self._wintypes, self._k32, self._Cuentas = ctypes, wintypes, k32, Cuentas
+        self._job = self._puerto = None
+        try:
+            self._job = k32.CreateJobObjectW(None, None)        # sin seguridad heredable: no pasa a los hijos
+            _exigir_windows(self._job, "crear el objeto de trabajo")
+            self._puerto = k32.CreateIoCompletionPort(wintypes.HANDLE(-1), None, 0, 1)
+            _exigir_windows(self._puerto, "crear el puerto de avisos")
+            puerto = Puerto(None, self._puerto)
+            _exigir_windows(k32.SetInformationJobObject(self._job, _CLASE_PUERTO, ctypes.byref(puerto),
+                                                        ctypes.sizeof(puerto)), "asociar el puerto de avisos")
+            info = Extendida()
+            basica = info.BasicLimitInformation
+            basica.LimitFlags = (_LIMITE_CERRAR | _LIMITE_MEMORIA_TRABAJO | _LIMITE_TIEMPO_TRABAJO | _LIMITE_PROCESOS
+                                 | _LIMITE_PRIORIDAD | _LIMITE_EXCEPCION)          # sin BREAKAWAY_OK
+            basica.PerJobUserTimeLimit = int(self.limites["cpu_seconds"]) * 10**7   # en unidades de 100 ns
+            basica.ActiveProcessLimit = MAXIMO_PROCESOS
+            basica.PriorityClass = _PRIORIDAD_BAJA                    # la ventana de OmniCAD sigue fluida
+            info.JobMemoryLimit = int(self.limites["memory_mb"]) * 2**20
+            _exigir_windows(k32.SetInformationJobObject(self._job, _CLASE_LIMITES, ctypes.byref(info),
+                                                        ctypes.sizeof(info)), "poner los límites del trabajo")
+            # subprocess hereda solo los 3 handles estándar (lista explícita: close_fds=True); sin shell.
+            self._proceso = subprocess.Popen(
+                argv, cwd=self.carpeta, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, creationflags=_SUSPENDIDO | _SIN_VENTANA, close_fds=True)
+            try:
+                _exigir_windows(k32.AssignProcessToJobObject(self._job, int(self._proceso._handle)),
+                                "meter el motor en el objeto de trabajo")
+                _exigir_windows(ntdll.NtResumeProcess(int(self._proceso._handle)) == 0, "arrancar el motor")
+            except BaseException:
+                self._proceso.kill()                                   # nunca corrió: estaba suspendido
+                self._proceso.wait()
+                self._proceso.stdout.close()
+                raise
+        except BaseException:
+            self._cerrar_handles()
+            raise
+
+    def _aviso(self, espera_ms):
+        w = self._wintypes
+        mensaje, clave, dato = w.DWORD(), self._ctypes.c_size_t(), self._ctypes.c_void_p()
+        if self._k32.GetQueuedCompletionStatus(self._puerto, self._ctypes.byref(mensaje), self._ctypes.byref(clave),
+                                               self._ctypes.byref(dato), espera_ms):
+            if mensaje.value in (_MSG_MEMORIA_TRABAJO, _MSG_MEMORIA_PROCESO):
+                return "memoria"
+            if mensaje.value == _MSG_FIN_TIEMPO:                # el sistema ya lo terminó
+                return "cpu"
+        return None
+
+    def _matar(self):
+        if self._job:
+            self._k32.TerminateJobObject(self._job, 1)
+
+    def _quedan(self):
+        cuentas = self._Cuentas()
+        if not self._k32.QueryInformationJobObject(self._job, _CLASE_CUENTAS, self._ctypes.byref(cuentas),
+                                                   self._ctypes.sizeof(cuentas), None):
+            return False
+        return cuentas.ActiveProcesses > 0
+
     def _cerrar_handles(self):
         for nombre in ("_puerto", "_job"):
             handle = getattr(self, nombre, None)
             if handle:
                 self._k32.CloseHandle(handle)                 # cerrar el Job mata lo que quede (KILL_ON_JOB_CLOSE)
                 setattr(self, nombre, None)
+
+
+# Primer proceso del grupo de control (cgroup) en Linux, ya adentro del «scope» de systemd: avisa «listo», espera
+# que OmniCAD compruebe los topes (le manda la ruta del cgroup) y recién ahí se convierte en el motor. Deja un
+# vigía que lee la tubería de OmniCAD: si OmniCAD se cierra o se cae, la tubería da fin de archivo y el vigía mata
+# todo el cgroup (motor, nietos y él mismo), como KILL_ON_JOB_CLOSE en Windows.
+_CENTINELA = (
+    'echo listo; read -r cg || exit 125; '
+    'unset DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR; exec 3<&0; '
+    '(while read -r _ <&3; do :; done; echo 1 > "/sys/fs/cgroup$cg/cgroup.kill") </dev/null >/dev/null 2>&1 & '
+    'exec "$@" 3<&- </dev/null')
+_ESPERA_SCOPE = 10                  # segundos para que systemd cree el scope
+
+
+def controles_cgroup(carpeta, memoria):
+    """Lo que falta en el cgroup `carpeta` para correr el motor con `memoria` bytes como tope (lista vacía: está todo).
+    systemd acepta `MemoryMax`/`TasksMax` aunque el controlador no esté delegado y entonces no limitan nada: por eso
+    se leen los archivos del cgroup en vez de creerle."""
+    def leer(nombre):
+        try:
+            return (Path(carpeta) / nombre).read_text(encoding="ascii").strip()
+        except OSError:
+            return None
+    faltan = []
+    if leer("memory.max") != str(memoria):
+        faltan.append("el tope de memoria")
+    if leer("pids.max") != str(MAXIMO_PROCESOS):
+        faltan.append("el tope de procesos")
+    if (Path(carpeta) / "memory.swap.max").exists() and leer("memory.swap.max") != "0":
+        faltan.append("el tope de memoria de intercambio")
+    if not (Path(carpeta) / "cgroup.kill").exists():
+        faltan.append("la orden de matar el grupo (núcleo 5.14 o más nuevo)")
+    if leer("cpu.stat") is None:
+        faltan.append("la cuenta de CPU")
+    return faltan
+
+
+def _campo(texto, clave):
+    """Valor numérico de `clave` en un archivo «clave valor» del cgroup (memory.events, cpu.stat)."""
+    for linea in (texto or "").splitlines():
+        nombre, _, valor = linea.partition(" ")
+        if nombre == clave:
+            return int(valor)
+    return 0
+
+
+class _EjecucionLinux(_Ejecucion):
+    """Dentro de un grupo de control (cgroup v2) propio, creado por `systemd-run --user --scope`: memoria total sin
+    intercambio, cantidad de procesos y la orden de matar el grupo entero los pone el núcleo; el tiempo de CPU se lee
+    de `cpu.stat`. Si systemd no puede crear el grupo o no aplica un tope, el motor no arranca.
+
+    shortcut: un motor que se mude a propósito a otro cgroup del usuario se escapa (como uno que use WMI en Windows);
+    se cubre la vía común (doble fork + setsid). Para frenar eso haría falta otro usuario o un contenedor (P-271).
+    """
+
+    def _lanzar(self, argv, entorno):
+        self._cgroup = None
+        systemd_run, nice = shutil.which("systemd-run"), shutil.which("nice")
+        if not systemd_run or not nice:
+            raise OSError("No se encontró systemd-run: el motor no se lanza sin sus controles")
+        memoria = int(self.limites["memory_mb"]) * 2**20
+        sesion = {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
+        self._proceso = subprocess.Popen(
+            [nice, "-n", "10", systemd_run, "--user", "--scope", "--quiet", "--collect", "--no-ask-password",
+             "-p", f"MemoryMax={memoria}", "-p", "MemorySwapMax=0", "-p", f"TasksMax={MAXIMO_PROCESOS}",
+             # sin esto systemd borra el grupo al saltar el tope y no queda `memory.events` para saber que fue memoria
+             "-p", "OOMPolicy=continue",
+             "--", "/bin/sh", "-c", _CENTINELA, "centinela", *argv],
+            cwd=self.carpeta, env={**entorno, **sesion}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, close_fds=True)
+        try:
+            import select
+            listo = b""
+            if select.select([self._proceso.stdout], [], [], _ESPERA_SCOPE)[0]:
+                listo = self._proceso.stdout.readline(4096)
+            if listo.strip() != b"listo":
+                detalle = listo.decode("utf-8", "replace").strip() or "systemd no respondió"
+                raise OSError(f"No se pudo crear el grupo de control ({detalle}): el motor no se lanza sin sus "
+                              "controles")
+            ruta = next((linea[3:] for linea in Path(f"/proc/{self._proceso.pid}/cgroup").read_text().splitlines()
+                         if linea.startswith("0::")), None)
+            if ruta is None:
+                raise OSError("El sistema no usa cgroups v2: el motor no se lanza sin sus controles")
+            self._cgroup = Path("/sys/fs/cgroup" + ruta)
+            if faltan := controles_cgroup(self._cgroup, memoria):
+                raise OSError(f"No se pudo poner {', '.join(faltan)}: el motor no se lanza sin sus controles")
+            self._proceso.stdin.write(ruta.encode() + b"\n")     # recién ahora el centinela pasa a ser el motor
+            self._proceso.stdin.flush()
+        except BaseException:
+            self._matar()
+            self._proceso.kill()                                # el motor nunca corrió: solo el centinela
+            self._proceso.wait()
+            self._proceso.stdout.close()
+            self._cerrar_handles()
+            raise
+
+    def _leer_cgroup(self, nombre):
+        try:
+            return (self._cgroup / nombre).read_text(encoding="ascii")
+        except (OSError, TypeError):
+            return None
+
+    def _aviso(self, espera_ms):
+        time.sleep(espera_ms / 1000)
+        if _campo(self._leer_cgroup("memory.events"), "oom_kill") > 0:
+            return "memoria"
+        if _campo(self._leer_cgroup("cpu.stat"), "usage_usec") > self.limites["cpu_seconds"] * 10**6:
+            return "cpu"
+        return None
+
+    def _matar(self):
+        if self._cgroup is not None:
+            try:
+                (self._cgroup / "cgroup.kill").write_text("1", encoding="ascii")
+            except OSError:
+                pass                                            # el grupo ya no existe: no queda nadie
+
+    def _quedan(self):
+        return bool((self._leer_cgroup("cgroup.procs") or "").strip())
+
+    def _cerrar_handles(self):
+        self._matar()
+        if self._proceso.stdin and not self._proceso.stdin.closed:
+            self._proceso.stdin.close()                         # el vigía del centinela ve el fin y se va
+
+
+Ejecucion = _EjecucionLinux if sys.platform.startswith("linux") else _EjecucionWindows
 
 
 _MENSAJES = {"cancelado": "Cancelado", "tiempo": "Pasó su tope de tiempo", "cpu": "Pasó su tope de CPU",
@@ -280,6 +426,8 @@ def limpiar():
 def _corta(ruta):
     """CreateProcess no acepta el prefijo `\\\\?\\` en la carpeta de trabajo: se saca, y una ruta larga se rechaza."""
     texto = str(ruta)
+    if os.name != "nt":
+        return texto
     texto = texto[len(_PREFIJO_LARGO):] if texto.startswith(_PREFIJO_LARGO) else texto
     if len(texto) >= 260:
         raise ValueError("La ruta del plugin es demasiado larga para Windows: instalá OmniCAD en una carpeta más corta")
@@ -352,8 +500,11 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
                                              encoding="utf-8")
         argv = [_corta(motor)] + [re.sub(r"^\{([a-z][a-z0-9_]*)\}$", lambda m: textos[m[1]], t)
                                   for t in tarea["command"]]
-        entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),
-                   "TEMP": str(trabajo), "TMP": str(trabajo)}
+        if os.name == "nt":
+            entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),
+                       "TEMP": str(trabajo), "TMP": str(trabajo)}
+        else:
+            entorno = {"PATH": str(motor.parent), "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
         return Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
     except BaseException:

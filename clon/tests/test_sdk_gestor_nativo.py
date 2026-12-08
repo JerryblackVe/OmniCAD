@@ -193,7 +193,7 @@ def test_ruta_larga(datos, tmp_path):
 
 def test_fuera_de_windows_queda_en_gris(datos, tmp_path, monkeypatch):
     gestor.instalar(_paquete(tmp_path))
-    monkeypatch.setattr(gestor.platform, "machine", lambda: "ARM64")
+    monkeypatch.setattr(gestor.paquetes, "plataforma_actual", lambda: None)
     resumen = gestor.resumen(gestor.instalados()["motor"])
     assert resumen["available"] is False and resumen["unavailable_reason"] == gestor.NO_DISPONIBLE
 

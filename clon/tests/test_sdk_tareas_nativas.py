@@ -1,8 +1,8 @@
 """P-268 etapa 3a: la geometría de un plugin nativo entra como copia y vuelve validada; aplicarla es UN paso que
 guarda la geometría en la receta (el documento se abre sin el plugin) y pide «aplicar_resultados»."""
 import importlib.util
-import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +13,7 @@ from omnicad import sdk_tareas_nativas as tareas
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import malla as ml
 from omnicad.timeline.documento import Documento
+from test_sdk_ejecutor_nativo import NATIVO, PY, WIN, _entorno
 
 
 def _caja():
@@ -129,14 +130,16 @@ def test_rechaza_resultados_que_no_sirven(tmp_path, monkeypatch):
 _EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Los motores nativos corren en Windows")
-@pytest.mark.skipif(not (_EJEMPLO / "target" / "release" / "motor.exe").is_file(),
+@NATIVO
+@pytest.mark.skipif(not (_EJEMPLO / "target" / "release" / ("motor.exe" if WIN else "motor")).is_file(),
                     reason="Falta compilar el ejemplo: cargo build --release --offline en ejemplos/plugins/motor_nativo")
 def test_de_punta_a_punta_con_el_ejemplo_rust(monkeypatch, tmp_path):
     from omnicad import sdk
+    from omnicad import sdk_paquetes_nativos as paquetes
     carpeta = tmp_path / "datos"
     for modulo in (sdk, gestor, ejecutor):
         monkeypatch.setattr(modulo, "carpeta_datos", lambda: carpeta)
+    monkeypatch.setattr(paquetes, "plataforma_actual", lambda: "win-amd64" if WIN else "linux-x64")
     especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
     modulo = importlib.util.module_from_spec(especificacion)
     especificacion.loader.exec_module(modulo)
@@ -156,8 +159,6 @@ def test_de_punta_a_punta_con_el_ejemplo_rust(monkeypatch, tmp_path):
 
 
 # --- etapa 3b: el registro de trabajos y las herramientas genéricas (MCP, Asistente, CLI) ---
-PY = getattr(sys, "_base_executable", sys.executable)
-WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="Los objetos de trabajo son de Windows")
 _TAREAS = {"copiar": {"title": "Copiar", "input": "stl", "output": "stl", "args": {}},
            "dormir": {"title": "Dormir", "input": None, "output": None, "args": {}}}
 _COPIAR = "import shutil;print('PROGRESO 50', flush=True);shutil.copy('entrada.stl', 'salida.stl')"
@@ -167,7 +168,6 @@ _DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
 @pytest.fixture
 def motor(monkeypatch, tmp_path, plugin):
     """El motor es un Python con `motor["codigo"]`, dentro de su objeto de trabajo de verdad."""
-    import os
     import uuid
     estado = {"codigo": _COPIAR, "limites": {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50},
               "carpetas": []}
@@ -180,8 +180,7 @@ def motor(monkeypatch, tmp_path, plugin):
         carpeta.mkdir(parents=True)
         if entrada:
             entrada(carpeta / "entrada.stl")
-        entorno = {"SystemRoot": os.environ["SystemRoot"], "PATH": os.path.dirname(PY), "TEMP": str(carpeta),
-                   "TMP": str(carpeta)}
+        entorno = _entorno(carpeta)
         estado["carpetas"].append(carpeta)
         return ejecutor.Ejecucion([PY, "-c", estado["codigo"]], carpeta, entorno, estado["limites"],
                                   salida=carpeta / "salida.stl" if _TAREAS[tarea_id]["output"] else None)
@@ -189,7 +188,7 @@ def motor(monkeypatch, tmp_path, plugin):
     return estado
 
 
-@WINDOWS
+@NATIVO
 def test_la_api_corre_exporta_y_aplica(tmp_path, motor):
     sesion = _caja()
     cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
@@ -208,7 +207,7 @@ def test_la_api_corre_exporta_y_aplica(tmp_path, motor):
     assert api.llamar(sesion, "undo", {})["ok"] and len(sesion.doc.estado_final.cuerpos) == 1
 
 
-@WINDOWS
+@NATIVO
 def test_cancelar_y_el_tope_no_dejan_procesos_ni_temporales(motor):
     from test_sdk_ejecutor_nativo import _muere, _pid
     sesion = api.Sesion()
@@ -227,7 +226,7 @@ def test_cancelar_y_el_tope_no_dejan_procesos_ni_temporales(motor):
     assert [t["state"] for t in api.llamar(sesion, "get_plugin_task", {})["result"]["jobs"]] == ["cancelado", "tiempo"]
 
 
-@WINDOWS
+@NATIVO
 def test_la_cli_espera_y_ctrl_c_cancela(motor, monkeypatch, capsys):
     from test_sdk_ejecutor_nativo import _muere
 
@@ -235,19 +234,20 @@ def test_la_cli_espera_y_ctrl_c_cancela(motor, monkeypatch, capsys):
     assert main(["call", "start_plugin_task", "plugin=motor", "task=dormir"]) == 2     # el motor moriría con la CLI
     assert "plugin-task" in capsys.readouterr().err
     motor["codigo"] = _DORMIR
-    vistos, dormir = [], cmd_plugin.time.sleep
+    vistos, reloj = [], cmd_plugin.time
 
     def interrumpir(_segundos):
         vistos.append(tareas.trabajos()[0])
         if "pid " in vistos[0].ejecucion.salida_motor:
             raise KeyboardInterrupt
-    monkeypatch.setattr(cmd_plugin.time, "sleep", interrumpir)
+    # solo el `time` de la CLI: el vigía del motor en Linux también duerme con time.sleep y no debe recibir el Ctrl+C
+    monkeypatch.setattr(cmd_plugin, "time", SimpleNamespace(sleep=interrumpir))
     assert main(["plugin-task", "motor", "dormir"]) == 130
     t = vistos[0]
     assert t.esperar(10) == "cancelado"
     assert _muere(int(t.ejecucion.salida_motor.split("pid ")[1].split()[0]))
     assert not motor["carpetas"][0].exists()
-    monkeypatch.setattr(cmd_plugin.time, "sleep", dormir)        # una tarea sin resultado que termina bien sale con 0
+    monkeypatch.setattr(cmd_plugin, "time", reloj)                # una tarea sin resultado que termina bien sale con 0
     motor["codigo"] = "print('hecho')"
     assert main(["plugin-task", "motor", "dormir"]) == 0
 
@@ -307,7 +307,7 @@ def _tarjeta(motor, tarea):
     return sesion, dlg, clic, hasta, lambda: max(huecos) < tope
 
 
-@WINDOWS
+@NATIVO
 def test_la_tarjeta_corre_aplica_sin_trabar_la_ventana(motor):
     sesion, dlg, clic, hasta, fluida = _tarjeta(motor, "copiar")
     assert dlg.cuerpos.item(0).checkState().value == 2             # un solo cuerpo: ya viene elegido
@@ -320,7 +320,7 @@ def test_la_tarjeta_corre_aplica_sin_trabar_la_ventana(motor):
     assert fluida() and not any(c.exists() for c in motor["carpetas"])
 
 
-@WINDOWS
+@NATIVO
 def test_la_tarjeta_cancela_sin_dejar_procesos(motor):
     from test_sdk_ejecutor_nativo import _muere, _pid
     motor["codigo"] = _DORMIR

@@ -139,8 +139,8 @@ def pack_plugin(sesion, folder: str, output: str | None = None):
     return {"path": str(ruta), "id": punto.name, "next": "Archivo › Plugins › Instalar plugin, marcarlo y reiniciar"}
 
 
-@herramienta("install_native_plugin", "avanzado", "Instala un plugin nativo .omplugin (motores de Windows fuera de "
-             "proceso) sin ejecutarlo. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.")
+@herramienta("install_native_plugin", "avanzado", "Instala un plugin nativo .omplugin (motores de Windows o Linux "
+             "fuera de proceso) sin ejecutarlo. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.")
 def install_native_plugin(sesion, path: str):
     """path: ruta del archivo .omplugin."""
     resultado = _nativo(sdk_gestor_nativo.instalar, path)

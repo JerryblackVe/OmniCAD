@@ -6,9 +6,11 @@ import hashlib
 import json
 import math
 import os
+import platform
 import re
 import stat
 import struct
+import sys
 from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
@@ -136,6 +138,19 @@ def _version_omnicad():
     return _version(VERSION, 3)
 
 
+def plataforma_actual():
+    """Plataforma de motores que corre esta PC: «win-amd64», «linux-x64» o None (no soportada)."""
+    if platform.machine().lower() not in ("amd64", "x86_64"):
+        return None
+    return {"win32": "win-amd64", "linux": "linux-x64"}.get(sys.platform)
+
+
+def _es_elf_x64(cabecera):
+    """Cabecera ELF de 64 bits, little-endian, máquina x86-64 (e_machine 0x3E en el byte 18)."""
+    return (len(cabecera) >= 20 and cabecera[:4] == b"\x7fELF" and cabecera[4] == 2 and cabecera[5] == 1
+            and struct.unpack_from("<H", cabecera, 18)[0] == 0x3E)
+
+
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
             ("tasks", "resources", "config", "licenses"))
@@ -162,7 +177,8 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     motores = datos["engines"]
     if (not isinstance(motores, dict) or motores and "motores" not in permisos
             or not all(id_valido(n) and isinstance(r, str) and r in hashes
-                       and r.startswith("engines/") and r.lower().endswith(".exe") for n, r in motores.items())):
+                       and r.startswith("engines/") and r.lower().endswith(".exe") == (plataforma == "win-amd64")
+                       for n, r in motores.items())):
         raise ValueError("Declaración de motores inválida")
     tareas = datos.get("tasks", {})
     _exigir(isinstance(tareas, dict) and len(tareas) <= 50, "Tareas inválidas")
@@ -220,9 +236,14 @@ def _directorio_acotado(origen, tamano, tope_miembros):
         raise ValueError("Cantidad ZIP incorrecta")
 
 
-def inspeccionar(ruta, id_valido, *, plataforma="win-amd64", tope_archivo=TOPE_ARCHIVO,
+def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
                 tope_contenido=TOPE_CONTENIDO, tope_miembros=TOPE_MIEMBROS, tope_expansion=TOPE_EXPANSION):
-    """Comprueba inventario y hashes por bloques. No extrae ni confía en el autor."""
+    """Comprueba inventario y hashes por bloques. No extrae ni confía en el autor.
+
+    `plataforma` None = la de esta PC; en Linux cada motor debe ser un ELF x86-64."""
+    plataforma = plataforma or plataforma_actual()
+    if plataforma not in ("win-amd64", "linux-x64"):
+        raise ValueError("Plataforma no soportada")
     if any(type(n) is not int or n <= 0 for n in (tope_archivo, tope_contenido, tope_miembros, tope_expansion)):
         raise ValueError("Límites inválidos")
     try:
@@ -267,14 +288,17 @@ def inspeccionar(ruta, id_valido, *, plataforma="win-amd64", tope_archivo=TOPE_A
                     datos = json.loads(archivo.read(TOPE_MANIFIESTO + 1), object_pairs_hook=_objeto)
                 hashes = _validar_manifiesto(datos, {m.filename for m in miembros} - {_MANIFIESTO},
                                              id_valido, plataforma)
+                elf = set(datos["engines"].values()) if plataforma == "linux-x64" else set()
                 total = info.file_size
                 for miembro in miembros:
                     if miembro.filename == _MANIFIESTO:
                         continue
                     suma = hashlib.sha256()
                     cantidad = 0
+                    cabecera = b""
                     with paquete.open(miembro) as archivo:
                         while bloque := archivo.read(BLOQUE):
+                            cabecera = cabecera or bloque[:20]
                             cantidad += len(bloque)
                             total += len(bloque)
                             if cantidad > miembro.file_size or total > tope_contenido:
@@ -282,6 +306,8 @@ def inspeccionar(ruta, id_valido, *, plataforma="win-amd64", tope_archivo=TOPE_A
                             suma.update(bloque)
                     if cantidad != miembro.file_size or suma.hexdigest() != hashes[miembro.filename]:
                         raise ValueError("Integridad de archivo incorrecta")
+                    if miembro.filename in elf and not _es_elf_x64(cabecera):
+                        raise ValueError("El motor no es un ejecutable Linux x86-64")
                 return datos
     except (BadZipFile, KeyError, TypeError, UnicodeError, RecursionError, struct.error) as exc:
         raise ValueError("Paquete nativo inválido") from exc

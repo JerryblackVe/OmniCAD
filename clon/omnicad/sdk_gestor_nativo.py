@@ -12,9 +12,7 @@ import hashlib
 import json
 import logging
 import os
-import platform
 import shutil
-import sys
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -23,7 +21,7 @@ from . import sdk_almacen_nativo as almacen
 from . import sdk_paquetes_nativos as paquetes
 
 _LOG = logging.getLogger(__name__)
-NO_DISPONIBLE = "No disponible: los motores nativos solo corren en Windows"
+NO_DISPONIBLE = "No disponible: motores nativos solo en Windows y Linux"     # un renglón en la tarjeta
 _REGISTRO = "registro.json"
 _CONFIG = "config.json"
 _CONCESIONES = "concesiones.json"
@@ -35,8 +33,9 @@ def carpeta():
 
 
 def disponible():
-    """Los motores son EXE de Windows x64: en otro sistema se instalan, pero no corren."""
-    return sys.platform == "win32" and platform.machine().lower() in ("amd64", "x86_64")
+    """Motores EXE en Windows x64 y ELF en Linux x64; en otro sistema se instalan, pero no corren."""
+    actual = paquetes.plataforma_actual()
+    return actual in ("win-amd64", "linux-x64")
 
 
 def _larga(ruta):
@@ -150,6 +149,8 @@ def _extraer(paquete_zip, datos, destino):
                     salida.write(bloque)
             if cantidad != info.file_size or suma.hexdigest() != esperado:
                 raise ValueError("Integridad de archivo incorrecta")
+            if os.name != "nt" and nombre in datos["engines"].values():
+                archivo.chmod(0o755)    # el ZIP no guarda el bit de ejecución
             estado = archivo.stat()
             archivos[nombre] = [estado.st_size, estado.st_mtime_ns]
     return archivos

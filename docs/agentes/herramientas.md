@@ -6597,7 +6597,7 @@ Cualquier operación, receta, código y guía.
 | [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo o la configuración de un plugin nativo. |
 | [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. |
 | [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
-| [`install_native_plugin`](#install_native_plugin) | no | Instala un plugin nativo .omplugin (motores de Windows fuera de proceso) sin ejecutarlo. |
+| [`install_native_plugin`](#install_native_plugin) | no | Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. |
 | [`update_native_plugin`](#update_native_plugin) | no | Reemplaza la versión de un plugin nativo instalado. |
 | [`uninstall_native_plugin`](#uninstall_native_plugin) | no | Quita un plugin nativo: borra su paquete, sus archivos y su autorización. |
 | [`list_plugin_tasks`](#list_plugin_tasks) | no | Lista las tareas de los plugins nativos instalados: qué cuerpos piden (STEP o STL), qué devuelven, sus argumentos con tipo y rango, sus límites y si se pueden correr y aplicar. |
@@ -6737,7 +6737,7 @@ Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml
 
 ### `install_native_plugin`
 
-Instala un plugin nativo .omplugin (motores de Windows fuera de proceso) sin ejecutarlo. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.
+Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.
 
 - Modifica el documento: no.
 - Parámetros:
