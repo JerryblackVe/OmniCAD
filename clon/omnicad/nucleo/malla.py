@@ -907,10 +907,15 @@ def leer_3mf(ruta, *, unidades=None, tope_triangulos=None):
         if obj is None or profundidad > 16:
             raise geo.ErrorGeometria(f"3MF: objeto inexistente o anidado: {oid}")
         malla = obj.find(q("mesh"))
+        comps = obj.find(q("components"))
+        if malla is None and (comps is None or len(comps) == 0):
+            raise geo.ErrorGeometria("3MF: objeto sin malla ni componentes")
         if malla is not None:
             vertices, triangulos = malla.find(q("vertices")), malla.find(q("triangles"))
             if vertices is None or triangulos is None:
                 raise geo.ErrorGeometria("3MF: malla incompleta")
+            if len(triangulos) == 0:
+                raise geo.ErrorGeometria("3MF: malla sin triángulos")
             cantidad += len(triangulos)
             if tope_triangulos is not None and cantidad > tope_triangulos:
                 raise geo.ErrorGeometria("3MF: demasiados triángulos")
@@ -930,7 +935,6 @@ def leer_3mf(ruta, *, unidades=None, tope_triangulos=None):
                 raise geo.ErrorGeometria("3MF: coordenada no finita")
             tris.append(transformados)
             grupos.append(np.full(len(C), len(grupos)))
-        comps = obj.find(q("components"))
         for comp in comps if comps is not None else []:
             Tc = _transformada_3mf(comp.get("transform"))
             agregar(comp.get("objectid"), np.vstack([Tc[:3] @ T[:3], Tc[3] @ T[:3] + T[3]]), profundidad + 1)

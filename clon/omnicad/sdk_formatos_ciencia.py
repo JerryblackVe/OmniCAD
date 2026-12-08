@@ -165,7 +165,7 @@ class Rejilla:
         codigos, cantidades = np.unique(self.tipos, return_counts=True)
         caja = [self.puntos.min(axis=0).tolist(), self.puntos.max(axis=0).tolist()] if len(self.puntos) else None
         salida = {"points": len(self.puntos), "cells": len(self.tipos), "bbox": caja,
-                  "cell_types": {str(int(k)): int(v) for k, v in zip(codigos, cantidades)},
+                  "cell_types": {str(int(k)): int(v) for k, v in zip(codigos, cantidades, strict=True)},
                   "point_fields": [], "cell_fields": []}
         for nombre, campo in self.campos.items():
             v = campo.valores
@@ -180,6 +180,13 @@ _TIPOS_VTK = {"bit": "u1", "unsigned_char": "u1", "char": "i1", "unsigned_short"
               "vtktypeuint64": "u8", "vtktypeuint32": "u4"}
 _TOKEN = re.compile(rb"\S+")
 _ESPACIO = re.compile(rb"\s*")
+_FIN_BLOQUE_VTK = re.compile(
+    rb"\r?\n\s*(?:\Z|(?:METADATA|CONNECTIVITY|VERTICES|LINES|POLYGONS|TRIANGLE_STRIPS|"
+    rb"CELLS|CELL_TYPES|POINT_DATA|CELL_DATA|SCALARS|VECTORS|NORMALS|FIELD)(?=\s|\Z)|"
+    rb"[^\s\x00-\x1f]+[ \t]+\d+[ \t]+\d+[ \t]+(?:"
+    + b"|".join(tipo.encode("ascii") for tipo in _TIPOS_VTK)
+    + rb")[ \t]*\r?(?:\n|\Z))"
+)
 
 
 def _cantidad(texto, tope):
@@ -222,6 +229,8 @@ class _LectorVTK:
             raise ValueError("VTK: datos superan el tope")
         self.presupuesto -= coste
         if self.binario:
+            if n and tipo in ("long", "unsigned_long"):
+                dtype = np.dtype(f">{dtype.kind}{self.ancho_long(n)}")
             largo = (n + 7) // 8 if tipo == "bit" else n * dtype.itemsize
             if largo > len(self.contenido) - self.pos:
                 raise ValueError("VTK: bloque binario truncado")
@@ -265,6 +274,15 @@ class _LectorVTK:
         if destino.kind == "f" and not np.isfinite(salida).all():
             raise ValueError("VTK: número no finito")
         return salida
+
+    def ancho_long(self, n):
+        # Los escritores 32/64 bits comparten etiqueta; un salto dentro del binario no basta.
+        # Si ambas fronteras parecen válidas, conservar la lectura de 64 bits anterior.
+        for ancho in (8, 4):
+            fin = self.pos + n * ancho
+            if fin == len(self.contenido) or _FIN_BLOQUE_VTK.match(self.contenido, fin):
+                return ancho
+        raise ValueError("VTK: bloque long binario truncado o de ancho inválido")
 
     def encabezado_datos(self):
         linea = self.linea()
