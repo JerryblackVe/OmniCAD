@@ -1,6 +1,6 @@
 //! motor: motor de ejemplo para la SDK 2.0 de OmniCAD (Windows: `motor.exe`; Linux: `motor`).
 //!
-//! Uso: `motor <entrada.stl> <salida.stl> <escala>` (STL binario).
+//! Uso: `motor <entrada.stl> <salida.stl> <escala>` o `motor unir_mallas a.stl b.stl union.stl solo_a.stl`.
 //! - Carga su biblioteca (`calculo.dll` en Windows, `libcalculo.so` en Linux) desde su propia carpeta, por ruta
 //!   completa (nunca por el orden de búsqueda).
 //! - Lee su recurso `resources/aviso.txt` (en la carpeta de la versión instalada, junto a `engines/`).
@@ -109,8 +109,52 @@ fn centrar() -> bool {
     compacto.contains("\"centrar\":true")
 }
 
+// El ejemplo concatena triángulos; no calcula una unión booleana.
+fn leer_malla(ruta: &str) -> Result<(Vec<u8>, u32), String> {
+    let tope = 84 + 50 * 2_000_000u64;
+    let largo = std::fs::metadata(ruta).map_err(|e| e.to_string())?.len();
+    if !(84..=tope).contains(&largo) {
+        return Err("tamaño STL inválido".into());
+    }
+    let datos = std::fs::read(ruta).map_err(|e| e.to_string())?;
+    if datos.len() < 84 {
+        return Err("STL truncado".into());
+    }
+    let cantidad = u32::from_le_bytes(datos[80..84].try_into().map_err(|_| "cabecera STL inválida")?);
+    if cantidad == 0 || cantidad > 2_000_000 || datos.len() as u64 != 84 + 50 * cantidad as u64 {
+        return Err("STL binario inválido".into());
+    }
+    Ok((datos, cantidad))
+}
+
+fn unir_mallas(args: &[String]) -> Result<(), String> {
+    use std::io::Write;
+
+    if args.len() != 6 {
+        return Err("uso: motor unir_mallas a.stl b.stl union.stl solo_a.stl".into());
+    }
+    let (a, na) = leer_malla(&args[2])?;
+    let (b, nb) = leer_malla(&args[3])?;
+    let cantidad = na + nb;
+    if cantidad > 2_000_000 {
+        return Err("la unión supera el tope de triángulos".into());
+    }
+    println!("PROGRESO 40");
+    let mut union = std::fs::File::create(&args[4]).map_err(|e| e.to_string())?;
+    union.write_all(&a[..80]).map_err(|e| e.to_string())?;
+    union.write_all(&cantidad.to_le_bytes()).map_err(|e| e.to_string())?;
+    union.write_all(&a[84..]).map_err(|e| e.to_string())?;
+    union.write_all(&b[84..]).map_err(|e| e.to_string())?;
+    std::fs::write(&args[5], &a).map_err(|e| e.to_string())?;
+    println!("PROGRESO 100");
+    Ok(())
+}
+
 fn correr() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("unir_mallas") {
+        return unir_mallas(&args);
+    }
     if args.len() != 4 {
         return Err("uso: motor.exe <entrada.stl> <salida.stl> <escala>".into());
     }

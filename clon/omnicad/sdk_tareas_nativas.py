@@ -154,7 +154,7 @@ class Trabajo:
             self.mensaje, self.estado = mensaje, estado
 
 
-def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None):
+def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None):
     """Lanza la tarea con copias de los cuerpos por puerto y devuelve el trabajo sin esperar."""
     tarea = ((gestor.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(tarea_id)) or {}
     if not tarea:
@@ -169,7 +169,10 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None):
         declarados, _ = puertos.puertos(tarea)
         elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
         fuentes = {n: escribir_entrada(c, declarados[n]["format"]) for n, c in elegidos.items()}
-        ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, entradas=fuentes)
+        opciones = {"entradas": fuentes}
+        if cancelacion is not None:
+            opciones["cancelacion"] = cancelacion
+        ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, **opciones)
     nuevo = Trabajo(plugin, tarea_id, tarea, ejecucion)
     with _CANDADO:
         _TRABAJOS[nuevo.id] = nuevo

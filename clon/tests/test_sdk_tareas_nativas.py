@@ -143,7 +143,7 @@ def test_de_punta_a_punta_con_el_ejemplo_rust(monkeypatch, tmp_path):
     especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
     modulo = importlib.util.module_from_spec(especificacion)
     especificacion.loader.exec_module(modulo)
-    gestor.instalar(modulo.empaquetar(tmp_path / "motor_nativo.omplugin"))
+    gestor.instalar(modulo.empaquetar(tmp_path / "motor_nativo.omplugin", formato=1))
     gestor.conceder("motor_nativo")
     sesion = _caja()
     entrada = tareas.escribir_entrada(list(sesion.doc.estado_final.cuerpos.values()), "stl")
@@ -409,3 +409,47 @@ def test_p273_autorizar_muestra_formatos():
                             "inputs": {"a": {"label": "Pieza", "format": "step"}},
                             "outputs": {"union": {"label": "Malla", "format": "stl"}}})
     assert "Lee: Pieza (STEP)" in texto and "Escribe: Malla (STL)" in texto
+
+
+
+@NATIVO
+@pytest.mark.skipif(not (_EJEMPLO / "target" / "release" / ("motor.exe" if WIN else "motor")).is_file(),
+                    reason="Falta compilar el ejemplo: cargo build --release --offline")
+def test_p273_rust_varios_puertos_api_cli(monkeypatch, tmp_path):
+    from omnicad import sdk
+    from omnicad import sdk_paquetes_nativos as paquetes
+    from omnicad.cli import main
+    from omnicad.io_archivos import proyecto
+
+    carpeta = tmp_path / "datos"
+    for modulo in (sdk, gestor, ejecutor):
+        monkeypatch.setattr(modulo, "carpeta_datos", lambda: carpeta)
+    monkeypatch.setattr(paquetes, "plataforma_actual", lambda: "win-amd64" if WIN else "linux-x64")
+    monkeypatch.setattr(tareas, "_TRABAJOS", {})
+    especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
+    modulo = importlib.util.module_from_spec(especificacion)
+    especificacion.loader.exec_module(modulo)
+    gestor.instalar(modulo.empaquetar(tmp_path / "motor_nativo.omplugin"))
+    gestor.conceder("motor_nativo")
+    sesion = _caja()
+    assert api.llamar(sesion, "create_box", {"length": 20, "width": 10, "height": 5})["ok"]
+    a, b = sesion.doc.estado_final.cuerpos
+    pasos = len(sesion.doc.operaciones)
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor_nativo", "task": "unir_mallas",
+                                               "inputs": {"a": [a], "b": [b]}})
+    assert r["ok"], r
+    job = r["result"]["job"]
+    assert tareas.trabajo(job).esperar(60) == "listo", tareas.trabajo(job).mensaje
+    r = api.llamar(sesion, "get_plugin_task_result", {"job": job, "apply": True, "outputs": ["union"]})
+    assert r["ok"], r
+    salidas = r["result"]["outputs"]
+    assert salidas["union"]["summary"]["triangles"] == 24
+    assert salidas["solo_a"]["summary"]["triangles"] == 12
+    assert len(sesion.doc.operaciones) == pasos + 1
+    assert api.llamar(sesion, "undo", {})["ok"] and len(sesion.doc.operaciones) == pasos
+    ruta = tmp_path / "pieza.omnicad"
+    assert api.llamar(sesion, "save_document", {"path": str(ruta)})["ok"]
+    assert main(["plugin-task", "motor_nativo", "unir_mallas", "--doc", str(ruta),
+                 "--input", f"a={a}", "--input", f"b={b}", "--apply", "union"]) == 0
+    assert len(proyecto.abrir(ruta).operaciones) == pasos + 1
+    assert not any((carpeta / "trabajos").iterdir())

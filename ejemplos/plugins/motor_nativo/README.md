@@ -28,6 +28,20 @@ A mano, sin OmniCAD: `target/release/motor entrada.stl salida.stl 2` (`motor.exe
 `config.json` si querés `"centrar": true`; el recurso se busca en `../resources/` respecto del motor, como queda
 instalado).
 
+
+El empaquetador genera formato 2. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
+triángulos, no unión booleana) y solo_a (copia). Desde la CLI, con el plugin autorizado:
+
+```
+omnicad plugin-task motor_nativo unir_mallas --doc pieza.omnicad --input a=c1 --input b=c2 --apply union
+```
+
+Para probar la compatibilidad con el formato 1, desde la carpeta del ejemplo:
+
+```
+python -c "from empaquetar import empaquetar; print(empaquetar(formato=1))"
+```
+
 ## Archivos
 
 | Archivo | Qué es |

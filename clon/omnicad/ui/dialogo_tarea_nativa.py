@@ -236,7 +236,8 @@ class DialogoTareaNativa(QDialog):
                 if antigua:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos)
                 else:
-                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas)
+                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
+                                             cancelacion=self._cancelar_lanzamiento)
                 self._lanzando["trabajo"] = trabajo
                 if self._cancelar_lanzamiento.is_set():
                     trabajo.cancelar()
@@ -263,7 +264,9 @@ class DialogoTareaNativa(QDialog):
                 self._ocupado(False)
                 self.exportar.setEnabled(False)
                 self._validar_campos()
-                _decir(self.estado, _motivo(self._lanzando["error"]), True)
+                error = self._lanzando["error"]
+                _decir(self.estado, "Tarea cancelada" if isinstance(error, InterruptedError) else _motivo(error),
+                       not isinstance(error, InterruptedError))
             elif "trabajo" in self._lanzando:
                 self.trabajo = self._lanzando["trabajo"]
             return

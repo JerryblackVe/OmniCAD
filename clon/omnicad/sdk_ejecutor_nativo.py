@@ -455,7 +455,7 @@ def valor_argumento(nombre, declarado, valor):
     return repr(float(valor)) if tipo == "float" else str(valor)
 
 
-def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None):
+def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -491,7 +491,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     trabajo = carpeta_trabajos() / secrets.token_hex(6)
     trabajo.mkdir(parents=True)
     try:
-        argumentos, salidas = preparar_archivos(trabajo, tarea, paquetes.EXTENSIONES, entradas, textos)
+        argumentos, salidas = preparar_archivos(trabajo, tarea, paquetes.EXTENSIONES, entradas, textos, cancelacion)
         salida = salidas.get("salida") if "inputs" not in tarea else None
         (trabajo / "config.json").write_text(json.dumps(gestor.config(nombre)), encoding="utf-8")
         # Marca de qué corre acá, antes de lanzar: si OmniCAD se cae, la carpeta que `limpiar` encuentra lo dice. El
@@ -505,7 +505,12 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         else:
             entorno = {"PATH": str(motor.parent), "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
-        return Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
+        ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+        if cancelacion is not None and cancelacion.is_set():
+            ejecucion.cancelar()
+        return ejecucion
     except BaseException:
         shutil.rmtree(trabajo, ignore_errors=True)
         raise

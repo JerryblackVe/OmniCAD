@@ -148,7 +148,7 @@ def comprobar_salida(trabajo, ruta, puerto, tope):
     return estado.st_size
 
 
-def preparar_archivos(trabajo, tarea, extensiones, fuentes, valores):
+def preparar_archivos(trabajo, tarea, extensiones, fuentes, valores, cancelacion=None):
     """Crea copias de las entradas y reserva las rutas de salida antes de lanzar.
 
     fuentes contiene rutas o funciones de escritura del SDK, nunca del manifiesto.
@@ -164,6 +164,8 @@ def preparar_archivos(trabajo, tarea, extensiones, fuentes, valores):
     textos = dict(valores)
     ausentes = set()
     for nombre, ruta in rutas_entrada.items():
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
         fuente = fuentes.get(nombre)
         if fuente is None:
             ausentes.add(nombre)
@@ -174,6 +176,8 @@ def preparar_archivos(trabajo, tarea, extensiones, fuentes, valores):
         else:
             shutil.copyfile(fuente, ruta)
         textos[nombre] = str(ruta)
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
     for nombre, ruta in rutas_salida.items():
         ruta.parent.mkdir(parents=True, exist_ok=True)
         textos[nombre] = str(ruta)
