@@ -31,6 +31,7 @@ from pathlib import Path
 
 from . import carpeta_datos
 from . import sdk_almacen_nativo as almacen
+from . import sdk_cola_nativa as cola
 from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
 from . import sdk_historial_nativo as historial
@@ -428,10 +429,14 @@ def limpiar():
     base = carpeta_trabajos()
     if not base.is_dir():
         return
+    try:
+        protegidos = cola.protegidos(cola.raiz(base))
+    except (OSError, ValueError):
+        return  # si no se sabe quién espera, no se borran temporales
     limite = time.time() - 2 * paquetes.LIMITES_MAXIMOS["seconds"]
     for hijo in base.iterdir():
         if (hijo.is_dir() and hijo.stat().st_mtime < limite
-                and not (historial.raiz(base) / hijo.name).exists()):
+                and hijo.name not in protegidos and not (historial.raiz(base) / hijo.name).exists()):
             shutil.rmtree(hijo, ignore_errors=True)
 
 
@@ -467,7 +472,7 @@ def valor_argumento(nombre, declarado, valor):
 
 
 def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None,
-                  preparado=None, config_esperada=None):
+                  preparado=None, config_esperada=None, exclusivo=False):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -489,6 +494,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     if tarea is None:
         raise ValueError(f"El plugin {nombre} no tiene la tarea «{tarea_id}»; tiene: "
                          f"{', '.join(manifiesto.get('tasks', {})) or 'ninguna'}")
+    if type(exclusivo) is not bool:
+        raise ValueError("Modo de ejecución inválido")
     valores = dict(valores or {})
     declarados = tarea.get("args", {})
     if extra := set(valores) - set(declarados):
@@ -533,12 +540,35 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             if sha_esperado is not None and ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_esperado
                                              or not gestor.concedido(nombre)):
                 raise PermissionError("Cambió la versión o autorización")
+            archivo = None
             if preparado is not None:
                 efectivos = {k: valores.get(k, d["default"]) for k, d in declarados.items()}
-                preparado(trabajo, tarea, registro["sha256"], efectivos, config)
+                archivo = preparado(trabajo, tarea, registro["sha256"], efectivos, config)
                 if cancelacion is not None and cancelacion.is_set():
                     raise InterruptedError("Tarea cancelada")
-            ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+        if archivo is not None:
+            archivo.finalizar("en_cola", cola._EN_COLA, "")
+        turno = cola.Turno(cola.raiz(trabajo.parent), trabajo.name, exclusivo)
+
+        def arrancar(cancelado):
+            with almacen._exclusion(gestor.carpeta()):
+                vigente = gestor.instalados().get(nombre) or {}
+                if cancelado():
+                    raise InterruptedError("Tarea cancelada")
+                if (vigente.get("sha256") != registro.get("sha256")
+                        or not gestor.concedido(nombre) or not gestor.disponible()):
+                    raise PermissionError("Cambió la versión o autorización")
+                if gestor.config(nombre) != config or Path(_corta(gestor.extraccion(nombre))) != paquete:
+                    raise ValueError("Cambió la configuración o el paquete")
+                if archivo is not None:
+                    # Comparar los bytes preparados con el inventario persistente, sin crear otra copia.
+                    historial.verificar(trabajo, archivo.registro, 0)
+                    archivo.finalizar("corriendo", "", "")
+                if cancelado():
+                    raise InterruptedError("Tarea cancelada")
+                return Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+
+        ejecucion = cola.EjecucionEnCola(trabajo, turno, arrancar, cancelacion)
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
         return ejecucion

@@ -95,7 +95,7 @@ def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
     salida = ""
     try:
         ejecucion = ejecutor.iniciar_tarea(nombre, tarea_id, entradas={}, cancelacion=cancelar, sha_esperado=sha)
-        while ejecucion.esperar(0.1) == "corriendo":
+        while ejecucion.esperar(0.1) in ("en_cola", "corriendo"):
             if cancelar.is_set():
                 ejecucion.cancelar()
         salida = ejecucion.salida_motor
@@ -126,7 +126,7 @@ def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
         return _fila(motor, "failed", "Motor o informe inválido", salida=salida)
     finally:
         if ejecucion is not None:
-            if ejecucion.estado == "corriendo":
+            if ejecucion.estado in ("en_cola", "corriendo"):
                 ejecucion.cancelar()
                 ejecucion.esperar()
             ejecucion.descartar()

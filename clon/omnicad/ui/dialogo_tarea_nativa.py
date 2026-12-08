@@ -390,6 +390,10 @@ class DialogoTareaNativa(QDialog):
             self.mas.grilla.addWidget(combo, len(extras), 1)
             extras.append(etiqueta)
         self._actualizar_enlaces()
+        self.exclusivo = QCheckBox("Correr en exclusiva")
+        self.exclusivo.setToolTip("Esperar hasta que no haya otros motores corriendo")
+        self.mas.grilla.addWidget(self.exclusivo, len(extras), 1)
+        extras.append("Modo de ejecución")
         tiene_historial = self.historial.count() > 1
         self.panel_historial.setVisible(tiene_historial)
         if tiene_historial:
@@ -467,16 +471,17 @@ class DialogoTareaNativa(QDialog):
         valores = {clave: _valor(c) for clave, c in self.controles.items()}
         opciones = {"documento": self.doc} if entradas and any(
             isinstance(v, dict) and v.get("parameters") is True for v in entradas.values()) else {}
+        modo = {"exclusivo": True} if self.exclusivo.isChecked() else {}
         self._lanzando = {}
         self._cancelar_lanzamiento.clear()
 
         def lanzar():      # la copia de los cuerpos puede tardar: fuera del hilo de la ventana
             try:
                 if antigua and entradas is None:
-                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos)
+                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos, **modo)
                 else:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
-                                             cancelacion=self._cancelar_lanzamiento, **opciones)
+                                             cancelacion=self._cancelar_lanzamiento, **opciones, **modo)
                 self._lanzando["trabajo"] = trabajo
                 if self._cancelar_lanzamiento.is_set():
                     trabajo.cancelar()
@@ -519,7 +524,9 @@ class DialogoTareaNativa(QDialog):
             self.avance.setRange(0, 0 if avance is None else 100)     # sin avance del motor: barra «ocupada»
             if avance is not None:
                 self.avance.setValue(round(100 * avance))
-            _decir(self.estado, "Revisando el resultado…" if t.estado == "revisando" else t.mensaje or "Corriendo…")
+            mensaje = "En cola: esperando turno" if t.estado == "en_cola" else (
+                "Revisando el resultado…" if t.estado == "revisando" else t.mensaje or "Corriendo…")
+            _decir(self.estado, mensaje)
             return
         self.reloj.stop()
         self._ocupado(False)

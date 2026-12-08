@@ -109,7 +109,7 @@ def aplicar(doc, plugin, resultado, nombre):
 
 # --- P-268 etapa 3b: un solo registro de trabajos ---
 TOPE_TERMINADOS = 10        # trabajos terminados que se recuerdan (cada uno puede guardar una malla grande)
-ACTIVOS = ("corriendo", "revisando")
+ACTIVOS = ("en_cola", "corriendo", "revisando")
 _TRABAJOS = {}
 _CANDADO = threading.Lock()
 
@@ -129,9 +129,21 @@ class Trabajo:
         self.vistas_datos = {}
         self._cancelado = threading.Event()
         self._publicacion = threading.Lock()
-        self.ejecucion, self.estado, self.mensaje, self.resultado = ejecucion, "corriendo", "", None
+        self.ejecucion, self.estado, self.mensaje, self.resultado = ejecucion, ejecucion.estado, "", None
+        if self.estado not in ACTIVOS:
+            self.estado = "corriendo"
         self._hilo = threading.Thread(target=self._seguir, daemon=True, name=f"tarea-{self.id}")
         self._hilo.start()
+
+    @property
+    def estado(self):
+        if self._estado == "en_cola" and self.ejecucion.estado == "corriendo":
+            return "corriendo"
+        return self._estado
+
+    @estado.setter
+    def estado(self, valor):
+        self._estado = valor
 
     @property
     def progreso(self):
@@ -143,7 +155,8 @@ class Trabajo:
 
     def datos(self):
         return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
-                "state": self.estado, "progress": self.progreso, "message": self.mensaje,
+                "state": self.estado, "progress": self.progreso,
+                "message": "En cola: esperando turno" if self.estado == "en_cola" else self.mensaje,
                 "has_result": self.estado == "listo" and bool(self.resultados), "engine_output": self.ejecucion.salida_motor[-2000:],
                 "recovered": False, "can_retry": self.estado not in ACTIVOS and self.archivo is not None
                 and _puede_repetir(self.archivo.registro),
@@ -245,25 +258,29 @@ def fuentes_entrada(declarados, elegidos, documento=None, cancelacion=None):
     return fuentes
 
 
-def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None):
+def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None,
+            exclusivo=False):
     """Lanza la tarea con copias de los cuerpos por puerto y devuelve el trabajo sin esperar."""
     registro = gestor.instalados().get(plugin) or {}
     tarea = registro.get("manifest", {}).get("tasks", {}).get(tarea_id) or {}
     if not tarea:
         raise ValueError(f"No existe la tarea «{tarea_id}»")
+    if type(exclusivo) is not bool:
+        raise ValueError("Modo de ejecución inválido")
+    modo = {"exclusivo": True} if exclusivo else {}
     if "inputs" not in tarea and entradas is None:
         # Compatibilidad: los llamadores anteriores pasan [] para una tarea sin entrada.
         if cuerpos and not tarea.get("input"):
             raise ValueError(f"La tarea «{tarea_id}» no usa cuerpos")
         entrada = escribir_entrada(cuerpos, tarea["input"]) if tarea.get("input") else None
-        return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entrada, cancelacion=cancelacion)
+        return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entrada, cancelacion=cancelacion, **modo)
     else:
         declarados, _ = puertos.puertos(tarea)
         elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
         fuentes = fuentes_entrada(declarados, elegidos, documento, cancelacion)
         origenes = {n: v for n, v in elegidos.items() if enlaces.es_enlace(v)}
         return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entradas=fuentes,
-                       cancelacion=cancelacion, origenes=origenes)
+                       cancelacion=cancelacion, origenes=origenes, **modo)
 
 
 def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, **opciones):
@@ -273,6 +290,7 @@ def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, **opcio
         nonlocal archivo
         archivo = historial.Archivo(carpeta, plugin, tarea_id, declaracion, huella, efectivos, config,
                                    **({"origenes": origenes} if origenes else {}))
+        return archivo
 
     try:
         ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, *args, sha_esperado=sha,
@@ -302,7 +320,7 @@ def _puede_repetir(r):
     instalado = gestor.instalados().get(r["plugin"]) or {}
     entradas = puertos.puertos(r["declaration"])[0]
     try:
-        return (r["state"] not in ("preparando", "corriendo")
+        return (r["state"] not in ("preparando", "en_cola", "corriendo")
                 and r["inputs_complete"]
                 and all(not p["required"] or n in r["inputs"] for n, p in entradas.items())
                 and instalado.get("sha256") == r["sha256"]

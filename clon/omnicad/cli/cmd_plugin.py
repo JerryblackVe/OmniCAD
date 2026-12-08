@@ -76,13 +76,14 @@ def correr_tarea(ns):
         return 1
     llamar = util.api().llamar
     r = llamar(sesion, "start_plugin_task", {"plugin": ns.plugin, "task": ns.tarea, "bodies": ns.bodies or None,
-                                             "args": _args(ns.pares), "inputs": entradas})
+                                             "args": _args(ns.pares), "inputs": entradas,
+                                             **({"sequential": True} if getattr(ns, "sequential", False) else {})})
     if not r["ok"]:
         util.mostrar("start_plugin_task", r, ns.json, previos)
         return 1
     job, ultimo = r["result"]["job"], None
     try:
-        while r["ok"] and r["result"]["state"] in ("corriendo", "revisando"):
+        while r["ok"] and r["result"]["state"] in ("en_cola", "corriendo", "revisando"):
             avance = r["result"]["progress"]
             linea = f"{r['result']['state']} {'' if avance is None else f'{round(100 * avance)} % '}{r['result']['message']}"
             if linea != ultimo and not ns.json:
@@ -140,7 +141,7 @@ def repetir_trabajo(ns):
         return 1
     job = r["result"]["job"]
     try:
-        while r["ok"] and r["result"]["state"] in ("corriendo", "revisando"):
+        while r["ok"] and r["result"]["state"] in ("en_cola", "corriendo", "revisando"):
             time.sleep(PAUSA)
             r = llamar(sesion, "get_plugin_task", {"job": job})
     except KeyboardInterrupt:
@@ -178,5 +179,6 @@ def registrar(sub, comun):
     p.add_argument("--field", metavar="nombre", help="campo VTK/VTU; sin campo lee puntos")
     p.add_argument("--offset", type=int, default=0, help="primera fila o renglón (desde 0)")
     p.add_argument("--limit", type=int, default=100, help="cantidad máxima de filas o renglones (1 a 1000)")
+    p.add_argument("--sequential", action="store_true", help="espera un turno exclusivo sin otros motores")
     p.add_argument("--no-save", action="store_true", help="no guardar el archivo aunque se aplique")
     p.set_defaults(func=correr_tarea)

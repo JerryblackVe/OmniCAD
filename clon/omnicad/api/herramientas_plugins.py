@@ -225,12 +225,13 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
              "cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. El motor corre "
              "fuera de OmniCAD con límites de tiempo, memoria y disco. En la CLI usá `omnicad plugin-task`, que espera.")
 def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None = None, args: dict | None = None,
-                      inputs: dict[str, list[str] | dict] | None = None):
+                      inputs: dict[str, list[str] | dict] | None = None, sequential: bool = False):
     """plugin: ID del plugin nativo (list_plugin_tasks).
     task: ID de la tarea dentro del plugin.
     bodies: cuerpos (id o nombre) para una tarea de un solo puerto de entrada.
     args: valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
-    inputs: mapa puerto → lista de cuerpos, {"file": "ruta"}, {"parameters": true} o {"job": "ID", "output": "puerto"} para enlazar una salida lista del mismo formato; no se combina con bodies."""
+    inputs: mapa puerto → lista de cuerpos, {"file": "ruta"}, {"parameters": true} o {"job": "ID", "output": "puerto"} para enlazar una salida lista del mismo formato; no se combina con bodies.
+    sequential: esperar turno exclusivo, sin otros motores simultáneos."""
     tarea = ((sdk_gestor_nativo.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(task))
     if tarea is None:
         raise error("INVALID_ARGUMENTS", "No existe la tarea del plugin", "Consultá list_plugin_tasks.")
@@ -244,17 +245,17 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
             raise error("INVALID_ARGUMENTS", str(exc), f"Puertos válidos: {', '.join(declarados) or 'ninguno'}") from None
         entradas = {n: valor if declarados[n].get("source") or enlaces.es_enlace(valor)
                     else [sesion.cuerpo(ref) for ref in valor] for n, valor in elegidos.items()}
-        opciones = {"entradas": entradas}
+        opciones = {"entradas": entradas, **({"exclusivo": True} if sequential else {})}
         if any(declarados[n].get("source") == "parameters" for n in entradas):
             opciones["documento"] = sesion.doc
         t = _tarea(tareas.iniciar, plugin, task, args, **opciones)
     else:
         cuerpos = [sesion.cuerpo(ref) for ref in bodies or []]
-        t = _tarea(tareas.iniciar, plugin, task, args, cuerpos)
+        t = _tarea(tareas.iniciar, plugin, task, args, cuerpos, **({"exclusivo": True} if sequential else {}))
     return t.datos()
 
 
-@herramienta("get_plugin_task", "avanzado", "Estado de un trabajo de plugin nativo: corriendo, revisando, listo, "
+@herramienta("get_plugin_task", "avanzado", "Estado de un trabajo de plugin nativo: en_cola, corriendo, revisando, listo, "
              "fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados.")
 def get_plugin_task(sesion, job: str | None = None):
     """job: id que devolvió start_plugin_task; vacío, trabajos activos y guardados."""

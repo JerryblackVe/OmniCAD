@@ -12,7 +12,7 @@ from . import sdk_paquetes_nativos as paquetes
 from . import sdk_puertos_nativos as puertos
 
 TOPE_REGISTRO = 2 * 1024**2
-ESTADOS = ("preparando", "corriendo", "listo", "fallido", "cancelado", "tiempo", "cpu", "memoria", "disco",
+ESTADOS = ("preparando", "en_cola", "corriendo", "listo", "fallido", "cancelado", "tiempo", "cpu", "memoria", "disco",
            "interrumpido", "no_recuperable")
 INTERRUMPIDO = "Trabajo interrumpido: volvé a correrlo"
 NO_RECUPERABLE = "No se recuperó: volvé a correrlo"
@@ -248,11 +248,11 @@ class Archivo:
 
 def recuperar(carpeta):
     registro = _leer(carpeta)
-    if registro["state"] in ("preparando", "corriendo"):
+    if registro["state"] in ("preparando", "en_cola", "corriendo"):
         try:
             with almacen._exclusion(carpeta):
                 registro = _leer(carpeta)
-                if registro["state"] in ("preparando", "corriendo"):
+                if registro["state"] in ("preparando", "en_cola", "corriendo"):
                     registro.update(state="interrumpido", message=INTERRUMPIDO)
                     _guardar(carpeta, registro)
         except OSError:
