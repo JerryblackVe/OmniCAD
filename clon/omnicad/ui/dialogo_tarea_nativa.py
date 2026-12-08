@@ -6,9 +6,12 @@ import threading
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QLabel,
-                               QListWidget, QListWidgetItem, QProgressBar, QPushButton, QSpinBox, QVBoxLayout)
+                               QListWidget, QListWidgetItem, QProgressBar, QPushButton, QScrollArea, QSpinBox,
+                               QVBoxLayout, QWidget)
 
 from .. import sdk_gestor_nativo as gestor
+from .. import sdk_paquetes_nativos as paquetes
+from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .dialogo_plugins import _decir, _motivo, _pie
 from .formulario import ANCHO_ETIQUETA, Seccion
@@ -70,21 +73,27 @@ class DialogoTareaNativa(QDialog):
         self.tareas = manifiesto.get("tasks", {})
         self.puede_aplicar = "aplicar_resultados" in manifiesto["permissions"]
         layout = QVBoxLayout(self)
+        contenido = QWidget()
+        interior = QVBoxLayout(contenido)
+        scroll = QScrollArea(widgetResizable=True)
+        scroll.setWidget(contenido)
+        layout.addWidget(scroll)
         self.grilla = QGridLayout()
         self.grilla.setColumnStretch(1, 1)
-        layout.addLayout(self.grilla)
+        interior.addLayout(self.grilla)
         self.tarea = QComboBox(toolTip="Qué hace el plugin")
         for clave, tarea in self.tareas.items():
             self.tarea.addItem(tarea["title"], clave)
-        self.cuerpos = QListWidget(toolTip="Los cuerpos que recibe el motor (una copia: el diseño no cambia)")
-        self.cuerpos.setMaximumHeight(self.fontMetrics().lineSpacing() * 5)
-        for cuerpo in doc.estado_final.cuerpos.values():
-            item = QListWidgetItem(doc.propiedad(cuerpo.id, "nombre") or cuerpo.nombre)
-            item.setData(Qt.UserRole, cuerpo.id)
-            item.setCheckState(Qt.Checked if len(doc.estado_final.cuerpos) == 1 else Qt.Unchecked)
-            self.cuerpos.addItem(item)
+        self.cuerpos = self._lista_cuerpos(True)
+        self.entradas = {}
         self.mas = Seccion("Más opciones")
-        layout.addWidget(self.mas)
+        interior.addWidget(self.mas)
+        self.salidas = QWidget()
+        self.filas_salidas = QGridLayout(self.salidas)
+        layout.addWidget(self.salidas)      # fuera del scroll: los resultados siempre a la vista
+        self.salidas.hide()
+        self._botones_aplicar = {}
+        self._cancelar_lanzamiento = threading.Event()
         self.avance = QProgressBar(textVisible=False, toolTip="Avance de la tarea")
         self.avance.hide()
         layout.addWidget(self.avance)
@@ -107,6 +116,33 @@ class DialogoTareaNativa(QDialog):
             _decir(self.estado, gestor.NO_DISPONIBLE, True)
         else:     # UX-8: el resultado se ve recién al aplicar (un paso que se deshace)
             _decir(self.estado, SIN_PREVIA)
+            self._validar_campos()
+
+    def _lista_cuerpos(self, obligatorio):
+        lista = QListWidget(toolTip="Elegí los cuerpos (se envía una copia)")
+        lista.setMaximumHeight(self.fontMetrics().lineSpacing() * 5)
+        cuerpos = self.doc.estado_final.cuerpos
+        for cuerpo in cuerpos.values():
+            item = QListWidgetItem(self.doc.propiedad(cuerpo.id, "nombre") or cuerpo.nombre)
+            item.setData(Qt.UserRole, cuerpo.id)
+            item.setCheckState(Qt.Checked if obligatorio and len(cuerpos) == 1 else Qt.Unchecked)
+            lista.addItem(item)
+        return lista
+
+    def _selector(self, puerto):
+        if puerto["multiple"]:
+            control = self._lista_cuerpos(puerto["required"])
+            control.itemChanged.connect(self._validar_campos)
+        else:
+            control = QComboBox()
+            control.addItem("Elegí un cuerpo" if puerto["required"] else "Sin cuerpo", None)
+            for cuerpo in self.doc.estado_final.cuerpos.values():
+                control.addItem(self.doc.propiedad(cuerpo.id, "nombre") or cuerpo.nombre, cuerpo.id)
+            if puerto["required"] and control.count() == 2:
+                control.setCurrentIndex(1)
+            control.currentIndexChanged.connect(self._validar_campos)
+        control.setToolTip(f"{puerto['label']}: copia {puerto['format'].upper()}")
+        return control
 
     # ---------------------------------------------------------------- armar los campos de la tarea elegida
     def _armar(self, *_):
@@ -116,8 +152,18 @@ class DialogoTareaNativa(QDialog):
                 if widget is not None and widget not in (self.tarea, self.cuerpos):
                     widget.deleteLater()
         tarea = self.tareas[self.tarea.currentData()]
-        filas = [("Tarea", self.tarea)] + ([("Cuerpos", self.cuerpos)] if tarea["input"] else [])
-        self.cuerpos.setVisible(bool(tarea["input"]))
+        filas = [("Tarea", self.tarea)]
+        declaradas, _ = puertos.puertos(tarea)
+        self.entradas = {}
+        antigua = "inputs" not in tarea
+        self.cuerpos.setVisible(antigua and bool(declaradas))
+        self.exportar.setVisible(antigua)
+        self.exportar.setEnabled(False)
+        self.salidas.hide()
+        for nombre, puerto in declaradas.items():
+            control = self.cuerpos if antigua else self._selector(puerto)
+            self.entradas[nombre] = control
+            filas.append((puerto["label"], control))
         self.controles = {}
         for clave, arg in tarea.get("args", {}).items():
             self.controles[clave] = _control(arg)
@@ -126,27 +172,75 @@ class DialogoTareaNativa(QDialog):
         for i, (etiqueta, control) in enumerate(filas):
             grilla, fila = (self.grilla, i) if i < VISIBLES else (self.mas.grilla, i - VISIBLES)
             rotulo = QLabel(etiqueta, objectName="etiqueta_cmd", wordWrap=True)
+            rotulo.setTextFormat(Qt.PlainText)
             rotulo.setFixedWidth(ANCHO_ETIQUETA)
             grilla.addWidget(rotulo, fila, 0)
             grilla.addWidget(control, fila, 1)
         self.mas.setVisible(len(filas) > VISIBLES)
+        self.mas.set_resumen(", ".join(etiqueta for etiqueta, _ in filas[VISIBLES:]))
+        if antigua:
+            disponible = gestor.disponible()
+            self.boton_ok.setEnabled(disponible)
+            self.boton_ok.setToolTip("Correr la tarea (Enter)" if disponible else gestor.NO_DISPONIBLE)
+            _decir(self.estado, SIN_PREVIA if disponible else gestor.NO_DISPONIBLE, not disponible)
+        else:
+            self._validar_campos()
 
-    def _elegidos(self):
-        items = (self.cuerpos.item(i) for i in range(self.cuerpos.count()))
-        return [self.doc.estado_final.cuerpos[it.data(Qt.UserRole)] for it in items if it.checkState() == Qt.Checked]
+    def _elegidos(self, control=None):
+        control = self.cuerpos if control is None else control
+        cuerpos = self.doc.estado_final.cuerpos
+        if isinstance(control, QComboBox):
+            elegido = control.currentData()
+            return [cuerpos[elegido]] if elegido in cuerpos else []
+        items = (control.item(i) for i in range(control.count()))
+        return [cuerpos[it.data(Qt.UserRole)] for it in items
+                if it.checkState() == Qt.Checked and it.data(Qt.UserRole) in cuerpos]
+
+    def _seleccion(self):
+        return {n: self._elegidos(control) for n, control in self.entradas.items()}
+
+    def _validar_campos(self, *_):
+        tarea = self.tareas[self.tarea.currentData()]
+        if "inputs" not in tarea or self.trabajo is not None:
+            return
+        if not gestor.disponible():
+            self.boton_ok.setEnabled(False)
+            self.boton_ok.setToolTip(gestor.NO_DISPONIBLE)
+            _decir(self.estado, gestor.NO_DISPONIBLE, True)
+            return
+        try:
+            puertos.validar_seleccion(puertos.puertos(tarea)[0], seleccion=self._seleccion())
+        except ValueError as exc:
+            self.boton_ok.setEnabled(False)
+            self.boton_ok.setToolTip(f"No disponible: {exc}")
+            _decir(self.estado, str(exc), True)
+        else:
+            self.boton_ok.setEnabled(True)
+            self.boton_ok.setToolTip("Correr la tarea (Enter)")
+            _decir(self.estado, SIN_PREVIA)
 
     # ---------------------------------------------------------------- correr, mirar, aplicar
     def _aceptar(self):
         if self.trabajo is not None and self.trabajo.estado == "listo":
             return self._aplicar()
         tarea_id = self.tarea.currentData()
-        cuerpos = self._elegidos() if self.tareas[tarea_id]["input"] else None
+        antigua = "inputs" not in self.tareas[tarea_id]
+        cuerpos = self._elegidos() if antigua and self.tareas[tarea_id]["input"] else None
+        entradas = self._seleccion() if not antigua else None
         valores = {clave: _valor(c) for clave, c in self.controles.items()}
         self._lanzando = {}
+        self._cancelar_lanzamiento.clear()
 
         def lanzar():      # la copia de los cuerpos puede tardar: fuera del hilo de la ventana
             try:
-                self._lanzando["trabajo"] = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos)
+                if antigua:
+                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos)
+                else:
+                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
+                                             cancelacion=self._cancelar_lanzamiento)
+                self._lanzando["trabajo"] = trabajo
+                if self._cancelar_lanzamiento.is_set():
+                    trabajo.cancelar()
             except Exception as exc:    # cualquier falla vuelve a la tarjeta: si no, queda trabada esperando
                 if not isinstance(exc, (ValueError, PermissionError, OSError)):
                     _LOG.exception("No se pudo lanzar la tarea del plugin")
@@ -158,7 +252,7 @@ class DialogoTareaNativa(QDialog):
 
     def _ocupado(self, si):
         for widget in (self.tarea, self.cuerpos, self.mas, self.boton_ok, self.exportar,
-                       *self.controles.values()):
+                       *self.entradas.values(), *self.controles.values()):
             widget.setEnabled(not si)
         self.avance.setVisible(si)
         self.boton_cancelar.setToolTip("Cortar la tarea (Esc)" if si else "Cancelar (Esc)")
@@ -168,7 +262,11 @@ class DialogoTareaNativa(QDialog):
             if "error" in self._lanzando:
                 self.reloj.stop()
                 self._ocupado(False)
-                _decir(self.estado, _motivo(self._lanzando["error"]), True)
+                self.exportar.setEnabled(False)
+                self._validar_campos()
+                error = self._lanzando["error"]
+                _decir(self.estado, "Tarea cancelada" if isinstance(error, InterruptedError) else _motivo(error),
+                       not isinstance(error, InterruptedError))
             elif "trabajo" in self._lanzando:
                 self.trabajo = self._lanzando["trabajo"]
             return
@@ -182,16 +280,21 @@ class DialogoTareaNativa(QDialog):
             return
         self.reloj.stop()
         self._ocupado(False)
+        self.exportar.setEnabled(False)
         if t.estado != "listo":
             self.trabajo = None
+            self._validar_campos()
             if t.estado == "cancelado":
                 _decir(self.estado, "Tarea cancelada")
             else:
                 _decir(self.estado, f"La tarea terminó: {t.estado}" + (f" ({t.mensaje})" if t.mensaje else ""), True)
             return
-        if t.resultado is None:
+        if not t.resultados:
             _decir(self.estado, "Listo: la tarea no devuelve un resultado")
             self.trabajo = None
+            return
+        if "inputs" in self.tareas[self.tarea.currentData()]:
+            self._mostrar_salidas()
             return
         self.exportar.setEnabled(True)
         self.boton_ok.setText("Aplicar")
@@ -200,7 +303,57 @@ class DialogoTareaNativa(QDialog):
                                  "No disponible: el plugin no pide permiso para cambiar el diseño")
         _decir(self.estado, "Listo. Aplicalo o exportalo.")
 
+    def _mostrar_salidas(self):
+        while self.filas_salidas.count():
+            widget = self.filas_salidas.takeAt(0).widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._botones_aplicar.clear()
+        for fila, (nombre, salida) in enumerate(self.trabajo.resultados.items()):
+            rotulo = QLabel(salida["label"])
+            rotulo.setTextFormat(Qt.PlainText)
+            aplicar = QPushButton("Aplicar", toolTip="Sumar este resultado al diseño")
+            aplicar.setAutoDefault(False)
+            aplicar.setEnabled(self.puede_aplicar and paquetes.REGISTRO_FORMATOS[salida["format"]]["aplicable"])
+            aplicar.clicked.connect(lambda _=False, n=nombre: self._aplicar_puertos([n]))
+            exportar = QPushButton("Exportar…", toolTip="Guardar este resultado")
+            exportar.setAutoDefault(False)
+            exportar.clicked.connect(lambda _=False, n=nombre: self._exportar(n))
+            self._botones_aplicar[nombre] = aplicar
+            for columna, widget in enumerate((rotulo, aplicar, exportar)):
+                self.filas_salidas.addWidget(widget, fila, columna)
+        for control in (self.tarea, *self.entradas.values(), *self.controles.values()):
+            control.setEnabled(False)
+        self.salidas.show()
+        self.resize(self.size().expandedTo(self.sizeHint()))  # crece (nunca se achica): nada queda cortado
+        self.boton_ok.setText("Aplicar todo")
+        self.boton_ok.setEnabled(any(b.isEnabled() for b in self._botones_aplicar.values()))
+        self.boton_ok.setToolTip("Sumar los resultados pendientes (Enter)")
+        _decir(self.estado, "Listo. Aplicá o exportá los resultados.")
+
+    def _aplicar_puertos(self, nombres):
+        from ..api.sesion import Sesion
+
+        try:
+            with Sesion(self.doc).transaccion():
+                for nombre in nombres:
+                    tareas.aplicar_trabajo(self.doc, self.trabajo.id, self.trabajo.resultados[nombre]["label"], nombre)
+        except Exception as exc:
+            _LOG.exception("No se pudieron aplicar los resultados")
+            _decir(self.estado, _motivo(exc), True)
+            return False
+        for nombre in nombres:
+            self._botones_aplicar[nombre].setEnabled(False)
+        self.boton_ok.setEnabled(any(b.isEnabled() for b in self._botones_aplicar.values()))
+        _decir(self.estado, "Resultados aplicados")
+        return True
+
     def _aplicar(self):
+        if "inputs" in self.tareas[self.tarea.currentData()]:
+            nombres = [n for n, b in self._botones_aplicar.items() if b.isEnabled()]
+            if nombres and self._aplicar_puertos(nombres):
+                self.accept()
+            return
         try:
             tareas.aplicar_trabajo(self.doc, self.trabajo.id)
         except Exception as exc:        # un slot de Qt no deja escapar errores: se dicen en la tarjeta
@@ -209,14 +362,17 @@ class DialogoTareaNativa(QDialog):
             return
         self.accept()
 
-    def _exportar(self):
-        malla = self.trabajo.resultado is not None and isinstance(self.trabajo.resultado, tareas.ml.Malla)
+    def _exportar(self, puerto=None):
+        # clicked de Qt puede enviar False al botón antiguo.
+        puerto = puerto if isinstance(puerto, str) else None
+        resultado = tareas.resultado_listo(self.trabajo, puerto)
+        malla = isinstance(resultado, tareas.ml.Malla)
         ruta, _ = QFileDialog.getSaveFileName(self, "Exportar resultado", "",
                                               "Malla (*.stl)" if malla else "STEP (*.step *.stp)")
         if not ruta:
             return
         try:
-            tareas.exportar_resultado(self.trabajo.id, ruta)
+            tareas.exportar_resultado(self.trabajo.id, ruta, puerto)
         except (OSError, ValueError, RuntimeError) as exc:
             _LOG.exception("No se pudo exportar el resultado del plugin")
             _decir(self.estado, f"No se pudo exportar: {_motivo(exc)}", True)
@@ -229,7 +385,11 @@ class DialogoTareaNativa(QDialog):
             tareas.cancelar(self.trabajo.id)
             _decir(self.estado, "Cancelando…")
             return
-        if self._lanzando is not None and not self._lanzando and self.reloj.isActive():
-            return      # todavía copiando los cuerpos: el reloj lo atiende apenas haya trabajo
+        if self.trabajo is None and self._lanzando is not None and self.reloj.isActive():
+            self._cancelar_lanzamiento.set()
+            if trabajo := self._lanzando.get("trabajo"):
+                trabajo.cancelar()
+            _decir(self.estado, "Cancelando…")
+            return
         self.reloj.stop()
         super().reject()

@@ -368,7 +368,7 @@ def test_ejemplo_empaqueta_para_linux(tmp_path):
 @pytest.mark.skipif(not (_EJEMPLO / "target" / "release" / ("motor.exe" if WIN else "motor")).is_file(),
                     reason="Falta compilar el ejemplo: cargo build --release --offline en ejemplos/plugins/motor_nativo")
 def test_ejemplo_rust_motor_biblioteca_recursos_y_config(datos, tmp_path):
-    gestor.instalar(_empaquetar().empaquetar(tmp_path / "motor_nativo.omplugin"))
+    gestor.instalar(_empaquetar().empaquetar(tmp_path / "motor_nativo.omplugin", formato=1))
     gestor.conceder("motor_nativo")
     entrada = tmp_path / "pieza.stl"
     _stl(entrada, [((0, 0, 0), (10, 0, 0), (0, 10, 0)), ((0, 0, 0), (0, 10, 0), (0, 0, 10))])
@@ -379,3 +379,29 @@ def test_ejemplo_rust_motor_biblioteca_recursos_y_config(datos, tmp_path):
     # config.json trae "centrar": true: escala alrededor del centro de la caja (5, 5, 5)
     assert _vertices(ejecucion.salida)[0] == pytest.approx((-5, -5, -5, 15, -5, -5, -5, 15, -5))
     ejecucion.descartar()
+
+
+
+def test_p273_cancelar_preparacion_limpia(tmp_path, monkeypatch):
+    import threading
+
+    tarea = {"engine": "motor", "title": "Unir",
+             "inputs": {n: {"format": "stl", "label": n} for n in ("a", "b")},
+             "outputs": {"union": {"format": "stl", "label": "Unión"}}, "command": ["{a}", "{b}", "{union}"]}
+    manifiesto = {"engines": {"motor": "engines/motor.exe" if WIN else "engines/motor"}, "tasks": {"unir": tarea}}
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": manifiesto}})
+    monkeypatch.setattr(gestor, "concedido", lambda _: True)
+    monkeypatch.setattr(gestor, "extraccion", lambda _: tmp_path / "paquete")
+    monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
+    monkeypatch.setattr(ejecutor, "Ejecucion", lambda *a, **k: pytest.fail("No debe lanzar el motor"))
+    cancelacion = threading.Event()
+
+    def copiar_b(ruta):
+        ruta.write_bytes(b"b")
+        cancelacion.set()
+
+    with pytest.raises(InterruptedError, match="Tarea cancelada"):
+        ejecutor.iniciar_tarea("motor", "unir", entradas={"a": lambda p: p.write_bytes(b"a"), "b": copiar_b},
+                               cancelacion=cancelacion)
+    assert not any((tmp_path / "trabajos").iterdir())

@@ -311,13 +311,13 @@ OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `
 
 | Clave del manifiesto | Qué lleva |
 |---|---|
-| `format`, `id`, `version` | `1`, el ID del plugin y `x.y.z` |
+| `format`, `id`, `version` | `1` (anterior) o `2` (puertos con nombre), ID y `x.y.z` |
 | `platform` | `win-amd64` (EXE de Windows de 64 bits) o `linux-x64` (ELF x86-64). Un paquete de otra plataforma se rechaza con un aviso; en macOS no corre ninguno |
 | `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
 | `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
 | `files` | El SHA-256 de cada archivo del ZIP. Un archivo de más, de menos o cambiado: no se instala |
 | `engines` | `{"nombre": "engines/x.exe"}` en Windows, `{"nombre": "engines/x"}` en Linux (se revisa que sea un ELF x86-64; el bit de ejecución lo pone OmniCAD al instalar) |
-| `tasks` | Hasta 50: motor, título, plantilla `command`, `input`/`output`, `args` tipados y `limits` |
+| `tasks` | Hasta 50: motor, título, plantilla `command`, `input`/`output` (1) o `inputs`/`outputs` (2), `args` tipados y `limits` |
 | `resources`, `config` | Archivos de datos del paquete; configuración de tipos simples, sin rutas absolutas |
 | `licenses` | Por componente: `spdx` y el archivo de avisos incluido (`LICENSES/…`); se muestran antes de autorizar |
 
@@ -354,7 +354,7 @@ Sin esos controles la tarea no arranca y lo dice en un renglón; nunca corre sin
 Instalá solo plugins de autores en los que confiás. El SHA-256 prueba que el paquete no se tocó, no quién lo
 hizo. Pendiente: AppContainer sin red ni archivos (P-271) y firma del publicador (P-269).
 
-**Geometría.** Una tarea declara `input` y `output` (`step`, `stl` o nada). El motor nunca toca el documento:
+**Geometría (formato 1).** Una tarea declara `input` y `output` (`step`, `stl` o nada). El motor nunca recibe el documento vivo:
 
 | Paso | Qué pasa | Permiso |
 |---|---|---|
@@ -374,6 +374,65 @@ puede autorizar un plugin: eso lo hace solo la persona en Archivo › Plugins �
 | CLI | `omnicad plugin-task <plugin> <tarea> [clave=valor…] --doc pieza.omnicad --bodies c1 --apply` espera mostrando el avance; Ctrl+C cancela. `start_plugin_task` no sirve en `call` ni `batch`: el motor se corta cuando termina el proceso |
 
 Los trabajos viven en memoria mientras OmniCAD (o la CLI) está abierto: se guardan los últimos 10 terminados.
+
+
+### Entradas y salidas (formato 2)
+
+Cada tarea declara hasta ocho puertos de entrada y ocho de salida, con nombre único (1–32 caracteres, letras
+minúsculas, dígitos y guion bajo; empieza con letra). No pueden coincidir con argumentos, otros puertos,
+dispositivos de Windows ni con entrada o salida. Un puerto de entrada admite un cuerpo por defecto;
+multiple: true permite varios cuerpos en un archivo. required vale true por defecto en ambas direcciones.
+Los grupos pueden estar vacíos. Cada puerto necesita el permiso del formato. Solo STEP y STL están disponibles.
+
+Ejemplo de manifiesto completo (el hash de abajo es ilustrativo: al empaquetar, calculalo sobre el EXE real):
+
+```json
+{
+  "format": 2,
+  "id": "unir_mallas",
+  "version": "1.0.0",
+  "platform": "win-amd64",
+  "compat": {"omnicad": ">=0.4", "sdk": "2"},
+  "permissions": ["motores", "mallas", "aplicar_resultados"],
+  "files": {"engines/motor.exe": "0000000000000000000000000000000000000000000000000000000000000000"},
+  "engines": {"motor": "engines/motor.exe"},
+  "tasks": {
+    "unir": {
+      "engine": "motor",
+      "title": "Unir mallas",
+      "inputs": {
+        "a": {"format": "stl", "label": "Malla A", "required": true, "multiple": false},
+        "b": {"format": "stl", "label": "Malla B"}
+      },
+      "outputs": {
+        "union": {"format": "stl", "label": "Unión"},
+        "solo_a": {"format": "stl", "label": "Copia A", "required": false}
+      },
+      "command": ["unir_mallas", "{a}", "{b}", "{union}", "{solo_a}"],
+      "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512}
+    }
+  }
+}
+```
+
+OmniCAD escribe entrada/<puerto>.<ext> y espera salida/<puerto>.<ext> en la carpeta de trabajo. Cada marcador
+es un token completo; si falta una entrada opcional se quita ese token. Si falta una salida obligatoria o
+alguna salida es inválida, no se publica ninguna; si falta una opcional se omite. Se ignoran archivos no declarados.
+No se aceptan enlaces, carpetas ni salidas demasiado grandes. Esto no reemplaza el aislamiento pendiente de P-271.
+El formato 1 conserva sus rutas y marcadores anteriores.
+
+- list_plugin_tasks muestra inputs y outputs.
+- start_plugin_task acepta inputs: {"a": ["c1"], "b": ["c2"]}. bodies sigue como atajo de un solo puerto;
+  no se pueden combinar.
+- get_plugin_task_result devuelve outputs por nombre con format, label y summary (bytes y datos geométricos).
+  apply: true y outputs: ["union"] seleccionan qué aplicar; sin outputs aplica todos los aplicables en un
+  paso de deshacer. export_path y output permiten exportar un puerto; si solo hay uno, output se puede omitir.
+- CLI: omnicad plugin-task unir_mallas unir --doc pieza.omnicad --input a=c1 --input b=c2 --apply union.
+  --apply sin valor aplica todo; --export-port elige qué salida exportar.
+- La tarjeta muestra un selector por entrada y una fila por resultado con Aplicar y Exportar.
+  Aplicar todo reúne las salidas pendientes en una operación de deshacer.
+
+El ejemplo motor_nativo incluye la tarea unir_mallas: concatena triángulos, no calcula una unión booleana.
 
 ## Errores frecuentes
 

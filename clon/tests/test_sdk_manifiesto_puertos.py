@@ -1,0 +1,76 @@
+"""P-273: paquetes de ambos formatos, sin instalar ni ejecutar motores."""
+import importlib.util
+import threading
+from pathlib import Path
+
+import pytest
+from _omplugin import escribir, id_valido, manifiesto
+
+from omnicad import sdk_paquetes_nativos as paquetes
+from omnicad import sdk_puertos_nativos as puertos
+
+_EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
+
+
+@pytest.mark.parametrize("formato", [1, 2])
+@pytest.mark.parametrize("linux", [False, True])
+def test_manifiesto_ejemplo(tmp_path, formato, linux):
+    especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
+    modulo = importlib.util.module_from_spec(especificacion)
+    especificacion.loader.exec_module(modulo)
+    elf = b"\x7fELF\x02\x01\x01" + bytes(11) + b"\x3e\x00" + bytes(44)
+    archivos = {n: elf if n == "engines/motor" else b"x" for n in modulo.archivos(linux=linux)}
+    datos = modulo.manifiesto(archivos, linux=linux, formato=formato)
+    ruta = escribir(tmp_path / "motor.omplugin", archivos, datos)
+    leido = paquetes.inspeccionar(ruta, id_valido, plataforma=datos["platform"])
+    assert leido == datos
+    if formato == 1:
+        tarea = leido["tasks"]["escalar"]
+        assert tarea["command"] == ["{entrada}", "{salida}", "{escala}"]
+        argv, _ = puertos.preparar_archivos(tmp_path, tarea, paquetes.EXTENSIONES,
+                                           {"entrada": lambda p: p.write_bytes(b"stl")}, {"escala": "2.0"})
+        assert argv == [str(tmp_path / "entrada.stl"), str(tmp_path / "salida.stl"), "2.0"]
+    else:
+        tarea = leido["tasks"]["unir_mallas"]
+        assert set(tarea["inputs"]) == {"a", "b"} and set(tarea["outputs"]) == {"union", "solo_a"}
+
+
+@pytest.mark.parametrize("caso", ["marcador", "mezcla", "permiso", "repetido", "argumento", "nueve_salidas"])
+def test_manifiesto_v2_rechaza(tmp_path, caso):
+    archivos = {"engines/motor.exe": b"no se ejecuta"}
+    tarea = {"engine": "motor", "title": "Unir", "inputs": {"a": {"format": "stl", "label": "A"}},
+             "outputs": {"b": {"format": "stl", "label": "B"}}, "command": ["{a}", "{b}"]}
+    permisos = ["motores", "mallas"]
+    if caso == "marcador":
+        tarea["command"].append("{fantasma}")
+    elif caso == "mezcla":
+        tarea["input"] = "stl"
+    elif caso == "permiso":
+        permisos.remove("mallas")
+    elif caso == "repetido":
+        tarea["outputs"]["a"] = tarea["outputs"]["b"]
+    elif caso == "argumento":
+        tarea["args"] = {"a": {"type": "bool", "label": "A", "default": False}}
+    else:
+        tarea["outputs"] = {f"p{i}": tarea["outputs"]["b"] for i in range(9)}
+    datos = manifiesto(archivos, format=2, permissions=permisos, tasks={"unir": tarea})
+    ruta = escribir(tmp_path / "motor.omplugin", archivos, datos)
+    with pytest.raises(ValueError):
+        paquetes.inspeccionar(ruta, id_valido, plataforma="win-amd64")
+
+
+def test_cancelar_despues_de_dos_copias(tmp_path):
+    tarea = {"inputs": {n: {"format": "stl", "label": n} for n in ("a", "b")},
+             "outputs": {"union": {"format": "stl", "label": "Unión"}}, "command": ["{a}", "{b}", "{union}"]}
+    cancelacion = threading.Event()
+
+    def copiar_b(ruta):
+        ruta.write_bytes(b"b")
+        cancelacion.set()
+
+    with pytest.raises(InterruptedError, match="Tarea cancelada"):
+        puertos.preparar_archivos(tmp_path, tarea, paquetes.EXTENSIONES,
+                                  {"a": lambda p: p.write_bytes(b"a"), "b": copiar_b}, {}, cancelacion)
+    assert (tmp_path / "entrada/a.stl").read_bytes() == b"a"
+    assert (tmp_path / "entrada/b.stl").read_bytes() == b"b"
+    assert not (tmp_path / "salida").exists()

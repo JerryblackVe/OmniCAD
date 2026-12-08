@@ -19,6 +19,7 @@ from zipfile import ZipFile
 from . import carpeta_datos, sdk
 from . import sdk_almacen_nativo as almacen
 from . import sdk_paquetes_nativos as paquetes
+from .sdk_puertos_nativos import puertos
 
 _LOG = logging.getLogger(__name__)
 NO_DISPONIBLE = "No disponible: motores nativos solo en Windows y Linux"     # un renglón en la tarjeta
@@ -265,11 +266,16 @@ def guardar_config(nombre, valores):
 def resumen(registro):
     """Lo que ven la ventana y los agentes de un plugin nativo instalado."""
     manifiesto = registro["manifest"]
+    tareas = []
+    for clave, tarea in manifiesto.get("tasks", {}).items():
+        entradas, salidas = puertos(tarea)
+        tareas.append({"id": clave, "title": tarea["title"], "input": tarea.get("input"),
+                       "output": tarea.get("output"), "inputs": entradas, "outputs": salidas,
+                       "limits": paquetes.limites_efectivos(tarea)})
     return {"id": manifiesto["id"], "kind": "native", "version": manifiesto["version"], "sha256": registro["sha256"],
             "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
             "available": disponible(), "unavailable_reason": None if disponible() else NO_DISPONIBLE,
-            "tasks": [{"id": clave, "title": tarea["title"], "input": tarea["input"], "output": tarea["output"],
-                       "limits": paquetes.limites_efectivos(tarea)} for clave, tarea in manifiesto.get("tasks", {}).items()],
+            "tasks": tareas,
             "licenses": [{"component": li["component"], "spdx": li["spdx"]} for li in manifiesto.get("licenses", [])]}
 
 

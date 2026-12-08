@@ -23,14 +23,30 @@ def _args(pares):
     return args
 
 
+def _entradas(pares):
+    if pares is None:
+        return None
+    entradas = {}
+    for par in pares:
+        clave, igual, texto = par.partition("=")
+        cuerpos = [ref.strip() for ref in texto.split(",")]
+        if not igual or not clave or clave in entradas or not all(cuerpos):
+            raise util.UsoError("Usá --input puerto=c1,c2 sin repetir puerto")
+        entradas[clave] = cuerpos
+    return entradas
+
+
 def correr_tarea(ns):
+    entradas = _entradas(ns.input)
+    aplicar = ns.apply is not None
+    salidas = ns.apply.split(",") if ns.apply else None
     sesion, abierto, previos, falla = util.abrir_sesion(ns.doc)
     if falla is not None:
         util.mostrar("open_document", falla, ns.json)
         return 1
     llamar = util.api().llamar
     r = llamar(sesion, "start_plugin_task", {"plugin": ns.plugin, "task": ns.tarea, "bodies": ns.bodies or None,
-                                             "args": _args(ns.pares)})
+                                             "args": _args(ns.pares), "inputs": entradas})
     if not r["ok"]:
         util.mostrar("start_plugin_task", r, ns.json, previos)
         return 1
@@ -51,13 +67,13 @@ def correr_tarea(ns):
     if not r["ok"] or r["result"]["state"] != "listo":
         util.mostrar("get_plugin_task", r, ns.json, previos)
         return 1
-    if not r["result"]["has_result"] and not ns.apply and ns.export is None:
+    if not r["result"]["has_result"] and not aplicar and ns.export is None:
         util.mostrar("get_plugin_task", r, ns.json, previos)     # la tarea no devuelve geometría: terminó bien
         return 0
-    r = llamar(sesion, "get_plugin_task_result", {"job": job, "apply": ns.apply, "export_path": ns.export,
-                                                  "name": ns.name})
+    r = llamar(sesion, "get_plugin_task_result", {"job": job, "apply": aplicar, "export_path": ns.export,
+                                                  "name": ns.name, "outputs": salidas, "output": ns.export_port})
     guardado = None
-    if r["ok"] and ns.apply and not ns.no_save and util.puede_guardar(sesion, abierto):
+    if r["ok"] and aplicar and not ns.no_save and util.puede_guardar(sesion, abierto):
         falla, guardado = util.guardar(sesion)
         r = falla or r
     util.mostrar("plugin-task", r, ns.json, previos, guardado)
@@ -76,9 +92,12 @@ def registrar(sub, comun):
     p.add_argument("tarea", help="ID de la tarea")
     p.add_argument("pares", nargs="*", metavar="clave=valor", help="argumentos de la tarea")
     p.add_argument("--doc", metavar="archivo.omnicad", help="proyecto con los cuerpos (tiene que existir)")
-    p.add_argument("--bodies", nargs="+", metavar="cuerpo", help="cuerpos que recibe el motor (id o nombre)")
-    p.add_argument("--apply", action="store_true", help="agregar el resultado al documento como un paso nuevo")
+    grupo = p.add_mutually_exclusive_group()
+    grupo.add_argument("--bodies", nargs="+", metavar="cuerpo", help="cuerpos para una tarea de un solo puerto")
+    grupo.add_argument("--input", action="append", metavar="puerto=c1,c2", help="cuerpos por puerto (repetible)")
+    p.add_argument("--apply", nargs="?", const="", metavar="puerto,…", help="aplicar las salidas elegidas o todas")
     p.add_argument("--name", help="nombre del paso al aplicar (si falta, el título de la tarea)")
     p.add_argument("--export", metavar="ruta", help="escribir el resultado a .step (sólido o superficie) o .stl (malla)")
+    p.add_argument("--export-port", metavar="puerto", help="salida a exportar si hay varias")
     p.add_argument("--no-save", action="store_true", help="no guardar el archivo aunque se aplique")
     p.set_defaults(func=correr_tarea)

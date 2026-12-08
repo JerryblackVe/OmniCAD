@@ -143,7 +143,7 @@ def test_de_punta_a_punta_con_el_ejemplo_rust(monkeypatch, tmp_path):
     especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
     modulo = importlib.util.module_from_spec(especificacion)
     especificacion.loader.exec_module(modulo)
-    gestor.instalar(modulo.empaquetar(tmp_path / "motor_nativo.omplugin"))
+    gestor.instalar(modulo.empaquetar(tmp_path / "motor_nativo.omplugin", formato=1))
     gestor.conceder("motor_nativo")
     sesion = _caja()
     entrada = tareas.escribir_entrada(list(sesion.doc.estado_final.cuerpos.values()), "stl")
@@ -374,3 +374,106 @@ def test_la_tarjeta_no_se_traba_si_lanzar_falla_de_golpe(plugin, monkeypatch):
     clic(dlg.boton_ok)
     hasta(lambda: not dlg.reloj.isActive())
     assert "se rompió la copia" in dlg.estado.text() and dlg.boton_ok.isEnabled() and dlg.trabajo is None
+
+
+def test_p273_tarjeta_puertos(monkeypatch, plugin):
+    from PySide6.QtWidgets import QComboBox
+
+    declaracion = {"title": "Unir", "inputs": {
+        f"p{i}": {"format": "stl", "label": f"Pieza {i}"} for i in range(6)},
+        "outputs": {"union": {"format": "stl", "label": "Unión"}}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {
+            "unir": declaracion, "antigua": {"title": "Antigua", "input": "stl", "output": None}}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    sesion, dlg, *_ = _tarjeta(None, "unir")
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    assert len(dlg.entradas) == 6 and dlg.grilla.rowCount() == 5
+    assert not dlg.mas.isHidden()
+    assert all(isinstance(c, QComboBox) and c.currentData() == cuerpo for c in dlg.entradas.values())
+    dlg.entradas["p0"].setCurrentIndex(0)
+    assert not dlg.boton_ok.isEnabled()
+    dlg.entradas["p0"].setCurrentIndex(1)
+    assert dlg.boton_ok.isEnabled()
+    assert set(dlg._seleccion()) == set(declaracion["inputs"])
+    dlg.entradas["p0"].setCurrentIndex(0)
+    assert not dlg.boton_ok.isEnabled()
+    dlg.tarea.setCurrentIndex(dlg.tarea.findData("antigua"))
+    assert dlg.boton_ok.isEnabled() and set(dlg.entradas) == {"entrada"}
+
+
+def test_p273_filas_de_resultados_a_la_vista(monkeypatch, plugin):
+    """Las filas Aplicar/Exportar no quedan escondidas tras el scroll de los campos (captura del 8/12)."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+
+    declaracion = {"title": "Unir", "inputs": {n: {"format": "stl", "label": n} for n in ("a", "b")},
+                   "outputs": {n: {"format": "stl", "label": n} for n in ("union", "solo_a")}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"unir": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    _, dlg, *_ = _tarjeta(None, "unir")
+    dlg.show()
+    dlg.trabajo = SimpleNamespace(resultados={n: {"label": n, "format": "stl"} for n in ("union", "solo_a")})
+    try:
+        dlg._mostrar_salidas()
+        QApplication.processEvents()
+        assert all(not b.visibleRegion().isEmpty() and b.visibleRegion().boundingRect().height() == b.height()
+                   for b in dlg._botones_aplicar.values())
+    finally:
+        dlg.trabajo = None
+        dlg.close()
+
+
+def test_p273_autorizar_muestra_formatos():
+    from omnicad.ui.dialogo_plugins import _detalle_tarea
+
+    texto = _detalle_tarea({"title": "Unir", "limits": {"seconds": 60, "memory_mb": 256, "disk_mb": 512},
+                            "inputs": {"a": {"label": "Pieza", "format": "step"}},
+                            "outputs": {"union": {"label": "Malla", "format": "stl"}}})
+    assert "Lee: Pieza (STEP)" in texto and "Escribe: Malla (STL)" in texto
+
+
+
+@NATIVO
+@pytest.mark.skipif(not (_EJEMPLO / "target" / "release" / ("motor.exe" if WIN else "motor")).is_file(),
+                    reason="Falta compilar el ejemplo: cargo build --release --offline")
+def test_p273_rust_varios_puertos_api_cli(monkeypatch, tmp_path):
+    from omnicad import sdk
+    from omnicad import sdk_paquetes_nativos as paquetes
+    from omnicad.cli import main
+    from omnicad.io_archivos import proyecto
+
+    carpeta = tmp_path / "datos"
+    for modulo in (sdk, gestor, ejecutor):
+        monkeypatch.setattr(modulo, "carpeta_datos", lambda: carpeta)
+    monkeypatch.setattr(paquetes, "plataforma_actual", lambda: "win-amd64" if WIN else "linux-x64")
+    monkeypatch.setattr(tareas, "_TRABAJOS", {})
+    especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
+    modulo = importlib.util.module_from_spec(especificacion)
+    especificacion.loader.exec_module(modulo)
+    gestor.instalar(modulo.empaquetar(tmp_path / "motor_nativo.omplugin"))
+    gestor.conceder("motor_nativo")
+    sesion = _caja()
+    assert api.llamar(sesion, "create_box", {"length": 20, "width": 10, "height": 5})["ok"]
+    a, b = sesion.doc.estado_final.cuerpos
+    pasos = len(sesion.doc.operaciones)
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor_nativo", "task": "unir_mallas",
+                                               "inputs": {"a": [a], "b": [b]}})
+    assert r["ok"], r
+    job = r["result"]["job"]
+    assert tareas.trabajo(job).esperar(60) == "listo", tareas.trabajo(job).mensaje
+    r = api.llamar(sesion, "get_plugin_task_result", {"job": job, "apply": True, "outputs": ["union"]})
+    assert r["ok"], r
+    salidas = r["result"]["outputs"]
+    assert salidas["union"]["summary"]["triangles"] == 24
+    assert salidas["solo_a"]["summary"]["triangles"] == 12
+    assert len(sesion.doc.operaciones) == pasos + 1
+    assert api.llamar(sesion, "undo", {})["ok"] and len(sesion.doc.operaciones) == pasos
+    ruta = tmp_path / "pieza.omnicad"
+    assert api.llamar(sesion, "save_document", {"path": str(ruta)})["ok"]
+    assert main(["plugin-task", "motor_nativo", "unir_mallas", "--doc", str(ruta),
+                 "--input", f"a={a}", "--input", f"b={b}", "--apply", "union"]) == 0
+    assert len(proyecto.abrir(ruta).operaciones) == pasos + 1
+    assert not any((carpeta / "trabajos").iterdir())

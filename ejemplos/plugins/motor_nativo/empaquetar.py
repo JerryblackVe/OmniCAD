@@ -31,28 +31,45 @@ TAREA = {
 }
 
 
-def manifiesto(datos, linux=LINUX):
+def manifiesto(datos, linux=LINUX, *, formato=2):
+    if formato not in (1, 2):
+        raise ValueError("Formato de ejemplo desconocido")
+    tareas = {"escalar": TAREA}
+    if formato == 2:
+        escalar = {k: v for k, v in TAREA.items() if k not in ("input", "output", "command")}
+        escalar.update(inputs={"pieza": {"format": "stl", "label": "Cuerpos", "multiple": True}},
+                       outputs={"resultado": {"format": "stl", "label": "Resultado"}},
+                       command=["{pieza}", "{resultado}", "{escala}"])
+        tareas = {"escalar": escalar, "unir_mallas": {
+            "engine": "motor", "title": "Unir mallas",
+            "help": "Concatena los triángulos de A y B y devuelve también una copia de A (no es una unión booleana).",
+            "inputs": {"a": {"format": "stl", "label": "Malla A"}, "b": {"format": "stl", "label": "Malla B"}},
+            "outputs": {"union": {"format": "stl", "label": "Unión"},
+                        "solo_a": {"format": "stl", "label": "Copia A"}},
+            "command": ["unir_mallas", "{a}", "{b}", "{union}", "{solo_a}"],
+            "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512}}}
     return {
-        "format": 1, "id": "motor_nativo", "version": "1.0.0", "platform": "linux-x64" if linux else "win-amd64",
+        "format": formato, "id": "motor_nativo", "version": "1.1.0" if formato == 2 else "1.0.0",
+        "platform": "linux-x64" if linux else "win-amd64",
         "compat": {"omnicad": ">=0.4", "sdk": "2"},
         "permissions": ["motores", "mallas", "aplicar_resultados"],
         "files": {ruta: hashlib.sha256(contenido).hexdigest() for ruta, contenido in datos.items()},
         "engines": {"motor": "engines/motor" if linux else "engines/motor.exe"},
-        "tasks": {"escalar": TAREA},
+        "tasks": tareas,
         "resources": ["resources/aviso.txt"],
         "config": {"centrar": True},
         "licenses": [{"component": "motor_nativo", "spdx": "MIT", "notice": "LICENSES/motor_nativo.txt"}],
     }
 
 
-def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin"):
+def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin", *, formato=2):
     origenes = archivos()
     faltan = [str(r) for r in origenes.values() if not r.is_file()]
     if faltan:
         raise SystemExit("Falta compilar: cargo build --release --offline\n" + "\n".join(faltan))
     datos = {ruta: origen.read_bytes() for ruta, origen in origenes.items()}
     with ZipFile(destino, "w", ZIP_DEFLATED) as paquete:
-        paquete.writestr("manifest.json", json.dumps(manifiesto(datos), indent=2))
+        paquete.writestr("manifest.json", json.dumps(manifiesto(datos, formato=formato), indent=2))
         for ruta, contenido in datos.items():
             paquete.writestr(ruta, contenido)
     return destino

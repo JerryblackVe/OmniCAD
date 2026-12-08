@@ -38,6 +38,17 @@ def _megas(mb):
     return f"{mb // 1024} GB" if mb >= 1024 and mb % 1024 == 0 else f"{mb} MB"
 
 
+def _detalle_tarea(tarea):
+    limites = tarea["limits"]
+    texto = (f"• {tarea['title']}: hasta {_tiempo(limites['seconds'])}, "
+             f"{_megas(limites['memory_mb'])} de memoria y {_megas(limites['disk_mb'])} de disco")
+    for direccion, verbo in (("inputs", "Lee"), ("outputs", "Escribe")):
+        puertos = tarea[direccion]
+        if puertos:
+            texto += "\n  " + verbo + ": " + ", ".join(f"{p['label']} ({p['format'].upper()})" for p in puertos.values())
+    return texto
+
+
 def _decir(estado, texto, error=False):
     """La línea de estado. Un error va en rojo, con ícono y en 60 letras (UX-9); entero, al pasar el mouse."""
     estado.setText(_motivo(f"⚠ {texto}", 60) if error else texto)
@@ -446,9 +457,8 @@ class DialogoAutorizarNativo(QDialog):
         layout.addWidget(QLabel(f"{nombre} {datos['version']} va a poder:", wordWrap=True))
         self.permisos = QLabel("\n".join(f"• {_PERMISOS.get(p, p)}" for p in datos["permissions"]), wordWrap=True)
         layout.addWidget(self.permisos)
-        self.tareas = QLabel("\n".join(
-            f"• {t['title']}: hasta {_tiempo(t['limits']['seconds'])}, {_megas(t['limits']['memory_mb'])} de memoria "
-            f"y {_megas(t['limits']['disk_mb'])} de disco" for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
+        self.tareas = QLabel("\n".join(_detalle_tarea(t) for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
+        self.tareas.setTextFormat(Qt.PlainText)
         self.tareas.setToolTip("Si una tarea pasa sus topes, OmniCAD la corta")
         layout.addWidget(self.tareas)
         mas = Seccion("Más opciones")

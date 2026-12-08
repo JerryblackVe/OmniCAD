@@ -1,6 +1,6 @@
 """P-268: lectura inerte del formato nativo `.omplugin`; no instala ni ejecuta motores.
 
-Formato 1 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
+Formatos 1 y 2 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
 Un `.omplugin` no lleva Python que corra dentro de OmniCAD; el código Python sigue siendo `.whl`."""
 import hashlib
 import json
@@ -14,6 +14,8 @@ import sys
 from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
+from .sdk_puertos_nativos import _claves, _exigir, _texto, validar_puertos
+
 VERSION_SDK = "2"
 TOPE_ARCHIVO = 2 * 1024**3
 TOPE_CONTENIDO = 4 * 1024**3
@@ -25,14 +27,43 @@ _MINIMO_EXPANSION = 1024**2    # un archivo chico muy comprimible (un .json) no 
 BLOQUE = 1024**2
 _MANIFIESTO = "manifest.json"
 _PERMISOS = {"motores", "solidos", "mallas", "aplicar_resultados"}
-FORMATOS = ("step", "stl")
-_PERMISO_FORMATO = {"step": "solidos", "stl": "mallas"}
 _TIPOS_ARG = ("float", "int", "bool", "choice")
 MARCADORES = ("entrada", "salida")
 # Máximos de OmniCAD: el paquete puede pedir menos, nunca más (se recorta).
 LIMITES_MAXIMOS = {"seconds": 3600, "memory_mb": 4096, "disk_mb": 4096}
-_TOPE_TEXTO = 1000
 _RUTA_ABSOLUTA = re.compile(r"^[A-Za-z]:|^[\\/]|(^|[\\/])\.\.([\\/]|$)")
+
+
+def _escribir_step(cuerpos, ruta):
+    from .io_archivos.exportar import exportar_step
+    return exportar_step(cuerpos, ruta)
+
+
+def _escribir_stl(cuerpos, ruta):
+    from .io_archivos.exportar import exportar_stl
+    return exportar_stl(cuerpos, ruta)
+
+
+def _leer_step(ruta):
+    from .sdk_tareas_nativas import _leer_step as leer
+    return leer(ruta)
+
+
+def _leer_stl(ruta):
+    from .sdk_tareas_nativas import _leer_stl as leer
+    return leer(ruta)
+
+
+# P-273: registro único, con importaciones diferidas para validar ZIP sin OCC.
+REGISTRO_FORMATOS = {
+    "step": {"extension": "step", "permiso": "solidos", "tope_bytes": 256 * 2**20,
+             "escribir": _escribir_step, "leer": _leer_step, "aplicable": True},
+    "stl": {"extension": "stl", "permiso": "mallas", "tope_bytes": 84 + 50 * 2_000_000,
+            "escribir": _escribir_stl, "leer": _leer_stl, "aplicable": True},
+}
+FORMATOS = tuple(REGISTRO_FORMATOS)
+EXTENSIONES = {n: f["extension"] for n, f in REGISTRO_FORMATOS.items()}
+_PERMISO_FORMATO = {n: f["permiso"] for n, f in REGISTRO_FORMATOS.items()}
 
 
 def _ruta_valida(ruta):
@@ -51,21 +82,6 @@ def _objeto(pares):
             raise ValueError("Clave repetida en manifiesto")
         resultado[clave] = valor
     return resultado
-
-
-def _exigir(condicion, mensaje):
-    if not condicion:
-        raise ValueError(mensaje)
-
-
-def _claves(objeto, obligatorias, opcionales=(), que="manifiesto"):
-    """Claves exactas: una desconocida es rechazo, en cualquier nivel."""
-    _exigir(isinstance(objeto, dict) and set(obligatorias) <= set(objeto) <= {*obligatorias, *opcionales},
-            f"Claves inválidas en {que}")
-
-
-def _texto(valor, tope=_TOPE_TEXTO):
-    return isinstance(valor, str) and 0 < len(valor) <= tope and "\x00" not in valor
 
 
 def _numero(valor):
@@ -97,24 +113,30 @@ def _argumento(nombre, arg):
                 and arg.get("min", defecto) <= defecto <= arg.get("max", defecto), f"Rango inválido en «{nombre}»")
 
 
-def _tarea(nombre, tarea, motores, permisos, id_valido):
+def _tarea(nombre, tarea, motores, permisos, id_valido, formato=1):
     que = f"la tarea «{nombre}»"
-    _claves(tarea, ("engine", "title", "command", "input", "output"), ("help", "args", "limits"), que)
+    campos = ("input", "output") if formato == 1 else ("inputs", "outputs")
+    _claves(tarea, ("engine", "title", "command", *campos), ("help", "args", "limits"), que)
     _exigir(id_valido(nombre) and isinstance(tarea["engine"], str) and tarea["engine"] in motores,
             f"Motor no declarado en {que}")
     _exigir(_texto(tarea["title"], 60) and _texto(tarea.get("help", "-")), f"Textos inválidos en {que}")
-    _exigir(tarea["input"] in (None, *FORMATOS) and tarea["output"] in (None, *FORMATOS), f"Formato inválido en {que}")
-    # Leer o devolver geometría pide su permiso; aplicar el resultado al documento pide además «aplicar_resultados»
-    # (sin él, el resultado se ve o se exporta).
-    for formato in (tarea["input"], tarea["output"]):
-        permiso = _PERMISO_FORMATO.get(formato)
-        _exigir(permiso is None or permiso in permisos, f"{que.capitalize()} usa «{formato}» sin pedir «{permiso}»")
+    if formato == 1:
+        _exigir(tarea["input"] in (None, *FORMATOS) and tarea["output"] in (None, *FORMATOS),
+                f"Formato inválido en {que}")
+        # Leer o devolver geometría pide su permiso; aplicar pide además «aplicar_resultados».
+        for tipo in (tarea["input"], tarea["output"]):
+            permiso = _PERMISO_FORMATO.get(tipo)
+            _exigir(permiso is None or permiso in permisos, f"{que.capitalize()} usa «{tipo}» sin pedir «{permiso}»")
     args = tarea.get("args", {})
     _exigir(isinstance(args, dict) and len(args) <= 15, f"Argumentos inválidos en {que}")
     for clave, arg in args.items():
         _exigir(id_valido(clave) and clave not in MARCADORES, f"Nombre de argumento inválido en {que}")
         _argumento(clave, arg)
-    marcadores = {*args, *(m for m, f in (("entrada", "input"), ("salida", "output")) if tarea[f])}
+    if formato == 1:
+        marcadores = {*args, *(m for m, f in (("entrada", "input"), ("salida", "output")) if tarea[f])}
+    else:
+        entradas, salidas = validar_puertos(tarea, permisos, _PERMISO_FORMATO)
+        marcadores = {*args, *entradas, *salidas}
     comando = tarea["command"]
     _exigir(isinstance(comando, list) and len(comando) <= 64 and all(_texto(t, 200) for t in comando),
             f"Comando inválido en {que}")
@@ -154,7 +176,7 @@ def _es_elf_x64(cabecera):
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
             ("tasks", "resources", "config", "licenses"))
-    _exigir(type(datos["format"]) is int and datos["format"] == 1, "Formato de manifiesto inválido")
+    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2), "Formato de manifiesto inválido")
     _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
             "ID o versión inválidos")
     if datos["platform"] != plataforma:
@@ -183,7 +205,7 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     tareas = datos.get("tasks", {})
     _exigir(isinstance(tareas, dict) and len(tareas) <= 50, "Tareas inválidas")
     for nombre, tarea in tareas.items():
-        _tarea(nombre, tarea, motores, permisos, id_valido)
+        _tarea(nombre, tarea, motores, permisos, id_valido, datos["format"])
     recursos = datos.get("resources", [])
     _exigir(isinstance(recursos, list) and all(r in hashes for r in recursos) and len(set(recursos)) == len(recursos),
             "Recursos no incluidos en el paquete")
