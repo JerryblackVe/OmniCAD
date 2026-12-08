@@ -35,7 +35,7 @@ from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
 from . import sdk_historial_nativo as historial
 from . import sdk_paquetes_nativos as paquetes
-from .sdk_puertos_nativos import preparar_archivos, puertos
+from .sdk_puertos_nativos import comprobar_salida, preparar_archivos, puertos
 
 TOPE_SALIDA = 64 * 1024          # lo que se guarda de la salida del motor (lo último)
 MAXIMO_PROCESOS = 32             # el motor y sus hijos, a la vez
@@ -532,7 +532,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         else:
             entorno = {"PATH": str(motor.parent), "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
-        cerrojo = cola._global(gestor.carpeta(), cancelacion.is_set if cancelacion is not None else None) if sha_esperado is not None else nullcontext()
+        cerrojo = (cola._global(gestor.carpeta(), cancelacion.is_set if cancelacion is not None else None)
+                   if sha_esperado is not None else nullcontext())
         with cerrojo:
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
@@ -555,8 +556,6 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                 historial.verificar(trabajo, archivo.registro, 0)
             config_bytes = json.dumps(config).encode("utf-8")
             ruta_config = trabajo / "config.json"
-            from .sdk_puertos_nativos import comprobar_salida
-
             if (comprobar_salida(trabajo, ruta_config, {"required": True, "label": "Configuración"},
                                  len(config_bytes)) != len(config_bytes) or ruta_config.read_bytes() != config_bytes):
                 raise ValueError("Cambió la copia de configuración")
