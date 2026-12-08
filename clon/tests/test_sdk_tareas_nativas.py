@@ -556,5 +556,47 @@ def test_p274_previas_a_la_vista(monkeypatch, plugin):
 def test_p274_autorizacion_datos():
     from omnicad.ui.dialogo_plugins import _PERMISOS
 
-    assert _PERMISOS["datos"] == "Leer y escribir datos (JSON y CSV)"
+    assert _PERMISOS["datos"] == "Leer y escribir datos (JSON, CSV, G-code, VTK y VTU)"
     assert _PERMISOS["parametros"] == "Cambiar parámetros existentes"
+
+
+
+def test_p275_tarjeta_ciencia(tmp_path, monkeypatch, plugin):
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QTableWidget
+
+    from omnicad import sdk_datos_nativos as datos
+
+    declaracion = {"title": "Ciencia", "inputs": {}, "outputs": {
+        "trayectoria": {"format": "gcode", "label": "Trayectoria"},
+        "campo": {"format": "vtk", "label": "Campo"}}}
+    plugin["permisos"].append("datos")
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"ciencia": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    gcode = tmp_path / "trayectoria.gcode"
+    gcode.write_bytes(b"G21\nG0 Z1\nM83\nG1 X1 E2\n")
+    vtk = tmp_path / "campo.vtk"
+    vtk.write_bytes(b"# vtk DataFile Version 4.2\n\nASCII\nDATASET POLYDATA\nPOINTS 1 double\n0 0 1\n"
+                    b"POINT_DATA 1\nSCALARS altura double\nLOOKUP_TABLE default\n1\n")
+    resultados = {}
+    for nombre, ruta in (("trayectoria", gcode), ("campo", vtk)):
+        formato = ruta.suffix[1:]
+        resultados[nombre] = {**declaracion["outputs"][nombre], "resultado": datos.leer_datos(ruta, formato)}
+    _, dlg, *_ = _tarjeta(None, "ciencia")
+    dlg.trabajo = SimpleNamespace(tarea=declaracion, resultados=resultados,
+        vistas_datos={n: datos.vista_previa(s["resultado"]) for n, s in resultados.items()})
+    try:
+        dlg._mostrar_salidas()
+        assert not dlg.boton_ok.isEnabled()
+        for boton in dlg._botones_aplicar.values():
+            assert not boton.isEnabled() and "P-283" in boton.toolTip()
+        etiquetas = [w.text() for w in dlg.salidas.findChildren(QLabel)]
+        assert any("1 capas" in t and "2 mm" in t for t in etiquetas)
+        assert any("1 puntos" in t and "0 celdas" in t and "1 campos" in t for t in etiquetas)
+        assert any("G1 X1 E2" in w.toPlainText() for w in dlg.mas.findChildren(QPlainTextEdit))
+        tabla = dlg.mas.findChild(QTableWidget)
+        assert tabla.rowCount() == 1 and tabla.columnCount() == 5
+        assert [tabla.item(0, i).text() for i in range(5)] == ["altura", "Puntos", "1", "1", "1"]
+    finally:
+        dlg.trabajo = None
+        dlg.close()

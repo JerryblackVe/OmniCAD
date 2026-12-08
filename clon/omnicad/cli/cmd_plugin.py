@@ -57,6 +57,8 @@ def _exportacion(ruta, puerto):
 
 
 def correr_tarea(ns):
+    if ns.field is not None and ns.read is None:
+        raise util.UsoError("--field requiere --read")
     entradas = _entradas(ns.input)
     exportar, puerto = _exportacion(ns.export, ns.export_port)
     aplicar = ns.apply is not None
@@ -93,8 +95,10 @@ def correr_tarea(ns):
         return 0
     lectura = None
     if ns.read is not None:
-        lectura = llamar(sesion, "read_plugin_task_output", {"job": job, "output": ns.read,
-                                                             "offset": ns.offset, "limit": ns.limit})
+        argumentos = {"job": job, "output": ns.read, "offset": ns.offset, "limit": ns.limit}
+        if ns.field is not None:
+            argumentos["field"] = ns.field
+        lectura = llamar(sesion, "read_plugin_task_output", argumentos)
         if not lectura["ok"] or not aplicar and exportar is None:
             util.mostrar("read_plugin_task_output", lectura, ns.json, previos)
             return util.codigo(lectura)
@@ -127,10 +131,11 @@ def registrar(sub, comun):
     grupo.add_argument("--input", action="append", metavar="puerto=c1,c2", help="cuerpos, @archivo o @parametros por puerto (repetible)")
     p.add_argument("--apply", nargs="?", const="", metavar="puerto,…", help="aplicar las salidas elegidas o todas")
     p.add_argument("--name", help="nombre del paso al aplicar (si falta, el título de la tarea)")
-    p.add_argument("--export", metavar="[puerto=]ruta", help="exportar a .step, .stl, .json o .csv")
+    p.add_argument("--export", metavar="[puerto=]ruta", help="exportar STEP, STL, 3MF, BREP, JSON, CSV, G-code, VTK o VTU")
     p.add_argument("--export-port", metavar="puerto", help="salida a exportar si hay varias")
-    p.add_argument("--read", metavar="puerto", help="leer datos JSON o filas CSV del resultado")
-    p.add_argument("--offset", type=int, default=0, help="primera fila de datos CSV (desde 0)")
-    p.add_argument("--limit", type=int, default=100, help="cantidad máxima de filas CSV (1 a 1000)")
+    p.add_argument("--read", metavar="puerto", help="leer JSON o páginas de CSV, G-code, VTK o VTU")
+    p.add_argument("--field", metavar="nombre", help="campo VTK/VTU; sin campo lee puntos")
+    p.add_argument("--offset", type=int, default=0, help="primera fila o renglón (desde 0)")
+    p.add_argument("--limit", type=int, default=100, help="cantidad máxima de filas o renglones (1 a 1000)")
     p.add_argument("--no-save", action="store_true", help="no guardar el archivo aunque se aplique")
     p.set_defaults(func=correr_tarea)

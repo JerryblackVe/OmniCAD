@@ -31,8 +31,8 @@ TAREA = {
 }
 
 
-def manifiesto(datos, linux=LINUX, *, formato=3):
-    if formato not in (1, 2, 3):
+def manifiesto(datos, linux=LINUX, *, formato=4):
+    if formato not in (1, 2, 3, 4):
         raise ValueError("Formato de ejemplo desconocido")
     tareas = {"escalar": TAREA}
     if formato >= 2:
@@ -49,7 +49,7 @@ def manifiesto(datos, linux=LINUX, *, formato=3):
             "command": ["unir_mallas", "{a}", "{b}", "{union}", "{solo_a}"],
             "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512}}}
     permisos = ["motores", "mallas", "aplicar_resultados"]
-    if formato == 3:
+    if formato >= 3:
         permisos += ["datos", "parametros"]
         tareas["estadisticas"] = {
             "engine": "motor", "title": "Estadísticas",
@@ -67,8 +67,26 @@ def manifiesto(datos, linux=LINUX, *, formato=3):
             "args": {"factor": {"type": "float", "label": "Factor", "default": 2.0, "min": -100, "max": 100}},
             "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512},
         }
+    if formato == 4:
+        tareas["campo_altura"] = {
+            "engine": "motor", "title": "Campo de altura",
+            "inputs": {"pieza": {"format": "stl", "label": "Pieza"}},
+            "outputs": {"campo": {"format": "vtk", "label": "Campo VTK"},
+                        "campo_xml": {"format": "vtu", "label": "Campo VTU"}},
+            "command": ["campo_altura", "{pieza}", "{campo}", "{campo_xml}"],
+            "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 1024},
+        }
+        tareas["espiral"] = {
+            "engine": "motor", "title": "Vaso por capas",
+            "inputs": {}, "outputs": {"trayectoria": {"format": "gcode", "label": "Trayectoria"}},
+            "command": ["espiral", "{trayectoria}", "{radio}", "{altura}", "{capa}"],
+            "args": {"radio": {"type": "float", "label": "Radio", "default": 20.0, "min": 0.1, "max": 1000},
+                     "altura": {"type": "float", "label": "Altura", "default": 10.0, "min": 0.1, "max": 1000},
+                     "capa": {"type": "float", "label": "Capa", "default": 0.2, "min": 0.05, "max": 10}},
+            "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512},
+        }
     return {
-        "format": formato, "id": "motor_nativo", "version": {1: "1.0.0", 2: "1.1.0", 3: "1.2.0"}[formato],
+        "format": formato, "id": "motor_nativo", "version": {1: "1.0.0", 2: "1.1.0", 3: "1.2.0", 4: "1.3.0"}[formato],
         "platform": "linux-x64" if linux else "win-amd64",
         "compat": {"omnicad": ">=0.4", "sdk": "2"},
         "permissions": permisos,
@@ -81,7 +99,7 @@ def manifiesto(datos, linux=LINUX, *, formato=3):
     }
 
 
-def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin", *, formato=3):
+def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin", *, formato=4):
     origenes = archivos()
     faltan = [str(r) for r in origenes.values() if not r.is_file()]
     if faltan:

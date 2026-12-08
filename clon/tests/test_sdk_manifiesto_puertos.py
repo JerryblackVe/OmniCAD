@@ -12,7 +12,7 @@ from omnicad import sdk_puertos_nativos as puertos
 _EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
 
 
-@pytest.mark.parametrize("formato", [1, 2, 3])
+@pytest.mark.parametrize("formato", [1, 2, 3, 4])
 @pytest.mark.parametrize("linux", [False, True])
 def test_manifiesto_ejemplo(tmp_path, formato, linux):
     especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
@@ -33,10 +33,27 @@ def test_manifiesto_ejemplo(tmp_path, formato, linux):
     else:
         tarea = leido["tasks"]["unir_mallas"]
         assert set(tarea["inputs"]) == {"a", "b"} and set(tarea["outputs"]) == {"union", "solo_a"}
-        if formato == 3:
+        if formato >= 3:
             assert leido["tasks"]["estadisticas"]["inputs"]["tabla"]["source"] == "file"
             assert leido["tasks"]["escalar_parametros"]["outputs"]["nuevos"]["apply"] == "parameters"
             assert {"datos", "parametros"} <= set(leido["permissions"])
+        if formato == 4:
+            assert leido["tasks"]["campo_altura"]["outputs"]["campo_xml"]["format"] == "vtu"
+            assert leido["tasks"]["espiral"]["outputs"]["trayectoria"]["format"] == "gcode"
+
+
+@pytest.mark.parametrize("formato", [3, 4])
+def test_paquete_3mf_segun_version(tmp_path, formato):
+    archivos = {"engines/motor.exe": b"no se ejecuta"}
+    tarea = {"engine": "motor", "title": "Malla", "inputs": {"a": {"format": "3mf", "label": "A"}},
+             "outputs": {}, "command": ["{a}"]}
+    datos = manifiesto(archivos, format=formato, permissions=["motores", "mallas"], tasks={"malla": tarea})
+    ruta = escribir(tmp_path / "motor.omplugin", archivos, datos)
+    if formato == 3:
+        with pytest.raises(ValueError, match="Formato de puerto desconocido"):
+            paquetes.inspeccionar(ruta, id_valido, plataforma="win-amd64")
+    else:
+        assert paquetes.inspeccionar(ruta, id_valido, plataforma="win-amd64") == datos
 
 
 @pytest.mark.parametrize("caso", ["marcador", "mezcla", "permiso", "repetido", "argumento", "nueve_salidas"])

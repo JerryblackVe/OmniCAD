@@ -10,6 +10,7 @@ from pathlib import Path
 
 TOPE_JSON = 64 * 2**20
 TOPE_CSV = 256 * 2**20
+TOPE_3MF = TOPE_BREP = TOPE_GCODE = TOPE_VTK = TOPE_VTU = 256 * 2**20
 TOPE_LECTURA_JSON = 2**20
 TOPE_PROFUNDIDAD = 64
 TOPE_COLUMNAS = 1000
@@ -102,14 +103,34 @@ class Datos:
     formato: str
     contenido: bytes
     resumen: dict
+    _rejilla: object = None
 
-    def leer(self, desplazamiento=0, limite=100):
+    def rejilla(self):
+        if self._rejilla is None:
+            raise ValueError("La salida no es una rejilla")
+        return self._rejilla
+
+    def leer(self, desplazamiento=0, limite=100, field=None):
+        if field is not None and self.formato not in ("vtk", "vtu"):
+            raise ValueError("Field requiere una rejilla")
         if self.formato == "json":
             if len(self.contenido) > TOPE_LECTURA_JSON:
                 raise SalidaDemasiadoGrande("JSON demasiado grande: exportalo")
             return _json(self.contenido)
         if type(desplazamiento) is not int or desplazamiento < 0 or type(limite) is not int or not 1 <= limite <= 1000:
-            raise ValueError("Página de CSV inválida")
+            raise ValueError("Página de datos inválida")
+        if self.formato == "gcode":
+            from .sdk_formatos_ciencia import renglones_gcode
+
+            if desplazamiento >= self.resumen["lines"]:
+                return []
+            return list(islice(renglones_gcode(self.contenido), desplazamiento, desplazamiento + limite))
+        if self.formato in ("vtk", "vtu"):
+            rejilla = self.rejilla()
+            if field is not None and field not in rejilla.campos:
+                raise ValueError(f"Campo desconocido: {field}")
+            valores = rejilla.puntos if field is None else rejilla.campos[field].valores
+            return valores[desplazamiento:desplazamiento + limite].tolist()
         if desplazamiento >= self.resumen["rows"]:
             return []
         return list(islice(_filas(self.contenido), desplazamiento + 1, desplazamiento + 1 + limite))
@@ -124,7 +145,8 @@ class Datos:
 
 def leer_datos(ruta, formato):
     """Lee un archivo regular acotado; conserva bytes validados, no rutas del motor."""
-    tope = {"json": TOPE_JSON, "csv": TOPE_CSV}[formato]
+    tope = {"json": TOPE_JSON, "csv": TOPE_CSV, "gcode": TOPE_GCODE,
+            "vtk": TOPE_VTK, "vtu": TOPE_VTU}[formato]
     ruta = Path(ruta)
     try:
         estado = ruta.stat()
@@ -138,12 +160,21 @@ def leer_datos(ruta, formato):
         contenido = archivo.read(tope + 1)
     if len(contenido) > tope:
         raise ValueError("Datos superan el tamaño permitido")
+    rejilla = None
     if formato == "json":
         valor = _json(contenido)
         resumen = {"keys": list(islice(valor, 50)) if isinstance(valor, dict) else []}
-    else:
+    elif formato == "csv":
         resumen = _resumen_csv(contenido)
-    return Datos(formato, contenido, {"bytes": len(contenido), **resumen})
+    else:
+        from . import sdk_formatos_ciencia as ciencia
+
+        if formato == "gcode":
+            resumen = ciencia.resumen_gcode(contenido)
+        else:
+            rejilla = (ciencia.leer_vtk if formato == "vtk" else ciencia.leer_vtu)(contenido)
+            resumen = rejilla.resumen()
+    return Datos(formato, contenido, {"bytes": len(contenido), **resumen}, rejilla)
 
 
 def copiar_datos(origen, destino, formato):
@@ -162,6 +193,28 @@ def vista_previa(resultado):
         if len(lineas) > 200 or len(texto) > tope:
             return "\n".join(lineas[:199])[:tope - 2] + "\n…"
         return texto
+    if resultado.formato == "gcode":
+        from .sdk_formatos_ciencia import renglones_gcode
+
+        lineas, largo = [], 0
+        for linea in islice(renglones_gcode(resultado.contenido), 200):
+            if largo + len(linea) + 1 > tope - 2:
+                break
+            lineas.append(linea)
+            largo += len(linea) + 1
+        if len(lineas) < resultado.resumen["lines"]:
+            if len(lineas) == 200:
+                lineas.pop()
+            lineas.append("…")
+        return "\n".join(lineas)
+    if resultado.formato in ("vtk", "vtu"):
+        filas = ["Campo | Asociación | Componentes | Mínimo | Máximo"]
+        for asociacion, etiqueta in (("point", "Puntos"), ("cell", "Celdas")):
+            for campo in resultado.resumen[f"{asociacion}_fields"]:
+                nombre = " ".join(campo["name"].split())[:128]
+                filas.append(f"{nombre} | {etiqueta} | {campo['components']} | {campo['min']} | {campo['max']}")
+        return "\n".join(filas)[:tope]
+
     def celda(c):
         texto = c.replace("\r", "\\r").replace("\n", "\\n")
         return texto if len(texto) <= 128 else texto[:127] + "…"

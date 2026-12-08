@@ -311,7 +311,7 @@ OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `
 
 | Clave del manifiesto | Qué lleva |
 |---|---|
-| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre) o `3` (datos), ID y `x.y.z` |
+| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos) o `4` (formatos científicos), ID y `x.y.z` |
 | `platform` | `win-amd64` (EXE de Windows de 64 bits) o `linux-x64` (ELF x86-64). Un paquete de otra plataforma se rechaza con un aviso; en macOS no corre ninguno |
 | `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
 | `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
@@ -489,6 +489,55 @@ La tarjeta permite elegir archivos, muestra el número de parámetros y presenta
 hasta 20 filas CSV o 200 líneas JSON (máximo 32.000 caracteres, con recortes); JSON mayor de 1 MiB se exporta.
 No interpreta HTML ni fórmulas. La exportación conserva los bytes originales: al abrir CSV en una planilla,
 tratá el contenido como texto si no confiás en su origen.
+
+
+### Formatos 3MF, BREP, G-code, VTK y VTU (formato 4)
+
+El manifiesto 4 agrega estos puertos, sin nuevos permisos. Los formatos 1, 2 y 3
+conservan su contrato; un puerto de los cinco formatos nuevos en formato 3 se rechaza.
+
+| Formato | Permiso | Entrada | Salida |
+|---|---|---|---|
+| 3MF (.3mf) | mallas | Cuerpos | Malla, grupos por objeto |
+| BREP (.brep) | solidos | Cuerpos | Sólido o superficie OCC |
+| G-code (.gcode) | datos | Archivo | Datos, resumen y renglones |
+| VTK (.vtk) | datos | Archivo | Datos, rejilla y campos |
+| VTU (.vtu) | datos | Archivo | Datos, rejilla y campos |
+
+Todos tienen tope de 256 MiB. Los archivos elegidos requieren `source: "file"`.
+3MF y BREP no llevan source y se aplican con `aplicar_resultados`; conservan
+el paso deshacible de los formatos anteriores. G-code, VTK y VTU solo se
+describen y exportan (visualización en el visor: P-283); nunca se envían a una máquina.
+
+G-code: UTF-8 con BOM opcional, hasta 20 millones de renglones de 64 KiB.
+Resume movimientos, arcos (extremos), extrusión positiva, capas, caja de
+extrusión en mm y unidad. No es un simulador de firmware. Lee un comando por
+renglón, movimientos modales y reinicios G92; ignora otros comandos.
+
+VTK legacy 2.0–5.1, ASCII o binario big-endian: UNSTRUCTURED_GRID o POLYDATA.
+VTU: UnstructuredGrid, ASCII, binario base64 y appended raw/base64, UInt32/UInt64,
+LittleEndian/BigEndian y zlib. Las piezas se concatenan con índices desplazados;
+requieren campos compatibles. Los topes son 20 millones de puntos y celdas,
+64 campos por asociación, 9 componentes y 1 GiB de datos descomprimidos.
+DTD y entidades no se admiten. En VTK los tipos long se leen como 64 bits.
+No se admiten otros tipos de dataset o compresores.
+
+El resumen de 3MF incluye triangles y objects; BREP se describe como STEP.
+G-code devuelve lines, moves, arcs, extrude_mm, layers, bbox y units.
+VTK/VTU devuelven points, cells, cell_types, bbox, point_fields y cell_fields
+(nombre, componentes, mínimo, máximo). read_plugin_task_output acepta field
+para leer filas de un campo; si falta, devuelve puntos. En G-code devuelve
+lines paginados. La tarjeta muestra resumen, texto o tabla en Más opciones.
+Los bytes y las rejillas validadas se conservan en memoria.
+
+```
+omnicad plugin-task motor_nativo espiral radio=20 altura=10 capa=0.2 --export trayectoria=t.gcode
+omnicad plugin-task motor_nativo campo_altura --doc pieza.omnicad --input pieza=c1 --read campo --field altura --offset 30 --limit 100
+```
+
+El motor de ejemplo genera 72 segmentos por capa y 0,05 mm de extrusión por mm
+de cuerda; campo_altura lee STL binario y conserva tres puntos por triángulo,
+con altura por punto y área por celda. Estos ejemplos requieren compilar Rust.
 
 ## Errores frecuentes
 

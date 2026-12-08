@@ -1,6 +1,6 @@
 """P-268: lectura inerte del formato nativo `.omplugin`; no instala ni ejecuta motores.
 
-Formatos 1, 2 y 3 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
+Formatos 1, 2, 3 y 4 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
 Un `.omplugin` no lleva Python que corra dentro de OmniCAD; el código Python sigue siendo `.whl`."""
 import hashlib
 import json
@@ -72,6 +72,34 @@ def _leer_csv(ruta):
     return datos.leer_datos(ruta, "csv"), None
 
 
+def _escribir_3mf(cuerpos, ruta):
+    from .io_archivos.exportar import exportar_malla
+    return exportar_malla(cuerpos, ruta, formato="3mf")
+
+
+def _escribir_brep(cuerpos, ruta):
+    from .io_archivos.exportar import exportar_brep
+    return exportar_brep(cuerpos, ruta)
+
+
+def _leer_3mf(ruta):
+    from .sdk_tareas_nativas import _leer_3mf as leer
+    return leer(ruta)
+
+
+def _leer_brep(ruta):
+    from .sdk_tareas_nativas import _leer_brep as leer
+    return leer(ruta)
+
+
+def _escribir_dato(formato):
+    return lambda origen, ruta: datos.copiar_datos(origen, ruta, formato)
+
+
+def _leer_dato(formato):
+    return lambda ruta: (datos.leer_datos(ruta, formato), None)
+
+
 # Registro único, con importaciones diferidas de OCC.
 REGISTRO_FORMATOS = {
     "step": {"extension": "step", "permiso": "solidos", "tope_bytes": 256 * 2**20,
@@ -82,8 +110,19 @@ REGISTRO_FORMATOS = {
              "escribir": _escribir_json, "leer": _leer_json, "aplicable": False},
     "csv": {"extension": "csv", "permiso": "datos", "tope_bytes": datos.TOPE_CSV,
             "escribir": _escribir_csv, "leer": _leer_csv, "aplicable": False},
+    "3mf": {"extension": "3mf", "permiso": "mallas", "tope_bytes": datos.TOPE_3MF,
+            "escribir": _escribir_3mf, "leer": _leer_3mf, "aplicable": True},
+    "brep": {"extension": "brep", "permiso": "solidos", "tope_bytes": datos.TOPE_BREP,
+             "escribir": _escribir_brep, "leer": _leer_brep, "aplicable": True},
+    "gcode": {"extension": "gcode", "permiso": "datos", "tope_bytes": datos.TOPE_GCODE,
+              "escribir": _escribir_dato("gcode"), "leer": _leer_dato("gcode"), "aplicable": False},
+    "vtk": {"extension": "vtk", "permiso": "datos", "tope_bytes": datos.TOPE_VTK,
+            "escribir": _escribir_dato("vtk"), "leer": _leer_dato("vtk"), "aplicable": False},
+    "vtu": {"extension": "vtu", "permiso": "datos", "tope_bytes": datos.TOPE_VTU,
+            "escribir": _escribir_dato("vtu"), "leer": _leer_dato("vtu"), "aplicable": False},
 }
 FORMATOS_ANTERIORES = ("step", "stl")
+FORMATOS_V3 = ("step", "stl", "json", "csv")
 FORMATOS = tuple(REGISTRO_FORMATOS)
 EXTENSIONES = {n: f["extension"] for n, f in REGISTRO_FORMATOS.items()}
 _PERMISO_FORMATO = {n: f["permiso"] for n, f in REGISTRO_FORMATOS.items()}
@@ -158,7 +197,8 @@ def _tarea(nombre, tarea, motores, permisos, id_valido, formato=1):
     if formato == 1:
         marcadores = {*args, *(m for m, f in (("entrada", "input"), ("salida", "output")) if tarea[f])}
     else:
-        formatos = _PERMISO_FORMATO if formato >= 3 else {n: _PERMISO_FORMATO[n] for n in FORMATOS_ANTERIORES}
+        permitidos = FORMATOS if formato >= 4 else FORMATOS_V3 if formato == 3 else FORMATOS_ANTERIORES
+        formatos = {n: _PERMISO_FORMATO[n] for n in permitidos}
         entradas, salidas = validar_puertos(tarea, permisos, formatos, formato)
         marcadores = {*args, *entradas, *salidas}
     comando = tarea["command"]
@@ -200,7 +240,7 @@ def _es_elf_x64(cabecera):
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
             ("tasks", "resources", "config", "licenses"))
-    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3), "Formato de manifiesto inválido")
+    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4), "Formato de manifiesto inválido")
     _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
             "ID o versión inválidos")
     if datos["platform"] != plataforma:

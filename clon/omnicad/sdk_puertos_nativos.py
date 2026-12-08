@@ -50,7 +50,7 @@ def validar_puertos(tarea, permisos, formatos, formato_manifiesto=2):
             opcionales = ("required", "multiple") if direccion == "inputs" else ("required",)
             formato = puerto.get("format") if isinstance(puerto, dict) else None
             _exigir(isinstance(formato, str) and formato in formatos, "Formato de puerto desconocido")
-            es_dato = formato_manifiesto >= 3 and formato in ("json", "csv")
+            es_dato = formato_manifiesto >= 3 and formatos[formato] == "datos"
             obligatorias = ("format", "label")
             extras = ()
             if es_dato and direccion == "inputs":
@@ -200,7 +200,7 @@ def preparar_archivos(trabajo, tarea, extensiones, fuentes, valores, cancelacion
             continue
         ruta.parent.mkdir(parents=True, exist_ok=True)
         formato = entradas[nombre]["format"]
-        if formato in ("json", "csv"):
+        if entradas[nombre].get("source"):
             from .sdk_datos_nativos import copiar_datos, leer_datos
 
             try:
@@ -238,7 +238,7 @@ def leer_salidas(trabajo, tarea, extensiones, topes, lector):
                 resultados[nombre] = {"format": formato, "label": puerto["label"], "bytes": cantidad,
                                       "resultado": lector(ruta, formato)}
         except (ValueError, OSError) as exc:
-            if formato in ("json", "csv"):
+            if formato in ("json", "csv", "gcode", "vtk", "vtu"):
                 raise ValueError(f"{nombre}: {exc}") from exc
             raise
     return resultados

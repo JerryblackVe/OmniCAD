@@ -188,7 +188,7 @@ def _tarea(funcion, *args, **kwargs):
 
 
 @herramienta("list_plugin_tasks", "avanzado", "Lista las tareas de los plugins nativos instalados: sus puertos "
-             "de entrada y salida (STEP, STL, JSON o CSV), argumentos, límites y si se pueden correr y aplicar.")
+             "de entrada y salida, argumentos, límites y si se pueden correr y aplicar.")
 def list_plugin_tasks(sesion, plugin: str | None = None):
     """plugin: ID de un plugin nativo para ver solo sus tareas; vacío, todas."""
     instalados = sdk_gestor_nativo.instalados()
@@ -206,9 +206,11 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
                           "args": tarea.get("args", {}),
                           "limits": sdk_paquetes_nativos.limites_efectivos(tarea), "granted": concedido,
                           "can_run": concedido and sdk_gestor_nativo.disponible(),
-                          "can_apply": concedido and ("aplicar_resultados" in manifiesto["permissions"]
-                                                     or "parametros" in manifiesto["permissions"] and any(
-                                                         s.get("apply") == "parameters" for s in salidas.values())),
+                          "can_apply": concedido and any(
+                              sdk_paquetes_nativos.REGISTRO_FORMATOS[s["format"]]["aplicable"]
+                              and "aplicar_resultados" in manifiesto["permissions"]
+                              or s.get("apply") == "parameters" and "parametros" in manifiesto["permissions"]
+                              for s in salidas.values()),
                           "unavailable_reason": None if sdk_gestor_nativo.disponible() else
                           sdk_gestor_nativo.NO_DISPONIBLE})
     return {"tasks": lista}
@@ -278,18 +280,22 @@ def _resumen_salida(salida):
              "bbox": [list(caja[0]), list(caja[1])] if caja else None, "bytes": salida["bytes"]}
     if malla:
         datos["triangles"] = len(resultado.caras)
+        if salida["format"] == "3mf":
+            import numpy as np
+
+            datos["objects"] = int(np.unique(resultado.grupos).size)
     else:
         datos.update(bodies=len(solidos) or 1, faces=len(tareas.geo.caras(resultado)))
     return datos
 
 
 @herramienta("get_plugin_task_result", "avanzado", "Describe las salidas revisadas de una tarea lista, exporta una "
-             "(.step, .stl, .json o .csv) y/o aplica las elegidas en UN paso de deshacer según sus permisos.", modifica=True)
+             "(.step, .stl, .3mf, .brep, .json, .csv, .gcode, .vtk o .vtu) y/o aplica las elegidas en UN paso de deshacer según sus permisos.", modifica=True)
 def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: str | None = None,
                            name: str | None = None, outputs: list[str] | None = None, output: str | None = None):
     """job: id del trabajo, en estado listo.
     apply: agregar las salidas al documento.
-    export_path: ruta .step/.stl/.json/.csv donde escribir una salida.
+    export_path: ruta .step/.stl/.3mf/.brep/.json/.csv/.gcode/.vtk/.vtu para exportar.
     name: nombre del paso al aplicar; si falta, título de la tarea.
     outputs: puertos a aplicar; si falta, todos los resultados aplicables.
     output: puerto a exportar; obligatorio con export_path si hay varias salidas."""
@@ -328,20 +334,38 @@ def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: s
 
 
 @herramienta("read_plugin_task_output", "avanzado", "Lee datos validados de un trabajo listo: JSON de hasta 1 MiB "
-             "o filas de CSV paginadas. Los datos mayores se pueden exportar.")
-def read_plugin_task_output(sesion, job: str, output: str, offset: int = 0, limit: int = 100):
+             "o páginas de CSV, G-code, VTK y VTU. Los datos mayores se pueden exportar.")
+def read_plugin_task_output(sesion, job: str, output: str, offset: int = 0, limit: int = 100,
+                            field: str | None = None):
     """job: id del trabajo listo.
-    output: nombre del puerto JSON o CSV.
-    offset: índice de la primera fila de CSV (0 = primera fila de datos).
-    limit: cantidad máxima de filas (1 a 1000). En JSON no se usa paginación."""
+    output: nombre del puerto JSON, CSV, G-code, VTK o VTU.
+    offset: índice de la primera fila o renglón (desde 0; en CSV no cuenta el encabezado).
+    limit: cantidad máxima de filas (1 a 1000). En JSON no se usa paginación.
+    field: campo de VTK/VTU; si falta, devuelve los puntos [x,y,z]."""
     t = _tarea(tareas.trabajo, job)
     resultado = _tarea(tareas.resultado_listo, t, output)
     if not isinstance(resultado, datos_nativos.Datos):
-        raise error("INVALID_ARGUMENTS", "La salida no es JSON ni CSV")
-    valor = _tarea(resultado.leer, offset, limit)
+        raise error("INVALID_ARGUMENTS", "La salida no es de datos")
+    es_rejilla = resultado.formato in ("vtk", "vtu")
+    if field is not None:
+        if not es_rejilla:
+            raise error("INVALID_ARGUMENTS", "Field requiere una rejilla")
+        if field not in resultado.rejilla().campos:
+            nombres = list(resultado.rejilla().campos)
+            raise error("INVALID_ARGUMENTS", "Campo desconocido", f"Campos válidos: {', '.join(nombres)}")
+    valor = _tarea(resultado.leer, offset, limit, field)
     datos = {"job": job, "output": output, "format": resultado.formato}
     if resultado.formato == "json":
         datos["value"] = valor
+    elif resultado.formato == "gcode":
+        datos.update(offset=offset, lines=valor, total=resultado.resumen["lines"])
+    elif es_rejilla:
+        rejilla = resultado.rejilla()
+        asociacion = "point" if field is None else rejilla.campos[field].asociacion
+        total = len(rejilla.puntos) if asociacion == "point" else len(rejilla.tipos)
+        datos.update(offset=offset, rows=valor, total=total, association=asociacion)
+        if field is not None:
+            datos["field"] = field
     else:
         datos.update(offset=offset, rows=valor, total=resultado.resumen["rows"], header=resultado.resumen["header"])
     return datos

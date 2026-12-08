@@ -7,6 +7,7 @@
 //! - Lee `config.json` de la carpeta de trabajo (su carpeta actual): con `"centrar": true` escala alrededor del
 //!   centro de la pieza; si no, alrededor del origen.
 //! - Avisa el progreso con líneas `PROGRESO n` (0 a 100).
+mod ciencia;
 mod datos;
 
 use std::path::{Path, PathBuf};
@@ -155,6 +156,8 @@ fn unir_mallas(args: &[String]) -> Result<(), String> {
 fn correr() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
+        Some("campo_altura") => return ciencia::campo_altura(&args),
+        Some("espiral") => return ciencia::espiral(&args),
         Some("estadisticas") => return datos::estadisticas(&args),
         Some("escalar_parametros") => return datos::escalar_parametros(&args),
         _ => {}

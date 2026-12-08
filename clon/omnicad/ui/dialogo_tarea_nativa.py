@@ -6,9 +6,9 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton,
-                               QScrollArea, QSpinBox,
+                               QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP
@@ -93,6 +93,35 @@ class _ArchivoEntrada(QWidget):
         if ruta:
             ajustes.setValue("plugins/ultima_carpeta_datos", str(Path(ruta).absolute().parent))
             self.ruta.setText(ruta)
+
+
+def _resumen_ciencia(resultado):
+    r = resultado.resumen
+    if resultado.formato == "gcode":
+        caja = "sin caja" if r["bbox"] is None else " × ".join(
+            f"{b - a:.4g}" for a, b in zip(*r["bbox"], strict=True)) + " mm"
+        return f"{r['layers']} capas · {r['extrude_mm']:.4g} mm · {caja}"
+    return f"{r['points']} puntos · {r['cells']} celdas · {len(r['point_fields']) + len(r['cell_fields'])} campos"
+
+
+def _tabla_campos(resultado):
+    """Solo metadatos ya calculados por Trabajo; nunca lee el archivo en Qt."""
+    r = resultado.resumen
+    filas = [(etiqueta, campo) for asociacion, etiqueta in (("point", "Puntos"), ("cell", "Celdas"))
+             for campo in r[f"{asociacion}_fields"]]
+    tabla = QTableWidget(len(filas), 5)
+    tabla.setHorizontalHeaderLabels(["Campo", "Asociación", "Componentes", "Mínimo", "Máximo"])
+    tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    tabla.verticalHeader().hide()
+    for i, (etiqueta, campo) in enumerate(filas):
+        valores = (" ".join(campo["name"].split())[:128], etiqueta, str(campo["components"]),
+                   "—" if campo["min"] is None else f"{campo['min']:.6g}",
+                   "—" if campo["max"] is None else f"{campo['max']:.6g}")
+        for j, valor in enumerate(valores):
+            tabla.setItem(i, j, QTableWidgetItem(valor))
+    tabla.resizeColumnsToContents()
+    tabla.setToolTip("Campos científicos: exportá para leer los valores")
+    return tabla
 
 
 class DialogoTareaNativa(QDialog):
@@ -375,6 +404,11 @@ class DialogoTareaNativa(QDialog):
         for fila, (nombre, salida) in enumerate(self.trabajo.resultados.items()):
             rotulo = QLabel(salida["label"])
             rotulo.setTextFormat(Qt.PlainText)
+            if salida["format"] in ("gcode", "vtk", "vtu"):
+                resultado = salida["resultado"]
+                rotulo.setText(f"{salida['label']}\n{_resumen_ciencia(resultado)}")
+                if salida["format"] == "gcode":
+                    rotulo.setToolTip(f"Caja (mm): {resultado.resumen['bbox']}")
             aplicar = QPushButton("Aplicar", toolTip="Sumar este resultado al diseño")
             aplicar.setAutoDefault(False)
             if paquetes.REGISTRO_FORMATOS[salida["format"]]["aplicable"]:
@@ -388,6 +422,8 @@ class DialogoTareaNativa(QDialog):
             if not habilitado:
                 motivo = ("Salida solo para leer o exportar" if permiso is None else
                           f"Falta permiso «{permiso}»" if permiso not in permisos else "Plugin no autorizado")
+                if salida["format"] in ("gcode", "vtk", "vtu"):
+                    motivo = "Se ve en P-283; por ahora, Exportar"
                 aplicar.setToolTip(f"No disponible: {motivo}")
             elif permiso == "parametros":
                 aplicar.setToolTip("Actualizar parámetros existentes (deshacer)")
@@ -425,10 +461,14 @@ class DialogoTareaNativa(QDialog):
             fila = self.mas.grilla.rowCount()
             rotulo = QLabel(self.trabajo.resultados[nombre]["label"], wordWrap=True)
             rotulo.setTextFormat(Qt.PlainText)
-            previa = QPlainTextEdit(readOnly=True, lineWrapMode=QPlainTextEdit.NoWrap)  # una fila por renglón
-            previa.setPlainText(texto)
+            salida = self.trabajo.resultados[nombre]
+            if salida["format"] in ("vtk", "vtu"):
+                previa = _tabla_campos(salida["resultado"])
+            else:
+                previa = QPlainTextEdit(readOnly=True, lineWrapMode=QPlainTextEdit.NoWrap)
+                previa.setPlainText(texto)
+                previa.setToolTip("Vista previa; exportá para leer todos los datos")
             previa.setMaximumHeight(self.fontMetrics().lineSpacing() * 8)
-            previa.setToolTip("Vista previa; exportá para leer todos los datos")
             self.mas.grilla.addWidget(rotulo, fila, 0)
             self.mas.grilla.addWidget(previa, fila, 1)
         self.mas.setVisible(True)
@@ -472,7 +512,13 @@ class DialogoTareaNativa(QDialog):
         if isinstance(resultado, datos.Datos):
             filtro = f"{resultado.formato.upper()} (*.{resultado.formato})"
         else:
-            filtro = "Malla (*.stl)" if isinstance(resultado, tareas.ml.Malla) else "STEP (*.step *.stp)"
+            filtro = ("STL (*.stl);;3MF (*.3mf)" if isinstance(resultado, tareas.ml.Malla) else
+                      "STEP (*.step *.stp);;BREP (*.brep)")
+            if puerto is not None:
+                formato = self.trabajo.resultados[puerto]["format"]
+                if formato in ("3mf", "brep"):
+                    opciones = filtro.split(";;")
+                    filtro = ";;".join(reversed(opciones))
         ruta, _ = QFileDialog.getSaveFileName(self, "Exportar resultado", "", filtro)
         if not ruta:
             return

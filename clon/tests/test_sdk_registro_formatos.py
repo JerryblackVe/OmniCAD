@@ -8,14 +8,18 @@ from omnicad import sdk_tareas_nativas as tareas
 
 
 def test_registro_coherente():
-    assert paquetes.FORMATOS == ("step", "stl", "json", "csv")
+    assert paquetes.FORMATOS_V3 == ("step", "stl", "json", "csv")
+    assert paquetes.FORMATOS == (*paquetes.FORMATOS_V3, "3mf", "brep", "gcode", "vtk", "vtu")
     assert paquetes.FORMATOS_ANTERIORES == ("step", "stl")
-    assert paquetes.EXTENSIONES == {"step": "step", "stl": "stl", "json": "json", "csv": "csv"}
-    assert paquetes._PERMISO_FORMATO == {"step": "solidos", "stl": "mallas", "json": "datos", "csv": "datos"}
+    assert paquetes.EXTENSIONES == {n: n for n in paquetes.FORMATOS}
+    assert paquetes._PERMISO_FORMATO == {"step": "solidos", "stl": "mallas", "json": "datos", "csv": "datos",
+                                        "3mf": "mallas", "brep": "solidos", "gcode": "datos", "vtk": "datos", "vtu": "datos"}
     assert tareas.TOPE_RESULTADO == {"step": 256 * 2**20, "stl": 84 + 50 * tareas.TOPE_TRIANGULOS,
-                                    "json": 64 * 2**20, "csv": 256 * 2**20}
+                                    "json": 64 * 2**20, "csv": 256 * 2**20,
+                                    **dict.fromkeys(("3mf", "brep", "gcode", "vtk", "vtu"), 256 * 2**20)}
     assert {n: f["aplicable"] for n, f in paquetes.REGISTRO_FORMATOS.items()} == {
-        "step": True, "stl": True, "json": False, "csv": False}
+        "step": True, "stl": True, "json": False, "csv": False, "3mf": True, "brep": True,
+        "gcode": False, "vtk": False, "vtu": False}
 
 
 @pytest.mark.parametrize("formato", ["step", "stl"])
