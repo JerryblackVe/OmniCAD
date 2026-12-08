@@ -247,8 +247,13 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     assert tarjeta.licencias.height() < tarjeta.fontMetrics().lineSpacing() * 3     # alto justo, no un cuadro vacío
     QTest.mouseClick(tarjeta.boton_cancelar, Qt.LeftButton)
     assert not sdk_gestor_nativo.concedido("motor")
-    monkeypatch.setattr(DialogoAutorizarNativo, "exec", lambda self: QTest.mouseClick(self.boton_ok, Qt.LeftButton)
-                        or self.result())
+
+    def autorizar(self):
+        self.confirmar_publicador.setChecked(True)      # P-269: el aviso del publicador se confirma antes de autorizar
+        QTest.mouseClick(self.boton_ok, Qt.LeftButton)
+        return self.result()
+
+    monkeypatch.setattr(DialogoAutorizarNativo, "exec", autorizar)
     QTest.mouseClick(dlg.autorizar, Qt.LeftButton)
     assert sdk_gestor_nativo.concedido("motor")
     assert dlg._nativos["motor"].text() == "motor 1.0.0 (autorizado)" and dlg.autorizar.text() == "Quitar autorización"

@@ -26,7 +26,17 @@ def diagnosticar(ns):
     return 0 if aprobado else 1
 
 
+def publicador(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_native_publisher_status", {"plugin": ns.plugin})
+    util.mostrar("get_native_publisher_status", r, ns.json, previos)
+    return 0 if r["ok"] and r["result"]["state"] == "valid" else 1
+
+
 def registrar(sub, comun):
+    firma = sub.add_parser("plugin-publisher", parents=[comun], help="muestra firma y huella del publicador")
+    firma.add_argument("plugin", help="ID del plugin nativo instalado")
+    firma.set_defaults(func=publicador)
     p = sub.add_parser("plugin-diagnose", parents=[comun], help="comprueba un plugin nativo instalado",
                        description="Revisa el inventario y ejecuta autopruebas solo si el plugin está autorizado.")
     p.add_argument("plugin", help="ID del plugin nativo")
