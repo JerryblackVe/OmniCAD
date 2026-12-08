@@ -237,10 +237,30 @@ def _es_elf_x64(cabecera):
             and struct.unpack_from("<H", cabecera, 18)[0] == 0x3E)
 
 
+LIMITES_AUTOPRUEBA = {"seconds": 10, "memory_mb": 256, "disk_mb": 16}
+
+
+def _autopruebas(pruebas, motores, tareas):
+    _exigir(isinstance(pruebas, dict) and len(pruebas) <= 8, "Autopruebas inválidas")
+    for motor, nombre in pruebas.items():
+        _exigir(motor in motores and isinstance(nombre, str) and nombre in tareas,
+                "Motor o autoprueba desconocidos")
+        tarea = tareas[nombre]
+        _exigir(tarea["engine"] == motor and not tarea["inputs"] and not tarea.get("args"),
+                "Autoprueba con entradas o motor incorrecto")
+        salidas = tarea["outputs"]
+        _exigir(set(salidas) == {"report"} and salidas["report"]["format"] == "json"
+                and salidas["report"].get("required", True) and "apply" not in salidas["report"]
+                and "{report}" in tarea["command"], "Salida de autoprueba inválida")
+        limites = tarea.get("limits", {})
+        _exigir(all(k in limites and limites[k] <= v for k, v in LIMITES_AUTOPRUEBA.items()),
+                "Límites de autoprueba inválidos")
+
+
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
-            ("tasks", "resources", "config", "licenses"))
-    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4), "Formato de manifiesto inválido")
+            ("tasks", "resources", "config", "licenses", "self_tests"))
+    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5), "Formato de manifiesto inválido")
     _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
             "ID o versión inválidos")
     if datos["platform"] != plataforma:
@@ -271,6 +291,9 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _exigir(isinstance(tareas, dict) and len(tareas) <= 50, "Tareas inválidas")
     for nombre, tarea in tareas.items():
         _tarea(nombre, tarea, motores, permisos, id_valido, datos["format"])
+    if "self_tests" in datos:
+        _exigir(datos["format"] == 5, "Self_tests requiere formato 5")
+        _autopruebas(datos["self_tests"], motores, tareas)
     recursos = datos.get("resources", [])
     _exigir(isinstance(recursos, list) and all(r in hashes for r in recursos) and len(set(recursos)) == len(recursos),
             "Recursos no incluidos en el paquete")

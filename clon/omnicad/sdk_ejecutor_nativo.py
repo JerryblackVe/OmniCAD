@@ -455,7 +455,7 @@ def valor_argumento(nombre, declarado, valor):
     return repr(float(valor)) if tipo == "float" else str(valor)
 
 
-def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None):
+def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -466,6 +466,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
     if not gestor.concedido(nombre):
         raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
+    if sha_esperado is not None and registro["sha256"] != sha_esperado:
+        raise ValueError("Cambió la versión instalada")
     manifiesto = registro["manifest"]
     tarea = manifiesto.get("tasks", {}).get(tarea_id)
     if tarea is None:
@@ -507,6 +509,9 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
         if cancelacion is not None and cancelacion.is_set():
             raise InterruptedError("Tarea cancelada")
+        if sha_esperado is not None and ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_esperado
+                                         or not gestor.concedido(nombre)):
+            raise PermissionError("Cambió la versión o autorización")
         ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
