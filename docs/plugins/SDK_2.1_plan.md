@@ -835,3 +835,103 @@ motores con runtime común, script/módulo con Unicode en contenido, runtime
 incompleto, biblioteca dinámica no disponible, falta de permisos. No se
 garantiza compatibilidad de cualquier distribución Python: el autor prepara
 y verifica el runtime para la plataforma. La inspección no sustituye autoprueba.
+
+## 13. Encargo completo · P-278 · Dependencias científicas y bibliotecas nativas incorporadas
+
+**Rama:** `trabajo/chatgpt-P-278` desde `805172ccd4ffc008fe5dae3780f5f473f7f92297` (P-277).
+Formato 9; 6, 7 y 8 corresponden a P-269, P-284 y P-277. No iniciar otros ítems.
+
+**Objetivo.** Distribuir paquetes científicos offline de Python o motores nativos
+con bibliotecas propias, sin agregar dependencias al proceso de OmniCAD, ni
+buscar instalaciones de la persona. Reusar P-277, P-276 y P-271.
+
+**Archivos:** sdk_dependencias_nativas, sdk_zip_nativo (lectura acotada), lector
+de paquetes, almacén/gestor, ejecutor y lanzador Linux, bootstrap Python,
+diagnóstico, API/CLI/UI, guía, ejemplo y tests.
+
+**Contrato:**
+- `format: 9` conserva campos de 8 (Python opcional, mismo contrato si se
+  declara) y agrega `dependencies`: mapa no vacío de motores declarados
+  (hasta 8) a objetos de claves exactas:
+  `{"libraries":["engines/libs"],"python_paths":["engines/site"],
+  "components":["NumPy"]}`. Listas de rutas de hasta 16 cada una, únicas
+  incluso sin distinguir mayúsculas; al menos una ruta. Las rutas se validan
+  con _ruta_valida, son relativas a engines/ o libraries/, son directorios
+  no vacíos inferidos del inventario y no admiten separadores de listas
+  de entorno (:, ;) ni expansión ($). libraries contiene directamente al
+  menos una DLL o .so (también .so.N) de la plataforma; verificar PE/ELF x64.
+  python_paths solo en motor Python, no acepta archivos ni procesa .pth/site.
+  components (1–50) referencia licencias por component exacto, sin duplicados.
+  Autoprueba P-276 obligatoria por motor con dependencias; permiso motores.
+- Formatos viejos: sin dependencies, mismos topes y argv. Formato 9: 8 GiB
+  ZIP, 16 GiB descomprimidos, 32768 miembros, manifiesto 8 MiB, directorio
+  central 32 MiB, registro local 32 MiB. Mantener expansión 100, SHA-256 y
+  lectura por bloques. ZIP64 de un disco con EOCD/locator/registro fijo
+  comprobados antes de ZipFile; sin comentario global ni extensiones de
+  directorio, sin ZIP64 de directorio en formatos anteriores. Límites
+  explícitos de tests nunca se amplían. Copia y extracción verificadas,
+  espacio libre suficiente antes de copiar y extraer; no borrar versión
+  anterior si falla la preparación. No levantar el límite de cada tarea.
+- Linux: construir LD_LIBRARY_PATH solo en el entorno final del motor,
+  después de chroot, seccomp y pérdida de privilegios. Solo /paquete/rutas
+  declaradas; nunca LD_* en unshare/systemd-run/lanzador de confianza,
+  sin montajes nuevos ni controles relajados.
+- Windows: PATH del proceso hijo = directorio del ejecutable seguido de las
+  rutas declaradas; sin PATH heredado. Para CPython >=3.8, bootstrap usa
+  os.add_dll_directory y conserva los handles durante el script; las DLL
+  necesarias antes de arrancar Python deben estar junto al ejecutable.
+  Continúa Job Object y aviso P-290. No cambiar PATH, DLL search path o
+  sys.path de OmniCAD. No prometer exclusividad de búsqueda de DLL del SO
+  ni orden entre directorios de AddDllDirectory; evitar nombres duplicados.
+- Python: después de comprobar P-277, añadir python_paths absolutos del
+  paquete a sys.path; sin site, pip, .pth ni PYTHONPATH, y sin interpolar
+  código del manifiesto. Las rutas Linux se traducen dentro del paquete.
+  Los motores antiguos no reciben flags, variables ni argumentos nuevos.
+- Metadatos de dependencias son declaración, no prueba de importación.
+  Diagnóstico estático no importa ni ejecuta; autoprueba autorizada comprueba
+  bibliotecas y cálculo del autor. Dependencia ausente o ABI incorrecta
+  falla con el mensaje/salida acotada existente.
+
+**API/CLI:** `get_plugin_dependencies(plugin)` devuelve dependencies, platform,
+granted y executed=false. `check_plugin_package`, `list_plugins`,
+`list_plugin_tasks`, `diagnose_native_plugin` incluyen dependencias cuando
+existan. `omnicad plugin-dependencies PLUGIN [--json]`; ejecución sin flags
+nuevos con plugin-task. No se permite alterar rutas desde MCP o CLI.
+
+**UI:** tarjeta Autorizar y Correr tarea muestran componentes declarados y
+rutas mediante tooltip; licencias en Más opciones, sin selector de rutas
+ni nuevas entradas. Conservar mensaje de aislamiento Windows.
+
+**Ejemplo:** paquete científico offline que usa CPython preparado por el
+autor y un directorio de dependencias con NumPy (incluidas sus bibliotecas
+y licencias); autoprueba suma de cuadrados [1,2,3] = 14, tarea JSON. No
+descargar, incluir binarios en Git ni instalar paquetes en OmniCAD.
+
+**Tests y criterios medibles (7):**
+1. Formatos 1–5 y 8 conservan límites/argv; formato 9 admite nativo y Python;
+   rechazar dependencies en anteriores y claves desconocidas.
+2. Paquete grande con directorio ZIP64 válido se inspecciona por bloques;
+   rechazar ZIP64 truncado/multidisco, límites de bytes/miembros/directorio,
+   expansión excesiva, rutas/enlaces e inventario corrupto. Probar límites
+   con tamaños reducidos y ZIP64 forzado, no crear 16 GiB en tests.
+3. Dos motores obtienen rutas distintas, sin heredar PATH/LD_LIBRARY_PATH;
+   el lanzador de confianza Linux jamás recibe LD_LIBRARY_PATH del paquete.
+   Rutas externas, separadores, duplicados, directorio inexistente y
+   binario de arquitectura incorrecta se rechazan.
+4. Python importa módulo de python_paths solo en hijo, no ejecuta .pth;
+   autoprueba de biblioteca y cálculo 14; ejemplo real NumPy en ambas
+   plataformas. Windows registra DLL dirs, Linux conserva P-271.
+5. Inspección, instalación y diagnóstico estático no ejecutan; sin concesión
+   o con archivo alterado no arranca. Falta de espacio no sustituye
+   instalación anterior; siguen límites de tarea/cancelación.
+6. MCP/CLI/UI muestran dependencias, componentes y licencias, y permiten
+   obtener JSON por puertos existentes; no cambian documento ni entorno
+   de OmniCAD.
+7. Suite SDK afectada, Ruff, catálogos, Windows/WSL y UX a 150 %;
+   reportar resultados reales, pruebas omitidas y limitaciones.
+
+**Casos límite:** runtime con espacios, biblioteca .so versionada, DLL junto
+al ejecutable, ruta $ORIGIN, directorios vacíos, motor sin dependencias,
+ZIP64 de un disco, falta de espacio, componentes duplicados, carga tardía
+de biblioteca. No afirmar que se resuelve toda dependencia transitiva:
+el autor prepara un conjunto compatible con el ABI y valida su autoprueba.
