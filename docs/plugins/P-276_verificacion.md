@@ -81,3 +81,6 @@ No se pudo invocar impeccable/design:ux-copy ni abrir la ventana.
 - Verificar cancelación durante un proceso real, fallos de límites, arranque sin controles,
   actualización concurrente, UI sin congelarse y comportamiento CLI/MCP real.
 - No cerrar el ítem hasta los siete criterios del plan. No iniciar P-271.
+
+Código de entrega: `2d552bd491294c3937d2bb85769c032652796fce`. Se añadió además prueba de límites de un proceso Python real
+(sin compilar Rust), con gestor sustituido; no se ejecutó aquí.
