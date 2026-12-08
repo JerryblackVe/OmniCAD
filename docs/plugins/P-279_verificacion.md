@@ -104,7 +104,7 @@ No se pudo invocar impeccable/design:ux-copy ni abrir Qt.
 
 ## Verificación (DeepSeek)
 
-Código verificado: `SHA_VERIFICACION` (rama `item/P-279`, con `main` de P-269 ya mezclado).
+Código verificado: `45eca10449c8e41e709f6a504abf640de67aca6c` (rama `item/P-279`, con `main` de P-269 ya mezclado).
 Entorno: Windows 11, Python del venv compartido, Rust `cargo` offline. Sin push ni instalaciones.
 
 - **Ruff:** primero falló con 1 error `B905` (zip sin `strict=`) en `sdk_historial_nativo.py:74`;
