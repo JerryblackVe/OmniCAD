@@ -186,7 +186,8 @@ class Trabajo:
                     estado, mensaje = "no_recuperable", historial.NO_RECUPERABLE
                 finally:
                     self.archivo.cerrar()
-            if con_salida and (self.archivo is None or estado in ("listo", "cancelado")):
+            if (con_salida or isinstance(self.ejecucion, cache.EjecucionReutilizada)) and (
+                    self.archivo is None or estado in ("listo", "cancelado")):
                 self.ejecucion.descartar()
             if estado == "listo":
                 self.resultados = resultados

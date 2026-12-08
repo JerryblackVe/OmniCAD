@@ -342,14 +342,12 @@ class DialogoTareaNativa(QDialog):
             grilla.addWidget(rotulo, fila, 0)
             grilla.addWidget(control, fila, 1)
         extras = [etiqueta for etiqueta, _ in filas[VISIBLES:]]
-        self.usar_cache = QCheckBox("Reusar resultado idéntico")
+        self.usar_cache = QCheckBox("Reusar resultado idéntico", self)
         self.usar_cache.setObjectName("usar_cache")
         self.usar_cache.setToolTip("Solo para tareas deterministas sin efectos externos")
-        if puertos.puertos(tarea)[1]:
-            self.mas.grilla.addWidget(self.usar_cache, len(extras), 1)
-            extras.append("Caché")
-        else:
-            self.usar_cache.hide()
+        self.mas.grilla.addWidget(self.usar_cache, len(extras), 1)
+        self.usar_cache.setEnabled(bool(puertos.puertos(tarea)[1]))
+        extras.append("Caché")
         tiene_historial = self.historial.count() > 1
         self.panel_historial.setVisible(tiene_historial)
         if tiene_historial:
@@ -492,7 +490,7 @@ class DialogoTareaNativa(QDialog):
             return
         if "inputs" in t.tarea:
             self._mostrar_salidas()
-            if t.datos().get("cache_hit"):
+            if getattr(t, "mensaje", "") == "Resultado reutilizado de caché":
                 _decir(self.estado, t.mensaje)
             return
         self.exportar.setEnabled(True)
@@ -501,7 +499,7 @@ class DialogoTareaNativa(QDialog):
         self.boton_ok.setEnabled(aplicable)
         self.boton_ok.setToolTip("Sumar el resultado como un paso nuevo (Enter)" if aplicable else
                                  "No disponible: el plugin no pide permiso para cambiar el diseño")
-        _decir(self.estado, t.mensaje if t.datos().get("cache_hit") else "Listo. Aplicalo o exportalo.")
+        _decir(self.estado, t.mensaje if getattr(t, "mensaje", "") == "Resultado reutilizado de caché" else "Listo. Aplicalo o exportalo.")
 
     def _mostrar_salidas(self):
         while self.filas_salidas.count():

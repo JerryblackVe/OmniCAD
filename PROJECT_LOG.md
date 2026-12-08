@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-08 · P-270 (Parcial).** Caché opt-in por hash de entradas, argumentos, paquete y configuración; copias revisadas, MCP/CLI/UI. 15 tests unitarios OK; faltan integración, Ruff, catálogos y UX.
 - **2026-12-08 · P-276 verificado.** Diagnóstico: permiso ligado al SHA mostrado, inventario y topes corregidos. Ruff limpio; SDK 583 Windows/585 WSL, Cargo 5 por plataforma. Devolver a E7/E11 para la prueba con novato.
 - **2026-12-08 · P-275 reparado.** VTK legacy deduce `long` binario de 4/8 bytes; prueba con VTK real y Ctrl+Z de 3MF con Qt. Ruff limpio, SDK 526 Windows/527 WSL, Cargo 5 por plataforma. Integrar. Fuera de criterio: P-286 a P-289.
 - **2026-12-08 · P-275 verificado.** Ruff limpio; SDK Windows y WSL con motor Rust. Se ajustó la prueba de la caja 3MF, se rechazaron objetos vacíos y se regeneró el catálogo. DEVOLVER: VTK legacy rechaza `long` binario de 32 bits. Evidencia en `docs/plugins/P-275_verificacion.md`.

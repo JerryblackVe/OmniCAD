@@ -405,6 +405,24 @@ tarjeta Correr tarea, elegí el trabajo guardado, Ver o Volver a correr. Los tra
 de un plugin desinstalado se consultan y exportan por MCP/CLI.
 
 
+### Caché de resultados idénticos (P-270)
+
+Para tareas deterministas y sin efectos externos, activá «Reusar resultado idéntico»
+en Más opciones, o enviá `use_cache: true` a `start_plugin_task`:
+
+```bash
+omnicad plugin-task motor analizar --input tabla=@medicion.csv --use-cache
+```
+
+La opción está desactivada por defecto. Solo se reutilizan resultados listos de
+ejecuciones con esa opción activada, de la misma tarea, paquete, argumentos efectivos,
+configuración, plataforma y bytes de entrada. Un cambio de cualquiera de esos datos
+produce otra clave. Se valida y copia la salida al nuevo trabajo; el origen queda
+intacto. Si no hay coincidencia válida, corre el motor normalmente. No se comparte
+entre usuarios ni se borra el historial. «Volver a correr» siempre ejecuta el motor.
+No usar esta opción si el motor depende del azar, de archivos externos o tiene
+efectos secundarios. No aplica resultados automáticamente.
+
 ### Entradas y salidas (formato 2)
 
 Cada tarea declara hasta ocho puertos de entrada y ocho de salida, con nombre único (1–32 caracteres, letras
