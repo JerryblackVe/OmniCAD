@@ -50,6 +50,20 @@ def _leer_step(ruta):
     return resultado, geo.caja_envolvente(resultado)
 
 
+def _leer_3mf(ruta):
+    resultado = ml.leer_3mf(ruta, tope_triangulos=TOPE_TRIANGULOS)
+    if len(resultado.caras) > TOPE_TRIANGULOS:
+        raise ValueError("3MF: demasiados triángulos")
+    return resultado, resultado.caja()
+
+
+def _leer_brep(ruta):
+    resultado = intercambio.leer_brep(ruta)
+    if not geo.caras(resultado) or not geo.es_valida(resultado):
+        raise ValueError("BREP: geometría inválida")
+    return resultado, geo.caja_envolvente(resultado)
+
+
 def leer_resultado(ruta, formato):
     """Lee y valida lo que dejó el motor: una forma OCC (STEP) o una `Malla` (STL). ValueError si no sirve."""
     ruta = Path(ruta)
@@ -267,19 +281,27 @@ def resultado_listo(t, puerto=None):
 
 
 def exportar_resultado(job, ruta, puerto=None):
-    """Escribe un resultado revisado: STEP (.step/.stp) o STL (.stl)."""
+    """Escribe un resultado revisado, geométrico o de datos."""
     resultado, ruta = resultado_listo(trabajo(job), puerto), Path(ruta)
     if isinstance(resultado, datos.Datos):
         return resultado.exportar(ruta)
     sufijo = ruta.suffix.lower()
     if isinstance(resultado, ml.Malla):
-        if sufijo != ".stl":
-            raise ValueError("El resultado es una malla: exportalo como .stl")
-        ml.escribir_stl(resultado, ruta)
+        if sufijo == ".3mf":
+            # El escritor recibe un objeto por malla; conservar los grupos de la salida.
+            partes = [ml.Malla.desde_triangulos(resultado.vertices[resultado.caras[resultado.grupos == g]])
+                      for g in dict.fromkeys(resultado.grupos)]
+            ml.escribir_3mf(partes, ruta)
+        elif sufijo == ".stl":
+            ml.escribir_stl(resultado, ruta)
+        else:
+            raise ValueError("Exportá la malla como .stl o .3mf")
     elif sufijo in (".step", ".stp"):
         intercambio.escribir_step(resultado, ruta)
+    elif sufijo == ".brep":
+        intercambio.escribir_brep(resultado, ruta)
     else:
-        raise ValueError("El resultado es un sólido o una superficie: exportalo como .step")
+        raise ValueError("Exportá la forma como .step o .brep")
     return ruta
 
 

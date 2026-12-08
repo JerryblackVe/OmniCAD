@@ -859,17 +859,28 @@ def _transformada_3mf(texto):
     return np.array(texto.split(), float).reshape(4, 3)
 
 
-def leer_3mf(ruta, *, unidades=None):
+def _xml_3mf(contenido):
+    """3MF usa UTF-8. Rechaza entidades y DTD antes de invocar ElementTree."""
+    try:
+        texto = contenido.decode("utf-8-sig")
+    except UnicodeError:
+        raise geo.ErrorGeometria("3MF: XML no es UTF-8") from None
+    if "\x00" in texto or re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", texto, re.I):
+        raise geo.ErrorGeometria("3MF: XML con DTD o entidad prohibida")
+    return ET.fromstring(texto)
+
+
+def leer_3mf(ruta, *, unidades=None, tope_triangulos=None):
     """Insertar malla desde 3MF [MESH-INSERT-MESH]. Usa la unidad declarada en el archivo salvo que se
     indique `unidades`. Aplica las transformadas del armado y de los componentes; un grupo por objeto."""
     try:
         with zipfile.ZipFile(ruta) as z:
             nombre = "3D/3dmodel.model"
             if "_rels/.rels" in z.namelist():
-                for r in ET.fromstring(_leer_miembro_3mf(z, "_rels/.rels")).iter():
+                for r in _xml_3mf(_leer_miembro_3mf(z, "_rels/.rels")).iter():
                     if r.get("Type", "").endswith("/3dmodel") and r.get("Target"):
                         nombre = r.get("Target").lstrip("/")
-            raiz = ET.fromstring(_leer_miembro_3mf(z, nombre))
+            raiz = _xml_3mf(_leer_miembro_3mf(z, nombre))
     except (zipfile.BadZipFile, KeyError, ET.ParseError) as e:
         raise geo.ErrorGeometria(f"El archivo no es un 3MF válido: {e}") from e
     ns = raiz.tag[1:].split("}")[0] if raiz.tag.startswith("{") else ""
@@ -886,20 +897,38 @@ def leer_3mf(ruta, *, unidades=None):
         f = _UNIDADES_3MF[unidad]
     objetos = {o.get("id"): o for o in raiz.iter(q("object"))}
     tris, grupos = [], []
+    cantidad = 0
 
     def agregar(oid, T, profundidad):
+        nonlocal cantidad
+        if not np.isfinite(T).all():
+            raise geo.ErrorGeometria("3MF: transformada no finita")
         obj = objetos.get(oid)
         if obj is None or profundidad > 16:
             raise geo.ErrorGeometria(f"3MF: objeto inexistente o anidado: {oid}")
         malla = obj.find(q("mesh"))
         if malla is not None:
+            vertices, triangulos = malla.find(q("vertices")), malla.find(q("triangles"))
+            if vertices is None or triangulos is None:
+                raise geo.ErrorGeometria("3MF: malla incompleta")
+            cantidad += len(triangulos)
+            if tope_triangulos is not None and cantidad > tope_triangulos:
+                raise geo.ErrorGeometria("3MF: demasiados triángulos")
             V = np.array([(float(e.get("x")), float(e.get("y")), float(e.get("z")))
-                          for e in malla.find(q("vertices"))], float).reshape(-1, 3)
+                          for e in vertices], float).reshape(-1, 3)
             C = np.array([(int(e.get("v1")), int(e.get("v2")), int(e.get("v3")))
-                          for e in malla.find(q("triangles"))], np.int64).reshape(-1, 3)
-            if np.linalg.det(T[:3]) < 0:
-                C = C[:, [0, 2, 1]]
-            tris.append((V @ T[:3] + T[3])[C])
+                          for e in triangulos], np.int64).reshape(-1, 3)
+            if not np.isfinite(V).all():
+                raise geo.ErrorGeometria("3MF: coordenada no finita")
+            if len(C) and (C.min() < 0 or C.max() >= len(V)):
+                raise geo.ErrorGeometria("3MF: índice fuera de rango")
+            with np.errstate(over="ignore", invalid="ignore"):
+                if np.linalg.det(T[:3]) < 0:
+                    C = C[:, [0, 2, 1]]
+                transformados = (V @ T[:3] + T[3])[C] * f
+            if not np.isfinite(transformados).all():
+                raise geo.ErrorGeometria("3MF: coordenada no finita")
+            tris.append(transformados)
             grupos.append(np.full(len(C), len(grupos)))
         comps = obj.find(q("components"))
         for comp in comps if comps is not None else []:
@@ -910,11 +939,11 @@ def leer_3mf(ruta, *, unidades=None):
     try:
         for item in armado if armado is not None else []:
             agregar(item.get("objectid"), _transformada_3mf(item.get("transform")), 0)
-    except (TypeError, ValueError, IndexError) as e:
-        raise geo.ErrorGeometria(f"El 3MF tiene datos de malla inválidos: {e}") from e
+    except (TypeError, ValueError, IndexError, OverflowError) as e:
+        raise geo.ErrorGeometria("El 3MF tiene datos de malla inválidos") from e
     if not tris:
         raise geo.ErrorGeometria("El 3MF no tiene mallas.")
-    return Malla.desde_triangulos(np.concatenate(tris) * f, np.concatenate(grupos))
+    return Malla.desde_triangulos(np.concatenate(tris), np.concatenate(grupos))
 
 
 _TIPOS_PLY = {"char": "i1", "int8": "i1", "uchar": "u1", "uint8": "u1", "short": "i2", "int16": "i2",
