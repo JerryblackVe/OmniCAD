@@ -101,3 +101,40 @@ No se pudo invocar impeccable/design:ux-copy ni abrir Qt.
   de dos instancias y recuperación sin reanudar automáticamente. Medir memoria, disco y latencia.
 - Verificar tarjeta de historial, estado al abrir, error de archivo dañado, selección nueva, versión
   distinta, volver a correr, y lista UX. Mantener fila abierta hasta pasar los siete criterios.
+
+## Verificación (DeepSeek)
+
+Código verificado: `SHA_VERIFICACION` (rama `item/P-279`, con `main` de P-269 ya mezclado).
+Entorno: Windows 11, Python del venv compartido, Rust `cargo` offline. Sin push ni instalaciones.
+
+- **Ruff:** primero falló con 1 error `B905` (zip sin `strict=`) en `sdk_historial_nativo.py:74`;
+  se corrigió a `zip(..., strict=True)`. Salida final: `All checks passed!`.
+- **Suite SDK** (`pytest tests/ -q -k sdk`): `1 failed, 667 passed, 5 skipped, 14854 deselected in 83.06s`.
+  El único rojo es `test_la_tarjeta_corre_aplica_sin_trabar_la_ventana`, que mide fluidez
+  (`max(processEvents) < 250 ms`): pasa aislado (`1 passed in 2.36s`) y por archivo
+  (`22 passed, 2 skipped in 9.73s`) y falla solo en la corrida completa bajo carga (el `turno`
+  esperó 32–141 s por otros comandos pesados). Es inestable por carga, no por el cambio: ese test
+  es anterior a P-279 y su lanzamiento corre en hilo aparte (`dialogo_tarea_nativa.py:434`).
+- **Docs/agentes:** `test_doc_agentes.py` estaba en rojo (5 fallos) porque faltaban
+  `retry_plugin_task` en `herramientas.md` y `plugin-jobs`/`plugin-retry` en `cli.md`.
+  Se regeneró `herramientas.md` (`omnicad tools --markdown`) y se agregaron las dos secciones a
+  `cli.md`. Ahora `40 passed`.
+- **Ejemplo Rust real:** `cargo build --release --offline` en `ejemplos/plugins/motor_nativo`
+  (`Finished in 3.70s`); `test_sdk_tareas_nativas.py` + `test_sdk_ejemplos.py`: `28 passed`.
+  Criterio 1 de punta a punta con el motor real (`estadisticas` CSV → JSON/CSV): tras correr `listo`,
+  se vació la memoria (reinicio) y `trabajo(job)` devolvió `recovered=True`, mismo ID, estado `listo`,
+  las dos salidas (`resumen`, `normalizada`); con el plugin **desinstalado** se exportaron ambas
+  (JSON 105 B, CSV 1868 B) y `can_retry` pasó a `False`.
+- **Criterios cubiertos por pruebas:** 1 (reabrir/repetir/exportar sin plugin, con motor real y con
+  doble sustituido); 2 (caída durante el motor y antes de publicar, sin salidas parciales);
+  3 (cerrojo de dos procesos, no reclamar al dueño vivo); 4 (CSV, nuevo ID, anterior intacto, rechazo
+  por config/versión revocada); 5 (disco lleno, enlace, ruta inválida, archivo alterado, salida
+  opcional ausente); 6 (MCP/CLI/UI coherentes, versión comprobada al aplicar, avisos de 1 renglón).
+- **Arreglado en esta revisión:** el error de Ruff, la mezcla de `main` (P-269, conservando las dos
+  partes; sección 10 = P-269, 11 = P-279, sin renumerar), y los catálogos de agentes.
+- **Fuera de alcance → fila nueva P-385:** faltan pruebas de caída en «preparando», repetición con
+  STEP/STL y parámetros, no cancelar un trabajo ajeno y registro JSON truncado.
+- **Pendiente de aceptación (mantiene la fila abierta):** WSL, prueba a 150 %, lista UX y novato E7/E11.
+
+**Veredicto: INTEGRAR.** El código cumple los criterios 1–6 con pruebas reales en Windows; el 7 queda
+a medias solo por las pruebas de entorno (WSL/150 %/UX) que no cambian el código.

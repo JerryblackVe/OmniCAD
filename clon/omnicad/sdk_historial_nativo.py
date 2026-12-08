@@ -71,7 +71,7 @@ def _contrato(registro):
         raise ValueError(NO_RECUPERABLE)
     paquetes._tarea(registro["task"], tarea, {tarea["engine"]: ""}, paquetes._PERMISOS, nombre,
                     5 if "inputs" in tarea else 1)
-    for clave, declarados in zip(("inputs", "outputs"), puertos.puertos(tarea)):
+    for clave, declarados in zip(("inputs", "outputs"), puertos.puertos(tarea), strict=True):
         inventario = registro[clave]
         if not isinstance(inventario, dict) or not inventario.keys() <= declarados.keys():
             raise ValueError(NO_RECUPERABLE)

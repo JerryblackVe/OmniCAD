@@ -439,6 +439,26 @@ $ omnicad plugin-task motor_nativo campo_altura --doc pieza.omnicad --input piez
 - Salida: 0 ok, 1 la tarea falló o pasó un tope, 2 error de uso, 130 cancelada.
 - `start_plugin_task` no anda en `call` ni en `batch` (el trabajo vive en el proceso): para eso está este subcomando.
 
+### plugin-jobs
+
+```
+$ omnicad plugin-jobs --json
+```
+
+Lista los trabajos del plugin: los activos de esta sesión y los guardados en disco, con su estado, el resultado
+recuperable y si se pueden repetir. No necesita documento. `--json` devuelve la lista de `get_plugin_task`.
+Salida: 0 si respondió, 1 si falla, 2 por error de uso.
+
+### plugin-retry
+
+```
+$ omnicad plugin-retry <job> --json
+```
+
+Vuelve a correr un trabajo guardado con sus entradas originales, siempre que conserven la versión y la configuración
+autorizadas; crea otro ID y no cambia el documento. Espera el resultado como `plugin-task`. Ctrl+C cancela el motor.
+Salida: 0 si termina listo, 1 si falla o no se puede repetir, 2 por error de uso, 130 cancelada.
+
 ### setup
 
 Registra el MCP y copia la skill `omnicad` en Claude Code, OpenCode y Cline CLI, e instala en Fusion 360 el complemento OmniCADPuente (opcional: los `.f3d`/`.f3z` se abren sin Fusion; el complemento es el respaldo y trae los parámetros). Detalle y rutas: [conectar.md](conectar.md).
