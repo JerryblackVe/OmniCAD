@@ -84,3 +84,15 @@ Para generar sin autoprueba, empaquetar(formato=4).
 | `src/lib.rs` | La biblioteca: solo funciones con tipos de C (`escalar`, `version_calculo`) |
 | `empaquetar.py` | Arma el `.omplugin` de la plataforma donde se compiló, con su `manifest.json` (hashes, tarea, límites, licencia) |
 | `LICENSE` | MIT; va en el paquete como aviso de licencia |
+
+## Visualizar los resultados científicos (P-283)
+
+Después de ejecutar `campo_altura` o `estadisticas` y exportar sus resultados VTK/VTU o CSV,
+abrí Más opciones y pulsá Ver gráfico, o usá los archivos exportados:
+
+```sh
+omnicad plugin-plot altura.vtk --field altura --svg altura.svg
+omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --svg normalizada.svg
+```
+
+El SVG es una vista acotada, no una malla ni el conjunto de datos completo. No sobrescribe otro archivo.

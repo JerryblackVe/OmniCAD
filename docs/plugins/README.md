@@ -507,7 +507,7 @@ conservan su contrato; un puerto de los cinco formatos nuevos en formato 3 se re
 Todos tienen tope de 256 MiB. Los archivos elegidos requieren `source: "file"`.
 3MF y BREP no llevan source y se aplican con `aplicar_resultados`; conservan
 el paso deshacible de los formatos anteriores. G-code, VTK y VTU solo se
-describen y exportan (visualización en el visor: P-283); nunca se envían a una máquina.
+describen y exportan; los campos escalares VTK/VTU también tienen vista de color (P-283). Nunca se envían a una máquina.
 
 G-code: UTF-8 con BOM opcional, hasta 20 millones de renglones de 64 KiB.
 Resume movimientos, arcos (extremos), extrusión positiva, capas, caja de
@@ -591,6 +591,27 @@ y las pruebas elegidas aprobadas, no declaradas o solo estáticas; 1 si falla
 o no se puede ejecutar una prueba solicitada, 130 si se cancela. La misma
 protección de tiempo, memoria y disco de las tareas controla las pruebas;
 no es aislamiento de red o archivos ajenos.
+
+### Visualización científica (P-283)
+
+En Más opciones de los resultados CSV, VTK y VTU, elegí las columnas o el campo escalar y pulsá Ver gráfico.
+La vista VTK/VTU muestra puntos o centros aritméticos de celdas con color según el campo; no representa una superficie
+interpolada ni permite aplicar el gráfico al diseño. La proyección puede ser isométrica, XY, XZ o YZ. El color usa el
+rango completo del campo, incluso si se muestra una muestra de los datos. El CSV muestra dispersión, por fila o por
+columna X y por columna Y; omite pares vacíos, no numéricos o no finitos y declara cuántos omitió.
+El límite predeterminado es 2000 muestras y el máximo 5000. El gráfico no reemplaza la exportación de datos completos.
+
+MCP: `visualize_plugin_data(job, output, field, projection, x_column, y_column, limit, svg_path)`, o con
+`path` en lugar de `job` y `output`. Devuelve un modelo JSON; `svg_path` es opcional y no sobrescribe.
+Los índices de columna empiezan en cero; sin X se usa el número de fila (desde uno), sin Y se usa la primera columna.
+En la CLI, para archivos exportados:
+
+```sh
+omnicad plugin-plot altura.vtk --field altura --projection iso --svg altura.svg
+omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --svg grafico.svg
+```
+
+No hay dependencias nuevas. La vista no modifica el documento ni concede permisos.
 
 ## Errores frecuentes
 
