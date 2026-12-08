@@ -95,6 +95,14 @@ def _disco_libre_de_sobra(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _plugins_nativos_de_windows(monkeypatch):
+    """P-272: los paquetes de prueba (`tests/_omplugin.py`) son win-amd64; en el Linux de la VPS también se validan
+    así. Las pruebas de Linux vuelven a parchear «linux-x64»."""
+    from omnicad import sdk_paquetes_nativos
+    monkeypatch.setattr(sdk_paquetes_nativos, "plataforma_actual", lambda: "win-amd64")
+
+
+@pytest.fixture(autouse=True)
 def _validacion_comparada():
     """REN-15: con OMNICAD_VALIDACION=comparar (la suite de la noche), un «válido» por partes que la revisión entera
     desmiente hace fallar el test que lo produjo."""

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-08 · P-272 plugins nativos en Linux.** Ejecutor en cgroup v2 (systemd-run --user --scope: memoria sin swap, procesos, CPU, cgroup.kill, centinela), motor ELF linux-x64, ejemplo Rust y guía. 758 tests OK, ruff limpio. Linux en gris hasta correr test_sdk_ejecutor_nativo en Linux real.
 - **2026-12-07 · P-268 etapa 3c.** Paquete 17 MiB por bloques (pico 4,1 MiB), enlaces rechazados, previa «no disponible», tarjeta Autorizar legible, guía SDK 2.0. ruff OK; 801 passed PC; VPS Linux 82 passed. Falta: OmniCAD instalado, máquina limpia y novato UX-19.
 - **2026-12-07 · P-268 etapa 3b.** Un registro de trabajos (sdk_tareas_nativas) para tarjeta Correr tarea, Asistente, MCP (5 *_plugin_task) y CLI `plugin-task` (Ctrl+C cancela); la tarjeta no traba la ventana (<250 ms medido). 1174 OK, ruff limpio.
 - **2026-12-07 · P-268 etapa 3a.** sdk_tareas_nativas: entrada = copia STEP/STL de los cuerpos elegidos; resultado revisado (tope, caras, válido, cerca del origen) y aplicado como 1 paso deshacible que abre sin plugin; salida pide solo su formato, aplicar pide aplicar_resultados. 798 OK, ruff limpio.
