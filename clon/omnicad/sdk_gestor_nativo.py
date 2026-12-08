@@ -183,17 +183,31 @@ def _preparar(copia, datos, sha, actualizar):
     _quitar_concesion(nombre)
 
 
+def _con_autopruebas(resultado):
+    """La inspección estática ya pasó al instalar; ningún código se ejecutó."""
+    registro = _registro(resultado["id"])
+    if registro is not None and registro["sha256"] == resultado["sha256"]:
+        manifiesto = registro["manifest"]
+        if "self_tests" in manifiesto:
+            pruebas = manifiesto["self_tests"]
+            return {**resultado, "self_tests": pruebas,
+                    "diagnostic_state": "pending_authorization" if pruebas else "not_declared"}
+    return resultado
+
+
 def instalar(ruta):
     """Instala sin autorizar: queda inactivo hasta que la persona lo autorice en Archivo › Plugins."""
-    return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
-                           preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, False))
+    resultado = almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
+                                preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, False))
+    return _con_autopruebas(resultado)
 
 
 def actualizar(nombre, ruta):
     """Reemplaza la versión; si algo falla, queda la anterior entera. La concesión vieja deja de valer."""
     _exigir_registro(nombre)
-    return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
-                           actualizar=nombre, preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, True))
+    resultado = almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
+                                actualizar=nombre, preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, True))
+    return _con_autopruebas(resultado)
 
 
 def desinstalar(nombre):
@@ -276,6 +290,7 @@ def resumen(registro):
             "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
             "available": disponible(), "unavailable_reason": None if disponible() else NO_DISPONIBLE,
             "tasks": tareas,
+            **({"self_tests": manifiesto["self_tests"]} if "self_tests" in manifiesto else {}),
             "licenses": [{"component": li["component"], "spdx": li["spdx"]} for li in manifiesto.get("licenses", [])]}
 
 

@@ -1,0 +1,73 @@
+"""P-276: autorización y diagnóstico en la misma ventana, con el motor sustituido."""
+import threading
+import time
+
+from omnicad.ui import dialogo_plugins as ui
+
+
+def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
+    estado = {"autorizado": False}
+    manifiesto = {"id": "motor", "version": "1.0.0", "permissions": ["motores", "datos"],
+                  "self_tests": {"motor": "prueba"}, "tasks": {}}
+    registro = {"sha256": "a" * 64, "manifest": manifiesto}
+    monkeypatch.setattr(ui.sdk, "plugins_instalados", lambda: {})
+    monkeypatch.setattr(ui.sdk, "plugins_editables", lambda: set())
+    monkeypatch.setattr(ui.sdk, "autorizados", lambda: [])
+    monkeypatch.setattr(ui.sdk_gestor_nativo, "instalados", lambda: {"motor": registro})
+    monkeypatch.setattr(ui.sdk_gestor_nativo, "config", lambda _: {})
+    monkeypatch.setattr(ui.sdk_gestor_nativo, "concedido", lambda _: estado["autorizado"])
+    monkeypatch.setattr(ui.sdk_gestor_nativo, "disponible", lambda: True)
+    llamadas = []
+    liberar = threading.Event()
+
+    def diagnosticar(nombre, *, ejecutar, cancelacion):
+        llamadas.append(ejecutar)
+        assert liberar.wait(3)
+        return {"integrity": True, "motors": [{"engine": "motor", "state": "passed" if ejecutar else "not_run",
+                    "message": "Prueba aprobada" if ejecutar else "Inventario comprobado",
+                    "checks": [{"name": "calculo", "ok": True, "message": "<b>texto</b>"}],
+                    "engine_output": ""}]}
+
+    monkeypatch.setattr(ui.sdk_diagnostico_nativo, "diagnosticar", diagnosticar)
+
+    class Autorizar:
+        def __init__(self, *args):
+            pass
+
+        def exec(self):
+            estado["autorizado"] = True
+            return 1
+
+    monkeypatch.setattr(ui, "DialogoAutorizarNativo", Autorizar)
+    dlg = ui.DialogoPlugins()
+    dlg.lista.setCurrentItem(dlg._nativos["motor"])
+
+    def hasta_fin():
+        fin = time.monotonic() + 5
+        while dlg._hilo_diagnostico is not None:
+            assert time.monotonic() < fin
+            app.processEvents()
+            time.sleep(0.01)
+
+    try:
+        dlg.diagnostico.click()
+        assert not dlg.lista.isEnabled() and dlg.diagnostico.text() == "Cancelar prueba"
+        liberar.set()
+        hasta_fin()
+        assert llamadas == [False]
+        liberar.clear()
+        dlg.autorizar.click()
+        assert dlg._hilo_diagnostico is not None
+        liberar.set()
+        hasta_fin()
+        assert llamadas == [False, True] and dlg.lista.isEnabled()
+        assert "<b>texto</b>" in dlg.detalle_diagnostico.toPlainText()
+        assert dlg.estado.text() == "Pruebas declaradas aprobadas"
+    finally:
+        liberar.set()
+        hasta_fin()
+        dlg.reject()

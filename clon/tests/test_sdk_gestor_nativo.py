@@ -220,3 +220,34 @@ def test_paquete_de_17_mib_se_instala_por_bloques(datos, tmp_path):
     assert pico < 6 * 1024**2      # medido 2026-12-07 (Windows): 4,12 MiB con 17 y con 40 MiB: no crece con el paquete
     extraido = gestor.extraccion("motor") / "resources" / "datos.bin"
     assert hashlib.sha256(extraido.read_bytes()).hexdigest() == huella
+
+
+def test_p276_instalar_y_actualizar_no_ejecutan(datos, tmp_path, monkeypatch):
+    from omnicad import sdk_diagnostico_nativo as diag
+    from omnicad import sdk_ejecutor_nativo as ejecutor
+
+    monkeypatch.setattr(gestor.paquetes, "plataforma_actual", lambda: "win-amd64")
+
+    def no_ejecutar(*args, **kwargs):
+        pytest.fail("No se puede ejecutar antes de autorizar")
+
+    monkeypatch.setattr(ejecutor, "iniciar_tarea", no_ejecutar)
+    tarea = {"engine": "motor", "title": "Prueba", "inputs": {},
+             "outputs": {"report": {"format": "json", "label": "Informe"}},
+             "command": ["autoprueba", "{report}"], "limits": gestor.paquetes.LIMITES_AUTOPRUEBA}
+    cambios = {"format": 5, "permissions": ["motores", "datos"], "tasks": {"prueba": tarea},
+               "self_tests": {"motor": "prueba"}}
+    ruta = _paquete(tmp_path, **cambios)
+    revision = api.llamar(api.Sesion(), "check_plugin_package", {"path": str(ruta)})
+    assert revision["ok"] and revision["result"]["self_tests"] == cambios["self_tests"]
+    r = gestor.instalar(ruta)
+    resumen = api.llamar(api.Sesion(), "list_plugins", {})["result"]["native_plugins"]
+    assert resumen[0]["self_tests"] == cambios["self_tests"]
+    assert r["diagnostic_state"] == "pending_authorization"
+    assert r["self_tests"] == cambios["self_tests"] and not gestor.concedido("motor")
+    assert diag.diagnosticar("motor")["motors"][0]["state"] == "not_granted"
+    assert diag.diagnosticar("motor", ejecutar=False)["motors"][0]["state"] == "not_run"
+    gestor.conceder("motor")
+    r2 = gestor.actualizar("motor", _paquete(tmp_path, "2.0.0", b"nuevo", **cambios))
+    assert r2["sha256"] != r["sha256"] and not gestor.concedido("motor")
+    assert r2["diagnostic_state"] == "pending_authorization"

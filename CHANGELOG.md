@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Plugins nativos:** intercambio 3MF y BREP aplicable al diseño, y lectura, resumen y exportación de G-code, VTK y VTU.
+- **Plugins nativos:** intercambio 3MF y BREP aplicable al diseño, y lectura, resumen y exportación de G-code, VTK y VTU. Diagnóstico de archivos y autopruebas de los motores después de autorizar.
 - **Plugins nativos:** reciben archivos JSON/CSV y parámetros, muestran y exportan datos y pueden actualizar parámetros existentes con permiso separado.
 - **Plugins nativos:** las tareas pueden recibir varios cuerpos en entradas con nombre y devolver varios resultados para aplicar o exportar por separado.
 - **Plugins nativos:** instalar, actualizar y quitar paquetes `.omplugin` desde Plugins; cada uno se autoriza a mano, viendo qué puede hacer, sus topes y sus licencias. Sus motores corren aislados en Windows y en Linux (con systemd), con tope de tiempo, memoria y disco, y se pueden cancelar sin dejar procesos ni archivos; trae un motor de ejemplo con su propia DLL. Trabajan sobre una copia de los cuerpos elegidos y su resultado se revisa antes de entrar al diseño como un paso que se deshace con Ctrl+Z; el archivo se abre aunque el plugin no esté. Sus tareas se corren desde Plugins › Correr tarea…, que se abre sobre el diseño para ver el resultado, con barra de avance, Cancelar, Aplicar y Exportar, y también desde el Asistente, los agentes (MCP) y la línea de comandos.
