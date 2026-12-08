@@ -1,6 +1,6 @@
 """P-268: lectura inerte del formato nativo `.omplugin`; no instala ni ejecuta motores.
 
-Formatos 1, 2 y 3 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
+Formatos 1, 2, 3 y 4 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
 Un `.omplugin` no lleva Python que corra dentro de OmniCAD; el código Python sigue siendo `.whl`."""
 import hashlib
 import json
@@ -240,7 +240,7 @@ def _es_elf_x64(cabecera):
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
             ("tasks", "resources", "config", "licenses"))
-    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3), "Formato de manifiesto inválido")
+    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4), "Formato de manifiesto inválido")
     _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
             "ID o versión inválidos")
     if datos["platform"] != plataforma:

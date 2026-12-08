@@ -29,7 +29,7 @@ A mano, sin OmniCAD: `target/release/motor entrada.stl salida.stl 2` (`motor.exe
 instalado).
 
 
-El empaquetador genera formato 3. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
+El empaquetador genera formato 4. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
 triángulos, no unión booleana) y solo_a (copia). Desde la CLI, con el plugin autorizado:
 
 ```
@@ -54,11 +54,25 @@ cargo test --offline
 
 Para generar un paquete solo geométrico de formato 2, usá empaquetar(formato=2).
 
+
+El formato 4 también ofrece `campo_altura` (STL → VTK y VTU, altura por punto
+y área por triángulo) y `espiral` (G-code de un vaso por capas, 72 segmentos
+por capa, 0,05 mm de extrusión por mm de cuerda). La última capa se limita
+a la altura pedida; máximo 20.000 capas. No envía G-code a una impresora.
+
+```
+omnicad plugin-task motor_nativo espiral radio=20 altura=10 capa=0.2 --export trayectoria=t.gcode
+omnicad plugin-task motor_nativo campo_altura --doc pieza.omnicad --input pieza=c1 --read campo --field altura --offset 30 --limit 100
+```
+
+Para conservar solo las tareas anteriores, empaquetar(formato=3).
+
 ## Archivos
 
 | Archivo | Qué es |
 |---|---|
 | `src/main.rs` | El motor: argumentos, carga de la biblioteca (Windows o Linux), recurso, configuración, progreso y STL |
+| `src/ciencia.rs` | VTK, VTU y G-code de ejemplo |
 | `src/datos.rs` | Estadísticas de CSV y escalado de la instantánea JSON de parámetros |
 | `src/lib.rs` | La biblioteca: solo funciones con tipos de C (`escalar`, `version_calculo`) |
 | `empaquetar.py` | Arma el `.omplugin` de la plataforma donde se compiló, con su `manifest.json` (hashes, tarea, límites, licencia) |
