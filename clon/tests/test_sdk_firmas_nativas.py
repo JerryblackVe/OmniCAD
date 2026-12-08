@@ -61,7 +61,7 @@ def test_bytes_modificados(tmp_path, firmado):
         revisar(escribir(tmp_path / "a.omplugin", archivos, m))
 
 
-@pytest.mark.parametrize("caso", ["ausente", "extra", "truncada", "mayuscula", "nombre", "nan"])
+@pytest.mark.parametrize("caso", ["ausente", "extra", "truncada", "vacia", "mayuscula", "nombre", "nan"])
 def test_firma_mal_formada(tmp_path, firmado, caso):
     archivos, m, _ = firmado
     if caso == "ausente":
@@ -70,6 +70,8 @@ def test_firma_mal_formada(tmp_path, firmado, caso):
         m["publisher"]["otro"] = 1
     elif caso == "truncada":
         m["publisher"]["signature"] = "aa"
+    elif caso == "vacia":
+        m["publisher"]["signature"] = ""
     elif caso == "mayuscula":
         m["publisher"]["public_key"] = "04" + "AA" * 64
     elif caso == "nombre":
@@ -78,6 +80,15 @@ def test_firma_mal_formada(tmp_path, firmado, caso):
         m["config"] = {"a": float("nan")}
     with pytest.raises(ValueError, match="Firma"):
         revisar(escribir(tmp_path / "a.omplugin", archivos, m))
+
+
+def test_firma_de_otro_publicador(firmado):
+    """Una firma válida hecha por otra clave, con la clave pública original, no pasa: cada uno con su test."""
+    _, m, _ = firmado
+    otra = ec.generate_private_key(ec.SECP256R1())
+    m["publisher"]["signature"] = otra.sign(firmas.bytes_firmados(m), ec.ECDSA(hashes.SHA256())).hex()
+    assert firmas.estado_firma(m)["state"] == "invalid"
+    assert firmas.estado_firma(m)["message"] == firmas.INVALIDA
 
 
 def test_duplicado(tmp_path, firmado):

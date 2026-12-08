@@ -115,3 +115,33 @@ No se pudo abrir Qt ni invocar impeccable/design:ux-copy.
 - Probar CLI/MCP y ejecución real (incluido rechazo de firma dañada),
   ejemplo compilado, instalador/distribución y regenerar herramientas.md/cli.md.
 - Mantener la fila sin verificar hasta los siete criterios. No iniciar P-277.
+
+## Verificación (DeepSeek) — 2026-12-08
+
+Revisión de `git diff main...HEAD` (código de ChatGPT, `403e8c46`) contra los siete criterios, en Windows real,
+con `cryptography 50.0.2` y Python 3.12.10 del venv de la PC.
+
+- **Criptografía:** P-256/SHA-256 verifica igual con la 50 que con la 46 que usó ChatGPT. Los seis casos pedidos
+  tienen test y se rechazan con un mensaje de 1 renglón, sin Traceback: paquete sin firma (formato 6 → «Firma del
+  publicador inválida»; formatos 1–5 → «Sin firma del publicador», explícito y no silencioso), firma de otro
+  publicador, un byte del paquete cambiado («Integridad de archivo incorrecta»), manifiesto cambiado, clave pública
+  mal formada (mayúsculas o punto degenerado) y firma vacía o truncada.
+- **Manifiesto 6: hacía falta.** Sin un formato nuevo no se distingue «no debería tener firma» (1–5, legado) de
+  «debería y falta» (6): la ausencia de firma caería en silencio como «sin firma». El 6 exige `publisher` y deja
+  1–5 idénticos byte a byte.
+- **Arreglos de esta verificación:** (1) `sdk_ejecutor_nativo.iniciar_tarea` solo revalida la firma en registros
+  firmados (formato 6); antes rompía `test_errores_de_las_herramientas`. (2) `ui/dialogo_plugins` conserva los
+  textos de instalar/actualizar de los paquetes sin firma y deja el aviso del publicador en los firmados y en el
+  tooltip; antes rompía `test_nativo_instala_autoriza_configura_y_quita`. (3) Ese test marca el nuevo checkbox de
+  confirmación antes de autorizar (criterio 6). (4) Tests nuevos: firma de otro publicador y firma vacía.
+- **Doc:** `docs/agentes/herramientas.md` regenerado (470 herramientas, incluye `get_native_publisher_status`) y
+  `docs/agentes/cli.md` con `plugin-publisher`. `test_doc_agentes.py` en verde.
+- **Salidas reales:** `ruff check .` → `All checks passed!`. `pytest tests/ -q -k sdk` → `643 passed, 12 skipped,
+  1 failed`: el rojo es `test_la_tarjeta_corre_aplica_sin_trabar_la_ventana`, timing `fluida()` a 250 ms, que pasa
+  3/3 aislado y en una corrida de 719 tests; es carga de otros agentes (fila P-291), no el código de P-269.
+  Doc/claves/seguimiento y los tests de firma/gestor/API/UI/ejemplo: `719 passed, 4 skipped`.
+- **Rust:** `src/` del ejemplo no cambió (solo `empaquetar.py`); no se recompiló.
+- **Limitaciones:** no se probó Linux/WSL, ni la UI real a 150 %, ni la suite nocturna. El grafo de
+  `tests_afectados` elige 974 tests (núcleo); con más de 15 grupos se corre solo el ítem y sus importadores
+  directos, según AGENTS.md.
+- **Veredicto: INTEGRAR.** Los siete criterios se cumplen; el único rojo es un flake ajeno (P-291).

@@ -474,7 +474,10 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     if registro is None:
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
     if not gestor.concedido(nombre):
-        firmas.exigir_firma(registro["manifest"])
+        # Un registro firmado (formato 6) con firma inválida o no verificable no puede correr: mensaje de firma.
+        # Los formatos 1–5 son sin firma por diseño y solo necesitan la concesión local.
+        if registro["manifest"].get("format") == 6:
+            firmas.exigir_firma(registro["manifest"])
         raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
     if sha_esperado is not None and registro["sha256"] != sha_esperado:
         raise ValueError("Cambió la versión instalada")

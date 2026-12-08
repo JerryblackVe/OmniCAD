@@ -58,6 +58,14 @@ def _decir(estado, texto, error=False):
     temas.poner_rol(estado, "error" if error else "tenue")
 
 
+def _mensaje_alta(accion, resultado):
+    """Aviso de instalar/actualizar un nativo: el texto de siempre y, si está firmado, el aviso del publicador."""
+    publicador = resultado["publisher"]
+    if publicador["state"] == "unsigned":
+        return f"{accion}. Autorizalo para usarlo."
+    return f"{accion}. {publicador['message']}"
+
+
 def _pie(dialogo, layout, ayuda, al_aceptar):
     """«?» a la izquierda (UX-13); Cancelar y Aceptar abajo a la derecha, igual en todos los sistemas (UX-6)."""
     dialogo.texto_ayuda = QLabel(ayuda, wordWrap=True)
@@ -179,7 +187,6 @@ class DialogoPlugins(QDialog):
             item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
             item.setToolTip(datos["publisher"]["message"] + ("\n" + datos["unavailable_reason"]
                             if datos["unavailable_reason"] else ""))
-            item.setText(item.text() + " · " + datos["publisher"]["message"])
             self._nativos[nombre] = item
         self._habilitar_edicion()
         if not instalados and not nativos:
@@ -392,7 +399,7 @@ class DialogoPlugins(QDialog):
         if self._listar(seleccion):
             if nombre in self._nativos:
                 self.lista.setCurrentItem(self._nativos[nombre])
-            _decir(self.estado, resultado["publisher"]["message"] if nombre in self._nativos
+            _decir(self.estado, _mensaje_alta("Plugin actualizado", resultado) if nombre in self._nativos
                    else "Plugin actualizado. Marcá para activar.")
 
     def _eliminar(self):
@@ -458,7 +465,7 @@ class DialogoPlugins(QDialog):
             return
         if self._listar(seleccion):
             self.lista.setCurrentItem(self._nativos.get(nombre))
-            _decir(self.estado, resultado["publisher"]["message"])
+            _decir(self.estado, _mensaje_alta("Plugin instalado", resultado))
 
     def _guardar(self):
         if self._hilo_diagnostico is not None:
