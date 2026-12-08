@@ -395,6 +395,37 @@ def diagnose_native_plugin(sesion, plugin: str, engine: str | None = None, run: 
     return _tarea(diagnostico.diagnosticar, plugin, engine, ejecutar=run)
 
 
+@herramienta("visualize_plugin_data", "avanzado", "Prepara un mapa de color VTK/VTU o gráfico CSV sin modificar el "
+             "documento. Lee un puerto de un trabajo listo o un archivo de datos. Puede guardar una vista SVG nueva.")
+def visualize_plugin_data(sesion, job: str | None = None, output: str | None = None, path: str | None = None,
+                          field: str | None = None, projection: str = "iso", x_column: int | None = None,
+                          y_column: int | None = None, limit: int = 2000, svg_path: str | None = None):
+    """job y output: trabajo listo y puerto; alternativamente path: archivo CSV, VTK o VTU.
+    field: nombre exacto del escalar. projection: iso, xy, xz o yz.
+    x_column, y_column: índices CSV desde cero (X omitido: fila; Y omitido: primera columna).
+    limit: máximo de muestras, 1 a 5000. svg_path: destino nuevo .svg, sin sobrescribir."""
+    from .. import sdk_visualizacion_nativa as visualizacion
+
+    if path is not None and job is None and output is None:
+        ruta = Path(path)
+        formato = ruta.suffix.lower()[1:]
+        if formato not in ("csv", "vtk", "vtu"):
+            raise error("INVALID_ARGUMENTS", "Elegí CSV, VTK o VTU")
+        resultado = _tarea(datos_nativos.leer_datos, ruta, formato)
+    elif path is None and job is not None and output is not None:
+        resultado = _tarea(tareas.resultado_listo, _tarea(tareas.trabajo, job), output)
+    else:
+        raise error("INVALID_ARGUMENTS", "Elegí archivo o trabajo y puerto")
+    modelo = _tarea(visualizacion.visualizar, resultado, field=field, projection=projection,
+                    x_column=x_column, y_column=y_column, limit=limit)
+    if svg_path is not None:
+        if Path(svg_path).exists():
+            raise error("FILE_EXISTS", f"Ya existe el archivo: {svg_path}", "Elegí otro nombre para la vista.",
+                        "La vista no sobrescribe archivos existentes.", "Para regenerarla, borrá el .svg anterior.")
+        modelo["exported"] = str(_tarea(visualizacion.exportar_svg, modelo, svg_path))
+    return modelo
+
+
 @herramienta("get_native_publisher_status", "avanzado", "Muestra la firma y huella del publicador declarado de un "
              "plugin instalado. Una firma válida no certifica la identidad ni autoriza el plugin.")
 def get_native_publisher_status(sesion, plugin: str):

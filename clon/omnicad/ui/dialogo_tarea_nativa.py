@@ -530,8 +530,8 @@ class DialogoTareaNativa(QDialog):
             if not habilitado:
                 motivo = ("Salida solo para leer o exportar" if permiso is None else
                           f"Falta permiso «{permiso}»" if permiso not in permisos else "Plugin no autorizado")
-                if salida["format"] in ("gcode", "vtk", "vtu"):
-                    motivo = "Se ve en P-283; por ahora, Exportar"
+                if salida["format"] in ("vtk", "vtu", "csv"):
+                    motivo = "Solo para ver o exportar"
                 aplicar.setToolTip(f"No disponible: {motivo}")
             elif permiso == "parametros":
                 aplicar.setToolTip("Actualizar parámetros existentes (deshacer)")
@@ -579,6 +579,11 @@ class DialogoTareaNativa(QDialog):
             previa.setMaximumHeight(self.fontMetrics().lineSpacing() * 8)
             self.mas.grilla.addWidget(rotulo, fila, 0)
             self.mas.grilla.addWidget(previa, fila, 1)
+            if salida["format"] in ("vtk", "vtu", "csv") and isinstance(salida.get("resultado"), datos.Datos):
+                from .visualizacion_cientifica import VistaCientifica
+
+                grafico = VistaCientifica(salida["resultado"], self)
+                self.mas.grilla.addWidget(grafico, self.mas.grilla.rowCount(), 0, 1, 2)
         self.mas.setVisible(True)
         self.mas.set_resumen("Vistas previas de datos")
 
