@@ -10,6 +10,7 @@ import math
 import threading
 from pathlib import Path
 
+from . import sdk_cache_nativa as cache
 from . import sdk_datos_nativos as datos
 from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_gestor_nativo as gestor
@@ -145,7 +146,8 @@ class Trabajo:
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
                 "has_result": self.estado == "listo" and bool(self.resultados), "engine_output": self.ejecucion.salida_motor[-2000:],
                 "recovered": False, "can_retry": self.estado not in ACTIVOS and self.archivo is not None
-                and _puede_repetir(self.archivo.registro)}
+                and _puede_repetir(self.archivo.registro),
+                **(cache.datos(self.archivo.registro) if self.archivo is not None else {})}
 
     def cancelar(self):
         with self._publicacion:
@@ -233,32 +235,39 @@ def fuentes_entrada(declarados, elegidos, documento=None):
     return fuentes
 
 
-def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None):
+def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None,
+            usar_cache=False):
     """Lanza la tarea con copias de los cuerpos por puerto y devuelve el trabajo sin esperar."""
     registro = gestor.instalados().get(plugin) or {}
     tarea = registro.get("manifest", {}).get("tasks", {}).get(tarea_id) or {}
     if not tarea:
         raise ValueError(f"No existe la tarea «{tarea_id}»")
+    if type(usar_cache) is not bool:
+        raise ValueError("La opción de caché debe ser booleana")
+    opciones = {"usar_cache": True} if usar_cache and puertos.puertos(tarea)[1] else {}
     if "inputs" not in tarea and entradas is None:
         # Compatibilidad: los llamadores anteriores pasan [] para una tarea sin entrada.
         if cuerpos and not tarea.get("input"):
             raise ValueError(f"La tarea «{tarea_id}» no usa cuerpos")
         entrada = escribir_entrada(cuerpos, tarea["input"]) if tarea.get("input") else None
-        return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entrada, cancelacion=cancelacion)
+        return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entrada, cancelacion=cancelacion, **opciones)
     else:
         declarados, _ = puertos.puertos(tarea)
         elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
         fuentes = fuentes_entrada(declarados, elegidos, documento)
         return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entradas=fuentes,
-                       cancelacion=cancelacion)
+                       cancelacion=cancelacion, **opciones)
 
 
-def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, **opciones):
+def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, usar_cache=False, **opciones):
     archivo = None
 
     def preparado(carpeta, declaracion, huella, efectivos, config):
         nonlocal archivo
         archivo = historial.Archivo(carpeta, plugin, tarea_id, declaracion, huella, efectivos, config)
+        if usar_cache and not declaracion.get("gpu"):
+            return historial.reutilizar(archivo, carpeta, leer_resultado, opciones.get("cancelacion"))
+        return None
 
     try:
         ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, *args, sha_esperado=sha,
@@ -323,7 +332,7 @@ class TrabajoGuardado:
         return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
                 "has_result": self.estado == "listo" and bool(r.get("outputs")), "engine_output": r.get("engine_output", ""),
-                "recovered": True, "can_retry": bool(self.registro and _puede_repetir(self.registro))}
+                "recovered": True, "can_retry": bool(self.registro and _puede_repetir(self.registro)), **cache.datos(r)}
 
     @property
     def resultados(self):

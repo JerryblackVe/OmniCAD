@@ -533,12 +533,13 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             if sha_esperado is not None and ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_esperado
                                              or not gestor.concedido(nombre)):
                 raise PermissionError("Cambió la versión o autorización")
+            reutilizada = None
             if preparado is not None:
                 efectivos = {k: valores.get(k, d["default"]) for k, d in declarados.items()}
-                preparado(trabajo, tarea, registro["sha256"], efectivos, config)
+                reutilizada = preparado(trabajo, tarea, registro["sha256"], efectivos, config)
                 if cancelacion is not None and cancelacion.is_set():
                     raise InterruptedError("Tarea cancelada")
-            ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+            ejecucion = reutilizada if reutilizada is not None else Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
         return ejecucion
