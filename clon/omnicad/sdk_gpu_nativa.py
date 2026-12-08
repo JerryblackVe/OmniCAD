@@ -51,7 +51,8 @@ def cuda_disponible():
         )
         modos = resultado.stdout.decode("ascii", "replace").splitlines()
         return resultado.returncode == 0 and any(
-            modo.strip().lower() in {"default", "exclusive_process", "exclusive_thread"} for modo in modos)
+            modo.strip().lower().replace(" ", "_") in {"default", "exclusive_process", "exclusive_thread"}
+            for modo in modos)
     except (OSError, subprocess.SubprocessError):
         return False
 

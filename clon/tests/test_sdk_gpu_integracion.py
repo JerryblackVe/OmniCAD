@@ -73,6 +73,31 @@ def test_ejecutor_sustituye_dispositivo(monkeypatch, lanzamiento, disponible, di
     assert gpu.datos_dispositivo(ejecucion)["device"] == dispositivo
 
 
+def test_error_gpu_despues_de_arrancar_no_relanza(monkeypatch, lanzamiento):
+    """El fallo del runtime CUDA se informa y no dispara otra detección ni otro intento en CPU."""
+    _, argv = lanzamiento
+    detecciones = []
+
+    def detectar():
+        detecciones.append(True)
+        return True
+
+    def fallo(argumentos, carpeta, entorno, limites, **kwargs):
+        argv.append(argumentos)
+        return SimpleNamespace(carpeta=carpeta, cancelar=lambda: None, esperar=lambda: "fallido",
+                               progreso=1.0, mensaje="El motor terminó con error", salida_motor="Falló el runtime CUDA")
+
+    monkeypatch.setattr(gpu, "cuda_disponible", detectar)
+    monkeypatch.setattr(ejecutor, "Ejecucion", fallo)
+    ejecucion = ejecutor.iniciar_tarea("motor", "calcular", entradas={})
+    trabajo = tareas.Trabajo("motor", "calcular", _tarea(), ejecucion)
+    assert trabajo.esperar(1) == "fallido"
+    assert trabajo.mensaje == "El motor terminó con error"
+    assert trabajo.datos()["device"] == "cuda"
+    assert argv[0][1:] == ["calcular", "cuda"] and len(argv) == 1 and len(detecciones) == 1
+    assert "\n" not in trabajo.mensaje and "Traceback" not in trabajo.mensaje
+
+
 def test_ejecutor_no_detecta_sin_autorizacion(monkeypatch, lanzamiento):
     _, argv = lanzamiento
     monkeypatch.setattr(ejecutor.gestor, "concedido", lambda nombre: False)

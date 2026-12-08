@@ -50,7 +50,7 @@ $ .venv/Scripts/python.exe -m ruff check .
 All checks passed!
 
 $ .venv/Scripts/python.exe -m pytest tests/ -q -k sdk -p no:cacheprovider
-1 failed, 737 passed, 13 skipped, 14854 deselected in 79.77s (0:01:19)
+1 failed, 738 passed, 13 skipped, 14854 deselected in 77.52s (0:01:17)
 
 $ .venv/Scripts/python.exe -m pytest tests/test_sdk_tareas_nativas.py::test_la_tarjeta_corre_aplica_sin_trabar_la_ventana -q
 1 passed in 2.46s
@@ -83,3 +83,65 @@ pasa aislado.
 
 **Veredicto: INTEGRAR.** Los criterios del encargo se cumplen con la salvedad declarada de la GPU real; el único rojo
 es el flake ajeno P-291.
+
+## Verificación (DeepSeek) — cierre 2026-12-08
+
+Base revisada: `fd79a546ced942c188fcb5aeafbdf762d6aa6b5c`, rama `item/P-284`. Conservé los cambios de la verificación
+anterior y revisé de nuevo `main...HEAD`, la sección 4 y los cinco criterios medibles de §13 (más los dos extras del
+encargo: convivencia con P-279 y vuelta real a CPU).
+
+- **Corrección de criterio 2.** `cuda_disponible()` aceptaba `Exclusive_Process`, pero no la forma real con espacio
+  `Exclusive Process` (ni `Exclusive Thread`). Ahora normaliza espacios a `_`; la prueba falló antes (`1 failed, 19
+  passed`) y pasó después (`20 passed`). Las demás GPU prohibidas siguen sin contar como candidatas.
+- **Casos límite.** Agregué una respuesta inválida de 2 MiB, que vuelve a CPU sin excepción, y un fallo del runtime
+  CUDA después de arrancar: queda `fallido`, conserva el mensaje y no vuelve a detectar ni relanza en CPU
+  (`test_error_gpu_despues_de_arrancar_no_relanza`). Entradas vacías, salida vacía/mal formada, timeout, cancelación,
+  falta de permiso y cambio de identidad siguen cubiertos por los tests citados arriba.
+- **Historial P-279.** El trabajo formato 6 se recupera y repite con los bytes originales; la declaración GPU de formato
+  7 sobrevive al historial. Los tests `test_trabajo_guardado_formato_6_se_lee_y_repite` y
+  `test_declaracion_gpu_sobrevive_al_historial` quedaron verdes en la selección SDK.
+- **Catálogos y ejemplo.** Regeneré `docs/agentes/herramientas.md` con este worktree: 472 herramientas, sin diff. La
+  documentación `cli.md` ya contiene el aviso GPU. `test_doc_agentes`, `test_seguimiento`, `test_claves_comandos` y
+  `test_b951_plugin_apagado`, junto con los tests GPU, dieron `661 passed in 10.56s`. El ejemplo Rust no cambió en
+  `main...HEAD`: no correspondía compilarlo.
+- **Fuera de P-284.** La corrida amplia encontró dos rojos reproducibles de P-283, también aislados (`2 failed in
+  2.53s`): documentación del esquema de `visualize_plugin_data` y su clasificación como acción con efectos al escribir
+  SVG. Quedan registrados como **P-386** y **P-387**; no modifiqué ese código.
+- **Revisión `ponytail-review`.** Sin hallazgos pendientes dentro de P-284: una corrección compartida, sin opciones,
+  dependencias ni abstracciones nuevas; las pruebas cubren el comportamiento y los errores.
+
+INTENT: el código solo reconoce `Exclusive_Process`; la prueba espera aceptar `Exclusive Process`; el criterio 2 de §13
+exige elegir CUDA cuando el modo de cálculo es utilizable.
+
+TWINS: searched `modo.strip().lower() in {...}` - found 0 other sites: none.
+
+### Salidas reales del cierre
+
+```
+$ D:/PROGRAMA/clon/.venv/Scripts/python.exe -m ruff check .
+All checks passed!
+
+$ D:/PROGRAMA/clon/.venv/Scripts/python.exe ../scripts/turno.py -- D:/PROGRAMA/clon/.venv/Scripts/python.exe -m pytest tests/ -q -k sdk -p no:cacheprovider
+1 failed, 743 passed, 13 skipped, 14854 deselected in 66.92s (0:01:06)
+
+$ D:/PROGRAMA/clon/.venv/Scripts/python.exe ../scripts/turno.py -- D:/PROGRAMA/clon/.venv/Scripts/python.exe -m pytest tests/test_sdk_tareas_nativas.py::test_la_tarjeta_corre_aplica_sin_trabar_la_ventana -q -p no:cacheprovider
+1 passed in 1.10s
+
+$ D:/PROGRAMA/clon/.venv/Scripts/python.exe -c "… cuda_disponible(); elegir_dispositivo(…) …"
+rutas_nvidia_smi: []
+cuda_disponible: False
+eleccion: ('cpu', 'Sin GPU CUDA: usando CPU.')
+```
+
+El único rojo SDK es otra vez `fluida()` de P-291: pasa aislado y queda declarado como inestable, no como verde.
+`tests_afectados.py --correr` seleccionó 984 archivos en 59 grupos; su propia salida pide no correr esa cantidad. Lo
+detuve durante el grupo 16: los grupos 1 y 3–15 terminaron verdes; el grupo 2 tuvo `2 failed, 1874 passed`, los dos
+rojos ajenos ya registrados. No se corrieron la suite completa ni la prueba de humo, reservadas al cierre nocturno.
+
+### Limitaciones y veredicto
+
+No hay GPU NVIDIA ni `nvidia-smi` en esta PC: quedan sin medir CUDA real, equivalencia CUDA/CPU y Linux/WSL. La vuelta a
+CPU y el aviso sí se comprobaron de verdad. Tampoco se repitió la captura Qt al 150 %; no se afirma aceleración.
+
+**Veredicto: INTEGRAR.** P-284 cumple lo comprobable en este equipo; el único rojo de su selección es el flake conocido
+P-291. P-386/P-387 son hallazgos ajenos de P-283 y quedan abiertos en `docs/seguimiento/mejoras.md`.

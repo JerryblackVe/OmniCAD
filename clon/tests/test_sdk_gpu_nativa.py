@@ -9,6 +9,7 @@ from omnicad import sdk_gpu_nativa as gpu
 
 @pytest.mark.parametrize("modo,codigo,esperado", [
     (b"Default\n", 0, True), (b"Prohibited\nExclusive_Process\n", 0, True),
+    (b"Prohibited\nExclusive Process\nExclusive Thread\n", 0, True),
     (b"Prohibited\n", 0, False), (b"", 0, False), (b"N/A\n", 0, False),
     (b"Default\n", 1, False),
 ])
@@ -25,6 +26,16 @@ def test_deteccion(monkeypatch, tmp_path, modo, codigo, esperado):
 
     monkeypatch.setattr(gpu.subprocess, "run", consulta)
     assert gpu.cuda_disponible() is esperado
+
+
+def test_salida_enorme_invalida(monkeypatch, tmp_path):
+    """Una respuesta enorme y mal formada vuelve a CPU, sin excepción ni trazas."""
+    ruta = tmp_path / "nvidia-smi"
+    ruta.touch()
+    monkeypatch.setattr(gpu, "_rutas", lambda: (ruta,))
+    monkeypatch.setattr(gpu.subprocess, "run", lambda *a, **k: SimpleNamespace(
+        stdout=b"x" * (2 * 1024**2), returncode=0))
+    assert gpu.elegir_dispositivo({"gpu": "cuda"}) == ("cpu", gpu.AVISO_CPU)
 
 
 @pytest.mark.parametrize("error", [OSError("sin controlador"), subprocess.TimeoutExpired("nvidia-smi", 2)])
