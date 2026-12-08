@@ -74,6 +74,8 @@ def correr_tarea(ns):
         util.mostrar("start_plugin_task", r, ns.json, previos)
         return 1
     job, ultimo = r["result"]["job"], None
+    if not ns.json and (aviso := r["result"].get("device_message")):
+        util.decir(aviso, error=True)
     try:
         while r["ok"] and r["result"]["state"] in ("corriendo", "revisando"):
             avance = r["result"]["progress"]

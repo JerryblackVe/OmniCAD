@@ -463,7 +463,9 @@ class DialogoTareaNativa(QDialog):
             self.avance.setRange(0, 0 if avance is None else 100)     # sin avance del motor: barra «ocupada»
             if avance is not None:
                 self.avance.setValue(round(100 * avance))
-            _decir(self.estado, "Revisando el resultado…" if t.estado == "revisando" else t.mensaje or "Corriendo…")
+            mensaje = "Revisando el resultado…" if t.estado == "revisando" else t.mensaje or "Corriendo…"
+            aviso = getattr(t, "aviso_dispositivo", "")
+            _decir(self.estado, f"{aviso} {mensaje}" if aviso else mensaje)
             return
         self.reloj.stop()
         self._ocupado(False)
@@ -478,7 +480,7 @@ class DialogoTareaNativa(QDialog):
                 _decir(self.estado, f"La tarea terminó: {t.estado}" + (f" ({t.mensaje})" if t.mensaje else ""), True)
             return
         if not t.resultados:
-            _decir(self.estado, "Listo: la tarea no devuelve un resultado")
+            _decir(self.estado, f"{t.aviso_dispositivo} Listo." if getattr(t, "aviso_dispositivo", "") else "Listo: la tarea no devuelve un resultado")
             self.trabajo = None
             return
         if "inputs" in t.tarea:
@@ -542,8 +544,9 @@ class DialogoTareaNativa(QDialog):
         self.boton_ok.setEnabled(any(b.isEnabled() for b in self._botones_aplicar.values()))
         self.boton_ok.setToolTip("Aplicar los resultados pendientes (Enter)" if self.boton_ok.isEnabled() else
                                  "No disponible: no hay resultados aplicables")
-        _decir(self.estado, "Listo. Aplicá o exportá los resultados." if self.boton_ok.isEnabled() else
-               "Listo. Leé o exportá los resultados.")
+        aviso = getattr(self.trabajo, "aviso_dispositivo", "")
+        mensaje = "Listo. Aplicá o exportá los resultados." if self.boton_ok.isEnabled() else "Listo. Leé o exportá los resultados."
+        _decir(self.estado, f"{aviso} Listo." if aviso else mensaje)
 
     def _crecer(self, *_):
         """Crece (nunca se achica) hasta mostrar todo el contenido, sin pasar el 80 % de la pantalla."""

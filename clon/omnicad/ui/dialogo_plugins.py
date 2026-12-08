@@ -19,7 +19,8 @@ _CARPETA_PLUGIN = "plugins/ultima_carpeta"
 _TOPE_AVISO = 20000      # letras de cada aviso de licencia en la ventana
 _PERMISOS = {"motores": "Correr sus programas, fuera de OmniCAD", "solidos": "Leer y escribir sólidos (STEP)",
              "mallas": "Leer y escribir mallas (STL)", "aplicar_resultados": "Cambiar tu diseño con el resultado",
-             "datos": "Leer y escribir datos (JSON, CSV, G-code, VTK y VTU)", "parametros": "Cambiar parámetros existentes"}
+             "datos": "Leer y escribir datos (JSON, CSV, G-code, VTK y VTU)", "parametros": "Cambiar parámetros existentes",
+             "gpu": "Usar GPU CUDA si está disponible; si no, CPU"}
 
 
 def _motivo(exc, tope=300):
@@ -44,6 +45,8 @@ def _detalle_tarea(tarea):
     limites = tarea["limits"]
     texto = (f"• {tarea['title']}: hasta {_tiempo(limites['seconds'])}, "
              f"{_megas(limites['memory_mb'])} de memoria y {_megas(limites['disk_mb'])} de disco")
+    if tarea.get("gpu"):
+        texto += "\n  GPU CUDA opcional (CPU si no está disponible)"
     for direccion, verbo in (("inputs", "Lee"), ("outputs", "Escribe")):
         puertos = tarea[direccion]
         if puertos:
@@ -351,6 +354,8 @@ class DialogoPlugins(QDialog):
         detalle = [f"Archivos: {'comprobados' if informe['integrity'] else 'no comprobados'}"]
         for motor in informe["motors"]:
             detalle.append(f"{motor['engine']}: {motor['message']}")
+            if motor.get("device_message"):
+                detalle.append(motor["device_message"])
             detalle.extend(f"  {'OK' if c['ok'] else 'Falla'}: {c['name']} — {c['message']}"
                            for c in motor["checks"])
             if motor["engine_output"]:

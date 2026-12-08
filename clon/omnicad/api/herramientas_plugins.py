@@ -11,6 +11,7 @@ from .. import sdk, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_diagnostico_nativo as diagnostico
 from .. import sdk_firmas_nativas as firmas
+from .. import sdk_gpu_nativa as gpu
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
@@ -208,6 +209,7 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
             lista.append({"plugin": nombre, "task": clave, "title": tarea["title"], "input": tarea.get("input"),
                           "output": tarea.get("output"), "inputs": entradas, "outputs": salidas,
                           "args": tarea.get("args", {}),
+                          **({"gpu": tarea["gpu"]} if "gpu" in tarea else {}),
                           "limits": sdk_paquetes_nativos.limites_efectivos(tarea), "granted": concedido,
                           "can_run": concedido and sdk_gestor_nativo.disponible(),
                           "can_apply": concedido and any(
@@ -313,7 +315,8 @@ def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: s
     t = _tarea(tareas.trabajo, job)
     salidas = _tarea(tareas.resultados_listos, t)
     datos = {"job": job, "outputs": {n: {"format": s["format"], "label": s["label"], "summary": _resumen_salida(s)}
-                                      for n, s in salidas.items()}}
+                                      for n, s in salidas.items()},
+             **gpu.datos_dispositivo(getattr(t, "ejecucion", None))}
     if len(salidas) == 1:
         resumen = next(iter(datos["outputs"].values()))["summary"]
         if "kind" in resumen:
@@ -365,7 +368,8 @@ def read_plugin_task_output(sesion, job: str, output: str, offset: int = 0, limi
             nombres = list(resultado.rejilla().campos)
             raise error("INVALID_ARGUMENTS", "Campo desconocido", f"Campos válidos: {', '.join(nombres)}")
     valor = _tarea(resultado.leer, offset, limit, field)
-    datos = {"job": job, "output": output, "format": resultado.formato}
+    datos = {"job": job, "output": output, "format": resultado.formato,
+             **gpu.datos_dispositivo(getattr(t, "ejecucion", None))}
     if resultado.formato == "json":
         datos["value"] = valor
     elif resultado.formato == "gcode":
