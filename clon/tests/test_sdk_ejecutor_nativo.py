@@ -281,7 +281,6 @@ def datos(monkeypatch, tmp_path):
     monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
     if LINUX:                                   # el conftest deja los paquetes en win-amd64
         monkeypatch.setattr(paquetes, "plataforma_actual", lambda: "linux-x64")
-        monkeypatch.setattr(gestor, "_LINUX_PROBADO", True)
     return carpeta
 
 

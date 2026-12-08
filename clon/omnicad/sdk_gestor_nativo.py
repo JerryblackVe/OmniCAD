@@ -13,7 +13,6 @@ import json
 import logging
 import os
 import shutil
-import sys
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -22,11 +21,7 @@ from . import sdk_almacen_nativo as almacen
 from . import sdk_paquetes_nativos as paquetes
 
 _LOG = logging.getLogger(__name__)
-# P-272: el ejecutor Linux (cgroup v2 por systemd) está escrito y probado en Windows por partes; se habilita
-# con True recién cuando tests/test_sdk_ejecutor_nativo.py pase entero en un Linux real.
-_LINUX_PROBADO = False
-NO_DISPONIBLE = ("No disponible: motores nativos de Linux aún sin probar"     # un renglón en la tarjeta
-                 if sys.platform.startswith("linux") else "No disponible: motores nativos solo en Windows y Linux")
+NO_DISPONIBLE = "No disponible: motores nativos solo en Windows y Linux"     # un renglón en la tarjeta
 _REGISTRO = "registro.json"
 _CONFIG = "config.json"
 _CONCESIONES = "concesiones.json"
@@ -40,7 +35,7 @@ def carpeta():
 def disponible():
     """Motores EXE en Windows x64 y ELF en Linux x64; en otro sistema se instalan, pero no corren."""
     actual = paquetes.plataforma_actual()
-    return actual == "win-amd64" or actual == "linux-x64" and _LINUX_PROBADO
+    return actual in ("win-amd64", "linux-x64")
 
 
 def _larga(ruta):

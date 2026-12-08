@@ -348,7 +348,7 @@ hijo se escape del trabajo y mata todo si OmniCAD se cierra o se cae. OmniCAD co
 tamaño de la carpeta del trabajo, y cancela cuando la persona lo pide. Si no puede poner un control, no lanza el motor.
 En Linux hace falta systemd con la sesión del usuario (`systemctl --user` andando) y un núcleo 5.14 o más nuevo;
 OmniCAD lee los archivos del grupo para confirmar cada tope antes de que el motor corra una sola instrucción.
-Mientras no pase su prueba en un Linux real, la opción queda en gris con «No disponible».
+Sin esos controles la tarea no arranca y lo dice en un renglón; nunca corre sin topes.
 
 **Qué NO aísla todavía.** El motor corre con los permisos de la persona: puede usar la red y leer sus archivos.
 Instalá solo plugins de autores en los que confiás. El SHA-256 prueba que el paquete no se tocó, no quién lo

@@ -338,6 +338,8 @@ class _EjecucionLinux(_Ejecucion):
         self._proceso = subprocess.Popen(
             [nice, "-n", "10", systemd_run, "--user", "--scope", "--quiet", "--collect", "--no-ask-password",
              "-p", f"MemoryMax={memoria}", "-p", "MemorySwapMax=0", "-p", f"TasksMax={MAXIMO_PROCESOS}",
+             # sin esto systemd borra el grupo al saltar el tope y no queda `memory.events` para saber que fue memoria
+             "-p", "OOMPolicy=continue",
              "--", "/bin/sh", "-c", _CENTINELA, "centinela", *argv],
             cwd=self.carpeta, env={**entorno, **sesion}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, close_fds=True)
