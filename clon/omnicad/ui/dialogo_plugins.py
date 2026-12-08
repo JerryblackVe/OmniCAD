@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, 
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QToolButton, QVBoxLayout)
 
-from .. import NOMBRE_APP, sdk, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes
+from .. import NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes
 from . import temas
 from .formulario import ANCHO_ETIQUETA, Seccion, recordar_en_experto
 
@@ -177,9 +177,12 @@ class DialogoPlugins(QDialog):
             item = QListWidgetItem(f"{nombre} {datos['version']} "
                                    f"({'autorizado' if datos['granted'] else 'sin autorizar'})", self.lista)
             item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
-            item.setToolTip(datos["unavailable_reason"] or "Plugin nativo: corre fuera de OmniCAD")
+            item.setToolTip(datos["unavailable_reason"] or datos["isolation_notice"]
+                            or "Plugin nativo: corre fuera de OmniCAD")
             self._nativos[nombre] = item
         self._habilitar_edicion()
+        if nativos and (aviso := sdk_aislamiento_nativo.estado_aislamiento().get("notice")):
+            _decir(self.estado, aviso)
         if not instalados and not nativos:
             _decir(self.estado, "No hay plugins instalados")
         if "OMNICAD_PLUGINS" in os.environ:
@@ -570,8 +573,13 @@ class DialogoAutorizarNativo(QDialog):
         datos = sdk_gestor_nativo.resumen(registro)
         layout.addWidget(QLabel(f"{nombre} {datos['version']} va a poder:", wordWrap=True))
         self.permisos = QLabel("\n".join(f"• {_PERMISOS.get(p, p)}" for p in datos["permissions"]), wordWrap=True)
-        self.permisos.setText(self.permisos.text() + ("\nSolo versión, trabajo y bibliotecas del sistema; sin red."
-                              if datos["available"] else f"\n{datos['unavailable_reason']}"))
+        if not datos["available"]:
+            aviso = f"\n{datos['unavailable_reason']}"
+        elif datos["isolation_notice"]:
+            aviso = f"\n{datos['isolation_notice']}"
+        else:
+            aviso = "\nSolo versión, trabajo y bibliotecas del sistema; sin red."
+        self.permisos.setText(self.permisos.text() + aviso)
         layout.addWidget(self.permisos)
         self.tareas = QLabel("\n".join(_detalle_tarea(t) for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
         self.tareas.setTextFormat(Qt.PlainText)

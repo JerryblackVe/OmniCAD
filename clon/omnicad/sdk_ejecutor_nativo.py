@@ -11,9 +11,9 @@ Dónde se aplica cada control:
   muera si OmniCAD se cierra o se cae. Windows: el Job (KILL_ON_JOB_CLOSE, sin «breakaway»), también el tiempo de
   CPU. Linux: el cgroup (`memory.max` sin intercambio, `pids.max`, `cgroup.kill`); el CPU se lee de `cpu.stat`.
 - Este módulo impone: tiempo real y disco (vigila la carpeta del trabajo), salida acotada y cancelación.
-- P-271: la entrada de producción exige aislamiento de archivos/red además de los límites. Sin reserva.
-Si falta un control exigido, el motor no arranca. Windows queda deshabilitado hasta verificar AppContainer;
-en Linux el centinela espera a que OmniCAD compruebe los topes y luego arranca el lanzador aislado.
+- P-271: la entrada de producción exige aislamiento de archivos/red además de los límites. En Linux, sin reserva: si
+  falta un control exigido, el motor no arranca. En Windows, mientras AppContainer no esté verificado (P-290), corre
+  como antes de P-271 dentro del Job Object y se avisa que no hay aislamiento de red ni de archivos.
 """
 import functools
 import json
@@ -529,7 +529,12 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                                              encoding="utf-8")
         # No ejecutar nunca argv original, aunque el usuario haya autorizado el paquete.
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
-        entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
+        job_object = aislamiento.usa_job_object()
+        if job_object:
+            entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),
+                       "TEMP": str(trabajo), "TMP": str(trabajo)}
+        else:
+            entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
         cerrojo = almacen._exclusion(gestor.carpeta()) if sha_esperado is not None else nullcontext()
         with cerrojo:
             if cancelacion is not None and cancelacion.is_set():
@@ -543,7 +548,11 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             try:
-                argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos)
+                if job_object:
+                    # P-290: AppContainer sin verificar; el motor corre como antes de P-271, dentro del Job Object.
+                    argv = [_corta(motor)] + argumentos
+                else:
+                    argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos)
                 ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
             except ControlesNoDisponibles:
                 aislamiento._estado.cache_clear()

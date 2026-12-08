@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-08 · P-271 en Windows.** Sin AppContainer verificado, el motor corre con el Job Object como antes de P-271; tarjeta, CLI y MCP avisan «Sin aislamiento de red ni de archivos en Windows» y Linux sin aislamiento sigue cerrado. La prueba de fluidez de la tarjeta borra las ventanas ajenas antes de medir. Ruff limpio; SDK 621 OK, 10 omitidos (Windows).
 - **2026-12-08 · P-271 verificado.** Mezcla con P-275/P-276; manifiesto 5. WSL: 604 OK con Rust y denegaciones reales sin controles. Windows sigue en gris: LPAC no arrancó (P-290). Ruff limpio. DEVOLVER; evidencia en `docs/plugins/P-271_verificacion.md`.
 - **2026-12-08 · P-276 verificado.** Diagnóstico: permiso ligado al SHA mostrado, inventario y topes corregidos. Ruff limpio; SDK 583 Windows/585 WSL, Cargo 5 por plataforma. Devolver a E7/E11 para la prueba con novato.
 - **2026-12-08 · P-275 reparado.** VTK legacy deduce `long` binario de 4/8 bytes; prueba con VTK real y Ctrl+Z de 3MF con Qt. Ruff limpio, SDK 526 Windows/527 WSL, Cargo 5 por plataforma. Integrar. Fuera de criterio: P-286 a P-289.
@@ -727,6 +728,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-08] Antes de medir fluidez de una tarjeta en pruebas, cerrá y borrá las ventanas que dejaron otras pruebas: su recálculo de estilos en el mismo `QApplication` cuenta como traba de la tarjeta. · Evidencia: `test_sdk_tareas_nativas.py::test_la_tarjeta_corre_aplica_sin_trabar_la_ventana` pasaba sola y fallaba con 260 ms en la suite completa.
 - [2026-12-08] Usá IDs cortos en parámetros pytest con contenidos grandes: Windows limita `PYTEST_CURRENT_TEST` a 32767 caracteres. · Evidencia: `test_sdk_diagnostico_nativo.py::test_fallo_y_limpieza`.
 - [2026-12-08] En VTK legacy binario deducí el ancho de `long` desde el bloque, no desde el equipo lector: Windows y Linux escriben la misma etiqueta. · Evidencia: `test_sdk_vtk_legacy.py`.
 - [2026-12-08] Al verificar la caja de una primitiva por API, indicá `anchor="corner"` si la esquina mínima debe coincidir con el origen. · Evidencia: `test_3mf_copiar_aplicar_exportar` falló con el anclaje por defecto.

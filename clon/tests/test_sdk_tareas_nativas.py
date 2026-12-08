@@ -279,13 +279,22 @@ def test_errores_de_las_herramientas(plugin, monkeypatch):
 def _tarjeta(motor, tarea):
     import time
 
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
     from omnicad.registro_uso.detector import UMBRALES
     from omnicad.ui.dialogo_tarea_nativa import DialogoTareaNativa
     app = QApplication.instance() or QApplication([])
+    # Las ventanas que dejaron otras pruebas encarecen el recálculo de estilos (se mide el evento de la tarjeta, no eso):
+    # se cierran y borran como al terminar la sesión (conftest), antes de medir.
+    for ajena in app.topLevelWidgets():
+        if ajena.windowType() == Qt.WindowType.Popup:     # lo borra su QCompleter: borrarlo acá es un borrado doble
+            continue
+        ajena.close()
+        ajena.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
     sesion = _caja()
     dlg = DialogoTareaNativa("motor", sesion.doc)
     dlg.tarea.setCurrentIndex(dlg.tarea.findData(tarea))

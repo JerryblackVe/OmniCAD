@@ -14,6 +14,7 @@ import pytest
 from _omplugin import escribir, id_valido, manifiesto
 
 from omnicad import sdk
+from omnicad import sdk_aislamiento_nativo as aislamiento
 from omnicad import sdk_ejecutor_nativo as ejecutor
 from omnicad import sdk_gestor_nativo as gestor
 from omnicad import sdk_paquetes_nativos as paquetes
@@ -330,6 +331,40 @@ def test_lanza_el_motor_desde_su_carpeta_instalada(datos, tmp_path):
     assert (ejecucion.carpeta / "config.json").read_text(encoding="utf-8") == '{"precision": 3}'
     ejecucion.descartar()
     assert not any((datos / "trabajos").iterdir())
+
+
+def test_appcontainer_pendiente_corre_con_el_job_y_linux_sin_aislamiento_sigue_cerrado(datos, tmp_path, monkeypatch):
+    """P-290: en Windows, sin AppContainer verificado, la tarea corre con el Job Object y se avisa que no hay
+    aislamiento de red ni de archivos; en Linux sin aislamiento sigue «No disponible: aislamiento Linux»."""
+    aislamiento._estado.cache_clear()
+    try:
+        if WIN:
+            estado = aislamiento.estado_aislamiento()
+            assert estado["available"] and estado["backend"] == "job-object"
+            assert estado["reason"] is None and estado["notice"] == aislamiento.AVISO_WINDOWS
+            hostname = os.path.join(os.environ["SystemRoot"], "System32", "hostname.exe")
+            with open(hostname, "rb") as archivo:
+                _instalar(tmp_path, motor=archivo.read())
+            gestor.conceder("motor")
+            ejecucion = ejecutor.iniciar_tarea("motor", "nombre")
+            try:
+                assert ejecucion.esperar(30) == "terminado", ejecucion.salida_motor
+                assert ejecucion.salida_motor.strip() and ejecucion.codigo == 0
+                resumen = gestor.resumen(gestor.instalados()["motor"])
+                assert resumen["available"] and resumen["isolation_notice"] == aislamiento.AVISO_WINDOWS
+            finally:
+                ejecucion.descartar()
+        # Linux sin aislamiento: se niega, también cuando esta prueba corre en Windows.
+        monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "linux-x64")
+        monkeypatch.setattr(aislamiento, "_probar_linux", lambda: False)
+        aislamiento._estado.cache_clear()
+        estado = aislamiento.estado_aislamiento()
+        assert not estado["available"] and estado["reason"] == aislamiento.SIN_LINUX
+        assert estado["notice"] is None
+        with pytest.raises(ValueError, match="aislamiento Linux"):
+            ejecutor.iniciar_tarea("motor", "nombre")
+    finally:
+        aislamiento._estado.cache_clear()
 
 
 _EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"

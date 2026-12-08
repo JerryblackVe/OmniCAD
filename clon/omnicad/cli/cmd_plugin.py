@@ -123,6 +123,8 @@ def aislamiento(ns):
         informe = r["result"]
         util.decir(f"Aislamiento: {informe['backend']}" if informe["available"] else informe["reason"],
                    error=not informe["available"])
+        if informe.get("notice"):
+            util.decir(informe["notice"])
     return 0 if r["ok"] and r["result"]["available"] else 1
 
 

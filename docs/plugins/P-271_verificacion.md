@@ -25,12 +25,13 @@ No hay reserva por ejecución directa ni por Job/cgroup solo. Se revisa nuevamen
 y el inventario antes de lanzar; la vigilancia de disco no sigue enlaces y la salida antigua
 se comprueba sin seguir enlaces.
 
-Windows: **AppContainer/LPAC no implementado**. No hay entorno Windows real para comprobar
-token, capacidades, ACL, red/loopback y Job. Se bloquea toda ejecución de motores nativos
-en Windows con «No disponible: AppContainer sin verificar». No se pretende cumplir la
-seguridad con un Job Object. Instalar/autorizar sigue permitido. Es un cambio deliberado de
-disponibilidad de los paquetes existentes; sus tests de ejecución en Windows no se borraron ni
-debilitaron y requieren que se complete AppContainer antes de poder pasar.
+Windows: **AppContainer/LPAC no implementado** (P-290). No hay entorno Windows real para comprobar
+token, capacidades, ACL, red/loopback y Job. Mientras tanto, los motores nativos corren en Windows
+con el Job Object como antes de P-271, y la tarjeta, la CLI y el MCP muestran «Sin aislamiento de
+red ni de archivos en Windows». No se pretende cumplir la seguridad con un Job Object: el aviso
+dice qué falta y P-290 sigue abierto. Instalar/autorizar sigue permitido. Los tests de ejecución en
+Windows vuelven a correr y queda una prueba nueva del contrato (corre con aviso; Linux sin
+aislamiento sigue cerrado).
 
 Referencias: [Microsoft: AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation),
 [LPAC](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer),

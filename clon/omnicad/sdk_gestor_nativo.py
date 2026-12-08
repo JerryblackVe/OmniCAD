@@ -282,6 +282,7 @@ def resumen(registro):
     return {"id": manifiesto["id"], "kind": "native", "version": manifiesto["version"], "sha256": registro["sha256"],
             "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
             "available": disponible(), "unavailable_reason": None if disponible() else motivo_no_disponible(),
+            "isolation_notice": aislamiento.estado_aislamiento().get("notice"),
             "tasks": tareas,
             **({"self_tests": manifiesto["self_tests"]} if "self_tests" in manifiesto else {}),
             "licenses": [{"component": li["component"], "spdx": li["spdx"]} for li in manifiesto.get("licenses", [])]}

@@ -16,10 +16,11 @@ _EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Control de AppContainer en Windows")
-def test_windows_no_disponible():
-    assert aislamiento.estado_aislamiento()["available"] is False
-    with pytest.raises(ValueError, match="AppContainer sin verificar"):
-        ejecutor.iniciar_tarea("p", "prueba")
+def test_windows_corre_con_job_object_y_avisa():
+    """P-290 pendiente: Windows corre con el Job Object y pide completar AppContainer."""
+    estado = aislamiento.estado_aislamiento()
+    assert estado["available"] is True and estado["backend"] == "job-object"
+    assert estado["notice"] == aislamiento.AVISO_WINDOWS
 
 
 @NATIVO

@@ -1,4 +1,6 @@
-"""P-271: solo se lanza un motor si existe aislamiento real y límites del SO."""
+"""P-271: en Linux solo se lanza un motor si existe aislamiento real y límites del SO. En Windows, mientras el
+AppContainer no esté verificado (P-290), corre como antes de P-271 con el Job Object y se avisa que no hay aislamiento
+de red ni de archivos."""
 import functools
 import hashlib
 import os
@@ -10,6 +12,7 @@ from pathlib import Path
 from . import sdk_paquetes_nativos as paquetes
 
 SIN_WINDOWS = "No disponible: AppContainer sin verificar"
+AVISO_WINDOWS = "Sin aislamiento de red ni de archivos en Windows"
 SIN_LINUX = "No disponible: aislamiento Linux"
 SIN_PLATAFORMA = "No disponible: plataforma incompatible"
 _LANZADOR = Path(__file__).with_name("sdk_aislamiento_linux.py")
@@ -125,7 +128,12 @@ def _estado(plataforma):
     backend = None
     motivo = SIN_PLATAFORMA
     if plataforma == "win-amd64":
-        motivo = SIN_WINDOWS
+        # P-290: falta AppContainer. En Windows queda el Job Object, como antes de P-271; en otro sistema un paquete
+        # win-amd64 no corre.
+        if sys.platform == "win32":
+            backend, motivo = "job-object", None
+        else:
+            motivo = SIN_WINDOWS
     elif plataforma == "linux-x64":
         motivo = SIN_LINUX
         try:
@@ -137,5 +145,12 @@ def _estado(plataforma):
 
 
 def estado_aislamiento():
+    """Estado para la tarjeta, la CLI y el MCP. `notice` avisa sin bloquear qué aislamiento falta."""
     plataforma, backend, motivo = _estado(paquetes.plataforma_actual())
-    return {"platform": plataforma, "available": backend is not None, "backend": backend, "reason": motivo}
+    return {"platform": plataforma, "available": backend is not None, "backend": backend, "reason": motivo,
+            "notice": AVISO_WINDOWS if backend == "job-object" else None}
+
+
+def usa_job_object():
+    """Windows mientras falte AppContainer (P-290): el motor corre con el Job Object, como antes de P-271."""
+    return sys.platform == "win32" and estado_aislamiento()["backend"] == "job-object"
