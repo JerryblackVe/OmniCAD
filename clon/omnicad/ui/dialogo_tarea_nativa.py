@@ -242,7 +242,11 @@ class DialogoTareaNativa(QDialog):
         self.python_incluido.setText(f"Python incluido {python['version']} · fuera de OmniCAD" if python else "")
         self.python_incluido.setVisible(bool(python))
         dep = self._dependencias.get(tarea["engine"])
-        self.dependencias_incluidas.setText("Dependencias: " + ", ".join(dep["components"]) if dep else "")
+        componentes = dep["components"] if dep else []
+        texto = ", ".join(componentes[:3])
+        if len(componentes) > 3:
+            texto += f" y {len(componentes) - 3} más"
+        self.dependencias_incluidas.setText("Dependencias: " + texto if dep else "")
         self.dependencias_incluidas.setToolTip("\n".join(dep["libraries"] + dep["python_paths"]) if dep else "")
         self.dependencias_incluidas.setVisible(bool(dep))
         filas = [("Tarea", self.tarea)]

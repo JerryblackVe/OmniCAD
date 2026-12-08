@@ -47,7 +47,10 @@ def _detalle_tarea(tarea):
     if tarea.get("python"):
         texto += f"\n  Python incluido {tarea['python']['version']} · fuera de OmniCAD"
     if tarea.get("dependencies"):
-        texto += "\n  Dependencias: " + ", ".join(tarea["dependencies"]["components"])
+        componentes = tarea["dependencies"]["components"]
+        texto += "\n  Dependencias: " + ", ".join(componentes[:3])
+        if len(componentes) > 3:
+            texto += f" y {len(componentes) - 3} más"
     for direccion, verbo in (("inputs", "Lee"), ("outputs", "Escribe")):
         puertos = tarea[direccion]
         if puertos:

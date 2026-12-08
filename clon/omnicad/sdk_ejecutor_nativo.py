@@ -563,6 +563,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                 raise
             except OSError as exc:
                 aislamiento._estado.cache_clear()
+                if job_object:
+                    raise ValueError(f"No se pudo iniciar el motor: {exc}") from exc
                 raise ValueError(aislamiento.SIN_LINUX) from exc
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
