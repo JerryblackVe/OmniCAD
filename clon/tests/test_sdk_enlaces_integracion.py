@@ -87,8 +87,49 @@ def test_encadenar_dos_puertos_y_guardar_procedencia(origen, tmp_path, monkeypat
     assert tareas.repetir(CONSUMIDOR) == "repetido"
 
 
-@pytest.mark.parametrize("caso", ["contenido", "ausente", "enlace", "duro"])
-def test_rechaza_archivo_de_origen_danado(origen, tmp_path, caso):
+def test_dos_puertos_con_trabajos_distintos(origen, tmp_path):
+    fuente = origen.parent.parent / "trabajos" / "abcdef012347"
+    (fuente / "salida").mkdir(parents=True)
+    (fuente / "salida/informe.json").write_bytes(b'{"valor":7}')
+    archivo = historial.Archivo(fuente, "motor", "producir", PRODUCTORA, "c" * 64, {}, {})
+    try:
+        archivo.copiar_salidas(fuente)
+        archivo.finalizar("listo", "", "")
+    finally:
+        archivo.cerrar()
+    declarados, _ = puertos.puertos(CONSUME)
+    ref_b = {"job": "abcdef012347", "output": "informe"}
+    elegidos = puertos.validar_seleccion(declarados, seleccion={"a": REF, "b": ref_b})
+    carpeta = tmp_path / "trabajos" / CONSUMIDOR
+    carpeta.mkdir()
+    puertos.preparar_archivos(carpeta, CONSUME, paquetes.EXTENSIONES,
+                              tareas.fuentes_entrada(declarados, elegidos), {})
+    assert (carpeta / "entrada/a.json").read_bytes() == CONTENIDO
+    assert (carpeta / "entrada/b.json").read_bytes() == b'{"valor":7}'
+
+
+def test_combina_manual_y_enlace(origen, tmp_path):
+    manual = tmp_path / "manual.json"
+    manual.write_bytes(b'{"valor":1}')
+    declarados, _ = puertos.puertos(CONSUME)
+    elegidos = puertos.validar_seleccion(declarados, seleccion={"a": REF, "b": {"file": str(manual)}})
+    carpeta = tmp_path / "trabajos" / CONSUMIDOR
+    carpeta.mkdir()
+    puertos.preparar_archivos(carpeta, CONSUME, paquetes.EXTENSIONES,
+                              tareas.fuentes_entrada(declarados, elegidos), {})
+    assert (carpeta / "entrada/a.json").read_bytes() == CONTENIDO
+    assert (carpeta / "entrada/b.json").read_bytes() == b'{"valor":1}'
+
+
+def test_rechaza_puerto_desconocido_con_enlace():
+    declarados, _ = puertos.puertos(CONSUME)
+    with pytest.raises(ValueError, match="desconocido"):
+        puertos.validar_seleccion(declarados, seleccion={"nope": REF})
+
+
+@pytest.mark.parametrize("caso, mensaje", [("contenido", "modificada"), ("ausente", "No se pudo copiar"),
+                                           ("enlace", "No se pudo copiar"), ("duro", "No se pudo copiar")])
+def test_rechaza_archivo_de_origen_danado(origen, tmp_path, caso, mensaje):
     ruta = origen / "salida/informe.json"
     if caso == "contenido":
         ruta.write_bytes(b'{"valor":9}')  # mismo tamaño, SHA distinto
@@ -105,11 +146,11 @@ def test_rechaza_archivo_de_origen_danado(origen, tmp_path, caso):
                 ruta.hardlink_to(externo)
         except OSError:
             pytest.skip("Sistema sin enlaces")
-    with pytest.raises(ValueError, match="No se pudo copiar"):
+    with pytest.raises(ValueError, match=mensaje):
         historial.copiar_salida(origen.parent, REF, tmp_path / "copia.json", "json")
 
 
-@pytest.mark.parametrize("estado", ["fallido", "interrumpido", "cancelado"])
+@pytest.mark.parametrize("estado", ["preparando", "corriendo", "fallido", "interrumpido", "cancelado"])
 def test_rechaza_origen_no_listo(origen, tmp_path, estado):
     r = historial.recuperar(origen)
     historial._guardar(origen, {**r, "state": estado})
@@ -208,6 +249,29 @@ def test_geometria_formato_uno_copia_exacta(tmp_path, monkeypatch):
     assert ruta.read_bytes() == original
     assert geo.volumen(tareas.leer_resultado(ruta, "step")) == pytest.approx(6000)
 
+
+def test_formato_uno_consume_enlace(origen, tmp_path):
+    antigua = {"engine": "motor", "title": "Consumir", "input": "json", "output": None, "command": ["{entrada}"]}
+    declarados, _ = puertos.puertos(antigua)
+    elegidos = puertos.validar_seleccion(declarados, seleccion={"entrada": REF})
+    carpeta = tmp_path / "trabajos" / CONSUMIDOR
+    carpeta.mkdir()
+    puertos.preparar_archivos(carpeta, antigua, paquetes.EXTENSIONES,
+                              tareas.fuentes_entrada(declarados, elegidos), {})
+    assert (carpeta / "entrada.json").read_bytes() == CONTENIDO
+
+
+def test_rechaza_cambio_durante_copia(origen, tmp_path, monkeypatch):
+    original = historial._copiar
+
+    def cambiado(*args, **kwargs):
+        resultado = original(*args, **kwargs)
+        resultado[1] = "0" * 64  # el origen cambió mientras se copiaba
+        return resultado
+
+    monkeypatch.setattr(historial, "_copiar", cambiado)
+    with pytest.raises(ValueError, match="modificada"):
+        historial.copiar_salida(origen.parent, REF, tmp_path / "copia.json", "json")
 
 
 @NATIVO

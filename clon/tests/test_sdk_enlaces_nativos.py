@@ -16,7 +16,7 @@ def test_enlace_valido(puerto):
 
 
 @pytest.mark.parametrize("referencia", [
-    {"job": "../afuera", "output": "informe"}, {"job": "ABCDEF012345", "output": "informe"},
+    {}, {"job": "../afuera", "output": "informe"}, {"job": "ABCDEF012345", "output": "informe"},
     {"job": "abcdef0123456", "output": "informe"}, {"job": True, "output": "informe"},
     {"job": "abcdef012345", "output": "../salida"}, {"job": "abcdef012345", "output": "a/b"},
     {"job": "abcdef012345", "output": "Informe"}, {"job": "abcdef012345", "output": None},

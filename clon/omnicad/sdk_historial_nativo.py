@@ -195,12 +195,13 @@ def copiar_salida(base, referencia, destino, formato, cancelacion=None):
             esperado = registro["outputs"][nombre]
             try:
                 cantidad = puertos.comprobar_salida(carpeta, ruta, {**puerto, "required": True}, tope)
-                if cantidad != esperado[0] or _copiar(ruta, Path(destino), cantidad, cancelacion) != esperado:
-                    raise ValueError("La salida de origen fue modificada")
+                copiado = _copiar(ruta, Path(destino), cantidad, cancelacion)
             except InterruptedError:
                 raise
             except (OSError, ValueError) as exc:
                 raise ValueError("No se pudo copiar la salida de origen") from exc
+            if cantidad != esperado[0] or copiado != esperado:
+                raise ValueError("La salida de origen fue modificada")
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             return
