@@ -10,6 +10,7 @@ from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_gestor_nativo as gestor
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_puertos_nativos as puertos
+from . import sdk_python_nativo as python
 
 TOPE_INFORME = 64 * 1024
 
@@ -178,6 +179,8 @@ def diagnosticar(plugin, motor=None, *, ejecutar=True, cancelacion=None):
     elif ejecutar and concedido and not gestor.concedido(plugin):
         concedido = False
         filas = [_fila(n, "changed", "Cambió la autorización") for n in elegidos]
+    for fila in filas:
+        fila.update(python.metadatos(manifiesto, fila["engine"]))
     disponible = disponible and all(fila["state"] != "unavailable" for fila in filas)
     return {"plugin": plugin, "sha256": sha, "integrity": integridad, "granted": concedido,
             "available": disponible, "motors": filas}

@@ -11,6 +11,7 @@ from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_diagnostico_nativo as diagnostico
 from .. import sdk_puertos_nativos as puertos
+from .. import sdk_python_nativo as python
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
 from .registro import herramienta
@@ -117,7 +118,8 @@ def check_plugin_package(sesion, path: str):
         datos = _nativo(sdk_paquetes_nativos.inspeccionar, ruta, sdk._id_valido)
         return {"id": datos["id"], "version": datos["version"], "kind": "native",
                 "tasks": sorted(datos.get("tasks", {})), "permissions": sorted(datos["permissions"]), "valid": True,
-                **({"self_tests": datos["self_tests"]} if "self_tests" in datos else {})}
+                **({"self_tests": datos["self_tests"]} if "self_tests" in datos else {}),
+                **({"python_engines": datos["python_engines"]} if "python_engines" in datos else {})}
     try:
         punto = sdk_paquetes.inspeccionar(ruta, sdk.GRUPO_ENTRADA, sdk._id_valido,
                                           avisar=lambda aviso: sesion.avisar(" — ".join(aviso)))
@@ -214,7 +216,7 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
                               or s.get("apply") == "parameters" and "parametros" in manifiesto["permissions"]
                               for s in salidas.values()),
                           "unavailable_reason": None if sdk_gestor_nativo.disponible() else
-                          sdk_gestor_nativo.motivo_no_disponible()})
+                          sdk_gestor_nativo.motivo_no_disponible(), **python.metadatos(manifiesto, tarea["engine"])})
     return {"tasks": lista}
 
 
@@ -386,3 +388,17 @@ def diagnose_native_plugin(sesion, plugin: str, engine: str | None = None, run: 
     engine: motor a comprobar; si falta, todos.
     run: false revisa solo los archivos; true también ejecuta las pruebas autorizadas."""
     return _tarea(diagnostico.diagnosticar, plugin, engine, ejecutar=run)
+
+
+
+@herramienta("get_plugin_python_runtimes", "avanzado",
+             "Consulta los intérpretes Python incluidos en un plugin nativo, sin ejecutar ni conceder permisos.")
+def get_plugin_python_runtimes(sesion, plugin: str):
+    """plugin: ID del plugin nativo instalado (list_plugins)."""
+    registro = sdk_gestor_nativo.instalados().get(plugin)
+    if registro is None:
+        raise error("NOT_FOUND", f"El plugin nativo {plugin} no está instalado")
+    manifiesto = registro["manifest"]
+    return {"plugin": plugin, "platform": manifiesto["platform"],
+            "python_engines": manifiesto.get("python_engines", {}),
+            "granted": sdk_gestor_nativo.concedido(plugin), "executed": False}

@@ -20,6 +20,7 @@ from . import carpeta_datos, sdk
 from . import sdk_aislamiento_nativo as aislamiento
 from . import sdk_almacen_nativo as almacen
 from . import sdk_paquetes_nativos as paquetes
+from . import sdk_python_nativo as python
 from .sdk_puertos_nativos import puertos
 
 _LOG = logging.getLogger(__name__)
@@ -278,12 +279,13 @@ def resumen(registro):
         entradas, salidas = puertos(tarea)
         tareas.append({"id": clave, "title": tarea["title"], "input": tarea.get("input"),
                        "output": tarea.get("output"), "inputs": entradas, "outputs": salidas,
-                       "limits": paquetes.limites_efectivos(tarea)})
+                       "limits": paquetes.limites_efectivos(tarea), **python.metadatos(manifiesto, tarea["engine"])})
     return {"id": manifiesto["id"], "kind": "native", "version": manifiesto["version"], "sha256": registro["sha256"],
             "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
             "available": disponible(), "unavailable_reason": None if disponible() else motivo_no_disponible(),
             "isolation_notice": aislamiento.estado_aislamiento().get("notice"),
             "tasks": tareas,
+            **({"python_engines": manifiesto["python_engines"]} if "python_engines" in manifiesto else {}),
             **({"self_tests": manifiesto["self_tests"]} if "self_tests" in manifiesto else {}),
             "licenses": [{"component": li["component"], "spdx": li["spdx"]} for li in manifiesto.get("licenses", [])]}
 

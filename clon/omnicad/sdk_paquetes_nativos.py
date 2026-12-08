@@ -1,7 +1,7 @@
 """P-268: lectura inerte del formato nativo `.omplugin`; no instala ni ejecuta motores.
 
-Formatos 1, 2, 3 y 4 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
-Un `.omplugin` no lleva Python que corra dentro de OmniCAD; el código Python sigue siendo `.whl`."""
+Formatos 1–5 y 8 (guía: docs/plugins/README.md): manifiesto estricto y motores nativos declarados.
+El formato 8 admite CPython incluido, siempre fuera de proceso; los `.whl` siguen siendo para el SDK interno."""
 import hashlib
 import json
 import math
