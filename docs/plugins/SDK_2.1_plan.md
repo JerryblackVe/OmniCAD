@@ -583,7 +583,10 @@ sigue sin ejecutar código. No cambia la autorización ni el formato del paquete
 - Linux x86-64: espacios de nombres de usuario, montaje privado, PID, IPC, UTS y red,
   usando util-linux presente en el sistema, sin instalar nada. Raíz nueva, solo versión
   extraída de lectura, trabajo de lectura/escritura, bibliotecas del sistema de lectura,
-  proc de PID aislado y dispositivos mínimos. No montar HOME, /etc, /run, /sys ni discos.
+  proc de PID aislado solo si el núcleo lo admite (si no, sin proc) y /dev/null.
+  No montar HOME, /etc, /run, /sys ni discos.
+  Bibliotecas limitadas a /lib/x86_64-linux-gnu, /usr/lib/x86_64-linux-gnu y /lib64,
+  de dueño root, sin directorios de usuario. Solo usuario común (no root).
   No conservar descriptores ajenos; sin capacidades y no_new_privs; filtro seccomp
   nativo, deniega sockets, cambios de espacios de nombres, montaje y syscalls no admitidas.
   Trabajo y raíz temporal limitados; conservar cgroup v2, muerte de hijos, CPU, memoria,

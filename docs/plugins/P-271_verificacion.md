@@ -1,0 +1,141 @@
+# P-271 · Aislamiento: entrega parcial y verificación pendiente
+
+Base main: `60ed9b84ed4c99c0be2e4bf78f7948a662ef5ecf`.
+Rama `trabajo/chatgpt-P-271`. Código: `b19dda1bfbf9787bf57766afc4ee15d479e8c539`.
+[Contrato](SDK_2.1_plan.md#9-encargo-completo--p-271--aislamiento-de-motores).
+Solo P-271. No iniciar P-269.
+
+## Resultado y decisiones de seguridad
+
+Linux x86-64: lanzador de confianza con util-linux del sistema, namespaces de usuario,
+montaje privado, red, PID, IPC, UTS y cgroup; tmpfs de raíz solo lectura, montajes no recursivos
+de paquete (solo lectura, inventario exacto SHA-256), trabajo (escritura, noexec),
+bibliotecas del sistema y /dev/null. Capabilities y bounding set a cero; no_new_privs y
+seccomp x86-64 por lista positiva; clone no permite nuevos namespaces, clone3 ENOSYS para
+fallback de libc, no sockets ni io_uring. Descriptores ajenos cerrados. El motor no recibe
+la vista del anfitrión ni sus variables. En este núcleo se rechazó montar proc con subset=pid
+(EPERM); se omite proc, no se monta el proc del anfitrión. El ejemplo Rust usa argv[0]
+absoluto si current_exe no está disponible.
+
+No se instala dependencia ni se cambia el contrato del manifiesto. Se conserva el ejecutor
+existente y su control cgroup. La disponibilidad se calcula mediante una prueba de confianza
+dentro de ese mismo ejecutor (no con mocks ni con un plugin), se guarda en sesión, y
+cada lanzamiento vuelve a aplicar namespaces y seccomp. El lanzador no admite root.
+No hay reserva por ejecución directa ni por Job/cgroup solo. Se revisa nuevamente la concesión
+y el inventario antes de lanzar; la vigilancia de disco no sigue enlaces y la salida antigua
+se comprueba sin seguir enlaces.
+
+Windows: **AppContainer/LPAC no implementado**. No hay entorno Windows real para comprobar
+token, capacidades, ACL, red/loopback y Job. Se bloquea toda ejecución de motores nativos
+en Windows con «No disponible: AppContainer sin verificar». No se pretende cumplir la
+seguridad con un Job Object. Instalar/autorizar sigue permitido. Es un cambio deliberado de
+disponibilidad de los paquetes existentes; sus tests de ejecución en Windows no se borraron ni
+debilitaron y requieren que se complete AppContainer antes de poder pasar.
+
+Referencias: [Microsoft: AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation),
+[LPAC](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer),
+[unshare](https://man7.org/linux/man-pages/man1/unshare.1.html),
+[user namespaces](https://man7.org/linux/man-pages/man7/user_namespaces.7.html),
+[mount namespaces](https://man7.org/linux/man-pages/man7/mount_namespaces.7.html),
+[chroot](https://man7.org/linux/man-pages/man2/chroot.2.html). La lista de syscalls
+se contrastó con asm/unistd_64.h del entorno x86-64.
+
+## Salidas reales
+
+Entorno Linux, Python 3.13.5, pytest 9.0.2. Clon completo no disponible:
+git ls-remote falló por DNS. Copias locales en /tmp/p271; hashes verificados
+contra los blobs remotos de lanzador, contrato, tests de kernel, API/CLI y empaquetado.
+Sin sustituir el núcleo Linux: ejecución directa de unshare y lanzador como nobody;
+un ejecutable C compilado con cc y un proceso hijo probaron archivo sintético ajeno,
+ruta absoluta/relativa/enlace, entrada, lectura y escritura de paquete, raíz de solo
+lectura, sockets IPv4/IPv6/Unix, unshare/mount, no_new_privs, entorno y salida.
+No es todavía prueba de integración con cgroup. Primera ejecución del lanzador abortó
+con código 125 al intentar montar proc; tras la alternativa restrictiva pasó.
+Primera tanda: 10 passed in 0.25s; siguiente: 12 passed in 0.20s.
+Última tanda (13 incluye pruebas unitarias de inventario, estado y rutas, además de las dos de kernel):
+
+```
+$ runuser -u nobody -- env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/tmp/p271 /opt/pyvenv/bin/python -m pytest tests/test_sdk_aislamiento_linux.py -q -p no:cacheprovider
+.............                                                            [100%]
+13 passed in 0.19s
+
+$ python aislar_api.py
+...                                                                      [100%]
+3 passed in 0.04s
+
+$ PYTHONPATH=/tmp/p271 python -m pytest clon/tests/test_sdk_manifiesto_puertos.py -q -p no:cacheprovider
+.................                                                        [100%]
+=============================== warnings summary ===============================
+clon/tests/test_sdk_manifiesto_puertos.py: 96 warnings
+  /tmp/p271/omnicad/sdk_paquetes_nativos.py:136: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+    and not PureWindowsPath(parte).is_reserved()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+17 passed, 96 warnings in 0.08s
+```
+
+La segunda corrida usa el arnés aislado de API (sustituye gestor, ejecutor,
+núcleo, timeline, catálogo y utilidades CLI), no certifica seguridad.
+La tercera usa lector ZIP, empaquetador y puertos reales. Total 33 aprobadas
+en tres corridas diferentes, no una suite completa.
+py_compile de lanzador, contrato, API/CLI, empaquetador y sus tests locales: exit 0.
+
+```
+$ runuser -u nobody -- systemd-run --user --scope --quiet --collect true
+Failed to connect to user scope bus via local transport: No such file or directory
+systemd-run exit=1
+$ python -m ruff check .
+/opt/pyvenv/bin/python: No module named ruff
+ruff exit=1
+$ cargo test --offline
+bash: line 1: cargo: command not found
+cargo exit=127
+$ git ls-remote https://github.com/JerryblackVe/OmniCAD.git HEAD
+fatal: unable to access 'https://github.com/JerryblackVe/OmniCAD.git/': Could not resolve host: github.com
+git exit=128
+```
+
+No se ejecutaron el SDK integrado, executor/gestor completos, el ejemplo Rust,
+los tests nuevos test_sdk_aislamiento_ejecutor.py y test_sdk_ejemplo_aislamiento.py,
+la suite afectada ni los tests de UI (PySide6 ausente). No se regeneraron
+docs/agentes/herramientas.md y docs/agentes/cli.md. No se tocó PROJECT_LOG.md.
+El código de Windows previo permanece como mecanismo de límites, no como vía de producción.
+
+## Lista UX · revisión estática, aceptación pendiente
+
+[Fuente única: protocolo UX](../protocolo_ux.md).
+
+1. [ ] Sin nuevas tarjetas; verificar.
+2. [ ] Sin campos adicionales; revisar texto de Autorizar.
+3. [ ] Pie conservado; falta prueba a 150 %.
+4. [ ] Correr/Aceptar quedan grises si falta aislamiento; falta prueba Qt.
+5. [ ] Previa existente; motivo de indisponibilidad en tarjeta; verificar.
+6. [ ] _decir y tooltips existentes; falta comprobar visibilidad.
+7. [ ] No cambia geometría ni transacción; pruebas de deshacer pendientes.
+8. [ ] Tooltips de ejecución conservados, con motivo; verificar.
+9. [ ] Ayuda existente; comprobar comprensión del aviso.
+10. [ ] Nueva herramienta MCP/CLI; catálogos por regenerar.
+11. [ ] Simple/experto: sin comprobar.
+12. [ ] Temas y 150 %: sin captura. Sin estilos propios nuevos.
+13. [x] Sin animaciones (diff).
+14. [ ] Prueba novato E7/E11 pendiente.
+15. [x] Enlace a protocolo, sin duplicar reglas.
+
+## Antes de aceptar
+
+- Implementar y auditar LPAC en Windows real como usuario común: token, SID propio,
+  sin capacidades, sin excepciones de red, ACL mínimas, handles, Job suspendido y limpieza.
+  No reactivar motores hasta pasar pruebas reales de red, archivos y descendientes.
+- En WSL comprobar el flujo integrado unshare + centinela + cgroup; correr los tests de
+  ejecutor, gestor, tareas, ejemplo Rust y tests nuevos de P-271. Probar límite/cancelación,
+  cierre del anfitrión, revocación, cambios de versión, dos trabajos y rutas WSL no ext4.
+  Probar fallos de mount, unshare, seccomp y permisos sin ejecutar motor.
+- Auditar syscall allowlist y montajes en cada plataforma admitida, especialmente runtime
+  fuera de la ABI Debian/Ubuntu, syscalls nuevas, fd heredados, procesos hijos y señales.
+  No exponer bibliotecas en rutas de la persona. Sin garantía contra kernel vulnerable
+  o anfitrión ya comprometido; el control de disco sigue siendo por vigilancia, no cuota dura.
+- Medir espera inicial de disponibilidad (puede bloquear por el tiempo de creación del scope)
+  y rehash de paquetes grandes; revisar UX de autorización, tarea en gris y errores.
+- Compilar Rust y ejecutar pruebas reales; correr Ruff, tests afectados, test_seguimiento.py,
+  test_doc_agentes.py, test_claves_comandos.py, test_b951_plugin_apagado.py; regenerar catálogos.
+- Estado parcial: no integrar como terminado hasta los siete criterios; no empezar P-269.
