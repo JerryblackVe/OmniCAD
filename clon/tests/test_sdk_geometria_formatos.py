@@ -4,6 +4,9 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from omnicad import api
 from omnicad import sdk_ejecutor_nativo as ejecutor
@@ -11,6 +14,8 @@ from omnicad import sdk_tareas_nativas as tareas
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import intercambio
 from omnicad.nucleo import malla as ml
+from omnicad.ui.preferencias import Preferencias
+from omnicad.ui.ventana import VentanaPrincipal
 from test_sdk_ejecutor_nativo import NATIVO, PY, _entorno
 
 
@@ -53,8 +58,23 @@ def test_3mf_copiar_aplicar_exportar(tmp_path, monkeypatch):
     assert len(sesion.doc.operaciones) == pasos + 1
     nuevo = next(c for c in sesion.doc.estado_final.cuerpos.values() if c.nombre == "Resultado")
     assert nuevo.tipo == "malla" and len(nuevo.forma.caras) == 12 and len(np.unique(nuevo.forma.grupos)) == 2
-    sesion.doc.deshacer()
+    app = QApplication.instance() or QApplication([])
+    prefs = Preferencias(QSettings(str(tmp_path / "atajos.ini"), QSettings.IniFormat))
+    ventana = VentanaPrincipal(sesion.doc, prefs=prefs)
+    try:
+        ventana.show()
+        ventana.activateWindow()
+        assert QTest.qWaitForWindowActive(ventana)
+        ventana.visor.setFocus()
+        QTest.keyClick(ventana.visor, Qt.Key_Z, Qt.ControlModifier)
+        app.processEvents()
+    finally:
+        ventana.doc.modificado = False
+        ventana.close()
+        ventana.deleteLater()
+        app.processEvents()
     assert len(sesion.doc.operaciones) == pasos
+    assert "Resultado" not in [c.nombre for c in sesion.doc.estado_final.cuerpos.values()]
     _trabajo(monkeypatch, m, "3mf")
     copia = ml.leer_3mf(tareas.exportar_resultado("j", tmp_path / "copia.3mf", "r"))
     assert len(copia.caras) == 12 and len(np.unique(copia.grupos)) == 2

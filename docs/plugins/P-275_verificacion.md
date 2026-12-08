@@ -1,4 +1,4 @@
-# P-275 · Verificación pendiente
+# P-275 · Verificación
 
 Base: `8b48ac2e97bd29fc505b8b6a69c8d15bfaecdd5a`. Rama: `trabajo/chatgpt-P-275`.
 Quinta vuelta: `e9debd2bc26f81396e938c5b4ba662a4bf1f7128`. Sexta vuelta: formato 4 habilitado en la rama, no integrar hasta verificar los pendientes.
@@ -135,7 +135,7 @@ No se tocó PROJECT_LOG.md.
 - Se alcanzó el tope de seis vueltas. Mantener la fila abierta hasta verificar
   todos los criterios de la sección 7; no empezar P-276.
 
-## Revisión de los siete criterios
+## Revisión anterior de los siete criterios
 
 | Criterio | Evidencia |
 | --- | --- |
@@ -177,12 +177,20 @@ y tests en un checkout separado para conservar los cambios locales de `/home/pru
 
 ## Verificación (Sol 6.2)
 
-- **DEVOLVER P-275.** Código verificado: `d596236fd530e4a211c600405e913d93d7e98478`, en `item/P-275`.
+- **INTEGRAR P-275.** Reparación verificada en `item/P-275`, sobre `417d5f2a`.
 - **Ruff:** `All checks passed!`
-- **Windows, SDK:** `516 passed, 3 skipped, 4 warnings in 50.55s`. Malla, catálogos y seguimiento: `662 passed in 23.84s`.
-- **WSL Ubuntu 24.04, `prueba`, `xvfb-run`:** `517 passed, 2 skipped, 4 warnings in 40.74s`.
-- **Cargo offline:** `Finished release` en Windows (2.59 s) y WSL (1.97 s); `5 passed; 0 failed` en Windows.
-- Se conserva el **manifiesto 4**, exigido por el plan: 3MF se rechaza en v3 y se acepta en v4.
-- Corregí el anclaje del test de la caja y el rechazo de objetos 3MF vacíos. Probé eco, permisos y deshacer del documento; actualicé CLI y catálogo MCP.
-- **Ponytail-review:** VTK 9.6.2 para Windows escribe `long` binario de 4 bytes; el lector espera 8 y da `VTK: bloque binario truncado`.
-- Quedan el pico de memoria de rejillas, exportación 3MF con muchos grupos, campos homónimos, el diagnóstico nativo de BREP y la validación visual (incluido Ctrl+Z físico). Sin push.
+- **SDK, Windows (`turno.py`, `-W error`):** `526 passed, 3 skipped in 57.57s`. Se omitieron el caso de systemd y dos casos de enlaces simbólicos. Malla, catálogos, seguimiento y plugin apagado: `666 passed in 25.15s`.
+- **SDK, WSL Ubuntu 24.04 (`prueba`, `xvfb-run -a`, Qt offscreen, `-W error`):** `527 passed, 2 skipped in 46.43s`, en copia separada de la rama. Los dos casos omitidos son específicos de Windows.
+- **Cargo, motor nativo:** `cargo test --offline` dio `5 passed; 0 failed` y `cargo build --release --offline` terminó en Windows (`0.01s`) y WSL (`0.60s`).
+- **Criterio 5:** `long` y `unsigned_long` usan el ancho que corresponde a la frontera del bloque binario (4 u 8 bytes); `vtktypeint64` sigue fijo en 8. Se prueba con archivos `struct` y contra VTK 9.6.2 en los dos sistemas. Antes del arreglo: `6 failed, 20 passed`; después: todo verde en la suite SDK.
+- **Criterio 2:** el test de los dos grupos ahora envía Ctrl+Z a la ventana OmniCAD con Qt y comprueba que se quita el cuerpo aplicado en un solo paso. Sin prueba manual de novato ni validación visual de temas, modos o escala de texto.
+- El selector general dio `969` archivos en `57` grupos; se aplicó el recorte del protocolo. La primera pasada Windows falló en el ejemplo Placa (`Falta plugin`); pasó aislado y en la nueva corrida SDK con `PYTHONPATH` apuntando al worktree. En WSL, `xcb` abortó al crear `QApplication`; la corrida con Qt offscreen pasó. La comparación directa con VTK evita la deprecación de `vtk_to_numpy` con NumPy 2.5 que el selector marcaba como error.
+
+| Pendiente | ¿Rompe uno de los siete criterios? | Seguimiento |
+|---|---|---|
+| Pico de memoria de rejillas | **No.** El 6 mide el rechazo de VTU con más de 1 GiB de datos zlib antes de descomprimir (`test_tope_descompresion`); el pico total al retener y concatenar arreglos queda fuera de esa medida. | P-286 |
+| 3MF con muchos grupos | **No.** El 2 comprueba el cubo de dos grupos, incluyendo exportar y releer; no fija rendimiento con muchos grupos. | P-287 |
+| Campos homónimos | **No.** El 5 compara un campo de puntos y uno de celdas y pagina `altura`. El contrato identifica por nombre; no define un selector para dos asociaciones con el mismo nombre. | P-288 |
+| Diagnóstico nativo de BREP | **No.** El 6 exige rechazar un BREP a más de 1 km, cubierto por `test_brep_copia_aplicacion_y_exportacion`. El texto extra de OCC aparece en el caso distinto de BREP mal formado. | P-289 |
+
+Los IDs se cotejaron en las listas de seguimiento de todos los worktrees registrados. **Ponytail-review:** revisados el presupuesto previo a leer el bloque, la separación de VTK binario y los lectores ASCII/VTU que comparten tipos. El formato no guarda el ancho; ante dos fronteras plausibles se conserva el de 64 bits por compatibilidad. No se detectó otro uso del ancho fijo para `long` fuera de la tabla del lector.

@@ -1,4 +1,6 @@
 """P-275: rejillas VTK legacy; vtk solo como referencia de pruebas."""
+import struct
+
 import numpy as np
 import pytest
 
@@ -50,10 +52,30 @@ def test_truncado_binario():
         ciencia.leer_vtk(_CAB.replace(b"ASCII", b"BINARY") + b"POLYDATA\nPOINTS 1 double\n1234")
 
 
+@pytest.mark.parametrize("tipo, codigo, valores", [
+    ("long", "i", (-5, 2**30)),
+    ("long", "q", (-5, 2**40)),
+    ("unsigned_long", "I", (10, 2**31)),
+    ("unsigned_long", "Q", (10, 2**40)),
+    ("vtktypeint64", "q", (-5, 2**40)),
+])
+@pytest.mark.parametrize("siguiente", [b"", b"\r\notro 1 2 int\r\n" + struct.pack(">2i", 3, 7)])
+def test_ancho_long_binario(tmp_path, tipo, codigo, valores, siguiente):
+    ruta = tmp_path / "ancho.vtk"
+    cantidad = 2 if siguiente else 1
+    ruta.write_bytes(_CAB.replace(b"ASCII", b"BINARY") + b"POLYDATA\nPOINTS 2 float\n"
+        + struct.pack(">6f", 0, 0, 0, 1, 1, 1)
+        + f"\nPOINT_DATA 2\nFIELD campos {cantidad}\nvalor 1 2 {tipo}\n".encode()
+        + struct.pack(f">2{codigo}", *valores) + siguiente)
+    r = ciencia.leer_vtk(ruta.read_bytes())
+    assert r.campos["valor"].valores[:, 0].tolist() == list(valores)
+    if siguiente:
+        assert r.campos["otro"].valores[:, 0].tolist() == [3, 7]
+
+
 @pytest.mark.parametrize("version, binario", [(51, False), (42, True), (51, True), (42, False)])
 def test_contra_vtk(tmp_path, version, binario):
     vtk = pytest.importorskip("vtk")
-    from vtk.util.numpy_support import vtk_to_numpy
 
     puntos = vtk.vtkPoints()
     puntos.SetDataTypeToDouble()
@@ -73,6 +95,11 @@ def test_contra_vtk(tmp_path, version, binario):
             campo.InsertNextValue(i / 2)
         campo.GetInformation().Set(vtk.vtkDataArray.UNITS_LABEL(), "mm")
         asociacion.AddArray(campo)
+    largos = vtk.vtkLongArray()
+    largos.SetName("largos")
+    largos.InsertNextValue(-3)
+    largos.InsertNextValue(2**30 if largos.GetDataTypeSize() == 4 else 2**40)
+    g.GetCellData().AddArray(largos)
     ruta = tmp_path / "rejilla.vtk"
     w = vtk.vtkUnstructuredGridWriter()
     w.SetFileName(str(ruta))
@@ -84,12 +111,13 @@ def test_contra_vtk(tmp_path, version, binario):
         w.SetFileTypeToASCII()
     assert w.Write() == 1
     r = ciencia.leer_vtk(ruta.read_bytes())
-    np.testing.assert_allclose(r.puntos, vtk_to_numpy(puntos.GetData()), atol=1e-12, rtol=0)
+    np.testing.assert_allclose(r.puntos, [puntos.GetPoint(i) for i in range(5)], atol=1e-12, rtol=0)
     assert r.conectividad.tolist() == [0, 1, 2, 3, 0, 1, 2, 4]
     assert r.desplazamientos.tolist() == [0, 4, 8] and r.tipos.tolist() == [10, 10]
     assert r.campos["altura z"].asociacion == "point" and r.campos["area"].asociacion == "cell"
     np.testing.assert_allclose(r.campos["altura z"].valores[:, 0], np.arange(5) / 2, atol=1e-12, rtol=0)
     np.testing.assert_allclose(r.campos["area"].valores[:, 0], [0, .5], atol=1e-12, rtol=0)
+    np.testing.assert_array_equal(r.campos["largos"].valores[:, 0], [largos.GetValue(i) for i in range(2)])
 
 
 def test_field_metadatos_entre_campos():
