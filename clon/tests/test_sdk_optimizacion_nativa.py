@@ -154,3 +154,47 @@ def test_api_y_cli(entorno, capsys):
     assert json.loads(capsys.readouterr().out)["result"]["best"]["value"] == 0
     assert main(["plugin-optimization", id_, "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["result"]["optimization"] == id_
+
+
+def test_revocacion_conserva_mejor_y_no_lanza(entorno):
+    estado, _, _, job = entorno
+    estado["pausa"] = True
+    id_ = optimizacion.iniciar(job, {"pasos": [2, 3, 4]}, "informe", "error")["optimization"]
+    try:
+        _hasta(lambda: len(estado["motores"]) == 2)
+        motor = estado["motores"][1]
+        estado["concedido"] = False
+        motor.estado = "terminado"
+        motor.fin.set()
+        r = _final(id_)
+        assert r["state"] == "fallido" and r["best"]["value"] == 1
+        assert r["rows"][0]["job"] is not None and r["rows"][1]["job"] is None
+        assert len(estado["motores"]) == 2
+    finally:
+        optimizacion.cancelar(id_)
+
+
+def test_tarjeta_optimizacion(entorno):
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui.dialogo_optimizacion_nativa import DialogoOptimizacionNativa
+
+    _, _, _, job = entorno
+    app = QApplication.instance() or QApplication([])
+    dlg = DialogoOptimizacionNativa(job, TAREA)
+    dlg.grilla.setText('{"pasos":[1,2,3]}')
+    dlg.medida.setText("error")
+    try:
+        dlg._aceptar()
+        fin = time.monotonic() + 10
+        while not dlg._terminado:
+            assert time.monotonic() < fin
+            app.processEvents()
+            time.sleep(0.02)
+        assert dlg.informe["best"]["value"] == 0
+        assert dlg.tabla.rowCount() == 3 and dlg.avance.value() == 3
+        assert dlg.boton_ok.text() == "Cerrar"
+    finally:
+        if not dlg._terminado and dlg._id is not None:
+            optimizacion.cancelar(dlg._id)
+        dlg.close()
