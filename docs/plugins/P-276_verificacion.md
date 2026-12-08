@@ -84,3 +84,47 @@ No se pudo invocar impeccable/design:ux-copy ni abrir la ventana.
 
 Código de entrega: `2d552bd491294c3937d2bb85769c032652796fce`. Se añadió además prueba de límites de un proceso Python real
 (sin compilar Rust), con gestor sustituido; no se ejecutó aquí.
+
+## Revisión de los siete criterios
+
+1. **Contrato:** se conserva el manifiesto 5. `self_tests` es una clave raíz nueva que habilita una ejecución automática tras autorizar; la sección 4 exige subir el formato y mantener el rechazo en 1–4. La fila 4 del plan ahora distingue inspección al instalar de ejecución tras autorizar y declara la dependencia de JSON de P-274 (que ya depende de P-273).
+2. **Autorización:** `test_sdk_gestor_nativo.py` verifica instalar, actualizar y revisar sin lanzar; `test_sdk_ui_diagnostico.py` verifica una ejecución automática tras autorizar. Se ata la aprobación al SHA mostrado, con prueba de actualización entre revisión y autorización.
+3. **Integridad:** `test_sdk_diagnostico_nativo.py` cubre cambio con fecha y tamaño conservados, archivo ausente, archivo extra y cambio de versión durante la prueba. El arranque del diagnóstico vuelve a comprobar versión y concesión con el mismo cerrojo que usa el gestor. Una escritura externa del mismo usuario todavía puede cambiar archivos entre la comprobación y el uso; el aislamiento queda en P-271.
+4. **Informe:** se comprueban reporte ausente, basura, exceso, enlaces, coherencia, código de salida no cero y comprobación negativa. `test_autoprueba_rust` usa el ejecutable y su biblioteca reales y exige el resultado `[2,4,6]`.
+5. **Límites:** `test_diagnostico_motor_python_real` comprueba proceso cortado, tiempo, disco y salida 77, con limpieza. El tope de disco ahora se mide desde antes de iniciar y se revisa también al terminar. El caso Linux sin `systemd-run` devuelve `unavailable` sin lanzar el motor.
+6. **Superficies:** MCP por stdio y CLI real en Windows devolvieron informes JSON idénticos: `not_granted` (1), `not_run` con `--static` (0) y `passed` (0). La prueba del diálogo comprueba que procesa eventos mientras el motor espera, muestra éxito y fallo como texto plano y conserva la autorización. El código 130 de la CLI se comprueba inyectando `KeyboardInterrupt`; la cancelación del proceso se prueba por separado.
+7. **Entrega:** catálogo regenerado (469 herramientas), guía, CLI y CHANGELOG actualizados. El selector eligió 971 archivos en 57 grupos desde `main`: se aplicó el recorte acordado a `test_sdk_*` con turno en Windows. No se corrieron la suite completa ni la prueba de humo. La aceptación UX con novato sigue pendiente.
+
+### Lista de control UX · verificación
+
+`impeccable` invocada para la revisión visual de Qt. `design:ux-copy` no está disponible en la sesión.
+Se revisaron capturas Qt nativas en `clon/.pytest_cache/p276-ux/` (locales, fuera de Git).
+
+| Punto | Evidencia |
+|---|---|
+| 1. Una tarjeta | El diagnóstico vive en `DialogoPlugins`; la autorización termina antes de lanzar la prueba. |
+| 2. Hasta cinco campos | No se agregaron campos; el informe está oculto hasta que termina la revisión y tiene su propio desplazamiento. |
+| 3. Pie fijo | Capturas a 760×660: Aceptar a la derecha, Cancelar al lado y ambos visibles con ayuda abierta y detalle largo. |
+| 4. Acción habilitada | Sin selección nativa, Diagnosticar queda gris; sin autorización, solo revisa archivos. |
+| 5. Previa | No aplica: la acción no cambia geometría. |
+| 6. Errores | `test_sdk_ui_diagnostico.py` exige «⚠ Diagnóstico con fallas»; rol de color `error`, texto plano y detalle en el informe. |
+| 7. Deshacer | No aplica al diagnóstico: `test_autoprueba_rust` comprueba que la receta y la autorización no cambian. |
+| 8. Tooltips | Diagnosticar y Cancelar prueba muestran su función; el pie conserva Enter/Esc. |
+| 9. Ayuda | `?` describe la diferencia entre comprobar archivos y correr autopruebas; la tarjeta Autorizar anticipa la ejecución. |
+| 10. Atajo, cinta y agentes | Acción interna del diálogo Plugins; no incorpora un comando de cinta. MCP y CLI documentados. |
+| 11. Modos | El diagnóstico usa la misma tarjeta en ambos modos por código; sin recorrido separado en modo experto. |
+| 12. Tema y tamaño | Capturas Qt Windows en claro, oscuro y del sistema al 150 %; pie visible y detalle desplazable. |
+| 13. Animación | Sin animaciones nuevas. |
+| 14. Novato | Pendiente E7/E11: instalar, revisar sin permiso, autorizar y leer el resultado en menos de 60 s, sin ayuda. |
+| 15. Fuente | El informe enlaza el protocolo UX del repo. |
+
+## Verificación (Sol 6.2)
+
+**DEVOLVER a aceptación UX:** pasó la verificación técnica; falta la prueba con novato (E7/E11).
+- SHA probado: `50afebc44d95d3c8bde09e9a27c7cda762f79d3b`; merge de `main`: `824084e7`, con P-286 a P-289 conservados.
+- Ruff: `All checks passed!`. Windows, `test_sdk_*` con turno (57 grupos en el selector): `583 passed, 4 skipped in 54.91s`.
+- WSL Ubuntu 24.04, usuario `prueba`, `xvfb-run -a`, mismo SHA en copia separada: `585 passed, 2 skipped in 49.85s`.
+- Cargo offline: release `Finished` en Windows (`1.97s`) y WSL (`1.79s`); `5 passed; 0 failed` en cada uno. Autoprueba Rust real aprobada en ambos.
+- Arreglé el pico de memoria al instalar, la autorización de la versión revisada, el inventario, el límite de disco y los estados de fallo. Probé cancelación real, salida 77 y Linux sin systemd.
+- MCP stdio y CLI dieron el mismo JSON; catálogo de 469 herramientas regenerado. Se conserva manifiesto 5 para mantener estricto el contrato 1–4.
+- **Ponytail-review:** se corrigió la carrera con el gestor; queda la posible modificación externa tras comprobar hashes (P-271). Qt revisado en claro, oscuro y al 150 %; sin sesión separada en modo experto ni Ctrl+C físico (130 comprobado por inyección).
