@@ -31,6 +31,7 @@ from pathlib import Path
 from . import carpeta_datos
 from . import sdk_gestor_nativo as gestor
 from . import sdk_paquetes_nativos as paquetes
+from .sdk_puertos_nativos import resolver_comando
 
 TOPE_SALIDA = 64 * 1024          # lo que se guarda de la salida del motor (lo último)
 MAXIMO_PROCESOS = 32             # el motor y sus hijos, a la vez
@@ -498,8 +499,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
         # estado vivo está en `sdk_tareas_nativas` (el motor muere con el proceso que lo lanzó: ningún otro lo sigue).
         (trabajo / "estado.json").write_text(json.dumps({"plugin": nombre, "task": tarea_id, "state": "corriendo"}),
                                              encoding="utf-8")
-        argv = [_corta(motor)] + [re.sub(r"^\{([a-z][a-z0-9_]*)\}$", lambda m: textos[m[1]], t)
-                                  for t in tarea["command"]]
+        argv = [_corta(motor)] + resolver_comando(tarea["command"], textos)
         if os.name == "nt":
             entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),
                        "TEMP": str(trabajo), "TMP": str(trabajo)}

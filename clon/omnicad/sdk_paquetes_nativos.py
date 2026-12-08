@@ -14,6 +14,8 @@ import sys
 from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
+from .sdk_puertos_nativos import _claves, _exigir, _texto
+
 VERSION_SDK = "2"
 TOPE_ARCHIVO = 2 * 1024**3
 TOPE_CONTENIDO = 4 * 1024**3
@@ -31,7 +33,6 @@ _TIPOS_ARG = ("float", "int", "bool", "choice")
 MARCADORES = ("entrada", "salida")
 # Máximos de OmniCAD: el paquete puede pedir menos, nunca más (se recorta).
 LIMITES_MAXIMOS = {"seconds": 3600, "memory_mb": 4096, "disk_mb": 4096}
-_TOPE_TEXTO = 1000
 _RUTA_ABSOLUTA = re.compile(r"^[A-Za-z]:|^[\\/]|(^|[\\/])\.\.([\\/]|$)")
 
 
@@ -51,21 +52,6 @@ def _objeto(pares):
             raise ValueError("Clave repetida en manifiesto")
         resultado[clave] = valor
     return resultado
-
-
-def _exigir(condicion, mensaje):
-    if not condicion:
-        raise ValueError(mensaje)
-
-
-def _claves(objeto, obligatorias, opcionales=(), que="manifiesto"):
-    """Claves exactas: una desconocida es rechazo, en cualquier nivel."""
-    _exigir(isinstance(objeto, dict) and set(obligatorias) <= set(objeto) <= {*obligatorias, *opcionales},
-            f"Claves inválidas en {que}")
-
-
-def _texto(valor, tope=_TOPE_TEXTO):
-    return isinstance(valor, str) and 0 < len(valor) <= tope and "\x00" not in valor
 
 
 def _numero(valor):
