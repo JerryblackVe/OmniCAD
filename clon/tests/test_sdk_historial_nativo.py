@@ -97,3 +97,36 @@ def test_fallo_publicacion_conserva_copia(trabajo, monkeypatch):
         assert a.registro["state"] == "corriendo"
     finally:
         a.cerrar()
+
+
+def _hijo(trabajo, listo, espera, terminado):
+    a = crear(trabajo)
+    if terminado:
+        a.copiar_salidas(trabajo)
+        a.finalizar("listo", "", "fin")
+    listo.set()
+    espera.wait(30)
+    a.cerrar()
+
+
+@pytest.mark.parametrize("terminado", [False, True])
+def test_caida_proceso_real(trabajo, terminado):
+    import multiprocessing
+
+    contexto = multiprocessing.get_context("spawn")
+    listo, espera = contexto.Event(), contexto.Event()
+    hijo = contexto.Process(target=_hijo, args=(trabajo, listo, espera, terminado))
+    hijo.start()
+    carpeta = h.raiz(trabajo.parent) / trabajo.name
+    try:
+        assert listo.wait(10)
+        assert h.recuperar(carpeta)["state"] == ("listo" if terminado else "corriendo")
+    finally:
+        hijo.terminate()
+        hijo.join(10)
+    assert not hijo.is_alive()
+    r = h.recuperar(carpeta)
+    assert r["state"] == ("listo" if terminado else "interrumpido")
+    assert h.verificar(carpeta, r, 0)["tabla"].read_bytes() == b"a\n5\n"
+    if terminado:
+        assert h.verificar(carpeta, r, 1)["informe"].read_bytes() == b'{"media":5}'

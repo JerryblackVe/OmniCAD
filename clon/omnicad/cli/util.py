@@ -56,7 +56,8 @@ def indice_catalogo():
 
 
 # Lanzan algo que sigue corriendo: la CLI termina el proceso al volver y el motor se corta con él.
-SOLO_EN_VIVO = {"start_plugin_task": "omnicad plugin-task <plugin> <tarea> espera, muestra el avance y Ctrl+C cancela."}
+SOLO_EN_VIVO = {"start_plugin_task": "omnicad plugin-task <plugin> <tarea> espera, muestra el avance y Ctrl+C cancela.",
+                "retry_plugin_task": "omnicad plugin-retry <job> espera y Ctrl+C cancela."}
 
 
 def exigir_herramienta(nombre, indice):

@@ -174,7 +174,7 @@ def _tarea(funcion, *args, **kwargs):
     try:
         return funcion(*args, **kwargs)
     except LookupError as exc:
-        raise error("NOT_FOUND", str(exc), "get_plugin_task sin job lista los trabajos de esta sesión.") from None
+        raise error("NOT_FOUND", str(exc), "get_plugin_task sin job lista los trabajos guardados.") from None
     except PermissionError as exc:
         raise error("PLUGIN_NOT_GRANTED", str(exc)) from None
     except RuntimeError as exc:
@@ -252,16 +252,23 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
 
 
 @herramienta("get_plugin_task", "avanzado", "Estado de un trabajo de plugin nativo: corriendo, revisando, listo, "
-             "fallido, cancelado o el tope que pasó (tiempo, cpu, memoria, disco), con su progreso y la salida del motor.")
+             "fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados.")
 def get_plugin_task(sesion, job: str | None = None):
-    """job: id que devolvió start_plugin_task; vacío, todos los trabajos de esta sesión de OmniCAD."""
+    """job: id que devolvió start_plugin_task; vacío, trabajos activos y guardados."""
     if job is None:
         return {"jobs": [t.datos() for t in tareas.trabajos()]}
     return _tarea(tareas.trabajo, job).datos()
 
 
-@herramienta("cancel_plugin_task", "avanzado", "Cancela un trabajo de plugin nativo: corta el motor y todos sus "
-             "procesos y borra su carpeta; el documento no cambia.")
+@herramienta("retry_plugin_task", "avanzado", "Vuelve a correr un trabajo guardado con sus entradas originales, "
+             "si conserva la versión y configuración autorizadas. Crea otro ID; no modifica el documento.")
+def retry_plugin_task(sesion, job: str):
+    """job: ID del trabajo guardado."""
+    return _tarea(tareas.repetir, job).datos()
+
+
+@herramienta("cancel_plugin_task", "avanzado", "Cancela un trabajo de plugin nativo: corta el motor de esta sesión y todos sus "
+             "procesos; conserva las entradas guardadas. El documento no cambia.")
 def cancel_plugin_task(sesion, job: str, wait: bool = True):
     """job: id del trabajo.
     wait: esperar (hasta 10 s) a que el motor quede cortado antes de volver."""

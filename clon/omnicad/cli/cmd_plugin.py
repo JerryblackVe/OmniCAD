@@ -114,7 +114,41 @@ def correr_tarea(ns):
     return util.codigo(r)
 
 
+def listar_trabajos(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_plugin_task", {})
+    util.mostrar("get_plugin_task", r, ns.json, previos)
+    return util.codigo(r)
+
+
+def repetir_trabajo(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    if falla is not None:
+        util.mostrar("retry_plugin_task", falla, ns.json, previos)
+        return 1
+    llamar = util.api().llamar
+    r = llamar(sesion, "retry_plugin_task", {"job": ns.job})
+    if not r["ok"]:
+        util.mostrar("retry_plugin_task", r, ns.json, previos)
+        return 1
+    job = r["result"]["job"]
+    try:
+        while r["ok"] and r["result"]["state"] in ("corriendo", "revisando"):
+            time.sleep(PAUSA)
+            r = llamar(sesion, "get_plugin_task", {"job": job})
+    except KeyboardInterrupt:
+        util.mostrar("cancel_plugin_task", llamar(sesion, "cancel_plugin_task", {"job": job}), ns.json)
+        return 130
+    util.mostrar("get_plugin_task", r, ns.json, previos)
+    return 0 if r["ok"] and r["result"]["state"] == "listo" else 1
+
+
 def registrar(sub, comun):
+    listar = sub.add_parser("plugin-jobs", parents=[comun], help="lista trabajos activos y guardados")
+    listar.set_defaults(func=listar_trabajos)
+    repetir = sub.add_parser("plugin-retry", parents=[comun], help="repite un trabajo con sus entradas guardadas")
+    repetir.add_argument("job", help="ID del trabajo anterior")
+    repetir.set_defaults(func=repetir_trabajo)
     p = sub.add_parser(
         "plugin-task", parents=[comun], help="corre una tarea de un plugin nativo y espera el resultado",
         description="Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos "

@@ -159,8 +159,9 @@ def test_de_punta_a_punta_con_el_ejemplo_rust(monkeypatch, tmp_path):
 
 
 # --- etapa 3b: el registro de trabajos y las herramientas genéricas (MCP, Asistente, CLI) ---
-_TAREAS = {"copiar": {"title": "Copiar", "input": "stl", "output": "stl", "args": {}},
-           "dormir": {"title": "Dormir", "input": None, "output": None, "args": {}}}
+_TAREAS = {"copiar": {"engine": "motor", "title": "Copiar", "input": "stl", "output": "stl", "args": {},
+                       "command": ["{entrada}", "{salida}"]},
+           "dormir": {"engine": "motor", "title": "Dormir", "input": None, "output": None, "args": {}, "command": []}}
 _COPIAR = "import shutil;print('PROGRESO 50', flush=True);shutil.copy('entrada.stl', 'salida.stl')"
 _DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
 
@@ -171,15 +172,19 @@ def motor(monkeypatch, tmp_path, plugin):
     import uuid
     estado = {"codigo": _COPIAR, "limites": {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50},
               "carpetas": []}
-    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {"permissions": plugin["permisos"],
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {"permissions": plugin["permisos"],
                                                                               "tasks": _TAREAS}}})
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
 
-    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
-        carpeta = tmp_path / "trabajos" / uuid.uuid4().hex
+    monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
+    monkeypatch.setattr(gestor, "config", lambda _: {})
+
+    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, preparado, sha_esperado, cancelacion):
+        carpeta = tmp_path / "trabajos" / uuid.uuid4().hex[:12]
         carpeta.mkdir(parents=True)
         if entrada:
             entrada(carpeta / "entrada.stl")
+        preparado(carpeta, _TAREAS[tarea_id], sha_esperado, valores or {}, {})
         entorno = _entorno(carpeta)
         estado["carpetas"].append(carpeta)
         return ejecutor.Ejecucion([PY, "-c", estado["codigo"]], carpeta, entorno, estado["limites"],
@@ -254,7 +259,7 @@ def test_la_cli_espera_y_ctrl_c_cancela(motor, monkeypatch, capsys):
 
 def test_errores_de_las_herramientas(plugin, monkeypatch):
     """Lo que puede correr en la VPS: ninguna de estas llega a lanzar un motor."""
-    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {"permissions": plugin["permisos"],
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {"permissions": plugin["permisos"],
                                                                               "tasks": _TAREAS}}})
     sesion = _caja()
     r = api.llamar(sesion, "list_plugin_tasks", {})
