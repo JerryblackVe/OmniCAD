@@ -54,7 +54,7 @@ Las filas viven en [docs/seguimiento/mejoras.md](../seguimiento/mejoras.md) (P-2
 | 13 | P-282 | Optimización paramétrica sobre los argumentos de una tarea | P-281, P-270 |
 | 14 | P-283 | Visualización científica (campos escalares de VTK/VTU con mapa de color; tablas CSV en gráfico) | P-275 |
 | 15 | P-284 | Aceleración GPU opcional (recurso declarado, detección y vuelta a CPU) | P-276 |
-| 16 | P-285 | Cierre del SDK 2.1: plugin de ejemplo de punta a punta, guía para agentes y auditoría de MCP/CLI | todos |
+| 16 | P-285 | Cierre del SDK 2.1: plugin de ejemplo de punta a punta, guía para agentes y auditoría de MCP/CLI; skill aparte `omnicad-plugins` (cómo hacer un plugin), instalada por `omnicad setup` junto a `omnicad`, con su test (Gerardo, 8/12) | todos |
 
 ## 3. Asignación formal
 
