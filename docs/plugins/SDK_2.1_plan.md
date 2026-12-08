@@ -662,3 +662,77 @@ versión cambiada durante ejecución, cancelación antes del lanzamiento.
 no enviar documento, no usar shell, no aceptar rutas del reporte, validar límites y salida
 antes de leer, reutilizar exactamente el ejecutor con sus controles. La autoverificación
 no reemplaza P-271 ni P-269. Si falta un control, denegar el lanzamiento.
+
+## 11. Encargo completo · P-279 · Trabajos persistentes y recuperación
+
+**Rama:** `trabajo/chatgpt-P-279`, desde `adb1cbd307064ad6874844fbc22a0f290ef256a3`.
+No depende de P-271 ni P-269. Solo P-279; las secciones 9 y 10 están en otras ramas.
+
+**Objetivo.** Conservar resultados revisados, aun después de cerrar OmniCAD, y ofrecer
+volver a correr una tarea interrumpida con las mismas entradas. No reanudar ni ejecutar
+un motor automáticamente después de un cierre o caída.
+
+**Contrato:**
+- Sin nuevo formato de paquete, permiso o dependencia. Almacén privado separado del
+  directorio temporal del ejecutor: `<datos>/trabajos_persistentes/<job>/`.
+  ID hexadecimal de 12 caracteres, metadatos JSON con versión de registro 1, ID de plugin,
+  tarea, SHA-256 de paquete, declaración de tarea, argumentos efectivos, configuración,
+  estado y mensaje. Copias de las entradas reales preparadas (incluye cuerpos y parámetros)
+  y de las salidas revisadas, no referencias al proyecto, rutas originales ni pickle.
+- Antes de lanzar: guardar entradas y sus hashes por bloques, fsync de archivos y
+  publicación atómica del registro. Si no hay espacio o no puede guardarse, no arrancar.
+  Una exclusión del SO por trabajo en el almacén, no en la carpeta accesible al motor,
+  permanece hasta finalizar. No confundir un trabajo de otra sesión viva con una caída.
+- Al terminar correctamente: verificar las salidas por los lectores actuales, copiar
+  solo puertos declarados y válidos, hashes y tamaños, publicar estado listo al final.
+  Solo entonces descartar temporales. Si falla la escritura del registro o las salidas,
+  preservar los archivos que aún existan y avisar, sin mostrar un resultado incompleto.
+  Los fallos, cancelación y topes guardan estado y entradas, no publican salidas parciales.
+- Al consultar después de reiniciar: leer metadatos acotados; verificar rutas, esquema,
+  tipos, tamaños y SHA-256 de las salidas antes de volver a parsearlas. Un registro
+  corriendo sin dueño pasa a interrumpido («Trabajo interrumpido: volvé a correrlo»).
+  No confiar en PID ni recuperar resultados parciales. Daño de registro/archivo: estado
+  no_recuperable («No se recuperó: volvé a correrlo»); no borrar datos. La limpieza
+  del ejecutor no borra trabajos persistentes ni restos de un trabajo archivado.
+  No purgar por antigüedad, cierre, aplicar o exportar. La caché de objetos en RAM conserva
+  el tope actual; historial en disco, lectura de resultados a pedido. No agregar cuota
+  con borrado automático, encadenamiento o cola; advertir que el historial ocupa disco.
+- Repetir explícitamente crea otro ID; conserva el anterior y usa las copias originales,
+  mismos argumentos, configuración, declaración y SHA exacto de paquete, con autorización
+  vigente y controles normales. Si faltan entradas o cambió plugin/configuración, rechazar
+  repetición exacta y ofrecer abrir la tarea con selección nueva. No aplicar resultados
+  automáticamente; aplicar exige versión y permisos vigentes; exportar no exige plugin
+  instalado. No recuperar documentos ni duplicar pasos del timeline.
+- MCP: get_plugin_task(job=None) lista también archivados, añade recovered y can_retry;
+  get_plugin_task_result/read_plugin_task_output funcionan con un job recuperado;
+  nuevo retry_plugin_task(job) crea otro trabajo sin modificar documento. Cancelar
+  otro proceso no está disponible; jamás enviar señales a un PID tomado de disco.
+- CLI: `omnicad plugin-jobs [--json]`, `omnicad plugin-retry <job> [--json]` (espera,
+  Ctrl+C cancela), más consulta/exportación/lectura por el call existente. Sin borrado.
+- UI: en la tarjeta de tarea, selector de trabajos guardados del plugin en Más opciones;
+  mostrar estado y salidas recuperadas con los controles existentes; botón «Volver a correr»
+  usa copias verificadas, y si no se puede, permite selección nueva. Cargar fuera del hilo
+  de ventana. No mostrar avance ficticio de otra sesión ni aplicar dos veces sin acción.
+- Ejemplo: usar tarea estadisticas del ejemplo Rust (CSV → JSON/CSV), cerrar/reabrir y
+  exportar ambas salidas con el mismo job, y repetir con las entradas guardadas.
+  No cambiar binarios ni inventar formato. Guía, CHANGELOG, catálogos y lista UX.
+
+**Criterios de aceptación (medibles):**
+1. Después de ejecutar estadisticas, reiniciar proceso y recuperar mismo ID,
+   dos salidas y contenido exacto; exportar con plugin desinstalado.
+2. Simular caída antes del lanzamiento, durante motor y antes de publicar resultado:
+   sin salidas parciales, estado explícito, entradas preservadas, sin arranque automático.
+3. Dos procesos: mientras el dueño tiene el cerrojo, no marcar interrumpido ni borrar;
+   tras liberar, recuperación de estado. No cancelar un proceso ajeno.
+4. Repetir con CSV, STEP/STL y parámetros capturados conserva bytes/argumentos/config;
+   nuevo ID, anterior intacto. Rechazar SHA/config distintos, revocación y datos dañados.
+5. Discos llenos, JSON truncado, enlace, ruta inválida, archivo alterado, salida opcional
+   ausente: sin falso listo, sin sobrescribir ni eliminar datos; tope de memoria vigente.
+6. MCP, CLI y UI muestran estados consistentes; exportar y aplicar explícitamente,
+   permiso/version comprobados, Ctrl+Z en un paso; aviso corto y repetición visible.
+7. Tests afectados y Ruff, Windows/WSL reales con caída de proceso, ejemplo Rust,
+   catálogos regenerados, lista UX y prueba a 150 %. Sin dependencias nuevas.
+
+**Casos límite:** sin salida, tarea antigua, varios puertos, sesión CLI separada, rutas
+no ASCII, cierre antes de fsync, dos consultas simultáneas, más de diez trabajos listos.
+El archivo del historial no es copia de seguridad frente a pérdida física del disco.
