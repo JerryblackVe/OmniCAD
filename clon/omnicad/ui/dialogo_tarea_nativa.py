@@ -154,6 +154,22 @@ class DialogoTareaNativa(QDialog):
         self.mas = Seccion("Más opciones")
         self.mas.resumen.setTextFormat(Qt.PlainText)
         self.mas.plegada.connect(self._crecer)
+        self.panel_historial = QWidget()
+        fila_historial = QHBoxLayout(self.panel_historial)
+        fila_historial.setContentsMargins(0, 0, 0, 0)
+        self.historial = QComboBox(toolTip="Trabajos guardados de este plugin")
+        self.historial.addItem("Sin trabajos guardados", None)
+        self.ver_guardado = QPushButton("Ver", toolTip="Recuperar el resultado guardado")
+        self.repetir_guardado = QPushButton("Volver a correr", toolTip="Usar las entradas originales guardadas")
+        for boton in (self.ver_guardado, self.repetir_guardado):
+            boton.setAutoDefault(False)
+            boton.setEnabled(False)
+        fila_historial.addWidget(self.historial, 1)
+        fila_historial.addWidget(self.ver_guardado)
+        fila_historial.addWidget(self.repetir_guardado)
+        self.historial.currentIndexChanged.connect(self._estado_guardado)
+        self.ver_guardado.clicked.connect(lambda: self._abrir_guardado(False))
+        self.repetir_guardado.clicked.connect(lambda: self._abrir_guardado(True))
         interior.addWidget(self.mas)
         self.salidas = QWidget()
         self.filas_salidas = QGridLayout(self.salidas)
@@ -185,6 +201,78 @@ class DialogoTareaNativa(QDialog):
         else:     # UX-8: el resultado se ve recién al aplicar (un paso que se deshace)
             _decir(self.estado, SIN_PREVIA)
             self._validar_campos()
+        self._historial_buzon = {}
+        self._reloj_historial = QTimer(self, interval=PAUSA_MS, timeout=self._leer_historial)
+        self._actualizar_historial()
+
+    def _actualizar_historial(self):
+        buzon = self._historial_buzon = {}
+        nombre = self.nombre
+
+        def cargar():
+            try:
+                buzon["filas"] = [t.datos() for t in tareas.trabajos() if t.plugin == nombre]
+            except Exception:
+                _LOG.exception("No se pudo leer el historial")
+                buzon["filas"] = []
+
+        threading.Thread(target=cargar, daemon=True, name="historial-nativo").start()
+        self._reloj_historial.start()
+
+    def _leer_historial(self):
+        if "filas" not in self._historial_buzon:
+            return
+        self._reloj_historial.stop()
+        self.historial.blockSignals(True)
+        self.historial.clear()
+        self.historial.addItem("Elegí un trabajo guardado", None)
+        for t in self._historial_buzon["filas"]:
+            self.historial.addItem(f"{t['title']} · {t['state']} · {t['job']}", t)
+        self.historial.blockSignals(False)
+        if self._historial_buzon["filas"] and not self.reloj.isActive() and self.trabajo is None:
+            self._armar()
+        self._estado_guardado()
+
+    def _estado_guardado(self, *_):
+        t = self.historial.currentData()
+        self.ver_guardado.setEnabled(bool(t and t["state"] == "listo"))
+        self.repetir_guardado.setEnabled(bool(t and t["can_retry"]))
+        self.repetir_guardado.setToolTip("Usar las entradas originales guardadas" if t and t["can_retry"]
+                                        else "No disponible: elegí nuevas entradas")
+        if t and t["state"] in ("interrumpido", "no_recuperable"):
+            _decir(self.estado, t["message"], True)
+
+    def _abrir_guardado(self, repetir):
+        fila = self.historial.currentData()
+        if not fila or not (self.repetir_guardado if repetir else self.ver_guardado).isEnabled():
+            return
+        self.trabajo = None
+        self.boton_ok.setText("Correr")
+        self.salidas.hide()
+        indice = self.tarea.findData(fila["task"])
+        if indice >= 0:
+            self.tarea.setCurrentIndex(indice)
+        self._armar()
+        self._lanzando = buzon = {}
+        self._cancelar_lanzamiento.clear()
+        cancelar = self._cancelar_lanzamiento
+
+        def cargar():
+            try:
+                t = tareas.repetir(fila["job"], cancelar) if repetir else tareas.trabajo(fila["job"])
+                if not repetir:
+                    tareas.resultados_listos(t)
+                    _ = t.vistas_datos  # también preparar las vistas fuera de Qt
+                buzon["trabajo"] = t
+                if repetir and cancelar.is_set():
+                    t.cancelar()
+            except Exception as exc:
+                buzon["error"] = exc
+
+        threading.Thread(target=cargar, daemon=True, name="historial-recuperar").start()
+        self._ocupado(True)
+        _decir(self.estado, "Recuperando trabajo…")
+        self.reloj.start()
 
     def _lista_cuerpos(self, obligatorio):
         lista = QListWidget(toolTip="Elegí los cuerpos (se envía una copia)")
@@ -226,7 +314,7 @@ class DialogoTareaNativa(QDialog):
         for grilla in (self.grilla, self.mas.grilla):
             while grilla.count():
                 widget = grilla.takeAt(0).widget()
-                if widget is not None and widget not in (self.tarea, self.cuerpos):
+                if widget is not None and widget not in (self.tarea, self.cuerpos, self.panel_historial):
                     widget.deleteLater()
         tarea = self.tareas[self.tarea.currentData()]
         filas = [("Tarea", self.tarea)]
@@ -253,8 +341,16 @@ class DialogoTareaNativa(QDialog):
             rotulo.setFixedWidth(ANCHO_ETIQUETA)
             grilla.addWidget(rotulo, fila, 0)
             grilla.addWidget(control, fila, 1)
-        self.mas.setVisible(len(filas) > VISIBLES)
-        self.mas.set_resumen(", ".join(etiqueta for etiqueta, _ in filas[VISIBLES:]))
+        extras = [etiqueta for etiqueta, _ in filas[VISIBLES:]]
+        tiene_historial = self.historial.count() > 1
+        self.panel_historial.setVisible(tiene_historial)
+        if tiene_historial:
+            fila_historial = len(extras)
+            self.mas.grilla.addWidget(QLabel("Trabajos guardados"), fila_historial, 0)
+            self.mas.grilla.addWidget(self.panel_historial, fila_historial, 1)
+            extras.append("Trabajos guardados")
+        self.mas.setVisible(bool(extras))
+        self.mas.set_resumen(", ".join(extras))
         if antigua:
             disponible = gestor.disponible()
             self.boton_ok.setEnabled(disponible)
@@ -341,7 +437,7 @@ class DialogoTareaNativa(QDialog):
         self.reloj.start()
 
     def _ocupado(self, si):
-        for widget in (self.tarea, self.cuerpos, self.mas, self.boton_ok, self.exportar,
+        for widget in (self.tarea, self.cuerpos, self.mas, self.boton_ok, self.exportar, self.panel_historial,
                        *self.entradas.values(), *self.controles.values()):
             widget.setEnabled(not si)
         self.avance.setVisible(si)
@@ -357,6 +453,7 @@ class DialogoTareaNativa(QDialog):
                 error = self._lanzando["error"]
                 _decir(self.estado, "Tarea cancelada" if isinstance(error, InterruptedError) else _motivo(error),
                        not isinstance(error, InterruptedError))
+                self._actualizar_historial()
             elif "trabajo" in self._lanzando:
                 self.trabajo = self._lanzando["trabajo"]
             return
@@ -371,6 +468,7 @@ class DialogoTareaNativa(QDialog):
         self.reloj.stop()
         self._ocupado(False)
         self.exportar.setEnabled(False)
+        self._actualizar_historial()
         if t.estado != "listo":
             self.trabajo = None
             self._validar_campos()
@@ -383,13 +481,14 @@ class DialogoTareaNativa(QDialog):
             _decir(self.estado, "Listo: la tarea no devuelve un resultado")
             self.trabajo = None
             return
-        if "inputs" in self.tareas[self.tarea.currentData()]:
+        if "inputs" in t.tarea:
             self._mostrar_salidas()
             return
         self.exportar.setEnabled(True)
         self.boton_ok.setText("Aplicar")
-        self.boton_ok.setEnabled(self.puede_aplicar)
-        self.boton_ok.setToolTip("Sumar el resultado como un paso nuevo (Enter)" if self.puede_aplicar else
+        aplicable = self.puede_aplicar and tareas.version_vigente(t) and gestor.concedido(self.nombre)
+        self.boton_ok.setEnabled(aplicable)
+        self.boton_ok.setToolTip("Sumar el resultado como un paso nuevo (Enter)" if aplicable else
                                  "No disponible: el plugin no pide permiso para cambiar el diseño")
         _decir(self.estado, "Listo. Aplicalo o exportalo.")
 
@@ -400,7 +499,7 @@ class DialogoTareaNativa(QDialog):
                 widget.deleteLater()
         self._botones_aplicar.clear()
         permisos = gestor.instalados().get(self.nombre, {}).get("manifest", {}).get("permissions", ())
-        autorizado = gestor.concedido(self.nombre)
+        autorizado = gestor.concedido(self.nombre) and tareas.version_vigente(self.trabajo)
         for fila, (nombre, salida) in enumerate(self.trabajo.resultados.items()):
             rotulo = QLabel(salida["label"])
             rotulo.setTextFormat(Qt.PlainText)
@@ -497,7 +596,7 @@ class DialogoTareaNativa(QDialog):
         return True
 
     def _aplicar(self):
-        if "inputs" in self.tareas[self.tarea.currentData()]:
+        if "inputs" in self.trabajo.tarea:
             nombres = [n for n, b in self._botones_aplicar.items() if b.isEnabled()]
             if nombres and self._aplicar_puertos(nombres):
                 self.accept()
