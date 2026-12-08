@@ -565,3 +565,76 @@ científico para recibir sus casos y devolver sus números.
   autorizado.
 - `read_plugin_task_output` y la vista previa leen solo de la carpeta del trabajo y no interpretan nada: el texto se
   muestra como texto.
+
+## 9. Encargo completo · P-271 · Aislamiento de motores
+
+**Rama:** `trabajo/chatgpt-P-271`, base `60ed9b84ed4c99c0be2e4bf78f7948a662ef5ecf`.
+No depende de P-276. La sección 8 vive todavía en su rama; no copiar código ajeno.
+Este encargo sustituye la salida insegura de la fila P-271: nunca volver a Job/cgroup solo.
+
+**Objetivo.** Un motor nativo autorizado no puede leer archivos ajenos, comunicarse por red
+ni salir de los límites existentes. Si falta un control, no se ejecuta. Instalar/inspeccionar
+sigue sin ejecutar código. No cambia la autorización ni el formato del paquete.
+
+**Contrato exacto:**
+- Todos los formatos de manifiesto admitidos pasan por el mismo control al lanzar;
+  sin permiso adicional, configuración de excepción, ruta libre ni opción «sin aislamiento».
+  `iniciar_tarea` es la única entrada de producción, incluidas tareas antiguas y futuras.
+- Linux x86-64: espacios de nombres de usuario, montaje privado, PID, IPC, UTS y red,
+  usando util-linux presente en el sistema, sin instalar nada. Raíz nueva, solo versión
+  extraída de lectura, trabajo de lectura/escritura, bibliotecas del sistema de lectura,
+  proc de PID aislado y dispositivos mínimos. No montar HOME, /etc, /run, /sys ni discos.
+  No conservar descriptores ajenos; sin capacidades y no_new_privs; filtro seccomp
+  nativo, deniega sockets, cambios de espacios de nombres, montaje y syscalls no admitidas.
+  Trabajo y raíz temporal limitados; conservar cgroup v2, muerte de hijos, CPU, memoria,
+  disco, tiempo y cancelación. Las rutas de argumentos de puertos se traducen a la vista
+  aislada sin evaluar texto de usuario. No se permite un modo de reserva.
+- Windows: AppContainer de privilegios reducidos (LPAC), SID propio, sin capacidades de red,
+  sin excepciones de loopback, permisos mínimos sobre copia de versión y trabajo,
+  sin handles de usuario; proceso suspendido hasta verificar token y Job Object.
+  No considerar suficiente un AppContainer normal ni ACL abiertas a todas las aplicaciones.
+  Si no se puede implementar y comprobar el conjunto en Windows real, dejar el lanzamiento
+  deshabilitado con «No disponible: AppContainer sin verificar». El Job Object anterior
+  permanece como mecanismo de límites, no como alternativa de seguridad.
+- Nuevo módulo de aislamiento sin Qt, `estado_aislamiento()` devuelve
+  `{"platform": ..., "available": bool, "backend": "linux-namespaces"|"appcontainer"|null,
+  "reason": string|null}`. Un resultado positivo exige una comprobación real del backend
+  de confianza, no solo comprobar que existe un binario. Se conserva el resultado
+  en sesión para no repetir al refrescar; el lanzamiento comprueba los controles de nuevo.
+  No ejecutar motores para comprobar disponibilidad. Los fallos de preparación o ejecución
+  de los controles abortan; mensajes propios cortos en español.
+- MCP: `get_native_isolation_status()`, sin documento, muestra el resultado; list_plugins
+  y list_plugin_tasks reflejan disponibilidad y motivo, start_plugin_task rechaza con
+  NATIVE_UNAVAILABLE si falta aislamiento. CLI `omnicad plugin-isolation [--json]`,
+  0 disponible, 1 no disponible. No agrega forma de activar un modo inseguro.
+- UI: Archivo › Plugins y tarjeta de tarea conservan la autorización e instalación.
+  Correr tarea/Aceptar queda gris con motivo cuando falta aislamiento. La tarjeta Autorizar
+  explica qué se expone y qué no; no promete seguridad en un backend no verificado.
+- Ejemplo Rust sin crates: tarea de prueba que intenta abrir archivo ajeno sintético,
+  abrir socket, escribir en su propia versión y escribir resultado en trabajo.
+  Informe de resultados; las pruebas del anfitrión crean datos sintéticos, no archivos
+  reales de la persona. El ejemplo no cambia formatos ni permisos de otros motores.
+- Guía, CHANGELOG, catálogo MCP/CLI generado, lista UX. No tocar PROJECT_LOG.md.
+
+**Criterios de aceptación (medibles):**
+1. Formatos previos se inspeccionan/instalan igual, sin procesos; autorización no evita
+   el aislamiento. Un control ausente deja cero procesos del motor y cero temporales.
+2. Linux usuario común/WSL: lectura de un archivo sintético fuera de trabajo y versión
+   falla, incluso con ruta absoluta, relativa y enlace; lectura de paquete y entrada funciona.
+3. Linux: conexión IPv4, IPv6, loopback y socket Unix fallan; cambiar namespace/montaje
+   o recuperar privilegios no funciona; los hijos heredan el mismo aislamiento.
+4. Windows usuario común: verificar LPAC, sin capacidades ni excepción de red;
+   pruebas equivalentes de archivos/red/hijos y límites. Hasta pasar, disponible=false.
+5. La versión no puede modificarse; el trabajo sí y solo sus resultados se importan;
+   los límites previos, cancelación y limpieza siguen funcionando con el backend aislado.
+6. MCP, CLI y UI informan el mismo estado y motivo; código CLI 0/1; botón gris si no disponible,
+   no congelar cada refresco; captura y prueba a 150 %, lista UX.
+7. Pruebas afectadas, Ruff y ejemplos Rust sin dependencias; catálogos regenerados,
+   guía, CHANGELOG y evidencia real de Windows/Linux. No aceptar un backend por mocks.
+
+**Casos límite y seguridad:** espacios de nombres deshabilitados, systemd sin delegación,
+ruta no ASCII, ruta larga, paquete con enlaces, entorno con secretos, PID hijo, errores de
+montaje, falta de seccomp, red local, cierre del proceso, permisos de archivos amplios.
+No afirmar protección contra fallas del núcleo ni frente a un administrador malicioso;
+no exponer carpetas personales como bibliotecas del sistema. Cualquier ampliación de las
+rutas montadas requiere revisión de seguridad. No iniciar P-269.
