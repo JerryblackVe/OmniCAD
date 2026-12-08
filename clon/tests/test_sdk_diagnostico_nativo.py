@@ -107,7 +107,7 @@ def entorno(tmp_path, monkeypatch):
             informe.write_bytes(estado.contenido)
         if estado.accion:
             estado.accion(informe)
-        return SimpleNamespace(carpeta=carpeta, estado=estado.final, salida_motor="x" * 3000,
+        return SimpleNamespace(carpeta=carpeta, estado=estado.final, salida_motor="x" * 3000, codigo=None,
                                esperar=lambda _: estado.final, descartar=lambda: shutil.rmtree(carpeta))
 
     monkeypatch.setattr(diag.ejecutor, "iniciar_tarea", iniciar)
@@ -123,7 +123,7 @@ def test_exito_y_sin_temporales(entorno, tmp_path):
 
 
 @pytest.mark.parametrize("caso,estado", [("estatico", "not_run"), ("permiso", "not_granted"),
-    ("plataforma", "unavailable"), ("sin_prueba", "not_declared"), ("cambiado", "failed"),
+     ("plataforma", "unavailable"), ("sin_prueba", "not_declared"), ("cambiado", "failed"), ("extra", "failed"),
     ("borrado", "failed"), ("cancelado", "canceled")])
 def test_no_lanza(entorno, caso, estado):
     cancelar = threading.Event()
@@ -139,15 +139,22 @@ def test_no_lanza(entorno, caso, estado):
         os.utime(entorno.ruta, ns=(fecha.st_atime_ns, fecha.st_mtime_ns))
     elif caso == "borrado":
         entorno.ruta.unlink()
+    elif caso == "extra":
+        entorno.ruta.with_name("no-declarado").write_bytes(b"extra")
     elif caso == "cancelado":
         cancelar.set()
     r = diag.diagnosticar("p", ejecutar=caso != "estatico", cancelacion=cancelar)
     assert r["motors"][0]["state"] == estado and not entorno.llamadas
 
 
-@pytest.mark.parametrize("contenido,final", [(None, "terminado"), (b"mal", "terminado"),
-    (json.dumps(_informe(False)).encode(), "terminado"), (b" " * 65537, "terminado"),
-    (None, "fallido"), (None, "tiempo")])
+@pytest.mark.parametrize("contenido,final", [
+    pytest.param(None, "terminado", id="ausente"),
+    pytest.param(b"mal", "terminado", id="json-invalido"),
+    pytest.param(json.dumps(_informe(False)).encode(), "terminado", id="check-falso"),
+    pytest.param(b" " * 65537, "terminado", id="demasiado-grande"),
+    pytest.param(None, "fallido", id="salida-no-cero"),
+    pytest.param(None, "tiempo", id="tiempo"),
+])
 def test_fallo_y_limpieza(entorno, tmp_path, contenido, final):
     entorno.contenido, entorno.final = contenido, final
     assert diag.diagnosticar("p")["motors"][0]["state"] == "failed"

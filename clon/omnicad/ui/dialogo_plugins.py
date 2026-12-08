@@ -269,7 +269,8 @@ class DialogoPlugins(QDialog):
             self.lista.setCurrentItem(self._nativos.get(nombre))
             autorizado = sdk_gestor_nativo.concedido(nombre)
             _decir(self.estado, "Autorizado" if autorizado else "Autorización quitada")
-            if autorizado and sdk_gestor_nativo.instalados()[nombre]["manifest"].get("self_tests"):
+            registro = sdk_gestor_nativo.instalados().get(nombre)
+            if autorizado and registro and registro["manifest"].get("self_tests"):
                 self._iniciar_diagnostico(nombre, True)
 
     def _diagnosticar(self):
@@ -563,7 +564,9 @@ class DialogoAutorizarNativo(QDialog):
         self.ensurePolished()     # como la lista: un error de 60 letras entra en un renglón (UX-9)
         self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
         layout = QVBoxLayout(self)
-        datos = sdk_gestor_nativo.resumen(sdk_gestor_nativo.instalados()[nombre])
+        registro = sdk_gestor_nativo.instalados()[nombre]
+        self._sha_mostrado = registro["sha256"]
+        datos = sdk_gestor_nativo.resumen(registro)
         layout.addWidget(QLabel(f"{nombre} {datos['version']} va a poder:", wordWrap=True))
         self.permisos = QLabel("\n".join(f"• {_PERMISOS.get(p, p)}" for p in datos["permissions"]), wordWrap=True)
         layout.addWidget(self.permisos)
@@ -614,7 +617,7 @@ class DialogoAutorizarNativo(QDialog):
 
     def _guardar(self):
         try:
-            sdk_gestor_nativo.conceder(self.nombre)
+            sdk_gestor_nativo.conceder(self.nombre, sha_esperado=self._sha_mostrado)
         except (OSError, ValueError) as exc:
             _LOG.exception("No se pudo autorizar el plugin nativo")
             _decir(self.estado, f"No se pudo autorizar: {_motivo(exc)}", True)

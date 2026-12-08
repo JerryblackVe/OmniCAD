@@ -67,6 +67,7 @@ Los dos dicts posibles con `--json`:
 | [`registro`](#registro) | ver el registro local de uso o seguirlo en vivo (`--seguir`) |
 | [`assistant_ask`](#assistant_ask) | pedirle algo al Asistente IA, sin ventana (gasta en la API) |
 | [`dev`](#dev) | verificar el programa (para quien lo desarrolla) |
+| [`plugin-diagnose`](#plugin-diagnose) | comprobar archivos y ejecutar autopruebas de un plugin nativo autorizado |
 | [`plugin-task`](#plugin-task) | correr una tarea de un plugin nativo y esperar el resultado |
 
 ### tools
@@ -380,6 +381,19 @@ Instalado: C:\Users\yo\AppData\Local\OmniCAD\miniaturas\omnicad_miniatura.dll
   autoguardar) y la API o la CLI al guardar (render de 256 px; un documento sin cuerpos queda sin miniatura).
 - Comprobarla sin el Explorador: `powershell -File scripts/miniatura_windows.ps1 pieza.omnicad salida.png`.
 - No tiene herramienta en el MCP: configura Windows, no el documento (como `setup`).
+
+### plugin-diagnose
+
+```
+$ omnicad plugin-diagnose motor_nativo --engine motor --json
+$ omnicad plugin-diagnose motor_nativo --static
+```
+
+Comprueba el inventario de archivos y, si el plugin está autorizado, corre sus autopruebas declaradas.
+No necesita documento ni cambia permisos. `--engine` elige un motor; `--static` revisa solo archivos
+y también sirve antes de autorizar. `--json` devuelve el informe de `diagnose_native_plugin`.
+Salida: 0 si la comprobación es correcta (incluye motores sin autoprueba), 1 si falla o hay una prueba
+que no se pudo ejecutar, 2 por error de uso y 130 si se cancela con Ctrl+C.
 
 ### plugin-task
 

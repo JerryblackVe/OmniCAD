@@ -251,3 +251,6 @@ def test_p276_instalar_y_actualizar_no_ejecutan(datos, tmp_path, monkeypatch):
     r2 = gestor.actualizar("motor", _paquete(tmp_path, "2.0.0", b"nuevo", **cambios))
     assert r2["sha256"] != r["sha256"] and not gestor.concedido("motor")
     assert r2["diagnostic_state"] == "pending_authorization"
+    with pytest.raises(ValueError, match="Cambió la versión"):
+        gestor.conceder("motor", sha_esperado=r["sha256"])
+    assert not gestor.concedido("motor")

@@ -42,7 +42,7 @@ Las filas viven en [docs/seguimiento/mejoras.md](../seguimiento/mejoras.md) (P-2
 | 1 | **P-273** | Entradas y salidas múltiples con nombre por tarea, y registro de formatos (manifiesto `format: 2`) | — |
 | 2 | P-274 | Datos científicos JSON y CSV (tablas y parámetros, de entrada y de salida) | P-273 |
 | 3 | P-275 | Formatos 3MF, BREP, G-code, VTK y VTU | P-273 |
-| 4 | P-276 | Diagnóstico y autoverificación de motores (prueba propia al instalar y a pedido) | — |
+| 4 | P-276 | Diagnóstico y autoverificación de motores (revisión al instalar; autoprueba tras autorizar y a pedido) | P-274 |
 | 5 | P-271 | Aislamiento: sin red y sin leer archivos de la persona (AppContainer en Windows; espacios de nombres en Linux) | — |
 | 6 | P-269 | Firma digital del publicador | — |
 | 7 | P-277 | Entornos Python externos autosuficientes (intérprete propio dentro del paquete, fuera de proceso) | P-276, P-271 |
@@ -574,7 +574,8 @@ científico para recibir sus casos y devolver sus números.
 **Objetivo.** Saber si un motor instalado conserva sus archivos, puede arrancar y supera una prueba propia.
 Un paquete profesional debe poder comprobar sus bibliotecas y cálculos mínimos sin abrir un documento.
 
-**Base y dependencias:** ninguna nueva. Reusar `sdk_paquetes_nativos.inspeccionar`, el inventario
+**Base y dependencias:** reusa los puertos de P-273 y la salida JSON de P-274; no agrega dependencias externas.
+Reusar `sdk_paquetes_nativos.inspeccionar`, el inventario
 SHA-256, el gestor y la autorización vinculada a la identidad; `sdk_ejecutor_nativo.iniciar_tarea`,
 Job Object/systemd del usuario, límites, cancelación, salida acotada y carpeta temporal.
 Reusar `sdk_puertos_nativos.comprobar_salida` y el lector JSON estricto. Sin Qt en SDK.

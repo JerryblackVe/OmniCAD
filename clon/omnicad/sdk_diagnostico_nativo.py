@@ -1,5 +1,6 @@
 """Diagnóstico de motores instalados. Nunca concede permisos ni recibe un documento."""
 import hashlib
+import os
 import stat
 import threading
 import unicodedata
@@ -51,11 +52,13 @@ def _integridad(nombre, registro, cancelar):
     info = raiz.lstat()
     if puertos._es_enlace(info) or not stat.S_ISDIR(info.st_mode):
         return False
+    esperados = {raiz}
     for ruta, esperado in registro["manifest"]["files"].items():
         archivo = raiz
         partes = ruta.split("/")
         for i, parte in enumerate(partes):
             archivo /= parte
+            esperados.add(archivo)
             info = archivo.lstat()
             tipo = stat.S_ISREG if i == len(partes) - 1 else stat.S_ISDIR
             if puertos._es_enlace(info) or not tipo(info.st_mode):
@@ -74,6 +77,10 @@ def _integridad(nombre, registro, cancelar):
                 suma.update(bloque)
         if leidos != info.st_size or suma.hexdigest() != esperado:
             return False
+    for carpeta in {archivo.parent for archivo in esperados if archivo != raiz}:
+        with os.scandir(carpeta) as miembros:
+            if any(carpeta / miembro.name not in esperados for miembro in miembros):
+                return False
     return True
 
 
@@ -94,10 +101,11 @@ def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
         salida = ejecucion.salida_motor
         if cancelar.is_set() or ejecucion.estado == "cancelado":
             return _fila(motor, "canceled", "Diagnóstico cancelado", salida=salida)
-        if not _vigente(nombre, sha) or not gestor.concedido(nombre):
-            return _fila(motor, "changed", "Cambió la versión o autorización", salida=salida)
         if ejecucion.estado != "terminado":
-            return _fila(motor, "failed", f"Motor: {ejecucion.estado}"[:45], salida=salida)
+            mensaje = ejecutor._MENSAJES.get(ejecucion.estado, "Falló la ejecución del motor")
+            if ejecucion.estado == "fallido" and ejecucion.codigo not in (None, 0):
+                mensaje = f"El motor salió con código {ejecucion.codigo}"
+            return _fila(motor, "failed", mensaje[:45], salida=salida)
         _, salidas = puertos.puertos(tarea)
         _, rutas = puertos.rutas(ejecucion.carpeta, tarea, paquetes.EXTENSIONES)
         ruta = rutas["report"]
@@ -108,6 +116,8 @@ def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
                      "Prueba aprobada" if informe["ok"] else "Comprobación fallida", informe["checks"], salida)
     except InterruptedError:
         return _fila(motor, "canceled", "Diagnóstico cancelado", salida=salida)
+    except ejecutor.ControlesNoDisponibles:
+        return _fila(motor, "unavailable", "Sin controles de ejecución en Linux")
     except PermissionError:
         if not gestor.concedido(nombre):
             return _fila(motor, "not_granted", "Autorizá el plugin primero", salida=salida)
@@ -163,5 +173,9 @@ def diagnosticar(plugin, motor=None, *, ejecutar=True, cancelacion=None):
     if not _vigente(plugin, sha):
         integridad = False
         filas = [_fila(n, "changed", "Cambió la versión instalada") for n in elegidos]
+    elif ejecutar and concedido and not gestor.concedido(plugin):
+        concedido = False
+        filas = [_fila(n, "changed", "Cambió la autorización") for n in elegidos]
+    disponible = disponible and all(fila["state"] != "unavailable" for fila in filas)
     return {"plugin": plugin, "sha256": sha, "integrity": integridad, "granted": concedido,
             "available": disponible, "motors": filas}

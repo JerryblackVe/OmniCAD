@@ -1,5 +1,7 @@
 """P-276: autoprueba real del ejecutable y la biblioteca del ejemplo Rust."""
 import importlib.util
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -40,11 +42,24 @@ def test_autoprueba_rust(tmp_path, monkeypatch):
     assert sesion.doc.a_dict() == antes and gestor.concedido("motor_nativo")
     assert not list(ejecutor.carpeta_trabajos().iterdir())
     assert main(["plugin-diagnose", "motor_nativo", "--engine", "motor", "--json"]) == 0
+    if not WIN:
+        with monkeypatch.context() as sin_systemd:
+            buscar = ejecutor.shutil.which
+            sin_systemd.setattr(ejecutor.shutil, "which", lambda n: None if n == "systemd-run" else buscar(n))
+            r = api.llamar(sesion, "diagnose_native_plugin", args)["result"]
+            assert not r["available"] and r["motors"][0]["state"] == "unavailable"
+            assert not list(ejecutor.carpeta_trabajos().iterdir())
 
 
 @NATIVO
-def test_diagnostico_motor_python_con_tope(tmp_path, monkeypatch):
-    """Ejecutor real con programa que no termina; no requiere compilar el ejemplo."""
+@pytest.mark.parametrize("caso,estado,mensaje", [
+    ("tiempo", "failed", "Pasó su tope de tiempo"),
+    ("cancelar", "canceled", "Diagnóstico cancelado"),
+    ("salida", "failed", "El motor salió con código 77"),
+    ("disco", "failed", "Pasó su tope de disco"),
+])
+def test_diagnostico_motor_python_real(tmp_path, monkeypatch, caso, estado, mensaje):
+    """El trabajo real termina y se limpia por tope, cancelación o código de error."""
     import hashlib
     from omnicad import sdk_diagnostico_nativo as diag
     from test_sdk_ejecutor_nativo import PY, _entorno
@@ -56,7 +71,7 @@ def test_diagnostico_motor_python_con_tope(tmp_path, monkeypatch):
     tarea = {"engine": "motor", "title": "Prueba", "inputs": {},
              "outputs": {"report": {"format": "json", "label": "Informe"}},
              "command": ["autoprueba", "{report}"],
-             "limits": {"seconds": 1, "memory_mb": 256, "disk_mb": 16}}
+             "limits": {"seconds": 10 if caso == "cancelar" else 1, "memory_mb": 256, "disk_mb": 16}}
     registro = {"sha256": "a" * 64, "manifest": {"engines": {"motor": "motor"},
                 "platform": "win-amd64" if WIN else "linux-x64",
                 "files": {"motor": hashlib.sha256(b"motor").hexdigest()}, "tasks": {"prueba": tarea},
@@ -66,13 +81,26 @@ def test_diagnostico_motor_python_con_tope(tmp_path, monkeypatch):
     monkeypatch.setattr(gestor, "extraccion", lambda _: raiz)
     monkeypatch.setattr(gestor.paquetes, "plataforma_actual", lambda: registro["manifest"]["platform"])
     carpeta = tmp_path / "trabajo"
+    cancelar = threading.Event()
+    procesos = []
 
     def iniciar(*args, **kwargs):
         carpeta.mkdir()
-        return ejecutor.Ejecucion([PY, "-c", "import time;time.sleep(60)"], carpeta, _entorno(carpeta),
-                                   {**tarea["limits"], "cpu_seconds": 10})
+        codigo = {"salida": "raise SystemExit(77)",
+                  "disco": "from pathlib import Path; Path('exceso').write_bytes(bytes(17 * 2**20))"
+                  }.get(caso, "import time; time.sleep(60)")
+        proceso = ejecutor.Ejecucion([PY, "-c", codigo], carpeta, _entorno(carpeta),
+                                     {**tarea["limits"], "cpu_seconds": 10})
+        procesos.append(proceso)
+        if caso == "cancelar":
+            assert proceso._proceso.poll() is None
+            cancelar.set()
+        return proceso
 
     monkeypatch.setattr(ejecutor, "iniciar_tarea", iniciar)
-    r = diag.diagnosticar("motor")
-    assert r["motors"][0]["state"] == "failed" and r["motors"][0]["message"] == "Motor: tiempo"
+    inicio = time.monotonic()
+    r = diag.diagnosticar("motor", cancelacion=cancelar)
+    assert r["motors"][0]["state"] == estado and r["motors"][0]["message"] == mensaje
+    assert procesos[0]._proceso.poll() is not None
+    assert time.monotonic() - inicio < 8
     assert not carpeta.exists() and gestor.concedido("motor")

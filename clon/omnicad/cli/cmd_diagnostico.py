@@ -13,12 +13,17 @@ def diagnosticar(ns):
     except KeyboardInterrupt:
         util.decir("Diagnóstico cancelado", error=True)
         return 130
-    util.mostrar("diagnose_native_plugin", r, ns.json, previos)
     if not r["ok"]:
+        util.mostrar("diagnose_native_plugin", r, ns.json, previos)
         return 1
     informe = r["result"]
-    return 0 if informe["integrity"] and all(m["state"] in ("passed", "not_declared", "not_run")
-                                              for m in informe["motors"]) else 1
+    aprobado = informe["integrity"] and all(m["state"] in ("passed", "not_declared", "not_run")
+                                           for m in informe["motors"])
+    if ns.json or aprobado:
+        util.mostrar("diagnose_native_plugin", r, ns.json, previos)
+    else:
+        util.decir(f"Diagnóstico con fallas\n{util.texto_resultado('diagnose_native_plugin', informe)}", error=True)
+    return 0 if aprobado else 1
 
 
 def registrar(sub, comun):

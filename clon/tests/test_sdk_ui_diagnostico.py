@@ -2,10 +2,13 @@
 import threading
 import time
 
+import pytest
+
 from omnicad.ui import dialogo_plugins as ui
 
 
-def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch):
+@pytest.mark.parametrize("aprobada", [True, False])
+def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, aprobada):
     from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance() or QApplication([])
@@ -27,9 +30,12 @@ def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch):
     def diagnosticar(nombre, *, ejecutar, cancelacion):
         llamadas.append(ejecutar)
         assert liberar.wait(3)
-        return {"integrity": True, "motors": [{"engine": "motor", "state": "passed" if ejecutar else "not_run",
-                    "message": "Prueba aprobada" if ejecutar else "Inventario comprobado",
-                    "checks": [{"name": "calculo", "ok": True, "message": "<b>texto</b>"}],
+        resultado = ("passed", "Prueba aprobada") if aprobada else ("failed", "Comprobación fallida")
+        if not ejecutar:
+            resultado = ("not_run", "Inventario comprobado")
+        return {"integrity": True, "motors": [{"engine": "motor", "state": resultado[0],
+                    "message": resultado[1],
+                    "checks": [{"name": "calculo", "ok": aprobada, "message": "<b>texto</b>"}],
                     "engine_output": ""}]}
 
     monkeypatch.setattr(ui.sdk_diagnostico_nativo, "diagnosticar", diagnosticar)
@@ -66,7 +72,8 @@ def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch):
         hasta_fin()
         assert llamadas == [False, True] and dlg.lista.isEnabled()
         assert "<b>texto</b>" in dlg.detalle_diagnostico.toPlainText()
-        assert dlg.estado.text() == "Pruebas declaradas aprobadas"
+        assert dlg.estado.text() == ("Pruebas declaradas aprobadas" if aprobada else "⚠ Diagnóstico con fallas")
+        assert estado["autorizado"]
     finally:
         liberar.set()
         hasta_fin()

@@ -542,7 +542,8 @@ con altura por punto y área por celda. Estos ejemplos requieren compilar Rust.
 
 ### Diagnóstico y autopruebas (formato 5)
 
-El manifiesto 5 permite declarar `"self_tests": {"motor": "autoprueba"}`.
+El manifiesto 5 permite declarar `"self_tests": {"motor": "autoprueba"}` sin
+cambiar el contrato estricto de los formatos 1–4.
 Es opcional: un motor sin prueba propia sigue siendo válido. Hasta ocho
 motores pueden declarar una prueba, usando una tarea del mismo motor sin entradas
 ni argumentos y una salida JSON obligatoria report (sin apply). No hay permisos
@@ -571,7 +572,9 @@ declaradas. Diagnosticar permite repetirlas o revisar solo los archivos
 si no se autorizó. Una prueba fallida no revoca ni concede permisos, no
 modifica el documento y no demuestra que el motor sea seguro o correcto en
 todos los casos. Las pruebas no se guardan entre sesiones. La revisión manual
-comprueba los SHA-256 actuales, incluso si se conservaron tamaños y fechas.
+comprueba los SHA-256 actuales, incluso si se conservaron tamaños y fechas,
+y rechaza archivos ajenos al inventario. Es una comprobación puntual:
+no impide que otro proceso del mismo usuario altere los archivos después.
 
 MCP: `diagnose_native_plugin(plugin, engine=None, run=True)`, con
 `run=false` solo inventario. Devuelve integrity, granted, available,

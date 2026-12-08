@@ -79,7 +79,12 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
                     raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar") from None
             else:
                 os.replace(temporal, final)
-            return {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"]}
+            resultado = {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"]}
+            if "self_tests" in datos:
+                pruebas = datos["self_tests"]
+                resultado.update(self_tests=pruebas,
+                                 diagnostic_state="pending_authorization" if pruebas else "not_declared")
+            return resultado
     finally:
         if temporal is not None:
             temporal.unlink(missing_ok=True)

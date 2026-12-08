@@ -116,10 +116,12 @@ def _quitar_concesion(nombre):
         sdk._escribir_json(carpeta() / _CONCESIONES, concesiones)
 
 
-def conceder(nombre):
+def conceder(nombre, *, sha_esperado=None):
     """Autoriza la versión instalada. Solo la llama la ventana tras mostrar permisos, licencias y límites."""
     with almacen._exclusion(carpeta()):
         registro = _exigir_registro(nombre)
+        if sha_esperado is not None and registro["sha256"] != sha_esperado:
+            raise ValueError("Cambió la versión: volvé a autorizar")
         concesiones = _concesiones()
         concesiones[nombre] = identidad(registro)
         sdk._escribir_json(carpeta() / _CONCESIONES, concesiones)
@@ -183,31 +185,17 @@ def _preparar(copia, datos, sha, actualizar):
     _quitar_concesion(nombre)
 
 
-def _con_autopruebas(resultado):
-    """La inspección estática ya pasó al instalar; ningún código se ejecutó."""
-    registro = _registro(resultado["id"])
-    if registro is not None and registro["sha256"] == resultado["sha256"]:
-        manifiesto = registro["manifest"]
-        if "self_tests" in manifiesto:
-            pruebas = manifiesto["self_tests"]
-            return {**resultado, "self_tests": pruebas,
-                    "diagnostic_state": "pending_authorization" if pruebas else "not_declared"}
-    return resultado
-
-
 def instalar(ruta):
     """Instala sin autorizar: queda inactivo hasta que la persona lo autorice en Archivo › Plugins."""
-    resultado = almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
-                                preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, False))
-    return _con_autopruebas(resultado)
+    return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
+                           preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, False))
 
 
 def actualizar(nombre, ruta):
     """Reemplaza la versión; si algo falla, queda la anterior entera. La concesión vieja deja de valer."""
     _exigir_registro(nombre)
-    resultado = almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
-                                actualizar=nombre, preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, True))
-    return _con_autopruebas(resultado)
+    return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
+                           actualizar=nombre, preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, True))
 
 
 def desinstalar(nombre):
