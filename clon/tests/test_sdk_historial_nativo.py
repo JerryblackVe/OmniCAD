@@ -1,0 +1,99 @@
+"""P-279: disco real, cerrojos y copias, sin motor ni OCC."""
+import json
+
+import pytest
+
+from omnicad import sdk_historial_nativo as h
+
+TAREA = {"engine": "motor", "title": "Datos", "inputs": {"tabla": {"format": "csv", "label": "Tabla",
+         "source": "file"}}, "outputs": {"informe": {"format": "json", "label": "Informe"},
+         "extra": {"format": "csv", "label": "Extra", "required": False}}, "command": ["{tabla}", "{informe}"]}
+
+
+@pytest.fixture
+def trabajo(tmp_path):
+    raiz = tmp_path / "trabajos" / "abcdef012345"
+    (raiz / "entrada").mkdir(parents=True)
+    (raiz / "salida").mkdir()
+    (raiz / "entrada/tabla.csv").write_bytes(b"a\n5\n")
+    (raiz / "salida/informe.json").write_bytes(b'{"media":5}')
+    return raiz
+
+
+def crear(trabajo):
+    return h.Archivo(trabajo, "motor", "datos", TAREA, "a" * 64, {}, {"precision": 3})
+
+
+def test_listo_recuperado(trabajo):
+    a = crear(trabajo)
+    try:
+        a.copiar_salidas(trabajo)
+        a.finalizar("listo", "", "fin")
+    finally:
+        a.cerrar()
+    r = h.recuperar(a.carpeta)
+    assert r["state"] == "listo" and r["engine_output"] == "fin"
+    assert h.verificar(a.carpeta, r, 0)["tabla"].read_bytes() == b"a\n5\n"
+    assert h.verificar(a.carpeta, r, 1)["informe"].read_bytes() == b'{"media":5}'
+    assert set(r["outputs"]) == {"informe"}
+
+
+def test_otro_proceso_y_caida(trabajo):
+    a = crear(trabajo)
+    try:
+        assert h.recuperar(a.carpeta)["state"] == "corriendo"
+        a.copiar_salidas(trabajo)
+    finally:
+        a.cerrar()
+    r = h.recuperar(a.carpeta)
+    assert r["state"] == "interrumpido" and r["message"] == h.INTERRUMPIDO
+    assert not r["outputs"] and h.verificar(a.carpeta, r, 0)["tabla"].is_file()
+    assert (a.carpeta / "salida/informe.json").is_file()
+
+
+@pytest.mark.parametrize("caso", ["contenido", "ausente", "enlace"])
+def test_resultado_danado(trabajo, caso):
+    a = crear(trabajo)
+    try:
+        a.copiar_salidas(trabajo)
+        a.finalizar("listo", "", "")
+    finally:
+        a.cerrar()
+    ruta = a.carpeta / "salida/informe.json"
+    if caso == "contenido":
+        ruta.write_bytes(b'{"media":9}')
+    else:
+        ruta.unlink()
+        if caso == "enlace":
+            try:
+                ruta.symlink_to(trabajo / "salida/informe.json")
+            except OSError:
+                pytest.skip("Sistema sin enlaces simbólicos")
+    with pytest.raises((ValueError, OSError)):
+        h.verificar(a.carpeta, h.recuperar(a.carpeta), 1)
+    assert (a.carpeta / "registro.json").exists()
+
+
+def test_ruta_manipulada(trabajo):
+    a = crear(trabajo)
+    a.cerrar()
+    r = a.registro
+    r["declaration"] = {**TAREA, "outputs": {"../fuera": {"format": "json", "label": "X"}}}
+    (a.carpeta / "registro.json").write_text(json.dumps(r))
+    with pytest.raises(ValueError):
+        h.recuperar(a.carpeta)
+
+
+def test_fallo_publicacion_conserva_copia(trabajo, monkeypatch):
+    a = crear(trabajo)
+    try:
+        a.copiar_salidas(trabajo)
+        def falla(*args):
+            raise OSError("disco lleno")
+        monkeypatch.setattr(h, "_guardar", falla)
+        with pytest.raises(OSError):
+            a.finalizar("listo", "", "")
+        assert (a.carpeta / "salida/informe.json").is_file()
+        assert a.registro["state"] == "corriendo"
+    finally:
+        a.cerrar()
