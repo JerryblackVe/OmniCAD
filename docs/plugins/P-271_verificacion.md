@@ -139,3 +139,34 @@ El código de Windows previo permanece como mecanismo de límites, no como vía 
 - Compilar Rust y ejecutar pruebas reales; correr Ruff, tests afectados, test_seguimiento.py,
   test_doc_agentes.py, test_claves_comandos.py, test_b951_plugin_apagado.py; regenerar catálogos.
 - Estado parcial: no integrar como terminado hasta los siete criterios; no empezar P-269.
+
+## Evidencia adicional de la verificación
+
+| Criterio | Resultado observado |
+|---|---|
+| 1. Compatibilidad y denegación | P-276 conserva `format: 5` para `self_tests`; P-271 aplica el mismo aislamiento a todos los formatos sin agregar otro. En WSL se instaló y autorizó un paquete Rust real con el bus de systemd del usuario inaccesible y, en otra corrida, con `user.max_user_namespaces=0` dentro de un namespace privado. En ambos: `NATIVE_UNAVAILABLE`, CLI 1 y carpeta de trabajos inexistente. El límite del anfitrión seguía en 15615. |
+| 2–3. Archivos y red | En WSL Ubuntu 24.04 como `prueba`, el motor C de `test_kernel_motor_e_hijo` ejecutó las llamadas reales: archivo ajeno absoluto, relativo y enlace, HOME, `/home/prueba` y `/proc/<pid de pytest>/status` bloqueados. `socket` IPv4/IPv6/Unix, cambios de namespace y montajes rechazados; el hijo hereda el aislamiento. La sonda Rust instalada también comprobó IPv4/IPv6/Unix. |
+| 4. Windows | Sonda de factibilidad con `ctypes`: `CreateAppContainerProfile` devolvió `0x0`; se prepararon `SECURITY_CAPABILITIES` sin capacidades y la política LPAC. `CreateProcessW` devolvió WinError 203 antes de poder verificar token, Job, red, Documents o entrada/salida en LPAC. El backend de producción sigue deshabilitado. El perfil de prueba `OmniCAD.P271.Verificacion` quedó en Windows. |
+| 5. Entrada, salida y límites | Pruebas reales: escritura fuera de trabajo y en el paquete rechazada, lectura de la entrada y del recurso del paquete permitida. `test_ejemplo_rust_motor_biblioteca_recursos_y_config` y `test_autoprueba_rust` pasaron en WSL junto con los tests de límites, cancelación y limpieza. |
+| 6. Estado y UX | CLI 0 con backend Linux disponible, 1 sin controles y en Windows; estado MCP concordante. Consulta WSL medida una vez: 203,63 ms en frío, 0,01 ms con caché. Capturas Qt nativas de Windows a 150 %. |
+| 7. Portón | Catálogo generado con 470 herramientas, `cli.md` actualizado. `tests_afectados.py --correr` seleccionó 57 grupos; su primera corrida cortó por un test de plataforma corregido después. Según AGENTS se usaron los tests del ítem y los de documentación/seguimiento, sin suite nocturna. |
+
+### Lista UX de la verificación
+
+Capturas locales en `clon/.pytest_cache/p271-ux-ct17pezt/` (Qt `windows`, escala 1,5):
+
+1. [x] Una tarjeta de tarea; `sistema-tarea.png`.
+2. [x] Tres campos en la tarea de ejemplo; `test_la_tarjeta_arma_los_campos_y_avisa_sin_aislamiento` cubre «Más opciones».
+3. [x] Pie visible con Cancelar y Correr/Autorizar a 150 %; `sistema-tarea.png`, `oscuro_moderno-autorizar.png`.
+4. [x] Correr en gris con motivo; `sistema-tarea.png` y verificación del tooltip de Plugins.
+5. [x] El estado de indisponibilidad se ve en la tarjeta; `sistema-tarea.png`.
+6. [x] Aviso de un renglón en rojo con ícono; `sistema-tarea.png` (sin geometría cuando no arranca).
+7. [x] Deshacer/importar se cubre en `test_sdk_tareas_nativas.py`; autorización y revocación en `test_sdk_dialogo_plugins.py`.
+8. [x] Tooltips de Correr y Autorizar, con tecla en las tarjetas; `dialogo_tarea_nativa.py` y `dialogo_plugins.py`.
+9. [x] «?» presente en las capturas; texto de autorización en `_pie`.
+10. [x] No se agrega comando de cinta; CLI y MCP documentados.
+11. [ ] Modo simple y experto no recorridos visualmente.
+12. [x] Claro, oscuro y sistema probados a 150 %; los tres diálogos entran en 1024×700 lógicos.
+13. [x] Sin animaciones nuevas.
+14. [ ] Falta prueba con novato E7/E11.
+15. [x] Lista con evidencia; [reglas en su fuente única](../protocolo_ux.md).
