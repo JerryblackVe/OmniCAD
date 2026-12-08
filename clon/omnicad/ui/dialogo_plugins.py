@@ -1,6 +1,7 @@
 """Gestor de instalación y activación de plugins; no ejecuta código de terceros."""
 import logging
 import os
+import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QStandardPaths, Qt
@@ -106,6 +107,7 @@ class DialogoPlugins(QDialog):
         self._items = {}
         self._nativos = {}
         self._editables = set()
+        self.tarea = None        # plugin cuya tarea abre la ventana al cerrar esta tarjeta (ver _correr)
         self.lista.currentItemChanged.connect(self._habilitar_edicion)
         self._listar(set(sdk.autorizados()))
 
@@ -199,8 +201,12 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, f"No cargó: {_motivo(sdk.ERRORES_CARGA[nombre])}", True)
 
     def _correr(self):
-        from .dialogo_tarea_nativa import DialogoTareaNativa
-        DialogoTareaNativa(self._nombre_elegido(), self.parent().doc, self).exec()
+        # Esta tarjeta es modal: si la tarea se abriera encima, el resultado quedaría tapado y Ctrl+Z no andaría
+        # hasta cerrarla. Se guarda, se cierra y la ventana abre la tarea (gestionar_plugins).
+        nombre = self._nombre_elegido()
+        self._guardar()
+        if self.result() == QDialog.Accepted:
+            self.tarea = nombre
 
     def _preferencias(self):
         nombre = self._nombre_elegido()
@@ -233,7 +239,8 @@ class DialogoPlugins(QDialog):
         prefs = getattr(self.parent(), "prefs", None)
         ajustes = prefs.q if prefs is not None else QSettings(NOMBRE_APP, NOMBRE_APP)
         carpeta = ajustes.value(_CARPETA_PLUGIN, "", type=str)
-        if not os.path.isdir(carpeta):
+        # Una carpeta temporal (de una descarga o de las pruebas) no es «la última que usaste»: se borra sola.
+        if not os.path.isdir(carpeta) or Path(carpeta).resolve().is_relative_to(Path(tempfile.gettempdir()).resolve()):
             descargas = QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
             carpeta = descargas if os.path.isdir(descargas) else str(Path.home())
         ruta, _ = QFileDialog.getOpenFileName(self, titulo, carpeta, "Plugins (*.whl *.omplugin)")

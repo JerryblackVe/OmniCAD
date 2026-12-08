@@ -352,6 +352,11 @@ def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch
     assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 4 and not dlg.mas.isHidden()  # Tarea+Cuerpos+3 | 2
     assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
     assert isinstance(dlg.controles["modo"], QComboBox) and dlg.controles["modo"].currentText() == "b"
+    # Novato P-268: «2,0000» → solo los decimales que hacen falta; los 4 siguen para escribir.
+    coma = dlg.controles["paso"].locale().decimalPoint()
+    assert dlg.controles["otro"].text() == "1" and dlg.controles["paso"].text() == f"0{coma}5"
+    dlg.controles["otro"].setValue(2.125)
+    assert dlg.controles["otro"].text() == f"2{coma}125" and dlg.controles["otro"].decimals() == 4
 
 
 def test_la_tarjeta_no_se_traba_si_lanzar_falla_de_golpe(plugin, monkeypatch):
