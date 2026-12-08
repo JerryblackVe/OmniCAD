@@ -35,6 +35,7 @@ from . import sdk_aislamiento_nativo as aislamiento
 from . import sdk_almacen_nativo as almacen
 from . import sdk_gestor_nativo as gestor
 from . import sdk_paquetes_nativos as paquetes
+from . import sdk_python_nativo as python
 from .sdk_puertos_nativos import preparar_archivos, puertos
 
 TOPE_SALIDA = 64 * 1024          # lo que se guarda de la salida del motor (lo último)
@@ -548,11 +549,10 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             try:
-                if job_object:
-                    # P-290: AppContainer sin verificar; el motor corre como antes de P-271, dentro del Job Object.
-                    argv = [_corta(motor)] + argumentos
-                else:
-                    argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos)
+                argv = python.comando(paquete, manifiesto, tarea["engine"], argumentos, aislado=not job_object)
+                argv[0] = _corta(motor)
+                if not job_object:
+                    argv = aislamiento.envolver(paquete, trabajo, argv)
                 ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
             except ControlesNoDisponibles:
                 aislamiento._estado.cache_clear()

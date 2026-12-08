@@ -15,6 +15,7 @@ from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from . import sdk_datos_nativos as datos
+from . import sdk_python_nativo as python
 from .sdk_puertos_nativos import _claves, _exigir, _texto, validar_puertos
 
 VERSION_SDK = "2"
@@ -259,8 +260,8 @@ def _autopruebas(pruebas, motores, tareas):
 
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
-            ("tasks", "resources", "config", "licenses", "self_tests"))
-    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5), "Formato de manifiesto inválido")
+            ("tasks", "resources", "config", "licenses", "self_tests", "python_engines"))
+    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5, python.FORMATO), "Formato de manifiesto inválido")
     _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
             "ID o versión inválidos")
     if datos["platform"] != plataforma:
@@ -292,7 +293,7 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     for nombre, tarea in tareas.items():
         _tarea(nombre, tarea, motores, permisos, id_valido, datos["format"])
     if "self_tests" in datos:
-        _exigir(datos["format"] == 5, "Self_tests requiere formato 5")
+        _exigir(datos["format"] in (5, python.FORMATO), "Self_tests requiere formato 5 o posterior")
         _autopruebas(datos["self_tests"], motores, tareas)
     recursos = datos.get("resources", [])
     _exigir(isinstance(recursos, list) and all(r in hashes for r in recursos) and len(set(recursos)) == len(recursos),
@@ -309,6 +310,7 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
                 and _texto(licencia.get("source", "-")) and _texto(licencia["spdx"], 100)
                 and re.fullmatch(r"[A-Za-z0-9.+() -]+", licencia["spdx"])
                 and licencia["notice"] in hashes, "Licencia inválida: SPDX y archivo de avisos incluido")
+    python.validar(datos, hashes, _ruta_valida)
     return hashes
 
 
@@ -399,6 +401,7 @@ def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
                 hashes = _validar_manifiesto(datos, {m.filename for m in miembros} - {_MANIFIESTO},
                                              id_valido, plataforma)
                 elf = set(datos["engines"].values()) if plataforma == "linux-x64" else set()
+                controles_python = python.archivos_control(datos)
                 total = info.file_size
                 for miembro in miembros:
                     if miembro.filename == _MANIFIESTO:
@@ -408,7 +411,7 @@ def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
                     cabecera = b""
                     with paquete.open(miembro) as archivo:
                         while bloque := archivo.read(BLOQUE):
-                            cabecera = cabecera or bloque[:20]
+                            cabecera = cabecera or bloque[:python.TOPE_CABECERA]
                             cantidad += len(bloque)
                             total += len(bloque)
                             if cantidad > miembro.file_size or total > tope_contenido:
@@ -418,6 +421,8 @@ def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
                         raise ValueError("Integridad de archivo incorrecta")
                     if miembro.filename in elf and not _es_elf_x64(cabecera):
                         raise ValueError("El motor no es un ejecutable Linux x86-64")
+                    if miembro.filename in controles_python:
+                        python.comprobar_control(controles_python[miembro.filename], cabecera, cantidad)
                 return datos
     except (BadZipFile, KeyError, TypeError, UnicodeError, RecursionError, struct.error) as exc:
         raise ValueError("Paquete nativo inválido") from exc
