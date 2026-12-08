@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 
 from .. import sdk, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
+from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
@@ -176,6 +177,8 @@ def _tarea(funcion, *args, **kwargs):
         raise error("PLUGIN_NOT_GRANTED", str(exc)) from None
     except RuntimeError as exc:
         raise error("TASK_NOT_READY", str(exc)) from None
+    except datos_nativos.SalidaDemasiadoGrande as exc:
+        raise error("OUTPUT_TOO_LARGE", str(exc), "Exportalo con get_plugin_task_result.") from None
     except ValueError as exc:
         if str(exc) == sdk_gestor_nativo.NO_DISPONIBLE:
             raise error("NATIVE_UNAVAILABLE", str(exc)) from None
@@ -185,7 +188,7 @@ def _tarea(funcion, *args, **kwargs):
 
 
 @herramienta("list_plugin_tasks", "avanzado", "Lista las tareas de los plugins nativos instalados: sus puertos "
-             "de entrada y salida (STEP o STL), argumentos, límites y si se pueden correr y aplicar.")
+             "de entrada y salida (STEP, STL, JSON o CSV), argumentos, límites y si se pueden correr y aplicar.")
 def list_plugin_tasks(sesion, plugin: str | None = None):
     """plugin: ID de un plugin nativo para ver solo sus tareas; vacío, todas."""
     instalados = sdk_gestor_nativo.instalados()
@@ -203,22 +206,24 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
                           "args": tarea.get("args", {}),
                           "limits": sdk_paquetes_nativos.limites_efectivos(tarea), "granted": concedido,
                           "can_run": concedido and sdk_gestor_nativo.disponible(),
-                          "can_apply": concedido and "aplicar_resultados" in manifiesto["permissions"],
+                          "can_apply": concedido and ("aplicar_resultados" in manifiesto["permissions"]
+                                                     or "parametros" in manifiesto["permissions"] and any(
+                                                         s.get("apply") == "parameters" for s in salidas.values())),
                           "unavailable_reason": None if sdk_gestor_nativo.disponible() else
                           sdk_gestor_nativo.NO_DISPONIBLE})
     return {"tasks": lista}
 
 
 @herramienta("start_plugin_task", "avanzado", "Lanza una tarea de un plugin nativo autorizado sobre una copia de los "
-             "cuerpos elegidos y vuelve enseguida con el id del trabajo; get_plugin_task dice cómo va. El motor corre "
+             "cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. El motor corre "
              "fuera de OmniCAD con límites de tiempo, memoria y disco. En la CLI usá `omnicad plugin-task`, que espera.")
 def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None = None, args: dict | None = None,
-                      inputs: dict[str, list[str]] | None = None):
+                      inputs: dict[str, list[str] | dict] | None = None):
     """plugin: ID del plugin nativo (list_plugin_tasks).
     task: ID de la tarea dentro del plugin.
     bodies: cuerpos (id o nombre) para una tarea de un solo puerto de entrada.
     args: valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
-    inputs: mapa puerto → lista de cuerpos (id o nombre); no se combina con bodies."""
+    inputs: mapa puerto → lista de cuerpos, {"file": "ruta"} o {"parameters": true}; no se combina con bodies."""
     tarea = ((sdk_gestor_nativo.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(task))
     if tarea is None:
         raise error("INVALID_ARGUMENTS", "No existe la tarea del plugin", "Consultá list_plugin_tasks.")
@@ -230,8 +235,12 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
             elegidos = puertos.validar_seleccion(declarados, bodies, inputs)
         except ValueError as exc:
             raise error("INVALID_ARGUMENTS", str(exc), f"Puertos válidos: {', '.join(declarados) or 'ninguno'}") from None
-        entradas = {n: [sesion.cuerpo(ref) for ref in refs] for n, refs in elegidos.items()}
-        t = _tarea(tareas.iniciar, plugin, task, args, entradas=entradas)
+        entradas = {n: valor if declarados[n].get("source") else [sesion.cuerpo(ref) for ref in valor]
+                    for n, valor in elegidos.items()}
+        opciones = {"entradas": entradas}
+        if any(declarados[n].get("source") == "parameters" for n in entradas):
+            opciones["documento"] = sesion.doc
+        t = _tarea(tareas.iniciar, plugin, task, args, **opciones)
     else:
         cuerpos = [sesion.cuerpo(ref) for ref in bodies or []]
         t = _tarea(tareas.iniciar, plugin, task, args, cuerpos)
@@ -260,6 +269,8 @@ def cancel_plugin_task(sesion, job: str, wait: bool = True):
 
 def _resumen_salida(salida):
     resultado = salida["resultado"]
+    if isinstance(resultado, datos_nativos.Datos):
+        return dict(resultado.resumen)
     malla = isinstance(resultado, tareas.ml.Malla)
     caja = resultado.caja() if malla else tareas.geo.caja_envolvente(resultado)
     solidos = [] if malla else tareas.geo.solidos(resultado)
@@ -273,12 +284,12 @@ def _resumen_salida(salida):
 
 
 @herramienta("get_plugin_task_result", "avanzado", "Describe las salidas revisadas de una tarea lista, exporta una "
-             "(.step o .stl) y/o aplica las elegidas en UN paso de deshacer. Aplicar pide «aplicar_resultados».", modifica=True)
+             "(.step, .stl, .json o .csv) y/o aplica las elegidas en UN paso de deshacer según sus permisos.", modifica=True)
 def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: str | None = None,
                            name: str | None = None, outputs: list[str] | None = None, output: str | None = None):
     """job: id del trabajo, en estado listo.
     apply: agregar las salidas al documento.
-    export_path: ruta .step/.stl donde escribir una salida.
+    export_path: ruta .step/.stl/.json/.csv donde escribir una salida.
     name: nombre del paso al aplicar; si falta, título de la tarea.
     outputs: puertos a aplicar; si falta, todos los resultados aplicables.
     output: puerto a exportar; obligatorio con export_path si hay varias salidas."""
@@ -288,10 +299,12 @@ def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: s
                                       for n, s in salidas.items()}}
     if len(salidas) == 1:
         resumen = next(iter(datos["outputs"].values()))["summary"]
-        datos.update(kind=resumen["kind"], bbox=resumen["bbox"])
+        if "kind" in resumen:
+            datos.update(kind=resumen["kind"], bbox=resumen["bbox"])
     if outputs is not None and not apply:
         raise error("INVALID_ARGUMENTS", "Outputs requiere apply")
-    aplicables = {n for n, s in salidas.items() if sdk_paquetes_nativos.REGISTRO_FORMATOS[s["format"]]["aplicable"]}
+    aplicables = {n for n, s in salidas.items() if sdk_paquetes_nativos.REGISTRO_FORMATOS[s["format"]]["aplicable"]
+                  or s["format"] == "json" and tareas.aplicacion_salida(t, n) == "parameters"}
     elegidas = [n for n in salidas if n in aplicables] if outputs is None else outputs
     if apply and (not elegidas or len(set(elegidas)) != len(elegidas) or set(elegidas) - aplicables):
         raise error("INVALID_ARGUMENTS", "Salidas a aplicar inválidas", f"Puertos válidos: {', '.join(salidas)}")
@@ -301,9 +314,34 @@ def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: s
         _tarea(tareas.resultado_listo, t, output)
         datos["exported"] = str(_tarea(tareas.exportar_resultado, job, export_path, output))
     if apply:
-        datos["steps"] = {n: _tarea(tareas.aplicar_trabajo, sesion.doc, job,
-                                   name or (t.titulo if len(salidas) == 1 else salidas[n]["label"]), n).id
-                          for n in elegidas}
-        if len(elegidas) == 1:
+        datos["steps"] = {}
+        for n in elegidas:
+            aplicado = _tarea(tareas.aplicar_trabajo, sesion.doc, job,
+                              name or (t.titulo if len(salidas) == 1 else salidas[n]["label"]), n)
+            if isinstance(aplicado, dict):
+                datos.setdefault("parameters", {})[n] = aplicado["parameters"]
+            else:
+                datos["steps"][n] = aplicado.id
+        if len(elegidas) == 1 and elegidas[0] in datos["steps"]:
             datos["step"] = datos["steps"][elegidas[0]]
+    return datos
+
+
+@herramienta("read_plugin_task_output", "avanzado", "Lee datos validados de un trabajo listo: JSON de hasta 1 MiB "
+             "o filas de CSV paginadas. Los datos mayores se pueden exportar.")
+def read_plugin_task_output(sesion, job: str, output: str, offset: int = 0, limit: int = 100):
+    """job: id del trabajo listo.
+    output: nombre del puerto JSON o CSV.
+    offset: índice de la primera fila de CSV (0 = primera fila de datos).
+    limit: cantidad máxima de filas (1 a 1000). En JSON no se usa paginación."""
+    t = _tarea(tareas.trabajo, job)
+    resultado = _tarea(tareas.resultado_listo, t, output)
+    if not isinstance(resultado, datos_nativos.Datos):
+        raise error("INVALID_ARGUMENTS", "La salida no es JSON ni CSV")
+    valor = _tarea(resultado.leer, offset, limit)
+    datos = {"job": job, "output": output, "format": resultado.formato}
+    if resultado.formato == "json":
+        datos["value"] = valor
+    else:
+        datos.update(offset=offset, rows=valor, total=resultado.resumen["rows"], header=resultado.resumen["header"])
     return datos

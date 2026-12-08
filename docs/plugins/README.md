@@ -311,7 +311,7 @@ OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `
 
 | Clave del manifiesto | Qué lleva |
 |---|---|
-| `format`, `id`, `version` | `1` (anterior) o `2` (puertos con nombre), ID y `x.y.z` |
+| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre) o `3` (datos), ID y `x.y.z` |
 | `platform` | `win-amd64` (EXE de Windows de 64 bits) o `linux-x64` (ELF x86-64). Un paquete de otra plataforma se rechaza con un aviso; en macOS no corre ninguno |
 | `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
 | `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
@@ -382,7 +382,7 @@ Cada tarea declara hasta ocho puertos de entrada y ocho de salida, con nombre ú
 minúsculas, dígitos y guion bajo; empieza con letra). No pueden coincidir con argumentos, otros puertos,
 dispositivos de Windows ni con entrada o salida. Un puerto de entrada admite un cuerpo por defecto;
 multiple: true permite varios cuerpos en un archivo. required vale true por defecto en ambas direcciones.
-Los grupos pueden estar vacíos. Cada puerto necesita el permiso del formato. Solo STEP y STL están disponibles.
+Los grupos pueden estar vacíos. Cada puerto necesita el permiso del formato. En el formato 2 solo STEP y STL están disponibles.
 
 Ejemplo de manifiesto completo (el hash de abajo es ilustrativo: al empaquetar, calculalo sobre el EXE real):
 
@@ -433,6 +433,62 @@ El formato 1 conserva sus rutas y marcadores anteriores.
   Aplicar todo reúne las salidas pendientes en una operación de deshacer.
 
 El ejemplo motor_nativo incluye la tarea unir_mallas: concatena triángulos, no calcula una unión booleana.
+
+
+### Datos JSON y CSV (formato 3)
+
+El manifiesto 3 conserva los puertos geométricos. Agrega JSON (64 MiB) y CSV (256 MiB), ambos con permiso
+`datos`. Las entradas científicas requieren source: "file" o, solo para JSON, source: "parameters".
+No admiten multiple. La salida JSON puede declarar apply: "parameters"; el permiso separado parametros habilita
+la actualización de parámetros existentes. Ejemplo de tareas dentro del manifiesto 3 (el resto de las claves
+es igual al ejemplo anterior; permisos: motores, datos y parametros):
+
+```json
+{
+  "estadisticas": {
+    "engine": "motor", "title": "Estadísticas",
+    "inputs": {"tabla": {"format": "csv", "label": "Tabla", "source": "file"}},
+    "outputs": {
+      "resumen": {"format": "json", "label": "Resumen"},
+      "normalizada": {"format": "csv", "label": "Normalizada"}
+    },
+    "command": ["estadisticas", "{tabla}", "{resumen}", "{normalizada}"]
+  },
+  "escalar_parametros": {
+    "engine": "motor", "title": "Escalar parámetros",
+    "inputs": {"caso": {"format": "json", "label": "Caso", "source": "parameters"}},
+    "outputs": {"nuevos": {"format": "json", "label": "Nuevos valores", "apply": "parameters"}},
+    "args": {"factor": {"type": "float", "label": "Factor", "default": 2, "min": -100, "max": 100}},
+    "command": ["escalar_parametros", "{caso}", "{nuevos}", "{factor}"]
+  }
+}
+```
+
+JSON debe ser UTF-8, sin claves repetidas, con números finitos y profundidad hasta 64. CSV es UTF-8 con o sin BOM,
+separado por coma, encabezado obligatorio, hasta 1000 columnas y 5 millones de filas de datos de igual ancho.
+El archivo elegido se valida y copia, nunca se pasa su ruta original al motor.
+
+La entrada de parámetros contiene un objeto como {"largo": {"value": 10.0, "unit": "mm", "expression": "10 mm"}}.
+Incluye valores numéricos en su unidad declarada, no parámetros de texto. Para aplicarlos, devolver {"largo": 20.0}:
+no se crean nombres nuevos, se rechazan valores no numéricos y cotas de referencia; toda la actualización es
+deshacible en un paso. Sin permiso parametros, solo se puede leer o exportar.
+
+start_plugin_task acepta inputs: {"tabla": {"file": "medicion.csv"}} o {"caso": {"parameters": true}}.
+get_plugin_task_result resume JSON con bytes y keys (hasta 50) y CSV con bytes, rows, columns y header.
+read_plugin_task_output(job, output, offset=0, limit=100) devuelve value en JSON (hasta 1 MiB; si excede,
+OUTPUT_TOO_LARGE, exportalo) o rows, total, header y offset en CSV. Los trabajos conservan los bytes validados
+en memoria; no se pueden leer rutas arbitrarias del motor.
+
+```
+omnicad plugin-task motor_nativo estadisticas --input tabla=@t.csv --export resumen=r.json
+omnicad plugin-task motor_nativo estadisticas --input tabla=@t.csv --read normalizada --offset 0 --limit 20
+omnicad plugin-task motor_nativo escalar_parametros factor=2 --doc pieza.omnicad --input caso=@parametros --apply nuevos
+```
+
+La tarjeta permite elegir archivos, muestra el número de parámetros y presenta vistas de texto en Más opciones:
+hasta 20 filas CSV o 200 líneas JSON (máximo 32.000 caracteres, con recortes); JSON mayor de 1 MiB se exporta.
+No interpreta HTML ni fórmulas. La exportación conserva los bytes originales: al abrir CSV en una planilla,
+tratá el contenido como texto si no confiás en su origen.
 
 ## Errores frecuentes
 

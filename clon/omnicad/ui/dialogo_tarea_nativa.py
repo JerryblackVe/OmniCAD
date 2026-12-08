@@ -3,16 +3,21 @@ cancelar y aplicar o exportar el resultado. Usa `sdk_tareas_nativas`, lo mismo q
 Nada pesado corre en el hilo de la ventana: la copia de los cuerpos y el motor van aparte y un reloj mira el estado."""
 import logging
 import threading
+from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QLabel,
-                               QListWidget, QListWidgetItem, QProgressBar, QPushButton, QScrollArea, QSpinBox,
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton,
+                               QScrollArea, QSpinBox,
                                QVBoxLayout, QWidget)
 
+from .. import NOMBRE_APP
+from .. import sdk_datos_nativos as datos
 from .. import sdk_gestor_nativo as gestor
 from .. import sdk_paquetes_nativos as paquetes
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
+from ..timeline.parametros import TEXTO
 from .dialogo_plugins import _decir, _motivo, _pie
 from .formulario import ANCHO_ETIQUETA, Seccion
 
@@ -59,6 +64,37 @@ def _valor(control):
 SIN_PREVIA = "Previa no disponible: el motor corre fuera de OmniCAD"
 
 
+class _ArchivoEntrada(QWidget):
+    """Selector de archivo científico; recuerda la carpeta, no el contenido."""
+
+    def __init__(self, puerto):
+        super().__init__()
+        self.formato = puerto["format"]
+        fila = QHBoxLayout(self)
+        fila.setContentsMargins(0, 0, 0, 0)
+        self.ruta = QLineEdit(readOnly=True, placeholderText="Sin archivo")
+        self.ruta.setToolTip("Ruta del archivo; se envía una copia")
+        fila.addWidget(self.ruta, 1)
+        self.elegir = QPushButton("Elegir…", toolTip=f"Elegir archivo {self.formato.upper()}")
+        self.elegir.setAutoDefault(False)
+        self.elegir.clicked.connect(self._elegir)
+        fila.addWidget(self.elegir)
+        if not puerto["required"]:
+            quitar = QPushButton("Quitar", toolTip="Omitir esta entrada opcional")
+            quitar.setAutoDefault(False)
+            quitar.clicked.connect(self.ruta.clear)
+            fila.addWidget(quitar)
+
+    def _elegir(self):
+        ajustes = QSettings(NOMBRE_APP, NOMBRE_APP)
+        carpeta = ajustes.value("plugins/ultima_carpeta_datos", "", type=str)
+        ruta, _ = QFileDialog.getOpenFileName(self, "Elegir archivo", carpeta,
+                                              f"{self.formato.upper()} (*.{self.formato})")
+        if ruta:
+            ajustes.setValue("plugins/ultima_carpeta_datos", str(Path(ruta).absolute().parent))
+            self.ruta.setText(ruta)
+
+
 class DialogoTareaNativa(QDialog):
     """Una tarjeta para una tarea: Correr → barra de avance (Cancelar la corta) → Aplicar o Exportar…"""
 
@@ -75,9 +111,9 @@ class DialogoTareaNativa(QDialog):
         layout = QVBoxLayout(self)
         contenido = QWidget()
         interior = QVBoxLayout(contenido)
-        scroll = QScrollArea(widgetResizable=True)
-        scroll.setWidget(contenido)
-        layout.addWidget(scroll)
+        self.scroll = QScrollArea(widgetResizable=True)
+        self.scroll.setWidget(contenido)
+        layout.addWidget(self.scroll)
         self.grilla = QGridLayout()
         self.grilla.setColumnStretch(1, 1)
         interior.addLayout(self.grilla)
@@ -87,6 +123,8 @@ class DialogoTareaNativa(QDialog):
         self.cuerpos = self._lista_cuerpos(True)
         self.entradas = {}
         self.mas = Seccion("Más opciones")
+        self.mas.resumen.setTextFormat(Qt.PlainText)
+        self.mas.plegada.connect(self._crecer)
         interior.addWidget(self.mas)
         self.salidas = QWidget()
         self.filas_salidas = QGridLayout(self.salidas)
@@ -98,9 +136,10 @@ class DialogoTareaNativa(QDialog):
         self.avance.hide()
         layout.addWidget(self.avance)
         self.estado = QLabel(wordWrap=True)
+        self.estado.setTextFormat(Qt.PlainText)
         layout.addWidget(self.estado)
         _pie(self, layout, "El motor corre fuera de OmniCAD con topes de tiempo, memoria y disco, sobre una copia de "
-             "los cuerpos. Al terminar, Aplicar suma el resultado como un paso nuevo que se deshace.", self._aceptar)
+             "los cuerpos o datos. Aplicar cambia el diseño en un solo paso de deshacer.", self._aceptar)
         self.boton_ok.setText("Correr")
         self.exportar = QPushButton("Exportar…", toolTip="Guardar el resultado como .step o .stl")
         self.exportar.setAutoDefault(False)
@@ -130,7 +169,16 @@ class DialogoTareaNativa(QDialog):
         return lista
 
     def _selector(self, puerto):
-        if puerto["multiple"]:
+        if puerto.get("source") == "file":
+            control = _ArchivoEntrada(puerto)
+            control.ruta.textChanged.connect(self._validar_campos)
+        elif puerto.get("source") == "parameters":
+            cantidad = sum(p.tipo != TEXTO for p in self.doc.parametros)
+            control = QLabel(f"Parámetros del documento ({cantidad})")
+            control.setTextFormat(Qt.PlainText)
+            control.setToolTip("Se envía una copia de los parámetros numéricos")
+            return control
+        elif puerto["multiple"]:
             control = self._lista_cuerpos(puerto["required"])
             control.itemChanged.connect(self._validar_campos)
         else:
@@ -197,7 +245,18 @@ class DialogoTareaNativa(QDialog):
                 if it.checkState() == Qt.Checked and it.data(Qt.UserRole) in cuerpos]
 
     def _seleccion(self):
-        return {n: self._elegidos(control) for n, control in self.entradas.items()}
+        declarados, _ = puertos.puertos(self.tareas[self.tarea.currentData()])
+        seleccion = {}
+        for nombre, control in self.entradas.items():
+            fuente = declarados[nombre].get("source")
+            if fuente == "file":
+                if control.ruta.text():
+                    seleccion[nombre] = {"file": control.ruta.text()}
+            elif fuente == "parameters":
+                seleccion[nombre] = {"parameters": True}
+            else:
+                seleccion[nombre] = self._elegidos(control)
+        return seleccion
 
     def _validar_campos(self, *_):
         tarea = self.tareas[self.tarea.currentData()]
@@ -228,6 +287,8 @@ class DialogoTareaNativa(QDialog):
         cuerpos = self._elegidos() if antigua and self.tareas[tarea_id]["input"] else None
         entradas = self._seleccion() if not antigua else None
         valores = {clave: _valor(c) for clave, c in self.controles.items()}
+        opciones = {"documento": self.doc} if entradas and any(
+            isinstance(v, dict) and v.get("parameters") is True for v in entradas.values()) else {}
         self._lanzando = {}
         self._cancelar_lanzamiento.clear()
 
@@ -237,7 +298,7 @@ class DialogoTareaNativa(QDialog):
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos)
                 else:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
-                                             cancelacion=self._cancelar_lanzamiento)
+                                             cancelacion=self._cancelar_lanzamiento, **opciones)
                 self._lanzando["trabajo"] = trabajo
                 if self._cancelar_lanzamiento.is_set():
                     trabajo.cancelar()
@@ -247,7 +308,7 @@ class DialogoTareaNativa(QDialog):
                 self._lanzando["error"] = exc
         threading.Thread(target=lanzar, daemon=True, name="tarea-nativa-lanzar").start()
         self._ocupado(True)
-        _decir(self.estado, "Preparando la copia de los cuerpos…")
+        _decir(self.estado, "Preparando las entradas…")
         self.reloj.start()
 
     def _ocupado(self, si):
@@ -309,12 +370,27 @@ class DialogoTareaNativa(QDialog):
             if widget is not None:
                 widget.deleteLater()
         self._botones_aplicar.clear()
+        permisos = gestor.instalados().get(self.nombre, {}).get("manifest", {}).get("permissions", ())
+        autorizado = gestor.concedido(self.nombre)
         for fila, (nombre, salida) in enumerate(self.trabajo.resultados.items()):
             rotulo = QLabel(salida["label"])
             rotulo.setTextFormat(Qt.PlainText)
             aplicar = QPushButton("Aplicar", toolTip="Sumar este resultado al diseño")
             aplicar.setAutoDefault(False)
-            aplicar.setEnabled(self.puede_aplicar and paquetes.REGISTRO_FORMATOS[salida["format"]]["aplicable"])
+            if paquetes.REGISTRO_FORMATOS[salida["format"]]["aplicable"]:
+                permiso = "aplicar_resultados"
+            elif salida["format"] == "json" and tareas.aplicacion_salida(self.trabajo, nombre) == "parameters":
+                permiso = "parametros"
+            else:
+                permiso = None
+            habilitado = permiso is not None and permiso in permisos and autorizado
+            aplicar.setEnabled(habilitado)
+            if not habilitado:
+                motivo = ("Salida solo para leer o exportar" if permiso is None else
+                          f"Falta permiso «{permiso}»" if permiso not in permisos else "Plugin no autorizado")
+                aplicar.setToolTip(f"No disponible: {motivo}")
+            elif permiso == "parametros":
+                aplicar.setToolTip("Actualizar parámetros existentes (deshacer)")
             aplicar.clicked.connect(lambda _=False, n=nombre: self._aplicar_puertos([n]))
             exportar = QPushButton("Exportar…", toolTip="Guardar este resultado")
             exportar.setAutoDefault(False)
@@ -324,12 +400,39 @@ class DialogoTareaNativa(QDialog):
                 self.filas_salidas.addWidget(widget, fila, columna)
         for control in (self.tarea, *self.entradas.values(), *self.controles.values()):
             control.setEnabled(False)
+        self._mostrar_vistas_datos()
         self.salidas.show()
-        self.resize(self.size().expandedTo(self.sizeHint()))  # crece (nunca se achica): nada queda cortado
+        self._crecer()
         self.boton_ok.setText("Aplicar todo")
         self.boton_ok.setEnabled(any(b.isEnabled() for b in self._botones_aplicar.values()))
-        self.boton_ok.setToolTip("Sumar los resultados pendientes (Enter)")
-        _decir(self.estado, "Listo. Aplicá o exportá los resultados.")
+        self.boton_ok.setToolTip("Aplicar los resultados pendientes (Enter)" if self.boton_ok.isEnabled() else
+                                 "No disponible: no hay resultados aplicables")
+        _decir(self.estado, "Listo. Aplicá o exportá los resultados." if self.boton_ok.isEnabled() else
+               "Listo. Leé o exportá los resultados.")
+
+    def _crecer(self, *_):
+        """Crece (nunca se achica) hasta mostrar todo el contenido, sin pasar el 80 % de la pantalla."""
+        self.layout().activate()
+        falta = max(0, self.scroll.widget().sizeHint().height() - self.scroll.viewport().height())
+        alto = min(self.height() + falta, self.screen().availableGeometry().height() * 8 // 10)
+        self.resize(self.size().expandedTo(self.sizeHint()).expandedTo(QSize(0, alto)))
+
+    def _mostrar_vistas_datos(self):
+        vistas = getattr(self.trabajo, "vistas_datos", {})
+        if not vistas:
+            return
+        for nombre, texto in vistas.items():
+            fila = self.mas.grilla.rowCount()
+            rotulo = QLabel(self.trabajo.resultados[nombre]["label"], wordWrap=True)
+            rotulo.setTextFormat(Qt.PlainText)
+            previa = QPlainTextEdit(readOnly=True, lineWrapMode=QPlainTextEdit.NoWrap)  # una fila por renglón
+            previa.setPlainText(texto)
+            previa.setMaximumHeight(self.fontMetrics().lineSpacing() * 8)
+            previa.setToolTip("Vista previa; exportá para leer todos los datos")
+            self.mas.grilla.addWidget(rotulo, fila, 0)
+            self.mas.grilla.addWidget(previa, fila, 1)
+        self.mas.setVisible(True)
+        self.mas.set_resumen("Vistas previas de datos")
 
     def _aplicar_puertos(self, nombres):
         from ..api.sesion import Sesion
@@ -366,9 +469,11 @@ class DialogoTareaNativa(QDialog):
         # clicked de Qt puede enviar False al botón antiguo.
         puerto = puerto if isinstance(puerto, str) else None
         resultado = tareas.resultado_listo(self.trabajo, puerto)
-        malla = isinstance(resultado, tareas.ml.Malla)
-        ruta, _ = QFileDialog.getSaveFileName(self, "Exportar resultado", "",
-                                              "Malla (*.stl)" if malla else "STEP (*.step *.stp)")
+        if isinstance(resultado, datos.Datos):
+            filtro = f"{resultado.formato.upper()} (*.{resultado.formato})"
+        else:
+            filtro = "Malla (*.stl)" if isinstance(resultado, tareas.ml.Malla) else "STEP (*.step *.stp)"
+        ruta, _ = QFileDialog.getSaveFileName(self, "Exportar resultado", "", filtro)
         if not ruta:
             return
         try:

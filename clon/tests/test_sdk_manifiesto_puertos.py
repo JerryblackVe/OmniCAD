@@ -12,7 +12,7 @@ from omnicad import sdk_puertos_nativos as puertos
 _EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
 
 
-@pytest.mark.parametrize("formato", [1, 2])
+@pytest.mark.parametrize("formato", [1, 2, 3])
 @pytest.mark.parametrize("linux", [False, True])
 def test_manifiesto_ejemplo(tmp_path, formato, linux):
     especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
@@ -33,6 +33,10 @@ def test_manifiesto_ejemplo(tmp_path, formato, linux):
     else:
         tarea = leido["tasks"]["unir_mallas"]
         assert set(tarea["inputs"]) == {"a", "b"} and set(tarea["outputs"]) == {"union", "solo_a"}
+        if formato == 3:
+            assert leido["tasks"]["estadisticas"]["inputs"]["tabla"]["source"] == "file"
+            assert leido["tasks"]["escalar_parametros"]["outputs"]["nuevos"]["apply"] == "parameters"
+            assert {"datos", "parametros"} <= set(leido["permissions"])
 
 
 @pytest.mark.parametrize("caso", ["marcador", "mezcla", "permiso", "repetido", "argumento", "nueve_salidas"])

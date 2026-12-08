@@ -8,11 +8,14 @@ from omnicad import sdk_tareas_nativas as tareas
 
 
 def test_registro_coherente():
-    assert paquetes.FORMATOS == ("step", "stl")
-    assert paquetes.EXTENSIONES == {"step": "step", "stl": "stl"}
-    assert paquetes._PERMISO_FORMATO == {"step": "solidos", "stl": "mallas"}
-    assert tareas.TOPE_RESULTADO == {"step": 256 * 2**20, "stl": 84 + 50 * tareas.TOPE_TRIANGULOS}
-    assert all(f["aplicable"] for f in paquetes.REGISTRO_FORMATOS.values())
+    assert paquetes.FORMATOS == ("step", "stl", "json", "csv")
+    assert paquetes.FORMATOS_ANTERIORES == ("step", "stl")
+    assert paquetes.EXTENSIONES == {"step": "step", "stl": "stl", "json": "json", "csv": "csv"}
+    assert paquetes._PERMISO_FORMATO == {"step": "solidos", "stl": "mallas", "json": "datos", "csv": "datos"}
+    assert tareas.TOPE_RESULTADO == {"step": 256 * 2**20, "stl": 84 + 50 * tareas.TOPE_TRIANGULOS,
+                                    "json": 64 * 2**20, "csv": 256 * 2**20}
+    assert {n: f["aplicable"] for n, f in paquetes.REGISTRO_FORMATOS.items()} == {
+        "step": True, "stl": True, "json": False, "csv": False}
 
 
 @pytest.mark.parametrize("formato", ["step", "stl"])

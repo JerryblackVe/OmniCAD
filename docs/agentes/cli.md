@@ -393,12 +393,18 @@ $ omnicad plugin-task <plugin> <tarea> espesor=2 --doc pieza.omnicad --bodies c1
 - `clave=valor`: los argumentos de la tarea (`omnicad call list_plugin_tasks` los lista con sus tipos y topes).
 - `--bodies`: los cuerpos que recibe el motor (id o nombre), atajo para una tarea de un solo puerto de entrada.
 - `--input puerto=c1,c2` (repetible): los cuerpos de cada puerto de entrada; no se mezcla con `--bodies`.
+  Un puerto de datos recibe `puerto=@archivo.csv` (o `.json`) o, si es JSON, `puerto=@parametros` (los
+  parámetros del `--doc`).
 - `--apply [puerto,…]`: suma las salidas elegidas (sin lista, todas las aplicables) como pasos y guarda el `--doc`
   (salvo `--no-save`); va al final, para que no tome un `clave=valor` como lista de puertos. `--name` nombra el paso.
-- `--export ruta.step|ruta.stl` escribe el resultado; con varias salidas, `--export-port` dice cuál.
+- `--export [puerto=]ruta.step|.stl|.json|.csv` escribe el resultado; con varias salidas, `puerto=` o
+  `--export-port` dice cuál.
+- `--read puerto` muestra una salida de datos: el JSON entero (hasta 1 MiB) o filas CSV desde `--offset`
+  (desde 0) hasta `--limit` filas (1 a 1000, 100 por defecto).
 
 ```
 $ omnicad plugin-task motor_nativo unir_mallas --doc pieza.omnicad --input a=c1 --input b=c2 --apply union
+$ omnicad plugin-task motor_nativo estadisticas --input tabla=@medidas.csv --export resumen=r.json
 ```
 - Ctrl+C cancela: corta el motor y sus hijos y borra la carpeta del trabajo.
 - Salida: 0 ok, 1 la tarea falló o pasó un tope, 2 error de uso, 130 cancelada.

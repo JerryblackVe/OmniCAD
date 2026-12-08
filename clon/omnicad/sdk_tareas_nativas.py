@@ -5,10 +5,12 @@ el plugin y se deshace con un Ctrl+Z.
 
 Etapa 3b: `iniciar` / `trabajo` / `cancelar` son el único registro de trabajos; lo usan la tarjeta de la ventana, el
 Asistente IA, el MCP y la CLI (las herramientas `*_plugin_task`)."""
+import json
 import math
 import threading
 from pathlib import Path
 
+from . import sdk_datos_nativos as datos
 from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_gestor_nativo as gestor
 from . import sdk_paquetes_nativos as paquetes
@@ -61,6 +63,8 @@ def leer_resultado(ruta, formato):
         resultado, caja = paquetes.REGISTRO_FORMATOS[formato]["leer"](ruta)
     except geo.ErrorGeometria as e:
         raise ValueError(f"El resultado del motor no se pudo leer: {e}") from e
+    if isinstance(resultado, datos.Datos):
+        return resultado
     if caja is None or not all(math.isfinite(v) and abs(v) <= CAJA_MAXIMA for punto in caja for v in punto):
         raise ValueError("El resultado del motor está vacío o lejos del origen (más de 1 km)")
     return resultado
@@ -104,6 +108,7 @@ class Trabajo:
         self.titulo, self.tarea = tarea["title"], tarea
         self.formato = tarea.get("output")
         self.resultados = {}
+        self.vistas_datos = {}
         self._cancelado = threading.Event()
         self._publicacion = threading.Lock()
         self.ejecucion, self.estado, self.mensaje, self.resultado = ejecucion, "corriendo", "", None
@@ -132,13 +137,15 @@ class Trabajo:
     def _seguir(self):
         estado = self.ejecucion.esperar()
         mensaje = self.ejecucion.mensaje
-        resultados = {}
+        resultados, vistas = {}, {}
         if estado == "terminado":
             self.estado = "revisando"
             try:
                 if not self._cancelado.is_set():
                     resultados = puertos.leer_salidas(self.ejecucion.carpeta, self.tarea, paquetes.EXTENSIONES,
                                                      TOPE_RESULTADO, leer_resultado)
+                    vistas = {n: datos.vista_previa(s["resultado"]) for n, s in resultados.items()
+                              if isinstance(s["resultado"], datos.Datos)}
                 estado = "listo"
             except Exception as error:          # hilo aparte: una falla rara no puede dejarlo «revisando» para siempre
                 estado, mensaje = "fallido", str(error) or type(error).__name__
@@ -149,12 +156,50 @@ class Trabajo:
                 estado, mensaje = "cancelado", "Tarea cancelada"
             if estado == "listo":
                 self.resultados = resultados
+                self.vistas_datos = vistas
                 if len(resultados) == 1:
                     self.resultado = next(iter(resultados.values()))["resultado"]
             self.mensaje, self.estado = mensaje, estado
 
 
-def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None):
+def instantanea_parametros(doc):
+    """Valores numéricos en la unidad declarada, sin redondear ni evaluar código del motor."""
+    from .timeline.parametros import TEXTO, unidad_de
+
+    if doc is None:
+        raise ValueError("Falta el documento para los parámetros")
+    valores = doc.parametros.valores()
+    salida = {}
+    for p in doc.parametros:
+        if p.tipo == TEXTO:
+            continue
+        if p.nombre not in valores:
+            raise ValueError(f"Parámetro sin valor: {p.nombre}")
+        valor = float(unidad_de(p.tipo, p.unidad).desde_interno(valores[p.nombre]))
+        if not math.isfinite(valor):
+            raise ValueError(f"Parámetro no finito: {p.nombre}")
+        salida[p.nombre] = {"value": valor, "unit": p.texto_unidad, "expression": p.expresion}
+    return salida
+
+
+def fuentes_entrada(declarados, elegidos, documento=None):
+    """Convierte una selección ya validada en archivos o funciones de escritura."""
+    fuentes = {}
+    contenido = None
+    for nombre, valor in elegidos.items():
+        puerto = declarados[nombre]
+        if puerto.get("source") == "file":
+            fuentes[nombre] = Path(valor["file"])
+        elif puerto.get("source") == "parameters":
+            if contenido is None:
+                contenido = json.dumps(instantanea_parametros(documento), ensure_ascii=False, allow_nan=False).encode("utf-8")
+            fuentes[nombre] = lambda ruta, copia=contenido: ruta.write_bytes(copia)
+        else:
+            fuentes[nombre] = escribir_entrada(valor, puerto["format"])
+    return fuentes
+
+
+def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None):
     """Lanza la tarea con copias de los cuerpos por puerto y devuelve el trabajo sin esperar."""
     tarea = ((gestor.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(tarea_id)) or {}
     if not tarea:
@@ -168,7 +213,7 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, canc
     else:
         declarados, _ = puertos.puertos(tarea)
         elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
-        fuentes = {n: escribir_entrada(c, declarados[n]["format"]) for n, c in elegidos.items()}
+        fuentes = fuentes_entrada(declarados, elegidos, documento)
         opciones = {"entradas": fuentes}
         if cancelacion is not None:
             opciones["cancelacion"] = cancelacion
@@ -224,6 +269,8 @@ def resultado_listo(t, puerto=None):
 def exportar_resultado(job, ruta, puerto=None):
     """Escribe un resultado revisado: STEP (.step/.stp) o STL (.stl)."""
     resultado, ruta = resultado_listo(trabajo(job), puerto), Path(ruta)
+    if isinstance(resultado, datos.Datos):
+        return resultado.exportar(ruta)
     sufijo = ruta.suffix.lower()
     if isinstance(resultado, ml.Malla):
         if sufijo != ".stl":
@@ -236,11 +283,62 @@ def exportar_resultado(job, ruta, puerto=None):
     return ruta
 
 
+def aplicacion_salida(t, puerto):
+    """Tipo de aplicación declarada, sin conceder permisos."""
+    salida = t.resultados[puerto]
+    if paquetes.REGISTRO_FORMATOS[salida["format"]]["aplicable"]:
+        return "geometry"
+    if salida["format"] == "json" and puertos.puertos(t.tarea)[1][puerto].get("apply") == "parameters":
+        return "parameters"
+    return None
+
+
+def aplicar_parametros(doc, plugin, resultado):
+    """Acepta solo nombre → número en la unidad vigente del parámetro; una sola actualización."""
+    from .timeline.operaciones import OpBoceto
+    from .timeline.parametros import TEXTO, TablaParametros
+
+    registro = gestor.instalados().get(plugin)
+    if registro is None or "parametros" not in registro["manifest"]["permissions"]:
+        raise PermissionError("Falta permiso «parametros»")
+    if not gestor.concedido(plugin):
+        raise PermissionError("El plugin no está autorizado")
+    if not isinstance(resultado, datos.Datos) or resultado.formato != "json":
+        raise ValueError("Se espera una salida JSON")
+    valores = datos._json(resultado.contenido)
+    if not isinstance(valores, dict):
+        raise ValueError("Se espera un objeto de parámetros")
+    referencias = {c.nombre for op in doc.operaciones if isinstance(op, OpBoceto)
+                   for c in op.boceto.cotas.values() if c.referencia}
+    filas = {p["nombre"]: p for p in doc.parametros.a_lista()}
+    for nombre, valor in valores.items():
+        if nombre not in filas:
+            raise ValueError(f"Parámetro desconocido: {nombre}")
+        if filas[nombre]["tipo"] == TEXTO or nombre in referencias:
+            raise ValueError(f"Parámetro no editable: {nombre}")
+        try:
+            valido = type(valor) in (int, float) and math.isfinite(valor)
+        except OverflowError:
+            valido = False
+        if not valido:
+            raise ValueError(f"Valor no numérico: {nombre}")
+        filas[nombre]["expresion"] = repr(float(valor))
+    if valores:
+        tabla = TablaParametros.desde_lista(list(filas.values()))
+        for nombre in valores:
+            tabla.validar(nombre)
+        doc.aplicar_parametros(tabla)
+    return {"parameters": list(valores)}
+
+
 def aplicar_trabajo(doc, job, nombre=None, puerto=None):
     """Aplica el resultado revisado del trabajo como UN paso del timeline (ver `aplicar`)."""
     t = trabajo(job)
     resultado = resultado_listo(t, puerto)
-    salida = t.resultados[puerto] if puerto is not None else next(iter(t.resultados.values()))
-    if not paquetes.REGISTRO_FORMATOS[salida["format"]]["aplicable"]:
+    puerto = puerto if puerto is not None else next(iter(t.resultados))
+    aplicacion = aplicacion_salida(t, puerto)
+    if aplicacion == "parameters":
+        return aplicar_parametros(doc, t.plugin, resultado)
+    if aplicacion is None:
         raise ValueError("Esta salida no se aplica al diseño")
     return aplicar(doc, t.plugin, resultado, nombre or t.titulo)

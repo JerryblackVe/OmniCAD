@@ -50,6 +50,8 @@ PISTAS = {
     "PLUGIN_NOT_GRANTED": ["La persona lo autoriza en Archivo › Plugins; ninguna herramienta puede autorizarlo.",
                            "Sin el permiso «aplicar_resultados», get_plugin_task_result exporta con export_path."],
     "TASK_NOT_READY": ["get_plugin_task dice el estado; el resultado se toma cuando está «listo»."],
+    "OUTPUT_TOO_LARGE": ["Un JSON de más de 1 MiB no se lee entero: exportalo con get_plugin_task_result y export_path.",
+                         "Un CSV se lee por páginas con offset y limit."],
     "NATIVE_UNAVAILABLE": ["Los motores nativos corren en Windows x64; acá el plugin se instala y se revisa igual."],
     "TOOL_NOT_AVAILABLE": ["Usá buscar_herramientas o elegí una herramienta habilitada para el asistente."],
     "CANCELLED": ["El usuario canceló el pedido; no se ejecutó."],

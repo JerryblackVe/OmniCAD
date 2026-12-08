@@ -29,7 +29,7 @@ A mano, sin OmniCAD: `target/release/motor entrada.stl salida.stl 2` (`motor.exe
 instalado).
 
 
-El empaquetador genera formato 2. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
+El empaquetador genera formato 3. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
 triángulos, no unión booleana) y solo_a (copia). Desde la CLI, con el plugin autorizado:
 
 ```
@@ -42,11 +42,24 @@ Para probar la compatibilidad con el formato 1, desde la carpeta del ejemplo:
 python -c "from empaquetar import empaquetar; print(empaquetar(formato=1))"
 ```
 
+
+También incluye estadísticas por columna numérica (mínimo, máximo y promedio) y una tabla normalizada a 0..1
+(columnas constantes a 0, columnas no numéricas conservadas), más escalado de parámetros existentes.
+
+```
+omnicad plugin-task motor_nativo estadisticas --input tabla=@t.csv --export resumen=r.json
+omnicad plugin-task motor_nativo escalar_parametros factor=2 --doc pieza.omnicad --input caso=@parametros --apply nuevos
+cargo test --offline
+```
+
+Para generar un paquete solo geométrico de formato 2, usá empaquetar(formato=2).
+
 ## Archivos
 
 | Archivo | Qué es |
 |---|---|
 | `src/main.rs` | El motor: argumentos, carga de la biblioteca (Windows o Linux), recurso, configuración, progreso y STL |
+| `src/datos.rs` | Estadísticas de CSV y escalado de la instantánea JSON de parámetros |
 | `src/lib.rs` | La biblioteca: solo funciones con tipos de C (`escalar`, `version_calculo`) |
 | `empaquetar.py` | Arma el `.omplugin` de la plataforma donde se compiló, con su `manifest.json` (hashes, tarea, límites, licencia) |
 | `LICENSE` | MIT; va en el paquete como aviso de licencia |

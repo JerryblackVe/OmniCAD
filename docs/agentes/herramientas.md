@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-467 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+468 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 29 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 30 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6600,11 +6600,12 @@ Cualquier operación, receta, código y guía.
 | [`install_native_plugin`](#install_native_plugin) | no | Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. |
 | [`update_native_plugin`](#update_native_plugin) | no | Reemplaza la versión de un plugin nativo instalado. |
 | [`uninstall_native_plugin`](#uninstall_native_plugin) | no | Quita un plugin nativo: borra su paquete, sus archivos y su autorización. |
-| [`list_plugin_tasks`](#list_plugin_tasks) | no | Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida (STEP o STL), argumentos, límites y si se pueden correr y aplicar. |
-| [`start_plugin_task`](#start_plugin_task) | no | Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos elegidos y vuelve enseguida con el id del trabajo; get_plugin_task dice cómo va. |
+| [`list_plugin_tasks`](#list_plugin_tasks) | no | Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida (STEP, STL, JSON o CSV), argumentos, límites y si se pueden correr y aplicar. |
+| [`start_plugin_task`](#start_plugin_task) | no | Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. |
 | [`get_plugin_task`](#get_plugin_task) | no | Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado o el tope que pasó (tiempo, cpu, memoria, disco), con su progreso y la salida del motor. |
 | [`cancel_plugin_task`](#cancel_plugin_task) | no | Cancela un trabajo de plugin nativo: corta el motor y todos sus procesos y borra su carpeta; el documento no cambia. |
-| [`get_plugin_task_result`](#get_plugin_task_result) | sí | Describe las salidas revisadas de una tarea lista, exporta una (.step o .stl) y/o aplica las elegidas en UN paso de deshacer. |
+| [`get_plugin_task_result`](#get_plugin_task_result) | sí | Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .json o .csv) y/o aplica las elegidas en UN paso de deshacer según sus permisos. |
+| [`read_plugin_task_output`](#read_plugin_task_output) | no | Lee datos validados de un trabajo listo: JSON de hasta 1 MiB o filas de CSV paginadas. |
 | [`report_issue_url`](#report_issue_url) | no | Prepara un issue de GitHub con el texto elegido, la versión y el SO. Solo devuelve la URL: no abre el navegador, no envía datos ni lee el registro local. |
 | [`get_usage_settings`](#get_usage_settings) | no | Devuelve todas las opciones del registro LOCAL (valores actuales, rango y valor de fábrica) y su estado: espacio usado, sesiones, carpeta y si está pausado por poco disco. |
 | [`set_usage_logging`](#set_usage_logging) | no | Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes, modo detallado). |
@@ -6765,7 +6766,7 @@ Quita un plugin nativo: borra su paquete, sus archivos y su autorización. No to
 
 ### `list_plugin_tasks`
 
-Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida (STEP o STL), argumentos, límites y si se pueden correr y aplicar.
+Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida (STEP, STL, JSON o CSV), argumentos, límites y si se pueden correr y aplicar.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6774,7 +6775,7 @@ Lista las tareas de los plugins nativos instalados: sus puertos de entrada y sal
 
 ### `start_plugin_task`
 
-Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos elegidos y vuelve enseguida con el id del trabajo; get_plugin_task dice cómo va. El motor corre fuera de OmniCAD con límites de tiempo, memoria y disco. En la CLI usá `omnicad plugin-task`, que espera.
+Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. El motor corre fuera de OmniCAD con límites de tiempo, memoria y disco. En la CLI usá `omnicad plugin-task`, que espera.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6782,7 +6783,7 @@ Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos el
   - `task` (texto; obligatorio): ID de la tarea dentro del plugin.
   - `bodies` (lista de texto o null; opcional, por defecto `null`): cuerpos (id o nombre) para una tarea de un solo puerto de entrada.
   - `args` (objeto; opcional, por defecto `null`): valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
-  - `inputs` (objeto de lista de texto o null; opcional, por defecto `null`): mapa puerto → lista de cuerpos (id o nombre); no se combina con bodies.
+  - `inputs` (objeto de lista de texto o objeto o null; opcional, por defecto `null`): mapa puerto → lista de cuerpos, {"file": "ruta"} o {"parameters": true}; no se combina con bodies.
 - CLI: `omnicad call start_plugin_task --doc pieza.omnicad plugin=… task=…`
 
 ### `get_plugin_task`
@@ -6806,17 +6807,29 @@ Cancela un trabajo de plugin nativo: corta el motor y todos sus procesos y borra
 
 ### `get_plugin_task_result`
 
-Describe las salidas revisadas de una tarea lista, exporta una (.step o .stl) y/o aplica las elegidas en UN paso de deshacer. Aplicar pide «aplicar_resultados».
+Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .json o .csv) y/o aplica las elegidas en UN paso de deshacer según sus permisos.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `job` (texto; obligatorio): id del trabajo, en estado listo.
   - `apply` (true/false; opcional, por defecto `false`): agregar las salidas al documento.
-  - `export_path` (texto; opcional, por defecto `null`): ruta .step/.stl donde escribir una salida.
+  - `export_path` (texto; opcional, por defecto `null`): ruta .step/.stl/.json/.csv donde escribir una salida.
   - `name` (texto; opcional, por defecto `null`): nombre del paso al aplicar; si falta, título de la tarea.
   - `outputs` (lista de texto o null; opcional, por defecto `null`): puertos a aplicar; si falta, todos los resultados aplicables.
   - `output` (texto; opcional, por defecto `null`): puerto a exportar; obligatorio con export_path si hay varias salidas.
 - CLI: `omnicad call get_plugin_task_result --doc pieza.omnicad job=…`
+
+### `read_plugin_task_output`
+
+Lee datos validados de un trabajo listo: JSON de hasta 1 MiB o filas de CSV paginadas. Los datos mayores se pueden exportar.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `job` (texto; obligatorio): id del trabajo listo.
+  - `output` (texto; obligatorio): nombre del puerto JSON o CSV.
+  - `offset` (entero; opcional, por defecto `0`): índice de la primera fila de CSV (0 = primera fila de datos).
+  - `limit` (entero; opcional, por defecto `100`): cantidad máxima de filas (1 a 1000). En JSON no se usa paginación.
+- CLI: `omnicad call read_plugin_task_output --doc pieza.omnicad job=… output=…`
 
 ### `report_issue_url`
 
