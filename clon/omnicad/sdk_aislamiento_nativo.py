@@ -121,8 +121,7 @@ def _probar_linux():
 
 
 @functools.lru_cache(maxsize=1)
-def _estado():
-    plataforma = paquetes.plataforma_actual()
+def _estado(plataforma):
     backend = None
     motivo = SIN_PLATAFORMA
     if plataforma == "win-amd64":
@@ -138,5 +137,5 @@ def _estado():
 
 
 def estado_aislamiento():
-    plataforma, backend, motivo = _estado()
+    plataforma, backend, motivo = _estado(paquetes.plataforma_actual())
     return {"platform": plataforma, "available": backend is not None, "backend": backend, "reason": motivo}

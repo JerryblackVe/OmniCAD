@@ -1,0 +1,78 @@
+"""P-271: el punto de entrada no tiene una vía de reserva; no prueba el kernel por mocks."""
+import hashlib
+from types import SimpleNamespace
+
+import pytest
+
+from omnicad import sdk_aislamiento_nativo as aislamiento
+from omnicad import sdk_ejecutor_nativo as ejecutor
+from omnicad import sdk_gestor_nativo as gestor
+
+
+@pytest.fixture
+def instalado(tmp_path, monkeypatch):
+    version = tmp_path / "paquete"
+    (version / "engines").mkdir(parents=True)
+    motor = version / "engines/motor"
+    motor.write_bytes(b"motor")
+    tarea = {"engine": "motor", "title": "Prueba", "inputs": {}, "outputs": {},
+             "command": ["prueba"]}
+    m = {"engines": {"motor": "engines/motor"}, "tasks": {"prueba": tarea},
+         "files": {"engines/motor": hashlib.sha256(b"motor").hexdigest()}}
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(gestor, "instalados", lambda: {"p": {"manifest": m}})
+    monkeypatch.setattr(gestor, "concedido", lambda _: True)
+    monkeypatch.setattr(gestor, "extraccion", lambda _: version)
+    monkeypatch.setattr(gestor, "config", lambda _: {})
+    trabajos = tmp_path / "trabajos"
+    monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: trabajos)
+    return version, trabajos
+
+
+def test_falta_control_no_inicia_y_limpia(instalado, monkeypatch):
+    _, trabajos = instalado
+
+    def falla(*args):
+        raise OSError("namespace denegado")
+
+    monkeypatch.setattr(aislamiento, "envolver", falla)
+    monkeypatch.setattr(ejecutor, "Ejecucion", lambda *a, **k: pytest.fail("Lanzamiento sin aislamiento"))
+    with pytest.raises(ValueError, match="No disponible: aislamiento Linux"):
+        ejecutor.iniciar_tarea("p", "prueba")
+    assert list(trabajos.iterdir()) == []
+
+
+def test_pasa_solo_el_lanzador(instalado, monkeypatch):
+    version, trabajos = instalado
+    llamadas = []
+
+    def envolver(paquete, trabajo, argv):
+        assert paquete == version
+        assert argv == [str(version / "engines/motor"), "prueba"]
+        assert trabajo.parent == trabajos
+        return ["lanzador-de-confianza", "argumentos"]
+
+    def crear(argv, trabajo, entorno, limites, **kw):
+        llamadas.append(argv)
+        assert entorno["PATH"] == "/usr/bin:/bin"
+        return SimpleNamespace(carpeta=trabajo)
+
+    monkeypatch.setattr(aislamiento, "envolver", envolver)
+    monkeypatch.setattr(ejecutor, "Ejecucion", crear)
+    assert ejecutor.iniciar_tarea("p", "prueba").carpeta.parent == trabajos
+    assert llamadas == [["lanzador-de-confianza", "argumentos"]]
+
+
+def test_vigilancia_no_sigue_enlaces(tmp_path):
+    trabajo = tmp_path / "trabajo"
+    trabajo.mkdir()
+    externo = tmp_path / "externo"
+    externo.write_bytes(b"x" * 100000)
+    try:
+        enlace = trabajo / "enlace"
+        enlace.symlink_to(externo)
+        (trabajo / "directorio").symlink_to(tmp_path, target_is_directory=True)
+    except OSError:
+        pytest.skip("Sistema sin enlaces simbólicos")
+    (trabajo / "real").write_bytes(b"abc")
+    assert ejecutor.tamano_carpeta(trabajo) == 3 + enlace.lstat().st_size

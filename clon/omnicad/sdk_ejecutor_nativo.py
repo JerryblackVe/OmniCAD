@@ -102,12 +102,21 @@ def _exigir_windows(correcto, que):
 
 def tamano_carpeta(carpeta):
     total = 0
-    for raiz, _, archivos in os.walk(carpeta):
-        for nombre in archivos:
-            try:
-                total += os.stat(os.path.join(raiz, nombre), follow_symlinks=False).st_size
-            except OSError:
-                pass
+    if hasattr(os, "fwalk"):
+        # El motor puede cambiar enlaces mientras se vigila el disco: mantener el descriptor del directorio.
+        for _, _, archivos, fd in os.fwalk(carpeta, follow_symlinks=False):
+            for nombre in archivos:
+                try:
+                    total += os.stat(nombre, dir_fd=fd, follow_symlinks=False).st_size
+                except OSError:
+                    pass
+    else:
+        for raiz, _, archivos in os.walk(carpeta):
+            for nombre in archivos:
+                try:
+                    total += os.stat(os.path.join(raiz, nombre), follow_symlinks=False).st_size
+                except OSError:
+                    pass
     return total
 
 
@@ -195,10 +204,13 @@ class _Ejecucion:
             if estado == "terminado" and self.salida is not None:
                 try:
                     info = self.salida.lstat()
-                    segura = stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                    segura = (stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                              and not getattr(info, "st_file_attributes", 0) & 0x400)
+                    if not segura:
+                        estado, self.mensaje = "fallido", "El motor no dejó un resultado seguro"
+                except FileNotFoundError:
+                    estado, self.mensaje = "fallido", "El motor terminó sin dejar el resultado"
                 except OSError:
-                    segura = False
-                if not segura:
                     estado, self.mensaje = "fallido", "El motor no dejó un resultado seguro"
             self.mensaje = self.mensaje or _MENSAJES.get(estado, "")
         except BaseException as error:                        # nunca dejar el trabajo «corriendo» para siempre
@@ -510,6 +522,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         aislamiento.verificar_version(paquete, manifiesto["files"], cancelacion)
         if not gestor.concedido(nombre):
             raise PermissionError("Autorización quitada")
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
         # No ejecutar nunca argv original, aunque el usuario haya autorizado el paquete.
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
         entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
@@ -518,7 +532,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
         except OSError as exc:
             aislamiento._estado.cache_clear()
-            raise ValueError(gestor.motivo_no_disponible()) from exc
+            raise ValueError(aislamiento.SIN_LINUX) from exc
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
         return ejecucion

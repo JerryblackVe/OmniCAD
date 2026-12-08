@@ -177,3 +177,19 @@ def test_rutas_no_ascii_y_enlace_del_anfitrion(tmp_path):
     trabajo.mkdir()
     comando = aislamiento.envolver(paquete, trabajo, [str(paquete / "motor"), str(trabajo / "salida ñ.txt")])
     assert comando[-4:] == [str(paquete.resolve()), str(trabajo.resolve()), "/paquete/motor", "/trabajo/salida ñ.txt"]
+
+
+def test_estado_por_plataforma_y_cache(monkeypatch):
+    aislamiento._estado.cache_clear()
+    llamadas = []
+    monkeypatch.setattr(aislamiento, "_probar_linux", lambda: llamadas.append(1) or True)
+    try:
+        monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "linux-x64")
+        assert aislamiento.estado_aislamiento()["available"]
+        assert aislamiento.estado_aislamiento()["available"]
+        assert llamadas == [1]
+        monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "win-amd64")
+        assert not aislamiento.estado_aislamiento()["available"]
+        assert llamadas == [1]
+    finally:
+        aislamiento._estado.cache_clear()
