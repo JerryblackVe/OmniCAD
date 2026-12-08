@@ -32,12 +32,14 @@ def raiz(trabajos):
 
 
 @contextmanager
-def _global(base):
+def _global(base, cancelado=None):
     base.mkdir(parents=True, exist_ok=True)
     if not _seguro(base):
         raise ValueError("Cola de motores insegura")
     fin = time.monotonic() + ESPERA_CERROJO
     while True:
+        if cancelado is not None and cancelado():
+            raise InterruptedError("Tarea cancelada")
         cerrojo = _exclusion(base)
         try:
             cerrojo.__enter__()
@@ -129,8 +131,8 @@ class Turno:
             return
         try:
             with _global(self.base):
-                cerrojo.__exit__(None, None, None)
-                cerrojo = None
+                liberar, cerrojo = cerrojo, None
+                liberar.__exit__(None, None, None)
                 shutil.rmtree(self.ruta)
         finally:
             if cerrojo is not None:
@@ -224,7 +226,7 @@ class EjecucionEnCola:
         finally:
             try:
                 self.turno.cerrar()
-            except OSError:
+            except (OSError, ValueError):
                 # El cerrojo de dueño ya se soltó: una próxima consulta retira el ticket.
                 pass
             if estado != "terminado":

@@ -440,6 +440,27 @@ Repetir conserva esas copias aunque el origen ya no esté disponible.
 La cadena se construye lanzando cada tarea explícitamente cuando la anterior
 está lista; no es todavía una cola ni un flujo de ejecución automática (P-281).
 
+### Cola de ejecución (P-281)
+
+OmniCAD admite dos motores simultáneos por almacén de datos local. Los demás
+esperan por orden de llegada después de preparar sus entradas (hasta 32).
+La cola se comparte entre ventana, MCP, CLI y autopruebas de la misma instalación
+de datos. En «Más opciones», «Correr en exclusiva» espera hasta que terminen
+los otros motores. En MCP es `sequential: true`; por CLI:
+
+```bash
+omnicad plugin-task motor analizar --input tabla=@medicion.csv --sequential
+omnicad plugin-jobs --json
+```
+
+`get_plugin_task` muestra `en_cola` sin porcentaje inventado. Cancelar en espera
+no inicia el motor. Las entradas ya preparadas quedan guardadas; al llegar el
+turno se comprueban otra vez identidad, autorización, archivos y configuración.
+El tiempo de ejecución empieza al lanzar el motor. Si OmniCAD cae, la cola no
+reanuda automáticamente: el trabajo queda interrumpido y puede repetirse con
+sus copias guardadas. El orden es FIFO, no hay prioridades ni dependencias
+automáticas. El tope limita motores, no suma sus límites individuales de memoria/CPU.
+
 ### Entradas y salidas (formato 2)
 
 Cada tarea declara hasta ocho puertos de entrada y ocho de salida, con nombre único (1–32 caracteres, letras

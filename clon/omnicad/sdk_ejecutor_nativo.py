@@ -30,7 +30,6 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from . import carpeta_datos
-from . import sdk_almacen_nativo as almacen
 from . import sdk_cola_nativa as cola
 from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
@@ -533,25 +532,35 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         else:
             entorno = {"PATH": str(motor.parent), "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
-        cerrojo = almacen._exclusion(gestor.carpeta()) if sha_esperado is not None else nullcontext()
+        cerrojo = cola._global(gestor.carpeta(), cancelacion.is_set if cancelacion is not None else None) if sha_esperado is not None else nullcontext()
         with cerrojo:
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             if sha_esperado is not None and ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_esperado
                                              or not gestor.concedido(nombre)):
                 raise PermissionError("Cambió la versión o autorización")
-            archivo = None
-            if preparado is not None:
-                efectivos = {k: valores.get(k, d["default"]) for k, d in declarados.items()}
-                archivo = preparado(trabajo, tarea, registro["sha256"], efectivos, config)
-                if cancelacion is not None and cancelacion.is_set():
-                    raise InterruptedError("Tarea cancelada")
+        archivo = None
+        if preparado is not None:
+            efectivos = {k: valores.get(k, d["default"]) for k, d in declarados.items()}
+            archivo = preparado(trabajo, tarea, registro["sha256"], efectivos, config)
+            if cancelacion is not None and cancelacion.is_set():
+                raise InterruptedError("Tarea cancelada")
         if archivo is not None:
             archivo.finalizar("en_cola", cola._EN_COLA, "")
         turno = cola.Turno(cola.raiz(trabajo.parent), trabajo.name, exclusivo)
 
         def arrancar(cancelado):
-            with almacen._exclusion(gestor.carpeta()):
+            if archivo is not None:
+                # Comparar bytes preparados con el inventario persistente sin copiar otra vez.
+                historial.verificar(trabajo, archivo.registro, 0)
+            config_bytes = json.dumps(config).encode("utf-8")
+            ruta_config = trabajo / "config.json"
+            from .sdk_puertos_nativos import comprobar_salida
+
+            if (comprobar_salida(trabajo, ruta_config, {"required": True, "label": "Configuración"},
+                                 len(config_bytes)) != len(config_bytes) or ruta_config.read_bytes() != config_bytes):
+                raise ValueError("Cambió la copia de configuración")
+            with cola._global(gestor.carpeta(), cancelado):
                 vigente = gestor.instalados().get(nombre) or {}
                 if cancelado():
                     raise InterruptedError("Tarea cancelada")
@@ -561,8 +570,6 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                 if gestor.config(nombre) != config or Path(_corta(gestor.extraccion(nombre))) != paquete:
                     raise ValueError("Cambió la configuración o el paquete")
                 if archivo is not None:
-                    # Comparar los bytes preparados con el inventario persistente, sin crear otra copia.
-                    historial.verificar(trabajo, archivo.registro, 0)
                     archivo.finalizar("corriendo", "", "")
                 if cancelado():
                     raise InterruptedError("Tarea cancelada")
