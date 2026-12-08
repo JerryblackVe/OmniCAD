@@ -2,14 +2,15 @@
 import logging
 import os
 import tempfile
+import threading
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QStandardPaths, Qt
+from PySide6.QtCore import QSettings, QStandardPaths, Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QToolButton, QVBoxLayout)
 
-from .. import NOMBRE_APP, sdk, sdk_gestor_nativo, sdk_paquetes
+from .. import NOMBRE_APP, sdk, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes
 from . import temas
 from .formulario import ANCHO_ETIQUETA, Seccion, recordar_en_experto
 
@@ -111,11 +112,26 @@ class DialogoPlugins(QDialog):
         self.correr = QPushButton("Correr tarea…")
         self.correr.clicked.connect(self._correr)
         layout.addWidget(self.correr)
+        self.diagnostico = QPushButton("Diagnosticar")
+        self.diagnostico.setAutoDefault(False)
+        self.diagnostico.clicked.connect(self._diagnosticar)
+        layout.addWidget(self.diagnostico)
+        self.detalle_diagnostico = QPlainTextEdit(readOnly=True)
+        self.detalle_diagnostico.setMaximumHeight(self.fontMetrics().lineSpacing() * 8)
+        self.detalle_diagnostico.hide()
+        layout.addWidget(self.detalle_diagnostico)
+        self._hilo_diagnostico = None
+        self._nombre_diagnostico = None
+        self._cancelar_diagnostico = threading.Event()
+        self._reloj_diagnostico = QTimer(self, interval=100)
+        self._reloj_diagnostico.timeout.connect(self._fin_diagnostico)
         self.estado = QLabel()
+        self.estado.setTextFormat(Qt.PlainText)
         self.estado.setWordWrap(True)
         layout.addWidget(self.estado)
         _pie(self, layout, "Marcá un plugin y reiniciá OmniCAD: sus comandos salen en UTILIDADES › COMPLEMENTOS. "
-             "Para actualizarlo o eliminarlo, destildalo, reiniciá y cerrá las otras sesiones.", self._guardar)
+             "Diagnosticar comprueba los archivos y las pruebas declaradas de un motor autorizado. "
+             "Para actualizar o eliminar un complemento activo, destildalo y reiniciá.", self._guardar)
         self._items = {}
         self._nativos = {}
         self._editables = set()
@@ -196,6 +212,12 @@ class DialogoPlugins(QDialog):
         self.preferencias.setToolTip("Opciones del plugin elegido" if con_preferencias
                                      else "No disponible: el plugin no está activo o no tiene opciones")
         concedido = nativo and sdk_gestor_nativo.concedido(nombre)
+        self.diagnostico.setEnabled(nativo)
+        self.diagnostico.setToolTip("Comprobar archivos y autopruebas" if concedido else
+                                    "Comprobar archivos sin ejecutar" if nativo else
+                                    "No disponible: elegí un plugin nativo")
+        if nombre != self._nombre_diagnostico:
+            self.detalle_diagnostico.hide()
         self.autorizar.setEnabled(nativo)
         self.autorizar.setText("Quitar autorización" if concedido else "Autorizar…")
         self.autorizar.setToolTip("Que deje de correr hasta que lo autorices otra vez" if concedido
@@ -245,7 +267,93 @@ class DialogoPlugins(QDialog):
         seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
         if self._listar(seleccion):
             self.lista.setCurrentItem(self._nativos.get(nombre))
-            _decir(self.estado, "Autorizado" if sdk_gestor_nativo.concedido(nombre) else "Autorización quitada")
+            autorizado = sdk_gestor_nativo.concedido(nombre)
+            _decir(self.estado, "Autorizado" if autorizado else "Autorización quitada")
+            registro = sdk_gestor_nativo.instalados().get(nombre)
+            if autorizado and registro and registro["manifest"].get("self_tests"):
+                self._iniciar_diagnostico(nombre, True)
+
+    def _diagnosticar(self):
+        if self._hilo_diagnostico is not None:
+            self._cancelar_diagnostico.set()
+            self.diagnostico.setEnabled(False)
+            _decir(self.estado, "Cancelando diagnóstico…")
+            return
+        nombre = self._nombre_elegido()
+        if nombre in self._nativos:
+            self._iniciar_diagnostico(nombre, sdk_gestor_nativo.concedido(nombre))
+
+    def _iniciar_diagnostico(self, nombre, ejecutar):
+        if self._hilo_diagnostico is not None:
+            return
+        self._nombre_diagnostico = nombre
+        self.detalle_diagnostico.hide()
+        self._cancelar_diagnostico.clear()
+        buzon = {}
+        cancelar = self._cancelar_diagnostico
+
+        def correr():
+            try:
+                buzon["informe"] = sdk_diagnostico_nativo.diagnosticar(
+                    nombre, ejecutar=ejecutar, cancelacion=cancelar)
+            except Exception:
+                _LOG.exception("No se pudo diagnosticar el plugin")
+
+        self._buzon_diagnostico = buzon
+        self._hilo_diagnostico = threading.Thread(target=correr, daemon=True)
+        self._controles_diagnostico = {control: control.isEnabled() for control in
+            (self.lista, self.instalar, self.actualizar, self.eliminar, self.preferencias,
+             self.autorizar, self.correr, self.boton_ok)}
+        for control in self._controles_diagnostico:
+            control.setEnabled(False)
+        self.diagnostico.setText("Cancelar prueba")
+        self.diagnostico.setToolTip("Cortar la prueba y no iniciar otra")
+        self.diagnostico.setEnabled(True)
+        _decir(self.estado, "Comprobando motor…" if ejecutar else "Comprobando archivos…")
+        self._hilo_diagnostico.start()
+        self._reloj_diagnostico.start()
+
+    def _fin_diagnostico(self):
+        if self._hilo_diagnostico is None or self._hilo_diagnostico.is_alive():
+            return
+        self._reloj_diagnostico.stop()
+        self._hilo_diagnostico.join()
+        self._hilo_diagnostico = None
+        for control, habilitado in self._controles_diagnostico.items():
+            control.setEnabled(habilitado)
+        self.diagnostico.setText("Diagnosticar")
+        self._habilitar_edicion()
+        informe = self._buzon_diagnostico.get("informe")
+        if informe is None:
+            _decir(self.estado, "No se pudo comprobar el motor", True)
+            return
+        estados = [m["state"] for m in informe["motors"]]
+        fallido = not informe["integrity"] or any(
+            e not in ("passed", "not_declared", "not_run", "canceled") for e in estados)
+        if "canceled" in estados or self._cancelar_diagnostico.is_set():
+            mensaje = "Diagnóstico cancelado"
+        elif fallido:
+            mensaje = "Diagnóstico con fallas"
+        elif "passed" in estados:
+            mensaje = "Pruebas declaradas aprobadas"
+        else:
+            mensaje = "Inventario comprobado"
+        _decir(self.estado, mensaje, fallido)
+        detalle = [f"Archivos: {'comprobados' if informe['integrity'] else 'no comprobados'}"]
+        for motor in informe["motors"]:
+            detalle.append(f"{motor['engine']}: {motor['message']}")
+            detalle.extend(f"  {'OK' if c['ok'] else 'Falla'}: {c['name']} — {c['message']}"
+                           for c in motor["checks"])
+            if motor["engine_output"]:
+                detalle.append(motor["engine_output"])
+        self.detalle_diagnostico.setPlainText("\n".join(detalle))
+        self.detalle_diagnostico.show()
+
+    def reject(self):
+        if self._hilo_diagnostico is not None:
+            self._diagnosticar()
+            return
+        super().reject()
 
     def _elegir_paquete(self, titulo):
         prefs = getattr(self.parent(), "prefs", None)
@@ -350,6 +458,8 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, "Plugin instalado. Autorizalo para usarlo.")
 
     def _guardar(self):
+        if self._hilo_diagnostico is not None:
+            return
         nombres = [n for n, item in self._items.items() if item.checkState() == Qt.Checked]
         try:
             sdk.guardar_autorizados(nombres)
@@ -454,12 +564,16 @@ class DialogoAutorizarNativo(QDialog):
         self.ensurePolished()     # como la lista: un error de 60 letras entra en un renglón (UX-9)
         self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
         layout = QVBoxLayout(self)
-        datos = sdk_gestor_nativo.resumen(sdk_gestor_nativo.instalados()[nombre])
+        registro = sdk_gestor_nativo.instalados()[nombre]
+        self._sha_mostrado = registro["sha256"]
+        datos = sdk_gestor_nativo.resumen(registro)
         layout.addWidget(QLabel(f"{nombre} {datos['version']} va a poder:", wordWrap=True))
         self.permisos = QLabel("\n".join(f"• {_PERMISOS.get(p, p)}" for p in datos["permissions"]), wordWrap=True)
         layout.addWidget(self.permisos)
         self.tareas = QLabel("\n".join(_detalle_tarea(t) for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
         self.tareas.setTextFormat(Qt.PlainText)
+        if datos.get("self_tests"):
+            self.tareas.setText(self.tareas.text() + "\nAl autorizar, corre su autoprueba.")
         self.tareas.setToolTip("Si una tarea pasa sus topes, OmniCAD la corta")
         layout.addWidget(self.tareas)
         mas = Seccion("Más opciones")
@@ -503,7 +617,7 @@ class DialogoAutorizarNativo(QDialog):
 
     def _guardar(self):
         try:
-            sdk_gestor_nativo.conceder(self.nombre)
+            sdk_gestor_nativo.conceder(self.nombre, sha_esperado=self._sha_mostrado)
         except (OSError, ValueError) as exc:
             _LOG.exception("No se pudo autorizar el plugin nativo")
             _decir(self.estado, f"No se pudo autorizar: {_motivo(exc)}", True)
