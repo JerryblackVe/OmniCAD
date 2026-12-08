@@ -373,7 +373,36 @@ puede autorizar un plugin: eso lo hace solo la persona en Archivo › Plugins �
 | MCP y Asistente | `list_plugin_tasks`, `start_plugin_task`, `get_plugin_task` (estado y avance), `cancel_plugin_task`, `get_plugin_task_result` (`apply` y/o `export_path`) |
 | CLI | `omnicad plugin-task <plugin> <tarea> [clave=valor…] --doc pieza.omnicad --bodies c1 --apply` espera mostrando el avance; Ctrl+C cancela. `start_plugin_task` no sirve en `call` ni `batch`: el motor se corta cuando termina el proceso |
 
-Los trabajos viven en memoria mientras OmniCAD (o la CLI) está abierto: se guardan los últimos 10 terminados.
+### Trabajos guardados y recuperación (P-279)
+
+Los últimos diez trabajos terminados permanecen en memoria. El historial completo se guarda
+en la carpeta privada de datos, `trabajos_persistentes/<job>/`, separado de los temporales del motor.
+Se copian las entradas antes de arrancar y se publican las salidas verificadas con sus hashes
+antes de borrar la carpeta temporal. No se borra el historial al cerrar, aplicar, exportar ni por
+antigüedad. Puede ocupar espacio importante en disco; no es una copia de seguridad contra la
+pérdida del disco. Las entradas pueden contener información de tu diseño.
+
+Si OmniCAD se cae, una tarea que no llegó a publicar resultados queda como interrumpida.
+No se reanuda automáticamente ni se leen salidas parciales. Un trabajo de otra sesión
+sigue activo: no se cancela desde esta. Si no se pudo recuperar, se ofrece volver a correr.
+Los restos de un trabajo archivado no se borran por antigüedad. Las salidas guardadas se
+vuelven a comprobar por SHA-256 y lectores al abrirlas; el listado muestra metadatos,
+sin cargar en memoria todas las geometrías y tablas.
+
+```
+omnicad plugin-jobs --json
+omnicad call get_plugin_task job=<job>
+omnicad call get_plugin_task_result job=<job> export_path=resultado.csv output=tabla
+omnicad plugin-retry <job> --json
+```
+
+El MCP `retry_plugin_task(job)` y plugin-retry crean un ID nuevo, usando las copias originales
+si el paquete tiene el mismo SHA, declaración y configuración, y sigue autorizado.
+Si no es posible, elegí entradas nuevas y corré la tarea normal. No se hereda autorización.
+Aplicar exige versión y permisos vigentes; exportar un resultado guardado no necesita
+tener instalado el motor. No se aplica nada automáticamente. En Más opciones de la
+tarjeta Correr tarea, elegí el trabajo guardado, Ver o Volver a correr. Los trabajos
+de un plugin desinstalado se consultan y exportan por MCP/CLI.
 
 
 ### Entradas y salidas (formato 2)
@@ -507,7 +536,7 @@ conservan su contrato; un puerto de los cinco formatos nuevos en formato 3 se re
 Todos tienen tope de 256 MiB. Los archivos elegidos requieren `source: "file"`.
 3MF y BREP no llevan source y se aplican con `aplicar_resultados`; conservan
 el paso deshacible de los formatos anteriores. G-code, VTK y VTU solo se
-describen y exportan (visualización en el visor: P-283); nunca se envían a una máquina.
+describen y exportan; los campos escalares VTK/VTU también tienen vista de color (P-283). Nunca se envían a una máquina.
 
 G-code: UTF-8 con BOM opcional, hasta 20 millones de renglones de 64 KiB.
 Resume movimientos, arcos (extremos), extrusión positiva, capas, caja de
@@ -592,7 +621,6 @@ o no se puede ejecutar una prueba solicitada, 130 si se cancela. La misma
 protección de tiempo, memoria y disco de las tareas controla las pruebas;
 no es aislamiento de red o archivos ajenos.
 
-
 ### Firma del publicador (formato 6)
 
 Los paquetes anteriores (1–5) siguen instalables, pero se muestran como «Sin firma
@@ -671,6 +699,27 @@ y list_plugins. El comando plugin-publisher sale 0 si la firma es válida;
 1 si falta, no se verifica o falla la consulta. No hay herramienta de agente
 para firmar ni autorizar. Las claves privadas quedan exclusivamente con quien publica;
 ver [ejemplo de firma local](../../ejemplos/plugins/motor_nativo/README.md).
+
+### Visualización científica (P-283)
+
+En Más opciones de los resultados CSV, VTK y VTU, elegí las columnas o el campo escalar y pulsá Ver gráfico.
+La vista VTK/VTU muestra puntos o centros aritméticos de celdas con color según el campo; no representa una superficie
+interpolada ni permite aplicar el gráfico al diseño. La proyección puede ser isométrica, XY, XZ o YZ. El color usa el
+rango completo del campo, incluso si se muestra una muestra de los datos. El CSV muestra dispersión, por fila o por
+columna X y por columna Y; omite pares vacíos, no numéricos o no finitos y declara cuántos omitió.
+El límite predeterminado es 2000 muestras y el máximo 5000. El gráfico no reemplaza la exportación de datos completos.
+
+MCP: `visualize_plugin_data(job, output, field, projection, x_column, y_column, limit, svg_path)`, o con
+`path` en lugar de `job` y `output`. Devuelve un modelo JSON; `svg_path` es opcional y no sobrescribe.
+Los índices de columna empiezan en cero; sin X se usa el número de fila (desde uno), sin Y se usa la primera columna.
+En la CLI, para archivos exportados:
+
+```sh
+omnicad plugin-plot altura.vtk --field altura --projection iso --svg altura.svg
+omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --svg grafico.svg
+```
+
+No hay dependencias nuevas. La vista no modifica el documento ni concede permisos.
 
 ## Errores frecuentes
 

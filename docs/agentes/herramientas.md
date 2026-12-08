@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-470 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+472 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 32 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 34 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6602,11 +6602,13 @@ Cualquier operación, receta, código y guía.
 | [`uninstall_native_plugin`](#uninstall_native_plugin) | no | Quita un plugin nativo: borra su paquete, sus archivos y su autorización. |
 | [`list_plugin_tasks`](#list_plugin_tasks) | no | Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida, argumentos, límites y si se pueden correr y aplicar. |
 | [`start_plugin_task`](#start_plugin_task) | no | Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. |
-| [`get_plugin_task`](#get_plugin_task) | no | Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado o el tope que pasó (tiempo, cpu, memoria, disco), con su progreso y la salida del motor. |
-| [`cancel_plugin_task`](#cancel_plugin_task) | no | Cancela un trabajo de plugin nativo: corta el motor y todos sus procesos y borra su carpeta; el documento no cambia. |
+| [`get_plugin_task`](#get_plugin_task) | no | Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados. |
+| [`retry_plugin_task`](#retry_plugin_task) | no | Vuelve a correr un trabajo guardado con sus entradas originales, si conserva la versión y configuración autorizadas. |
+| [`cancel_plugin_task`](#cancel_plugin_task) | no | Cancela un trabajo de plugin nativo: corta el motor de esta sesión y todos sus procesos; conserva las entradas guardadas. |
 | [`get_plugin_task_result`](#get_plugin_task_result) | sí | Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .3mf, .brep, .json, .csv, .gcode, .vtk o .vtu) y/o aplica las elegidas en UN paso de deshacer según sus permisos. |
 | [`read_plugin_task_output`](#read_plugin_task_output) | no | Lee datos validados de un trabajo listo: JSON de hasta 1 MiB o páginas de CSV, G-code, VTK y VTU. Los datos mayores se pueden exportar. |
 | [`diagnose_native_plugin`](#diagnose_native_plugin) | no | Comprueba los archivos de un plugin nativo instalado y, si está autorizado, ejecuta sus autopruebas declaradas. |
+| [`visualize_plugin_data`](#visualize_plugin_data) | no | Prepara un mapa de color VTK/VTU o gráfico CSV sin modificar el documento. |
 | [`get_native_publisher_status`](#get_native_publisher_status) | no | Muestra la firma y huella del publicador declarado de un plugin instalado. |
 | [`report_issue_url`](#report_issue_url) | no | Prepara un issue de GitHub con el texto elegido, la versión y el SO. Solo devuelve la URL: no abre el navegador, no envía datos ni lee el registro local. |
 | [`get_usage_settings`](#get_usage_settings) | no | Devuelve todas las opciones del registro LOCAL (valores actuales, rango y valor de fábrica) y su estado: espacio usado, sesiones, carpeta y si está pausado por poco disco. |
@@ -6790,16 +6792,25 @@ Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos o 
 
 ### `get_plugin_task`
 
-Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado o el tope que pasó (tiempo, cpu, memoria, disco), con su progreso y la salida del motor.
+Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados.
 
 - Modifica el documento: no.
 - Parámetros:
-  - `job` (texto; opcional, por defecto `null`): id que devolvió start_plugin_task; vacío, todos los trabajos de esta sesión de OmniCAD.
+  - `job` (texto; opcional, por defecto `null`): id que devolvió start_plugin_task; vacío, trabajos activos y guardados.
 - CLI: `omnicad call get_plugin_task --doc pieza.omnicad`
+
+### `retry_plugin_task`
+
+Vuelve a correr un trabajo guardado con sus entradas originales, si conserva la versión y configuración autorizadas. Crea otro ID; no modifica el documento.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `job` (texto; obligatorio): ID del trabajo guardado.
+- CLI: `omnicad call retry_plugin_task --doc pieza.omnicad job=…`
 
 ### `cancel_plugin_task`
 
-Cancela un trabajo de plugin nativo: corta el motor y todos sus procesos y borra su carpeta; el documento no cambia.
+Cancela un trabajo de plugin nativo: corta el motor de esta sesión y todos sus procesos; conserva las entradas guardadas. El documento no cambia.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6844,6 +6855,23 @@ Comprueba los archivos de un plugin nativo instalado y, si está autorizado, eje
   - `engine` (texto; opcional, por defecto `null`): motor a comprobar; si falta, todos.
   - `run` (true/false; opcional, por defecto `true`): false revisa solo los archivos; true también ejecuta las pruebas autorizadas.
 - CLI: `omnicad call diagnose_native_plugin --doc pieza.omnicad plugin=…`
+
+### `visualize_plugin_data`
+
+Prepara un mapa de color VTK/VTU o gráfico CSV sin modificar el documento. Lee un puerto de un trabajo listo o un archivo de datos. Puede guardar una vista SVG nueva.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `job` (texto; opcional, por defecto `null`)
+  - `output` (texto; opcional, por defecto `null`)
+  - `path` (texto; opcional, por defecto `null`)
+  - `field` (texto; opcional, por defecto `null`): nombre exacto del escalar. projection: iso, xy, xz o yz.
+  - `projection` (texto; opcional, por defecto `"iso"`)
+  - `x_column` (entero; opcional, por defecto `null`)
+  - `y_column` (entero; opcional, por defecto `null`)
+  - `limit` (entero; opcional, por defecto `2000`): máximo de muestras, 1 a 5000. svg_path: destino nuevo .svg, sin sobrescribir.
+  - `svg_path` (texto; opcional, por defecto `null`)
+- CLI: `omnicad call visualize_plugin_data --doc pieza.omnicad`
 
 ### `get_native_publisher_status`
 

@@ -177,7 +177,7 @@ def _tarea(funcion, *args, **kwargs):
     try:
         return funcion(*args, **kwargs)
     except LookupError as exc:
-        raise error("NOT_FOUND", str(exc), "get_plugin_task sin job lista los trabajos de esta sesión.") from None
+        raise error("NOT_FOUND", str(exc), "get_plugin_task sin job lista los trabajos guardados.") from None
     except PermissionError as exc:
         raise error("PLUGIN_NOT_GRANTED", str(exc)) from None
     except RuntimeError as exc:
@@ -256,16 +256,23 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
 
 
 @herramienta("get_plugin_task", "avanzado", "Estado de un trabajo de plugin nativo: corriendo, revisando, listo, "
-             "fallido, cancelado o el tope que pasó (tiempo, cpu, memoria, disco), con su progreso y la salida del motor.")
+             "fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados.")
 def get_plugin_task(sesion, job: str | None = None):
-    """job: id que devolvió start_plugin_task; vacío, todos los trabajos de esta sesión de OmniCAD."""
+    """job: id que devolvió start_plugin_task; vacío, trabajos activos y guardados."""
     if job is None:
         return {"jobs": [t.datos() for t in tareas.trabajos()]}
     return _tarea(tareas.trabajo, job).datos()
 
 
-@herramienta("cancel_plugin_task", "avanzado", "Cancela un trabajo de plugin nativo: corta el motor y todos sus "
-             "procesos y borra su carpeta; el documento no cambia.")
+@herramienta("retry_plugin_task", "avanzado", "Vuelve a correr un trabajo guardado con sus entradas originales, "
+             "si conserva la versión y configuración autorizadas. Crea otro ID; no modifica el documento.")
+def retry_plugin_task(sesion, job: str):
+    """job: ID del trabajo guardado."""
+    return _tarea(tareas.repetir, job).datos()
+
+
+@herramienta("cancel_plugin_task", "avanzado", "Cancela un trabajo de plugin nativo: corta el motor de esta sesión y todos sus "
+             "procesos; conserva las entradas guardadas. El documento no cambia.")
 def cancel_plugin_task(sesion, job: str, wait: bool = True):
     """job: id del trabajo.
     wait: esperar (hasta 10 s) a que el motor quede cortado antes de volver."""
@@ -386,6 +393,37 @@ def diagnose_native_plugin(sesion, plugin: str, engine: str | None = None, run: 
     engine: motor a comprobar; si falta, todos.
     run: false revisa solo los archivos; true también ejecuta las pruebas autorizadas."""
     return _tarea(diagnostico.diagnosticar, plugin, engine, ejecutar=run)
+
+
+@herramienta("visualize_plugin_data", "avanzado", "Prepara un mapa de color VTK/VTU o gráfico CSV sin modificar el "
+             "documento. Lee un puerto de un trabajo listo o un archivo de datos. Puede guardar una vista SVG nueva.")
+def visualize_plugin_data(sesion, job: str | None = None, output: str | None = None, path: str | None = None,
+                          field: str | None = None, projection: str = "iso", x_column: int | None = None,
+                          y_column: int | None = None, limit: int = 2000, svg_path: str | None = None):
+    """job y output: trabajo listo y puerto; alternativamente path: archivo CSV, VTK o VTU.
+    field: nombre exacto del escalar. projection: iso, xy, xz o yz.
+    x_column, y_column: índices CSV desde cero (X omitido: fila; Y omitido: primera columna).
+    limit: máximo de muestras, 1 a 5000. svg_path: destino nuevo .svg, sin sobrescribir."""
+    from .. import sdk_visualizacion_nativa as visualizacion
+
+    if path is not None and job is None and output is None:
+        ruta = Path(path)
+        formato = ruta.suffix.lower()[1:]
+        if formato not in ("csv", "vtk", "vtu"):
+            raise error("INVALID_ARGUMENTS", "Elegí CSV, VTK o VTU")
+        resultado = _tarea(datos_nativos.leer_datos, ruta, formato)
+    elif path is None and job is not None and output is not None:
+        resultado = _tarea(tareas.resultado_listo, _tarea(tareas.trabajo, job), output)
+    else:
+        raise error("INVALID_ARGUMENTS", "Elegí archivo o trabajo y puerto")
+    modelo = _tarea(visualizacion.visualizar, resultado, field=field, projection=projection,
+                    x_column=x_column, y_column=y_column, limit=limit)
+    if svg_path is not None:
+        if Path(svg_path).exists():
+            raise error("FILE_EXISTS", f"Ya existe el archivo: {svg_path}", "Elegí otro nombre para la vista.",
+                        "La vista no sobrescribe archivos existentes.", "Para regenerarla, borrá el .svg anterior.")
+        modelo["exported"] = str(_tarea(visualizacion.exportar_svg, modelo, svg_path))
+    return modelo
 
 
 @herramienta("get_native_publisher_status", "avanzado", "Muestra la firma y huella del publicador declarado de un "

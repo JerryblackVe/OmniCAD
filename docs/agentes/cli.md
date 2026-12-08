@@ -409,6 +409,25 @@ y también sirve antes de autorizar. `--json` devuelve el informe de `diagnose_n
 Salida: 0 si la comprobación es correcta (incluye motores sin autoprueba), 1 si falla o hay una prueba
 que no se pudo ejecutar, 2 por error de uso y 130 si se cancela con Ctrl+C.
 
+### plugin-plot
+
+Grafica un archivo CSV, VTK o VTU exportado sin abrir un documento ni modificar nada: mapa de color escalar
+para rejillas y dispersión para pares numéricos. No necesita el historial de un trabajo: lee el archivo.
+
+```
+$ omnicad plugin-plot altura.vtk --field altura --projection xy --svg altura.svg
+$ omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --json
+```
+
+- `--field nombre`: campo escalar exacto de una rejilla; sin `--field` toma el primero no vacío.
+- `--projection iso|xy|xz|yz`: vista ortográfica; por defecto `iso`. Solo para VTK/VTU.
+- `--x-column N` y `--y-column N`: columnas CSV desde cero; sin X se usa el número de fila (desde 1),
+  sin Y la primera columna.
+- `--limit N`: máximo de muestras dibujadas, de 1 a 5000 (2000 por defecto).
+- `--svg ruta.svg`: guarda la vista en un archivo nuevo; no sobrescribe uno existente.
+- `--json` devuelve el modelo de `visualize_plugin_data`.
+- Salida: 0 ok, 1 dato inválido o archivo no legible, 2 error de uso.
+
 ### plugin-task
 
 Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos, muestra el avance y
@@ -438,6 +457,26 @@ $ omnicad plugin-task motor_nativo campo_altura --doc pieza.omnicad --input piez
 - Ctrl+C cancela: corta el motor y sus hijos y borra la carpeta del trabajo.
 - Salida: 0 ok, 1 la tarea falló o pasó un tope, 2 error de uso, 130 cancelada.
 - `start_plugin_task` no anda en `call` ni en `batch` (el trabajo vive en el proceso): para eso está este subcomando.
+
+### plugin-jobs
+
+```
+$ omnicad plugin-jobs --json
+```
+
+Lista los trabajos del plugin: los activos de esta sesión y los guardados en disco, con su estado, el resultado
+recuperable y si se pueden repetir. No necesita documento. `--json` devuelve la lista de `get_plugin_task`.
+Salida: 0 si respondió, 1 si falla, 2 por error de uso.
+
+### plugin-retry
+
+```
+$ omnicad plugin-retry <job> --json
+```
+
+Vuelve a correr un trabajo guardado con sus entradas originales, siempre que conserven la versión y la configuración
+autorizadas; crea otro ID y no cambia el documento. Espera el resultado como `plugin-task`. Ctrl+C cancela el motor.
+Salida: 0 si termina listo, 1 si falla o no se puede repetir, 2 por error de uso, 130 cancelada.
 
 ### setup
 

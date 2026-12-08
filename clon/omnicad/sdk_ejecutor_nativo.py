@@ -34,6 +34,7 @@ from . import sdk_almacen_nativo as almacen
 from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
 from . import sdk_gpu_nativa as gpu
+from . import sdk_historial_nativo as historial
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import preparar_archivos, puertos
 
@@ -430,7 +431,8 @@ def limpiar():
         return
     limite = time.time() - 2 * paquetes.LIMITES_MAXIMOS["seconds"]
     for hijo in base.iterdir():
-        if hijo.is_dir() and hijo.stat().st_mtime < limite:
+        if (hijo.is_dir() and hijo.stat().st_mtime < limite
+                and not (historial.raiz(base) / hijo.name).exists()):
             shutil.rmtree(hijo, ignore_errors=True)
 
 
@@ -465,7 +467,8 @@ def valor_argumento(nombre, declarado, valor):
     return repr(float(valor)) if tipo == "float" else str(valor)
 
 
-def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None):
+def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None,
+                  preparado=None, config_esperada=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -518,7 +521,10 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     try:
         argumentos, salidas = preparar_archivos(trabajo, tarea, paquetes.EXTENSIONES, entradas, textos, cancelacion)
         salida = salidas.get("salida") if "inputs" not in tarea else None
-        (trabajo / "config.json").write_text(json.dumps(gestor.config(nombre)), encoding="utf-8")
+        config = gestor.config(nombre)
+        if config_esperada is not None and config != config_esperada:
+            raise ValueError("Cambió la configuración")
+        (trabajo / "config.json").write_text(json.dumps(config), encoding="utf-8")
         # Marca de qué corre acá, antes de lanzar: si OmniCAD se cae, la carpeta que `limpiar` encuentra lo dice. El
         # estado vivo está en `sdk_tareas_nativas` (el motor muere con el proceso que lo lanzó: ningún otro lo sigue).
         (trabajo / "estado.json").write_text(json.dumps({"plugin": nombre, "task": tarea_id, "state": "corriendo"}),
@@ -537,6 +543,11 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             if sha_esperado is not None and ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_esperado
                                              or not gestor.concedido(nombre)):
                 raise PermissionError("Cambió la versión o autorización")
+            if preparado is not None:
+                efectivos = {k: valores.get(k, d["default"]) for k, d in declarados.items()}
+                preparado(trabajo, tarea, registro["sha256"], efectivos, config)
+                if cancelacion is not None and cancelacion.is_set():
+                    raise InterruptedError("Tarea cancelada")
             ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
         ejecucion.dispositivo, ejecucion.aviso_dispositivo = dispositivo, aviso_dispositivo
         if cancelacion is not None and cancelacion.is_set():

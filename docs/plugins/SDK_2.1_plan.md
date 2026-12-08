@@ -742,6 +742,150 @@ rechazar paquetes firmados; los anteriores se identifican explícitamente como s
 firma de otra versión, reordenar JSON, Unicode, archivo enorme, biblioteca ausente,
 actualización concurrente, registro anterior sin metadatos de firma. No iniciar P-277.
 
+## 11. Encargo completo · P-279 · Trabajos persistentes y recuperación
+
+**Rama:** `trabajo/chatgpt-P-279`, desde `adb1cbd307064ad6874844fbc22a0f290ef256a3`.
+No depende de P-271 ni P-269. Solo P-279; las secciones 9 y 10 están en otras ramas.
+
+**Objetivo.** Conservar resultados revisados, aun después de cerrar OmniCAD, y ofrecer
+volver a correr una tarea interrumpida con las mismas entradas. No reanudar ni ejecutar
+un motor automáticamente después de un cierre o caída.
+
+**Contrato:**
+- Sin nuevo formato de paquete, permiso o dependencia. Almacén privado separado del
+  directorio temporal del ejecutor: `<datos>/trabajos_persistentes/<job>/`.
+  ID hexadecimal de 12 caracteres, metadatos JSON con versión de registro 1, ID de plugin,
+  tarea, SHA-256 de paquete, declaración de tarea, argumentos efectivos, configuración,
+  estado y mensaje. Copias de las entradas reales preparadas (incluye cuerpos y parámetros)
+  y de las salidas revisadas, no referencias al proyecto, rutas originales ni pickle.
+- Antes de lanzar: guardar entradas y sus hashes por bloques, fsync de archivos y
+  publicación atómica del registro. Si no hay espacio o no puede guardarse, no arrancar.
+  Una exclusión del SO por trabajo en el almacén, no en la carpeta accesible al motor,
+  permanece hasta finalizar. No confundir un trabajo de otra sesión viva con una caída.
+- Al terminar correctamente: verificar las salidas por los lectores actuales, copiar
+  solo puertos declarados y válidos, hashes y tamaños, publicar estado listo al final.
+  Solo entonces descartar temporales. Si falla la escritura del registro o las salidas,
+  preservar los archivos que aún existan y avisar, sin mostrar un resultado incompleto.
+  Los fallos, cancelación y topes guardan estado y entradas, no publican salidas parciales.
+- Al consultar después de reiniciar: leer metadatos acotados; verificar rutas, esquema,
+  tipos, tamaños y SHA-256 de las salidas antes de volver a parsearlas. Un registro
+  corriendo sin dueño pasa a interrumpido («Trabajo interrumpido: volvé a correrlo»).
+  No confiar en PID ni recuperar resultados parciales. Daño de registro/archivo: estado
+  no_recuperable («No se recuperó: volvé a correrlo»); no borrar datos. La limpieza
+  del ejecutor no borra trabajos persistentes ni restos de un trabajo archivado.
+  No purgar por antigüedad, cierre, aplicar o exportar. La caché de objetos en RAM conserva
+  el tope actual; historial en disco, lectura de resultados a pedido. No agregar cuota
+  con borrado automático, encadenamiento o cola; advertir que el historial ocupa disco.
+- Repetir explícitamente crea otro ID; conserva el anterior y usa las copias originales,
+  mismos argumentos, configuración, declaración y SHA exacto de paquete, con autorización
+  vigente y controles normales. Si faltan entradas o cambió plugin/configuración, rechazar
+  repetición exacta y ofrecer abrir la tarea con selección nueva. No aplicar resultados
+  automáticamente; aplicar exige versión y permisos vigentes; exportar no exige plugin
+  instalado. No recuperar documentos ni duplicar pasos del timeline.
+- MCP: get_plugin_task(job=None) lista también archivados, añade recovered y can_retry;
+  get_plugin_task_result/read_plugin_task_output funcionan con un job recuperado;
+  nuevo retry_plugin_task(job) crea otro trabajo sin modificar documento. Cancelar
+  otro proceso no está disponible; jamás enviar señales a un PID tomado de disco.
+- CLI: `omnicad plugin-jobs [--json]`, `omnicad plugin-retry <job> [--json]` (espera,
+  Ctrl+C cancela), más consulta/exportación/lectura por el call existente. Sin borrado.
+- UI: en la tarjeta de tarea, selector de trabajos guardados del plugin en Más opciones;
+  mostrar estado y salidas recuperadas con los controles existentes; botón «Volver a correr»
+  usa copias verificadas, y si no se puede, permite selección nueva. Cargar fuera del hilo
+  de ventana. No mostrar avance ficticio de otra sesión ni aplicar dos veces sin acción.
+- Ejemplo: usar tarea estadisticas del ejemplo Rust (CSV → JSON/CSV), cerrar/reabrir y
+  exportar ambas salidas con el mismo job, y repetir con las entradas guardadas.
+  No cambiar binarios ni inventar formato. Guía, CHANGELOG, catálogos y lista UX.
+
+**Criterios de aceptación (medibles):**
+1. Después de ejecutar estadisticas, reiniciar proceso y recuperar mismo ID,
+   dos salidas y contenido exacto; exportar con plugin desinstalado.
+2. Simular caída antes del lanzamiento, durante motor y antes de publicar resultado:
+   sin salidas parciales, estado explícito, entradas preservadas, sin arranque automático.
+3. Dos procesos: mientras el dueño tiene el cerrojo, no marcar interrumpido ni borrar;
+   tras liberar, recuperación de estado. No cancelar un proceso ajeno.
+4. Repetir con CSV, STEP/STL y parámetros capturados conserva bytes/argumentos/config;
+   nuevo ID, anterior intacto. Rechazar SHA/config distintos, revocación y datos dañados.
+5. Discos llenos, JSON truncado, enlace, ruta inválida, archivo alterado, salida opcional
+   ausente: sin falso listo, sin sobrescribir ni eliminar datos; tope de memoria vigente.
+6. MCP, CLI y UI muestran estados consistentes; exportar y aplicar explícitamente,
+   permiso/version comprobados, Ctrl+Z en un paso; aviso corto y repetición visible.
+7. Tests afectados y Ruff, Windows/WSL reales con caída de proceso, ejemplo Rust,
+   catálogos regenerados, lista UX y prueba a 150 %. Sin dependencias nuevas.
+
+**Casos límite:** sin salida, tarea antigua, varios puertos, sesión CLI separada, rutas
+no ASCII, cierre antes de fsync, dos consultas simultáneas, más de diez trabajos listos.
+El archivo del historial no es copia de seguridad frente a pérdida física del disco.
+
+## 12. Encargo completo · P-283 · Visualización científica
+
+**Rama:** `trabajo/chatgpt-P-283`, desde `adb1cbd307064ad6874844fbc22a0f290ef256a3`
+(P-275 ya integrado). Independiente de P-279. Solo P-283.
+
+**Objetivo.** Ver valores científicos de un resultado VTK/VTU o CSV sin salir de OmniCAD:
+un mapa de color escalar y un gráfico de pares numéricos. No convertir datos en geometría
+del diseño ni aplicar resultados automáticamente.
+
+**Contrato exacto:**
+- Sin cambiar formatos, permisos ni lectores. Reusar `Datos` y `Rejilla` validados de P-274/P-275,
+  numpy ya presente, y SVG generado por la biblioteca estándar. Sin matplotlib, vtk ni crates.
+- Nuevo `sdk_visualizacion_nativa.py` sin Qt. `visualizar(resultado, *, field=None,
+  projection="iso", x_column=None, y_column=None, limit=2000)`. Limit entero 1–5000.
+  Resultado VTK/VTU: campo escalar (una componente) de puntos o celdas, por nombre exacto.
+  Por defecto primero escalar no vacío en el orden declarado. Puntos se dibujan en su posición;
+  celdas se dibujan en el promedio aritmético de sus vértices, sin interpolación ni fingir
+  superficie continua. Proyección ortográfica iso/xy/xz/yz, misma escala espacial en los ejes.
+  Muestra determinista acotada de índices; total y mostrado explícitos. Rango del campo completo,
+  no solo de muestra; constante en color medio. Paleta secuencial de cinco anclas RGB y
+  gradiente lineal, leyenda mínimo/máximo. Coordenadas escaladas de modo robusto para finitos enormes.
+- CSV: X fila (desde 1, x_column=None) o columna numérica por índice desde 0; Y columna por
+  índice (por defecto 0). Encabezados repetidos distinguibles por índice. Gráfico de dispersión
+  (no unir puntos ni inventar interpolación). Omitir pares no numéricos, vacíos o no finitos;
+  informar total, valid, omitted y shown. Sin pares válidos: error corto. Muestra determinista
+  acotada de pares válidos mediante reservorio con semilla fija; rango X/Y de todos los válidos,
+  no de la muestra. Mantener valores originales y coordenadas normalizadas; no mutar datos.
+- Modelo JSON: kind field/csv, total, shown, sampled, samples. Field: field, association,
+  projection, range [min,max], samples [[index,u,v,value,[r,g,b]],…], u/v centrados con escala
+  común. CSV: x_column, y_column, x_label, y_label, x_range, y_range, valid, omitted,
+  samples [[row,x,y,u,v],…], u/v en [0,1]. Los índices de rejilla son desde 0; filas CSV
+  desde 1. Datos no escalares, formatos distintos, selecciones inválidas: rechazo.
+- SVG autónomo de modelo acotado (sin scripts, recursos externos, HTML ni texto interpretado):
+  puntos, ejes/leyenda y etiquetas numéricas. Escapar y acotar textos de datos. En UI usar colores
+  de tema para fondo/texto/borde; la paleta de datos no cambia con el tema. Mantener original
+  exportable; SVG es vista, no geometría ni datos completos.
+- MCP: `visualize_plugin_data(job=None, output=None, path=None, field=None, projection="iso",
+  x_column=None, y_column=None, limit=2000, svg_path=None)`. Exactamente una fuente: job y
+  puerto de resultado listo de la sesión, o ruta explícita a CSV/VTK/VTU validado. Devuelve
+  modelo JSON; svg_path opcional genera .svg sin sobrescribir archivos existentes, añade exported.
+  No modifica documento ni permisos. CLI `omnicad plugin-plot <archivo> [--field nombre]
+  [--projection iso|xy|xz|yz] [--x-column N] [--y-column N] [--limit N] [--svg ruta.svg] [--json]`.
+  Lee archivo exportado: no depende del historial P-279. 0 éxito, 1 dato inválido.
+- UI: Más opciones de la tarjeta de tarea conserva tabla de campos y previa CSV; añade panel
+  gráfico con selector de campo/proyección o X/Y, botón Ver gráfico y leyenda. Renderizar
+  el SVG propio con QtSvg, sin navegar ni ejecutar HTML. Trabajo pesado en hilo aparte solo
+  a pedido, sin releer archivos ni recorrer datos cada repintado. Campos vectoriales y rejillas
+  vacías sin opción escalar quedan en gris con motivo; CSV sin pares válidos avisa y permite
+  elegir otras columnas. Los datos siguen sin botón Aplicar. G-code no es parte de este ítem.
+- Ejemplo: motor_nativo campo_altura (mapa altura por puntos y area por celdas en VTK/VTU)
+  y estadisticas (CSV normalizada). Guía, CHANGELOG, catálogos, lista UX.
+
+**Criterios de aceptación (medibles):**
+1. VTK/VTU del mismo triángulo producen el mismo mapa escalar de tres puntos, rango
+   y colores; celda con valor conocido en su centro; proyecciones preservan escala.
+2. Constantes, un punto, rejilla vacía, campo vectorial, índices inválidos, valores extremos:
+   sin NaN/infinito ni falsa interpolación; leyenda coincide con rango completo.
+3. CSV 1000 filas, valores conocidos, x por fila/columna, Y seleccionable, duplicados,
+   celdas no numéricas y no finitas; total/valid/omitted y rangos exactos.
+4. Datos grandes: máximo 5000 muestras y SVG acotado, determinismo, rango completo,
+   sin copiar arrays completos adicionales ni cargar todas las filas; medir latencia/memoria.
+5. MCP/CLI con mismo archivo o resultado producen modelo equivalente; SVG válido sin HTML,
+   sin sobrescribir destino, errores claros, no modifica documento, exportación original intacta.
+6. UI: cambiar campo, proyección y columnas, gráfico visible con leyenda, controles grises
+   si no disponibles, no bloquear durante cálculo ni recalcular al repintar; prueba 150 % y UX.
+7. Tests afectados, Ruff, ejemplo Rust real Windows/WSL, catálogos regenerados, guía y
+   CHANGELOG al día. No agregar dependencias ni modificar P-279.
+
+**Casos límite:** filas sin números, encabezado solo, nombres Unicode/HTML, rango constante,
+puntos coincidentes, muestras recortadas, celdas grandes, archivos con tamaño máximo.
 ## 13. Encargo completo · P-284
 
 **Rama:** `trabajo/chatgpt-P-284` desde `6c2a38131b1bd0ec8bc334f68788a9a8cfc79e4a`.
