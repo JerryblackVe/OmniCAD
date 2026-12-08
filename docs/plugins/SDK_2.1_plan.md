@@ -738,3 +738,100 @@ montaje, falta de seccomp, red local, cierre del proceso, permisos de archivos a
 No afirmar protección contra fallas del núcleo ni frente a un administrador malicioso;
 no exponer carpetas personales como bibliotecas del sistema. Cualquier ampliación de las
 rutas montadas requiere revisión de seguridad. No iniciar P-269.
+
+## 12. Encargo completo · P-277 · Entornos Python externos autosuficientes
+
+**Rama:** `trabajo/chatgpt-P-277` desde `25b45f4431837ac88076932bd06d574448007e2b` (base/P-271).
+Depende de P-276 y P-271, incluido el arreglo de Windows. No requiere P-278.
+La sección 12 queda reservada a P-277 en esta base; se conservan las demás secciones.
+
+**Objetivo.** Una tarea Python corre con su propio CPython y biblioteca estándar
+dentro de un único .omplugin; nunca importa su código en OmniCAD ni usa el Python
+instalado en la PC. Instalar, autorizar, correr y diagnosticar usa el flujo existente.
+
+**Reutilizar:** inventario SHA-256, extracción regular sin enlaces, permisos
+`motores`, topes, argumentos/puertos, Job Object de Windows y aislamiento Linux,
+autopruebas P-276. Sin pip, descarga, venv del sistema, shell ni dependencias nuevas.
+
+**Archivos:** sdk_python_nativo (nuevo), sdk_paquetes_nativos, ejecutor, gestor,
+diagnóstico, API, CLI, tarjeta de autorización, guía, ejemplo empaquetable,
+tests, CHANGELOG y Registro.
+
+**Contrato del manifiesto:**
+- En esta base el último formato es 5; P-269 y P-284 ya reservan 6 y 7 en sus
+  ramas. Se usa **format: 8** para evitar colisión semántica al integrar.
+  Aquí se aceptan 1–5 y 8 (6/7 requieren sus respectivas integraciones).
+  `engines` conserva motor → ruta ejecutable, también para Python.
+  Formato 8 exige `python_engines` (mapa no vacío, hasta 8 motores):
+  `"python_engines": {"calculo": {"version":"3.13.5",
+    "runtime":"engines/python", "script":"engines/app/calculo.py"}}`.
+  Las claves deben corresponder a motores declarados y cada ruta estar dentro
+  de engines/, validada por _ruta_valida e inventariada. Permiso motores existente.
+  Versión CPython exacta mayor 3, menor >= 8; sin ejecutar al inspeccionar.
+- Windows: runtime/python.exe, pythonXY.dll, pythonXY.zip y pythonXY._pth
+  (exactamente entradas relativas pythonXY.zip y punto, sin import site).
+  Linux: runtime/bin/python3, runtime/lib/python3.X/os.py y encodings/__init__.py;
+  CPython relocatable x86-64 (sin symlinks), dependencias propias resueltas por
+  RPATH relativo o ABI permitida de P-271. El script .py debe estar fuera del
+  runtime, dentro de engines/. Módulos del autor junto al script; no instalar
+  paquetes al correr. Licencia Python y aviso incluidos en inventario.
+  Se mantienen los topes ZIP actuales. P-278 tratará runtimes grandes y rutas
+  de bibliotecas arbitrarias.
+- Inspección verifica estructura e inventario (no afirma que funcione).
+  El intérprete es la ruta de engines y conserva validación ELF Linux; en Windows
+  comprobar encabezado PE x64 para intérpretes Python. ._pth validado antes de
+  instalar, no al ejecutar código. Prohibir pyvenv.cfg en runtime/ y sus padres
+  relevantes para no recurrir a una instalación externa.
+- Lanzamiento: ruta absoluta del intérprete incluido, flags fijos -I -S -B,
+  bootstrap fijo del SDK con versión y runtime esperados, script y argumentos
+  tipados/puertos después. Comprueba CPython, versión, prefijo y sys.path
+  confinados al runtime antes de agregar la carpeta del script; no importa
+  site, ni usa PYTHONPATH, ni escribe bytecode. El script recibe sys.argv como
+  si se hubiera invocado directamente. No se admite elegir flags o intérprete
+  desde argumentos de la tarea. Se conserva argv de motores anteriores.
+- Linux: script/runtime se traducen a /paquete/ antes de envolver; rutas de
+  trabajo con traducción P-271; sin desactivar controles ni ampliar montajes.
+  Windows: Job Object y aviso existente de falta de aislamiento (P-290);
+  no prometer sandbox Windows. No ejecución en inspección/instalación ni
+  diagnóstico estático. Autoprueba declarada obligatoria por motor Python:
+  P-276 comprueba ejecución real tras autorización, con los límites existentes.
+
+**API y CLI:** `check_plugin_package`, `list_plugins`, `list_plugin_tasks`,
+`diagnose_native_plugin` exponen metadatos python (versión, runtime, script)
+cuando corresponda. `start_plugin_task` sigue igual, sin argumentos para elegir
+Python. CLI `omnicad plugin-task ...` corre las mismas tareas y
+`omnicad plugin-python PLUGIN [--json]` consulta `get_plugin_python_runtimes`
+(estático, sin ejecución); diagnóstico existente verifica funcionamiento.
+
+**UI:** autorización muestra «Python incluido X.Y.Z · fuera de OmniCAD» junto
+a la tarea; tarjeta de ejecución informa el intérprete y conserva el aviso P-271.
+Sin campos nuevos de instalación, sin selector de Python ni de rutas. Licencias
+y autoprueba existentes; errores de una línea, sin bloquear Qt.
+
+**Ejemplo:** empaquetador de ejemplo offline recibe carpeta CPython ya preparada
+por el autor y licencia PSF, agrega script y módulo propio que calculan el
+cuadrado de un argumento y una autoprueba JSON; genera .omplugin con SHA por
+archivo. No descarga ni incorpora binarios al repositorio.
+
+**Criterios de aceptación (7):**
+1. Formatos 1–5 siguen aceptados; argv de motor anterior idéntico; formato 8
+   rechaza claves desconocidas, runtime/script externos, inventario incompleto.
+2. En Windows y Linux, paquete de ejemplo ejecuta cuadrado(7)=49 con su CPython
+   exacto y módulo propio, sin Python del sistema, ni pip ni red de instalación.
+3. Inspección, instalación, diagnóstico estático no ejecutan nada. Autoprueba
+   autorizada comprueba versión e importación del módulo; versión errónea falla.
+4. No se ejecuta sin concesión, con paquete alterado, o sin controles exigidos
+   en Linux; Windows mantiene Job y aviso P-290. Tiempo/cancelación/limpieza
+   idénticos a motor nativo.
+5. Rechazar rutas inseguras, _pth externo/import site, pyvenv.cfg, intérprete
+   de arquitectura incorrecta, script ausente, sin licencia o autoprueba.
+6. MCP/CLI/UI muestran Python incluido, y salida JSON de ejemplo se lee por
+   los puertos normales. No se cambia el documento ni sys.path de OmniCAD.
+7. Suite SDK, Ruff, catálogos, ejemplo real Windows/WSL y UX al 150 %;
+   informe de pruebas efectivamente ejecutadas y pendientes.
+
+**Casos límite:** ruta con espacios, argumentos que empiezan por guion, varios
+motores con runtime común, script/módulo con Unicode en contenido, runtime
+incompleto, biblioteca dinámica no disponible, falta de permisos. No se
+garantiza compatibilidad de cualquier distribución Python: el autor prepara
+y verifica el runtime para la plataforma. La inspección no sustituye autoprueba.
