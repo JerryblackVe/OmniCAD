@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import sdk_datos_nativos as datos
 from . import sdk_ejecutor_nativo as ejecutor
+from . import sdk_enlaces_nativos as enlaces
 from . import sdk_gestor_nativo as gestor
 from . import sdk_historial_nativo as historial
 from . import sdk_paquetes_nativos as paquetes
@@ -145,7 +146,9 @@ class Trabajo:
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
                 "has_result": self.estado == "listo" and bool(self.resultados), "engine_output": self.ejecucion.salida_motor[-2000:],
                 "recovered": False, "can_retry": self.estado not in ACTIVOS and self.archivo is not None
-                and _puede_repetir(self.archivo.registro)}
+                and _puede_repetir(self.archivo.registro),
+                **({"links": self.archivo.registro["links"]}
+                   if self.archivo is not None and "links" in self.archivo.registro else {})}
 
     def cancelar(self):
         with self._publicacion:
@@ -216,13 +219,22 @@ def instantanea_parametros(doc):
     return salida
 
 
-def fuentes_entrada(declarados, elegidos, documento=None):
+def fuentes_entrada(declarados, elegidos, documento=None, cancelacion=None):
     """Convierte una selección ya validada en archivos o funciones de escritura."""
     fuentes = {}
     contenido = None
     for nombre, valor in elegidos.items():
         puerto = declarados[nombre]
-        if puerto.get("source") == "file":
+        if enlaces.es_enlace(valor):
+            referencia = enlaces.validar(valor, puerto)
+
+            def copiar(ruta, referencia=referencia, puerto=puerto):
+                historial.copiar_salida(_base_historial(), referencia, ruta, puerto["format"], cancelacion)
+                if not puerto.get("source"):
+                    leer_resultado(ruta, puerto["format"])
+
+            fuentes[nombre] = copiar
+        elif puerto.get("source") == "file":
             fuentes[nombre] = Path(valor["file"])
         elif puerto.get("source") == "parameters":
             if contenido is None:
@@ -248,17 +260,19 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, canc
     else:
         declarados, _ = puertos.puertos(tarea)
         elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
-        fuentes = fuentes_entrada(declarados, elegidos, documento)
+        fuentes = fuentes_entrada(declarados, elegidos, documento, cancelacion)
+        origenes = {n: v for n, v in elegidos.items() if enlaces.es_enlace(v)}
         return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entradas=fuentes,
-                       cancelacion=cancelacion)
+                       cancelacion=cancelacion, origenes=origenes)
 
 
-def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, **opciones):
+def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, **opciones):
     archivo = None
 
     def preparado(carpeta, declaracion, huella, efectivos, config):
         nonlocal archivo
-        archivo = historial.Archivo(carpeta, plugin, tarea_id, declaracion, huella, efectivos, config)
+        archivo = historial.Archivo(carpeta, plugin, tarea_id, declaracion, huella, efectivos, config,
+                                   **({"origenes": origenes} if origenes else {}))
 
     try:
         ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, *args, sha_esperado=sha,
@@ -323,7 +337,8 @@ class TrabajoGuardado:
         return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
                 "has_result": self.estado == "listo" and bool(r.get("outputs")), "engine_output": r.get("engine_output", ""),
-                "recovered": True, "can_retry": bool(self.registro and _puede_repetir(self.registro))}
+                "recovered": True, "can_retry": bool(self.registro and _puede_repetir(self.registro)),
+                **({"links": r["links"]} if "links" in r else {})}
 
     @property
     def resultados(self):
@@ -375,6 +390,23 @@ def trabajos():
     return list(vivos.values())
 
 
+def salidas_enlazables(lista=None):
+    """Metadatos de salidas publicadas para el selector; el archivo se verifica al correr."""
+    salidas = []
+    for t in trabajos() if lista is None else lista:
+        if t.estado != "listo":
+            continue
+        registro = t.archivo.registro if isinstance(t, Trabajo) and t.archivo is not None else getattr(t, "registro", None)
+        if not registro or registro["state"] != "listo":
+            continue
+        _, declaradas = puertos.puertos(t.tarea)
+        for n in registro["outputs"]:
+            p = declaradas[n]
+            salidas.append({"job": t.id, "output": n, "format": p["format"], "label": p["label"],
+                            "title": t.titulo, "plugin": t.plugin})
+    return salidas
+
+
 def repetir(job, cancelacion=None):
     t = trabajo(job)
     if t.estado in ("preparando", *ACTIVOS):
@@ -390,7 +422,7 @@ def repetir(job, cancelacion=None):
     if entradas is None:
         raise ValueError("No disponible: elegí nuevas entradas")
     return _lanzar(r["plugin"], r["task"], r["declaration"], r["sha256"], r["args"], entradas=entradas,
-                   cancelacion=cancelacion, config_esperada=r["config"])
+                   cancelacion=cancelacion, config_esperada=r["config"], origenes=r.get("links"))
 
 
 def version_vigente(t):

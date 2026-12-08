@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from . import sdk_almacen_nativo as almacen
+from . import sdk_enlaces_nativos as enlaces
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_puertos_nativos as puertos
 
@@ -22,7 +23,7 @@ def raiz(trabajos):
 
 
 def id_valido(job):
-    return isinstance(job, str) and re.fullmatch(r"[0-9a-f]{12}", job) is not None
+    return enlaces.id_valido(job)
 
 
 def _sincronizar(carpeta):
@@ -54,7 +55,7 @@ def _guardar(carpeta, registro):
 
 def _contrato(registro):
     puertos._claves(registro, ("format", "plugin", "task", "sha256", "declaration", "args", "config", "state",
-                               "message", "inputs", "outputs", "engine_output", "inputs_complete"), (), "trabajo")
+                               "message", "inputs", "outputs", "engine_output", "inputs_complete"), ("links",), "trabajo")
 
     def nombre(n):
         return (isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,23}", n) is not None
@@ -80,6 +81,13 @@ def _contrato(registro):
                     or info[0] > paquetes.REGISTRO_FORMATOS[declarados[n]["format"]]["tope_bytes"]
                     or not isinstance(info[1], str) or not re.fullmatch(r"[0-9a-f]{64}", info[1])):
                 raise ValueError(NO_RECUPERABLE)
+    origenes = registro.get("links", {})
+    declarados, _ = puertos.puertos(tarea)
+    if (not isinstance(origenes, dict) or not origenes.keys() <= declarados.keys()
+            or registro["inputs_complete"] and not origenes.keys() <= registro["inputs"].keys()):
+        raise ValueError(NO_RECUPERABLE)
+    for nombre, referencia in origenes.items():
+        enlaces.validar(referencia, declarados[nombre])
     return registro
 
 
@@ -93,12 +101,16 @@ def _leer(carpeta):
         return _contrato(json.loads(f.read(TOPE_REGISTRO + 1), object_pairs_hook=paquetes._objeto))
 
 
-def _copiar(origen, destino, cantidad):
+def _copiar(origen, destino, cantidad, cancelacion=None):
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
     destino.parent.mkdir(parents=True, exist_ok=True)
     suma = hashlib.sha256()
     leidos = 0
     with origen.open("rb") as f, destino.open("xb") as g:
         while bloque := f.read(paquetes.BLOQUE):
+            if cancelacion is not None and cancelacion.is_set():
+                raise InterruptedError("Tarea cancelada")
             leidos += len(bloque)
             if leidos > cantidad:
                 raise ValueError(NO_RECUPERABLE)
@@ -156,8 +168,41 @@ def verificar(carpeta, registro, indice):
     return resultado
 
 
+def copiar_salida(base, referencia, destino, formato, cancelacion=None):
+    """Copia una salida publicada al trabajo nuevo y verifica el hash de los bytes copiados."""
+    referencia = enlaces.validar(referencia, {})
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
+    carpeta = Path(base) / referencia["job"]
+    if not carpeta.is_dir():
+        raise ValueError("No existe el trabajo de origen")
+    try:
+        registro = recuperar(carpeta)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError) as exc:
+        raise ValueError("No se recuperó el trabajo de origen") from exc
+    if registro["state"] != "listo":
+        raise ValueError("El trabajo de origen no está listo")
+    nombre = referencia["output"]
+    if nombre not in registro["outputs"]:
+        raise ValueError("La salida de origen no está disponible")
+    for n, puerto, ruta, tope in _archivos(carpeta, registro["declaration"], 1):
+        if n == nombre:
+            if puerto["format"] != formato:
+                raise ValueError("Los formatos de entrada y salida no coinciden")
+            esperado = registro["outputs"][nombre]
+            cantidad = puertos.comprobar_salida(carpeta, ruta, {**puerto, "required": True}, tope)
+            if cantidad != esperado[0]:
+                raise ValueError("La salida de origen fue modificada")
+            if _copiar(ruta, Path(destino), cantidad, cancelacion) != esperado:
+                raise ValueError("La salida de origen fue modificada")
+            if cancelacion is not None and cancelacion.is_set():
+                raise InterruptedError("Tarea cancelada")
+            return
+    raise ValueError("Puerto de salida desconocido")
+
+
 class Archivo:
-    def __init__(self, trabajo, plugin, tarea_id, tarea, sha, valores, config):
+    def __init__(self, trabajo, plugin, tarea_id, tarea, sha, valores, config, *, origenes=None):
         if not id_valido(trabajo.name):
             raise ValueError("ID de trabajo inválido")
         self.carpeta = raiz(trabajo.parent) / trabajo.name
@@ -168,6 +213,8 @@ class Archivo:
         self.registro = {"format": 1, "plugin": plugin, "task": tarea_id, "sha256": sha, "declaration": tarea,
                          "args": valores, "config": config, "state": "preparando", "message": "",
                          "inputs": {}, "outputs": {}, "engine_output": "", "inputs_complete": False}
+        if origenes:
+            self.registro["links"] = origenes
         try:
             _contrato(self.registro)
             _guardar(self.carpeta, self.registro)

@@ -151,6 +151,8 @@ class DialogoTareaNativa(QDialog):
             self.tarea.addItem(tarea["title"], clave)
         self.cuerpos = self._lista_cuerpos(True)
         self.entradas = {}
+        self.enlaces = {}
+        self._salidas_enlazables = []
         self.mas = Seccion("Más opciones")
         self.mas.resumen.setTextFormat(Qt.PlainText)
         self.mas.plegada.connect(self._crecer)
@@ -211,7 +213,9 @@ class DialogoTareaNativa(QDialog):
 
         def cargar():
             try:
-                buzon["filas"] = [t.datos() for t in tareas.trabajos() if t.plugin == nombre]
+                lista = tareas.trabajos()
+                buzon["salidas"] = tareas.salidas_enlazables(lista)
+                buzon["filas"] = [t.datos() for t in lista if t.plugin == nombre]
             except Exception:
                 _LOG.exception("No se pudo leer el historial")
                 buzon["filas"] = []
@@ -229,8 +233,12 @@ class DialogoTareaNativa(QDialog):
         for t in self._historial_buzon["filas"]:
             self.historial.addItem(f"{t['title']} · {t['state']} · {t['job']}", t)
         self.historial.blockSignals(False)
-        if self._historial_buzon["filas"] and not self.reloj.isActive() and self.trabajo is None:
-            self._armar()
+        self._salidas_enlazables = self._historial_buzon.get("salidas", [])
+        if not self.reloj.isActive() and self.trabajo is None:
+            if self._historial_buzon["filas"]:
+                self._armar()
+            else:
+                self._actualizar_enlaces()
         self._estado_guardado()
 
     def _estado_guardado(self, *_):
@@ -309,6 +317,31 @@ class DialogoTareaNativa(QDialog):
         control.setToolTip(f"{puerto['label']}: copia {puerto['format'].upper()}")
         return control
 
+    def _actualizar_enlaces(self):
+        declarados, _ = puertos.puertos(self.tareas[self.tarea.currentData()])
+        for nombre, combo in self.enlaces.items():
+            anterior = combo.currentData()
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItem("Usar entrada normal", None)
+            formato = declarados[nombre]["format"]
+            for salida in self._salidas_enlazables:
+                if salida["format"] == formato:
+                    combo.addItem(f"{salida['plugin']} · {salida['title']} · {salida['label']} · {salida['job']}",
+                                  {"job": salida["job"], "output": salida["output"]})
+            indice = combo.findData(anterior)
+            combo.setCurrentIndex(max(indice, 0))
+            combo.setEnabled(combo.count() > 1)
+            combo.setToolTip("Elegí una salida guardada del mismo formato" if combo.count() > 1
+                             else "No disponible: no hay salidas del mismo formato")
+            combo.blockSignals(False)
+        self._cambio_enlace()
+
+    def _cambio_enlace(self, *_):
+        for nombre, combo in self.enlaces.items():
+            self.entradas[nombre].setEnabled(combo.currentData() is None)
+        self._validar_campos()
+
     # ---------------------------------------------------------------- armar los campos de la tarea elegida
     def _armar(self, *_):
         for grilla in (self.grilla, self.mas.grilla):
@@ -320,6 +353,7 @@ class DialogoTareaNativa(QDialog):
         filas = [("Tarea", self.tarea)]
         declaradas, _ = puertos.puertos(tarea)
         self.entradas = {}
+        self.enlaces = {}
         antigua = "inputs" not in tarea
         self.cuerpos.setVisible(antigua and bool(declaradas))
         self.exportar.setVisible(antigua)
@@ -342,6 +376,18 @@ class DialogoTareaNativa(QDialog):
             grilla.addWidget(rotulo, fila, 0)
             grilla.addWidget(control, fila, 1)
         extras = [etiqueta for etiqueta, _ in filas[VISIBLES:]]
+        for nombre, puerto in declaradas.items():
+            if puerto.get("source") == "parameters":
+                continue
+            etiqueta = f"Enlazar: {puerto['label']}"
+            combo = QComboBox()
+            combo.setObjectName(f"enlace_{nombre}")
+            combo.currentIndexChanged.connect(self._cambio_enlace)
+            self.enlaces[nombre] = combo
+            self.mas.grilla.addWidget(QLabel(etiqueta), len(extras), 0)
+            self.mas.grilla.addWidget(combo, len(extras), 1)
+            extras.append(etiqueta)
+        self._actualizar_enlaces()
         tiene_historial = self.historial.count() > 1
         self.panel_historial.setVisible(tiene_historial)
         if tiene_historial:
@@ -373,6 +419,10 @@ class DialogoTareaNativa(QDialog):
         declarados, _ = puertos.puertos(self.tareas[self.tarea.currentData()])
         seleccion = {}
         for nombre, control in self.entradas.items():
+            combo = self.enlaces.get(nombre)
+            if combo is not None and combo.currentData() is not None:
+                seleccion[nombre] = combo.currentData()
+                continue
             fuente = declarados[nombre].get("source")
             if fuente == "file":
                 if control.ruta.text():
@@ -409,8 +459,9 @@ class DialogoTareaNativa(QDialog):
             return self._aplicar()
         tarea_id = self.tarea.currentData()
         antigua = "inputs" not in self.tareas[tarea_id]
-        cuerpos = self._elegidos() if antigua and self.tareas[tarea_id]["input"] else None
-        entradas = self._seleccion() if not antigua else None
+        enlazada = any(c.currentData() is not None for c in self.enlaces.values())
+        cuerpos = self._elegidos() if antigua and not enlazada and self.tareas[tarea_id]["input"] else None
+        entradas = self._seleccion() if not antigua or enlazada else None
         valores = {clave: _valor(c) for clave, c in self.controles.items()}
         opciones = {"documento": self.doc} if entradas and any(
             isinstance(v, dict) and v.get("parameters") is True for v in entradas.values()) else {}
@@ -419,7 +470,7 @@ class DialogoTareaNativa(QDialog):
 
         def lanzar():      # la copia de los cuerpos puede tardar: fuera del hilo de la ventana
             try:
-                if antigua:
+                if antigua and entradas is None:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos)
                 else:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
@@ -440,6 +491,9 @@ class DialogoTareaNativa(QDialog):
         for widget in (self.tarea, self.cuerpos, self.mas, self.boton_ok, self.exportar, self.panel_historial,
                        *self.entradas.values(), *self.controles.values()):
             widget.setEnabled(not si)
+        if not si:
+            for nombre, combo in self.enlaces.items():
+                self.entradas[nombre].setEnabled(combo.currentData() is None)
         self.avance.setVisible(si)
         self.boton_cancelar.setToolTip("Cortar la tarea (Esc)" if si else "Cancelar (Esc)")
 

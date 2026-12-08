@@ -3,6 +3,8 @@ import re
 import stat
 from pathlib import Path
 
+from . import sdk_enlaces_nativos as enlaces
+
 TOPE_PUERTOS = 8
 RESERVADOS = ("entrada", "salida")
 _TOPE_TEXTO = 1000
@@ -84,6 +86,10 @@ def validar_seleccion(entradas, cuerpos=None, seleccion=None):
     _exigir(set(seleccion) <= entradas.keys(), "Puerto de entrada desconocido")
     elegidos = {}
     for nombre, puerto in entradas.items():
+        valor = seleccion.get(nombre)
+        if enlaces.es_enlace(valor):
+            elegidos[nombre] = enlaces.validar(valor, puerto)
+            continue
         fuente = puerto.get("source")
         if fuente is not None:
             if nombre not in seleccion:
@@ -209,6 +215,8 @@ def preparar_archivos(trabajo, tarea, extensiones, fuentes, valores, cancelacion
                     leer_datos(ruta, formato)
                 else:
                     copiar_datos(fuente, ruta, formato)
+            except InterruptedError:
+                raise
             except (ValueError, OSError) as exc:
                 raise ValueError(f"{nombre}: {exc}") from exc
         elif callable(fuente):

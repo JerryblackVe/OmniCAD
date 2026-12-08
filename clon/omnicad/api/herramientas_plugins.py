@@ -11,6 +11,7 @@ from .. import sdk, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_diagnostico_nativo as diagnostico
 from .. import sdk_firmas_nativas as firmas
+from .. import sdk_enlaces_nativos as enlaces
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
@@ -229,7 +230,7 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
     task: ID de la tarea dentro del plugin.
     bodies: cuerpos (id o nombre) para una tarea de un solo puerto de entrada.
     args: valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
-    inputs: mapa puerto → lista de cuerpos, {"file": "ruta"} o {"parameters": true}; no se combina con bodies."""
+    inputs: mapa puerto → lista de cuerpos, {"file": "ruta"}, {"parameters": true} o {"job": "ID", "output": "puerto"} para enlazar una salida lista del mismo formato; no se combina con bodies."""
     tarea = ((sdk_gestor_nativo.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(task))
     if tarea is None:
         raise error("INVALID_ARGUMENTS", "No existe la tarea del plugin", "Consultá list_plugin_tasks.")
@@ -241,8 +242,8 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
             elegidos = puertos.validar_seleccion(declarados, bodies, inputs)
         except ValueError as exc:
             raise error("INVALID_ARGUMENTS", str(exc), f"Puertos válidos: {', '.join(declarados) or 'ninguno'}") from None
-        entradas = {n: valor if declarados[n].get("source") else [sesion.cuerpo(ref) for ref in valor]
-                    for n, valor in elegidos.items()}
+        entradas = {n: valor if declarados[n].get("source") or enlaces.es_enlace(valor)
+                    else [sesion.cuerpo(ref) for ref in valor] for n, valor in elegidos.items()}
         opciones = {"entradas": entradas}
         if any(declarados[n].get("source") == "parameters" for n in entradas):
             opciones["documento"] = sesion.doc
