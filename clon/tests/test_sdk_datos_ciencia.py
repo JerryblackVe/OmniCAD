@@ -82,3 +82,18 @@ def test_previa_gcode_no_corta_renglon(tmp_path):
     ruta.write_bytes(b"G21\n" * 201)
     resultado = datos.leer_datos(ruta, "gcode")
     assert len(datos.vista_previa(resultado).splitlines()) == 200
+
+
+@pytest.mark.parametrize("formato", ["gcode", "vtk", "vtu"])
+def test_archivo_borrado_antes_de_correr(tmp_path, formato):
+    origen = tmp_path / f"origen.{formato}"
+    origen.touch()
+    tarea = {"inputs": {"dato": {"format": formato, "label": "Dato", "source": "file"}},
+             "outputs": {}, "command": ["{dato}"]}
+    entradas, _ = puertos.puertos(tarea)
+    seleccion = puertos.validar_seleccion(entradas, seleccion={"dato": {"file": str(origen)}})
+    origen.unlink()
+    trabajo = tmp_path / "trabajo"
+    with pytest.raises(ValueError, match="dato: No se encuentra el archivo"):
+        puertos.preparar_archivos(trabajo, tarea, paquetes.EXTENSIONES, {"dato": seleccion["dato"]["file"]}, {})
+    assert not (trabajo / "entrada" / f"dato.{formato}").exists()
