@@ -28,7 +28,7 @@ def _ruta_sistema(ruta):
 
 def envolver(paquete, trabajo, argv):
     """Comando fijo de confianza; argv=None comprueba el aislamiento, sin motor."""
-    if paquetes.plataforma_actual() != "linux-x64" or os.getuid() == 0:
+    if sys.platform != "linux" or paquetes.plataforma_actual() != "linux-x64" or os.getuid() == 0:
         raise OSError(SIN_LINUX)
     util = _ruta_sistema("/usr/bin/unshare")
     for ruta in _BIBLIOTECAS:

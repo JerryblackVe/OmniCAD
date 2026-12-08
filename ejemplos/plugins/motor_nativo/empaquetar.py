@@ -31,8 +31,8 @@ TAREA = {
 }
 
 
-def manifiesto(datos, linux=LINUX, *, formato=4):
-    if formato not in (1, 2, 3, 4):
+def manifiesto(datos, linux=LINUX, *, formato=5):
+    if formato not in (1, 2, 3, 4, 5):
         raise ValueError("Formato de ejemplo desconocido")
     tareas = {"escalar": TAREA}
     if formato >= 2:
@@ -67,7 +67,7 @@ def manifiesto(datos, linux=LINUX, *, formato=4):
             "args": {"factor": {"type": "float", "label": "Factor", "default": 2.0, "min": -100, "max": 100}},
             "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512},
         }
-    if formato == 4:
+    if formato >= 4:
         tareas["campo_altura"] = {
             "engine": "motor", "title": "Campo de altura",
             "inputs": {"pieza": {"format": "stl", "label": "Pieza"}},
@@ -92,8 +92,16 @@ def manifiesto(datos, linux=LINUX, *, formato=4):
             "command": ["aislamiento", "{informe}"],
             "limits": {"seconds": 10, "memory_mb": 128, "disk_mb": 16},
         }
+    if formato == 5:
+        tareas["autoprueba"] = {
+            "engine": "motor", "title": "Autoprueba", "inputs": {},
+            "outputs": {"report": {"format": "json", "label": "Informe"}},
+            "command": ["autoprueba", "{report}"],
+            "limits": {"seconds": 10, "memory_mb": 256, "disk_mb": 16},
+        }
     return {
-        "format": formato, "id": "motor_nativo", "version": {1: "1.0.0", 2: "1.1.0", 3: "1.2.0", 4: "1.3.0"}[formato],
+        **({"self_tests": {"motor": "autoprueba"}} if formato == 5 else {}),
+        "format": formato, "id": "motor_nativo", "version": {1: "1.0.0", 2: "1.1.0", 3: "1.2.0", 4: "1.3.0", 5: "1.4.0"}[formato],
         "platform": "linux-x64" if linux else "win-amd64",
         "compat": {"omnicad": ">=0.4", "sdk": "2"},
         "permissions": permisos,
@@ -106,7 +114,7 @@ def manifiesto(datos, linux=LINUX, *, formato=4):
     }
 
 
-def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin", *, formato=4):
+def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin", *, formato=5):
     origenes = archivos()
     faltan = [str(r) for r in origenes.values() if not r.is_file()]
     if faltan:

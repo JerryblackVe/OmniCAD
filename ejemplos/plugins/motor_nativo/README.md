@@ -29,7 +29,7 @@ A mano, sin OmniCAD: `target/release/motor entrada.stl salida.stl 2` (`motor.exe
 instalado).
 
 
-El empaquetador genera formato 4. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
+El empaquetador genera formato 5. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
 triángulos, no unión booleana) y solo_a (copia). Desde la CLI, con el plugin autorizado:
 
 ```
@@ -66,6 +66,13 @@ omnicad plugin-task motor_nativo campo_altura --doc pieza.omnicad --input pieza=
 ```
 
 Para conservar solo las tareas anteriores, empaquetar(formato=3).
+
+
+El formato 5 declara una autoprueba: carga la biblioteca local, comprueba la
+versión y escala [1,2,3] por 2. El resultado esperado es [2,4,6].
+Después de autorizar el plugin se comprueba desde Archivo › Plugins o
+`omnicad plugin-diagnose motor_nativo --engine motor`.
+Para generar sin autoprueba, empaquetar(formato=4).
 
 ## Archivos
 

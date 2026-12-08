@@ -52,7 +52,7 @@ PISTAS = {
     "TASK_NOT_READY": ["get_plugin_task dice el estado; el resultado se toma cuando está «listo»."],
     "OUTPUT_TOO_LARGE": ["Un JSON de más de 1 MiB no se lee entero: exportalo con get_plugin_task_result y export_path.",
                          "Un CSV se lee por páginas con offset y limit."],
-    "NATIVE_UNAVAILABLE": ["Los motores nativos corren en Windows x64; acá el plugin se instala y se revisa igual."],
+    "NATIVE_UNAVAILABLE": ["Podés instalar y revisar el plugin aunque falte el aislamiento para ejecutarlo."],
     "TOOL_NOT_AVAILABLE": ["Usá buscar_herramientas o elegí una herramienta habilitada para el asistente."],
     "CANCELLED": ["El usuario canceló el pedido; no se ejecutó."],
     "FEATURE_NOT_FOUND": ["Usá el id (p. ej. 'op3') o el nombre exacto del paso.", _VER_TIMELINE],

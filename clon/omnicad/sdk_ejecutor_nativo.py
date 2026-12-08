@@ -27,10 +27,12 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from . import carpeta_datos
 from . import sdk_aislamiento_nativo as aislamiento
+from . import sdk_almacen_nativo as almacen
 from . import sdk_gestor_nativo as gestor
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import preparar_archivos, puertos
@@ -135,6 +137,7 @@ class _Ejecucion:
         self._salida_motor = bytearray()
         self._cancelar = threading.Event()
         self._motivo = None
+        self._tope_disco = int(self.limites["disk_mb"]) * 2**20 + tamano_carpeta(self.carpeta)
         self._lanzar(argv, entorno)              # si falta un control, lanza OSError sin dejar nada corriendo
         self._inicio = time.monotonic()
         self._lector = threading.Thread(target=self._leer, daemon=True, name="motor-salida")
@@ -178,7 +181,6 @@ class _Ejecucion:
         self._matar()
 
     def _vigilar(self):
-        disco = int(self.limites["disk_mb"]) * 2**20 + tamano_carpeta(self.carpeta)   # la entrada no cuenta
         proximo_disco = 0.0
         try:
             while True:
@@ -190,9 +192,9 @@ class _Ejecucion:
                     self._cortar("cancelado")
                 if ahora - self._inicio > self.limites["seconds"]:
                     self._cortar("tiempo")
-                if ahora >= proximo_disco:
+                if termino or ahora >= proximo_disco:
                     proximo_disco = ahora + 0.25
-                    if tamano_carpeta(self.carpeta) > disco:
+                    if tamano_carpeta(self.carpeta) > self._tope_disco:
                         self._cortar("disco")
                 if termino:
                     self._matar()                              # el motor terminó: no quedan nietos sueltos
@@ -340,6 +342,13 @@ def _campo(texto, clave):
     return 0
 
 
+class ControlesNoDisponibles(OSError):
+    """No se pudo preparar el aislamiento obligatorio del motor."""
+
+    def __init__(self, detalle):
+        super().__init__(f"{detalle}: el motor no se lanza sin sus controles")
+
+
 class _EjecucionLinux(_Ejecucion):
     """Dentro de un grupo de control (cgroup v2) propio, creado por `systemd-run --user --scope`: memoria total sin
     intercambio, cantidad de procesos y la orden de matar el grupo entero los pone el núcleo; el tiempo de CPU se lee
@@ -352,7 +361,7 @@ class _EjecucionLinux(_Ejecucion):
         self._cgroup = None
         systemd_run, nice = shutil.which("systemd-run"), shutil.which("nice")
         if not systemd_run or not nice:
-            raise OSError("No se encontró systemd-run: el motor no se lanza sin sus controles")
+            raise ControlesNoDisponibles("No se encontró systemd-run o nice")
         memoria = int(self.limites["memory_mb"]) * 2**20
         sesion = {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
         self._proceso = subprocess.Popen(
@@ -370,15 +379,14 @@ class _EjecucionLinux(_Ejecucion):
                 listo = self._proceso.stdout.readline(4096)
             if listo.strip() != b"listo":
                 detalle = listo.decode("utf-8", "replace").strip() or "systemd no respondió"
-                raise OSError(f"No se pudo crear el grupo de control ({detalle}): el motor no se lanza sin sus "
-                              "controles")
+                raise ControlesNoDisponibles(f"No se pudo crear el grupo de control ({detalle})")
             ruta = next((linea[3:] for linea in Path(f"/proc/{self._proceso.pid}/cgroup").read_text().splitlines()
                          if linea.startswith("0::")), None)
             if ruta is None:
-                raise OSError("El sistema no usa cgroups v2: el motor no se lanza sin sus controles")
+                raise ControlesNoDisponibles("El sistema no usa cgroups v2")
             self._cgroup = Path("/sys/fs/cgroup" + ruta)
             if faltan := controles_cgroup(self._cgroup, memoria):
-                raise OSError(f"No se pudo poner {', '.join(faltan)}: el motor no se lanza sin sus controles")
+                raise ControlesNoDisponibles(f"No se pudo poner {', '.join(faltan)}")
             self._proceso.stdin.write(ruta.encode() + b"\n")     # recién ahora el centinela pasa a ser el motor
             self._proceso.stdin.flush()
         except BaseException:
@@ -474,7 +482,7 @@ def valor_argumento(nombre, declarado, valor):
     return repr(float(valor)) if tipo == "float" else str(valor)
 
 
-def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None):
+def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -485,6 +493,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
     if not gestor.concedido(nombre):
         raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
+    if sha_esperado is not None and registro["sha256"] != sha_esperado:
+        raise ValueError("Cambió la versión instalada")
     manifiesto = registro["manifest"]
     tarea = manifiesto.get("tasks", {}).get(tarea_id)
     if tarea is None:
@@ -517,22 +527,30 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         # estado vivo está en `sdk_tareas_nativas` (el motor muere con el proceso que lo lanzó: ningún otro lo sigue).
         (trabajo / "estado.json").write_text(json.dumps({"plugin": nombre, "task": tarea_id, "state": "corriendo"}),
                                              encoding="utf-8")
-        if cancelacion is not None and cancelacion.is_set():
-            raise InterruptedError("Tarea cancelada")
-        aislamiento.verificar_version(paquete, manifiesto["files"], cancelacion)
-        if not gestor.concedido(nombre):
-            raise PermissionError("Autorización quitada")
-        if cancelacion is not None and cancelacion.is_set():
-            raise InterruptedError("Tarea cancelada")
         # No ejecutar nunca argv original, aunque el usuario haya autorizado el paquete.
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
         entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
-        try:
-            argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos)
-            ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
-        except OSError as exc:
-            aislamiento._estado.cache_clear()
-            raise ValueError(aislamiento.SIN_LINUX) from exc
+        cerrojo = almacen._exclusion(gestor.carpeta()) if sha_esperado is not None else nullcontext()
+        with cerrojo:
+            if cancelacion is not None and cancelacion.is_set():
+                raise InterruptedError("Tarea cancelada")
+            aislamiento.verificar_version(paquete, manifiesto["files"], cancelacion)
+            if sha_esperado is not None and ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_esperado
+                                              or not gestor.concedido(nombre)):
+                raise PermissionError("Cambió la versión o autorización")
+            if sha_esperado is None and not gestor.concedido(nombre):
+                raise PermissionError("Autorización quitada")
+            if cancelacion is not None and cancelacion.is_set():
+                raise InterruptedError("Tarea cancelada")
+            try:
+                argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos)
+                ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+            except ControlesNoDisponibles:
+                aislamiento._estado.cache_clear()
+                raise
+            except OSError as exc:
+                aislamiento._estado.cache_clear()
+                raise ValueError(aislamiento.SIN_LINUX) from exc
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
         return ejecucion

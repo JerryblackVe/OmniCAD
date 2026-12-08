@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_datos_nativos as datos_nativos
+from .. import sdk_diagnostico_nativo as diagnostico
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
@@ -115,7 +116,8 @@ def check_plugin_package(sesion, path: str):
     if ruta.suffix.lower() == ".omplugin":
         datos = _nativo(sdk_paquetes_nativos.inspeccionar, ruta, sdk._id_valido)
         return {"id": datos["id"], "version": datos["version"], "kind": "native",
-                "tasks": sorted(datos.get("tasks", {})), "permissions": sorted(datos["permissions"]), "valid": True}
+                "tasks": sorted(datos.get("tasks", {})), "permissions": sorted(datos["permissions"]), "valid": True,
+                **({"self_tests": datos["self_tests"]} if "self_tests" in datos else {})}
     try:
         punto = sdk_paquetes.inspeccionar(ruta, sdk.GRUPO_ENTRADA, sdk._id_valido,
                                           avisar=lambda aviso: sesion.avisar(" — ".join(aviso)))
@@ -375,3 +377,12 @@ def read_plugin_task_output(sesion, job: str, output: str, offset: int = 0, limi
              "No ejecuta código de plugins ni modifica el documento.")
 def get_native_isolation_status(sesion):
     return sdk_aislamiento_nativo.estado_aislamiento()
+
+
+@herramienta("diagnose_native_plugin", "avanzado", "Comprueba los archivos de un plugin nativo instalado y, si está "
+             "autorizado, ejecuta sus autopruebas declaradas. No cambia el documento ni autoriza plugins.")
+def diagnose_native_plugin(sesion, plugin: str, engine: str | None = None, run: bool = True):
+    """plugin: ID de un plugin nativo instalado.
+    engine: motor a comprobar; si falta, todos.
+    run: false revisa solo los archivos; true también ejecuta las pruebas autorizadas."""
+    return _tarea(diagnostico.diagnosticar, plugin, engine, ejecutar=run)

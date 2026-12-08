@@ -311,7 +311,7 @@ OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `
 
 | Clave del manifiesto | Qué lleva |
 |---|---|
-| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos) o `4` (formatos científicos), ID y `x.y.z` |
+| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos), `4` (formatos científicos) o `5` (autopruebas), ID y `x.y.z` |
 | `platform` | `win-amd64` (EXE de Windows de 64 bits) o `linux-x64` (ELF x86-64). Un paquete de otra plataforma se rechaza con un aviso; en macOS no corre ninguno |
 | `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
 | `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
@@ -560,6 +560,59 @@ omnicad plugin-task motor_nativo campo_altura --doc pieza.omnicad --input pieza=
 El motor de ejemplo genera 72 segmentos por capa y 0,05 mm de extrusión por mm
 de cuerda; campo_altura lee STL binario y conserva tres puntos por triángulo,
 con altura por punto y área por celda. Estos ejemplos requieren compilar Rust.
+
+
+### Diagnóstico y autopruebas (formato 5)
+
+El manifiesto 5 permite declarar `"self_tests": {"motor": "autoprueba"}` sin
+cambiar el contrato estricto de los formatos 1–4.
+Es opcional: un motor sin prueba propia sigue siendo válido. Hasta ocho
+motores pueden declarar una prueba, usando una tarea del mismo motor sin entradas
+ni argumentos y una salida JSON obligatoria report (sin apply). No hay permisos
+nuevos; pide motores y datos. Los límites explícitos son hasta 10 s, 256 MiB de
+memoria y 16 MiB de disco por prueba.
+
+```json
+{
+  "engine": "motor", "title": "Autoprueba", "inputs": {},
+  "outputs": {"report": {"format": "json", "label": "Informe"}},
+  "command": ["autoprueba", "{report}"],
+  "limits": {"seconds": 10, "memory_mb": 256, "disk_mb": 16}
+}
+```
+
+La salida es UTF-8, hasta 64 KiB, con objeto exacto (1 a 32 comprobaciones,
+nombres únicos, mensajes de un renglón, booleanos reales):
+
+```json
+{"ok":true,"checks":[{"name":"calculo","ok":true,"message":"Punto [2,4,6]"}]}
+```
+
+Instalar o actualizar verifica inventario y hashes, pero nunca ejecuta código.
+Al autorizar el plugin en Archivo › Plugins, se ejecutan las autopruebas
+declaradas. Diagnosticar permite repetirlas o revisar solo los archivos
+si no se autorizó. Una prueba fallida no revoca ni concede permisos, no
+modifica el documento y no demuestra que el motor sea seguro o correcto en
+todos los casos. Las pruebas no se guardan entre sesiones. La revisión manual
+comprueba los SHA-256 actuales, incluso si se conservaron tamaños y fechas,
+y rechaza archivos ajenos al inventario. Es una comprobación puntual:
+no impide que otro proceso del mismo usuario altere los archivos después.
+
+MCP: `diagnose_native_plugin(plugin, engine=None, run=True)`, con
+`run=false` solo inventario. Devuelve integrity, granted, available,
+sha256 y motors (estado, mensaje, checks y último texto del motor).
+El ejemplo Rust carga su biblioteca, comprueba la versión y escala un punto.
+
+```
+omnicad plugin-diagnose motor_nativo --static
+omnicad plugin-diagnose motor_nativo --engine motor --json
+```
+
+El comando espera y Ctrl+C cancela. Sale 0 si la revisión de archivos pasó
+y las pruebas elegidas aprobadas, no declaradas o solo estáticas; 1 si falla
+o no se puede ejecutar una prueba solicitada, 130 si se cancela. La misma
+protección de tiempo, memoria y disco de las tareas controla las pruebas;
+no es aislamiento de red o archivos ajenos.
 
 ## Errores frecuentes
 

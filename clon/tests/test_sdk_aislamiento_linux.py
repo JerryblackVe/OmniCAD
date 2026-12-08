@@ -117,7 +117,7 @@ static int bloqueado(const char *ruta) {
     close(fd); return 0;
 }
 int main(int argc, char **argv) {
-    if (argc != 3 || !bloqueado(argv[1]) || !bloqueado("../ajeno")) return 1;
+    if (argc != 5 || !bloqueado(argv[1]) || !bloqueado("../ajeno")) return 1;
     if (symlink(argv[1], "/trabajo/enlace") || !bloqueado("/trabajo/enlace")) return 2;
     if (bloqueado("/paquete/prueba") || bloqueado("/trabajo/entrada.txt")) return 3;
     if (open("/paquete/prueba", O_WRONLY) >= 0 || open("/fuera", O_CREAT|O_WRONLY, 0600) >= 0) return 4;
@@ -125,6 +125,7 @@ int main(int argc, char **argv) {
             || socket(AF_UNIX, SOCK_STREAM, 0) >= 0) return 5;
     if (unshare(CLONE_NEWUSER) == 0 || mount("tmpfs", "/trabajo", "tmpfs", 0, NULL) == 0) return 6;
     if (prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != 1 || getenv("OMNICAD_SECRETO_PRUEBA")) return 7;
+    if (!bloqueado("/home/prueba") || !bloqueado(argv[3]) || !bloqueado(argv[4])) return 11;
     pid_t pid = fork();
     if (pid < 0) return 8;
     if (pid == 0) _exit(!bloqueado(argv[1]) || socket(AF_INET, SOCK_STREAM, 0) >= 0);
@@ -150,7 +151,10 @@ def test_kernel_motor_e_hijo(version, monkeypatch):
     subprocess.run([cc, "-x", "c", "-o", str(motor), "-"], input=_C.encode(), check=True, timeout=20)
     (trabajo / "entrada.txt").write_bytes(b"entrada")
     monkeypatch.setenv("OMNICAD_SECRETO_PRUEBA", "sintetico")
-    r = _kernel(version, [str(motor), str(paquete.parent / "ajeno"), str(trabajo / "salida.txt")])
+    casa, proc = os.path.expanduser("~"), f"/proc/{os.getpid()}/status"
+    for ruta in (casa, proc):
+        os.close(os.open(ruta, os.O_RDONLY))
+    r = _kernel(version, [str(motor), str(paquete.parent / "ajeno"), str(trabajo / "salida.txt"), casa, proc])
     assert r.returncode == 0, (r.returncode, r.stderr.decode(errors="replace"))
     assert (trabajo / "salida.txt").read_text() == "aislado"
     assert (paquete / "prueba").read_bytes() == b"paquete"
@@ -165,9 +169,10 @@ def test_inventario_cancelado(version):
         aislamiento.verificar_version(paquete, {"prueba": hashlib.sha256(b"paquete").hexdigest()}, cancelar)
 
 
-def test_rutas_no_ascii_y_enlace_del_anfitrion(tmp_path):
+def test_rutas_no_ascii_y_enlace_del_anfitrion(tmp_path, monkeypatch):
     if not sys.platform.startswith("linux") or os.getuid() == 0:
         pytest.skip("Requiere Linux con usuario común")
+    monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "linux-x64")
     real = tmp_path / "carpeta ñ"
     real.mkdir()
     enlace = tmp_path / "enlace"

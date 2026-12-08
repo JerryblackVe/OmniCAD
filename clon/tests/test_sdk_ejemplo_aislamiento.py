@@ -30,6 +30,7 @@ def test_ejemplo_rust_aislamiento(tmp_path, monkeypatch):
     carpeta = tmp_path / "datos"
     for modulo in (sdk, gestor, ejecutor):
         monkeypatch.setattr(modulo, "carpeta_datos", lambda: carpeta)
+    monkeypatch.setattr(gestor.paquetes, "plataforma_actual", lambda: "linux-x64")
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
     spec = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
     modulo = importlib.util.module_from_spec(spec)

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-08 · P-276 verificado.** Diagnóstico: permiso ligado al SHA mostrado, inventario y topes corregidos. Ruff limpio; SDK 583 Windows/585 WSL, Cargo 5 por plataforma. Devolver a E7/E11 para la prueba con novato.
 - **2026-12-08 · P-275 reparado.** VTK legacy deduce `long` binario de 4/8 bytes; prueba con VTK real y Ctrl+Z de 3MF con Qt. Ruff limpio, SDK 526 Windows/527 WSL, Cargo 5 por plataforma. Integrar. Fuera de criterio: P-286 a P-289.
 - **2026-12-08 · P-275 verificado.** Ruff limpio; SDK Windows y WSL con motor Rust. Se ajustó la prueba de la caja 3MF, se rechazaron objetos vacíos y se regeneró el catálogo. DEVOLVER: VTK legacy rechaza `long` binario de 32 bits. Evidencia en `docs/plugins/P-275_verificacion.md`.
 - **2026-12-08 · P-274 verificado.** SDK 2.1 datos JSON/CSV (de ChatGPT): 7 criterios OK, manifiesto 3 se queda; ruff limpio; tests SDK Windows y 1074 en WSL con cargo. Arreglos: pista OUTPUT_TOO_LARGE, tarjeta crece con las previas (test_p274_previas_a_la_vista), fixture Linux. Integrar.
@@ -725,6 +726,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-08] Usá IDs cortos en parámetros pytest con contenidos grandes: Windows limita `PYTEST_CURRENT_TEST` a 32767 caracteres. · Evidencia: `test_sdk_diagnostico_nativo.py::test_fallo_y_limpieza`.
 - [2026-12-08] En VTK legacy binario deducí el ancho de `long` desde el bloque, no desde el equipo lector: Windows y Linux escriben la misma etiqueta. · Evidencia: `test_sdk_vtk_legacy.py`.
 - [2026-12-08] Al verificar la caja de una primitiva por API, indicá `anchor="corner"` si la esquina mínima debe coincidir con el origen. · Evidencia: `test_3mf_copiar_aplicar_exportar` falló con el anclaje por defecto.
 - [2026-12-07] En Windows, escribir con Python en modo texto cambia LF↔CRLF y deja el archivo entero en el diff: usar read_bytes/write_bytes y mirar `git diff --stat`. · Evidencia: P-268 3b, CHANGELOG y errores.py con diff completo.

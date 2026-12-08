@@ -182,6 +182,29 @@ fn prueba_aislamiento(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn autoprueba(args: &[String]) -> Result<(), String> {
+    if args.len() != 3 {
+        return Err("uso: motor autoprueba report.json".into());
+    }
+    let informe = match carpeta_exe().and_then(|carpeta| cargar_calculo(&carpeta)) {
+        Ok(escalar) => {
+            let mut punto = [1.0f32, 2.0, 3.0];
+            unsafe { escalar(punto.as_mut_ptr(), 3, 2.0, 0.0, 0.0, 0.0) };
+            if punto == [2.0, 4.0, 6.0] {
+                r#"{"ok":true,"checks":[{"name":"biblioteca","ok":true,"message":"Versión 1"},{"name":"calculo","ok":true,"message":"Punto [2,4,6]"}]}"#
+            } else {
+                r#"{"ok":false,"checks":[{"name":"biblioteca","ok":true,"message":"Versión 1"},{"name":"calculo","ok":false,"message":"Escalado incorrecto"}]}"#
+            }
+        }
+        Err(error) => {
+            println!("ERROR {error}");
+            r#"{"ok":false,"checks":[{"name":"biblioteca","ok":false,"message":"Biblioteca no disponible"}]}"#
+        }
+    };
+    std::fs::write(&args[2], informe).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[cfg(not(unix))]
 fn prueba_aislamiento(_args: &[String]) -> Result<(), String> {
     Err("No disponible: AppContainer sin verificar".into())
@@ -191,6 +214,7 @@ fn correr() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("aislamiento") => return prueba_aislamiento(&args),
+        Some("autoprueba") => return autoprueba(&args),
         Some("campo_altura") => return ciencia::campo_altura(&args),
         Some("espiral") => return ciencia::espiral(&args),
         Some("estadisticas") => return datos::estadisticas(&args),

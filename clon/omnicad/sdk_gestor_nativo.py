@@ -121,10 +121,12 @@ def _quitar_concesion(nombre):
         sdk._escribir_json(carpeta() / _CONCESIONES, concesiones)
 
 
-def conceder(nombre):
+def conceder(nombre, *, sha_esperado=None):
     """Autoriza la versión instalada. Solo la llama la ventana tras mostrar permisos, licencias y límites."""
     with almacen._exclusion(carpeta()):
         registro = _exigir_registro(nombre)
+        if sha_esperado is not None and registro["sha256"] != sha_esperado:
+            raise ValueError("Cambió la versión: volvé a autorizar")
         concesiones = _concesiones()
         concesiones[nombre] = identidad(registro)
         sdk._escribir_json(carpeta() / _CONCESIONES, concesiones)
@@ -281,6 +283,7 @@ def resumen(registro):
             "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
             "available": disponible(), "unavailable_reason": None if disponible() else motivo_no_disponible(),
             "tasks": tareas,
+            **({"self_tests": manifiesto["self_tests"]} if "self_tests" in manifiesto else {}),
             "licenses": [{"component": li["component"], "spdx": li["spdx"]} for li in manifiesto.get("licenses", [])]}
 
 
