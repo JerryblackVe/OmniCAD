@@ -4,7 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+import threading
 
 import pytest
 
@@ -40,7 +40,10 @@ def test_inventario_no_expone_extra(version, caso):
     elif caso == "directorio":
         (paquete / "extra").mkdir()
     elif caso == "enlace":
-        (paquete / "extra").symlink_to(paquete.parent / "ajeno")
+        try:
+            (paquete / "extra").symlink_to(paquete.parent / "ajeno")
+        except OSError:
+            pytest.skip("Sistema sin enlaces simbólicos")
     elif caso == "duro":
         os.link(paquete / "prueba", paquete / "extra")
     else:
@@ -152,3 +155,25 @@ def test_kernel_motor_e_hijo(version, monkeypatch):
     assert (trabajo / "salida.txt").read_text() == "aislado"
     assert (paquete / "prueba").read_bytes() == b"paquete"
     assert (paquete.parent / "ajeno").read_bytes() == b"secreto sintetico"
+
+
+def test_inventario_cancelado(version):
+    paquete, _ = version
+    cancelar = threading.Event()
+    cancelar.set()
+    with pytest.raises(InterruptedError, match="cancelada"):
+        aislamiento.verificar_version(paquete, {"prueba": hashlib.sha256(b"paquete").hexdigest()}, cancelar)
+
+
+def test_rutas_no_ascii_y_enlace_del_anfitrion(tmp_path):
+    if not sys.platform.startswith("linux") or os.getuid() == 0:
+        pytest.skip("Requiere Linux con usuario común")
+    real = tmp_path / "carpeta ñ"
+    real.mkdir()
+    enlace = tmp_path / "enlace"
+    enlace.symlink_to(real, target_is_directory=True)
+    paquete, trabajo = enlace / "paquete", enlace / "trabajo"
+    paquete.mkdir()
+    trabajo.mkdir()
+    comando = aislamiento.envolver(paquete, trabajo, [str(paquete / "motor"), str(trabajo / "salida ñ.txt")])
+    assert comando[-4:] == [str(paquete.resolve()), str(trabajo.resolve()), "/paquete/motor", "/trabajo/salida ñ.txt"]

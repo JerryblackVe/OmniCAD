@@ -201,8 +201,8 @@ class DialogoPlugins(QDialog):
         self.autorizar.setToolTip("Que deje de correr hasta que lo autorices otra vez" if concedido
                                   else "Ver qué puede hacer y autorizarlo" if nativo
                                   else "No disponible: elegí un plugin nativo (.omplugin)")
-        motivo = (sdk_gestor_nativo.NO_DISPONIBLE if not sdk_gestor_nativo.disponible()
-                  else "No disponible: elegí un plugin nativo" if not nativo
+        motivo = ("No disponible: elegí un plugin nativo" if not nativo
+                  else sdk_gestor_nativo.motivo_no_disponible() if not sdk_gestor_nativo.disponible()
                   else "No disponible: primero autorizalo" if not concedido
                   else "No disponible: no hay un diseño abierto" if getattr(self.parent(), "doc", None) is None
                   else "No disponible: el plugin no trae tareas"
@@ -457,6 +457,8 @@ class DialogoAutorizarNativo(QDialog):
         datos = sdk_gestor_nativo.resumen(sdk_gestor_nativo.instalados()[nombre])
         layout.addWidget(QLabel(f"{nombre} {datos['version']} va a poder:", wordWrap=True))
         self.permisos = QLabel("\n".join(f"• {_PERMISOS.get(p, p)}" for p in datos["permissions"]), wordWrap=True)
+        self.permisos.setText(self.permisos.text() + ("\nSolo versión, trabajo y bibliotecas del sistema; sin red."
+                              if datos["available"] else f"\n{datos['unavailable_reason']}"))
         layout.addWidget(self.permisos)
         self.tareas = QLabel("\n".join(_detalle_tarea(t) for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
         self.tareas.setTextFormat(Qt.PlainText)

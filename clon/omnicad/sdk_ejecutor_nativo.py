@@ -11,9 +11,9 @@ Dónde se aplica cada control:
   muera si OmniCAD se cierra o se cae. Windows: el Job (KILL_ON_JOB_CLOSE, sin «breakaway»), también el tiempo de
   CPU. Linux: el cgroup (`memory.max` sin intercambio, `pids.max`, `cgroup.kill`); el CPU se lee de `cpu.stat`.
 - Este módulo impone: tiempo real y disco (vigila la carpeta del trabajo), salida acotada y cancelación.
-- No corta la red ni impide leer archivos del usuario: el motor corre con los permisos de la persona.
-Si falta un control exigido, el motor no arranca: en Windows el proceso se crea suspendido y se mata sin haber
-corrido; en Linux un centinela espera adentro del cgroup a que OmniCAD compruebe los topes.
+- P-271: la entrada de producción exige aislamiento de archivos/red además de los límites. Sin reserva.
+Si falta un control exigido, el motor no arranca. Windows queda deshabilitado hasta verificar AppContainer;
+en Linux el centinela espera a que OmniCAD compruebe los topes y luego arranca el lanzador aislado.
 """
 import functools
 import json
@@ -22,6 +22,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import threading
@@ -29,6 +30,7 @@ import time
 from pathlib import Path
 
 from . import carpeta_datos
+from . import sdk_aislamiento_nativo as aislamiento
 from . import sdk_gestor_nativo as gestor
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import preparar_archivos, puertos
@@ -103,7 +105,7 @@ def tamano_carpeta(carpeta):
     for raiz, _, archivos in os.walk(carpeta):
         for nombre in archivos:
             try:
-                total += os.stat(os.path.join(raiz, nombre)).st_size
+                total += os.stat(os.path.join(raiz, nombre), follow_symlinks=False).st_size
             except OSError:
                 pass
     return total
@@ -190,8 +192,14 @@ class _Ejecucion:
             self._lector.join(5)
             self.codigo = self._proceso.returncode
             estado = self._motivo or ("terminado" if self.codigo == 0 else "fallido")
-            if estado == "terminado" and self.salida is not None and not self.salida.is_file():
-                estado, self.mensaje = "fallido", "El motor terminó sin dejar el resultado"
+            if estado == "terminado" and self.salida is not None:
+                try:
+                    info = self.salida.lstat()
+                    segura = stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                except OSError:
+                    segura = False
+                if not segura:
+                    estado, self.mensaje = "fallido", "El motor no dejó un resultado seguro"
             self.mensaje = self.mensaje or _MENSAJES.get(estado, "")
         except BaseException as error:                        # nunca dejar el trabajo «corriendo» para siempre
             self._matar()
@@ -325,8 +333,7 @@ class _EjecucionLinux(_Ejecucion):
     intercambio, cantidad de procesos y la orden de matar el grupo entero los pone el núcleo; el tiempo de CPU se lee
     de `cpu.stat`. Si systemd no puede crear el grupo o no aplica un tope, el motor no arranca.
 
-    shortcut: un motor que se mude a propósito a otro cgroup del usuario se escapa (como uno que use WMI en Windows);
-    se cubre la vía común (doble fork + setsid). Para frenar eso haría falta otro usuario o un contenedor (P-271).
+    Este mecanismo solo aporta límites. iniciar_tarea exige también el aislamiento de P-271.
     """
 
     def _lanzar(self, argv, entorno):
@@ -460,7 +467,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
     if not gestor.disponible():
-        raise ValueError(gestor.NO_DISPONIBLE)
+        raise ValueError(gestor.motivo_no_disponible())
     registro = gestor.instalados().get(nombre)
     if registro is None:
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
@@ -498,16 +505,20 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         # estado vivo está en `sdk_tareas_nativas` (el motor muere con el proceso que lo lanzó: ningún otro lo sigue).
         (trabajo / "estado.json").write_text(json.dumps({"plugin": nombre, "task": tarea_id, "state": "corriendo"}),
                                              encoding="utf-8")
-        argv = [_corta(motor)] + argumentos
-        if os.name == "nt":
-            entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),
-                       "TEMP": str(trabajo), "TMP": str(trabajo)}
-        else:
-            entorno = {"PATH": str(motor.parent), "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
-        limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
         if cancelacion is not None and cancelacion.is_set():
             raise InterruptedError("Tarea cancelada")
-        ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+        aislamiento.verificar_version(paquete, manifiesto["files"], cancelacion)
+        if not gestor.concedido(nombre):
+            raise PermissionError("Autorización quitada")
+        # No ejecutar nunca argv original, aunque el usuario haya autorizado el paquete.
+        limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
+        entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
+        try:
+            argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos)
+            ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+        except OSError as exc:
+            aislamiento._estado.cache_clear()
+            raise ValueError(gestor.motivo_no_disponible()) from exc
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
         return ejecucion

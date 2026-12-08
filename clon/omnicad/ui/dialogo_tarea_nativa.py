@@ -181,7 +181,7 @@ class DialogoTareaNativa(QDialog):
         self._armar()
         if not gestor.disponible():
             self.boton_ok.setEnabled(False)
-            _decir(self.estado, gestor.NO_DISPONIBLE, True)
+            _decir(self.estado, gestor.motivo_no_disponible(), True)
         else:     # UX-8: el resultado se ve recién al aplicar (un paso que se deshace)
             _decir(self.estado, SIN_PREVIA)
             self._validar_campos()
@@ -258,8 +258,8 @@ class DialogoTareaNativa(QDialog):
         if antigua:
             disponible = gestor.disponible()
             self.boton_ok.setEnabled(disponible)
-            self.boton_ok.setToolTip("Correr la tarea (Enter)" if disponible else gestor.NO_DISPONIBLE)
-            _decir(self.estado, SIN_PREVIA if disponible else gestor.NO_DISPONIBLE, not disponible)
+            self.boton_ok.setToolTip("Correr la tarea (Enter)" if disponible else gestor.motivo_no_disponible())
+            _decir(self.estado, SIN_PREVIA if disponible else gestor.motivo_no_disponible(), not disponible)
         else:
             self._validar_campos()
 
@@ -289,12 +289,14 @@ class DialogoTareaNativa(QDialog):
 
     def _validar_campos(self, *_):
         tarea = self.tareas[self.tarea.currentData()]
-        if "inputs" not in tarea or self.trabajo is not None:
+        if self.trabajo is not None:
             return
         if not gestor.disponible():
             self.boton_ok.setEnabled(False)
-            self.boton_ok.setToolTip(gestor.NO_DISPONIBLE)
-            _decir(self.estado, gestor.NO_DISPONIBLE, True)
+            self.boton_ok.setToolTip(gestor.motivo_no_disponible())
+            _decir(self.estado, gestor.motivo_no_disponible(), True)
+            return
+        if "inputs" not in tarea:
             return
         try:
             puertos.validar_seleccion(puertos.puertos(tarea)[0], seleccion=self._seleccion())
@@ -311,6 +313,11 @@ class DialogoTareaNativa(QDialog):
     def _aceptar(self):
         if self.trabajo is not None and self.trabajo.estado == "listo":
             return self._aplicar()
+        if not gestor.disponible():
+            self.boton_ok.setEnabled(False)
+            self.boton_ok.setToolTip(gestor.motivo_no_disponible())
+            _decir(self.estado, gestor.motivo_no_disponible(), True)
+            return
         tarea_id = self.tarea.currentData()
         antigua = "inputs" not in self.tareas[tarea_id]
         cuerpos = self._elegidos() if antigua and self.tareas[tarea_id]["input"] else None

@@ -34,16 +34,17 @@ def envolver(paquete, trabajo, argv):
     for ruta in _BIBLIOTECAS:
         if not _ruta_sistema(ruta).is_dir():
             raise OSError(SIN_LINUX)
-    paquete, trabajo = Path(paquete).resolve(strict=True), Path(trabajo).resolve(strict=True)
+    paquete_original, trabajo_original = Path(paquete).absolute(), Path(trabajo).absolute()
+    paquete, trabajo = paquete_original.resolve(strict=True), trabajo_original.resolve(strict=True)
     if paquete == trabajo or paquete in trabajo.parents or trabajo in paquete.parents:
         raise OSError(SIN_LINUX)
     if argv is None:
         comando = ["--probe", str(trabajo.parent / "ajeno")]
     else:
-        motor = Path(argv[0]).relative_to(paquete)
+        motor = Path(argv[0]).absolute().relative_to(paquete_original)
         if ".." in motor.parts:
             raise OSError(SIN_LINUX)
-        prefijo = str(trabajo) + os.sep
+        prefijo = str(trabajo_original) + os.sep
         comando = ["/paquete/" + motor.as_posix(), *(
             "/trabajo/" + arg[len(prefijo):] if arg.startswith(prefijo) else arg for arg in argv[1:])]
     return [str(util), "--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",
@@ -51,13 +52,13 @@ def envolver(paquete, trabajo, argv):
             str(paquete), str(trabajo), *comando]
 
 
-def verificar_version(raiz, inventario):
+def verificar_version(raiz, inventario, cancelacion=None):
     """No montar archivos extra, enlaces ni bytes distintos del inventario instalado."""
     raiz = Path(raiz)
     if raiz.is_symlink() or not raiz.is_dir():
         raise ValueError("Versión del motor insegura")
     vistos = set()
-    directorios = {str(p) for r in inventario for p in Path(r).parents}
+    directorios = {p.as_posix() for r in inventario for p in Path(r).parents}
 
     def error_recorrido(exc):
         raise exc
@@ -77,6 +78,8 @@ def verificar_version(raiz, inventario):
             leidos = 0
             with archivo.open("rb") as origen:
                 while bloque := origen.read(paquetes.BLOQUE):
+                    if cancelacion is not None and cancelacion.is_set():
+                        raise InterruptedError("Tarea cancelada")
                     leidos += len(bloque)
                     if leidos > info.st_size:
                         raise ValueError("Archivos modificados: reinstalá")

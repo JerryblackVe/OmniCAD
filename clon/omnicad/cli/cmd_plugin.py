@@ -114,7 +114,21 @@ def correr_tarea(ns):
     return util.codigo(r)
 
 
+def aislamiento(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_native_isolation_status", {})
+    if ns.json or not r["ok"]:
+        util.mostrar("get_native_isolation_status", r, ns.json, previos)
+    else:
+        informe = r["result"]
+        util.decir(f"Aislamiento: {informe['backend']}" if informe["available"] else informe["reason"],
+                   error=not informe["available"])
+    return 0 if r["ok"] and r["result"]["available"] else 1
+
+
 def registrar(sub, comun):
+    revision = sub.add_parser("plugin-isolation", parents=[comun], help="comprueba el aislamiento de motores nativos")
+    revision.set_defaults(func=aislamiento)
     p = sub.add_parser(
         "plugin-task", parents=[comun], help="corre una tarea de un plugin nativo y espera el resultado",
         description="Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos "

@@ -17,12 +17,14 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from . import carpeta_datos, sdk
+from . import sdk_aislamiento_nativo as aislamiento
 from . import sdk_almacen_nativo as almacen
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import puertos
 
 _LOG = logging.getLogger(__name__)
-NO_DISPONIBLE = "No disponible: motores nativos solo en Windows y Linux"     # un renglón en la tarjeta
+NO_DISPONIBLE = {"win-amd64": aislamiento.SIN_WINDOWS, "linux-x64": aislamiento.SIN_LINUX}.get(
+    paquetes.plataforma_actual(), aislamiento.SIN_PLATAFORMA)
 _REGISTRO = "registro.json"
 _CONFIG = "config.json"
 _CONCESIONES = "concesiones.json"
@@ -34,9 +36,12 @@ def carpeta():
 
 
 def disponible():
-    """Motores EXE en Windows x64 y ELF en Linux x64; en otro sistema se instalan, pero no corren."""
-    actual = paquetes.plataforma_actual()
-    return actual in ("win-amd64", "linux-x64")
+    """Solo si el aislamiento y los límites pasan una prueba real."""
+    return aislamiento.estado_aislamiento()["available"]
+
+
+def motivo_no_disponible():
+    return aislamiento.estado_aislamiento()["reason"] or NO_DISPONIBLE
 
 
 def _larga(ruta):
@@ -274,7 +279,7 @@ def resumen(registro):
                        "limits": paquetes.limites_efectivos(tarea)})
     return {"id": manifiesto["id"], "kind": "native", "version": manifiesto["version"], "sha256": registro["sha256"],
             "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
-            "available": disponible(), "unavailable_reason": None if disponible() else NO_DISPONIBLE,
+            "available": disponible(), "unavailable_reason": None if disponible() else motivo_no_disponible(),
             "tasks": tareas,
             "licenses": [{"component": li["component"], "spdx": li["spdx"]} for li in manifiesto.get("licenses", [])]}
 
