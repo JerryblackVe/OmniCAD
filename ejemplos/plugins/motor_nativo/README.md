@@ -29,7 +29,7 @@ A mano, sin OmniCAD: `target/release/motor entrada.stl salida.stl 2` (`motor.exe
 instalado).
 
 
-El empaquetador genera formato 5. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
+El empaquetador genera formato 5 sin firma por defecto y lo avisa. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
 triángulos, no unión booleana) y solo_a (copia). Desde la CLI, con el plugin autorizado:
 
 ```
@@ -73,6 +73,24 @@ versión y escala [1,2,3] por 2. El resultado esperado es [2,4,6].
 Después de autorizar el plugin se comprueba desde Archivo › Plugins o
 `omnicad plugin-diagnose motor_nativo --engine motor`.
 Para generar sin autoprueba, empaquetar(formato=4).
+
+
+## Firmar como publicador (P-269)
+
+Con el motor ya compilado, usá una clave privada P-256 PEM existente, local,
+sin cifrar para este ejemplo, en una carpeta protegida **fuera del repositorio**.
+No guardes ni compartas esa clave en el paquete, Git, el chat ni el proyecto.
+El script solo requiere cryptography si se pide firma; si no está instalado,
+falla explícitamente, sin crear un paquete firmado.
+
+```
+python empaquetar.py --clave /ruta/privada/clave.pem --publicador "Nombre declarado"
+```
+
+Genera formato 6. Compará la huella pública del publicador por un canal independiente
+antes de autorizar en OmniCAD. La firma válida no acredita el nombre declarado.
+El ejemplo no genera claves, no las almacena y no publica nada por red.
+El empaquetado anterior conserva su uso sin argumentos.
 
 ## Archivos
 

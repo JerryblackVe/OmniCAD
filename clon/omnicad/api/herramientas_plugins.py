@@ -10,6 +10,7 @@ from pathlib import Path
 from .. import sdk, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_diagnostico_nativo as diagnostico
+from .. import sdk_firmas_nativas as firmas
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
@@ -117,6 +118,7 @@ def check_plugin_package(sesion, path: str):
         datos = _nativo(sdk_paquetes_nativos.inspeccionar, ruta, sdk._id_valido)
         return {"id": datos["id"], "version": datos["version"], "kind": "native",
                 "tasks": sorted(datos.get("tasks", {})), "permissions": sorted(datos["permissions"]), "valid": True,
+                "publisher": firmas.estado_firma(datos),
                 **({"self_tests": datos["self_tests"]} if "self_tests" in datos else {})}
     try:
         punto = sdk_paquetes.inspeccionar(ruta, sdk.GRUPO_ENTRADA, sdk._id_valido,
@@ -380,3 +382,12 @@ def diagnose_native_plugin(sesion, plugin: str, engine: str | None = None, run: 
     engine: motor a comprobar; si falta, todos.
     run: false revisa solo los archivos; true también ejecuta las pruebas autorizadas."""
     return _tarea(diagnostico.diagnosticar, plugin, engine, ejecutar=run)
+
+
+@herramienta("get_native_publisher_status", "avanzado", "Muestra la firma y huella del publicador declarado de un "
+             "plugin instalado. Una firma válida no certifica la identidad ni autoriza el plugin.")
+def get_native_publisher_status(sesion, plugin: str):
+    """plugin: ID del plugin nativo instalado."""
+    if plugin not in sdk_gestor_nativo.instalados():
+        raise error("NOT_FOUND", "Plugin nativo no instalado")
+    return _nativo(sdk_gestor_nativo.estado_publicador, plugin)

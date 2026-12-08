@@ -311,7 +311,7 @@ OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `
 
 | Clave del manifiesto | Qué lleva |
 |---|---|
-| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos), `4` (formatos científicos) o `5` (autopruebas), ID y `x.y.z` |
+| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos), `4` (formatos científicos), `5` (autopruebas) o `6` (firma obligatoria), ID y `x.y.z` |
 | `platform` | `win-amd64` (EXE de Windows de 64 bits) o `linux-x64` (ELF x86-64). Un paquete de otra plataforma se rechaza con un aviso; en macOS no corre ninguno |
 | `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
 | `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
@@ -352,7 +352,7 @@ Sin esos controles la tarea no arranca y lo dice en un renglón; nunca corre sin
 
 **Qué NO aísla todavía.** El motor corre con los permisos de la persona: puede usar la red y leer sus archivos.
 Instalá solo plugins de autores en los que confiás. El SHA-256 prueba que el paquete no se tocó, no quién lo
-hizo. Pendiente: AppContainer sin red ni archivos (P-271) y firma del publicador (P-269).
+hizo. La firma del publicador se describe abajo (P-269); no reemplaza el aislamiento P-271.
 
 **Geometría (formato 1).** Una tarea declara `input` y `output` (`step`, `stl` o nada). El motor nunca recibe el documento vivo:
 
@@ -591,6 +591,60 @@ y las pruebas elegidas aprobadas, no declaradas o solo estáticas; 1 si falla
 o no se puede ejecutar una prueba solicitada, 130 si se cancela. La misma
 protección de tiempo, memoria y disco de las tareas controla las pruebas;
 no es aislamiento de red o archivos ajenos.
+
+
+### Firma del publicador (formato 6)
+
+Los paquetes anteriores (1–5) siguen instalables, pero se muestran como «Sin firma
+del publicador». El formato 6 exige firma ECDSA P-256 (secp256r1) con SHA-256, usando
+cryptography ya instalado; no se agrega una dependencia a requirements.txt. Si no se
+dispone de la biblioteca, la firma no se puede verificar y el paquete firmado se rechaza.
+No se confunde una firma válida con identidad certificada.
+
+El manifiesto conserva las tareas de formato 5 y agrega un objeto obligatorio:
+
+```json
+{"publisher":{"name":"Nombre declarado","public_key":"...","signature":"..."}}
+```
+
+public_key: 65 bytes X9.62 sin compresión (04 seguido por 64 bytes), en 130
+caracteres hexadecimales minúsculos. signature: ECDSA codificada en DER (8–72
+bytes), hexadecimal minúsculo. El objeto no admite otras claves. Para firmar
+se omite únicamente publisher.signature; los bytes son la serialización del
+objeto completo por json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+allow_nan=False), codificada en UTF-8 sin BOM ni salto final. La firma cubre
+permisos, tareas, identidad declarada, clave pública y los hashes SHA-256 de
+los archivos; el lector ZIP verifica cada archivo del inventario por separado.
+No se admite modificar ninguno de esos valores sin volver a firmar.
+
+Al instalar, actualizar, listar y autorizar se informa el estado del publicador.
+Compará los 64 caracteres de la huella SHA-256 de los 65 bytes de la clave pública
+con una fuente independiente del paquete. En Autorizar, marcá que leíste el aviso.
+No hay autoridad certificadora ni búsqueda de claves por Internet. La autorización
+es local y para esa versión exacta. Una actualización de un paquete firmado debe
+mantener la misma clave y una firma válida; si no, se conserva la versión anterior.
+Para cambiar de clave hay que decidir localmente desinstalar y reinstalar; no es
+una rotación automática. Desde un paquete sin firma se puede actualizar a firmado,
+sin heredar autorización.
+
+El gestor vuelve a verificar la firma del manifiesto y los bytes de los archivos
+firmados antes de conceder y al obtener la extracción para una tarea; rechaza
+archivos extra y enlaces. El estado del publicador consultado describe la firma
+del manifiesto, no una nueva lectura de todos los archivos. No protege frente
+a una cuenta local ya comprometida ni revoca remotamente claves.
+
+```
+omnicad plugin-publisher motor_nativo --json
+omnicad call get_native_publisher_status plugin=motor_nativo
+```
+
+El MCP `get_native_publisher_status(plugin)` devuelve state (valid, unsigned,
+invalid, unavailable), name, fingerprint y message. También se devuelve
+publisher en check_plugin_package, install_native_plugin, update_native_plugin
+y list_plugins. El comando plugin-publisher sale 0 si la firma es válida;
+1 si falta, no se verifica o falla la consulta. No hay herramienta de agente
+para firmar ni autorizar. Las claves privadas quedan exclusivamente con quien publica;
+ver [ejemplo de firma local](../../ejemplos/plugins/motor_nativo/README.md).
 
 ## Errores frecuentes
 
