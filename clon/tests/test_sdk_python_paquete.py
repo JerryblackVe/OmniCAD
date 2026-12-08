@@ -84,6 +84,10 @@ def test_api_y_cli_estaticos(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(gestor, "carpeta_datos", lambda: tmp_path / "datos")
     plataforma = paquetes.plataforma_actual()
     ruta = _paquete(tmp_path, plataforma)
+    # El sondeo de aislamiento del SO no es un motor del paquete. No arrancarlo
+    # en esta prueba estática tampoco: se comprueba en test_ejemplo_real.
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(gestor.aislamiento, "estado_aislamiento", lambda: {"available": True, "notice": None})
     monkeypatch.setattr(ejecutor, "Ejecucion", lambda *_a, **_k: pytest.fail("No ejecutar"))
     gestor.instalar(ruta)
     assert not gestor.concedido("motor")
@@ -131,3 +135,30 @@ def test_ejemplo_real(tmp_path, monkeypatch):
             e.cancelar()
             e.esperar()
         e.descartar()
+
+
+def test_tarjetas_python(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import api, sdk
+    from omnicad.ui.dialogo_plugins import DialogoAutorizarNativo
+    from omnicad.ui.dialogo_tarea_nativa import DialogoTareaNativa
+
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path / "datos")
+    monkeypatch.setattr(gestor, "carpeta_datos", lambda: tmp_path / "datos")
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(gestor.aislamiento, "estado_aislamiento", lambda: {"available": True, "notice": None})
+    gestor.instalar(_paquete(tmp_path, paquetes.plataforma_actual()))
+    app = QApplication.instance() or QApplication([])
+    autorizar = DialogoAutorizarNativo("motor")
+    correr = DialogoTareaNativa("motor", api.Sesion().doc)
+    try:
+        assert "Python incluido 3.13.5" in autorizar.tareas.text()
+        assert correr.python_incluido.text() == "Python incluido 3.13.5 · fuera de OmniCAD"
+        assert not gestor.concedido("motor")
+    finally:
+        autorizar.close()
+        correr.close()
+        autorizar.deleteLater()
+        correr.deleteLater()
+        app.processEvents()
