@@ -11,6 +11,8 @@ from pathlib import Path
 
 from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_gestor_nativo as gestor
+from . import sdk_paquetes_nativos as paquetes
+from . import sdk_puertos_nativos as puertos
 from .io_archivos import exportar
 from .nucleo import geometria as geo
 from .nucleo import intercambio
@@ -93,7 +95,11 @@ class Trabajo:
 
     def __init__(self, plugin, tarea_id, tarea, ejecucion):
         self.id, self.plugin, self.tarea_id = ejecucion.carpeta.name, plugin, tarea_id
-        self.titulo, self.formato = tarea["title"], tarea["output"]
+        self.titulo, self.tarea = tarea["title"], tarea
+        self.formato = tarea.get("output")
+        self.resultados = {}
+        self._cancelado = threading.Event()
+        self._publicacion = threading.Lock()
         self.ejecucion, self.estado, self.mensaje, self.resultado = ejecucion, "corriendo", "", None
         self._hilo = threading.Thread(target=self._seguir, daemon=True, name=f"tarea-{self.id}")
         self._hilo.start()
@@ -109,31 +115,56 @@ class Trabajo:
     def datos(self):
         return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
-                "has_result": self.resultado is not None, "engine_output": self.ejecucion.salida_motor[-2000:]}
+                "has_result": self.estado == "listo" and bool(self.resultados), "engine_output": self.ejecucion.salida_motor[-2000:]}
+
+    def cancelar(self):
+        with self._publicacion:
+            if self.estado in ACTIVOS:
+                self._cancelado.set()
+                self.ejecucion.cancelar()
 
     def _seguir(self):
         estado = self.ejecucion.esperar()
         mensaje = self.ejecucion.mensaje
+        resultados = {}
         if estado == "terminado":
             self.estado = "revisando"
             try:
-                if self.formato:
-                    self.resultado = leer_resultado(self.ejecucion.salida, self.formato)
+                if not self._cancelado.is_set():
+                    resultados = puertos.leer_salidas(self.ejecucion.carpeta, self.tarea, paquetes.EXTENSIONES,
+                                                     TOPE_RESULTADO, leer_resultado)
                 estado = "listo"
             except Exception as error:          # hilo aparte: una falla rara no puede dejarlo «revisando» para siempre
                 estado, mensaje = "fallido", str(error) or type(error).__name__
             finally:
                 self.ejecucion.descartar()       # sin temporales: el resultado ya está en memoria
-        self.mensaje, self.estado = mensaje, estado
+        with self._publicacion:
+            if self._cancelado.is_set():
+                estado, mensaje = "cancelado", "Tarea cancelada"
+            if estado == "listo":
+                self.resultados = resultados
+                if len(resultados) == 1:
+                    self.resultado = next(iter(resultados.values()))["resultado"]
+            self.mensaje, self.estado = mensaje, estado
 
 
-def iniciar(plugin, tarea_id, valores=None, cuerpos=None):
-    """Lanza la tarea con una copia de `cuerpos` si la pide y devuelve el `Trabajo` (no espera)."""
+def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None):
+    """Lanza la tarea con copias de los cuerpos por puerto y devuelve el trabajo sin esperar."""
     tarea = ((gestor.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(tarea_id)) or {}
-    if cuerpos and not tarea.get("input"):
-        raise ValueError(f"La tarea «{tarea_id}» no usa cuerpos")
-    entrada = escribir_entrada(cuerpos, tarea["input"]) if tarea.get("input") else None
-    nuevo = Trabajo(plugin, tarea_id, tarea, ejecutor.iniciar_tarea(plugin, tarea_id, valores, entrada))
+    if not tarea:
+        raise ValueError(f"No existe la tarea «{tarea_id}»")
+    if "inputs" not in tarea and entradas is None:
+        # Compatibilidad: los llamadores anteriores pasan [] para una tarea sin entrada.
+        if cuerpos and not tarea.get("input"):
+            raise ValueError(f"La tarea «{tarea_id}» no usa cuerpos")
+        entrada = escribir_entrada(cuerpos, tarea["input"]) if tarea.get("input") else None
+        ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, entrada)
+    else:
+        declarados, _ = puertos.puertos(tarea)
+        elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
+        fuentes = {n: escribir_entrada(c, declarados[n]["format"]) for n, c in elegidos.items()}
+        ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, entradas=fuentes)
+    nuevo = Trabajo(plugin, tarea_id, tarea, ejecucion)
     with _CANDADO:
         _TRABAJOS[nuevo.id] = nuevo
         viejos = [t for t in _TRABAJOS.values() if t.estado not in ACTIVOS][:-TOPE_TERMINADOS]
@@ -158,20 +189,32 @@ def trabajos():
 def cancelar(job):
     """Corta el motor y sus hijos; la carpeta del trabajo se borra. Sin efecto si ya terminó."""
     t = trabajo(job)
-    t.ejecucion.cancelar()
+    t.cancelar()
     return t
 
 
-def resultado_listo(t):
-    if t.estado != "listo" or t.resultado is None:
-        raise RuntimeError(f"El trabajo «{t.id}» está {t.estado}" + (": no deja resultado" if t.estado == "listo" else
-                           ", todavía no hay resultado" if t.estado in ACTIVOS else f": {t.mensaje}"))
-    return t.resultado
+def resultados_listos(t):
+    if t.estado != "listo":
+        raise RuntimeError(f"El trabajo «{t.id}» está {t.estado}: {t.mensaje}")
+    return t.resultados
 
 
-def exportar_resultado(job, ruta):
-    """Escribe el resultado revisado: un sólido o una superficie a .step/.stp, una malla a .stl."""
-    resultado, ruta = resultado_listo(trabajo(job)), Path(ruta)
+def resultado_listo(t, puerto=None):
+    resultados = resultados_listos(t)
+    if not resultados:
+        raise RuntimeError(f"El trabajo «{t.id}» no deja resultado")
+    if puerto is None:
+        if len(resultados) != 1:
+            raise ValueError("Elegí un puerto de salida")
+        puerto = next(iter(resultados))
+    if puerto not in resultados:
+        raise ValueError(f"Puerto de salida desconocido: {puerto}")
+    return resultados[puerto]["resultado"]
+
+
+def exportar_resultado(job, ruta, puerto=None):
+    """Escribe un resultado revisado: STEP (.step/.stp) o STL (.stl)."""
+    resultado, ruta = resultado_listo(trabajo(job), puerto), Path(ruta)
     sufijo = ruta.suffix.lower()
     if isinstance(resultado, ml.Malla):
         if sufijo != ".stl":
@@ -184,7 +227,7 @@ def exportar_resultado(job, ruta):
     return ruta
 
 
-def aplicar_trabajo(doc, job, nombre=None):
+def aplicar_trabajo(doc, job, nombre=None, puerto=None):
     """Aplica el resultado revisado del trabajo como UN paso del timeline (ver `aplicar`)."""
     t = trabajo(job)
-    return aplicar(doc, t.plugin, resultado_listo(t), nombre or t.titulo)
+    return aplicar(doc, t.plugin, resultado_listo(t, puerto), nombre or t.titulo)
