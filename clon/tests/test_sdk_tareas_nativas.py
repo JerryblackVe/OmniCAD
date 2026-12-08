@@ -619,3 +619,29 @@ def test_p279_tarjeta_interrumpida(motor, monkeypatch):
         assert "volvé a correrlo" in dlg.estado.text()
     finally:
         dlg.reject()
+
+
+def test_p280_tarjeta_enlaza_salida_guardada(monkeypatch, plugin):
+    declaracion = {"title": "Analizar", "inputs": {
+        "tabla": {"format": "csv", "label": "Tabla", "source": "file"},
+        "caso": {"format": "json", "label": "Caso", "source": "parameters"}}, "outputs": {}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"analizar": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    monkeypatch.setattr(tareas, "salidas_enlazables", lambda lista: [
+        {"job": "abcdef012345", "output": "tabla", "format": "csv", "label": "Tabla", "title": "Medir", "plugin": "otro"},
+        {"job": "abcdef012346", "output": "pieza", "format": "step", "label": "Pieza", "title": "Crear", "plugin": "otro"}])
+    _, dlg, _, hasta, _ = _tarjeta(None, "analizar")
+    try:
+        hasta(lambda: dlg.enlaces["tabla"].count() == 2)
+        assert set(dlg.enlaces) == {"tabla"}
+        assert not dlg.boton_ok.isEnabled()
+        dlg.enlaces["tabla"].setCurrentIndex(1)
+        assert dlg.boton_ok.isEnabled() and not dlg.entradas["tabla"].isEnabled()
+        assert dlg._seleccion() == {"tabla": {"job": "abcdef012345", "output": "tabla"},
+                                    "caso": {"parameters": True}}
+        dlg.enlaces["tabla"].setCurrentIndex(0)
+        assert dlg.entradas["tabla"].isEnabled() and not dlg.boton_ok.isEnabled()
+    finally:
+        dlg.reject()

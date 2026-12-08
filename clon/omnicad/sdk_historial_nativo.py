@@ -173,7 +173,10 @@ def copiar_salida(base, referencia, destino, formato, cancelacion=None):
     referencia = enlaces.validar(referencia, {})
     if cancelacion is not None and cancelacion.is_set():
         raise InterruptedError("Tarea cancelada")
-    carpeta = Path(base) / referencia["job"]
+    base = Path(base)
+    if not base.is_dir() or puertos._es_enlace(base.lstat()):
+        raise ValueError("No existe un historial seguro")
+    carpeta = base / referencia["job"]
     if not carpeta.is_dir():
         raise ValueError("No existe el trabajo de origen")
     try:
@@ -190,11 +193,14 @@ def copiar_salida(base, referencia, destino, formato, cancelacion=None):
             if puerto["format"] != formato:
                 raise ValueError("Los formatos de entrada y salida no coinciden")
             esperado = registro["outputs"][nombre]
-            cantidad = puertos.comprobar_salida(carpeta, ruta, {**puerto, "required": True}, tope)
-            if cantidad != esperado[0]:
-                raise ValueError("La salida de origen fue modificada")
-            if _copiar(ruta, Path(destino), cantidad, cancelacion) != esperado:
-                raise ValueError("La salida de origen fue modificada")
+            try:
+                cantidad = puertos.comprobar_salida(carpeta, ruta, {**puerto, "required": True}, tope)
+                if cantidad != esperado[0] or _copiar(ruta, Path(destino), cantidad, cancelacion) != esperado:
+                    raise ValueError("La salida de origen fue modificada")
+            except InterruptedError:
+                raise
+            except (OSError, ValueError) as exc:
+                raise ValueError("No se pudo copiar la salida de origen") from exc
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             return

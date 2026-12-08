@@ -394,7 +394,7 @@ def salidas_enlazables(lista=None):
     """Metadatos de salidas publicadas para el selector; el archivo se verifica al correr."""
     salidas = []
     for t in trabajos() if lista is None else lista:
-        if t.estado != "listo":
+        if getattr(t, "estado", None) != "listo":
             continue
         registro = t.archivo.registro if isinstance(t, Trabajo) and t.archivo is not None else getattr(t, "registro", None)
         if not registro or registro["state"] != "listo":

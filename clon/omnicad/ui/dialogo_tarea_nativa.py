@@ -384,7 +384,9 @@ class DialogoTareaNativa(QDialog):
             combo.setObjectName(f"enlace_{nombre}")
             combo.currentIndexChanged.connect(self._cambio_enlace)
             self.enlaces[nombre] = combo
-            self.mas.grilla.addWidget(QLabel(etiqueta), len(extras), 0)
+            rotulo = QLabel(etiqueta)
+            rotulo.setTextFormat(Qt.PlainText)
+            self.mas.grilla.addWidget(rotulo, len(extras), 0)
             self.mas.grilla.addWidget(combo, len(extras), 1)
             extras.append(etiqueta)
         self._actualizar_enlaces()
@@ -535,6 +537,8 @@ class DialogoTareaNativa(QDialog):
             _decir(self.estado, "Listo: la tarea no devuelve un resultado")
             self.trabajo = None
             return
+        for combo in self.enlaces.values():
+            combo.setEnabled(False)
         if "inputs" in t.tarea:
             self._mostrar_salidas()
             return
