@@ -594,7 +594,7 @@ def test_p275_tarjeta_ciencia(tmp_path, monkeypatch, plugin):
         dlg._mostrar_salidas()
         assert not dlg.boton_ok.isEnabled()
         for boton in dlg._botones_aplicar.values():
-            assert not boton.isEnabled() and "P-283" in boton.toolTip()
+            assert not boton.isEnabled() and "exportar" in boton.toolTip().lower()
         etiquetas = [w.text() for w in dlg.salidas.findChildren(QLabel)]
         assert any("1 capas" in t and "2 mm" in t for t in etiquetas)
         assert any("1 puntos" in t and "0 celdas" in t and "1 campos" in t for t in etiquetas)
@@ -602,6 +602,10 @@ def test_p275_tarjeta_ciencia(tmp_path, monkeypatch, plugin):
         tabla = dlg.mas.findChild(QTableWidget)
         assert tabla.rowCount() == 1 and tabla.columnCount() == 5
         assert [tabla.item(0, i).text() for i in range(5)] == ["altura", "Puntos", "1", "1", "1"]
+        from omnicad.ui.visualizacion_cientifica import VistaCientifica
+
+        vista = dlg.mas.findChild(VistaCientifica)
+        assert vista is not None and vista.selector_a.currentData() == "altura"
     finally:
         dlg.trabajo = None
         dlg.close()

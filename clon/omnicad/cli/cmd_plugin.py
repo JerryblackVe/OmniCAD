@@ -121,6 +121,18 @@ def correr_tarea(ns):
     return util.codigo(r)
 
 
+def graficar(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    if falla is not None:
+        util.mostrar("open_document", falla, ns.json)
+        return 1
+    r = util.api().llamar(sesion, "visualize_plugin_data", {"path": ns.archivo, "field": ns.field,
+                          "projection": ns.projection, "x_column": ns.x_column, "y_column": ns.y_column,
+                          "limit": ns.limit, "svg_path": ns.svg})
+    util.mostrar("visualize_plugin_data", r, ns.json, previos)
+    return util.codigo(r)
+
+
 def listar_trabajos(ns):
     sesion, _, previos, falla = util.abrir_sesion(None)
     r = falla or util.api().llamar(sesion, "get_plugin_task", {})
@@ -151,6 +163,15 @@ def repetir_trabajo(ns):
 
 
 def registrar(sub, comun):
+    g = sub.add_parser("plugin-plot", parents=[comun], help="grafica datos CSV, VTK o VTU exportados")
+    g.add_argument("archivo", help="archivo CSV, VTK o VTU")
+    g.add_argument("--field", help="nombre del campo escalar")
+    g.add_argument("--projection", choices=("iso", "xy", "xz", "yz"), default="iso")
+    g.add_argument("--x-column", type=int, help="columna X desde cero; por defecto, fila")
+    g.add_argument("--y-column", type=int, help="columna Y desde cero; por defecto, primera")
+    g.add_argument("--limit", type=int, default=2000, help="máximo de muestras (1 a 5000)")
+    g.add_argument("--svg", help="guardar vista en un archivo .svg nuevo")
+    g.set_defaults(func=graficar)
     listar = sub.add_parser("plugin-jobs", parents=[comun], help="lista trabajos activos y guardados")
     listar.set_defaults(func=listar_trabajos)
     repetir = sub.add_parser("plugin-retry", parents=[comun], help="repite un trabajo con sus entradas guardadas")

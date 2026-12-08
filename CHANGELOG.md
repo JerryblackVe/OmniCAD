@@ -10,6 +10,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Plugins nativos:** encadenar una salida guardada con la entrada de otra tarea, sin exportar ni volver a importar el archivo.
+- **Plugins nativos:** mapas de color de campos escalares VTK/VTU y gráficos de dispersión CSV, con vista y exportación SVG sin modificar el diseño.
 - **Plugins nativos:** aviso de firma del publicador y huella de clave, con rechazo de firmas inválidas y de cambios de clave al actualizar.
 - **Plugins nativos:** trabajos guardados al cerrar OmniCAD, con recuperación de resultados y repetición de las entradas originales cuando es posible.
 - **Plugins nativos:** intercambio 3MF y BREP aplicable al diseño, y lectura, resumen y exportación de G-code, VTK y VTU, incluidos los VTK binarios con campos enteros largos escritos en Windows o Linux. Diagnóstico de archivos y autopruebas de los motores después de autorizar.
