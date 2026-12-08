@@ -1,0 +1,154 @@
+"""P-271: pruebas de kernel reales, sin systemd, más inventario y denegación."""
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from omnicad import sdk_aislamiento_nativo as aislamiento
+
+
+@pytest.fixture
+def version(tmp_path):
+    paquete = tmp_path / "paquete"
+    paquete.mkdir()
+    (paquete / "prueba").write_bytes(b"paquete")
+    trabajo = tmp_path / "trabajo"
+    trabajo.mkdir()
+    (tmp_path / "ajeno").write_bytes(b"secreto sintetico")
+    return paquete, trabajo
+
+
+def test_inventario_exacto(version):
+    paquete, _ = version
+    inventario = {"prueba": hashlib.sha256(b"paquete").hexdigest()}
+    aislamiento.verificar_version(paquete, inventario)
+    (paquete / "prueba").write_bytes(b"cambio!")
+    with pytest.raises(ValueError, match="modificados"):
+        aislamiento.verificar_version(paquete, inventario)
+
+
+@pytest.mark.parametrize("caso", ["extra", "directorio", "enlace", "duro", "ausente"])
+def test_inventario_no_expone_extra(version, caso):
+    paquete, _ = version
+    inventario = {"prueba": hashlib.sha256(b"paquete").hexdigest()}
+    if caso == "extra":
+        (paquete / "extra").write_bytes(b"x")
+    elif caso == "directorio":
+        (paquete / "extra").mkdir()
+    elif caso == "enlace":
+        (paquete / "extra").symlink_to(paquete.parent / "ajeno")
+    elif caso == "duro":
+        os.link(paquete / "prueba", paquete / "extra")
+    else:
+        (paquete / "prueba").unlink()
+    with pytest.raises(ValueError):
+        aislamiento.verificar_version(paquete, inventario)
+
+
+def test_windows_denegado(monkeypatch):
+    aislamiento._estado.cache_clear()
+    monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "win-amd64")
+    try:
+        assert aislamiento.estado_aislamiento() == {"platform": "win-amd64", "available": False,
+            "backend": None, "reason": aislamiento.SIN_WINDOWS}
+    finally:
+        aislamiento._estado.cache_clear()
+
+
+def test_control_no_disponible(monkeypatch):
+    aislamiento._estado.cache_clear()
+    monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "linux-x64")
+
+    def falla():
+        raise OSError("systemd no disponible")
+
+    monkeypatch.setattr(aislamiento, "_probar_linux", falla)
+    try:
+        assert not aislamiento.estado_aislamiento()["available"]
+        assert aislamiento.estado_aislamiento()["reason"] == aislamiento.SIN_LINUX
+    finally:
+        aislamiento._estado.cache_clear()
+
+
+def _kernel(version, argv):
+    if not sys.platform.startswith("linux") or os.getuid() == 0:
+        pytest.skip("Requiere Linux con usuario común")
+    paquete, trabajo = version
+    try:
+        comando = aislamiento.envolver(paquete, trabajo, argv)
+    except OSError as exc:
+        pytest.skip(f"Backend Linux no disponible: {exc}")
+    return subprocess.run(comando, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, cwd=trabajo)
+
+
+def test_kernel_prueba(version):
+    r = _kernel(version, None)
+    assert r.returncode == 0, r.stderr.decode(errors="replace")
+    assert r.stdout == b"AISLAMIENTO_OK\n"
+    paquete, trabajo = version
+    assert (paquete / "prueba").read_bytes() == b"paquete"
+    assert (trabajo / "prueba").read_bytes() == b"trabajo"
+    assert (paquete.parent / "ajeno").read_bytes() == b"secreto sintetico"
+
+
+_C = r'''
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <sched.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/mount.h>
+#include <sys/wait.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+static int bloqueado(const char *ruta) {
+    int fd = open(ruta, O_RDONLY);
+    if (fd < 0) return 1;
+    close(fd); return 0;
+}
+int main(int argc, char **argv) {
+    if (argc != 3 || !bloqueado(argv[1]) || !bloqueado("../ajeno")) return 1;
+    if (symlink(argv[1], "/trabajo/enlace") || !bloqueado("/trabajo/enlace")) return 2;
+    if (bloqueado("/paquete/prueba") || bloqueado("/trabajo/entrada.txt")) return 3;
+    if (open("/paquete/prueba", O_WRONLY) >= 0 || open("/fuera", O_CREAT|O_WRONLY, 0600) >= 0) return 4;
+    if (socket(AF_INET, SOCK_STREAM, 0) >= 0 || socket(AF_INET6, SOCK_STREAM, 0) >= 0
+            || socket(AF_UNIX, SOCK_STREAM, 0) >= 0) return 5;
+    if (unshare(CLONE_NEWUSER) == 0 || mount("tmpfs", "/trabajo", "tmpfs", 0, NULL) == 0) return 6;
+    if (prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != 1 || getenv("OMNICAD_SECRETO_PRUEBA")) return 7;
+    pid_t pid = fork();
+    if (pid < 0) return 8;
+    if (pid == 0) _exit(!bloqueado(argv[1]) || socket(AF_INET, SOCK_STREAM, 0) >= 0);
+    int estado;
+    if (waitpid(pid, &estado, 0) != pid || !WIFEXITED(estado) || WEXITSTATUS(estado)) return 9;
+    FILE *f = fopen(argv[2], "w");
+    if (!f) return 10;
+    fputs("aislado", f);
+    fclose(f);
+    return 0;
+}
+'''
+
+
+def test_kernel_motor_e_hijo(version, monkeypatch):
+    if not sys.platform.startswith("linux") or os.getuid() == 0:
+        pytest.skip("Requiere Linux con usuario común")
+    cc = shutil.which("cc")
+    if not cc:
+        pytest.skip("Prueba opcional: requiere compilador C del sistema")
+    paquete, trabajo = version
+    motor = paquete / "motor"
+    subprocess.run([cc, "-x", "c", "-o", str(motor), "-"], input=_C.encode(), check=True, timeout=20)
+    (trabajo / "entrada.txt").write_bytes(b"entrada")
+    monkeypatch.setenv("OMNICAD_SECRETO_PRUEBA", "sintetico")
+    r = _kernel(version, [str(motor), str(paquete.parent / "ajeno"), str(trabajo / "salida.txt")])
+    assert r.returncode == 0, (r.returncode, r.stderr.decode(errors="replace"))
+    assert (trabajo / "salida.txt").read_text() == "aislado"
+    assert (paquete / "prueba").read_bytes() == b"paquete"
+    assert (paquete.parent / "ajeno").read_bytes() == b"secreto sintetico"

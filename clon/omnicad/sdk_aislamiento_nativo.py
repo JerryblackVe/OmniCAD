@@ -1,0 +1,139 @@
+"""P-271: solo se lanza un motor si existe aislamiento real y límites del SO."""
+import functools
+import hashlib
+import os
+import stat
+import sys
+import tempfile
+from pathlib import Path
+
+from . import sdk_paquetes_nativos as paquetes
+
+SIN_WINDOWS = "No disponible: AppContainer sin verificar"
+SIN_LINUX = "No disponible: aislamiento Linux"
+SIN_PLATAFORMA = "No disponible: plataforma incompatible"
+_LANZADOR = Path(__file__).with_name("sdk_aislamiento_linux.py")
+_BIBLIOTECAS = ("/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib64")
+
+
+def _ruta_sistema(ruta):
+    # Las bibliotecas y util-linux no pueden provenir de una carpeta de la persona.
+    ruta = Path(ruta).resolve(strict=True)
+    for parte in (ruta, *ruta.parents):
+        info = parte.stat()
+        if info.st_uid != 0 or info.st_mode & 0o022:
+            raise OSError(SIN_LINUX)
+    return ruta
+
+
+def envolver(paquete, trabajo, argv):
+    """Comando fijo de confianza; argv=None comprueba el aislamiento, sin motor."""
+    if paquetes.plataforma_actual() != "linux-x64" or os.getuid() == 0:
+        raise OSError(SIN_LINUX)
+    util = _ruta_sistema("/usr/bin/unshare")
+    for ruta in _BIBLIOTECAS:
+        if not _ruta_sistema(ruta).is_dir():
+            raise OSError(SIN_LINUX)
+    paquete, trabajo = Path(paquete).resolve(strict=True), Path(trabajo).resolve(strict=True)
+    if paquete == trabajo or paquete in trabajo.parents or trabajo in paquete.parents:
+        raise OSError(SIN_LINUX)
+    if argv is None:
+        comando = ["--probe", str(trabajo.parent / "ajeno")]
+    else:
+        motor = Path(argv[0]).relative_to(paquete)
+        if ".." in motor.parts:
+            raise OSError(SIN_LINUX)
+        prefijo = str(trabajo) + os.sep
+        comando = ["/paquete/" + motor.as_posix(), *(
+            "/trabajo/" + arg[len(prefijo):] if arg.startswith(prefijo) else arg for arg in argv[1:])]
+    return [str(util), "--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",
+            "--fork", "--kill-child", sys.executable, "-I", "-S", str(_LANZADOR.resolve()),
+            str(paquete), str(trabajo), *comando]
+
+
+def verificar_version(raiz, inventario):
+    """No montar archivos extra, enlaces ni bytes distintos del inventario instalado."""
+    raiz = Path(raiz)
+    if raiz.is_symlink() or not raiz.is_dir():
+        raise ValueError("Versión del motor insegura")
+    vistos = set()
+    directorios = {str(p) for r in inventario for p in Path(r).parents}
+
+    def error_recorrido(exc):
+        raise exc
+
+    for directorio, carpetas, archivos in os.walk(raiz, onerror=error_recorrido):
+        for nombre in carpetas:
+            ruta = Path(directorio) / nombre
+            if ruta.is_symlink() or ruta.relative_to(raiz).as_posix() not in directorios:
+                raise ValueError("Versión del motor insegura")
+        for nombre in archivos:
+            archivo = Path(directorio) / nombre
+            relativa = archivo.relative_to(raiz).as_posix()
+            info = archivo.lstat()
+            if relativa not in inventario or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("Versión del motor insegura")
+            suma = hashlib.sha256()
+            leidos = 0
+            with archivo.open("rb") as origen:
+                while bloque := origen.read(paquetes.BLOQUE):
+                    leidos += len(bloque)
+                    if leidos > info.st_size:
+                        raise ValueError("Archivos modificados: reinstalá")
+                    suma.update(bloque)
+            if leidos != info.st_size or suma.hexdigest() != inventario[relativa]:
+                raise ValueError("Archivos modificados: reinstalá")
+            vistos.add(relativa)
+    if vistos != set(inventario):
+        raise ValueError("Archivos modificados: reinstalá")
+
+
+def _probar_linux():
+    # Usa exactamente el cgroup, el centinela y el lanzador de producción. No un motor.
+    from .sdk_ejecutor_nativo import Ejecucion
+
+    with tempfile.TemporaryDirectory(prefix="omnicad-aislamiento-") as temporal:
+        base = Path(temporal)
+        paquete, trabajo = base / "paquete", base / "trabajo"
+        paquete.mkdir()
+        trabajo.mkdir()
+        (paquete / "prueba").write_bytes(b"paquete")
+        (base / "ajeno").write_bytes(b"secreto sintetico")
+        ejecucion = None
+        try:
+            argv = envolver(paquete, trabajo, None)
+            ejecucion = Ejecucion(argv, trabajo, {"PATH": "/usr/bin:/bin", "HOME": str(trabajo),
+                                  "TMPDIR": str(trabajo), "LANG": "C.UTF-8"},
+                                 {"seconds": 5, "cpu_seconds": 5, "memory_mb": 128, "disk_mb": 16})
+            estado = ejecucion.esperar(15)
+            return (estado == "terminado" and ejecucion.salida_motor.strip() == "AISLAMIENTO_OK"
+                    and (trabajo / "prueba").read_bytes() == b"trabajo"
+                    and (paquete / "prueba").read_bytes() == b"paquete")
+        finally:
+            if ejecucion is not None:
+                if ejecucion.estado == "corriendo":
+                    ejecucion.cancelar()
+                    ejecucion.esperar()
+                ejecucion.descartar()
+
+
+@functools.lru_cache(maxsize=1)
+def _estado():
+    plataforma = paquetes.plataforma_actual()
+    backend = None
+    motivo = SIN_PLATAFORMA
+    if plataforma == "win-amd64":
+        motivo = SIN_WINDOWS
+    elif plataforma == "linux-x64":
+        motivo = SIN_LINUX
+        try:
+            if _probar_linux():
+                backend, motivo = "linux-namespaces", None
+        except (OSError, ValueError, RuntimeError):
+            pass  # No hay reserva: el motor no arranca.
+    return plataforma, backend, motivo
+
+
+def estado_aislamiento():
+    plataforma, backend, motivo = _estado()
+    return {"platform": plataforma, "available": backend is not None, "backend": backend, "reason": motivo}
