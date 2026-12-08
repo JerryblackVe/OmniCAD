@@ -1089,10 +1089,14 @@ class VentanaPrincipal(QMainWindow):
         from .. import sdk
         from .dialogo_plugins import DialogoPlugins
         antes = set(sdk.autorizados())
-        if DialogoPlugins(self).exec() and set(sdk.autorizados()) != antes:
+        dlg = DialogoPlugins(self)
+        if dlg.exec() and set(sdk.autorizados()) != antes:
             # Sin este aviso la persona marca el plugin, no ve ningún cambio y no sabe qué hacer (UX-19).
             QMessageBox.information(self, NOMBRE_APP, "Cerrá OmniCAD y volvé a abrirlo.\n"
                                     "Los comandos de plugins salen en UTILIDADES › COMPLEMENTOS.")
+        if dlg.tarea:            # «Correr tarea…»: sobre la ventana, para que el resultado se vea y Ctrl+Z ande
+            from .dialogo_tarea_nativa import DialogoTareaNativa
+            DialogoTareaNativa(dlg.tarea, self.doc, self).exec()
 
     def preferencias(self, _marcado=False, pagina="general"):
         dlg = DialogoPreferencias(self.prefs, self, pagina)
