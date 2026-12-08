@@ -158,6 +158,8 @@ def verificar(carpeta, registro, indice):
 
 class Archivo:
     def __init__(self, trabajo, plugin, tarea_id, tarea, sha, valores, config):
+        if not id_valido(trabajo.name):
+            raise ValueError("ID de trabajo inválido")
         self.carpeta = raiz(trabajo.parent) / trabajo.name
         self.carpeta.parent.mkdir(parents=True, exist_ok=True)
         self.carpeta.mkdir()
@@ -170,6 +172,7 @@ class Archivo:
             _contrato(self.registro)
             _guardar(self.carpeta, self.registro)
             _sincronizar(self.carpeta.parent)
+            _sincronizar(self.carpeta.parent.parent)
             self.registro["inputs"] = _capturar(trabajo, self.carpeta, tarea, 0)
             self.registro["inputs_complete"] = True
             self.finalizar("corriendo", "", "")

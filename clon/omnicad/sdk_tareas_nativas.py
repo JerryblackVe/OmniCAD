@@ -169,6 +169,9 @@ class Trabajo:
                     vistas = {n: datos.vista_previa(s["resultado"]) for n, s in resultados.items()
                               if isinstance(s["resultado"], datos.Datos)}
                 estado = "listo"
+            except OSError as error:
+                estado, mensaje = ("no_recuperable", historial.NO_RECUPERABLE) if self.archivo is not None else (
+                    "fallido", str(error) or type(error).__name__)
             except Exception as error:          # hilo aparte: una falla rara no puede dejarlo «revisando» para siempre
                 estado, mensaje = "fallido", str(error) or type(error).__name__
         with self._publicacion:
@@ -189,6 +192,8 @@ class Trabajo:
                 if len(resultados) == 1:
                     self.resultado = next(iter(resultados.values()))["resultado"]
             self.mensaje, self.estado = mensaje, estado
+        with _CANDADO:
+            _recortar_memoria()
 
 
 def instantanea_parametros(doc):
@@ -265,10 +270,14 @@ def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, **opciones):
     nuevo = Trabajo(plugin, tarea_id, tarea, ejecucion, archivo)
     with _CANDADO:
         _TRABAJOS[nuevo.id] = nuevo
-        viejos = [t for t in _TRABAJOS.values() if t.estado not in ACTIVOS][:-TOPE_TERMINADOS]
-        for viejo in viejos:
-            del _TRABAJOS[viejo.id]
+        _recortar_memoria()
     return nuevo
+
+
+def _recortar_memoria():
+    viejos = [t for t in _TRABAJOS.values() if t.estado not in ACTIVOS][:-TOPE_TERMINADOS]
+    for viejo in viejos:
+        del _TRABAJOS[viejo.id]
 
 
 def _base_historial():
@@ -278,13 +287,16 @@ def _base_historial():
 def _puede_repetir(r):
     instalado = gestor.instalados().get(r["plugin"]) or {}
     entradas = puertos.puertos(r["declaration"])[0]
-    return (r["state"] not in ("preparando", "corriendo")
-            and r["inputs_complete"]
-            and all(not p["required"] or n in r["inputs"] for n, p in entradas.items())
-            and instalado.get("sha256") == r["sha256"]
-            and instalado.get("manifest", {}).get("tasks", {}).get(r["task"]) == r["declaration"]
-            and gestor.concedido(r["plugin"])
-            and gestor.disponible() and gestor.config(r["plugin"]) == r["config"])
+    try:
+        return (r["state"] not in ("preparando", "corriendo")
+                and r["inputs_complete"]
+                and all(not p["required"] or n in r["inputs"] for n, p in entradas.items())
+                and instalado.get("sha256") == r["sha256"]
+                and instalado.get("manifest", {}).get("tasks", {}).get(r["task"]) == r["declaration"]
+                and gestor.concedido(r["plugin"])
+                and gestor.disponible() and gestor.config(r["plugin"]) == r["config"])
+    except (OSError, ValueError):
+        return False
 
 
 class TrabajoGuardado:
@@ -370,10 +382,13 @@ def repetir(job, cancelacion=None):
     if not historial.id_valido(job):
         raise ValueError(historial.NO_RECUPERABLE)
     carpeta = _base_historial() / job
-    r = historial.recuperar(carpeta)
-    if not _puede_repetir(r):
+    try:
+        r = historial.recuperar(carpeta)
+        entradas = historial.verificar(carpeta, r, 0) if _puede_repetir(r) else None
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        raise ValueError(historial.NO_RECUPERABLE) from None
+    if entradas is None:
         raise ValueError("No disponible: elegí nuevas entradas")
-    entradas = historial.verificar(carpeta, r, 0)
     return _lanzar(r["plugin"], r["task"], r["declaration"], r["sha256"], r["args"], entradas=entradas,
                    cancelacion=cancelacion, config_esperada=r["config"])
 

@@ -91,3 +91,15 @@ def test_dano_no_publica_resultado(entorno):
         tareas.resultado_listo(recuperado)
     assert recuperado.estado == "no_recuperable"
     assert recuperado.datos()["can_retry"]
+
+
+def test_historial_mas_de_diez(entorno):
+    ruta, _, _, _ = entorno
+    ids = []
+    for _ in range(12):
+        t = tareas.iniciar("motor", "datos", entradas={"tabla": {"file": str(ruta)}})
+        assert t.esperar(5) == "listo"
+        ids.append(t.id)
+    assert len(tareas._TRABAJOS) == tareas.TOPE_TERMINADOS
+    assert {t.id for t in tareas.trabajos()} == set(ids)
+    assert tareas.resultado_listo(tareas.trabajo(ids[0])).leer() == {"media": 5}
