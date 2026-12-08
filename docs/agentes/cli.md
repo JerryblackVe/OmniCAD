@@ -382,6 +382,20 @@ Instalado: C:\Users\yo\AppData\Local\OmniCAD\miniaturas\omnicad_miniatura.dll
 - Comprobarla sin el Explorador: `powershell -File scripts/miniatura_windows.ps1 pieza.omnicad salida.png`.
 - No tiene herramienta en el MCP: configura Windows, no el documento (como `setup`).
 
+### plugin-publisher
+
+Muestra el estado de firma y la huella del publicador declarado de un plugin nativo instalado, sin ejecutar nada.
+Una firma válida demuestra posesión de la clave, no certifica el nombre de una persona o empresa: compará la
+huella (SHA-256 de la clave X9.62) por un canal independiente.
+
+```
+$ omnicad plugin-publisher motor_nativo --json
+```
+
+`--json` devuelve el resultado de `get_native_publisher_status` (`state`, `name`, `fingerprint`, `message`).
+Estados: `valid`, `unsigned` (formatos anteriores), `invalid` y `unavailable` (falta `cryptography`).
+Salida: 0 si la firma es válida, 1 si falta, es inválida o la biblioteca no está disponible, 2 por error de uso.
+
 ### plugin-diagnose
 
 ```
