@@ -165,7 +165,7 @@ class Rejilla:
         codigos, cantidades = np.unique(self.tipos, return_counts=True)
         caja = [self.puntos.min(axis=0).tolist(), self.puntos.max(axis=0).tolist()] if len(self.puntos) else None
         salida = {"points": len(self.puntos), "cells": len(self.tipos), "bbox": caja,
-                  "cell_types": {str(int(k)): int(v) for k, v in zip(codigos, cantidades)},
+                  "cell_types": {str(int(k)): int(v) for k, v in zip(codigos, cantidades, strict=True)},
                   "point_fields": [], "cell_fields": []}
         for nombre, campo in self.campos.items():
             v = campo.valores

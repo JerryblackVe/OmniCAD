@@ -6600,12 +6600,12 @@ Cualquier operación, receta, código y guía.
 | [`install_native_plugin`](#install_native_plugin) | no | Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. |
 | [`update_native_plugin`](#update_native_plugin) | no | Reemplaza la versión de un plugin nativo instalado. |
 | [`uninstall_native_plugin`](#uninstall_native_plugin) | no | Quita un plugin nativo: borra su paquete, sus archivos y su autorización. |
-| [`list_plugin_tasks`](#list_plugin_tasks) | no | Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida (STEP, STL, JSON o CSV), argumentos, límites y si se pueden correr y aplicar. |
+| [`list_plugin_tasks`](#list_plugin_tasks) | no | Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida, argumentos, límites y si se pueden correr y aplicar. |
 | [`start_plugin_task`](#start_plugin_task) | no | Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. |
 | [`get_plugin_task`](#get_plugin_task) | no | Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado o el tope que pasó (tiempo, cpu, memoria, disco), con su progreso y la salida del motor. |
 | [`cancel_plugin_task`](#cancel_plugin_task) | no | Cancela un trabajo de plugin nativo: corta el motor y todos sus procesos y borra su carpeta; el documento no cambia. |
-| [`get_plugin_task_result`](#get_plugin_task_result) | sí | Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .json o .csv) y/o aplica las elegidas en UN paso de deshacer según sus permisos. |
-| [`read_plugin_task_output`](#read_plugin_task_output) | no | Lee datos validados de un trabajo listo: JSON de hasta 1 MiB o filas de CSV paginadas. |
+| [`get_plugin_task_result`](#get_plugin_task_result) | sí | Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .3mf, .brep, .json, .csv, .gcode, .vtk o .vtu) y/o aplica las elegidas en UN paso de deshacer según sus permisos. |
+| [`read_plugin_task_output`](#read_plugin_task_output) | no | Lee datos validados de un trabajo listo: JSON de hasta 1 MiB o páginas de CSV, G-code, VTK y VTU. Los datos mayores se pueden exportar. |
 | [`report_issue_url`](#report_issue_url) | no | Prepara un issue de GitHub con el texto elegido, la versión y el SO. Solo devuelve la URL: no abre el navegador, no envía datos ni lee el registro local. |
 | [`get_usage_settings`](#get_usage_settings) | no | Devuelve todas las opciones del registro LOCAL (valores actuales, rango y valor de fábrica) y su estado: espacio usado, sesiones, carpeta y si está pausado por poco disco. |
 | [`set_usage_logging`](#set_usage_logging) | no | Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes, modo detallado). |
@@ -6766,7 +6766,7 @@ Quita un plugin nativo: borra su paquete, sus archivos y su autorización. No to
 
 ### `list_plugin_tasks`
 
-Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida (STEP, STL, JSON o CSV), argumentos, límites y si se pueden correr y aplicar.
+Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida, argumentos, límites y si se pueden correr y aplicar.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6807,13 +6807,13 @@ Cancela un trabajo de plugin nativo: corta el motor y todos sus procesos y borra
 
 ### `get_plugin_task_result`
 
-Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .json o .csv) y/o aplica las elegidas en UN paso de deshacer según sus permisos.
+Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .3mf, .brep, .json, .csv, .gcode, .vtk o .vtu) y/o aplica las elegidas en UN paso de deshacer según sus permisos.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `job` (texto; obligatorio): id del trabajo, en estado listo.
   - `apply` (true/false; opcional, por defecto `false`): agregar las salidas al documento.
-  - `export_path` (texto; opcional, por defecto `null`): ruta .step/.stl/.json/.csv donde escribir una salida.
+  - `export_path` (texto; opcional, por defecto `null`): ruta .step/.stl/.3mf/.brep/.json/.csv/.gcode/.vtk/.vtu para exportar.
   - `name` (texto; opcional, por defecto `null`): nombre del paso al aplicar; si falta, título de la tarea.
   - `outputs` (lista de texto o null; opcional, por defecto `null`): puertos a aplicar; si falta, todos los resultados aplicables.
   - `output` (texto; opcional, por defecto `null`): puerto a exportar; obligatorio con export_path si hay varias salidas.
@@ -6821,14 +6821,15 @@ Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .js
 
 ### `read_plugin_task_output`
 
-Lee datos validados de un trabajo listo: JSON de hasta 1 MiB o filas de CSV paginadas. Los datos mayores se pueden exportar.
+Lee datos validados de un trabajo listo: JSON de hasta 1 MiB o páginas de CSV, G-code, VTK y VTU. Los datos mayores se pueden exportar.
 
 - Modifica el documento: no.
 - Parámetros:
   - `job` (texto; obligatorio): id del trabajo listo.
-  - `output` (texto; obligatorio): nombre del puerto JSON o CSV.
-  - `offset` (entero; opcional, por defecto `0`): índice de la primera fila de CSV (0 = primera fila de datos).
+  - `output` (texto; obligatorio): nombre del puerto JSON, CSV, G-code, VTK o VTU.
+  - `offset` (entero; opcional, por defecto `0`): índice de la primera fila o renglón (desde 0; en CSV no cuenta el encabezado).
   - `limit` (entero; opcional, por defecto `100`): cantidad máxima de filas (1 a 1000). En JSON no se usa paginación.
+  - `field` (texto; opcional, por defecto `null`): campo de VTK/VTU; si falta, devuelve los puntos [x,y,z].
 - CLI: `omnicad call read_plugin_task_output --doc pieza.omnicad job=… output=…`
 
 ### `report_issue_url`

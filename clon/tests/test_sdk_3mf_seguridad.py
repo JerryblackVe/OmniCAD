@@ -49,6 +49,16 @@ def test_indices_y_numeros(tmp_path, anterior, nuevo, mensaje):
         ml.leer_3mf(ruta)
 
 
+@pytest.mark.parametrize("objeto,mensaje", [
+    ('<object id="1"><components/></object>', "sin malla ni componentes"),
+    (_OBJETO.replace('<triangle v1="0" v2="1" v3="2"/>', ""), "sin triángulos"),
+])
+def test_rechaza_objetos_sin_geometria(tmp_path, objeto, mensaje):
+    ruta = _zip(tmp_path, _modelo(objeto))
+    with pytest.raises(geo.ErrorGeometria, match=mensaje):
+        ml.leer_3mf(ruta)
+
+
 def test_anidados_pulgadas_y_limite(tmp_path):
     t = "1 0 0 0 1 0 0 0 1"
     objetos = _OBJETO + f'''<object id="2"><components>

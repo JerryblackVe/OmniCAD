@@ -6,16 +6,20 @@ import numpy as np
 import pytest
 
 from omnicad import api
+from omnicad import sdk_ejecutor_nativo as ejecutor
 from omnicad import sdk_tareas_nativas as tareas
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import intercambio
 from omnicad.nucleo import malla as ml
+from test_sdk_ejecutor_nativo import NATIVO, PY, _entorno
 
 
 def _autorizar(monkeypatch):
+    permisos = ["motores", "solidos", "mallas"]
     monkeypatch.setattr(tareas.gestor, "instalados", lambda: {"motor": {"manifest": {
-        "permissions": ["motores", "solidos", "mallas", "aplicar_resultados"]}}})
+        "permissions": permisos}}})
     monkeypatch.setattr(tareas.gestor, "concedido", lambda _: True)
+    return permisos
 
 
 def _trabajo(monkeypatch, resultado, formato):
@@ -25,7 +29,7 @@ def _trabajo(monkeypatch, resultado, formato):
 
 def test_3mf_copiar_aplicar_exportar(tmp_path, monkeypatch):
     sesion = api.Sesion()
-    assert api.llamar(sesion, "create_box", {"length": 10, "width": 20, "height": 30})["ok"]
+    assert api.llamar(sesion, "create_box", {"length": 10, "width": 20, "height": 30, "anchor": "corner"})["ok"]
     ruta = tmp_path / "entrada.3mf"
     tareas.escribir_entrada(list(sesion.doc.estado_final.cuerpos.values()), "3mf")(ruta)
     m = tareas.leer_resultado(ruta, "3mf")
@@ -39,8 +43,12 @@ def test_3mf_copiar_aplicar_exportar(tmp_path, monkeypatch):
     assert len(m.caras) == 12 and len(np.unique(m.grupos)) == 2
     assert m.volumen() == pytest.approx(1000, abs=1e-6)
     np.testing.assert_allclose(m.caja(), [[0, 0, 0], [10, 10, 10]], atol=1e-9, rtol=0)
-    _autorizar(monkeypatch)
+    permisos = _autorizar(monkeypatch)
     pasos = len(sesion.doc.operaciones)
+    with pytest.raises(PermissionError, match="ver o exportar"):
+        tareas.aplicar(sesion.doc, "motor", m, "Resultado")
+    assert len(sesion.doc.operaciones) == pasos
+    permisos.append("aplicar_resultados")
     tareas.aplicar(sesion.doc, "motor", m, "Resultado")
     assert len(sesion.doc.operaciones) == pasos + 1
     nuevo = next(c for c in sesion.doc.estado_final.cuerpos.values() if c.nombre == "Resultado")
@@ -63,7 +71,11 @@ def test_brep_copia_aplicacion_y_exportacion(tmp_path, monkeypatch):
     tareas.escribir_entrada([cuerpo], "brep")(ruta)
     forma = tareas.leer_resultado(ruta, "brep")
     assert geo.volumen(forma) == pytest.approx(250 * math.pi, rel=1e-9) and geo.es_valida(forma)
-    _autorizar(monkeypatch)
+    permisos = _autorizar(monkeypatch)
+    with pytest.raises(PermissionError, match="ver o exportar"):
+        tareas.aplicar(sesion.doc, "motor", forma, "Resultado")
+    assert not sesion.doc.operaciones
+    permisos.append("aplicar_resultados")
     tareas.aplicar(sesion.doc, "motor", forma, "Resultado")
     nuevo = next(iter(sesion.doc.estado_final.cuerpos.values()))
     assert nuevo.tipo == "solido" and len(sesion.doc.operaciones) == 1
@@ -79,3 +91,39 @@ def test_brep_copia_aplicacion_y_exportacion(tmp_path, monkeypatch):
     cara = tareas.leer_resultado(ruta, "brep")
     tareas.aplicar(sesion.doc, "motor", cara, "Superficie")
     assert next(iter(sesion.doc.estado_final.cuerpos.values())).tipo == "superficie"
+
+
+@NATIVO
+@pytest.mark.parametrize("formato", ["3mf", "brep"])
+def test_motor_eco_geometrico(tmp_path, formato):
+    forma = geo.caja(10, 20, 30) if formato == "3mf" else geo.cilindro(5, 10)
+    cuerpo = SimpleNamespace(forma=forma, tipo="solido", nombre="Pieza", apariencia=None)
+    entrada, salida = f"entrada.{formato}", f"salida.{formato}"
+    tareas.escribir_entrada([cuerpo], formato)(tmp_path / entrada)
+    codigo = f"import shutil; shutil.copyfile({entrada!r}, {salida!r})"
+    limites = {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50}
+    proceso = ejecutor.Ejecucion([PY, "-c", codigo], tmp_path, _entorno(tmp_path), limites, salida=tmp_path / salida)
+    assert proceso.esperar(30) == "terminado", proceso.salida_motor
+    resultado = tareas.leer_resultado(tmp_path / salida, formato)
+    if formato == "3mf":
+        np.testing.assert_allclose(resultado.caja(), [[0, 0, 0], [10, 20, 30]], atol=1e-6, rtol=0)
+    else:
+        assert geo.volumen(resultado) == pytest.approx(250 * math.pi, rel=1e-9)
+
+
+@pytest.mark.parametrize("formato", ["3mf", "brep", "gcode", "vtk", "vtu"])
+def test_tope_de_archivo_de_salida(tmp_path, monkeypatch, formato):
+    ruta = tmp_path / f"salida.{formato}"
+    ruta.write_bytes(b"1234")
+    monkeypatch.setitem(tareas.TOPE_RESULTADO, formato, 3)
+    with pytest.raises(ValueError, match="pesa más"):
+        tareas.leer_resultado(ruta, formato)
+
+
+@pytest.mark.parametrize("formato", ["3mf", "brep", "vtk", "vtu"])
+@pytest.mark.parametrize("contenido", [b"", b"archivo mal formado"])
+def test_rechaza_archivo_vacio_o_mal_formado(tmp_path, formato, contenido):
+    ruta = tmp_path / f"salida.{formato}"
+    ruta.write_bytes(contenido)
+    with pytest.raises(ValueError, match="no se pudo leer|inválido"):
+        tareas.leer_resultado(ruta, formato)
