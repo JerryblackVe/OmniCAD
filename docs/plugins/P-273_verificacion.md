@@ -77,3 +77,30 @@ todos los llamadores y test_doc_agentes.py, test_seguimiento.py, test_claves_com
   y Ubuntu 24.04 con systemd. Comprobar los siete criterios del plan, incluido CLI, MCP y deshacer.
 - Se alcanzó el tope de seis vueltas. No se cerró P-273, no se empezó P-274 ni se tocó main.
   Veredicto: no integrar hasta completar la verificación y resolver los fallos que aparezcan.
+
+### Verificación de Claude (2026-12-08): integrar
+
+- Revisado el diff contra los 7 criterios y los casos límite: todos cubiertos por tests.
+- Ruff limpio. Tests SDK y doc en Windows: 388 OK, 3 saltados (solo Linux). En WSL Ubuntu 24.04 como usuario común,
+  con `cargo build` del ejemplo: 208 OK, 2 saltados (solo Windows).
+- Doc regenerada (`herramientas.md`) y `cli.md` con `--input`, `--apply [puerto,…]` y `--export-port`.
+- Arreglo: las filas Aplicar/Exportar quedaban tapadas por el scroll de los campos; ahora van fuera del scroll y la
+  tarjeta crece (`test_p273_filas_de_resultados_a_la_vista`).
+
+Lista de control UX (`docs/protocolo_ux.md`). Capturas en `evidencias/p273_tarjeta/` (claro 100 y 150 %, oscuro; estilo Fusion):
+
+1. 1 tarjeta: entradas, resultados y botones en la misma tarjeta (capturas). ✓
+2. ≤ 5 campos visibles: 6 puertos muestran 5 y «Más opciones» (`test_p273_tarjeta_puertos`). ✓
+3. Correr / Aplicar todo abajo a la derecha, Cancelar al lado, a la vista también al 150 % (captura `claro_moderno_150_*`). ✓
+4. Sin tocar nada: con los cuerpos ya elegidos, Correr queda habilitado y da resultado. ✓
+5. Previa: «Previa no disponible: el motor corre fuera de OmniCAD». ✓
+6. Error de 1 renglón: «La tarea no devolvió «Unión»» (tests); no hay dibujo que marcar. ✓
+7. Deshacer: Aplicar todo corre en una sola transacción; e2e +1 paso y deshacer. ✓
+8. Tooltips en Aplicar, Exportar y Aplicar todo. ✓
+9. «?» de ayuda presente (sin cambios). ✓
+10. CLI y MCP al día (`--input`, `--apply`, `--export-port`; doc regenerada). ✓
+11. Modo simple y experto: la tarjeta es la misma en los dos. ✓
+12. Tema claro, oscuro y letra 150 %: capturas de los tres; el diff no trae `#rrggbb` ni `border-radius`. ✓
+13. Sin animaciones. ✓
+14. Prueba del novato: pendiente para E7/E11. ⚠
+15. Sin reglas copiadas: solo se enlaza el protocolo. ✓

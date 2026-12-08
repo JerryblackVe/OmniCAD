@@ -402,6 +402,30 @@ def test_p273_tarjeta_puertos(monkeypatch, plugin):
     assert dlg.boton_ok.isEnabled() and set(dlg.entradas) == {"entrada"}
 
 
+def test_p273_filas_de_resultados_a_la_vista(monkeypatch, plugin):
+    """Las filas Aplicar/Exportar no quedan escondidas tras el scroll de los campos (captura del 8/12)."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+
+    declaracion = {"title": "Unir", "inputs": {n: {"format": "stl", "label": n} for n in ("a", "b")},
+                   "outputs": {n: {"format": "stl", "label": n} for n in ("union", "solo_a")}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"unir": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    _, dlg, *_ = _tarjeta(None, "unir")
+    dlg.show()
+    dlg.trabajo = SimpleNamespace(resultados={n: {"label": n, "format": "stl"} for n in ("union", "solo_a")})
+    try:
+        dlg._mostrar_salidas()
+        QApplication.processEvents()
+        assert all(not b.visibleRegion().isEmpty() and b.visibleRegion().boundingRect().height() == b.height()
+                   for b in dlg._botones_aplicar.values())
+    finally:
+        dlg.trabajo = None
+        dlg.close()
+
+
 def test_p273_autorizar_muestra_formatos():
     from omnicad.ui.dialogo_plugins import _detalle_tarea
 

@@ -90,7 +90,7 @@ class DialogoTareaNativa(QDialog):
         interior.addWidget(self.mas)
         self.salidas = QWidget()
         self.filas_salidas = QGridLayout(self.salidas)
-        interior.addWidget(self.salidas)
+        layout.addWidget(self.salidas)      # fuera del scroll: los resultados siempre a la vista
         self.salidas.hide()
         self._botones_aplicar = {}
         self._cancelar_lanzamiento = threading.Event()
@@ -325,6 +325,7 @@ class DialogoTareaNativa(QDialog):
         for control in (self.tarea, *self.entradas.values(), *self.controles.values()):
             control.setEnabled(False)
         self.salidas.show()
+        self.resize(self.size().expandedTo(self.sizeHint()))  # crece (nunca se achica): nada queda cortado
         self.boton_ok.setText("Aplicar todo")
         self.boton_ok.setEnabled(any(b.isEnabled() for b in self._botones_aplicar.values()))
         self.boton_ok.setToolTip("Sumar los resultados pendientes (Enter)")
