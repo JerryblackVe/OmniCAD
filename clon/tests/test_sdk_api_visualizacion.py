@@ -31,6 +31,16 @@ def test_fuente_invalida(opciones):
         api.visualize_plugin_data(None, **opciones)
 
 
+def test_no_sobrescribe_svg(tmp_path):
+    ruta = tmp_path / "a.csv"
+    ruta.write_bytes(b"x,y\n1,4\n")
+    destino = tmp_path / "vista.svg"
+    destino.write_text("previo", encoding="utf-8")
+    with pytest.raises(Exception, match="Ya existe el archivo"):
+        api.visualize_plugin_data(None, path=str(ruta), svg_path=str(destino))
+    assert destino.read_text(encoding="utf-8") == "previo"
+
+
 def test_cli(tmp_path, monkeypatch):
     ruta = tmp_path / "a.csv"
     ruta.write_bytes(b"x,y\n1,4\n2,8\n")

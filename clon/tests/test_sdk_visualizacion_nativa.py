@@ -87,6 +87,42 @@ def test_vector_y_vacio():
             vis.visualizar(d)
 
 
+@pytest.mark.parametrize("puntos, valores", [
+    ([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]], [[5.], [5.], [5.]]),     # constante: color medio
+    ([[3., 4., 5.]], [[7.]]),                                             # un punto: centrado
+    ([[2., 2., 2.], [2., 2., 2.]], [[0.], [9.]]),                         # puntos coincidentes
+])
+def test_campo_constante_un_punto_y_coincidentes(puntos, valores):
+    r = ciencia.Rejilla(np.array(puntos), np.array([], dtype=int), np.array([0]), np.array([], dtype=int),
+                        {"v": ciencia.Campo("point", np.array(valores))})
+    d = datos.Datos("vtk", b"", r.resumen(), r)
+    m = vis.visualizar(d, projection="xy")
+    json.dumps(m, allow_nan=False)
+    assert m["shown"] == m["total"] == len(puntos)
+    assert all(abs(s[1]) <= .5 and abs(s[2]) <= .5 for s in m["samples"])
+    if len({v for fila in valores for v in fila}) == 1:
+        assert all(s[4] == list(vis.PALETA[2]) for s in m["samples"])
+    else:
+        assert m["samples"][0][4] == list(vis.PALETA[0]) and m["samples"][-1][4] == list(vis.PALETA[-1])
+
+
+def test_leyenda_y_textos_seguros(tmp_path):
+    d = _leer(tmp_path, "vtk", VTK)
+    raiz = ET.fromstring(vis.svg(vis.visualizar(d, limit=1)))
+    textos = [t.text for t in raiz.iter("{http://www.w3.org/2000/svg}text")]
+    assert "0" in textos and "4" in textos                  # leyenda = rango completo, no el de la muestra
+    assert "1 de 3" in " ".join(textos)
+    unicode = _leer(tmp_path, "csv", "a,<b>&ñ\n1,2\n".encode())
+    bruto = vis.svg(vis.visualizar(unicode, y_column=1))
+    assert b"&lt;b&gt;" in bruto
+    assert "<b>&ñ" in ET.fromstring(bruto).find("{http://www.w3.org/2000/svg}text").text
+
+
+def test_csv_sin_filas(tmp_path):
+    with pytest.raises(ValueError, match="pares numéricos"):
+        vis.visualizar(_leer(tmp_path, "csv", b"x,y\n"))
+
+
 def test_csv(tmp_path):
     bruto = b"a,a\n" + b"".join(f"{i},{2*i}\n".encode() for i in range(1000)) + b"nan,2\n1,inf\n,\n"
     d = _leer(tmp_path, "csv", bruto)

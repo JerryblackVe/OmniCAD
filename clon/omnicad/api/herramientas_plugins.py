@@ -408,6 +408,9 @@ def visualize_plugin_data(sesion, job: str | None = None, output: str | None = N
     modelo = _tarea(visualizacion.visualizar, resultado, field=field, projection=projection,
                     x_column=x_column, y_column=y_column, limit=limit)
     if svg_path is not None:
+        if Path(svg_path).exists():
+            raise error("FILE_EXISTS", f"Ya existe el archivo: {svg_path}", "Elegí otro nombre para la vista.",
+                        "La vista no sobrescribe archivos existentes.", "Para regenerarla, borrá el .svg anterior.")
         modelo["exported"] = str(_tarea(visualizacion.exportar_svg, modelo, svg_path))
     return modelo
 

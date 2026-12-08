@@ -471,7 +471,7 @@ class DialogoTareaNativa(QDialog):
             previa.setMaximumHeight(self.fontMetrics().lineSpacing() * 8)
             self.mas.grilla.addWidget(rotulo, fila, 0)
             self.mas.grilla.addWidget(previa, fila, 1)
-            if salida["format"] in ("vtk", "vtu", "csv"):
+            if salida["format"] in ("vtk", "vtu", "csv") and isinstance(salida.get("resultado"), datos.Datos):
                 from .visualizacion_cientifica import VistaCientifica
 
                 grafico = VistaCientifica(salida["resultado"], self)
