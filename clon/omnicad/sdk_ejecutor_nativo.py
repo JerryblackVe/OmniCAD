@@ -34,6 +34,7 @@ from . import carpeta_datos
 from . import sdk_aislamiento_nativo as aislamiento
 from . import sdk_almacen_nativo as almacen
 from . import sdk_gestor_nativo as gestor
+from . import sdk_dependencias_nativas as dependencias
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_python_nativo as python
 from .sdk_puertos_nativos import preparar_archivos, puertos
@@ -531,8 +532,11 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         # No ejecutar nunca argv original, aunque el usuario haya autorizado el paquete.
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
         job_object = aislamiento.usa_job_object()
+        bibliotecas = dependencias.rutas(paquete, manifiesto, tarea["engine"], "libraries", aislado=not job_object)
         if job_object:
-            entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),
+            ruta_path = (_corta(motor.parent) if not bibliotecas else
+                         dependencias.path_windows(_corta(motor), [_corta(r) for r in bibliotecas]))
+            entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": ruta_path,
                        "TEMP": str(trabajo), "TMP": str(trabajo)}
         else:
             entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
@@ -552,7 +556,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                 argv = python.comando(paquete, manifiesto, tarea["engine"], argumentos, aislado=not job_object)
                 argv[0] = _corta(motor)
                 if not job_object:
-                    argv = aislamiento.envolver(paquete, trabajo, argv)
+                    argv = aislamiento.envolver(paquete, trabajo, argv, **({"bibliotecas": bibliotecas} if bibliotecas else {}))
                 ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
             except ControlesNoDisponibles:
                 aislamiento._estado.cache_clear()

@@ -143,7 +143,26 @@ def python_incluido(ns):
     return util.codigo(r)
 
 
+def dependencias_incluidas(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_plugin_dependencies", {"plugin": ns.plugin})
+    if ns.json or not r["ok"]:
+        util.mostrar("get_plugin_dependencies", r, ns.json, previos)
+    else:
+        motores = r["result"]["dependencies"]
+        if not motores:
+            util.decir("Sin dependencias declaradas")
+        for motor, dep in motores.items():
+            util.decir(f"{motor}: {', '.join(dep['components'])}")
+            util.decir(f"  Bibliotecas: {', '.join(dep['libraries']) or 'ninguna'}")
+            util.decir(f"  Módulos Python: {', '.join(dep['python_paths']) or 'ninguno'}")
+    return util.codigo(r)
+
+
 def registrar(sub, comun):
+    dep = sub.add_parser("plugin-dependencies", parents=[comun], help="consulta dependencias incorporadas sin ejecutar")
+    dep.add_argument("plugin", help="ID del plugin nativo instalado")
+    dep.set_defaults(func=dependencias_incluidas)
     py = sub.add_parser("plugin-python", parents=[comun], help="consulta Python incluido sin ejecutar el motor")
     py.add_argument("plugin", help="ID del plugin nativo instalado")
     py.set_defaults(func=python_incluido)

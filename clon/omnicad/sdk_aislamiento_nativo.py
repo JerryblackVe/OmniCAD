@@ -29,7 +29,7 @@ def _ruta_sistema(ruta):
     return ruta
 
 
-def envolver(paquete, trabajo, argv):
+def envolver(paquete, trabajo, argv, *, bibliotecas=()):
     """Comando fijo de confianza; argv=None comprueba el aislamiento, sin motor."""
     if sys.platform != "linux" or paquetes.plataforma_actual() != "linux-x64" or os.getuid() == 0:
         raise OSError(SIN_LINUX)
@@ -50,6 +50,11 @@ def envolver(paquete, trabajo, argv):
         prefijo = str(trabajo_original) + os.sep
         comando = ["/paquete/" + motor.as_posix(), *(
             "/trabajo/" + arg[len(prefijo):] if arg.startswith(prefijo) else arg for arg in argv[1:])]
+    if bibliotecas:
+        if argv is None or len(bibliotecas) > 16 or not all(
+                r.startswith("/paquete/") and paquetes._ruta_valida(r[len("/paquete/"):]) for r in bibliotecas):
+            raise ValueError("Rutas de bibliotecas inválidas")
+        comando = ["--bibliotecas", ":".join(bibliotecas), *comando]
     return [str(util), "--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",
             "--fork", "--kill-child", sys.executable, "-I", "-S", str(_LANZADOR.resolve()),
             str(paquete), str(trabajo), *comando]
