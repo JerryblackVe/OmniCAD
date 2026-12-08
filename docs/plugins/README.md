@@ -305,6 +305,31 @@ en Archivo › Plugins. Cada versión nueva pide autorizar de nuevo; la configur
 Ejemplo completo, con fuentes y pasos para compilarlo sin red: [`motor_nativo`](../../ejemplos/plugins/motor_nativo)
 (un EXE en Rust que usa su propia DLL, lee un recurso y la configuración, y escala una malla STL).
 
+**El paquete `.omplugin`.** Es un ZIP con `manifest.json` en la raíz y el resto de los archivos. Todo funciona sin red:
+OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `cargo build --release --offline`.
+
+| Clave del manifiesto | Qué lleva |
+|---|---|
+| `format`, `id`, `version` | `1`, el ID del plugin y `x.y.z` |
+| `platform` | `win-amd64` (los motores solo corren en Windows de 64 bits; en Linux y macOS se rechaza con un aviso) |
+| `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
+| `permissions` | Lista de: `motores` (correr EXE), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
+| `files` | El SHA-256 de cada archivo del ZIP. Un archivo de más, de menos o cambiado: no se instala |
+| `engines` | `{"nombre": "engines/x.exe"}` |
+| `tasks` | Hasta 50: motor, título, plantilla `command`, `input`/`output`, `args` tipados y `limits` |
+| `resources`, `config` | Archivos de datos del paquete; configuración de tipos simples, sin rutas absolutas |
+| `licenses` | Por componente: `spdx` y el archivo de avisos incluido (`LICENSES/…`); se muestran antes de autorizar |
+
+**Límites del paquete.** Hasta 2 GiB comprimido, 4 GiB descomprimido, 8192 archivos y una expansión de 100 a 1. Se
+copia, revisa y extrae de a bloques de 1 MiB (un paquete de 17 MiB o de 40 MiB usa ~4 MiB de memoria). Se rechazan rutas
+con `..`, absolutas, con `\`, nombres reservados de Windows, dos nombres que solo difieren en mayúsculas, enlaces y
+archivos cifrados. Los `limits` de cada tarea (`seconds`, `memory_mb`, `disk_mb`) se recortan a 3600 s, 4096 MB y
+4096 MB: nunca más que eso.
+
+**Ciclo de vida.** Instalar → inactivo → la persona revisa y **Autoriza** → se pueden correr tareas. Actualizar instala
+la versión nueva al lado y recién entonces cambia: si algo falla queda la anterior, y la nueva pide autorizar otra vez.
+Desinstalar borra la versión y su autorización.
+
 **Cómo corre una tarea.** OmniCAD arma la línea de comandos con la plantilla `command` del manifiesto (sin shell; los
 argumentos son tipados y se validan antes) y lanza el motor dentro de un objeto de trabajo de Windows:
 
@@ -321,7 +346,8 @@ hijo se escape del trabajo y mata todo si OmniCAD se cierra o se cae. OmniCAD co
 tamaño de la carpeta del trabajo, y cancela cuando la persona lo pide. Si no puede poner un control, no lanza el motor.
 
 **Qué NO aísla todavía.** El motor corre con los permisos de la persona: puede usar la red y leer sus archivos.
-Instalá solo plugins de autores en los que confiás.
+Instalá solo plugins de autores en los que confiás. El SHA-256 prueba que el paquete no se tocó, no quién lo
+hizo. Pendiente: AppContainer sin red ni archivos (P-271) y firma del publicador (P-269).
 
 **Geometría.** Una tarea declara `input` y `output` (`step`, `stl` o nada). El motor nunca toca el documento:
 

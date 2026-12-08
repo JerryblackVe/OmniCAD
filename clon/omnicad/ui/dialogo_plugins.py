@@ -25,6 +25,18 @@ def _motivo(exc, tope=300):
     return texto if len(texto) <= tope else texto[:tope - 1] + "…"
 
 
+def _tiempo(segundos):
+    """3600 → «1 hora», 90 → «90 s»: un tope que se entiende sin hacer cuentas (UX, P-268)."""
+    if segundos % 3600 == 0:
+        return f"{segundos // 3600} hora" + ("s" if segundos > 3600 else "")
+    return f"{segundos // 60} min" if segundos % 60 == 0 else f"{segundos} s"
+
+
+def _megas(mb):
+    """4096 → «4 GB», 256 → «256 MB»."""
+    return f"{mb // 1024} GB" if mb >= 1024 and mb % 1024 == 0 else f"{mb} MB"
+
+
 def _decir(estado, texto, error=False):
     """La línea de estado. Un error va en rojo, con ícono y en 60 letras (UX-9); entero, al pasar el mouse."""
     estado.setText(_motivo(f"⚠ {texto}", 60) if error else texto)
@@ -428,13 +440,12 @@ class DialogoAutorizarNativo(QDialog):
         self.permisos = QLabel("\n".join(f"• {_PERMISOS.get(p, p)}" for p in datos["permissions"]), wordWrap=True)
         layout.addWidget(self.permisos)
         self.tareas = QLabel("\n".join(
-            f"• {t['title']}: hasta {t['limits']['seconds']} s, {t['limits']['memory_mb']} MB de memoria y "
-            f"{t['limits']['disk_mb']} MB de disco" for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
+            f"• {t['title']}: hasta {_tiempo(t['limits']['seconds'])}, {_megas(t['limits']['memory_mb'])} de memoria "
+            f"y {_megas(t['limits']['disk_mb'])} de disco" for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
         self.tareas.setToolTip("Si una tarea pasa sus topes, OmniCAD la corta")
         layout.addWidget(self.tareas)
         mas = Seccion("Más opciones")
         self.licencias = QPlainTextEdit(readOnly=True)     # los avisos pueden ser largos: con su propia barra
-        self.licencias.setMaximumHeight(self.fontMetrics().lineSpacing() * 12)
         self.licencias.setToolTip("Avisos de licencia del paquete")
         mas.grilla.addWidget(self.licencias, 0, 0)
         mas.set_resumen(", ".join(f"{li['component']} ({li['spdx']})" for li in datos["licenses"]) or "Sin licencias")
@@ -447,10 +458,16 @@ class DialogoAutorizarNativo(QDialog):
         self.boton_ok.setText("Autorizar")
         self.boton_ok.setToolTip("Autorizar esta versión (Enter)")
         try:
-            self.licencias.setPlainText(self._avisos())
+            avisos = self._avisos()
         except (OSError, ValueError) as exc:     # archivos tocados después de instalar: no se autoriza a ciegas
             _decir(self.estado, f"No disponible: {_motivo(exc)}", True)
             self.boton_ok.setEnabled(False)
+            avisos = ""
+        self.licencias.setPlainText(avisos)
+        # alto justo para el aviso (un renglón de más de ~55 letras se parte); uno más largo, con su barra
+        renglones = min(sum(max(1, -(-len(linea) // 55)) for linea in avisos.split("\n")), 12)
+        margen = 2 * (self.licencias.frameWidth() + self.licencias.document().documentMargin())
+        self.licencias.setFixedHeight(int(self.fontMetrics().lineSpacing() * renglones + margen))
 
     def _avisos(self):
         carpeta = sdk_gestor_nativo.extraccion(self.nombre)
@@ -461,7 +478,9 @@ class DialogoAutorizarNativo(QDialog):
                 aviso = f.read(_TOPE_AVISO + 1)
             if len(aviso) > _TOPE_AVISO:
                 aviso = aviso[:_TOPE_AVISO] + "…"
-            partes.append(f"{licencia['component']} ({licencia['spdx']})\n{aviso.strip()}")
+            # con una sola licencia, el resumen de «Más opciones» ya dice de qué es: no se repite (UX, P-268)
+            partes.append(aviso.strip() if len(licencias) == 1
+                          else f"{licencia['component']} ({licencia['spdx']})\n{aviso.strip()}")
         return "\n\n".join(partes) or "El paquete no declara licencias de terceros"
 
     def _guardar(self):

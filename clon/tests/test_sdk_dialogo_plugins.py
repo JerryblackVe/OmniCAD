@@ -198,8 +198,9 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
 
     tarjeta = DialogoAutorizarNativo("motor", dlg)
     assert "Correr sus programas" in tarjeta.permisos.text() and "mallas" in tarjeta.permisos.text()
-    assert "hasta 3600 s, 256 MB" in tarjeta.tareas.text()
-    assert "motor (MIT)\nMIT" in tarjeta.licencias.toPlainText()
+    assert "hasta 1 hora, 256 MB de memoria" in tarjeta.tareas.text()      # sin cuentas (UX)
+    assert tarjeta.licencias.toPlainText() == "MIT"     # el resumen ya dice «motor (MIT)»: no se repite
+    assert tarjeta.licencias.height() < tarjeta.fontMetrics().lineSpacing() * 3     # alto justo, no un cuadro vacío
     QTest.mouseClick(tarjeta.boton_cancelar, Qt.LeftButton)
     assert not sdk_gestor_nativo.concedido("motor")
     monkeypatch.setattr(DialogoAutorizarNativo, "exec", lambda self: QTest.mouseClick(self.boton_ok, Qt.LeftButton)
@@ -232,3 +233,10 @@ def test_nativo_tocado_no_se_autoriza(app_plugins, tmp_path):
     tarjeta = DialogoAutorizarNativo("motor")
     assert not tarjeta.boton_ok.isEnabled() and tarjeta.estado.text().startswith("⚠ No disponible")
     tarjeta.close()
+
+
+def test_topes_en_unidades_que_se_entienden():
+    """La tarjeta Autorizar dice «1 hora» y «4 GB», no «3600 s» ni «4096 MB» (UX, P-268)."""
+    from omnicad.ui.dialogo_plugins import _megas, _tiempo
+    assert [_tiempo(s) for s in (3600, 7200, 120, 90)] == ["1 hora", "2 horas", "2 min", "90 s"]
+    assert [_megas(mb) for mb in (4096, 256, 1500)] == ["4 GB", "256 MB", "1500 MB"]

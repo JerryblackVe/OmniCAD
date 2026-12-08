@@ -44,6 +44,9 @@ def _valor(control):
     return control.value()
 
 
+SIN_PREVIA = "Previa no disponible: el motor corre fuera de OmniCAD"
+
+
 class DialogoTareaNativa(QDialog):
     """Una tarjeta para una tarea: Correr → barra de avance (Cancelar la corta) → Aplicar o Exportar…"""
 
@@ -93,6 +96,8 @@ class DialogoTareaNativa(QDialog):
         if not gestor.disponible():
             self.boton_ok.setEnabled(False)
             _decir(self.estado, gestor.NO_DISPONIBLE, True)
+        else:     # UX-8: el resultado se ve recién al aplicar (un paso que se deshace)
+            _decir(self.estado, SIN_PREVIA)
 
     # ---------------------------------------------------------------- armar los campos de la tarea elegida
     def _armar(self, *_):

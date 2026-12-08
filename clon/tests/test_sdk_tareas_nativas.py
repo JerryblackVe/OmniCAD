@@ -363,7 +363,9 @@ def test_la_tarjeta_no_se_traba_si_lanzar_falla_de_golpe(plugin, monkeypatch):
     def roto(*_):
         raise RuntimeError("se rompió la copia")
     monkeypatch.setattr(tareas, "iniciar", roto)
+    from omnicad.ui.dialogo_tarea_nativa import SIN_PREVIA
     _, dlg, clic, hasta, _ = _tarjeta(None, "t")
+    assert dlg.estado.text() == SIN_PREVIA and len(SIN_PREVIA) <= 60       # UX-8: sin previa, lo dice
     clic(dlg.boton_ok)
     hasta(lambda: not dlg.reloj.isActive())
     assert "se rompió la copia" in dlg.estado.text() and dlg.boton_ok.isEnabled() and dlg.trabajo is None

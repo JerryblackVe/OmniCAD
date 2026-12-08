@@ -196,3 +196,27 @@ def test_fuera_de_windows_queda_en_gris(datos, tmp_path, monkeypatch):
     monkeypatch.setattr(gestor.platform, "machine", lambda: "ARM64")
     resumen = gestor.resumen(gestor.instalados()["motor"])
     assert resumen["available"] is False and resumen["unavailable_reason"] == gestor.NO_DISPONIBLE
+
+
+def test_paquete_de_17_mib_se_instala_por_bloques(datos, tmp_path):
+    """Un .omplugin de más de 16 MiB comprimido (os.urandom: no se comprime) se copia, revisa y extrae de a bloques de
+    1 MiB: el pico de memoria de Python queda muy por debajo del tamaño del paquete (P-268, criterio 3)."""
+    import hashlib
+    import os
+    import tracemalloc
+    grande = os.urandom(17 * 1024**2)
+    ruta = _paquete(tmp_path, archivos={"engines/motor.exe": b"motor", "LICENSES/motor.txt": b"MIT",
+                                        "resources/datos.bin": grande}, resources=["resources/datos.bin"])
+    assert ruta.stat().st_size > 16 * 1024**2
+    huella = hashlib.sha256(grande).hexdigest()
+    del grande
+    tracemalloc.start()
+    try:
+        gestor.instalar(ruta)
+        _, pico = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    print(f"pico de memoria al instalar {ruta.stat().st_size / 1024**2:.1f} MiB: {pico / 1024**2:.2f} MiB")
+    assert pico < 6 * 1024**2      # medido 2026-12-07 (Windows): 4,12 MiB con 17 y con 40 MiB: no crece con el paquete
+    extraido = gestor.extraccion("motor") / "resources" / "datos.bin"
+    assert hashlib.sha256(extraido.read_bytes()).hexdigest() == huella

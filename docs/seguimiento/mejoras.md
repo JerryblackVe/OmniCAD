@@ -321,6 +321,8 @@ Abierto 1.
 5. La misma tarea se descubre y corre desde la interfaz, el Asistente IA, MCP y CLI, con estado, progreso, cancelación y resultado comprobables. La autorización no se puede saltar desde las herramientas ni al abrir un documento.
 6. La guía del SDK cubre formato, compatibilidad, empaquetado y ciclo de vida, motor offline, licencias, permisos y límites reales de aislamiento, geometría/mallas y uso desde IA/MCP/CLI. Entregar doc de herramientas regenerada, novedad en `CHANGELOG.md`, pruebas del SDK (incluida regresión `.whl`), ruff y `tests_afectados.py --correr` según el protocolo, lista de control de [UX](../protocolo_ux.md) y evidencia de Windows. Si falta una verificación, declararla; el coordinador la comprueba antes de integrar.
 
+**Falta verificar (7/12, al cerrar la etapa 3c):** criterios 1 y 2 en OmniCAD instalado con el instalador y en una máquina limpia sin red (lo probado es la copia de desarrollo en Windows), y la prueba del novato (UX-19) de las tarjetas Autorizar y Correr tarea, a cargo de E11 con el OK de Gerardo.
+
 ### P-158 · Mensajes de los paneles: cortos, con ícono y gráficos (Gerardo, 2026-11-15)
 Gerardo: «estos textos gigantes no los quiero. Son feos y el usuario no los va a entender. Hay que hacer la app más intuitiva, menos texto, más gráfica, más entendible hasta para un niño de 10 años». Caso: el aviso del Empalme de 6 renglones («el asa frena en 36.26 mm… reordená los empalmes del timeline…»).
 Especificación (prioridad 1: toca los paneles de bocetos y sólido):

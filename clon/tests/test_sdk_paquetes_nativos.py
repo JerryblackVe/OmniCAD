@@ -1,6 +1,8 @@
 """Pruebas del lector inerte de P-268 (sin Qt ni motores)."""
+import json
 import os
-from zipfile import ZIP_STORED
+import stat
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 import pytest
 from _omplugin import escribir, id_valido, manifiesto
@@ -46,6 +48,21 @@ def test_paquete_grande(tmp_path):
 def test_rutas_inseguras(tmp_path, nombre):
     ruta = _paquete(tmp_path, {**_EXE, nombre: b"y"})
     with pytest.raises(ValueError, match="inseguro|incompatible"):
+        inspeccionar(ruta, id_valido)
+
+
+@pytest.mark.parametrize("atributos", [(stat.S_IFLNK | 0o777) << 16, 0x400], ids=["enlace", "reparse"])
+def test_enlaces_rechazados(tmp_path, atributos):
+    """Un miembro marcado como enlace simbólico (Unix) o punto de reanálisis (Windows) no se instala (P-268, criterio 3)."""
+    destino = b"../../fuera"
+    ruta = tmp_path / "enlace.omplugin"
+    with ZipFile(ruta, "w") as paquete:
+        paquete.writestr("manifest.json", json.dumps(manifiesto({**_EXE, "engines/enlace": destino})))
+        paquete.writestr("engines/motor.exe", _EXE["engines/motor.exe"])
+        info = ZipInfo("engines/enlace")
+        info.external_attr = atributos
+        paquete.writestr(info, destino)
+    with pytest.raises(ValueError, match="inseguro"):
         inspeccionar(ruta, id_valido)
 
 
