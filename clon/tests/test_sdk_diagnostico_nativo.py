@@ -158,3 +158,48 @@ def test_cambio_de_version(entorno):
     entorno.accion = lambda _: entorno.registro.update(sha256="b" * 64)
     r = diag.diagnosticar("p")
     assert r["motors"][0]["state"] == "changed" and not r["integrity"]
+
+
+@pytest.mark.parametrize("enlace", ["duro", "simbolico"])
+def test_informe_enlace(entorno, tmp_path, enlace):
+    externo = tmp_path / "externo.json"
+    externo.write_bytes(json.dumps(_informe()).encode())
+
+    def sustituir(ruta):
+        ruta.unlink()
+        try:
+            if enlace == "duro":
+                os.link(externo, ruta)
+            else:
+                ruta.symlink_to(externo)
+        except OSError:
+            pytest.skip("Sistema sin soporte para este enlace")
+
+    entorno.accion = sustituir
+    assert diag.diagnosticar("p")["motors"][0]["state"] == "failed"
+    assert externo.exists() and not (tmp_path / "trabajo").exists()
+
+
+def test_cancelar_impide_siguiente(entorno, tmp_path):
+    cancelar = threading.Event()
+    m = entorno.registro["manifest"]
+    m["engines"]["otro"] = "motor"
+    m["tasks"]["prueba_otro"] = _tarea("otro")
+    m["self_tests"]["otro"] = "prueba_otro"
+    entorno.accion = lambda _: cancelar.set()
+    r = diag.diagnosticar("p", cancelacion=cancelar)
+    assert [m["state"] for m in r["motors"]] == ["canceled", "canceled"]
+    assert len(entorno.llamadas) == 1 and not (tmp_path / "trabajo").exists()
+
+
+def test_error_arranque(entorno, monkeypatch):
+    def falla(*args, **kwargs):
+        raise OSError("Control no disponible")
+
+    monkeypatch.setattr(diag.ejecutor, "iniciar_tarea", falla)
+    assert diag.diagnosticar("p")["motors"][0]["state"] == "failed"
+
+
+def test_log_no_inyecta_controles():
+    r = diag._fila("motor", "failed", "Falló", salida="\x1b[31mtexto\r\n\x00")
+    assert r["engine_output"] == "[31mtexto\n"

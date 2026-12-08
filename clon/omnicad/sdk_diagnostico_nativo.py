@@ -45,6 +45,8 @@ def _vigente(nombre, sha):
 
 def _integridad(nombre, registro, cancelar):
     """Comprueba los bytes actuales, no solo los metadatos de extracción."""
+    if not all(paquetes._ruta_valida(r) for r in registro["manifest"]["files"]):
+        return False
     raiz = gestor.extraccion(nombre)
     info = raiz.lstat()
     if puertos._es_enlace(info) or not stat.S_ISDIR(info.st_mode):
@@ -76,8 +78,9 @@ def _integridad(nombre, registro, cancelar):
 
 
 def _fila(motor, estado, mensaje, checks=None, salida=""):
+    salida = "".join(c for c in salida[-2000:] if c in "\n\t" or not unicodedata.category(c).startswith("C"))
     return {"engine": motor, "state": estado, "message": mensaje, "checks": checks or [],
-            "engine_output": salida[-2000:]}
+            "engine_output": salida}
 
 
 def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
@@ -106,7 +109,9 @@ def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
     except InterruptedError:
         return _fila(motor, "canceled", "Diagnóstico cancelado", salida=salida)
     except PermissionError:
-        return _fila(motor, "not_granted", "Autorizá el plugin primero", salida=salida)
+        if not gestor.concedido(nombre):
+            return _fila(motor, "not_granted", "Autorizá el plugin primero", salida=salida)
+        return _fila(motor, "failed", "No se pudo abrir motor o informe", salida=salida)
     except (OSError, ValueError, RuntimeError):
         return _fila(motor, "failed", "Motor o informe inválido", salida=salida)
     finally:

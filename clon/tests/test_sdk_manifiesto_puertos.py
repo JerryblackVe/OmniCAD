@@ -12,7 +12,7 @@ from omnicad import sdk_puertos_nativos as puertos
 _EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
 
 
-@pytest.mark.parametrize("formato", [1, 2, 3, 4])
+@pytest.mark.parametrize("formato", [1, 2, 3, 4, 5])
 @pytest.mark.parametrize("linux", [False, True])
 def test_manifiesto_ejemplo(tmp_path, formato, linux):
     especificacion = importlib.util.spec_from_file_location("empaquetar", _EJEMPLO / "empaquetar.py")
@@ -37,9 +37,12 @@ def test_manifiesto_ejemplo(tmp_path, formato, linux):
             assert leido["tasks"]["estadisticas"]["inputs"]["tabla"]["source"] == "file"
             assert leido["tasks"]["escalar_parametros"]["outputs"]["nuevos"]["apply"] == "parameters"
             assert {"datos", "parametros"} <= set(leido["permissions"])
-        if formato == 4:
+        if formato >= 4:
             assert leido["tasks"]["campo_altura"]["outputs"]["campo_xml"]["format"] == "vtu"
             assert leido["tasks"]["espiral"]["outputs"]["trayectoria"]["format"] == "gcode"
+        if formato == 5:
+            assert leido["self_tests"] == {"motor": "autoprueba"}
+            assert leido["tasks"]["autoprueba"]["limits"] == paquetes.LIMITES_AUTOPRUEBA
 
 
 @pytest.mark.parametrize("formato", [3, 4])
@@ -95,3 +98,19 @@ def test_cancelar_despues_de_dos_copias(tmp_path):
     assert (tmp_path / "entrada/a.stl").read_bytes() == b"a"
     assert (tmp_path / "entrada/b.stl").read_bytes() == b"b"
     assert not (tmp_path / "salida").exists()
+
+
+@pytest.mark.parametrize("formato", [4, 5])
+def test_paquete_autoprueba_segun_version(tmp_path, formato):
+    archivos = {"engines/motor.exe": b"no se ejecuta"}
+    tarea = {"engine": "motor", "title": "Prueba", "inputs": {},
+             "outputs": {"report": {"format": "json", "label": "Informe"}},
+             "command": ["autoprueba", "{report}"], "limits": paquetes.LIMITES_AUTOPRUEBA}
+    datos = manifiesto(archivos, format=formato, permissions=["motores", "datos"],
+                       tasks={"prueba": tarea}, self_tests={"motor": "prueba"})
+    ruta = escribir(tmp_path / "motor.omplugin", archivos, datos)
+    if formato == 4:
+        with pytest.raises(ValueError, match="formato 5"):
+            paquetes.inspeccionar(ruta, id_valido, plataforma="win-amd64")
+    else:
+        assert paquetes.inspeccionar(ruta, id_valido, plataforma="win-amd64") == datos
