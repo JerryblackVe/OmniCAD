@@ -662,3 +662,82 @@ versión cambiada durante ejecución, cancelación antes del lanzamiento.
 no enviar documento, no usar shell, no aceptar rutas del reporte, validar límites y salida
 antes de leer, reutilizar exactamente el ejecutor con sus controles. La autoverificación
 no reemplaza P-271 ni P-269. Si falta un control, denegar el lanzamiento.
+
+## 10. Encargo completo · P-269 · Firma digital del publicador
+
+**Rama:** `trabajo/chatgpt-P-269`, base `adb1cbd307064ad6874844fbc22a0f290ef256a3`.
+No depende de P-271 (sección 9 en su rama). Solo P-269.
+
+**Objetivo.** Distinguir integridad del paquete de procedencia: demostrar posesión de una
+clave de firma, mostrar su huella y conservar continuidad de publicador en las actualizaciones.
+Una clave entregada por el paquete no certifica por sí sola el nombre de una persona o empresa.
+
+**Biblioteca:** Ed25519 de `cryptography` (46.0.4 instalada en el entorno de ChatGPT).
+SHA-256 de hashlib para huella e inventario. Sin nuevas dependencias ni criptografía propia.
+No figura como dependencia directa en requirements.txt: si no está disponible en la PC,
+rechazar paquetes firmados; los anteriores se identifican explícitamente como sin firma.
+
+**Contrato exacto:**
+- Manifiesto `format: 6`, conserva los contratos 1–5 y sus tareas. En 6 se exige
+  `"publisher": {"name":"Nombre declarado","public_key":"<64 hex minúscula>","signature":"<128 hex minúscula>"}`.
+  Clave pública Ed25519 cruda de 32 bytes, firma de 64 bytes. Nombre de 1–100 caracteres
+  visibles, sin controles ni saltos. Claves extra o faltantes: rechazo.
+  Formatos 1–5 rechazan publisher; formato 6 conserva self_tests opcional.
+- Bytes firmados: UTF-8 de json.dumps del objeto completo, con publisher.signature omitido,
+  sort_keys=True, separators=(",",":"), ensure_ascii=True, allow_nan=False.
+  Sin BOM ni salto final. Incluye ID, versión, plataforma, permisos, motores, tareas,
+  nombre, clave e inventario SHA-256 de todos los archivos. La firma no cubre metadatos ZIP
+  irrelevantes. JSON duplicado o no finito se rechaza. Verificar con Ed25519PublicKey.verify;
+  error claro y ningún cambio de instalación si es inválida o falta en formato 6.
+- Formatos 1–5 sin firma siguen instalables e inactivos; cada inspección, instalación,
+  actualización, listado y autorización los identifica como «Sin firma del publicador».
+  No presentar clave propia del paquete como identidad certificada.
+  Firma válida: «Firma válida; identidad no certificada». Mostrar nombre declarado y
+  SHA-256 completo (64 hex) de la clave pública cruda, para comparar por canal independiente.
+  La autorización local de la versión sigue siendo la única decisión de confianza;
+  no existe CA, confianza global automática, red, claves privadas guardadas ni revocación remota.
+- Antes de actualizar un paquete firmado, exigir la misma clave pública y firma válida
+  del nuevo paquete, sin degradación a formato anterior. Cambio de clave se rechaza;
+  migración de clave requiere decisión local explícita (desinstalar y reinstalar, fuera de este flujo).
+  Desde paquete sin firma se admite uno firmado. La autorización nunca se hereda.
+  Revalidar la firma del manifiesto instalado al conceder y comprobar la concesión;
+  un registro firmado inválido/no verificable no puede correr. No sustituye aislamiento P-271.
+- Resultado común `publisher`: {state: "unsigned"|"valid"|"invalid"|"unavailable",
+  name: string|null, fingerprint: string|null, message: string}. valid = firma correcta,
+  no identidad certificada. En inspección/instalación el error de firma rechaza la operación;
+  en listado de registros dañados se muestra invalid/unavailable y no se autoriza.
+- MCP: `get_native_publisher_status(plugin)` consulta registro sin ejecutar; resultados de
+  check_plugin_package, install/update_native_plugin y list_plugins incluyen publisher;
+  estados inválidos de paquetes se informan como INVALID_PLUGIN_PACKAGE. No se añade
+  ninguna herramienta de firma, concesión ni importación de clave privada a MCP.
+- CLI: `omnicad plugin-publisher <plugin> [--json]`, 0 si válida, 1 si ausente,
+  inválida o biblioteca no disponible. La comprobación de paquetes sigue en check_plugin_package.
+  Ejemplo de publicador: script local del ejemplo motor_nativo, recibe PEM Ed25519 privada
+  existente por ruta y firma manifiesto en formato 6; no guarda ni muestra la clave privada.
+  Sin clave el empaquetador conserva formato anterior y avisa que no está firmado.
+  Pruebas crean claves efímeras en memoria; ninguna clave privada en Git.
+- UI: aviso en instalación/actualización y tarjeta Autorizar, texto plano, nombre y huella
+  seleccionable. Confirmación local explícita de haber leído el aviso para firma válida
+  no certificada o sin firma; botón gris si firma inválida/no verificable. Conservar aviso
+  de autoprueba y autorización atada a SHA exacto. Sin cambios en ruedas .whl.
+- Guía, CHANGELOG, catálogos regenerados, lista UX. No tocar PROJECT_LOG.md.
+
+**Criterios de aceptación (medibles):**
+1. Formatos 1–5 intactos y aviso explícito; formato 6 válido con Ed25519, rechaza ausencia,
+   claves desconocidas, firma mal formada, duplicados, NaN, nombre inválido.
+2. Alterar un byte de motor o modificar ID, versión, permiso, tarea, nombre, clave o hash
+   sin firmar otra vez produce rechazo antes de publicar, incluso recalculando inventario.
+3. Misma clave y versión nueva válida permite actualizar y pide autorización otra vez;
+   clave distinta, firma incorrecta o degradación a sin firma conserva la versión anterior.
+4. Biblioteca ausente: firmado no se instala ni autoriza; antiguos muestran sin firma.
+   Registro firmado alterado no se concede ni corre. Ningún paquete ejecutado al inspeccionar.
+5. Huella coincide con SHA-256 de clave cruda; MCP/CLI/instalación/listado muestran estado
+   consistente, códigos CLI 0/1, no devuelven secretos ni certifican identidad falsa.
+6. Tarjeta muestra aviso incluso sin firma, huella completa y confirmación; firma inválida
+   deja Autorizar gris. Probar texto plano, cambio de versión mientras abierta, 150 % y lista UX.
+7. Ejemplo firmado con clave efímera pasa verificación, sin dependencias nuevas;
+   Ruff, tests afectados, catálogos generados y pruebas Windows/Linux usuario común.
+
+**Casos límite:** claves de otro algoritmo, clave/firma truncada, mayúsculas,
+firma de otra versión, reordenar JSON, Unicode, archivo enorme, biblioteca ausente,
+actualización concurrente, registro anterior sin metadatos de firma. No iniciar P-277.
