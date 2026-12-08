@@ -319,7 +319,8 @@ def resumen(registro):
         entradas, salidas = puertos(tarea)
         tareas.append({"id": clave, "title": tarea["title"], "input": tarea.get("input"),
                        "output": tarea.get("output"), "inputs": entradas, "outputs": salidas,
-                       "limits": paquetes.limites_efectivos(tarea)})
+                       "limits": paquetes.limites_efectivos(tarea),
+                       **({"gpu": tarea["gpu"]} if "gpu" in tarea else {})})
     return {"id": manifiesto["id"], "kind": "native", "version": manifiesto["version"], "sha256": registro["sha256"],
             "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
             "available": disponible(), "unavailable_reason": None if disponible() else NO_DISPONIBLE,
