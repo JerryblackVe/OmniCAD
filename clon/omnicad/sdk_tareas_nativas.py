@@ -291,7 +291,7 @@ class TrabajoGuardado:
     """Metadatos livianos; solo al pedir resultados se vuelven a leer las copias."""
     def __init__(self, carpeta):
         self.carpeta, self.id = carpeta, carpeta.name
-        self._resultados = None
+        self._resultados = self._vistas = None
         try:
             self.registro = r = historial.recuperar(carpeta)
             self.plugin, self.tarea_id, self.tarea = r["plugin"], r["task"], r["declaration"]
@@ -329,8 +329,10 @@ class TrabajoGuardado:
 
     @property
     def vistas_datos(self):
-        return {n: datos.vista_previa(s["resultado"]) for n, s in self.resultados.items()
-                if isinstance(s["resultado"], datos.Datos)}
+        if self._vistas is None:
+            self._vistas = {n: datos.vista_previa(s["resultado"]) for n, s in self.resultados.items()
+                            if isinstance(s["resultado"], datos.Datos)}
+        return self._vistas
 
     def cancelar(self):
         if self.estado in ("preparando", *ACTIVOS):

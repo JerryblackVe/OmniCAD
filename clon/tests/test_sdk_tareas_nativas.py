@@ -605,3 +605,17 @@ def test_p275_tarjeta_ciencia(tmp_path, monkeypatch, plugin):
     finally:
         dlg.trabajo = None
         dlg.close()
+
+
+def test_p279_tarjeta_interrumpida(motor, monkeypatch):
+    fila = {"job": "abcdef012345", "plugin": "motor", "task": "copiar", "title": "Copiar",
+            "state": "interrumpido", "message": "Trabajo interrumpido: volvé a correrlo", "can_retry": True}
+    monkeypatch.setattr(tareas, "trabajos", lambda: [SimpleNamespace(plugin="motor", datos=lambda: fila)])
+    _, dlg, _, hasta, _ = _tarjeta(motor, "copiar")
+    try:
+        hasta(lambda: dlg.historial.count() == 2)
+        dlg.historial.setCurrentIndex(1)
+        assert not dlg.mas.isHidden() and not dlg.ver_guardado.isEnabled() and dlg.repetir_guardado.isEnabled()
+        assert "volvé a correrlo" in dlg.estado.text()
+    finally:
+        dlg.reject()

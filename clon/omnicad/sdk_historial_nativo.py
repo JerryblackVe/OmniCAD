@@ -57,7 +57,8 @@ def _contrato(registro):
                                "message", "inputs", "outputs", "engine_output", "inputs_complete"), (), "trabajo")
 
     def nombre(n):
-        return isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", n) is not None
+        return (isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,23}", n) is not None
+                and "__" not in n and not n.endswith("_"))
 
     tarea = registro["declaration"]
     if (type(registro["format"]) is not int or registro["format"] != 1 or not nombre(registro["plugin"])

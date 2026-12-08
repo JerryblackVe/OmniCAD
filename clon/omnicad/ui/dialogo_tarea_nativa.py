@@ -229,6 +229,8 @@ class DialogoTareaNativa(QDialog):
         for t in self._historial_buzon["filas"]:
             self.historial.addItem(f"{t['title']} · {t['state']} · {t['job']}", t)
         self.historial.blockSignals(False)
+        if self._historial_buzon["filas"] and not self.reloj.isActive() and self.trabajo is None:
+            self._armar()
         self._estado_guardado()
 
     def _estado_guardado(self, *_):
@@ -260,6 +262,7 @@ class DialogoTareaNativa(QDialog):
                 t = tareas.repetir(fila["job"], cancelar) if repetir else tareas.trabajo(fila["job"])
                 if not repetir:
                     tareas.resultados_listos(t)
+                    _ = t.vistas_datos  # también preparar las vistas fuera de Qt
                 buzon["trabajo"] = t
                 if repetir and cancelar.is_set():
                     t.cancelar()
@@ -338,11 +341,16 @@ class DialogoTareaNativa(QDialog):
             rotulo.setFixedWidth(ANCHO_ETIQUETA)
             grilla.addWidget(rotulo, fila, 0)
             grilla.addWidget(control, fila, 1)
-        fila_historial = self.mas.grilla.rowCount()
-        self.mas.grilla.addWidget(QLabel("Trabajos guardados"), fila_historial, 0)
-        self.mas.grilla.addWidget(self.panel_historial, fila_historial, 1)
-        self.mas.setVisible(True)
-        self.mas.set_resumen(", ".join([*(etiqueta for etiqueta, _ in filas[VISIBLES:]), "Trabajos guardados"]))
+        extras = [etiqueta for etiqueta, _ in filas[VISIBLES:]]
+        tiene_historial = self.historial.count() > 1
+        self.panel_historial.setVisible(tiene_historial)
+        if tiene_historial:
+            fila_historial = len(extras)
+            self.mas.grilla.addWidget(QLabel("Trabajos guardados"), fila_historial, 0)
+            self.mas.grilla.addWidget(self.panel_historial, fila_historial, 1)
+            extras.append("Trabajos guardados")
+        self.mas.setVisible(bool(extras))
+        self.mas.set_resumen(", ".join(extras))
         if antigua:
             disponible = gestor.disponible()
             self.boton_ok.setEnabled(disponible)
@@ -460,6 +468,7 @@ class DialogoTareaNativa(QDialog):
         self.reloj.stop()
         self._ocupado(False)
         self.exportar.setEnabled(False)
+        self._actualizar_historial()
         if t.estado != "listo":
             self.trabajo = None
             self._validar_campos()

@@ -84,3 +84,16 @@ Para generar sin autoprueba, empaquetar(formato=4).
 | `src/lib.rs` | La biblioteca: solo funciones con tipos de C (`escalar`, `version_calculo`) |
 | `empaquetar.py` | Arma el `.omplugin` de la plataforma donde se compiló, con su `manifest.json` (hashes, tarea, límites, licencia) |
 | `LICENSE` | MIT; va en el paquete como aviso de licencia |
+
+
+### Recuperar un trabajo (P-279)
+
+Con el motor de ejemplo instalado y autorizado:
+```
+omnicad plugin-task motor_nativo estadisticas --input tabla=@t.csv --export resumen=r.json --json
+omnicad plugin-jobs --json
+omnicad call get_plugin_task_result job=<job> output=normalizada export_path=recuperada.csv
+omnicad plugin-retry <job> --json
+```
+Usá el ID real devuelto en el primer comando. Cada comando abre otro proceso; el resultado
+y las entradas originales quedan en disco. La repetición crea otro ID y no aplica cambios.
