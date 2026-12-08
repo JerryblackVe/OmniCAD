@@ -54,14 +54,17 @@ def _guardar(carpeta, registro):
 
 def _contrato(registro):
     puertos._claves(registro, ("format", "plugin", "task", "sha256", "declaration", "args", "config", "state",
-                               "message", "inputs", "outputs", "engine_output"), (), "trabajo")
+                               "message", "inputs", "outputs", "engine_output", "inputs_complete"), (), "trabajo")
+
     def nombre(n):
         return isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", n) is not None
+
     tarea = registro["declaration"]
     if (type(registro["format"]) is not int or registro["format"] != 1 or not nombre(registro["plugin"])
             or not nombre(registro["task"]) or not isinstance(registro["sha256"], str)
             or not re.fullmatch(r"[0-9a-f]{64}", registro["sha256"]) or registro["state"] not in ESTADOS
             or not isinstance(tarea, dict) or not nombre(tarea.get("engine"))
+            or type(registro["inputs_complete"]) is not bool
             or not isinstance(registro["args"], dict) or not isinstance(registro["config"], dict)
             or not isinstance(registro["message"], str) or not isinstance(registro["engine_output"], str)):
         raise ValueError(NO_RECUPERABLE)
@@ -161,12 +164,13 @@ class Archivo:
         self.cerrojo.__enter__()
         self.registro = {"format": 1, "plugin": plugin, "task": tarea_id, "sha256": sha, "declaration": tarea,
                          "args": valores, "config": config, "state": "preparando", "message": "",
-                         "inputs": {}, "outputs": {}, "engine_output": ""}
+                         "inputs": {}, "outputs": {}, "engine_output": "", "inputs_complete": False}
         try:
             _contrato(self.registro)
             _guardar(self.carpeta, self.registro)
             _sincronizar(self.carpeta.parent)
             self.registro["inputs"] = _capturar(trabajo, self.carpeta, tarea, 0)
+            self.registro["inputs_complete"] = True
             self.finalizar("corriendo", "", "")
         except BaseException:
             self.cerrar()
