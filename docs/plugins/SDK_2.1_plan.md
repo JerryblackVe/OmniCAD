@@ -565,3 +565,99 @@ científico para recibir sus casos y devolver sus números.
   autorizado.
 - `read_plugin_task_output` y la vista previa leen solo de la carpeta del trabajo y no interpretan nada: el texto se
   muestra como texto.
+
+## 8. Encargo completo · P-276 · Diagnóstico y autoverificación de motores
+
+**Rama:** `trabajo/chatgpt-P-276`, desde `e95103aaa5f4df9eaf6e65fa49bd978e364fd659`
+(P-275, excepción indicada por Gerardo; OpenCode verifica P-275 en su rama). Solo P-276.
+
+**Objetivo.** Saber si un motor instalado conserva sus archivos, puede arrancar y supera una prueba propia.
+Un paquete profesional debe poder comprobar sus bibliotecas y cálculos mínimos sin abrir un documento.
+
+**Base y dependencias:** ninguna nueva. Reusar `sdk_paquetes_nativos.inspeccionar`, el inventario
+SHA-256, el gestor y la autorización vinculada a la identidad; `sdk_ejecutor_nativo.iniciar_tarea`,
+Job Object/systemd del usuario, límites, cancelación, salida acotada y carpeta temporal.
+Reusar `sdk_puertos_nativos.comprobar_salida` y el lector JSON estricto. Sin Qt en SDK.
+No agregar aislamiento de red/archivos (P-271), firma, persistencia de trabajos ni runtimes.
+
+**Contrato:**
+- Manifiesto `format: 5`. Conserva los formatos 1–4 sin cambio; estos rechazan la nueva clave.
+  Clave raíz opcional `"self_tests": {"motor": "autoprueba"}`, mapa de ID de motor declarado a ID de
+  tarea declarada; máximo 8, sin motor ni tarea desconocidos. La tarea corresponde al mismo engine,
+  tiene inputs {}, args ausentes o {}, una sola salida obligatoria `report` JSON (sin apply),
+  y usa el marcador {report}. Requiere los permisos existentes motores y datos. Sin nuevas rutas
+  ni comandos especiales: se aplican todas las reglas normales de la tarea. Formato 5 acepta los
+  mismos nueve formatos que 4. Un motor sin prueba declarada sigue siendo válido.
+- Límites adicionales de una prueba: seconds <= 10, memory_mb <= 256, disk_mb <= 16 (declarados
+  explícitamente, no ampliar los límites del ejecutor). Una prueba a la vez dentro del diagnóstico.
+- Informe del motor: archivo report.json, máximo 64 KiB, UTF-8, JSON estricto, objeto exacto
+  `{"ok": true, "checks": [{"name": "calculo", "ok": true, "message": "2+2=4"}]}`.
+  De 1 a 32 comprobaciones, nombre único no vacío de hasta 64 caracteres, mensaje de hasta 200;
+  sin saltos ni controles, booleanos reales, ok equivale a all(checks.ok). Claves extra o faltantes,
+  duplicados, datos no finitos, salida ausente o excesiva: fallo. Exit 0 no basta para aprobar.
+- Diagnóstico estático al instalar/actualizar: ya se comprueba inventario, plataforma, hashes y
+  declaración; se informa la prueba declarada pendiente de autorización. **Nunca ejecutar al
+  instalar sin autorización** (incluida instalación por API/CLI). La ventana ejecuta automáticamente
+  las pruebas declaradas después de la primera autorización de esa identidad; no autoriza a pedido
+  del motor. A pedido también se comprueba el SHA-256 actual de los archivos de la extracción
+  antes de arrancar. No confiar solo en fecha y tamaño. Sin prueba: estado not_declared.
+- Nuevo `sdk_diagnostico_nativo.py`: `diagnosticar(plugin, motor=None, *, ejecutar=True, cancelacion=None)`.
+  Obtiene registro instalado, valida identidad/integridad, plataforma y autorización; no necesita
+  documento. Para cada motor elegido: usa la misma tarea y ejecutor, espera, valida report solo
+  dentro de la carpeta del trabajo, elimina temporales incluso al fallar. La cancelación corta
+  el proceso y no lanza los siguientes. Si cambia la versión durante la prueba, no dar aprobado.
+  Sin almacenar resultados persistentes; la prueba es una instantánea informativa, no certifica
+  seguridad ni bloquea automáticamente tareas normales. Una falla no concede ni revoca permisos.
+- Resultado API: `{"plugin": id, "sha256": hash, "integrity": bool, "granted": bool,
+  "available": bool, "motors": [{"engine": id, "state": "...", "message": "...",
+  "checks": [...], "engine_output": "..."}]}`. Estado passed/failed/not_declared/not_granted/
+  unavailable/not_run/canceled/changed (fallo de límites mantiene el motivo del ejecutor
+  en message). Salida del motor solo últimos 2000 caracteres como texto. Resultado no contiene
+  rutas de la máquina salvo las ya presentes en el log del motor. Mensajes de estado propios
+  en un renglón, máximo 45 caracteres. No prometer que una autoprueba comprueba todo el motor.
+- API/MCP: `diagnose_native_plugin(plugin, engine=None, run=True)` síncrona y sin documento.
+  run=false solo inventario, nunca inicia motor; ID inexistente o engine inválido da INVALID_ARGUMENTS.
+  El diagnóstico no cambia el documento ni la concesión. Agregar declaración de pruebas a
+  list_plugins/check_plugin_package sin ejecutar. CLI `omnicad plugin-diagnose <plugin>
+  [--engine <id>] [--static] [--json]`, espera, 0 si todos los motores elegidos passed,
+  not_declared o not_run; 1 si falla, no autorizado para ejecutar, no disponible o cambió;
+  130 si Ctrl+C cancela. No ejecutar un motor sin sus controles.
+- UI: en Archivo › Plugins, botón «Diagnosticar» para nativos, con estado resumido y detalle
+  de comprobaciones como texto plano; sin bloquear la ventana, con cancelación. Después de
+  autorizar por primera vez, ejecutar automáticamente si declaró pruebas. Antes de autorizar,
+  permitir solo revisión estática. No mostrar una falla como aprobación. No abrir otra tarjeta
+  mientras una prueba corre. Controles en gris con motivo cuando correspondan. La tarjeta
+  «Autorizar» indica que la prueba se ejecutará tras conceder.
+- Ejemplo Rust: formato 5, tarea autoprueba, comando ["autoprueba", "{report}"]. Carga su DLL/SO
+  por el mecanismo existente, comprueba versión y escala un punto [1,2,3] por 2 (espera [2,4,6]),
+  devuelve reporte válido con comprobaciones. No requiere proyecto, recursos externos, red ni crates.
+  El empaquetador conserva explícitamente los formatos 1–4.
+- Guía, CHANGELOG, catálogo MCP/CLI regenerado y lista UX. No tocar PROJECT_LOG.md (lo hace quien integra).
+
+**Criterios de aceptación (medibles):**
+1. Paquetes 1–4 y tareas anteriores intactos; formato 4 rechaza self_tests, formato 5 acepta
+   el ejemplo. Rechazar cada contrato inválido (motor/tarea, puertos, permiso, apply, límites, extra).
+2. Instalar/actualizar sin conceder no inicia ningún proceso. Diagnóstico run=false no inicia
+   ninguno. Sin permiso o controles de plataforma disponibles, no arranca. Al autorizar en UI,
+   la prueba declarada se lanza una vez; sin declaración, no se lanza.
+3. Un archivo de motor o biblioteca alterado, incluso conservando tamaño y fecha, falla por SHA-256
+   antes de lanzar. Actualización cambia identidad y no hereda autorización ni diagnóstico previo.
+4. Autoprueba real Rust pasa en Windows y WSL; devuelve comprobaciones de versión y punto
+   [2,4,6], exit 0 y report ok. Pruebas falsas: exit no cero, report ausente, JSON inválido,
+   ok incoherente, check falso, tamaño >64 KiB y symlink/hardlink rechazados.
+5. Motor que excede tiempo/límite, cancelación o error de arranque: no queda aprobado; se limpia
+   su carpeta, no cambia documento ni permisos; cancelación impide iniciar otro motor.
+6. MCP y CLI devuelven estados y checks equivalentes; CLI respeta códigos 0/1/130,
+   --engine y --static. UI no se congela y muestra resultado y fallo como texto plano;
+   lista UX completa, sin prometer seguridad.
+7. Pruebas afectadas y Ruff en verde; ejemplos sin crates, guía y CHANGELOG al día,
+   catálogos generados, pruebas reales Windows/Linux usuario común y prueba UX.
+
+**Casos límite:** sin motores, sin declaración, ocho pruebas, nombre desconocido,
+informe vacío, checks repetidos, booleano 1, mensaje multilineal, archivo eliminado,
+versión cambiada durante ejecución, cancelación antes del lanzamiento.
+
+**Seguridad:** no ejecutar al inspeccionar/instalar ni obtener permiso desde una herramienta;
+no enviar documento, no usar shell, no aceptar rutas del reporte, validar límites y salida
+antes de leer, reutilizar exactamente el ejecutor con sus controles. La autoverificación
+no reemplaza P-271 ni P-269. Si falta un control, denegar el lanzamiento.
