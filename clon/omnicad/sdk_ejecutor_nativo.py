@@ -28,6 +28,7 @@ import threading
 import time
 from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import carpeta_datos
 from . import sdk_cola_nativa as cola
@@ -471,7 +472,7 @@ def valor_argumento(nombre, declarado, valor):
 
 
 def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None,
-                  preparado=None, config_esperada=None, exclusivo=False):
+                  preparado=None, config_esperada=None, exclusivo=False, buscar_cache=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -559,7 +560,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             if (comprobar_salida(trabajo, ruta_config, {"required": True, "label": "Configuración"},
                                  len(config_bytes)) != len(config_bytes) or ruta_config.read_bytes() != config_bytes):
                 raise ValueError("Cambió la copia de configuración")
-            with cola._global(gestor.carpeta(), cancelado):
+            def revalidar():
                 vigente = gestor.instalados().get(nombre) or {}
                 if cancelado():
                     raise InterruptedError("Tarea cancelada")
@@ -568,11 +569,18 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                     raise PermissionError("Cambió la versión o autorización")
                 if gestor.config(nombre) != config or Path(_corta(gestor.extraccion(nombre))) != paquete:
                     raise ValueError("Cambió la configuración o el paquete")
+            with cola._global(gestor.carpeta(), cancelado):
+                revalidar()
+            reutilizada = (buscar_cache(archivo, trabajo, SimpleNamespace(is_set=cancelado))
+                           if buscar_cache is not None and archivo is not None else None)
+            with cola._global(gestor.carpeta(), cancelado):
+                revalidar()
                 if archivo is not None:
                     archivo.finalizar("corriendo", "", "")
                 if cancelado():
                     raise InterruptedError("Tarea cancelada")
-                return Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+                return reutilizada if reutilizada is not None else Ejecucion(
+                    argv, trabajo, entorno, limites_job, salida=salida)
 
         ejecucion = cola.EjecucionEnCola(trabajo, turno, arrancar, cancelacion)
         if cancelacion is not None and cancelacion.is_set():
