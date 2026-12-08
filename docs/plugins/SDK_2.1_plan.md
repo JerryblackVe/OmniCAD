@@ -211,3 +211,96 @@ formato 2.
 
 **Seguridad:** las rutas de los puertos las arma OmniCAD, nunca el paquete. El motor no puede pedir que lean archivos
 fuera de `salida/`. La tarjeta «Autorizar» muestra los formatos de cada puerto de lectura y de escritura.
+
+## 6. Encargo completo · P-274 · Datos científicos JSON y CSV
+
+**Rama:** `trabajo/chatgpt-P-274` desde el `main` con P-273 integrado (el SHA lo da el mensaje de Claude).
+
+**Objetivo.** Que una tarea reciba y devuelva **datos**, no solo geometría. JSON para parámetros, configuraciones y
+resultados estructurados; CSV para tablas (mediciones, curvas, resultados por nodo). Es lo que necesita un motor
+científico para recibir sus casos y devolver sus números.
+
+**Base que ya existe (P-273), no se duplica:**
+- `sdk_paquetes_nativos.REGISTRO_FORMATOS`, con las claves `extension`, `permiso`, `tope_bytes`, `escribir`, `leer` y
+  `aplicable`. P-274 agrega las filas `json` y `csv`.
+- `sdk_puertos_nativos.py` tiene `puertos`, `validar_puertos`, `validar_seleccion`, `preparar_archivos`,
+  `comprobar_salida` y `leer_salidas`. Las fuentes de una entrada se generalizan: hoy son solo cuerpos.
+- `api/herramientas_plugins.start_plugin_task(..., inputs=...)` y `cli/cmd_plugin.py --input`.
+- `ui/dialogo_tarea_nativa.py`: un campo por puerto y una fila por salida.
+
+**Contrato:**
+- Formatos nuevos:
+  - `json`: extensión `.json`, permiso nuevo `datos`, tope de 64 MiB, `aplicable: false`;
+  - `csv`: extensión `.csv`, permiso `datos`, tope de 256 MiB, `aplicable: false`.
+- El permiso `datos` se agrega a `_PERMISOS` y a la tarjeta «Autorizar», con el texto «Leer y escribir datos (JSON y
+  CSV)».
+- **Fuentes de una entrada de datos.** En el manifiesto, cada puerto `json`/`csv` declara `"source"` con uno de estos
+  valores:
+  - `"file"`: la persona elige un archivo;
+  - `"parameters"`: OmniCAD escribe los parámetros del documento como
+    `{"<nombre>": {"value": <float>, "unit": "<mm|deg|…>", "expression": "<texto>"}}`.
+  Solo `json` admite `parameters`.
+- **Validación de lo que se escribe y se lee.** Se aplica a la entrada que se copia y a toda salida:
+  - JSON: UTF-8; profundidad ≤ 64; sin claves repetidas (reusar `_objeto` de `sdk_paquetes_nativos`); números finitos.
+  - CSV: UTF-8 (con o sin BOM); separador `,`; primera fila de encabezados; ≤ 1 000 columnas y ≤ 5 000 000 filas; todas
+    las filas con la misma cantidad de columnas.
+  - Lo que no cumple se rechaza con un mensaje de 1 renglón que dice el puerto y la fila o la ruta JSON del error.
+- **Resultado.** `get_plugin_task_result` › `outputs.<puerto>.summary`:
+  - para `json`: `{"bytes", "keys"}` (las claves de primer nivel, 50 como mucho);
+  - para `csv`: `{"bytes", "rows", "columns", "header"}`.
+- **Herramienta nueva `read_plugin_task_output(job, output, offset=0, limit=100)`:**
+  - para `csv`, devuelve filas paginadas;
+  - para `json`, devuelve el valor completo si ocupa ≤ 1 MiB; si ocupa más, el error `OUTPUT_TOO_LARGE`, con la pista
+    «exportalo».
+  - Es lo que usan el Asistente y MCP para leer números sin exportar.
+- **Aplicar parámetros (opcional, permiso aparte `parametros`).** Una salida `json` declarada con `"apply": "parameters"`
+  actualiza los parámetros del documento que ya existen y tienen el mismo nombre:
+  - todo junto, en UN paso de deshacer;
+  - sin crear parámetros nuevos;
+  - un nombre desconocido o un valor no numérico rechaza todo el cambio, con su mensaje.
+- **API y CLI:**
+  - `inputs` acepta, por puerto, `["c1", …]` (cuerpos, como hoy), `{"file": "<ruta>"}` o `{"parameters": true}`.
+  - CLI: `--input datos=@archivo.csv` (archivo) y `--input caso=@parametros` (parámetros del documento).
+  - `--export <puerto>=<ruta>` para guardar una salida de datos.
+- **Interfaz:**
+  - puerto `file`: un campo de archivo con «Elegir…», que abre en la última carpeta usada;
+  - puerto `parameters`: un renglón fijo, «Parámetros del documento (N)»;
+  - salida `csv`: vista previa de 20 filas en «Más opciones» y Exportar;
+  - salida `json`: vista previa con sangría, de 200 renglones como mucho, y Exportar.
+- **Ejemplo Rust.** Tarea `estadisticas`:
+  - entrada `tabla` (csv, `file`);
+  - salida `resumen` (json: cantidad de filas, y mínimo, máximo y promedio por columna numérica);
+  - salida `normalizada` (csv: cada columna numérica llevada a 0..1).
+  Más una tarea `escalar_parametros`: entrada `caso` (json, `parameters`) y salida `nuevos` (json, `apply:
+  "parameters"`), que multiplica cada valor por el argumento `factor`.
+
+**Criterios de aceptación (medibles):**
+1. Los paquetes `format: 1` y los `format: 2` que ya existen corren igual. Todos los tests `test_sdk_*.py` que existen
+   siguen pasando.
+2. `estadisticas` con un CSV de 3 columnas y 1 000 filas conocidas devuelve min, max y promedio exactos (tolerancia
+   1e-9). `normalizada` tiene 1 000 filas, con cada columna en [0, 1].
+3. `escalar_parametros` con `factor=2` sobre un documento con `largo=10 mm` deja `largo=20 mm` en UN paso. Ctrl+Z vuelve
+   a 10. Sin el permiso `parametros`, Aplicar queda en gris y dice por qué.
+4. Se rechazan, cada uno con su test y su mensaje: JSON con clave repetida, profundidad 65, `NaN`, CSV con filas
+   desparejas, CSV sin encabezado, salida mayor que el tope, y `source: "parameters"` en un puerto `csv`.
+5. `read_plugin_task_output` pagina un CSV de 10 000 filas (offset 9 990 y limit 100 → 10 filas). Un JSON de 2 MiB da
+   `OUTPUT_TOO_LARGE`.
+6. CLI: `omnicad plugin-task motor_nativo estadisticas --input tabla=@t.csv --export resumen=r.json` devuelve 0 y
+   `r.json` coincide con el criterio 2.
+7. Los tests pasan en Windows y en Linux (WSL con usuario común). `herramientas.md` y `cli.md` están regenerados. La guía
+   `docs/plugins/README.md` tiene la sección «Datos JSON y CSV». `CHANGELOG.md` lleva su línea.
+
+**Casos límite con test:**
+- CSV vacío con encabezado: 0 filas, válido;
+- CSV con BOM;
+- un campo entre comillas con una coma adentro;
+- JSON `[]` y `{}`;
+- un documento sin parámetros con `source: "parameters"`: `{}`, válido;
+- un archivo de entrada que se borra entre elegirlo y correr: mensaje claro, sin lanzar;
+- una ruta de entrada con caracteres no ASCII.
+
+**Seguridad:**
+- El archivo de entrada se **copia** a `entrada/`: el motor nunca recibe la ruta original de la persona.
+- Los parámetros se escriben como datos, nunca como código.
+- La vista previa no interpreta HTML ni fórmulas (un CSV con `=CMD(...)` se muestra como texto).
+- `read_plugin_task_output` lee solo de la carpeta del trabajo.
