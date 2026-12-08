@@ -1,7 +1,11 @@
 """Lectores de datos científicos de tareas nativas, sin Qt ni OCC."""
+import base64
+import binascii
 import io
 import math
 import re
+import xml.etree.ElementTree as ET
+import zlib
 from dataclasses import dataclass
 from urllib.parse import unquote
 
@@ -414,3 +418,223 @@ def leer_vtk(contenido):
         if tipos is None:
             tipos = np.empty(0, dtype="u1")
     return Rejilla(puntos, indices, desplazamientos, tipos, campos)
+
+
+_TIPOS_VTU = {"Int8": "char", "UInt8": "unsigned_char", "Int16": "short", "UInt16": "unsigned_short",
+              "Int32": "int", "UInt32": "unsigned_int", "Int64": "vtktypeint64", "UInt64": "vtktypeuint64",
+              "Float32": "float", "Float64": "double"}
+
+
+def _xml_vtu(contenido):
+    """Separa los bytes appended raw antes de analizar el XML."""
+    if re.search(rb"<!\s*(?:DOCTYPE|ENTITY)\b", contenido, re.I):
+        raise ValueError("VTU: DTD o entidad prohibida")
+    inicio = re.search(rb"<AppendedData\b[^>]*>", contenido)
+    bruto = None
+    if inicio:
+        fin = contenido.rfind(b"</AppendedData>")
+        marcador = _ESPACIO.match(contenido, inicio.end()).end()
+        if fin < marcador or contenido[marcador:marcador + 1] != b"_":
+            raise ValueError("VTU: AppendedData inválido")
+        bruto = memoryview(contenido)[marcador + 1:fin]
+        contenido = contenido[:inicio.end()] + b"_" + contenido[fin:]
+    try:
+        if b"\x00" in contenido:
+            raise ValueError("VTU: XML debe ser UTF-8")
+        raiz = ET.fromstring(contenido.decode("utf-8"))
+    except (ET.ParseError, UnicodeError):
+        raise ValueError("VTU: XML inválido") from None
+    return raiz, bruto
+
+
+def _largo64(n):
+    return 4 * ((n + 2) // 3)
+
+
+class _BloqueVTU:
+    def __init__(self, contenido, codificado, cabecera):
+        self.contenido = contenido
+        self.codificado = codificado
+        self.cabecera = cabecera
+        self.pos = 0
+
+    def leer(self, n, avanzar=True):
+        largo = _largo64(n) if self.codificado else n
+        if n < 0 or largo > len(self.contenido) - self.pos:
+            raise ValueError("VTU: bloque truncado")
+        trozo = self.contenido[self.pos:self.pos + largo]
+        if self.codificado:
+            try:
+                trozo = base64.b64decode(trozo, validate=True)
+            except (ValueError, binascii.Error):
+                raise ValueError("VTU: base64 inválido") from None
+        if len(trozo) < n or avanzar and len(trozo) != n:
+            raise ValueError("VTU: tamaño de bloque inválido")
+        if avanzar:
+            self.pos += largo
+        return trozo[:n]
+
+    def enteros(self, n, avanzar=True):
+        return np.frombuffer(self.leer(n * self.cabecera.itemsize, avanzar), dtype=self.cabecera)
+
+
+class _LectorVTU:
+    def __init__(self, raiz, bruto):
+        orden = {"LittleEndian": "<", "BigEndian": ">"}.get(raiz.get("byte_order"))
+        cabecera = {"UInt32": "u4", "UInt64": "u8"}.get(raiz.get("header_type", "UInt32"))
+        compresor = raiz.get("compressor")
+        if orden is None or cabecera is None or compresor not in (None, "vtkZLibDataCompressor"):
+            raise ValueError("VTU: codificación no disponible")
+        self.orden = orden
+        self.cabecera = np.dtype(orden + cabecera)
+        self.comprimido = compresor is not None
+        self.restante = TOPE_DESCOMPRIMIDO
+        self.bruto = bruto
+        apendice = raiz.find("AppendedData")
+        self.codificado = apendice is not None and apendice.get("encoding") == "base64"
+        if apendice is not None and apendice.get("encoding") not in ("base64", "raw"):
+            raise ValueError("VTU: AppendedData no disponible")
+
+    def reservar(self, n):
+        if not 0 <= n <= self.restante:
+            raise ValueError("VTU: datos superan el tope")
+        self.restante -= n
+
+    def bloque(self, elemento):
+        modo = elemento.get("format", "ascii")
+        if modo == "binary":
+            contenido = re.sub(rb"\s+", b"", (elemento.text or "").encode("ascii"))
+            return _BloqueVTU(contenido, True, self.cabecera)
+        if modo == "appended" and self.bruto is not None:
+            offset = _cantidad(elemento.get("offset", ""), len(self.bruto))
+            return _BloqueVTU(self.bruto[offset:], self.codificado, self.cabecera)
+        raise ValueError("VTU: formato de datos no disponible")
+
+    def binario(self, bloque, dtype, destino, cantidad):
+        ancho = self.cabecera.itemsize
+        if self.comprimido:
+            n, tam, ultimo = map(int, bloque.enteros(3, False))
+            if n == 0:
+                total = 0
+            else:
+                if not 0 < tam <= TOPE_DESCOMPRIMIDO or not 0 <= ultimo <= tam:
+                    raise ValueError("VTU: encabezado zlib inválido")
+                total = (n - 1) * tam + (ultimo or tam)
+            if total > self.restante or n > self.restante or (3 + n) * ancho > TOPE_DESCOMPRIMIDO:
+                raise ValueError("VTU: datos superan el tope")
+        else:
+            total = int(bloque.enteros(1, False)[0])
+        if total % dtype.itemsize or cantidad is not None and total != cantidad * dtype.itemsize:
+            raise ValueError("VTU: tamaño de matriz inválido")
+        self.reservar(max(total, total // dtype.itemsize * destino.itemsize))
+        if not self.comprimido:
+            return bloque.leer(ancho + total)[ancho:]
+        tamanos = bloque.enteros(3 + n)[3:]
+        comprimido = bloque.leer(sum(map(int, tamanos)))
+        salida = bytearray()
+        pos = 0
+        for i, largo in enumerate(tamanos):
+            largo = int(largo)
+            esperado = tam if i < n - 1 else (ultimo or tam)
+            descompresor = zlib.decompressobj()
+            try:
+                datos = descompresor.decompress(comprimido[pos:pos + largo], esperado + 1)
+            except zlib.error:
+                raise ValueError("VTU: bloque zlib inválido") from None
+            if len(datos) != esperado or not descompresor.eof or descompresor.unused_data:
+                raise ValueError("VTU: tamaño zlib inválido")
+            salida.extend(datos)
+            pos += largo
+        return salida
+
+    def matriz(self, elemento, destino, cantidad=None):
+        tipo = _TIPOS_VTU.get(elemento.get("type"))
+        if tipo is None:
+            raise ValueError("VTU: tipo de dato desconocido")
+        dtype = np.dtype(self.orden + _TIPOS_VTK[tipo])
+        destino = np.dtype(destino)
+        if elemento.get("format", "ascii") == "ascii":
+            contenido = (elemento.text or "").encode("utf-8")
+            if cantidad is None:
+                cantidad = sum(1 for _ in _TOKEN.finditer(contenido))
+            self.reservar(cantidad * max(dtype.itemsize, destino.itemsize))
+            lector = _LectorVTK(contenido)
+            valores = lector.matriz(tipo, cantidad, destino)
+            if _TOKEN.search(contenido, lector.pos):
+                raise ValueError("VTU: datos ASCII sobrantes")
+            return valores
+        datos = self.binario(self.bloque(elemento), dtype, destino, cantidad)
+        valores = np.frombuffer(datos, dtype=dtype)
+        if destino.kind in "iu":
+            rango = np.iinfo(destino)
+            if valores.dtype.kind not in "iu" or (valores.size and
+                    (int(valores.min()) < rango.min or int(valores.max()) > rango.max)):
+                raise ValueError("VTU: entero fuera de rango")
+        salida = valores.astype(destino, copy=False)
+        if destino.kind == "f" and not np.isfinite(salida).all():
+            raise ValueError("VTU: número no finito")
+        return salida
+
+
+def _pieza_vtu(lector, pieza, n, c):
+    puntos = pieza.findall("Points/DataArray")
+    if len(puntos) != 1 or puntos[0].get("NumberOfComponents", "1") != "3":
+        raise ValueError("VTU: puntos inválidos")
+    puntos = lector.matriz(puntos[0], "f8", n * 3).reshape(n, 3)
+    celdas = pieza.findall("Cells/DataArray")
+    por_nombre = {a.get("Name"): a for a in celdas}
+    if len(celdas) != 3 or set(por_nombre) != {"connectivity", "offsets", "types"}:
+        raise ValueError("VTU: celdas inválidas")
+    finales = lector.matriz(por_nombre["offsets"], "i8", c)
+    largo = int(finales[-1]) if c else 0
+    if largo < 0 or largo > TOPE_DESCOMPRIMIDO // 8:
+        raise ValueError("VTU: conectividad fuera del tope")
+    indices = lector.matriz(por_nombre["connectivity"], "i8", largo)
+    offsets = np.concatenate((np.array([0], dtype="i8"), finales))
+    tipos = lector.matriz(por_nombre["types"], "u1", c)
+    campos = {}
+    for etiqueta, asociacion, cantidad in (("PointData", "point", n), ("CellData", "cell", c)):
+        arreglos = pieza.findall(f"{etiqueta}/DataArray")
+        if len(arreglos) > TOPE_CAMPOS:
+            raise ValueError("VTU: demasiados campos")
+        for arreglo in arreglos:
+            nombre = arreglo.get("Name")
+            k = _cantidad(arreglo.get("NumberOfComponents", "1"), TOPE_COMPONENTES)
+            if not nombre or nombre in campos or not k:
+                raise ValueError("VTU: campo inválido")
+            campos[nombre] = Campo(asociacion, lector.matriz(arreglo, "f8", cantidad * k).reshape(cantidad, k))
+    return Rejilla(puntos, indices, offsets, tipos, campos)
+
+
+def leer_vtu(contenido):
+    """VTU UnstructuredGrid: ASCII, binary y appended raw/base64."""
+    raiz, bruto = _xml_vtu(contenido)
+    if raiz.tag != "VTKFile" or raiz.get("type") != "UnstructuredGrid":
+        raise ValueError("No disponible: VTU requiere UnstructuredGrid")
+    lector = _LectorVTU(raiz, bruto)
+    piezas = raiz.findall("UnstructuredGrid/Piece")
+    if not piezas:
+        raise ValueError("VTU: faltan piezas")
+    rejillas, npuntos, nceldas = [], 0, 0
+    for pieza in piezas:
+        n = _cantidad(pieza.get("NumberOfPoints", ""), TOPE_PUNTOS - npuntos)
+        c = _cantidad(pieza.get("NumberOfCells", ""), TOPE_CELDAS - nceldas)
+        rejilla = _pieza_vtu(lector, pieza, n, c)
+        rejillas.append(rejilla)
+        npuntos += n
+        nceldas += c
+    if len(rejillas) == 1:
+        return rejillas[0]
+    campos = rejillas[0].campos
+    firmas = {k: (v.asociacion, v.valores.shape[1]) for k, v in campos.items()}
+    indices, offsets, base, largo = [], [np.array([0], dtype="i8")], 0, 0
+    for r in rejillas:
+        if {k: (v.asociacion, v.valores.shape[1]) for k, v in r.campos.items()} != firmas:
+            raise ValueError("VTU: campos distintos entre piezas")
+        indices.append(r.conectividad + base)
+        offsets.append(r.desplazamientos[1:] + largo)
+        base += len(r.puntos)
+        largo += len(r.conectividad)
+    return Rejilla(np.concatenate([r.puntos for r in rejillas]), np.concatenate(indices), np.concatenate(offsets),
+                   np.concatenate([r.tipos for r in rejillas]), {k: Campo(v.asociacion,
+                   np.concatenate([r.campos[k].valores for r in rejillas])) for k, v in campos.items()})
