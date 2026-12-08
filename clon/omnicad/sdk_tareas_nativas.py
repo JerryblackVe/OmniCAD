@@ -13,6 +13,7 @@ from pathlib import Path
 from . import sdk_datos_nativos as datos
 from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_gestor_nativo as gestor
+from . import sdk_historial_nativo as historial
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_puertos_nativos as puertos
 from .nucleo import geometria as geo
@@ -114,12 +115,14 @@ _CANDADO = threading.Lock()
 
 class Trabajo:
     """Una tarea lanzada. Un hilo espera al motor y, si terminó bien, lee y revisa el resultado fuera del hilo de la
-    ventana; recién ahí pasa a «listo». La carpeta del trabajo se borra siempre al terminar: el resultado queda en
-    memoria. Estados: corriendo, revisando, listo, fallido, cancelado, tiempo, cpu, memoria y disco."""
+    ventana; recién ahí pasa a «listo». El historial se publica antes de borrar la carpeta temporal.
+    La memoria conserva solo los últimos trabajos terminados."""
 
-    def __init__(self, plugin, tarea_id, tarea, ejecucion):
+    def __init__(self, plugin, tarea_id, tarea, ejecucion, archivo=None):
         self.id, self.plugin, self.tarea_id = ejecucion.carpeta.name, plugin, tarea_id
         self.titulo, self.tarea = tarea["title"], tarea
+        self.archivo = archivo
+        self.sha_paquete = archivo.registro["sha256"] if archivo is not None else None
         self.formato = tarea.get("output")
         self.resultados = {}
         self.vistas_datos = {}
@@ -140,7 +143,9 @@ class Trabajo:
     def datos(self):
         return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
-                "has_result": self.estado == "listo" and bool(self.resultados), "engine_output": self.ejecucion.salida_motor[-2000:]}
+                "has_result": self.estado == "listo" and bool(self.resultados), "engine_output": self.ejecucion.salida_motor[-2000:],
+                "recovered": False, "can_retry": self.estado not in ACTIVOS and self.archivo is not None
+                and _puede_repetir(self.archivo.registro)}
 
     def cancelar(self):
         with self._publicacion:
@@ -150,30 +155,45 @@ class Trabajo:
 
     def _seguir(self):
         estado = self.ejecucion.esperar()
+        con_salida = estado == "terminado"
         mensaje = self.ejecucion.mensaje
         resultados, vistas = {}, {}
         if estado == "terminado":
             self.estado = "revisando"
             try:
                 if not self._cancelado.is_set():
-                    resultados = puertos.leer_salidas(self.ejecucion.carpeta, self.tarea, paquetes.EXTENSIONES,
+                    carpeta = (self.archivo.copiar_salidas(self.ejecucion.carpeta) if self.archivo is not None
+                               else self.ejecucion.carpeta)
+                    resultados = puertos.leer_salidas(carpeta, self.tarea, paquetes.EXTENSIONES,
                                                      TOPE_RESULTADO, leer_resultado)
                     vistas = {n: datos.vista_previa(s["resultado"]) for n, s in resultados.items()
                               if isinstance(s["resultado"], datos.Datos)}
                 estado = "listo"
+            except OSError as error:
+                estado, mensaje = ("no_recuperable", historial.NO_RECUPERABLE) if self.archivo is not None else (
+                    "fallido", str(error) or type(error).__name__)
             except Exception as error:          # hilo aparte: una falla rara no puede dejarlo «revisando» para siempre
                 estado, mensaje = "fallido", str(error) or type(error).__name__
-            finally:
-                self.ejecucion.descartar()       # sin temporales: el resultado ya está en memoria
         with self._publicacion:
             if self._cancelado.is_set():
                 estado, mensaje = "cancelado", "Tarea cancelada"
+            if self.archivo is not None:
+                try:
+                    self.archivo.finalizar(estado, mensaje, self.ejecucion.salida_motor)
+                except (OSError, ValueError):
+                    estado, mensaje = "no_recuperable", historial.NO_RECUPERABLE
+                finally:
+                    self.archivo.cerrar()
+            if con_salida and (self.archivo is None or estado in ("listo", "cancelado")):
+                self.ejecucion.descartar()
             if estado == "listo":
                 self.resultados = resultados
                 self.vistas_datos = vistas
                 if len(resultados) == 1:
                     self.resultado = next(iter(resultados.values()))["resultado"]
             self.mensaje, self.estado = mensaje, estado
+        with _CANDADO:
+            _recortar_memoria()
 
 
 def instantanea_parametros(doc):
@@ -215,7 +235,8 @@ def fuentes_entrada(declarados, elegidos, documento=None):
 
 def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None):
     """Lanza la tarea con copias de los cuerpos por puerto y devuelve el trabajo sin esperar."""
-    tarea = ((gestor.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(tarea_id)) or {}
+    registro = gestor.instalados().get(plugin) or {}
+    tarea = registro.get("manifest", {}).get("tasks", {}).get(tarea_id) or {}
     if not tarea:
         raise ValueError(f"No existe la tarea «{tarea_id}»")
     if "inputs" not in tarea and entradas is None:
@@ -223,35 +244,158 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, canc
         if cuerpos and not tarea.get("input"):
             raise ValueError(f"La tarea «{tarea_id}» no usa cuerpos")
         entrada = escribir_entrada(cuerpos, tarea["input"]) if tarea.get("input") else None
-        ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, entrada)
+        return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entrada, cancelacion=cancelacion)
     else:
         declarados, _ = puertos.puertos(tarea)
         elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
         fuentes = fuentes_entrada(declarados, elegidos, documento)
-        opciones = {"entradas": fuentes}
-        if cancelacion is not None:
-            opciones["cancelacion"] = cancelacion
-        ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, **opciones)
-    nuevo = Trabajo(plugin, tarea_id, tarea, ejecucion)
+        return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entradas=fuentes,
+                       cancelacion=cancelacion)
+
+
+def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, **opciones):
+    archivo = None
+
+    def preparado(carpeta, declaracion, huella, efectivos, config):
+        nonlocal archivo
+        archivo = historial.Archivo(carpeta, plugin, tarea_id, declaracion, huella, efectivos, config)
+
+    try:
+        ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, *args, sha_esperado=sha,
+                                          preparado=preparado, **opciones)
+    except BaseException:
+        if archivo is not None:
+            archivo.cerrar()  # la próxima consulta lo marca interrumpido; las entradas quedan
+        raise
+    nuevo = Trabajo(plugin, tarea_id, tarea, ejecucion, archivo)
     with _CANDADO:
         _TRABAJOS[nuevo.id] = nuevo
-        viejos = [t for t in _TRABAJOS.values() if t.estado not in ACTIVOS][:-TOPE_TERMINADOS]
-        for viejo in viejos:
-            del _TRABAJOS[viejo.id]
+        _recortar_memoria()
     return nuevo
+
+
+def _recortar_memoria():
+    viejos = [t for t in _TRABAJOS.values() if t.estado not in ACTIVOS][:-TOPE_TERMINADOS]
+    for viejo in viejos:
+        del _TRABAJOS[viejo.id]
+
+
+def _base_historial():
+    return historial.raiz(ejecutor.carpeta_trabajos())
+
+
+def _puede_repetir(r):
+    instalado = gestor.instalados().get(r["plugin"]) or {}
+    entradas = puertos.puertos(r["declaration"])[0]
+    try:
+        return (r["state"] not in ("preparando", "corriendo")
+                and r["inputs_complete"]
+                and all(not p["required"] or n in r["inputs"] for n, p in entradas.items())
+                and instalado.get("sha256") == r["sha256"]
+                and instalado.get("manifest", {}).get("tasks", {}).get(r["task"]) == r["declaration"]
+                and gestor.concedido(r["plugin"])
+                and gestor.disponible() and gestor.config(r["plugin"]) == r["config"])
+    except (OSError, ValueError):
+        return False
+
+
+class TrabajoGuardado:
+    """Metadatos livianos; solo al pedir resultados se vuelven a leer las copias."""
+    def __init__(self, carpeta):
+        self.carpeta, self.id = carpeta, carpeta.name
+        self._resultados = self._vistas = None
+        try:
+            self.registro = r = historial.recuperar(carpeta)
+            self.plugin, self.tarea_id, self.tarea = r["plugin"], r["task"], r["declaration"]
+            self.sha_paquete = r["sha256"]
+            self.titulo, self.estado, self.mensaje = self.tarea["title"], r["state"], r["message"]
+        except (OSError, ValueError, TypeError, KeyError, RecursionError):
+            self.registro, self.tarea, self.sha_paquete = None, {}, None
+            self.plugin = self.tarea_id = ""
+            self.titulo, self.estado, self.mensaje = "Trabajo guardado", "no_recuperable", historial.NO_RECUPERABLE
+
+    @property
+    def progreso(self):
+        return 1.0 if self.estado == "listo" else None
+
+    def datos(self):
+        r = self.registro or {}
+        return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
+                "state": self.estado, "progress": self.progreso, "message": self.mensaje,
+                "has_result": self.estado == "listo" and bool(r.get("outputs")), "engine_output": r.get("engine_output", ""),
+                "recovered": True, "can_retry": bool(self.registro and _puede_repetir(self.registro))}
+
+    @property
+    def resultados(self):
+        if self.estado != "listo":
+            return {}
+        if self._resultados is None:
+            try:
+                historial.verificar(self.carpeta, self.registro, 1)
+                self._resultados = puertos.leer_salidas(self.carpeta, self.tarea, paquetes.EXTENSIONES,
+                                                       TOPE_RESULTADO, leer_resultado)
+            except Exception as exc:
+                self.estado, self.mensaje = "no_recuperable", historial.NO_RECUPERABLE
+                raise RuntimeError(self.mensaje) from exc
+        return self._resultados
+
+    @property
+    def vistas_datos(self):
+        if self._vistas is None:
+            self._vistas = {n: datos.vista_previa(s["resultado"]) for n, s in self.resultados.items()
+                            if isinstance(s["resultado"], datos.Datos)}
+        return self._vistas
+
+    def cancelar(self):
+        if self.estado in ("preparando", *ACTIVOS):
+            raise RuntimeError("No disponible: trabajo de otra sesión")
+
+    def esperar(self, timeout=None):
+        return self.estado
 
 
 def trabajo(job):
     with _CANDADO:
         encontrado = _TRABAJOS.get(job)
-    if encontrado is None:
-        raise LookupError(f"No hay un trabajo «{job}» en esta sesión de OmniCAD (los trabajos no sobreviven a cerrarla)")
-    return encontrado
+    if encontrado is not None:
+        return encontrado
+    if historial.id_valido(job) and (carpeta := _base_historial() / job).is_dir():
+        return TrabajoGuardado(carpeta)
+    raise LookupError("No hay un trabajo con ese ID")
 
 
 def trabajos():
     with _CANDADO:
-        return list(_TRABAJOS.values())
+        vivos = dict(_TRABAJOS)
+    base = _base_historial()
+    if base.is_dir():
+        for carpeta in sorted(base.iterdir()):
+            if historial.id_valido(carpeta.name) and carpeta.name not in vivos and carpeta.is_dir():
+                vivos[carpeta.name] = TrabajoGuardado(carpeta)
+    return list(vivos.values())
+
+
+def repetir(job, cancelacion=None):
+    t = trabajo(job)
+    if t.estado in ("preparando", *ACTIVOS):
+        raise RuntimeError("El trabajo todavía está activo")
+    if not historial.id_valido(job):
+        raise ValueError(historial.NO_RECUPERABLE)
+    carpeta = _base_historial() / job
+    try:
+        r = historial.recuperar(carpeta)
+        entradas = historial.verificar(carpeta, r, 0) if _puede_repetir(r) else None
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        raise ValueError(historial.NO_RECUPERABLE) from None
+    if entradas is None:
+        raise ValueError("No disponible: elegí nuevas entradas")
+    return _lanzar(r["plugin"], r["task"], r["declaration"], r["sha256"], r["args"], entradas=entradas,
+                   cancelacion=cancelacion, config_esperada=r["config"])
+
+
+def version_vigente(t):
+    sha = getattr(t, "sha_paquete", None)
+    return sha is None or (gestor.instalados().get(t.plugin) or {}).get("sha256") == sha
 
 
 def cancelar(job):
@@ -356,6 +500,8 @@ def aplicar_parametros(doc, plugin, resultado):
 def aplicar_trabajo(doc, job, nombre=None, puerto=None):
     """Aplica el resultado revisado del trabajo como UN paso del timeline (ver `aplicar`)."""
     t = trabajo(job)
+    if not version_vigente(t):
+        raise PermissionError("Cambió la versión: solo exportá")
     resultado = resultado_listo(t, puerto)
     puerto = puerto if puerto is not None else next(iter(t.resultados))
     aplicacion = aplicacion_salida(t, puerto)

@@ -373,7 +373,36 @@ puede autorizar un plugin: eso lo hace solo la persona en Archivo › Plugins �
 | MCP y Asistente | `list_plugin_tasks`, `start_plugin_task`, `get_plugin_task` (estado y avance), `cancel_plugin_task`, `get_plugin_task_result` (`apply` y/o `export_path`) |
 | CLI | `omnicad plugin-task <plugin> <tarea> [clave=valor…] --doc pieza.omnicad --bodies c1 --apply` espera mostrando el avance; Ctrl+C cancela. `start_plugin_task` no sirve en `call` ni `batch`: el motor se corta cuando termina el proceso |
 
-Los trabajos viven en memoria mientras OmniCAD (o la CLI) está abierto: se guardan los últimos 10 terminados.
+### Trabajos guardados y recuperación (P-279)
+
+Los últimos diez trabajos terminados permanecen en memoria. El historial completo se guarda
+en la carpeta privada de datos, `trabajos_persistentes/<job>/`, separado de los temporales del motor.
+Se copian las entradas antes de arrancar y se publican las salidas verificadas con sus hashes
+antes de borrar la carpeta temporal. No se borra el historial al cerrar, aplicar, exportar ni por
+antigüedad. Puede ocupar espacio importante en disco; no es una copia de seguridad contra la
+pérdida del disco. Las entradas pueden contener información de tu diseño.
+
+Si OmniCAD se cae, una tarea que no llegó a publicar resultados queda como interrumpida.
+No se reanuda automáticamente ni se leen salidas parciales. Un trabajo de otra sesión
+sigue activo: no se cancela desde esta. Si no se pudo recuperar, se ofrece volver a correr.
+Los restos de un trabajo archivado no se borran por antigüedad. Las salidas guardadas se
+vuelven a comprobar por SHA-256 y lectores al abrirlas; el listado muestra metadatos,
+sin cargar en memoria todas las geometrías y tablas.
+
+```
+omnicad plugin-jobs --json
+omnicad call get_plugin_task job=<job>
+omnicad call get_plugin_task_result job=<job> export_path=resultado.csv output=tabla
+omnicad plugin-retry <job> --json
+```
+
+El MCP `retry_plugin_task(job)` y plugin-retry crean un ID nuevo, usando las copias originales
+si el paquete tiene el mismo SHA, declaración y configuración, y sigue autorizado.
+Si no es posible, elegí entradas nuevas y corré la tarea normal. No se hereda autorización.
+Aplicar exige versión y permisos vigentes; exportar un resultado guardado no necesita
+tener instalado el motor. No se aplica nada automáticamente. En Más opciones de la
+tarjeta Correr tarea, elegí el trabajo guardado, Ver o Volver a correr. Los trabajos
+de un plugin desinstalado se consultan y exportan por MCP/CLI.
 
 
 ### Entradas y salidas (formato 2)

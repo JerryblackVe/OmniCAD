@@ -76,19 +76,20 @@ def test_fuentes_datos(tmp_path, monkeypatch):
 
 
 def test_iniciar_con_fuentes_datos(tmp_path, monkeypatch):
-    declaracion = {"title": "Datos", "inputs": {"tabla": {
+    declaracion = {"engine": "motor", "title": "Datos", "inputs": {"tabla": {
         "format": "csv", "source": "file", "label": "Tabla"}}, "outputs": {}, "command": ["{tabla}"]}
-    monkeypatch.setattr(tareas.gestor, "instalados", lambda: {"motor": {"manifest": {"tasks": {"datos": declaracion}}}})
+    monkeypatch.setattr(tareas.gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {"tasks": {"datos": declaracion}}}})
     origen = tmp_path / "medición.csv"
     origen.write_bytes(b"a\n3\n")
-    carpeta = tmp_path / "trabajo"
-    carpeta.mkdir()
+    carpeta = tmp_path / "trabajos" / "123456abcdef"
+    carpeta.mkdir(parents=True)
 
-    def iniciar(plugin, tarea_id, valores, *, entradas):
+    def iniciar(plugin, tarea_id, valores, *, entradas, preparado, sha_esperado, cancelacion):
         assert (plugin, tarea_id, valores) == ("motor", "datos", None)
         argv, _ = puertos.preparar_archivos(carpeta, declaracion, {"csv": "csv"}, entradas, {})
         assert argv == [str(carpeta / "entrada/tabla.csv")]
         assert (carpeta / "entrada/tabla.csv").read_bytes() == origen.read_bytes()
+        preparado(carpeta, declaracion, sha_esperado, {}, {})
         return _Ejecucion(carpeta)
 
     monkeypatch.setattr(tareas.ejecutor, "iniciar_tarea", iniciar)
