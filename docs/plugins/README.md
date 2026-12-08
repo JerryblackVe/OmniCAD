@@ -644,3 +644,55 @@ Seguí esta guía en orden: copiá el ejemplo más parecido de `ejemplos/plugins
 pedile a la persona que lo instale y lo active en Archivo › Plugins (vos no podés). Después de reiniciar, verificá con
 `list_plugins` y probá cada herramienta u operación con un resultado numérico. No pongas `__` en los nombres, no
 importes Qt y no cambies un `TIPO` ya publicado.
+
+### Python externo autosuficiente (formato 8, P-277)
+
+Un .omplugin puede incluir su propio CPython fuera de proceso. No es una rueda
+.whl y no se añade a sys.path de OmniCAD. No se instala pip, no se descarga un
+runtime ni se usa el Python de la PC. El paquete debe contener el intérprete,
+su biblioteca estándar, script, módulos propios y licencias. Por ejemplo:
+
+```json
+{
+  "format": 8,
+  "engines": {"calculo": "engines/python/python.exe"},
+  "python_engines": {
+    "calculo": {
+      "version": "3.13.5",
+      "runtime": "engines/python",
+      "script": "engines/app/calculo.py"
+    }
+  },
+  "self_tests": {"calculo": "autoprueba"}
+}
+```
+
+Es un fragmento: también se requieren ID, compatibilidad, permisos, hashes,
+tareas y licencias como en los formatos anteriores. En Linux, el intérprete es
+engines/python/bin/python3 y la biblioteca estándar está en lib/python3.13
+dentro del runtime. En Windows, usar CPython embebible x64, python313.dll,
+python313.zip y python313._pth con solo el ZIP y punto (sin import site).
+Se rechaza pyvenv.cfg y cualquier ruta ajena al paquete. No se admiten enlaces.
+
+El SDK inicia el intérprete declarado con -I -S -B y un bootstrap fijo que
+comprueba la versión exacta, prefijos y rutas del runtime antes de llamar al
+script. Los módulos propios se ubican junto al script. El autor prepara
+bibliotecas nativas compatibles con P-271; no se añaden rutas de bibliotecas
+arbitrarias (P-278). Los límites del ZIP y del motor se mantienen. En Linux se
+exige el aislamiento de P-271, en Windows se conserva el Job Object y el aviso
+de P-290. No implica que todo CPython o toda biblioteca de terceros funcione.
+
+La inspección e instalación no ejecutan código. Se exige declarar una
+autoprueba por motor Python (formato 5 de autopruebas). La tarjeta Autorizar
+muestra Python incluido y se aplica la autorización de motores por versión.
+La versión declarada no es una verificación de funcionamiento: el diagnóstico
+autorizado es la comprobación dinámica.
+
+- MCP: get_plugin_python_runtimes(plugin), consulta estática sin ejecutar;
+  check_plugin_package, list_plugins, list_plugin_tasks y diagnose_native_plugin
+  muestran los metadatos cuando corresponde.
+- CLI: omnicad plugin-python ID --json; ejecutar con plugin-task como siempre.
+- UI: Archivo › Plugins › Autorizar y Correr tarea muestran el Python incluido.
+
+[Ejemplo offline](../../ejemplos/plugins/python_externo/README.md): empaquetar
+un CPython preparado, calcular 7² = 49, y leer el JSON con plugin-task.

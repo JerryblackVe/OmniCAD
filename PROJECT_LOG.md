@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-08 · P-277 (Parcial).** CPython externo incluido (formato 8), arranque controlado, autoprueba, MCP/CLI/UI y ejemplo offline. 21 tests aislados OK, incluido CPython Linux reubicado; integración, Windows/WSL, Ruff, catálogos y UX pendientes.
 - **2026-12-08 · P-271 en Windows.** Sin AppContainer verificado, el motor corre con el Job Object como antes de P-271; tarjeta, CLI y MCP avisan «Sin aislamiento de red ni de archivos en Windows» y Linux sin aislamiento sigue cerrado. La prueba de fluidez de la tarjeta borra las ventanas ajenas antes de medir. Ruff limpio; SDK 621 OK, 10 omitidos (Windows).
 - **2026-12-08 · P-271 verificado.** Mezcla con P-275/P-276; manifiesto 5. WSL: 604 OK con Rust y denegaciones reales sin controles. Windows sigue en gris: LPAC no arrancó (P-290). Ruff limpio. DEVOLVER; evidencia en `docs/plugins/P-271_verificacion.md`.
 - **2026-12-08 · P-276 verificado.** Diagnóstico: permiso ligado al SHA mostrado, inventario y topes corregidos. Ruff limpio; SDK 583 Windows/585 WSL, Cargo 5 por plataforma. Devolver a E7/E11 para la prueba con novato.

@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins nativos:** pueden incluir su propio intérprete Python y ejecutar tareas fuera de OmniCAD, con diagnóstico, permisos y topes del motor.
 - **Plugins nativos:** intercambio 3MF y BREP aplicable al diseño, y lectura, resumen y exportación de G-code, VTK y VTU, incluidos los VTK binarios con campos enteros largos escritos en Windows o Linux. Diagnóstico de archivos y autopruebas de los motores después de autorizar.
 - **Plugins nativos:** reciben archivos JSON/CSV y parámetros, muestran y exportan datos y pueden actualizar parámetros existentes con permiso separado.
 - **Plugins nativos:** las tareas pueden recibir varios cuerpos en entradas con nombre y devolver varios resultados para aplicar o exportar por separado.
