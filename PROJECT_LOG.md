@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-08 · P-275 verificado.** Ruff limpio; SDK Windows y WSL con motor Rust. Se ajustó la prueba de la caja 3MF, se rechazaron objetos vacíos y se regeneró el catálogo. DEVOLVER: VTK legacy rechaza `long` binario de 32 bits. Evidencia en `docs/plugins/P-275_verificacion.md`.
 - **2026-12-08 · P-274 verificado.** SDK 2.1 datos JSON/CSV (de ChatGPT): 7 criterios OK, manifiesto 3 se queda; ruff limpio; tests SDK Windows y 1074 en WSL con cargo. Arreglos: pista OUTPUT_TOO_LARGE, tarjeta crece con las previas (test_p274_previas_a_la_vista), fixture Linux. Integrar.
 - **2026-12-08 · P-273 verificado.** SDK 2.1 (entradas y salidas múltiples, de ChatGPT): 7 criterios OK; ruff limpio; 388 tests Windows y 208 en WSL (usuario común, cargo build). Arreglo: filas de resultados fuera del scroll (test_p273_filas_de_resultados_a_la_vista). Veredicto: integrar.
 - **2026-12-08 · P-272 cerrado.** Plugins nativos en Linux: 272 tests SDK OK en Ubuntu 24.04 (WSL) como root y como usuario común (systemd --user, sin root), ejemplo Rust incluido; OOMPolicy=continue para memory.events; Ctrl+C de la CLI parcha solo su time. Ruff limpio.
@@ -723,6 +724,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 
 ## Lecciones aprendidas
+- [2026-12-08] Al verificar la caja de una primitiva por API, indicá `anchor="corner"` si la esquina mínima debe coincidir con el origen. · Evidencia: `test_3mf_copiar_aplicar_exportar` falló con el anclaje por defecto.
 - [2026-12-07] En Windows, escribir con Python en modo texto cambia LF↔CRLF y deja el archivo entero en el diff: usar read_bytes/write_bytes y mirar `git diff --stat`. · Evidencia: P-268 3b, CHANGELOG y errores.py con diff completo.
 - [2026-12-07] Para abrir una cara B-spline tras desfasar un sólido, comprobá si el BREP conserva la superficie base de la cara interior antes de intentar reconstruirla. · Evidencia: B-1075, las cuatro caras desfasadas conservan los parámetros de la original.
 - [2026-12-06] Al probar el rechazo de Aceptar, dejá algo por rehacer: comprobar solo la receta no detecta que volver atrás borró ese historial. · Evidencia: `test_b1061_aceptar_engrosar.py` en rojo para el alta con el arreglo anterior.

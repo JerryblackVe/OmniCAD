@@ -134,3 +134,55 @@ No se tocó PROJECT_LOG.md.
   posibles. No hay prueba de extremo a extremo para todos los rechazos vía motor/CLI.
 - Se alcanzó el tope de seis vueltas. Mantener la fila abierta hasta verificar
   todos los criterios de la sección 7; no empezar P-276.
+
+## Revisión de los siete criterios
+
+| Criterio | Evidencia |
+| --- | --- |
+| 1. Compatibilidad | `test_sdk_manifiesto_puertos.py`: los paquetes anteriores conservan sus formatos; 3MF se rechaza en v3 y se acepta en v4. Se conserva v4: lo exigen las secciones 4 y 7 del plan y evita ampliar el contrato de un paquete v3. |
+| 2. 3MF | `test_sdk_geometria_formatos.py` comprueba la caja 10 × 20 × 30, el paso por un proceso eco con límites reales, los 12 triángulos, los dos grupos, la caja y el volumen del cubo, exportación, permiso y deshacer del documento. `test_sdk_3mf_seguridad.py` cubre pulgadas, transformaciones anidadas, XML prohibido e índices inválidos. |
+| 3. BREP | El mismo archivo de pruebas comprueba el eco del cilindro con volumen `250π`, ida y vuelta, aplicación de sólido y superficie, rechazo sin permiso y deshacer. El atajo físico Ctrl+Z no se probó para estos dos formatos. |
+| 4. G-code | `test_sdk_ejemplo_ciencia.py` ejecuta `espiral` por CLI y comprueba las 50 capas, 3650 movimientos, caja, unidades y extrusión. `test_sdk_formatos_ciencia.py` cubre vacío válido, pulgadas, absolutos/relativos, archivo sin extrusión y límites de texto. |
+| 5. VTK/VTU | El motor Rust devuelve 36 puntos, 12 celdas, altura 0–10, área 600 y seis filas paginadas. `test_sdk_vtk_legacy.py` y `test_sdk_vtu.py` comparan con VTK real, incluido binario zlib, appended base64/raw, varias piezas, BigEndian y UInt64. Falta interoperabilidad con `long` binario de 32 bits (hallazgo 1). |
+| 6. Rechazos | Los tests SDK cubren los 13 casos de la lista, más archivos vacíos o mal formados y el tope por salida. G-code vacío es válido. OCC imprime `File was not written with this version of the topology` al rechazar BREP mal formado; falta aislar esa salida nativa para una salida CLI exclusivamente JSON. |
+| 7. Entornos y docs | SDK ejecutado con motor compilado en Windows y WSL (pytest como `prueba` mediante `xvfb-run`). Catálogo regenerado (468 herramientas), `cli.md` actualizado; guía y CHANGELOG presentes. Sin suite completa ni humo. |
+
+### Hallazgos de ponytail-review
+
+1. **Bloqueante · VTK `long` interoperable.** VTK 9.6.2 en Windows, en formato legacy 4.2 binario, escribió dos
+   valores de un `vtkLongArray` como ocho bytes en total. `sdk_formatos_ciencia.py:177-180,215-233` espera dieciséis
+   y devolvió `ValueError: VTK: bloque binario truncado`. Hace falta resolver el ancho por el archivo y probar
+   ambos anchos; usar el ancho del equipo que importa rompería el intercambio Windows ↔ Linux.
+2. **Alto · Memoria fuera del ejecutor.** `sdk_formatos_ciencia.py:529-548,618-640` limita los datos lógicos,
+   pero conserva bytes, búferes y arreglos de varias piezas mientras crea los arreglos concatenados. El pico
+   supera el presupuesto lógico; falta un presupuesto de memoria del lector y una medición al límite.
+3. **Medio · Exportar 3MF con muchos grupos.** `sdk_tareas_nativas.py:290-294` recorre todas las caras por cada grupo
+   en el hilo de la interfaz. Con un grupo por cara, el costo crece cuadráticamente; agrupar las caras una sola vez.
+4. **Medio · Campos homónimos.** `sdk_formatos_ciencia.py:326-330,595-605` rechaza un nombre compartido entre datos de
+   puntos y de celdas. Para soportarlo hay que representar la asociación en la identidad del campo y acordar cómo
+   se elige con `--field`.
+
+### Control UX complementario
+
+- **1, 2, 4, 5, 8, 9:** inspección de la tarjeta existente y sus pruebas SDK; los resultados científicos agregan
+  una tabla de solo lectura y una vista previa de texto en «Más opciones». Los formatos de datos bloquean Aplicar.
+- **6, 7:** pruebas de errores y de un paso de deshacer del documento; sin verificación visual del error ni
+  del atajo físico para 3MF/BREP. **10, 13, 15:** sin comando nuevo de cinta, ni animación nueva; CLI/MCP actualizados,
+  protocolo enlazado. **3, 11, 12, 14:** pendientes de verificación visual (pie a 150 %, modos, temas, novato).
+
+El selector `tests_afectados.py --correr` sobre el árbol limpio inicial devolvió `Tests elegidos: 0`.
+Desde la base común con `main` eligió 970 archivos (77 grupos estimados sin tiempos históricos); se usó el
+recorte pedido de `test_sdk_*.py` con `turno.py`. En WSL se probó el candidato y los mismos cambios de código
+y tests en un checkout separado para conservar los cambios locales de `/home/prueba/OmniCAD`.
+
+## Verificación (Sol 6.2)
+
+- **DEVOLVER P-275.** Código verificado: `d596236fd530e4a211c600405e913d93d7e98478`, en `item/P-275`.
+- **Ruff:** `All checks passed!`
+- **Windows, SDK:** `516 passed, 3 skipped, 4 warnings in 50.55s`. Malla, catálogos y seguimiento: `662 passed in 23.84s`.
+- **WSL Ubuntu 24.04, `prueba`, `xvfb-run`:** `517 passed, 2 skipped, 4 warnings in 40.74s`.
+- **Cargo offline:** `Finished release` en Windows (2.59 s) y WSL (1.97 s); `5 passed; 0 failed` en Windows.
+- Se conserva el **manifiesto 4**, exigido por el plan: 3MF se rechaza en v3 y se acepta en v4.
+- Corregí el anclaje del test de la caja y el rechazo de objetos 3MF vacíos. Probé eco, permisos y deshacer del documento; actualicé CLI y catálogo MCP.
+- **Ponytail-review:** VTK 9.6.2 para Windows escribe `long` binario de 4 bytes; el lector espera 8 y da `VTK: bloque binario truncado`.
+- Quedan el pico de memoria de rejillas, exportación 3MF con muchos grupos, campos homónimos, el diagnóstico nativo de BREP y la validación visual (incluido Ctrl+Z físico). Sin push.
