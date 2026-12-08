@@ -14,6 +14,7 @@ import sys
 from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
+from . import sdk_datos_nativos as datos
 from .sdk_puertos_nativos import _claves, _exigir, _texto, validar_puertos
 
 VERSION_SDK = "2"
@@ -26,7 +27,8 @@ TOPE_EXPANSION = 100           # descomprimido / comprimido, total y por archivo
 _MINIMO_EXPANSION = 1024**2    # un archivo chico muy comprimible (un .json) no es una bomba
 BLOQUE = 1024**2
 _MANIFIESTO = "manifest.json"
-_PERMISOS = {"motores", "solidos", "mallas", "aplicar_resultados"}
+_PERMISOS_ANTERIORES = {"motores", "solidos", "mallas", "aplicar_resultados"}
+_PERMISOS = _PERMISOS_ANTERIORES | {"datos", "parametros"}
 _TIPOS_ARG = ("float", "int", "bool", "choice")
 MARCADORES = ("entrada", "salida")
 # Máximos de OmniCAD: el paquete puede pedir menos, nunca más (se recorta).
@@ -54,13 +56,34 @@ def _leer_stl(ruta):
     return leer(ruta)
 
 
-# P-273: registro único, con importaciones diferidas para validar ZIP sin OCC.
+def _escribir_json(origen, ruta):
+    return datos.copiar_datos(origen, ruta, "json")
+
+
+def _escribir_csv(origen, ruta):
+    return datos.copiar_datos(origen, ruta, "csv")
+
+
+def _leer_json(ruta):
+    return datos.leer_datos(ruta, "json"), None
+
+
+def _leer_csv(ruta):
+    return datos.leer_datos(ruta, "csv"), None
+
+
+# Registro único, con importaciones diferidas de OCC.
 REGISTRO_FORMATOS = {
     "step": {"extension": "step", "permiso": "solidos", "tope_bytes": 256 * 2**20,
              "escribir": _escribir_step, "leer": _leer_step, "aplicable": True},
     "stl": {"extension": "stl", "permiso": "mallas", "tope_bytes": 84 + 50 * 2_000_000,
             "escribir": _escribir_stl, "leer": _leer_stl, "aplicable": True},
+    "json": {"extension": "json", "permiso": "datos", "tope_bytes": datos.TOPE_JSON,
+             "escribir": _escribir_json, "leer": _leer_json, "aplicable": False},
+    "csv": {"extension": "csv", "permiso": "datos", "tope_bytes": datos.TOPE_CSV,
+            "escribir": _escribir_csv, "leer": _leer_csv, "aplicable": False},
 }
+FORMATOS_ANTERIORES = ("step", "stl")
 FORMATOS = tuple(REGISTRO_FORMATOS)
 EXTENSIONES = {n: f["extension"] for n, f in REGISTRO_FORMATOS.items()}
 _PERMISO_FORMATO = {n: f["permiso"] for n, f in REGISTRO_FORMATOS.items()}
@@ -121,7 +144,7 @@ def _tarea(nombre, tarea, motores, permisos, id_valido, formato=1):
             f"Motor no declarado en {que}")
     _exigir(_texto(tarea["title"], 60) and _texto(tarea.get("help", "-")), f"Textos inválidos en {que}")
     if formato == 1:
-        _exigir(tarea["input"] in (None, *FORMATOS) and tarea["output"] in (None, *FORMATOS),
+        _exigir(tarea["input"] in (None, *FORMATOS_ANTERIORES) and tarea["output"] in (None, *FORMATOS_ANTERIORES),
                 f"Formato inválido en {que}")
         # Leer o devolver geometría pide su permiso; aplicar pide además «aplicar_resultados».
         for tipo in (tarea["input"], tarea["output"]):
@@ -135,7 +158,8 @@ def _tarea(nombre, tarea, motores, permisos, id_valido, formato=1):
     if formato == 1:
         marcadores = {*args, *(m for m, f in (("entrada", "input"), ("salida", "output")) if tarea[f])}
     else:
-        entradas, salidas = validar_puertos(tarea, permisos, _PERMISO_FORMATO)
+        formatos = _PERMISO_FORMATO if formato >= 3 else {n: _PERMISO_FORMATO[n] for n in FORMATOS_ANTERIORES}
+        entradas, salidas = validar_puertos(tarea, permisos, formatos, formato)
         marcadores = {*args, *entradas, *salidas}
     comando = tarea["command"]
     _exigir(isinstance(comando, list) and len(comando) <= 64 and all(_texto(t, 200) for t in comando),
@@ -189,7 +213,8 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _exigir(compat["sdk"] == VERSION_SDK, f"El paquete pide el SDK {compat['sdk']!r}; OmniCAD tiene el {VERSION_SDK}")
     _exigir(_version_omnicad()[:2] >= minima, f"Requiere OmniCAD {compat['omnicad'][2:]} o posterior")
     permisos = datos["permissions"]
-    if (not isinstance(permisos, list) or not all(isinstance(p, str) and p in _PERMISOS for p in permisos)
+    permitidos = _PERMISOS if datos["format"] >= 3 else _PERMISOS_ANTERIORES
+    if (not isinstance(permisos, list) or not all(isinstance(p, str) and p in permitidos for p in permisos)
             or len(set(permisos)) != len(permisos)):
         raise ValueError("Permisos inválidos")
     hashes = datos["files"]

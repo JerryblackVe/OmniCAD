@@ -37,7 +37,7 @@ def puertos(tarea):
             {"salida": {"format": salida, "label": "Resultado", "required": True}} if salida else {})
 
 
-def validar_puertos(tarea, permisos, formatos):
+def validar_puertos(tarea, permisos, formatos, formato_manifiesto=2):
     """Valida el contrato de formato 2; formatos es {formato: permiso}. No modifica el manifiesto."""
     usados = set(RESERVADOS) | set(tarea.get("args", {}))
     for direccion in ("inputs", "outputs"):
@@ -48,9 +48,22 @@ def validar_puertos(tarea, permisos, formatos):
                     "Nombre de puerto inválido o repetido")
             usados.add(nombre)
             opcionales = ("required", "multiple") if direccion == "inputs" else ("required",)
-            _claves(puerto, ("format", "label"), opcionales, "un puerto")
-            formato = puerto["format"]
+            formato = puerto.get("format") if isinstance(puerto, dict) else None
             _exigir(isinstance(formato, str) and formato in formatos, "Formato de puerto desconocido")
+            es_dato = formato_manifiesto >= 3 and formato in ("json", "csv")
+            obligatorias = ("format", "label")
+            extras = ()
+            if es_dato and direccion == "inputs":
+                obligatorias += ("source",)
+                opcionales = ("required",)
+            elif es_dato and direccion == "outputs" and formato == "json":
+                extras = ("apply",)
+            _claves(puerto, obligatorias, opcionales + extras, "un puerto")
+            if es_dato and direccion == "inputs":
+                fuentes = ("file", "parameters") if formato == "json" else ("file",)
+                _exigir(puerto["source"] in fuentes, f"Fuente inválida: {nombre}")
+            if "apply" in puerto:
+                _exigir(puerto["apply"] == "parameters", f"Aplicación inválida: {nombre}")
             _exigir(formatos[formato] in permisos, "Falta permiso para el formato del puerto")
             _exigir(_texto(puerto["label"], 60), "Etiqueta de puerto inválida")
             _exigir(all(type(puerto[k]) is bool for k in opcionales if k in puerto), "Opción de puerto inválida")
@@ -71,6 +84,21 @@ def validar_seleccion(entradas, cuerpos=None, seleccion=None):
     _exigir(set(seleccion) <= entradas.keys(), "Puerto de entrada desconocido")
     elegidos = {}
     for nombre, puerto in entradas.items():
+        fuente = puerto.get("source")
+        if fuente is not None:
+            if nombre not in seleccion:
+                _exigir(not puerto["required"], f"Falta entrada: {nombre}")
+                continue
+            valor = seleccion[nombre]
+            if fuente == "file":
+                _exigir(isinstance(valor, dict) and set(valor) == {"file"}
+                        and isinstance(valor["file"], str) and bool(valor["file"].strip())
+                        and "\x00" not in valor["file"], f"Archivo inválido: {nombre}")
+            else:
+                _exigir(isinstance(valor, dict) and set(valor) == {"parameters"}
+                        and valor["parameters"] is True, f"Parámetros inválidos: {nombre}")
+            elegidos[nombre] = valor
+            continue
         valores = seleccion.get(nombre, [])
         _exigir(isinstance(valores, list), "Los cuerpos deben ser una lista")
         _exigir(not puerto["required"] or valores, "Falta una entrada obligatoria")
@@ -171,7 +199,19 @@ def preparar_archivos(trabajo, tarea, extensiones, fuentes, valores, cancelacion
             ausentes.add(nombre)
             continue
         ruta.parent.mkdir(parents=True, exist_ok=True)
-        if callable(fuente):
+        formato = entradas[nombre]["format"]
+        if formato in ("json", "csv"):
+            from .sdk_datos_nativos import copiar_datos, leer_datos
+
+            try:
+                if callable(fuente):
+                    fuente(ruta)
+                    leer_datos(ruta, formato)
+                else:
+                    copiar_datos(fuente, ruta, formato)
+            except (ValueError, OSError) as exc:
+                raise ValueError(f"{nombre}: {exc}") from exc
+        elif callable(fuente):
             fuente(ruta)
         else:
             shutil.copyfile(fuente, ruta)
@@ -192,8 +232,13 @@ def leer_salidas(trabajo, tarea, extensiones, topes, lector):
     for nombre, puerto in salidas.items():
         formato = puerto["format"]
         ruta = caminos[nombre]
-        cantidad = comprobar_salida(trabajo, ruta, puerto, topes[formato])
-        if cantidad is not None:
-            resultados[nombre] = {"format": formato, "label": puerto["label"], "bytes": cantidad,
-                                  "resultado": lector(ruta, formato)}
+        try:
+            cantidad = comprobar_salida(trabajo, ruta, puerto, topes[formato])
+            if cantidad is not None:
+                resultados[nombre] = {"format": formato, "label": puerto["label"], "bytes": cantidad,
+                                      "resultado": lector(ruta, formato)}
+        except (ValueError, OSError) as exc:
+            if formato in ("json", "csv"):
+                raise ValueError(f"{nombre}: {exc}") from exc
+            raise
     return resultados
