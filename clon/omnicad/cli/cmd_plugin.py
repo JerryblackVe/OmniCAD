@@ -91,7 +91,8 @@ def correr_tarea(ns):
     if not r["ok"] or r["result"]["state"] != "listo":
         util.mostrar("get_plugin_task", r, ns.json, previos)
         return 1
-    if r["result"].get("cache_hit") and not ns.json:
+    cache_info = {k: r["result"][k] for k in ("cache_hit", "cache_source") if k in r["result"]}
+    if cache_info.get("cache_hit") and not ns.json:
         util.decir("Resultado reutilizado de caché", error=True)
     if not r["result"]["has_result"] and not aplicar and exportar is None and ns.read is None:
         util.mostrar("get_plugin_task", r, ns.json, previos)     # la tarea no devuelve geometría: terminó bien
@@ -102,6 +103,8 @@ def correr_tarea(ns):
         if ns.field is not None:
             argumentos["field"] = ns.field
         lectura = llamar(sesion, "read_plugin_task_output", argumentos)
+        if lectura["ok"]:
+            lectura["result"].update(cache_info)
         if not lectura["ok"] or not aplicar and exportar is None:
             util.mostrar("read_plugin_task_output", lectura, ns.json, previos)
             return util.codigo(lectura)

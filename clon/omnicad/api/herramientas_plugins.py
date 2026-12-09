@@ -231,6 +231,8 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
     args: valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
     inputs: mapa puerto → lista de cuerpos, {"file": "ruta"} o {"parameters": true}; no se combina con bodies.
     use_cache: reusar resultado idéntico si la tarea es determinista y sin efectos externos."""
+    if type(use_cache) is not bool:
+        raise error("INVALID_ARGUMENTS", "Use_cache debe ser booleano")
     tarea = ((sdk_gestor_nativo.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(task))
     if tarea is None:
         raise error("INVALID_ARGUMENTS", "No existe la tarea del plugin", "Consultá list_plugin_tasks.")

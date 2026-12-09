@@ -11,12 +11,23 @@ AVISO = "Resultado reutilizado de caché"
 
 def clave(registro):
     """Solo identidad y contenido efectivo, nunca rutas ni estado del trabajo."""
+    from .sdk_paquetes_nativos import VERSION_SDK
+
     campos = ("plugin", "task", "sha256", "declaration", "args", "config", "inputs")
     contenido = {k: registro[k] for k in campos}
-    contenido.update(version_clave=1, aplicacion=VERSION, sistema=platform.system(),
+    contenido.update(version_clave=2, aplicacion=VERSION, sdk=VERSION_SDK, sistema=platform.system(),
                      arquitectura=platform.machine(), sistema_version=platform.release())
     return hashlib.sha256(json.dumps(contenido, sort_keys=True, ensure_ascii=True,
                                      allow_nan=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def permitida(manifiesto, tarea_id):
+    """Nunca omitir una autoprueba ni un recurso cuya identidad no está en la clave."""
+    from .sdk_puertos_nativos import puertos
+
+    tarea = manifiesto.get("tasks", {}).get(tarea_id)
+    return bool(tarea and puertos(tarea)[1] and tarea_id not in manifiesto.get("self_tests", {}).values()
+                and not tarea.get("gpu") and manifiesto.get("format", 1) in (1, 2, 3, 4, 5, 6))
 
 
 def datos(registro):
