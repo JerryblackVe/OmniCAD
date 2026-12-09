@@ -6878,15 +6878,15 @@ Prepara un mapa de color VTK/VTU o gráfico CSV sin modificar el documento. Lee 
 
 - Modifica el documento: no.
 - Parámetros:
-  - `job` (texto; opcional, por defecto `null`)
-  - `output` (texto; opcional, por defecto `null`)
-  - `path` (texto; opcional, por defecto `null`)
-  - `field` (texto; opcional, por defecto `null`): nombre exacto del escalar. projection: iso, xy, xz o yz.
-  - `projection` (texto; opcional, por defecto `"iso"`)
-  - `x_column` (entero; opcional, por defecto `null`)
-  - `y_column` (entero; opcional, por defecto `null`)
-  - `limit` (entero; opcional, por defecto `2000`): máximo de muestras, 1 a 5000. svg_path: destino nuevo .svg, sin sobrescribir.
-  - `svg_path` (texto; opcional, por defecto `null`)
+  - `job` (texto; opcional, por defecto `null`): ID de un trabajo listo; se usa junto con output (alternativa a path).
+  - `output` (texto; opcional, por defecto `null`): nombre del puerto de salida del trabajo que se visualiza.
+  - `path` (texto; opcional, por defecto `null`): archivo CSV, VTK o VTU a visualizar (alternativa a job y output).
+  - `field` (texto; opcional, por defecto `null`): nombre exacto del escalar a colorear en un VTK o VTU.
+  - `projection` (texto; opcional, por defecto `"iso"`): vista del mapa de color: iso, xy, xz o yz.
+  - `x_column` (entero; opcional, por defecto `null`): índice de la columna X de un CSV, desde cero; si falta, se usa el número de fila.
+  - `y_column` (entero; opcional, por defecto `null`): índice de la columna Y de un CSV, desde cero; si falta, se usa la primera columna.
+  - `limit` (entero; opcional, por defecto `2000`): máximo de muestras a dibujar, de 1 a 5000.
+  - `svg_path` (texto; opcional, por defecto `null`): ruta de un archivo .svg nuevo donde guardar la vista; no sobrescribe uno existente.
 - CLI: `omnicad call visualize_plugin_data --doc pieza.omnicad`
 
 ### `get_native_publisher_status`

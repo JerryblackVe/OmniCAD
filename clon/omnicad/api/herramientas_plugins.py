@@ -428,10 +428,15 @@ def diagnose_native_plugin(sesion, plugin: str, engine: str | None = None, run: 
 def visualize_plugin_data(sesion, job: str | None = None, output: str | None = None, path: str | None = None,
                           field: str | None = None, projection: str = "iso", x_column: int | None = None,
                           y_column: int | None = None, limit: int = 2000, svg_path: str | None = None):
-    """job y output: trabajo listo y puerto; alternativamente path: archivo CSV, VTK o VTU.
-    field: nombre exacto del escalar. projection: iso, xy, xz o yz.
-    x_column, y_column: índices CSV desde cero (X omitido: fila; Y omitido: primera columna).
-    limit: máximo de muestras, 1 a 5000. svg_path: destino nuevo .svg, sin sobrescribir."""
+    """job: ID de un trabajo listo; se usa junto con output (alternativa a path).
+    output: nombre del puerto de salida del trabajo que se visualiza.
+    path: archivo CSV, VTK o VTU a visualizar (alternativa a job y output).
+    field: nombre exacto del escalar a colorear en un VTK o VTU.
+    projection: vista del mapa de color: iso, xy, xz o yz.
+    x_column: índice de la columna X de un CSV, desde cero; si falta, se usa el número de fila.
+    y_column: índice de la columna Y de un CSV, desde cero; si falta, se usa la primera columna.
+    limit: máximo de muestras a dibujar, de 1 a 5000.
+    svg_path: ruta de un archivo .svg nuevo donde guardar la vista; no sobrescribe uno existente."""
     from .. import sdk_visualizacion_nativa as visualizacion
 
     if path is not None and job is None and output is None:

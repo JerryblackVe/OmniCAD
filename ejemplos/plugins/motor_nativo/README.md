@@ -111,8 +111,8 @@ intenta abrir /etc/passwd, crear sockets IPv4, IPv6 y Unix, leer su recurso
 y abrirlo para escribir (sin modificarlo); solo escribe el informe en el trabajo.
 Las pruebas del anfitrión también usan un archivo ajeno sintético. El resultado
 no sustituye la prueba del lanzador de confianza. En Windows corre con el Job Object
-y el aviso de que no hay aislamiento de red ni de archivos mientras AppContainer/LPAC
-esté pendiente (P-290). No requiere crates adicionales.
+y, si una PC no puede aislar, el aviso de que no hay aislamiento de red ni de archivos. Esta tarea es de Linux;
+el aislamiento de Windows (P-290) se prueba en `clon/tests/test_sdk_contenedor_windows.py` con un CPython incluido. No requiere crates adicionales.
 
 ```
 omnicad plugin-isolation --json

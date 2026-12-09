@@ -30,6 +30,7 @@ def instalado(tmp_path, monkeypatch):
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: trabajos)
     # Estas pruebas son el camino Linux: en Windows el motor corre con el Job Object (P-290).
     monkeypatch.setattr(aislamiento, "usa_job_object", lambda: False)
+    monkeypatch.setattr(aislamiento, "usa_appcontainer", lambda: False)
     # Prueban despacho Linux con un lanzador sustituido, no certifican el kernel.
     return version, trabajos
 

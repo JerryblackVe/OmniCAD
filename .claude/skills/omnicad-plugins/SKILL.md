@@ -84,5 +84,7 @@ Todo lo demás: `omnicad call <herramienta> clave=valor --json`.
 - Probá con un resultado numérico (volumen, caja, conteo), no con «no falló». Cuando falla, leé `error_kind` y `pistas`.
 - Antes de dar el plugin por listo: lista de control de `docs/plugins/README.md`, `check_plugin_package` limpio y
   una corrida real de cada tarea.
-- Sobre el límite de Windows: el Job Object pone los topes pero no aísla red ni archivos; avisá a la persona
-  («Sin aislamiento de red ni de archivos en Windows»).
+- Sobre Windows: el motor corre en un AppContainer de privilegios reducidos (sin red, sin Documentos ni Escritorio;
+  solo lee su versión instalada y escribe en su trabajo), dentro del Job Object. Un EXE que lee el registro
+  (p. ej. `hostname.exe`) no corre ahí; un CPython incluido sí (recibe `registryRead`). Si la PC no puede aislar, cae
+  al Job Object con el aviso «Sin aislamiento de red ni de archivos en Windows»: avisalo a la persona.

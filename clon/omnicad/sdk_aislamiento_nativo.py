@@ -1,7 +1,9 @@
-"""P-271: en Linux solo lanzar con aislamiento real y límites del SO. En Windows, mientras AppContainer/LPAC no esté
-verificado (P-290), el motor corre con el Job Object y se avisa que no hay aislamiento de red ni de archivos."""
+"""P-271 y P-290: el motor corre con aislamiento real y límites del SO. Linux: espacios de nombres, sin reserva. Windows:
+AppContainer de privilegios reducidos (LPAC) dentro del Job Object (`sdk_contenedor_windows`); si esta máquina no puede
+aplicarlo, corre solo con el Job Object y se avisa que no hay aislamiento de red ni de archivos."""
 import functools
 import hashlib
+import logging
 import os
 import stat
 import sys
@@ -11,8 +13,11 @@ from pathlib import Path
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import _es_enlace
 
-SIN_WINDOWS = "No disponible: AppContainer sin verificar"
-AVISO_WINDOWS = "Sin aislamiento de red ni de archivos en Windows"
+_LOG = logging.getLogger(__name__)
+
+SIN_WINDOWS = "No disponible: AppContainer sin verificar"           # un paquete Windows en otro sistema
+SIN_APPCONTAINER = "No disponible: aislamiento Windows"             # el aislamiento falló al lanzar el motor
+AVISO_WINDOWS = "Sin aislamiento de red ni de archivos en Windows"  # solo con el Job Object
 SIN_LINUX = "No disponible: aislamiento Linux"
 SIN_PLATAFORMA = "No disponible: plataforma incompatible"
 _LANZADOR = Path(__file__).with_name("sdk_aislamiento_linux.py")
@@ -160,12 +165,19 @@ def _probar_linux():
 
 @functools.lru_cache(maxsize=1)
 def _estado(plataforma):
-    backend = None
+    backend, detalle = None, ""
     motivo = SIN_PLATAFORMA
     if plataforma == "win-amd64":
-        # Decisión de Gerardo (8/12, opción A): Job Object con aviso hasta completar AppContainer/LPAC (P-290).
         if sys.platform == "win32":
-            backend, motivo = "job-object", None
+            backend, motivo = "job-object", None      # P-271: lo mínimo si AppContainer no se puede aplicar acá
+            try:
+                from . import sdk_contenedor_windows as contenedor
+
+                contenedor.comprobar()
+                backend = "appcontainer"
+            except Exception as exc:                    # cualquier fallo del sondeo: cae al Job con el aviso, no se pierde
+                detalle = str(exc) or type(exc).__name__
+                _LOG.warning("AppContainer no se pudo aplicar en esta máquina: %s", detalle)
         else:
             motivo = SIN_WINDOWS
     elif plataforma == "linux-x64":
@@ -175,16 +187,39 @@ def _estado(plataforma):
                 backend, motivo = "linux-namespaces", None
         except (OSError, ValueError, RuntimeError):
             pass  # No hay reserva: el motor no arranca.
-    return plataforma, backend, motivo
+    return plataforma, backend, motivo, detalle
 
 
 def estado_aislamiento():
-    """Estado para la tarjeta, la CLI y el MCP. `notice` avisa sin bloquear qué aislamiento falta."""
-    plataforma, backend, motivo = _estado(paquetes.plataforma_actual())
+    """Estado para la tarjeta, la CLI y el MCP. `notice` avisa sin bloquear qué aislamiento falta; `detail`
+    (solo si el AppContainer falló) es la causa, para diagnóstico: la tarjeta muestra solo `notice`."""
+    plataforma, backend, motivo, detalle = _estado(paquetes.plataforma_actual())
     return {"platform": plataforma, "available": backend is not None, "backend": backend, "reason": motivo,
-            "notice": AVISO_WINDOWS if backend == "job-object" else None}
+            "notice": AVISO_WINDOWS if backend == "job-object" else None, **({"detail": detalle} if detalle else {})}
+
+
+def sin_appcontainer(exc):
+    """Texto de 1 renglón para la tarjeta cuando el aislamiento falla al lanzar: suma la causa solo si es un mensaje
+    propio del aislamiento (corto y en español), nunca el texto crudo de Windows; la causa completa va al registro."""
+    from .sdk_contenedor_windows import ErrorAislamiento
+
+    _LOG.warning("AppContainer falló al lanzar el motor: %s", exc)
+    if isinstance(exc, ErrorAislamiento):
+        return f"{SIN_APPCONTAINER} ({str(exc).split(' (')[0].split(':')[0]})"
+    return SIN_APPCONTAINER
 
 
 def usa_job_object():
-    """Windows mientras falte AppContainer/LPAC (P-290): corre con el Job Object, como antes de P-271."""
-    return sys.platform == "win32" and estado_aislamiento()["backend"] == "job-object"
+    """Windows: los límites son siempre los del Job Object, con o sin AppContainer."""
+    return sys.platform == "win32" and estado_aislamiento()["backend"] in ("job-object", "appcontainer")
+
+
+def usa_appcontainer():
+    return sys.platform == "win32" and estado_aislamiento()["backend"] == "appcontainer"
+
+
+def preparar_windows(paquete, trabajo):
+    """Concede al AppContainer lo mínimo sobre la versión instalada y el trabajo, justo antes de lanzar."""
+    from . import sdk_contenedor_windows as contenedor
+
+    contenedor.preparar(paquete, trabajo)

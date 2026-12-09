@@ -390,6 +390,8 @@ else:
         return ejecucion_real([PY, "-c", codigo, *argv[1:]], carpeta, _entorno(carpeta), limites_job, **opciones)
 
     monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", ejecutar)
+    # El motor es el Python del venv, que el AppContainer real no puede leer: sus pruebas están en test_sdk_contenedor_windows.
+    monkeypatch.setattr(ejecutor.aislamiento, "usa_appcontainer", lambda: False)
     sesion = api.Sesion()
     a = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "producir"})
     assert a["ok"], a

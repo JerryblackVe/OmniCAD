@@ -137,3 +137,32 @@ def test_fallo_admision_guarda_estado(entorno, monkeypatch):
         assert not list(base.iterdir())
     finally:
         bloqueo.cerrar()
+
+
+
+def test_dispositivo_se_guarda_con_la_cola_ocupada(entorno, monkeypatch):
+    """P-292: el dispositivo se escribe antes de que el hilo de la cola toque el registro (sin carrera)."""
+    from omnicad import sdk_gpu_nativa as gpu
+
+    estado, archivo, base = entorno
+    monkeypatch.setitem(TAREA, "gpu", "cuda")      # el registro solo admite `device` en tareas con GPU
+    monkeypatch.setitem(TAREA, "command", ["{tabla}", "{informe}", "{device}"])
+    monkeypatch.setattr(ejecutor.gpu, "elegir_dispositivo", lambda tarea: ("cpu", gpu.AVISO_CPU))
+    bloqueo = cola.Turno(cola.raiz(base), "123456abcdef", exclusivo=True)
+    assert bloqueo.intentar()
+    t = None
+    try:
+        t = _iniciar(archivo)
+        guardado = historial.recuperar(historial.raiz(base) / t.id)
+        assert guardado["state"] == "en_cola" and guardado["device"] == "cpu"
+        bloqueo.cerrar()
+        _hasta(lambda: bool(estado["motores"]))
+        estado["motores"][0].terminar()
+        assert t.esperar(5) == "listo"
+        final = historial.recuperar(historial.raiz(base) / t.id)
+        assert final["state"] == "listo" and (final["device"], final["device_message"]) == ("cpu", gpu.AVISO_CPU)
+    finally:
+        bloqueo.cerrar()
+        if t is not None and t.estado in tareas.ACTIVOS:
+            t.cancelar()
+            t.esperar(5)

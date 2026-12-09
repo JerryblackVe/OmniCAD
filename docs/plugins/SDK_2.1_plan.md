@@ -20,7 +20,7 @@ siguiente hasta que Claude cierra o rechaza el anterior.
 | 3MF, G-code, VTK, VTU, BREP | **Falta en el SDK** | OmniCAD ya lee y escribe 3MF (`io_archivos/exportar.py`, `abrir_externo.py`) y BREP (`proyecto.py`); G-code, VTK y VTU no existen |
 | Entornos Python externos autosuficientes | **Falta** | Los `.whl` corren DENTRO de OmniCAD (`sdk.py`); el `.omplugin` decidió no llevar Python adentro del proceso (plan P-268) |
 | Dependencias y bibliotecas nativas incorporadas | **Parcial** | EXE + DLL propia andan (ejemplo `ejemplos/plugins/motor_nativo`); tope de 2 GiB por paquete y 4 GiB descomprimido (`TOPE_ARCHIVO`, `TOPE_CONTENIDO`); falta resolver runtimes grandes compartidos y el `PATH`/`LD_LIBRARY_PATH` por motor |
-| Aislamiento y seguridad de motores | **Parcial** | Windows: Job Object; Linux: cgroup v2 con `systemd-run --user` (`sdk_ejecutor_nativo.py`). Ponen topes de tiempo, memoria, CPU, procesos y disco. Falta cortar la red y la lectura de archivos de la persona: **P-271** |
+| Aislamiento y seguridad de motores | **Parcial** | Windows: AppContainer LPAC dentro del Job Object (P-290); Linux: espacios de nombres y cgroup v2 con `systemd-run --user` (P-271). Topes de tiempo, memoria, CPU, procesos y disco, sin red ni archivos de la persona |
 | Firma digital | **Falta** | Hoy hay SHA-256 por archivo y la concesión atada a la identidad del paquete (`sdk_gestor_nativo.identidad`); falta el publicador: **P-269** |
 | Encadenamiento de tareas | **Falta** | — |
 | Ejecución secuencial y paralela | **Parcial** | Se pueden lanzar varios trabajos (`sdk_tareas_nativas.iniciar`), pero sin cola, sin orden y sin tope global |
@@ -727,6 +727,8 @@ sigue sin ejecutar código. No cambia la autorización ni el formato del paquete
    Windows usuario común corre con el Job Object, `available=true`, sus límites y el aviso de un renglón
    «Sin aislamiento de red ni de archivos en Windows». LPAC, sin capacidades ni excepciones de red, y las
    pruebas equivalentes de archivos/red/hijos quedan pendientes para P-290; Linux sin aislamiento sigue denegado.
+   **Cerrado el 9/12 por P-290:** LPAC verificado en Windows real (token, archivos, red, hijos, Job Object); el
+   aviso solo aparece si una PC no puede aislar. Evidencia: `docs/plugins/P-271_verificacion.md` › «P-290».
 5. La versión no puede modificarse; el trabajo sí y solo sus resultados se importan;
    los límites previos, cancelación y limpieza siguen funcionando con el backend aislado.
 6. MCP, CLI y UI informan el mismo estado y motivo; código CLI 0/1; botón gris si no disponible,
@@ -1345,7 +1347,7 @@ tests, CHANGELOG y Registro.
   desde argumentos de la tarea. Se conserva argv de motores anteriores.
 - Linux: script/runtime se traducen a /paquete/ antes de envolver; rutas de
   trabajo con traducción P-271; sin desactivar controles ni ampliar montajes.
-  Windows: Job Object y aviso existente de falta de aislamiento (P-290);
+  Windows: AppContainer LPAC dentro del Job Object (P-290);
   no prometer sandbox Windows. No ejecución en inspección/instalación ni
   diagnóstico estático. Autoprueba declarada obligatoria por motor Python:
   P-276 comprueba ejecución real tras autorización, con los límites existentes.
@@ -1375,7 +1377,7 @@ archivo. No descarga ni incorpora binarios al repositorio.
 3. Inspección, instalación, diagnóstico estático no ejecutan nada. Autoprueba
    autorizada comprueba versión e importación del módulo; versión errónea falla.
 4. No se ejecuta sin concesión, con paquete alterado, o sin controles exigidos
-   en Linux; Windows mantiene Job y aviso P-290. Tiempo/cancelación/limpieza
+   en Linux; Windows corre en el AppContainer de P-290. Tiempo/cancelación/limpieza
    idénticos a motor nativo.
 5. Rechazar rutas inseguras, _pth externo/import site, pyvenv.cfg, intérprete
    de arquitectura incorrecta, script ausente, sin licencia o autoprueba.
@@ -1434,7 +1436,7 @@ diagnóstico, API/CLI/UI, guía, ejemplo y tests.
   rutas declaradas; sin PATH heredado. Para CPython >=3.8, bootstrap usa
   os.add_dll_directory y conserva los handles durante el script; las DLL
   necesarias antes de arrancar Python deben estar junto al ejecutable.
-  Continúa Job Object y aviso P-290. No cambiar PATH, DLL search path o
+  Continúa el AppContainer de P-290 dentro del Job Object. No cambiar PATH, DLL search path o
   sys.path de OmniCAD. No prometer exclusividad de búsqueda de DLL del SO
   ni orden entre directorios de AddDllDirectory; evitar nombres duplicados.
 - Python: después de comprobar P-277, añadir python_paths absolutos del

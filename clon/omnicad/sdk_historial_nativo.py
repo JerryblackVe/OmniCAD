@@ -66,7 +66,7 @@ def _guardar(carpeta, registro):
 def _contrato(registro):
     puertos._claves(registro, ("format", "plugin", "task", "sha256", "declaration", "args", "config", "state",
                                "message", "inputs", "outputs", "engine_output", "inputs_complete"),
-                    ("links", "cache_key", "cache_source"), "trabajo")
+                    ("links", "cache_key", "cache_source", "device", "device_message"), "trabajo")
 
     def nombre(n):
         return (isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,23}", n) is not None
@@ -104,6 +104,10 @@ def _contrato(registro):
                                     or not re.fullmatch(r"[0-9a-f]{64}", registro["cache_key"])):
         raise ValueError(NO_RECUPERABLE)
     if "cache_source" in registro and ("cache_key" not in registro or not id_valido(registro["cache_source"])):
+        raise ValueError(NO_RECUPERABLE)
+    if ("device" in registro) != ("device_message" in registro) or (
+            "device" in registro and (registro["device"] not in ("cuda", "cpu") or "gpu" not in tarea
+                                      or not isinstance(registro["device_message"], str))):
         raise ValueError(NO_RECUPERABLE)
     return registro
 
@@ -336,6 +340,12 @@ class Archivo:
         except BaseException:
             self.cerrar()
             raise
+
+    def dispositivo(self, dispositivo, mensaje):
+        """P-292: guarda el dispositivo elegido (GPU o CPU) para informarlo al reabrir el trabajo."""
+        nuevo = {**self.registro, "device": dispositivo, "device_message": mensaje[:500]}
+        _guardar(self.carpeta, nuevo)
+        self.registro = nuevo
 
     def copiar_salidas(self, trabajo):
         self.registro["outputs"] = _capturar(trabajo, self.carpeta, self.registro["declaration"], 1)

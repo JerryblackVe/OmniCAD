@@ -3,6 +3,7 @@ import shutil
 
 import pytest
 
+from omnicad import sdk_gpu_nativa as gpu
 from omnicad import sdk_tareas_nativas as tareas
 from omnicad import sdk_puertos_nativos as puertos
 
@@ -26,8 +27,8 @@ class Ejecucion:
         shutil.rmtree(self.carpeta)
 
 
-@pytest.fixture
-def entorno(tmp_path, monkeypatch):
+def _montar(tmp_path, monkeypatch, tarea, puerto, extension, contenido, ejecucion=Ejecucion):
+    """Plugin instalado y motor sustituido; `puerto.extension` es la entrada que el motor «lee»."""
     import hashlib
 
     paquete = tmp_path / "paquete"
@@ -35,7 +36,7 @@ def entorno(tmp_path, monkeypatch):
     ejecutable = paquete / "motor.bin"
     ejecutable.write_bytes(b"motor")
     info = ejecutable.stat()
-    manifiesto = {"format": 1, "tasks": {"datos": TAREA}, "engines": {"motor": "motor.bin"},
+    manifiesto = {"format": 1, "tasks": {"datos": tarea}, "engines": {"motor": "motor.bin"},
                   "files": {"motor.bin": hashlib.sha256(b"motor").hexdigest()}}
     registro = {"sha256": "a" * 64, "manifest": manifiesto,
                 "files": {"motor.bin": [info.st_size, info.st_mtime_ns]}}
@@ -60,20 +61,29 @@ def entorno(tmp_path, monkeypatch):
         carpeta = base / f"{len(intentos):012x}"
         intentos.append(carpeta)
         carpeta.mkdir(parents=True)
-        puertos.preparar_archivos(carpeta, TAREA, tareas.paquetes.EXTENSIONES, entradas, {})
-        archivo = preparado(carpeta, TAREA, sha_esperado, valores or {}, config)
+        puertos.preparar_archivos(carpeta, tarea, tareas.paquetes.EXTENSIONES, entradas,
+                                  {gpu.MARCADOR: "cpu"} if "gpu" in tarea else {})
+        archivo = preparado(carpeta, tarea, sha_esperado, valores or {}, config)
         buscar = opciones.get("buscar_cache")
         reutilizada = buscar(archivo, carpeta, cancelacion) if buscar is not None else None
         if reutilizada is not None:
             return reutilizada
-        llamadas.append((carpeta / "entrada/tabla.csv").read_bytes())
+        llamadas.append((carpeta / f"entrada/{puerto}.{extension}").read_bytes())
         (carpeta / "salida/informe.json").write_bytes(b'{"media":5}')
-        return Ejecucion(carpeta)
+        lanzada = ejecucion(carpeta)
+        if getattr(lanzada, "dispositivo", None) is not None:    # como `iniciar_tarea`: lo guarda ella
+            archivo.dispositivo(lanzada.dispositivo, lanzada.aviso_dispositivo)
+        return lanzada
 
     monkeypatch.setattr(tareas.ejecutor, "iniciar_tarea", iniciar)
-    ruta = tmp_path / "tabla.csv"
-    ruta.write_bytes(b"a\n5\n")
+    ruta = tmp_path / f"{puerto}.{extension}"
+    ruta.write_bytes(contenido)
     return ruta, instalado, config, llamadas
+
+
+@pytest.fixture
+def entorno(tmp_path, monkeypatch):
+    return _montar(tmp_path, monkeypatch, TAREA, "tabla", "csv", b"a\n5\n")
 
 
 def test_reabrir_repetir_exportar(entorno, tmp_path):
@@ -159,3 +169,99 @@ def test_historial_mas_de_diez(entorno):
     assert len(tareas._TRABAJOS) == tareas.TOPE_TERMINADOS
     assert {t.id for t in tareas.trabajos()} == set(ids)
     assert tareas.resultado_listo(tareas.trabajo(ids[0])).leer() == {"media": 5}
+
+
+def _tarea_pieza(formato, **extra):
+    return {"engine": "motor", "title": "Malla", "inputs": {"pieza": {"format": formato, "label": "Pieza"}},
+            "outputs": {"informe": {"format": "json", "label": "Informe"}},
+            "args": {"veces": {"type": "int", "label": "Veces", "default": 1, "min": 1, "max": 5}},
+            "command": ["{pieza}", "{informe}"], **extra}
+
+
+@pytest.mark.parametrize("formato", ["step", "stl"])
+def test_repetir_con_step_o_stl_y_parametros(tmp_path, monkeypatch, formato):
+    """P-385: repetir copia la geometría guardada y conserva los parámetros, sin pedir entradas nuevas."""
+    from omnicad import api
+
+    tarea = _tarea_pieza(formato)
+    _, _, _, llamadas = _montar(tmp_path, monkeypatch, tarea, "pieza", formato, b"")
+    sesion = api.Sesion()
+    assert api.llamar(sesion, "create_box", {"length": 10, "width": 10, "height": 10})["ok"]
+    cuerpos = list(sesion.doc.estado_final.cuerpos.values())
+    t = tareas.iniciar("motor", "datos", {"veces": 3}, entradas={"pieza": cuerpos})
+    assert t.esperar(5) == "listo" and t.archivo.registro["args"] == {"veces": 3}
+    tareas._TRABAJOS.clear()
+    assert tareas.trabajo(t.id).datos()["can_retry"]
+    otro = tareas.repetir(t.id)
+    assert otro.esperar(5) == "listo" and otro.id != t.id
+    assert len(llamadas) == 2 and llamadas[0] == llamadas[1] and llamadas[0]
+    assert otro.archivo.registro["args"] == {"veces": 3}
+    assert tareas.resultado_listo(tareas.trabajo(otro.id), "informe").leer() == {"media": 5}
+
+
+@pytest.mark.parametrize("estado", ["corriendo", "preparando"])
+def test_no_cancela_un_trabajo_ajeno(entorno, tmp_path, estado):
+    """P-385: un trabajo de otra sesión (cerrojo ajeno) se ve, pero esta sesión no lo cancela ni lo reclama."""
+    import json
+
+    from omnicad import sdk_historial_nativo as historial
+
+    base = tmp_path / "trabajos" / "abcdef012345"
+    (base / "entrada").mkdir(parents=True)
+    (base / "salida").mkdir()
+    (base / "entrada/tabla.csv").write_bytes(b"a\n5\n")
+    ajeno = historial.Archivo(base, "motor", "datos", TAREA, "a" * 64, {}, {})      # sigue «corriendo» y con cerrojo
+    try:
+        if estado == "preparando":
+            ruta = ajeno.carpeta / "registro.json"
+            ruta.write_text(json.dumps({**ajeno.registro, "state": "preparando"}))
+        t = tareas.trabajo("abcdef012345")
+        assert t.datos()["recovered"] and t.estado == estado
+        with pytest.raises(RuntimeError, match="^No disponible: trabajo de otra sesión$"):
+            t.cancelar()
+        assert t.estado == estado and historial.recuperar(ajeno.carpeta)["state"] == estado
+    finally:
+        ajeno.cerrar()
+
+
+def test_dispositivo_se_conserva_al_reabrir(tmp_path, monkeypatch):
+    """P-292: una tarea con GPU/CPU elegida informa el mismo dispositivo y aviso después de reabrir y al repetir."""
+    class EjecucionGpu(Ejecucion):
+        dispositivo, aviso_dispositivo = "cpu", "Sin GPU: se usa la CPU"
+
+    tarea = {**TAREA, "gpu": "cuda", "command": ["{tabla}", "{informe}", "{device}"]}
+    ruta, _, _, _ = _montar(tmp_path, monkeypatch, tarea, "tabla", "csv", b"a\n5\n", EjecucionGpu)
+    t = tareas.iniciar("motor", "datos", entradas={"tabla": {"file": str(ruta)}})
+    assert t.esperar(5) == "listo"
+    esperado = {"device": "cpu", "device_message": "Sin GPU: se usa la CPU"}
+    assert {k: t.datos()[k] for k in esperado} == esperado
+    tareas._TRABAJOS.clear()
+    recuperado = tareas.trabajo(t.id)
+    assert recuperado.datos()["recovered"] and {k: recuperado.datos()[k] for k in esperado} == esperado
+    otro = tareas.repetir(t.id)
+    assert otro.esperar(5) == "listo" and {k: otro.datos()[k] for k in esperado} == esperado
+
+
+def test_sin_gpu_no_aparece_dispositivo(entorno):
+    ruta, _, _, _ = entorno
+    t = tareas.iniciar("motor", "datos", entradas={"tabla": {"file": str(ruta)}})
+    assert t.esperar(5) == "listo"
+    tareas._TRABAJOS.clear()
+    assert "device" not in tareas.trabajo(t.id).datos() and "device" not in t.archivo.registro
+
+
+@pytest.mark.parametrize("corte", ["mitad", "vacio"])
+def test_registro_truncado_se_ve_como_no_recuperable(entorno, corte):
+    """P-385: con el registro cortado el trabajo figura «no recuperable» con un mensaje de un renglón y no se repite."""
+    ruta, _, _, _ = entorno
+    t = tareas.iniciar("motor", "datos", entradas={"tabla": {"file": str(ruta)}})
+    assert t.esperar(5) == "listo"
+    tareas._TRABAJOS.clear()
+    registro = t.archivo.carpeta / "registro.json"
+    crudo = registro.read_bytes()
+    registro.write_bytes(crudo[:len(crudo) // 2] if corte == "mitad" else b"")
+    datos = tareas.trabajo(t.id).datos()
+    assert datos["state"] == "no_recuperable" and datos["message"] == tareas.historial.NO_RECUPERABLE
+    assert "\n" not in datos["message"] and not datos["has_result"] and not datos["can_retry"]
+    with pytest.raises(ValueError, match="^No se recuperó: volvé a correrlo$"):
+        tareas.repetir(t.id)

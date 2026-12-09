@@ -130,3 +130,82 @@ def test_caida_proceso_real(trabajo, terminado):
     assert h.verificar(carpeta, r, 0)["tabla"].read_bytes() == b"a\n5\n"
     if terminado:
         assert h.verificar(carpeta, r, 1)["informe"].read_bytes() == b'{"media":5}'
+
+
+def test_caida_en_preparando(trabajo):
+    """P-385: un proceso que cae antes de copiar las entradas deja «preparando»; se recupera como interrumpido."""
+    a = crear(trabajo)
+    a.cerrar()
+    registro = {**a.registro, "state": "preparando", "inputs": {}, "inputs_complete": False}
+    (a.carpeta / "registro.json").write_text(json.dumps(registro))
+    r = h.recuperar(a.carpeta)
+    assert r["state"] == "interrumpido" and r["message"] == h.INTERRUMPIDO
+    assert "\n" not in r["message"] and not r["inputs"] and not r["outputs"]
+    assert h.recuperar(a.carpeta)["state"] == "interrumpido"        # recuperar de nuevo no cambia nada
+
+
+@pytest.mark.parametrize("corte", ["mitad", "vacio", "no_json"])
+def test_registro_truncado(trabajo, corte):
+    """P-385: un registro.json cortado, vacío o que no es JSON no se recupera."""
+    a = crear(trabajo)
+    a.cerrar()
+    ruta = a.carpeta / "registro.json"
+    crudo = ruta.read_bytes()
+    ruta.write_bytes({"mitad": crudo[:len(crudo) // 2], "vacio": b"", "no_json": b"\xff\xfe basura"}[corte])
+    with pytest.raises(ValueError):
+        h.recuperar(a.carpeta)
+
+
+def test_registro_gigante_no_se_recupera(trabajo):
+    a = crear(trabajo)
+    a.cerrar()
+    (a.carpeta / "registro.json").write_bytes(b"{" + b" " * h.TOPE_REGISTRO + b"}")
+    with pytest.raises((ValueError, OSError)):
+        h.recuperar(a.carpeta)
+
+
+@pytest.mark.parametrize("formato", ["step", "stl"])
+def test_historial_con_entrada_step_o_stl(tmp_path, formato):
+    """P-385: el historial copia los bytes de cualquier formato y los entrega intactos al recuperar."""
+    tarea = {"engine": "motor", "title": "Malla", "inputs": {"pieza": {"format": formato, "label": "Pieza"}}, "outputs": {"informe": {"format": "json", "label": "Informe"}},
+             "command": ["{pieza}", "{informe}"]}
+    carga = b"ISO-10303-21;\nEND-ISO-10303-21;\n" if formato == "step" else b"solid x\nendsolid x\n"
+    raiz = tmp_path / "trabajos" / "abcdef012345"
+    (raiz / "entrada").mkdir(parents=True)
+    (raiz / "salida").mkdir()
+    (raiz / f"entrada/pieza.{formato}").write_bytes(carga)
+    (raiz / "salida/informe.json").write_bytes(b"{}")
+    a = h.Archivo(raiz, "motor", "malla", tarea, "a" * 64, {"escala": 2.5, "nombre": "x"}, {})
+    try:
+        a.copiar_salidas(raiz)
+        a.finalizar("listo", "", "")
+    finally:
+        a.cerrar()
+    r = h.recuperar(a.carpeta)
+    assert r["state"] == "listo" and r["args"] == {"escala": 2.5, "nombre": "x"}
+    assert h.verificar(a.carpeta, r, 0)["pieza"].read_bytes() == carga
+
+
+def test_dispositivo_en_el_registro(trabajo):
+    """P-292: `device` y `device_message` se guardan juntos y vuelven al recuperar."""
+    gpu = {**TAREA, "gpu": "cuda", "command": ["{tabla}", "{informe}", "{device}"]}
+    a = h.Archivo(trabajo, "motor", "datos", gpu, "a" * 64, {}, {})
+    try:
+        a.dispositivo("cpu", "Sin GPU: se usa la CPU")
+        a.copiar_salidas(trabajo)
+        a.finalizar("listo", "", "")
+    finally:
+        a.cerrar()
+    r = h.recuperar(a.carpeta)
+    assert (r["device"], r["device_message"]) == ("cpu", "Sin GPU: se usa la CPU")
+    base = {k: v for k, v in r.items() if k not in ("device", "device_message")}
+    for malo in ({"device": "tpu", "device_message": ""}, {"device": "cpu"}, {"device_message": "x"},
+                 {"device": "cpu", "device_message": 5}):
+        (a.carpeta / "registro.json").write_text(json.dumps({**base, **malo}))
+        with pytest.raises(ValueError):
+            h.recuperar(a.carpeta)
+    # una tarea sin recurso GPU no puede traer dispositivo
+    (a.carpeta / "registro.json").write_text(json.dumps({**base, "declaration": TAREA, "device": "cpu",
+                                                         "device_message": ""}))
+    with pytest.raises(ValueError):
+        h.recuperar(a.carpeta)

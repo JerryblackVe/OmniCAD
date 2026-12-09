@@ -1,0 +1,287 @@
+"""P-290: aislamiento AppContainer/LPAC de los motores nativos en Windows, probado de verdad (sin simulaciones):
+el motor es un CPython mínimo copiado del Python base de esta máquina que corre dentro del Job Object."""
+import ctypes
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+from test_sdk_ejecutor_nativo import _muere, _pid
+
+from omnicad import sdk_aislamiento_nativo as aislamiento
+from omnicad import sdk_ejecutor_nativo as ejecutor
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="AppContainer es de Windows")
+
+LIMITES = {"seconds": 60, "cpu_seconds": 60, "memory_mb": 512, "disk_mb": 50}
+_BASE = Path(getattr(sys, "_base_executable", sys.executable)).parent
+
+# Lo que el motor cuenta de sí mismo; con `hijo == "1"` repite lo mismo desde un proceso hijo suyo.
+_SONDA = r"""
+import ctypes, json, os, socket, subprocess, sys
+from ctypes import wintypes as w
+def token(clase):
+    k, a = ctypes.WinDLL("kernel32"), ctypes.WinDLL("advapi32")
+    k.GetCurrentProcess.restype = w.HANDLE
+    a.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
+    a.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD)]
+    h, v, n = w.HANDLE(), ctypes.create_string_buffer(4096), w.DWORD()
+    a.OpenProcessToken(k.GetCurrentProcess(), 8, ctypes.byref(h))
+    if not a.GetTokenInformation(h, clase, v, 4096, ctypes.byref(n)):
+        return None
+    return v.raw[:n.value]
+def abre(ruta, modo="rb"):
+    try:
+        open(ruta, modo).close()
+        return "ABRE"
+    except OSError:
+        return "NO"
+def lista(ruta):
+    try:
+        os.listdir(ruta)
+        return "ABRE"
+    except OSError:
+        return "NO"
+def red(puerto):
+    try:
+        s = socket.socket()
+        s.settimeout(3)
+        s.connect(("127.0.0.1", puerto))
+        s.close()
+        return "CONECTA"
+    except OSError:
+        return "NO"
+ajeno, escritorio, documentos, puerto, hijo, codigo = sys.argv[1:7]
+r = {"es_appcontainer": int.from_bytes(token(29), "little"),
+     "lpac": int("WIN://NOALLAPPPKG".encode("utf-16-le") in token(39)), "ajeno": abre(ajeno), "escritorio": lista(escritorio),
+     "documentos": lista(documentos), "red": red(int(puerto)), "cwd_escribe": abre("salida.txt", "wb"),
+     "temp_escribe": abre(os.path.join(os.environ["TEMP"], "t"), "wb"),
+     "paquete_escribe": abre(os.path.join(os.path.dirname(sys.executable), "x"), "wb"),
+     "entrada": open("entrada.txt").read()}
+if hijo == "1":
+    h = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", codigo, ajeno, escritorio, documentos, puerto, "0",
+                        codigo], capture_output=True, text=True)
+    r["hijo"] = json.loads(h.stdout) if h.stdout.startswith("{") else h.stdout + h.stderr
+print(json.dumps(r))
+"""
+
+
+@pytest.fixture(scope="module")
+def motor(tmp_path_factory):
+    """Un CPython mínimo: el ejecutable y sus bibliotecas, la biblioteca estándar en un zip y las DLL justas."""
+    destino = tmp_path_factory.mktemp("motor") / "runtime"
+    destino.mkdir()
+    dll = next(p for p in _BASE.glob("python3*.dll") if p.name != "python3.dll")
+    for origen in (_BASE / "python.exe", dll, _BASE / "vcruntime140.dll", _BASE / "vcruntime140_1.dll"):
+        if origen.is_file():
+            shutil.copy(origen, destino)
+    for nombre in ("_socket.pyd", "select.pyd", "_ctypes.pyd", "libffi-8.dll"):
+        shutil.copy(_BASE / "DLLs" / nombre, destino)
+    with zipfile.ZipFile(destino / f"{dll.stem}.zip", "w", zipfile.ZIP_STORED) as z:
+        for p in (_BASE / "Lib").rglob("*.py"):
+            rel = p.relative_to(_BASE / "Lib")
+            if rel.parts[0] not in ("test", "site-packages", "idlelib", "tkinter", "turtledemo", "lib2to3", "ensurepip"):
+                z.write(p, rel.as_posix())
+    (destino / f"{dll.stem}._pth").write_text(f"{dll.stem}.zip\n.\n")
+    return destino
+
+
+def _correr(motor, trabajo, codigo, *argumentos, **limites):
+    """Lanza `codigo` como lo hace `iniciar_tarea`: permisos mínimos, AppContainer LPAC y Job Object."""
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    trabajo.mkdir(exist_ok=True)
+    (trabajo / "entrada.txt").write_text("hola", encoding="utf-8")
+    contenedor.preparar(motor, trabajo)
+    sistema = os.environ["SystemRoot"]
+    entorno = {"SystemRoot": sistema, "PATH": sistema, "TEMP": str(trabajo), "TMP": str(trabajo)}
+    argv = [str(motor / "python.exe"), "-I", "-S", "-B", "-c", codigo, *argumentos]
+    return ejecutor.Ejecucion(argv, trabajo, entorno, {**LIMITES, **limites}, confirmar_aislamiento=True)
+
+
+@pytest.fixture(scope="module")
+def informe(motor, tmp_path_factory):
+    """Una corrida de la sonda con un hijo, mientras un servidor local espera a que alguien lo toque."""
+    base = tmp_path_factory.mktemp("afuera")
+    ajeno = base / "personal.txt"
+    ajeno.write_text("no me abras", encoding="utf-8")
+    inicio = Path.home()
+    with socket.socket() as servidor:
+        servidor.bind(("127.0.0.1", 0))
+        servidor.listen(5)
+        servidor.settimeout(0.2)
+        ejecucion = _correr(motor, base / "trabajo", _SONDA, str(ajeno), str(inicio / "Desktop"),
+                            str(inicio / "Documents"), str(servidor.getsockname()[1]), "1", _SONDA)
+        estado, salida = ejecucion.esperar(90), ejecucion.salida_motor
+        assert estado == "terminado", salida
+        conexiones = 0
+        try:
+            while servidor.accept():
+                conexiones += 1
+        except OSError:
+            pass
+        resultado = json.loads(salida.strip().splitlines()[-1])
+        resultado.update(conexiones=conexiones, salida_en_trabajo=(base / "trabajo" / "salida.txt").is_file(),
+                         ajeno_intacto=ajeno.read_text(encoding="utf-8") == "no me abras")
+        ejecucion.descartar()
+    return resultado
+
+
+def test_el_token_del_motor_es_appcontainer_de_privilegios_reducidos(informe):
+    assert informe["es_appcontainer"] == 1 and informe["lpac"] == 1
+
+
+def test_entrada_y_salida_van_solo_por_la_carpeta_del_trabajo(informe):
+    assert informe["entrada"] == "hola" and informe["cwd_escribe"] == "ABRE" and informe["salida_en_trabajo"]
+    assert informe["temp_escribe"] == "ABRE"            # su TEMP vive dentro de la carpeta del trabajo
+    assert informe["paquete_escribe"] == "NO"           # el paquete se lee y se ejecuta, no se modifica
+
+
+def test_no_abre_archivos_personales(informe):
+    assert informe["ajeno"] == informe["escritorio"] == informe["documentos"] == "NO"
+    assert informe["ajeno_intacto"]
+
+
+def test_no_tiene_red(informe):
+    assert informe["red"] == "NO" and informe["conexiones"] == 0
+
+
+def test_los_procesos_hijos_heredan_el_aislamiento(informe):
+    hijo = informe["hijo"]
+    assert isinstance(hijo, dict), hijo
+    assert hijo["es_appcontainer"] == 1 and hijo["lpac"] == 1
+    assert hijo["ajeno"] == hijo["escritorio"] == hijo["documentos"] == "NO" and hijo["red"] == "NO"
+    assert hijo["entrada"] == "hola"
+
+
+def test_es_lpac_y_no_hereda_el_permiso_de_todos_los_paquetes(motor, tmp_path):
+    """Un AppContainer común lee lo que se concede a «TODOS LOS PAQUETES DE APLICACIÓN» (S-1-15-2-1); el LPAC no."""
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    de_todos, propio = tmp_path / "de_todos.txt", tmp_path / "propio.txt"
+    for archivo in (de_todos, propio):
+        archivo.write_text("x", encoding="utf-8")
+    subprocess.run(["icacls", str(de_todos), "/grant", "*S-1-15-2-1:(R)"], check=True, capture_output=True)
+    contenedor._dar_permiso(propio, contenedor._LEER_EJECUTAR)       # control: al SID del motor sí le toca
+    codigo = ("import sys\nfor r in sys.argv[1:]:\n try:\n  open(r,'rb').close()\n  print('ABRE', flush=True)\n"
+              " except OSError:\n  print('NO', flush=True)")
+    ejecucion = _correr(motor, tmp_path / "trabajo", codigo, str(de_todos), str(propio))
+    assert ejecucion.esperar(60) == "terminado", ejecucion.salida_motor
+    assert ejecucion.salida_motor.split() == ["NO", "ABRE"]
+    ejecucion.descartar()
+
+
+def test_concede_aunque_todos_ya_tenga_acceso(motor, tmp_path):
+    """«Todos» no cuenta para un AppContainer: una carpeta que solo lo tiene a él se concede igual, no se saltea."""
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    carpeta = tmp_path / "solo_todos"
+    carpeta.mkdir()
+    (carpeta / "a.txt").write_text("x", encoding="utf-8")
+    subprocess.run(["icacls", str(carpeta), "/inheritance:r", "/grant", "*S-1-1-0:(OI)(CI)F"], check=True,
+                   capture_output=True)
+    codigo = "import sys\ntry:\n open(sys.argv[1],'rb').close()\n print('ABRE')\nexcept OSError:\n print('NO')"
+    antes = _correr(motor, tmp_path / "t1", codigo, str(carpeta / "a.txt"))
+    assert antes.esperar(60) == "terminado" and antes.salida_motor.split() == ["NO"]    # control: sin permiso propio
+    antes.descartar()
+    contenedor._dar_permiso(carpeta, contenedor._LEER_EJECUTAR)
+    despues = _correr(motor, tmp_path / "t2", codigo, str(carpeta / "a.txt"))
+    assert despues.esperar(60) == "terminado" and despues.salida_motor.split() == ["ABRE"]
+    despues.descartar()
+
+
+def test_el_job_object_sigue_limitando_la_memoria(motor, tmp_path):
+    ejecucion = _correr(motor, tmp_path / "trabajo", "import os;print('pid', os.getpid(), flush=True);"
+                        "x=b'1'*(300*2**20)", memory_mb=64)
+    assert ejecucion.esperar(60) == "memoria", ejecucion.salida_motor
+    assert ejecucion.mensaje and not ejecucion.carpeta.exists()
+
+
+def test_cancelar_mata_al_motor_y_a_sus_nietos(motor, tmp_path):
+    ejecucion = _correr(motor, tmp_path / "trabajo",
+                        "import subprocess,sys,time\n"
+                        "n = subprocess.Popen([sys.executable,'-I','-S','-B','-c','import time;time.sleep(60)'])\n"
+                        "print('pid', n.pid, flush=True)\ntime.sleep(60)")
+    nieto = _pid(ejecucion, 30)
+    ejecucion.cancelar()
+    assert ejecucion.esperar(30) == "cancelado" and _muere(nieto)
+    assert not ejecucion.carpeta.exists()
+
+
+def test_el_arranque_se_niega_si_el_ejecutable_no_existe(motor, tmp_path):
+    """No hay camino de reserva dentro de `lanzar`: el error es de sistema, corto, y no queda nada vivo."""
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    with pytest.raises(OSError, match="aislado del motor"):
+        contenedor.lanzar([str(motor / "no_existe.exe")], tmp_path, {"SystemRoot": os.environ["SystemRoot"]})
+
+
+def test_si_falla_la_salida_no_queda_un_proceso_suspendido(motor, tmp_path, monkeypatch):
+    import msvcrt
+
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    a, creados = contenedor._api(), []
+    original = contenedor._comprobar_token
+
+    def anota(api, proceso, capacidades):
+        original(api, proceso, capacidades)
+        copia = a.w.HANDLE()                            # propio: `lanzar` cierra el suyo al fallar
+        k = a.k32
+        k.GetCurrentProcess.restype = a.w.HANDLE
+        k.DuplicateHandle.argtypes = [a.w.HANDLE] * 3 + [ctypes.POINTER(a.w.HANDLE), a.w.DWORD, a.w.BOOL, a.w.DWORD]
+        assert k.DuplicateHandle(k.GetCurrentProcess(), proceso, k.GetCurrentProcess(), ctypes.byref(copia), 0, False, 2)
+        creados.append(copia)
+
+    def falla(*args):
+        raise OSError("sin descriptor")
+
+    monkeypatch.setattr(contenedor, "_comprobar_token", anota)
+    monkeypatch.setattr(msvcrt, "open_osfhandle", falla)
+    contenedor.preparar(motor, tmp_path)
+    with pytest.raises(OSError, match="sin descriptor"):
+        contenedor.lanzar([str(motor / "python.exe")], tmp_path, {"SystemRoot": os.environ["SystemRoot"]},
+                          (contenedor.CAPACIDAD_PYTHON,))
+    assert a.k32.WaitForSingleObject(creados[0], 5000) == 0         # el proceso terminó
+    a.k32.CloseHandle(creados[0])
+
+
+def test_sin_appcontainer_cae_al_job_object_con_aviso(monkeypatch):
+    """Si la máquina no puede aislar, el estado lo dice (backend y aviso) en lugar de callar o mostrar el error crudo."""
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    def falla():
+        raise RuntimeError("acceso denegado (5)")       # cualquier fallo, no solo OSError/ValueError
+
+    monkeypatch.setattr(contenedor, "comprobar", falla)
+    aislamiento._estado.cache_clear()
+    try:
+        estado = aislamiento.estado_aislamiento()
+        assert estado["available"] and estado["backend"] == "job-object"
+        assert estado["notice"] == aislamiento.AVISO_WINDOWS and estado["reason"] is None
+        assert estado["detail"] == "acceso denegado (5)"     # la causa no se pierde
+        assert aislamiento.usa_job_object() and not aislamiento.usa_appcontainer()
+    finally:
+        aislamiento._estado.cache_clear()
+
+
+def test_el_aviso_al_lanzar_es_de_un_renglon_y_sin_el_error_crudo():
+    from omnicad import sdk_contenedor_windows as contenedor
+
+    propio = contenedor.ErrorAislamiento("No se pudo crear el proceso aislado del motor (error 5): el motor no se lanza")
+    assert aislamiento.sin_appcontainer(propio) == (
+        "No disponible: aislamiento Windows (No se pudo crear el proceso aislado del motor)")
+    assert aislamiento.sin_appcontainer(OSError(5, "Access is denied")) == aislamiento.SIN_APPCONTAINER
+
+
+def test_esta_maquina_aisla_con_appcontainer():
+    aislamiento._estado.cache_clear()
+    estado = aislamiento.estado_aislamiento()
+    assert estado == {"platform": "win-amd64", "available": True, "backend": "appcontainer", "reason": None,
+                      "notice": None}
+    assert aislamiento.usa_job_object() and aislamiento.usa_appcontainer()

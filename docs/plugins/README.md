@@ -367,17 +367,33 @@ platform, available, backend, reason y notice. La CLI sale 0 si disponible, 1 si
 Se comprueba una vez por sesión con un programa de confianza y los mismos controles;
 cada lanzamiento aplica los controles de nuevo. No se ejecuta ningún plugin al inspeccionar.
 La prueba inicial puede esperar al scope de systemd. Si cambian los controles, reiniciá
-OmniCAD; en Linux nunca se recurre a ejecución sin aislamiento. En Windows, mientras
-AppContainer/LPAC no esté verificado (P-290), Correr tarea sigue disponible con el Job
-Object, que impone los topes, y la tarjeta, la CLI y el MCP muestran el aviso «Sin
-aislamiento de red ni de archivos en Windows». En ese backend de Windows el motor corre
-con los permisos de la persona: puede usar la red y leer sus archivos.
+OmniCAD; en Linux nunca se recurre a ejecución sin aislamiento.
+
+**Windows (P-290).** El motor nace dentro de un AppContainer de privilegios reducidos (LPAC) con un perfil
+propio de OmniCAD (`OmniCAD.Motor.Nativo`): sin capacidades de red ni excepciones de loopback, sin acceso a
+Documentos, Escritorio ni al resto del disco. Solo lee la versión instalada (leer y ejecutar) y escribe en su
+carpeta de trabajo, donde también va su TEMP (`Packages\omnicad.motor.nativo\AC\Temp`, que cuenta para el tope de
+disco). Hereda solo la tubería de salida y una entrada vacía. El proceso nace suspendido: OmniCAD comprueba su
+token (AppContainer, LPAC, SID del perfil y capacidades exactas) y lo mete en el Job Object antes de reanudarlo;
+los hijos nacen con el mismo token y el Job sigue poniendo los topes de tiempo, CPU, memoria, procesos y disco.
+Un CPython incluido (P-277) recibe además la capacidad `registryRead`, sin la cual su DLL no inicia en LPAC; es la
+única capacidad que se concede. Un EXE que necesite el registro u otros servicios de Windows (p. ej.
+`hostname.exe`) no corre en este aislamiento: el autor lo prueba con Correr tarea. Un motor con GPU bajo
+AppContainer no está verificado (P-284). Si la prueba de arranque falla en una máquina, Correr tarea sigue con el
+Job Object y la tarjeta, la CLI y el MCP muestran «Sin aislamiento de red ni de archivos en Windows»: en ese caso
+el motor corre con los permisos de la persona. Si el aislamiento falla al lanzar una tarea, la tarea no corre y
+dice «No disponible: aislamiento Windows» (con la causa corta si la hay; el detalle queda en el estado de la CLI y el
+MCP); no se lanza sin él.
+
+**Límite entre plugins en Windows.** Todos los motores comparten un único perfil AppContainer y el permiso de lectura
+sobre la carpeta instalada de cada plugin queda puesto tras la corrida: un motor puede leer los archivos instalados de
+otro plugin, pero nada de la persona. No pongas secretos dentro del paquete.
 
 El SHA-256 prueba que el paquete no se tocó, no quién lo publicó. La firma del publicador
 se describe abajo (P-269); no reemplaza el aislamiento P-271. Instalá solo plugins de
 autores de confianza. No es protección contra un núcleo vulnerable ni contra una cuenta
 anfitriona ya comprometida. El límite de disco sigue siendo por vigilancia, no cuota dura.
-La aceptación integrada en WSL y Windows permanece pendiente (ver informe P-271).
+La aceptación integrada en WSL y Windows está en los informes de P-271 y P-290.
 
 **Geometría (formato 1).** Una tarea declara `input` y `output` (`step`, `stl` o nada). El motor nunca recibe el documento vivo:
 
@@ -943,8 +959,8 @@ comprueba la versión exacta, prefijos y rutas del runtime antes de llamar al
 script. Los módulos propios se ubican junto al script. El autor prepara
 bibliotecas nativas compatibles con P-271; no se añaden rutas de bibliotecas
 arbitrarias (P-278). Los límites del ZIP y del motor se mantienen. En Linux se
-exige el aislamiento de P-271, en Windows se conserva el Job Object y el aviso
-de P-290. No implica que todo CPython o toda biblioteca de terceros funcione.
+exige el aislamiento de P-271; en Windows corre en el AppContainer de P-290, con la capacidad
+`registryRead` (o con el Job Object y el aviso si la máquina no puede aislar). No implica que todo CPython o toda biblioteca de terceros funcione.
 
 La inspección e instalación no ejecutan código. Se exige declarar una
 autoprueba por motor Python (formato 5 de autopruebas). La tarjeta Autorizar
@@ -994,7 +1010,7 @@ Windows: PATH del hijo incluye el directorio del ejecutable y las bibliotecas;
 Python registra las carpetas con add_dll_directory antes de importar módulos.
 Las DLL requeridas para iniciar el intérprete deben estar junto a python.exe;
 evitar DLL de igual nombre en varias carpetas. No se modifica el entorno de
-OmniCAD ni se promete aislamiento de archivos/red de Windows (P-290).
+OmniCAD ni se amplía lo que ve el AppContainer de Windows (P-290).
 La ruta de bibliotecas es una ayuda de resolución, no un nuevo límite de acceso.
 
 Formato 9: ZIP hasta 8 GiB, contenido hasta 16 GiB, 32768 miembros,

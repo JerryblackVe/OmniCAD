@@ -1,5 +1,7 @@
 # P-271 · Aislamiento: entrega parcial y verificación pendiente
 
+> **Actualización 9/12:** lo de Windows quedó cerrado por P-290 (sección final «P-290 · LPAC en Windows real»).
+
 Base main: `60ed9b84ed4c99c0be2e4bf78f7948a662ef5ecf`.
 Rama `trabajo/chatgpt-P-271`. Código: `b19dda1bfbf9787bf57766afc4ee15d479e8c539`.
 [Contrato](SDK_2.1_plan.md#9-encargo-completo--p-271--aislamiento-de-motores).
@@ -244,3 +246,42 @@ completa con cgroup/systemd. La corrección de cierre de Windows cumple la condi
 preventiva del §9 pero no implementa LPAC. Falta ejecutar las pruebas de despacho,
 cgroup, API/CLI, Qt, ejemplo Rust, suites afectadas, Ruff, catálogos y UX en un checkout
 completo. No iniciar P-290 ni integrar como completado.
+
+## P-290 · LPAC en Windows real (9/12)
+
+Windows 11 26200, usuario común, `main` sin rama aparte. Código: `clon/omnicad/sdk_contenedor_windows.py`, cableado en
+`sdk_aislamiento_nativo.py` y `sdk_ejecutor_nativo.py`. Pruebas: `clon/tests/test_sdk_contenedor_windows.py` (11,
+sin simulaciones: un CPython mínimo copiado del Python base corre como motor de verdad).
+
+**Causa del WinError 203.** `CreateProcessW` con SECURITY_CAPABILITIES exige `LOCALAPPDATA` en el bloque de entorno;
+sin ella falla con 203 (se halló quitando variables de a una). El sistema además fuerza TEMP/TMP del AppContainer a
+`%LOCALAPPDATA%\Packages\<perfil>\AC\Temp` y no la crea: `LOCALAPPDATA` apunta a la carpeta del trabajo y se crea
+esa carpeta después de dar el permiso.
+
+**Qué se aplica.** Perfil propio `OmniCAD.Motor.Nativo` (SID propio), atributo LPAC (`ALL_APPLICATION_PACKAGES_POLICY`
+= opt-out), sin capacidades de red ni loopback, handles heredados solo la salida y NUL, proceso suspendido; se comprueba
+el token (IsAppContainer, atributo `WIN://NOALLAPPPKG`, SID del perfil, capacidades exactas) y recién entonces entra al
+Job Object y se reanuda. Permisos: versión instalada, leer y ejecutar; trabajo, leer y escribir.
+
+| Criterio | Evidencia (pytest, Windows real) |
+|---|---|
+| Entrada y salida por carpetas autorizadas | `test_entrada_y_salida_van_solo_por_la_carpeta_del_trabajo`: lee `entrada.txt`, escribe en su carpeta y en su TEMP, no escribe en su paquete |
+| No abre archivos personales | `test_no_abre_archivos_personales`: archivo ajeno, `Desktop` y `Documents` dan acceso denegado |
+| Sin red | `test_no_tiene_red`: conectar a un servidor local falla y el servidor no recibe ninguna conexión |
+| Hijos heredan el aislamiento | `test_los_procesos_hijos_heredan_el_aislamiento`: el hijo informa el mismo token, sin archivos ni red |
+| Token AppContainer y LPAC | `test_el_token_del_motor_es_appcontainer_de_privilegios_reducidos` y `test_es_lpac_y_no_hereda_el_permiso_de_todos_los_paquetes` (un archivo concedido a «todos los paquetes» no se abre, otro concedido al SID del motor sí) |
+| Job Object sigue limitando | `test_el_job_object_sigue_limitando_la_memoria` (estado «memoria») y `test_cancelar_mata_al_motor_y_a_sus_nietos` |
+| Extremo a extremo | `test_lanza_el_motor_desde_su_carpeta_instalada` (`iniciar_tarea` con la cola y el custodio, motor `cmd.exe`) |
+| Sin aislamiento, nunca en silencio | `test_sin_appcontainer_cae_al_job_object_con_aviso`, `test_windows_con_appcontainer_o_job_object`; si `lanzar` falla, `iniciar_tarea` dice «No disponible: aislamiento Windows» |
+
+**Límites honestos.**
+- Un solo perfil y SID para todos los motores del usuario (el aislamiento es contra la persona y la red, no entre plugins).
+  El permiso de lectura sobre la carpeta instalada de cada plugin queda tras la corrida: un motor puede leer los archivos
+  instalados de otro plugin, pero nada del usuario. Con dos tareas a la vez, también su carpeta de trabajo si conociera
+  la ruta (no puede listar la carpeta que las contiene).
+- Un EXE que necesite el registro o servicios de Windows (p. ej. `hostname.exe`, WSAStartup) no corre en LPAC; solo se
+  concede `registryRead`, y solo a un CPython incluido (`python.exe -I -S -B -c`), cuya DLL no inicia sin ella.
+- Motores con GPU bajo AppContainer: sin verificar (P-284 no tiene hardware).
+- El ejemplo Rust del §9 sigue siendo de Linux; la prueba de Windows usa un CPython incluido.
+- El LPAC se reconoce por el atributo de seguridad `WIN://NOALLAPPPKG` del token: la clase `TokenIsLessPrivilegedAppContainer`
+  (46) devuelve STATUS_INVALID_INFO_CLASS en esta compilación.

@@ -30,8 +30,8 @@ Autorizar manualmente en Archivo › Plugins. Luego:
 Resultado esperado: cuadrado 49 y la versión incluida. No se modifica el
 documento. La autoprueba usa el mismo intérprete e importa propio.py.
 
-En Linux requiere P-271 disponible; no hay reserva directa. Windows todavía
-avisa que no hay aislamiento de red ni archivos (P-290), pero sí Job Object.
+En Linux requiere P-271 disponible; no hay reserva directa. En Windows corre en el
+AppContainer de P-290 (sin red ni archivos de la persona), dentro del Job Object.
 
 ## Ejemplo científico (P-278, formato 9)
 

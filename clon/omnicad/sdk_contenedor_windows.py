@@ -1,0 +1,355 @@
+"""P-290: AppContainer de privilegios reducidos (LPAC) de Windows para los motores nativos `.omplugin`.
+
+Qué impone el sistema operativo a un motor lanzado acá (Microsoft: «AppContainer isolation» y «LPAC»):
+- SID propio (`OmniCAD.Motor.Nativo`, sin «ALL APPLICATION PACKAGES»), sin capacidades de red (ni loopback): no hay
+  sockets; sin permisos sobre Documentos, Escritorio ni nada de la persona.
+- Solo ve lo que se le concede acá: la copia instalada del paquete (leer y ejecutar) y su carpeta de trabajo
+  (leer y escribir). El resto del disco da «acceso denegado».
+- Límite: todos los motores comparten ese único perfil, y el permiso de lectura sobre la carpeta instalada de cada plugin
+  queda puesto tras la corrida. Un motor puede leer los archivos instalados de otro plugin, pero nada de la persona.
+- Hereda solo la tubería de salida y NUL como entrada; los hijos nacen con el mismo token.
+- El proceso nace suspendido; `lanzar` comprueba su token (LPAC se reconoce por el atributo de seguridad
+  `WIN://NOALLAPPPKG`) y no corre hasta que el llamador lo mete en el Job.
+- Un intérprete CPython incluido necesita además `registryRead` (su DLL no inicia sin leer el registro, medido en
+  Windows 11 el 9/12): es la única capacidad que se concede, y solo a ese caso.
+Nunca importa nada de Qt. Cualquier fallo es `OSError` con un mensaje corto: quien llama no lanza el motor sin él."""
+import ctypes
+import functools
+import os
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+NOMBRE_PERFIL = "OmniCAD.Motor.Nativo"
+CAPACIDAD_PYTHON = "registryRead"
+_LEER_EJECUTAR, _MODIFICAR = 0x1200A9, 0x1301BF      # FILE_GENERIC_READ|EXECUTE ; READ|WRITE|EXECUTE|DELETE
+_YA_EXISTE = 0x800700B7                               # HRESULT de «el perfil ya existe»
+_EXTENDIDO, _SUSPENDIDO, _ENTORNO_UNICODE, _SIN_VENTANA = 0x80000, 0x4, 0x400, 0x08000000
+_TOKEN_ES_APPCONTAINER, _TOKEN_CAPACIDADES, _TOKEN_SID_APPCONTAINER, _TOKEN_ATRIBUTOS = 29, 30, 31, 39
+_MARCA_LPAC = "WIN://NOALLAPPPKG".encode("utf-16-le")   # atributo de seguridad que el sistema pone a un token LPAC
+# PROC_THREAD_ATTRIBUTE_* (winbase.h)
+_ATRIBUTO_CAPACIDADES, _ATRIBUTO_HANDLES, _ATRIBUTO_SIN_TODOS_LOS_PAQUETES = 0x20009, 0x20002, 0x2000F
+
+
+@functools.cache
+def _api():
+    from ctypes import wintypes as w
+
+    class Capacidades(ctypes.Structure):
+        _fields_ = [("Sid", ctypes.c_void_p), ("Capacidades", ctypes.c_void_p), ("Cantidad", w.DWORD),
+                    ("Reservado", w.DWORD)]
+
+    class SidYAtributos(ctypes.Structure):
+        _fields_ = [("Sid", ctypes.c_void_p), ("Atributos", w.DWORD)]
+
+    class Inicio(ctypes.Structure):
+        _fields_ = [("cb", w.DWORD), ("a", w.LPWSTR), ("b", w.LPWSTR), ("c", w.LPWSTR)] + [
+            (n, w.DWORD) for n in ("x", "y", "ancho", "alto", "cols", "filas", "relleno", "banderas")] + [
+            ("mostrar", w.WORD), ("r2", w.WORD), ("r2p", ctypes.c_void_p), ("entrada", w.HANDLE),
+            ("salida", w.HANDLE), ("error", w.HANDLE), ("lista", ctypes.c_void_p)]
+
+    class InfoProceso(ctypes.Structure):
+        _fields_ = [("proceso", w.HANDLE), ("hilo", w.HANDLE), ("pid", w.DWORD), ("tid", w.DWORD)]
+
+    class Seguridad(ctypes.Structure):
+        _fields_ = [("tam", w.DWORD), ("descriptor", ctypes.c_void_p), ("heredar", w.BOOL)]
+
+    class Administrado(ctypes.Structure):                  # TRUSTEE_W
+        _fields_ = [("multiple", ctypes.c_void_p), ("operacion", ctypes.c_int), ("forma", ctypes.c_int),
+                    ("tipo", ctypes.c_int), ("nombre", ctypes.c_void_p)]
+
+    class Acceso(ctypes.Structure):                        # EXPLICIT_ACCESS_W
+        _fields_ = [("permisos", w.DWORD), ("modo", ctypes.c_int), ("herencia", w.DWORD),
+                    ("sujeto", Administrado)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    ue = ctypes.WinDLL("userenv", use_last_error=True)
+    kb = ctypes.WinDLL("kernelbase", use_last_error=True)
+    P, H, D, V = ctypes.POINTER, w.HANDLE, w.DWORD, ctypes.c_void_p
+    k32.CreatePipe.argtypes = [P(H), P(H), P(Seguridad), D]
+    k32.CreateFileW.argtypes = [w.LPCWSTR, D, D, P(Seguridad), D, D, H]
+    k32.CreateFileW.restype = H
+    k32.SetHandleInformation.argtypes = [H, D, D]
+    k32.InitializeProcThreadAttributeList.argtypes = [V, D, D, P(ctypes.c_size_t)]
+    k32.UpdateProcThreadAttribute.argtypes = [V, D, ctypes.c_size_t, V, ctypes.c_size_t, V, V]
+    k32.DeleteProcThreadAttributeList.argtypes = [V]
+    k32.CreateProcessW.argtypes = [w.LPCWSTR, w.LPWSTR, V, V, w.BOOL, D, V, w.LPCWSTR, P(Inicio), P(InfoProceso)]
+    k32.CloseHandle.argtypes = [H]
+    k32.WaitForSingleObject.argtypes = [H, D]
+    k32.GetExitCodeProcess.argtypes = [H, P(D)]
+    k32.TerminateProcess.argtypes = [H, w.UINT]
+    k32.LocalFree.argtypes = [V]
+    adv.OpenProcessToken.argtypes = [H, D, P(H)]
+    adv.GetTokenInformation.argtypes = [H, ctypes.c_int, V, D, P(D)]
+    adv.GetNamedSecurityInfoW.argtypes = [w.LPCWSTR, ctypes.c_int, D, V, V, P(V), V, P(V)]
+    adv.SetNamedSecurityInfoW.argtypes = [w.LPCWSTR, ctypes.c_int, D, V, V, V, V]
+    adv.SetEntriesInAclW.argtypes = [w.ULONG, P(Acceso), V, P(V)]
+    adv.BuildTrusteeWithSidW.argtypes = [P(Administrado), V]
+    adv.EqualSid.argtypes = [V, V]
+    adv.GetLengthSid.argtypes = [V]
+    adv.FreeSid.argtypes = [V]
+    ue.CreateAppContainerProfile.argtypes = [w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, V, D, P(V)]
+    ue.DeriveAppContainerSidFromAppContainerName.argtypes = [w.LPCWSTR, P(V)]
+    PP = P(P(V))
+    kb.DeriveCapabilitySidsFromName.argtypes = [w.LPCWSTR, PP, P(D), PP, P(D)]
+    return SimpleNamespace(w=w, k32=k32, adv=adv, ue=ue, kb=kb, Capacidades=Capacidades, SidYAtributos=SidYAtributos,
+                           Inicio=Inicio, InfoProceso=InfoProceso, Seguridad=Seguridad, Administrado=Administrado,
+                           Acceso=Acceso)
+
+
+class ErrorAislamiento(OSError):
+    """Fallo del aislamiento con mensaje propio, corto y en español (nunca el texto crudo de Windows)."""
+
+
+def _fallo(que):
+    return ErrorAislamiento(f"No se pudo {que} (error {ctypes.get_last_error()}): el motor no se lanza sin su aislamiento")
+
+
+@functools.cache
+def sid_perfil():
+    """SID del perfil. Se crea una vez por usuario de Windows y no se borra: queda en el registro del usuario."""
+    a = _api()
+    psid = ctypes.c_void_p()
+    hr = a.ue.CreateAppContainerProfile(NOMBRE_PERFIL, NOMBRE_PERFIL, "Motores nativos de OmniCAD", None, 0,
+                                        ctypes.byref(psid)) & 0xFFFFFFFF
+    if hr == _YA_EXISTE:
+        hr = a.ue.DeriveAppContainerSidFromAppContainerName(NOMBRE_PERFIL, ctypes.byref(psid)) & 0xFFFFFFFF
+    if hr:
+        raise ErrorAislamiento(f"No se pudo crear el perfil del aislamiento (0x{hr:08X}): el motor no se lanza sin él")
+    try:
+        largo = a.adv.GetLengthSid(psid)
+        return ctypes.create_string_buffer(ctypes.string_at(psid, largo), largo)
+    finally:
+        a.adv.FreeSid(psid)
+
+
+def _sujeto(a):
+    sujeto = a.Administrado()
+    a.adv.BuildTrusteeWithSidW(ctypes.byref(sujeto), ctypes.cast(sid_perfil(), ctypes.c_void_p))
+    return sujeto
+
+
+_CONCEDIDOS = set()      # (ruta, permisos) ya puestos en esta sesión: no se vuelve a recorrer el paquete entero
+
+
+def _dar_permiso(ruta, permisos):
+    """Suma al DACL de `ruta` una entrada solo para el SID del perfil, heredable a lo que contiene (el sistema la
+    propaga a los archivos que ya hay). Sin entradas para «todas las aplicaciones» ni para Todos. No se saltea por
+    los derechos efectivos: cuentan «Todos» y el AppContainer no los respeta (solo vale su propio SID)."""
+    a = _api()
+    clave = (str(ruta), permisos)
+    if clave in _CONCEDIDOS:
+        return
+    ruta, dacl, descriptor, nuevo = str(ruta), ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+    if a.adv.GetNamedSecurityInfoW(ruta, 1, 4, None, None, ctypes.byref(dacl), None, ctypes.byref(descriptor)):
+        raise ErrorAislamiento("No se pudieron leer los permisos de la carpeta del motor")
+    try:
+        acceso = a.Acceso(permisos, 1, 3, _sujeto(a))   # GRANT_ACCESS, OBJECT_INHERIT|CONTAINER_INHERIT
+        if a.adv.SetEntriesInAclW(1, ctypes.byref(acceso), dacl, ctypes.byref(nuevo)):
+            raise ErrorAislamiento("No se pudieron preparar los permisos de la carpeta del motor")
+        if a.adv.SetNamedSecurityInfoW(ruta, 1, 4, None, None, nuevo, None):
+            raise ErrorAislamiento("No se pudieron conceder los permisos de la carpeta del motor")
+        _CONCEDIDOS.add(clave)
+    finally:
+        for puntero in (descriptor, nuevo):
+            if puntero:
+                a.k32.LocalFree(puntero)
+
+
+def carpeta_temporal(trabajo):
+    """El sistema pone TEMP/TMP de un AppContainer en `%LOCALAPPDATA%\\Packages\\<perfil>\\AC\\Temp` y no la crea:
+    LOCALAPPDATA apunta a la carpeta del trabajo, así que lo que el motor escribe cuenta para su tope de disco."""
+    return Path(trabajo) / "Packages" / NOMBRE_PERFIL.lower() / "AC" / "Temp"
+
+
+def preparar(paquete, trabajo):
+    """Concede lo mínimo (paquete: leer y ejecutar; trabajo: leer y escribir) y crea la carpeta temporal."""
+    _dar_permiso(paquete, _LEER_EJECUTAR)
+    _dar_permiso(trabajo, _MODIFICAR)
+    carpeta_temporal(trabajo).mkdir(parents=True, exist_ok=True)   # hereda el permiso de la carpeta del trabajo
+
+
+def es_python(argv):
+    """El arranque fijo de CPython incluido (`sdk_python_nativo.comando`): `python.exe -I -S -B -c ...`."""
+    return Path(argv[0]).name.lower() == "python.exe" and list(argv[1:5]) == ["-I", "-S", "-B", "-c"]
+
+
+class ProcesoContenedor:
+    """Lo que `_Ejecucion` usa de un `subprocess.Popen`: `stdout`, `poll`, `wait`, `kill`, `returncode` y `_handle`."""
+
+    def __init__(self, handle, pid, salida):
+        self._handle, self.pid, self.stdout, self.returncode = handle, pid, salida, None
+
+    def poll(self):
+        if self.returncode is None and self._handle is not None:
+            a = _api()
+            if a.k32.WaitForSingleObject(self._handle, 0) == 0:
+                codigo = a.w.DWORD()
+                a.k32.GetExitCodeProcess(self._handle, ctypes.byref(codigo))
+                self.returncode = codigo.value
+        return self.returncode
+
+    def wait(self):
+        if self.returncode is None and self._handle is not None:
+            _api().k32.WaitForSingleObject(self._handle, 0xFFFFFFFF)
+        return self.poll()
+
+    def kill(self):
+        if self.returncode is None and self._handle is not None:
+            _api().k32.TerminateProcess(self._handle, 1)
+
+    def cerrar(self):
+        self.poll()
+        if self._handle is not None:
+            _api().k32.CloseHandle(self._handle)
+            self._handle = None
+
+
+def _info_token(a, token, clase):
+    tamano = a.w.DWORD()
+    a.adv.GetTokenInformation(token, clase, None, 0, ctypes.byref(tamano))
+    datos = ctypes.create_string_buffer(max(tamano.value, 4))
+    if not a.adv.GetTokenInformation(token, clase, datos, len(datos), ctypes.byref(tamano)):
+        raise _fallo("leer el token del motor")
+    return datos
+
+
+def _comprobar_token(a, proceso, capacidades):
+    """Antes de que el motor corra una sola instrucción: AppContainer, LPAC, SID del perfil y capacidades exactas."""
+    token = a.w.HANDLE()
+    if not a.adv.OpenProcessToken(proceso, 8, ctypes.byref(token)):         # TOKEN_QUERY
+        raise _fallo("abrir el token del motor")
+    try:
+        es_ac = ctypes.c_ulong.from_buffer(_info_token(a, token, _TOKEN_ES_APPCONTAINER)).value
+        # shortcut: busca la marca en los bytes del atributo en vez de recorrer la estructura; si hace falta más, parsearla.
+        es_lpac = _MARCA_LPAC in _info_token(a, token, _TOKEN_ATRIBUTOS).raw
+        datos_sid = _info_token(a, token, _TOKEN_SID_APPCONTAINER)      # el SID vive dentro de este búfer
+        sid = ctypes.c_void_p.from_buffer(datos_sid).value
+        cantidad = ctypes.c_ulong.from_buffer(_info_token(a, token, _TOKEN_CAPACIDADES)).value
+        if (es_ac != 1 or not es_lpac or not sid or cantidad != len(capacidades)
+                or not a.adv.EqualSid(sid, ctypes.cast(sid_perfil(), ctypes.c_void_p))):
+            raise ErrorAislamiento("El token del motor no es el aislado: el motor no se lanza")
+    finally:
+        a.k32.CloseHandle(token)
+
+
+def _bloque_entorno(entorno):
+    if any("\0" in str(k) + str(v) or "=" in str(k) for k, v in entorno.items()):
+        raise ValueError("Entorno del motor inválido")
+    texto = "".join(f"{k}={v}\0" for k, v in sorted(entorno.items(), key=lambda i: i[0].upper())) + "\0"
+    return ctypes.create_unicode_buffer(texto, len(texto))
+
+
+def lanzar(argv, carpeta, entorno, capacidades=()):
+    """Crea el proceso SUSPENDIDO dentro del AppContainer de bajos privilegios y comprueba su token. Quien llama lo
+    mete en el Job y lo reanuda. `capacidades`: nombres de capacidades del sistema, solo `CAPACIDAD_PYTHON`."""
+    a = _api()
+    w, k32 = a.w, a.k32
+    carpeta = str(carpeta)
+    entorno = {**entorno, "LOCALAPPDATA": carpeta}          # sin esta variable CreateProcess falla con el error 203
+    sid, lista, creados = ctypes.cast(sid_perfil(), ctypes.c_void_p), None, []
+    cuerpos, reservas = [], []                               # memoria que Windows lee hasta CreateProcess
+    try:
+        seg = a.Seguridad(ctypes.sizeof(a.Seguridad), None, True)
+        leer, escribir = w.HANDLE(), w.HANDLE()
+        if not k32.CreatePipe(ctypes.byref(leer), ctypes.byref(escribir), ctypes.byref(seg), 0):
+            raise _fallo("crear la salida del motor")
+        creados += [leer, escribir]
+        k32.SetHandleInformation(leer, 1, 0)                 # el motor no hereda el extremo de lectura
+        nulo = k32.CreateFileW("NUL", 0x80000000, 3, ctypes.byref(seg), 3, 0, None)
+        if nulo in (None, w.HANDLE(-1).value):
+            raise _fallo("abrir la entrada vacía del motor")
+        creados.append(w.HANDLE(nulo))
+        tam = ctypes.c_size_t(0)
+        k32.InitializeProcThreadAttributeList(None, 3, 0, ctypes.byref(tam))
+        lista = ctypes.create_string_buffer(tam.value)
+        if not k32.InitializeProcThreadAttributeList(lista, 3, 0, ctypes.byref(tam)):
+            raise _fallo("preparar los atributos del motor")
+        ids = []
+        for nombre in capacidades:
+            grupos, sids = ctypes.POINTER(ctypes.c_void_p)(), ctypes.POINTER(ctypes.c_void_p)()
+            n_grupos, n_sids = w.DWORD(), w.DWORD()
+            if not a.kb.DeriveCapabilitySidsFromName(nombre, ctypes.byref(grupos), ctypes.byref(n_grupos),
+                                                     ctypes.byref(sids), ctypes.byref(n_sids)) or n_sids.value != 1:
+                raise _fallo("obtener la capacidad del motor")
+            ids.append(sids[0])
+            reservas += [(grupos, n_grupos.value), (sids, n_sids.value)]
+        entradas = (a.SidYAtributos * max(1, len(ids)))(*[a.SidYAtributos(i, 4) for i in ids])   # SE_GROUP_ENABLED
+        seguridad = a.Capacidades(sid, ctypes.cast(entradas, ctypes.c_void_p) if ids else None, len(ids), 0)
+        heredados = (w.HANDLE * 2)(escribir, w.HANDLE(nulo))
+        cuerpos += [entradas, seguridad, heredados]
+        directiva = w.DWORD(1)                              # PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT = LPAC
+        for atributo, valor, tamano in ((_ATRIBUTO_CAPACIDADES, seguridad, ctypes.sizeof(seguridad)),
+                                        (_ATRIBUTO_SIN_TODOS_LOS_PAQUETES, directiva, 4),
+                                        (_ATRIBUTO_HANDLES, heredados, ctypes.sizeof(heredados))):
+            cuerpos.append(valor)
+            if not k32.UpdateProcThreadAttribute(lista, 0, atributo, ctypes.byref(valor) if atributo != _ATRIBUTO_HANDLES
+                                                 else valor, tamano, None, None):
+                raise _fallo("poner los atributos de aislamiento")
+        inicio = a.Inicio()
+        inicio.cb, inicio.banderas = ctypes.sizeof(a.Inicio), 0x100            # STARTF_USESTDHANDLES
+        inicio.entrada, inicio.salida, inicio.error = nulo, escribir, escribir
+        inicio.lista = ctypes.cast(lista, ctypes.c_void_p)
+        linea, bloque, info = ctypes.create_unicode_buffer(subprocess.list2cmdline([str(p) for p in argv])), \
+            _bloque_entorno(entorno), a.InfoProceso()
+        if not k32.CreateProcessW(str(argv[0]), linea, None, None, True,
+                                  _EXTENDIDO | _SUSPENDIDO | _ENTORNO_UNICODE | _SIN_VENTANA, bloque, carpeta,
+                                  ctypes.byref(inicio), ctypes.byref(info)):
+            raise _fallo("crear el proceso aislado del motor")
+        k32.CloseHandle(info.hilo)                           # NtResumeProcess reanuda todos los hilos
+        try:                                                 # cualquier fallo desde acá mata al proceso suspendido
+            _comprobar_token(a, info.proceso, capacidades)
+            k32.CloseHandle(escribir)                        # solo el motor escribe; así se ve el final de la salida
+            creados.remove(escribir)
+            import msvcrt
+
+            descriptor = msvcrt.open_osfhandle(leer.value, os.O_RDONLY)
+            creados.remove(leer)                             # desde acá el handle es del descriptor
+            try:
+                salida = os.fdopen(descriptor, "rb")
+            except BaseException:
+                os.close(descriptor)
+                raise
+        except BaseException:
+            k32.TerminateProcess(info.proceso, 1)
+            k32.CloseHandle(info.proceso)
+            raise
+        return ProcesoContenedor(info.proceso, info.pid, salida)
+    finally:
+        if lista is not None:
+            k32.DeleteProcThreadAttributeList(lista)
+        for matriz, cantidad in reservas:                    # DeriveCapabilitySidsFromName los reservó con LocalAlloc
+            for i in range(cantidad):
+                k32.LocalFree(matriz[i])
+            k32.LocalFree(ctypes.cast(matriz, ctypes.c_void_p))
+        for handle in creados:
+            k32.CloseHandle(handle)
+
+
+def comprobar():
+    """Prueba real del aislamiento sin ejecutar ningún motor: crea el perfil, concede permisos a carpetas
+    temporales, crea el proceso (un ejecutable del sistema) suspendido, comprueba su token y lo termina sin
+    reanudarlo. `OSError` si algo de esto no se puede."""
+    if sys.platform != "win32":
+        raise ErrorAislamiento("Solo en Windows")
+    import tempfile
+
+    from . import carpeta_datos
+
+    datos = carpeta_datos()
+    datos.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="omnicad-aislamiento-", dir=datos) as temporal:
+        paquete, trabajo = Path(temporal) / "paquete", Path(temporal) / "trabajo"
+        paquete.mkdir()
+        trabajo.mkdir()
+        preparar(paquete, trabajo)
+        sistema = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "cmd.exe"
+        proceso = lanzar([str(sistema)], trabajo, {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows")})
+        try:
+            proceso.kill()
+            proceso.wait()
+        finally:
+            proceso.stdout.close()
+            proceso.cerrar()

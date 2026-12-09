@@ -378,7 +378,8 @@ class TrabajoGuardado:
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
                 "has_result": self.estado == "listo" and bool(r.get("outputs")), "engine_output": r.get("engine_output", ""),
                 "recovered": True, "can_retry": bool(self.registro and _puede_repetir(self.registro)),
-                **({"links": r["links"]} if "links" in r else {}), **cache.datos(r)}
+                **({"links": r["links"]} if "links" in r else {}), **cache.datos(r),
+                **({"device": r["device"], "device_message": r["device_message"]} if "device" in r else {})}
 
     @property
     def resultados(self):

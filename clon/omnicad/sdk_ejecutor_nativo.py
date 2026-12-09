@@ -11,9 +11,10 @@ Dónde se aplica cada control:
   muera si OmniCAD se cierra o se cae. Windows: el Job (KILL_ON_JOB_CLOSE, sin «breakaway»), también el tiempo de
   CPU. Linux: el cgroup (`memory.max` sin intercambio, `pids.max`, `cgroup.kill`); el CPU se lee de `cpu.stat`.
 - Este módulo impone: tiempo real y disco (vigila la carpeta del trabajo), salida acotada y cancelación.
-- P-271: la entrada de producción exige aislamiento de archivos/red además de los límites. En Linux, sin reserva: si
-  falta un control exigido, el motor no arranca. En Windows, mientras AppContainer/LPAC no esté verificado (P-290),
-  corre con el Job Object y el aviso de que no hay aislamiento de red ni de archivos.
+- P-271 y P-290: la entrada de producción exige aislamiento de archivos/red además de los límites. En Linux, sin
+  reserva: si falta un control exigido, el motor no arranca. En Windows corre en un AppContainer de privilegios
+  reducidos (LPAC) dentro del Job Object (`sdk_contenedor_windows`); con `confirmar_aislamiento` no hay camino sin él.
+  Si esa máquina no puede aplicarlo, `sdk_aislamiento_nativo` lo dice y la tarea corre solo con el Job y el aviso.
 """
 import functools
 import json
@@ -264,7 +265,7 @@ class _Ejecucion:
 
 class _EjecucionWindows(_Ejecucion):
     """Dentro de un objeto de trabajo (Job Object): el proceso se crea suspendido, se mete en el Job y recién ahí
-    arranca."""
+    arranca. Con `confirmar_aislamiento` nace además en el AppContainer LPAC, con su token ya comprobado."""
 
     def _lanzar(self, argv, entorno):
         ctypes, wintypes, k32, ntdll, Extendida, Puerto, Cuentas = _winapi()
@@ -288,10 +289,16 @@ class _EjecucionWindows(_Ejecucion):
             info.JobMemoryLimit = int(self.limites["memory_mb"]) * 2**20
             _exigir_windows(k32.SetInformationJobObject(self._job, _CLASE_LIMITES, ctypes.byref(info),
                                                         ctypes.sizeof(info)), "poner los límites del trabajo")
-            # subprocess hereda solo los 3 handles estándar (lista explícita: close_fds=True); sin shell.
-            self._proceso = subprocess.Popen(
-                argv, cwd=self.carpeta, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT, creationflags=_SUSPENDIDO | _SIN_VENTANA, close_fds=True)
+            if self._confirmar_aislamiento:
+                from . import sdk_contenedor_windows as contenedor
+
+                capacidades = (contenedor.CAPACIDAD_PYTHON,) if contenedor.es_python(argv) else ()
+                self._proceso = contenedor.lanzar(argv, self.carpeta, entorno, capacidades)
+            else:
+                # subprocess hereda solo los 3 handles estándar (lista explícita: close_fds=True); sin shell.
+                self._proceso = subprocess.Popen(
+                    argv, cwd=self.carpeta, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT, creationflags=_SUSPENDIDO | _SIN_VENTANA, close_fds=True)
             asignado = False
             try:
                 _exigir_windows(k32.AssignProcessToJobObject(self._job, int(self._proceso._handle)),
@@ -339,6 +346,8 @@ class _EjecucionWindows(_Ejecucion):
             if handle:
                 self._k32.CloseHandle(handle)                 # cerrar el Job mata lo que quede (KILL_ON_JOB_CLOSE)
                 setattr(self, nombre, None)
+        if hasattr(self._proceso, "cerrar"):
+            self._proceso.cerrar()                            # el proceso del AppContainer no es un Popen
 
 
 # Primer proceso del grupo de control (cgroup) en Linux, ya adentro del «scope» de systemd: avisa «listo», espera
@@ -622,6 +631,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         # No ejecutar nunca argv original, aunque el usuario haya autorizado el paquete.
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
         job_object = aislamiento.usa_job_object()
+        contenedor = aislamiento.usa_appcontainer()
         bibliotecas = dependencias.rutas(paquete, manifiesto, tarea["engine"], "libraries", aislado=not job_object)
         if job_object:
             ruta_path = (_corta(motor.parent) if not bibliotecas else
@@ -645,8 +655,10 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                 if cancelacion is not None and cancelacion.is_set():
                     raise InterruptedError("Tarea cancelada")
         if archivo is not None:
+            if dispositivo is not None:
+                archivo.dispositivo(dispositivo, aviso_dispositivo)   # antes de que el hilo de la cola toque el registro
             archivo.finalizar("en_cola", cola._EN_COLA, "")
-        turno = cola.Turno(cola.raiz(trabajo.parent), trabajo.name, exclusivo,
+        turno =cola.Turno(cola.raiz(trabajo.parent), trabajo.name, exclusivo,
                            cancelado=cancelacion.is_set if cancelacion is not None else None)
 
         def arrancar(cancelado):
@@ -684,18 +696,21 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                     try:
                         argv = python.comando(paquete, manifiesto, tarea["engine"], argumentos, aislado=not job_object)
                         argv[0] = _corta(motor)
-                        if not job_object:
-                            # P-290: en Windows AppContainer/LPAC sigue pendiente; ahí se conservan el Job Object y sus límites.
+                        if contenedor:
+                            aislamiento.preparar_windows(paquete, trabajo)   # permisos mínimos del AppContainer
+                        elif not job_object:
                             argv = aislamiento.envolver(paquete, trabajo, argv, confirmar=True,
                                                       **({"bibliotecas": bibliotecas} if bibliotecas else {}))
                         ejecucion = custodia.EjecucionCustodiada(
                             turno.ruta, argv, trabajo, entorno, limites_job, salida=salida,
-                            confirmar_aislamiento=not job_object)
+                            confirmar_aislamiento=contenedor or not job_object)
                     except ControlesNoDisponibles:
                         aislamiento._estado.cache_clear()
                         raise
                     except OSError as exc:
                         aislamiento._estado.cache_clear()
+                        if contenedor:
+                            raise ValueError(aislamiento.sin_appcontainer(exc)) from exc
                         if job_object:
                             raise ValueError(f"No se pudo iniciar el motor: {exc}") from exc
                         raise ValueError(aislamiento.SIN_LINUX) from exc

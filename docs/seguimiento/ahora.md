@@ -11,7 +11,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | Sesión | Ítem | Qué |
 |---|---|---|
 | p268-sdk (worktree P-268) | P-268 | Prioridad 1 · [SDK 2.0 profesional](mejoras.md#p-268--sdk-20-profesional), según el [plan](../plugins/P-268_plan.md). Etapas 0–3c integradas en `main` el 7/12; falta verificar los criterios 1 y 2 en OmniCAD instalado y en máquina limpia sin red, La prueba del novato UX-19 pasó (E11, 8/12: 32 s y 27 s; arreglos en `main`). |
-| ChatGPT (`trabajo/chatgpt-P-271`) | P-271 | SDK 2.1, ítem 5 de 16: aislamiento sin red ni archivos de la persona (ChatGPT escribe su encargo, sección 9). P-273 a P-276 integrados en `main` el 8/12 (P-275 y P-276 verificados por OpenCode Sol 6.2); les falta la prueba del novato con E7/E11. [Plan](../plugins/SDK_2.1_plan.md). |
 | e4-solev-fusion (PC, Fusion abierto) | B-478 → H-121 → B-1077 | Solevación contra Fusion, uno por uno |
 | e5-h83-solevar (worktree H-122) | H-122 | Solevación con línea central y condiciones de borde como Fusion |
 | e10-b1072 (worktree B-1072) | B-1072 | Traba tras editar una solevación de superficie |

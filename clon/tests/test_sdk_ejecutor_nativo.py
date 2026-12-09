@@ -327,10 +327,13 @@ def test_deniega_por_defecto(datos, tmp_path):
 
 @NATIVO
 def test_lanza_el_motor_desde_su_carpeta_instalada(datos, tmp_path):
-    hostname = os.path.join(os.environ["SystemRoot"], "System32", "hostname.exe") if WIN else shutil.which("uname")
-    with open(hostname, "rb") as archivo:
+    # En Windows el motor corre en el AppContainer LPAC (P-290): `hostname.exe` necesita el registro y ahí no corre.
+    motor = os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe") if WIN else shutil.which("uname")
+    with open(motor, "rb") as archivo:
         _instalar(tmp_path, motor=archivo.read())
     gestor.conceder("motor")
+    aislamiento._estado.cache_clear()
+    assert not WIN or aislamiento.estado_aislamiento()["backend"] == "appcontainer"
     ejecucion = ejecutor.iniciar_tarea("motor", "nombre")
     assert ejecucion.esperar(30) == "terminado", ejecucion.salida_motor
     assert ejecucion.salida_motor.strip() and ejecucion.codigo == 0
@@ -339,12 +342,18 @@ def test_lanza_el_motor_desde_su_carpeta_instalada(datos, tmp_path):
     assert not any((datos / "trabajos").iterdir())
 
 
-def test_appcontainer_pendiente_corre_con_el_job_y_linux_sin_aislamiento_sigue_cerrado(datos, tmp_path, monkeypatch):
-    """P-290: en Windows, sin AppContainer verificado, la tarea corre con el Job Object y se avisa que no hay
+def test_sin_appcontainer_corre_con_el_job_y_linux_sin_aislamiento_sigue_cerrado(datos, tmp_path, monkeypatch):
+    """P-290: en Windows, si la máquina no puede aislar, la tarea corre con el Job Object y se avisa que no hay
     aislamiento de red ni de archivos; en Linux sin aislamiento sigue «No disponible: aislamiento Linux»."""
     aislamiento._estado.cache_clear()
     try:
         if WIN:
+            from omnicad import sdk_contenedor_windows as contenedor
+
+            def sin_contenedor():
+                raise OSError("sin AppContainer")
+
+            monkeypatch.setattr(contenedor, "comprobar", sin_contenedor)
             estado = aislamiento.estado_aislamiento()
             assert estado["available"] and estado["backend"] == "job-object"
             assert estado["reason"] is None and estado["notice"] == aislamiento.AVISO_WINDOWS

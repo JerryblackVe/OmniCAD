@@ -42,6 +42,7 @@ def entorno(tmp_path, monkeypatch):
         "permissions": ["motores", "datos"], "files": {"motor.exe": hashlib.sha256(b"motor").hexdigest()}}}})
     # P-271: en esta prueba el motor es simulado; se toma la vía de Windows (Job Object) sin backend real.
     monkeypatch.setattr(ejecutor.aislamiento, "usa_job_object", lambda: True)
+    monkeypatch.setattr(ejecutor.aislamiento, "usa_appcontainer", lambda: False)   # el AppContainer real: sus pruebas
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
     monkeypatch.setattr(optimizacion, "_VIVOS", {})
 
