@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-08 · P-281 verificado parcialmente.** Cupo retenido hasta confirmar fin, cerrojos, cancelación, revalidación de SHA/config/copias y modo exclusivo corregidos. 51 tests locales OK, incluida concurrencia multiproceso y recuperación de espera; suite integrada, Windows/WSL, muerte de motor al caer dueño, Ruff y UX pendientes. DEVOLVER.
 - **2026-12-08 · P-281 (Parcial).** Cola FIFO global, dos motores simultáneos, turno exclusivo, estados persistentes y cancelación. 6 tests de cerrojos/cola OK (Linux); integración, Windows/WSL, Ruff, catálogos y UX pendientes.
 - **2026-12-08 · P-280 (Parcial).** Enlaces de salidas persistentes por ID/puerto; copia verificada y procedencia, MCP/CLI/ventana. Contrato: 24 tests OK; falta suite SDK, Ruff, catálogos y UX.
 - **2026-12-08 · P-276 verificado.** Diagnóstico: permiso ligado al SHA mostrado, inventario y topes corregidos. Ruff limpio; SDK 583 Windows/585 WSL, Cargo 5 por plataforma. Devolver a E7/E11 para la prueba con novato.

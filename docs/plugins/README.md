@@ -460,6 +460,12 @@ El tiempo de ejecución empieza al lanzar el motor. Si OmniCAD cae, la cola no
 reanuda automáticamente: el trabajo queda interrumpido y puede repetirse con
 sus copias guardadas. El orden es FIFO, no hay prioridades ni dependencias
 automáticas. El tope limita motores, no suma sus límites individuales de memoria/CPU.
+Un fallo conocido de admisión o arranque conserva un estado de fallo o cancelación
+con sus entradas originales. Se comprueban los SHA de las copias y del inventario
+instalado al llegar el turno; la configuración se guarda bajo el cerrojo de instalación.
+Si no se confirma la terminación del motor y sus hijos, se retiene el cupo mientras
+el dueño siga vivo. La recuperación de un dueño activo caído con los límites del SO
+requiere aún verificación de integración (ver informe P-281).
 
 ### Entradas y salidas (formato 2)
 
