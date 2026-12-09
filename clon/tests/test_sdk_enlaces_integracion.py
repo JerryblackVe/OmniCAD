@@ -358,16 +358,21 @@ def test_motores_encadenados_mcp_cli(tmp_path, monkeypatch):
                 "inputs": {"origen": {"format": "json", "label": "Origen", "source": "file"}},
                 "outputs": {"informe": {"format": "json", "label": "Informe"}},
                 "command": ["analizar", "{origen}", "{informe}"], "limits": limites}
+    paquete = tmp_path / "paquete"
+    motor = paquete / "engines/motor.exe"
+    motor.parent.mkdir(parents=True)
+    motor.write_bytes(b"motor")
+    inventario = {"engines/motor.exe": hashlib.sha256(b"motor").hexdigest()}
     registros = {
         n: {"sha256": h * 64, "manifest": {"format": 3, "permissions": ["motores", "datos"],
-             "engines": {"motor": "engines/motor.exe"}, "tasks": {id_tarea: declaracion}}}
+             "engines": {"motor": "engines/motor.exe"}, "tasks": {id_tarea: declaracion}, "files": inventario}}
         for n, h, id_tarea, declaracion in (("motor", "a", "producir", producir),
                                             ("otro", "b", "analizar", analizar))}
     monkeypatch.setattr(tareas.gestor, "instalados", lambda: registros)
     monkeypatch.setattr(tareas.gestor, "concedido", lambda n: n in registros)
     monkeypatch.setattr(tareas.gestor, "disponible", lambda: True)
     monkeypatch.setattr(tareas.gestor, "config", lambda _: {})
-    monkeypatch.setattr(tareas.gestor, "extraccion", lambda _: tmp_path)
+    monkeypatch.setattr(tareas.gestor, "extraccion", lambda _: paquete)
     monkeypatch.setattr(tareas.gestor, "carpeta", lambda: tmp_path)
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
     monkeypatch.setattr(tareas, "_TRABAJOS", {})

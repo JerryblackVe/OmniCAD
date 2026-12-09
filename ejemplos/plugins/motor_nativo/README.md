@@ -103,6 +103,22 @@ El empaquetado anterior conserva su uso sin argumentos.
 | `empaquetar.py` | Arma el `.omplugin` de la plataforma donde se compiló, con su `manifest.json` (hashes, tarea, límites, licencia) |
 | `LICENSE` | MIT; va en el paquete como aviso de licencia |
 
+
+### Prueba de aislamiento (P-271)
+
+En formatos 3 y 4, la tarea `aislamiento` genera el informe JSON. En Linux
+intenta abrir /etc/passwd, crear sockets IPv4, IPv6 y Unix, leer su recurso
+y abrirlo para escribir (sin modificarlo); solo escribe el informe en el trabajo.
+Las pruebas del anfitrión también usan un archivo ajeno sintético. El resultado
+no sustituye la prueba del lanzador de confianza. En Windows corre con el Job Object
+y el aviso de que no hay aislamiento de red ni de archivos mientras AppContainer/LPAC
+esté pendiente (P-290). No requiere crates adicionales.
+
+```
+omnicad plugin-isolation --json
+omnicad plugin-task motor_nativo aislamiento --read informe
+```
+
 ## Recuperar un trabajo (P-279)
 
 Con el motor de ejemplo instalado y autorizado:

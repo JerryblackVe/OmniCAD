@@ -204,7 +204,7 @@ class DialogoTareaNativa(QDialog):
         self._armar()
         if not gestor.disponible():
             self.boton_ok.setEnabled(False)
-            _decir(self.estado, gestor.NO_DISPONIBLE, True)
+            _decir(self.estado, gestor.motivo_no_disponible(), True)
         else:     # UX-8: el resultado se ve recién al aplicar (un paso que se deshace)
             _decir(self.estado, SIN_PREVIA)
             self._validar_campos()
@@ -431,8 +431,8 @@ class DialogoTareaNativa(QDialog):
         if antigua:
             disponible = gestor.disponible()
             self.boton_ok.setEnabled(disponible)
-            self.boton_ok.setToolTip("Correr la tarea (Enter)" if disponible else gestor.NO_DISPONIBLE)
-            _decir(self.estado, SIN_PREVIA if disponible else gestor.NO_DISPONIBLE, not disponible)
+            self.boton_ok.setToolTip("Correr la tarea (Enter)" if disponible else gestor.motivo_no_disponible())
+            _decir(self.estado, SIN_PREVIA if disponible else gestor.motivo_no_disponible(), not disponible)
         else:
             self._validar_campos()
 
@@ -484,8 +484,8 @@ class DialogoTareaNativa(QDialog):
             return
         if not gestor.disponible():
             self.boton_ok.setEnabled(False)
-            self.boton_ok.setToolTip(gestor.NO_DISPONIBLE)
-            _decir(self.estado, gestor.NO_DISPONIBLE, True)
+            self.boton_ok.setToolTip(gestor.motivo_no_disponible())
+            _decir(self.estado, gestor.motivo_no_disponible(), True)
             return
         if "inputs" not in tarea:
             self.boton_ok.setEnabled(True)
@@ -507,6 +507,11 @@ class DialogoTareaNativa(QDialog):
     def _aceptar(self):
         if self.trabajo is not None and self.trabajo.estado == "listo":
             return self._aplicar()
+        if not gestor.disponible():
+            self.boton_ok.setEnabled(False)
+            self.boton_ok.setToolTip(gestor.motivo_no_disponible())
+            _decir(self.estado, gestor.motivo_no_disponible(), True)
+            return
         tarea_id = self.tarea.currentData()
         antigua = "inputs" not in self.tareas[tarea_id]
         enlazada = any(c.currentData() is not None for c in self.enlaces.values())
@@ -523,8 +528,8 @@ class DialogoTareaNativa(QDialog):
         def lanzar():      # la copia de los cuerpos puede tardar: fuera del hilo de la ventana
             try:
                 if antigua and entradas is None:
-                    opciones_antigua = {"cancelacion": self._cancelar_lanzamiento} if cache_opcion else {}
-                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos, **cache_opcion, **opciones_antigua)
+                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos,
+                                             cancelacion=self._cancelar_lanzamiento, **cache_opcion)
                 else:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
                                              cancelacion=self._cancelar_lanzamiento, **opciones, **cache_opcion)

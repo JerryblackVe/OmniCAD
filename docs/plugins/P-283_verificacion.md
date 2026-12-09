@@ -107,4 +107,3 @@ las dos partes; el encargo de P-269 es la §10 y el de P-283 la §12, sin colisi
 - **Limitaciones:** no se probó Linux/WSL, ni la UI al 150 %, ni el ejemplo `campo_altura`/`estadisticas` de punta a
   punta hasta el gráfico, ni la suite nocturna.
 - **Veredicto: INTEGRAR.** Los siete criterios se cumplen; el único rojo es el flake ajeno P-291.
-

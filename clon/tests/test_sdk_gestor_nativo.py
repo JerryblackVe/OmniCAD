@@ -191,11 +191,11 @@ def test_ruta_larga(datos, tmp_path):
     assert len(str(destino)) > 260 and destino.read_bytes() == b"datos"
 
 
-def test_fuera_de_windows_queda_en_gris(datos, tmp_path, monkeypatch):
+def test_plataforma_incompatible_queda_en_gris(datos, tmp_path, monkeypatch):
     gestor.instalar(_paquete(tmp_path))
     monkeypatch.setattr(gestor.paquetes, "plataforma_actual", lambda: None)
     resumen = gestor.resumen(gestor.instalados()["motor"])
-    assert resumen["available"] is False and resumen["unavailable_reason"] == gestor.NO_DISPONIBLE
+    assert resumen["available"] is False and resumen["unavailable_reason"] == "No disponible: plataforma incompatible"
 
 
 def test_paquete_de_17_mib_se_instala_por_bloques(datos, tmp_path):

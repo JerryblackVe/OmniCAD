@@ -7,9 +7,10 @@ hasta que la persona los autoriza en la ventana; ninguna herramienta de acá con
 import os
 from pathlib import Path
 
-from .. import sdk, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
+from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_diagnostico_nativo as diagnostico
+from ..sdk_ejecutor_nativo import ControlesNoDisponibles
 from .. import sdk_firmas_nativas as firmas
 from .. import sdk_enlaces_nativos as enlaces
 from .. import sdk_gpu_nativa as gpu
@@ -177,6 +178,8 @@ def uninstall_native_plugin(sesion, plugin: str):
 def _tarea(funcion, *args, **kwargs):
     try:
         return funcion(*args, **kwargs)
+    except ControlesNoDisponibles:
+        raise error("NATIVE_UNAVAILABLE", sdk_aislamiento_nativo.SIN_LINUX) from None
     except LookupError as exc:
         raise error("NOT_FOUND", str(exc), "get_plugin_task sin job lista los trabajos guardados.") from None
     except PermissionError as exc:
@@ -186,7 +189,7 @@ def _tarea(funcion, *args, **kwargs):
     except datos_nativos.SalidaDemasiadoGrande as exc:
         raise error("OUTPUT_TOO_LARGE", str(exc), "Exportalo con get_plugin_task_result.") from None
     except ValueError as exc:
-        if str(exc) == sdk_gestor_nativo.NO_DISPONIBLE:
+        if str(exc).startswith("No disponible:"):
             raise error("NATIVE_UNAVAILABLE", str(exc)) from None
         raise error("INVALID_ARGUMENTS", str(exc), "list_plugin_tasks muestra los puertos y argumentos.") from None
     except OSError as exc:
@@ -219,7 +222,7 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
                               or s.get("apply") == "parameters" and "parametros" in manifiesto["permissions"]
                               for s in salidas.values()),
                           "unavailable_reason": None if sdk_gestor_nativo.disponible() else
-                          sdk_gestor_nativo.NO_DISPONIBLE})
+                          sdk_gestor_nativo.motivo_no_disponible()})
     return {"tasks": lista}
 
 
@@ -391,6 +394,12 @@ def read_plugin_task_output(sesion, job: str, output: str, offset: int = 0, limi
     else:
         datos.update(offset=offset, rows=valor, total=resultado.resumen["rows"], header=resultado.resumen["header"])
     return datos
+
+
+@herramienta("get_native_isolation_status", "avanzado", "Comprueba si se pueden ejecutar motores nativos aislados. "
+             "No ejecuta código de plugins ni modifica el documento.")
+def get_native_isolation_status(sesion):
+    return sdk_aislamiento_nativo.estado_aislamiento()
 
 
 @herramienta("diagnose_native_plugin", "avanzado", "Comprueba los archivos de un plugin nativo instalado y, si está "

@@ -237,7 +237,8 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     assert dlg.lista.currentItem() is item and dlg.autorizar.isEnabled() and dlg.preferencias.isEnabled()
     assert dlg.estado.text() == "Plugin instalado. Autorizalo para usarlo."
     sin_correr = lambda motivo: (not dlg.correr.isEnabled() and dlg.correr.toolTip()  # noqa: E731
-                                 == (motivo if sdk_gestor_nativo.disponible() else sdk_gestor_nativo.NO_DISPONIBLE))
+                                 == (motivo if sdk_gestor_nativo.disponible() else
+                                     sdk_gestor_nativo.motivo_no_disponible()))
     assert sin_correr("No disponible: primero autorizalo")
 
     tarjeta = DialogoAutorizarNativo("motor", dlg)

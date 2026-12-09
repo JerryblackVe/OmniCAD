@@ -332,15 +332,15 @@ la versión nueva al lado y recién entonces cambia: si algo falla queda la ante
 Desinstalar borra la versión y su autorización.
 
 **Cómo corre una tarea.** OmniCAD arma la línea de comandos con la plantilla `command` del manifiesto (sin shell; los
-argumentos son tipados y se validan antes) y lanza el motor dentro de un objeto de trabajo de Windows o, en Linux, de un grupo de control propio (cgroup v2
-creado con `systemd-run --user --scope`, con prioridad baja):
+argumentos son tipados y se validan antes). Para ejecutar exige aislamiento real de archivos y red además de los límites.
+En Linux usa espacios de nombres y cgroup v2 (`systemd-run --user --scope`, con prioridad baja):
 
 | Qué ve el motor | Dónde |
 |---|---|
-| Su carpeta actual | Una carpeta propia del trabajo, que se borra si falla, se cancela o pasa un tope |
+| Su carpeta actual | `/trabajo`: carpeta propia, que se borra si falla, se cancela o pasa un tope |
 | `config.json` | En la carpeta actual: la configuración del plugin |
-| Sus recursos y bibliotecas | En la carpeta de la versión instalada (`engines/`, `resources/`…), junto al motor |
-| Entorno | `PATH` = carpeta del motor y temporales en la carpeta del trabajo: en Windows, `SystemRoot` y `TEMP`/`TMP`; en Linux, `HOME`, `TMPDIR` y `LANG=C.UTF-8` |
+| Sus recursos y bibliotecas | `/paquete`, versión de solo lectura (`engines/`, `resources/`…), junto al motor |
+| Entorno | `PATH` = carpeta del motor, `HOME` y `TMPDIR` = `/trabajo`, `LANG=C.UTF-8`; sin variables personales |
 | Progreso | Líneas `PROGRESO n` (0 a 100) en su salida; del resto se guardan los últimos 64 KB |
 
 **Qué impone OmniCAD.** El sistema operativo corta por memoria, tiempo de CPU y cantidad de procesos, impide que un
@@ -350,9 +350,34 @@ En Linux hace falta systemd con la sesión del usuario (`systemctl --user` andan
 OmniCAD lee los archivos del grupo para confirmar cada tope antes de que el motor corra una sola instrucción.
 Sin esos controles la tarea no arranca y lo dice en un renglón; nunca corre sin topes.
 
-**Qué NO aísla todavía.** El motor corre con los permisos de la persona: puede usar la red y leer sus archivos.
-Instalá solo plugins de autores en los que confiás. El SHA-256 prueba que el paquete no se tocó, no quién lo
-hizo. La firma del publicador se describe abajo (P-269); no reemplaza el aislamiento P-271.
+**Aislamiento obligatorio (P-271).** Linux x86-64, usuario común: requiere util-linux del sistema
+(`/usr/bin/unshare`), espacios de nombres de usuario/montaje/PID/IPC/UTS/red/cgroup, seccomp y
+los controles de systemd de arriba. No se instala nada nuevo. El lanzador crea una raíz de solo
+lectura y monta la versión (verificada por SHA-256, sin extras ni enlaces) y el trabajo
+(escritura allí, sin ejecución desde allí). Solo ve bibliotecas de sistema en
+`/lib/x86_64-linux-gnu`, `/usr/lib/x86_64-linux-gnu`, `/lib64`, y `/dev/null`;
+`/proc` solo si puede montarse con PID aislado y subset=pid, si no se omite.
+No monta carpetas personales, /etc, /run ni /sys. Sin capacidades, sin sockets y con
+lista positiva de llamadas al núcleo; los hijos heredan el control. Los argumentos de puertos
+se traducen a /trabajo. No todas las bibliotecas o programas son compatibles con esta ABI
+y lista; si falla un control, no hay motor ni reserva sin aislamiento.
+
+`get_native_isolation_status()` (MCP) y `omnicad plugin-isolation [--json]` muestran
+platform, available, backend, reason y notice. La CLI sale 0 si disponible, 1 si no.
+Se comprueba una vez por sesión con un programa de confianza y los mismos controles;
+cada lanzamiento aplica los controles de nuevo. No se ejecuta ningún plugin al inspeccionar.
+La prueba inicial puede esperar al scope de systemd. Si cambian los controles, reiniciá
+OmniCAD; en Linux nunca se recurre a ejecución sin aislamiento. En Windows, mientras
+AppContainer/LPAC no esté verificado (P-290), Correr tarea sigue disponible con el Job
+Object, que impone los topes, y la tarjeta, la CLI y el MCP muestran el aviso «Sin
+aislamiento de red ni de archivos en Windows». En ese backend de Windows el motor corre
+con los permisos de la persona: puede usar la red y leer sus archivos.
+
+El SHA-256 prueba que el paquete no se tocó, no quién lo publicó. La firma del publicador
+se describe abajo (P-269); no reemplaza el aislamiento P-271. Instalá solo plugins de
+autores de confianza. No es protección contra un núcleo vulnerable ni contra una cuenta
+anfitriona ya comprometida. El límite de disco sigue siendo por vigilancia, no cuota dura.
+La aceptación integrada en WSL y Windows permanece pendiente (ver informe P-271).
 
 **Geometría (formato 1).** Una tarea declara `input` y `output` (`step`, `stl` o nada). El motor nunca recibe el documento vivo:
 
@@ -507,7 +532,7 @@ Ejemplo de manifiesto completo (el hash de abajo es ilustrativo: al empaquetar, 
 OmniCAD escribe entrada/<puerto>.<ext> y espera salida/<puerto>.<ext> en la carpeta de trabajo. Cada marcador
 es un token completo; si falta una entrada opcional se quita ese token. Si falta una salida obligatoria o
 alguna salida es inválida, no se publica ninguna; si falta una opcional se omite. Se ignoran archivos no declarados.
-No se aceptan enlaces, carpetas ni salidas demasiado grandes. Esto no reemplaza el aislamiento pendiente de P-271.
+No se aceptan enlaces, carpetas ni salidas demasiado grandes. Es un control adicional al aislamiento obligatorio.
 El formato 1 conserva sus rutas y marcadores anteriores.
 
 - list_plugin_tasks muestra inputs y outputs.
