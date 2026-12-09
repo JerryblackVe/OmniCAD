@@ -331,7 +331,8 @@ class DialogoTareaNativa(QDialog):
         def lanzar():      # la copia de los cuerpos puede tardar: fuera del hilo de la ventana
             try:
                 if antigua:
-                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos)
+                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos,
+                                             cancelacion=self._cancelar_lanzamiento)
                 else:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
                                              cancelacion=self._cancelar_lanzamiento, **opciones)

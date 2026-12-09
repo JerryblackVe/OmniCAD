@@ -176,7 +176,7 @@ def motor(monkeypatch, tmp_path, plugin):
     monkeypatch.setattr(gestor, "disponible", lambda: True)
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
 
-    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None):
+    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, cancelacion=None):
         carpeta = tmp_path / "trabajos" / uuid.uuid4().hex
         carpeta.mkdir(parents=True)
         if entrada:

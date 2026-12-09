@@ -26,7 +26,6 @@ import subprocess
 import sys
 import threading
 import time
-from contextlib import nullcontext
 from pathlib import Path
 
 from . import carpeta_datos
@@ -503,7 +502,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
     if not gestor.concedido(nombre):
         raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
-    sha_inicial = registro.get("sha256")
+    sha_inicial = registro["sha256"]
     if sha_esperado is not None and sha_inicial != sha_esperado:
         raise ValueError("Cambió la versión instalada")
     manifiesto = registro["manifest"]
@@ -541,8 +540,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         # No ejecutar nunca argv original, aunque el usuario haya autorizado el paquete.
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
         entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
-        cerrojo = almacen._exclusion(gestor.carpeta()) if sha_inicial is not None else nullcontext()
-        with cerrojo:
+        with almacen._exclusion(gestor.carpeta()):
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             if ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_inicial

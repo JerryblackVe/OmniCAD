@@ -231,3 +231,13 @@ def test_cancelacion_archivo_vacio(version):
     cancelar.set()
     with pytest.raises(InterruptedError):
         aislamiento.verificar_version(paquete, {"prueba": hashlib.sha256(b"").hexdigest()}, cancelar)
+
+
+def test_kernel_sin_confirmacion_si_falla_montaje(version):
+    _, trabajo = version
+    # Obstáculo sintético: el lanzador no puede preparar su raíz privada.
+    (trabajo / ".aislamiento").mkdir()
+    r = _kernel(version, None, confirmar=True)
+    assert r.returncode == 125
+    assert b"AISLAMIENTO_PREPARADO" not in r.stdout
+    assert not (trabajo / "prueba").exists()

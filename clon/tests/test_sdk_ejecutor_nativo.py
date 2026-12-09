@@ -418,7 +418,7 @@ def test_p273_cancelar_preparacion_limpia(tmp_path, monkeypatch):
              "outputs": {"union": {"format": "stl", "label": "Unión"}}, "command": ["{a}", "{b}", "{union}"]}
     manifiesto = {"engines": {"motor": "engines/motor.exe" if WIN else "engines/motor"}, "tasks": {"unir": tarea}}
     monkeypatch.setattr(gestor, "disponible", lambda: True)
-    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": manifiesto}})
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": manifiesto, "sha256": "a" * 64}})
     monkeypatch.setattr(gestor, "concedido", lambda _: True)
     monkeypatch.setattr(gestor, "extraccion", lambda _: tmp_path / "paquete")
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")

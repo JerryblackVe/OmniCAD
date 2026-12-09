@@ -223,7 +223,8 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, canc
         if cuerpos and not tarea.get("input"):
             raise ValueError(f"La tarea «{tarea_id}» no usa cuerpos")
         entrada = escribir_entrada(cuerpos, tarea["input"]) if tarea.get("input") else None
-        ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, entrada)
+        opciones = {"cancelacion": cancelacion} if cancelacion is not None else {}
+        ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, entrada, **opciones)
     else:
         declarados, _ = puertos.puertos(tarea)
         elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
