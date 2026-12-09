@@ -776,7 +776,7 @@ def test_p270_mcp_cli_reuso_y_repeticion(tmp_path, monkeypatch):
     autorizado = True
     motor.write_bytes(b"alter")
     os.utime(motor, ns=(info.st_atime_ns, info.st_mtime_ns))
-    with pytest.raises(ValueError, match="cambiaron"):
+    with pytest.raises(ValueError, match="modificados"):
         tareas.iniciar("motor", "datos", usar_cache=True)
     assert len(lanzados) == 5
     assert json.loads((b.archivo.carpeta / "salida/informe.json").read_bytes()) == {"valor": 5.0}
