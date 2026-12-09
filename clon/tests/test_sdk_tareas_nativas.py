@@ -645,3 +645,24 @@ def test_p280_tarjeta_enlaza_salida_guardada(monkeypatch, plugin):
         assert dlg.entradas["tabla"].isEnabled() and not dlg.boton_ok.isEnabled()
     finally:
         dlg.reject()
+
+
+def test_p281_tarjeta_conserva_exclusivo_al_refrescar(motor, monkeypatch):
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    fila = {"job": "abcdef012345", "plugin": "motor", "task": "copiar", "title": "Copiar",
+            "state": "en_cola", "message": "En cola: esperando turno", "can_retry": False}
+    _, dlg, _, hasta, _ = _tarjeta(motor, "copiar")
+    try:
+        hasta(lambda: not dlg._reloj_historial.isActive())
+        control = dlg.exclusivo
+        assert not control.isChecked()
+        control.setChecked(True)
+        dlg._historial_buzon = {"filas": [fila], "salidas": []}
+        dlg._leer_historial()
+        assert dlg.exclusivo is control and control.isChecked()
+        dlg.historial.setCurrentIndex(1)
+        assert not dlg.ver_guardado.isEnabled() and not dlg.repetir_guardado.isEnabled()
+    finally:
+        dlg.reject()
+

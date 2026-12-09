@@ -107,7 +107,7 @@ def entorno(tmp_path, monkeypatch):
             informe.write_bytes(estado.contenido)
         if estado.accion:
             estado.accion(informe)
-        return SimpleNamespace(carpeta=carpeta, estado=estado.final, salida_motor="x" * 3000, codigo=None,
+        return SimpleNamespace(carpeta=carpeta, estado=estado.final, salida_motor="x" * 3000, codigo=None, mensaje="",
                                esperar=lambda _: estado.final, descartar=lambda: shutil.rmtree(carpeta))
 
     monkeypatch.setattr(diag.ejecutor, "iniciar_tarea", iniciar)

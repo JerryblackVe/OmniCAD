@@ -1,4 +1,6 @@
 """P-281: integrar cola con preparación real, historial y revalidación de autorización."""
+import hashlib
+import os
 import time
 
 import pytest
@@ -21,15 +23,23 @@ def entorno(tmp_path, monkeypatch):
     estado = {"concedido": True, "sha": "a" * 64, "config": {}, "motores": [], "entradas": []}
     archivo = tmp_path / "datos.csv"
     archivo.write_bytes(b"a\n5\n")
+    paquete = tmp_path / "paquete"
+    motor = paquete / "engines/motor.exe"
+    motor.parent.mkdir(parents=True)
+    motor.write_bytes(b"motor")
+    info = motor.stat()
+    estado["ejecutable"] = motor
     trabajo = tmp_path / "trabajos"
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: trabajo)
     monkeypatch.setattr(gestor, "carpeta", lambda: tmp_path / "plugins")
-    monkeypatch.setattr(gestor, "extraccion", lambda _: tmp_path)
+    monkeypatch.setattr(gestor, "extraccion", lambda _: paquete)
     monkeypatch.setattr(gestor, "disponible", lambda: True)
     monkeypatch.setattr(gestor, "concedido", lambda _: estado["concedido"])
     monkeypatch.setattr(gestor, "config", lambda _: dict(estado["config"]))
-    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": estado["sha"], "manifest": {
-        "format": 3, "engines": {"motor": "motor.exe"}, "tasks": {"datos": TAREA},
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": estado["sha"],
+        "files": {"engines/motor.exe": [info.st_size, info.st_mtime_ns]}, "manifest": {
+        "format": 3, "engines": {"motor": "engines/motor.exe"}, "tasks": {"datos": TAREA},
+        "files": {"engines/motor.exe": hashlib.sha256(b"motor").hexdigest()},
         "permissions": ["motores", "datos"]}}})
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
 
@@ -55,7 +65,8 @@ def _hasta(condicion):
         time.sleep(0.02)
 
 
-@pytest.mark.parametrize("cambio", ["permiso", "sha", "config", "entrada", "cancelar"])
+@pytest.mark.parametrize("cambio", ["permiso", "sha", "config", "entrada", "cancelar",
+                                    "paquete", "copia", "config_copia"])
 def test_cola_persistente_y_revalidacion(entorno, cambio):
     estado, archivo, base = entorno
     bloqueo = cola.Turno(cola.raiz(base), "123456abcdef", exclusivo=True)
@@ -74,6 +85,15 @@ def test_cola_persistente_y_revalidacion(entorno, cambio):
             estado["config"]["precision"] = 2
         elif cambio == "entrada":
             archivo.write_bytes(b"a\n9\n")
+        elif cambio == "paquete":
+            motor = estado["ejecutable"]
+            info = motor.stat()
+            motor.write_bytes(b"alter")
+            os.utime(motor, ns=(info.st_atime_ns, info.st_mtime_ns))
+        elif cambio == "copia":
+            (base / t.id / "entrada/tabla.csv").write_bytes(b"a\n9\n")
+        elif cambio == "config_copia":
+            (base / t.id / "config.json").write_bytes(b"[]")
         else:
             t.cancelar()
             assert t.esperar(5) == "cancelado"
@@ -98,3 +118,21 @@ def test_cola_persistente_y_revalidacion(entorno, cambio):
         if t is not None and t.estado in tareas.ACTIVOS:
             t.cancelar()
             t.esperar(5)
+
+
+def test_fallo_admision_guarda_estado(entorno, monkeypatch):
+    estado, archivo, base = entorno
+    bloqueo = cola.Turno(cola.raiz(base), "123456abcdef", exclusivo=True)
+    assert bloqueo.intentar()
+    monkeypatch.setattr(cola, "TOPE_ESPERA", 0)
+    try:
+        with pytest.raises(ValueError, match="Cola llena"):
+            _iniciar(archivo)
+        guardados = list(historial.raiz(base).iterdir())
+        assert len(guardados) == 1 and not estado["motores"]
+        r = historial.recuperar(guardados[0])
+        assert r["state"] == "fallido" and "Cola llena" in r["message"]
+        assert historial.verificar(guardados[0], r, 0)["tabla"].read_bytes() == b"a\n5\n"
+        assert not list(base.iterdir())
+    finally:
+        bloqueo.cerrar()
