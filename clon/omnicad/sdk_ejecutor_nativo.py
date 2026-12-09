@@ -12,8 +12,7 @@ Dónde se aplica cada control:
   CPU. Linux: el cgroup (`memory.max` sin intercambio, `pids.max`, `cgroup.kill`); el CPU se lee de `cpu.stat`.
 - Este módulo impone: tiempo real y disco (vigila la carpeta del trabajo), salida acotada y cancelación.
 - P-271: la entrada de producción exige aislamiento de archivos/red además de los límites. En Linux, sin reserva: si
-  falta un control exigido, el motor no arranca. En Windows, mientras AppContainer no esté verificado (P-290), corre
-  como antes de P-271 dentro del Job Object y se avisa que no hay aislamiento de red ni de archivos.
+  falta un control exigido, el motor no arranca. Windows permanece cerrado hasta verificar AppContainer/LPAC (P-290).
 """
 import functools
 import json
@@ -326,7 +325,7 @@ def controles_cgroup(carpeta, memoria):
         faltan.append("el tope de procesos")
     if (Path(carpeta) / "memory.swap.max").exists() and leer("memory.swap.max") != "0":
         faltan.append("el tope de memoria de intercambio")
-    if not (Path(carpeta) / "cgroup.kill").exists():
+    if not os.access(Path(carpeta) / "cgroup.kill", os.W_OK):
         faltan.append("la orden de matar el grupo (núcleo 5.14 o más nuevo)")
     if leer("cpu.stat") is None:
         faltan.append("la cuenta de CPU")
@@ -359,9 +358,11 @@ class _EjecucionLinux(_Ejecucion):
 
     def _lanzar(self, argv, entorno):
         self._cgroup = None
-        systemd_run, nice = shutil.which("systemd-run"), shutil.which("nice")
-        if not systemd_run or not nice:
-            raise ControlesNoDisponibles("No se encontró systemd-run o nice")
+        try:
+            systemd_run, nice = (str(aislamiento._ruta_sistema("/usr/bin/" + n))
+                                 for n in ("systemd-run", "nice"))
+        except OSError as exc:
+            raise ControlesNoDisponibles("No se encontró systemd-run o nice de confianza") from exc
         memoria = int(self.limites["memory_mb"]) * 2**20
         sesion = {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
         self._proceso = subprocess.Popen(
@@ -493,7 +494,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
     if not gestor.concedido(nombre):
         raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
-    if sha_esperado is not None and registro["sha256"] != sha_esperado:
+    sha_inicial = registro.get("sha256")
+    if sha_esperado is not None and sha_inicial != sha_esperado:
         raise ValueError("Cambió la versión instalada")
     manifiesto = registro["manifest"]
     tarea = manifiesto.get("tasks", {}).get(tarea_id)
@@ -529,30 +531,19 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                                              encoding="utf-8")
         # No ejecutar nunca argv original, aunque el usuario haya autorizado el paquete.
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
-        job_object = aislamiento.usa_job_object()
-        if job_object:
-            entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),
-                       "TEMP": str(trabajo), "TMP": str(trabajo)}
-        else:
-            entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
-        cerrojo = almacen._exclusion(gestor.carpeta()) if sha_esperado is not None else nullcontext()
+        entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
+        cerrojo = almacen._exclusion(gestor.carpeta()) if sha_inicial is not None else nullcontext()
         with cerrojo:
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
-            aislamiento.verificar_version(paquete, manifiesto["files"], cancelacion)
-            if sha_esperado is not None and ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_esperado
-                                              or not gestor.concedido(nombre)):
+            if ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_inicial
+                    or not gestor.concedido(nombre)):
                 raise PermissionError("Cambió la versión o autorización")
-            if sha_esperado is None and not gestor.concedido(nombre):
-                raise PermissionError("Autorización quitada")
+            aislamiento.verificar_version(paquete, manifiesto["files"], cancelacion)
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             try:
-                if job_object:
-                    # P-290: AppContainer sin verificar; el motor corre como antes de P-271, dentro del Job Object.
-                    argv = [_corta(motor)] + argumentos
-                else:
-                    argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos)
+                argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos)
                 ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
             except ControlesNoDisponibles:
                 aislamiento._estado.cache_clear()

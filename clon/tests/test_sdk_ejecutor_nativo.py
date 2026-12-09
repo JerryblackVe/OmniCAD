@@ -37,7 +37,8 @@ def _hay_controles():
 
 
 _CONTROLES = _hay_controles()
-NATIVO = pytest.mark.skipif(not _CONTROLES, reason="Hace falta Windows, o Linux con systemd del usuario")
+LIMITES_SO = pytest.mark.skipif(not _CONTROLES, reason="Hace falta Windows, o Linux con systemd del usuario")
+NATIVO = pytest.mark.skipif(not (LINUX and _CONTROLES), reason="Hace falta Linux con aislamiento y systemd")
 WINDOWS = pytest.mark.skipif(not WIN, reason="Los objetos de trabajo son de Windows")
 SOLO_LINUX = pytest.mark.skipif(not (LINUX and _CONTROLES), reason="Hace falta Linux con systemd del usuario")
 PY = getattr(sys, "_base_executable", sys.executable)
@@ -96,14 +97,14 @@ def _pid(ejecucion, segundos=10):
 _DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
 
 
-@NATIVO
+@LIMITES_SO
 def test_la_entrada_no_cuenta_para_el_tope_de_disco(tmp_path):
     ejecucion = _correr(tmp_path, "open('salida.stl','wb').write(b'1'*2**20)", entrada_mb=3, disk_mb=2)
     assert ejecucion.esperar(30) == "terminado"
     ejecucion.descartar()
 
 
-@NATIVO
+@LIMITES_SO
 def test_termina_lee_progreso_y_guarda_el_final(tmp_path):
     ejecucion = _correr(tmp_path, "print('x'*100000);print('PROGRESO 40', flush=True);print('fin')")
     assert ejecucion.esperar(30) == "terminado" and ejecucion.codigo == 0
@@ -114,7 +115,7 @@ def test_termina_lee_progreso_y_guarda_el_final(tmp_path):
     assert not ejecucion.carpeta.exists()
 
 
-@NATIVO
+@LIMITES_SO
 @pytest.mark.parametrize("como, limites, codigo, estado", [
     ("cancelar", {}, _DORMIR, "cancelado"),
     ("tiempo", {"seconds": 1}, _DORMIR, "tiempo"),
@@ -162,7 +163,7 @@ def test_el_nieto_en_otra_sesion_no_escapa_del_grupo(tmp_path):
     ejecucion.descartar()
 
 
-@NATIVO
+@LIMITES_SO
 def test_si_omnicad_se_cierra_el_motor_muere(tmp_path):
     carpeta = tmp_path / "trabajo"
     carpeta.mkdir()
@@ -184,7 +185,7 @@ def test_si_omnicad_se_cierra_el_motor_muere(tmp_path):
         proceso.stdout.close()
 
 
-@NATIVO
+@LIMITES_SO
 def test_sin_su_objeto_de_trabajo_el_motor_no_arranca(tmp_path, monkeypatch):
     lanzados = []
     original = subprocess.Popen
@@ -266,7 +267,10 @@ def test_campo_de_un_archivo_del_cgroup():
 
 
 def test_linux_sin_systemd_el_motor_no_arranca(tmp_path, monkeypatch):
-    monkeypatch.setattr(ejecutor.shutil, "which", lambda _: None)
+    def falta(_):
+        raise OSError("systemd ausente")
+
+    monkeypatch.setattr(aislamiento, "_ruta_sistema", falta)
     with pytest.raises(OSError, match="no se lanza sin sus controles"):
         ejecutor._EjecucionLinux([PY, "-c", "0"], tmp_path, {}, LIMITES)
 
@@ -333,34 +337,23 @@ def test_lanza_el_motor_desde_su_carpeta_instalada(datos, tmp_path):
     assert not any((datos / "trabajos").iterdir())
 
 
-def test_appcontainer_pendiente_corre_con_el_job_y_linux_sin_aislamiento_sigue_cerrado(datos, tmp_path, monkeypatch):
-    """P-290: en Windows, sin AppContainer verificado, la tarea corre con el Job Object y se avisa que no hay
-    aislamiento de red ni de archivos; en Linux sin aislamiento sigue «No disponible: aislamiento Linux»."""
+def test_appcontainer_pendiente_y_linux_sin_aislamiento(datos, tmp_path, monkeypatch):
     aislamiento._estado.cache_clear()
     try:
         if WIN:
-            estado = aislamiento.estado_aislamiento()
-            assert estado["available"] and estado["backend"] == "job-object"
-            assert estado["reason"] is None and estado["notice"] == aislamiento.AVISO_WINDOWS
-            hostname = os.path.join(os.environ["SystemRoot"], "System32", "hostname.exe")
-            with open(hostname, "rb") as archivo:
-                _instalar(tmp_path, motor=archivo.read())
+            _instalar(tmp_path)
             gestor.conceder("motor")
-            ejecucion = ejecutor.iniciar_tarea("motor", "nombre")
-            try:
-                assert ejecucion.esperar(30) == "terminado", ejecucion.salida_motor
-                assert ejecucion.salida_motor.strip() and ejecucion.codigo == 0
-                resumen = gestor.resumen(gestor.instalados()["motor"])
-                assert resumen["available"] and resumen["isolation_notice"] == aislamiento.AVISO_WINDOWS
-            finally:
-                ejecucion.descartar()
-        # Linux sin aislamiento: se niega, también cuando esta prueba corre en Windows.
+            estado = aislamiento.estado_aislamiento()
+            assert not estado["available"] and estado["reason"] == aislamiento.SIN_WINDOWS
+            monkeypatch.setattr(ejecutor, "Ejecucion", lambda *a, **k: pytest.fail("Lanzamiento sin LPAC"))
+            with pytest.raises(ValueError, match="AppContainer sin verificar"):
+                ejecutor.iniciar_tarea("motor", "nombre")
+            assert not (datos / "trabajos").exists()
         monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "linux-x64")
         monkeypatch.setattr(aislamiento, "_probar_linux", lambda: False)
         aislamiento._estado.cache_clear()
         estado = aislamiento.estado_aislamiento()
         assert not estado["available"] and estado["reason"] == aislamiento.SIN_LINUX
-        assert estado["notice"] is None
         with pytest.raises(ValueError, match="aislamiento Linux"):
             ejecutor.iniciar_tarea("motor", "nombre")
     finally:

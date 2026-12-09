@@ -367,10 +367,10 @@ platform, available, backend, reason y notice. La CLI sale 0 si disponible, 1 si
 Se comprueba una vez por sesión con un programa de confianza y los mismos controles;
 cada lanzamiento aplica los controles de nuevo. No se ejecuta ningún plugin al inspeccionar.
 La prueba inicial puede esperar al scope de systemd. Si cambian los controles, reiniciá
-OmniCAD; en Linux nunca se recurre a ejecución sin aislamiento. En Windows, mientras
-AppContainer/LPAC no esté verificado (P-290), Correr tarea sigue disponible con el Job
-Object, que impone los topes, y la tarjeta, la CLI y el MCP muestran el aviso «Sin
-aislamiento de red ni de archivos en Windows».
+OmniCAD; nunca se recurre a ejecución sin aislamiento. En Windows, mientras
+AppContainer/LPAC no esté verificado (P-290), Correr tarea queda deshabilitado:
+«No disponible: AppContainer sin verificar». Instalar y autorizar siguen permitidos.
+El Job Object por sí solo no constituye un backend de aislamiento.
 
 El SHA-256 no prueba quién publicó el paquete (P-269). Instalá solo plugins de
 autores de confianza. No es protección contra un núcleo vulnerable ni contra una cuenta

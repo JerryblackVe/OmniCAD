@@ -10,6 +10,7 @@ from pathlib import Path
 from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_diagnostico_nativo as diagnostico
+from ..sdk_ejecutor_nativo import ControlesNoDisponibles
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
@@ -173,6 +174,8 @@ def uninstall_native_plugin(sesion, plugin: str):
 def _tarea(funcion, *args, **kwargs):
     try:
         return funcion(*args, **kwargs)
+    except ControlesNoDisponibles:
+        raise error("NATIVE_UNAVAILABLE", sdk_gestor_nativo.motivo_no_disponible()) from None
     except LookupError as exc:
         raise error("NOT_FOUND", str(exc), "get_plugin_task sin job lista los trabajos de esta sesión.") from None
     except PermissionError as exc:
