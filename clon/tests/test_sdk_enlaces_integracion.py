@@ -1,4 +1,5 @@
 """P-280: encadenamiento con el historial real, puertos y autorización."""
+import hashlib
 import json
 from threading import Event
 
@@ -272,6 +273,75 @@ def test_rechaza_cambio_durante_copia(origen, tmp_path, monkeypatch):
     monkeypatch.setattr(historial, "_copiar", cambiado)
     with pytest.raises(ValueError, match="modificada"):
         historial.copiar_salida(origen.parent, REF, tmp_path / "copia.json", "json")
+
+
+def _consumidor_autorizado(monkeypatch, tmp_path):
+    tarea = {**CONSUME, "inputs": {"a": CONSUME["inputs"]["a"]}, "command": ["{a}", "{informe}"]}
+    registro = {"sha256": "b" * 64, "manifest": {"format": 3, "permissions": ["motores", "datos"],
+                "engines": {"motor": "engines/motor.exe"}, "tasks": {"analizar": tarea}}}
+    monkeypatch.setattr(tareas.gestor, "instalados", lambda: {"otro": registro})
+    monkeypatch.setattr(tareas.gestor, "concedido", lambda _: True)
+    monkeypatch.setattr(tareas.gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas.gestor, "config", lambda _: {})
+    monkeypatch.setattr(tareas.gestor, "extraccion", lambda _: tmp_path)
+    monkeypatch.setattr(tareas.gestor, "carpeta", lambda: tmp_path)
+    monkeypatch.setattr(ejecutor, "Ejecucion", lambda *a, **k: pytest.fail("Se lanzó el motor"))
+    return tarea
+
+
+def _sin_trabajo_nuevo(tmp_path):
+    assert {p.name for p in (tmp_path / "trabajos").iterdir()} == {ORIGEN}
+    assert {p.name for p in (tmp_path / "trabajos_persistentes").iterdir()} == {ORIGEN}
+
+
+@pytest.mark.parametrize("caso, mensaje", [("vacia", "JSON inválido"), ("mal_formada", "JSON inválido"),
+                                           ("enorme", "No se pudo copiar")])
+def test_entrada_enlazada_invalida_no_lanza(origen, tmp_path, monkeypatch, caso, mensaje):
+    _consumidor_autorizado(monkeypatch, tmp_path)
+    esperado = b"" if caso == "vacia" else b"no es json"
+    if caso == "enorme":
+        monkeypatch.setitem(paquetes.REGISTRO_FORMATOS["json"], "tope_bytes", len(CONTENIDO))
+        esperado = CONTENIDO + b" "
+        monkeypatch.setattr(historial, "_copiar", lambda *a: pytest.fail("Leyó una entrada sobre el tope"))
+    else:
+        # Inventario coherente con los bytes: el lector estricto es la última barrera.
+        registro = historial.recuperar(origen)
+        registro["outputs"]["informe"] = [len(esperado), hashlib.sha256(esperado).hexdigest()]
+        historial._guardar(origen, registro)
+    ruta = origen / "salida/informe.json"
+    ruta.write_bytes(esperado)
+    with pytest.raises(ValueError, match=mensaje) as error:
+        tareas.iniciar("otro", "analizar", entradas={"a": REF})
+    assert len(str(error.value).splitlines()) == 1 and "Traceback" not in str(error.value)
+    assert ruta.read_bytes() == esperado
+    _sin_trabajo_nuevo(tmp_path)
+
+
+def test_cancelacion_a_mitad_de_copia_no_lanza(origen, tmp_path, monkeypatch):
+    _consumidor_autorizado(monkeypatch, tmp_path)
+    cancelar, bloques = Event(), []
+    monkeypatch.setattr(paquetes, "BLOQUE", 2)
+    original = historial.hashlib.sha256
+
+    class Suma:
+        def __init__(self):
+            self.suma = original()
+
+        def update(self, bloque):
+            self.suma.update(bloque)
+            bloques.append(len(bloque))
+            cancelar.set()
+
+        def hexdigest(self):
+            return self.suma.hexdigest()
+
+    monkeypatch.setattr(historial.hashlib, "sha256", lambda: Suma())
+    with pytest.raises(InterruptedError, match="Tarea cancelada") as error:
+        tareas.iniciar("otro", "analizar", entradas={"a": REF}, cancelacion=cancelar)
+    assert bloques == [2]
+    assert len(str(error.value).splitlines()) == 1 and "Traceback" not in str(error.value)
+    assert (origen / "salida/informe.json").read_bytes() == CONTENIDO
+    _sin_trabajo_nuevo(tmp_path)
 
 
 @NATIVO
