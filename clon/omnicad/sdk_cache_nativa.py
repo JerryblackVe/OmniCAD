@@ -15,6 +15,10 @@ def clave(registro):
 
     campos = ("plugin", "task", "sha256", "declaration", "args", "config", "inputs")
     contenido = {k: registro[k] for k in campos}
+    declarados = registro["declaration"].get("args", {})
+    # valor_argumento() del ejecutor convierte los float a repr(float(valor)).
+    contenido["args"] = {k: float(v) if declarados.get(k, {}).get("type") == "float" else v
+                         for k, v in registro["args"].items()}
     contenido.update(version_clave=2, aplicacion=VERSION, sdk=VERSION_SDK, sistema=platform.system(),
                      arquitectura=platform.machine(), sistema_version=platform.release())
     return hashlib.sha256(json.dumps(contenido, sort_keys=True, ensure_ascii=True,

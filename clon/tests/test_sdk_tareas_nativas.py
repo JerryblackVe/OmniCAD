@@ -619,3 +619,105 @@ def test_p279_tarjeta_interrumpida(motor, monkeypatch):
         assert "volvé a correrlo" in dlg.estado.text()
     finally:
         dlg.reject()
+
+
+@NATIVO
+def test_p270_mcp_cli_reuso_y_repeticion(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    import os
+
+    from omnicad.cli import main
+
+    declaracion = {"engine": "motor", "title": "Datos", "inputs": {},
+                   "outputs": {"informe": {"format": "json", "label": "Informe"}},
+                   "args": {"pasos": {"type": "float", "label": "Pasos", "default": 5}},
+                   "command": ["{informe}", "{pasos}"],
+                   "limits": {"seconds": 30, "memory_mb": 256, "disk_mb": 16}}
+    paquete = tmp_path / "version"
+    motor = paquete / "engines/motor.exe"
+    motor.parent.mkdir(parents=True)
+    motor.write_bytes(b"motor")
+    ruta = "engines/motor.exe"
+    info = motor.stat()
+    m = {"format": 5, "tasks": {"datos": declaracion, "prueba": declaracion},
+         "permissions": ["motores", "datos"], "engines": {"motor": ruta},
+         "files": {ruta: hashlib.sha256(b"motor").hexdigest()}, "self_tests": {"motor": "prueba"}}
+    registro = {"manifest": m, "sha256": "a" * 64, "files": {ruta: [info.st_size, info.st_mtime_ns]}}
+    autorizado = True
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": registro})
+    monkeypatch.setattr(gestor, "concedido", lambda _: autorizado)
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(gestor, "extraccion", lambda _: paquete)
+    monkeypatch.setattr(gestor, "config", lambda _: {})
+    monkeypatch.setattr(gestor, "carpeta", lambda: tmp_path)
+    monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
+    monkeypatch.setattr(tareas, "_TRABAJOS", {})
+    real = ejecutor.Ejecucion
+    lanzados = []
+    codigo = ("import json,sys; from pathlib import Path; "
+              "Path(sys.argv[1]).write_text(json.dumps({'valor':float(sys.argv[2])}),encoding='utf-8')")
+
+    def ejecutar(argv, carpeta, entorno, limites, **opciones):
+        lanzados.append(carpeta.name)
+        return real([PY, "-c", codigo, *argv[1:]], carpeta, _entorno(carpeta), limites, **opciones)
+
+    monkeypatch.setattr(ejecutor, "Ejecucion", ejecutar)
+    sesion = api.Sesion()
+    antes = sesion.doc.a_dict()
+
+    def correr(**opciones):
+        r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "datos", **opciones})
+        assert r["ok"], r
+        t = tareas.trabajo(r["result"]["job"])
+        assert t.esperar(30) == "listo", t.datos()
+        return t
+
+    a = correr(use_cache=True)
+    assert len(lanzados) == 1 and "cache_hit" not in a.datos()
+    tareas._TRABAJOS.clear()
+    b = correr(use_cache=True, args={"pasos": 5.0})
+    assert len(lanzados) == 1 and b.id != a.id and b.datos()["cache_source"] == a.id
+    assert tareas.resultado_listo(b, "informe").leer() == {"valor": 5.0}
+    assert sesion.doc.a_dict() == antes
+    assert main(["plugin-task", "motor", "datos", "--use-cache", "--read", "informe", "--json"]) == 0
+    assert len(lanzados) == 1
+    c = tareas.repetir(b.id)
+    assert c.esperar(30) == "listo" and len(lanzados) == 2 and "cache_hit" not in c.datos()
+    correr()
+    assert len(lanzados) == 3
+    for _ in range(2):
+        prueba = tareas.iniciar("motor", "prueba", usar_cache=True)
+        assert prueba.esperar(30) == "listo" and "cache_key" not in prueba.archivo.registro
+    assert len(lanzados) == 5
+    autorizado = False
+    with pytest.raises(PermissionError):
+        tareas.iniciar("motor", "datos", usar_cache=True)
+    autorizado = True
+    motor.write_bytes(b"alter")
+    os.utime(motor, ns=(info.st_atime_ns, info.st_mtime_ns))
+    with pytest.raises(ValueError, match="cambiaron"):
+        tareas.iniciar("motor", "datos", usar_cache=True)
+    assert len(lanzados) == 5
+    assert json.loads((b.archivo.carpeta / "salida/informe.json").read_bytes()) == {"valor": 5.0}
+
+
+def test_p270_tarjeta_cache_no_pierde_opt_in(motor, monkeypatch):
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    fila = {"job": "abcdef012345", "plugin": "motor", "task": "copiar", "title": "Copiar",
+            "state": "listo", "message": "", "can_retry": True}
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    _, dlg, _, hasta, _ = _tarjeta(motor, "copiar")
+    try:
+        hasta(lambda: not dlg._reloj_historial.isActive())
+        assert dlg.usar_cache.isEnabled() and not dlg.usar_cache.isChecked()
+        control = dlg.usar_cache
+        control.setChecked(True)
+        dlg._historial_buzon = {"filas": [fila]}
+        dlg._leer_historial()
+        assert dlg.usar_cache is control and control.isChecked()
+        dlg.tarea.setCurrentIndex(dlg.tarea.findData("dormir"))
+        assert not dlg.usar_cache.isChecked() and not dlg.usar_cache.isEnabled()
+    finally:
+        dlg.reject()
+
