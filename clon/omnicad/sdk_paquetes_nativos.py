@@ -1,7 +1,7 @@
 """P-268: lectura inerte del formato nativo `.omplugin`; no instala ni ejecuta motores.
 
-Formatos 1–6 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
-Un `.omplugin` no lleva Python que corra dentro de OmniCAD; el código Python sigue siendo `.whl`."""
+Formatos 1–8 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
+El formato 8 admite CPython incluido, siempre fuera de proceso; los `.whl` siguen siendo para el SDK interno."""
 import hashlib
 import json
 import math
@@ -15,6 +15,7 @@ from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from . import sdk_datos_nativos as datos
+from . import sdk_python_nativo as python
 from . import sdk_firmas_nativas as firmas
 from . import sdk_gpu_nativa as gpu
 from .sdk_puertos_nativos import _claves, _exigir, _texto, validar_puertos
@@ -263,8 +264,9 @@ def _autopruebas(pruebas, motores, tareas):
 
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
-            ("tasks", "resources", "config", "licenses", "self_tests", "publisher"))
-    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5, 6, 7), "Formato de manifiesto inválido")
+            ("tasks", "resources", "config", "licenses", "self_tests", "publisher", "python_engines"))
+    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5, 6, 7, python.FORMATO),
+            "Formato de manifiesto inválido")
     firmas.exigir_firma(datos)
     _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
             "ID o versión inválidos")
@@ -316,6 +318,7 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
                 and _texto(licencia.get("source", "-")) and _texto(licencia["spdx"], 100)
                 and re.fullmatch(r"[A-Za-z0-9.+() -]+", licencia["spdx"])
                 and licencia["notice"] in hashes, "Licencia inválida: SPDX y archivo de avisos incluido")
+    python.validar(datos, hashes, _ruta_valida)
     return hashes
 
 
@@ -406,6 +409,7 @@ def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
                 hashes = _validar_manifiesto(datos, {m.filename for m in miembros} - {_MANIFIESTO},
                                              id_valido, plataforma)
                 elf = set(datos["engines"].values()) if plataforma == "linux-x64" else set()
+                controles_python = python.archivos_control(datos)
                 total = info.file_size
                 for miembro in miembros:
                     if miembro.filename == _MANIFIESTO:
@@ -415,7 +419,7 @@ def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
                     cabecera = b""
                     with paquete.open(miembro) as archivo:
                         while bloque := archivo.read(BLOQUE):
-                            cabecera = cabecera or bloque[:20]
+                            cabecera = cabecera or bloque[:python.TOPE_CABECERA]
                             cantidad += len(bloque)
                             total += len(bloque)
                             if cantidad > miembro.file_size or total > tope_contenido:
@@ -425,6 +429,8 @@ def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
                         raise ValueError("Integridad de archivo incorrecta")
                     if miembro.filename in elf and not _es_elf_x64(cabecera):
                         raise ValueError("El motor no es un ejecutable Linux x86-64")
+                    if miembro.filename in controles_python:
+                        python.comprobar_control(controles_python[miembro.filename], cabecera, cantidad)
                 return datos
     except (BadZipFile, KeyError, TypeError, UnicodeError, RecursionError, struct.error) as exc:
         raise ValueError("Paquete nativo inválido") from exc

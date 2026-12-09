@@ -72,6 +72,7 @@ Los dos dicts posibles con `--json`:
 | [`plugin-task`](#plugin-task) | correr una tarea de un plugin nativo y esperar el resultado |
 | [`plugin-optimize`](#plugin-optimize) | probar una grilla de argumentos sobre un trabajo base y quedarse con el mejor |
 | [`plugin-optimization`](#plugin-optimization) | consultar optimizaciones guardadas |
+| [`plugin-python`](#plugin-python) | ver el Python incluido en un plugin nativo, sin ejecutarlo |
 
 ### tools
 
@@ -499,6 +500,19 @@ Lista las optimizaciones guardadas o muestra una con todas sus corridas y la mej
 $ omnicad plugin-optimization
 $ omnicad plugin-optimization <optimization> --json
 ```
+
+### plugin-python
+
+Muestra los intérpretes Python que trae un plugin nativo instalado (formato 8): versión, carpeta del intérprete y
+script. No ejecuta nada ni concede permisos; el motor siempre corre fuera de OmniCAD, con el Python del propio paquete.
+
+```
+$ omnicad plugin-python <plugin>
+$ omnicad plugin-python <plugin> --json
+```
+
+- `plugin`: ID del plugin nativo instalado (`omnicad plugin-jobs` no, sino `omnicad call list_plugins`).
+- Sin intérpretes incluidos, dice «Sin intérpretes Python incluidos».
 
 ### plugin-jobs
 

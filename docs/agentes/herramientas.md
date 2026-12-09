@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-476 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+477 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 38 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 39 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6614,6 +6614,7 @@ Cualquier operación, receta, código y guía.
 | [`start_plugin_optimization`](#start_plugin_optimization) | no | Optimiza argumentos de una tarea nativa usando las entradas de un trabajo guardado. |
 | [`get_plugin_optimization`](#get_plugin_optimization) | no | Consulta el informe de optimización, filas parciales y mejor candidato. |
 | [`cancel_plugin_optimization`](#cancel_plugin_optimization) | no | Solicita cancelar una optimización de esta sesión; conserva corridas y resultados anteriores. |
+| [`get_plugin_python_runtimes`](#get_plugin_python_runtimes) | no | Consulta los intérpretes Python incluidos en un plugin nativo, sin ejecutar ni conceder permisos. |
 | [`report_issue_url`](#report_issue_url) | no | Prepara un issue de GitHub con el texto elegido, la versión y el SO. Solo devuelve la URL: no abre el navegador, no envía datos ni lee el registro local. |
 | [`get_usage_settings`](#get_usage_settings) | no | Devuelve todas las opciones del registro LOCAL (valores actuales, rango y valor de fábrica) y su estado: espacio usado, sesiones, carpeta y si está pausado por poco disco. |
 | [`set_usage_logging`](#set_usage_logging) | no | Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes, modo detallado). |
@@ -6929,6 +6930,15 @@ Solicita cancelar una optimización de esta sesión; conserva corridas y resulta
 - Parámetros:
   - `optimization` (texto; obligatorio): ID de optimización.
 - CLI: `omnicad call cancel_plugin_optimization --doc pieza.omnicad optimization=…`
+
+### `get_plugin_python_runtimes`
+
+Consulta los intérpretes Python incluidos en un plugin nativo, sin ejecutar ni conceder permisos.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `plugin` (texto; obligatorio): ID del plugin nativo instalado (list_plugins).
+- CLI: `omnicad call get_plugin_python_runtimes --doc pieza.omnicad plugin=…`
 
 ### `report_issue_url`
 

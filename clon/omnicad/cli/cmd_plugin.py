@@ -144,6 +144,21 @@ def aislamiento(ns):
     return 0 if r["ok"] and r["result"]["available"] else 1
 
 
+def python_incluido(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_plugin_python_runtimes", {"plugin": ns.plugin})
+    if ns.json or not r["ok"]:
+        util.mostrar("get_plugin_python_runtimes", r, ns.json, previos)
+    else:
+        motores = r["result"]["python_engines"]
+        if not motores:
+            util.decir("Sin intérpretes Python incluidos")
+        for motor, datos in motores.items():
+            util.decir(f"{motor}: Python incluido {datos['version']} · fuera de OmniCAD")
+            util.decir(f"  Runtime: {datos['runtime']} · Script: {datos['script']}")
+    return util.codigo(r)
+
+
 def graficar(ns):
     sesion, _, previos, falla = util.abrir_sesion(None)
     if falla is not None:
@@ -226,6 +241,9 @@ def informe_optimizacion(ns):
 
 
 def registrar(sub, comun):
+    py = sub.add_parser("plugin-python", parents=[comun], help="consulta Python incluido sin ejecutar el motor")
+    py.add_argument("plugin", help="ID del plugin nativo instalado")
+    py.set_defaults(func=python_incluido)
     opt = sub.add_parser("plugin-optimize", parents=[comun], help="optimiza argumentos de un trabajo base")
     opt.add_argument("job", help="ID del trabajo base")
     opt.add_argument("--grid", required=True, help="objeto JSON argumento a lista de valores")

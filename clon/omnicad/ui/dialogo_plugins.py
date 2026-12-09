@@ -45,6 +45,8 @@ def _detalle_tarea(tarea):
     limites = tarea["limits"]
     texto = (f"• {tarea['title']}: hasta {_tiempo(limites['seconds'])}, "
              f"{_megas(limites['memory_mb'])} de memoria y {_megas(limites['disk_mb'])} de disco")
+    if tarea.get("python"):
+        texto += f"\n  Python incluido {tarea['python']['version']} · fuera de OmniCAD"
     if tarea.get("gpu"):
         texto += "\n  GPU CUDA opcional (CPU si no está disponible)"
     for direccion, verbo in (("inputs", "Lee"), ("outputs", "Escribe")):

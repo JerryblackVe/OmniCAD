@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins nativos:** pueden incluir su propio intérprete Python y ejecutar tareas fuera de OmniCAD, con diagnóstico, permisos y topes del motor.
 - **Plugins nativos:** optimizar argumentos de tareas con una grilla de valores, objetivo numérico y límites de tiempo/corridas; conservar los resultados parciales.
 - **Plugins nativos:** cola compartida con hasta dos motores simultáneos, turno exclusivo opcional y cancelación en espera. Revalidación de contenido y configuración al llegar el turno; no liberar el cupo, incluso al caer su dueño, hasta confirmar la terminación del motor y sus hijos.
 - **Plugins nativos:** encadenar una salida guardada con la entrada de otra tarea, sin exportar ni volver a importar el archivo.

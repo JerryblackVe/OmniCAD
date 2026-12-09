@@ -40,6 +40,7 @@ from . import sdk_gestor_nativo as gestor
 from . import sdk_gpu_nativa as gpu
 from . import sdk_historial_nativo as historial
 from . import sdk_paquetes_nativos as paquetes
+from . import sdk_python_nativo as python
 from .sdk_puertos_nativos import comprobar_salida, preparar_archivos, puertos
 
 TOPE_SALIDA = 64 * 1024          # lo que se guarda de la salida del motor (lo último)
@@ -677,11 +678,11 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                     ejecucion = reutilizada
                 else:
                     try:
-                        if job_object:
-                            # P-290: AppContainer/LPAC pendiente; se conservan el Job Object y todos sus límites.
-                            argv = [_corta(motor)] + argumentos
-                        else:
-                            argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos, confirmar=True)
+                        argv = python.comando(paquete, manifiesto, tarea["engine"], argumentos, aislado=not job_object)
+                        argv[0] = _corta(motor)
+                        if not job_object:
+                            # P-290: en Windows AppContainer/LPAC sigue pendiente; ahí se conservan el Job Object y sus límites.
+                            argv = aislamiento.envolver(paquete, trabajo, argv, confirmar=True)
                         ejecucion = custodia.EjecucionCustodiada(
                             turno.ruta, argv, trabajo, entorno, limites_job, salida=salida,
                             confirmar_aislamiento=not job_object)

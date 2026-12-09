@@ -137,6 +137,7 @@ class DialogoTareaNativa(QDialog):
         self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
         manifiesto = gestor.instalados()[nombre]["manifest"]
         self.tareas = manifiesto.get("tasks", {})
+        self._python = manifiesto.get("python_engines", {})
         self._manifiesto_cache = manifiesto
         self.puede_aplicar = "aplicar_resultados" in manifiesto["permissions"]
         layout = QVBoxLayout(self)
@@ -148,6 +149,10 @@ class DialogoTareaNativa(QDialog):
         self.grilla = QGridLayout()
         self.grilla.setColumnStretch(1, 1)
         interior.addLayout(self.grilla)
+        self.python_incluido = QLabel(wordWrap=True)
+        self.python_incluido.setTextFormat(Qt.PlainText)
+        self.python_incluido.setToolTip("Usa el intérprete del paquete, no el de OmniCAD")
+        interior.addWidget(self.python_incluido)
         self.tarea = QComboBox(toolTip="Qué hace el plugin")
         for clave, tarea in self.tareas.items():
             self.tarea.addItem(tarea["title"], clave)
@@ -396,6 +401,9 @@ class DialogoTareaNativa(QDialog):
                 if widget is not None and widget not in (self.tarea, self.cuerpos, self.panel_historial, self.rotulo_historial):
                     widget.deleteLater()
         tarea = self.tareas[self.tarea.currentData()]
+        python = self._python.get(tarea.get("engine"))
+        self.python_incluido.setText(f"Python incluido {python['version']} · fuera de OmniCAD" if python else "")
+        self.python_incluido.setVisible(bool(python))
         filas = [("Tarea", self.tarea)]
         declaradas, _ = puertos.puertos(tarea)
         self.entradas = {}
