@@ -650,3 +650,42 @@ def test_p280_tarjeta_enlaza_salida_guardada(monkeypatch, plugin):
         assert dlg.entradas["tabla"].isEnabled() and not dlg.boton_ok.isEnabled()
     finally:
         dlg.reject()
+
+
+def test_p280_refrescar_historial_no_cambia_entradas(monkeypatch, plugin):
+    declaracion = {"title": "Analizar", "inputs": {
+        "tabla": {"format": "csv", "label": "Tabla", "source": "file"}},
+        "args": {"factor": {"type": "int", "label": "Factor", "default": 1, "min": 1, "max": 20}},
+        "outputs": {}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"analizar": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    origen = {"job": "abcdef012345", "output": "tabla", "format": "csv",
+              "label": "Tabla", "title": "Medir", "plugin": "otro"}
+    monkeypatch.setattr(tareas, "salidas_enlazables", lambda lista: [origen])
+    _, dlg, _, hasta, _ = _tarjeta(None, "analizar")
+    try:
+        hasta(lambda: dlg.enlaces["tabla"].count() == 2)
+        control = dlg.entradas["tabla"]
+        control.ruta.setText("manual.csv")
+        dlg.controles["factor"].setValue(7)
+        combo = dlg.enlaces["tabla"]
+        combo.setCurrentIndex(1)
+        ref = {"job": origen["job"], "output": "tabla"}
+        fila = {"job": "abcdef012346", "title": "Analizar", "state": "listo", "can_retry": False}
+        dlg._historial_buzon = {"filas": [fila], "salidas": [origen]}
+        dlg._leer_historial()
+        assert dlg.entradas["tabla"] is control and dlg.enlaces["tabla"] is combo
+        assert control.ruta.text() == "manual.csv" and dlg.controles["factor"].value() == 7
+        assert dlg._seleccion() == {"tabla": ref} and not control.isEnabled()
+        dlg._historial_buzon = {"filas": [fila], "salidas": []}
+        dlg._leer_historial()
+        assert dlg._seleccion() == {"tabla": ref} and not dlg.boton_ok.isEnabled()
+        assert "ya no está disponible" in dlg.estado.text()
+        combo.setCurrentIndex(0)
+        assert control.isEnabled() and dlg._seleccion() == {"tabla": {"file": "manual.csv"}}
+        assert dlg.boton_ok.isEnabled()
+    finally:
+        dlg.reject()
+

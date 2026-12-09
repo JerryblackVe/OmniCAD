@@ -81,7 +81,10 @@ def test_encadenar_dos_puertos_y_guardar_procedencia(origen, tmp_path, monkeypat
 
     def lanzar(*args, **kwargs):
         assert kwargs["origenes"] == origenes
-        assert all(r.read_bytes() == CONTENIDO for r in kwargs["entradas"].values())
+        for n, copiar in kwargs["entradas"].items():
+            ruta = tmp_path / f"repetido_{n}.json"
+            copiar(ruta)
+            assert ruta.read_bytes() == CONTENIDO
         return "repetido"
 
     monkeypatch.setattr(tareas, "_lanzar", lanzar)
