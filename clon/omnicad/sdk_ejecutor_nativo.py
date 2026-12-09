@@ -573,28 +573,32 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             if ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_inicial
                     or not gestor.concedido(nombre)):
                 raise PermissionError("Cambió la versión o autorización")
+            reutilizada = None
             aislamiento.verificar_version(paquete, manifiesto["files"], cancelacion)
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             if preparado is not None:
                 efectivos = {k: valores.get(k, d["default"]) for k, d in declarados.items()}
-                preparado(trabajo, tarea, registro["sha256"], efectivos, config)
+                reutilizada = preparado(trabajo, tarea, registro["sha256"], efectivos, config)
                 if cancelacion is not None and cancelacion.is_set():
                     raise InterruptedError("Tarea cancelada")
-            try:
-                if job_object:
-                    # P-290: AppContainer/LPAC pendiente; se conservan el Job Object y todos sus límites.
-                    argv = [_corta(motor)] + argumentos
-                else:
-                    argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos, confirmar=True)
-                ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida,
-                                      confirmar_aislamiento=not job_object)
-            except ControlesNoDisponibles:
-                aislamiento._estado.cache_clear()
-                raise
-            except OSError as exc:
-                aislamiento._estado.cache_clear()
-                raise ValueError(aislamiento.SIN_LINUX) from exc
+            if reutilizada is not None:
+                ejecucion = reutilizada
+            else:
+                try:
+                    if job_object:
+                        # P-290: AppContainer/LPAC pendiente; se conservan el Job Object y todos sus límites.
+                        argv = [_corta(motor)] + argumentos
+                    else:
+                        argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos, confirmar=True)
+                    ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida,
+                                          confirmar_aislamiento=not job_object)
+                except ControlesNoDisponibles:
+                    aislamiento._estado.cache_clear()
+                    raise
+                except OSError as exc:
+                    aislamiento._estado.cache_clear()
+                    raise ValueError(aislamiento.SIN_LINUX) from exc
         ejecucion.dispositivo, ejecucion.aviso_dispositivo = dispositivo, aviso_dispositivo
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()

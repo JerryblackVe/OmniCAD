@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP
+from .. import sdk_cache_nativa as cache
 from .. import sdk_datos_nativos as datos
 from .. import sdk_gestor_nativo as gestor
 from .. import sdk_paquetes_nativos as paquetes
@@ -136,6 +137,7 @@ class DialogoTareaNativa(QDialog):
         self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
         manifiesto = gestor.instalados()[nombre]["manifest"]
         self.tareas = manifiesto.get("tasks", {})
+        self._manifiesto_cache = manifiesto
         self.puede_aplicar = "aplicar_resultados" in manifiesto["permissions"]
         layout = QVBoxLayout(self)
         contenido = QWidget()
@@ -416,10 +418,16 @@ class DialogoTareaNativa(QDialog):
             self.mas.grilla.addWidget(combo, len(extras), 1)
             extras.append(etiqueta)
         self._actualizar_enlaces()
+        self.usar_cache = QCheckBox("Reusar resultado idéntico", self)
+        self.usar_cache.setObjectName("usar_cache")
+        self.usar_cache.setToolTip("Solo para tareas deterministas sin efectos externos")
+        self.mas.grilla.addWidget(self.usar_cache, len(extras), 1)
+        self.usar_cache.setEnabled(cache.permitida(self._manifiesto_cache, self.tarea.currentData()))
+        extras.append("Caché")
         self._extras_tarea = extras
         self.mas.grilla.addWidget(self.rotulo_historial, len(extras), 0)
         self.mas.grilla.addWidget(self.panel_historial, len(extras), 1)
-        self._mostrar_historial()
+        self._resumen_opciones()
         if antigua:
             disponible = gestor.disponible()
             self.boton_ok.setEnabled(disponible)
@@ -427,6 +435,14 @@ class DialogoTareaNativa(QDialog):
             _decir(self.estado, SIN_PREVIA if disponible else gestor.motivo_no_disponible(), not disponible)
         else:
             self._validar_campos()
+
+    def _resumen_opciones(self):
+        tiene_historial = self.historial.count() > 1
+        self.rotulo_historial.setVisible(tiene_historial)
+        self.panel_historial.setVisible(tiene_historial)
+        extras = self._extras_tarea + (["Trabajos guardados"] if tiene_historial else [])
+        self.mas.setVisible(bool(extras))
+        self.mas.set_resumen(", ".join(extras))
 
     def _elegidos(self, control=None):
         control = self.cuerpos if control is None else control
@@ -504,6 +520,8 @@ class DialogoTareaNativa(QDialog):
         valores = {clave: _valor(c) for clave, c in self.controles.items()}
         opciones = {"documento": self.doc} if entradas and any(
             isinstance(v, dict) and v.get("parameters") is True for v in entradas.values()) else {}
+        cache_opcion = {"usar_cache": True} if self.usar_cache.isEnabled() and self.usar_cache.isChecked() else {}
+        self.usar_cache.setChecked(False)
         self._lanzando = {}
         self._cancelar_lanzamiento.clear()
 
@@ -511,10 +529,10 @@ class DialogoTareaNativa(QDialog):
             try:
                 if antigua and entradas is None:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos,
-                                             cancelacion=self._cancelar_lanzamiento)
+                                             cancelacion=self._cancelar_lanzamiento, **cache_opcion)
                 else:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
-                                             cancelacion=self._cancelar_lanzamiento, **opciones)
+                                             cancelacion=self._cancelar_lanzamiento, **opciones, **cache_opcion)
                 self._lanzando["trabajo"] = trabajo
                 if self._cancelar_lanzamiento.is_set():
                     trabajo.cancelar()
@@ -581,6 +599,8 @@ class DialogoTareaNativa(QDialog):
             combo.setEnabled(False)
         if "inputs" in t.tarea:
             self._mostrar_salidas()
+            if getattr(t, "mensaje", "") == "Resultado reutilizado de caché":
+                _decir(self.estado, t.mensaje)
             return
         self.exportar.setEnabled(True)
         self.boton_ok.setText("Aplicar")
@@ -588,7 +608,7 @@ class DialogoTareaNativa(QDialog):
         self.boton_ok.setEnabled(aplicable)
         self.boton_ok.setToolTip("Sumar el resultado como un paso nuevo (Enter)" if aplicable else
                                  "No disponible: el plugin no pide permiso para cambiar el diseño")
-        _decir(self.estado, "Listo. Aplicalo o exportalo.")
+        _decir(self.estado, t.mensaje if getattr(t, "mensaje", "") == "Resultado reutilizado de caché" else "Listo. Aplicalo o exportalo.")
 
     def _mostrar_salidas(self):
         while self.filas_salidas.count():

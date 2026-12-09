@@ -6789,6 +6789,7 @@ Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos o 
   - `bodies` (lista de texto o null; opcional, por defecto `null`): cuerpos (id o nombre) para una tarea de un solo puerto de entrada.
   - `args` (objeto; opcional, por defecto `null`): valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
   - `inputs` (objeto de lista de texto o objeto o null; opcional, por defecto `null`): mapa puerto → lista de cuerpos, {"file": "ruta"}, {"parameters": true} o {"job": "ID", "output": "puerto"} para enlazar una salida lista del mismo formato; no se combina con bodies.
+  - `use_cache` (true/false; opcional, por defecto `false`): reusar resultado idéntico si la tarea es determinista y sin efectos externos.
 - CLI: `omnicad call start_plugin_task --doc pieza.omnicad plugin=… task=…`
 
 ### `get_plugin_task`

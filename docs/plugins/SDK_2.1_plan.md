@@ -965,6 +965,64 @@ del diseño ni aplicar resultados automáticamente.
 **Casos límite:** filas sin números, encabezado solo, nombres Unicode/HTML, rango constante,
 puntos coincidentes, muestras recortadas, celdas grandes, archivos con tamaño máximo.
 
+## 15. Encargo completo · P-270 · Caché de resultados por hash
+
+**Rama:** `trabajo/chatgpt-P-270` desde `bb86c284bc87b89c19793a2ac6825bf8d61e490a` (P-279 integrado).
+Depende de P-273 y P-279; no depende de P-280/P-281.
+
+**Objetivo.** Reusar resultados persistentes validados de una tarea determinista sin
+lanzar otra vez el motor. No confundir caché con repetir un trabajo explícitamente.
+
+**Archivos:** sdk_cache_nativa (nuevo), sdk_historial_nativo, sdk_tareas_nativas,
+sdk_ejecutor_nativo, API, CLI, tarjeta, tests, guía, CHANGELOG y Registro.
+**Reusar:** preparación de entradas y argumentos efectivos, concesión por SHA,
+historial P-279 y sus hashes, lectores y topes actuales. Sin Qt en SDK ni dependencias.
+
+**Contrato:**
+- Opt-in por ejecución (el usuario confirma que la tarea es determinista y sin
+  efectos externos): `use_cache: bool = false`, CLI `--use-cache`, casilla
+  «Reusar resultado idéntico» en Más opciones. Sin manifiesto o permiso nuevo.
+  No usar caché para tareas sin salidas declaradas, autopruebas ni repetición
+  explícita. Por defecto se conserva la ejecución actual.
+- Clave SHA-256 de JSON canónico versionado: ID del plugin y tarea, SHA del paquete,
+  declaración, argumentos efectivos (incluidos defaults), configuración efectiva,
+  inventario de entradas preparado (nombre, tamaño y hash de bytes; ausencia de
+  opcionales), plataforma/arquitectura y versión del SDK/app. No usar rutas,
+  nombres de cuerpos, mtime ni objetos vivos. No prometer aciertos si un exportador
+  genera bytes diferentes. No compartir entre usuarios. GPU u otro recurso no
+  incluido en la clave deberá invalidarla al integrar P-284.
+- Solo candidatos previamente opt-in, listos y persistentes con alguna salida
+  publicada. Buscar en el historial privado, sin índice mutable ni purga automática.
+  Comprobar clave recalculada, contrato, tamaños y SHA, copiar a la nueva carpeta
+  privada, validar con lectores actuales y comprobar los hashes de las copias.
+  Ausencia, corrupción o incompatibilidad: omitir candidato y correr normalmente.
+  Nunca entregar salida parcial o tocar origen; cancelar antes de arrancar.
+- Acierto tiene ID nuevo, propias entradas/salidas persistentes y mismo camino
+  de revisión, lectura, exportación y aplicación explícita. Registrar `cache_key`
+  y opcional `cache_source` en registro P-279 compatible con los anteriores;
+  estado devuelve `cache_hit` y `cache_source` solo al acertar. El resultado
+  no se aplica solo. En pantalla/CLI, un renglón «Resultado reutilizado de caché».
+- Revalidar instalación, autorización, integridad del paquete y argumentos antes
+  de consultar; conservar cancelación y límites de lectura. Repetir siempre
+  ejecuta el motor. No eliminar historial, ni modificar tareas existentes.
+  No deduplicar ejecuciones concurrentes; la cola corresponde a P-281.
+
+**Criterios de aceptación:**
+1. Misma tarea, bytes, argumentos efectivos y configuración: segundo opt-in crea
+   ID nuevo y resultado idéntico sin lanzar motor; recuperable tras reiniciar.
+2. Cambiar un byte, argumento, configuración, paquete, tarea, nombre de puerto
+   o ausencia opcional cambia clave. Sin opt-in o sin salidas, motor normal.
+3. Revocación, archivo alterado, enlaces, tamaño/hash incorrectos, cancelación:
+   sin reutilización indebida; error o ejecución normal según corresponda.
+4. Salidas múltiples, optional ausente, copia independiente y repetición real;
+   no modificar documento hasta aplicar y Ctrl+Z.
+5. API/CLI/UI coherentes, tests y Ruff, catálogos y lista UX Windows/WSL.
+
+**Casos límite:** historial viejo sin clave, caché dañada, dos sesiones, JSON
+Unicode y orden distinto de claves, argumentos por defecto, disco lleno.
+La caché depende de determinismo declarado por quien la pide; no aísla al motor
+ni detecta dependencias externas o aleatoriedad.
+
 ## 14. Encargo completo · P-280 · Encadenamiento de tareas
 
 **Rama:** `trabajo/chatgpt-P-280` desde `bb86c284bc87b89c19793a2ac6825bf8d61e490a` (P-279 integrado).

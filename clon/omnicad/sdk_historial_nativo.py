@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from . import sdk_almacen_nativo as almacen
+from . import sdk_cache_nativa as cache
 from . import sdk_enlaces_nativos as enlaces
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_puertos_nativos as puertos
@@ -55,7 +56,8 @@ def _guardar(carpeta, registro):
 
 def _contrato(registro):
     puertos._claves(registro, ("format", "plugin", "task", "sha256", "declaration", "args", "config", "state",
-                               "message", "inputs", "outputs", "engine_output", "inputs_complete"), ("links",), "trabajo")
+                               "message", "inputs", "outputs", "engine_output", "inputs_complete"),
+                    ("links", "cache_key", "cache_source"), "trabajo")
 
     def nombre(n):
         return (isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,23}", n) is not None
@@ -89,6 +91,11 @@ def _contrato(registro):
         raise ValueError(NO_RECUPERABLE)
     for nombre, referencia in origenes.items():
         enlaces.validar(referencia, declarados[nombre])
+    if "cache_key" in registro and (not isinstance(registro["cache_key"], str)
+                                    or not re.fullmatch(r"[0-9a-f]{64}", registro["cache_key"])):
+        raise ValueError(NO_RECUPERABLE)
+    if "cache_source" in registro and ("cache_key" not in registro or not id_valido(registro["cache_source"])):
+        raise ValueError(NO_RECUPERABLE)
     return registro
 
 
@@ -142,11 +149,13 @@ def _capturar(origen, destino, tarea, indice):
     return inventario
 
 
-def verificar(carpeta, registro, indice):
+def verificar(carpeta, registro, indice, cancelacion=None):
     """No usar rutas guardadas: se derivan del contrato validado."""
     inventario = registro[("inputs", "outputs")[indice]]
     resultado = {}
     for n, p, ruta, tope in _archivos(carpeta, registro["declaration"], indice):
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
         if n not in inventario:
             if p["required"] or ruta.exists() or ruta.is_symlink():
                 raise ValueError(NO_RECUPERABLE)
@@ -159,6 +168,8 @@ def verificar(carpeta, registro, indice):
         leidos = 0
         with ruta.open("rb") as f:
             while bloque := f.read(paquetes.BLOQUE):
+                if cancelacion is not None and cancelacion.is_set():
+                    raise InterruptedError("Tarea cancelada")
                 leidos += len(bloque)
                 if leidos > esperado:
                     raise ValueError(NO_RECUPERABLE)
@@ -167,6 +178,59 @@ def verificar(carpeta, registro, indice):
             raise ValueError(NO_RECUPERABLE)
         resultado[n] = ruta
     return resultado
+
+
+def reutilizar(archivo, trabajo, lector, cancelacion=None):
+    """Busca candidatos opt-in; una copia corrupta es un fallo de caché, no un resultado."""
+    registro = archivo.registro
+    clave = registro["cache_key"] = cache.clave(registro)
+    base = archivo.carpeta.parent
+    tarea = registro["declaration"]
+    destinos = {n: ruta for n, _, ruta, _ in _archivos(trabajo, tarea, 1)}
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
+    try:
+        if puertos._es_enlace(base.lstat()) or not base.is_dir():
+            return None
+        candidatos = sorted(base.iterdir(), reverse=True)
+    except OSError:
+        return None
+    for carpeta in candidatos:
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
+        if carpeta == archivo.carpeta or not id_valido(carpeta.name):
+            continue
+        creados = []
+        try:
+            candidato = _leer(carpeta)
+            if (candidato["state"] != "listo" or not candidato["outputs"] or not candidato["inputs_complete"]
+                    or candidato.get("cache_key") != clave or cache.clave(candidato) != clave):
+                continue
+            verificar(carpeta, candidato, 0, cancelacion)
+            rutas = verificar(carpeta, candidato, 1, cancelacion)
+            limite = paquetes.limites_efectivos(tarea)["disk_mb"] * 2**20
+            if sum(info[0] for info in candidato["outputs"].values()) > limite:
+                continue
+            for n, origen in rutas.items():
+                destino = destinos[n]
+                creados.append(destino)
+                esperado = candidato["outputs"][n]
+                if _copiar(origen, destino, esperado[0], cancelacion) != esperado:
+                    raise ValueError(NO_RECUPERABLE)
+            verificar(trabajo, candidato, 1, cancelacion)
+            puertos.leer_salidas(trabajo, tarea, paquetes.EXTENSIONES,
+                                 {n: f["tope_bytes"] for n, f in paquetes.REGISTRO_FORMATOS.items()}, lector)
+            if cancelacion is not None and cancelacion.is_set():
+                raise InterruptedError("Tarea cancelada")
+        except InterruptedError:
+            raise
+        except Exception:  # una entrada de caché nunca impide intentar la ejecución normal
+            for destino in creados:
+                destino.unlink(missing_ok=True)
+            continue
+        registro["cache_source"] = carpeta.name
+        return cache.EjecucionReutilizada(trabajo)
+    return None
 
 
 def copiar_salida(base, referencia, destino, formato, cancelacion=None):

@@ -430,6 +430,31 @@ tarjeta Correr tarea, elegí el trabajo guardado, Ver o Volver a correr. Los tra
 de un plugin desinstalado se consultan y exportan por MCP/CLI.
 
 
+### Caché de resultados idénticos (P-270)
+
+Para tareas deterministas y sin efectos externos, activá «Reusar resultado idéntico»
+en Más opciones, o enviá `use_cache: true` a `start_plugin_task`:
+
+```bash
+omnicad plugin-task motor analizar --input tabla=@medicion.csv --use-cache
+```
+
+La opción está desactivada por defecto. Solo se reutilizan resultados listos de
+ejecuciones con esa opción activada, de la misma tarea, paquete, argumentos efectivos,
+configuración, plataforma y bytes de entrada. Un cambio de cualquiera de esos datos
+produce otra clave. Se valida y copia la salida al nuevo trabajo; el origen queda
+intacto. Si no hay coincidencia válida, corre el motor normalmente. No se comparte
+entre usuarios ni se borra el historial. «Volver a correr» siempre ejecuta el motor.
+No usar esta opción si el motor depende del azar, de archivos externos o tiene
+efectos secundarios. No aplica resultados automáticamente.
+Las autopruebas y tareas sin salida siempre ejecutan el motor. Se comprueban
+los hashes actuales del paquete, las entradas históricas y las copias nuevas.
+La clave incluye versiones de OmniCAD y del SDK; los argumentos float se
+normalizan al valor que recibe el motor. Por seguridad, los formatos posteriores
+al 6 no reutilizan hasta incorporar sus recursos al contrato de clave.
+La revisión de la clave (v2) no reutiliza registros con clave v1, pero conserva
+esos trabajos para consulta y repetición.
+
 ### Encadenar salidas de tareas (P-280)
 
 En cualquier tarea, un puerto de entrada geométrico o de archivo de datos puede

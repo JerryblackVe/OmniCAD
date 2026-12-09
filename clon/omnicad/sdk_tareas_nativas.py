@@ -10,6 +10,7 @@ import math
 import threading
 from pathlib import Path
 
+from . import sdk_cache_nativa as cache
 from . import sdk_datos_nativos as datos
 from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_enlaces_nativos as enlaces
@@ -155,6 +156,7 @@ class Trabajo:
                 and _puede_repetir(self.archivo.registro),
                 **({"links": self.archivo.registro["links"]}
                    if self.archivo is not None and "links" in self.archivo.registro else {}),
+                **(cache.datos(self.archivo.registro) if self.archivo is not None and self.estado == "listo" else {}),
                 **datos_dispositivo(self.ejecucion)}
 
     def cancelar(self):
@@ -194,7 +196,8 @@ class Trabajo:
                     estado, mensaje = "no_recuperable", historial.NO_RECUPERABLE
                 finally:
                     self.archivo.cerrar()
-            if con_salida and (self.archivo is None or estado in ("listo", "cancelado")):
+            if (con_salida or isinstance(self.ejecucion, cache.EjecucionReutilizada)) and (
+                    self.archivo is None or estado in ("listo", "cancelado")):
                 self.ejecucion.descartar()
             if estado == "listo":
                 self.resultados = resultados
@@ -252,34 +255,52 @@ def fuentes_entrada(declarados, elegidos, documento=None, cancelacion=None):
     return fuentes
 
 
-def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None):
+def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None,
+            usar_cache=False):
     """Lanza la tarea con copias de los cuerpos por puerto y devuelve el trabajo sin esperar."""
     registro = gestor.instalados().get(plugin) or {}
     tarea = registro.get("manifest", {}).get("tasks", {}).get(tarea_id) or {}
     if not tarea:
         raise ValueError(f"No existe la tarea «{tarea_id}»")
+    if type(usar_cache) is not bool:
+        raise ValueError("La opción de caché debe ser booleana")
+    opciones = {"usar_cache": True} if usar_cache and cache.permitida(registro["manifest"], tarea_id) else {}
     if "inputs" not in tarea and entradas is None:
         # Compatibilidad: los llamadores anteriores pasan [] para una tarea sin entrada.
         if cuerpos and not tarea.get("input"):
             raise ValueError(f"La tarea «{tarea_id}» no usa cuerpos")
         entrada = escribir_entrada(cuerpos, tarea["input"]) if tarea.get("input") else None
-        return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entrada, cancelacion=cancelacion)
+        return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entrada, cancelacion=cancelacion, **opciones)
     else:
         declarados, _ = puertos.puertos(tarea)
         elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
         fuentes = fuentes_entrada(declarados, elegidos, documento, cancelacion)
         origenes = {n: v for n, v in elegidos.items() if enlaces.es_enlace(v)}
         return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entradas=fuentes,
-                       cancelacion=cancelacion, origenes=origenes)
+                       cancelacion=cancelacion, origenes=origenes, **opciones)
 
 
-def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, **opciones):
+def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, usar_cache=False, **opciones):
     archivo = None
 
     def preparado(carpeta, declaracion, huella, efectivos, config):
         nonlocal archivo
         archivo = historial.Archivo(carpeta, plugin, tarea_id, declaracion, huella, efectivos, config,
                                    **({"origenes": origenes} if origenes else {}))
+        if usar_cache:
+            # El ejecutor mantiene el cerrojo de instalación durante preparado().
+            # En formatos sin firma extraccion() solo compara tamaño y fecha.
+            from . import sdk_diagnostico_nativo as diagnostico
+
+            vigente = gestor.instalados().get(plugin)
+            if vigente is None or vigente["sha256"] != huella or not gestor.concedido(plugin):
+                raise PermissionError("Cambió la versión o autorización")
+            if cache.permitida(vigente["manifest"], tarea_id):
+                cancelar = opciones.get("cancelacion")
+                if not diagnostico._integridad(plugin, vigente, cancelar or threading.Event()):
+                    raise ValueError("Los archivos del plugin cambiaron: reinstalalo")
+                return historial.reutilizar(archivo, carpeta, leer_resultado, cancelar)
+        return None
 
     try:
         ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, *args, sha_esperado=sha,
@@ -345,7 +366,7 @@ class TrabajoGuardado:
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
                 "has_result": self.estado == "listo" and bool(r.get("outputs")), "engine_output": r.get("engine_output", ""),
                 "recovered": True, "can_retry": bool(self.registro and _puede_repetir(self.registro)),
-                **({"links": r["links"]} if "links" in r else {})}
+                **({"links": r["links"]} if "links" in r else {}), **cache.datos(r)}
 
     @property
     def resultados(self):

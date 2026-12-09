@@ -76,7 +76,8 @@ def correr_tarea(ns):
         return 1
     llamar = util.api().llamar
     r = llamar(sesion, "start_plugin_task", {"plugin": ns.plugin, "task": ns.tarea, "bodies": ns.bodies or None,
-                                             "args": _args(ns.pares), "inputs": entradas})
+                                             "args": _args(ns.pares), "inputs": entradas,
+                                             **({"use_cache": True} if getattr(ns, "use_cache", False) else {})})
     if not r["ok"]:
         util.mostrar("start_plugin_task", r, ns.json, previos)
         return 1
@@ -99,6 +100,9 @@ def correr_tarea(ns):
     if not r["ok"] or r["result"]["state"] != "listo":
         util.mostrar("get_plugin_task", r, ns.json, previos)
         return 1
+    cache_info = {k: r["result"][k] for k in ("cache_hit", "cache_source") if k in r["result"]}
+    if cache_info.get("cache_hit") and not ns.json:
+        util.decir("Resultado reutilizado de caché", error=True)
     if not r["result"]["has_result"] and not aplicar and exportar is None and ns.read is None:
         util.mostrar("get_plugin_task", r, ns.json, previos)     # la tarea no devuelve geometría: terminó bien
         return 0
@@ -108,6 +112,8 @@ def correr_tarea(ns):
         if ns.field is not None:
             argumentos["field"] = ns.field
         lectura = llamar(sesion, "read_plugin_task_output", argumentos)
+        if lectura["ok"]:
+            lectura["result"].update(cache_info)
         if not lectura["ok"] or not aplicar and exportar is None:
             util.mostrar("read_plugin_task_output", lectura, ns.json, previos)
             return util.codigo(lectura)
@@ -217,5 +223,6 @@ def registrar(sub, comun):
     p.add_argument("--field", metavar="nombre", help="campo VTK/VTU; sin campo lee puntos")
     p.add_argument("--offset", type=int, default=0, help="primera fila o renglón (desde 0)")
     p.add_argument("--limit", type=int, default=100, help="cantidad máxima de filas o renglones (1 a 1000)")
+    p.add_argument("--use-cache", action="store_true", help="reusar resultado de una tarea determinista sin efectos externos")
     p.add_argument("--no-save", action="store_true", help="no guardar el archivo aunque se aplique")
     p.set_defaults(func=correr_tarea)
