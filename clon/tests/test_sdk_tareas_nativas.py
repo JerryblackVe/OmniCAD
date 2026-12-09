@@ -370,7 +370,7 @@ def test_la_tarjeta_no_se_traba_si_lanzar_falla_de_golpe(plugin, monkeypatch):
         "permissions": plugin["permisos"], "tasks": {"t": {"title": "T", "input": "stl", "output": None, "args": {}}}}}})
     monkeypatch.setattr(gestor, "disponible", lambda: True)
 
-    def roto(*_):
+    def roto(*_, **__):
         raise RuntimeError("se rompió la copia")
     monkeypatch.setattr(tareas, "iniciar", roto)
     from omnicad.ui.dialogo_tarea_nativa import SIN_PREVIA

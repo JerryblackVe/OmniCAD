@@ -237,3 +237,18 @@ def test_cancelacion_verificando_copias(trabajo):
             historial.verificar(trabajo, archivo.registro, 0, cancelar.is_set)
     finally:
         archivo.cerrar()
+
+
+
+def test_repetir_verifica_bytes_copiados(trabajo, tmp_path):
+    archivo = crear(trabajo)
+    archivo.finalizar("en_cola", cola._EN_COLA, "")
+    archivo.abortar(InterruptedError("Tarea cancelada"))
+    registro = historial.recuperar(archivo.carpeta)
+    historial.verificar(archivo.carpeta, registro, 0)
+    destino = tmp_path / "repetida.csv"
+    historial.copiar_entrada_guardada(archivo.carpeta, registro, "tabla", destino)
+    assert destino.read_bytes() == b"a\n5\n"
+    (archivo.carpeta / "entrada/tabla.csv").write_bytes(b"a\n9\n")
+    with pytest.raises(ValueError, match="No se recuperó"):
+        historial.copiar_entrada_guardada(archivo.carpeta, registro, "tabla", tmp_path / "alterada.csv")

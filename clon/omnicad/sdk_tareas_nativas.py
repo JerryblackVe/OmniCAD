@@ -440,6 +440,8 @@ def repetir(job, cancelacion=None):
         raise ValueError(historial.NO_RECUPERABLE) from None
     if entradas is None:
         raise ValueError("No disponible: elegí nuevas entradas")
+    entradas = {n: (lambda destino, n=n: historial.copiar_entrada_guardada(carpeta, r, n, destino, cancelacion))
+                for n in entradas}
     return _lanzar(r["plugin"], r["task"], r["declaration"], r["sha256"], r["args"], entradas=entradas,
                    cancelacion=cancelacion, config_esperada=r["config"], origenes=r.get("links"))
 
