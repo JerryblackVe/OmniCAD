@@ -36,6 +36,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins nativos:** exportar a 3MF un resultado con muchísimos grupos ya no congela la ventana, y la CLI mantiene su salida JSON válida al rechazar un BREP dañado.
 - **Solevación pesada:** crear la solevación de círculo a ranura (desde un agente, aplicando una receta o con el botón Aceptar) ya no deja la ventana sin responder: se calcula aparte y la malla no se rehace al aceptar.
 - **Vaciado:** ya podés abrir una cara lateral curva al vaciar hacia adentro una solevación de círculo a rectángulo. En una solevación de secciones desfasadas, un espesor que el motor no puede calcular ya no deja la app esperando 15 minutos: avisa en 1 renglón «No se pudo vaciar» a los pocos segundos, también cuando se quita una cara.
 - **Engrosar:** si no se puede comprobar el resultado, Aceptar deja el documento como estaba y muestra el error en el panel.

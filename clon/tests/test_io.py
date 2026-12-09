@@ -302,7 +302,7 @@ def test_la_cache_de_otra_receta_o_danada_se_ignora(tmp_path, monkeypatch, capfd
     import os
     ctypes.CDLL("ucrtbase" if os.name == "nt" else None).fflush(None)  # OCC escribe con búfer de C
     salida = capfd.readouterr()
-    assert "File was not written with this version of the topology" in salida.out
+    assert "File was not written with this version of the topology" not in salida.out    # P-289: leer_brep lo aísla
     assert not salida.err
 
 
