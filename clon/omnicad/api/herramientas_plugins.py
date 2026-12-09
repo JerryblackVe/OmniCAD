@@ -11,6 +11,8 @@ from .. import sdk, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_diagnostico_nativo as diagnostico
 from .. import sdk_firmas_nativas as firmas
+from .. import sdk_enlaces_nativos as enlaces
+from .. import sdk_gpu_nativa as gpu
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
@@ -208,6 +210,7 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
             lista.append({"plugin": nombre, "task": clave, "title": tarea["title"], "input": tarea.get("input"),
                           "output": tarea.get("output"), "inputs": entradas, "outputs": salidas,
                           "args": tarea.get("args", {}),
+                          **({"gpu": tarea["gpu"]} if "gpu" in tarea else {}),
                           "limits": sdk_paquetes_nativos.limites_efectivos(tarea), "granted": concedido,
                           "can_run": concedido and sdk_gestor_nativo.disponible(),
                           "can_apply": concedido and any(
@@ -229,7 +232,7 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
     task: ID de la tarea dentro del plugin.
     bodies: cuerpos (id o nombre) para una tarea de un solo puerto de entrada.
     args: valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
-    inputs: mapa puerto → lista de cuerpos, {"file": "ruta"} o {"parameters": true}; no se combina con bodies.
+    inputs: mapa puerto → lista de cuerpos, {"file": "ruta"}, {"parameters": true} o {"job": "ID", "output": "puerto"} para enlazar una salida lista del mismo formato; no se combina con bodies.
     use_cache: reusar resultado idéntico si la tarea es determinista y sin efectos externos."""
     if type(use_cache) is not bool:
         raise error("INVALID_ARGUMENTS", "Use_cache debe ser booleano")
@@ -244,8 +247,8 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
             elegidos = puertos.validar_seleccion(declarados, bodies, inputs)
         except ValueError as exc:
             raise error("INVALID_ARGUMENTS", str(exc), f"Puertos válidos: {', '.join(declarados) or 'ninguno'}") from None
-        entradas = {n: valor if declarados[n].get("source") else [sesion.cuerpo(ref) for ref in valor]
-                    for n, valor in elegidos.items()}
+        entradas = {n: valor if declarados[n].get("source") or enlaces.es_enlace(valor)
+                    else [sesion.cuerpo(ref) for ref in valor] for n, valor in elegidos.items()}
         opciones = {"entradas": entradas, **({"usar_cache": True} if use_cache else {})}
         if any(declarados[n].get("source") == "parameters" for n in entradas):
             opciones["documento"] = sesion.doc
@@ -316,7 +319,8 @@ def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: s
     t = _tarea(tareas.trabajo, job)
     salidas = _tarea(tareas.resultados_listos, t)
     datos = {"job": job, "outputs": {n: {"format": s["format"], "label": s["label"], "summary": _resumen_salida(s)}
-                                      for n, s in salidas.items()}}
+                                      for n, s in salidas.items()},
+             **gpu.datos_dispositivo(getattr(t, "ejecucion", None))}
     estado = t.datos() if hasattr(t, "datos") else {}
     if estado.get("cache_hit"):
         datos.update(cache_hit=True, cache_source=estado["cache_source"])
@@ -371,7 +375,8 @@ def read_plugin_task_output(sesion, job: str, output: str, offset: int = 0, limi
             nombres = list(resultado.rejilla().campos)
             raise error("INVALID_ARGUMENTS", "Campo desconocido", f"Campos válidos: {', '.join(nombres)}")
     valor = _tarea(resultado.leer, offset, limit, field)
-    datos = {"job": job, "output": output, "format": resultado.formato}
+    datos = {"job": job, "output": output, "format": resultado.formato,
+             **gpu.datos_dispositivo(getattr(t, "ejecucion", None))}
     if resultado.formato == "json":
         datos["value"] = valor
     elif resultado.formato == "gcode":

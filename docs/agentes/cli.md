@@ -441,13 +441,17 @@ $ omnicad plugin-task <plugin> <tarea> espesor=2 --doc pieza.omnicad --bodies c1
 - `--bodies`: los cuerpos que recibe el motor (id o nombre), atajo para una tarea de un solo puerto de entrada.
 - `--input puerto=c1,c2` (repetible): los cuerpos de cada puerto de entrada; no se mezcla con `--bodies`.
   Un puerto de datos recibe un archivo JSON, CSV, G-code, VTK o VTU (`puerto=@archivo.vtu`, por ejemplo);
-  un puerto JSON también puede recibir `puerto=@parametros` (los parámetros del `--doc`).
+  un puerto JSON también puede recibir `puerto=@parametros` (los parámetros del `--doc`), y cualquier puerto de
+  archivo o geometría una salida guardada del mismo formato (`puerto=@job:abcdef012345:informe`).
 - `--apply [puerto,…]`: suma las salidas elegidas (sin lista, todas las aplicables) como pasos y guarda el `--doc`
   (salvo `--no-save`); va al final, para que no tome un `clave=valor` como lista de puertos. `--name` nombra el paso.
 - `--export [puerto=]ruta` escribe el resultado. Las mallas se exportan como STL o 3MF, las formas como STEP o BREP,
   y los datos en su formato. Con varias salidas, `puerto=` o `--export-port` dice cuál.
 - `--read puerto` muestra el JSON entero (hasta 1 MiB) o una página de CSV, G-code, VTK o VTU: `--offset` empieza
   en 0 y `--limit` acepta de 1 a 1000 (100 por defecto). En VTK/VTU muestra los puntos; `--field nombre` lee un campo.
+- `--use-cache`: reutiliza un resultado idéntico solo si la tarea es determinista y no tiene efectos externos.
+- Si la tarea declara GPU y no hay una CUDA utilizable, elige CPU y avisa «Sin GPU CUDA: usando CPU.» en un renglón de
+  stderr; con `--json` el resultado trae `device` y `device_message` en vez del renglón.
 
 ```
 $ omnicad plugin-task motor_nativo unir_mallas --doc pieza.omnicad --input a=c1 --input b=c2 --apply union

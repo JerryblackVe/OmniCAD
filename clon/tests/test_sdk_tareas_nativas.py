@@ -169,11 +169,21 @@ _DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
 @pytest.fixture
 def motor(monkeypatch, tmp_path, plugin):
     """El motor es un Python con `motor["codigo"]`, dentro de su objeto de trabajo de verdad."""
+    import hashlib
     import uuid
     estado = {"codigo": _COPIAR, "limites": {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50},
               "carpetas": [], "ejecuciones": 0}
-    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {"permissions": plugin["permisos"],
-                                                                              "tasks": _TAREAS}}})
+    paquete = tmp_path / "paquete"
+    paquete.mkdir()
+    ejecutable = paquete / "motor.bin"
+    ejecutable.write_bytes(b"motor")
+    info = ejecutable.stat()
+    manifiesto = {"format": 1, "permissions": plugin["permisos"], "tasks": _TAREAS,
+                  "engines": {"motor": "motor.bin"}, "files": {"motor.bin": hashlib.sha256(b"motor").hexdigest()}}
+    registro = {"sha256": "a" * 64, "manifest": manifiesto,
+                "files": {"motor.bin": [info.st_size, info.st_mtime_ns]}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": registro})
+    monkeypatch.setattr(gestor, "extraccion", lambda _: paquete)
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
 
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
@@ -408,7 +418,8 @@ def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch
     monkeypatch.setattr(gestor, "disponible", lambda: False)
     _, dlg, *_ = _tarjeta(None, "t")
     assert not dlg.boton_ok.isEnabled() and gestor.NO_DISPONIBLE in dlg.estado.text()
-    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 5 and not dlg.mas.isHidden()  # + caché
+    # Tarea+Cuerpos+3 | 2 argumentos + enlaces + caché
+    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 9 and dlg.rotulo_historial.isHidden() and not dlg.mas.isHidden()
     assert not dlg.usar_cache.isEnabled()  # una tarea sin salidas no puede reutilizar resultados
     assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
     assert isinstance(dlg.controles["modo"], QComboBox) and dlg.controles["modo"].currentText() == "b"
@@ -777,6 +788,70 @@ def test_p270_tarjeta_cache_no_pierde_opt_in(motor, monkeypatch):
         assert dlg.usar_cache is control and control.isChecked()
         dlg.tarea.setCurrentIndex(dlg.tarea.findData("dormir"))
         assert not dlg.usar_cache.isChecked() and not dlg.usar_cache.isEnabled()
+    finally:
+        dlg.reject()
+
+
+def test_p280_tarjeta_enlaza_salida_guardada(monkeypatch, plugin):
+    declaracion = {"title": "Analizar", "inputs": {
+        "tabla": {"format": "csv", "label": "Tabla", "source": "file"},
+        "caso": {"format": "json", "label": "Caso", "source": "parameters"}}, "outputs": {}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"analizar": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    monkeypatch.setattr(tareas, "salidas_enlazables", lambda lista: [
+        {"job": "abcdef012345", "output": "tabla", "format": "csv", "label": "Tabla", "title": "Medir", "plugin": "otro"},
+        {"job": "abcdef012346", "output": "pieza", "format": "step", "label": "Pieza", "title": "Crear", "plugin": "otro"}])
+    _, dlg, _, hasta, _ = _tarjeta(None, "analizar")
+    try:
+        hasta(lambda: dlg.enlaces["tabla"].count() == 2)
+        assert set(dlg.enlaces) == {"tabla"}
+        assert not dlg.boton_ok.isEnabled()
+        dlg.enlaces["tabla"].setCurrentIndex(1)
+        assert dlg.boton_ok.isEnabled() and not dlg.entradas["tabla"].isEnabled()
+        assert dlg._seleccion() == {"tabla": {"job": "abcdef012345", "output": "tabla"},
+                                    "caso": {"parameters": True}}
+        dlg.enlaces["tabla"].setCurrentIndex(0)
+        assert dlg.entradas["tabla"].isEnabled() and not dlg.boton_ok.isEnabled()
+    finally:
+        dlg.reject()
+
+
+def test_p280_refrescar_historial_no_cambia_entradas(monkeypatch, plugin):
+    declaracion = {"title": "Analizar", "inputs": {
+        "tabla": {"format": "csv", "label": "Tabla", "source": "file"}},
+        "args": {"factor": {"type": "int", "label": "Factor", "default": 1, "min": 1, "max": 20}},
+        "outputs": {}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"analizar": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    origen = {"job": "abcdef012345", "output": "tabla", "format": "csv",
+              "label": "Tabla", "title": "Medir", "plugin": "otro"}
+    monkeypatch.setattr(tareas, "salidas_enlazables", lambda lista: [origen])
+    _, dlg, _, hasta, _ = _tarjeta(None, "analizar")
+    try:
+        hasta(lambda: dlg.enlaces["tabla"].count() == 2)
+        control = dlg.entradas["tabla"]
+        control.ruta.setText("manual.csv")
+        dlg.controles["factor"].setValue(7)
+        combo = dlg.enlaces["tabla"]
+        combo.setCurrentIndex(1)
+        ref = {"job": origen["job"], "output": "tabla"}
+        fila = {"job": "abcdef012346", "title": "Analizar", "state": "listo", "can_retry": False}
+        dlg._historial_buzon = {"filas": [fila], "salidas": [origen]}
+        dlg._leer_historial()
+        assert dlg.entradas["tabla"] is control and dlg.enlaces["tabla"] is combo
+        assert control.ruta.text() == "manual.csv" and dlg.controles["factor"].value() == 7
+        assert dlg._seleccion() == {"tabla": ref} and not control.isEnabled()
+        dlg._historial_buzon = {"filas": [fila], "salidas": []}
+        dlg._leer_historial()
+        assert dlg._seleccion() == {"tabla": ref} and not dlg.boton_ok.isEnabled()
+        assert "ya no está disponible" in dlg.estado.text()
+        combo.setCurrentIndex(0)
+        assert control.isEnabled() and dlg._seleccion() == {"tabla": {"file": "manual.csv"}}
+        assert dlg.boton_ok.isEnabled()
     finally:
         dlg.reject()
 

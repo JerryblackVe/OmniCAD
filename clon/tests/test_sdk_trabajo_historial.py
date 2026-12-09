@@ -28,13 +28,24 @@ class Ejecucion:
 
 @pytest.fixture
 def entorno(tmp_path, monkeypatch):
-    registro = {"sha256": "a" * 64, "manifest": {"tasks": {"datos": TAREA}}}
+    import hashlib
+
+    paquete = tmp_path / "paquete"
+    paquete.mkdir()
+    ejecutable = paquete / "motor.bin"
+    ejecutable.write_bytes(b"motor")
+    info = ejecutable.stat()
+    manifiesto = {"format": 1, "tasks": {"datos": TAREA}, "engines": {"motor": "motor.bin"},
+                  "files": {"motor.bin": hashlib.sha256(b"motor").hexdigest()}}
+    registro = {"sha256": "a" * 64, "manifest": manifiesto,
+                "files": {"motor.bin": [info.st_size, info.st_mtime_ns]}}
     instalado = {"motor": registro}
     config = {"precision": 3}
     llamadas = []
     intentos = []
     base = tmp_path / "trabajos"
     monkeypatch.setattr(tareas.gestor, "instalados", lambda: instalado)
+    monkeypatch.setattr(tareas.gestor, "extraccion", lambda _: paquete)
     monkeypatch.setattr(tareas.gestor, "config", lambda _: config, raising=False)
     monkeypatch.setattr(tareas.gestor, "concedido", lambda _: True)
     monkeypatch.setattr(tareas.gestor, "disponible", lambda: True)

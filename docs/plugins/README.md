@@ -311,10 +311,10 @@ OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `
 
 | Clave del manifiesto | Qué lleva |
 |---|---|
-| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos), `4` (formatos científicos), `5` (autopruebas) o `6` (firma obligatoria), ID y `x.y.z` |
+| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos), `4` (formatos científicos), `5` (autopruebas), `6` (firma obligatoria) o `7` (GPU opcional, firmado), ID y `x.y.z` |
 | `platform` | `win-amd64` (EXE de Windows de 64 bits) o `linux-x64` (ELF x86-64). Un paquete de otra plataforma se rechaza con un aviso; en macOS no corre ninguno |
 | `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
-| `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
+| `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento), `datos`, `parametros` y desde formato 7 `gpu` (aceleración opcional) |
 | `files` | El SHA-256 de cada archivo del ZIP. Un archivo de más, de menos o cambiado: no se instala |
 | `engines` | `{"nombre": "engines/x.exe"}` en Windows, `{"nombre": "engines/x"}` en Linux (se revisa que sea un ELF x86-64; el bit de ejecución lo pone OmniCAD al instalar) |
 | `tasks` | Hasta 50: motor, título, plantilla `command`, `input`/`output` (1) o `inputs`/`outputs` (2), `args` tipados y `limits` |
@@ -429,6 +429,41 @@ normalizan al valor que recibe el motor. Por seguridad, los formatos posteriores
 al 6 no reutilizan hasta incorporar sus recursos al contrato de clave.
 La revisión de la clave (v2) no reutiliza registros con clave v1, pero conserva
 esos trabajos para consulta y repetición.
+
+### Encadenar salidas de tareas (P-280)
+
+En cualquier tarea, un puerto de entrada geométrico o de archivo de datos puede
+recibir un resultado listo de otro trabajo, aunque el plugin productor ya no
+esté instalado. No se necesita exportar a disco ni aplicar al documento. Por
+MCP, en `start_plugin_task`:
+
+```json
+{"plugin":"motor","task":"analizar","inputs":{"tabla":{"job":"abcdef012345","output":"informe"}}}
+```
+
+El formato de ambos puertos tiene que coincidir exactamente (p. ej. CSV → CSV,
+STEP → STEP). No hay conversión implícita ni enlace a `source: parameters`.
+Un puerto recibe un archivo guardado; en otros puertos se pueden elegir cuerpos,
+archivos o parámetros normales. Para tareas antiguas, los nombres son
+`entrada` y `salida`. Se puede usar la misma salida en varios puertos.
+
+```bash
+omnicad plugin-jobs --json
+omnicad plugin-task motor analizar --input tabla=@job:abcdef012345:informe
+```
+
+En «Correr tarea», abrí «Más opciones» y elegí una salida guardada del mismo
+formato para el puerto. Volvé a «Usar entrada normal» para quitar el enlace.
+`get_plugin_task_result` enumera los puertos de un trabajo listo. OmniCAD
+comprueba la integridad y el formato, copia los bytes al trabajo consumidor
+y no entrega al motor rutas del historial. Un trabajo que todavía corre,
+falló o tiene una salida ausente o alterada no puede ser origen.
+
+El consumidor debe estar autorizado igual que antes. Guarda sus propias
+entradas y, en el estado del trabajo, `links` muestra de dónde vinieron.
+Repetir conserva esas copias aunque el origen ya no esté disponible.
+La cadena se construye lanzando cada tarea explícitamente cuando la anterior
+está lista; no es todavía una cola ni un flujo de ejecución automática (P-281).
 
 ### Entradas y salidas (formato 2)
 
@@ -685,6 +720,32 @@ firmados antes de conceder y al obtener la extracción para una tarea; rechaza
 archivos extra y enlaces. El estado del publicador consultado describe la firma
 del manifiesto, no una nueva lectura de todos los archivos. No protege frente
 a una cuenta local ya comprometida ni revoca remotamente claves.
+
+### GPU opcional (formato 7)
+
+El paquete firmado conserva el contrato de firma del formato 6. Agrega el permiso
+`gpu` y, únicamente en las tareas que lo usan, `"gpu": "cuda"`. Por ejemplo, una tarea
+con dos rutas de cálculo en el mismo motor:
+
+```json
+{"engine":"motor","title":"Calcular","inputs":{},"outputs":{},
+ "gpu":"cuda","command":["calcular","--device","{device}"]}
+```
+
+El marcador completo `{device}` lo decide OmniCAD, no el usuario ni un argumento
+MCP. El motor debe implementar `--device cuda` y `--device cpu` con los mismos
+puertos y resultados equivalentes. Si no se detecta una GPU NVIDIA con modo de
+cálculo utilizable mediante `nvidia-smi`, se elige CPU y se informa
+«Sin GPU CUDA: usando CPU.» La detección no instala nada y no garantiza que el
+runtime CUDA incluido por el motor funcione. No se repite automáticamente un
+cálculo que ya arrancó y falló. No se soportan otros backends en esta etapa.
+
+Autorizar muestra el permiso. El estado y el resultado de `plugin-task`,
+`get_plugin_task` y el diagnóstico indican `device` y `device_message` cuando
+corresponde; las tareas antiguas no cambian. La CLI muestra el aviso en stderr
+salvo con `--json`, que devuelve los campos estructurados. La ventana reutiliza
+la línea de estado. La declaración no restringe por sí sola el acceso de un
+motor a la GPU; tampoco sustituye los controles de ejecución ni la firma.
 
 ```
 omnicad plugin-publisher motor_nativo --json
