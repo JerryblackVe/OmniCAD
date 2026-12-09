@@ -355,7 +355,7 @@ def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch
     _, dlg, *_ = _tarjeta(None, "t")
     assert not dlg.boton_ok.isEnabled() and gestor.NO_DISPONIBLE in dlg.estado.text()
     # Tarea+Cuerpos+3 | 2 argumentos + el selector «Enlazar» del puerto (P-280)
-    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 6 and not dlg.mas.isHidden()
+    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 8 and dlg.rotulo_historial.isHidden() and not dlg.mas.isHidden()
     assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
     assert isinstance(dlg.controles["modo"], QComboBox) and dlg.controles["modo"].currentText() == "b"
     # Novato P-268: «2,0000» → solo los decimales que hacen falta; los 4 siguen para escribir.

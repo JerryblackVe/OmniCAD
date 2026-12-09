@@ -115,5 +115,5 @@ def test_activo_cancelacion_y_cambio_durante_copia(tmp_path, monkeypatch):
         return original(origen, destino, cantidad, cancelacion)
 
     monkeypatch.setattr(historial, "_copiar", cambiar)
-    with pytest.raises(ValueError, match="No se pudo copiar"):
+    with pytest.raises(ValueError, match="modificada"):
         historial.copiar_salida(a.parent, ref, tmp_path / "cambio", "json")
