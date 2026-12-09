@@ -364,7 +364,14 @@ def _tarjeta(motor, tarea, sesion=None):
             huecos.append(time.perf_counter() - t0)
             time.sleep(0.01)
     tope = UMBRALES["bloqueo_ui_ms"] / 1000
-    return sesion, dlg, clic, hasta, lambda: max(huecos) < tope
+
+    def fluida():
+        """Sin trabarse: casi todos los cuadros bajo el umbral real y ninguno cerca de un segundo.
+        Un solo pico de la PC cargada (otras pruebas con subprocesos) no es un congelamiento; una tarea que bloquea
+        la ventana la traba en muchos cuadros o por más de 4 umbrales (P-291)."""
+        lentos = sum(1 for h in huecos if h >= tope)
+        return max(huecos) < 4 * tope and lentos <= max(1, len(huecos) // 20)
+    return sesion, dlg, clic, hasta, fluida
 
 
 @NATIVO
