@@ -159,7 +159,7 @@ class DialogoTareaNativa(QDialog):
         self._extras_tarea = []
         self.mas = Seccion("Más opciones")
         self.mas.resumen.setTextFormat(Qt.PlainText)
-        self.mas.plegada.connect(self._crecer)
+        self.mas.plegada.connect(lambda *_: QTimer.singleShot(0, self._crecer))
         self.rotulo_historial = QLabel("Trabajos guardados")
         self.panel_historial = QWidget()
         fila_historial = QHBoxLayout(self.panel_historial)
