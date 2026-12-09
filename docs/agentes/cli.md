@@ -449,6 +449,8 @@ $ omnicad plugin-task <plugin> <tarea> espesor=2 --doc pieza.omnicad --bodies c1
   y los datos en su formato. Con varias salidas, `puerto=` o `--export-port` dice cuál.
 - `--read puerto` muestra el JSON entero (hasta 1 MiB) o una página de CSV, G-code, VTK o VTU: `--offset` empieza
   en 0 y `--limit` acepta de 1 a 1000 (100 por defecto). En VTK/VTU muestra los puntos; `--field nombre` lee un campo.
+- Si la tarea declara GPU y no hay una CUDA utilizable, elige CPU y avisa «Sin GPU CUDA: usando CPU.» en un renglón de
+  stderr; con `--json` el resultado trae `device` y `device_message` en vez del renglón.
 
 ```
 $ omnicad plugin-task motor_nativo unir_mallas --doc pieza.omnicad --input a=c1 --input b=c2 --apply union

@@ -10,6 +10,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Plugins nativos:** encadenar una salida guardada con la entrada de otra tarea, sin exportar ni volver a importar el archivo.
+- **Plugins nativos:** las tareas pueden usar GPU CUDA opcional; sin GPU detectable, usan CPU y lo avisan.
 - **Plugins nativos:** mapas de color de campos escalares VTK/VTU y gráficos de dispersión CSV, con vista y exportación SVG sin modificar el diseño.
 - **Plugins nativos:** aviso de firma del publicador y huella de clave, con rechazo de firmas inválidas y de cambios de clave al actualizar.
 - **Plugins nativos:** trabajos guardados al cerrar OmniCAD, con recuperación de resultados y repetición de las entradas originales cuando es posible.

@@ -33,6 +33,7 @@ from . import carpeta_datos
 from . import sdk_almacen_nativo as almacen
 from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
+from . import sdk_gpu_nativa as gpu
 from . import sdk_historial_nativo as historial
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import preparar_archivos, puertos
@@ -477,9 +478,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     if registro is None:
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
     if not gestor.concedido(nombre):
-        # Un registro firmado (formato 6) con firma inválida o no verificable no puede correr: mensaje de firma.
-        # Los formatos 1–5 son sin firma por diseño y solo necesitan la concesión local.
-        if registro["manifest"].get("format") == 6:
+        # Los formatos firmados con firma inválida no pueden correr.
+        if registro["manifest"].get("format") in (6, 7):
             firmas.exigir_firma(registro["manifest"])
         raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
     if sha_esperado is not None and registro["sha256"] != sha_esperado:
@@ -503,6 +503,16 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         if entrada is not None and len(puertos_entrada) != 1:
             raise ValueError("La tarea no tiene una única entrada")
         entradas = {next(iter(puertos_entrada)): entrada} if entrada is not None else {}
+    if "gpu" in tarea:
+        # La elección puede tardar: conservar la identidad y volver a comprobarla antes del lanzamiento.
+        sha_esperado = registro["sha256"]
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
+    dispositivo, aviso_dispositivo = gpu.elegir_dispositivo(tarea)
+    if dispositivo is not None:
+        textos[gpu.MARCADOR] = dispositivo
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
     paquete = Path(_corta(gestor.extraccion(nombre)))       # comprueba que sus archivos no cambiaron
     motor = paquete.joinpath(*manifiesto["engines"][tarea["engine"]].split("/"))
     limites = paquetes.limites_efectivos(tarea)
@@ -539,6 +549,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                 if cancelacion is not None and cancelacion.is_set():
                     raise InterruptedError("Tarea cancelada")
             ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+        ejecucion.dispositivo, ejecucion.aviso_dispositivo = dispositivo, aviso_dispositivo
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
         return ejecucion

@@ -141,14 +141,21 @@ class Trabajo:
         self._hilo.join(timeout)
         return self.estado
 
+    @property
+    def aviso_dispositivo(self):
+        return getattr(self.ejecucion, "aviso_dispositivo", "")
+
     def datos(self):
+        from .sdk_gpu_nativa import datos_dispositivo
+
         return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
                 "has_result": self.estado == "listo" and bool(self.resultados), "engine_output": self.ejecucion.salida_motor[-2000:],
                 "recovered": False, "can_retry": self.estado not in ACTIVOS and self.archivo is not None
                 and _puede_repetir(self.archivo.registro),
                 **({"links": self.archivo.registro["links"]}
-                   if self.archivo is not None and "links" in self.archivo.registro else {})}
+                   if self.archivo is not None and "links" in self.archivo.registro else {}),
+                **datos_dispositivo(self.ejecucion)}
 
     def cancelar(self):
         with self._publicacion:

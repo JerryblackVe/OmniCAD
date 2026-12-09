@@ -54,7 +54,7 @@ Las filas viven en [docs/seguimiento/mejoras.md](../seguimiento/mejoras.md) (P-2
 | 13 | P-282 | Optimización paramétrica sobre los argumentos de una tarea | P-281, P-270 |
 | 14 | P-283 | Visualización científica (campos escalares de VTK/VTU con mapa de color; tablas CSV en gráfico) | P-275 |
 | 15 | P-284 | Aceleración GPU opcional (recurso declarado, detección y vuelta a CPU) | P-276 |
-| 16 | P-285 | Cierre del SDK 2.1: plugin de ejemplo de punta a punta, guía para agentes y auditoría de MCP/CLI | todos |
+| 16 | P-285 | Cierre del SDK 2.1: plugin de ejemplo de punta a punta, guía para agentes y auditoría de MCP/CLI; skill aparte `omnicad-plugins` (cómo hacer un plugin), instalada por `omnicad setup` junto a `omnicad`, con su test (Gerardo, 8/12) | todos |
 
 ## 3. Asignación formal
 
@@ -964,3 +964,31 @@ terminado; no hay grafo de tareas pendiente ni reanudación automática.
 **Seguridad:** los IDs no son rutas; no usar shell, no pasar archivos históricos vivos
 a motores ni permisos del productor al consumidor. Reusar los controles existentes,
 validar el archivo copiado antes de ejecutar y conservar los topes y concesiones.
+## 13. Encargo completo · P-284
+
+**Rama:** `trabajo/chatgpt-P-284` desde `6c2a38131b1bd0ec8bc334f68788a9a8cfc79e4a`.
+Solo P-284; depende de P-276. No integrar ni tocar los otros ítems.
+
+**Objetivo.** Permitir que un motor declare aceleración GPU opcional y conserve una vía CPU. OmniCAD elige el dispositivo antes de lanzar, informa la elección y nunca exige GPU para instalar ni ejecutar una tarea.
+
+**Base que ya existe, no se duplica:** el manifiesto estricto, permisos y concesión por identidad; la firma P-269, los puertos y marcadores de P-273, el ejecutor con límites y la autoprueba P-276. Sin Qt en el SDK ni paquetes nuevos.
+
+**Contrato:**
+- Manifiesto `format: 7`, firmado con el mismo contrato de 6. Formatos 1–6 intactos; rechazan el permiso y la clave nuevos. La firma cubre ambos. `gpu` es un permiso explícito, mostrado antes de autorizar.
+- Una tarea opcionalmente declara `"gpu": "cuda"` y usa el token completo `"{device}"` en su comando. Es reservado solo en tareas GPU, no puede coincidir con un argumento ni un puerto, y no lo elige el llamador. Sin declaración, comando anterior intacto. El motor debe implementar ambas vías (`cuda` y `cpu`) y mantener iguales puertos y significado de resultados. No se introducen dependencias en OmniCAD.
+- Primera vía de detección: NVIDIA CUDA, mediante la herramienta del controlador `nvidia-smi` en rutas conocidas del sistema, sin shell ni búsqueda en el paquete/PATH; consulta acotada a 2 s. Solo una GPU con modo de cálculo utilizable cuenta como candidata. No certifica disponibilidad del runtime particular del motor. Sin herramienta, sin GPU, modo prohibido o error de detección: `cpu`, aviso exacto «Sin GPU CUDA: usando CPU.» No reintentar una tarea que ya arrancó, ni ocultar errores de cálculo. Otros backends quedan fuera de P-284.
+- La elección se hace solo al iniciar una tarea autorizada y vinculada a su identidad, antes de preparar los archivos; se reutiliza el ejecutor de siempre, sin ampliar permisos o límites. No ejecutar nada al inspeccionar/instalar. Autoprueba declarada puede usar el mismo marcador, sin un ejecutor nuevo.
+- `list_plugin_tasks` y `list_plugins` muestran `gpu` en tareas que lo declaran; `start_plugin_task`, `get_plugin_task`, `get_plugin_task_result` y `diagnose_native_plugin` informan `device` y `device_message` cuando corresponde. CLI `plugin-task` muestra el aviso en un renglón en stderr y mantiene JSON estructurado. La UI reutiliza la línea de estado, no abre otra tarjeta; Autorizar explica el permiso GPU. No se añade un parámetro para forzar GPU ni se inicia una prueba extra.
+
+**Archivos:** `sdk_gpu_nativa.py` (detección y elección), `sdk_paquetes_nativos.py`, `sdk_firmas_nativas.py`, `sdk_ejecutor_nativo.py`, `sdk_tareas_nativas.py`, `sdk_gestor_nativo.py`, `sdk_diagnostico_nativo.py`, `api/herramientas_plugins.py`, `cli/cmd_plugin.py`, `ui/dialogo_plugins.py`, `ui/dialogo_tarea_nativa.py`, tests SDK y documentación. Guía de plugins, CHANGELOG y catálogos regenerados; Registro de avance en PROJECT_LOG, sin cerrar el ítem hasta la verificación.
+
+**Criterios de aceptación (medibles):**
+1. Formatos anteriores siguen funcionando sin detectar GPU; formato 7 válido firmado acepta la declaración; GPU en formato antiguo, permiso ausente, backend desconocido, marcador ausente o colisión se rechazan.
+2. Con detección positiva se sustituye el marcador por `cuda`; con detección negativa, por `cpu`, una sola vez, sin cambiar los demás argumentos. Ausencia, modo prohibido, fallo y timeout vuelven a CPU con el aviso exacto de un renglón.
+3. No se detecta ni lanza sin concesión; cancelación/cambio de identidad durante detección no lanza el motor. Los controles del ejecutor y los límites siguen vigentes; no se relanza un cálculo fallido.
+4. MCP, CLI, diagnóstico y ventana informan el dispositivo elegido y el aviso, sin afirmar que se midió aceleración. La tarjeta Autorizar muestra el permiso. Los tests simulan detección positiva y negativa; una prueba real en Windows/Linux con GPU y motor CUDA verifica ambas vías y equivalencia de resultados.
+5. Ruff, tests afectados, catálogos y lista UX según sección 4; declarar expresamente lo que no se pudo verificar.
+
+**Casos límite:** sin herramienta, salida vacía o inválida, GPU prohibida, múltiples GPU, timeout, manifiesto firmado alterado, argumento o puerto `device`, tarea sin GPU, cancelación durante detección, error del motor GPU después de arrancar.
+
+**Seguridad:** no ejecutar binarios del paquete para detectar GPU, no tomar comandos ni rutas del manifiesto para la detección, no alterar autorización ni saltar aislamiento. El permiso declara el recurso, no es aislamiento de acceso a GPU. El motor debe gestionar su runtime CUDA; no se promete soporte para AMD/Intel ni aceleración real sin medirla.

@@ -70,8 +70,9 @@ def _contrato(registro):
             or not isinstance(registro["args"], dict) or not isinstance(registro["config"], dict)
             or not isinstance(registro["message"], str) or not isinstance(registro["engine_output"], str)):
         raise ValueError(NO_RECUPERABLE)
-    paquetes._tarea(registro["task"], tarea, {tarea["engine"]: ""}, paquetes._PERMISOS, nombre,
-                    5 if "inputs" in tarea else 1)
+    formato = 7 if "gpu" in tarea else (5 if "inputs" in tarea else 1)
+    permisos = paquetes._PERMISOS | ({"gpu"} if formato >= 7 else set())
+    paquetes._tarea(registro["task"], tarea, {tarea["engine"]: ""}, permisos, nombre, formato)
     for clave, declarados in zip(("inputs", "outputs"), puertos.puertos(tarea), strict=True):
         inventario = registro[clave]
         if not isinstance(inventario, dict) or not inventario.keys() <= declarados.keys():
