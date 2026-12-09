@@ -10,6 +10,8 @@ import math
 import threading
 from pathlib import Path
 
+import numpy as np
+
 from . import sdk_cache_nativa as cache
 from . import sdk_datos_nativos as datos
 from . import sdk_ejecutor_nativo as ejecutor
@@ -508,6 +510,20 @@ def resultado_listo(t, puerto=None):
     return resultados[puerto]["resultado"]
 
 
+def _partes_por_grupo(malla):
+    """Una malla por grupo, en el orden de primera aparición (el escritor 3MF recibe un objeto por malla).
+    P-287: una sola pasada ordenada; antes cada grupo recorría todas las caras (O(grupos × caras))."""
+    if not len(malla.caras):
+        return []
+    ids, primera, inverso = np.unique(malla.grupos, return_index=True, return_inverse=True)
+    rango = np.empty(len(ids), np.int64)
+    rango[np.argsort(primera)] = np.arange(len(ids))
+    rangos = rango[inverso]
+    orden = np.argsort(rangos, kind="stable")
+    cortes = np.flatnonzero(np.diff(rangos[orden])) + 1
+    return [ml.Malla.desde_triangulos(t) for t in np.split(malla.vertices[malla.caras[orden]], cortes)]
+
+
 def exportar_resultado(job, ruta, puerto=None):
     """Escribe un resultado revisado, geométrico o de datos."""
     resultado, ruta = resultado_listo(trabajo(job), puerto), Path(ruta)
@@ -516,10 +532,7 @@ def exportar_resultado(job, ruta, puerto=None):
     sufijo = ruta.suffix.lower()
     if isinstance(resultado, ml.Malla):
         if sufijo == ".3mf":
-            # El escritor recibe un objeto por malla; conservar los grupos de la salida.
-            partes = [ml.Malla.desde_triangulos(resultado.vertices[resultado.caras[resultado.grupos == g]])
-                      for g in dict.fromkeys(resultado.grupos)]
-            ml.escribir_3mf(partes, ruta)
+            ml.escribir_3mf(_partes_por_grupo(resultado), ruta)
         elif sufijo == ".stl":
             ml.escribir_stl(resultado, ruta)
         else:
