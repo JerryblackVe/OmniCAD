@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 
 from . import sdk_almacen_nativo as almacen
@@ -47,7 +48,15 @@ def _guardar(carpeta, registro):
             f.write(contenido)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(temporal, carpeta / "registro.json")
+        for intento in range(100):
+            try:
+                os.replace(temporal, carpeta / "registro.json")
+                break
+            except PermissionError:
+                # Windows niega el reemplazo mientras otro hilo lee el archivo; el lector suelta en milisegundos.
+                if os.name != "nt" or intento == 99:
+                    raise
+                time.sleep(0.01)
         _sincronizar(carpeta)
     finally:
         if temporal is not None:

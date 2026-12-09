@@ -185,7 +185,60 @@ def repetir_trabajo(ns):
     return 0 if r["ok"] and r["result"]["state"] == "listo" else 1
 
 
+def optimizar(ns):
+    try:
+        grilla = json.loads(ns.grid)
+    except ValueError as exc:
+        raise util.UsoError("La grilla debe ser un objeto JSON") from exc
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    if falla is not None:
+        util.mostrar("start_plugin_optimization", falla, ns.json, previos)
+        return 1
+    llamar = util.api().llamar
+    r = llamar(sesion, "start_plugin_optimization", {
+        "job": ns.job, "grid": grilla, "output": ns.output, "metric": ns.metric,
+        "direction": ns.direction, "max_runs": ns.max_runs, "max_seconds": ns.max_seconds,
+        "use_cache": ns.use_cache})
+    if not r["ok"]:
+        util.mostrar("start_plugin_optimization", r, ns.json, previos)
+        return 1
+    args = {"optimization": r["result"]["optimization"]}
+    cortado = False
+    try:
+        while r["ok"] and r["result"]["state"] == "corriendo":
+            time.sleep(PAUSA)
+            r = llamar(sesion, "get_plugin_optimization", args)
+    except KeyboardInterrupt:
+        cortado = True
+        r = llamar(sesion, "cancel_plugin_optimization", args)
+        while r["ok"] and r["result"]["state"] == "corriendo":
+            time.sleep(PAUSA)
+            r = llamar(sesion, "get_plugin_optimization", args)
+    util.mostrar("get_plugin_optimization", r, ns.json, previos)
+    return 130 if cortado else (0 if r["ok"] and r["result"]["state"] == "listo" else 1)
+
+
+def informe_optimizacion(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_plugin_optimization", {"optimization": ns.optimization})
+    util.mostrar("get_plugin_optimization", r, ns.json, previos)
+    return util.codigo(r)
+
+
 def registrar(sub, comun):
+    opt = sub.add_parser("plugin-optimize", parents=[comun], help="optimiza argumentos de un trabajo base")
+    opt.add_argument("job", help="ID del trabajo base")
+    opt.add_argument("--grid", required=True, help="objeto JSON argumento a lista de valores")
+    opt.add_argument("--output", required=True, help="puerto JSON de objetivo")
+    opt.add_argument("--metric", required=True, help="clave numérica de objetivo")
+    opt.add_argument("--direction", choices=("min", "max"), default="min")
+    opt.add_argument("--max-runs", type=int, default=20)
+    opt.add_argument("--max-seconds", type=int, default=300)
+    opt.add_argument("--use-cache", action="store_true", help="reusar resultados deterministas sin efectos externos")
+    opt.set_defaults(func=optimizar)
+    informe = sub.add_parser("plugin-optimization", parents=[comun], help="consulta optimizaciones guardadas")
+    informe.add_argument("optimization", nargs="?", help="ID; vacío lista informes")
+    informe.set_defaults(func=informe_optimizacion)
     revision = sub.add_parser("plugin-isolation", parents=[comun], help="comprueba el aislamiento de motores nativos")
     revision.set_defaults(func=aislamiento)
     g = sub.add_parser("plugin-plot", parents=[comun], help="grafica datos CSV, VTK o VTU exportados")

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-08 · P-282 (Parcial).** Grilla acotada, informes persistentes, cola P-281 y caché P-270 sin duplicar; MCP/CLI/UI. 48 tests aislados OK (27 nuevos, 15 caché y 6 cola). Integración, Ruff, catálogos y UX pendientes.
 - **2026-12-09 · P-281 (corrección de caída activa, parcial).** Custodio independiente, confirmación de fin del Job/cgroup antes de retirar ticket y cierre seguro ante duda. 13 tests OK, 1 omitido (backend real); queda validar Windows/WSL, instalador y suite afectada. DEVOLVER.
 - **2026-12-09 · SDK 2.1: P-271 y P-270 integrados.** P-271 (aislamiento, Windows con Job Object y aviso hasta P-290) y P-270 (caché de resultados) en main; la tarjeta crece al abrir «Más opciones» una vez asentado el diseño (la casilla de caché la dejaba 14 px corta). Pruebas del SDK 922 OK, ruff limpio; el motor Rust de ejemplo se recompila tras mezclar.
 - **2026-12-09 · P-271 integración.** Mezcla con P-269/P-279/P-283/P-284/P-280; las pruebas SDK separan paquete y trabajo y conservan el inventario en formato 6. Ruff limpio; SDK 835 OK, 15 omitidos; docs de agentes 38 OK.

@@ -14,6 +14,7 @@ from ..sdk_ejecutor_nativo import ControlesNoDisponibles
 from .. import sdk_firmas_nativas as firmas
 from .. import sdk_enlaces_nativos as enlaces
 from .. import sdk_gpu_nativa as gpu
+from .. import sdk_optimizacion_nativa as optimizacion
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from .errores import error
@@ -455,3 +456,37 @@ def get_native_publisher_status(sesion, plugin: str):
     if plugin not in sdk_gestor_nativo.instalados():
         raise error("NOT_FOUND", "Plugin nativo no instalado")
     return _nativo(sdk_gestor_nativo.estado_publicador, plugin)
+
+
+
+@herramienta("start_plugin_optimization", "avanzado",
+             "Optimiza argumentos de una tarea nativa usando las entradas de un trabajo guardado. "
+             "Devuelve un ID; las corridas conservan sus resultados sin modificar el documento.")
+def start_plugin_optimization(sesion, job: str, grid: dict, output: str, metric: str,
+                              direction: str = "min", max_runs: int = 20, max_seconds: int = 300,
+                              use_cache: bool = False):
+    """job: ID de un trabajo base repetible.
+    grid: mapa argumento a lista de valores; producto cartesiano acotado.
+    output: puerto de salida JSON.
+    metric: clave numérica de primer nivel del JSON.
+    direction: min o max.
+    max_runs: máximo de corridas, de 1 a 50.
+    max_seconds: tiempo total, de 1 a 3600 segundos, incluida la cola.
+    use_cache: reusar resultados solo si determinista y sin efectos externos."""
+    return _tarea(optimizacion.iniciar, job, grid, output, metric, direction, max_runs, max_seconds, use_cache)
+
+
+@herramienta("get_plugin_optimization", "avanzado",
+             "Consulta el informe de optimización, filas parciales y mejor candidato. Vacío lista los informes.")
+def get_plugin_optimization(sesion, optimization: str | None = None):
+    """optimization: ID de optimización; vacío, todos los informes guardados."""
+    if optimization is None:
+        return {"optimizations": _tarea(optimizacion.listar)}
+    return _tarea(optimizacion.consultar, optimization)
+
+
+@herramienta("cancel_plugin_optimization", "avanzado",
+             "Solicita cancelar una optimización de esta sesión; conserva corridas y resultados anteriores.")
+def cancel_plugin_optimization(sesion, optimization: str):
+    """optimization: ID de optimización."""
+    return _tarea(optimizacion.cancelar, optimization)

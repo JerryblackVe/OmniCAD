@@ -70,6 +70,8 @@ Los dos dicts posibles con `--json`:
 | [`plugin-diagnose`](#plugin-diagnose) | comprobar archivos y ejecutar autopruebas de un plugin nativo autorizado |
 | [`plugin-isolation`](#plugin-isolation) | comprobar si se pueden ejecutar motores nativos aislados |
 | [`plugin-task`](#plugin-task) | correr una tarea de un plugin nativo y esperar el resultado |
+| [`plugin-optimize`](#plugin-optimize) | probar una grilla de argumentos sobre un trabajo base y quedarse con el mejor |
+| [`plugin-optimization`](#plugin-optimization) | consultar optimizaciones guardadas |
 
 ### tools
 
@@ -471,6 +473,32 @@ $ omnicad plugin-task motor_nativo campo_altura --doc pieza.omnicad --input piez
 - Ctrl+C cancela: corta el motor y sus hijos y borra la carpeta del trabajo.
 - Salida: 0 ok, 1 la tarea falló o pasó un tope, 2 error de uso, 130 cancelada.
 - `start_plugin_task` no anda en `call` ni en `batch` (el trabajo vive en el proceso): para eso está este subcomando.
+
+### plugin-optimize
+
+Repite un trabajo base probando todas las combinaciones de una grilla de argumentos y se queda con la mejor según una
+métrica numérica de una salida JSON. Cada prueba corre sobre copias exactas y respeta los cupos y la cola de motores.
+
+```
+$ omnicad plugin-optimize <job> --grid '{"espesor":[1,2,3]}' --output informe --metric masa --direction min
+```
+
+- `job`: ID del trabajo base (`omnicad plugin-jobs`).
+- `--grid`: objeto JSON, argumento a lista de valores (tope de corridas en `--max-runs`).
+- `--output` y `--metric`: el puerto JSON y la clave numérica que se mide; `--direction min|max` elige el mejor.
+- `--max-runs` (20 por defecto) y `--max-seconds` (300): topes de corridas y de tiempo.
+- `--use-cache`: reutiliza resultados idénticos solo si la tarea es determinista y no tiene efectos externos.
+- Ctrl+C cancela: conserva el mejor resultado hallado hasta ese momento y no lanza más corridas.
+- Salida: 0 ok, 1 falló o pasó un tope, 2 error de uso, 130 cancelada.
+
+### plugin-optimization
+
+Lista las optimizaciones guardadas o muestra una con todas sus corridas y la mejor.
+
+```
+$ omnicad plugin-optimization
+$ omnicad plugin-optimization <optimization> --json
+```
 
 ### plugin-jobs
 

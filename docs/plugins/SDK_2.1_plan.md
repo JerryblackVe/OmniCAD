@@ -1187,3 +1187,108 @@ Solo P-284; depende de P-276. No integrar ni tocar los otros ítems.
 **Casos límite:** sin herramienta, salida vacía o inválida, GPU prohibida, múltiples GPU, timeout, manifiesto firmado alterado, argumento o puerto `device`, tarea sin GPU, cancelación durante detección, error del motor GPU después de arrancar.
 
 **Seguridad:** no ejecutar binarios del paquete para detectar GPU, no tomar comandos ni rutas del manifiesto para la detección, no alterar autorización ni saltar aislamiento. El permiso declara el recurso, no es aislamiento de acceso a GPU. El motor debe gestionar su runtime CUDA; no se promete soporte para AMD/Intel ni aceleración real sin medirla.
+
+## 17. Encargo completo · P-282 · Optimización paramétrica sobre argumentos de una tarea
+
+**Rama:** `trabajo/chatgpt-P-282` desde `82b978b88b60b90c5f4b9875b847ae059af1b1c2` (P-281).
+Depende de P-281 y P-270 (incorporar su caché desde 76988961, sin otra clave ni almacén).
+Solo P-282; no P-285.
+
+**Objetivo.** Encontrar el mejor conjunto de argumentos de una tarea de motor según una
+medida numérica de salida, conservando todas las corridas hechas. Primera versión:
+búsqueda exhaustiva en una grilla finita, no optimización continua ni heurísticas.
+
+**Archivos:** sdk_optimizacion_nativa, sdk_barrido_nativo (núcleo sin Qt), integración
+de sdk_cache_nativa de P-270 en historial/tareas/ejecutor, API, CLI, tarjeta de tarea,
+diálogo de optimización, tests, guía, CHANGELOG, Registro. Sin dependencias nuevas.
+
+**Reutilizar:** P-279 como fuente de entradas capturadas y trabajos recuperables,
+P-280 para procedencia, P-281 para turno y cancelación, P-270 para reuso opt-in.
+No usar el barrido del documento para cambiar sus parámetros ni copiar el ejecutor.
+
+**Contrato:**
+- Elegir un trabajo base guardado con entradas completas, paquete, tarea, argumentos
+  efectivos y configuración vigentes y autorizados. Puede haber fallado si sus
+  entradas están completas. Así se barre exactamente la misma geometría/datos,
+  sin leer el documento vivo ni volver a abrir archivos originales.
+- Grilla `grid: {argumento: [valores]}` (1 a 8 argumentos, listas no vacías);
+  producto cartesiano en orden de claves y de valores de cada lista. Validación
+  tipada de cada valor y argumento con el ejecutor, sin duplicados efectivos.
+  Los argumentos no barridos conservan los valores efectivos del trabajo base.
+  Máximo 50 corridas (por defecto 20; el producto que excede el tope se rechaza,
+  no se trunca). Tiempo total 1–3600 s (por defecto 300), medido con reloj
+  monotónico, incluida espera de cola, copias, caché y revisión. Al agotarse
+  cancelar el trabajo actual y no iniciar otro; las operaciones de E/S y
+  validación en curso pueden demorar la confirmación del corte.
+- Objetivo: puerto JSON declarado y clave de primer nivel, numérica finita
+  (no bool), dirección min o max. Una fila por intento con args, job, estado,
+  valor o mensaje de error. Una corrida fallida o métrica inválida no aporta
+  candidato; continúa mientras haya presupuesto y autorización. Empate:
+  primera fila válida. Sin candidato: mejor nulo. Sin promesa de óptimo fuera
+  de la grilla. Se conserva cada salida y se puede consultar/exportar/aplicar
+  por el ID de trabajo normal; nunca aplicar automáticamente.
+- Cada optimización tiene ID y registro privado separado del historial de
+  motores, escritura atómica antes de lanzar y después de cada cambio de fila;
+  estado corriendo/listo/cancelado/tiempo/fallido/interrumpido. Un cerrojo de
+  dueño por registro; después de una caída no reanudar automáticamente y
+  preservar las filas hechas. Un trabajo en vuelo puede consultarse por su ID.
+  Solo cancelar en esta sesión. No purgar ni crear un almacén de salidas nuevo.
+- Una corrida a la vez por optimización; otras optimizaciones/tareas comparten
+  los dos cupos de P-281. Validar SHA/config/permiso en cada corrida. Copiar
+  entradas del trabajo base por bloques verificando tamaños y hashes.
+  `use_cache: false` por defecto; true solo si determinista sin efectos externos.
+  Reusar la clave y copia de P-270; la búsqueda de caché ocurre tras la
+  revalidación del turno, no se cambia el contrato del callback preparado de P-281.
+- Cancelación cooperativa desde la preparación y mientras espera/corre el
+  motor: señalar al ejecutor, esperar corte sin borrar resultados anteriores.
+  No reusar trabajos fallidos, ni deducir valores de texto o salidas parciales.
+
+**API (en inglés):**
+- `start_plugin_optimization(job, grid, output, metric, direction="min",
+  max_runs=20, max_seconds=300, use_cache=false)` devuelve ID y estado;
+  `get_plugin_optimization(optimization=None)` consulta/lista;
+  `cancel_plugin_optimization(optimization)` solicita corte.
+- Campos `optimization, base_job, state, rows, best, total, message`;
+  filas `args, job, state, value, message`; `best` es fila válida o null.
+  Los resultados se leen con las herramientas de trabajos existentes.
+
+**CLI:** `omnicad plugin-optimize JOB --grid '{"pasos":[1,2,3]}' --output informe
+--metric error --direction min --max-runs 20 --max-seconds 300 [--use-cache]`
+espera y muestra el informe, Ctrl+C solicita corte; `omnicad plugin-optimization [ID]`
+consulta resultados guardados, también después de reiniciar.
+
+**UI:** en Más opciones › Trabajos guardados, «Optimizar…» sobre un trabajo
+con entradas repetibles. Diálogo con grilla de valores JSON, objetivo, dirección
+y topes; hasta cinco campos visibles, demás opciones plegadas. Mostrar avance
+por corridas terminadas, tabla de valores/IDs y mejor candidato, cancelación
+sin destruir informe. Sin editar documento ni bloquear hilo Qt. Ver/reutilizar
+cada resultado por ID en historial; informes guardados consultables por ID
+desde CLI/MCP.
+
+**Ejemplo:** un motor que devuelve `{"error": (pasos-3)**2}`: trabajo base
+autorizado, grilla pasos=[1,2,3,4,5], min error. Mejor pasos=3, valor=0;
+cinco IDs y resultados recuperables. Repetir con caché opt-in y los mismos bytes
+y configuración debe reutilizar las corridas compatibles.
+
+**Tests:** núcleo de grilla/objetivo/topes/empate, cancelación/tiempo y fallos
+con motor simulado; integración de historial real, cola y caché, API/CLI/UI.
+
+**Criterios de aceptación (7):**
+1. Cinco corridas del ejemplo, mejor pasos=3, error=0, documento sin cambios;
+   maximizar y empate producen resultados comprobables.
+2. Dos argumentos generan producto exacto; inválidos, duplicados, bool fuera de
+   tipo, objetivo no JSON, tope de corridas y tiempo fuera de rango se rechazan.
+3. Las entradas de todas las corridas son copias exactas de la base, aun si cambia
+   archivo original; cambio de paquete/config/permiso impide lanzar más.
+4. Caché P-270 opt-in reutiliza solo coincidencias válidas; desactivada corre
+   motor; ningún caso evade cola P-281 o validación de salidas.
+5. Cancelar en espera, durante motor o por tiempo deja filas terminadas,
+   ningún motor nuevo y todos los trabajos anteriores disponibles.
+6. Fallo de métrica/ejecución no falsea el óptimo; reiniciar preserva filas
+   y marca interrumpido sin volver a lanzar; MCP/CLI/UI muestran mismos datos.
+7. Tests afectados, Ruff, catálogos, Windows/WSL, ejemplo y lista UX a 150 %;
+   informar salidas reales y pendientes. Sin dependencias nuevas.
+
+**Casos límite:** grilla de una corrida, JSON sin clave, NaN, bool, empate,
+cola llena, base dañada, cierre antes de guardar fila, disco lleno, caché corrupta.
+No estimar convergencia ni mezclar resultados de distintas versiones.
