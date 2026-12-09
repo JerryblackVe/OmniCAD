@@ -2,36 +2,13 @@
 import hashlib
 import os
 import shutil
-from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from . import sdk_firmas_nativas as firmas
+from .sdk_cerrojos_nativos import _exclusion as _exclusion
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_zip_nativo as zip_nativo
-
-
-@contextmanager
-def _exclusion(carpeta):
-    """Exclusión entre procesos; el SO libera el cerrojo si uno cae."""
-    with (carpeta / ".cerrojo").open("a+b") as archivo:
-        if os.name == "nt":
-            import msvcrt
-
-            archivo.seek(0)
-            msvcrt.locking(archivo.fileno(), msvcrt.LK_NBLCK, 1)
-            try:
-                yield
-            finally:
-                archivo.seek(0)
-                msvcrt.locking(archivo.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(archivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            try:
-                yield
-            finally:
-                fcntl.flock(archivo, fcntl.LOCK_UN)
 
 
 def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=None, **limites):
@@ -71,6 +48,7 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
                 destino.flush()
                 os.fsync(destino.fileno())
             datos = paquetes.inspeccionar(temporal, id_valido, **limites)
+            publicador = firmas.exigir_firma(datos)
             nombre = datos["id"]
             final = carpeta / f"{nombre}.omplugin"
             if nombre in ocupados():
@@ -88,7 +66,8 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
                     raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar") from None
             else:
                 os.replace(temporal, final)
-            resultado = {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"]}
+            resultado = {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"],
+                         "publisher": publicador}
             if "self_tests" in datos:
                 pruebas = datos["self_tests"]
                 resultado.update(self_tests=pruebas,

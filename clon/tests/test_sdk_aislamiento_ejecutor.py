@@ -20,7 +20,9 @@ def instalado(tmp_path, monkeypatch):
     m = {"engines": {"motor": "engines/motor"}, "tasks": {"prueba": tarea},
          "files": {"engines/motor": hashlib.sha256(b"motor").hexdigest()}}
     monkeypatch.setattr(gestor, "disponible", lambda: True)
-    monkeypatch.setattr(gestor, "instalados", lambda: {"p": {"manifest": m}})
+    registro = {"manifest": m, "sha256": "a" * 64}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"p": registro})
+    monkeypatch.setattr(gestor, "carpeta", lambda: tmp_path)
     monkeypatch.setattr(gestor, "concedido", lambda _: True)
     monkeypatch.setattr(gestor, "extraccion", lambda _: version)
     monkeypatch.setattr(gestor, "config", lambda _: {})
@@ -28,17 +30,19 @@ def instalado(tmp_path, monkeypatch):
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: trabajos)
     # Estas pruebas son el camino Linux: en Windows el motor corre con el Job Object (P-290).
     monkeypatch.setattr(aislamiento, "usa_job_object", lambda: False)
+    # Prueban despacho Linux con un lanzador sustituido, no certifican el kernel.
     return version, trabajos
 
 
 def test_falta_control_no_inicia_y_limpia(instalado, monkeypatch):
     _, trabajos = instalado
 
-    def falla(*args):
+    def falla(*args, **kwargs):
         raise OSError("namespace denegado")
 
     monkeypatch.setattr(aislamiento, "envolver", falla)
-    monkeypatch.setattr(ejecutor, "Ejecucion", lambda *a, **k: pytest.fail("Lanzamiento sin aislamiento"))
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada",
+                        lambda *a, **k: pytest.fail("Lanzamiento sin aislamiento"))
     with pytest.raises(ValueError, match="No disponible: aislamiento Linux"):
         ejecutor.iniciar_tarea("p", "prueba")
     assert list(trabajos.iterdir()) == []
@@ -48,19 +52,21 @@ def test_pasa_solo_el_lanzador(instalado, monkeypatch):
     version, trabajos = instalado
     llamadas = []
 
-    def envolver(paquete, trabajo, argv):
+    def envolver(paquete, trabajo, argv, *, confirmar=False):
+        assert confirmar
         assert paquete == version
         assert argv == [str(version / "engines/motor"), "prueba"]
         assert trabajo.parent == trabajos
         return ["lanzador-de-confianza", "argumentos"]
 
-    def crear(argv, trabajo, entorno, limites, **kw):
+    def crear(ruta, argv, trabajo, entorno, limites, **kw):
         llamadas.append(argv)
-        assert entorno["PATH"] == "/usr/bin:/bin"
-        return SimpleNamespace(carpeta=trabajo)
+        assert entorno["PATH"] == "/usr/bin:/bin" and kw["confirmar_aislamiento"]
+        return SimpleNamespace(carpeta=trabajo, cancelar=lambda: None, esperar=lambda *_: "terminado",
+                               mensaje="", progreso=None, salida_motor="", codigo=0)
 
     monkeypatch.setattr(aislamiento, "envolver", envolver)
-    monkeypatch.setattr(ejecutor, "Ejecucion", crear)
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", crear)
     assert ejecutor.iniciar_tarea("p", "prueba").carpeta.parent == trabajos
     assert llamadas == [["lanzador-de-confianza", "argumentos"]]
 
@@ -78,3 +84,22 @@ def test_vigilancia_no_sigue_enlaces(tmp_path):
         pytest.skip("Sistema sin enlaces simbólicos")
     (trabajo / "real").write_bytes(b"abc")
     assert ejecutor.tamano_carpeta(trabajo) == 3 + enlace.lstat().st_size
+
+
+def test_cambio_version_no_lanza(instalado, monkeypatch):
+    _, trabajos = instalado
+    original = gestor.instalados()
+    llamadas = []
+
+    def instalados():
+        llamadas.append(1)
+        if len(llamadas) == 1:
+            return original
+        return {"p": {**original["p"], "sha256": "b" * 64}}
+
+    monkeypatch.setattr(gestor, "instalados", instalados)
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada",
+                        lambda *a, **k: pytest.fail("Lanzó otra versión"))
+    with pytest.raises(PermissionError, match="Cambió la versión"):
+        ejecutor.iniciar_tarea("p", "prueba")
+    assert list(trabajos.iterdir()) == []

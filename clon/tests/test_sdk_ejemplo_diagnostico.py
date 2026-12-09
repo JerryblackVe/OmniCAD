@@ -44,12 +44,20 @@ def test_autoprueba_rust(tmp_path, monkeypatch):
     assert main(["plugin-diagnose", "motor_nativo", "--engine", "motor", "--json"]) == 0
     if not WIN:
         with monkeypatch.context() as sin_systemd:
-            buscar = ejecutor.shutil.which
-            sin_systemd.setattr(ejecutor.shutil, "which", lambda n: None if n == "systemd-run" else buscar(n))
+            buscar = ejecutor.aislamiento._ruta_sistema
+
+            def falta(n):
+                if n == "/usr/bin/systemd-run":
+                    raise OSError("systemd ausente")
+                return buscar(n)
+
+            sin_systemd.setattr(ejecutor.aislamiento, "_ruta_sistema", falta)
+            ejecutor.aislamiento._estado.cache_clear()
             r = api.llamar(sesion, "diagnose_native_plugin", args)["result"]
             assert not r["available"] and r["motors"][0]["state"] == "unavailable"
             assert r["motors"][0]["message"] == gestor.motivo_no_disponible()
             assert not list(ejecutor.carpeta_trabajos().iterdir())
+        ejecutor.aislamiento._estado.cache_clear()
 
 
 @NATIVO

@@ -13,7 +13,7 @@ El autor debe incluir todas las licencias de los componentes que distribuya.
 
 En la PC de desarrollo:
 
-    python empaquetar.py RUNTIME LICENSE.txt python_externo.omplugin --platform win-amd64 --version 3.13.5
+    python empaquetar.py RUNTIME LICENSE.txt python_externo.omplugin --platform win-amd64 --version 3.13.5 --clave CLAVE_P256.pem --publicador "Tu nombre"
 
 En Linux, cambiar --platform a linux-x64 y usar el runtime Linux correspondiente.
 La versión indicada debe coincidir EXACTAMENTE con la del runtime.
@@ -43,7 +43,7 @@ distribución requiere rutas de DLL/SO adicionales, declará cada directorio
 relativo a DEPS mediante --biblioteca; en Linux una wheel puede usar numpy.libs.
 En Windows el nombre depende de cómo fue preparada la distribución.
 
-    python empaquetar.py RUNTIME LICENSE.txt ciencia_externa.omplugin --platform linux-x64 --version 3.13.5 --dependencias DEPS --licencia-numpy NUMPY_LICENSE.txt --biblioteca numpy.libs
+    python empaquetar.py RUNTIME LICENSE.txt ciencia_externa.omplugin --platform linux-x64 --version 3.13.5 --dependencias DEPS --licencia-numpy NUMPY_LICENSE.txt --biblioteca numpy.libs --clave CLAVE_P256.pem --publicador "Tu nombre"
 
 El empaquetador de ejemplo no descarga ni instala nada. Al usar ZIP_STORED
 el contenido debe quedar por debajo de 8 GiB incluyendo encabezados;

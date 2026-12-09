@@ -12,6 +12,7 @@ import pytest
 from _omplugin import escribir, id_valido, manifiesto
 
 from omnicad import sdk_almacen_nativo as almacen
+from omnicad import sdk_firmas_nativas as firmas
 from omnicad import sdk_paquetes_nativos as paquetes
 from omnicad import sdk_zip_nativo as zip_nativo
 
@@ -49,7 +50,11 @@ def _paquete(ruta, plataforma="linux-x64", *, formato=9, biblioteca_invalida=Fal
     if formato == 9:
         cambios["dependencies"] = {"motor": {"libraries": ["libraries/ciencia"], "python_paths": [],
                                              "components": ["Ciencia"]}}
-    return escribir(ruta, archivos, manifiesto(archivos, version=version, **cambios), ZIP_STORED)
+    datos = manifiesto(archivos, version=version, **cambios)
+    if formato >= 6:  # desde el formato 6 el publicador firma el manifiesto
+        from cryptography.hazmat.primitives.asymmetric import ec
+        datos = firmas.firmar(datos, "Publicador de prueba", ec.generate_private_key(ec.SECP256R1()))
+    return escribir(ruta, archivos, datos, ZIP_STORED)
 
 
 @pytest.mark.parametrize("plataforma", ["win-amd64", "linux-x64"])
@@ -214,8 +219,14 @@ def test_ejemplo_numpy_real(tmp_path, monkeypatch):
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
     ejemplo = Path(__file__).resolve().parents[2] / "ejemplos/plugins/python_externo/empaquetar.py"
     ruta = tmp_path / "ciencia.omplugin"
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    clave = tmp_path / "clave.pem"
+    clave.write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     argv = [sys.executable, str(ejemplo), runtime, licencia, str(ruta), "--platform", paquetes.plataforma_actual(),
-            "--version", version, "--dependencias", deps, "--licencia-numpy", licencia_numpy]
+            "--version", version, "--dependencias", deps, "--licencia-numpy", licencia_numpy,
+            "--clave", str(clave), "--publicador", "Publicador de prueba"]
     for b in bibliotecas:
         argv.extend(["--biblioteca", b])
     subprocess.run(argv, check=True, timeout=120)

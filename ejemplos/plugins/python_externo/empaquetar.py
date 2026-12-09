@@ -1,6 +1,7 @@
-"""Arma un .omplugin offline con un CPython relocatable ya preparado por el autor."""
+"""Arma un .omplugin offline (formato 8, firmado) con un CPython relocatable ya preparado por el autor."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import re
 from pathlib import Path
@@ -28,7 +29,25 @@ def _incorporar(archivos, carpeta, prefijo):
         archivos[prefijo + "/" + ruta.relative_to(carpeta).as_posix()] = ruta
 
 
-def empaquetar(runtime, licencia, destino, plataforma, version, *,
+def _firmar(datos, nombre, ruta_clave):
+    """Firma con una clave P-256 local sin cifrar (el formato 8 exige publicador); la clave nunca entra al paquete."""
+    try:
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+        with Path(ruta_clave).open("rb") as f:
+            crudo = f.read(65537)
+        if len(crudo) > 65536:
+            raise ValueError
+        privada = load_pem_private_key(crudo, password=None)
+    except (ImportError, OSError, ValueError, TypeError):
+        raise ValueError("Hace falta cryptography y un PEM privado P-256 sin cifrar") from None
+    espec = importlib.util.spec_from_file_location(
+        "firmas_omnicad", BASE.parents[2] / "clon/omnicad/sdk_firmas_nativas.py")
+    modulo = importlib.util.module_from_spec(espec)
+    espec.loader.exec_module(modulo)
+    return modulo.firmar(datos, nombre, privada)
+
+
+def empaquetar(runtime, licencia, destino, plataforma, version, clave, publicador, *,
                dependencias=None, licencia_numpy=None, bibliotecas=()):
     if plataforma not in ("win-amd64", "linux-x64") or not re.fullmatch(r"3\.\d+\.\d+", version):
         raise ValueError("Plataforma o versión inválida")
@@ -38,6 +57,8 @@ def empaquetar(runtime, licencia, destino, plataforma, version, *,
     runtime = runtime.resolve()
     if destino.resolve().is_relative_to(runtime) or destino.suffix != ".omplugin":
         raise ValueError("La salida .omplugin debe estar fuera del runtime")
+    if Path(clave).resolve().is_relative_to(runtime) or Path(clave).resolve() == licencia.resolve():
+        raise ValueError("La clave privada no puede estar dentro del runtime")
     archivos = {"engines/app/calculo.py": BASE / "calculo.py", "engines/app/propio.py": BASE / "propio.py",
                 "licenses/python.txt": licencia}
     _incorporar(archivos, runtime, "engines/python")
@@ -49,7 +70,8 @@ def empaquetar(runtime, licencia, destino, plataforma, version, *,
             raise ValueError("Elegí las dependencias preparadas y la licencia de NumPy")
         dependencias = dependencias.resolve()
         licencia_numpy = Path(licencia_numpy)
-        if not licencia_numpy.is_file() or licencia_numpy.is_symlink() or destino.resolve().is_relative_to(dependencias):
+        if (not licencia_numpy.is_file() or licencia_numpy.is_symlink() or destino.resolve().is_relative_to(dependencias)
+                or Path(clave).resolve().is_relative_to(dependencias)):
             raise ValueError("Licencia o destino inválido")
         for nombre in bibliotecas:
             if (not all(re.fullmatch(r"[A-Za-z0-9_. -]+", parte) and parte not in (".", "..")
@@ -94,6 +116,7 @@ def empaquetar(runtime, licencia, destino, plataforma, version, *,
                                  "outputs": {"resultado": {"format": "json", "label": "Resultado"}},
                                  "command": ["calcular", "{resultado}"]}
         del datos["tasks"]["cuadrado"]
+    datos = _firmar(datos, publicador, clave)
     # 'x': no sobrescribir el paquete de otra persona; los nombres ZIP son relativos.
     with ZipFile(destino, "x", ZIP_STORED) as z:
         z.writestr("manifest.json", json.dumps(datos, ensure_ascii=False))
@@ -112,6 +135,11 @@ if __name__ == "__main__":
     p.add_argument("--dependencias", type=Path, help="carpeta preparada con NumPy y sus bibliotecas")
     p.add_argument("--licencia-numpy", type=Path, help="licencia y avisos completos de NumPy y sus bibliotecas")
     p.add_argument("--biblioteca", action="append", default=[], help="directorio relativo dentro de dependencias")
+    p.add_argument("--clave", type=Path, required=True, help="PEM privado P-256 local, sin cifrar")
+    p.add_argument("--publicador", required=True, help="nombre declarado del publicador")
     ns = p.parse_args()
-    print(empaquetar(ns.runtime, ns.licencia, ns.destino, ns.platform, ns.version,
-                     dependencias=ns.dependencias, licencia_numpy=ns.licencia_numpy, bibliotecas=ns.biblioteca))
+    try:
+        print(empaquetar(ns.runtime, ns.licencia, ns.destino, ns.platform, ns.version, ns.clave, ns.publicador,
+                         dependencias=ns.dependencias, licencia_numpy=ns.licencia_numpy, bibliotecas=ns.biblioteca))
+    except (ValueError, OSError) as exc:
+        p.exit(1, f"{exc}"+chr(10))

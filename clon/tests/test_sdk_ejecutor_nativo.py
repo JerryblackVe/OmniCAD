@@ -37,7 +37,8 @@ def _hay_controles():
 
 
 _CONTROLES = _hay_controles()
-NATIVO = pytest.mark.skipif(not _CONTROLES, reason="Hace falta Windows, o Linux con systemd del usuario")
+LIMITES_SO = pytest.mark.skipif(not _CONTROLES, reason="Hace falta Windows, o Linux con systemd del usuario")
+NATIVO = pytest.mark.skipif(not _CONTROLES, reason="Hace falta Windows, o Linux con aislamiento y systemd")
 WINDOWS = pytest.mark.skipif(not WIN, reason="Los objetos de trabajo son de Windows")
 SOLO_LINUX = pytest.mark.skipif(not (LINUX and _CONTROLES), reason="Hace falta Linux con systemd del usuario")
 PY = getattr(sys, "_base_executable", sys.executable)
@@ -96,14 +97,14 @@ def _pid(ejecucion, segundos=10):
 _DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
 
 
-@NATIVO
+@LIMITES_SO
 def test_la_entrada_no_cuenta_para_el_tope_de_disco(tmp_path):
     ejecucion = _correr(tmp_path, "open('salida.stl','wb').write(b'1'*2**20)", entrada_mb=3, disk_mb=2)
     assert ejecucion.esperar(30) == "terminado"
     ejecucion.descartar()
 
 
-@NATIVO
+@LIMITES_SO
 def test_termina_lee_progreso_y_guarda_el_final(tmp_path):
     ejecucion = _correr(tmp_path, "print('x'*100000);print('PROGRESO 40', flush=True);print('fin')")
     assert ejecucion.esperar(30) == "terminado" and ejecucion.codigo == 0
@@ -114,7 +115,7 @@ def test_termina_lee_progreso_y_guarda_el_final(tmp_path):
     assert not ejecucion.carpeta.exists()
 
 
-@NATIVO
+@LIMITES_SO
 @pytest.mark.parametrize("como, limites, codigo, estado", [
     ("cancelar", {}, _DORMIR, "cancelado"),
     ("tiempo", {"seconds": 1}, _DORMIR, "tiempo"),
@@ -162,7 +163,7 @@ def test_el_nieto_en_otra_sesion_no_escapa_del_grupo(tmp_path):
     ejecucion.descartar()
 
 
-@NATIVO
+@LIMITES_SO
 def test_si_omnicad_se_cierra_el_motor_muere(tmp_path):
     carpeta = tmp_path / "trabajo"
     carpeta.mkdir()
@@ -184,7 +185,7 @@ def test_si_omnicad_se_cierra_el_motor_muere(tmp_path):
         proceso.stdout.close()
 
 
-@NATIVO
+@LIMITES_SO
 def test_sin_su_objeto_de_trabajo_el_motor_no_arranca(tmp_path, monkeypatch):
     lanzados = []
     original = subprocess.Popen
@@ -237,7 +238,7 @@ def test_limpiar_borra_solo_trabajos_viejos(monkeypatch, tmp_path):
 
 def _cgroup(tmp_path, **archivos):
     base = {"memory.max": "67108864", "pids.max": str(ejecutor.MAXIMO_PROCESOS), "memory.swap.max": "0",
-            "cgroup.kill": "", "cpu.stat": "usage_usec 0"}
+            "cgroup.kill": "", "cpu.stat": "usage_usec 0", "cgroup.events": "populated 1"}
     for nombre, texto in {**base, **archivos}.items():
         if texto is not None:
             (tmp_path / nombre).write_text(texto + "\n", encoding="ascii")
@@ -253,6 +254,8 @@ def _cgroup(tmp_path, **archivos):
     ({"memory.swap.max": "max"}, "intercambio"),
     ({"cgroup.kill": None}, "matar el grupo"),
     ({"cpu.stat": None}, "la cuenta de CPU"),
+    ({"cgroup.events": None}, "la cuenta de procesos"),
+    ({"cgroup.events": "populated 0"}, "la cuenta de procesos"),
 ])
 def test_controles_del_cgroup(tmp_path, archivos, falta):
     faltan = ejecutor.controles_cgroup(_cgroup(tmp_path, **archivos), 64 * 2**20)
@@ -266,7 +269,10 @@ def test_campo_de_un_archivo_del_cgroup():
 
 
 def test_linux_sin_systemd_el_motor_no_arranca(tmp_path, monkeypatch):
-    monkeypatch.setattr(ejecutor.shutil, "which", lambda _: None)
+    def falta(_):
+        raise OSError("systemd ausente")
+
+    monkeypatch.setattr(aislamiento, "_ruta_sistema", falta)
     with pytest.raises(OSError, match="no se lanza sin sus controles"):
         ejecutor._EjecucionLinux([PY, "-c", "0"], tmp_path, {}, LIMITES)
 
@@ -425,7 +431,7 @@ def test_p273_cancelar_preparacion_limpia(tmp_path, monkeypatch):
              "outputs": {"union": {"format": "stl", "label": "Unión"}}, "command": ["{a}", "{b}", "{union}"]}
     manifiesto = {"engines": {"motor": "engines/motor.exe" if WIN else "engines/motor"}, "tasks": {"unir": tarea}}
     monkeypatch.setattr(gestor, "disponible", lambda: True)
-    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": manifiesto}})
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": manifiesto, "sha256": "a" * 64}})
     monkeypatch.setattr(gestor, "concedido", lambda _: True)
     monkeypatch.setattr(gestor, "extraccion", lambda _: tmp_path / "paquete")
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")

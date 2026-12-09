@@ -51,7 +51,11 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plugins/README.md](plugins/README.md) | Cómo hacer plugins: herramientas, operaciones paramétricas, tarjetas, paneles, eventos, preferencias y paquetes; ejemplos en [../ejemplos/plugins/](../ejemplos/plugins/) |
 | [plugins/P-274_verificacion.md](plugins/P-274_verificacion.md) | Verificación pendiente de datos científicos JSON/CSV y lista UX. |
 | [plugins/P-271_verificacion.md](plugins/P-271_verificacion.md) | Pruebas de aislamiento real, controles pendientes y lista UX. |
+| [plugins/P-269_verificacion.md](plugins/P-269_verificacion.md) | Firma del publicador, verificación pendiente y lista UX. |
+| [plugins/P-279_verificacion.md](plugins/P-279_verificacion.md) | Historial persistente y recuperación; pruebas y lista UX. |
 | [plugins/P-276_verificacion.md](plugins/P-276_verificacion.md) | Diagnóstico y autopruebas de motores; pruebas y lista UX. |
+| [plugins/P-283_verificacion.md](plugins/P-283_verificacion.md) | Visualización científica, pruebas y lista UX. |
+| [plugins/P-284_verificacion.md](plugins/P-284_verificacion.md) | GPU CUDA opcional, vuelta a CPU, convivencia con el historial y lista UX. |
 | [plugins/P-275_verificacion.md](plugins/P-275_verificacion.md) | Verificación de formatos científicos, geometría y lista UX de P-275. |
 | [plugins/SDK_2.1_plan.md](plugins/SDK_2.1_plan.md) | SDK 2.1: auditoría, 16 ítems en orden, reparto ChatGPT/Claude y encargo de P-273 |
 | [plugins/P-268_plan.md](plugins/P-268_plan.md) | Plan por etapas del SDK 2.0 (`.omplugin` con motores nativos); [plugins/P-268_avance.md](plugins/P-268_avance.md), avance previo de ChatGPT |

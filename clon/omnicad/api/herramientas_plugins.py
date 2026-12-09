@@ -11,6 +11,11 @@ from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
+from ..sdk_ejecutor_nativo import ControlesNoDisponibles
+from .. import sdk_firmas_nativas as firmas
+from .. import sdk_enlaces_nativos as enlaces
+from .. import sdk_gpu_nativa as gpu
+from .. import sdk_optimizacion_nativa as optimizacion
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_python_nativo as python
 from .. import sdk_tareas_nativas as tareas
@@ -119,6 +124,7 @@ def check_plugin_package(sesion, path: str):
         datos = _nativo(sdk_paquetes_nativos.inspeccionar, ruta, sdk._id_valido)
         return {"id": datos["id"], "version": datos["version"], "kind": "native",
                 "tasks": sorted(datos.get("tasks", {})), "permissions": sorted(datos["permissions"]), "valid": True,
+                "publisher": firmas.estado_firma(datos),
                 **({"self_tests": datos["self_tests"]} if "self_tests" in datos else {}),
                 **({"python_engines": datos["python_engines"]} if "python_engines" in datos else {}),
                 **({"dependencies": datos["dependencies"]} if "dependencies" in datos else {})}
@@ -177,8 +183,10 @@ def uninstall_native_plugin(sesion, plugin: str):
 def _tarea(funcion, *args, **kwargs):
     try:
         return funcion(*args, **kwargs)
+    except ControlesNoDisponibles:
+        raise error("NATIVE_UNAVAILABLE", sdk_aislamiento_nativo.SIN_LINUX) from None
     except LookupError as exc:
-        raise error("NOT_FOUND", str(exc), "get_plugin_task sin job lista los trabajos de esta sesión.") from None
+        raise error("NOT_FOUND", str(exc), "get_plugin_task sin job lista los trabajos guardados.") from None
     except PermissionError as exc:
         raise error("PLUGIN_NOT_GRANTED", str(exc)) from None
     except RuntimeError as exc:
@@ -210,6 +218,7 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
             lista.append({"plugin": nombre, "task": clave, "title": tarea["title"], "input": tarea.get("input"),
                           "output": tarea.get("output"), "inputs": entradas, "outputs": salidas,
                           "args": tarea.get("args", {}),
+                          **({"gpu": tarea["gpu"]} if "gpu" in tarea else {}),
                           "limits": sdk_paquetes_nativos.limites_efectivos(tarea), "granted": concedido,
                           "can_run": concedido and sdk_gestor_nativo.disponible(),
                           "can_apply": concedido and any(
@@ -218,8 +227,8 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
                               or s.get("apply") == "parameters" and "parametros" in manifiesto["permissions"]
                               for s in salidas.values()),
                           "unavailable_reason": None if sdk_gestor_nativo.disponible() else
-                          sdk_gestor_nativo.motivo_no_disponible(), **python.metadatos(manifiesto, tarea["engine"]),
-                          **dependencias.metadatos(manifiesto, tarea["engine"])})
+                          sdk_gestor_nativo.motivo_no_disponible(), **python.metadatos(manifiesto, tarea.get("engine")),
+                          **dependencias.metadatos(manifiesto, tarea.get("engine"))})
     return {"tasks": lista}
 
 
@@ -227,12 +236,19 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
              "cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. El motor corre "
              "fuera de OmniCAD con límites de tiempo, memoria y disco. En la CLI usá `omnicad plugin-task`, que espera.")
 def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None = None, args: dict | None = None,
-                      inputs: dict[str, list[str] | dict] | None = None):
+                      inputs: dict[str, list[str] | dict] | None = None, sequential: bool = False,
+                      use_cache: bool = False):
     """plugin: ID del plugin nativo (list_plugin_tasks).
     task: ID de la tarea dentro del plugin.
     bodies: cuerpos (id o nombre) para una tarea de un solo puerto de entrada.
     args: valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
-    inputs: mapa puerto → lista de cuerpos, {"file": "ruta"} o {"parameters": true}; no se combina con bodies."""
+    inputs: mapa puerto → lista de cuerpos, {"file": "ruta"}, {"parameters": true} o {"job": "ID", "output": "puerto"} para enlazar una salida lista del mismo formato; no se combina con bodies.
+    sequential: esperar turno exclusivo, sin otros motores simultáneos.
+    use_cache: reusar resultado idéntico solo si determinista y sin efectos externos."""
+    if type(sequential) is not bool:
+        raise error("INVALID_ARGUMENTS", "Sequential debe ser booleano")
+    if type(use_cache) is not bool:
+        raise error("INVALID_ARGUMENTS", "Use_cache debe ser booleano")
     tarea = ((sdk_gestor_nativo.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(task))
     if tarea is None:
         raise error("INVALID_ARGUMENTS", "No existe la tarea del plugin", "Consultá list_plugin_tasks.")
@@ -244,29 +260,38 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
             elegidos = puertos.validar_seleccion(declarados, bodies, inputs)
         except ValueError as exc:
             raise error("INVALID_ARGUMENTS", str(exc), f"Puertos válidos: {', '.join(declarados) or 'ninguno'}") from None
-        entradas = {n: valor if declarados[n].get("source") else [sesion.cuerpo(ref) for ref in valor]
-                    for n, valor in elegidos.items()}
-        opciones = {"entradas": entradas}
+        entradas = {n: valor if declarados[n].get("source") or enlaces.es_enlace(valor)
+                    else [sesion.cuerpo(ref) for ref in valor] for n, valor in elegidos.items()}
+        opciones = {"entradas": entradas, **({"exclusivo": True} if sequential else {}),
+                    **({"usar_cache": True} if use_cache else {})}
         if any(declarados[n].get("source") == "parameters" for n in entradas):
             opciones["documento"] = sesion.doc
         t = _tarea(tareas.iniciar, plugin, task, args, **opciones)
     else:
         cuerpos = [sesion.cuerpo(ref) for ref in bodies or []]
-        t = _tarea(tareas.iniciar, plugin, task, args, cuerpos)
+        t = _tarea(tareas.iniciar, plugin, task, args, cuerpos,
+                   **({"exclusivo": True} if sequential else {}), **({"usar_cache": True} if use_cache else {}))
     return t.datos()
 
 
-@herramienta("get_plugin_task", "avanzado", "Estado de un trabajo de plugin nativo: corriendo, revisando, listo, "
-             "fallido, cancelado o el tope que pasó (tiempo, cpu, memoria, disco), con su progreso y la salida del motor.")
+@herramienta("get_plugin_task", "avanzado", "Estado de un trabajo de plugin nativo: en_cola, corriendo, revisando, listo, "
+             "fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados.")
 def get_plugin_task(sesion, job: str | None = None):
-    """job: id que devolvió start_plugin_task; vacío, todos los trabajos de esta sesión de OmniCAD."""
+    """job: id que devolvió start_plugin_task; vacío, trabajos activos y guardados."""
     if job is None:
         return {"jobs": [t.datos() for t in tareas.trabajos()]}
     return _tarea(tareas.trabajo, job).datos()
 
 
-@herramienta("cancel_plugin_task", "avanzado", "Cancela un trabajo de plugin nativo: corta el motor y todos sus "
-             "procesos y borra su carpeta; el documento no cambia.")
+@herramienta("retry_plugin_task", "avanzado", "Vuelve a correr un trabajo guardado con sus entradas originales, "
+             "si conserva la versión y configuración autorizadas. Crea otro ID; no modifica el documento.")
+def retry_plugin_task(sesion, job: str):
+    """job: ID del trabajo guardado."""
+    return _tarea(tareas.repetir, job).datos()
+
+
+@herramienta("cancel_plugin_task", "avanzado", "Cancela un trabajo de plugin nativo: corta el motor de esta sesión y todos sus "
+             "procesos; conserva las entradas guardadas. El documento no cambia.")
 def cancel_plugin_task(sesion, job: str, wait: bool = True):
     """job: id del trabajo.
     wait: esperar (hasta 10 s) a que el motor quede cortado antes de volver."""
@@ -309,7 +334,11 @@ def get_plugin_task_result(sesion, job: str, apply: bool = False, export_path: s
     t = _tarea(tareas.trabajo, job)
     salidas = _tarea(tareas.resultados_listos, t)
     datos = {"job": job, "outputs": {n: {"format": s["format"], "label": s["label"], "summary": _resumen_salida(s)}
-                                      for n, s in salidas.items()}}
+                                      for n, s in salidas.items()},
+             **gpu.datos_dispositivo(getattr(t, "ejecucion", None))}
+    estado = t.datos() if hasattr(t, "datos") else {}
+    if estado.get("cache_hit"):
+        datos.update(cache_hit=True, cache_source=estado["cache_source"])
     if len(salidas) == 1:
         resumen = next(iter(datos["outputs"].values()))["summary"]
         if "kind" in resumen:
@@ -361,7 +390,8 @@ def read_plugin_task_output(sesion, job: str, output: str, offset: int = 0, limi
             nombres = list(resultado.rejilla().campos)
             raise error("INVALID_ARGUMENTS", "Campo desconocido", f"Campos válidos: {', '.join(nombres)}")
     valor = _tarea(resultado.leer, offset, limit, field)
-    datos = {"job": job, "output": output, "format": resultado.formato}
+    datos = {"job": job, "output": output, "format": resultado.formato,
+             **gpu.datos_dispositivo(getattr(t, "ejecucion", None))}
     if resultado.formato == "json":
         datos["value"] = valor
     elif resultado.formato == "gcode":
@@ -393,6 +423,78 @@ def diagnose_native_plugin(sesion, plugin: str, engine: str | None = None, run: 
     return _tarea(diagnostico.diagnosticar, plugin, engine, ejecutar=run)
 
 
+@herramienta("visualize_plugin_data", "avanzado", "Prepara un mapa de color VTK/VTU o gráfico CSV sin modificar el "
+             "documento. Lee un puerto de un trabajo listo o un archivo de datos. Puede guardar una vista SVG nueva.")
+def visualize_plugin_data(sesion, job: str | None = None, output: str | None = None, path: str | None = None,
+                          field: str | None = None, projection: str = "iso", x_column: int | None = None,
+                          y_column: int | None = None, limit: int = 2000, svg_path: str | None = None):
+    """job y output: trabajo listo y puerto; alternativamente path: archivo CSV, VTK o VTU.
+    field: nombre exacto del escalar. projection: iso, xy, xz o yz.
+    x_column, y_column: índices CSV desde cero (X omitido: fila; Y omitido: primera columna).
+    limit: máximo de muestras, 1 a 5000. svg_path: destino nuevo .svg, sin sobrescribir."""
+    from .. import sdk_visualizacion_nativa as visualizacion
+
+    if path is not None and job is None and output is None:
+        ruta = Path(path)
+        formato = ruta.suffix.lower()[1:]
+        if formato not in ("csv", "vtk", "vtu"):
+            raise error("INVALID_ARGUMENTS", "Elegí CSV, VTK o VTU")
+        resultado = _tarea(datos_nativos.leer_datos, ruta, formato)
+    elif path is None and job is not None and output is not None:
+        resultado = _tarea(tareas.resultado_listo, _tarea(tareas.trabajo, job), output)
+    else:
+        raise error("INVALID_ARGUMENTS", "Elegí archivo o trabajo y puerto")
+    modelo = _tarea(visualizacion.visualizar, resultado, field=field, projection=projection,
+                    x_column=x_column, y_column=y_column, limit=limit)
+    if svg_path is not None:
+        if Path(svg_path).exists():
+            raise error("FILE_EXISTS", f"Ya existe el archivo: {svg_path}", "Elegí otro nombre para la vista.",
+                        "La vista no sobrescribe archivos existentes.", "Para regenerarla, borrá el .svg anterior.")
+        modelo["exported"] = str(_tarea(visualizacion.exportar_svg, modelo, svg_path))
+    return modelo
+
+
+@herramienta("get_native_publisher_status", "avanzado", "Muestra la firma y huella del publicador declarado de un "
+             "plugin instalado. Una firma válida no certifica la identidad ni autoriza el plugin.")
+def get_native_publisher_status(sesion, plugin: str):
+    """plugin: ID del plugin nativo instalado."""
+    if plugin not in sdk_gestor_nativo.instalados():
+        raise error("NOT_FOUND", "Plugin nativo no instalado")
+    return _nativo(sdk_gestor_nativo.estado_publicador, plugin)
+
+
+
+@herramienta("start_plugin_optimization", "avanzado",
+             "Optimiza argumentos de una tarea nativa usando las entradas de un trabajo guardado. "
+             "Devuelve un ID; las corridas conservan sus resultados sin modificar el documento.")
+def start_plugin_optimization(sesion, job: str, grid: dict, output: str, metric: str,
+                              direction: str = "min", max_runs: int = 20, max_seconds: int = 300,
+                              use_cache: bool = False):
+    """job: ID de un trabajo base repetible.
+    grid: mapa argumento a lista de valores; producto cartesiano acotado.
+    output: puerto de salida JSON.
+    metric: clave numérica de primer nivel del JSON.
+    direction: min o max.
+    max_runs: máximo de corridas, de 1 a 50.
+    max_seconds: tiempo total, de 1 a 3600 segundos, incluida la cola.
+    use_cache: reusar resultados solo si determinista y sin efectos externos."""
+    return _tarea(optimizacion.iniciar, job, grid, output, metric, direction, max_runs, max_seconds, use_cache)
+
+
+@herramienta("get_plugin_optimization", "avanzado",
+             "Consulta el informe de optimización, filas parciales y mejor candidato. Vacío lista los informes.")
+def get_plugin_optimization(sesion, optimization: str | None = None):
+    """optimization: ID de optimización; vacío, todos los informes guardados."""
+    if optimization is None:
+        return {"optimizations": _tarea(optimizacion.listar)}
+    return _tarea(optimizacion.consultar, optimization)
+
+
+@herramienta("cancel_plugin_optimization", "avanzado",
+             "Solicita cancelar una optimización de esta sesión; conserva corridas y resultados anteriores.")
+def cancel_plugin_optimization(sesion, optimization: str):
+    """optimization: ID de optimización."""
+    return _tarea(optimizacion.cancelar, optimization)
 
 @herramienta("get_plugin_python_runtimes", "avanzado",
              "Consulta los intérpretes Python incluidos en un plugin nativo, sin ejecutar ni conceder permisos.")

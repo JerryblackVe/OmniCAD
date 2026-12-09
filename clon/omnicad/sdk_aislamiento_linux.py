@@ -185,6 +185,9 @@ def main():
         raise OSError("Namespaces no aplicados")
     paquete, trabajo = map(Path, sys.argv[1:3])
     comando = sys.argv[3:]
+    confirmar = bool(comando and comando[0] == "--confirmar")
+    if confirmar:
+        comando = comando[1:]
     bibliotecas = []
     if comando and comando[0] == "--bibliotecas":
         bibliotecas = comando[1].split(":")
@@ -192,6 +195,8 @@ def main():
     _raiz(paquete, trabajo)
     _sin_privilegios()
     _seccomp()
+    if confirmar:
+        print("AISLAMIENTO_PREPARADO", flush=True)
     if not bibliotecas and len(comando) == 2 and comando[0] == "--probe":
         _prueba(comando[1])
     else:

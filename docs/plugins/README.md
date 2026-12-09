@@ -311,10 +311,10 @@ OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `
 
 | Clave del manifiesto | Qué lleva |
 |---|---|
-| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos), `4` (formatos científicos) o `5` (autopruebas), ID y `x.y.z` |
+| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos), `4` (formatos científicos), `5` (autopruebas), `6` (firma obligatoria) o `7` (GPU opcional, firmado), ID y `x.y.z` |
 | `platform` | `win-amd64` (EXE de Windows de 64 bits) o `linux-x64` (ELF x86-64). Un paquete de otra plataforma se rechaza con un aviso; en macOS no corre ninguno |
 | `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
-| `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
+| `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento), `datos`, `parametros` y desde formato 7 `gpu` (aceleración opcional) |
 | `files` | El SHA-256 de cada archivo del ZIP. Un archivo de más, de menos o cambiado: no se instala |
 | `engines` | `{"nombre": "engines/x.exe"}` en Windows, `{"nombre": "engines/x"}` en Linux (se revisa que sea un ELF x86-64; el bit de ejecución lo pone OmniCAD al instalar) |
 | `tasks` | Hasta 50: motor, título, plantilla `command`, `input`/`output` (1) o `inputs`/`outputs` (2), `args` tipados y `limits` |
@@ -370,9 +370,11 @@ La prueba inicial puede esperar al scope de systemd. Si cambian los controles, r
 OmniCAD; en Linux nunca se recurre a ejecución sin aislamiento. En Windows, mientras
 AppContainer/LPAC no esté verificado (P-290), Correr tarea sigue disponible con el Job
 Object, que impone los topes, y la tarjeta, la CLI y el MCP muestran el aviso «Sin
-aislamiento de red ni de archivos en Windows».
+aislamiento de red ni de archivos en Windows». En ese backend de Windows el motor corre
+con los permisos de la persona: puede usar la red y leer sus archivos.
 
-El SHA-256 no prueba quién publicó el paquete (P-269). Instalá solo plugins de
+El SHA-256 prueba que el paquete no se tocó, no quién lo publicó. La firma del publicador
+se describe abajo (P-269); no reemplaza el aislamiento P-271. Instalá solo plugins de
 autores de confianza. No es protección contra un núcleo vulnerable ni contra una cuenta
 anfitriona ya comprometida. El límite de disco sigue siendo por vigilancia, no cuota dura.
 La aceptación integrada en WSL y Windows permanece pendiente (ver informe P-271).
@@ -396,8 +398,170 @@ puede autorizar un plugin: eso lo hace solo la persona en Archivo › Plugins �
 | MCP y Asistente | `list_plugin_tasks`, `start_plugin_task`, `get_plugin_task` (estado y avance), `cancel_plugin_task`, `get_plugin_task_result` (`apply` y/o `export_path`) |
 | CLI | `omnicad plugin-task <plugin> <tarea> [clave=valor…] --doc pieza.omnicad --bodies c1 --apply` espera mostrando el avance; Ctrl+C cancela. `start_plugin_task` no sirve en `call` ni `batch`: el motor se corta cuando termina el proceso |
 
-Los trabajos viven en memoria mientras OmniCAD (o la CLI) está abierto: se guardan los últimos 10 terminados.
+### Trabajos guardados y recuperación (P-279)
 
+Los últimos diez trabajos terminados permanecen en memoria. El historial completo se guarda
+en la carpeta privada de datos, `trabajos_persistentes/<job>/`, separado de los temporales del motor.
+Se copian las entradas antes de arrancar y se publican las salidas verificadas con sus hashes
+antes de borrar la carpeta temporal. No se borra el historial al cerrar, aplicar, exportar ni por
+antigüedad. Puede ocupar espacio importante en disco; no es una copia de seguridad contra la
+pérdida del disco. Las entradas pueden contener información de tu diseño.
+
+Si OmniCAD se cae, una tarea que no llegó a publicar resultados queda como interrumpida.
+No se reanuda automáticamente ni se leen salidas parciales. Un trabajo de otra sesión
+sigue activo: no se cancela desde esta. Si no se pudo recuperar, se ofrece volver a correr.
+Los restos de un trabajo archivado no se borran por antigüedad. Las salidas guardadas se
+vuelven a comprobar por SHA-256 y lectores al abrirlas; el listado muestra metadatos,
+sin cargar en memoria todas las geometrías y tablas.
+
+```
+omnicad plugin-jobs --json
+omnicad call get_plugin_task job=<job>
+omnicad call get_plugin_task_result job=<job> export_path=resultado.csv output=tabla
+omnicad plugin-retry <job> --json
+```
+
+El MCP `retry_plugin_task(job)` y plugin-retry crean un ID nuevo, usando las copias originales
+si el paquete tiene el mismo SHA, declaración y configuración, y sigue autorizado.
+Si no es posible, elegí entradas nuevas y corré la tarea normal. No se hereda autorización.
+Aplicar exige versión y permisos vigentes; exportar un resultado guardado no necesita
+tener instalado el motor. No se aplica nada automáticamente. En Más opciones de la
+tarjeta Correr tarea, elegí el trabajo guardado, Ver o Volver a correr. Los trabajos
+de un plugin desinstalado se consultan y exportan por MCP/CLI.
+
+
+### Caché de resultados idénticos (P-270)
+
+Para tareas deterministas y sin efectos externos, activá «Reusar resultado idéntico»
+en Más opciones, o enviá `use_cache: true` a `start_plugin_task`:
+
+```bash
+omnicad plugin-task motor analizar --input tabla=@medicion.csv --use-cache
+```
+
+La opción está desactivada por defecto. Solo se reutilizan resultados listos de
+ejecuciones con esa opción activada, de la misma tarea, paquete, argumentos efectivos,
+configuración, plataforma y bytes de entrada. Un cambio de cualquiera de esos datos
+produce otra clave. Se valida y copia la salida al nuevo trabajo; el origen queda
+intacto. Si no hay coincidencia válida, corre el motor normalmente. No se comparte
+entre usuarios ni se borra el historial. «Volver a correr» siempre ejecuta el motor.
+No usar esta opción si el motor depende del azar, de archivos externos o tiene
+efectos secundarios. No aplica resultados automáticamente.
+Las autopruebas y tareas sin salida siempre ejecutan el motor. Se comprueban
+los hashes actuales del paquete, las entradas históricas y las copias nuevas.
+La clave incluye versiones de OmniCAD y del SDK; los argumentos float se
+normalizan al valor que recibe el motor. Por seguridad, los formatos posteriores
+al 6 no reutilizan hasta incorporar sus recursos al contrato de clave.
+La revisión de la clave (v2) no reutiliza registros con clave v1, pero conserva
+esos trabajos para consulta y repetición.
+
+### Encadenar salidas de tareas (P-280)
+
+En cualquier tarea, un puerto de entrada geométrico o de archivo de datos puede
+recibir un resultado listo de otro trabajo, aunque el plugin productor ya no
+esté instalado. No se necesita exportar a disco ni aplicar al documento. Por
+MCP, en `start_plugin_task`:
+
+```json
+{"plugin":"motor","task":"analizar","inputs":{"tabla":{"job":"abcdef012345","output":"informe"}}}
+```
+
+El formato de ambos puertos tiene que coincidir exactamente (p. ej. CSV → CSV,
+STEP → STEP). No hay conversión implícita ni enlace a `source: parameters`.
+Un puerto recibe un archivo guardado; en otros puertos se pueden elegir cuerpos,
+archivos o parámetros normales. Para tareas antiguas, los nombres son
+`entrada` y `salida`. Se puede usar la misma salida en varios puertos.
+
+```bash
+omnicad plugin-jobs --json
+omnicad plugin-task motor analizar --input tabla=@job:abcdef012345:informe
+```
+
+En «Correr tarea», abrí «Más opciones» y elegí una salida guardada del mismo
+formato para el puerto. Volvé a «Usar entrada normal» para quitar el enlace.
+`get_plugin_task_result` enumera los puertos de un trabajo listo. OmniCAD
+comprueba la integridad y el formato, copia los bytes al trabajo consumidor
+y no entrega al motor rutas del historial. Un trabajo que todavía corre,
+falló o tiene una salida ausente o alterada no puede ser origen.
+
+El consumidor debe estar autorizado igual que antes. Guarda sus propias
+entradas y, en el estado del trabajo, `links` muestra de dónde vinieron.
+Repetir conserva esas copias aunque el origen ya no esté disponible.
+La cadena se construye lanzando cada tarea explícitamente cuando la anterior
+está lista; no es todavía una cola ni un flujo de ejecución automática (P-281).
+
+### Cola de ejecución (P-281)
+
+OmniCAD admite dos motores simultáneos por almacén de datos local. Los demás
+esperan por orden de llegada después de preparar sus entradas (hasta 32).
+La cola se comparte entre ventana, MCP, CLI y autopruebas de la misma instalación
+de datos. En «Más opciones», «Correr en exclusiva» espera hasta que terminen
+los otros motores. En MCP es `sequential: true`; por CLI:
+
+```bash
+omnicad plugin-task motor analizar --input tabla=@medicion.csv --sequential
+omnicad plugin-jobs --json
+```
+
+`get_plugin_task` muestra `en_cola` sin porcentaje inventado. Cancelar en espera
+no inicia el motor. Las entradas ya preparadas quedan guardadas; al llegar el
+turno se comprueban otra vez identidad, autorización, archivos y configuración.
+El tiempo de ejecución empieza al lanzar el motor. Si OmniCAD cae, la cola no
+reanuda automáticamente: el trabajo queda interrumpido y puede repetirse con
+sus copias guardadas. El orden es FIFO, no hay prioridades ni dependencias
+automáticas. El tope limita motores, no suma sus límites individuales de memoria/CPU.
+Un fallo conocido de admisión o arranque conserva un estado de fallo o cancelación
+con sus entradas originales. Se comprueban los SHA de las copias y del inventario
+instalado al llegar el turno; la configuración se guarda bajo el cerrojo de instalación.
+Si no se confirma la terminación del motor y sus hijos, se retiene el cupo aunque
+el dueño haya caído. Un custodio independiente arma el ticket antes de lanzar y
+vigila una tubería del dueño. Al cerrarse cancela por Job Object (Windows, con
+KILL_ON_JOB_CLOSE como protección del custodio) o por cgroup v2 (Linux). Solo
+certifica el fin tras confirmar que no quedan procesos: ActiveProcesses=0 o
+cgroup.events populated=0, respectivamente. La siguiente admisión exige además
+que se haya soltado el cerrojo del dueño. No mata por PID ni reanuda tareas.
+
+Si el custodio también cae sin certificar el fin, o queda un ticket activo de
+la versión anterior sin esa evidencia, el cupo queda retenido por seguridad.
+No mezclar sesiones de versiones anteriores y nuevas sobre el mismo almacén;
+cerrar todas antes de actualizar. La aceptación del backend real Windows/WSL
+y del ejecutable congelado sigue pendiente (ver informe P-281).
+
+### Optimizar argumentos de tareas (P-282)
+
+Primero corré una tarea autorizada que reciba los datos y cuerpos que querés
+mantener fijos y devuelva un JSON con una medida numérica (por ejemplo, `error`).
+El trabajo base tiene que ser repetible. Después elegí combinaciones de sus
+argumentos. Por ejemplo, para un motor cuyo resultado es
+`{"error": (pasos-3)**2}`, estos cinco casos tienen el mínimo en pasos=3:
+
+```bash
+omnicad plugin-optimize abcdef012345 --grid '{"pasos":[1,2,3,4,5]}' --output informe --metric error --max-runs 5 --max-seconds 300 --use-cache
+omnicad plugin-optimization --json
+```
+
+En MCP, `start_plugin_optimization` recibe job, grid, output, metric, direction
+(min/max), max_runs, max_seconds y use_cache; devuelve un ID. Consultalo con
+`get_plugin_optimization`; `cancel_plugin_optimization` solicita corte. En la
+ventana, Más opciones › Trabajos guardados › Optimizar… abre el mismo flujo.
+El informe muestra los IDs de cada corrida y el mejor candidato, sin aplicar
+automáticamente. Consultá el resultado de una corrida con get_plugin_task_result
+o desde el historial. Tras reiniciar, podés consultar el informe por su ID.
+
+Máximo 50 corridas (20 por defecto), 3600 segundos (300 por defecto). El tiempo
+incluye la cola. Al cancelar o alcanzar el tiempo no se inicia otra corrida;
+las operaciones de copia, revisión y corte pueden demorar la confirmación.
+Se conservan los resultados ya hechos, incluidos los de una optimización
+interrumpida. No se reanuda automáticamente. El mejor valor se elige solo
+entre las combinaciones terminadas con medida válida, no entre todos los
+valores posibles. Los empates favorecen el primer resultado válido.
+
+La opción de caché está apagada por defecto. Activala solo si el motor es
+determinista y no tiene efectos externos. Se usa la caché de P-270 por SHA de
+entradas, argumentos efectivos, paquete, configuración y plataforma. Una
+corrida reutilizada tiene su propio ID y copias verificadas. La cola P-281
+se respeta también al consultar la caché. `plugin-task --use-cache` permite
+activar esa misma caché fuera de una optimización; Volver a correr no la usa.
 
 ### Entradas y salidas (formato 2)
 
@@ -530,7 +694,7 @@ conservan su contrato; un puerto de los cinco formatos nuevos en formato 3 se re
 Todos tienen tope de 256 MiB. Los archivos elegidos requieren `source: "file"`.
 3MF y BREP no llevan source y se aplican con `aplicar_resultados`; conservan
 el paso deshacible de los formatos anteriores. G-code, VTK y VTU solo se
-describen y exportan (visualización en el visor: P-283); nunca se envían a una máquina.
+describen y exportan; los campos escalares VTK/VTU también tienen vista de color (P-283). Nunca se envían a una máquina.
 
 G-code: UTF-8 con BOM opcional, hasta 20 millones de renglones de 64 KiB.
 Resume movimientos, arcos (extremos), extrusión positiva, capas, caja de
@@ -614,6 +778,106 @@ y las pruebas elegidas aprobadas, no declaradas o solo estáticas; 1 si falla
 o no se puede ejecutar una prueba solicitada, 130 si se cancela. La misma
 protección de tiempo, memoria y disco de las tareas controla las pruebas;
 no es aislamiento de red o archivos ajenos.
+
+### Firma del publicador (formato 6)
+
+Los paquetes anteriores (1–5) siguen instalables, pero se muestran como «Sin firma
+del publicador». El formato 6 exige firma ECDSA P-256 (secp256r1) con SHA-256, usando
+cryptography ya instalado; no se agrega una dependencia a requirements.txt. Si no se
+dispone de la biblioteca, la firma no se puede verificar y el paquete firmado se rechaza.
+No se confunde una firma válida con identidad certificada.
+
+El manifiesto conserva las tareas de formato 5 y agrega un objeto obligatorio:
+
+```json
+{"publisher":{"name":"Nombre declarado","public_key":"...","signature":"..."}}
+```
+
+public_key: 65 bytes X9.62 sin compresión (04 seguido por 64 bytes), en 130
+caracteres hexadecimales minúsculos. signature: ECDSA codificada en DER (8–72
+bytes), hexadecimal minúsculo. El objeto no admite otras claves. Para firmar
+se omite únicamente publisher.signature; los bytes son la serialización del
+objeto completo por json.dumps(sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+allow_nan=False), codificada en UTF-8 sin BOM ni salto final. La firma cubre
+permisos, tareas, identidad declarada, clave pública y los hashes SHA-256 de
+los archivos; el lector ZIP verifica cada archivo del inventario por separado.
+No se admite modificar ninguno de esos valores sin volver a firmar.
+
+Al instalar, actualizar, listar y autorizar se informa el estado del publicador.
+Compará los 64 caracteres de la huella SHA-256 de los 65 bytes de la clave pública
+con una fuente independiente del paquete. En Autorizar, marcá que leíste el aviso.
+No hay autoridad certificadora ni búsqueda de claves por Internet. La autorización
+es local y para esa versión exacta. Una actualización de un paquete firmado debe
+mantener la misma clave y una firma válida; si no, se conserva la versión anterior.
+Para cambiar de clave hay que decidir localmente desinstalar y reinstalar; no es
+una rotación automática. Desde un paquete sin firma se puede actualizar a firmado,
+sin heredar autorización.
+
+El gestor vuelve a verificar la firma del manifiesto y los bytes de los archivos
+firmados antes de conceder y al obtener la extracción para una tarea; rechaza
+archivos extra y enlaces. El estado del publicador consultado describe la firma
+del manifiesto, no una nueva lectura de todos los archivos. No protege frente
+a una cuenta local ya comprometida ni revoca remotamente claves.
+
+### GPU opcional (formato 7)
+
+El paquete firmado conserva el contrato de firma del formato 6. Agrega el permiso
+`gpu` y, únicamente en las tareas que lo usan, `"gpu": "cuda"`. Por ejemplo, una tarea
+con dos rutas de cálculo en el mismo motor:
+
+```json
+{"engine":"motor","title":"Calcular","inputs":{},"outputs":{},
+ "gpu":"cuda","command":["calcular","--device","{device}"]}
+```
+
+El marcador completo `{device}` lo decide OmniCAD, no el usuario ni un argumento
+MCP. El motor debe implementar `--device cuda` y `--device cpu` con los mismos
+puertos y resultados equivalentes. Si no se detecta una GPU NVIDIA con modo de
+cálculo utilizable mediante `nvidia-smi`, se elige CPU y se informa
+«Sin GPU CUDA: usando CPU.» La detección no instala nada y no garantiza que el
+runtime CUDA incluido por el motor funcione. No se repite automáticamente un
+cálculo que ya arrancó y falló. No se soportan otros backends en esta etapa.
+
+Autorizar muestra el permiso. El estado y el resultado de `plugin-task`,
+`get_plugin_task` y el diagnóstico indican `device` y `device_message` cuando
+corresponde; las tareas antiguas no cambian. La CLI muestra el aviso en stderr
+salvo con `--json`, que devuelve los campos estructurados. La ventana reutiliza
+la línea de estado. La declaración no restringe por sí sola el acceso de un
+motor a la GPU; tampoco sustituye los controles de ejecución ni la firma.
+
+```
+omnicad plugin-publisher motor_nativo --json
+omnicad call get_native_publisher_status plugin=motor_nativo
+```
+
+El MCP `get_native_publisher_status(plugin)` devuelve state (valid, unsigned,
+invalid, unavailable), name, fingerprint y message. También se devuelve
+publisher en check_plugin_package, install_native_plugin, update_native_plugin
+y list_plugins. El comando plugin-publisher sale 0 si la firma es válida;
+1 si falta, no se verifica o falla la consulta. No hay herramienta de agente
+para firmar ni autorizar. Las claves privadas quedan exclusivamente con quien publica;
+ver [ejemplo de firma local](../../ejemplos/plugins/motor_nativo/README.md).
+
+### Visualización científica (P-283)
+
+En Más opciones de los resultados CSV, VTK y VTU, elegí las columnas o el campo escalar y pulsá Ver gráfico.
+La vista VTK/VTU muestra puntos o centros aritméticos de celdas con color según el campo; no representa una superficie
+interpolada ni permite aplicar el gráfico al diseño. La proyección puede ser isométrica, XY, XZ o YZ. El color usa el
+rango completo del campo, incluso si se muestra una muestra de los datos. El CSV muestra dispersión, por fila o por
+columna X y por columna Y; omite pares vacíos, no numéricos o no finitos y declara cuántos omitió.
+El límite predeterminado es 2000 muestras y el máximo 5000. El gráfico no reemplaza la exportación de datos completos.
+
+MCP: `visualize_plugin_data(job, output, field, projection, x_column, y_column, limit, svg_path)`, o con
+`path` en lugar de `job` y `output`. Devuelve un modelo JSON; `svg_path` es opcional y no sobrescribe.
+Los índices de columna empiezan en cero; sin X se usa el número de fila (desde uno), sin Y se usa la primera columna.
+En la CLI, para archivos exportados:
+
+```sh
+omnicad plugin-plot altura.vtk --field altura --projection iso --svg altura.svg
+omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --svg grafico.svg
+```
+
+No hay dependencias nuevas. La vista no modifica el documento ni concede permisos.
 
 ## Errores frecuentes
 

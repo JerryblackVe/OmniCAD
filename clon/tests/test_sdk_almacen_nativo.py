@@ -7,7 +7,7 @@ import pytest
 from _omplugin import escribir, manifiesto
 from _omplugin import id_valido as _id
 
-from omnicad import sdk_almacen_nativo as almacen, sdk_paquetes_nativos as paquetes
+from omnicad import sdk_almacen_nativo as almacen, sdk_paquetes_nativos as paquetes, sdk_zip_nativo as zip_nativo
 
 
 def _archivo(tmp_path, version="1.0.0", hash_valido=True, nombre="motor"):
@@ -95,6 +95,7 @@ def test_directorio_invalido(tmp_path, caso):
 def test_limite_directorio_antes_de_zipfile(tmp_path, monkeypatch):
     ruta = _archivo(tmp_path)
     monkeypatch.setattr(paquetes, "TOPE_DIRECTORIO", 1)
+    monkeypatch.setattr(zip_nativo, "TOPE_DIRECTORIO", 1)
 
     def prohibido(*_):
         pytest.fail("Se abrió ZipFile antes del límite")

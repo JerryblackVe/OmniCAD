@@ -12,8 +12,8 @@ Dónde se aplica cada control:
   CPU. Linux: el cgroup (`memory.max` sin intercambio, `pids.max`, `cgroup.kill`); el CPU se lee de `cpu.stat`.
 - Este módulo impone: tiempo real y disco (vigila la carpeta del trabajo), salida acotada y cancelación.
 - P-271: la entrada de producción exige aislamiento de archivos/red además de los límites. En Linux, sin reserva: si
-  falta un control exigido, el motor no arranca. En Windows, mientras AppContainer no esté verificado (P-290), corre
-  como antes de P-271 dentro del Job Object y se avisa que no hay aislamiento de red ni de archivos.
+  falta un control exigido, el motor no arranca. En Windows, mientras AppContainer/LPAC no esté verificado (P-290),
+  corre con el Job Object y el aviso de que no hay aislamiento de red ni de archivos.
 """
 import functools
 import json
@@ -29,15 +29,20 @@ import threading
 import time
 from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import carpeta_datos
 from . import sdk_aislamiento_nativo as aislamiento
-from . import sdk_almacen_nativo as almacen
+from . import sdk_cola_nativa as cola
+from . import sdk_custodia_nativa as custodia
+from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
 from . import sdk_dependencias_nativas as dependencias
+from . import sdk_gpu_nativa as gpu
+from . import sdk_historial_nativo as historial
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_python_nativo as python
-from .sdk_puertos_nativos import preparar_archivos, puertos
+from .sdk_puertos_nativos import comprobar_salida, preparar_archivos, puertos
 
 TOPE_SALIDA = 64 * 1024          # lo que se guarda de la salida del motor (lo último)
 MAXIMO_PROCESOS = 32             # el motor y sus hijos, a la vez
@@ -133,19 +138,38 @@ class _Ejecucion:
     Cada plataforma pone `_lanzar`, `_aviso`, `_matar`, `_quedan` y `_cerrar_handles`; la vigilancia es una sola.
     """
 
-    def __init__(self, argv, carpeta, entorno, limites, *, salida=None):
+    def __init__(self, argv, carpeta, entorno, limites, *, salida=None, sin_motor=None, confirmar_aislamiento=False):
         self.carpeta, self.salida, self.limites = Path(carpeta), salida and Path(salida), dict(limites)
         self.estado, self.codigo, self.progreso, self.mensaje = "corriendo", None, None, ""
         self._salida_motor = bytearray()
         self._cancelar = threading.Event()
         self._motivo = None
-        self._tope_disco = int(self.limites["disk_mb"]) * 2**20 + tamano_carpeta(self.carpeta)
-        self._lanzar(argv, entorno)              # si falta un control, lanza OSError sin dejar nada corriendo
-        self._inicio = time.monotonic()
-        self._lector = threading.Thread(target=self._leer, daemon=True, name="motor-salida")
-        self._vigia = threading.Thread(target=self._vigilar, daemon=True, name="motor-vigia")
-        self._lector.start()
-        self._vigia.start()
+        self._confirmar_aislamiento = confirmar_aislamiento
+        self._proceso, self._fin_confirmado = None, False
+        try:
+            self._tope_disco = int(self.limites["disk_mb"]) * 2**20 + tamano_carpeta(self.carpeta)
+            self._lanzar(argv, entorno)
+        except BaseException:
+            if sin_motor is not None and (self._proceso is None or self._fin_confirmado):
+                sin_motor()
+            raise
+        self._lector = None
+        try:
+            self._inicio = time.monotonic()
+            self._lector = threading.Thread(target=self._leer, daemon=True, name="motor-salida")
+            self._vigia = threading.Thread(target=self._vigilar, daemon=True, name="motor-vigia")
+            self._lector.start()
+            self._vigia.start()
+        except BaseException:
+            self._confirmar_fin()
+            self._cerrar_handles()
+            if self._lector is not None and self._lector.is_alive():
+                self._lector.join(5)
+            elif not self._proceso.stdout.closed:
+                self._proceso.stdout.close()
+            if sin_motor is not None:
+                sin_motor()
+            raise
 
     # --- público ---
     def cancelar(self):
@@ -182,6 +206,17 @@ class _Ejecucion:
         self._motivo = self._motivo or motivo
         self._matar()
 
+    def _confirmar_fin(self):
+        """Conservar el cupo si el SO todavía no confirma la salida de todos los procesos."""
+        while True:
+            try:
+                self._matar()
+                if self._proceso.poll() is not None and not self._quedan():
+                    return
+            except OSError:
+                pass
+            time.sleep(0.05)
+
     def _vigilar(self):
         proximo_disco = 0.0
         try:
@@ -217,8 +252,8 @@ class _Ejecucion:
                 except OSError:
                     estado, self.mensaje = "fallido", "El motor no dejó un resultado seguro"
             self.mensaje = self.mensaje or _MENSAJES.get(estado, "")
-        except BaseException as error:                        # nunca dejar el trabajo «corriendo» para siempre
-            self._matar()
+        except BaseException as error:
+            self._confirmar_fin()
             estado, self.mensaje = "fallido", f"Error al vigilar el motor: {error}"
         finally:
             self._cerrar_handles()
@@ -257,13 +292,19 @@ class _EjecucionWindows(_Ejecucion):
             self._proceso = subprocess.Popen(
                 argv, cwd=self.carpeta, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, creationflags=_SUSPENDIDO | _SIN_VENTANA, close_fds=True)
+            asignado = False
             try:
                 _exigir_windows(k32.AssignProcessToJobObject(self._job, int(self._proceso._handle)),
                                 "meter el motor en el objeto de trabajo")
+                asignado = True
                 _exigir_windows(ntdll.NtResumeProcess(int(self._proceso._handle)) == 0, "arrancar el motor")
             except BaseException:
-                self._proceso.kill()                                   # nunca corrió: estaba suspendido
-                self._proceso.wait()
+                if asignado:
+                    self._confirmar_fin()
+                else:
+                    self._proceso.kill()  # suspendido, sin hijos
+                    self._proceso.wait()
+                self._fin_confirmado = True
                 self._proceso.stdout.close()
                 raise
         except BaseException:
@@ -289,7 +330,7 @@ class _EjecucionWindows(_Ejecucion):
         cuentas = self._Cuentas()
         if not self._k32.QueryInformationJobObject(self._job, _CLASE_CUENTAS, self._ctypes.byref(cuentas),
                                                    self._ctypes.sizeof(cuentas), None):
-            return False
+            raise OSError("No se pudo comprobar si quedan procesos del motor")
         return cuentas.ActiveProcesses > 0
 
     def _cerrar_handles(self):
@@ -328,10 +369,15 @@ def controles_cgroup(carpeta, memoria):
         faltan.append("el tope de procesos")
     if (Path(carpeta) / "memory.swap.max").exists() and leer("memory.swap.max") != "0":
         faltan.append("el tope de memoria de intercambio")
-    if not (Path(carpeta) / "cgroup.kill").exists():
+    if not os.access(Path(carpeta) / "cgroup.kill", os.W_OK):
         faltan.append("la orden de matar el grupo (núcleo 5.14 o más nuevo)")
     if leer("cpu.stat") is None:
         faltan.append("la cuenta de CPU")
+    try:
+        if not custodia.cgroup_poblado(carpeta):
+            raise OSError("Grupo vacío antes de lanzar")
+    except OSError:
+        faltan.append("la cuenta de procesos del grupo")
     return faltan
 
 
@@ -361,19 +407,24 @@ class _EjecucionLinux(_Ejecucion):
 
     def _lanzar(self, argv, entorno):
         self._cgroup = None
-        systemd_run, nice = shutil.which("systemd-run"), shutil.which("nice")
-        if not systemd_run or not nice:
-            raise ControlesNoDisponibles("No se encontró systemd-run o nice")
+        try:
+            systemd_run, nice = (str(aislamiento._ruta_sistema("/usr/bin/" + n))
+                                 for n in ("systemd-run", "nice"))
+        except OSError as exc:
+            raise ControlesNoDisponibles("No se encontró systemd-run o nice de confianza") from exc
         memoria = int(self.limites["memory_mb"]) * 2**20
         sesion = {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
+        unidad = f"omnicad-motor-{secrets.token_hex(16)}.scope"
         self._proceso = subprocess.Popen(
             [nice, "-n", "10", systemd_run, "--user", "--scope", "--quiet", "--collect", "--no-ask-password",
+             "--unit", unidad,
              "-p", f"MemoryMax={memoria}", "-p", "MemorySwapMax=0", "-p", f"TasksMax={MAXIMO_PROCESOS}",
              # sin esto systemd borra el grupo al saltar el tope y no queda `memory.events` para saber que fue memoria
              "-p", "OOMPolicy=continue",
              "--", "/bin/sh", "-c", _CENTINELA, "centinela", *argv],
             cwd=self.carpeta, env={**entorno, **sesion}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, close_fds=True)
+        habilitado = False
         try:
             import select
             listo = b""
@@ -384,17 +435,30 @@ class _EjecucionLinux(_Ejecucion):
                 raise ControlesNoDisponibles(f"No se pudo crear el grupo de control ({detalle})")
             ruta = next((linea[3:] for linea in Path(f"/proc/{self._proceso.pid}/cgroup").read_text().splitlines()
                          if linea.startswith("0::")), None)
-            if ruta is None:
-                raise ControlesNoDisponibles("El sistema no usa cgroups v2")
+            if ruta is None or Path(ruta).name != unidad or not ruta.startswith("/") or ".." in Path(ruta).parts:
+                raise ControlesNoDisponibles("No se confirmó el cgroup v2 propio")
             self._cgroup = Path("/sys/fs/cgroup" + ruta)
             if faltan := controles_cgroup(self._cgroup, memoria):
                 raise ControlesNoDisponibles(f"No se pudo poner {', '.join(faltan)}")
+            habilitado = True
             self._proceso.stdin.write(ruta.encode() + b"\n")     # recién ahora el centinela pasa a ser el motor
             self._proceso.stdin.flush()
+            if self._confirmar_aislamiento:
+                # Solo el lanzador de confianza emite esta marca antes de execve.
+                # Si el namespace/montaje/seccomp falla, no se devuelve un trabajo vivo.
+                marca = b""
+                if select.select([self._proceso.stdout], [], [], _ESPERA_SCOPE)[0]:
+                    marca = self._proceso.stdout.readline(4096)
+                if marca != b"AISLAMIENTO_PREPARADO\n":
+                    raise ControlesNoDisponibles(aislamiento.SIN_LINUX)
         except BaseException:
-            self._matar()
-            self._proceso.kill()                                # el motor nunca corrió: solo el centinela
-            self._proceso.wait()
+            if habilitado:
+                self._confirmar_fin()  # escribir en la tubería pudo habilitar el motor
+            else:
+                self._matar()
+                self._proceso.kill()  # la orden de arrancar no se envió
+                self._proceso.wait()
+            self._fin_confirmado = True
             self._proceso.stdout.close()
             self._cerrar_handles()
             raise
@@ -421,7 +485,7 @@ class _EjecucionLinux(_Ejecucion):
                 pass                                            # el grupo ya no existe: no queda nadie
 
     def _quedan(self):
-        return bool((self._leer_cgroup("cgroup.procs") or "").strip())
+        return custodia.cgroup_poblado(self._cgroup)
 
     def _cerrar_handles(self):
         self._matar()
@@ -447,9 +511,14 @@ def limpiar():
     base = carpeta_trabajos()
     if not base.is_dir():
         return
+    try:
+        protegidos = cola.protegidos(cola.raiz(base))
+    except (OSError, ValueError):
+        return  # si no se sabe quién espera, no se borran temporales
     limite = time.time() - 2 * paquetes.LIMITES_MAXIMOS["seconds"]
     for hijo in base.iterdir():
-        if hijo.is_dir() and hijo.stat().st_mtime < limite:
+        if (hijo.is_dir() and hijo.stat().st_mtime < limite
+                and hijo.name not in protegidos and not (historial.raiz(base) / hijo.name).exists()):
             shutil.rmtree(hijo, ignore_errors=True)
 
 
@@ -484,7 +553,8 @@ def valor_argumento(nombre, declarado, valor):
     return repr(float(valor)) if tipo == "float" else str(valor)
 
 
-def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None):
+def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None,
+                  preparado=None, config_esperada=None, exclusivo=False, buscar_cache=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -494,14 +564,20 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     if registro is None:
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
     if not gestor.concedido(nombre):
+        # Los formatos firmados con firma inválida no pueden correr.
+        if registro["manifest"].get("format") in (6, 7):
+            firmas.exigir_firma(registro["manifest"])
         raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
-    if sha_esperado is not None and registro["sha256"] != sha_esperado:
+    sha_inicial = registro["sha256"]
+    if sha_esperado is not None and sha_inicial != sha_esperado:
         raise ValueError("Cambió la versión instalada")
     manifiesto = registro["manifest"]
     tarea = manifiesto.get("tasks", {}).get(tarea_id)
     if tarea is None:
         raise ValueError(f"El plugin {nombre} no tiene la tarea «{tarea_id}»; tiene: "
                          f"{', '.join(manifiesto.get('tasks', {})) or 'ninguna'}")
+    if type(exclusivo) is not bool:
+        raise ValueError("Modo de ejecución inválido")
     valores = dict(valores or {})
     declarados = tarea.get("args", {})
     if extra := set(valores) - set(declarados):
@@ -516,15 +592,29 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         if entrada is not None and len(puertos_entrada) != 1:
             raise ValueError("La tarea no tiene una única entrada")
         entradas = {next(iter(puertos_entrada)): entrada} if entrada is not None else {}
+    if "gpu" in tarea:
+        # La elección puede tardar: conservar la identidad y volver a comprobarla antes del lanzamiento.
+        sha_esperado = registro["sha256"]
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
+    dispositivo, aviso_dispositivo = gpu.elegir_dispositivo(tarea)
+    if dispositivo is not None:
+        textos[gpu.MARCADOR] = dispositivo
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
     paquete = Path(_corta(gestor.extraccion(nombre)))       # comprueba que sus archivos no cambiaron
     motor = paquete.joinpath(*manifiesto["engines"][tarea["engine"]].split("/"))
     limites = paquetes.limites_efectivos(tarea)
     trabajo = carpeta_trabajos() / secrets.token_hex(6)
     trabajo.mkdir(parents=True)
+    turno = None
     try:
         argumentos, salidas = preparar_archivos(trabajo, tarea, paquetes.EXTENSIONES, entradas, textos, cancelacion)
         salida = salidas.get("salida") if "inputs" not in tarea else None
-        (trabajo / "config.json").write_text(json.dumps(gestor.config(nombre)), encoding="utf-8")
+        config = gestor.config(nombre)
+        if config_esperada is not None and config != config_esperada:
+            raise ValueError("Cambió la configuración")
+        (trabajo / "config.json").write_text(json.dumps(config), encoding="utf-8")
         # Marca de qué corre acá, antes de lanzar: si OmniCAD se cae, la carpeta que `limpiar` encuentra lo dice. El
         # estado vivo está en `sdk_tareas_nativas` (el motor muere con el proceso que lo lanzó: ningún otro lo sigue).
         (trabajo / "estado.json").write_text(json.dumps({"plugin": nombre, "task": tarea_id, "state": "corriendo"}),
@@ -540,35 +630,87 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                        "TEMP": str(trabajo), "TMP": str(trabajo)}
         else:
             entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
-        cerrojo = almacen._exclusion(gestor.carpeta()) if sha_esperado is not None else nullcontext()
+        cerrojo = (cola._global(gestor.carpeta(), cancelacion.is_set if cancelacion is not None else None)
+                   if sha_esperado is not None else nullcontext())
         with cerrojo:
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
-            aislamiento.verificar_version(paquete, manifiesto["files"], cancelacion)
-            if sha_esperado is not None and ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_esperado
-                                              or not gestor.concedido(nombre)):
+            if ((gestor.instalados().get(nombre) or {}).get("sha256") != sha_inicial
+                    or not gestor.concedido(nombre)):
                 raise PermissionError("Cambió la versión o autorización")
-            if sha_esperado is None and not gestor.concedido(nombre):
-                raise PermissionError("Autorización quitada")
-            if cancelacion is not None and cancelacion.is_set():
-                raise InterruptedError("Tarea cancelada")
-            try:
-                argv = python.comando(paquete, manifiesto, tarea["engine"], argumentos, aislado=not job_object)
-                argv[0] = _corta(motor)
-                if not job_object:
-                    argv = aislamiento.envolver(paquete, trabajo, argv, **({"bibliotecas": bibliotecas} if bibliotecas else {}))
-                ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
-            except ControlesNoDisponibles:
-                aislamiento._estado.cache_clear()
-                raise
-            except OSError as exc:
-                aislamiento._estado.cache_clear()
-                if job_object:
-                    raise ValueError(f"No se pudo iniciar el motor: {exc}") from exc
-                raise ValueError(aislamiento.SIN_LINUX) from exc
+            archivo = None
+            if preparado is not None:
+                efectivos = {k: valores.get(k, d["default"]) for k, d in declarados.items()}
+                archivo = preparado(trabajo, tarea, registro["sha256"], efectivos, config)
+                if cancelacion is not None and cancelacion.is_set():
+                    raise InterruptedError("Tarea cancelada")
+        if archivo is not None:
+            archivo.finalizar("en_cola", cola._EN_COLA, "")
+        turno = cola.Turno(cola.raiz(trabajo.parent), trabajo.name, exclusivo,
+                           cancelado=cancelacion.is_set if cancelacion is not None else None)
+
+        def arrancar(cancelado):
+            cancelado_obj = SimpleNamespace(is_set=cancelado)
+            if archivo is not None:
+                # Comparar bytes preparados con el inventario persistente sin copiar otra vez.
+                historial.verificar(trabajo, archivo.registro, 0, cancelado_obj)
+            config_bytes = json.dumps(config).encode("utf-8")
+            ruta_config = trabajo / "config.json"
+            if (comprobar_salida(trabajo, ruta_config, {"required": True, "label": "Configuración"},
+                                 len(config_bytes)) != len(config_bytes) or ruta_config.read_bytes() != config_bytes):
+                raise ValueError("Cambió la copia de configuración")
+
+            def revalidar():
+                vigente = gestor.instalados().get(nombre) or {}
+                if cancelado():
+                    raise InterruptedError("Tarea cancelada")
+                if (vigente.get("sha256") != registro.get("sha256")
+                        or not gestor.concedido(nombre) or not gestor.disponible()):
+                    raise PermissionError("Cambió la versión o autorización")
+                if gestor.config(nombre) != config or Path(_corta(gestor.extraccion(nombre))) != paquete:
+                    raise ValueError("Cambió la configuración o el paquete")
+
+            # P-271: no montar archivos extra ni bytes distintos del inventario instalado.
+            with cola._global(gestor.carpeta(), cancelado):
+                revalidar()
+                aislamiento.verificar_version(paquete, manifiesto["files"], cancelado_obj)
+            reutilizada = (buscar_cache(archivo, trabajo, cancelado_obj)
+                           if buscar_cache is not None and archivo is not None else None)
+            with cola._global(gestor.carpeta(), cancelado):
+                revalidar()
+                if reutilizada is not None:
+                    ejecucion = reutilizada
+                else:
+                    try:
+                        argv = python.comando(paquete, manifiesto, tarea["engine"], argumentos, aislado=not job_object)
+                        argv[0] = _corta(motor)
+                        if not job_object:
+                            # P-290: en Windows AppContainer/LPAC sigue pendiente; ahí se conservan el Job Object y sus límites.
+                            argv = aislamiento.envolver(paquete, trabajo, argv, confirmar=True,
+                                                      **({"bibliotecas": bibliotecas} if bibliotecas else {}))
+                        ejecucion = custodia.EjecucionCustodiada(
+                            turno.ruta, argv, trabajo, entorno, limites_job, salida=salida,
+                            confirmar_aislamiento=not job_object)
+                    except ControlesNoDisponibles:
+                        aislamiento._estado.cache_clear()
+                        raise
+                    except OSError as exc:
+                        aislamiento._estado.cache_clear()
+                        if job_object:
+                            raise ValueError(f"No se pudo iniciar el motor: {exc}") from exc
+                        raise ValueError(aislamiento.SIN_LINUX) from exc
+                if archivo is not None:
+                    archivo.finalizar("corriendo", "", "")
+                if cancelado():
+                    raise InterruptedError("Tarea cancelada")
+                return ejecucion
+
+        ejecucion = cola.EjecucionEnCola(trabajo, turno, arrancar, cancelacion)
+        ejecucion.dispositivo, ejecucion.aviso_dispositivo = dispositivo, aviso_dispositivo
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
         return ejecucion
     except BaseException:
-        shutil.rmtree(trabajo, ignore_errors=True)
+        if turno is None or not cola.retenido(turno.ruta):
+            shutil.rmtree(trabajo, ignore_errors=True)
         raise

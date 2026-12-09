@@ -52,18 +52,19 @@ def test_inventario_no_expone_extra(version, caso):
         aislamiento.verificar_version(paquete, inventario)
 
 
-def test_windows_con_appcontainer_pendiente(monkeypatch):
-    """P-290: en Windows corre con el Job Object y avisa; en otro sistema el paquete win-amd64 no corre."""
+@pytest.mark.parametrize("plataforma", ["win32", "linux"])
+def test_windows_con_appcontainer_pendiente(monkeypatch, plataforma):
+    """Criterio 4: en Windows corre con Job Object y aviso; el paquete Windows no corre en otro sistema."""
     aislamiento._estado.cache_clear()
     monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "win-amd64")
+    monkeypatch.setattr(aislamiento.sys, "platform", plataforma)
     try:
-        estado = aislamiento.estado_aislamiento()
-        if sys.platform == "win32":
-            assert estado == {"platform": "win-amd64", "available": True, "backend": "job-object",
-                              "reason": None, "notice": aislamiento.AVISO_WINDOWS}
-        else:
-            assert estado == {"platform": "win-amd64", "available": False, "backend": None,
-                              "reason": aislamiento.SIN_WINDOWS, "notice": None}
+        windows = plataforma == "win32"
+        assert aislamiento.estado_aislamiento() == {
+            "platform": "win-amd64", "available": windows, "backend": "job-object" if windows else None,
+            "reason": None if windows else aislamiento.SIN_WINDOWS,
+            "notice": aislamiento.AVISO_WINDOWS if windows else None}
+        assert aislamiento.usa_job_object() is windows
     finally:
         aislamiento._estado.cache_clear()
 
@@ -83,12 +84,12 @@ def test_control_no_disponible(monkeypatch):
         aislamiento._estado.cache_clear()
 
 
-def _kernel(version, argv):
+def _kernel(version, argv, *, confirmar=False):
     if not sys.platform.startswith("linux") or os.getuid() == 0:
         pytest.skip("Requiere Linux con usuario común")
     paquete, trabajo = version
     try:
-        comando = aislamiento.envolver(paquete, trabajo, argv)
+        comando = aislamiento.envolver(paquete, trabajo, argv, confirmar=confirmar)
     except OSError as exc:
         pytest.skip(f"Backend Linux no disponible: {exc}")
     return subprocess.run(comando, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, cwd=trabajo)
@@ -204,3 +205,41 @@ def test_estado_por_plataforma_y_cache(monkeypatch):
         assert llamadas == [1]
     finally:
         aislamiento._estado.cache_clear()
+
+
+def test_kernel_confirmacion(version):
+    r = _kernel(version, None, confirmar=True)
+    assert r.returncode == 0, r.stderr.decode(errors="replace")
+    assert r.stdout == b"AISLAMIENTO_PREPARADO\nAISLAMIENTO_OK\n"
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Bibliotecas de sistema Linux")
+def test_bibliotecas_no_modificables(tmp_path, monkeypatch):
+    raiz = tmp_path / "lib"
+    raiz.mkdir()
+    (raiz / "libajena.so").write_bytes(b"ajena")
+    (raiz / "libajena.so").chmod(0o666)
+    monkeypatch.setattr(aislamiento, "_BIBLIOTECAS", (str(raiz),))
+    # Aísla la validación de descendientes de la validación previa de ancestros.
+    monkeypatch.setattr(aislamiento, "_ruta_sistema", lambda _: raiz)
+    with pytest.raises(OSError, match="aislamiento Linux"):
+        aislamiento._bibliotecas_sistema()
+
+
+def test_cancelacion_archivo_vacio(version):
+    paquete, _ = version
+    (paquete / "prueba").write_bytes(b"")
+    cancelar = threading.Event()
+    cancelar.set()
+    with pytest.raises(InterruptedError):
+        aislamiento.verificar_version(paquete, {"prueba": hashlib.sha256(b"").hexdigest()}, cancelar)
+
+
+def test_kernel_sin_confirmacion_si_falla_montaje(version):
+    _, trabajo = version
+    # Obstáculo sintético: el lanzador no puede preparar su raíz privada.
+    (trabajo / ".aislamiento").mkdir()
+    r = _kernel(version, None, confirmar=True)
+    assert r.returncode == 125
+    assert b"AISLAMIENTO_PREPARADO" not in r.stdout
+    assert not (trabajo / "prueba").exists()
