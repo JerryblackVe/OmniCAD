@@ -24,7 +24,7 @@ omnicad setup --cliente todos --aplicar  # lo hace: respalda cada archivo con .b
 - Carpeta de datos del puente: `OMNICAD_PUENTE_DIR` es la variable que se usa. `OMNICAD_PUENTE_FUSION_DIR` se sigue aceptando solo
   por compatibilidad con lo viejo y, si ambas están, gana `OMNICAD_PUENTE_FUSION_DIR`. La regla rige igual en
   `io_archivos/puente_fusion.py` y en el complemento `integraciones/fusion/OmniCADPuente/OmniCADPuente.py`.
-- Claude Code: usa `claude mcp add --scope user`; la skill va a `~/.claude/skills/omnicad/`.
+- Claude Code: usa `claude mcp add --scope user`; las skills van a `~/.claude/skills/omnicad/` y `~/.claude/skills/omnicad-plugins/`.
 - OpenCode: suma `mcp.omnicad` a `~/.config/opencode/opencode.jsonc` (o `.json`). Con `todos`, la skill queda solo en
   `~/.claude/skills/` porque OpenCode también lee esa carpeta (dos copias darían «duplicate skill name»).
 - Cline CLI: suma `mcpServers.omnicad` a `~/.cline/data/settings/cline_mcp_settings.json` y copia la skill a

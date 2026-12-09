@@ -1,0 +1,88 @@
+---
+name: omnicad-plugins
+description: Hacer, empaquetar, instalar, probar y correr plugins de OmniCAD (CAD 3D paramétrico): plugins Python (.whl: herramientas, operaciones del timeline, paneles, tarjetas) y plugins nativos (.omplugin: motores EXE/ELF fuera de proceso, con Python o bibliotecas científicas incluidas, firma, GPU). Usala siempre que el pedido sea crear un plugin o complemento para OmniCAD, armar su paquete, revisar un .whl o .omplugin, correr o depurar una tarea de plugin, o 'make an OmniCAD plugin', 'pack a plugin', 'native engine for OmniCAD', 'extend OmniCAD'. NO la uses para modelar piezas (skill omnicad), para plugins de Fusion 360, Blender o Rhino, ni para arreglar el código del propio OmniCAD.
+---
+
+# Plugins de OmniCAD
+
+Guía completa y comprobada en `docs/plugins/README.md`; ejemplos en `ejemplos/plugins/`. Esta skill es el camino corto.
+Todo se hace con `omnicad` (CLI) o con las herramientas del MCP `omnicad`. Respuesta siempre `{"ok": ...}`;
+en falla, `error_kind` y `pistas`.
+
+## Lo que vos NO podés hacer (es de la persona, a propósito)
+
+- **Autorizar** un plugin nativo y **instalar o activar** un `.whl`: solo en OmniCAD, Archivo › Plugins. Pedíselo en
+  una línea; no hay herramienta ni forma de saltearlo, ni la busques.
+- Tocar `~/.claude`, claves privadas del publicador o paquetes que no armaste vos.
+- Correr un motor sin aislamiento: si falta, la tarea no arranca y lo dice (nunca hay modo sin topes).
+
+## 1. Elegí el tipo
+
+| Quiero... | Tipo | Ejemplo para copiar |
+|---|---|---|
+| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica` |
+| Un programa propio (Rust, C++, Python incluido, ciencia con NumPy) que lee y escribe datos | **Plugin nativo** `.omplugin` (motor fuera de proceso, con límites) | `ejemplos/plugins/motor_nativo`, `ejemplos/plugins/python_externo` |
+
+Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de otro lenguaje o de otro autor.
+
+## 2. Plugin Python (.whl)
+
+1. Copiá el ejemplo más parecido. El ID: minúsculas, números y `_`, empieza con letra, hasta 24 caracteres, sin `__`.
+   Cambialo en tres lugares: `pyproject.toml`, nombre `omnicad_plugin_<ID>.py` y prefijo `plugin_<ID>__` de cada `TIPO`.
+2. Escribí el código. No importes Qt. Las bibliotecas pesadas se importan dentro de la función que las usa.
+3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
+   ejecutarlo.
+4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo, Aceptar y reiniciar OmniCAD.
+5. `list_plugins()`: `loaded` tiene que ser `true` y sin `error`. Probá cada herramienta con un resultado numérico.
+
+Errores típicos y su arreglo: tabla «Errores frecuentes» del README de plugins.
+
+## 3. Plugin nativo (.omplugin)
+
+Es un ZIP con `manifest.json` y archivos con su SHA-256. Formatos: 1 geometría, 2 puertos con nombre, 3 datos JSON/CSV,
+4 STEP/STL/3MF/BREP/G-code/VTK/VTU, 5 autopruebas, 6 firma del publicador (obligatoria desde aquí), 7 GPU, 8 Python
+incluido, 9 dependencias científicas. Elegí el más bajo que alcance. Plataformas: `win-amd64` y `linux-x64`.
+
+1. Compilá el motor y armá el paquete con el `empaquetar.py` del ejemplo (formato 6 en adelante lleva `--clave` y
+   `--publicador`; la clave privada nunca va dentro del paquete).
+2. `check_plugin_package(path="mi.omplugin")`: ID, tareas y avisos, sin ejecutar nada.
+3. `install_native_plugin(path="mi.omplugin")`: queda **inactivo**. Pedile a la persona Archivo › Plugins › Autorizar
+   (muestra permisos, licencias y la huella de la firma).
+4. `get_native_isolation_status()` dice si este equipo puede aislar motores. `diagnose_native_plugin(plugin="mi")`
+   revisa los archivos y, ya autorizado, corre sus autopruebas.
+5. `list_plugin_tasks(plugin="mi")` lista tareas, puertos y límites.
+6. `start_plugin_task(plugin="mi", task="escalar", args={"escala": 2.0}, bodies=["c1"])` devuelve un `job`;
+   `get_plugin_task(job="...")` dice el estado y el avance (`en_cola`, `corriendo`, `listo`, `fallido`...).
+7. Con el trabajo `listo`: `get_plugin_task_result(job="...")` describe las salidas; `read_plugin_task_output(job="...",
+   output="informe")` lee JSON o CSV; `get_plugin_task_result(job="...", apply=true)` agrega UN paso al timeline
+   (Ctrl+Z lo deshace; pide el permiso `aplicar_resultados`).
+8. `cancel_plugin_task(job="...")` corta el motor; `retry_plugin_task(job="...")` repite con las mismas entradas.
+9. Actualizar: `update_native_plugin(plugin="mi", path="nuevo.omplugin")` (la versión nueva vuelve a pedir
+   autorización). Quitar: `uninstall_native_plugin(plugin="mi")`.
+
+En la terminal, el mismo flujo: `omnicad plugin-task mi escalar escala=2 --apply`, `omnicad plugin-jobs`,
+`omnicad plugin-retry <job>`, `omnicad plugin-isolation`, `omnicad plugin-python mi`, `omnicad plugin-dependencies mi`.
+`start_plugin_task` no sirve dentro de `omnicad call` ni `batch` (el motor muere con el proceso): usá `plugin-task`.
+Todo lo demás: `omnicad call <herramienta> clave=valor --json`.
+
+## 4. Más allá de una tarea
+
+- Encadenar tareas: `start_plugin_task(plugin="mi", task="siguiente", inputs={"tabla": ["@job:<id>:informe"]})`.
+- Optimizar argumentos: `start_plugin_optimization(...)`, `get_plugin_optimization()` y `cancel_plugin_optimization(optimization="...")`;
+  la CLI usa `omnicad plugin-optimize`.
+- Ver datos: `visualize_plugin_data(job="...", output="campo")` o `omnicad plugin-plot`.
+- Firma del publicador: `get_native_publisher_status(plugin="mi")`. Una firma válida no certifica quién es: eso lo
+  decide la persona.
+- Python o bibliotecas incluidas en el paquete, sin ejecutar nada: `get_plugin_python_runtimes(plugin="mi")` y
+  `get_plugin_dependencies(plugin="mi")`.
+- Preferencias del plugin: `get_plugin_settings(plugin="mi")` y `set_plugin_settings(plugin="mi", values={...})`.
+
+## Reglas
+
+- El motor nunca ve el documento vivo: recibe una copia y devuelve archivos que OmniCAD valida antes de aplicar.
+- Sin red ni descargas al instalar ni al correr; todo va dentro del paquete, con sus licencias.
+- Probá con un resultado numérico (volumen, caja, conteo), no con «no falló». Cuando falla, leé `error_kind` y `pistas`.
+- Antes de dar el plugin por listo: lista de control de `docs/plugins/README.md`, `check_plugin_package` limpio y
+  una corrida real de cada tarea.
+- Sobre el límite de Windows: el Job Object pone los topes pero no aísla red ni archivos; avisá a la persona
+  («Sin aislamiento de red ni de archivos en Windows»).
