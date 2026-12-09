@@ -424,3 +424,30 @@ def test_textos_con_tildes_no_rompen_la_salida_con_consola_no_utf8(pieza):
         assert r.returncode == 0 and "parámetro" in r.stdout.decode("utf-8")
         r = subproceso("call", "herramienta_que_no_existe", env=entorno)
         assert r.returncode == 2 and "No existe la herramienta" in r.stderr.decode("utf-8")
+
+
+# ---------------------------------------------------------------- P-289: diagnóstico nativo de OCC
+def test_brep_roto_deja_el_json_de_la_cli_parseable(tmp_path):
+    """OCC escribe «File was not written with this version of the topology» en el descriptor 1: con un BREP roto
+    el JSON de `--json` tiene que seguir siendo una sola línea parseable."""
+    doc, roto = tmp_path / "n.omnicad", tmp_path / "roto.brep"
+    roto.write_bytes(b"CASCADE Topology V1, (c) Open Cascade\nLocations 0\nbasura\n")
+    assert subproceso("new", doc).returncode == 0
+    r = subproceso("call", "insert_file", "--doc", doc, "--json", f"path={roto}")
+    assert r.returncode == 1
+    salida = como_json(r.stdout.decode("utf-8"))
+    assert salida["ok"] is False and salida["error_kind"] == "IMPORT_FAILED"
+
+
+def test_leer_brep_roto_no_silencia_el_resto_de_la_salida(tmp_path, capfd):
+    """El descriptor 1 vuelve a la normalidad: lo que se escribe después de leer un BREP roto sí sale."""
+    from omnicad.nucleo import intercambio
+    from omnicad.nucleo.geometria import ErrorGeometria
+    roto = tmp_path / "roto.brep"
+    roto.write_bytes(b"basura")
+    with pytest.raises(ErrorGeometria):
+        intercambio.leer_brep(roto)
+    os.write(1, b"despues\n")
+    sys.stdout.write("python\n")
+    salida = capfd.readouterr().out
+    assert "topology" not in salida and "despues" in salida and "python" in salida

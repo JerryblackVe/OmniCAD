@@ -1,5 +1,6 @@
 """P-275: integración real de los formatos geométricos, sin motor externo."""
 import math
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -81,6 +82,27 @@ def test_3mf_copiar_aplicar_exportar(tmp_path, monkeypatch):
     monkeypatch.setattr(tareas, "TOPE_TRIANGULOS", 11)
     with pytest.raises(ValueError, match="triángulos"):
         tareas.leer_resultado(ruta, "3mf")
+
+
+def test_3mf_exporta_muchos_grupos_y_relee_igual(tmp_path, monkeypatch):
+    """P-287: un grupo por cara; el orden de aparición y los grupos sobreviven a exportar y releer."""
+    n = 3000
+    t = np.random.default_rng(1).random((n, 3, 3)) * 100
+    _trabajo(monkeypatch, ml.Malla.desde_triangulos(t, np.arange(n)[::-1].copy()), "3mf")   # aparición ≠ orden numérico
+    copia = ml.leer_3mf(tareas.exportar_resultado("j", tmp_path / "muchos.3mf", "r"))
+    assert len(copia.caras) == n and len(np.unique(copia.grupos)) == n
+    np.testing.assert_array_equal(copia.grupos, np.arange(n))
+    np.testing.assert_allclose(copia.triangulos(), t, atol=1e-9)
+
+
+def test_partes_por_grupo_es_de_una_pasada():
+    """P-287: con 100 000 grupos, una pasada tarda ~1 s; recorrer todas las caras por grupo, ~17 s."""
+    n = 100_000
+    malla = ml.Malla.desde_triangulos(np.random.default_rng(2).random((n, 3, 3)) * 100, np.arange(n))
+    inicio = time.perf_counter()
+    partes = tareas._partes_por_grupo(malla)
+    assert time.perf_counter() - inicio < 6
+    assert len(partes) == n and all(len(p.caras) == 1 for p in partes)
 
 
 def test_brep_copia_aplicacion_y_exportacion(tmp_path, monkeypatch):

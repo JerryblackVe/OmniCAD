@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
 """Lectura/escritura STEP, IGES y BREP a nivel kernel (la capa io_archivos los usa para archivos de usuario)."""
+import contextlib
+import ctypes
 import hashlib
 import io
 import os
 import re
+import sys
 import tempfile
+import threading
 
 from . import motor as _motor
 
@@ -477,9 +481,41 @@ def huella_visual(forma):
     return hashlib.sha256(geometria + b"\nTShapes " + formas).digest()
 
 
+_CERROJO_STDOUT = threading.Lock()    # dos hilos a la vez guardarían /dev/null como «el descriptor original»
+
+
+@contextlib.contextmanager
+def _sin_stdout_nativo():
+    """P-289: OCC escribe sus diagnósticos con `std::cout` (p. ej. «File was not written with this version of the
+    topology»), directo al descriptor 1: rompía el JSON de la CLI. Solo durante este bloque el descriptor 1 va a
+    /dev/null; el resto de los errores de otras operaciones no se toca. shortcut: el descriptor es del proceso, así
+    que un hilo que imprima justo en ese instante pierde la línea (las lecturas entre sí van con cerrojo); Windows sin probar (ucrtbase)."""
+    with _CERROJO_STDOUT:
+        try:
+            sys.stdout.flush()
+            guardado = os.dup(1)
+        except (OSError, ValueError, AttributeError):       # sin descriptor 1 (pythonw, stdout cerrado)
+            yield
+            return
+        nulo = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(nulo, 1)
+            yield
+        finally:
+            try:        # lo que OCC dejó en el búfer de C se vacía todavía hacia /dev/null, no hacia el tubo real
+                ctypes.CDLL("ucrtbase" if os.name == "nt" else None).fflush(None)
+            except (OSError, AttributeError):
+                pass
+            os.dup2(guardado, 1)
+            os.close(guardado)
+            os.close(nulo)
+
+
 def leer_brep(ruta):
     forma = TopoDS_Shape()
-    if not BRepTools.Read_s(forma, str(ruta), BRep_Builder()):
+    with _sin_stdout_nativo():
+        leido = BRepTools.Read_s(forma, str(ruta), BRep_Builder())
+    if not leido:
         raise ErrorGeometria(f"No se pudo leer el BREP: {ruta}")
     return forma
 
