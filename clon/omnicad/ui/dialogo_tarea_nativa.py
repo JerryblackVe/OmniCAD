@@ -121,6 +121,7 @@ def _tabla_campos(resultado):
         for j, valor in enumerate(valores):
             tabla.setItem(i, j, QTableWidgetItem(valor))
     tabla.resizeColumnsToContents()
+    tabla.setMinimumWidth(tabla.horizontalHeader().length() + 2 * tabla.frameWidth() + 2)     # Mínimo y Máximo a la vista
     tabla.setToolTip("Campos científicos: exportá para leer los valores")
     return tabla
 
@@ -705,11 +706,15 @@ class DialogoTareaNativa(QDialog):
         _decir(self.estado, f"{aviso} Listo." if aviso else mensaje)
 
     def _crecer(self, *_):
-        """Crece (nunca se achica) hasta mostrar todo el contenido, sin pasar el 80 % de la pantalla."""
+        """Crece (nunca se achica) hasta mostrar todo el contenido, a lo alto y a lo ancho, sin pasar el 80 % de la pantalla.
+        Sin el ancho, «Ver gráfico» y los botones de Trabajos guardados quedaban fuera de vista tras una barra horizontal."""
         self.layout().activate()
-        falta = max(0, self.scroll.widget().sizeHint().height() - self.scroll.viewport().height())
-        alto = min(self.height() + falta, self.screen().availableGeometry().height() * 8 // 10)
-        self.resize(self.size().expandedTo(self.sizeHint()).expandedTo(QSize(0, alto)))
+        contenido, marco = self.scroll.widget().sizeHint(), 2 * self.scroll.frameWidth()
+        barra = self.scroll.verticalScrollBar().sizeHint().width()      # se reserva: con barra visible el contenido no entra justo
+        pantalla = self.screen().availableGeometry()
+        ancho = min(self.width() + max(0, contenido.width() + marco + barra - self.scroll.width()), pantalla.width() * 8 // 10)
+        alto = min(self.height() + max(0, contenido.height() + marco + barra - self.scroll.height()), pantalla.height() * 8 // 10)
+        self.resize(self.size().expandedTo(self.sizeHint()).expandedTo(QSize(ancho, alto)))
 
     def _mostrar_vistas_datos(self):
         vistas = getattr(self.trabajo, "vistas_datos", {})
@@ -733,6 +738,7 @@ class DialogoTareaNativa(QDialog):
                 from .visualizacion_cientifica import VistaCientifica
 
                 grafico = VistaCientifica(salida["resultado"], self)
+                grafico.graficado.connect(lambda: QTimer.singleShot(0, self._crecer))      # el gráfico entra sin scroll
                 self.mas.grilla.addWidget(grafico, self.mas.grilla.rowCount(), 0, 1, 2)
         self.mas.setVisible(True)
         self.mas.set_resumen("Vistas previas de datos")

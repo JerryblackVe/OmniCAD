@@ -2,7 +2,7 @@
 import logging
 import threading
 
-from PySide6.QtCore import QByteArray, Qt, QTimer
+from PySide6.QtCore import QByteArray, Qt, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from omnicad import sdk_visualizacion_nativa as visualizacion
@@ -18,6 +18,8 @@ _LOG = logging.getLogger(__name__)
 
 
 class VistaCientifica(QWidget):
+    graficado = Signal()      # el SVG ya se ve: quien la aloja puede crecer
+
     def __init__(self, resultado, padre=None):
         super().__init__(padre)
         self.resultado = resultado
@@ -121,5 +123,6 @@ class VistaCientifica(QWidget):
             self.imagen.load(QByteArray(bruto))
             if self.imagen.renderer().isValid():
                 self.imagen.show()
+                self.graficado.emit()
             else:
                 self.estado.setText("No disponible: SVG inválido")
