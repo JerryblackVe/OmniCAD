@@ -23,6 +23,8 @@ class DialogoOptimizacionNativa(QDialog):
         self._terminado = False
         self.setWindowTitle("Optimizar tarea")
         self.setObjectName("dlg_optimizacion_nativa")
+        self.ensurePolished()
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 70)     # con 4 columnas, «Estado» y «Valor» quedaban fuera de vista
         layout = QVBoxLayout(self)
         rotulo = QLabel(f"Trabajo base: {job}")
         rotulo.setTextFormat(Qt.PlainText)
@@ -73,6 +75,7 @@ class DialogoOptimizacionNativa(QDialog):
         layout.addWidget(self.avance)
         self.estado = QLabel(wordWrap=True)
         self.estado.setTextFormat(Qt.PlainText)
+        self.estado.setMinimumHeight(3 * self.fontMetrics().lineSpacing())     # «Optimización terminada · ID … · Mejor: …» ocupa 3 renglones
         layout.addWidget(self.estado)
         _pie(self, layout, "Busca el mejor valor entre las combinaciones elegidas. Conserva los trabajos "
              "terminados al cancelar; no aplica resultados al documento.", self._aceptar)
