@@ -241,7 +241,7 @@ class DialogoTareaNativa(QDialog):
         self.historial.blockSignals(False)
         self._salidas_enlazables = self._historial_buzon.get("salidas", [])
         if not self.reloj.isActive() and self.trabajo is None:
-            self._actualizar_enlaces()
+            self._actualizar_enlaces(refresco=True)
             self._mostrar_historial()
         elif self.trabajo is not None and not self.reloj.isActive():
             # Conservar las vistas previas y el estado Aplicar, pero mostrar el historial actualizado.
@@ -325,8 +325,9 @@ class DialogoTareaNativa(QDialog):
         control.setToolTip(f"{puerto['label']}: copia {puerto['format'].upper()}")
         return control
 
-    def _actualizar_enlaces(self):
+    def _actualizar_enlaces(self, *, refresco=False):
         declarados, _ = puertos.puertos(self.tareas[self.tarea.currentData()])
+        ausentes_anteriores = self._enlaces_ausentes
         self._enlaces_ausentes = {}
         for nombre, combo in self.enlaces.items():
             anterior = combo.currentData()
@@ -349,7 +350,10 @@ class DialogoTareaNativa(QDialog):
             combo.setToolTip("Elegí una salida guardada del mismo formato" if combo.count() > 1
                              else "No disponible: no hay salidas del mismo formato")
             combo.blockSignals(False)
-        self._cambio_enlace()
+        # Una consulta de metadatos que no cambia la selección no debe borrar el
+        # mensaje de error del último intento de ejecución.
+        if not refresco or ausentes_anteriores != self._enlaces_ausentes:
+            self._cambio_enlace()
 
     def _mostrar_historial(self):
         tiene_historial = self.historial.count() > 1

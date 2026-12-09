@@ -207,6 +207,22 @@ def copiar_salida(base, referencia, destino, formato, cancelacion=None):
     raise ValueError("Puerto de salida desconocido")
 
 
+def copiar_entrada_guardada(carpeta, registro, nombre, destino, cancelacion=None):
+    """Repetición: verificar los bytes efectivamente copiados, no solo una lectura previa."""
+    esperado = registro["inputs"].get(nombre)
+    if not esperado:
+        raise ValueError(NO_RECUPERABLE)
+    for n, puerto, ruta, tope in _archivos(carpeta, registro["declaration"], 0):
+        if n == nombre:
+            cantidad = puertos.comprobar_salida(carpeta, ruta, {**puerto, "required": True}, tope)
+            if cantidad != esperado[0] or _copiar(ruta, Path(destino), cantidad, cancelacion) != esperado:
+                raise ValueError(NO_RECUPERABLE)
+            if cancelacion is not None and cancelacion.is_set():
+                raise InterruptedError("Tarea cancelada")
+            return
+    raise ValueError(NO_RECUPERABLE)
+
+
 class Archivo:
     def __init__(self, trabajo, plugin, tarea_id, tarea, sha, valores, config, *, origenes=None):
         if not id_valido(trabajo.name):

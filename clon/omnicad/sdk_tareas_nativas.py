@@ -421,6 +421,22 @@ def repetir(job, cancelacion=None):
         raise ValueError(historial.NO_RECUPERABLE) from None
     if entradas is None:
         raise ValueError("No disponible: elegí nuevas entradas")
+    if r.get("links"):
+        # En un trabajo encadenado se conservan todas las entradas propias. Verificarlas
+        # también durante la copia para que un cambio posterior a verificar() no pase.
+        declarados, _ = puertos.puertos(r["declaration"])
+
+        def fuente(nombre):
+            puerto = declarados[nombre]
+
+            def copiar(destino):
+                historial.copiar_entrada_guardada(carpeta, r, nombre, destino, cancelacion)
+                if not puerto.get("source"):
+                    leer_resultado(destino, puerto["format"])
+
+            return copiar
+
+        entradas = {n: fuente(n) for n in entradas}
     return _lanzar(r["plugin"], r["task"], r["declaration"], r["sha256"], r["args"], entradas=entradas,
                    cancelacion=cancelacion, config_esperada=r["config"], origenes=r.get("links"))
 
