@@ -34,7 +34,10 @@ fn main() -> ExitCode {
 }
 
 fn carpeta_exe() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("no se sabe dónde está el motor: {e}"))?;
+    // Si el núcleo no permite montar proc aislado, el lanzador da argv[0] absoluto.
+    let exe = std::env::current_exe().or_else(|error| {
+        std::env::args_os().next().map(PathBuf::from).filter(|p| p.is_absolute()).ok_or(error)
+    }).map_err(|e| format!("no se sabe dónde está el motor: {e}"))?;
     Ok(exe.parent().ok_or("motor sin carpeta")?.to_path_buf())
 }
 
@@ -153,6 +156,32 @@ fn unir_mallas(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(unix)]
+fn prueba_aislamiento(args: &[String]) -> Result<(), String> {
+    use std::fs::{File, OpenOptions};
+    use std::net::TcpListener;
+    use std::os::unix::net::UnixListener;
+
+    if args.len() != 3 && args.len() != 4 {
+        return Err("uso: motor aislamiento informe.json".into());
+    }
+    // El cuarto argumento solo se usa en la prueba del anfitrión con un archivo sintético.
+    let ajeno = args.get(3).map(String::as_str).unwrap_or("/etc/passwd");
+    let archivo = File::open(ajeno).is_err();
+    let red4 = TcpListener::bind("127.0.0.1:0").is_err();
+    let red6 = TcpListener::bind("[::1]:0").is_err();
+    let unix = UnixListener::bind("prueba.sock").is_err();
+    let recurso = carpeta_exe()?.join("..").join("resources").join("aviso.txt");
+    let lectura = File::open(&recurso).is_ok();
+    let escritura = OpenOptions::new().write(true).open(&recurso).is_err();
+    let ok = archivo && red4 && red6 && unix && lectura && escritura;
+    let informe = format!(
+        r#"{{"ok":{ok},"archivo_bloqueado":{archivo},"ipv4_bloqueado":{red4},"ipv6_bloqueado":{red6},"unix_bloqueado":{unix},"paquete_leible":{lectura},"paquete_no_escribible":{escritura}}}"#
+    );
+    std::fs::write(&args[2], informe).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn autoprueba(args: &[String]) -> Result<(), String> {
     if args.len() != 3 {
         return Err("uso: motor autoprueba report.json".into());
@@ -176,9 +205,15 @@ fn autoprueba(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(not(unix))]
+fn prueba_aislamiento(_args: &[String]) -> Result<(), String> {
+    Err("No disponible: AppContainer sin verificar".into())
+}
+
 fn correr() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
+        Some("aislamiento") => return prueba_aislamiento(&args),
         Some("autoprueba") => return autoprueba(&args),
         Some("campo_altura") => return ciencia::campo_altura(&args),
         Some("espiral") => return ciencia::espiral(&args),

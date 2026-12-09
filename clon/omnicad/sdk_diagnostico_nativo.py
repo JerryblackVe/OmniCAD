@@ -8,6 +8,7 @@ import unicodedata
 from . import sdk_datos_nativos as datos
 from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_gestor_nativo as gestor
+from . import sdk_gpu_nativa as gpu
 from . import sdk_paquetes_nativos as paquetes
 from . import sdk_puertos_nativos as puertos
 
@@ -93,6 +94,10 @@ def _fila(motor, estado, mensaje, checks=None, salida=""):
 def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
     ejecucion = None
     salida = ""
+
+    def fila(estado, mensaje, checks=None, salida=""):
+        return {**_fila(motor, estado, mensaje, checks, salida), **gpu.datos_dispositivo(ejecucion)}
+
     try:
         ejecucion = ejecutor.iniciar_tarea(nombre, tarea_id, entradas={}, cancelacion=cancelar, sha_esperado=sha)
         while ejecucion.esperar(0.1) in ("en_cola", "corriendo"):
@@ -100,30 +105,34 @@ def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
                 ejecucion.cancelar()
         salida = ejecucion.salida_motor
         if cancelar.is_set() or ejecucion.estado == "cancelado":
-            return _fila(motor, "canceled", "Diagnóstico cancelado", salida=salida)
+            return fila("canceled", "Diagnóstico cancelado", salida=salida)
         if ejecucion.estado != "terminado":
-            mensaje = ejecutor._MENSAJES.get(ejecucion.estado, "Falló la ejecución del motor")
+            if not _vigente(nombre, sha):
+                return _fila(motor, "changed", "Cambió la versión instalada", salida=salida)
+            if not gestor.concedido(nombre):
+                return _fila(motor, "not_granted", "Autorizá el plugin primero", salida=salida)
+            mensaje = ejecucion.mensaje or ejecutor._MENSAJES.get(ejecucion.estado, "Falló la ejecución del motor")
             if ejecucion.estado == "fallido" and ejecucion.codigo not in (None, 0):
                 mensaje = f"El motor salió con código {ejecucion.codigo}"
-            return _fila(motor, "failed", mensaje[:45], salida=salida)
+            return fila("failed", mensaje[:45], salida=salida)
         _, salidas = puertos.puertos(tarea)
         _, rutas = puertos.rutas(ejecucion.carpeta, tarea, paquetes.EXTENSIONES)
         ruta = rutas["report"]
         puertos.comprobar_salida(ejecucion.carpeta, ruta, salidas["report"], TOPE_INFORME)
         with ruta.open("rb") as archivo:
             informe = validar_informe(archivo.read(TOPE_INFORME + 1))
-        return _fila(motor, "passed" if informe["ok"] else "failed",
-                     "Prueba aprobada" if informe["ok"] else "Comprobación fallida", informe["checks"], salida)
+        return fila("passed" if informe["ok"] else "failed",
+                    "Prueba aprobada" if informe["ok"] else "Comprobación fallida", informe["checks"], salida)
     except InterruptedError:
-        return _fila(motor, "canceled", "Diagnóstico cancelado", salida=salida)
+        return fila("canceled", "Diagnóstico cancelado", salida=salida)
     except ejecutor.ControlesNoDisponibles:
-        return _fila(motor, "unavailable", "Sin controles de ejecución en Linux")
+        return fila("unavailable", gestor.motivo_no_disponible())
     except PermissionError:
         if not gestor.concedido(nombre):
-            return _fila(motor, "not_granted", "Autorizá el plugin primero", salida=salida)
-        return _fila(motor, "failed", "No se pudo abrir motor o informe", salida=salida)
+            return fila("not_granted", "Autorizá el plugin primero", salida=salida)
+        return fila("failed", "No se pudo abrir motor o informe", salida=salida)
     except (OSError, ValueError, RuntimeError):
-        return _fila(motor, "failed", "Motor o informe inválido", salida=salida)
+        return fila("failed", "Motor o informe inválido", salida=salida)
     finally:
         if ejecucion is not None:
             if ejecucion.estado in ("en_cola", "corriendo"):
@@ -149,7 +158,8 @@ def diagnosticar(plugin, motor=None, *, ejecutar=True, cancelacion=None):
     except (OSError, ValueError):
         integridad = False
     concedido = gestor.concedido(plugin)
-    disponible = gestor.disponible() and manifiesto["platform"] == paquetes.plataforma_actual()
+    compatible = manifiesto["platform"] == paquetes.plataforma_actual()
+    disponible = gestor.disponible() and compatible
     filas = []
     for nombre in elegidos:
         if cancelar.is_set():
@@ -165,7 +175,8 @@ def diagnosticar(plugin, motor=None, *, ejecutar=True, cancelacion=None):
         elif not gestor.concedido(plugin):
             fila = _fila(nombre, "not_granted", "Autorizá el plugin primero")
         elif not disponible:
-            fila = _fila(nombre, "unavailable", "No disponible: plataforma incompatible")
+            motivo = gestor.motivo_no_disponible() if compatible else "No disponible: plataforma incompatible"
+            fila = _fila(nombre, "unavailable", motivo)
         else:
             id_prueba = pruebas[nombre]
             fila = _probar(plugin, sha, nombre, id_prueba, manifiesto["tasks"][id_prueba], cancelar)

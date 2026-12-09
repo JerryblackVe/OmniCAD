@@ -169,24 +169,40 @@ _DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
 @pytest.fixture
 def motor(monkeypatch, tmp_path, plugin):
     """El motor es un Python con `motor["codigo"]`, dentro de su objeto de trabajo de verdad."""
+    import hashlib
     import uuid
     estado = {"codigo": _COPIAR, "limites": {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50},
-              "carpetas": []}
-    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {"permissions": plugin["permisos"],
-                                                                              "tasks": _TAREAS}}})
+              "carpetas": [], "ejecuciones": 0}
+    paquete = tmp_path / "paquete"
+    paquete.mkdir()
+    ejecutable = paquete / "motor.bin"
+    ejecutable.write_bytes(b"motor")
+    info = ejecutable.stat()
+    manifiesto = {"format": 1, "permissions": plugin["permisos"], "tasks": _TAREAS,
+                  "engines": {"motor": "motor.bin"}, "files": {"motor.bin": hashlib.sha256(b"motor").hexdigest()}}
+    registro = {"sha256": "a" * 64, "manifest": manifiesto,
+                "files": {"motor.bin": [info.st_size, info.st_mtime_ns]}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": registro})
+    monkeypatch.setattr(gestor, "extraccion", lambda _: paquete)
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
 
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
     monkeypatch.setattr(gestor, "config", lambda _: {})
 
-    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, preparado, sha_esperado, cancelacion):
+    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, preparado, sha_esperado, cancelacion, **opciones):
         carpeta = tmp_path / "trabajos" / uuid.uuid4().hex[:12]
         carpeta.mkdir(parents=True)
         if entrada:
             entrada(carpeta / "entrada.stl")
-        preparado(carpeta, _TAREAS[tarea_id], sha_esperado, valores or {}, {})
+        archivo = preparado(carpeta, _TAREAS[tarea_id], sha_esperado, valores or {}, {})
+        buscar = opciones.get("buscar_cache")
+        reutilizada = buscar(archivo, carpeta, cancelacion) if buscar is not None else None
         entorno = _entorno(carpeta)
         estado["carpetas"].append(carpeta)
+        if reutilizada is not None:
+            return reutilizada
+        estado["ejecuciones"] += 1
         return ejecutor.Ejecucion([PY, "-c", estado["codigo"]], carpeta, entorno, estado["limites"],
                                   salida=carpeta / "salida.stl" if _TAREAS[tarea_id]["output"] else None)
     monkeypatch.setattr(ejecutor, "iniciar_tarea", iniciar_tarea)
@@ -210,6 +226,33 @@ def test_la_api_corre_exporta_y_aplica(tmp_path, motor):
     assert sum(map(tuple, r["result"]["bbox"]), ()) == pytest.approx((-5, -5, 0, 5, 5, 10))
     assert len(sesion.doc.estado_final.cuerpos) == 2
     assert api.llamar(sesion, "undo", {})["ok"] and len(sesion.doc.estado_final.cuerpos) == 1
+
+
+@NATIVO
+def test_p270_api_y_cli_reutilizan_sin_lanzar_el_motor(tmp_path, motor, capsys):
+    from omnicad.cli import main
+    from omnicad.io_archivos import proyecto
+
+    sesion = _caja()
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    ids = []
+    for _ in range(2):
+        r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "copiar", "bodies": [cuerpo],
+                                                       "use_cache": True})
+        assert r["ok"], r
+        ids.append(r["result"]["job"])
+        assert tareas.trabajo(ids[-1]).esperar(30) == "listo"
+    assert motor["ejecuciones"] == 1 and ids[0] != ids[1]
+    r = api.llamar(sesion, "get_plugin_task_result", {"job": ids[1]})
+    assert r["result"]["cache_hit"] and r["result"]["cache_source"] == ids[0]
+    ruta = tmp_path / "pieza.omnicad"
+    assert api.llamar(sesion, "save_document", {"path": str(ruta)})["ok"]
+    assert main(["plugin-task", "motor", "copiar", "--doc", str(ruta), "--bodies", cuerpo,
+                 "--use-cache", "--apply"]) == 0
+    assert motor["ejecuciones"] == 1
+    assert "Resultado reutilizado de caché" in capsys.readouterr().err
+    assert len(proyecto.abrir(ruta).estado_final.cuerpos) == 2
+    assert not any(c.exists() for c in motor["carpetas"])
 
 
 @NATIVO
@@ -269,28 +312,40 @@ def test_errores_de_las_herramientas(plugin, monkeypatch):
     cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
     r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir", "bodies": [cuerpo]})
     assert r["error_kind"] == "INVALID_ARGUMENTS" and "no usa cuerpos" in r["mensaje"]
-    monkeypatch.setattr(gestor, "disponible", lambda: False)        # el rechazo fuera de Windows
+    monkeypatch.setattr(gestor, "disponible", lambda: False)
     r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})
-    assert r["error_kind"] == "NATIVE_UNAVAILABLE" and r["mensaje"] == gestor.NO_DISPONIBLE
+    assert r["error_kind"] == "NATIVE_UNAVAILABLE" and r["mensaje"] == gestor.motivo_no_disponible()
     assert not api.llamar(sesion, "list_plugin_tasks", {})["result"]["tasks"][0]["can_run"]
     monkeypatch.setattr(gestor, "disponible", lambda: True)
     plugin["autorizado"] = False
     r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})
     assert r["error_kind"] == "PLUGIN_NOT_GRANTED", r
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "copiar", "bodies": [cuerpo],
+                                                   "use_cache": True})
+    assert r["error_kind"] == "PLUGIN_NOT_GRANTED" and "autorizalo" in r["mensaje"]
 
 
 # ---------------------------------------------------------------- tarjeta «Correr tarea» (etapa 3b)
-def _tarjeta(motor, tarea):
+def _tarjeta(motor, tarea, sesion=None):
     import time
 
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
     from omnicad.registro_uso.detector import UMBRALES
     from omnicad.ui.dialogo_tarea_nativa import DialogoTareaNativa
     app = QApplication.instance() or QApplication([])
-    sesion = _caja()
+    # Las ventanas que dejaron otras pruebas encarecen el recálculo de estilos (se mide el evento de la tarjeta, no eso):
+    # se cierran y borran como al terminar la sesión (conftest), antes de medir.
+    for ajena in app.topLevelWidgets():
+        if ajena.windowType() == Qt.WindowType.Popup:     # lo borra su QCompleter: borrarlo acá es un borrado doble
+            continue
+        ajena.close()
+        ajena.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
+    sesion = _caja() if sesion is None else sesion
     dlg = DialogoTareaNativa("motor", sesion.doc)
     dlg.tarea.setCurrentIndex(dlg.tarea.findData(tarea))
     huecos = []
@@ -326,6 +381,27 @@ def test_la_tarjeta_corre_aplica_sin_trabar_la_ventana(motor):
 
 
 @NATIVO
+def test_p270_tarjeta_avisa_y_aplica_lo_reutilizado(motor):
+    sesion, dlg, clic, hasta, _ = _tarjeta(motor, "copiar")
+    dlg.usar_cache.setChecked(True)
+    clic(dlg.boton_ok)
+    hasta(lambda: dlg.boton_ok.text() == "Aplicar")
+    assert motor["ejecuciones"] == 1 and dlg.estado.text() == "Listo. Aplicalo o exportalo."
+    dlg.reject()
+    _, dlg, clic, hasta, _ = _tarjeta(motor, "copiar", sesion)
+    dlg.usar_cache.setChecked(True)
+    clic(dlg.boton_ok)
+    hasta(lambda: dlg.boton_ok.text() == "Aplicar")
+    assert motor["ejecuciones"] == 1 and dlg.estado.text() == "Resultado reutilizado de caché"
+    assert len(sesion.doc.estado_final.cuerpos) == 1  # el acierto no modifica el documento
+    clic(dlg.boton_ok)
+    assert len(sesion.doc.estado_final.cuerpos) == 2
+    sesion.doc.deshacer()
+    assert len(sesion.doc.estado_final.cuerpos) == 1
+    assert not any(c.exists() for c in motor["carpetas"])
+
+
+@NATIVO
 def test_la_tarjeta_cancela_sin_dejar_procesos(motor):
     from test_sdk_ejecutor_nativo import _muere, _pid
     motor["codigo"] = _DORMIR
@@ -342,7 +418,7 @@ def test_la_tarjeta_cancela_sin_dejar_procesos(motor):
     assert not any(c.exists() for c in motor["carpetas"])
 
 
-def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch):
+def test_la_tarjeta_arma_los_campos_y_avisa_sin_aislamiento(plugin, monkeypatch):
     from PySide6.QtWidgets import QComboBox, QSpinBox
     args = {"n": {"type": "int", "label": "Cantidad", "default": 3, "min": 1, "max": 10 ** 12},
             "modo": {"type": "choice", "label": "Modo", "default": "b", "options": ["a", "b"]},
@@ -353,8 +429,10 @@ def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch
         "permissions": plugin["permisos"], "tasks": {"t": {"title": "T", "input": "stl", "output": None, "args": args}}}}})
     monkeypatch.setattr(gestor, "disponible", lambda: False)
     _, dlg, *_ = _tarjeta(None, "t")
-    assert not dlg.boton_ok.isEnabled() and gestor.NO_DISPONIBLE in dlg.estado.text()
-    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 4 and not dlg.mas.isHidden()  # Tarea+Cuerpos+3 | 2
+    assert not dlg.boton_ok.isEnabled() and gestor.motivo_no_disponible() in dlg.estado.text()
+    # Tarea+Cuerpos+3 | 2 argumentos + enlaces (P-280) + exclusivo (P-281) + caché (P-270)
+    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 10 and dlg.rotulo_historial.isHidden() and not dlg.mas.isHidden()
+    assert not dlg.usar_cache.isEnabled()  # una tarea sin salidas no puede reutilizar resultados
     assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
     assert isinstance(dlg.controles["modo"], QComboBox) and dlg.controles["modo"].currentText() == "b"
     # Novato P-268: «2,0000» → solo los decimales que hacen falta; los 4 siguen para escribir.
@@ -370,7 +448,7 @@ def test_la_tarjeta_no_se_traba_si_lanzar_falla_de_golpe(plugin, monkeypatch):
         "permissions": plugin["permisos"], "tasks": {"t": {"title": "T", "input": "stl", "output": None, "args": {}}}}}})
     monkeypatch.setattr(gestor, "disponible", lambda: True)
 
-    def roto(*_):
+    def roto(*_, **__):
         raise RuntimeError("se rompió la copia")
     monkeypatch.setattr(tareas, "iniciar", roto)
     from omnicad.ui.dialogo_tarea_nativa import SIN_PREVIA
@@ -594,7 +672,7 @@ def test_p275_tarjeta_ciencia(tmp_path, monkeypatch, plugin):
         dlg._mostrar_salidas()
         assert not dlg.boton_ok.isEnabled()
         for boton in dlg._botones_aplicar.values():
-            assert not boton.isEnabled() and "P-283" in boton.toolTip()
+            assert not boton.isEnabled() and "exportar" in boton.toolTip().lower()
         etiquetas = [w.text() for w in dlg.salidas.findChildren(QLabel)]
         assert any("1 capas" in t and "2 mm" in t for t in etiquetas)
         assert any("1 puntos" in t and "0 celdas" in t and "1 campos" in t for t in etiquetas)
@@ -602,6 +680,10 @@ def test_p275_tarjeta_ciencia(tmp_path, monkeypatch, plugin):
         tabla = dlg.mas.findChild(QTableWidget)
         assert tabla.rowCount() == 1 and tabla.columnCount() == 5
         assert [tabla.item(0, i).text() for i in range(5)] == ["altura", "Puntos", "1", "1", "1"]
+        from omnicad.ui.visualizacion_cientifica import VistaCientifica
+
+        vista = dlg.mas.findChild(VistaCientifica)
+        assert vista is not None and vista.selector_a.currentData() == "altura"
     finally:
         dlg.trabajo = None
         dlg.close()
@@ -617,6 +699,107 @@ def test_p279_tarjeta_interrumpida(motor, monkeypatch):
         dlg.historial.setCurrentIndex(1)
         assert not dlg.mas.isHidden() and not dlg.ver_guardado.isEnabled() and dlg.repetir_guardado.isEnabled()
         assert "volvé a correrlo" in dlg.estado.text()
+    finally:
+        dlg.reject()
+
+
+@NATIVO
+def test_p270_mcp_cli_reuso_y_repeticion(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    import os
+
+    from omnicad.cli import main
+
+    declaracion = {"engine": "motor", "title": "Datos", "inputs": {},
+                   "outputs": {"informe": {"format": "json", "label": "Informe"}},
+                   "args": {"pasos": {"type": "float", "label": "Pasos", "default": 5}},
+                   "command": ["{informe}", "{pasos}"],
+                   "limits": {"seconds": 30, "memory_mb": 256, "disk_mb": 16}}
+    paquete = tmp_path / "version"
+    motor = paquete / "engines/motor.exe"
+    motor.parent.mkdir(parents=True)
+    motor.write_bytes(b"motor")
+    ruta = "engines/motor.exe"
+    info = motor.stat()
+    m = {"format": 5, "tasks": {"datos": declaracion, "prueba": declaracion},
+         "permissions": ["motores", "datos"], "engines": {"motor": ruta},
+         "files": {ruta: hashlib.sha256(b"motor").hexdigest()}, "self_tests": {"motor": "prueba"}}
+    registro = {"manifest": m, "sha256": "a" * 64, "files": {ruta: [info.st_size, info.st_mtime_ns]}}
+    autorizado = True
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": registro})
+    monkeypatch.setattr(gestor, "concedido", lambda _: autorizado)
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(gestor, "extraccion", lambda _: paquete)
+    monkeypatch.setattr(gestor, "config", lambda _: {})
+    monkeypatch.setattr(gestor, "carpeta", lambda: tmp_path)
+    monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
+    monkeypatch.setattr(tareas, "_TRABAJOS", {})
+    real = ejecutor.Ejecucion
+    lanzados = []
+    codigo = ("import json,sys; from pathlib import Path; "
+              "Path(sys.argv[1]).write_text(json.dumps({'valor':float(sys.argv[2])}),encoding='utf-8')")
+
+    def ejecutar(ruta, argv, carpeta, entorno, limites, **opciones):
+        lanzados.append(carpeta.name)
+        return real([PY, "-c", codigo, *argv[1:]], carpeta, _entorno(carpeta), limites, **opciones)
+
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", ejecutar)
+    sesion = api.Sesion()
+    antes = sesion.doc.a_dict()
+
+    def correr(**opciones):
+        r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "datos", **opciones})
+        assert r["ok"], r
+        t = tareas.trabajo(r["result"]["job"])
+        assert t.esperar(30) == "listo", t.datos()
+        return t
+
+    a = correr(use_cache=True)
+    assert len(lanzados) == 1 and "cache_hit" not in a.datos()
+    tareas._TRABAJOS.clear()
+    b = correr(use_cache=True, args={"pasos": 5.0})
+    assert len(lanzados) == 1 and b.id != a.id and b.datos()["cache_source"] == a.id
+    assert tareas.resultado_listo(b, "informe").leer() == {"valor": 5.0}
+    assert sesion.doc.a_dict() == antes
+    assert main(["plugin-task", "motor", "datos", "--use-cache", "--read", "informe", "--json"]) == 0
+    assert len(lanzados) == 1
+    c = tareas.repetir(b.id)
+    assert c.esperar(30) == "listo" and len(lanzados) == 2 and "cache_hit" not in c.datos()
+    correr()
+    assert len(lanzados) == 3
+    for _ in range(2):
+        prueba = tareas.iniciar("motor", "prueba", usar_cache=True)
+        assert prueba.esperar(30) == "listo" and "cache_key" not in prueba.archivo.registro
+    assert len(lanzados) == 5
+    autorizado = False
+    with pytest.raises(PermissionError):
+        tareas.iniciar("motor", "datos", usar_cache=True)
+    autorizado = True
+    motor.write_bytes(b"alter")
+    os.utime(motor, ns=(info.st_atime_ns, info.st_mtime_ns))
+    with pytest.raises(ValueError, match="modificados"):
+        tareas.iniciar("motor", "datos", usar_cache=True)
+    assert len(lanzados) == 5
+    assert json.loads((b.archivo.carpeta / "salida/informe.json").read_bytes()) == {"valor": 5.0}
+
+
+def test_p270_tarjeta_cache_no_pierde_opt_in(motor, monkeypatch):
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    fila = {"job": "abcdef012345", "plugin": "motor", "task": "copiar", "title": "Copiar",
+            "state": "listo", "message": "", "can_retry": True}
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    _, dlg, _, hasta, _ = _tarjeta(motor, "copiar")
+    try:
+        hasta(lambda: not dlg._reloj_historial.isActive())
+        assert dlg.usar_cache.isEnabled() and not dlg.usar_cache.isChecked()
+        control = dlg.usar_cache
+        control.setChecked(True)
+        dlg._historial_buzon = {"filas": [fila]}
+        dlg._leer_historial()
+        assert dlg.usar_cache is control and control.isChecked()
+        dlg.tarea.setCurrentIndex(dlg.tarea.findData("dormir"))
+        assert not dlg.usar_cache.isChecked() and not dlg.usar_cache.isEnabled()
     finally:
         dlg.reject()
 
@@ -643,5 +826,63 @@ def test_p280_tarjeta_enlaza_salida_guardada(monkeypatch, plugin):
                                     "caso": {"parameters": True}}
         dlg.enlaces["tabla"].setCurrentIndex(0)
         assert dlg.entradas["tabla"].isEnabled() and not dlg.boton_ok.isEnabled()
+    finally:
+        dlg.reject()
+
+
+def test_p281_tarjeta_conserva_exclusivo_al_refrescar(motor, monkeypatch):
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    fila = {"job": "abcdef012345", "plugin": "motor", "task": "copiar", "title": "Copiar",
+            "state": "en_cola", "message": "En cola: esperando turno", "can_retry": False}
+    _, dlg, _, hasta, _ = _tarjeta(motor, "copiar")
+    try:
+        hasta(lambda: not dlg._reloj_historial.isActive())
+        control = dlg.exclusivo
+        assert not control.isChecked()
+        control.setChecked(True)
+        dlg._historial_buzon = {"filas": [fila], "salidas": []}
+        dlg._leer_historial()
+        assert dlg.exclusivo is control and control.isChecked()
+        dlg.historial.setCurrentIndex(1)
+        assert not dlg.ver_guardado.isEnabled() and not dlg.repetir_guardado.isEnabled()
+    finally:
+        dlg.reject()
+
+
+def test_p280_refrescar_historial_no_cambia_entradas(monkeypatch, plugin):
+    declaracion = {"title": "Analizar", "inputs": {
+        "tabla": {"format": "csv", "label": "Tabla", "source": "file"}},
+        "args": {"factor": {"type": "int", "label": "Factor", "default": 1, "min": 1, "max": 20}},
+        "outputs": {}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"analizar": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    origen = {"job": "abcdef012345", "output": "tabla", "format": "csv",
+              "label": "Tabla", "title": "Medir", "plugin": "otro"}
+    monkeypatch.setattr(tareas, "salidas_enlazables", lambda lista: [origen])
+    _, dlg, _, hasta, _ = _tarjeta(None, "analizar")
+    try:
+        hasta(lambda: dlg.enlaces["tabla"].count() == 2)
+        control = dlg.entradas["tabla"]
+        control.ruta.setText("manual.csv")
+        dlg.controles["factor"].setValue(7)
+        combo = dlg.enlaces["tabla"]
+        combo.setCurrentIndex(1)
+        ref = {"job": origen["job"], "output": "tabla"}
+        fila = {"job": "abcdef012346", "title": "Analizar", "state": "listo", "can_retry": False}
+        dlg._historial_buzon = {"filas": [fila], "salidas": [origen]}
+        dlg._leer_historial()
+        assert dlg.entradas["tabla"] is control and dlg.enlaces["tabla"] is combo
+        assert control.ruta.text() == "manual.csv" and dlg.controles["factor"].value() == 7
+        assert dlg._seleccion() == {"tabla": ref} and not control.isEnabled()
+        dlg._historial_buzon = {"filas": [fila], "salidas": []}
+        dlg._leer_historial()
+        assert dlg._seleccion() == {"tabla": ref} and not dlg.boton_ok.isEnabled()
+        assert "ya no está disponible" in dlg.estado.text()
+        combo.setCurrentIndex(0)
+        assert control.isEnabled() and dlg._seleccion() == {"tabla": {"file": "manual.csv"}}
+        assert dlg.boton_ok.isEnabled()
     finally:
         dlg.reject()

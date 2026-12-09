@@ -1,5 +1,7 @@
 """P-282: informes durables de optimización; cada corrida usa el SDK de tareas."""
 import json
+import time
+import os
 import logging
 import secrets
 import threading
@@ -60,8 +62,16 @@ def _leer(carpeta):
     ruta = carpeta / "registro.json"
     puertos.comprobar_salida(carpeta, ruta, {"required": True, "label": "Optimización"},
                             historial.TOPE_REGISTRO)
-    with ruta.open("rb") as f:
-        r = json.loads(f.read(historial.TOPE_REGISTRO + 1), object_pairs_hook=paquetes._objeto)
+    for intento in range(100):
+        try:
+            with ruta.open("rb") as f:
+                r = json.loads(f.read(historial.TOPE_REGISTRO + 1), object_pairs_hook=paquetes._objeto)
+            break
+        except PermissionError:
+            # Windows niega abrir mientras el escritor reemplaza el archivo; dura milisegundos.
+            if os.name != "nt" or intento == 99:
+                raise
+            time.sleep(0.01)
     return _contrato(r, carpeta.name)
 
 

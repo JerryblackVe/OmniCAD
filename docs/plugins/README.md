@@ -311,10 +311,10 @@ OmniCAD no descarga nada al instalar ni al correr, y el ejemplo se compila con `
 
 | Clave del manifiesto | Qué lleva |
 |---|---|
-| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos), `4` (formatos científicos), `5` (autopruebas) o `6` (firma obligatoria), ID y `x.y.z` |
+| `format`, `id`, `version` | `1` (anterior), `2` (puertos con nombre), `3` (datos), `4` (formatos científicos), `5` (autopruebas), `6` (firma obligatoria) o `7` (GPU opcional, firmado), ID y `x.y.z` |
 | `platform` | `win-amd64` (EXE de Windows de 64 bits) o `linux-x64` (ELF x86-64). Un paquete de otra plataforma se rechaza con un aviso; en macOS no corre ninguno |
 | `compat` | `{"omnicad": ">=0.4", "sdk": "2"}`: versión mínima de OmniCAD y del SDK. Si no alcanza, no se instala |
-| `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento) |
+| `permissions` | Lista de: `motores` (correr el motor), `solidos` (STEP), `mallas` (STL), `aplicar_resultados` (agregar al documento), `datos`, `parametros` y desde formato 7 `gpu` (aceleración opcional) |
 | `files` | El SHA-256 de cada archivo del ZIP. Un archivo de más, de menos o cambiado: no se instala |
 | `engines` | `{"nombre": "engines/x.exe"}` en Windows, `{"nombre": "engines/x"}` en Linux (se revisa que sea un ELF x86-64; el bit de ejecución lo pone OmniCAD al instalar) |
 | `tasks` | Hasta 50: motor, título, plantilla `command`, `input`/`output` (1) o `inputs`/`outputs` (2), `args` tipados y `limits` |
@@ -332,15 +332,15 @@ la versión nueva al lado y recién entonces cambia: si algo falla queda la ante
 Desinstalar borra la versión y su autorización.
 
 **Cómo corre una tarea.** OmniCAD arma la línea de comandos con la plantilla `command` del manifiesto (sin shell; los
-argumentos son tipados y se validan antes) y lanza el motor dentro de un objeto de trabajo de Windows o, en Linux, de un grupo de control propio (cgroup v2
-creado con `systemd-run --user --scope`, con prioridad baja):
+argumentos son tipados y se validan antes). Para ejecutar exige aislamiento real de archivos y red además de los límites.
+En Linux usa espacios de nombres y cgroup v2 (`systemd-run --user --scope`, con prioridad baja):
 
 | Qué ve el motor | Dónde |
 |---|---|
-| Su carpeta actual | Una carpeta propia del trabajo, que se borra si falla, se cancela o pasa un tope |
+| Su carpeta actual | `/trabajo`: carpeta propia, que se borra si falla, se cancela o pasa un tope |
 | `config.json` | En la carpeta actual: la configuración del plugin |
-| Sus recursos y bibliotecas | En la carpeta de la versión instalada (`engines/`, `resources/`…), junto al motor |
-| Entorno | `PATH` = carpeta del motor y temporales en la carpeta del trabajo: en Windows, `SystemRoot` y `TEMP`/`TMP`; en Linux, `HOME`, `TMPDIR` y `LANG=C.UTF-8` |
+| Sus recursos y bibliotecas | `/paquete`, versión de solo lectura (`engines/`, `resources/`…), junto al motor |
+| Entorno | `PATH` = carpeta del motor, `HOME` y `TMPDIR` = `/trabajo`, `LANG=C.UTF-8`; sin variables personales |
 | Progreso | Líneas `PROGRESO n` (0 a 100) en su salida; del resto se guardan los últimos 64 KB |
 
 **Qué impone OmniCAD.** El sistema operativo corta por memoria, tiempo de CPU y cantidad de procesos, impide que un
@@ -350,9 +350,34 @@ En Linux hace falta systemd con la sesión del usuario (`systemctl --user` andan
 OmniCAD lee los archivos del grupo para confirmar cada tope antes de que el motor corra una sola instrucción.
 Sin esos controles la tarea no arranca y lo dice en un renglón; nunca corre sin topes.
 
-**Qué NO aísla todavía.** El motor corre con los permisos de la persona: puede usar la red y leer sus archivos.
-Instalá solo plugins de autores en los que confiás. El SHA-256 prueba que el paquete no se tocó, no quién lo
-hizo. La firma del publicador se describe abajo (P-269); no reemplaza el aislamiento P-271.
+**Aislamiento obligatorio (P-271).** Linux x86-64, usuario común: requiere util-linux del sistema
+(`/usr/bin/unshare`), espacios de nombres de usuario/montaje/PID/IPC/UTS/red/cgroup, seccomp y
+los controles de systemd de arriba. No se instala nada nuevo. El lanzador crea una raíz de solo
+lectura y monta la versión (verificada por SHA-256, sin extras ni enlaces) y el trabajo
+(escritura allí, sin ejecución desde allí). Solo ve bibliotecas de sistema en
+`/lib/x86_64-linux-gnu`, `/usr/lib/x86_64-linux-gnu`, `/lib64`, y `/dev/null`;
+`/proc` solo si puede montarse con PID aislado y subset=pid, si no se omite.
+No monta carpetas personales, /etc, /run ni /sys. Sin capacidades, sin sockets y con
+lista positiva de llamadas al núcleo; los hijos heredan el control. Los argumentos de puertos
+se traducen a /trabajo. No todas las bibliotecas o programas son compatibles con esta ABI
+y lista; si falla un control, no hay motor ni reserva sin aislamiento.
+
+`get_native_isolation_status()` (MCP) y `omnicad plugin-isolation [--json]` muestran
+platform, available, backend, reason y notice. La CLI sale 0 si disponible, 1 si no.
+Se comprueba una vez por sesión con un programa de confianza y los mismos controles;
+cada lanzamiento aplica los controles de nuevo. No se ejecuta ningún plugin al inspeccionar.
+La prueba inicial puede esperar al scope de systemd. Si cambian los controles, reiniciá
+OmniCAD; en Linux nunca se recurre a ejecución sin aislamiento. En Windows, mientras
+AppContainer/LPAC no esté verificado (P-290), Correr tarea sigue disponible con el Job
+Object, que impone los topes, y la tarjeta, la CLI y el MCP muestran el aviso «Sin
+aislamiento de red ni de archivos en Windows». En ese backend de Windows el motor corre
+con los permisos de la persona: puede usar la red y leer sus archivos.
+
+El SHA-256 prueba que el paquete no se tocó, no quién lo publicó. La firma del publicador
+se describe abajo (P-269); no reemplaza el aislamiento P-271. Instalá solo plugins de
+autores de confianza. No es protección contra un núcleo vulnerable ni contra una cuenta
+anfitriona ya comprometida. El límite de disco sigue siendo por vigilancia, no cuota dura.
+La aceptación integrada en WSL y Windows permanece pendiente (ver informe P-271).
 
 **Geometría (formato 1).** Una tarea declara `input` y `output` (`step`, `stl` o nada). El motor nunca recibe el documento vivo:
 
@@ -404,6 +429,31 @@ tener instalado el motor. No se aplica nada automáticamente. En Más opciones d
 tarjeta Correr tarea, elegí el trabajo guardado, Ver o Volver a correr. Los trabajos
 de un plugin desinstalado se consultan y exportan por MCP/CLI.
 
+
+### Caché de resultados idénticos (P-270)
+
+Para tareas deterministas y sin efectos externos, activá «Reusar resultado idéntico»
+en Más opciones, o enviá `use_cache: true` a `start_plugin_task`:
+
+```bash
+omnicad plugin-task motor analizar --input tabla=@medicion.csv --use-cache
+```
+
+La opción está desactivada por defecto. Solo se reutilizan resultados listos de
+ejecuciones con esa opción activada, de la misma tarea, paquete, argumentos efectivos,
+configuración, plataforma y bytes de entrada. Un cambio de cualquiera de esos datos
+produce otra clave. Se valida y copia la salida al nuevo trabajo; el origen queda
+intacto. Si no hay coincidencia válida, corre el motor normalmente. No se comparte
+entre usuarios ni se borra el historial. «Volver a correr» siempre ejecuta el motor.
+No usar esta opción si el motor depende del azar, de archivos externos o tiene
+efectos secundarios. No aplica resultados automáticamente.
+Las autopruebas y tareas sin salida siempre ejecutan el motor. Se comprueban
+los hashes actuales del paquete, las entradas históricas y las copias nuevas.
+La clave incluye versiones de OmniCAD y del SDK; los argumentos float se
+normalizan al valor que recibe el motor. Por seguridad, los formatos posteriores
+al 6 no reutilizan hasta incorporar sus recursos al contrato de clave.
+La revisión de la clave (v2) no reutiliza registros con clave v1, pero conserva
+esos trabajos para consulta y repetición.
 
 ### Encadenar salidas de tareas (P-280)
 
@@ -460,6 +510,22 @@ El tiempo de ejecución empieza al lanzar el motor. Si OmniCAD cae, la cola no
 reanuda automáticamente: el trabajo queda interrumpido y puede repetirse con
 sus copias guardadas. El orden es FIFO, no hay prioridades ni dependencias
 automáticas. El tope limita motores, no suma sus límites individuales de memoria/CPU.
+Un fallo conocido de admisión o arranque conserva un estado de fallo o cancelación
+con sus entradas originales. Se comprueban los SHA de las copias y del inventario
+instalado al llegar el turno; la configuración se guarda bajo el cerrojo de instalación.
+Si no se confirma la terminación del motor y sus hijos, se retiene el cupo aunque
+el dueño haya caído. Un custodio independiente arma el ticket antes de lanzar y
+vigila una tubería del dueño. Al cerrarse cancela por Job Object (Windows, con
+KILL_ON_JOB_CLOSE como protección del custodio) o por cgroup v2 (Linux). Solo
+certifica el fin tras confirmar que no quedan procesos: ActiveProcesses=0 o
+cgroup.events populated=0, respectivamente. La siguiente admisión exige además
+que se haya soltado el cerrojo del dueño. No mata por PID ni reanuda tareas.
+
+Si el custodio también cae sin certificar el fin, o queda un ticket activo de
+la versión anterior sin esa evidencia, el cupo queda retenido por seguridad.
+No mezclar sesiones de versiones anteriores y nuevas sobre el mismo almacén;
+cerrar todas antes de actualizar. La aceptación del backend real Windows/WSL
+y del ejecutable congelado sigue pendiente (ver informe P-281).
 
 ### Optimizar argumentos de tareas (P-282)
 
@@ -539,7 +605,7 @@ Ejemplo de manifiesto completo (el hash de abajo es ilustrativo: al empaquetar, 
 OmniCAD escribe entrada/<puerto>.<ext> y espera salida/<puerto>.<ext> en la carpeta de trabajo. Cada marcador
 es un token completo; si falta una entrada opcional se quita ese token. Si falta una salida obligatoria o
 alguna salida es inválida, no se publica ninguna; si falta una opcional se omite. Se ignoran archivos no declarados.
-No se aceptan enlaces, carpetas ni salidas demasiado grandes. Esto no reemplaza el aislamiento pendiente de P-271.
+No se aceptan enlaces, carpetas ni salidas demasiado grandes. Es un control adicional al aislamiento obligatorio.
 El formato 1 conserva sus rutas y marcadores anteriores.
 
 - list_plugin_tasks muestra inputs y outputs.
@@ -628,7 +694,7 @@ conservan su contrato; un puerto de los cinco formatos nuevos en formato 3 se re
 Todos tienen tope de 256 MiB. Los archivos elegidos requieren `source: "file"`.
 3MF y BREP no llevan source y se aplican con `aplicar_resultados`; conservan
 el paso deshacible de los formatos anteriores. G-code, VTK y VTU solo se
-describen y exportan (visualización en el visor: P-283); nunca se envían a una máquina.
+describen y exportan; los campos escalares VTK/VTU también tienen vista de color (P-283). Nunca se envían a una máquina.
 
 G-code: UTF-8 con BOM opcional, hasta 20 millones de renglones de 64 KiB.
 Resume movimientos, arcos (extremos), extrusión positiva, capas, caja de
@@ -713,7 +779,6 @@ o no se puede ejecutar una prueba solicitada, 130 si se cancela. La misma
 protección de tiempo, memoria y disco de las tareas controla las pruebas;
 no es aislamiento de red o archivos ajenos.
 
-
 ### Firma del publicador (formato 6)
 
 Los paquetes anteriores (1–5) siguen instalables, pero se muestran como «Sin firma
@@ -754,6 +819,32 @@ archivos extra y enlaces. El estado del publicador consultado describe la firma
 del manifiesto, no una nueva lectura de todos los archivos. No protege frente
 a una cuenta local ya comprometida ni revoca remotamente claves.
 
+### GPU opcional (formato 7)
+
+El paquete firmado conserva el contrato de firma del formato 6. Agrega el permiso
+`gpu` y, únicamente en las tareas que lo usan, `"gpu": "cuda"`. Por ejemplo, una tarea
+con dos rutas de cálculo en el mismo motor:
+
+```json
+{"engine":"motor","title":"Calcular","inputs":{},"outputs":{},
+ "gpu":"cuda","command":["calcular","--device","{device}"]}
+```
+
+El marcador completo `{device}` lo decide OmniCAD, no el usuario ni un argumento
+MCP. El motor debe implementar `--device cuda` y `--device cpu` con los mismos
+puertos y resultados equivalentes. Si no se detecta una GPU NVIDIA con modo de
+cálculo utilizable mediante `nvidia-smi`, se elige CPU y se informa
+«Sin GPU CUDA: usando CPU.» La detección no instala nada y no garantiza que el
+runtime CUDA incluido por el motor funcione. No se repite automáticamente un
+cálculo que ya arrancó y falló. No se soportan otros backends en esta etapa.
+
+Autorizar muestra el permiso. El estado y el resultado de `plugin-task`,
+`get_plugin_task` y el diagnóstico indican `device` y `device_message` cuando
+corresponde; las tareas antiguas no cambian. La CLI muestra el aviso en stderr
+salvo con `--json`, que devuelve los campos estructurados. La ventana reutiliza
+la línea de estado. La declaración no restringe por sí sola el acceso de un
+motor a la GPU; tampoco sustituye los controles de ejecución ni la firma.
+
 ```
 omnicad plugin-publisher motor_nativo --json
 omnicad call get_native_publisher_status plugin=motor_nativo
@@ -766,6 +857,27 @@ y list_plugins. El comando plugin-publisher sale 0 si la firma es válida;
 1 si falta, no se verifica o falla la consulta. No hay herramienta de agente
 para firmar ni autorizar. Las claves privadas quedan exclusivamente con quien publica;
 ver [ejemplo de firma local](../../ejemplos/plugins/motor_nativo/README.md).
+
+### Visualización científica (P-283)
+
+En Más opciones de los resultados CSV, VTK y VTU, elegí las columnas o el campo escalar y pulsá Ver gráfico.
+La vista VTK/VTU muestra puntos o centros aritméticos de celdas con color según el campo; no representa una superficie
+interpolada ni permite aplicar el gráfico al diseño. La proyección puede ser isométrica, XY, XZ o YZ. El color usa el
+rango completo del campo, incluso si se muestra una muestra de los datos. El CSV muestra dispersión, por fila o por
+columna X y por columna Y; omite pares vacíos, no numéricos o no finitos y declara cuántos omitió.
+El límite predeterminado es 2000 muestras y el máximo 5000. El gráfico no reemplaza la exportación de datos completos.
+
+MCP: `visualize_plugin_data(job, output, field, projection, x_column, y_column, limit, svg_path)`, o con
+`path` en lugar de `job` y `output`. Devuelve un modelo JSON; `svg_path` es opcional y no sobrescribe.
+Los índices de columna empiezan en cero; sin X se usa el número de fila (desde uno), sin Y se usa la primera columna.
+En la CLI, para archivos exportados:
+
+```sh
+omnicad plugin-plot altura.vtk --field altura --projection iso --svg altura.svg
+omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --svg grafico.svg
+```
+
+No hay dependencias nuevas. La vista no modifica el documento ni concede permisos.
 
 ## Errores frecuentes
 

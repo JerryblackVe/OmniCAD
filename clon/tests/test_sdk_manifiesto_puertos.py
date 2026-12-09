@@ -37,6 +37,7 @@ def test_manifiesto_ejemplo(tmp_path, formato, linux):
             assert leido["tasks"]["estadisticas"]["inputs"]["tabla"]["source"] == "file"
             assert leido["tasks"]["escalar_parametros"]["outputs"]["nuevos"]["apply"] == "parameters"
             assert {"datos", "parametros"} <= set(leido["permissions"])
+            assert leido["tasks"]["aislamiento"]["command"] == ["aislamiento", "{informe}"]
         if formato >= 4:
             assert leido["tasks"]["campo_altura"]["outputs"]["campo_xml"]["format"] == "vtu"
             assert leido["tasks"]["espiral"]["outputs"]["trayectoria"]["format"] == "gcode"

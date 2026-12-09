@@ -18,13 +18,15 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from . import carpeta_datos, sdk
+from . import sdk_aislamiento_nativo as aislamiento
 from . import sdk_almacen_nativo as almacen
 from . import sdk_firmas_nativas as firmas
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import puertos
 
 _LOG = logging.getLogger(__name__)
-NO_DISPONIBLE = "No disponible: motores nativos solo en Windows y Linux"     # un renglón en la tarjeta
+NO_DISPONIBLE = {"win-amd64": aislamiento.SIN_WINDOWS, "linux-x64": aislamiento.SIN_LINUX}.get(
+    paquetes.plataforma_actual(), aislamiento.SIN_PLATAFORMA)
 _REGISTRO = "registro.json"
 _CONFIG = "config.json"
 _CONCESIONES = "concesiones.json"
@@ -36,9 +38,12 @@ def carpeta():
 
 
 def disponible():
-    """Motores EXE en Windows x64 y ELF en Linux x64; en otro sistema se instalan, pero no corren."""
-    actual = paquetes.plataforma_actual()
-    return actual in ("win-amd64", "linux-x64")
+    """Solo si el aislamiento y los límites pasan una prueba real."""
+    return aislamiento.estado_aislamiento()["available"]
+
+
+def motivo_no_disponible():
+    return aislamiento.estado_aislamiento()["reason"] or NO_DISPONIBLE
 
 
 def _larga(ruta):
@@ -293,18 +298,19 @@ def guardar_config(nombre, valores):
     """Valida contra la configuración que declara el paquete y guarda; devuelve la configuración resultante."""
     if not isinstance(valores, dict):
         raise ValueError("La configuración va como {clave: valor}")
-    nueva = config(nombre)
-    defectos = _exigir_registro(nombre)["manifest"].get("config", {})
-    for clave, valor in valores.items():
-        if clave not in nueva:
-            raise ValueError(f"El plugin {nombre} no tiene la opción «{clave}»; tiene: {', '.join(nueva) or 'ninguna'}")
-        defecto = defectos[clave]
-        try:
-            nueva[clave] = _valor_config(defecto, valor)
-        except ValueError:
-            raise ValueError(f"«{clave}» espera {type(defecto).__name__} sin rutas absolutas, como {defecto!r}") from None
-    sdk._escribir_json(_raiz(nombre) / _CONFIG, nueva)
-    return nueva
+    with almacen._exclusion(carpeta()):
+        nueva = config(nombre)
+        defectos = _exigir_registro(nombre)["manifest"].get("config", {})
+        for clave, valor in valores.items():
+            if clave not in nueva:
+                raise ValueError(f"El plugin {nombre} no tiene la opción «{clave}»; tiene: {', '.join(nueva) or 'ninguna'}")
+            defecto = defectos[clave]
+            try:
+                nueva[clave] = _valor_config(defecto, valor)
+            except ValueError:
+                raise ValueError(f"«{clave}» espera {type(defecto).__name__} sin rutas absolutas, como {defecto!r}") from None
+        sdk._escribir_json(_raiz(nombre) / _CONFIG, nueva)
+        return nueva
 
 
 def estado_publicador(nombre):
@@ -319,10 +325,12 @@ def resumen(registro):
         entradas, salidas = puertos(tarea)
         tareas.append({"id": clave, "title": tarea["title"], "input": tarea.get("input"),
                        "output": tarea.get("output"), "inputs": entradas, "outputs": salidas,
-                       "limits": paquetes.limites_efectivos(tarea)})
+                       "limits": paquetes.limites_efectivos(tarea),
+                       **({"gpu": tarea["gpu"]} if "gpu" in tarea else {})})
     return {"id": manifiesto["id"], "kind": "native", "version": manifiesto["version"], "sha256": registro["sha256"],
             "permissions": sorted(manifiesto["permissions"]), "granted": concedido(manifiesto["id"]),
-            "available": disponible(), "unavailable_reason": None if disponible() else NO_DISPONIBLE,
+            "available": disponible(), "unavailable_reason": None if disponible() else motivo_no_disponible(),
+            "isolation_notice": aislamiento.estado_aislamiento().get("notice"),
             "publisher": firmas.estado_firma(manifiesto),
             "tasks": tareas,
             **({"self_tests": manifiesto["self_tests"]} if "self_tests" in manifiesto else {}),

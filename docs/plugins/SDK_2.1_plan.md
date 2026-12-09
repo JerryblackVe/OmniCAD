@@ -54,7 +54,7 @@ Las filas viven en [docs/seguimiento/mejoras.md](../seguimiento/mejoras.md) (P-2
 | 13 | P-282 | Optimización paramétrica sobre los argumentos de una tarea | P-281, P-270 |
 | 14 | P-283 | Visualización científica (campos escalares de VTK/VTU con mapa de color; tablas CSV en gráfico) | P-275 |
 | 15 | P-284 | Aceleración GPU opcional (recurso declarado, detección y vuelta a CPU) | P-276 |
-| 16 | P-285 | Cierre del SDK 2.1: plugin de ejemplo de punta a punta, guía para agentes y auditoría de MCP/CLI | todos |
+| 16 | P-285 | Cierre del SDK 2.1: plugin de ejemplo de punta a punta, guía para agentes y auditoría de MCP/CLI; skill aparte `omnicad-plugins` (cómo hacer un plugin), instalada por `omnicad setup` junto a `omnicad`, con su test (Gerardo, 8/12) | todos |
 
 ## 3. Asignación formal
 
@@ -663,6 +663,84 @@ no enviar documento, no usar shell, no aceptar rutas del reporte, validar límit
 antes de leer, reutilizar exactamente el ejecutor con sus controles. La autoverificación
 no reemplaza P-271 ni P-269. Si falta un control, denegar el lanzamiento.
 
+## 9. Encargo completo · P-271 · Aislamiento de motores
+
+**Rama:** `trabajo/chatgpt-P-271`, base `60ed9b84ed4c99c0be2e4bf78f7948a662ef5ecf`.
+El aislamiento se aplica también a las autopruebas de la sección 8.
+Este encargo sustituye la salida insegura de la fila P-271: nunca volver a Job/cgroup solo.
+
+**Objetivo.** Un motor nativo autorizado no puede leer archivos ajenos, comunicarse por red
+ni salir de los límites existentes. Si falta un control, no se ejecuta. Instalar/inspeccionar
+sigue sin ejecutar código. No cambia la autorización ni el formato del paquete.
+
+**Contrato exacto:**
+- Todos los formatos de manifiesto admitidos pasan por el mismo control al lanzar;
+  sin permiso adicional, configuración de excepción, ruta libre ni opción «sin aislamiento».
+  `iniciar_tarea` es la única entrada de producción, incluidas tareas antiguas y futuras.
+- Linux x86-64: espacios de nombres de usuario, montaje privado, PID, IPC, UTS y red,
+  usando util-linux presente en el sistema, sin instalar nada. Raíz nueva, solo versión
+  extraída de lectura, trabajo de lectura/escritura, bibliotecas del sistema de lectura,
+  proc de PID aislado solo si el núcleo lo admite (si no, sin proc) y /dev/null.
+  No montar HOME, /etc, /run, /sys ni discos.
+  Bibliotecas limitadas a /lib/x86_64-linux-gnu, /usr/lib/x86_64-linux-gnu y /lib64,
+  de dueño root, sin directorios de usuario. Solo usuario común (no root).
+  No conservar descriptores ajenos; sin capacidades y no_new_privs; filtro seccomp
+  nativo, deniega sockets, cambios de espacios de nombres, montaje y syscalls no admitidas.
+  Trabajo y raíz temporal limitados; conservar cgroup v2, muerte de hijos, CPU, memoria,
+  disco, tiempo y cancelación. Las rutas de argumentos de puertos se traducen a la vista
+  aislada sin evaluar texto de usuario. No se permite un modo de reserva.
+- Windows: AppContainer de privilegios reducidos (LPAC), SID propio, sin capacidades de red,
+  sin excepciones de loopback, permisos mínimos sobre copia de versión y trabajo,
+  sin handles de usuario; proceso suspendido hasta verificar token y Job Object.
+  No considerar suficiente un AppContainer normal ni ACL abiertas a todas las aplicaciones.
+  Si no se puede implementar y comprobar el conjunto en Windows real, dejar el lanzamiento
+  deshabilitado con «No disponible: AppContainer sin verificar». El Job Object anterior
+  permanece como mecanismo de límites, no como alternativa de seguridad.
+- Nuevo módulo de aislamiento sin Qt, `estado_aislamiento()` devuelve
+  `{"platform": ..., "available": bool, "backend": "linux-namespaces"|"appcontainer"|null,
+  "reason": string|null}`. Un resultado positivo exige una comprobación real del backend
+  de confianza, no solo comprobar que existe un binario. Se conserva el resultado
+  en sesión para no repetir al refrescar; el lanzamiento comprueba los controles de nuevo.
+  No ejecutar motores para comprobar disponibilidad. Los fallos de preparación o ejecución
+  de los controles abortan; mensajes propios cortos en español.
+- MCP: `get_native_isolation_status()`, sin documento, muestra el resultado; list_plugins
+  y list_plugin_tasks reflejan disponibilidad y motivo, start_plugin_task rechaza con
+  NATIVE_UNAVAILABLE si falta aislamiento. CLI `omnicad plugin-isolation [--json]`,
+  0 disponible, 1 no disponible. No agrega forma de activar un modo inseguro.
+- UI: Archivo › Plugins y tarjeta de tarea conservan la autorización e instalación.
+  Correr tarea/Aceptar queda gris con motivo cuando falta aislamiento. La tarjeta Autorizar
+  explica qué se expone y qué no; no promete seguridad en un backend no verificado.
+- Ejemplo Rust sin crates: tarea de prueba que intenta abrir archivo ajeno sintético,
+  abrir socket, escribir en su propia versión y escribir resultado en trabajo.
+  Informe de resultados; las pruebas del anfitrión crean datos sintéticos, no archivos
+  reales de la persona. El ejemplo no cambia formatos ni permisos de otros motores.
+- Guía, CHANGELOG, catálogo MCP/CLI generado, lista UX. No tocar PROJECT_LOG.md.
+
+**Criterios de aceptación (medibles):**
+1. Formatos previos se inspeccionan/instalan igual, sin procesos; autorización no evita
+   el aislamiento. Un control ausente deja cero procesos del motor y cero temporales.
+2. Linux usuario común/WSL: lectura de un archivo sintético fuera de trabajo y versión
+   falla, incluso con ruta absoluta, relativa y enlace; lectura de paquete y entrada funciona.
+3. Linux: conexión IPv4, IPv6, loopback y socket Unix fallan; cambiar namespace/montaje
+   o recuperar privilegios no funciona; los hijos heredan el mismo aislamiento.
+4. Decisión de Gerardo (8/12, opción A): mientras AppContainer/LPAC no exista y se verifique en P-290,
+   Windows usuario común corre con el Job Object, `available=true`, sus límites y el aviso de un renglón
+   «Sin aislamiento de red ni de archivos en Windows». LPAC, sin capacidades ni excepciones de red, y las
+   pruebas equivalentes de archivos/red/hijos quedan pendientes para P-290; Linux sin aislamiento sigue denegado.
+5. La versión no puede modificarse; el trabajo sí y solo sus resultados se importan;
+   los límites previos, cancelación y limpieza siguen funcionando con el backend aislado.
+6. MCP, CLI y UI informan el mismo estado y motivo; código CLI 0/1; botón gris si no disponible,
+   no congelar cada refresco; captura y prueba a 150 %, lista UX.
+7. Pruebas afectadas, Ruff y ejemplos Rust sin dependencias; catálogos regenerados,
+   guía, CHANGELOG y evidencia real de Windows/Linux. No aceptar un backend por mocks.
+
+**Casos límite y seguridad:** espacios de nombres deshabilitados, systemd sin delegación,
+ruta no ASCII, ruta larga, paquete con enlaces, entorno con secretos, PID hijo, errores de
+montaje, falta de seccomp, red local, cierre del proceso, permisos de archivos amplios.
+No afirmar protección contra fallas del núcleo ni frente a un administrador malicioso;
+no exponer carpetas personales como bibliotecas del sistema. Cualquier ampliación de las
+rutas montadas requiere revisión de seguridad. No iniciar P-269.
+
 ## 10. Encargo completo · P-269 · Firma digital del publicador
 
 **Rama:** `trabajo/chatgpt-P-269`, base `adb1cbd307064ad6874844fbc22a0f290ef256a3`.
@@ -816,6 +894,135 @@ un motor automáticamente después de un cierre o caída.
 no ASCII, cierre antes de fsync, dos consultas simultáneas, más de diez trabajos listos.
 El archivo del historial no es copia de seguridad frente a pérdida física del disco.
 
+## 12. Encargo completo · P-283 · Visualización científica
+
+**Rama:** `trabajo/chatgpt-P-283`, desde `adb1cbd307064ad6874844fbc22a0f290ef256a3`
+(P-275 ya integrado). Independiente de P-279. Solo P-283.
+
+**Objetivo.** Ver valores científicos de un resultado VTK/VTU o CSV sin salir de OmniCAD:
+un mapa de color escalar y un gráfico de pares numéricos. No convertir datos en geometría
+del diseño ni aplicar resultados automáticamente.
+
+**Contrato exacto:**
+- Sin cambiar formatos, permisos ni lectores. Reusar `Datos` y `Rejilla` validados de P-274/P-275,
+  numpy ya presente, y SVG generado por la biblioteca estándar. Sin matplotlib, vtk ni crates.
+- Nuevo `sdk_visualizacion_nativa.py` sin Qt. `visualizar(resultado, *, field=None,
+  projection="iso", x_column=None, y_column=None, limit=2000)`. Limit entero 1–5000.
+  Resultado VTK/VTU: campo escalar (una componente) de puntos o celdas, por nombre exacto.
+  Por defecto primero escalar no vacío en el orden declarado. Puntos se dibujan en su posición;
+  celdas se dibujan en el promedio aritmético de sus vértices, sin interpolación ni fingir
+  superficie continua. Proyección ortográfica iso/xy/xz/yz, misma escala espacial en los ejes.
+  Muestra determinista acotada de índices; total y mostrado explícitos. Rango del campo completo,
+  no solo de muestra; constante en color medio. Paleta secuencial de cinco anclas RGB y
+  gradiente lineal, leyenda mínimo/máximo. Coordenadas escaladas de modo robusto para finitos enormes.
+- CSV: X fila (desde 1, x_column=None) o columna numérica por índice desde 0; Y columna por
+  índice (por defecto 0). Encabezados repetidos distinguibles por índice. Gráfico de dispersión
+  (no unir puntos ni inventar interpolación). Omitir pares no numéricos, vacíos o no finitos;
+  informar total, valid, omitted y shown. Sin pares válidos: error corto. Muestra determinista
+  acotada de pares válidos mediante reservorio con semilla fija; rango X/Y de todos los válidos,
+  no de la muestra. Mantener valores originales y coordenadas normalizadas; no mutar datos.
+- Modelo JSON: kind field/csv, total, shown, sampled, samples. Field: field, association,
+  projection, range [min,max], samples [[index,u,v,value,[r,g,b]],…], u/v centrados con escala
+  común. CSV: x_column, y_column, x_label, y_label, x_range, y_range, valid, omitted,
+  samples [[row,x,y,u,v],…], u/v en [0,1]. Los índices de rejilla son desde 0; filas CSV
+  desde 1. Datos no escalares, formatos distintos, selecciones inválidas: rechazo.
+- SVG autónomo de modelo acotado (sin scripts, recursos externos, HTML ni texto interpretado):
+  puntos, ejes/leyenda y etiquetas numéricas. Escapar y acotar textos de datos. En UI usar colores
+  de tema para fondo/texto/borde; la paleta de datos no cambia con el tema. Mantener original
+  exportable; SVG es vista, no geometría ni datos completos.
+- MCP: `visualize_plugin_data(job=None, output=None, path=None, field=None, projection="iso",
+  x_column=None, y_column=None, limit=2000, svg_path=None)`. Exactamente una fuente: job y
+  puerto de resultado listo de la sesión, o ruta explícita a CSV/VTK/VTU validado. Devuelve
+  modelo JSON; svg_path opcional genera .svg sin sobrescribir archivos existentes, añade exported.
+  No modifica documento ni permisos. CLI `omnicad plugin-plot <archivo> [--field nombre]
+  [--projection iso|xy|xz|yz] [--x-column N] [--y-column N] [--limit N] [--svg ruta.svg] [--json]`.
+  Lee archivo exportado: no depende del historial P-279. 0 éxito, 1 dato inválido.
+- UI: Más opciones de la tarjeta de tarea conserva tabla de campos y previa CSV; añade panel
+  gráfico con selector de campo/proyección o X/Y, botón Ver gráfico y leyenda. Renderizar
+  el SVG propio con QtSvg, sin navegar ni ejecutar HTML. Trabajo pesado en hilo aparte solo
+  a pedido, sin releer archivos ni recorrer datos cada repintado. Campos vectoriales y rejillas
+  vacías sin opción escalar quedan en gris con motivo; CSV sin pares válidos avisa y permite
+  elegir otras columnas. Los datos siguen sin botón Aplicar. G-code no es parte de este ítem.
+- Ejemplo: motor_nativo campo_altura (mapa altura por puntos y area por celdas en VTK/VTU)
+  y estadisticas (CSV normalizada). Guía, CHANGELOG, catálogos, lista UX.
+
+**Criterios de aceptación (medibles):**
+1. VTK/VTU del mismo triángulo producen el mismo mapa escalar de tres puntos, rango
+   y colores; celda con valor conocido en su centro; proyecciones preservan escala.
+2. Constantes, un punto, rejilla vacía, campo vectorial, índices inválidos, valores extremos:
+   sin NaN/infinito ni falsa interpolación; leyenda coincide con rango completo.
+3. CSV 1000 filas, valores conocidos, x por fila/columna, Y seleccionable, duplicados,
+   celdas no numéricas y no finitas; total/valid/omitted y rangos exactos.
+4. Datos grandes: máximo 5000 muestras y SVG acotado, determinismo, rango completo,
+   sin copiar arrays completos adicionales ni cargar todas las filas; medir latencia/memoria.
+5. MCP/CLI con mismo archivo o resultado producen modelo equivalente; SVG válido sin HTML,
+   sin sobrescribir destino, errores claros, no modifica documento, exportación original intacta.
+6. UI: cambiar campo, proyección y columnas, gráfico visible con leyenda, controles grises
+   si no disponibles, no bloquear durante cálculo ni recalcular al repintar; prueba 150 % y UX.
+7. Tests afectados, Ruff, ejemplo Rust real Windows/WSL, catálogos regenerados, guía y
+   CHANGELOG al día. No agregar dependencias ni modificar P-279.
+
+**Casos límite:** filas sin números, encabezado solo, nombres Unicode/HTML, rango constante,
+puntos coincidentes, muestras recortadas, celdas grandes, archivos con tamaño máximo.
+
+## 15. Encargo completo · P-270 · Caché de resultados por hash
+
+**Rama:** `trabajo/chatgpt-P-270` desde `bb86c284bc87b89c19793a2ac6825bf8d61e490a` (P-279 integrado).
+Depende de P-273 y P-279; no depende de P-280/P-281.
+
+**Objetivo.** Reusar resultados persistentes validados de una tarea determinista sin
+lanzar otra vez el motor. No confundir caché con repetir un trabajo explícitamente.
+
+**Archivos:** sdk_cache_nativa (nuevo), sdk_historial_nativo, sdk_tareas_nativas,
+sdk_ejecutor_nativo, API, CLI, tarjeta, tests, guía, CHANGELOG y Registro.
+**Reusar:** preparación de entradas y argumentos efectivos, concesión por SHA,
+historial P-279 y sus hashes, lectores y topes actuales. Sin Qt en SDK ni dependencias.
+
+**Contrato:**
+- Opt-in por ejecución (el usuario confirma que la tarea es determinista y sin
+  efectos externos): `use_cache: bool = false`, CLI `--use-cache`, casilla
+  «Reusar resultado idéntico» en Más opciones. Sin manifiesto o permiso nuevo.
+  No usar caché para tareas sin salidas declaradas, autopruebas ni repetición
+  explícita. Por defecto se conserva la ejecución actual.
+- Clave SHA-256 de JSON canónico versionado: ID del plugin y tarea, SHA del paquete,
+  declaración, argumentos efectivos (incluidos defaults), configuración efectiva,
+  inventario de entradas preparado (nombre, tamaño y hash de bytes; ausencia de
+  opcionales), plataforma/arquitectura y versión del SDK/app. No usar rutas,
+  nombres de cuerpos, mtime ni objetos vivos. No prometer aciertos si un exportador
+  genera bytes diferentes. No compartir entre usuarios. GPU u otro recurso no
+  incluido en la clave deberá invalidarla al integrar P-284.
+- Solo candidatos previamente opt-in, listos y persistentes con alguna salida
+  publicada. Buscar en el historial privado, sin índice mutable ni purga automática.
+  Comprobar clave recalculada, contrato, tamaños y SHA, copiar a la nueva carpeta
+  privada, validar con lectores actuales y comprobar los hashes de las copias.
+  Ausencia, corrupción o incompatibilidad: omitir candidato y correr normalmente.
+  Nunca entregar salida parcial o tocar origen; cancelar antes de arrancar.
+- Acierto tiene ID nuevo, propias entradas/salidas persistentes y mismo camino
+  de revisión, lectura, exportación y aplicación explícita. Registrar `cache_key`
+  y opcional `cache_source` en registro P-279 compatible con los anteriores;
+  estado devuelve `cache_hit` y `cache_source` solo al acertar. El resultado
+  no se aplica solo. En pantalla/CLI, un renglón «Resultado reutilizado de caché».
+- Revalidar instalación, autorización, integridad del paquete y argumentos antes
+  de consultar; conservar cancelación y límites de lectura. Repetir siempre
+  ejecuta el motor. No eliminar historial, ni modificar tareas existentes.
+  No deduplicar ejecuciones concurrentes; la cola corresponde a P-281.
+
+**Criterios de aceptación:**
+1. Misma tarea, bytes, argumentos efectivos y configuración: segundo opt-in crea
+   ID nuevo y resultado idéntico sin lanzar motor; recuperable tras reiniciar.
+2. Cambiar un byte, argumento, configuración, paquete, tarea, nombre de puerto
+   o ausencia opcional cambia clave. Sin opt-in o sin salidas, motor normal.
+3. Revocación, archivo alterado, enlaces, tamaño/hash incorrectos, cancelación:
+   sin reutilización indebida; error o ejecución normal según corresponda.
+4. Salidas múltiples, optional ausente, copia independiente y repetición real;
+   no modificar documento hasta aplicar y Ctrl+Z.
+5. API/CLI/UI coherentes, tests y Ruff, catálogos y lista UX Windows/WSL.
+
+**Casos límite:** historial viejo sin clave, caché dañada, dos sesiones, JSON
+Unicode y orden distinto de claves, argumentos por defecto, disco lleno.
+La caché depende de determinismo declarado por quien la pide; no aísla al motor
+ni detecta dependencias externas o aleatoriedad.
+
 ## 14. Encargo completo · P-280 · Encadenamiento de tareas
 
 **Rama:** `trabajo/chatgpt-P-280` desde `bb86c284bc87b89c19793a2ac6825bf8d61e490a` (P-279 integrado).
@@ -952,6 +1159,34 @@ ventana, pruebas, guía, CHANGELOG y Registro. No cambiar manifiesto ni dependen
 **Casos límite:** cola de otra sesión, cancelación al conceder turno, fallo al
 adquirir cerrojo, sesión cerrada mientras espera, exclusivo intercalado, cola
 llena, motor que falla al iniciar, enlaces de P-280 y repetición de P-279.
+## 13. Encargo completo · P-284
+
+**Rama:** `trabajo/chatgpt-P-284` desde `6c2a38131b1bd0ec8bc334f68788a9a8cfc79e4a`.
+Solo P-284; depende de P-276. No integrar ni tocar los otros ítems.
+
+**Objetivo.** Permitir que un motor declare aceleración GPU opcional y conserve una vía CPU. OmniCAD elige el dispositivo antes de lanzar, informa la elección y nunca exige GPU para instalar ni ejecutar una tarea.
+
+**Base que ya existe, no se duplica:** el manifiesto estricto, permisos y concesión por identidad; la firma P-269, los puertos y marcadores de P-273, el ejecutor con límites y la autoprueba P-276. Sin Qt en el SDK ni paquetes nuevos.
+
+**Contrato:**
+- Manifiesto `format: 7`, firmado con el mismo contrato de 6. Formatos 1–6 intactos; rechazan el permiso y la clave nuevos. La firma cubre ambos. `gpu` es un permiso explícito, mostrado antes de autorizar.
+- Una tarea opcionalmente declara `"gpu": "cuda"` y usa el token completo `"{device}"` en su comando. Es reservado solo en tareas GPU, no puede coincidir con un argumento ni un puerto, y no lo elige el llamador. Sin declaración, comando anterior intacto. El motor debe implementar ambas vías (`cuda` y `cpu`) y mantener iguales puertos y significado de resultados. No se introducen dependencias en OmniCAD.
+- Primera vía de detección: NVIDIA CUDA, mediante la herramienta del controlador `nvidia-smi` en rutas conocidas del sistema, sin shell ni búsqueda en el paquete/PATH; consulta acotada a 2 s. Solo una GPU con modo de cálculo utilizable cuenta como candidata. No certifica disponibilidad del runtime particular del motor. Sin herramienta, sin GPU, modo prohibido o error de detección: `cpu`, aviso exacto «Sin GPU CUDA: usando CPU.» No reintentar una tarea que ya arrancó, ni ocultar errores de cálculo. Otros backends quedan fuera de P-284.
+- La elección se hace solo al iniciar una tarea autorizada y vinculada a su identidad, antes de preparar los archivos; se reutiliza el ejecutor de siempre, sin ampliar permisos o límites. No ejecutar nada al inspeccionar/instalar. Autoprueba declarada puede usar el mismo marcador, sin un ejecutor nuevo.
+- `list_plugin_tasks` y `list_plugins` muestran `gpu` en tareas que lo declaran; `start_plugin_task`, `get_plugin_task`, `get_plugin_task_result` y `diagnose_native_plugin` informan `device` y `device_message` cuando corresponde. CLI `plugin-task` muestra el aviso en un renglón en stderr y mantiene JSON estructurado. La UI reutiliza la línea de estado, no abre otra tarjeta; Autorizar explica el permiso GPU. No se añade un parámetro para forzar GPU ni se inicia una prueba extra.
+
+**Archivos:** `sdk_gpu_nativa.py` (detección y elección), `sdk_paquetes_nativos.py`, `sdk_firmas_nativas.py`, `sdk_ejecutor_nativo.py`, `sdk_tareas_nativas.py`, `sdk_gestor_nativo.py`, `sdk_diagnostico_nativo.py`, `api/herramientas_plugins.py`, `cli/cmd_plugin.py`, `ui/dialogo_plugins.py`, `ui/dialogo_tarea_nativa.py`, tests SDK y documentación. Guía de plugins, CHANGELOG y catálogos regenerados; Registro de avance en PROJECT_LOG, sin cerrar el ítem hasta la verificación.
+
+**Criterios de aceptación (medibles):**
+1. Formatos anteriores siguen funcionando sin detectar GPU; formato 7 válido firmado acepta la declaración; GPU en formato antiguo, permiso ausente, backend desconocido, marcador ausente o colisión se rechazan.
+2. Con detección positiva se sustituye el marcador por `cuda`; con detección negativa, por `cpu`, una sola vez, sin cambiar los demás argumentos. Ausencia, modo prohibido, fallo y timeout vuelven a CPU con el aviso exacto de un renglón.
+3. No se detecta ni lanza sin concesión; cancelación/cambio de identidad durante detección no lanza el motor. Los controles del ejecutor y los límites siguen vigentes; no se relanza un cálculo fallido.
+4. MCP, CLI, diagnóstico y ventana informan el dispositivo elegido y el aviso, sin afirmar que se midió aceleración. La tarjeta Autorizar muestra el permiso. Los tests simulan detección positiva y negativa; una prueba real en Windows/Linux con GPU y motor CUDA verifica ambas vías y equivalencia de resultados.
+5. Ruff, tests afectados, catálogos y lista UX según sección 4; declarar expresamente lo que no se pudo verificar.
+
+**Casos límite:** sin herramienta, salida vacía o inválida, GPU prohibida, múltiples GPU, timeout, manifiesto firmado alterado, argumento o puerto `device`, tarea sin GPU, cancelación durante detección, error del motor GPU después de arrancar.
+
+**Seguridad:** no ejecutar binarios del paquete para detectar GPU, no tomar comandos ni rutas del manifiesto para la detección, no alterar autorización ni saltar aislamiento. El permiso declara el recurso, no es aislamiento de acceso a GPU. El motor debe gestionar su runtime CUDA; no se promete soporte para AMD/Intel ni aceleración real sin medirla.
 
 ## 17. Encargo completo · P-282 · Optimización paramétrica sobre argumentos de una tarea
 

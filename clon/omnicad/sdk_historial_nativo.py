@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 
 from . import sdk_almacen_nativo as almacen
@@ -47,7 +48,15 @@ def _guardar(carpeta, registro):
             f.write(contenido)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(temporal, carpeta / "registro.json")
+        for intento in range(100):
+            try:
+                os.replace(temporal, carpeta / "registro.json")
+                break
+            except PermissionError:
+                # Windows niega el reemplazo mientras otro hilo lee el archivo; el lector suelta en milisegundos.
+                if os.name != "nt" or intento == 99:
+                    raise
+                time.sleep(0.01)
         _sincronizar(carpeta)
     finally:
         if temporal is not None:
@@ -56,7 +65,8 @@ def _guardar(carpeta, registro):
 
 def _contrato(registro):
     puertos._claves(registro, ("format", "plugin", "task", "sha256", "declaration", "args", "config", "state",
-                               "message", "inputs", "outputs", "engine_output", "inputs_complete"), ("links", "cache_key", "cache_source"), "trabajo")
+                               "message", "inputs", "outputs", "engine_output", "inputs_complete"),
+                    ("links", "cache_key", "cache_source"), "trabajo")
 
     def nombre(n):
         return (isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,23}", n) is not None
@@ -71,8 +81,9 @@ def _contrato(registro):
             or not isinstance(registro["args"], dict) or not isinstance(registro["config"], dict)
             or not isinstance(registro["message"], str) or not isinstance(registro["engine_output"], str)):
         raise ValueError(NO_RECUPERABLE)
-    paquetes._tarea(registro["task"], tarea, {tarea["engine"]: ""}, paquetes._PERMISOS, nombre,
-                    5 if "inputs" in tarea else 1)
+    formato = 7 if "gpu" in tarea else (5 if "inputs" in tarea else 1)
+    permisos = paquetes._PERMISOS | ({"gpu"} if formato >= 7 else set())
+    paquetes._tarea(registro["task"], tarea, {tarea["engine"]: ""}, permisos, nombre, formato)
     for clave, declarados in zip(("inputs", "outputs"), puertos.puertos(tarea), strict=True):
         inventario = registro[clave]
         if not isinstance(inventario, dict) or not inventario.keys() <= declarados.keys():
@@ -147,11 +158,13 @@ def _capturar(origen, destino, tarea, indice):
     return inventario
 
 
-def verificar(carpeta, registro, indice):
+def verificar(carpeta, registro, indice, cancelacion=None):
     """No usar rutas guardadas: se derivan del contrato validado."""
     inventario = registro[("inputs", "outputs")[indice]]
     resultado = {}
     for n, p, ruta, tope in _archivos(carpeta, registro["declaration"], indice):
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
         if n not in inventario:
             if p["required"] or ruta.exists() or ruta.is_symlink():
                 raise ValueError(NO_RECUPERABLE)
@@ -164,6 +177,8 @@ def verificar(carpeta, registro, indice):
         leidos = 0
         with ruta.open("rb") as f:
             while bloque := f.read(paquetes.BLOQUE):
+                if cancelacion is not None and cancelacion.is_set():
+                    raise InterruptedError("Tarea cancelada")
                 leidos += len(bloque)
                 if leidos > esperado:
                     raise ValueError(NO_RECUPERABLE)
@@ -172,6 +187,59 @@ def verificar(carpeta, registro, indice):
             raise ValueError(NO_RECUPERABLE)
         resultado[n] = ruta
     return resultado
+
+
+def reutilizar(archivo, trabajo, lector, cancelacion=None):
+    """Busca candidatos opt-in; una copia corrupta es un fallo de caché, no un resultado."""
+    registro = archivo.registro
+    clave = registro["cache_key"] = cache.clave(registro)
+    base = archivo.carpeta.parent
+    tarea = registro["declaration"]
+    destinos = {n: ruta for n, _, ruta, _ in _archivos(trabajo, tarea, 1)}
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
+    try:
+        if puertos._es_enlace(base.lstat()) or not base.is_dir():
+            return None
+        candidatos = sorted(base.iterdir(), reverse=True)
+    except OSError:
+        return None
+    for carpeta in candidatos:
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
+        if carpeta == archivo.carpeta or not id_valido(carpeta.name):
+            continue
+        creados = []
+        try:
+            candidato = _leer(carpeta)
+            if (candidato["state"] != "listo" or not candidato["outputs"] or not candidato["inputs_complete"]
+                    or candidato.get("cache_key") != clave or cache.clave(candidato) != clave):
+                continue
+            verificar(carpeta, candidato, 0, cancelacion)
+            rutas = verificar(carpeta, candidato, 1, cancelacion)
+            limite = paquetes.limites_efectivos(tarea)["disk_mb"] * 2**20
+            if sum(info[0] for info in candidato["outputs"].values()) > limite:
+                continue
+            for n, origen in rutas.items():
+                destino = destinos[n]
+                creados.append(destino)
+                esperado = candidato["outputs"][n]
+                if _copiar(origen, destino, esperado[0], cancelacion) != esperado:
+                    raise ValueError(NO_RECUPERABLE)
+            verificar(trabajo, candidato, 1, cancelacion)
+            puertos.leer_salidas(trabajo, tarea, paquetes.EXTENSIONES,
+                                 {n: f["tope_bytes"] for n, f in paquetes.REGISTRO_FORMATOS.items()}, lector)
+            if cancelacion is not None and cancelacion.is_set():
+                raise InterruptedError("Tarea cancelada")
+        except InterruptedError:
+            raise
+        except Exception:  # una entrada de caché nunca impide intentar la ejecución normal
+            for destino in creados:
+                destino.unlink(missing_ok=True)
+            continue
+        registro["cache_source"] = carpeta.name
+        return cache.EjecucionReutilizada(trabajo)
+    return None
 
 
 def copiar_salida(base, referencia, destino, formato, cancelacion=None):
@@ -201,59 +269,35 @@ def copiar_salida(base, referencia, destino, formato, cancelacion=None):
             esperado = registro["outputs"][nombre]
             try:
                 cantidad = puertos.comprobar_salida(carpeta, ruta, {**puerto, "required": True}, tope)
-                if cantidad != esperado[0] or _copiar(ruta, Path(destino), cantidad, cancelacion) != esperado:
-                    raise ValueError("La salida de origen fue modificada")
+                copiado = _copiar(ruta, Path(destino), cantidad, cancelacion)
             except InterruptedError:
                 raise
             except (OSError, ValueError) as exc:
                 raise ValueError("No se pudo copiar la salida de origen") from exc
+            if cantidad != esperado[0] or copiado != esperado:
+                raise ValueError("La salida de origen fue modificada")
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             return
     raise ValueError("Puerto de salida desconocido")
 
 
-def reutilizar(archivo, trabajo, lector, cancelacion=None):
-    """Busca candidatos opt-in; una copia corrupta es un fallo de caché, no un resultado."""
-    registro = archivo.registro
-    clave = registro["cache_key"] = cache.clave(registro)
-    base = archivo.carpeta.parent
-    tarea = registro["declaration"]
-    destinos = {n: ruta for n, _, ruta, _ in _archivos(trabajo, tarea, 1)}
-    for carpeta in sorted(base.iterdir(), reverse=True):
-        if cancelacion is not None and cancelacion.is_set():
-            raise InterruptedError("Tarea cancelada")
-        if carpeta == archivo.carpeta or not id_valido(carpeta.name):
-            continue
-        creados = []
-        try:
-            candidato = _leer(carpeta)
-            if (candidato["state"] != "listo" or not candidato["outputs"]
-                    or candidato.get("cache_key") != clave or cache.clave(candidato) != clave):
-                continue
-            rutas = verificar(carpeta, candidato, 1)
-            limite = paquetes.limites_efectivos(tarea)["disk_mb"] * 2**20
-            if sum(info[0] for info in candidato["outputs"].values()) > limite:
-                continue
-            for n, origen in rutas.items():
-                destino = destinos[n]
-                creados.append(destino)
-                esperado = candidato["outputs"][n]
-                if _copiar(origen, destino, esperado[0], cancelacion) != esperado:
-                    raise ValueError(NO_RECUPERABLE)
-            puertos.leer_salidas(trabajo, tarea, paquetes.EXTENSIONES,
-                                 {n: f["tope_bytes"] for n, f in paquetes.REGISTRO_FORMATOS.items()}, lector)
+def copiar_entrada_guardada(carpeta, registro, nombre, destino, cancelacion=None):
+    """Repetición: verificar los bytes efectivamente copiados, no solo una lectura previa."""
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
+    esperado = registro["inputs"].get(nombre)
+    if not esperado:
+        raise ValueError(NO_RECUPERABLE)
+    for n, puerto, ruta, tope in _archivos(carpeta, registro["declaration"], 0):
+        if n == nombre:
+            cantidad = puertos.comprobar_salida(carpeta, ruta, {**puerto, "required": True}, tope)
+            if cantidad != esperado[0] or _copiar(ruta, Path(destino), cantidad, cancelacion) != esperado:
+                raise ValueError(NO_RECUPERABLE)
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
-        except InterruptedError:
-            raise
-        except Exception:  # una entrada de caché nunca impide intentar la ejecución normal
-            for destino in creados:
-                destino.unlink(missing_ok=True)
-            continue
-        registro["cache_source"] = carpeta.name
-        return cache.EjecucionReutilizada(trabajo)
-    return None
+            return
+    raise ValueError(NO_RECUPERABLE)
 
 
 class Archivo:
@@ -290,6 +334,16 @@ class Archivo:
         nuevo = {**self.registro, "state": estado, "message": mensaje[:2000], "engine_output": salida[-2000:]}
         _guardar(self.carpeta, nuevo)
         self.registro = nuevo
+
+    def abortar(self, error):
+        """Un fallo conocido de admisión/arranque no es una caída del proceso."""
+        try:
+            estado = "cancelado" if isinstance(error, (InterruptedError, KeyboardInterrupt)) else "fallido"
+            self.finalizar(estado, str(error) or type(error).__name__, "")
+        except (OSError, ValueError):
+            pass  # no ocultar el fallo original si también falla el disco
+        finally:
+            self.cerrar()
 
     def cerrar(self):
         self.cerrojo.__exit__(None, None, None)

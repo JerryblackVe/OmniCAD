@@ -1,4 +1,5 @@
 """Integración P-282: historial, cola y caché reales; el motor es simulado."""
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -27,22 +28,28 @@ def entorno(tmp_path, monkeypatch):
     entrada = tmp_path / "tabla.csv"
     entrada.write_bytes(b"a\n5\n")
     raiz = tmp_path / "trabajos"
+    paquete = tmp_path / "paquete"
+    paquete.mkdir()
+    (paquete / "motor.exe").write_bytes(b"motor")
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: raiz)
     monkeypatch.setattr(gestor, "carpeta", lambda: tmp_path / "plugins")
-    monkeypatch.setattr(gestor, "extraccion", lambda _: tmp_path)
+    monkeypatch.setattr(gestor, "extraccion", lambda _: paquete)
     monkeypatch.setattr(gestor, "disponible", lambda: True)
     monkeypatch.setattr(gestor, "concedido", lambda _: estado["concedido"])
     monkeypatch.setattr(gestor, "config", lambda _: dict(estado["config"]))
     monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {
         "format": 3, "engines": {"motor": "motor.exe"}, "tasks": {"calcular": TAREA},
-        "permissions": ["motores", "datos"]}}})
+        "permissions": ["motores", "datos"], "files": {"motor.exe": hashlib.sha256(b"motor").hexdigest()}}}})
+    # P-271: en esta prueba el motor es simulado; se toma la vía de Windows (Job Object) sin backend real.
+    monkeypatch.setattr(ejecutor.aislamiento, "usa_job_object", lambda: True)
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
     monkeypatch.setattr(optimizacion, "_VIVOS", {})
 
     class Motor:
         codigo, progreso, salida_motor, mensaje = 0, None, "", ""
 
-        def __init__(self, argv):
+        def __init__(self, argv, carpeta):
+            self.carpeta = carpeta
             self.estado = "corriendo" if estado["pausa"] else "terminado"
             self.fin = Event()
             if self.estado == "terminado":
@@ -59,7 +66,11 @@ def entorno(tmp_path, monkeypatch):
             self.estado = "cancelado"
             self.fin.set()
 
-    monkeypatch.setattr(ejecutor, "Ejecucion", lambda argv, *_a, **_k: Motor(argv))
+        def descartar(self):
+            pass
+
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada",
+                        lambda _ruta, argv, carpeta, *_a, **_k: Motor(argv, carpeta))
     t = tareas.iniciar("motor", "calcular", entradas={"tabla": {"file": str(entrada)}})
     assert t.esperar(5) == "listo"
     return estado, entrada, raiz, t.id

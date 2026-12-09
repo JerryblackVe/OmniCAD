@@ -39,7 +39,7 @@ def estado_firma(manifiesto):
     if "publisher" not in manifiesto and manifiesto.get("format") in (1, 2, 3, 4, 5):
         return _resultado("unsigned", SIN_FIRMA)
     p = manifiesto.get("publisher")
-    if (manifiesto.get("format") != 6 or not isinstance(p, dict)
+    if (manifiesto.get("format") not in (6, 7) or not isinstance(p, dict)
             or set(p) != {"name", "public_key", "signature"} or not _nombre_valido(p["name"])
             or not isinstance(p["public_key"], str) or not re.fullmatch(r"04[0-9a-f]{128}", p["public_key"])
             or not isinstance(p["signature"], str) or not re.fullmatch(r"(?:[0-9a-f]{2}){8,72}", p["signature"])):
@@ -82,7 +82,7 @@ def firmar(manifiesto, nombre, privada):
     if (not isinstance(privada, ec.EllipticCurvePrivateKey) or not isinstance(privada.curve, ec.SECP256R1)
             or not _nombre_valido(nombre)):
         raise ValueError("Clave P-256 o publicador inválido")
-    nuevo = {**manifiesto, "format": 6, "publisher": {
+    nuevo = {**manifiesto, "format": 7 if manifiesto.get("format") == 7 else 6, "publisher": {
         "name": nombre, "public_key": privada.public_key().public_bytes(
             serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint).hex()}}
     nuevo["publisher"]["signature"] = privada.sign(bytes_firmados(nuevo), ec.ECDSA(hashes.SHA256())).hex()
