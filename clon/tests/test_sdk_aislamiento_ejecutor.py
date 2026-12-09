@@ -41,7 +41,8 @@ def test_falta_control_no_inicia_y_limpia(instalado, monkeypatch):
         raise OSError("namespace denegado")
 
     monkeypatch.setattr(aislamiento, "envolver", falla)
-    monkeypatch.setattr(ejecutor, "Ejecucion", lambda *a, **k: pytest.fail("Lanzamiento sin aislamiento"))
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada",
+                        lambda *a, **k: pytest.fail("Lanzamiento sin aislamiento"))
     with pytest.raises(ValueError, match="No disponible: aislamiento Linux"):
         ejecutor.iniciar_tarea("p", "prueba")
     assert list(trabajos.iterdir()) == []
@@ -58,13 +59,14 @@ def test_pasa_solo_el_lanzador(instalado, monkeypatch):
         assert trabajo.parent == trabajos
         return ["lanzador-de-confianza", "argumentos"]
 
-    def crear(argv, trabajo, entorno, limites, **kw):
+    def crear(ruta, argv, trabajo, entorno, limites, **kw):
         llamadas.append(argv)
         assert entorno["PATH"] == "/usr/bin:/bin" and kw["confirmar_aislamiento"]
-        return SimpleNamespace(carpeta=trabajo)
+        return SimpleNamespace(carpeta=trabajo, cancelar=lambda: None, esperar=lambda *_: "terminado",
+                               mensaje="", progreso=None, salida_motor="", codigo=0)
 
     monkeypatch.setattr(aislamiento, "envolver", envolver)
-    monkeypatch.setattr(ejecutor, "Ejecucion", crear)
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", crear)
     assert ejecutor.iniciar_tarea("p", "prueba").carpeta.parent == trabajos
     assert llamadas == [["lanzador-de-confianza", "argumentos"]]
 
@@ -96,7 +98,8 @@ def test_cambio_version_no_lanza(instalado, monkeypatch):
         return {"p": {**original["p"], "sha256": "b" * 64}}
 
     monkeypatch.setattr(gestor, "instalados", instalados)
-    monkeypatch.setattr(ejecutor, "Ejecucion", lambda *a, **k: pytest.fail("Lanzó otra versión"))
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada",
+                        lambda *a, **k: pytest.fail("Lanzó otra versión"))
     with pytest.raises(PermissionError, match="Cambió la versión"):
         ejecutor.iniciar_tarea("p", "prueba")
     assert list(trabajos.iterdir()) == []

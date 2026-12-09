@@ -52,7 +52,8 @@ def entorno(tmp_path, monkeypatch):
     monkeypatch.setattr(tareas.ejecutor, "carpeta_trabajos", lambda: base, raising=False)
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
 
-    def iniciar(plugin, tarea_id, valores, *, entradas, preparado, sha_esperado, cancelacion, config_esperada=None):
+    def iniciar(plugin, tarea_id, valores, *, entradas, preparado, sha_esperado, cancelacion, config_esperada=None,
+                **opciones):
         assert plugin == "motor" and tarea_id == "datos" and sha_esperado == registro["sha256"]
         if config_esperada is not None:
             assert config_esperada == config
@@ -60,7 +61,9 @@ def entorno(tmp_path, monkeypatch):
         intentos.append(carpeta)
         carpeta.mkdir(parents=True)
         puertos.preparar_archivos(carpeta, TAREA, tareas.paquetes.EXTENSIONES, entradas, {})
-        reutilizada = preparado(carpeta, TAREA, sha_esperado, valores or {}, config)
+        archivo = preparado(carpeta, TAREA, sha_esperado, valores or {}, config)
+        buscar = opciones.get("buscar_cache")
+        reutilizada = buscar(archivo, carpeta, cancelacion) if buscar is not None else None
         if reutilizada is not None:
             return reutilizada
         llamadas.append((carpeta / "entrada/tabla.csv").read_bytes())

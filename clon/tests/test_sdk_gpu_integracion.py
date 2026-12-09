@@ -1,7 +1,6 @@
 """P-284: integración con el manifiesto firmado y el ejecutor real (sin GPU física)."""
 import hashlib
 import shutil
-from contextlib import nullcontext
 from threading import Event
 from types import SimpleNamespace
 
@@ -60,14 +59,13 @@ def lanzamiento(monkeypatch, tmp_path):
     monkeypatch.setattr(ejecutor.gestor, "config", lambda nombre: {})
     monkeypatch.setattr(ejecutor.gestor, "carpeta", lambda: tmp_path)
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
-    monkeypatch.setattr(ejecutor.almacen, "_exclusion", lambda carpeta: nullcontext())
     argv = []
 
-    def proceso(argumentos, carpeta, entorno, limites, **kwargs):
+    def proceso(ruta, argumentos, carpeta, entorno, limites, **kwargs):
         argv.append(argumentos)
         return SimpleNamespace(carpeta=carpeta, cancelar=lambda: None)
 
-    monkeypatch.setattr(ejecutor, "Ejecucion", proceso)
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", proceso)
     return registro, argv
 
 
@@ -89,13 +87,13 @@ def test_error_gpu_despues_de_arrancar_no_relanza(monkeypatch, lanzamiento):
         detecciones.append(True)
         return True
 
-    def fallo(argumentos, carpeta, entorno, limites, **kwargs):
+    def fallo(ruta, argumentos, carpeta, entorno, limites, **kwargs):
         argv.append(argumentos)
-        return SimpleNamespace(carpeta=carpeta, cancelar=lambda: None, esperar=lambda: "fallido",
+        return SimpleNamespace(carpeta=carpeta, cancelar=lambda: None, esperar=lambda *_: "fallido",
                                progreso=1.0, mensaje="El motor terminó con error", salida_motor="Falló el runtime CUDA")
 
     monkeypatch.setattr(gpu, "cuda_disponible", detectar)
-    monkeypatch.setattr(ejecutor, "Ejecucion", fallo)
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", fallo)
     ejecucion = ejecutor.iniciar_tarea("motor", "calcular", entradas={})
     trabajo = tareas.Trabajo("motor", "calcular", _tarea(), ejecucion)
     assert trabajo.esperar(1) == "fallido"

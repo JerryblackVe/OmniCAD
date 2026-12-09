@@ -190,12 +190,14 @@ def motor(monkeypatch, tmp_path, plugin):
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
     monkeypatch.setattr(gestor, "config", lambda _: {})
 
-    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, preparado, sha_esperado, cancelacion):
+    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, preparado, sha_esperado, cancelacion, **opciones):
         carpeta = tmp_path / "trabajos" / uuid.uuid4().hex[:12]
         carpeta.mkdir(parents=True)
         if entrada:
             entrada(carpeta / "entrada.stl")
-        reutilizada = preparado(carpeta, _TAREAS[tarea_id], sha_esperado, valores or {}, {})
+        archivo = preparado(carpeta, _TAREAS[tarea_id], sha_esperado, valores or {}, {})
+        buscar = opciones.get("buscar_cache")
+        reutilizada = buscar(archivo, carpeta, cancelacion) if buscar is not None else None
         entorno = _entorno(carpeta)
         estado["carpetas"].append(carpeta)
         if reutilizada is not None:
@@ -428,8 +430,8 @@ def test_la_tarjeta_arma_los_campos_y_avisa_sin_aislamiento(plugin, monkeypatch)
     monkeypatch.setattr(gestor, "disponible", lambda: False)
     _, dlg, *_ = _tarjeta(None, "t")
     assert not dlg.boton_ok.isEnabled() and gestor.motivo_no_disponible() in dlg.estado.text()
-    # Tarea+Cuerpos+3 | 2 argumentos + enlaces (P-280) + caché (P-270)
-    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 9 and dlg.rotulo_historial.isHidden() and not dlg.mas.isHidden()
+    # Tarea+Cuerpos+3 | 2 argumentos + enlaces (P-280) + exclusivo (P-281) + caché (P-270)
+    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 10 and dlg.rotulo_historial.isHidden() and not dlg.mas.isHidden()
     assert not dlg.usar_cache.isEnabled()  # una tarea sin salidas no puede reutilizar resultados
     assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
     assert isinstance(dlg.controles["modo"], QComboBox) and dlg.controles["modo"].currentText() == "b"
@@ -738,11 +740,11 @@ def test_p270_mcp_cli_reuso_y_repeticion(tmp_path, monkeypatch):
     codigo = ("import json,sys; from pathlib import Path; "
               "Path(sys.argv[1]).write_text(json.dumps({'valor':float(sys.argv[2])}),encoding='utf-8')")
 
-    def ejecutar(argv, carpeta, entorno, limites, **opciones):
+    def ejecutar(ruta, argv, carpeta, entorno, limites, **opciones):
         lanzados.append(carpeta.name)
         return real([PY, "-c", codigo, *argv[1:]], carpeta, _entorno(carpeta), limites, **opciones)
 
-    monkeypatch.setattr(ejecutor, "Ejecucion", ejecutar)
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", ejecutar)
     sesion = api.Sesion()
     antes = sesion.doc.a_dict()
 
@@ -824,6 +826,26 @@ def test_p280_tarjeta_enlaza_salida_guardada(monkeypatch, plugin):
                                     "caso": {"parameters": True}}
         dlg.enlaces["tabla"].setCurrentIndex(0)
         assert dlg.entradas["tabla"].isEnabled() and not dlg.boton_ok.isEnabled()
+    finally:
+        dlg.reject()
+
+
+def test_p281_tarjeta_conserva_exclusivo_al_refrescar(motor, monkeypatch):
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    fila = {"job": "abcdef012345", "plugin": "motor", "task": "copiar", "title": "Copiar",
+            "state": "en_cola", "message": "En cola: esperando turno", "can_retry": False}
+    _, dlg, _, hasta, _ = _tarjeta(motor, "copiar")
+    try:
+        hasta(lambda: not dlg._reloj_historial.isActive())
+        control = dlg.exclusivo
+        assert not control.isChecked()
+        control.setChecked(True)
+        dlg._historial_buzon = {"filas": [fila], "salidas": []}
+        dlg._leer_historial()
+        assert dlg.exclusivo is control and control.isChecked()
+        dlg.historial.setCurrentIndex(1)
+        assert not dlg.ver_guardado.isEnabled() and not dlg.repetir_guardado.isEnabled()
     finally:
         dlg.reject()
 

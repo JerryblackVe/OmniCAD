@@ -418,6 +418,10 @@ class DialogoTareaNativa(QDialog):
             self.mas.grilla.addWidget(combo, len(extras), 1)
             extras.append(etiqueta)
         self._actualizar_enlaces()
+        self.exclusivo = QCheckBox("Correr en exclusiva")
+        self.exclusivo.setToolTip("Esperar hasta que no haya otros motores corriendo")
+        self.mas.grilla.addWidget(self.exclusivo, len(extras), 1)
+        extras.append("Modo de ejecución")
         self.usar_cache = QCheckBox("Reusar resultado idéntico", self)
         self.usar_cache.setObjectName("usar_cache")
         self.usar_cache.setToolTip("Solo para tareas deterministas sin efectos externos")
@@ -427,7 +431,7 @@ class DialogoTareaNativa(QDialog):
         self._extras_tarea = extras
         self.mas.grilla.addWidget(self.rotulo_historial, len(extras), 0)
         self.mas.grilla.addWidget(self.panel_historial, len(extras), 1)
-        self._resumen_opciones()
+        self._mostrar_historial()
         if antigua:
             disponible = gestor.disponible()
             self.boton_ok.setEnabled(disponible)
@@ -435,14 +439,6 @@ class DialogoTareaNativa(QDialog):
             _decir(self.estado, SIN_PREVIA if disponible else gestor.motivo_no_disponible(), not disponible)
         else:
             self._validar_campos()
-
-    def _resumen_opciones(self):
-        tiene_historial = self.historial.count() > 1
-        self.rotulo_historial.setVisible(tiene_historial)
-        self.panel_historial.setVisible(tiene_historial)
-        extras = self._extras_tarea + (["Trabajos guardados"] if tiene_historial else [])
-        self.mas.setVisible(bool(extras))
-        self.mas.set_resumen(", ".join(extras))
 
     def _elegidos(self, control=None):
         control = self.cuerpos if control is None else control
@@ -476,7 +472,8 @@ class DialogoTareaNativa(QDialog):
         tarea = self.tareas[self.tarea.currentData()]
         if self.trabajo is not None:
             return
-        if any(self.enlaces[n].currentData() == ref for n, ref in self._enlaces_ausentes.items()):
+        if any(n in self.enlaces and self.enlaces[n].currentData() == ref
+               for n, ref in self._enlaces_ausentes.items()):
             motivo = "La salida guardada ya no está disponible"
             self.boton_ok.setEnabled(False)
             self.boton_ok.setToolTip(motivo)
@@ -520,7 +517,11 @@ class DialogoTareaNativa(QDialog):
         valores = {clave: _valor(c) for clave, c in self.controles.items()}
         opciones = {"documento": self.doc} if entradas and any(
             isinstance(v, dict) and v.get("parameters") is True for v in entradas.values()) else {}
-        cache_opcion = {"usar_cache": True} if self.usar_cache.isEnabled() and self.usar_cache.isChecked() else {}
+        modo = {}
+        if self.exclusivo.isChecked():
+            modo["exclusivo"] = True
+        if self.usar_cache.isEnabled() and self.usar_cache.isChecked():
+            modo["usar_cache"] = True
         self.usar_cache.setChecked(False)
         self._lanzando = {}
         self._cancelar_lanzamiento.clear()
@@ -529,10 +530,10 @@ class DialogoTareaNativa(QDialog):
             try:
                 if antigua and entradas is None:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos,
-                                             cancelacion=self._cancelar_lanzamiento, **cache_opcion)
+                                             cancelacion=self._cancelar_lanzamiento, **modo)
                 else:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
-                                             cancelacion=self._cancelar_lanzamiento, **opciones, **cache_opcion)
+                                             cancelacion=self._cancelar_lanzamiento, **opciones, **modo)
                 self._lanzando["trabajo"] = trabajo
                 if self._cancelar_lanzamiento.is_set():
                     trabajo.cancelar()
@@ -575,7 +576,8 @@ class DialogoTareaNativa(QDialog):
             self.avance.setRange(0, 0 if avance is None else 100)     # sin avance del motor: barra «ocupada»
             if avance is not None:
                 self.avance.setValue(round(100 * avance))
-            mensaje = "Revisando el resultado…" if t.estado == "revisando" else t.mensaje or "Corriendo…"
+            mensaje = "En cola: esperando turno" if t.estado == "en_cola" else (
+                "Revisando el resultado…" if t.estado == "revisando" else t.mensaje or "Corriendo…")
             aviso = getattr(t, "aviso_dispositivo", "")
             _decir(self.estado, f"{aviso} {mensaje}" if aviso else mensaje)
             return

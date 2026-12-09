@@ -386,10 +386,10 @@ else:
     Path(sys.argv[3]).write_text(json.dumps({"valor": anterior["valor"] * 2}), encoding="utf-8")
 """
 
-    def ejecutar(argv, carpeta, entorno, limites_job, **opciones):
+    def ejecutar(ruta, argv, carpeta, entorno, limites_job, **opciones):
         return ejecucion_real([PY, "-c", codigo, *argv[1:]], carpeta, _entorno(carpeta), limites_job, **opciones)
 
-    monkeypatch.setattr(ejecutor, "Ejecucion", ejecutar)
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", ejecutar)
     sesion = api.Sesion()
     a = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "producir"})
     assert a["ok"], a

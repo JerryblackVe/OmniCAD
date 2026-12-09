@@ -6602,7 +6602,7 @@ Cualquier operación, receta, código y guía.
 | [`uninstall_native_plugin`](#uninstall_native_plugin) | no | Quita un plugin nativo: borra su paquete, sus archivos y su autorización. |
 | [`list_plugin_tasks`](#list_plugin_tasks) | no | Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida, argumentos, límites y si se pueden correr y aplicar. |
 | [`start_plugin_task`](#start_plugin_task) | no | Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. |
-| [`get_plugin_task`](#get_plugin_task) | no | Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados. |
+| [`get_plugin_task`](#get_plugin_task) | no | Estado de un trabajo de plugin nativo: en_cola, corriendo, revisando, listo, fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados. |
 | [`retry_plugin_task`](#retry_plugin_task) | no | Vuelve a correr un trabajo guardado con sus entradas originales, si conserva la versión y configuración autorizadas. |
 | [`cancel_plugin_task`](#cancel_plugin_task) | no | Cancela un trabajo de plugin nativo: corta el motor de esta sesión y todos sus procesos; conserva las entradas guardadas. |
 | [`get_plugin_task_result`](#get_plugin_task_result) | sí | Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .3mf, .brep, .json, .csv, .gcode, .vtk o .vtu) y/o aplica las elegidas en UN paso de deshacer según sus permisos. |
@@ -6789,12 +6789,13 @@ Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos o 
   - `bodies` (lista de texto o null; opcional, por defecto `null`): cuerpos (id o nombre) para una tarea de un solo puerto de entrada.
   - `args` (objeto; opcional, por defecto `null`): valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
   - `inputs` (objeto de lista de texto o objeto o null; opcional, por defecto `null`): mapa puerto → lista de cuerpos, {"file": "ruta"}, {"parameters": true} o {"job": "ID", "output": "puerto"} para enlazar una salida lista del mismo formato; no se combina con bodies.
-  - `use_cache` (true/false; opcional, por defecto `false`): reusar resultado idéntico si la tarea es determinista y sin efectos externos.
+  - `sequential` (true/false; opcional, por defecto `false`): esperar turno exclusivo, sin otros motores simultáneos.
+  - `use_cache` (true/false; opcional, por defecto `false`): reusar resultado idéntico solo si determinista y sin efectos externos.
 - CLI: `omnicad call start_plugin_task --doc pieza.omnicad plugin=… task=…`
 
 ### `get_plugin_task`
 
-Estado de un trabajo de plugin nativo: corriendo, revisando, listo, fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados.
+Estado de un trabajo de plugin nativo: en_cola, corriendo, revisando, listo, fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados.
 
 - Modifica el documento: no.
 - Parámetros:

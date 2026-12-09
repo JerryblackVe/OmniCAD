@@ -1100,6 +1100,65 @@ terminado; no hay grafo de tareas pendiente ni reanudación automática.
 **Seguridad:** los IDs no son rutas; no usar shell, no pasar archivos históricos vivos
 a motores ni permisos del productor al consumidor. Reusar los controles existentes,
 validar el archivo copiado antes de ejecutar y conservar los topes y concesiones.
+
+## 16. Encargo completo · P-281 · Cola y tope global
+
+**Rama:** `trabajo/chatgpt-P-281` desde `3e7623c73964a87ca0e5c3aa81249e48da64f961` (trabajo/chatgpt-P-280).
+Depende de P-280; no integra P-270 en esta rama.
+
+**Objetivo.** Encolar trabajos sin bloquear ventana o MCP, ejecutar varios en paralelo
+dentro del tope global o uno en exclusiva, sin perder entradas ni permisos.
+
+**Archivos:** sdk_cola_nativa (nuevo), sdk_cerrojos_nativos (extrae el cerrojo
+existente), sdk_almacen_nativo, ejecutor, historial, tareas, diagnóstico, MCP, CLI,
+ventana, pruebas, guía, CHANGELOG y Registro. No cambiar manifiesto ni dependencias.
+
+**Contrato:**
+- Tope de dos motores activos y 32 trabajos en espera por almacén local del usuario,
+  compartido por ventana, MCP, CLI, autopruebas y sesiones simultáneas de la misma
+  instalación de datos. FIFO por orden de admisión tras preparar entradas; no por
+  hora del reloj. Cada trabajo tiene ID propio. El modo exclusivo (`sequential: true`,
+  CLI `--sequential`, casilla «Correr en exclusiva») espera a que no quede otro motor
+  y bloquea nuevos motores hasta terminar; por defecto paralelo. No adelantarse a
+  un exclusivo que espera. No sumar límites de CPU/memoria en esta etapa.
+- Cola privada junto al historial, cerrojo global breve y un cerrojo de dueño por
+  ticket, sin PID ni archivos de control del motor. Orden asignado bajo exclusión,
+  tickets activos/en espera, recuperación de tickets huérfanos por el SO.
+  Si no se puede garantizar el control, no lanzar. No sostener el cerrojo de
+  instalación mientras se espera el turno. Liberar el cupo después de terminar
+  el ejecutor y sus hijos, aun si falla. Diagnóstico comparte cupos.
+- Preparar y archivar las entradas/argumentos/configuración antes de devolver ID;
+  estado `en_cola`, progreso nulo, mensaje corto. Revalidar SHA, permiso,
+  integridad del paquete y configuración antes de lanzar; verificar las copias
+  preparadas contra el historial. El tiempo de motor empieza al arrancar,
+  no mientras espera. Cancelación en cola libera turno, no inicia proceso y
+  preserva historial; durante ejecución se usa la cancelación normal.
+- Caída: cerrojo liberado por SO, registro sin dueño pasa a interrumpido
+  (P-279); no reanudar automáticamente ni cancelar proceso de otra sesión.
+  Repetición explícita crea nuevo trabajo, con copias originales.
+- MCP: start_plugin_task acepta sequential, get_plugin_task informa en_cola,
+  cancelar y repetir funcionan como hasta ahora. CLI espera en ambos estados,
+  Ctrl+C cancela; plugin-jobs muestra la cola. UI: Más opciones, estado «En cola»,
+  sin avance inventado, Cancelar disponible; reutilizar controles de historial.
+- P-280 sigue enlazando solo salidas listas; no programar un grafo de
+  dependencias pendientes ni aplicar resultados automáticamente. Catálogos
+  y lista UX para verificador.
+
+**Criterios de aceptación:**
+1. Con tres motores, solo dos simultáneos; tercero en cola y arranca al terminar
+   uno. Dos sesiones comparten cupos; exclusivo espera a ambos y corre solo.
+2. Cancelar antes de turno no ejecuta; liberar tras éxito, fallo o cancelación.
+   Más de 32 en espera: rechazo explícito, no crecimiento sin límite.
+3. Revocar, actualizar o cambiar configuración mientras espera: no arrancar;
+   conservar entradas y estado explícito. Cambiar archivo original no cambia
+   la copia ya guardada. Caída no reanuda; recuperación sin matar PID ajeno.
+4. MCP/CLI/ventana/diagnóstico consistentes; progreso nulo en cola, aplicación
+   y exportación igual que antes. Tests de concurrencia, recuperación, UX,
+   Windows/WSL y Ruff; informar lo no probado.
+
+**Casos límite:** cola de otra sesión, cancelación al conceder turno, fallo al
+adquirir cerrojo, sesión cerrada mientras espera, exclusivo intercalado, cola
+llena, motor que falla al iniciar, enlaces de P-280 y repetición de P-279.
 ## 13. Encargo completo · P-284
 
 **Rama:** `trabajo/chatgpt-P-284` desde `6c2a38131b1bd0ec8bc334f68788a9a8cfc79e4a`.

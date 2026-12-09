@@ -13,7 +13,7 @@ from . import sdk_paquetes_nativos as paquetes
 from . import sdk_puertos_nativos as puertos
 
 TOPE_REGISTRO = 2 * 1024**2
-ESTADOS = ("preparando", "corriendo", "listo", "fallido", "cancelado", "tiempo", "cpu", "memoria", "disco",
+ESTADOS = ("preparando", "en_cola", "corriendo", "listo", "fallido", "cancelado", "tiempo", "cpu", "memoria", "disco",
            "interrumpido", "no_recuperable")
 INTERRUMPIDO = "Trabajo interrumpido: volvé a correrlo"
 NO_RECUPERABLE = "No se recuperó: volvé a correrlo"
@@ -275,6 +275,8 @@ def copiar_salida(base, referencia, destino, formato, cancelacion=None):
 
 def copiar_entrada_guardada(carpeta, registro, nombre, destino, cancelacion=None):
     """Repetición: verificar los bytes efectivamente copiados, no solo una lectura previa."""
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
     esperado = registro["inputs"].get(nombre)
     if not esperado:
         raise ValueError(NO_RECUPERABLE)
@@ -324,17 +326,27 @@ class Archivo:
         _guardar(self.carpeta, nuevo)
         self.registro = nuevo
 
+    def abortar(self, error):
+        """Un fallo conocido de admisión/arranque no es una caída del proceso."""
+        try:
+            estado = "cancelado" if isinstance(error, (InterruptedError, KeyboardInterrupt)) else "fallido"
+            self.finalizar(estado, str(error) or type(error).__name__, "")
+        except (OSError, ValueError):
+            pass  # no ocultar el fallo original si también falla el disco
+        finally:
+            self.cerrar()
+
     def cerrar(self):
         self.cerrojo.__exit__(None, None, None)
 
 
 def recuperar(carpeta):
     registro = _leer(carpeta)
-    if registro["state"] in ("preparando", "corriendo"):
+    if registro["state"] in ("preparando", "en_cola", "corriendo"):
         try:
             with almacen._exclusion(carpeta):
                 registro = _leer(carpeta)
-                if registro["state"] in ("preparando", "corriendo"):
+                if registro["state"] in ("preparando", "en_cola", "corriendo"):
                     registro.update(state="interrumpido", message=INTERRUMPIDO)
                     _guardar(carpeta, registro)
         except OSError:
