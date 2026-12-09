@@ -147,7 +147,7 @@ class Trabajo:
                 "has_result": self.estado == "listo" and bool(self.resultados), "engine_output": self.ejecucion.salida_motor[-2000:],
                 "recovered": False, "can_retry": self.estado not in ACTIVOS and self.archivo is not None
                 and _puede_repetir(self.archivo.registro),
-                **(cache.datos(self.archivo.registro) if self.archivo is not None else {})}
+                **(cache.datos(self.archivo.registro) if self.archivo is not None and self.estado == "listo" else {})}
 
     def cancelar(self):
         with self._publicacion:
@@ -245,8 +245,7 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, canc
         raise ValueError(f"No existe la tarea «{tarea_id}»")
     if type(usar_cache) is not bool:
         raise ValueError("La opción de caché debe ser booleana")
-    autopruebas = registro.get("manifest", {}).get("self_tests", {}).values()
-    opciones = {"usar_cache": True} if usar_cache and puertos.puertos(tarea)[1] and tarea_id not in autopruebas else {}
+    opciones = {"usar_cache": True} if usar_cache and cache.permitida(registro["manifest"], tarea_id) else {}
     if "inputs" not in tarea and entradas is None:
         # Compatibilidad: los llamadores anteriores pasan [] para una tarea sin entrada.
         if cuerpos and not tarea.get("input"):
@@ -267,8 +266,19 @@ def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, usar_cache=False, **op
     def preparado(carpeta, declaracion, huella, efectivos, config):
         nonlocal archivo
         archivo = historial.Archivo(carpeta, plugin, tarea_id, declaracion, huella, efectivos, config)
-        if usar_cache and not declaracion.get("gpu"):
-            return historial.reutilizar(archivo, carpeta, leer_resultado, opciones.get("cancelacion"))
+        if usar_cache:
+            # El ejecutor mantiene el cerrojo de instalación durante preparado().
+            # En formatos sin firma extraccion() solo compara tamaño y fecha.
+            from . import sdk_diagnostico_nativo as diagnostico
+
+            vigente = gestor.instalados().get(plugin)
+            if vigente is None or vigente["sha256"] != huella or not gestor.concedido(plugin):
+                raise PermissionError("Cambió la versión o autorización")
+            if cache.permitida(vigente["manifest"], tarea_id):
+                cancelar = opciones.get("cancelacion")
+                if not diagnostico._integridad(plugin, vigente, cancelar or threading.Event()):
+                    raise ValueError("Los archivos del plugin cambiaron: reinstalalo")
+                return historial.reutilizar(archivo, carpeta, leer_resultado, cancelar)
         return None
 
     try:

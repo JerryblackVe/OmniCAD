@@ -422,6 +422,13 @@ intacto. Si no hay coincidencia válida, corre el motor normalmente. No se compa
 entre usuarios ni se borra el historial. «Volver a correr» siempre ejecuta el motor.
 No usar esta opción si el motor depende del azar, de archivos externos o tiene
 efectos secundarios. No aplica resultados automáticamente.
+Las autopruebas y tareas sin salida siempre ejecutan el motor. Se comprueban
+los hashes actuales del paquete, las entradas históricas y las copias nuevas.
+La clave incluye versiones de OmniCAD y del SDK; los argumentos float se
+normalizan al valor que recibe el motor. Por seguridad, los formatos posteriores
+al 6 no reutilizan hasta incorporar sus recursos al contrato de clave.
+La revisión de la clave (v2) no reutiliza registros con clave v1, pero conserva
+esos trabajos para consulta y repetición.
 
 ### Entradas y salidas (formato 2)
 

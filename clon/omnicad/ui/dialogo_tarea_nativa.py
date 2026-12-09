@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP
+from .. import sdk_cache_nativa as cache
 from .. import sdk_datos_nativos as datos
 from .. import sdk_gestor_nativo as gestor
 from .. import sdk_paquetes_nativos as paquetes
@@ -136,6 +137,7 @@ class DialogoTareaNativa(QDialog):
         self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
         manifiesto = gestor.instalados()[nombre]["manifest"]
         self.tareas = manifiesto.get("tasks", {})
+        self._manifiesto_cache = manifiesto
         self.puede_aplicar = "aplicar_resultados" in manifiesto["permissions"]
         layout = QVBoxLayout(self)
         contenido = QWidget()
@@ -154,6 +156,7 @@ class DialogoTareaNativa(QDialog):
         self.mas = Seccion("Más opciones")
         self.mas.resumen.setTextFormat(Qt.PlainText)
         self.mas.plegada.connect(self._crecer)
+        self.rotulo_historial = QLabel("Trabajos guardados")
         self.panel_historial = QWidget()
         fila_historial = QHBoxLayout(self.panel_historial)
         fila_historial.setContentsMargins(0, 0, 0, 0)
@@ -229,8 +232,11 @@ class DialogoTareaNativa(QDialog):
         for t in self._historial_buzon["filas"]:
             self.historial.addItem(f"{t['title']} · {t['state']} · {t['job']}", t)
         self.historial.blockSignals(False)
-        if self._historial_buzon["filas"] and not self.reloj.isActive() and self.trabajo is None:
-            self._armar()
+        tiene_historial = self.historial.count() > 1
+        self.rotulo_historial.setVisible(tiene_historial)
+        self.panel_historial.setVisible(tiene_historial)
+        if not self.reloj.isActive() and self.trabajo is None:
+            self._resumen_opciones()
         self._estado_guardado()
 
     def _estado_guardado(self, *_):
@@ -314,7 +320,7 @@ class DialogoTareaNativa(QDialog):
         for grilla in (self.grilla, self.mas.grilla):
             while grilla.count():
                 widget = grilla.takeAt(0).widget()
-                if widget is not None and widget not in (self.tarea, self.cuerpos, self.panel_historial):
+                if widget is not None and widget not in (self.tarea, self.cuerpos, self.panel_historial, self.rotulo_historial):
                     widget.deleteLater()
         tarea = self.tareas[self.tarea.currentData()]
         filas = [("Tarea", self.tarea)]
@@ -346,17 +352,12 @@ class DialogoTareaNativa(QDialog):
         self.usar_cache.setObjectName("usar_cache")
         self.usar_cache.setToolTip("Solo para tareas deterministas sin efectos externos")
         self.mas.grilla.addWidget(self.usar_cache, len(extras), 1)
-        self.usar_cache.setEnabled(bool(puertos.puertos(tarea)[1]))
+        self.usar_cache.setEnabled(cache.permitida(self._manifiesto_cache, self.tarea.currentData()))
         extras.append("Caché")
-        tiene_historial = self.historial.count() > 1
-        self.panel_historial.setVisible(tiene_historial)
-        if tiene_historial:
-            fila_historial = len(extras)
-            self.mas.grilla.addWidget(QLabel("Trabajos guardados"), fila_historial, 0)
-            self.mas.grilla.addWidget(self.panel_historial, fila_historial, 1)
-            extras.append("Trabajos guardados")
-        self.mas.setVisible(bool(extras))
-        self.mas.set_resumen(", ".join(extras))
+        self._extras_tarea = extras
+        self.mas.grilla.addWidget(self.rotulo_historial, len(extras), 0)
+        self.mas.grilla.addWidget(self.panel_historial, len(extras), 1)
+        self._resumen_opciones()
         if antigua:
             disponible = gestor.disponible()
             self.boton_ok.setEnabled(disponible)
@@ -364,6 +365,14 @@ class DialogoTareaNativa(QDialog):
             _decir(self.estado, SIN_PREVIA if disponible else gestor.NO_DISPONIBLE, not disponible)
         else:
             self._validar_campos()
+
+    def _resumen_opciones(self):
+        tiene_historial = self.historial.count() > 1
+        self.rotulo_historial.setVisible(tiene_historial)
+        self.panel_historial.setVisible(tiene_historial)
+        extras = self._extras_tarea + (["Trabajos guardados"] if tiene_historial else [])
+        self.mas.setVisible(bool(extras))
+        self.mas.set_resumen(", ".join(extras))
 
     def _elegidos(self, control=None):
         control = self.cuerpos if control is None else control
@@ -420,14 +429,16 @@ class DialogoTareaNativa(QDialog):
         valores = {clave: _valor(c) for clave, c in self.controles.items()}
         opciones = {"documento": self.doc} if entradas and any(
             isinstance(v, dict) and v.get("parameters") is True for v in entradas.values()) else {}
-        cache_opcion = {"usar_cache": True} if self.usar_cache.isChecked() else {}
+        cache_opcion = {"usar_cache": True} if self.usar_cache.isEnabled() and self.usar_cache.isChecked() else {}
+        self.usar_cache.setChecked(False)
         self._lanzando = {}
         self._cancelar_lanzamiento.clear()
 
         def lanzar():      # la copia de los cuerpos puede tardar: fuera del hilo de la ventana
             try:
                 if antigua:
-                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos, **cache_opcion)
+                    opciones_antigua = {"cancelacion": self._cancelar_lanzamiento} if cache_opcion else {}
+                    trabajo = tareas.iniciar(self.nombre, tarea_id, valores, cuerpos, **cache_opcion, **opciones_antigua)
                 else:
                     trabajo = tareas.iniciar(self.nombre, tarea_id, valores, entradas=entradas,
                                              cancelacion=self._cancelar_lanzamiento, **opciones, **cache_opcion)
