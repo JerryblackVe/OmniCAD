@@ -40,3 +40,14 @@ def test_rechazo_api_aislamiento():
     with pytest.raises(api.error("NATIVE_UNAVAILABLE", "").__class__) as exc:
         api._tarea(falla)
     assert exc.value.a_dict()["error_kind"] == "NATIVE_UNAVAILABLE"
+
+
+def test_fallo_cgroup_es_indisponibilidad():
+    from omnicad.sdk_ejecutor_nativo import ControlesNoDisponibles
+
+    def falla():
+        raise ControlesNoDisponibles("Control no disponible")
+
+    with pytest.raises(api.error("NATIVE_UNAVAILABLE", "").__class__) as exc:
+        api._tarea(falla)
+    assert exc.value.a_dict()["error_kind"] == "NATIVE_UNAVAILABLE"

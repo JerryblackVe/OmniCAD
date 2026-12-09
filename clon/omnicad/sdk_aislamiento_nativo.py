@@ -49,7 +49,7 @@ def _bibliotecas_sistema():
                     raise OSError(SIN_LINUX)
 
 
-def envolver(paquete, trabajo, argv):
+def envolver(paquete, trabajo, argv, *, confirmar=False):
     """Comando fijo de confianza; argv=None comprueba el aislamiento, sin motor."""
     if sys.platform != "linux" or paquetes.plataforma_actual() != "linux-x64" or os.getuid() == 0:
         raise OSError(SIN_LINUX)
@@ -68,6 +68,8 @@ def envolver(paquete, trabajo, argv):
         prefijo = str(trabajo_original) + os.sep
         comando = ["/paquete/" + motor.as_posix(), *(
             "/trabajo/" + arg[len(prefijo):] if arg.startswith(prefijo) else arg for arg in argv[1:])]
+    if confirmar:
+        comando.insert(0, "--confirmar")
     return [str(util), "--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",
             "--fork", "--kill-child", sys.executable, "-I", "-S", str(_LANZADOR.resolve()),
             str(paquete), str(trabajo), *comando]
@@ -76,7 +78,12 @@ def envolver(paquete, trabajo, argv):
 def verificar_version(raiz, inventario, cancelacion=None):
     """No montar archivos extra, enlaces ni bytes distintos del inventario instalado."""
     raiz = Path(raiz)
-    info = raiz.lstat()
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
+    try:
+        info = raiz.lstat()
+    except FileNotFoundError as exc:
+        raise ValueError("Versión del motor insegura") from exc
     if _es_enlace(info) or not stat.S_ISDIR(info.st_mode):
         raise ValueError("Versión del motor insegura")
     vistos = set()

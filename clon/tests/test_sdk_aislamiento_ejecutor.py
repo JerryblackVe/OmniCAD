@@ -20,7 +20,9 @@ def instalado(tmp_path, monkeypatch):
     m = {"engines": {"motor": "engines/motor"}, "tasks": {"prueba": tarea},
          "files": {"engines/motor": hashlib.sha256(b"motor").hexdigest()}}
     monkeypatch.setattr(gestor, "disponible", lambda: True)
-    monkeypatch.setattr(gestor, "instalados", lambda: {"p": {"manifest": m}})
+    registro = {"manifest": m, "sha256": "a" * 64}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"p": registro})
+    monkeypatch.setattr(gestor, "carpeta", lambda: tmp_path)
     monkeypatch.setattr(gestor, "concedido", lambda _: True)
     monkeypatch.setattr(gestor, "extraccion", lambda _: version)
     monkeypatch.setattr(gestor, "config", lambda _: {})
@@ -33,7 +35,7 @@ def instalado(tmp_path, monkeypatch):
 def test_falta_control_no_inicia_y_limpia(instalado, monkeypatch):
     _, trabajos = instalado
 
-    def falla(*args):
+    def falla(*args, **kwargs):
         raise OSError("namespace denegado")
 
     monkeypatch.setattr(aislamiento, "envolver", falla)
@@ -47,7 +49,8 @@ def test_pasa_solo_el_lanzador(instalado, monkeypatch):
     version, trabajos = instalado
     llamadas = []
 
-    def envolver(paquete, trabajo, argv):
+    def envolver(paquete, trabajo, argv, *, confirmar=False):
+        assert confirmar
         assert paquete == version
         assert argv == [str(version / "engines/motor"), "prueba"]
         assert trabajo.parent == trabajos
@@ -55,7 +58,7 @@ def test_pasa_solo_el_lanzador(instalado, monkeypatch):
 
     def crear(argv, trabajo, entorno, limites, **kw):
         llamadas.append(argv)
-        assert entorno["PATH"] == "/usr/bin:/bin"
+        assert entorno["PATH"] == "/usr/bin:/bin" and kw["confirmar_aislamiento"]
         return SimpleNamespace(carpeta=trabajo)
 
     monkeypatch.setattr(aislamiento, "envolver", envolver)
@@ -77,3 +80,21 @@ def test_vigilancia_no_sigue_enlaces(tmp_path):
         pytest.skip("Sistema sin enlaces simbólicos")
     (trabajo / "real").write_bytes(b"abc")
     assert ejecutor.tamano_carpeta(trabajo) == 3 + enlace.lstat().st_size
+
+
+def test_cambio_version_no_lanza(instalado, monkeypatch):
+    _, trabajos = instalado
+    original = gestor.instalados()
+    llamadas = []
+
+    def instalados():
+        llamadas.append(1)
+        if len(llamadas) == 1:
+            return original
+        return {"p": {**original["p"], "sha256": "b" * 64}}
+
+    monkeypatch.setattr(gestor, "instalados", instalados)
+    monkeypatch.setattr(ejecutor, "Ejecucion", lambda *a, **k: pytest.fail("Lanzó otra versión"))
+    with pytest.raises(PermissionError, match="Cambió la versión"):
+        ejecutor.iniciar_tarea("p", "prueba")
+    assert list(trabajos.iterdir()) == []

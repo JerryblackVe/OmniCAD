@@ -57,6 +57,7 @@ def test_autoprueba_rust(tmp_path, monkeypatch):
             assert not r["available"] and r["motors"][0]["state"] == "unavailable"
             assert r["motors"][0]["message"] == gestor.motivo_no_disponible()
             assert not list(ejecutor.carpeta_trabajos().iterdir())
+        ejecutor.aislamiento._estado.cache_clear()
 
 
 @NATIVO

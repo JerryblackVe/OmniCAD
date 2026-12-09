@@ -175,7 +175,7 @@ def _tarea(funcion, *args, **kwargs):
     try:
         return funcion(*args, **kwargs)
     except ControlesNoDisponibles:
-        raise error("NATIVE_UNAVAILABLE", sdk_gestor_nativo.motivo_no_disponible()) from None
+        raise error("NATIVE_UNAVAILABLE", sdk_aislamiento_nativo.SIN_LINUX) from None
     except LookupError as exc:
         raise error("NOT_FOUND", str(exc), "get_plugin_task sin job lista los trabajos de esta sesión.") from None
     except PermissionError as exc:

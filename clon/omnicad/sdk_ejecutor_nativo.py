@@ -130,12 +130,13 @@ class _Ejecucion:
     Cada plataforma pone `_lanzar`, `_aviso`, `_matar`, `_quedan` y `_cerrar_handles`; la vigilancia es una sola.
     """
 
-    def __init__(self, argv, carpeta, entorno, limites, *, salida=None):
+    def __init__(self, argv, carpeta, entorno, limites, *, salida=None, confirmar_aislamiento=False):
         self.carpeta, self.salida, self.limites = Path(carpeta), salida and Path(salida), dict(limites)
         self.estado, self.codigo, self.progreso, self.mensaje = "corriendo", None, None, ""
         self._salida_motor = bytearray()
         self._cancelar = threading.Event()
         self._motivo = None
+        self._confirmar_aislamiento = confirmar_aislamiento
         self._tope_disco = int(self.limites["disk_mb"]) * 2**20 + tamano_carpeta(self.carpeta)
         self._lanzar(argv, entorno)              # si falta un control, lanza OSError sin dejar nada corriendo
         self._inicio = time.monotonic()
@@ -390,6 +391,14 @@ class _EjecucionLinux(_Ejecucion):
                 raise ControlesNoDisponibles(f"No se pudo poner {', '.join(faltan)}")
             self._proceso.stdin.write(ruta.encode() + b"\n")     # recién ahora el centinela pasa a ser el motor
             self._proceso.stdin.flush()
+            if self._confirmar_aislamiento:
+                # Solo el lanzador de confianza emite esta marca antes de execve.
+                # Si el namespace/montaje/seccomp falla, no se devuelve un trabajo vivo.
+                marca = b""
+                if select.select([self._proceso.stdout], [], [], _ESPERA_SCOPE)[0]:
+                    marca = self._proceso.stdout.readline(4096)
+                if marca != b"AISLAMIENTO_PREPARADO\n":
+                    raise ControlesNoDisponibles(aislamiento.SIN_LINUX)
         except BaseException:
             self._matar()
             self._proceso.kill()                                # el motor nunca corrió: solo el centinela
@@ -543,8 +552,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
             try:
-                argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos)
-                ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+                argv = aislamiento.envolver(paquete, trabajo, [_corta(motor)] + argumentos, confirmar=True)
+                ejecucion = Ejecucion(argv, trabajo, entorno, limites_job, salida=salida, confirmar_aislamiento=True)
             except ControlesNoDisponibles:
                 aislamiento._estado.cache_clear()
                 raise
