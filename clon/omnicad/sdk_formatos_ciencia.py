@@ -349,13 +349,34 @@ def _celdas_vtk(lector, encabezado, moderno):
     return indices, desplazamientos
 
 
+def _guardar_campo(campos, nombre, campo):
+    """Un nombre repetido en puntos y celdas se identifica como `point:NOMBRE` y `cell:NOMBRE` (P-288).
+
+    Un nombre sin repetir conserva su clave simple, así las consultas existentes no cambian.
+    Devuelve False si el nombre ya existe en la misma asociación."""
+    prefijado = f"{campo.asociacion}:{nombre}"
+    if prefijado in campos:
+        return False
+    previo = campos.get(nombre)
+    if previo is not None:
+        if previo.asociacion == campo.asociacion:
+            return False
+        orden = list(campos.items())  # el previo conserva su lugar: manda el orden del archivo
+        campos.clear()
+        campos.update((f"{previo.asociacion}:{k}" if k == nombre else k, v) for k, v in orden)
+        nombre = prefijado
+    campos[nombre] = campo
+    return True
+
+
 def _campo_vtk(lector, campos, nombre, tipo, componentes, cantidad, asociacion):
     nombre = unquote(nombre)
-    if (not nombre or nombre in campos or not 1 <= componentes <= TOPE_COMPONENTES
+    if (not nombre or not 1 <= componentes <= TOPE_COMPONENTES
             or sum(c.asociacion == asociacion for c in campos.values()) >= TOPE_CAMPOS):
         raise ValueError("VTK: nombre o componentes inválidos")
     valores = lector.matriz(tipo, cantidad * componentes, "f8").reshape(cantidad, componentes)
-    campos[nombre] = Campo(asociacion, valores)
+    if not _guardar_campo(campos, nombre, Campo(asociacion, valores)):
+        raise ValueError("VTK: nombre o componentes inválidos")
 
 
 def leer_vtk(contenido):
@@ -633,9 +654,11 @@ def _pieza_vtu(lector, pieza, n, c):
         for arreglo in arreglos:
             nombre = arreglo.get("Name")
             k = _cantidad(arreglo.get("NumberOfComponents", "1"), TOPE_COMPONENTES)
-            if not nombre or nombre in campos or not k:
+            if not nombre or not k:
                 raise ValueError("VTU: campo inválido")
-            campos[nombre] = Campo(asociacion, lector.matriz(arreglo, "f8", cantidad * k).reshape(cantidad, k))
+            valores = lector.matriz(arreglo, "f8", cantidad * k).reshape(cantidad, k)
+            if not _guardar_campo(campos, nombre, Campo(asociacion, valores)):
+                raise ValueError("VTU: campo inválido")
     return Rejilla(puntos, indices, offsets, tipos, campos)
 
 
@@ -672,8 +695,7 @@ def _unir_piezas(rejillas):
     tipos = np.concatenate([r.tipos for r in rejillas])
     indices = np.concatenate([r.conectividad for r in rejillas])
     offsets = np.concatenate([np.array([0], dtype="i8")] + [r.desplazamientos[1:] for r in rejillas])
-    a = b = 0
-    ncel = 0
+    a = ncel = 0
     for r, base, largo in zip(rejillas, bases, largos, strict=True):
         b = a + len(r.conectividad)
         indices[a:b] += base

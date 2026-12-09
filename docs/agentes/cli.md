@@ -433,7 +433,7 @@ $ omnicad plugin-plot altura.vtk --field altura --projection xy --svg altura.svg
 $ omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --json
 ```
 
-- `--field nombre`: campo escalar exacto de una rejilla; sin `--field` toma el primero no vacío.
+- `--field nombre`: campo escalar exacto de una rejilla; sin `--field` toma el primero no vacío. Si un VTK/VTU tiene el mismo nombre en puntos y en celdas, los campos se llaman `point:nombre` y `cell:nombre` (`--field point:nombre`); los nombres sin repetir no cambian.
 - `--projection iso|xy|xz|yz`: vista ortográfica; por defecto `iso`. Solo para VTK/VTU.
 - `--x-column N` y `--y-column N`: columnas CSV desde cero; sin X se usa el número de fila (desde 1),
   sin Y la primera columna.

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-09 · P-288.** VTK/VTU con el mismo campo en puntos y celdas: se llaman `point:T` y `cell:T` (el resto conserva su nombre); repetido en la misma asociación se rechaza. `--field point:T`. `tests/test_sdk_campos_homonimos.py`
 - **2026-12-09 · P-286.** Pico de memoria de VTU/VTK bajo `FACTOR_PICO_MEMORIA` (1,75×): XML por trozos, texto soltado al leer, unión de piezas sin duplicar, celdas VTK en sitio. VTU 4,15×→1,5×. `tests/test_sdk_memoria_rejillas.py`
 - **2026-12-09 · P-291.** Test de fluidez de la tarjeta nativa tolera un pico de PC cargada (un cuadro bajo 4 umbrales y ≤5 % sobre el umbral real); una tarea que traba la ventana sigue fallando. `tests/test_sdk_tareas_nativas.py`; `pytest -k sdk` completo verde.
 - **2026-12-09 · P-285 SDK 2.1 cierre.** Skill `omnicad-plugins` (cómo hacer un plugin) instalada por `omnicad setup` y en el instalador. `tests/test_sdk_cierre.py`: herramientas, CLI y rutas de la skill existen, todas las de plugins nombradas, sin autorizar/instalar .whl, 2 recorridos de punta a punta. Ruff limpio; setup+cierre+reglas 67 OK.
