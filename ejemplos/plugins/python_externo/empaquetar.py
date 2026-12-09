@@ -1,6 +1,7 @@
-"""Arma un .omplugin offline con un CPython relocatable ya preparado por el autor."""
+"""Arma un .omplugin offline (formato 8, firmado) con un CPython relocatable ya preparado por el autor."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import re
 from pathlib import Path
@@ -17,7 +18,21 @@ def huella(ruta):
     return suma.hexdigest()
 
 
-def empaquetar(runtime, licencia, destino, plataforma, version):
+def _firmar(datos, nombre, ruta_clave):
+    """Firma con una clave P-256 local sin cifrar (el formato 8 exige publicador); la clave nunca entra al paquete."""
+    try:
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+        privada = load_pem_private_key(Path(ruta_clave).read_bytes()[:65536], password=None)
+    except (ImportError, OSError, ValueError, TypeError):
+        raise ValueError("Hace falta cryptography y un PEM privado P-256 sin cifrar") from None
+    espec = importlib.util.spec_from_file_location(
+        "firmas_omnicad", BASE.parents[2] / "clon/omnicad/sdk_firmas_nativas.py")
+    modulo = importlib.util.module_from_spec(espec)
+    espec.loader.exec_module(modulo)
+    return modulo.firmar(datos, nombre, privada)
+
+
+def empaquetar(runtime, licencia, destino, plataforma, version, clave, publicador):
     if plataforma not in ("win-amd64", "linux-x64") or not re.fullmatch(r"3\.\d+\.\d+", version):
         raise ValueError("Plataforma o versión inválida")
     runtime, licencia, destino = Path(runtime), Path(licencia), Path(destino).absolute()
@@ -58,6 +73,7 @@ def empaquetar(runtime, licencia, destino, plataforma, version):
                                 "outputs": {"report": {"format": "json", "label": "Informe"}},
                                 "command": ["autoprueba", "{report}"],
                                 "limits": {"seconds": 10, "memory_mb": 256, "disk_mb": 16}}}}
+    datos = _firmar(datos, publicador, clave)
     # 'x': no sobrescribir el paquete de otra persona; los nombres ZIP son relativos.
     with ZipFile(destino, "x", ZIP_STORED) as z:
         z.writestr("manifest.json", json.dumps(datos, ensure_ascii=False))
@@ -73,5 +89,10 @@ if __name__ == "__main__":
     p.add_argument("destino", type=Path)
     p.add_argument("--platform", choices=("win-amd64", "linux-x64"), required=True)
     p.add_argument("--version", required=True)
+    p.add_argument("--clave", type=Path, required=True, help="PEM privado P-256 local, sin cifrar")
+    p.add_argument("--publicador", required=True, help="nombre declarado del publicador")
     ns = p.parse_args()
-    print(empaquetar(ns.runtime, ns.licencia, ns.destino, ns.platform, ns.version))
+    try:
+        print(empaquetar(ns.runtime, ns.licencia, ns.destino, ns.platform, ns.version, ns.clave, ns.publicador))
+    except (ValueError, OSError) as exc:
+        p.exit(1, f"{exc}"+chr(10))

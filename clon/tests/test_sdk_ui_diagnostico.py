@@ -14,7 +14,7 @@ def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, disponibl
     app = QApplication.instance() or QApplication([])
     monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
     estado = {"autorizado": False}
-    manifiesto = {"id": "motor", "version": "1.0.0", "permissions": ["motores", "datos"],
+    manifiesto = {"format": 5, "id": "motor", "version": "1.0.0", "permissions": ["motores", "datos"],
                   "self_tests": {"motor": "prueba"}, "tasks": {}}
     registro = {"sha256": "a" * 64, "manifest": manifiesto}
     monkeypatch.setattr(ui.sdk, "plugins_instalados", lambda: {})

@@ -171,3 +171,76 @@ Capturas locales en `clon/.pytest_cache/p271-ux-ct17pezt/` (Qt `windows`, escala
 13. [x] Sin animaciones nuevas.
 14. [ ] Falta prueba con novato E7/E11.
 15. [x] Lista con evidencia; [reglas en su fuente única](../protocolo_ux.md).
+
+## Reverificación desde base/P-271 (25b45f44)
+
+Rama `trabajo/chatgpt-P-271-verif`. Se aplica el contrato del §9 del plan sin modificarlo.
+Esta sección sustituye el estado de disponibilidad Windows de la entrega anterior:
+el commit base habilitaba Job Object con aviso, incompatible con el criterio 4.
+Se restauró **available=false**, backend null y «No disponible: AppContainer sin verificar».
+No se implementó ni se certificó LPAC; P-290 sigue pendiente. No se borra el Job Object
+como mecanismo de límites ni se deshabilitan instalación y autorización.
+
+### Cambios de verificación
+- Se elimina la vía de reserva de producción por Job Object. Los tests de límites
+  directos conservan su marcador independiente de los tests de tareas nativas.
+- Linux: verificar descendientes de directorios de bibliotecas de sistema, además
+  de ancestros; rechazo de enlaces/reparse del inventario; ejecutables systemd-run
+  y nice resueltos en /usr/bin y comprobados como rutas de confianza.
+- Verificar acceso de escritura a cgroup.kill; exigir el cerrojo de instalación
+  y comparar SHA/autorización de nuevo antes de lanzar, incluso sin sha_esperado.
+- Confirmación del lanzador tras chroot, pérdida de capacidades y seccomp; si falta
+  la confirmación, se aborta y se limpia. MCP clasifica el fallo de controles como
+  NATIVE_UNAVAILABLE. La espera integrada del centinela y la confirmación aún
+  requieren prueba con systemd del usuario.
+- Pasar cancelación a la preparación también en tareas antiguas.
+- Se actualizan pruebas, guía y CHANGELOG. No se modifica PROJECT_LOG.md ni el plan.
+
+| Criterio §9 | Evidencia de esta reverificación |
+|---|---|
+| 1. Compatibilidad y denegación | 21 pruebas del lector y puertos, formatos 1–5, aprobadas; instalación y autorización integradas pendientes. |
+| 2. Archivos Linux | Motor C y sonda de confianza reales como nobody: lectura ajena absoluta/relativa/enlace, HOME y proc anfitrión bloqueados. Entrada y paquete legibles. |
+| 3. Red y privilegios | Kernel real deniega sockets IPv4/IPv6/Unix, unshare y montaje; hijo aislado, no_new_privs. |
+| 4. Windows | Cierre restaurado y estado probado por contrato; Windows real y LPAC pendientes. |
+| 5. Versión, trabajo y límites | Lectura/escritura comprobadas en kernel real, SHA/inventario y cancelación de preparación; cgroup integrado, límites y limpieza de producción pendientes. |
+| 6. MCP, CLI y UI | Código y pruebas de contrato actualizados, no ejecutados en integración; UX al 150 % pendiente. |
+| 7. Portón | 39 tests en copia parcial exacta; Ruff, Rust, catálogo, suite completa y Windows/WSL pendientes. |
+
+### Salida real de esta corrida
+
+```
+$ runuser -u nobody -- env HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/tmp/p271-verif/clon python -m pytest -k sdk -q -p no:cacheprovider
+.......................................                                  [100%]
+=============================== warnings summary ===============================
+tests/test_sdk_manifiesto_puertos.py: 120 warnings
+  /tmp/p271-verif/clon/omnicad/sdk_paquetes_nativos.py:136: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+    and not PureWindowsPath(parte).is_reserved()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+39 passed, 120 warnings in 0.52s
+pytest_exit=0
+```
+
+18 pruebas de aislamiento (incluidas cuatro de núcleo real), 21 de manifiestos/puertos.
+Se cotejaron los 10 blobs de fuentes y tests de la copia. No hay sustitutos del kernel;
+sí hay pruebas de contrato con mocks que no certifican un backend. El fallo negativo
+de preparación sale 125, no emite confirmación ni escribe el resultado.
+
+```
+$ runuser -u nobody -- systemd-run --user --scope --quiet --collect true
+Failed to connect to user scope bus via local transport: No such file or directory
+$ python -m ruff check .
+/opt/pyvenv/bin/python: No module named ruff
+ruff_exit=1
+$ cargo test --offline
+bash: line 1: cargo: command not found
+cargo_exit=127
+$ git ls-remote https://github.com/JerryblackVe/OmniCAD.git HEAD
+fatal: unable to access 'https://github.com/JerryblackVe/OmniCAD.git/': Could not resolve host: github.com
+```
+
+**DEVOLVER**. Las pruebas de núcleo real de Linux no certifican la ruta de producción
+completa con cgroup/systemd. La corrección de cierre de Windows cumple la condición
+preventiva del §9 pero no implementa LPAC. Falta ejecutar las pruebas de despacho,
+cgroup, API/CLI, Qt, ejemplo Rust, suites afectadas, Ruff, catálogos y UX en un checkout
+completo. No iniciar P-290 ni integrar como completado.

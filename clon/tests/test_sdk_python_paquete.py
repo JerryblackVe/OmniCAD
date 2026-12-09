@@ -10,6 +10,7 @@ import pytest
 from _omplugin import escribir, id_valido, manifiesto
 
 from omnicad import sdk_ejecutor_nativo as ejecutor
+from omnicad import sdk_firmas_nativas as firmas
 from omnicad import sdk_gestor_nativo as gestor
 from omnicad import sdk_paquetes_nativos as paquetes
 
@@ -58,7 +59,11 @@ def _paquete(tmp_path, plataforma, caso=None):
         cambios["format"] = 5
     elif caso == "clave":
         py["motor"]["interpreter"] = "/usr/bin/python3"
-    return escribir(tmp_path / "python.omplugin", archivos, manifiesto(archivos, **cambios))
+    datos = manifiesto(archivos, **cambios)
+    if datos["format"] >= 6:  # desde el formato 6 el publicador firma el manifiesto
+        from cryptography.hazmat.primitives.asymmetric import ec
+        datos = firmas.firmar(datos, "Publicador de prueba", ec.generate_private_key(ec.SECP256R1()))
+    return escribir(tmp_path / "python.omplugin", archivos, datos)
 
 
 @pytest.mark.parametrize("plataforma", ["win-amd64", "linux-x64"])
@@ -117,9 +122,15 @@ def test_ejemplo_real(tmp_path, monkeypatch):
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path / "datos")
     monkeypatch.setattr(gestor, "carpeta_datos", lambda: tmp_path / "datos")
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    clave = tmp_path / "clave.pem"
+    clave.write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     paquete = tmp_path / "ejemplo.omplugin"
     subprocess.run([sys.executable, str(EJEMPLO / "empaquetar.py"), runtime, licencia, str(paquete),
-                    "--platform", paquetes.plataforma_actual(), "--version", version], check=True, timeout=120)
+                    "--platform", paquetes.plataforma_actual(), "--version", version,
+                    "--clave", str(clave), "--publicador", "Publicador de prueba"], check=True, timeout=120)
     gestor.instalar(paquete)
     with pytest.raises(PermissionError):
         ejecutor.iniciar_tarea("python_externo", "cuadrado", {"numero": 7})

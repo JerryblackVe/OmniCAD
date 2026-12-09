@@ -1,7 +1,9 @@
-"""Arma `target/motor_nativo.omplugin` con lo que dejó `cargo build --release --offline`. Solo usa la biblioteca
-estándar de Python. Uso, desde esta carpeta: `python empaquetar.py`. El paquete es de la plataforma donde se
+"""Arma `target/motor_nativo.omplugin` con lo que dejó `cargo build --release --offline`. Usa la biblioteca
+estándar de Python; para firmar requiere cryptography ya instalado. Uso, desde esta carpeta: `python empaquetar.py`. El paquete es de la plataforma donde se
 compiló: win-amd64 (motor.exe + calculo.dll) en Windows, linux-x64 (motor + libcalculo.so) en Linux."""
+import argparse
 import hashlib
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -114,18 +116,63 @@ def manifiesto(datos, linux=LINUX, *, formato=5):
     }
 
 
-def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin", *, formato=5):
+def _firmar(datos, nombre, ruta_clave):
+    """Lee una clave privada local; la firma nunca contiene la clave privada."""
+    try:
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+    except (ImportError, OSError):
+        raise ValueError("No disponible: falta cryptography/ECDSA") from None
+    with Path(ruta_clave).open("rb") as archivo:
+        pem = archivo.read(65537)
+    if len(pem) > 65536:
+        raise ValueError("Clave privada demasiado grande")
+    try:
+        privada = load_pem_private_key(pem, password=None)
+    except (ValueError, TypeError):
+        raise ValueError("PEM privado P-256 sin cifrar inválido") from None
+    especificacion = importlib.util.spec_from_file_location(
+        "firmas_omnicad", AQUI.parents[2] / "clon/omnicad/sdk_firmas_nativas.py")
+    modulo = importlib.util.module_from_spec(especificacion)
+    especificacion.loader.exec_module(modulo)
+    return modulo.firmar(datos, nombre, privada)
+
+
+def empaquetar(destino=AQUI / "target" / "motor_nativo.omplugin", *, formato=5, clave=None, publicador=None):
+    if (clave is None) != (publicador is None) or (clave is not None and formato != 6):
+        raise ValueError("Formato 6 requiere clave y publicador")
+    if formato == 6 and clave is None:
+        raise ValueError("Formato 6 requiere clave y publicador")
+    if clave is not None and (Path(destino).suffix.lower() != ".omplugin"
+                               or Path(destino).resolve() == Path(clave).resolve()
+                               or Path(destino).exists() and Path(destino).samefile(clave)):
+        raise ValueError("Destino de paquete inválido")
     origenes = archivos()
     faltan = [str(r) for r in origenes.values() if not r.is_file()]
     if faltan:
         raise SystemExit("Falta compilar: cargo build --release --offline\n" + "\n".join(faltan))
+    if clave is not None and any(Path(clave).samefile(origen) for origen in origenes.values()):
+        raise ValueError("La clave privada no va en el paquete")
     datos = {ruta: origen.read_bytes() for ruta, origen in origenes.items()}
+    m = manifiesto(datos, formato=5 if formato == 6 else formato)
+    if formato == 6:
+        m = _firmar(m, publicador, clave)
     with ZipFile(destino, "w", ZIP_DEFLATED) as paquete:
-        paquete.writestr("manifest.json", json.dumps(manifiesto(datos, formato=formato), indent=2))
+        paquete.writestr("manifest.json", json.dumps(m, indent=2))
         for ruta, contenido in datos.items():
             paquete.writestr(ruta, contenido)
     return destino
 
 
 if __name__ == "__main__":
-    print(empaquetar(Path(sys.argv[1]) if len(sys.argv) > 1 else AQUI / "target" / "motor_nativo.omplugin"))
+    parser = argparse.ArgumentParser(description="Empaqueta el motor y opcionalmente firma su manifiesto")
+    parser.add_argument("destino", nargs="?", type=Path, default=AQUI / "target" / "motor_nativo.omplugin")
+    parser.add_argument("--clave", type=Path, help="ruta de PEM privado P-256 local, sin cifrar")
+    parser.add_argument("--publicador", help="nombre declarado del publicador")
+    ns = parser.parse_args()
+    try:
+        ruta = empaquetar(ns.destino, formato=6 if ns.clave else 5, clave=ns.clave, publicador=ns.publicador)
+    except (ValueError, OSError) as exc:
+        parser.exit(1, f"{exc}\n")
+    if ns.clave is None:
+        print("Sin firma del publicador", file=sys.stderr)
+    print(ruta)

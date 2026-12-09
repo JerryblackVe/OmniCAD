@@ -13,7 +13,7 @@ El autor debe incluir todas las licencias de los componentes que distribuya.
 
 En la PC de desarrollo:
 
-    python empaquetar.py RUNTIME LICENSE.txt python_externo.omplugin --platform win-amd64 --version 3.13.5
+    python empaquetar.py RUNTIME LICENSE.txt python_externo.omplugin --platform win-amd64 --version 3.13.5 --clave CLAVE_P256.pem --publicador "Tu nombre"
 
 En Linux, cambiar --platform a linux-x64 y usar el runtime Linux correspondiente.
 La versión indicada debe coincidir EXACTAMENTE con la del runtime.

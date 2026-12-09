@@ -93,7 +93,11 @@ def _booleanas_en_serie():
 
 
 def main(argv=None):
-    if (sys.argv[1:] if argv is None else argv)[:1] == ["--tarea-aislada"]:
+    argumentos = sys.argv[1:] if argv is None else argv
+    if argumentos[:1] == ["--custodia-nativa"]:
+        from omnicad import sdk_custodia_nativa
+        return sdk_custodia_nativa.principal(argumentos[1:])
+    if argumentos[:1] == ["--tarea-aislada"]:
         from omnicad.nucleo import aislado      # hijo de `aislado.correr` en la app instalada (sin ventana ni Qt)
         return aislado.principal((sys.argv[2:] if argv is None else argv[1:]))
     ap = argparse.ArgumentParser(description="OmniCAD — CAD 3D paramétrico minimalista")
