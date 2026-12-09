@@ -293,18 +293,19 @@ def guardar_config(nombre, valores):
     """Valida contra la configuración que declara el paquete y guarda; devuelve la configuración resultante."""
     if not isinstance(valores, dict):
         raise ValueError("La configuración va como {clave: valor}")
-    nueva = config(nombre)
-    defectos = _exigir_registro(nombre)["manifest"].get("config", {})
-    for clave, valor in valores.items():
-        if clave not in nueva:
-            raise ValueError(f"El plugin {nombre} no tiene la opción «{clave}»; tiene: {', '.join(nueva) or 'ninguna'}")
-        defecto = defectos[clave]
-        try:
-            nueva[clave] = _valor_config(defecto, valor)
-        except ValueError:
-            raise ValueError(f"«{clave}» espera {type(defecto).__name__} sin rutas absolutas, como {defecto!r}") from None
-    sdk._escribir_json(_raiz(nombre) / _CONFIG, nueva)
-    return nueva
+    with almacen._exclusion(carpeta()):
+        nueva = config(nombre)
+        defectos = _exigir_registro(nombre)["manifest"].get("config", {})
+        for clave, valor in valores.items():
+            if clave not in nueva:
+                raise ValueError(f"El plugin {nombre} no tiene la opción «{clave}»; tiene: {', '.join(nueva) or 'ninguna'}")
+            defecto = defectos[clave]
+            try:
+                nueva[clave] = _valor_config(defecto, valor)
+            except ValueError:
+                raise ValueError(f"«{clave}» espera {type(defecto).__name__} sin rutas absolutas, como {defecto!r}") from None
+        sdk._escribir_json(_raiz(nombre) / _CONFIG, nueva)
+        return nueva
 
 
 def estado_publicador(nombre):

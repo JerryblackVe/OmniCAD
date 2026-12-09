@@ -232,6 +232,8 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
     args: valores de los argumentos de la tarea ({nombre: valor}); los que faltan van con su valor por defecto.
     inputs: mapa puerto → lista de cuerpos, {"file": "ruta"}, {"parameters": true} o {"job": "ID", "output": "puerto"} para enlazar una salida lista del mismo formato; no se combina con bodies.
     sequential: esperar turno exclusivo, sin otros motores simultáneos."""
+    if type(sequential) is not bool:
+        raise error("INVALID_ARGUMENTS", "Sequential debe ser booleano")
     tarea = ((sdk_gestor_nativo.instalados().get(plugin) or {}).get("manifest", {}).get("tasks", {}).get(task))
     if tarea is None:
         raise error("INVALID_ARGUMENTS", "No existe la tarea del plugin", "Consultá list_plugin_tasks.")

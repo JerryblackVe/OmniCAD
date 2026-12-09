@@ -28,6 +28,7 @@ import threading
 import time
 from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import carpeta_datos
 from . import sdk_cola_nativa as cola
@@ -133,8 +134,17 @@ class _Ejecucion:
         self._inicio = time.monotonic()
         self._lector = threading.Thread(target=self._leer, daemon=True, name="motor-salida")
         self._vigia = threading.Thread(target=self._vigilar, daemon=True, name="motor-vigia")
-        self._lector.start()
-        self._vigia.start()
+        try:
+            self._lector.start()
+            self._vigia.start()
+        except BaseException:
+            self._confirmar_fin()
+            self._cerrar_handles()
+            if self._lector.is_alive():
+                self._lector.join(5)
+            elif not self._proceso.stdout.closed:
+                self._proceso.stdout.close()
+            raise
 
     # --- público ---
     def cancelar(self):
@@ -171,6 +181,17 @@ class _Ejecucion:
         self._motivo = self._motivo or motivo
         self._matar()
 
+    def _confirmar_fin(self):
+        """Conservar el cupo si el SO todavía no confirma la salida de todos los procesos."""
+        while True:
+            try:
+                self._matar()
+                if self._proceso.poll() is not None and not self._quedan():
+                    return
+            except OSError:
+                pass
+            time.sleep(0.05)
+
     def _vigilar(self):
         proximo_disco = 0.0
         try:
@@ -197,8 +218,8 @@ class _Ejecucion:
             if estado == "terminado" and self.salida is not None and not self.salida.is_file():
                 estado, self.mensaje = "fallido", "El motor terminó sin dejar el resultado"
             self.mensaje = self.mensaje or _MENSAJES.get(estado, "")
-        except BaseException as error:                        # nunca dejar el trabajo «corriendo» para siempre
-            self._matar()
+        except BaseException as error:
+            self._confirmar_fin()
             estado, self.mensaje = "fallido", f"Error al vigilar el motor: {error}"
         finally:
             self._cerrar_handles()
@@ -269,7 +290,7 @@ class _EjecucionWindows(_Ejecucion):
         cuentas = self._Cuentas()
         if not self._k32.QueryInformationJobObject(self._job, _CLASE_CUENTAS, self._ctypes.byref(cuentas),
                                                    self._ctypes.sizeof(cuentas), None):
-            return False
+            raise OSError("No se pudo comprobar si quedan procesos del motor")
         return cuentas.ActiveProcesses > 0
 
     def _cerrar_handles(self):
@@ -402,7 +423,15 @@ class _EjecucionLinux(_Ejecucion):
                 pass                                            # el grupo ya no existe: no queda nadie
 
     def _quedan(self):
-        return bool((self._leer_cgroup("cgroup.procs") or "").strip())
+        try:
+            return bool((self._cgroup / "cgroup.procs").read_text(encoding="ascii").strip())
+        except FileNotFoundError:
+            # Solo un cgroup realmente retirado confirma que no queda ningún proceso.
+            try:
+                self._cgroup.stat()
+            except FileNotFoundError:
+                return False
+            raise
 
     def _cerrar_handles(self):
         self._matar()
@@ -548,12 +577,13 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                 raise InterruptedError("Tarea cancelada")
         if archivo is not None:
             archivo.finalizar("en_cola", cola._EN_COLA, "")
-        turno = cola.Turno(cola.raiz(trabajo.parent), trabajo.name, exclusivo)
+        turno = cola.Turno(cola.raiz(trabajo.parent), trabajo.name, exclusivo,
+                           cancelado=cancelacion.is_set if cancelacion is not None else None)
 
         def arrancar(cancelado):
             if archivo is not None:
                 # Comparar bytes preparados con el inventario persistente sin copiar otra vez.
-                historial.verificar(trabajo, archivo.registro, 0)
+                historial.verificar(trabajo, archivo.registro, 0, cancelado)
             config_bytes = json.dumps(config).encode("utf-8")
             ruta_config = trabajo / "config.json"
             if (comprobar_salida(trabajo, ruta_config, {"required": True, "label": "Configuración"},
@@ -568,6 +598,11 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                     raise PermissionError("Cambió la versión o autorización")
                 if gestor.config(nombre) != config or Path(_corta(gestor.extraccion(nombre))) != paquete:
                     raise ValueError("Cambió la configuración o el paquete")
+                # P-276 ya verifica bytes e inventario, también en paquetes sin firma.
+                from . import sdk_diagnostico_nativo as diagnostico
+
+                if not diagnostico._integridad(nombre, vigente, SimpleNamespace(is_set=cancelado)):
+                    raise ValueError("Cambió el paquete: reinstalalo")
                 if archivo is not None:
                     archivo.finalizar("corriendo", "", "")
                 if cancelado():

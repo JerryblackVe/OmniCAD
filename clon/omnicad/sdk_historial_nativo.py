@@ -141,11 +141,13 @@ def _capturar(origen, destino, tarea, indice):
     return inventario
 
 
-def verificar(carpeta, registro, indice):
+def verificar(carpeta, registro, indice, cancelado=None):
     """No usar rutas guardadas: se derivan del contrato validado."""
     inventario = registro[("inputs", "outputs")[indice]]
     resultado = {}
     for n, p, ruta, tope in _archivos(carpeta, registro["declaration"], indice):
+        if cancelado is not None and cancelado():
+            raise InterruptedError("Tarea cancelada")
         if n not in inventario:
             if p["required"] or ruta.exists() or ruta.is_symlink():
                 raise ValueError(NO_RECUPERABLE)
@@ -158,6 +160,8 @@ def verificar(carpeta, registro, indice):
         leidos = 0
         with ruta.open("rb") as f:
             while bloque := f.read(paquetes.BLOQUE):
+                if cancelado is not None and cancelado():
+                    raise InterruptedError("Tarea cancelada")
                 leidos += len(bloque)
                 if leidos > esperado:
                     raise ValueError(NO_RECUPERABLE)
@@ -241,6 +245,16 @@ class Archivo:
         nuevo = {**self.registro, "state": estado, "message": mensaje[:2000], "engine_output": salida[-2000:]}
         _guardar(self.carpeta, nuevo)
         self.registro = nuevo
+
+    def abortar(self, error):
+        """Un fallo conocido de admisión/arranque no es una caída del proceso."""
+        try:
+            estado = "cancelado" if isinstance(error, (InterruptedError, KeyboardInterrupt)) else "fallido"
+            self.finalizar(estado, str(error) or type(error).__name__, "")
+        except (OSError, ValueError):
+            pass  # no ocultar el fallo original si también falla el disco
+        finally:
+            self.cerrar()
 
     def cerrar(self):
         self.cerrojo.__exit__(None, None, None)

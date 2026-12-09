@@ -102,7 +102,11 @@ def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
         if cancelar.is_set() or ejecucion.estado == "cancelado":
             return _fila(motor, "canceled", "Diagnóstico cancelado", salida=salida)
         if ejecucion.estado != "terminado":
-            mensaje = ejecutor._MENSAJES.get(ejecucion.estado, "Falló la ejecución del motor")
+            if not _vigente(nombre, sha):
+                return _fila(motor, "changed", "Cambió la versión instalada", salida=salida)
+            if not gestor.concedido(nombre):
+                return _fila(motor, "not_granted", "Autorizá el plugin primero", salida=salida)
+            mensaje = ejecucion.mensaje or ejecutor._MENSAJES.get(ejecucion.estado, "Falló la ejecución del motor")
             if ejecucion.estado == "fallido" and ejecucion.codigo not in (None, 0):
                 mensaje = f"El motor salió con código {ejecucion.codigo}"
             return _fila(motor, "failed", mensaje[:45], salida=salida)

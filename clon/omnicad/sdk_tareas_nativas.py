@@ -154,9 +154,10 @@ class Trabajo:
         return self.estado
 
     def datos(self):
+        estado = self.estado
         return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
-                "state": self.estado, "progress": self.progreso,
-                "message": "En cola: esperando turno" if self.estado == "en_cola" else self.mensaje,
+                "state": estado, "progress": None if estado == "en_cola" else self.progreso,
+                "message": "En cola: esperando turno" if estado == "en_cola" else self.mensaje or self.ejecucion.mensaje,
                 "has_result": self.estado == "listo" and bool(self.resultados), "engine_output": self.ejecucion.salida_motor[-2000:],
                 "recovered": False, "can_retry": self.estado not in ACTIVOS and self.archivo is not None
                 and _puede_repetir(self.archivo.registro),
@@ -295,9 +296,9 @@ def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, **opcio
     try:
         ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, *args, sha_esperado=sha,
                                           preparado=preparado, **opciones)
-    except BaseException:
+    except BaseException as error:
         if archivo is not None:
-            archivo.cerrar()  # la próxima consulta lo marca interrumpido; las entradas quedan
+            archivo.abortar(error)
         raise
     nuevo = Trabajo(plugin, tarea_id, tarea, ejecucion, archivo)
     with _CANDADO:
