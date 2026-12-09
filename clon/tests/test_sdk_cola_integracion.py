@@ -50,7 +50,8 @@ def entorno(tmp_path, monkeypatch):
         estado["motores"].append(motor)
         return motor
 
-    monkeypatch.setattr(ejecutor, "Ejecucion", ejecutar)
+    # Aquí se sustituye el límite del SO; el custodio real se prueba en test_sdk_custodia_nativa.
+    monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", lambda ruta, *a, **kw: ejecutar(*a, **kw))
     return estado, archivo, trabajo
 
 

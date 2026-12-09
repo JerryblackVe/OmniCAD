@@ -32,6 +32,7 @@ from types import SimpleNamespace
 
 from . import carpeta_datos
 from . import sdk_cola_nativa as cola
+from . import sdk_custodia_nativa as custodia
 from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
 from . import sdk_historial_nativo as historial
@@ -123,27 +124,36 @@ class _Ejecucion:
     Cada plataforma pone `_lanzar`, `_aviso`, `_matar`, `_quedan` y `_cerrar_handles`; la vigilancia es una sola.
     """
 
-    def __init__(self, argv, carpeta, entorno, limites, *, salida=None):
+    def __init__(self, argv, carpeta, entorno, limites, *, salida=None, sin_motor=None):
         self.carpeta, self.salida, self.limites = Path(carpeta), salida and Path(salida), dict(limites)
         self.estado, self.codigo, self.progreso, self.mensaje = "corriendo", None, None, ""
         self._salida_motor = bytearray()
         self._cancelar = threading.Event()
         self._motivo = None
-        self._tope_disco = int(self.limites["disk_mb"]) * 2**20 + tamano_carpeta(self.carpeta)
-        self._lanzar(argv, entorno)              # si falta un control, lanza OSError sin dejar nada corriendo
-        self._inicio = time.monotonic()
-        self._lector = threading.Thread(target=self._leer, daemon=True, name="motor-salida")
-        self._vigia = threading.Thread(target=self._vigilar, daemon=True, name="motor-vigia")
+        self._proceso, self._fin_confirmado = None, False
         try:
+            self._tope_disco = int(self.limites["disk_mb"]) * 2**20 + tamano_carpeta(self.carpeta)
+            self._lanzar(argv, entorno)
+        except BaseException:
+            if sin_motor is not None and (self._proceso is None or self._fin_confirmado):
+                sin_motor()
+            raise
+        self._lector = None
+        try:
+            self._inicio = time.monotonic()
+            self._lector = threading.Thread(target=self._leer, daemon=True, name="motor-salida")
+            self._vigia = threading.Thread(target=self._vigilar, daemon=True, name="motor-vigia")
             self._lector.start()
             self._vigia.start()
         except BaseException:
             self._confirmar_fin()
             self._cerrar_handles()
-            if self._lector.is_alive():
+            if self._lector is not None and self._lector.is_alive():
                 self._lector.join(5)
             elif not self._proceso.stdout.closed:
                 self._proceso.stdout.close()
+            if sin_motor is not None:
+                sin_motor()
             raise
 
     # --- público ---
@@ -258,13 +268,19 @@ class _EjecucionWindows(_Ejecucion):
             self._proceso = subprocess.Popen(
                 argv, cwd=self.carpeta, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, creationflags=_SUSPENDIDO | _SIN_VENTANA, close_fds=True)
+            asignado = False
             try:
                 _exigir_windows(k32.AssignProcessToJobObject(self._job, int(self._proceso._handle)),
                                 "meter el motor en el objeto de trabajo")
+                asignado = True
                 _exigir_windows(ntdll.NtResumeProcess(int(self._proceso._handle)) == 0, "arrancar el motor")
             except BaseException:
-                self._proceso.kill()                                   # nunca corrió: estaba suspendido
-                self._proceso.wait()
+                if asignado:
+                    self._confirmar_fin()
+                else:
+                    self._proceso.kill()  # suspendido, sin hijos
+                    self._proceso.wait()
+                self._fin_confirmado = True
                 self._proceso.stdout.close()
                 raise
         except BaseException:
@@ -329,10 +345,15 @@ def controles_cgroup(carpeta, memoria):
         faltan.append("el tope de procesos")
     if (Path(carpeta) / "memory.swap.max").exists() and leer("memory.swap.max") != "0":
         faltan.append("el tope de memoria de intercambio")
-    if not (Path(carpeta) / "cgroup.kill").exists():
+    if not os.access(Path(carpeta) / "cgroup.kill", os.W_OK):
         faltan.append("la orden de matar el grupo (núcleo 5.14 o más nuevo)")
     if leer("cpu.stat") is None:
         faltan.append("la cuenta de CPU")
+    try:
+        if not custodia.cgroup_poblado(carpeta):
+            raise OSError("Grupo vacío antes de lanzar")
+    except OSError:
+        faltan.append("la cuenta de procesos del grupo")
     return faltan
 
 
@@ -368,14 +389,17 @@ class _EjecucionLinux(_Ejecucion):
             raise ControlesNoDisponibles("No se encontró systemd-run o nice")
         memoria = int(self.limites["memory_mb"]) * 2**20
         sesion = {k: os.environ[k] for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS") if k in os.environ}
+        unidad = f"omnicad-motor-{secrets.token_hex(16)}.scope"
         self._proceso = subprocess.Popen(
             [nice, "-n", "10", systemd_run, "--user", "--scope", "--quiet", "--collect", "--no-ask-password",
+             "--unit", unidad,
              "-p", f"MemoryMax={memoria}", "-p", "MemorySwapMax=0", "-p", f"TasksMax={MAXIMO_PROCESOS}",
              # sin esto systemd borra el grupo al saltar el tope y no queda `memory.events` para saber que fue memoria
              "-p", "OOMPolicy=continue",
              "--", "/bin/sh", "-c", _CENTINELA, "centinela", *argv],
             cwd=self.carpeta, env={**entorno, **sesion}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, close_fds=True)
+        habilitado = False
         try:
             import select
             listo = b""
@@ -386,17 +410,22 @@ class _EjecucionLinux(_Ejecucion):
                 raise ControlesNoDisponibles(f"No se pudo crear el grupo de control ({detalle})")
             ruta = next((linea[3:] for linea in Path(f"/proc/{self._proceso.pid}/cgroup").read_text().splitlines()
                          if linea.startswith("0::")), None)
-            if ruta is None:
-                raise ControlesNoDisponibles("El sistema no usa cgroups v2")
+            if ruta is None or Path(ruta).name != unidad or not ruta.startswith("/") or ".." in Path(ruta).parts:
+                raise ControlesNoDisponibles("No se confirmó el cgroup v2 propio")
             self._cgroup = Path("/sys/fs/cgroup" + ruta)
             if faltan := controles_cgroup(self._cgroup, memoria):
                 raise ControlesNoDisponibles(f"No se pudo poner {', '.join(faltan)}")
+            habilitado = True
             self._proceso.stdin.write(ruta.encode() + b"\n")     # recién ahora el centinela pasa a ser el motor
             self._proceso.stdin.flush()
         except BaseException:
-            self._matar()
-            self._proceso.kill()                                # el motor nunca corrió: solo el centinela
-            self._proceso.wait()
+            if habilitado:
+                self._confirmar_fin()  # escribir en la tubería pudo habilitar el motor
+            else:
+                self._matar()
+                self._proceso.kill()  # la orden de arrancar no se envió
+                self._proceso.wait()
+            self._fin_confirmado = True
             self._proceso.stdout.close()
             self._cerrar_handles()
             raise
@@ -423,15 +452,7 @@ class _EjecucionLinux(_Ejecucion):
                 pass                                            # el grupo ya no existe: no queda nadie
 
     def _quedan(self):
-        try:
-            return bool((self._cgroup / "cgroup.procs").read_text(encoding="ascii").strip())
-        except FileNotFoundError:
-            # Solo un cgroup realmente retirado confirma que no queda ningún proceso.
-            try:
-                self._cgroup.stat()
-            except FileNotFoundError:
-                return False
-            raise
+        return custodia.cgroup_poblado(self._cgroup)
 
     def _cerrar_handles(self):
         self._matar()
@@ -543,6 +564,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     limites = paquetes.limites_efectivos(tarea)
     trabajo = carpeta_trabajos() / secrets.token_hex(6)
     trabajo.mkdir(parents=True)
+    turno = None
     try:
         argumentos, salidas = preparar_archivos(trabajo, tarea, paquetes.EXTENSIONES, entradas, textos, cancelacion)
         salida = salidas.get("salida") if "inputs" not in tarea else None
@@ -607,12 +629,13 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                     archivo.finalizar("corriendo", "", "")
                 if cancelado():
                     raise InterruptedError("Tarea cancelada")
-                return Ejecucion(argv, trabajo, entorno, limites_job, salida=salida)
+                return custodia.EjecucionCustodiada(turno.ruta, argv, trabajo, entorno, limites_job, salida=salida)
 
         ejecucion = cola.EjecucionEnCola(trabajo, turno, arrancar, cancelacion)
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
         return ejecucion
     except BaseException:
-        shutil.rmtree(trabajo, ignore_errors=True)
+        if turno is None or not cola.retenido(turno.ruta):
+            shutil.rmtree(trabajo, ignore_errors=True)
         raise

@@ -236,7 +236,7 @@ def test_limpiar_borra_solo_trabajos_viejos(monkeypatch, tmp_path):
 
 def _cgroup(tmp_path, **archivos):
     base = {"memory.max": "67108864", "pids.max": str(ejecutor.MAXIMO_PROCESOS), "memory.swap.max": "0",
-            "cgroup.kill": "", "cpu.stat": "usage_usec 0"}
+            "cgroup.kill": "", "cpu.stat": "usage_usec 0", "cgroup.events": "populated 1"}
     for nombre, texto in {**base, **archivos}.items():
         if texto is not None:
             (tmp_path / nombre).write_text(texto + "\n", encoding="ascii")
@@ -252,6 +252,8 @@ def _cgroup(tmp_path, **archivos):
     ({"memory.swap.max": "max"}, "intercambio"),
     ({"cgroup.kill": None}, "matar el grupo"),
     ({"cpu.stat": None}, "la cuenta de CPU"),
+    ({"cgroup.events": None}, "la cuenta de procesos"),
+    ({"cgroup.events": "populated 0"}, "la cuenta de procesos"),
 ])
 def test_controles_del_cgroup(tmp_path, archivos, falta):
     faltan = ejecutor.controles_cgroup(_cgroup(tmp_path, **archivos), 64 * 2**20)

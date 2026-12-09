@@ -28,15 +28,42 @@ def _seguro(ruta):
     return stat.S_ISDIR(info.st_mode) and not getattr(info, "st_file_attributes", 0) & 0x400
 
 
-def _activo(ticket):
+def _marca(ticket, nombre):
     try:
-        info = (ticket / "activo").lstat()
+        info = (ticket / nombre).lstat()
     except FileNotFoundError:
         return False
     if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
             or getattr(info, "st_file_attributes", 0) & 0x400):
         raise ValueError("Estado de cola inseguro")
     return True
+
+
+def _activo(ticket):
+    return _marca(ticket, "activo")
+
+
+def _retirable(ticket):
+    """Sin dueño no significa sin motor. Los tickets antiguos activos no tienen prueba."""
+    if not _activo(ticket):
+        return True
+    if not _marca(ticket, "protocolo2"):
+        return False
+    armado = _marca(ticket, "custodia")
+    fin = _marca(ticket, "fin_custodia")
+    if fin and not armado:
+        raise ValueError("Custodia incoherente")
+    return not armado or fin
+
+
+def retenido(ticket):
+    """La duda sobre el estado de custodia tampoco autoriza borrar temporales."""
+    try:
+        return not _seguro(ticket) or not _retirable(ticket)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
 
 
 def raiz(trabajos):
@@ -70,7 +97,7 @@ def _global(base, cancelado=None):
 
 
 def _tickets(base):
-    """Bajo el cerrojo global: sacar solo tickets cuyo dueño perdió el cerrojo."""
+    """Conservar también los tickets huérfanos cuyo motor no tiene fin certificado."""
     vivos = []
     for ruta in sorted(base.iterdir()):
         if not _TICKET.fullmatch(ruta.name):
@@ -85,11 +112,30 @@ def _tickets(base):
                 raise
             vivos.append(ruta)
         else:
-            shutil.rmtree(ruta)
+            if _retirable(ruta):
+                shutil.rmtree(ruta)
+            else:
+                vivos.append(ruta)
     activos = [p for p in vivos if _activo(p)]
     if len(activos) > TOPE_ACTIVOS or len(activos) > 1 and any(p.name.endswith("-s") for p in activos):
         raise ValueError("Estado de cola incoherente")
     return vivos
+
+
+def armar_custodia(ruta):
+    """La marca se publica antes de poder lanzar el motor, bajo el mismo cerrojo que recupera."""
+    with _global(ruta.parent):
+        if (ruta not in _tickets(ruta.parent) or not _activo(ruta) or not _marca(ruta, "protocolo2")
+                or _marca(ruta, "custodia") or _marca(ruta, "fin_custodia")):
+            raise ValueError("No hay turno para el custodio")
+        (ruta / "custodia").touch(exist_ok=False)
+
+
+def confirmar_custodia(ruta):
+    """Solo el custodio, después de confirmar que el grupo no contiene procesos."""
+    if not _marca(ruta, "custodia"):
+        raise ValueError("Custodia no armada")
+    (ruta / "fin_custodia").touch(exist_ok=False)
 
 
 def _elegible(ticket, vivos, tope):
@@ -123,6 +169,7 @@ class Turno:
             self.ruta = self.base / f"{orden:016d}-{job}-{'s' if exclusivo else 'p'}"
             self.ruta.mkdir()
             try:
+                (self.ruta / "protocolo2").touch(exist_ok=False)
                 self.cerrojo = _exclusion(self.ruta)
                 self.cerrojo.__enter__()
             except BaseException:
@@ -142,7 +189,7 @@ class Turno:
             return False
 
     def cerrar(self):
-        # Un dueño que cae deja el ticket, no el cerrojo. La próxima admisión lo retira.
+        # Soltar el dueño no retira un ticket armado sin fin confirmado.
         cerrojo, self.cerrojo = self.cerrojo, None
         if cerrojo is None:
             return
@@ -150,7 +197,8 @@ class Turno:
             with _global(self.base):
                 liberar, cerrojo = cerrojo, None
                 liberar.__exit__(None, None, None)
-                shutil.rmtree(self.ruta)
+                if _retirable(self.ruta):
+                    shutil.rmtree(self.ruta)
         finally:
             if cerrojo is not None:
                 cerrojo.__exit__(None, None, None)
@@ -268,9 +316,9 @@ class EjecucionEnCola:
             try:
                 self.turno.cerrar()
             except (OSError, ValueError):
-                # El cerrojo de dueño ya se soltó: una próxima consulta retira el ticket.
+                # El cerrojo de dueño ya se soltó; se retira solo con el fin certificado.
                 pass
-            if estado != "terminado":
+            if estado != "terminado" and not retenido(self.turno.ruta):
                 shutil.rmtree(self.carpeta, ignore_errors=True)
             self._mensaje, self._estado = mensaje, estado
 
@@ -285,4 +333,6 @@ class EjecucionEnCola:
     def descartar(self):
         if self.estado in ("en_cola", "corriendo"):
             raise RuntimeError("El trabajo sigue activo")
+        if retenido(self.turno.ruta):
+            return  # no borrar temporales de un motor cuyo fin no se conoce
         shutil.rmtree(self.carpeta, ignore_errors=True)
