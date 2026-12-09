@@ -18,6 +18,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins nativos:** mapas de color de campos escalares VTK/VTU y gráficos de dispersión CSV, con vista y exportación SVG sin modificar el diseño.
 - **Plugins nativos:** opción de reutilizar resultados de tareas deterministas cuando no cambian entradas, argumentos, configuración ni paquete.
 - **Plugins nativos:** aviso de firma del publicador y huella de clave, con rechazo de firmas inválidas y de cambios de clave al actualizar.
+- **Asistentes de IA:** `omnicad setup` instala también la guía para hacer plugins (`omnicad-plugins`), junto a la del uso general.
 - **Plugins nativos:** trabajos guardados al cerrar OmniCAD, con recuperación de resultados y repetición de las entradas originales cuando es posible.
 - **Plugins nativos:** intercambio 3MF y BREP aplicable al diseño, y lectura, resumen y exportación de G-code, VTK y VTU, incluidos los VTK binarios con campos enteros largos escritos en Windows o Linux. Diagnóstico de archivos y autopruebas de los motores después de autorizar.
 - **Plugins nativos:** reciben archivos JSON/CSV y parámetros, muestran y exportan datos y pueden actualizar parámetros existentes con permiso separado.

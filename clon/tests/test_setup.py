@@ -88,7 +88,7 @@ def _escribir(ruta, datos):
 def test_sin_aplicar_no_escribe_nada(capsys, home):
     codigo, res = setup_json(capsys, home, "--cliente", "todos")
     assert codigo == 0 and res["ok"] and res["result"]["applied"] is False
-    assert set(estados(res).values()) == {"pending"} and len(res["result"]["actions"]) == 3   # 2 MCP + 1 skill
+    assert set(estados(res).values()) == {"pending"} and len(res["result"]["actions"]) == 4   # 2 MCP + 2 skills (omnicad y omnicad-plugins)
     assert list(home.rglob("*")) == []                  # ni carpetas ni archivos
 
 
@@ -362,6 +362,7 @@ def test_skill_origen_propio_y_archivos_extra(capsys, home, tmp_path):
     codigo, _ = setup_json(capsys, home, "--cliente", "claude-code", "--skill-origen", origen, "--aplicar")
     assert codigo == 0
     assert (home / ".claude" / "skills" / "omnicad" / "referencias" / "a.md").read_text(encoding="utf-8") == "a"
+    assert not (home / ".claude" / "skills" / "omnicad-plugins").exists()    # sin hermana no falla ni copia
 
 
 # ---------------------------------------------------------------- errores de uso
@@ -618,6 +619,8 @@ def test_app_instalada_registra_omnicad_mcp_y_su_skill(capsys, home, monkeypatch
     carpeta = tmp_path / "OmniCAD"
     (carpeta / "_internal" / "skill_omnicad").mkdir(parents=True)
     (carpeta / "_internal" / "skill_omnicad" / "SKILL.md").write_text(SKILL.read_text(encoding="utf-8"), encoding="utf-8")
+    (carpeta / "_internal" / "skill_omnicad_plugins").mkdir()
+    (carpeta / "_internal" / "skill_omnicad_plugins" / "SKILL.md").write_text("---\nname: omnicad-plugins\n---\n", encoding="utf-8")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(carpeta / "omnicad.exe"))
     monkeypatch.setattr(sys, "_MEIPASS", str(carpeta / "_internal"), raising=False)
