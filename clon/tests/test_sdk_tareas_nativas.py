@@ -168,12 +168,13 @@ _DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
 
 @pytest.fixture
 def motor(monkeypatch, tmp_path, plugin):
-    """El motor es un Python con `motor["codigo"]`, dentro de su objeto de trabajo de verdad."""
+    """Prueba la coordinación UI/API con Python y límites reales; el aislamiento se prueba aparte."""
     import uuid
     estado = {"codigo": _COPIAR, "limites": {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50},
               "carpetas": []}
     monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {"permissions": plugin["permisos"],
                                                                               "tasks": _TAREAS}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
 
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
@@ -269,9 +270,9 @@ def test_errores_de_las_herramientas(plugin, monkeypatch):
     cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
     r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir", "bodies": [cuerpo]})
     assert r["error_kind"] == "INVALID_ARGUMENTS" and "no usa cuerpos" in r["mensaje"]
-    monkeypatch.setattr(gestor, "disponible", lambda: False)        # el rechazo fuera de Windows
+    monkeypatch.setattr(gestor, "disponible", lambda: False)
     r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})
-    assert r["error_kind"] == "NATIVE_UNAVAILABLE" and r["mensaje"] == gestor.NO_DISPONIBLE
+    assert r["error_kind"] == "NATIVE_UNAVAILABLE" and r["mensaje"] == gestor.motivo_no_disponible()
     assert not api.llamar(sesion, "list_plugin_tasks", {})["result"]["tasks"][0]["can_run"]
     monkeypatch.setattr(gestor, "disponible", lambda: True)
     plugin["autorizado"] = False
@@ -283,13 +284,22 @@ def test_errores_de_las_herramientas(plugin, monkeypatch):
 def _tarjeta(motor, tarea):
     import time
 
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
     from omnicad.registro_uso.detector import UMBRALES
     from omnicad.ui.dialogo_tarea_nativa import DialogoTareaNativa
     app = QApplication.instance() or QApplication([])
+    # Las ventanas que dejaron otras pruebas encarecen el recálculo de estilos (se mide el evento de la tarjeta, no eso):
+    # se cierran y borran como al terminar la sesión (conftest), antes de medir.
+    for ajena in app.topLevelWidgets():
+        if ajena.windowType() == Qt.WindowType.Popup:     # lo borra su QCompleter: borrarlo acá es un borrado doble
+            continue
+        ajena.close()
+        ajena.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
     sesion = _caja()
     dlg = DialogoTareaNativa("motor", sesion.doc)
     dlg.tarea.setCurrentIndex(dlg.tarea.findData(tarea))
@@ -342,7 +352,7 @@ def test_la_tarjeta_cancela_sin_dejar_procesos(motor):
     assert not any(c.exists() for c in motor["carpetas"])
 
 
-def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch):
+def test_la_tarjeta_arma_los_campos_y_avisa_sin_aislamiento(plugin, monkeypatch):
     from PySide6.QtWidgets import QComboBox, QSpinBox
     args = {"n": {"type": "int", "label": "Cantidad", "default": 3, "min": 1, "max": 10 ** 12},
             "modo": {"type": "choice", "label": "Modo", "default": "b", "options": ["a", "b"]},
@@ -353,7 +363,7 @@ def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch
         "permissions": plugin["permisos"], "tasks": {"t": {"title": "T", "input": "stl", "output": None, "args": args}}}}})
     monkeypatch.setattr(gestor, "disponible", lambda: False)
     _, dlg, *_ = _tarjeta(None, "t")
-    assert not dlg.boton_ok.isEnabled() and gestor.NO_DISPONIBLE in dlg.estado.text()
+    assert not dlg.boton_ok.isEnabled() and gestor.motivo_no_disponible() in dlg.estado.text()
     # Tarea+Cuerpos+3 | 2 argumentos + el selector «Enlazar» del puerto (P-280)
     assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 8 and dlg.rotulo_historial.isHidden() and not dlg.mas.isHidden()
     assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
@@ -371,7 +381,7 @@ def test_la_tarjeta_no_se_traba_si_lanzar_falla_de_golpe(plugin, monkeypatch):
         "permissions": plugin["permisos"], "tasks": {"t": {"title": "T", "input": "stl", "output": None, "args": {}}}}}})
     monkeypatch.setattr(gestor, "disponible", lambda: True)
 
-    def roto(*_):
+    def roto(*_, **__):
         raise RuntimeError("se rompió la copia")
     monkeypatch.setattr(tareas, "iniciar", roto)
     from omnicad.ui.dialogo_tarea_nativa import SIN_PREVIA
@@ -688,4 +698,3 @@ def test_p280_refrescar_historial_no_cambia_entradas(monkeypatch, plugin):
         assert dlg.boton_ok.isEnabled()
     finally:
         dlg.reject()
-

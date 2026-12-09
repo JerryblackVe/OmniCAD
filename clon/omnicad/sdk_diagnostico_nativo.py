@@ -122,7 +122,7 @@ def _probar(nombre, sha, motor, tarea_id, tarea, cancelar):
     except InterruptedError:
         return fila("canceled", "Diagnóstico cancelado", salida=salida)
     except ejecutor.ControlesNoDisponibles:
-        return fila("unavailable", "Sin controles de ejecución en Linux")
+        return fila("unavailable", gestor.motivo_no_disponible())
     except PermissionError:
         if not gestor.concedido(nombre):
             return fila("not_granted", "Autorizá el plugin primero", salida=salida)
@@ -154,7 +154,8 @@ def diagnosticar(plugin, motor=None, *, ejecutar=True, cancelacion=None):
     except (OSError, ValueError):
         integridad = False
     concedido = gestor.concedido(plugin)
-    disponible = gestor.disponible() and manifiesto["platform"] == paquetes.plataforma_actual()
+    compatible = manifiesto["platform"] == paquetes.plataforma_actual()
+    disponible = gestor.disponible() and compatible
     filas = []
     for nombre in elegidos:
         if cancelar.is_set():
@@ -170,7 +171,8 @@ def diagnosticar(plugin, motor=None, *, ejecutar=True, cancelacion=None):
         elif not gestor.concedido(plugin):
             fila = _fila(nombre, "not_granted", "Autorizá el plugin primero")
         elif not disponible:
-            fila = _fila(nombre, "unavailable", "No disponible: plataforma incompatible")
+            motivo = gestor.motivo_no_disponible() if compatible else "No disponible: plataforma incompatible"
+            fila = _fila(nombre, "unavailable", motivo)
         else:
             id_prueba = pruebas[nombre]
             fila = _probar(plugin, sha, nombre, id_prueba, manifiesto["tasks"][id_prueba], cancelar)

@@ -1,0 +1,185 @@
+"""P-271: en Linux solo lanzar con aislamiento real y límites del SO. En Windows, mientras AppContainer/LPAC no esté
+verificado (P-290), el motor corre con el Job Object y se avisa que no hay aislamiento de red ni de archivos."""
+import functools
+import hashlib
+import os
+import stat
+import sys
+import tempfile
+from pathlib import Path
+
+from . import sdk_paquetes_nativos as paquetes
+from .sdk_puertos_nativos import _es_enlace
+
+SIN_WINDOWS = "No disponible: AppContainer sin verificar"
+AVISO_WINDOWS = "Sin aislamiento de red ni de archivos en Windows"
+SIN_LINUX = "No disponible: aislamiento Linux"
+SIN_PLATAFORMA = "No disponible: plataforma incompatible"
+_LANZADOR = Path(__file__).with_name("sdk_aislamiento_linux.py")
+_BIBLIOTECAS = ("/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib64")
+
+
+def _ruta_sistema(ruta):
+    # Las bibliotecas y util-linux no pueden provenir de una carpeta de la persona.
+    ruta = Path(ruta).resolve(strict=True)
+    for parte in (ruta, *ruta.parents):
+        info = parte.stat()
+        if info.st_uid != 0 or info.st_mode & 0o022:
+            raise OSError(SIN_LINUX)
+    return ruta
+
+
+def _bibliotecas_sistema():
+    """Las raíces y su contenido no pueden pertenecer a la persona ni ser modificables por ella."""
+    vistas = set()
+
+    def error_recorrido(exc):
+        raise exc
+
+    for ruta in _BIBLIOTECAS:
+        real = _ruta_sistema(ruta)
+        if not real.is_dir():
+            raise OSError(SIN_LINUX)
+        if real in vistas:
+            continue
+        vistas.add(real)
+        for directorio, carpetas, archivos in os.walk(real, onerror=error_recorrido):
+            for nombre in carpetas + archivos:
+                info = (Path(directorio) / nombre).lstat()
+                if (info.st_uid != 0 or not stat.S_ISLNK(info.st_mode) and (
+                        info.st_mode & 0o022 or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)))):
+                    raise OSError(SIN_LINUX)
+
+
+def envolver(paquete, trabajo, argv, *, confirmar=False):
+    """Comando fijo de confianza; argv=None comprueba el aislamiento, sin motor."""
+    if sys.platform != "linux" or paquetes.plataforma_actual() != "linux-x64" or os.getuid() == 0:
+        raise OSError(SIN_LINUX)
+    util = _ruta_sistema("/usr/bin/unshare")
+    _bibliotecas_sistema()
+    paquete_original, trabajo_original = Path(paquete).absolute(), Path(trabajo).absolute()
+    paquete, trabajo = paquete_original.resolve(strict=True), trabajo_original.resolve(strict=True)
+    if paquete == trabajo or paquete in trabajo.parents or trabajo in paquete.parents:
+        raise OSError(SIN_LINUX)
+    if argv is None:
+        comando = ["--probe", str(trabajo.parent / "ajeno")]
+    else:
+        motor = Path(argv[0]).absolute().relative_to(paquete_original)
+        if ".." in motor.parts:
+            raise OSError(SIN_LINUX)
+        prefijo = str(trabajo_original) + os.sep
+        comando = ["/paquete/" + motor.as_posix(), *(
+            "/trabajo/" + arg[len(prefijo):] if arg.startswith(prefijo) else arg for arg in argv[1:])]
+    if confirmar:
+        comando.insert(0, "--confirmar")
+    return [str(util), "--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",
+            "--fork", "--kill-child", sys.executable, "-I", "-S", str(_LANZADOR.resolve()),
+            str(paquete), str(trabajo), *comando]
+
+
+def verificar_version(raiz, inventario, cancelacion=None):
+    """No montar archivos extra, enlaces ni bytes distintos del inventario instalado."""
+    raiz = Path(raiz)
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
+    try:
+        info = raiz.lstat()
+    except FileNotFoundError as exc:
+        raise ValueError("Versión del motor insegura") from exc
+    if _es_enlace(info) or not stat.S_ISDIR(info.st_mode):
+        raise ValueError("Versión del motor insegura")
+    vistos = set()
+    directorios = {p.as_posix() for r in inventario for p in Path(r).parents}
+
+    def error_recorrido(exc):
+        raise exc
+
+    for directorio, carpetas, archivos in os.walk(raiz, onerror=error_recorrido):
+        for nombre in carpetas:
+            ruta = Path(directorio) / nombre
+            info = ruta.lstat()
+            if (_es_enlace(info) or not stat.S_ISDIR(info.st_mode)
+                    or ruta.relative_to(raiz).as_posix() not in directorios):
+                raise ValueError("Versión del motor insegura")
+        for nombre in archivos:
+            archivo = Path(directorio) / nombre
+            relativa = archivo.relative_to(raiz).as_posix()
+            info = archivo.lstat()
+            if relativa not in inventario or _es_enlace(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("Versión del motor insegura")
+            suma = hashlib.sha256()
+            leidos = 0
+            with archivo.open("rb") as origen:
+                while bloque := origen.read(paquetes.BLOQUE):
+                    if cancelacion is not None and cancelacion.is_set():
+                        raise InterruptedError("Tarea cancelada")
+                    leidos += len(bloque)
+                    if leidos > info.st_size:
+                        raise ValueError("Archivos modificados: reinstalá")
+                    suma.update(bloque)
+            if leidos != info.st_size or suma.hexdigest() != inventario[relativa]:
+                raise ValueError("Archivos modificados: reinstalá")
+            vistos.add(relativa)
+    if vistos != set(inventario):
+        raise ValueError("Archivos modificados: reinstalá")
+
+
+def _probar_linux():
+    # Usa exactamente el cgroup, el centinela y el lanzador de producción. No un motor.
+    from .sdk_ejecutor_nativo import Ejecucion
+
+    with tempfile.TemporaryDirectory(prefix="omnicad-aislamiento-") as temporal:
+        base = Path(temporal)
+        paquete, trabajo = base / "paquete", base / "trabajo"
+        paquete.mkdir()
+        trabajo.mkdir()
+        (paquete / "prueba").write_bytes(b"paquete")
+        (base / "ajeno").write_bytes(b"secreto sintetico")
+        ejecucion = None
+        try:
+            argv = envolver(paquete, trabajo, None)
+            ejecucion = Ejecucion(argv, trabajo, {"PATH": "/usr/bin:/bin", "HOME": str(trabajo),
+                                  "TMPDIR": str(trabajo), "LANG": "C.UTF-8"},
+                                 {"seconds": 5, "cpu_seconds": 5, "memory_mb": 128, "disk_mb": 16})
+            estado = ejecucion.esperar(15)
+            return (estado == "terminado" and ejecucion.salida_motor.strip() == "AISLAMIENTO_OK"
+                    and (trabajo / "prueba").read_bytes() == b"trabajo"
+                    and (paquete / "prueba").read_bytes() == b"paquete")
+        finally:
+            if ejecucion is not None:
+                if ejecucion.estado == "corriendo":
+                    ejecucion.cancelar()
+                    ejecucion.esperar()
+                ejecucion.descartar()
+
+
+@functools.lru_cache(maxsize=1)
+def _estado(plataforma):
+    backend = None
+    motivo = SIN_PLATAFORMA
+    if plataforma == "win-amd64":
+        # Decisión de Gerardo (8/12, opción A): Job Object con aviso hasta completar AppContainer/LPAC (P-290).
+        if sys.platform == "win32":
+            backend, motivo = "job-object", None
+        else:
+            motivo = SIN_WINDOWS
+    elif plataforma == "linux-x64":
+        motivo = SIN_LINUX
+        try:
+            if _probar_linux():
+                backend, motivo = "linux-namespaces", None
+        except (OSError, ValueError, RuntimeError):
+            pass  # No hay reserva: el motor no arranca.
+    return plataforma, backend, motivo
+
+
+def estado_aislamiento():
+    """Estado para la tarjeta, la CLI y el MCP. `notice` avisa sin bloquear qué aislamiento falta."""
+    plataforma, backend, motivo = _estado(paquetes.plataforma_actual())
+    return {"platform": plataforma, "available": backend is not None, "backend": backend, "reason": motivo,
+            "notice": AVISO_WINDOWS if backend == "job-object" else None}
+
+
+def usa_job_object():
+    """Windows mientras falte AppContainer/LPAC (P-290): corre con el Job Object, como antes de P-271."""
+    return sys.platform == "win32" and estado_aislamiento()["backend"] == "job-object"

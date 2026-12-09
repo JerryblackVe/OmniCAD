@@ -68,6 +68,7 @@ Los dos dicts posibles con `--json`:
 | [`assistant_ask`](#assistant_ask) | pedirle algo al Asistente IA, sin ventana (gasta en la API) |
 | [`dev`](#dev) | verificar el programa (para quien lo desarrolla) |
 | [`plugin-diagnose`](#plugin-diagnose) | comprobar archivos y ejecutar autopruebas de un plugin nativo autorizado |
+| [`plugin-isolation`](#plugin-isolation) | comprobar si se pueden ejecutar motores nativos aislados |
 | [`plugin-task`](#plugin-task) | correr una tarea de un plugin nativo y esperar el resultado |
 
 ### tools
@@ -409,6 +410,15 @@ y también sirve antes de autorizar. `--json` devuelve el informe de `diagnose_n
 Salida: 0 si la comprobación es correcta (incluye motores sin autoprueba), 1 si falla o hay una prueba
 que no se pudo ejecutar, 2 por error de uso y 130 si se cancela con Ctrl+C.
 
+### plugin-isolation
+
+```sh
+omnicad plugin-isolation --json
+```
+
+Comprueba los controles de aislamiento del sistema sin lanzar un plugin ni abrir un documento.
+Devuelve el mismo estado y motivo que `get_native_isolation_status`: código 0 si está disponible y 1 si falta un control.
+
 ### plugin-plot
 
 Grafica un archivo CSV, VTK o VTU exportado sin abrir un documento ni modificar nada: mapa de color escalar
@@ -431,7 +441,7 @@ $ omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --json
 ### plugin-task
 
 Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos, muestra el avance y
-espera el resultado. Disponible en Windows y en Linux con el ejecutor nativo habilitado.
+espera el resultado. Requiere que `plugin-isolation` indique que el aislamiento está disponible.
 
 ```
 $ omnicad plugin-task <plugin> <tarea> espesor=2 --doc pieza.omnicad --bodies c1 --apply

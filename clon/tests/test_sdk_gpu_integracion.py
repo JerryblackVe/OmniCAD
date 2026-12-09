@@ -1,4 +1,5 @@
 """P-284: integración con el manifiesto firmado y el ejecutor real (sin GPU física)."""
+import hashlib
 import shutil
 from contextlib import nullcontext
 from threading import Event
@@ -44,12 +45,18 @@ def test_manifiesto_firmado_y_permiso():
 @pytest.fixture
 def lanzamiento(monkeypatch, tmp_path):
     tarea = _tarea()
+    paquete = tmp_path / "paquete"
+    motor = paquete / "engines/motor.exe"
+    motor.parent.mkdir(parents=True)
+    motor.write_bytes(b"motor")
+    inventario = {"engines/motor.exe": hashlib.sha256(b"motor").hexdigest()}
     registro = {"sha256": "a", "manifest": {"format": 7, "tasks": {"calcular": tarea},
-                "engines": {"motor": "engines/motor.exe"}, "permissions": ["gpu", "motores"]}}
+                "engines": {"motor": "engines/motor.exe"}, "permissions": ["gpu", "motores"],
+                "files": inventario}}
     monkeypatch.setattr(ejecutor.gestor, "disponible", lambda: True)
     monkeypatch.setattr(ejecutor.gestor, "instalados", lambda: {"motor": registro})
     monkeypatch.setattr(ejecutor.gestor, "concedido", lambda nombre: True)
-    monkeypatch.setattr(ejecutor.gestor, "extraccion", lambda nombre: tmp_path)
+    monkeypatch.setattr(ejecutor.gestor, "extraccion", lambda nombre: paquete)
     monkeypatch.setattr(ejecutor.gestor, "config", lambda nombre: {})
     monkeypatch.setattr(ejecutor.gestor, "carpeta", lambda: tmp_path)
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
@@ -140,7 +147,8 @@ def test_formato_6_sin_gpu_no_detecta_ni_cambia(monkeypatch, lanzamiento):
     registro, argv = lanzamiento
     registro["manifest"] = {"format": 6, "tasks": {"calcular": {
         "engine": "motor", "title": "Cálculo", "inputs": {}, "outputs": {}, "command": ["calcular"]}},
-        "engines": {"motor": "engines/motor.exe"}, "permissions": ["motores"]}
+        "engines": {"motor": "engines/motor.exe"}, "permissions": ["motores"],
+        "files": registro["manifest"]["files"]}
     monkeypatch.setattr(gpu, "cuda_disponible", lambda: pytest.fail("Detectó GPU en formato 6"))
     ejecucion = ejecutor.iniciar_tarea("motor", "calcular", entradas={})
     assert argv[0][1:] == ["calcular"]

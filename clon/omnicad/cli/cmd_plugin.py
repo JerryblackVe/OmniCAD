@@ -123,6 +123,20 @@ def correr_tarea(ns):
     return util.codigo(r)
 
 
+def aislamiento(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_native_isolation_status", {})
+    if ns.json or not r["ok"]:
+        util.mostrar("get_native_isolation_status", r, ns.json, previos)
+    else:
+        informe = r["result"]
+        util.decir(f"Aislamiento: {informe['backend']}" if informe["available"] else informe["reason"],
+                   error=not informe["available"])
+        if informe.get("notice"):
+            util.decir(informe["notice"])
+    return 0 if r["ok"] and r["result"]["available"] else 1
+
+
 def graficar(ns):
     sesion, _, previos, falla = util.abrir_sesion(None)
     if falla is not None:
@@ -165,6 +179,8 @@ def repetir_trabajo(ns):
 
 
 def registrar(sub, comun):
+    revision = sub.add_parser("plugin-isolation", parents=[comun], help="comprueba el aislamiento de motores nativos")
+    revision.set_defaults(func=aislamiento)
     g = sub.add_parser("plugin-plot", parents=[comun], help="grafica datos CSV, VTK o VTU exportados")
     g.add_argument("archivo", help="archivo CSV, VTK o VTU")
     g.add_argument("--field", help="nombre del campo escalar")
