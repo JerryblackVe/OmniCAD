@@ -29,7 +29,7 @@ A mano, sin OmniCAD: `target/release/motor entrada.stl salida.stl 2` (`motor.exe
 instalado).
 
 
-El empaquetador genera formato 5. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
+El empaquetador genera formato 5 sin firma por defecto y lo avisa. La tarea «Unir mallas» recibe A y B y devuelve union (concatenación de
 triángulos, no unión booleana) y solo_a (copia). Desde la CLI, con el plugin autorizado:
 
 ```
@@ -74,6 +74,24 @@ Después de autorizar el plugin se comprueba desde Archivo › Plugins o
 `omnicad plugin-diagnose motor_nativo --engine motor`.
 Para generar sin autoprueba, empaquetar(formato=4).
 
+
+## Firmar como publicador (P-269)
+
+Con el motor ya compilado, usá una clave privada P-256 PEM existente, local,
+sin cifrar para este ejemplo, en una carpeta protegida **fuera del repositorio**.
+No guardes ni compartas esa clave en el paquete, Git, el chat ni el proyecto.
+El script solo requiere cryptography si se pide firma; si no está instalado,
+falla explícitamente, sin crear un paquete firmado.
+
+```
+python empaquetar.py --clave /ruta/privada/clave.pem --publicador "Nombre declarado"
+```
+
+Genera formato 6. Compará la huella pública del publicador por un canal independiente
+antes de autorizar en OmniCAD. La firma válida no acredita el nombre declarado.
+El ejemplo no genera claves, no las almacena y no publica nada por red.
+El empaquetado anterior conserva su uso sin argumentos.
+
 ## Archivos
 
 | Archivo | Qué es |
@@ -92,10 +110,35 @@ En formatos 3 y 4, la tarea `aislamiento` genera el informe JSON. En Linux
 intenta abrir /etc/passwd, crear sockets IPv4, IPv6 y Unix, leer su recurso
 y abrirlo para escribir (sin modificarlo); solo escribe el informe en el trabajo.
 Las pruebas del anfitrión también usan un archivo ajeno sintético. El resultado
-no sustituye la prueba del lanzador de confianza. En Windows no se ejecuta hasta
-que AppContainer esté disponible. No requiere crates adicionales.
+no sustituye la prueba del lanzador de confianza. En Windows corre con el Job Object
+y el aviso de que no hay aislamiento de red ni de archivos mientras AppContainer/LPAC
+esté pendiente (P-290). No requiere crates adicionales.
 
 ```
 omnicad plugin-isolation --json
 omnicad plugin-task motor_nativo aislamiento --read informe
 ```
+
+## Recuperar un trabajo (P-279)
+
+Con el motor de ejemplo instalado y autorizado:
+```
+omnicad plugin-task motor_nativo estadisticas --input tabla=@t.csv --export resumen=r.json --json
+omnicad plugin-jobs --json
+omnicad call get_plugin_task_result job=<job> output=normalizada export_path=recuperada.csv
+omnicad plugin-retry <job> --json
+```
+Usá el ID real devuelto en el primer comando. Cada comando abre otro proceso; el resultado
+y las entradas originales quedan en disco. La repetición crea otro ID y no aplica cambios.
+
+## Visualizar los resultados científicos (P-283)
+
+Después de ejecutar `campo_altura` o `estadisticas` y exportar sus resultados VTK/VTU o CSV,
+abrí Más opciones y pulsá Ver gráfico, o usá los archivos exportados:
+
+```sh
+omnicad plugin-plot altura.vtk --field altura --svg altura.svg
+omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --svg normalizada.svg
+```
+
+El SVG es una vista acotada, no una malla ni el conjunto de datos completo. No sobrescribe otro archivo.

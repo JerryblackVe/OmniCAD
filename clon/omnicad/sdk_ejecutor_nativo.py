@@ -32,7 +32,10 @@ from pathlib import Path
 from . import carpeta_datos
 from . import sdk_aislamiento_nativo as aislamiento
 from . import sdk_almacen_nativo as almacen
+from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
+from . import sdk_gpu_nativa as gpu
+from . import sdk_historial_nativo as historial
 from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import preparar_archivos, puertos
 
@@ -457,7 +460,8 @@ def limpiar():
         return
     limite = time.time() - 2 * paquetes.LIMITES_MAXIMOS["seconds"]
     for hijo in base.iterdir():
-        if hijo.is_dir() and hijo.stat().st_mtime < limite:
+        if (hijo.is_dir() and hijo.stat().st_mtime < limite
+                and not (historial.raiz(base) / hijo.name).exists()):
             shutil.rmtree(hijo, ignore_errors=True)
 
 
@@ -492,7 +496,8 @@ def valor_argumento(nombre, declarado, valor):
     return repr(float(valor)) if tipo == "float" else str(valor)
 
 
-def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None):
+def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None,
+                  preparado=None, config_esperada=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -502,6 +507,9 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     if registro is None:
         raise ValueError(f"El plugin nativo {nombre} no está instalado")
     if not gestor.concedido(nombre):
+        # Los formatos firmados con firma inválida no pueden correr.
+        if registro["manifest"].get("format") in (6, 7):
+            firmas.exigir_firma(registro["manifest"])
         raise PermissionError(f"El plugin {nombre} no está autorizado: autorizalo en Archivo › Plugins")
     sha_inicial = registro["sha256"]
     if sha_esperado is not None and sha_inicial != sha_esperado:
@@ -525,6 +533,16 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         if entrada is not None and len(puertos_entrada) != 1:
             raise ValueError("La tarea no tiene una única entrada")
         entradas = {next(iter(puertos_entrada)): entrada} if entrada is not None else {}
+    if "gpu" in tarea:
+        # La elección puede tardar: conservar la identidad y volver a comprobarla antes del lanzamiento.
+        sha_esperado = registro["sha256"]
+        if cancelacion is not None and cancelacion.is_set():
+            raise InterruptedError("Tarea cancelada")
+    dispositivo, aviso_dispositivo = gpu.elegir_dispositivo(tarea)
+    if dispositivo is not None:
+        textos[gpu.MARCADOR] = dispositivo
+    if cancelacion is not None and cancelacion.is_set():
+        raise InterruptedError("Tarea cancelada")
     paquete = Path(_corta(gestor.extraccion(nombre)))       # comprueba que sus archivos no cambiaron
     motor = paquete.joinpath(*manifiesto["engines"][tarea["engine"]].split("/"))
     limites = paquetes.limites_efectivos(tarea)
@@ -533,7 +551,10 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     try:
         argumentos, salidas = preparar_archivos(trabajo, tarea, paquetes.EXTENSIONES, entradas, textos, cancelacion)
         salida = salidas.get("salida") if "inputs" not in tarea else None
-        (trabajo / "config.json").write_text(json.dumps(gestor.config(nombre)), encoding="utf-8")
+        config = gestor.config(nombre)
+        if config_esperada is not None and config != config_esperada:
+            raise ValueError("Cambió la configuración")
+        (trabajo / "config.json").write_text(json.dumps(config), encoding="utf-8")
         # Marca de qué corre acá, antes de lanzar: si OmniCAD se cae, la carpeta que `limpiar` encuentra lo dice. El
         # estado vivo está en `sdk_tareas_nativas` (el motor muere con el proceso que lo lanzó: ningún otro lo sigue).
         (trabajo / "estado.json").write_text(json.dumps({"plugin": nombre, "task": tarea_id, "state": "corriendo"}),
@@ -555,6 +576,11 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             aislamiento.verificar_version(paquete, manifiesto["files"], cancelacion)
             if cancelacion is not None and cancelacion.is_set():
                 raise InterruptedError("Tarea cancelada")
+            if preparado is not None:
+                efectivos = {k: valores.get(k, d["default"]) for k, d in declarados.items()}
+                preparado(trabajo, tarea, registro["sha256"], efectivos, config)
+                if cancelacion is not None and cancelacion.is_set():
+                    raise InterruptedError("Tarea cancelada")
             try:
                 if job_object:
                     # P-290: AppContainer/LPAC pendiente; se conservan el Job Object y todos sus límites.
@@ -569,6 +595,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
             except OSError as exc:
                 aislamiento._estado.cache_clear()
                 raise ValueError(aislamiento.SIN_LINUX) from exc
+        ejecucion.dispositivo, ejecucion.aviso_dispositivo = dispositivo, aviso_dispositivo
         if cancelacion is not None and cancelacion.is_set():
             ejecucion.cancelar()
         return ejecucion

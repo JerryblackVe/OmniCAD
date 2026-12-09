@@ -54,7 +54,7 @@ Las filas viven en [docs/seguimiento/mejoras.md](../seguimiento/mejoras.md) (P-2
 | 13 | P-282 | Optimización paramétrica sobre los argumentos de una tarea | P-281, P-270 |
 | 14 | P-283 | Visualización científica (campos escalares de VTK/VTU con mapa de color; tablas CSV en gráfico) | P-275 |
 | 15 | P-284 | Aceleración GPU opcional (recurso declarado, detección y vuelta a CPU) | P-276 |
-| 16 | P-285 | Cierre del SDK 2.1: plugin de ejemplo de punta a punta, guía para agentes y auditoría de MCP/CLI | todos |
+| 16 | P-285 | Cierre del SDK 2.1: plugin de ejemplo de punta a punta, guía para agentes y auditoría de MCP/CLI; skill aparte `omnicad-plugins` (cómo hacer un plugin), instalada por `omnicad setup` junto a `omnicad`, con su test (Gerardo, 8/12) | todos |
 
 ## 3. Asignación formal
 
@@ -740,3 +740,333 @@ montaje, falta de seccomp, red local, cierre del proceso, permisos de archivos a
 No afirmar protección contra fallas del núcleo ni frente a un administrador malicioso;
 no exponer carpetas personales como bibliotecas del sistema. Cualquier ampliación de las
 rutas montadas requiere revisión de seguridad. No iniciar P-269.
+
+## 10. Encargo completo · P-269 · Firma digital del publicador
+
+**Rama:** `trabajo/chatgpt-P-269`, base `adb1cbd307064ad6874844fbc22a0f290ef256a3`.
+No depende de P-271 (sección 9 en su rama). Solo P-269.
+
+**Objetivo.** Distinguir integridad del paquete de procedencia: demostrar posesión de una
+clave de firma, mostrar su huella y conservar continuidad de publicador en las actualizaciones.
+Una clave entregada por el paquete no certifica por sí sola el nombre de una persona o empresa.
+
+**Biblioteca:** ECDSA P-256 (secp256r1) con SHA-256 de `cryptography` (46.0.4 instalada en el entorno de ChatGPT).
+SHA-256 de hashlib para huella e inventario. Se descartó Ed25519: la prueba local de esta biblioteca aceptó una clave pública identidad con firma degenerada. P-256 valida el punto con la biblioteca, sin controles criptográficos propios. Sin nuevas dependencias ni criptografía propia.
+No figura como dependencia directa en requirements.txt: si no está disponible en la PC,
+rechazar paquetes firmados; los anteriores se identifican explícitamente como sin firma.
+
+**Contrato exacto:**
+- Manifiesto `format: 6`, conserva los contratos 1–5 y sus tareas. En 6 se exige
+  `"publisher": {"name":"Nombre declarado","public_key":"<130 hex minúscula>","signature":"<DER hex minúscula>"}`.
+  Clave pública P-256 X9.62 sin compresión (65 bytes, prefijo 04), firma ECDSA DER (8–72 bytes). Nombre de 1–100 caracteres
+  visibles, sin controles ni saltos. Claves extra o faltantes: rechazo.
+  Formatos 1–5 rechazan publisher; formato 6 conserva self_tests opcional.
+- Bytes firmados: UTF-8 de json.dumps del objeto completo, con publisher.signature omitido,
+  sort_keys=True, separators=(",",":"), ensure_ascii=True, allow_nan=False.
+  Sin BOM ni salto final. Incluye ID, versión, plataforma, permisos, motores, tareas,
+  nombre, clave e inventario SHA-256 de todos los archivos. La firma no cubre metadatos ZIP
+  irrelevantes. JSON duplicado o no finito se rechaza. Verificar con EllipticCurvePublicKey.from_encoded_point y verify con ECDSA(SHA256);
+  error claro y ningún cambio de instalación si es inválida o falta en formato 6.
+- Formatos 1–5 sin firma siguen instalables e inactivos; cada inspección, instalación,
+  actualización, listado y autorización los identifica como «Sin firma del publicador».
+  No presentar clave propia del paquete como identidad certificada.
+  Firma válida: «Firma válida; identidad no certificada». Mostrar nombre declarado y
+  SHA-256 completo (64 hex) de los 65 bytes de la clave pública X9.62, para comparar por canal independiente.
+  La autorización local de la versión sigue siendo la única decisión de confianza;
+  no existe CA, confianza global automática, red, claves privadas guardadas ni revocación remota.
+- Antes de actualizar un paquete firmado, exigir la misma clave pública y firma válida
+  del nuevo paquete, sin degradación a formato anterior. Cambio de clave se rechaza;
+  migración de clave requiere decisión local explícita (desinstalar y reinstalar, fuera de este flujo).
+  Desde paquete sin firma se admite uno firmado. La autorización nunca se hereda.
+  Revalidar la firma del manifiesto instalado al conceder y comprobar la concesión;
+  un registro firmado inválido/no verificable no puede correr. No sustituye aislamiento P-271.
+- Resultado común `publisher`: {state: "unsigned"|"valid"|"invalid"|"unavailable",
+  name: string|null, fingerprint: string|null, message: string}. valid = firma correcta,
+  no identidad certificada. En inspección/instalación el error de firma rechaza la operación;
+  en listado de registros dañados se muestra invalid/unavailable y no se autoriza.
+- MCP: `get_native_publisher_status(plugin)` consulta registro sin ejecutar; resultados de
+  check_plugin_package, install/update_native_plugin y list_plugins incluyen publisher;
+  estados inválidos de paquetes se informan como INVALID_PLUGIN_PACKAGE. No se añade
+  ninguna herramienta de firma, concesión ni importación de clave privada a MCP.
+- CLI: `omnicad plugin-publisher <plugin> [--json]`, 0 si válida, 1 si ausente,
+  inválida o biblioteca no disponible. La comprobación de paquetes sigue en check_plugin_package.
+  Ejemplo de publicador: script local del ejemplo motor_nativo, recibe PEM P-256 privada
+  existente por ruta y firma manifiesto en formato 6; no guarda ni muestra la clave privada.
+  Sin clave el empaquetador conserva formato anterior y avisa que no está firmado.
+  Pruebas crean claves efímeras en memoria; ninguna clave privada en Git.
+- UI: aviso en instalación/actualización y tarjeta Autorizar, texto plano, nombre y huella
+  seleccionable. Confirmación local explícita de haber leído el aviso para firma válida
+  no certificada o sin firma; botón gris si firma inválida/no verificable. Conservar aviso
+  de autoprueba y autorización atada a SHA exacto. Sin cambios en ruedas .whl.
+- Guía, CHANGELOG, catálogos regenerados, lista UX. No tocar PROJECT_LOG.md.
+
+**Criterios de aceptación (medibles):**
+1. Formatos 1–5 intactos y aviso explícito; formato 6 válido con ECDSA, rechaza ausencia,
+   claves desconocidas, firma mal formada, duplicados, NaN, nombre inválido.
+2. Alterar un byte de motor o modificar ID, versión, permiso, tarea, nombre, clave o hash
+   sin firmar otra vez produce rechazo antes de publicar, incluso recalculando inventario.
+3. Misma clave y versión nueva válida permite actualizar y pide autorización otra vez;
+   clave distinta, firma incorrecta o degradación a sin firma conserva la versión anterior.
+4. Biblioteca ausente: firmado no se instala ni autoriza; antiguos muestran sin firma.
+   Registro firmado alterado no se concede ni corre. Ningún paquete ejecutado al inspeccionar.
+5. Huella coincide con SHA-256 de clave X9.62; MCP/CLI/instalación/listado muestran estado
+   consistente, códigos CLI 0/1, no devuelven secretos ni certifican identidad falsa.
+6. Tarjeta muestra aviso incluso sin firma, huella completa y confirmación; firma inválida
+   deja Autorizar gris. Probar texto plano, cambio de versión mientras abierta, 150 % y lista UX.
+7. Ejemplo firmado con clave efímera pasa verificación, sin dependencias nuevas;
+   Ruff, tests afectados, catálogos generados y pruebas Windows/Linux usuario común.
+
+**Casos límite:** claves de otro algoritmo, clave/firma truncada, mayúsculas,
+firma de otra versión, reordenar JSON, Unicode, archivo enorme, biblioteca ausente,
+actualización concurrente, registro anterior sin metadatos de firma. No iniciar P-277.
+
+## 11. Encargo completo · P-279 · Trabajos persistentes y recuperación
+
+**Rama:** `trabajo/chatgpt-P-279`, desde `adb1cbd307064ad6874844fbc22a0f290ef256a3`.
+No depende de P-271 ni P-269. Solo P-279; las secciones 9 y 10 están en otras ramas.
+
+**Objetivo.** Conservar resultados revisados, aun después de cerrar OmniCAD, y ofrecer
+volver a correr una tarea interrumpida con las mismas entradas. No reanudar ni ejecutar
+un motor automáticamente después de un cierre o caída.
+
+**Contrato:**
+- Sin nuevo formato de paquete, permiso o dependencia. Almacén privado separado del
+  directorio temporal del ejecutor: `<datos>/trabajos_persistentes/<job>/`.
+  ID hexadecimal de 12 caracteres, metadatos JSON con versión de registro 1, ID de plugin,
+  tarea, SHA-256 de paquete, declaración de tarea, argumentos efectivos, configuración,
+  estado y mensaje. Copias de las entradas reales preparadas (incluye cuerpos y parámetros)
+  y de las salidas revisadas, no referencias al proyecto, rutas originales ni pickle.
+- Antes de lanzar: guardar entradas y sus hashes por bloques, fsync de archivos y
+  publicación atómica del registro. Si no hay espacio o no puede guardarse, no arrancar.
+  Una exclusión del SO por trabajo en el almacén, no en la carpeta accesible al motor,
+  permanece hasta finalizar. No confundir un trabajo de otra sesión viva con una caída.
+- Al terminar correctamente: verificar las salidas por los lectores actuales, copiar
+  solo puertos declarados y válidos, hashes y tamaños, publicar estado listo al final.
+  Solo entonces descartar temporales. Si falla la escritura del registro o las salidas,
+  preservar los archivos que aún existan y avisar, sin mostrar un resultado incompleto.
+  Los fallos, cancelación y topes guardan estado y entradas, no publican salidas parciales.
+- Al consultar después de reiniciar: leer metadatos acotados; verificar rutas, esquema,
+  tipos, tamaños y SHA-256 de las salidas antes de volver a parsearlas. Un registro
+  corriendo sin dueño pasa a interrumpido («Trabajo interrumpido: volvé a correrlo»).
+  No confiar en PID ni recuperar resultados parciales. Daño de registro/archivo: estado
+  no_recuperable («No se recuperó: volvé a correrlo»); no borrar datos. La limpieza
+  del ejecutor no borra trabajos persistentes ni restos de un trabajo archivado.
+  No purgar por antigüedad, cierre, aplicar o exportar. La caché de objetos en RAM conserva
+  el tope actual; historial en disco, lectura de resultados a pedido. No agregar cuota
+  con borrado automático, encadenamiento o cola; advertir que el historial ocupa disco.
+- Repetir explícitamente crea otro ID; conserva el anterior y usa las copias originales,
+  mismos argumentos, configuración, declaración y SHA exacto de paquete, con autorización
+  vigente y controles normales. Si faltan entradas o cambió plugin/configuración, rechazar
+  repetición exacta y ofrecer abrir la tarea con selección nueva. No aplicar resultados
+  automáticamente; aplicar exige versión y permisos vigentes; exportar no exige plugin
+  instalado. No recuperar documentos ni duplicar pasos del timeline.
+- MCP: get_plugin_task(job=None) lista también archivados, añade recovered y can_retry;
+  get_plugin_task_result/read_plugin_task_output funcionan con un job recuperado;
+  nuevo retry_plugin_task(job) crea otro trabajo sin modificar documento. Cancelar
+  otro proceso no está disponible; jamás enviar señales a un PID tomado de disco.
+- CLI: `omnicad plugin-jobs [--json]`, `omnicad plugin-retry <job> [--json]` (espera,
+  Ctrl+C cancela), más consulta/exportación/lectura por el call existente. Sin borrado.
+- UI: en la tarjeta de tarea, selector de trabajos guardados del plugin en Más opciones;
+  mostrar estado y salidas recuperadas con los controles existentes; botón «Volver a correr»
+  usa copias verificadas, y si no se puede, permite selección nueva. Cargar fuera del hilo
+  de ventana. No mostrar avance ficticio de otra sesión ni aplicar dos veces sin acción.
+- Ejemplo: usar tarea estadisticas del ejemplo Rust (CSV → JSON/CSV), cerrar/reabrir y
+  exportar ambas salidas con el mismo job, y repetir con las entradas guardadas.
+  No cambiar binarios ni inventar formato. Guía, CHANGELOG, catálogos y lista UX.
+
+**Criterios de aceptación (medibles):**
+1. Después de ejecutar estadisticas, reiniciar proceso y recuperar mismo ID,
+   dos salidas y contenido exacto; exportar con plugin desinstalado.
+2. Simular caída antes del lanzamiento, durante motor y antes de publicar resultado:
+   sin salidas parciales, estado explícito, entradas preservadas, sin arranque automático.
+3. Dos procesos: mientras el dueño tiene el cerrojo, no marcar interrumpido ni borrar;
+   tras liberar, recuperación de estado. No cancelar un proceso ajeno.
+4. Repetir con CSV, STEP/STL y parámetros capturados conserva bytes/argumentos/config;
+   nuevo ID, anterior intacto. Rechazar SHA/config distintos, revocación y datos dañados.
+5. Discos llenos, JSON truncado, enlace, ruta inválida, archivo alterado, salida opcional
+   ausente: sin falso listo, sin sobrescribir ni eliminar datos; tope de memoria vigente.
+6. MCP, CLI y UI muestran estados consistentes; exportar y aplicar explícitamente,
+   permiso/version comprobados, Ctrl+Z en un paso; aviso corto y repetición visible.
+7. Tests afectados y Ruff, Windows/WSL reales con caída de proceso, ejemplo Rust,
+   catálogos regenerados, lista UX y prueba a 150 %. Sin dependencias nuevas.
+
+**Casos límite:** sin salida, tarea antigua, varios puertos, sesión CLI separada, rutas
+no ASCII, cierre antes de fsync, dos consultas simultáneas, más de diez trabajos listos.
+El archivo del historial no es copia de seguridad frente a pérdida física del disco.
+
+## 12. Encargo completo · P-283 · Visualización científica
+
+**Rama:** `trabajo/chatgpt-P-283`, desde `adb1cbd307064ad6874844fbc22a0f290ef256a3`
+(P-275 ya integrado). Independiente de P-279. Solo P-283.
+
+**Objetivo.** Ver valores científicos de un resultado VTK/VTU o CSV sin salir de OmniCAD:
+un mapa de color escalar y un gráfico de pares numéricos. No convertir datos en geometría
+del diseño ni aplicar resultados automáticamente.
+
+**Contrato exacto:**
+- Sin cambiar formatos, permisos ni lectores. Reusar `Datos` y `Rejilla` validados de P-274/P-275,
+  numpy ya presente, y SVG generado por la biblioteca estándar. Sin matplotlib, vtk ni crates.
+- Nuevo `sdk_visualizacion_nativa.py` sin Qt. `visualizar(resultado, *, field=None,
+  projection="iso", x_column=None, y_column=None, limit=2000)`. Limit entero 1–5000.
+  Resultado VTK/VTU: campo escalar (una componente) de puntos o celdas, por nombre exacto.
+  Por defecto primero escalar no vacío en el orden declarado. Puntos se dibujan en su posición;
+  celdas se dibujan en el promedio aritmético de sus vértices, sin interpolación ni fingir
+  superficie continua. Proyección ortográfica iso/xy/xz/yz, misma escala espacial en los ejes.
+  Muestra determinista acotada de índices; total y mostrado explícitos. Rango del campo completo,
+  no solo de muestra; constante en color medio. Paleta secuencial de cinco anclas RGB y
+  gradiente lineal, leyenda mínimo/máximo. Coordenadas escaladas de modo robusto para finitos enormes.
+- CSV: X fila (desde 1, x_column=None) o columna numérica por índice desde 0; Y columna por
+  índice (por defecto 0). Encabezados repetidos distinguibles por índice. Gráfico de dispersión
+  (no unir puntos ni inventar interpolación). Omitir pares no numéricos, vacíos o no finitos;
+  informar total, valid, omitted y shown. Sin pares válidos: error corto. Muestra determinista
+  acotada de pares válidos mediante reservorio con semilla fija; rango X/Y de todos los válidos,
+  no de la muestra. Mantener valores originales y coordenadas normalizadas; no mutar datos.
+- Modelo JSON: kind field/csv, total, shown, sampled, samples. Field: field, association,
+  projection, range [min,max], samples [[index,u,v,value,[r,g,b]],…], u/v centrados con escala
+  común. CSV: x_column, y_column, x_label, y_label, x_range, y_range, valid, omitted,
+  samples [[row,x,y,u,v],…], u/v en [0,1]. Los índices de rejilla son desde 0; filas CSV
+  desde 1. Datos no escalares, formatos distintos, selecciones inválidas: rechazo.
+- SVG autónomo de modelo acotado (sin scripts, recursos externos, HTML ni texto interpretado):
+  puntos, ejes/leyenda y etiquetas numéricas. Escapar y acotar textos de datos. En UI usar colores
+  de tema para fondo/texto/borde; la paleta de datos no cambia con el tema. Mantener original
+  exportable; SVG es vista, no geometría ni datos completos.
+- MCP: `visualize_plugin_data(job=None, output=None, path=None, field=None, projection="iso",
+  x_column=None, y_column=None, limit=2000, svg_path=None)`. Exactamente una fuente: job y
+  puerto de resultado listo de la sesión, o ruta explícita a CSV/VTK/VTU validado. Devuelve
+  modelo JSON; svg_path opcional genera .svg sin sobrescribir archivos existentes, añade exported.
+  No modifica documento ni permisos. CLI `omnicad plugin-plot <archivo> [--field nombre]
+  [--projection iso|xy|xz|yz] [--x-column N] [--y-column N] [--limit N] [--svg ruta.svg] [--json]`.
+  Lee archivo exportado: no depende del historial P-279. 0 éxito, 1 dato inválido.
+- UI: Más opciones de la tarjeta de tarea conserva tabla de campos y previa CSV; añade panel
+  gráfico con selector de campo/proyección o X/Y, botón Ver gráfico y leyenda. Renderizar
+  el SVG propio con QtSvg, sin navegar ni ejecutar HTML. Trabajo pesado en hilo aparte solo
+  a pedido, sin releer archivos ni recorrer datos cada repintado. Campos vectoriales y rejillas
+  vacías sin opción escalar quedan en gris con motivo; CSV sin pares válidos avisa y permite
+  elegir otras columnas. Los datos siguen sin botón Aplicar. G-code no es parte de este ítem.
+- Ejemplo: motor_nativo campo_altura (mapa altura por puntos y area por celdas en VTK/VTU)
+  y estadisticas (CSV normalizada). Guía, CHANGELOG, catálogos, lista UX.
+
+**Criterios de aceptación (medibles):**
+1. VTK/VTU del mismo triángulo producen el mismo mapa escalar de tres puntos, rango
+   y colores; celda con valor conocido en su centro; proyecciones preservan escala.
+2. Constantes, un punto, rejilla vacía, campo vectorial, índices inválidos, valores extremos:
+   sin NaN/infinito ni falsa interpolación; leyenda coincide con rango completo.
+3. CSV 1000 filas, valores conocidos, x por fila/columna, Y seleccionable, duplicados,
+   celdas no numéricas y no finitas; total/valid/omitted y rangos exactos.
+4. Datos grandes: máximo 5000 muestras y SVG acotado, determinismo, rango completo,
+   sin copiar arrays completos adicionales ni cargar todas las filas; medir latencia/memoria.
+5. MCP/CLI con mismo archivo o resultado producen modelo equivalente; SVG válido sin HTML,
+   sin sobrescribir destino, errores claros, no modifica documento, exportación original intacta.
+6. UI: cambiar campo, proyección y columnas, gráfico visible con leyenda, controles grises
+   si no disponibles, no bloquear durante cálculo ni recalcular al repintar; prueba 150 % y UX.
+7. Tests afectados, Ruff, ejemplo Rust real Windows/WSL, catálogos regenerados, guía y
+   CHANGELOG al día. No agregar dependencias ni modificar P-279.
+
+**Casos límite:** filas sin números, encabezado solo, nombres Unicode/HTML, rango constante,
+puntos coincidentes, muestras recortadas, celdas grandes, archivos con tamaño máximo.
+
+## 14. Encargo completo · P-280 · Encadenamiento de tareas
+
+**Rama:** `trabajo/chatgpt-P-280` desde `bb86c284bc87b89c19793a2ac6825bf8d61e490a` (P-279 integrado).
+Solo P-280; depende de P-273 y P-279. No toma cola, paralelismo ni caché de P-281/P-270.
+
+**Objetivo.** Usar una salida validada de una tarea terminada como entrada de otra, incluso
+de otro plugin y tras reiniciar OmniCAD, sin exportar/importar a mano ni pasar por el documento.
+Una cadena se arma por trabajos explícitos: A, luego B que recibe A, luego C que recibe B.
+No iniciar dependientes automáticamente en esta etapa.
+
+**Base que ya existe, no se duplica:** puertos y formatos de P-273–P-275, historial y copias
+verificadas por SHA-256 de P-279, `sdk_historial_nativo`, `sdk_tareas_nativas.iniciar`,
+`sdk_puertos_nativos.preparar_archivos`, lectores estrictos y ejecutor con autorización
+por identidad, límites y cancelación. Sin Qt en SDK, sin dependencias.
+
+**Contrato:**
+- Sin cambiar el formato del manifiesto ni agregar permisos. En `start_plugin_task.inputs`,
+  un puerto admite además `{"job":"abcdef012345","output":"informe"}`, objeto exacto
+  (ID hexadecimal minúsculo de 12 caracteres, puerto declarado). Se admite con puertos de
+  geometría o datos de archivo y el mismo formato de entrada y salida; no con `source: parameters`
+  que siempre captura parámetros actuales. Un enlace aporta un único archivo, no una lista
+  de cuerpos; no convierte formatos, no mezcla fuentes en un puerto. Distintos puertos
+  pueden usar diferentes trabajos o repetir la misma salida. Formato 1 usa entrada/salida.
+- Solo trabajos persistentes en estado listo, salidas realmente publicadas; sin depender
+  de que el plugin productor siga instalado, igual que exportar. Un trabajo activo,
+  interrumpido, fallido, archivo ausente/dañado o puerto opcional no producido no se puede enlazar.
+  Se consulta por ID, nunca por una ruta dada por el llamador ni por rutas del manifiesto.
+- Antes de arrancar el consumidor, dentro de su preparación normal, recuperar metadatos,
+  exigir mismo formato, comprobar tipo de archivo, enlaces y tamaño con las reglas P-279;
+  copiar por bloques a su ruta de entrada y comparar tamaño y SHA-256 de la copia con el
+  inventario publicado. Validar el contenido copiado con los lectores actuales (datos por
+  la preparación normal; geometría por leer_resultado). No pasar al motor la ruta del historial
+  ni modificar el origen. Cancelar durante copia impide lanzar. Fallo de cualquier puerto
+  elimina la carpeta temporal por el ejecutor, sin resultados parciales ni cambio de documento.
+- El consumidor guarda sus propias copias de las entradas por P-279. Guardar también
+  el mapa opcional `links` puerto → {job, output} en el registro, validado estrictamente,
+  como procedencia informativa; los registros anteriores siguen válidos. Mostrarlo en
+  get_plugin_task cuando exista. Repetir usa las copias propias, no vuelve a depender
+  de los trabajos origen; conserva procedencia y exigencias de SHA/config/autorización de P-279.
+- MCP: se amplía start_plugin_task, sin herramienta nueva; get_plugin_task y
+  get_plugin_task_result permiten descubrir ID/puerto/formatos; no se concede permiso por MCP.
+  CLI: `omnicad plugin-task motor analizar --input tabla=@job:abcdef012345:informe`.
+  Se conservan @archivo, @parametros, --bodies y múltiples --input.
+- UI: en Más opciones, un selector de salida guardada por puerto elegible, filtrado
+  por formato, con nombre de tarea, puerto y job, incluido otro plugin. Por defecto
+  usa la entrada normal. Al elegir una salida se desactiva el control manual de ese
+  puerto; volver a entrada normal lo habilita. Leer solo metadatos fuera del hilo Qt,
+  verificar y copiar al correr. Sin nuevas ventanas ni cambios de estilo. Un aviso
+  de un renglón si el origen ya no es utilizable. Lista UX a verificar.
+- Guía, CHANGELOG, catálogos generados por verificador, Registro de avance. No cerrar
+  seguimiento hasta verificar.
+
+**Criterios de aceptación (medibles):**
+1. A produce JSON/CSV, B consume exactamente los mismos bytes y devuelve un valor
+   comprobable; C encadena la salida de B. Dos puertos de B reciben A y otro trabajo.
+   Conservar bytes y SHA, sin tocar documento ni origen; repetir B usa copias propias.
+2. STEP/STL y demás formatos admitidos enlazan por coincidencia exacta, también entre
+   formato 1 y 2+; jamás conversión implícita. Entradas manuales y enlaces se combinan
+   en distintos puertos. Un enlace a parámetros o formato distinto se rechaza.
+3. Reiniciar y encadenar desde un trabajo guardado; productor desinstalado sigue
+   utilizable. Sin autorización del consumidor no se copia ni lanza. Rechazar ID,
+   claves extra, puerto desconocido/opcional ausente, activo, fallido, ruta manipulada,
+   enlaces y archivos alterados, incluso de igual tamaño. Cancelación no inicia motor.
+4. MCP, CLI y ventana usan exactamente el mismo camino; selección visible y reversible,
+   mismos avisos; al aplicar se conserva la acción explícita y Ctrl+Z de P-279.
+5. Tests SDK anteriores, nuevos tests de contrato/copia/ejecución, Ruff, catálogos,
+   Windows/WSL y lista UX; informar verificaciones no realizadas.
+
+**Casos límite:** mismo origen en dos puertos, trabajos anteriores sin procedencia,
+nombres de puerto inválidos, archivo cambiado durante copia, fuente no lista,
+salida opcional ausente, cancelación durante copia, repetición tras dañar el origen,
+trabajo histórico de otra sesión. No hay ciclos: solo se referencia un trabajo ya
+terminado; no hay grafo de tareas pendiente ni reanudación automática.
+
+**Seguridad:** los IDs no son rutas; no usar shell, no pasar archivos históricos vivos
+a motores ni permisos del productor al consumidor. Reusar los controles existentes,
+validar el archivo copiado antes de ejecutar y conservar los topes y concesiones.
+## 13. Encargo completo · P-284
+
+**Rama:** `trabajo/chatgpt-P-284` desde `6c2a38131b1bd0ec8bc334f68788a9a8cfc79e4a`.
+Solo P-284; depende de P-276. No integrar ni tocar los otros ítems.
+
+**Objetivo.** Permitir que un motor declare aceleración GPU opcional y conserve una vía CPU. OmniCAD elige el dispositivo antes de lanzar, informa la elección y nunca exige GPU para instalar ni ejecutar una tarea.
+
+**Base que ya existe, no se duplica:** el manifiesto estricto, permisos y concesión por identidad; la firma P-269, los puertos y marcadores de P-273, el ejecutor con límites y la autoprueba P-276. Sin Qt en el SDK ni paquetes nuevos.
+
+**Contrato:**
+- Manifiesto `format: 7`, firmado con el mismo contrato de 6. Formatos 1–6 intactos; rechazan el permiso y la clave nuevos. La firma cubre ambos. `gpu` es un permiso explícito, mostrado antes de autorizar.
+- Una tarea opcionalmente declara `"gpu": "cuda"` y usa el token completo `"{device}"` en su comando. Es reservado solo en tareas GPU, no puede coincidir con un argumento ni un puerto, y no lo elige el llamador. Sin declaración, comando anterior intacto. El motor debe implementar ambas vías (`cuda` y `cpu`) y mantener iguales puertos y significado de resultados. No se introducen dependencias en OmniCAD.
+- Primera vía de detección: NVIDIA CUDA, mediante la herramienta del controlador `nvidia-smi` en rutas conocidas del sistema, sin shell ni búsqueda en el paquete/PATH; consulta acotada a 2 s. Solo una GPU con modo de cálculo utilizable cuenta como candidata. No certifica disponibilidad del runtime particular del motor. Sin herramienta, sin GPU, modo prohibido o error de detección: `cpu`, aviso exacto «Sin GPU CUDA: usando CPU.» No reintentar una tarea que ya arrancó, ni ocultar errores de cálculo. Otros backends quedan fuera de P-284.
+- La elección se hace solo al iniciar una tarea autorizada y vinculada a su identidad, antes de preparar los archivos; se reutiliza el ejecutor de siempre, sin ampliar permisos o límites. No ejecutar nada al inspeccionar/instalar. Autoprueba declarada puede usar el mismo marcador, sin un ejecutor nuevo.
+- `list_plugin_tasks` y `list_plugins` muestran `gpu` en tareas que lo declaran; `start_plugin_task`, `get_plugin_task`, `get_plugin_task_result` y `diagnose_native_plugin` informan `device` y `device_message` cuando corresponde. CLI `plugin-task` muestra el aviso en un renglón en stderr y mantiene JSON estructurado. La UI reutiliza la línea de estado, no abre otra tarjeta; Autorizar explica el permiso GPU. No se añade un parámetro para forzar GPU ni se inicia una prueba extra.
+
+**Archivos:** `sdk_gpu_nativa.py` (detección y elección), `sdk_paquetes_nativos.py`, `sdk_firmas_nativas.py`, `sdk_ejecutor_nativo.py`, `sdk_tareas_nativas.py`, `sdk_gestor_nativo.py`, `sdk_diagnostico_nativo.py`, `api/herramientas_plugins.py`, `cli/cmd_plugin.py`, `ui/dialogo_plugins.py`, `ui/dialogo_tarea_nativa.py`, tests SDK y documentación. Guía de plugins, CHANGELOG y catálogos regenerados; Registro de avance en PROJECT_LOG, sin cerrar el ítem hasta la verificación.
+
+**Criterios de aceptación (medibles):**
+1. Formatos anteriores siguen funcionando sin detectar GPU; formato 7 válido firmado acepta la declaración; GPU en formato antiguo, permiso ausente, backend desconocido, marcador ausente o colisión se rechazan.
+2. Con detección positiva se sustituye el marcador por `cuda`; con detección negativa, por `cpu`, una sola vez, sin cambiar los demás argumentos. Ausencia, modo prohibido, fallo y timeout vuelven a CPU con el aviso exacto de un renglón.
+3. No se detecta ni lanza sin concesión; cancelación/cambio de identidad durante detección no lanza el motor. Los controles del ejecutor y los límites siguen vigentes; no se relanza un cálculo fallido.
+4. MCP, CLI, diagnóstico y ventana informan el dispositivo elegido y el aviso, sin afirmar que se midió aceleración. La tarjeta Autorizar muestra el permiso. Los tests simulan detección positiva y negativa; una prueba real en Windows/Linux con GPU y motor CUDA verifica ambas vías y equivalencia de resultados.
+5. Ruff, tests afectados, catálogos y lista UX según sección 4; declarar expresamente lo que no se pudo verificar.
+
+**Casos límite:** sin herramienta, salida vacía o inválida, GPU prohibida, múltiples GPU, timeout, manifiesto firmado alterado, argumento o puerto `device`, tarea sin GPU, cancelación durante detección, error del motor GPU después de arrancar.
+
+**Seguridad:** no ejecutar binarios del paquete para detectar GPU, no tomar comandos ni rutas del manifiesto para la detección, no alterar autorización ni saltar aislamiento. El permiso declara el recurso, no es aislamiento de acceso a GPU. El motor debe gestionar su runtime CUDA; no se promete soporte para AMD/Intel ni aceleración real sin medirla.

@@ -35,6 +35,13 @@ def _entradas(pares):
             raise util.UsoError("Usá --input puerto=valor sin repetir puerto")
         if texto == "@parametros":
             entradas[clave] = {"parameters": True}
+        elif texto.startswith("@job:"):
+            from ..sdk_enlaces_nativos import desde_cli
+
+            try:
+                entradas[clave] = desde_cli(texto)
+            except ValueError as exc:
+                raise util.UsoError(str(exc)) from None
         elif texto.startswith("@"):
             if not texto[1:].strip():
                 raise util.UsoError("Falta la ruta del archivo de entrada")
@@ -74,6 +81,8 @@ def correr_tarea(ns):
         util.mostrar("start_plugin_task", r, ns.json, previos)
         return 1
     job, ultimo = r["result"]["job"], None
+    if not ns.json and (aviso := r["result"].get("device_message")):
+        util.decir(aviso, error=True)
     try:
         while r["ok"] and r["result"]["state"] in ("corriendo", "revisando"):
             avance = r["result"]["progress"]
@@ -128,9 +137,64 @@ def aislamiento(ns):
     return 0 if r["ok"] and r["result"]["available"] else 1
 
 
+def graficar(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    if falla is not None:
+        util.mostrar("open_document", falla, ns.json)
+        return 1
+    r = util.api().llamar(sesion, "visualize_plugin_data", {"path": ns.archivo, "field": ns.field,
+                          "projection": ns.projection, "x_column": ns.x_column, "y_column": ns.y_column,
+                          "limit": ns.limit, "svg_path": ns.svg})
+    util.mostrar("visualize_plugin_data", r, ns.json, previos)
+    return util.codigo(r)
+
+
+def listar_trabajos(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_plugin_task", {})
+    util.mostrar("get_plugin_task", r, ns.json, previos)
+    return util.codigo(r)
+
+
+def repetir_trabajo(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    if falla is not None:
+        util.mostrar("retry_plugin_task", falla, ns.json, previos)
+        return 1
+    llamar = util.api().llamar
+    r = llamar(sesion, "retry_plugin_task", {"job": ns.job})
+    if not r["ok"]:
+        util.mostrar("retry_plugin_task", r, ns.json, previos)
+        return 1
+    job = r["result"]["job"]
+    try:
+        while r["ok"] and r["result"]["state"] in ("corriendo", "revisando"):
+            time.sleep(PAUSA)
+            r = llamar(sesion, "get_plugin_task", {"job": job})
+    except KeyboardInterrupt:
+        util.mostrar("cancel_plugin_task", llamar(sesion, "cancel_plugin_task", {"job": job}), ns.json)
+        return 130
+    util.mostrar("get_plugin_task", r, ns.json, previos)
+    return 0 if r["ok"] and r["result"]["state"] == "listo" else 1
+
+
 def registrar(sub, comun):
     revision = sub.add_parser("plugin-isolation", parents=[comun], help="comprueba el aislamiento de motores nativos")
     revision.set_defaults(func=aislamiento)
+    g = sub.add_parser("plugin-plot", parents=[comun], help="grafica datos CSV, VTK o VTU exportados")
+    g.add_argument("archivo", help="archivo CSV, VTK o VTU")
+    g.add_argument("--field", help="nombre del campo escalar")
+    g.add_argument("--projection", choices=("iso", "xy", "xz", "yz"), default="iso")
+    g.add_argument("--x-column", type=int, help="columna X desde cero; por defecto, fila")
+    g.add_argument("--y-column", type=int, help="columna Y desde cero; por defecto, primera")
+    g.add_argument("--limit", type=int, default=2000, help="máximo de muestras (1 a 5000)")
+    g.add_argument("--svg", help="guardar vista en un archivo .svg nuevo")
+    g.set_defaults(func=graficar)
+    listar = sub.add_parser("plugin-jobs", parents=[comun], help="lista trabajos activos y guardados")
+    listar.set_defaults(func=listar_trabajos)
+    repetir = sub.add_parser("plugin-retry", parents=[comun], help="repite un trabajo con sus entradas guardadas")
+    repetir.add_argument("job", help="ID del trabajo anterior")
+    repetir.set_defaults(func=repetir_trabajo)
     p = sub.add_parser(
         "plugin-task", parents=[comun], help="corre una tarea de un plugin nativo y espera el resultado",
         description="Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos "
@@ -144,7 +208,7 @@ def registrar(sub, comun):
     p.add_argument("--doc", metavar="archivo.omnicad", help="proyecto con los cuerpos (tiene que existir)")
     grupo = p.add_mutually_exclusive_group()
     grupo.add_argument("--bodies", nargs="+", metavar="cuerpo", help="cuerpos para una tarea de un solo puerto")
-    grupo.add_argument("--input", action="append", metavar="puerto=c1,c2", help="cuerpos, @archivo o @parametros por puerto (repetible)")
+    grupo.add_argument("--input", action="append", metavar="puerto=c1,c2", help="cuerpos, @archivo, @parametros o @job:ID:salida por puerto (repetible)")
     p.add_argument("--apply", nargs="?", const="", metavar="puerto,…", help="aplicar las salidas elegidas o todas")
     p.add_argument("--name", help="nombre del paso al aplicar (si falta, el título de la tarea)")
     p.add_argument("--export", metavar="[puerto=]ruta", help="exportar STEP, STL, 3MF, BREP, JSON, CSV, G-code, VTK o VTU")

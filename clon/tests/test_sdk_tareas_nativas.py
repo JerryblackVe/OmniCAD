@@ -159,8 +159,9 @@ def test_de_punta_a_punta_con_el_ejemplo_rust(monkeypatch, tmp_path):
 
 
 # --- etapa 3b: el registro de trabajos y las herramientas genéricas (MCP, Asistente, CLI) ---
-_TAREAS = {"copiar": {"title": "Copiar", "input": "stl", "output": "stl", "args": {}},
-           "dormir": {"title": "Dormir", "input": None, "output": None, "args": {}}}
+_TAREAS = {"copiar": {"engine": "motor", "title": "Copiar", "input": "stl", "output": "stl", "args": {},
+                       "command": ["{entrada}", "{salida}"]},
+           "dormir": {"engine": "motor", "title": "Dormir", "input": None, "output": None, "args": {}, "command": []}}
 _COPIAR = "import shutil;print('PROGRESO 50', flush=True);shutil.copy('entrada.stl', 'salida.stl')"
 _DORMIR = "import os,time;print('pid', os.getpid(), flush=True);time.sleep(60)"
 
@@ -171,16 +172,20 @@ def motor(monkeypatch, tmp_path, plugin):
     import uuid
     estado = {"codigo": _COPIAR, "limites": {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50},
               "carpetas": []}
-    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {"permissions": plugin["permisos"],
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {"permissions": plugin["permisos"],
                                                                               "tasks": _TAREAS}}})
     monkeypatch.setattr(gestor, "disponible", lambda: True)
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
 
-    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, cancelacion=None):
-        carpeta = tmp_path / "trabajos" / uuid.uuid4().hex
+    monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
+    monkeypatch.setattr(gestor, "config", lambda _: {})
+
+    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, preparado, sha_esperado, cancelacion):
+        carpeta = tmp_path / "trabajos" / uuid.uuid4().hex[:12]
         carpeta.mkdir(parents=True)
         if entrada:
             entrada(carpeta / "entrada.stl")
+        preparado(carpeta, _TAREAS[tarea_id], sha_esperado, valores or {}, {})
         entorno = _entorno(carpeta)
         estado["carpetas"].append(carpeta)
         return ejecutor.Ejecucion([PY, "-c", estado["codigo"]], carpeta, entorno, estado["limites"],
@@ -255,7 +260,7 @@ def test_la_cli_espera_y_ctrl_c_cancela(motor, monkeypatch, capsys):
 
 def test_errores_de_las_herramientas(plugin, monkeypatch):
     """Lo que puede correr en la VPS: ninguna de estas llega a lanzar un motor."""
-    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {"permissions": plugin["permisos"],
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {"permissions": plugin["permisos"],
                                                                               "tasks": _TAREAS}}})
     sesion = _caja()
     r = api.llamar(sesion, "list_plugin_tasks", {})
@@ -359,7 +364,8 @@ def test_la_tarjeta_arma_los_campos_y_avisa_sin_aislamiento(plugin, monkeypatch)
     monkeypatch.setattr(gestor, "disponible", lambda: False)
     _, dlg, *_ = _tarjeta(None, "t")
     assert not dlg.boton_ok.isEnabled() and gestor.motivo_no_disponible() in dlg.estado.text()
-    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 4 and not dlg.mas.isHidden()  # Tarea+Cuerpos+3 | 2
+    # Tarea+Cuerpos+3 | 2 argumentos + el selector «Enlazar» del puerto (P-280)
+    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 8 and dlg.rotulo_historial.isHidden() and not dlg.mas.isHidden()
     assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
     assert isinstance(dlg.controles["modo"], QComboBox) and dlg.controles["modo"].currentText() == "b"
     # Novato P-268: «2,0000» → solo los decimales que hacen falta; los 4 siguen para escribir.
@@ -599,7 +605,7 @@ def test_p275_tarjeta_ciencia(tmp_path, monkeypatch, plugin):
         dlg._mostrar_salidas()
         assert not dlg.boton_ok.isEnabled()
         for boton in dlg._botones_aplicar.values():
-            assert not boton.isEnabled() and "P-283" in boton.toolTip()
+            assert not boton.isEnabled() and "exportar" in boton.toolTip().lower()
         etiquetas = [w.text() for w in dlg.salidas.findChildren(QLabel)]
         assert any("1 capas" in t and "2 mm" in t for t in etiquetas)
         assert any("1 puntos" in t and "0 celdas" in t and "1 campos" in t for t in etiquetas)
@@ -607,6 +613,88 @@ def test_p275_tarjeta_ciencia(tmp_path, monkeypatch, plugin):
         tabla = dlg.mas.findChild(QTableWidget)
         assert tabla.rowCount() == 1 and tabla.columnCount() == 5
         assert [tabla.item(0, i).text() for i in range(5)] == ["altura", "Puntos", "1", "1", "1"]
+        from omnicad.ui.visualizacion_cientifica import VistaCientifica
+
+        vista = dlg.mas.findChild(VistaCientifica)
+        assert vista is not None and vista.selector_a.currentData() == "altura"
     finally:
         dlg.trabajo = None
         dlg.close()
+
+
+def test_p279_tarjeta_interrumpida(motor, monkeypatch):
+    fila = {"job": "abcdef012345", "plugin": "motor", "task": "copiar", "title": "Copiar",
+            "state": "interrumpido", "message": "Trabajo interrumpido: volvé a correrlo", "can_retry": True}
+    monkeypatch.setattr(tareas, "trabajos", lambda: [SimpleNamespace(plugin="motor", datos=lambda: fila)])
+    _, dlg, _, hasta, _ = _tarjeta(motor, "copiar")
+    try:
+        hasta(lambda: dlg.historial.count() == 2)
+        dlg.historial.setCurrentIndex(1)
+        assert not dlg.mas.isHidden() and not dlg.ver_guardado.isEnabled() and dlg.repetir_guardado.isEnabled()
+        assert "volvé a correrlo" in dlg.estado.text()
+    finally:
+        dlg.reject()
+
+
+def test_p280_tarjeta_enlaza_salida_guardada(monkeypatch, plugin):
+    declaracion = {"title": "Analizar", "inputs": {
+        "tabla": {"format": "csv", "label": "Tabla", "source": "file"},
+        "caso": {"format": "json", "label": "Caso", "source": "parameters"}}, "outputs": {}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"analizar": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    monkeypatch.setattr(tareas, "salidas_enlazables", lambda lista: [
+        {"job": "abcdef012345", "output": "tabla", "format": "csv", "label": "Tabla", "title": "Medir", "plugin": "otro"},
+        {"job": "abcdef012346", "output": "pieza", "format": "step", "label": "Pieza", "title": "Crear", "plugin": "otro"}])
+    _, dlg, _, hasta, _ = _tarjeta(None, "analizar")
+    try:
+        hasta(lambda: dlg.enlaces["tabla"].count() == 2)
+        assert set(dlg.enlaces) == {"tabla"}
+        assert not dlg.boton_ok.isEnabled()
+        dlg.enlaces["tabla"].setCurrentIndex(1)
+        assert dlg.boton_ok.isEnabled() and not dlg.entradas["tabla"].isEnabled()
+        assert dlg._seleccion() == {"tabla": {"job": "abcdef012345", "output": "tabla"},
+                                    "caso": {"parameters": True}}
+        dlg.enlaces["tabla"].setCurrentIndex(0)
+        assert dlg.entradas["tabla"].isEnabled() and not dlg.boton_ok.isEnabled()
+    finally:
+        dlg.reject()
+
+
+def test_p280_refrescar_historial_no_cambia_entradas(monkeypatch, plugin):
+    declaracion = {"title": "Analizar", "inputs": {
+        "tabla": {"format": "csv", "label": "Tabla", "source": "file"}},
+        "args": {"factor": {"type": "int", "label": "Factor", "default": 1, "min": 1, "max": 20}},
+        "outputs": {}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": plugin["permisos"], "tasks": {"analizar": declaracion}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(tareas, "trabajos", lambda: [])
+    origen = {"job": "abcdef012345", "output": "tabla", "format": "csv",
+              "label": "Tabla", "title": "Medir", "plugin": "otro"}
+    monkeypatch.setattr(tareas, "salidas_enlazables", lambda lista: [origen])
+    _, dlg, _, hasta, _ = _tarjeta(None, "analizar")
+    try:
+        hasta(lambda: dlg.enlaces["tabla"].count() == 2)
+        control = dlg.entradas["tabla"]
+        control.ruta.setText("manual.csv")
+        dlg.controles["factor"].setValue(7)
+        combo = dlg.enlaces["tabla"]
+        combo.setCurrentIndex(1)
+        ref = {"job": origen["job"], "output": "tabla"}
+        fila = {"job": "abcdef012346", "title": "Analizar", "state": "listo", "can_retry": False}
+        dlg._historial_buzon = {"filas": [fila], "salidas": [origen]}
+        dlg._leer_historial()
+        assert dlg.entradas["tabla"] is control and dlg.enlaces["tabla"] is combo
+        assert control.ruta.text() == "manual.csv" and dlg.controles["factor"].value() == 7
+        assert dlg._seleccion() == {"tabla": ref} and not control.isEnabled()
+        dlg._historial_buzon = {"filas": [fila], "salidas": []}
+        dlg._leer_historial()
+        assert dlg._seleccion() == {"tabla": ref} and not dlg.boton_ok.isEnabled()
+        assert "ya no está disponible" in dlg.estado.text()
+        combo.setCurrentIndex(0)
+        assert control.isEnabled() and dlg._seleccion() == {"tabla": {"file": "manual.csv"}}
+        assert dlg.boton_ok.isEnabled()
+    finally:
+        dlg.reject()

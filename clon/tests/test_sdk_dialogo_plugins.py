@@ -248,8 +248,13 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     assert tarjeta.licencias.height() < tarjeta.fontMetrics().lineSpacing() * 3     # alto justo, no un cuadro vacío
     QTest.mouseClick(tarjeta.boton_cancelar, Qt.LeftButton)
     assert not sdk_gestor_nativo.concedido("motor")
-    monkeypatch.setattr(DialogoAutorizarNativo, "exec", lambda self: QTest.mouseClick(self.boton_ok, Qt.LeftButton)
-                        or self.result())
+
+    def autorizar(self):
+        self.confirmar_publicador.setChecked(True)      # P-269: el aviso del publicador se confirma antes de autorizar
+        QTest.mouseClick(self.boton_ok, Qt.LeftButton)
+        return self.result()
+
+    monkeypatch.setattr(DialogoAutorizarNativo, "exec", autorizar)
     QTest.mouseClick(dlg.autorizar, Qt.LeftButton)
     assert sdk_gestor_nativo.concedido("motor")
     assert dlg._nativos["motor"].text() == "motor 1.0.0 (autorizado)" and dlg.autorizar.text() == "Quitar autorización"
@@ -285,3 +290,19 @@ def test_topes_en_unidades_que_se_entienden():
     from omnicad.ui.dialogo_plugins import _megas, _tiempo
     assert [_tiempo(s) for s in (3600, 7200, 120, 90)] == ["1 hora", "2 horas", "2 min", "90 s"]
     assert [_megas(mb) for mb in (4096, 256, 1500)] == ["4 GB", "256 MB", "1500 MB"]
+
+
+def test_autorizar_muestra_el_permiso_gpu(app_plugins, monkeypatch):
+    """Criterio 4 de P-284: la tarjeta Autorizar explica el permiso GPU y la tarea lo anuncia."""
+    tarea = {"engine": "motor", "title": "Calcular", "inputs": {}, "outputs": {},
+             "gpu": "cuda", "command": ["calcular", "{device}"]}
+    monkeypatch.setattr(sdk_gestor_nativo, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {
+        "id": "motor", "version": "1.0.0", "permissions": ["gpu"], "engines": {"motor": "engines/motor.exe"},
+        "tasks": {"calcular": tarea}}}})
+    monkeypatch.setattr(sdk_gestor_nativo, "concedido", lambda _: False)
+    monkeypatch.setattr(sdk_gestor_nativo, "disponible", lambda: True)
+    monkeypatch.setattr(sdk_gestor_nativo, "extraccion", lambda _: (_ for _ in ()).throw(ValueError("sin paquete")))
+    tarjeta = DialogoAutorizarNativo("motor")
+    assert "Usar GPU CUDA" in tarjeta.permisos.text()
+    assert "GPU CUDA opcional" in tarjeta.tareas.text()
+    tarjeta.close()

@@ -383,6 +383,20 @@ Instalado: C:\Users\yo\AppData\Local\OmniCAD\miniaturas\omnicad_miniatura.dll
 - Comprobarla sin el Explorador: `powershell -File scripts/miniatura_windows.ps1 pieza.omnicad salida.png`.
 - No tiene herramienta en el MCP: configura Windows, no el documento (como `setup`).
 
+### plugin-publisher
+
+Muestra el estado de firma y la huella del publicador declarado de un plugin nativo instalado, sin ejecutar nada.
+Una firma válida demuestra posesión de la clave, no certifica el nombre de una persona o empresa: compará la
+huella (SHA-256 de la clave X9.62) por un canal independiente.
+
+```
+$ omnicad plugin-publisher motor_nativo --json
+```
+
+`--json` devuelve el resultado de `get_native_publisher_status` (`state`, `name`, `fingerprint`, `message`).
+Estados: `valid`, `unsigned` (formatos anteriores), `invalid` y `unavailable` (falta `cryptography`).
+Salida: 0 si la firma es válida, 1 si falta, es inválida o la biblioteca no está disponible, 2 por error de uso.
+
 ### plugin-diagnose
 
 ```
@@ -405,6 +419,25 @@ omnicad plugin-isolation --json
 Comprueba los controles de aislamiento del sistema sin lanzar un plugin ni abrir un documento.
 Devuelve el mismo estado y motivo que `get_native_isolation_status`: código 0 si está disponible y 1 si falta un control.
 
+### plugin-plot
+
+Grafica un archivo CSV, VTK o VTU exportado sin abrir un documento ni modificar nada: mapa de color escalar
+para rejillas y dispersión para pares numéricos. No necesita el historial de un trabajo: lee el archivo.
+
+```
+$ omnicad plugin-plot altura.vtk --field altura --projection xy --svg altura.svg
+$ omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --json
+```
+
+- `--field nombre`: campo escalar exacto de una rejilla; sin `--field` toma el primero no vacío.
+- `--projection iso|xy|xz|yz`: vista ortográfica; por defecto `iso`. Solo para VTK/VTU.
+- `--x-column N` y `--y-column N`: columnas CSV desde cero; sin X se usa el número de fila (desde 1),
+  sin Y la primera columna.
+- `--limit N`: máximo de muestras dibujadas, de 1 a 5000 (2000 por defecto).
+- `--svg ruta.svg`: guarda la vista en un archivo nuevo; no sobrescribe uno existente.
+- `--json` devuelve el modelo de `visualize_plugin_data`.
+- Salida: 0 ok, 1 dato inválido o archivo no legible, 2 error de uso.
+
 ### plugin-task
 
 Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos, muestra el avance y
@@ -418,13 +451,16 @@ $ omnicad plugin-task <plugin> <tarea> espesor=2 --doc pieza.omnicad --bodies c1
 - `--bodies`: los cuerpos que recibe el motor (id o nombre), atajo para una tarea de un solo puerto de entrada.
 - `--input puerto=c1,c2` (repetible): los cuerpos de cada puerto de entrada; no se mezcla con `--bodies`.
   Un puerto de datos recibe un archivo JSON, CSV, G-code, VTK o VTU (`puerto=@archivo.vtu`, por ejemplo);
-  un puerto JSON también puede recibir `puerto=@parametros` (los parámetros del `--doc`).
+  un puerto JSON también puede recibir `puerto=@parametros` (los parámetros del `--doc`), y cualquier puerto de
+  archivo o geometría una salida guardada del mismo formato (`puerto=@job:abcdef012345:informe`).
 - `--apply [puerto,…]`: suma las salidas elegidas (sin lista, todas las aplicables) como pasos y guarda el `--doc`
   (salvo `--no-save`); va al final, para que no tome un `clave=valor` como lista de puertos. `--name` nombra el paso.
 - `--export [puerto=]ruta` escribe el resultado. Las mallas se exportan como STL o 3MF, las formas como STEP o BREP,
   y los datos en su formato. Con varias salidas, `puerto=` o `--export-port` dice cuál.
 - `--read puerto` muestra el JSON entero (hasta 1 MiB) o una página de CSV, G-code, VTK o VTU: `--offset` empieza
   en 0 y `--limit` acepta de 1 a 1000 (100 por defecto). En VTK/VTU muestra los puntos; `--field nombre` lee un campo.
+- Si la tarea declara GPU y no hay una CUDA utilizable, elige CPU y avisa «Sin GPU CUDA: usando CPU.» en un renglón de
+  stderr; con `--json` el resultado trae `device` y `device_message` en vez del renglón.
 
 ```
 $ omnicad plugin-task motor_nativo unir_mallas --doc pieza.omnicad --input a=c1 --input b=c2 --apply union
@@ -434,6 +470,26 @@ $ omnicad plugin-task motor_nativo campo_altura --doc pieza.omnicad --input piez
 - Ctrl+C cancela: corta el motor y sus hijos y borra la carpeta del trabajo.
 - Salida: 0 ok, 1 la tarea falló o pasó un tope, 2 error de uso, 130 cancelada.
 - `start_plugin_task` no anda en `call` ni en `batch` (el trabajo vive en el proceso): para eso está este subcomando.
+
+### plugin-jobs
+
+```
+$ omnicad plugin-jobs --json
+```
+
+Lista los trabajos del plugin: los activos de esta sesión y los guardados en disco, con su estado, el resultado
+recuperable y si se pueden repetir. No necesita documento. `--json` devuelve la lista de `get_plugin_task`.
+Salida: 0 si respondió, 1 si falla, 2 por error de uso.
+
+### plugin-retry
+
+```
+$ omnicad plugin-retry <job> --json
+```
+
+Vuelve a correr un trabajo guardado con sus entradas originales, siempre que conserven la versión y la configuración
+autorizadas; crea otro ID y no cambia el documento. Espera el resultado como `plugin-task`. Ctrl+C cancela el motor.
+Salida: 0 si termina listo, 1 si falla o no se puede repetir, 2 por error de uso, 130 cancelada.
 
 ### setup
 
