@@ -1,12 +1,14 @@
 """P-268: almacenamiento inerte; solo se usa desde el gestor local autorizado."""
 import hashlib
 import os
+import shutil
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import sdk_firmas_nativas as firmas
 from .sdk_cerrojos_nativos import _exclusion as _exclusion
 from . import sdk_paquetes_nativos as paquetes
+from . import sdk_zip_nativo as zip_nativo
 
 
 def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=None, **limites):
@@ -19,15 +21,22 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
     ruta, carpeta = Path(ruta), Path(carpeta)
     if ruta.suffix.lower() != ".omplugin":
         raise ValueError("Elegí un paquete .omplugin")
-    tope = limites.get("tope_archivo", paquetes.TOPE_ARCHIVO)
+    tope = limites.get("tope_archivo")
+    tope = zip_nativo.TOPE_ARCHIVO if tope is None else tope
     if type(tope) is not int or tope <= 0:
         raise ValueError("Límite inválido")
+    tope = min(tope, zip_nativo.TOPE_ARCHIVO)
     carpeta.mkdir(parents=True, exist_ok=True)
     temporal = None
     try:
         with _exclusion(carpeta):
             with ruta.open("rb") as origen, NamedTemporaryFile(dir=carpeta, delete=False) as destino:
                 temporal = Path(destino.name)
+                tamano = os.fstat(origen.fileno()).st_size
+                if tamano > tope:
+                    raise ValueError("Paquete demasiado grande")
+                if shutil.disk_usage(carpeta).free < tamano:
+                    raise ValueError("Espacio insuficiente para copiar el paquete")
                 suma = hashlib.sha256()
                 cantidad = 0
                 while bloque := origen.read(paquetes.BLOQUE):

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_datos_nativos as datos_nativos
+from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
 from ..sdk_ejecutor_nativo import ControlesNoDisponibles
 from .. import sdk_firmas_nativas as firmas
@@ -125,7 +126,8 @@ def check_plugin_package(sesion, path: str):
                 "tasks": sorted(datos.get("tasks", {})), "permissions": sorted(datos["permissions"]), "valid": True,
                 "publisher": firmas.estado_firma(datos),
                 **({"self_tests": datos["self_tests"]} if "self_tests" in datos else {}),
-                **({"python_engines": datos["python_engines"]} if "python_engines" in datos else {})}
+                **({"python_engines": datos["python_engines"]} if "python_engines" in datos else {}),
+                **({"dependencies": datos["dependencies"]} if "dependencies" in datos else {})}
     try:
         punto = sdk_paquetes.inspeccionar(ruta, sdk.GRUPO_ENTRADA, sdk._id_valido,
                                           avisar=lambda aviso: sesion.avisar(" — ".join(aviso)))
@@ -225,7 +227,8 @@ def list_plugin_tasks(sesion, plugin: str | None = None):
                               or s.get("apply") == "parameters" and "parametros" in manifiesto["permissions"]
                               for s in salidas.values()),
                           "unavailable_reason": None if sdk_gestor_nativo.disponible() else
-                          sdk_gestor_nativo.motivo_no_disponible(), **python.metadatos(manifiesto, tarea.get("engine"))})
+                          sdk_gestor_nativo.motivo_no_disponible(), **python.metadatos(manifiesto, tarea.get("engine")),
+                          **dependencias.metadatos(manifiesto, tarea.get("engine"))})
     return {"tasks": lista}
 
 
@@ -505,3 +508,16 @@ def get_plugin_python_runtimes(sesion, plugin: str):
             "python_engines": manifiesto.get("python_engines", {}),
             "granted": sdk_gestor_nativo.concedido(plugin), "executed": False}
 
+
+
+@herramienta("get_plugin_dependencies", "avanzado",
+             "Consulta bibliotecas y dependencias científicas declaradas por motor de un plugin, sin ejecutar.")
+def get_plugin_dependencies(sesion, plugin: str):
+    """plugin: ID del plugin nativo instalado (list_plugins)."""
+    registro = sdk_gestor_nativo.instalados().get(plugin)
+    if registro is None:
+        raise error("NOT_FOUND", f"El plugin nativo {plugin} no está instalado")
+    manifiesto = registro["manifest"]
+    return {"plugin": plugin, "platform": manifiesto["platform"],
+            "dependencies": manifiesto.get("dependencies", {}),
+            "granted": sdk_gestor_nativo.concedido(plugin), "executed": False}

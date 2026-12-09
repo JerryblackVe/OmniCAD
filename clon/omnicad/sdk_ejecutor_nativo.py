@@ -37,6 +37,7 @@ from . import sdk_cola_nativa as cola
 from . import sdk_custodia_nativa as custodia
 from . import sdk_firmas_nativas as firmas
 from . import sdk_gestor_nativo as gestor
+from . import sdk_dependencias_nativas as dependencias
 from . import sdk_gpu_nativa as gpu
 from . import sdk_historial_nativo as historial
 from . import sdk_paquetes_nativos as paquetes
@@ -621,8 +622,11 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
         # No ejecutar nunca argv original, aunque el usuario haya autorizado el paquete.
         limites_job = {**limites, "cpu_seconds": limites["seconds"] * (os.cpu_count() or 1)}
         job_object = aislamiento.usa_job_object()
+        bibliotecas = dependencias.rutas(paquete, manifiesto, tarea["engine"], "libraries", aislado=not job_object)
         if job_object:
-            entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": _corta(motor.parent),
+            ruta_path = (_corta(motor.parent) if not bibliotecas else
+                         dependencias.path_windows(_corta(motor), [_corta(r) for r in bibliotecas]))
+            entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PATH": ruta_path,
                        "TEMP": str(trabajo), "TMP": str(trabajo)}
         else:
             entorno = {"PATH": "/usr/bin:/bin", "HOME": str(trabajo), "TMPDIR": str(trabajo), "LANG": "C.UTF-8"}
@@ -682,7 +686,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                         argv[0] = _corta(motor)
                         if not job_object:
                             # P-290: en Windows AppContainer/LPAC sigue pendiente; ahí se conservan el Job Object y sus límites.
-                            argv = aislamiento.envolver(paquete, trabajo, argv, confirmar=True)
+                            argv = aislamiento.envolver(paquete, trabajo, argv, confirmar=True,
+                                                      **({"bibliotecas": bibliotecas} if bibliotecas else {}))
                         ejecucion = custodia.EjecucionCustodiada(
                             turno.ruta, argv, trabajo, entorno, limites_job, salida=salida,
                             confirmar_aislamiento=not job_object)
@@ -691,6 +696,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                         raise
                     except OSError as exc:
                         aislamiento._estado.cache_clear()
+                        if job_object:
+                            raise ValueError(f"No se pudo iniciar el motor: {exc}") from exc
                         raise ValueError(aislamiento.SIN_LINUX) from exc
                 if archivo is not None:
                     archivo.finalizar("corriendo", "", "")

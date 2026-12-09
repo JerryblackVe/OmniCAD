@@ -51,7 +51,7 @@ def _bibliotecas_sistema():
                     raise OSError(SIN_LINUX)
 
 
-def envolver(paquete, trabajo, argv, *, confirmar=False):
+def envolver(paquete, trabajo, argv, *, bibliotecas=(), confirmar=False):
     """Comando fijo de confianza; argv=None comprueba el aislamiento, sin motor."""
     if sys.platform != "linux" or paquetes.plataforma_actual() != "linux-x64" or os.getuid() == 0:
         raise OSError(SIN_LINUX)
@@ -70,6 +70,11 @@ def envolver(paquete, trabajo, argv, *, confirmar=False):
         prefijo = str(trabajo_original) + os.sep
         comando = ["/paquete/" + motor.as_posix(), *(
             "/trabajo/" + arg[len(prefijo):] if arg.startswith(prefijo) else arg for arg in argv[1:])]
+    if bibliotecas:
+        if argv is None or len(bibliotecas) > 16 or not all(
+                r.startswith("/paquete/") and paquetes._ruta_valida(r[len("/paquete/"):]) for r in bibliotecas):
+            raise ValueError("Rutas de bibliotecas inválidas")
+        comando = ["--bibliotecas", ":".join(bibliotecas), *comando]
     if confirmar:
         comando.insert(0, "--confirmar")
     return [str(util), "--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",

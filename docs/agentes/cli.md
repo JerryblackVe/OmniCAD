@@ -73,6 +73,7 @@ Los dos dicts posibles con `--json`:
 | [`plugin-optimize`](#plugin-optimize) | probar una grilla de argumentos sobre un trabajo base y quedarse con el mejor |
 | [`plugin-optimization`](#plugin-optimization) | consultar optimizaciones guardadas |
 | [`plugin-python`](#plugin-python) | ver el Python incluido en un plugin nativo, sin ejecutarlo |
+| [`plugin-dependencies`](#plugin-dependencies) | ver las bibliotecas científicas incluidas en un plugin nativo, sin ejecutarlo |
 
 ### tools
 
@@ -513,6 +514,16 @@ $ omnicad plugin-python <plugin> --json
 
 - `plugin`: ID del plugin nativo instalado (`omnicad plugin-jobs` no, sino `omnicad call list_plugins`).
 - Sin intérpretes incluidos, dice «Sin intérpretes Python incluidos».
+
+### plugin-dependencies
+
+Muestra las bibliotecas y módulos Python que trae un plugin nativo instalado (formato 9, p. ej. NumPy): componentes,
+directorios de bibliotecas y rutas de módulos por motor. No ejecuta nada ni concede permisos.
+
+```
+$ omnicad plugin-dependencies <plugin>
+$ omnicad plugin-dependencies <plugin> --json
+```
 
 ### plugin-jobs
 

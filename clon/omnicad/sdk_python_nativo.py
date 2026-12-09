@@ -1,7 +1,10 @@
 """P-277: contrato y arranque fijo de CPython incluido en un paquete nativo."""
+import json
 import re
 import struct
 from pathlib import Path, PurePosixPath
+
+from . import sdk_dependencias_nativas as dependencias
 
 FORMATO = 8
 TOPE_CABECERA = 4096
@@ -9,9 +12,11 @@ TOPE_CABECERA = 4096
 
 def validar(datos, hashes, ruta_valida):
     motores = datos.get("python_engines", {})
-    if datos["format"] != FORMATO:
+    if datos["format"] == dependencias.FORMATO and "python_engines" not in datos:
+        return
+    if datos["format"] not in (FORMATO, dependencias.FORMATO):
         if "python_engines" in datos:
-            raise ValueError("Python incluido requiere formato 8")
+            raise ValueError("Python incluido requiere formato 8 o 9")
         return
     if not isinstance(motores, dict) or not 1 <= len(motores) <= 8:
         raise ValueError("Motores Python inválidos")
@@ -109,6 +114,16 @@ runpy.run_path(script, run_name="__main__")
 '''
 
 
+# Solo los motores con dependencias reciben los dos argumentos JSON adicionales.
+ARRANQUE_DEPENDENCIAS = ARRANQUE.replace(
+    "import runpy\n",
+    "import json, runpy\n"
+    "bibliotecas, paquetes = map(json.loads, sys.argv[4:6])\n"
+    "handles = [os.add_dll_directory(p) for p in bibliotecas] if os.name == 'nt' else []\n"
+    "sys.path.extend(paquetes)\n",
+).replace("sys.argv[4:]", "sys.argv[6:]")
+
+
 def comando(paquete, manifiesto, motor, argumentos, *, aislado=False):
     """La primera ruta siempre es el ejecutable inventariado, sin shell ni flags del usuario."""
     exe = str(Path(paquete).joinpath(*manifiesto["engines"][motor].split("/")))
@@ -121,8 +136,13 @@ def comando(paquete, manifiesto, motor, argumentos, *, aislado=False):
             return "/paquete/" + relativa
         return str(Path(paquete).joinpath(*relativa.split("/")))
 
-    return [exe, "-I", "-S", "-B", "-c", ARRANQUE, ruta(python["runtime"]),
-            python["version"], ruta(python["script"]), *argumentos]
+    arranque, extras = ARRANQUE, []
+    if motor in manifiesto.get("dependencies", {}):
+        arranque = ARRANQUE_DEPENDENCIAS
+        extras = [json.dumps(dependencias.rutas(paquete, manifiesto, motor, clave, aislado=aislado))
+                  for clave in ("libraries", "python_paths")]
+    return [exe, "-I", "-S", "-B", "-c", arranque, ruta(python["runtime"]),
+            python["version"], ruta(python["script"]), *extras, *argumentos]
 
 
 def metadatos(manifiesto, motor):

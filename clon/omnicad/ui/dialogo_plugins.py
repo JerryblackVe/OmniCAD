@@ -47,6 +47,11 @@ def _detalle_tarea(tarea):
              f"{_megas(limites['memory_mb'])} de memoria y {_megas(limites['disk_mb'])} de disco")
     if tarea.get("python"):
         texto += f"\n  Python incluido {tarea['python']['version']} · fuera de OmniCAD"
+    if tarea.get("dependencies"):
+        componentes = tarea["dependencies"]["components"]
+        texto += "\n  Dependencias: " + ", ".join(componentes[:3])
+        if len(componentes) > 3:
+            texto += f" y {len(componentes) - 3} más"
     if tarea.get("gpu"):
         texto += "\n  GPU CUDA opcional (CPU si no está disponible)"
     for direccion, verbo in (("inputs", "Lee"), ("outputs", "Escribe")):
@@ -613,7 +618,10 @@ class DialogoAutorizarNativo(QDialog):
         self.tareas.setTextFormat(Qt.PlainText)
         if datos["available"] and datos.get("self_tests"):
             self.tareas.setText(self.tareas.text() + "\nAl autorizar, corre su autoprueba.")
-        self.tareas.setToolTip("Si una tarea pasa sus topes, OmniCAD la corta")
+        rutas = ["Bibliotecas y módulos de " + t["title"] + ": " +
+                 ", ".join(t["dependencies"]["libraries"] + t["dependencies"]["python_paths"])
+                 for t in datos["tasks"] if t.get("dependencies")]
+        self.tareas.setToolTip("\n".join(["Si una tarea pasa sus topes, OmniCAD la corta", *rutas]))
         layout.addWidget(self.tareas)
         mas = Seccion("Más opciones")
         self.licencias = QPlainTextEdit(readOnly=True)     # los avisos pueden ser largos: con su propia barra

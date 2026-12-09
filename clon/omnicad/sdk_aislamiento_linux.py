@@ -7,6 +7,7 @@ No importar el SDK ni cargar código del paquete antes de cerrar la raíz.
 import ctypes as C
 import errno
 import os
+import re
 import socket
 import sys
 from pathlib import Path
@@ -167,6 +168,18 @@ def _prueba(ajeno):
     print("AISLAMIENTO_OK", flush=True)
 
 
+def entorno_motor(comando, bibliotecas=()):
+    """Solo se llama para execve después de cerrar la raíz y aplicar los controles."""
+    entorno = {"PATH": str(Path(comando[0]).parent), "HOME": "/trabajo", "TMPDIR": "/trabajo", "LANG": "C.UTF-8"}
+    if bibliotecas:
+        if (len(bibliotecas) > 16 or len(set(bibliotecas)) != len(bibliotecas)
+                or not all(re.fullmatch(r"/paquete/(engines|libraries)/[A-Za-z0-9_. /-]+", r)
+                           and all(p and p not in (".", "..") for p in r[1:].split("/")) for r in bibliotecas)):
+            raise ValueError("Rutas de bibliotecas inválidas")
+        entorno["LD_LIBRARY_PATH"] = ":".join(bibliotecas)
+    return entorno
+
+
 def main():
     if sys.platform != "linux" or os.getuid() != 0 or os.getpid() != 1:
         raise OSError("Namespaces no aplicados")
@@ -175,16 +188,19 @@ def main():
     confirmar = bool(comando and comando[0] == "--confirmar")
     if confirmar:
         comando = comando[1:]
+    bibliotecas = []
+    if comando and comando[0] == "--bibliotecas":
+        bibliotecas = comando[1].split(":")
+        comando = comando[2:]
     _raiz(paquete, trabajo)
     _sin_privilegios()
     _seccomp()
     if confirmar:
         print("AISLAMIENTO_PREPARADO", flush=True)
-    if len(comando) == 2 and comando[0] == "--probe":
+    if not bibliotecas and len(comando) == 2 and comando[0] == "--probe":
         _prueba(comando[1])
     else:
-        os.execve(comando[0], comando, {"PATH": str(Path(comando[0]).parent), "HOME": "/trabajo",
-                                       "TMPDIR": "/trabajo", "LANG": "C.UTF-8"})
+        os.execve(comando[0], comando, entorno_motor(comando, bibliotecas))
 
 
 if __name__ == "__main__":

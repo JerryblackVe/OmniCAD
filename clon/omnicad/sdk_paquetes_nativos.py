@@ -1,6 +1,6 @@
 """P-268: lectura inerte del formato nativo `.omplugin`; no instala ni ejecuta motores.
 
-Formatos 1–8 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
+Formatos 1–9 (guía: docs/plugins/README.md): manifiesto con claves exactas, motores nativos y tareas declaradas.
 El formato 8 admite CPython incluido, siempre fuera de proceso; los `.whl` siguen siendo para el SDK interno."""
 import hashlib
 import json
@@ -15,9 +15,11 @@ from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from . import sdk_datos_nativos as datos
+from . import sdk_dependencias_nativas as dependencias
 from . import sdk_python_nativo as python
 from . import sdk_firmas_nativas as firmas
 from . import sdk_gpu_nativa as gpu
+from . import sdk_zip_nativo as zip_nativo
 from .sdk_puertos_nativos import _claves, _exigir, _texto, validar_puertos
 
 VERSION_SDK = "2"
@@ -264,8 +266,8 @@ def _autopruebas(pruebas, motores, tareas):
 
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
-            ("tasks", "resources", "config", "licenses", "self_tests", "publisher", "python_engines"))
-    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5, 6, 7, python.FORMATO),
+            ("tasks", "resources", "config", "licenses", "self_tests", "publisher", "python_engines", "dependencies"))
+    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5, 6, 7, python.FORMATO, dependencias.FORMATO),
             "Formato de manifiesto inválido")
     firmas.exigir_firma(datos)
     _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
@@ -319,59 +321,37 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
                 and re.fullmatch(r"[A-Za-z0-9.+() -]+", licencia["spdx"])
                 and licencia["notice"] in hashes, "Licencia inválida: SPDX y archivo de avisos incluido")
     python.validar(datos, hashes, _ruta_valida)
+    dependencias.validar(datos, hashes, _ruta_valida)
     return hashes
 
 
 def _directorio_acotado(origen, tamano, tope_miembros):
-    """Valida el directorio antes de que ZipFile lo cargue en memoria.
-
-    Formato 1: ZIP de un disco, sin comentario global ni directorio ZIP64.
-    Los tamaños ZIP64 de miembros individuales no cambian este directorio.
-    """
-    if tamano < 22:
-        raise ValueError("ZIP truncado")
-    origen.seek(tamano - 22)
-    firma, disco, disco_inicio, n_disco, n, longitud, inicio, comentario = struct.unpack(
-        "<4s4H2IH", origen.read(22))
-    if (firma != b"PK\x05\x06" or disco or disco_inicio or n_disco != n or comentario
-            or n == 65535 or inicio + longitud != tamano - 22):
-        raise ValueError("Directorio ZIP no admitido")
-    if n > tope_miembros or longitud > TOPE_DIRECTORIO:
-        raise ValueError("Directorio ZIP demasiado grande")
-    if tamano >= 42:
-        origen.seek(tamano - 42)
-        if origen.read(4) == b"PK\x06\x07":
-            raise ValueError("Directorio ZIP64 no admitido")
-    origen.seek(inicio)
-    fin = inicio + longitud
-    for _ in range(n):
-        cabecera = origen.read(46)
-        if len(cabecera) != 46 or cabecera[:4] != b"PK\x01\x02":
-            raise ValueError("Directorio ZIP inválido")
-        nombre, extra, comentario, disco = struct.unpack_from("<4H", cabecera, 28)
-        if disco or origen.tell() + nombre + extra + comentario > fin:
-            raise ValueError("Directorio ZIP inválido")
-        origen.seek(nombre + extra + comentario, os.SEEK_CUR)
-    if origen.tell() != fin:
-        raise ValueError("Cantidad ZIP incorrecta")
+    usa64, _ = zip_nativo.directorio(origen, tamano, tope_miembros, TOPE_DIRECTORIO)
+    if usa64:
+        raise ValueError("Directorio ZIP64 no admitido")
 
 
-def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
-                tope_contenido=TOPE_CONTENIDO, tope_miembros=TOPE_MIEMBROS, tope_expansion=TOPE_EXPANSION):
+def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=None,
+                tope_contenido=None, tope_miembros=None, tope_expansion=TOPE_EXPANSION):
     """Comprueba inventario y hashes por bloques. No extrae ni confía en el autor.
 
     `plataforma` None = la de esta PC; en Linux cada motor debe ser un ELF x86-64."""
     plataforma = plataforma or plataforma_actual()
     if plataforma not in ("win-amd64", "linux-x64"):
         raise ValueError("Plataforma no soportada")
-    if any(type(n) is not int or n <= 0 for n in (tope_archivo, tope_contenido, tope_miembros, tope_expansion)):
+    if (any(n is not None and (type(n) is not int or n <= 0)
+            for n in (tope_archivo, tope_contenido, tope_miembros))
+            or type(tope_expansion) is not int or tope_expansion <= 0):
         raise ValueError("Límites inválidos")
+    tope_archivo = min(tope_archivo or zip_nativo.TOPE_ARCHIVO, zip_nativo.TOPE_ARCHIVO)
+    tope_contenido = min(tope_contenido or zip_nativo.TOPE_CONTENIDO, zip_nativo.TOPE_CONTENIDO)
+    tope_miembros = min(tope_miembros or zip_nativo.TOPE_MIEMBROS, zip_nativo.TOPE_MIEMBROS)
     try:
         with open(ruta, "rb") as origen:
             tamano = os.fstat(origen.fileno()).st_size
             if tamano > tope_archivo:
                 raise ValueError("Paquete demasiado grande")
-            _directorio_acotado(origen, tamano, tope_miembros)
+            usa64, directorio_bytes = zip_nativo.directorio(origen, tamano, tope_miembros, zip_nativo.TOPE_DIRECTORIO)
             with ZipFile(origen) as paquete:
                 miembros = paquete.infolist()
                 declarado = sum(m.file_size for m in miembros)
@@ -402,14 +382,26 @@ def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
                             raise ValueError("Ruta repetida o incompatible")
                     nombres.add(clave)
                 info = paquete.getinfo(_MANIFIESTO)
-                if info.file_size > TOPE_MANIFIESTO:
+                if info.file_size > zip_nativo.TOPE_MANIFIESTO:
                     raise ValueError("Manifiesto demasiado grande")
                 with paquete.open(info) as archivo:
-                    datos = json.loads(archivo.read(TOPE_MANIFIESTO + 1), object_pairs_hook=_objeto)
+                    datos = json.loads(archivo.read(zip_nativo.TOPE_MANIFIESTO + 1), object_pairs_hook=_objeto)
+                if not isinstance(datos, dict):
+                    raise ValueError("Manifiesto inválido")
+                if datos.get("format") != dependencias.FORMATO:
+                    if tamano > TOPE_ARCHIVO:
+                        raise ValueError("Paquete demasiado grande")
+                    if declarado > TOPE_CONTENIDO or len(miembros) > TOPE_MIEMBROS:
+                        raise ValueError("Contenido demasiado grande")
+                    if info.file_size > TOPE_MANIFIESTO:
+                        raise ValueError("Manifiesto demasiado grande")
+                    if usa64 or directorio_bytes > TOPE_DIRECTORIO:
+                        raise ValueError("Directorio ZIP no admitido")
                 hashes = _validar_manifiesto(datos, {m.filename for m in miembros} - {_MANIFIESTO},
                                              id_valido, plataforma)
                 elf = set(datos["engines"].values()) if plataforma == "linux-x64" else set()
                 controles_python = python.archivos_control(datos)
+                bibliotecas = dependencias.archivos_control(datos)
                 total = info.file_size
                 for miembro in miembros:
                     if miembro.filename == _MANIFIESTO:
@@ -431,6 +423,11 @@ def inspeccionar(ruta, id_valido, *, plataforma=None, tope_archivo=TOPE_ARCHIVO,
                         raise ValueError("El motor no es un ejecutable Linux x86-64")
                     if miembro.filename in controles_python:
                         python.comprobar_control(controles_python[miembro.filename], cabecera, cantidad)
+                    if miembro.filename in bibliotecas:
+                        if plataforma == "win-amd64":
+                            python.comprobar_control("pe", cabecera, cantidad)
+                        elif not _es_elf_x64(cabecera) or struct.unpack_from("<H", cabecera, 16)[0] != 3:
+                            raise ValueError("Biblioteca no es ELF compartido x86-64")
                 return datos
     except (BadZipFile, KeyError, TypeError, UnicodeError, RecursionError, struct.error) as exc:
         raise ValueError("Paquete nativo inválido") from exc
