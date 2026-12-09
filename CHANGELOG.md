@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Plugins nativos:** cola compartida con hasta dos motores simultáneos, turno exclusivo opcional y cancelación en espera. Revalidación de contenido y configuración al llegar el turno; no liberar el cupo vivo hasta confirmar la terminación.
+- **Plugins nativos:** cola compartida con hasta dos motores simultáneos, turno exclusivo opcional y cancelación en espera. Revalidación de contenido y configuración al llegar el turno; no liberar el cupo, incluso al caer su dueño, hasta confirmar la terminación del motor y sus hijos.
 - **Plugins nativos:** encadenar una salida guardada con la entrada de otra tarea, sin exportar ni volver a importar el archivo.
 - **Plugins nativos:** aviso de firma del publicador y huella de clave, con rechazo de firmas inválidas y de cambios de clave al actualizar.
 - **Plugins nativos:** trabajos guardados al cerrar OmniCAD, con recuperación de resultados y repetición de las entradas originales cuando es posible.

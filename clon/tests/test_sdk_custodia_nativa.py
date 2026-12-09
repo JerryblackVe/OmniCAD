@@ -103,6 +103,13 @@ class MotorGrupoPrueba:
         return self.estado
 
 
+class MotorFallaPrueba:
+    def __init__(self, argv, carpeta, entorno, limites, *, salida=None, sin_motor=None):
+        if argv == ["seguro"]:
+            sin_motor()
+        raise OSError("Fallo de arranque de prueba")
+
+
 def _dueno(base, simulado):
     trabajo = base / "trabajos" / "000000000001"
     trabajo.mkdir(parents=True)
@@ -223,6 +230,31 @@ def test_ticket_antiguo_activo_no_se_reclama(tmp_path):
         segundo.cerrar()
 
 
+@pytest.mark.parametrize("seguro", [True, False])
+def test_fallo_arranque_libera_solo_con_prueba(tmp_path, monkeypatch, seguro):
+    trabajo = tmp_path / "trabajos" / "000000000001"
+    trabajo.mkdir(parents=True)
+    base = cola.raiz(trabajo.parent)
+    turno = cola.Turno(base, trabajo.name, exclusivo=True)
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(str(Path(p).absolute()) for p in sys.path))
+    monkeypatch.setattr(custodia, "_comando", lambda ruta: [
+        sys.executable, str(Path(__file__).absolute()), "custodio-fallo", str(ruta)])
+    e = cola.EjecucionEnCola(trabajo, turno, lambda _: custodia.EjecucionCustodiada(
+        turno.ruta, ["seguro" if seguro else "incierto"], trabajo, {}, _LIMITES))
+    siguiente = cola.Turno(base, "000000000002")
+    try:
+        assert e.esperar(10) == "fallido"
+        assert siguiente.intentar() is seguro
+        assert trabajo.exists() is not seguro
+        if not seguro:
+            assert "cupo retenido" in e.mensaje
+            # Solo el test sabe que no se creó ningún proceso en esta rama.
+            cola.confirmar_custodia(turno.ruta)
+            assert siguiente.intentar()
+    finally:
+        siguiente.cerrar()
+
+
 def test_cgroup_eventos_recursivos(tmp_path):
     (tmp_path / "cgroup.procs").write_text("")
     eventos = tmp_path / "cgroup.events"
@@ -242,4 +274,6 @@ def test_cgroup_eventos_recursivos(tmp_path):
 if __name__ == "__main__":
     if sys.argv[1] == "custodio":
         sys.exit(custodia.principal(sys.argv[2:], fabrica=MotorGrupoPrueba))
+    if sys.argv[1] == "custodio-fallo":
+        sys.exit(custodia.principal(sys.argv[2:], fabrica=MotorFallaPrueba))
     _dueno(Path(sys.argv[2]), sys.argv[3] == "grupo")

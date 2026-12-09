@@ -463,9 +463,19 @@ automáticas. El tope limita motores, no suma sus límites individuales de memor
 Un fallo conocido de admisión o arranque conserva un estado de fallo o cancelación
 con sus entradas originales. Se comprueban los SHA de las copias y del inventario
 instalado al llegar el turno; la configuración se guarda bajo el cerrojo de instalación.
-Si no se confirma la terminación del motor y sus hijos, se retiene el cupo mientras
-el dueño siga vivo. La recuperación de un dueño activo caído con los límites del SO
-requiere aún verificación de integración (ver informe P-281).
+Si no se confirma la terminación del motor y sus hijos, se retiene el cupo aunque
+el dueño haya caído. Un custodio independiente arma el ticket antes de lanzar y
+vigila una tubería del dueño. Al cerrarse cancela por Job Object (Windows, con
+KILL_ON_JOB_CLOSE como protección del custodio) o por cgroup v2 (Linux). Solo
+certifica el fin tras confirmar que no quedan procesos: ActiveProcesses=0 o
+cgroup.events populated=0, respectivamente. La siguiente admisión exige además
+que se haya soltado el cerrojo del dueño. No mata por PID ni reanuda tareas.
+
+Si el custodio también cae sin certificar el fin, o queda un ticket activo de
+la versión anterior sin esa evidencia, el cupo queda retenido por seguridad.
+No mezclar sesiones de versiones anteriores y nuevas sobre el mismo almacén;
+cerrar todas antes de actualizar. La aceptación del backend real Windows/WSL
+y del ejecutable congelado sigue pendiente (ver informe P-281).
 
 ### Entradas y salidas (formato 2)
 

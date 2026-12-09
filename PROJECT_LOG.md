@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-09 · P-281 (corrección de caída activa, parcial).** Custodio independiente, confirmación de fin del Job/cgroup antes de retirar ticket y cierre seguro ante duda. 13 tests OK, 1 omitido (backend real); queda validar Windows/WSL, instalador y suite afectada. DEVOLVER.
 - **2026-12-08 · P-281 verificado parcialmente.** Cupo retenido hasta confirmar fin, cerrojos, cancelación, revalidación de SHA/config/copias y modo exclusivo corregidos. 51 tests locales OK, incluida concurrencia multiproceso y recuperación de espera; suite integrada, Windows/WSL, muerte de motor al caer dueño, Ruff y UX pendientes. DEVOLVER.
 - **2026-12-08 · P-281 (Parcial).** Cola FIFO global, dos motores simultáneos, turno exclusivo, estados persistentes y cancelación. 6 tests de cerrojos/cola OK (Linux); integración, Windows/WSL, Ruff, catálogos y UX pendientes.
 - **2026-12-08 · P-280 (Parcial).** Enlaces de salidas persistentes por ID/puerto; copia verificada y procedencia, MCP/CLI/ventana. Contrato: 24 tests OK; falta suite SDK, Ruff, catálogos y UX.

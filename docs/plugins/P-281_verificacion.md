@@ -52,3 +52,68 @@ fatal: unable to access 'https://github.com/JerryblackVe/OmniCAD.git/': Could no
 - Suite afectada completa, Ruff, catálogos y lista UX. Sin PySide6 disponible aquí; no se midió la fluidez.
 
 No se modificó el contrato del plan, main ni la rama original. No se integró P-270.
+
+## 2026-12-09 — Corrección del bloqueo de recuperación activa
+
+Base de esta corrección: `241a8fa8b81b0648691037c7cd1dce7626d6d1b6`.
+Misma rama: `trabajo/chatgpt-P-281-verif`.
+
+El cerrojo de dueño ya no basta para recuperar un ticket activo. El protocolo 2
+publica una marca de custodia bajo el cerrojo global antes de poder lanzar el
+motor. El custodio, proceso independiente, detecta la muerte del dueño por EOF
+de su tubería no heredada por el motor; conserva los controles del SO hasta
+confirmar el fin y publica `fin_custodia`. Solo entonces se retira el ticket
+huérfano. Una admisión anterior al armado no puede arrancar tardíamente tras
+perder el ticket. El padre conserva el cerrojo de instalación hasta conocer el
+arranque real o la salida del custodio.
+
+- Windows: el custodio conserva el Job Object no heredable con
+  KILL_ON_JOB_CLOSE, cancela el Job y consulta ActiveProcesses hasta cero.
+- Linux: scope cgroup v2 con nombre único, comprobación de controles antes
+  de habilitar el motor, cgroup.kill y cgroup.events populated=0 (recursivo),
+  o desaparición del grupo; no se interpreta un error de consulta como vacío.
+- Fallo seguro de arranque permite retirar el ticket. Fin incierto, caída
+  también del custodio o ticket activo legado sin prueba: retención del
+  cupo y sus temporales. No se mata por PID. No se mezclan versiones de cola.
+- No se integra P-271 ni se cambia el aislamiento de archivos/red existente;
+  el grupo de procesos de prueba no reemplaza el cgroup de producción.
+
+### Prueba real de la carrera
+
+`test_sdk_custodia_nativa.py::test_caida_dueno_grupo_real_barrera` lanza un
+dueño, custodio, motor Python, hijo y nieto reales. Mata al dueño con SIGKILL,
+comprueba que la cancelación llegó mientras los tres siguen vivos, comprueba
+que el siguiente turno se deniega, permite terminar el grupo de prueba y
+verifica inmediatamente al conceder el turno que ninguno sigue vivo. También
+se prueba la retención sin certificado, el armado tardío, tickets legados,
+errores de arranque con/sin prueba de cierre y la interpretación recursiva
+de cgroup.events. El motor de grupo de esta prueba es un adaptador de test,
+no el ejecutor nativo de producción.
+
+`test_caida_dueno_backend_produccion` usa el mismo protocolo y el ejecutor
+real (Job Object o cgroup), con TerminateProcess o SIGKILL. Se ejecuta en
+Windows o Linux/WSL con systemd del usuario; no se pudo ejecutar aquí.
+
+### Salida real de pytest (Linux, usuario nobody)
+
+```
+$ runuser -u nobody -- env HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/tmp/p281-caida python -m pytest -k sdk -q -rs -p no:cacheprovider -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning
+.......s......                                                           [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_sdk_custodia_nativa.py:191: Hace falta Job Object o systemd de usuario con cgroup v2
+13 passed, 1 skipped in 4.63s
+pytest_exit=0
+```
+
+Seis tests originales de cola más siete nuevos aprobados y uno omitido.
+Copia parcial reconstruida de seis archivos, con hashes de Git cotejados.
+El cgroup de este entorno es de solo lectura y no hay bus de systemd de
+usuario. No hay checkout completo por DNS, ni Windows, ni Ruff.
+
+**DEVOLVER.** Barrera de recuperación corregida y demostrada con el grupo de
+procesos real de prueba, pero no se certifica la ruta de producción hasta
+ejecutar el test con Job Object y cgroup/WSL, la suite afectada completa y
+el instalador congelado. El resto de pendientes de la verificación anterior
+se mantiene. La retención indefinida ante falta de prueba es deliberada:
+no equivale a una recuperación automática del custodio también caído.
+
