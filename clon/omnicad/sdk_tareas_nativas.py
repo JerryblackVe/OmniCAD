@@ -245,7 +245,8 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, canc
         raise ValueError(f"No existe la tarea «{tarea_id}»")
     if type(usar_cache) is not bool:
         raise ValueError("La opción de caché debe ser booleana")
-    opciones = {"usar_cache": True} if usar_cache and puertos.puertos(tarea)[1] else {}
+    autopruebas = registro.get("manifest", {}).get("self_tests", {}).values()
+    opciones = {"usar_cache": True} if usar_cache and puertos.puertos(tarea)[1] and tarea_id not in autopruebas else {}
     if "inputs" not in tarea and entradas is None:
         # Compatibilidad: los llamadores anteriores pasan [] para una tarea sin entrada.
         if cuerpos and not tarea.get("input"):

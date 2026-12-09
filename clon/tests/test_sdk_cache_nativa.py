@@ -36,6 +36,17 @@ def test_cambia_clave(campo, valor):
     assert cache.clave(r) != cache.clave(otro)
 
 
+def test_clave_unicode_y_orden_de_claves():
+    r = registro()
+    r["declaration"] = {"title": "Medición ñ 🚀", "engine": "motor", "config": {"ñ": "á", "lista": [1, "ß"]}}
+    r["config"] = {"texto": "álgebra 中文", "número": 2}
+    otro = deepcopy(r)
+    otro["declaration"] = dict(reversed(list(otro["declaration"].items())))
+    otro["declaration"]["config"] = dict(reversed(list(otro["declaration"]["config"].items())))
+    otro["config"] = dict(reversed(list(otro["config"].items())))
+    assert cache.clave(r) == cache.clave(otro)
+
+
 def test_version_y_plataforma(monkeypatch):
     r = registro()
     original = cache.clave(r)

@@ -171,7 +171,7 @@ def motor(monkeypatch, tmp_path, plugin):
     """El motor es un Python con `motor["codigo"]`, dentro de su objeto de trabajo de verdad."""
     import uuid
     estado = {"codigo": _COPIAR, "limites": {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50},
-              "carpetas": []}
+              "carpetas": [], "ejecuciones": 0}
     monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"sha256": "a" * 64, "manifest": {"permissions": plugin["permisos"],
                                                                               "tasks": _TAREAS}}})
     monkeypatch.setattr(tareas, "_TRABAJOS", {})
@@ -184,9 +184,12 @@ def motor(monkeypatch, tmp_path, plugin):
         carpeta.mkdir(parents=True)
         if entrada:
             entrada(carpeta / "entrada.stl")
-        preparado(carpeta, _TAREAS[tarea_id], sha_esperado, valores or {}, {})
+        reutilizada = preparado(carpeta, _TAREAS[tarea_id], sha_esperado, valores or {}, {})
         entorno = _entorno(carpeta)
         estado["carpetas"].append(carpeta)
+        if reutilizada is not None:
+            return reutilizada
+        estado["ejecuciones"] += 1
         return ejecutor.Ejecucion([PY, "-c", estado["codigo"]], carpeta, entorno, estado["limites"],
                                   salida=carpeta / "salida.stl" if _TAREAS[tarea_id]["output"] else None)
     monkeypatch.setattr(ejecutor, "iniciar_tarea", iniciar_tarea)
@@ -210,6 +213,33 @@ def test_la_api_corre_exporta_y_aplica(tmp_path, motor):
     assert sum(map(tuple, r["result"]["bbox"]), ()) == pytest.approx((-5, -5, 0, 5, 5, 10))
     assert len(sesion.doc.estado_final.cuerpos) == 2
     assert api.llamar(sesion, "undo", {})["ok"] and len(sesion.doc.estado_final.cuerpos) == 1
+
+
+@NATIVO
+def test_p270_api_y_cli_reutilizan_sin_lanzar_el_motor(tmp_path, motor, capsys):
+    from omnicad.cli import main
+    from omnicad.io_archivos import proyecto
+
+    sesion = _caja()
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    ids = []
+    for _ in range(2):
+        r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "copiar", "bodies": [cuerpo],
+                                                       "use_cache": True})
+        assert r["ok"], r
+        ids.append(r["result"]["job"])
+        assert tareas.trabajo(ids[-1]).esperar(30) == "listo"
+    assert motor["ejecuciones"] == 1 and ids[0] != ids[1]
+    r = api.llamar(sesion, "get_plugin_task_result", {"job": ids[1]})
+    assert r["result"]["cache_hit"] and r["result"]["cache_source"] == ids[0]
+    ruta = tmp_path / "pieza.omnicad"
+    assert api.llamar(sesion, "save_document", {"path": str(ruta)})["ok"]
+    assert main(["plugin-task", "motor", "copiar", "--doc", str(ruta), "--bodies", cuerpo,
+                 "--use-cache", "--apply"]) == 0
+    assert motor["ejecuciones"] == 1
+    assert "Resultado reutilizado de caché" in capsys.readouterr().err
+    assert len(proyecto.abrir(ruta).estado_final.cuerpos) == 2
+    assert not any(c.exists() for c in motor["carpetas"])
 
 
 @NATIVO
@@ -277,10 +307,13 @@ def test_errores_de_las_herramientas(plugin, monkeypatch):
     plugin["autorizado"] = False
     r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "dormir"})
     assert r["error_kind"] == "PLUGIN_NOT_GRANTED", r
+    r = api.llamar(sesion, "start_plugin_task", {"plugin": "motor", "task": "copiar", "bodies": [cuerpo],
+                                                   "use_cache": True})
+    assert r["error_kind"] == "PLUGIN_NOT_GRANTED" and "autorizalo" in r["mensaje"]
 
 
 # ---------------------------------------------------------------- tarjeta «Correr tarea» (etapa 3b)
-def _tarjeta(motor, tarea):
+def _tarjeta(motor, tarea, sesion=None):
     import time
 
     from PySide6.QtCore import Qt
@@ -290,7 +323,7 @@ def _tarjeta(motor, tarea):
     from omnicad.registro_uso.detector import UMBRALES
     from omnicad.ui.dialogo_tarea_nativa import DialogoTareaNativa
     app = QApplication.instance() or QApplication([])
-    sesion = _caja()
+    sesion = _caja() if sesion is None else sesion
     dlg = DialogoTareaNativa("motor", sesion.doc)
     dlg.tarea.setCurrentIndex(dlg.tarea.findData(tarea))
     huecos = []
@@ -326,6 +359,27 @@ def test_la_tarjeta_corre_aplica_sin_trabar_la_ventana(motor):
 
 
 @NATIVO
+def test_p270_tarjeta_avisa_y_aplica_lo_reutilizado(motor):
+    sesion, dlg, clic, hasta, _ = _tarjeta(motor, "copiar")
+    dlg.usar_cache.setChecked(True)
+    clic(dlg.boton_ok)
+    hasta(lambda: dlg.boton_ok.text() == "Aplicar")
+    assert motor["ejecuciones"] == 1 and dlg.estado.text() == "Listo. Aplicalo o exportalo."
+    dlg.reject()
+    _, dlg, clic, hasta, _ = _tarjeta(motor, "copiar", sesion)
+    dlg.usar_cache.setChecked(True)
+    clic(dlg.boton_ok)
+    hasta(lambda: dlg.boton_ok.text() == "Aplicar")
+    assert motor["ejecuciones"] == 1 and dlg.estado.text() == "Resultado reutilizado de caché"
+    assert len(sesion.doc.estado_final.cuerpos) == 1  # el acierto no modifica el documento
+    clic(dlg.boton_ok)
+    assert len(sesion.doc.estado_final.cuerpos) == 2
+    sesion.doc.deshacer()
+    assert len(sesion.doc.estado_final.cuerpos) == 1
+    assert not any(c.exists() for c in motor["carpetas"])
+
+
+@NATIVO
 def test_la_tarjeta_cancela_sin_dejar_procesos(motor):
     from test_sdk_ejecutor_nativo import _muere, _pid
     motor["codigo"] = _DORMIR
@@ -354,7 +408,8 @@ def test_la_tarjeta_arma_los_campos_y_avisa_fuera_de_windows(plugin, monkeypatch
     monkeypatch.setattr(gestor, "disponible", lambda: False)
     _, dlg, *_ = _tarjeta(None, "t")
     assert not dlg.boton_ok.isEnabled() and gestor.NO_DISPONIBLE in dlg.estado.text()
-    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 4 and not dlg.mas.isHidden()  # Tarea+Cuerpos+3 | 2
+    assert dlg.grilla.rowCount() == 5 and dlg.mas.grilla.count() == 5 and not dlg.mas.isHidden()  # + caché
+    assert not dlg.usar_cache.isEnabled()  # una tarea sin salidas no puede reutilizar resultados
     assert isinstance(dlg.controles["n"], QSpinBox) and dlg.controles["n"].maximum() == 2 ** 31 - 1
     assert isinstance(dlg.controles["modo"], QComboBox) and dlg.controles["modo"].currentText() == "b"
     # Novato P-268: «2,0000» → solo los decimales que hacen falta; los 4 siguen para escribir.
