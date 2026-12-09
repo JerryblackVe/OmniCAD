@@ -8,10 +8,21 @@ from threading import Event
 
 import pytest
 from test_sdk_cola_nativa import Motor, _id
-from test_sdk_historial_nativo import crear, trabajo  # noqa: F401 (fixture de pytest)
+from test_sdk_historial_nativo import crear
 
 from omnicad import sdk_cola_nativa as cola
 from omnicad import sdk_historial_nativo as historial
+
+
+@pytest.fixture
+def trabajo(tmp_path):
+    """Misma fixture que `test_sdk_historial_nativo`, reexportada para este módulo."""
+    raiz = tmp_path / "trabajos" / "abcdef012345"
+    (raiz / "entrada").mkdir(parents=True)
+    (raiz / "salida").mkdir()
+    (raiz / "entrada/tabla.csv").write_bytes(b"a\n5\n")
+    (raiz / "salida/informe.json").write_bytes(b'{"media":5}')
+    return raiz
 
 
 def test_tope_real_32_en_espera(tmp_path):
@@ -234,7 +245,7 @@ def test_cancelacion_verificando_copias(trabajo):
         cancelar = Event()
         cancelar.set()
         with pytest.raises(InterruptedError, match="cancelada"):
-            historial.verificar(trabajo, archivo.registro, 0, cancelar.is_set)
+            historial.verificar(trabajo, archivo.registro, 0, cancelar)
     finally:
         archivo.cerrar()
 

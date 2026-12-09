@@ -87,6 +87,13 @@ def manifiesto(datos, linux=LINUX, *, formato=5):
                      "capa": {"type": "float", "label": "Capa", "default": 0.2, "min": 0.05, "max": 10}},
             "limits": {"seconds": 120, "memory_mb": 512, "disk_mb": 512},
         }
+    if formato >= 3:
+        tareas["aislamiento"] = {
+            "engine": "motor", "title": "Probar aislamiento", "inputs": {},
+            "outputs": {"informe": {"format": "json", "label": "Informe"}},
+            "command": ["aislamiento", "{informe}"],
+            "limits": {"seconds": 10, "memory_mb": 128, "disk_mb": 16},
+        }
     if formato == 5:
         tareas["autoprueba"] = {
             "engine": "motor", "title": "Autoprueba", "inputs": {},

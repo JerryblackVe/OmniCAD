@@ -104,7 +104,22 @@ El empaquetado anterior conserva su uso sin argumentos.
 | `LICENSE` | MIT; va en el paquete como aviso de licencia |
 
 
-### Recuperar un trabajo (P-279)
+### Prueba de aislamiento (P-271)
+
+En formatos 3 y 4, la tarea `aislamiento` genera el informe JSON. En Linux
+intenta abrir /etc/passwd, crear sockets IPv4, IPv6 y Unix, leer su recurso
+y abrirlo para escribir (sin modificarlo); solo escribe el informe en el trabajo.
+Las pruebas del anfitrión también usan un archivo ajeno sintético. El resultado
+no sustituye la prueba del lanzador de confianza. En Windows corre con el Job Object
+y el aviso de que no hay aislamiento de red ni de archivos mientras AppContainer/LPAC
+esté pendiente (P-290). No requiere crates adicionales.
+
+```
+omnicad plugin-isolation --json
+omnicad plugin-task motor_nativo aislamiento --read informe
+```
+
+## Recuperar un trabajo (P-279)
 
 Con el motor de ejemplo instalado y autorizado:
 ```
@@ -115,3 +130,15 @@ omnicad plugin-retry <job> --json
 ```
 Usá el ID real devuelto en el primer comando. Cada comando abre otro proceso; el resultado
 y las entradas originales quedan en disco. La repetición crea otro ID y no aplica cambios.
+
+## Visualizar los resultados científicos (P-283)
+
+Después de ejecutar `campo_altura` o `estadisticas` y exportar sus resultados VTK/VTU o CSV,
+abrí Más opciones y pulsá Ver gráfico, o usá los archivos exportados:
+
+```sh
+omnicad plugin-plot altura.vtk --field altura --svg altura.svg
+omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --svg normalizada.svg
+```
+
+El SVG es una vista acotada, no una malla ni el conjunto de datos completo. No sobrescribe otro archivo.

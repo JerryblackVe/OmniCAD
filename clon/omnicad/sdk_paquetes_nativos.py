@@ -16,6 +16,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from . import sdk_datos_nativos as datos
 from . import sdk_firmas_nativas as firmas
+from . import sdk_gpu_nativa as gpu
 from .sdk_puertos_nativos import _claves, _exigir, _texto, validar_puertos
 
 VERSION_SDK = "2"
@@ -179,7 +180,8 @@ def _argumento(nombre, arg):
 def _tarea(nombre, tarea, motores, permisos, id_valido, formato=1):
     que = f"la tarea «{nombre}»"
     campos = ("input", "output") if formato == 1 else ("inputs", "outputs")
-    _claves(tarea, ("engine", "title", "command", *campos), ("help", "args", "limits"), que)
+    opcionales = ("help", "args", "limits", "gpu") if formato >= 7 else ("help", "args", "limits")
+    _claves(tarea, ("engine", "title", "command", *campos), opcionales, que)
     _exigir(id_valido(nombre) and isinstance(tarea["engine"], str) and tarea["engine"] in motores,
             f"Motor no declarado en {que}")
     _exigir(_texto(tarea["title"], 60) and _texto(tarea.get("help", "-")), f"Textos inválidos en {que}")
@@ -205,6 +207,7 @@ def _tarea(nombre, tarea, motores, permisos, id_valido, formato=1):
     comando = tarea["command"]
     _exigir(isinstance(comando, list) and len(comando) <= 64 and all(_texto(t, 200) for t in comando),
             f"Comando inválido en {que}")
+    gpu.validar_recurso(tarea, permisos, formato, marcadores)
     for token in comando:
         marcador = re.fullmatch(r"\{([a-z][a-z0-9_]*)\}", token)
         _exigir(marcador and marcador[1] in marcadores or not marcador and not re.search(r"[{}]", token),
@@ -261,7 +264,7 @@ def _autopruebas(pruebas, motores, tareas):
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
             ("tasks", "resources", "config", "licenses", "self_tests", "publisher"))
-    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5, 6), "Formato de manifiesto inválido")
+    _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5, 6, 7), "Formato de manifiesto inválido")
     firmas.exigir_firma(datos)
     _exigir(id_valido(datos["id"]) and isinstance(datos["version"], str) and _version(datos["version"], 3),
             "ID o versión inválidos")
@@ -276,6 +279,8 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _exigir(_version_omnicad()[:2] >= minima, f"Requiere OmniCAD {compat['omnicad'][2:]} o posterior")
     permisos = datos["permissions"]
     permitidos = _PERMISOS if datos["format"] >= 3 else _PERMISOS_ANTERIORES
+    if datos["format"] >= 7:
+        permitidos = permitidos | {"gpu"}
     if (not isinstance(permisos, list) or not all(isinstance(p, str) and p in permitidos for p in permisos)
             or len(set(permisos)) != len(permisos)):
         raise ValueError("Permisos inválidos")

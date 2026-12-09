@@ -10,6 +10,7 @@ import math
 import threading
 from pathlib import Path
 
+from . import sdk_cache_nativa as cache
 from . import sdk_datos_nativos as datos
 from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_enlaces_nativos as enlaces
@@ -129,7 +130,8 @@ class Trabajo:
         self.vistas_datos = {}
         self._cancelado = threading.Event()
         self._publicacion = threading.Lock()
-        self.ejecucion, self.estado, self.mensaje, self.resultado = ejecucion, ejecucion.estado, "", None
+        self.ejecucion, self.estado, self.mensaje, self.resultado = (
+            ejecucion, getattr(ejecucion, "estado", "corriendo"), "", None)
         if self.estado not in ACTIVOS:
             self.estado = "corriendo"
         self._hilo = threading.Thread(target=self._seguir, daemon=True, name=f"tarea-{self.id}")
@@ -137,7 +139,7 @@ class Trabajo:
 
     @property
     def estado(self):
-        if self._estado == "en_cola" and self.ejecucion.estado == "corriendo":
+        if self._estado == "en_cola" and getattr(self.ejecucion, "estado", "corriendo") == "corriendo":
             return "corriendo"
         return self._estado
 
@@ -153,7 +155,13 @@ class Trabajo:
         self._hilo.join(timeout)
         return self.estado
 
+    @property
+    def aviso_dispositivo(self):
+        return getattr(self.ejecucion, "aviso_dispositivo", "")
+
     def datos(self):
+        from .sdk_gpu_nativa import datos_dispositivo
+
         estado = self.estado
         return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
                 "state": estado, "progress": None if estado == "en_cola" else self.progreso,
@@ -162,7 +170,9 @@ class Trabajo:
                 "recovered": False, "can_retry": self.estado not in ACTIVOS and self.archivo is not None
                 and _puede_repetir(self.archivo.registro),
                 **({"links": self.archivo.registro["links"]}
-                   if self.archivo is not None and "links" in self.archivo.registro else {})}
+                   if self.archivo is not None and "links" in self.archivo.registro else {}),
+                **(cache.datos(self.archivo.registro) if self.archivo is not None and self.estado == "listo" else {}),
+                **datos_dispositivo(self.ejecucion)}
 
     def cancelar(self):
         with self._publicacion:
@@ -201,7 +211,8 @@ class Trabajo:
                     estado, mensaje = "no_recuperable", historial.NO_RECUPERABLE
                 finally:
                     self.archivo.cerrar()
-            if con_salida and (self.archivo is None or estado in ("listo", "cancelado")):
+            if (con_salida or isinstance(self.ejecucion, cache.EjecucionReutilizada)) and (
+                    self.archivo is None or estado in ("listo", "cancelado")):
                 self.ejecucion.descartar()
             if estado == "listo":
                 self.resultados = resultados
@@ -260,7 +271,7 @@ def fuentes_entrada(declarados, elegidos, documento=None, cancelacion=None):
 
 
 def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None,
-            exclusivo=False):
+            exclusivo=False, usar_cache=False):
     """Lanza la tarea con copias de los cuerpos por puerto y devuelve el trabajo sin esperar."""
     registro = gestor.instalados().get(plugin) or {}
     tarea = registro.get("manifest", {}).get("tasks", {}).get(tarea_id) or {}
@@ -268,23 +279,26 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, canc
         raise ValueError(f"No existe la tarea «{tarea_id}»")
     if type(exclusivo) is not bool:
         raise ValueError("Modo de ejecución inválido")
+    if type(usar_cache) is not bool:
+        raise ValueError("La opción de caché debe ser booleana")
     modo = {"exclusivo": True} if exclusivo else {}
+    if usar_cache and cache.permitida(registro["manifest"], tarea_id):
+        modo["usar_cache"] = True
     if "inputs" not in tarea and entradas is None:
         # Compatibilidad: los llamadores anteriores pasan [] para una tarea sin entrada.
         if cuerpos and not tarea.get("input"):
             raise ValueError(f"La tarea «{tarea_id}» no usa cuerpos")
         entrada = escribir_entrada(cuerpos, tarea["input"]) if tarea.get("input") else None
         return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entrada, cancelacion=cancelacion, **modo)
-    else:
-        declarados, _ = puertos.puertos(tarea)
-        elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
-        fuentes = fuentes_entrada(declarados, elegidos, documento, cancelacion)
-        origenes = {n: v for n, v in elegidos.items() if enlaces.es_enlace(v)}
-        return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entradas=fuentes,
-                       cancelacion=cancelacion, origenes=origenes, **modo)
+    declarados, _ = puertos.puertos(tarea)
+    elegidos = puertos.validar_seleccion(declarados, cuerpos, entradas)
+    fuentes = fuentes_entrada(declarados, elegidos, documento, cancelacion)
+    origenes = {n: v for n, v in elegidos.items() if enlaces.es_enlace(v)}
+    return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entradas=fuentes,
+                   cancelacion=cancelacion, origenes=origenes, **modo)
 
 
-def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, **opciones):
+def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, usar_cache=False, **opciones):
     archivo = None
 
     def preparado(carpeta, declaracion, huella, efectivos, config):
@@ -292,6 +306,11 @@ def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, **opcio
         archivo = historial.Archivo(carpeta, plugin, tarea_id, declaracion, huella, efectivos, config,
                                    **({"origenes": origenes} if origenes else {}))
         return archivo
+
+    if usar_cache and puertos.puertos(tarea)[1] and "gpu" not in tarea:
+        # El ejecutor consulta la caché con el cerrojo de instalación tomado y la versión ya revalidada (P-270).
+        opciones["buscar_cache"] = (lambda a, carpeta, cancelar:
+                                    historial.reutilizar(a, carpeta, leer_resultado, cancelar))
 
     try:
         ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, valores, *args, sha_esperado=sha,
@@ -357,7 +376,7 @@ class TrabajoGuardado:
                 "state": self.estado, "progress": self.progreso, "message": self.mensaje,
                 "has_result": self.estado == "listo" and bool(r.get("outputs")), "engine_output": r.get("engine_output", ""),
                 "recovered": True, "can_retry": bool(self.registro and _puede_repetir(self.registro)),
-                **({"links": r["links"]} if "links" in r else {})}
+                **({"links": r["links"]} if "links" in r else {}), **cache.datos(r)}
 
     @property
     def resultados(self):
@@ -440,8 +459,20 @@ def repetir(job, cancelacion=None):
         raise ValueError(historial.NO_RECUPERABLE) from None
     if entradas is None:
         raise ValueError("No disponible: elegí nuevas entradas")
-    entradas = {n: (lambda destino, n=n: historial.copiar_entrada_guardada(carpeta, r, n, destino, cancelacion))
-                for n in entradas}
+    # Relacionadas (o no): copiar con re-verificación durante la copia y validar el archivo copiado.
+    declarados, _ = puertos.puertos(r["declaration"])
+
+    def fuente(nombre):
+        puerto = declarados[nombre]
+
+        def copiar(destino):
+            historial.copiar_entrada_guardada(carpeta, r, nombre, destino, cancelacion)
+            if not puerto.get("source"):
+                leer_resultado(destino, puerto["format"])
+
+        return copiar
+
+    entradas = {n: fuente(n) for n in entradas}
     return _lanzar(r["plugin"], r["task"], r["declaration"], r["sha256"], r["args"], entradas=entradas,
                    cancelacion=cancelacion, config_esperada=r["config"], origenes=r.get("links"))
 

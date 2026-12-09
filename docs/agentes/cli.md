@@ -68,6 +68,7 @@ Los dos dicts posibles con `--json`:
 | [`assistant_ask`](#assistant_ask) | pedirle algo al Asistente IA, sin ventana (gasta en la API) |
 | [`dev`](#dev) | verificar el programa (para quien lo desarrolla) |
 | [`plugin-diagnose`](#plugin-diagnose) | comprobar archivos y ejecutar autopruebas de un plugin nativo autorizado |
+| [`plugin-isolation`](#plugin-isolation) | comprobar si se pueden ejecutar motores nativos aislados |
 | [`plugin-task`](#plugin-task) | correr una tarea de un plugin nativo y esperar el resultado |
 
 ### tools
@@ -409,10 +410,38 @@ y también sirve antes de autorizar. `--json` devuelve el informe de `diagnose_n
 Salida: 0 si la comprobación es correcta (incluye motores sin autoprueba), 1 si falla o hay una prueba
 que no se pudo ejecutar, 2 por error de uso y 130 si se cancela con Ctrl+C.
 
+### plugin-isolation
+
+```sh
+omnicad plugin-isolation --json
+```
+
+Comprueba los controles de aislamiento del sistema sin lanzar un plugin ni abrir un documento.
+Devuelve el mismo estado y motivo que `get_native_isolation_status`: código 0 si está disponible y 1 si falta un control.
+
+### plugin-plot
+
+Grafica un archivo CSV, VTK o VTU exportado sin abrir un documento ni modificar nada: mapa de color escalar
+para rejillas y dispersión para pares numéricos. No necesita el historial de un trabajo: lee el archivo.
+
+```
+$ omnicad plugin-plot altura.vtk --field altura --projection xy --svg altura.svg
+$ omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --json
+```
+
+- `--field nombre`: campo escalar exacto de una rejilla; sin `--field` toma el primero no vacío.
+- `--projection iso|xy|xz|yz`: vista ortográfica; por defecto `iso`. Solo para VTK/VTU.
+- `--x-column N` y `--y-column N`: columnas CSV desde cero; sin X se usa el número de fila (desde 1),
+  sin Y la primera columna.
+- `--limit N`: máximo de muestras dibujadas, de 1 a 5000 (2000 por defecto).
+- `--svg ruta.svg`: guarda la vista en un archivo nuevo; no sobrescribe uno existente.
+- `--json` devuelve el modelo de `visualize_plugin_data`.
+- Salida: 0 ok, 1 dato inválido o archivo no legible, 2 error de uso.
+
 ### plugin-task
 
 Corre la tarea de un plugin nativo autorizado (Archivo › Plugins) sobre una copia de los cuerpos, muestra el avance y
-espera el resultado. Disponible en Windows y en Linux con el ejecutor nativo habilitado.
+espera el resultado. Requiere que `plugin-isolation` indique que el aislamiento está disponible.
 
 ```
 $ omnicad plugin-task <plugin> <tarea> espesor=2 --doc pieza.omnicad --bodies c1 --apply
@@ -422,13 +451,17 @@ $ omnicad plugin-task <plugin> <tarea> espesor=2 --doc pieza.omnicad --bodies c1
 - `--bodies`: los cuerpos que recibe el motor (id o nombre), atajo para una tarea de un solo puerto de entrada.
 - `--input puerto=c1,c2` (repetible): los cuerpos de cada puerto de entrada; no se mezcla con `--bodies`.
   Un puerto de datos recibe un archivo JSON, CSV, G-code, VTK o VTU (`puerto=@archivo.vtu`, por ejemplo);
-  un puerto JSON también puede recibir `puerto=@parametros` (los parámetros del `--doc`).
+  un puerto JSON también puede recibir `puerto=@parametros` (los parámetros del `--doc`), y cualquier puerto de
+  archivo o geometría una salida guardada del mismo formato (`puerto=@job:abcdef012345:informe`).
 - `--apply [puerto,…]`: suma las salidas elegidas (sin lista, todas las aplicables) como pasos y guarda el `--doc`
   (salvo `--no-save`); va al final, para que no tome un `clave=valor` como lista de puertos. `--name` nombra el paso.
 - `--export [puerto=]ruta` escribe el resultado. Las mallas se exportan como STL o 3MF, las formas como STEP o BREP,
   y los datos en su formato. Con varias salidas, `puerto=` o `--export-port` dice cuál.
 - `--read puerto` muestra el JSON entero (hasta 1 MiB) o una página de CSV, G-code, VTK o VTU: `--offset` empieza
   en 0 y `--limit` acepta de 1 a 1000 (100 por defecto). En VTK/VTU muestra los puntos; `--field nombre` lee un campo.
+- `--use-cache`: reutiliza un resultado idéntico solo si la tarea es determinista y no tiene efectos externos.
+- Si la tarea declara GPU y no hay una CUDA utilizable, elige CPU y avisa «Sin GPU CUDA: usando CPU.» en un renglón de
+  stderr; con `--json` el resultado trae `device` y `device_message` en vez del renglón.
 
 ```
 $ omnicad plugin-task motor_nativo unir_mallas --doc pieza.omnicad --input a=c1 --input b=c2 --apply union

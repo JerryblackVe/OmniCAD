@@ -210,3 +210,20 @@ def test_error_arranque(entorno, monkeypatch):
 def test_log_no_inyecta_controles():
     r = diag._fila("motor", "failed", "Falló", salida="\x1b[31mtexto\r\n\x00")
     assert r["engine_output"] == "[31mtexto\n"
+
+
+def test_informa_dispositivo(entorno, monkeypatch):
+    """P-284: la fila del diagnóstico informa el dispositivo elegido y su aviso."""
+    from omnicad import sdk_gpu_nativa as gpu
+
+    original = diag.ejecutor.iniciar_tarea
+
+    def con_dispositivo(*args, **kwargs):
+        ejecucion = original(*args, **kwargs)
+        ejecucion.dispositivo, ejecucion.aviso_dispositivo = "cpu", gpu.AVISO_CPU
+        return ejecucion
+
+    monkeypatch.setattr(diag.ejecutor, "iniciar_tarea", con_dispositivo)
+    fila = diag.diagnosticar("p")["motors"][0]
+    assert fila["device"] == "cpu" and fila["device_message"] == gpu.AVISO_CPU
+    assert "\n" not in fila["device_message"]

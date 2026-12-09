@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, 
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QToolButton, QVBoxLayout)
 
-from .. import NOMBRE_APP, sdk, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes
+from .. import NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes
 from . import temas
 from .formulario import ANCHO_ETIQUETA, Seccion, recordar_en_experto
 
@@ -19,7 +19,8 @@ _CARPETA_PLUGIN = "plugins/ultima_carpeta"
 _TOPE_AVISO = 20000      # letras de cada aviso de licencia en la ventana
 _PERMISOS = {"motores": "Correr sus programas, fuera de OmniCAD", "solidos": "Leer y escribir sólidos (STEP)",
              "mallas": "Leer y escribir mallas (STL)", "aplicar_resultados": "Cambiar tu diseño con el resultado",
-             "datos": "Leer y escribir datos (JSON, CSV, G-code, VTK y VTU)", "parametros": "Cambiar parámetros existentes"}
+             "datos": "Leer y escribir datos (JSON, CSV, G-code, VTK y VTU)", "parametros": "Cambiar parámetros existentes",
+             "gpu": "Usar GPU CUDA si está disponible; si no, CPU"}
 
 
 def _motivo(exc, tope=300):
@@ -44,6 +45,8 @@ def _detalle_tarea(tarea):
     limites = tarea["limits"]
     texto = (f"• {tarea['title']}: hasta {_tiempo(limites['seconds'])}, "
              f"{_megas(limites['memory_mb'])} de memoria y {_megas(limites['disk_mb'])} de disco")
+    if tarea.get("gpu"):
+        texto += "\n  GPU CUDA opcional (CPU si no está disponible)"
     for direccion, verbo in (("inputs", "Lee"), ("outputs", "Escribe")):
         puertos = tarea[direccion]
         if puertos:
@@ -185,10 +188,12 @@ class DialogoPlugins(QDialog):
             item = QListWidgetItem(f"{nombre} {datos['version']} "
                                    f"({'autorizado' if datos['granted'] else 'sin autorizar'})", self.lista)
             item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
-            item.setToolTip(datos["publisher"]["message"] + ("\n" + datos["unavailable_reason"]
-                            if datos["unavailable_reason"] else ""))
+            item.setToolTip(datos["publisher"]["message"] + "\n" + (datos["unavailable_reason"]
+                            or datos["isolation_notice"] or "Plugin nativo: corre fuera de OmniCAD"))
             self._nativos[nombre] = item
         self._habilitar_edicion()
+        if nativos and (aviso := sdk_aislamiento_nativo.estado_aislamiento().get("notice")):
+            _decir(self.estado, aviso)
         if not instalados and not nativos:
             _decir(self.estado, "No hay plugins instalados")
         if "OMNICAD_PLUGINS" in os.environ:
@@ -221,8 +226,9 @@ class DialogoPlugins(QDialog):
         self.preferencias.setToolTip("Opciones del plugin elegido" if con_preferencias
                                      else "No disponible: el plugin no está activo o no tiene opciones")
         concedido = nativo and sdk_gestor_nativo.concedido(nombre)
+        disponible = nativo and sdk_gestor_nativo.disponible()
         self.diagnostico.setEnabled(nativo)
-        self.diagnostico.setToolTip("Comprobar archivos y autopruebas" if concedido else
+        self.diagnostico.setToolTip("Comprobar archivos y autopruebas" if concedido and disponible else
                                     "Comprobar archivos sin ejecutar" if nativo else
                                     "No disponible: elegí un plugin nativo")
         if nombre != self._nombre_diagnostico:
@@ -232,8 +238,8 @@ class DialogoPlugins(QDialog):
         self.autorizar.setToolTip("Que deje de correr hasta que lo autorices otra vez" if concedido
                                   else "Ver qué puede hacer y autorizarlo" if nativo
                                   else "No disponible: elegí un plugin nativo (.omplugin)")
-        motivo = (sdk_gestor_nativo.NO_DISPONIBLE if not sdk_gestor_nativo.disponible()
-                  else "No disponible: elegí un plugin nativo" if not nativo
+        motivo = ("No disponible: elegí un plugin nativo" if not nativo
+                   else sdk_gestor_nativo.motivo_no_disponible() if not disponible
                   else "No disponible: primero autorizalo" if not concedido
                   else "No disponible: no hay un diseño abierto" if getattr(self.parent(), "doc", None) is None
                   else "No disponible: el plugin no trae tareas"
@@ -279,7 +285,7 @@ class DialogoPlugins(QDialog):
             autorizado = sdk_gestor_nativo.concedido(nombre)
             _decir(self.estado, "Autorizado" if autorizado else "Autorización quitada")
             registro = sdk_gestor_nativo.instalados().get(nombre)
-            if autorizado and registro and registro["manifest"].get("self_tests"):
+            if autorizado and registro and registro["manifest"].get("self_tests") and sdk_gestor_nativo.disponible():
                 self._iniciar_diagnostico(nombre, True)
 
     def _diagnosticar(self):
@@ -290,7 +296,7 @@ class DialogoPlugins(QDialog):
             return
         nombre = self._nombre_elegido()
         if nombre in self._nativos:
-            self._iniciar_diagnostico(nombre, sdk_gestor_nativo.concedido(nombre))
+            self._iniciar_diagnostico(nombre, sdk_gestor_nativo.concedido(nombre) and sdk_gestor_nativo.disponible())
 
     def _iniciar_diagnostico(self, nombre, ejecutar):
         if self._hilo_diagnostico is not None:
@@ -351,6 +357,8 @@ class DialogoPlugins(QDialog):
         detalle = [f"Archivos: {'comprobados' if informe['integrity'] else 'no comprobados'}"]
         for motor in informe["motors"]:
             detalle.append(f"{motor['engine']}: {motor['message']}")
+            if motor.get("device_message"):
+                detalle.append(motor["device_message"])
             detalle.extend(f"  {'OK' if c['ok'] else 'Falla'}: {c['name']} — {c['message']}"
                            for c in motor["checks"])
             if motor["engine_output"]:
@@ -591,10 +599,17 @@ class DialogoAutorizarNativo(QDialog):
         layout.addWidget(self.confirmar_publicador)
         self._firma_admisible = firma["state"] in ("valid", "unsigned")
         self.permisos = QLabel("\n".join(f"• {_PERMISOS.get(p, p)}" for p in datos["permissions"]), wordWrap=True)
+        if not datos["available"]:
+            aviso = f"\n{datos['unavailable_reason']}"
+        elif datos["isolation_notice"]:
+            aviso = f"\n{datos['isolation_notice']}"
+        else:
+            aviso = "\nSolo versión, trabajo y bibliotecas del sistema; sin red."
+        self.permisos.setText(self.permisos.text() + aviso)
         layout.addWidget(self.permisos)
         self.tareas = QLabel("\n".join(_detalle_tarea(t) for t in datos["tasks"]) or "Sin tareas", wordWrap=True)
         self.tareas.setTextFormat(Qt.PlainText)
-        if datos.get("self_tests"):
+        if datos["available"] and datos.get("self_tests"):
             self.tareas.setText(self.tareas.text() + "\nAl autorizar, corre su autoprueba.")
         self.tareas.setToolTip("Si una tarea pasa sus topes, OmniCAD la corta")
         layout.addWidget(self.tareas)

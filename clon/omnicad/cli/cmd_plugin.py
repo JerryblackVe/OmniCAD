@@ -77,11 +77,14 @@ def correr_tarea(ns):
     llamar = util.api().llamar
     r = llamar(sesion, "start_plugin_task", {"plugin": ns.plugin, "task": ns.tarea, "bodies": ns.bodies or None,
                                              "args": _args(ns.pares), "inputs": entradas,
-                                             **({"sequential": True} if getattr(ns, "sequential", False) else {})})
+                                             **({"sequential": True} if getattr(ns, "sequential", False) else {}),
+                                             **({"use_cache": True} if getattr(ns, "use_cache", False) else {})})
     if not r["ok"]:
         util.mostrar("start_plugin_task", r, ns.json, previos)
         return 1
     job, ultimo = r["result"]["job"], None
+    if not ns.json and (aviso := r["result"].get("device_message")):
+        util.decir(aviso, error=True)
     try:
         while r["ok"] and r["result"]["state"] in ("en_cola", "corriendo", "revisando"):
             avance = r["result"]["progress"]
@@ -98,6 +101,9 @@ def correr_tarea(ns):
     if not r["ok"] or r["result"]["state"] != "listo":
         util.mostrar("get_plugin_task", r, ns.json, previos)
         return 1
+    cache_info = {k: r["result"][k] for k in ("cache_hit", "cache_source") if k in r["result"]}
+    if cache_info.get("cache_hit") and not ns.json:
+        util.decir("Resultado reutilizado de caché", error=True)
     if not r["result"]["has_result"] and not aplicar and exportar is None and ns.read is None:
         util.mostrar("get_plugin_task", r, ns.json, previos)     # la tarea no devuelve geometría: terminó bien
         return 0
@@ -107,6 +113,8 @@ def correr_tarea(ns):
         if ns.field is not None:
             argumentos["field"] = ns.field
         lectura = llamar(sesion, "read_plugin_task_output", argumentos)
+        if lectura["ok"]:
+            lectura["result"].update(cache_info)
         if not lectura["ok"] or not aplicar and exportar is None:
             util.mostrar("read_plugin_task_output", lectura, ns.json, previos)
             return util.codigo(lectura)
@@ -119,6 +127,32 @@ def correr_tarea(ns):
         falla, guardado = util.guardar(sesion)
         r = falla or r
     util.mostrar("plugin-task", r, ns.json, previos, guardado)
+    return util.codigo(r)
+
+
+def aislamiento(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    r = falla or util.api().llamar(sesion, "get_native_isolation_status", {})
+    if ns.json or not r["ok"]:
+        util.mostrar("get_native_isolation_status", r, ns.json, previos)
+    else:
+        informe = r["result"]
+        util.decir(f"Aislamiento: {informe['backend']}" if informe["available"] else informe["reason"],
+                   error=not informe["available"])
+        if informe.get("notice"):
+            util.decir(informe["notice"])
+    return 0 if r["ok"] and r["result"]["available"] else 1
+
+
+def graficar(ns):
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    if falla is not None:
+        util.mostrar("open_document", falla, ns.json)
+        return 1
+    r = util.api().llamar(sesion, "visualize_plugin_data", {"path": ns.archivo, "field": ns.field,
+                          "projection": ns.projection, "x_column": ns.x_column, "y_column": ns.y_column,
+                          "limit": ns.limit, "svg_path": ns.svg})
+    util.mostrar("visualize_plugin_data", r, ns.json, previos)
     return util.codigo(r)
 
 
@@ -152,6 +186,17 @@ def repetir_trabajo(ns):
 
 
 def registrar(sub, comun):
+    revision = sub.add_parser("plugin-isolation", parents=[comun], help="comprueba el aislamiento de motores nativos")
+    revision.set_defaults(func=aislamiento)
+    g = sub.add_parser("plugin-plot", parents=[comun], help="grafica datos CSV, VTK o VTU exportados")
+    g.add_argument("archivo", help="archivo CSV, VTK o VTU")
+    g.add_argument("--field", help="nombre del campo escalar")
+    g.add_argument("--projection", choices=("iso", "xy", "xz", "yz"), default="iso")
+    g.add_argument("--x-column", type=int, help="columna X desde cero; por defecto, fila")
+    g.add_argument("--y-column", type=int, help="columna Y desde cero; por defecto, primera")
+    g.add_argument("--limit", type=int, default=2000, help="máximo de muestras (1 a 5000)")
+    g.add_argument("--svg", help="guardar vista en un archivo .svg nuevo")
+    g.set_defaults(func=graficar)
     listar = sub.add_parser("plugin-jobs", parents=[comun], help="lista trabajos activos y guardados")
     listar.set_defaults(func=listar_trabajos)
     repetir = sub.add_parser("plugin-retry", parents=[comun], help="repite un trabajo con sus entradas guardadas")
@@ -180,5 +225,6 @@ def registrar(sub, comun):
     p.add_argument("--offset", type=int, default=0, help="primera fila o renglón (desde 0)")
     p.add_argument("--limit", type=int, default=100, help="cantidad máxima de filas o renglones (1 a 1000)")
     p.add_argument("--sequential", action="store_true", help="espera un turno exclusivo sin otros motores")
+    p.add_argument("--use-cache", action="store_true", help="reusar resultado de una tarea determinista sin efectos externos")
     p.add_argument("--no-save", action="store_true", help="no guardar el archivo aunque se aplique")
     p.set_defaults(func=correr_tarea)

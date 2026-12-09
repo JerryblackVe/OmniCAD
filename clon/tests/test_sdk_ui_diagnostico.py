@@ -7,8 +7,8 @@ import pytest
 from omnicad.ui import dialogo_plugins as ui
 
 
-@pytest.mark.parametrize("aprobada", [True, False])
-def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, aprobada):
+@pytest.mark.parametrize("disponible,aprobada", [(True, True), (True, False), (False, False)])
+def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, disponible, aprobada):
     from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance() or QApplication([])
@@ -23,7 +23,7 @@ def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, aprobada)
     monkeypatch.setattr(ui.sdk_gestor_nativo, "instalados", lambda: {"motor": registro})
     monkeypatch.setattr(ui.sdk_gestor_nativo, "config", lambda _: {})
     monkeypatch.setattr(ui.sdk_gestor_nativo, "concedido", lambda _: estado["autorizado"])
-    monkeypatch.setattr(ui.sdk_gestor_nativo, "disponible", lambda: True)
+    monkeypatch.setattr(ui.sdk_gestor_nativo, "disponible", lambda: disponible)
     llamadas = []
     liberar = threading.Event()
 
@@ -48,6 +48,10 @@ def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, aprobada)
             estado["autorizado"] = True
             return 1
 
+    monkeypatch.setattr(ui.DialogoAutorizarNativo, "_avisos", lambda _: "MIT")
+    tarjeta = ui.DialogoAutorizarNativo("motor")
+    assert ("Al autorizar, corre su autoprueba." in tarjeta.tareas.text()) is disponible
+    tarjeta.close()
     monkeypatch.setattr(ui, "DialogoAutorizarNativo", Autorizar)
     dlg = ui.DialogoPlugins()
     dlg.lista.setCurrentItem(dlg._nativos["motor"])
@@ -67,6 +71,14 @@ def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, aprobada)
         assert llamadas == [False]
         liberar.clear()
         dlg.autorizar.click()
+        if not disponible:
+            assert dlg._hilo_diagnostico is None and estado["autorizado"]
+            assert not dlg.correr.isEnabled()
+            liberar.set()
+            dlg.diagnostico.click()
+            hasta_fin()
+            assert llamadas == [False, False]
+            return
         assert dlg._hilo_diagnostico is not None
         liberar.set()
         hasta_fin()
