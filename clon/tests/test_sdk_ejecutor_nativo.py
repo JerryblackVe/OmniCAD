@@ -38,7 +38,7 @@ def _hay_controles():
 
 _CONTROLES = _hay_controles()
 LIMITES_SO = pytest.mark.skipif(not _CONTROLES, reason="Hace falta Windows, o Linux con systemd del usuario")
-NATIVO = pytest.mark.skipif(not (LINUX and _CONTROLES), reason="Hace falta Linux con aislamiento y systemd")
+NATIVO = pytest.mark.skipif(not _CONTROLES, reason="Hace falta Windows, o Linux con aislamiento y systemd")
 WINDOWS = pytest.mark.skipif(not WIN, reason="Los objetos de trabajo son de Windows")
 SOLO_LINUX = pytest.mark.skipif(not (LINUX and _CONTROLES), reason="Hace falta Linux con systemd del usuario")
 PY = getattr(sys, "_base_executable", sys.executable)
@@ -337,23 +337,34 @@ def test_lanza_el_motor_desde_su_carpeta_instalada(datos, tmp_path):
     assert not any((datos / "trabajos").iterdir())
 
 
-def test_appcontainer_pendiente_y_linux_sin_aislamiento(datos, tmp_path, monkeypatch):
+def test_appcontainer_pendiente_corre_con_el_job_y_linux_sin_aislamiento_sigue_cerrado(datos, tmp_path, monkeypatch):
+    """P-290: en Windows, sin AppContainer verificado, la tarea corre con el Job Object y se avisa que no hay
+    aislamiento de red ni de archivos; en Linux sin aislamiento sigue «No disponible: aislamiento Linux»."""
     aislamiento._estado.cache_clear()
     try:
         if WIN:
-            _instalar(tmp_path)
-            gestor.conceder("motor")
             estado = aislamiento.estado_aislamiento()
-            assert not estado["available"] and estado["reason"] == aislamiento.SIN_WINDOWS
-            monkeypatch.setattr(ejecutor, "Ejecucion", lambda *a, **k: pytest.fail("Lanzamiento sin LPAC"))
-            with pytest.raises(ValueError, match="AppContainer sin verificar"):
-                ejecutor.iniciar_tarea("motor", "nombre")
-            assert not (datos / "trabajos").exists()
+            assert estado["available"] and estado["backend"] == "job-object"
+            assert estado["reason"] is None and estado["notice"] == aislamiento.AVISO_WINDOWS
+            hostname = os.path.join(os.environ["SystemRoot"], "System32", "hostname.exe")
+            with open(hostname, "rb") as archivo:
+                _instalar(tmp_path, motor=archivo.read())
+            gestor.conceder("motor")
+            ejecucion = ejecutor.iniciar_tarea("motor", "nombre")
+            try:
+                assert ejecucion.esperar(30) == "terminado", ejecucion.salida_motor
+                assert ejecucion.salida_motor.strip() and ejecucion.codigo == 0
+                resumen = gestor.resumen(gestor.instalados()["motor"])
+                assert resumen["available"] and resumen["isolation_notice"] == aislamiento.AVISO_WINDOWS
+            finally:
+                ejecucion.descartar()
+        # Linux sin aislamiento: se niega, también cuando esta prueba corre en Windows.
         monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "linux-x64")
         monkeypatch.setattr(aislamiento, "_probar_linux", lambda: False)
         aislamiento._estado.cache_clear()
         estado = aislamiento.estado_aislamiento()
         assert not estado["available"] and estado["reason"] == aislamiento.SIN_LINUX
+        assert estado["notice"] is None
         with pytest.raises(ValueError, match="aislamiento Linux"):
             ejecutor.iniciar_tarea("motor", "nombre")
     finally:

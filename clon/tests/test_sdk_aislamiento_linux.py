@@ -54,15 +54,17 @@ def test_inventario_no_expone_extra(version, caso):
 
 @pytest.mark.parametrize("plataforma", ["win32", "linux"])
 def test_windows_con_appcontainer_pendiente(monkeypatch, plataforma):
-    """Criterio 4: no hay backend Windows hasta verificar LPAC."""
+    """Criterio 4: en Windows corre con Job Object y aviso; el paquete Windows no corre en otro sistema."""
     aislamiento._estado.cache_clear()
     monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "win-amd64")
     monkeypatch.setattr(aislamiento.sys, "platform", plataforma)
     try:
+        windows = plataforma == "win32"
         assert aislamiento.estado_aislamiento() == {
-            "platform": "win-amd64", "available": False, "backend": None,
-            "reason": aislamiento.SIN_WINDOWS, "notice": None}
-        assert not aislamiento.usa_job_object()
+            "platform": "win-amd64", "available": windows, "backend": "job-object" if windows else None,
+            "reason": None if windows else aislamiento.SIN_WINDOWS,
+            "notice": aislamiento.AVISO_WINDOWS if windows else None}
+        assert aislamiento.usa_job_object() is windows
     finally:
         aislamiento._estado.cache_clear()
 
@@ -199,7 +201,7 @@ def test_estado_por_plataforma_y_cache(monkeypatch):
         assert aislamiento.estado_aislamiento()["available"]
         assert llamadas == [1]
         monkeypatch.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "win-amd64")
-        assert not aislamiento.estado_aislamiento()["available"]
+        assert aislamiento.estado_aislamiento()["available"] is (sys.platform == "win32")
         assert llamadas == [1]
     finally:
         aislamiento._estado.cache_clear()

@@ -1,4 +1,5 @@
-"""P-271: solo lanzar con aislamiento real y límites del SO. Windows cerrado hasta verificar LPAC (P-290)."""
+"""P-271: en Linux solo lanzar con aislamiento real y límites del SO. En Windows, mientras AppContainer/LPAC no esté
+verificado (P-290), el motor corre con el Job Object y se avisa que no hay aislamiento de red ni de archivos."""
 import functools
 import hashlib
 import os
@@ -11,6 +12,7 @@ from . import sdk_paquetes_nativos as paquetes
 from .sdk_puertos_nativos import _es_enlace
 
 SIN_WINDOWS = "No disponible: AppContainer sin verificar"
+AVISO_WINDOWS = "Sin aislamiento de red ni de archivos en Windows"
 SIN_LINUX = "No disponible: aislamiento Linux"
 SIN_PLATAFORMA = "No disponible: plataforma incompatible"
 _LANZADOR = Path(__file__).with_name("sdk_aislamiento_linux.py")
@@ -156,8 +158,11 @@ def _estado(plataforma):
     backend = None
     motivo = SIN_PLATAFORMA
     if plataforma == "win-amd64":
-        # P-290 pendiente. Un Job Object no satisface el contrato de aislamiento.
-        motivo = SIN_WINDOWS
+        # Decisión de Gerardo (8/12, opción A): Job Object con aviso hasta completar AppContainer/LPAC (P-290).
+        if sys.platform == "win32":
+            backend, motivo = "job-object", None
+        else:
+            motivo = SIN_WINDOWS
     elif plataforma == "linux-x64":
         motivo = SIN_LINUX
         try:
@@ -169,12 +174,12 @@ def _estado(plataforma):
 
 
 def estado_aislamiento():
-    """Estado para la tarjeta, la CLI y el MCP; sin backend verificado no hay ejecución."""
+    """Estado para la tarjeta, la CLI y el MCP. `notice` avisa sin bloquear qué aislamiento falta."""
     plataforma, backend, motivo = _estado(paquetes.plataforma_actual())
     return {"platform": plataforma, "available": backend is not None, "backend": backend, "reason": motivo,
-            "notice": None}
+            "notice": AVISO_WINDOWS if backend == "job-object" else None}
 
 
 def usa_job_object():
-    """Compatibilidad interna: nunca usar Job Object solo como backend de producción."""
-    return False
+    """Windows mientras falte AppContainer/LPAC (P-290): corre con el Job Object, como antes de P-271."""
+    return sys.platform == "win32" and estado_aislamiento()["backend"] == "job-object"

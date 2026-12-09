@@ -723,8 +723,10 @@ sigue sin ejecutar código. No cambia la autorización ni el formato del paquete
    falla, incluso con ruta absoluta, relativa y enlace; lectura de paquete y entrada funciona.
 3. Linux: conexión IPv4, IPv6, loopback y socket Unix fallan; cambiar namespace/montaje
    o recuperar privilegios no funciona; los hijos heredan el mismo aislamiento.
-4. Windows usuario común: verificar LPAC, sin capacidades ni excepción de red;
-   pruebas equivalentes de archivos/red/hijos y límites. Hasta pasar, disponible=false.
+4. Decisión de Gerardo (8/12, opción A): mientras AppContainer/LPAC no exista y se verifique en P-290,
+   Windows usuario común corre con el Job Object, `available=true`, sus límites y el aviso de un renglón
+   «Sin aislamiento de red ni de archivos en Windows». LPAC, sin capacidades ni excepciones de red, y las
+   pruebas equivalentes de archivos/red/hijos quedan pendientes para P-290; Linux sin aislamiento sigue denegado.
 5. La versión no puede modificarse; el trabajo sí y solo sus resultados se importan;
    los límites previos, cancelación y limpieza siguen funcionando con el backend aislado.
 6. MCP, CLI y UI informan el mismo estado y motivo; código CLI 0/1; botón gris si no disponible,
