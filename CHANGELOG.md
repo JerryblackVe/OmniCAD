@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins nativos:** los archivos VTK/VTU con el mismo nombre de campo en puntos y celdas ya se leen: se llaman `point:nombre` y `cell:nombre` (`--field point:nombre`).
 - **Plugins nativos:** paquetes científicos grandes con NumPy u otras bibliotecas incluidas, rutas propias por motor y diagnóstico, sin instalar dependencias en OmniCAD.
 - **Plugins nativos:** pueden incluir su propio intérprete Python y ejecutar tareas fuera de OmniCAD, con diagnóstico, permisos y topes del motor.
 - **Plugins nativos:** optimizar argumentos de tareas con una grilla de valores, objetivo numérico y límites de tiempo/corridas; conservar los resultados parciales.

@@ -122,6 +122,10 @@ TOPE_CELDAS = 20_000_000
 TOPE_CAMPOS = 64
 TOPE_COMPONENTES = 9
 TOPE_DESCOMPRIMIDO = 2**30
+# Presupuesto de memoria (P-286): el pico al leer una rejilla no pasa de este múltiplo de lo que retiene,
+# sin contar la entrada que ya tiene quien llama. Medido antes → después: VTU binary 4,15× → 1,5×,
+# raw+zlib 2,19× → 1,5×, VTK con muchas celdas 1,95× → 1,0×.
+FACTOR_PICO_MEMORIA = 1.75
 
 
 @dataclass
@@ -318,8 +322,11 @@ def _celdas_vtk(lector, encabezado, moderno):
         if largo < n:
             raise ValueError("VTK: celdas truncadas")
         bruto = lector.matriz("int", largo, "i8")
+        if not (bruto.flags.writeable and bruto.flags.owndata):
+            bruto = bruto.copy()
         desplazamientos = np.empty(n + 1, dtype="i8")
-        indices = np.empty(largo - n, dtype="i8")
+        # Se compacta sobre el mismo arreglo (usado <= pos siempre): sin segunda copia de la conectividad.
+        indices = bruto
         pos = usado = 0
         desplazamientos[0] = 0
         for i in range(n):
@@ -327,27 +334,49 @@ def _celdas_vtk(lector, encabezado, moderno):
                 raise ValueError("VTK: celdas truncadas")
             cantidad = int(bruto[pos])
             pos += 1
-            if cantidad <= 0 or pos + cantidad > largo or usado + cantidad > len(indices):
+            if cantidad <= 0 or pos + cantidad > largo or usado + cantidad > largo - n:
                 raise ValueError("VTK: tamaño de celda inválido")
             indices[usado:usado + cantidad] = bruto[pos:pos + cantidad]
             usado += cantidad
             pos += cantidad
             desplazamientos[i + 1] = usado
-        if pos != largo or usado != len(indices):
+        if pos != largo or usado != largo - n:
             raise ValueError("VTK: conectividad sobrante")
+        indices = bruto[:usado]
     if (desplazamientos[0] != 0 or desplazamientos[-1] != len(indices)
             or np.any(desplazamientos[1:] <= desplazamientos[:-1])):
         raise ValueError("VTK: desplazamientos inválidos")
     return indices, desplazamientos
 
 
+def _guardar_campo(campos, nombre, campo):
+    """Un nombre repetido en puntos y celdas se identifica como `point:NOMBRE` y `cell:NOMBRE` (P-288).
+
+    Un nombre sin repetir conserva su clave simple, así las consultas existentes no cambian.
+    Devuelve False si el nombre ya existe en la misma asociación."""
+    prefijado = f"{campo.asociacion}:{nombre}"
+    if prefijado in campos:
+        return False
+    previo = campos.get(nombre)
+    if previo is not None:
+        if previo.asociacion == campo.asociacion:
+            return False
+        orden = list(campos.items())  # el previo conserva su lugar: manda el orden del archivo
+        campos.clear()
+        campos.update((f"{previo.asociacion}:{k}" if k == nombre else k, v) for k, v in orden)
+        nombre = prefijado
+    campos[nombre] = campo
+    return True
+
+
 def _campo_vtk(lector, campos, nombre, tipo, componentes, cantidad, asociacion):
     nombre = unquote(nombre)
-    if (not nombre or nombre in campos or not 1 <= componentes <= TOPE_COMPONENTES
+    if (not nombre or not 1 <= componentes <= TOPE_COMPONENTES
             or sum(c.asociacion == asociacion for c in campos.values()) >= TOPE_CAMPOS):
         raise ValueError("VTK: nombre o componentes inválidos")
     valores = lector.matriz(tipo, cantidad * componentes, "f8").reshape(cantidad, componentes)
-    campos[nombre] = Campo(asociacion, valores)
+    if not _guardar_campo(campos, nombre, Campo(asociacion, valores)):
+        raise ValueError("VTK: nombre o componentes inválidos")
 
 
 def leer_vtk(contenido):
@@ -459,7 +488,12 @@ def _xml_vtu(contenido):
     try:
         if b"\x00" in contenido:
             raise ValueError("VTU: XML debe ser UTF-8")
-        raiz = ET.fromstring(contenido.decode("utf-8"))
+        # Por trozos y sin pasar por str: entregar todo de golpe duplica el pico (51 MB de entrada: 119 MB, así 52).
+        analizador = ET.XMLParser(encoding="utf-8")
+        vista = memoryview(contenido)
+        for i in range(0, len(vista), 1 << 16):
+            analizador.feed(vista[i:i + (1 << 16)])
+        raiz = analizador.close()
     except (ET.ParseError, UnicodeError):
         raise ValueError("VTU: XML inválido") from None
     return raiz, bruto
@@ -522,6 +556,7 @@ class _LectorVTU:
         modo = elemento.get("format", "ascii")
         if modo == "binary":
             contenido = re.sub(rb"\s+", b"", (elemento.text or "").encode("ascii"))
+            elemento.text = None
             return _BloqueVTU(contenido, True, self.cabecera)
         if modo == "appended" and self.bruto is not None:
             offset = _cantidad(elemento.get("offset", ""), len(self.bruto))
@@ -546,7 +581,7 @@ class _LectorVTU:
             raise ValueError("VTU: tamaño de matriz inválido")
         self.reservar(max(total, total // dtype.itemsize * destino.itemsize))
         if not self.comprimido:
-            return bloque.leer(ancho + total)[ancho:]
+            return memoryview(bloque.leer(ancho + total))[ancho:]
         tamanos = bloque.enteros(3 + n)[3:]
         comprimido = bloque.leer(sum(map(int, tamanos)))
         salida = bytearray()
@@ -573,6 +608,7 @@ class _LectorVTU:
         destino = np.dtype(destino)
         if elemento.get("format", "ascii") == "ascii":
             contenido = (elemento.text or "").encode("utf-8")
+            elemento.text = None
             if cantidad is None:
                 cantidad = sum(1 for _ in _TOKEN.finditer(contenido))
             self.reservar(cantidad * max(dtype.itemsize, destino.itemsize))
@@ -618,9 +654,11 @@ def _pieza_vtu(lector, pieza, n, c):
         for arreglo in arreglos:
             nombre = arreglo.get("Name")
             k = _cantidad(arreglo.get("NumberOfComponents", "1"), TOPE_COMPONENTES)
-            if not nombre or nombre in campos or not k:
+            if not nombre or not k:
                 raise ValueError("VTU: campo inválido")
-            campos[nombre] = Campo(asociacion, lector.matriz(arreglo, "f8", cantidad * k).reshape(cantidad, k))
+            valores = lector.matriz(arreglo, "f8", cantidad * k).reshape(cantidad, k)
+            if not _guardar_campo(campos, nombre, Campo(asociacion, valores)):
+                raise ValueError("VTU: campo inválido")
     return Rejilla(puntos, indices, offsets, tipos, campos)
 
 
@@ -641,18 +679,33 @@ def leer_vtu(contenido):
         rejillas.append(rejilla)
         npuntos += n
         nceldas += c
-    if len(rejillas) == 1:
-        return rejillas[0]
+    return rejillas[0] if len(rejillas) == 1 else _unir_piezas(rejillas)
+
+
+def _unir_piezas(rejillas):
+    """Une las piezas soltando cada arreglo de origen apenas se copia: el pico no duplica todo."""
     campos = rejillas[0].campos
     firmas = {k: (v.asociacion, v.valores.shape[1]) for k, v in campos.items()}
-    indices, offsets, base, largo = [], [np.array([0], dtype="i8")], 0, 0
     for r in rejillas:
         if {k: (v.asociacion, v.valores.shape[1]) for k, v in r.campos.items()} != firmas:
             raise ValueError("VTU: campos distintos entre piezas")
-        indices.append(r.conectividad + base)
-        offsets.append(r.desplazamientos[1:] + largo)
-        base += len(r.puntos)
-        largo += len(r.conectividad)
-    return Rejilla(np.concatenate([r.puntos for r in rejillas]), np.concatenate(indices), np.concatenate(offsets),
-                   np.concatenate([r.tipos for r in rejillas]), {k: Campo(v.asociacion,
-                   np.concatenate([r.campos[k].valores for r in rejillas])) for k, v in campos.items()})
+    bases = np.cumsum([0] + [len(r.puntos) for r in rejillas[:-1]])
+    largos = np.cumsum([0] + [len(r.conectividad) for r in rejillas[:-1]])
+    puntos = np.concatenate([r.puntos for r in rejillas])
+    tipos = np.concatenate([r.tipos for r in rejillas])
+    indices = np.concatenate([r.conectividad for r in rejillas])
+    offsets = np.concatenate([np.array([0], dtype="i8")] + [r.desplazamientos[1:] for r in rejillas])
+    a = ncel = 0
+    for r, base, largo in zip(rejillas, bases, largos, strict=True):
+        b = a + len(r.conectividad)
+        indices[a:b] += base
+        offsets[1 + ncel:1 + ncel + len(r.tipos)] += largo
+        ncel += len(r.tipos)
+        a = b
+        r.puntos = r.tipos = r.conectividad = r.desplazamientos = None
+    unidos = {}
+    for k, v in list(campos.items()):
+        unidos[k] = Campo(v.asociacion, np.concatenate([r.campos[k].valores for r in rejillas]))
+        for r in rejillas:
+            del r.campos[k]
+    return Rejilla(puntos, indices, offsets, tipos, unidos)
