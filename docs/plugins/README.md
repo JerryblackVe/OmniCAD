@@ -405,6 +405,41 @@ tarjeta Correr tarea, elegí el trabajo guardado, Ver o Volver a correr. Los tra
 de un plugin desinstalado se consultan y exportan por MCP/CLI.
 
 
+### Encadenar salidas de tareas (P-280)
+
+En cualquier tarea, un puerto de entrada geométrico o de archivo de datos puede
+recibir un resultado listo de otro trabajo, aunque el plugin productor ya no
+esté instalado. No se necesita exportar a disco ni aplicar al documento. Por
+MCP, en `start_plugin_task`:
+
+```json
+{"plugin":"motor","task":"analizar","inputs":{"tabla":{"job":"abcdef012345","output":"informe"}}}
+```
+
+El formato de ambos puertos tiene que coincidir exactamente (p. ej. CSV → CSV,
+STEP → STEP). No hay conversión implícita ni enlace a `source: parameters`.
+Un puerto recibe un archivo guardado; en otros puertos se pueden elegir cuerpos,
+archivos o parámetros normales. Para tareas antiguas, los nombres son
+`entrada` y `salida`. Se puede usar la misma salida en varios puertos.
+
+```bash
+omnicad plugin-jobs --json
+omnicad plugin-task motor analizar --input tabla=@job:abcdef012345:informe
+```
+
+En «Correr tarea», abrí «Más opciones» y elegí una salida guardada del mismo
+formato para el puerto. Volvé a «Usar entrada normal» para quitar el enlace.
+`get_plugin_task_result` enumera los puertos de un trabajo listo. OmniCAD
+comprueba la integridad y el formato, copia los bytes al trabajo consumidor
+y no entrega al motor rutas del historial. Un trabajo que todavía corre,
+falló o tiene una salida ausente o alterada no puede ser origen.
+
+El consumidor debe estar autorizado igual que antes. Guarda sus propias
+entradas y, en el estado del trabajo, `links` muestra de dónde vinieron.
+Repetir conserva esas copias aunque el origen ya no esté disponible.
+La cadena se construye lanzando cada tarea explícitamente cuando la anterior
+está lista; no es todavía una cola ni un flujo de ejecución automática (P-281).
+
 ### Entradas y salidas (formato 2)
 
 Cada tarea declara hasta ocho puertos de entrada y ocho de salida, con nombre único (1–32 caracteres, letras

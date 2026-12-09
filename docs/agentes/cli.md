@@ -441,7 +441,8 @@ $ omnicad plugin-task <plugin> <tarea> espesor=2 --doc pieza.omnicad --bodies c1
 - `--bodies`: los cuerpos que recibe el motor (id o nombre), atajo para una tarea de un solo puerto de entrada.
 - `--input puerto=c1,c2` (repetible): los cuerpos de cada puerto de entrada; no se mezcla con `--bodies`.
   Un puerto de datos recibe un archivo JSON, CSV, G-code, VTK o VTU (`puerto=@archivo.vtu`, por ejemplo);
-  un puerto JSON también puede recibir `puerto=@parametros` (los parámetros del `--doc`).
+  un puerto JSON también puede recibir `puerto=@parametros` (los parámetros del `--doc`), y cualquier puerto de
+  archivo o geometría una salida guardada del mismo formato (`puerto=@job:abcdef012345:informe`).
 - `--apply [puerto,…]`: suma las salidas elegidas (sin lista, todas las aplicables) como pasos y guarda el `--doc`
   (salvo `--no-save`); va al final, para que no tome un `clave=valor` como lista de puertos. `--name` nombra el paso.
 - `--export [puerto=]ruta` escribe el resultado. Las mallas se exportan como STL o 3MF, las formas como STEP o BREP,

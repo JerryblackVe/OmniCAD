@@ -35,6 +35,13 @@ def _entradas(pares):
             raise util.UsoError("Usá --input puerto=valor sin repetir puerto")
         if texto == "@parametros":
             entradas[clave] = {"parameters": True}
+        elif texto.startswith("@job:"):
+            from ..sdk_enlaces_nativos import desde_cli
+
+            try:
+                entradas[clave] = desde_cli(texto)
+            except ValueError as exc:
+                raise util.UsoError(str(exc)) from None
         elif texto.startswith("@"):
             if not texto[1:].strip():
                 raise util.UsoError("Falta la ruta del archivo de entrada")
@@ -185,7 +192,7 @@ def registrar(sub, comun):
     p.add_argument("--doc", metavar="archivo.omnicad", help="proyecto con los cuerpos (tiene que existir)")
     grupo = p.add_mutually_exclusive_group()
     grupo.add_argument("--bodies", nargs="+", metavar="cuerpo", help="cuerpos para una tarea de un solo puerto")
-    grupo.add_argument("--input", action="append", metavar="puerto=c1,c2", help="cuerpos, @archivo o @parametros por puerto (repetible)")
+    grupo.add_argument("--input", action="append", metavar="puerto=c1,c2", help="cuerpos, @archivo, @parametros o @job:ID:salida por puerto (repetible)")
     p.add_argument("--apply", nargs="?", const="", metavar="puerto,…", help="aplicar las salidas elegidas o todas")
     p.add_argument("--name", help="nombre del paso al aplicar (si falta, el título de la tarea)")
     p.add_argument("--export", metavar="[puerto=]ruta", help="exportar STEP, STL, 3MF, BREP, JSON, CSV, G-code, VTK o VTU")

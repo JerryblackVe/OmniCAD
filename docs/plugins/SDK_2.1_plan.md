@@ -886,6 +886,84 @@ del diseño ni aplicar resultados automáticamente.
 
 **Casos límite:** filas sin números, encabezado solo, nombres Unicode/HTML, rango constante,
 puntos coincidentes, muestras recortadas, celdas grandes, archivos con tamaño máximo.
+
+## 14. Encargo completo · P-280 · Encadenamiento de tareas
+
+**Rama:** `trabajo/chatgpt-P-280` desde `bb86c284bc87b89c19793a2ac6825bf8d61e490a` (P-279 integrado).
+Solo P-280; depende de P-273 y P-279. No toma cola, paralelismo ni caché de P-281/P-270.
+
+**Objetivo.** Usar una salida validada de una tarea terminada como entrada de otra, incluso
+de otro plugin y tras reiniciar OmniCAD, sin exportar/importar a mano ni pasar por el documento.
+Una cadena se arma por trabajos explícitos: A, luego B que recibe A, luego C que recibe B.
+No iniciar dependientes automáticamente en esta etapa.
+
+**Base que ya existe, no se duplica:** puertos y formatos de P-273–P-275, historial y copias
+verificadas por SHA-256 de P-279, `sdk_historial_nativo`, `sdk_tareas_nativas.iniciar`,
+`sdk_puertos_nativos.preparar_archivos`, lectores estrictos y ejecutor con autorización
+por identidad, límites y cancelación. Sin Qt en SDK, sin dependencias.
+
+**Contrato:**
+- Sin cambiar el formato del manifiesto ni agregar permisos. En `start_plugin_task.inputs`,
+  un puerto admite además `{"job":"abcdef012345","output":"informe"}`, objeto exacto
+  (ID hexadecimal minúsculo de 12 caracteres, puerto declarado). Se admite con puertos de
+  geometría o datos de archivo y el mismo formato de entrada y salida; no con `source: parameters`
+  que siempre captura parámetros actuales. Un enlace aporta un único archivo, no una lista
+  de cuerpos; no convierte formatos, no mezcla fuentes en un puerto. Distintos puertos
+  pueden usar diferentes trabajos o repetir la misma salida. Formato 1 usa entrada/salida.
+- Solo trabajos persistentes en estado listo, salidas realmente publicadas; sin depender
+  de que el plugin productor siga instalado, igual que exportar. Un trabajo activo,
+  interrumpido, fallido, archivo ausente/dañado o puerto opcional no producido no se puede enlazar.
+  Se consulta por ID, nunca por una ruta dada por el llamador ni por rutas del manifiesto.
+- Antes de arrancar el consumidor, dentro de su preparación normal, recuperar metadatos,
+  exigir mismo formato, comprobar tipo de archivo, enlaces y tamaño con las reglas P-279;
+  copiar por bloques a su ruta de entrada y comparar tamaño y SHA-256 de la copia con el
+  inventario publicado. Validar el contenido copiado con los lectores actuales (datos por
+  la preparación normal; geometría por leer_resultado). No pasar al motor la ruta del historial
+  ni modificar el origen. Cancelar durante copia impide lanzar. Fallo de cualquier puerto
+  elimina la carpeta temporal por el ejecutor, sin resultados parciales ni cambio de documento.
+- El consumidor guarda sus propias copias de las entradas por P-279. Guardar también
+  el mapa opcional `links` puerto → {job, output} en el registro, validado estrictamente,
+  como procedencia informativa; los registros anteriores siguen válidos. Mostrarlo en
+  get_plugin_task cuando exista. Repetir usa las copias propias, no vuelve a depender
+  de los trabajos origen; conserva procedencia y exigencias de SHA/config/autorización de P-279.
+- MCP: se amplía start_plugin_task, sin herramienta nueva; get_plugin_task y
+  get_plugin_task_result permiten descubrir ID/puerto/formatos; no se concede permiso por MCP.
+  CLI: `omnicad plugin-task motor analizar --input tabla=@job:abcdef012345:informe`.
+  Se conservan @archivo, @parametros, --bodies y múltiples --input.
+- UI: en Más opciones, un selector de salida guardada por puerto elegible, filtrado
+  por formato, con nombre de tarea, puerto y job, incluido otro plugin. Por defecto
+  usa la entrada normal. Al elegir una salida se desactiva el control manual de ese
+  puerto; volver a entrada normal lo habilita. Leer solo metadatos fuera del hilo Qt,
+  verificar y copiar al correr. Sin nuevas ventanas ni cambios de estilo. Un aviso
+  de un renglón si el origen ya no es utilizable. Lista UX a verificar.
+- Guía, CHANGELOG, catálogos generados por verificador, Registro de avance. No cerrar
+  seguimiento hasta verificar.
+
+**Criterios de aceptación (medibles):**
+1. A produce JSON/CSV, B consume exactamente los mismos bytes y devuelve un valor
+   comprobable; C encadena la salida de B. Dos puertos de B reciben A y otro trabajo.
+   Conservar bytes y SHA, sin tocar documento ni origen; repetir B usa copias propias.
+2. STEP/STL y demás formatos admitidos enlazan por coincidencia exacta, también entre
+   formato 1 y 2+; jamás conversión implícita. Entradas manuales y enlaces se combinan
+   en distintos puertos. Un enlace a parámetros o formato distinto se rechaza.
+3. Reiniciar y encadenar desde un trabajo guardado; productor desinstalado sigue
+   utilizable. Sin autorización del consumidor no se copia ni lanza. Rechazar ID,
+   claves extra, puerto desconocido/opcional ausente, activo, fallido, ruta manipulada,
+   enlaces y archivos alterados, incluso de igual tamaño. Cancelación no inicia motor.
+4. MCP, CLI y ventana usan exactamente el mismo camino; selección visible y reversible,
+   mismos avisos; al aplicar se conserva la acción explícita y Ctrl+Z de P-279.
+5. Tests SDK anteriores, nuevos tests de contrato/copia/ejecución, Ruff, catálogos,
+   Windows/WSL y lista UX; informar verificaciones no realizadas.
+
+**Casos límite:** mismo origen en dos puertos, trabajos anteriores sin procedencia,
+nombres de puerto inválidos, archivo cambiado durante copia, fuente no lista,
+salida opcional ausente, cancelación durante copia, repetición tras dañar el origen,
+trabajo histórico de otra sesión. No hay ciclos: solo se referencia un trabajo ya
+terminado; no hay grafo de tareas pendiente ni reanudación automática.
+
+**Seguridad:** los IDs no son rutas; no usar shell, no pasar archivos históricos vivos
+a motores ni permisos del productor al consumidor. Reusar los controles existentes,
+validar el archivo copiado antes de ejecutar y conservar los topes y concesiones.
 ## 13. Encargo completo · P-284
 
 **Rama:** `trabajo/chatgpt-P-284` desde `6c2a38131b1bd0ec8bc334f68788a9a8cfc79e4a`.
