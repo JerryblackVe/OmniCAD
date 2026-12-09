@@ -1,7 +1,4 @@
 """P-282: informes durables de optimización; cada corrida usa el SDK de tareas."""
-import json
-import time
-import os
 import logging
 import secrets
 import threading
@@ -10,7 +7,6 @@ from . import sdk_barrido_nativo as barrido
 from . import sdk_cola_nativa as cola
 from . import sdk_ejecutor_nativo as ejecutor
 from . import sdk_historial_nativo as historial
-from . import sdk_paquetes_nativos as paquetes
 from . import sdk_puertos_nativos as puertos
 from . import sdk_tareas_nativas as tareas
 from .sdk_cerrojos_nativos import _exclusion
@@ -62,17 +58,7 @@ def _leer(carpeta):
     ruta = carpeta / "registro.json"
     puertos.comprobar_salida(carpeta, ruta, {"required": True, "label": "Optimización"},
                             historial.TOPE_REGISTRO)
-    for intento in range(100):
-        try:
-            with ruta.open("rb") as f:
-                r = json.loads(f.read(historial.TOPE_REGISTRO + 1), object_pairs_hook=paquetes._objeto)
-            break
-        except PermissionError:
-            # Windows niega abrir mientras el escritor reemplaza el archivo; dura milisegundos.
-            if os.name != "nt" or intento == 99:
-                raise
-            time.sleep(0.01)
-    return _contrato(r, carpeta.name)
+    return _contrato(historial.leer_registro(ruta), carpeta.name)
 
 
 def _datos(r):

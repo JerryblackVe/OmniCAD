@@ -22,7 +22,11 @@ def _firmar(datos, nombre, ruta_clave):
     """Firma con una clave P-256 local sin cifrar (el formato 8 exige publicador); la clave nunca entra al paquete."""
     try:
         from cryptography.hazmat.primitives.serialization import load_pem_private_key
-        privada = load_pem_private_key(Path(ruta_clave).read_bytes()[:65536], password=None)
+        with Path(ruta_clave).open("rb") as f:
+            crudo = f.read(65537)
+        if len(crudo) > 65536:
+            raise ValueError
+        privada = load_pem_private_key(crudo, password=None)
     except (ImportError, OSError, ValueError, TypeError):
         raise ValueError("Hace falta cryptography y un PEM privado P-256 sin cifrar") from None
     espec = importlib.util.spec_from_file_location(
@@ -41,6 +45,8 @@ def empaquetar(runtime, licencia, destino, plataforma, version, clave, publicado
     runtime = runtime.resolve()
     if destino.resolve().is_relative_to(runtime) or destino.suffix != ".omplugin":
         raise ValueError("La salida .omplugin debe estar fuera del runtime")
+    if Path(clave).resolve().is_relative_to(runtime) or Path(clave).resolve() == licencia.resolve():
+        raise ValueError("La clave privada no puede estar dentro del runtime")
     archivos = {"engines/app/calculo.py": BASE / "calculo.py", "engines/app/propio.py": BASE / "propio.py",
                 "licenses/python.txt": licencia}
     for ruta in runtime.rglob("*"):

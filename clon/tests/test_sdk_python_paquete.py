@@ -60,7 +60,7 @@ def _paquete(tmp_path, plataforma, caso=None):
     elif caso == "clave":
         py["motor"]["interpreter"] = "/usr/bin/python3"
     datos = manifiesto(archivos, **cambios)
-    if datos["format"] >= 6:  # desde el formato 6 el publicador firma el manifiesto
+    if datos["format"] >= 6 and caso != "sin_firma":  # desde el formato 6 el publicador firma el manifiesto
         from cryptography.hazmat.primitives.asymmetric import ec
         datos = firmas.firmar(datos, "Publicador de prueba", ec.generate_private_key(ec.SECP256R1()))
     return escribir(tmp_path / "python.omplugin", archivos, datos)
@@ -73,7 +73,7 @@ def test_inspeccion_estatica(tmp_path, plataforma):
     assert m["format"] == 8 and m["python_engines"]["motor"]["version"] == "3.13.5"
 
 
-@pytest.mark.parametrize("caso", ["pth", "pe", "script", "antiguo", "clave"])
+@pytest.mark.parametrize("caso", ["pth", "pe", "script", "antiguo", "clave", "sin_firma"])
 def test_paquete_invalido(tmp_path, caso):
     ruta = _paquete(tmp_path, "win-amd64", caso)
     with pytest.raises(ValueError):

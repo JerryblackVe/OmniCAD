@@ -108,14 +108,25 @@ def _contrato(registro):
     return registro
 
 
+def leer_registro(ruta):
+    """Lee un registro.json; en Windows reintenta mientras el escritor lo reemplaza."""
+    for intento in range(100):
+        try:
+            with ruta.open("rb") as f:
+                return json.loads(f.read(TOPE_REGISTRO + 1), object_pairs_hook=paquetes._objeto)
+        except PermissionError:
+            if os.name != "nt" or intento == 99:
+                raise
+            time.sleep(0.01)
+
+
 def _leer(carpeta):
     if puertos._es_enlace(carpeta.lstat()) or not carpeta.is_dir():
         raise ValueError(NO_RECUPERABLE)
     ruta = carpeta / "registro.json"
     puerto = {"required": True, "label": "Registro"}
     puertos.comprobar_salida(carpeta, ruta, puerto, TOPE_REGISTRO)
-    with ruta.open("rb") as f:
-        return _contrato(json.loads(f.read(TOPE_REGISTRO + 1), object_pairs_hook=paquetes._objeto))
+    return _contrato(leer_registro(ruta))
 
 
 def _copiar(origen, destino, cantidad, cancelacion=None):
