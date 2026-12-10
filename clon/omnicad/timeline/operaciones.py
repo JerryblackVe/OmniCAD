@@ -1979,11 +1979,11 @@ class OpCongelada(Operacion):
     def ejecutar(self, estado, ctx):
         foto, falta = self.foto, f"falta el plugin «{self.plugin}». Activalo en Archivo › Plugins…"
         if foto.get("error"):
-            raise ErrorOperacion(f"Congelado, {falta} (falló al guardarse: {foto['error']})")
+            raise ErrorOperacion(f"Congelado, {falta} (no se guardó: {foto['error']})")
         if "cuerpos" not in foto and not foto.get("sin_calcular"):
             raise ErrorOperacion(f"Sin geometría guardada: {falta}")
         if any(cid not in estado.cuerpos for cid in self._textos_foto("previos")):     # no revivir lo suprimido
-            raise ErrorOperacion(f"Ya no está un cuerpo que este paso cambiaba, y {falta}")
+            raise ErrorOperacion(f"Falta un cuerpo de este paso, y {falta}")
         try:
             for cid in foto.get("quitados", ()):
                 estado.cuerpos.pop(cid, None)

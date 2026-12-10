@@ -230,7 +230,7 @@ def test_sin_plugin_el_corte_de_un_cuerpo_ajeno_y_los_pasos_siguientes(plugin_ti
     sesion = api.Sesion()
     _llamar(sesion, "open_document", path=str(ruta))
     respuesta = api.llamar(sesion, "suppress_feature", {"feature": caja})     # el congelado no revive lo que cambiaba
-    assert not respuesta["ok"] and "Ya no está un cuerpo" in respuesta["mensaje"], respuesta
+    assert not respuesta["ok"] and "Falta un cuerpo de este paso" in respuesta["mensaje"], respuesta
     assert geo.volumen(_forma(sesion.doc)) == pytest.approx(volumen)
 
 
