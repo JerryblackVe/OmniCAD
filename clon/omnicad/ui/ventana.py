@@ -30,7 +30,7 @@ from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon, QInputE
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
-from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk_formatos_archivo
+from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_formatos_archivo
 from ..ejemplo import crear_documento_ejemplo, crear_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
@@ -397,6 +397,7 @@ class VentanaPrincipal(QMainWindow):
         self.visor.seleccion_region.connect(self._seleccion_region)
         self.visor.entidad_pintada.connect(self._entidad_pintada)
         self.seleccion = []                 # lo elegido en la vista sin comando abierto (preselección)
+        self._seleccion_avisada = ("", [])  # lo último dicho a los plugins («seleccion_cambiada»)
         self._ultimo_comando = None         # para «Repetir» del menú contextual
         self.visor.set_filtro(FILTRO_SELECCION)
         for grupo in ("caras", "aristas", "vertices", "cuerpos", "bocetos", "construccion"):
@@ -574,13 +575,26 @@ class VentanaPrincipal(QMainWindow):
         self.acciones[clave] = a
         return a
 
+    def _accion_de_comando(self, clave, clase):
+        if clave == "suprimir":
+            funcion = self._tecla_suprimir
+        elif getattr(clase, "EXTENSIONES", ()):
+            funcion = lambda _=False, c=clase: self._insertar_archivo(c)  # noqa: E731
+        else:
+            funcion = lambda _=False, c=clase: self.ejecutar_comando(c())  # noqa: E731
+        self._accion(clave, clase.TITULO, funcion, getattr(clase, "ATAJO", None), getattr(clase, "AYUDA", None),
+                     clase.ICONO)
+
+    def _accion_de_formatos(self):
+        return self._accion("insertar_de_plugin", "Insertar archivo de plugin…", self.insertar_de_plugin, None,
+                            "Suma a este diseño un archivo de un formato que agrega un plugin.", "insertar_diseno")
+
     def _crear_acciones(self):
         A = self._accion
         A("nuevo", "Nuevo diseño", self.nuevo, "Ctrl+N")
         A("abrir", "Abrir…", self.abrir, "Ctrl+O", "Abrir un proyecto .omnicad")
         if filtro_de_plugins():        # solo con un plugin que agregue un formato que se lea
-            A("insertar_de_plugin", "Insertar archivo de plugin…", self.insertar_de_plugin, None,
-              "Suma a este diseño un archivo de un formato que agrega un plugin.", "insertar_diseno")
+            self._accion_de_formatos()
         A("cerrar_pestana", "Cerrar diseño", lambda: self.cerrar_pestana(), "Ctrl+W",
           "Cierra la pestaña del diseño a la vista; si tiene cambios, pregunta si guardarlos")
         A("pestana_siguiente", "Pestaña siguiente", lambda: self._pestana_vecina(1), "Ctrl+Tab",
@@ -616,13 +630,7 @@ class VentanaPrincipal(QMainWindow):
           "una cara plana y dibujá sobre él en la vista 3D. Los contornos cerrados se pueden extruir o revolucionar.",
           "boceto")
         for clave, clase in CATALOGO.items():
-            if clave == "suprimir":
-                funcion = self._tecla_suprimir
-            elif getattr(clase, "EXTENSIONES", ()):
-                funcion = lambda _=False, c=clase: self._insertar_archivo(c)  # noqa: E731
-            else:
-                funcion = lambda _=False, c=clase: self.ejecutar_comando(c())  # noqa: E731
-            A(clave, clase.TITULO, funcion, getattr(clase, "ATAJO", None), getattr(clase, "AYUDA", None), clase.ICONO)
+            self._accion_de_comando(clave, clase)
         # caja, cilindro, esfera y toroide: comandos con panel de `comandos/primitivas.py` (ya están en CATALOGO)
         A("parametros", "Cambiar parámetros", self.parametros, "Ctrl+P",
           "Parámetros de usuario con nombre, expresión y unidad. Todo el modelo se recalcula.", "parametros")
@@ -1109,17 +1117,37 @@ class VentanaPrincipal(QMainWindow):
             self.asistente.campo.setFocus()
 
     def gestionar_plugins(self, _marcado=False):
-        from .. import sdk
         from .dialogo_plugins import DialogoPlugins
         antes = set(sdk.autorizados())
         dlg = DialogoPlugins(self)
         if dlg.exec() and set(sdk.autorizados()) != antes:
-            # Sin este aviso la persona marca el plugin, no ve ningún cambio y no sabe qué hacer (UX-19).
-            QMessageBox.information(self, NOMBRE_APP, "Cerrá OmniCAD y volvé a abrirlo.\n"
-                                    "Los comandos de plugins salen en UTILIDADES › COMPLEMENTOS.")
+            self._aplicar_activados(antes)
         if dlg.tarea:            # «Correr tarea…»: sobre la ventana, para que el resultado se vea y Ctrl+Z ande
             from .dialogo_tarea_nativa import DialogoTareaNativa
             DialogoTareaNativa(dlg.tarea, self.doc, self).exec()
+
+    def _aplicar_activados(self, antes):
+        """P-407: lo recién activado se carga ya; para quitar uno hay que volver a abrir. Se avisa (UX-19)."""
+        from .. import sdk
+        ahora, fallos = sdk.autorizados(), []
+        for nombre in ahora:
+            if nombre not in antes:
+                try:
+                    self.recargar_plugin(nombre)
+                except (ValueError, OSError) as exc:
+                    fallos.append(" ".join(str(exc).split())[:150])
+        if fallos:
+            QMessageBox.warning(self, NOMBRE_APP, "\n".join(fallos))
+        if antes - set(ahora):
+            QMessageBox.information(self, NOMBRE_APP, "Cerrá OmniCAD y volvé a abrirlo.\n"
+                                    "Los comandos de plugins salen en UTILIDADES › COMPLEMENTOS.")
+        elif not fallos:
+            self.mensaje("Plugin activado: sus comandos salen en UTILIDADES › COMPLEMENTOS.")
+
+    def recargar_plugin(self, nombre, ruta=None):
+        """P-407 (ver `recarga_plugins`): lo usan Archivo › Plugins y, para agentes, la herramienta reload_plugin."""
+        from . import recarga_plugins
+        return recarga_plugins.recargar(self, nombre, ruta)
 
     def preferencias(self, _marcado=False, pagina="general"):
         dlg = DialogoPreferencias(self.prefs, self, pagina)
@@ -1374,6 +1402,7 @@ class VentanaPrincipal(QMainWindow):
     def set_documento(self, doc):
         """Muestra `doc` en la pestaña actual, en lugar del que tenía (pruebas, puente, recuperar). Para abrirlo aparte,
         en su pestaña: `abrir_en_pestana`."""
+        anterior = self.doc
         if not self._pestanas:
             self._indice_doc = self.pestanas.agregar(doc.nombre, doc.modificado, doc.ruta)
             self._pestanas.append(Pestana(doc))
@@ -1382,6 +1411,8 @@ class VentanaPrincipal(QMainWindow):
         self.paginas.setCurrentWidget(self.trabajo)
         self.pestanas.poner_actual(self._indice_doc)
         self._mostrar_documento(doc)
+        if anterior is not None and all(p.doc is not anterior for p in self._pestanas):
+            anterior.cerrar()
 
     def _mostrar_documento(self, doc, pestana=None):
         """Pone `doc` a la vista. Con `pestana` vuelve a su cámara y a lo que tenía elegido (sin recalcular nada)."""
@@ -1563,6 +1594,7 @@ class VentanaPrincipal(QMainWindow):
             self._mostrar_documento(self._pestanas[j].doc, self._pestanas[j])
             self.paginas.setCurrentWidget(self.trabajo)
         self.pestanas.poner_actual(-1 if self.paginas.currentWidget() is self.pagina_inicio else self._indice_doc)
+        doc.cerrar()
         return True
 
     def listar_pestanas(self):
@@ -2531,6 +2563,15 @@ class VentanaPrincipal(QMainWindow):
         self._resaltar_origen()
         if self.asistente is not None:
             self.asistente.actualizar_seleccion()   # la ficha de lo elegido (IA-13)
+        QTimer.singleShot(0, self, self._avisar_seleccion)
+
+    def _avisar_seleccion(self):
+        """«seleccion_cambiada» de los plugins: fuera del clic y una sola vez por cambio real (P-395)."""
+        refs = self.leer_seleccion()
+        marca = (self.doc.token if refs else "", refs)
+        if marca != self._seleccion_avisada:
+            self._seleccion_avisada = marca
+            sdk.emitir("seleccion_cambiada", self.doc, [dict(r) for r in refs])
 
     def seleccionar_cuerpos(self, ids):
         """Selección en vivo por API, por el mismo camino que el clic del visor."""
@@ -4438,6 +4479,8 @@ class VentanaPrincipal(QMainWindow):
                 self.asistente.cancelar()     # el hilo del pedido es daemon: no frena el cierre
             self.registro_uso.configurar(False)
             aislado.MALLAR = None
+            for p in self._pestanas:
+                p.doc.cerrar()
             e.accept()
         else:
             e.ignore()

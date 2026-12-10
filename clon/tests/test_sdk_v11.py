@@ -150,11 +150,12 @@ def test_eventos_del_documento_y_del_archivo(entorno, tmp_path):
     doc.reemplazar(op.id, nueva)
     ruta = tmp_path / "a.omnicad"
     proyecto.autoguardar(doc)
-    assert [e for e, _ in vistos] == ["paso_agregado", "paso_editado"]
+    alta = [("paso_agregado", op), *(("parametro_cambiado", n) for n in ("d1", "d2", "d3"))]      # los valores del paso
+    edicion = [("paso_editado", nueva), ("parametro_cambiado", "d3")]                             # solo cambió el alto
+    assert vistos == [*alta, *edicion]
     final = proyecto.guardar(doc, ruta)
     abierto = proyecto.abrir(ruta)
-    assert vistos == [("paso_agregado", op), ("paso_editado", nueva), ("documento_guardado", str(final)),
-                      ("documento_abierto", str(ruta))]
+    assert vistos == [*alta, *edicion, ("documento_guardado", str(final)), ("documento_abierto", str(ruta))]
     assert len(abierto.operaciones) == 1
 
 

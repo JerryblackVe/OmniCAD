@@ -109,14 +109,12 @@ def _malla(vertices, triangulos):
 
 
 def _formas(leido):
-    from OCP.TopoDS import TopoDS_Shape
-
     from .nucleo import consultas
     from .nucleo import geometria as geo
     formas = leido if isinstance(leido, list) else [leido]
     partes = []
     for forma in formas:
-        if not isinstance(forma, TopoDS_Shape) or forma.IsNull():
+        if not consultas.es_forma(forma):
             raise ValueError("devolvió algo que no es (vértices, triángulos) ni formas de OpenCascade")
         for hijo in consultas.hijos_compuesto(forma):     # como al abrir un BREP: una cara suelta no se pierde
             solidos = geo.solidos(hijo)

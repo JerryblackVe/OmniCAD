@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-481 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+482 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 40 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 41 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6631,6 +6631,7 @@ Cualquier operación, receta, código y guía.
 | [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo o la configuración de un plugin nativo. |
 | [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. |
 | [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
+| [`reload_plugin`](#reload_plugin) | sí | Vuelve a cargar un plugin .whl ya activado sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. |
 | [`install_native_plugin`](#install_native_plugin) | no | Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. |
 | [`update_native_plugin`](#update_native_plugin) | no | Reemplaza la versión de un plugin nativo instalado. |
 | [`uninstall_native_plugin`](#uninstall_native_plugin) | no | Quita un plugin nativo: borra su paquete, sus archivos y su autorización. |
@@ -6779,6 +6780,15 @@ Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml
   - `folder` (texto; obligatorio): carpeta del plugin, con pyproject.toml y el módulo omnicad_plugin_<id>.
   - `output` (texto; opcional, por defecto `null`): carpeta donde dejar el .whl; por defecto, <folder>/dist.
 - CLI: `omnicad call pack_plugin --doc pieza.omnicad folder=…`
+
+### `reload_plugin`
+
+Vuelve a cargar un plugin .whl ya activado sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. Si el código nuevo no carga, queda la versión de antes. No instala ni autoriza.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `plugin` (texto; obligatorio): ID del plugin activado (list_plugins).
+- CLI: `omnicad call reload_plugin --doc pieza.omnicad plugin=…`
 
 ### `install_native_plugin`
 

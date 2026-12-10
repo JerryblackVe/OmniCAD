@@ -57,7 +57,12 @@ FIRMAS = {
     "Operacion": "(id, nombre=None, suprimida=False, **params)",
     "Operacion.ejecutar": "(self, estado, ctx)",
     "Operacion.dependencias": "(self)",
+    "Compuesta": "(id, nombre=None, suprimida=False, **params)",
+    "Compuesta.pasos": "(self, v, estado)",
 }
+# Nombres que un plugin escribe en `@plugin.evento`: quitar o renombrar uno lo rompe.
+EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado", "paso_borrado", "paso_suprimido",
+           "cambio_deshecho", "cambio_rehecho", "parametro_cambiado", "seleccion_cambiada", "documento_cerrado")
 # Lo que OmniCAD le pasa al código de un plugin y la guía enseña a usar.
 FIRMAS_DE_OBJETOS = {
     (operaciones.EstadoModelo, "nuevo_cuerpo"):
@@ -78,6 +83,7 @@ def _publico(nombre):
 def test_las_firmas_publicas_no_cambian():
     assert {n: str(inspect.signature(_publico(n))) for n in FIRMAS} == FIRMAS
     assert {c: str(inspect.signature(getattr(*c))) for c in FIRMAS_DE_OBJETOS} == FIRMAS_DE_OBJETOS
+    assert set(EVENTOS) <= set(sdk.EVENTOS)
     assert issubclass(sdk.ErrorOperacion, RuntimeError)
     for atributo in ("TIPO", "ETIQUETA", "ICONO", "PARAMS", "EXPRESIONES", "PREVIA_APROXIMADA"):
         assert hasattr(sdk.Operacion, atributo)
@@ -117,7 +123,7 @@ def _internos(codigo):
 
 
 def test_los_ejemplos_y_la_guia_importan_solo_el_sdk():
-    fuentes = {str(r): r.read_text(encoding="utf-8") for r in EJEMPLOS.glob("0*/*.py")}
+    fuentes = {str(r): r.read_text(encoding="utf-8") for r in EJEMPLOS.glob("[0-9]*/*.py")}
     guia = (RAIZ / "docs" / "plugins" / "README.md").read_text(encoding="utf-8")
     bloques = re.findall(r"^```python\n(.*?)^```", guia, re.M | re.S)
     fuentes |= {f"guía, bloque {i}": b for i, b in enumerate(bloques) if "import" in b}

@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-ficha"
+version = "1.0.0"
+description = "Ejemplo: archivo, color, deslizador, texto calculado y campos que aparecen según otro."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+ficha = "omnicad_plugin_ficha:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

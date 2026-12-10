@@ -62,6 +62,7 @@ def conectar_sesion(sesion, ventana):
         setattr(sesion, nombre, getattr(ventana, nombre, None))
     sesion.al_cambiar_espacios = getattr(ventana, "releer_espacios", None)
     sesion.al_deshacer = getattr(ventana, "_deshacer_doc", None)
+    sesion.recargar_plugin = getattr(ventana, "recargar_plugin", None)
     sesion.configurar_registro = lambda activo: ventana.registro_uso.configurar(activo)
     sesion.aplicar_ajustes_registro = lambda opciones: ventana.registro_uso.aplicar_ajustes(opciones)
     sesion.registrar_marca = lambda label: ventana.registro_uso.marcar(label=label)
@@ -88,7 +89,6 @@ class PuenteAgentes(QObject):
         self._conexiones = {}               # socket → {"buffer": bytearray, "autenticado": bool, "cerrando": bool}
         self._cola = deque()                # (socket, línea) pendientes: se atienden de a uno, sin reentrar
         self._atendiendo = False
-        self._herramientas = {h["nombre"]: h for h in api.catalogo()}
         # El Asistente en modo suscripción (ui/asistente.py): filtro(herramienta, args) → None si pasa, o el dict de
         # error con el que se rechaza (modo, o la persona no aprobó la tarjeta Aplicar). None = todas pasan.
         self.filtro = None
@@ -336,7 +336,7 @@ class PuenteAgentes(QObject):
             return {"ok": True, "result": {"pong": True, "version": VERSION, "protocol": proto.PROTOCOLO}, "avisos": []}
         if herramienta == "status":
             return {"ok": True, "result": self.estado(), "avisos": []}
-        h = self._herramientas.get(herramienta) if isinstance(herramienta, str) else None
+        h = next((x for x in api.catalogo() if x["nombre"] == herramienta), None)    # recargar un plugin la cambia
         if h is not None and h["grupo"] == "dev":
             return error("LIVE_NOT_ALLOWED", f"«{herramienta}» es una herramienta de desarrollo: corre en el servidor "
                          "MCP, no dentro de la ventana.").a_dict()
