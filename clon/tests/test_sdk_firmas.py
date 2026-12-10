@@ -117,7 +117,7 @@ def _internos(codigo):
 
 
 def test_los_ejemplos_y_la_guia_importan_solo_el_sdk():
-    fuentes = {str(r): r.read_text(encoding="utf-8") for r in EJEMPLOS.glob("0*/*.py")}
+    fuentes = {str(r): r.read_text(encoding="utf-8") for r in EJEMPLOS.glob("[0-9]*/*.py")}
     guia = (RAIZ / "docs" / "plugins" / "README.md").read_text(encoding="utf-8")
     bloques = re.findall(r"^```python\n(.*?)^```", guia, re.M | re.S)
     fuentes |= {f"guía, bloque {i}": b for i, b in enumerate(bloques) if "import" in b}
