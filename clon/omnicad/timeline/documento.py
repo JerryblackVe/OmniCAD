@@ -245,6 +245,21 @@ class Documento:
         # Instrucciones de este proyecto para el Asistente IA (IA-12). Como los comentarios: se guardan con el proyecto
         # pero no entran en deshacer (son una nota para la IA, no el diseño). Un archivo ajeno las trae: son texto de otro.
         self.instrucciones = ""
+        self._cerrado = False
+
+    def cerrar(self):
+        """Avisa a los plugins que este documento deja de estar abierto, una sola vez (P-395)."""
+        if not self._cerrado:
+            self._cerrado = True
+            sdk.emitir("documento_cerrado", self, self.ruta)
+
+    def _avisar_parametros(self, antes):
+        """«parametro_cambiado» una vez por fila de la tabla creada, cambiada o quitada respecto de `antes` (`a_lista`)."""
+        viejos = {p["nombre"]: p for p in antes}
+        nuevos = {p["nombre"]: p for p in self.parametros.a_lista()}
+        for nombre in {**viejos, **nuevos}:
+            if viejos.get(nombre) != nuevos.get(nombre):
+                sdk.emitir("parametro_cambiado", self, nombre)
 
     def fijar_instrucciones(self, texto):
         texto = str(texto).strip()
@@ -359,6 +374,7 @@ class Documento:
         self._rehacer.append(self._instantanea())
         self._deshacer.pop()
         self._cargar(datos, calculo)
+        sdk.emitir("cambio_deshecho", self, None)
 
     def rehacer(self):
         if not self._rehacer:
@@ -370,6 +386,7 @@ class Documento:
         self._deshacer.append(self._instantanea())
         self._rehacer.pop()
         self._cargar(datos, calculo)
+        sdk.emitir("cambio_rehecho", self, None)
 
     def _cargar(self, datos, calculo=None, aparte=False):
         """Deshacer/rehacer: vuelve a la receta `datos` recalculando solo desde el primer paso que cambia (antes
@@ -698,14 +715,19 @@ class Documento:
         self._guardar_para_deshacer()
         self.configuraciones = dict(datos, activa=activa)
         desde = self._primer_afectado(tabla)
+        antes, suprimidos = self.parametros.a_lista(), []
         self.operaciones = operaciones
         self.parametros = tabla
         for i, op in enumerate(self.operaciones):
             if op.id in supresiones and op.suprimida != supresiones[op.id]:
                 op.suprimida = supresiones[op.id]
+                suprimidos.append(op)
                 desde = min(desde, i)
         self.modificado = True
         self._terminar_recalculo(desde, calculo)
+        for op in suprimidos:
+            sdk.emitir("paso_suprimido", self, op)
+        self._avisar_parametros(antes)
 
     def editar_analisis(self, nombre, params):
         """Cambia las opciones de un análisis guardado (clic derecho › Editar): sigue en su lugar y con su nombre."""
@@ -738,9 +760,12 @@ class Documento:
         i = self.indice(op_id)
         calculo = self._prevuelo_cambio({"tipo": "suprimir", "indice": i, "suprimida": suprimida})
         self._guardar_para_deshacer()
-        self.operaciones[i].suprimida = suprimida
+        op = self.operaciones[i]
+        cambia, op.suprimida = op.suprimida != suprimida, suprimida
         self.modificado = True
         self._terminar_recalculo(i, calculo)
+        if cambia:
+            sdk.emitir("paso_suprimido", self, op)
 
     def eliminar(self, op_id):
         self.eliminar_varios([op_id])
@@ -761,6 +786,7 @@ class Documento:
         desde = min(idx[0], self._primer_afectado(tabla))
         calculo = self._prevuelo_cambio({"tipo": "eliminar", "indice": idx[0], "ids": ids})
         self._guardar_para_deshacer()
+        quitados = [self.operaciones[i] for i in idx]
         self.operaciones[:] = quedan
         self._duraciones[:] = [d for j, d in enumerate(self._duraciones) if j not in idx]   # alineadas con los pasos que quedan
         for g in self.grupos:
@@ -770,6 +796,8 @@ class Documento:
         self.marcador -= sum(1 for i in idx if i < self.marcador)
         self.modificado = True
         self._terminar_recalculo(desde, calculo)
+        for op in quitados:
+            sdk.emitir("paso_borrado", self, op)
 
     # ------------------------------------------------------------ carpetas del timeline (SC9)
     def grupo(self, grupo_id):
@@ -1055,6 +1083,7 @@ class Documento:
                 operaciones[i], desde = nueva, min(desde, i)
         conocidos = {c.nombre for o in (*self.operaciones, *operaciones) if isinstance(o, OpBoceto) for c in o.boceto.cotas.values()}
         tabla, contador = self._tabla_cotas(operaciones, conocidos, tabla)
+        antes = self.parametros.a_lista()
         self._guardar_para_deshacer()
         for columna in self.configuraciones.get("columnas", []):
             if columna["tipo"] == "parametro" and columna["nombre"] == viejo:
@@ -1062,6 +1091,7 @@ class Documento:
         self.operaciones, self.parametros, self._contador_cotas = operaciones, tabla, contador
         self.modificado = True
         self.recalcular(desde)
+        self._avisar_parametros(antes)
 
     def aplicar_parametros(self, tabla):
         """Aplica la tabla (UserParameters de Fusion). En documentos grandes con OpenCascade calcula en un hijo
@@ -1081,11 +1111,13 @@ class Documento:
         desde = self._primer_afectado(tabla)
         desde = min([desde] + [i for i, op in enumerate(operaciones) if op is not self.operaciones[i]])   # editado desde la tabla
         calculo = self._prevuelo_parametros(tabla)
+        antes = self.parametros.a_lista()
         self._guardar_para_deshacer()
         self.operaciones = operaciones
         self.parametros = tabla
         self.modificado = True
         self._terminar_recalculo(desde, calculo)
+        self._avisar_parametros(antes)
 
     def _prevuelo_corresponde(self, reactivados=0, aparte=False, desde=0, quitados=()):
         """True si un cambio del historial tiene que ensayarse antes en un proceso aparte (B-48). `aparte`: siempre.

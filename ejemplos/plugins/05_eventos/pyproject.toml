@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-historial"
+version = "1.0.0"
+description = "Ejemplo de eventos: anota lo que pasa en el diseño y lo muestra."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+historial = "omnicad_plugin_historial:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

@@ -44,9 +44,9 @@ def suavizar(malla):
    ```
    Si `loaded` es `false`, `error` dice por qué, en una línea.
 
-## Los cuatro ejemplos
+## Los cinco ejemplos
 
-Los cuatro se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, instalar, activar y usar).
+Los cinco se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, instalar, activar y usar).
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -54,6 +54,7 @@ Los cuatro se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, in
 | [`02_dialogo`](../../ejemplos/plugins/02_dialogo) | `placa` | Operación con tarjeta de 7 campos: longitudes, entero, lista y «Más opciones» |
 | [`03_parametrica`](../../ejemplos/plugins/03_parametrica) | `saliente` | Operación que elige una cara, depende de ella y sigue al modelo cuando cambia |
 | [`04_extrusion`](../../ejemplos/plugins/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
+| [`05_eventos`](../../ejemplos/plugins/05_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
 
 ## La carpeta de un plugin
 
@@ -329,9 +330,26 @@ def al_guardar(doc, ruta):
 | `documento_guardado` | Al guardar (el autoguardado no avisa) | Ruta final |
 | `paso_agregado` | Al agregar un paso al timeline | La operación |
 | `paso_editado` | Al cambiar un paso | La operación nueva |
+| `paso_borrado` (SDK 1.10) | Al borrar pasos del timeline: un aviso por paso | La operación borrada |
+| `paso_suprimido` (SDK 1.10) | Al suprimir o reactivar un paso (también desde una configuración) | La operación; `paso.suprimida` dice cómo quedó |
+| `cambio_deshecho` (SDK 1.10) | Al deshacer en el documento | `None` |
+| `cambio_rehecho` (SDK 1.10) | Al rehacer en el documento | `None` |
+| `parametro_cambiado` (SDK 1.10) | Al crear, cambiar, renombrar o borrar parámetros en la tabla (Parámetros, `set_parameter`, CSV, configuraciones): un aviso por fila | El nombre; si ya no está en `doc.parametros`, se borró |
+| `seleccion_cambiada` (SDK 1.10) | Al cambiar lo elegido en la vista sin comando abierto (solo en la ventana) | Lista de referencias, como `get_selection` |
+| `documento_cerrado` (SDK 1.10) | Al cerrar su pestaña o la app, o al ponerse otro documento en su lugar; una vez por documento | Ruta del archivo, o `None` si no se guardó |
 
 Los manejadores corren en el mismo hilo que la acción: tienen que ser rápidos. Si fallan, OmniCAD lo anota en el
-registro y sigue; nunca corta la acción. No cambies el documento desde un evento.
+registro y sigue; nunca corta la acción. No cambies el documento desde un evento. `seleccion_cambiada` llega apenas
+después del clic, una sola vez por cambio.
+
+Qué **no** avisan:
+
+- Deshacer y rehacer solo dicen que pasó: no repiten `paso_*` ni `parametro_cambiado`. Releé el documento.
+- Sin ventana (CLI, servidor MCP solo), terminar el programa no manda `documento_cerrado`: no dejes lo importante para ese aviso.
+- `apply_recipe` reemplaza la receta entera sin avisar paso por paso.
+- Si una llamada de agente falla a mitad y se deshace sola, los avisos ya enviados no se retiran.
+- `parametro_cambiado` nombra las filas editadas, no las que cambian de valor porque dependen de ellas.
+- Dentro del boceto (lo elegido, su deshacer propio) y en los campos de una tarjeta todavía no hay eventos.
 
 ## Preferencias
 

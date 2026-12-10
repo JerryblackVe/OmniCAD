@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** pueden reaccionar cuando elegís algo, borrás o suprimís un paso, deshacés o rehacés, cambiás un parámetro o cerrás un diseño, con un ejemplo nuevo que lo muestra.
 - **Herramientas a tu gusto:** en Preferencias › Cinta podés ocultar cualquier herramienta (también de un plugin), elegir al seleccionar qué cosa se sugiere y volver toda la cinta a como vino. Los asistentes de IA pueden hacer lo mismo.
 - **Plugins:** sus herramientas pueden aparecer en la sección de la cinta que les corresponde (p. ej. junto a Extruir) y sugerirse al elegir un perfil, una cara, una arista o un cuerpo.
 - **Plugins:** sus tarjetas ya dejan elegir perfiles y curvas de boceto, caras planas, planos, ejes y puntos, y varias cosas en un mismo campo (un perfil o una cara plana). Si lo elegido se borró, se partió o cambió, lo dice en vez de usar otra cosa. Un plugin puede marcar una elección como opcional, y hay un ejemplo nuevo que extruye perfiles de un boceto. Las medidas de esas tarjetas también se pueden mover con una flecha o un anillo en la vista.

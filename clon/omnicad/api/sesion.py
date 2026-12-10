@@ -67,10 +67,17 @@ class Sesion:
         self.avisos.append(str(texto))
 
     # ------------------------------------------------------------ archivo
+    def reemplazar_doc(self, doc):
+        """Pone `doc` en lugar del actual, que se cierra (evento «documento_cerrado» de los plugins)."""
+        anterior, self.doc = self.doc, doc
+        if anterior is not doc:
+            anterior.cerrar()
+
     def nuevo(self, nombre="Sin título"):
-        self.doc = Documento()
-        self.doc.nombre = nombre
-        return self.doc
+        doc = Documento()
+        doc.nombre = nombre
+        self.reemplazar_doc(doc)
+        return doc
 
     def abrir(self, ruta, unidades="mm"):
         """Proyecto .omnicad/.fclone, o un archivo de otro programa (STEP, IGES, mallas, DXF, .f3d/.f3z: ver
@@ -80,13 +87,14 @@ class Sesion:
             raise error("FILE_NOT_FOUND", f"No existe el archivo: {ruta}")
         esperar = self.doc.al_esperar     # B-337: en vivo, la ventana sigue atendiendo mientras calcula el proceso aparte
         if abrir_externo.es_externo(ruta):
-            self.doc, avisos = abrir_externo.documento_desde_archivo(ruta, unidades, esperar=esperar)
+            doc, avisos = abrir_externo.documento_desde_archivo(ruta, unidades, esperar=esperar)
+            self.reemplazar_doc(doc)
             for aviso in avisos:
                 self.avisar(aviso)
         elif ruta.suffix.lower() not in proyecto.EXTENSIONES:
             raise error("UNSUPPORTED_FILE_TYPE", f"Formato no soportado: {ruta.suffix or '(sin extensión)'}.")
         else:
-            self.doc = proyecto.abrir(ruta, esperar)
+            self.reemplazar_doc(proyecto.abrir(ruta, esperar))
         return self.doc
 
     def guardar(self, ruta=None, sobrescribir=False, crear_carpetas=False):

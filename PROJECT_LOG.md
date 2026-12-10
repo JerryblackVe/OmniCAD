@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · P-395 (parte 1: eventos).** SDK 1.10: 7 eventos nuevos (selección, borrado, supresión, deshacer, rehacer, parámetro, documento cerrado), ejemplo `05_eventos`; `tests/test_sdk_eventos.py`. P-395 Parcial; nueva P-408.
 - **2026-12-10 · P-394 (SDK 1.6).** Catálogo único: ocultar sin desregistrar, sugerencias por contexto, `pestana`/`grupo`/`contexto` en `Plugin.comando`, `list_tool_catalog`, `set_tool_visibility`, `set_tool_suggestions`. `test_sdk_catalogo.py`. Rama `item/P-394`.
 - **2026-12-10 · Traspaso OmniCAD · P-393 (SDK 1.4).** Asas declarativas en `item/P-393`, sin push ni merge; `test_sdk_asas.py`; 75 archivos importadores: 1749 pasan y 5 `b344` ya rotas en la base. Falta integrar y la prueba de novato. Sigue P-394.
 - **2026-12-10 · P-392 (SDK 1.3).** `ejemplos/plugins/04_extrusion` y campo de selección `opcional` (sin él OminiExtruder no se aceptaba). Copia de OminiExtruder desde el .whl temporal en `evidencias/P-392_ominiextruder/`, sin instalar. Pruebas: test_sdk_ejemplos y test_sdk_seleccion.
