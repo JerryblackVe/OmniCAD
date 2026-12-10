@@ -10,6 +10,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
+| (por abrir, Sonnet alto, worktree P-391) | P-391 | **Primero (Gerardo, 10/12: «colocamos de primero el sdk»).** SDK 3.0 · selección universal en tarjetas de plugin, según el [plan](../plugins/SDK_3.0_plan.md) |
 | p268-sdk (worktree P-268) | P-268 | Prioridad 1 · [SDK 2.0 profesional](mejoras.md#p-268--sdk-20-profesional), según el [plan](../plugins/P-268_plan.md). Etapas 0–3c integradas en `main` el 7/12; falta verificar los criterios 1 y 2 en OmniCAD instalado y en máquina limpia sin red, La prueba del novato UX-19 pasó (E11, 8/12: 32 s y 27 s; arreglos en `main`). |
 | e4-solev-fusion (PC, Fusion abierto) | B-478 → H-121 → B-1077 | Solevación contra Fusion, uno por uno |
 | e5-h83-solevar (worktree H-122) | H-122 | Solevación con línea central y condiciones de borde como Fusion |
@@ -18,11 +19,16 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 ## Sigue (en orden)
 
+**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): P-391 → P-392 → P-393 → P-394, uno cerrado antes del siguiente. Después sigue Solevación.
+
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 
 
 | # | Ítem | Qué |
 |---|---|---|
+| 0a | P-392 | SDK 3.0 · ejemplo de extrusión de perfiles por API, MCP y CLI (desbloquea OminiExtruder) |
+| 0b | P-393 | SDK 3.0 · asas declarativas para plugins |
+| 0c | P-394 | SDK 3.0 · catálogo único de herramientas (auditar lo existente primero) |
 | 1 | B-337 | Parcial: abrir un STEP grande más rápido |
 | 2 | B-972 | Parcial: Unir lento en «paleta lucia» |
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · SDK 3.0 primero (Gerardo).** Encargo analizado contra el código y con Fable; plan en `docs/plugins/SDK_3.0_plan.md`, filas P-391–P-396 (mejoras) y P-397 postergado (despues); `ahora.md`: P-391 primero. Sin código.
 - **2026-12-10 · P-277 y P-278 cerradas.** Linux real con python-build-standalone 3.12.16 y NumPy 2.5.5 (21 OK). Paquetes aceptan «+» (libstdc++); el ejemplo deja fuera `share/terminfo`.
 - **2026-12-10 · P-280, P-281 y P-282 cerradas (Linux real, VPS).** 1065 + 24 de aislamiento verdes; las 4 pruebas de kernel se salteaban siempre (conftest finge Windows): corregido en `test_sdk_aislamiento_linux.py`.
 - **2026-12-10 · SDK 2.1, UX.** P-282 sin JSON (lista simple) y sin barra al 150 %; lista UX de P-277/278/280/281/282; la ventana ya no espera 2 min el cerrojo (resto: B-1081). `test_sdk_optimizacion_nativa.py`, `test_sdk_cola_integracion.py`.

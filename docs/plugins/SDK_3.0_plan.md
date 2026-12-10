@@ -1,0 +1,51 @@
+# SDK 3.0 — plan por ítems
+
+**Decisión de Gerardo (2026-12-10): el SDK 3.0 va primero en la cola**, antes que Solevación. El encargo original
+(«Encargo maestro SDK 3.0», 510 líneas, fuera del repo) es la especificación de fondo; este archivo es el plan que
+se ejecuta. Cada ítem tiene su fila en [mejoras.md](../seguimiento/mejoras.md) y su lugar en
+[ahora.md](../seguimiento/ahora.md). Analizado el 10/12 contra el código y con una segunda opinión de Fable.
+
+## Qué es SDK 3.0
+
+Que un plugin (o una IA) arme herramientas con tarjeta, selección de cualquier geometría, asas en la vista y previa,
+sin tocar OmniCAD. Las herramientas nativas y las de plugins conviven en un solo catálogo. «SDK 3.0» es el nombre de
+trabajo: no cambia números. El SDK Python sube su `VERSION_SDK` (hoy `"1.1"` en `clon/omnicad/sdk.py`) por cada
+capacidad nueva sin romper `VERSION_API = 1`; el SDK de motores nativos (`sdk_paquetes_nativos.py`, `"2"`, SDK 2.1)
+no se toca por esto.
+
+## Reglas de diseño (valen para todos los ítems)
+
+1. **Fachada sobre lo que ya existe.** La selección (`ui/comando.py` › `Seleccion`, `visor3d.FILTROS`), las asas
+   (`ui/manipuladores.py`, `ui/comandos/asas_*.py`) y la resolución de perfiles sin Qt (`timeline/entidades.py`) ya
+   están. No se duplica ningún motor.
+2. **Descriptores de datos, no código.** Campos, asas y anclas («centro del perfil», «normal de la cara») se declaran
+   como datos validados y serializables a JSON. Así un motor externo (Rust, C++) podrá usar el mismo contrato más
+   adelante. Sin Qt en `sdk*.py`.
+3. **Cada capacidad con su versión MCP/CLI, test y doc** (regla 10), y la lista UX de
+   [protocolo_ux.md](../protocolo_ux.md) si toca la UI.
+4. **Un ítem por sesión**, en su worktree. Lo que aparece fuera del ítem va como fila nueva.
+
+## Ítems, en orden
+
+| Orden | ID | Qué | Listo cuando |
+|---|---|---|---|
+| 1 | P-391 | Selección universal en tarjetas de plugin | Tipos nuevos `perfil`/`perfiles`, `curva_boceto`, `plano`, `eje`, `punto` y campos con **varios tipos a la vez** (perfil + cara plana), hoy imposible porque `ui/comandos/plugins.py` exige un solo tipo por campo. Resolvedor público en el SDK que devuelve las caras de uno o varios perfiles del mismo boceto (envuelve `resolver_todas` de `timeline/entidades.py`). Referencia borrada o ambigua: error claro, nunca otra elegida en silencio |
+| 2 | P-392 | Ejemplo de extrusión de perfiles por API pública, MCP y CLI | Plugin de ejemplo en `ejemplos/plugins/` empaquetado con `pack_plugin` y validado con `check_plugin_package`: rectángulo 20×30×10 = 6000 mm³, anillo 40×60 con hueco 10×20 × 10 = 22000 mm³, `geo.es_valida`; editar la cota del boceto actualiza el sólido; guardar/abrir conserva las referencias; un agente pasa el perfil por MCP/CLI. Con esto se actualiza OminiExtruder (copia de prueba, sin instalar el personal) |
+| 3 | P-393 | Asas declarativas para plugins | Descriptores `Flecha`, `AsaRadial`, `Angulo`/`AnilloAngulo` y `CajaValor` ligados a un campo de la tarjeta, sobre el gancho de asas de `ui/comando.py` que `_ComandoPlugin` hoy no implementa. Arrastrar cambia el campo y la previa; teclear mueve el asa; Esc no deja nada; una prueba por tipo. Solo plugins en proceso (`.whl`) |
+| 4 | P-394 | Catálogo único de herramientas | Primero auditar lo que ya hay (`ui/cinta.py` › personalizar/anclar, `ui/sugerencias.py`, lista central de deshabilitados P-169, atajos). Después: ID estable por herramienta nativa o de plugin, mostrar/ocultar sin desregistrar, ubicar en la cinta y en las sugerencias por contexto (un plugin que acepta perfiles aparece al elegir un perfil, junto a Extruir), restaurar de fábrica. Por MCP/CLI |
+| 5 | P-395 | Eventos, superposiciones, controles en el visor y comandos de boceto | Se parte en ítems al llegar acá (fases 3 y 7.3–7.5 del encargo). Sin ventanas de desarrollo nuevas |
+| 6 | P-396 | Protocolo multilenguaje y plugins híbridos | Un plugin interactivo con motor externo usando los mismos descriptores de datos; ejemplos reales en Python y Rust. Previa contra un proceso externo sin trabar la ventana. Respeta el aislamiento del SDK 2.1 |
+
+## Postergado (fila P-397 en [despues.md](../seguimiento/despues.md))
+
+- **Fase 4 del encargo** (deformación, pincel de malla, cargas FEA, render, animación, fabricación): serían controles
+  sin el motor que los usa. Se retoma cuando exista cada motor.
+- **Ejemplos en C y C++**: piden instalar compiladores (permiso de Gerardo). El protocolo de P-396 los admite por
+  diseño; se prueban cuando haya toolchain autorizado.
+- Temas, paquetes de íconos, menús por plugin y perfiles de espacio de trabajo exportables (10.5–10.6 del encargo):
+  después del catálogo P-394.
+
+## Fuera de alcance (decisión de Gerardo en el encargo)
+
+Plugin Studio, editor de código o de nodos, depurador, grabador, asistente de plugins, marketplace, tienda, cuentas
+o descargas automáticas. La IA externa hace los plugins; OmniCAD los hace posibles y sigue simple.

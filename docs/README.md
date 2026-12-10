@@ -49,6 +49,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [../ejemplos/agentes/README.md](../ejemplos/agentes/README.md) | Ejemplos ejecutables |
 | [../.claude/skills/omnicad/SKILL.md](../.claude/skills/omnicad/SKILL.md) | Skill `omnicad` que instala `omnicad setup` |
 | [plugins/README.md](plugins/README.md) | Cómo hacer plugins: herramientas, operaciones paramétricas, tarjetas, paneles, eventos, preferencias y paquetes; ejemplos en [../ejemplos/plugins/](../ejemplos/plugins/) |
+| [plugins/SDK_3.0_plan.md](plugins/SDK_3.0_plan.md) | Plan del SDK 3.0 por ítems (P-391 a P-397): selección universal, asas para plugins, catálogo único, protocolo multilenguaje; qué se posterga. |
 | [plugins/SDK_2.1_prueba_novato.md](plugins/SDK_2.1_prueba_novato.md) | Prueba del novato del SDK 2.1 (tarjetas de plugins nativos al 100 y 150 %): resultado por ítem, fallas y lista UX. |
 | [plugins/P-274_verificacion.md](plugins/P-274_verificacion.md) | Verificación pendiente de datos científicos JSON/CSV y lista UX. |
 | [plugins/P-271_verificacion.md](plugins/P-271_verificacion.md) | Pruebas de aislamiento real (Linux y LPAC de Windows, P-290) y lista UX. |
