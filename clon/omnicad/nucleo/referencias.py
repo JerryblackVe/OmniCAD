@@ -298,7 +298,7 @@ def es_dudosa(forma, ref, i):
     g, tolerancia = firmas[i], 1e-4 * escala
     if "normal" in f and "normal" in g:
         return abs(float(np.dot(np.subtract(g["centro"], f["centro"]), f["normal"]))) > tolerancia
-    clave = {"cara": "centro", "arista": "medio", "vertice": "punto"}[tipo]
+    clave = _PUNTO_REPRESENTATIVO[tipo]
     return math.dist(f[clave], g[clave]) > tolerancia
 
 
