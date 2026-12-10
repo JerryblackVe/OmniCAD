@@ -148,6 +148,7 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-1091 | Plugins › se guarda una copia del `.omplugin` que nadie vuelve a leer (hasta 8 GiB de disco de más) | Abierto | Baja | Dejar `registro.json` como única marca de instalado; detalle en el [review](../auditorias/review_sdk2_2026-12-10.md) | `clon/omnicad/sdk_almacen_nativo.py` | 2026-12-10 |
 | B-1092 | Plugins › la guía y la skill se contradicen sobre quién pone los topes y sobre el modo de reserva de Windows | Abierto | Baja | Corregir las 3 frases citadas en el review; detalle en el [review](../auditorias/review_sdk2_2026-12-10.md) | `docs/plugins/README.md`; `.claude/skills/omnicad-plugins/SKILL.md` | 2026-12-10 |
 | B-1093 | Plugins › desinstalar con un motor corriendo falla con `PermissionError` y el MCP lo informa como paquete inválido | Abierto | Baja | Rechazar desinstalar y actualizar con trabajos activos, con mensaje claro; detalle en el [review](../auditorias/review_sdk2_2026-12-10.md) | `clon/omnicad/ui/dialogo_plugins.py`; `sdk_gestor_nativo.py` | 2026-12-10 |
+| B-1094 | Pruebas › 5 casos de `test_b344_solevacion` rojos en `main`: `Key_End` ahora elige «Componente nuevo»; el arreglo sin guardar del árbol de trabajo rompe el caso de revolución (Windows) | Abierto | Baja | Elegir «Cuerpo nuevo» por su dato y no por la posición en la lista | `clon/tests/test_cuerpos_partidos.py` | 2026-12-10 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 

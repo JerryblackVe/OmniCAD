@@ -1,4 +1,7 @@
 ## Registro
+- **2026-12-10 · Traspaso OmniCAD · Chat maestro.** 1) B-1087 a B-1089 cerrados (`ac1244c4`); commits locales sin subir: push solo con el OK de Gerardo.
+2) B-1085 Parcial: falta probar el panel del Asistente en la app instalada. 3) Abiertos: B-1086, B-1090 a B-1093.
+3) B-1094: prueba roja en `main`; `test_cuerpos_partidos.py` tiene un cambio sin guardar que no es de esta sesión.
 - **2026-12-10 · B-1087, B-1088, B-1089 cerrados.** Vigía sin uniones, versión activada después de publicar, `limpiar` respeta `tmp*.omplugin`; 5 pruebas en `test_sdk_gestor_nativo` y `test_sdk_aislamiento_ejecutor`. Quedan B-1090 a B-1093.
 - **2026-12-10 · Review SDK 2.0 (Opus, pedido de Gerardo).** 0 altas, 2 medias, 5 bajas: B-1087 a B-1093. 1–3 confirmadas en el código. Informe en `docs/auditorias/review_sdk2_2026-12-10.md`. Sin arreglos.
 - **2026-12-10 · B-1083 cerrado.** AppImage armado en WSL (appimagetool con OK de Gerardo) y corrido montado como usuario no root: aislamiento disponible y `mcp --modo vivo` responde. Cubre `test_sdk_lanzador_instalado`.
