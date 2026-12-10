@@ -389,6 +389,8 @@ else:
     def ejecutar(ruta, argv, carpeta, entorno, limites_job, **opciones):
         return ejecucion_real([PY, "-c", codigo, *argv[1:]], carpeta, _entorno(carpeta), limites_job, **opciones)
 
+    # Sin el aislamiento real del sistema (en Linux lo tapa AppArmor; sus pruebas están en test_sdk_aislamiento_linux).
+    monkeypatch.setattr(ejecutor.aislamiento, "usa_job_object", lambda: True)
     monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", ejecutar)
     # El motor es el Python del venv, que el AppContainer real no puede leer: sus pruebas están en test_sdk_contenedor_windows.
     monkeypatch.setattr(ejecutor.aislamiento, "usa_appcontainer", lambda: False)

@@ -90,3 +90,37 @@ def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, disponibl
         liberar.set()
         hasta_fin()
         dlg.reject()
+
+
+@pytest.mark.parametrize("texto", [
+    "El paso «Caja1» (op1) falló y se deshizo (el documento quedó como estaba): Las medidas de la caja deben ser positivas",
+    "No se pudo aplicar: El paso «Resultado» falló y se deshizo (el documento quedó como estaba): Las medidas de la "
+    "caja deben ser positivas"])
+def test_el_aviso_dice_la_causa_del_paso_deshecho(texto):
+    """B-1079: el renglón muestra el motivo, no el prefijo del paso; el texto completo queda al pasar el mouse."""
+    from PySide6.QtWidgets import QApplication, QLabel
+
+    QApplication.instance() or QApplication([])
+    estado = QLabel()
+    ui._decir(estado, texto, True)
+    assert estado.text() == "⚠ Las medidas de la caja deben ser positivas"
+    assert estado.toolTip() == texto
+
+
+@pytest.mark.parametrize("region", ["es_AR", "C"])
+@pytest.mark.parametrize("texto", ["2.5", "2,5"])
+def test_los_decimales_de_la_tarea_aceptan_punto_y_coma(region, texto):
+    """En es-AR «2.5» (y con configuración inglesa «2,5») se leía 25 sin avisar."""
+    from PySide6.QtCore import QLocale
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui.dialogo_tarea_nativa import _control
+
+    QApplication.instance() or QApplication([])
+    campo = _control({"type": "float", "label": "X", "default": 1.0, "min": -1000.0, "max": 1000.0})
+    campo.setLocale(QLocale(region))
+    campo.selectAll()
+    QTest.keyClicks(campo, texto)
+    campo.interpretText()
+    assert campo.value() == 2.5

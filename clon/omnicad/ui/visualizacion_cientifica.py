@@ -1,9 +1,10 @@
 """Vista científica de solo lectura (P-283); cálculo a pedido fuera de Qt."""
 import logging
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QByteArray, Qt, QTimer, Signal
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from omnicad import sdk_visualizacion_nativa as visualizacion
 
@@ -24,6 +25,7 @@ class VistaCientifica(QWidget):
         super().__init__(padre)
         self.resultado = resultado
         self._buzon = None
+        self._svg = None
         caja = QVBoxLayout(self)
         fila = QHBoxLayout()
         self.selector_a, self.selector_b = QComboBox(), QComboBox()
@@ -52,6 +54,11 @@ class VistaCientifica(QWidget):
         self.boton = QPushButton("Ver gráfico")
         self.boton.setToolTip("Preparar una vista de los datos")
         fila.addWidget(self.boton)
+        # P-390: en la misma fila que «Ver gráfico» (debajo del gráfico quedaba tapado por el scroll).
+        self.guardar = QPushButton("Guardar vista…")
+        self.guardar.setToolTip("Guardar vista como SVG")
+        self.guardar.hide()
+        fila.addWidget(self.guardar)
         caja.addLayout(fila)
         self.estado = QLabel()
         self.estado.setTextFormat(Qt.PlainText)
@@ -71,6 +78,7 @@ class VistaCientifica(QWidget):
                 control.setEnabled(False)
                 control.setToolTip(mensaje)
         self.boton.clicked.connect(self._preparar)
+        self.guardar.clicked.connect(self._guardar)
         self.selector_a.currentIndexChanged.connect(self._cambio)
         self.selector_b.currentIndexChanged.connect(self._cambio)
         self._timer = QTimer(self)
@@ -80,6 +88,7 @@ class VistaCientifica(QWidget):
     def _cambio(self):
         if self.imagen is not None:
             self.imagen.hide()
+        self.guardar.hide()
         if self.boton.isEnabled():
             self.estado.clear()
 
@@ -93,6 +102,7 @@ class VistaCientifica(QWidget):
         resultado, buzon = self.resultado, []
         self._buzon = buzon
         self.imagen.hide()
+        self.guardar.hide()
         self.estado.setText("Preparando gráfico…")
         for control in (self.selector_a, self.selector_b, self.boton):
             control.setEnabled(False)
@@ -123,6 +133,26 @@ class VistaCientifica(QWidget):
             self.imagen.load(QByteArray(bruto))
             if self.imagen.renderer().isValid():
                 self.imagen.show()
+                self._svg = bruto
+                self.guardar.show()
                 self.graficado.emit()
             else:
                 self.estado.setText("No disponible: SVG inválido")
+
+    def _guardar(self):
+        ruta, _ = QFileDialog.getSaveFileName(self, "Guardar vista", "", "SVG (*.svg)")
+        if not ruta:
+            return
+        # El diálogo ya confirmó reemplazar `ruta`; si acá se le suma «.svg», ese otro nombre no se pisa.
+        ruta, modo = Path(ruta), "wb"
+        if ruta.suffix.lower() != ".svg":
+            ruta, modo = ruta.with_name(ruta.name + ".svg"), "xb"
+        try:
+            with ruta.open(modo) as archivo:
+                archivo.write(self._svg)
+        except OSError as exc:
+            _LOG.warning("No se pudo guardar la vista: %s", exc)
+            motivo = "ya existe ese archivo" if isinstance(exc, FileExistsError) else "revisá la carpeta"
+            self.estado.setText(f"No se pudo guardar: {motivo}")
+            return
+        self.estado.setText("Vista guardada")

@@ -1,6 +1,7 @@
 """Gestor de instalación y activación de plugins; no ejecuta código de terceros."""
 import logging
 import os
+import re
 import tempfile
 import threading
 from pathlib import Path
@@ -12,7 +13,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, 
 
 from .. import NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes
 from . import temas
-from .formulario import ANCHO_ETIQUETA, Seccion, recordar_en_experto
+from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
 
 _LOG = logging.getLogger(__name__)
 _CARPETA_PLUGIN = "plugins/ultima_carpeta"
@@ -61,9 +62,14 @@ def _detalle_tarea(tarea):
     return texto
 
 
+# El prefijo de `Sesion.transaccion` tapaba la causa en las 60 letras (B-1079): se dice la causa, el resto va al mouse.
+_PASO_DESHECHO = re.compile(r"(?:No se pudo aplicar: )?El paso «.*?»(?: \(\w+\))? falló y se deshizo "
+                            r"\(el documento quedó como estaba\): ")
+
+
 def _decir(estado, texto, error=False):
     """La línea de estado. Un error va en rojo, con ícono y en 60 letras (UX-9); entero, al pasar el mouse."""
-    estado.setText(_motivo(f"⚠ {texto}", 60) if error else texto)
+    estado.setText(_motivo(f"⚠ {_PASO_DESHECHO.sub('', texto)}", 60) if error else texto)
     estado.setToolTip(texto if error else "")
     temas.poner_rol(estado, "error" if error else "tenue")
 
@@ -528,7 +534,7 @@ class DialogoPreferenciasPlugin(QDialog):
                 control.setRange(-10 ** 9, 10 ** 9)
                 control.setValue(valor)
             elif type(defecto) is float:
-                control = QDoubleSpinBox()
+                control = NumeroDecimal()
                 control.setRange(-1e9, 1e9)
                 control.setDecimals(4)
                 control.setValue(valor)

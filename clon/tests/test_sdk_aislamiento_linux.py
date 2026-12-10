@@ -88,11 +88,28 @@ def test_control_no_disponible(monkeypatch):
         raise OSError("systemd no disponible")
 
     monkeypatch.setattr(aislamiento, "_probar_linux", falla)
+    monkeypatch.setattr(aislamiento, "_causa_linux", lambda: aislamiento.SIN_LINUX)
     try:
         assert not aislamiento.estado_aislamiento()["available"]
         assert aislamiento.estado_aislamiento()["reason"] == aislamiento.SIN_LINUX
     finally:
         aislamiento._estado.cache_clear()
+
+
+@pytest.mark.parametrize("userns, sysctl, systemd, esperado", [
+    (False, {"kernel/apparmor_restrict_unprivileged_userns": "1"}, True, "SIN_APPARMOR"),
+    (False, {"user/max_user_namespaces": "0"}, True, "SIN_USERNS"),
+    (False, {}, True, "SIN_LINUX"),
+    (True, {"kernel/apparmor_restrict_unprivileged_userns": "1"}, False, "SIN_SYSTEMD"),
+    (True, {}, True, "SIN_LINUX"),
+])
+def test_el_diagnostico_nombra_la_causa(monkeypatch, userns, sysctl, systemd, esperado):
+    """P-389, con el sistema simulado: AppArmor, espacios de usuario apagados o falta de systemd."""
+    monkeypatch.setattr(aislamiento.sys, "platform", "linux")
+    monkeypatch.setattr(aislamiento, "_sysctl", lambda n: sysctl.get(n, ""))
+    monkeypatch.setattr(aislamiento, "_corre", lambda argv: userns if argv[0].endswith("unshare") else systemd)
+    motivo = aislamiento._causa_linux()
+    assert motivo == getattr(aislamiento, esperado) and motivo.startswith("No disponible: ") and "\n" not in motivo
 
 
 def _kernel(version, argv, *, confirmar=False):

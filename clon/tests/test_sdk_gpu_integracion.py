@@ -65,6 +65,8 @@ def lanzamiento(monkeypatch, tmp_path):
         argv.append(argumentos)
         return SimpleNamespace(carpeta=carpeta, cancelar=lambda: None)
 
+    # Sin el aislamiento real del sistema (en Linux lo tapa AppArmor; sus pruebas están en test_sdk_aislamiento_linux).
+    monkeypatch.setattr(ejecutor.aislamiento, "usa_job_object", lambda: True)
     monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", proceso)
     return registro, argv
 

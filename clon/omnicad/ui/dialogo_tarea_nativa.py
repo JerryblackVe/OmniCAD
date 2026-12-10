@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton,
                                QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
@@ -20,14 +20,14 @@ from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from ..timeline.parametros import TEXTO
 from .dialogo_plugins import _decir, _motivo, _pie
-from .formulario import ANCHO_ETIQUETA, Seccion
+from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion
 
 _LOG = logging.getLogger(__name__)
 PAUSA_MS = 100           # cada cuánto se mira el trabajo
 VISIBLES = 5             # campos a la vista (UX); el resto en «Más opciones»
 
 
-class _Decimal(QDoubleSpinBox):
+class _Decimal(NumeroDecimal):      # punto o coma: en es-AR «2.5» se leía 25
     """Hasta 4 decimales, pero muestra solo los que hacen falta: «2», no «2,0000»."""
 
     def textFromValue(self, valor):

@@ -13,7 +13,10 @@ from .sdk_cerrojos_nativos import _exclusion
 TOPE_ACTIVOS = 2
 TOPE_ESPERA = 32
 PAUSA = 0.05
-ESPERA_CERROJO = 5
+# Tope solo contra un dueño colgado: quien retiene el cerrojo está verificando el motor (se suelta solo si muere) y
+# varias tareas a la vez esperan más de unos segundos (B-1078). Se puede cancelar mientras tanto.
+# shortcut: quien llama sin hilo propio (MCP en vivo) espera ahí; si molesta, pasar la primera toma al hilo de la cola.
+ESPERA_CERROJO = 120
 _TICKET = re.compile(r"([0-9]{16})-([0-9a-f]{12})-([ps])\Z")
 _EN_COLA = "En cola: esperando turno"
 _TERMINALES = ("terminado", "fallido", "cancelado", "tiempo", "cpu", "memoria", "disco")

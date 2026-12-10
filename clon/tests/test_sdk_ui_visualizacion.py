@@ -59,5 +59,20 @@ def test_ver_grafico_muestra_el_svg(tmp_path, monkeypatch):
         v._recibir()
         assert v.estado.text() == "" and v.boton.isEnabled()
         assert not v.imagen.isHidden() and v.imagen.renderer().isValid()
+
+        # P-390: se guarda lo que se ve; con el gráfico viejo no hay botón.
+        destino = {}
+        monkeypatch.setattr(vista.QFileDialog, "getSaveFileName", lambda *a: (destino["ruta"], ""))
+        destino["ruta"] = str(tmp_path / "grafico")
+        v.guardar.click()
+        assert (tmp_path / "grafico.svg").read_bytes().lstrip().startswith(b"<?xml")
+        assert v.estado.text() == "Vista guardada"
+        v.guardar.click()      # el diálogo no confirmó «grafico.svg»: no se pisa
+        assert v.estado.text() == "No se pudo guardar: ya existe ese archivo"
+        destino["ruta"] = str(tmp_path / "grafico.svg")
+        v.guardar.click()      # este nombre sí lo confirmó el diálogo
+        assert v.estado.text() == "Vista guardada"
+        v.selector_a.setCurrentIndex(1)
+        assert v.guardar.isHidden() and v.imagen.isHidden()
     finally:
         v.deleteLater()

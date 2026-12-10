@@ -8,9 +8,6 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| B-1078 | SDK 2.1 · Cola de motores: con 6 tareas a la vez (tope de 2 activos) dos terminan «fallido: No se pudo controlar la cola de motores» y otra espera más de 40 s en «En cola» | Abierto | Media | Reproducir con `tareas.iniciar` ×6 de «Vaso por capas» (radio 1000, altura 1000, capa 0,05) en un proceso. Causa probable: el cerrojo global de `_global` se mantiene mientras otras tareas verifican el paquete y la espera es de 5 s (`ESPERA_CERROJO`); medir y esperar el turno sin fallar. Lo hallado no es de UI: no se tocó. | `clon/omnicad/sdk_cola_nativa.py:87`; `scripts/prueba_ui/sdk21_novato.py` (escena `cola_y_cierre`) | 2026-12-09 |
-| B-1079 | SDK 2.1 · Aplicar un resultado de «Escalar parámetros» que rompe la pieza muestra «El paso «Caja1» (op1) falló y se deshizo (el documento qu…» y esconde el motivo («Las medidas de la caja deben ser positivas») | Abierto | Baja | `_decir` corta todo error a 60 letras (UX-9) y deja el motivo solo en el tooltip; que el texto corto lleve la causa y no el prefijo del paso. En el Linux de la prueba (letra más ancha) el renglón además pasa a 2 y se pisa con los botones: mirar en Windows (E11). | `clon/omnicad/ui/dialogo_plugins.py:64`; `scripts/prueba_ui/sdk21_novato.py` (escena `espiral_y_parametros`) | 2026-12-09 |
-| B-1080 | SDK 2.1 · `test_p270_mcp_cli_reuso_y_repeticion` falla en la VPS Linux con «NATIVE_UNAVAILABLE: No disponible: aislamiento Linux», con y sin AppArmor abierto, también en `main` limpio | Abierto | Baja | El test sustituye el motor pero `start_plugin_task` pasa por el aislamiento real; en WSL y Windows pasa. Hacerlo independiente del sistema (o saltarlo sin aislamiento). | `clon/tests/test_sdk_tareas_nativas.py:760` | 2026-12-09 |
 | B-1077 | Sólido › Solevación de círculos con Dirección (pasos exactos): +1,3 a +1,8 % contra Fusion (r10 h30, 30°: peso 1 +1,32 %, peso 0,5 +1,39 %, peso 2 +1,73 %; en el final −1,80 %; r10→8 +1,56 %). Los polígonos dan 0,0–0,3 %. A media altura el radio de Fusion va de 13,28 a 13,50 mm: su superficie no es de revolución. Anillo (r10 con agujero r8): Fusion ignora el agujero (12474,87, igual que el círculo solo) y OmniCAD lo respeta. Peso > 3 con el otro extremo libre: Fusion sin medir; OmniCAD usa la cuerda y, si la pared toca el eje, da error | Abierto | Media | Medir en Fusion la sección a media altura y copiar su forma; medir peso 5 con el otro extremo libre; decidir si el agujero se ignora como en Fusion | `clon/tests/test_h91_solevacion_condiciones.py`; `clon/omnicad/nucleo/superficies.py` › `_solevar_coaxial` | 2026-12-07 |
 | B-1058 | Sólido › Combinar: con superficies como cuerpos de herramienta la previa dice «La operación 'unir' falló en el kernel», sin decir que no sirven | Sin verificar | Baja | Reproducirlo eligiendo con el mouse; filtrar la selección o dar un mensaje claro como Fusion | `clon/omnicad/nucleo/geometria.py` (mensaje); visto el 5/12 en `main` con la selección puesta por código | 2026-12-05 |
 | B-1057 | Bocetos › en Linux la app puede caerse («Segmentation fault») dentro del solver mientras el diagnóstico de restricciones corre en otro hilo: una vez en `test_f5_avisa_que_calcula_y_luego_el_resultado` con 6 tests en paralelo; sola pasa 6 de 6 | Abierto | Media | Repetir con carga en la VPS y `faulthandler`; ver `solver.jac` (Rust) desde el hilo de `conflictos_sin_esperar` | `tests/test_conflictos_boceto.py::test_f5_avisa_que_calcula_y_luego_el_resultado` (VPS) | 2026-12-05 |
@@ -156,24 +153,6 @@ Cada fila salió de comparar ENSAMBLAR (uniones, componentes, grupo rígido, ví
 
 Ficha original de cada bug abierto o parcial (del PROJECT_LOG al 2026-10-20); se borra junto con su fila. La tabla
 de arriba manda sobre este texto.
-
-### B-1078 · Cola de motores: 6 tareas a la vez, dos fallan al controlar la cola
-
-- **Qué hiciste:** con el motor Rust de `ejemplos/plugins/motor_nativo` autorizado, `tareas.iniciar(plugin, "espiral", {"radio": 1000, "altura": 1000, "capa": 0.05}, entradas={})` seis veces seguidas (UI: la escena `cola_y_cierre` de `scripts/prueba_ui/sdk21_novato.py`).
-- **Esperado:** 2 activos y el resto «En cola» hasta su turno; todas terminan «listo» (tope de espera 32).
-- **Obtenido:** a los 9 s `['revisando','revisando','revisando','en_cola','fallido','en_cola']` y a los 15 s dos `fallido` con «No se pudo controlar la cola de motores»; una sigue «En cola» pasados 40 s (la tarjeta, con «Correr en exclusiva», quedó esperando) y se ve hasta tres tareas en «revisando» a la vez. Las demás terminan a los 61 s.
-- **Cómo reproducir:** `OMNICAD_PRUEBA_SALIDA=<carpeta> xvfb-run -a python scripts/prueba_ui/sdk21_novato.py` (Linux, con `kernel.apparmor_restrict_unprivileged_userns=0`) y mirar la escena de cola.
-- **Entorno:** Ubuntu 24.04 en la VPS, 8 núcleos, Python 3.12, `main` e871c92a + item/P-293.
-- **Causa probable (leída):** `OSError("No se pudo controlar la cola de motores")` sale de `_global` cuando el cerrojo sigue ocupado tras `ESPERA_CERROJO = 5` s (`sdk_cola_nativa.py:16, 87`).
-- **Esquive:** no lanzar más de 2 tareas a la vez desde un mismo proceso. **Prueba propuesta:** 6 tareas lanzadas juntas terminan todas «listo»; ninguna «fallido» por la cola.
-
-### B-1079 · El motivo de un resultado rechazado queda escondido
-
-- **Qué hiciste:** «Escalar parámetros» con factor −100 sobre un documento con una caja y un parámetro; Aplicar.
-- **Esperado:** el aviso de 1 renglón dice la causa («Las medidas de la caja deben ser positivas»).
-- **Obtenido:** «⚠ El paso «Caja1» (op1) falló y se deshizo (el documento qu…» (60 letras, UX-9); la causa solo sale al pasar el mouse. El documento queda como estaba (bien).
-- **Causa probable (leída):** `_decir(estado, texto, error=True)` corta a 60 (`dialogo_plugins.py:64`) el texto que arma `_motivo` con el prefijo del paso.
-- **Prueba propuesta:** el texto mostrado contiene «positivas».
 
 ### B-220 · Repujado con «Envolver» en un cilindro lejos del perfil repuja dando una vuelta de más
 

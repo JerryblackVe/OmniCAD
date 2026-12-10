@@ -10,13 +10,13 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Plugins nativos:** los archivos VTK/VTU con el mismo nombre de campo en puntos y celdas ya se leen: se llaman `point:nombre` y `cell:nombre` (`--field point:nombre`).
-- **Plugins nativos:** paquetes científicos grandes con NumPy u otras bibliotecas incluidas, rutas propias por motor y diagnóstico, sin instalar dependencias en OmniCAD.
+- **Plugins nativos:** paquetes científicos grandes con NumPy u otras bibliotecas incluidas, rutas propias por motor y diagnóstico (en Linux dice qué bloquea el aislamiento y cómo arreglarlo), sin instalar dependencias en OmniCAD.
 - **Plugins nativos:** pueden incluir su propio intérprete Python y ejecutar tareas fuera de OmniCAD, con diagnóstico, permisos y topes del motor.
 - **Plugins nativos:** optimizar argumentos de tareas con una grilla de valores, objetivo numérico y límites de tiempo/corridas; conservar los resultados parciales.
-- **Plugins nativos:** cola compartida con hasta dos motores simultáneos, turno exclusivo opcional y cancelación en espera. Revalidación de contenido y configuración al llegar el turno; no liberar el cupo, incluso al caer su dueño, hasta confirmar la terminación del motor y sus hijos.
+- **Plugins nativos:** cola compartida con hasta dos motores simultáneos, turno exclusivo opcional y cancelación en espera. Revalidación de contenido y configuración al llegar el turno; no liberar el cupo, incluso al caer su dueño, hasta confirmar la terminación del motor y sus hijos. Lanzar varias tareas juntas ya no falla: esperan su turno, y un resultado rechazado muestra el motivo.
 - **Plugins nativos:** encadenar una salida guardada con la entrada de otra tarea, sin exportar ni volver a importar el archivo.
 - **Plugins nativos:** las tareas pueden usar GPU CUDA opcional; sin GPU detectable, usan CPU y lo avisan.
-- **Plugins nativos:** mapas de color de campos escalares VTK/VTU y gráficos de dispersión CSV, con vista y exportación SVG sin modificar el diseño.
+- **Plugins nativos:** mapas de color de campos escalares VTK/VTU y gráficos de dispersión CSV, con vista, botón «Guardar vista…» y exportación SVG sin modificar el diseño.
 - **Plugins nativos:** opción de reutilizar resultados de tareas deterministas cuando no cambian entradas, argumentos, configuración ni paquete.
 - **Plugins nativos:** aviso de firma del publicador y huella de clave, con rechazo de firmas inválidas y de cambios de clave al actualizar.
 - **Asistentes de IA:** `omnicad setup` instala también la guía para hacer plugins (`omnicad-plugins`), junto a la del uso general.
@@ -37,6 +37,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins:** en los campos con decimales el punto y la coma valen igual: en español, «2.5» ya no queda como 25.
 - **Plugins nativos:** exportar a 3MF un resultado con muchísimos grupos ya no congela la ventana, y la CLI mantiene su salida JSON válida al rechazar un BREP dañado.
 - **Solevación pesada:** crear la solevación de círculo a ranura (desde un agente, aplicando una receta o con el botón Aceptar) ya no deja la ventana sin responder: se calcula aparte y la malla no se rehace al aceptar.
 - **Vaciado:** ya podés abrir una cara lateral curva al vaciar hacia adentro una solevación de círculo a rectángulo. En una solevación de secciones desfasadas, un espesor que el motor no puede calcular ya no deja la app esperando 15 minutos: avisa en 1 renglón «No se pudo vaciar» a los pocos segundos, también cuando se quita una cara.

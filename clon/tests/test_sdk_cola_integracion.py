@@ -1,6 +1,7 @@
 """P-281: integrar cola con preparación real, historial y revalidación de autorización."""
 import hashlib
 import os
+import threading
 import time
 
 import pytest
@@ -51,6 +52,8 @@ def entorno(tmp_path, monkeypatch):
         return motor
 
     # Aquí se sustituye el límite del SO; el custodio real se prueba en test_sdk_custodia_nativa.
+    # Sin el aislamiento real del sistema (en Linux lo tapa AppArmor; sus pruebas están en test_sdk_aislamiento_linux).
+    monkeypatch.setattr(ejecutor.aislamiento, "usa_job_object", lambda: True)
     monkeypatch.setattr(ejecutor.custodia, "EjecucionCustodiada", lambda ruta, *a, **kw: ejecutar(*a, **kw))
     return estado, archivo, trabajo
 
@@ -166,3 +169,27 @@ def test_dispositivo_se_guarda_con_la_cola_ocupada(entorno, monkeypatch):
         if t is not None and t.estado in tareas.ACTIVOS:
             t.cancelar()
             t.esperar(5)
+
+
+def test_seis_tareas_esperan_el_cerrojo_sin_fallar(entorno):
+    """B-1078: otra tarea verificando retiene el cerrojo de instalación más de 5 s; las seis terminan «listo»."""
+    estado, archivo, _ = entorno
+    tomado = threading.Event()
+
+    def retener():
+        with cola._global(gestor.carpeta()):
+            tomado.set()
+            time.sleep(6)
+
+    dueno = threading.Thread(target=retener)
+    dueno.start()
+    assert tomado.wait(5)
+    trabajos = [_iniciar(archivo) for _ in range(6)]
+    dueno.join()
+    fin = time.monotonic() + 30
+    while any(t.estado != "listo" for t in trabajos):
+        assert not any(t.estado == "fallido" for t in trabajos), [t.mensaje for t in trabajos]
+        assert time.monotonic() < fin, [t.estado for t in trabajos]
+        for motor in list(estado["motores"]):
+            motor.terminar()
+        time.sleep(0.05)

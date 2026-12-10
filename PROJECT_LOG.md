@@ -1,4 +1,8 @@
 ## Registro
+- **2026-12-09 · SDK 2.1, cierre.** Cerrados P-273 a P-276, P-279 y P-283 (1060 tests SDK). P-277/278/280/281/282 Parcial: falta Linux (WSL caído). Arreglado: en es-AR «2.5» se leía 25 en las tarjetas de plugins (`NumeroDecimal`).
+- **2026-12-09 · P-390.** La tarjeta de datos científicos tiene «Guardar vista…» (guarda el SVG que se ve). Test en sdk_ui_visualizacion; capturas claro/oscuro 100 y 150 % miradas. Falta la prueba del novato (lista nocturna).
+- **2026-12-09 · B-1080 y P-388.** Los tests con custodia simulada ya no piden el aislamiento real (`usa_job_object`). Simulado en Windows: HEAD falla 4 en gpu con «aislamiento Linux», con arreglo 58 OK. Sin correr en Linux (WSL caído).
+- **2026-12-09 · B-1078, B-1079 y P-389.** Cola: el cerrojo espera 120 s (antes 5). El aviso muestra la causa del paso deshecho. Linux nombra AppArmor/userns/systemd (probado con control simulado). Tests: sdk_cola_integracion, sdk_ui_diagnostico, sdk_aislamiento_linux.
 - **2026-12-09 · P-290 (cierra P-271 y P-270).** Motores Windows en AppContainer LPAC + Job (`sdk_contenedor_windows.py`); el 203 era `LOCALAPPDATA`. Corregida la revisión (permisos, carrera P-292). SDK 1660 OK, ruff limpio.
 - **2026-12-09 · P-288.** VTK/VTU con el mismo campo en puntos y celdas: se llaman `point:T` y `cell:T` (el resto conserva su nombre); repetido en la misma asociación se rechaza. `--field point:T`. `tests/test_sdk_campos_homonimos.py`
 - **2026-12-09 · P-292, P-385, P-386 y P-387.** `visualize_plugin_data` documenta cada parámetro y figura con efectos (modo Explicar). El historial guarda `device`/`device_message` y los devuelve al reabrir. Tests: caída en «preparando», STEP/STL con parámetros, trabajo ajeno, registro truncado.

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QDoubleSpinBox, QLineEdit, QSpinBox
+from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit, QSpinBox
 
 from omnicad import sdk, sdk_gestor_nativo
 from omnicad.nucleo import geometria as geo
@@ -119,6 +119,7 @@ def test_gestor_muestra_motivo_y_abre_preferencias(app_plugins, monkeypatch, tmp
 
 def test_preferencias_cinco_a_la_vista_y_guardan(app_plugins):
     from omnicad.ui.dialogo_plugins import DialogoPreferenciasPlugin
+    from omnicad.ui.formulario import NumeroDecimal
 
     sdk.guardar_preferencias("prueba", {"color": "verde"})
     dlg = DialogoPreferenciasPlugin("prueba")
@@ -126,7 +127,7 @@ def test_preferencias_cinco_a_la_vista_y_guardan(app_plugins):
     seccion = dlg.mas.parent()
     assert seccion.resumen.isVisible() and seccion.resumen.text() == "Opción 6: verde"
     controles = dlg.controles
-    assert [type(c) for c in controles.values()] == [QCheckBox, QSpinBox, QDoubleSpinBox, QLineEdit, QSpinBox,
+    assert [type(c) for c in controles.values()] == [QCheckBox, QSpinBox, NumeroDecimal, QLineEdit, QSpinBox,
                                                     QLineEdit]
     assert all(c.isVisible() for c in list(controles.values())[:5]) and not controles["color"].isVisible()
     assert controles["margen"].toolTip() == "Ayuda margen."

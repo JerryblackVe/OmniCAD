@@ -6,6 +6,7 @@ import hashlib
 import logging
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -19,6 +20,13 @@ SIN_WINDOWS = "No disponible: AppContainer sin verificar"           # un paquete
 SIN_APPCONTAINER = "No disponible: aislamiento Windows"             # el aislamiento falló al lanzar el motor
 AVISO_WINDOWS = "Sin aislamiento de red ni de archivos en Windows"  # solo con el Job Object
 SIN_LINUX = "No disponible: aislamiento Linux"
+# Causas que se pueden nombrar (P-389). El renglón de la tarjeta se corta: el arreglo queda al pasar el mouse.
+SIN_APPARMOR = ("No disponible: AppArmor bloquea el aislamiento. El administrador puede dar «userns» a /usr/bin/unshare "
+                "con un perfil o, bajando la protección de todo el equipo: "
+                "sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0")
+SIN_USERNS = ("No disponible: espacios de usuario apagados. El administrador puede activarlos con "
+              "user.max_user_namespaces (y kernel.unprivileged_userns_clone=1 si existe)")
+SIN_SYSTEMD = "No disponible: falta systemd de usuario. Iniciá una sesión gráfica o: loginctl enable-linger $USER"
 SIN_PLATAFORMA = "No disponible: plataforma incompatible"
 _LANZADOR = Path(__file__).with_name("sdk_aislamiento_linux.py")
 _BIBLIOTECAS = ("/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib64")
@@ -163,6 +171,36 @@ def _probar_linux():
                 ejecucion.descartar()
 
 
+def _sysctl(nombre):
+    try:
+        return Path("/proc/sys", nombre).read_text(encoding="ascii").strip()
+    except OSError:
+        return ""
+
+
+def _corre(argv):
+    try:
+        return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=5, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _causa_linux():
+    """Por qué falló el sondeo (P-389). Solo lee y prueba órdenes inocuas: no cambia nada del sistema."""
+    if sys.platform != "linux":
+        return SIN_LINUX
+    if not _corre(["/usr/bin/unshare", "--user", "--map-root-user", "/usr/bin/true"]):
+        if _sysctl("kernel/apparmor_restrict_unprivileged_userns") == "1":
+            return SIN_APPARMOR
+        if _sysctl("user/max_user_namespaces") == "0" or _sysctl("kernel/unprivileged_userns_clone") == "0":
+            return SIN_USERNS
+    elif not _corre(["/usr/bin/systemd-run", "--user", "--scope", "--quiet", "--collect", "--no-ask-password",
+                     "/usr/bin/true"]):
+        return SIN_SYSTEMD
+    return SIN_LINUX
+
+
 @functools.lru_cache(maxsize=1)
 def _estado(plataforma):
     backend, detalle = None, ""
@@ -181,12 +219,11 @@ def _estado(plataforma):
         else:
             motivo = SIN_WINDOWS
     elif plataforma == "linux-x64":
-        motivo = SIN_LINUX
         try:
-            if _probar_linux():
-                backend, motivo = "linux-namespaces", None
+            funciona = _probar_linux()
         except (OSError, ValueError, RuntimeError):
-            pass  # No hay reserva: el motor no arranca.
+            funciona = False  # No hay reserva: el motor no arranca.
+        backend, motivo = ("linux-namespaces", None) if funciona else (None, _causa_linux())
     return plataforma, backend, motivo, detalle
 
 
