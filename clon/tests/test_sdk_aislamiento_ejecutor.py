@@ -1,5 +1,6 @@
 """P-271: el punto de entrada no tiene una vía de reserva; no prueba el kernel por mocks."""
 import hashlib
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -104,3 +105,17 @@ def test_cambio_version_no_lanza(instalado, monkeypatch):
     with pytest.raises(PermissionError, match="Cambió la versión"):
         ejecutor.iniciar_tarea("p", "prueba")
     assert list(trabajos.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Las uniones son de Windows")
+def test_vigilancia_no_entra_en_uniones(tmp_path):
+    """B-1087: una unión puede apuntar a todo el disco y dejar al vigía sin atender Cancelar."""
+    import _winapi
+
+    trabajo, externo = tmp_path / "trabajo", tmp_path / "externo"
+    trabajo.mkdir()
+    externo.mkdir()
+    (externo / "grande").write_bytes(b"x" * 100000)
+    _winapi.CreateJunction(str(externo), str(trabajo / "union"))
+    (trabajo / "real").write_bytes(b"abc")
+    assert ejecutor.tamano_carpeta(trabajo) == 3

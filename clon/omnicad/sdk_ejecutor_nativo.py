@@ -121,7 +121,9 @@ def tamano_carpeta(carpeta):
                 except OSError:
                     pass
     else:
-        for raiz, _, archivos in os.walk(carpeta):
+        for raiz, carpetas, archivos in os.walk(carpeta):
+            # `os.walk` entra en las uniones de Windows (B-1087): una a `C:\\` frenaría al vigía.
+            carpetas[:] = [c for c in carpetas if not os.path.isjunction(os.path.join(raiz, c))]
             for nombre in archivos:
                 try:
                     total += os.stat(os.path.join(raiz, nombre), follow_symlinks=False).st_size

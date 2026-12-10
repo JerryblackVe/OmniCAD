@@ -179,7 +179,8 @@ def _extraer(paquete_zip, datos, destino):
 
 
 def _preparar(copia, datos, sha, actualizar):
-    """Corre con el cerrojo tomado y antes de publicar el paquete: un error acá no cambia nada de lo instalado."""
+    """Corre con el cerrojo tomado y antes de publicar el paquete: un error acá no cambia nada de lo instalado.
+    Devuelve el paso que activa la versión, para después de publicar (B-1088)."""
     nombre = datos["id"]
     raiz, previo = _raiz(nombre), _registro(nombre)
     if previo is not None and not actualizar:
@@ -198,12 +199,16 @@ def _preparar(copia, datos, sha, actualizar):
     except BaseException:
         shutil.rmtree(temporal, ignore_errors=True)
         raise
-    # Este reemplazo atómico es el que confirma la versión nueva; lo de abajo es limpieza.
-    sdk._escribir_json(raiz / _REGISTRO, {"sha256": sha, "manifest": datos, "files": archivos})
-    for hijo in raiz.iterdir():
-        if hijo.is_dir() and hijo.name != version.name:
-            shutil.rmtree(hijo, ignore_errors=True)
-    _quitar_concesion(nombre)
+
+    def confirmar():
+        # Este reemplazo atómico es el que confirma la versión nueva; lo de abajo es limpieza.
+        sdk._escribir_json(raiz / _REGISTRO, {"sha256": sha, "manifest": datos, "files": archivos})
+        for hijo in raiz.iterdir():
+            if hijo.is_dir() and hijo.name != version.name:
+                shutil.rmtree(hijo, ignore_errors=True)
+        _quitar_concesion(nombre)
+
+    return confirmar
 
 
 def instalar(ruta):
@@ -356,7 +361,8 @@ def limpiar():
     try:
         with almacen._exclusion(base):
             for hijo in base.iterdir():
-                if hijo.is_file() and hijo.name.startswith("tmp"):
+                # Los temporales no llevan extensión: `tmpx.omplugin` es el paquete de un plugin (B-1089).
+                if hijo.is_file() and hijo.name.startswith("tmp") and not hijo.suffix:
                     hijo.unlink()
                 elif hijo.suffix == ".omplugin" and not (base / hijo.stem / _REGISTRO).exists():
                     hijo.unlink()

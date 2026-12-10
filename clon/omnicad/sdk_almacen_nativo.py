@@ -16,6 +16,7 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
 
     La carpeta es privada del usuario; ocupados() consulta los IDs ajenos.
     preparar(copia, datos, sha256) corre con el cerrojo tomado, antes de publicar: si falla, no se publica nada.
+    Puede devolver `confirmar()`, que corre con el paquete ya publicado: ahí se activa la versión.
     La usa `sdk_gestor_nativo`, que es la API de instalación.
     """
     ruta, carpeta = Path(ruta), Path(carpeta)
@@ -57,8 +58,7 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
                 raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar")
             if actualizar is not None and (actualizar != nombre or not final.is_file()):
                 raise ValueError("Plugin distinto o ausente")
-            if preparar is not None:
-                preparar(temporal, datos, suma.hexdigest())
+            confirmar = preparar(temporal, datos, suma.hexdigest()) if preparar is not None else None
             if actualizar is None:
                 try:  # No reemplaza si alguien publicó antes.
                     os.link(temporal, final)
@@ -66,6 +66,13 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
                     raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar") from None
             else:
                 os.replace(temporal, final)
+            if confirmar is not None:
+                try:
+                    confirmar()
+                except BaseException:
+                    if actualizar is None:
+                        final.unlink(missing_ok=True)
+                    raise
             resultado = {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"],
                          "publisher": publicador}
             if "self_tests" in datos:
