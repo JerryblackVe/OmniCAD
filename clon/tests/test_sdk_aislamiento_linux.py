@@ -117,7 +117,9 @@ def _kernel(version, argv, *, confirmar=False):
         pytest.skip("Requiere Linux con usuario común")
     paquete, trabajo = version
     try:
-        comando = aislamiento.envolver(paquete, trabajo, argv, confirmar=confirmar)
+        with pytest.MonkeyPatch.context() as mp:      # conftest finge win-amd64 en todas las pruebas
+            mp.setattr(aislamiento.paquetes, "plataforma_actual", lambda: "linux-x64")
+            comando = aislamiento.envolver(paquete, trabajo, argv, confirmar=confirmar)
     except OSError as exc:
         pytest.skip(f"Backend Linux no disponible: {exc}")
     return subprocess.run(comando, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, cwd=trabajo)
