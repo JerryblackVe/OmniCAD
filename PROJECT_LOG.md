@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · B-1083 cerrado.** AppImage armado en WSL (appimagetool con OK de Gerardo) y corrido montado como usuario no root: aislamiento disponible y `mcp --modo vivo` responde. Cubre `test_sdk_lanzador_instalado`.
 - **2026-12-10 · B-1083/B-1085 en el paquete Linux.** PyInstaller 6.22.3 en el venv de WSL (OK de Gerardo): aislamiento disponible desde `omnicad-cli`; `omnicad-mcp --modo vivo` responde. Falta AppImage (appimagetool) y el panel instalado.
 - **2026-12-10 · B-1083 en WSL.** Con usuario no root, `estado_aislamiento()` disponible desde el código y como instalada (pasa por `--lanzador-aislado`). Falta PyInstaller en WSL (pide permiso) para binario y AppImage.
 - **2026-12-10 · B-1085 (gemelo de B-1083).** En la app instalada el Asistente lanzaba `OmniCAD -m …` como MCP; ahora `omnicad-mcp` (`test_mcp_de_la_app_instalada`). Sin probar en el instalado.
