@@ -61,6 +61,7 @@ def test_exportar_abrir_e_insertar_por_mcp_y_cli(off):
     assert _volumen(abierta.doc) == pytest.approx(6000)
     assert _ok(abierta, "insert_file", path=str(ruta))["type"] == "insertar_malla"
     assert _volumen(abierta.doc) == pytest.approx(12000)
+    _ok(abierta, "export", path=str(off / "mallas.off"))          # también exporta cuerpos de malla
 
     plugin = next(p for p in _ok(sesion, "list_plugins")["plugins"] if p["id"] == "off")
     assert plugin["formats"] == [{"extension": ".off", "label": "Malla OFF", "import": True, "export": True}]
@@ -100,10 +101,14 @@ def test_tope_de_tamano_antes_de_llamar_al_plugin(off, monkeypatch):
 
 
 def test_formas_de_opencascade_entran_como_operacion_base(off):
-    formatos.REGISTRADOS[".bloque"] = formatos.Formato("x", ".bloque", "Bloque", lambda _d: geo.caja(10, 10, 10), None)
+    # Un compuesto con un sólido y una cara suelta: la cara no se pierde.
+    forma = geo.compuesto([geo.caja(10, 10, 10), geo.caras(geo.caja(5, 5, 5))[0]])
+    formatos.REGISTRADOS[".bloque"] = formatos.Formato("x", ".bloque", "Bloque", lambda _d: forma, None)
     (off / "a.bloque").write_bytes(b"x")
     doc, _avisos = abrir_externo.documento_desde_archivo(off / "a.bloque")
-    assert doc.operaciones[0].TIPO == "operacion_base" and _volumen(doc) == pytest.approx(1000)
+    cuerpos = list(doc.estado_final.cuerpos.values())
+    assert doc.operaciones[0].TIPO == "operacion_base" and [c.tipo for c in cuerpos] == ["solido", "superficie"]
+    assert geo.volumen(cuerpos[0].forma) == pytest.approx(1000)
 
 
 def test_exportar_que_falla_no_pisa_el_archivo(off):
