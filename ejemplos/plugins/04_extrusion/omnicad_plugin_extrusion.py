@@ -4,7 +4,7 @@ from omnicad.nucleo import geometria as geo
 from omnicad.timeline import entidades as ent
 from omnicad.timeline.operaciones import Operacion, aplicar_resultado
 
-plugin = sdk.Plugin(1, sdk_minimo="1.2", descripcion="Extruye perfiles de boceto en un cuerpo nuevo.")
+plugin = sdk.Plugin(1, sdk_minimo="1.4", descripcion="Extruye perfiles de boceto en un cuerpo nuevo.")
 
 
 @plugin.operacion
@@ -30,5 +30,5 @@ class ExtruirPerfiles(Operacion):
 
 plugin.comando(ExtruirPerfiles, [
     ("perfiles", "Perfiles", "perfiles", {"ayuda": "Regiones cerradas de un mismo boceto."}),
-    ("distancia", "Distancia", "longitud"),
+    ("distancia", "Distancia", "longitud", {"asa": sdk.Flecha("perfiles")}),     # la flecha de la vista
 ], icono="extruir", ayuda="Levanta los perfiles de boceto elegidos.")

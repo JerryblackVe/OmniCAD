@@ -6,11 +6,10 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 29 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
+Abierto 28 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| P-393 | SDK 3.0 · Asas declarativas para plugins (Flecha, AsaRadial, Angulo/AnilloAngulo, CajaValor) ligadas a campos de la tarjeta | Abierto | Alta | Descriptores de datos sobre `Comando.manipuladores`; arrastrar ↔ teclar, Esc sin residuos, una prueba por tipo; solo `.whl`. [plan](../plugins/SDK_3.0_plan.md) | `ui/comando.py` › `manipuladores` (devuelve []); `_ComandoPlugin` no lo implementa; `docs/plugins/README.md`: el SDK no dibuja asas | 2026-12-10 |
 | P-394 | SDK 3.0 · Catálogo único de herramientas nativas y de plugins: mostrar/ocultar, ubicar en cinta y sugerencias, restaurar | Abierto | Alta | Auditar primero lo existente (personalizar/anclar de la cinta, `ui/sugerencias.py`, P-169, atajos); ID estable, ocultar sin desregistrar, sugerencias por contexto, MCP/CLI. [plan](../plugins/SDK_3.0_plan.md) | `ui/cinta.py` personalizar; `ui/sugerencias.py` | 2026-12-10 |
 | P-395 | SDK 3.0 · Eventos, superposiciones, controles en el visor y comandos de boceto para plugins | Abierto | Muy alta | Se parte en ítems al llegar (fases 3 y 7.3–7.5 del encargo); sin ventanas de desarrollo. [plan](../plugins/SDK_3.0_plan.md) | Encargo SDK 3.0 de Gerardo (10/12) | 2026-12-10 |
 | P-396 | SDK 3.0 · Protocolo multilenguaje: plugin interactivo con motor externo con los mismos descriptores, ejemplos Python y Rust | Abierto | Muy alta | Mismo contrato de datos que P-391–P-393; previa contra proceso externo sin trabar la ventana; respeta el aislamiento del SDK 2.1. [plan](../plugins/SDK_3.0_plan.md) | Encargo SDK 3.0 de Gerardo (10/12) | 2026-12-10 |
