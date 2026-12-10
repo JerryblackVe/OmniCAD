@@ -34,10 +34,15 @@ no se toca por esto.
 | 3 | P-393 | Asas declarativas para plugins | Descriptores `Flecha`, `AsaRadial`, `Angulo`/`AnilloAngulo` y `CajaValor` ligados a un campo de la tarjeta, sobre el gancho de asas de `ui/comando.py`. Arrastrar cambia el campo y la previa; teclear mueve el asa; Esc no deja nada; una prueba por tipo. Solo plugins en proceso (`.whl`) |
 | 4 | P-400 | Acción de plugin (tarjeta sin paso) y `sdk.llamar` a cualquier herramienta | Desde un botón del ejemplo: dibuja un boceto, crea una unión y cambia un color en un solo deshacer |
 | 5 | P-394 | Catálogo único de herramientas | Primero auditar lo que ya hay (`ui/cinta.py` › personalizar/anclar, `ui/sugerencias.py`, lista central de deshabilitados P-169, atajos). Después: ID estable por herramienta nativa o de plugin, mostrar/ocultar sin desregistrar, ubicar en la cinta y en las sugerencias por contexto (un plugin que acepta perfiles aparece al elegir un perfil, junto a Extruir), restaurar de fábrica. Por MCP/CLI. El plugin declara pestaña, grupo y contexto |
-| 6 | P-401 | Campos de tarjeta que faltan (archivo, color, calculado, condicional, deslizador) | Un ejemplo exporta a un archivo elegido y muestra un campo según otro |
-| 7 | P-395 | Eventos, superposiciones, controles en el visor y comandos de boceto | Se parte en ítems al llegar acá (fases 3 y 7.3–7.5 del encargo). Sin ventanas de desarrollo nuevas |
-| 8 | P-402 | Formatos de plugin en Abrir y Exportar | Un formato de plugin aparece en Archivo › Exportar |
-| 9 | P-396 | Protocolo multilenguaje y plugins híbridos | Un plugin interactivo con motor externo usando los mismos descriptores de datos; ejemplos reales en Python y Rust. Previa contra un proceso externo sin trabar la ventana. Respeta el aislamiento del SDK 2.1 |
+| 6 | P-403 | Herramienta compuesta: comandos que ya existen en un solo paso editable | Un ejemplo arma extruir + empalme + agujero como un paso que se edita y recalcula |
+| 7 | P-404 | Abrir un archivo aunque falte el plugin (cambia lo decidido en P-243) | Abre y se ve igual; el paso queda congelado y se avisa |
+| 8 | P-405 | Funciones públicas y estables de geometría y pasos | Los ejemplos importan solo de `omnicad.sdk`; un test cuida las firmas |
+| 9 | P-401 | Campos de tarjeta que faltan (archivo, color, calculado, condicional, deslizador) | Un ejemplo exporta a un archivo elegido y muestra un campo según otro |
+| 10 | P-406 | El plugin guarda sus datos dentro del archivo | El dato sobrevive guardar, reabrir y deshacer |
+| 11 | P-407 | Probar un plugin sin reiniciar OmniCAD | Un cambio del plugin se ve sin cerrar la app |
+| 12 | P-395 | Eventos, superposiciones, controles en el visor y comandos de boceto | Se parte en ítems al llegar acá (fases 3 y 7.3–7.5 del encargo). Sin ventanas de desarrollo nuevas |
+| 13 | P-402 | Formatos de plugin en Abrir y Exportar | Un formato de plugin aparece en Archivo › Exportar |
+| 14 | P-396 | Protocolo multilenguaje y plugins híbridos | Un plugin interactivo con motor externo usando los mismos descriptores de datos; ejemplos reales en Python y Rust. Previa contra un proceso externo sin trabar la ventana. Respeta el aislamiento del SDK 2.1 |
 
 ## Postergado (fila P-397 en [despues.md](../seguimiento/despues.md))
 
