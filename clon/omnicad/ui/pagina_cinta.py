@@ -6,8 +6,8 @@ herramientas `set_ribbon_section` / `reset_ribbon`.
 """
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton,
-                               QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
+                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from ..api import cinta_personal as cp
 from . import temas
@@ -55,6 +55,43 @@ class _Tira(QListWidget):
         super().keyPressEvent(e)
 
 
+_NOMBRES_CONTEXTO = {"cara_plana": "Una cara plana", "cara": "Una cara", "arista": "Una arista", "perfil": "Un perfil",
+                     "cuerpo": "Un cuerpo"}
+
+
+class CatalogoCinta:
+    """El control de `cinta/catalogo` (P-394): la casilla de cada herramienta de la lista (marcada = se ve) y, con clic
+    derecho, al elegir qué se la sugiere."""
+
+    def __init__(self, pagina):
+        self._pagina, self.datos = pagina, {}
+
+    def value(self):
+        return cp.a_texto(self.datos)
+
+    def setValue(self, texto):
+        self.datos = cp.leer_catalogo(texto)
+        self.mostrar()
+
+    def mostrar(self):
+        lista, fuera = self._pagina.lista, cp.ocultas(self.datos)
+        with QSignalBlocker(lista):
+            for i in range(lista.count()):
+                it = lista.item(i)
+                if it.data(Qt.UserRole) not in cp.NO_OCULTABLES:      # sin casilla: se ven siempre
+                    it.setCheckState(Qt.Unchecked if it.data(Qt.UserRole) in fuera else Qt.Checked)
+
+    def poner(self, clave, dato, valor):
+        """Anota `dato` («visible» o «contextos») de la herramienta; `valor` None lo devuelve a fábrica."""
+        propio = {k: v for k, v in self.datos.get(clave, {}).items() if k != dato}
+        if valor is not None:
+            propio[dato] = valor
+        self.datos = {**self.datos, clave: propio}
+        if not propio:
+            del self.datos[clave]
+        self._pagina.cambiado.emit()
+
+
 class PaginaCinta(QWidget):
     """Controla `cinta/personal`: `value()` es el JSON de lo que difiere de fábrica."""
     cambiado = Signal()
@@ -74,16 +111,22 @@ class PaginaCinta(QWidget):
         self.aviso.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         self.b_quitar = QPushButton("Quitar")
         self.b_fabrica = QPushButton("Volver al de fábrica")
+        self.b_restaurar = QPushButton("Restaurar toda la cinta")
         self.buscar = QLineEdit(placeholderText="Buscar una herramienta…", clearButtonEnabled=True)
         self.lista = QListWidget(objectName="herramientas_cinta")
         self.lista.setDragEnabled(True)
         self.lista.setDragDropMode(QListWidget.DragOnly)
         self.lista.setIconSize(QSize(24, 24))
         self.lista.setFixedHeight(180)
+        self.lista.setContextMenuPolicy(Qt.CustomContextMenu)
         for clave in sorted(cp.COMANDOS, key=lambda c: cp.titulo(c).lower()):
             it = QListWidgetItem(self._icono(clave), cp.titulo(clave).rstrip("…"))
             it.setData(Qt.UserRole, clave)
+            if clave in cp.NO_OCULTABLES:
+                it.setFlags(it.flags() & ~Qt.ItemIsUserCheckable)
             self.lista.addItem(it)
+        self.catalogo = CatalogoCinta(self)
+        self.catalogo.mostrar()
         fila = QHBoxLayout()
         for w in (QLabel("Sección:"), self.seccion):
             fila.addWidget(w)
@@ -93,13 +136,14 @@ class PaginaCinta(QWidget):
         acciones_fila.addWidget(self.b_quitar)
         acciones_fila.addWidget(self.b_fabrica)
         acciones_fila.addStretch(1)
+        acciones_fila.addWidget(self.b_restaurar)
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
         v.addLayout(fila)
         v.addWidget(self.tira)
         v.addLayout(acciones_fila)
         v.addWidget(self.aviso)
-        v.addWidget(QLabel("Herramientas (arrastrá una hasta la sección, o doble clic):"))
+        v.addWidget(QLabel("Herramientas (✓ se ve; arrastrala arriba; clic derecho: sugerirla):"))
         v.addWidget(self.buscar)
         v.addWidget(self.lista)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
@@ -110,6 +154,11 @@ class PaginaCinta(QWidget):
         self.buscar.textChanged.connect(self._filtrar)
         self.b_quitar.clicked.connect(self._quitar)
         self.b_fabrica.clicked.connect(self._fabrica)
+        self.b_restaurar.clicked.connect(self._restaurar)
+        self.lista.itemChanged.connect(
+            lambda it: self.catalogo.poner(it.data(Qt.UserRole), "visible",
+                                           None if it.checkState() == Qt.Checked else False))
+        self.lista.customContextMenuRequested.connect(self._menu_contextos)
         self._mostrar()
 
     # --- el control, para Preferencias
@@ -176,6 +225,35 @@ class PaginaCinta(QWidget):
         self._efectivo[self._actual()] = list(cp.SECCIONES[self._actual()])
         self._mostrar()
         self.cambiado.emit()
+
+    def _restaurar(self):
+        """Secciones, ocultas y sugerencias como vienen de fábrica (Cancelar lo deshace)."""
+        self._efectivo = cp.efectivas({})
+        self.catalogo.datos = {}
+        self.catalogo.mostrar()
+        self._mostrar()
+        self.cambiado.emit()
+
+    def menu_de(self, clave):
+        """«Sugerir al elegir…»: una casilla por contexto."""
+        menu = QMenu(self)
+        menu.addSection("Sugerirla al elegir")
+        actuales = cp.contextos_de(clave, self.catalogo.datos)
+        for contexto in cp.CONTEXTOS:
+            a = menu.addAction(_NOMBRES_CONTEXTO[contexto])
+            a.setCheckable(True)
+            a.setChecked(contexto in actuales)
+            a.toggled.connect(lambda si, c=contexto: self._sugerir(clave, c, si))
+        return menu
+
+    def _sugerir(self, clave, contexto, si):
+        actuales = set(cp.contextos_de(clave, self.catalogo.datos)) ^ {contexto}
+        self.catalogo.poner(clave, "contextos", [c for c in cp.CONTEXTOS if c in actuales])
+
+    def _menu_contextos(self, punto):
+        it = self.lista.itemAt(punto)
+        if it is not None:
+            self.menu_de(it.data(Qt.UserRole)).exec(self.lista.viewport().mapToGlobal(punto))
 
     def _filtrar(self, texto):
         t = texto.strip().lower()

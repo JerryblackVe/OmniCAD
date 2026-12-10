@@ -2,7 +2,7 @@
 (docs/plugins/README.md › «Acciones»)."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.5", descripcion="Arma una bisagra de muestra con las herramientas de la app.")
+plugin = sdk.Plugin(1, sdk_minimo="1.7", descripcion="Arma una bisagra de muestra con las herramientas de la app.")
 
 
 @plugin.accion("armar", "Armar bisagra", [

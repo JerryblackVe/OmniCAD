@@ -5,6 +5,10 @@ las herramientas `get_ribbon` / `set_ribbon_section` / `reset_ribbon`.
 
 Lo elegido se guarda en la preferencia `cinta/personal` (JSON «PESTAÑA/GRUPO» → lista de claves de comando); una sección
 que no está ahí queda como de fábrica.
+
+Catálogo (P-394): la clave de comando es el ID estable de cada herramienta, nativa o de plugin
+(`plugin_<ID>__<nombre>`). La preferencia `cinta/catalogo` guarda, por herramienta, si está oculta y en qué contextos
+de las sugerencias aparece. Ocultar no desregistra: siguen el atajo, el buscador, la API y editar sus pasos.
 """
 import json
 
@@ -13,6 +17,18 @@ from .catalogo_atajos import CATALOGO as COMANDOS
 from .catalogo_cinta import SECCIONES
 
 MAXIMO = 8          # botones grandes por sección: con más, la cinta no entra en una pantalla de 1024 px
+
+# Comandos sugeridos según lo elegido (PL5), por contexto y en orden de prioridad. «cara_plana» además de «cara».
+SUGERIDOS = {
+    "cara_plana": ("extruir_cara",),
+    "cara": ("pulsar_tirar", "desfase", "vaciado", "aspecto", "medir"),
+    "arista": ("empalme_3d", "chaflan_3d", "desfase", "medir"),
+    "perfil": ("extruir", "revolucion"),
+    "cuerpo": ("mover_copiar", "aspecto", "material_fisico", "quitar"),
+}
+CONTEXTOS = tuple(SUGERIDOS)
+EXTRAS = 2          # lugares de la tira que pueden tomar las herramientas agregadas (plugins o elegidas)
+NO_OCULTABLES = ("sk_terminar", "sk_terminar_auto")          # sin ellas no se sale del boceto
 
 
 # UX-16, modo simple: cada sección deja un botón grande (el de uso más común, el primero de fábrica) salvo estas; así una
@@ -90,6 +106,63 @@ def validar(seccion, claves):
     if len(claves) > maximo(seccion):
         return "Una sección lleva como mucho %d botones." % maximo(seccion)
     return None
+
+
+def existe(clave):
+    return clave in COMANDOS or de_plugin(clave)
+
+
+def leer_catalogo(texto):
+    """{clave: {"visible": False, "contextos": [...]}} de `cinta/catalogo`; lo roto o desconocido se ignora."""
+    try:
+        datos = json.loads(texto or "{}")
+    except (ValueError, RecursionError):
+        return {}
+    salida = {}
+    for clave, d in datos.items() if isinstance(datos, dict) else ():
+        if not existe(clave) or not isinstance(d, dict):
+            continue
+        limpio = {}
+        if d.get("visible") is False and clave not in NO_OCULTABLES:
+            limpio["visible"] = False
+        if isinstance(d.get("contextos"), list):
+            limpio["contextos"] = [c for c in CONTEXTOS if c in d["contextos"]]
+        if limpio:
+            salida[clave] = limpio
+    return salida
+
+
+def ocultas(catalogo):
+    return {clave for clave, d in catalogo.items() if d.get("visible") is False}
+
+
+def de_plugins():
+    """{clave: (sección declarada o None, contextos declarados)} de los comandos de plugin cargados."""
+    from ..sdk import UBICACIONES
+    return UBICACIONES
+
+
+def contextos_de(clave, catalogo):
+    """En qué contextos se sugiere la herramienta: lo elegido por la persona, o lo de fábrica (o lo que declara el plugin)."""
+    propios = catalogo.get(clave, {}).get("contextos")
+    if propios is not None:
+        return list(propios)
+    declarados = de_plugins().get(clave, (None, ()))[1]
+    return [c for c in CONTEXTOS if clave in SUGERIDOS[c] or c in declarados]
+
+
+def sugeridos(tipos, catalogo):
+    """(de fábrica, agregadas): las claves que aplican a los `tipos` elegidos, sin repetir y sin las ocultas."""
+    fuera = ocultas(catalogo)
+    candidatas = list(dict.fromkeys([*de_plugins(), *catalogo]))
+    base, extras = [], []
+    for contexto in CONTEXTOS:
+        if contexto not in tipos:
+            continue
+        base += [c for c in SUGERIDOS[contexto] if contexto in contextos_de(c, catalogo)]
+        extras += [c for c in candidatas if c not in SUGERIDOS[contexto] and contexto in contextos_de(c, catalogo)]
+    base = [c for c in dict.fromkeys(base) if c not in fuera]
+    return base, [c for c in dict.fromkeys(extras) if c not in fuera and c not in base]
 
 
 def a_texto(personal):

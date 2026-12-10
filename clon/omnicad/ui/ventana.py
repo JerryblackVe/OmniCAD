@@ -912,7 +912,11 @@ class VentanaPrincipal(QMainWindow):
         c.tamano_planos = p["graficos/tamano_planos"]
         self.aplicar_teclas()
         if getattr(self, "cinta", None) is not None:
-            self.cinta.personalizar(cinta_personal.leer(p["cinta/personal"]), simple=p["interfaz/modo"] != "experto")
+            catalogo = cinta_personal.leer_catalogo(p["cinta/catalogo"])
+            self.cinta.personalizar(cinta_personal.leer(p["cinta/personal"]), simple=p["interfaz/modo"] != "experto",
+                                    ocultas=cinta_personal.ocultas(catalogo))
+            self.tira.catalogo = catalogo
+            self._actualizar_sugerencias()
             self._instalar_filtros_cinta()
         self.refrescar_barra_fijados()
         if self.asistente is not None:
@@ -2745,7 +2749,7 @@ class VentanaPrincipal(QMainWindow):
         tipos = tipos_de_seleccion(self.seleccion)
         if "cara" in tipos and any(h.get("plano") is not None for h in self.seleccion):
             filas.append(("Crear boceto", self._boceto_en_seleccion))
-        for clave in comandos_sugeridos(tipos, CATALOGO, maximo=None):
+        for clave in comandos_sugeridos(tipos, CATALOGO, maximo=None, catalogo=self.tira.catalogo):
             clase = CATALOGO[clave]
             filas.append((clase.TITULO, lambda c=clase: self.ejecutar_comando(c()), getattr(clase, "ATAJO", "") or ""))
         if "apoyar" in CATALOGO and self.doc.estado_final.cuerpos:   # con lo elegido, o con todo si no hay nada

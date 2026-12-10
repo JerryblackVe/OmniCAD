@@ -398,6 +398,7 @@ class Cinta(QWidget):
         self.pila.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.pestanas = []
         self._personal = {}               # P-164: «PESTAÑA/GRUPO» → botones elegidos en Preferencias › Cinta
+        self._ocultas = set()             # P-394: herramientas que la persona ocultó
         self.simple = simple              # UX-16: la cinta del modo simple muestra menos botones grandes
         self._paginas = [*PESTANAS, *CONTEXTUALES]       # (nombre, grupos) de cada página de la pila, en su orden
         for i, (nombre, grupos) in enumerate(PESTANAS):
@@ -452,24 +453,48 @@ class Cinta(QWidget):
                 elegidos = cp.de_modo(seccion, True)
             if elegidos is not None:
                 rapidos = [c for c in elegidos if c in self.acciones]
+            propias = [_i(self.acciones[c].property("titulo"), c) for c, (donde, _ctx) in cp.de_plugins().items()
+                       if donde == seccion and c in self.acciones]
+            if propias:
+                items = [*items, SEP, *propias]
             salida.append((titulo, rapidos, items))
-        return salida
+        return [(t, [c for c in r if c not in self._ocultas], self._sin_ocultas(i)) for t, r, i in salida]
+
+    def _sin_ocultas(self, items):
+        """El menú de un grupo sin lo oculto: tampoco quedan submenús vacíos ni separadores de más."""
+        if not self._ocultas:
+            return items
+        salida = []
+        for it in items:
+            if it == SEP:
+                if salida and salida[-1] != SEP:
+                    salida.append(it)
+            elif it[0] == "sub":
+                dentro = self._sin_ocultas(it[2])
+                if dentro or not it[2]:
+                    salida.append((it[0], it[1], dentro, *it[3:]))
+            elif it[2] not in self._ocultas:
+                salida.append(it)
+        return salida[:-1] if salida and salida[-1] == SEP else salida
 
     def botones(self, seccion):
         """Las claves que la sección muestra ahora: las elegidas por la persona o las de fábrica del modo."""
         return list(self._personal.get(seccion, cp.de_modo(seccion, self.simple)))
 
-    def personalizar(self, personal, simple=None):
+    def personalizar(self, personal, simple=None, ocultas=None):
         """Pone los botones elegidos en Preferencias › Cinta ({«PESTAÑA/GRUPO»: [claves]}); rehace solo las pestañas que
-        cambiaron."""
+        cambiaron (todas si cambia el modo o lo oculto)."""
         antes, self._personal = self._personal, dict(personal)
         cambio_modo = simple is not None and simple != self.simple
+        rehacer = cambio_modo or ocultas is not None and ocultas != self._ocultas
+        if ocultas is not None:
+            self._ocultas = set(ocultas)
         if cambio_modo:
             self.simple = simple
         actual = self.pila.currentIndex()
         for i, (nombre, grupos) in enumerate(self._paginas):
             claves = {k for k in {**antes, **self._personal} if k.startswith(nombre + "/")}
-            if not cambio_modo and all(antes.get(k) == self._personal.get(k) for k in claves):
+            if not rehacer and all(antes.get(k) == self._personal.get(k) for k in claves):
                 continue
             viejo = self.pila.widget(i)
             self.pila.insertWidget(i, self._fila_grupos(self._efectivos(nombre, grupos), nombre))

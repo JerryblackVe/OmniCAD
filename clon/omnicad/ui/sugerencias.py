@@ -9,15 +9,9 @@ abierto o si se está dibujando un boceto. Una cara PLANA además ofrece «Extru
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QToolButton
 
+from ..api import cinta_personal as cp
+
 MAXIMO = 6
-# Por tipo de lo elegido, en orden de prioridad (claves de `ui/comandos.CATALOGO`).
-SUGERIDOS = {
-    "cara_plana": ("extruir_cara",),
-    "cara": ("pulsar_tirar", "desfase", "vaciado", "aspecto", "medir"),
-    "arista": ("empalme_3d", "chaflan_3d", "desfase", "medir"),
-    "perfil": ("extruir", "revolucion"),
-    "cuerpo": ("mover_copiar", "aspecto", "material_fisico", "quitar"),
-}
 
 
 def tipos_de_seleccion(seleccion):
@@ -29,12 +23,15 @@ def tipos_de_seleccion(seleccion):
     return tipos
 
 
-def comandos_sugeridos(tipos, disponibles, maximo=MAXIMO):
+def comandos_sugeridos(tipos, disponibles, maximo=MAXIMO, catalogo=None):
     """Claves de los comandos que aplican a la selección de `tipos`, sin repetir y solo los que están en
-    `disponibles`; con `maximo=None`, todos."""
-    claves = [c for tipo, lista in SUGERIDOS.items() if tipo in tipos for c in lista]
-    claves = [c for c in dict.fromkeys(claves) if c in disponibles]
-    return claves if maximo is None else claves[:maximo]
+    `disponibles`; con `maximo=None`, todos. `catalogo` (P-394): lo oculto no sale y las agregadas (plugins o
+    elegidas) tienen hasta `cp.EXTRAS` lugares al final."""
+    base, extras = ([c for c in lista if c in disponibles] for lista in cp.sugeridos(tipos, catalogo or {}))
+    if maximo is None:
+        return base + extras
+    extras = extras[:cp.EXTRAS]
+    return base[:maximo - len(extras)] + extras
 
 
 class TiraSugerencias(QFrame):
@@ -47,6 +44,7 @@ class TiraSugerencias(QFrame):
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.acciones = acciones
         self.claves = []
+        self.catalogo = {}      # P-394: `cinta/catalogo` (lo pone la ventana al aplicar preferencias)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(6, 4, 6, 4)
         lay.setSpacing(4)
@@ -54,7 +52,7 @@ class TiraSugerencias(QFrame):
 
     def mostrar_para(self, tipos):
         """Arma los botones de los `tipos` elegidos (conjunto vacío = ocultar). Devuelve las claves mostradas."""
-        claves = comandos_sugeridos(tipos, self.acciones)
+        claves = comandos_sugeridos(tipos, self.acciones, catalogo=self.catalogo)
         if claves != self.claves:
             self.claves = claves
             lay = self.layout()
