@@ -90,6 +90,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
         self.patrones = []             # patrones de boceto editables (ver `_patron`)
         self.ultimo_patron = None
         self.geo3d = {}                # geometría fuera del plano (Boceto 3D de Fusion): ver restricciones.boceto3d
+        self.partidas = {}             # curva → veces que se partió: las tarjetas de plugin la piden de nuevo
         self._siguiente = 1
 
     # ------------------------------------------------------------ ids
@@ -280,6 +281,8 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
             d["objetos"] = pickle.loads(pickle.dumps(list(self.objetos.values()), -1))
         if self.props_curvas:
             d["props_curvas"] = [{"id": k, **v} for k, v in self.props_curvas.items()]
+        if self.partidas:
+            d["partidas"] = [[k, v] for k, v in self.partidas.items()]
         if any(self.geo3d.values()):
             from . import boceto3d
             d["geo3d"] = boceto3d.a_dict(self.geo3d)
@@ -289,6 +292,7 @@ class Boceto(_Texto, _Crear, _Proyeccion, _Consultas, _Cortes, _Esquinas, _Desfa
     def desde_dict(cls, d):
         b = cls()
         b._siguiente = d.get("siguiente_id", 1)
+        b.partidas = dict(d.get("partidas", []))
         b.proyecciones = copy.deepcopy(d.get("proyecciones", []))
         for n, r in enumerate(b.proyecciones, 1):          # los proyectos viejos no numeraban sus proyecciones
             r.setdefault("id", n)

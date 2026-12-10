@@ -108,6 +108,8 @@ class _Cortes:
         pa = ext[0] if ini is None else self._punto_corte(ini, nuevos)
         pb = ext[1] if fin is None else self._punto_corte(fin, nuevos)
         ident = self._nuevo_id() if nuevo else cid
+        if nuevo:
+            self.partidas[cid] = self.partidas.get(cid, 0) + 1
         estilo = dict(construccion=c.construccion, eje=c.eje, proyectada=c.proyectada)
         if isinstance(c, Linea):
             k = Linea(ident, pa, pb, **estilo)

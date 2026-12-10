@@ -372,6 +372,8 @@ def traducir_referencias(sesion, clase, params, actuales=None, elementos=True):
             salida[clave] = _una(sesion, clave, valor, elementos)
         else:
             salida[clave] = _lista(sesion, clave, valor, elementos)
+    if clase.TIPO.startswith("plugin_"):    # igual que la tarjeta: partir después la curva elegida es un error
+        salida = {k: sdk.sellar_curvas(v, sesion.doc.estado_final) for k, v in salida.items()}
     return salida, [k for k in salida if k not in params or salida[k] != params[k]]
 
 

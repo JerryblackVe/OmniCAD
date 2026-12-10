@@ -386,19 +386,39 @@ def test_mover_la_pieza_entera_sigue_valiendo():
     assert geo.area(elegida.forma) == pytest.approx(math.pi * 25)
 
 
-def test_curva_partida_queda_en_el_tramo_que_conserva_su_numero():
-    """Una curva se reconoce por su número, como en los comandos nativos: partirla no la deja ambigua (no hay con
-    qué distinguir «la partí» de «la acorté»), queda el tramo que conserva el número."""
+def _linea_cruzada():
+    """Boceto con una línea de (0,0) a (20,0) que dos líneas cruzan en x=7 y x=13."""
     sesion = api.Sesion(Documento())
     _ok(sesion, "create_sketch", plane="XY")
     for x1, y1, x2, y2 in ((0, 0, 20, 0), (7, -5, 7, 5), (13, -5, 13, 5)):
         _ok(sesion, "draw_line", start_x=x1, start_y=y1, end_x=x2, end_y=y2)
     boceto = sesion.doc.operaciones[-1].id
     linea = _ok(sesion, "get_sketch")["entities"][0]["id"]
-    _ok(sesion, "split_sketch_curve", curve=linea, point=[10, 0])
-    ref = {"tipo": "curva_boceto", "boceto": boceto, "curva": linea}
-    (tramo,) = sdk.resolver_seleccion(ref, sesion.doc.estado_final, "curva_boceto")
-    assert geo.caja_envolvente(tramo.forma)[1][0] == pytest.approx(7, abs=1e-3)
+    return sesion, {"tipo": "curva_boceto", "boceto": boceto, "curva": linea}
+
+
+@pytest.mark.parametrize("herramienta, clave, punto", [("split_sketch_curve", "curve", {"point": [10, 0]}),
+                                                        ("trim_sketch_curve", "entity", {"x": 10, "y": 0})])
+def test_curva_partida_despues_de_elegirla_se_pide_de_nuevo(herramienta, clave, punto):
+    """Partir, o recortar el medio, deja el número en un tramo: no es lo elegido y no se toma en silencio."""
+    sesion, ref = _linea_cruzada()
+    elegida = sdk.sellar_curvas(ref, sesion.doc.estado_final)
+    sdk.resolver_seleccion(elegida, sesion.doc.estado_final, "curva_boceto")
+    _ok(sesion, herramienta, **{clave: ref["curva"]}, **punto)
+    _falla(sesion, elegida, "curva_boceto", "se partió")
+    assert sdk.curvas_para_editar([elegida], sesion.doc.estado_final) == []
+    # elegida de nuevo, ya partida, vale (y la anotación viaja con el boceto guardado)
+    otra = sdk.sellar_curvas(ref, sesion.doc.estado_final)
+    sdk.resolver_seleccion(otra, sesion.doc.estado_final, "curva_boceto")
+    assert sdk.curvas_para_editar([otra], sesion.doc.estado_final) == [ref]
+
+
+def test_curva_acortada_sigue_valiendo():
+    sesion, ref = _linea_cruzada()
+    elegida = sdk.sellar_curvas(ref, sesion.doc.estado_final)
+    _ok(sesion, "trim_sketch_curve", entity=ref["curva"], x=18, y=0)
+    (tramo,) = sdk.resolver_seleccion(elegida, sesion.doc.estado_final, "curva_boceto")
+    assert geo.caja_envolvente(tramo.forma)[1][0] == pytest.approx(13, abs=1e-3)
 
 
 @pytest.mark.parametrize("tipo, donde, campo", [("vertice", (0, 0, 20), "punto"), ("arista", (0, 15, 20), "eje")])
@@ -425,3 +445,13 @@ def test_cara_de_una_pieza_movida_por_una_union():
     estado = sesion.doc.estado_final
     (cara,) = sdk.resolver_seleccion(ref, estado, "cara_plana")
     assert cara.forma.IsSame(refs.subformas(estado.cuerpos[bloque].forma, "cara")[0])
+
+
+def test_las_herramientas_anotan_la_curva_elegida(monkeypatch):
+    """Por MCP o CLI vale lo mismo que en la tarjeta: la forma corta queda anotada y partir después es un error."""
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, _Base.TIPO, (_Base, (("base", "Base", "curva_boceto"),), "caja", "P."))
+    sesion, ref = _linea_cruzada()
+    params, _ = traducir_referencias(sesion, _Base, {"base": {"sketch": ref["boceto"], "curve": ref["curva"]}})
+    assert params["base"]["partida"] == 0
+    _ok(sesion, "split_sketch_curve", curve=ref["curva"], point=[10, 0])
+    _falla(sesion, params["base"], "curva_boceto", "se partió")

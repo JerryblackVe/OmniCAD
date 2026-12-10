@@ -4,8 +4,8 @@ from copy import deepcopy
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage
 
-from ...sdk import (CAMPOS_VISIBLES, _Panel, nombre_seleccion, partes_campo, resolver_seleccion, texto_panel,
-                    tipos_seleccion)
+from ...sdk import (CAMPOS_VISIBLES, _Panel, curvas_para_editar, nombre_seleccion, partes_campo,
+                    resolver_seleccion, sellar_curvas, texto_panel, tipos_seleccion)
 from ...timeline.operaciones import ErrorOperacion
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from ..comando import (Casilla, Comando, Entero, ErrorComando, Expresion, Info, Opciones, Seleccion, Texto, hits,
@@ -68,7 +68,8 @@ class _ComandoPlugin(Comando):
                 valores[clave] = hits_cuerpos(valores[clave], ctx.estado)
             elif tipos_seleccion(tipo):
                 refs = valores[clave] if isinstance(valores[clave], list) else [valores[clave]]
-                valores[clave] = hits([r for r in refs if isinstance(r, dict)], ctx.estado)
+                valores[clave] = hits(curvas_para_editar([r for r in refs if isinstance(r, dict)], ctx.estado),
+                                      ctx.estado)
         return valores
 
 
@@ -77,11 +78,12 @@ def _referencias(refs, tipo, seleccion, ctx):
     tipos, varios = seleccion
     if not refs or not all(isinstance(r, dict) for r in refs) or not varios and len(refs) > 1:
         raise ErrorComando(f"Elegí: {nombre_seleccion(tipos)}")
+    refs = sellar_curvas(deepcopy(refs), ctx.estado)
     try:
         resolver_seleccion(refs, ctx.estado, tipo)
     except ErrorOperacion as exc:
         raise ErrorComando(f"Volvé a elegir: {nombre_seleccion(tipos)}") from exc
-    return deepcopy(refs)
+    return refs
 
 
 class _PanelPlugin(Comando):

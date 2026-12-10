@@ -245,7 +245,9 @@ def ejecutar(self, estado, ctx):
   `ErrorOperacion` que lo dice: nunca toman otro en su lugar.
 - Con caras, aristas y vértices son más estrictas que los comandos propios: si otra se parece casi igual, o la pieza
   cambió de cantidad de caras y la elegida ya no está en su lugar, piden volver a elegir.
-- Una curva de boceto se reconoce por su número: si se la parte, queda el tramo que conserva ese número.
+- Si la curva de boceto elegida se parte (Partir, o Recortar el medio), las dos piden volver a elegir. La tarjeta, el
+  MCP y la CLI anotan en la referencia cuántas veces se había partido (`partida`); una referencia armada a mano sin
+  esa clave no se controla.
 - Para un plano, un eje o un punto, `ent.como_plano(e)`, `ent.como_eje(e)` y `ent.como_punto(e)` los dan igual venga
   de donde venga (cara, arista, plano de origen, boceto).
 - Un `cuerpo` es su id: `estado.cuerpos[self.p["cuerpo"]]` (en un campo con varios tipos a la vez se guarda como

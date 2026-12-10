@@ -109,3 +109,64 @@ def test_esc_con_algo_elegido_no_deja_nada(ventana):
     QTest.keyClick(v.visor, Qt.Key_Escape)
     QApplication.processEvents()
     assert v.panel is None and v.doc.a_dict()["operaciones"] == pasos
+
+
+class _Guia(Operacion):
+    TIPO = "plugin_prueba__guia_v1"
+    ETIQUETA = "Guía"
+    PARAMS = {"linea": []}
+
+    def dependencias(self):
+        return super().dependencias() | ent.dependencias_de(self.p["linea"])
+
+    def ejecutar(self, estado, ctx):
+        sdk.resolver_seleccion(self.p["linea"], estado, "curvas_boceto")
+
+
+def test_curva_partida_despues_de_elegirla_vuelve_vacia_al_editar(ventana, monkeypatch):
+    v = ventana
+    campos = (("linea", "Líneas", "curvas_boceto"),)
+    clase = crear_comando(_Guia.TIPO, (_Guia, campos, "caja", "Elegí una línea."))
+    monkeypatch.setitem(TIPOS_OPERACION, _Guia.TIPO, _Guia)
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, _Guia.TIPO, (_Guia, campos, "caja", "Elegí una línea."))
+    monkeypatch.setitem(CATALOGO, _Guia.TIPO, clase)
+    monkeypatch.setitem(POR_TIPO, _Guia.TIPO, clase)
+    registrar(clase)
+    boceto = Boceto()
+    linea = boceto.agregar_linea((0, 60), (30, 60))
+    boceto.agregar_linea((10, 50), (10, 70))
+    boceto.agregar_linea((20, 50), (20, 70))
+    sk = OpBoceto(v.doc.nuevo_id(), "Boceto2", boceto=boceto)
+    v.doc.agregar(sk)
+    v.visor.vista("arriba")
+    QApplication.processEvents()
+
+    panel = v.ejecutar_comando(CATALOGO[_Guia.TIPO]())
+    QApplication.processEvents()
+    _clic(v, (4, 60, 0))
+    panel.aceptar()
+    QApplication.processEvents()
+    op = v.doc.operaciones[-1]
+    assert op.p["linea"] == [{"tipo": "curva_boceto", "boceto": sk.id, "curva": linea, "partida": 0}]
+    v.editar_operacion(op.id)           # sin partir, la elección sigue ahí y un clic encima la saca
+    QApplication.processEvents()
+    assert [h["ref"]["curva"] for h in v.panel.valores["linea"]] == [linea]
+    v.panel._activar(next(c for c in v.panel.campos if c.clave == "linea"))     # lleno no arranca activo
+    _clic(v, (4, 60, 0))
+    assert v.panel.valores["linea"] == []
+    QTest.keyClick(v.visor, Qt.Key_Escape)
+    QApplication.processEvents()
+
+    v.editar_operacion(sk.id)                       # se parte como lo hace la persona: en el editor del boceto
+    lienzo = v.modo_boceto.lienzo
+    assert lienzo.aplicar_cambio(lambda: lienzo.b.partir(linea, (15, 60)), operacion=True)
+    v.modo_boceto.terminar()
+    QApplication.processEvents()
+    assert "se partió" in v.doc.resultado(op.id).mensaje
+    v.editar_operacion(op.id)
+    QApplication.processEvents()
+    assert v.panel.valores["linea"] == []
+    _clic(v, (4, 60, 0))
+    v.panel.aceptar()
+    QApplication.processEvents()
+    assert v.doc.resultado(op.id).estado == "ok" and v.doc.operacion(op.id).p["linea"][0]["partida"] == 2     # dos cruces: dos tramos nuevos

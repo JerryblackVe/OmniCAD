@@ -268,6 +268,25 @@ def _es_del_tipo(entidad, ref, tipo):
     return entidad.tipo == tipo
 
 
+def sellar_curvas(valor, estado):
+    """Anota en cada curva de boceto elegida cuántas veces se partió. Si después se parte, `resolver_seleccion` pide
+    elegirla de nuevo en vez de quedarse con el tramo que conservó el número. La anotación que ya está no se pisa."""
+    if isinstance(valor, list):
+        return [sellar_curvas(v, estado) for v in valor]
+    if isinstance(valor, dict) and valor.get("tipo") == "curva_boceto" and "partida" not in valor:
+        br = estado.bocetos.get(valor.get("boceto"))
+        if br is not None:
+            return dict(valor, partida=br.boceto.partidas.get(valor.get("curva"), 0))
+    return valor
+
+
+def curvas_para_editar(refs, estado):
+    """Lo que vuelve a un campo al editar el paso: sin la anotación (queda igual a lo que da un clic, que así la saca)
+    y sin las curvas que se partieron, que hay que elegir otra vez."""
+    return [{k: v for k, v in r.items() if k != "partida"} for r in refs
+            if "partida" not in r or sellar_curvas({k: v for k, v in r.items() if k != "partida"}, estado) == r]
+
+
 def resolver_seleccion(valor, estado, tipo):
     """Para `ejecutar`: las entidades (`.forma`, `.plano`, `.eje`, `.punto`) de lo que guardó un campo de selección,
     en su orden. `tipo`: el mismo que se declaró en la tarjeta. Una referencia borrada, de otro tipo o que ya no se
@@ -298,6 +317,8 @@ def resolver_seleccion(valor, estado, tipo):
             raise ErrorOperacion(f"Se esperaba {nombre_seleccion(tipos)}")
         if ref["tipo"] in ("cara", "arista", "vertice") and ent.dudosa(ref, entidad, estado):
             raise ErrorOperacion("La pieza cambió y no sé cuál era: volvé a elegir")
+        if "partida" in ref and ref["partida"] != entidad.boceto.boceto.partidas.get(ref["curva"], 0):
+            raise ErrorOperacion("La curva se partió: volvé a elegirla")
         if entidad.tipo == "perfil":
             # El resolvedor nativo re-vincula por parecido y solo lo anota en el registro: acá es un error.
             if entidad.forma is None or not set(ref["firma"]) <= entidad.perfil.firma:
