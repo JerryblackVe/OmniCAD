@@ -1,6 +1,6 @@
 ## Registro
-- **2026-12-10 · Traspaso OmniCAD · P-391.** 1) Hecho en `item/P-391` (3 commits), sin push ni merge. 2) Falta integrar y la prueba de novato (lista nocturna). 3) P-398 nueva. 4) Sigue P-392. 5) Sin pendientes de código.
-- **2026-12-10 · P-391 (SDK 1.2).** Tarjetas: perfil, curva, plano, eje, punto, cara plana y varios tipos por campo; `sdk.resolver_perfiles`/`resolver_seleccion`; referencia borrada, cambiada o ambigua = error. Tests: test_sdk_seleccion(_ui).
+- **2026-12-10 · Traspaso OmniCAD · P-391.** 1) Hecho en `item/P-391` , sin push ni merge. 2) Parcial: falta decidir curva partida; integrar y prueba de novato. 3) P-398 nueva. 4) Sigue P-392. 5) Sin pendientes de código.
+- **2026-12-10 · P-391 (SDK 1.2).** Tarjetas: perfil, curva, plano, eje, punto, cara plana y varios tipos por campo; `sdk.resolver_perfiles`/`resolver_seleccion`; referencia borrada, cambiada o ambigua = error (`referencias.es_dudosa`; 4 fallas halladas y corregidas). Tests: test_sdk_seleccion(_ui).
 - **2026-12-10 · Traspaso OmniCAD · Chat maestro.** 1) B-1087 a B-1089 cerrados (`ac1244c4`); commits locales sin subir: push solo con el OK de Gerardo.
 2) B-1085 Parcial: falta probar el panel del Asistente en la app instalada. 3) Abiertos: B-1086, B-1090 a B-1093.
 3) B-1094: prueba roja en `main`; `test_cuerpos_partidos.py` tiene un cambio sin guardar que no es de esta sesión.
@@ -943,3 +943,4 @@
 - **2026-11-21 · B-512 (curvatura arco–spline R ≤ 0,5, Parcial).** `solver.py`: `acomodar_tangente` reintenta con `_semilla_curvatura` (puntos de ajuste al lado del centro, achicados); el arco ya no se mueve. Test `test_b512_curvatura_con_radio_chico_no_mueve_el_arco`; ruff limpio, 2222 tests afectados OK. Queda `extrude` con cota inválida (sin repro).
 - **2026-11-21 · B-785 (E3).** Casilla «Suprimir» (marcada por defecto) en el panel de patrón: desmarcada quita las casillas de las copias y entran todas; al marcarla vuelven las excluidas (`ControlPatron._excluidas`). Test: `test_b785_suprimir_patron.py`; 58 OK, ruff limpio. Sin commit.
 - **2026-11-21 · Traspaso E1 (B-512 Parcial; sin ítem).** 1) B-512 curvatura arco–spline R ≤ 0,5 arreglada en `~/OmniCAD-B-512` (solver.py `_semilla_curvatura`, sin commit; el worktree trae además cambios de E8 para separar). 2) Queda de B-512 solo `extrude` con cota inválida (sin repro). 3) Próximo: el ítem de boceto que mande el coordinador.
+- [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.

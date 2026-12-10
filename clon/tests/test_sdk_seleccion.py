@@ -410,3 +410,18 @@ def test_pared_borrada_no_pasa_al_borde_de_abajo(tipo, donde, campo):
     ref = _sub(sesion, tipo, donde)
     _ok(sesion, "delete_feature", feature=pared)
     _falla(sesion, ref, campo, "volvé a elegir|Se perdió")
+
+
+def test_cara_de_una_pieza_movida_por_una_union():
+    """La firma se toma donde se modeló y la unión movió el componente: se reconoce igual, sin pedir de nuevo."""
+    sesion = api.Sesion(Documento())
+    base = _ok(sesion, "create_box", length=40, width=40, height=10)["bodies_created"][0]["id"]
+    bloque = _ok(sesion, "create_box", length=10, width=10, height=10, x=100, y=50)["bodies_created"][0]["id"]
+    sub = refs.subformas(sesion.doc.estado_final.cuerpos[bloque].forma, "cara")[0]
+    ref = refs.referencia(bloque, sub, sesion.doc.estado_final.cuerpos[bloque].forma)
+    _ok(sesion, "create_component", bodies=[base], name="Base", grounded=True)
+    _ok(sesion, "create_component", bodies=[bloque], name="Bloque")
+    _ok(sesion, "create_joint", origin1="<Z", body1=bloque, origin2=">Z", body2="Base")
+    estado = sesion.doc.estado_final
+    (cara,) = sdk.resolver_seleccion(ref, estado, "cara_plana")
+    assert cara.forma.IsSame(refs.subformas(estado.cuerpos[bloque].forma, "cara")[0])
