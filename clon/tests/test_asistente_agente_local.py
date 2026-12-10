@@ -655,3 +655,13 @@ def test_los_tres_cli_reciben_las_instrucciones_en_el_prompt_de_sistema(lanzar, 
     escrito = lanzar[-1]["archivos"]["sistema.md"]
     assert escrito == sistema and "# Instrucciones de la persona" in escrito
     assert "Instrucción propia paso a paso" in escrito and "Instrucción del proyecto PETG" in escrito
+
+
+def test_mcp_de_la_app_instalada(monkeypatch):
+    """B-1085: instalada, el agente lanza `omnicad-mcp`; `OmniCAD -m …` no existe."""
+    monkeypatch.setattr(agente_local.sys, "frozen", True, raising=False)
+    monkeypatch.delenv("APPIMAGE", raising=False)
+    orden = agente_local._mcp()
+    assert Path(orden[0]).stem == "omnicad-mcp" and orden[1:] == ["--modo", "vivo"]
+    monkeypatch.setenv("APPIMAGE", "/x/OmniCAD.AppImage")
+    assert agente_local._mcp("a.omnicad") == ["/x/OmniCAD.AppImage", "mcp", "--doc", "a.omnicad", "--guardar-cambios"]

@@ -37,6 +37,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Asistente:** en la app instalada ya puede conectarse con Claude Code, Codex y OpenCode.
 - **Asistente:** en los modos Explicar y Mostrar ya no puede cambiar el registro de uso ni crear su informe.
 - **Plugins:** en los campos con decimales el punto y la coma valen igual: en español, «2.5» ya no queda como 25.
 - **Plugins nativos:** exportar a 3MF un resultado con muchísimos grupos ya no congela la ventana, y la CLI mantiene su salida JSON válida al rechazar un BREP dañado.

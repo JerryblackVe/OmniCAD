@@ -31,6 +31,7 @@ from collections import deque
 
 from omnicad import api
 from omnicad.api import protocolo_puente
+from omnicad.cli.cmd_setup import ARGS_MCP, _comando_mcp
 
 from .. import herramientas  # el módulo y no la clase: herramientas → api → config → acá (ciclo)
 from .anthropic import _bloque
@@ -43,7 +44,12 @@ AGENTES = {
     "opencode": ("OpenCode", "opencode", "omnicad_"),
 }
 SEGURO = re.compile(r"^[\w.:/@+-]*$")      # modelos, variantes e ids de sesión: nada que cmd.exe interprete
-MCP = [sys.executable, "-m", "omnicad.servidor_mcp", "--modo", "vivo"]
+def _mcp(documento=None):
+    """Orden del servidor MCP: la ventana abierta o un documento. La de `omnicad setup`: la app instalada no tiene
+    `python -m` (B-1085)."""
+    programa, args = _comando_mcp() if getattr(sys, "frozen", False) else (sys.executable, ARGS_MCP)
+    return [programa, *args, *(["--modo", "vivo"] if documento is None else
+                               ["--doc", documento, "--guardar-cambios"])]
 ESPERA_HERRAMIENTA = 300   # s: la persona puede tardar en apretar Aplicar en la tarjeta de plan
 NO_LOGUEADO = re.compile(r"log ?in|logged|authenticat|unauthori[sz]ed|\b401\b|api key|credential", re.I)
 SIN_CUPO = re.compile(r"capacity|rate.?limit|usage.?limit|quota|too many requests|\b429\b|overloaded", re.I)
@@ -259,7 +265,7 @@ class AgenteLocal:
         # El servidor MCP expone SOLO las del CLI (--tools): los tres CLI ven la misma lista, sin listas por CLI ni el
         # tope de 8191 caracteres de cmd.exe; los cambios igual los frena la tarjeta Aplicar del panel.
         # Sin ventana no hay filtro del puente: sin --meta-tools, la lista del modo es todo lo que puede tocar.
-        base = MCP if self.documento is None else [*MCP[:3], "--doc", self.documento, "--guardar-cambios"]
+        base = _mcp(self.documento)
         mcp = base + ["--tools", ",".join(herramientas.Herramientas(modo=modo).para_cli())]
         mcp += ["--meta-tools"] if self.documento is None else []
         # Explícita en la config del MCP: Codex no le pasa el entorno, y sin esto omnicad-mcp podría ir al puente.json
