@@ -21,7 +21,7 @@ from . import carpeta_datos, sdk_formatos_archivo, sdk_paquetes
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 
 VERSION_API = 1
-VERSION_SDK = "1.9"
+VERSION_SDK = "1.10"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -45,7 +45,9 @@ CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 _TOPE_TEXTO = 1000
-EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado")
+EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado",
+           "paso_borrado", "paso_suprimido", "cambio_deshecho", "cambio_rehecho", "parametro_cambiado",
+           "seleccion_cambiada", "documento_cerrado")                                              # desde SDK 1.10
 _MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]
 CARGADOS = {}        # id → Plugin registrado en este proceso
 ERRORES_CARGA = {}   # id → motivo legible por el que no se cargó
@@ -496,7 +498,8 @@ class Plugin:
         self._preferencias[clave] = (etiqueta.strip(), defecto, ayuda)
 
     def evento(self, nombre):
-        """Declara `funcion(doc, detalle)` para un evento de `EVENTOS` (detalle: la ruta o el paso)."""
+        """Declara `funcion(doc, detalle)` para un evento de `EVENTOS` (detalle según el evento: la tabla de
+        docs/plugins/README.md › «Eventos»)."""
         if nombre not in EVENTOS:
             raise ValueError(f"Evento desconocido {nombre!r}; eventos: {', '.join(EVENTOS)}")
 

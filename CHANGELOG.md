@@ -10,6 +10,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Plugins:** pueden agregar formatos de archivo propios para abrirlos, insertarlos en un diseño y exportarlos.
+- **Plugins:** pueden reaccionar cuando elegís algo, borrás o suprimís un paso, deshacés o rehacés, cambiás un parámetro o cerrás un diseño, con un ejemplo nuevo que lo muestra.
 - **Herramientas a tu gusto:** en Preferencias › Cinta podés ocultar cualquier herramienta (también de un plugin), elegir al seleccionar qué cosa se sugiere y volver toda la cinta a como vino. Los asistentes de IA pueden hacer lo mismo.
 - **Plugins:** sus herramientas pueden aparecer en la sección de la cinta que les corresponde (p. ej. junto a Extruir) y sugerirse al elegir un perfil, una cara, una arista o un cuerpo.
 - **Plugins:** un botón de plugin ya puede usar cualquier herramienta de la app (dibujar, unir piezas, pintar, exportar) sin agregar un paso propio al timeline, y todo se deshace de una sola vez.

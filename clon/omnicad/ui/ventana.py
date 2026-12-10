@@ -30,7 +30,7 @@ from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon, QInputE
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
-from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk_formatos_archivo
+from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_formatos_archivo
 from ..ejemplo import crear_documento_ejemplo, crear_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
@@ -397,6 +397,7 @@ class VentanaPrincipal(QMainWindow):
         self.visor.seleccion_region.connect(self._seleccion_region)
         self.visor.entidad_pintada.connect(self._entidad_pintada)
         self.seleccion = []                 # lo elegido en la vista sin comando abierto (preselección)
+        self._seleccion_avisada = ("", [])  # lo último dicho a los plugins («seleccion_cambiada»)
         self._ultimo_comando = None         # para «Repetir» del menú contextual
         self.visor.set_filtro(FILTRO_SELECCION)
         for grupo in ("caras", "aristas", "vertices", "cuerpos", "bocetos", "construccion"):
@@ -1109,7 +1110,6 @@ class VentanaPrincipal(QMainWindow):
             self.asistente.campo.setFocus()
 
     def gestionar_plugins(self, _marcado=False):
-        from .. import sdk
         from .dialogo_plugins import DialogoPlugins
         antes = set(sdk.autorizados())
         dlg = DialogoPlugins(self)
@@ -1374,6 +1374,7 @@ class VentanaPrincipal(QMainWindow):
     def set_documento(self, doc):
         """Muestra `doc` en la pestaña actual, en lugar del que tenía (pruebas, puente, recuperar). Para abrirlo aparte,
         en su pestaña: `abrir_en_pestana`."""
+        anterior = self.doc
         if not self._pestanas:
             self._indice_doc = self.pestanas.agregar(doc.nombre, doc.modificado, doc.ruta)
             self._pestanas.append(Pestana(doc))
@@ -1382,6 +1383,8 @@ class VentanaPrincipal(QMainWindow):
         self.paginas.setCurrentWidget(self.trabajo)
         self.pestanas.poner_actual(self._indice_doc)
         self._mostrar_documento(doc)
+        if anterior is not None and all(p.doc is not anterior for p in self._pestanas):
+            anterior.cerrar()
 
     def _mostrar_documento(self, doc, pestana=None):
         """Pone `doc` a la vista. Con `pestana` vuelve a su cámara y a lo que tenía elegido (sin recalcular nada)."""
@@ -1563,6 +1566,7 @@ class VentanaPrincipal(QMainWindow):
             self._mostrar_documento(self._pestanas[j].doc, self._pestanas[j])
             self.paginas.setCurrentWidget(self.trabajo)
         self.pestanas.poner_actual(-1 if self.paginas.currentWidget() is self.pagina_inicio else self._indice_doc)
+        doc.cerrar()
         return True
 
     def listar_pestanas(self):
@@ -2531,6 +2535,15 @@ class VentanaPrincipal(QMainWindow):
         self._resaltar_origen()
         if self.asistente is not None:
             self.asistente.actualizar_seleccion()   # la ficha de lo elegido (IA-13)
+        QTimer.singleShot(0, self, self._avisar_seleccion)
+
+    def _avisar_seleccion(self):
+        """«seleccion_cambiada» de los plugins: fuera del clic y una sola vez por cambio real (P-395)."""
+        refs = self.leer_seleccion()
+        marca = (self.doc.token if refs else "", refs)
+        if marca != self._seleccion_avisada:
+            self._seleccion_avisada = marca
+            sdk.emitir("seleccion_cambiada", self.doc, [dict(r) for r in refs])
 
     def seleccionar_cuerpos(self, ids):
         """Selección en vivo por API, por el mismo camino que el clic del visor."""
@@ -4434,6 +4447,8 @@ class VentanaPrincipal(QMainWindow):
                 self.asistente.cancelar()     # el hilo del pedido es daemon: no frena el cierre
             self.registro_uso.configurar(False)
             aislado.MALLAR = None
+            for p in self._pestanas:
+                p.doc.cerrar()
             e.accept()
         else:
             e.ignore()

@@ -341,7 +341,7 @@ def new_document(sesion, name: str = "Sin título", discard: bool = False, examp
     _exigir_sin_cambios(sesion, discard)
     if example:
         from ..ejemplo import crear_documento_ejemplo
-        sesion.doc = crear_documento_ejemplo()
+        sesion.reemplazar_doc(crear_documento_ejemplo())
         if name != "Sin título":
             sesion.doc.nombre = name
     else:
@@ -371,7 +371,7 @@ def open_example(sesion, example: str, discard: bool = False):
     if example not in EJEMPLOS:
         raise error("INVALID_ARGUMENTS", f"No existe el ejemplo «{example}».", "list_examples los lista.")
     _exigir_sin_cambios(sesion, discard)
-    sesion.doc = crear_ejemplo(example)
+    sesion.reemplazar_doc(crear_ejemplo(example))
     return {"example": example, "name": sesion.doc.nombre, "bodies": len(sesion.doc.estado_final.cuerpos)}
 
 
@@ -999,7 +999,7 @@ def recover_document(sesion, path: str, project: str | None = None, discard: boo
         raise error("FILE_NOT_FOUND", f"No existe el proyecto original: {project}")
     _exigir_sin_cambios(sesion, discard)
     try:
-        sesion.doc = proyecto.abrir_recuperado(path, project or None)
+        sesion.reemplazar_doc(proyecto.abrir_recuperado(path, project or None))
     except (proyecto.ErrorProyecto, OSError, ValueError) as e:
         raise error("OPERATION_FAILED", f"No se pudo recuperar el autoguardado: {e}") from None
     return _resumen(sesion)
