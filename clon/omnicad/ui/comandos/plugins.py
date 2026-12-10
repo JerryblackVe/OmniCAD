@@ -1,13 +1,17 @@
 """Adapta declaraciones del SDK a las tarjetas nativas, sin duplicar la geometría."""
 from copy import deepcopy
 
+import numpy as np
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage
 
-from ...sdk import (CAMPOS_VISIBLES, _Panel, curvas_para_editar, nombre_seleccion, partes_campo,
-                    resolver_seleccion, sellar_curvas, texto_panel, tipos_seleccion)
+from ...sdk import (CAMPOS_VISIBLES, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha, _Panel, asas_de,
+                    curvas_para_editar, nombre_seleccion, partes_campo, resolver_seleccion, sellar_curvas, texto_panel,
+                    tipos_seleccion)
+from ...timeline import entidades as ent
 from ...timeline.operaciones import ErrorOperacion
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD
+from .. import manipuladores as man
 from ..comando import (Casilla, Comando, Entero, ErrorComando, Expresion, Info, Opciones, Seleccion, Texto, hits,
                        hits_cuerpos)
 from ..iconos import DIBUJOS
@@ -89,6 +93,79 @@ def _referencias(refs, tipo, seleccion, ctx):
     return refs
 
 
+class _ComandoPluginConAsas(_ComandoPlugin):
+    """Tarjeta cuyos campos declaran asas (`sdk.Flecha`…): las pone en la vista, sobre lo elegido."""
+    ASAS_SDK = ()
+    _armadas = (None, ())                  # (de qué elección salieron, manipuladores)
+
+    def manipuladores(self, ctx, v):
+        # Solo dependen de lo elegido: arrastrando no se vuelve a resolver la geometría en cada movimiento.
+        de = (ctx.estado, repr([[h.get("ref") for h in v.get(a.ancla) or []]
+                                for _clave, a in self.ASAS_SDK if isinstance(a.ancla, str)]))
+        if self._armadas[0] != de:
+            self._armadas = (de, [_manipulador(clave, asa, ctx.estado, v) for clave, asa in self.ASAS_SDK])
+        return self._armadas[1]
+
+
+class _SoloCaja(man.Manipulador):
+    """`sdk.CajaValor`: la caja de valor en el ancla, sin asa."""
+
+    def __init__(self, clave, punto):
+        self.clave, self.punto, self.ident = clave, punto, f"caja:{clave}"
+
+    def cajas(self, g, arrastre):
+        return [(self.clave, self.punto)]
+
+
+def _punto_de(entidad):
+    if entidad.tipo == "curva_boceto":                       # no tiene área: el medio de la curva
+        return man.centroide(entidad.forma)
+    if entidad.forma is None and entidad.eje is not None:     # un eje de construcción o del origen: su punto
+        return entidad.eje[0]
+    return ent.como_punto(entidad)
+
+
+def _ancla(asa, estado, v):
+    """(punto, dirección) de donde sale el asa; None mientras lo elegido no la dé."""
+    direccion = getattr(asa, "direccion", getattr(asa, "eje", None))
+    elegidas = []
+    if isinstance(asa.ancla, str):
+        elegidas = [e for h in v.get(asa.ancla) or [] if (e := man.entidad(h, estado)) is not None]
+        if not elegidas:
+            return None
+        punto = np.mean([_punto_de(e) for e in elegidas], axis=0)
+    else:
+        punto = np.asarray(asa.ancla, float)
+    if direccion == "normal":
+        direccion = next((e.plano.normal for e in elegidas if e.plano is not None), None)
+        if direccion is None:
+            return None
+    elif direccion == "eje":
+        try:
+            base, d = ent.como_eje(elegidas[0])
+        except ent.ErrorReferencia:
+            return None
+        direccion = man.unitario(d)
+        punto = base + direccion * float((punto - base) @ direccion)     # el centro, sobre el eje
+    return punto, direccion
+
+
+def _manipulador(clave, asa, estado, v):
+    """El manipulador nativo que dibuja y arrastra un descriptor del SDK; None si todavía no tiene dónde ir."""
+    donde = _ancla(asa, estado, v)
+    if donde is None:
+        return None
+    punto, direccion = donde
+    if isinstance(asa, CajaValor):
+        return _SoloCaja(clave, punto)
+    topes = {"minimo": asa.minimo, "maximo": asa.maximo}
+    if isinstance(asa, Angulo):
+        clase = man.AnilloAngulo if isinstance(asa, AnilloAngulo) else man.Angulo
+        return clase(clave, punto, direccion, asa.inicio or (0, 0, 0), **topes)
+    clase = {Flecha: man.Flecha, AsaRadial: man.AsaRadialEje}[type(asa)]
+    return clase(clave, punto, direccion, factor=asa.factor, **topes)
+
+
 class _PanelPlugin(Comando):
     """Panel de texto de un plugin: muestra lo que devuelve su función y no agrega pasos."""
     SIN_OP = True
@@ -135,7 +212,8 @@ def crear_comando(tipo, declaracion):
             "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
             "AYUDA": ayuda, "PANEL_SDK": clase,
         })
-    return type(f"Comando_{tipo}", (_ComandoPlugin,), {
+    asas = asas_de(campos)     # solo con asas se arma el gestor de la vista
+    return type(f"Comando_{tipo}", (_ComandoPluginConAsas if asas else _ComandoPlugin,), {
         "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
-        "AYUDA": ayuda, "CLASE_OP": clase, "CAMPOS_SDK": campos,
+        "AYUDA": ayuda, "CLASE_OP": clase, "CAMPOS_SDK": campos, "ASAS_SDK": asas,
     })

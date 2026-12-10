@@ -6635,7 +6635,7 @@ Lista todos los tipos de operación del timeline que acepta run_operation: tipo,
 
 ### `describe_operation`
 
-Explica un tipo de operación: parámetros con su valor por defecto, tipo, si aceptan expresiones, en los de lista cerrada sus valores válidos (choices), en los que guardan referencias qué esperan y en qué formas cortas (format, reference_formats), aclaraciones (notes); el docstring completo y un ejemplo de llamada a run_operation.
+Explica un tipo de operación: parámetros con su valor por defecto, tipo, si aceptan expresiones, en los de lista cerrada sus valores válidos (choices), en los que guardan referencias qué esperan y en qué formas cortas (format, reference_formats), aclaraciones (notes); el docstring completo y un ejemplo de llamada a run_operation. En la tarjeta de un plugin con asas en la vista, handles dice qué campo mueve cada una.
 
 - Modifica el documento: no.
 - Parámetros:
