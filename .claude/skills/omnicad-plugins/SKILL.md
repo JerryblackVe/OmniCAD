@@ -30,6 +30,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
 1. Copiá el ejemplo más parecido. El ID: minúsculas, números y `_`, empieza con letra, hasta 24 caracteres, sin `__`.
    Cambialo en tres lugares: `pyproject.toml`, nombre `omnicad_plugin_<ID>.py` y prefijo `plugin_<ID>__` de cada `TIPO`.
 2. Escribí el código. No importes Qt. Las bibliotecas pesadas se importan dentro de la función que las usa.
+   Tarjeta que elige perfiles, curvas, planos, ejes, puntos o varios tipos: `sdk_minimo="1.2"` y, en `ejecutar`,
+   `sdk.resolver_perfiles` / `sdk.resolver_seleccion` (README de plugins › «Selección y referencias»).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo, Aceptar y reiniciar OmniCAD.

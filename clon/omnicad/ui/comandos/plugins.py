@@ -4,8 +4,9 @@ from copy import deepcopy
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage
 
-from ...sdk import CAMPOS_VISIBLES, REFERENCIAS_VISUALES, SELECCIONES_MULTIPLES, _Panel, partes_campo, texto_panel
-from ...timeline import entidades as ent
+from ...sdk import (CAMPOS_VISIBLES, _Panel, nombre_seleccion, partes_campo, resolver_seleccion, texto_panel,
+                    tipos_seleccion)
+from ...timeline.operaciones import ErrorOperacion
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from ..comando import (Casilla, Comando, Entero, ErrorComando, Expresion, Info, Opciones, Seleccion, Texto, hits,
                        hits_cuerpos)
@@ -23,10 +24,8 @@ class _ComandoPlugin(Comando):
             clave, etiqueta, tipo, extras = partes_campo(campo)
             defecto = self.CLASE_OP.PARAMS[clave]
             kw = {"ayuda": extras.get("ayuda", ""), "avanzado": i >= CAMPOS_VISIBLES}
-            if tipo == "cuerpo" or tipo in REFERENCIAS_VISUALES:
-                campo = Seleccion(clave, etiqueta, {tipo}, **kw)
-            elif tipo in SELECCIONES_MULTIPLES:
-                campo = Seleccion(clave, etiqueta, {SELECCIONES_MULTIPLES[tipo]}, maximo=None, **kw)
+            if seleccion := tipos_seleccion(tipo):
+                campo = Seleccion(clave, etiqueta, set(seleccion[0]), maximo=None if seleccion[1] else 1, **kw)
             elif tipo == "casilla":
                 campo = Casilla(clave, etiqueta, defecto, **kw)
             elif tipo == "texto":
@@ -55,12 +54,9 @@ class _ComandoPlugin(Comando):
                 if not ids or any(c not in ctx.estado.cuerpos for c in ids):
                     raise ErrorComando(f"Elegí al menos un cuerpo: {etiqueta}")
                 valor = ids
-            elif tipo in REFERENCIAS_VISUALES:
-                valor = _referencia(valor[0].get("ref") if len(valor) == 1 else None, tipo, ctx)
-            elif tipo in SELECCIONES_MULTIPLES:
-                if not valor:
-                    raise ErrorComando(f"Elegí: {_nombre_referencia(SELECCIONES_MULTIPLES[tipo])}")
-                valor = [_referencia(h.get("ref"), SELECCIONES_MULTIPLES[tipo], ctx) for h in valor]
+            elif seleccion := tipos_seleccion(tipo):
+                refs = _referencias([h.get("ref") for h in valor], tipo, seleccion, ctx)
+                valor = refs if seleccion[1] else refs[0]
             params[clave] = valor
         return self.crear_op(self.CLASE_OP, v, ctx, **params)
 
@@ -70,22 +66,22 @@ class _ComandoPlugin(Comando):
             clave, _etiqueta, tipo, _extras = partes_campo(campo)
             if tipo in ("cuerpo", "cuerpos"):
                 valores[clave] = hits_cuerpos(valores[clave], ctx.estado)
-            elif tipo in REFERENCIAS_VISUALES or tipo in SELECCIONES_MULTIPLES:
-                buscado = SELECCIONES_MULTIPLES.get(tipo, tipo)
+            elif tipos_seleccion(tipo):
                 refs = valores[clave] if isinstance(valores[clave], list) else [valores[clave]]
-                valores[clave] = hits([r for r in refs if isinstance(r, dict) and r.get("tipo") == buscado], ctx.estado)
+                valores[clave] = hits([r for r in refs if isinstance(r, dict)], ctx.estado)
         return valores
 
 
-def _referencia(ref, tipo, ctx):
-    """La referencia persistente nativa de lo elegido, comprobada contra el estado actual."""
-    if not isinstance(ref, dict) or ref.get("tipo") != tipo:
-        raise ErrorComando(f"Elegí: {_nombre_referencia(tipo)}")
+def _referencias(refs, tipo, seleccion, ctx):
+    """Las referencias persistentes nativas de lo elegido, comprobadas con la misma regla que usará el paso."""
+    tipos, varios = seleccion
+    if not refs or not all(isinstance(r, dict) for r in refs) or not varios and len(refs) > 1:
+        raise ErrorComando(f"Elegí: {nombre_seleccion(tipos)}")
     try:
-        ent.resolver(ref, ctx.estado)
-    except ent.ErrorReferencia as exc:
-        raise ErrorComando(f"Volvé a elegir: {_nombre_referencia(tipo)}") from exc
-    return deepcopy(ref)
+        resolver_seleccion(refs, ctx.estado, tipo)
+    except ErrorOperacion as exc:
+        raise ErrorComando(f"Volvé a elegir: {nombre_seleccion(tipos)}") from exc
+    return deepcopy(refs)
 
 
 class _PanelPlugin(Comando):
@@ -109,10 +105,6 @@ class _PanelPlugin(Comando):
 
     def aplicar(self, v, ctx):
         """Cerrar no cambia el diseño."""
-
-
-def _nombre_referencia(tipo):
-    return {"cara": "una cara", "arista": "una arista", "vertice": "un vértice", "cuerpo": "un cuerpo"}[tipo]
 
 
 def _icono_comando(tipo, icono):

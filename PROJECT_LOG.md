@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · P-391 (SDK 1.2).** Tarjetas: perfil, curva, plano, eje, punto, cara plana y varios tipos por campo; `sdk.resolver_perfiles`/`resolver_seleccion`; referencia borrada, cambiada o ambigua = error. Tests: test_sdk_seleccion(_ui).
 - **2026-12-10 · Traspaso OmniCAD · Chat maestro.** 1) B-1087 a B-1089 cerrados (`ac1244c4`); commits locales sin subir: push solo con el OK de Gerardo.
 2) B-1085 Parcial: falta probar el panel del Asistente en la app instalada. 3) Abiertos: B-1086, B-1090 a B-1093.
 3) B-1094: prueba roja en `main`; `test_cuerpos_partidos.py` tiene un cambio sin guardar que no es de esta sesión.
