@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · P-400 (SDK 1.5).** `@plugin.accion` + `sdk.llamar` (`sdk_acciones.py`), un solo deshacer; ejemplo `05_accion`; ventana: `puente.conectar_sesion`. `test_sdk_acciones.py` 17 OK. En `item/P-400` (con P-393), sin push ni merge.
 - **2026-12-10 · Traspaso OmniCAD · P-393 (SDK 1.4).** Asas declarativas en `item/P-393`, sin push ni merge; `test_sdk_asas.py`; 75 archivos importadores: 1749 pasan y 5 `b344` ya rotas en la base. Falta integrar y la prueba de novato. Sigue P-394.
 - **2026-12-10 · P-392 (SDK 1.3).** `ejemplos/plugins/04_extrusion` y campo de selección `opcional` (sin él OminiExtruder no se aceptaba). Copia de OminiExtruder desde el .whl temporal en `evidencias/P-392_ominiextruder/`, sin instalar. Pruebas: test_sdk_ejemplos y test_sdk_seleccion.
 - **Traspaso OmniCAD · Chat maestro (2026-12-10 14:40).** P-391 y P-392 en main (sin push). P-393 en la sesión p393-asas; después P-394. VPS prendida, se apaga 21:57 AR; apagarla al cerrar el SDK. No stagear test_cuerpos_partidos.py.

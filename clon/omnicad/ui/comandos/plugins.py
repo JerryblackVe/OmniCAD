@@ -5,9 +5,11 @@ import numpy as np
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage
 
-from ...sdk import (CAMPOS_VISIBLES, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha, _Panel, asas_de,
+from ...sdk import (CAMPOS_VISIBLES, Accion, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha, _Panel, asas_de,
                     curvas_para_editar, nombre_seleccion, partes_campo, resolver_seleccion, sellar_curvas, texto_panel,
                     tipos_seleccion)
+from ...sdk_acciones import ejecutar
+from ...timeline.documento import CalculoDiferido
 from ...timeline import entidades as ent
 from ...timeline.operaciones import ErrorOperacion
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD
@@ -22,11 +24,14 @@ class _ComandoPlugin(Comando):
     GRIS_SIN_DATOS = True
     CAMPOS_SDK = ()
 
+    def _defectos(self):
+        return self.CLASE_OP.PARAMS
+
     def campos(self, ctx):
         campos = []
         for i, campo in enumerate(self.CAMPOS_SDK):
             clave, etiqueta, tipo, extras = partes_campo(campo)
-            defecto = self.CLASE_OP.PARAMS[clave]
+            defecto = self._defectos()[clave]
             kw = {"ayuda": extras.get("ayuda", ""), "avanzado": i >= CAMPOS_VISIBLES}
             if seleccion := tipos_seleccion(tipo):
                 campo = Seleccion(clave, etiqueta, set(seleccion[0]), maximo=None if seleccion[1] else 1, **kw)
@@ -45,12 +50,17 @@ class _ComandoPlugin(Comando):
         return campos
 
     def construir(self, v, ctx):
-        params = deepcopy(ctx.op.p if ctx.op is not None else self.CLASE_OP.PARAMS)
+        params = self._params(v, ctx, ctx.op.p if ctx.op is not None else self.CLASE_OP.PARAMS)
+        return self.crear_op(self.CLASE_OP, v, ctx, **params)
+
+    def _params(self, v, ctx, base):
+        """Lo elegido en la tarjeta, con la forma que guardan PARAMS (referencias persistentes, ids de cuerpo)."""
+        params = deepcopy(base)
         for campo in self.CAMPOS_SDK:
             clave, etiqueta, tipo, extras = partes_campo(campo)
             valor = v[clave]
             if extras.get("opcional") and not valor:      # sin elegir: queda el vacío de PARAMS
-                params[clave] = deepcopy(self.CLASE_OP.PARAMS[clave])
+                params[clave] = deepcopy(self._defectos()[clave])
                 continue
             if tipo == "cuerpo":
                 if len(valor) != 1 or valor[0]["ref"].get("cuerpo") not in ctx.estado.cuerpos:
@@ -65,7 +75,7 @@ class _ComandoPlugin(Comando):
                 refs = _referencias([h.get("ref") for h in valor], tipo, seleccion, ctx)
                 valor = refs if seleccion[1] else refs[0]
             params[clave] = valor
-        return self.crear_op(self.CLASE_OP, v, ctx, **params)
+        return params
 
     def desde_op(self, op, ctx):
         valores = deepcopy(op.p)
@@ -182,11 +192,45 @@ class _PanelPlugin(Comando):
         try:
             return texto_panel(self.PANEL_SDK, Sesion(ctx.doc))
         except Exception as exc:     # el error del plugin, en un renglón dentro del panel
-            texto = " ".join(f"⚠ No disponible: {exc}".split())     # UX-9: un renglón de 60 letras
-            return texto if len(texto) <= 60 else texto[:59] + "…"
+            return _renglon(f"⚠ No disponible: {exc}")
 
     def aplicar(self, v, ctx):
         """Cerrar no cambia el diseño."""
+
+
+class _AccionPlugin(_ComandoPlugin):
+    """Tarjeta de `@plugin.accion`: al Aceptar corre la función, que usa las herramientas de la app; no agrega un paso
+    propio. La envuelve la transacción de Aceptar: un deshacer, o nada si algo falla."""
+    SIN_OP = True
+    PREVIA = False
+    ACCION = None
+
+    def _defectos(self):
+        return self.ACCION.PARAMS
+
+    def mostrar(self, v, ctx):
+        self._params(v, ctx, self.ACCION.PARAMS)     # falta elegir algo: lo dice y Aceptar queda gris
+
+    def aplicar(self, v, ctx):
+        from ...api import Sesion
+        from ..puente import conectar_sesion
+        sesion = Sesion(ctx.doc)
+        conectar_sesion(sesion, ctx.ventana)         # las herramientas que usan la ventana (elegir, capturar…)
+        valores = self._params(v, ctx, self.ACCION.PARAMS)
+        try:
+            ejecutar(self.ACCION, sesion, valores)
+        except CalculoDiferido:
+            raise
+        except Exception as exc:     # lo que falle en el plugin o en una herramienta: un renglón, y nada a medias
+            if toast := getattr(getattr(ctx.ventana, "area", None), "toast", None):
+                toast.hide()         # el flotante habla de un paso que ya se deshizo
+            motivo = str(exc).rpartition("como estaba): ")[2]    # sin «El paso … falló y se deshizo»
+            raise ErrorComando(_renglon(motivo)) from exc
+
+
+def _renglon(texto):
+    texto = " ".join(texto.split())                  # UX-9: un renglón de 60 letras
+    return texto if len(texto) <= 60 else texto[:59] + "…"
 
 
 def _icono_comando(tipo, icono):
@@ -211,6 +255,11 @@ def crear_comando(tipo, declaracion):
         return type(f"Panel_{tipo}", (_PanelPlugin,), {
             "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
             "AYUDA": ayuda, "PANEL_SDK": clase,
+        })
+    if isinstance(clase, Accion):
+        return type(f"Accion_{tipo}", (_AccionPlugin,), {
+            "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
+            "AYUDA": ayuda, "ACCION": clase, "CAMPOS_SDK": campos,
         })
     asas = asas_de(campos)     # solo con asas se arma el gestor de la vista
     return type(f"Comando_{tipo}", (_ComandoPluginConAsas if asas else _ComandoPlugin,), {

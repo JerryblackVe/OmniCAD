@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** un botón de plugin ya puede usar cualquier herramienta de la app (dibujar, unir piezas, pintar, exportar) sin agregar un paso propio al timeline, y todo se deshace de una sola vez.
 - **Plugins:** sus tarjetas ya dejan elegir perfiles y curvas de boceto, caras planas, planos, ejes y puntos, y varias cosas en un mismo campo (un perfil o una cara plana). Si lo elegido se borró, se partió o cambió, lo dice en vez de usar otra cosa. Un plugin puede marcar una elección como opcional, y hay un ejemplo nuevo que extruye perfiles de un boceto. Las medidas de esas tarjetas también se pueden mover con una flecha o un anillo en la vista.
 - **Plugins nativos:** los archivos VTK/VTU con el mismo nombre de campo en puntos y celdas ya se leen: se llaman `point:nombre` y `cell:nombre` (`--field point:nombre`).
 - **Plugins nativos:** paquetes científicos grandes con NumPy u otras bibliotecas incluidas, rutas propias por motor y diagnóstico (en Linux dice qué bloquea el aislamiento y cómo arreglarlo), sin instalar dependencias en OmniCAD.

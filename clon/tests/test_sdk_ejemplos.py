@@ -1,4 +1,4 @@
-"""Los 4 ejemplos de docs/plugins/README.md, de punta a punta: empaquetar, instalar, activar y usar (P-240, P-392)."""
+"""Los ejemplos 01 a 04 de docs/plugins/README.md, de punta a punta: empaquetar, instalar, activar y usar (P-240, P-392)."""
 import asyncio
 import json
 import logging
