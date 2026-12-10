@@ -160,9 +160,7 @@ class DialogoPlugins(QDialog):
         self.estado.setWordWrap(True)
         layout.addWidget(self.estado)
         _pie(self, layout, "Marcá un plugin y aceptá: sus comandos salen en UTILIDADES › COMPLEMENTOS. "
-             "Si cambió su código, «Actualizar» o «Recargar» lo toman sin reiniciar. "
-             "Diagnosticar comprueba los archivos y las pruebas declaradas de un motor autorizado. "
-             "Para eliminar o desactivar un complemento, destildalo y reiniciá.", self._guardar)
+             "«Recargar» toma sus cambios, «Diagnosticar» prueba un motor y para quitarlo hay que destildarlo y reiniciar.", self._guardar)
         self._items = {}
         self._nativos = {}
         self._editables = set()
