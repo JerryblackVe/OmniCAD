@@ -37,6 +37,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`
    (`sdk_minimo="1.6"`; README de plugins › «Dónde aparece»).
+   Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`
+   (`sdk_minimo="1.9"`; README de plugins › «Formatos de archivo»; ejemplo `05_formato`).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo, Aceptar y reiniciar OmniCAD.

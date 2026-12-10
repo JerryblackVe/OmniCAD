@@ -1,4 +1,4 @@
-"""SDK de plugins: herramientas, operaciones, tarjetas, paneles, eventos y preferencias de confianza, sin Qt.
+"""SDK de plugins: herramientas, operaciones, tarjetas, paneles, formatos, eventos y preferencias de confianza, sin Qt.
 
 Guía completa para personas e IA: docs/plugins/README.md. `VERSION_API` cambia solo si se rompe algo; `VERSION_SDK`
 sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(1, sdk_minimo="1.1")`)."""
@@ -15,10 +15,10 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import carpeta_datos, sdk_paquetes
+from . import carpeta_datos, sdk_formatos_archivo, sdk_paquetes
 
 VERSION_API = 1
-VERSION_SDK = "1.6"
+VERSION_SDK = "1.9"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -471,6 +471,7 @@ class Plugin:
         self._ubicaciones = {}
         self._eventos = []
         self._preferencias = {}
+        self._formatos = {}
 
     @property
     def preferencias(self):
@@ -550,6 +551,16 @@ class Plugin:
             return funcion
 
         return declarar
+
+    def formato(self, extension, etiqueta, *, importar=None, exportar=None):
+        """SDK 1.9: suma un formato de archivo a Abrir, Insertar y Exportar, y a MCP y CLI (`sdk_formatos_archivo`).
+
+        `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm, o una forma de OpenCascade o una lista.
+        `exportar(cuerpos)` recibe una lista de `CuerpoExportado` y devuelve bytes o texto.
+        """
+        if extension in self._formatos:
+            raise ValueError("Formato repetido en el plugin")
+        self._formatos[extension] = sdk_formatos_archivo.declarar(extension, etiqueta, importar, exportar)
 
 
 def _registrar_operaciones(plugin, nombre, operaciones):
@@ -756,8 +767,10 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
                 raise ValueError(f"El plugin usa la API {plugin.version_api!r}; esta OmniCAD tiene la API {VERSION_API}")
             if plugin.sdk_minimo is not None and _version(plugin.sdk_minimo) > _version(VERSION_SDK):
                 raise ValueError(f"El plugin necesita el SDK {plugin.sdk_minimo}; esta OmniCAD tiene el {VERSION_SDK}")
-            if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._eventos):
-                raise ValueError("Plugin vacío: declará una herramienta, operación, panel o evento")
+            if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._eventos
+                    or plugin._formatos):
+                raise ValueError("Plugin vacío: declará una herramienta, operación, panel, formato o evento")
+            formatos = sdk_formatos_archivo.preparar(plugin, nombre)
             _registrar_operaciones(plugin, nombre, operaciones)
             comandos = _validar_comandos(plugin)
             ubicaciones = _validar_ubicaciones(plugin)
@@ -773,6 +786,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
                 registrar(tipo, "avanzado", f"Panel «{titulo}» del plugin {nombre}: devuelve su texto.")(
                     _herramienta_de_panel(comandos[tipo][0]))
             COMANDOS_VISUALES.update(comandos)
+            sdk_formatos_archivo.REGISTRADOS.update(formatos)
             UBICACIONES.update(ubicaciones)
             for evento, funcion in plugin._eventos:
                 _MANEJADORES[evento].append((nombre, funcion))

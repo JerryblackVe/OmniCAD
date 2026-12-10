@@ -12,6 +12,7 @@ SDK **1.6** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 | Una tarjeta con campos, selección en la vista y vista previa | `plugin.comando` | Cinta UTILIDADES › COMPLEMENTOS (y el grupo que declare) |
 | Un panel que muestra un texto calculado | `@plugin.panel` | Cinta, MCP y CLI |
 | Reaccionar cuando se guarda, se abre o cambia el diseño | `@plugin.evento` | — |
+| Abrir, insertar o exportar otro formato de archivo | `plugin.formato` | Archivo › Abrir y Exportar, MCP y CLI |
 | Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
 
 **Límites honestos:** un plugin es código Python con los permisos de OmniCAD (no hay caja de seguridad), no
@@ -44,9 +45,10 @@ def suavizar(malla):
    ```
    Si `loaded` es `false`, `error` dice por qué, en una línea.
 
-## Los cuatro ejemplos
+## Los cinco ejemplos
 
-Los cuatro se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, instalar, activar y usar).
+Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py` y, el quinto, en
+`clon/tests/test_sdk_formatos.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -54,6 +56,7 @@ Los cuatro se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, in
 | [`02_dialogo`](../../ejemplos/plugins/02_dialogo) | `placa` | Operación con tarjeta de 7 campos: longitudes, entero, lista y «Más opciones» |
 | [`03_parametrica`](../../ejemplos/plugins/03_parametrica) | `saliente` | Operación que elige una cara, depende de ella y sigue al modelo cuando cambia |
 | [`04_extrusion`](../../ejemplos/plugins/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
+| [`05_formato`](../../ejemplos/plugins/05_formato) | `off` | Formato propio: abre, inserta y exporta mallas OFF |
 
 ## La carpeta de un plugin
 
@@ -332,6 +335,29 @@ def al_guardar(doc, ruta):
 
 Los manejadores corren en el mismo hilo que la acción: tienen que ser rápidos. Si fallan, OmniCAD lo anota en el
 registro y sigue; nunca corta la acción. No cambies el documento desde un evento.
+
+## Formatos de archivo
+
+SDK 1.9. Un formato propio entra en **Archivo › Abrir** y **Archivo › Exportar**, en **Archivo › Insertar archivo
+de plugin…** (aparece solo si hay uno), y en `open_document`, `insert_file` y `export` por MCP y CLI.
+
+```python
+plugin = sdk.Plugin(1, sdk_minimo="1.9")
+plugin.formato(".off", "Malla OFF", importar=leer_off, exportar=escribir_off)
+```
+
+- La extensión va en minúscula y con punto, y no puede ser una que OmniCAD ya use. Pasá `importar`, `exportar`
+  o las dos.
+- `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm (filas de 3), o una forma de OpenCascade o una
+  lista de formas.
+- `exportar(cuerpos)` devuelve `bytes` o texto. Cada cuerpo trae `nombre`, `color` (0 a 1), `forma` (el B-rep, o
+  `None` si es de malla) y `triangulos(deflexion=0.02)` → `(vértices, índices)`. Llegan los cuerpos visibles.
+- El archivo que se abre es de otra persona: OmniCAD corta lo que pase de 512 MB y rechaza índices fuera de
+  rango, números no finitos y formas inválidas. Si tu función lanza un error, se muestra y nada cambia; al exportar,
+  el archivo anterior queda como estaba.
+- Lo importado es una malla o un cuerpo nativo: el diseño se abre después aunque no esté el plugin.
+
+Ejemplo completo: [`05_formato`](../../ejemplos/plugins/05_formato).
 
 ## Preferencias
 
