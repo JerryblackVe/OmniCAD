@@ -9,7 +9,7 @@ se ejecuta. Cada ítem tiene su fila en [mejoras.md](../seguimiento/mejoras.md) 
 
 Que un plugin (o una IA) arme herramientas con tarjeta, selección de cualquier geometría, asas en la vista y previa,
 sin tocar OmniCAD. Las herramientas nativas y las de plugins conviven en un solo catálogo. «SDK 3.0» es el nombre de
-trabajo: no cambia números. El SDK Python sube su `VERSION_SDK` (hoy `"1.1"` en `clon/omnicad/sdk.py`) por cada
+trabajo: no cambia números. El SDK Python sube su `VERSION_SDK` (en `clon/omnicad/sdk.py`) por cada
 capacidad nueva sin romper `VERSION_API = 1`; el SDK de motores nativos (`sdk_paquetes_nativos.py`, `"2"`, SDK 2.1)
 no se toca por esto.
 

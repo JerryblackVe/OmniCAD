@@ -43,8 +43,11 @@ class _ComandoPlugin(Comando):
     def construir(self, v, ctx):
         params = deepcopy(ctx.op.p if ctx.op is not None else self.CLASE_OP.PARAMS)
         for campo in self.CAMPOS_SDK:
-            clave, etiqueta, tipo, _extras = partes_campo(campo)
+            clave, etiqueta, tipo, extras = partes_campo(campo)
             valor = v[clave]
+            if extras.get("opcional") and not valor:      # sin elegir: queda el vacío de PARAMS
+                params[clave] = deepcopy(self.CLASE_OP.PARAMS[clave])
+                continue
             if tipo == "cuerpo":
                 if len(valor) != 1 or valor[0]["ref"].get("cuerpo") not in ctx.estado.cuerpos:
                     raise ErrorComando("Elegí un cuerpo válido")

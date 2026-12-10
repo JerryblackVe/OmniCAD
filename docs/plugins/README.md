@@ -44,15 +44,16 @@ def suavizar(malla):
    ```
    Si `loaded` es `false`, `error` dice por qué, en una línea.
 
-## Los tres ejemplos
+## Los cuatro ejemplos
 
-Los tres se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, instalar, activar y usar).
+Los cuatro se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, instalar, activar y usar).
 
 | Carpeta | ID | Muestra |
 |---|---|---|
 | [`01_simple`](../../ejemplos/plugins/01_simple) | `medidas` | Herramienta, panel, preferencia y evento |
 | [`02_dialogo`](../../ejemplos/plugins/02_dialogo) | `placa` | Operación con tarjeta de 7 campos: longitudes, entero, lista y «Más opciones» |
 | [`03_parametrica`](../../ejemplos/plugins/03_parametrica) | `saliente` | Operación que elige una cara, depende de ella y sigue al modelo cuando cambia |
+| [`04_extrusion`](../../ejemplos/plugins/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se pasan por MCP o CLI |
 
 ## La carpeta de un plugin
 
@@ -95,7 +96,7 @@ plugin = Plugin(1, sdk_minimo="1.1", descripcion="Qué hace, en una línea.")
 - `1` es la versión de la API. Si OmniCAD cambia algo de forma incompatible, sube a 2 y los plugins viejos no cargan,
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
-  selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`. Si la
+  selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra `opcional`, `"1.3"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1».
 - `descripcion`: se ve en Archivo › Plugins y en `list_plugins`.
 - La variable debe llamarse como dice el punto de entrada (`:plugin`).
@@ -211,6 +212,8 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 - En una tupla van todos en singular o todos en plural.
 
 - Extra `ayuda`: el texto del tooltip del campo, para todos los tipos.
+- Extra `opcional` (SDK 1.3), solo en campos de selección: `True` deja aceptar sin elegir y queda el valor vacío de
+  `PARAMS`; en `ejecutar`, no le pidas `resolver_seleccion` si está vacío. Sin la marca, el campo es obligatorio.
 - Hasta 15 campos. Los primeros **5** se ven y el resto va a «Más opciones» (protocolo de interfaz de OmniCAD):
   poné primero las selecciones y lo imprescindible.
 - Los parámetros sin campo conservan su valor al editar el paso.

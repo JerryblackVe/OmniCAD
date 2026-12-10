@@ -110,6 +110,26 @@ def test_tipos_de_campo_validos_e_invalidos():
     assert {"perfil", "perfiles", "curva_boceto", "plano", "eje", "punto"} <= set(sdk.TIPOS_CAMPO)
 
 
+def test_campo_de_seleccion_opcional():
+    from omnicad.ui.comando import ContextoComando, ErrorComando, hit_desde_ref
+    from omnicad.ui.comandos.plugins import crear_comando
+    opcional = {"opcional": True}
+    sdk._validar_campo(_Base, ("plano", "Plano", "plano", opcional))
+    for campo in (("zonas", "Zonas", "perfiles", {"opcional": "sí"}), ("alto", "Alto", "longitud", opcional)):
+        with pytest.raises(ValueError, match="«opcional»"):
+            sdk._validar_campo(_Relieve, campo)
+    sesion = _boceto((0, 0, 20, 30))
+    perfil = hit_desde_ref(_perfil(sesion), sesion.doc.estado_final)
+    campos = (("base", "Base", "perfil"), ("plano", "Plano", "plano", opcional))
+    comando = crear_comando(_Base.TIPO, (_Base, campos, "caja", "Prueba."))()
+    op = comando.construir({"base": [perfil], "plano": []}, ContextoComando(sesion.doc))
+    assert op.p["plano"] is None
+    with pytest.raises(ErrorComando, match="Elegí"):      # sin la marca, el campo sigue siendo obligatorio
+        comando.construir({"base": [], "plano": []}, ContextoComando(sesion.doc))
+    op.p["plano"] = {"tipo": "plano", "id": "XY"}      # al editar, quitar lo elegido lo deja vacío
+    assert comando.construir({"base": [perfil], "plano": []}, ContextoComando(sesion.doc, op)).p["plano"] is None
+
+
 def test_resolver_perfiles_de_un_boceto_y_error_si_son_de_dos():
     sesion = _boceto((0, 0, 20, 30), (40, 0, 50, 10))
     respuesta = _correr(sesion, _Relieve, zonas={"sketch": "Boceto1", "profile": "all"})

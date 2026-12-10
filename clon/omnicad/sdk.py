@@ -16,7 +16,7 @@ from tempfile import NamedTemporaryFile
 from . import carpeta_datos, sdk_paquetes
 
 VERSION_API = 1
-VERSION_SDK = "1.2"
+VERSION_SDK = "1.3"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -422,7 +422,8 @@ class Plugin:
         """Declara la tarjeta nativa de una operación propia, sin importar Qt.
 
         Cada campo es (clave, etiqueta, tipo) o (clave, etiqueta, tipo, extras), con extras
-        «ayuda», «opciones» (tipo opciones) y «minimo»/«maximo» (tipo entero). Hasta 15 campos:
+        «ayuda», «opciones» (tipo opciones), «minimo»/«maximo» (tipo entero) y «opcional» (selección:
+        se puede aceptar sin elegir y queda el vacío de `PARAMS`). Hasta 15 campos:
         los primeros cinco se ven y el resto va a «Más opciones». Los parámetros sin campo
         conservan el valor por defecto o ya guardado. Icono: nombre nativo o bytes PNG cuadrados.
         """
@@ -490,8 +491,10 @@ def _validar_campo(clase, campo):
         raise ValueError(f"{donde}: no está en PARAMS")
     if not isinstance(etiqueta, str) or not etiqueta.strip():
         raise ValueError(f"{donde}: falta la etiqueta")
-    if set(extras) - {"ayuda", "opciones", "minimo", "maximo"} or not isinstance(extras.get("ayuda", ""), str):
-        raise ValueError(f"{donde}: extras admitidos: ayuda (texto), opciones, minimo y maximo")
+    if set(extras) - {"ayuda", "opciones", "minimo", "maximo", "opcional"} or not isinstance(extras.get("ayuda", ""), str):
+        raise ValueError(f"{donde}: extras admitidos: ayuda (texto), opciones, minimo, maximo y opcional")
+    if "opcional" in extras and (type(extras["opcional"]) is not bool or not tipos_seleccion(tipo)):
+        raise ValueError(f"{donde}: «opcional» es True o False y solo vale en campos de selección")
     defecto, expresion = clase.PARAMS[clave], clave in clase.EXPRESIONES
     if tipo in _TIPOS_EXPRESION:
         valido = expresion and type(defecto) in (str, int, float)
