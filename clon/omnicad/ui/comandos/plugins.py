@@ -208,6 +208,9 @@ class _AccionPlugin(_ComandoPlugin):
     def _defectos(self):
         return self.ACCION.PARAMS
 
+    def campos(self, ctx):     # UX-8: no hay previa (la función usa las herramientas sobre el diseño real)
+        return [*super().campos(ctx), Info("sin_previa", "", lambda _v, _c: "Previa no disponible: se ve al aceptar")]
+
     def mostrar(self, v, ctx):
         self._params(v, ctx, self.ACCION.PARAMS)     # falta elegir algo: lo dice y Aceptar queda gris
 

@@ -299,10 +299,10 @@ exportar y cualquier otra cosa que ya tenga herramienta. Pide `sdk_minimo="1.5"`
 @plugin.accion("tapa", "Tapa de color", [("alto", "Alto", "longitud")],
                ayuda="Dibuja una tapa, la extruye y la pinta.", valores={"alto": "5 mm"})
 def tapa(sesion, valores):
-    boceto = sdk.llamar(sesion, "create_sketch", {"plane": "XY"})["feature_id"]
+    boceto = sdk.llamar(sesion, "create_sketch", {"plane": "XY"})["sketch"]["id"]
     sdk.llamar(sesion, "draw_rectangle", {"sketch": boceto, "x1": 0, "y1": 0, "x2": 40, "y2": 20})
     paso = sdk.llamar(sesion, "extrude", {"sketch": boceto, "distance": valores["alto"]})
-    sdk.llamar(sesion, "set_appearance", {"bodies": [paso["bodies"][0]["id"]], "color": "#3b82f6"})
+    sdk.llamar(sesion, "set_appearance", {"bodies": [paso["bodies_created"][0]["id"]], "color": "#3b82f6"})
 ```
 
 - **Campos:** los mismos de las tarjetas (tabla de arriba), con su valor por defecto en `valores`. Sin asas.

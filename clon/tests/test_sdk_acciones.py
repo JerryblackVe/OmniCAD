@@ -144,6 +144,7 @@ def test_la_tarjeta_arma_todo_y_un_deshacer_lo_quita(activar, ventana, monkeypat
     antes = _receta(ventana.doc)
     panel = _abrir(ventana, monkeypatch, TIPO)
     assert ventana.doc.a_dict() == antes and panel.boton_ok.isEnabled()      # abrir no hace nada
+    assert "no disponible" in panel.widgets["sin_previa"].text()
     panel.set_valor("color", "#22c55e")
     QApplication.processEvents()
     assert _receta(ventana.doc) == antes                                     # ni cambiar un campo
@@ -185,6 +186,19 @@ def test_el_error_de_un_paso_dice_el_motivo_sin_flotante(activar, ventana, monke
     QApplication.processEvents()
     assert "distancia" in panel.mensaje.text() and "deshizo" not in panel.mensaje.text()
     assert not panel.mensaje.text().startswith("⚠") and ventana.area.toast.isHidden()
+    panel.cancelar()
+
+
+def test_desde_la_tarjeta_tampoco_se_cambia_de_documento(activar, ventana, monkeypatch):
+    activar("05_accion")
+    doc, antes = ventana.doc, _receta(ventana.doc)
+    accion = sdk.COMANDOS_VISUALES[TIPO][0]
+    monkeypatch.setattr(accion, "funcion", lambda sesion, _v: sdk.llamar(sesion, "new_document", {}))
+    panel = _abrir(ventana, monkeypatch, TIPO)
+    panel.aceptar()
+    QApplication.processEvents()
+    assert ventana.doc is doc and ventana.panel is panel and _receta(doc) == antes
+    assert "new_document" in panel.mensaje.text()
     panel.cancelar()
 
 
