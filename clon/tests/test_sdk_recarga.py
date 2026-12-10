@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QToolButton
 
 from omnicad import api, sdk
 from omnicad.api import catalogo_atajos, catalogo_cinta, registro
+from omnicad.cli import main
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline import operaciones
 from omnicad.timeline.documento import Documento
@@ -274,6 +275,7 @@ def test_el_servidor_mcp_ofrece_la_herramienta_que_agrego_el_cambio(entorno, tmp
 
     async def probar():
         s = servidor.crear_servidor()
+        corto = servidor.crear_servidor(herramientas=["new_document"], meta=True)    # el del chat
         assert "plugin_vivo__doble" not in {t.name for t in await s.list_tools()}
         _escribir(carpeta, extra=EXTRA)
         _instalado(tmp_path).write_bytes(Path(_empaquetar(carpeta, tmp_path / "dist")).read_bytes())
@@ -292,7 +294,23 @@ def test_el_servidor_mcp_ofrece_la_herramienta_que_agrego_el_cambio(entorno, tmp
         assert "plugin_vivo__doble" in {t.name for t in await s.list_tools()}
         respuesta = await s.call_tool("plugin_vivo__doble", {})
         assert json.loads(respuesta.content[0].text)["result"] == {"doble": 20}
+        assert set(s.nombres) == set(servidor.crear_servidor().nombres)
+        await corto.call_tool("call_tool", {"name": "reload_plugin", "args": {"plugin": NOMBRE}})
+        assert set(corto.nombres) == set(servidor.crear_servidor(herramientas=["new_document"], meta=True).nombres)
         opciones = s._lowlevel_server.create_initialization_options()
         assert opciones.capabilities.tools.list_changed
 
     asyncio.run(probar())
+
+
+def test_la_cli_recarga_en_un_batch(entorno, tmp_path, capsys):
+    carpeta, activar = entorno
+    activar()
+    _escribir(carpeta, extra=EXTRA)
+    _instalado(tmp_path).write_bytes(Path(_empaquetar(carpeta, tmp_path / "dist")).read_bytes())
+    pasos = tmp_path / "pasos.jsonl"
+    pasos.write_text(json.dumps({"tool": "reload_plugin", "args": {"plugin": NOMBRE}}), encoding="utf-8")
+    assert main(["batch", str(pasos), "--json"]) == 0
+    assert "plugin_vivo__doble" in json.loads(capsys.readouterr().out)[0]["result"]["tools"]
+    assert main(["call", "plugin_vivo__doble", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["result"] == {"doble": 20}

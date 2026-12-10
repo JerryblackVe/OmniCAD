@@ -75,7 +75,7 @@ def _error(kind, mensaje, *pistas):
 class ServidorOmniCAD(MCPServer):
     """`MCPServer` cuyas herramientas salen del catálogo de la API (ver el docstring del módulo)."""
 
-    def __init__(self, sesion, herramientas, modo="sin_ventana", cliente=None, meta=False, **kwargs):
+    def __init__(self, sesion, listar, modo="sin_ventana", cliente=None, meta=False, **kwargs):
         super().__init__(**kwargs)
         if modo not in MODOS:
             raise ValueError(f"Modo desconocido: {modo} (válidos: {', '.join(MODOS)})")
@@ -84,7 +84,8 @@ class ServidorOmniCAD(MCPServer):
         self.modo = modo
         self.cliente = None if modo == "sin_ventana" else (cliente or ClientePuente())
         self.modo_activo = None                     # "vivo" | "sin_ventana": el de la última llamada
-        self._herramientas = {h["nombre"]: h for h in herramientas}     # {nombre: entrada del catálogo}
+        self._listar = listar                       # () -> las entradas del catálogo que este servidor ofrece
+        self._herramientas = {h["nombre"]: h for h in listar()}     # {nombre: entrada del catálogo}
         if self.cliente is not None:
             self._herramientas[HERRAMIENTA_MODO["nombre"]] = HERRAMIENTA_MODO
         # lo que el chat puede usar (sin dev, asistente ni execute_code); en vivo, el puente aplica además el modo
@@ -125,7 +126,7 @@ class ServidorOmniCAD(MCPServer):
                 respuesta.setdefault("avisos", []).append(f"El servidor MCP sigue con la versión de antes: {local['mensaje']}")
         prefijo = f"plugin_{plugin}__"
         lista = {n: h for n, h in self._herramientas.items() if not n.startswith(prefijo)}
-        lista.update({h["nombre"]: h for h in api.catalogo("avanzado") if h["nombre"].startswith(prefijo)})
+        lista.update({h["nombre"]: h for h in self._listar() if h["nombre"].startswith(prefijo)})
         self._herramientas = lista          # de una vez: `list_tools` la lee desde otro hilo
         if self._alcance is not None:
             self._alcance = Herramientas(modo="hacer").catalogo
@@ -287,9 +288,12 @@ def crear_servidor(sesion=None, toolsets=None, dev=False, log_level="WARNING", m
     grupos = list(toolsets) if toolsets else list(GRUPOS_POR_DEFECTO)
     if dev and "dev" not in grupos:
         grupos.append("dev")
-    catalogo = [h for h in api.catalogo(grupos) if herramientas is None or h["nombre"] in herramientas]
+
+    def listar():
+        return [h for h in api.catalogo(grupos) if herramientas is None or h["nombre"] in herramientas]
+
     servidor = ServidorOmniCAD(
-        sesion if sesion is not None else api.Sesion(), catalogo, modo=modo, cliente=cliente, meta=meta,
+        sesion if sesion is not None else api.Sesion(), listar, modo=modo, cliente=cliente, meta=meta,
         name="omnicad", title="OmniCAD", version=VERSION, instructions=textos.instrucciones(),
         log_level=log_level)
     _registrar_recursos(servidor)
