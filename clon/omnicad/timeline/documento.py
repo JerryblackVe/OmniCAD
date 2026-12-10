@@ -29,13 +29,14 @@ from collections import Counter
 from .. import registro_uso, sdk
 from ..registro_uso.ganchos import calculo as registrar_calculo
 
-from ..nucleo import consultas
+from ..nucleo import consultas, intercambio
 from ..nucleo import motor
 from ..nucleo.geometria import ErrorGeometria
 from ..restricciones import ErrorBoceto
 from .entidades import ErrorReferencia
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
-                          clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict, propiedades_cuerpo)
+                          OpCongelada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
+                          propiedades_cuerpo)
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
 
@@ -99,6 +100,35 @@ def _cambios_de_cuerpos(antes, despues, solo_mallas=False):
     return lista, formas
 
 
+def _foto_congelado(antes, despues, op_id, forma_a_dict):
+    """P-404: lo que un paso de plugin hizo en los cuerpos (creados o cambiados, quitados y sus herramientas para el
+    patrón), para repetirlo sin el plugin. None si además tocó otra cosa (planos, componentes, bocetos…)."""
+    va, vd = vars(antes), vars(despues)
+    if not all(_igual(va.get(k), v) for k, v in vd.items()
+               if k not in ("cuerpos", "contador_cuerpos", "herramientas", "componente_activo")):
+        return None
+    cuerpos = []
+    for cid, c in despues.cuerpos.items():
+        previo = antes.cuerpos.get(cid)
+        if previo is not None and _mismo_valor(c, previo):
+            continue
+        if type(c) is not Cuerpo or set(vars(c)) != {"id", "forma", "origen", *_CAMPOS_CUERPO}:
+            return None
+        cuerpos.append({k: getattr(c, k) for k in _CAMPOS_CUERPO}
+                       | {"id": cid, "origen": list(c.origen)} | forma_a_dict(c.forma))
+    quitados = [cid for cid in antes.cuerpos if cid not in despues.cuerpos]
+    foto = {"cuerpos": cuerpos, "quitados": quitados,
+            "previos": quitados + [m["id"] for m in cuerpos if m["id"] in antes.cuerpos],     # tienen que seguir estando
+            "contador": despues.contador_cuerpos - antes.contador_cuerpos,
+            "herramientas": [forma_a_dict(h) | {"operacion": o, "objetivo": obj, "tipo": t}
+                             for h, o, obj, t in despues.herramientas.get(op_id, ())]}
+    try:
+        json.dumps(foto, allow_nan=False)
+    except (TypeError, ValueError):
+        return None
+    return foto
+
+
 _FALTA = object()      # parámetro que un paso consultó y no existía
 # shortcut: solo la solevación tiene medida (11 s en la ventana, B-1066); el barrido es de la misma familia libre del kernel.
 # Si otro tipo congela la ventana desde execute_code, se agrega acá.
@@ -136,8 +166,7 @@ def _migrar(d):
     """Un paso de una receta leída (archivo, receta aplicada o diseño insertado): si su operación cambió de
     cálculo, `migrar_receta` le completa lo que le falta para que se calcule como antes (p. ej. las uniones
     sin «version_marco»)."""
-    tipo = d.get("tipo") if isinstance(d, dict) else None
-    migrar = getattr(clase_operacion(tipo), "migrar_receta", None)
+    migrar = getattr(clase_de_paso(d) if isinstance(d, dict) else None, "migrar_receta", None)
     return migrar(d) if migrar else d
 
 
@@ -379,7 +408,7 @@ class Documento:
             if not isinstance(d.get("id"), str) or not d["id"].strip():
                 raise ErrorOperacion(f"Paso {n}: id de texto, llegó {d.get('id')!r}.")
             if es_tipo_plugin(d.get("tipo")):
-                clase_operacion(d["tipo"])  # falla antes de modificar el documento o lanzar el trabajador
+                clase_de_paso(d)  # falla antes de modificar el documento o lanzar el trabajador
         ids = Counter(d.get("id") for d in datos.get("operaciones", []))
         if repetidos := sorted((i for i, n in ids.items() if n > 1), key=str):      # B-262: un paso taparía al otro
             raise ErrorOperacion(f"Pasos con el mismo número interno: {', '.join(map(str, repetidos))}.")
@@ -542,8 +571,22 @@ class Documento:
         sdk.emitir("paso_agregado", self, op)
         return self.resultados[i]
 
+    def exigir_editable(self, op_id):
+        """P-404: un paso congelado (falta su plugin) no se edita."""
+        op = self.operacion(op_id)
+        if isinstance(op, OpCongelada):
+            raise ErrorDocumento(f"«{op.nombre}» está congelado: falta el plugin «{op.plugin}». Activalo en "
+                                 "Archivo › Plugins… para editarlo.")
+
+    def aviso_congelados(self):
+        """El aviso de apertura si hay pasos de plugins que no están, o ""."""
+        faltan = sorted({o.plugin for o in self.operaciones if isinstance(o, OpCongelada)})
+        return (f"⚠ Falta el plugin {', '.join(faltan)}: pasos congelados (Archivo › Plugins…)"
+                if faltan else "")
+
     def reemplazar(self, op_id, nueva, revisar_autointersecciones=True, aparte=False):
         """Edita un paso: la nueva versión conserva el id (las referencias siguen valiendo). `aparte`: como en `agregar`."""
+        self.exigir_editable(op_id)
         i = self.indice(op_id)
         nueva.id = op_id
         self._fijar_ocultos(nueva)
@@ -564,6 +607,8 @@ class Documento:
         `usa`: los pasos que usaba el original (su `dependencias()`: la copia recién hecha no los conoce). Si usa algo
         que no está antes del marcador, avisa y no pega nada."""
         nueva = operacion_desde_dict(dict(receta))
+        if isinstance(nueva, OpCongelada):      # su foto nombra los cuerpos del paso original: la copia los pisaría
+            raise ErrorDocumento(f"«{nueva.nombre}» está congelado (falta el plugin «{nueva.plugin}»): no se pega.")
         faltan = sorted((set(nueva.dependencias()) | set(usa)) - {o.id for o in self.operaciones[:self.marcador]})
         if faltan:
             que = ", ".join(faltan)
@@ -1030,6 +1075,7 @@ class Documento:
         for p in tabla:
             i = indice.get(p.op)
             if i is not None and str(operaciones[i].p.get(p.clave)) != p.expresion:
+                self.exigir_editable(p.op)
                 operaciones[i] = operaciones[i].copia()
                 operaciones[i].p[p.clave] = p.expresion
         return operaciones
@@ -1689,6 +1735,54 @@ class Documento:
                 "espacios": self.espacios, "comentarios": self.comentarios,
                 **({"unidades": self.unidades} if self.unidades != UNIDADES_DEFECTO else {}),
                 **({"instrucciones": self.instrucciones} if self.instrucciones else {})}
+
+    @staticmethod
+    def congelables(receta):
+        """P-404: la receta leída de un archivo, con foto vacía en cada paso de un plugin que no está y no la trae, para
+        que abra igual. Solo al abrir: una receta aplicada a mano (apply_recipe, run_operation) sigue pidiendo el plugin."""
+        def paso(d):
+            if isinstance(d, dict) and es_tipo_plugin(d.get("tipo")) and "congelado" not in d:
+                try:
+                    clase_operacion(d["tipo"])
+                except ErrorOperacion:
+                    return {**d, "congelado": {}}
+            return d
+
+        return {**receta, "operaciones": [paso(d) for d in receta.get("operaciones", [])]}
+
+    def anotar_congelados(self, datos):
+        """P-404: en la receta que se guarda (`datos`, de `a_dict`), la foto de cada paso de plugin, para que el archivo
+        abra y se vea igual sin él. Los ya congelados traen la suya."""
+        antes_textos, textos = getattr(self, "_textos_foto", {}), {}     # el autoguardado no repite el BREP
+
+        def forma_a_dict(forma):
+            if hasattr(forma, "a_dict"):      # malla
+                return {"malla": forma.a_dict()}
+            textos[id(forma)] = antes_textos.get(id(forma)) or (forma, intercambio.brep_a_texto(forma))
+            return {"brep": textos[id(forma)][1]}
+
+        for i, (op, d) in enumerate(zip(self.operaciones, datos["operaciones"], strict=True)):
+            if not es_tipo_plugin(op.TIPO) or isinstance(op, OpCongelada):
+                continue
+            foto = {"etiqueta": op.ETIQUETA, "expresiones": list(op.EXPRESIONES),
+                    "dependencias": sorted(op.dependencias())}
+            resultado = self.resultados[i] if i < len(self.resultados) else None
+            if op.suprimida or i >= self.marcador or resultado is None:
+                foto["sin_calcular"] = True
+            elif resultado.estado == "error":
+                foto["error"] = resultado.mensaje
+            else:
+                try:
+                    hecho = _foto_congelado(self.estado_en(i), self.estado_en(i + 1), op.id, forma_a_dict)
+                except Exception:  # noqa: BLE001 — la foto es un extra: nunca impide guardar
+                    log.exception("No se pudo fotografiar «%s»", op.nombre)
+                    continue
+                if hecho is None:
+                    log.warning("«%s» cambia algo más que cuerpos: sin su plugin no se verá.", op.nombre)
+                    continue
+                foto |= hecho
+            d["congelado"] = foto
+        self._textos_foto = textos
 
     @staticmethod
     def unidades_de(datos):

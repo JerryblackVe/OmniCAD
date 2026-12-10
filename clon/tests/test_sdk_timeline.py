@@ -1,18 +1,22 @@
 """Integración real del SDK con receta, API y reconstrucción sin ventana."""
+import copy
 import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from omnicad import api, sdk
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline import operaciones
+from omnicad.timeline.parametros import TablaParametros
 
 TIPO = "plugin_prueba_timeline__caja_v1"
+TIPO_CORTE = "plugin_prueba_timeline__corte_v1"
 CODIGO = '''from omnicad.sdk import Plugin
-from omnicad.timeline.operaciones import Operacion
+from omnicad.timeline.operaciones import Operacion, aplicar_resultado
 from omnicad.nucleo import geometria as geo
 
 plugin = Plugin(1)
@@ -29,6 +33,16 @@ class Caja(Operacion):
     def ejecutar(self, estado, ctx):
         lado = ctx.evaluar(self.p["lado"])
         estado.nuevo_cuerpo(self.id, geo.caja(lado, lado, lado))
+
+@plugin.operacion
+class Corte(Operacion):
+    """Corta una columna de 5×5 de un cuerpo ajeno."""
+    TIPO = "plugin_prueba_timeline__corte_v1"
+    ETIQUETA = "Corte de prueba"
+    PARAMS = {"cuerpo": ""}
+
+    def ejecutar(self, estado, ctx):
+        aplicar_resultado(estado, ctx, self.id, geo.caja(5, 5, 40, (0, 0, -20)), "cortar", objetivo=self.p["cuerpo"])
 '''
 
 
@@ -51,6 +65,7 @@ def plugin_timeline(monkeypatch, tmp_path):
         yield tmp_path
     finally:
         operaciones.TIPOS_OPERACION.pop(TIPO, None)
+        operaciones.TIPOS_OPERACION.pop(TIPO_CORTE, None)
         sys.modules.pop("omnicad_prueba_timeline", None)
 
 
@@ -102,13 +117,12 @@ assert abs(geo.volumen(forma) - 8000) < 1e-6
     entorno["OMNICAD_PLUGINS"] = ""
     codigo = '''import sys
 from omnicad.io_archivos import proyecto
-try:
-    proyecto.abrir(sys.argv[1])
-except proyecto.ErrorProyecto as e:
-    assert "Falta activar el plugin" in str(e) and "Archivo › Plugins" in str(e), str(e)   # P-243
-    assert "dañada" not in str(e), str(e)
-else:
-    raise AssertionError("Abrió una receta sin el plugin autorizado")
+from omnicad.nucleo import geometria as geo
+
+doc = proyecto.abrir(sys.argv[1])     # P-404: sin el plugin abre, se ve igual y avisa
+assert type(doc.operaciones[0]).__name__ == "OpCongelada"
+assert abs(geo.volumen(next(iter(doc.estado_final.cuerpos.values())).forma) - 8000) < 1e-6
+assert "prueba_timeline" in doc.aviso_congelados() and not doc.modificado
 '''
     resultado = subprocess.run([sys.executable, "-c", codigo, str(ruta)], env=entorno,
                                capture_output=True, text=True, timeout=90)
@@ -130,3 +144,159 @@ def test_cache_guardada_no_reutiliza_codigo_anterior(plugin_timeline, monkeypatc
     monkeypatch.setattr(operaciones.TIPOS_OPERACION[TIPO], "ejecutar", ejecutar_nuevo)
     sesion.doc = Documento.desde_dict(sesion.doc.a_dict(), cache)
     _volumen(sesion, 8000)
+
+
+def _sin_plugin():
+    """Como si el plugin no estuviera activo: saca sus operaciones y las devuelve para volver a registrarlas."""
+    return {tipo: operaciones.TIPOS_OPERACION.pop(tipo) for tipo in (TIPO, TIPO_CORTE)}
+
+
+def _forma(doc):
+    return next(iter(doc.estado_final.cuerpos.values())).forma
+
+
+def test_sin_plugin_abre_igual_no_se_edita_y_al_volver_recalcula(plugin_timeline, monkeypatch):
+    from omnicad.io_archivos import proyecto
+    from omnicad.timeline.documento import ErrorDocumento
+
+    sesion = api.Sesion()
+    paso = _llamar(sesion, "run_operation", type=TIPO)["id"]
+    _llamar(sesion, "create_parameter", name="doble", expression="d1 * 2")     # cita el parámetro del paso
+    ruta = plugin_timeline / "a.omnicad"
+    _llamar(sesion, "save_document", path=str(ruta))
+    original, parametros = sesion.doc.a_dict()["operaciones"][0], sesion.doc.parametros.a_lista()
+    clases = _sin_plugin()
+
+    for destino in (plugin_timeline / "b.omnicad", plugin_timeline / "c.omnicad"):    # dos vueltas sin el plugin
+        doc = proyecto.abrir(ruta)
+        _volumen(SimpleNamespace(doc=doc), 1000)
+        assert isinstance(doc.operaciones[0], operaciones.OpCongelada)
+        assert doc.resultados[0].estado == "aviso" and "prueba_timeline" in doc.resultados[0].mensaje
+        assert doc.parametros.a_lista() == parametros and not doc.modificado
+        assert {k: v for k, v in doc.a_dict()["operaciones"][0].items() if k != "congelado"} == original
+        proyecto.guardar(doc, destino)
+        ruta = destino
+
+    sesion = api.Sesion()
+    _llamar(sesion, "open_document", path=str(ruta))
+    assert _llamar(sesion, "get_timeline")["steps"][0]["frozen"]
+    respuesta = api.llamar(sesion, "edit_feature", {"feature": paso, "params": {"lado": "20 mm"}})
+    assert not respuesta["ok"] and "congelado" in respuesta["mensaje"], respuesta
+    assert not api.llamar(sesion, "run_operation", {"type": TIPO})["ok"]     # sin plugin no se crean pasos nuevos
+    doc = sesion.doc
+    with pytest.raises(ErrorDocumento, match="no se pega"):
+        doc.pegar(doc.operaciones[0].a_dict())
+    tabla = TablaParametros.desde_lista(doc.parametros.a_lista())
+    tabla.obtener("d1").expresion = "30 mm"
+    with pytest.raises(ErrorDocumento, match="congelado"):
+        doc.aplicar_parametros(tabla)
+    _llamar(sesion, "suppress_feature", feature=paso)
+    assert not sesion.doc.estado_final.cuerpos
+    _llamar(sesion, "undo")
+    _volumen(sesion, 1000)
+    _llamar(sesion, "redo")
+    _llamar(sesion, "undo")
+    assert sesion.doc.operaciones[0].p == original["params"]
+
+    # Vuelve el plugin, con otro código: recalcula, no usa la foto.
+    operaciones.TIPOS_OPERACION.update(clases)
+    monkeypatch.setattr(clases[TIPO], "ejecutar", lambda op, estado, ctx: estado.nuevo_cuerpo(
+        op.id, geo.caja(*(3 * [2 * ctx.evaluar(op.p["lado"])]))))
+    doc = proyecto.abrir(ruta)
+    assert type(doc.operaciones[0]) is clases[TIPO] and doc.operaciones[0].p == original["params"]
+    _volumen(SimpleNamespace(doc=doc), 8000)
+
+
+def test_sin_plugin_el_corte_de_un_cuerpo_ajeno_y_los_pasos_siguientes(plugin_timeline):
+    from omnicad.io_archivos import proyecto
+
+    sesion = api.Sesion()
+    caja = _llamar(sesion, "create_box", length=10, width=10, height=10)["feature"]["id"]
+    cuerpo = next(iter(sesion.doc.estado_final.cuerpos))
+    corte = _llamar(sesion, "run_operation", type=TIPO_CORTE, params={"cuerpo": cuerpo})["id"]
+    _llamar(sesion, "move_body", body=cuerpo, translate=[100, 0, 0])
+    volumen, limites = geo.volumen(_forma(sesion.doc)), geo.caja_envolvente(_forma(sesion.doc))
+    assert volumen < 999
+    ruta = plugin_timeline / "corte.omnicad"
+    _llamar(sesion, "save_document", path=str(ruta))
+    _sin_plugin()
+
+    doc = proyecto.abrir(ruta)
+    assert [r.estado for r in doc.resultados] == ["ok", "aviso", "ok"]
+    assert geo.volumen(_forma(doc)) == pytest.approx(volumen)
+    assert sum(geo.caja_envolvente(_forma(doc)), ()) == pytest.approx(sum(limites, ()))
+    assert doc.estado_final.herramientas[corte] and caja in doc.operacion(corte).dependencias()
+
+    sesion = api.Sesion()
+    _llamar(sesion, "open_document", path=str(ruta))
+    respuesta = api.llamar(sesion, "suppress_feature", {"feature": caja})     # el congelado no revive lo que cambiaba
+    assert not respuesta["ok"] and "Ya no está un cuerpo" in respuesta["mensaje"], respuesta
+    assert geo.volumen(_forma(sesion.doc)) == pytest.approx(volumen)
+
+
+def test_sin_foto_o_sin_calcular_tambien_abre(plugin_timeline, monkeypatch):
+    """Archivo guardado antes de P-404 (sin foto), y pasos suprimidos o después del marcador."""
+    from omnicad.io_archivos import proyecto
+    from omnicad.timeline.documento import Documento
+
+    sesion = api.Sesion()
+    _llamar(sesion, "run_operation", type=TIPO)
+    otro = _llamar(sesion, "run_operation", type=TIPO)["id"]
+    _llamar(sesion, "suppress_feature", feature=otro)
+    _llamar(sesion, "run_operation", type=TIPO)
+    sesion.doc.mover_marcador(2)
+    ruta, vieja = plugin_timeline / "d.omnicad", plugin_timeline / "vieja.omnicad"
+    proyecto.guardar(sesion.doc, ruta)
+    with monkeypatch.context() as m:      # como lo guardaba la versión anterior: sin foto
+        m.setattr(Documento, "anotar_congelados", lambda doc, datos: None)
+        proyecto.guardar(sesion.doc, vieja)
+    receta = sesion.doc.a_dict()
+    _sin_plugin()
+
+    doc = proyecto.abrir(ruta)
+    assert [r.estado for r in doc.resultados] == ["aviso", "suprimida", "retrocedida"]
+    doc.mover_marcador(3)
+    assert doc.resultados[2].estado == "aviso" and "sin geometría" in doc.resultados[2].mensaje     # nunca se calculó
+
+    doc = proyecto.abrir(vieja)
+    assert doc.resultados[0].estado == "error" and "Sin geometría guardada" in doc.resultados[0].mensaje
+    assert [{k: v for k, v in op.items() if k != "congelado"} for op in doc.a_dict()["operaciones"]] == receta["operaciones"]
+    doc.mover_marcador(3)      # la receta se relee sin el plugin y no se rompe
+    with pytest.raises(operaciones.ErrorOperacion, match="Falta plugin"):     # una receta aplicada a mano, como antes
+        Documento.desde_dict(receta)
+
+
+def test_foto_danada_abre_con_el_paso_en_error_y_no_se_rehace_al_guardar(plugin_timeline, monkeypatch):
+    from omnicad.nucleo import intercambio
+    from omnicad.timeline.documento import Documento
+
+    sesion = api.Sesion()
+    _llamar(sesion, "run_operation", type=TIPO)
+    veces, original = [], intercambio.brep_a_texto
+    monkeypatch.setattr(intercambio, "brep_a_texto", lambda *a, **k: veces.append(1) or original(*a, **k))
+    primera, segunda = sesion.doc.a_dict(), sesion.doc.a_dict()
+    sesion.doc.anotar_congelados(primera)
+    sesion.doc.anotar_congelados(segunda)
+    assert len(veces) == 1 and primera == segunda      # el autoguardado no repite el BREP
+
+    def fallar(*a, **k):
+        raise RuntimeError("OpenCascade no pudo")
+
+    with monkeypatch.context() as m:      # si la foto falla, se guarda igual
+        m.setattr(intercambio, "brep_a_texto", fallar)
+        del sesion.doc._textos_foto
+        sin_foto = sesion.doc.a_dict()
+        sesion.doc.anotar_congelados(sin_foto)
+        assert sin_foto == sesion.doc.a_dict()
+    _sin_plugin()
+
+    for clave, valor in (("brep", "basura"), ("nombre", 5), ("componente", [])):
+        datos = copy.deepcopy(primera)
+        datos["operaciones"][0]["congelado"]["cuerpos"][0][clave] = valor
+        doc = Documento.desde_dict(datos)
+        assert doc.resultados[0].estado == "error" and "dañada" in doc.resultados[0].mensaje, clave
+        assert not doc.estado_final.cuerpos
+    for clave, valor in (("cuerpos", 5), ("contador", "x"), ("herramientas", [{}])):
+        datos = copy.deepcopy(primera)
+        datos["operaciones"][0]["congelado"][clave] = valor
+        assert Documento.desde_dict(datos).resultados[0].estado == "error", clave

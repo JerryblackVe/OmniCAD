@@ -16,6 +16,7 @@ from ..nucleo import geometria as geo
 from ..nucleo import motor
 from ..timeline import ops_chapa, parametros
 from ..timeline.documento import ErrorDocumento
+from ..timeline.operaciones import OpCongelada
 from .registro import herramienta
 from .errores import ErrorAPI, desde_mensaje, error
 from .herramientas_guardar_malla import cuerpos_a_exportar
@@ -710,6 +711,8 @@ def get_timeline(sesion, include_params: bool = True):
         g = doc.grupo_de(op.id)
         paso = dict(_paso_info(op), index=i, suppressed=op.suprimida, status=ESTADOS.get(r.estado, r.estado),
                     group={"id": g["id"], "name": g["nombre"]} if g else None, message=r.mensaje)
+        if isinstance(op, OpCongelada):
+            paso["frozen"] = True
         if include_params:
             paso["params"] = _params_json(op)
             paso["values"] = _valores_json(op, nombres)
@@ -797,6 +800,7 @@ def edit_feature(sesion, feature: str, params: dict):
     """
     from .herramientas_avanzado import traducir_referencias     # diferido: no cambia el orden del catálogo
     op = sesion.paso(feature)
+    sesion.doc.exigir_editable(op.id)      # P-404: sin su plugin no se edita
     params = _traducir_alias(op, params)
     desconocidos = [k for k in params if k not in op.PARAMS]
     if desconocidos:
