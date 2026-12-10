@@ -20,7 +20,7 @@ import traceback
 from pathlib import Path
 from typing import Literal
 
-from .. import VERSION
+from .. import VERSION, sdk
 from ..timeline.documento import VERSION_RECETA
 from ..timeline.operaciones import TIPOS_OPERACION, OpExtrusion, OpOperacionBase, operacion_desde_dict
 from . import selectores as sl
@@ -136,6 +136,11 @@ def tipo_de_campo(clase, clave):
     "lista" (lista de referencias) o None (otra cosa: números, textos, expresiones, marcos, contenido embebido)."""
     if clase.TIPO == "derivacion":
         return None    # nombra cuerpos, bocetos y parámetros del ARCHIVO de origen, no de este documento
+    declarado = sdk.seleccion_declarada(clase.TIPO, clave)      # tarjeta de un plugin: vale lo que declaró
+    if declarado:
+        if declarado in ("cuerpo", "cuerpos"):
+            return "cuerpos"
+        return "lista" if sdk.tipos_seleccion(declarado)[1] else "una"
     if clave not in clase.PARAMS or clave in _SIN_REFERENCIAS or clave in clase.EXPRESIONES:
         return None
     if clave in _CAMPOS_CUERPO and clave not in getattr(clase, "REFS", ()):
@@ -367,6 +372,8 @@ def traducir_referencias(sesion, clase, params, actuales=None, elementos=True):
             salida[clave] = _una(sesion, clave, valor, elementos)
         else:
             salida[clave] = _lista(sesion, clave, valor, elementos)
+    if clase.TIPO.startswith("plugin_"):    # igual que la tarjeta: partir después la curva elegida es un error
+        salida = {k: sdk.sellar_curvas(v, sesion.doc.estado_final) for k, v in salida.items()}
     return salida, [k for k in salida if k not in params or salida[k] != params[k]]
 
 
@@ -481,7 +488,9 @@ def _formato_de_campo(clase, clave):
         return _ESPERA_CUERPOS
     if tipo is None:
         return None
-    espera = _ESPERA.get(clave, "una referencia" if tipo == "una" else "referencias")
+    declarado = sdk.seleccion_declarada(clase.TIPO, clave)
+    espera = (sdk.nombre_seleccion(sdk.tipos_seleccion(declarado)[0]) if declarado
+              else _ESPERA.get(clave, "una referencia" if tipo == "una" else "referencias"))
     return ("UNA referencia: " if tipo == "una" else "lista de referencias: ") + espera
 
 

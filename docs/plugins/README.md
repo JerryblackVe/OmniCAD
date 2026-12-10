@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.1** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.2** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -94,7 +94,8 @@ plugin = Plugin(1, sdk_minimo="1.1", descripcion="Qué hace, en una línea.")
 
 - `1` es la versión de la API. Si OmniCAD cambia algo de forma incompatible, sube a 2 y los plugins viejos no cargan,
   con un error que lo dice.
-- `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`. Si la
+- `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
+  selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1».
 - `descripcion`: se ve en Archivo › Plugins y en `list_plugins`.
 - La variable debe llamarse como dice el punto de entrada (`:plugin`).
@@ -201,6 +202,13 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | `cuerpos` | Elegir uno o más cuerpos | `[]` (lista de ids) | No |
 | `cara`, `arista`, `vertice` | Elegir una en la vista | `None` (se guarda la referencia) | No |
 | `caras`, `aristas`, `vertices` | Elegir una o más | `[]` (lista de referencias) | No |
+| `cara_plana`, `perfil`, `curva_boceto`, `plano`, `eje`, `punto` (SDK 1.2) | Elegir una | `None` | No |
+| `caras_planas`, `perfiles`, `curvas_boceto`, `planos`, `ejes`, `puntos` (SDK 1.2) | Elegir una o más | `[]` | No |
+| Una tupla: `("perfil", "cara_plana")` (SDK 1.2) | Cualquiera de esos tipos | `None`, o `[]` si van en plural | No |
+
+- `plano` también acepta una cara plana; `eje`, una arista o línea rectas y la cara de un cilindro o cono; `punto`,
+  un vértice o un punto de boceto (lo mismo que deja elegir la vista).
+- En una tupla van todos en singular o todos en plural.
 
 - Extra `ayuda`: el texto del tooltip del campo, para todos los tipos.
 - Hasta 15 campos. Los primeros **5** se ven y el resto va a «Más opciones» (protocolo de interfaz de OmniCAD):
@@ -217,18 +225,35 @@ Lo que se elige en la vista se guarda como una **referencia persistente** (un di
 que sigue a la cara aunque el modelo cambie. En la operación:
 
 ```python
+from omnicad import sdk
 from omnicad.timeline import entidades as ent
 
 def dependencias(self):
-    return super().dependencias() | ent.dependencias(self.p["cara"])
+    return super().dependencias() | ent.dependencias_de(self.p["zonas"])    # sirve para un dict o una lista
 
 def ejecutar(self, estado, ctx):
-    cara = ent.resolver(self.p["cara"], estado)   # .forma, .cuerpo, .plano (None si no es plana)
+    caras, plano = sdk.resolver_perfiles(self.p["zonas"], estado)          # campo «perfil» o «perfiles»
+    estado.nuevo_cuerpo(self.id, geo.extruir(caras, plano.normal, 5))
 ```
 
-Con `caras`/`aristas`/`vertices` recorré la lista y sumá `ent.dependencias(ref)` de cada una. Un `cuerpo` es su id:
-`estado.cuerpos[self.p["cuerpo"]]`. Desde MCP/CLI se pasa el mismo dict en `run_operation`; una manera de obtenerlo
-es `refs.referencia(id_cuerpo, subforma, forma)` de `omnicad.nucleo.referencias` (lo usa el ejemplo 3 en su test).
+| Función | Para qué | Devuelve |
+|---|---|---|
+| `sdk.resolver_perfiles(valor, estado)` | Uno o varios perfiles del **mismo** boceto | `(caras, plano)` de OpenCascade |
+| `sdk.resolver_seleccion(valor, estado, tipo)` | Cualquier campo de selección; `tipo` es el que declaraste | Lista de entidades: `.forma`, `.plano`, `.eje`, `.punto` |
+
+- Si lo elegido se borró, cambió de contorno, es de otro tipo o ya no se sabe cuál es, las dos fallan con un
+  `ErrorOperacion` que lo dice: nunca toman otro en su lugar.
+- Con caras, aristas y vértices son más estrictas que los comandos propios: si otra se parece casi igual, o la pieza
+  cambió de cantidad de caras y la elegida ya no está en su lugar, piden volver a elegir.
+- Si la curva de boceto elegida se parte (Partir, o Recortar el medio), las dos piden volver a elegir. La tarjeta, el
+  MCP y la CLI anotan en la referencia cuántas veces se había partido (`partida`); una referencia armada a mano sin
+  esa clave no se controla.
+- Para un plano, un eje o un punto, `ent.como_plano(e)`, `ent.como_eje(e)` y `ent.como_punto(e)` los dan igual venga
+  de donde venga (cara, arista, plano de origen, boceto).
+- Un `cuerpo` es su id: `estado.cuerpos[self.p["cuerpo"]]` (en un campo con varios tipos a la vez se guarda como
+  referencia, igual que los demás). `resolver_seleccion` acepta las dos formas.
+- Desde MCP/CLI, `run_operation` acepta formas cortas: `{"sketch": "Boceto1", "profile": 0}`, `"faces:>Z"`,
+  `"Cuerpo1/F3"`, `"XY"`, `"Z"`, `"O"`. `describe_operation` dice qué espera cada campo.
 
 ## Paneles
 

@@ -16,15 +16,24 @@ from tempfile import NamedTemporaryFile
 from . import carpeta_datos, sdk_paquetes
 
 VERSION_API = 1
-VERSION_SDK = "1.1"
+VERSION_SDK = "1.2"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
 COMANDOS_VISUALES = {}  # tipo de operación → (clase, campos, icono, ayuda)
-REFERENCIAS_VISUALES = frozenset(("cara", "arista", "vertice"))
-SELECCIONES_MULTIPLES = {"caras": "cara", "aristas": "arista", "vertices": "vertice", "cuerpos": "cuerpo"}
+# Tipos de selección (cada uno es también un filtro del visor) y cómo se los nombra en los mensajes.
+_NOMBRES_SELECCION = {
+    "cara": "una cara", "arista": "una arista", "vertice": "un vértice", "cuerpo": "un cuerpo",
+    "cara_plana": "una cara plana", "perfil": "un perfil", "curva_boceto": "una curva", "plano": "un plano",
+    "eje": "un eje", "punto": "un punto",
+}
+REFERENCIAS_VISUALES = frozenset(_NOMBRES_SELECCION)
+SELECCIONES_MULTIPLES = {
+    "caras": "cara", "aristas": "arista", "vertices": "vertice", "cuerpos": "cuerpo", "caras_planas": "cara_plana",
+    "perfiles": "perfil", "curvas_boceto": "curva_boceto", "planos": "plano", "ejes": "eje", "puntos": "punto",
+}
 _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
-TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", "cuerpo", "cara", "arista", "vertice",
+TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
                *SELECCIONES_MULTIPLES)
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
@@ -227,6 +236,117 @@ def partes_campo(campo):
     return (*campo[:3], dict(campo[3]) if len(campo) == 4 else {})
 
 
+def tipos_seleccion(tipo):
+    """(tipos de geometría, ¿varios?) de un tipo de campo de selección: uno ("perfil", "perfiles") o varios a la vez en
+    una tupla (("perfil", "cara_plana")), todos en singular o todos en plural. None si no es de selección."""
+    nombres = tipo if isinstance(tipo, (tuple, list)) else (tipo,)
+    if not nombres or not all(isinstance(n, str) for n in nombres):
+        return None
+    if all(n in REFERENCIAS_VISUALES for n in nombres):
+        return tuple(nombres), False
+    if all(n in SELECCIONES_MULTIPLES for n in nombres):
+        return tuple(SELECCIONES_MULTIPLES[n] for n in nombres), True
+    return None
+
+
+def nombre_seleccion(tipos):
+    """«un perfil o una cara plana»."""
+    return " o ".join(_NOMBRES_SELECCION[t] for t in tipos)
+
+
+def _es_del_tipo(entidad, ref, tipo):
+    """La misma regla con la que el visor deja elegir, sobre la referencia ya resuelta."""
+    if tipo == "cara_plana":
+        return entidad.tipo == "cara" and entidad.plano is not None
+    if tipo == "plano":
+        return entidad.tipo == "plano" or entidad.tipo == "cara" and entidad.plano is not None
+    if tipo == "eje":     # eje, arista o línea rectas, o la cara de un cilindro o cono
+        return (entidad.eje is not None
+                or entidad.tipo == "cara" and ref["firma"]["geom"] in ("cilindro", "cono"))
+    if tipo == "punto":   # punto, punto de boceto o vértice
+        return entidad.punto is not None
+    return entidad.tipo == tipo
+
+
+def sellar_curvas(valor, estado):
+    """Anota en cada curva de boceto elegida cuántas veces se partió. Si después se parte, `resolver_seleccion` pide
+    elegirla de nuevo en vez de quedarse con el tramo que conservó el número. La anotación que ya está no se pisa."""
+    if isinstance(valor, list):
+        return [sellar_curvas(v, estado) for v in valor]
+    if isinstance(valor, dict) and valor.get("tipo") == "curva_boceto" and "partida" not in valor:
+        br = estado.bocetos.get(valor.get("boceto"))
+        if br is not None:
+            return dict(valor, partida=br.boceto.partidas.get(valor.get("curva"), 0))
+    return valor
+
+
+def curvas_para_editar(refs, estado):
+    """Lo que vuelve a un campo al editar el paso: sin la anotación (queda igual a lo que da un clic, que así la saca)
+    y sin las curvas que se partieron, que hay que elegir otra vez."""
+    return [{k: v for k, v in r.items() if k != "partida"} for r in refs
+            if "partida" not in r or sellar_curvas({k: v for k, v in r.items() if k != "partida"}, estado) == r]
+
+
+def resolver_seleccion(valor, estado, tipo):
+    """Para `ejecutar`: las entidades (`.forma`, `.plano`, `.eje`, `.punto`) de lo que guardó un campo de selección,
+    en su orden. `tipo`: el mismo que se declaró en la tarjeta. Una referencia borrada, de otro tipo o que ya no se
+    sabe cuál es, es un `ErrorOperacion`: nunca se toma otra en su lugar."""
+    from .timeline import entidades as ent
+    from .timeline.operaciones import ErrorOperacion
+
+    seleccion = tipos_seleccion(tipo)
+    if seleccion is None:
+        raise ValueError(f"{tipo!r} no es un tipo de selección")
+    tipos, varios = seleccion
+    refs = valor if isinstance(valor, list) else [] if valor in (None, "") else [valor]
+    if "cuerpo" in tipos:     # los campos «cuerpo» y «cuerpos» guardan el id solo
+        refs = [{"tipo": "cuerpo", "cuerpo": r} if isinstance(r, str) else r for r in refs]
+    unicas = [r for i, r in enumerate(refs) if r not in refs[:i]]
+    if not unicas:
+        raise ErrorOperacion(f"Elegí {nombre_seleccion(tipos)}")
+    if not varios and len(unicas) > 1:
+        raise ErrorOperacion(f"Elegí solo {nombre_seleccion(tipos)}")
+    try:
+        salida = ent.resolver_todas(unicas, estado)
+    except ent.ErrorReferencia as exc:
+        raise ErrorOperacion(str(exc)) from exc
+    if len(salida) != len(unicas):
+        raise ErrorOperacion("Dos elegidos son hoy el mismo: volvé a elegirlos")
+    for ref, entidad in zip(unicas, salida, strict=True):
+        if not any(_es_del_tipo(entidad, ref, t) for t in tipos):
+            raise ErrorOperacion(f"Se esperaba {nombre_seleccion(tipos)}")
+        if ref["tipo"] in ("cara", "arista", "vertice") and ent.dudosa(ref, entidad, estado):
+            raise ErrorOperacion("La pieza cambió y no sé cuál era: volvé a elegir")
+        if "partida" in ref and ref["partida"] != entidad.boceto.boceto.partidas.get(ref["curva"], 0):
+            raise ErrorOperacion("La curva se partió: volvé a elegirla")
+        if entidad.tipo == "perfil":
+            # El resolvedor nativo re-vincula por parecido y solo lo anota en el registro: acá es un error.
+            if entidad.forma is None or not set(ref["firma"]) <= entidad.perfil.firma:
+                raise ErrorOperacion("El perfil cambió en el boceto: volvé a elegirlo")
+            if ref.get("centroide") is None and sum(p.firma == entidad.perfil.firma for p in entidad.boceto.perfiles) > 1:
+                raise ErrorOperacion("Hay varios perfiles iguales: volvé a elegirlo")
+    return salida
+
+
+def resolver_perfiles(valor, estado):
+    """Para `ejecutar`: (caras, plano) de uno o varios perfiles del MISMO boceto (campo «perfil» o «perfiles»).
+    `caras` son caras de OpenCascade y `plano.normal` la normal del boceto (hacia donde se extruye)."""
+    from .timeline.operaciones import ErrorOperacion
+
+    entidades = resolver_seleccion(valor, estado, "perfiles")
+    if len({e.boceto.op_id for e in entidades}) > 1:
+        raise ErrorOperacion("Los perfiles tienen que ser del mismo boceto")
+    return [e.forma for e in entidades], entidades[0].plano
+
+
+def seleccion_declarada(tipo_operacion, clave):
+    """El tipo de selección con el que la tarjeta de un plugin declaró `clave`; None si no hay."""
+    for campo in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1]:
+        if campo[0] == clave and tipos_seleccion(campo[2]):
+            return campo[2]
+    return None
+
+
 class _Panel:
     """Lo que la tarjeta y los catálogos necesitan de un panel declarado (ocupa el lugar de la clase de operación)."""
 
@@ -388,12 +508,11 @@ def _validar_campo(clase, campo):
         valido = isinstance(defecto, str)
     elif tipo == "cuerpo":
         valido = defecto == ""
-    elif tipo in REFERENCIAS_VISUALES:
-        valido = defecto is None
-    elif tipo in SELECCIONES_MULTIPLES:
-        valido = defecto == []
+    elif seleccion := tipos_seleccion(tipo):
+        valido = defecto == [] if seleccion[1] else defecto is None
     else:
-        raise ValueError(f"{donde}: tipo {tipo!r} desconocido; tipos: {', '.join(TIPOS_CAMPO)}")
+        raise ValueError(f"{donde}: tipo {tipo!r} desconocido; tipos: {', '.join(TIPOS_CAMPO)} (varios a la vez: "
+                         "una tupla, todos en singular o todos en plural)")
     if not valido or expresion and tipo not in _TIPOS_EXPRESION:
         raise ValueError(f"{donde}: el tipo «{tipo}» no coincide con su valor por defecto {defecto!r} o con "
                          "EXPRESIONES (tabla de tipos en docs/plugins/README.md)")

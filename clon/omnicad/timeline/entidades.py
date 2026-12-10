@@ -216,14 +216,29 @@ def _boceto(estado, bid):
     return br
 
 
+def _forma_local(cuerpo, estado):
+    """La forma en las coordenadas de su componente, si una unión lo movió; None si no."""
+    m = estado.componentes.get(cuerpo.componente, {}).get("matriz") if cuerpo.componente else None
+    if m is None or np.allclose(m, np.identity(4), atol=1e-9):
+        return None
+    return geo.transformar(cuerpo.forma, np.linalg.inv(np.asarray(m, float)))
+
+
+def dudosa(ref, entidad, estado):
+    """True si la cara, arista o vértice que dio `resolver` para `ref` puede no ser el referido (`refs.es_dudosa`)."""
+    cuerpo = estado.cuerpos[entidad.cuerpo]
+    i = next(k for k, s in enumerate(refs.subformas(cuerpo.forma, ref["tipo"])) if s.IsSame(entidad.forma))
+    local = _forma_local(cuerpo, estado)
+    return refs.es_dudosa(cuerpo.forma if local is None else local, ref, i)
+
+
 def _resolver_en_componente(cuerpo, ref, estado):
     """B-71: si una unión movió el componente del cuerpo, la firma (tomada donde se modeló) se busca en las
     coordenadas del componente; con la pose del mundo, otra cara equivalente (la opuesta de una caja) la confunde
     y la unión que cuelga de ese componente no lo sigue o pierde la referencia. None: no se movió o no está."""
-    m = estado.componentes.get(cuerpo.componente, {}).get("matriz") if cuerpo.componente else None
-    if m is None or np.allclose(m, np.identity(4), atol=1e-9):
+    local = _forma_local(cuerpo, estado)
+    if local is None:
         return None
-    local = geo.transformar(cuerpo.forma, np.linalg.inv(np.asarray(m, float)))
     sub = refs.resolver(local, ref)
     if sub is None:
         return None
