@@ -179,11 +179,20 @@ CAJA = {"tipo": "primitiva", "params": {"forma": "caja"}}
     (({"tipo": "empalme", "params": {"aristas": {"edges": "|Z"}}},), "todavía no hay cuerpos"),
     ((CAJA, {"tipo": "agujero", "params": {"puntos_cara": [{"cara": {"faces": "#Z"}, "punto": [0, 0, 0]}]}}),
      "se eligieron 4"),
-    (({"tipo": "plano", "params": {}}, {"tipo": "plano", "params": {}}), "una sola vez"),
+    (({"tipo": "plano", "params": {}}, {"tipo": "plano", "params": {}}), "uno de cada"),
+    (({"tipo": "scu"}, {"tipo": "scu", "params": {"dx": "5 mm"}}), "uno de cada"),     # claves con sufijo
 ])
 def test_rechazos(pasos, mensaje):
     with pytest.raises(operaciones.ErrorOperacion, match=mensaje):
         _correr(*pasos)
+
+
+def test_depende_de_los_cuerpos_que_elige_la_tarjeta():
+    class Prueba(sdk.Compuesta):
+        TIPO, ETIQUETA = "plugin_prueba__compuesta", "Prueba"
+        PARAMS = {"cuerpo": "op7.c1", "caras": [{"tipo": "cara", "cuerpo": "op8.c2"}]}
+
+    assert Prueba("op9").dependencias() == {"op7", "op8"}
 
 
 def test_varios_cuerpos_y_formas_cortas():

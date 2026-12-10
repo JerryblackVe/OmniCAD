@@ -47,7 +47,7 @@ class Compuesta(Operacion):
         lista = self.pasos(deepcopy(self.p), estado)
         if not isinstance(lista, list) or not lista:
             raise ErrorOperacion("pasos() tiene que devolver una lista con al menos un paso.")
-        previos = {d: dict.get(getattr(estado, d), self.id) for d in _UNO_POR_PASO}
+        previos = self._anotadas(estado)
         propios = []     # cuerpos creados por este paso, en orden (dict.keys: mirar los ids no cuenta como leerlos)
         for n, paso in enumerate(lista, 1):
             nombre = paso.get("tipo") if isinstance(paso, dict) else paso
@@ -56,16 +56,23 @@ class Compuesta(Operacion):
                 nombre = op.ETIQUETA
                 antes = set(dict.keys(estado.cuerpos))
                 op.calcular(estado, ctx)
-                for d, previo in previos.items():
-                    ahora = dict.get(getattr(estado, d), self.id)
-                    if previo is not None and ahora is not previo:
-                        raise ErrorOperacion("Ya hay otro paso igual adentro: este tipo entra una sola vez.")
-                    previos[d] = ahora
+                ahora = self._anotadas(estado)
+                if any(ahora.get(k, v) is not v for k, v in previos.items()):
+                    # shortcut: también frena que un paso de adentro cambie a propósito algo que no es un cuerpo (fijar
+                    # el componente recién creado); abrirlo cuando haya una herramienta que lo pida.
+                    raise ErrorOperacion("Pisa lo de un paso anterior: va uno de cada clase.")
+                previos = ahora
             except (ErrorOperacion, geo.ErrorGeometria, ErrorExpresion, ent.ErrorReferencia, ErrorAPI) as e:
                 raise ErrorOperacion(f"Paso {n} ({nombre}): {getattr(e, 'mensaje', e)}") from e
             propios = [c for c in propios if c in dict.keys(estado.cuerpos)]
             propios += [c for c in dict.keys(estado.cuerpos) if c not in antes]
             self._usados |= op.dependencias() - {self.id}
+
+    def _anotadas(self, estado):
+        """Lo que el modelo guarda con el id de este paso (planos, ejes, puntos, bocetos, componentes…); un SCU o un
+        patrón de construcción le agregan un sufijo. Los cuerpos y las herramientas no: se acumulan sin pisarse."""
+        return {(d, k): v for d in _UNO_POR_PASO for k, v in dict.items(getattr(estado, d))
+                if k == self.id or str(k).startswith(self.id + "_")}
 
     def _armar(self, paso, estado, propios):
         """La operación nativa de un paso, con las formas cortas resueltas sobre el modelo de este momento."""

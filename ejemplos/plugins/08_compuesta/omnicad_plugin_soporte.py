@@ -29,7 +29,7 @@ class Soporte(sdk.Compuesta):
 
 
 plugin.comando(Soporte, [
-    ("perfil", "Perfil", "perfil", {"ayuda": "Una región cerrada de un boceto del piso (XY)."}),
+    ("perfil", "Perfil", "perfil", {"ayuda": "Una región cerrada con esquinas, de un boceto del piso (XY)."}),
     ("alto", "Alto", "longitud", {"asa": sdk.Flecha("perfil")}),
     ("radio", "Radio de las esquinas", "longitud"),
     ("diametro", "Diámetro del agujero", "longitud"),

@@ -6,14 +6,13 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 33 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
+Abierto 32 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | P-395 | SDK 3.0 · Eventos, superposiciones, controles en el visor y comandos de boceto para plugins | Abierto | Muy alta | Se parte en ítems al llegar (fases 3 y 7.3–7.5 del encargo); sin ventanas de desarrollo. [plan](../plugins/SDK_3.0_plan.md) | Encargo SDK 3.0 de Gerardo (10/12) | 2026-12-10 |
 | P-396 | SDK 3.0 · Protocolo multilenguaje: plugin interactivo con motor externo con los mismos descriptores, ejemplos Python y Rust | Abierto | Muy alta | Mismo contrato de datos que P-391–P-393; previa contra proceso externo sin trabar la ventana; respeta el aislamiento del SDK 2.1. [plan](../plugins/SDK_3.0_plan.md) | Encargo SDK 3.0 de Gerardo (10/12) | 2026-12-10 |
 | P-401 | SDK 3.0 · Campos de tarjeta que faltan: archivo, color, texto calculado, mostrar según otro campo, deslizador | Abierto | Media | Un ejemplo exporta a un archivo elegido y muestra un campo según otro. Los nativos existen en `ui/comando.py`; el SDK no los expone. | Auditoría de huecos del SDK (10/12); [plan](../plugins/SDK_3.0_plan.md) | 2026-12-10 |
-| P-403 | SDK 3.0 · Herramienta compuesta: juntar comandos que ya existen en un solo paso editable, sin programar geometría | Abierto | Muy alta | Un plugin de ejemplo arma extruir + empalme + agujero como un paso: se edita con su tarjeta y recalcula. P-400 solo hace pasos sueltos con un deshacer | Diagnóstico del 10/12; en [Fusion, Custom Features](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/CustomFeatures_UM.htm) agrupa varias operaciones en un nodo | 2026-12-10 |
 | P-404 | SDK 3.0 · Abrir un archivo aunque falte el plugin: el paso queda congelado con su geometría y se avisa | Abierto | Alta | El archivo abre sin el plugin, se ve igual, el paso no se edita y al activar el plugin vuelve a recalcular | Hoy no abre y pide activarlo, a propósito (P-243, `io_archivos/proyecto.py`; probado 10/12). [Fusion, Custom Features](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/CustomFeatures_UM.htm) lo abre con ícono genérico | 2026-12-10 |
 | P-409 | SDK 3.0 · El `importar` de un formato de plugin corre en el hilo de la ventana | Abierto | Media | Un importador lento no traba la ventana al abrir o insertar | `ui/ventana.py` › `insertar_de_plugin`, `sdk_formatos_archivo.py` › `leer` | 2026-12-10 |
 | P-406 | SDK 3.0 · El plugin guarda sus datos dentro del archivo (del documento y de cada cuerpo) | Abierto | Media | Un ejemplo anota un dato en un cuerpo; sigue ahí al guardar, reabrir y deshacer, también sin el plugin; MCP/CLI | `sdk.py` no tiene función para eso (10/12) | 2026-12-10 |
