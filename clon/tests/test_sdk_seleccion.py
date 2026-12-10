@@ -5,6 +5,7 @@ import math
 import pytest
 
 from omnicad import api, sdk
+from omnicad.api.herramientas_avanzado import traducir_referencias
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline import entidades as ent
 from omnicad.timeline.documento import Documento
@@ -126,6 +127,21 @@ def test_resolver_perfiles_de_un_boceto_y_error_si_son_de_dos():
     mezcla = refs[:1] + sesion.doc.operaciones[-1].p["zonas"]
     with pytest.raises(ErrorOperacion, match="mismo boceto"):
         sdk.resolver_perfiles(mezcla, sesion.doc.estado_final)
+
+
+def test_los_campos_de_cuerpo_guardan_el_id_y_el_resolvedor_lo_acepta(monkeypatch):
+    sesion = _boceto()
+    _ok(sesion, "create_box", length=20, width=20, height=10)
+    estado = sesion.doc.estado_final
+    cid = next(iter(estado.cuerpos))
+    for valor, tipo in ((cid, "cuerpo"), ([cid], "cuerpos")):
+        (cuerpo,) = sdk.resolver_seleccion(valor, estado, tipo)
+        assert geo.volumen(cuerpo.forma) == pytest.approx(4000)
+    with pytest.raises(ErrorOperacion, match="no existe|disponible"):
+        sdk.resolver_seleccion("op99.c1", estado, "cuerpo")
+    # por MCP el nombre del cuerpo se guarda como id, se llame como se llame el campo
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, _Base.TIPO, (_Base, (("base", "Base", "cuerpo"),), "caja", "Prueba."))
+    assert traducir_referencias(sesion, _Base, {"base": "Cuerpo1"})[0] == {"base": cid}
 
 
 def test_un_campo_acepta_perfil_o_cara_plana():

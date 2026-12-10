@@ -280,6 +280,8 @@ def resolver_seleccion(valor, estado, tipo):
         raise ValueError(f"{tipo!r} no es un tipo de selección")
     tipos, varios = seleccion
     refs = valor if isinstance(valor, list) else [] if valor in (None, "") else [valor]
+    if "cuerpo" in tipos:     # los campos «cuerpo» y «cuerpos» guardan el id solo
+        refs = [{"tipo": "cuerpo", "cuerpo": r} if isinstance(r, str) else r for r in refs]
     unicas = [r for i, r in enumerate(refs) if r not in refs[:i]]
     if not unicas:
         raise ErrorOperacion(f"Elegí {nombre_seleccion(tipos)}")

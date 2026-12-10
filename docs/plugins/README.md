@@ -245,7 +245,8 @@ def ejecutar(self, estado, ctx):
   `ErrorOperacion` que lo dice: nunca toman otro en su lugar.
 - Para un plano, un eje o un punto, `ent.como_plano(e)`, `ent.como_eje(e)` y `ent.como_punto(e)` los dan igual venga
   de donde venga (cara, arista, plano de origen, boceto).
-- Un `cuerpo` es su id: `estado.cuerpos[self.p["cuerpo"]]`.
+- Un `cuerpo` es su id: `estado.cuerpos[self.p["cuerpo"]]` (en un campo con varios tipos a la vez se guarda como
+  referencia, igual que los demás). `resolver_seleccion` acepta las dos formas.
 - Desde MCP/CLI, `run_operation` acepta formas cortas: `{"sketch": "Boceto1", "profile": 0}`, `"faces:>Z"`,
   `"Cuerpo1/F3"`, `"XY"`, `"Z"`, `"O"`. `describe_operation` dice qué espera cada campo.
 
