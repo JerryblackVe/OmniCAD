@@ -497,7 +497,8 @@ def _formato_de_campo(clase, clave):
 @herramienta("describe_operation", "avanzado", "Explica un tipo de operación: parámetros con su valor por defecto, "
              "tipo, si aceptan expresiones, en los de lista cerrada sus valores válidos (choices), en los que guardan "
              "referencias qué esperan y en qué formas cortas (format, reference_formats), aclaraciones (notes); el "
-             "docstring completo y un ejemplo de llamada a run_operation.")
+             "docstring completo y un ejemplo de llamada a run_operation. En la tarjeta de un plugin con "
+             "asas en la vista, handles dice qué campo mueve cada una.")
 def describe_operation(sesion, type: str):
     """
     type: tipo de operación (list_operation_types los lista), p. ej. "primitiva".
@@ -520,7 +521,9 @@ def describe_operation(sesion, type: str):
     return {"type": clase.TIPO, "label": clase.ETIQUETA, "summary": _resumen_clase(clase),
             "doc": inspect.getdoc(clase) or "", "params": params,
             "expressions": [k for k in clase.PARAMS if k in expresiones],
-            "reference_formats": FORMATOS_REFERENCIA, "example": _ejemplo(clase)}
+            "reference_formats": FORMATOS_REFERENCIA, "example": _ejemplo(clase),
+            **({"handles": [{"field": c, **a.a_dict()} for c, a in asas]}
+               if (asas := sdk.asas_declaradas(clase.TIPO)) else {})}
 
 
 @herramienta("run_operation", "avanzado", "Agrega al timeline cualquier operación por su tipo y sus parámetros nativos "
