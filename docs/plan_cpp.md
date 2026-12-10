@@ -8,7 +8,7 @@ Segunda pasada de la auditoría de rendimiento del 2026-10-12. La primera (`docs
 Rust. Esta busca **qué gana con C++** y reparte el trabajo entre los tres lenguajes. Las mediciones son de esta PC
 (12 hilos lógicos, Windows 11, Python 3.12.10, `cadquery-ocp 8.0.1.1` = OpenCascade 8.0).
 
-Estado: **solo diseño y mediciones. No hay código C++** (ni carpeta `cxx`). Aparte de este plan existe OmniKernel, un kernel B-rep en Rust usado como motor alternativo (`docs/arquitectura.md` § 9, `clon/omnicad/nucleo/omnikernel/`); no es C++ y ningún plan de rendimiento lo cubre. Un bug latente hallado en el camino ya está corregido
+Estado: **solo diseño y mediciones. No hay código C++** (ni carpeta `cxx`). Un bug latente hallado en el camino ya está corregido
 (sección 7).
 
 ## 1. Cómo se reparte el trabajo

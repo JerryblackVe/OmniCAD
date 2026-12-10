@@ -25,7 +25,6 @@ from functools import partial
 
 import numpy as np
 from .. import nativo
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -61,8 +60,7 @@ def _iniciar_opencascade():
                  (True, True): Font_FA_BoldItalic}
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from ..restricciones.boceto import MEDIDA_MAXIMA, distancia_primitiva, puntos_primitiva
 from . import geometria as geo
@@ -643,19 +641,13 @@ def _punto_medio(arista):
     return p.X(), p.Y(), p.Z()
 
 
-def _sin_despacho(funcion):
-    """La función sin la envoltura de `motor.registrar`: esa revisa los argumentos y el motor en cada llamada (~10 µs
-    y, con listas grandes, mucho más), y estas se llaman una vez por cara o por arista (BOC-28)."""
-    return getattr(funcion, "__wrapped__", funcion)
-
-
 def _origen_aristas(aristas, por_cara, sp):
     """{hash de arista de las caras: id de la curva del boceto de la que salió}.
 
     Las aristas que el Splitter partió se siguen por su historial (`Modified`: ~20 µs cada una). Las que no se
     partieron las copia sin historial: se reconocen por su punto medio (la copia es idéntica)."""
     from scipy.spatial import cKDTree
-    punto_medio = _sin_despacho(_punto_medio)
+    punto_medio = _punto_medio
     origen, sin_hijas = {}, []
     for i, (cid, e) in enumerate(aristas):
         hijas = geo.lista_occ(sp.Modified(e))
@@ -707,8 +699,7 @@ class FabricaCaras:
 
 def _fabrica_caras(plano, prims, arreglo):
     """`cara(i)`: arma a pedido la cara exacta del perfil `i` del arreglo planar (BOC-28), con tramos de las curvas del
-    boceto recortados en las intersecciones (sin Splitter). Las vecinas comparten vértices y aristas. Son cierres
-    sueltos, no métodos: así la envoltura de `motor.registrar` se paga una vez por boceto y no por arista."""
+    boceto recortados en las intersecciones (sin Splitter). Las vecinas comparten vértices y aristas."""
     uv, piezas, tramos, ciclos, semis, lados = arreglo
     pieza, tramo = piezas.tolist(), tramos.tolist()             # (curva, vértice inicial, final), (t0, t1)
     ciclo_ptr, semi_ptr, semi = ciclos.tolist(), semis.tolist(), lados.tolist()
@@ -1060,7 +1051,7 @@ def _perfiles_occ(geometria, plano, aristas, tolerancia):
     sp.Build()
     if not sp.IsDone():
         raise geo.ErrorGeometria("No se calcularon los perfiles del boceto.")
-    aristas_de = _sin_despacho(_aristas_de)
+    aristas_de = _aristas_de
     caras = list(geo.caras(sp.Shape()))
     por_cara = [aristas_de(c) for c in caras]            # una sola pasada por las aristas de cada cara
     origen = _origen_aristas(aristas, por_cara, sp)
@@ -1841,6 +1832,3 @@ def _frentes_en_el_eje(forma, p0, d, a_uv):
             if math.dist(a, b) > 1e-9:
                 salida.append(("linea", None, a, b))
     return salida
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

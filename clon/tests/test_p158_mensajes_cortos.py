@@ -69,7 +69,6 @@ TOPES = {
     "timeline/ops_grafo.py": 0,
     "ui/comandos/derivacion.py": 0,
     "api/herramientas_vectores.py": 0,
-    "nucleo/motor.py": 0,
     "timeline/ops_insertar.py": 0,
     "timeline/ops_revision.py": 0,
     "ui/comando.py": 0,

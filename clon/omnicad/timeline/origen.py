@@ -43,7 +43,7 @@ def origen_de(doc, ref):
     try:
         sub = refs.resolver(cuerpo.forma, ref)
         return None if sub is None else _caminar(doc, cuerpo.id, tipo, sub)
-    except Exception:       # noqa: BLE001 — forma de otro motor o referencia rara: sin origen, no un error
+    except Exception:       # noqa: BLE001 — referencia rara: sin origen, no un error
         log.debug("origen_de: no se pudo rastrear %s", ref, exc_info=True)
         return None
 

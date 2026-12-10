@@ -8,16 +8,9 @@ from omnicad import api
 from omnicad.io_archivos import proyecto
 from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo import motor
 from omnicad.timeline import calculo_aislado, documento
 
 MALLAR = 0.05, 0.3
-
-
-@pytest.fixture(autouse=True)
-def opencascade():
-    with motor.fijar_motor("opencascade"):
-        yield
 
 
 @pytest.fixture

@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Texto en curva que toca o cruza otra curva y su extrusión: B-132 a B-134, B-136, B-137, TXT-8 y TXT-9."""
-import importlib.util
 import math
 import os
 
@@ -544,32 +543,6 @@ def test_desglosar_borra_los_parametros_del_texto_salvo_el_que_use_otro():
     ok(api.llamar(s, "create_parameter", {"name": "doble", "expression": "Text_height * 2"}))
     ok(api.llamar(s, "explode_text", {"sketch": "b", "entity": t}))
     assert set(_parametros(s)) == {"Text_height", "doble"}                     # Fusion: el que usa otro no se borra
-
-
-@pytest.mark.skipif(importlib.util.find_spec("omnikernel") is None, reason="Sin el módulo omnikernel")
-def test_omnikernel_tampoco_lista_los_restos_sin_area():
-    from omnicad.nucleo import geometria as geo
-    from omnicad.nucleo import motor
-
-    def rectangulo(primero, x0, y0, x1, y1):
-        esquinas = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-        return [("linea", primero + i, esquinas[i], esquinas[(i + 1) % 4]) for i in range(4)]
-    plano = geo.Plano("XY")
-    cinta, cuadro = rectangulo(1, 0.0, 0.0, 30.0, 5e-4), rectangulo(5, 0.0, 10.0, 1.0, 11.0)
-    with motor.fijar_motor("omnikernel"):
-        assert [round(p.area, 3) for p in pf.detectar(cinta + cuadro, plano)] == [1.0]
-    with motor.fijar_motor("opencascade"):
-        assert [round(p.area, 3) for p in pf.detectar(cinta + cuadro, plano)] == [1.0]
-
-
-@pytest.mark.skipif(importlib.util.find_spec("omnikernel") is None, reason="Sin el módulo omnikernel")
-def test_omnikernel_extruye_un_perfil_comun(monkeypatch):
-    monkeypatch.setenv("OMNICAD_MOTOR", "omnikernel")
-    s = api.Sesion()
-    ok(api.llamar(s, "create_sketch", {"plane": "XY", "name": "b"}))
-    ok(api.llamar(s, "draw_rectangle", {"sketch": "b", "x1": 0, "y1": 0, "x2": 10, "y2": 10}))
-    ok(api.llamar(s, "extrude", {"sketch": "b", "profile": 0, "distance": 5}))
-    assert len(ok(api.llamar(s, "get_scene_info", {}))["bodies"]) == 1
 
 
 @hay_arial

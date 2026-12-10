@@ -6,7 +6,6 @@ Extraídas de timeline, API, importadores y visor; sin dependencias de interfaz.
 import math
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -32,8 +31,7 @@ def _iniciar_opencascade():
     from OCP.gp import gp_Pnt, gp_Trsf, gp_Vec
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -286,6 +284,3 @@ def _parametro_cercano(arista, c, punto):
     q = np.asarray(punto, float)
     return min((c.FirstParameter(), c.LastParameter()),
                key=lambda u: float(np.linalg.norm(np.array([c.Value(u).X(), c.Value(u).Y(), c.Value(u).Z()]) - q)))
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

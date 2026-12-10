@@ -37,7 +37,6 @@ from pathlib import Path
 from .. import NOMBRE_APP, VERSION, carpeta_datos, sdk
 from ..nucleo import geometria as geo
 from ..nucleo import intercambio
-from ..nucleo import motor
 from ..reintentos import reintentar
 from ..timeline.documento import Documento, ErrorDocumento
 from ..timeline.operaciones import ErrorOperacion
@@ -125,7 +124,7 @@ def cache_a_carpeta(doc, carpeta):
     """La caché de pasos lentos de `doc` en `carpeta/cuerpos.brep`, para que otro proceso (el trabajador de previas) arme
     la misma receta sin recalcularlos (`cache_de_carpeta`). Devuelve los pasos (JSON) o [] si no hay ninguno que valga."""
     formas = []
-    pasos = _indexar_pasos(doc, formas) if doc.motor != "omnikernel" else []
+    pasos = _indexar_pasos(doc, formas)
     if pasos:
         intercambio.escribir_brep(geo.compuesto(formas), Path(carpeta) / "cuerpos.brep")
     return pasos
@@ -176,9 +175,6 @@ def _escribir_cache(z, doc, receta, *, solo_pasos=False):
     no ocupan dos veces) y cache/pasos.json. Los teselados se conservan aparte en precisión completa. `solo_pasos` (la
     caché local de apertura): sin los finales, con TODOS los pasos y en cache/cuerpos.bin (B-914: el Brazo rehacía 327
     pasos rápidos al reabrir, 0,45 s, y el BREP de texto se lee en el doble de tiempo)."""
-    if doc.motor == "omnikernel":
-        _escribir_cache_omnikernel(z, doc, receta)
-        return
     _escribir_cache_teselados(z, doc, receta)
     formas = [] if solo_pasos else [
         c.forma for c in doc.estado_final.cuerpos.values() if getattr(c, "tipo", "solido") != "malla"]
@@ -197,7 +193,7 @@ def _escribir_cache(z, doc, receta, *, solo_pasos=False):
         finally:
             os.remove(brep)
     if pasos:
-        z.writestr("cache/pasos.json", json.dumps({"version": VERSION_CACHE, "motor": "opencascade", "huella": _huella(receta),
+        z.writestr("cache/pasos.json", json.dumps({"version": VERSION_CACHE, "huella": _huella(receta),
                                                    "codigo": _huella_codigo(), "finales": finales, "pasos": pasos}, ensure_ascii=False))
 
 
@@ -218,14 +214,12 @@ def _partes_cache(z, local=False):
 def _leer_cache(z, receta, local=False):
     """{índice de paso: (datos, formas)} para `Documento.desde_dict`, o None si no hay caché de pasos, es de otra
     receta o versión (huella distinta) o está dañada: entonces se recalcula todo, como en los proyectos viejos."""
-    if motor.motor_activo() == "omnikernel":
-        return _leer_cache_omnikernel(z, receta)
     teselados = _leer_cache_teselados(z, receta)
     if "cache/pasos.json" not in z.namelist():
         return teselados or None
     try:
         meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
-        if (meta.get("motor", "opencascade") != "opencascade" or meta.get("version") != VERSION_CACHE
+        if (meta.get("version") != VERSION_CACHE
                 or meta.get("huella") != _huella(receta) or meta.get("codigo") != _huella_codigo()):
             log.info("La caché del proyecto no corresponde a esta receta o versión: se recalcula todo.")
             return teselados or None
@@ -371,49 +365,6 @@ def guardar_mallas_local(ruta, mallas, cuerpos):
         log.debug("No se pudo guardar la caché local de mallas.", exc_info=True)
 
 
-def _escribir_cache_omnikernel(z, doc, receta):
-    formas, indice, pasos = [], {}, []
-    for datos, propias in doc.pasos_para_cache():
-        for f in propias:
-            if id(f) not in indice:
-                indice[id(f)] = len(formas)
-                formas.append(f)
-        pasos.append(dict(datos, formas=[indice[id(f)] for f in propias]))
-    for i, forma in enumerate(formas):
-        z.writestr(f"cache/omnikernel/{i}.v1", forma.exportar("v1"))
-    if pasos:
-        z.writestr("cache/omnikernel/pasos.json", json.dumps(
-            {"version": VERSION_CACHE, "motor": "omnikernel", "huella": _huella(receta), "pasos": pasos},
-            ensure_ascii=False))
-
-
-def _leer_cache_omnikernel(z, receta):
-    nombre = "cache/omnikernel/pasos.json"
-    if nombre not in z.namelist():
-        return None
-    import omnikernel
-    try:
-        meta = json.loads(_leer_miembro(z, nombre))
-        if (meta.get("motor") != "omnikernel" or meta.get("version") != VERSION_CACHE
-                or meta.get("huella") != _huella(receta)):
-            return None
-        formas, cache = {}, {}
-        for datos in meta["pasos"]:
-            propias = []
-            for i in datos["formas"]:
-                if not isinstance(i, int) or i < 0:
-                    raise ValueError("Índice de forma inválido en la caché OmniKernel.")
-                if i not in formas:
-                    formas[i] = omnikernel.importar(_leer_miembro(z, f"cache/omnikernel/{i}.v1"))
-                propias.append(formas[i])
-            cache[int(datos["indice"])] = (datos, propias)
-        return cache
-    except (KeyError, IndexError, AttributeError, TypeError, ValueError, OSError, RecursionError,
-            zipfile.BadZipFile, zlib.error, NotImplementedError, omnikernel.ErrorOmniKernel) as e:
-        log.warning("La caché OmniKernel está dañada (%s): se recalcula todo.", e)
-        return None
-
-
 from ..registro_uso.ganchos import archivo as _registrar_archivo
 
 
@@ -506,12 +457,11 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
                 raise ErrorProyecto("La receta del proyecto está dañada: las operaciones deben ser una lista.")
             receta = Documento.congelables(receta)     # P-404
             from ..nucleo import aislado
-            occ = motor.motor_activo() == "opencascade"
-            aislable, pasos = not aislado.EN_HIJO and occ, len(receta.get("operaciones", []))
+            aislable, pasos = not aislado.EN_HIJO, len(receta.get("operaciones", []))
             grande = aislable and pasos >= aislado.UMBRAL_PREVUELO_PARAMETROS
             if not grande:
                 cache = _leer_cache(z, texto_receta)
-            if cache is None and occ and pasos:
+            if cache is None and pasos:
                 # B-914: uno grande también: su caché local la dejó el proceso aparte al abrirlo (ya pasó el ensayo)
                 ruta_cache = _ruta_cache_local(archivo)
                 if ruta_cache is not None:
@@ -704,11 +654,11 @@ def suprimir_copia(ruta):
 
 def _cache_guardada(z):
     """(versión que guardó el proyecto, cache/pasos.json) si su caché es de esta misma receta y trae los cuerpos finales;
-    si no (de otra receta u otro motor, vieja o dañada), ErrorProyecto."""
+    si no (de otra receta, vieja o dañada), ErrorProyecto."""
     try:
         vieja = _json(_leer_miembro(z, "manifiesto.json")).get("version_aplicacion")
         meta = json.loads(_leer_miembro(z, "cache/pasos.json"))
-        if (isinstance(vieja, str) and meta.get("motor", "opencascade") == "opencascade"
+        if (isinstance(vieja, str)
                 and meta.get("version") == VERSION_CACHE and isinstance(meta.get("finales"), int) and meta["finales"] > 0
                 and meta.get("huella") == _huella(_leer_miembro(z, "receta.json"), vieja)):
             return vieja, meta
@@ -749,7 +699,7 @@ def abrir_sin_verificar(ruta, esperar=None):
     try:
         with Path(ruta).open("rb") as archivo, zipfile.ZipFile(archivo) as z:
             vieja, meta = _cache_guardada(z)
-            if (aislado.EN_HIJO or motor.motor_activo() != "opencascade"
+            if (aislado.EN_HIJO
                     or vieja == VERSION and meta.get("codigo") == _huella_codigo()):       # B-909: al día, sin previa
                 return None
             ruta_cache = _ruta_cache_local(archivo)

@@ -17,7 +17,6 @@ ISO de 60°, con las piezas de hélice de `solidos_crear`) hasta el largo roscad
 import math
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -42,8 +41,7 @@ def _iniciar_opencascade():
     from OCP.gp import gp_Ax1, gp_Dir, gp_Lin, gp_Pnt, gp_Vec
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 from . import referencias as rf
@@ -771,6 +769,3 @@ def espesor_material(cuerpo, punto, direccion, radio=0.0):
     if len(ws) < 2 or ws[0] > 2e-3 + 1e-6 or not _dentro(cuerpo, q - z * (ws[0] + ws[1]) / 2):
         return None
     return float(ws[1] - 1e-3)
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

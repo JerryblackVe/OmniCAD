@@ -27,7 +27,6 @@ import numpy as np
 
 from .. import nativo
 from . import geometria as geo
-from . import motor as _motor
 
 
 _DEFLEXION_MIN, _DEFLEXION_MAX = 0.02, 0.5
@@ -627,8 +626,6 @@ ANGULAR_ARRASTRE = 1.0     # rad: ~13 lados por agujero de r=3 mientras se arras
 
 def _malla_arrastre(forma, deflexion, angular):
     """Malla visual transitoria; tesela otra topología para conservar intacta la triangulación fina del cuerpo."""
-    if _motor.motor_activo() != "opencascade":
-        return malla_suave(forma, deflexion, angular)
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
     copia = BRepBuilderAPI_Copy(forma, False, False).Shape()
     return malla_suave(copia, deflexion * 4, max(angular, ANGULAR_ARRASTRE), rehacer=True)
@@ -666,19 +663,12 @@ def _mallas_por_cara(forma, deflexion, angular, rehacer=False):
     return salida
 
 
-def _iniciar_opencascade():
-    pass  # Las dos importaciones del teselado ya son locales.
-
-
-_motor.registrar(globals(), _iniciar_opencascade, nombres=("_mallas_por_cara",))
-
-
 def malla_suave_aparte(forma, caras, deflexion=0.05, angular=0.25, *, independiente=False):
     """(vértices, normales del cuerpo sin esas caras, [(vértices, normales) de cada una de `caras`]). Sirve para
     dibujar una cara con su propio aspecto (Aspecto › Aplicar a: Caras): la malla es la misma de `malla_suave`, solo
     partida. Una cara que no es del cuerpo (o un cuerpo de malla, sin caras B-rep) devuelve su malla vacía.
     `independiente`: tesela una copia sin reutilizar ni alterar la malla del visor (render CPU por píxeles)."""
-    if independiente and not es_malla(forma) and _motor.motor_activo() == "opencascade":
+    if independiente and not es_malla(forma):
         from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
         from OCP.BRepTools import BRepTools
         copia = BRepBuilderAPI_Copy(forma, False, True)

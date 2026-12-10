@@ -898,9 +898,6 @@ class VentanaPrincipal(QMainWindow):
             if p["general/registro_uso"] != self.registro_uso.preferencia:
                 self.registro_uso.preferencia = p["general/registro_uso"]
                 self.registro_uso.configurar(p["general/registro_uso"])
-        from ..nucleo import motor
-        if self.doc is not None and self.doc.motor != motor.motor_activo():
-            self.doc.recalcular(0)
         avisos = self.aplicar_tema()
         if avisos and self.isVisible():
             self.mensaje(avisos[0], 10000)

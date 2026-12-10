@@ -2152,7 +2152,7 @@ class PanelComando(QFrame):
         si no, la forma exacta llega enseguida del proceso aparte y la reemplaza (y es ella la que ajusta la operación y
         avisa). False si este paso no tiene previa barata."""
         p = op.p
-        if (op.TIPO not in ("extrusion", "revolucion") or self.ctx.doc.motor != "opencascade"
+        if (op.TIPO not in ("extrusion", "revolucion")
                 or p.get("operacion") not in ("nuevo", "unir", "cortar")
                 or (op.TIPO == "extrusion" and (
                     p.get("tipo") != "solida" or p.get("inicio") != "plano" or p.get("extension") != "distancia"
@@ -2234,9 +2234,9 @@ class PanelComando(QFrame):
         return True
 
     def _previa_pesada(self, op, tope_ms=None):
-        if op.TIPO in ("celosia", "voronoi_3d", "voronoi_organico") and PREVIA_APARTE and self.ctx.doc.motor == "opencascade":
+        if op.TIPO in ("celosia", "voronoi_3d", "voronoi_organico") and PREVIA_APARTE:
             return True
-        if self.ctx.doc.motor != "opencascade" or op.TIPO in TIPOS_LIVIANOS:
+        if op.TIPO in TIPOS_LIVIANOS:
             return False
         if getattr(op, "PREVIA_APROXIMADA", False) and op.TIPO != "extrusion":
             return True  # la aproximación de un plugin también puede ser pesada; la de Extruir › Unir sigue la regla FL-1

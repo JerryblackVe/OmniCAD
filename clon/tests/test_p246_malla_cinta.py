@@ -10,7 +10,7 @@ import pytest
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo import motor, render_cpu
+from omnicad.nucleo import render_cpu
 from omnicad.timeline import calculo_aislado
 
 DEFLEXION, ANGULAR = 0.1, 0.3
@@ -20,8 +20,7 @@ DEFLEXION, ANGULAR = 0.1, 0.3
 def opencascade(monkeypatch):
     monkeypatch.setattr(geo, "POLOS_CINTA", 100)     # las hélices de la bobina tienen 130 polos; la varilla, 72 mil
     geo._cinta_vista.cache_clear()
-    with motor.fijar_motor("opencascade"):
-        yield
+    yield
     geo._cinta_vista.cache_clear()
 
 

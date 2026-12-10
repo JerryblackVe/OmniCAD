@@ -6,13 +6,7 @@ import pytest
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo import motor, render_cpu
-
-
-@pytest.fixture(autouse=True)
-def opencascade():
-    with motor.fijar_motor("opencascade"):
-        yield
+from omnicad.nucleo import render_cpu
 
 
 def _bobina():

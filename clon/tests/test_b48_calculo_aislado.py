@@ -6,18 +6,12 @@ import sys
 import pytest
 
 from omnicad.io_archivos import proyecto
-from omnicad.nucleo import aislado, motor
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline import documento as documento_mod
 from omnicad.timeline.documento import ErrorDocumento
 from omnicad.timeline.operaciones import OpPrimitiva
 from test_b48_prevuelo import _caja_ancha, _crash, _documento, _instantanea, _tabla, _volumenes
-
-
-@pytest.fixture(autouse=True)
-def opencascade():
-    with motor.fijar_motor("opencascade"):
-        yield
 
 
 @pytest.mark.parametrize("accion", ["parametros", "editar", "suprimir", "eliminar", "agregar",

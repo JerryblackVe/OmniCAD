@@ -6,7 +6,6 @@ import pytest
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo import motor
 from omnicad.timeline import calculo_aislado
 
 MALLAR = (0.05, 0.3)
@@ -15,8 +14,7 @@ MALLAR = (0.05, 0.3)
 @pytest.fixture(autouse=True)
 def opencascade(monkeypatch):
     monkeypatch.setattr(calculo_aislado, "AYUDANTES", 2)
-    with motor.fijar_motor("opencascade"):
-        yield
+    yield
     calculo_aislado.soltar_ayudantes()
 
 

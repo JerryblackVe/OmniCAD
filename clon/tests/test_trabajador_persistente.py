@@ -8,7 +8,7 @@ import time
 import pytest
 
 from omnicad.io_archivos import proyecto
-from omnicad.nucleo import aislado, motor
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline import documento as documento_mod
 from omnicad.timeline.documento import Documento, ErrorDocumento
@@ -20,8 +20,7 @@ from test_b48_prevuelo import _caja_ancha, _documento, _instantanea, _tabla
 def opencascade(monkeypatch):
     monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 3)
     monkeypatch.setattr(documento_mod, "_barata", lambda d: False)     # FL-5: acá las primitivas hacen de paso caro
-    with motor.fijar_motor("opencascade"):
-        yield
+    yield
 
 
 def _medidas(doc):

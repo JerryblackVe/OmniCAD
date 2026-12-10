@@ -34,7 +34,7 @@ Orden de trabajo, siempre:
 4. **Construir, Inspeccionar, Ensamblar**.
 5. Prioridad 2 (render, animación, simulación, malla, chapa, dibujo…) **solo si no queda nada de lo anterior** o si Gerardo lo pide.
 
-**La velocidad es prioridad 1.** Un cuello de botella de esas herramientas entra acá (Rust vía PyO3 si hace falta; medir primero, después optimizar). OmniKernel (kernel propio) está **suspendido**: no se toca; solo OpenCascade.
+**La velocidad es prioridad 1.** Un cuello de botella de esas herramientas entra acá (Rust vía PyO3 si hace falta; medir primero, después optimizar). El único kernel es OpenCascade.
 
 ## 4. Entorno real de ChatGPT
 No presupongas capacidades. Al arrancar una conversación comprobá una vez: terminal, Python, acceso a archivos, Internet, Git/GitHub (conector), si podés ejecutar tests y si podés instalar dependencias. Reutilizá el resultado en los turnos siguientes.

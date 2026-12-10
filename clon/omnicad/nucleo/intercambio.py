@@ -10,7 +10,6 @@ import sys
 import tempfile
 import threading
 
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -40,8 +39,7 @@ def _iniciar_opencascade():
     from OCP.XCAFDoc import XCAFDoc_ColorTool, XCAFDoc_ColorType, XCAFDoc_DocumentTool
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from .geometria import ErrorGeometria, caras, solidos
 
@@ -57,8 +55,7 @@ def _silenciar_kernel():
             break
 
 
-if _motor.motor_activo() == "opencascade":
-    _silenciar_kernel()
+_silenciar_kernel()
 
 
 def escribir_step(forma, ruta):
@@ -647,6 +644,3 @@ def traducir_parte_step(ruta, reps):
             return None
         propios_todos += propios
     return propios_todos
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

@@ -8,7 +8,6 @@ Fusion no las tiene como comandos de boceto (lo más parecido es elegir varios p
 solo con curvas encadenadas de líneas y arcos). Funciones puras: reciben caras OCC y devuelven formas OCC o
 primitivas 2D del boceto.
 """
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -34,8 +33,7 @@ def _iniciar_opencascade():
     from OCP.TopoDS import TopoDS
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 import numpy as np
 
@@ -246,6 +244,3 @@ def primitivas_de_formas(formas, plano):
             if prim is not None:
                 salida.append(prim)
     return salida
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

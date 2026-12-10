@@ -1,5 +1,4 @@
-"""Registro de los temas bajo el nombre histórico y carga diferida de sus símbolos OCC."""
-from . import motor as _motor
+"""Registro de los temas bajo el nombre histórico y reparto de sus símbolos OCC."""
 
 
 _espacios = []
@@ -88,17 +87,15 @@ def _iniciar_opencascade():
     _publicar_occ()
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 
 def _registrar_tema(espacio):
-    """Todos los temas despachan por omnikernel.solidos_crear y conservan el nombre público original."""
+    """Los temas conservan el nombre público original (`nucleo.solidos_crear`) y reciben los símbolos OCC."""
     nombre = __package__ + ".solidos_crear"
     propias = {k: f for k, f in espacio.items() if getattr(f, "__module__", None) == espacio["__name__"]}
     for funcion in propias.values():
         funcion.__module__ = nombre
     registro = dict(propias, __name__=nombre)
-    _motor.registrar(registro, _iniciar_opencascade)
     espacio.update((k, registro[k]) for k in propias)
     _vincular(espacio)

@@ -15,7 +15,6 @@ Curvaturas con signo de "material": positivas en zonas convexas, negativas en c√
 import math
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -50,8 +49,7 @@ def _iniciar_opencascade():
     from OCP.gp import gp_Ax2, gp_Ax3, gp_Dir, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Vec
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -1387,6 +1385,3 @@ def cortar_medio_espacio(forma, plano, *, invertir=False):
     caja = BRepPrimAPI_MakeBox(gp_Ax2(gp_Pnt(*map(float, esquina)), gp_Dir(*map(float, n)),
                                       gp_Dir(*map(float, plano.u))), 2 * lado, 2 * lado, lado).Shape()
     return geo.booleano(forma, caja, "intersecar")
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

@@ -15,7 +15,7 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 6. **Copiar Fusion**: leer `docs/fusion_docs` antes de arreglar; comparar contra Fusion.
 7. **Probar como una persona**: mouse, teclado, valores raros; E11 con mouse real solo con el OK de Gerardo.
 8. **Seguridad**: sin push, gasto, borrado (las sesiones terminadas se archivan, no se borran) ni archivos privados sin el OK de Gerardo; credenciales nunca a la vista; MCP solo en 127.0.0.1.
-9. **Solo OpenCascade**: OmniKernel suspendido.
+9. **Solo OpenCascade**.
 10. **Todo en MCP y CLI**: cada herramienta nueva con su versión para agentes, test y doc.
 11. **Avisos**: contexto en el tope, cupo semanal fuera de ritmo o al 90 % (Protocolo de ahorro), OpenCode y CodeBuddy siempre con trabajo (regla 18).
 12. **Hablarle corto a Gerardo**: 3–5 líneas, resultado primero, ⚠ para riesgos, una sola pregunta.
@@ -56,9 +56,6 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
 - **Prioridad 2**, después: render, animación, simulación, malla, plástico, chapa, dibujo y el resto.
 - **Criterio para armar `ahora.md`** (lo que se ejecuta es `ahora.md`): 1) los bugs de la prioridad 1; 2) su
   velocidad; 3) lo que les falte. Un ítem de prioridad 2 entra solo si no queda nada de la 1, o si Gerardo lo pide.
-- **OmniKernel suspendido (Gerardo, 2026-11-14):** hasta nuevo aviso no se trabaja nada del kernel propio (rama
-  `motor-omnikernel`, OmniKernel). Solo el kernel principal (OpenCascade). Los ítems de OmniKernel no entran en
-  `ahora.md` ni en Sigue.
 
 ## Cola única y bandeja de entrada (reorganización, Gerardo 2026-11-13)
 - **La cola es [docs/seguimiento/ahora.md](docs/seguimiento/ahora.md)**: «Ahora» (un ítem por sesión) y «Sigue» (lo que viene, en orden; son los ítems que

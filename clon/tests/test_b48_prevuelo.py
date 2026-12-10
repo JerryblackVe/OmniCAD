@@ -7,18 +7,12 @@ import zipfile
 
 import pytest
 
-from omnicad.nucleo import aislado, motor
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.restricciones import Boceto
 from omnicad.timeline.documento import Documento, ErrorDocumento
 from omnicad.timeline.operaciones import OpBoceto, OpPrimitiva
 from omnicad.timeline.parametros import TablaParametros
-
-
-@pytest.fixture(autouse=True)
-def opencascade():
-    with motor.fijar_motor("opencascade"):
-        yield
 
 
 def _documento(cantidad=2):
@@ -83,7 +77,7 @@ def test_hijo_real_permite_cambio_y_volumen_correcto(monkeypatch):
     assert len(doc._deshacer) == antes + 1
 
 
-@pytest.mark.parametrize("motivo", ["chico", "suprimidos", "marcador", "omnikernel", "hijo"])
+@pytest.mark.parametrize("motivo", ["chico", "suprimidos", "marcador", "hijo"])
 def test_omite_prevuelo_cuando_no_corresponde(monkeypatch, motivo):
     doc = _documento()
     monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 3 if motivo == "chico" else 2)
@@ -93,10 +87,6 @@ def test_omite_prevuelo_cuando_no_corresponde(monkeypatch, motivo):
         doc.mover_marcador(1)
     elif motivo == "hijo":
         monkeypatch.setattr(aislado, "EN_HIJO", True)
-    elif motivo == "omnikernel":
-        # Solo prueba la decisión: conserva OCC para calcular las formas ya creadas.
-        monkeypatch.setattr(motor, "motor_activo", lambda: "omnikernel")
-        monkeypatch.setattr(doc, "recalcular", lambda desde: None)
     llamadas = []
     monkeypatch.setattr(aislado.subprocess, "run", lambda *args, **kwargs: llamadas.append(args))
     doc.aplicar_parametros(_tabla(doc))

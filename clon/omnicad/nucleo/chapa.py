@@ -22,7 +22,6 @@ import math
 from pathlib import Path
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -54,8 +53,7 @@ def _iniciar_opencascade():
     from OCP.TopoDS import TopoDS
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -1662,6 +1660,3 @@ def resumen(modelo):
             "pliegues": len(modelo["pliegues"]),
             "desplegados": sum(1 for b in modelo["pliegues"].values() if b["desplegado"]),
             "ancho": x1 - x0, "alto": y1 - y0, "area": c["area"]}
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

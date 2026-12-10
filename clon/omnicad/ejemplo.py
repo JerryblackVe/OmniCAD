@@ -62,7 +62,7 @@ def crear_documento_ejemplo():
     toroide = OpPrimitiva(doc.nuevo_id(), "Toroide", forma="toroide", radio_mayor="12 mm",
                           radio_menor="3 mm", x="-40 mm", y="0", z="5 mm")
     doc.agregar(toroide)
-    # Por id (no por la lista de cuerpos vivos): si un paso queda con error (otro motor), la receta no cambia.
+    # Por id (no por la lista de cuerpos vivos): si un paso queda con error, la receta no cambia.
     doc.agregar(OpCombinar(doc.nuevo_id(), "Unir aro y toroide", objetivo=f"{rev.id}.c1",
                            herramientas=[f"{toroide.id}.c1"], operacion="unir"))
     doc.modificado = False

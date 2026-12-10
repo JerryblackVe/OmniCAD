@@ -2,7 +2,6 @@
 import math
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -12,8 +11,7 @@ def _iniciar_opencascade():
     from OCP.TopAbs import TopAbs_REVERSED
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 from .solidos_modificar import caras_tangentes
@@ -93,6 +91,3 @@ def textura(coordenadas, ancho, alto, dx=0, dy=0, angulo=0, voltear_h=False, vol
     if voltear_v:
         uv[:, 1] = 1 - uv[:, 1]
     return uv
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

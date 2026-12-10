@@ -2,18 +2,10 @@
 """B-337: el proceso aparte malla de una vez los cuerpos con la misma deflexión (BRepMesh reparte las caras en hilos) y
 deja la misma malla que cuerpo por cuerpo; si la vía rápida falla, cada cuerpo se malla por el camino de siempre."""
 import numpy as np
-import pytest
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo import motor
 from omnicad.timeline import calculo_aislado
-
-
-@pytest.fixture(autouse=True)
-def opencascade():
-    with motor.fijar_motor("opencascade"):
-        yield
 
 
 def _formas():

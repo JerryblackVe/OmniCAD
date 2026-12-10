@@ -18,7 +18,6 @@ import math as math
 import re as re
 
 import numpy as np  # noqa: F401
-from . import motor as _motor  # noqa: F401
 from . import tablas_rosca as tablas_rosca
 from . import geometria as geo  # noqa: F401
 from . import revision as rv  # noqa: F401

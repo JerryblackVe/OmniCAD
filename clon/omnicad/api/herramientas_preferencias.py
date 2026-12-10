@@ -111,7 +111,7 @@ def _ajustes():
 def _exigir_clave(clave):
     if clave not in _OPCIONES:
         raise error("INVALID_ARGUMENTS", f"La preferencia «{clave}» no está autorizada: no se permiten permisos "
-                    "de agentes, motor geométrico, temas, rutas ni claves fuera de la lista blanca.")
+                    "de agentes, temas, rutas ni claves fuera de la lista blanca.")
 
 
 def _valor(ajustes, clave):

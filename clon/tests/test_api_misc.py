@@ -115,7 +115,7 @@ def test_preferencias_consultar_validar_y_lista_blanca(s, tmp_path, monkeypatch)
     assert ok(s, "get_preferences", keys=["vista/efecto_suelo"])["preferences"][0]["value"] is True
     ok(s, "set_preference", key="vista/efecto_suelo", value=False)       # tocar un efecto = «personalizar»
     assert ok(s, "get_preferences", keys=["graficos/preset"])["preferences"][0]["value"] == "personalizar"
-    for clave, valor in (("general/puente_agentes", True), ("general/puente_codigo", True), ("geometria/motor", "omnikernel"),
+    for clave, valor in (("general/puente_agentes", True), ("general/puente_codigo", True),
                          ("general/tema", "x"), ("general/camara", "inventada"), ("general/autoguardado_min", 999),
                          ("general/invertir_zoom", "si")):
         falla(s, "set_preference", key=clave, value=valor)

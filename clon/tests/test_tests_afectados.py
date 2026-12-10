@@ -326,16 +326,16 @@ def test_tests_del_item_primero_con_x_y_cortan_si_fallan(repo, monkeypatch, caps
     assert [c[1] for c in llamadas] == ["tests/test_b.py", "tests/test_a.py"] and "-x" not in llamadas[1]
 
 
-@pytest.mark.parametrize("motor_medido", [None, 1, 500])
-def test_b865_motor_solo_en_ambos_selectores(motor_medido):
-    """tests_solos.txt es la lista común: motor nunca comparte el proceso de pytest."""
+@pytest.mark.parametrize("medido", [None, 1, 500])
+def test_b865_solo_en_ambos_selectores(medido):
+    """tests_solos.txt es la lista común: lo que está ahí nunca comparte el proceso de pytest."""
     spec = importlib.util.spec_from_file_location("suite_pc", SCRIPT.with_name("suite_pc.py"))
     suite = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(suite)
-    motor = "tests/test_motor.py"
+    solo = "tests/test_caza_regresion.py"
     normales = ["tests/test_a.py", "tests/test_z.py"]
-    archivos = [normales[0], motor, normales[1]]
-    tiempos = {} if motor_medido is None else {motor: motor_medido}
-    assert suite.armar_lotes(archivos, 20) == [normales, [motor]]
-    assert selector.agrupar(archivos, tiempos) == [normales, [motor]]
-    assert selector.agrupar([motor], tiempos) == [[motor]]
+    archivos = [normales[0], solo, normales[1]]
+    tiempos = {} if medido is None else {solo: medido}
+    assert suite.armar_lotes(archivos, 20) == [normales, [solo]]
+    assert selector.agrupar(archivos, tiempos) == [normales, [solo]]
+    assert selector.agrupar([solo], tiempos) == [[solo]]

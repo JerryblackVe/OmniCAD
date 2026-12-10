@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from omnicad import api
-from omnicad.nucleo import aislado, motor
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline import ops_solido
 from omnicad.timeline.documento import Documento
@@ -22,8 +22,7 @@ def trabajador(monkeypatch):
     for nombre, valor in (("EN_HIJO", True), ("formas_enviadas", {}), ("huellas_enviadas", {}), ("estados_enviados", []),
                           ("documento_vivo", None), ("_previa_hijo", None), ("_tras_previa", None)):
         monkeypatch.setattr(aislado, nombre, valor, raising=False)
-    with motor.fijar_motor("opencascade"):
-        yield
+    yield
 
 
 @pytest.fixture
@@ -109,15 +108,14 @@ def test_con_el_trabajador_real_la_previa_y_aceptar_dan_el_mismo_cuerpo(monkeypa
     doc = Documento.desde_dict(receta)
     op = operacion_desde_dict(cambio["operacion"])
     try:
-        with motor.fijar_motor("opencascade"):
-            previa, _ = doc.previsualizar(op)
-            doc.agregar(op)
-            assert doc.resultados[-1].estado == "ok"
-            completo = Documento.desde_dict(dict(receta, operaciones=receta["operaciones"] + [cambio["operacion"]],
-                                                 marcador=len(receta["operaciones"]) + 1))
-            assert _volumenes(doc) == pytest.approx(_volumenes(completo), rel=1e-9)
-            assert sum(geo.volumen(c.forma) for c in previa.cuerpos.values()) == pytest.approx(
-                sum(_volumenes(doc).values()), rel=1e-9)
+        previa, _ = doc.previsualizar(op)
+        doc.agregar(op)
+        assert doc.resultados[-1].estado == "ok"
+        completo = Documento.desde_dict(dict(receta, operaciones=receta["operaciones"] + [cambio["operacion"]],
+                                             marcador=len(receta["operaciones"]) + 1))
+        assert _volumenes(doc) == pytest.approx(_volumenes(completo), rel=1e-9)
+        assert sum(geo.volumen(c.forma) for c in previa.cuerpos.values()) == pytest.approx(
+            sum(_volumenes(doc).values()), rel=1e-9)
     finally:
         aislado.cerrar_trabajador()
 

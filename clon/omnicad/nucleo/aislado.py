@@ -34,7 +34,6 @@ from pathlib import Path
 
 from ..reintentos import reintentar
 from . import intercambio
-from . import motor as _motor
 
 _RAIZ = Path(__file__).resolve().parents[2]      # la carpeta que contiene el paquete `omnicad`
 _SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -204,10 +203,9 @@ def _prevuelo_parametros(receta, parametros, mallar=None):
     from ..timeline.calculo_aislado import _empaquetar
     from ..timeline.parametros import TablaParametros
 
-    with _motor.fijar_motor("opencascade"):
-        doc = _documento(receta)
-        doc.aplicar_parametros(TablaParametros.desde_lista(parametros))
-        return _empaquetar(doc, mallar=mallar)
+    doc = _documento(receta)
+    doc.aplicar_parametros(TablaParametros.desde_lista(parametros))
+    return _empaquetar(doc, mallar=mallar)
 
 
 _previa_hijo = None     # FL-24: lo que calculó la última previa de este proceso (`Documento._previa`)
@@ -222,40 +220,39 @@ def _prevuelo_cambio(receta, cambio, previa=False, mallar=None, perfiles_diferid
     from ..timeline.calculo_aislado import _empaquetar
     from ..timeline.operaciones import OpBoceto, operacion_desde_dict
 
-    with _motor.fijar_motor("opencascade"):
-        # FL-26: Aceptar la edición que mostró la previa parte de la receta ya editada: volver a la vieja recalculaba el
-        # paso viejo (y los posteriores) para enseguida reemplazarlo. Con otra receta o cambio, el camino de siempre.
-        tras, _tras_previa = _tras_previa, None
-        reusa = not previa and tras is not None and tras[0] == receta and tras[1] == cambio
-        doc = _documento(tras[2] if reusa else receta)
-        i = int(cambio["indice"])
-        estado_previo = None
-        diferir_perfiles = False
-        if cambio["tipo"] in ("reemplazar", "agregar"):
-            nueva = operacion_desde_dict(cambio["operacion"])
-            diferir_perfiles = perfiles_diferidos and not previa and isinstance(nueva, OpBoceto)
-            if previa:
-                estado, avisos = doc.previsualizar(nueva, cambio.get("indice_previa", i))
-                estado_previo = {"estado": estado, "avisos": avisos, "usados": set(nueva._usados)}
-                _previa_hijo = doc._previa      # agregar la consume; Aceptar la necesita (sobrevive en el trabajador)
-            else:
-                # FL-24: Aceptar reusa la forma de la previa como REN-14 en la ventana; `_de_previa` verifica que sea el
-                # mismo paso sobre el mismo estado y, si no, el paso se calcula entero.
-                doc._previa, _previa_hijo = _previa_hijo, None
-            if cambio["tipo"] == "agregar":
-                doc.mover_marcador(i)
-                doc.agregar(nueva, revisar_autointersecciones=not previa)
-            else:
-                doc.reemplazar(doc.operaciones[i].id, nueva, revisar_autointersecciones=not previa)
-                if previa:
-                    _tras_previa = receta, cambio, doc.a_dict()
-        elif cambio["tipo"] == "suprimir":
-            doc.suprimir(doc.operaciones[i].id, bool(cambio["suprimida"]))
-        elif cambio["tipo"] == "eliminar":
-            doc.eliminar_varios(cambio.get("ids") or [doc.operaciones[i].id])
+    # FL-26: Aceptar la edición que mostró la previa parte de la receta ya editada: volver a la vieja recalculaba el
+    # paso viejo (y los posteriores) para enseguida reemplazarlo. Con otra receta o cambio, el camino de siempre.
+    tras, _tras_previa = _tras_previa, None
+    reusa = not previa and tras is not None and tras[0] == receta and tras[1] == cambio
+    doc = _documento(tras[2] if reusa else receta)
+    i = int(cambio["indice"])
+    estado_previo = None
+    diferir_perfiles = False
+    if cambio["tipo"] in ("reemplazar", "agregar"):
+        nueva = operacion_desde_dict(cambio["operacion"])
+        diferir_perfiles = perfiles_diferidos and not previa and isinstance(nueva, OpBoceto)
+        if previa:
+            estado, avisos = doc.previsualizar(nueva, cambio.get("indice_previa", i))
+            estado_previo = {"estado": estado, "avisos": avisos, "usados": set(nueva._usados)}
+            _previa_hijo = doc._previa      # agregar la consume; Aceptar la necesita (sobrevive en el trabajador)
         else:
-            raise ValueError(f"Cambio desconocido: {cambio['tipo']}")
-        return _empaquetar(doc, estado_previo, mallar, diferir_perfiles)
+            # FL-24: Aceptar reusa la forma de la previa como REN-14 en la ventana; `_de_previa` verifica que sea el
+            # mismo paso sobre el mismo estado y, si no, el paso se calcula entero.
+            doc._previa, _previa_hijo = _previa_hijo, None
+        if cambio["tipo"] == "agregar":
+            doc.mover_marcador(i)
+            doc.agregar(nueva, revisar_autointersecciones=not previa)
+        else:
+            doc.reemplazar(doc.operaciones[i].id, nueva, revisar_autointersecciones=not previa)
+            if previa:
+                _tras_previa = receta, cambio, doc.a_dict()
+    elif cambio["tipo"] == "suprimir":
+        doc.suprimir(doc.operaciones[i].id, bool(cambio["suprimida"]))
+    elif cambio["tipo"] == "eliminar":
+        doc.eliminar_varios(cambio.get("ids") or [doc.operaciones[i].id])
+    else:
+        raise ValueError(f"Cambio desconocido: {cambio['tipo']}")
+    return _empaquetar(doc, estado_previo, mallar, diferir_perfiles)
 
 
 def _prevuelo_abrir(ruta, mallar=None, sin_verificar=False):
@@ -267,29 +264,27 @@ def _prevuelo_abrir(ruta, mallar=None, sin_verificar=False):
     from .render_cpu import es_malla
     from ..timeline.calculo_aislado import _codificar, _empaquetar, _malla, _mallar_juntos
 
-    with _motor.fijar_motor("opencascade"):
-        if sin_verificar:
-            estado = proyecto.estado_guardado(ruta)
-            if mallar is not None:      # P-227: en hilos, como `_empaquetar`; si falla, `_malla` malla de a uno
-                try:
-                    _mallar_juntos([c.forma for c in estado.cuerpos.values() if not es_malla(c.forma)], *mallar)
-                except Exception:  # noqa: BLE001 — vía rápida (B-453): cae sola al camino de siempre
-                    pass
-            mallas = {cid: _malla(c.forma, *mallar) for cid, c in estado.cuerpos.items()} if mallar is not None else {}
-            return {"calculo": _codificar({"estado": estado, "mallas": mallas}, transporte=False)}
-        doc = proyecto.abrir(ruta)
-        if formas_enviadas is not None:
-            documento_vivo = doc
-        # B-914: solo el trabajador guarda las que falten (en su rato libre); un hijo de una tarea no tiene ese rato
-        mallas_en = proyecto.ruta_mallas_local(ruta, mallar) if mallar is not None and formas_enviadas is not None else None
-        return _empaquetar(doc, mallar=mallar, mallas_en=mallas_en)
+    if sin_verificar:
+        estado = proyecto.estado_guardado(ruta)
+        if mallar is not None:      # P-227: en hilos, como `_empaquetar`; si falla, `_malla` malla de a uno
+            try:
+                _mallar_juntos([c.forma for c in estado.cuerpos.values() if not es_malla(c.forma)], *mallar)
+            except Exception:  # noqa: BLE001 — vía rápida (B-453): cae sola al camino de siempre
+                pass
+        mallas = {cid: _malla(c.forma, *mallar) for cid, c in estado.cuerpos.items()} if mallar is not None else {}
+        return {"calculo": _codificar({"estado": estado, "mallas": mallas}, transporte=False)}
+    doc = proyecto.abrir(ruta)
+    if formas_enviadas is not None:
+        documento_vivo = doc
+    # B-914: solo el trabajador guarda las que falten (en su rato libre); un hijo de una tarea no tiene ese rato
+    mallas_en = proyecto.ruta_mallas_local(ruta, mallar) if mallar is not None and formas_enviadas is not None else None
+    return _empaquetar(doc, mallar=mallar, mallas_en=mallas_en)
 
 
 def _ensayar_lectura(ruta, formato):
     """B-160: ensaya también la transferencia; ReadFile puede aceptar un STEP que cae al construir la forma."""
-    with _motor.fijar_motor("opencascade"):
-        {"STEP": intercambio.leer_step, "STEP_ESTRUCTURA": intercambio.leer_step_estructura,
-         "IGES": intercambio.leer_iges}[formato](ruta)
+    {"STEP": intercambio.leer_step, "STEP_ESTRUCTURA": intercambio.leer_step_estructura,
+     "IGES": intercambio.leer_iges}[formato](ruta)
     return {"ok": True}
 
 
@@ -301,18 +296,17 @@ def _calentar(receta=None, cache=None, ruta=None):
     try:
         from ..io_archivos import proyecto
         pasos = proyecto.cache_de_carpeta(cache["carpeta"], cache["pasos"]) if cache else None
-        with _motor.fijar_motor("opencascade"):
-            if ruta is not None and formas_enviadas is not None:
-                try:
-                    documento_vivo = proyecto.abrir(ruta)
-                except Exception:  # noqa: BLE001 — vía rápida (B-453): sin esa caché arma la receta como siempre
-                    documento_vivo = None
-            elif pasos:
-                # P-253: es otro documento (el vacío del arranque o el proyecto anterior): `_documento` usa la caché solo
-                # al armar de cero; sobre el viejo rehacía todo («paleta lucia»: 31 s hasta la 1.ª previa)
+        if ruta is not None and formas_enviadas is not None:
+            try:
+                documento_vivo = proyecto.abrir(ruta)
+            except Exception:  # noqa: BLE001 — vía rápida (B-453): sin esa caché arma la receta como siempre
                 documento_vivo = None
-            if receta is not None:          # P-253: sin receta, abre `ruta` a la vez que la ventana
-                _documento(receta, pasos)
+        elif pasos:
+            # P-253: es otro documento (el vacío del arranque o el proyecto anterior): `_documento` usa la caché solo
+            # al armar de cero; sobre el viejo rehacía todo («paleta lucia»: 31 s hasta la 1.ª previa)
+            documento_vivo = None
+        if receta is not None:          # P-253: sin receta, abre `ruta` a la vez que la ventana
+            _documento(receta, pasos)
     finally:
         if cache:
             shutil.rmtree(cache["carpeta"], ignore_errors=True)
@@ -328,12 +322,11 @@ def _recalcular_documento(receta, sin_memoria=False, mallar=None):
     if mallar is not None and not formas_enviadas and _textos_grandes(receta):
         calculo_aislado.preparar_ayudantes(mallar)
     try:
-        with _motor.fijar_motor("opencascade"):
-            doc = _documento(receta)
-            if sin_memoria and formas_enviadas is not None:
-                doc.olvidar_memoria()
-                doc.recalcular(0)
-            return _empaquetar(doc, mallar=mallar)
+        doc = _documento(receta)
+        if sin_memoria and formas_enviadas is not None:
+            doc.olvidar_memoria()
+            doc.recalcular(0)
+        return _empaquetar(doc, mallar=mallar)
     finally:
         calculo_aislado.soltar_ayudantes()
         calculo_aislado.mallas_listas.clear()
@@ -342,15 +335,13 @@ def _recalcular_documento(receta, sin_memoria=False, mallar=None):
 def _previa_visual(receta, operacion, indice, deflexion, angular, formas=False, gruesa=False):
     from ..timeline.calculo_aislado import previa_visual
 
-    with _motor.fijar_motor("opencascade"):
-        return previa_visual(receta, operacion, indice, deflexion, angular, formas, gruesa)
+    return previa_visual(receta, operacion, indice, deflexion, angular, formas, gruesa)
 
 
 def _solape_herramienta(receta, operacion, indice, cuerpos):
     from ..timeline.calculo_aislado import solape_herramienta
 
-    with _motor.fijar_motor("opencascade"):
-        return solape_herramienta(receta, operacion, indice, cuerpos)
+    return solape_herramienta(receta, operacion, indice, cuerpos)
 
 
 def _tuplas(x):
@@ -371,24 +362,23 @@ def _relleno_boceto(boceto, plano, geometria):
 
     b, p = Boceto.desde_dict(boceto), geo.Plano("XY")
     p.origen, p.u, p.v, p.normal = (np.array(plano[k], float) for k in ("origen", "u", "v", "normal"))
-    with _motor.fijar_motor("opencascade"):
-        try:
-            perfiles = detectar_boceto(b, p, [_tuplas(g) for g in geometria])
-        except geo.ErrorGeometria as e:
-            return {"aviso": f"⚠ {e}"}
-        try:
-            pintables = sin_huecos(perfiles, b)
-            caras = [x.cara for x in pintables]
-        except geo.ErrorGeometria as e:
-            return {"aviso": f"No se pudo mostrar el relleno del boceto: {e}"}
-        mallas = geo.teselar_por_cara(geo.compuesto(caras)) if caras else []
-        if EN_HIJO:
-            por_cara = {hash(cara): (cara, t) for cara, t in mallas if len(t)}
-            for perfil, cara in zip(pintables, caras, strict=True):
-                dato = por_cara.get(hash(cara))
-                if dato is not None and cara.IsEqual(dato[0]):   # explorar el compuesto crea otro envoltorio Python
-                    perfil._tris_relleno = dato[1].reshape(-1, 3)
-        tris = [t.reshape(-1, 3) for _, t in mallas]
+    try:
+        perfiles = detectar_boceto(b, p, [_tuplas(g) for g in geometria])
+    except geo.ErrorGeometria as e:
+        return {"aviso": f"⚠ {e}"}
+    try:
+        pintables = sin_huecos(perfiles, b)
+        caras = [x.cara for x in pintables]
+    except geo.ErrorGeometria as e:
+        return {"aviso": f"No se pudo mostrar el relleno del boceto: {e}"}
+    mallas = geo.teselar_por_cara(geo.compuesto(caras)) if caras else []
+    if EN_HIJO:
+        por_cara = {hash(cara): (cara, t) for cara, t in mallas if len(t)}
+        for perfil, cara in zip(pintables, caras, strict=True):
+            dato = por_cara.get(hash(cara))
+            if dato is not None and cara.IsEqual(dato[0]):   # explorar el compuesto crea otro envoltorio Python
+                perfil._tris_relleno = dato[1].reshape(-1, 3)
+    tris = [t.reshape(-1, 3) for _, t in mallas]
     tris = np.concatenate(tris).astype(np.float32) if tris else np.zeros((0, 3), np.float32)
     return {"tris": base64.b64encode(tris.tobytes()).decode("ascii")}
 
@@ -685,8 +675,7 @@ def principal(argv):
         return aislado._trabajar(carpeta)
     if tarea == "mallar":          # B-337: carga OCP antes de la señal del trabajador
         from ..timeline import calculo_aislado
-        with _motor.fijar_motor("opencascade"):
-            return calculo_aislado.ayudante_mallas(carpeta)
+        return calculo_aislado.ayudante_mallas(carpeta)
     next(pedidos_del_padre())     # B-397: vigila la tubería también durante una sola tarea
     args = json.loads(reintentar((carpeta / "args.json").read_text, encoding="utf-8"))
     if tarea in _TAREAS_JSON:
@@ -723,7 +712,7 @@ def correr(tarea, forma, tope, **args):
     """Hace `tarea` sobre `forma` en un proceso aparte y devuelve su resultado. `tope`: segundos como máximo."""
     if tarea not in _TAREAS:
         raise ValueError(f"Tarea aislada desconocida: {tarea}")
-    if EN_HIJO or _motor.motor_activo() == "omnikernel":
+    if EN_HIJO:
         return _correr(tarea, tope, args, forma)
     # P-125: va al trabajador que ya está vivo. Un proceso nuevo por tarea costaba ~0,9 s solo en arrancar, y el chequeo
     # de autointersección de cada empalme o chaflán con caras B-spline lo pagaba en cada clic.
@@ -1040,7 +1029,7 @@ def precalentar(receta=None, doc=None, archivo=None):
     `receta`): el proyecto que la ventana empieza a abrir; el trabajador lo abre a la vez, así la 1.ª previa no espera que
     rehaga después lo que la caché no guarda (los bocetos de «paleta lucia»: 2,5 s). No espera nada: el pedido que llegue
     atrás espera su turno, y si el trabajador está ocupado no se abre otro proceso para esto."""
-    if not TRABAJADOR or _motor.motor_activo() == "omnikernel" or not _ocupado.acquire(blocking=False):
+    if not TRABAJADOR or not _ocupado.acquire(blocking=False):
         return
     try:
         # Un calentado ya contestado queda «en curso» hasta que alguien recoge su respuesta: sin esto, abrir un
@@ -1402,10 +1391,6 @@ def _caida(codigo, errores):
 def _correr(tarea, tope, args, forma=None, esperar=None):
     if tope <= 0:
         raise TiempoAgotado("no quedó tiempo para correrla")
-    if forma is not None and _motor.motor_activo() == "omnikernel":
-        # Sin subproceso ni BREP: cada llamada al kernel nativo lleva su CancelToken con plazo (binding omnikernel_py).
-        # Las tareas de hoy son de OpenCascade: su despacho informa MOTOR_SIN_SOPORTE en vez de tapar el error.
-        return json.loads(json.dumps(_TAREAS[tarea](forma, **args), default=_a_json))
     with tempfile.TemporaryDirectory(prefix="omnicad_tarea_", ignore_cleanup_errors=True) as tmp:   # en Windows el hijo
         # recién muerto puede tardar en soltar el archivo: borrar la carpeta no tiene que tumbar la revisión
         carpeta = Path(tmp)

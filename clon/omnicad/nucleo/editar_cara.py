@@ -15,7 +15,6 @@ deja la extrusión con Alt (`extruir_grilla`) y el Espaciado de contorno (`espac
 import math
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -46,8 +45,7 @@ def _iniciar_opencascade():
     from OCP.TopoDS import TopoDS
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -507,6 +505,3 @@ def curvas_grilla(cara, n_u, n_v, desplazamientos, muestras=48, cortes_u=(), cor
     a = _evaluar(sup, tu, gv) + _campo(desplazamientos, nudos_u, nudos_v, tu, gv)
     c = _evaluar(sup, gu, tv) + _campo(desplazamientos, nudos_u, nudos_v, gu, tv)
     return {"u": [a[:, j] for j in range(a.shape[1])], "v": [c[i] for i in range(c.shape[0])]}
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

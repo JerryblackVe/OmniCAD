@@ -15,7 +15,6 @@ Sin Qt.
 import math
 from collections import Counter
 
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -46,8 +45,7 @@ def _iniciar_opencascade():
     from OCP.TopoDS import TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shell, TopoDS_Solid, TopoDS_Vertex, TopoDS_Wire
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from ..io_archivos.sab import Puntero, Subtipo
 
@@ -584,6 +582,3 @@ def _volumen(forma):
 
 def es_valida(forma):
     return BRepCheck_Analyzer(forma).IsValid()
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

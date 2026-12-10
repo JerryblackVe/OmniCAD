@@ -5,14 +5,14 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-481 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+480 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
 
 | Grupo | Herramientas | Para qué |
 |---|---|---|
-| [documento](#grupo-documento) | 68 | Archivo, escena, timeline y deshacer. |
+| [documento](#grupo-documento) | 67 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
@@ -41,7 +41,6 @@ Archivo, escena, timeline y deshacer.
 | [`select_bodies`](#select_bodies) | no | Selecciona cuerpos en la ventana y los revela en el navegador. |
 | [`set_document_units`](#set_document_units) | sí | Elige las unidades con que la app MUESTRA las medidas del documento (el menú «Unidades» de la barra de abajo): longitud en mm, cm, m, in o ft y masa en g, kg o lb. |
 | [`recompute_all`](#recompute_all) | sí | Calcular todo (Ctrl+B; Compute All de Fusion): vuelve a ejecutar TODOS los pasos del timeline, sin reusar los resultados guardados de los pasos que no cambiaron. |
-| [`set_geometry_engine`](#set_geometry_engine) | sí | Elige el motor geométrico (Preferencias › Geometría): «opencascade» (el de siempre) u «omnikernel» (nativo, en Rust). |
 | [`new_document`](#new_document) | sí | Empieza un documento vacío (o el modelo de ejemplo con example=true) en lugar del actual. |
 | [`list_examples`](#list_examples) | no | Lista las piezas de ejemplo de la pantalla de Inicio («Aprendé con ejemplos»). |
 | [`open_example`](#open_example) | sí | Abre una pieza de ejemplo (list_examples) como documento nuevo en lugar del actual. |
@@ -166,15 +165,6 @@ Calcular todo (Ctrl+B; Compute All de Fusion): vuelve a ejecutar TODOS los pasos
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros: ninguno.
 - CLI: `omnicad call recompute_all --doc pieza.omnicad`
-
-### `set_geometry_engine`
-
-Elige el motor geométrico (Preferencias › Geometría): «opencascade» (el de siempre) u «omnikernel» (nativo, en Rust). Al cambiarlo el documento se recalcula entero con el motor nuevo; lo que OmniKernel no hace todavía queda con error MOTOR_SIN_SOPORTE en su paso. Sin parámetros solo informa el motor activo y la versión de OmniKernel.
-
-- Modifica el documento: sí, pero no entra en deshacer.
-- Parámetros:
-  - `engine` ("opencascade" | "omnikernel" o null; opcional, por defecto `null`): motor a usar desde ahora (omitido o null = no cambia).
-- CLI: `omnicad call set_geometry_engine --doc pieza.omnicad`
 
 ### `new_document`
 

@@ -12,7 +12,7 @@ from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE
 
 from omnicad import api
-from omnicad.nucleo import aislado, fuentes, motor
+from omnicad.nucleo import aislado, fuentes
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import solidos_modificar as sm
 
@@ -23,19 +23,18 @@ def pieza(request):
     los dos de 3 mm de relieve."""
     if fuentes.buscar_fuente(request.param) is None:
         pytest.skip(f"sin la fuente {request.param}")
-    with motor.fijar_motor("opencascade"):
-        s = api.Sesion()
-        for nombre, args in (("create_box", {"length": 100, "width": 100, "height": 3, "name": "placa"}),
-                             ("create_sketch", {"plane": ">Z", "name": "T"}),
-                             ("add_text", {"text": "@tienda", "x": -30, "y": -42, "height": 8, "font": request.param}),
-                             ("extrude", {"sketch": "T", "profile": "text", "distance": 3, "operation": "join"}),
-                             ("create_cylinder", {"radius": 12, "height": 3, "y": 8, "z": 3, "operation": "join"}),
-                             ("create_cylinder", {"radius": 9, "height": 3, "y": 8, "z": 3, "operation": "cut"}),
-                             ("create_cylinder", {"radius": 2.5, "height": 3, "x": 14, "y": 22, "z": 3,
-                                                  "operation": "join"})):
-            assert api.llamar(s, nombre, args)["ok"], nombre
-        forma = next(iter(s.doc.estado_final.cuerpos.values())).forma
-        yield s, forma, _paredes_de_la_arroba(forma)
+    s = api.Sesion()
+    for nombre, args in (("create_box", {"length": 100, "width": 100, "height": 3, "name": "placa"}),
+                         ("create_sketch", {"plane": ">Z", "name": "T"}),
+                         ("add_text", {"text": "@tienda", "x": -30, "y": -42, "height": 8, "font": request.param}),
+                         ("extrude", {"sketch": "T", "profile": "text", "distance": 3, "operation": "join"}),
+                         ("create_cylinder", {"radius": 12, "height": 3, "y": 8, "z": 3, "operation": "join"}),
+                         ("create_cylinder", {"radius": 9, "height": 3, "y": 8, "z": 3, "operation": "cut"}),
+                         ("create_cylinder", {"radius": 2.5, "height": 3, "x": 14, "y": 22, "z": 3,
+                                              "operation": "join"})):
+        assert api.llamar(s, nombre, args)["ok"], nombre
+    forma = next(iter(s.doc.estado_final.cuerpos.values())).forma
+    yield s, forma, _paredes_de_la_arroba(forma)
 
 
 def _paredes_de_la_arroba(forma):
@@ -151,16 +150,15 @@ def test_aparte_da_lo_mismo_que_en_la_ventana(pieza):
     doc = s.doc
     aislado.cerrar_trabajador()
     try:
-        with motor.fijar_motor("opencascade"):
-            assert api.llamar(s, "offset_faces", {"faces": sorted(ids), "distance": 0.5, "tangent": True})["ok"]
-            op = doc.operaciones[-1]
-            directo = next(iter(doc.estado_final.cuerpos.values())).forma
-            doc.deshacer()
-            aparte = doc.agregar(type(op)(doc.nuevo_id(), op.nombre, **op.p), aparte=True)
-            assert aparte.estado == "ok", getattr(aparte, "mensaje", "")
-            forma = next(iter(doc.estado_final.cuerpos.values())).forma
-            assert _valida(forma)
-            assert geo.volumen_exacto(forma) == pytest.approx(geo.volumen_exacto(directo), rel=1e-6)
-            doc.deshacer()
+        assert api.llamar(s, "offset_faces", {"faces": sorted(ids), "distance": 0.5, "tangent": True})["ok"]
+        op = doc.operaciones[-1]
+        directo = next(iter(doc.estado_final.cuerpos.values())).forma
+        doc.deshacer()
+        aparte = doc.agregar(type(op)(doc.nuevo_id(), op.nombre, **op.p), aparte=True)
+        assert aparte.estado == "ok", getattr(aparte, "mensaje", "")
+        forma = next(iter(doc.estado_final.cuerpos.values())).forma
+        assert _valida(forma)
+        assert geo.volumen_exacto(forma) == pytest.approx(geo.volumen_exacto(directo), rel=1e-6)
+        doc.deshacer()
     finally:
         aislado.cerrar_trabajador()

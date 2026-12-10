@@ -16,7 +16,6 @@ import math
 from typing import NamedTuple
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -41,8 +40,7 @@ def _iniciar_opencascade():
     from OCP.gp import gp_Ax1, gp_Pnt, gp_Vec
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -693,6 +691,3 @@ def scu(origen, eje_x, eje_y=None, *, eje_z=None, angulos=(0.0, 0.0, 0.0), desfa
     m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = x, y, z, o
     return {"origen": o, "x": x, "y": y, "z": z, "matriz": m,
             "plano": geo.Plano.desde_marco(o, z, x, "SCU")}
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

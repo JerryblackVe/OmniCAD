@@ -13,7 +13,6 @@ se encadenan solas en alambres.
 import math
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -78,8 +77,7 @@ def _iniciar_opencascade():
     _CONTINUIDAD = {"G0": GeomAbs_C0, "G1": GeomAbs_G1, "G2": GeomAbs_C1}
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -2643,6 +2641,3 @@ def engrosar_superficie(forma, espesor, *, simetrica=False, tipo="agudo", diferi
     if not completo:
         raise geo.ErrorGeometria("No se pudo comprobar: probá menos espesor.")
     return resultado
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

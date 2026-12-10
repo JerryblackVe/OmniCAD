@@ -2,7 +2,6 @@
 deflexión automática va en escalones para que piezas de tamaño parecido se mallen en la misma llamada (con hilos). La
 malla queda igual que de a uno, también en un cuerpo ya modificado; si la vía rápida falla, se malla como siempre."""
 import numpy as np
-import pytest
 from OCP.BRep import BRep_Tool
 from OCP.BRepBuilderAPI import BRepBuilderAPI_NurbsConvert, BRepBuilderAPI_Transform
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
@@ -10,15 +9,8 @@ from OCP.gp import gp_Trsf, gp_Vec
 from OCP.TopLoc import TopLoc_Location
 
 from omnicad.nucleo import geometria as geo
-from omnicad.nucleo import motor
 from omnicad.nucleo import render_cpu as rc
 from omnicad.timeline import calculo_aislado
-
-
-@pytest.fixture(autouse=True)
-def opencascade():
-    with motor.fijar_motor("opencascade"):
-        yield
 
 
 def _formas():

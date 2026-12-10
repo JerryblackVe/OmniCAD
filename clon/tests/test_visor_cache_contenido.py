@@ -113,26 +113,25 @@ def test_conservar_formas_solo_comparte_las_que_tienen_el_mismo_contenido():
 
 
 def test_adoptar_un_calculo_aislado_no_vuelve_a_mallar_los_cuerpos_intactos(visor, monkeypatch):
-    from omnicad.nucleo import aislado, motor
+    from omnicad.nucleo import aislado
     from omnicad.timeline.parametros import TablaParametros
-    with motor.fijar_motor("opencascade"):
-        d = documento_con_altura()
-        visor.set_modelo(d.estado_final)
-        viejas = {cid: c.forma for cid, c in d.estado_final.cuerpos.items()}
-        monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 2)     # el cambio vuelve de un proceso aparte
-        tabla = TablaParametros.desde_lista(d.parametros.a_lista())
-        tabla.modificar("altura", "7 mm")
-        d.aplicar_parametros(tabla)
-        nuevas = {cid: c.forma for cid, c in d.estado_final.cuerpos.items()}
-        assert nuevas["op1.c1"] is viejas["op1.c1"] and nuevas["op2.c1"] is viejas["op2.c1"]
-        assert nuevas["op3.c1"] is not viejas["op3.c1"]
-        assert geo.volumen_exacto(nuevas["op3.c1"]) == pytest.approx(700) and geo.es_valida(nuevas["op3.c1"])
-        original, llamadas = vis.teselar_cuerpo, []
+    d = documento_con_altura()
+    visor.set_modelo(d.estado_final)
+    viejas = {cid: c.forma for cid, c in d.estado_final.cuerpos.items()}
+    monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 2)     # el cambio vuelve de un proceso aparte
+    tabla = TablaParametros.desde_lista(d.parametros.a_lista())
+    tabla.modificar("altura", "7 mm")
+    d.aplicar_parametros(tabla)
+    nuevas = {cid: c.forma for cid, c in d.estado_final.cuerpos.items()}
+    assert nuevas["op1.c1"] is viejas["op1.c1"] and nuevas["op2.c1"] is viejas["op2.c1"]
+    assert nuevas["op3.c1"] is not viejas["op3.c1"]
+    assert geo.volumen_exacto(nuevas["op3.c1"]) == pytest.approx(700) and geo.es_valida(nuevas["op3.c1"])
+    original, llamadas = vis.teselar_cuerpo, []
 
-        def contar(forma, *a, **k):
-            llamadas.append(forma)
-            return original(forma, *a, **k)
+    def contar(forma, *a, **k):
+        llamadas.append(forma)
+        return original(forma, *a, **k)
 
-        monkeypatch.setattr(vis, "teselar_cuerpo", contar)
-        visor.set_modelo(d.estado_final)
-        assert llamadas == [nuevas["op3.c1"]]        # solo el cuerpo que cambió
+    monkeypatch.setattr(vis, "teselar_cuerpo", contar)
+    visor.set_modelo(d.estado_final)
+    assert llamadas == [nuevas["op3.c1"]]        # solo el cuerpo que cambió

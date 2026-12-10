@@ -26,7 +26,6 @@ Unidades: mm y grados.
 import math
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -42,8 +41,7 @@ def _iniciar_opencascade():
     from OCP.gp import gp_Pnt, gp_Vec
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -699,6 +697,3 @@ def volumen_eje(tramos):
             radio_c = r - desde_esquina if convexa else r + desde_esquina
             vol += (-1 if convexa else 1) * 2 * math.pi * radio_c * area
     return vol
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

@@ -8,7 +8,7 @@ from PySide6.QtCore import QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from omnicad.nucleo import aislado, motor
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OpPrimitiva
@@ -20,21 +20,20 @@ from omnicad.ui.ventana import VentanaPrincipal
 @pytest.fixture
 def ventana(tmp_path):
     app = QApplication.instance() or QApplication([])
-    with motor.fijar_motor("opencascade"):
-        v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
-        doc = Documento()
-        for i in range(2):
-            doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="2", largo="5", alto="3", x=str(10 * i)))
-        v.set_documento(doc)
-        v.show()
-        app.processEvents()
-        yield v
-        if v.panel is not None:
-            v.panel.cancelar()
-        v.doc.modificado = False
-        v.close()
-        v.deleteLater()
-        app.processEvents()
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
+    doc = Documento()
+    for i in range(2):
+        doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="2", largo="5", alto="3", x=str(10 * i)))
+    v.set_documento(doc)
+    v.show()
+    app.processEvents()
+    yield v
+    if v.panel is not None:
+        v.panel.cancelar()
+    v.doc.modificado = False
+    v.close()
+    v.deleteLater()
+    app.processEvents()
 
 
 def _escribir(panel, valor):

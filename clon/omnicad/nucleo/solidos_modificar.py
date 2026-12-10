@@ -21,7 +21,6 @@ import tempfile
 import time
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -75,8 +74,7 @@ def _iniciar_opencascade():
                         gp_Vec, gp_XYZ)
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -3707,6 +3705,3 @@ def quitar_empalmes(forma, radio_max):
         radios[radio] = radios.get(radio, 0) + 1
     nueva = quitar_caras(forma, [cara for cara, _r in caras])
     return geo.unificar_caras(nueva), sorted(radios.items())
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

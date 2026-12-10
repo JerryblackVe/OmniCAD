@@ -18,7 +18,6 @@ from omnicad.nucleo import geometria as geo
 def test_b48_un_crash_nativo_del_kernel_vuelve_como_error_y_no_mata_al_padre(monkeypatch):
     """El hijo muere de verdad con 0xC0000005 (lo mismo que firmó Windows para TKernel): el padre recibe
     `TareaAislada` con un mensaje claro y sigue corriendo."""
-    monkeypatch.setattr(aislado._motor, "motor_activo", lambda: "opencascade")          # con omnikernel corre en proceso
     monkeypatch.setattr(aislado, "_comando", lambda tarea, carpeta: [sys.executable, "-c",
                                                                       "import os; os._exit(-1073741819) if os.name == 'nt' else os.kill(os.getpid(), 11)"])
     forma = geo.caja(10, 20, 30)

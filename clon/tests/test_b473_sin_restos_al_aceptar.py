@@ -11,7 +11,6 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from _calculo_aparte import esperar_barra
-from omnicad.nucleo import motor
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OpPrimitiva
 from omnicad.ui.comandos.modificar import Chaflan, Empalme
@@ -23,22 +22,21 @@ from omnicad.ui.ventana import VentanaPrincipal
 @pytest.fixture
 def ventana(tmp_path):
     app = QApplication.instance() or QApplication([])
-    with motor.fijar_motor("opencascade"):
-        v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
-        doc = Documento()
-        doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="40", largo="40", alto="40"))
-        v.set_documento(doc)
-        v.resize(1200, 800)
-        v.show()
-        app.processEvents()
-        v.visor.encuadrar()
-        yield v
-        if v.panel is not None:
-            v.panel.cancelar()
-        v.doc.modificado = False
-        v.close()
-        v.deleteLater()
-        app.processEvents()
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
+    doc = Documento()
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="40", largo="40", alto="40"))
+    v.set_documento(doc)
+    v.resize(1200, 800)
+    v.show()
+    app.processEvents()
+    v.visor.encuadrar()
+    yield v
+    if v.panel is not None:
+        v.panel.cancelar()
+    v.doc.modificado = False
+    v.close()
+    v.deleteLater()
+    app.processEvents()
 
 
 def _raton(w, tipo, p, boton, botones):

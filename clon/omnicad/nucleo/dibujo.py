@@ -28,7 +28,6 @@ import datetime
 import math
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -55,8 +54,7 @@ def _iniciar_opencascade():
     from OCP.gp import gp_Ax2, gp_Dir, gp_Pln, gp_Pnt
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import aislado
 from . import geometria as geo
@@ -1860,6 +1858,3 @@ class Dibujo:
         d.vistas = [Vista(**{k: v for k, v in vd.items() if k in Vista.CAMPOS}) for vd in datos.get("vistas", [])]
         d.anotaciones = [dict(a) for a in datos.get("anotaciones", [])]
         return d
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

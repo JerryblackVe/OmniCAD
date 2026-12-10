@@ -9,7 +9,6 @@ from omnicad import api
 from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import intercambio
-from omnicad.nucleo import motor
 
 
 ROTO = Path(__file__).parent / "corpus_caza" / "b160_step_roto.step"
@@ -71,11 +70,11 @@ def test_b160_archivos_validos_y_lectura_dentro_del_hijo(tmp_path, monkeypatch, 
     lector(ruta)
 
 
-def test_b160_tarea_json_por_correr_con_omnikernel(tmp_path):
-    """Sin formas, _correr sigue aislando OCC aunque el padre tenga elegido OmniKernel."""
+def test_b160_tarea_json_con_el_trabajador_ocupado(tmp_path):
+    """Con el trabajador ocupado, la lectura sin formas va igual a un proceso aparte (`_correr`)."""
     ruta = tmp_path / "caja.step"
     intercambio.escribir_step(geo.caja(1, 2, 3), ruta)
-    with motor.fijar_motor("omnikernel"), aislado._ocupado:
+    with aislado._ocupado:
         assert aislado.correr_json("ensayar_lectura", {"ruta": str(ruta), "formato": "STEP"}, 60) == {"ok": True}
         with pytest.raises(aislado.TareaAislada, match="error nativo"):
             aislado.correr_json("ensayar_lectura", {"ruta": str(ROTO), "formato": "STEP_ESTRUCTURA"}, 60)

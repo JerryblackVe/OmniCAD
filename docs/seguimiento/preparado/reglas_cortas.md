@@ -10,7 +10,7 @@ Referencias obtenidas con `grep -n`. `CLAUDE.md`, `AGENTS.md` y `docs/coordinaci
 |---|---|
 | P1: bocetos → sólido → superficie → construir/inspeccionar/ensamblar; la velocidad es P1. | `CLAUDE.md:10`, `CLAUDE.md:30-45` |
 | No tomar P2 mientras quede P1; el detalle de la cola explicita el pedido de Gerardo. | `CLAUDE.md:10`, `CLAUDE.md:22`, `CLAUDE.md:43-45` |
-| Solo OpenCascade; OmniKernel suspendido. | `CLAUDE.md:18`, `CLAUDE.md:46-48` |
+| Solo OpenCascade. | `CLAUDE.md:18` |
 | Solo `ahora.md` ordena la ejecución. | `CLAUDE.md:11`, `CLAUDE.md:44-45`, `CLAUDE.md:51-53`; aplicación para E9 y E11: `docs/coordinacion.md:180-182`, `docs/coordinacion.md:263` |
 | Lotes a las 13 y 19 h; solo el bloqueante entra al momento. | `CLAUDE.md:11`, `CLAUDE.md:54-57`, `docs/coordinacion.md:263` |
 | Un ítem por sesión, cerrado antes de tomar el siguiente. | `CLAUDE.md:12`, `CLAUDE.md:51-53`, `CLAUDE.md:148-149`, `AGENTS.md:26-27`, `docs/coordinacion.md:145-148`, `docs/coordinacion.md:157-159`, `docs/coordinacion.md:188-190` |
@@ -106,7 +106,7 @@ Mandatorias, antes que cualquier otra regla. Valen para el coordinador, E1–E11
 6. **Copiá Fusion:** si el arreglo o faltante replica un comando de Fusion, leé antes `docs/fusion_docs/` y compará el comportamiento. [Detalle](docs/coordinacion.md#recurso-indispensable-documentación-oficial-de-fusion-360-con-imágenes).
 7. **Probá como persona:** mouse, teclado, tecleo y valores raros, con eventos simulados; la API no reemplaza la prueba. Solo E11 usa mouse real, con PC libre u OK. [Detalle](docs/coordinacion.md#regla-estricta-toda-prueba-se-hace-como-un-usuario-humano-habitual).
 8. **Seguridad:** sin push, gasto, borrado ni archivos privados sin OK de Gerardo. Archivá sesiones terminadas. Credenciales fuera de vista; MCP solo en `127.0.0.1`. [Detalle](docs/coordinacion.md#seguridad-git-y-contexto-del-proyecto).
-9. **Kernel:** solo OpenCascade. OmniKernel suspendido y fuera de «Ahora» y «Sigue». [Detalle](docs/coordinacion.md#prioridades-y-kernel).
+9. **Kernel:** solo OpenCascade. [Detalle](docs/coordinacion.md#prioridades-y-kernel).
 10. **MCP y CLI:** función nueva o cambiada lleva herramienta, test y doc regenerada. Completá lo que falte dentro del ítem. [Detalle](docs/coordinacion.md#mcp-y-cli-completos).
 11. **Avisos:** avisá al tope de contexto, si el semanal se sale del ritmo o entra en rojo. Mantené OpenCode con trabajo. [Contexto](docs/coordinacion.md#contexto-traspaso-gerardo-2026-11-05-reglas-y-tope-en-claudemd--protocolo-de-ahorro-punto-1) · [Cupo](docs/coordinacion.md#cupo-semanal-de-claude-al-90--gerardo-2026-11-16).
 12. **A Gerardo:** 3–5 líneas, resultado primero, ⚠ para riesgos y una sola pregunta. [Detalle](docs/coordinacion.md#mensajes-y-decisiones).
@@ -154,7 +154,7 @@ Mandatorias, antes que cualquier otra regla. Valen para el coordinador, E1–E11
 | `CLAUDE.md:15` Nivel 1.6: Fusion | #6; D «Recurso indispensable…», 99–137. |
 | `CLAUDE.md:16` Nivel 1.7: humano/E11 | #7; D «Toda prueba…» y «E11», 71–97 y 258–264. |
 | `CLAUDE.md:17` Nivel 1.8: seguridad | #8; D nueva «Seguridad, Git y contexto del proyecto» (`#seguridad-git-y-contexto-del-proyecto`): incluir autorización, archivo de sesiones, remisión a «Seguridad» de AGENTS y los detalles de 94–107. |
-| `CLAUDE.md:18` Nivel 1.9: kernel | #9; D «Prioridades y kernel», rama `motor-omnikernel`, duración «hasta nuevo aviso» y exclusión en 46–48. |
+| `CLAUDE.md:18` Nivel 1.9: kernel | #9. |
 | `CLAUDE.md:19` Nivel 1.10: MCP/CLI | #10; D nueva «MCP y CLI completos» (`#mcp-y-cli-completos`), 86–92 más enlace a Receta C. |
 | `CLAUDE.md:20` Nivel 1.11: avisos | #11, #18 y Protocolo de ahorro; D «Contexto», «Cupo semanal» y «Protocolo de OpenCode y CodeBuddy». Quitar solo la lista duplicada de modelos. |
 | `CLAUDE.md:21` Nivel 1.12: hablar a Gerardo | #12; D nueva «Mensajes y decisiones» (`#mensajes-y-decisiones`): 21, 24 y 26, en particular el alcance de cada permiso y la diferencia entre mensaje, brief e informe. |

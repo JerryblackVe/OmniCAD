@@ -37,7 +37,6 @@ print((ctypes.windll.kernel32.GetTickCount() - l.dwTime)//1000)")
 }
 $PY -m ruff check . > "$S/ruff.txt" 2>&1
 echo "ruff exit=$? | $(tail -n 1 "$S/ruff.txt")" >> "$R"
-MOTOR=tests/test_motor.py::test_prueba_humo_arranca_con_omnikernel_y_ocp_bloqueado
 ls tests/test_*.py | sort > "$S/lista.txt"
 if [ -f "$RAIZ/evidencias/tiempos.json" ]; then
   $PY ../scripts/tiempos.py "$S/lista.txt" --tandas "$S" --procesos "$PROCESOS" || exit 1
@@ -48,12 +47,9 @@ for p in "$S"/parte_*; do
   [ -s "$p" ] || continue
   n=$(basename "$p")
   mapfile -t archivos < "$p"
-  "${MEMORIA[@]}" "${VENT[@]}" $PY ../scripts/turno.py --plazo 900 -- $PY -m pytest "${archivos[@]}" "${PARALELO[@]}" -q -W error -p no:cacheprovider --deselect "$MOTOR" --durations=0 --junitxml="$S/$n.xml" > "$S/$n.txt" 2>&1
+  "${MEMORIA[@]}" "${VENT[@]}" $PY ../scripts/turno.py --plazo 900 -- $PY -m pytest "${archivos[@]}" "${PARALELO[@]}" -q -W error -p no:cacheprovider --durations=0 --junitxml="$S/$n.xml" > "$S/$n.txt" 2>&1
   echo "$n exit=$? | $(tail -n 1 "$S/$n.txt")" >> "$R"
 done
-# Abre otra app entera dentro de pytest: junto a una tanda pasa el tope de memoria de turno.py (MemoryError, 2026-11-01).
-"${VENT[@]}" $PY ../scripts/turno.py --plazo 900 -- $PY -m pytest "$MOTOR" -q -W error -p no:cacheprovider --durations=0 --junitxml="$S/motor.xml" > "$S/motor.txt" 2>&1
-echo "motor exit=$? | $(tail -n 1 "$S/motor.txt")" >> "$R"
 # Ranking de los tests y archivos lentos de toda la suite (paquete A de docs/plan_velocidad.md).
 $PY ../scripts/tiempos.py "$S" > "$S/tiempos.txt" 2>&1
 echo "tiempos exit=$? | $(head -n 1 "$S/tiempos.txt")" >> "$R"

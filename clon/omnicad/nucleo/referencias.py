@@ -17,7 +17,6 @@ import math
 from collections import OrderedDict
 
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -44,8 +43,7 @@ def _iniciar_opencascade():
     _TIPOS_TOPO = {"cara": TopAbs_FACE, "arista": TopAbs_EDGE, "vertice": TopAbs_VERTEX}
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 
 def _xyz(p):
@@ -330,6 +328,3 @@ def resolver_varias(forma, refs, umbral=0.35):
 
 def punto_de_vertice(v):
     return np.array(_xyz(BRep_Tool.Pnt_s(v)))
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

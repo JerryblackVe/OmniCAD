@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from _calculo_aparte import esperar_barra
 from omnicad import api
-from omnicad.nucleo import geometria as geo, motor
+from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import referencias as refs
 from omnicad.nucleo import solidos_modificar as sm
 from omnicad.timeline.documento import Documento
@@ -41,20 +41,19 @@ def test_la_letra_que_no_se_desfasa_no_nombra_la_rosca(monkeypatch):
 @pytest.fixture
 def ventana(tmp_path):
     app = QApplication.instance() or QApplication([])
-    with motor.fijar_motor("opencascade"):
-        v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
-        d = Documento()
-        d.agregar(OpPrimitiva(d.nuevo_id(), forma="caja", ancho="2", largo="5", alto="3"))
-        v.set_documento(d)
-        v.show()
-        app.processEvents()
-        yield v
-        if v.panel is not None:
-            v.panel.cancelar()
-        v.doc.modificado = False
-        v.close()
-        v.deleteLater()
-        app.processEvents()
+    v = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)))
+    d = Documento()
+    d.agregar(OpPrimitiva(d.nuevo_id(), forma="caja", ancho="2", largo="5", alto="3"))
+    v.set_documento(d)
+    v.show()
+    app.processEvents()
+    yield v
+    if v.panel is not None:
+        v.panel.cancelar()
+    v.doc.modificado = False
+    v.close()
+    v.deleteLater()
+    app.processEvents()
 
 
 def test_aceptar_un_paso_que_falla_deja_un_renglon_en_el_panel_sin_cuadro(ventana, monkeypatch):

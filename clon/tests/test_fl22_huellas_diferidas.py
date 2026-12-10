@@ -4,7 +4,7 @@ Se simula el trabajador en este proceso, sobre un cuerpo ya modificado por un pa
 import pytest
 
 from omnicad import api
-from omnicad.nucleo import aislado, intercambio, motor
+from omnicad.nucleo import aislado, intercambio
 from omnicad.timeline import calculo_aislado
 
 
@@ -13,8 +13,7 @@ def trabajador(monkeypatch):
     for nombre, valor in (("EN_HIJO", True), ("formas_enviadas", {}), ("huellas_enviadas", {}),
                           ("huellas_pendientes", []), ("marca_enviada", None)):
         monkeypatch.setattr(aislado, nombre, valor)
-    with motor.fijar_motor("opencascade"):
-        yield
+    yield
 
 
 def test_fl22_primer_envio_sin_huellas_y_el_siguiente_reconoce_por_contenido(trabajador, monkeypatch):

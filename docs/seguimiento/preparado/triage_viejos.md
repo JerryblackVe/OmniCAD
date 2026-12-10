@@ -5,7 +5,6 @@ Revisión del 2026-11-18 en Linux. `T` significa `xvfb-run -a /home/mosos/OmniCA
 | ID | Qué dice | Prioridad | Estado hoy | Prueba: comando y última línea real | Propuesta |
 |---|---|---:|---|---|---|
 | B-389 | Windows agota memoria en tandas largas | 2 | sin comprobar | `T 'tests/test_caza_regresion.py::test_caso_del_corpus[real_desfase_liso_leve]' -q` → `1 passed in 3.68s`; aislado en Linux, no tanda en Windows | preguntar a Gerardo |
-| B-272 | Humo OmniKernel falla bajo carga | 2 | sin comprobar | `T tests/test_motor.py::test_prueba_humo_arranca_con_omnikernel_y_ocp_bloqueado -q` → `1 skipped in 1.64s` | preguntar a Gerardo |
 | B-188 | Cara REMOVEDOR sin triangulación | 1 | sin comprobar | `T tests/test_perfiles_interior.py::test_sin_huecos_preserva_el_svg_valido_sin_malla -q` → `3 passed in 1.48s`; falta receta original | preguntar a Gerardo |
 | B-172 | Propiedades tras solevación cierran la aplicación | 1 | sin comprobar | Sin comando: falta pieza original del cierre nativo | preguntar a Gerardo |
 | B-48 | Caída nativa al recalcular | 1 | sin comprobar | `T tests/test_b48_booleana_no_toca_entradas.py::test_la_booleana_no_modifica_las_formas_que_recibe -q` → `2 passed in 1.18s`; falta confirmar caída en Windows | preguntar a Gerardo |

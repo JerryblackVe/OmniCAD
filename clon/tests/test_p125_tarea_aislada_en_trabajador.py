@@ -4,14 +4,8 @@ van al trabajador que ya está vivo. Antes cada una arrancaba un proceso nuevo: 
 barrido, cuando el análisis tarda ~50 ms."""
 import pytest
 
-from omnicad.nucleo import aislado, motor, revision
+from omnicad.nucleo import aislado, revision
 from omnicad.nucleo import geometria as geo
-
-
-@pytest.fixture(autouse=True)
-def opencascade():
-    with motor.fijar_motor("opencascade"):
-        yield
 
 
 def test_la_tarea_con_forma_no_arranca_un_proceso_nuevo(monkeypatch):

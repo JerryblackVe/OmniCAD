@@ -25,7 +25,6 @@ import time
 
 import numpy as np
 from .. import nativo
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -56,8 +55,7 @@ def _iniciar_opencascade():
                     TopAbs_SHELL: "cáscara", TopAbs_SOLID: "sólido", TopAbs_COMPOUND: "compuesto"}
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import aislado
 from . import analisis as an
@@ -1041,6 +1039,3 @@ def resumen(informe):
         tam = np.subtract(caja[1], caja[0])
         lineas.append(f"Caja: {_n(tam[0])} × {_n(tam[1])} × {_n(tam[2])} mm")
     return lineas
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

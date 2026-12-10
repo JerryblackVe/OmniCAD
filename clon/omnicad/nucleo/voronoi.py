@@ -3,7 +3,6 @@ from itertools import combinations
 
 import numpy as np
 
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -23,8 +22,7 @@ def _iniciar_opencascade():
     from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -471,6 +469,3 @@ def estructura(cuerpo, puntos, espesor):
     if not geo.es_valida(forma) or not geo.solidos(forma):
         raise geo.ErrorGeometria("La estructura no es válida.")
     return forma
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

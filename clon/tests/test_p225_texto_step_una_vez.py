@@ -9,7 +9,7 @@ from test_abrir_externo import _step_con_estructura
 
 from omnicad import api
 from omnicad.io_archivos.abrir_externo import operacion_para_insertar
-from omnicad.nucleo import aislado, motor
+from omnicad.nucleo import aislado
 
 TOPE = aislado.TOPE_PREVUELO_PARAMETROS
 
@@ -26,8 +26,7 @@ def envios(monkeypatch):
 
     monkeypatch.setattr(aislado._Trabajador, "enviar", enviar)
     aislado.cerrar_trabajador()
-    with motor.fijar_motor("opencascade"):
-        yield hechos
+    yield hechos
     aislado.cerrar_trabajador()
 
 

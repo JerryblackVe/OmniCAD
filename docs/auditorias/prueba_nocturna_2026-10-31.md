@@ -36,7 +36,6 @@ Reglas de la noche:
 - **Corte a las 05:00:** no arranca ningún bloque nuevo. Lo que esté a medio termina o se descarta, y corre el bloque 9.
 - `git push` no corre de noche: espera el «sí» de Gerardo. La página de seguimiento se refresca después del push.
 - Rojo que no se arregla: pasa a `docs/seguimiento/` y sigue el bloque siguiente.
-- `tests/test_motor.py::test_prueba_humo_arranca_con_omnikernel_y_ocp_bloqueado` falló en la tanda 3 por `MemoryError` y pasa solo. Si vuelve a pasar en el bloque 9, se repite solo antes de contarlo como rojo.
 
 Quedan afuera:
 - Fusion real (no conecta): BOC-50, BOC-76, BOC-79, BOC-80, PAT-1, SUP-23, B-118, B-122.
@@ -309,7 +308,6 @@ Hecho el 2026-11-01, sin commitear. Corrió verde: `ruff`, la pieza `inspecciona
 Hecha el 2026-11-01, sin commitear. Pieza nueva `texto_curva` en `todo.py`. Queda sin probar:
 - La suite completa y la prueba de humo: se tocaron `nucleo/perfiles.py`, `nucleo/fuentes.py`, `restricciones/boceto.py`, `timeline/operaciones.py`, `ui/comando.py`, `ui/formulario.py`, `ui/visor3d.py`, `ui/ventana.py`, `ui/editor_boceto.py`, `ui/modo_boceto.py` y `ui/panel_info.py`.
 - Todas las piezas: Extruir rechaza ahora lo que `sin_volumen` da por chato, y un texto nuevo crea sus parámetros «Text» y «Text_height» (también `sketch_from_spec`). Borrar o desglosar un texto borra los suyos, salvo los que use otro.
-- Con OmniKernel: `omnikernel/perfiles.py` filtra las cintas sin área; solo lo cubre `test_omnikernel_tampoco_lista_los_restos_sin_area`.
 - Pieza `texto_curva` con `--ventana visible` una vez, mirando `b137_durante.png` y `letras_extruidas.png`.
 - Todas las piezas que cuentan perfiles: el texto se calcula aparte de las curvas (`perfiles.detectar_boceto`), así que sus perfiles ahora se pisan con los de abajo.
 - B-152: los textos nuevos son más grandes (la altura es el alto de la A). Abrir un documento viejo con texto y mirar que no cambie; todas las piezas que escriben texto.
@@ -361,7 +359,7 @@ Pedido el 2026-11-02. Falta en el cierre: suite completa, humo y `solido_modific
 ## 3n. Perfiles sin triangulación y reproducción de REMOVEDOR (2026-11-04)
 
 - Incluir `tests/test_perfiles_interior.py` y `scripts/bench_perfiles_interior.py` en el próximo cierre integrado.
-- Sigue pendiente la suite completa con los cambios concurrentes. La tanda focalizada de 14 archivos dio 548 passed y 69 failed: un fallo de `test_motor` y los 68 de `test_paridad_motor` por el arranque de OmniKernel, B-189. Repetir ambos después de corregir `_trozos` en `solidos_crear.py`.
+- Sigue pendiente la suite completa con los cambios concurrentes.
 - Falta reproducir B-188 con el proyecto `.omnicad` o receta original, incluyendo el boceto/SVG y los movimientos op22/op23/op55. El STEP final disponible no lo reproduce.
 
 ## 3o. Auditoría de Extruir en todos los espacios (2026-11-05)

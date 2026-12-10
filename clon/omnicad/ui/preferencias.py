@@ -25,7 +25,6 @@ from ..asistente import config as config_asistente
 from ..asistente import modelos
 from ..asistente.proveedores.agente_local import AGENTES, SIN_MEMORIA, AgenteLocal, codex_de_la_store, ejecutable
 from ..asistente.proveedores.base import ErrorProveedor
-from ..nucleo import motor
 from ..timeline.documento import TOPE_INSTRUCCIONES
 from . import estilo_asas, temas
 from .pagina_atajos import PaginaAtajos
@@ -35,7 +34,6 @@ from .selector_temas import SelectorTemas
 NOMBRE_ANTERIOR = "FusionClone"      # nombre del programa hasta el 2026-10-09: sus preferencias se migran una vez
 
 DEFECTOS = {
-    "geometria/motor": "opencascade",
     "general/tema": temas.DEFECTO,            # ui/temas.py: oscuro_moderno, claro_moderno, … o usuario:<archivo>
     # Apariencia (Preferencias › Apariencia): tipografía y colores de texto por encima del tema elegido
     "interfaz/modo": "simple",                # UX-16: simple (menos botones en la cinta) o experto
@@ -155,23 +153,18 @@ PERFILES = {
 # «automático» daban los mismos 17244 triángulos en el modelo del bench (2026-10-09).
 DETALLES = {"automatico": (None, 0.3), "bajo": (0.2, 0.6), "medio": (0.05, 0.3), "alto": (0.01, 0.2)}
 MAX_RECIENTES = 15
-_revision_motor = 0
 
 
 def migrar_ajustes(nuevos, viejos):
     """Copia las preferencias guardadas con el nombre anterior, solo si las nuevas todavía están vacías."""
-    global _revision_motor
     if nuevos.allKeys() or not viejos.allKeys():
         return False
-    try:
-        for clave in viejos.allKeys():
-            valor = viejos.value(clave)
-            if clave == "general/raton" and valor == "fusionclone":
-                valor = "omnicad"
-            nuevos.setValue(clave, valor)
-        nuevos.sync()
-    finally:
-        _revision_motor += 1
+    for clave in viejos.allKeys():
+        valor = viejos.value(clave)
+        if clave == "general/raton" and valor == "fusionclone":
+            valor = "omnicad"
+        nuevos.setValue(clave, valor)
+    nuevos.sync()
     return True
 
 
@@ -183,33 +176,9 @@ class Preferencias:
             ajustes = QSettings(NOMBRE_APP, NOMBRE_APP)
             migrar_ajustes(ajustes, QSettings(NOMBRE_ANTERIOR, NOMBRE_ANTERIOR))
         self.q = ajustes
-        self._cache = {}
-        motor.configurar_preferencias(self)
         temas.configurar_lienzo(self)
 
     def __getitem__(self, clave):
-        # El despacho geométrico consulta esta clave en caliente; la API no puede escribirla por fuera.
-        cache = self._cache
-        if clave != "geometria/motor" or cache is None:
-            return self._leer(clave)
-        revision = _revision_motor
-        try:
-            anterior, valor = cache[clave]
-            if anterior == revision:
-                return valor
-        except KeyError:
-            pass
-        except Exception:
-            self._cache = None
-            return self._leer(clave)
-        valor = self._leer(clave)
-        try:
-            cache[clave] = revision, valor  # si hubo una escritura entre tanto, no se reutiliza
-        except Exception:
-            self._cache = None
-        return valor
-
-    def _leer(self, clave):
         defecto = DEFECTOS[clave]
         if clave == "asistente/proveedor" and not self.q.contains(clave):
             defecto = config_asistente.proveedor_por_defecto()      # P-261: el primer CLI instalado
@@ -224,25 +193,16 @@ class Preferencias:
         return str(valor)
 
     def __setitem__(self, clave, valor):
-        global _revision_motor
         if clave not in DEFECTOS:
             raise KeyError(clave)
-        try:
-            self.q.setValue(clave, valor)
-        finally:
-            if clave == "geometria/motor":
-                _revision_motor += 1
+        self.q.setValue(clave, valor)
         if clave in temas.COLORES_VISOR:
             temas.configurar_lienzo(self)
 
     def restablecer(self):
-        global _revision_motor
-        try:
-            for clave in DEFECTOS:
-                if not clave.startswith("vista/") or clave.startswith("vista/efecto_"):
-                    self.q.remove(clave)
-        finally:
-            _revision_motor += 1
+        for clave in DEFECTOS:
+            if not clave.startswith("vista/") or clave.startswith("vista/efecto_"):
+                self.q.remove(clave)
         temas.configurar_lienzo(self)
 
     # ------------------------------------------------------------ proyectos recientes (panel de datos)
@@ -637,11 +597,6 @@ class CampoColorLienzo(QWidget):
 _MOTIVO_UNICA = {"Idioma del usuario": "OmniCAD está solo en español por ahora.",
                  "Orientación de modelado por defecto": "Por ahora solo Z hacia arriba (Y hacia arriba: pendiente)."}
 PAGINAS = [
-    ("geometria", None, "Geometría", "Motor geométrico del documento: se recalcula entero al cambiarlo", [
-        ("geometria/motor", "Motor geométrico", "combo",
-         [("opencascade", "OpenCascade"), ("omnikernel", "OmniKernel")]),
-        (None, "Versión de OmniKernel", "version_motor", None),
-    ]),
     ("general", None, "General", "Preferencias que controlan el comportamiento general de la interfaz de usuario", [
         (None, "Idioma del usuario", "combo", [("es", "Español | Español")]),
         (None, "Orientación de modelado por defecto", "combo", [("z", "Z hacia arriba")]),
@@ -1068,9 +1023,6 @@ class DialogoPreferencias(QDialog):
             if tipo == "acciones_registro":
                 form.addRow(texto, self._acciones_registro())
                 continue
-            if tipo == "version_motor":
-                form.addRow(texto, QLabel(motor.version_omnikernel() or "No instalado"))
-                continue
             if tipo == "acciones_tema":
                 form.addRow(texto, self._acciones_tema())
                 continue
@@ -1159,8 +1111,6 @@ class DialogoPreferencias(QDialog):
                 continue
             if tipo == "combo":
                 c = _combo(opciones, actual)
-                if clave == "geometria/motor" and motor.version_omnikernel() is None:
-                    c.model().item(c.findData("omnikernel")).setEnabled(False)
                 c.setEnabled(len(opciones) > 1)
                 if len(opciones) == 1:          # P-157: lo grisado dice por qué
                     motivo = _MOTIVO_UNICA.get(etiqueta, "Hoy hay una sola opción.")

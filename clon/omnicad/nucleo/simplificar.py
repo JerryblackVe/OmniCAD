@@ -4,7 +4,6 @@ los empalmes, los chaflanes y los agujeros chicos de una vez, con un tamaño má
 Funciones puras del núcleo: reciben OCC y devuelven OCC (o dicts)."""
 import numpy as np
 from . import geometria as geo
-from . import motor as _motor
 from . import referencias as refs
 from .solidos_modificar import _ancestros, _aristas_de_cara, _padres, _unicos, caras_de_empalme, quitar_caras
 
@@ -21,10 +20,8 @@ def _iniciar_opencascade():
     from OCP.TopoDS import TopoDS
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
-_motor.registrar(globals(), _iniciar_opencascade)
 
 
 def _es_plana(f):

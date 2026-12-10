@@ -26,7 +26,6 @@ from xml.sax.saxutils import quoteattr
 
 import numpy as np
 from .. import nativo
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -42,8 +41,7 @@ def _iniciar_opencascade():
     from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 
@@ -2761,6 +2759,3 @@ def limpiar(m, *, fusionar=True, distancia=0.001, degenerados=True, sueltos=True
         if normales:
             r = recalcular_normales(r)
     return r if r is not m else m.copia()
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

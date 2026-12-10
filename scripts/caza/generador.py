@@ -13,7 +13,6 @@ EXCLUIDAS = {
     "run_checks": "lanza ruff y pytest: no se corre una suite desde un caso",
     "run_bench": "lanza mediciones pesadas en procesos aparte",
     "app_screenshot": "captura la pantalla del usuario",
-    "set_geometry_engine": "cambia el motor de todo el proceso y contamina los casos siguientes",
     "execute_code": "corre Python arbitrario: el generador no arma código, y su caja tiene pruebas propias",
     "export_animation_video": "lanza ffmpeg y tarda minutos por caso",
 }

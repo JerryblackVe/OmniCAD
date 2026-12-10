@@ -30,7 +30,6 @@ from .. import registro_uso, sdk
 from ..registro_uso.ganchos import calculo as registrar_calculo
 
 from ..nucleo import consultas, intercambio
-from ..nucleo import motor
 from ..nucleo.geometria import ErrorGeometria
 from ..restricciones import ErrorBoceto
 from .entidades import ErrorReferencia
@@ -241,7 +240,6 @@ class Documento:
         self._huellas_formas = {}       # FL-3c: huellas de `_conservar_formas`, entre ediciones
         self.diferir_avisos = False     # FL-3c: el puente avisa a los oyentes al terminar la herramienta (`_aviso_diferido`)
         self._aviso_diferido = False
-        self.motor = motor.motor_activo()
         self._contador = 0
         self._contador_cotas = 0
         self.modificado = False
@@ -1142,7 +1140,7 @@ class Documento:
         from ..nucleo import aislado
 
         # B-914: en uno grande, `_cache` solo viene de la caché local (`proyecto.abrir`), que ya pasó el ensayo aparte
-        return (not aislado.EN_HIJO and not self._cache and motor.motor_activo() == "opencascade"
+        return (not aislado.EN_HIJO and not self._cache
                 and (aparte or sum(not op.suprimida for op in self.operaciones[:self.marcador]) + reactivados
                      >= aislado.UMBRAL_PREVUELO_PARAMETROS
                      or sum(d for j, d in enumerate(self._duraciones[:len(self.operaciones)])
@@ -1187,7 +1185,7 @@ class Documento:
                    for op in pasos)
 
     def _prevuelo_parametros(self, tabla):
-        """Calcula sin modificar el documento ni deshacer; omite documentos chicos, OmniKernel y el propio hijo."""
+        """Calcula sin modificar el documento ni deshacer; omite documentos chicos y el propio hijo."""
         if not self._prevuelo_corresponde():
             return
         return self._solicitar_calculo("prevuelo_parametros", {"receta": self.a_dict(), "parametros": tabla.a_lista()})
@@ -1391,7 +1389,7 @@ class Documento:
         receta, m = (None if aproximada else _receta(op)), self._previa
         # La misma previa otra vez (el temporizador del diálogo con los mismos valores): no se vuelve a calcular.
         if (m is not None and receta is not None and op.MEMORIZABLE and m["receta"] == receta and m["entrada"] is entrada
-                and m["motor"] == self.motor and all(valores.get(n, _FALTA) == v for n, v in m["valores"].items())):
+                and all(valores.get(n, _FALTA) == v for n, v in m["valores"].items())):
             op._usados = set(m["op_usados"])
             return m["salida"], list(m["resultado"])
         estado = entrada.copia()
@@ -1413,7 +1411,7 @@ class Documento:
         if op.TIPO == "derivacion" and op.p["parametros"]:
             op.copiar_parametros(self.parametros)
         if receta is not None:      # para la próxima previa igual y para el recálculo al aceptar (`_de_previa`)
-            self._previa = {"receta": receta, "motor": self.motor, "entrada": entrada, "salida": estado,
+            self._previa = {"receta": receta, "entrada": entrada, "salida": estado,
                             "lecturas": lecturas, "resultado": list(ctx.avisos), "usados": frozenset(ctx.usados),
                             "valores": {n: valores.get(n, _FALTA) for n in ctx.usados},
                             "duracion": time.perf_counter() - inicio, "op_usados": set(op._usados),
@@ -1426,7 +1424,7 @@ class Documento:
         (REN-14): corre sobre la forma de la previa el análisis de autointersecciones que ella no hizo; si falla, el paso
         queda en error como en el cálculo completo, sin repetir el análisis."""
         m, self._previa = self._previa, None
-        if (m is None or not op.MEMORIZABLE or m["entrada"] is not estado or m["motor"] != self.motor
+        if (m is None or not op.MEMORIZABLE or m["entrada"] is not estado
                 or _receta(op) != m["receta"] or any(valores.get(n, _FALTA) != v for n, v in m["valores"].items())
                 or (revisar and m["revisiones"] is None)):
             return None
@@ -1446,7 +1444,6 @@ class Documento:
                                  revisado=revisar)
         return estado if salida is None else salida, resultado, m["usados"], m["duracion"]
 
-    @motor.recalculo
     @registrar_calculo
     def recalcular(self, desde=0):
         if not self._solo_primitivas(desde) and self._prevuelo_corresponde(desde=desde):
@@ -1531,7 +1528,7 @@ class Documento:
                     lecturas = nuevo.cerrar_lecturas()
                 duracion = time.perf_counter() - inicio
                 if receta is not None:
-                    self._memo[op.id] = {"op": op, "receta": receta, "motor": self.motor, "entrada": entrada,
+                    self._memo[op.id] = {"op": op, "receta": receta, "entrada": entrada,
                                          "salida": estado if estado is nuevo else None, "lecturas": lecturas,
                                          "resultado": self.resultados[-1], "usados": frozenset(usados),
                                          "valores": {n: valores.get(n, _FALTA) for n in usados},
@@ -1571,11 +1568,11 @@ class Documento:
 
     def _de_memo(self, op, estado, valores, revisar=False):
         """El último resultado del paso, si con `estado` y `valores` daría lo mismo: misma operación (mismo objeto y
-        receta), mismo motor, mismos parámetros leídos y lo que leyó del estado sin cambios. Así, editar un paso no
+        receta), mismos parámetros leídos y lo que leyó del estado sin cambios. Así, editar un paso no
         recalcula los posteriores que no dependen de él. (estado, resultado, parámetros leídos, duración) o None."""
         m = self._memo.get(op.id)
         nombres = self._nombres_cuerpos()
-        if (m is None or m["op"] is not op or m["motor"] != self.motor or not op.MEMORIZABLE
+        if (m is None or m["op"] is not op or not op.MEMORIZABLE
                 or (revisar and not m.get("revisado")) or self._renombre_le_importa(m, nombres)):
             return None
         if any(valores.get(n, _FALTA) != v for n, v in m["valores"].items()) or _receta(op) != m["receta"]:

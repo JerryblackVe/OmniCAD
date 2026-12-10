@@ -103,10 +103,3 @@ Al sumar un prompt nuevo, se agrega acá en el mismo turno.
 | CONSTRUIR: SCU, planos, ejes y puntos (auditoría) | [auditoria_construir.md](../auditoria_construir.md) |
 | Apariencia y materiales (rediseño AG-9) | [apariencia_materiales.md](../apariencia_materiales.md) |
 | B-271: Parámetros toca un árbol ya borrado | [prompt_b271.md](../prompt_b271.md) |
-
-## Otras listas que se siguen aparte
-
-- **FK-n**: faltantes del kernel OmniKernel. Viven en su propio repo
-  (`$OMNIKERNEL_DIR/docs/faltantes_omnicad.md`); acá solo se anota el impacto en OmniCAD.
-- **IM-n**: inventario generado de imports del motor (`docs/inventario_motor.md`, `scripts/inventario_motor.py`). No
-  son tareas.

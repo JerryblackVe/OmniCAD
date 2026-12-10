@@ -9,8 +9,7 @@ Fecha: 2026-10-19. Fuente: búsqueda profunda en GitHub, corrida en OpenCode con
 **Regla:** se toman ideas y se escriben desde cero. Antes de copiar código, mirar la licencia de cada proyecto: hay MIT,
 Apache-2.0, GPL-3.0 y AGPL-3.0 (esta última no se puede incorporar a OmniCAD sin cambiar su licencia).
 
-No se repiten las ideas ya cargadas en otros pendientes: nombres estables de caras (SC3), misma batería de piezas para
-los dos motores (SC1), guardado atómico (ya existe: `io_archivos/proyecto.py:207`) y tolerancia de impresión (pendiente 29.1).
+No se repiten las ideas ya cargadas en otros pendientes: nombres estables de caras (SC3), batería de piezas de referencia (SC1), guardado atómico (ya existe: `io_archivos/proyecto.py:207`) y tolerancia de impresión (pendiente 29.1).
 
 Cada ítem lleva su herramienta MCP/CLI (receta C de `AGENTS.md`), test y doc regenerada.
 

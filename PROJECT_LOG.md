@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · P-411.** Fuera OmniKernel: solo OpenCascade (sin `nucleo/motor.py`, «Geometría» ni `set_geometry_engine`); `.omnicad` y preferencia viejos abren igual (`test_p411_compat_omnikernel.py`). B-272 y P-32 cerradas. En `item/P-411`, sin push ni merge.
 - **2026-12-10 · P-404 (SDK 3.0).** Sin el plugin el archivo abre: el paso va congelado con la foto de lo que hizo (`OpCongelada`, `anotar_congelados`), no se edita y al activarlo recalcula. Cambia P-243. `test_sdk_timeline.py`.
 - **Traspaso OmniCAD · P-400 (2026-12-10).** 1) `item/P-400` con main, SDK 1.7, sin push ni merge. 2) Fila cerrada; falta integrar y la prueba de novato. 3) 5 `b344` ya rotas; arreglo sin commitear en la copia principal. 4) UX e informe: notas compartidas `P-400_informe.md`.
 - **2026-12-10 · Traspaso OmniCAD · P-405 (SDK 1.8).** `omnicad.sdk` publica `geo`, `Operacion`, referencias y `error`; ejemplos y guía importan solo de ahí (`test_sdk_firmas.py`). En `item/P-405`, sin push ni merge. Ojo al integrar: `VERSION_SDK` y `ahora.md`.

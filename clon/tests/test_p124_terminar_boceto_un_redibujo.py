@@ -3,8 +3,6 @@
 estado nuevo) y `_boceto_terminado` volvía a llamar `_refrescar_visibilidad`: el mismo modelo dos veces, 0,6–0,8 s
 cada una en el llavero de Gerardo (texto de un SVG)."""
 import os
-from collections import Counter
-from time import perf_counter
 
 import pytest
 
@@ -63,31 +61,3 @@ def test_terminar_boceto_redibuja_una_vez(v):
     assert v.mostrados == [v.doc.estado_final], f"{len(v.mostrados)} redibujos"
 
 
-def test_terminar_boceto_no_relee_el_motor_de_qsettings(v, monkeypatch):
-    monkeypatch.delenv("OMNICAD_MOTOR", raising=False)
-    v.editar_operacion(v.doc.operaciones[-1].id)
-    assert v.modo_boceto.activo
-    v.modo_boceto.lienzo.b.agregar_linea((0, 10), (30, 10))
-    v.prefs["geometria/motor"] = "opencascade"
-    lecturas = Counter()
-    segundos = 0.0
-    valor = v.prefs.q.value
-
-    def contar(clave, *args):
-        nonlocal segundos
-        lecturas[clave] += 1
-        inicio = perf_counter()
-        try:
-            return valor(clave, *args)
-        finally:
-            segundos += perf_counter() - inicio
-
-    monkeypatch.setattr(v.prefs.q, "value", contar)
-    v.mostrados.clear()
-    inicio = perf_counter()
-    assert v.modo_boceto.terminar()
-    cierre = perf_counter() - inicio
-    print(f"FL-8p: {lecturas.total()} lecturas QSettings ({lecturas.most_common(4)}), "
-          f"{1000 * segundos:.3f} ms en value; {1000 * cierre:.3f} ms en terminar")
-    assert v.mostrados == [v.doc.estado_final]
-    assert lecturas["geometria/motor"] == 1

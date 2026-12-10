@@ -829,12 +829,6 @@ def ejecutar():
         for efecto in (Qt.UI_AnimateMenu, Qt.UI_FadeMenu):
             _app.setEffectEnabled(efecto, False)
         _app.installEventFilter(filtro)
-    from .nucleo import motor
-    if motor.motor_activo() == "omnikernel":
-        # Los pasos que OmniKernel todavía no hace quedan con error y la ventana avisa con un cartel modal: acá se
-        # anota (cuenta como FALLA en el check de ese paso) en vez de esperar a alguien que lo cierre.
-        QMessageBox.warning = lambda _padre, titulo, texto, *a, **k: print(f"AVISO  {titulo}: {texto}"[:300],
-                                                                          flush=True)
     r = _Registro()
     carpeta = Path(tempfile.mkdtemp(prefix="omnicad_humo_"))
     prefs = Preferencias(QSettings(str(carpeta / "preferencias.ini"), QSettings.IniFormat))

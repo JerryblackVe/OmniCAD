@@ -7,7 +7,6 @@ unen en cadenas por sus extremos (un lazo de cara es una cadena cerrada) y cada 
 `BRepOffsetAPI_MakeOffset` sobre el plano. Pura: recibe formas OCC y un `geo.Plano`, devuelve alambres.
 """
 import numpy as np
-from . import motor as _motor
 
 
 def _iniciar_opencascade():
@@ -26,8 +25,7 @@ def _iniciar_opencascade():
     from OCP.TopoDS import TopoDS
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 from . import geometria as geo
 from . import referencias as refs
@@ -154,6 +152,3 @@ def _muestras(arista, n):
     curva = BRepAdaptor_Curve(arista)
     a, b = curva.FirstParameter(), curva.LastParameter()
     return [[p.X(), p.Y(), p.Z()] for p in (curva.Value(a + (b - a) * k / (n - 1)) for k in range(n))]
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

@@ -20,7 +20,6 @@ import weakref
 from functools import lru_cache
 
 import numpy as np
-from . import motor as _motor
 
 # B-48: el paralelismo de OpenCascade se apaga con OMNICAD_SIN_PARALELO=1 para medir/aislar caídas nativas
 # (reusa formas entre hilos). La ventana lo apaga al arrancar (`OmniCAD._booleanas_en_serie`); los procesos aparte
@@ -103,8 +102,7 @@ def _iniciar_opencascade():
                    GeomAbs_SurfaceOfRevolution)
 
 
-if _motor.motor_activo() == "opencascade":
-    _iniciar_opencascade()
+_iniciar_opencascade()
 
 
 class ErrorGeometria(RuntimeError):
@@ -2992,6 +2990,3 @@ def polilineas_aristas(forma, deflexion=0.05):
         if len(pts) >= 2:
             salida.append(np.array([[p.X(), p.Y(), p.Z()] for p in pts], np.float32))
     return salida
-
-
-_motor.registrar(globals(), _iniciar_opencascade)

@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 32 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
+Abierto 30 · Parcial 17 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
@@ -19,7 +19,6 @@ Abierto 32 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 | P-406 | SDK 3.0 · El plugin guarda sus datos dentro del archivo (del documento y de cada cuerpo) | Abierto | Media | Un ejemplo anota un dato en un cuerpo; sigue ahí al guardar, reabrir y deshacer, también sin el plugin; MCP/CLI | `sdk.py` no tiene función para eso (10/12) | 2026-12-10 |
 | P-407 | SDK 3.0 · Probar un plugin sin reiniciar OmniCAD (recargar) | Abierto | Media | Cambiar el código de un plugin y verlo sin cerrar la app, la CLI ni el MCP | La [guía](../plugins/README.md) dice que los cambios se ven al reiniciar (10/12) | 2026-12-10 |
 | P-410 | SDK 3.0 · El error de una acción o de un formato de plugin no cumple el punto 6 de UX (2 renglones; cartel en vez de aviso en el dibujo) | Abierto | Baja | Mensaje de 1 renglón (≤ 60 caracteres) y el detalle del plugin aparte | `.worktrees/P-400/evidencias/P-400_ux/error_oscuro_100.png`; `ui/ventana.py` › `insertar_de_plugin` | 2026-12-10 |
-| P-411 | Sacar OmniKernel de la app: queda solo OpenCascade (Gerardo, 10/12) | Abierto | Media | Preferencias sin la sección «Geometría»; sin código, tests, scripts, docs ni filas de OmniKernel en `main`; un `.omnicad` guardado con OmniKernel abre con OpenCascade; no se programa nada de OmniKernel hasta que Gerardo lo vuelva a pedir. La rama `motor-omnikernel` ya se borró (10/12, pedido de Gerardo; estaba entera en `main`) | 35 archivos en `clon/` y `scripts/` y 26 de docs lo nombran (10/12); `clon/omnicad/nucleo/omnikernel/`, `ui/preferencias.py`, `nucleo/motor.py` | 2026-12-10 |
 | P-421 | Reorganizar los botones desde la cinta, sin entrar a Preferencias: una opción en el menú de cada grupo (Gerardo, 10/12: «dejando una opcion en el menu para reorganizar») | Abierto | Media | Opción al pie del menú de grupo que permite arrastrar los botones en la cinta y se cierra con Listo o Esc; guarda lo mismo que Preferencias › Cinta; mirar antes cómo hace Fusion; probar que arrastre de verdad (ver B-1105) | `ui/cinta.py` › `_ZonaSoltar` y `Cinta.anclar` ya reciben lo soltado, pero solo agregan al final | 2026-12-10 |
 | P-398 | Tarjetas: con letra al 150 %, el botón de una selección de varios corta el texto («2 obje…») y no se ve de qué cuerpo | Abierto | Baja | Ensanchar el campo o acortar el texto («2 elegidos»), en todas las tarjetas | Captura de P-391 a 150 % (Windows); es el control común de selección de `ui/formulario.py` | 2026-12-10 |
 | P-399 | Render, animación, colores y texturas bien hechos: son base de OmniCAD, no plugins | Abierto | Alta | Auditar contra Fusion qué anda y qué falta; de ahí salen filas chicas. Cuándo: después del SDK 3.0 (Gerardo, 10/12) | Pedido de Gerardo (10/12); [visión](../vision.md) | 2026-12-10 |
@@ -50,7 +49,6 @@ Abierto 32 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 | P-258 | Instaladores publicados sin Rust: ni `instalador/armar.py` ni `instaladores.yml` compilan `clon/rust` (maturin), así que el `.exe` y el AppImage de GitHub caen a Python (Zstandard, solver, rayos). Compilar antes de PyInstaller y que el armado falle si falta `_rs`. | Parcial | Media | Hecho 4/12: `armar.py` compila Rust y falla sin `_rs` (armado real en Windows, `test_p258_instalador_con_rust.py`) y en Linux (ENSAYO-INST, VPS: el AppImage carga `_rs`). Queda: ver en GitHub Actions, con la próxima etiqueta `v*`, que Windows y Linux compilan y empaquetan. | instalador/armar.py; clon/tests/test_p258_instalador_con_rust.py | 2026-12-04 |
 | P-10b-j | Bajar el dibujo Qt del boceto (11 ms con 10 000 puntos al mover la cámara) | Abierto | Media | Bajar de 5 ms el repintado completo del boceto. | PROJECT_LOG.md:341 | 2026-10-20 |
 | P-22c | Casos límite y tolerancias explícitas en solver e intersecciones | Abierto | Media | Esferas anidadas y banda de tangencia sin tratar. | omnicad/restricciones/solver.py sin tratamiento de tangencia | 2026-10-20 |
-| P-32 | Probar omnikernel ante uniones casi tangentes | Bloqueado | Media | Suspendido: OmniKernel en pausa (Gerardo, 2026-11-14). Comparar b39-1414 y el fuzzer; integrar solo si resuelve sin perder material. | scripts/fuzz_b39.py; tests/test_b39_revision.py | 2026-10-27 |
 | P-10b-e | Fase 2: malla en Rust (R7, R2, R8, R10) con BVH R3 | Abierto | Alta | Reducir malla, half-edge, soldado y E/S de texto siguen en Python. | clon/rust/src/lib.rs solo tiene 3 funciones de render | 2026-10-20 |
 | P-10b-g | Fase 4: remallado R6 en Rust y subir los topes | Abierto | Alta | Remallar sigue en Python con topes de 100 000 triángulos. | omnicad/nucleo/malla.py (TRIANGULOS_MAXIMOS_REMALLADO) | 2026-10-20 |
 | P-9j | Auditar pantallas: estados vacíos, errores e identidad visual | Parcial | Media | Completar la revisión de estados e identidad visual tras 13 pantallas. | scripts/capturas_ui.py; evidencias/capturas/p9b_despues | 2026-10-20 |
@@ -389,10 +387,6 @@ Reemplaza y junta (filas borradas el 2026-11-15; su detalle queda acá):
 ### P-10b-j · Bajar el dibujo Qt del boceto (11 ms con 10 000 puntos al mover la cámara)
 
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Bajar el dibujo Qt del boceto (11 ms con 10 000 puntos al mover la cámara) · **Queda:** La meta < 5 ms del repintado completo no se cumple. · **Evidencia:** PROJECT_LOG.md:341 (proyectar 64,6 a 13,9 ms; Qt suma 11,5 ms)
-
-### P-32 · Probar omnikernel ante uniones casi tangentes
-
-- **Historia (movida de la fila, 2026-11-13):** **Qué:** Probar el motor omnikernel (Rust) como segunda opinión en uniones casi tangentes · **Queda:** Tras reparar la revisión de B-39, una nueva corrida de 4 000 casos con controles geométricos completos deja 1 caso señalado (0,025 %): b39-1414, con una arista no manifold nueva, cuerpo estanco y válido. La cifra previa de 0,05 % usaba un validador que omitía controles geométricos y no sirve como comparación de validez. Plan: (1) comparar el caso 1414 y el fuzzer con omnikernel, sin cambiar los chequeos ni las semillas; (2) si resuelve el resto sin perder material, usarlo solo como último reintento de `geo.booleano`, convirtiendo la salida a B-rep OpenCascade; (3) si no lo resuelve, anotarlo en `docs/comparacion_motores.md` y mantener el error claro. Un contacto tangente exacto puede no tener cura en ningún kernel. · **Evidencia:** nucleo/geometria.py (`booleano`, `_REINTENTOS_BOOLEANA`); scripts/fuzz_b39.py; tests/test_b39_revision.py; nucleo/omnikernel/; docs/comparacion_motores.md
 
 ### P-9j · Auditar pantallas: estados vacíos, errores e identidad visual
 

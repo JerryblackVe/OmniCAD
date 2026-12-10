@@ -181,14 +181,14 @@ Abierto 5 · Parcial 3. Especificación: [brechas_rhino.md](../referencia/brecha
 
 ## SolidCraft
 
-Abierto 3 · Parcial 2. Especificación: [brechas_solidcraft.md](../brechas_solidcraft.md).
+Abierto 4 · Parcial 1. Especificación: [brechas_solidcraft.md](../brechas_solidcraft.md).
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | SC6 | Conjuntos de contacto en uniones y estudio de movimiento | Abierto | Alta | Implementar el contacto; el botón sigue grisado. | omnicad/ui/cinta.py:65 (grisado) | 2026-10-20 |
 | SC8 | Uniones con relación: leva y tornillo | Abierto | Alta | Leva (cuchilla, rodillo, plano) y tornillo; hoy solo engranaje y cremallera. | omnicad/api/herramientas_ensamble.py:645 (create_motion_link solo ratio) | 2026-10-20 |
 | SC3 | Nombres persistentes por historia del kernel | Abierto | Muy alta | Usar Modified/Generated de OpenCascade para nombrar caras y aristas. | omnicad/timeline/entidades.py (firma geométrica tolerante); sin BRepTools_History | 2026-10-20 |
-| SC1 | Suite de piezas de referencia con valores analíticos | Parcial | Media | Faltan esperado.json con fórmulas cerradas (Pappus, Steiner) y la herramienta run_reference_tests. | tests/test_paridad_motor.py (paridad OpenCascade vs OmniKernel, ~55 casos); caso_paridad_motor.py | 2026-10-20 |
+| SC1 | Suite de piezas de referencia con valores analíticos | Abierto | Media | Faltan esperado.json con fórmulas cerradas (Pappus, Steiner) y la herramienta run_reference_tests. | Los tests comprueban valores sueltos por archivo; [SC1](../brechas_solidcraft.md) | 2026-12-10 |
 | SC5 | Configuraciones: material por cuerpo y renombrado robusto | Parcial | Media | Agregar material/aspecto por cuerpo y robustez al renombrar. | omnicad/timeline/documento.py:168-170,403; tests/test_administrar.py | 2026-10-20 |
 
 ## C++

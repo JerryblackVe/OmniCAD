@@ -34,11 +34,6 @@ os.environ.setdefault("OMNICAD_ASISTENTE_DIR", tempfile.mkdtemp(prefix="omnicad_
 os.environ.setdefault("OMNICAD_PREAJUSTES", os.path.join(tempfile.mkdtemp(prefix="omnicad_preajustes_"), "preajustes.json"))
 os.environ.setdefault("OMNICAD_REGLAS_PLASTICO", os.path.join(tempfile.mkdtemp(prefix="omnicad_plastico_"), "reglas.json"))
 
-if os.environ.get("OMNICAD_BLOQUEAR_OCP") == "1":
-    from omnicad.bloqueo_ocp import activar
-    activar()
-
-
 @pytest.fixture(autouse=True)
 def _sin_trabajador_entre_pruebas():
     """El trabajador de `nucleo/aislado.py` vive más que un cálculo: cada prueba arranca el suyo (con su `_comando`)."""

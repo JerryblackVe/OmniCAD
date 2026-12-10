@@ -197,10 +197,10 @@ def test_el_proceso_aparte_tampoco_ejecuta_pasos(tmp_path, monkeypatch):
     assert set(estado._mallas_hijo) == {cuerpo.id}          # las mallas las hizo el hijo
 
 
-@pytest.mark.parametrize("caso", ["otra_receta", "otro_motor", "incompleta", "sin_finales", "danada"])
+@pytest.mark.parametrize("caso", ["otra_receta", "incompleta", "sin_finales", "danada"])
 def test_cuerpos_guardados_que_no_sirven_esperan_la_verificacion(tmp_path, monkeypatch, caso):
     ruta, _ = _pieza_de_otra_version(tmp_path, monkeypatch)
-    cambios = {"otra_receta": lambda meta: meta.update(huella="otra"), "otro_motor": lambda meta: meta.update(motor="omnikernel"),
+    cambios = {"otra_receta": lambda meta: meta.update(huella="otra"),
                "incompleta": lambda meta: meta.update(finales=99), "sin_finales": lambda meta: meta.pop("finales"),
                "danada": lambda meta: None}
     _cambiar_miembro(ruta, "cache/pasos.json", cambios[caso])

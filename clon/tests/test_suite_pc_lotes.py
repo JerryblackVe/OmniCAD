@@ -9,8 +9,8 @@ ESPEC.loader.exec_module(suite_pc)
 
 
 def test_armar_lotes_deja_los_solos_aparte_y_cada_archivo_una_vez():
-    archivos = [f"tests/test_{c}.py" for c in "abcde"] + ["tests/test_motor.py", "tests/test_z.py"]
+    archivos = [f"tests/test_{c}.py" for c in "abcde"] + ["tests/test_caza_regresion.py", "tests/test_z.py"]
     lotes = suite_pc.armar_lotes(archivos, 3)
-    assert ["tests/test_motor.py"] in lotes
+    assert ["tests/test_caza_regresion.py"] in lotes
     assert sorted(a for lote in lotes for a in lote) == sorted(archivos)
     assert all(len(lote) <= 3 for lote in lotes)

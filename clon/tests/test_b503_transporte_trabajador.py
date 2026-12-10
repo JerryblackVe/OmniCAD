@@ -5,7 +5,7 @@ un deshacer en la ventana la acortaba y el próximo paso calculado aparte (Cara 
 import pytest
 
 from omnicad import api
-from omnicad.nucleo import aislado, motor
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline.operaciones import OpPrimitiva
 from omnicad.timeline.ops_modificar import OpDesfaseCara
@@ -15,12 +15,11 @@ from omnicad.timeline.ops_modificar import OpDesfaseCara
 def doc():
     """Una caja ya modificada por un desfase (regla de B-453: la vía aparte se prueba sobre un cuerpo ya cambiado)."""
     aislado.cerrar_trabajador()
-    with motor.fijar_motor("opencascade"):
-        s = api.Sesion()
-        for nombre, args in (("create_box", {"length": 20, "width": 10, "height": 5}),
-                             ("offset_faces", {"faces": ">Z", "distance": 2})):
-            assert api.llamar(s, nombre, args)["ok"]
-        yield s.doc
+    s = api.Sesion()
+    for nombre, args in (("create_box", {"length": 20, "width": 10, "height": 5}),
+                         ("offset_faces", {"faces": ">Z", "distance": 2})):
+        assert api.llamar(s, nombre, args)["ok"]
+    yield s.doc
     aislado.cerrar_trabajador()
 
 
