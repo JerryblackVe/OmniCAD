@@ -80,7 +80,7 @@ def test_el_diseno_se_abre_sin_el_plugin(off, monkeypatch):
 
 
 @pytest.mark.parametrize("texto", [
-    "", "NOFF\n", "OFF\n999999999999 1 0\n", "OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n3 0 1 7\n",
+    "", "NOFF\n", "OFF\n", "OFF\n999999999999 1 0\n", "OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n3 0 1 7\n",
     "OFF\n3 1 0\n0 0 nan\n1 0 0\n0 1 0\n3 0 1 2\n", "OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n3 0 1\n"])
 def test_un_archivo_roto_se_rechaza_sin_cambiar_el_documento(off, texto):
     ruta = off / "roto.off"

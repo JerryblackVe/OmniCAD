@@ -10,8 +10,8 @@ plugin = sdk.Plugin(1, sdk_minimo="1.9", descripcion="Abre, inserta y exporta ma
 def leer_off(datos):
     """(vértices, triángulos) de un OFF de texto; las caras de más de 3 vértices se parten en abanico."""
     campos = " ".join(linea.split("#")[0] for linea in datos.decode("utf-8").splitlines()).split()
-    if not campos or campos[0] != "OFF":
-        raise ValueError("el archivo no empieza con «OFF»")
+    if len(campos) < 4 or campos[0] != "OFF":
+        raise ValueError("falta el encabezado «OFF vértices caras aristas»")
     n_vertices, n_caras = int(campos[1]), int(campos[2])
     i = 4 + 3 * n_vertices
     if n_vertices < 0 or n_caras < 0 or i > len(campos):

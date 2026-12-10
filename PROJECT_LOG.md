@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · P-402 (SDK 1.9).** `Plugin.formato`: formatos de plugin en Abrir, Insertar, Exportar, MCP y CLI (ejemplo `05_formato`, `test_sdk_formatos.py`: 19 OK), en `item/P-402`, sin push ni merge. Queda P-409.
 - **2026-12-10 · P-394 (SDK 1.6).** Catálogo único: ocultar sin desregistrar, sugerencias por contexto, `pestana`/`grupo`/`contexto` en `Plugin.comando`, `list_tool_catalog`, `set_tool_visibility`, `set_tool_suggestions`. `test_sdk_catalogo.py`. Rama `item/P-394`.
 - **2026-12-10 · Traspaso OmniCAD · P-393 (SDK 1.4).** Asas declarativas en `item/P-393`, sin push ni merge; `test_sdk_asas.py`; 75 archivos importadores: 1749 pasan y 5 `b344` ya rotas en la base. Falta integrar y la prueba de novato. Sigue P-394.
 - **2026-12-10 · P-392 (SDK 1.3).** `ejemplos/plugins/04_extrusion` y campo de selección `opcional` (sin él OminiExtruder no se aceptaba). Copia de OminiExtruder desde el .whl temporal en `evidencias/P-392_ominiextruder/`, sin instalar. Pruebas: test_sdk_ejemplos y test_sdk_seleccion.
