@@ -46,7 +46,7 @@ def suavizar(malla):
    ```
    Si `loaded` es `false`, `error` dice por qué, en una línea.
 
-## Los siete ejemplos
+## Los ejemplos
 
 Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
 `test_sdk_formatos.py` y `test_sdk_eventos.py`.
@@ -60,6 +60,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`05_accion`](../../ejemplos/plugins/05_accion) | `bisagra` | Acción: dibuja dos alas, las une con una bisagra y pinta una, en un solo paso de deshacer |
 | [`06_formato`](../../ejemplos/plugins/06_formato) | `off` | Formato propio: abre, inserta y exporta mallas OFF |
 | [`07_eventos`](../../ejemplos/plugins/07_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
+| [`08_compuesta`](../../ejemplos/plugins/08_compuesta) | `soporte` | Herramienta compuesta: extruye un perfil, redondea las esquinas y agujerea, en un solo paso editable |
 
 ## La carpeta de un plugin
 
@@ -115,10 +116,10 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
 Todo sale de `omnicad.sdk`. El resto de OmniCAD (`omnicad.nucleo`, `omnicad.timeline`, `omnicad.api`…) es interno y
 puede cambiar sin aviso.
 
-| Para | Nombres (SDK 1.8) |
+| Para | Nombres |
 |---|---|
 | Declarar | `Plugin` |
-| Pasos del timeline | `Operacion`, `ErrorOperacion`, `aplicar_resultado` |
+| Pasos del timeline | `Operacion`, `Compuesta` (SDK 1.11), `ErrorOperacion`, `aplicar_resultado` |
 | Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida` |
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
 | Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor` |
@@ -200,6 +201,37 @@ Dentro de `ejecutar(self, estado, ctx)`:
 Desde un agente: `run_operation` (`type`, `params`) agrega el paso, `edit_feature` lo cambia y `describe_operation`
 muestra sus parámetros. Un archivo que usa un plugin que no está activo no se abre (para no perder pasos): avisa
 «Falta activar el plugin <ID>: Archivo › Plugins…, marcalo y reiniciá OmniCAD».
+
+## Herramientas compuestas (SDK 1.11)
+
+Juntan comandos que ya existen en **un solo paso editable**, sin programar geometría (en Fusion: Custom Features).
+En vez de `ejecutar`, escribí `pasos`; la tarjeta se declara como en cualquier operación. Pide `sdk_minimo="1.11"`.
+Ejemplo completo: [`08_compuesta`](../../ejemplos/plugins/08_compuesta).
+
+```python
+from omnicad.sdk import Compuesta
+
+@plugin.operacion
+class Taco(Compuesta):
+    TIPO = "plugin_mis_medidas__taco_v1"
+    ETIQUETA, ICONO = "Taco", "T"
+    PARAMS = {"perfil": None, "alto": "10 mm", "radio": "2 mm"}
+    EXPRESIONES = ("alto", "radio")
+
+    def pasos(self, v, estado):
+        return [{"tipo": "extrusion", "params": {"perfiles": [v["perfil"]], "distancia": v["alto"]}},
+                {"tipo": "empalme", "params": {"aristas": {"edges": "|Z"}, "radio": v["radio"]}}]
+```
+
+- Cada paso es `{"tipo": ..., "params": {...}}`, con los tipos y parámetros de `describe_operation`.
+- `v` es una copia de `PARAMS` con lo que puso el usuario. Pasá las expresiones tal cual (`v["alto"]`): así el paso
+  sigue a los parámetros. `estado` es el modelo antes del paso, solo para mirarlo.
+- Para elegir algo que nace dentro del paso: `{"edges": "|Z"}` o `{"faces": ">Z"}` (los selectores de `find_edges` y
+  `find_faces`, sobre los cuerpos que creó esta herramienta; `"body": id` elige otro), `"$cuerpo"` (el último creado)
+  y `"$cuerpos"` (todos). Se resuelven en cada recálculo.
+- Si un paso falla, falla la herramienta entera y el error dice cuál: «Paso 2 (Empalme): …».
+- No entran bocetos (se eligen en la tarjeta), otra herramienta compuesta ni los pasos que leen otro archivo.
+  Planos, ejes, puntos y demás cosas que no son cuerpos: uno de cada clase como máximo.
 
 ## Tarjetas: el diálogo de la operación
 

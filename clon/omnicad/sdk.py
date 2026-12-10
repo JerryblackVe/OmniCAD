@@ -1,4 +1,4 @@
-"""SDK de plugins: herramientas, operaciones, tarjetas, paneles, formatos, eventos y preferencias de confianza, sin Qt.
+"""SDK de plugins: herramientas, operaciones (también compuestas), tarjetas, paneles, formatos, eventos, sin Qt.
 
 Guía completa para personas e IA: docs/plugins/README.md. `VERSION_API` cambia solo si se rompe algo; `VERSION_SDK`
 sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(1, sdk_minimo="1.1")`)."""
@@ -21,7 +21,7 @@ from . import carpeta_datos, sdk_formatos_archivo, sdk_paquetes
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 
 VERSION_API = 1
-VERSION_SDK = "1.10"
+VERSION_SDK = "1.11"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -881,6 +881,7 @@ _PUBLICOS = {
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",
     "como_plano": "timeline.entidades", "como_eje": "timeline.entidades", "como_punto": "timeline.entidades",
     "error": "api.errores",
+    "Compuesta": "sdk_compuesto",
 }
 
 
