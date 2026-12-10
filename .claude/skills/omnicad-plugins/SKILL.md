@@ -20,7 +20,7 @@ en falla, `error_kind` y `pistas`.
 
 | Quiero... | Tipo | Ejemplo para copiar |
 |---|---|---|
-| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion` |
+| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion` |
 | Un programa propio (Rust, C++, Python incluido, ciencia con NumPy) que lee y escribe datos | **Plugin nativo** `.omplugin` (motor fuera de proceso, con límites) | `ejemplos/plugins/motor_nativo`, `ejemplos/plugins/python_externo` |
 
 Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de otro lenguaje o de otro autor.
@@ -30,6 +30,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
 1. Copiá el ejemplo más parecido. El ID: minúsculas, números y `_`, empieza con letra, hasta 24 caracteres, sin `__`.
    Cambialo en tres lugares: `pyproject.toml`, nombre `omnicad_plugin_<ID>.py` y prefijo `plugin_<ID>__` de cada `TIPO`.
 2. Escribí el código. No importes Qt. Las bibliotecas pesadas se importan dentro de la función que las usa.
+   Importá solo desde `omnicad.sdk` (`Operacion`, `aplicar_resultado`, `geo`…), con `sdk_minimo="1.8"`; el resto
+   es interno (README de plugins › «Qué puede importar un plugin»).
    Tarjeta que elige perfiles, curvas, planos, ejes, puntos o varios tipos: `sdk_minimo="1.2"` y, en `ejecutar`,
    `sdk.resolver_perfiles` / `sdk.resolver_seleccion` (README de plugins › «Selección y referencias»).
    Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).
@@ -37,6 +39,10 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`
    (`sdk_minimo="1.6"`; README de plugins › «Dónde aparece»).
+   Botón sin paso en el timeline que usa cualquier herramienta (boceto, unión, color, exportar):
+   `@plugin.accion` + `sdk.llamar` (`sdk_minimo="1.7"`; README de plugins › «Acciones»).
+   Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`
+   (`sdk_minimo="1.9"`; README de plugins › «Formatos de archivo»; ejemplo `06_formato`).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo, Aceptar y reiniciar OmniCAD.

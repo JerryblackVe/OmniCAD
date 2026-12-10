@@ -10,7 +10,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Literal
 
-from ..io_archivos.exportar import EXTENSIONES_MALLA, FORMATOS, archivos_de_malla, cuerpos_de_malla, exportar
+from ..io_archivos.exportar import (archivos_de_malla, cuerpos_de_malla, exportar, formatos,
+                                    lleva_solo_visibles)
 from ..nucleo import geometria as geo
 from ..nucleo import motor
 from ..timeline import ops_chapa, parametros
@@ -21,8 +22,9 @@ from .errores import ErrorAPI, desde_mensaje, error
 from .herramientas_guardar_malla import cuerpos_a_exportar
 from .sesion import borrar_carpetas, crear_carpeta
 
-# Extensiones que escribe export (las de io_archivos.exportar, sus alias y el .dxf del patrón plano).
-FORMATOS_EXPORTACION = {f".{f}" for f in FORMATOS} | {".stp", ".igs", ".brp", ".dxf"}
+def formatos_exportacion():
+    """Extensiones que escribe export: las de io_archivos.exportar (con las de los plugins), sus alias y el .dxf."""
+    return {f".{f}" for f in formatos()} | {".stp", ".igs", ".brp", ".dxf"}
 
 # ResultadoPaso.estado → healthState de Fusion (en inglés, como las demás claves).
 ESTADOS = {"ok": "ok", "aviso": "warning", "error": "error", "suprimida": "suppressed", "retrocedida": "rolled_back"}
@@ -384,7 +386,8 @@ _UNIDADES_MALLA = {"mm": "mm", "cm": "cm", "m": "m", "in": "pulgadas", "ft": "pi
              "componente en su lugar del ensamblaje y con una copia ligera por cada repetición; el historial, los "
              "parámetros y los nombres de los cuerpos no se leen; inspect_f3d cuenta qué trae). Si el actual tiene cambios "
              "sin guardar falla con UNSAVED_CHANGES, salvo discard=true (los descarta). Para meter el archivo en el "
-             "documento actual: insert_file.", modifica=True,
+             "documento actual: insert_file. Los formatos que agregan los plugins (list_plugins › formats) también se "
+             "abren.", modifica=True,
              transaccion=False)
 def open_document(sesion, path: str, mesh_units: Literal["mm", "cm", "m", "in", "ft"] = "mm", discard: bool = False,
                   summary: bool = False):
@@ -411,7 +414,8 @@ def open_document(sesion, path: str, mesh_units: Literal["mm", "cm", "m", "in", 
              "(Insertar de Fusion): STEP .step/.stp (con nombres, colores y componentes), IGES .iges/.igs, malla "
              ".stl/.obj/.3mf/.ply, B-rep de OpenCascade .brep/.brp, Fusion 360 .f3d/.f3z (sus cuerpos, leídos sin Fusion y con cada componente en su lugar) u otro diseño "
              ".omnicad/.fclone (entra como componente). El contenido se copia "
-             "dentro de la receta. Para abrirlo como documento nuevo: open_document.", modifica=True)
+             "dentro de la receta. Para abrirlo como documento nuevo: open_document. Los formatos que agregan los "
+             "plugins (list_plugins › formats) también se insertan.", modifica=True)
 def insert_file(sesion, path: str, mesh_units: Literal["mm", "cm", "m", "in", "ft"] = "mm", name: str | None = None):
     """
     path: ruta del archivo a insertar.
@@ -420,9 +424,9 @@ def insert_file(sesion, path: str, mesh_units: Literal["mm", "cm", "m", "in", "f
     """
     from ..io_archivos import abrir_externo
     ruta = Path(path).expanduser()
-    if ruta.suffix.lower() not in abrir_externo.INSERTABLES:
+    if ruta.suffix.lower() not in abrir_externo.insertables():
         raise error("UNSUPPORTED_FILE_TYPE", f"Formato no soportado para insertar: {ruta.suffix or '(sin extensión)'}."
-                    f" Se insertan: {', '.join(abrir_externo.INSERTABLES)}.",
+                    f" Se insertan: {', '.join(abrir_externo.insertables())}.",
                     "Un .dxf se abre como documento nuevo con open_document.")
     if not ruta.is_file():
         raise error("FILE_NOT_FOUND", f"No existe el archivo: {ruta}")
@@ -592,7 +596,8 @@ def _cuerpo_chapa(sesion, bodies):
              "exactos) o .dxf (patrón plano de un cuerpo de chapa). En .3mf y .obj (que escribe además su .mtl) cada "
              "cuerpo lleva su nombre y color; en .stl, solo el nombre. Sin bodies, las mallas llevan solo los cuerpos "
              "visibles (include_hidden=true suma los ocultos). Crea las carpetas que falten "
-             "(create_folders=false para que falle con FILE_NOT_FOUND).")
+             "(create_folders=false para que falle con FILE_NOT_FOUND). Los formatos que agregan los plugins "
+             "(list_plugins › formats) también se exportan; llevan lo mismo que las mallas.")
 def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool = False, create_folders: bool = True,
            include_hidden: bool = False):
     """
@@ -614,15 +619,15 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
         cuerpos = [_cuerpo_chapa(sesion, bodies)]
     elif bodies:
         cuerpos = [sesion.cuerpo(b) for b in bodies]
-    elif ruta.suffix.lower().lstrip(".") in EXTENSIONES_MALLA:
+    elif lleva_solo_visibles(ruta.suffix.lower().lstrip(".")):
         cuerpos = cuerpos_a_exportar(sesion, include_hidden)
     else:
         cuerpos = ops_chapa.cuerpos_del_modelo(sesion.doc.estado_final)   # sin patrones planos
     if existente := next((a for a in archivos_de_malla(ruta) if a.exists() and not overwrite), None):
         raise error("FILE_EXISTS", f"Ya existe el archivo: {existente}")
-    if ruta.suffix.lower() not in FORMATOS_EXPORTACION:    # antes de crear carpetas para nada
+    if ruta.suffix.lower() not in formatos_exportacion():    # antes de crear carpetas para nada
         raise error("INVALID_FORMAT", f"Formato no soportado: {ruta.suffix or '(sin extensión)'} (usá "
-                    f"{', '.join(sorted(FORMATOS_EXPORTACION))}).")
+                    f"{', '.join(sorted(formatos_exportacion()))}).")
     nuevas = crear_carpeta(ruta.parent) if create_folders else []
     if not ruta.parent.is_dir():
         raise error("FILE_NOT_FOUND", f"No existe la carpeta: {ruta.parent}",

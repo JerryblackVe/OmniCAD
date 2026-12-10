@@ -1,0 +1,158 @@
+"""P-405: la API pública de plugins (`omnicad.sdk`). Si una firma cambia, este test falla: un plugin ya instalado se
+rompe con el cambio. Agregar un nombre o un parámetro opcional es compatible: se anota acá y sube `VERSION_SDK`."""
+import ast
+import inspect
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from test_sdk_ejemplos import EJEMPLOS, _llamar, activar  # noqa: F401 (activar es el fixture)
+
+from omnicad import api, sdk
+from omnicad.nucleo import geometria
+from omnicad.timeline import entidades, operaciones
+
+RAIZ = Path(__file__).resolve().parents[2]
+
+FIRMAS = {
+    "geo.caja": "(ancho, largo, alto, origen=(0, 0, 0))",
+    "geo.cilindro": "(radio, alto, base=(0, 0, 0), eje=(0, 0, 1))",
+    "geo.extruir": "(caras, normal, distancia, simetrica=False)",
+    "geo.cortar_varias": "(objetivo, formas, avisos=None)",
+    "geo.unir_todos": "(formas)",
+    "geo.trasladar": "(forma, vector)",
+    "geo.volumen": "(forma)",
+    "geo.centro_masa": "(forma, superficie=False)",
+    "geo.es_valida": "(forma)",
+    "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
+                         "limites=None)",
+    "dependencias_de": "(*listas)",
+    "como_plano": "(ent)",
+    "como_eje": "(ent)",
+    "como_punto": "(ent)",
+    "error": "(error_kind, mensaje, *pistas_extra)",
+    "resolver_perfiles": "(valor, estado)",
+    "resolver_seleccion": "(valor, estado, tipo)",
+    "Plugin": "(version_api: int, *, sdk_minimo=None, descripcion='')",
+    "Plugin.preferencia": "(self, clave, etiqueta, defecto, *, ayuda='')",
+    "Plugin.evento": "(self, nombre)",
+    "Plugin.panel": "(self, nombre, titulo, *, icono='caja', ayuda)",
+    "Plugin.operacion": "(self, clase)",
+    "Plugin.comando": "(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None)",
+    "Plugin.herramienta": "(self, nombre, descripcion, *, modifica=False)",
+    "Plugin.accion": "(self, nombre, titulo, campos=(), *, icono='caja', ayuda, valores=None)",
+    "llamar": "(sesion, nombre, args=None)",
+    "Plugin.formato": "(self, extension, etiqueta, *, importar=None, exportar=None)",
+    "Flecha": "(ancla: str | tuple, direccion: str | tuple = 'normal', factor: float = 1.0, "
+              "minimo: float | None = None, maximo: float | None = None) -> None",
+    "AsaRadial": "(ancla: str | tuple, eje: str | tuple = 'normal', factor: float = 1.0, "
+                 "minimo: float | None = 0.0, maximo: float | None = None) -> None",
+    "Angulo": "(ancla: str | tuple, eje: str | tuple = 'normal', inicio: tuple | None = None, "
+              "minimo: float = -360.0, maximo: float = 360.0) -> None",
+    "AnilloAngulo": "(ancla: str | tuple, eje: str | tuple = 'normal', inicio: tuple | None = None, "
+                    "minimo: float = -360.0, maximo: float = 360.0) -> None",
+    "CajaValor": "(ancla: str | tuple) -> None",
+    "Operacion": "(id, nombre=None, suprimida=False, **params)",
+    "Operacion.ejecutar": "(self, estado, ctx)",
+    "Operacion.dependencias": "(self)",
+}
+# Lo que OmniCAD le pasa al código de un plugin y la guía enseña a usar.
+FIRMAS_DE_OBJETOS = {
+    (operaciones.EstadoModelo, "nuevo_cuerpo"):
+        "(self, op_id, forma, tipo='solido', nombre=None, k=None, **atributos)",
+    (operaciones.Contexto, "evaluar"): "(self, expr, tipo='longitud')",
+    (api.Sesion, "cuerpo"): "(self, ref)",
+    (api.Sesion, "paso"): "(self, ref)",
+}
+
+
+def _publico(nombre):
+    objeto = sdk
+    for parte in nombre.split("."):
+        objeto = getattr(objeto, parte)
+    return objeto
+
+
+def test_las_firmas_publicas_no_cambian():
+    assert {n: str(inspect.signature(_publico(n))) for n in FIRMAS} == FIRMAS
+    assert {c: str(inspect.signature(getattr(*c))) for c in FIRMAS_DE_OBJETOS} == FIRMAS_DE_OBJETOS
+    assert issubclass(sdk.ErrorOperacion, RuntimeError)
+    for atributo in ("TIPO", "ETIQUETA", "ICONO", "PARAMS", "EXPRESIONES", "PREVIA_APROXIMADA"):
+        assert hasattr(sdk.Operacion, atributo)
+
+
+def test_todo_lo_publicado_tiene_firma_y_es_el_mismo_objeto():
+    nombres = {f"geo.{n}" for n in sdk._GEO} | set(sdk._PUBLICOS)
+    assert nombres - set(FIRMAS) == {"ErrorOperacion"}     # sin firma propia: se mira su base
+    assert vars(sdk.geo) == {n: getattr(geometria, n) for n in sdk._GEO}
+    assert sdk.Operacion is operaciones.Operacion and sdk.ErrorOperacion is operaciones.ErrorOperacion
+    assert sdk.dependencias_de is entidades.dependencias_de
+    with pytest.raises(AttributeError):
+        sdk.no_existe  # noqa: B018
+
+
+@pytest.mark.parametrize("primero", ["omnicad.sdk", "omnicad.api", "omnicad.timeline.documento",
+                                     "omnicad.io_archivos.proyecto"])
+def test_sin_ciclo_de_imports_en_un_proceso_nuevo(primero):
+    codigo = f"import {primero}\nfrom omnicad.sdk import Operacion, aplicar_resultado, como_eje, error, geo"
+    resultado = subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ / "clon", capture_output=True, text=True,
+                               timeout=120, check=False)
+    assert resultado.returncode == 0, resultado.stderr
+
+
+def _internos(codigo):
+    """Los módulos de OmniCAD que importa `codigo` fuera de `omnicad.sdk`."""
+    malos = []
+    for nodo in ast.walk(ast.parse(codigo)):
+        if isinstance(nodo, ast.ImportFrom):
+            modulos = [f"omnicad.{a.name}" for a in nodo.names] if nodo.module == "omnicad" else [nodo.module or ""]
+        elif isinstance(nodo, ast.Import):
+            modulos = [a.name for a in nodo.names]
+        else:
+            continue
+        malos += [m for m in modulos if m.split(".")[0] == "omnicad" and m != "omnicad.sdk"]
+    return malos
+
+
+def test_los_ejemplos_y_la_guia_importan_solo_el_sdk():
+    fuentes = {str(r): r.read_text(encoding="utf-8") for r in EJEMPLOS.glob("0*/*.py")}
+    guia = (RAIZ / "docs" / "plugins" / "README.md").read_text(encoding="utf-8")
+    bloques = re.findall(r"^```python\n(.*?)^```", guia, re.M | re.S)
+    fuentes |= {f"guía, bloque {i}": b for i, b in enumerate(bloques) if "import" in b}
+    assert len(fuentes) >= 6
+    assert {n: m for n, c in fuentes.items() if (m := _internos(c))} == {}
+
+
+def test_un_plugin_con_los_imports_viejos_sigue_cargando(activar, tmp_path):  # noqa: F811
+    carpeta = tmp_path / "viejo"
+    carpeta.mkdir()
+    (carpeta / "pyproject.toml").write_text(
+        '[project]\nname = "omnicad-plugin-viejo"\nversion = "1.0"\n'
+        '[project.entry-points."omnicad.plugins"]\nviejo = "omnicad_plugin_viejo:plugin"\n', encoding="utf-8")
+    (carpeta / "omnicad_plugin_viejo.py").write_text('''"""Plugin anterior al SDK 1.8."""
+from omnicad.nucleo import geometria as geo
+from omnicad.sdk import Plugin
+from omnicad.timeline import entidades as ent
+from omnicad.timeline.operaciones import Operacion
+
+plugin = Plugin(1, sdk_minimo="1.1")
+
+
+@plugin.operacion
+class Cubo(Operacion):
+    TIPO = "plugin_viejo__cubo_v1"
+    ETIQUETA, ICONO = "Cubo", "C"
+    PARAMS = {"cara": None}
+
+    def dependencias(self):
+        return super().dependencias() | ent.dependencias(self.p["cara"])
+
+    def ejecutar(self, estado, ctx):
+        estado.nuevo_cuerpo(self.id, geo.caja(2, 2, 2))
+''', encoding="utf-8")
+    activar(str(carpeta))
+    sesion = api.Sesion()
+    _llamar(sesion, "run_operation", type="plugin_viejo__cubo_v1", params={})
+    assert sdk.geo.volumen(next(iter(sesion.doc.estado_final.cuerpos.values())).forma) == pytest.approx(8)

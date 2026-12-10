@@ -1,10 +1,8 @@
 """Plugin de ejemplo «extrusion»: levanta los perfiles de boceto elegidos (docs/plugins/README.md)."""
 from omnicad import sdk
-from omnicad.nucleo import geometria as geo
-from omnicad.timeline import entidades as ent
-from omnicad.timeline.operaciones import Operacion, aplicar_resultado
+from omnicad.sdk import Operacion, aplicar_resultado, geo
 
-plugin = sdk.Plugin(1, sdk_minimo="1.6", descripcion="Extruye perfiles de boceto en un cuerpo nuevo.")
+plugin = sdk.Plugin(1, sdk_minimo="1.8", descripcion="Extruye perfiles de boceto en un cuerpo nuevo.")
 
 
 @plugin.operacion
@@ -20,7 +18,7 @@ class ExtruirPerfiles(Operacion):
 
     def dependencias(self):
         # El boceto va antes: al cambiar una cota, el sólido se recalcula.
-        return super().dependencias() | ent.dependencias_de(self.p["perfiles"])
+        return super().dependencias() | sdk.dependencias_de(self.p["perfiles"])
 
     def ejecutar(self, estado, ctx):
         caras, plano = sdk.resolver_perfiles(self.p["perfiles"], estado)

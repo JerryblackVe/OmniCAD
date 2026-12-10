@@ -1,4 +1,4 @@
-"""SDK de plugins: herramientas, operaciones, tarjetas, paneles, eventos y preferencias de confianza, sin Qt.
+"""SDK de plugins: herramientas, operaciones, tarjetas, paneles, formatos, eventos y preferencias de confianza, sin Qt.
 
 Guía completa para personas e IA: docs/plugins/README.md. `VERSION_API` cambia solo si se rompe algo; `VERSION_SDK`
 sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(1, sdk_minimo="1.1")`)."""
@@ -11,14 +11,17 @@ import sys
 from collections import Counter
 from contextlib import suppress
 from dataclasses import asdict, dataclass
+from importlib import import_module
 from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from types import SimpleNamespace
 
-from . import carpeta_datos, sdk_paquetes
+from . import carpeta_datos, sdk_formatos_archivo, sdk_paquetes
+from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 
 VERSION_API = 1
-VERSION_SDK = "1.6"
+VERSION_SDK = "1.9"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -468,9 +471,11 @@ class Plugin:
         self._operaciones = []
         self._comandos = {}
         self._paneles = {}
+        self._acciones = {}
         self._ubicaciones = {}
         self._eventos = []
         self._preferencias = {}
+        self._formatos = {}
 
     @property
     def preferencias(self):
@@ -514,6 +519,21 @@ class Plugin:
 
         return declarar
 
+    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None):
+        """Declara `funcion(sesion, valores)`: un botón con tarjeta que NO crea un paso de timeline y usa las
+        herramientas de la app con `sdk.llamar`; todo queda en un solo paso de deshacer. También es la herramienta
+        MCP/CLI `plugin_<id>__<nombre>`. `campos` como en `comando` (sin asas) y `valores`: {clave: valor de fábrica}
+        de los campos que no son de selección."""
+        if not _id_valido(nombre) or nombre in self._acciones:
+            raise ValueError(f"Nombre de acción inválido o repetido: {nombre!r}")
+
+        def declarar(funcion):
+            self._acciones[nombre] = (titulo, funcion, tuple(tuple(c) for c in campos), icono, ayuda,
+                                      dict(valores or {}))
+            return funcion
+
+        return declarar
+
     def operacion(self, clase):
         """Declara una subclase de Operacion con TIPO estable y prefijado."""
         self._operaciones.append(clase)
@@ -550,6 +570,16 @@ class Plugin:
             return funcion
 
         return declarar
+
+    def formato(self, extension, etiqueta, *, importar=None, exportar=None):
+        """SDK 1.9: suma un formato de archivo a Abrir, Insertar y Exportar, y a MCP y CLI (`sdk_formatos_archivo`).
+
+        `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm, o una forma de OpenCascade o una lista.
+        `exportar(cuerpos)` recibe una lista de `CuerpoExportado` y devuelve bytes o texto.
+        """
+        if extension in self._formatos:
+            raise ValueError("Formato repetido en el plugin")
+        self._formatos[extension] = sdk_formatos_archivo.declarar(extension, etiqueta, importar, exportar)
 
 
 def _registrar_operaciones(plugin, nombre, operaciones):
@@ -692,6 +722,39 @@ def _validar_paneles(plugin, nombre, ocupados):
     return resultado
 
 
+def _validar_acciones(plugin, nombre, ocupados):
+    resultado = {}
+    for clave, (titulo, funcion, campos, icono, ayuda, valores) in plugin._acciones.items():
+        tipo = f"plugin_{nombre}__{clave}"
+        donde = f"Acción «{clave}»"
+        if tipo in ocupados or clave in plugin._herramientas:
+            raise ValueError(f"{donde}: el nombre ya está en uso")
+        if not callable(funcion) or not isinstance(titulo, str) or not titulo.strip():
+            raise ValueError(f"{donde}: falta el título o la función")
+        if not _icono_valido(icono) or not isinstance(ayuda, str) or not ayuda.strip():
+            raise ValueError(f"{donde}: icono inválido o falta la ayuda")
+        if len(campos) > _TOPE_CAMPOS or any(len(c) not in (3, 4) for c in campos):
+            raise ValueError(f"{donde}: hasta {_TOPE_CAMPOS} campos (clave, etiqueta, tipo[, extras])")
+        claves = [c[0] for c in campos]
+        if len(set(claves)) != len(claves) or set(valores) - set(claves):
+            raise ValueError(f"{donde}: campo repetido o un valor sin campo")
+        valores = dict(valores)
+        for c in campos:     # las selecciones empiezan vacías, como en PARAMS
+            if c[0] not in valores:
+                seleccion = tipos_seleccion(c[2])
+                if c[2] != "cuerpo" and not seleccion:
+                    raise ValueError(f"{donde}, campo «{c[0]}»: falta su valor en «valores»")
+                valores[c[0]] = "" if c[2] == "cuerpo" else [] if seleccion[1] else None
+        accion = Accion(titulo.strip(), funcion, campos, valores)
+        accion.__name__ = donde
+        for c in campos:
+            if len(c) == 4 and isinstance(c[3], dict) and "asa" in c[3]:
+                raise ValueError(f"{donde}: las asas necesitan una operación con vista previa")
+            _validar_campo(accion, c)
+        resultado[tipo] = (accion, campos, icono, ayuda)
+    return resultado
+
+
 def texto_panel(declaracion, sesion):
     """Lo que muestra un panel: el texto que devuelve su función, recortado a un tope razonable."""
     texto = declaracion.funcion(sesion)
@@ -756,12 +819,15 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
                 raise ValueError(f"El plugin usa la API {plugin.version_api!r}; esta OmniCAD tiene la API {VERSION_API}")
             if plugin.sdk_minimo is not None and _version(plugin.sdk_minimo) > _version(VERSION_SDK):
                 raise ValueError(f"El plugin necesita el SDK {plugin.sdk_minimo}; esta OmniCAD tiene el {VERSION_SDK}")
-            if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._eventos):
-                raise ValueError("Plugin vacío: declará una herramienta, operación, panel o evento")
+            if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._acciones or plugin._eventos
+                    or plugin._formatos):
+                raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción, formato o evento")
+            formatos = sdk_formatos_archivo.preparar(plugin, nombre)
             _registrar_operaciones(plugin, nombre, operaciones)
             comandos = _validar_comandos(plugin)
             ubicaciones = _validar_ubicaciones(plugin)
             comandos.update(_validar_paneles(plugin, nombre, set(comandos) | set(tipos or ())))
+            comandos.update(_validar_acciones(plugin, nombre, set(comandos) | set(tipos or ())))
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
                 if "__" in clave or clave.startswith("_"):
@@ -772,7 +838,12 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
                 tipo = f"plugin_{nombre}__{clave}"
                 registrar(tipo, "avanzado", f"Panel «{titulo}» del plugin {nombre}: devuelve su texto.")(
                     _herramienta_de_panel(comandos[tipo][0]))
+            for clave in plugin._acciones:
+                tipo = f"plugin_{nombre}__{clave}"
+                accion, _campos, _icono, ayuda = comandos[tipo]
+                registrar(tipo, "avanzado", _descripcion_accion(accion, ayuda), modifica=True)(herramienta_de_accion(accion))
             COMANDOS_VISUALES.update(comandos)
+            sdk_formatos_archivo.REGISTRADOS.update(formatos)
             UBICACIONES.update(ubicaciones)
             for evento, funcion in plugin._eventos:
                 _MANEJADORES[evento].append((nombre, funcion))
@@ -795,3 +866,28 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
         recientes = sorted(COMANDOS_VISUALES.items(), key=lambda par: fechas.get(par[0], 0), reverse=True)
         COMANDOS_VISUALES.clear()
         COMANDOS_VISUALES.update(recientes)
+
+
+# ---------------------------------------------------------------- API pública de geometría y pasos (SDK 1.8, P-405)
+# Un plugin importa solo de acá. Las firmas las cuida tests/test_sdk_firmas.py. Se importan al pedirlas porque
+# timeline y api importan este módulo.
+_GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
+        "es_valida")
+_PUBLICOS = {
+    "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
+    "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",
+    "como_plano": "timeline.entidades", "como_eje": "timeline.entidades", "como_punto": "timeline.entidades",
+    "error": "api.errores",
+}
+
+
+def __getattr__(nombre):
+    if nombre == "geo":
+        from .nucleo import geometria
+        valor = SimpleNamespace(**{n: getattr(geometria, n) for n in _GEO})
+    elif nombre in _PUBLICOS:
+        valor = getattr(import_module(f".{_PUBLICOS[nombre]}", __package__), nombre)
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {nombre!r}")
+    globals()[nombre] = valor
+    return valor

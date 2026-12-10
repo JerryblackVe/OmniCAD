@@ -7,10 +7,12 @@ createSTEPExportOptions` y `ImportManager.createSTEPImportOptions` (informe_anal
 STL y OBJ son mallas (se teselan desde el B-rep); STEP conserva el B-rep exacto.
 """
 import math
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 
+from .. import sdk_formatos_archivo
 from ..nucleo import geometria as geo
 from ..nucleo import intercambio
 
@@ -27,6 +29,27 @@ EXTENSIONES_MALLA = ("stl", "obj", "3mf", "ply", "glb", "gltf")     # por defect
 
 class ErrorExportacion(RuntimeError):
     pass
+
+
+def formatos():
+    """{extensión sin punto: nombre} de Archivo › Exportar: los propios y los de los plugins."""
+    return {**FORMATOS, **{e[1:]: n for e, n in sdk_formatos_archivo.etiquetas("exportar").items()}}
+
+
+def lleva_solo_visibles(extension):
+    """Las mallas (B-942) y los formatos de plugin llevan por defecto solo los cuerpos visibles."""
+    return extension in EXTENSIONES_MALLA or f".{extension}" in sdk_formatos_archivo.etiquetas("exportar")
+
+
+def _exportar_de_plugin(formato, cuerpos, ruta, propiedades):
+    lista = _cuerpos(cuerpos)
+    datos = [sdk_formatos_archivo.CuerpoExportado(nombre, color, None if _es_malla(c.forma) else c.forma,
+                                                  partial(_indexados, c.forma))
+             for c, nombre, color in zip(lista, *_nombres_y_colores(lista, propiedades), strict=True)]
+    try:
+        sdk_formatos_archivo.escribir(formato, datos, ruta)
+    except sdk_formatos_archivo.ErrorFormato as e:
+        raise ErrorExportacion(str(e)) from e
 
 
 def _cuerpos(cuerpos):
@@ -274,6 +297,8 @@ from ..registro_uso.ganchos import archivo as _registrar_archivo
 def exportar(cuerpos, ruta, propiedades=None):
     """Elige el formato por la extensión del archivo. `propiedades` (las del documento: aspecto, acabado, opacidad y
     nombre de cada cuerpo) las usan las mallas: glTF (materiales), 3MF y OBJ (nombre y color) y STL (nombre)."""
+    if formato := sdk_formatos_archivo.de(ruta, "exportar"):
+        return _exportar_de_plugin(formato, cuerpos, ruta, propiedades)
     ext = Path(ruta).suffix.lower().lstrip(".")
     ext = {"stp": "step", "igs": "iges", "brp": "brep"}.get(ext, ext)
     funciones = {"stl": exportar_stl, "obj": exportar_obj, "step": exportar_step, "3mf": exportar_malla,
@@ -281,7 +306,7 @@ def exportar(cuerpos, ruta, propiedades=None):
     if ext in ("glb", "gltf"):
         return exportar_gltf(cuerpos, ruta, propiedades)
     if ext not in funciones:
-        raise ErrorExportacion(f"Formato no soportado: .{ext} (usá {', '.join('.' + f for f in FORMATOS)})")
+        raise ErrorExportacion(f"Formato no soportado: .{ext} (usá {', '.join('.' + f for f in formatos())})")
     if ext in ("stl", "obj", "3mf", "ply"):
         return funciones[ext](cuerpos, ruta, propiedades=propiedades)
     return funciones[ext](cuerpos, ruta)

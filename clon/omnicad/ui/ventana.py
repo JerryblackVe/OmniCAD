@@ -30,7 +30,7 @@ from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon, QInputE
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
-from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado
+from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk_formatos_archivo
 from ..ejemplo import crear_documento_ejemplo, crear_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
@@ -73,10 +73,23 @@ from .visor3d import ENTORNOS, ESTILOS, Visor3D, es_malla
 log = logging.getLogger(__name__)
 FILTRO_PROYECTO = "Proyectos OmniCAD (*.omnicad *.fclone)"     # .fclone: proyectos del nombre anterior
 # Archivo › Abrir: además del proyecto, los formatos que Fusion abre con «Abrir desde mi equipo».
-FILTRO_ABRIR = ";;".join([
+FILTRO_ABRIR = ";;".join([     # sin los formatos de plugin: el diálogo usa filtro_abrir()
     "Todos los archivos que se pueden abrir (*.omnicad *.fclone *.f3d *.f3z *.step *.stp *.iges *.igs *.stl *.obj "
     "*.3mf *.ply *.dxf *.brep *.brp)", FILTRO_PROYECTO, "Fusion 360 (*.f3d *.f3z)", "STEP (*.step *.stp)",
     "IGES (*.iges *.igs)", "Mallas (*.stl *.obj *.3mf *.ply)", "DXF (*.dxf)", "BREP de OpenCascade (*.brep *.brp)"])
+
+
+def filtro_de_plugins():
+    """Los formatos de plugin que se abren e insertan, como filtros de un diálogo de archivo."""
+    etiquetas = sdk_formatos_archivo.etiquetas("importar")
+    return [f"{nombre} (*{ext})" for ext, nombre in etiquetas.items()]
+
+
+def filtro_abrir():
+    """FILTRO_ABRIR con los formatos de plugin, también dentro de «Todos los archivos que se pueden abrir»."""
+    extras = "".join(f" *{ext}" for ext in sdk_formatos_archivo.etiquetas("importar"))
+    todos, resto = FILTRO_ABRIR.split(";;", 1)
+    return ";;".join([todos[:-1] + extras + ")", resto, *filtro_de_plugins()])
 # P-256: lo único que desde Inicio no vuelve antes al diseño (no lo toca, o ya lleva a su pestaña al hacer algo).
 LIBRES_EN_INICIO = frozenset(("nuevo", "abrir", "recuperados", "ejemplo", "salir", "preferencias", "panel_datos",
                              "acerca", "reportar", "plugins", "pestana_siguiente", "pestana_anterior"))
@@ -565,6 +578,9 @@ class VentanaPrincipal(QMainWindow):
         A = self._accion
         A("nuevo", "Nuevo diseño", self.nuevo, "Ctrl+N")
         A("abrir", "Abrir…", self.abrir, "Ctrl+O", "Abrir un proyecto .omnicad")
+        if filtro_de_plugins():        # solo con un plugin que agregue un formato que se lea
+            A("insertar_de_plugin", "Insertar archivo de plugin…", self.insertar_de_plugin, None,
+              "Suma a este diseño un archivo de un formato que agrega un plugin.", "insertar_diseno")
         A("cerrar_pestana", "Cerrar diseño", lambda: self.cerrar_pestana(), "Ctrl+W",
           "Cierra la pestaña del diseño a la vista; si tiene cambios, pregunta si guardarlos")
         A("pestana_siguiente", "Pestaña siguiente", lambda: self._pestana_vecina(1), "Ctrl+Tab",
@@ -747,9 +763,12 @@ class VentanaPrincipal(QMainWindow):
             m.addAction(self.acciones[clave])
         a = m.addAction("Añadir a ensamblaje")
         a.setEnabled(False)
-        for clave in ("abrir", "recuperados", None, "guardar", "guardar_como", "cerrar_pestana", "exportar", None, "nuevo_dibujo",
-                      "impresion3d", "captura", None, "ejemplo"):
-            m.addSeparator() if clave is None else m.addAction(self.acciones[clave])
+        for clave in ("abrir", "insertar_de_plugin", "recuperados", None, "guardar", "guardar_como", "cerrar_pestana",
+                      "exportar", None, "nuevo_dibujo", "impresion3d", "captura", None, "ejemplo"):
+            if clave is None:
+                m.addSeparator()
+            elif clave in self.acciones:
+                m.addAction(self.acciones[clave])
         m.addSeparator()
         vista = m.addMenu("Vista")
         for clave in ("panel_datos", "ver_navegador", "ver_viewcube", "ver_barra_nav", "ver_timeline"):
@@ -3820,7 +3839,7 @@ class VentanaPrincipal(QMainWindow):
     def abrir(self):
         if not self._salir_de_boceto():
             return
-        ruta, _ = QFileDialog.getOpenFileName(self, "Abrir", "", FILTRO_ABRIR)
+        ruta, _ = QFileDialog.getOpenFileName(self, "Abrir", "", filtro_abrir())
         if ruta:
             self.abrir_ruta(ruta, aparte=True)
 
@@ -4268,17 +4287,17 @@ class VentanaPrincipal(QMainWindow):
         if isinstance(formato_salida, (list, tuple)):
             formatos = list(formato_salida)
         else:
-            formatos = [formato_salida] if formato_salida else list(ex.FORMATOS)
-        filtros = ";;".join(f"{ex.FORMATOS[f]} (*.{f})" for f in formatos)
+            formatos = [formato_salida] if formato_salida else list(ex.formatos())
+        filtros = ";;".join(f"{ex.formatos()[f]} (*.{f})" for f in formatos)
         ruta, filtro = QFileDialog.getSaveFileName(self, "Exportar", f"{self.doc.nombre}.{formatos[0]}", filtros)
         if not ruta:
             return
         sufijo = Path(ruta).suffix.lower().lstrip(".")
         if sufijo not in formatos:                    # sin extensión: la del filtro elegido
-            sufijo = next((f for f in formatos if f"*.{f}" in filtro), formatos[0])
+            sufijo = next((f for f in formatos if f"(*.{f})" in filtro), formatos[0])
             ruta = f"{ruta}.{sufijo}"
         afuera = ""
-        if sufijo in ex.EXTENSIONES_MALLA:            # B-942: las mallas llevan solo lo visible
+        if ex.lleva_solo_visibles(sufijo):            # B-942: mallas y formatos de plugin llevan solo lo visible
             from .guardar_malla import ocultos_de_ventana
             cuerpos = [c for c in cuerpos if not es_patron_plano(c)]
             ocultos = ocultos_de_ventana(self, cuerpos)
@@ -4338,6 +4357,20 @@ class VentanaPrincipal(QMainWindow):
                 self._cambio_aparte(insertar)
 
         self._cambio_aparte(insertar, adoptar)
+
+    def insertar_de_plugin(self):
+        """Archivo › Insertar archivo de plugin: suma a este diseño lo que el plugin lea del archivo."""
+        if not self._salir_de_boceto():
+            return
+        ruta, _ = QFileDialog.getOpenFileName(self, "Insertar archivo de plugin", "", ";;".join(filtro_de_plugins()))
+        if not ruta:
+            return
+        try:
+            op = abrir_externo.operacion_para_insertar(ruta, self.doc.nuevo_id())
+        except (abrir_externo.ErrorAbrir, OSError, ValueError) as e:
+            QMessageBox.critical(self, "No se pudo insertar", str(e))
+            return
+        self._cambio_aparte(lambda: self._agregar(op))
 
     def insertar_malla(self):
         from ..nucleo import malla

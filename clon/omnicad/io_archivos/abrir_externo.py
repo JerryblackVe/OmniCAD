@@ -8,6 +8,7 @@ en el timeline (como Fusion, que al abrir un STEP o un STL crea un diseño nuevo
   Mallas (.stl/.obj/.3mf/.ply) → Insertar malla (las unidades del archivo se eligen; el 3MF trae las suyas)
   DXF (.dxf)          → Boceto sobre el plano XY
   BREP (.brep/.brp)   → Operación base con sus sólidos y superficies (el B-rep de OpenCascade que escribe Exportar)
+  De un plugin        → Insertar malla u Operación base, según lo que devuelva (`sdk_formatos_archivo`)
   Fusion (.f3d/.f3z)  → Operación base con los cuerpos que trae el archivo, leídos SIN Fusion (`f3d_nativo`).
                         Si eso falla y Fusion está abierto con su complemento, se convierte por el puente
                         (`puente_fusion`, que además trae los parámetros). El historial de Fusion NO se traduce.
@@ -20,6 +21,7 @@ Sin Qt: lo usan la ventana, la API, la CLI y el MCP.
 import math
 from pathlib import Path
 
+from .. import sdk_formatos_archivo
 from ..nucleo import consultas
 from ..nucleo import geometria as geo
 from ..nucleo import intercambio
@@ -46,8 +48,17 @@ class ErrorAbrir(ValueError):
     """No se pudo abrir el archivo: el mensaje dice por qué y qué hacer."""
 
 
+def formatos():
+    """{extensión: nombre} de lo que se abre como documento nuevo: los propios y los de los plugins."""
+    return {**FORMATOS, **sdk_formatos_archivo.etiquetas("importar")}
+
+
+def insertables():
+    return INSERTABLES + tuple(sdk_formatos_archivo.etiquetas("importar"))
+
+
 def es_externo(ruta):
-    return Path(ruta).suffix.lower() in FORMATOS
+    return Path(ruta).suffix.lower() in formatos()
 
 
 def pide_unidades(ruta):
@@ -63,16 +74,16 @@ def documento_desde_archivo(ruta, unidades="mm", progreso=None, esperar=None):
     ventana avisa y repinta mientras el cálculo corre en un proceso aparte (B-337)."""
     ruta = Path(ruta)
     ext = ruta.suffix.lower()
-    if ext not in FORMATOS:
+    if ext not in formatos():
         raise ErrorAbrir(f"Formato no soportado: {ext or '(sin extensión)'}. "
-                         f"Se abren: .omnicad, {', '.join(sorted(FORMATOS))}.")
+                         f"Se abren: .omnicad, {', '.join(sorted(formatos()))}.")
     if not ruta.is_file():
         raise ErrorAbrir(f"No existe el archivo: {ruta}")
     doc, avisos = Documento(), []
     doc.nombre = ruta.stem
     nombre = f"Importar {ruta.name}"
     fusion, ocultos, bocetos = None, [], []
-    if ext in (".step", ".stp", ".iges", ".igs") + MALLAS:
+    if ext in (".step", ".stp", ".iges", ".igs") + MALLAS or sdk_formatos_archivo.de(ruta, "importar"):
         op = operacion_para_insertar(ruta, doc.nuevo_id(), unidades)
     elif ext == ".dxf":
         op = OpBoceto(doc.nuevo_id(), "Boceto1", boceto=_boceto_dxf(ruta), plano="XY")
@@ -86,7 +97,7 @@ def documento_desde_archivo(ruta, unidades="mm", progreso=None, esperar=None):
         progreso("Armando el documento…")
     doc.operaciones = [op] + [_paso_boceto(doc.nuevo_id(), k, b) for k, b in enumerate(bocetos, 1)]
     doc.marcador = len(doc.operaciones)
-    if esperar is not None and ext not in MALLAS and doc._prevuelo_corresponde(aparte=True):
+    if esperar is not None and not isinstance(op, OpInsertarMalla) and doc._prevuelo_corresponde(aparte=True):
         # B-337: el lector de OpenCascade no suelta el GIL (un STEP de 95 MB, minutos): en otro hilo la ventana seguiría
         # congelada. El proceso aparte de B-48 lo calcula y la ventana espera atendiendo con `esperar`. Una malla no usa
         # OpenCascade y numpy suelta el GIL: mandarla y traerla costaba 4,7 s de 15,6 con un STL de 100 MB (P-239).
@@ -197,11 +208,13 @@ def operacion_para_insertar(ruta, op_id, unidades="mm"):
     diseño .omnicad (entra como componente). Lanza ErrorAbrir si no existe, no se puede leer o el formato no se inserta."""
     ruta = Path(ruta)
     ext = ruta.suffix.lower()
-    if ext not in INSERTABLES:
+    if ext not in insertables():
         raise ErrorAbrir(f"Formato no soportado para insertar: {ext or '(sin extensión)'}. "
-                         f"Se insertan: {', '.join(INSERTABLES)}.")
+                         f"Se insertan: {', '.join(insertables())}.")
     if not ruta.is_file():
         raise ErrorAbrir(f"No existe el archivo: {ruta}")
+    if formato := sdk_formatos_archivo.de(ruta, "importar"):
+        return _operacion_de_plugin(formato, ruta, op_id)
     if ext in (".step", ".stp"):
         return OpImportarSTEP(op_id, f"Importar {ruta.name}", archivo=ruta.name, contenido=_texto(ruta),
                               estructura=True)
@@ -220,6 +233,17 @@ def operacion_para_insertar(ruta, op_id, unidades="mm"):
     except (proyecto.ErrorProyecto, OSError, ValueError, KeyError) as e:
         raise ErrorAbrir(f"No se pudo leer el diseño {ruta.name}: {e}") from None
     return OpInsertarDiseno(op_id, f"Insertar {ruta.stem}", archivo=ruta.stem, receta=otro.a_dict())
+
+
+def _operacion_de_plugin(formato, ruta, op_id):
+    """El paso nativo con lo que leyó el plugin: el diseño no necesita el plugin para volver a abrirse."""
+    try:
+        leido = sdk_formatos_archivo.leer(formato, ruta)
+    except sdk_formatos_archivo.ErrorFormato as e:
+        raise ErrorAbrir(str(e)) from None
+    if isinstance(leido, list):
+        return OpOperacionBase(op_id, f"Importar {ruta.name}", cuerpos=_cuerpos_base(leido, ruta, op_id))
+    return OpInsertarMalla(op_id, f"Importar {ruta.name}", archivo=ruta.stem, datos=leido.a_dict())
 
 
 def _texto(ruta):
@@ -258,6 +282,11 @@ def _cuerpos_brep(ruta, op_id):
             partes.append((h, "superficie"))
     if not partes:
         raise ErrorAbrir(f"El BREP {ruta.name} no tiene sólidos ni superficies.")
+    return _cuerpos_base(partes, ruta, op_id)
+
+
+def _cuerpos_base(partes, ruta, op_id):
+    """(forma, tipo) → los cuerpos que guarda OpOperacionBase."""
     return [{"id": f"{op_id}.c{k}", "nombre": ruta.stem + (f" ({k})" if len(partes) > 1 else ""), "tipo": tipo,
              "apariencia": None, "brep": intercambio.brep_a_texto(f)} for k, (f, tipo) in enumerate(partes, 1)]
 

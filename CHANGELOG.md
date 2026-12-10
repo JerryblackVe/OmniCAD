@@ -9,9 +9,12 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** pueden agregar formatos de archivo propios para abrirlos, insertarlos en un diseño y exportarlos.
 - **Herramientas a tu gusto:** en Preferencias › Cinta podés ocultar cualquier herramienta (también de un plugin), elegir al seleccionar qué cosa se sugiere y volver toda la cinta a como vino. Los asistentes de IA pueden hacer lo mismo.
 - **Plugins:** sus herramientas pueden aparecer en la sección de la cinta que les corresponde (p. ej. junto a Extruir) y sugerirse al elegir un perfil, una cara, una arista o un cuerpo.
+- **Plugins:** un botón de plugin ya puede usar cualquier herramienta de la app (dibujar, unir piezas, pintar, exportar) sin agregar un paso propio al timeline, y todo se deshace de una sola vez.
 - **Plugins:** sus tarjetas ya dejan elegir perfiles y curvas de boceto, caras planas, planos, ejes y puntos, y varias cosas en un mismo campo (un perfil o una cara plana). Si lo elegido se borró, se partió o cambió, lo dice en vez de usar otra cosa. Un plugin puede marcar una elección como opcional, y hay un ejemplo nuevo que extruye perfiles de un boceto. Las medidas de esas tarjetas también se pueden mover con una flecha o un anillo en la vista.
+- **Plugins:** crean geometría y pasos con funciones propias para plugins, así una versión nueva de OmniCAD no los rompe sin aviso.
 - **Plugins nativos:** los archivos VTK/VTU con el mismo nombre de campo en puntos y celdas ya se leen: se llaman `point:nombre` y `cell:nombre` (`--field point:nombre`).
 - **Plugins nativos:** paquetes científicos grandes con NumPy u otras bibliotecas incluidas, rutas propias por motor y diagnóstico (en Linux dice qué bloquea el aislamiento y cómo arreglarlo), sin instalar dependencias en OmniCAD.
 - **Plugins nativos:** pueden incluir su propio intérprete Python y ejecutar tareas fuera de OmniCAD, con diagnóstico, permisos y topes del motor.
