@@ -1,5 +1,6 @@
 ## Registro
 - **2026-12-10 · Traspaso OmniCAD · P-403 (SDK 1.11).** `sdk.Compuesta`: comandos existentes en un paso editable (`sdk_compuesto.py`, ejemplo `08_compuesta`, `test_sdk_compuesta.py`). En `item/P-403`, sin push ni merge. Falta prueba de novato.
+- **2026-12-10 · P-401 (SDK 1.12).** Tarjetas de plugin: archivo, color, deslizador, calculado y `visible_si`; ejemplo `09_exportar`, `test_sdk_campos` (34). Preajustes: deslizador con decimales. Fila P-424. 1821 OK, ruff limpio.
 - **Traspaso OmniCAD · P-400 (2026-12-10).** 1) `item/P-400` con main, SDK 1.7, sin push ni merge. 2) Fila cerrada; falta integrar y la prueba de novato. 3) 5 `b344` ya rotas; arreglo sin commitear en la copia principal. 4) UX e informe: notas compartidas `P-400_informe.md`.
 - **2026-12-10 · Traspaso OmniCAD · P-405 (SDK 1.8).** `omnicad.sdk` publica `geo`, `Operacion`, referencias y `error`; ejemplos y guía importan solo de ahí (`test_sdk_firmas.py`). En `item/P-405`, sin push ni merge. Ojo al integrar: `VERSION_SDK` y `ahora.md`.
 - **2026-12-10 · P-402 (SDK 1.9).** `Plugin.formato`: formatos de plugin en Abrir, Insertar, Exportar, MCP y CLI (ejemplo `06_formato`, `test_sdk_formatos.py`: 19 OK), en `item/P-402`, sin push ni merge. Queda P-409.
@@ -752,6 +753,7 @@
 ## Lecciones aprendidas
 - [2026-12-10] En la skill `omnicad-plugins`, un `nombre(...)` entre comillas invertidas cuenta como herramienta de la API: un método se nombra sin paréntesis. · Evidencia: `tests/test_sdk_cierre.py` rojo con `pasos(v, estado)`.
 - [2026-12-10] Lo que junta pasos bajo un mismo id tiene que frenar claves repetidas con sufijo (`{id}_o`), no solo `{id}`: dos SCU se pisaban en silencio. · Evidencia: `tests/test_sdk_compuesta.py`, casos «uno de cada».
+- [2026-12-10] Un campo que hereda de `Entero` pero admite decimales (`Deslizador`) rompe a quien pregunta `isinstance(campo, Entero)`: revisar esos usos. · Evidencia: `preajustes_ui` cortaba 1.25 a 1 (`test_sdk_campos`, preajuste).
 - [2026-12-10] Tras editar `PROJECT_LOG.md` por script, comprobar con `git show --stat` que entró en el commit. · Evidencia: 77eb0be5 salió sin la entrada de P-402.
 - [2026-12-10] Todo script que abra `VentanaPrincipal` le pasa `prefs=Preferencias(QSettings(ini, IniFormat))`: `QSettings(org, app)` ignora `setDefaultFormat` y escribe en el registro real. · Evidencia: capturas de P-394 cambiaron tema y letra de Gerardo (restaurados: menta, 120 %).
 - [2026-12-10] Antes de mover una constante a otro módulo, buscala en `tests/` con la salida completa (sin recortar). · Evidencia: `test_pl5_sugerencias.py` no importaba `SUGERIDOS` y cortó el lote entero.

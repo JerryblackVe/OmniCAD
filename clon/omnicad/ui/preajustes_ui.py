@@ -35,7 +35,8 @@ def _encaja(campo, v):
     if isinstance(campo, Casilla):
         return isinstance(v, bool)
     if isinstance(campo, Entero):
-        return isinstance(v, int | float) and not isinstance(v, bool) and float(v).is_integer() and campo.minimo <= v <= campo.maximo
+        return (isinstance(v, int | float) and not isinstance(v, bool) and campo.minimo <= v <= campo.maximo
+                and bool(getattr(campo, "decimales", 0) or float(v).is_integer()))
     if isinstance(campo, Opciones):
         return isinstance(v, str) and v in campo.opciones
     return isinstance(v, str | int | float) and not isinstance(v, bool)
@@ -44,7 +45,7 @@ def _encaja(campo, v):
 def _para_campo(campo, v):
     """El valor con el tipo que espera el campo (los enteros guardados como 8.0 pasan a 8)."""
     from .comando import Entero
-    return int(v) if isinstance(campo, Entero) else v
+    return int(v) if isinstance(campo, Entero) and not getattr(campo, "decimales", 0) else v
 
 
 def aplicar_valores(panel, valores):

@@ -51,15 +51,23 @@ def valores_de(accion, pedidos, estado):
     """Los valores con los que corre una acción llamada por MCP o CLI: los de fábrica más los pedidos, comprobados
     campo por campo (la tarjeta ya los comprueba al elegirlos)."""
     from .api.errores import error
-    from .sdk import partes_campo, resolver_seleccion
+    from .sdk import _COLOR, _campos_visibles, _ruta_de_archivo, partes_campo, resolver_seleccion
     pedidos = pedidos or {}
     if sobran := set(pedidos) - set(accion.PARAMS):
         raise error("INVALID_ARGUMENTS", f"La acción no tiene el campo «{sorted(sobran)[0]}».",
                     f"Campos: {', '.join(accion.PARAMS)}.")
     valores = {**deepcopy(accion.PARAMS), **deepcopy(pedidos)}
+    visibles = _campos_visibles(accion.campos, valores)
     for campo in accion.campos:
         clave, etiqueta, tipo, extras = partes_campo(campo)
+        if tipo == "calculado":
+            continue
         x = valores[clave]
+        if clave not in visibles:     # como en la tarjeta: lo que no se ve corre con su valor de fábrica
+            if x != accion.PARAMS[clave]:
+                raise error("INVALID_ARGUMENTS", f"«{etiqueta}» ({clave}) no se usa con estos valores: va solo si "
+                            f"{extras['visible_si']}.")
+            continue
         if tipo == "casilla":
             ok = type(x) is bool
         elif tipo == "texto":
@@ -70,6 +78,18 @@ def valores_de(accion, pedidos, estado):
             ok = isinstance(x, str) and x in extras["opciones"]
         elif tipo in _EXPRESIONES:
             ok = type(x) in (str, int, float)
+        elif tipo == "color":
+            ok = isinstance(x, str) and bool(_COLOR.fullmatch(x))
+        elif tipo == "deslizador":
+            tipos = (int, float) if extras.get("decimales") else (int,)
+            ok = type(x) in tipos and extras["minimo"] <= x <= extras["maximo"]
+        elif tipo == "archivo":
+            ok = isinstance(x, str) and (x != "" or extras.get("opcional", False))
+            if ok and x:
+                try:
+                    valores[clave] = _ruta_de_archivo(x, extras.get("modo", "abrir"), etiqueta)
+                except ValueError as exc:
+                    raise error("INVALID_ARGUMENTS", f"{exc} ({clave}).") from exc
         elif not x:
             ok = extras.get("opcional", False)
         elif tipo == "cuerpo":
@@ -86,14 +106,9 @@ def valores_de(accion, pedidos, estado):
 
 def descripcion(accion, ayuda):
     """Lo que ve un agente: la ayuda y cada campo con su tipo y su valor de fábrica."""
-    from .sdk import partes_campo
-    campos = []
-    for campo in accion.campos:
-        clave, _etiqueta, tipo, extras = partes_campo(campo)
-        tipo = "/".join(tipo) if isinstance(tipo, tuple) else tipo
-        if tipo == "opciones":
-            tipo += ": " + " | ".join(extras["opciones"])
-        campos.append(f"{clave} ({tipo}, {accion.PARAMS[clave]!r})")
+    from .sdk import _nota_campo, partes_campo
+    campos = [f"{clave} ({_nota_campo(tipo, extras)}, {accion.PARAMS[clave]!r})"
+              for clave, _etiqueta, tipo, extras in map(partes_campo, accion.campos) if tipo != "calculado"]
     texto = f"{ayuda.strip().rstrip('.')}. Un solo paso de deshacer."
     return f"{texto} Campos de values: {'; '.join(campos)}." if campos else texto
 

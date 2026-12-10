@@ -21,7 +21,7 @@ from . import carpeta_datos, sdk_formatos_archivo, sdk_paquetes
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 
 VERSION_API = 1
-VERSION_SDK = "1.11"
+VERSION_SDK = "1.12"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -40,7 +40,10 @@ SELECCIONES_MULTIPLES = {
 }
 _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
 TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
-               *SELECCIONES_MULTIPLES)
+               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "calculado")
+_EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
+           "calcular")
+_COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
@@ -296,6 +299,59 @@ def partes_campo(campo):
     return (*campo[:3], dict(campo[3]) if len(campo) == 4 else {})
 
 
+def _campos_visibles(campos, valores):
+    """Claves de los campos que se ven con estos valores (extra «visible_si»): cada condición mira un campo anterior,
+    que además tiene que estar a la vista."""
+    a_la_vista = set()
+    for clave, _etiqueta, _tipo, extras in map(partes_campo, campos):
+        if all(k in a_la_vista and valores.get(k) in (v if isinstance(v, (tuple, list)) else (v,))
+               for k, v in extras.get("visible_si", {}).items()):
+            a_la_vista.add(clave)
+    return a_la_vista
+
+
+def _ruta_de_archivo(valor, modo, etiqueta):
+    """La ruta lista para usar de un campo «archivo»: completa y que existe («guardar»: que exista su carpeta). Si no,
+    ValueError en un renglón."""
+    if not valor:
+        raise ValueError(f"Elegí un archivo: {etiqueta}")
+    try:
+        ruta = Path(valor).expanduser()
+        if not ruta.is_absolute():
+            raise ValueError(f"{etiqueta}: poné la ruta completa")
+        existe = ruta.is_file() if modo == "abrir" else ruta.parent.is_dir() and not ruta.is_dir()
+    except (OSError, RuntimeError) as exc:      # nombre demasiado largo, «~» sin carpeta personal
+        raise ValueError(f"{etiqueta}: esa ruta no sirve") from exc
+    if not existe:
+        raise ValueError(f"{etiqueta}: {'ese archivo' if modo == 'abrir' else 'esa carpeta'} no existe")
+    return str(ruta)
+
+
+def _nota_campo(tipo, extras):
+    """Qué espera un campo, para un agente (MCP y CLI)."""
+    nota = "/".join(tipo) if isinstance(tipo, (tuple, list)) else tipo
+    if tipo == "opciones":
+        nota += ": " + " | ".join(extras["opciones"])
+    elif tipo == "color":
+        nota += " «#rrggbb»"
+    elif tipo == "deslizador":
+        nota += f": {'número' if extras.get('decimales') else 'entero'} de {extras['minimo']} a {extras['maximo']}"
+    elif tipo == "archivo":
+        nota += ": ruta completa " + ("donde guardar" if extras.get("modo") == "guardar" else "de un archivo que existe")
+    if condicion := extras.get("visible_si"):
+        nota += "; solo si " + " y ".join(f"{k} = {v!r}" for k, v in condicion.items())
+    return nota
+
+
+def _nota_de_tarjeta(tipo_operacion, clave):
+    """`_nota_campo` de un parámetro cuya tarjeta pide un formato propio; None si no hace falta."""
+    for campo in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1]:
+        nombre, _etiqueta, tipo, extras = partes_campo(campo)
+        if nombre == clave and (tipo in ("archivo", "color", "deslizador") or "visible_si" in extras):
+            return _nota_campo(tipo, extras)
+    return None
+
+
 def asas_de(campos):
     """[(clave, asa)] de los campos de una tarjeta."""
     return tuple((c[0], c[3]["asa"]) for c in campos if len(c) == 4 and "asa" in c[3])
@@ -546,9 +602,12 @@ class Plugin:
         """Declara la tarjeta nativa de una operación propia, sin importar Qt.
 
         Cada campo es (clave, etiqueta, tipo) o (clave, etiqueta, tipo, extras), con extras
-        «ayuda», «opciones» (tipo opciones), «minimo»/«maximo» (tipo entero), «opcional» (selección:
-        se puede aceptar sin elegir y queda el vacío de `PARAMS`) y «asa» (longitud, ángulo o escalar:
-        `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo` o `CajaValor`). Hasta 15 campos:
+        «ayuda», «opciones» (tipo opciones), «minimo»/«maximo» (tipos entero y deslizador), «opcional»
+        (selección o archivo: se puede aceptar sin elegir y queda el vacío de `PARAMS`) y «asa»
+        (longitud, ángulo o escalar: `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo` o `CajaValor`).
+        SDK 1.12: «visible_si» ({campo anterior: valor o valores}); tipo «archivo» («filtro» y, en
+        acciones, «modo»: "guardar"), «color», «deslizador» («decimales») y «calculado», que no es un
+        parámetro: muestra el texto de «calcular»(valores, estado). Hasta 15 campos:
         los primeros cinco se ven y el resto va a «Más opciones». Los parámetros sin campo
         conservan el valor por defecto o ya guardado. Icono: nombre nativo o bytes PNG cuadrados.
 
@@ -621,21 +680,49 @@ def _icono_valido(icono):
     return 1 <= ancho == alto <= 128
 
 
-def _validar_campo(clase, campo):
+def _validar_condicion(donde, condicion, anteriores):
+    """«visible_si»: {clave de un campo anterior: valor o lista de valores que lo muestran}."""
+    previos = {c[0]: partes_campo(c) for c in anteriores}
+    if not isinstance(condicion, dict) or not condicion:
+        condicion = {None: None}
+    for clave, valores in condicion.items():
+        _clave, _etiqueta, tipo, extras = previos.get(clave, (None, None, None, {}))
+        valores = valores if isinstance(valores, (tuple, list)) else (valores,)
+        if tipo == "casilla":
+            posibles = all(type(v) is bool for v in valores)
+        elif tipo == "opciones":
+            posibles = all(isinstance(v, str) and v in extras["opciones"] for v in valores)
+        elif tipo == "entero":
+            posibles = all(type(v) is int and extras.get("minimo", 0) <= v <= extras.get("maximo", 100000)
+                           for v in valores)
+        else:
+            posibles = False
+        if not valores or not posibles:
+            raise ValueError(f"{donde}: «visible_si» es {{campo anterior (casilla, opciones o entero): valor o "
+                             "valores posibles de ese campo}")
+
+
+def _validar_campo(clase, campo, anteriores=()):
     """Comprueba un campo contra PARAMS y EXPRESIONES de su operación; el error dice qué corregir."""
     if not isinstance(campo, tuple) or len(campo) not in (3, 4) or len(campo) == 4 and not isinstance(campo[3], dict):
         raise ValueError(f"{clase.__name__}: cada campo es (clave, etiqueta, tipo) o (clave, etiqueta, tipo, extras)")
     clave, etiqueta, tipo, extras = partes_campo(campo)
     donde = f"{clase.__name__}, campo «{clave}»"
-    if clave not in clase.PARAMS:
-        raise ValueError(f"{donde}: no está en PARAMS")
     if not isinstance(etiqueta, str) or not etiqueta.strip():
         raise ValueError(f"{donde}: falta la etiqueta")
-    if (set(extras) - {"ayuda", "opciones", "minimo", "maximo", "opcional", "asa"}
-            or not isinstance(extras.get("ayuda", ""), str)):
-        raise ValueError(f"{donde}: extras admitidos: ayuda (texto), opciones, minimo, maximo, opcional y asa")
-    if "opcional" in extras and (type(extras["opcional"]) is not bool or not tipos_seleccion(tipo)):
-        raise ValueError(f"{donde}: «opcional» es True o False y solo vale en campos de selección")
+    if set(extras) - set(_EXTRAS) or not isinstance(extras.get("ayuda", ""), str):
+        raise ValueError(f"{donde}: extras admitidos: {', '.join(_EXTRAS)} («ayuda» es un texto)")
+    if "visible_si" in extras:
+        _validar_condicion(donde, extras["visible_si"], anteriores)
+    if tipo == "calculado":     # solo se ve: no es un parámetro
+        if not isinstance(clave, str) or clave in clase.PARAMS or not callable(extras.get("calcular")):
+            raise ValueError(f"{donde}: «calculado» no va en PARAMS ni en «valores» y pide «calcular», una función")
+        return clave
+    if clave not in clase.PARAMS:
+        raise ValueError(f"{donde}: no está en PARAMS")
+    if "opcional" in extras and (type(extras["opcional"]) is not bool
+                                 or tipo != "archivo" and not tipos_seleccion(tipo)):
+        raise ValueError(f"{donde}: «opcional» es True o False y solo vale en campos de selección o archivo")
     defecto, expresion = clase.PARAMS[clave], clave in clase.EXPRESIONES
     if tipo in _TIPOS_EXPRESION:
         valido = expresion and type(defecto) in (str, int, float)
@@ -648,6 +735,19 @@ def _validar_campo(clase, campo):
                   and all(isinstance(k, str) and isinstance(t, str) and t.strip() for k, t in opciones.items()))
     elif tipo == "casilla":
         valido = type(defecto) is bool
+    elif tipo == "color":
+        valido = isinstance(defecto, str) and bool(_COLOR.fullmatch(defecto))
+    elif tipo == "deslizador":
+        topes = (extras.get("minimo"), defecto, extras.get("maximo"))
+        decimales = extras.get("decimales", 0)
+        valido = (type(decimales) is int and 0 <= decimales <= 3 and all(map(_es_numero, topes))
+                  and (decimales > 0 or all(type(x) is int for x in topes))
+                  and -1e6 <= topes[0] <= defecto <= topes[2] <= 1e6 and topes[0] < topes[2])
+    elif tipo == "archivo":
+        modo = extras.get("modo", "abrir")
+        if modo == "guardar" and not isinstance(clase, Accion):     # un paso se recalcula muchas veces
+            raise ValueError(f"{donde}: «modo»: «guardar» solo vale en una acción")
+        valido = defecto == "" and modo in ("abrir", "guardar") and isinstance(extras.get("filtro", ""), str)
     elif tipo == "texto":
         valido = isinstance(defecto, str)
     elif tipo == "cuerpo":
@@ -676,7 +776,7 @@ def _validar_comandos(plugin):
             raise ValueError(f"Comando de {nombre}: icono inválido (nombre nativo o PNG cuadrado de hasta 128 px)")
         if not isinstance(ayuda, str) or not ayuda.strip():
             raise ValueError(f"Comando de {nombre}: falta la ayuda")
-        claves = [_validar_campo(clase, campo) for campo in campos]
+        claves = [_validar_campo(clase, campo, campos[:i]) for i, campo in enumerate(campos)]
         if len(set(claves)) != len(claves):
             raise ValueError(f"Comando de {nombre}: campo repetido")
         tipos_de = {campo[0]: campo[2] for campo in campos}
@@ -743,17 +843,17 @@ def _validar_acciones(plugin, nombre, ocupados):
             raise ValueError(f"{donde}: campo repetido o un valor sin campo")
         valores = dict(valores)
         for c in campos:     # las selecciones empiezan vacías, como en PARAMS
-            if c[0] not in valores:
+            if c[0] not in valores and c[2] != "calculado":
                 seleccion = tipos_seleccion(c[2])
                 if c[2] != "cuerpo" and not seleccion:
                     raise ValueError(f"{donde}, campo «{c[0]}»: falta su valor en «valores»")
                 valores[c[0]] = "" if c[2] == "cuerpo" else [] if seleccion[1] else None
         accion = Accion(titulo.strip(), funcion, campos, valores)
         accion.__name__ = donde
-        for c in campos:
+        for i, c in enumerate(campos):
             if len(c) == 4 and isinstance(c[3], dict) and "asa" in c[3]:
                 raise ValueError(f"{donde}: las asas necesitan una operación con vista previa")
-            _validar_campo(accion, c)
+            _validar_campo(accion, c, campos[:i])
         resultado[tipo] = (accion, campos, icono, ayuda)
     return resultado
 

@@ -510,7 +510,7 @@ def describe_operation(sesion, type: str):
     for p in params:
         if p["name"] in clase.OPCIONES:           # la misma lista con la que el paso valida al calcularse
             p["choices"] = list(clase.OPCIONES[p["name"]])
-        formato = _formato_de_campo(clase, p["name"])
+        formato = _formato_de_campo(clase, p["name"]) or sdk._nota_de_tarjeta(clase.TIPO, p["name"])
         if formato:
             p["format"] = formato
             if p["type"] == "any" and tipo_de_campo(clase, p["name"]) == "una" and "[x, y, z]" not in formato:
