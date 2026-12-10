@@ -15,17 +15,18 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | e5-h83-solevar (worktree H-122) | H-122 | Solevación con línea central y condiciones de borde como Fusion |
 | e10-b1072 (worktree B-1072) | B-1072 | Traba tras editar una solevación de superficie |
 | OpenCode Sol (VPS) | B-1076 | Vaciado de la tina (círculo → ranura) cortado a los 25 s |
+| p393-asas (worktree P-400) | P-400 | SDK 3.0 · acción de plugin: tarjeta sin paso y `sdk.llamar` |
+| p391-seleccion (worktree P-394) | P-394 | SDK 3.0 · catálogo único de herramientas |
 
 ## Sigue (en orden)
 
-**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): sigue P-394. Después sigue Solevación.
+**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en curso P-400 y P-394; siguen P-401, P-395, P-402 y P-396. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 
 
 | # | Ítem | Qué |
 |---|---|---|
-| 0c | P-394 | SDK 3.0 · catálogo único de herramientas (auditar lo existente primero) |
 | 1 | B-337 | Parcial: abrir un STEP grande más rápido |
 | 2 | B-972 | Parcial: Unir lento en «paleta lucia» |
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
