@@ -34,6 +34,7 @@ CON_EFECTOS = {
     "install_native_plugin", "update_native_plugin", "uninstall_native_plugin", "start_plugin_task", "cancel_plugin_task",
     "retry_plugin_task", "start_plugin_optimization", "cancel_plugin_optimization", "set_plugin_settings", "pack_plugin",
     "visualize_plugin_data",  # guarda un .svg nuevo si se pide svg_path
+    "set_usage_logging", "mark_usage_event", "build_usage_report",  # configuración y registro de uso local (B-1084)
 }
 # Mostrar suma mover la cámara y elegir en la ventana (set_view figura como modifica, pero solo guarda la cámara).
 VISTA = {"set_view", "select_bodies", "select_entities", "find_in_window", "select_by_boundary"}

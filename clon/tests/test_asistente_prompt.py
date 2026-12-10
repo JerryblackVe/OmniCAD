@@ -51,6 +51,8 @@ def test_regla_de_modos():
     # Guarda: una herramienta nueva que escribe archivos con modifica=False tiene que figurar en CON_EFECTOS.
     sospechosas = {n for n in explicar if ESCRIBE & set(todas[n]["esquema"].get("properties", {}))}
     assert sospechosas == SOLO_LEEN_ARCHIVO
+    # B-1084: tampoco las que por el nombre escriben sin ruta (configuración, registro de uso, informes).
+    assert not {n for n in explicar if n.startswith(("set_", "mark_", "build_", "reset_", "forget_"))}
     # B-960: las pestañas tocan la ventana (cerrar puede descartar cambios); abrir una no pisa su archivo.
     assert not {"open_document_tab", "switch_document_tab", "close_document_tab"} & (explicar | mostrar)
     assert not Herramientas().pisa_archivo("open_document_tab", {"path": __file__})
