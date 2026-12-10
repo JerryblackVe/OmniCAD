@@ -574,13 +574,26 @@ class VentanaPrincipal(QMainWindow):
         self.acciones[clave] = a
         return a
 
+    def _accion_de_comando(self, clave, clase):
+        if clave == "suprimir":
+            funcion = self._tecla_suprimir
+        elif getattr(clase, "EXTENSIONES", ()):
+            funcion = lambda _=False, c=clase: self._insertar_archivo(c)  # noqa: E731
+        else:
+            funcion = lambda _=False, c=clase: self.ejecutar_comando(c())  # noqa: E731
+        self._accion(clave, clase.TITULO, funcion, getattr(clase, "ATAJO", None), getattr(clase, "AYUDA", None),
+                     clase.ICONO)
+
+    def _accion_de_formatos(self):
+        return self._accion("insertar_de_plugin", "Insertar archivo de plugin…", self.insertar_de_plugin, None,
+                            "Suma a este diseño un archivo de un formato que agrega un plugin.", "insertar_diseno")
+
     def _crear_acciones(self):
         A = self._accion
         A("nuevo", "Nuevo diseño", self.nuevo, "Ctrl+N")
         A("abrir", "Abrir…", self.abrir, "Ctrl+O", "Abrir un proyecto .omnicad")
         if filtro_de_plugins():        # solo con un plugin que agregue un formato que se lea
-            A("insertar_de_plugin", "Insertar archivo de plugin…", self.insertar_de_plugin, None,
-              "Suma a este diseño un archivo de un formato que agrega un plugin.", "insertar_diseno")
+            self._accion_de_formatos()
         A("cerrar_pestana", "Cerrar diseño", lambda: self.cerrar_pestana(), "Ctrl+W",
           "Cierra la pestaña del diseño a la vista; si tiene cambios, pregunta si guardarlos")
         A("pestana_siguiente", "Pestaña siguiente", lambda: self._pestana_vecina(1), "Ctrl+Tab",
@@ -616,13 +629,7 @@ class VentanaPrincipal(QMainWindow):
           "una cara plana y dibujá sobre él en la vista 3D. Los contornos cerrados se pueden extruir o revolucionar.",
           "boceto")
         for clave, clase in CATALOGO.items():
-            if clave == "suprimir":
-                funcion = self._tecla_suprimir
-            elif getattr(clase, "EXTENSIONES", ()):
-                funcion = lambda _=False, c=clase: self._insertar_archivo(c)  # noqa: E731
-            else:
-                funcion = lambda _=False, c=clase: self.ejecutar_comando(c())  # noqa: E731
-            A(clave, clase.TITULO, funcion, getattr(clase, "ATAJO", None), getattr(clase, "AYUDA", None), clase.ICONO)
+            self._accion_de_comando(clave, clase)
         # caja, cilindro, esfera y toroide: comandos con panel de `comandos/primitivas.py` (ya están en CATALOGO)
         A("parametros", "Cambiar parámetros", self.parametros, "Ctrl+P",
           "Parámetros de usuario con nombre, expresión y unidad. Todo el modelo se recalcula.", "parametros")
@@ -1114,12 +1121,33 @@ class VentanaPrincipal(QMainWindow):
         antes = set(sdk.autorizados())
         dlg = DialogoPlugins(self)
         if dlg.exec() and set(sdk.autorizados()) != antes:
-            # Sin este aviso la persona marca el plugin, no ve ningún cambio y no sabe qué hacer (UX-19).
-            QMessageBox.information(self, NOMBRE_APP, "Cerrá OmniCAD y volvé a abrirlo.\n"
-                                    "Los comandos de plugins salen en UTILIDADES › COMPLEMENTOS.")
+            self._aplicar_activados(antes)
         if dlg.tarea:            # «Correr tarea…»: sobre la ventana, para que el resultado se vea y Ctrl+Z ande
             from .dialogo_tarea_nativa import DialogoTareaNativa
             DialogoTareaNativa(dlg.tarea, self.doc, self).exec()
+
+    def _aplicar_activados(self, antes):
+        """P-407: lo recién activado se carga ya; para quitar uno hay que volver a abrir. Se avisa (UX-19)."""
+        from .. import sdk
+        ahora, fallos = sdk.autorizados(), []
+        for nombre in ahora:
+            if nombre not in antes:
+                try:
+                    self.recargar_plugin(nombre)
+                except (ValueError, OSError) as exc:
+                    fallos.append(" ".join(str(exc).split())[:150])
+        if fallos:
+            QMessageBox.warning(self, NOMBRE_APP, "\n".join(fallos))
+        if antes - set(ahora):
+            QMessageBox.information(self, NOMBRE_APP, "Cerrá OmniCAD y volvé a abrirlo.\n"
+                                    "Los comandos de plugins salen en UTILIDADES › COMPLEMENTOS.")
+        elif not fallos:
+            self.mensaje("Plugin activado: sus comandos salen en UTILIDADES › COMPLEMENTOS.")
+
+    def recargar_plugin(self, nombre, ruta=None):
+        """P-407 (ver `recarga_plugins`): lo usan Archivo › Plugins y, para agentes, la herramienta reload_plugin."""
+        from . import recarga_plugins
+        return recarga_plugins.recargar(self, nombre, ruta)
 
     def preferencias(self, _marcado=False, pagina="general"):
         dlg = DialogoPreferencias(self.prefs, self, pagina)

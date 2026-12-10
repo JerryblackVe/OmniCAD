@@ -1518,6 +1518,17 @@ class Documento:
                 "lentos": sorted(tiempos_registro, key=lambda d: d["duracion_ms"], reverse=True)[:5]})
 
     # ------------------------------------------------------------ memoria por paso (P7 de docs/plan_rust.md)
+    def recargar_plugin(self, nombre):
+        """P-407: rehace los pasos de ese plugin con sus clases nuevas (`sdk_recarga`) y recalcula desde el primero."""
+        prefijo = f"plugin_{nombre}__"
+        nuevos = {i: operacion_desde_dict(op.a_dict()) for i, op in enumerate(self.operaciones)
+                  if op.TIPO.startswith(prefijo)}
+        self._previa = self._ultimo_prevuelo = None      # la última previa salió del código viejo
+        for i, op in nuevos.items():
+            self.operaciones[i] = op
+        if nuevos:
+            self.recalcular(min(nuevos))
+
     def olvidar_memoria(self):
         """El próximo `recalcular` ejecuta todos los pasos («Calcular todo» de Fusion: Compute All)."""
         self._memo.clear()

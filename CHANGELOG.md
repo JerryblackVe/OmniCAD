@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** un cambio en el código de un plugin se prueba sin cerrar OmniCAD: «Actualizar» o «Recargar» en Archivo › Plugins, o desde un agente. Si el código nuevo falla, sigue la versión anterior. Activar un plugin ya no pide reiniciar.
 - **Plugins:** pueden agregar formatos de archivo propios para abrirlos, insertarlos en un diseño y exportarlos.
 - **Herramientas a tu gusto:** en Preferencias › Cinta podés ocultar cualquier herramienta (también de un plugin), elegir al seleccionar qué cosa se sugiere y volver toda la cinta a como vino. Los asistentes de IA pueden hacer lo mismo.
 - **Plugins:** sus herramientas pueden aparecer en la sección de la cinta que les corresponde (p. ej. junto a Extruir) y sugerirse al elegir un perfil, una cara, una arista o un cuerpo.

@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, 
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QToolButton, QVBoxLayout)
 
-from .. import NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes
+from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes,
+                sdk_recarga)
 from . import temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
 
@@ -105,7 +106,7 @@ def _pie(dialogo, layout, ayuda, al_aceptar):
 
 
 class DialogoPlugins(QDialog):
-    """Selecciona complementos de confianza para el próximo arranque."""
+    """Selecciona complementos de confianza y recarga los activos cuyo código cambió (P-407)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -123,7 +124,12 @@ class DialogoPlugins(QDialog):
         layout.addWidget(self.instalar)
         self.actualizar = QPushButton("Actualizar plugin…")
         self.actualizar.clicked.connect(self._actualizar)
-        layout.addWidget(self.actualizar)
+        self.recargar = QPushButton("Recargar")
+        self.recargar.clicked.connect(lambda: self._recargar())     # `clicked` manda un bool: no es la ruta
+        fila = QHBoxLayout()                                        # a la par: el diálogo no crece un renglón
+        fila.addWidget(self.actualizar, 1)
+        fila.addWidget(self.recargar, 1)
+        layout.addLayout(fila)
         self.eliminar = QPushButton("Eliminar plugin…")
         self.eliminar.clicked.connect(self._eliminar)
         layout.addWidget(self.eliminar)
@@ -153,9 +159,10 @@ class DialogoPlugins(QDialog):
         self.estado.setTextFormat(Qt.PlainText)
         self.estado.setWordWrap(True)
         layout.addWidget(self.estado)
-        _pie(self, layout, "Marcá un plugin y reiniciá OmniCAD: sus comandos salen en UTILIDADES › COMPLEMENTOS. "
+        _pie(self, layout, "Marcá un plugin y aceptá: sus comandos salen en UTILIDADES › COMPLEMENTOS. "
+             "Si cambió su código, «Actualizar» o «Recargar» lo toman sin reiniciar. "
              "Diagnosticar comprueba los archivos y las pruebas declaradas de un motor autorizado. "
-             "Para actualizar o eliminar un complemento activo, destildalo y reiniciá.", self._guardar)
+             "Para eliminar o desactivar un complemento, destildalo y reiniciá.", self._guardar)
         self._items = {}
         self._nativos = {}
         self._editables = set()
@@ -220,6 +227,39 @@ class DialogoPlugins(QDialog):
         return next((n for n, item in (*self._items.items(), *self._nativos.items())
                      if item is self.lista.currentItem()), None)
 
+    def _rueda_activa(self, nombre):
+        """Un .whl instalado por la persona y activado: se puede cambiar en caliente."""
+        return (nombre in self._items and nombre in sdk.autorizados() and "OMNICAD_PLUGINS" not in os.environ
+                and (sdk.carpeta_datos() / "plugins" / f"{nombre}.whl").is_file())
+
+    def _a_recargar(self):
+        """El elegido, si está activado; con OMNICAD_PLUGINS la lista está bloqueada: todos los de la variable."""
+        activos = [n for n in sdk.autorizados() if n in self._items]
+        if "OMNICAD_PLUGINS" in os.environ:
+            return activos
+        return [n for n in activos if n == self._nombre_elegido()]
+
+    def _recargar(self, ruta=None):
+        """P-407: recarga (con `ruta`, antes cambia el .whl) sin cerrar la ventana de Plugins."""
+        nombres, ventana = self._a_recargar() if ruta is None else [self._nombre_elegido()], self.parent()
+        marcados = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
+        try:
+            for nombre in nombres:
+                if hasattr(ventana, "recargar_plugin"):
+                    ventana.recargar_plugin(nombre, ruta)
+                elif ruta is None:
+                    sdk_recarga.recargar(nombre)
+                else:
+                    sdk_recarga.actualizar_activo(nombre, ruta)
+        except Exception as exc:
+            _LOG.exception("No se pudo recargar el plugin")
+            _decir(self.estado, _motivo(exc), True)
+            return
+        if self._listar(marcados):
+            if len(nombres) == 1:
+                self.lista.setCurrentItem(self._items.get(nombres[0]))
+            _decir(self.estado, f"{', '.join(nombres)}: " + ("actualizado y recargado" if ruta else "recargado"))
+
     def _habilitar_edicion(self, *_):
         nombre = self._nombre_elegido()
         nativo = nombre in self._nativos
@@ -229,10 +269,16 @@ class DialogoPlugins(QDialog):
             motivo = "No disponible: elegí un plugin"
         elif "OMNICAD_PLUGINS" in os.environ:
             motivo = "No disponible: configuración externa"
-        for boton, texto in ((self.actualizar, "Actualizar el plugin elegido"),
-                             (self.eliminar, "Eliminar el plugin elegido")):
-            boton.setEnabled(habilitado)
-            boton.setToolTip(texto if habilitado else motivo)
+        for boton, texto, anda in ((self.actualizar, "Actualizar el plugin elegido",
+                                    habilitado or self._rueda_activa(nombre)),
+                                   (self.eliminar, "Eliminar el plugin elegido", habilitado)):
+            boton.setEnabled(anda)
+            boton.setToolTip(texto if anda else motivo)
+        recargables = self._a_recargar()
+        self.recargar.setEnabled(bool(recargables))
+        self.recargar.setToolTip("Volver a leer su código, sin reiniciar" if recargables else
+                                 "No disponible: los nativos no lo necesitan" if nativo else
+                                 "No disponible: marcá un plugin y aceptá" if nombre else "No disponible: elegí un plugin")
         con_preferencias = (nombre in sdk.CARGADOS and bool(sdk.CARGADOS[nombre]._preferencias)
                             or nativo and bool(sdk_gestor_nativo.config(nombre)))
         self.preferencias.setEnabled(con_preferencias)
@@ -400,11 +446,17 @@ class DialogoPlugins(QDialog):
 
     def _actualizar(self):
         nombre = self._nombre_elegido()
-        if nombre not in self._editables and nombre not in self._nativos:
+        activo = self._rueda_activa(nombre)
+        if nombre not in self._editables and nombre not in self._nativos and not activo:
             return
         ruta = self._elegir_paquete("Actualizar plugin")
-        if not ruta or QMessageBox.question(self, "Actualizar plugin", "¿Reemplazar? No se puede deshacer.",
+        pregunta = ("¿Reemplazar y correr el código nuevo? Hacelo solo si confiás en quien lo hizo." if activo
+                    else "¿Reemplazar? No se puede deshacer.")
+        if not ruta or QMessageBox.question(self, "Actualizar plugin", pregunta,
                                              QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        if activo:
+            self._recargar(ruta=ruta)
             return
         # El código nuevo no hereda un tilde puesto sobre la versión anterior.
         seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked} - {nombre}

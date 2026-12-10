@@ -7,7 +7,7 @@ hasta que la persona los autoriza en la ventana; ninguna herramienta de acá con
 import os
 from pathlib import Path
 
-from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
+from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_recarga
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
@@ -154,7 +154,24 @@ def pack_plugin(sesion, folder: str, output: str | None = None):
     except (ValueError, OSError) as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
     punto = sdk_paquetes.inspeccionar(ruta, sdk.GRUPO_ENTRADA, sdk._id_valido)
-    return {"path": str(ruta), "id": punto.name, "next": "Archivo › Plugins › Instalar plugin, marcarlo y reiniciar"}
+    return {"path": str(ruta), "id": punto.name, "next": "Archivo › Plugins › Instalar plugin y marcarlo (si ya estaba activado: Actualizar plugin)"}
+
+
+@herramienta("reload_plugin", "avanzado", "Vuelve a cargar un plugin .whl ya activado sin cerrar OmniCAD, para probar un "
+             "cambio de su código, y recalcula sus pasos. Si el código nuevo no carga, queda la versión de antes. No "
+             "instala ni autoriza.", modifica=True, transaccion=False)
+def reload_plugin(sesion, plugin: str):
+    """plugin: ID del plugin activado (list_plugins)."""
+    if sesion.doc._transacciones:
+        raise error("INVALID_ARGUMENTS", "«reload_plugin» no se puede usar dentro de execute_code ni de una acción.")
+    try:
+        if sesion.recargar_plugin is not None:       # con ventana: también pone al día menús, cinta y pestañas
+            return sesion.recargar_plugin(plugin)
+        resultado = sdk_recarga.recargar(plugin, {op.TIPO for op in sesion.doc.operaciones})
+    except (ValueError, OSError) as exc:
+        raise error("PLUGIN_RELOAD_FAILED", str(exc)) from None
+    sesion.doc.recargar_plugin(plugin)
+    return resultado
 
 
 @herramienta("install_native_plugin", "avanzado", "Instala un plugin nativo .omplugin (motores de Windows o Linux "

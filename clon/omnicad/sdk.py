@@ -21,7 +21,7 @@ from . import carpeta_datos, sdk_formatos_archivo, sdk_paquetes
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 
 VERSION_API = 1
-VERSION_SDK = "1.9"
+VERSION_SDK = "1.13"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -780,19 +780,20 @@ def _publicar_comandos(atajos, secciones):
         secciones["UTILIDADES/COMPLEMENTOS"] = list(dict.fromkeys([*base, *list(COMANDOS_VISUALES)[:3]]))
 
 
-def _cargar_plugins(registrar, catalogo, operaciones=None):
+def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
     """Carga solo los plugins autorizados al arrancar; revierte el registro fallido.
 
     No aísla código Python: los paquetes deben ser de confianza. La lista vacía
-    no descubre ni importa paquetes. Los cambios requieren reiniciar el proceso.
+    no descubre ni importa paquetes. `solo`: el ID que recarga `sdk_recarga`.
     """
-    try:
-        from . import sdk_ejecutor_nativo, sdk_gestor_nativo
-        sdk_gestor_nativo.limpiar()     # restos de una instalación nativa cortada por una caída
-        sdk_ejecutor_nativo.limpiar()   # carpetas de trabajos de un OmniCAD que se cerró
-    except Exception:
-        _LOG.exception("No se pudieron limpiar los temporales de plugins nativos")
-    permitidos = autorizados()
+    if solo is None:
+        try:
+            from . import sdk_ejecutor_nativo, sdk_gestor_nativo
+            sdk_gestor_nativo.limpiar()     # restos de una instalación nativa cortada por una caída
+            sdk_ejecutor_nativo.limpiar()   # carpetas de trabajos de un OmniCAD que se cerró
+        except Exception:
+            _LOG.exception("No se pudieron limpiar los temporales de plugins nativos")
+    permitidos = autorizados() if solo is None else (solo,)
     if not permitidos:
         return
     try:

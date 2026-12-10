@@ -23,7 +23,10 @@ Decisiones:
 import asyncio
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+from functools import partial
 
+from mcp.server.lowlevel import NotificationOptions
 from mcp.server.mcpserver import MCPServer
 from mcp_types import Tool, ToolAnnotations
 
@@ -89,6 +92,9 @@ class ServidorOmniCAD(MCPServer):
         if meta:
             self._herramientas.update({h["nombre"]: h for h in (FIND_TOOLS, CALL_TOOL)})
         self._ejecutor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="omnicad-api")
+        # P-407: reload_plugin cambia la lista de herramientas; se declara para poder avisarle al cliente.
+        self._lowlevel_server.create_initialization_options = partial(
+            self._lowlevel_server.create_initialization_options, NotificationOptions(tools_changed=True))
 
     @property
     def nombres(self):
@@ -106,6 +112,25 @@ class ServidorOmniCAD(MCPServer):
     # ------------------------------------------------------------ modos (corre en el hilo de la API)
     def despachar(self, nombre, args):
         """Ejecuta la herramienta donde corresponda según el modo. Devuelve el dict de `api.llamar`."""
+        respuesta = self._ejecutar(nombre, args)
+        if nombre == "reload_plugin" and respuesta.get("ok"):
+            self._releer_plugin(args["plugin"], respuesta)
+        return respuesta
+
+    def _releer_plugin(self, plugin, respuesta):
+        """P-407: el servidor tiene su copia del plugin y de la lista de herramientas: se ponen al día."""
+        if self.cliente is not None and self.modo_activo == "vivo":     # se recargó en la app: acá todavía no
+            local = api.llamar(self.sesion, "reload_plugin", {"plugin": plugin})
+            if not local["ok"]:
+                respuesta.setdefault("avisos", []).append(f"El servidor MCP sigue con la versión de antes: {local['mensaje']}")
+        prefijo = f"plugin_{plugin}__"
+        lista = {n: h for n, h in self._herramientas.items() if not n.startswith(prefijo)}
+        lista.update({h["nombre"]: h for h in api.catalogo("avanzado") if h["nombre"].startswith(prefijo)})
+        self._herramientas = lista          # de una vez: `list_tools` la lee desde otro hilo
+        if self._alcance is not None:
+            self._alcance = Herramientas(modo="hacer").catalogo
+
+    def _ejecutar(self, nombre, args):
         if nombre == HERRAMIENTA_MODO["nombre"] and self.cliente is not None:
             return self._get_mode()
         if self.cliente is None or self._herramientas.get(nombre, {}).get("grupo") == "dev":
@@ -187,6 +212,11 @@ class ServidorOmniCAD(MCPServer):
                 respuesta = await self.en_hilo(self.despachar, real, args)
         else:
             respuesta = await self.en_hilo(self.despachar, name, arguments)
+        real = arguments.get("name") if name == "call_tool" else name
+        if context is not None and real == "reload_plugin" and respuesta.get("ok"):
+            for avisar in (context.notify_tools_changed, context.session.send_tool_list_changed):    # protocolo nuevo y viejo
+                with suppress(Exception):
+                    await avisar()
         resultado = a_resultado_mcp(respuesta)
         if self._alcance is not None and name != "find_tools":     # los esquemas que da find_tools no se cortan
             resultado.content[0].text = recortar(resultado.content[0].text)

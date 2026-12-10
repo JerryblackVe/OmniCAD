@@ -17,8 +17,8 @@ SDK **1.7** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 | Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
 
 **Límites honestos:** un plugin es código Python con los permisos de OmniCAD (no hay caja de seguridad), no
-importa Qt ni arma widgets propios (las asas de la vista se piden por campo: «Asas en la vista»), y los paneles muestran texto. Los cambios se ven
-al reiniciar OmniCAD, la CLI y el servidor MCP.
+importa Qt ni arma widgets propios (las asas de la vista se piden por campo: «Asas en la vista»), y los paneles muestran texto. Un cambio de su
+código se toma sin cerrar OmniCAD (ver «Probar mientras lo hacés»).
 
 Importá las bibliotecas pesadas (`scipy`, `trimesh`, `torch`, `sklearn`, `pandas`, `matplotlib`) dentro de la
 función que las usa, no arriba del archivo: así el plugin no demora el arranque.
@@ -40,7 +40,7 @@ def suavizar(malla):
    ```
    Deja `dist/omnicad_plugin_<...>-py3-none-any.whl` dentro de la carpeta.
 4. En OmniCAD: **Archivo › Plugins › Instalar plugin…**, elegí el `.whl`, confirmá, marcá el plugin y **Aceptar**.
-5. Reiniciá OmniCAD. Comprobá que cargó:
+5. Los comandos ya están en UTILIDADES › COMPLEMENTOS, sin reiniciar. Comprobá que cargó:
    ```bash
    omnicad call list_plugins
    ```
@@ -198,7 +198,7 @@ Dentro de `ejecutar(self, estado, ctx)`:
 
 Desde un agente: `run_operation` (`type`, `params`) agrega el paso, `edit_feature` lo cambia y `describe_operation`
 muestra sus parámetros. Un archivo que usa un plugin que no está activo no se abre (para no perder pasos): avisa
-«Falta activar el plugin <ID>: Archivo › Plugins…, marcalo y reiniciá OmniCAD».
+«Falta activar el plugin <ID>: Archivo › Plugins…, marcalo, aceptá y volvé a abrir el archivo».
 
 ## Tarjetas: el diálogo de la operación
 
@@ -420,9 +420,21 @@ valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defect
 
 ## Probar mientras lo hacés
 
-- Más rápido que reinstalar: instalá tu carpeta en el entorno de OmniCAD con `pip install -e /ruta/a/mi_plugin`
-  y arrancá con la variable `OMNICAD_PLUGINS=<ID>` (varios, separados por comas). Con la variable puesta,
-  Archivo › Plugins queda de solo lectura.
+No hace falta cerrar OmniCAD para ver un cambio (SDK 1.13). La recarga vuelve a leer el código del plugin, cambia sus
+comandos, menús y botones y recalcula sus pasos en todas las pestañas.
+
+- **Con el `.whl` instalado:** armalo otra vez y en Archivo › Plugins elegí el plugin › **Actualizar plugin…**. Queda
+  activado y corriendo.
+- **Más rápido, sin empaquetar:** instalá tu carpeta en el entorno de OmniCAD con `pip install -e /ruta/a/mi_plugin`
+  y arrancá con la variable `OMNICAD_PLUGINS=<ID>` (varios, separados por comas). Con la variable puesta, Archivo ›
+  Plugins queda de solo lectura. Después de cada cambio: **Recargar plugin** en esa ventana, o la herramienta
+  `reload_plugin(plugin="<ID>")` (MCP; con la ventana conectada, también la actualiza).
+- **CLI:** cada `omnicad call` ya lee el código nuevo. Dentro de un `omnicad batch`, usá el paso `reload_plugin`.
+- Si el código nuevo no carga, **queda andando la versión de antes** y el mensaje dice qué falló. Con
+  **Actualizar plugin…** tampoco se pierde el `.whl` anterior.
+- Cerrá antes la tarjeta o el boceto que tengas abierto. No se recarga desde `execute_code` ni desde una acción.
+- No se recarga: las bibliotecas que importa el plugin (solo sus módulos), ni se paran los hilos que haya abierto.
+  Para **quitar o desactivar** un plugin sí hay que reiniciar. Un `.omplugin` nativo corre afuera: no lo necesita.
 - `omnicad call list_plugins` dice qué cargó y, si no cargó, el motivo exacto (qué campo, qué tipo, qué versión).
 - `omnicad call check_plugin_package path=dist/<archivo>.whl` revisa el paquete sin ejecutar su código. Si encuentra
   una importación pesada fuera de una función, avisa con el archivo y la línea. Al instalar, podés verlos en
@@ -432,9 +444,9 @@ valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defect
 
 ## Actualizar, desactivar y eliminar
 
-Guardá tus diseños y cerrá las otras sesiones de OmniCAD, CLI y MCP. En Archivo › Plugins: desmarcá el plugin,
-Aceptar y reiniciá. Después elegilo y usá **Actualizar plugin…** (mismo ID) o **Eliminar plugin…**. Marcalo de nuevo
-y reiniciá. Los diseños que usan sus operaciones no se abren mientras falte el plugin. Instalar, activar, actualizar y
+**Actualizar plugin…** (mismo ID) anda con el plugin activado: lo recarga en el momento. Las otras sesiones de CLI o
+MCP abiertas siguen con el código viejo hasta que llamen `reload_plugin`. Para **Eliminar plugin…**: guardá tus
+diseños, cerrá las otras sesiones, desmarcá el plugin, Aceptar, reiniciá y elegilo. Los diseños que usan sus operaciones no se abren mientras falte el plugin. Instalar, activar, actualizar y
 eliminar una rueda `.whl` son decisiones de la persona: no hay herramientas MCP ni CLI para eso, a propósito.
 
 Los plugins nativos `.omplugin` (motores de Windows o Linux que corren fuera de OmniCAD, P-268) se instalan, actualizan y
@@ -1048,7 +1060,8 @@ No hay dependencias nuevas. La vista no modifica el documento ni concede permiso
 | `declará antes la clase con @plugin.operacion` | `plugin.comando` va después de `@plugin.operacion` |
 | `El plugin necesita el SDK 1.1` | Actualizá OmniCAD o bajá `sdk_minimo` |
 | `Plugin vacío` | Declará al menos una herramienta, operación, panel o evento |
-| `Falta activar el plugin <ID>` (al abrir) | Activá ese plugin y reiniciá |
+| `Falta activar el plugin <ID>` (al abrir) | Activá ese plugin y volvé a abrir el archivo |
+| `No se recargó <ID>, sigue como antes: …` | Arreglá lo que dice y recargá de nuevo |
 
 ## Lista de control antes de compartirlo
 
@@ -1063,8 +1076,8 @@ No hay dependencias nuevas. La vista no modifica el documento ni concede permiso
 
 Seguí esta guía en orden: copiá el ejemplo más parecido de `ejemplos/plugins/`, cambiá el ID en los tres lugares
 (`pyproject.toml`, nombre del módulo y prefijo de `TIPO`), escribí el código, armá el paquete con `pack_plugin` y
-pedile a la persona que lo instale y lo active en Archivo › Plugins (vos no podés). Después de reiniciar, verificá con
-`list_plugins` y probá cada herramienta u operación con un resultado numérico. No pongas `__` en los nombres, no
+pedile a la persona que lo instale y lo active en Archivo › Plugins (vos no podés). Después verificá con
+`reload_plugin` y `list_plugins` y probá cada herramienta u operación con un resultado numérico. No pongas `__` en los nombres, no
 importes Qt y no cambies un `TIPO` ya publicado.
 
 ### Python externo autosuficiente (formato 8, P-277)
