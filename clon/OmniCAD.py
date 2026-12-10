@@ -94,6 +94,10 @@ def _booleanas_en_serie():
 
 def main(argv=None):
     argumentos = sys.argv[1:] if argv is None else argv
+    if argumentos[:1] == ["--lanzador-aislado"]:   # dentro de los namespaces de Linux (app instalada)
+        from omnicad import sdk_aislamiento_linux
+        sys.argv[1:] = argumentos[1:]
+        return sdk_aislamiento_linux.principal()
     if argumentos[:1] == ["--custodia-nativa"]:
         from omnicad import sdk_custodia_nativa
         return sdk_custodia_nativa.principal(argumentos[1:])

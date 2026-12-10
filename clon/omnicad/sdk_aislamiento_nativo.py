@@ -64,7 +64,14 @@ def _bibliotecas_sistema():
                     raise OSError(SIN_LINUX)
 
 
-def envolver(paquete, trabajo, argv, *, bibliotecas=(), confirmar=False):
+def _comando_lanzador():
+    if getattr(sys, "frozen", False):
+        # La app instalada no trae el `.py` y `sys.executable` puede ser omnicad-cli/-mcp: lo atiende OmniCAD.
+        return [str(Path(sys.executable).with_name("OmniCAD")), "--lanzador-aislado"]
+    return [sys.executable, "-I", "-S", str(_LANZADOR.resolve())]
+
+
+def envolver(paquete,trabajo, argv, *, bibliotecas=(), confirmar=False):
     """Comando fijo de confianza; argv=None comprueba el aislamiento, sin motor."""
     if sys.platform != "linux" or paquetes.plataforma_actual() != "linux-x64" or os.getuid() == 0:
         raise OSError(SIN_LINUX)
@@ -91,7 +98,7 @@ def envolver(paquete, trabajo, argv, *, bibliotecas=(), confirmar=False):
     if confirmar:
         comando.insert(0, "--confirmar")
     return [str(util), "--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",
-            "--fork", "--kill-child", sys.executable, "-I", "-S", str(_LANZADOR.resolve()),
+            "--fork", "--kill-child", *_comando_lanzador(),
             str(paquete), str(trabajo), *comando]
 
 

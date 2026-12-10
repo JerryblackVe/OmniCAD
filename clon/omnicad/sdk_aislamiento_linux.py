@@ -180,6 +180,15 @@ def entorno_motor(comando, bibliotecas=()):
     return entorno
 
 
+def principal():
+    """`main` con el código 125 que espera el ejecutor; la app instalada entra por acá (`--lanzador-aislado`)."""
+    try:
+        main()
+    except (OSError, ValueError, IndexError):
+        print("No disponible: aislamiento Linux", file=sys.stderr, flush=True)
+        raise SystemExit(125) from None
+
+
 def main():
     if sys.platform != "linux" or os.getuid() != 0 or os.getpid() != 1:
         raise OSError("Namespaces no aplicados")
@@ -204,8 +213,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (OSError, ValueError, IndexError):
-        print("No disponible: aislamiento Linux", file=sys.stderr, flush=True)
-        raise SystemExit(125) from None
+    principal()
