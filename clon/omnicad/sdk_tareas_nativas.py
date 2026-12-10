@@ -7,6 +7,7 @@ Etapa 3b: `iniciar` / `trabajo` / `cancelar` son el único registro de trabajos;
 Asistente IA, el MCP y la CLI (las herramientas `*_plugin_task`)."""
 import json
 import math
+import secrets
 import threading
 from pathlib import Path
 
@@ -273,7 +274,7 @@ def fuentes_entrada(declarados, elegidos, documento=None, cancelacion=None):
 
 
 def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, cancelacion=None, documento=None,
-            exclusivo=False, usar_cache=False):
+            exclusivo=False, usar_cache=False, ident=None):
     """Lanza la tarea con copias de los cuerpos por puerto y devuelve el trabajo sin esperar."""
     registro = gestor.instalados().get(plugin) or {}
     tarea = registro.get("manifest", {}).get("tasks", {}).get(tarea_id) or {}
@@ -284,6 +285,8 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, canc
     if type(usar_cache) is not bool:
         raise ValueError("La opción de caché debe ser booleana")
     modo = {"exclusivo": True} if exclusivo else {}
+    if ident:
+        modo["ident"] = ident
     if usar_cache and cache.permitida(registro["manifest"], tarea_id):
         modo["usar_cache"] = True
     if "inputs" not in tarea and entradas is None:
@@ -298,6 +301,67 @@ def iniciar(plugin, tarea_id, valores=None, cuerpos=None, *, entradas=None, canc
     origenes = {n: v for n, v in elegidos.items() if enlaces.es_enlace(v)}
     return _lanzar(plugin, tarea_id, tarea, registro["sha256"], valores, entradas=fuentes,
                    cancelacion=cancelacion, origenes=origenes, **modo)
+
+
+class _Arrancando:
+    """Un trabajo que todavía revisa el paquete y escribe sus entradas en su hilo (B-1081)."""
+    archivo, ejecucion, resultados = None, None, {}
+    progreso = 0.0
+
+    def __init__(self, plugin, tarea_id):
+        self.id, self.plugin, self.tarea_id = secrets.token_hex(6), plugin, tarea_id
+        self.titulo = gestor.instalados().get(plugin, {}).get("manifest", {}).get("tasks", {}).get(tarea_id, {}).get(
+            "title", tarea_id)
+        self.estado, self.mensaje, self.error = "en_cola", "Preparando la tarea", None
+        self.evento = threading.Event()
+        self.hilo = None
+
+    def cancelar(self):
+        self.evento.set()
+        real = _TRABAJOS.get(self.id, self)
+        if real is not self:
+            real.cancelar()
+
+    def esperar(self, timeout=None):
+        self.hilo.join(timeout)
+        real = _TRABAJOS.get(self.id, self)
+        return self.estado if real is self else real.esperar(timeout)
+
+    def datos(self):
+        return {"job": self.id, "plugin": self.plugin, "task": self.tarea_id, "title": self.titulo,
+                "state": self.estado, "progress": None, "message": self.mensaje, "has_result": False,
+                "engine_output": "", "recovered": False, "can_retry": False}
+
+
+def iniciar_sin_esperar(plugin, tarea_id, valores=None, cuerpos=None, *, plazo=0.1, **opciones):
+    """`iniciar` en un hilo, para no trabar la ventana (B-1081). Si en `plazo` segundos ya arrancó o falló, se comporta
+    igual que `iniciar`; si no, devuelve el trabajo «en_cola» y `trabajo(id)` dice después cómo siguió."""
+    nuevo = _Arrancando(plugin, tarea_id)
+
+    def arrancar():
+        try:
+            real = iniciar(plugin, tarea_id, valores, cuerpos, ident=nuevo.id, cancelacion=nuevo.evento, **opciones)
+        except BaseException as error:          # hilo aparte: sin esto quedaría «en_cola» para siempre
+            nuevo.error = error
+            nuevo.mensaje = str(error) or type(error).__name__
+            nuevo.estado = "cancelado" if isinstance(error, InterruptedError) else "fallido"
+            if (_base_historial() / nuevo.id).is_dir():        # el historial lo guardó y sabe si se puede repetir
+                with _CANDADO:
+                    _TRABAJOS.pop(nuevo.id, None)
+        else:
+            if nuevo.evento.is_set():
+                real.cancelar()
+
+    nuevo.hilo = threading.Thread(target=arrancar, daemon=True, name=f"arranque-{nuevo.id}")
+    with _CANDADO:
+        _TRABAJOS[nuevo.id] = nuevo
+    nuevo.hilo.start()
+    nuevo.hilo.join(plazo)
+    if nuevo.error is not None:
+        with _CANDADO:
+            _TRABAJOS.pop(nuevo.id, None)
+        raise nuevo.error
+    return _TRABAJOS.get(nuevo.id, nuevo)
 
 
 def _lanzar(plugin, tarea_id, tarea, sha, valores, *args, origenes=None, usar_cache=False, **opciones):

@@ -1,6 +1,8 @@
 """P-268 etapa 3a: la geometría de un plugin nativo entra como copia y vuelve validada; aplicarla es UN paso que
 guarda la geometría en la receta (el documento se abre sin el plugin) y pide «aplicar_resultados»."""
 import importlib.util
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,6 +14,7 @@ from omnicad import sdk_gestor_nativo as gestor
 from omnicad import sdk_tareas_nativas as tareas
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import malla as ml
+from omnicad.registro_uso.detector import UMBRALES
 from omnicad.timeline.documento import Documento
 from test_sdk_ejecutor_nativo import NATIVO, PY, WIN, _entorno
 
@@ -190,8 +193,9 @@ def motor(monkeypatch, tmp_path, plugin):
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
     monkeypatch.setattr(gestor, "config", lambda _: {})
 
-    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, preparado, sha_esperado, cancelacion, **opciones):
-        carpeta = tmp_path / "trabajos" / uuid.uuid4().hex[:12]
+    def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, preparado, sha_esperado, cancelacion, ident=None,
+                      **opciones):
+        carpeta = tmp_path / "trabajos" / (ident or uuid.uuid4().hex[:12])
         carpeta.mkdir(parents=True)
         if entrada:
             entrada(carpeta / "entrada.stl")
@@ -226,6 +230,63 @@ def test_la_api_corre_exporta_y_aplica(tmp_path, motor):
     assert sum(map(tuple, r["result"]["bbox"]), ()) == pytest.approx((-5, -5, 0, 5, 5, 10))
     assert len(sesion.doc.estado_final.cuerpos) == 2
     assert api.llamar(sesion, "undo", {})["ok"] and len(sesion.doc.estado_final.cuerpos) == 1
+
+
+@NATIVO
+def test_b1081_en_vivo_start_plugin_task_no_espera_el_arranque(motor, monkeypatch):
+    sesion = _caja()
+    sesion.al_deshacer = lambda *_: None               # así la arma el puente en vivo
+    pedido = {"plugin": "motor", "task": "copiar", "bodies": [next(iter(sesion.doc.estado_final.cuerpos))]}
+    seguir, falla, escribir = threading.Event(), [], tareas.escribir_entrada
+
+    def lenta(*args):
+        seguir.wait(30)
+        if falla:
+            raise falla[0]
+        return escribir(*args)
+    monkeypatch.setattr(tareas, "escribir_entrada", lenta)
+
+    def arrancar():
+        antes = time.monotonic()
+        r = api.llamar(sesion, "start_plugin_task", pedido)
+        assert time.monotonic() - antes < UMBRALES["bloqueo_ui_ms"] / 1000 and r["ok"] and r["result"]["state"] == "en_cola", r
+        return r["result"]["job"]
+
+    job = arrancar()                                    # la entrada sigue trabada y ya hay ID
+    assert api.llamar(sesion, "get_plugin_task", {"job": job})["result"]["state"] == "en_cola"
+    seguir.set()
+    assert tareas.trabajo(job).esperar(30) == "listo" and tareas.trabajo(job).id == job
+
+    seguir.clear()
+    job = arrancar()
+    assert api.llamar(sesion, "cancel_plugin_task", {"job": job, "wait": False})["ok"]
+    seguir.set()
+    assert tareas.trabajo(job).esperar(30) == "cancelado"
+
+    seguir.clear()
+    job = arrancar()
+    falla.append(ValueError("entrada rota"))
+    seguir.set()
+    assert tareas.trabajo(job).esperar(30) == "fallido"
+    assert api.llamar(sesion, "get_plugin_task", {"job": job})["result"]["message"] == "entrada rota"
+
+    def sin_motor(*_a, **_k):                          # falla con las entradas ya guardadas: manda el historial
+        seguir.wait(30)
+        raise OSError("sin motor")
+    with monkeypatch.context() as m:
+        m.setattr(ejecutor, "Ejecucion", sin_motor)
+        m.setattr(tareas, "escribir_entrada", escribir)
+        seguir.clear()
+        job = arrancar()
+        arranque = tareas.trabajo(job)
+        seguir.set()
+        assert arranque.esperar(30) == "fallido"
+        guardado = tareas.trabajo(job)
+        assert isinstance(guardado, tareas.TrabajoGuardado) and guardado.datos()["message"] == "sin motor"
+
+    antes = set(tareas._TRABAJOS)                      # un error inmediato vuelve como siempre, sin trabajo colgado
+    r = api.llamar(sesion, "start_plugin_task", pedido)
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and set(tareas._TRABAJOS) == antes, r
 
 
 @NATIVO

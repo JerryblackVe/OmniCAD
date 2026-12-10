@@ -136,7 +136,7 @@ _PERMISO_FORMATO = {n: f["permiso"] for n, f in REGISTRO_FORMATOS.items()}
 def _ruta_valida(ruta):
     # Un subconjunto portable de Windows: sin ADS, dispositivos ni alias por punto final.
     return (isinstance(ruta, str) and 0 < len(ruta) <= 240
-            and all(re.fullmatch(r"[A-Za-z0-9_. -]{1,100}", parte)
+            and all(re.fullmatch(r"[A-Za-z0-9_.+ -]{1,100}", parte)      # «+»: libstdc++.so, terminfo del runtime
                     and parte not in (".", "..") and not parte.endswith((".", " "))
                     and not PureWindowsPath(parte).is_reserved()
                     for parte in ruta.split("/")))

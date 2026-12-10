@@ -210,6 +210,8 @@ def test_ejemplo_numpy_real(tmp_path, monkeypatch):
     valores = [os.environ.get(n) for n in nombres]
     if not all(valores):
         pytest.skip("Falta runtime científico de distribución y licencias")
+    if sys.platform == "linux":      # conftest finge win-amd64
+        monkeypatch.setattr(paquetes, "plataforma_actual", lambda: "linux-x64")
     if not gestor.disponible():
         pytest.skip("Sin controles nativos disponibles")
     runtime, licencia, version, deps, licencia_numpy = valores
@@ -248,3 +250,9 @@ def test_ejemplo_numpy_real(tmp_path, monkeypatch):
             e.cancelar()
             e.esperar()
         e.descartar()
+
+
+def test_ruta_con_mas():
+    """El runtime reubicable de Linux y libstdc++ traen «+» en sus nombres."""
+    assert paquetes._ruta_valida("libraries/libstdc++.so.6")
+    assert not paquetes._ruta_valida("engines/a:b")

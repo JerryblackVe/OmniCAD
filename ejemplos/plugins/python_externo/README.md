@@ -8,7 +8,9 @@ Windows: distribución embebible CPython, con python.exe, DLL, ZIP de biblioteca
 estándar y pythonXY._pth (ZIP y punto, sin import site). Linux: distribución
 relocatable con bin/python3 regular y lib/python3.X, encodings, bibliotecas
 dinámicas compatibles con el ABI permitido en P-271; sin enlaces simbólicos ni
-pyvenv.cfg. No basta con copiar un venv. No usar rutas absolutas de compilación.
+pyvenv.cfg. Si el runtime de Linux trae enlaces (python-build-standalone), copialo
+con `cp -rL python python_plano` y usá la copia; `share/terminfo` queda fuera del
+paquete. No basta con copiar un venv. No usar rutas absolutas de compilación.
 El autor debe incluir todas las licencias de los componentes que distribuya.
 
 En la PC de desarrollo:

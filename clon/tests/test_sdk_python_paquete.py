@@ -114,6 +114,8 @@ def test_ejemplo_real(tmp_path, monkeypatch):
     version = os.environ.get("OMNICAD_PYTHON_VERSION")
     if not all((runtime, licencia, version)):
         pytest.skip("Falta runtime Python relocatable de prueba y su licencia/versión")
+    if sys.platform == "linux":      # conftest finge win-amd64
+        monkeypatch.setattr(paquetes, "plataforma_actual", lambda: "linux-x64")
     if not gestor.disponible():
         pytest.skip("Sin controles nativos disponibles")
     from omnicad import sdk

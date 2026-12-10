@@ -563,7 +563,7 @@ def valor_argumento(nombre, declarado, valor):
 
 
 def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None, cancelacion=None, sha_esperado=None,
-                  preparado=None, config_esperada=None, exclusivo=False, buscar_cache=None):
+                  preparado=None, config_esperada=None, exclusivo=False, buscar_cache=None, ident=None):
     """Corre la tarea `tarea_id` del plugin nativo `nombre` con `valores` ({arg: valor}) y, si la tarea pide
     entrada, una copia del archivo `entrada` (o lo que escriba `entrada(ruta)`, p. ej.
     `sdk_tareas_nativas.escribir_entrada`). Devuelve la `Ejecucion` (no espera). Deniega por defecto."""
@@ -614,7 +614,7 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
     paquete = Path(_corta(gestor.extraccion(nombre)))       # comprueba que sus archivos no cambiaron
     motor = paquete.joinpath(*manifiesto["engines"][tarea["engine"]].split("/"))
     limites = paquetes.limites_efectivos(tarea)
-    trabajo = carpeta_trabajos() / secrets.token_hex(6)
+    trabajo = carpeta_trabajos() / (ident or secrets.token_hex(6))
     trabajo.mkdir(parents=True)
     turno = None
     try:

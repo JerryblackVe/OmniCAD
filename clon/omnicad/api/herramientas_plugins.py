@@ -254,6 +254,8 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
         raise error("INVALID_ARGUMENTS", "No existe la tarea del plugin", "Consultá list_plugin_tasks.")
     if inputs is not None and bodies is not None:
         raise error("INVALID_ARGUMENTS", "Elegí bodies o inputs, no ambos", "Consultá list_plugin_tasks.")
+    # `al_deshacer` solo lo arma el puente en vivo: ahí la herramienta corre en el hilo de la ventana (B-1081).
+    iniciar = tareas.iniciar_sin_esperar if getattr(sesion, "al_deshacer", None) else tareas.iniciar
     if inputs is not None or "inputs" in tarea:
         declarados, _ = puertos.puertos(tarea)
         try:
@@ -266,10 +268,10 @@ def start_plugin_task(sesion, plugin: str, task: str, bodies: list[str] | None =
                     **({"usar_cache": True} if use_cache else {})}
         if any(declarados[n].get("source") == "parameters" for n in entradas):
             opciones["documento"] = sesion.doc
-        t = _tarea(tareas.iniciar, plugin, task, args, **opciones)
+        t = _tarea(iniciar, plugin, task, args, **opciones)
     else:
         cuerpos = [sesion.cuerpo(ref) for ref in bodies or []]
-        t = _tarea(tareas.iniciar, plugin, task, args, cuerpos,
+        t = _tarea(iniciar, plugin, task, args, cuerpos,
                    **({"exclusivo": True} if sequential else {}), **({"usar_cache": True} if use_cache else {}))
     return t.datos()
 

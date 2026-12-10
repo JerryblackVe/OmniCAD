@@ -20,6 +20,9 @@ def huella(ruta):
 
 def _incorporar(archivos, carpeta, prefijo):
     for ruta in carpeta.rglob("*"):
+        # Descripciones de terminal del runtime de Linux: un motor no las usa y sus nombres chocan sin mayúsculas.
+        if ruta.relative_to(carpeta).as_posix().startswith("share/terminfo/"):
+            continue
         if ruta.is_symlink():
             raise ValueError(f"El runtime contiene un enlace: {ruta.relative_to(carpeta)}")
         if ruta.is_dir():
