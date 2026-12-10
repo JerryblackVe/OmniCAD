@@ -23,6 +23,8 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 ## Sigue (en orden)
 
+**Gerardo, 10/12:** B-1104 (menú CREAR tapa la cinta) y B-1105 (arrastrar en Preferencias › Cinta) van en el primer hueco libre.
+
 **Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en curso P-401, P-403, P-404, P-407 y los eventos de P-395; siguen P-406, el resto de P-395 y P-396. Después del SDK: P-411 (sacar OmniKernel y la sección «Geometría» de Preferencias, Gerardo 10/12; empieza con P-404 ya en main), P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
