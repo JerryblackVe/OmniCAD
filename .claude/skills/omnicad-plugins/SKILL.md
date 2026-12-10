@@ -20,7 +20,7 @@ en falla, `error_kind` y `pistas`.
 
 | Quiero... | Tipo | Ejemplo para copiar |
 |---|---|---|
-| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica` |
+| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion` |
 | Un programa propio (Rust, C++, Python incluido, ciencia con NumPy) que lee y escribe datos | **Plugin nativo** `.omplugin` (motor fuera de proceso, con límites) | `ejemplos/plugins/motor_nativo`, `ejemplos/plugins/python_externo` |
 
 Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de otro lenguaje o de otro autor.
@@ -32,6 +32,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
 2. Escribí el código. No importes Qt. Las bibliotecas pesadas se importan dentro de la función que las usa.
    Tarjeta que elige perfiles, curvas, planos, ejes, puntos o varios tipos: `sdk_minimo="1.2"` y, en `ejecutar`,
    `sdk.resolver_perfiles` / `sdk.resolver_seleccion` (README de plugins › «Selección y referencias»).
+   Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo, Aceptar y reiniciar OmniCAD.

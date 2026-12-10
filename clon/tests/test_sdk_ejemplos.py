@@ -1,4 +1,6 @@
-"""Los 3 ejemplos de docs/plugins/README.md, de punta a punta: empaquetar, instalar, activar y usar (P-240)."""
+"""Los 4 ejemplos de docs/plugins/README.md, de punta a punta: empaquetar, instalar, activar y usar (P-240, P-392)."""
+import asyncio
+import json
 import logging
 import math
 import os
@@ -155,3 +157,110 @@ def test_parametrica_saliente_sigue_al_modelo(activar, caplog):
                             "diametro": "4 mm", "alto": "2 mm", "operacion": "unir"}, ctx)
     estado, _ = doc.previsualizar(op)
     assert geo.volumen(next(iter(estado.cuerpos.values())).forma) == pytest.approx(8000 + math.pi * 4 * 2)
+
+
+# ---------------------------------------------------------------- 04_extrusion (P-392)
+EXTRUSION = "plugin_extrusion__perfiles_v1"
+CUAL = {"sketch": "Boceto1", "profile": "largest"}     # la forma corta que manda un agente
+
+
+def _boceto(*rectangulos, acotar=False):
+    """Boceto XY con esos rectángulos (x1, y1, x2, y2); con `acotar`, la cota del ancho y la del alto del primero."""
+    sesion = api.Sesion()
+    _llamar(sesion, "create_sketch", plane="XY")
+    cotas = []
+    for i, (x1, y1, x2, y2) in enumerate(rectangulos):
+        lineas = _llamar(sesion, "draw_rectangle", x1=x1, y1=y1, x2=x2, y2=y2)["entities"]
+        if acotar and not i:
+            cotas = [_llamar(sesion, "add_dimension", sketch="Boceto1", type="distance", entities=[linea["id"]], value=v)
+                     for linea, v in zip(lineas[:2], (x2 - x1, y2 - y1), strict=True)]
+    return sesion, cotas
+
+
+def _solido(sesion):
+    cuerpos = list(sesion.doc.estado_final.cuerpos.values())
+    assert len(cuerpos) == 1 and geo.es_valida(cuerpos[0].forma)
+    return geo.volumen(cuerpos[0].forma)
+
+
+def _extruir(sesion):
+    return _llamar(sesion, "run_operation", type=EXTRUSION, params={"perfiles": [CUAL]})
+
+
+def test_extrusion_empaquetada_pasa_la_revision(tmp_path):
+    sesion = api.Sesion()
+    armado = _llamar(sesion, "pack_plugin", folder=str(EJEMPLOS / "04_extrusion"), output=str(tmp_path))
+    revision = _llamar(sesion, "check_plugin_package", path=armado["path"])
+    assert revision["id"] == "extrusion" and revision["valid"], revision
+
+
+def test_extrusion_sigue_a_la_cota_y_al_reabrir(activar, tmp_path):
+    activar("04_extrusion")
+    sesion, cotas = _boceto((0, 0, 20, 30), acotar=True)
+    _extruir(sesion)
+    assert _solido(sesion) == pytest.approx(6000)
+    ancho = cotas[0]["dimension"]["id"]
+    _llamar(sesion, "edit_dimension", sketch="Boceto1", dimension=ancho, value=25)
+    assert _solido(sesion) == pytest.approx(7500)
+
+    ruta = str(tmp_path / "perfil.omnicad")
+    _llamar(sesion, "save_document", path=ruta)
+    otra = api.Sesion()
+    _llamar(otra, "open_document", path=ruta)
+    assert _solido(otra) == pytest.approx(7500)
+    _llamar(otra, "edit_dimension", sketch="Boceto1", dimension=ancho, value=35)     # la referencia sigue viva
+    assert _solido(otra) == pytest.approx(10500)
+
+
+def test_extrusion_de_un_anillo_con_hueco(activar):
+    activar("04_extrusion")
+    sesion, _ = _boceto((0, 0, 40, 60), (10, 20, 20, 40))
+    _extruir(sesion)
+    assert _solido(sesion) == pytest.approx(22000)
+    assert "sketch" in _llamar(sesion, "describe_operation", type=EXTRUSION)["doc"]    # un agente ve la forma corta
+
+
+def test_extrusion_desde_la_tarjeta(activar):
+    from omnicad.ui.comando import ContextoComando, hit_desde_ref
+    from omnicad.ui.comandos.plugins import crear_comando
+
+    activar("04_extrusion")
+    sesion, _ = _boceto((0, 0, 20, 30))
+    _extruir(sesion)
+    perfil = sesion.doc.operaciones[-1].p["perfiles"][0]
+    _llamar(sesion, "undo")
+    comando = crear_comando(EXTRUSION, sdk.COMANDOS_VISUALES[EXTRUSION])()
+    ctx = ContextoComando(sesion.doc)
+    op = comando.construir({"perfiles": [hit_desde_ref(perfil, sesion.doc.estado_final)], "distancia": "5 mm"}, ctx)
+    estado, _ = sesion.doc.previsualizar(op)
+    assert geo.volumen(next(iter(estado.cuerpos.values())).forma) == pytest.approx(3000)
+
+
+def test_extrusion_por_cli(activar, tmp_path, capsys):
+    from omnicad.cli import main
+
+    activar("04_extrusion")
+    sesion, _ = _boceto((0, 0, 20, 30))
+    ruta = str(tmp_path / "perfil.omnicad")
+    _llamar(sesion, "save_document", path=ruta)
+    params = json.dumps({"perfiles": [CUAL]})
+    assert main(["call", "run_operation", "--doc", ruta, f"type={EXTRUSION}", f"params={params}"]) == 0, capsys.readouterr()
+    otra = api.Sesion()
+    _llamar(otra, "open_document", path=ruta)
+    assert _solido(otra) == pytest.approx(6000)
+
+
+def test_extrusion_por_mcp(activar):
+    from mcp.client import Client
+    from omnicad.servidor_mcp import crear_servidor
+
+    activar("04_extrusion")
+    sesion, _ = _boceto((0, 0, 20, 30))
+
+    async def caso():
+        async with Client(crear_servidor(sesion)) as cliente:
+            return await cliente.call_tool("run_operation", {"type": EXTRUSION, "params": {"perfiles": [CUAL]}})
+
+    respuesta = asyncio.run(asyncio.wait_for(caso(), 60))
+    assert not respuesta.is_error and json.loads(respuesta.content[0].text)["ok"], respuesta.content
+    assert _solido(sesion) == pytest.approx(6000)
