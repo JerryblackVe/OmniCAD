@@ -23,7 +23,7 @@ EJEMPLOS = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins"
 def activar(monkeypatch, tmp_path):
     """Empaqueta un ejemplo, lo instala en una carpeta de datos temporal, lo autoriza y lo carga como al arrancar."""
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
-    for nombre, valor in (("COMANDOS_VISUALES", {}), ("CARGADOS", {}), ("ERRORES_CARGA", {}),
+    for nombre, valor in (("COMANDOS_VISUALES", {}), ("UBICACIONES", {}), ("CARGADOS", {}), ("ERRORES_CARGA", {}),
                           ("_MANEJADORES", {e: [] for e in sdk.EVENTOS})):
         monkeypatch.setattr(sdk, nombre, valor)
     monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)

@@ -12,7 +12,8 @@ from PySide6.QtWidgets import QApplication, QToolButton  # noqa: E402
 
 from omnicad.nucleo import geometria as geo  # noqa: E402
 from omnicad.nucleo import referencias as refs  # noqa: E402
-from omnicad.ui.sugerencias import MAXIMO, SUGERIDOS, comandos_sugeridos, tipos_de_seleccion  # noqa: E402
+from omnicad.api.cinta_personal import SUGERIDOS  # noqa: E402
+from omnicad.ui.sugerencias import MAXIMO, comandos_sugeridos, tipos_de_seleccion  # noqa: E402
 
 TODOS = {c for lista in SUGERIDOS.values() for c in lista}
 

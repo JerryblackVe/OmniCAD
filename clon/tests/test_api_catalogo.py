@@ -31,6 +31,8 @@ ESPERADAS = {"documento": {"get_scene_info", "new_document", "open_document", "s
                             "list_shortcuts", "set_shortcut", "reset_shortcuts",
                             # P-164: cinta personalizable
                             "get_ribbon", "set_ribbon_section", "reset_ribbon",
+                            # P-394: catálogo de herramientas
+                            "list_tool_catalog", "set_tool_visibility", "set_tool_suggestions",
                             # P-166: temas de color
                             "list_themes", "set_theme",
                             # MCP-50 (tests/test_api_vivo.py): la selección de la ventana en vivo
@@ -62,7 +64,7 @@ def temporales():
 def test_herramientas_registradas_por_grupo():
     for grupo, nombres in ESPERADAS.items():
         assert {h["nombre"] for h in api.catalogo(grupo)} == nombres
-    assert len(api.catalogo(["documento", "parametros"])) == 72
+    assert len(api.catalogo(["documento", "parametros"])) == 75
 
 
 def test_esquemas_validos_y_documentados():

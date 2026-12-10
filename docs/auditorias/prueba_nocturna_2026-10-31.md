@@ -531,3 +531,4 @@ Prompt en `docs/arreglos_qwen.md` (B-210, B-211, B-214, B-216, B-217, B-209, H-9
 - **2026-12-10, P-391 (E7/E11, UX-19, Windows):** persona nueva con una tarjeta de plugin que pide «perfil o cara plana»: ¿entiende qué puede clickear y por qué no entra otra cosa? Medir el tiempo.
 - **2026-12-10, P-392 (mouse real, Windows):** con `04_extrusion` instalado, extruir un boceto eligiendo el perfil con clic, aceptar y editar con doble clic.
 - **2026-12-10, P-393 (mouse real, Windows):** con `04_extrusion` instalado, arrastrar la flecha, escribir la distancia, Esc y Aceptar; doble clic para editar.
+- **2026-12-10, P-394 (E7/E11, mouse real, UX-19, Windows):** persona nueva en Preferencias › Cinta: ocultar una herramienta, volver a mostrarla, sugerir un plugin al elegir un perfil (clic derecho) y restaurar; ¿entiende la casilla y el clic derecho? Medir el tiempo.

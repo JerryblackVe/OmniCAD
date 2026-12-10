@@ -16,11 +16,10 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | e10-b1072 (worktree B-1072) | B-1072 | Traba tras editar una solevación de superficie |
 | OpenCode Sol (VPS) | B-1076 | Vaciado de la tina (círculo → ranura) cortado a los 25 s |
 | p393-asas (worktree P-400) | P-400 | SDK 3.0 · acción de plugin: tarjeta sin paso y `sdk.llamar` |
-| p391-seleccion (worktree P-394) | P-394 | SDK 3.0 · catálogo único de herramientas |
 
 ## Sigue (en orden)
 
-**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en curso P-400 y P-394; siguen P-403, P-404, P-405, P-401, P-406, P-407, P-395, P-402 y P-396. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
+**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en curso P-400; siguen P-403, P-404, P-405, P-401, P-406, P-407, P-395, P-402 y P-396. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 

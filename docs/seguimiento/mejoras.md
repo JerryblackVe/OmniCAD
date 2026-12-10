@@ -6,11 +6,10 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 37 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
+Abierto 36 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| P-394 | SDK 3.0 · Catálogo único de herramientas nativas y de plugins: mostrar/ocultar, ubicar en cinta y sugerencias, restaurar | Abierto | Alta | Auditar primero lo existente (personalizar/anclar de la cinta, `ui/sugerencias.py`, P-169, atajos); ID estable, ocultar sin desregistrar, sugerencias por contexto, MCP/CLI. [plan](../plugins/SDK_3.0_plan.md) | `ui/cinta.py` personalizar; `ui/sugerencias.py` | 2026-12-10 |
 | P-395 | SDK 3.0 · Eventos, superposiciones, controles en el visor y comandos de boceto para plugins | Abierto | Muy alta | Se parte en ítems al llegar (fases 3 y 7.3–7.5 del encargo); sin ventanas de desarrollo. [plan](../plugins/SDK_3.0_plan.md) | Encargo SDK 3.0 de Gerardo (10/12) | 2026-12-10 |
 | P-396 | SDK 3.0 · Protocolo multilenguaje: plugin interactivo con motor externo con los mismos descriptores, ejemplos Python y Rust | Abierto | Muy alta | Mismo contrato de datos que P-391–P-393; previa contra proceso externo sin trabar la ventana; respeta el aislamiento del SDK 2.1. [plan](../plugins/SDK_3.0_plan.md) | Encargo SDK 3.0 de Gerardo (10/12) | 2026-12-10 |
 | P-400 | SDK 3.0 · Acción de plugin: tarjeta sin paso de timeline que llama cualquier herramienta de la app (`sdk.llamar`), para boceto, uniones, color, animación y exportar | Abierto | Alta | Botón de ejemplo que en un solo deshacer dibuja un boceto, crea una unión y cambia un color; MCP/CLI, test y doc. Hoy `sdk.py` exige una operación para tener tarjeta | Auditoría de huecos del SDK (10/12); [plan](../plugins/SDK_3.0_plan.md) | 2026-12-10 |

@@ -18,11 +18,12 @@ from tempfile import NamedTemporaryFile
 from . import carpeta_datos, sdk_paquetes
 
 VERSION_API = 1
-VERSION_SDK = "1.4"
+VERSION_SDK = "1.6"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
 COMANDOS_VISUALES = {}  # tipo de operación → (clase, campos, icono, ayuda)
+UBICACIONES = {}        # tipo de operación → («PESTAÑA/GRUPO» o None, contextos de sugerencia)
 # Tipos de selección (cada uno es también un filtro del visor) y cómo se los nombra en los mensajes.
 _NOMBRES_SELECCION = {
     "cara": "una cara", "arista": "una arista", "vertice": "un vértice", "cuerpo": "un cuerpo",
@@ -467,6 +468,7 @@ class Plugin:
         self._operaciones = []
         self._comandos = {}
         self._paneles = {}
+        self._ubicaciones = {}
         self._eventos = []
         self._preferencias = {}
 
@@ -517,7 +519,7 @@ class Plugin:
         self._operaciones.append(clase)
         return clase
 
-    def comando(self, clase, campos, *, icono, ayuda):
+    def comando(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None):
         """Declara la tarjeta nativa de una operación propia, sin importar Qt.
 
         Cada campo es (clave, etiqueta, tipo) o (clave, etiqueta, tipo, extras), con extras
@@ -526,10 +528,15 @@ class Plugin:
         `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo` o `CajaValor`). Hasta 15 campos:
         los primeros cinco se ven y el resto va a «Más opciones». Los parámetros sin campo
         conservan el valor por defecto o ya guardado. Icono: nombre nativo o bytes PNG cuadrados.
+
+        `pestana` y `grupo` (juntos, p. ej. «SÓLIDO», «CREAR») suman el comando al menú de ese grupo de la cinta.
+        `contexto`: al elegir qué se lo sugiere (`CONTEXTOS` de `api/cinta_personal`: «perfil», «cara»…); sin
+        declararlo sale del primer campo de selección obligatorio; `()` no lo sugiere nunca.
         """
         if clase in self._comandos:
             raise ValueError("Comando repetido en el plugin")
         self._comandos[clase] = (tuple(tuple(campo) for campo in campos), icono, ayuda)
+        self._ubicaciones[clase] = (pestana, grupo, contexto)
 
     def herramienta(self, nombre, descripcion, *, modifica=False):
         """Declara una función con sesión, anotaciones y docstring de la API."""
@@ -646,6 +653,31 @@ def _validar_comandos(plugin):
     return resultado
 
 
+def _validar_ubicaciones(plugin):
+    """{tipo: (sección o None, contextos)} de los comandos ya validados."""
+    from .api import catalogo_cinta, cinta_personal
+    resultado = {}
+    for clase, (pestana, grupo, contexto) in plugin._ubicaciones.items():
+        donde = f"Comando de {clase.__name__}"
+        seccion = None
+        if pestana is not None or grupo is not None:
+            seccion = f"{pestana}/{grupo}"
+            if seccion not in catalogo_cinta.SECCIONES or grupo == "FAVORITAS" or pestana == "BOCETO":
+                raise ValueError(f"{donde}: no existe la sección «{seccion}» para plugins (pestana y grupo van juntos)")
+        if contexto is None:
+            contexto = ()
+            for campo in plugin._comandos[clase][0]:
+                _clave, _etiqueta, tipo, extras = partes_campo(campo)
+                if (seleccion := tipos_seleccion(tipo)) and not extras.get("opcional"):
+                    contexto = tuple(t for t in seleccion[0] if t in cinta_personal.CONTEXTOS)
+                    break
+        elif (not isinstance(contexto, (tuple, list))
+                or any(c not in cinta_personal.CONTEXTOS for c in contexto)):
+            raise ValueError(f"{donde}: «contexto» es una tupla de {', '.join(cinta_personal.CONTEXTOS)}")
+        resultado[clase.TIPO] = (seccion, tuple(contexto))
+    return resultado
+
+
 def _validar_paneles(plugin, nombre, ocupados):
     resultado = {}
     for clave, (titulo, funcion, icono, ayuda) in plugin._paneles.items():
@@ -728,6 +760,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
                 raise ValueError("Plugin vacío: declará una herramienta, operación, panel o evento")
             _registrar_operaciones(plugin, nombre, operaciones)
             comandos = _validar_comandos(plugin)
+            ubicaciones = _validar_ubicaciones(plugin)
             comandos.update(_validar_paneles(plugin, nombre, set(comandos) | set(tipos or ())))
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
@@ -740,6 +773,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
                 registrar(tipo, "avanzado", f"Panel «{titulo}» del plugin {nombre}: devuelve su texto.")(
                     _herramienta_de_panel(comandos[tipo][0]))
             COMANDOS_VISUALES.update(comandos)
+            UBICACIONES.update(ubicaciones)
             for evento, funcion in plugin._eventos:
                 _MANEJADORES[evento].append((nombre, funcion))
             plugin.id = nombre

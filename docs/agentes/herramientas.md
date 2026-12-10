@@ -5,14 +5,14 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-478 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+481 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
 
 | Grupo | Herramientas | Para qué |
 |---|---|---|
-| [documento](#grupo-documento) | 65 | Archivo, escena, timeline y deshacer. |
+| [documento](#grupo-documento) | 68 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
@@ -69,9 +69,12 @@ Archivo, escena, timeline y deshacer.
 | [`reset_shortcuts`](#reset_shortcuts) | sí | Devuelve un comando (o todos) al atajo de fábrica. |
 | [`set_decal`](#set_decal) | sí | Crea o edita una calcomanía sobre una cara, con tamaño, proporción, caras tangentes, opacidad, posición, giro y volteos. |
 | [`decal_view`](#decal_view) | no | Opera una calcomanía como el menú de su fila en el navegador: edit reabre su panel con sus valores (Editar calcomanía), find_in_window la encuadra, find_in_timeline la encuentra en la secuencia temporal y replace_image cambia su archivo de imagen (queda embebido) sin tocar el resto. |
+| [`list_tool_catalog`](#list_tool_catalog) | no | Catálogo único de herramientas de la cinta, nativas y de plugins: ID estable, si se ven, en qué secciones tienen botón grande, a qué menú las suma su plugin y al elegir qué se sugieren. |
+| [`set_tool_visibility`](#set_tool_visibility) | sí | Muestra u oculta herramientas en la cinta y en las sugerencias, sin desregistrarlas (siguen su atajo, la API y editar sus pasos). |
+| [`set_tool_suggestions`](#set_tool_suggestions) | sí | Elige al seleccionar qué cosa se sugiere una herramienta (la tira de comandos sugeridos y el clic derecho). |
 | [`get_ribbon`](#get_ribbon) | no | Lista las secciones de la cinta (pestaña/grupo) con los botones grandes que llevan, en orden, y los de fábrica (Preferencias › Cinta). «SÓLIDO/FAVORITAS» es la sección que cada persona llena. |
 | [`set_ribbon_section`](#set_ribbon_section) | sí | Elige los botones grandes de una sección de la cinta y su orden (Preferencias › Cinta). |
-| [`reset_ribbon`](#reset_ribbon) | sí | Devuelve una sección de la cinta (o toda) a sus botones de fábrica. |
+| [`reset_ribbon`](#reset_ribbon) | sí | Devuelve una sección de la cinta a sus botones de fábrica; sin sección restaura todo: botones, herramientas ocultas y sugerencias. |
 | [`manage_configurations`](#manage_configurations) | sí | Consulta y edita la tabla de variantes de CONFIGURAR. Solo apply aplica parámetros y supresiones; cada edición o aplicación es un deshacer. |
 | [`manage_comments`](#manage_comments) | sí | Lista, agrega o borra comentarios del proyecto. |
 | [`list_recent_documents`](#list_recent_documents) | no | Lista los documentos recientes (los de la pantalla de Inicio y el panel de datos), en su orden: tipo (design, step o imported), si el archivo sigue estando y, en los proyectos, cuántos cuerpos tienen. |
@@ -457,6 +460,37 @@ Opera una calcomanía como el menú de su fila en el navegador: edit reabre su p
   - `image` (texto; opcional, por defecto `null`): ruta de la imagen nueva (solo con replace_image).
 - CLI: `omnicad call decal_view --doc pieza.omnicad decal=… action=…`
 
+### `list_tool_catalog`
+
+Catálogo único de herramientas de la cinta, nativas y de plugins: ID estable, si se ven, en qué secciones tienen botón grande, a qué menú las suma su plugin y al elegir qué se sugieren. No modifica nada.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `query` (texto; opcional, por defecto `null`): texto a buscar en la clave o el título; omitido lista todas.
+  - `source` (texto; opcional, por defecto `null`): «omnicad» (nativas) o el ID de un plugin.
+  - `hidden` (true/false; opcional, por defecto `false`): true lista solo las ocultas.
+- CLI: `omnicad call list_tool_catalog --doc pieza.omnicad`
+
+### `set_tool_visibility`
+
+Muestra u oculta herramientas en la cinta y en las sugerencias, sin desregistrarlas (siguen su atajo, la API y editar sus pasos). No entra en deshacer; la ventana lo toma al aplicar preferencias.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `tools` (lista de texto; obligatorio): claves de list_tool_catalog.
+  - `visible` (true/false; obligatorio): false las oculta; true las vuelve a mostrar.
+- CLI: `omnicad call set_tool_visibility --doc pieza.omnicad tools=… visible=…`
+
+### `set_tool_suggestions`
+
+Elige al seleccionar qué cosa se sugiere una herramienta (la tira de comandos sugeridos y el clic derecho). No entra en deshacer; la ventana lo toma al aplicar preferencias.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `tool` (texto; obligatorio): clave de list_tool_catalog.
+  - `contexts` (lista de texto o null; opcional, por defecto `null`): entre cara_plana, cara, arista, perfil y cuerpo; [] no se sugiere nunca; omitido vuelve a fábrica.
+- CLI: `omnicad call set_tool_suggestions --doc pieza.omnicad tool=…`
+
 ### `get_ribbon`
 
 Lista las secciones de la cinta (pestaña/grupo) con los botones grandes que llevan, en orden, y los de fábrica (Preferencias › Cinta). «SÓLIDO/FAVORITAS» es la sección que cada persona llena.
@@ -478,11 +512,11 @@ Elige los botones grandes de una sección de la cinta y su orden (Preferencias �
 
 ### `reset_ribbon`
 
-Devuelve una sección de la cinta (o toda) a sus botones de fábrica. No modifica el documento ni entra en deshacer.
+Devuelve una sección de la cinta a sus botones de fábrica; sin sección restaura todo: botones, herramientas ocultas y sugerencias. No modifica el documento ni entra en deshacer.
 
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros:
-  - `section` (texto; opcional, por defecto `null`): «PESTAÑA/GRUPO»; omitido restablece toda la cinta.
+  - `section` (texto; opcional, por defecto `null`): «PESTAÑA/GRUPO»; omitido restablece toda la cinta y el catálogo de herramientas.
 - CLI: `omnicad call reset_ribbon --doc pieza.omnicad`
 
 ### `manage_configurations`

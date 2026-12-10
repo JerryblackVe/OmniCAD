@@ -29,7 +29,7 @@ from ..nucleo import motor
 from ..timeline.documento import TOPE_INSTRUCCIONES
 from . import estilo_asas, temas
 from .pagina_atajos import PaginaAtajos
-from .pagina_cinta import PaginaCinta
+from .pagina_cinta import CatalogoCinta, PaginaCinta
 from .selector_temas import SelectorTemas
 
 NOMBRE_ANTERIOR = "FusionClone"      # nombre del programa hasta el 2026-10-09: sus preferencias se migran una vez
@@ -87,6 +87,7 @@ DEFECTOS = {
     "atajos/barra": "",                      # comandos fijados en la barra de arriba (menú «Más» ⋮)
     "atajos/teclas": "{}",                   # combinaciones cambiadas por el usuario (JSON clave → combinación)
     "cinta/personal": "{}",                  # botones de cada sección de la cinta (JSON «PESTAÑA/GRUPO» → claves; P-164)
+    "cinta/catalogo": "{}",                  # herramientas ocultas y dónde se sugieren (JSON clave → datos; P-394)
     "material/aspecto": "acero",
     "graficos/preset": "personalizar",
     "graficos/detalle": "automatico",        # teselado: automatico (según el tamaño de cada pieza), bajo, medio, alto
@@ -1050,6 +1051,7 @@ class DialogoPreferencias(QDialog):
                 c.cambiado.connect(self._cambio)
                 form.addRow(c)
                 self.controles[clave] = c
+                self.controles["cinta/catalogo"] = c.catalogo      # la misma página edita las dos claves
                 continue
             if tipo == "pagina_atajos":
                 c = PaginaAtajos()
@@ -1853,7 +1855,7 @@ class DialogoPreferencias(QDialog):
                 c.setText(valor)
             elif isinstance(c, CampoInstrucciones):
                 c.setPlainText(valor)
-            elif isinstance(c, (PaginaAtajos, PaginaCinta)):
+            elif isinstance(c, (PaginaAtajos, PaginaCinta, CatalogoCinta)):
                 c.setValue(valor)
             elif isinstance(c, (CampoColor, CampoColorLienzo)):
                 c.setValue(valor)

@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.4** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.6** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -9,7 +9,7 @@ SDK **1.4** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 |---|---|---|
 | Una función que llama un agente o la terminal | `@plugin.herramienta` | MCP y CLI (`omnicad call`) |
 | Un paso nuevo del timeline, con parámetros y recálculo | `@plugin.operacion` | Timeline, receta `.omnicad`, MCP y CLI |
-| Una tarjeta con campos, selección en la vista y vista previa | `plugin.comando` | Cinta UTILIDADES › COMPLEMENTOS |
+| Una tarjeta con campos, selección en la vista y vista previa | `plugin.comando` | Cinta UTILIDADES › COMPLEMENTOS (y el grupo que declare) |
 | Un panel que muestra un texto calculado | `@plugin.panel` | Cinta, MCP y CLI |
 | Reaccionar cuando se guarda, se abre o cambia el diseño | `@plugin.evento` | — |
 | Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
@@ -188,6 +188,21 @@ plugin.comando(Placa, [
     ("margen", "Margen", "longitud", {"ayuda": "Del borde al primer agujero."}),
 ], icono="caja", ayuda="Crea una placa con una fila de agujeros.")
 ```
+
+### Dónde aparece (SDK 1.6)
+
+```python
+plugin.comando(Placa, campos, icono="caja", ayuda="…",
+               pestana="SÓLIDO", grupo="CREAR", contexto=("perfil",))
+```
+
+- `pestana` + `grupo` (juntos): suman el comando al menú de ese grupo, con los nombres que lista `get_ribbon`
+  (no valen BOCETO ni FAVORITAS). Siempre queda además en UTILIDADES › COMPLEMENTOS.
+- `contexto`: al elegir qué se sugiere (`cara_plana`, `cara`, `arista`, `perfil`, `cuerpo`). Sin declararlo sale del
+  primer campo de selección obligatorio; `()` no lo sugiere nunca. La tira muestra hasta 2 herramientas agregadas.
+- La persona manda: en Preferencias › Cinta (o con `list_tool_catalog`, `set_tool_visibility`,
+  `set_tool_suggestions` y `reset_ribbon`) puede ocultarlo, poner su botón en otra sección, cambiar dónde se sugiere y
+  volver a fábrica. Ocultar no lo desinstala: siguen su atajo, la API y editar sus pasos. El ID es el `TIPO`.
 
 Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, extras)`. El valor por defecto en
 `PARAMS` tiene que coincidir con el tipo:
