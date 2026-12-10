@@ -16,12 +16,14 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | e10-b1072 (worktree B-1072) | B-1072 | Traba tras editar una solevación de superficie |
 | OpenCode Sol (VPS) | B-1076 | Vaciado de la tina (círculo → ranura) cortado a los 25 s |
 | p404-sin-plugin (worktree P-404) | P-404 | SDK 3.0 · abrir un archivo aunque falte el plugin |
-| p402-formatos (worktree P-402) | P-402 | SDK 3.0 · formatos de plugin en Abrir y Exportar |
 | p395-eventos (worktree P-395) | P-395 | SDK 3.0 · eventos para plugins (primera parte) |
+| p403-compuesta (worktree P-403) | P-403 | SDK 3.0 · herramienta compuesta en un paso editable |
+| p401-campos (worktree P-401) | P-401 | SDK 3.0 · campos de tarjeta que faltan |
+| p407-recargar (worktree P-407) | P-407 | SDK 3.0 · probar un plugin sin reiniciar |
 
 ## Sigue (en orden)
 
-**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en curso P-404 y los eventos de P-395; siguen P-403, P-401, P-406, P-407, el resto de P-395 y P-396. Después del SDK: P-411 (sacar OmniKernel y la sección «Geometría» de Preferencias, Gerardo 10/12; empieza con P-404 ya en main), P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
+**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en curso P-401, P-403, P-404, P-407 y los eventos de P-395; siguen P-406, el resto de P-395 y P-396. Después del SDK: P-411 (sacar OmniKernel y la sección «Geometría» de Preferencias, Gerardo 10/12; empieza con P-404 ya en main), P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 
