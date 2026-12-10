@@ -1,11 +1,10 @@
 """Plugin de ejemplo «medidas»: suma volúmenes y muestra un resumen de los cuerpos (docs/plugins/README.md)."""
 import logging
 
-from omnicad.nucleo import geometria as geo
-from omnicad.sdk import Plugin
+from omnicad.sdk import Plugin, geo
 
 _LOG = logging.getLogger(__name__)
-plugin = Plugin(1, sdk_minimo="1.1", descripcion="Volumen total y resumen de los cuerpos.")
+plugin = Plugin(1, sdk_minimo="1.8", descripcion="Volumen total y resumen de los cuerpos.")
 plugin.preferencia("decimales", "Decimales", 2, ayuda="Cifras después de la coma en el resumen.")
 
 

@@ -11,14 +11,16 @@ import sys
 from collections import Counter
 from contextlib import suppress
 from dataclasses import asdict, dataclass
+from importlib import import_module
 from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from types import SimpleNamespace
 
 from . import carpeta_datos, sdk_paquetes
 
 VERSION_API = 1
-VERSION_SDK = "1.6"
+VERSION_SDK = "1.8"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -795,3 +797,28 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
         recientes = sorted(COMANDOS_VISUALES.items(), key=lambda par: fechas.get(par[0], 0), reverse=True)
         COMANDOS_VISUALES.clear()
         COMANDOS_VISUALES.update(recientes)
+
+
+# ---------------------------------------------------------------- API pública de geometría y pasos (SDK 1.8, P-405)
+# Un plugin importa solo de acá. Las firmas las cuida tests/test_sdk_firmas.py. Se importan al pedirlas porque
+# timeline y api importan este módulo.
+_GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
+        "es_valida")
+_PUBLICOS = {
+    "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
+    "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",
+    "como_plano": "timeline.entidades", "como_eje": "timeline.entidades", "como_punto": "timeline.entidades",
+    "error": "api.errores",
+}
+
+
+def __getattr__(nombre):
+    if nombre == "geo":
+        from .nucleo import geometria
+        valor = SimpleNamespace(**{n: getattr(geometria, n) for n in _GEO})
+    elif nombre in _PUBLICOS:
+        valor = getattr(import_module(f".{_PUBLICOS[nombre]}", __package__), nombre)
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {nombre!r}")
+    globals()[nombre] = valor
+    return valor
