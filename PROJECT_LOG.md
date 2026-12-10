@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · Review SDK 2.0 (Opus, pedido de Gerardo).** 0 altas, 2 medias, 5 bajas: B-1087 a B-1093. 1–3 confirmadas en el código. Informe en `docs/auditorias/review_sdk2_2026-12-10.md`. Sin arreglos.
 - **2026-12-10 · B-1083 cerrado.** AppImage armado en WSL (appimagetool con OK de Gerardo) y corrido montado como usuario no root: aislamiento disponible y `mcp --modo vivo` responde. Cubre `test_sdk_lanzador_instalado`.
 - **2026-12-10 · B-1083/B-1085 en el paquete Linux.** PyInstaller 6.22.3 en el venv de WSL (OK de Gerardo): aislamiento disponible desde `omnicad-cli`; `omnicad-mcp --modo vivo` responde. Falta AppImage (appimagetool) y el panel instalado.
 - **2026-12-10 · B-1083 en WSL.** Con usuario no root, `estado_aislamiento()` disponible desde el código y como instalada (pasa por `--lanzador-aislado`). Falta PyInstaller en WSL (pide permiso) para binario y AppImage.
