@@ -30,6 +30,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
 1. Copiá el ejemplo más parecido. El ID: minúsculas, números y `_`, empieza con letra, hasta 24 caracteres, sin `__`.
    Cambialo en tres lugares: `pyproject.toml`, nombre `omnicad_plugin_<ID>.py` y prefijo `plugin_<ID>__` de cada `TIPO`.
 2. Escribí el código. No importes Qt. Las bibliotecas pesadas se importan dentro de la función que las usa.
+   Importá solo desde `omnicad.sdk` (`Operacion`, `aplicar_resultado`, `geo`…), con `sdk_minimo="1.8"`; el resto
+   es interno (README de plugins › «Qué puede importar un plugin»).
    Tarjeta que elige perfiles, curvas, planos, ejes, puntos o varios tipos: `sdk_minimo="1.2"` y, en `ejecutar`,
    `sdk.resolver_perfiles` / `sdk.resolver_seleccion` (README de plugins › «Selección y referencias»).
    Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).

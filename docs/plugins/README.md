@@ -92,16 +92,35 @@ física.
 ```python
 from omnicad.sdk import Plugin
 
-plugin = Plugin(1, sdk_minimo="1.1", descripcion="Qué hace, en una línea.")
+plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
 ```
 
 - `1` es la versión de la API. Si OmniCAD cambia algo de forma incompatible, sube a 2 y los plugins viejos no cargan,
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
-  selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra `opcional`, `"1.3"`; el extra `asa`, `"1.4"`. Si la
-  OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1».
+  selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`. Si la
+  OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
+  excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
+  que se ve es «cannot import name…».
 - `descripcion`: se ve en Archivo › Plugins y en `list_plugins`.
 - La variable debe llamarse como dice el punto de entrada (`:plugin`).
+
+## Qué puede importar un plugin
+
+Todo sale de `omnicad.sdk`. El resto de OmniCAD (`omnicad.nucleo`, `omnicad.timeline`, `omnicad.api`…) es interno y
+puede cambiar sin aviso.
+
+| Para | Nombres (SDK 1.8) |
+|---|---|
+| Declarar | `Plugin` |
+| Pasos del timeline | `Operacion`, `ErrorOperacion`, `aplicar_resultado` |
+| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida` |
+| Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
+| Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor` |
+| Errores de herramientas | `error` |
+
+Un plugin que importa módulos internos sigue cargando, pero puede romperse con una versión nueva de OmniCAD.
 
 ## Herramientas (MCP y CLI)
 
@@ -119,7 +138,7 @@ def volumen_total(sesion, cuerpo: str = ""):
   `Literal[...]`, `X | None`) y una línea `parametro: descripción` en el docstring.
 - Nombres de herramienta, parámetros y claves del resultado en inglés; textos en español.
 - `modifica=True` si cambia el documento: la llamada se vuelve un paso de deshacer y se revierte si falla.
-- Para fallar con un error claro: `from omnicad.api.errores import error` y
+- Para fallar con un error claro: `from omnicad.sdk import error` y
   `raise error("INVALID_ARGUMENTS", "El cuerpo tiene que ser sólido.")`.
 - Uso: `omnicad call plugin_medidas__volumen_total --doc pieza.omnicad` o, desde un agente, la herramienta MCP del
   mismo nombre.
@@ -130,8 +149,7 @@ Una operación es un paso del timeline: se guarda en la receta, se recalcula cua
 parámetros, y entra en deshacer.
 
 ```python
-from omnicad.nucleo import geometria as geo
-from omnicad.timeline.operaciones import ErrorOperacion, Operacion
+from omnicad.sdk import ErrorOperacion, Operacion, geo
 
 @plugin.operacion
 class Caja(Operacion):
@@ -157,13 +175,12 @@ class Caja(Operacion):
 
 Dentro de `ejecutar(self, estado, ctx)`:
 
-- `ctx.evaluar(expr)` da milímetros (o grados con `ctx.evaluar(expr, ANGULO)`, de `omnicad.timeline.parametros`).
+- `ctx.evaluar(expr)` da milímetros (o grados con `ctx.evaluar(expr, "angulo")`).
   Así la operación sigue a los parámetros del usuario.
 - `estado.cuerpos` es `{id: Cuerpo}` (`.forma` es la forma de OpenCascade, `.nombre`, `.tipo`).
 - `estado.nuevo_cuerpo(self.id, forma)` crea un cuerpo. Para unir o cortar contra uno existente:
   `aplicar_resultado(estado, ctx, self.id, forma, "unir" | "cortar" | "intersecar" | "nuevo", objetivo=id_cuerpo)`.
-- La geometría sale de `omnicad.nucleo.geometria` (`caja`, `cilindro`, `trasladar`, `cortar_varias`, `unir_todos`,
-  `volumen`, `centro_masa`, `es_valida`…).
+- La geometría sale de `geo` (`from omnicad.sdk import geo`; ver «Qué puede importar un plugin»).
 - Para fallar: `raise ErrorOperacion("mensaje claro en español")`. El paso queda en rojo con ese texto.
 
 **Reglas de oro** (si no, el modelo cambia solo al abrirlo otro día):
@@ -274,10 +291,10 @@ que sigue a la cara aunque el modelo cambie. En la operación:
 
 ```python
 from omnicad import sdk
-from omnicad.timeline import entidades as ent
+from omnicad.sdk import geo
 
 def dependencias(self):
-    return super().dependencias() | ent.dependencias_de(self.p["zonas"])    # sirve para un dict o una lista
+    return super().dependencias() | sdk.dependencias_de(self.p["zonas"])    # sirve para un dict o una lista
 
 def ejecutar(self, estado, ctx):
     caras, plano = sdk.resolver_perfiles(self.p["zonas"], estado)          # campo «perfil» o «perfiles»
@@ -296,7 +313,7 @@ def ejecutar(self, estado, ctx):
 - Si la curva de boceto elegida se parte (Partir, o Recortar el medio), las dos piden volver a elegir. La tarjeta, el
   MCP y la CLI anotan en la referencia cuántas veces se había partido (`partida`); una referencia armada a mano sin
   esa clave no se controla.
-- Para un plano, un eje o un punto, `ent.como_plano(e)`, `ent.como_eje(e)` y `ent.como_punto(e)` los dan igual venga
+- Para un plano, un eje o un punto, `sdk.como_plano(e)`, `sdk.como_eje(e)` y `sdk.como_punto(e)` los dan igual venga
   de donde venga (cara, arista, plano de origen, boceto).
 - Un `cuerpo` es su id: `estado.cuerpos[self.p["cuerpo"]]` (en un campo con varios tipos a la vez se guarda como
   referencia, igual que los demás). `resolver_seleccion` acepta las dos formas.

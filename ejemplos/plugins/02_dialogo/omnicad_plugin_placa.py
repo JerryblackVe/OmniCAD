@@ -1,11 +1,9 @@
 """Plugin de ejemplo «placa»: una operación del timeline con su tarjeta (docs/plugins/README.md)."""
 import math
 
-from omnicad.nucleo import geometria as geo
-from omnicad.sdk import Plugin
-from omnicad.timeline.operaciones import ErrorOperacion, Operacion
+from omnicad.sdk import ErrorOperacion, Operacion, Plugin, geo
 
-plugin = Plugin(1, sdk_minimo="1.1", descripcion="Placa rectangular con una fila de agujeros.")
+plugin = Plugin(1, sdk_minimo="1.8", descripcion="Placa rectangular con una fila de agujeros.")
 
 
 @plugin.operacion

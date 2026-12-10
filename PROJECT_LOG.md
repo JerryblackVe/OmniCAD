@@ -1,5 +1,6 @@
 ## Registro
 - **Traspaso OmniCAD · P-400 (2026-12-10).** 1) `item/P-400` con main, SDK 1.7, sin push ni merge. 2) Fila cerrada; falta integrar y la prueba de novato. 3) 5 `b344` ya rotas; arreglo sin commitear en la copia principal. 4) UX e informe: notas compartidas `P-400_informe.md`.
+- **2026-12-10 · Traspaso OmniCAD · P-405 (SDK 1.8).** `omnicad.sdk` publica `geo`, `Operacion`, referencias y `error`; ejemplos y guía importan solo de ahí (`test_sdk_firmas.py`). En `item/P-405`, sin push ni merge. Ojo al integrar: `VERSION_SDK` y `ahora.md`.
 - **2026-12-10 · P-394 (SDK 1.6).** Catálogo único: ocultar sin desregistrar, sugerencias por contexto, `pestana`/`grupo`/`contexto` en `Plugin.comando`, `list_tool_catalog`, `set_tool_visibility`, `set_tool_suggestions`. `test_sdk_catalogo.py`. Rama `item/P-394`.
 - **2026-12-10 · P-400 (SDK 1.7).** `@plugin.accion` + `sdk.llamar` (`sdk_acciones.py`), un solo deshacer; ejemplo `05_accion`; ventana: `puente.conectar_sesion`. `test_sdk_acciones.py` 19 OK. En `item/P-400` (con main), sin push ni merge a main.
 - **2026-12-10 · Traspaso OmniCAD · P-393 (SDK 1.4).** Asas declarativas en `item/P-393`, sin push ni merge; `test_sdk_asas.py`; 75 archivos importadores: 1749 pasan y 5 `b344` ya rotas en la base. Falta integrar y la prueba de novato. Sigue P-394.
