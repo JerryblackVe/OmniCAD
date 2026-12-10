@@ -74,6 +74,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 
 | Documento | Qué tiene |
 |---|---|
+| [vision.md](vision.md) | Norte del proyecto (Gerardo, 10/12): una app que cada usuario arma a su medida, sin descuidar la base |
 | [plan_mcp_cli.md](plan_mcp_cli.md) | Plan de la capa para agentes (paquetes A–L) |
 | [coordinacion.md](coordinacion.md) | Procedimientos de coordinación movidos de `CLAUDE.md` (dónde se trabaja, página de seguimiento, prueba como usuario, ayuda de Fusion, loop por fases, caza, contexto, modelos, memoria de la PC); `brief.md`: plantilla de brief |
 | [chatgpt/PROMPT_MAESTRO_OMNICAD.md](chatgpt/PROMPT_MAESTRO_OMNICAD.md) | Prompt maestro y reglas permanentes para trabajar OmniCAD desde un proyecto de ChatGPT conectado a GitHub (rama `trabajo/*`, nunca `main`) |
