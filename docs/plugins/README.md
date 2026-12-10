@@ -536,7 +536,7 @@ comandos, menús y botones y recalcula sus pasos en todas las pestañas.
 
 **Actualizar plugin…** (mismo ID) anda con el plugin activado: lo recarga en el momento. Las otras sesiones de CLI o
 MCP abiertas siguen con el código viejo hasta que llamen `reload_plugin`. Para **Eliminar plugin…**: guardá tus
-diseños, cerrá las otras sesiones, desmarcá el plugin, Aceptar, reiniciá y elegilo. Los diseños que usan sus operaciones no se abren mientras falte el plugin. Instalar, activar, actualizar y
+diseños, cerrá las otras sesiones, desmarcá el plugin, Aceptar, reiniciá y elegilo. Los diseños que usan sus operaciones abren con esos pasos congelados mientras falte el plugin. Instalar, activar, actualizar y
 eliminar una rueda `.whl` son decisiones de la persona: no hay herramientas MCP ni CLI para eso, a propósito.
 
 Los plugins nativos `.omplugin` (motores de Windows o Linux que corren fuera de OmniCAD, P-268) se instalan, actualizan y
