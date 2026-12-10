@@ -35,6 +35,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).
    Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo` o
    `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
+   Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`
+   (`sdk_minimo="1.6"`; README de plugins › «Dónde aparece»).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo, Aceptar y reiniciar OmniCAD.

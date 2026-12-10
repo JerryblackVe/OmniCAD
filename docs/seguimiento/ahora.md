@@ -18,14 +18,13 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 ## Sigue (en orden)
 
-**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): sigue P-394. Después sigue Solevación.
+**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)). Después sigue Solevación.
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 
 
 | # | Ítem | Qué |
 |---|---|---|
-| 0c | P-394 | SDK 3.0 · catálogo único de herramientas (auditar lo existente primero) |
 | 1 | B-337 | Parcial: abrir un STEP grande más rápido |
 | 2 | B-972 | Parcial: Unir lento en «paleta lucia» |
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
