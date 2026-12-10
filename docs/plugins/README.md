@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.6** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.7** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -10,8 +10,10 @@ SDK **1.6** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 | Una función que llama un agente o la terminal | `@plugin.herramienta` | MCP y CLI (`omnicad call`) |
 | Un paso nuevo del timeline, con parámetros y recálculo | `@plugin.operacion` | Timeline, receta `.omnicad`, MCP y CLI |
 | Una tarjeta con campos, selección en la vista y vista previa | `plugin.comando` | Cinta UTILIDADES › COMPLEMENTOS (y el grupo que declare) |
+| Un botón que hace cosas con cualquier herramienta, sin paso propio en el timeline | `@plugin.accion` | Cinta UTILIDADES › COMPLEMENTOS, MCP y CLI |
 | Un panel que muestra un texto calculado | `@plugin.panel` | Cinta, MCP y CLI |
 | Reaccionar cuando se guarda, se abre o cambia el diseño | `@plugin.evento` | — |
+| Abrir, insertar o exportar otro formato de archivo | `plugin.formato` | Archivo › Abrir y Exportar, MCP y CLI |
 | Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
 
 **Límites honestos:** un plugin es código Python con los permisos de OmniCAD (no hay caja de seguridad), no
@@ -44,9 +46,10 @@ def suavizar(malla):
    ```
    Si `loaded` es `false`, `error` dice por qué, en una línea.
 
-## Los cinco ejemplos
+## Los siete ejemplos
 
-Los cinco se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, instalar, activar y usar).
+Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
+`test_sdk_formatos.py` y `test_sdk_eventos.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -54,7 +57,9 @@ Los cinco se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, ins
 | [`02_dialogo`](../../ejemplos/plugins/02_dialogo) | `placa` | Operación con tarjeta de 7 campos: longitudes, entero, lista y «Más opciones» |
 | [`03_parametrica`](../../ejemplos/plugins/03_parametrica) | `saliente` | Operación que elige una cara, depende de ella y sigue al modelo cuando cambia |
 | [`04_extrusion`](../../ejemplos/plugins/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
-| [`05_eventos`](../../ejemplos/plugins/05_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
+| [`05_accion`](../../ejemplos/plugins/05_accion) | `bisagra` | Acción: dibuja dos alas, las une con una bisagra y pinta una, en un solo paso de deshacer |
+| [`06_formato`](../../ejemplos/plugins/06_formato) | `off` | Formato propio: abre, inserta y exporta mallas OFF |
+| [`07_eventos`](../../ejemplos/plugins/07_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
 
 ## La carpeta de un plugin
 
@@ -91,16 +96,35 @@ física.
 ```python
 from omnicad.sdk import Plugin
 
-plugin = Plugin(1, sdk_minimo="1.1", descripcion="Qué hace, en una línea.")
+plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
 ```
 
 - `1` es la versión de la API. Si OmniCAD cambia algo de forma incompatible, sube a 2 y los plugins viejos no cargan,
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
-  selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra `opcional`, `"1.3"`; el extra `asa`, `"1.4"`. Si la
-  OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1».
+  selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`. Si la
+  OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
+  excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
+  que se ve es «cannot import name…».
 - `descripcion`: se ve en Archivo › Plugins y en `list_plugins`.
 - La variable debe llamarse como dice el punto de entrada (`:plugin`).
+
+## Qué puede importar un plugin
+
+Todo sale de `omnicad.sdk`. El resto de OmniCAD (`omnicad.nucleo`, `omnicad.timeline`, `omnicad.api`…) es interno y
+puede cambiar sin aviso.
+
+| Para | Nombres (SDK 1.8) |
+|---|---|
+| Declarar | `Plugin` |
+| Pasos del timeline | `Operacion`, `ErrorOperacion`, `aplicar_resultado` |
+| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida` |
+| Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
+| Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor` |
+| Errores de herramientas | `error` |
+
+Un plugin que importa módulos internos sigue cargando, pero puede romperse con una versión nueva de OmniCAD.
 
 ## Herramientas (MCP y CLI)
 
@@ -118,7 +142,7 @@ def volumen_total(sesion, cuerpo: str = ""):
   `Literal[...]`, `X | None`) y una línea `parametro: descripción` en el docstring.
 - Nombres de herramienta, parámetros y claves del resultado en inglés; textos en español.
 - `modifica=True` si cambia el documento: la llamada se vuelve un paso de deshacer y se revierte si falla.
-- Para fallar con un error claro: `from omnicad.api.errores import error` y
+- Para fallar con un error claro: `from omnicad.sdk import error` y
   `raise error("INVALID_ARGUMENTS", "El cuerpo tiene que ser sólido.")`.
 - Uso: `omnicad call plugin_medidas__volumen_total --doc pieza.omnicad` o, desde un agente, la herramienta MCP del
   mismo nombre.
@@ -129,8 +153,7 @@ Una operación es un paso del timeline: se guarda en la receta, se recalcula cua
 parámetros, y entra en deshacer.
 
 ```python
-from omnicad.nucleo import geometria as geo
-from omnicad.timeline.operaciones import ErrorOperacion, Operacion
+from omnicad.sdk import ErrorOperacion, Operacion, geo
 
 @plugin.operacion
 class Caja(Operacion):
@@ -156,13 +179,12 @@ class Caja(Operacion):
 
 Dentro de `ejecutar(self, estado, ctx)`:
 
-- `ctx.evaluar(expr)` da milímetros (o grados con `ctx.evaluar(expr, ANGULO)`, de `omnicad.timeline.parametros`).
+- `ctx.evaluar(expr)` da milímetros (o grados con `ctx.evaluar(expr, "angulo")`).
   Así la operación sigue a los parámetros del usuario.
 - `estado.cuerpos` es `{id: Cuerpo}` (`.forma` es la forma de OpenCascade, `.nombre`, `.tipo`).
 - `estado.nuevo_cuerpo(self.id, forma)` crea un cuerpo. Para unir o cortar contra uno existente:
   `aplicar_resultado(estado, ctx, self.id, forma, "unir" | "cortar" | "intersecar" | "nuevo", objetivo=id_cuerpo)`.
-- La geometría sale de `omnicad.nucleo.geometria` (`caja`, `cilindro`, `trasladar`, `cortar_varias`, `unir_todos`,
-  `volumen`, `centro_masa`, `es_valida`…).
+- La geometría sale de `geo` (`from omnicad.sdk import geo`; ver «Qué puede importar un plugin»).
 - Para fallar: `raise ErrorOperacion("mensaje claro en español")`. El paso queda en rojo con ese texto.
 
 **Reglas de oro** (si no, el modelo cambia solo al abrirlo otro día):
@@ -273,10 +295,10 @@ que sigue a la cara aunque el modelo cambie. En la operación:
 
 ```python
 from omnicad import sdk
-from omnicad.timeline import entidades as ent
+from omnicad.sdk import geo
 
 def dependencias(self):
-    return super().dependencias() | ent.dependencias_de(self.p["zonas"])    # sirve para un dict o una lista
+    return super().dependencias() | sdk.dependencias_de(self.p["zonas"])    # sirve para un dict o una lista
 
 def ejecutar(self, estado, ctx):
     caras, plano = sdk.resolver_perfiles(self.p["zonas"], estado)          # campo «perfil» o «perfiles»
@@ -295,12 +317,38 @@ def ejecutar(self, estado, ctx):
 - Si la curva de boceto elegida se parte (Partir, o Recortar el medio), las dos piden volver a elegir. La tarjeta, el
   MCP y la CLI anotan en la referencia cuántas veces se había partido (`partida`); una referencia armada a mano sin
   esa clave no se controla.
-- Para un plano, un eje o un punto, `ent.como_plano(e)`, `ent.como_eje(e)` y `ent.como_punto(e)` los dan igual venga
+- Para un plano, un eje o un punto, `sdk.como_plano(e)`, `sdk.como_eje(e)` y `sdk.como_punto(e)` los dan igual venga
   de donde venga (cara, arista, plano de origen, boceto).
 - Un `cuerpo` es su id: `estado.cuerpos[self.p["cuerpo"]]` (en un campo con varios tipos a la vez se guarda como
   referencia, igual que los demás). `resolver_seleccion` acepta las dos formas.
 - Desde MCP/CLI, `run_operation` acepta formas cortas: `{"sketch": "Boceto1", "profile": 0}`, `"faces:>Z"`,
   `"Cuerpo1/F3"`, `"XY"`, `"Z"`, `"O"`. `describe_operation` dice qué espera cada campo.
+
+## Acciones
+
+Una acción es un botón que **no deja paso propio en el timeline**: llama las herramientas de la app (las mismas del
+MCP y la CLI) y todo lo que hace es **un solo paso de deshacer**. Sirve para bocetos, uniones, color, animación,
+exportar y cualquier otra cosa que ya tenga herramienta. Pide `sdk_minimo="1.7"`. Ejemplo completo:
+[`05_accion`](../../ejemplos/plugins/05_accion).
+
+```python
+@plugin.accion("tapa", "Tapa de color", [("alto", "Alto", "longitud")],
+               ayuda="Dibuja una tapa, la extruye y la pinta.", valores={"alto": "5 mm"})
+def tapa(sesion, valores):
+    boceto = sdk.llamar(sesion, "create_sketch", {"plane": "XY"})["sketch"]["id"]
+    sdk.llamar(sesion, "draw_rectangle", {"sketch": boceto, "x1": 0, "y1": 0, "x2": 40, "y2": 20})
+    paso = sdk.llamar(sesion, "extrude", {"sketch": boceto, "distance": valores["alto"]})
+    sdk.llamar(sesion, "set_appearance", {"bodies": [paso["bodies_created"][0]["id"]], "color": "#3b82f6"})
+```
+
+- **Campos:** los mismos de las tarjetas (tabla de arriba), con su valor por defecto en `valores`. Sin asas.
+- `sdk.llamar(sesion, nombre, args)` devuelve el resultado de la herramienta y, si falla, lanza el error: al
+  usuario le sale en un renglón y **no queda nada hecho**. Anda también dentro de una `@plugin.herramienta`.
+- Dentro de una acción no se puede deshacer, rehacer ni abrir, cambiar o cerrar documentos.
+- La función **puede correr más de una vez** (un cálculo largo pasa a segundo plano y se repite): primero los
+  cambios al documento, y al final lo que escribe fuera de él (exportar, guardar archivos).
+- Para los agentes es la herramienta `plugin_<ID>__tapa` con `values={"alto": "8 mm"}` (lo que falta usa el valor
+  por defecto). La tarjeta no tiene vista previa: cambia el diseño recién al aceptar.
 
 ## Paneles
 
@@ -350,6 +398,29 @@ Qué **no** avisan:
 - Si una llamada de agente falla a mitad y se deshace sola, los avisos ya enviados no se retiran.
 - `parametro_cambiado` nombra las filas editadas, no las que cambian de valor porque dependen de ellas.
 - Dentro del boceto (lo elegido, su deshacer propio) y en los campos de una tarjeta todavía no hay eventos.
+
+## Formatos de archivo
+
+SDK 1.9. Un formato propio entra en **Archivo › Abrir** y **Archivo › Exportar**, en **Archivo › Insertar archivo
+de plugin…** (aparece solo si hay uno), y en `open_document`, `insert_file` y `export` por MCP y CLI.
+
+```python
+plugin = sdk.Plugin(1, sdk_minimo="1.9")
+plugin.formato(".off", "Malla OFF", importar=leer_off, exportar=escribir_off)
+```
+
+- La extensión va en minúscula y con punto, y no puede ser una que OmniCAD ya use. Pasá `importar`, `exportar`
+  o las dos.
+- `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm (filas de 3), o una forma de OpenCascade o una
+  lista de formas.
+- `exportar(cuerpos)` devuelve `bytes` o texto. Cada cuerpo trae `nombre`, `color` (0 a 1), `forma` (el B-rep, o
+  `None` si es de malla) y `triangulos(deflexion=0.02)` → `(vértices, índices)`. Llegan los cuerpos visibles.
+- El archivo que se abre es de otra persona: OmniCAD corta lo que pase de 512 MB y rechaza índices fuera de
+  rango, números no finitos y formas inválidas. Si tu función lanza un error, se muestra y nada cambia; al exportar,
+  el archivo anterior queda como estaba.
+- Lo importado es una malla o un cuerpo nativo: el diseño se abre después aunque no esté el plugin.
+
+Ejemplo completo: [`06_formato`](../../ejemplos/plugins/06_formato).
 
 ## Preferencias
 

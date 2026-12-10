@@ -1,5 +1,5 @@
-"""Los ejemplos 01–04 de docs/plugins/README.md, de punta a punta: empaquetar, instalar, activar y usar (P-240,
-P-392). El 05 (eventos) está en `test_sdk_eventos.py`."""
+"""Los ejemplos 01 a 04 de docs/plugins/README.md, de punta a punta: empaquetar, instalar, activar y usar (P-240,
+P-392). Los demás tienen su propio test."""
 import asyncio
 import json
 import logging

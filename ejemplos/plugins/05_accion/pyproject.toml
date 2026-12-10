@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-bisagra"
+version = "1.0.0"
+description = "Ejemplo: una acción que dibuja, une y pinta con las herramientas de la app, en un solo deshacer."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+bisagra = "omnicad_plugin_bisagra:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

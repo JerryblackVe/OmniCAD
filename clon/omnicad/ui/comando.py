@@ -2010,6 +2010,8 @@ class PanelComando(QFrame):
                 self.comando.mostrar(self.valores, self.ctx)
                 self._mostrar("")
             except ErrorComando as e:
+                if self.comando.GRIS_SIN_DATOS:
+                    self.boton_ok.setEnabled(False)
                 self._mostrar(str(e), tipo="instruccion")
             except ErrorExpresion as e:
                 self._mostrar(str(e), tipo="invalido")
@@ -2459,6 +2461,8 @@ class PanelComando(QFrame):
             # B-893: con la ventana, su cálculo aparte va en otro hilo (FL-3b) y Aceptar se repite al terminar
             hecho = v._cambio_aparte(aplicar, self.aceptar) if v is not None else aplicar() or True
             if fallo:
+                if v is not None:
+                    v.releer_espacios()          # P-400: la transacción volvió atrás lo que la ventana ya había leído
                 self._mostrar(str(fallo[0]), aviso=True)
                 return
             if not hecho:

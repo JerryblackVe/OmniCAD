@@ -1,13 +1,11 @@
 """Plugin de ejemplo «saliente»: operación paramétrica que depende de una cara elegida (docs/plugins/README.md)."""
 import logging
 
-from omnicad.nucleo import geometria as geo
-from omnicad.sdk import Plugin
-from omnicad.timeline import entidades as ent
-from omnicad.timeline.operaciones import ErrorOperacion, Operacion, aplicar_resultado
+from omnicad import sdk
+from omnicad.sdk import ErrorOperacion, Operacion, aplicar_resultado, geo
 
 _LOG = logging.getLogger(__name__)
-plugin = Plugin(1, sdk_minimo="1.1", descripcion="Saliente cilíndrico sobre una cara plana.")
+plugin = sdk.Plugin(1, sdk_minimo="1.8", descripcion="Saliente cilíndrico sobre una cara plana.")
 
 
 @plugin.operacion
@@ -21,14 +19,10 @@ class Saliente(Operacion):
 
     def dependencias(self):
         # El paso que creó o cambió la cara va antes: así el recálculo sigue al modelo.
-        return super().dependencias() | ent.dependencias(self.p["cara"])
+        return super().dependencias() | sdk.dependencias_de(self.p["cara"])
 
     def ejecutar(self, estado, ctx):
-        if not isinstance(self.p["cara"], dict):
-            raise ErrorOperacion("Elegí una cara plana.")
-        cara = ent.resolver(self.p["cara"], estado)
-        if cara.tipo != "cara" or cara.plano is None:
-            raise ErrorOperacion("La cara elegida no es plana.")
+        cara = sdk.resolver_seleccion(self.p["cara"], estado, "cara_plana")[0]
         diametro, alto = ctx.evaluar(self.p["diametro"]), ctx.evaluar(self.p["alto"])
         if diametro <= 0 or alto <= 0:
             raise ErrorOperacion("El diámetro y el alto tienen que ser mayores que cero.")

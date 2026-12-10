@@ -141,7 +141,7 @@ def test_un_manejador_roto_no_corta(monkeypatch, caplog):
 
 
 def test_ejemplo_historial(activar):  # noqa: F811
-    activar("05_eventos")
+    activar("07_eventos")
     sesion = api.Sesion()
     primero = sesion.doc
     _llamar(sesion, "create_parameter", name="lado", expression="10 mm")
