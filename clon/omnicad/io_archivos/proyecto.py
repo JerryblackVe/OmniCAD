@@ -541,7 +541,7 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
                                 "número de versión.") from None
         if str(e).startswith("Falta plugin"):     # P-243: el archivo está bien, falta activar el plugin
             que = str(e).partition(": ")[2] or "que usa este proyecto"
-            raise ErrorProyecto(f"Falta activar el plugin {que}: Archivo › Plugins…, marcalo, aceptá y volvé a abrir el archivo.") from None
+            raise ErrorProyecto(f"Falta activar el plugin {que} en Archivo › Plugins. Después reabrí el archivo.") from None
         raise ErrorProyecto(f"La receta del proyecto está dañada o es incompatible: {e}") from None
     except (ErrorDocumento, ErrorExpresion, KeyError, TypeError, ValueError) as e:
         raise ErrorProyecto(f"La receta del proyecto está dañada o es incompatible: {e}") from None

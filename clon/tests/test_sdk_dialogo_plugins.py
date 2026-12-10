@@ -48,6 +48,25 @@ def test_aceptar_y_cancelar(app_plugins):
     dlg.close()
 
 
+def _a_la_vista(dlg):
+    botones = ("recargar", "autorizar", "correr", "diagnostico", "actualizar", "preferencias", "eliminar")
+    return [n for n in botones if not getattr(dlg, n).isHidden()]
+
+
+def test_solo_se_ven_los_botones_que_sirven(app_plugins, tmp_path):
+    """P-407b: sin nada elegido solo se instala; cada tipo de plugin muestra lo suyo, el resto no ocupa lugar."""
+    sdk_gestor_nativo.instalar(_paquete(tmp_path))
+    dlg = DialogoPlugins()
+    assert _a_la_vista(dlg) == [] and not dlg.instalar.isHidden()
+    dlg.lista.setCurrentItem(dlg._items["prueba"])
+    assert _a_la_vista(dlg) == ["actualizar", "eliminar"]
+    dlg.lista.setCurrentItem(dlg._nativos["motor"])
+    assert _a_la_vista(dlg) == ["autorizar", "correr", "diagnostico", "actualizar", "preferencias", "eliminar"]
+    en_la_grilla = [dlg.acciones.itemAt(i).widget() for i in range(dlg.acciones.count())]
+    assert len(en_la_grilla) == 6 and dlg.recargar not in en_la_grilla
+    dlg.close()
+
+
 def test_variable_bloquea_edicion(app_plugins, monkeypatch):
     monkeypatch.setenv("OMNICAD_PLUGINS", "prueba")
     dlg = DialogoPlugins()
@@ -55,6 +74,7 @@ def test_variable_bloquea_edicion(app_plugins, monkeypatch):
     assert not dlg.lista.isEnabled()
     assert not dlg.instalar.isEnabled()
     assert not dlg.boton_ok.isEnabled()
+    assert _a_la_vista(dlg) == ["recargar"]      # con la variable, recargar vale para todos sin elegir
     dlg.close()
 
 
@@ -235,7 +255,7 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     item = dlg._nativos["motor"]
     assert item.text() == "motor 1.0.0 (sin autorizar)" and not item.flags() & Qt.ItemIsUserCheckable
     assert dlg.lista.currentItem() is item and dlg.autorizar.isEnabled() and dlg.preferencias.isEnabled()
-    assert dlg.estado.text() == "Plugin instalado. Autorizalo para usarlo."
+    assert dlg.estado.text() == "✓ Instalado. Autorizalo para usarlo."
     sin_correr = lambda motivo: (not dlg.correr.isEnabled() and dlg.correr.toolTip()  # noqa: E731
                                  == (motivo if sdk_gestor_nativo.disponible() else
                                      sdk_gestor_nativo.motivo_no_disponible()))
