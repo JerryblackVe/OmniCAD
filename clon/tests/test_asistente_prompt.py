@@ -54,6 +54,12 @@ def test_regla_de_modos():
     # B-960: las pestañas tocan la ventana (cerrar puede descartar cambios); abrir una no pisa su archivo.
     assert not {"open_document_tab", "switch_document_tab", "close_document_tab"} & (explicar | mostrar)
     assert not Herramientas().pisa_archivo("open_document_tab", {"path": __file__})
+    # P-268, criterio 5: leyendo no se lanzan motores ni se escribe la configuración o un paquete.
+    assert not {"retry_plugin_task", "start_plugin_optimization", "cancel_plugin_optimization", "set_plugin_settings",
+                "pack_plugin"} & (explicar | mostrar)
+    hacer = Herramientas(modo="hacer")   # criterio 5: el Asistente la descubre y pide permiso para correrla
+    assert "start_plugin_task" in [h["name"] for h in hacer.buscar(nombres=["start_plugin_task"])["result"]["enabled"]]
+    assert hacer.necesita_aprobacion("start_plugin_task")
     # buscar_herramientas tampoco las devuelve en Explicar.
     herramientas = Herramientas(modo="explicar")
     assert "extrude" not in [h["name"] for h in herramientas.buscar(grupo="solido")["result"]["enabled"]]

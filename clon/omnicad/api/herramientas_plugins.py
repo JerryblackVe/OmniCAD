@@ -289,7 +289,9 @@ def get_plugin_task(sesion, job: str | None = None):
              "si conserva la versión y configuración autorizadas. Crea otro ID; no modifica el documento.")
 def retry_plugin_task(sesion, job: str):
     """job: ID del trabajo guardado."""
-    return _tarea(tareas.repetir, job).datos()
+    # En vivo corre en el hilo de la ventana: no esperar el arranque (B-1082).
+    repetir = tareas.repetir_sin_esperar if getattr(sesion, "al_deshacer", None) else tareas.repetir
+    return _tarea(repetir, job).datos()
 
 
 @herramienta("cancel_plugin_task", "avanzado", "Cancela un trabajo de plugin nativo: corta el motor de esta sesión y todos sus "

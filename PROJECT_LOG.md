@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-10 · Traspaso OmniCAD · Chat maestro.** 1) SDK 2.1 subido; pendientes P-284 (sin GPU) y P-268 Parcial (instalado, máquina limpia, UX-19).
+  2) Primero: B-1083 (AppImage: las tareas nativas no arrancan, Alta) y B-1084. 3) SDK 3.0 (P-391 a P-397): sesión «Plan OmniCAD SDK 3.0 multilenguaje», no archivar.
+  4) VPS apagada (sysctl=1); nunca Opus; push con gitleaks y ruff. 5) Ajeno, no commitear: `test_cuerpos_partidos.py` y lo sin seguimiento.
+- **2026-12-10 · Traspaso OmniCAD · SDK 2.1 (2).** 1) B-1082 hecho y P-268 verificada: queda Parcial (instalado, máquina limpia, UX-19). 2) Commiteado y subido por el maestro. 3) Nuevo B-1083 (AppImage). 4) Ajeno, no tocar: `test_cuerpos_partidos.py` y untracked. 5) Sin pendientes míos.
+- **2026-12-10 · B-1082 y P-268.** Reintentar en vivo no traba la ventana (`repetir_sin_esperar`); el Asistente en modo lectura ya no lanza motores ni escribe config; SDK 1796 y asistente 252 OK.
 - **2026-12-10 · SDK 3.0 primero (Gerardo).** Encargo analizado contra el código y con Fable; plan en `docs/plugins/SDK_3.0_plan.md`, filas P-391–P-396 (mejoras) y P-397 postergado (despues); `ahora.md`: P-391 primero. Sin código.
 - **2026-12-10 · P-277 y P-278 cerradas.** Linux real con python-build-standalone 3.12.16 y NumPy 2.5.5 (21 OK). Paquetes aceptan «+» (libstdc++); el ejemplo deja fuera `share/terminfo`.
 - **2026-12-10 · P-280, P-281 y P-282 cerradas (Linux real, VPS).** 1065 + 24 de aislamiento verdes; las 4 pruebas de kernel se salteaban siempre (conftest finge Windows): corregido en `test_sdk_aislamiento_linux.py`.

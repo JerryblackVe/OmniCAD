@@ -197,6 +197,7 @@ def motor(monkeypatch, tmp_path, plugin):
                       **opciones):
         carpeta = tmp_path / "trabajos" / (ident or uuid.uuid4().hex[:12])
         carpeta.mkdir(parents=True)
+        entrada = entrada or next(iter(opciones.get("entradas", {}).values()), None)   # el reintento va por puertos
         if entrada:
             entrada(carpeta / "entrada.stl")
         archivo = preparado(carpeta, _TAREAS[tarea_id], sha_esperado, valores or {}, {})
@@ -284,6 +285,23 @@ def test_b1081_en_vivo_start_plugin_task_no_espera_el_arranque(motor, monkeypatc
         guardado = tareas.trabajo(job)
         assert isinstance(guardado, tareas.TrabajoGuardado) and guardado.datos()["message"] == "sin motor"
 
+    viejo = next(t.id for t in tareas.trabajos() if t.estado == "listo")
+    copiar = tareas.historial.copiar_entrada_guardada
+
+    def copiar_lenta(*args):                           # B-1082: el reintento tampoco espera
+        seguir.wait(30)
+        return copiar(*args)
+    monkeypatch.setattr(tareas.historial, "copiar_entrada_guardada", copiar_lenta)
+    seguir.clear()
+    antes_de = time.monotonic()
+    r = api.llamar(sesion, "retry_plugin_task", {"job": viejo})
+    assert time.monotonic() - antes_de < UMBRALES["bloqueo_ui_ms"] / 1000, r
+    assert r["ok"] and r["result"]["state"] == "en_cola", str(r)
+    job = r["result"]["job"]
+    seguir.set()
+    assert job != viejo and tareas.trabajo(job).esperar(30) == "listo" and tareas.trabajo(job).id == job
+
+    monkeypatch.setattr(tareas._sin_esperar, "__defaults__", (5,))   # máquina cargada: el error igual llega «inmediato»
     antes = set(tareas._TRABAJOS)                      # un error inmediato vuelve como siempre, sin trabajo colgado
     r = api.llamar(sesion, "start_plugin_task", pedido)
     assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS" and set(tareas._TRABAJOS) == antes, r

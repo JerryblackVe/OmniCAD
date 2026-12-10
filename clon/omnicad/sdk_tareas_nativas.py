@@ -333,14 +333,26 @@ class _Arrancando:
                 "engine_output": "", "recovered": False, "can_retry": False}
 
 
-def iniciar_sin_esperar(plugin, tarea_id, valores=None, cuerpos=None, *, plazo=0.1, **opciones):
-    """`iniciar` en un hilo, para no trabar la ventana (B-1081). Si en `plazo` segundos ya arrancó o falló, se comporta
-    igual que `iniciar`; si no, devuelve el trabajo «en_cola» y `trabajo(id)` dice después cómo siguió."""
+def iniciar_sin_esperar(plugin, tarea_id, valores=None, cuerpos=None, **opciones):
+    """`iniciar` en un hilo, para no trabar la ventana (B-1081)."""
+    return _sin_esperar(plugin, tarea_id, lambda ident, evento: iniciar(
+        plugin, tarea_id, valores, cuerpos, ident=ident, cancelacion=evento, **opciones))
+
+
+def repetir_sin_esperar(job):
+    """`repetir` en un hilo, para no trabar la ventana (B-1082)."""
+    t = trabajo(job)
+    return _sin_esperar(t.plugin, t.tarea_id, lambda ident, evento: repetir(job, evento, ident=ident))
+
+
+def _sin_esperar(plugin, tarea_id, lanzar, plazo=0.1):
+    """Corre `lanzar(ident, cancelacion)` en un hilo. Si en `plazo` segundos ya arrancó o falló, se comporta como una
+    llamada directa; si no, devuelve el trabajo «en_cola» y `trabajo(id)` dice después cómo siguió."""
     nuevo = _Arrancando(plugin, tarea_id)
 
     def arrancar():
         try:
-            real = iniciar(plugin, tarea_id, valores, cuerpos, ident=nuevo.id, cancelacion=nuevo.evento, **opciones)
+            real = lanzar(nuevo.id, nuevo.evento)
         except BaseException as error:          # hilo aparte: sin esto quedaría «en_cola» para siempre
             nuevo.error = error
             nuevo.mensaje = str(error) or type(error).__name__
@@ -512,7 +524,7 @@ def salidas_enlazables(lista=None):
     return salidas
 
 
-def repetir(job, cancelacion=None):
+def repetir(job, cancelacion=None, *, ident=None):
     t = trabajo(job)
     if t.estado in ("preparando", *ACTIVOS):
         raise RuntimeError("El trabajo todavía está activo")
@@ -541,7 +553,7 @@ def repetir(job, cancelacion=None):
 
     entradas = {n: fuente(n) for n in entradas}
     return _lanzar(r["plugin"], r["task"], r["declaration"], r["sha256"], r["args"], entradas=entradas,
-                   cancelacion=cancelacion, config_esperada=r["config"], origenes=r.get("links"))
+                   cancelacion=cancelacion, config_esperada=r["config"], origenes=r.get("links"), **({"ident": ident} if ident else {}))
 
 
 def version_vigente(t):
