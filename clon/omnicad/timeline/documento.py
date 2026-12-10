@@ -552,11 +552,13 @@ class Documento:
         self._guardar_para_deshacer()
         i = self.marcador
         self.operaciones.insert(i, op)
+        antes = self.parametros.a_lista()
         self.parametros, self._contador_cotas = tabla, contador
         self.marcador += 1
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
         sdk.emitir("paso_agregado", self, op)
+        self._avisar_parametros(antes)
         return self.resultados[i]
 
     def reemplazar(self, op_id, nueva, revisar_autointersecciones=True, aparte=False):
@@ -569,10 +571,12 @@ class Documento:
         calculo = self._prevuelo_cambio({"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}, aparte=aparte)
         self._guardar_para_deshacer()
         self.operaciones[i] = nueva
+        antes = self.parametros.a_lista()
         self.parametros, self._contador_cotas = tabla, contador
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
         sdk.emitir("paso_editado", self, nueva)
+        self._avisar_parametros(antes)
         return self.resultados[i]
 
     def pegar(self, receta, usa=()):
@@ -792,12 +796,14 @@ class Documento:
         for g in self.grupos:
             g["pasos"] = [j for j in g["pasos"] if j not in elegidos]
         self.grupos = [g for g in self.grupos if g["pasos"]]
+        antes = self.parametros.a_lista()
         self.parametros, self._contador_cotas = tabla, contador
         self.marcador -= sum(1 for i in idx if i < self.marcador)
         self.modificado = True
         self._terminar_recalculo(desde, calculo)
         for op in quitados:
             sdk.emitir("paso_borrado", self, op)
+        self._avisar_parametros(antes)
 
     # ------------------------------------------------------------ carpetas del timeline (SC9)
     def grupo(self, grupo_id):

@@ -334,7 +334,7 @@ def al_guardar(doc, ruta):
 | `paso_suprimido` (SDK 1.10) | Al suprimir o reactivar un paso (también desde una configuración) | La operación; `paso.suprimida` dice cómo quedó |
 | `cambio_deshecho` (SDK 1.10) | Al deshacer en el documento | `None` |
 | `cambio_rehecho` (SDK 1.10) | Al rehacer en el documento | `None` |
-| `parametro_cambiado` (SDK 1.10) | Al crear, cambiar, renombrar o borrar parámetros en la tabla (Parámetros, `set_parameter`, CSV, configuraciones): un aviso por fila | El nombre; si ya no está en `doc.parametros`, se borró |
+| `parametro_cambiado` (SDK 1.10) | Al crear, cambiar, renombrar o borrar filas de la tabla (Parámetros, `set_parameter`, CSV, configuraciones, cotas de boceto): un aviso por fila | El nombre; si ya no está en `doc.parametros`, se borró |
 | `seleccion_cambiada` (SDK 1.10) | Al cambiar lo elegido en la vista sin comando abierto (solo en la ventana) | Lista de referencias, como `get_selection` |
 | `documento_cerrado` (SDK 1.10) | Al cerrar su pestaña o la app, o al ponerse otro documento en su lugar; una vez por documento | Ruta del archivo, o `None` si no se guardó |
 

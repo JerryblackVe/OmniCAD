@@ -86,6 +86,19 @@ def test_parametro_cambiado(vistos):
     assert _de(vistos, "parametro_cambiado") == ["largo"]
 
 
+def test_las_cotas_de_un_boceto_tambien_avisan(vistos):
+    sesion = api.Sesion()
+    _llamar(sesion, "create_sketch", plane="XY")
+    linea = _llamar(sesion, "draw_rectangle", x1=0, y1=0, x2=20, y2=10)["entities"][0]["id"]
+    assert not _de(vistos, "parametro_cambiado")
+    _llamar(sesion, "add_dimension", sketch="Boceto1", type="distance", entities=[linea], value=20)
+    cota = _de(vistos, "parametro_cambiado")
+    assert len(cota) == 1 and cota[0] in sesion.doc.parametros
+    vistos.clear()
+    _llamar(sesion, "delete_feature", feature="Boceto1")
+    assert _de(vistos, "parametro_cambiado") == cota and cota[0] not in sesion.doc.parametros
+
+
 def test_configuracion_avisa_parametro_y_supresion(vistos):
     sesion = api.Sesion()
     _llamar(sesion, "create_parameter", name="ancho", expression="10 mm")
