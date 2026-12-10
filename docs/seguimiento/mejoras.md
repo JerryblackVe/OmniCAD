@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 31 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
+Abierto 32 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
@@ -20,6 +20,7 @@ Abierto 31 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 | P-407 | SDK 3.0 · Probar un plugin sin reiniciar OmniCAD (recargar) | Abierto | Media | Cambiar el código de un plugin y verlo sin cerrar la app, la CLI ni el MCP | La [guía](../plugins/README.md) dice que los cambios se ven al reiniciar (10/12) | 2026-12-10 |
 | P-410 | SDK 3.0 · El error de una acción o de un formato de plugin no cumple el punto 6 de UX (2 renglones; cartel en vez de aviso en el dibujo) | Abierto | Baja | Mensaje de 1 renglón (≤ 60 caracteres) y el detalle del plugin aparte | `.worktrees/P-400/evidencias/P-400_ux/error_oscuro_100.png`; `ui/ventana.py` › `insertar_de_plugin` | 2026-12-10 |
 | P-411 | Sacar OmniKernel de la app: queda solo OpenCascade (Gerardo, 10/12) | Abierto | Media | Preferencias sin la sección «Geometría»; sin código, tests, scripts, docs ni filas de OmniKernel en `main`; un `.omnicad` guardado con OmniKernel abre con OpenCascade; no se programa nada de OmniKernel hasta que Gerardo lo vuelva a pedir. La rama `motor-omnikernel` no se borra sin su «sí» | 35 archivos en `clon/` y `scripts/` y 26 de docs lo nombran (10/12); `clon/omnicad/nucleo/omnikernel/`, `ui/preferencias.py`, `nucleo/motor.py` | 2026-12-10 |
+| P-421 | Reorganizar los botones desde la cinta, sin entrar a Preferencias: una opción en el menú de cada grupo (Gerardo, 10/12: «dejando una opcion en el menu para reorganizar») | Abierto | Media | Opción al pie del menú de grupo que permite arrastrar los botones en la cinta y se cierra con Listo o Esc; guarda lo mismo que Preferencias › Cinta; mirar antes cómo hace Fusion; probar que arrastre de verdad (ver B-1105) | `ui/cinta.py` › `_ZonaSoltar` y `Cinta.anclar` ya reciben lo soltado, pero solo agregan al final | 2026-12-10 |
 | P-398 | Tarjetas: con letra al 150 %, el botón de una selección de varios corta el texto («2 obje…») y no se ve de qué cuerpo | Abierto | Baja | Ensanchar el campo o acortar el texto («2 elegidos»), en todas las tarjetas | Captura de P-391 a 150 % (Windows); es el control común de selección de `ui/formulario.py` | 2026-12-10 |
 | P-399 | Render, animación, colores y texturas bien hechos: son base de OmniCAD, no plugins | Abierto | Alta | Auditar contra Fusion qué anda y qué falta; de ahí salen filas chicas. Cuándo: después del SDK 3.0 (Gerardo, 10/12) | Pedido de Gerardo (10/12); [visión](../vision.md) | 2026-12-10 |
 | P-284 | SDK 2.1 · Aceleración GPU opcional (recurso declarado, detección y vuelta a CPU) | Abierto | Media | Verificado por DeepSeek el 8/12 en `item/P-284`: 7 criterios, ruff limpio y 743 tests SDK en Windows (único rojo: flake P-291), catálogos regenerados. Falta GPU CUDA real: el equipo no tiene `nvidia-smi`, así que la vía CUDA y la equivalencia de resultados quedan pendientes. [Verificación](../plugins/P-284_verificacion.md). | `clon/omnicad/sdk_*nativ*.py`; auditoría en el plan | 2026-12-08 |
