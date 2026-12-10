@@ -7,6 +7,7 @@ import pytest
 from omnicad import api, sdk
 from omnicad.api.herramientas_avanzado import traducir_referencias
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import referencias as refs
 from omnicad.timeline import entidades as ent
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import ErrorOperacion, Operacion, TIPOS_OPERACION
@@ -258,3 +259,143 @@ def test_perfiles_de_texto():
     respuesta = _correr(sesion, _Relieve, zonas={"sketch": "Boceto1", "profile": "text"})
     assert respuesta["ok"], respuesta
     assert len(sesion.doc.operaciones[-1].p["zonas"]) >= 3 and _volumen(sesion) > 0
+
+
+# ------------------------------------------------------------ borrada y ambigua, tipo por tipo
+
+def _caja():
+    sesion = api.Sesion(Documento())
+    _ok(sesion, "create_box", length=40, width=30, height=10, anchor="corner", name="Caja1")
+    return sesion
+
+
+def _cortar(sesion, x, y, z, largo, ancho, alto):
+    _ok(sesion, "create_box", length=largo, width=ancho, height=alto, x=x, y=y, z=z, anchor="corner", operation="cut")
+
+
+def _sub(sesion, tipo, donde):
+    """La referencia que arma el visor para la cara, arista o vértice cuyo centro está en `donde`."""
+    cid, cuerpo = next(iter(sesion.doc.estado_final.cuerpos.items()))
+    clave = {"cara": "centro", "arista": "medio", "vertice": "punto"}[tipo]
+    sub = min(refs.subformas(cuerpo.forma, tipo), key=lambda s: math.dist(refs.firma(s)[clave], donde))
+    assert math.dist(refs.firma(sub)[clave], donde) < 1e-6
+    return refs.referencia(cid, sub, cuerpo.forma)
+
+
+def _falla(sesion, ref, tipo, texto):
+    with pytest.raises(ErrorOperacion, match=texto):
+        sdk.resolver_seleccion(ref, sesion.doc.estado_final, tipo)
+
+
+@pytest.mark.parametrize("crear, args, campo", [
+    ("create_construction_plane", {"plane": "XY", "offset": 5}, "plano"),
+    ("create_construction_axis", {"type": "cilindro", "references": ["faces:%CYLINDER"]}, "eje"),
+    ("create_construction_point", {"type": "centro", "references": ["edges:>Z"]}, "punto"),
+])
+def test_construccion_borrada_no_se_cambia_por_otra(crear, args, campo):
+    sesion = api.Sesion(Documento())
+    _ok(sesion, "create_cylinder", radius=5, height=10)
+    _ok(sesion, crear, name="Guia", **args)
+    assert _correr(sesion, _Base, **{campo: "Guia"})["ok"]
+    ref = sesion.doc.operaciones[-1].p[campo]
+    _ok(sesion, "undo")
+    _ok(sesion, "delete_feature", feature="Guia")
+    _ok(sesion, crear, name="Nueva", **args)      # una igual en el mismo lugar: igual no se toma
+    _falla(sesion, ref, campo, "no está disponible")
+
+
+def test_curva_y_punto_de_boceto_borrados_no_se_cambian_por_otros():
+    sesion = api.Sesion(Documento())
+    _ok(sesion, "create_sketch", plane="XY")
+    _ok(sesion, "draw_line", start_x=0, start_y=0, end_x=20, end_y=0)
+    _ok(sesion, "draw_point", x=5, y=5)
+    dibujo = _ok(sesion, "get_sketch")
+    boceto = sesion.doc.operaciones[-1].id
+    br = sesion.doc.estado_final.bocetos[boceto]
+    linea = dibujo["entities"][0]["id"]
+    punto = next(p for p in br.boceto.puntos if br.boceto.coords(p) == (5, 5))
+    curva = {"tipo": "curva_boceto", "boceto": boceto, "curva": linea}
+    suelto = {"tipo": "punto_boceto", "boceto": boceto, "punto": punto}
+    assert sdk.resolver_seleccion(curva, sesion.doc.estado_final, "curva_boceto")
+    assert sdk.resolver_seleccion(suelto, sesion.doc.estado_final, "punto")
+    _ok(sesion, "delete_sketch_entities", entities=[linea, punto])
+    _ok(sesion, "draw_line", start_x=0, start_y=0, end_x=20, end_y=0)
+    _ok(sesion, "draw_point", x=5, y=5)
+    _falla(sesion, curva, "curva_boceto", "ya no existe")
+    _falla(sesion, curva, "eje", "ya no existe")
+    _falla(sesion, suelto, "punto", "ya no existe")
+
+
+@pytest.mark.parametrize("tipo, donde, campo", [
+    ("cara", (20, 15, 10), "cara_plana"), ("cara", (20, 15, 10), "plano"),
+    ("arista", (20, 0, 10), "eje"), ("vertice", (0, 0, 10), "punto"),
+])
+def test_cuerpo_borrado_es_un_error_claro(tipo, donde, campo):
+    sesion = _caja()
+    ref = _sub(sesion, tipo, donde)
+    _ok(sesion, "delete_feature", feature=sesion.doc.operaciones[0].id)
+    _falla(sesion, ref, campo, "ya no existe")
+
+
+@pytest.mark.parametrize("campo", ["cara_plana", "plano"])
+def test_cara_borrada_no_se_toma_la_de_al_lado(campo):
+    sesion = _caja()
+    _ok(sesion, "create_cylinder", radius=5, height=2, x=20, y=15, z=10, operation="join")
+    taco = sesion.doc.operaciones[-1].id
+    ref = _sub(sesion, "cara", (20, 15, 12))
+    assert sdk.resolver_seleccion(ref, sesion.doc.estado_final, campo)
+    _ok(sesion, "delete_feature", feature=taco)      # queda la tapa de la caja, 2 mm abajo y parecida
+    _falla(sesion, ref, campo, "volvé a elegir|Se perdió")
+
+
+@pytest.mark.parametrize("tipo, donde, campo, corte", [
+    ("cara", (20, 15, 10), "cara_plana", (18, 0, 7, 4, 30, 3)),     # una ranura parte la tapa en dos iguales
+    ("cara", (20, 15, 10), "plano", (18, 0, 7, 4, 30, 3)),
+    ("arista", (20, 0, 10), "eje", (18, 0, 7, 4, 3, 3)),            # una muesca parte la arista en dos iguales
+    ("vertice", (0, 0, 10), "punto", (0, 0, 7, 3, 3, 3)),           # sin la esquina quedan tres vértices iguales
+])
+def test_referencia_ambigua_es_un_error(tipo, donde, campo, corte):
+    sesion = _caja()
+    ref = _sub(sesion, tipo, donde)
+    _cortar(sesion, *corte)
+    _falla(sesion, ref, campo, "volvé a elegir|Se perdió")
+
+
+@pytest.mark.parametrize("tipo, donde, campo", [
+    ("cara", (20, 15, 10), "cara_plana"), ("arista", (20, 0, 10), "eje"), ("vertice", (0, 0, 10), "punto"),
+])
+def test_cambiar_una_medida_o_agujerear_aparte_sigue_valiendo(tipo, donde, campo):
+    sesion = _caja()
+    ref = _sub(sesion, tipo, donde)
+    _ok(sesion, "edit_feature", feature=sesion.doc.operaciones[0].id, params={"alto": 14})
+    (elegida,) = sdk.resolver_seleccion(ref, sesion.doc.estado_final, campo)
+    assert geo.caja_envolvente(elegida.forma)[1][2] == pytest.approx(14, abs=1e-3)
+    _ok(sesion, "edit_feature", feature=sesion.doc.operaciones[0].id, params={"alto": 10})
+    _ok(sesion, "create_cylinder", radius=3, height=10, x=30, y=20, operation="cut")
+    (elegida,) = sdk.resolver_seleccion(ref, sesion.doc.estado_final, campo)
+    assert geo.caja_envolvente(elegida.forma)[1][2] == pytest.approx(10, abs=1e-3)
+
+
+def test_mover_la_pieza_entera_sigue_valiendo():
+    sesion = _caja()
+    _ok(sesion, "create_cylinder", radius=5, height=2, x=20, y=15, z=10, operation="join")
+    tapa_taco = _sub(sesion, "cara", (20, 15, 12))
+    estado = sesion.doc.estado_final
+    _ok(sesion, "move_body", body=[next(iter(estado.cuerpos))], translate=[500, 0, 0])
+    (elegida,) = sdk.resolver_seleccion(tapa_taco, sesion.doc.estado_final, "cara_plana")
+    assert geo.area(elegida.forma) == pytest.approx(math.pi * 25)
+
+
+def test_curva_partida_queda_en_el_tramo_que_conserva_su_numero():
+    """Una curva se reconoce por su número, como en los comandos nativos: partirla no la deja ambigua (no hay con
+    qué distinguir «la partí» de «la acorté»), queda el tramo que conserva el número."""
+    sesion = api.Sesion(Documento())
+    _ok(sesion, "create_sketch", plane="XY")
+    for x1, y1, x2, y2 in ((0, 0, 20, 0), (7, -5, 7, 5), (13, -5, 13, 5)):
+        _ok(sesion, "draw_line", start_x=x1, start_y=y1, end_x=x2, end_y=y2)
+    boceto = sesion.doc.operaciones[-1].id
+    linea = _ok(sesion, "get_sketch")["entities"][0]["id"]
+    _ok(sesion, "split_sketch_curve", curve=linea, point=[10, 0])
+    ref = {"tipo": "curva_boceto", "boceto": boceto, "curva": linea}
+    (tramo,) = sdk.resolver_seleccion(ref, sesion.doc.estado_final, "curva_boceto")
+    assert geo.caja_envolvente(tramo.forma)[1][0] == pytest.approx(7, abs=1e-3)

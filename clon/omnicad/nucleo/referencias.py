@@ -277,6 +277,29 @@ def resolver(forma, ref, umbral=0.35):
     return None
 
 
+def es_dudosa(forma, ref, i):
+    """Para quien no puede quedarse con «la más parecida» (las tarjetas de plugin): True si la subforma `i` que dio
+    `resolver` puede no ser la referida, porque otra se parece casi igual o porque cambió la cantidad de subformas y la
+    elegida ya no está en el mismo lugar (una cara plana: en el mismo plano)."""
+    tipo, f = ref["tipo"], ref["firma"]
+    caja, subs, firmas = _firmas(forma, tipo, "rel" in f)
+    if "rel" in f:      # la única que quedó igual dentro del cuerpo es esa, aunque el cuerpo se haya movido entero
+        iguales = [k for k, g in enumerate(firmas) if _distancia_local(tipo, f, g) <= 1e-6]
+        if iguales == [i]:
+            return False
+    escala = max(math.dist(caja[0], caja[1]), 1e-6) if caja else 1.0
+    d = [_distancia(tipo, f, g, escala) for g in firmas]
+    if any(k != i and d[i] >= 0.5 * otra for k, otra in enumerate(d) if otra != math.inf):
+        return True
+    if ref.get("de") in (None, len(subs)):
+        return False
+    g, tolerancia = firmas[i], 1e-4 * escala
+    if "normal" in f and "normal" in g:
+        return abs(float(np.dot(np.subtract(g["centro"], f["centro"]), f["normal"]))) > tolerancia
+    clave = {"cara": "centro", "arista": "medio", "vertice": "punto"}[tipo]
+    return math.dist(f[clave], g[clave]) > tolerancia
+
+
 def _distancia_local(tipo, f, g):
     """Solo términos invariantes a un movimiento rígido (rel, área/largo, radio); math.inf si otra geom."""
     if f["geom"] != g["geom"] or ("rel" not in f or "rel" not in g):

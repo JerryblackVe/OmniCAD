@@ -296,6 +296,8 @@ def resolver_seleccion(valor, estado, tipo):
     for ref, entidad in zip(unicas, salida, strict=True):
         if not any(_es_del_tipo(entidad, ref, t) for t in tipos):
             raise ErrorOperacion(f"Se esperaba {nombre_seleccion(tipos)}")
+        if ref["tipo"] in ("cara", "arista", "vertice") and ent.dudosa(ref, entidad, estado):
+            raise ErrorOperacion("La pieza cambió y no sé cuál era: volvé a elegir")
         if entidad.tipo == "perfil":
             # El resolvedor nativo re-vincula por parecido y solo lo anota en el registro: acá es un error.
             if entidad.forma is None or not set(ref["firma"]) <= entidad.perfil.firma:
