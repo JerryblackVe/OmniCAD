@@ -399,3 +399,14 @@ def test_curva_partida_queda_en_el_tramo_que_conserva_su_numero():
     ref = {"tipo": "curva_boceto", "boceto": boceto, "curva": linea}
     (tramo,) = sdk.resolver_seleccion(ref, sesion.doc.estado_final, "curva_boceto")
     assert geo.caja_envolvente(tramo.forma)[1][0] == pytest.approx(7, abs=1e-3)
+
+
+@pytest.mark.parametrize("tipo, donde, campo", [("vertice", (0, 0, 20), "punto"), ("arista", (0, 15, 20), "eje")])
+def test_pared_borrada_no_pasa_al_borde_de_abajo(tipo, donde, campo):
+    """El de abajo queda en el mismo lugar RELATIVO a la pieza (que se achicó): igual es otro."""
+    sesion = _caja()
+    _ok(sesion, "create_box", length=5, width=30, height=10, z=10, anchor="corner", operation="join")
+    pared = sesion.doc.operaciones[-1].id
+    ref = _sub(sesion, tipo, donde)
+    _ok(sesion, "delete_feature", feature=pared)
+    _falla(sesion, ref, campo, "volvé a elegir|Se perdió")

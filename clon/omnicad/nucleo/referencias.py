@@ -283,7 +283,9 @@ def es_dudosa(forma, ref, i):
     elegida ya no está en el mismo lugar (una cara plana: en el mismo plano)."""
     tipo, f = ref["tipo"], ref["firma"]
     caja, subs, firmas = _firmas(forma, tipo, "rel" in f)
-    if "rel" in f:      # la única que quedó igual dentro del cuerpo es esa, aunque el cuerpo se haya movido entero
+    # Con la misma cantidad de subformas, la única igual dentro del cuerpo es esa, aunque el cuerpo se haya movido
+    # entero. Si cambió la cantidad, «igual dentro del cuerpo» puede ser la de otra pieza más chica: no alcanza.
+    if "rel" in f and ref.get("de") == len(subs):
         iguales = [k for k, g in enumerate(firmas) if _distancia_local(tipo, f, g) <= 1e-6]
         if iguales == [i]:
             return False
