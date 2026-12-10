@@ -194,8 +194,10 @@ def test_tarjeta_optimizacion(entorno):
     _, _, _, job = entorno
     app = QApplication.instance() or QApplication([])
     dlg = DialogoOptimizacionNativa(job, TAREA)
-    dlg.grilla.setText('{"pasos":[1,2,3]}')
+    assert not dlg.boton_ok.isEnabled() and "medida" in dlg.estado.text()     # UX-7: gris con motivo
+    dlg.valores.setText("1, 2, 3")
     dlg.medida.setText("error")
+    assert dlg.boton_ok.isEnabled()
     try:
         dlg._aceptar()
         fin = time.monotonic() + 10
@@ -205,8 +207,65 @@ def test_tarjeta_optimizacion(entorno):
             time.sleep(0.02)
         assert dlg.informe["best"]["value"] == 0
         assert dlg.tabla.rowCount() == 3 and dlg.avance.value() == 3
+        assert dlg.tabla.item(0, 0).text() == "Pasos: 1" and not dlg.tabla.isHidden()
         assert dlg.boton_ok.text() == "Cerrar"
     finally:
         if not dlg._terminado and dlg._id is not None:
             optimizacion.cancelar(dlg._id)
         dlg.close()
+
+
+@pytest.mark.parametrize(("tipo", "texto", "esperado"), [
+    ("float", "2,5, 3", [2.5, 3.0]), ("float", "2.5; 4", [2.5, 4.0]), ("float", "1 ,2", [1.0, 2.0]), ("int", "1,2,3", [1, 2, 3]),
+    ("bool", "sí, no", [True, False]), ("choice", "alta fina, baja", ["alta fina", "baja"])])
+def test_lista_simple_sin_json(tipo, texto, esperado):
+    from omnicad.ui.dialogo_optimizacion_nativa import _lista
+
+    assert _lista(texto, {"type": tipo}) == esperado
+
+
+def test_varios_argumentos_en_mas_opciones_y_valores_mal_escritos():
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui.dialogo_optimizacion_nativa import DialogoOptimizacionNativa
+
+    app = QApplication.instance() or QApplication([])
+    dlg = DialogoOptimizacionNativa("0" * 12, TAREA)
+    dlg.medida.setText("error")
+    dlg.valores.setText("dos")
+    assert not dlg.boton_ok.isEnabled() and "coma" in dlg.estado.text()
+    dlg.varios.setText('{"pasos": [4, 5]}')
+    assert dlg.boton_ok.isEnabled() and not dlg.valores.isEnabled()
+    assert dlg._leer_grilla() == {"pasos": [4, 5]} and "Varios argumentos" in dlg.mas.resumen.text()
+    dlg.deleteLater()
+    app.processEvents()
+
+
+def test_experto_recuerda_mas_opciones_aunque_se_pliegue_al_optimizar(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QSettings, Qt
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from omnicad.ui import dialogo_optimizacion_nativa as tarjeta
+
+    def fallar(*_):
+        raise ValueError("no")
+
+    app = QApplication.instance() or QApplication([])
+    q = QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)
+    q.setValue("interfaz/modo", "experto")
+    q.setValue("plugins/mas_opciones/optimizacion_nativa", True)
+    ventana = QWidget()
+    ventana.prefs = SimpleNamespace(q=q)
+    padre = QWidget(ventana, Qt.Dialog)
+    monkeypatch.setattr(tarjeta.optimizacion, "iniciar", fallar)
+    dlg = tarjeta.DialogoOptimizacionNativa("0" * 12, TAREA, padre)
+    assert dlg.mas.boton.isChecked()
+    dlg.medida.setText("error")
+    dlg._aceptar()
+    dlg.reloj.stop()
+    assert not dlg.mas.boton.isChecked()
+    assert q.value("plugins/mas_opciones/optimizacion_nativa", False, type=bool)
+    ventana.deleteLater()
+    app.processEvents()

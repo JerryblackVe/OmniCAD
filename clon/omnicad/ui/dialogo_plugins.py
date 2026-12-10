@@ -50,9 +50,9 @@ def _detalle_tarea(tarea):
         texto += f"\n  Python incluido {tarea['python']['version']} · fuera de OmniCAD"
     if tarea.get("dependencies"):
         componentes = tarea["dependencies"]["components"]
-        texto += "\n  Dependencias: " + ", ".join(componentes[:3])
-        if len(componentes) > 3:
-            texto += f" y {len(componentes) - 3} más"
+        texto += "\n  Dependencias: " + ", ".join(componentes[:2])
+        if len(componentes) > 2:
+            texto += f" y {len(componentes) - 2} más"
     if tarea.get("gpu"):
         texto += "\n  GPU CUDA opcional (CPU si no está disponible)"
     for direccion, verbo in (("inputs", "Lee"), ("outputs", "Escribe")):

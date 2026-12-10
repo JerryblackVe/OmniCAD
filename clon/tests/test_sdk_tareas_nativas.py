@@ -897,3 +897,19 @@ def test_p280_refrescar_historial_no_cambia_entradas(monkeypatch, plugin):
         assert dlg.boton_ok.isEnabled()
     finally:
         dlg.reject()
+
+
+def test_falta_entrada_nombra_la_etiqueta_en_la_tarjeta_y_la_clave_en_la_api(plugin, monkeypatch):
+    from omnicad import sdk_puertos_nativos as puertos
+
+    tarea = {"title": "Analizar", "args": {}, "outputs": {},
+             "inputs": {"tabla": {"format": "csv", "label": "Tabla de medidas", "source": "file"}}}
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor": {"manifest": {
+        "permissions": [*plugin["permisos"], "datos"], "tasks": {"analizar": tarea}}}})
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    plugin["permisos"].append("datos")
+    with pytest.raises(ValueError, match="Falta entrada: tabla"):
+        puertos.validar_seleccion(puertos.puertos(tarea)[0], seleccion={})
+    _, dlg, *_ = _tarjeta(None, "analizar")
+    assert "Falta entrada: Tabla de medidas" in dlg.estado.text() and not dlg.boton_ok.isEnabled()
+    dlg.close()

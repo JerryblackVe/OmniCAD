@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · SDK 2.1, UX.** P-282 sin JSON (lista simple) y sin barra al 150 %; lista UX de P-277/278/280/281/282; la ventana ya no espera 2 min el cerrojo (resto: B-1081). `test_sdk_optimizacion_nativa.py`, `test_sdk_cola_integracion.py`.
 - **2026-12-09 · SDK 2.1, cierre.** Cerrados P-273 a P-276, P-279 y P-283 (1060 tests SDK). P-277/278/280/281/282 Parcial: falta Linux (WSL caído). Arreglado: en es-AR «2.5» se leía 25 en las tarjetas de plugins (`NumeroDecimal`).
 - **2026-12-09 · P-390.** La tarjeta de datos científicos tiene «Guardar vista…» (guarda el SVG que se ve). Test en sdk_ui_visualizacion; capturas claro/oscuro 100 y 150 % miradas. Falta la prueba del novato (lista nocturna).
 - **2026-12-09 · B-1080 y P-388.** Los tests con custodia simulada ya no piden el aislamiento real (`usa_job_object`). Simulado en Windows: HEAD falla 4 en gpu con «aislamiento Linux», con arreglo 58 OK. Sin correr en Linux (WSL caído).

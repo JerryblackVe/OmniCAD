@@ -3,6 +3,7 @@ import errno
 import re
 import shutil
 import stat
+import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -15,8 +16,8 @@ TOPE_ESPERA = 32
 PAUSA = 0.05
 # Tope solo contra un dueño colgado: quien retiene el cerrojo está verificando el motor (se suelta solo si muere) y
 # varias tareas a la vez esperan más de unos segundos (B-1078). Se puede cancelar mientras tanto.
-# shortcut: quien llama sin hilo propio (MCP en vivo) espera ahí; si molesta, pasar la primera toma al hilo de la cola.
 ESPERA_CERROJO = 120
+ESPERA_VENTANA = 5      # en el hilo de la ventana (MCP en vivo) no se congela 2 minutos: el tope de siempre (B-1081)
 _TICKET = re.compile(r"([0-9]{16})-([0-9a-f]{12})-([ps])\Z")
 _EN_COLA = "En cola: esperando turno"
 _TERMINALES = ("terminado", "fallido", "cancelado", "tiempo", "cpu", "memoria", "disco")
@@ -73,12 +74,17 @@ def raiz(trabajos):
     return Path(trabajos).parent / "cola_motores"
 
 
+def _en_ventana():
+    qt = sys.modules.get("PySide6.QtWidgets")     # sin importar Qt: la CLI y el núcleo no lo tienen
+    return threading.current_thread() is threading.main_thread() and bool(qt and qt.QApplication.instance())
+
+
 @contextmanager
 def _global(base, cancelado=None):
     base.mkdir(parents=True, exist_ok=True)
     if not _seguro(base):
         raise ValueError("Cola de motores insegura")
-    fin = time.monotonic() + ESPERA_CERROJO
+    fin = time.monotonic() + (ESPERA_VENTANA if _en_ventana() else ESPERA_CERROJO)
     while True:
         if cancelado is not None and cancelado():
             raise InterruptedError("Tarea cancelada")

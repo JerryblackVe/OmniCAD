@@ -20,7 +20,7 @@ from .. import sdk_puertos_nativos as puertos
 from .. import sdk_tareas_nativas as tareas
 from ..timeline.parametros import TEXTO
 from .dialogo_plugins import _decir, _motivo, _pie
-from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion
+from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
 
 _LOG = logging.getLogger(__name__)
 PAUSA_MS = 100           # cada cuánto se mira el trabajo
@@ -168,6 +168,7 @@ class DialogoTareaNativa(QDialog):
         self._salidas_enlazables = []
         self._extras_tarea = []
         self.mas = Seccion("Más opciones")
+        recordar_en_experto(self.mas, getattr(parent, "prefs", None), "tarea_nativa")     # UX-16
         self.mas.resumen.setTextFormat(Qt.PlainText)
         self.mas.plegada.connect(lambda *_: QTimer.singleShot(0, self._crecer))
         self.rotulo_historial = QLabel("Trabajos guardados")
@@ -411,9 +412,9 @@ class DialogoTareaNativa(QDialog):
         self.python_incluido.setVisible(bool(python))
         dep = self._dependencias.get(tarea.get("engine"))
         componentes = dep["components"] if dep else []
-        texto = ", ".join(componentes[:3])
-        if len(componentes) > 3:
-            texto += f" y {len(componentes) - 3} más"
+        texto = ", ".join(componentes[:2])               # tres no entraban en un renglón (UX-3)
+        if len(componentes) > 2:
+            texto += f" y {len(componentes) - 2} más"
         self.dependencias_incluidas.setText("Dependencias: " + texto if dep else "")
         self.dependencias_incluidas.setToolTip("\n".join(dep["libraries"] + dep["python_paths"]) if dep else "")
         self.dependencias_incluidas.setVisible(bool(dep))
@@ -528,12 +529,15 @@ class DialogoTareaNativa(QDialog):
             self.boton_ok.setToolTip("Correr la tarea (Enter)")
             _decir(self.estado, SIN_PREVIA)
             return
+        entradas = puertos.puertos(tarea)[0]
         try:
-            puertos.validar_seleccion(puertos.puertos(tarea)[0], seleccion=self._seleccion())
+            puertos.validar_seleccion(entradas, seleccion=self._seleccion())
         except ValueError as exc:
+            texto = next((f"Falta entrada: {p['label']}" for n, p in entradas.items()     # la persona ve la etiqueta
+                          if str(exc) == f"Falta entrada: {n}"), str(exc))                  # y la API, la clave
             self.boton_ok.setEnabled(False)
-            self.boton_ok.setToolTip(f"No disponible: {exc}")
-            _decir(self.estado, str(exc), True)
+            self.boton_ok.setToolTip(f"No disponible: {texto}")
+            _decir(self.estado, texto, True)
         else:
             self.boton_ok.setEnabled(True)
             self.boton_ok.setToolTip("Correr la tarea (Enter)")

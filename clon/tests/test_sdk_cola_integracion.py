@@ -171,9 +171,10 @@ def test_dispositivo_se_guarda_con_la_cola_ocupada(entorno, monkeypatch):
             t.esperar(5)
 
 
-def test_seis_tareas_esperan_el_cerrojo_sin_fallar(entorno):
+def test_seis_tareas_esperan_el_cerrojo_sin_fallar(entorno, monkeypatch):
     """B-1078: otra tarea verificando retiene el cerrojo de instalación más de 5 s; las seis terminan «listo»."""
     estado, archivo, _ = entorno
+    monkeypatch.setattr(cola, "_en_ventana", lambda: False)     # como la CLI o un hilo de trabajo
     tomado = threading.Event()
 
     def retener():
@@ -193,3 +194,35 @@ def test_seis_tareas_esperan_el_cerrojo_sin_fallar(entorno):
         for motor in list(estado["motores"]):
             motor.terminar()
         time.sleep(0.05)
+
+
+def test_en_la_ventana_no_se_espera_el_tope_largo(tmp_path, monkeypatch):
+    """B-1081: en el hilo de la ventana, un cerrojo retenido corta en el tope corto."""
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    otro = []
+    hilo = threading.Thread(target=lambda: otro.append(cola._en_ventana()))
+    hilo.start()
+    hilo.join()
+    assert app is not None and cola._en_ventana() and otro == [False]
+    monkeypatch.setattr(cola, "ESPERA_VENTANA", 0.1)
+    monkeypatch.setattr(cola, "_en_ventana", lambda: True)
+    tomado, soltar = threading.Event(), threading.Event()
+
+    def retener():
+        with cola._global(tmp_path):
+            tomado.set()
+            soltar.wait(10)
+
+    dueno = threading.Thread(target=retener)
+    dueno.start()
+    try:
+        assert tomado.wait(5)
+        t0 = time.monotonic()
+        with pytest.raises(OSError, match="cola de motores"), cola._global(tmp_path):
+            pass
+        assert time.monotonic() - t0 < 2
+    finally:
+        soltar.set()
+        dueno.join()
