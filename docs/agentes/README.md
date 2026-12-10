@@ -67,7 +67,7 @@ Las tres salen de un solo catálogo (`clon/omnicad/api/`): una herramienta se de
 ## Plugins (SDK)
 
 La guía completa para hacer plugins, de uno simple a uno con operaciones paramétricas, tarjetas, paneles, eventos y
-preferencias, está en [docs/plugins/README.md](../plugins/README.md), con cinco ejemplos que se prueban solos en
+preferencias, está en [docs/plugins/README.md](../plugins/README.md), con ejemplos que se prueban solos en
 [ejemplos/plugins/](../../ejemplos/plugins/). Herramientas para agentes: `list_plugins`, `pack_plugin`,
 `check_plugin_package`, `get_plugin_settings` y `set_plugin_settings`.
 

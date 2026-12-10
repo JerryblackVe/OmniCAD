@@ -46,10 +46,10 @@ def suavizar(malla):
    ```
    Si `loaded` es `false`, `error` dice por qué, en una línea.
 
-## Los cinco ejemplos
+## Los ejemplos
 
-Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py` y
-`test_sdk_formatos.py`.
+Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
+`test_sdk_formatos.py` y `test_sdk_campos.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -59,6 +59,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`04_extrusion`](../../ejemplos/plugins/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
 | [`05_accion`](../../ejemplos/plugins/05_accion) | `bisagra` | Acción: dibuja dos alas, las une con una bisagra y pinta una, en un solo paso de deshacer |
 | [`06_formato`](../../ejemplos/plugins/06_formato) | `off` | Formato propio: abre, inserta y exporta mallas OFF |
+| [`09_exportar`](../../ejemplos/plugins/09_exportar) | `ficha` | Acción que guarda medidas en un archivo elegido: campos de archivo, color, deslizador y calculado, y campos que se muestran según otro |
 
 ## La carpeta de un plugin
 
@@ -243,13 +244,17 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | `cara_plana`, `perfil`, `curva_boceto`, `plano`, `eje`, `punto` (SDK 1.2) | Elegir una | `None` | No |
 | `caras_planas`, `perfiles`, `curvas_boceto`, `planos`, `ejes`, `puntos` (SDK 1.2) | Elegir una o más | `[]` | No |
 | Una tupla: `("perfil", "cara_plana")` (SDK 1.2) | Cualquiera de esos tipos | `None`, o `[]` si van en plural | No |
+| `color` (SDK 1.12) | Muestra de color | `"#rrggbb"` | No |
+| `deslizador` (SDK 1.12) | Número con deslizador | Un número entre `minimo` y `maximo` (obligatorios) | No |
+| `archivo` (SDK 1.12) | Botón que abre el diálogo del sistema | `""` | No |
+| `calculado` (SDK 1.12) | Un texto que se rehace solo | No va en `PARAMS` | No |
 
 - `plano` también acepta una cara plana; `eje`, una arista o línea rectas y la cara de un cilindro o cono; `punto`,
   un vértice o un punto de boceto (lo mismo que deja elegir la vista).
 - En una tupla van todos en singular o todos en plural.
 
 - Extra `ayuda`: el texto del tooltip del campo, para todos los tipos.
-- Extra `opcional` (SDK 1.3), solo en campos de selección: `True` deja aceptar sin elegir y queda el valor vacío de
+- Extra `opcional` (SDK 1.3), solo en campos de selección y de archivo: `True` deja aceptar sin elegir y queda el valor vacío de
   `PARAMS`; en `ejecutar`, no le pidas `resolver_seleccion` si está vacío. Sin la marca, el campo es obligatorio.
 - Hasta 15 campos. Los primeros **5** se ven y el resto va a «Más opciones» (protocolo de interfaz de OmniCAD):
   poné primero las selecciones y lo imprescindible.
@@ -259,6 +264,34 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
   128 × 128 px y 64 KiB.
 - La tarjeta usa la vista previa, Aceptar/Cancelar, deshacer y la edición con doble clic del timeline de OmniCAD.
   La clave del comando es el `TIPO`: se le puede poner atajo y sumarlo a la cinta personal.
+
+### Campos de archivo, color, deslizador y calculado (SDK 1.12)
+
+Piden `sdk_minimo="1.12"`. Sirven igual en las tarjetas de operaciones y en las acciones.
+
+```python
+("pintar", "Pintar piezas", "casilla"),
+("color", "Color", "color", {"visible_si": {"pintar": True}}),
+("decimales", "Decimales", "deslizador", {"minimo": 0, "maximo": 4}),
+("archivo", "Archivo", "archivo", {"modo": "guardar", "filtro": "Tabla (*.csv)"}),
+("resumen", "Resumen", "calculado", {"calcular": resumen}),     # def resumen(valores, estado): -> str
+```
+
+- **`visible_si`** (en cualquier tipo): `{campo anterior: valor o varios valores}`. El campo que manda tiene que ser
+  `casilla`, `opciones` o `entero` y estar antes. Si hay varias condiciones, se cumplen todas; si el que manda está
+  oculto, este también. Oculto, el campo vale lo de `PARAMS` (o `valores`), y un agente que le pase otra cosa recibe
+  un error.
+- **`deslizador`:** sin `decimales` entrega un entero; con `"decimales": 1`, `2` o `3`, un número con decimales.
+- **`archivo`:** entrega la ruta completa. `"modo": "abrir"` (por defecto) exige que el archivo exista;
+  `"guardar"` exige que exista la carpeta y vale solo en acciones. `filtro` es el del diálogo del sistema.
+  - Un agente pasa la ruta completa en `values` o en los parámetros.
+  - ⚠ En una operación la ruta queda guardada en el diseño y se vuelve a leer al recalcular. Un diseño de otra
+    persona puede traer cualquier ruta: comprobá tipo y tamaño de lo que leés y no escribas ahí. La tarjeta y la
+    API comprueban la ruta al elegirla, no al abrir el diseño.
+- **`calculado`:** `calcular(valores, estado)` devuelve un texto corto. Corre en la ventana con cada cambio, así que
+  tiene que ser rápido y no cambiar nada. Ve las medidas ya en mm y grados (`None` si no se entienden). Es la única
+  parte de una tarjeta que lleva código: no es un parámetro ni se guarda.
+- `color` y `archivo` no se guardan en los preajustes de la tarjeta.
 
 ## Asas en la vista
 
@@ -340,7 +373,8 @@ def tapa(sesion, valores):
     sdk.llamar(sesion, "set_appearance", {"bodies": [paso["bodies_created"][0]["id"]], "color": "#3b82f6"})
 ```
 
-- **Campos:** los mismos de las tarjetas (tabla de arriba), con su valor por defecto en `valores`. Sin asas.
+- **Campos:** los mismos de las tarjetas (tabla de arriba), con su valor por defecto en `valores` (los
+  `calculado`, no). Sin asas.
 - `sdk.llamar(sesion, nombre, args)` devuelve el resultado de la herramienta y, si falla, lanza el error: al
   usuario le sale en un renglón y **no queda nada hecho**. Anda también dentro de una `@plugin.herramienta`.
 - Dentro de una acción no se puede deshacer, rehacer ni abrir, cambiar o cerrar documentos.

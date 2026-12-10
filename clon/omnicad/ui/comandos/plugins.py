@@ -1,22 +1,27 @@
 """Adapta declaraciones del SDK a las tarjetas nativas, sin duplicar la geometría."""
+import os
 from copy import deepcopy
 
 import numpy as np
-from PySide6.QtCore import QRectF
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QImage
+from PySide6.QtWidgets import QFileDialog, QPushButton
 
-from ...sdk import (CAMPOS_VISIBLES, Accion, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha, _Panel, asas_de,
-                    curvas_para_editar, nombre_seleccion, partes_campo, resolver_seleccion, sellar_curvas, texto_panel,
-                    tipos_seleccion)
+from ...sdk import (CAMPOS_VISIBLES, Accion, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha, _campos_visibles,
+                    _Panel, _ruta_de_archivo, asas_de, curvas_para_editar, nombre_seleccion, partes_campo,
+                    resolver_seleccion, sellar_curvas, texto_panel, tipos_seleccion)
 from ...sdk_acciones import ejecutar
 from ...timeline.documento import CalculoDiferido
 from ...timeline import entidades as ent
 from ...timeline.operaciones import ErrorOperacion
-from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD
+from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
 from .. import manipuladores as man
-from ..comando import (Casilla, Comando, Entero, ErrorComando, Expresion, Info, Opciones, Seleccion, Texto, hits,
-                       hits_cuerpos)
-from ..iconos import DIBUJOS
+from ..aspectos_ui import BotonColor
+from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorComando, Expresion, Info, Opciones, Personalizado,
+                       Seleccion, Texto, hits, hits_cuerpos)
+from ..iconos import DIBUJOS, icono as icono_ui
+
+_UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
 
 
 class _ComandoPlugin(Comando):
@@ -31,9 +36,22 @@ class _ComandoPlugin(Comando):
         campos = []
         for i, campo in enumerate(self.CAMPOS_SDK):
             clave, etiqueta, tipo, extras = partes_campo(campo)
-            defecto = self._defectos()[clave]
+            defecto = self._defectos().get(clave)     # un «calculado» no es parámetro
             kw = {"ayuda": extras.get("ayuda", ""), "avanzado": i >= CAMPOS_VISIBLES}
-            if seleccion := tipos_seleccion(tipo):
+            if "visible_si" in extras:
+                kw["visible_si"] = lambda v, c=clave: c in _campos_visibles(self.CAMPOS_SDK, v)
+            if tipo == "calculado":
+                campo = Info(clave, etiqueta, lambda v, ctx, f=extras["calcular"]: self._calculado(f, v, ctx), **kw)
+            elif tipo == "color":
+                campo = Personalizado(clave, etiqueta, lambda p, c=clave, t=etiqueta: _color(p, c, t),
+                                      defecto=defecto, **kw)
+            elif tipo == "archivo":
+                campo = Personalizado(clave, etiqueta, lambda p, c=clave, e=extras: _archivo(p, c, e),
+                                      defecto=defecto, **kw)
+            elif tipo == "deslizador":
+                campo = Deslizador(clave, etiqueta, defecto, extras["minimo"], extras["maximo"],
+                                   extras.get("decimales", 0), **kw)
+            elif seleccion := tipos_seleccion(tipo):
                 campo = Seleccion(clave, etiqueta, set(seleccion[0]), maximo=None if seleccion[1] else 1, **kw)
             elif tipo == "casilla":
                 campo = Casilla(clave, etiqueta, defecto, **kw)
@@ -44,8 +62,7 @@ class _ComandoPlugin(Comando):
             elif tipo == "opciones":
                 campo = Opciones(clave, etiqueta, extras["opciones"], defecto, **kw)
             else:
-                unidad = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}[tipo]
-                campo = Expresion(clave, etiqueta, defecto, tipo=unidad, **kw)
+                campo = Expresion(clave, etiqueta, defecto, tipo=_UNIDADES[tipo], **kw)
             campos.append(campo)
         return campos
 
@@ -56,13 +73,21 @@ class _ComandoPlugin(Comando):
     def _params(self, v, ctx, base):
         """Lo elegido en la tarjeta, con la forma que guardan PARAMS (referencias persistentes, ids de cuerpo)."""
         params = deepcopy(base)
+        visibles = _campos_visibles(self.CAMPOS_SDK, v)
         for campo in self.CAMPOS_SDK:
             clave, etiqueta, tipo, extras = partes_campo(campo)
+            if tipo == "calculado":
+                continue
             valor = v[clave]
-            if extras.get("opcional") and not valor:      # sin elegir: queda el vacío de PARAMS
+            if clave not in visibles or extras.get("opcional") and not valor:      # queda el valor de PARAMS
                 params[clave] = deepcopy(self._defectos()[clave])
                 continue
-            if tipo == "cuerpo":
+            if tipo == "archivo":
+                try:
+                    valor = _ruta_de_archivo(valor, extras.get("modo", "abrir"), etiqueta)
+                except ValueError as exc:
+                    raise ErrorComando(str(exc)) from exc
+            elif tipo == "cuerpo":
                 if len(valor) != 1 or valor[0]["ref"].get("cuerpo") not in ctx.estado.cuerpos:
                     raise ErrorComando("Elegí un cuerpo válido")
                 valor = valor[0]["ref"]["cuerpo"]
@@ -76,6 +101,33 @@ class _ComandoPlugin(Comando):
                 valor = refs if seleccion[1] else refs[0]
             params[clave] = valor
         return params
+
+    def _calculado(self, funcion, v, ctx):
+        """El renglón de un campo «calculado»: `funcion(valores, estado)` ve cada campo como lo recibe el plugin, salvo
+        las expresiones, que llegan ya en mm y grados (None si no valen). Sin elegir, queda el vacío."""
+        visibles = _campos_visibles(self.CAMPOS_SDK, v)
+        valores = {}
+        for campo in self.CAMPOS_SDK:
+            clave, _etiqueta, tipo, _extras = partes_campo(campo)
+            if tipo == "calculado":
+                continue
+            visto = clave in visibles
+            valor = v[clave] if visto else self._defectos()[clave]
+            if tipo in _UNIDADES:
+                try:
+                    valor = ctx.evaluar(valor, _UNIDADES[tipo])
+                except ErrorExpresion:
+                    valor = None
+            elif visto and (seleccion := tipos_seleccion(tipo)):
+                refs = [h["ref"] for h in valor]
+                if tipo in ("cuerpo", "cuerpos"):
+                    refs = [r["cuerpo"] for r in refs]
+                valor = refs if seleccion[1] else refs[0] if refs else "" if tipo == "cuerpo" else None
+            valores[clave] = deepcopy(valor)
+        try:
+            return _renglon(str(funcion(valores, ctx.estado.copia()) or ""))
+        except Exception as exc:     # el error del plugin, en un renglón
+            return _renglon(f"⚠ No disponible: {exc}")
 
     def desde_op(self, op, ctx):
         valores = deepcopy(op.p)
@@ -109,11 +161,13 @@ class _ComandoPluginConAsas(_ComandoPlugin):
     _armadas = (None, ())                  # (de qué elección salieron, manipuladores)
 
     def manipuladores(self, ctx, v):
+        visibles = _campos_visibles(self.CAMPOS_SDK, v)     # un campo oculto tampoco muestra su asa
+        asas = [(clave, asa) for clave, asa in self.ASAS_SDK if clave in visibles]
         # Solo dependen de lo elegido: arrastrando no se vuelve a resolver la geometría en cada movimiento.
-        de = (ctx.estado, repr([[h.get("ref") for h in v.get(a.ancla) or []]
-                                for _clave, a in self.ASAS_SDK if isinstance(a.ancla, str)]))
+        de = (ctx.estado, repr([(clave, [h.get("ref") for h in v.get(a.ancla) or []] if isinstance(a.ancla, str) else 0)
+                                for clave, a in asas]))
         if self._armadas[0] != de:
-            self._armadas = (de, [_manipulador(clave, asa, ctx.estado, v) for clave, asa in self.ASAS_SDK])
+            self._armadas = (de, [_manipulador(clave, asa, ctx.estado, v) for clave, asa in asas])
         return self._armadas[1]
 
 
@@ -229,6 +283,37 @@ class _AccionPlugin(_ComandoPlugin):
                 toast.hide()         # el flotante habla de un paso que ya se deshizo
             motivo = str(exc).rpartition("como estaba): ")[2]    # sin «El paso … falló y se deshizo»
             raise ErrorComando(_renglon(motivo)) from exc
+
+
+def _color(panel, clave, titulo):
+    """La muestra de color de la app (sin códigos a la vista); guarda «#rrggbb»."""
+    boton = BotonColor(QColor(panel.valores[clave]).getRgbF()[:3], titulo)
+    boton.cambiado.connect(lambda rgb: panel._cambiar(clave, QColor.fromRgbF(*rgb).name()))
+    return boton
+
+
+def _archivo(panel, clave, extras):
+    """Un botón que abre el diálogo del sistema y muestra el nombre elegido; la ruta entera, en el tooltip. Solo así
+    se elige: al guardar, el diálogo es el que pregunta antes de pisar."""
+    boton = QPushButton(icono_ui("carpeta"), "")
+
+    def mostrar(ruta):
+        nombre = os.path.basename(ruta) or "Elegir archivo…"
+        boton.setText(boton.fontMetrics().elidedText(nombre, Qt.ElideMiddle, 150).replace("&", "&&"))
+        boton.setToolTip(ruta or "Elegir archivo (Espacio)")
+
+    def elegir():
+        guardar = extras.get("modo") == "guardar"
+        pedir = QFileDialog.getSaveFileName if guardar else QFileDialog.getOpenFileName
+        ruta, _filtro = pedir(panel, panel.comando.TITULO, panel.valores[clave], extras.get("filtro", ""))
+        if ruta:
+            ruta = os.path.normpath(ruta)
+            mostrar(ruta)
+            panel._cambiar(clave, ruta)
+
+    boton.clicked.connect(elegir)
+    mostrar(panel.valores[clave])
+    return boton
 
 
 def _renglon(texto):

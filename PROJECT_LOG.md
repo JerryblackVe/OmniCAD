@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · P-401 (SDK 1.12).** Tarjetas de plugin: archivo, color, deslizador, calculado y `visible_si`; ejemplo `09_exportar`, `test_sdk_campos` (34). Preajustes: deslizador con decimales. Fila P-424. 1821 OK, ruff limpio.
 - **Traspaso OmniCAD · P-400 (2026-12-10).** 1) `item/P-400` con main, SDK 1.7, sin push ni merge. 2) Fila cerrada; falta integrar y la prueba de novato. 3) 5 `b344` ya rotas; arreglo sin commitear en la copia principal. 4) UX e informe: notas compartidas `P-400_informe.md`.
 - **2026-12-10 · Traspaso OmniCAD · P-405 (SDK 1.8).** `omnicad.sdk` publica `geo`, `Operacion`, referencias y `error`; ejemplos y guía importan solo de ahí (`test_sdk_firmas.py`). En `item/P-405`, sin push ni merge. Ojo al integrar: `VERSION_SDK` y `ahora.md`.
 - **2026-12-10 · P-402 (SDK 1.9).** `Plugin.formato`: formatos de plugin en Abrir, Insertar, Exportar, MCP y CLI (ejemplo `06_formato`, `test_sdk_formatos.py`: 19 OK), en `item/P-402`, sin push ni merge. Queda P-409.
