@@ -4,11 +4,13 @@ Guía completa para personas e IA: docs/plugins/README.md. `VERSION_API` cambia 
 sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(1, sdk_minimo="1.1")`)."""
 import json
 import logging
+import math
 import os
 import re
 import sys
 from collections import Counter
 from contextlib import suppress
+from dataclasses import asdict, dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -16,7 +18,7 @@ from tempfile import NamedTemporaryFile
 from . import carpeta_datos, sdk_paquetes
 
 VERSION_API = 1
-VERSION_SDK = "1.3"
+VERSION_SDK = "1.4"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -44,6 +46,58 @@ _MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin
 CARGADOS = {}        # id → Plugin registrado en este proceso
 ERRORES_CARGA = {}   # id → motivo legible por el que no se cargó
 _PREFERENCIAS = "plugins_preferencias.json"
+
+
+@dataclass(frozen=True)
+class Asa:
+    """Un asa en la vista, ligada al campo de la tarjeta que la lleva en sus extras: {"asa": sdk.Flecha("perfiles")}.
+    Arrastrarla escribe en el campo y teclear la mueve. `ancla`: de dónde sale: la clave de un campo de selección de la
+    misma tarjeta (el centro de lo elegido) o un punto fijo (x, y, z) en mm. Son datos: nada de código ni de Qt."""
+    ancla: str | tuple
+
+    def a_dict(self):
+        return {"tipo": type(self).__name__, **asdict(self)}
+
+
+@dataclass(frozen=True)
+class Flecha(Asa):
+    """Flecha de distancia (la de Extruir en Fusion), en un campo «longitud»."""
+    direccion: str | tuple = "normal"     # "normal" o "eje" de lo elegido, o un vector (x, y, z)
+    factor: float = 1.0                   # mm que corre la punta por mm del valor (0.5 si el valor es el total de dos lados)
+    minimo: float | None = None
+    maximo: float | None = None
+
+
+@dataclass(frozen=True)
+class AsaRadial(Asa):
+    """Punto redondo que se tira desde el eje: un radio (factor 1) o un diámetro (0.5), en un campo «longitud»."""
+    eje: str | tuple = "normal"
+    factor: float = 1.0
+    minimo: float | None = 0.0            # un tope en 0 es estricto: nunca queda en 0
+    maximo: float | None = None
+
+
+@dataclass(frozen=True)
+class Angulo(Asa):
+    """Arco con asa alrededor de `eje` (el ángulo de Revolución), en un campo «angulo». `inicio`: dirección del 0°."""
+    eje: str | tuple = "normal"
+    inicio: tuple | None = None
+    minimo: float = -360.0
+    maximo: float = 360.0
+
+
+@dataclass(frozen=True)
+class AnilloAngulo(Angulo):
+    """Como `Angulo`, dibujado como el anillo de la inclinación de Extruir (la caja sale al pasar el mouse)."""
+
+
+@dataclass(frozen=True)
+class CajaValor(Asa):
+    """Solo la caja de valor flotando en el ancla, sin nada que arrastrar."""
+
+
+_CAMPOS_DE_ASA = {Flecha: ("longitud",), AsaRadial: ("longitud",), Angulo: ("angulo",), AnilloAngulo: ("angulo",),
+                  CajaValor: _TIPOS_EXPRESION}
 
 
 def _id_valido(nombre):
@@ -236,6 +290,51 @@ def partes_campo(campo):
     return (*campo[:3], dict(campo[3]) if len(campo) == 4 else {})
 
 
+def asas_de(campos):
+    """[(clave, asa)] de los campos de una tarjeta."""
+    return tuple((c[0], c[3]["asa"]) for c in campos if len(c) == 4 and "asa" in c[3])
+
+
+def asas_declaradas(tipo_operacion):
+    """Las asas de la tarjeta de un plugin, como `asas_de`; () si no tiene."""
+    return asas_de((COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1])
+
+
+def _es_numero(x):
+    return type(x) in (int, float) and math.isfinite(x)
+
+
+def _es_punto(x):
+    return isinstance(x, (tuple, list)) and len(x) == 3 and all(map(_es_numero, x))
+
+
+def _validar_asa(donde, asa, tipo, campos):
+    """El descriptor entero, al cargar: un dato mal puesto no llega a la vista."""
+    if type(asa) not in _CAMPOS_DE_ASA:
+        raise ValueError(f"{donde}: «asa» es sdk.{', sdk.'.join(c.__name__ for c in _CAMPOS_DE_ASA)}")
+    if tipo not in _CAMPOS_DE_ASA[type(asa)]:
+        raise ValueError(f"{donde}: {type(asa).__name__} va en un campo «{'» o «'.join(_CAMPOS_DE_ASA[type(asa)])}»")
+    datos = asdict(asa)
+    elegida = isinstance(asa.ancla, str)
+    if not (any(c[0] == asa.ancla and tipos_seleccion(c[2]) for c in campos) if elegida else _es_punto(asa.ancla)):
+        raise ValueError(f"{donde}: «ancla» es un campo de selección de la tarjeta o un punto (x, y, z)")
+    for nombre in ("direccion", "eje"):
+        valor = datos.get(nombre, (0, 0, 1))
+        if not (elegida and valor in ("normal", "eje") or _es_punto(valor) and any(valor)):
+            raise ValueError(f"{donde}: «{nombre}» es «normal» o «eje» (con el ancla en una selección) o un vector "
+                             "(x, y, z) no nulo")
+    if datos.get("inicio") is not None and not _es_punto(datos["inicio"]):
+        raise ValueError(f"{donde}: «inicio» es un vector (x, y, z) o None")
+    if not _es_numero(datos.get("factor", 1)) or not datos.get("factor", 1):
+        raise ValueError(f"{donde}: «factor» es un número distinto de 0")
+    minimo, maximo = datos.get("minimo"), datos.get("maximo")
+    sin_tope = None if isinstance(asa, Angulo) else (None,)      # el arco necesita sus dos topes
+    if "minimo" in datos and not all(_es_numero(x) or sin_tope and x is None for x in (minimo, maximo)):
+        raise ValueError(f"{donde}: «minimo» y «maximo» son números")
+    if minimo is not None and maximo is not None and minimo >= maximo:
+        raise ValueError(f"{donde}: «minimo» tiene que ser menor que «maximo»")
+
+
 def tipos_seleccion(tipo):
     """(tipos de geometría, ¿varios?) de un tipo de campo de selección: uno ("perfil", "perfiles") o varios a la vez en
     una tupla (("perfil", "cara_plana")), todos en singular o todos en plural. None si no es de selección."""
@@ -422,8 +521,9 @@ class Plugin:
         """Declara la tarjeta nativa de una operación propia, sin importar Qt.
 
         Cada campo es (clave, etiqueta, tipo) o (clave, etiqueta, tipo, extras), con extras
-        «ayuda», «opciones» (tipo opciones), «minimo»/«maximo» (tipo entero) y «opcional» (selección:
-        se puede aceptar sin elegir y queda el vacío de `PARAMS`). Hasta 15 campos:
+        «ayuda», «opciones» (tipo opciones), «minimo»/«maximo» (tipo entero), «opcional» (selección:
+        se puede aceptar sin elegir y queda el vacío de `PARAMS`) y «asa» (longitud, ángulo o escalar:
+        `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo` o `CajaValor`). Hasta 15 campos:
         los primeros cinco se ven y el resto va a «Más opciones». Los parámetros sin campo
         conservan el valor por defecto o ya guardado. Icono: nombre nativo o bytes PNG cuadrados.
         """
@@ -491,8 +591,9 @@ def _validar_campo(clase, campo):
         raise ValueError(f"{donde}: no está en PARAMS")
     if not isinstance(etiqueta, str) or not etiqueta.strip():
         raise ValueError(f"{donde}: falta la etiqueta")
-    if set(extras) - {"ayuda", "opciones", "minimo", "maximo", "opcional"} or not isinstance(extras.get("ayuda", ""), str):
-        raise ValueError(f"{donde}: extras admitidos: ayuda (texto), opciones, minimo, maximo y opcional")
+    if (set(extras) - {"ayuda", "opciones", "minimo", "maximo", "opcional", "asa"}
+            or not isinstance(extras.get("ayuda", ""), str)):
+        raise ValueError(f"{donde}: extras admitidos: ayuda (texto), opciones, minimo, maximo, opcional y asa")
     if "opcional" in extras and (type(extras["opcional"]) is not bool or not tipos_seleccion(tipo)):
         raise ValueError(f"{donde}: «opcional» es True o False y solo vale en campos de selección")
     defecto, expresion = clase.PARAMS[clave], clave in clase.EXPRESIONES
@@ -538,6 +639,9 @@ def _validar_comandos(plugin):
         claves = [_validar_campo(clase, campo) for campo in campos]
         if len(set(claves)) != len(claves):
             raise ValueError(f"Comando de {nombre}: campo repetido")
+        tipos_de = {campo[0]: campo[2] for campo in campos}
+        for clave, asa in asas_de(campos):
+            _validar_asa(f"{nombre}, campo «{clave}»", asa, tipos_de[clave], campos)
         resultado[clase.TIPO] = (clase, campos, icono, ayuda)
     return resultado
 

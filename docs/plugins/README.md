@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.2** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.4** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -15,7 +15,7 @@ SDK **1.2** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 | Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
 
 **Límites honestos:** un plugin es código Python con los permisos de OmniCAD (no hay caja de seguridad), no
-importa Qt, no dibuja asas en la vista ni arma widgets propios, y los paneles muestran texto. Los cambios se ven
+importa Qt ni arma widgets propios (las asas de la vista se piden por campo: «Asas en la vista»), y los paneles muestran texto. Los cambios se ven
 al reiniciar OmniCAD, la CLI y el servidor MCP.
 
 Importá las bibliotecas pesadas (`scipy`, `trimesh`, `torch`, `sklearn`, `pandas`, `matplotlib`) dentro de la
@@ -53,7 +53,7 @@ Los cuatro se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, in
 | [`01_simple`](../../ejemplos/plugins/01_simple) | `medidas` | Herramienta, panel, preferencia y evento |
 | [`02_dialogo`](../../ejemplos/plugins/02_dialogo) | `placa` | Operación con tarjeta de 7 campos: longitudes, entero, lista y «Más opciones» |
 | [`03_parametrica`](../../ejemplos/plugins/03_parametrica) | `saliente` | Operación que elige una cara, depende de ella y sigue al modelo cuando cambia |
-| [`04_extrusion`](../../ejemplos/plugins/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se pasan por MCP o CLI |
+| [`04_extrusion`](../../ejemplos/plugins/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
 
 ## La carpeta de un plugin
 
@@ -96,7 +96,7 @@ plugin = Plugin(1, sdk_minimo="1.1", descripcion="Qué hace, en una línea.")
 - `1` es la versión de la API. Si OmniCAD cambia algo de forma incompatible, sube a 2 y los plugins viejos no cargan,
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
-  selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra `opcional`, `"1.3"`. Si la
+  selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra `opcional`, `"1.3"`; el extra `asa`, `"1.4"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1».
 - `descripcion`: se ve en Archivo › Plugins y en `list_plugins`.
 - La variable debe llamarse como dice el punto de entrada (`:plugin`).
@@ -217,10 +217,38 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 - Hasta 15 campos. Los primeros **5** se ven y el resto va a «Más opciones» (protocolo de interfaz de OmniCAD):
   poné primero las selecciones y lo imprescindible.
 - Los parámetros sin campo conservan su valor al editar el paso.
+- Extra `asa` (SDK 1.4): el campo también se mueve desde la vista (ver «Asas en la vista»).
 - `icono`: el nombre de un ícono de OmniCAD (si no existe se usa `caja`) o los bytes de un PNG cuadrado de hasta
   128 × 128 px y 64 KiB.
 - La tarjeta usa la vista previa, Aceptar/Cancelar, deshacer y la edición con doble clic del timeline de OmniCAD.
   La clave del comando es el `TIPO`: se le puede poner atajo y sumarlo a la cinta personal.
+
+## Asas en la vista
+
+SDK 1.4. El extra `asa` liga un campo con una flecha o un anillo de la vista: al arrastrar cambian el campo y la vista
+previa, al teclear se mueve el asa y Esc no deja nada. El plugin solo la declara; la dibuja y la maneja OmniCAD.
+
+```python
+("distancia", "Distancia", "longitud", {"asa": sdk.Flecha("perfiles")}),
+("radio", "Radio", "longitud", {"asa": sdk.AsaRadial("centro", eje=(0, 0, 1))}),
+("giro", "Giro", "angulo", {"asa": sdk.AnilloAngulo("perfiles")}),
+```
+
+| Asa | Campo | Qué se ve | Opciones (además de `ancla`) |
+|---|---|---|---|
+| `sdk.Flecha` | `longitud` | Flecha recta | `direccion="normal"`, `factor=1`, `minimo`, `maximo` |
+| `sdk.AsaRadial` | `longitud` | Asa que se aleja del eje | `eje="normal"`, `factor=1`, `minimo=0`, `maximo` |
+| `sdk.Angulo` | `angulo` | Arco con una bolita | `eje="normal"`, `inicio`, `minimo=-360`, `maximo=360` |
+| `sdk.AnilloAngulo` | `angulo` | Punto con un tramo de arco; el anillo entero y la caja salen al pasar el mouse | Como `Angulo` |
+| `sdk.CajaValor` | `longitud`, `angulo` o `escalar` | Solo la caja del valor | — |
+
+- `ancla`: la clave de un campo de selección de la tarjeta (el asa sale del centro de lo elegido) o un punto fijo
+  `(x, y, z)`. Hasta que no hay algo elegido, no se ve.
+- `direccion` y `eje`: `"normal"` (la de la cara o el perfil), `"eje"` (lo elegido es un eje o una línea) o un vector. Si lo elegido no
+  tiene esa dirección (la normal de un eje, el eje de un perfil), el asa no aparece.
+- `factor`: cuántos milímetros se aleja el asa por cada milímetro del campo (p. ej. `0.5` si el campo es un diámetro).
+- Una declaración mal armada no carga y `list_plugins` dice por qué. `describe_operation` informa en `handles` qué
+  campo mueve cada asa.
 
 ## Selección y referencias
 

@@ -427,21 +427,14 @@ class AsaRadial(Flecha):
         return max(0.0, float(np.linalg.norm(s[0] - q)) - 6.0), "asa"
 
 
-class AsaTamanoRosca(AsaRadial):
-    """Radio de Rosca: salta entre los tamaños de la familia, como Thread de Fusion."""
+class AsaRadialEje(AsaRadial):
+    """Asa de un radio alrededor de `eje`: se pone siempre hacia un costado de la pantalla."""
 
-    def __init__(self, familia, origen, eje, radio_auto, radio_de=None):
-        """`radio_de(designacion)` = radio que se muestra de ese tamaño (sin él, el diámetro mayor nominal / 2)."""
-        from ..nucleo import solidos_crear as sc
-        super().__init__(f"tam_{familia}", origen, perpendiculares(eje)[0])
-        self.eje, self.radio_auto = unitario(eje), radio_auto
-        radio_de = radio_de or (lambda des: sc.datos_rosca(des)["diametro"] / 2)
-        self.radios = {tam: radio_de(sc.designaciones_rosca(familia, tam)[0]) for tam in sc.tamanos_rosca(familia)}
+    def __init__(self, clave, origen, eje, **kw):
+        super().__init__(clave, origen, perpendiculares(eje)[0], **kw)
+        self.eje = unitario(eje)
 
-    def _radio(self, g):
-        return self.radios.get(g.panel.valores.get(self.clave), self.radio_auto)
-
-    def _geom(self, g):
+    def _al_costado(self, g):
         # Hacia un costado de la pantalla: no queda detrás de las flechas axiales ni alineada con el rayo.
         radial = np.asarray(g.visor.R[0], float)
         radial = radial - self.eje * float(radial @ self.eje)
@@ -449,6 +442,28 @@ class AsaTamanoRosca(AsaRadial):
             radial = np.asarray(g.visor.R[1], float)
             radial = radial - self.eje * float(radial @ self.eje)
         self.direccion = unitario(radial)
+
+    def _geom(self, g):
+        self._al_costado(g)
+        return super()._geom(g)
+
+
+class AsaTamanoRosca(AsaRadialEje):
+    """Radio de Rosca: salta entre los tamaños de la familia, como Thread de Fusion."""
+
+    def __init__(self, familia, origen, eje, radio_auto, radio_de=None):
+        """`radio_de(designacion)` = radio que se muestra de ese tamaño (sin él, el diámetro mayor nominal / 2)."""
+        from ..nucleo import solidos_crear as sc
+        super().__init__(f"tam_{familia}", origen, eje)
+        self.radio_auto = radio_auto
+        radio_de = radio_de or (lambda des: sc.datos_rosca(des)["diametro"] / 2)
+        self.radios = {tam: radio_de(sc.designaciones_rosca(familia, tam)[0]) for tam in sc.tamanos_rosca(familia)}
+
+    def _radio(self, g):
+        return self.radios.get(g.panel.valores.get(self.clave), self.radio_auto)
+
+    def _geom(self, g):
+        self._al_costado(g)
         base = self.origen + self.direccion * self._radio(g)
         return base, self.direccion, g.escala(base)
 
