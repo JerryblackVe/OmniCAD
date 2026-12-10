@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.6** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.7** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -10,6 +10,7 @@ SDK **1.6** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 | Una función que llama un agente o la terminal | `@plugin.herramienta` | MCP y CLI (`omnicad call`) |
 | Un paso nuevo del timeline, con parámetros y recálculo | `@plugin.operacion` | Timeline, receta `.omnicad`, MCP y CLI |
 | Una tarjeta con campos, selección en la vista y vista previa | `plugin.comando` | Cinta UTILIDADES › COMPLEMENTOS (y el grupo que declare) |
+| Un botón que hace cosas con cualquier herramienta, sin paso propio en el timeline | `@plugin.accion` | Cinta UTILIDADES › COMPLEMENTOS, MCP y CLI |
 | Un panel que muestra un texto calculado | `@plugin.panel` | Cinta, MCP y CLI |
 | Reaccionar cuando se guarda, se abre o cambia el diseño | `@plugin.evento` | — |
 | Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
@@ -44,9 +45,9 @@ def suavizar(malla):
    ```
    Si `loaded` es `false`, `error` dice por qué, en una línea.
 
-## Los cuatro ejemplos
+## Los cinco ejemplos
 
-Los cuatro se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, instalar, activar y usar).
+Se prueban solos en `clon/tests/test_sdk_ejemplos.py` y `test_sdk_acciones.py` (empaquetar, instalar, activar y usar).
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -54,6 +55,7 @@ Los cuatro se prueban solos en `clon/tests/test_sdk_ejemplos.py` (empaquetar, in
 | [`02_dialogo`](../../ejemplos/plugins/02_dialogo) | `placa` | Operación con tarjeta de 7 campos: longitudes, entero, lista y «Más opciones» |
 | [`03_parametrica`](../../ejemplos/plugins/03_parametrica) | `saliente` | Operación que elige una cara, depende de ella y sigue al modelo cuando cambia |
 | [`04_extrusion`](../../ejemplos/plugins/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
+| [`05_accion`](../../ejemplos/plugins/05_accion) | `bisagra` | Acción: dibuja dos alas, las une con una bisagra y pinta una, en un solo paso de deshacer |
 
 ## La carpeta de un plugin
 
@@ -300,6 +302,32 @@ def ejecutar(self, estado, ctx):
   referencia, igual que los demás). `resolver_seleccion` acepta las dos formas.
 - Desde MCP/CLI, `run_operation` acepta formas cortas: `{"sketch": "Boceto1", "profile": 0}`, `"faces:>Z"`,
   `"Cuerpo1/F3"`, `"XY"`, `"Z"`, `"O"`. `describe_operation` dice qué espera cada campo.
+
+## Acciones
+
+Una acción es un botón que **no deja paso propio en el timeline**: llama las herramientas de la app (las mismas del
+MCP y la CLI) y todo lo que hace es **un solo paso de deshacer**. Sirve para bocetos, uniones, color, animación,
+exportar y cualquier otra cosa que ya tenga herramienta. Pide `sdk_minimo="1.7"`. Ejemplo completo:
+[`05_accion`](../../ejemplos/plugins/05_accion).
+
+```python
+@plugin.accion("tapa", "Tapa de color", [("alto", "Alto", "longitud")],
+               ayuda="Dibuja una tapa, la extruye y la pinta.", valores={"alto": "5 mm"})
+def tapa(sesion, valores):
+    boceto = sdk.llamar(sesion, "create_sketch", {"plane": "XY"})["sketch"]["id"]
+    sdk.llamar(sesion, "draw_rectangle", {"sketch": boceto, "x1": 0, "y1": 0, "x2": 40, "y2": 20})
+    paso = sdk.llamar(sesion, "extrude", {"sketch": boceto, "distance": valores["alto"]})
+    sdk.llamar(sesion, "set_appearance", {"bodies": [paso["bodies_created"][0]["id"]], "color": "#3b82f6"})
+```
+
+- **Campos:** los mismos de las tarjetas (tabla de arriba), con su valor por defecto en `valores`. Sin asas.
+- `sdk.llamar(sesion, nombre, args)` devuelve el resultado de la herramienta y, si falla, lanza el error: al
+  usuario le sale en un renglón y **no queda nada hecho**. Anda también dentro de una `@plugin.herramienta`.
+- Dentro de una acción no se puede deshacer, rehacer ni abrir, cambiar o cerrar documentos.
+- La función **puede correr más de una vez** (un cálculo largo pasa a segundo plano y se repite): primero los
+  cambios al documento, y al final lo que escribe fuera de él (exportar, guardar archivos).
+- Para los agentes es la herramienta `plugin_<ID>__tapa` con `values={"alto": "8 mm"}` (lo que falta usa el valor
+  por defecto). La tarjeta no tiene vista previa: cambia el diseño recién al aceptar.
 
 ## Paneles
 

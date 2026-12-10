@@ -28,7 +28,9 @@ import secrets
 import threading
 import time
 from collections import deque
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal
 from PySide6.QtNetwork import QHostAddress, QTcpServer
@@ -45,6 +47,28 @@ PLAZO_MAXIMO_CODIGO = 100.0   # s: execute_code en vivo; menos que puente_client
 
 
 
+def conectar_sesion(sesion, ventana):
+    """Lo que la ventana le presta a una sesión de la API (elegir, capturar, vistas, pestañas, espacios…). Lo usan el
+    puente de agentes y las acciones de plugin (P-400)."""
+    sesion.seleccionar_cuerpos = getattr(ventana, "seleccionar_cuerpos", None)
+    sesion.mostrar_elementos = getattr(ventana, "mostrar_elementos", None)
+    sesion.vista_boceto = getattr(ventana, "vista_boceto", None)
+    sesion.vista_calcomania = getattr(ventana, "vista_calcomania", None)
+    sesion.buscar_en_ventana = getattr(ventana, "buscar_en_ventana", None)
+    sesion.capturar_visor = getattr(ventana, "capturar_visor", None)
+    sesion.leer_seleccion = getattr(ventana, "leer_seleccion", None)
+    sesion.seleccionar_entidades = getattr(ventana, "seleccionar_entidades", None)
+    for nombre in ("listar_pestanas", "abrir_pestana", "cambiar_pestana", "cerrar_pestana", "mostrar_inicio"):    # P-255
+        setattr(sesion, nombre, getattr(ventana, nombre, None))
+    sesion.al_cambiar_espacios = getattr(ventana, "releer_espacios", None)
+    sesion.al_deshacer = getattr(ventana, "_deshacer_doc", None)
+    sesion.configurar_registro = lambda activo: ventana.registro_uso.configurar(activo)
+    sesion.aplicar_ajustes_registro = lambda opciones: ventana.registro_uso.aplicar_ajustes(opciones)
+    sesion.registrar_marca = lambda label: ventana.registro_uso.marcar(label=label)
+    sesion.seleccionar_objetos_vectoriales = partial(PuenteAgentes._seleccionar_objetos_vectoriales,
+                                                   SimpleNamespace(sesion=sesion, ventana=ventana))
+
+
 class PuenteAgentes(QObject):
     """Servidor local del modo en vivo. `ventana`: la `VentanaPrincipal` (su `doc` cambia con el tiempo).
     `archivo`: dónde escribir el puente.json (por defecto `protocolo_puente.ruta_info()`)."""
@@ -59,23 +83,8 @@ class PuenteAgentes(QObject):
         self.puerto = None
         self.token = None
         self.sesion = api.Sesion(ventana.doc)
-        self.sesion.seleccionar_cuerpos = getattr(ventana, "seleccionar_cuerpos", None)
-        self.sesion.mostrar_elementos = getattr(ventana, "mostrar_elementos", None)
-        self.sesion.vista_boceto = getattr(ventana, "vista_boceto", None)
-        self.sesion.vista_calcomania = getattr(ventana, "vista_calcomania", None)
-        self.sesion.buscar_en_ventana = getattr(ventana, "buscar_en_ventana", None)
-        self.sesion.capturar_visor = getattr(ventana, "capturar_visor", None)
-        self.sesion.leer_seleccion = getattr(ventana, "leer_seleccion", None)
-        self.sesion.seleccionar_entidades = getattr(ventana, "seleccionar_entidades", None)
-        for nombre in ("listar_pestanas", "abrir_pestana", "cambiar_pestana", "cerrar_pestana", "mostrar_inicio"):    # P-255
-            setattr(self.sesion, nombre, getattr(ventana, nombre, None))
+        conectar_sesion(self.sesion, ventana)
         self.sesion.motivo_ocupado = self.motivo_ocupado
-        self.sesion.seleccionar_objetos_vectoriales = self._seleccionar_objetos_vectoriales
-        self.sesion.al_cambiar_espacios = getattr(ventana, "releer_espacios", None)
-        self.sesion.al_deshacer = getattr(ventana, "_deshacer_doc", None)
-        self.sesion.configurar_registro = lambda activo: ventana.registro_uso.configurar(activo)
-        self.sesion.aplicar_ajustes_registro = lambda opciones: ventana.registro_uso.aplicar_ajustes(opciones)
-        self.sesion.registrar_marca = lambda label: ventana.registro_uso.marcar(label=label)
         self._conexiones = {}               # socket → {"buffer": bytearray, "autenticado": bool, "cerrando": bool}
         self._cola = deque()                # (socket, línea) pendientes: se atienden de a uno, sin reentrar
         self._atendiendo = False

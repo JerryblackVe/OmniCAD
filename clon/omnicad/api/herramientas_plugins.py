@@ -79,6 +79,7 @@ def list_plugins(sesion):
             "tools": [prefijo + clave for clave in plugin._herramientas] if plugin else [],
             "operations": [clase.TIPO for clase in plugin._operaciones] if plugin else [],
             "panels": [prefijo + clave for clave in plugin._paneles] if plugin else [],
+            "actions": [prefijo + clave for clave in plugin._acciones] if plugin else [],
             "events": sorted({evento for evento, _f in plugin._eventos}) if plugin else [],
             "settings": list(plugin._preferencias) if plugin else [],
         })

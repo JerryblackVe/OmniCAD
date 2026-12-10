@@ -16,9 +16,10 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import carpeta_datos, sdk_paquetes
+from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 
 VERSION_API = 1
-VERSION_SDK = "1.6"
+VERSION_SDK = "1.7"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -468,6 +469,7 @@ class Plugin:
         self._operaciones = []
         self._comandos = {}
         self._paneles = {}
+        self._acciones = {}
         self._ubicaciones = {}
         self._eventos = []
         self._preferencias = {}
@@ -510,6 +512,21 @@ class Plugin:
 
         def declarar(funcion):
             self._paneles[nombre] = (titulo, funcion, icono, ayuda)
+            return funcion
+
+        return declarar
+
+    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None):
+        """Declara `funcion(sesion, valores)`: un botón con tarjeta que NO crea un paso de timeline y usa las
+        herramientas de la app con `sdk.llamar`; todo queda en un solo paso de deshacer. También es la herramienta
+        MCP/CLI `plugin_<id>__<nombre>`. `campos` como en `comando` (sin asas) y `valores`: {clave: valor de fábrica}
+        de los campos que no son de selección."""
+        if not _id_valido(nombre) or nombre in self._acciones:
+            raise ValueError(f"Nombre de acción inválido o repetido: {nombre!r}")
+
+        def declarar(funcion):
+            self._acciones[nombre] = (titulo, funcion, tuple(tuple(c) for c in campos), icono, ayuda,
+                                      dict(valores or {}))
             return funcion
 
         return declarar
@@ -692,6 +709,39 @@ def _validar_paneles(plugin, nombre, ocupados):
     return resultado
 
 
+def _validar_acciones(plugin, nombre, ocupados):
+    resultado = {}
+    for clave, (titulo, funcion, campos, icono, ayuda, valores) in plugin._acciones.items():
+        tipo = f"plugin_{nombre}__{clave}"
+        donde = f"Acción «{clave}»"
+        if tipo in ocupados or clave in plugin._herramientas:
+            raise ValueError(f"{donde}: el nombre ya está en uso")
+        if not callable(funcion) or not isinstance(titulo, str) or not titulo.strip():
+            raise ValueError(f"{donde}: falta el título o la función")
+        if not _icono_valido(icono) or not isinstance(ayuda, str) or not ayuda.strip():
+            raise ValueError(f"{donde}: icono inválido o falta la ayuda")
+        if len(campos) > _TOPE_CAMPOS or any(len(c) not in (3, 4) for c in campos):
+            raise ValueError(f"{donde}: hasta {_TOPE_CAMPOS} campos (clave, etiqueta, tipo[, extras])")
+        claves = [c[0] for c in campos]
+        if len(set(claves)) != len(claves) or set(valores) - set(claves):
+            raise ValueError(f"{donde}: campo repetido o un valor sin campo")
+        valores = dict(valores)
+        for c in campos:     # las selecciones empiezan vacías, como en PARAMS
+            if c[0] not in valores:
+                seleccion = tipos_seleccion(c[2])
+                if c[2] != "cuerpo" and not seleccion:
+                    raise ValueError(f"{donde}, campo «{c[0]}»: falta su valor en «valores»")
+                valores[c[0]] = "" if c[2] == "cuerpo" else [] if seleccion[1] else None
+        accion = Accion(titulo.strip(), funcion, campos, valores)
+        accion.__name__ = donde
+        for c in campos:
+            if len(c) == 4 and isinstance(c[3], dict) and "asa" in c[3]:
+                raise ValueError(f"{donde}: las asas necesitan una operación con vista previa")
+            _validar_campo(accion, c)
+        resultado[tipo] = (accion, campos, icono, ayuda)
+    return resultado
+
+
 def texto_panel(declaracion, sesion):
     """Lo que muestra un panel: el texto que devuelve su función, recortado a un tope razonable."""
     texto = declaracion.funcion(sesion)
@@ -756,12 +806,13 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
                 raise ValueError(f"El plugin usa la API {plugin.version_api!r}; esta OmniCAD tiene la API {VERSION_API}")
             if plugin.sdk_minimo is not None and _version(plugin.sdk_minimo) > _version(VERSION_SDK):
                 raise ValueError(f"El plugin necesita el SDK {plugin.sdk_minimo}; esta OmniCAD tiene el {VERSION_SDK}")
-            if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._eventos):
-                raise ValueError("Plugin vacío: declará una herramienta, operación, panel o evento")
+            if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._acciones or plugin._eventos):
+                raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción o evento")
             _registrar_operaciones(plugin, nombre, operaciones)
             comandos = _validar_comandos(plugin)
             ubicaciones = _validar_ubicaciones(plugin)
             comandos.update(_validar_paneles(plugin, nombre, set(comandos) | set(tipos or ())))
+            comandos.update(_validar_acciones(plugin, nombre, set(comandos) | set(tipos or ())))
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
                 if "__" in clave or clave.startswith("_"):
@@ -772,6 +823,10 @@ def _cargar_plugins(registrar, catalogo, operaciones=None):
                 tipo = f"plugin_{nombre}__{clave}"
                 registrar(tipo, "avanzado", f"Panel «{titulo}» del plugin {nombre}: devuelve su texto.")(
                     _herramienta_de_panel(comandos[tipo][0]))
+            for clave in plugin._acciones:
+                tipo = f"plugin_{nombre}__{clave}"
+                accion, _campos, _icono, ayuda = comandos[tipo]
+                registrar(tipo, "avanzado", _descripcion_accion(accion, ayuda), modifica=True)(herramienta_de_accion(accion))
             COMANDOS_VISUALES.update(comandos)
             UBICACIONES.update(ubicaciones)
             for evento, funcion in plugin._eventos:

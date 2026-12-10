@@ -150,6 +150,7 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-1093 | Plugins › desinstalar con un motor corriendo falla con `PermissionError` y el MCP lo informa como paquete inválido | Abierto | Baja | Rechazar desinstalar y actualizar con trabajos activos, con mensaje claro; detalle en el [review](../auditorias/review_sdk2_2026-12-10.md) | `clon/omnicad/ui/dialogo_plugins.py`; `sdk_gestor_nativo.py` | 2026-12-10 |
 | B-1094 | Pruebas › 5 casos de `test_b344_solevacion` rojos en `main`: `Key_End` ahora elige «Componente nuevo»; el arreglo sin guardar del árbol de trabajo rompe el caso de revolución (Windows) | Abierto | Baja | Elegir «Cuerpo nuevo» por su dato y no por la posición en la lista | `clon/tests/test_cuerpos_partidos.py` | 2026-12-10 |
 | B-1095 | Tests › 4 de `test_sdk_aislamiento_linux.py` y 3 de `test_sdk_ejecutor_nativo.py` fallan donde AppArmor bloquea los espacios de usuario (VPS: `uid_map: Operation not permitted`); en `main` también | Abierto | Baja | Que salteen con el motivo cuando el equipo no permite `unshare`; no bajar la protección del equipo para que pasen | `clon/tests/test_sdk_aislamiento_linux.py`, `clon/tests/test_sdk_ejecutor_nativo.py` | 2026-12-10 |
+| B-1097 | Tema › en claro, el árbol del Navegador se ve gris oscuro y casi ilegible en capturas con `grab()` | Sin verificar | Baja | Reproducir en la ventana real: puede ser solo de la captura | `.worktrees/P-400/evidencias/P-400_ux/tarjeta_claro_moderno_100.png` | 2026-12-10 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
