@@ -57,6 +57,8 @@ FIRMAS = {
     "Operacion": "(id, nombre=None, suprimida=False, **params)",
     "Operacion.ejecutar": "(self, estado, ctx)",
     "Operacion.dependencias": "(self)",
+    "Compuesta": "(id, nombre=None, suprimida=False, **params)",
+    "Compuesta.pasos": "(self, v, estado)",
 }
 # Lo que OmniCAD le pasa al código de un plugin y la guía enseña a usar.
 FIRMAS_DE_OBJETOS = {

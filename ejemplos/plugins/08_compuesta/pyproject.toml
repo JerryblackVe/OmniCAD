@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-soporte"
+version = "1.0.0"
+description = "Ejemplo: extruir, empalmar y agujerear en un solo paso editable (herramienta compuesta)."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+soporte = "omnicad_plugin_soporte:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
