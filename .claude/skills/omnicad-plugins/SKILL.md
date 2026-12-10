@@ -41,6 +41,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    (`sdk_minimo="1.6"`; README de plugins › «Dónde aparece»).
    Botón sin paso en el timeline que usa cualquier herramienta (boceto, unión, color, exportar):
    `@plugin.accion` + `sdk.llamar` (`sdk_minimo="1.7"`; README de plugins › «Acciones»).
+   Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`
+   (`sdk_minimo="1.9"`; README de plugins › «Formatos de archivo»; ejemplo `06_formato`).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo, Aceptar y reiniciar OmniCAD.

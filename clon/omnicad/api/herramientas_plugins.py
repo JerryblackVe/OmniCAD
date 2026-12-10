@@ -58,7 +58,7 @@ def _preferencias(nombre):
 
 
 @herramienta("list_plugins", "avanzado", "Lista los plugins instalados o autorizados: si cargaron, el motivo si no "
-             "cargaron, y sus herramientas, operaciones, paneles, eventos y preferencias; más la versión del SDK y los "
+             "cargaron, y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
              "plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.")
 def list_plugins(sesion):
     """Sin parámetros."""
@@ -80,6 +80,9 @@ def list_plugins(sesion):
             "operations": [clase.TIPO for clase in plugin._operaciones] if plugin else [],
             "panels": [prefijo + clave for clave in plugin._paneles] if plugin else [],
             "actions": [prefijo + clave for clave in plugin._acciones] if plugin else [],
+            "formats": [{"extension": ext, "label": etiqueta, "import": importar is not None,
+                         "export": exportar is not None}
+                        for ext, etiqueta, importar, exportar in plugin._formatos.values()] if plugin else [],
             "events": sorted({evento for evento, _f in plugin._eventos}) if plugin else [],
             "settings": list(plugin._preferencias) if plugin else [],
         })

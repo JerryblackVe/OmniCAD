@@ -533,3 +533,4 @@ Prompt en `docs/arreglos_qwen.md` (B-210, B-211, B-214, B-216, B-217, B-209, H-9
 - **2026-12-10, P-393 (mouse real, Windows):** con `04_extrusion` instalado, arrastrar la flecha, escribir la distancia, Esc y Aceptar; doble clic para editar.
 - **2026-12-10, P-394 (E7/E11, mouse real, UX-19, Windows):** persona nueva en Preferencias › Cinta: ocultar una herramienta, volver a mostrarla, sugerir un plugin al elegir un perfil (clic derecho) y restaurar; ¿entiende la casilla y el clic derecho? Medir el tiempo.
 - **2026-12-10, P-400 (mouse real, Windows):** con `05_accion` instalado, Armar bisagra desde la cinta, aceptar, mover el ala con el mouse y Ctrl+Z una sola vez. Persona nueva (UX-19): ¿encuentra el botón en COMPLEMENTOS ▾? Medir el tiempo.
+- **2026-12-10, P-402 (mouse real, Windows):** con `06_formato` instalado, Archivo › Exportar a OFF, abrirlo con Archivo › Abrir y sumarlo con «Insertar archivo de plugin…».
