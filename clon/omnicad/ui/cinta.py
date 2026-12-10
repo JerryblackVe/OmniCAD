@@ -481,12 +481,12 @@ class Cinta(QWidget):
         """Las claves que la sección muestra ahora: las elegidas por la persona o las de fábrica del modo."""
         return list(self._personal.get(seccion, cp.de_modo(seccion, self.simple)))
 
-    def personalizar(self, personal, simple=None, ocultas=None):
+    def personalizar(self, personal, simple=None, ocultas=None, todas=False):
         """Pone los botones elegidos en Preferencias › Cinta ({«PESTAÑA/GRUPO»: [claves]}); rehace solo las pestañas que
-        cambiaron (todas si cambia el modo o lo oculto)."""
+        cambiaron (todas si cambia el modo o lo oculto, o con `todas`: se recargó un plugin)."""
         antes, self._personal = self._personal, dict(personal)
         cambio_modo = simple is not None and simple != self.simple
-        rehacer = cambio_modo or ocultas is not None and ocultas != self._ocultas
+        rehacer = todas or cambio_modo or ocultas is not None and ocultas != self._ocultas
         if ocultas is not None:
             self._ocultas = set(ocultas)
         if cambio_modo:

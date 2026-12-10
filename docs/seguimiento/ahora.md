@@ -18,8 +18,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | p404-sin-plugin (worktree P-404) | P-404 | SDK 3.0 · abrir un archivo aunque falte el plugin |
 | p395-eventos (worktree P-395) | P-395 | SDK 3.0 · eventos para plugins (primera parte) |
 | p401-campos (worktree P-401) | P-401 | SDK 3.0 · campos de tarjeta que faltan |
-| p403-compuesta (worktree P-403) | P-403 | SDK 3.0 · herramienta compuesta en un paso editable |
-| p407-recargar (worktree P-407) | P-407 | SDK 3.0 · probar un plugin sin reiniciar |
 | p411-sin-omnikernel (worktree P-411) | P-411 | Sacar el kernel propio y la sección «Geometría» (pedido de Gerardo, 10/12) |
 
 ## Sigue (en orden)

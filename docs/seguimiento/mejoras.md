@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 33 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
+Abierto 32 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
@@ -16,7 +16,6 @@ Abierto 33 · Parcial 16 · Bloqueado 1 · Sin verificar 3.
 | P-404 | SDK 3.0 · Abrir un archivo aunque falte el plugin: el paso queda congelado con su geometría y se avisa | Abierto | Alta | El archivo abre sin el plugin, se ve igual, el paso no se edita y al activar el plugin vuelve a recalcular | Hoy no abre y pide activarlo, a propósito (P-243, `io_archivos/proyecto.py`; probado 10/12). [Fusion, Custom Features](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/CustomFeatures_UM.htm) lo abre con ícono genérico | 2026-12-10 |
 | P-409 | SDK 3.0 · El `importar` de un formato de plugin corre en el hilo de la ventana | Abierto | Media | Un importador lento no traba la ventana al abrir o insertar | `ui/ventana.py` › `insertar_de_plugin`, `sdk_formatos_archivo.py` › `leer` | 2026-12-10 |
 | P-406 | SDK 3.0 · El plugin guarda sus datos dentro del archivo (del documento y de cada cuerpo) | Abierto | Media | Un ejemplo anota un dato en un cuerpo; sigue ahí al guardar, reabrir y deshacer, también sin el plugin; MCP/CLI | `sdk.py` no tiene función para eso (10/12) | 2026-12-10 |
-| P-407 | SDK 3.0 · Probar un plugin sin reiniciar OmniCAD (recargar) | Abierto | Media | Cambiar el código de un plugin y verlo sin cerrar la app, la CLI ni el MCP | La [guía](../plugins/README.md) dice que los cambios se ven al reiniciar (10/12) | 2026-12-10 |
 | P-410 | SDK 3.0 · El error de una acción o de un formato de plugin no cumple el punto 6 de UX (2 renglones; cartel en vez de aviso en el dibujo) | Abierto | Baja | Mensaje de 1 renglón (≤ 60 caracteres) y el detalle del plugin aparte | `.worktrees/P-400/evidencias/P-400_ux/error_oscuro_100.png`; `ui/ventana.py` › `insertar_de_plugin` | 2026-12-10 |
 | P-411 | Sacar OmniKernel de la app: queda solo OpenCascade (Gerardo, 10/12) | Abierto | Media | Preferencias sin la sección «Geometría»; sin código, tests, scripts, docs ni filas de OmniKernel en `main`; un `.omnicad` guardado con OmniKernel abre con OpenCascade; no se programa nada de OmniKernel hasta que Gerardo lo vuelva a pedir. La rama `motor-omnikernel` ya se borró (10/12, pedido de Gerardo; estaba entera en `main`) | 35 archivos en `clon/` y `scripts/` y 26 de docs lo nombran (10/12); `clon/omnicad/nucleo/omnikernel/`, `ui/preferencias.py`, `nucleo/motor.py` | 2026-12-10 |
 | P-421 | Reorganizar los botones desde la cinta, sin entrar a Preferencias: una opción en el menú de cada grupo (Gerardo, 10/12: «dejando una opcion en el menu para reorganizar») | Abierto | Media | Opción al pie del menú de grupo que permite arrastrar los botones en la cinta y se cierra con Listo o Esc; guarda lo mismo que Preferencias › Cinta; mirar antes cómo hace Fusion; probar que arrastre de verdad (ver B-1105) | `ui/cinta.py` › `_ZonaSoltar` y `Cinta.anclar` ya reciben lo soltado, pero solo agregan al final | 2026-12-10 |
