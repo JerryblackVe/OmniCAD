@@ -1,5 +1,6 @@
 ## Registro
 - **2026-12-10 · P-392 (SDK 1.3).** `ejemplos/plugins/04_extrusion` y campo de selección `opcional` (sin él OminiExtruder no se aceptaba). Copia de OminiExtruder desde el .whl temporal en `evidencias/P-392_ominiextruder/`, sin instalar. Pruebas: test_sdk_ejemplos y test_sdk_seleccion.
+- **Traspaso OmniCAD · Chat maestro (2026-12-10 14:40).** P-391 y P-392 en main (sin push). P-393 en la sesión p393-asas; después P-394. VPS prendida, se apaga 21:57 AR; apagarla al cerrar el SDK. No stagear test_cuerpos_partidos.py.
 - **2026-12-10 · Traspaso OmniCAD · P-391.** 1) Hecho en `item/P-391` , sin push ni merge. 2) Cerrada la fila (partir la curva elegida ahora es error); falta integrar y la prueba de novato. 3) P-398 nueva. 4) Sigue P-392. 5) Sin pendientes de código.
 - **2026-12-10 · P-391 (SDK 1.2).** Tarjetas: perfil, curva, plano, eje, punto, cara plana y varios tipos por campo; `sdk.resolver_perfiles`/`resolver_seleccion`; referencia borrada, cambiada o ambigua = error (`referencias.es_dudosa`; 4 fallas halladas y corregidas); curva partida = error (`Boceto.partidas`). Tests: test_sdk_seleccion(_ui).
 - **2026-12-10 · Traspaso OmniCAD · Chat maestro.** 1) B-1087 a B-1089 cerrados (`ac1244c4`); commits locales sin subir: push solo con el OK de Gerardo.
