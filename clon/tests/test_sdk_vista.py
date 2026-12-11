@@ -20,6 +20,7 @@ from omnicad.api import catalogo_atajos, catalogo_cinta, registro  # noqa: E402
 from omnicad.nucleo import geometria as geo  # noqa: E402
 from omnicad.restricciones import Boceto  # noqa: E402
 from omnicad.timeline import operaciones  # noqa: E402
+from omnicad.timeline.operaciones import OpPrimitiva  # noqa: E402
 from omnicad.timeline.documento import Documento  # noqa: E402
 from omnicad.ui import boceto_plugins  # noqa: E402
 from omnicad.ui import comandos as ui_comandos  # noqa: E402
@@ -381,6 +382,19 @@ def test_la_capa_queda_hasta_cambiar_de_documento(ventana):
     assert abs(boton.geometry().center().x() - v.visor.width() // 2) <= 1 and boton.y() == 8
     QTest.mouseClick(boton.findChild(QPushButton), Qt.LeftButton)     # P-431: la ventana se entera sola
     assert EJE not in v.visor._capas and not sdk_vista.capas(doc) and boton.isHidden()
+
+
+def test_la_capa_se_quita_sola_si_cambia_el_diseno(ventana):
+    """P-431: los dibujos son del diseño de cuando se pusieron; con otro paso ya no dicen la verdad."""
+    v = ventana
+    v.set_documento(Documento())
+    v.acciones[EJE].trigger()
+    v.panel.aceptar()
+    QTest.qWait(100)
+    assert EJE in v.visor._capas and v.visor._quitar_dibujos.isVisible()
+    v.doc.agregar(OpPrimitiva(v.doc.nuevo_id(), forma="caja", ancho="5 mm", largo="5 mm", alto="5 mm"))
+    QTest.qWait(100)
+    assert EJE not in v.visor._capas and not sdk_vista.capas(v.doc) and v.visor._quitar_dibujos.isHidden()
 
 
 def test_los_carteles_no_se_pisan(ventana):

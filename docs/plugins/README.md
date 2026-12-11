@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.30** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.31** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -482,7 +482,7 @@ SDK 1.24:
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
   vale). Se vuelve a llamar con cada cambio, así que tiene que ser rápida y no tocar el documento.
 - **Que queden:** `plugin.mostrar(sesion.doc, "nombre", dibujos)` deja una capa con nombre; con `()` la quita.
-  Hasta 20 capas por plugin. En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
+  Hasta 20 capas por plugin. Una capa es del diseño de cuando se puso (SDK 1.31): si el diseño cambia (un paso, un parámetro, deshacer), se quita sola; para que siga, ponela de nuevo desde el evento que corresponda. En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
 
 ### Controles flotantes
 

@@ -12,7 +12,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** la vista de un plugin puede mostrar una imagen chica y una barra de avance que se actualiza sola.
 - **Plugins:** sus asas pueden quedar sobre la cara del resultado, engancharse a esquinas y centros al arrastrarlas y mover la pieza con la tríada de tres ejes.
 - **Plugins:** un diseño abierto sin su plugin se ve igual aunque el paso haya creado planos, bocetos o componentes.
-- **Plugins:** un botón «Quitar dibujos» saca de la vista las líneas y marcas que dejaron.
+- **Plugins:** un botón «Quitar dibujos» saca de la vista las líneas y marcas que dejaron, y se quitan solas cuando el diseño cambia.
 - **Plugins y agentes:** pueden saber desde dónde estás mirando y qué señala el cursor, encuadrar el modelo sin girar la vista y poner de frente una cara plana.
 - **Plugins:** sus tarjetas pueden elegir con un clic toda una cadena tangente o todo lo del mismo tipo, radio o tamaño, mostrar lo elegido en una lista, pedir un «de … a …» y dejar un campo en gris explicando por qué; además aceptan arrastrar una ventana sobre aristas, vértices y caras. Hay un ejemplo.
 - **Plugins:** pueden sumar su botón al clic derecho de una cara o una pieza, tener su propia barra de botones y mostrar tablas, gráficos e imágenes en su tarjeta.

@@ -1903,6 +1903,11 @@ class Documento:
             self._notificar()
 
     # ------------------------------------------------------------ serialización (receta)
+    def firma_diseno(self):
+        """P-431: huella de lo que cambia el modelo (parámetros, pasos y marcador). No mira vistas, comentarios ni unidades."""
+        return hash(json.dumps([self.parametros.a_lista(), self.marcador, [o.a_dict() for o in self.operaciones]],
+                               sort_keys=True, default=str))
+
     def a_dict(self):
         version = 2 if any(getattr(o, "boceto", None) is not None and o.boceto.objetos for o in self.operaciones) else 1
         return {"version_receta": version, "nombre": self.nombre,

@@ -405,16 +405,34 @@ def poner_capa(doc, nombre, dibujos):
     """Deja (o quita, con una lista vacía) la capa `nombre` en `doc` y avisa a la ventana. No se guarda en el archivo."""
     dibujos = validar(dibujos)
     actuales = doc.__dict__.setdefault("capas_plugin", {})
+    firmas = doc.__dict__.setdefault("firmas_capas", {})
     if dibujos:
         actuales[nombre] = dibujos
+        firmas[nombre] = _firma(doc)
     elif actuales.pop(nombre, None) is None:
         return
+    else:
+        firmas.pop(nombre, None)
     for oyente in list(OYENTES):
         oyente(doc)
 
 
+def _firma(doc):
+    huella = getattr(doc, "firma_diseno", None)
+    return huella() if huella is not None else None
+
+
 def capas(doc):
-    return dict(getattr(doc, "capas_plugin", {}))
+    """Las capas de los plugins en `doc`. P-431: una capa puesta con otro diseño ya no dice la verdad (son puntos fijos
+    del modelo de entonces): se descarta acá, así la ventana, la API y el tope de capas la ven ya quitada."""
+    actuales = getattr(doc, "capas_plugin", {})
+    firmas = getattr(doc, "firmas_capas", {})
+    if firmas:
+        ahora = _firma(doc)
+        for nombre in [n for n, f in firmas.items() if f != ahora]:
+            del firmas[nombre]
+            actuales.pop(nombre, None)
+    return dict(actuales)
 
 
 def quitar_capas(doc, prefijo=""):
