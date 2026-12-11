@@ -9,7 +9,6 @@ from PySide6.QtCore import QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from _tiempo import mejor_tiempo
 from omnicad import api
 from omnicad.nucleo import geometria as geo, render_cpu as rc
 from omnicad.timeline.operaciones import OpExtrusion
@@ -79,23 +78,24 @@ def test_teclear_muestra_la_malla_ya_y_aceptar_da_el_solido_exacto(tmp_path, mon
     v = VentanaPrincipal(s.doc, prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
     v.show()
     try:
-        p = v.ejecutar_comando(cmd())
-        for i in _perfiles(s, boceto):
-            perfil = s.doc.estado_final.bocetos[s.paso(boceto).id].perfiles[i]
-            p._elegida(hit_desde_ref({"tipo": "perfil", "boceto": s.paso(boceto).id,
-                                      **OpExtrusion.referencia_perfil(perfil)}, p.ctx.estado))
-        p.set_valor("operacion", operacion)
-        widget = p.widgets[campo]
-        QTest.mouseClick(widget, Qt.LeftButton)
-
-        def teclear():
+        for _ in range(3):      # B-1124: la mejor de 3, cada una con el comando recién abierto (previa en frío)
+            p = v.ejecutar_comando(cmd())
+            for i in _perfiles(s, boceto):
+                perfil = s.doc.estado_final.bocetos[s.paso(boceto).id].perfiles[i]
+                p._elegida(hit_desde_ref({"tipo": "perfil", "boceto": s.paso(boceto).id,
+                                          **OpExtrusion.referencia_perfil(perfil)}, p.ctx.estado))
+            p.set_valor("operacion", operacion)
+            widget = p.widgets[campo]
+            QTest.mouseClick(widget, Qt.LeftButton)
             QTest.keyClick(widget, Qt.Key_A, Qt.ControlModifier)
+            inicio = time.perf_counter()
             QTest.keyClicks(widget, texto)
             p._t_previa.stop()
             p._calcular_previa()
-
-        segundos, _ = mejor_tiempo(teclear, 0.05)      # B-1124: la mejor de 3, como en P-57
-        assert segundos < 0.05, f"la previa barata tardó {segundos * 1000:.0f} ms"
+            ms = (time.perf_counter() - inicio) * 1000
+            if ms < 50:
+                break
+        assert ms < 50, f"la previa barata tardó {ms:.0f} ms"
         assert p._previa_ok and p._hijo_previa is not None       # la malla ya está y la exacta todavía no llegó
         nuevos = [c.forma for k, c in v.visor._estado.cuerpos.items() if k not in p.ctx.estado.cuerpos]
         rojo = v.visor._capas.get(CAPA_PREVIA)
