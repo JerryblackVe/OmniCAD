@@ -61,6 +61,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Uniones:** en el Navegador una unión se renombra con clic derecho › «Renombrar…», F2 o doble clic.
 - **Capturar posición:** los subcomponentes del componente arrastrado quedan donde se los veía, ya no se corren el doble.
 - **Componente activo:** lo que creás con un componente activo (cuerpos, subcomponentes y bocetos sobre sus caras) sigue a sus uniones al accionarlas; «Padre» permite elegir la raíz, y borrar el componente donde creaste algo se frena con aviso.
 - **Plugins:** si una llamada de un agente se deshace sola, los plugins se enteran y retiran lo que habían mostrado.
