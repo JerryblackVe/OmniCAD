@@ -126,6 +126,8 @@ def test_el_ejemplo_sale_en_el_clic_derecho_y_corre_por_api(activar, monkeypatch
     antes = json.dumps(sesion.doc.a_dict(), sort_keys=True, default=str)     # texto: a_dict comparte dicts con el documento
     assert _llamar(sesion, PINTAR, values={"cara": cara})["result"] == {"body": "op1.c1"}
     assert json.dumps(sesion.doc.a_dict(), sort_keys=True, default=str) != antes
+    _llamar(sesion, "undo")                                                  # se deshace de un solo paso
+    assert json.dumps(sesion.doc.a_dict(), sort_keys=True, default=str) == antes
     arista = _llamar(sesion, "find_edges", selector=">Z")["edges"][0]["id"]
     assert not api.llamar(sesion, PINTAR, {"values": {"cara": arista}})["ok"]
 
