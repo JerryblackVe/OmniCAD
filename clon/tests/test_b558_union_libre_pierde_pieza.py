@@ -45,7 +45,9 @@ def test_la_union_suma_el_prisma_o_da_error_nunca_lo_pierde_callada(cavidad_y_pr
     try:
         union = geo.booleano(cavidad, prisma, "unir")
     except geo.ErrorGeometria as e:
-        assert "unir da un imposible" in str(e)      # vacío o pieza perdida: material imposible, nunca en silencio
+        # vacío o pieza perdida: material imposible, nunca en silencio. B-1123: en otro Linux el kernel devuelve en
+        # cambio un sólido inválido, y también sale como error.
+        assert "unir da un imposible" in str(e) or "unir sin resultado estanco" in str(e)
         return
     assert geo.volumen_exacto(union) == pytest.approx(geo.volumen_exacto(cavidad) + geo.volumen_exacto(prisma), rel=1e-3)
 
