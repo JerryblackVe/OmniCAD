@@ -754,6 +754,7 @@
 - **2026-12-10 · P-407b.** Cuadro de Plugins rehecho: solo los botones que sirven, ayuda de 2 renglones, avisos ✓ de 1 renglón (`dialogo_plugins.py`). Pytest directos 901 OK, ruff limpio. Falta prueba del novato.
 
 ## Lecciones aprendidas
+- [2026-12-10] Un cuadro muestra solo los botones que sirven para lo elegido, con ayuda de 2 renglones; nada de apilarlos en gris. · Evidencia: corrección de Gerardo (P-407b); `test_solo_se_ven_los_botones_que_sirven`.
 - [2026-12-10] En la skill `omnicad-plugins`, un `nombre(...)` entre comillas invertidas cuenta como herramienta de la API: un método se nombra sin paréntesis. · Evidencia: `tests/test_sdk_cierre.py` rojo con `pasos(v, estado)`.
 - [2026-12-10] Lo que junta pasos bajo un mismo id tiene que frenar claves repetidas con sufijo (`{id}_o`), no solo `{id}`: dos SCU se pisaban en silencio. · Evidencia: `tests/test_sdk_compuesta.py`, casos «uno de cada».
 - [2026-12-10] Un campo que hereda de `Entero` pero admite decimales (`Deslizador`) rompe a quien pregunta `isinstance(campo, Entero)`: revisar esos usos. · Evidencia: `preajustes_ui` cortaba 1.25 a 1 (`test_sdk_campos`, preajuste).

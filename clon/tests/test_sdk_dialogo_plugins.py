@@ -59,6 +59,11 @@ def test_solo_se_ven_los_botones_que_sirven(app_plugins, tmp_path):
     dlg = DialogoPlugins()
     assert _a_la_vista(dlg) == [] and not dlg.instalar.isHidden()
     dlg.lista.setCurrentItem(dlg._items["prueba"])
+    assert _a_la_vista(dlg) == []                                    # externo (pip): acá no se toca
+    (tmp_path / "plugins").mkdir(exist_ok=True)
+    (tmp_path / "plugins" / "prueba.whl").write_bytes(b"")           # el que instaló la persona
+    dlg.lista.setCurrentItem(None)
+    dlg.lista.setCurrentItem(dlg._items["prueba"])
     assert _a_la_vista(dlg) == ["actualizar", "eliminar"]
     dlg.lista.setCurrentItem(dlg._nativos["motor"])
     assert _a_la_vista(dlg) == ["autorizar", "correr", "diagnostico", "actualizar", "preferencias", "eliminar"]
@@ -255,6 +260,8 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     item = dlg._nativos["motor"]
     assert item.text() == "motor 1.0.0 (sin autorizar)" and not item.flags() & Qt.ItemIsUserCheckable
     assert dlg.lista.currentItem() is item and dlg.autorizar.isEnabled() and dlg.preferencias.isEnabled()
+    orden = lambda: [dlg.acciones.itemAt(i).widget() for i in range(dlg.acciones.count())]  # noqa: E731
+    assert orden()[0] is dlg.autorizar
     assert dlg.estado.text() == "✓ Instalado. Autorizalo para usarlo."
     sin_correr = lambda motivo: (not dlg.correr.isEnabled() and dlg.correr.toolTip()  # noqa: E731
                                  == (motivo if sdk_gestor_nativo.disponible() else
@@ -278,6 +285,7 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     QTest.mouseClick(dlg.autorizar, Qt.LeftButton)
     assert sdk_gestor_nativo.concedido("motor")
     assert dlg._nativos["motor"].text() == "motor 1.0.0 (autorizado)" and dlg.autorizar.text() == "Quitar autorización"
+    assert orden()[0] is dlg.correr and orden()[-2:] == [dlg.autorizar, dlg.eliminar]
     assert sin_correr("No disponible: no hay un diseño abierto")          # sin ventana detrás no hay cuerpos
 
     preferencias = DialogoPreferenciasPlugin("motor", dlg)

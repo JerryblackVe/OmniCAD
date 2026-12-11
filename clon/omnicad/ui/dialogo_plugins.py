@@ -228,8 +228,11 @@ class DialogoPlugins(QDialog):
 
     def _rueda_activa(self, nombre):
         """Un .whl instalado por la persona y activado: se puede cambiar en caliente."""
-        return (nombre in self._items and nombre in sdk.autorizados() and "OMNICAD_PLUGINS" not in os.environ
-                and (sdk.carpeta_datos() / "plugins" / f"{nombre}.whl").is_file())
+        return nombre in sdk.autorizados() and "OMNICAD_PLUGINS" not in os.environ and self._tiene_rueda(nombre)
+
+    def _tiene_rueda(self, nombre):
+        """Instalado desde «Instalar plugin…»: uno externo (pip) no se actualiza ni se elimina acá."""
+        return nombre in self._items and (sdk.carpeta_datos() / "plugins" / f"{nombre}.whl").is_file()
 
     def _a_recargar(self):
         """El elegido, si está activado; con OMNICAD_PLUGINS la lista está bloqueada: todos los de la variable."""
@@ -306,10 +309,13 @@ class DialogoPlugins(QDialog):
                   if not sdk_gestor_nativo.instalados()[nombre]["manifest"].get("tasks") else None)
         self.correr.setEnabled(motivo is None)
         self.correr.setToolTip(motivo or "Correr una tarea del plugin sobre una copia de los cuerpos")
-        elegido = nombre is not None
-        self._acomodar((self.recargar, bool(recargables)), (self.autorizar, nativo), (self.correr, nativo),
-                       (self.diagnostico, nativo), (self.actualizar, elegido), (self.preferencias, con_preferencias),
-                       (self.eliminar, elegido))
+        propio = nativo or self._tiene_rueda(nombre)
+        botones = [(self.recargar, bool(recargables)), (self.autorizar, nativo), (self.correr, nativo),
+                   (self.diagnostico, nativo), (self.actualizar, propio), (self.preferencias, con_preferencias),
+                   (self.eliminar, propio)]
+        if concedido:       # ya autorizado: primero la tarea; «Quitar autorización» va al final, junto a «Eliminar…»
+            botones.insert(-1, botones.pop(1))
+        self._acomodar(*botones)
         if nombre in sdk.ERRORES_CARGA:
             _decir(self.estado, f"No cargó: {_motivo(sdk.ERRORES_CARGA[nombre])}", True)
 
