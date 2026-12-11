@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · P-409.** El `importar` de un plugin va al proceso aparte (abrir, insertar y MCP en vivo): ventana viva y Cancelar lo corta (`aislado.importar_de_plugin`). Si falla allá, se lee en la ventana. `test_sdk_formatos` 28 OK. `item/P-409`, sin push ni merge. Traspaso: nada pendiente.
 - **2026-12-10 · P-406 (SDK 1.16).** Datos de plugin en el archivo y por cuerpo (`datos_plugins`, `plugin.datos`/`guardar_datos`, `get/set_plugin_data`); sobreviven sin el plugin y entran en deshacer. Ejemplo `12_datos`, `test_sdk_datos_plugin.py`. Rama sin integrar.
 - **2026-12-10 · Traspaso OmniCAD P-406.** Commit en `item/P-406`, sin push ni merge; integra el coordinador. 5 rojos b344 de `test_cuerpos_partidos.py` ya fallan en main (d819440e).
 - **2026-12-10 · Traspaso OmniCAD · P-404.** `item/P-404` con main, sin push ni merge. Informe y capturas: notas compartidas `P-404_*`. Fila Parcial (pasos que no son cuerpos); falta la prueba de novato. `raro_sk` rojos solo en la suite completa, sin causa.
