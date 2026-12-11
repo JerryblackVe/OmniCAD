@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
 from shiboken6 import isValid
 
 from ..timeline import aspectos_doc
-from ..timeline.operaciones import OPERACIONES_CUERPO
+from ..timeline.operaciones import OPERACIONES_CUERPO, OpCongelada
 from . import temas
 from .iconos import icono
 from .insignias import icono_con_insignia, insignia_de
@@ -43,6 +43,8 @@ ICONO_TIPO = {"boceto": "boceto", "importar_step": "importar", "importar_iges": 
 
 def icono_operacion(op):
     """Nombre del dibujo del paso: el del comando que lo crea (una sola fuente de verdad)."""
+    if isinstance(op, OpCongelada):      # P-404: sin su plugin, el ícono genérico (como Fusion)
+        return "plugins"
     if op.TIPO == "primitiva":
         return op.p["forma"]
     if op.TIPO in ICONO_TIPO:

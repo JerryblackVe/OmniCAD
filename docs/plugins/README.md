@@ -200,8 +200,14 @@ Dentro de `ejecutar(self, estado, ctx)`:
    `getattr(ctx, "previa_aproximada", False)`. Al aceptar siempre se calcula la forma exacta.
 
 Desde un agente: `run_operation` (`type`, `params`) agrega el paso, `edit_feature` lo cambia y `describe_operation`
-muestra sus parámetros. Un archivo que usa un plugin que no está activo no se abre (para no perder pasos): avisa
-«Falta activar el plugin <ID>: Archivo › Plugins…, marcalo, aceptá y volvé a abrir el archivo».
+muestra sus parámetros.
+
+**Si el plugin no está activo**, el archivo abre igual y se ve como se guardó: cada paso del plugin queda
+**congelado** (avisa, no se edita ni se pega; `get_timeline` lo marca con `frozen`) y sus parámetros se conservan al
+guardar. Los demás pasos se editan como siempre, pero el congelado repite lo que calculó la última vez, aunque cambie
+algo anterior. Al activar el plugin y reabrir, se recalcula. La foto guarda los cuerpos que el paso creó, cambió o
+quitó: un paso que cambia otra cosa (un boceto, un plano, un componente), o un archivo guardado con una versión
+anterior de OmniCAD, queda en rojo «sin geometría guardada» hasta activar el plugin.
 
 ## Herramientas compuestas (SDK 1.11)
 
@@ -530,7 +536,7 @@ comandos, menús y botones y recalcula sus pasos en todas las pestañas.
 
 **Actualizar plugin…** (mismo ID) anda con el plugin activado: lo recarga en el momento. Las otras sesiones de CLI o
 MCP abiertas siguen con el código viejo hasta que llamen `reload_plugin`. Para **Eliminar plugin…**: guardá tus
-diseños, cerrá las otras sesiones, desmarcá el plugin, Aceptar, reiniciá y elegilo. Los diseños que usan sus operaciones no se abren mientras falte el plugin. Instalar, activar, actualizar y
+diseños, cerrá las otras sesiones, desmarcá el plugin, Aceptar, reiniciá y elegilo. Los diseños que usan sus operaciones abren con esos pasos congelados mientras falte el plugin. Instalar, activar, actualizar y
 eliminar una rueda `.whl` son decisiones de la persona: no hay herramientas MCP ni CLI para eso, a propósito.
 
 Los plugins nativos `.omplugin` (motores de Windows o Linux que corren fuera de OmniCAD, P-268) se instalan, actualizan y
@@ -1144,7 +1150,7 @@ No hay dependencias nuevas. La vista no modifica el documento ni concede permiso
 | `declará antes la clase con @plugin.operacion` | `plugin.comando` va después de `@plugin.operacion` |
 | `El plugin necesita el SDK 1.1` | Actualizá OmniCAD o bajá `sdk_minimo` |
 | `Plugin vacío` | Declará al menos una herramienta, operación, panel o evento |
-| `Falta activar el plugin <ID>` (al abrir) | Activá ese plugin y volvé a abrir el archivo |
+| `Congelado: falta el plugin «ID»` (al abrir) | Activá ese plugin y volvé a abrir el archivo para editar el paso |
 | `No se recargó <ID>, sigue como antes: …` | Arreglá lo que dice y recargá de nuevo |
 
 ## Lista de control antes de compartirlo

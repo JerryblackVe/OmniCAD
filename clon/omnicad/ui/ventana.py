@@ -47,7 +47,7 @@ from ..restricciones import Boceto
 from ..timeline import entidades as ent
 from ..timeline.aspectos_doc import colores_componentes
 from ..timeline.documento import CalculoDiferido, Documento, ErrorDocumento
-from ..timeline.operaciones import OpBoceto, OpImportarSTEP, propiedades_cuerpo
+from ..timeline.operaciones import OpBoceto, OpCongelada, OpImportarSTEP, propiedades_cuerpo
 from ..timeline.ops_chapa import es_patron_plano
 from ..timeline.ops_ensamblar import familia
 from ..timeline.ops_insertar import calcomanias_vigentes
@@ -3796,6 +3796,9 @@ class VentanaPrincipal(QMainWindow):
         if not self._salir_de_boceto():
             return
         op = self.doc.operacion(op_id)
+        if isinstance(op, OpCongelada):          # P-404
+            QMessageBox.information(self, NOMBRE_APP, f"No se edita: falta el plugin «{op.plugin}» (Archivo › Plugins…).")
+            return
         if self.doc.indice(op_id) >= self.doc.marcador:
             # Lo que está después del marcador no se calculó: los cuerpos y bocetos que usa no existen
             # todavía y el diálogo mostraría opciones equivocadas (Fusion también avanza el marcador).
@@ -3928,8 +3931,9 @@ class VentanaPrincipal(QMainWindow):
         doc.modificado = origen != ruta or bool(getattr(doc, "avisos_apertura", None))
         self.abrir_en_pestana(doc)
         self._recordar(ruta)
-        if getattr(doc, "avisos_apertura", None):      # B-643: se quitó un paso repetido al abrir
-            self.mensaje(doc.avisos_apertura[0], 15000)
+        # B-643 (paso repetido quitado) o P-404 (pasos congelados); el segundo no marca el documento como cambiado
+        if aviso := (getattr(doc, "avisos_apertura", None) or [doc.aviso_congelados()])[0]:
+            self.mensaje(aviso, 15000)
         ruta_mallas = vars(doc).pop("_mallas_por_guardar", None)
         if ruta_mallas is not None:                    # B-914e: las que se ven, para que la próxima apertura no malle
             cuerpos = {cid: c for cid, c in doc.estado_final.cuerpos.items() if not es_malla(c.forma)}

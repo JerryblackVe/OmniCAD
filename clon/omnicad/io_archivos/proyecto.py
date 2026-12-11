@@ -439,6 +439,7 @@ def _preparar(doc, ruta):
     if ruta.suffix.lower() not in EXTENSIONES:
         ruta = ruta.with_suffix(EXTENSION)
     datos = doc.a_dict()
+    doc.anotar_congelados(datos)
     version = 2 if datos["version_receta"] >= 2 else 1
     manifiesto = {"formato": FORMATO, "version_formato": version, "aplicacion": NOMBRE_APP,
                   "version_aplicacion": VERSION, "guardado": _ahora(), "nombre": doc.nombre,
@@ -503,6 +504,7 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
                 raise ErrorProyecto("El proyecto fue guardado con una versión más nueva de OmniCAD.")
             if not isinstance(receta, dict) or not isinstance(receta.get("operaciones", []), list):
                 raise ErrorProyecto("La receta del proyecto está dañada: las operaciones deben ser una lista.")
+            receta = Documento.congelables(receta)     # P-404
             from ..nucleo import aislado
             occ = motor.motor_activo() == "opencascade"
             aislable, pasos = not aislado.EN_HIJO and occ, len(receta.get("operaciones", []))
@@ -539,9 +541,6 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
             raise ErrorProyecto(f"El proyecto tiene una operación que esta OmniCAD ({VERSION}) no conoce "
                                 f"({e}): fue guardado con una versión más nueva aunque comparta el mismo "
                                 "número de versión.") from None
-        if str(e).startswith("Falta plugin"):     # P-243: el archivo está bien, falta activar el plugin
-            que = str(e).partition(": ")[2] or "que usa este proyecto"
-            raise ErrorProyecto(f"Falta activar el plugin {que}: Archivo › Plugins…, marcalo, aceptá y volvé a abrir el archivo.") from None
         raise ErrorProyecto(f"La receta del proyecto está dañada o es incompatible: {e}") from None
     except (ErrorDocumento, ErrorExpresion, KeyError, TypeError, ValueError) as e:
         raise ErrorProyecto(f"La receta del proyecto está dañada o es incompatible: {e}") from None
