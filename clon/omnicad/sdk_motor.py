@@ -4,11 +4,12 @@ La operación declara su tarjeta como cualquier otra. Acá se arma el pedido (JS
 OmniCAD ni de OpenCascade), se corre la tarea con el aislamiento y los topes del SDK 2.1 y se lee la geometría que
 dejó el motor. El protocolo está en docs/plugins/README.md › «Motor externo». Sin Qt."""
 import json
+from functools import partial
 
 import numpy as np
 
 from . import sdk_datos_nativos as datos_nativos
-from .nucleo import consultas
+from .nucleo import consultas, intercambio
 from .nucleo import geometria as geo
 from .nucleo import malla as ml
 from .timeline import entidades as ent
@@ -58,12 +59,22 @@ def _geometria(entidad, tipos):
     return dato
 
 
+def _escribir_exacta(formas, formato, ruta):
+    compuesto = geo.compuesto([consultas.copia_sin_malla(f) for f in formas])    # sin la malla del visor
+    if formato == "step":
+        intercambio.escribir_step(compuesto, ruta)
+    elif not intercambio.escribir_brep_exportacion(compuesto, ruta):
+        raise OSError("No se pudo escribir el BREP")
+
+
 class OperacionMotor(Operacion):
     """Base de una operación que calcula un motor externo. La clase declara `MOTOR = (id_del_omplugin, tarea)` y su
     tarjeta con `plugin.comando`; no escribe `ejecutar` ni `dependencias`. La tarea del .omplugin tiene el puerto de
     entrada «pedido» (json, «source»: «file») y el de salida «resultado» (brep, step, stl o 3mf).
     Con un campo «operacion» (opciones nuevo/unir/cortar/intersecar) y, si se quiere, «objetivos» (cuerpos), la base
-    aplica la booleana con el sólido BREP o STEP del motor (SDK 1.25): esos dos campos no viajan en el pedido."""
+    aplica la booleana con el sólido BREP o STEP del motor (SDK 1.25): esos dos campos no viajan en el pedido.
+    Si la tarea declara un puerto de entrada brep o step con el nombre de un campo de selección, además de los
+    triángulos recibe la geometría exacta (SDK 1.26)."""
     MOTOR = None
     CALCULO_APARTE = True       # su previa, Aceptar y el recálculo no se hacen en el hilo de la ventana
 
@@ -125,6 +136,27 @@ class OperacionMotor(Operacion):
                 valores[clave] = self.p[clave]
         return {"protocolo": PROTOCOLO, "operacion": self.TIPO, "valores": valores}
 
+    def _exactas(self, tarea, campos, estado):
+        """{puerto: escritor} de los puertos brep o step de la tarea que se llaman como un campo de selección: un
+        compuesto con un elemento por elegido, en el orden del pedido."""
+        from . import sdk
+
+        entradas = {}
+        for clave, tipo, extras in campos:
+            puerto = tarea.get("inputs", {}).get(clave, {})
+            if puerto.get("format") not in ("brep", "step") or not sdk.tipos_seleccion(tipo):
+                continue
+            if extras.get("opcional") and self.p[clave] in (None, "", []):
+                continue
+            formas = [e.forma for e in sdk.resolver_seleccion(self.p[clave], estado, tipo)]
+            if any(f is None or isinstance(f, ml.Malla) for f in formas):    # sin el archivo: nunca a medias
+                if puerto.get("required", True):
+                    raise ValueError(f"«{puerto['label']}» pide geometría exacta: lo elegido es una malla o una "
+                                     "referencia sin forma")
+                continue
+            entradas[clave] = partial(_escribir_exacta, formas, puerto["format"])
+        return entradas
+
     def ejecutar(self, estado, ctx):
         from . import sdk
         from . import sdk_ejecutor_nativo as ejecutor
@@ -136,7 +168,8 @@ class OperacionMotor(Operacion):
         plugin, tarea_id = self.MOTOR
         texto = json.dumps(self.pedido(estado, ctx), allow_nan=False)
         campos = self._campos()
-        operacion = self.p["operacion"] if self._booleana(campos) else "nuevo"
+        booleana = self._booleana(campos)
+        operacion = self.p["operacion"] if booleana else "nuevo"
         if operacion not in OPERACIONES_CUERPO:
             raise ErrorOperacion(f"Operación desconocida: {operacion}")
         objetivos = []          # vacío: los cuerpos que toque (automático)
@@ -155,9 +188,11 @@ class OperacionMotor(Operacion):
                     raise ErrorOperacion(sin_solido)
             if registro is not None and "aplicar_resultados" not in registro["manifest"]["permissions"]:
                 raise PermissionError("su paquete no pide permiso para cambiar el documento")
-            ejecucion = ejecutor.iniciar_tarea(
-                plugin, tarea_id,
-                entradas={PUERTO_PEDIDO: lambda ruta: ruta.write_text(texto, encoding="utf-8")})
+            enviados = [c for c in campos if not (booleana and c[0] in ("operacion", "objetivos"))]
+            entradas = ({} if registro is None else
+                        self._exactas(registro["manifest"]["tasks"].get(tarea_id, {}), enviados, estado))
+            entradas[PUERTO_PEDIDO] = lambda ruta: ruta.write_text(texto, encoding="utf-8")
+            ejecucion = ejecutor.iniciar_tarea(plugin, tarea_id, entradas=entradas)
         except (ValueError, PermissionError, OSError) as exc:
             raise ErrorOperacion(f"Motor «{plugin}»: {exc}") from exc
         try:
