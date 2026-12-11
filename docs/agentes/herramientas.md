@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-482 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+484 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 41 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 43 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6629,6 +6629,8 @@ Cualquier operación, receta, código y guía.
 | [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
 | [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda. |
 | [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo o la configuración de un plugin nativo. |
+| [`get_plugin_data`](#get_plugin_data) | no | Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo. |
+| [`set_plugin_data`](#set_plugin_data) | sí | Guarda datos de un plugin dentro del archivo, en el documento o en un cuerpo: reemplaza los que había y {} los borra. |
 | [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. |
 | [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
 | [`reload_plugin`](#reload_plugin) | sí | Vuelve a cargar un plugin .whl ya activado sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. |
@@ -6761,6 +6763,27 @@ Cambia preferencias de un plugin activo o la configuración de un plugin nativo.
   - `plugin` (texto; obligatorio): ID del plugin activo o nativo.
   - `values` (objeto; obligatorio): {clave: valor}, p. ej. {"margen": 2.5, "avisar": true}.
 - CLI: `omnicad call set_plugin_settings --doc pieza.omnicad plugin=… values=…`
+
+### `get_plugin_data`
+
+Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo. Anda aunque el plugin no esté instalado.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `plugin` (texto; opcional, por defecto `""`): id del plugin; vacío devuelve solo qué plugins tienen datos guardados (con body, en ese cuerpo).
+  - `body` (texto; opcional, por defecto `null`): id o nombre del cuerpo; sin él, los datos del documento.
+- CLI: `omnicad call get_plugin_data --doc pieza.omnicad`
+
+### `set_plugin_data`
+
+Guarda datos de un plugin dentro del archivo, en el documento o en un cuerpo: reemplaza los que había y {} los borra. Es un paso de deshacer.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `plugin` (texto; obligatorio): id del plugin dueño de los datos (no hace falta que esté instalado).
+  - `data` (objeto; obligatorio): objeto JSON de hasta 1 MiB; {} borra lo guardado.
+  - `body` (texto; opcional, por defecto `null`): id o nombre del cuerpo; sin él, los datos van en el documento.
+- CLI: `omnicad call set_plugin_data --doc pieza.omnicad plugin=… data=…`
 
 ### `check_plugin_package`
 

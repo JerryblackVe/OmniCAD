@@ -62,6 +62,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`07_eventos`](../../ejemplos/plugins/07_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
 | [`08_compuesta`](../../ejemplos/plugins/08_compuesta) | `soporte` | Herramienta compuesta: extruye un perfil, redondea las esquinas y agujerea, en un solo paso editable |
 | [`09_exportar`](../../ejemplos/plugins/09_exportar) | `ficha` | Acción que guarda medidas en un archivo elegido: campos de archivo, color, deslizador y calculado, y campos que se muestran según otro |
+| [`12_datos`](../../ejemplos/plugins/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
 
 ## La carpeta de un plugin
 
@@ -124,6 +125,7 @@ puede cambiar sin aviso.
 | Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida` |
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
 | Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor` |
+| Datos dentro del archivo | `plugin.datos`, `plugin.guardar_datos` (SDK 1.16) |
 | Errores de herramientas | `error` |
 
 Un plugin que importa módulos internos sigue cargando, pero puede romperse con una versión nueva de OmniCAD.
@@ -507,6 +509,30 @@ valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defect
 - La persona las cambia en **Archivo › Plugins › (elegir el plugin) › Preferencias…**; un agente con
   `get_plugin_settings` y `set_plugin_settings`.
 - Úsalas en herramientas, paneles y eventos, **no** en `ejecutar` de una operación (rompería el recálculo).
+
+## Datos dentro del archivo (SDK 1.16)
+
+Un plugin puede guardar lo suyo dentro del `.omnicad`: en el diseño o en cada cuerpo. Pide `sdk_minimo="1.16"`.
+
+```python
+plugin.guardar_datos(sesion, {"obra": "Casa Pérez"})                              # en el diseño
+plugin.guardar_datos(sesion, {"nota": "Pintar de azul"}, cuerpo=valores["pieza"])  # en un cuerpo (id o nombre)
+
+nota = plugin.datos(sesion, valores["pieza"]).get("nota")                         # {} si no hay nada
+```
+
+- Siguen al guardar, reabrir, deshacer y rehacer, **aunque el plugin no esté**: abrir y volver a guardar no los toca.
+- `guardar_datos` reemplaza todo lo de ese destino; `{}` lo borra. Cada cambio es un paso de deshacer.
+- Entra lo que entra en JSON (texto, números, listas, dicts), hasta 1 MiB por destino. `datos` devuelve una copia.
+- Cada plugin tiene su propio lugar (su ID). No es una barrera de seguridad ni un lugar para secretos: el archivo se
+  comparte tal cual.
+- Se guarda desde herramientas y acciones, **no** en `ejecutar` ni en eventos. Un evento puede leer:
+  `plugin.datos(doc, id_de_cuerpo)`.
+- Los datos van con el id del cuerpo: se mantienen si el cuerpo se modifica; una copia o un patrón no los hereda y
+  insertar o derivar en otro diseño no los lleva.
+- Un agente los lee y escribe con `get_plugin_data` y `set_plugin_data`, también sin el plugin instalado.
+
+Ejemplo completo: [`12_datos`](../../ejemplos/plugins/12_datos).
 
 ## Probar mientras lo hacés
 

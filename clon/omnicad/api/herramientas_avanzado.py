@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Literal
 
 from .. import VERSION, sdk
-from ..timeline.documento import VERSION_RECETA
+from ..timeline.documento import VERSION_RECETA, datos_plugins_de
 from ..timeline.operaciones import TIPOS_OPERACION, OpExtrusion, OpOperacionBase, operacion_desde_dict
 from . import selectores as sl
 from .errores import ErrorAPI, desde_mensaje, error
@@ -616,6 +616,19 @@ def _renumerar(doc, ops_nuevas, propiedades):
     return salida, cambiar(propiedades)
 
 
+def _sumar_datos_de_plugins(doc, combinada, receta):
+    """P-406 con mode="append": los datos de plugins de la receta, con los ids de cuerpo renumerados como sus pasos.
+    Lo que el documento ya tiene guardado manda."""
+    todo = dict(combinada.get("datos_plugins", {}))
+    for plugin, de in datos_plugins_de(receta).items():
+        cuerpos = de.get("cuerpos", {})
+        _ops, ids = _renumerar(doc, receta["operaciones"], list(cuerpos))
+        previo = todo.get(plugin, {})
+        todo[plugin] = {"documento": previo.get("documento") or de.get("documento", {}),
+                        "cuerpos": {**dict(zip(ids, cuerpos.values(), strict=True)), **previo.get("cuerpos", {})}}
+    combinada["datos_plugins"] = todo
+
+
 def _renombrar_cotas(doc, ops_nuevas, parametros):
     """Las cotas de una receta que se agrega traen su nombre dN (BOC-2): las que chocan con un parámetro del
     documento toman uno libre, también en las expresiones que las citan. Los dN de la receta no entran como
@@ -696,6 +709,7 @@ def apply_recipe(sesion, recipe: dict, mode: Literal["replace", "append"] = "rep
             combinada["contador"] = max(doc._contador, len(combinada["operaciones"]))
             for k, v in props.items():
                 combinada["propiedades"].setdefault(k, v)
+            _sumar_datos_de_plugins(doc, combinada, recipe)
             doc._guardar_para_deshacer()
             doc._cargar(combinada, aparte=doc.nuevos_aparte is True)
         for o, r in zip(doc.operaciones, doc.resultados, strict=False):      # un paso nuevo con error = receta mala

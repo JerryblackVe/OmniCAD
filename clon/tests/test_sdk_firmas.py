@@ -44,6 +44,8 @@ FIRMAS = {
     "Plugin.herramienta": "(self, nombre, descripcion, *, modifica=False)",
     "Plugin.accion": "(self, nombre, titulo, campos=(), *, icono='caja', ayuda, valores=None)",
     "llamar": "(sesion, nombre, args=None)",
+    "Plugin.datos": "(self, sesion, cuerpo=None)",
+    "Plugin.guardar_datos": "(self, sesion, datos, cuerpo=None)",
     "Plugin.formato": "(self, extension, etiqueta, *, importar=None, exportar=None)",
     "Flecha": "(ancla: str | tuple, direccion: str | tuple = 'normal', factor: float = 1.0, "
               "minimo: float | None = None, maximo: float | None = None) -> None",

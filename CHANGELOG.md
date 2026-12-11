@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** pueden guardar datos propios dentro del archivo, del diseño y de cada pieza (por ejemplo una nota): siguen al guardar, reabrir y deshacer, aunque el plugin no esté instalado. Los asistentes de IA pueden leerlos y escribirlos. Hay un ejemplo nuevo.
 - **Plugins:** pueden juntar herramientas que ya existen (extruir, empalme, agujero…) en un solo paso del historial, que se edita con su tarjeta y recalcula.
 - **Plugins:** sus tarjetas pueden pedir un archivo, un color o un número con deslizador, mostrar un campo según lo elegido en otro y enseñar un texto que se calcula solo. Hay un ejemplo nuevo que guarda las medidas de unas piezas en un archivo.
 - **Plugins:** un cambio en el código de un plugin se prueba sin cerrar OmniCAD: «Actualizar» o «Recargar» en Archivo › Plugins, o desde un agente. Si el código nuevo falla, sigue la versión anterior. Activar un plugin ya no pide reiniciar.
