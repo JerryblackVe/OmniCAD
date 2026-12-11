@@ -77,6 +77,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Para agentes:** cada servidor MCP ocupa 216 MB en vez de 924 MB, así varios agentes abiertos no agotan la memoria.
 - **Vaciado en Linux:** una pieza curva como una tina ya no tarda unos 11 s de más ni avisa que no revisó los cruces.
 - **Texto:** si una fuente trae versión normal y angosta, se usa la normal.
+- **Plugins con programa propio en Linux:** ya arrancan en Ubuntu 22.04 y otros sistemas con esa versión de systemd.
 
 ## [0.4.0] — 2026-12-04
 
