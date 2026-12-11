@@ -30,6 +30,7 @@ from omnicad.nucleo import geometria as geo
 
 plugin = Plugin(1)
 VISTAS = []
+DIBUJOS = []
 
 @plugin.operacion
 class Caja(Operacion):
@@ -47,8 +48,12 @@ def mirar(valores, estado):
     VISTAS.append(valores["origen"])
     return "listo"
 
+def dibujar(valores, estado):
+    DIBUJOS.append(valores["origen"])
+    return ()
+
 plugin.comando(Caja, [("origen", "Origen", "archivo"), ("nota", "Nota", "calculado", {"calcular": mirar})],
-               icono="caja", ayuda="Prueba.")
+               icono="caja", ayuda="Prueba.", vista=dibujar)
 '''
 
 
@@ -72,9 +77,10 @@ def plugin(monkeypatch, tmp_path):
         datos = tmp_path / "lado.txt"
         datos.write_text("10", encoding="utf-8")
         modulo = sys.modules["omnicad_prueba_p424"]
-        yield SimpleNamespace(carpeta=tmp_path, datos=str(datos), vistas=modulo.VISTAS)
+        yield SimpleNamespace(carpeta=tmp_path, datos=str(datos), vistas=modulo.VISTAS, dibujos=modulo.DIBUJOS)
     finally:
         operaciones.TIPOS_OPERACION.pop(TIPO, None)
+        sdk.VISTAS.pop(TIPO, None)
         sys.modules.pop("omnicad_prueba_p424", None)
 
 
@@ -175,6 +181,7 @@ def test_la_tarjeta_no_toca_la_ruta_ajena_y_elegirla_la_permite(plugin, ventana,
     assert boton.text().startswith("⚠ ") and boton.toolTip() == f"No se leyó: {AJENA}"
     assert "No se leyó" in panel.mensaje.text() and not panel.boton_ok.isEnabled()
     assert not [r for r in consultadas if "servidor-ajeno" in r] and set(plugin.vistas) <= {""}
+    assert set(plugin.dibujos) == {""}     # los dibujos de la tarjeta (SDK 1.14) tampoco la reciben
 
     def dialogo(_padre, _titulo, inicio, _filtro):
         abiertos.append(inicio)
