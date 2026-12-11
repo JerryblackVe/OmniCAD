@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.7** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.15** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -62,6 +62,8 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`07_eventos`](../../ejemplos/plugins/07_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
 | [`08_compuesta`](../../ejemplos/plugins/08_compuesta) | `soporte` | Herramienta compuesta: extruye un perfil, redondea las esquinas y agujerea, en un solo paso editable |
 | [`09_exportar`](../../ejemplos/plugins/09_exportar) | `ficha` | Acción que guarda medidas en un archivo elegido: campos de archivo, color, deslizador y calculado, y campos que se muestran según otro |
+| [`11_motor_externo`](../../ejemplos/plugins/11_motor_externo) | `torsion` | Tarjeta y flechas en Python, cálculo en un motor externo: el mismo motor en Python y en Rust (SDK 1.15) |
+| [`12_datos`](../../ejemplos/plugins/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
 
 ## La carpeta de un plugin
 
@@ -120,10 +122,11 @@ puede cambiar sin aviso.
 | Para | Nombres |
 |---|---|
 | Declarar | `Plugin` |
-| Pasos del timeline | `Operacion`, `Compuesta` (SDK 1.11), `ErrorOperacion`, `aplicar_resultado` |
+| Pasos del timeline | `Operacion`, `Compuesta` (SDK 1.11), `OperacionMotor` (SDK 1.15), `ErrorOperacion`, `aplicar_resultado` |
 | Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida` |
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
 | Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor` |
+| Datos dentro del archivo | `plugin.datos`, `plugin.guardar_datos` (SDK 1.16) |
 | Errores de herramientas | `error` |
 
 Un plugin que importa módulos internos sigue cargando, pero puede romperse con una versión nueva de OmniCAD.
@@ -508,6 +511,30 @@ valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defect
   `get_plugin_settings` y `set_plugin_settings`.
 - Úsalas en herramientas, paneles y eventos, **no** en `ejecutar` de una operación (rompería el recálculo).
 
+## Datos dentro del archivo (SDK 1.16)
+
+Un plugin puede guardar lo suyo dentro del `.omnicad`: en el diseño o en cada cuerpo. Pide `sdk_minimo="1.16"`.
+
+```python
+plugin.guardar_datos(sesion, {"obra": "Casa Pérez"})                              # en el diseño
+plugin.guardar_datos(sesion, {"nota": "Pintar de azul"}, cuerpo=valores["pieza"])  # en un cuerpo (id o nombre)
+
+nota = plugin.datos(sesion, valores["pieza"]).get("nota")                         # {} si no hay nada
+```
+
+- Siguen al guardar, reabrir, deshacer y rehacer, **aunque el plugin no esté**: abrir y volver a guardar no los toca.
+- `guardar_datos` reemplaza todo lo de ese destino; `{}` lo borra. Cada cambio es un paso de deshacer.
+- Entra lo que entra en JSON (texto, números, listas, dicts), hasta 1 MiB por destino. `datos` devuelve una copia.
+- Cada plugin tiene su propio lugar (su ID). No es una barrera de seguridad ni un lugar para secretos: el archivo se
+  comparte tal cual.
+- Se guarda desde herramientas y acciones, **no** en `ejecutar` ni en eventos. Un evento puede leer:
+  `plugin.datos(doc, id_de_cuerpo)`.
+- Los datos van con el id del cuerpo: se mantienen si el cuerpo se modifica; una copia o un patrón no los hereda y
+  insertar o derivar en otro diseño no los lleva.
+- Un agente los lee y escribe con `get_plugin_data` y `set_plugin_data`, también sin el plugin instalado.
+
+Ejemplo completo: [`12_datos`](../../ejemplos/plugins/12_datos).
+
 ## Probar mientras lo hacés
 
 No hace falta cerrar OmniCAD para ver un cambio (SDK 1.13). La recarga vuelve a leer el código del plugin, cambia sus
@@ -543,6 +570,60 @@ Los plugins nativos `.omplugin` (motores de Windows o Linux que corren fuera de 
 quitan en la misma ventana o con `install_native_plugin`, `update_native_plugin` y `uninstall_native_plugin`. Ninguna
 herramienta los autoriza: quedan inactivos hasta que la persona revisa sus permisos, licencias y límites y los autoriza
 en Archivo › Plugins. Cada versión nueva pide autorizar de nuevo; la configuración se conserva.
+
+## Motor externo (SDK 1.15)
+
+La tarjeta, las flechas y el paso del timeline se declaran en Python, como siempre. El cálculo lo hace un motor
+nativo (`.omplugin`, más abajo), escrito en cualquier lenguaje. Ejemplo completo, en Python y en Rust:
+[`11_motor_externo`](../../ejemplos/plugins/11_motor_externo).
+
+```python
+from omnicad import sdk
+
+plugin = sdk.Plugin(1, sdk_minimo="1.15")
+
+
+class Torcer(sdk.OperacionMotor):
+    TIPO = "plugin_torsion__extrusion_v1"
+    PARAMS = {"caras": [], "giro": "90 deg"}
+    EXPRESIONES = ("giro",)
+    MOTOR = ("motor_torsion", "calcular")     # id del .omplugin y su tarea
+
+
+plugin.comando(Torcer, [("caras", "Caras", "caras_planas"), ("giro", "Giro", "angulo")],
+               icono="extruir", ayuda="Extruye las caras girándolas")
+```
+
+La clase no escribe `ejecutar` ni `dependencias`: las pone la base.
+
+### El protocolo
+
+La tarea del motor declara un puerto de entrada `pedido` (json, `"source": "file"`, formato 3 o mayor) y uno de salida
+`resultado` (brep, step, stl o 3mf), y el paquete pide el permiso `aplicar_resultados`. El pedido:
+
+```json
+{"protocolo": 1, "operacion": "plugin_torsion__extrusion_v1",
+ "valores": {"giro": 90.0, "caras": [{"tipo": "cara", "plano": {"origen": [0, 0, 5], "normal": [0, 0, 1], "x": [1, 0, 0]},
+                                      "vertices": [[0, 0, 5], [20, 0, 5], [0, 20, 5]], "triangulos": [[0, 1, 2]]}]}}
+```
+
+- Un valor por campo de la tarjeta que esté a la vista. Longitudes en mm y ángulos en grados, ya evaluados; casilla,
+  entero, texto, opciones, color y deslizador, tal cual.
+- Cada selección es geometría simple (nunca objetos de OmniCAD): `tipo`; `plano` si es plana; `punto` si lo tiene;
+  `eje` en campos `eje`; `polilineas` en aristas y curvas de boceto; `vertices` y `triangulos` en caras, perfiles y
+  cuerpos (malla a 0,02 mm de la geometría exacta). Los triángulos de una cara plana van en sentido antihorario vistos
+  desde su `normal`.
+- Un campo en plural manda una lista; uno `opcional` sin elegir no viaja. Los campos `archivo` no se admiten: el motor
+  corre aislado.
+- El motor escribe la geometría en `resultado`. STL entra como cuerpo de malla; BREP y STEP, como sólido o superficie.
+- Para fallar: escribí `ERROR <mensaje>` en la salida y terminá con código distinto de 0 (es lo que ve la persona).
+  `AVISO <mensaje>` marca el paso en amarillo.
+
+El motor corre con el aislamiento y los topes de los plugins nativos, y hace falta instalar y autorizar los dos
+paquetes: el `.whl` (tarjeta) y el `.omplugin` (motor). Con la ventana abierta, la previa, Aceptar y el recálculo van a
+un proceso aparte: la app no se traba. Por MCP y CLI se usa con `run_operation`, como cualquier operación. Cada cálculo
+lanza el motor de nuevo: en la PC de desarrollo, unos 0,7 s con Rust y 1 s con Python. Si se actualiza el
+`.omplugin`, los pasos ya calculados del documento abierto se rehacen con «Calcular todo».
 
 ## Plugins nativos: motores de Windows y Linux
 

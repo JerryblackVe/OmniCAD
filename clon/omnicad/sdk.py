@@ -21,7 +21,7 @@ from . import carpeta_datos, sdk_formatos_archivo, sdk_paquetes
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 
 VERSION_API = 1
-VERSION_SDK = "1.13"
+VERSION_SDK = "1.16"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -593,6 +593,27 @@ class Plugin:
 
         return declarar
 
+    def datos(self, sesion, cuerpo=None):
+        """SDK 1.16: lo que este plugin guardó dentro del archivo, en el documento o en un cuerpo (id o nombre); {} si
+        no guardó nada. Es una copia: cambiarla no guarda (para eso, `guardar_datos`). `sesion` puede ser también el
+        documento que recibe un evento; ahí `cuerpo` es el id."""
+        doc = getattr(sesion, "doc", sesion)
+        if cuerpo is not None and doc is not sesion:
+            cuerpo = sesion.cuerpo(cuerpo).id
+        return doc.datos_de_plugin(self._id_cargado(), cuerpo)
+
+    def guardar_datos(self, sesion, datos, cuerpo=None):
+        """SDK 1.16: reemplaza lo que este plugin tiene guardado en el documento o en el cuerpo `cuerpo` (id o nombre);
+        `{}` lo borra. `datos`: un dict que entre en JSON, de hasta 1 MiB. Es un paso de deshacer, viaja con el archivo
+        y se conserva aunque el plugin no esté. Se usa en herramientas y acciones, nunca en `ejecutar` ni en eventos."""
+        cuerpo = None if cuerpo is None else sesion.cuerpo(cuerpo).id
+        sesion.doc.fijar_datos_de_plugin(self._id_cargado(), datos, cuerpo)
+
+    def _id_cargado(self):
+        if self.id is None:
+            raise ValueError("El plugin todavía no está cargado: no tiene datos")
+        return self.id
+
     def operacion(self, clase):
         """Declara una subclase de Operacion con TIPO estable y prefijado."""
         self._operaciones.append(clase)
@@ -982,7 +1003,7 @@ _PUBLICOS = {
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",
     "como_plano": "timeline.entidades", "como_eje": "timeline.entidades", "como_punto": "timeline.entidades",
     "error": "api.errores",
-    "Compuesta": "sdk_compuesto",
+    "Compuesta": "sdk_compuesto", "OperacionMotor": "sdk_motor",
 }
 
 

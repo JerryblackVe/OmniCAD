@@ -117,6 +117,41 @@ def set_plugin_settings(sesion, plugin: str, values: dict):
     return _preferencias(plugin)
 
 
+def _id_de_plugin(plugin):
+    if not sdk._id_valido(plugin):
+        raise error("INVALID_ARGUMENTS", f"«{plugin}» no es un id de plugin.", "list_plugins muestra los ids.")
+
+
+@herramienta("get_plugin_data", "avanzado", "Lee lo que un plugin guardó dentro del archivo, en el documento o en un "
+             "cuerpo. Anda aunque el plugin no esté instalado.")
+def get_plugin_data(sesion, plugin: str = "", body: str | None = None):
+    """
+    plugin: id del plugin; vacío devuelve solo qué plugins tienen datos guardados (con body, en ese cuerpo).
+    body: id o nombre del cuerpo; sin él, los datos del documento.
+    """
+    doc = sesion.doc
+    cid = None if body is None else sesion.cuerpo(body).id
+    if not plugin:
+        return {"plugins": sorted(p for p, de in doc.datos_plugins.items() if cid is None or cid in de.get("cuerpos", {}))}
+    _id_de_plugin(plugin)
+    return {"plugin": plugin, "body": cid, "data": doc.datos_de_plugin(plugin, cid),
+            "bodies_with_data": sorted(doc.datos_plugins.get(plugin, {}).get("cuerpos", {}))}
+
+
+@herramienta("set_plugin_data", "avanzado", "Guarda datos de un plugin dentro del archivo, en el documento o en un "
+             "cuerpo: reemplaza los que había y {} los borra. Es un paso de deshacer.", modifica=True)
+def set_plugin_data(sesion, plugin: str, data: dict, body: str | None = None):
+    """
+    plugin: id del plugin dueño de los datos (no hace falta que esté instalado).
+    data: objeto JSON de hasta 1 MiB; {} borra lo guardado.
+    body: id o nombre del cuerpo; sin él, los datos van en el documento.
+    """
+    _id_de_plugin(plugin)
+    cid = None if body is None else sesion.cuerpo(body).id
+    sesion.doc.fijar_datos_de_plugin(plugin, data, cid)
+    return {"plugin": plugin, "body": cid, "data": sesion.doc.datos_de_plugin(plugin, cid)}
+
+
 @herramienta("check_plugin_package", "avanzado", "Revisa un paquete de plugin (.whl o .omplugin) sin importar ni "
              "ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría.")
 def check_plugin_package(sesion, path: str):

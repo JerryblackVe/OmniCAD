@@ -1,5 +1,7 @@
 ## Registro
 - **2026-12-10 · P-411.** Fuera OmniKernel: solo OpenCascade (sin `nucleo/motor.py`, «Geometría» ni `set_geometry_engine`); `.omnicad` y preferencia viejos abren igual (`test_p411_compat_omnikernel.py`). B-272 y P-32 cerradas. En `item/P-411`, sin push ni merge.
+- **2026-12-10 · P-406 (SDK 1.16).** Datos de plugin en el archivo y por cuerpo (`datos_plugins`, `plugin.datos`/`guardar_datos`, `get/set_plugin_data`); sobreviven sin el plugin y entran en deshacer. Ejemplo `12_datos`, `test_sdk_datos_plugin.py`. Rama sin integrar.
+- **2026-12-10 · Traspaso OmniCAD P-406.** Commit en `item/P-406`, sin push ni merge; integra el coordinador. 5 rojos b344 de `test_cuerpos_partidos.py` ya fallan en main (d819440e).
 - **2026-12-10 · Traspaso OmniCAD · P-404.** `item/P-404` con main, sin push ni merge. Informe y capturas: notas compartidas `P-404_*`. Fila Parcial (pasos que no son cuerpos); falta la prueba de novato. `raro_sk` rojos solo en la suite completa, sin causa.
 - **2026-12-10 · P-404 (SDK 3.0).** Sin el plugin el archivo abre: el paso va congelado con la foto de lo que hizo (`OpCongelada`, `anotar_congelados`), no se edita y al activarlo recalcula. Cambia P-243. `test_sdk_timeline.py`.
 - **2026-12-10 · Traspaso OmniCAD · P-403 (SDK 1.11).** `sdk.Compuesta`: comandos existentes en un paso editable (`sdk_compuesto.py`, ejemplo `08_compuesta`, `test_sdk_compuesta.py`). En `item/P-403`, sin push ni merge. Falta prueba de novato.
@@ -755,6 +757,7 @@
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 - **2026-12-10 · P-407.** Un plugin se recarga sin reiniciar (SDK 1.13): `sdk_recarga`, `reload_plugin`, Archivo › Plugins › Actualizar/Recargar; si falla, sigue la anterior. `test_sdk_recarga` 9 OK.
 - **2026-12-10 · P-407b.** Cuadro de Plugins rehecho: solo los botones que sirven, ayuda de 2 renglones, avisos ✓ de 1 renglón (`dialogo_plugins.py`). Pytest directos 901 OK, ruff limpio. Falta prueba del novato.
+- **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
 - [2026-12-10] Un cuadro muestra solo los botones que sirven para lo elegido, con ayuda de 2 renglones; nada de apilarlos en gris. · Evidencia: corrección de Gerardo (P-407b); `test_solo_se_ven_los_botones_que_sirven`.
@@ -765,6 +768,7 @@
 - [2026-12-10] Todo script que abra `VentanaPrincipal` le pasa `prefs=Preferencias(QSettings(ini, IniFormat))`: `QSettings(org, app)` ignora `setDefaultFormat` y escribe en el registro real. · Evidencia: capturas de P-394 cambiaron tema y letra de Gerardo (restaurados: menta, 120 %).
 - [2026-12-10] Antes de mover una constante a otro módulo, buscala en `tests/` con la salida completa (sin recortar). · Evidencia: `test_pl5_sugerencias.py` no importaba `SUGERIDOS` y cortó el lote entero.
 - [2026-12-08] Usá IDs cortos en parámetros pytest con contenidos grandes: Windows limita `PYTEST_CURRENT_TEST` a 32767 caracteres. · Evidencia: `test_sdk_diagnostico_nativo.py::test_fallo_y_limpieza`.
+- [2026-12-10] Una pared que gira, partida en 2 triángulos por una diagonal, pierde volumen (3 % con 90° en una caja): 4 triángulos desde el centro. · Evidencia: `test_sdk_motor.py` dio 3878 mm³ en vez de 4000.
 - [2026-12-10] Al sumar un aviso a plugins, buscar todo lo que cambia ese dato (`self.parametros =`) y correr `test_sdk*.py`: hay listas exactas de eventos. · Evidencia: `test_las_cotas_de_un_boceto_tambien_avisan`, rojo de `test_sdk_v11`.
 - [2026-12-10] Un ancla o centro sobre «lo elegido» se prueba con cada tipo de selección: `como_punto` de una curva de boceto da (0, 0, 0). · Evidencia: `test_ancla_en_una_curva_de_boceto`.
 - [2026-12-10] Probá una función pública del SDK con cada forma en que un campo guarda su valor (el campo «cuerpo» guarda un texto, no una referencia). · Evidencia: `test_sdk_seleccion.py::test_los_campos_de_cuerpo_guardan_el_id_y_el_resolvedor_lo_acepta`.

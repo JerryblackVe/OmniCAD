@@ -11,13 +11,13 @@ import numpy as np
 def _iniciar_opencascade():
     global BRepAdaptor_Curve, BRepAdaptor_Surface, BRepBndLib, BRepBuilderAPI_MakeFace
     global BRepBuilderAPI_MakeVertex, BRepClass3d_SolidClassifier, BRepClass_FaceClassifier
-    global BRepExtrema_DistShapeShape, BRepGProp, BRepTools, Bnd_Box, GProp_GProps, GeomAbs_Circle
+    global BRepBuilderAPI_Copy, BRepExtrema_DistShapeShape, BRepGProp, BRepTools, Bnd_Box, GProp_GProps, GeomAbs_Circle
     global GeomAbs_Cylinder, TopAbs_COMPOUND, TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_ON, TopExp_Explorer
     global TopoDS, TopoDS_Iterator, TopoDS_Shape, gp_Pnt, gp_Trsf, gp_Vec
     from OCP.Bnd import Bnd_Box
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
     from OCP.BRepBndLib import BRepBndLib
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeVertex
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeVertex
     from OCP.BRepClass import BRepClass_FaceClassifier
     from OCP.BRepClass3d import BRepClass3d_SolidClassifier
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
@@ -38,6 +38,11 @@ from . import geometria as geo
 
 def es_forma(forma):
     return isinstance(forma, TopoDS_Shape) and not forma.IsNull()
+
+
+def copia_sin_malla(forma):
+    """Copia de la forma: teselarla no toca la malla que usa el visor."""
+    return BRepBuilderAPI_Copy(forma, True, False).Shape()
 
 
 def vertice(punto):

@@ -44,6 +44,7 @@ log = logging.getLogger(__name__)
 VERSION_RECETA = 2
 UNIDADES_DEFECTO = {"longitud": "mm", "masa": "g"}      # con qué se MUESTRAN las medidas; el modelo siempre va en mm y g
 TOPE_INSTRUCCIONES = 4000   # caracteres de las instrucciones del asistente (las generales y las de cada proyecto)
+TOPE_DATOS_PLUGIN = 1 << 20   # caracteres del JSON de un plugin en el documento o en un cuerpo (P-406)
 _LIMITE_DESHACER = 200   # con 50 se perdía el deshacer de lo primero en una sesión larga; la memoria la acota el tope de bytes
 _LIMITE_BYTES_DESHACER = 150_000_000   # un STEP importado viaja en cada instantánea: se acota la memoria
 # Un paso que tarda al menos esto guarda su resultado con el proyecto: al abrirlo no se recalcula. Los más rápidos
@@ -169,6 +170,26 @@ def _migrar(d):
     return migrar(d) if migrar else d
 
 
+def datos_plugins_de(datos):
+    """P-406: los datos de plugins de una receta, con la forma {plugin: {"documento": {…}, "cuerpos": {id: {…}}}}.
+    Un archivo ajeno puede traer cualquier cosa: lo que no tiene esa forma se ignora."""
+    def objeto(x):
+        return x if isinstance(x, dict) else {}
+
+    salida = {}
+    for plugin, de in objeto(datos.get("datos_plugins")).items():
+        de = objeto(de)
+        cuerpos = {k: v for k, v in objeto(de.get("cuerpos")).items() if isinstance(v, dict) and v}
+        limpio = {}
+        if objeto(de.get("documento")):
+            limpio["documento"] = de["documento"]
+        if cuerpos:
+            limpio["cuerpos"] = cuerpos
+        if limpio:
+            salida[plugin] = limpio
+    return salida
+
+
 def _grupos_de(datos, ids):
     """Las carpetas del timeline de una receta (texto venido de un archivo ajeno): se tira lo que no tenga forma de
     carpeta, los pasos que no existen en esa receta y los repetidos, y una carpeta sin pasos (SC9)."""
@@ -257,6 +278,10 @@ class Documento:
         # nombre, opacidad): id de cuerpo → {"apariencia": [r, g, b], "material": nombre, …}. Entran en
         # deshacer y se guardan con el proyecto.
         self.propiedades = {}
+        # P-406: lo que los plugins guardan dentro del archivo, aparte de `propiedades` para no recalcular al deshacerlo:
+        # {plugin: {"documento": {…}, "cuerpos": {id de cuerpo: {…}}}}. Entra en deshacer y se conserva sin el plugin.
+        # Siempre se reemplaza entero, nunca se muta (`_foto` copia un solo nivel).
+        self.datos_plugins = {}
         # Análisis guardados en el navegador (sección, cebra, curvatura…): nombre → {"tipo", "params",
         # "visible"}. Como en Fusion, no son pasos del timeline pero se guardan con el diseño.
         self.analisis = {}
@@ -447,6 +472,7 @@ class Documento:
         antes_valores = self._valores_o_nada()
         self.parametros = TablaParametros.desde_lista(datos.get("parametros"))
         self.propiedades = {k: dict(v) for k, v in (datos.get("propiedades") or {}).items()}
+        self.datos_plugins = datos_plugins_de(datos)
         self.analisis = {k: dict(v) for k, v in (datos.get("analisis") or {}).items()}
         self.configuraciones = dict(datos.get("configuraciones") or {})
         self.espacios = dict(datos.get("espacios", {}))    # deshacer/rehacer también revierten los espacios
@@ -570,7 +596,7 @@ class Documento:
                    and not self._pasos_con_efectos_propios([op] if al_final else self.operaciones))
         try:
             calculo = (None if not aparte and desde == self.marcador and _barata(cambio["operacion"])   # FL-5
-                       else self._prevuelo_cambio(cambio, aparte=aparte or forzado))
+                       else self._prevuelo_cambio(cambio, aparte=aparte or forzado or self._tarda_por_si([op])))
         except ErrorDocumento as e:
             from ..nucleo.aislado import Cancelado
             if not forzado or isinstance(e.__cause__, Cancelado):
@@ -609,7 +635,8 @@ class Documento:
         self._fijar_ocultos(nueva)
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
-        calculo = self._prevuelo_cambio({"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}, aparte=aparte)
+        calculo = self._prevuelo_cambio({"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()},
+                                        aparte=aparte or self._tarda_por_si([nueva]))
         self._guardar_para_deshacer()
         self.operaciones[i] = nueva
         antes = self.parametros.a_lista()
@@ -682,6 +709,38 @@ class Documento:
                     props[clave] = valor
             if not props:
                 del self.propiedades[cid]
+        self.modificado = True
+        self._notificar()
+
+    # ------------------------------------------------------------ datos de plugins (P-406)
+    def datos_de_plugin(self, plugin, cuerpo=None):
+        """Copia de lo que `plugin` guardó en el documento, o en el cuerpo con id `cuerpo`; {} si no guardó nada."""
+        de = self.datos_plugins.get(plugin, {})
+        datos = de.get("documento", {}) if cuerpo is None else de.get("cuerpos", {}).get(cuerpo, {})
+        return json.loads(json.dumps(datos))
+
+    def fijar_datos_de_plugin(self, plugin, datos, cuerpo=None):
+        """Reemplaza lo que `plugin` tiene guardado en el documento o en el cuerpo `cuerpo`; {} lo borra. Es un paso
+        de deshacer. `datos`: un dict que entre en JSON."""
+        if not isinstance(datos, dict):
+            raise ErrorDocumento(f"Los datos de un plugin son un dict, llegó {type(datos).__name__}.")
+        try:
+            texto = json.dumps(datos, allow_nan=False)
+        except (TypeError, ValueError, RecursionError) as e:
+            raise ErrorDocumento(f"Los datos de un plugin tienen que entrar en JSON: {e}") from e
+        if len(texto) > TOPE_DATOS_PLUGIN:
+            raise ErrorDocumento(f"Los datos del plugin ocupan {len(texto)} caracteres; el máximo es {TOPE_DATOS_PLUGIN}.")
+        nuevo = json.loads(texto)
+        antes = self.datos_de_plugin(plugin, cuerpo)
+        if json.dumps(nuevo, sort_keys=True) == json.dumps(antes, sort_keys=True):     # `1 == True`: se compara el JSON
+            return
+        self._guardar_para_deshacer()
+        de = dict(self.datos_plugins.get(plugin, {}))
+        if cuerpo is None:
+            de["documento"] = nuevo
+        else:
+            de["cuerpos"] = {**de.get("cuerpos", {}), cuerpo: nuevo}
+        self.datos_plugins = datos_plugins_de({"datos_plugins": {**self.datos_plugins, plugin: de}})   # quita lo vacío
         self.modificado = True
         self._notificar()
 
@@ -1179,11 +1238,16 @@ class Documento:
 
         # B-914: en uno grande, `_cache` solo viene de la caché local (`proyecto.abrir`), que ya pasó el ensayo aparte
         return (not aislado.EN_HIJO and not self._cache
-                and (aparte or sum(not op.suprimida for op in self.operaciones[:self.marcador]) + reactivados
+                and (aparte or self._tarda_por_si(self.operaciones[desde:self.marcador])
+                     or sum(not op.suprimida for op in self.operaciones[:self.marcador]) + reactivados
                      >= aislado.UMBRAL_PREVUELO_PARAMETROS
                      or sum(d for j, d in enumerate(self._duraciones[:len(self.operaciones)])
                             if j >= desde and j not in quitados and (j == desde or not self.operaciones[j].suprimida))
                      >= aislado.UMBRAL_COSTO_AISLAR_S))
+
+    def _tarda_por_si(self, pasos):
+        """P-396: hay ventana y algún paso tarda por algo propio (`CALCULO_APARTE`, un motor externo): al proceso aparte."""
+        return self.al_esperar is not None and any(op.CALCULO_APARTE for op in pasos)
 
     def _solo_primitivas(self, desde):
         """FL-5: lo que `recalcular` calcularía desde `desde` son solo pasos baratos (`_barata`), o nada (deshacer lo
@@ -1778,6 +1842,7 @@ class Documento:
                 "vistas": self.vistas, "propiedades": self.propiedades, "analisis": self.analisis,
                 "configuraciones": self.configuraciones,
                 **({"grupos": self.grupos} if self.grupos else {}),
+                **({"datos_plugins": self.datos_plugins} if self.datos_plugins else {}),
                 "espacios": self.espacios, "comentarios": self.comentarios,
                 **({"unidades": self.unidades} if self.unidades != UNIDADES_DEFECTO else {}),
                 **({"instrucciones": self.instrucciones} if self.instrucciones else {})}
