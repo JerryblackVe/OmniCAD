@@ -3,13 +3,16 @@
 import importlib.util
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, QPointF, QSettings, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QSettings, Qt, QTimer  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QToolButton  # noqa: E402
 
 from omnicad import api  # noqa: E402
@@ -156,3 +159,48 @@ def test_la_pagina_arrastra_reordena_agrega_y_limita(qapp, tmp_path, monkeypatch
     assert dlg._aplicar() and json.loads(prefs["cinta/personal"]) == {"SÓLIDO/FAVORITAS": ["medir"]}
     dlg.reject()
     dlg.deleteLater()
+
+
+def _arrastrar_de_verdad():
+    """Corre en un proceso aparte (ver abajo): press, move y release sobre la tira, con el arrastre real de Qt."""
+    from omnicad.ui.pagina_cinta import PaginaCinta
+    app = QApplication([])
+    pagina = PaginaCinta()
+    pagina.resize(900, 600)
+    pagina.show()
+    pagina.seccion.setCurrentIndex(pagina.seccion.findData("SÓLIDO/FAVORITAS"))
+    tira, vista, ventana, salida = pagina.tira, pagina.tira.viewport(), pagina.windowHandle(), []
+    centro = lambda i: tira.visualItemRect(tira.item(i)).center()
+    for desde, sobre, dx in ((0, 1, 25), (2, 0, -25), (0, 2, 150), (1, 1, 5)):
+        pagina.setValue("{}")
+        pagina.setValue(json.dumps({"SÓLIDO/FAVORITAS": ["medir", "vaciado", "extruir"]}))
+        app.processEvents()
+        origen, destino = (vista.mapTo(pagina, p) for p in (centro(desde), centro(sobre) + QPoint(dx, 0)))
+
+        def soltar(destino=destino):        # ya dentro de QDrag.exec
+            QTest.mouseMove(ventana, destino - QPoint(3, 0))
+            QTest.mouseMove(ventana, destino)
+            QTest.mouseRelease(ventana, Qt.LeftButton, Qt.NoModifier, destino)
+
+        QTest.mousePress(ventana, Qt.LeftButton, Qt.NoModifier, origen)
+        QTimer.singleShot(200, soltar)
+        QTest.mouseMove(ventana, origen + QPoint(30, 0))
+        QTest.qWait(400)
+        salida.append([[tira.item(i).data(Qt.UserRole) for i in range(tira.count())],
+                       json.loads(pagina.value())["SÓLIDO/FAVORITAS"]])
+    print(json.dumps(salida))
+
+
+def test_b1105_arrastrar_un_boton_de_la_tira_cambia_el_orden():
+    # `offscreen` (el de los demás tests) no entrega arrastres: hace falta la plataforma `minimal` en otro proceso
+    r = subprocess.run([sys.executable, "-c", "from tests.test_cinta_personal import _arrastrar_de_verdad as f; f()"],
+                       cwd=Path(__file__).parents[1], env={**os.environ, "QT_QPA_PLATFORM": "minimal"},
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    obtenido = json.loads(r.stdout.splitlines()[-1])
+    assert [tira for tira, _ in obtenido] == [guardado for _, guardado in obtenido]
+    assert [tira for tira, _ in obtenido] == [
+        ["vaciado", "medir", "extruir"],        # sobre la mitad derecha del vecino: queda después
+        ["extruir", "medir", "vaciado"],        # del último al principio
+        ["vaciado", "extruir", "medir"],        # en el vacío, después del último
+        ["medir", "vaciado", "extruir"]]        # sobre sí mismo: nada cambia

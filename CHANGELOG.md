@@ -48,6 +48,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Cinta:** los menús de cada grupo se abren siempre debajo de su nombre sin tapar la cinta; si no entran, se recorren con la rueda o las flechas.
+- **Preferencias › Cinta:** arrastrar un botón de la tira ahora cambia su orden.
 - **Plugins:** si instalar o actualizar falla, todo queda como estaba; un plugin cuyo nombre empieza con «tmp» ya no pierde su paquete; en Windows, un acceso a otra carpeta ya no puede trabar «Cancelar».
 - **Plugins:** en el AppImage de Linux las tareas nativas ya pueden arrancar.
 - **Asistente:** en los modos Explicar y Mostrar ya no puede cambiar el registro de uso ni crear su informe.
