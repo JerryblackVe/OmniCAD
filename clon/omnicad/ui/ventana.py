@@ -30,7 +30,8 @@ from PySide6.QtGui import QAction, QActionGroup, QCursor, QGuiApplication, QIcon
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
-from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_formatos_archivo, sdk_interfaz
+from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_formatos_archivo,
+                sdk_interfaz)
 from ..ejemplo import crear_documento_ejemplo, crear_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
@@ -298,6 +299,11 @@ def _casi_igual(a, b, tol=1e-9):
     if isinstance(a, (list, tuple)):
         return isinstance(b, (list, tuple)) and len(a) == len(b) and all(_casi_igual(x, y, tol) for x, y in zip(a, b, strict=True))
     return a == b
+
+
+def _plugins_activados():
+    """Los plugins que cargan al arrancar: los `.whl` autorizados y los `.omplugin` autorizados con su tarjeta."""
+    return {*sdk.autorizados(), *sdk_comandos_nativos.activos()}
 
 
 class VentanaPrincipal(QMainWindow):
@@ -1144,9 +1150,10 @@ class VentanaPrincipal(QMainWindow):
 
     def gestionar_plugins(self, _marcado=False):
         from .dialogo_plugins import DialogoPlugins
-        antes = set(sdk.autorizados())
+        antes = _plugins_activados()
         dlg = DialogoPlugins(self)
-        if dlg.exec() and set(sdk.autorizados()) != antes:
+        dlg.exec()
+        if _plugins_activados() != antes:      # también un .omplugin recién autorizado con su tarjeta (P-442)
             self._aplicar_activados(antes)
         if dlg.tarea:            # «Correr tarea…»: sobre la ventana, para que el resultado se vea y Ctrl+Z ande
             from .dialogo_tarea_nativa import DialogoTareaNativa
@@ -1154,9 +1161,8 @@ class VentanaPrincipal(QMainWindow):
 
     def _aplicar_activados(self, antes):
         """P-407: lo recién activado se carga ya; para quitar uno hay que volver a abrir. Se avisa (UX-19)."""
-        from .. import sdk
-        ahora, fallos = sdk.autorizados(), []
-        for nombre in ahora:
+        ahora, fallos = _plugins_activados(), []
+        for nombre in sorted(ahora):
             if nombre not in antes:
                 try:
                     self.recargar_plugin(nombre)

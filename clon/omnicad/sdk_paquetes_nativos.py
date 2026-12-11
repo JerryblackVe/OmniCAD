@@ -14,6 +14,7 @@ import sys
 from pathlib import PureWindowsPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
+from . import sdk_comandos_nativos as comandos
 from . import sdk_datos_nativos as datos
 from . import sdk_dependencias_nativas as dependencias
 from . import sdk_python_nativo as python
@@ -266,7 +267,7 @@ def _autopruebas(pruebas, motores, tareas):
 
 def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _claves(datos, ("format", "id", "version", "platform", "compat", "permissions", "files", "engines"),
-            ("tasks", "resources", "config", "licenses", "self_tests", "publisher", "python_engines", "dependencies"))
+            ("tasks", "resources", "config", "licenses", "self_tests", "publisher", "python_engines", "dependencies", "commands"))
     _exigir(type(datos["format"]) is int and datos["format"] in (1, 2, 3, 4, 5, 6, 7, python.FORMATO, dependencias.FORMATO),
             "Formato de manifiesto inválido")
     firmas.exigir_firma(datos)
@@ -302,6 +303,8 @@ def _validar_manifiesto(datos, archivos, id_valido, plataforma):
     _exigir(isinstance(tareas, dict) and len(tareas) <= 50, "Tareas inválidas")
     for nombre, tarea in tareas.items():
         _tarea(nombre, tarea, motores, permisos, id_valido, datos["format"])
+    if "commands" in datos:     # P-442: la tarjeta y las asas como datos (no cambia el número de formato)
+        comandos.validar(datos, tareas, id_valido)
     if "self_tests" in datos:
         _exigir(datos["format"] >= 5, "Self_tests requiere formato 5")
         _autopruebas(datos["self_tests"], motores, tareas)

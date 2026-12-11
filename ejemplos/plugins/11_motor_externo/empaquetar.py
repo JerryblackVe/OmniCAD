@@ -1,6 +1,7 @@
 """Arma el paquete «motor_torsion» (.omplugin) del ejemplo 11, con el motor en Rust o en Python.
 
     python empaquetar.py rust motor_torsion.omplugin        (antes: cargo build --release --offline en rust/)
+    python empaquetar.py rust motor_torsion.omplugin --con-tarjeta     (un solo paquete: motor + tarjeta, SDK 1.28)
     python empaquetar.py python motor_torsion.omplugin --runtime CPYTHON --licencia LICENSE.txt
         --version 3.13.14 --clave clave.pem --publicador "Tu nombre"
 
@@ -22,6 +23,18 @@ TAREA = {
     "command": ["calcular", "{pedido}", "{resultado}"],
     "limits": {"seconds": 60, "memory_mb": 512, "disk_mb": 256},
 }
+# SDK 1.28: la tarjeta y las asas de tarjeta/omnicad_plugin_torsion.py, como datos del manifiesto (sin el .whl).
+COMANDOS = {"extrusion_v1": {
+    "title": "Extrusión torcida", "task": "calcular", "help": "Extruye girando: calcula un motor externo.",
+    "icon": "extruir", "tab": "SÓLIDO", "group": "CREAR", "context": ["perfil"],
+    "fields": [
+        {"key": "caras", "label": "Caras", "type": ["perfiles", "caras_planas"],
+         "help": "Perfiles de boceto o caras planas."},
+        {"key": "altura", "label": "Altura", "type": "longitud", "default": "30 mm",
+         "handle": {"type": "Flecha", "anchor": "caras"}},
+        {"key": "giro", "label": "Giro", "type": "angulo", "default": "90 deg",
+         "help": "Cuánto gira la punta respecto de la base.",
+         "handle": {"type": "Angulo", "anchor": "caras", "min": -720, "max": 720}}]}}
 
 
 def _de_python_externo():
@@ -49,14 +62,17 @@ def _escribir(destino, datos, archivos):
     return Path(destino)
 
 
-def empaquetar_rust(destino, compilado=AQUI / "rust/target/release"):
+def empaquetar_rust(destino, compilado=AQUI / "rust/target/release", con_tarjeta=False):
     exe = "motor_torsion" + ("" if LINUX else ".exe")
     archivos = {f"engines/{exe}": Path(compilado) / exe, "licenses/motor.txt": AQUI.parent / "motor_nativo/LICENSE"}
     huella = _de_python_externo().huella
-    return _escribir(destino, _manifiesto(3, "1.0.0", archivos, f"engines/{exe}", huella), archivos)
+    datos = _manifiesto(3, "1.0.0", archivos, f"engines/{exe}", huella)
+    if con_tarjeta:
+        datos["commands"] = COMANDOS
+    return _escribir(destino, datos, archivos)
 
 
-def empaquetar_python(destino, runtime, licencia, version, clave, publicador):
+def empaquetar_python(destino, runtime, licencia, version, clave, publicador, con_tarjeta=False):
     comun = _de_python_externo()
     archivos = {"engines/app/motor.py": AQUI / "python/motor.py", "licenses/motor.txt": AQUI.parent / "motor_nativo/LICENSE",
                 "licenses/python.txt": Path(licencia)}
@@ -66,6 +82,8 @@ def empaquetar_python(destino, runtime, licencia, version, clave, publicador):
     datos["python_engines"] = {"motor": {"version": version, "runtime": "engines/python",
                                          "script": "engines/app/motor.py"}}
     datos["self_tests"] = {"motor": "autoprueba"}
+    if con_tarjeta:
+        datos["commands"] = COMANDOS
     datos["licenses"].append({"component": "CPython", "spdx": "PSF-2.0", "notice": "licenses/python.txt"})
     datos["tasks"]["autoprueba"] = {"engine": "motor", "title": "Autoprueba", "inputs": {},
                                     "outputs": {"report": {"format": "json", "label": "Informe"}},
@@ -83,11 +101,13 @@ if __name__ == "__main__":
     p.add_argument("--version")
     p.add_argument("--clave", type=Path)
     p.add_argument("--publicador")
+    p.add_argument("--con-tarjeta", action="store_true", help="un solo paquete: suma la tarjeta y las asas (SDK 1.28)")
     ns = p.parse_args()
     extras = (ns.runtime, ns.licencia, ns.version, ns.clave, ns.publicador)
     try:
         if ns.lenguaje == "python" and not all(extras):
             raise ValueError("Para Python faltan --runtime, --licencia, --version, --clave o --publicador")
-        print(empaquetar_rust(ns.destino) if ns.lenguaje == "rust" else empaquetar_python(ns.destino, *extras))
+        print(empaquetar_rust(ns.destino, con_tarjeta=ns.con_tarjeta) if ns.lenguaje == "rust"
+              else empaquetar_python(ns.destino, *extras, con_tarjeta=ns.con_tarjeta))
     except (ValueError, OSError) as exc:
         p.exit(1, f"{exc}\n")

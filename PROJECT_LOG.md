@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · P-442.** SDK 1.28: la tarjeta y las asas van como datos (`commands`) en el manifiesto del `.omplugin`, sin formato nuevo; se valida al instalar y carga con el plugin autorizado. `sdk_comandos_nativos.py`; `tests/test_sdk_comandos_nativos.py`.
 - **2026-12-11 · P-440 (parcial).** Medido: el custodio gastaba ~365 de 560 ms importando el boceto (gestor→sdk); `sdk` ahora se importa por función y el custodio espera con `proceso.wait`: 560→370 ms. Motor persistente descartado (el motor es ~47 ms). Previa: `"previa": true` (SDK 1.27). Tests: `test_sdk_motor`, `test_sdk_custodia_nativa`.
 - **2026-12-11 · P-441.** Motor externo: puerto de entrada `brep`/`step` con el nombre del campo de selección = geometría exacta (SDK 1.26), `sdk_motor.py`; `tests/test_sdk_motor.py`.
 - **2026-12-11 · Traspaso sdk-motor.** P-439 commiteado en `item/P-439`. Sigue P-441 → P-440 → P-442, ramas apiladas:
