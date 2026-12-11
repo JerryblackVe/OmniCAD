@@ -106,10 +106,44 @@ def _pie(dialogo, layout, ayuda, al_aceptar):
     return fila
 
 
+def elegir_paquete(dialogo, titulo):
+    """El archivo de plugin que elige la persona, empezando por la última carpeta usada (o Descargas)."""
+    prefs = getattr(dialogo.parent(), "prefs", None)
+    ajustes = prefs.q if prefs is not None else QSettings(NOMBRE_APP, NOMBRE_APP)
+    carpeta = ajustes.value(_CARPETA_PLUGIN, "", type=str)
+    # Una carpeta temporal (de una descarga o de las pruebas) no es «la última que usaste»: se borra sola.
+    if not os.path.isdir(carpeta) or Path(carpeta).resolve().is_relative_to(Path(tempfile.gettempdir()).resolve()):
+        descargas = QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
+        carpeta = descargas if os.path.isdir(descargas) else str(Path.home())
+    ruta, _ = QFileDialog.getOpenFileName(dialogo, titulo, carpeta, "Plugins (*.whl *.omplugin)")
+    if ruta:
+        ajustes.setValue(_CARPETA_PLUGIN, str(Path(ruta).absolute().parent))
+    return ruta
+
+
+def instalar_rueda(dialogo, ruta, nombre=None, version=None):
+    """Revisa un .whl sin importarlo, pide confirmación y lo guarda SIN activarlo. Devuelve su id, o None si la persona
+    dijo que no. `nombre`/`version`: el plugin que le falta a un diseño (P-450); otro archivo se rechaza."""
+    avisos = []
+    punto = sdk_paquetes.inspeccionar(Path(ruta), sdk.GRUPO_ENTRADA, sdk._id_valido, avisar=avisos.append)
+    if nombre is not None and punto.name != nombre:
+        raise ValueError(f"Ese archivo es el plugin «{punto.name}», no «{nombre}»")
+    esta = sdk._version_de_paquete(None, Path(ruta))
+    if version and esta and esta != version:
+        avisos.insert(0, (f"El diseño usa la versión {version}; este archivo es la {esta}.", ""))
+    from .dialogo_instalar_plugin import DialogoInstalarPlugin     # perezoso: importa la galería, que importa este módulo
+    confirmacion = DialogoInstalarPlugin(punto.name, sdk_galeria.permisos_paquete(Path(ruta)), avisos, dialogo)
+    aceptado = confirmacion.exec() == QDialog.Accepted
+    confirmacion.deleteLater()
+    if not aceptado:
+        return None
+    return sdk.instalar_plugin(ruta, nombre)
+
+
 class DialogoPlugins(QDialog):
     """Selecciona complementos de confianza y recarga los activos cuyo código cambió (P-407)."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, marcar=None):
         super().__init__(parent)
         self.setWindowTitle("Plugins")
         self.setObjectName("dlg_plugins")
@@ -177,7 +211,7 @@ class DialogoPlugins(QDialog):
         self.tarea = None        # plugin cuya tarea abre la ventana al cerrar esta tarjeta (ver _correr)
         self.lista.currentItemChanged.connect(self._olvidar_resultado)     # antes: el nuevo puede decir lo suyo
         self.lista.currentItemChanged.connect(self._habilitar_edicion)
-        self._listar(set(sdk.autorizados()))
+        self._listar(set(sdk.autorizados()) | ({marcar} if marcar else set()))   # P-450: tildado, se activa con Aceptar
 
     def _listar(self, seleccion):
         self._editables = set()
@@ -470,17 +504,7 @@ class DialogoPlugins(QDialog):
         super().reject()
 
     def _elegir_paquete(self, titulo):
-        prefs = getattr(self.parent(), "prefs", None)
-        ajustes = prefs.q if prefs is not None else QSettings(NOMBRE_APP, NOMBRE_APP)
-        carpeta = ajustes.value(_CARPETA_PLUGIN, "", type=str)
-        # Una carpeta temporal (de una descarga o de las pruebas) no es «la última que usaste»: se borra sola.
-        if not os.path.isdir(carpeta) or Path(carpeta).resolve().is_relative_to(Path(tempfile.gettempdir()).resolve()):
-            descargas = QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
-            carpeta = descargas if os.path.isdir(descargas) else str(Path.home())
-        ruta, _ = QFileDialog.getOpenFileName(self, titulo, carpeta, "Plugins (*.whl *.omplugin)")
-        if ruta:
-            ajustes.setValue(_CARPETA_PLUGIN, str(Path(ruta).absolute().parent))
-        return ruta
+        return elegir_paquete(self, titulo)
 
     def _actualizar(self):
         nombre = self._nombre_elegido()
@@ -540,17 +564,10 @@ class DialogoPlugins(QDialog):
         if Path(ruta).suffix.lower() == ".omplugin":
             self._instalar_nativo(ruta)
             return
+        seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
         try:
-            avisos = []
-            punto = sdk_paquetes.inspeccionar(Path(ruta), sdk.GRUPO_ENTRADA, sdk._id_valido, avisar=avisos.append)
-            from .dialogo_instalar_plugin import DialogoInstalarPlugin     # perezoso: importa la galería, que importa este módulo
-            confirmacion = DialogoInstalarPlugin(punto.name, sdk_galeria.permisos_paquete(Path(ruta)), avisos, self)
-            aceptado = confirmacion.exec() == QDialog.Accepted
-            confirmacion.deleteLater()
-            if not aceptado:
+            if instalar_rueda(self, ruta) is None:
                 return
-            seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
-            sdk.instalar_plugin(ruta)
         except Exception as exc:
             _LOG.exception("No se pudo instalar el plugin")
             _decir(self.estado, f"No se pudo instalar: {_motivo(exc)}", True)
@@ -592,6 +609,56 @@ class DialogoPlugins(QDialog):
             _LOG.exception("No se pudo guardar la selección de plugins")
             _decir(self.estado, "No se pudo guardar la selección", True)
             return
+        self.accept()
+
+
+class DialogoPluginFaltante(QDialog):
+    """P-450: al abrir un diseño que usa plugins que no están activos, ofrece instalarlos o activarlos en vez de dejar
+    los pasos en rojo. Nunca descarga ni instala solo: la persona elige el archivo y confirma, y activarlo es otro paso."""
+
+    def __init__(self, faltan, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Falta un plugin")
+        self.setObjectName("dlg_plugin_faltante")
+        self.ensurePolished()
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 64)     # el texto cabe en 1 renglón (UX-9)
+        self.nombre, self.version = faltan[0]
+        self.instalado = None          # el plugin que quedó listo para activar, o None
+        puesto = self.nombre in sdk.plugins_instalados() or self.nombre in sdk_gestor_nativo.ids()
+        mas = f" (+{len(faltan) - 1})" if len(faltan) > 1 else ""
+        quien = f"«{self.nombre}»" + (f" {self.version}" if self.version else "")
+        layout = QVBoxLayout(self)
+        self.texto = QLabel(f"Este diseño necesita {quien}{mas}. " + ("Está apagado." if puesto else "No está instalado."))
+        self.texto.setWordWrap(True)
+        layout.addWidget(self.texto)
+        self.estado = QLabel()
+        self.estado.setTextFormat(Qt.PlainText)
+        layout.addWidget(self.estado)
+        _pie(self, layout, "Elegí el archivo del plugin en tu computadora. OmniCAD no descarga nada: "
+                         "instalá solo plugins de gente en la que confiás.", self._aceptar)
+        self.boton_cancelar.setText("Ahora no")
+        self.boton_ok.setText("Activar…" if puesto else "Instalar…")
+        self.boton_ok.setToolTip("Elegir el archivo del plugin" if not puesto else "Abrir Plugins para activarlo")
+        self.puesto = puesto
+        if "OMNICAD_PLUGINS" in os.environ:
+            self.boton_ok.setEnabled(False)
+            _decir(self.estado, "No disponible: lo controla OMNICAD_PLUGINS", True)
+
+    def _aceptar(self):
+        if not self.puesto:
+            ruta = elegir_paquete(self, "Plugin que falta")
+            if not ruta:
+                return
+            try:
+                if Path(ruta).suffix.lower() == ".omplugin":
+                    raise ValueError("los .omplugin se instalan en Archivo › Plugins")
+                if instalar_rueda(self, ruta, self.nombre, self.version) is None:
+                    return
+            except Exception as exc:
+                _LOG.exception("No se pudo instalar el plugin que falta")
+                _decir(self.estado, f"No se pudo instalar: {_motivo(exc)}", True)
+                return
+        self.instalado = self.nombre
         self.accept()
 
 

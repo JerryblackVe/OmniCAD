@@ -116,7 +116,7 @@ def test_instalar_avisa_antes_de_confirmar_y_no_activa(app_plugins, monkeypatch,
         confirmaciones.append(caja.aviso.text())
         return QDialog.Rejected if len(confirmaciones) == 1 else QDialog.Accepted
 
-    def instalar(ruta):
+    def instalar(ruta, nombre=None):
         llamados.append(ruta)
         monkeypatch.setattr(sdk, "entry_points", lambda **_: [SimpleNamespace(name="prueba"),
                                                                SimpleNamespace(name="otro")])
