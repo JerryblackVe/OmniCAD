@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.35** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.36** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -14,6 +14,7 @@ SDK **1.35** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 | Un panel con texto, tablas, gráficos o imágenes | `@plugin.panel` | Cinta, MCP y CLI |
 | Una acción o un panel en el clic derecho de una cara, arista, perfil o cuerpo | `contexto` | Clic derecho y tira de sugeridos |
 | Una barra de botones sobre la vista | `plugin.barra` | Vista, UTILIDADES › COMPLEMENTOS, MCP y CLI |
+| Repetir con un botón lo que ya hiciste, sin escribir código | **Grabar macro** (SDK 1.36) | Cinta UTILIDADES › COMPLEMENTOS, MCP y CLI |
 | Reaccionar cuando se guarda, se abre o cambia el diseño | `@plugin.evento` | — |
 | Abrir, insertar o exportar otro formato de archivo | `plugin.formato` | Archivo › Abrir y Exportar, MCP y CLI |
 | Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
@@ -305,6 +306,37 @@ algo anterior. Al activar el plugin y reabrir, se recalcula. La foto guarda lo q
 cuerpos, bocetos, planos, ejes, puntos, componentes, uniones y lienzos. Un archivo guardado con una versión anterior de
 OmniCAD, o un paso que deja datos propios que no son JSON, planos, mallas, formas ni arrays de numpy, queda en rojo
 «sin geometría guardada» hasta activar el plugin.
+
+## Macros: un botón propio sin escribir código (SDK 1.36)
+
+Para quien no programa: **UTILIDADES › COMPLEMENTOS › Grabar macro**, hacé tus pasos, tocá **Parar macro** y poné un
+nombre. Queda un botón nuevo en COMPLEMENTOS (y la herramienta `plugin_macros__<nombre>` para agentes). Al tocarlo se
+abre una tarjeta con las medidas de lo que grabaste (hasta 15); cambiás las que quieras y **Aceptar** repite los
+pasos en un solo paso de deshacer.
+
+- Una macro es **solo datos**: una copia de los pasos del timeline (`macros.json` en la carpeta de datos de OmniCAD).
+  No ejecuta código ni hace falta activarla en Plugins; los pasos de un plugin necesitan ese plugin cargado.
+- Al correrla, los pasos tienen ids nuevos y las referencias entre ellos se reapuntan. Lo que un paso tomó de **afuera**
+  de la grabación (un cuerpo o una cara que ya existía) se vuelve a usar tal cual: si ya no está, falla con el motivo y no
+  queda nada a medias. Por eso conviene grabar de punta a punta (boceto → sólido → empalme).
+- Las medidas editables salen de las expresiones de cada paso (`10 mm`, `45 deg`, un parámetro). El tipo del campo es
+  longitud, ángulo o número según lo que se grabó.
+
+Para agentes y la terminal (`omnicad call …`):
+
+| Herramienta | Qué hace |
+|---|---|
+| `record_macro` | `action=start` / `stop` (con `name`, `title`, `icon`) / `cancel`; `from_steps` arma la macro de pasos que ya existen (`steps=[ids]`), útil en la CLI donde cada llamada es aparte |
+| `manage_macros` | `list`, `get` (sus campos), `edit` (título, ícono, valores de fábrica), `delete` |
+| `run_macro` | Corre una macro con `values={clave: valor}`; igual que su botón y que `plugin_macros__<nombre>` |
+
+```bash
+omnicad call record_macro action=from_steps name=caja title="Caja chica" steps='["op1","op2"]' --doc pieza.omnicad
+omnicad call run_macro name=caja values='{"p2_distancia": "8 mm"}' --doc nueva.omnicad
+```
+
+Si lo que querés es una herramienta con tarjeta propia, selección en la vista o geometría nueva, eso es un plugin:
+seguí con «Empezar en 5 minutos» (y `Compuesta` para juntar comandos en un solo paso editable).
 
 ## Herramientas compuestas (SDK 1.11)
 

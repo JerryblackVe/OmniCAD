@@ -13,6 +13,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** «Pedile a la IA…» (Archivo › Plugins): contás con tus palabras qué herramienta querés y se arma el pedido listo para pegar en tu IA (o dejarlo escrito en el Asistente, sin enviarlo). No gasta nada y no instala nada solo.
 - **Plugins en tus diseños:** el archivo recuerda qué plugins usa y su versión; si abrís un diseño y falta uno, una tarjeta te deja elegir el archivo para instalarlo (nunca descarga ni activa solo) y, al activarlo, los pasos vuelven a la vida.
 - **Plugins:** un plugin puede usar las herramientas de otro (con su versión mínima): si el otro no está activo, el plugin no carga y dice qué falta; activar uno nunca activa al otro.
+- **Macros:** en UTILIDADES › COMPLEMENTOS, «Grabar macro» guarda lo que hacés y lo deja como un botón propio, con las medidas editables, sin escribir código.
 - **Plugins:** la vista de un plugin puede mostrar una imagen chica y una barra de avance que se actualiza sola.
 - **Plugins:** sus asas pueden quedar sobre la cara del resultado, engancharse a esquinas y centros al arrastrarlas y mover la pieza con la tríada de tres ejes.
 - **Plugins:** un diseño abierto sin su plugin se ve igual aunque el paso haya creado planos, bocetos o componentes.

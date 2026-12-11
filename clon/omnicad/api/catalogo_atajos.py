@@ -163,6 +163,7 @@ CATALOGO = {
     'plano_tangente': ('Plano tangente', ''),
     'plano_tres_puntos': ('Plano a través de tres puntos', ''),
     'plegar': ('Plegar', ''),
+    'macro_grabar': ('Grabar macro', ''),
     'plugins': ('Plugins…', ''),
     'posicion_inicial': ('Editar posición inicial', ''),
     'preferencias': ('Preferencias…', ''),

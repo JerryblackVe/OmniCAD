@@ -21,7 +21,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_paquetes, sdk_vista
+from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
 from .sdk_interfaz import Grafico, Imagen, Tabla  # noqa: F401
@@ -29,7 +29,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 1
-VERSION_SDK = "1.35"
+VERSION_SDK = "1.36"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -1493,7 +1493,10 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             _LOG.exception("No se pudieron limpiar los temporales de plugins nativos")
     from . import sdk_comandos_nativos
     nativos = sdk_comandos_nativos.activos()     # .omplugin autorizados con su tarjeta en el manifiesto (P-442)
-    permitidos = (*autorizados(), *nativos) if solo is None else (solo,)
+    macros = sdk_macros.activas()                # macros grabadas por la persona: un plugin interno, solo datos (P-447)
+    if solo == sdk_macros.ID and not macros:
+        return                                   # la última macro se borró: ya no queda nada que cargar
+    permitidos = tuple(dict.fromkeys((*autorizados(), *nativos, *macros))) if solo is None else (solo,)
     if not permitidos:
         return
     try:
@@ -1507,7 +1510,9 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
         try:
             if not _id_valido(nombre):
                 raise ValueError("Nombre de plugin inválido")
-            if nombre in nativos:
+            if nombre in macros:
+                plugin, ruta = sdk_macros.plugin_de(macros[nombre]), None
+            elif nombre in nativos:
                 plugin, ruta = sdk_comandos_nativos.plugin_de(nombre, nativos[nombre]), None
             else:
                 coincidencias = [(punto, ruta) for punto, ruta in entradas if punto.name == nombre]

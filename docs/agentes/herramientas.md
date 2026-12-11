@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-494 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+497 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 50 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 53 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6661,6 +6661,9 @@ Cualquier operación, receta, código y guía.
 | [`execute_code`](#execute_code) | sí | Ejecuta código Python con api, sesion, doc y llamar(nombre, args) ya definidos. |
 | [`get_guide`](#get_guide) | no | Guía corta para agentes (ciclo de trabajo, unidades, cómo leer errores). |
 | [`search_help`](#search_help) | no | Busca en la ayuda LOCAL de OmniCAD (catálogo de herramientas, guía para agentes y documentación del repo si está) y devuelve fragmentos cortos con su fuente, para responder «¿cómo se hace…?» citando de dónde sale. |
+| [`record_macro`](#record_macro) | sí | Graba una macro: los pasos que se agregan al timeline quedan como un botón propio (UTILIDADES › COMPLEMENTOS) y como la herramienta plugin_macros__<name>, con las medidas como campos editables. action=start empieza a grabar en el diseño actual; stop guarda la macro `name` con lo hecho desde start; cancel descarta la grabación; from_steps arma la macro de pasos que ya existen (sin start; sirve en la CLI, donde cada llamada es aparte). |
+| [`manage_macros`](#manage_macros) | sí | Administra las macros guardadas (record_macro las crea): list las muestra, get da una con sus campos, edit cambia el título, el ícono o los valores de fábrica de sus campos, delete la borra (el botón y la herramienta desaparecen). |
+| [`run_macro`](#run_macro) | sí | Corre una macro guardada: agrega sus pasos al timeline (un solo paso de deshacer; si uno falla no queda nada). |
 | [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, su versión, los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
 | [`design_plugins`](#design_plugins) | no | Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. |
 | [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles). |
@@ -6778,6 +6781,42 @@ Busca en la ayuda LOCAL de OmniCAD (catálogo de herramientas, guía para agente
   - `query` (texto; obligatorio): qué se busca, en pocas palabras (p. ej. "empalme", "agujero roscado", "fillet").
   - `limit` (entero; opcional, por defecto `5`): cuántos resultados como máximo, de 1 a 20.
 - CLI: `omnicad call search_help --doc pieza.omnicad query=…`
+
+### `record_macro`
+
+Graba una macro: los pasos que se agregan al timeline quedan como un botón propio (UTILIDADES › COMPLEMENTOS) y como la herramienta plugin_macros__<name>, con las medidas como campos editables. action=start empieza a grabar en el diseño actual; stop guarda la macro `name` con lo hecho desde start; cancel descarta la grabación; from_steps arma la macro de pasos que ya existen (sin start; sirve en la CLI, donde cada llamada es aparte). Una macro es solo datos: repite pasos, no ejecuta código.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `action` ("start" | "stop" | "cancel" | "from_steps"; obligatorio): start, stop, cancel o from_steps.
+  - `name` (texto; opcional, por defecto `""`): con stop y from_steps, el nombre de la macro (minúsculas, números y _, hasta 24 letras); igual la reemplaza.
+  - `title` (texto; opcional, por defecto `""`): texto del botón (hasta 60 letras); vacío usa el nombre.
+  - `icon` (texto; opcional, por defecto `"caja"`): nombre de un ícono nativo de la cinta (por defecto «caja»).
+  - `steps` (lista de texto o null; opcional, por defecto `null`): con from_steps, ids o nombres de los pasos del timeline, en orden.
+- CLI: `omnicad call record_macro --doc pieza.omnicad action=…`
+
+### `manage_macros`
+
+Administra las macros guardadas (record_macro las crea): list las muestra, get da una con sus campos, edit cambia el título, el ícono o los valores de fábrica de sus campos, delete la borra (el botón y la herramienta desaparecen). Se guardan en esta PC, no en el diseño.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `action` ("list" | "get" | "edit" | "delete"; obligatorio): list, get, edit o delete.
+  - `name` (texto; opcional, por defecto `""`): la macro (get, edit, delete).
+  - `title` (texto; opcional, por defecto `""`): con edit, el texto nuevo del botón; vacío lo deja.
+  - `icon` (texto; opcional, por defecto `""`): con edit, el ícono nativo nuevo; vacío lo deja.
+  - `values` (objeto; opcional, por defecto `null`): con edit, {clave de campo: valor de fábrica nuevo} (las claves salen de get).
+- CLI: `omnicad call manage_macros --doc pieza.omnicad action=…`
+
+### `run_macro`
+
+Corre una macro guardada: agrega sus pasos al timeline (un solo paso de deshacer; si uno falla no queda nada). Es lo mismo que la herramienta plugin_macros__<name> y que su botón.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `name` (texto; obligatorio): la macro (list de manage_macros las muestra).
+  - `values` (objeto; opcional, por defecto `null`): {clave de campo: valor} para cambiar medidas de esta corrida; lo que no se pase usa su valor de fábrica.
+- CLI: `omnicad call run_macro --doc pieza.omnicad name=…`
 
 ### `list_plugins`
 

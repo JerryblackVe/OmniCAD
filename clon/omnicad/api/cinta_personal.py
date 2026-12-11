@@ -46,7 +46,7 @@ SIMPLE = {
     "CHAPA/MODIFICAR": ["plegar", "desplegar"],
     "PLÁSTICO/CREAR": ["boceto", "saliente"],
     "PLÁSTICO/MODIFICAR": ["vaciado", "empalme_3d"],
-    "UTILIDADES/COMPLEMENTOS": ["plugins", "secuencias"],
+    "UTILIDADES/COMPLEMENTOS": ["plugins", "secuencias", "macro_grabar"],
 }
 
 

@@ -9,7 +9,7 @@ import os
 import sys
 import zipimport
 
-from . import sdk, sdk_comandos_nativos, sdk_formatos_archivo, sdk_paquetes
+from . import sdk, sdk_comandos_nativos, sdk_formatos_archivo, sdk_macros, sdk_paquetes
 from .api import catalogo_atajos, catalogo_cinta
 from .api.registro import _CATALOGO, herramienta
 from .nucleo import aislado
@@ -53,7 +53,7 @@ def _quitar(nombre):
 def recargar(nombre, en_uso=()):
     """Vuelve a cargar el plugin activado `nombre`. `en_uso`: tipos de operación de los diseños abiertos; si la versión
     nueva ya no trae uno de los suyos, no se cambia nada. Devuelve {"id", "tools", "operations"}."""
-    if nombre not in sdk.autorizados() and nombre not in sdk_comandos_nativos.activos():
+    if nombre not in (*sdk.autorizados(), sdk_macros.ID) and nombre not in sdk_comandos_nativos.activos():
         raise ValueError(f"El plugin {nombre!r} no está activado (Archivo › Plugins)")
     prefijo = f"plugin_{nombre}__"
     coincidencias = [(punto, ruta) for punto, ruta in sdk._entradas() if punto.name == nombre]
