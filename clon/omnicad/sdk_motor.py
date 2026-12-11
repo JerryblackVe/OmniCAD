@@ -12,7 +12,8 @@ from .nucleo import consultas
 from .nucleo import geometria as geo
 from .nucleo import malla as ml
 from .timeline import entidades as ent
-from .timeline.operaciones import ErrorOperacion, Operacion, aplicar_resultado
+from .timeline.operaciones import (OPERACIONES_CUERPO, ErrorOperacion, Operacion, _exigir_cuerpo_con_volumen,
+                                   aplicar_resultado)
 from .timeline.parametros import ANGULO, ESCALAR, LONGITUD
 
 PROTOCOLO = 1
@@ -60,7 +61,9 @@ def _geometria(entidad, tipos):
 class OperacionMotor(Operacion):
     """Base de una operación que calcula un motor externo. La clase declara `MOTOR = (id_del_omplugin, tarea)` y su
     tarjeta con `plugin.comando`; no escribe `ejecutar` ni `dependencias`. La tarea del .omplugin tiene el puerto de
-    entrada «pedido» (json, «source»: «file») y el de salida «resultado» (brep, step, stl o 3mf)."""
+    entrada «pedido» (json, «source»: «file») y el de salida «resultado» (brep, step, stl o 3mf).
+    Con un campo «operacion» (opciones nuevo/unir/cortar/intersecar) y, si se quiere, «objetivos» (cuerpos), la base
+    aplica la booleana con el sólido BREP o STEP del motor (SDK 1.25): esos dos campos no viajan en el pedido."""
     MOTOR = None
     CALCULO_APARTE = True       # su previa, Aceptar y el recálculo no se hacen en el hilo de la ventana
 
@@ -82,6 +85,11 @@ class OperacionMotor(Operacion):
         return [(clave, tipo, extras) for clave, _etiqueta, tipo, extras in map(sdk.partes_campo, campos)
                 if clave in visibles and tipo != "calculado"]
 
+    def _booleana(self, campos):
+        """P-439: ¿la tarjeta declara «operacion» con las de Fusion? Un «operacion» con otras opciones es del plugin."""
+        return any(clave == "operacion" and tipo == "opciones" and set(extras["opciones"]) <= OPERACIONES_CUERPO.keys()
+                   for clave, tipo, extras in campos)
+
     def dependencias(self):
         from . import sdk
 
@@ -99,7 +107,10 @@ class OperacionMotor(Operacion):
         from . import sdk
 
         valores = {}
-        for clave, tipo, extras in self._campos():
+        campos = self._campos()
+        if self._booleana(campos):
+            campos = [c for c in campos if c[0] not in ("operacion", "objetivos")]
+        for clave, tipo, extras in campos:
             seleccion = sdk.tipos_seleccion(tipo)
             if tipo == "archivo":
                 raise ErrorOperacion("Un motor externo corre aislado: no puede leer archivos del usuario")
@@ -115,6 +126,7 @@ class OperacionMotor(Operacion):
         return {"protocolo": PROTOCOLO, "operacion": self.TIPO, "valores": valores}
 
     def ejecutar(self, estado, ctx):
+        from . import sdk
         from . import sdk_ejecutor_nativo as ejecutor
         from . import sdk_gestor_nativo as gestor
         from . import sdk_paquetes_nativos as paquetes
@@ -123,8 +135,24 @@ class OperacionMotor(Operacion):
 
         plugin, tarea_id = self.MOTOR
         texto = json.dumps(self.pedido(estado, ctx), allow_nan=False)
+        campos = self._campos()
+        operacion = self.p["operacion"] if self._booleana(campos) else "nuevo"
+        if operacion not in OPERACIONES_CUERPO:
+            raise ErrorOperacion(f"Operación desconocida: {operacion}")
+        objetivos = []          # vacío: los cuerpos que toque (automático)
+        if operacion != "nuevo":
+            for clave, tipo, _extras in campos:
+                if clave == "objetivos" and self.p[clave] not in (None, "", []):
+                    objetivos = [e.cuerpo for e in sdk.resolver_seleccion(self.p[clave], estado, tipo)]
+        sin_solido = (None if operacion == "nuevo" else
+                      f"Motor «{plugin}»: para {OPERACIONES_CUERPO[operacion].lower()} tiene que devolver un sólido "
+                      "BREP o STEP (STL y 3MF quedan como malla)")
         try:
             registro = gestor.instalados().get(plugin)
+            if sin_solido and registro is not None:      # se sabe por el manifiesto: no correr el motor para nada
+                salidas = registro["manifest"]["tasks"].get(tarea_id, {}).get("outputs", {})
+                if salidas.get(PUERTO_RESULTADO, {}).get("format") in ("stl", "3mf"):
+                    raise ErrorOperacion(sin_solido)
             if registro is not None and "aplicar_resultados" not in registro["manifest"]["permissions"]:
                 raise PermissionError("su paquete no pide permiso para cambiar el documento")
             ejecucion = ejecutor.iniciar_tarea(
@@ -153,8 +181,13 @@ class OperacionMotor(Operacion):
                 ctx.aviso(linea[6:300])
         if isinstance(resultado, datos_nativos.Datos):
             raise ErrorOperacion(f"Motor «{plugin}»: el resultado tiene que ser geometría (brep, step, stl o 3mf)")
+        solido = not isinstance(resultado, ml.Malla) and bool(geo.solidos(resultado))
+        if sin_solido and not solido:       # un BREP o STEP sin sólidos (solo caras)
+            raise ErrorOperacion(sin_solido)
         if isinstance(resultado, ml.Malla):
             estado.nuevo_cuerpo(self.id, resultado, "malla")
         else:
-            aplicar_resultado(estado, ctx, self.id, resultado, "nuevo",
-                              tipo="solido" if geo.solidos(resultado) else "superficie")
+            afectados = aplicar_resultado(estado, ctx, self.id, resultado, operacion, objetivos,
+                                          tipo="solido" if solido else "superficie")
+            self._registrar_usados(afectados)
+            _exigir_cuerpo_con_volumen(estado, afectados)

@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-11 · Traspaso sdk-motor.** P-439 commiteado en `item/P-439`. Sigue P-441 → P-440 → P-442, ramas apiladas:
+  tras `worktree_item.sh crear <ID>`, `git merge --ff-only item/<anterior>`. SDK 1.25 (P-443 usa el mismo número).
+  P-441: puerto de entrada brep/step opcional con el nombre del campo (`preparar_archivos` ya acepta callables).
+  P-440: medir con el `.omplugin` de Rust (`cargo build --release --offline` en `11_motor_externo/rust`): hoy 821 ms.
+- **2026-12-11 · P-439.** Motor externo: Nuevo/Unir/Cortar/Intersecar con campos `operacion`/`objetivos` (SDK 1.25), `sdk_motor.py`; `test_sdk_*` 2043 passed, 34 skipped; ruff limpio.
 - **2026-12-11 · Plan SDK.** Gerardo sacó del plan los ejemplos C/C++ (quitados de P-397 y del plan 3.0) y la placa de video (fila P-284 borrada; su código sigue en main, sin probar con GPU real).
 - **2026-12-11 · Seguimiento/componentes.** 20 hallazgos de la revisión en cola: B-1134 a B-1148, ASM-21 a ASM-23, P-444 y P-445 (M5 sumado a ASM-18). 4 altos tras B-1117 en `ahora.md`. Totales recontados. Sin código.
 - **2026-12-11 · Traspaso CI-pruebas arreglos.** Rama `item/CI-pruebas` sin mergear. Corrida 48808908530: solo B-1094, B-1095 y B-1119 (22.04). Abiertos B-1126/27/29 y 1131–1133. Informe: CI_informe_arreglos.md.
