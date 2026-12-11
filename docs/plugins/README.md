@@ -50,8 +50,8 @@ def suavizar(malla):
 ## Los ejemplos
 
 Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
-`test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py`, `test_sdk_vista.py`, `test_sdk_enganche.py` y
-`test_camara.py`.
+`test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py`, `test_sdk_selectores.py`, `test_sdk_vista.py`,
+`test_sdk_enganche.py` y `test_camara.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -69,6 +69,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`12_datos`](../../ejemplos/plugins/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
 | [`13_enganches`](../../ejemplos/plugins/13_enganches) | `enganches` | Una herramienta de boceto que engancha como las nativas y una acción que muestra los candidatos |
 | [`14_camara`](../../ejemplos/plugins/14_camara) | `mirar` | Acción que pone de frente la cara elegida (cámara y navegación) |
+| [`17_selectores`](../../ejemplos/plugins/17_selectores) | `selectores` | Un clic elige la cadena tangente y la lista la muestra; selección por radio, rango y campo en gris (SDK 1.20) |
 
 ## La carpeta de un plugin
 
@@ -128,7 +129,7 @@ puede cambiar sin aviso.
 |---|---|
 | Declarar | `Plugin` |
 | Pasos del timeline | `Operacion`, `Compuesta` (SDK 1.11), `OperacionMotor` (SDK 1.15), `ErrorOperacion`, `aplicar_resultado` |
-| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida` |
+| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida`, `geo.longitud` (SDK 1.20) |
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
 | Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor` |
 | Datos dentro del archivo | `plugin.datos`, `plugin.guardar_datos` (SDK 1.16) |
@@ -295,6 +296,7 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | `deslizador` (SDK 1.12) | Número con deslizador | Un número entre `minimo` y `maximo` (obligatorios) | No |
 | `archivo` (SDK 1.12) | Botón que abre el diálogo del sistema | `""` | No |
 | `calculado` (SDK 1.12) | Un texto que se rehace solo | No va en `PARAMS` | No |
+| `rango` (SDK 1.20) | Dos topes, «de … a …» | `[desde, hasta]` entre `minimo` y `maximo` (obligatorios) | No |
 
 - `plano` también acepta una cara plana; `eje`, una arista o línea rectas y la cara de un cilindro o cono; `punto`,
   un vértice o un punto de boceto (lo mismo que deja elegir la vista).
@@ -343,6 +345,33 @@ Piden `sdk_minimo="1.12"`. Sirven igual en las tarjetas de operaciones y en las 
   tiene que ser rápido y no cambiar nada. Ve las medidas ya en mm y grados (`None` si no se entienden). Es la única
   parte de una tarjeta que lleva código: no es un parámetro ni se guarda.
 - `color` y `archivo` no se guardan en los preajustes de la tarjeta.
+
+### Selectores y tarjetas avanzadas (SDK 1.20)
+
+Piden `sdk_minimo="1.20"`. El ejemplo es [`17_selectores`](../../ejemplos/plugins/17_selectores).
+
+```python
+("aristas", "Aristas", "aristas", {"ampliar": "cadena", "lista": True}),
+("circulos", "Del mismo radio", "aristas", {"ampliar": "radio", "opcional": True}),
+("filtrar", "Filtrar por largo", "casilla"),
+("largo", "Largo en mm", "rango", {"minimo": 0, "maximo": 500,        # PARAMS: [0, 100]
+                                   "habilitado_si": {"filtrar": True},
+                                   "motivo": "marcá «Filtrar por largo»"}),
+```
+
+- **`ampliar`** (solo selecciones de varios): un clic toma el grupo entero y otro clic en uno del grupo lo saca.
+  `"cadena"` (aristas, caras o curvas de boceto) sigue la tangencia; `"tipo"`, `"radio"` y `"tamaño"` (aristas o caras)
+  toman, en el mismo cuerpo, todo lo del mismo tipo (recta, círculo, cilindro…), el mismo radio o el mismo largo o área.
+  Lo elegido se guarda cosa por cosa: si después el modelo suma una arista al grupo, hay que volver a elegir.
+- **`lista`** (solo selecciones de varios): muestra lo elegido en una tabla y cada fila se puede sacar.
+- **`rango`:** entrega `[desde, hasta]`. Sin `decimales` son enteros; con `"decimales": 1`, `2` o `3`, con decimales.
+- **`habilitado_si` + `motivo`** (en cualquier tipo): a diferencia de `visible_si`, el campo se ve en gris con el
+  aviso «No disponible: motivo» (1 línea, hasta 80 caracteres). En gris vale lo de `PARAMS`; una acción rechaza otro
+  valor. ⚠ En una operación, `ejecutar` mira la casilla que manda: no des por hecho que el campo llega en su defecto.
+- En las tarjetas de plugin, arrastrar una ventana en la vista toma aristas, vértices o caras planas cuando el campo
+  es de varios.
+- Desde MCP/CLI: `{"edges": "nearest:[0, 15, 10]", "expand": "chain"}` (también `"faces"`, o `{"sketch", "curve",
+  "expand"}`); `expand` es `chain`, `type`, `radius` o `size`.
 
 ## Asas en la vista
 

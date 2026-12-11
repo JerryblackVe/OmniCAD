@@ -45,9 +45,15 @@ SELECCIONES_MULTIPLES = {
 }
 _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
 TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
-               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "calculado")
+               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "rango", "calculado")
+# modo de «ampliar» → (qué elige un clic, valor de "expand" en MCP y CLI, en qué tipos de geometría sirve)
+_AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_boceto")),
+            "tipo": ("todo lo del mismo tipo", "type", ("arista", "cara")),
+            "radio": ("todo lo del mismo radio", "radius", ("arista", "cara")),
+            "tamaño": ("todo lo del mismo tamaño", "size", ("arista", "cara"))}
+_TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "calcular", "visor")
+           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
@@ -318,6 +324,22 @@ def _campos_visibles(campos, valores):
     return a_la_vista
 
 
+def motivos_deshabilitado(campos, valores):
+    """{clave: motivo} de los campos que se ven en gris con estos valores (extra «habilitado_si»): la condición mira un
+    campo anterior, que además tiene que estar a la vista y habilitado."""
+    visibles, grises = _campos_visibles(campos, valores), {}
+    for clave, _etiqueta, _tipo, extras in map(partes_campo, campos):
+        if not all(k in visibles and k not in grises and valores.get(k) in (v if isinstance(v, (tuple, list)) else (v,))
+                   for k, v in extras.get("habilitado_si", {}).items()):
+            grises[clave] = extras["motivo"]
+    return grises
+
+
+def _campos_activos(campos, valores):
+    """Claves de los campos que cuentan: a la vista y sin gris. Los demás corren con su valor de fábrica."""
+    return _campos_visibles(campos, valores) - motivos_deshabilitado(campos, valores).keys()
+
+
 def _ruta_de_archivo(valor, modo, etiqueta):
     """La ruta lista para usar de un campo «archivo»: completa y que existe («guardar»: que exista su carpeta). Si no,
     ValueError en un renglón."""
@@ -399,16 +421,28 @@ def _nota_campo(tipo, extras):
         nota += f": {'número' if extras.get('decimales') else 'entero'} de {extras['minimo']} a {extras['maximo']}"
     elif tipo == "archivo":
         nota += ": ruta completa " + ("donde guardar" if extras.get("modo") == "guardar" else "de un archivo que existe")
+    elif tipo == "rango":
+        nota += f" [desde, hasta]: {'números' if extras.get('decimales') else 'enteros'} de {extras['minimo']} a " \
+                f"{extras['maximo']}"
+    if modo := extras.get("ampliar"):
+        nota += f"; en la ventana un clic elige {_AMPLIAR[modo][0]} (acá, la forma corta con \"expand\": \"{_AMPLIAR[modo][1]}\")"
     if condicion := extras.get("visible_si"):
-        nota += "; solo si " + " y ".join(f"{k} = {v!r}" for k, v in condicion.items())
+        nota += "; solo si " + _texto_condicion(condicion)
+    if condicion := extras.get("habilitado_si"):
+        nota += f"; habilitado solo si {_texto_condicion(condicion)} (si no: {extras['motivo']})"
     return nota
+
+
+def _texto_condicion(condicion):
+    return " y ".join(f"{k} = {v!r}" for k, v in condicion.items())
 
 
 def _nota_de_tarjeta(tipo_operacion, clave):
     """`_nota_campo` de un parámetro cuya tarjeta pide un formato propio; None si no hace falta."""
     for campo in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1]:
         nombre, _etiqueta, tipo, extras = partes_campo(campo)
-        if nombre == clave and (tipo in ("archivo", "color", "deslizador") or "visible_si" in extras):
+        if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango")
+                                or {"visible_si", "habilitado_si", "ampliar"} & extras.keys()):
             return _nota_campo(tipo, extras)
     return None
 
@@ -550,6 +584,46 @@ def resolver_seleccion(valor, estado, tipo):
     return salida
 
 
+def ampliar_seleccion(ref, estado, modo):
+    """Lo que entra al elegir `ref` en un campo con «ampliar» (y la forma corta con "expand" de MCP y CLI): su cadena
+    tangente («cadena»: aristas, caras o curvas de boceto) o todas las aristas o caras del mismo cuerpo que son del mismo
+    tipo de geometría y además, con «radio» o «tamaño», de igual radio o de igual largo o área. Lo tocado va primero,
+    rearmado sobre `estado` (un clic en la vista previa trae otra firma); [ref] si no hay con qué ampliar."""
+    tipo = ref.get("tipo")
+    if tipo == "curva_boceto" and modo == "cadena":
+        from .restricciones.auto_candidatos import cadena_tangente_de
+        br = estado.bocetos.get(ref.get("boceto"))
+        cadena = cadena_tangente_de(br.boceto, ref["curva"], incluir_construccion=False) if br else []
+        otras = [{"tipo": tipo, "boceto": ref["boceto"], "curva": c} for c in cadena if c != ref["curva"]]
+        return [ref, *otras]
+    if tipo not in ("arista", "cara"):
+        return [ref]
+    from OCP.BRep import BRep_Tool
+
+    from .nucleo import referencias as refs
+    from .nucleo import solidos_modificar as sm
+    from .timeline import entidades as ent
+
+    sub = ent.resolver_todas([ref], estado)[0].forma
+    forma = estado.cuerpos[ref["cuerpo"]].forma
+    if modo == "cadena":
+        grupo = sm.aristas_cadena_tangente(forma, sub) if tipo == "arista" else sm.caras_en_cadena(forma, [sub])
+    else:
+        firma = refs.firma_arista if tipo == "arista" else refs.firma_cara
+        mia = firma(sub)
+        medida = {"tipo": None, "radio": "radio", "tamaño": "largo" if tipo == "arista" else "area"}[modo]
+
+        def igual(f):
+            if f["geom"] != mia["geom"] or medida and (medida not in f or medida not in mia):
+                return False
+            return medida is None or math.isclose(f[medida], mia[medida], rel_tol=1e-4, abs_tol=1e-6)
+
+        grupo = [s for s in refs.subformas(forma, tipo)       # una arista degenerada (el polo de una esfera) no cuenta
+                 if not (tipo == "arista" and BRep_Tool.Degenerated_s(s)) and igual(firma(s))]
+    # shortcut: una referencia por elemento y resolverlas crece al cuadrado (600 aristas ≈ 1,5 s); mapa compartido si molesta
+    return [refs.referencia(ref["cuerpo"], s, forma) for s in (sub, *(s for s in grupo if not s.IsSame(sub)))]
+
+
 def resolver_perfiles(valor, estado):
     """Para `ejecutar`: (caras, plano) de uno o varios perfiles del MISMO boceto (campo «perfil» o «perfiles»).
     `caras` son caras de OpenCascade y `plano.normal` la normal del boceto (hacia donde se extruye)."""
@@ -567,6 +641,11 @@ def seleccion_declarada(tipo_operacion, clave):
         if campo[0] == clave and tipos_seleccion(campo[2]):
             return campo[2]
     return None
+
+
+def es_rango(tipo_operacion, clave):
+    """¿La tarjeta de un plugin declaró `clave` como «rango» ([desde, hasta])?"""
+    return any(c[0] == clave and c[2] == "rango" for c in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1])
 
 
 class _Panel:
@@ -806,8 +885,8 @@ def _icono_valido(icono):
     return 1 <= ancho == alto <= 128
 
 
-def _validar_condicion(donde, condicion, anteriores):
-    """«visible_si»: {clave de un campo anterior: valor o lista de valores que lo muestran}."""
+def _validar_condicion(donde, condicion, anteriores, extra="visible_si"):
+    """«visible_si» y «habilitado_si»: {clave de un campo anterior: valor o lista de valores que lo muestran o habilitan}."""
     previos = {c[0]: partes_campo(c) for c in anteriores}
     if not isinstance(condicion, dict) or not condicion:
         condicion = {None: None}
@@ -824,8 +903,23 @@ def _validar_condicion(donde, condicion, anteriores):
         else:
             posibles = False
         if not valores or not posibles:
-            raise ValueError(f"{donde}: «visible_si» es {{campo anterior (casilla, opciones o entero): valor o "
+            raise ValueError(f"{donde}: «{extra}» es {{campo anterior (casilla, opciones o entero): valor o "
                              "valores posibles de ese campo}")
+
+
+def _validar_selector(donde, tipo, extras):
+    """«ampliar» y «lista»: solo en campos de selección de varios, y «ampliar» solo con lo que sabe ampliar."""
+    if "ampliar" not in extras and "lista" not in extras:
+        return
+    seleccion = tipos_seleccion(tipo)
+    if not seleccion or not seleccion[1]:
+        raise ValueError(f"{donde}: «ampliar» y «lista» van en campos de selección de varios (aristas, caras…)")
+    if type(extras.get("lista", True)) is not bool:
+        raise ValueError(f"{donde}: «lista» es True o False")
+    modo = extras.get("ampliar")
+    if "ampliar" in extras and not (isinstance(modo, str) and modo in _AMPLIAR and set(seleccion[0]) <= set(_AMPLIAR[modo][2])):
+        raise ValueError(f"{donde}: «ampliar» es «cadena» (aristas, caras o curvas_boceto) o «tipo», «radio» o «tamaño» "
+                         "(aristas o caras)")
 
 
 def _validar_campo(clase, campo, anteriores=()):
@@ -840,6 +934,13 @@ def _validar_campo(clase, campo, anteriores=()):
         raise ValueError(f"{donde}: extras admitidos: {', '.join(_EXTRAS)} («ayuda» es un texto)")
     if "visible_si" in extras:
         _validar_condicion(donde, extras["visible_si"], anteriores)
+    if "habilitado_si" in extras:
+        _validar_condicion(donde, extras["habilitado_si"], anteriores, "habilitado_si")
+    motivo = extras.get("motivo")
+    if ("habilitado_si" in extras) != ("motivo" in extras) or "motivo" in extras and not (
+            isinstance(motivo, str) and motivo.strip() and "\n" not in motivo and len(motivo) <= _TOPE_MOTIVO):
+        raise ValueError(f"{donde}: «habilitado_si» va con «motivo», un renglón de hasta {_TOPE_MOTIVO} caracteres")
+    _validar_selector(donde, tipo, extras)
     if tipo == "calculado":     # solo se ve: no es un parámetro
         if not isinstance(clave, str) or clave in clase.PARAMS or not callable(extras.get("calcular")):
             raise ValueError(f"{donde}: «calculado» no va en PARAMS ni en «valores» y pide «calcular», una función")
@@ -869,6 +970,13 @@ def _validar_campo(clase, campo, anteriores=()):
         valido = (type(decimales) is int and 0 <= decimales <= 3 and all(map(_es_numero, topes))
                   and (decimales > 0 or all(type(x) is int for x in topes))
                   and -1e6 <= topes[0] <= defecto <= topes[2] <= 1e6 and topes[0] < topes[2])
+    elif tipo == "rango":
+        decimales = extras.get("decimales", 0)
+        pareja = isinstance(defecto, (tuple, list)) and len(defecto) == 2
+        topes = (extras.get("minimo"), *(defecto if pareja else (None, None)), extras.get("maximo"))
+        valido = (pareja and type(decimales) is int and 0 <= decimales <= 3 and all(map(_es_numero, topes))
+                  and (decimales > 0 or all(type(x) is int for x in topes))
+                  and -1e6 <= topes[0] <= topes[1] <= topes[2] <= topes[3] <= 1e6 and topes[0] < topes[3])
     elif tipo == "archivo":
         modo = extras.get("modo", "abrir")
         if modo == "guardar" and not isinstance(clase, Accion):     # un paso se recalcula muchas veces
@@ -1143,7 +1251,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
 # Un plugin importa solo de acá. Las firmas las cuida tests/test_sdk_firmas.py. Se importan al pedirlas porque
 # timeline y api importan este módulo.
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
-        "es_valida")
+        "es_valida", "longitud")
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",

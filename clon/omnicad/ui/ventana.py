@@ -2320,14 +2320,52 @@ class VentanaPrincipal(QMainWindow):
         mallas = {m["id"]: m["v"] for m in self.visor._mallas}
         return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado, mallas) for c in ids]
 
+    def _subformas_en_region(self, tipos, poligono, cruce, estado):
+        """Las aristas, vértices y caras (de `tipos`) dentro del polígono: la ventana y el lazo de un campo de plugin."""
+        from ..nucleo import geometria as geo
+        from ..nucleo import referencias as refs
+        from .comando import hit_desde_ref
+
+        def candidatos(cuerpo, forma):     # (subforma, sus puntos, si es una línea)
+            for s in refs.subformas(forma, "arista") if "arista" in tipos else ():
+                yield s, geo.polilinea_arista(s), True
+            for s in refs.subformas(forma, "vertice") if "vertice" in tipos else ():
+                yield s, [refs.punto_de_vertice(s)], False
+            if "cara_plana" in tipos:
+                lista, tris, indice = self.visor._datos_pick(cuerpo)
+                for i, cara in enumerate(lista):
+                    if geo.plano_de_cara(cara) is not None:
+                        yield cara, tris[indice == i].reshape(-1, 3), False
+
+        hits = []
+        for m in self.visor._mallas:
+            if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
+                continue
+            forma = estado.cuerpos[m["id"]].forma
+            for s, pts, linea in candidatos(m["id"], forma) if not es_malla(forma) else ():
+                if not len(pts):
+                    continue
+                p, ok = self.visor.puntos_pantalla(np.asarray(pts, float))
+                p = p[ok]
+                if cruce and linea and len(p) > 1:     # un punto cada 4 px: se puede cortar un tramo sin tocar sus puntas
+                    p = np.concatenate([np.linspace(a, b, int(min(np.hypot(*(b - a)), 16000) // 4) + 2)
+                                        for a, b in zip(p[:-1], p[1:], strict=True)])
+                dentro = dentro_del_poligono(p, poligono) if len(p) else np.zeros(0, bool)
+                if len(dentro) and (dentro.any() if cruce else dentro.all()):
+                    hits.append(hit_desde_ref(refs.referencia(m["id"], s, forma), estado))
+        return hits
+
     def _seleccion_region(self, poligono, cruce):
         """Selección en ventana o de forma libre: cuerpos (o caras con prioridad de cara) dentro del polígono. Con un
         comando abierto (H-72) va al campo activo, caras o cuerpos según lo que pide ese campo."""
         campo = self.panel.activa if self.panel is not None else None
         estado = self.panel.ctx.estado if self.panel is not None else self._estado_visible()
         caras = "cara" in campo.filtros if campo is not None else getattr(self, "prioridad_seleccion", None) == "cara"
-        nuevos = []
-        for m in self.visor._mallas:
+        finos = set()      # aristas, vértices y caras planas de un campo de plugin: se eligen ellas, no el cuerpo
+        if campo is not None and campo.lazo:
+            finos = campo.filtros & ({"arista", "vertice"} if caras else {"arista", "vertice", "cara_plana"})
+        nuevos = self._subformas_en_region(finos, poligono, cruce, estado) if finos else []
+        for m in [] if finos and not caras else self.visor._mallas:
             if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
                 continue                              # lo que solo existe en la vista previa no se elige
             if caras:
@@ -2347,7 +2385,7 @@ class VentanaPrincipal(QMainWindow):
             dentro = dentro_del_poligono(s[ok], poligono) if ok.any() else np.zeros(0, bool)
             if len(dentro) and (dentro.any() if cruce else dentro.all()):
                 nuevos.append(m["id"])
-        if not caras:
+        if not caras and not finos:
             nuevos = self._hits_cuerpos(self._expandir_componentes(nuevos))
         if "perfil" in (campo.filtros if campo is not None else self.visor.filtro or ()):
             nuevos += self._perfiles_en_region(poligono, cruce, estado)     # B-268: la caja elige perfiles (Fusion)

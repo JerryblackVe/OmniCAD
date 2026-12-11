@@ -20,7 +20,7 @@ en falla, `error_kind` y `pistas`.
 
 | Quiero... | Tipo | Ejemplo para copiar |
 |---|---|---|
-| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion`, `06_formato`, `07_eventos`, `08_compuesta`, `09_exportar`, `10_visor_y_boceto`, `12_datos`, `13_enganches`, `14_camara` |
+| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion`, `06_formato`, `07_eventos`, `08_compuesta`, `09_exportar`, `10_visor_y_boceto`, `12_datos`, `13_enganches`, `14_camara`, `17_selectores` |
 | Un programa propio (Rust, C++, Python incluido, ciencia con NumPy) que lee y escribe datos | **Plugin nativo** `.omplugin` (motor fuera de proceso, con límites) | `ejemplos/plugins/motor_nativo`, `ejemplos/plugins/python_externo` |
 
 Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de otro lenguaje o de otro autor.
@@ -37,6 +37,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).
    Pedir un archivo, un color o un número con deslizador, mostrar un campo según otro o un texto calculado
    (`sdk_minimo="1.12"`; README de plugins › «Campos de archivo, color, deslizador y calculado»; ejemplo `09_exportar`).
+   Elegir una cadena tangente o por propiedad con un clic, lista de lo elegido, rango de dos topes y campo en gris con
+   motivo (`sdk_minimo="1.20"`; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `17_selectores`).
    Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo` o
    `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`

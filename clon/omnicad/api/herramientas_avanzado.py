@@ -116,6 +116,9 @@ FORMATOS_REFERENCIA = [
     'cambia.',
     'Cuerpo: {"body": "Cuerpo1"} (id o nombre). En los campos de ids de cuerpo («cuerpos», «objetivos»…) va el id o '
     'el nombre directo ("op2.c1", "Cuerpo1"; se guarda el id).',
+    'Ampliar: a {"body"/"faces"/"edges"} o {"sketch", "curve"} se le suma "expand": "chain" (la cadena tangente), '
+    '"type" (todo lo del mismo tipo en el cuerpo), "radius" (de igual radio) o "size" (de igual largo o área): '
+    '{"edges": ">Z", "expand": "chain"}.',
     'La forma guardada (un dict con "tipo", como la muestra get_timeline) se acepta tal cual. Un texto que no es '
     'ninguna de estas formas llega sin cambios al paso, que dice qué campo está mal y qué esperaba.',
 ]
@@ -136,6 +139,8 @@ def tipo_de_campo(clase, clave):
     "lista" (lista de referencias) o None (otra cosa: números, textos, expresiones, marcos, contenido embebido)."""
     if clase.TIPO == "derivacion":
         return None    # nombra cuerpos, bocetos y parámetros del ARCHIVO de origen, no de este documento
+    if sdk.es_rango(clase.TIPO, clave):      # dos números, no una lista de referencias
+        return None
     declarado = sdk.seleccion_declarada(clase.TIPO, clave)      # tarjeta de un plugin: vale lo que declaró
     if declarado:
         if declarado in ("cuerpo", "cuerpos"):
@@ -242,9 +247,26 @@ def _es_corta(v):
     return isinstance(v, dict) and "tipo" not in v and bool(set(v) & {"sketch", "body", "faces", "edges"})
 
 
+def _ampliadas(sesion, clave, item, elementos):
+    """Una forma corta con "expand": sus referencias más la cadena tangente, o lo del mismo tipo, radio o tamaño."""
+    modos = {ingles: modo for modo, (_que, ingles, _tipos) in sdk._AMPLIAR.items()}
+    modo = modos.get(item["expand"]) if isinstance(item["expand"], str) else None
+    refs = _refs(sesion, clave, {k: v for k, v in item.items() if k != "expand"}, elementos)
+    if modo is None or not refs or any(r.get("tipo") not in sdk._AMPLIAR[modo][2] for r in refs):
+        raise error("INVALID_ARGUMENTS", f"«{clave}»: {item!r} no se puede ampliar.",
+                    f'"expand" es {", ".join(modos)}; «chain» va con aristas, caras o curvas de boceto y los demás con '
+                    "aristas o caras.")
+    salida = []
+    for ref in refs:
+        salida += [r for r in sdk.ampliar_seleccion(ref, sesion.doc.estado_final, modo) if r not in salida]
+    return salida
+
+
 def _refs(sesion, clave, item, elementos):
     """Una forma corta (texto o dict) → lista de referencias; None si `item` no es una forma corta (queda igual)."""
     if isinstance(item, dict):
+        if "expand" in item and "tipo" not in item:
+            return _ampliadas(sesion, clave, item, elementos)
         if "tipo" in item:
             return None
         if "sketch" in item:

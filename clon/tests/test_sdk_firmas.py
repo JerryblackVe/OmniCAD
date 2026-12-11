@@ -26,6 +26,7 @@ FIRMAS = {
     "geo.volumen": "(forma)",
     "geo.centro_masa": "(forma, superficie=False)",
     "geo.es_valida": "(forma)",
+    "geo.longitud": "(forma)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",
