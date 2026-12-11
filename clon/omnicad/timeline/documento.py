@@ -543,7 +543,7 @@ class Documento:
                    and not self._pasos_con_efectos_propios([op] if al_final else self.operaciones))
         try:
             calculo = (None if not aparte and desde == self.marcador and _barata(cambio["operacion"])   # FL-5
-                       else self._prevuelo_cambio(cambio, aparte=aparte or forzado))
+                       else self._prevuelo_cambio(cambio, aparte=aparte or forzado or self._tarda_por_si([op])))
         except ErrorDocumento as e:
             from ..nucleo.aislado import Cancelado
             if not forzado or isinstance(e.__cause__, Cancelado):
@@ -568,7 +568,8 @@ class Documento:
         self._fijar_ocultos(nueva)
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
-        calculo = self._prevuelo_cambio({"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}, aparte=aparte)
+        calculo = self._prevuelo_cambio({"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()},
+                                        aparte=aparte or self._tarda_por_si([nueva]))
         self._guardar_para_deshacer()
         self.operaciones[i] = nueva
         antes = self.parametros.a_lista()
@@ -1135,11 +1136,16 @@ class Documento:
 
         # B-914: en uno grande, `_cache` solo viene de la caché local (`proyecto.abrir`), que ya pasó el ensayo aparte
         return (not aislado.EN_HIJO and not self._cache and motor.motor_activo() == "opencascade"
-                and (aparte or sum(not op.suprimida for op in self.operaciones[:self.marcador]) + reactivados
+                and (aparte or self._tarda_por_si(self.operaciones[desde:self.marcador])
+                     or sum(not op.suprimida for op in self.operaciones[:self.marcador]) + reactivados
                      >= aislado.UMBRAL_PREVUELO_PARAMETROS
                      or sum(d for j, d in enumerate(self._duraciones[:len(self.operaciones)])
                             if j >= desde and j not in quitados and (j == desde or not self.operaciones[j].suprimida))
                      >= aislado.UMBRAL_COSTO_AISLAR_S))
+
+    def _tarda_por_si(self, pasos):
+        """P-396: hay ventana y algún paso tarda por algo propio (`CALCULO_APARTE`, un motor externo): al proceso aparte."""
+        return self.al_esperar is not None and any(op.CALCULO_APARTE for op in pasos)
 
     def _solo_primitivas(self, desde):
         """FL-5: lo que `recalcular` calcularía desde `desde` son solo pasos baratos (`_barata`), o nada (deshacer lo

@@ -700,6 +700,7 @@ class Operacion:
     MEMORIZABLE = True
     PREVIA_APROXIMADA = False  # opt-in: ctx.previa_aproximada permite una forma solo visual
     REVISA_AUTOINTERSECCIONES = False
+    CALCULO_APARTE = False  # P-396: tarda por algo propio (motor externo): con ventana, nunca en su hilo
 
     def __init__(self, id, nombre=None, suprimida=False, **params):
         self.id = id

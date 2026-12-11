@@ -59,6 +59,8 @@ FIRMAS = {
     "Operacion.dependencias": "(self)",
     "Compuesta": "(id, nombre=None, suprimida=False, **params)",
     "Compuesta.pasos": "(self, v, estado)",
+    "OperacionMotor": "(id, nombre=None, suprimida=False, **params)",
+    "OperacionMotor.pedido": "(self, estado, ctx)",
 }
 # Nombres que un plugin escribe en `@plugin.evento`: quitar o renombrar uno lo rompe.
 EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado", "paso_borrado", "paso_suprimido",

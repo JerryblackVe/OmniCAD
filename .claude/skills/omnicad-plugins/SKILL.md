@@ -45,6 +45,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `@plugin.accion` + `sdk.llamar` (`sdk_minimo="1.7"`; README de plugins › «Acciones»).
    Juntar comandos que ya existen en un solo paso editable, sin geometría propia: `sdk.Compuesta` con su método `pasos`
    (`sdk_minimo="1.11"`; README de plugins › «Herramientas compuestas»; ejemplo `08_compuesta`).
+   Tarjeta y asas en Python con el cálculo en un motor nativo de cualquier lenguaje: `sdk.OperacionMotor` con
+   `MOTOR = (id, tarea)` (`sdk_minimo="1.15"`; README de plugins › «Motor externo»; ejemplo `11_motor_externo`).
    Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`
    (`sdk_minimo="1.9"`; README de plugins › «Formatos de archivo»; ejemplo `06_formato`).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin

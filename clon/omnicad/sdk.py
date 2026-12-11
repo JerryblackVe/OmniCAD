@@ -21,7 +21,7 @@ from . import carpeta_datos, sdk_formatos_archivo, sdk_paquetes
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 
 VERSION_API = 1
-VERSION_SDK = "1.13"
+VERSION_SDK = "1.15"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -982,7 +982,7 @@ _PUBLICOS = {
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",
     "como_plano": "timeline.entidades", "como_eje": "timeline.entidades", "como_punto": "timeline.entidades",
     "error": "api.errores",
-    "Compuesta": "sdk_compuesto",
+    "Compuesta": "sdk_compuesto", "OperacionMotor": "sdk_motor",
 }
 
 
