@@ -220,7 +220,7 @@ def test_empaquetar_revisar_e_instalar(monkeypatch, tmp_path):
     ruta = Path(respuesta["result"]["path"])
     assert ruta.name == "omnicad_plugin_placa-1.0.0-py3-none-any.whl" and respuesta["result"]["id"] == "placa"
     revision = api.llamar(sesion, "check_plugin_package", {"path": str(ruta)})
-    assert revision["result"] == {"id": "placa", "entry_point": "omnicad_plugin_placa:plugin", "valid": True}
+    assert {k: v for k, v in revision["result"].items() if k != "touches"} == {"id": "placa", "entry_point": "omnicad_plugin_placa:plugin", "valid": True}     # `touches`: P-465 (test_sdk_galeria)
     assert sdk.instalar_plugin(ruta) == "placa"
     assert sdk.plugins_instalados() == {"placa": 1}
     (tmp_path / "vacia").mkdir()
