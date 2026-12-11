@@ -12,7 +12,7 @@ from . import sdk_zip_nativo as zip_nativo
 
 
 def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=None, **limites):
-    """Copia, verifica y publica un ZIP sin ejecutar nada.
+    """Copia a un temporal, verifica y entrega un ZIP a `preparar` sin ejecutar nada (B-1091: no guarda otra copia).
 
     La carpeta es privada del usuario; ocupados() consulta los IDs ajenos.
     preparar(copia, datos, sha256) corre con el cerrojo tomado, antes de publicar: si falla, no se publica nada.
@@ -51,28 +51,14 @@ def guardar(ruta, carpeta, id_valido, ocupados, *, actualizar=None, preparar=Non
             datos = paquetes.inspeccionar(temporal, id_valido, **limites)
             publicador = firmas.exigir_firma(datos)
             nombre = datos["id"]
-            final = carpeta / f"{nombre}.omplugin"
             if nombre in ocupados():
                 raise ValueError("ID de plugin ocupado")
-            if actualizar is None and final.exists():
-                raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar")
-            if actualizar is not None and (actualizar != nombre or not final.is_file()):
+            if actualizar is not None and actualizar != nombre:
                 raise ValueError("Plugin distinto o ausente")
+            # «Ya instalado» o «ausente» lo decide `preparar` con el registro: es la única marca de instalado.
             confirmar = preparar(temporal, datos, suma.hexdigest()) if preparar is not None else None
-            if actualizar is None:
-                try:  # No reemplaza si alguien publicó antes.
-                    os.link(temporal, final)
-                except FileExistsError:
-                    raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar") from None
-            else:
-                os.replace(temporal, final)
             if confirmar is not None:
-                try:
-                    confirmar()
-                except BaseException:
-                    if actualizar is None:
-                        final.unlink(missing_ok=True)
-                    raise
+                confirmar()
             resultado = {"id": nombre, "sha256": suma.hexdigest(), "version": datos["version"],
                          "publisher": publicador}
             if "self_tests" in datos:

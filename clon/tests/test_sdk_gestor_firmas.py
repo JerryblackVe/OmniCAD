@@ -38,12 +38,11 @@ def test_instalar_y_actualizar_firmado(datos, tmp_path):
     gestor.conceder("motor", sha_esperado=r["sha256"])
     assert gestor.concedido("motor")
     antes = gestor.instalados()["motor"]
-    copia = (datos / "plugins_nativos/motor.omplugin").read_bytes()
     for otra in (ec.generate_private_key(ec.SECP256R1()), None):
         with pytest.raises(ValueError, match="Cambió"):
             gestor.actualizar("motor", _paquete(tmp_path, otra, "2.0.0"))
         assert gestor.instalados()["motor"] == antes and gestor.concedido("motor")
-        assert (datos / "plugins_nativos/motor.omplugin").read_bytes() == copia
+        assert not (datos / "plugins_nativos/motor.omplugin").exists()
     with pytest.raises(ValueError, match="Firma"):
         gestor.actualizar("motor", _paquete(tmp_path, clave, "2.0.0", alterar=lambda m: m.update(version="3.0.0")))
     assert gestor.instalados()["motor"] == antes

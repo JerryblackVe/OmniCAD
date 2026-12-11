@@ -1,7 +1,6 @@
 """P-268: gestor local de plugins nativos `.omplugin` (guía: docs/plugins/README.md). No ejecuta código del paquete.
 
 Carpeta `<datos>/plugins_nativos/`:
-- `<id>.omplugin`: copia del paquete (la publica `sdk_almacen_nativo.guardar`).
 - `<id>/<sha16>/`: contenido extraído y verificado una sola vez por versión.
 - `<id>/registro.json`: la versión vigente (SHA-256, manifiesto, tamaño y fecha de cada archivo). Es la fuente de verdad.
 - `<id>/config.json`: valores del usuario; sobreviven a las actualizaciones.
@@ -102,7 +101,7 @@ def ids():
     base = carpeta()
     if not base.is_dir():
         return set()
-    return {h.stem for h in base.glob("*.omplugin")} | {h.name for h in base.iterdir() if h.is_dir()}
+    return {h.name for h in base.iterdir() if h.is_dir()}
 
 
 def identidad(registro):
@@ -183,6 +182,8 @@ def _preparar(copia, datos, sha, actualizar):
     Devuelve el paso que activa la versión, para después de publicar (B-1088)."""
     nombre = datos["id"]
     raiz, previo = _raiz(nombre), _registro(nombre)
+    if previo is None and actualizar:
+        raise ValueError("Plugin distinto o ausente")
     if previo is not None and not actualizar:
         raise ValueError(f"El plugin {nombre} ya está instalado: usá Actualizar")
     if previo is not None:
@@ -229,8 +230,8 @@ def desinstalar(nombre):
     raiz = _raiz(nombre)
     base = carpeta()
     with almacen._exclusion(base):
-        paquete = base / f"{nombre}.omplugin"
-        if not raiz.exists() and not paquete.exists():
+        paquete = base / f"{nombre}.omplugin"     # copia que guardaban las versiones anteriores
+        if not raiz.exists():
             raise ValueError(f"El plugin nativo {nombre} no está instalado")
         if raiz.exists():
             shutil.rmtree(raiz)
@@ -364,7 +365,7 @@ def limpiar():
                 # Los temporales no llevan extensión: `tmpx.omplugin` es el paquete de un plugin (B-1089).
                 if hijo.is_file() and hijo.name.startswith("tmp") and not hijo.suffix:
                     hijo.unlink()
-                elif hijo.suffix == ".omplugin" and not (base / hijo.stem / _REGISTRO).exists():
+                elif hijo.suffix == ".omplugin":      # copia de versiones anteriores: nadie la lee (B-1091)
                     hijo.unlink()
                 elif hijo.is_dir() and sdk._id_valido(hijo.name):
                     raiz = _larga(hijo)
