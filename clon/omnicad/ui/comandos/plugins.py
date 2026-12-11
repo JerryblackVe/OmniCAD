@@ -7,7 +7,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QFileDialog, QPushButton
 
-from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha,
+from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
                     _ruta_de_archivo, ampliar_seleccion, asas_de, coordenadas_de_asa, curvas_para_editar,
                     escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
@@ -15,6 +15,7 @@ from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPr
 from ...sdk_acciones import ejecutar
 from ...sdk_interfaz import Barra
 from ...sdk_vista import controles_de, primitivas
+from ...nucleo import geometria as geo
 from ...timeline.documento import CalculoDiferido
 from ...timeline import entidades as ent
 from ...timeline.operaciones import ErrorOperacion
@@ -224,15 +225,40 @@ class _ComandoPluginConAsas(_ComandoPlugin):
     """Tarjeta cuyos campos declaran asas (`sdk.Flecha`…): las pone en la vista, sobre lo elegido."""
     ASAS_SDK = ()
     _armadas = (None, ())                  # (de qué elección salieron, manipuladores)
+    _sobre = (None, {})                    # (elección, {campo: de dónde sale la flecha que va sobre el resultado})
+
+    def _eleccion(self, v):
+        return repr([(clave, [h.get("ref") for h in v.get(a.ancla) or []] if isinstance(a.ancla, str) else 0)
+                     for clave, a in self.ASAS_SDK])
+
+    def previa_lista(self, panel, estado):
+        gestor = panel.manipuladores
+        if gestor is None:
+            return
+        sobre = {}
+        for clave, asa in self.ASAS_SDK:
+            if getattr(asa, "sobre_resultado", False) and (donde := _ancla(asa, panel.ctx.estado, panel.valores)):
+                direccion = man.unitario(donde[1])
+                corrido = gestor.valor(clave) * asa.factor
+                cara = _cara_resultado(panel.ctx.estado, estado, direccion * (-1.0 if corrido < 0 else 1.0))
+                if cara is not None:
+                    sobre[clave] = cara - direccion * corrido
+        if sobre or self._sobre[1]:      # el arrastre en curso guarda su propio origen: moverlo acá no lo altera
+            self._sobre = (self._eleccion(panel.valores), sobre)
+            gestor.actualizar()
 
     def manipuladores(self, ctx, v):
         visibles = _campos_activos(self.CAMPOS_SDK, v)      # un campo oculto o gris tampoco muestra su asa
         asas = [(clave, asa) for clave, asa in self.ASAS_SDK if clave in visibles]
         # Solo dependen de lo elegido: arrastrando no se vuelve a resolver la geometría en cada movimiento.
-        de = (ctx.estado, repr([(clave, [h.get("ref") for h in v.get(a.ancla) or []] if isinstance(a.ancla, str) else 0)
-                                for clave, a in asas]))
+        eleccion = self._eleccion(v)
+        centros = {clave: [_numero(ctx, v.get(k)) for k in (clave, a.y, a.z)]
+                   for clave, a in asas if isinstance(a, Triada)}      # la tríada se corre con sus tres valores
+        sobre = self._sobre[1] if self._sobre[0] == eleccion else {}
+        de = (ctx.estado, eleccion, repr([c for c, _a in asas]), repr(centros), repr(sobre))
         if self._armadas[0] != de:
-            armadas = [_manipulador(clave, asa, ctx.estado, v) for clave, asa in asas]
+            armadas = [_manipulador(clave, asa, ctx.estado, v, centros.get(clave), sobre.get(clave))
+                       for clave, asa in asas]
             nativas = {clave for clave, a in asas if not isinstance(a, AsaPropia)}
             for m in armadas:       # un campo, una caja: con dos asas la lleva la del programa (la flecha)
                 if isinstance(m, _AsaPropia):
@@ -284,6 +310,31 @@ def _ancla(asa, estado, v):
     return punto, direccion
 
 
+def _numero(ctx, texto):
+    try:
+        return float(ctx.evaluar(str(texto), LONGITUD))
+    except Exception:  # noqa: BLE001 — lo tecleado no vale: ya lo marca la tarjeta
+        return 0.0
+
+
+def _cara_resultado(antes, despues, direccion):
+    """Centro de la cara plana NUEVA del resultado que mira hacia `direccion` y llega más lejos; None si no hay."""
+    mejor = None
+    for ident, cuerpo in despues.cuerpos.items():
+        viejo = antes.cuerpos.get(ident)
+        if cuerpo.tipo == "malla" or viejo is not None and viejo.forma.IsSame(cuerpo.forma):
+            continue
+        viejas = [] if viejo is None else [np.array(man.centroide(c)) for c in geo.caras(viejo.forma)]
+        for cara in geo.caras(cuerpo.forma):
+            plano = geo.plano_de_cara(cara)
+            if plano is None or float(plano.normal @ direccion) < 0.99:
+                continue
+            c = np.array(man.centroide(cara), float)
+            if (mejor is None or c @ direccion > mejor @ direccion) and not any(np.allclose(c, o) for o in viejas):
+                mejor = c
+    return mejor
+
+
 def _punto_ancla(ancla, estado, v):
     """El punto 3D del ancla de un control de la vista; None mientras lo elegido no lo dé."""
     if not isinstance(ancla, str):
@@ -296,7 +347,10 @@ class _AsaPropia(man.Manipulador):
     """`sdk.AsaPropia`: los dibujos y el gesto son del plugin; dónde está se pregunta al dibujar, con los valores de la
     tarjeta. Un error del plugin es un renglón en la tarjeta y el asa no se ve."""
 
-    def __init__(self, clave, asa, ancla, direccion):
+    _candidato_cerca = man.Posicion._candidato_cerca      # el enganche de la posición del agujero
+
+    def __init__(self, clave, asa, ancla, direccion, candidatos=()):
+        self.candidatos = list(candidatos)
         self.clave, self.asa, self.ancla, self.direccion = clave, asa, ancla, direccion
         self.ident, self.minimo, self.maximo = f"propia:{clave}", asa.minimo, asa.maximo
         self._aviso, self.con_caja = "", True
@@ -327,6 +381,11 @@ class _AsaPropia(man.Manipulador):
         if donde is None:
             return []
         valores, _medida, p = donde
+        enganche = next((c for c, _t in self.candidatos if np.linalg.norm(c - p) < 1e-3), None)
+        return man.marcas_enganche(self, g, self.candidatos, enganche) + self._propio(g, activo, valores, p)
+
+    def _propio(self, g, activo, valores, p):
+        """Los dibujos del asa (sin las marcas de enganche, que no se agarran)."""
         color = man.AMARILLO if activo is None else man.AMARILLO_ACTIVO
         if self.asa.dibujos is None:
             return man._disco(g.visor, p, 6 * self.esc(g, p), color, man.BORDE_ESFERA)
@@ -347,7 +406,7 @@ class _AsaPropia(man.Manipulador):
             return float("inf"), None
         s, ok = g.pantalla(donde[2])
         mejor = float(np.linalg.norm(s[0] - q)) if ok[0] else float("inf")
-        for tipo, puntos, _color, _extra in self.dibujar(g, None):
+        for tipo, puntos, _color, _extra in self._propio(g, None, donde[0], donde[2]):
             s, ok = g.pantalla(puntos)
             paso = 3 if tipo in ("tris", "silueta") else 2 if tipo == "lineas" else 1
             for i in range(0, len(s) - paso + 1, paso):
@@ -385,7 +444,10 @@ class _AsaPropia(man.Manipulador):
             estado["giro"] += (s - estado["previo"] + 180) % 360 - 180
             estado["previo"], medida = s, float(estado["m0"]) + estado["giro"]
         elif self.asa.guia == "plano":
-            medida = tuple(float(x) for x in estado["m0"] + s - estado["s0"])
+            imantado = self._candidato_cerca(g, pos)
+            xy = (coordenadas_de_asa(self.asa, self.ancla, self.direccion, imantado) if imantado is not None
+                  else estado["m0"] + s - estado["s0"])
+            medida = tuple(float(x) for x in xy)
         else:
             medida = float(estado["m0"] + s - estado["s0"])
         try:
@@ -399,16 +461,24 @@ class _AsaPropia(man.Manipulador):
         return [] if donde is None or not self.con_caja else [(self.clave, donde[2])]
 
 
-def _manipulador(clave, asa, estado, v):
-    """El manipulador nativo que dibuja y arrastra un descriptor del SDK; None si todavía no tiene dónde ir."""
+def _manipulador(clave, asa, estado, v, corrido=None, base=None):
+    """El manipulador nativo que dibuja y arrastra un descriptor del SDK; None si todavía no tiene dónde ir. `corrido`:
+    los tres valores de una tríada; `base`: de dónde sale la flecha que va sobre el resultado."""
     donde = _ancla(asa, estado, v)
     if donde is None:
         return None
     punto, direccion = donde
+    punto = punto if base is None else base
+    if isinstance(asa, Triada):
+        triada = man.Triada(punto + np.array(corrido), claves=(clave, asa.y, asa.z), giros=tuple(asa.giros) or None)
+        triada.ident = f"triada:{clave}"
+        return triada
     if isinstance(asa, CajaValor):
         return _SoloCaja(clave, punto)
     if isinstance(asa, AsaPropia):
-        return _AsaPropia(clave, asa, punto, direccion)
+        caras = [e for h in v.get(asa.enganche) or [] if (e := man.entidad(h, estado)) is not None and e.tipo in ("cara", "perfil")]
+        return _AsaPropia(clave, asa, punto, direccion,
+                          [(np.asarray(q, float), t) for e in caras for q, t in man.puntos_enganche_cara(e.forma)])
     topes = {"minimo": asa.minimo, "maximo": asa.maximo}
     if isinstance(asa, Angulo):
         clase = man.AnilloAngulo if isinstance(asa, AnilloAngulo) else man.Angulo

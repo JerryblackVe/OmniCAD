@@ -51,7 +51,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 21 | P-438 | Smart Gizmo (Gerardo 11/12): Repartir piezas y apoyar en cualquier plano |
 | 23 | P-440 | SDK, límites para plugins (Gerardo 11/12): Motor externo persistente y previa rápida |
 | 25 | P-442 | SDK, límites para plugins (Gerardo 11/12): Un solo paquete instalable |
-| 26 | P-443 | SDK, límites para plugins (Gerardo 11/12): Asas que siguen la pieza y enganchan |
 | 27 | ASM-21 | Componentes (revisión 11/12): abrir un .f3d conserva los componentes |
 | 28 | ASM-22 | Componentes (revisión 11/12): exportar STEP con componentes y nombres |
 | 29 | ASM-23 | Componentes (revisión 11/12): insertar un diseño sin aplanarlo |

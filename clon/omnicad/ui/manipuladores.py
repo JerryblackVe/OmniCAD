@@ -595,13 +595,7 @@ class Posicion(Manipulador):
         relleno = AMARILLO_ACTIVO if activo is not None else (1.0, 1.0, 1.0)
         prims = [("lineas", cruz, color, 1.8)]
         enganche = self._enganchado()
-        for p, tipo in self.candidatos:          # marcas de enganche: el centro de la cara, esquinas, puntos medios
-            if enganche is not None and p is enganche:
-                continue
-            kp = self.esc(g, p)
-            prims += _disco(g.visor, p, (4.5 if tipo == "centro" else 3.2) * kp, (1.0, 1.0, 1.0), borde=BORDE_ESFERA)
-        if enganche is not None:                 # enganchado: la marca se pone azul y más grande
-            prims += _disco(g.visor, enganche, 6.5 * self.esc(g, enganche), AMARILLO_ACTIVO, borde=BORDE_ESFERA)
+        prims += marcas_enganche(self, g, self.candidatos, enganche)
         return prims + _disco(g.visor, self.punto, 5.5 * k, relleno, borde=BORDE_ESFERA)
 
     def tocar(self, g, q):
@@ -636,6 +630,18 @@ class Posicion(Manipulador):
         d[~ok] = np.inf
         i = int(np.argmin(d))
         return self.candidatos[i][0] if d[i] <= ENGANCHE_PX else None
+
+
+def marcas_enganche(asa, g, candidatos, enganche):
+    """Marcas de enganche (el centro de la cara, esquinas, puntos medios); la enganchada, azul y más grande."""
+    prims = []
+    for p, tipo in candidatos:
+        if enganche is None or p is not enganche:
+            prims += _disco(g.visor, p, (4.5 if tipo == "centro" else 3.2) * asa.esc(g, p), (1.0, 1.0, 1.0),
+                            borde=BORDE_ESFERA)
+    if enganche is not None:
+        prims += _disco(g.visor, enganche, 6.5 * asa.esc(g, enganche), AMARILLO_ACTIVO, borde=BORDE_ESFERA)
+    return prims
 
 
 class Angulo(Manipulador):

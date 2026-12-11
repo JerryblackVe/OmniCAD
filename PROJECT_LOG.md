@@ -7,6 +7,7 @@
   P-441: puerto de entrada brep/step opcional con el nombre del campo (`preparar_archivos` ya acepta callables).
   P-440: medir con el `.omplugin` de Rust (`cargo build --release --offline` en `11_motor_externo/rust`): hoy 821 ms.
 - **2026-12-11 · P-439.** Motor externo: Nuevo/Unir/Cortar/Intersecar con campos `operacion`/`objetivos` (SDK 1.25), `sdk_motor.py`; `test_sdk_*` 2043 passed, 34 skipped; ruff limpio.
+- **2026-12-11 · P-443 (SDK 1.28).** Asas de plugin: flecha sobre la cara del resultado, asa propia con enganche y `sdk.Triada`. `sdk.py`, `ui/comandos/plugins.py`, `test_sdk_asas.py`. Rama `item/P-443`, sin mergear.
 - **2026-12-11 · Plan SDK.** Gerardo sacó del plan los ejemplos C/C++ (quitados de P-397 y del plan 3.0) y la placa de video (fila P-284 borrada; su código sigue en main, sin probar con GPU real).
 - **2026-12-11 · Traspaso componentes-graves.** Hechos: B-1134 (rama item/B-1134, 770434d5), B-1135+1139+1140 (item/B-1135, 9b521f25). Faltan B-1136 (menú Activar en navegador.py ~775) y B-1137 (renombrar sin recalcular). Test preexistente rojo: test_b344.
 - **2026-12-11 · B-1135, B-1139, B-1140 (componente activo).** Lo nuevo sigue a la unión (pose_activo; boceto en cara ancla origen), «Padre» admite raíz, borrar el activo se frena. Tests: test_b1135_componente_activo.

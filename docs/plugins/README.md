@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.23** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.28** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -119,7 +119,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`; Unir y Cortar con un motor externo, `"1.25"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`; Unir y Cortar con un motor externo, `"1.25"`, `sdk.Triada`, `sobre_resultado` y `enganche`, `"1.28"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -407,6 +407,10 @@ previa, al teclear se mueve el asa y Esc no deja nada. El plugin solo la declara
 - `factor`: cuántos milímetros se aleja el asa por cada milímetro del campo (p. ej. `0.5` si el campo es un diámetro).
 - Una declaración mal armada no carga y `list_plugins` dice por qué. `describe_operation` informa en `handles` qué
   campo mueve cada asa.
+- `sdk.Flecha(…, sobre_resultado=True)` (SDK 1.28): la punta queda sobre la cara nueva del resultado de la vista previa
+  que mira hacia la flecha, aunque el resultado no crezca igual que el campo. Sirve con una cara plana.
+- `sdk.Triada("zonas", y="dy", z="dz")` (SDK 1.28), en el campo `longitud` de X: la tríada de Mover/copiar, que escribe
+  los tres campos y se dibuja en el ancla corrida por ellos. `giros=("rx", "ry", "rz")` le suma los anillos.
 
 ### Asas propias (SDK 1.24)
 
@@ -436,6 +440,8 @@ sdk.AsaPropia("perfil", guia="plano", direccion=(0, -1, 0), donde=esquina, mover
   numéricos de la tarjeta; `minimo` y `maximo` topean las guías `recta` y `giro`.
 - `dibujos(punto, valores)`: dibujos del asa alrededor de su punto (sin rótulos); sin él, un punto. `agarre`: a cuántos
   píxeles se la toma (1 a 60).
+- `enganche="caras"` (SDK 1.28, guía «plano»): al arrastrar, el asa se pega al centro, las esquinas, los medios y los
+  centros de arco de las caras elegidas en ese campo, como al ubicar un agujero.
 - Si el código del plugin falla, la tarjeta lo dice en un renglón y el asa no se ve.
 - Para los agentes, `drag_plugin_handle` devuelve lo que escribiría el arrastre; el resultado va a `run_operation`.
 
