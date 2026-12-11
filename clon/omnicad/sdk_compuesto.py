@@ -63,10 +63,27 @@ class Compuesta(Operacion):
                     raise ErrorOperacion("Pisa lo de un paso anterior: va uno de cada clase.")
                 previos = ahora
             except (ErrorOperacion, geo.ErrorGeometria, ErrorExpresion, ent.ErrorReferencia, ErrorAPI) as e:
-                raise ErrorOperacion(f"Paso {n} ({nombre}): {getattr(e, 'mensaje', e)}") from e
+                raise ErrorOperacion(f"Paso {n} ({nombre}): {getattr(e, 'mensaje', e)}",
+                                     campo=self._campo_de(paso)) from e
             propios = [c for c in propios if c in dict.keys(estado.cuerpos)]
             propios += [c for c in dict.keys(estado.cuerpos) if c not in antes]
             self._usados |= op.dependencias() - {self.id}
+
+    def _campo_de(self, paso):
+        """P-423: la clave de la tarjeta cuyo valor usa el paso que falló, para pintar ese campo. Si dos campos valen lo
+        mismo y el paso los usa, no se marca ninguno (shortcut: se compara por valor; abrirlo si hace falta un `campo` explícito)."""
+        usados = set()
+        pila = [paso.get("params") if isinstance(paso, dict) else None]
+        while pila:
+            x = pila.pop()
+            if isinstance(x, dict):
+                pila += list(x.values())
+            elif isinstance(x, (list, tuple)):
+                pila += list(x)
+            elif isinstance(x, str):
+                usados.add(x)
+        claves = [k for k in self.EXPRESIONES if self.p.get(k) and isinstance(self.p[k], str) and self.p[k] in usados]
+        return claves[0] if len(claves) == 1 else ""
 
     def _anotadas(self, estado):
         """Lo que el modelo guarda con el id de este paso (planos, ejes, puntos, bocetos, componentes…); un SCU o un

@@ -252,7 +252,8 @@ class Taco(Compuesta):
 - Para elegir algo que nace dentro del paso: `{"edges": "|Z"}` o `{"faces": ">Z"}` (los selectores de `find_edges` y
   `find_faces`, sobre los cuerpos que creó esta herramienta; `"body": id` elige otro), `"$cuerpo"` (el último creado)
   y `"$cuerpos"` (todos). Se resuelven en cada recálculo.
-- Si un paso falla, falla la herramienta entera y el error dice cuál: «Paso 2 (Empalme): …».
+- Si un paso falla, falla la herramienta entera y el error dice cuál: «Paso 2 (Empalme): …», y la tarjeta
+  pinta en rojo el campo que ese paso usa (si es uno solo).
 - No entran bocetos (se eligen en la tarjeta), otra herramienta compuesta ni los pasos que leen otro archivo.
   Planos, ejes, puntos y demás cosas que no son cuerpos: uno de cada clase como máximo.
 

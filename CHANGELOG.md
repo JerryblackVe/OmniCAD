@@ -68,7 +68,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** si una llamada de un agente se deshace sola, los plugins se enteran y retiran lo que habían mostrado.
 - **Plugins:** el error de una tarjeta de plugin o de un formato que se inserta ahora cabe en un renglón, con el texto entero aparte (al pasar el cursor o en «Más información»).
 - **Plugins:** un clic sobre la vista previa de una tarjeta ya no deja la arista o cara de la previa: Aceptar usa la del modelo y no pide «Volvé a elegir».
-- **Plugins:** cuando un paso de un plugin falla por un valor de la tarjeta, además del mensaje se pinta el campo que hay que corregir.
+- **Plugins:** cuando un paso de un plugin falla por un valor de la tarjeta, además del mensaje se pinta el campo que hay que corregir (también en las herramientas compuestas, donde el mensaje dice qué paso falló).
 - **Plugins:** el panel de un plugin que solo muestra datos ya no trae «Cancelar» además de «Cerrar».
 - **Plugins nativos:** desinstalar o actualizar un plugin con una tarea en curso ya no falla con un error confuso: avisa que hay trabajos en curso y no toca nada.
 - **Ensamblar:** «Activar componente» aparece en el clic derecho del componente en el navegador (y «Volver al componente predeterminado» en el activo).
