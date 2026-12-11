@@ -215,6 +215,6 @@ def test_en_el_boceto_se_arrastra_esc_no_cierra_nada_y_dibujar_sigue_igual(venta
     _soltar(lienzo, lejos)
     assert len(lienzo.clics) == 1                                           # un clic fuera de la marca dibuja
     teclas = []
-    sdk._MANEJADORES["tecla"].append(("mira", lambda doc, d: teclas.append(d["tecla"])))
+    sdk._MANEJADORES["tecla"].append(("mira", lambda doc, d: teclas.append((d["tecla"], d["donde"]))))
     _esc(lienzo)                                    # Qt ofrece dos veces el ShortcutOverride: el plugin la oye una
-    assert teclas == ["Esc"]
+    assert teclas == [("Esc", "boceto")]

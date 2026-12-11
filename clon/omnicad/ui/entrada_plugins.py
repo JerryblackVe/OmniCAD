@@ -39,7 +39,7 @@ class EntradaPlugins(QObject):
             self._cancelar()
             return False
         if t in (QEvent.ShortcutOverride, QEvent.KeyPress, QEvent.KeyRelease):
-            return self._teclado(e, t)
+            return self._teclado(w, e, t)
         if t == QEvent.Wheel:
             return self.entrada.puntero(self.v.doc, self._detalle(w, e, "rueda", Qt.NoButton,
                                                                   pasos=e.angleDelta().y() / 120))
@@ -80,7 +80,7 @@ class EntradaPlugins(QObject):
             return True
         return False
 
-    def _teclado(self, e, t):
+    def _teclado(self, w, e, t):
         if t == QEvent.KeyRelease:
             self._tecla = None
             return False
@@ -94,7 +94,7 @@ class EntradaPlugins(QObject):
             return reclamada
         arrastrando = self.entrada.duenio is not None
         detalle = {"tecla": QKeySequence(e.key()).toString(), "texto": e.text(), "mods": _mods(e.modifiers()),
-                   "repetida": e.isAutoRepeat()}
+                   "repetida": e.isAutoRepeat(), "donde": _donde(w)}
         reclamada = self.entrada.tecla(self.v.doc, detalle)
         if arrastrando and self.entrada.duenio is None:
             self._tragar = True             # Esc a mitad del arrastre: el botón sigue apretado
@@ -111,9 +111,9 @@ class EntradaPlugins(QObject):
 
     def _detalle(self, w, e, tipo, boton, **mas):
         pos = e.position()
-        boceto = hasattr(w, "a_mm")         # el lienzo del boceto; si no, el visor
+        boceto = _donde(w) == "boceto"
         visor = w.visor if boceto else w
-        d = {"tipo": tipo, "donde": "boceto" if boceto else "vista", "boton": _BOTONES.get(boton),
+        d = {"tipo": tipo, "donde": _donde(w), "boton": _BOTONES.get(boton),
              "mods": _mods(e.modifiers()), "pixel": [pos.x(), pos.y()],
              "mm_por_pixel": 1.0 / (w if boceto else visor).px_por_mm(), **mas}
         if visor is not None:
@@ -126,6 +126,10 @@ class EntradaPlugins(QObject):
                 p = w.plano
                 d["punto"] = [float(c) for c in p.origen + p.u * x + p.v * y]
         return d
+
+
+def _donde(w):
+    return "boceto" if hasattr(w, "a_mm") else "vista"      # el lienzo del boceto; si no, el visor
 
 
 def _mods(modificadores):

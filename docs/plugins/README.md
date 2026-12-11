@@ -616,7 +616,7 @@ Del `presionar` que tomaste hasta soltar, solo tu plugin recibe `arrastrar`, `so
 | `rayo` | `[origen, dirección]` en mm: lo que hay bajo el mouse está sobre esa recta |
 | `xy` / `punto` | Solo en el boceto: el punto en mm del boceto y en el espacio |
 
-`tecla` trae `tecla` (`"Esc"`, `"A"`, `"Left"`…), `texto`, `mods` y `repetida`. Con un arrastre tuyo en curso,
+`tecla` trae `tecla` (`"Esc"`, `"A"`, `"Left"`…), `texto`, `mods`, `repetida` y `donde`. Con un arrastre tuyo en curso,
 Esc no llega como tecla: llega como `cancelar`.
 
 Para probarlos sin mouse, `send_plugin_input` (MCP y CLI) manda esos mismos diccionarios, en orden:
