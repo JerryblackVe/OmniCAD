@@ -15,6 +15,7 @@ no rechaza y deja un aviso de un renglón."""
 import time
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire
@@ -185,3 +186,13 @@ def test_caliente_el_veredicto_sale_de_un_analisis_que_llego():
         desfasada = sf.desfasar_superficie(lamina, 0.1)
     assert geo.es_valida(desfasada)
     assert completos and any(completos), "el análisis del desfase no llegó a terminar"
+
+
+def test_cruce_en_el_vertice_compartido_no_cuenta():
+    """B-1121: el par de triángulos de la tina en Linux (casi coplanares, comparten dos vértices) no es un cruce; uno
+    que atraviesa de verdad, aun compartiendo un vértice, sí lo es."""
+    par = np.array([[[46.671383303345884, 16.672268981519764, 56.91185329861113], [55.0, 25.0, 85.34], [30.0, 0.0, 0.0]],
+                    [[46.65998600798745, 16.658163781533197, 56.865553385416675], [30.0, 0.0, 0.0], [55.0, 25.0, 85.34]]])
+    assert sm._cruces_triangulacion(par) == 0
+    cruzados = np.array([[[0, 0, 0], [10, 0, 0], [0, 10, 0]], [[0, 0, 0], [2, 2, -5], [2, 2, 5]]], float)
+    assert sm._cruces_triangulacion(cruzados) == 1

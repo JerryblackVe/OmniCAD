@@ -1736,3 +1736,16 @@ def test_b701_kerning_de_par_en_gris_con_el_cursor_al_inicio(app_qt):
     assert lz.opciones.get("ajustes_kerning", []) == []
     _tecla(lz, Qt.Key_Right)
     assert panel.par.isEnabled() and "No disponible" not in panel.par.toolTip()
+
+
+def test_entre_los_anchos_de_una_familia_gana_el_normal(monkeypatch):
+    """B-1122 / B-1128: con la Condensed primera en el disco, «DejaVu Sans» elige la normal; la otra, por su nombre."""
+    def reg(completo, ancho, peso):
+        return {"familia": "Muestra", "completo": completo, "ruta": f"{completo}.ttf", "peso": peso, "ancho": ancho,
+                "cursiva": False, "ejes": {}}
+
+    monkeypatch.setattr(fuentes, "_CATALOGO", [reg("Muestra Condensed", 3, 400), reg("Muestra Condensed Bold", 3, 700),
+                                               reg("Muestra", 5, 400), reg("Muestra Bold", 5, 700)])
+    assert fuentes.buscar_fuente("Muestra")["completo"] == "Muestra"
+    assert fuentes.buscar_fuente("Muestra", negrita=True)["completo"] == "Muestra Bold"
+    assert fuentes.buscar_fuente("Muestra Condensed")["completo"] == "Muestra Condensed"

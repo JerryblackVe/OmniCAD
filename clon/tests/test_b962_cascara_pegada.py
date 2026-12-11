@@ -45,7 +45,7 @@ def test_la_arroba_unida_pegada_se_rechaza_sin_rodeo():
         sm._booleana_pegada = original
     assert len(prismas) == 1
     r, intactas = geo._booleana(forma, prismas[0], "unir", pegar=True, con_historial=True)
-    assert len(geo.caras(r)) > geo._MAX_CARAS_REVISADAS      # se revisa por partes, no entero
+    assert len(geo.caras(r)) > geo._MAX_CARAS_REVISADAS, fuentes.buscar_fuente("DejaVu Sans")["ruta"]  # por partes
     assert not BRepCheck_Analyzer(r).IsValid()                 # el kernel la deja rota (el caso de B-503)
     assert not geo._es_valida_tras_booleana(r, (forma, prismas[0]), intactas)
     problema = geo._problema_booleana(forma, prismas[0], "unir", r, geo._volumenes_entrada(forma, prismas[0]),

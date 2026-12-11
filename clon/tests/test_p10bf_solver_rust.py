@@ -4,8 +4,8 @@
 `tests/datos/p10bf_solver_ref.json` se grabó con el solver de Python ANTES de escribir la versión Rust (método de
 `docs/plan_fluidez.md`): resolver, arrastrar con `previo` y grados de libertad en bocetos con líneas, círculos, arcos y
 cotas. Las dos vías (Rust y `OMNICAD_SIN_RUST=1`) tienen que dar lo mismo, con tolerancia 1e-9 mm.
-La referencia se grabó en Linux: en otra plataforma el solver de antes ya se aparta hasta 3e-7 mm (medido en Windows
-el 2026-12-03, con el nuevo idéntico bit a bit al anterior), así que ahí se compara con 1e-6 y vale la prueba entre vías.
+La referencia se grabó en una máquina Linux: en otra el solver de antes ya se aparta (hasta 3e-7 mm en Windows el
+2026-12-03, y 1,4e-9 en el Linux de GitHub, B-1119), así que contra ella se compara con la tolerancia del solver (1e-6).
 Regrabar (solo si cambia el solver a propósito): `python tests/test_p10bf_solver_rust.py` con `OMNICAD_SIN_RUST=1`.
 """
 import json
@@ -25,7 +25,7 @@ from omnicad.restricciones import solver as S  # noqa: E402
 
 REF = Path(__file__).resolve().parent / "datos" / "p10bf_solver_ref.json"
 TOL = 1e-9
-TOL_REF = TOL if sys.platform == "linux" else 1e-6
+TOL_REF = S.TOLERANCIA
 
 
 def poligono(n=24):

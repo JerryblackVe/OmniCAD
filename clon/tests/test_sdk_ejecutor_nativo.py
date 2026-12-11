@@ -455,3 +455,23 @@ def test_p273_cancelar_preparacion_limpia(tmp_path, monkeypatch):
         ejecutor.iniciar_tarea("motor", "unir", entradas={"a": lambda p: p.write_bytes(b"a"), "b": copiar_b},
                                cancelacion=cancelacion)
     assert not any((tmp_path / "trabajos").iterdir())
+
+
+def test_linux_con_systemd_viejo_se_pide_sin_oompolicy(monkeypatch):
+    """B-1125: el systemd de Ubuntu 22.04 rechaza `OOMPolicy` en un scope; se reintenta sin ella. Otro error no."""
+    pedidos, falla = [], ["Unknown assignment: OOMPolicy=continue"]
+
+    def lanzar(self, argv, entorno):
+        pedidos.append(self._politica_oom)
+        if falla:
+            raise ejecutor.ControlesNoDisponibles(f"No se pudo crear el grupo de control ({falla.pop()})")
+
+    clase = ejecutor._EjecucionLinux
+    monkeypatch.setattr(clase, "_politica_oom", ("-p", "OOMPolicy=continue"))   # en 22.04 otra prueba ya la vació
+    monkeypatch.setattr(clase, "_lanzar_en_grupo", lanzar)
+    clase.__new__(clase)._lanzar([], {})
+    assert pedidos == [("-p", "OOMPolicy=continue"), ()]
+    falla.append("systemd no respondió")
+    with pytest.raises(ejecutor.ControlesNoDisponibles, match="no respondió"):
+        clase.__new__(clase)._lanzar([], {})
+    assert len(pedidos) == 3

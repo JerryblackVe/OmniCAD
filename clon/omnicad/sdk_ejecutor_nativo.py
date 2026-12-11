@@ -416,7 +416,22 @@ class _EjecucionLinux(_Ejecucion):
     Este mecanismo solo aporta límites. iniciar_tarea exige también el aislamiento de P-271.
     """
 
+    # Sin esto systemd borra el grupo al saltar el tope y no queda `memory.events` para saber que fue memoria.
+    _politica_oom = ("-p", "OOMPolicy=continue")
+
     def _lanzar(self, argv, entorno):
+        try:
+            self._lanzar_en_grupo(argv, entorno)
+        except ControlesNoDisponibles as exc:
+            # B-1125: antes de systemd 253 (Ubuntu 22.04) un scope no conoce la propiedad y no arranca nada; tampoco
+            # borra el grupo al saltar el tope, así que se pide sin ella (y ya no se vuelve a probar).
+            if "Unknown assignment: OOMPolicy" not in str(exc):
+                raise
+            _EjecucionLinux._politica_oom = ()
+            self._proceso, self._fin_confirmado = None, False     # el primero ya terminó
+            self._lanzar_en_grupo(argv, entorno)
+
+    def _lanzar_en_grupo(self, argv, entorno):
         self._cgroup = None
         try:
             systemd_run, nice = (str(aislamiento._ruta_sistema("/usr/bin/" + n))
@@ -430,9 +445,7 @@ class _EjecucionLinux(_Ejecucion):
             [nice, "-n", "10", systemd_run, "--user", "--scope", "--quiet", "--collect", "--no-ask-password",
              "--unit", unidad,
              "-p", f"MemoryMax={memoria}", "-p", "MemorySwapMax=0", "-p", f"TasksMax={MAXIMO_PROCESOS}",
-             # sin esto systemd borra el grupo al saltar el tope y no queda `memory.events` para saber que fue memoria
-             "-p", "OOMPolicy=continue",
-             "--", "/bin/sh", "-c", _CENTINELA, "centinela", *argv],
+             *self._politica_oom, "--", "/bin/sh", "-c", _CENTINELA, "centinela", *argv],
             cwd=self.carpeta, env={**entorno, **sesion}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, close_fds=True)
         habilitado = False

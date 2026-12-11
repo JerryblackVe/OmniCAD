@@ -19,7 +19,7 @@ def _partes(espaciado):
 def test_letras_encimadas_dan_un_perfil_sin_astillas():
     (sueltas, (letras_sueltas, _)) = _partes(0.0)
     perfiles, (letras, huecos) = _partes(-4.0)             # la segunda «O» entra en el hueco de la primera
-    assert len(letras_sueltas) == 2 and len(perfiles) == 3
+    assert len(letras_sueltas) == 2 and len(perfiles) == 3, fuentes.buscar_fuente("DejaVu Sans")["ruta"]
     assert len(letras) == 1 and len(huecos) == 2           # antes: 7 piezas y los huecos contados como letras
     assert min(p.area for p in perfiles) > 1.0
     anillo = letras_sueltas[0].area

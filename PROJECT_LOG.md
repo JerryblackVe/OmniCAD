@@ -1,5 +1,15 @@
 ## Registro
+- **2026-12-11 · Traspaso CI-pruebas arreglos.** Rama `item/CI-pruebas` sin mergear. Corrida 48808908530: solo B-1094, B-1095 y B-1119 (22.04). Abiertos B-1126/27/29 y 1131–1133. Informe: CI_informe_arreglos.md.
+- **2026-12-11 · B-1119 (Parcial), B-1124.** El solver se compara con su tolerancia (queda Ubuntu 22.04). La previa barata: mejor de 3, cada una con el comando recién abierto (11–21 ms).
+- **2026-12-11 · B-1122, 1128, 1125.** Confirmados en GitHub (48801180854): fuentes en Linux 24.04 y motor en 22.04 (61 pasan, tope de memoria avisa «memoria»).
+- **2026-12-11 · B-1120.** Con Liberation Sans la app calcula bien (igual que una erosión aparte); el test ya no depende de la fuente. 3 verdes con Arial, DejaVu y Liberation.
+- **2026-12-11 · B-1123.** El test de unión libre acepta también «unir sin resultado estanco»: es otro error a propósito, nunca silencio.
+- **2026-12-11 · B-1124.** La previa barata se mide la mejor de 3 (`_tiempo.mejor_tiempo`), tope 50 ms igual. Verde en la PC.
+- **2026-12-11 · B-1130.** El test del vigía mide 6 s (Windows cuenta CPU de a 15,6 ms). Verde en la PC.
+- **2026-12-11 · B-1121.** Vaciado en Linux: el cruce de la malla era una arista que sólo toca el vértice compartido (triángulos casi coplanares); ya no cuenta. WSL: 0 cruces, mismo volumen; `test_cruce_en_el_vertice_compartido_no_cuenta`.
+- **2026-12-11 · B-1118.** Humo: el 2.º clic del rectángulo caía en el agujero de la placa y el enganche de B-1056 lo proyectaba (como Fusion); se movió a (30, 30). Humo en Windows: TODO OK.
 - **2026-12-11 · CI-pruebas.** `pruebas.yml`: ruff, suite y humo (Linux) en GitHub; `ci_tests.py` corta trabados en Linux. Corrida final 48783827531; rojos nuevos B-1118 a B-1130, esperados B-1094 y B-1095. Rama `pruebas/ci`.
+- **2026-12-11 · CI-pruebas.** B-1118…B-1130 revisados sin arreglar: causa o intento en cada fila (WSL y PC). B-1118 falla también en Windows (enganche de B-1056); B-1122/1128, DejaVu Condensed simulada; B-1121 es de la app; B-1119, 1120, 1123, 1124 y 1130, pruebas frágiles.
 - **2026-12-11 · Integración SDK 3.0.** P-411 + P-426…P-430 en main (SDK 1.24), sin push a main. Ejemplos 14_ repetidos: quedan 14_camara, 17_selectores y 18_interfaz. Nueva B-1116. pytest 8633 OK; rojos previos B-961 y B-1094; ruff limpio. Capturas a 100 % miradas.
 - **2026-12-11 · Cola Smart Gizmo y rojo del SDK.** `sdk.py` ya no importa el kernel (1583 tests OK, ruff limpio). En cola: B-1117, P-433…P-438, B8 y B7 (`ahora.md` 5–13), pedidos por Gerardo.
 - **2026-12-11 · Límites del SDK en cola.** P-439…P-443 (`ahora.md` 14–18), pedidos por Gerardo; verificados leyendo el código, sin ejecutar. Los topes de 8 controles y 15 campos quedan a propósito.
@@ -779,6 +789,7 @@
 
 ## Lecciones aprendidas
 - [2026-12-11] Después de matar un `Popen`, hacer `wait()`: si no, pytest falla por `ResourceWarning`. · Evidencia: `tests/test_ci_tests.py`.
+- [2026-12-11] Antes de dar un rojo de CI por «de Linux», correr lo mismo en la PC. · Evidencia: la humo de B-1118 da las mismas 4 FALLA en Windows.
 - [2026-12-11] Ítems en paralelo que agregan un ejemplo de plugin: el número de carpeta se asigna en el brief. · Evidencia: P-426, P-428 y P-430 crearon tres «14_» (integración 3cdcf1e1).
 - [2026-12-11] Selección por ventana «que cruza»: muestrear la arista en píxeles de pantalla, no en el espacio (16 puntos por tramo dejaban huecos de 34 px). · Evidencia: `test_la_ventana_que_cruza_toma_la_arista_cortada_al_medio`.
 - [2026-12-11] En la vista, el Navegador tapa la esquina de arriba a la izquierda: un cartel de pantalla va abajo a la derecha, y se mira en la captura (un test de posición no lo ve). · Evidencia: captura `torre_claro_moderno_100.png` de P-429 sin el cartel en (16, 16).
