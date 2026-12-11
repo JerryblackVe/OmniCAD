@@ -42,10 +42,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      OMNICAD_VALIDACION: comparar    # como el cierre nocturno (scripts/suite_noche.sh)
-      OMNICAD_PRUEBA_VENTANA: minimizada
-      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -68,6 +64,8 @@ jobs:
       - name: Tests
         if: matrix.parte != 'humo'
         working-directory: clon
+        env:
+          OMNICAD_VALIDACION: comparar    # como el cierre nocturno (scripts/suite_noche.sh)
         run: |
           pantalla=; [ "$RUNNER_OS" = Linux ] && pantalla="xvfb-run -a"
           $pantalla "$PY" ../scripts/ci_tests.py ${{ matrix.parte }}
@@ -75,6 +73,9 @@ jobs:
         if: matrix.parte == 'humo'
         timeout-minutes: 30
         working-directory: clon
+        env:
+          OMNICAD_PRUEBA_VENTANA: minimizada
+          PYTHONIOENCODING: utf-8
         run: |
           pantalla=; [ "$RUNNER_OS" = Linux ] && pantalla="xvfb-run -a"
           $pantalla "$PY" OmniCAD.py --prueba-humo
