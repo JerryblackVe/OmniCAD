@@ -548,6 +548,9 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 /* borde de abajo más grueso: sombra suave sin pasar el texto por un efecto gráfico (que lo pone borroso) */
 #tarjeta_inicio { background: $tarjeta; border: 1px solid $borde_suave; border-bottom: 3px solid $borde_suave;
                   border-radius: ${radio_grande}px; }
+#tarjeta_galeria { background: $tarjeta; border: 1px solid $borde_suave; border-bottom: 3px solid $borde_suave;
+                   border-radius: ${radio_grande}px; }
+#galeria_titulo { font-weight: 600; }
 #tarjeta_inicio[pulsable="true"]:hover { border-color: $acento; }
 #tarjeta_inicio[pulsable="true"]:focus { border: 2px solid $acento; }
 #tarjeta_inicio[primaria="true"] { background: $boton_primario; border-color: $boton_primario; }

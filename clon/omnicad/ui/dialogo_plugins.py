@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, 
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QToolButton, QVBoxLayout)
 
-from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes,
+from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_galeria, sdk_gestor_nativo, sdk_paquetes,
                 sdk_recarga)
 from . import temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
@@ -114,7 +114,7 @@ class DialogoPlugins(QDialog):
         self.setWindowTitle("Plugins")
         self.setObjectName("dlg_plugins")
         self.ensurePolished()     # con la letra del tema: que un error de 60 letras entre en un renglón (UX-9, UX-17)
-        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 84)  # el pie lleva 5 botones
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Activá solo plugins de confianza.", wordWrap=True))
         self.lista = QListWidget()
@@ -157,7 +157,17 @@ class DialogoPlugins(QDialog):
         self.instalar.setToolTip("Elegir un plugin de tu computadora")
         self.instalar.clicked.connect(self._instalar)
         pie.insertWidget(1, self.instalar)
-        self.setTabOrder(self.boton_ayuda, self.instalar)
+        self.galeria = QPushButton("Galería…")
+        self.galeria.setToolTip("Plugins de ejemplo para instalar con un clic")
+        self.galeria.clicked.connect(self._abrir_galeria)
+        pie.insertWidget(1, self.galeria)
+        self.pedir = QPushButton("Pedile a la IA…")
+        self.pedir.setToolTip("Contá qué herramienta querés y se arma el pedido para tu IA")
+        self.pedir.clicked.connect(self._pedir_a_la_ia)
+        pie.insertWidget(2, self.pedir)
+        self.setTabOrder(self.boton_ayuda, self.galeria)
+        self.setTabOrder(self.galeria, self.pedir)
+        self.setTabOrder(self.pedir, self.instalar)
         self.setTabOrder(self.instalar, self.boton_cancelar)
         # Alto de partida: al elegir otro plugin cambia la lista, no la ventana.
         self.resize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 22)
@@ -185,6 +195,7 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, "No se pudieron listar los plugins", True)
             self.boton_ok.setEnabled(False)
             self.instalar.setEnabled(False)
+            self.galeria.setEnabled(False)
             return False
         for nombre in sorted(set(instalados) | seleccion):
             cantidad = instalados.get(nombre, 0)
@@ -217,6 +228,7 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, "No hay plugins instalados")
         if "OMNICAD_PLUGINS" in os.environ:
             self.instalar.setEnabled(False)
+            self.galeria.setEnabled(False)
             self.lista.setEnabled(False)
             self.boton_ok.setEnabled(False)
             _decir(self.estado, "Controlado por OMNICAD_PLUGINS")
@@ -332,6 +344,7 @@ class DialogoPlugins(QDialog):
             boton.setVisible(sirve)
         for i, boton in enumerate(boton for boton, sirve in botones if sirve):
             self.acciones.addWidget(boton, i // 2, i % 2)
+        self.acciones.activate()    # B-1161: sin esto, hasta el próximo ciclo los botones nuevos quedan en la esquina
 
     def _correr(self):
         # Esta tarjeta es modal: si la tarea se abriera encima, el resultado quedaría tapado y Ctrl+Z no andaría
@@ -529,18 +542,12 @@ class DialogoPlugins(QDialog):
             return
         try:
             avisos = []
-            sdk_paquetes.inspeccionar(Path(ruta), sdk.GRUPO_ENTRADA, sdk._id_valido, avisar=avisos.append)
-            confirmacion = QMessageBox(QMessageBox.Question, "Instalar plugin",
-                                       "¿Instalar? Hacelo solo si confiás en quien lo hizo.",
-                                       QMessageBox.Yes | QMessageBox.No, self)
-            confirmacion.setDefaultButton(QMessageBox.No)
-            confirmacion.setTextFormat(Qt.PlainText)
-            if avisos:
-                confirmacion.setInformativeText(f"⚠ {avisos[0][0]}")
-                confirmacion.setDetailedText("\n".join(" — ".join(aviso) for aviso in avisos))
-            respuesta = confirmacion.exec()
+            punto = sdk_paquetes.inspeccionar(Path(ruta), sdk.GRUPO_ENTRADA, sdk._id_valido, avisar=avisos.append)
+            from .dialogo_instalar_plugin import DialogoInstalarPlugin     # perezoso: importa la galería, que importa este módulo
+            confirmacion = DialogoInstalarPlugin(punto.name, sdk_galeria.permisos_paquete(Path(ruta)), avisos, self)
+            aceptado = confirmacion.exec() == QDialog.Accepted
             confirmacion.deleteLater()
-            if respuesta != QMessageBox.Yes:
+            if not aceptado:
                 return
             seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
             sdk.instalar_plugin(ruta)
@@ -550,6 +557,16 @@ class DialogoPlugins(QDialog):
             return
         if self._listar(seleccion):
             _decir(self.estado, "Instalado. Marcalo para usarlo.", ok=True)
+
+    def _pedir_a_la_ia(self):
+        from .dialogo_pedido_ia import DialogoPedidoIA
+        DialogoPedidoIA(self).exec()
+
+    def _abrir_galeria(self):
+        from .dialogo_galeria import DialogoGaleria
+        seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
+        DialogoGaleria(self).exec()
+        self._listar(seleccion | set(sdk.autorizados()))
 
     def _instalar_nativo(self, ruta):
         """Instala sin autorizar: los permisos se ven y se aceptan en «Autorizar…»."""

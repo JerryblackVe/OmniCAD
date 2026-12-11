@@ -5,12 +5,13 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QSettings, QStandardPaths, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QLabel, QMessageBox
 from test_sdk_gestor_nativo import _paquete
 from test_sdk_paquetes import rueda
 
 from omnicad import sdk, sdk_gestor_nativo
 from omnicad.ui import dialogo_plugins
+from omnicad.ui.dialogo_instalar_plugin import DialogoInstalarPlugin
 from omnicad.ui.dialogo_plugins import DialogoAutorizarNativo, DialogoPlugins, DialogoPreferenciasPlugin
 
 
@@ -72,6 +73,21 @@ def test_solo_se_ven_los_botones_que_sirven(app_plugins, tmp_path):
     dlg.close()
 
 
+def test_botones_nuevos_no_quedan_en_la_esquina(app_plugins, tmp_path):
+    """B-1161: al aparecer, los botones van a la grilla en el acto; si no, se dibujan encima del texto de arriba."""
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "plugins" / "prueba.whl").write_bytes(b"")
+    dlg = DialogoPlugins()
+    dlg.show()
+    dlg.lista.setCurrentItem(None)
+    dlg.lista.setCurrentItem(dlg._items["prueba"])                   # sin procesar eventos: como la primera vista
+    for boton in (dlg.actualizar, dlg.eliminar):
+        assert boton.isVisible() and boton.y() > dlg.lista.geometry().bottom()
+    dlg.lista.setCurrentItem(None)
+    assert not dlg.eliminar.isVisible()
+    dlg.close()
+
+
 def test_variable_bloquea_edicion(app_plugins, monkeypatch):
     monkeypatch.setenv("OMNICAD_PLUGINS", "prueba")
     dlg = DialogoPlugins()
@@ -94,10 +110,11 @@ def test_instalar_avisa_antes_de_confirmar_y_no_activa(app_plugins, monkeypatch,
     llamados = []
 
     def confirmar(caja):
-        assert caja.defaultButton() is caja.button(QMessageBox.No)
-        assert "calculo.py:1" in caja.detailedText()
-        confirmaciones.append(caja.informativeText())
-        return QMessageBox.No if len(confirmaciones) == 1 else QMessageBox.Yes
+        assert caja.boton_cancelar.isDefault() and not caja.boton_ok.isDefault()      # Enter no instala
+        assert "calculo.py:1" in caja.detalle.toPlainText()
+        assert "Se lee de su código; no es un límite" in " ".join(l.text() for l in caja.findChildren(QLabel))
+        confirmaciones.append(caja.aviso.text())
+        return QDialog.Rejected if len(confirmaciones) == 1 else QDialog.Accepted
 
     def instalar(ruta):
         llamados.append(ruta)
@@ -105,7 +122,7 @@ def test_instalar_avisa_antes_de_confirmar_y_no_activa(app_plugins, monkeypatch,
                                                                SimpleNamespace(name="otro")])
         return "otro"
 
-    monkeypatch.setattr(QMessageBox, "exec", confirmar)
+    monkeypatch.setattr(DialogoInstalarPlugin, "exec", confirmar)
     monkeypatch.setattr(sdk, "instalar_plugin", instalar)
     QTest.mouseClick(dlg.instalar, Qt.LeftButton)
     assert llamados == []
@@ -138,15 +155,11 @@ def test_selector_recuerda_carpeta_y_confirma_en_un_renglon(app_plugins, monkeyp
         return (str(ruta), "") if titulo == "Instalar plugin" else ("", "")
 
     def confirmar(caja):
-        assert "tus permisos" in caja.text() and "\n" not in caja.text()
-        caja.show()
-        etiqueta = next(l for l in caja.findChildren(QLabel) if l.text() == caja.text())
-        assert 0 < etiqueta.fontMetrics().horizontalAdvance(caja.text()) <= etiqueta.contentsRect().width()
-        caja.hide()
-        return QMessageBox.No
+        assert caja.aviso.text() == "" and "va a poder" in caja.findChildren(QLabel)[0].text()
+        return QDialog.Rejected
 
     monkeypatch.setattr(QFileDialog, "getOpenFileName", elegir)
-    monkeypatch.setattr(QMessageBox, "exec", confirmar)
+    monkeypatch.setattr(DialogoInstalarPlugin, "exec", confirmar)
     dialogo = DialogoPlugins()
     QTest.mouseClick(dialogo.instalar, Qt.LeftButton)
     dialogo.close()

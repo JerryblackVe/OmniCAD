@@ -1,6 +1,8 @@
 ## Registro
 - **2026-12-11 · B-1149.** `test_caida_dueno_grupo_real_barrera` usaba `/proc` y `killpg`: no corre en Windows y ahí fallaba. Ahora se salta fuera de Linux; la caída del dueño en Windows la cubre `test_caida_dueno_backend_produccion` (Job Object).
 - **2026-12-11 · P-423.** El error de un paso de una herramienta compuesta ahora lleva el campo de la tarjeta que ese paso usa (`Compuesta._campo_de`): la tarjeta lo pinta en rojo y el texto sale en 1 renglón, también con letra al 150 %. Prueba: `tests/test_p423_error_de_plugin_en_la_tarjeta.py` (3 OK).
+- **2026-12-11 · P-448 (SDK 1.33).** «Pedile a la IA…»: `sdk_pedido.py` arma el pedido (molde, reglas, entrega), `ui/dialogo_pedido_ia.py` (copiar, escribir en el Asistente sin enviar), botón en Plugins, `build_plugin_request`. test_sdk_pedido. Sin gasto. Nueva P-465.
+- **2026-12-11 · P-449 (SDK 1.32).** Galería de plugins: `sdk_galeria.py` (huella SHA-256, permisos del ejemplo, instalar y activar), `ui/dialogo_galeria.py`, botón Galería… en Plugins, `list_plugin_gallery`. test_sdk_galeria 9 OK. Nueva P-463 (índice en línea: decide Gerardo).
 - **2026-12-11 · B-1137, B-1150 (fila).** Renombrar componente o unión actualiza su nombre en los estados sin recalcular (documento.py `renombrar`). Test: test_b1137_renombrar. Fila nueva B-1150 (resto de B-1135).
 - **2026-12-11 · B-1136.** «Activar componente» / «Volver al predeterminado» en el menú real del componente (navegador.py `_menu`, handler `activar_componente` en ventana.py); quitado el bloque muerto de acciones_navegador. Test: test_p23_navegador::test_b1136.
 - **2026-12-11 · Ideas del SDK.** P-446 a P-450 (plugin llama a plugin, macros grabadas, «pedile a la IA», galería con un clic, diseño que viaja con sus plugins), después del SDK. Sin código.
@@ -2636,6 +2638,14 @@
   ⚠ PROJECT_LOG.md y documento.py tienen finales mixtos/CRLF: editar en binario, no con open() de texto. Tests con turno tardan por la cola (esperar, no repetir).
 - **2026-12-11 · P-431.** Los dibujos de un plugin (`plugin.mostrar`) se quitan solos si el diseño cambia (SDK 1.31): `sdk_vista.capas` descarta las de otra `Documento.firma_diseno`. Tests: test_p431_capas_se_actualizan, test_sdk_vista.
 - **2026-12-11 · P-440 (resto, Parcial).** Medido el custodio (Windows, en caliente): intérprete ~60 ms, imports ~100, revalidaciones P-271 ~130 (defensa, no se tocan), motor ~50; `-S` −6 ms. Custodio precalentado = cambio de confianza: recomendado NO; decide el maestro. Sin código.
+- **2026-12-11 · P-464.** Galería: `scripts/capturas_galeria.py` instala cada ejemplo con tarjeta, la abre en la ventana real y guarda `captura.png` (16 de 17; `06_formato` no tiene tarjeta). Miniatura de 4 a 5 renglones (`dialogo_galeria.py`). Test: `test_cada_ejemplo_con_tarjeta_trae_su_captura_y_no_cambia_la_huella`.
+- **2026-12-11 · P-465.** Instalar un `.whl` ajeno muestra qué toca (`sdk_galeria.permisos_paquete`, `DialogoInstalarPlugin`, `touches` en `check_plugin_package`). test_sdk_galeria y test_sdk_dialogo_plugins en verde, ruff limpio.
+- **2026-12-11 · Traspaso SDK (B-1161, P-464, P-465).** B-1161 cerrado en `item/B-1161` (base item/P-448). Sigue P-464, después P-465:
+  cada uno en worktree nuevo: `bash scripts/worktree_item.sh crear <ID>` y `git merge --ff-only item/B-1161` adentro (apilar).
+  P-464: script que instale cada ejemplo con tarjeta, la abra en la ventana real y guarde `captura.png` (`ventana.ejecutar_comando`, `panel.grab()`; mirar `test_sdk_placa_ventana.py`).
+  P-465: `sdk_galeria._permisos` sobre el zip del `.whl` + tarjeta antes de instalar en `dialogo_plugins._instalar`; íconos de `dialogo_galeria._permiso`.
+  Tests con `turno.py --plazo 1500` en background (la cola tarda ~15 min); el venv es `D:/PROGRAMA/clon/.venv` (los worktrees no traen).
+- **2026-12-11 · B-1161.** Plugins: los botones de acción iban a la grilla recién en el próximo ciclo y se veían en la esquina (`_acomodar` ahora hace `acciones.activate()`). Test: `test_botones_nuevos_no_quedan_en_la_esquina` (falla sin el arreglo).
 - **2026-12-11 · B-1151.** Unión renombrable en el Navegador: «Renombrar…» en su menú, F2 y doble clic (navegador.py: `union` en RENOMBRABLES; el doble clic ya no edita, «Editar unión…» sigue en el menú). Test: test_b1151_union_renombrar.
 - **2026-12-11 · B-1152.** El aviso «No se puede eliminar: la usan…» usa el nombre visible del cuerpo (documento.py `_nombre_visible`). Test: test_b1152_aviso_borrar.
 - **2026-12-11 · B-1153 (sin reproducir).** Test de la Tapa unida a un componente al accionar otra unión: pasa, la Tapa sigue. Fila sigue «Sin verificar» con lo probado. Test: test_b1153_tapa_sigue.

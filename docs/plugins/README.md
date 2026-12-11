@@ -43,12 +43,39 @@ def suavizar(malla):
    omnicad call pack_plugin folder=/ruta/a/mi_plugin
    ```
    Deja `dist/omnicad_plugin_<...>-py3-none-any.whl` dentro de la carpeta.
-4. En OmniCAD: **Archivo › Plugins › Instalar plugin…**, elegí el `.whl`, confirmá, marcá el plugin y **Aceptar**.
+4. En OmniCAD: **Archivo › Plugins › Instalar plugin…**, elegí el `.whl`, mirá qué va a poder tocar (leído de su código: es lo que dice, no un límite), instalá, marcá el plugin y **Aceptar**. Lo mismo sale con `check_plugin_package` (`touches`).
 5. Los comandos ya están en UTILIDADES › COMPLEMENTOS, sin reiniciar. Comprobá que cargó:
    ```bash
    omnicad call list_plugins
    ```
    Si `loaded` es `false`, `error` dice por qué, en una línea.
+
+## La galería: instalar un ejemplo con un clic (SDK 1.32)
+**Archivo › Plugins › Galería…** muestra los ejemplos de abajo como tarjetas: nombre, qué hace en una frase, qué toca
+(íconos: *lee tu diseño*, *cambia tu diseño*, *abre o guarda archivos*, *anota dentro de tu archivo*, *se entera de lo que
+hacés*) y si es el original (**✔ Verificado**), cambió (**⚠ Cambiado**: no se instala) o no tiene huella (**Sin verificar**).
+**Instalar** arma el paquete, lo instala y lo activa; la tarjeta ya mostró lo que toca, esa es la decisión de la persona.
+- La huella es el SHA-256 de los archivos del ejemplo (los finales de línea no cuentan) contra `ejemplos/plugins/galeria.json`:
+  avisa de un cambio, no es una firma de quien lo publicó.
+  Al cambiar o sumar un ejemplo, rehacé el índice desde `clon/`: `python -m omnicad.sdk_galeria` (`test_sdk_galeria.py` falla si quedó viejo).
+- Una tarjeta muestra `captura.png` de la carpeta del ejemplo si la hay; si no, el ícono de plugins. Las capturas son la tarjeta
+  real de cada ejemplo con tarjeta y se rehacen desde la raíz con `clon/.venv/Scripts/python.exe scripts/capturas_galeria.py [ejemplo ...]`
+  (usa la ventana de Windows, no toca tus plugins; un ejemplo sin tarjeta, como `06_formato`, queda con el ícono).
+- «Lo que toca» sale de leer el texto del ejemplo, no de un límite: un plugin Python no está aislado. Instalá solo lo que te
+  da confianza (los `.omplugin` sí corren con límites).
+- Agentes: `list_plugin_gallery` solo lista. Instalar y activar un `.whl` sigue siendo de la persona (`docs/brechas_mcp.md`).
+- Entran los ejemplos de una sola carpeta con `pyproject.toml`; `11_motor_externo`, `motor_nativo` y `python_externo` se arman con su `empaquetar.py`.
+
+## Pedile a la IA tu herramienta (SDK 1.33)
+**Archivo › Plugins › Pedile a la IA…**: la persona cuenta con sus palabras qué herramienta quiere («una que me diga cuánto
+pesa mi pieza si es de aluminio») y la ventana arma un pedido listo para cualquier IA: lo que pidió, el molde de un plugin
+(`pyproject.toml` + `omnicad_plugin_<id>.py`), las reglas y cómo entregarlo. **Copiar pedido** lo deja en el portapapeles;
+**Escribirlo en el asistente** lo deja escrito en el panel del Asistente IA sin enviarlo; **Ver el pedido** lo muestra entero.
+- No llama a ninguna IA ni gasta nada (regla 8): enviarlo, con su cuenta y su costo, es de la persona.
+- Si la IA tiene OmniCAD conectado, el pedido le dice que use la skill `omnicad-plugins` (`pack_plugin`, `check_plugin_package`);
+  si no, entrega los archivos. Instalar lo que salga sigue siendo de la persona: un plugin Python corre dentro de OmniCAD
+  sin aislamiento (la ventana lo dice en su «?»; ver P-465 en el seguimiento: mostrar lo que toca al instalar un `.whl` externo).
+- Agentes: `build_plugin_request(description)` devuelve el mismo texto; no instala nada. Núcleo: `omnicad/sdk_pedido.py`.
 
 ## Los ejemplos
 

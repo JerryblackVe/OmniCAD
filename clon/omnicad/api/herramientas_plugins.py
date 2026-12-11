@@ -8,7 +8,7 @@ import math
 import os
 from pathlib import Path
 
-from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
+from .. import sdk, sdk_aislamiento_nativo, sdk_galeria, sdk_pedido, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_recarga, sdk_vista
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
@@ -278,7 +278,9 @@ def set_plugin_data(sesion, plugin: str, data: dict, body: str | None = None):
 
 
 @herramienta("check_plugin_package", "avanzado", "Revisa un paquete de plugin (.whl o .omplugin) sin importar ni "
-             "ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría.")
+             "ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. "
+             "En un .whl, `touches` dice qué toca (lee, cambia el diseño, archivos, internet, otros programas): "
+             "sale de leer su código, no es un límite.")
 def check_plugin_package(sesion, path: str):
     """path: ruta del archivo .whl o .omplugin."""
     ruta = Path(path)
@@ -297,7 +299,7 @@ def check_plugin_package(sesion, path: str):
                                           avisar=lambda aviso: sesion.avisar(" — ".join(aviso)))
     except Exception as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
-    return {"id": punto.name, "entry_point": punto.value, "valid": True}
+    return {"id": punto.name, "entry_point": punto.value, "valid": True, "touches": sdk_galeria.permisos_paquete(ruta)}
 
 
 @herramienta("pack_plugin", "avanzado", "Arma el paquete .whl instalable de un plugin desde su carpeta con "
@@ -332,6 +334,24 @@ def reload_plugin(sesion, plugin: str):
         raise error("PLUGIN_RELOAD_FAILED", str(exc)) from None
     sesion.doc.recargar_plugin(plugin)
     return resultado
+
+
+@herramienta("list_plugin_gallery", "avanzado", "Lista la galería de plugins de ejemplo: qué hace cada uno, qué toca "
+             "(lee, cambia, archivos, datos, eventos), si su huella coincide y si ya está instalado. No instala nada: "
+             "instalar y activar es una decisión de la persona en Archivo › Plugins › Galería.")
+def list_plugin_gallery(sesion):
+    return {"plugins": sdk_galeria.listar(), "permission_names": sdk_galeria.PERMISOS}
+
+
+@herramienta("build_plugin_request", "avanzado", "Arma el pedido listo para darle a una IA o a quien haga plugins: lo que "
+             "la persona quiere en sus palabras, el molde del plugin, las reglas y cómo entregarlo. No llama a ninguna IA "
+             "ni gasta nada; instalar lo que salga sigue siendo de la persona en Archivo › Plugins.")
+def build_plugin_request(sesion, description: str):
+    """description: lo que la persona quiere que haga la herramienta, en sus palabras (hasta 1500 letras)."""
+    try:
+        return {"request": sdk_pedido.armar_pedido(description), "sdk_version": sdk.VERSION_SDK}
+    except ValueError as exc:
+        raise error("INVALID_ARGUMENTS", str(exc)) from None
 
 
 @herramienta("install_native_plugin", "avanzado", "Instala un plugin nativo .omplugin (motores de Windows o Linux "
