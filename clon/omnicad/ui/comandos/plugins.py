@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QFileDialog, QPushButton
 
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
-                    _ruta_de_archivo, ampliar_seleccion, asas_de, coordenadas_de_asa, curvas_para_editar,
+                    _ruta_de_archivo, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
                     escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
                     punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
@@ -212,7 +212,7 @@ def _referencias(refs, tipo, seleccion, ctx):
     tipos, varios = seleccion
     if not refs or not all(isinstance(r, dict) for r in refs) or not varios and len(refs) > 1:
         raise ErrorComando(f"Elegí: {nombre_seleccion(tipos)}")
-    refs = sellar_curvas(deepcopy(refs), ctx.estado)
+    refs = sellar_curvas([rearmar_referencia(r, ctx.estado) for r in deepcopy(refs)], ctx.estado)
     try:
         resolver_seleccion(refs, ctx.estado, tipo)
     except ErrorOperacion as exc:

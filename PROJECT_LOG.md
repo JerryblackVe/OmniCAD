@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · B-1112.** `sdk.rearmar_referencia` rearma arista/cara de la previa sobre el modelo; `_referencias` la usa. Test: test_sdk_selectores (previa). 640 OK, ruff limpio.
 - **2026-12-11 · Plan SDK.** Gerardo sacó del plan los ejemplos C/C++ (quitados de P-397 y del plan 3.0) y la placa de video (fila P-284 borrada; su código sigue en main, sin probar con GPU real).
 - **2026-12-11 · Seguimiento/componentes.** 20 hallazgos de la revisión en cola: B-1134 a B-1148, ASM-21 a ASM-23, P-444 y P-445 (M5 sumado a ASM-18). 4 altos tras B-1117 en `ahora.md`. Totales recontados. Sin código.
 - **2026-12-11 · Traspaso CI-pruebas arreglos.** Rama `item/CI-pruebas` sin mergear. Corrida 48808908530: solo B-1094, B-1095 y B-1119 (22.04). Abiertos B-1126/27/29 y 1131–1133. Informe: CI_informe_arreglos.md.

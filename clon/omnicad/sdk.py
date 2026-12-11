@@ -692,6 +692,22 @@ def resolver_seleccion(valor, estado, tipo):
     return salida
 
 
+def rearmar_referencia(ref, estado):
+    """`ref` (arista o cara) rearmada sobre el modelo de `estado`: un clic en la vista previa trae la firma de la
+    previa y el paso, al ejecutarse sobre el modelo, no la encuentra. Si no se puede rearmar, queda igual."""
+    if not isinstance(ref, dict) or ref.get("tipo") not in ("arista", "cara") or ref.get("cuerpo") not in estado.cuerpos:
+        return ref
+    from .nucleo import referencias as refs
+    from .timeline import entidades as ent
+    from .timeline.operaciones import ErrorOperacion
+
+    try:
+        sub = ent.resolver_todas([ref], estado)[0].forma
+        return refs.referencia(ref["cuerpo"], sub, estado.cuerpos[ref["cuerpo"]].forma)
+    except (ErrorOperacion, KeyError, IndexError):
+        return ref
+
+
 def ampliar_seleccion(ref, estado, modo):
     """Lo que entra al elegir `ref` en un campo con «ampliar» (y la forma corta con "expand" de MCP y CLI): su cadena
     tangente («cadena»: aristas, caras o curvas de boceto) o todas las aristas o caras del mismo cuerpo que son del mismo
