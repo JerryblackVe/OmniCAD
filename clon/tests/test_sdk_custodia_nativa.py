@@ -287,3 +287,18 @@ if __name__ == "__main__":
     if sys.argv[1] == "custodio-fallo":
         sys.exit(custodia.principal(sys.argv[2:], fabrica=MotorFallaPrueba))
     _dueno(Path(sys.argv[2]), sys.argv[3] == "grupo")
+
+
+@pytest.mark.parametrize("es_python", [True, False])
+def test_la_orden_lleva_si_el_motor_es_python_del_manifiesto(tmp_path, monkeypatch, es_python):
+    """B-1090: la capacidad `registryRead` se decide por `python_engines`, no por el nombre del ejecutable."""
+    ordenes = []
+    monkeypatch.setattr(custodia, "_guardar", lambda ruta, datos: ordenes.append(datos))
+
+    def sin_proceso(*a, **k):
+        raise OSError("sin proceso")
+
+    monkeypatch.setattr(custodia.subprocess, "Popen", sin_proceso)
+    with pytest.raises(OSError, match="sin proceso"):
+        custodia.EjecucionCustodiada(tmp_path, ["motor.exe"], tmp_path, {}, _LIMITES, es_python=es_python)
+    assert ordenes[0]["es_python"] is es_python

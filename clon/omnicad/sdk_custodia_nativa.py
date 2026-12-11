@@ -100,6 +100,8 @@ def principal(argv, fabrica=None):
             estado.update(state="cancelado", message="Tarea cancelada")
         else:
             extra = {"confirmar_aislamiento": True} if orden.get("confirmar_aislamiento") else {}
+            if orden.get("es_python"):
+                extra["es_python"] = True
             motor = fabrica(orden["argv"], trabajo, orden["entorno"], orden["limites"],
                             salida=orden["salida"], sin_motor=seguro.set, **extra)
             anterior = None
@@ -152,14 +154,16 @@ def _comando(ruta):
 
 class EjecucionCustodiada:
     """Proxy: el motor y los handles del SO pertenecen al custodio, no a la sesión."""
-    def __init__(self, ruta, argv, carpeta, entorno, limites, *, salida=None, confirmar_aislamiento=False):
+    def __init__(self, ruta, argv, carpeta, entorno, limites, *, salida=None, confirmar_aislamiento=False,
+                 es_python=False):
         self.ruta, self.carpeta = Path(ruta).absolute(), Path(carpeta).absolute()
         self.salida, self.limites = Path(salida) if salida is not None else None, dict(limites)
         self.estado, self.mensaje, self.progreso, self.codigo, self.salida_motor = "corriendo", "", None, None, ""
         self._candado = threading.Lock()
         _guardar(self.ruta / _ORDEN, {"argv": list(argv), "trabajo": str(self.carpeta), "entorno": entorno,
                                      "limites": limites, "salida": str(salida) if salida is not None else None,
-                                     "confirmar_aislamiento": bool(confirmar_aislamiento)})
+                                     "confirmar_aislamiento": bool(confirmar_aislamiento),
+                                     "es_python": bool(es_python)})
         opciones = ({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt"
                     else {"start_new_session": True})
         self._proceso = subprocess.Popen(_comando(self.ruta), cwd=Path(__file__).resolve().parents[1],
