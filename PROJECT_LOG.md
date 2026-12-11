@@ -1,9 +1,10 @@
 ## Registro
+- **2026-12-11 · Integración SDK 3.0.** En `item/integra-sdk3`: P-411 + P-426…P-430 (SDK 1.24), sin push ni merge a main. Ejemplos 14_ repetidos: quedan 14_camara, 17_selectores y 18_interfaz. Nueva B-1116. pytest 8633 OK; rojos previos B-961 y B-1094; ruff limpio.
 - **2026-12-10 · P-411.** Fuera OmniKernel: solo OpenCascade (sin `nucleo/motor.py`, «Geometría» ni `set_geometry_engine`); `.omnicad` y preferencia viejos abren igual (`test_p411_compat_omnikernel.py`). B-272 y P-32 cerradas. En `item/P-411`, sin push ni merge.
 - **2026-12-11 · P-426 (SDK 1.20).** «ampliar», lista, «rango», gris con motivo, ventana/lazo, `expand`, `geo.longitud`; ejemplo `14_`, `test_sdk_selectores`. Tests del SDK y cinta OK, ruff limpio. En `item/P-426`, sin push ni merge. B-1112, B-1114.
 - **2026-12-11 · Traspaso OmniCAD · P-429 (SDK 1.24).** `AsaPropia`/`AsaBoceto`, dibujos de pantalla y plano, `Fantasma`/`Silueta`, grupos en la vista, `drag_plugin_handle`, ejemplo `16_`, `test_sdk_manipuladores`. Rama `item/P-429` (con P-427), ruff y tests OK. Listo para integrar.
 - **2026-12-11 · Traspaso OmniCAD · P-427 (SDK 1.22).** Eventos `puntero`/`tecla` (vista y boceto, `True` captura, Esc cancela), `send_plugin_input`, `ui/entrada_plugins.py`, ejemplo `15_`, `test_sdk_entrada`. Rama `item/P-427`.
-- **2026-12-11 · P-430.** SDK 1.23: `contexto` en acción/panel, `plugin.barra`, `Tabla`/`Grafico`/`Imagen` (`sdk_interfaz.py`, `ui/panel_plugins.py`, ejemplo 14); MCP/CLI con id de cara. Prueba: `test_sdk_interfaz.py`.
+- **2026-12-11 · P-430.** SDK 1.23: `contexto` en acción/panel, `plugin.barra`, `Tabla`/`Grafico`/`Imagen` (`sdk_interfaz.py`, `ui/panel_plugins.py`, ejemplo 18); MCP/CLI con id de cara. Prueba: `test_sdk_interfaz.py`.
 - **2026-12-11 · Integración.** En main P-424, P-409, P-425 (SDK 1.19), B-1104 y B-1105; ruff y tests de cada una verdes. Suite completa y humo, de noche. Sin push.
 - **2026-12-11 · Traspaso OmniCAD · P-425 (SDK 1.19).** `trazo.candidato`/`enganchar`, `infer_sketch_snap` (puntos, rejilla, `persistent`, `show`), `snap`, ejemplo `13_`, `test_sdk_enganche`. 2486 OK, ruff limpio. En `item/P-425`, sin push ni merge. Nueva P-431.
 - **2026-12-11 · Traspaso OmniCAD · P-428.** Cámara para plugins (SDK 1.21) en `item/P-428`, sin merge: `get_camera`, `get_cursor_ray`, `fit_view`, `look_at_face`; ejemplo `14_camara`; `test_camara.py`. Con main: ruff limpio, 1224 pasan, 1 salteado. Nueva B-1111. Informe: `P-428_informe.md`.
@@ -774,6 +775,7 @@
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-11] Ítems en paralelo que agregan un ejemplo de plugin: el número de carpeta se asigna en el brief. · Evidencia: P-426, P-428 y P-430 crearon tres «14_» (integración 3cdcf1e1).
 - [2026-12-11] Selección por ventana «que cruza»: muestrear la arista en píxeles de pantalla, no en el espacio (16 puntos por tramo dejaban huecos de 34 px). · Evidencia: `test_la_ventana_que_cruza_toma_la_arista_cortada_al_medio`.
 - [2026-12-11] En la vista, el Navegador tapa la esquina de arriba a la izquierda: un cartel de pantalla va abajo a la derecha, y se mira en la captura (un test de posición no lo ve). · Evidencia: captura `torre_claro_moderno_100.png` de P-429 sin el cartel en (16, 16).
 - [2026-12-11] En un ejemplo de plugin cada dato se ve en un solo lugar (más el valor junto al asa): `EnVista` copia el campo, para flotar algo usá `BotonVista`. · Evidencia: corrección del chat maestro sobre `torre_claro_moderno_100.png`, commit 3241eea4.

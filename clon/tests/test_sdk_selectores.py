@@ -1,5 +1,5 @@
 """P-426 · Selectores y tarjetas avanzadas de plugins: «ampliar» (cadena tangente, tipo, radio, tamaño), lista, «rango»,
-gris con motivo y ventana sobre aristas, con el ejemplo 14 de punta a punta (MCP/CLI y la tarjeta como una persona)."""
+gris con motivo y ventana sobre aristas, con el ejemplo 17 de punta a punta (MCP/CLI y la tarjeta como una persona)."""
 import numpy as np
 import pytest
 from PySide6.QtCore import QEvent, QPointF, QSettings, Qt

@@ -395,7 +395,7 @@ def test_un_campo_que_no_es_de_texto_tambien_espera_en_la_primera_aparte():
     """Enteros con flechas, listas y casillas pasan por `_cambiar` igual que el texto: cada clic no lanza un cálculo."""
     pedidos = []
     p = SimpleNamespace(valores={}, widgets={"n": object()}, _uso_cambios=0, _registrar_uso=lambda *a: None,
-                        _actualizar_visibles=lambda: None, comando=SimpleNamespace(al_cambiar=lambda *a: None),
+                        _actualizar_visibles=lambda: None, _tras_cambio=lambda clave: None,
                         _programar=lambda tecleo=False: pedidos.append(tecleo))
     PanelComando._cambiar(p, "n", 4)
     assert pedidos == [True]
