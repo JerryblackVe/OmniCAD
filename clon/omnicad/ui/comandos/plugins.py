@@ -507,6 +507,9 @@ class _PanelPlugin(Comando):
         except Exception as exc:     # el error del plugin, en un renglón dentro del panel
             return contenido(_renglon(f"⚠ No disponible: {exc}"))
 
+    def preparar_panel(self, panel):
+        panel.boton_cancelar.hide()        # «Cancelar» y «Cerrar» harían lo mismo; Esc sigue cerrando
+
     def aplicar(self, v, ctx):
         """Cerrar no cambia el diseño."""
 
