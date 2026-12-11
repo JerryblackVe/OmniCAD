@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Corre una tanda de tests archivo por archivo, cada uno en su proceso y con tope: en CI un test trabado no se lleva
 puesto el registro ni al runner (v0.2.0). Uso desde clon/: .venv/Scripts/python.exe ../scripts/ci_tests.py <parte>"""
+import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -10,11 +12,16 @@ TOPE = 900          # s por archivo
 
 
 def correr(archivo):
-    proceso = subprocess.Popen([sys.executable, "-m", "pytest", str(archivo), "-q", "-o", "faulthandler_timeout=300"])
+    proceso = subprocess.Popen([sys.executable, "-m", "pytest", str(archivo), "-q", "-o", "faulthandler_timeout=300"],
+                               start_new_session=True)     # en Linux, su propio grupo para matarlo entero
     try:
         return proceso.wait(TOPE)
     except subprocess.TimeoutExpired:
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proceso.pid)], check=False)     # el árbol: también el trabajador
+        if sys.platform == "win32":     # el árbol: también el trabajador
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proceso.pid)], check=False)
+        else:
+            os.killpg(proceso.pid, signal.SIGKILL)
+        proceso.wait()
         return "TRABADO"
 
 
