@@ -63,6 +63,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins:** al elegir un plugin, sus botones (Actualizar, Eliminar…) aparecen en su lugar de inmediato, ya no se ven un instante encima del texto de arriba.
 - **Uniones:** en el Navegador una unión se renombra con clic derecho › «Renombrar…», F2 o doble clic.
 - **Borrar un componente activo:** el aviso nombra el cuerpo como lo ves en el Navegador, no el paso interno.
 - **Capturar posición:** los subcomponentes del componente arrastrado quedan donde se los veía, ya no se corren el doble.

@@ -344,6 +344,7 @@ class DialogoPlugins(QDialog):
             boton.setVisible(sirve)
         for i, boton in enumerate(boton for boton, sirve in botones if sirve):
             self.acciones.addWidget(boton, i // 2, i % 2)
+        self.acciones.activate()    # B-1161: sin esto, hasta el próximo ciclo los botones nuevos quedan en la esquina
 
     def _correr(self):
         # Esta tarjeta es modal: si la tarea se abriera encima, el resultado quedaría tapado y Ctrl+Z no andaría

@@ -72,6 +72,21 @@ def test_solo_se_ven_los_botones_que_sirven(app_plugins, tmp_path):
     dlg.close()
 
 
+def test_botones_nuevos_no_quedan_en_la_esquina(app_plugins, tmp_path):
+    """B-1161: al aparecer, los botones van a la grilla en el acto; si no, se dibujan encima del texto de arriba."""
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "plugins" / "prueba.whl").write_bytes(b"")
+    dlg = DialogoPlugins()
+    dlg.show()
+    dlg.lista.setCurrentItem(None)
+    dlg.lista.setCurrentItem(dlg._items["prueba"])                   # sin procesar eventos: como la primera vista
+    for boton in (dlg.actualizar, dlg.eliminar):
+        assert boton.isVisible() and boton.y() > dlg.lista.geometry().bottom()
+    dlg.lista.setCurrentItem(None)
+    assert not dlg.eliminar.isVisible()
+    dlg.close()
+
+
 def test_variable_bloquea_edicion(app_plugins, monkeypatch):
     monkeypatch.setenv("OMNICAD_PLUGINS", "prueba")
     dlg = DialogoPlugins()

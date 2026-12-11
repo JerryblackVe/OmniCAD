@@ -182,7 +182,6 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-1109 | Derivación › al abrir o recalcular un diseño ajeno lee la ruta guardada (también de red) sin avisar | Abierto | Media | Avisar antes de leer una ruta que no se eligió en esta PC (como los plugins) | `clon/omnicad/timeline/ops_derivacion.py` | 2026-12-11 |
 | B-1110 | Guardar un diseño con un paso de plugin sin permiso de archivo reemplaza su foto «congelada» por el error | Abierto | Baja | Conservar la foto buena mientras el paso esté bloqueado | `clon/omnicad/timeline/documento.py` (`anotar_congelados`) | 2026-12-11 |
 | B-1113 | Tests › `test_b1066_apply_recipe_en_vivo_calcula_aparte_y_da_el_mismo_cuerpo` falla a veces (`'aviso' != 'ok'`); solo pasa | Abierto | Baja | Ver qué aviso deja el paso al recalcular aparte con carga y hacer que el test no dependa de eso | `clon/tests/test_fl3c_puente_aparte.py` | 2026-12-11 |
-| B-1161 | SDK › Archivo › Plugins, sin ningún plugin elegido en la lista: el botón «Eliminar…» (y quizá otros de la fila de acciones) queda dibujado arriba a la izquierda, encima del texto «Activá solo plugins de confianza» | Abierto | Baja | Verificar en la ventana real a 100 %; en la captura sin elección aparece en P-449 y P-448. Mirar `_acomodar` en `ui/dialogo_plugins.py`: ocultar todos los botones de acción si no hay elección | evidencias/P-448/plugins_oscuro_100.png (local) | 2026-12-11 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
