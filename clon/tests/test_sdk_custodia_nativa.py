@@ -171,6 +171,16 @@ def _prueba_caida(tmp_path, simulado):
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Grupo real de prueba en Linux")
+def test_el_custodio_no_carga_el_sdk_ni_numpy():
+    """P-440: arrancar el custodio costaba ~300 ms por importar el boceto y su solver, que no usa. Un proceso aparte
+    muestra qué carga `Ejecucion` (lo que el custodio importa) en frío."""
+    codigo = ("import sys, omnicad.sdk_ejecutor_nativo; "
+              "print(sorted(m for m in ('numpy', 'scipy', 'omnicad.sdk', 'omnicad.restricciones') if m in sys.modules))")
+    hecho = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True, timeout=120, check=True,
+                           cwd=Path(custodia.__file__).resolve().parents[1])
+    assert hecho.stdout.strip() == "[]"
+
+
 def test_caida_dueno_grupo_real_barrera(tmp_path):
     _prueba_caida(tmp_path, True)
 

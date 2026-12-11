@@ -17,7 +17,7 @@ import stat
 from pathlib import Path
 from zipfile import ZipFile
 
-from . import carpeta_datos, sdk
+from . import carpeta_datos  # `sdk` se importa dentro de cada función: arrastra numpy y el boceto (P-440)
 from . import sdk_aislamiento_nativo as aislamiento
 from . import sdk_almacen_nativo as almacen
 from . import sdk_dependencias_nativas as dependencias
@@ -56,6 +56,7 @@ def _larga(ruta):
 
 
 def _raiz(nombre):
+    from . import sdk
     if not sdk._id_valido(nombre):
         raise ValueError(f"ID de plugin inválido: {nombre!r}")
     return _larga(carpeta() / nombre)
@@ -90,6 +91,7 @@ def _exigir_registro(nombre):
 
 def instalados():
     """{id: registro} de los plugins nativos instalados, sin abrir los paquetes."""
+    from . import sdk
     base = carpeta()
     if not base.is_dir():
         return {}
@@ -126,6 +128,7 @@ def concedido(nombre):
 
 
 def _quitar_concesion(nombre):
+    from . import sdk
     concesiones = _concesiones()
     if concesiones.pop(nombre, None) is not None:
         sdk._escribir_json(carpeta() / _CONCESIONES, concesiones)
@@ -133,6 +136,7 @@ def _quitar_concesion(nombre):
 
 def conceder(nombre, *, sha_esperado=None):
     """Autoriza la versión instalada. Solo la llama la ventana tras mostrar permisos, licencias y límites."""
+    from . import sdk
     with almacen._exclusion(carpeta()):
         registro = _exigir_registro(nombre)
         if sha_esperado is not None and registro["sha256"] != sha_esperado:
@@ -181,6 +185,7 @@ def _extraer(paquete_zip, datos, destino):
 def _preparar(copia, datos, sha, actualizar):
     """Corre con el cerrojo tomado y antes de publicar el paquete: un error acá no cambia nada de lo instalado.
     Devuelve el paso que activa la versión, para después de publicar (B-1088)."""
+    from . import sdk
     nombre = datos["id"]
     raiz, previo = _raiz(nombre), _registro(nombre)
     if previo is not None and not actualizar:
@@ -213,12 +218,14 @@ def _preparar(copia, datos, sha, actualizar):
 
 def instalar(ruta):
     """Instala sin autorizar: queda inactivo hasta que la persona lo autorice en Archivo › Plugins."""
+    from . import sdk
     return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
                            preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, False))
 
 
 def actualizar(nombre, ruta):
     """Reemplaza la versión; si algo falla, queda la anterior entera. La concesión vieja deja de valer."""
+    from . import sdk
     _exigir_registro(nombre)
     return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
                            actualizar=nombre, preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, True))
@@ -287,6 +294,7 @@ def extraccion(nombre):
 
 
 def _valor_config(defecto, valor):
+    from . import sdk
     valor = sdk._valor_preferencia(defecto, valor)
     if type(valor) is str and paquetes._RUTA_ABSOLUTA.search(valor):
         raise ValueError
@@ -309,6 +317,7 @@ def config(nombre):
 
 def guardar_config(nombre, valores):
     """Valida contra la configuración que declara el paquete y guarda; devuelve la configuración resultante."""
+    from . import sdk
     if not isinstance(valores, dict):
         raise ValueError("La configuración va como {clave: valor}")
     with almacen._exclusion(carpeta()):
@@ -355,6 +364,7 @@ def resumen(registro):
 
 def limpiar():
     """Al arrancar: borra lo que dejó una instalación cortada. Si otro OmniCAD tiene el cerrojo, no toca nada."""
+    from . import sdk
     base = carpeta()
     if not base.is_dir():
         return

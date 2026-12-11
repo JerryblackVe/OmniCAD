@@ -955,6 +955,11 @@ La tarea del motor declara un puerto de entrada `pedido` (json, `"source": "file
     con los triángulos: poné el marcador al final. Sin él (el puerto es obligatorio), el paso falla.
   - El puerto se llama igual que el campo: minúsculas, números y `_`, y no puede ser `entrada`, `salida` ni el nombre
     de un argumento.
+- **Vista previa rápida** (SDK 1.27, `sdk_minimo="1.27"`): con `PREVIA_APROXIMADA = True` en la clase, la vista previa
+  de la tarjeta (al arrastrar una flecha o tipear un valor) agrega `"previa": true` al pedido. El motor puede calcular
+  más grueso (menos capas, malla más gruesa) y contestar antes; sigue devolviendo el mismo tipo de resultado (con
+  Unir, Cortar o Intersecar, un sólido). Aceptar y reconstruir no mandan la clave y piden siempre lo exacto. Un motor
+  que no la conoce la ignora. Si la previa aproximada falla, OmniCAD calcula la exacta.
 - El motor escribe la geometría en `resultado`. STL y 3MF entran como cuerpo de malla; BREP y STEP, como sólido o
   superficie.
 - **Nuevo / Unir / Cortar / Intersecar** (SDK 1.25, `sdk_minimo="1.25"`): declará el campo `operacion` y, si querés

@@ -210,6 +210,24 @@ def test_con_ventana_ni_la_previa_ni_el_calculo_se_hacen_en_su_hilo(falso):
     assert doc._tarda_por_si([op]) and not doc._tarda_por_si([OpPrimitiva("op1")])
 
 
+def test_la_previa_aproximada_se_lo_avisa_al_motor_y_aceptar_no(falso, monkeypatch):
+    """P-440: «previa» viaja solo en la vista previa de una clase que la admite; Aceptar y reconstruir piden lo exacto."""
+    sesion, cara = _sesion_con_cara()
+    clase = TIPOS_OPERACION[TIPO]
+    op = clase(sesion.doc.nuevo_id(), caras=[cara], altura="10", giro="0")
+    monkeypatch.setattr(clase, "PREVIA_APROXIMADA", True)
+    sesion.doc.previsualizar(op, en_vivo=True, aproximada=True)
+    assert len(falso) == 1 and falso[-1].pedido["previa"] is True
+    sesion.doc.previsualizar(op, en_vivo=True)                        # sin pedir la aproximada
+    assert len(falso) == 2 and "previa" not in falso[-1].pedido
+    monkeypatch.setattr(clase, "PREVIA_APROXIMADA", False)            # una clase que no la admite
+    op.p["altura"] = "11"                                             # otro valor: la previa exacta anterior no se reusa
+    sesion.doc.previsualizar(op, en_vivo=True, aproximada=True)
+    assert len(falso) == 3 and "previa" not in falso[-1].pedido
+    assert _torcer(sesion, caras=[cara], altura="10 mm", giro="0 deg")["ok"]
+    assert len(falso) == 4 and "previa" not in falso[-1].pedido
+
+
 # --- P-439: Nuevo / Unir / Cortar / Intersecar -------------------------------------------------------------------
 class _Bloque(sdk.OperacionMotor):
     TIPO, ETIQUETA = "plugin_prueba__bloque", "Bloque"
