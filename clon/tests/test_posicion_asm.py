@@ -344,3 +344,18 @@ def test_asm15_arrastrar_un_cuerpo_suelto_no_es_un_componente():
     c = _id(llamar(s, "create_box", length=10, width=10, height=10))
     with pytest.raises(ErrorOperacion):
         Arrastre(s.doc, c, [0, 0, 5])
+
+
+@pytest.mark.parametrize("hijo_antes", [0, 5])
+def test_b1134_capturar_no_mueve_dos_veces_a_un_subcomponente(hijo_antes):
+    s = api.Sesion()
+    p = _id(llamar(s, "create_box", name="P", length=10, width=10, height=10, x=0))
+    h = _id(llamar(s, "create_box", name="H", length=10, width=10, height=10, x=100))
+    llamar(s, "create_component", name="CP", bodies=[p])
+    llamar(s, "create_component", name="CH", bodies=[h], parent="CP")
+    x0 = [centro(s, c)[0] for c in (p, h)]
+    if hijo_antes:
+        llamar(s, "drag_component", component="CH", offset=[hijo_antes, 0, 0])
+    llamar(s, "drag_component", component="CP", offset=[10, 0, 0])
+    llamar(s, "capture_position")
+    assert [centro(s, p)[0] - x0[0], centro(s, h)[0] - x0[1]] == pytest.approx([10, 10 + hijo_antes])
