@@ -42,20 +42,23 @@ def test_las_franjas_achican_como_el_desfase_de_opencascade_donde_este_anda():
     assert not vectores.se_borra_al_achicar(lazo, 0.3)
 
 
-def test_e_e_i_se_achican_medio_milimetro_y_el_palo_de_la_i_se_va():
+def test_e_e_i_se_achican_medio_milimetro_y_lo_mas_fino_que_el_doble_se_va():
     """En main el atajo devolvía None (la «e» no se achicaba y el palo de la «i» no se daba por ido) y el kernel 3D
-    fallaba: «No se pudo desfasar estas caras»."""
+    fallaba: «No se pudo desfasar estas caras». Qué pieza se va depende de la fuente (B-1120): con Arial, el palo de la
+    «i»; con Liberation Sans, el punto, y la «e» queda en dos."""
     forma = _texto("ei")
-    se_van = [c for c in _tapas(forma)
-              if vectores.se_borra_al_achicar(BRepBuilderAPI_MakeFace(TopoDS.Wire(sm._unicos(c, TopAbs_WIRE)[0]),
-                                                                      True).Face(), 0.5)]
-    if len(se_van) != 1:      # qué pieza se achica entera depende del grosor del trazo de la fuente instalada
-        pytest.skip(f"con la «Arial» de esta PC, −0,5 mm se lleva {len(se_van)} piezas enteras: el escenario "
-                    "«solo el palo de la «i» (0,85 mm) se va» es de la fuente de la máquina donde se cerró B-503")
+    antes = _tapas(forma)
+    se_van = [vectores.se_borra_al_achicar(BRepBuilderAPI_MakeFace(TopoDS.Wire(sm._unicos(c, TopAbs_WIRE)[0]),
+                                                                  True).Face(), 0.5) for c in antes]
+    assert any(se_van) and not all(se_van)      # sin una pieza que se vaya entera, esta fuente no prueba B-503
     r = sm._desfase_por_contorno(forma, _paredes(forma), -0.5)
     assert r is not None and geo.es_valida(r)
-    assert len(_tapas(r)) == len(_tapas(forma)) - 1                    # el palo de la «i» (0,85 mm) desaparece
-    perdida = sum(map(geo.area, _tapas(forma))) - sum(map(geo.area, _tapas(r)))
+    for tapa, se_va in zip(antes, se_van, strict=True):
+        (x0, y0, _), (x1, y1, _) = geo.caja_envolvente(tapa)
+        quedan = [c for c in _tapas(r) if x0 <= geo.centro_masa(c, True)[0] <= x1
+                  and y0 <= geo.centro_masa(c, True)[1] <= y1]
+        assert bool(quedan) != se_va            # las que se van no dejan nada y las otras no desaparecen
+    perdida = sum(map(geo.area, antes)) - sum(map(geo.area, _tapas(r)))
     assert geo.volumen_exacto(forma) - geo.volumen_exacto(r) == pytest.approx(perdida * 3, rel=1e-3)
 
 

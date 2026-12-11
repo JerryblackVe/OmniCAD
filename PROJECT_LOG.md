@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · B-1120.** Con Liberation Sans la app calcula bien (igual que una erosión aparte); el test ya no depende de la fuente. 3 verdes con Arial, DejaVu y Liberation.
 - **2026-12-11 · B-1123.** El test de unión libre acepta también «unir sin resultado estanco»: es otro error a propósito, nunca silencio.
 - **2026-12-11 · B-1124.** La previa barata se mide la mejor de 3 (`_tiempo.mejor_tiempo`), tope 50 ms igual. Verde en la PC.
 - **2026-12-11 · B-1130.** El test del vigía mide 6 s (Windows cuenta CPU de a 15,6 ms). Verde en la PC.
