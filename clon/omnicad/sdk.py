@@ -24,7 +24,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Marcas, Medida, Pol
                         Rotulo, Vector)
 
 VERSION_API = 1
-VERSION_SDK = "1.19"
+VERSION_SDK = "1.22"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -58,7 +58,8 @@ EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_edi
            "paso_borrado", "paso_suprimido", "cambio_deshecho", "cambio_rehecho", "parametro_cambiado",
            "seleccion_cambiada", "documento_cerrado",                                              # desde SDK 1.10
            "tarjeta_abierta", "tarjeta_cambiada", "tarjeta_aceptada", "tarjeta_cancelada",        # desde SDK 1.14
-           "boceto_abierto", "boceto_cambiado", "boceto_cerrado")
+           "boceto_abierto", "boceto_cambiado", "boceto_cerrado",
+           "puntero", "tecla")        # desde SDK 1.22: el manejador devuelve True si se queda con el evento
 _MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]
 CARGADOS = {}        # id → Plugin registrado en este proceso
 ERRORES_CARGA = {}   # id → motivo legible por el que no se cargó

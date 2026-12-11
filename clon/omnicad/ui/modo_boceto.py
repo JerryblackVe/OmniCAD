@@ -1419,6 +1419,7 @@ class ModoBoceto(QObject):
         from .triada3d import Interaccion3D
         self.interaccion3d = Interaccion3D(self)        # tríada y ratón del Boceto 3D (filtra eventos del lienzo)
         self.lienzo.installEventFilter(self.interaccion3d)
+        v.entrada_plugins.vigilar(self.lienzo)          # después: Qt lo llama antes que a la tríada
         self.paleta.b_triada.clicked.connect(self.interaccion3d.reiniciar)
         self.paleta.checks["boceto3d"].setChecked(any(self.boceto.geo3d.values()))
         lz = self.lienzo

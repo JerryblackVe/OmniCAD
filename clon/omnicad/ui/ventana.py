@@ -36,6 +36,7 @@ from .. import informes_error
 from ..api import cinta_personal
 from . import navegador_boceto
 from . import vista_plugins
+from .entrada_plugins import EntradaPlugins
 from .mas_comando import FiltroMas, _normal, leer_barra, leer_teclas
 from .sugerencias import TiraSugerencias, comandos_sugeridos, tipos_de_seleccion
 from ..io_archivos import abrir_externo, proyecto, puente_fusion
@@ -352,6 +353,8 @@ class VentanaPrincipal(QMainWindow):
         self.visor = Visor3D()
         self.area = AreaVisor(self.visor)
         vista_plugins.escuchar(self)
+        self.entrada_plugins = EntradaPlugins(self)      # mouse y teclado hacia los plugins (SDK 1.22)
+        self.entrada_plugins.vigilar(self.visor)
         self.visor.arrastre = self.arrastre = ArrastreComponente(self)
         from .vectores_en_vista import VectoresEnVista
         self.vectores = VectoresEnVista(self)
@@ -1065,6 +1068,7 @@ class VentanaPrincipal(QMainWindow):
     def _preparar_vista(self, visor, vista):
         visor.forzar_orto = True
         visor.vista(vista)
+        self.entrada_plugins.vigilar(visor)
 
     def pantalla_completa(self):
         if self.isFullScreen():

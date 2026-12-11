@@ -4,10 +4,12 @@
 Ruedas `.whl`: instalar, actualizar, eliminar y autorizar siguen siendo decisiones locales de la persona (Archivo ›
 Plugins). Paquetes nativos `.omplugin`: un agente puede instalarlos, actualizarlos y quitarlos, pero quedan inactivos
 hasta que la persona los autoriza en la ventana; ninguna herramienta de acá concede (test_sdk_gestor_nativo)."""
+import math
 import os
 from pathlib import Path
 
-from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_recarga, sdk_vista
+from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
+from .. import sdk_recarga, sdk_vista
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
@@ -105,6 +107,73 @@ def get_plugin_overlays(sesion):
 def clear_plugin_overlays(sesion, plugin: str | None = None):
     """plugin: ID del plugin; omitido borra los de todos."""
     return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__" if plugin else "")}
+
+
+# claves de un evento sintético y cuántos números lleva cada una (las de la ventana: docs/plugins/README.md)
+_NUMEROS_EVENTO = {"pixel": 2, "xy": 2, "punto": 3, "mm_por_pixel": 0, "pasos": 0}
+_BOTONES = ("izquierdo", "derecho", "medio")
+
+
+def _detalle_de_entrada(evento, arrastro):
+    """El detalle como lo manda la ventana, comprobado: (nombre del evento, detalle)."""
+    def malo(motivo):
+        return error("INVALID_ARGUMENTS", f"Evento {evento!r}: {motivo}")
+
+    def numeros(valor, n):
+        lista = [valor] if n == 0 else valor
+        return (isinstance(lista, list) and len(lista) == (n or 1)
+                and all(type(x) in (int, float) and math.isfinite(x) for x in lista))
+
+    if not isinstance(evento, dict):
+        raise malo("cada evento es un objeto")
+    d = {"donde": "vista", "mods": [], **evento}
+    if d["donde"] not in ("vista", "boceto") or not isinstance(d["mods"], list):
+        raise malo("donde es «vista» o «boceto» y mods una lista")
+    if "tecla" in d:
+        if not isinstance(d["tecla"], str) or set(d) - {"tecla", "texto", "mods", "repetida", "donde"}:
+            raise malo("una tecla lleva tecla («Esc», «A», «Left»…), texto, mods y repetida")
+        return "tecla", {"texto": "", "repetida": False, **d}
+    if d.get("tipo") not in sdk_entrada.TIPOS:
+        raise malo(f"falta tecla o tipo ({', '.join(sdk_entrada.TIPOS)})")
+    if sobran := set(d) - {"tipo", "donde", "boton", "mods", "rayo", "clic", *_NUMEROS_EVENTO}:
+        raise malo(f"no hay clave «{sorted(sobran)[0]}»")
+    if not all(numeros(d[k], n) for k, n in _NUMEROS_EVENTO.items() if k in d):
+        raise malo("pixel, xy y punto son listas de números; mm_por_pixel y pasos, un número")
+    rayo = d.get("rayo")
+    if rayo is not None and not (isinstance(rayo, list) and len(rayo) == 2 and all(numeros(v, 3) for v in rayo)):
+        raise malo("rayo es [[x, y, z] de origen, [x, y, z] de dirección]")
+    sin_boton = d["tipo"] in ("mover", "rueda")
+    d = {"boton": None if sin_boton else "izquierdo", "pixel": [0, 0], "mm_por_pixel": 1.0, **d}
+    if d["boton"] not in (None, *_BOTONES):
+        raise malo(f"boton es {', '.join(_BOTONES)}")
+    if d["tipo"] == "soltar":
+        d.setdefault("clic", not arrastro)
+    return "puntero", d
+
+
+@herramienta("send_plugin_input", "avanzado", "Manda a los plugins eventos de puntero o teclado como los de la vista y el "
+             "boceto, para probar sin mouse sus manejadores. Con un «presionar» que un plugin se queda, el gesto es suyo "
+             "hasta «soltar» y la tecla Esc lo cancela; si queda abierto al final, se cancela.", modifica=True,
+             transaccion=False)
+def send_plugin_input(sesion, events: list[dict]):
+    """
+    events: en orden; puntero {"tipo": "mover|presionar|arrastrar|soltar|doble_clic|rueda", "donde": "vista|boceto",
+        "boton", "mods", "rayo": [origen, dirección], "xy", "punto", "mm_por_pixel", "pasos"} o tecla {"tecla": "Esc"}.
+    """
+    if not 1 <= len(events) <= 500:
+        raise error("INVALID_ARGUMENTS", "events lleva de 1 a 500 eventos.")
+    arrastro, detalles = False, []
+    for evento in events:                   # todos válidos antes de repartir ninguno
+        nombre, d = _detalle_de_entrada(evento, arrastro)
+        arrastro = (arrastro or d.get("tipo") == "arrastrar") and d.get("tipo") not in ("presionar", "soltar")
+        detalles.append((nombre, d))
+    reparto = sdk_entrada.Entrada()
+    respuestas = []
+    for nombre, d in detalles:
+        reclamado = getattr(reparto, nombre)(sesion.doc, d)
+        respuestas.append({"claimed": reclamado, "captured_by": reparto.duenio})
+    return {"events": respuestas, "cancelled_at_end": reparto.cancelar(sesion.doc),
+            "layers": sorted(sdk_vista.capas(sesion.doc))}
 
 
 @herramienta("get_plugin_settings", "avanzado", "Lee las preferencias de un plugin activo o la configuración de "

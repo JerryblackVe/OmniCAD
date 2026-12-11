@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · Traspaso OmniCAD · P-427 (SDK 1.22).** Eventos `puntero`/`tecla` (vista y boceto, `True` captura, Esc cancela), `send_plugin_input`, `ui/entrada_plugins.py`, ejemplo `15_`, `test_sdk_entrada`. Rama `item/P-427`.
 - **2026-12-11 · Traspaso OmniCAD · P-425 (SDK 1.19).** `trazo.candidato`/`enganchar`, `infer_sketch_snap` (puntos, rejilla, `persistent`, `show`), `snap`, ejemplo `13_`, `test_sdk_enganche`. 2486 OK, ruff limpio. En `item/P-425`, sin push ni merge. Nueva P-431.
 - **2026-12-10 · Traspaso OmniCAD · P-395 (SDK 1.14).** Controles y dibujos en la vista, herramientas de boceto y avisos de tarjeta/boceto (ejemplo `10_`, `test_sdk_vista`). Carteles de la vista sin encimarse; main (SDK 1.16) ya mergeado. Sin push ni merge a main; quedan P-425…P-430, B-1108 y la prueba de novato.
 - **2026-12-11 · Traspaso OmniCAD · P-424.** En `item/P-424` desde 59096ece, sin push ni merge. Main ya tiene P-395: al integrar, revisar que sus avisos a plugins no reciban una ruta sin aprobar. Faltan suite y humo (de noche). Nuevas B-1109 y B-1110. Informe: `P-424_informe.md`.
