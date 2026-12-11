@@ -108,7 +108,7 @@ def _ruta_cache():
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
     else:
         base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return base / "OmniCAD" / "fuentes_v1.json"
+    return base / "OmniCAD" / "fuentes_v2.json"
 
 
 def _registros_de(ruta):
@@ -133,6 +133,7 @@ def _registros_de(ruta):
                     continue
                 os2 = f["OS/2"] if "OS/2" in f else None
                 peso = int(getattr(os2, "usWeightClass", 400) or 400)
+                ancho = int(getattr(os2, "usWidthClass", 5) or 5)        # 5 = normal; 3 = condensada
                 mac = f["head"].macStyle if "head" in f else 0
                 cursiva = bool(mac & 2) or bool(os2 is not None and os2.fsSelection & 1)
                 ejes = {}
@@ -140,7 +141,7 @@ def _registros_de(ruta):
                     ejes = {a.axisTag: [a.minValue, a.defaultValue, a.maxValue] for a in f["fvar"].axes}
                 salida.append({"familia": familia, "estilo": nombres.getDebugName(17) or nombres.getDebugName(2) or "",
                                "completo": nombres.getDebugName(4) or familia, "ruta": str(ruta), "indice": i,
-                               "peso": peso, "cursiva": cursiva, "ejes": ejes})
+                               "peso": peso, "ancho": ancho, "cursiva": cursiva, "ejes": ejes})
             except Exception:  # noqa: BLE001
                 continue
     finally:
@@ -386,7 +387,7 @@ def estilos(familia):
 
 def buscar_fuente(nombre, negrita=False, cursiva=False):
     """Registro de la fuente que mejor corresponde a `nombre` (familia, nombre completo, nombre de archivo o
-    ruta a un .ttf/.otf) con el peso y la cursiva pedidos; None si no está."""
+    ruta a un .ttf/.otf) con el peso y la cursiva pedidos; None si no está. Entre varios anchos de una familia, el normal."""
     nombre = str(nombre or "").strip()
     if not nombre:
         return None
@@ -404,9 +405,11 @@ def buscar_fuente(nombre, negrita=False, cursiva=False):
     peso = 700 if negrita else 400
 
     def costo(r):
+        # B-1122: «DejaVu Sans» y su Condensed comparten familia; sin mirar el ancho ganaba la primera del disco.
+        ancho = abs(r.get("ancho", 5) - 5)
         if "wght" in r["ejes"]:                  # una fuente variable cubre cualquier peso
-            return (r["cursiva"] != bool(cursiva), 0)
-        return (r["cursiva"] != bool(cursiva), abs(r["peso"] - peso))
+            return (r["cursiva"] != bool(cursiva), ancho, 0)
+        return (r["cursiva"] != bool(cursiva), ancho, abs(r["peso"] - peso))
     return min(cand, key=costo)
 
 
