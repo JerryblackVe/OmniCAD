@@ -75,6 +75,9 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    en el pedido y el motor puede calcular más grueso (`sdk_minimo="1.27"`); Aceptar pide siempre lo exacto.
    Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`
    (`sdk_minimo="1.9"`; README de plugins › «Formatos de archivo»; ejemplo `06_formato`).
+   Si la persona solo quiere repetir lo que hizo (sin tarjeta propia ni geometría nueva), no hace falta plugin: una macro
+   grabada (SDK 1.31; README de plugins › «Macros») es un botón propio con las medidas editables: `record_macro`
+   (`start`/`stop`/`from_steps`), `manage_macros` y `run_macro`; en la ventana, UTILIDADES › COMPLEMENTOS › Grabar macro.
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo y Aceptar (si ya estaba activado:

@@ -49,7 +49,7 @@ SECCIONES = {
     'PLÁSTICO/SELECCIONAR': ['seleccionar'],
     'ADMINISTRAR/LISTA DE MATERIALES': ['lista_materiales'],
     'UTILIDADES/CREAR': ['impresion3d'],
-    'UTILIDADES/COMPLEMENTOS': ['plugins', 'secuencias'],
+    'UTILIDADES/COMPLEMENTOS': ['plugins', 'secuencias', 'macro_grabar'],
     'UTILIDADES/UTILIDAD': ['calcular'],
     'UTILIDADES/INSPECCIONAR': ['medir', 'seccion'],
     'UTILIDADES/SELECCIONAR': ['seleccionar'],

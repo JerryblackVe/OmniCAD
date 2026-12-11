@@ -200,8 +200,9 @@ MALLA = [
 ADMINISTRAR = [("LISTA DE MATERIALES", ["lista_materiales"], [_i("Lista de materiales", "lista_materiales")])]
 UTILIDADES = [
     ("CREAR", ["impresion3d"], [_i("Impresión en 3D…", "impresion3d")]),
-    ("COMPLEMENTOS", ["plugins", "secuencias"], [_i("Plugins…", "plugins"),
-                                                _i("Secuencias de comandos y complementos…", "secuencias")]),
+    ("COMPLEMENTOS", ["plugins", "secuencias", "macro_grabar"], [_i("Plugins…", "plugins"),
+                                                _i("Secuencias de comandos y complementos…", "secuencias"),
+                                                _i("Grabar macro", "macro_grabar")]),
     ("UTILIDAD", ["calcular"], [_i("Administrar materiales", ico="administrar_materiales"), _i("Administrar biblioteca de roscas", "biblioteca_roscas"),
                                 _i("Calcular todo", "calcular")]),
     INSPECCIONAR, SELECCIONAR]

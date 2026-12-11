@@ -2518,6 +2518,16 @@ def _secuencias(p):
         p.drawLine(QPointF(15, y), QPointF(28 - 4 * (k % 2), y))
 
 
+def _macro_grabar(p):
+    """P-447: un disco rojo de grabar dentro de un círculo."""
+    p.setPen(QPen(GRIS_OSCURO, 1.8))
+    p.setBrush(Qt.NoBrush)
+    p.drawEllipse(QPointF(16, 16), 11, 11)
+    p.setPen(Qt.NoPen)
+    p.setBrush(ROJOS[1])
+    p.drawEllipse(QPointF(16, 16), 6, 6)
+
+
 def _plugins(p):
     """Enchufe de dos patas: un complemento se conecta a la app."""
     p.setPen(QPen(AZUL_BORDE, 2, Qt.SolidLine, Qt.RoundCap))
@@ -2735,7 +2745,7 @@ DIBUJOS_EXTRA = {
     "dibujo": _dibujo, "render": _render, "animacion": _animacion, "configuracion_tabla": _configuracion_tabla,
     "parametros_exportar": _parametros_exportar, "parametros_importar": _parametros_importar,
     "secuencias": _secuencias, "asistente": _asistente, "clip": _clip, "reportar_problema": _reportar_problema,
-    "plugins": _plugins,
+    "plugins": _plugins, "macro_grabar": _macro_grabar,
     # pasos sin comando propio
     "grafo": _grafo, "insertar_diseno": _insertar_diseno, "importar_iges": _importar_iges,
     "borrar_caras": _borrar_caras, "calibracion_holguras": _calibracion_holguras,

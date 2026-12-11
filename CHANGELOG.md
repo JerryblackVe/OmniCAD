@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Macros:** en UTILIDADES › COMPLEMENTOS, «Grabar macro» guarda lo que hacés y lo deja como un botón propio, con las medidas editables, sin escribir código.
 - **Plugins:** la vista de un plugin puede mostrar una imagen chica y una barra de avance que se actualiza sola.
 - **Plugins:** sus asas pueden quedar sobre la cara del resultado, engancharse a esquinas y centros al arrastrarlas y mover la pieza con la tríada de tres ejes.
 - **Plugins:** un diseño abierto sin su plugin se ve igual aunque el paso haya creado planos, bocetos o componentes.

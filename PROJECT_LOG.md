@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · P-447 (SDK 1.31).** Macros: grabar pasos del timeline, botón propio y herramienta `plugin_macros__*` (`sdk_macros.py`, plugin interno en `sdk._cargar_plugins`), tools `record_macro`/`manage_macros`/`run_macro`, botón en la cinta. Test: `test_sdk_macros.py`.
 - **2026-12-11 · B-1137, B-1150 (fila).** Renombrar componente o unión actualiza su nombre en los estados sin recalcular (documento.py `renombrar`). Test: test_b1137_renombrar. Fila nueva B-1150 (resto de B-1135).
 - **2026-12-11 · B-1136.** «Activar componente» / «Volver al predeterminado» en el menú real del componente (navegador.py `_menu`, handler `activar_componente` en ventana.py); quitado el bloque muerto de acciones_navegador. Test: test_p23_navegador::test_b1136.
 - **2026-12-11 · Ideas del SDK.** P-446 a P-450 (plugin llama a plugin, macros grabadas, «pedile a la IA», galería con un clic, diseño que viaja con sus plugins), después del SDK. Sin código.
@@ -2628,6 +2629,11 @@
 - **2026-11-21 · Traspaso E1 (B-512 Parcial; sin ítem).** 1) B-512 curvatura arco–spline R ≤ 0,5 arreglada en `~/OmniCAD-B-512` (solver.py `_semilla_curvatura`, sin commit; el worktree trae además cambios de E8 para separar). 2) Queda de B-512 solo `extrude` con cota inválida (sin repro). 3) Próximo: el ítem de boceto que mande el coordinador.
 - [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.
 ## Registro
+- **2026-12-11 · Traspaso OmniCAD · SDK macros (P-447).** P-447 cerrado en `item/P-447` (sin push ni merge).
+  Macro = copia de los pasos del timeline con medidas editables en `macros.json`; plugin interno `macros` (SDK 1.31).
+  Límite: lo que existía antes de grabar (caras, cuerpos) se reutiliza tal cual y falla con motivo si ya no está.
+  Verde: 113 archivos de test (partidos en 3 tandas) + 909 de cinta/doc/seguimiento; único rojo, B-1149 (ya anotado, falla también en main).
+  Si otra sesión SDK tomó 1.31, renumerar `VERSION_SDK`, docs/plugins/README.md y `test_sdk_macros.py`.
 - **2026-12-11 · B-1151.** Unión renombrable en el Navegador: «Renombrar…» en su menú, F2 y doble clic (navegador.py: `union` en RENOMBRABLES; el doble clic ya no edita, «Editar unión…» sigue en el menú). Test: test_b1151_union_renombrar.
 - **2026-12-11 · B-1152.** El aviso «No se puede eliminar: la usan…» usa el nombre visible del cuerpo (documento.py `_nombre_visible`). Test: test_b1152_aviso_borrar.
 - **2026-12-11 · B-1153 (sin reproducir).** Test de la Tapa unida a un componente al accionar otra unión: pasa, la Tapa sigue. Fila sigue «Sin verificar» con lo probado. Test: test_b1153_tapa_sigue.

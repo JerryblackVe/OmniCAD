@@ -670,6 +670,9 @@ class VentanaPrincipal(QMainWindow):
           "Variantes del diseño: cada fila cambia parámetros y suprime pasos.", "configuracion_tabla")
         A("mostrar_configuracion", "Mostrar tabla de configuración", self.configurar, None,
           "Abre la tabla de configuraciones del diseño.", "configuracion_tabla")
+        A("macro_grabar", "Grabar macro", self.macro_grabar, None,
+          "Graba lo que hacés en el timeline y lo guarda como un botón propio (UTILIDADES › COMPLEMENTOS).",
+          "macro_grabar")
         A("secuencias", "Secuencias de comandos y complementos…", self.secuencias, "Shift+S",
           "Ejecuta scripts de Python sobre el diseño.", "secuencias")
         A("biblioteca_roscas", "Administrar biblioteca de roscas", self.biblioteca_roscas, None,
@@ -2144,6 +2147,40 @@ class VentanaPrincipal(QMainWindow):
             self._intentar(lambda: self.doc.aplicar_configuracion(dlg.datos()))
             if self.doc.configuraciones.get("activa"):
                 self.mensaje(f"Configuración activa: {self.doc.configuraciones['activa']}", 5000)
+
+    @staticmethod
+    def _texto_macro(boton, texto):
+        """El botón de la cinta muestra `iconText`, no `text`: se cambian los dos."""
+        from .cinta import etiqueta_boton
+        boton.setText(texto)
+        boton.setIconText(etiqueta_boton(texto))
+
+    def macro_grabar(self, _marcado=False):
+        """P-447: un solo botón. Empieza a grabar; al tocarlo otra vez pide el nombre y deja la macro como un botón."""
+        from .. import sdk_macros as mac
+        boton = self.acciones["macro_grabar"]
+        if not mac.grabando(self.doc):
+            mac.iniciar(self.doc)
+            self._texto_macro(boton, "Parar macro")
+            self.mensaje("● Grabando: hacé tus pasos y tocá «Parar macro».", 8000)
+            return
+        if not mac.pasos_grabados(self.doc):
+            mac.cancelar(self.doc)
+            self._texto_macro(boton, "Grabar macro")
+            self.mensaje("No hiciste ningún paso: no se grabó nada.")
+            return
+        titulo, ok = QInputDialog.getText(self, "Parar macro", "Nombre del botón:")
+        if not ok or not titulo.strip():
+            return                                           # sigue grabando: nada se pierde
+        try:
+            nombre = mac.nombre_libre(titulo, mac.leer())
+            mac.terminar(self.doc, nombre, titulo.strip()[:60])
+            self.recargar_plugin(mac.ID)
+        except ValueError as e:
+            self.mensaje(f"⚠ No se pudo guardar la macro: {e}", 8000)
+            return
+        self._texto_macro(boton, "Grabar macro")
+        self.mensaje(f"✓ Macro «{titulo.strip()}» guardada: está en UTILIDADES › COMPLEMENTOS")
 
     def secuencias(self):
         from .administrar import DialogoScripts
