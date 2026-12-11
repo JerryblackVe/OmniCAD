@@ -475,7 +475,7 @@ SDK 1.24:
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
   vale). Se vuelve a llamar con cada cambio, así que tiene que ser rápida y no tocar el documento.
 - **Que queden:** `plugin.mostrar(sesion.doc, "nombre", dibujos)` deja una capa con nombre; con `()` la quita.
-  Hasta 20 capas por plugin. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
+  Hasta 20 capas por plugin. En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
 
 ### Controles flotantes
 
