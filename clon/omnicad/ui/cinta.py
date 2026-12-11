@@ -13,7 +13,7 @@ reales son QAction compartidas que crea la ventana y se buscan por clave.
 """
 from PySide6.QtCore import QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLayout, QMenu, QSizePolicy, QStackedWidget, QStyle,
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLayout, QMenu, QProxyStyle, QSizePolicy, QStackedWidget, QStyle,
                                QStyleOptionToolButton, QToolButton, QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, VERSION, deshabilitado
@@ -241,20 +241,59 @@ def accion_secundaria(owner, acciones, no_disponibles, ref):
     return a
 
 
+class _EstiloMenuGrupo(QProxyStyle):
+    """El menú largo se recorre con flechas y rueda sin cambiar de tamaño (si no, Qt lo estira sobre la cinta)."""
+    def styleHint(self, pista, opcion=None, widget=None, dato=None):
+        if pista == QStyle.SH_Menu_Scrollable:
+            return 1
+        return super().styleHint(pista, opcion, widget, dato)
+
+    def pixelMetric(self, medida, opcion=None, widget=None):
+        # QMenu agranda hacia arriba el menú que se recorre si es más bajo que la pantalla menos este marco, sin pista
+        # de estilo que lo apague (qmenu.cpp, scrollMenu): ya abierto, se le declara un marco que no deja crecer.
+        if medida == QStyle.PM_MenuDesktopFrameWidth and widget is not None and widget.isVisible():
+            return widget.screen().geometry().height()
+        return super().pixelMetric(medida, opcion, widget)
+
+
 class _MenuGrupo(QMenu):
-    """B-773: alinea el menú al borde izquierdo de su botón."""
+    """B-773/B-1104: el menú cuelga de su botón, alineado a la izquierda, y no sube a tapar la cinta: si no entra
+    debajo, llega hasta el borde de la pantalla y se recorre."""
+    MINIMO = 160        # con menos sitio abajo (ventana arrastrada al fondo de la pantalla) abre hacia arriba
+
+    estilo = None       # uno para todos: Qt no se queda con el estilo que se le pone a un widget
+
+    def __init__(self, boton):
+        super().__init__(boton)
+        _MenuGrupo.estilo = _MenuGrupo.estilo or _EstiloMenuGrupo("Fusion")      # el mismo que pone ui/temas.py
+        self.setStyle(_MenuGrupo.estilo)
+
+    def _sitio(self, alto):
+        """Dónde va un menú de `alto` píxeles: (¿arriba del botón?, alto libre de ese lado)."""
+        boton = self.parentWidget()
+        area = boton.screen().availableGeometry()
+        abajo = area.bottom() + 1 - boton.mapToGlobal(QPoint(0, boton.height())).y()
+        if abajo >= min(self.MINIMO, alto):
+            return False, abajo
+        return True, boton.mapToGlobal(QPoint(0, 0)).y() - area.top() - 2      # Qt corre 2 px un menú pegado al borde
+
+    def sizeHint(self):
+        tam = super().sizeHint()
+        if tam.height() > self._sitio(tam.height())[1]:
+            # QMenu sube solo el menú que no entra, y solo activa el scroll si es más alto que la pantalla: se declara
+            # así de alto y showEvent lo recorta al sitio que hay.
+            tam.setHeight(self.parentWidget().screen().geometry().height() + 1)
+        return tam
+
     def showEvent(self, evento):
         super().showEvent(evento)
         boton = self.parentWidget()
-        if boton is None:
-            return
-        origen = boton.mapToGlobal(QPoint(0, boton.height()))
         area = boton.screen().availableGeometry()
+        arriba, libre = self._sitio(self.height())
+        alto = min(self.height(), libre)
+        origen = boton.mapToGlobal(QPoint(0, 0 if arriba else boton.height()))
         x = max(area.left(), min(origen.x(), area.right() - self.width() + 1))
-        y = origen.y()
-        if y + self.height() > area.bottom() + 1:
-            y = boton.mapToGlobal(QPoint(0, 0)).y() - self.height()
-        self.move(x, max(area.top(), y))
+        self.setGeometry(x, origen.y() - alto if arriba else origen.y(), self.width(), alto)
 
 
 def grupo_secundario(owner, acciones, no_disponibles, titulo, rapidos, items):

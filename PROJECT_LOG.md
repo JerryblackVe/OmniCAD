@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · B-1104 (menú de grupo de la cinta).** Abre debajo del botón, con scroll (`_MenuGrupo`, `_EstiloMenuGrupo`). Prueba `test_b1104_...` en tests/test_cinta_textos.py; capturas 100/125 %. ⚠ Fusion no documenta el caso.
 - **2026-12-10 · Traspaso OmniCAD · P-403 (SDK 1.11).** `sdk.Compuesta`: comandos existentes en un paso editable (`sdk_compuesto.py`, ejemplo `08_compuesta`, `test_sdk_compuesta.py`). En `item/P-403`, sin push ni merge. Falta prueba de novato.
 - **2026-12-10 · P-401 (SDK 1.12).** Tarjetas de plugin: archivo, color, deslizador, calculado y `visible_si`; ejemplo `09_exportar`, `test_sdk_campos` (34). Preajustes: deslizador con decimales. Fila P-424. 1821 OK, ruff limpio.
 - **Traspaso OmniCAD · P-400 (2026-12-10).** 1) `item/P-400` con main, SDK 1.7, sin push ni merge. 2) Fila cerrada; falta integrar y la prueba de novato. 3) 5 `b344` ya rotas; arreglo sin commitear en la copia principal. 4) UX e informe: notas compartidas `P-400_informe.md`.
@@ -753,6 +754,7 @@
 - **2026-12-10 · P-407.** Un plugin se recarga sin reiniciar (SDK 1.13): `sdk_recarga`, `reload_plugin`, Archivo › Plugins › Actualizar/Recargar; si falla, sigue la anterior. `test_sdk_recarga` 9 OK.
 
 ## Lecciones aprendidas
+- [2026-12-10] QMenu con scroll: Qt lo sube si no entra y, al recorrerlo, lo estira sobre su botón; `SH_Menu_FillScreenWithScroll` no lo frena: sí `PM_MenuDesktopFrameWidth` ya abierto. Probar la rueda, no solo la apertura. · Evidencia: B-1104, 372 → 600 px al rodar.
 - [2026-12-10] En la skill `omnicad-plugins`, un `nombre(...)` entre comillas invertidas cuenta como herramienta de la API: un método se nombra sin paréntesis. · Evidencia: `tests/test_sdk_cierre.py` rojo con `pasos(v, estado)`.
 - [2026-12-10] Lo que junta pasos bajo un mismo id tiene que frenar claves repetidas con sufijo (`{id}_o`), no solo `{id}`: dos SCU se pisaban en silencio. · Evidencia: `tests/test_sdk_compuesta.py`, casos «uno de cada».
 - [2026-12-10] Un campo que hereda de `Entero` pero admite decimales (`Deslizador`) rompe a quien pregunta `isinstance(campo, Entero)`: revisar esos usos. · Evidencia: `preajustes_ui` cortaba 1.25 a 1 (`test_sdk_campos`, preajuste).
