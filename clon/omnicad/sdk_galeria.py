@@ -13,6 +13,7 @@ import tempfile
 import textwrap
 import tomllib
 from pathlib import Path
+from zipfile import ZipFile
 
 from . import sdk, sdk_paquetes
 
@@ -29,7 +30,12 @@ _METODO_PERMISO = {"herramienta": "lee", "panel": "lee", "mostrar": "lee", "barr
                    "operacion": "cambia", "comando": "cambia", "accion": "cambia", "boceto": "cambia",
                    "formato": "archivos", "evento": "eventos", "datos": "datos", "guardar_datos": "datos"}
 PERMISOS = {"lee": "Lee tu diseño", "cambia": "Cambia tu diseño", "archivos": "Abre o guarda archivos",
-            "datos": "Anota dentro de tu archivo", "eventos": "Se entera de lo que hacés"}
+            "datos": "Anota dentro de tu archivo", "eventos": "Se entera de lo que hacés",
+            "red": "Usa internet", "programas": "Corre otros programas"}
+# Lo que un plugin de otra persona puede hacer sin pasar por `plugin.*`: por qué módulo entra o qué función de `os` usa.
+_MODULO_PERMISO = {"socket": "red", "urllib": "red", "http": "red", "ftplib": "red", "smtplib": "red", "requests": "red",
+                   "httpx": "red", "subprocess": "programas", "ctypes": "programas"}
+_OS_PROGRAMAS = {"system", "popen", "startfile"}
 
 
 def _archivos(carpeta):
@@ -47,18 +53,50 @@ def huella(carpeta):
     return suma.hexdigest()
 
 
-def _permisos(carpeta):
+def _permisos_de(fuentes):
+    """Lo que toca el código de `fuentes` (texto o bytes de archivos .py), leído con `ast`: sin importarlo ni correrlo.
+    shortcut: es lo que el código dice, no un límite; un plugin que esconde lo que hace (getattr, exec) no sale acá."""
     encontrados = set()
-    for _relativa, ruta in _archivos(carpeta):
-        if ruta.suffix != ".py":
+    for fuente in fuentes:
+        try:
+            arbol = ast.parse(fuente)
+        except (SyntaxError, RecursionError, ValueError):      # no se puede leer: `sdk_paquetes.inspeccionar` ya lo avisa
             continue
-        for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8"))):
+        for nodo in ast.walk(arbol):
             if (isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute)
                     and isinstance(nodo.func.value, ast.Name) and nodo.func.value.id == "plugin"):
                 encontrados.add(_METODO_PERMISO.get(nodo.func.attr))
             elif isinstance(nodo, ast.Constant) and nodo.value == "archivo":    # un campo de archivo en una tarjeta
                 encontrados.add("archivos")
+            elif isinstance(nodo, (ast.Import, ast.ImportFrom)):
+                modulos = [a.name for a in nodo.names] if isinstance(nodo, ast.Import) else [nodo.module or ""]
+                encontrados.update(_MODULO_PERMISO.get(m.split(".", 1)[0]) for m in modulos)
+                if isinstance(nodo, ast.ImportFrom) and nodo.module == "os" and _OS_PROGRAMAS & {a.name for a in nodo.names}:
+                    encontrados.add("programas")       # `from os import system`
+            elif (isinstance(nodo, ast.Attribute) and isinstance(nodo.value, ast.Name) and nodo.value.id == "os"
+                  and nodo.attr in _OS_PROGRAMAS):
+                encontrados.add("programas")
     return [{"key": clave, "text": texto} for clave, texto in PERMISOS.items() if clave in encontrados]
+
+
+def _permisos(carpeta):
+    return _permisos_de(ruta.read_bytes() for _relativa, ruta in _archivos(carpeta) if ruta.suffix == ".py")
+
+
+def permisos_paquete(ruta):
+    """P-465: lo que toca un `.whl` (una persona o una IA lo hizo), leído de su texto como las tarjetas de la galería.
+    `ruta` ya pasó `sdk_paquetes.inspeccionar`; el código muy grande se lee hasta su tope y el resto se avisa ahí."""
+    restante = sdk_paquetes._TOPE_CODIGO
+    fuentes = []
+    with ZipFile(ruta) as zip_:
+        for miembro in zip_.infolist():
+            if miembro.filename.endswith(".py") and not miembro.is_dir() and miembro.file_size <= restante:
+                restante -= miembro.file_size
+                with zip_.open(miembro) as f:
+                    datos = f.read(miembro.file_size + 1)
+                if len(datos) == miembro.file_size:      # si mide más de lo que declara, no se lee
+                    fuentes.append(datos)
+    return _permisos_de(fuentes)
 
 
 def _indice(carpeta_ejemplos):

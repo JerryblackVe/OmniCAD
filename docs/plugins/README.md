@@ -43,7 +43,7 @@ def suavizar(malla):
    omnicad call pack_plugin folder=/ruta/a/mi_plugin
    ```
    Deja `dist/omnicad_plugin_<...>-py3-none-any.whl` dentro de la carpeta.
-4. En OmniCAD: **Archivo › Plugins › Instalar plugin…**, elegí el `.whl`, confirmá, marcá el plugin y **Aceptar**.
+4. En OmniCAD: **Archivo › Plugins › Instalar plugin…**, elegí el `.whl`, mirá qué va a poder tocar (leído de su código: es lo que dice, no un límite), instalá, marcá el plugin y **Aceptar**. Lo mismo sale con `check_plugin_package` (`touches`).
 5. Los comandos ya están en UTILIDADES › COMPLEMENTOS, sin reiniciar. Comprobá que cargó:
    ```bash
    omnicad call list_plugins

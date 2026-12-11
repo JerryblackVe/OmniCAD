@@ -6866,7 +6866,7 @@ Guarda datos de un plugin dentro del archivo, en el documento o en un cuerpo: re
 
 ### `check_plugin_package`
 
-Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría.
+Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. En un .whl, `touches` dice qué toca (lee, cambia el diseño, archivos, internet, otros programas): sale de leer su código, no es un límite.
 
 - Modifica el documento: no.
 - Parámetros:

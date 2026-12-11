@@ -278,7 +278,9 @@ def set_plugin_data(sesion, plugin: str, data: dict, body: str | None = None):
 
 
 @herramienta("check_plugin_package", "avanzado", "Revisa un paquete de plugin (.whl o .omplugin) sin importar ni "
-             "ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría.")
+             "ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. "
+             "En un .whl, `touches` dice qué toca (lee, cambia el diseño, archivos, internet, otros programas): "
+             "sale de leer su código, no es un límite.")
 def check_plugin_package(sesion, path: str):
     """path: ruta del archivo .whl o .omplugin."""
     ruta = Path(path)
@@ -297,7 +299,7 @@ def check_plugin_package(sesion, path: str):
                                           avisar=lambda aviso: sesion.avisar(" — ".join(aviso)))
     except Exception as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
-    return {"id": punto.name, "entry_point": punto.value, "valid": True}
+    return {"id": punto.name, "entry_point": punto.value, "valid": True, "touches": sdk_galeria.permisos_paquete(ruta)}
 
 
 @herramienta("pack_plugin", "avanzado", "Arma el paquete .whl instalable de un plugin desde su carpeta con "

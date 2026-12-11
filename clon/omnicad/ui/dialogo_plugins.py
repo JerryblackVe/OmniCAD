@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, 
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QToolButton, QVBoxLayout)
 
-from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes,
+from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_galeria, sdk_gestor_nativo, sdk_paquetes,
                 sdk_recarga)
 from . import temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
@@ -542,18 +542,12 @@ class DialogoPlugins(QDialog):
             return
         try:
             avisos = []
-            sdk_paquetes.inspeccionar(Path(ruta), sdk.GRUPO_ENTRADA, sdk._id_valido, avisar=avisos.append)
-            confirmacion = QMessageBox(QMessageBox.Question, "Instalar plugin",
-                                       "¿Instalar? Hacelo solo si confiás en quien lo hizo.",
-                                       QMessageBox.Yes | QMessageBox.No, self)
-            confirmacion.setDefaultButton(QMessageBox.No)
-            confirmacion.setTextFormat(Qt.PlainText)
-            if avisos:
-                confirmacion.setInformativeText(f"⚠ {avisos[0][0]}")
-                confirmacion.setDetailedText("\n".join(" — ".join(aviso) for aviso in avisos))
-            respuesta = confirmacion.exec()
+            punto = sdk_paquetes.inspeccionar(Path(ruta), sdk.GRUPO_ENTRADA, sdk._id_valido, avisar=avisos.append)
+            from .dialogo_instalar_plugin import DialogoInstalarPlugin     # perezoso: importa la galería, que importa este módulo
+            confirmacion = DialogoInstalarPlugin(punto.name, sdk_galeria.permisos_paquete(Path(ruta)), avisos, self)
+            aceptado = confirmacion.exec() == QDialog.Accepted
             confirmacion.deleteLater()
-            if respuesta != QMessageBox.Yes:
+            if not aceptado:
                 return
             seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
             sdk.instalar_plugin(ruta)

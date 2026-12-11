@@ -11,6 +11,7 @@ from .dialogo_plugins import _decir
 
 _LOG = logging.getLogger(__name__)
 _ICONO_PERMISO = {"lee": "visualizacion", "cambia": "editar_cara", "archivos": "guardar", "datos": "lista_materiales",
+                  "red": "vinculo_movimiento", "programas": "engranaje",
                   "eventos": "secuencias"}
 _LADO_ICONO = 16
 
