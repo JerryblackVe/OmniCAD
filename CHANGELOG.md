@@ -63,6 +63,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Componente activo:** lo que creás con un componente activo (cuerpos, subcomponentes y bocetos sobre sus caras) sigue a sus uniones al accionarlas; «Padre» permite elegir la raíz, y borrar el componente donde creaste algo se frena con aviso.
 - **Plugins:** si una llamada de un agente se deshace sola, los plugins se enteran y retiran lo que habían mostrado.
 - **Plugins:** el error de una tarjeta de plugin o de un formato que se inserta ahora cabe en un renglón, con el texto entero aparte (al pasar el cursor o en «Más información»).
+- **Plugins:** un clic sobre la vista previa de una tarjeta ya no deja la arista o cara de la previa: Aceptar usa la del modelo y no pide «Volvé a elegir».
 - **Plugins:** un diseño que te pasan ya no puede hacer que un plugin lea un archivo de tu PC o de la red sin avisar: el paso queda sin calcular hasta que elijas el archivo. En tus diseños anteriores se pide una vez.
 - **Cinta:** los menús de cada grupo se abren siempre debajo de su nombre sin tapar la cinta; si no entran, se recorren con la rueda o las flechas.
 - **Preferencias › Cinta:** arrastrar un botón de la tira ahora cambia su orden.

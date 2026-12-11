@@ -61,6 +61,22 @@ def test_ampliar_por_cadena_tipo_radio_y_tamano():
     assert len(caras) == 8 and len(sdk.resolver_seleccion(caras, estado, "caras")) == 8
 
 
+def test_una_referencia_de_la_vista_previa_se_rearma_sobre_el_modelo():
+    """B-1112: un clic en la previa trae la firma de la previa (acá, empalmes de 3 mm contra los de 5 mm del modelo):
+    rearmada, la referencia es la que el modelo mismo daría para esa arista y la tarjeta ya no pide volver a elegir."""
+    modelo = _redondeada().doc.estado_final
+    otra = api.Sesion()
+    _llamar(otra, "create_box", length="40 mm", width="30 mm", height="10 mm")
+    _llamar(otra, "fillet", edges=[e["id"] for e in _llamar(otra, "find_edges", selector="|Z")["edges"]], radius="3 mm")
+    previa = _arista_de_arriba(otra.doc.estado_final, 24)
+    assert previa["firma"]["largo"] != _arista_de_arriba(modelo, 30)["firma"]["largo"]
+    rearmada = sdk.rearmar_referencia(previa, modelo)
+    assert rearmada != previa
+    sub = sdk.resolver_seleccion([rearmada], modelo, "aristas")[0].forma
+    assert rearmada == refs.referencia(_cuerpo(modelo).id, sub, _cuerpo(modelo).forma)
+    assert sdk.rearmar_referencia({"tipo": "arista", "cuerpo": "no_existe"}, modelo) == {"tipo": "arista", "cuerpo": "no_existe"}
+
+
 def test_ampliar_una_cadena_de_curvas_de_boceto():
     boceto = Boceto()
     a = boceto.agregar_linea((0, 0), (10, 0))

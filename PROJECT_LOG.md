@@ -1598,6 +1598,7 @@
 - **2026-12-11 · P-431.** Botón «✕ Quitar dibujos» arriba de la vista mientras un plugin deja dibujos (`ui/vista_plugins.py`, `test_sdk_vista.py`). Rama `item/P-431`, sin mergear.
 - **2026-12-11 · P-408.** Una llamada de agente que se deshace sola emite `cambio_deshecho` a los plugins (`api/sesion.py` › `transaccion`); test en `test_sdk_eventos.py`.
 - **2026-12-11 · P-410.** Error de plugin en 1 renglón (≤60): tarjeta (`ERROR_EN_UN_RENGLON`, tooltip con el texto entero) y Insertar archivo de plugin como aviso en la vista. `formulario.un_renglon`; tests test_sdk_acciones, test_sdk_formatos.
+- **2026-12-11 · B-1112.** `sdk.rearmar_referencia` rearma arista/cara de la previa sobre el modelo; `_referencias` la usa. Test: test_sdk_selectores (previa). 640 OK, ruff limpio.
 - **2026-12-11 · Plan SDK.** Gerardo sacó del plan los ejemplos C/C++ (quitados de P-397 y del plan 3.0) y la placa de video (fila P-284 borrada; su código sigue en main, sin probar con GPU real).
 - **2026-12-11 · Seguimiento/componentes.** 20 hallazgos de la revisión en cola: B-1134 a B-1148, ASM-21 a ASM-23, P-444 y P-445 (M5 sumado a ASM-18). 4 altos tras B-1117 en `ahora.md`. Totales recontados. Sin código.
 - **2026-12-11 · Traspaso CI-pruebas arreglos.** Rama `item/CI-pruebas` sin mergear. Corrida 48808908530: solo B-1094, B-1095 y B-1119 (22.04). Abiertos B-1126/27/29 y 1131–1133. Informe: CI_informe_arreglos.md.
