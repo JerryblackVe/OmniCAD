@@ -60,6 +60,7 @@ from .medidas import NOMBRES as _NOMBRES_ENTIDAD
 from .arrastre_componente import ArrastreComponente
 from .cinta import Cinta
 from .comando import ContextoComando, PanelComando
+from .formulario import un_renglon
 from .comandos import CATALOGO, comando_para
 from .dialogo_parametros import DialogoParametros
 from .dialogos import DialogoIncrementos, DialogoRecuperados, DialogoRejilla
@@ -4075,15 +4076,22 @@ class VentanaPrincipal(QMainWindow):
         return {id(c.forma): self.visor.datos_cuerpo(c.forma, hechas.get(c.id))
                 for c in (estado.cuerpos.values() if estado else ())}
 
-    def _trabajar_aparte(self, texto, nombre, fabricar, llegar, errores, titulo_error="No se pudo abrir", vista=None):
+    def _trabajar_aparte(self, texto, nombre, fabricar, llegar, errores, titulo_error="No se pudo abrir", vista=None, aviso=False):
         """FL-3 / B-337: `fabricar(cortar)` corre en otro hilo y devuelve (resultado, estado a mallar); sus mallas se hacen
         allí también y entran a la caché del visor antes de `llegar(resultado)`, que corre en el hilo de la ventana. La barra
         es modal; Cancelar o Esc cortan el proceso aparte (`cortar()` levanta `Cancelado` en el hilo: lo usa de `esperar`)
         y no se llama a `llegar`. Errores de `errores` salen en un cuadro; la ventana nunca se queda sin atender.
         `vista` (REN-16): lista donde `fabricar` deja (estado, mallas) para mostrar mientras sigue; la barra modal impide
-        tocarlo, y si no llega el resultado el visor vuelve al documento de antes."""
+        tocarlo, y si no llega el resultado el visor vuelve al documento de antes. `aviso` (P-410): el error sale en 1
+        renglón como aviso en la vista (con «Más información») en vez de un cuadro."""
         from PySide6.QtWidgets import QProgressDialog
         resultado, cancelado, mostrada = {}, threading.Event(), []
+
+        def fallo(e):
+            if aviso:
+                self.aviso_flotante(un_renglon(f"{titulo_error}: {e}"), "error", f"{titulo_error}: {e}")
+            else:
+                QMessageBox.critical(self, titulo_error, str(e))
 
         def cortar(_segundos=0):
             if cancelado.is_set():
@@ -4125,13 +4133,13 @@ class VentanaPrincipal(QMainWindow):
             if cancelada:
                 return
             if "error" in resultado:
-                QMessageBox.critical(self, titulo_error, str(resultado["error"]))
+                fallo(resultado["error"])
                 return
             try:
                 self.visor.precargar(resultado["mallas"])
                 llegar(resultado["valor"])
             except errores as e:
-                QMessageBox.critical(self, titulo_error, str(e))
+                fallo(e)
 
         def cancelar():
             cancelado.set()
@@ -4499,7 +4507,7 @@ class VentanaPrincipal(QMainWindow):
 
         self._trabajar_aparte(f"Insertando «{nombre}»…", f"Inserción de «{nombre}»",
                               lambda cortar: (abrir_externo.operacion_para_insertar(ruta, op_id, esperar=cortar), None),
-                              llegar, (OSError, ValueError), "No se pudo insertar")
+                              llegar, (OSError, ValueError), "No se pudo insertar", aviso=True)
 
     def insertar_malla(self):
         from ..nucleo import malla

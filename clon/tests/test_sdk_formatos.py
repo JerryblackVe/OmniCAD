@@ -292,9 +292,11 @@ def test_insertar_un_archivo_roto_avisa_y_no_cambia_nada(ventana, lento):
     (senal / "romper").touch()
     (senal / "seguir").touch()
     ventana.insertar_de_plugin()
-    _esperar(lambda: ventana.avisos_de_error)
-    titulo, texto = ventana.avisos_de_error[0]
-    assert titulo == "No se pudo insertar" and "«lento»" in texto and "archivo roto a propósito" in texto
+    toast = ventana.area.toast
+    _esperar(lambda: not toast.isHidden())
+    texto = toast.texto.text()                      # P-410 / UX-9: 1 renglón en la vista, el detalle en «Más información»
+    assert ventana.avisos_de_error == [] and len(texto) <= 60 and "\n" not in texto and "No se pudo insertar" in texto
+    assert "«lento»" in toast._detalle and "archivo roto a propósito" in toast._detalle and toast._nivel == "error"
     assert ventana.doc.operaciones == []
 
 
