@@ -17,7 +17,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | OpenCode Sol (VPS) | B-1076 | Vaciado de la tina (círculo → ranura) cortado a los 25 s |
 | p411-sin-omnikernel (worktree P-411) | P-411 | Sacar el kernel propio y la sección «Geometría» (pedido de Gerardo, 10/12) |
 | p1104-cinta (worktree B-1104) | B-1104 | El menú de CREAR no tapa la cinta; después B-1105 |
-| p409-importar (worktree P-409) | P-409 | SDK 3.0 · un importador lento de plugin no traba la ventana |
 | p425-enganches (worktree P-425) | P-425 | SDK 3.0 · enganches e inferencias para plugins |
 | p426-selectores (worktree P-426) | P-426 | SDK 3.0 · selectores y tarjetas avanzadas |
 

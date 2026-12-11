@@ -26,7 +26,7 @@ from ..nucleo import consultas
 from ..nucleo import geometria as geo
 from ..nucleo import intercambio
 from ..timeline.documento import Documento, ErrorDocumento
-from ..timeline.operaciones import OpBoceto, OpImportarSTEP, OpOperacionBase
+from ..timeline.operaciones import OpBoceto, OpImportarSTEP, OpOperacionBase, operacion_desde_dict
 from ..timeline.ops_insertar import OpImportarIGES
 from ..timeline.ops_malla import OpInsertarMalla
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion, TablaParametros
@@ -84,7 +84,7 @@ def documento_desde_archivo(ruta, unidades="mm", progreso=None, esperar=None):
     nombre = f"Importar {ruta.name}"
     fusion, ocultos, bocetos = None, [], []
     if ext in (".step", ".stp", ".iges", ".igs") + MALLAS or sdk_formatos_archivo.de(ruta, "importar"):
-        op = operacion_para_insertar(ruta, doc.nuevo_id(), unidades)
+        op = operacion_para_insertar(ruta, doc.nuevo_id(), unidades, esperar)
     elif ext == ".dxf":
         op = OpBoceto(doc.nuevo_id(), "Boceto1", boceto=_boceto_dxf(ruta), plano="XY")
     elif ext in (".brep", ".brp"):
@@ -201,11 +201,12 @@ def _paso_boceto(op_id, k, b):
 
 
 @_registrar_archivo("archivo_importar")
-def operacion_para_insertar(ruta, op_id, unidades="mm"):
+def operacion_para_insertar(ruta, op_id, unidades="mm", esperar=None):
     """Insertar en el diseño actual de Fusion (Insertar desde mi PC / Insertar malla / Insertar componente): lee
     `ruta` y devuelve el paso con el contenido COPIADO adentro, listo para `doc.agregar`. STEP (con nombres,
     colores y componentes), IGES, malla (`unidades` para STL/OBJ/PLY), Fusion (.f3d/.f3z, leído sin Fusion) u otro
-    diseño .omnicad (entra como componente). Lanza ErrorAbrir si no existe, no se puede leer o el formato no se inserta."""
+    diseño .omnicad (entra como componente). Lanza ErrorAbrir si no existe, no se puede leer o el formato no se inserta.
+    `esperar(segundos)`: la pasa la ventana; un formato de plugin se lee entonces en el proceso aparte."""
     ruta = Path(ruta)
     ext = ruta.suffix.lower()
     if ext not in insertables():
@@ -214,7 +215,7 @@ def operacion_para_insertar(ruta, op_id, unidades="mm"):
     if not ruta.is_file():
         raise ErrorAbrir(f"No existe el archivo: {ruta}")
     if formato := sdk_formatos_archivo.de(ruta, "importar"):
-        return _operacion_de_plugin(formato, ruta, op_id)
+        return _operacion_de_plugin(formato, ruta, op_id, esperar)
     if ext in (".step", ".stp"):
         return OpImportarSTEP(op_id, f"Importar {ruta.name}", archivo=ruta.name, contenido=_texto(ruta),
                               estructura=True)
@@ -235,8 +236,22 @@ def operacion_para_insertar(ruta, op_id, unidades="mm"):
     return OpInsertarDiseno(op_id, f"Insertar {ruta.stem}", archivo=ruta.stem, receta=otro.a_dict())
 
 
-def _operacion_de_plugin(formato, ruta, op_id):
+def _operacion_de_plugin(formato, ruta, op_id, esperar=None):
     """El paso nativo con lo que leyó el plugin: el diseño no necesita el plugin para volver a abrirse."""
+    if esperar is not None:
+        # P-409: un importador lento (o un cálculo de OpenCascade, que no suelta el GIL) no traba la ventana, y Cancelar
+        # lo corta de verdad. Si allá no sale (no arranca, no tiene el plugin, o el plugin falla: pide la ventana o más
+        # memoria), se lee acá como siempre. Una caída o el tope de tiempo NO: repetirlo acá tiraría o colgaría el programa.
+        from ..nucleo import aislado
+        try:
+            r = aislado.correr_json("importar_de_plugin", {"ruta": str(ruta), "op_id": op_id},
+                                    aislado.TOPE_PREVUELO_ABRIR, esperar)
+        except (aislado.Cancelado, aislado.CaidaNativa, aislado.TiempoAgotado) as e:
+            raise ErrorAbrir(f"El plugin «{formato.plugin}» no pudo leer {ruta.name}: {e}") from None
+        except aislado.TareaAislada:
+            r = {}
+        if "op" in r:
+            return operacion_desde_dict(r["op"])
     try:
         leido = sdk_formatos_archivo.leer(formato, ruta)
     except sdk_formatos_archivo.ErrorFormato as e:

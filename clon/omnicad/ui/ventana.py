@@ -4414,12 +4414,16 @@ class VentanaPrincipal(QMainWindow):
         ruta, _ = QFileDialog.getOpenFileName(self, "Insertar archivo de plugin", "", ";;".join(filtro_de_plugins()))
         if not ruta:
             return
-        try:
-            op = abrir_externo.operacion_para_insertar(ruta, self.doc.nuevo_id())
-        except (abrir_externo.ErrorAbrir, OSError, ValueError) as e:
-            QMessageBox.critical(self, "No se pudo insertar", str(e))
-            return
-        self._cambio_aparte(lambda: self._agregar(op))
+        doc, nombre = self.doc, Path(ruta).name
+        op_id = doc.nuevo_id()
+
+        def llegar(op):
+            if doc is self.doc:        # mientras leía se abrió otro archivo: el paso era para el de antes
+                self._cambio_aparte(lambda: self._agregar(op))
+
+        self._trabajar_aparte(f"Insertando «{nombre}»…", f"Inserción de «{nombre}»",
+                              lambda cortar: (abrir_externo.operacion_para_insertar(ruta, op_id, esperar=cortar), None),
+                              llegar, (OSError, ValueError), "No se pudo insertar")
 
     def insertar_malla(self):
         from ..nucleo import malla

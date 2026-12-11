@@ -562,6 +562,11 @@ plugin.formato(".off", "Malla OFF", importar=leer_off, exportar=escribir_off)
   o las dos.
 - `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm (filas de 3), o una forma de OpenCascade o una
   lista de formas.
+- Con la ventana abierta, `importar` corre en un **proceso aparte** (abrir, insertar y las mismas órdenes de un
+  agente sobre ella): puede tardar sin trabar la ventana y **Cancelar** lo corta. Por eso no usa Qt ni variables que
+  el plugin haya cambiado en la ventana; las preferencias se leen igual. Si allá `importar` falla,
+  se vuelve a leer en la ventana y ahí sale el error. En la CLI y el MCP sin ventana, y si ese
+  proceso no tiene el plugin, corre donde se lo llama.
 - `exportar(cuerpos)` devuelve `bytes` o texto. Cada cuerpo trae `nombre`, `color` (0 a 1), `forma` (el B-rep, o
   `None` si es de malla) y `triangulos(deflexion=0.02)` → `(vértices, índices)`. Llegan los cuerpos visibles.
 - El archivo que se abre es de otra persona: OmniCAD corta lo que pase de 512 MB y rechaza índices fuera de
