@@ -18,6 +18,8 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | p411-sin-omnikernel (worktree P-411) | P-411 | Sacar el kernel propio y la sección «Geometría» (pedido de Gerardo, 10/12) |
 | p395-eventos (worktree P-395) | P-395 | SDK 3.0 · superposiciones, controles en el visor y comandos de boceto (SDK 1.14) |
 | p1104-cinta (worktree B-1104) | B-1104 | El menú de CREAR no tapa la cinta; después B-1105 |
+| p424-archivo (worktree P-424) | P-424 | SDK 3.0 · un diseño ajeno no hace que un plugin lea una ruta sin avisar |
+| p409-importar (worktree P-409) | P-409 | SDK 3.0 · un importador lento de plugin no traba la ventana |
 
 ## Sigue (en orden)
 
