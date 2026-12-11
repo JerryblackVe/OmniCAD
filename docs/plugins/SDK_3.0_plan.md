@@ -54,8 +54,6 @@ no se toca por esto.
 
 - **Fase 4 del encargo** (deformación, pincel de malla, cargas FEA, render, animación, fabricación): serían controles
   sin el motor que los usa. Se retoma cuando exista cada motor.
-- **Ejemplos en C y C++**: piden instalar compiladores (permiso de Gerardo). El protocolo de P-396 los admite por
-  diseño; se prueban cuando haya toolchain autorizado.
 - Temas, paquetes de íconos, menús por plugin y perfiles de espacio de trabajo exportables (10.5–10.6 del encargo):
   después del catálogo P-394.
 
