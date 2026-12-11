@@ -67,6 +67,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** un clic sobre la vista previa de una tarjeta ya no deja la arista o cara de la previa: Aceptar usa la del modelo y no pide «Volvé a elegir».
 - **Plugins:** cuando un paso de un plugin falla por un valor de la tarjeta, además del mensaje se pinta el campo que hay que corregir.
 - **Plugins:** el panel de un plugin que solo muestra datos ya no trae «Cancelar» además de «Cerrar».
+- **Plugins nativos:** desinstalar o actualizar un plugin con una tarea en curso ya no falla con un error confuso: avisa que hay trabajos en curso y no toca nada.
 - **Plugins:** un diseño que te pasan ya no puede hacer que un plugin lea un archivo de tu PC o de la red sin avisar: el paso queda sin calcular hasta que elijas el archivo. En tus diseños anteriores se pide una vez.
 - **Cinta:** los menús de cada grupo se abren siempre debajo de su nombre sin tapar la cinta; si no entran, se recorren con la rueda o las flechas.
 - **Preferencias › Cinta:** arrastrar un botón de la tira ahora cambia su orden.

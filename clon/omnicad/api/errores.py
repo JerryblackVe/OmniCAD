@@ -47,6 +47,7 @@ PISTAS = {
                                "pack_plugin arma el .whl desde la carpeta con pyproject.toml."],
     "FEATURE_DISABLED": ["Esa función hoy no anda y está apagada a propósito; el ID del bug abierto está en el mensaje "
                          "(docs/seguimiento/bugs.md). Vuelve cuando el bug se cierre.", "Probá otra herramienta que haga algo parecido."],
+    "PLUGIN_BUSY": ["list_plugin_tasks muestra los trabajos en curso; cancel_plugin_task los corta."],
     "PLUGIN_NOT_GRANTED": ["La persona lo autoriza en Archivo › Plugins; ninguna herramienta puede autorizarlo.",
                            "Sin el permiso «aplicar_resultados», get_plugin_task_result exporta con export_path."],
     "TASK_NOT_READY": ["get_plugin_task dice el estado; el resultado se toma cuando está «listo»."],
