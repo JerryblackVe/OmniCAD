@@ -768,6 +768,7 @@
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-11] `sed -i` de Git Bash pasa CRLF a LF y reescribe el archivo entero: editar con Python (`newline=""`) y mirar `git diff --numstat` antes de commitear. · Evidencia: `PROJECT_LOG.md` en c0bb9a92 (980/975), arreglado en d53a910b.
 - [2026-12-10] Un cuadro muestra solo los botones que sirven para lo elegido, con ayuda de 2 renglones; nada de apilarlos en gris. · Evidencia: corrección de Gerardo (P-407b); `test_solo_se_ven_los_botones_que_sirven`.
 - [2026-12-10] QMenu con scroll: Qt lo sube si no entra y, al recorrerlo, lo estira sobre su botón; `SH_Menu_FillScreenWithScroll` no lo frena: sí `PM_MenuDesktopFrameWidth` ya abierto. Probar la rueda, no solo la apertura. · Evidencia: B-1104, 372 → 600 px al rodar.
 - [2026-12-10] En la skill `omnicad-plugins`, un `nombre(...)` entre comillas invertidas cuenta como herramienta de la API: un método se nombra sin paréntesis. · Evidencia: `tests/test_sdk_cierre.py` rojo con `pasos(v, estado)`.
