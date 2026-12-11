@@ -387,7 +387,7 @@ def estilos(familia):
 
 def buscar_fuente(nombre, negrita=False, cursiva=False):
     """Registro de la fuente que mejor corresponde a `nombre` (familia, nombre completo, nombre de archivo o
-    ruta a un .ttf/.otf) con el peso y la cursiva pedidos; None si no está. Entre varios anchos de una familia, el normal."""
+    ruta a un .ttf/.otf) con el peso y la cursiva pedidos; None si no está. A igual peso entre varios anchos de una familia, el normal."""
     nombre = str(nombre or "").strip()
     if not nombre:
         return None
@@ -408,8 +408,8 @@ def buscar_fuente(nombre, negrita=False, cursiva=False):
         # B-1122: «DejaVu Sans» y su Condensed comparten familia; sin mirar el ancho ganaba la primera del disco.
         ancho = abs(r.get("ancho", 5) - 5)
         if "wght" in r["ejes"]:                  # una fuente variable cubre cualquier peso
-            return (r["cursiva"] != bool(cursiva), ancho, 0)
-        return (r["cursiva"] != bool(cursiva), ancho, abs(r["peso"] - peso))
+            return (r["cursiva"] != bool(cursiva), 0, ancho)
+        return (r["cursiva"] != bool(cursiva), abs(r["peso"] - peso), ancho)
     return min(cand, key=costo)
 
 
