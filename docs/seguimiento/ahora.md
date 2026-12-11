@@ -37,7 +37,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 5 | B-1117 | Smart Gizmo (Gerardo 11/12): Mover/copiar: los anillos giran por otro eje al combinar giros |
 | 6 | B-1134 | Componentes (revisión 11/12): Capturar posición mueve el doble a los hijos |
 | 7 | B-1135, B-1139, B-1140 | Componentes (revisión 11/12): el componente activo: lo nuevo no sigue a la unión, «Padre» miente y borrar suelta todo |
-| 8 | B-1136 | Componentes (revisión 11/12): «Activar componente» no aparece en la ventana |
 | 9 | B-1137 | Componentes (revisión 11/12): renombrar no se ve hasta recalcular |
 | 10 | B-1138, B-1145 | Componentes (revisión 11/12): «Fijar» no anda con todos los componentes; una sola función que los cree |
 | 11 | B-1141, B-1142 | Componentes (revisión 11/12): copias a la raíz; «Uniones de animación» sin todos los movimientos |

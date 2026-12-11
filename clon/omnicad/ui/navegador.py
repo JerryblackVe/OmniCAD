@@ -332,6 +332,7 @@ class Navegador(QFrame):
         super().__init__(parent)
         self.analisis = []           # [(clave "analisis:Nombre", nombre, visible, ícono)] (los pasa la ventana)
         self.muestras = {}           # id de componente → color «#rrggbb» de su muestra (vacío: sin muestras)
+        self.componente_activo = ""  # id del componente activo ("" = el predeterminado)
         self.componentes = []        # [(id, nombre, fijo, filas de cuerpos, id del padre o "")]
         self.uniones = []            # [(id de la operación, nombre)]
         self.lienzos = []            # [(id, nombre, visible)] (Lienzos)
@@ -795,6 +796,9 @@ class Navegador(QFrame):
             m.addSeparator()
             m.addAction("Suprimir", lambda: self.accion.emit("borrar_paso", clave))
         elif tipo == "componente":
+            activo = self.componente_activo == clave      # ASM-9: el activo se desactiva con «predeterminado»
+            m.addAction("Volver al componente predeterminado" if activo else "Activar componente",
+                        lambda: self.accion.emit("activar_componente", "" if activo else clave))
             m.addAction("Propiedades", lambda: self.accion.emit("propiedades", clave))
             m.addAction("Fijar / liberar", lambda: self.accion.emit("fijar_componente", clave))
             m.addAction("Anclar / desanclar", lambda: self.accion.emit("anclar_componente", clave))

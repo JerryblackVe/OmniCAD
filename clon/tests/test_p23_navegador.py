@@ -3,7 +3,7 @@ import pytest
 from PySide6.QtCore import QPoint, QSettings, Qt, QTimer
 from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QInputDialog
+from PySide6.QtWidgets import QApplication, QInputDialog, QMenu
 
 from omnicad import api
 from omnicad.timeline.documento import Documento
@@ -632,3 +632,25 @@ def test_p266_cuerpos_navegador_tarjetas_y_menus(v, tmp_path):
     panel._por_clave["cuerpos"] = campo_lista
     PanelComando._pintar_filas(panel)
     assert [pix(tabla.tabla.item(i, 0).icon()) for i in range(3)] == [pix(icono(i)) for i in iconos]
+
+
+def test_b1136_menu_real_del_componente_trae_activar_y_vuelve_al_predeterminado(v, monkeypatch):
+    """B-1136: el clic derecho en un componente (ruta real `_menu`) ofrece «Activar componente»; el activo, «Volver…»."""
+    import omnicad.ui.navegador as nav
+    cid = next(iter(v.doc.estado_final.cuerpos))
+    k = api.llamar(api.Sesion(v.doc), "create_component", {"bodies": [cid], "name": "Taco"})["result"]["component"]["id"]
+    v.set_documento(v.doc)
+    menus = []
+
+    class MenuSinBloqueo(QMenu):
+        def exec(self, *_):
+            menus.append(self)
+
+    monkeypatch.setattr(nav, "QMenu", MenuSinBloqueo)
+    arbol = v.navegador.arbol
+    v.navegador._menu(arbol.visualItemRect(v.navegador.item(k)).center())
+    accion(menus[-1], "Activar componente").trigger()
+    assert v.doc.componente_activo() == k
+    v.navegador._menu(arbol.visualItemRect(v.navegador.item(k)).center())
+    accion(menus[-1], "Volver al componente predeterminado").trigger()
+    assert v.doc.componente_activo() == ""

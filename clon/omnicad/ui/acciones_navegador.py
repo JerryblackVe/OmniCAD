@@ -179,10 +179,6 @@ def menu(v, item):
     conjunto.setEnabled(bool(ids))
     conjunto.setToolTip("Elegí al menos un cuerpo o boceto." if not ids else "Guarda y permite reutilizar esta selección.")
     m.addSeparator()
-    if tipo == "componente":       # ASM-9: Activate Component; el activo se desactiva con «predeterminado»
-        activo = v.doc.componente_activo() == clave
-        m.addAction("Volver al componente predeterminado" if activo else "Activar componente",
-                    lambda: llamar(v, "activate_component", component=None if activo else clave))
     if tipo == "cuerpo":
         m.addAction("Mover/copiar", lambda: v._accion_navegador("mover", clave))
         m.addAction("Crear componentes a partir de cuerpos", lambda: v._accion_navegador("nuevo_componente", clave))
