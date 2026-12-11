@@ -24,7 +24,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Marcas, Medida, Pol
                         Rotulo, Vector)
 
 VERSION_API = 1
-VERSION_SDK = "1.16"
+VERSION_SDK = "1.19"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -648,7 +648,8 @@ class Plugin:
         `puntos`: cuántos clics pide; None, los que se quieran (Enter o doble clic termina); 0, actúa sobre lo elegido
         (`trazo.elegidos`). `campos`: (clave, etiqueta, tipo[, extras]) de tipo longitud, angulo, escalar, entero,
         casilla u opciones, con su valor en `valores`. `trazo` (`sdk.Trazo`) crea geometría, restricciones y cotas;
-        si la función falla, el boceto queda como estaba."""
+        si la función falla, el boceto queda como estaba. SDK 1.19: `trazo.candidato(punto)` dice a qué engancha
+        (y si es persistente) y `trazo.enganchar(punto)` da el id de un punto atado ahí."""
         if not _id_valido(nombre) or nombre in self._bocetos:
             raise ValueError(f"Nombre de comando de boceto inválido o repetido: {nombre!r}")
         if puntos is not None and (type(puntos) is not int or not 0 <= puntos <= 20):

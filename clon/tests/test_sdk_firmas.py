@@ -90,6 +90,9 @@ FIRMAS_DE_OBJETOS = {
     (operaciones.Contexto, "evaluar"): "(self, expr, tipo='longitud')",
     (api.Sesion, "cuerpo"): "(self, ref)",
     (api.Sesion, "paso"): "(self, ref)",
+    (sdk.Trazo, "candidatos"): "(self, xy, tolerancia=1e-06, rejilla=None)",
+    (sdk.Trazo, "candidato"): "(self, xy, tolerancia=1e-06, rejilla=None)",
+    (sdk.Trazo, "enganchar"): "(self, xy, tolerancia=1e-06)",
 }
 
 

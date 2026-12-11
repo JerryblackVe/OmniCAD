@@ -49,7 +49,7 @@ def suavizar(malla):
 ## Los ejemplos
 
 Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
-`test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py` y `test_sdk_vista.py`.
+`test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py`, `test_sdk_vista.py` y `test_sdk_enganche.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -65,6 +65,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`10_visor_y_boceto`](../../ejemplos/plugins/10_visor_y_boceto) | `pilar` | Dibujos y controles flotantes en la vista, una herramienta de boceto, una capa que queda y avisos del boceto |
 | [`11_motor_externo`](../../ejemplos/plugins/11_motor_externo) | `torsion` | Tarjeta y flechas en Python, cálculo en un motor externo: el mismo motor en Python y en Rust (SDK 1.15) |
 | [`12_datos`](../../ejemplos/plugins/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
+| [`13_enganches`](../../ejemplos/plugins/13_enganches) | `enganches` | Una herramienta de boceto que engancha como las nativas y una acción que muestra los candidatos |
 
 ## La carpeta de un plugin
 
@@ -108,7 +109,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -427,7 +428,35 @@ def cruz(trazo, puntos, valores):
   leer `coords`, `tipo` y `puntos`.
 - Cada uso es un solo paso de deshacer; si la función falla, el boceto queda como estaba. Durante la vista previa
   corre sobre un boceto de descarte: no puede escribir en otro lado.
-- Para los agentes es la herramienta `plugin_<ID>__cruz` con `sketch`, `points`, `values` y `selection`.
+- Para los agentes es la herramienta `plugin_<ID>__cruz` con `sketch`, `points`, `values`, `selection` y `snap`.
+
+### Enganches (SDK 1.19)
+
+Un plugin engancha a lo mismo que las herramientas nativas (puntos que ya están, origen, punto medio, intersección,
+sobre la curva, alineaciones y rejilla). Pide `sdk_minimo="1.19"`; ejemplo completo:
+[`13_enganches`](../../ejemplos/plugins/13_enganches).
+
+```python
+def poste(trazo, puntos, valores):
+    toque = trazo.candidato(puntos[0])          # a qué engancha ahí, o None
+    centro = trazo.enganchar(puntos[0])         # id de un punto atado a eso
+    trazo.circulo(centro, 5)
+    if toque and toque.persistente:             # se ve en la vista previa, antes del clic
+        trazo.circulo(centro, 7, construccion=True)
+```
+
+- `trazo.candidatos(xy, tolerancia, rejilla)`: lista, la mejor primero; `trazo.candidato` da solo la primera. Cada una
+  tiene `tipo`, `xy`, `etiqueta`, `punto` (id o None), `restriccion` y `persistente`.
+- `persistente` False es un enganche **solo visual** (alineación, horizontal, rejilla): ubica el punto y no lo ata.
+  True deja una unión que se mantiene al mover (punto compartido, coincidente, punto medio, origen).
+- Si el usuario apagó las ayudas o las «restricciones automáticas» (o mantiene Ctrl), `persistente` es False y
+  `trazo.enganchar` ubica el punto sin atarlo; compartir un punto que ya estaba y el origen siguen igual.
+- Solo engancha con lo que ya había: no con lo que la propia herramienta va creando.
+- En la ventana los puntos de los clics ya llegan enganchados. Los agentes mandan puntos literales; con `snap`
+  (radio en mm) enganchan como un clic, y el resultado trae `snaps`: por punto, `type`, `x`, `y` y `persistent`, o
+  null.
+- Para ver los candidatos sin dibujar: `infer_sketch_snap` con `show: true` (desde un plugin,
+  `sdk.llamar(sesion, "infer_sketch_snap", {…})`).
 
 ## Selección y referencias
 
