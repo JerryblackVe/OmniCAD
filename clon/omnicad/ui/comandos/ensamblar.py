@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QListWidget, QPushButton, 
 
 from ...timeline import contactos
 from ...timeline.operaciones import ErrorOperacion
-from ...timeline.ops_ensamblar import (CLAVES_MOVIMIENTO, MODOS_POSICION, MOVIMIENTOS, TIPOS_UNION, OpAnclar,
+from ...timeline.ops_ensamblar import (RAIZ, CLAVES_MOVIMIENTO, MODOS_POSICION, MOVIMIENTOS, TIPOS_UNION, OpAnclar,
                                        OpCapturarPosicion, OpComponente, OpGrupoRigido, OpOrigenUnion,
                                        OpPosicionInicial, OpRestriccion, OpRevertirPosicion, OpUnion, OpVinculoMovimiento,
                                        _clave_movimiento, componente_por_ref, direccion_eje, eje_local, ejes_bola,
@@ -154,12 +154,14 @@ class NuevoComponente(Comando):
     def campos(self, ctx):
         # «Parent» de Fusion (ASM-9): la raíz o cualquier componente anterior en el timeline, con su camino en un
         # subensamblaje (`ctx.estado` es el estado ANTES del paso: ni él ni sus hijos pueden ser su padre).
-        padres = {"": "(raíz)", **{k: ruta_componente(ctx.estado, k) for k in ctx.estado.componentes}}
+        padres = {RAIZ: "(raíz)", **{k: ruta_componente(ctx.estado, k) for k in ctx.estado.componentes}}
+        # como Fusion: el padre preseleccionado es el componente activo
+        activo = ctx.doc.componente_activo() if ctx.op is None else ""
         return [Texto("nombre", "Nombre del componente", "", visible_si=lambda v: ctx.op is None,
                       ayuda="Vacío = Componente1, Componente2… Al editar se cambia el nombre desde el timeline."),
                 Seleccion("cuerpos", "Cuerpos", {"cuerpo"}, minimo=0, maximo=None,
                           ayuda="Sin cuerpos, el componente queda vacío (como Nuevo componente de Fusion)."),
-                Opciones("padre", "Padre", padres, ""), Casilla("fijo", "Fijo")]
+                Opciones("padre", "Padre", padres, activo if activo in padres else RAIZ), Casilla("fijo", "Fijo")]
 
     def construir(self, v, ctx):
         cuerpos = [h["ref"]["cuerpo"] for h in v.get("cuerpos") or []]
@@ -168,11 +170,8 @@ class NuevoComponente(Comando):
         estado = ctx.estado if ctx.op is not None else ctx.doc.estado_final
         pose_padre = pose_de_componente(estado, v.get("padre") or "").tolist()
         if ctx.op is not None and v.get("pose_padre") is not None:
-            try:        # B-353: con el mismo padre, la pose guardada vale: recalcularla con el padre ya movido separaba al hijo
-                antes = componente_por_ref(estado, ctx.op.p["padre"]) if ctx.op.p.get("padre") else ""
-            except ErrorOperacion:
-                antes = None
-            if antes == (v.get("padre") or ""):
+            # B-353: con el mismo padre, la pose guardada vale: recalcularla con el padre ya movido separaba al hijo
+            if self._padre_de(ctx.op, estado) == (v.get("padre") or RAIZ):
                 pose_padre = v["pose_padre"]
         op = self.crear_op(OpComponente, v, ctx, cuerpos=cuerpos,
                            fijo=v["fijo"], padre=v.get("padre") or "",
@@ -186,12 +185,19 @@ class NuevoComponente(Comando):
             op.nombre = nombre
         return op
 
-    def desde_op(self, op, ctx):
+    @staticmethod
+    def _padre_de(op, estado):
+        """El valor de la lista «Padre» para un paso ya hecho ("" en una receta vieja = su activo, o la raíz)."""
+        ref = op.p.get("padre") or op.activo
+        if not ref or ref == RAIZ:
+            return RAIZ
         try:
-            padre = componente_por_ref(ctx.estado, op.p["padre"]) if op.p.get("padre") else ""
+            return componente_por_ref(estado, ref) or RAIZ
         except ErrorOperacion:                 # un nombre repetido de una receta a mano: el panel abre igual
-            padre = ""
-        return dict(op.p, cuerpos=_hits_cuerpos(op.p["cuerpos"], ctx.estado), padre=padre or "")
+            return RAIZ
+
+    def desde_op(self, op, ctx):
+        return dict(op.p, cuerpos=_hits_cuerpos(op.p["cuerpos"], ctx.estado), padre=self._padre_de(op, ctx.estado))
 
 
 class Union(Comando):

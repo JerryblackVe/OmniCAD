@@ -509,10 +509,13 @@ def _matriz_de_cuerpos(estado, cuerpos, nombre, ctx, pose=None):
     return np.identity(4)
 
 
+RAIZ = "/"      # `OpComponente.p["padre"]`: la raíz pedida a propósito ("" = el componente activo del paso)
+
+
 class OpComponente(Operacion):
     """ENSAMBLAR › Nuevo componente [GUID-5966BF6B]: crea un componente y le pasa los cuerpos elegidos
     («Desde cuerpos»). `fijo` es «Fijar» (Ground): una unión no puede moverlo. `padre` («Parent», ASM-9): el componente
-    del que cuelga (id, nombre o uno de sus cuerpos; "" = la raíz); mover el padre lo mueve. `version_pose` (2 en los
+    del que cuelga (id, nombre o uno de sus cuerpos; "" = el activo al crear el paso, o la raíz; RAIZ = la raíz); mover el padre lo mueve. `version_pose` (2 en los
     nuevos; 1 en las recetas viejas, ver `_migrador`): con 2 el componente tiene en cuenta el movimiento que traen sus
     cuerpos (`_matriz_de_cuerpos`); con 1 arranca siempre en la identidad. `pose` (B-123, solo con version_pose 2): la
     pose congelada del momento en que se reasignaron los cuerpos (`pose_de_reasignar`); sin ella (recetas viejas) la
@@ -522,11 +525,15 @@ class OpComponente(Operacion):
     migrar_receta = _migrador("version_pose")
 
     def dependencias(self):
-        return (_deps_objetivo(self.p["cuerpos"]) | _dep_componente(self.p.get("padre") or "")) - {self.id}
+        return (super().dependencias() | _deps_objetivo(self.p["cuerpos"])
+                | _dep_componente(self.p.get("padre") or "")) - {self.id}
 
     def ejecutar(self, estado, ctx):
         padre = estado.componente_activo if estado.componente_activo in estado.componentes else ""   # ASM-9
-        if self.p.get("padre"):
+        explicito = self.p.get("padre") not in ("", None, RAIZ)
+        if self.p.get("padre") == RAIZ:
+            padre = ""
+        elif explicito:
             padre = componente_por_ref(estado, self.p["padre"])
             if padre is None:
                 raise ErrorOperacion(f"No encontré el padre «{self.p['padre']}». "
@@ -544,7 +551,7 @@ class OpComponente(Operacion):
                                               "momento de reasignar los cuerpos.") from None
             matriz = _matriz_de_cuerpos(estado, self.p["cuerpos"], self.nombre, ctx, pose)
         base = matriz
-        if self.p.get("padre") and self.p.get("pose_padre") is not None:
+        if explicito and self.p.get("pose_padre") is not None:
             # B-178: los cuerpos se modelaron con el padre en `pose_padre`; si hoy está en otra pose (se accionó una
             # unión suya antes de este paso), el hijo lo sigue.
             delta = _matriz_de(estado, padre) @ np.linalg.inv(np.asarray(self.p["pose_padre"], float))
@@ -555,7 +562,7 @@ class OpComponente(Operacion):
             base = matriz        # B-353: lo que sigue al padre es heredado, no el movimiento de otra unión
         estado.componentes[self.id] = {"nombre": self.nombre, "padre": padre, "fijo": bool(self.p["fijo"]),
                                        "matriz": matriz.tolist(), "base": base.tolist()}
-        if self.p.get("padre") and self.p.get("pose_padre") is not None:
+        if explicito and self.p.get("pose_padre") is not None:
             estado.componentes[self.id]["pose_padre"] = self.p["pose_padre"]
         viejos = {estado.cuerpo(cid).componente for cid in self.p["cuerpos"]} - {"", self.id}
         for cid in self.p["cuerpos"]:

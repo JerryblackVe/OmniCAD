@@ -710,6 +710,7 @@ class Operacion:
         self.p.update(params)
         self.ocultos = []       # ids ocultos al crear el paso (`Documento._fijar_ocultos`)
         self.activo = ""        # ASM-9: componente activo al crear el paso; sus cuerpos nuevos entran ahí
+        self.pose_activo = None  # B-1135: matriz de ese componente al crear el paso (`Documento._fijar_ocultos`)
         # Pasos cuyos cuerpos modificó la última ejecución con objetivo "Automático": también son
         # dependencias (si no, se podría mover o borrar el cuerpo que esta operación corta o une).
         self._usados = set()
@@ -800,6 +801,25 @@ class Operacion:
             raise ParametroMalFormado(e.valor, e.detalle, _ubicar(self.p, e.valor)) from e
         except ent.ErrorReferencia as e:     # como_plano, como_eje…: una referencia del tipo equivocado
             raise ErrorOperacion(str(e)) from e
+        if self.activo and self.activo in estado.componentes:
+            self._seguir_al_activo(estado)
+
+    def _seguir_al_activo(self, estado):
+        """Lo que este paso creó dentro del componente activo depende de él (B-1140: no se borra por debajo) y, si
+        después se acciona una unión anterior y el componente queda en otra pose, la sigue (B-1135)."""
+        from .ops_ensamblar import _dep_componente, _matriz_de, _mover_cuerpo, familia
+        suyos = familia(estado, self.activo)
+        nuevos = [c.id for c in dict.values(estado.cuerpos) if c.op_id == self.id and c.componente in suyos]
+        hijos = [d for k, d in estado.componentes.items()
+                 if k.split(".")[0] == self.id and d.get("padre") == self.activo]
+        if not nuevos and not hijos:
+            return
+        self._usados = self._usados | (_dep_componente(self.activo) - {self.id})
+        if self.pose_activo is not None and nuevos:
+            delta = _matriz_de(estado, self.activo) @ np.linalg.inv(np.asarray(self.pose_activo, float))
+            if not np.allclose(delta, np.identity(4), atol=1e-9):
+                for cid in nuevos:
+                    _mover_cuerpo(estado.cuerpo(cid), delta)
 
     def copia(self):
         return operacion_desde_dict(self.a_dict())
@@ -807,7 +827,8 @@ class Operacion:
     def a_dict(self):
         return {"tipo": self.TIPO, "id": self.id, "nombre": self.nombre, "suprimida": self.suprimida,
                 "params": copy.deepcopy(self.p), **({"ocultos": list(self.ocultos)} if self.ocultos else {}),
-                **({"activo": self.activo} if self.activo else {})}
+                **({"activo": self.activo} if self.activo else {}),
+                **({"pose_activo": copy.deepcopy(self.pose_activo)} if self.pose_activo is not None else {})}
 
 
 def _ubicar(p, valor):
@@ -1005,10 +1026,26 @@ class OpBoceto(Operacion):
 
     def plano(self, estado, ctx):
         base = resolver_plano(self.p["plano"], self.p.get("marco"), estado, self.p.get("cara"))
+        base = self._anclar_a_la_cara(base, estado)
         d = ctx.evaluar(self.p["desplazamiento"])
         plano = base.desplazado(d) if d else base
         angulo = ctx.evaluar(self.p.get("angulo_plano", "0 deg"), ANGULO)
         return plano.girado(angulo) if angulo else plano
+
+    def _anclar_a_la_cara(self, plano, estado):
+        """B-1135: el origen de un boceto sobre una cara es la proyección del origen del mundo, así que la cara sola
+        no arrastra lo dibujado de costado. En una cara del componente activo, origen y eje u siguen a su pose."""
+        marco = self.p.get("marco")
+        if self.pose_activo is None or not marco or self.activo not in estado.componentes:
+            return plano
+        from .ops_ensamblar import _matriz_de
+        delta = _matriz_de(estado, self.activo) @ np.linalg.inv(np.asarray(self.pose_activo, float))
+        if np.allclose(delta, np.identity(4), atol=1e-9):
+            return plano
+        giro = delta[:3, :3]
+        origen = giro @ np.asarray(marco["origen"], float) + delta[:3, 3]
+        origen = origen - plano.normal * float((origen - plano.origen) @ plano.normal)
+        return geo.Plano.desde_marco(origen, plano.normal, giro @ np.asarray(marco["u"], float), plano.nombre)
 
     def _reproyectar(self, boceto, plano, estado, ctx):
         """Recalcula las proyecciones asociativas antes del solver, sin alterar el boceto guardado. Las que ya no
@@ -2094,6 +2131,12 @@ def operacion_desde_dict(d):
     ocultos = d.get("ocultos")
     op.ocultos = [i for i in ocultos if isinstance(i, str)] if isinstance(ocultos, list) else []
     op.activo = d["activo"] if isinstance(d.get("activo"), str) else ""
+    try:                    # de un archivo ajeno: solo una matriz 4x4 de números que se pueda invertir
+        pose = np.asarray(d.get("pose_activo"), float)
+        if pose.shape == (4, 4) and np.isfinite(pose).all() and abs(np.linalg.det(pose)) > 1e-9:
+            op.pose_activo = pose.tolist()
+    except (TypeError, ValueError):
+        pass
     return op
 
 

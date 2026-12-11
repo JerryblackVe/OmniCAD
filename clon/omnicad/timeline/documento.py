@@ -36,6 +36,7 @@ from .entidades import ErrorReferencia
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
                           propiedades_cuerpo)
+from .ops_ensamblar import OpComponente, familia, pose_de_componente
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
 
@@ -570,12 +571,49 @@ class Documento:
         oculto se anota en el paso: mostrar u ocultar después no cambia el resultado, y editarlo lo conserva."""
         vieja = next((o for o in self.operaciones if o.id == op.id), None)
         if vieja is not None:
-            op.ocultos, op.activo = vieja.ocultos, vieja.activo
+            op.ocultos, op.activo, op.pose_activo = vieja.ocultos, vieja.activo, vieja.pose_activo
+            if op.activo and isinstance(op, OpBoceto) and op.p.get("cara") != vieja.p.get("cara"):  # boceto redefinido: su marco es de ahora
+                self._fijar_activo(op, self.estado_en(self.operaciones.index(vieja)))
             return
         op.activo = self.componente_activo()
+        self._fijar_activo(op)
         if any(k in op.p for k in ("operacion", "forma_patron", "transformaciones")):
             ocultos = self.propiedad("__navegador__", "ocultos", [])
             op.ocultos = sorted(i for i in ocultos if isinstance(i, str)) if isinstance(ocultos, list) else []
+
+    def _fijar_activo(self, op, estado=None):
+        """Un paso nuevo con un componente activo guarda dónde estaba. Nuevo componente sin padre pedido lo toma
+        como padre explícito. Un boceto en una cara suya ancla ahí su origen (`OpBoceto._anclar_a_la_cara`). El resto
+        sigue al componente (B-1135) solo si no nace de geometría suya: un boceto en su cara, una copia o una
+        división de sus cuerpos ya se mueven con él."""
+        op.pose_activo = None
+        if not op.activo:
+            return
+        estado = self.estado_final if estado is None else estado
+        pose = pose_de_componente(estado, op.activo).tolist()
+        if isinstance(op, OpComponente):
+            if not op.p.get("padre"):
+                op.p["padre"], op.p["pose_padre"] = op.activo, pose
+            return
+        suyos = familia(estado, op.activo)
+        if isinstance(op, OpBoceto) and op.p.get("plano") == "cara":
+            cuerpo = estado.cuerpos.get((op.p.get("cara") or {}).get("cuerpo"))
+            if cuerpo is not None and cuerpo.componente in suyos:
+                op.pose_activo = pose
+            return
+        creadores = {c.op_id for c in estado.cuerpos.values() if c.componente in suyos}
+        pasos = {o.id: o for o in self.operaciones}
+        vistos, faltan = set(), list(op.dependencias())
+        while faltan:
+            k = faltan.pop()
+            if k in vistos:
+                continue
+            vistos.add(k)
+            if k in creadores:
+                return
+            if k in pasos and not isinstance(pasos[k], OpComponente):    # sus cuerpos no son una referencia
+                faltan += pasos[k].dependencias()
+        op.pose_activo = pose
 
     def agregar(self, op, revisar_autointersecciones=True, aparte=False):
         """Inserta la operación en la posición del marcador (como Fusion) y la ejecuta. `aparte`: la calcula en un proceso

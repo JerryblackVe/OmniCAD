@@ -34,7 +34,7 @@ from ..timeline import contactos, entidades as ent
 from ..timeline.operaciones import Contexto
 from ..timeline.ops_chapa import cuerpos_del_modelo
 from ..timeline.operaciones import ErrorOperacion
-from ..timeline.ops_ensamblar import (MOVIMIENTOS, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, ruta_componente,
+from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, ruta_componente,
                                       OpGrupoRigido, OpInsertarDiseno, OpOrigenUnion, OpPosicionInicial, OpRevertirPosicion,
                                       OpRestriccion, OpUnion, OpVinculoMovimiento, es_fijo, exigir_numero, grupo_rigido,
                                       limites_expr, pose_de_componente, pose_de_reasignar, poses_de_estudio, principal_de, siguiente_accion)
@@ -413,10 +413,10 @@ def create_component(sesion, bodies: list[str] | None = None, name: str | None =
     bodies: ids o nombres de los cuerpos del componente; vacío = componente vacío (sin from_bodies).
     name: nombre del componente; vacío = «Componente<n>». Con from_bodies, el prefijo de cada uno (name1, name2…); vacío = el nombre de cada cuerpo.
     grounded: true para fijarlo (Ground): ninguna unión lo mueve.
-    parent: componente padre (id, nombre o uno de sus cuerpos); vacío = la raíz (Parent de Fusion).
+    parent: componente padre (id, nombre o uno de sus cuerpos); vacío = el componente activo, o la raíz si no hay (Parent de Fusion); "/" = la raíz aunque haya uno activo.
     from_bodies: true crea un componente separado por cada cuerpo de bodies («From Bodies» de Fusion); pide al menos un cuerpo.
     """
-    padre = componente(sesion, parent) if parent else ""
+    padre = parent if parent == RAIZ else componente(sesion, parent) if parent else ""
     cuerpos = []
     for b in bodies or []:
         c = sesion.cuerpo(b)
