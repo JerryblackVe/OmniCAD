@@ -44,6 +44,7 @@ no se toca por esto.
 | 13 | P-402 | Formatos de plugin en Abrir y Exportar | Un formato de plugin aparece en Archivo › Exportar |
 | 14 | P-396 | Protocolo multilenguaje y plugins híbridos | Un plugin interactivo con motor externo usando los mismos descriptores de datos; ejemplos reales en Python y Rust. Previa contra un proceso externo sin trabar la ventana. Respeta el aislamiento del SDK 2.1 |
 | 15 | P-425 | Enganches e inferencias para plugins | Entregado en SDK 1.19: `trazo.candidato` / `trazo.enganchar`, `infer_sketch_snap` (puntos, rejilla, `persistent`, `show`) y `snap` en las herramientas de boceto; ejemplo `13_enganches` |
+| 16 | P-430 | Extensiones de interfaz: clic derecho, barras, tablas, gráficos e imágenes | Entregado en SDK 1.23: `contexto` en `accion` y `panel`, `plugin.barra` y `Tabla` / `Grafico` / `Imagen` en el texto de un panel; ejemplo `14_interfaz` |
 
 ## Postergado (fila P-397 en [despues.md](../seguimiento/despues.md))
 

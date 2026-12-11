@@ -4,14 +4,14 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit, QSpinBox
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QLineEdit, QSpinBox
 
 from omnicad import sdk, sdk_gestor_nativo
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import referencias as refs
 from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import Operacion, OpPrimitiva, TIPOS_OPERACION
-from omnicad.ui.comando import ContextoComando, ErrorComando, Info, hit_desde_ref
+from omnicad.ui.comando import ContextoComando, ErrorComando, Personalizado, hit_desde_ref
 from omnicad.ui.comandos.plugins import crear_comando
 
 
@@ -53,14 +53,19 @@ def test_seleccion_multiple_ida_y_vuelta(monkeypatch):
 
 
 def test_panel_muestra_texto_o_motivo():
+    QApplication.instance() or QApplication([])
     panel = sdk._Panel("Resumen", lambda sesion: f"{len(sesion.doc.operaciones)} pasos")
     comando = crear_comando("plugin_prueba__resumen", (panel, (), "caja", "Resumen."))()
     ctx = ContextoComando(Documento())
     (campo,) = comando.campos(ctx)
-    assert comando.SIN_OP and isinstance(campo, Info)
-    assert campo.funcion({}, ctx) == "0 pasos"
+    def textos():      # P-430: el panel arma sus textos, tablas y gráficos en la tarjeta
+        caja = campo.crear(None)
+        return [etiqueta.text() for etiqueta in caja.findChildren(QLabel)]
+
+    assert comando.SIN_OP and isinstance(campo, Personalizado)
+    assert textos() == ["0 pasos"]
     panel.funcion = lambda sesion: 1 / 0
-    assert campo.funcion({}, ctx) == "⚠ No disponible: division by zero"
+    assert textos() == ["⚠ No disponible: division by zero"]
     assert geo.es_valida(geo.caja(1, 1, 1))     # el panel no tocó el núcleo
 
 

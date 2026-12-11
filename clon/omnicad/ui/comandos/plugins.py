@@ -9,9 +9,9 @@ from PySide6.QtWidgets import QFileDialog, QPushButton
 
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha,
                     _archivo_permitido, _campos_visibles, _Panel, _permitir_archivo, _ruta_de_archivo, asas_de,
-                    curvas_para_editar, nombre_seleccion, partes_campo, resolver_seleccion, sellar_curvas, texto_panel,
-                    tipos_seleccion)
+                    curvas_para_editar, nombre_seleccion, partes_campo, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
+from ...sdk_interfaz import Barra
 from ...sdk_vista import controles_de
 from ...timeline.documento import CalculoDiferido
 from ...timeline import entidades as ent
@@ -19,6 +19,7 @@ from ...timeline.operaciones import ErrorOperacion
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
 from .. import manipuladores as man
 from ..aspectos_ui import BotonColor
+from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista
 from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorComando, Expresion, Info, Opciones, Personalizado,
                        Seleccion, Texto, hits, hits_cuerpos)
@@ -274,7 +275,7 @@ def _manipulador(clave, asa, estado, v):
 
 
 class _PanelPlugin(Comando):
-    """Panel de texto de un plugin: muestra lo que devuelve su función y no agrega pasos."""
+    """Panel de un plugin: muestra lo que devuelve su función (texto, tablas, gráficos, imágenes) y no agrega pasos."""
     SIN_OP = True
     PREVIA = False
     ACEPTAR_A_LA_DERECHA = True
@@ -282,17 +283,30 @@ class _PanelPlugin(Comando):
     PANEL_SDK = None
 
     def campos(self, ctx):
-        return [Info("texto", "", self._texto)]
+        return [Personalizado("contenido", "", lambda _panel: self._contenido(ctx), ancho_completo=True)]
 
-    def _texto(self, _valores, ctx):
+    def _contenido(self, ctx):
         from ...api import Sesion
         try:
-            return texto_panel(self.PANEL_SDK, Sesion(ctx.doc))
+            return contenido(self.PANEL_SDK.funcion(Sesion(ctx.doc)))
         except Exception as exc:     # el error del plugin, en un renglón dentro del panel
-            return _renglon(f"⚠ No disponible: {exc}")
+            return contenido(_renglon(f"⚠ No disponible: {exc}"))
 
     def aplicar(self, v, ctx):
         """Cerrar no cambia el diseño."""
+
+
+class _BarraPlugin(Comando):
+    """Mostrar u ocultar la barra de un plugin (lo resuelve la ventana antes de armar una tarjeta)."""
+    SIN_OP = True
+    PREVIA = False
+    BARRA = None
+
+    def campos(self, ctx):
+        return []
+
+    def aplicar(self, v, ctx):
+        """No cambia el diseño."""
 
 
 class _AccionPlugin(_ComandoPlugin):
@@ -391,6 +405,11 @@ def crear_comando(tipo, declaracion):
         return type(f"Panel_{tipo}", (_PanelPlugin,), {
             "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
             "AYUDA": ayuda, "PANEL_SDK": clase,
+        })
+    if isinstance(clase, Barra):                # P-430: no abre tarjeta; la ventana muestra u oculta la barra
+        return type(f"Barra_{tipo}", (_BarraPlugin,), {
+            "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
+            "AYUDA": ayuda, "BARRA": clase,
         })
     if isinstance(clase, Accion):
         return type(f"Accion_{tipo}", (_AccionPlugin,), {

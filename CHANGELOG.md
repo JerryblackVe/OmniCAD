@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** pueden sumar su botón al clic derecho de una cara o una pieza, tener su propia barra de botones y mostrar tablas, gráficos e imágenes en su tarjeta.
 - **Plugins:** pueden dibujar guías y medidas sobre el modelo, poner campos y botones flotando en la vista, agregar herramientas de dibujo al boceto y reaccionar a lo que hacés en las tarjetas y en los bocetos, con un ejemplo nuevo. Sus herramientas de dibujo se enganchan como las de OmniCAD (puntas, centros, mitades y cruces) y muestran antes del clic si el punto va a quedar unido o solo alineado.
 - **Plugins:** la tarjeta y las flechas de una herramienta pueden usar para calcular un programa aparte escrito en cualquier lenguaje, sin que la ventana se trabe mientras calcula. Hay un ejemplo en Python y en Rust.
 - **Plugins:** pueden guardar datos propios dentro del archivo, del diseño y de cada pieza (por ejemplo una nota): siguen al guardar, reabrir y deshacer, aunque el plugin no esté instalado. Los asistentes de IA pueden leerlos y escribirlos. Hay un ejemplo nuevo.
