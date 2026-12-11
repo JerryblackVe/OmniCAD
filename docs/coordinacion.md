@@ -8,6 +8,7 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
   del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows corren directo en la PC.
 
 ## VPS: banco de pruebas pesadas (Gerardo, 2026-11-27: «TRABAJAMOS CON EL VPS»)
+> **⚠ Fuera de uso desde 2026-12-11 (sin saldo).** No correr nada de esta sección: ver CLAUDE.md › «Dónde se trabaja».
 - `omnicad-vps` corre suite completa, archivos relacionados, mutaciones y tests con ventana (`xvfb-run -a`), varios a la vez. Solo en `~/OmniCAD` y sus copias de tarea.
 - Se pone al día con `git bundle` → `scp` → `git fetch`. Sin push a GitHub.
 - Comparte CPU con SolidCraft: mirar `uptime` antes de lanzar y usar `nice`. Nunca tocar `~/SolidCraft`.
