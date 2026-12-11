@@ -428,7 +428,7 @@ class _EjecucionLinux(_Ejecucion):
             if "Unknown assignment: OOMPolicy" not in str(exc):
                 raise
             _EjecucionLinux._politica_oom = ()
-            self._fin_confirmado = False
+            self._proceso, self._fin_confirmado = None, False     # el primero ya terminó
             self._lanzar_en_grupo(argv, entorno)
 
     def _lanzar_en_grupo(self, argv, entorno):
