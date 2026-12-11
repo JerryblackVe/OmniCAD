@@ -50,6 +50,20 @@ def suavizar(malla):
    ```
    Si `loaded` es `false`, `error` dice por qué, en una línea.
 
+## La galería: instalar un ejemplo con un clic (SDK 1.32)
+**Archivo › Plugins › Galería…** muestra los ejemplos de abajo como tarjetas: nombre, qué hace en una frase, qué toca
+(íconos: *lee tu diseño*, *cambia tu diseño*, *abre o guarda archivos*, *anota dentro de tu archivo*, *se entera de lo que
+hacés*) y si es el original (**✔ Verificado**), cambió (**⚠ Cambiado**: no se instala) o no tiene huella (**Sin verificar**).
+**Instalar** arma el paquete, lo instala y lo activa; la tarjeta ya mostró lo que toca, esa es la decisión de la persona.
+- La huella es el SHA-256 de los archivos del ejemplo (los finales de línea no cuentan) contra `ejemplos/plugins/galeria.json`:
+  avisa de un cambio, no es una firma de quien lo publicó.
+  Al cambiar o sumar un ejemplo, rehacé el índice desde `clon/`: `python -m omnicad.sdk_galeria` (`test_sdk_galeria.py` falla si quedó viejo).
+- Una tarjeta muestra `captura.png` de la carpeta del ejemplo si la hay; si no, el ícono de plugins.
+- «Lo que toca» sale de leer el texto del ejemplo, no de un límite: un plugin Python no está aislado. Instalá solo lo que te
+  da confianza (los `.omplugin` sí corren con límites).
+- Agentes: `list_plugin_gallery` solo lista. Instalar y activar un `.whl` sigue siendo de la persona (`docs/brechas_mcp.md`).
+- Entran los ejemplos de una sola carpeta con `pyproject.toml`; `11_motor_externo`, `motor_nativo` y `python_externo` se arman con su `empaquetar.py`.
+
 ## Los ejemplos
 
 Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,

@@ -31,7 +31,9 @@ OCULTOS = collect_submodules("omnicad")
 DATOS = collect_data_files("omnicad", excludes=["**/*.pdb"]) + [  # el `.pdb` de maturin no se reparte
     (str(REPO / ".claude" / "skills" / "omnicad"), "skill_omnicad"),      # la copia `omnicad setup` (cmd_setup._origen_skill)
     (str(REPO / ".claude" / "skills" / "omnicad-plugins"), "skill_omnicad_plugins"),   # y la de plugins (cmd_setup._origen_skill_plugins)
-]
+    (str(REPO / "ejemplos" / "plugins" / "galeria.json"), "ejemplos_plugins"),   # la Galería de plugins (sdk_galeria)
+] + [(str(c), f"ejemplos_plugins/{c.name}") for c in sorted((REPO / "ejemplos" / "plugins").iterdir())
+     if (c / "pyproject.toml").is_file()]
 # Nada de esto lo usa OmniCAD; vtkmodules viene con cadquery-ocp (OCP solo necesita algunas DLL, que PyInstaller sigue solo).
 EXCLUIR = ["tkinter", "vtkmodules", "vtk", "matplotlib", "IPython", "pytest", "ruff", "PyInstaller"]
 

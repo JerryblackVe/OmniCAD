@@ -16,6 +16,9 @@ en falla, `error_kind` y `pistas`.
 - Tocar `~/.claude`, claves privadas del publicador o paquetes que no armaste vos.
 - Correr un motor sin aislamiento: en Linux, si falta, la tarea no arranca y lo dice. En Windows, si la máquina no puede aplicarlo, corre solo con el Job Object y el aviso «Sin aislamiento de red ni de archivos en Windows». Nunca hay modo sin topes.
 
+`list_plugin_gallery` lista los ejemplos como la Galería de la app (qué toca cada uno, si su huella coincide): sirve para
+elegir cuál copiar o para decirle a la persona cuál instalar en Archivo › Plugins › Galería.
+
 ## 1. Elegí el tipo
 
 | Quiero... | Tipo | Ejemplo para copiar |

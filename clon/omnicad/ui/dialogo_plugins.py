@@ -157,7 +157,12 @@ class DialogoPlugins(QDialog):
         self.instalar.setToolTip("Elegir un plugin de tu computadora")
         self.instalar.clicked.connect(self._instalar)
         pie.insertWidget(1, self.instalar)
-        self.setTabOrder(self.boton_ayuda, self.instalar)
+        self.galeria = QPushButton("Galería…")
+        self.galeria.setToolTip("Plugins de ejemplo para instalar con un clic")
+        self.galeria.clicked.connect(self._abrir_galeria)
+        pie.insertWidget(1, self.galeria)
+        self.setTabOrder(self.boton_ayuda, self.galeria)
+        self.setTabOrder(self.galeria, self.instalar)
         self.setTabOrder(self.instalar, self.boton_cancelar)
         # Alto de partida: al elegir otro plugin cambia la lista, no la ventana.
         self.resize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 22)
@@ -185,6 +190,7 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, "No se pudieron listar los plugins", True)
             self.boton_ok.setEnabled(False)
             self.instalar.setEnabled(False)
+            self.galeria.setEnabled(False)
             return False
         for nombre in sorted(set(instalados) | seleccion):
             cantidad = instalados.get(nombre, 0)
@@ -217,6 +223,7 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, "No hay plugins instalados")
         if "OMNICAD_PLUGINS" in os.environ:
             self.instalar.setEnabled(False)
+            self.galeria.setEnabled(False)
             self.lista.setEnabled(False)
             self.boton_ok.setEnabled(False)
             _decir(self.estado, "Controlado por OMNICAD_PLUGINS")
@@ -550,6 +557,12 @@ class DialogoPlugins(QDialog):
             return
         if self._listar(seleccion):
             _decir(self.estado, "Instalado. Marcalo para usarlo.", ok=True)
+
+    def _abrir_galeria(self):
+        from .dialogo_galeria import DialogoGaleria
+        seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
+        DialogoGaleria(self).exec()
+        self._listar(seleccion | set(sdk.autorizados()))
 
     def _instalar_nativo(self, ruta):
         """Instala sin autorizar: los permisos se ven y se aceptan en «Autorizar…»."""

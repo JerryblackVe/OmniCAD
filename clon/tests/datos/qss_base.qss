@@ -154,6 +154,9 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 /* borde de abajo más grueso: sombra suave sin pasar el texto por un efecto gráfico (que lo pone borroso) */
 #tarjeta_inicio { background: #212a35; border: 1px solid #28323d; border-bottom: 3px solid #28323d;
                   border-radius: 12px; }
+#tarjeta_galeria { background: #212a35; border: 1px solid #28323d; border-bottom: 3px solid #28323d;
+                   border-radius: 12px; }
+#galeria_titulo { font-weight: 600; }
 #tarjeta_inicio[pulsable="true"]:hover { border-color: #ff7d0a; }
 #tarjeta_inicio[pulsable="true"]:focus { border: 2px solid #ff7d0a; }
 #tarjeta_inicio[primaria="true"] { background: #ff7d0a; border-color: #ff7d0a; }

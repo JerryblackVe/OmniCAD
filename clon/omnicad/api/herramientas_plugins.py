@@ -8,7 +8,7 @@ import math
 import os
 from pathlib import Path
 
-from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
+from .. import sdk, sdk_aislamiento_nativo, sdk_galeria, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_recarga, sdk_vista
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
@@ -332,6 +332,13 @@ def reload_plugin(sesion, plugin: str):
         raise error("PLUGIN_RELOAD_FAILED", str(exc)) from None
     sesion.doc.recargar_plugin(plugin)
     return resultado
+
+
+@herramienta("list_plugin_gallery", "avanzado", "Lista la galería de plugins de ejemplo: qué hace cada uno, qué toca "
+             "(lee, cambia, archivos, datos, eventos), si su huella coincide y si ya está instalado. No instala nada: "
+             "instalar y activar es una decisión de la persona en Archivo › Plugins › Galería.")
+def list_plugin_gallery(sesion):
+    return {"plugins": sdk_galeria.listar(), "permission_names": sdk_galeria.PERMISOS}
 
 
 @herramienta("install_native_plugin", "avanzado", "Instala un plugin nativo .omplugin (motores de Windows o Linux "
