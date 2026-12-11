@@ -2,6 +2,7 @@
 campo y la previa, teclear mueve el asa y Esc no deja nada. Una prueba por tipo, con eventos del mouse sobre el visor."""
 import json
 import math
+import sys
 
 import numpy as np
 import pytest
@@ -60,7 +61,8 @@ def _declaracion(asa, clase=_Pieza):
 def test_el_descriptor_es_un_dato_serializable():
     asa = sdk.Flecha("zonas", minimo=0, maximo=50)
     assert json.loads(json.dumps(asa.a_dict())) == {"tipo": "Flecha", "ancla": "zonas", "direccion": "normal",
-                                                    "factor": 1.0, "minimo": 0, "maximo": 50}
+                                                    "factor": 1.0, "minimo": 0, "maximo": 50,
+                                                    "sobre_resultado": False}
 
 
 @pytest.mark.parametrize("asa, clase, mensaje", [
@@ -308,3 +310,95 @@ def test_caja_de_valor(abrir):
     assert v.panel is None and len(v.doc.a_dict()["operaciones"]) == len(pasos) + 1
     assert geo.volumen(next(iter(v.doc.estado_final.cuerpos.values())).forma) == pytest.approx(7200)
     assert not v.visor.findChildren(man.CajaValor)
+
+
+# ---------------------------------------------------------------- P-443: sobre el resultado, enganche y tríada
+
+class _PiezaDoble(_Pieza):
+    """Sube el doble de la medida: la cola de la flecha solo puede salir de la cara nueva del resultado."""
+
+    def ejecutar(self, estado, ctx):
+        caras, plano = sdk.resolver_perfiles(self.p["zonas"], estado)
+        estado.nuevo_cuerpo(self.id, geo.extruir(caras, plano.normal, 2 * ctx.evaluar(self.p["medida"], LONGITUD)))
+
+
+class _PiezaTriada(_Pieza):
+    PARAMS = {"zonas": [], "medida": "0 mm", "dy": "0 mm", "dz": "0 mm"}
+    EXPRESIONES = ("medida", "dy", "dz")
+
+    def ejecutar(self, estado, ctx):
+        caras, plano = sdk.resolver_perfiles(self.p["zonas"], estado)
+        estado.nuevo_cuerpo(self.id, geo.extruir(caras, plano.normal, 10 + abs(ctx.evaluar(self.p["medida"], LONGITUD))))
+
+
+def _campos_triada(asa):
+    return (("zonas", "Perfil", "perfiles"), ("medida", "X", "longitud", {"asa": asa}),
+            ("dy", "Y", "longitud"), ("dz", "Z", "longitud"))
+
+
+@pytest.mark.parametrize("asa, mensaje", [
+    (sdk.Triada("zonas", y="dy"), "«y» y «z»"),
+    (sdk.Triada("zonas", y="dy", z="dz", giros=("dy",)), "«giros»"),
+    (sdk.Flecha("zonas", sobre_resultado=1), "«sobre_resultado»"),
+    (sdk.AsaPropia("zonas", enganche="zonas"), "«enganche»"),                    # pide la guía «plano»
+])
+def test_declaracion_p443_mala(asa, mensaje):
+    with pytest.raises(ValueError, match=mensaje):
+        sdk._validar_asa("campo", asa, "longitud", _campos_triada(asa))
+
+
+def test_la_flecha_queda_sobre_la_cara_del_resultado(abrir):
+    v, panel = abrir(sdk.Flecha("zonas", sobre_resultado=True), _PiezaDoble)
+    base, punta = _manip(panel, "flecha:medida").puntos(panel.manipuladores)
+    np.testing.assert_allclose(base, CENTRO + (0, 0, 20), atol=1e-6)          # 10 mm de medida, la tapa en 20
+    s, _ok = panel.manipuladores.pantalla([(base + punta) / 2, (base + punta) / 2 + (0, 0, 8)])
+    _arrastrar(v.visor, s[0], s[1])
+    _previa(panel)
+    alto = 2 * panel.manipuladores.valor("medida")
+    assert alto > 24
+    base, _punta = _manip(panel, "flecha:medida").puntos(panel.manipuladores)
+    np.testing.assert_allclose(base, CENTRO + (0, 0, alto), atol=1e-6)        # soltada, sigue sobre la tapa nueva
+
+
+class _PiezaEsquina(_Pieza):
+    PARAMS = {"zonas": [], "medida": "5 mm", "dx": "0 mm", "dy": "0 mm"}
+    EXPRESIONES = ("medida", "dx", "dy")
+
+
+def test_el_asa_propia_se_engancha_a_una_esquina(abrir, monkeypatch):
+    campos = (("zonas", "Perfil", "perfiles"),
+              ("medida", "Alto", "longitud", {"asa": sdk.AsaPropia(
+                  "zonas", guia="plano", enganche="zonas", donde=lambda v: (v["dx"], v["dy"]),
+                  mover=lambda m, v: {"dx": m[0], "dy": m[1]})}),
+              ("dx", "X", "longitud"), ("dy", "Y", "longitud"))
+    monkeypatch.setattr(sys.modules[__name__], "_declaracion",
+                        lambda asa, clase: (clase, campos, "caja", "Prueba del enganche."))
+    v, panel = abrir(campos[1][3]["asa"], _PiezaEsquina)
+    gestor = panel.manipuladores
+    s, _ok = gestor.pantalla([CENTRO, CENTRO + (10, 15, 0)])
+    _arrastrar(v.visor, s[0], s[1] + (6, -5))                                 # soltado a ~8 px de la esquina
+    assert (gestor.valor("dx"), gestor.valor("dy")) == (10, 15)
+
+
+def test_la_cara_del_resultado_en_un_cuerpo_ya_modificado():
+    from omnicad.ui.comandos.plugins import _cara_resultado
+    from omnicad.timeline.operaciones import Cuerpo, EstadoModelo as Estado
+    antes, despues = Estado(), Estado()
+    caja = geo.caja(10, 10, 5)
+    antes.cuerpos["c"] = Cuerpo("c", "c", caja, "op1")
+    z0 = geo.centro_masa(caja)[2]
+    despues.cuerpos["c"] = Cuerpo("c", "c", geo.trasladar(caja, (0, 0, 3)), "op2")
+    np.testing.assert_allclose(_cara_resultado(antes, despues, np.array((0, 0, 1.0)))[2], z0 + 2.5 + 3, atol=1e-6)
+    assert _cara_resultado(antes, antes, np.array((0, 0, 1.0))) is None
+
+
+def test_la_triada_escribe_los_tres_campos(abrir, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "_declaracion",
+                        lambda asa, clase: (clase, _campos_triada(asa), "caja", "Prueba de la tríada."))
+    _v, panel = abrir(sdk.Triada("zonas", y="dy", z="dz"), _PiezaTriada)
+    m = _manip(panel, "triada:medida")
+    assert m.claves == ("medida", "dy", "dz")
+    np.testing.assert_allclose(m.centro, CENTRO, atol=1e-6)
+    panel.manipuladores.escribir({"medida": 4.0, "dy": 5.0, "dz": 6.0})
+    panel.manipuladores.actualizar()
+    np.testing.assert_allclose(_manip(panel, "triada:medida").centro, CENTRO + (4, 5, 6), atol=1e-6)

@@ -39,7 +39,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    (`sdk_minimo="1.12"`; README de plugins › «Campos de archivo, color, deslizador y calculado»; ejemplo `09_exportar`).
    Elegir una cadena tangente o por propiedad con un clic, lista de lo elegido, rango de dos topes y campo en gris con
    motivo (`sdk_minimo="1.20"`; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `17_selectores`).
-   Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo` o
+   Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` (SDK 1.25, también `sobre_resultado=True` y `enganche=`) o
    `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`
    (`sdk_minimo="1.6"`; README de plugins › «Dónde aparece»).

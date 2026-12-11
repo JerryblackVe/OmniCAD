@@ -28,7 +28,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 1
-VERSION_SDK = "1.24"
+VERSION_SDK = "1.25"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -94,6 +94,7 @@ class Flecha(Asa):
     factor: float = 1.0                   # mm que corre la punta por mm del valor (0.5 si el valor es el total de dos lados)
     minimo: float | None = None
     maximo: float | None = None
+    sobre_resultado: bool = False         # la punta queda sobre la cara nueva del resultado de la previa (SDK 1.25)
 
 
 @dataclass(frozen=True)
@@ -142,14 +143,25 @@ class AsaPropia(Asa):
     agarre: float = 10.0                # px de tolerancia para tocarla
     minimo: float | None = None
     maximo: float | None = None
+    enganche: str = ""                  # «plano»: campo de selección cuyas caras dan puntos de enganche (SDK 1.25)
 
     def a_dict(self):
         return {"tipo": "AsaPropia", **{f.name: getattr(self, f.name) for f in fields(self)
                                         if f.name not in _CODIGO_DE_ASA}}
 
 
+@dataclass(frozen=True)
+class Triada(Asa):
+    """Tríada de Mover/copiar (SDK 1.25) en un campo «longitud», el desplazamiento en X: `y` y `z` son los campos de los
+    otros dos, y `giros` los tres campos «angulo» de los anillos (() = sin anillos). Se dibuja en `ancla` + (X, Y, Z)."""
+    y: str = ""
+    z: str = ""
+    giros: tuple = ()
+
+
 _CAMPOS_DE_ASA = {Flecha: ("longitud",), AsaRadial: ("longitud",), Angulo: ("angulo",), AnilloAngulo: ("angulo",),
-                  CajaValor: _TIPOS_EXPRESION, AsaPropia: (*_TIPOS_EXPRESION, "entero")}
+                  CajaValor: _TIPOS_EXPRESION, AsaPropia: (*_TIPOS_EXPRESION, "entero"),
+                  Triada: ("longitud",)}
 
 
 def _ejes_de_plano(normal):
@@ -589,7 +601,19 @@ def _validar_asa(donde, asa, tipo, campos):
         raise ValueError(f"{donde}: «minimo» y «maximo» son números")
     if minimo is not None and maximo is not None and minimo >= maximo:
         raise ValueError(f"{donde}: «minimo» tiene que ser menor que «maximo»")
+    tipos = {c[0]: c[2] for c in campos}
+    if isinstance(asa, Triada):
+        if any(tipos.get(k) != "longitud" for k in (asa.y, asa.z)):
+            raise ValueError(f"{donde}: «y» y «z» son campos «longitud» de la tarjeta")
+        if not isinstance(asa.giros, (tuple, list)) or len(asa.giros) not in (0, 3) \
+                or any(tipos.get(k) != "angulo" for k in asa.giros):
+            raise ValueError(f"{donde}: «giros» son tres campos «angulo» de la tarjeta, o ()")
+    if isinstance(asa, Flecha) and not isinstance(asa.sobre_resultado, bool):
+        raise ValueError(f"{donde}: «sobre_resultado» es True o False")
     if isinstance(asa, AsaPropia):
+        if asa.enganche and not (asa.guia == "plano"
+                                 and any(c[0] == asa.enganche and tipos_seleccion(c[2]) for c in campos)):
+            raise ValueError(f"{donde}: «enganche» es un campo de selección de la tarjeta y pide la guía «plano»")
         if asa.guia not in GUIAS_DE_ASA:
             raise ValueError(f"{donde}: «guia» es {', '.join(GUIAS_DE_ASA)}")
         if any(x is not None and not callable(x) for x in (asa.donde, asa.mover, asa.dibujos)):
@@ -926,7 +950,7 @@ class Plugin:
         Cada campo es (clave, etiqueta, tipo) o (clave, etiqueta, tipo, extras), con extras
         «ayuda», «opciones» (tipo opciones), «minimo»/«maximo» (tipos entero y deslizador), «opcional»
         (selección o archivo: se puede aceptar sin elegir y queda el vacío de `PARAMS`) y «asa»
-        (longitud, ángulo o escalar: `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo` o `CajaValor`).
+        (longitud, ángulo o escalar: `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` o `CajaValor`).
         SDK 1.12: «visible_si» ({campo anterior: valor o valores}); tipo «archivo» («filtro» y, en
         acciones, «modo»: "guardar"), «color», «deslizador» («decimales») y «calculado», que no es un
         parámetro: muestra el texto de «calcular»(valores, estado). Hasta 15 campos:
