@@ -1,5 +1,6 @@
 """LienzoDibujoMixin: métodos del lienzo por tema."""
 
+from . import boceto_plugins
 from .editor_boceto_comun import (pasos_segun_zoom, 
     Boceto,
     COMANDO_PROYECCION,
@@ -743,6 +744,8 @@ class LienzoDibujoMixin:
             self.patron.dibujar(p, acento)
         elif h in TRANSFORMAR and self.transformar.activo:
             self.transformar.dibujar(p, acento)
+        elif boceto_plugins.declaracion(h) is not None:
+            boceto_plugins.previa(self, p, acento, h, cur)
         if self._previa_polis or self._caret is not None or (self._previa_texto and self._previa_texto.get("caja")):
             if self._sel_texto:                    # lo seleccionado del texto que se escribe
                 p.setPen(Qt.NoPen)

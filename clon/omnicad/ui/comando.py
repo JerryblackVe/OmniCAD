@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
 
 from ..timeline.documento import ErrorDocumento
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, SIN_DIMENSION, ErrorExpresion, acotar, evaluar
-from .. import deshabilitado, registro_uso
+from .. import deshabilitado, registro_uso, sdk
 from ..registro_uso.ganchos import aviso as registrar_aviso
 from ..registro_uso.ganchos import error as registrar_error
 from . import formato, preajustes_ui, temas
@@ -1152,8 +1152,20 @@ class PanelComando(QFrame):
         comando.preparar_panel(self)
         self._programar()
         self._registrar_uso("comando_abierto")
+        self._avisar_plugins("tarjeta_abierta")
 
     # ------------------------------------------------------------ armado
+
+    def _tras_cambio(self, clave):
+        """Un campo cambió: lo ve el comando y, después, los plugins que escuchan."""
+        self.comando.al_cambiar(self, clave)
+        valor = self.valores.get(clave)
+        if isinstance(valor, list):
+            valor = [h.get("ref") if isinstance(h, dict) else h for h in valor]
+        self._avisar_plugins("tarjeta_cambiada", campo=clave, valor=valor)
+
+    def _avisar_plugins(self, evento, **detalle):
+        sdk.emitir(evento, self.ctx.doc, {"comando": self.comando.CLAVE, **detalle})
 
     def _registrar_uso(self, tipo):
         if registro_uso.activo is None:
@@ -1636,7 +1648,7 @@ class PanelComando(QFrame):
         self.valores[clave] = valor
         self._registrar_uso("comando_editado")
         self._actualizar_visibles()
-        self.comando.al_cambiar(self, clave)
+        self._tras_cambio(clave)
         self._programar(tecleo=True)    # REN-04b: enteros con flechas, listas y casillas también esperan en la 1.ª aparte
 
     def set_valor(self, clave, valor):
@@ -1660,7 +1672,7 @@ class PanelComando(QFrame):
             w.poner(valor)
         self.valores[clave] = valor if not isinstance(campo, Seleccion) else list(valor)
         self._actualizar_visibles()
-        self.comando.al_cambiar(self, clave)
+        self._tras_cambio(clave)
         self._programar()
 
     def set_valores(self, nuevos):
@@ -1765,7 +1777,7 @@ class PanelComando(QFrame):
             self.valores[campo.clave] = lista
             self._refrescar_seleccion()
             self._actualizar_visibles()
-            self.comando.al_cambiar(self, campo.clave)
+            self._tras_cambio(campo.clave)
             self._programar()
 
     def _reordenar(self, campo, i, j):
@@ -1777,14 +1789,14 @@ class PanelComando(QFrame):
             self._refrescar_seleccion()
             self.filas_sel[campo.clave].tabla.selectRow(j)
             self._actualizar_visibles()
-            self.comando.al_cambiar(self, campo.clave)
+            self._tras_cambio(campo.clave)
             self._programar()
 
     def _limpiar(self, campo):
         self.valores[campo.clave] = []
         self._refrescar_seleccion()
         self._activar(campo)
-        self.comando.al_cambiar(self, campo.clave)
+        self._tras_cambio(campo.clave)
         self._programar()
 
     def elegir_boceto(self, op_id):
@@ -1836,7 +1848,7 @@ class PanelComando(QFrame):
             suma = destino_campo is not None and destino_campo.maximo is None and clave != campo.clave
             self.set_valores(dict(otros, **{clave: [*tenia, hit] if suma else [hit]}) if len(quedan) == len(tenia)
                              else {clave: quedan})
-            self.comando.al_cambiar(self, clave)
+            self._tras_cambio(clave)
             return
         if grupo is None and "perfil" in campo.filtros:
             try:
@@ -1871,7 +1883,7 @@ class PanelComando(QFrame):
         else:
             self._activar(campo)
         self._actualizar_visibles()
-        self.comando.al_cambiar(self, campo.clave)
+        self._tras_cambio(campo.clave)
         self.comando.al_elegir(self, campo.clave)
         self._programar()
 
@@ -2471,6 +2483,7 @@ class PanelComando(QFrame):
                 return
             self._registrar_uso("comando_aceptado")
             self._cerrar()
+            self._avisar_plugins("tarjeta_aceptada")
             self.aceptado.emit(None)
             return
         if self.ultima_op is None:
@@ -2500,6 +2513,7 @@ class PanelComando(QFrame):
             registro_uso.activo.emitir("comando_resultado", {"comando": self.comando.CLAVE, "exito": True})
         self._cerrar()
         self.aceptado.emit(op)
+        self._avisar_plugins("tarjeta_aceptada")
 
     def cancelar(self):
         if self.cerrando:       # B-1031: otro aviso cerraría el panel que la ventana abrió después de este
@@ -2507,6 +2521,7 @@ class PanelComando(QFrame):
         self._registrar_uso("comando_cancelado")
         self._cerrar()
         self.cancelado.emit()
+        self._avisar_plugins("tarjeta_cancelada")
 
     def _abrir_info(self):
         """El panel de información del comando: cerrarlo no cancela el comando; se va con él."""

@@ -1792,20 +1792,40 @@ class Visor3D(QOpenGLWidget):
         return [etiqueta.text() for _p, etiqueta in self._etiquetas.get(nombre, [])]
 
     def _ubicar_etiquetas(self):
-        """Cada etiqueta, centrada sobre su punto proyectado; se oculta si el punto queda detrás o fuera."""
+        """Cada etiqueta, centrada sobre su punto proyectado; se oculta si el punto queda detrás o fuera. Si dos se
+        pisan, la que viene después sube (o baja, contra el borde de arriba) hasta quedar libre."""
         filas = [(p, e) for lista in self._etiquetas.values() for p, e in lista]
         if not filas:
             return
         s, ok = self.puntos_pantalla(np.array([p for p, _e in filas], float))
         w, h = self.width(), self.height()
+        puestas = []
         for (_p, e), (x, y), visible in zip(filas, np.asarray(s, float), np.asarray(ok, bool), strict=True):
             if not visible or not (-20 <= x <= w + 20 and -20 <= y <= h + 20):
                 e.hide()
                 continue
-            e.move(int(min(max(2, x - e.width() / 2), max(2, w - e.width() - 2))),
-                   int(min(max(2, y - e.height() - 8), max(2, h - e.height() - 2))))
-            e.show()
-            e.raise_()
+            e.adjustSize()      # el tamaño de la letra puede haber cambiado con la capa puesta (P-395)
+            sitio = QRect(int(min(max(2, x - e.width() / 2), max(2, w - e.width() - 2))),
+                          int(min(max(2, y - e.height() - 8), max(2, h - e.height() - 2))), e.width(), e.height())
+            paso = -1
+            # con tope: alejando el zoom pueden juntarse cientos en un punto, y esto corre en cada giro de cámara
+            for _ in range(10):
+                otra = next((r for r in puestas if r.intersects(sitio)), None)
+                if otra is None:
+                    puestas.append(sitio)
+                    e.move(sitio.topLeft())
+                    e.show()
+                    e.raise_()
+                    break
+                if paso < 0 and otra.top() - sitio.height() - 2 < 2:
+                    paso = 1
+                sitio.moveTop(otra.top() - sitio.height() - 2 if paso < 0 else otra.bottom() + 3)
+            else:
+                e.hide()                   # no queda lugar: se ve al acercarse
+
+    def cajas_etiquetas(self):
+        """Los rectángulos que ocupan las etiquetas a la vista, para no ponerles nada encima."""
+        return [e.geometry() for lista in self._etiquetas.values() for _p, e in lista if not e.isHidden()]
 
     def set_colores_vertice(self, colores_por_cuerpo):
         """Colores por vértice para los análisis (cebra, curvatura, desmoldeo…). {} vuelve al aspecto normal."""
