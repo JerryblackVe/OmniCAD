@@ -591,6 +591,7 @@ plugin.barra("herramientas", "Mirador", ["pintar", "piezas", "extruir"], ayuda="
 
 - De 1 a 8 botones: nombres de acciones o paneles de este plugin, tipos de sus operaciones o claves de comandos
   nativos (las de `list_tool_catalog`). Las herramientas de boceto del plugin no van acá.
+  Una clave que la ventana no tiene como botón no se dibuja, sin aviso.
 - Aparece sobre la vista; se esconde mientras hay una tarjeta o un boceto abiertos. Si no entra, quedan los íconos.
 - La persona la cierra con ✕ (se recuerda) y la vuelve a abrir desde UTILIDADES › COMPLEMENTOS.
 - Para los agentes es la herramienta `plugin_<ID>__herramientas` con `visible=true` o `false`; devuelve

@@ -779,6 +779,7 @@
 - [2026-12-10] Todo script que abra `VentanaPrincipal` le pasa `prefs=Preferencias(QSettings(ini, IniFormat))`: `QSettings(org, app)` ignora `setDefaultFormat` y escribe en el registro real. · Evidencia: capturas de P-394 cambiaron tema y letra de Gerardo (restaurados: menta, 120 %).
 - [2026-12-10] Antes de mover una constante a otro módulo, buscala en `tests/` con la salida completa (sin recortar). · Evidencia: `test_pl5_sugerencias.py` no importaba `SUGERIDOS` y cortó el lote entero.
 - [2026-12-08] Usá IDs cortos en parámetros pytest con contenidos grandes: Windows limita `PYTEST_CURRENT_TEST` a 32767 caracteres. · Evidencia: `test_sdk_diagnostico_nativo.py::test_fallo_y_limpieza`.
+- [2026-12-11] Un `icono()` con un nombre que no existe devuelve vacío sin error (botón invisible): mirá la captura; y al cambiar el tipo de un campo de tarjeta, buscá en `tests/` quién lo afirma. · Evidencia: P-430, `test_sdk_v11_ui.py`.
 - [2026-12-10] Una pared que gira, partida en 2 triángulos por una diagonal, pierde volumen (3 % con 90° en una caja): 4 triángulos desde el centro. · Evidencia: `test_sdk_motor.py` dio 3878 mm³ en vez de 4000.
 - [2026-12-10] Al sumar un aviso a plugins, buscar todo lo que cambia ese dato (`self.parametros =`) y correr `test_sdk*.py`: hay listas exactas de eventos. · Evidencia: `test_las_cotas_de_un_boceto_tambien_avisan`, rojo de `test_sdk_v11`.
 - [2026-12-10] Un ancla o centro sobre «lo elegido» se prueba con cada tipo de selección: `como_punto` de una curva de boceto da (0, 0, 0). · Evidencia: `test_ancla_en_una_curva_de_boceto`.
