@@ -1,6 +1,7 @@
 """LienzoInteraccionMixin: métodos del lienzo por tema."""
 
 
+from . import boceto_plugins
 from .editor_boceto_comun import (
     Arco,
     CONFLICTO,
@@ -973,6 +974,11 @@ class LienzoInteraccionMixin:
         self.seleccion_cambiada.emit()
         self.transformar.notificar()
 
+    @staticmethod
+    def _plugin_de_puntos_libres(h):
+        d = boceto_plugins.declaracion(h)
+        return d is not None and d.puntos is None
+
     def mouseDoubleClickEvent(self, e):
         if self.visor is not None and e.button() == Qt.MiddleButton:
             self.visor.mouseDoubleClickEvent(e)
@@ -984,6 +990,9 @@ class LienzoInteraccionMixin:
         if e.button() == Qt.LeftButton:
             if self.herramienta in SPLINES:
                 self._terminar_spline()          # el primer clic ya agregó el punto; el segundo solo termina
+                return
+            if self._plugin_de_puntos_libres(self.herramienta):
+                boceto_plugins.terminar(self, self.herramienta)
                 return
             zona = self._zona_en(e.position())
             glifo = self.b.restricciones.get(zona) if zona not in self.b.cotas else None
@@ -1130,6 +1139,8 @@ class LienzoInteraccionMixin:
             self._refrescar_cursor()
         elif k in (Qt.Key_Delete, Qt.Key_Backspace):
             self.borrar_seleccion()
+        elif k in (Qt.Key_Return, Qt.Key_Enter) and self._plugin_de_puntos_libres(h) and self.clics:
+            boceto_plugins.terminar(self, h)
         elif k in (Qt.Key_Return, Qt.Key_Enter) and h in SPLINES and self.clics:
             self._terminar_spline()
         elif k in (Qt.Key_Return, Qt.Key_Enter) and h == "simetria":

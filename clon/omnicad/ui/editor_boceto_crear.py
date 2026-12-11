@@ -1,6 +1,7 @@
 """LienzoCrearMixin: métodos del lienzo por tema."""
 
 from ..restricciones.boceto import MEDIDA_MAXIMA
+from . import boceto_plugins
 from .editor_boceto_comun import (
     ANGULO,
     AYUDA_RESTRICCION,
@@ -81,6 +82,12 @@ class LienzoCrearMixin:
         self._revincular = self._eje_giro = None
         self._cerrar_entrada()
         self._reiniciar_vivo()
+        if boceto_plugins.declaracion(h) is not None:
+            boceto_plugins.preparar(self, h)
+            if self._plugin_sobre_elegido(h):
+                if nota:
+                    self.mensaje.emit(nota)
+                return
         nombre, ayuda = HERRAMIENTAS.get(h, (NOMBRES_RESTRICCION.get(h, h), ""))
         if h in RESTRICCIONES_HERRAMIENTA:
             ayuda = AYUDA_RESTRICCION[h]
@@ -105,6 +112,17 @@ class LienzoCrearMixin:
         _registro_uso("boceto_herramienta", {"herramienta": h})
         self._emitir_proyeccion()
         self.update()
+
+    def _plugin_sobre_elegido(self, h):
+        """Un comando de plugin sin puntos actúa en el acto sobre lo elegido, como las restricciones."""
+        if boceto_plugins.declaracion(h).puntos != 0:
+            return False
+        if self.seleccion:
+            boceto_plugins.aplicar(self, h, [])
+        else:
+            self.mensaje.emit("Elegí las entidades y después apretá el botón")
+        self.set_herramienta("seleccionar")
+        return True
 
     def _hay_operacion(self):
         """Algo a medias en la herramienta: clics puestos, cota o selección a medio elegir, caja de valor o texto
@@ -447,7 +465,11 @@ class LienzoCrearMixin:
 
     def _procesar_clics(self):
         h, c = self.herramienta, self.clics
-        if h == "linea" and len(c) == 2:
+        if (plugin := boceto_plugins.declaracion(h)) is not None:
+            if plugin.puntos and len(c) == plugin.puntos:
+                boceto_plugins.aplicar(self, h, [xy for _pid, xy in c])
+                self.clics = []
+        elif h == "linea" and len(c) == 2:
             if math.dist(c[0][1], c[1][1]) < 1e-9:
                 c.pop()
                 return

@@ -49,7 +49,7 @@ def suavizar(malla):
 ## Los ejemplos
 
 Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
-`test_sdk_formatos.py`, `test_sdk_eventos.py` y `test_sdk_campos.py`.
+`test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py` y `test_sdk_vista.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -62,6 +62,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`07_eventos`](../../ejemplos/plugins/07_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
 | [`08_compuesta`](../../ejemplos/plugins/08_compuesta) | `soporte` | Herramienta compuesta: extruye un perfil, redondea las esquinas y agujerea, en un solo paso editable |
 | [`09_exportar`](../../ejemplos/plugins/09_exportar) | `ficha` | Acción que guarda medidas en un archivo elegido: campos de archivo, color, deslizador y calculado, y campos que se muestran según otro |
+| [`10_visor_y_boceto`](../../ejemplos/plugins/10_visor_y_boceto) | `pilar` | Dibujos y controles flotantes en la vista, una herramienta de boceto, una capa que queda y avisos del boceto |
 
 ## La carpeta de un plugin
 
@@ -105,7 +106,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -353,6 +354,68 @@ previa, al teclear se mueve el asa y Esc no deja nada. El plugin solo la declara
 - Una declaración mal armada no carga y `list_plugins` dice por qué. `describe_operation` informa en `handles` qué
   campo mueve cada asa.
 
+## La vista y el boceto
+
+SDK 1.14 (`sdk_minimo="1.14"`). Todo se declara con datos: el plugin no toca Qt. Ejemplo completo:
+[`10_visor_y_boceto`](../../ejemplos/plugins/10_visor_y_boceto).
+
+### Dibujos encima del modelo
+
+Un dibujo no es geometría: no se elige, no cuenta como paso y no se guarda. Coordenadas del modelo en mm.
+
+| Dibujo | Datos |
+|---|---|
+| `sdk.Polilinea(puntos)` | `cerrada`, `discontinua`, `ancho` |
+| `sdk.Marcas(puntos)` | Puntos sueltos; `tamano` |
+| `sdk.Relleno(vertices)` | Polígono convexo semitransparente; `alfa` |
+| `sdk.Circunferencia(centro, radio)` | `normal`, `ancho` |
+| `sdk.Vector(desde, hasta)` | Flecha que solo se ve (la que se arrastra es el asa) |
+| `sdk.Medida(desde, hasta, texto=None)` | Cota; sin `texto`, la distancia en mm |
+| `sdk.Rotulo(punto, texto)` | Cartel |
+
+Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 200 dibujos.
+
+- **Mientras la tarjeta está abierta:** `plugin.comando(…, vista=funcion)` (y `plugin.accion(…, vista=funcion)`).
+  `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
+  vale). Se vuelve a llamar con cada cambio, así que tiene que ser rápida y no tocar el documento.
+- **Que queden:** `plugin.mostrar(sesion.doc, "nombre", dibujos)` deja una capa con nombre; con `()` la quita.
+  Hasta 20 capas por plugin. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
+
+### Controles flotantes
+
+El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de su ancla:
+
+```python
+("alto", "Alto", "longitud", {"visor": (sdk.EnVista((0, 0, 0)),
+                                        sdk.BotonVista((0, 0, 0), "Volver a 20", {"alto": "20 mm"}))}),
+```
+
+- `sdk.EnVista(ancla)`: el campo, con el mismo valor que en la tarjeta (casilla, lista, deslizador si tiene
+  `minimo` y `maximo`, texto, o el rótulo de un `calculado`). No vale en selecciones, archivo ni color.
+- `sdk.BotonVista(ancla, texto, {campo: valor})`: escribe esos valores en la tarjeta.
+- `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto `(x, y, z)`. Hasta 8 controles.
+
+### Herramientas de boceto
+
+```python
+@plugin.boceto("cruz", "Cruz de centro", [("radio", "Radio", "longitud", {"minimo": 0.5})],
+               puntos=1, icono="circulo", ayuda="Dibuja un círculo con su cruz de centro.", valores={"radio": 5.0})
+def cruz(trazo, puntos, valores):
+    (x, y), r = puntos[0], valores["radio"]
+    trazo.circulo(trazo.punto((x, y)), r)
+    trazo.restriccion("horizontal", trazo.linea((x - r, y), (x + r, y), construccion=True))
+```
+
+- Aparece en BOCETO › CREAR, con el enganche, la vista previa y la tarjeta de las herramientas nativas.
+- `puntos`: cuántos clics pide (0 a 20). `None`: los que se quieran, se termina con Enter o doble clic. `0`: actúa
+  sobre lo elegido (`trazo.elegidos`).
+- Campos: `longitud`, `angulo`, `escalar`, `entero`, `casilla` u `opciones`, con su número de fábrica en `valores`.
+- `trazo` (`sdk.Trazo`): `punto`, `linea`, `rectangulo`, `circulo`, `arco`, `spline`, `restriccion`, `cota`, y para
+  leer `coords`, `tipo` y `puntos`.
+- Cada uso es un solo paso de deshacer; si la función falla, el boceto queda como estaba. Durante la vista previa
+  corre sobre un boceto de descarte: no puede escribir en otro lado.
+- Para los agentes es la herramienta `plugin_<ID>__cruz` con `sketch`, `points`, `values` y `selection`.
+
 ## Selección y referencias
 
 Lo que se elige en la vista se guarda como una **referencia persistente** (un dict con `tipo`, `cuerpo` y `firma`),
@@ -451,6 +514,12 @@ def al_guardar(doc, ruta):
 | `parametro_cambiado` (SDK 1.10) | Al crear, cambiar, renombrar o borrar filas de la tabla (Parámetros, `set_parameter`, CSV, configuraciones, cotas de boceto y valores de los pasos, `d1`, `d2`…, que llegan después del `paso_*`): un aviso por fila | El nombre; si ya no está en `doc.parametros`, se borró |
 | `seleccion_cambiada` (SDK 1.10) | Al cambiar lo elegido en la vista sin comando abierto (solo en la ventana) | Lista de referencias, como `get_selection` |
 | `documento_cerrado` (SDK 1.10) | Al cerrar su pestaña o la app, o al ponerse otro documento en su lugar; una vez por documento | Ruta del archivo, o `None` si no se guardó |
+| `tarjeta_abierta` (SDK 1.14) | Al abrir la tarjeta de un comando, nativo o de plugin (solo en la ventana) | `{"comando": clave}` |
+| `tarjeta_cambiada` (SDK 1.14) | Al cambiar un campo de la tarjeta | `{"comando", "campo", "valor"}` |
+| `tarjeta_aceptada` / `tarjeta_cancelada` (SDK 1.14) | Al cerrar la tarjeta | `{"comando"}` |
+| `boceto_abierto` (SDK 1.14) | Al entrar a un boceto en la ventana | `{"boceto": id del paso, o None si es nuevo}` |
+| `boceto_cambiado` (SDK 1.14) | Al cambiar el boceto, también con su deshacer; los cambios seguidos se juntan | `{"boceto"}` |
+| `boceto_cerrado` (SDK 1.14) | Al terminar o cancelar el boceto | `{"boceto", "resultado": "aceptado" o "cancelado"}` |
 
 Los manejadores corren en el mismo hilo que la acción: tienen que ser rápidos. Si fallan, OmniCAD lo anota en el
 registro y sigue; nunca corta la acción. No cambies el documento desde un evento. `seleccion_cambiada` llega apenas
@@ -463,7 +532,8 @@ Qué **no** avisan:
 - `apply_recipe` reemplaza la receta entera sin avisar paso por paso.
 - Si una llamada de agente falla a mitad y se deshace sola, los avisos ya enviados no se retiran.
 - `parametro_cambiado` nombra las filas editadas, no las que cambian de valor porque dependen de ellas.
-- Dentro del boceto (lo elegido, su deshacer propio) y en los campos de una tarjeta todavía no hay eventos.
+- Dentro del boceto no hay aviso de lo que se elige.
+- Los avisos de tarjeta y de boceto son de la ventana: la CLI y el MCP solos no tienen tarjetas ni boceto abierto.
 
 ## Formatos de archivo
 

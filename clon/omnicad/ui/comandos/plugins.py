@@ -7,16 +7,18 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QFileDialog, QPushButton
 
-from ...sdk import (CAMPOS_VISIBLES, Accion, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha, _campos_visibles,
-                    _Panel, _ruta_de_archivo, asas_de, curvas_para_editar, nombre_seleccion, partes_campo,
-                    resolver_seleccion, sellar_curvas, texto_panel, tipos_seleccion)
+from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha,
+                    _campos_visibles, _Panel, _ruta_de_archivo, asas_de, curvas_para_editar, nombre_seleccion,
+                    partes_campo, resolver_seleccion, sellar_curvas, texto_panel, tipos_seleccion)
 from ...sdk_acciones import ejecutar
+from ...sdk_vista import controles_de
 from ...timeline.documento import CalculoDiferido
 from ...timeline import entidades as ent
 from ...timeline.operaciones import ErrorOperacion
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
 from .. import manipuladores as man
 from ..aspectos_ui import BotonColor
+from ..vista_plugins import ControlesEnVista
 from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorComando, Expresion, Info, Opciones, Personalizado,
                        Seleccion, Texto, hits, hits_cuerpos)
 from ..iconos import DIBUJOS, icono as icono_ui
@@ -28,6 +30,30 @@ class _ComandoPlugin(Comando):
     ACEPTAR_A_LA_DERECHA = True
     GRIS_SIN_DATOS = True
     CAMPOS_SDK = ()
+    _en_vista = None          # controles y dibujos del plugin mientras la tarjeta está abierta
+
+    def preparar_panel(self, panel):
+        if VISTAS.get(self.CLAVE) or any(controles_de(self.CAMPOS_SDK)):
+            def ancla(a, v, ctx=panel.ctx):
+                return _punto_ancla(a, ctx.estado, v)
+            self._en_vista = ControlesEnVista(panel, ancla)
+
+    def al_cambiar(self, panel, clave):
+        if self._en_vista is not None:
+            self._en_vista.actualizar()
+
+    def al_cerrar(self, ctx):
+        if self._en_vista is not None:
+            self._en_vista.cerrar()
+            self._en_vista = None
+
+    def campos_visibles(self, valores):
+        return _campos_visibles(self.CAMPOS_SDK, valores)
+
+    def dibujos(self, v, ctx):
+        """Lo que la `vista` del plugin quiere pintar con lo que hay en la tarjeta."""
+        funcion = VISTAS.get(self.CLAVE)
+        return () if funcion is None else funcion(self._valores_vivos(v, ctx), ctx.estado.copia())
 
     def _defectos(self):
         return self.CLASE_OP.PARAMS
@@ -102,9 +128,9 @@ class _ComandoPlugin(Comando):
             params[clave] = valor
         return params
 
-    def _calculado(self, funcion, v, ctx):
-        """El renglón de un campo «calculado»: `funcion(valores, estado)` ve cada campo como lo recibe el plugin, salvo
-        las expresiones, que llegan ya en mm y grados (None si no valen). Sin elegir, queda el vacío."""
+    def _valores_vivos(self, v, ctx):
+        """La tarjeta como la recibe el plugin, salvo las expresiones, que llegan ya en mm y grados (None si no valen).
+        Sin elegir, queda el vacío."""
         visibles = _campos_visibles(self.CAMPOS_SDK, v)
         valores = {}
         for campo in self.CAMPOS_SDK:
@@ -124,8 +150,12 @@ class _ComandoPlugin(Comando):
                     refs = [r["cuerpo"] for r in refs]
                 valor = refs if seleccion[1] else refs[0] if refs else "" if tipo == "cuerpo" else None
             valores[clave] = deepcopy(valor)
+        return valores
+
+    def _calculado(self, funcion, v, ctx):
+        """El renglón de un campo «calculado»: `funcion(valores, estado)`."""
         try:
-            return _renglon(str(funcion(valores, ctx.estado.copia()) or ""))
+            return _renglon(str(funcion(self._valores_vivos(v, ctx), ctx.estado.copia()) or ""))
         except Exception as exc:     # el error del plugin, en un renglón
             return _renglon(f"⚠ No disponible: {exc}")
 
@@ -212,6 +242,14 @@ def _ancla(asa, estado, v):
         direccion = man.unitario(d)
         punto = base + direccion * float((punto - base) @ direccion)     # el centro, sobre el eje
     return punto, direccion
+
+
+def _punto_ancla(ancla, estado, v):
+    """El punto 3D del ancla de un control de la vista; None mientras lo elegido no lo dé."""
+    if not isinstance(ancla, str):
+        return np.asarray(ancla, float)
+    elegidas = [e for h in v.get(ancla) or [] if (e := man.entidad(h, estado)) is not None]
+    return np.mean([_punto_de(e) for e in elegidas], axis=0) if elegidas else None
 
 
 def _manipulador(clave, asa, estado, v):

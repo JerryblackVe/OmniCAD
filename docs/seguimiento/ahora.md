@@ -17,7 +17,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | OpenCode Sol (VPS) | B-1076 | Vaciado de la tina (círculo → ranura) cortado a los 25 s |
 | p404-sin-plugin (worktree P-404) | P-404 | SDK 3.0 · abrir un archivo aunque falte el plugin |
 | p411-sin-omnikernel (worktree P-411) | P-411 | Sacar el kernel propio y la sección «Geometría» (pedido de Gerardo, 10/12) |
-| p395-eventos (worktree P-395) | P-395 | SDK 3.0 · superposiciones, controles en el visor y comandos de boceto (SDK 1.14) |
 | p396-multilenguaje (worktree P-396) | P-396 | SDK 3.0 · protocolo multilenguaje (SDK 1.15) |
 | p1104-cinta (worktree B-1104) | B-1104 | El menú de CREAR no tapa la cinta; después B-1105 |
 
@@ -25,7 +24,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 **Gerardo, 10/12:** B-1104 y B-1105 en curso. Después, P-421 (reorganizar los botones desde la cinta). P-422 (avisar cuando haya kernel nuevo), después del SDK.
 
-**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-407 y los eventos de P-395 (SDK 1.13); en curso P-404, el resto de P-395 y P-396; sigue P-406 (después de P-404). Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
+**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-407 y P-395 (eventos, dibujos, controles en la vista y herramientas de boceto, SDK 1.14; lo que quedó del encargo son P-425…P-430, sin turno todavía); en curso P-404 y P-396; sigue P-406 (después de P-404). Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 

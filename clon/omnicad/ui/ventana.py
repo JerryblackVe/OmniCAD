@@ -35,6 +35,7 @@ from ..ejemplo import crear_documento_ejemplo, crear_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
 from . import navegador_boceto
+from . import vista_plugins
 from .mas_comando import FiltroMas, _normal, leer_barra, leer_teclas
 from .sugerencias import TiraSugerencias, comandos_sugeridos, tipos_de_seleccion
 from ..io_archivos import abrir_externo, proyecto, puente_fusion
@@ -300,6 +301,7 @@ class VentanaPrincipal(QMainWindow):
     _autoguardado_listo = Signal(object, object)    # (destino, error) desde el hilo del autoguardado
     _malla_guardada = Signal(object, int, object)    # (contexto, triángulos, error) desde el hilo de Guardar como malla
     inicio_mostrado = Signal()                      # P-255: la casa de las pestañas puso a la vista la pantalla Inicio
+    capas_de_plugin = Signal()                      # SDK 1.14: un plugin cambió lo que dibuja en este documento
 
     def __init__(self, doc=None, prefs=None):
         super().__init__()
@@ -349,6 +351,7 @@ class VentanaPrincipal(QMainWindow):
 
         self.visor = Visor3D()
         self.area = AreaVisor(self.visor)
+        vista_plugins.escuchar(self)
         self.visor.arrastre = self.arrastre = ArrastreComponente(self)
         from .vectores_en_vista import VectoresEnVista
         self.vectores = VectoresEnVista(self)
@@ -1636,12 +1639,16 @@ class VentanaPrincipal(QMainWindow):
         gc.collect()
         gc.freeze()
 
+    def pintar_capas_de_plugin(self):
+        vista_plugins.pintar_capas_documento(self.visor, self.doc)
+
     def _actualizar(self):
         self._t_basura.start()
         self._actualizar_unidades()
         estado = self.doc.estado_final
         self.arrastre.sincronizar()
         self._refrescar_visibilidad()
+        vista_plugins.pintar_capas_documento(self.visor, self.doc)
         self.timeline.actualizar(self.doc)
         modificado = " *" if self.doc.modificado else ""
         self.setWindowTitle(f"{self.doc.nombre}{modificado} — {NOMBRE_APP} {VERSION}")

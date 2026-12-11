@@ -4,9 +4,9 @@ diseños de todas las pestañas). La recarga del código es de `sdk_recarga`."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from .. import sdk, sdk_recarga
+from .. import sdk, sdk_recarga, sdk_vista
 from ..api import cinta_personal
-from . import iconos
+from . import boceto_plugins, iconos
 from .comandos import CATALOGO, POR_TIPO, registrar
 from .comandos.plugins import crear_comando
 
@@ -25,6 +25,7 @@ def recargar(v, nombre, ruta=None):
                      else sdk_recarga.recargar(nombre, en_uso))
         _comandos(v, f"plugin_{nombre}__")
         for doc in docs:
+            sdk_vista.quitar_capas(doc, f"plugin_{nombre}__")      # eran de la versión anterior
             doc.recargar_plugin(nombre)
         for pestana in v._pestanas:
             pestana.seleccion = []                     # lo elegido puede ya no existir
@@ -44,6 +45,10 @@ def _comandos(v, prefijo):
         accion = v.acciones.pop(clave)
         v.removeAction(accion)
         accion.deleteLater()
+    for clave in [c for c in v.acciones if c.startswith(f"sk_{prefijo}")]:
+        del v.acciones[clave]                              # las borra `sincronizar`, que arma las nuevas
+    boceto_plugins.sincronizar(v.modo_boceto)
+    v.acciones.update(v.modo_boceto.acciones)
     for registro in (CATALOGO, POR_TIPO):
         for clave in [c for c in registro if c.startswith(prefijo)]:
             del registro[clave]

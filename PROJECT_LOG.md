@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-10 · Traspaso OmniCAD · P-395 (SDK 1.14).** Controles y dibujos en la vista, herramientas de boceto y avisos de tarjeta/boceto (ejemplo `10_`, `test_sdk_vista`). En `item/P-395`, sin push ni merge. Quedan P-425…P-430 y la prueba de novato.
 - **2026-12-10 · Traspaso OmniCAD · P-403 (SDK 1.11).** `sdk.Compuesta`: comandos existentes en un paso editable (`sdk_compuesto.py`, ejemplo `08_compuesta`, `test_sdk_compuesta.py`). En `item/P-403`, sin push ni merge. Falta prueba de novato.
 - **2026-12-10 · P-401 (SDK 1.12).** Tarjetas de plugin: archivo, color, deslizador, calculado y `visible_si`; ejemplo `09_exportar`, `test_sdk_campos` (34). Preajustes: deslizador con decimales. Fila P-424. 1821 OK, ruff limpio.
 - **Traspaso OmniCAD · P-400 (2026-12-10).** 1) `item/P-400` con main, SDK 1.7, sin push ni merge. 2) Fila cerrada; falta integrar y la prueba de novato. 3) 5 `b344` ya rotas; arreglo sin commitear en la copia principal. 4) UX e informe: notas compartidas `P-400_informe.md`.

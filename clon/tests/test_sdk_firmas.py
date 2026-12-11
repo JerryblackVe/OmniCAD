@@ -40,9 +40,9 @@ FIRMAS = {
     "Plugin.evento": "(self, nombre)",
     "Plugin.panel": "(self, nombre, titulo, *, icono='caja', ayuda)",
     "Plugin.operacion": "(self, clase)",
-    "Plugin.comando": "(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None)",
+    "Plugin.comando": "(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None, vista=None)",
     "Plugin.herramienta": "(self, nombre, descripcion, *, modifica=False)",
-    "Plugin.accion": "(self, nombre, titulo, campos=(), *, icono='caja', ayuda, valores=None)",
+    "Plugin.accion": "(self, nombre, titulo, campos=(), *, icono='caja', ayuda, valores=None, vista=None)",
     "llamar": "(sesion, nombre, args=None)",
     "Plugin.formato": "(self, extension, etiqueta, *, importar=None, exportar=None)",
     "Flecha": "(ancla: str | tuple, direccion: str | tuple = 'normal', factor: float = 1.0, "
@@ -54,6 +54,20 @@ FIRMAS = {
     "AnilloAngulo": "(ancla: str | tuple, eje: str | tuple = 'normal', inicio: tuple | None = None, "
                     "minimo: float = -360.0, maximo: float = 360.0) -> None",
     "CajaValor": "(ancla: str | tuple) -> None",
+    # SDK 1.14: herramientas de boceto, dibujos y controles en la vista
+    "Plugin.boceto": "(self, nombre, titulo, campos=(), *, puntos=2, icono='caja', ayuda, valores=None)",
+    "Plugin.mostrar": '(self, doc, nombre, dibujos)',
+    "Polilinea": '(puntos: tuple, cerrada: bool = False, discontinua: bool = False, ancho: float = 2.0, *, '
+                 "color: str = 'acento') -> None",
+    "Marcas": "(puntos: tuple, tamano: float = 6.0, *, color: str = 'acento') -> None",
+    "Relleno": "(vertices: tuple, alfa: float = 0.25, *, color: str = 'acento') -> None",
+    "Circunferencia": '(centro: tuple, radio: float, normal: tuple = (0.0, 0.0, 1.0), ancho: float = 2.0, *, '
+                      "color: str = 'acento') -> None",
+    "Vector": "(desde: tuple, hasta: tuple, ancho: float = 2.0, *, color: str = 'acento') -> None",
+    "Medida": "(desde: tuple, hasta: tuple, texto: str | None = None, *, color: str = 'acento') -> None",
+    "Rotulo": "(punto: tuple, texto: str, *, color: str = 'acento') -> None",
+    "EnVista": '(ancla: str | tuple) -> None',
+    "BotonVista": '(ancla: str | tuple, texto: str, poner: dict) -> None',
     "Operacion": "(id, nombre=None, suprimida=False, **params)",
     "Operacion.ejecutar": "(self, estado, ctx)",
     "Operacion.dependencias": "(self)",
@@ -62,7 +76,9 @@ FIRMAS = {
 }
 # Nombres que un plugin escribe en `@plugin.evento`: quitar o renombrar uno lo rompe.
 EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado", "paso_borrado", "paso_suprimido",
-           "cambio_deshecho", "cambio_rehecho", "parametro_cambiado", "seleccion_cambiada", "documento_cerrado")
+           "cambio_deshecho", "cambio_rehecho", "parametro_cambiado", "seleccion_cambiada", "documento_cerrado",
+           "tarjeta_abierta", "tarjeta_cambiada", "tarjeta_aceptada", "tarjeta_cancelada",
+           "boceto_abierto", "boceto_cambiado", "boceto_cerrado")
 # Lo que OmniCAD le pasa al código de un plugin y la guía enseña a usar.
 FIRMAS_DE_OBJETOS = {
     (operaciones.EstadoModelo, "nuevo_cuerpo"):

@@ -1802,6 +1802,7 @@ class Visor3D(QOpenGLWidget):
             if not visible or not (-20 <= x <= w + 20 and -20 <= y <= h + 20):
                 e.hide()
                 continue
+            e.adjustSize()      # el tamaño de la letra puede haber cambiado con la capa puesta (P-395)
             e.move(int(min(max(2, x - e.width() / 2), max(2, w - e.width() - 2))),
                    int(min(max(2, y - e.height() - 8), max(2, h - e.height() - 2))))
             e.show()
