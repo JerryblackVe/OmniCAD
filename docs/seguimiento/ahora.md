@@ -20,7 +20,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | p395-eventos (worktree P-395) | P-395 | SDK 3.0 · superposiciones, controles en el visor y comandos de boceto (SDK 1.14) |
 | p396-multilenguaje (worktree P-396) | P-396 | SDK 3.0 · protocolo multilenguaje (SDK 1.15) |
 | p1104-cinta (worktree B-1104) | B-1104 | El menú de CREAR no tapa la cinta; después B-1105 |
-| p407-textos (worktree P-407) | P-407 | Cuadro de Plugins: textos cortos y más prolijo (pedido de Gerardo, 10/12); mostrárselo antes de integrar |
 
 ## Sigue (en orden)
 

@@ -513,7 +513,7 @@ valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defect
 No hace falta cerrar OmniCAD para ver un cambio (SDK 1.13). La recarga vuelve a leer el código del plugin, cambia sus
 comandos, menús y botones y recalcula sus pasos en todas las pestañas.
 
-- **Con el `.whl` instalado:** armalo otra vez y en Archivo › Plugins elegí el plugin › **Actualizar plugin…**. Queda
+- **Con el `.whl` instalado:** armalo otra vez y en Archivo › Plugins elegí el plugin › **Actualizar…**. Queda
   activado y corriendo.
 - **Más rápido, sin empaquetar:** instalá tu carpeta en el entorno de OmniCAD con `pip install -e /ruta/a/mi_plugin`
   y arrancá con la variable `OMNICAD_PLUGINS=<ID>` (varios, separados por comas). Con la variable puesta, Archivo ›
@@ -521,7 +521,7 @@ comandos, menús y botones y recalcula sus pasos en todas las pestañas.
   `reload_plugin(plugin="<ID>")` (MCP; con la ventana conectada, también la actualiza).
 - **CLI:** cada `omnicad call` ya lee el código nuevo. Dentro de un `omnicad batch`, usá el paso `reload_plugin`.
 - Si el código nuevo no carga, **queda andando la versión de antes** y el mensaje dice qué falló. Con
-  **Actualizar plugin…** tampoco se pierde el `.whl` anterior.
+  **Actualizar…** tampoco se pierde el `.whl` anterior.
 - Cerrá antes la tarjeta o el boceto que tengas abierto. No se recarga desde `execute_code` ni desde una acción.
 - No se recarga: las bibliotecas que importa el plugin (solo sus módulos), ni se paran los hilos que haya abierto.
   Para **quitar o desactivar** un plugin sí hay que reiniciar. Un `.omplugin` nativo corre afuera: no lo necesita.
@@ -534,8 +534,8 @@ comandos, menús y botones y recalcula sus pasos en todas las pestañas.
 
 ## Actualizar, desactivar y eliminar
 
-**Actualizar plugin…** (mismo ID) anda con el plugin activado: lo recarga en el momento. Las otras sesiones de CLI o
-MCP abiertas siguen con el código viejo hasta que llamen `reload_plugin`. Para **Eliminar plugin…**: guardá tus
+**Actualizar…** (mismo ID) anda con el plugin activado: lo recarga en el momento. Las otras sesiones de CLI o
+MCP abiertas siguen con el código viejo hasta que llamen `reload_plugin`. Para **Eliminar…**: guardá tus
 diseños, cerrá las otras sesiones, desmarcá el plugin, Aceptar, reiniciá y elegilo. Los diseños que usan sus operaciones abren con esos pasos congelados mientras falte el plugin. Instalar, activar, actualizar y
 eliminar una rueda `.whl` son decisiones de la persona: no hay herramientas MCP ni CLI para eso, a propósito.
 

@@ -48,6 +48,30 @@ def test_aceptar_y_cancelar(app_plugins):
     dlg.close()
 
 
+def _a_la_vista(dlg):
+    botones = ("recargar", "autorizar", "correr", "diagnostico", "actualizar", "preferencias", "eliminar")
+    return [n for n in botones if not getattr(dlg, n).isHidden()]
+
+
+def test_solo_se_ven_los_botones_que_sirven(app_plugins, tmp_path):
+    """P-407b: sin nada elegido solo se instala; cada tipo de plugin muestra lo suyo, el resto no ocupa lugar."""
+    sdk_gestor_nativo.instalar(_paquete(tmp_path))
+    dlg = DialogoPlugins()
+    assert _a_la_vista(dlg) == [] and not dlg.instalar.isHidden()
+    dlg.lista.setCurrentItem(dlg._items["prueba"])
+    assert _a_la_vista(dlg) == []                                    # externo (pip): acá no se toca
+    (tmp_path / "plugins").mkdir(exist_ok=True)
+    (tmp_path / "plugins" / "prueba.whl").write_bytes(b"")           # el que instaló la persona
+    dlg.lista.setCurrentItem(None)
+    dlg.lista.setCurrentItem(dlg._items["prueba"])
+    assert _a_la_vista(dlg) == ["actualizar", "eliminar"]
+    dlg.lista.setCurrentItem(dlg._nativos["motor"])
+    assert _a_la_vista(dlg) == ["autorizar", "correr", "diagnostico", "actualizar", "preferencias", "eliminar"]
+    en_la_grilla = [dlg.acciones.itemAt(i).widget() for i in range(dlg.acciones.count())]
+    assert len(en_la_grilla) == 6 and dlg.recargar not in en_la_grilla
+    dlg.close()
+
+
 def test_variable_bloquea_edicion(app_plugins, monkeypatch):
     monkeypatch.setenv("OMNICAD_PLUGINS", "prueba")
     dlg = DialogoPlugins()
@@ -55,6 +79,7 @@ def test_variable_bloquea_edicion(app_plugins, monkeypatch):
     assert not dlg.lista.isEnabled()
     assert not dlg.instalar.isEnabled()
     assert not dlg.boton_ok.isEnabled()
+    assert _a_la_vista(dlg) == ["recargar"]      # con la variable, recargar vale para todos sin elegir
     dlg.close()
 
 
@@ -235,7 +260,9 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     item = dlg._nativos["motor"]
     assert item.text() == "motor 1.0.0 (sin autorizar)" and not item.flags() & Qt.ItemIsUserCheckable
     assert dlg.lista.currentItem() is item and dlg.autorizar.isEnabled() and dlg.preferencias.isEnabled()
-    assert dlg.estado.text() == "Plugin instalado. Autorizalo para usarlo."
+    orden = lambda: [dlg.acciones.itemAt(i).widget() for i in range(dlg.acciones.count())]  # noqa: E731
+    assert orden()[0] is dlg.autorizar
+    assert dlg.estado.text() == "✓ Instalado. Autorizalo para usarlo."
     sin_correr = lambda motivo: (not dlg.correr.isEnabled() and dlg.correr.toolTip()  # noqa: E731
                                  == (motivo if sdk_gestor_nativo.disponible() else
                                      sdk_gestor_nativo.motivo_no_disponible()))
@@ -258,6 +285,7 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     QTest.mouseClick(dlg.autorizar, Qt.LeftButton)
     assert sdk_gestor_nativo.concedido("motor")
     assert dlg._nativos["motor"].text() == "motor 1.0.0 (autorizado)" and dlg.autorizar.text() == "Quitar autorización"
+    assert orden()[0] is dlg.correr and orden()[-2:] == [dlg.autorizar, dlg.eliminar]
     assert sin_correr("No disponible: no hay un diseño abierto")          # sin ventana detrás no hay cuerpos
 
     preferencias = DialogoPreferenciasPlugin("motor", dlg)
