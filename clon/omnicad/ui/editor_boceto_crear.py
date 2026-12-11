@@ -1,6 +1,7 @@
 """LienzoCrearMixin: métodos del lienzo por tema."""
 
 from ..restricciones.boceto import MEDIDA_MAXIMA
+from ..restricciones.inferencia import uniones
 from . import boceto_plugins
 from .editor_boceto_comun import (
     ANGULO,
@@ -235,20 +236,11 @@ class LienzoCrearMixin:
         """BOC-9: qué une el clic en `xy` (punto existente, punto medio o punto sobre una curva), para restringir el
         punto que la herramienta cree ahí. Línea, línea de punto medio y rectángulo 3p también restringen su lado;
         círculo convierte el radio perpendicular en tangencia con la línea objetivo."""
-        inf = self.inf_actual
         if pid is not None:
-            union = ("coincidente", pid)
-        elif inf is None or not inf.restriccion or inf.objetivo is None:
-            return
-        elif inf.restriccion[0] in ("coincidente", "punto_medio"):
-            union = inf.restriccion[:2]
-        elif inf.tipo == "tangente" or ("coincidente", inf.objetivo) in inf.restriccion[2:]:
-            union = ("coincidente", inf.objetivo)          # el punto de contacto queda sobre la curva
+            nuevas = [("coincidente", pid)]
         else:
-            return
-        self._inf_clics.append((xy, *union))
-        if inf is not None and inf.tipo == "interseccion":
-            self._inf_clics.append((xy, *inf.restriccion[2]))      # el punto queda sobre las dos curvas
+            nuevas = uniones(self.inf_actual) if self.inf_actual is not None else []
+        self._inf_clics += [(xy, *union) for union in nuevas]
 
     def _restringir_clics(self, puntos_nuevos, curvas_nuevas):
         """Agrega las uniones guardadas por `_guardar_inferencia_clic` a los puntos nuevos que quedaron en el lugar

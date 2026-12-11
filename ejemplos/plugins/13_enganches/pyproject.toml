@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-enganches"
+version = "1.0.0"
+description = "Ejemplo: una herramienta de boceto que engancha como las nativas y una acción que muestra los candidatos."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+enganches = "omnicad_plugin_enganches:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

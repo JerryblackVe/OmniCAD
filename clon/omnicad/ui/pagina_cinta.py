@@ -33,10 +33,26 @@ class _Tira(QListWidget):
         self.setDefaultDropAction(Qt.MoveAction)
         self.setAcceptDrops(True)
         self.setSelectionMode(QListWidget.SingleSelection)
-        self.model().rowsMoved.connect(lambda *_: self.cambio.emit())
+
+    def dragMoveEvent(self, e):
+        super().dragMoveEvent(e)
+        if e.source() is self:      # B-1105: sobre otro botón Qt lo rechaza, y es justo donde se suelta
+            e.accept()
 
     def dropEvent(self, e):
         origen = e.source()
+        if origen is self:
+            # B-1105: en modo ícono Qt solo corre el dibujo del botón, no su lugar en la lista; se mueve acá.
+            desde, x = self.currentRow(), e.position().x()
+            hasta = sum(self.visualItemRect(self.item(i)).center().x() < x for i in range(self.count()))
+            hasta -= hasta > desde
+            e.setDropAction(Qt.CopyAction)      # con Move, el arrastre borraría el botón que se acaba de mover
+            e.accept()
+            if desde >= 0 and hasta != desde:
+                self.insertItem(hasta, self.takeItem(desde))
+                self.setCurrentRow(hasta)
+                self.cambio.emit()
+            return
         if origen is not None and origen is not self and origen.objectName() == "herramientas_cinta":
             for it in origen.selectedItems():
                 fila = self.indexAt(e.position().toPoint()).row()

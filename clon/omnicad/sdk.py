@@ -24,7 +24,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Marcas, Medida, Pol
                         Rotulo, Vector)
 
 VERSION_API = 1
-VERSION_SDK = "1.16"
+VERSION_SDK = "1.19"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -335,6 +335,59 @@ def _ruta_de_archivo(valor, modo, etiqueta):
     return str(ruta)
 
 
+# P-424: rutas de campos «archivo» elegidas en esta PC (a mano o por un agente). Un paso que trae otra, porque vino con
+# el diseño, no se calcula: el plugin no la lee ni se consulta (una ruta de red ya filtra al preguntar si existe).
+def _lista_permitidos():
+    return Path(os.environ.get("OMNICAD_ARCHIVOS_PERMITIDOS") or carpeta_datos() / "plugins_archivos.json")
+
+
+def _permitidos():
+    try:
+        datos = json.loads(_lista_permitidos().read_text(encoding="utf-8"))
+    except (OSError, ValueError):     # sin lista o rota: nada permitido
+        return []
+    return datos if isinstance(datos, list) else []
+
+
+def _clave_ruta(ruta):
+    return os.path.normcase(os.path.normpath(ruta))     # solo texto: no toca el disco ni la red
+
+
+def _archivo_permitido(ruta):
+    return isinstance(ruta, str) and ruta != "" and _clave_ruta(ruta) in _permitidos()
+
+
+def _permitir_archivo(ruta):
+    clave = _clave_ruta(ruta)
+    try:
+        _escribir_json(_lista_permitidos(), [*[r for r in _permitidos() if r != clave][-999:], clave])
+    except OSError:
+        _LOG.exception("No se pudo anotar el archivo elegido")
+
+
+def _campos_archivo(tipo):
+    declarado = COMANDOS_VISUALES.get(tipo)
+    return [c[0] for c in declarado[1] if c[2] == "archivo"] if declarado else []
+
+
+def _permitir_archivos(tipo, params):
+    """Las rutas que alguien pasó en la llamada (agente, CLI) quedan elegidas."""
+    for clave in _campos_archivo(tipo):
+        if isinstance(ruta := params.get(clave), str) and ruta:
+            _permitir_archivo(ruta)
+
+
+def _aviso_de_archivos(op):
+    """El renglón que frena un paso con una ruta que nadie eligió en esta PC; None si puede calcularse."""
+    for clave in _campos_archivo(op.TIPO):
+        ruta = op.p.get(clave)
+        if ruta not in ("", None) and not _archivo_permitido(ruta):
+            nombre = os.path.basename(str(ruta))
+            nombre = nombre if len(nombre) <= 16 else nombre[:15] + "…"
+            return f"No se leyó «{nombre}»: vino con el diseño, elegilo."
+    return None
+
+
 def _nota_campo(tipo, extras):
     """Qué espera un campo, para un agente (MCP y CLI)."""
     nota = "/".join(tipo) if isinstance(tipo, (tuple, list)) else tipo
@@ -595,7 +648,8 @@ class Plugin:
         `puntos`: cuántos clics pide; None, los que se quieran (Enter o doble clic termina); 0, actúa sobre lo elegido
         (`trazo.elegidos`). `campos`: (clave, etiqueta, tipo[, extras]) de tipo longitud, angulo, escalar, entero,
         casilla u opciones, con su valor en `valores`. `trazo` (`sdk.Trazo`) crea geometría, restricciones y cotas;
-        si la función falla, el boceto queda como estaba."""
+        si la función falla, el boceto queda como estaba. SDK 1.19: `trazo.candidato(punto)` dice a qué engancha
+        (y si es persistente) y `trazo.enganchar(punto)` da el id de un punto atado ahí."""
         if not _id_valido(nombre) or nombre in self._bocetos:
             raise ValueError(f"Nombre de comando de boceto inválido o repetido: {nombre!r}")
         if puntos is not None and (type(puntos) is not int or not 0 <= puntos <= 20):

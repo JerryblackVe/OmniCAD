@@ -9,13 +9,13 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Plugins:** pueden dibujar guías y medidas sobre el modelo, poner campos y botones flotando en la vista, agregar herramientas de dibujo al boceto y reaccionar a lo que hacés en las tarjetas y en los bocetos, con un ejemplo nuevo.
+- **Plugins:** pueden dibujar guías y medidas sobre el modelo, poner campos y botones flotando en la vista, agregar herramientas de dibujo al boceto y reaccionar a lo que hacés en las tarjetas y en los bocetos, con un ejemplo nuevo. Sus herramientas de dibujo se enganchan como las de OmniCAD (puntas, centros, mitades y cruces) y muestran antes del clic si el punto va a quedar unido o solo alineado.
 - **Plugins:** la tarjeta y las flechas de una herramienta pueden usar para calcular un programa aparte escrito en cualquier lenguaje, sin que la ventana se trabe mientras calcula. Hay un ejemplo en Python y en Rust.
 - **Plugins:** pueden guardar datos propios dentro del archivo, del diseño y de cada pieza (por ejemplo una nota): siguen al guardar, reabrir y deshacer, aunque el plugin no esté instalado. Los asistentes de IA pueden leerlos y escribirlos. Hay un ejemplo nuevo.
 - **Plugins:** pueden juntar herramientas que ya existen (extruir, empalme, agujero…) en un solo paso del historial, que se edita con su tarjeta y recalcula.
 - **Plugins:** sus tarjetas pueden pedir un archivo, un color o un número con deslizador, mostrar un campo según lo elegido en otro y enseñar un texto que se calcula solo. Hay un ejemplo nuevo que guarda las medidas de unas piezas en un archivo.
 - **Plugins:** un cambio en el código de un plugin se prueba sin cerrar OmniCAD: «Actualizar» o «Recargar» en Archivo › Plugins, o desde un agente. Si el código nuevo falla, sigue la versión anterior. Activar un plugin ya no pide reiniciar. El cuadro muestra solo los botones que sirven para el plugin elegido, con avisos de un renglón.
-- **Plugins:** pueden agregar formatos de archivo propios para abrirlos, insertarlos en un diseño y exportarlos.
+- **Plugins:** pueden agregar formatos de archivo propios para abrirlos, insertarlos en un diseño y exportarlos. Si leer uno tarda, la ventana sigue respondiendo y se puede cancelar.
 - **Plugins:** pueden reaccionar cuando elegís algo, borrás o suprimís un paso, deshacés o rehacés, cambiás un parámetro o cerrás un diseño, con un ejemplo nuevo que lo muestra.
 - **Herramientas a tu gusto:** en Preferencias › Cinta podés ocultar cualquier herramienta (también de un plugin), elegir al seleccionar qué cosa se sugiere y volver toda la cinta a como vino. Los asistentes de IA pueden hacer lo mismo.
 - **Plugins:** sus herramientas pueden aparecer en la sección de la cinta que les corresponde (p. ej. junto a Extruir) y sugerirse al elegir un perfil, una cara, una arista o un cuerpo.
@@ -52,6 +52,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins:** un diseño que te pasan ya no puede hacer que un plugin lea un archivo de tu PC o de la red sin avisar: el paso queda sin calcular hasta que elijas el archivo. En tus diseños anteriores se pide una vez.
+- **Cinta:** los menús de cada grupo se abren siempre debajo de su nombre sin tapar la cinta; si no entran, se recorren con la rueda o las flechas.
+- **Preferencias › Cinta:** arrastrar un botón de la tira ahora cambia su orden.
 - **Plugins:** si instalar o actualizar falla, todo queda como estaba; un plugin cuyo nombre empieza con «tmp» ya no pierde su paquete; en Windows, un acceso a otra carpeta ya no puede trabar «Cancelar».
 - **Plugins:** en el AppImage de Linux las tareas nativas ya pueden arrancar.
 - **Asistente:** en los modos Explicar y Mostrar ya no puede cambiar el registro de uso ni crear su informe.

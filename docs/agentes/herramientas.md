@@ -971,7 +971,7 @@ Bocetos 2D: geometría, restricciones y cotas.
 | [`create_construction_point`](#create_construction_point) | sí | Crea un punto con las seis variantes de CONSTRUIR. |
 | [`find_snap_points`](#find_snap_points) | no | Lista los puntos de forzado de una cara o arista, los mismos que ofrece la ventana en Punto en vértice, Eje a través de dos puntos, Plano a través de tres puntos, Eje perpendicular y SCU: centro de cara, puntos tangenciales de caras curvas y centro de arista. |
 | [`create_ucs`](#create_ucs) | sí | Crea un sistema de coordenadas de usuario con origen, ejes, giros y desfases. |
-| [`infer_sketch_snap`](#infer_sketch_snap) | no | Dice qué ayuda de dibujo (inferencia) propone la interfaz con el cursor en (x, y): punto medio, intersección (real y aparente, la del cruce de dos prolongaciones, solo guía), tangente, perpendicular, sobre la curva, paralela/perpendicular/colineal a una línea cercana, igual (largo de una línea o radio de un círculo), alineación con otros puntos (misma X o misma Y, solo guía y sin restricción) y horizontal/vertical desde un punto base. |
+| [`infer_sketch_snap`](#infer_sketch_snap) | no | Dice a qué engancha la interfaz con el cursor en (x, y): extremo, centro o punto que ya está, origen, punto medio, intersección (real y aparente, la del cruce de dos prolongaciones, solo guía), tangente, perpendicular, sobre la curva, paralela/perpendicular/colineal a una línea cercana, igual (largo de una línea o radio de un círculo), alineación con otros puntos (misma X o misma Y, solo guía y sin restricción), horizontal/vertical desde un punto base y, con grid, la rejilla. persistent=false marca un enganche solo visual y show=true los deja a la vista. |
 | [`draw_line_3d`](#draw_line_3d) | sí | Boceto 3D: dibuja una línea en el espacio (Fusion: 3D Sketch › Línea). |
 | [`draw_spline_3d`](#draw_spline_3d) | sí | Boceto 3D: spline de ajuste en el espacio que pasa por points (Fusion: 3D Sketch › Spline), en coordenadas del boceto (x, y sobre el plano, z sobre la normal). |
 | [`draw_point_3d`](#draw_point_3d) | sí | Boceto 3D: punto suelto en el espacio (Fusion: 3D Sketch › Punto), en coordenadas del boceto. |
@@ -1738,7 +1738,7 @@ Crea un sistema de coordenadas de usuario con origen, ejes, giros y desfases.
 
 ### `infer_sketch_snap`
 
-Dice qué ayuda de dibujo (inferencia) propone la interfaz con el cursor en (x, y): punto medio, intersección (real y aparente, la del cruce de dos prolongaciones, solo guía), tangente, perpendicular, sobre la curva, paralela/perpendicular/colineal a una línea cercana, igual (largo de una línea o radio de un círculo), alineación con otros puntos (misma X o misma Y, solo guía y sin restricción) y horizontal/vertical desde un punto base. Con radius_mode la base es el centro de un círculo o arco y el cursor fija su radio (tangente a otro círculo, radio igual). Devuelve las candidatas ordenadas (la primera es la que se activa; alternative elige otra, como la tecla Espacio) y, para cada una, el punto ajustado, las guías y la restricción que dejaría al confirmar. No modifica el boceto.
+Dice a qué engancha la interfaz con el cursor en (x, y): extremo, centro o punto que ya está, origen, punto medio, intersección (real y aparente, la del cruce de dos prolongaciones, solo guía), tangente, perpendicular, sobre la curva, paralela/perpendicular/colineal a una línea cercana, igual (largo de una línea o radio de un círculo), alineación con otros puntos (misma X o misma Y, solo guía y sin restricción), horizontal/vertical desde un punto base y, con grid, la rejilla. persistent=false marca un enganche solo visual y show=true los deja a la vista. Con radius_mode la base es el centro de un círculo o arco y el cursor fija su radio (tangente a otro círculo, radio igual). Devuelve las candidatas ordenadas (la primera es la que se activa; alternative elige otra, como la tecla Espacio) y, para cada una, el punto ajustado, las guías y la restricción que dejaría al confirmar. No modifica el boceto.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -1748,11 +1748,13 @@ Dice qué ayuda de dibujo (inferencia) propone la interfaz con el cursor en (x, 
   - `base_x` (número; opcional, por defecto `null`): X del punto anterior de la línea en curso (para tangente, perpendicular y horizontal/vertical); va con base_y.
   - `base_y` (número; opcional, por defecto `null`): Y del punto anterior de la línea en curso.
   - `tolerance` (número; opcional, por defecto `0.5`): radio de captura en mm (en pantalla son px / escala: con zoom 10 px/mm, 8 px son 0.8 mm).
-  - `types` (lista de texto o null; opcional, por defecto `null`): familias a considerar: midpoint, intersection, tangent, perpendicular, on_curve, alignment, horizontal, vertical, parallel, equal; vacío = todas.
+  - `types` (lista de texto o null; opcional, por defecto `null`): familias a considerar: endpoint, center, point, origin, midpoint, intersection, tangent, perpendicular, on_curve, alignment, horizontal, vertical, parallel, equal; vacío = todas.
   - `exclude` (lista de entero o null; opcional, por defecto `null`): ids de puntos o curvas que no cuentan (la geometría que se está dibujando).
   - `shift` (true/false; opcional, por defecto `false`): true imita Mayús: el punto medio queda como coincidente en vez de punto medio.
   - `alternative` (entero; opcional, por defecto `0`): 0 = la mejor; 1, 2… recorren las otras en vueltas.
   - `radius_mode` (true/false; opcional, por defecto `false`): true si la base (base_x, base_y) es el centro de un círculo o arco y el cursor fija el radio: propone el radio tangente a otra circunferencia o igual al de otra; exige la base.
+  - `grid` (número; opcional, por defecto `null`): paso de la rejilla en mm; con él, la rejilla es el último candidato.
+  - `show` (true/false; opcional, por defecto `false`): true dibuja los candidatos en la vista (capa «snap_candidates»; sin candidatos, la quita).
 - CLI: `omnicad call infer_sketch_snap --doc pieza.omnicad x=… y=…`
 
 ### `draw_line_3d`

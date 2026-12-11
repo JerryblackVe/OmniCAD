@@ -49,7 +49,7 @@ def suavizar(malla):
 ## Los ejemplos
 
 Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
-`test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py` y `test_sdk_vista.py`.
+`test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py`, `test_sdk_vista.py` y `test_sdk_enganche.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -65,6 +65,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`10_visor_y_boceto`](../../ejemplos/plugins/10_visor_y_boceto) | `pilar` | Dibujos y controles flotantes en la vista, una herramienta de boceto, una capa que queda y avisos del boceto |
 | [`11_motor_externo`](../../ejemplos/plugins/11_motor_externo) | `torsion` | Tarjeta y flechas en Python, cálculo en un motor externo: el mismo motor en Python y en Rust (SDK 1.15) |
 | [`12_datos`](../../ejemplos/plugins/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
+| [`13_enganches`](../../ejemplos/plugins/13_enganches) | `enganches` | Una herramienta de boceto que engancha como las nativas y una acción que muestra los candidatos |
 
 ## La carpeta de un plugin
 
@@ -108,7 +109,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -328,9 +329,13 @@ Piden `sdk_minimo="1.12"`. Sirven igual en las tarjetas de operaciones y en las 
 - **`archivo`:** entrega la ruta completa. `"modo": "abrir"` (por defecto) exige que el archivo exista;
   `"guardar"` exige que exista la carpeta y vale solo en acciones. `filtro` es el del diálogo del sistema.
   - Un agente pasa la ruta completa en `values` o en los parámetros.
-  - ⚠ En una operación la ruta queda guardada en el diseño y se vuelve a leer al recalcular. Un diseño de otra
-    persona puede traer cualquier ruta: comprobá tipo y tamaño de lo que leés y no escribas ahí. La tarjeta y la
-    API comprueban la ruta al elegirla, no al abrir el diseño.
+  - En una operación la ruta queda guardada en el diseño y se vuelve a leer al recalcular. **OmniCAD solo deja leer
+    las rutas que alguien eligió en esa PC:** con el botón de la tarjeta, en `run_operation` / `edit_feature` o en
+    los `values` de una acción. Con otra (un diseño ajeno, una receta aplicada) el paso queda en error, tu
+    `ejecutar` no corre y `calcular` la ve vacía; se destraba eligiendo el archivo de nuevo. Si una herramienta
+    tuya crea el paso con una ruta que le pasaron, crealo con `sdk.llamar(sesion, "run_operation", ...)`.
+  - ⚠ El aviso cubre los campos `archivo` de una tarjeta: no guardes rutas en campos `texto`. Igual comprobá tipo
+    y tamaño de lo que leés y no escribas ahí.
 - **`calculado`:** `calcular(valores, estado)` devuelve un texto corto. Corre en la ventana con cada cambio, así que
   tiene que ser rápido y no cambiar nada. Ve las medidas ya en mm y grados (`None` si no se entienden). Es la única
   parte de una tarjeta que lleva código: no es un parámetro ni se guarda.
@@ -423,7 +428,35 @@ def cruz(trazo, puntos, valores):
   leer `coords`, `tipo` y `puntos`.
 - Cada uso es un solo paso de deshacer; si la función falla, el boceto queda como estaba. Durante la vista previa
   corre sobre un boceto de descarte: no puede escribir en otro lado.
-- Para los agentes es la herramienta `plugin_<ID>__cruz` con `sketch`, `points`, `values` y `selection`.
+- Para los agentes es la herramienta `plugin_<ID>__cruz` con `sketch`, `points`, `values`, `selection` y `snap`.
+
+### Enganches (SDK 1.19)
+
+Un plugin engancha a lo mismo que las herramientas nativas (puntos que ya están, origen, punto medio, intersección,
+sobre la curva, alineaciones y rejilla). Pide `sdk_minimo="1.19"`; ejemplo completo:
+[`13_enganches`](../../ejemplos/plugins/13_enganches).
+
+```python
+def poste(trazo, puntos, valores):
+    toque = trazo.candidato(puntos[0])          # a qué engancha ahí, o None
+    centro = trazo.enganchar(puntos[0])         # id de un punto atado a eso
+    trazo.circulo(centro, 5)
+    if toque and toque.persistente:             # se ve en la vista previa, antes del clic
+        trazo.circulo(centro, 7, construccion=True)
+```
+
+- `trazo.candidatos(xy, tolerancia, rejilla)`: lista, la mejor primero; `trazo.candidato` da solo la primera. Cada una
+  tiene `tipo`, `xy`, `etiqueta`, `punto` (id o None), `restriccion` y `persistente`.
+- `persistente` False es un enganche **solo visual** (alineación, horizontal, rejilla): ubica el punto y no lo ata.
+  True deja una unión que se mantiene al mover (punto compartido, coincidente, punto medio, origen).
+- Si el usuario apagó las ayudas o las «restricciones automáticas» (o mantiene Ctrl), `persistente` es False y
+  `trazo.enganchar` ubica el punto sin atarlo; compartir un punto que ya estaba y el origen siguen igual.
+- Solo engancha con lo que ya había: no con lo que la propia herramienta va creando.
+- En la ventana los puntos de los clics ya llegan enganchados. Los agentes mandan puntos literales; con `snap`
+  (radio en mm) enganchan como un clic, y el resultado trae `snaps`: por punto, `type`, `x`, `y` y `persistent`, o
+  null.
+- Para ver los candidatos sin dibujar: `infer_sketch_snap` con `show: true` (desde un plugin,
+  `sdk.llamar(sesion, "infer_sketch_snap", {…})`).
 
 ## Selección y referencias
 
@@ -558,6 +591,11 @@ plugin.formato(".off", "Malla OFF", importar=leer_off, exportar=escribir_off)
   o las dos.
 - `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm (filas de 3), o una forma de OpenCascade o una
   lista de formas.
+- Con la ventana abierta, `importar` corre en un **proceso aparte** (abrir, insertar y las mismas órdenes de un
+  agente sobre ella): puede tardar sin trabar la ventana y **Cancelar** lo corta. Por eso no usa Qt ni variables que
+  el plugin haya cambiado en la ventana; las preferencias se leen igual. Si allá `importar` falla,
+  se vuelve a leer en la ventana y ahí sale el error. En la CLI y el MCP sin ventana, y si ese
+  proceso no tiene el plugin, corre donde se lo llama.
 - `exportar(cuerpos)` devuelve `bytes` o texto. Cada cuerpo trae `nombre`, `color` (0 a 1), `forma` (el B-rep, o
   `None` si es de malla) y `triangulos(deflexion=0.02)` → `(vértices, índices)`. Llegan los cuerpos visibles.
 - El archivo que se abre es de otra persona: OmniCAD corta lo que pase de 512 MB y rechaza índices fuera de

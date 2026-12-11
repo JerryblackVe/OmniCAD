@@ -409,10 +409,25 @@ def _con_forma(tarea, ruta, **args):
     return {"resultado": _TAREAS[tarea](intercambio.leer_brep(Path(ruta)), **args)}    # el trabajador contesta dicts
 
 
+def _importar_de_plugin(ruta, op_id):
+    """P-409: lo que lee el `importar` de un formato de plugin, ya como paso. {} si acá no salió (lo lee el padre)."""
+    from .. import api  # noqa: F401 — carga los plugins autorizados
+    from .. import sdk_formatos_archivo
+    from ..io_archivos import abrir_externo
+    formato = sdk_formatos_archivo.de(ruta, "importar")
+    if formato is None:
+        return {}
+    try:
+        return {"op": abrir_externo._operacion_de_plugin(formato, Path(ruta), op_id).a_dict()}
+    except abrir_externo.ErrorAbrir:
+        return {}
+
+
 _TAREAS_JSON = {"prevuelo_parametros": _prevuelo_parametros, "prevuelo_cambio": _prevuelo_cambio,
                 "prevuelo_abrir": _prevuelo_abrir, "recalcular_documento": _recalcular_documento, "calentar": _calentar,
                 "previa_visual": _previa_visual, "solape_herramienta": _solape_herramienta, "con_forma": _con_forma,
-                "ensayar_lectura": _ensayar_lectura, "relleno_boceto": _relleno_boceto, "mallas_lod": _mallas_lod}
+                "ensayar_lectura": _ensayar_lectura, "relleno_boceto": _relleno_boceto, "mallas_lod": _mallas_lod,
+                "importar_de_plugin": _importar_de_plugin}
 
 
 def _a_json(o):

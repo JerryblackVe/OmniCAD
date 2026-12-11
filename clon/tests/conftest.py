@@ -32,6 +32,7 @@ os.environ.setdefault("OMNICAD_PROVEEDOR_DEFECTO", "anthropic")
 # El historial del Asistente (asistente/historial.py) nunca se escribe en la carpeta del usuario durante las pruebas.
 os.environ.setdefault("OMNICAD_ASISTENTE_DIR", tempfile.mkdtemp(prefix="omnicad_chats_"))
 os.environ.setdefault("OMNICAD_PREAJUSTES", os.path.join(tempfile.mkdtemp(prefix="omnicad_preajustes_"), "preajustes.json"))
+os.environ.setdefault("OMNICAD_ARCHIVOS_PERMITIDOS", os.path.join(tempfile.mkdtemp(prefix="omnicad_archivos_"), "a.json"))
 os.environ.setdefault("OMNICAD_REGLAS_PLASTICO", os.path.join(tempfile.mkdtemp(prefix="omnicad_plastico_"), "reglas.json"))
 
 @pytest.fixture(autouse=True)
