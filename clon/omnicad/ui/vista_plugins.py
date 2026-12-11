@@ -4,10 +4,10 @@ import weakref
 
 import numpy as np
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider,
-                               QVBoxLayout, QWidget)
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton,
+                               QSlider, QVBoxLayout, QWidget)
 
 from .. import sdk_vista
 from ..timeline.parametros import ErrorExpresion
@@ -166,6 +166,25 @@ class _Control(QFrame):
         return destino
 
 
+_MS_AVANCE = 500
+
+
+def _poner_miniatura(etiqueta, dato, lado, error=""):
+    """La imagen (ruta o bytes de un PNG/JPG) en la etiqueta, ajustada a `lado`; sin imagen, vacía."""
+    pix = QPixmap()
+    if isinstance(dato, (bytes, bytearray)):
+        pix.loadFromData(bytes(dato))
+    elif dato:
+        pix.load(str(dato))
+    if pix.isNull():
+        etiqueta.clear()
+        etiqueta.setText("⚠" if error or dato else "")
+        etiqueta.setToolTip(error or ("No se pudo leer la imagen" if dato else ""))
+        return
+    etiqueta.setToolTip("")
+    etiqueta.setPixmap(pix.scaled(lado, lado, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+
 class ControlesEnVista(QObject):
     """Los controles y dibujos de la tarjeta de un comando mientras está abierta. `ancla(ancla, valores)` da el punto
     3D de un ancla (None si lo elegido todavía no la da)."""
@@ -179,6 +198,11 @@ class ControlesEnVista(QObject):
         self._aviso = ""
         for clave, etiqueta, tipo, extras, control in sdk_vista.controles_de(self.comando.CAMPOS_SDK):
             self.items.append(self._armar(clave, etiqueta, tipo, extras, control))
+        self._reloj = None     # el avance de una tarea cambia solo: las barras se releen mientras la tarjeta está abierta
+        if any(isinstance(item[3], sdk_vista.ProgresoVista) for item in self.items):
+            self._reloj = QTimer(self)
+            self._reloj.timeout.connect(self._releer_vivos)
+            self._reloj.start(_MS_AVANCE)
         self.visor.camara_cambiada.connect(self.ubicar)
         panel.previa.connect(self._tras_previa)
         self.visor.installEventFilter(self)
@@ -195,6 +219,16 @@ class ControlesEnVista(QObject):
             w = QPushButton(control.texto)
             w.clicked.connect(lambda _=False, p=control.poner: [self.panel.set_valor(k, v) for k, v in p.items()])
             partes = (w,)
+        elif isinstance(control, sdk_vista.MiniaturaVista):
+            w = QLabel()
+            w.setFixedSize(control.lado, control.lado)
+            w.setAlignment(Qt.AlignCenter)
+            partes = (w,)
+        elif isinstance(control, sdk_vista.ProgresoVista):
+            w = QProgressBar()
+            w.setFixedWidth(120)
+            w.setTextVisible(False)
+            partes = (QLabel(control.texto), w) if control.texto else (w,)
         elif tipo == "casilla":
             w = QCheckBox(etiqueta)
             w.toggled.connect(lambda v, c=clave: self.panel.set_valor(c, v))
@@ -240,6 +274,9 @@ class ControlesEnVista(QObject):
         for clave, tipo, extras, control, w, _caja, _fila in self.items:
             if isinstance(control, sdk_vista.BotonVista):
                 continue
+            if isinstance(control, (sdk_vista.MiniaturaVista, sdk_vista.ProgresoVista)):
+                self._vivo(control, w)
+                continue
             w.blockSignals(True)
             if tipo == "casilla":
                 w.setChecked(bool(valores[clave]))
@@ -260,6 +297,34 @@ class ControlesEnVista(QObject):
             w.blockSignals(False)
         self._dibujar()
         self.ubicar()
+
+    def _vivo(self, control, w):
+        """Pone en una miniatura o una barra lo que da la función del plugin; si falla, un ⚠ con el motivo."""
+        funcion = control.imagen if isinstance(control, sdk_vista.MiniaturaVista) else control.avance
+        try:
+            dato = funcion(self.comando._valores_vivos(self.panel.valores, self.panel.ctx),
+                           self.panel.ctx.estado.copia())
+            if dato is not None and isinstance(control, sdk_vista.ProgresoVista):
+                dato = min(1.0, max(0.0, float(dato)))
+            error = ""
+        except Exception as exc:        # el error del plugin: un renglón en la ayuda del control
+            dato, error = None, f"⚠ No disponible: {exc}"
+        if isinstance(control, sdk_vista.MiniaturaVista):
+            _poner_miniatura(w, dato, control.lado, error)
+        elif dato is None or error:
+            w.setRange(0, 0 if not error else 100)     # sin porcentaje: la barra «ocupada»
+            w.setValue(0)
+            w.setToolTip(error)
+        else:
+            w.setRange(0, 100)
+            w.setValue(round(100 * dato))
+
+    def _releer_vivos(self):
+        if self.panel.cerrando:
+            return
+        for _c, _t, _e, control, w, _caja, _fila in self.items:
+            if isinstance(control, sdk_vista.ProgresoVista):
+                self._vivo(control, w)
 
     def _dibujar(self):
         aviso = ""
@@ -341,6 +406,8 @@ class ControlesEnVista(QObject):
         return False
 
     def cerrar(self):
+        if self._reloj is not None:
+            self._reloj.stop()
         self.visor.removeEventFilter(self)
         try:
             self.visor.camara_cambiada.disconnect(self.ubicar)
