@@ -6096,7 +6096,7 @@ Fija o restablece la vista Inicio del ViewCube (la casita) o la vista de una de 
 
 ### `get_camera`
 
-Lee la cámara del visor: orientación R (filas: derecha, arriba, hacia el ojo), objetivo, distancia, fov, proyección y posición del ojo. En vivo es la que se ve en la ventana; sin ventana, la guardada en el documento (set_view) o la isométrica.
+Lee la cámara del visor: orientación R (filas: derecha, arriba, hacia el ojo), objetivo, distancia, fov, proyección y posición del ojo. En vivo es la que se ve en la ventana; sin ventana, la guardada en el documento (set_view) o la isométrica encuadrada en los cuerpos (sin cuerpos no hay: NOTHING_TO_RENDER).
 
 - Modifica el documento: no.
 - Parámetros: ninguno.

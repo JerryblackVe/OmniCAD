@@ -147,6 +147,13 @@ def test_en_vivo_lee_y_mueve_la_camara_que_se_ve(ventana, monkeypatch):
     R = visor.R.copy()
     ok(s, "fit_view")
     assert visor.distancia > cerca and np.allclose(visor.R, R) and visor.config.camara == modo
+
+    visor.set_camara("persp_orto_caras")                  # mirar una cara pasa la vista a ortográfica
+    assert ok(s, "look_at_face", face=">Z")["camera"]["ortografica"] and visor.ortografica
+    rayo = ok(s, "get_cursor_ray", x=pixel.x(), y=pixel.y())
+    origen, direccion = visor.rayo(QPointF(pixel))
+    assert rayo["direction"] == pytest.approx(direccion.tolist())
+    assert np.cross(np.subtract(rayo["origin"], origen), direccion) == pytest.approx((0, 0, 0), abs=1e-6)  # misma recta
     assert len(ventana.doc._deshacer) == deshacer and not ventana.doc.modificado     # navegar no ensucia el diseño
 
 

@@ -258,7 +258,8 @@ def _mover_camara(sesion, cam, de_frente=False):
 
 @herramienta("get_camera", "inspeccion", "Lee la cámara del visor: orientación R (filas: derecha, arriba, hacia el "
              "ojo), objetivo, distancia, fov, proyección y posición del ojo. En vivo es la que se ve en la ventana; "
-             "sin ventana, la guardada en el documento (set_view) o la isométrica.")
+             "sin ventana, la guardada en el documento (set_view) o la isométrica encuadrada en los cuerpos (sin "
+             "cuerpos no hay: NOTHING_TO_RENDER).")
 def get_camera(sesion):
     cam, tam, _ = _camara_actual(sesion)
     ojo = np.asarray(cam["objetivo"], float) + np.asarray(cam["R"], float)[2] * cam["distancia"]
