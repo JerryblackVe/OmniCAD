@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · CI-pruebas.** `pruebas.yml`: ruff, suite y humo (Linux) en GitHub; `ci_tests.py` corta trabados en Linux. Corrida 48776965781; rojos nuevos B-1118 a B-1126, esperados B-1094 y B-1095. Rama `pruebas/ci`.
 - **2026-12-11 · Integración SDK 3.0.** P-411 + P-426…P-430 en main (SDK 1.24), sin push a main. Ejemplos 14_ repetidos: quedan 14_camara, 17_selectores y 18_interfaz. Nueva B-1116. pytest 8633 OK; rojos previos B-961 y B-1094; ruff limpio. Capturas a 100 % miradas.
 - **2026-12-11 · Cola Smart Gizmo y rojo del SDK.** `sdk.py` ya no importa el kernel (1583 tests OK, ruff limpio). En cola: B-1117, P-433…P-438, B8 y B7 (`ahora.md` 5–13), pedidos por Gerardo.
 - **2026-12-10 · P-411.** Fuera OmniKernel: solo OpenCascade (sin `nucleo/motor.py`, «Geometría» ni `set_geometry_engine`); `.omnicad` y preferencia viejos abren igual (`test_p411_compat_omnikernel.py`). B-272 y P-32 cerradas. En `item/P-411`, sin push ni merge.
@@ -776,6 +777,7 @@
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-11] Después de matar un `Popen`, hacer `wait()`: si no, pytest falla por `ResourceWarning`. · Evidencia: `tests/test_ci_tests.py`.
 - [2026-12-11] Ítems en paralelo que agregan un ejemplo de plugin: el número de carpeta se asigna en el brief. · Evidencia: P-426, P-428 y P-430 crearon tres «14_» (integración 3cdcf1e1).
 - [2026-12-11] Selección por ventana «que cruza»: muestrear la arista en píxeles de pantalla, no en el espacio (16 puntos por tramo dejaban huecos de 34 px). · Evidencia: `test_la_ventana_que_cruza_toma_la_arista_cortada_al_medio`.
 - [2026-12-11] En la vista, el Navegador tapa la esquina de arriba a la izquierda: un cartel de pantalla va abajo a la derecha, y se mira en la captura (un test de posición no lo ve). · Evidencia: captura `torre_claro_moderno_100.png` de P-429 sin el cartel en (16, 16).
