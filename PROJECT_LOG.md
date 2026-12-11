@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · P-426 (SDK 1.20).** «ampliar» (cadena, tipo, radio, tamaño) y lista en tarjetas de plugin, «rango», gris con motivo, ventana sobre aristas/vértices/caras; "expand" en MCP/CLI; ejemplo `14_selectores`; `test_sdk_selectores.py`.
 - **2026-12-10 · Traspaso OmniCAD · P-395 (SDK 1.14).** Controles y dibujos en la vista, herramientas de boceto y avisos de tarjeta/boceto (ejemplo `10_`, `test_sdk_vista`). Carteles de la vista sin encimarse; main (SDK 1.16) ya mergeado. Sin push ni merge a main; quedan P-425…P-430, B-1108 y la prueba de novato.
 - **2026-12-10 · P-406 (SDK 1.16).** Datos de plugin en el archivo y por cuerpo (`datos_plugins`, `plugin.datos`/`guardar_datos`, `get/set_plugin_data`); sobreviven sin el plugin y entran en deshacer. Ejemplo `12_datos`, `test_sdk_datos_plugin.py`. Rama sin integrar.
 - **2026-12-10 · Traspaso OmniCAD P-406.** Commit en `item/P-406`, sin push ni merge; integra el coordinador. 5 rojos b344 de `test_cuerpos_partidos.py` ya fallan en main (d819440e).

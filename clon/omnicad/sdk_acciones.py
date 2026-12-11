@@ -51,13 +51,14 @@ def valores_de(accion, pedidos, estado):
     """Los valores con los que corre una acción llamada por MCP o CLI: los de fábrica más los pedidos, comprobados
     campo por campo (la tarjeta ya los comprueba al elegirlos)."""
     from .api.errores import error
-    from .sdk import _COLOR, _campos_visibles, _ruta_de_archivo, partes_campo, resolver_seleccion
+    from .sdk import _COLOR, _campos_visibles, _ruta_de_archivo, motivos_deshabilitado, partes_campo, resolver_seleccion
     pedidos = pedidos or {}
     if sobran := set(pedidos) - set(accion.PARAMS):
         raise error("INVALID_ARGUMENTS", f"La acción no tiene el campo «{sorted(sobran)[0]}».",
                     f"Campos: {', '.join(accion.PARAMS)}.")
     valores = {**deepcopy(accion.PARAMS), **deepcopy(pedidos)}
     visibles = _campos_visibles(accion.campos, valores)
+    grises = motivos_deshabilitado(accion.campos, valores)
     for campo in accion.campos:
         clave, etiqueta, tipo, extras = partes_campo(campo)
         if tipo == "calculado":
@@ -67,6 +68,10 @@ def valores_de(accion, pedidos, estado):
             if x != accion.PARAMS[clave]:
                 raise error("INVALID_ARGUMENTS", f"«{etiqueta}» ({clave}) no se usa con estos valores: va solo si "
                             f"{extras['visible_si']}.")
+            continue
+        if clave in grises:           # en gris en la tarjeta: tampoco se puede cambiar por acá
+            if x != accion.PARAMS[clave]:
+                raise error("INVALID_ARGUMENTS", f"«{etiqueta}» ({clave}) está deshabilitado: {grises[clave]}.")
             continue
         if tipo == "casilla":
             ok = type(x) is bool
@@ -83,6 +88,10 @@ def valores_de(accion, pedidos, estado):
         elif tipo == "deslizador":
             tipos = (int, float) if extras.get("decimales") else (int,)
             ok = type(x) in tipos and extras["minimo"] <= x <= extras["maximo"]
+        elif tipo == "rango":
+            tipos = (int, float) if extras.get("decimales") else (int,)
+            ok = (isinstance(x, (tuple, list)) and len(x) == 2 and all(type(n) in tipos for n in x)
+                  and extras["minimo"] <= x[0] <= x[1] <= extras["maximo"])
         elif tipo == "archivo":
             ok = isinstance(x, str) and (x != "" or extras.get("opcional", False))
             if ok and x:

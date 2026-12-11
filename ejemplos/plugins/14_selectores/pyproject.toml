@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-selectores"
+version = "1.0.0"
+description = "Ejemplo: cadenas tangentes, círculos iguales, lista de selecciones, rango y campo en gris con motivo."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+selectores = "omnicad_plugin_selectores:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

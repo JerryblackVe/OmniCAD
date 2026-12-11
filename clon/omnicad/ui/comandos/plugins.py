@@ -8,8 +8,9 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QFileDialog, QPushButton
 
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha,
-                    _campos_visibles, _Panel, _ruta_de_archivo, asas_de, curvas_para_editar, nombre_seleccion,
-                    partes_campo, resolver_seleccion, sellar_curvas, texto_panel, tipos_seleccion)
+                    _campos_activos, _campos_visibles, _Panel, _ruta_de_archivo, ampliar_seleccion, asas_de,
+                    curvas_para_editar, motivos_deshabilitado, nombre_seleccion, partes_campo, resolver_seleccion,
+                    sellar_curvas, texto_panel, tipos_seleccion)
 from ...sdk_acciones import ejecutar
 from ...sdk_vista import controles_de
 from ...timeline.documento import CalculoDiferido
@@ -19,8 +20,8 @@ from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
 from .. import manipuladores as man
 from ..aspectos_ui import BotonColor
 from ..vista_plugins import ControlesEnVista
-from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorComando, Expresion, Info, Opciones, Personalizado,
-                       Seleccion, Texto, hits, hits_cuerpos)
+from ..comando import (Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
+                       Opciones, Personalizado, Seleccion, Texto, buscar_misma, hits, hits_cuerpos)
 from ..iconos import DIBUJOS, icono as icono_ui
 
 _UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
@@ -66,6 +67,8 @@ class _ComandoPlugin(Comando):
             kw = {"ayuda": extras.get("ayuda", ""), "avanzado": i >= CAMPOS_VISIBLES}
             if "visible_si" in extras:
                 kw["visible_si"] = lambda v, c=clave: c in _campos_visibles(self.CAMPOS_SDK, v)
+            if "habilitado_si" in extras:
+                kw["motivo_si"] = lambda v, c=clave: motivos_deshabilitado(self.CAMPOS_SDK, v).get(c)
             if tipo == "calculado":
                 campo = Info(clave, etiqueta, lambda v, ctx, f=extras["calcular"]: self._calculado(f, v, ctx), **kw)
             elif tipo == "color":
@@ -77,8 +80,14 @@ class _ComandoPlugin(Comando):
             elif tipo == "deslizador":
                 campo = Deslizador(clave, etiqueta, defecto, extras["minimo"], extras["maximo"],
                                    extras.get("decimales", 0), **kw)
+            elif tipo == "rango":
+                campo = DosTopes(clave, etiqueta, defecto, extras["minimo"], extras["maximo"], extras.get("decimales", 0),
+                                 **kw)
             elif seleccion := tipos_seleccion(tipo):
-                campo = Seleccion(clave, etiqueta, set(seleccion[0]), maximo=None if seleccion[1] else 1, **kw)
+                clase = ListaSeleccion if extras.get("lista") else Seleccion
+                campo = clase(clave, etiqueta, set(seleccion[0]), maximo=None if seleccion[1] else 1, **kw)
+                # de varios: la ventana y el lazo también toman aristas, vértices y caras planas
+                campo.lazo = seleccion[1] and bool(set(seleccion[0]) & {"arista", "vertice", "cara_plana"})
             elif tipo == "casilla":
                 campo = Casilla(clave, etiqueta, defecto, **kw)
             elif tipo == "texto":
@@ -92,6 +101,15 @@ class _ComandoPlugin(Comando):
             campos.append(campo)
         return campos
 
+    def grupo_de(self, campo, hit, valores, ctx):
+        """«ampliar»: un clic mete (o saca) la cadena tangente o todo lo que tiene la misma propiedad."""
+        modo = next((partes_campo(c)[3].get("ampliar") for c in self.CAMPOS_SDK if c[0] == campo.clave), None)
+        if modo is None or not hit.get("ref"):
+            return None
+        grupo = hits(ampliar_seleccion(hit["ref"], ctx.estado, modo), ctx.estado)
+        actuales = valores.get(campo.clave) or []      # lo ya elegido es esa misma entrada, para poder sacarlo
+        return [buscar_misma(actuales, h, ctx.estado) or h for h in grupo]
+
     def construir(self, v, ctx):
         params = self._params(v, ctx, ctx.op.p if ctx.op is not None else self.CLASE_OP.PARAMS)
         return self.crear_op(self.CLASE_OP, v, ctx, **params)
@@ -99,16 +117,18 @@ class _ComandoPlugin(Comando):
     def _params(self, v, ctx, base):
         """Lo elegido en la tarjeta, con la forma que guardan PARAMS (referencias persistentes, ids de cuerpo)."""
         params = deepcopy(base)
-        visibles = _campos_visibles(self.CAMPOS_SDK, v)
+        activos = _campos_activos(self.CAMPOS_SDK, v)
         for campo in self.CAMPOS_SDK:
             clave, etiqueta, tipo, extras = partes_campo(campo)
             if tipo == "calculado":
                 continue
             valor = v[clave]
-            if clave not in visibles or extras.get("opcional") and not valor:      # queda el valor de PARAMS
+            if clave not in activos or extras.get("opcional") and not valor:      # queda el valor de PARAMS
                 params[clave] = deepcopy(self._defectos()[clave])
                 continue
-            if tipo == "archivo":
+            if tipo == "rango":
+                valor = _par(valor, extras)
+            elif tipo == "archivo":
                 try:
                     valor = _ruta_de_archivo(valor, extras.get("modo", "abrir"), etiqueta)
                 except ValueError as exc:
@@ -131,15 +151,17 @@ class _ComandoPlugin(Comando):
     def _valores_vivos(self, v, ctx):
         """La tarjeta como la recibe el plugin, salvo las expresiones, que llegan ya en mm y grados (None si no valen).
         Sin elegir, queda el vacío."""
-        visibles = _campos_visibles(self.CAMPOS_SDK, v)
+        visibles = _campos_activos(self.CAMPOS_SDK, v)
         valores = {}
         for campo in self.CAMPOS_SDK:
-            clave, _etiqueta, tipo, _extras = partes_campo(campo)
+            clave, _etiqueta, tipo, extras = partes_campo(campo)
             if tipo == "calculado":
                 continue
             visto = clave in visibles
             valor = v[clave] if visto else self._defectos()[clave]
-            if tipo in _UNIDADES:
+            if tipo == "rango":
+                valor = _par(valor, extras)
+            elif tipo in _UNIDADES:
                 try:
                     valor = ctx.evaluar(valor, _UNIDADES[tipo])
                 except ErrorExpresion:
@@ -172,6 +194,12 @@ class _ComandoPlugin(Comando):
         return valores
 
 
+def _par(valor, extras):
+    """[desde, hasta] como lo guarda un «rango»: el deslizador doble entrega decimales de más."""
+    decimales = extras.get("decimales", 0)
+    return [round(float(x), decimales) if decimales else int(round(x)) for x in valor]
+
+
 def _referencias(refs, tipo, seleccion, ctx):
     """Las referencias persistentes nativas de lo elegido, comprobadas con la misma regla que usará el paso."""
     tipos, varios = seleccion
@@ -191,7 +219,7 @@ class _ComandoPluginConAsas(_ComandoPlugin):
     _armadas = (None, ())                  # (de qué elección salieron, manipuladores)
 
     def manipuladores(self, ctx, v):
-        visibles = _campos_visibles(self.CAMPOS_SDK, v)     # un campo oculto tampoco muestra su asa
+        visibles = _campos_activos(self.CAMPOS_SDK, v)      # un campo oculto o gris tampoco muestra su asa
         asas = [(clave, asa) for clave, asa in self.ASAS_SDK if clave in visibles]
         # Solo dependen de lo elegido: arrastrando no se vuelve a resolver la geometría en cada movimiento.
         de = (ctx.estado, repr([(clave, [h.get("ref") for h in v.get(a.ancla) or []] if isinstance(a.ancla, str) else 0)

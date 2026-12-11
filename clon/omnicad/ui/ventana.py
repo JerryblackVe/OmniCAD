@@ -2305,14 +2305,47 @@ class VentanaPrincipal(QMainWindow):
         mallas = {m["id"]: m["v"] for m in self.visor._mallas}
         return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado, mallas) for c in ids]
 
+    def _subformas_en_region(self, tipos, poligono, cruce, estado):
+        """Las aristas, vértices y caras (de `tipos`) dentro del polígono: la ventana y el lazo de un campo de plugin."""
+        from ..nucleo import geometria as geo
+        from ..nucleo import referencias as refs
+        from .comando import hit_desde_ref
+
+        hits = []
+        for m in self.visor._mallas:
+            if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
+                continue
+            forma = estado.cuerpos[m["id"]].forma
+            if es_malla(forma):
+                continue
+            for tipo, sub in (("arista", "arista"), ("vertice", "vertice"), ("cara_plana", "cara")):
+                for s in refs.subformas(forma, sub) if tipo in tipos else ():
+                    if sub == "arista":
+                        pts = geo.polilinea_arista(s)
+                    elif sub == "vertice":
+                        pts = [refs.punto_de_vertice(s)]
+                    else:
+                        lista, tris, indice = self.visor._datos_pick(m["id"])
+                        pts = next((tris[indice == i].reshape(-1, 3) for i, c in enumerate(lista) if c.IsSame(s)), ())
+                    if not len(pts):
+                        continue
+                    p, ok = self.visor.puntos_pantalla(np.asarray(pts, float))
+                    dentro = dentro_del_poligono(p[ok], poligono) if ok.any() else np.zeros(0, bool)
+                    if len(dentro) and (dentro.any() if cruce else dentro.all()):
+                        hits.append(hit_desde_ref(refs.referencia(m["id"], s, forma), estado))
+        return hits
+
     def _seleccion_region(self, poligono, cruce):
         """Selección en ventana o de forma libre: cuerpos (o caras con prioridad de cara) dentro del polígono. Con un
         comando abierto (H-72) va al campo activo, caras o cuerpos según lo que pide ese campo."""
         campo = self.panel.activa if self.panel is not None else None
         estado = self.panel.ctx.estado if self.panel is not None else self._estado_visible()
         caras = "cara" in campo.filtros if campo is not None else getattr(self, "prioridad_seleccion", None) == "cara"
-        nuevos = []
-        for m in self.visor._mallas:
+        finos = set()      # aristas, vértices y caras planas de un campo de plugin: se eligen ellas, no el cuerpo
+        if campo is not None and campo.lazo:
+            finos = campo.filtros & ({"arista", "vertice"} if caras else {"arista", "vertice", "cara_plana"})
+        nuevos = self._subformas_en_region(finos, poligono, cruce, estado) if finos else []
+        for m in [] if finos and not caras else self.visor._mallas:
             if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
                 continue                              # lo que solo existe en la vista previa no se elige
             if caras:
@@ -2332,7 +2365,7 @@ class VentanaPrincipal(QMainWindow):
             dentro = dentro_del_poligono(s[ok], poligono) if ok.any() else np.zeros(0, bool)
             if len(dentro) and (dentro.any() if cruce else dentro.all()):
                 nuevos.append(m["id"])
-        if not caras:
+        if not caras and not finos:
             nuevos = self._hits_cuerpos(self._expandir_componentes(nuevos))
         if "perfil" in (campo.filtros if campo is not None else self.visor.filtro or ()):
             nuevos += self._perfiles_en_region(poligono, cruce, estado)     # B-268: la caja elige perfiles (Fusion)

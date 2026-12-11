@@ -40,7 +40,7 @@ no se toca por esto.
 | 9 | P-401 | Campos de tarjeta que faltan (archivo, color, calculado, condicional, deslizador) | Un ejemplo exporta a un archivo elegido y muestra un campo según otro |
 | 10 | P-406 | El plugin guarda sus datos dentro del archivo | El dato sobrevive guardar, reabrir y deshacer |
 | 11 | P-407 | Probar un plugin sin reiniciar OmniCAD | Un cambio del plugin se ve sin cerrar la app |
-| 12 | P-395 | Eventos, superposiciones, controles en el visor y comandos de boceto | Entregado en SDK 1.10 y 1.14 (eventos, dibujos, controles, herramientas de boceto); el resto de las fases 3 y 7.3–7.5 se partió en P-425…P-430. Sin ventanas de desarrollo nuevas |
+| 12 | P-395 | Eventos, superposiciones, controles en el visor y comandos de boceto | Entregado en SDK 1.10 y 1.14 (eventos, dibujos, controles, herramientas de boceto); el resto de las fases 3 y 7.3–7.5 se partió en P-425…P-430. Selectores y tarjetas avanzadas (P-426) entregados en SDK 1.20. Sin ventanas de desarrollo nuevas |
 | 13 | P-402 | Formatos de plugin en Abrir y Exportar | Un formato de plugin aparece en Archivo › Exportar |
 | 14 | P-396 | Protocolo multilenguaje y plugins híbridos | Un plugin interactivo con motor externo usando los mismos descriptores de datos; ejemplos reales en Python y Rust. Previa contra un proceso externo sin trabar la ventana. Respeta el aislamiento del SDK 2.1 |
 

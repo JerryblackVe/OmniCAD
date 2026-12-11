@@ -112,12 +112,14 @@ class Campo:
     (la «Configuración de la forma» del Agujero): abierta por defecto, salvo que el título esté en `Comando.PLEGADAS`.
     `pestana` los lleva a otra pestaña del panel (la «Análisis» de Barrido). `grupo` los junta bajo un subtítulo;
     `visible_si` los muestra solo en el modo que corresponde; `etiqueta_si(valores)` cambia la etiqueta según el modo
-    (p. ej. «Extensión total» o «Separación entre instancias»)."""
+    (p. ej. «Extensión total» o «Separación entre instancias»); `motivo_si(valores)` lo deja en gris y devuelve por qué
+    (None: habilitado)."""
 
     def __init__(self, clave, etiqueta, defecto=None, visible_si=None, ayuda="", grupo=None, avanzado=False,
-                 etiqueta_si=None, seccion=None, pestana=None):
+                 etiqueta_si=None, seccion=None, pestana=None, motivo_si=None):
         self.clave, self.etiqueta, self.defecto, self.visible_si, self.ayuda = clave, etiqueta, defecto, visible_si, ayuda
         self.grupo, self.avanzado, self.etiqueta_si, self.seccion, self.pestana = grupo, avanzado, etiqueta_si, seccion, pestana
+        self.motivo_si = motivo_si
 
 
 class Seleccion(Campo):
@@ -128,6 +130,8 @@ class Seleccion(Campo):
     `desvio(valores, hit, ctx)`: a qué campo pasa lo que se toca y no cumple la condición de este, como `(clave,
     otros_valores)`, o None si entra acá (Extruir: una cara de otro plano es el «Hasta objeto», B-338). Entra sola en
     ese campo, reemplazando lo que tenía (si ese otro campo admite varios, se suma: B-340); tocarla otra vez la saca."""
+
+    lazo = False      # varios de aristas, vértices o caras planas: la ventana y el lazo también los toman (plugins)
 
     def __init__(self, clave, etiqueta, filtros, minimo=1, maximo=1, texto_boton="", oculta=False, sin_resalte=False,
                  filtros_si=None, desvio=None, **kw):
@@ -1238,6 +1242,7 @@ class PanelComando(QFrame):
 
     def _widget(self, campo):
         w = self._widget_base(campo)
+        self._poner_gris(campo, w)
         base = f"{self.comando.CLAVE}.{campo.clave}"
         if deshabilitado.entrada(base):                    # P-169: el campo entero, en gris con su motivo
             w.setEnabled(False)
@@ -1253,6 +1258,20 @@ class PanelComando(QFrame):
                 w.boton(k).setEnabled(False)
                 w.boton(k).setToolTip(deshabilitado.motivo(f"{base}.{k}"))
         return w
+
+    def _motivo_gris(self, campo):
+        """Por qué el campo está en gris con los valores de ahora (`motivo_si`), o None."""
+        return campo.motivo_si(self.valores) if campo.motivo_si is not None else None
+
+    def _poner_gris(self, campo, w, rotulo=None):
+        if campo.motivo_si is None:
+            return
+        motivo = self._motivo_gris(campo)
+        texto = f"No disponible: {motivo}" if motivo else campo.ayuda
+        for x in (w, rotulo):
+            if x is not None:
+                x.setEnabled(not motivo)
+                x.setToolTip(texto)
 
     def _widget_base(self, campo):
         val = self.valores.get(campo.clave)
@@ -1472,7 +1491,7 @@ class PanelComando(QFrame):
     def _a_la_vista(self, campo):
         """Visible, en la pestaña elegida y no escondido en una sección cerrada: la selección no salta sola a un campo que
         la persona no ve."""
-        if not self._visible(campo) or campo.pestana != self._pestana_actual():
+        if not self._visible(campo) or self._motivo_gris(campo) or campo.pestana != self._pestana_actual():
             return False
         if campo.seccion and not self.plegables[campo.seccion].abierta:
             return False
@@ -1550,6 +1569,8 @@ class PanelComando(QFrame):
             self.widgets[c.clave].setVisible(vis)
             if not getattr(c, "ancho_completo", False) and not getattr(c, "en_esquema", False):
                 self.etiquetas[c.clave].setVisible(vis)
+            if c.motivo_si is not None:
+                self._poner_gris(c, self.widgets[c.clave], dict.get(self.etiquetas, c.clave))
             if isinstance(c, Personalizado):
                 self.widgets[c.clave].update()             # un dibujo que depende de otros valores (FU-2)
             if c.etiqueta_si is not None:
@@ -1720,7 +1741,7 @@ class PanelComando(QFrame):
                 navegador.revelar("__x__")  # los ejes ocultos se eligen desde el árbol, sin cambiar su visibilidad
         # H-72: en un campo de varias caras o cuerpos, arrastrar en la vista elige con una ventana (como Fusion)
         self.visor.ventana_en_comando = bool(campo is not None and campo.maximo != 1
-                                             and set(campo.filtros) & {"cara", "cuerpo", "perfil"})   # B-268
+                                             and (campo.lazo or set(campo.filtros) & {"cara", "cuerpo", "perfil"}))   # B-268
         # en un campo de varios perfiles, tocar una letra elige el texto entero (como Fusion)
         self.visor.texto_entero = bool(campo is not None and campo.maximo is None and "perfil" in campo.filtros)
 
