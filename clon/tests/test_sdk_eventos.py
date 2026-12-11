@@ -65,6 +65,17 @@ def test_deshacer_y_rehacer(vistos):
                                                                           ("cambio_rehecho", None)]
 
 
+def test_una_llamada_que_se_deshace_sola_avisa_cambio_deshecho(vistos):
+    sesion = api.Sesion()
+    with pytest.raises(RuntimeError), sesion.transaccion():
+        _llamar(sesion, "create_box", length=10, width=10, height=10)
+        raise RuntimeError("falla después de agregar")
+    nombres = [e for e, _d, _x in vistos]
+    assert "paso_agregado" in nombres
+    assert nombres.index("cambio_deshecho") > nombres.index("paso_agregado")
+    assert not sesion.doc.operaciones
+
+
 def test_parametro_cambiado(vistos):
     sesion = api.Sesion()
     _llamar(sesion, "create_parameter", name="ancho", expression="10 mm")

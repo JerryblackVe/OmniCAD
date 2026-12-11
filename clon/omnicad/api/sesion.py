@@ -233,6 +233,8 @@ class Sesion:
                     doc._cargar(json.loads(antes))
                 doc._deshacer[:], doc._rehacer[:] = pila, pila_rehacer
                 doc.modificado = modificado
+                from .. import sdk
+                sdk.emitir("cambio_deshecho", doc, None)    # P-408: los plugins retiran lo que avisaron durante la llamada
             if self.doc is doc and doc.espacios != espacios:   # falló sin paso de deshacer: se restauran igual
                 doc.espacios = espacios
                 doc.modificado = modificado
