@@ -26,22 +26,25 @@ import numpy as np
 from shiboken6 import isValid
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon, QInputEvent, QKeySequence, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QCursor, QGuiApplication, QIcon, QInputEvent, QKeySequence, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
-from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_formatos_archivo
+from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_formatos_archivo, sdk_interfaz
 from ..ejemplo import crear_documento_ejemplo, crear_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
 from . import navegador_boceto
 from . import vista_plugins
+from .entrada_plugins import EntradaPlugins
 from .mas_comando import FiltroMas, _normal, leer_barra, leer_teclas
+from .panel_plugins import BarrasPlugins
 from .sugerencias import TiraSugerencias, comandos_sugeridos, tipos_de_seleccion
 from ..io_archivos import abrir_externo, proyecto, puente_fusion
 from ..io_archivos import exportar as ex
 from ..nucleo import aislado
 from ..nucleo import geometria as geo
+from ..nucleo import render_cpu as rc
 from ..nucleo.analisis import colores_grupos_malla
 from ..nucleo.malla import caja_columnas
 from ..restricciones import Boceto
@@ -352,6 +355,8 @@ class VentanaPrincipal(QMainWindow):
         self.visor = Visor3D()
         self.area = AreaVisor(self.visor)
         vista_plugins.escuchar(self)
+        self.entrada_plugins = EntradaPlugins(self)      # mouse y teclado hacia los plugins (SDK 1.22)
+        self.entrada_plugins.vigilar(self.visor)
         self.visor.arrastre = self.arrastre = ArrastreComponente(self)
         from .vectores_en_vista import VectoresEnVista
         self.vectores = VectoresEnVista(self)
@@ -377,6 +382,9 @@ class VentanaPrincipal(QMainWindow):
         self.area.set_barra(self.barra_nav)
         self.tira = TiraSugerencias(self.acciones)          # PL5: comandos sugeridos según lo elegido
         self.area.set_tira(self.tira)
+        self.barras = BarrasPlugins(self.acciones)           # P-430: barras de botones de los plugins
+        self.barras.cerrada.connect(lambda tipo: self._ver_barra(tipo, False))
+        self.area.set_barras(self.barras)
         self.navegador.ojo.connect(self._ojo)
         self.navegador.seleccionado.connect(self._propiedades)
         self.navegador.seleccion_cambiada.connect(self._seleccion_desde_navegador)
@@ -1062,6 +1070,7 @@ class VentanaPrincipal(QMainWindow):
     def _preparar_vista(self, visor, vista):
         visor.forzar_orto = True
         visor.vista(vista)
+        self.entrada_plugins.vigilar(visor)
 
     def pantalla_completa(self):
         if self.isFullScreen():
@@ -1085,6 +1094,23 @@ class VentanaPrincipal(QMainWindow):
         if dlg.exec():
             c.incrementos = dlg.valor()
             self.prefs["vista/incremento_lineal"], self.prefs["vista/incremento_angular"] = c.incrementos
+
+    def leer_camara(self):
+        """P-428: la cámara que se ve, el tamaño de la vista en píxeles y el cursor sobre ella (None si está afuera)."""
+        v = self.visor
+        pos = v.mapFromGlobal(QCursor.pos())
+        return {"camara": rc.camara(v.R, v.objetivo, v.distancia, v.fov, v.ortografica), "ancho": v.width(),
+                "alto": v.height(), "cursor": [pos.x(), pos.y()] if v.rect().contains(pos) else None}
+
+    def poner_camara(self, cam, de_frente=False):
+        """P-428: encuadrar o mirar una cara desde un plugin o un agente. Sin animación, para que leerla justo
+        después dé el destino; no toca el modo de proyección elegido por la persona. `de_frente`: como «Mirar a»."""
+        v = self.visor
+        v._cancelar_animacion()
+        v._poner_camara(cam)
+        v._orto_cara = v._orto_cara or de_frente
+        for visor in self.area.visores:
+            visor.update()
 
     def mirar_a(self):
         """Barra de navegación › Mirar a: en un boceto mira su plano; si no, la barra pide elegir."""
@@ -2302,14 +2328,52 @@ class VentanaPrincipal(QMainWindow):
         mallas = {m["id"]: m["v"] for m in self.visor._mallas}
         return [hit_desde_ref({"tipo": "cuerpo", "cuerpo": c}, estado, mallas) for c in ids]
 
+    def _subformas_en_region(self, tipos, poligono, cruce, estado):
+        """Las aristas, vértices y caras (de `tipos`) dentro del polígono: la ventana y el lazo de un campo de plugin."""
+        from ..nucleo import geometria as geo
+        from ..nucleo import referencias as refs
+        from .comando import hit_desde_ref
+
+        def candidatos(cuerpo, forma):     # (subforma, sus puntos, si es una línea)
+            for s in refs.subformas(forma, "arista") if "arista" in tipos else ():
+                yield s, geo.polilinea_arista(s), True
+            for s in refs.subformas(forma, "vertice") if "vertice" in tipos else ():
+                yield s, [refs.punto_de_vertice(s)], False
+            if "cara_plana" in tipos:
+                lista, tris, indice = self.visor._datos_pick(cuerpo)
+                for i, cara in enumerate(lista):
+                    if geo.plano_de_cara(cara) is not None:
+                        yield cara, tris[indice == i].reshape(-1, 3), False
+
+        hits = []
+        for m in self.visor._mallas:
+            if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
+                continue
+            forma = estado.cuerpos[m["id"]].forma
+            for s, pts, linea in candidatos(m["id"], forma) if not es_malla(forma) else ():
+                if not len(pts):
+                    continue
+                p, ok = self.visor.puntos_pantalla(np.asarray(pts, float))
+                p = p[ok]
+                if cruce and linea and len(p) > 1:     # un punto cada 4 px: se puede cortar un tramo sin tocar sus puntas
+                    p = np.concatenate([np.linspace(a, b, int(min(np.hypot(*(b - a)), 16000) // 4) + 2)
+                                        for a, b in zip(p[:-1], p[1:], strict=True)])
+                dentro = dentro_del_poligono(p, poligono) if len(p) else np.zeros(0, bool)
+                if len(dentro) and (dentro.any() if cruce else dentro.all()):
+                    hits.append(hit_desde_ref(refs.referencia(m["id"], s, forma), estado))
+        return hits
+
     def _seleccion_region(self, poligono, cruce):
         """Selección en ventana o de forma libre: cuerpos (o caras con prioridad de cara) dentro del polígono. Con un
         comando abierto (H-72) va al campo activo, caras o cuerpos según lo que pide ese campo."""
         campo = self.panel.activa if self.panel is not None else None
         estado = self.panel.ctx.estado if self.panel is not None else self._estado_visible()
         caras = "cara" in campo.filtros if campo is not None else getattr(self, "prioridad_seleccion", None) == "cara"
-        nuevos = []
-        for m in self.visor._mallas:
+        finos = set()      # aristas, vértices y caras planas de un campo de plugin: se eligen ellas, no el cuerpo
+        if campo is not None and campo.lazo:
+            finos = campo.filtros & ({"arista", "vertice"} if caras else {"arista", "vertice", "cara_plana"})
+        nuevos = self._subformas_en_region(finos, poligono, cruce, estado) if finos else []
+        for m in [] if finos and not caras else self.visor._mallas:
             if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
                 continue                              # lo que solo existe en la vista previa no se elige
             if caras:
@@ -2329,7 +2393,7 @@ class VentanaPrincipal(QMainWindow):
             dentro = dentro_del_poligono(s[ok], poligono) if ok.any() else np.zeros(0, bool)
             if len(dentro) and (dentro.any() if cruce else dentro.all()):
                 nuevos.append(m["id"])
-        if not caras:
+        if not caras and not finos:
             nuevos = self._hits_cuerpos(self._expandir_componentes(nuevos))
         if "perfil" in (campo.filtros if campo is not None else self.visor.filtro or ()):
             nuevos += self._perfiles_en_region(poligono, cruce, estado)     # B-268: la caja elige perfiles (Fusion)
@@ -2665,7 +2729,17 @@ class VentanaPrincipal(QMainWindow):
         """La tira de comandos sugeridos (PL5): solo con algo elegido y sin un comando ni un boceto abiertos."""
         libre = self.panel is None and not self.modo_boceto.activo
         self.tira.mostrar_para(tipos_de_seleccion(self.seleccion) if libre else set())
+        self.barras.mostrar(libre, self.prefs.q, cinta_personal.ocultas(self.tira.catalogo))
         self.area.reubicar()
+
+    def _ver_barra(self, tipo, visible=None):
+        """P-430: abre o cierra la barra de un plugin (None: al revés de como está) y lo recuerda."""
+        if visible is None:
+            visible = tipo in sdk_interfaz.barras_ocultas(self.prefs.q)
+        sdk_interfaz.ver_barra(self.prefs.q, tipo, visible)
+        self._actualizar_sugerencias()
+        if visible and not self.barras.isVisible():
+            self.aviso_flotante("La barra se ve al cerrar la tarjeta")
 
     def _clic_en_vista(self, hit):
         if self.panel is not None and hit is not None and hit.get("perfil_debajo"):
@@ -3461,6 +3535,8 @@ class VentanaPrincipal(QMainWindow):
     # ------------------------------------------------------------ diálogos de comando (estilo Fusion)
     def ejecutar_comando(self, comando, op=None, valores=None):
         """Abre el diálogo del comando sobre el lienzo. Con `op` edita ese paso del timeline."""
+        if getattr(comando, "BARRA", None) is not None:      # P-430: una barra de plugin no abre tarjeta
+            return self._ver_barra(comando.CLAVE)
         if not self.arrastre.decidir(comando if op is None else None):
             return None
         if op is None and self.modo_boceto.activo:
@@ -3501,6 +3577,7 @@ class VentanaPrincipal(QMainWindow):
         self.area.reubicar()
         # B-581: el pie (Aceptar) queda donde abrió, sin esperar a asentarse: un aviso temprano ya no lo empuja (B-421)
         panel.pie_y, panel._tam_padre = panel.y() + panel.height(), self.area.size()
+        self._actualizar_sugerencias()              # P-430: con la tarjeta abierta no hay barras de plugin
         self.visor.setFocus()
         return panel
 
@@ -3549,6 +3626,7 @@ class VentanaPrincipal(QMainWindow):
         if panel is not None:
             panel.deleteLater()
         self._refrescar_visibilidad()
+        self._actualizar_sugerencias()
         if isinstance(aceptada, OpBoceto) and aceptada.boceto.objetos and not self.modo_boceto.activo:
             from ..restricciones import objetos
             self.vectores.seleccionar(aceptada.id, objetos.raices(aceptada.boceto))
@@ -3749,6 +3827,7 @@ class VentanaPrincipal(QMainWindow):
         self._cerrar_panel_de_boceto()
         self._indice_boceto = None
         self._actualizar_deshacer()
+        self._actualizar_sugerencias()
         op = datos.get("op")
         if op is None and not boceto.puntos and not any(boceto.geo3d.values()):
             self.mensaje("El boceto quedó vacío: no se agregó al timeline.")

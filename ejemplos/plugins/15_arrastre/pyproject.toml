@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-arrastre"
+version = "1.0.0"
+description = "Ejemplo de puntero y teclado: una marca que se arrastra y Esc la devuelve."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+arrastre = "omnicad_plugin_arrastre:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

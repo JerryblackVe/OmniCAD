@@ -240,6 +240,7 @@ class Lienzo(_LienzoBaseMixin,
     info = Signal(str)          # medidas de lo elegido, como Fusion ("1 línea de boceto | Longitud: …")
     seleccion_cambiada = Signal()   # la ventana la refleja en el navegador
     aviso = Signal(str)         # aviso flotante (p. ej. una operación borró restricciones o cotas)
+    opcion_movida = Signal(str, object)   # un asa de plugin cambió una opción: la tarjeta la muestra
     simetria_estado = Signal(object)    # lo que muestra el panel SIMETRÍA (ver `estado_simetria`)
     proyeccion_estado = Signal(object)  # lo que muestra la tarjeta de Proyectar (ver `estado_proyeccion`)
 
@@ -304,6 +305,7 @@ class Lienzo(_LienzoBaseMixin,
         self.mostrar_marco = True       # marco de control (Fusion: «Mostrar el marco de control») sobre lo elegido
         self._marco = None              # arrastre en curso de una manija del marco
         self.clics = []
+        self._arrastre_plugin = None      # asa o índice del punto que se arrastra en un comando de plugin con asas
         self.picks = []
         self.picks_xy = []
         self.fase = None             # en herramientas de varios pasos: seleccion | eje | base | destino | centro

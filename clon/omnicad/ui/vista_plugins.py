@@ -4,12 +4,15 @@ import weakref
 
 import numpy as np
 import shiboken6
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
-from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider,
+                               QVBoxLayout, QWidget)
 
 from .. import sdk_vista
 from ..timeline.parametros import ErrorExpresion
 from . import temas
+from .visor3d import QSS_ETIQUETA
 
 CAPA_TARJETA = "plugin_tarjeta"
 _TOKENS = {"acento": "acento", "ok": "ok", "aviso": "aviso", "error": "error", "guia": "texto_tenue"}
@@ -17,12 +20,98 @@ _NUMEROS = ("longitud", "angulo", "escalar", "entero", "deslizador")
 _SUFIJOS = {"longitud": " mm", "angulo": " deg"}
 
 
+def capas_de_visor(capas):
+    """Las capas de `sdk_vista.primitivas` como las pide `Visor3D.set_capa`, con el color del tema."""
+    return [(tipo, np.asarray(puntos, float), temas.rgb_f(temas.color(_TOKENS[color])), extra)
+            for tipo, puntos, color, extra in capas]
+
+
 def pintar(visor, nombre, dibujos):
-    """Los `dibujos` de un plugin como capa `nombre` del visor; vacío la borra."""
+    """Los `dibujos` de un plugin como capa `nombre` del visor (los de pantalla, en su vidrio); vacío la borra."""
+    dibujos = tuple(dibujos or ())
     capas, rotulos = sdk_vista.primitivas(dibujos)
-    visor.set_capa(nombre, [(tipo, np.asarray(puntos, float), temas.rgb_f(temas.color(_TOKENS[color])), extra)
-                            for tipo, puntos, color, extra in capas])
+    visor.set_capa(nombre, capas_de_visor(capas))
     visor.set_etiquetas(nombre, rotulos)
+    planas, textos = sdk_vista.primitivas(dibujos, pantalla=True)
+    vidrio = getattr(visor, "_vidrio_plugins", None)
+    if vidrio is None and (planas or textos):
+        vidrio = visor._vidrio_plugins = _Vidrio(visor)
+    if vidrio is not None:
+        vidrio.poner(nombre, planas, textos)
+
+
+class _Vidrio(QWidget):
+    """Los dibujos «de pantalla» de los plugins, en píxeles de la vista (negativos: desde la derecha o desde abajo),
+    encima del modelo. No recibe el mouse y no se mueve con la cámara."""
+
+    def __init__(self, visor):
+        super().__init__(visor)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.capas = {}       # nombre → (primitivas, [(punto, QLabel)])
+        visor.installEventFilter(self)
+        self.resize(visor.size())
+
+    def px(self, q):
+        return QPointF(q[0] + (self.width() if q[0] < 0 else 0), q[1] + (self.height() if q[1] < 0 else 0))
+
+    def poner(self, nombre, capas, textos):
+        for _p, rotulo in self.capas.pop(nombre, ((), []))[1]:
+            rotulo.hide()
+            rotulo.setParent(None)
+            rotulo.deleteLater()
+        if capas or textos:
+            rotulos = []
+            for punto, texto in textos:
+                rotulo = QLabel(str(texto), self, objectName="etiqueta_cota")
+                rotulo.setStyleSheet(QSS_ETIQUETA)
+                rotulo.show()
+                rotulos.append((punto, rotulo))
+            self.capas[nombre] = (capas, rotulos)
+        self.setVisible(bool(self.capas))
+        self.lower()                                    # las cajas de valor van encima
+        self._ubicar()
+        self.update()
+
+    def _ubicar(self):
+        for _capas, rotulos in self.capas.values():
+            for punto, rotulo in rotulos:
+                rotulo.adjustSize()
+                c = self.px(punto)                       # el texto arranca en su punto (negativo: termina ahí)
+                x = c.x() - (rotulo.width() if punto[0] < 0 else 0)
+                y = c.y() - (rotulo.height() if punto[1] < 0 else 0)
+                rotulo.move(int(max(0, min(x, self.width() - rotulo.width()))),
+                            int(max(0, min(y, self.height() - rotulo.height()))))
+
+    def paintEvent(self, _evento):
+        pintor = QPainter(self)
+        pintor.setRenderHint(QPainter.Antialiasing)
+        for capas, _rotulos in self.capas.values():
+            for tipo, puntos, color, extra in capas:
+                tinta, pts = QColor(temas.color(_TOKENS[color])), [self.px(p) for p in puntos]
+                if tipo == "lineas":
+                    pintor.setPen(QPen(tinta, extra))
+                    for a, b in zip(pts[::2], pts[1::2], strict=False):
+                        pintor.drawLine(a, b)
+                elif tipo == "puntos":
+                    pintor.setPen(Qt.NoPen)
+                    pintor.setBrush(tinta)
+                    for p in pts:
+                        pintor.drawEllipse(p, extra / 2, extra / 2)
+                else:
+                    tinta.setAlphaF(extra)
+                    forma = QPainterPath()
+                    forma.setFillRule(Qt.WindingFill)
+                    for i in range(0, len(pts) - 2, 3):
+                        forma.addPolygon(QPolygonF(pts[i:i + 3]))
+                        forma.closeSubpath()
+                    pintor.fillPath(forma, tinta)
+        pintor.end()
+
+    def eventFilter(self, objeto, evento):
+        if evento.type() == QEvent.Resize:
+            self.resize(objeto.size())
+            self._ubicar()
+        return False
 
 
 def pintar_capas_documento(visor, doc):
@@ -52,19 +141,29 @@ def escuchar(ventana):
 
 
 class _Control(QFrame):
-    """Un control flotante: `ponga(valor)` lo refresca y, al usarlo, escribe en la tarjeta."""
+    """Una caja flotante: un control solo, o (con `grupo`) un panelcito con título y una fila por control."""
 
-    def __init__(self, visor, etiqueta):
+    def __init__(self, visor, etiqueta, grupo=None):
         super().__init__(visor, objectName="controles_vista")
-        self.fila = QHBoxLayout(self)
+        self.grupo = grupo
+        self.fila = (QVBoxLayout if grupo else QHBoxLayout)(self)
         self.fila.setContentsMargins(8, 4, 8, 4)
-        self.setToolTip(etiqueta)
-        self.punto = None
+        self.setToolTip(grupo or etiqueta)
+        if grupo:
+            self.fila.addWidget(QLabel(grupo))
 
-    def agregar(self, *widgets):
+    def agregar(self, ayuda, *widgets):
+        """Pone los widgets de un control y devuelve lo que se oculta cuando su campo no se ve."""
+        destino, fila = self, self.fila
+        if self.grupo:
+            destino = QWidget(self)
+            fila = QHBoxLayout(destino)
+            fila.setContentsMargins(0, 0, 0, 0)
+            self.fila.addWidget(destino)
         for w in widgets:
-            w.setToolTip(self.toolTip())
-            self.fila.addWidget(w)
+            w.setToolTip(ayuda)
+            fila.addWidget(w)
+        return destino
 
 
 class ControlesEnVista(QObject):
@@ -75,7 +174,8 @@ class ControlesEnVista(QObject):
         super().__init__(panel)
         self.panel, self.visor, self.ancla = panel, panel.visor, ancla
         self.comando = panel.comando
-        self.items = []        # (clave, tipo, extras, control, widget de control, _Control)
+        self.items = []        # (clave, tipo, extras, control, widget de control, _Control, lo que se oculta)
+        self._grupos = {}      # título del grupo → su _Control
         self._aviso = ""
         for clave, etiqueta, tipo, extras, control in sdk_vista.controles_de(self.comando.CAMPOS_SDK):
             self.items.append(self._armar(clave, etiqueta, tipo, extras, control))
@@ -87,24 +187,27 @@ class ControlesEnVista(QObject):
     # ------------------------------------------------------------ armado
     def _armar(self, clave, etiqueta, tipo, extras, control):
         boton = isinstance(control, sdk_vista.BotonVista)
-        caja = _Control(self.visor, control.texto if boton else etiqueta)
+        ayuda = control.texto if boton else etiqueta
+        caja = self._grupos.get(control.grupo) or _Control(self.visor, ayuda, control.grupo)
+        if control.grupo:
+            self._grupos[control.grupo] = caja
         if boton:
             w = QPushButton(control.texto)
             w.clicked.connect(lambda _=False, p=control.poner: [self.panel.set_valor(k, v) for k, v in p.items()])
-            caja.agregar(w)
+            partes = (w,)
         elif tipo == "casilla":
             w = QCheckBox(etiqueta)
             w.toggled.connect(lambda v, c=clave: self.panel.set_valor(c, v))
-            caja.agregar(w)
+            partes = (w,)
         elif tipo == "opciones":
             w = QComboBox()
             for k, texto in extras["opciones"].items():
                 w.addItem(texto, k)
             w.currentIndexChanged.connect(lambda _i, c=clave, w=w: self.panel.set_valor(c, w.currentData()))
-            caja.agregar(QLabel(etiqueta), w)
+            partes = (QLabel(etiqueta), w)
         elif tipo == "calculado":
             w = QLabel()
-            caja.agregar(QLabel(etiqueta), w)
+            partes = (QLabel(etiqueta), w)
         elif tipo in _NUMEROS and "minimo" in extras and "maximo" in extras:
             decimales = 0 if tipo == "entero" else extras.get("decimales", 0 if tipo == "deslizador" else 1)
             paso = 10 ** decimales
@@ -114,13 +217,13 @@ class ControlesEnVista(QObject):
             w.valor = QLabel()
             w.paso, w.decimales = paso, decimales
             w.valueChanged.connect(lambda n, c=clave, t=tipo, w=w: self._deslizado(c, t, w, n))
-            caja.agregar(QLabel(etiqueta), w, w.valor)
+            partes = (QLabel(etiqueta), w, w.valor)
         else:
             w = QLineEdit()
             w.setFixedWidth(90)
             w.editingFinished.connect(lambda c=clave, w=w: w.isModified() and self.panel.set_valor(c, w.text()))
-            caja.agregar(QLabel(etiqueta), w)
-        return clave, tipo, extras, control, w, caja
+            partes = (QLabel(etiqueta), w)
+        return clave, tipo, extras, control, w, caja, caja.agregar(ayuda, *partes)
 
     def _deslizado(self, clave, tipo, deslizador, n):
         valor = n / deslizador.paso
@@ -134,7 +237,7 @@ class ControlesEnVista(QObject):
     def actualizar(self):
         """Pone en cada control el valor de la tarjeta, repinta los dibujos del plugin y reubica."""
         valores = self.panel.valores
-        for clave, tipo, extras, control, w, _caja in self.items:
+        for clave, tipo, extras, control, w, _caja, _fila in self.items:
             if isinstance(control, sdk_vista.BotonVista):
                 continue
             w.blockSignals(True)
@@ -188,9 +291,19 @@ class ControlesEnVista(QObject):
         visibles = self.comando.campos_visibles(self.panel.valores)
         usados = self.visor.cajas_etiquetas()          # el valor de una flecha no se tapa
         obstaculos = list(self._obstaculos())
-        for clave, _tipo, _extras, control, _w, caja in self.items:
-            punto = self.ancla(control.ancla, self.panel.valores)
-            pos = None if punto is None or clave not in visibles else self.visor.proyectar(punto)
+        barra = getattr(self.panel.ctx.ventana, "barra_nav", None)     # la de abajo: una caja alta se sube
+        cajas = {}
+        for clave, _tipo, _extras, control, _w, caja, fila in self.items:
+            cajas.setdefault(caja, []).append((clave, control, fila))
+        for caja, filas in cajas.items():
+            vistas = []
+            for clave, control, fila in filas:
+                if fila is not caja:
+                    fila.setVisible(clave in visibles)
+                if clave in visibles:
+                    vistas.append(control.ancla)
+            punto = self.ancla(vistas[0], self.panel.valores) if vistas else None
+            pos = None if punto is None else self.visor.proyectar(punto)
             if pos is None:
                 caja.hide()
                 continue
@@ -203,6 +316,20 @@ class ControlesEnVista(QObject):
             r.moveTop(max(0, min(r.top(), self.visor.height() - r.height())))
             while choque := next((u for u in usados if r.intersects(u)), None):
                 r.moveTop(choque.bottom() + 4)
+            if barra is not None and barra.isVisible():
+                # Dónde queda (superposiciones.AreaVisor), no dónde está: al achicar, la barra se mueve después.
+                abajo = QRect((self.visor.width() - barra.width()) // 2,
+                              self.visor.height() - barra.height() - 8, barra.width(), barra.height())
+                if r.intersects(abajo):
+                    r.moveBottom(abajo.top() - 4)
+                    if r.contains(pos.toPoint()):                      # y no tapa su ancla (ni el asa que hay ahí)
+                        r.moveRight(int(pos.x()) - 16)
+                        r.moveLeft(max(0, r.left()))
+            nav = getattr(self.panel.ctx.ventana, "navegador", None)   # va por encima del visor: taparía el panel
+            if nav is not None and nav.isVisible():
+                arriba = QRect(self.visor.mapFromGlobal(nav.mapToGlobal(QPoint(0, 0))), nav.size())
+                if r.intersects(arriba):
+                    r.moveLeft(arriba.right() + 4)
             usados.append(r)
             caja.move(r.topLeft())
             caja.show()
@@ -220,9 +347,9 @@ class ControlesEnVista(QObject):
             self.panel.previa.disconnect(self._tras_previa)
         except (RuntimeError, TypeError):
             pass
-        for *_resto, caja in self.items:
+        for caja in {item[5] for item in self.items}:
             caja.hide()
             caja.setParent(None)
             caja.deleteLater()
-        self.items = []
+        self.items, self._grupos = [], {}
         pintar(self.visor, CAPA_TARJETA, ())

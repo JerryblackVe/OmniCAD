@@ -56,6 +56,8 @@ def conectar_sesion(sesion, ventana):
     sesion.vista_calcomania = getattr(ventana, "vista_calcomania", None)
     sesion.buscar_en_ventana = getattr(ventana, "buscar_en_ventana", None)
     sesion.capturar_visor = getattr(ventana, "capturar_visor", None)
+    sesion.leer_camara = getattr(ventana, "leer_camara", None)      # P-428
+    sesion.poner_camara = getattr(ventana, "poner_camara", None)
     sesion.leer_seleccion = getattr(ventana, "leer_seleccion", None)
     sesion.seleccionar_entidades = getattr(ventana, "seleccionar_entidades", None)
     for nombre in ("listar_pestanas", "abrir_pestana", "cambiar_pestana", "cerrar_pestana", "mostrar_inicio"):    # P-255
@@ -407,6 +409,8 @@ class PuenteAgentes(QObject):
             else:
                 v._actualizar()                              # título, deshacer, «modificado» tras un rollback
         v.arrastre.sincronizar()                             # drag_component no cambia el documento: se dibuja igual
+        if modifica:
+            v._actualizar_sugerencias()                      # P-430: abrir o cerrar una barra de plugin no toca el documento
         if modifica and respuesta["ok"]:
             nuevo = f" → {self.sesion.doc.operaciones[-1].nombre}" if len(self.sesion.doc.operaciones) > pasos else ""
             v.mensaje(f"Agente IA: {herramienta}{nuevo}", 5000)

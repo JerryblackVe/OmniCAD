@@ -458,9 +458,13 @@ class LienzoCrearMixin:
     def _procesar_clics(self):
         h, c = self.herramienta, self.clics
         if (plugin := boceto_plugins.declaracion(h)) is not None:
-            if plugin.puntos and len(c) == plugin.puntos:
-                boceto_plugins.aplicar(self, h, [xy for _pid, xy in c])
-                self.clics = []
+            if plugin.puntos and len(c) >= plugin.puntos:
+                if plugin.asas is None:
+                    boceto_plugins.aplicar(self, h, [xy for _pid, xy in c])
+                    self.clics = []
+                else:                      # espera: un clic de más en el vacío no agrega puntos
+                    del c[plugin.puntos:]
+                    self.mensaje.emit("Arrastrá puntos o asas. Enter confirma, Esc cancela.")
         elif h == "linea" and len(c) == 2:
             if math.dist(c[0][1], c[1][1]) < 1e-9:
                 c.pop()

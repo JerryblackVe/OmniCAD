@@ -1,21 +1,26 @@
 """SDK 1.14 · Lo que un plugin pone en la vista, como datos y sin Qt: dibujos encima del modelo y controles flotantes.
 
-Un dibujo no es geometría: no se guarda, no se elige y no cuenta como paso. Coordenadas del modelo en mm. La ventana
-los pinta con `Visor3D.set_capa` (ui/vista_plugins.py); sin ventana quedan igual en el documento y los lista
+Un dibujo no es geometría: no se guarda, no se elige y no cuenta como paso. Coordenadas del modelo en mm; desde SDK 1.24
+también del plano (`en_plano`) o de la pantalla (`pantalla=True`: píxeles del visor, y negativos contando desde la
+derecha o desde abajo; el texto arranca en su punto, y con negativos termina ahí). La ventana los pinta (ui/vista_plugins.py); sin ventana quedan igual en el documento y los lista
 `get_plugin_overlays`."""
 import math
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields, replace
+
+import numpy as np
 
 COLORES = ("acento", "ok", "aviso", "error", "guia")     # tokens del tema, nunca códigos
 TOPE_DIBUJOS = 200
 TOPE_PUNTOS = 20000
 TOPE_CONTROLES = 8
+TOPE_VERTICES = 300000     # de fantasmas y siluetas juntos (100 000 triángulos)
 OYENTES = []          # `funcion(doc)` cuando cambian las capas de un documento (la ventana)
 
 
 @dataclass(frozen=True)
 class Dibujo:
     color: str = field(default="acento", kw_only=True)
+    pantalla: bool = field(default=False, kw_only=True)     # SDK 1.24
 
     def a_dict(self):
         return {"tipo": type(self).__name__, **asdict(self)}
@@ -73,23 +78,88 @@ class Rotulo(Dibujo):
     texto: str
 
 
+@dataclass(frozen=True, eq=False)
+class _DeTriangulos(Dibujo):
+    triangulos: object
+
+    def a_dict(self):       # la malla no viaja a los agentes: cuántos triángulos y sus ajustes
+        otros = {f.name: getattr(self, f.name) for f in fields(self) if f.name != "triangulos"}
+        return {"tipo": type(self).__name__, "triangulos": len(self.triangulos) // 3, **otros}
+
+
+@dataclass(frozen=True, eq=False)
+class Fantasma(_DeTriangulos):
+    """SDK 1.24 · Un cuerpo translúcido que no está en el diseño. `triangulos`: 3 puntos por triángulo
+    (`sdk.fantasma(forma)` los saca de una forma)."""
+    alfa: float = 0.2
+
+
+@dataclass(frozen=True, eq=False)
+class Silueta(_DeTriangulos):
+    """SDK 1.24 · El borde de una forma visto desde la cámara, con sus aristas vivas (`sdk.silueta(forma)`)."""
+    ancho: float = 2.0
+
+
+def fantasma(forma, deflexion=0.2, **kw):
+    """`Fantasma` de una forma de la geometría (la que devuelve `sdk.geo.extruir`, el cuerpo de un estado…)."""
+    from .nucleo import geometria as geo
+    return Fantasma(geo.teselar(forma, deflexion)[0], **kw)
+
+
+def silueta(forma, deflexion=0.2, **kw):
+    """`Silueta` de una forma de la geometría."""
+    from .nucleo import geometria as geo
+    return Silueta(geo.teselar(forma, deflexion)[0], **kw)
+
+
+def en_plano(plano, *dibujos):
+    """SDK 1.24 · Los `dibujos`, escritos con puntos (x, y), puestos sobre `plano`: "XY", "XZ", "YZ" o un plano de la
+    geometría (el de `sdk.como_plano` o el de una cara)."""
+    from .nucleo import geometria as geo
+    if isinstance(plano, str):
+        plano = geo.Plano(plano)
+
+    def en_3d(p):
+        x, y = _punto2(p)
+        return tuple(float(c) for c in plano.a_3d(x, y))
+
+    salida = []
+    for d in dibujos:
+        cambios = {}
+        for nombre in ("puntos", "vertices"):
+            if hasattr(d, nombre):
+                cambios[nombre] = tuple(en_3d(p) for p in getattr(d, nombre))
+        for nombre in ("desde", "hasta", "punto", "centro"):
+            if hasattr(d, nombre):
+                cambios[nombre] = en_3d(getattr(d, nombre))
+        if isinstance(d, Circunferencia):
+            cambios["normal"] = tuple(float(c) for c in plano.normal)
+        if not cambios:
+            raise ValueError(f"sdk.en_plano no admite {type(d).__name__}")
+        salida.append(replace(d, **cambios))
+    return salida
+
+
 # ---------------------------------------------------------------- controles flotantes
 @dataclass(frozen=True)
 class EnVista:
     """Extra de un campo, {"visor": sdk.EnVista(ancla)}: el campo también se ve flotando en la vista, con el mismo
     valor que en la tarjeta (casilla → casilla, opciones → lista, número con «minimo» y «maximo» →
     deslizador, calculado → rótulo). `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto
-    (x, y, z) en mm."""
+    (x, y, z) en mm. `grupo` (SDK 1.24): los controles con el mismo nombre de grupo van juntos en un panel con ese
+    título, donde está el ancla del primero."""
     ancla: str | tuple
+    grupo: str | None = None
 
 
 @dataclass(frozen=True)
 class BotonVista:
     """Botón flotante: al apretarlo escribe `poner` = {clave de campo: valor} en la tarjeta (restablecer, un tamaño
-    normalizado…)."""
+    normalizado…). `grupo`: como en `EnVista`."""
     ancla: str | tuple
     texto: str
     poner: dict
+    grupo: str | None = None
 
 
 def controles_de(campos):
@@ -120,6 +190,9 @@ def validar_controles(donde, campos, tipos_seleccion):
                 raise ValueError(f"{aca}: «poner» es {{campo de la tarjeta que no sea de selección: valor}}")
         else:
             raise ValueError(f"{aca}: «visor» es sdk.EnVista o sdk.BotonVista")
+        grupo = control.grupo
+        if grupo is not None and (not isinstance(grupo, str) or not grupo.strip() or len(grupo) > 30):
+            raise ValueError(f"{aca}: «grupo» es un nombre de hasta 30 letras")
         if isinstance(control.ancla, str):
             if control.ancla not in tipos or not tipos_seleccion(tipos[control.ancla]):
                 raise ValueError(f"{aca}: el ancla {control.ancla!r} no es un campo de selección de la tarjeta")
@@ -137,13 +210,40 @@ def _punto(p):
     return x, y, z
 
 
-def _puntos(lista, minimo):
+def _punto2(p):
+    """(x, y): del plano o de la pantalla."""
+    try:
+        x, y = (float(c) for c in p)
+    except (TypeError, ValueError) as e:
+        raise ValueError(f"Un punto de pantalla o de plano es (x, y): {p!r}") from e
+    if not all(math.isfinite(c) and abs(c) <= 1e6 for c in (x, y)):
+        raise ValueError(f"Punto fuera de rango: {p!r}")
+    return x, y
+
+
+def _en_pantalla(p):
+    return (*_punto2(p), 0.0)
+
+
+def _puntos(lista, minimo, uno=_punto):
     if iter(lista) is lista:                    # un generador se gasta al comprobarlo y no queda qué pintar
         raise ValueError("Los puntos van en una lista o una tupla")
-    puntos = [_punto(p) for p in lista]
+    puntos = [uno(p) for p in lista]
     if len(puntos) < minimo:
         raise ValueError(f"Faltan puntos: hacen falta al menos {minimo}")
     return puntos
+
+
+def _triangulos(d):
+    try:
+        v = np.asarray(d.triangulos, float)
+    except (TypeError, ValueError) as e:
+        raise ValueError("«triangulos» son puntos (x, y, z), 3 por triángulo") from e
+    if v.ndim != 2 or v.shape[1:] != (3,) or not len(v) or len(v) % 3:
+        raise ValueError("«triangulos» son puntos (x, y, z), 3 por triángulo")
+    if not np.isfinite(v).all() or np.abs(v).max() > 1e6:
+        raise ValueError("Punto fuera de rango en «triangulos»")
+    return v
 
 
 def validar(dibujos):
@@ -153,9 +253,9 @@ def validar(dibujos):
     dibujos = tuple(dibujos)
     if len(dibujos) > TOPE_DIBUJOS:
         raise ValueError(f"Demasiados dibujos: hasta {TOPE_DIBUJOS}")
-    total = 0
+    total = vertices = 0
     for d in dibujos:
-        if not isinstance(d, Dibujo) or type(d) is Dibujo:
+        if not isinstance(d, Dibujo) or type(d) in (Dibujo, _DeTriangulos):
             raise ValueError(f"No es un dibujo del SDK: {d!r}")
         if d.color not in COLORES:
             raise ValueError(f"Color desconocido {d.color!r}; colores: {', '.join(COLORES)}")
@@ -165,24 +265,33 @@ def validar(dibujos):
                 raise ValueError(f"«{campo}» es un número mayor que 0, hasta 100: {x!r}")
         if isinstance(d, Rotulo) and not isinstance(d.texto, str):
             raise ValueError("sdk.Rotulo pide un texto")
+        if d.pantalla and isinstance(d, _DeTriangulos):
+            raise ValueError(f"{type(d).__name__} no va en la pantalla")
+        if d.pantalla and isinstance(d, Medida) and d.texto is None:
+            raise ValueError("Una medida de pantalla pide su «texto»")
+        uno = _en_pantalla if d.pantalla else _punto
         if isinstance(d, (Polilinea, Marcas)):
-            total += len(_puntos(d.puntos, 1 if isinstance(d, Marcas) else 2))
+            total += len(_puntos(d.puntos, 1 if isinstance(d, Marcas) else 2, uno))
         elif isinstance(d, Relleno):
-            total += len(_puntos(d.vertices, 3))
+            total += len(_puntos(d.vertices, 3, uno))
         elif isinstance(d, (Vector, Medida)):
-            total += len(_puntos((d.desde, d.hasta), 2))
+            total += len(_puntos((d.desde, d.hasta), 2, uno))
         elif isinstance(d, Circunferencia):
-            _punto(d.centro)
+            uno(d.centro)
             if math.hypot(*_punto(d.normal)) < 1e-9 or not 0 < d.radio <= 1e6:
                 raise ValueError("La circunferencia pide radio positivo y normal no nula")
             total += 64
+        elif isinstance(d, _DeTriangulos):
+            vertices += len(_triangulos(d))
         else:
-            _punto(d.punto)
+            uno(d.punto)
         texto = getattr(d, "texto", None)
         if texto is not None and (not isinstance(texto, str) or len(texto) > 60):
             raise ValueError("El texto de un dibujo es de hasta 60 letras")
     if total > TOPE_PUNTOS:
         raise ValueError(f"Demasiados puntos: hasta {TOPE_PUNTOS}")
+    if vertices > TOPE_VERTICES:
+        raise ValueError(f"Malla demasiado grande para un fantasma o una silueta: hasta {TOPE_VERTICES // 3} triángulos")
     return dibujos
 
 
@@ -216,40 +325,48 @@ def _segmentos(puntos, cerrada=False, discontinua=False):
     return [p for par in pares for p in par]
 
 
-def _flecha(desde, hasta):
+def _flecha(desde, hasta, plana=False):
     v = _resta(hasta, desde)
     largo = math.hypot(*v)
-    u, _v = _perpendiculares(v)
+    u = _unitario(_cruz(v, (0.0, 0.0, 1.0))) if plana else _perpendiculares(v)[0]     # en la pantalla, sin salirse
     base = _suma(hasta, _unitario(v), -0.12 * largo)
     return [desde, hasta, hasta, _suma(base, u, 0.05 * largo), hasta, _suma(base, u, -0.05 * largo)]
 
 
-def primitivas(dibujos):
-    """(capas, rótulos) de `validar(dibujos)`: capas = ("lineas" | "puntos" | "tris", puntos, color, ancho/tamaño/alfa);
-    rótulos = (punto, texto)."""
+def primitivas(dibujos, pantalla=False):
+    """(capas, rótulos) de los dibujos del modelo (o de los de la `pantalla`, con z = 0) ya validados: capas = ("lineas" |
+    "puntos" | "tris" | "silueta", puntos, color, ancho/tamaño/alfa); rótulos = (punto, texto)."""
     capas, rotulos = [], []
+    uno = _en_pantalla if pantalla else _punto
     for d in validar(dibujos):
+        if d.pantalla != pantalla:
+            continue
         if isinstance(d, Polilinea):
-            capas.append(("lineas", _segmentos(_puntos(d.puntos, 2), d.cerrada, d.discontinua), d.color, d.ancho))
+            capas.append(("lineas", _segmentos(_puntos(d.puntos, 2, uno), d.cerrada, d.discontinua), d.color, d.ancho))
         elif isinstance(d, Marcas):
-            capas.append(("puntos", _puntos(d.puntos, 1), d.color, d.tamano))
+            capas.append(("puntos", _puntos(d.puntos, 1, uno), d.color, d.tamano))
         elif isinstance(d, Relleno):
-            v = _puntos(d.vertices, 3)
+            v = _puntos(d.vertices, 3, uno)
             capas.append(("tris", [p for i in range(1, len(v) - 1) for p in (v[0], v[i], v[i + 1])], d.color, d.alfa))
         elif isinstance(d, Circunferencia):
-            centro, (u, v) = _punto(d.centro), _perpendiculares(_punto(d.normal))
+            u, v = _perpendiculares((0.0, 0.0, 1.0) if pantalla else _punto(d.normal))
+            centro = uno(d.centro)
             aro = [_suma(_suma(centro, u, d.radio * math.cos(t)), v, d.radio * math.sin(t))
                    for t in (2 * math.pi * i / 64 for i in range(64))]
             capas.append(("lineas", _segmentos(aro, cerrada=True), d.color, d.ancho))
         elif isinstance(d, Vector):
-            capas.append(("lineas", _flecha(_punto(d.desde), _punto(d.hasta)), d.color, d.ancho))
+            capas.append(("lineas", _flecha(uno(d.desde), uno(d.hasta), plana=pantalla), d.color, d.ancho))
         elif isinstance(d, Medida):
-            a, b = _punto(d.desde), _punto(d.hasta)
+            a, b = uno(d.desde), uno(d.hasta)
             capas.append(("lineas", [a, b], d.color, 1.4))
             capas.append(("puntos", [a, b], d.color, 5.0))
             rotulos.append((_suma(a, _resta(b, a), 0.5), d.texto or f"{math.dist(a, b):.2f} mm"))
+        elif isinstance(d, Fantasma):
+            capas.append(("tris", _triangulos(d), d.color, d.alfa))
+        elif isinstance(d, Silueta):
+            capas.append(("silueta", _triangulos(d), d.color, d.ancho))
         else:
-            rotulos.append((_punto(d.punto), d.texto))
+            rotulos.append((uno(d.punto), d.texto))
     return capas, rotulos
 
 

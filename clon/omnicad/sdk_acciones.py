@@ -51,13 +51,14 @@ def valores_de(accion, pedidos, estado):
     """Los valores con los que corre una acción llamada por MCP o CLI: los de fábrica más los pedidos, comprobados
     campo por campo (la tarjeta ya los comprueba al elegirlos)."""
     from .api.errores import error
-    from .sdk import _COLOR, _campos_visibles, _permitir_archivo, _ruta_de_archivo, partes_campo, resolver_seleccion
+    from .sdk import _COLOR, _campos_visibles, _permitir_archivo, _ruta_de_archivo, motivos_deshabilitado, partes_campo, resolver_seleccion
     pedidos = pedidos or {}
     if sobran := set(pedidos) - set(accion.PARAMS):
         raise error("INVALID_ARGUMENTS", f"La acción no tiene el campo «{sorted(sobran)[0]}».",
                     f"Campos: {', '.join(accion.PARAMS)}.")
     valores = {**deepcopy(accion.PARAMS), **deepcopy(pedidos)}
     visibles = _campos_visibles(accion.campos, valores)
+    grises = motivos_deshabilitado(accion.campos, valores)
     for campo in accion.campos:
         clave, etiqueta, tipo, extras = partes_campo(campo)
         if tipo == "calculado":
@@ -67,6 +68,10 @@ def valores_de(accion, pedidos, estado):
             if x != accion.PARAMS[clave]:
                 raise error("INVALID_ARGUMENTS", f"«{etiqueta}» ({clave}) no se usa con estos valores: va solo si "
                             f"{extras['visible_si']}.")
+            continue
+        if clave in grises:           # en gris en la tarjeta: tampoco se puede cambiar por acá
+            if x != accion.PARAMS[clave]:
+                raise error("INVALID_ARGUMENTS", f"«{etiqueta}» ({clave}) está deshabilitado: {grises[clave]}.")
             continue
         if tipo == "casilla":
             ok = type(x) is bool
@@ -83,6 +88,10 @@ def valores_de(accion, pedidos, estado):
         elif tipo == "deslizador":
             tipos = (int, float) if extras.get("decimales") else (int,)
             ok = type(x) in tipos and extras["minimo"] <= x <= extras["maximo"]
+        elif tipo == "rango":
+            tipos = (int, float) if extras.get("decimales") else (int,)
+            ok = (isinstance(x, (tuple, list)) and len(x) == 2 and all(type(n) in tipos for n in x)
+                  and extras["minimo"] <= x[0] <= x[1] <= extras["maximo"])
         elif tipo == "archivo":
             ok = isinstance(x, str) and (x != "" or extras.get("opcional", False))
             if ok and x:
@@ -118,7 +127,24 @@ def herramienta_de_accion(accion):
     """La función que se registra en el catálogo MCP/CLI."""
     def accion_plugin(sesion, values: dict | None = None):
         """
-        values: valores de la tarjeta, {campo: valor}; lo que no se pase usa su valor de fábrica.
+        values: valores de la tarjeta, {campo: valor}; lo que no se pase usa su valor de fábrica. En un campo de cara o
+            arista vale el id de find_faces / find_edges.
         """
+        values = _ids_a_referencias(accion, sesion, values)
         return {"result": ejecutar(accion, sesion, valores_de(accion, values, sesion.doc.estado_final))}
     return accion_plugin
+
+
+def _ids_a_referencias(accion, sesion, pedidos):
+    """SDK 1.23: cambia «Cuerpo1/F6» por la referencia que guarda la tarjeta (el tipo lo comprueba `valores_de`)."""
+    from .api import selectores as sl
+    from .sdk import partes_campo, tipos_seleccion
+    pedidos = dict(pedidos or {})
+    for clave, _etiqueta, tipo, _extras in map(partes_campo, accion.campos):
+        seleccion, x = tipos_seleccion(tipo), pedidos.get(clave)
+        textos = [x] if isinstance(x, str) else x
+        if seleccion and isinstance(textos, list) and textos and all(isinstance(t, str) and sl.es_id(t)
+                                                                     for t in textos):
+            refs = [sl.referencia(*sl.resolver_id(sesion, t)) for t in textos]
+            pedidos[clave] = refs if seleccion[1] else refs[0]
+    return pedidos

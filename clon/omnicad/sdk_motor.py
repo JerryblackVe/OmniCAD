@@ -78,7 +78,7 @@ class OperacionMotor(Operacion):
         if declarado is None:
             raise ErrorOperacion("La operación con motor externo necesita su tarjeta (plugin.comando)")
         campos = declarado[1]
-        visibles = sdk._campos_visibles(campos, self.p)
+        visibles = sdk._campos_activos(campos, self.p)     # lo gris tampoco viaja
         return [(clave, tipo, extras) for clave, _etiqueta, tipo, extras in map(sdk.partes_campo, campos)
                 if clave in visibles and tipo != "calculado"]
 
