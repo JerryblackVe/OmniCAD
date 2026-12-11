@@ -431,7 +431,7 @@ def insert_file(sesion, path: str, mesh_units: Literal["mm", "cm", "m", "in", "f
     if not ruta.is_file():
         raise error("FILE_NOT_FOUND", f"No existe el archivo: {ruta}")
     doc = sesion.doc
-    op = abrir_externo.operacion_para_insertar(ruta, doc.nuevo_id(), _UNIDADES_MALLA[mesh_units])
+    op = abrir_externo.operacion_para_insertar(ruta, doc.nuevo_id(), _UNIDADES_MALLA[mesh_units], doc.al_esperar)
     if name and name.strip():
         op.nombre = name.strip()
     antes = set(doc.estado_final.cuerpos)
@@ -833,6 +833,8 @@ def edit_feature(sesion, feature: str, params: dict):
         from ..timeline.ops_construir import eje_cero
         estado = sesion.doc.estado_en(sesion.doc.indice(op.id))
         nueva.p["eje_0"] = eje_cero(como_eje(resolver(nueva.p["refs"][0], estado))[1])
+    from ..sdk import _permitir_archivos
+    _permitir_archivos(nueva.TIPO, params)     # P-424: la ruta la puso quien llama, no un archivo
     sesion.doc.reemplazar(op.id, nueva)
     if nueva.TIPO == "patron" and {"d1", "d2", "angulo", "distribucion"} & set(params):
         sesion.avisar(f"«{nueva.nombre}»: {nueva.aclaracion_distancias()}")

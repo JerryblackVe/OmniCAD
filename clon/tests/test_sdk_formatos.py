@@ -1,5 +1,8 @@
 """Formatos de archivo de plugins (P-402): el ejemplo 05 de punta a punta, la ventana y los archivos ajenos."""
+import os
+import shutil
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -8,6 +11,7 @@ from omnicad import api, sdk
 from omnicad import sdk_formatos_archivo as formatos
 from omnicad.api import registro
 from omnicad.io_archivos import abrir_externo, exportar
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.timeline import operaciones
 from omnicad.timeline.operaciones import OpPrimitiva
@@ -20,7 +24,9 @@ TETRAEDRO = "OFF\n# comentario\n4 4 0\n0 0 0\n10 0 0\n0 10 0\n0 0 10\n3 0 2 1\n3
 @pytest.fixture
 def off(monkeypatch, tmp_path):
     """El ejemplo empaquetado, instalado en una carpeta temporal, autorizado y cargado como al arrancar."""
-    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
+    # P-409: el proceso aparte lee los plugins de %LOCALAPPDATA%\\OmniCAD: la misma carpeta que este proceso
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path / "OmniCAD")
     for nombre, valor in (("COMANDOS_VISUALES", {}), ("UBICACIONES", {}), ("CARGADOS", {}), ("ERRORES_CARGA", {}),
                           ("_MANEJADORES", {e: [] for e in sdk.EVENTOS})):
         monkeypatch.setattr(sdk, nombre, valor)
@@ -160,7 +166,177 @@ def test_ventana_abrir_insertar_y_exportar(off, monkeypatch, tmp_path_factory):
         monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: (str(ruta), ""))
         monkeypatch.setattr(win, "_cambio_aparte", lambda f: f())
         win.insertar_de_plugin()
+        _esperar(lambda: len(win.doc.operaciones) == 2)
         assert win.doc.operaciones[-1].TIPO == "insertar_malla" and _volumen(win.doc) == pytest.approx(2000)
     finally:
         win.doc.modificado = False
         win.close()
+
+
+# --------------------------------------------------------------- P-409: un importador lento no traba la ventana
+# Espera hasta que exista «<carpeta>/seguir»; el archivo trae la carpeta. Anota en qué proceso corrió.
+LENTO = """import os
+import sys
+import time
+from pathlib import Path
+
+from omnicad import sdk
+
+plugin = sdk.Plugin(1, sdk_minimo="1.9")
+
+
+def leer(datos):
+    carpeta = Path(datos.decode("utf-8"))
+    (carpeta / "pid").write_text(str(os.getpid()))
+    limite = time.monotonic() + 120
+    while not (carpeta / "seguir").exists():
+        if time.monotonic() > limite:
+            raise ValueError("nadie avisó que siga")
+        time.sleep(0.01)
+    if (carpeta / "solo_ventana").exists() and "PySide6.QtWidgets" not in sys.modules:
+        raise ValueError("necesito la ventana")
+    if (carpeta / "romper").exists():
+        raise ValueError("archivo roto a propósito")
+    return [(0, 0, 0), (10, 0, 0), (0, 10, 0), (0, 0, 10)], [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)]
+
+
+plugin.formato(".lento", "Lento", importar=leer)
+"""
+
+
+@pytest.fixture
+def lento(off):
+    """Un plugin cuyo `importar` no termina hasta que la prueba crea «seguir». Devuelve (carpeta, archivo)."""
+    fuente = off / "fuente"
+    shutil.copytree(EJEMPLO, fuente)
+    (fuente / "omnicad_plugin_off.py").unlink()
+    (fuente / "omnicad_plugin_lento.py").write_text(LENTO, encoding="utf-8")
+    proyecto = (fuente / "pyproject.toml").read_text(encoding="utf-8")
+    (fuente / "pyproject.toml").write_text(proyecto.replace("omnicad-plugin-off", "omnicad-plugin-lento")
+                                           .replace('off = "omnicad_plugin_off', 'lento = "omnicad_plugin_lento'),
+                                           encoding="utf-8")
+    paquete = _ok(api.Sesion(), "pack_plugin", folder=str(fuente), output=str(off / "dist_lento"))
+    sdk.guardar_autorizados([sdk.instalar_plugin(paquete["path"])])
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones, solo="lento")
+    assert "lento" in sdk.CARGADOS, sdk.ERRORES_CARGA
+    senal = off / "senal"
+    senal.mkdir()
+    ruta = off / "a.lento"
+    ruta.write_text(str(senal), encoding="utf-8")
+    yield senal, ruta
+    (senal / "seguir").touch()     # si la prueba falló a medias, el importador no queda esperando
+    sys.modules.pop("omnicad_plugin_lento", None)
+
+
+def _esperar(condicion, tope=90):
+    from PySide6.QtWidgets import QApplication
+    limite = time.monotonic() + tope
+    while not condicion():
+        assert time.monotonic() < limite, "no llegó a tiempo"
+        QApplication.processEvents()
+        time.sleep(0.01)
+
+
+@pytest.fixture
+def ventana(tmp_path_factory, monkeypatch, lento):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+    from omnicad.ui import ventana as v
+    from omnicad.ui.preferencias import Preferencias
+    QApplication.instance() or QApplication([])
+    prefs = Preferencias(QSettings(str(tmp_path_factory.mktemp("prefs") / "p.ini"), QSettings.IniFormat))
+    win = v.VentanaPrincipal(prefs=prefs)
+    win.avisos_de_error = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: (str(lento[1]), ""))
+    monkeypatch.setattr(QMessageBox, "critical", lambda *a: win.avisos_de_error.append((a[1], a[2])))
+    yield win
+    for pestana in win._pestanas:
+        pestana.doc.modificado = False
+    win.doc.modificado = False
+    win.close()
+
+
+def _barras(win):
+    from PySide6.QtWidgets import QProgressDialog
+    return [d for d in win.findChildren(QProgressDialog) if d.isVisible()]
+
+
+def _leido_aparte(senal):
+    _esperar(lambda: (senal / "pid").is_file() and (senal / "pid").read_text())
+    return int((senal / "pid").read_text()) != os.getpid()
+
+
+def test_insertar_no_traba_la_ventana_y_lee_en_otro_proceso(ventana, lento):
+    senal, _ruta = lento
+    ventana.insertar_de_plugin()          # vuelve enseguida: el importador todavía está esperando
+    assert _leido_aparte(senal) and ventana.doc.operaciones == [] and len(_barras(ventana)) == 1
+    (senal / "seguir").touch()
+    _esperar(lambda: ventana.doc.operaciones and not _barras(ventana))
+    assert ventana.doc.operaciones[-1].TIPO == "insertar_malla"
+    assert _volumen(ventana.doc) == pytest.approx(1000 / 6) and ventana.avisos_de_error == []
+
+
+def test_cancelar_corta_un_importador_que_no_termina(ventana, lento):
+    senal, _ruta = lento
+    ventana.insertar_de_plugin()
+    assert _leido_aparte(senal)
+    (barra,) = _barras(ventana)
+    barra.cancel()
+    _esperar(lambda: not _barras(ventana), 30)     # sin «seguir»: la barra se va igual
+    assert ventana.doc.operaciones == [] and ventana.avisos_de_error == []
+
+
+def test_insertar_un_archivo_roto_avisa_y_no_cambia_nada(ventana, lento):
+    senal, _ruta = lento
+    (senal / "romper").touch()
+    (senal / "seguir").touch()
+    ventana.insertar_de_plugin()
+    _esperar(lambda: ventana.avisos_de_error)
+    titulo, texto = ventana.avisos_de_error[0]
+    assert titulo == "No se pudo insertar" and "«lento»" in texto and "archivo roto a propósito" in texto
+    assert ventana.doc.operaciones == []
+
+
+def test_abrir_no_traba_la_ventana_y_lee_en_otro_proceso(ventana, lento):
+    senal, ruta = lento
+    ventana.abrir_ruta(str(ruta), aparte=True)
+    assert _leido_aparte(senal) and ventana.doc.operaciones == [] and len(_barras(ventana)) == 1
+    (senal / "seguir").touch()
+    _esperar(lambda: ventana.doc.operaciones and not _barras(ventana))
+    assert _volumen(ventana.doc) == pytest.approx(1000 / 6) and ventana.avisos_de_error == []
+
+
+def test_insert_file_en_vivo_lee_en_otro_proceso(lento):
+    senal, ruta = lento
+    (senal / "seguir").touch()
+    sesion = api.Sesion()
+    sesion.doc.al_esperar = lambda _s: None      # como la pone la ventana: el agente trabaja sobre su documento
+    _ok(sesion, "insert_file", path=str(ruta))
+    assert _leido_aparte(senal) and _volumen(sesion.doc) == pytest.approx(1000 / 6)
+
+
+def test_sin_el_plugin_en_el_proceso_aparte_se_lee_aca(off):
+    formatos.REGISTRADOS[".bloque"] = formatos.Formato("x", ".bloque", "Bloque", lambda _d: geo.caja(10, 10, 10), None)
+    (off / "a.bloque").write_bytes(b"x")
+    op = abrir_externo.operacion_para_insertar(off / "a.bloque", "op1", esperar=lambda _s: None)
+    assert op.TIPO == "operacion_base" and op.id == "op1"
+
+
+def test_si_en_el_proceso_aparte_falla_se_lee_aca_sin_avisar(ventana, lento):
+    senal, _ruta = lento
+    (senal / "solo_ventana").touch()
+    (senal / "seguir").touch()
+    ventana.insertar_de_plugin()
+    _esperar(lambda: ventana.doc.operaciones and not _barras(ventana))
+    assert int((senal / "pid").read_text()) == os.getpid() and ventana.avisos_de_error == []
+
+
+def test_si_el_proceso_aparte_se_cae_avisa_y_no_lo_repite_aca(off, monkeypatch):
+    def caer(*_a):
+        raise aislado.CaidaNativa("se cayó el kernel")
+    monkeypatch.setattr(aislado, "correr_json", caer)
+    formatos.REGISTRADOS[".bloque"] = formatos.Formato("x", ".bloque", "Bloque", pytest.fail, None)
+    (off / "a.bloque").write_bytes(b"x")
+    with pytest.raises(abrir_externo.ErrorAbrir, match="«x» no pudo leer a.bloque: se cayó el kernel"):
+        abrir_externo.operacion_para_insertar(off / "a.bloque", "op1", esperar=lambda _s: None)

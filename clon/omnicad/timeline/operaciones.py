@@ -788,6 +788,10 @@ class Operacion:
         self.validar_opciones()
         ctx.ocultos = self.ocultos
         estado.componente_activo = self.activo
+        if es_tipo_plugin(self.TIPO):
+            from ..sdk import _aviso_de_archivos     # diferido: sdk importa este módulo
+            if aviso := _aviso_de_archivos(self):     # P-424: antes de que el plugin lea la ruta
+                raise ErrorOperacion(aviso)
         try:
             self.ejecutar(estado, ctx)
         except (ParametroMalFormado, ent.ReferenciaMalFormada) as e:

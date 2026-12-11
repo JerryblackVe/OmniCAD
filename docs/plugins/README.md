@@ -330,9 +330,13 @@ Piden `sdk_minimo="1.12"`. Sirven igual en las tarjetas de operaciones y en las 
 - **`archivo`:** entrega la ruta completa. `"modo": "abrir"` (por defecto) exige que el archivo exista;
   `"guardar"` exige que exista la carpeta y vale solo en acciones. `filtro` es el del diálogo del sistema.
   - Un agente pasa la ruta completa en `values` o en los parámetros.
-  - ⚠ En una operación la ruta queda guardada en el diseño y se vuelve a leer al recalcular. Un diseño de otra
-    persona puede traer cualquier ruta: comprobá tipo y tamaño de lo que leés y no escribas ahí. La tarjeta y la
-    API comprueban la ruta al elegirla, no al abrir el diseño.
+  - En una operación la ruta queda guardada en el diseño y se vuelve a leer al recalcular. **OmniCAD solo deja leer
+    las rutas que alguien eligió en esa PC:** con el botón de la tarjeta, en `run_operation` / `edit_feature` o en
+    los `values` de una acción. Con otra (un diseño ajeno, una receta aplicada) el paso queda en error, tu
+    `ejecutar` no corre y `calcular` la ve vacía; se destraba eligiendo el archivo de nuevo. Si una herramienta
+    tuya crea el paso con una ruta que le pasaron, crealo con `sdk.llamar(sesion, "run_operation", ...)`.
+  - ⚠ El aviso cubre los campos `archivo` de una tarjeta: no guardes rutas en campos `texto`. Igual comprobá tipo
+    y tamaño de lo que leés y no escribas ahí.
 - **`calculado`:** `calcular(valores, estado)` devuelve un texto corto. Corre en la ventana con cada cambio, así que
   tiene que ser rápido y no cambiar nada. Ve las medidas ya en mm y grados (`None` si no se entienden). Es la única
   parte de una tarjeta que lleva código: no es un parámetro ni se guarda.
@@ -584,6 +588,11 @@ plugin.formato(".off", "Malla OFF", importar=leer_off, exportar=escribir_off)
   o las dos.
 - `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm (filas de 3), o una forma de OpenCascade o una
   lista de formas.
+- Con la ventana abierta, `importar` corre en un **proceso aparte** (abrir, insertar y las mismas órdenes de un
+  agente sobre ella): puede tardar sin trabar la ventana y **Cancelar** lo corta. Por eso no usa Qt ni variables que
+  el plugin haya cambiado en la ventana; las preferencias se leen igual. Si allá `importar` falla,
+  se vuelve a leer en la ventana y ahí sale el error. En la CLI y el MCP sin ventana, y si ese
+  proceso no tiene el plugin, corre donde se lo llama.
 - `exportar(cuerpos)` devuelve `bytes` o texto. Cada cuerpo trae `nombre`, `color` (0 a 1), `forma` (el B-rep, o
   `None` si es de malla) y `triangulos(deflexion=0.02)` → `(vértices, índices)`. Llegan los cuerpos visibles.
 - El archivo que se abre es de otra persona: OmniCAD corta lo que pase de 512 MB y rechaza índices fuera de
