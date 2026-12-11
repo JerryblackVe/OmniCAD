@@ -50,6 +50,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins:** un diseño que te pasan ya no puede hacer que un plugin lea un archivo de tu PC o de la red sin avisar: el paso queda sin calcular hasta que elijas el archivo. En tus diseños anteriores se pide una vez.
 - **Plugins:** si instalar o actualizar falla, todo queda como estaba; un plugin cuyo nombre empieza con «tmp» ya no pierde su paquete; en Windows, un acceso a otra carpeta ya no puede trabar «Cancelar».
 - **Plugins:** en el AppImage de Linux las tareas nativas ya pueden arrancar.
 - **Asistente:** en los modos Explicar y Mostrar ya no puede cambiar el registro de uso ni crear su informe.

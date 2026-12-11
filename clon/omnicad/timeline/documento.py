@@ -1689,7 +1689,9 @@ class Documento:
         m = self._memo.get(op.id)
         nombres = self._nombres_cuerpos()
         if (m is None or m["op"] is not op or m["motor"] != self.motor or not op.MEMORIZABLE
-                or (revisar and not m.get("revisado")) or self._renombre_le_importa(m, nombres)):
+                or (revisar and not m.get("revisado")) or self._renombre_le_importa(m, nombres)
+                # P-424: el permiso de un archivo se puede dar desde otro paso: ese error no se recuerda
+                or (m["resultado"].mensaje or "").startswith("No se leyó «")):
             return None
         if any(valores.get(n, _FALTA) != v for n, v in m["valores"].items()) or _receta(op) != m["receta"]:
             return None

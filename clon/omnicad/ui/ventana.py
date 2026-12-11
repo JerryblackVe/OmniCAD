@@ -3930,8 +3930,10 @@ class VentanaPrincipal(QMainWindow):
         doc.modificado = origen != ruta or bool(getattr(doc, "avisos_apertura", None))
         self.abrir_en_pestana(doc)
         self._recordar(ruta)
-        # B-643 (paso repetido quitado) o P-404 (pasos congelados); el segundo no marca el documento como cambiado
-        if aviso := (getattr(doc, "avisos_apertura", None) or [doc.aviso_congelados()])[0]:
+        # B-643 (paso repetido quitado), P-424 (archivo sin leer) o P-404 (pasos congelados); los dos últimos no marcan
+        # el documento como cambiado
+        sin_leer = next((x.mensaje for x in doc.resultados if (x.mensaje or "").startswith("No se leyó «")), None)
+        if aviso := (getattr(doc, "avisos_apertura", None) or [sin_leer or doc.aviso_congelados()])[0]:
             self.mensaje(aviso, 15000)
         ruta_mallas = vars(doc).pop("_mallas_por_guardar", None)
         if ruta_mallas is not None:                    # B-914e: las que se ven, para que la próxima apertura no malle
