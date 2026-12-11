@@ -2628,6 +2628,7 @@
 - **2026-11-21 · Traspaso E1 (B-512 Parcial; sin ítem).** 1) B-512 curvatura arco–spline R ≤ 0,5 arreglada en `~/OmniCAD-B-512` (solver.py `_semilla_curvatura`, sin commit; el worktree trae además cambios de E8 para separar). 2) Queda de B-512 solo `extrude` con cota inválida (sin repro). 3) Próximo: el ítem de boceto que mande el coordinador.
 - [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.
 ## Registro
+- **2026-12-11 · P-440 (cerrada por decisión del maestro).** El custodio NO se precalienta: ~370 ms medidos (Windows), ahorro ≤190 ms y cambia el modelo de confianza. Fila borrada; medición y decisión en `docs/plugins/README.md`.
 - **2026-12-11 · P-440 (resto, Parcial).** Medido el custodio (Windows, en caliente): intérprete ~60 ms, imports ~100, revalidaciones P-271 ~130 (defensa, no se tocan), motor ~50; `-S` −6 ms. Custodio precalentado = cambio de confianza: recomendado NO; decide el maestro. Sin código.
 - **2026-12-11 · B-1151.** Unión renombrable en el Navegador: «Renombrar…» en su menú, F2 y doble clic (navegador.py: `union` en RENOMBRABLES; el doble clic ya no edita, «Editar unión…» sigue en el menú). Test: test_b1151_union_renombrar.
 - **2026-12-11 · B-1152.** El aviso «No se puede eliminar: la usan…» usa el nombre visible del cuerpo (documento.py `_nombre_visible`). Test: test_b1152_aviso_borrar.
