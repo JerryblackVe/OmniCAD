@@ -35,6 +35,7 @@ class EntradaPlugins(QObject):
         if t not in _TIPOS or not self.entrada.hay_oyentes():
             return False
         if t in (QEvent.WindowDeactivate, QEvent.Hide):
+            self._tecla = None      # su «soltar la tecla» puede ir a parar a otra ventana
             self._cancelar()
             return False
         if t in (QEvent.ShortcutOverride, QEvent.KeyPress, QEvent.KeyRelease):
