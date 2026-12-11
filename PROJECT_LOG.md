@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · P-448 (SDK 1.33).** «Pedile a la IA…»: `sdk_pedido.py` arma el pedido (molde, reglas, entrega), `ui/dialogo_pedido_ia.py` (copiar, escribir en el Asistente sin enviar), botón en Plugins, `build_plugin_request`. test_sdk_pedido. Sin gasto. Nueva P-465.
 - **2026-12-11 · P-449 (SDK 1.32).** Galería de plugins: `sdk_galeria.py` (huella SHA-256, permisos del ejemplo, instalar y activar), `ui/dialogo_galeria.py`, botón Galería… en Plugins, `list_plugin_gallery`. test_sdk_galeria 9 OK. Nueva P-463 (índice en línea: decide Gerardo).
 - **2026-12-11 · B-1137, B-1150 (fila).** Renombrar componente o unión actualiza su nombre en los estados sin recalcular (documento.py `renombrar`). Test: test_b1137_renombrar. Fila nueva B-1150 (resto de B-1135).
 - **2026-12-11 · B-1136.** «Activar componente» / «Volver al predeterminado» en el menú real del componente (navegador.py `_menu`, handler `activar_componente` en ventana.py); quitado el bloque muerto de acciones_navegador. Test: test_p23_navegador::test_b1136.

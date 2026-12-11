@@ -114,7 +114,7 @@ class DialogoPlugins(QDialog):
         self.setWindowTitle("Plugins")
         self.setObjectName("dlg_plugins")
         self.ensurePolished()     # con la letra del tema: que un error de 60 letras entre en un renglón (UX-9, UX-17)
-        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 84)  # el pie lleva 5 botones
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Activá solo plugins de confianza.", wordWrap=True))
         self.lista = QListWidget()
@@ -161,8 +161,13 @@ class DialogoPlugins(QDialog):
         self.galeria.setToolTip("Plugins de ejemplo para instalar con un clic")
         self.galeria.clicked.connect(self._abrir_galeria)
         pie.insertWidget(1, self.galeria)
+        self.pedir = QPushButton("Pedile a la IA…")
+        self.pedir.setToolTip("Contá qué herramienta querés y se arma el pedido para tu IA")
+        self.pedir.clicked.connect(self._pedir_a_la_ia)
+        pie.insertWidget(2, self.pedir)
         self.setTabOrder(self.boton_ayuda, self.galeria)
-        self.setTabOrder(self.galeria, self.instalar)
+        self.setTabOrder(self.galeria, self.pedir)
+        self.setTabOrder(self.pedir, self.instalar)
         self.setTabOrder(self.instalar, self.boton_cancelar)
         # Alto de partida: al elegir otro plugin cambia la lista, no la ventana.
         self.resize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 22)
@@ -557,6 +562,10 @@ class DialogoPlugins(QDialog):
             return
         if self._listar(seleccion):
             _decir(self.estado, "Instalado. Marcalo para usarlo.", ok=True)
+
+    def _pedir_a_la_ia(self):
+        from .dialogo_pedido_ia import DialogoPedidoIA
+        DialogoPedidoIA(self).exec()
 
     def _abrir_galeria(self):
         from .dialogo_galeria import DialogoGaleria

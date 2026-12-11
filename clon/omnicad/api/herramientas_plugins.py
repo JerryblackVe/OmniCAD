@@ -8,7 +8,7 @@ import math
 import os
 from pathlib import Path
 
-from .. import sdk, sdk_aislamiento_nativo, sdk_galeria, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
+from .. import sdk, sdk_aislamiento_nativo, sdk_galeria, sdk_pedido, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
 from .. import sdk_recarga, sdk_vista
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
@@ -339,6 +339,17 @@ def reload_plugin(sesion, plugin: str):
              "instalar y activar es una decisión de la persona en Archivo › Plugins › Galería.")
 def list_plugin_gallery(sesion):
     return {"plugins": sdk_galeria.listar(), "permission_names": sdk_galeria.PERMISOS}
+
+
+@herramienta("build_plugin_request", "avanzado", "Arma el pedido listo para darle a una IA o a quien haga plugins: lo que "
+             "la persona quiere en sus palabras, el molde del plugin, las reglas y cómo entregarlo. No llama a ninguna IA "
+             "ni gasta nada; instalar lo que salga sigue siendo de la persona en Archivo › Plugins.")
+def build_plugin_request(sesion, description: str):
+    """description: lo que la persona quiere que haga la herramienta, en sus palabras (hasta 1500 letras)."""
+    try:
+        return {"request": sdk_pedido.armar_pedido(description), "sdk_version": sdk.VERSION_SDK}
+    except ValueError as exc:
+        raise error("INVALID_ARGUMENTS", str(exc)) from None
 
 
 @herramienta("install_native_plugin", "avanzado", "Instala un plugin nativo .omplugin (motores de Windows o Linux "

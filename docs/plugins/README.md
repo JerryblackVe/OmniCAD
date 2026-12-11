@@ -64,6 +64,17 @@ hacés*) y si es el original (**✔ Verificado**), cambió (**⚠ Cambiado**: no
 - Agentes: `list_plugin_gallery` solo lista. Instalar y activar un `.whl` sigue siendo de la persona (`docs/brechas_mcp.md`).
 - Entran los ejemplos de una sola carpeta con `pyproject.toml`; `11_motor_externo`, `motor_nativo` y `python_externo` se arman con su `empaquetar.py`.
 
+## Pedile a la IA tu herramienta (SDK 1.33)
+**Archivo › Plugins › Pedile a la IA…**: la persona cuenta con sus palabras qué herramienta quiere («una que me diga cuánto
+pesa mi pieza si es de aluminio») y la ventana arma un pedido listo para cualquier IA: lo que pidió, el molde de un plugin
+(`pyproject.toml` + `omnicad_plugin_<id>.py`), las reglas y cómo entregarlo. **Copiar pedido** lo deja en el portapapeles;
+**Escribirlo en el asistente** lo deja escrito en el panel del Asistente IA sin enviarlo; **Ver el pedido** lo muestra entero.
+- No llama a ninguna IA ni gasta nada (regla 8): enviarlo, con su cuenta y su costo, es de la persona.
+- Si la IA tiene OmniCAD conectado, el pedido le dice que use la skill `omnicad-plugins` (`pack_plugin`, `check_plugin_package`);
+  si no, entrega los archivos. Instalar lo que salga sigue siendo de la persona: un plugin Python corre dentro de OmniCAD
+  sin aislamiento (la ventana lo dice en su «?»; ver P-465 en el seguimiento: mostrar lo que toca al instalar un `.whl` externo).
+- Agentes: `build_plugin_request(description)` devuelve el mismo texto; no instala nada. Núcleo: `omnicad/sdk_pedido.py`.
+
 ## Los ejemplos
 
 Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
