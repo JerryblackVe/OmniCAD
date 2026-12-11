@@ -1,6 +1,6 @@
 """P-407 · Recargar un plugin autorizado sin cerrar la app: vuelve a importar su código y cambia solo sus registros.
 
-Para quien hace un plugin (`pip install -e` + OMNICAD_PLUGINS, o «Actualizar plugin…» con la rueda nueva). Si el código
+Para quien hace un plugin (`pip install -e` + OMNICAD_PLUGINS, o «Actualizar…» con la rueda nueva). Si el código
 nuevo no carga, queda la versión de antes. Sin Qt: la ventana (ui/recarga_plugins.py), la CLI y el MCP (herramienta
 `reload_plugin`) usan estas funciones. Los .omplugin no las necesitan: corren fuera del proceso. Lo que el plugin dejó
 andando (un hilo, una conexión) no se corta."""
@@ -104,7 +104,7 @@ def recargar(nombre, en_uso=()):
 
 
 def actualizar_activo(nombre, ruta, en_uso=()):
-    """«Actualizar plugin…» sobre una rueda activada: la cambia y la recarga; si la nueva no carga, vuelve la de antes."""
+    """«Actualizar…» sobre una rueda activada: la cambia y la recarga; si la nueva no carga, vuelve la de antes."""
     if "OMNICAD_PLUGINS" in os.environ:
         raise ValueError("La variable OMNICAD_PLUGINS tiene prioridad")
     destino = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"

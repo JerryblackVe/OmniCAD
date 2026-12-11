@@ -1136,10 +1136,9 @@ class VentanaPrincipal(QMainWindow):
         if fallos:
             QMessageBox.warning(self, NOMBRE_APP, "\n".join(fallos))
         if antes - set(ahora):
-            QMessageBox.information(self, NOMBRE_APP, "Cerrá OmniCAD y volvé a abrirlo.\n"
-                                    "Los comandos de plugins salen en UTILIDADES › COMPLEMENTOS.")
+            QMessageBox.information(self, NOMBRE_APP, "Para quitarlo, cerrá OmniCAD y volvé a abrirlo.")
         elif not fallos:
-            self.mensaje("Plugin activado: sus comandos salen en UTILIDADES › COMPLEMENTOS.")
+            self.mensaje("✓ Plugin activado: está en UTILIDADES › COMPLEMENTOS")
 
     def recargar_plugin(self, nombre, ruta=None):
         """P-407 (ver `recarga_plugins`): lo usan Archivo › Plugins y, para agentes, la herramienta reload_plugin."""
