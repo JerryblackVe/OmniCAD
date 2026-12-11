@@ -15,7 +15,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | e5-h83-solevar (worktree H-122) | H-122 | Solevación con línea central y condiciones de borde como Fusion |
 | e10-b1072 (worktree B-1072) | B-1072 | Traba tras editar una solevación de superficie |
 | OpenCode Sol (VPS) | B-1076 | Vaciado de la tina (círculo → ranura) cortado a los 25 s |
-| p406-datos (worktree P-406) | P-406 | SDK 3.0 · el plugin guarda sus datos dentro del archivo |
 | p411-sin-omnikernel (worktree P-411) | P-411 | Sacar el kernel propio y la sección «Geometría» (pedido de Gerardo, 10/12) |
 | p395-eventos (worktree P-395) | P-395 | SDK 3.0 · superposiciones, controles en el visor y comandos de boceto (SDK 1.14) |
 | p1104-cinta (worktree B-1104) | B-1104 | El menú de CREAR no tapa la cinta; después B-1105 |
@@ -24,7 +23,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 **Gerardo, 10/12:** B-1104 y B-1105 en curso. Después, P-421 (reorganizar los botones desde la cinta). P-422 (avisar cuando haya kernel nuevo), después del SDK.
 
-**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-404, P-407, los eventos de P-395 (SDK 1.13) y P-396 (SDK 1.15); en curso P-406 y el resto de P-395. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
+**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-404, P-407, los eventos de P-395 (SDK 1.13) P-396 (SDK 1.15) y P-406 (SDK 1.16); en curso el resto de P-395. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 

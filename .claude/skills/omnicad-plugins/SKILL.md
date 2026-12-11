@@ -20,7 +20,7 @@ en falla, `error_kind` y `pistas`.
 
 | Quiero... | Tipo | Ejemplo para copiar |
 |---|---|---|
-| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion`, `06_formato`, `07_eventos`, `08_compuesta`, `09_exportar` |
+| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion`, `06_formato`, `07_eventos`, `08_compuesta`, `09_exportar`, `12_datos` |
 | Un programa propio (Rust, C++, Python incluido, ciencia con NumPy) que lee y escribe datos | **Plugin nativo** `.omplugin` (motor fuera de proceso, con límites) | `ejemplos/plugins/motor_nativo`, `ejemplos/plugins/python_externo` |
 
 Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de otro lenguaje o de otro autor.
@@ -41,6 +41,9 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`
    (`sdk_minimo="1.6"`; README de plugins › «Dónde aparece»).
+   Guardar datos del plugin dentro del archivo (del diseño o de un cuerpo): `plugin.guardar_datos` / `plugin.datos`
+   (`sdk_minimo="1.16"`; README de plugins › «Datos dentro del archivo»; ejemplo `12_datos`).
+   Un agente los lee y escribe con `get_plugin_data` y `set_plugin_data`, también sin el plugin.
    Botón sin paso en el timeline que usa cualquier herramienta (boceto, unión, color, exportar):
    `@plugin.accion` + `sdk.llamar` (`sdk_minimo="1.7"`; README de plugins › «Acciones»).
    Juntar comandos que ya existen en un solo paso editable, sin geometría propia: `sdk.Compuesta` con su método `pasos`
