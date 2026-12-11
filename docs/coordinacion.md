@@ -8,7 +8,7 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
   del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows corren directo en la PC.
 
 ## Pruebas pesadas en GitHub Actions (reemplazan a la VPS)
-- Lanzar: `git push origin HEAD:refs/heads/pruebas/<nombre>` (gitleaks y ruff antes: el repo es público). Leer: `gh run list --workflow pruebas.yml`, `gh run view <id>` y `gh run view <id> --log-failed` (`.github/workflows/pruebas.yml`).
+- Lanzar: `git push origin HEAD:refs/heads/pruebas/<nombre>` (gitleaks y ruff antes: el repo es público). Leer: `gh run list --workflow pruebas.yml`, `gh run view <id>` y `gh run view <id> --log-failed` (`.github/workflows/pruebas.yml`). El botón manual y `gh workflow run` solo andan cuando ese archivo está en `main`.
 
 ## VPS: banco de pruebas pesadas (Gerardo, 2026-11-27: «TRABAJAMOS CON EL VPS»)
 > **⚠ Fuera de uso desde 2026-12-11 (sin saldo).** No correr nada de esta sección: ver CLAUDE.md › «Dónde se trabaja».
