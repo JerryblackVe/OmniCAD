@@ -175,6 +175,7 @@ def test_barra_clic_derecho_y_panel_en_la_ventana(activar, qapp, tmp_path, monke
         panel = v.ejecutar_comando(CATALOGO[PIEZAS]())
         qapp.processEvents()
         assert panel.findChild(QTableWidget).rowCount() == 1
+        assert panel.boton_ok.text() == "Cerrar" and panel.boton_cancelar.isHidden()     # B-1116: un solo botón, no dos iguales
         assert not v.barras.isVisible()                  # con una tarjeta abierta no estorba
         assert v.ejecutar_comando(CATALOGO[BARRA]()) is None and v.panel is panel     # abrirla no cierra la tarjeta
         panel.cancelar()
