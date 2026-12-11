@@ -12,7 +12,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** la vista de un plugin puede mostrar una imagen chica y una barra de avance que se actualiza sola.
 - **Plugins:** sus asas pueden quedar sobre la cara del resultado, engancharse a esquinas y centros al arrastrarlas y mover la pieza con la tríada de tres ejes.
 - **Plugins:** un diseño abierto sin su plugin se ve igual aunque el paso haya creado planos, bocetos o componentes.
-- **Plugins:** un botón «Quitar dibujos» saca de la vista las líneas y marcas que dejaron.
+- **Plugins:** un botón «Quitar dibujos» saca de la vista las líneas y marcas que dejaron, y se quitan solas cuando el diseño cambia.
 - **Plugins y agentes:** pueden saber desde dónde estás mirando y qué señala el cursor, encuadrar el modelo sin girar la vista y poner de frente una cara plana.
 - **Plugins:** sus tarjetas pueden elegir con un clic toda una cadena tangente o todo lo del mismo tipo, radio o tamaño, mostrar lo elegido en una lista, pedir un «de … a …» y dejar un campo en gris explicando por qué; además aceptan arrastrar una ventana sobre aristas, vértices y caras. Hay un ejemplo.
 - **Plugins:** pueden sumar su botón al clic derecho de una cara o una pieza, tener su propia barra de botones y mostrar tablas, gráficos e imágenes en su tarjeta.
@@ -68,7 +68,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** si una llamada de un agente se deshace sola, los plugins se enteran y retiran lo que habían mostrado.
 - **Plugins:** el error de una tarjeta de plugin o de un formato que se inserta ahora cabe en un renglón, con el texto entero aparte (al pasar el cursor o en «Más información»).
 - **Plugins:** un clic sobre la vista previa de una tarjeta ya no deja la arista o cara de la previa: Aceptar usa la del modelo y no pide «Volvé a elegir».
-- **Plugins:** cuando un paso de un plugin falla por un valor de la tarjeta, además del mensaje se pinta el campo que hay que corregir.
+- **Plugins:** cuando un paso de un plugin falla por un valor de la tarjeta, además del mensaje se pinta el campo que hay que corregir (también en las herramientas compuestas, donde el mensaje dice qué paso falló).
 - **Plugins:** el panel de un plugin que solo muestra datos ya no trae «Cancelar» además de «Cerrar».
 - **Plugins nativos:** desinstalar o actualizar un plugin con una tarea en curso ya no falla con un error confuso: avisa que hay trabajos en curso y no toca nada.
 - **Ensamblar:** «Activar componente» aparece en el clic derecho del componente en el navegador (y «Volver al componente predeterminado» en el activo).

@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-11 · B-1149.** `test_caida_dueno_grupo_real_barrera` usaba `/proc` y `killpg`: no corre en Windows y ahí fallaba. Ahora se salta fuera de Linux; la caída del dueño en Windows la cubre `test_caida_dueno_backend_produccion` (Job Object).
+- **2026-12-11 · P-423.** El error de un paso de una herramienta compuesta ahora lleva el campo de la tarjeta que ese paso usa (`Compuesta._campo_de`): la tarjeta lo pinta en rojo y el texto sale en 1 renglón, también con letra al 150 %. Prueba: `tests/test_p423_error_de_plugin_en_la_tarjeta.py` (3 OK).
 - **2026-12-11 · B-1137, B-1150 (fila).** Renombrar componente o unión actualiza su nombre en los estados sin recalcular (documento.py `renombrar`). Test: test_b1137_renombrar. Fila nueva B-1150 (resto de B-1135).
 - **2026-12-11 · B-1136.** «Activar componente» / «Volver al predeterminado» en el menú real del componente (navegador.py `_menu`, handler `activar_componente` en ventana.py); quitado el bloque muerto de acciones_navegador. Test: test_p23_navegador::test_b1136.
 - **2026-12-11 · Ideas del SDK.** P-446 a P-450 (plugin llama a plugin, macros grabadas, «pedile a la IA», galería con un clic, diseño que viaja con sus plugins), después del SDK. Sin código.
@@ -2628,6 +2630,12 @@
 - **2026-11-21 · Traspaso E1 (B-512 Parcial; sin ítem).** 1) B-512 curvatura arco–spline R ≤ 0,5 arreglada en `~/OmniCAD-B-512` (solver.py `_semilla_curvatura`, sin commit; el worktree trae además cambios de E8 para separar). 2) Queda de B-512 solo `extrude` con cota inválida (sin repro). 3) Próximo: el ítem de boceto que mande el coordinador.
 - [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.
 ## Registro
+- **2026-12-11 · Traspaso sdk-cierre (P-440, P-431, P-423, B-1149).** Hecho: P-440 `c1673255` (Parcial: precalentado = decide el maestro, recomendado NO) y P-431 `de373f50` (SDK 1.31), ramas apiladas item/P-440 → item/P-431; sin push ni merge.
+  Sigue P-423: `worktree_item.sh crear P-423`, `git merge --ff-only item/P-431`. Plugin de compuesta (`sdk_compuesto.py:65`) envuelve el error sin `campo`: mapear el campo de la tarjeta; ya hay 1 renglón (P-410).
+  Después B-1149: `test_caida_dueno_grupo_real_barrera` usa killpg/SIGKILL y /proc (solo Linux) y no tiene skipif; falta skipif no-Linux y comprobar que `test_caida_dueno_backend_produccion` cubre Windows.
+  ⚠ PROJECT_LOG.md y documento.py tienen finales mixtos/CRLF: editar en binario, no con open() de texto. Tests con turno tardan por la cola (esperar, no repetir).
+- **2026-12-11 · P-431.** Los dibujos de un plugin (`plugin.mostrar`) se quitan solos si el diseño cambia (SDK 1.31): `sdk_vista.capas` descarta las de otra `Documento.firma_diseno`. Tests: test_p431_capas_se_actualizan, test_sdk_vista.
+- **2026-12-11 · P-440 (resto, Parcial).** Medido el custodio (Windows, en caliente): intérprete ~60 ms, imports ~100, revalidaciones P-271 ~130 (defensa, no se tocan), motor ~50; `-S` −6 ms. Custodio precalentado = cambio de confianza: recomendado NO; decide el maestro. Sin código.
 - **2026-12-11 · B-1151.** Unión renombrable en el Navegador: «Renombrar…» en su menú, F2 y doble clic (navegador.py: `union` en RENOMBRABLES; el doble clic ya no edita, «Editar unión…» sigue en el menú). Test: test_b1151_union_renombrar.
 - **2026-12-11 · B-1152.** El aviso «No se puede eliminar: la usan…» usa el nombre visible del cuerpo (documento.py `_nombre_visible`). Test: test_b1152_aviso_borrar.
 - **2026-12-11 · B-1153 (sin reproducir).** Test de la Tapa unida a un componente al accionar otra unión: pasa, la Tapa sigue. Fila sigue «Sin verificar» con lo probado. Test: test_b1153_tapa_sigue.
