@@ -746,6 +746,7 @@ class LienzoDibujoMixin:
             self.transformar.dibujar(p, acento)
         elif boceto_plugins.declaracion(h) is not None:
             boceto_plugins.previa(self, p, acento, h, cur)
+            boceto_plugins.dibujar_asas(self, p, acento)
         if self._previa_polis or self._caret is not None or (self._previa_texto and self._previa_texto.get("caja")):
             if self._sel_texto:                    # lo seleccionado del texto que se escribe
                 p.setPen(Qt.NoPen)

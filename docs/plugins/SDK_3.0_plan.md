@@ -45,6 +45,7 @@ no se toca por esto.
 | 14 | P-396 | Protocolo multilenguaje y plugins híbridos | Un plugin interactivo con motor externo usando los mismos descriptores de datos; ejemplos reales en Python y Rust. Previa contra un proceso externo sin trabar la ventana. Respeta el aislamiento del SDK 2.1 |
 | 15 | P-425 | Enganches e inferencias para plugins | Entregado en SDK 1.19: `trazo.candidato` / `trazo.enganchar`, `infer_sketch_snap` (puntos, rejilla, `persistent`, `show`) y `snap` en las herramientas de boceto; ejemplo `13_enganches` |
 | 16 | P-427 | Eventos de puntero, teclado y arrastre para plugins | Entregado en SDK 1.22: `plugin.evento("puntero")` y `("tecla")` en la vista y el boceto (quien devuelve `True` se queda con el gesto; Esc lo cancela), `send_plugin_input`; ejemplo `15_arrastre` |
+| 17 | P-429 | Manipuladores propios y controles compuestos | Entregado en SDK 1.24: `sdk.AsaPropia` (varias por campo) y `sdk.AsaBoceto`, dibujos de pantalla y de plano, fantasmas, siluetas, controles en grupo, `drag_plugin_handle`; ejemplo `16_manipuladores` |
 
 ## Postergado (fila P-397 en [despues.md](../seguimiento/despues.md))
 

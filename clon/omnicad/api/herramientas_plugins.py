@@ -14,6 +14,7 @@ from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
 from ..sdk_ejecutor_nativo import ControlesNoDisponibles
+from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from .. import sdk_firmas_nativas as firmas
 from .. import sdk_enlaces_nativos as enlaces
 from .. import sdk_gpu_nativa as gpu
@@ -95,7 +96,8 @@ def list_plugins(sesion):
 
 
 @herramienta("get_plugin_overlays", "avanzado", "Lo que los plugins dejaron dibujado en la vista del documento abierto "
-             "(Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros.")
+             "(Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas "
+             "(solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles).")
 def get_plugin_overlays(sesion):
     """Sin parámetros."""
     return {"layers": [{"name": nombre, "drawings": [d.a_dict() for d in dibujos]}
@@ -107,6 +109,42 @@ def get_plugin_overlays(sesion):
 def clear_plugin_overlays(sesion, plugin: str | None = None):
     """plugin: ID del plugin; omitido borra los de todos."""
     return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__" if plugin else "")}
+
+
+@herramienta("drag_plugin_handle", "avanzado", "Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) "
+             "hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. No cambia "
+             "el diseño.")
+def drag_plugin_handle(sesion, operation: str, field: str, measure: list[float], values: dict | None = None):
+    """
+    operation: tipo de la operación del plugin (plugin_<id>__<nombre>).
+    field: campo de la tarjeta que lleva el asa.
+    measure: hasta dónde se arrastra: [mm] sobre una guía «recta», [x, y] mm en una «plano», [grados] en una «giro».
+    values: valores de la tarjeta, {campo: valor o expresión}; lo que no se pase usa su valor de fábrica.
+    """
+    declaracion = sdk.COMANDOS_VISUALES.get(operation)
+    if declaracion is None:
+        raise error("INVALID_ARGUMENTS", f"No hay una operación de plugin con tarjeta «{operation}».")
+    clase, campos = declaracion[:2]
+    asa = next((a for k, a in sdk.asas_de(campos) if k == field and isinstance(a, sdk.AsaPropia)), None)
+    if asa is None:
+        raise error("INVALID_ARGUMENTS", f"«{field}» no tiene un asa propia: su valor se escribe directo.")
+    if len(measure) != (2 if asa.guia == "plano" else 1):
+        raise error("INVALID_ARGUMENTS", f"En la guía «{asa.guia}», measure lleva {2 if asa.guia == 'plano' else 1}.")
+    if sobran := set(values or {}) - {c[0] for c in campos}:
+        raise error("INVALID_ARGUMENTS", f"No hay campo «{sorted(sobran)[0]}» en la tarjeta.")
+    pedidos = {**clase.PARAMS, **(values or {})}
+    tipos = {c[0]: c[2] for c in campos}
+    unidades = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
+    try:
+        for clave, tipo in tipos.items():
+            if tipo in unidades:
+                pedidos[clave] = sesion.doc.parametros.evaluar(str(pedidos[clave]), unidades[tipo])
+        escritos = sdk.escrituras_de_asa(asa, field, measure if asa.guia == "plano" else measure[0], pedidos, campos)
+    except Exception as exc:          # incluye lo que falle en el código del plugin
+        raise error("INVALID_ARGUMENTS", f"No se pudo arrastrar el asa: {exc}") from exc
+    sufijos = {"longitud": " mm", "angulo": " deg"}
+    return {"writes": {k: x if tipos[k] == "entero" else str(round(x, 6)).removesuffix(".0") + sufijos.get(tipos[k], "")
+                       for k, x in escritos.items()}}
 
 
 # claves de un evento sintético y cuántos números lleva cada una (las de la ventana: docs/plugins/README.md)

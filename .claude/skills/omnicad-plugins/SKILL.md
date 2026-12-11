@@ -58,6 +58,9 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Mouse y teclado propios en la vista y el boceto: eventos `puntero` y `tecla`, que devuelven `True` para quedarse
    con el gesto; Esc manda `cancelar` (`sdk_minimo="1.22"`; README de plugins › «Puntero y teclado»; ejemplo
    `15_arrastre`). Se prueban con `send_plugin_input`.
+   Asas armadas por el plugin (`sdk.AsaPropia`, varias por campo), asas de boceto (`asas=(sdk.AsaBoceto(…),)`),
+   dibujos de pantalla o de plano, fantasmas, siluetas y controles en grupo (`sdk_minimo="1.24"`; README de plugins ›
+   «Asas propias»; ejemplo `16_manipuladores`). `drag_plugin_handle` dice qué escribiría un arrastre.
    Tarjeta y asas en Python con el cálculo en un motor nativo de cualquier lenguaje: `sdk.OperacionMotor` con
    `MOTOR = (id, tarea)` (`sdk_minimo="1.15"`; README de plugins › «Motor externo»; ejemplo `11_motor_externo`).
    Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`

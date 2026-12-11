@@ -18,7 +18,7 @@ import time
 import numpy as np
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QValidator, QAction, QActionGroup, QColor, QFont, QKeySequence, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QCompleter, QFormLayout, QFrame,
+from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QComboBox, QCompleter, QFormLayout, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLayout, QLineEdit, QMessageBox, QPushButton,
                                QScrollArea, QSpinBox, QToolButton, QToolTip, QVBoxLayout, QWidget)
 
@@ -636,6 +636,7 @@ class TarjetaHerramienta(QFrame):
                                   lambda m: self.lienzo.mensaje.emit(m), etiqueta,
                                   decimals=3, minimum=minimo, maximum=maximo, singleStep=paso, suffix=sufijo)
             sp.setValue(float(opciones.get(clave, minimo)))
+            sp.setObjectName(clave)
             sp.valueChanged.connect(lambda x, k=clave: self.ajuste.emit(k, float(x)))
             aviso = lambda m, e=etiqueta: (self.mensaje.setText(f"⚠ {e} fuera de rango: {m:g} mm.".replace(",", ".")), self.mensaje.setVisible(True))
             sp.excedido.connect(aviso)
@@ -644,6 +645,7 @@ class TarjetaHerramienta(QFrame):
         for clave, etiqueta, minimo, maximo in ENTEROS_HERRAMIENTA.get(h, []):
             sp = QSpinBox(minimum=minimo, maximum=maximo)
             sp.setValue(int(opciones.get(clave, minimo)))
+            sp.setObjectName(clave)
             sp.valueChanged.connect(lambda x, k=clave: self.ajuste.emit(k, int(x)))
             self.form_contexto.addRow(etiqueta, sp)
         for clave, etiqueta in CASILLAS_HERRAMIENTA.get(h, []):
@@ -1391,6 +1393,7 @@ class ModoBoceto(QObject):
         self.lienzo.cambio.connect(self._cambio)
         self.lienzo.seleccion_cambiada.connect(lambda: navegador_boceto.seleccion_editor(self.v))
         self.lienzo.herramienta_cambiada.connect(self._sincronizar_herramienta)
+        self.lienzo.opcion_movida.connect(self._opcion_movida)
         self.lienzo.texto_en_edicion.connect(self._opciones_de_texto)
         self.lienzo.info.connect(v.info_seleccion)               # "1 línea de boceto | Longitud: …"
         self.lienzo.aviso.connect(lambda t: v.aviso_flotante(t))
@@ -1667,6 +1670,13 @@ class ModoBoceto(QObject):
                 if panel is not None:
                     panel.setVisible(visible)
             self.v.area.reubicar()
+
+    def _opcion_movida(self, clave, valor):
+        """Un asa de plugin movió un valor: la tarjeta lo muestra sin volver a avisar."""
+        for sp in self.tarjeta.findChildren(QAbstractSpinBox, clave):
+            sp.blockSignals(True)
+            sp.setValue(valor)
+            sp.blockSignals(False)
 
     def _mostrar_tarjeta(self, h):
         """La tarjeta se ve solo si la herramienta tiene opciones propias; el «Tipo» solo no alcanza (P-192: ya está en la

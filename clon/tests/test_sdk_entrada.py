@@ -67,7 +67,7 @@ def test_el_reparto_de_gestos_y_un_manejador_que_falla(monkeypatch):
 def test_el_ejemplo_se_arrastra_y_esc_lo_devuelve_por_la_api(activar):  # noqa: F811
     activar("15_arrastre")
     sesion = api.Sesion()
-    assert sdk.VERSION_SDK == "1.22" and {"puntero", "tecla"} <= set(sdk.EVENTOS)
+    assert tuple(map(int, sdk.VERSION_SDK.split("."))) >= (1, 22) and {"puntero", "tecla"} <= set(sdk.EVENTOS)
     _llamar(sesion, MARCA)
     r = _llamar(sesion, "send_plugin_input", events=[
         {"tipo": "presionar", "rayo": _rayo(0, 0)}, {"tipo": "arrastrar", "rayo": _rayo(10, 5)},

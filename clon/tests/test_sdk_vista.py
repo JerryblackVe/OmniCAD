@@ -48,24 +48,29 @@ def instalar(monkeypatch, tmp_path):
     monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
     secciones = {k: list(v) for k, v in catalogo_cinta.SECCIONES.items()}
 
-    def instalar_ejemplo(activar=False):
-        paquete = _llamar(api.Sesion(), "pack_plugin", folder=str(EJEMPLO), output=str(tmp_path / "dist"))
+    usados = ["pilar"]
+
+    def instalar_ejemplo(activar=False, carpeta=EJEMPLO, nombre="pilar"):
+        usados.append(nombre)
+        paquete = _llamar(api.Sesion(), "pack_plugin", folder=str(carpeta), output=str(tmp_path / "dist"))
         sdk.instalar_plugin(paquete["path"])
         if activar:
-            sdk.guardar_autorizados(["pilar"])
+            sdk.guardar_autorizados([nombre])
             sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
-            assert sdk.ERRORES_CARGA == {} and "pilar" in sdk.CARGADOS
+            assert sdk.ERRORES_CARGA == {} and nombre in sdk.CARGADOS
 
     yield instalar_ejemplo
     for tabla in (registro._CATALOGO, operaciones.TIPOS_OPERACION, ui_comandos.CATALOGO, ui_comandos.POR_TIPO,
                   catalogo_atajos.CATALOGO, editor_boceto_comun.HERRAMIENTAS, modo_boceto.TARJETAS,
                   modo_boceto.OPCIONES_HERRAMIENTA, modo_boceto.NUMEROS_HERRAMIENTA,
                   modo_boceto.ENTEROS_HERRAMIENTA, modo_boceto.CASILLAS_HERRAMIENTA):
-        for clave in [c for c in tabla if c.removeprefix("sk_").startswith("plugin_pilar__")]:
+        prefijos = tuple(f"plugin_{n}__" for n in usados)
+        for clave in [c for c in tabla if c.removeprefix("sk_").startswith(prefijos)]:
             del tabla[clave]
     catalogo_cinta.SECCIONES.clear()
     catalogo_cinta.SECCIONES.update(secciones)
-    sys.modules.pop("omnicad_plugin_pilar", None)
+    for n in usados:
+        sys.modules.pop(f"omnicad_plugin_{n}", None)
 
 
 # ------------------------------------------------------------ sin ventana (MCP y CLI)
