@@ -317,7 +317,7 @@ def pack_plugin(sesion, folder: str, output: str | None = None):
     return {"path": str(ruta), "id": punto.name, "next": "Archivo › Plugins › Instalar plugin y marcarlo (si ya estaba activado: Actualizar)"}
 
 
-@herramienta("reload_plugin", "avanzado", "Vuelve a cargar un plugin .whl ya activado sin cerrar OmniCAD, para probar un "
+@herramienta("reload_plugin", "avanzado", "Vuelve a cargar un plugin ya activado (.whl, o .omplugin con tarjeta) sin cerrar OmniCAD, para probar un "
              "cambio de su código, y recalcula sus pasos. Si el código nuevo no carga, queda la versión de antes. No "
              "instala ni autoriza.", modifica=True, transaccion=False)
 def reload_plugin(sesion, plugin: str):

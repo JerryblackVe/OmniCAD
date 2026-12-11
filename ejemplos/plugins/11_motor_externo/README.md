@@ -1,6 +1,7 @@
 # 11 · Extrusión torcida con motor externo (SDK 1.15)
 
-Dos piezas que se instalan por separado:
+Dos piezas que se instalan por separado (o **un solo paquete**: `python empaquetar.py rust motor_torsion.omplugin
+--con-tarjeta` suma la tarjeta y las asas al manifiesto del `.omplugin`, SDK 1.28, y no hace falta el `.whl`):
 
 | Pieza | Qué es | Dónde |
 |---|---|---|

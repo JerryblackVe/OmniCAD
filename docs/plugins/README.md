@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.29** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.30** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -119,7 +119,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`; Unir y Cortar con un motor externo, `"1.25"`, `sdk.Triada`, `sobre_resultado` y `enganche`, `"1.28"`; miniaturas y barras de avance en la vista, `"1.29"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`; Unir y Cortar con un motor externo, `"1.25"`, `sdk.Triada`, `sobre_resultado` y `enganche`, `"1.28"`; miniaturas y barras de avance en la vista, `"1.29"`; la tarjeta y las asas en el manifiesto de un plugin nativo, `"1.30"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -990,8 +990,41 @@ La tarea del motor declara un puerto de entrada `pedido` (json, `"source": "file
 - Para fallar: escribí `ERROR <mensaje>` en la salida y terminá con código distinto de 0 (es lo que ve la persona).
   `AVISO <mensaje>` marca el paso en amarillo.
 
-El motor corre con el aislamiento y los topes de los plugins nativos, y hace falta instalar y autorizar los dos
-paquetes: el `.whl` (tarjeta) y el `.omplugin` (motor). Con la ventana abierta, la previa, Aceptar y el recálculo van a
+### Un solo paquete: la tarjeta en el manifiesto (SDK 1.30)
+
+Sin escribir Python: el `.omplugin` trae su tarjeta y sus asas como datos, en la clave `commands` del manifiesto, y
+OmniCAD arma la operación. Se instala y se autoriza **una sola vez** (Archivo › Plugins), sin `.whl`; la tarjeta
+aparece en el acto y en cada arranque. Rige el mismo formato de manifiesto de siempre (3 o mayor, por el pedido json):
+`commands` es una clave opcional más, y el paquete pide el permiso `aplicar_resultados`.
+
+```json
+"commands": {"extrusion_v1": {
+  "title": "Extrusión torcida", "task": "calcular", "help": "Extruye girando: calcula un motor externo.",
+  "icon": "extruir", "tab": "SÓLIDO", "group": "CREAR", "context": ["perfil"], "approximate_preview": false,
+  "fields": [
+    {"key": "caras", "label": "Caras", "type": ["perfiles", "caras_planas"], "help": "Perfiles o caras planas."},
+    {"key": "altura", "label": "Altura", "type": "longitud", "default": "30 mm",
+     "handle": {"type": "Flecha", "anchor": "caras"}},
+    {"key": "giro", "label": "Giro", "type": "angulo", "default": "90 deg",
+     "handle": {"type": "Angulo", "anchor": "caras", "min": -720, "max": 720}}]}}
+```
+
+- El comando lleva `title`, `task` (una tarea del paquete con `pedido` y `resultado`, como arriba), `help` y `fields`
+  (de 1 a 15); son opcionales `icon`, `tab` y `group` (juntos), `context` y `approximate_preview` (`PREVIA_APROXIMADA`).
+  Hasta 10 comandos; su operación se llama `plugin_<id del paquete>__<nombre del comando>`.
+- Cada campo lleva `key`, `label` y `type` (los mismos tipos de la tarjeta; una lista de nombres para varios a la vez;
+  sin `archivo` ni `calculado`). Todo campo que no es de selección lleva `default`; los de selección empiezan vacíos.
+  Opcionales: `help`, `options`, `min`, `max`, `decimals`, `optional`, `expand`, `list`, `visible_if`, `enabled_if` y
+  `reason`, con el mismo sentido que los extras de la tarjeta de Python (`visible_si`, `habilitado_si`…).
+- `handle` es un asa o una lista de hasta 5: `type` (`Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo` o `CajaValor`) y
+  `anchor` (un campo de selección de la tarjeta o un punto `[x, y, z]`); según el tipo, `direction`, `axis`, `start`,
+  `factor`, `min` y `max`. Las asas propias (`AsaPropia`) llevan código: quedan para la tarjeta en Python.
+- Al instalar se valida todo lo que valida el cargador de plugins (tipos, valores por defecto, asas, ubicación en la
+  cinta): un error dice qué campo corregir y el paquete no se instala. Si se cambia la tarjeta de un paquete ya
+  autorizado, hay que actualizarlo y autorizar la versión nueva, como siempre.
+
+El motor corre con el aislamiento y los topes de los plugins nativos, y hace falta instalar y autorizar el `.omplugin`
+(motor, y tarjeta si la trae) y, si la tarjeta es de Python, también el `.whl`. Con la ventana abierta, la previa, Aceptar y el recálculo van a
 un proceso aparte: la app no se traba. Por MCP y CLI se usa con `run_operation`, como cualquier operación. Cada cálculo
 lanza el motor de nuevo: en la PC de desarrollo, unos 0,7 s con Rust y 1 s con Python. Si se actualiza el
 `.omplugin`, los pasos ya calculados del documento abierto se rehacen con «Calcular todo».

@@ -6672,7 +6672,7 @@ Cualquier operación, receta, código y guía.
 | [`set_plugin_data`](#set_plugin_data) | sí | Guarda datos de un plugin dentro del archivo, en el documento o en un cuerpo: reemplaza los que había y {} los borra. |
 | [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. |
 | [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
-| [`reload_plugin`](#reload_plugin) | sí | Vuelve a cargar un plugin .whl ya activado sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. |
+| [`reload_plugin`](#reload_plugin) | sí | Vuelve a cargar un plugin ya activado (.whl, o .omplugin con tarjeta) sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. |
 | [`install_native_plugin`](#install_native_plugin) | no | Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. |
 | [`update_native_plugin`](#update_native_plugin) | no | Reemplaza la versión de un plugin nativo instalado. |
 | [`uninstall_native_plugin`](#uninstall_native_plugin) | no | Quita un plugin nativo: borra su paquete, sus archivos y su autorización. |
@@ -6883,7 +6883,7 @@ Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml
 
 ### `reload_plugin`
 
-Vuelve a cargar un plugin .whl ya activado sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. Si el código nuevo no carga, queda la versión de antes. No instala ni autoriza.
+Vuelve a cargar un plugin ya activado (.whl, o .omplugin con tarjeta) sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. Si el código nuevo no carga, queda la versión de antes. No instala ni autoriza.
 
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros:
