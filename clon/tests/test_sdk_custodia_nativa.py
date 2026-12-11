@@ -181,6 +181,8 @@ def test_el_custodio_no_carga_el_sdk_ni_numpy():
     assert hecho.stdout.strip() == "[]"
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"),
+                    reason="Grupo real de prueba con /proc y killpg: solo Linux; en Windows cubre la caída el Job Object (backend_produccion)")
 def test_caida_dueno_grupo_real_barrera(tmp_path):
     _prueba_caida(tmp_path, True)
 

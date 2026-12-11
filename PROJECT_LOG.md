@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · B-1149.** `test_caida_dueno_grupo_real_barrera` usaba `/proc` y `killpg`: no corre en Windows y ahí fallaba. Ahora se salta fuera de Linux; la caída del dueño en Windows la cubre `test_caida_dueno_backend_produccion` (Job Object).
 - **2026-12-11 · P-423.** El error de un paso de una herramienta compuesta ahora lleva el campo de la tarjeta que ese paso usa (`Compuesta._campo_de`): la tarjeta lo pinta en rojo y el texto sale en 1 renglón, también con letra al 150 %. Prueba: `tests/test_p423_error_de_plugin_en_la_tarjeta.py` (3 OK).
 - **2026-12-11 · B-1137, B-1150 (fila).** Renombrar componente o unión actualiza su nombre en los estados sin recalcular (documento.py `renombrar`). Test: test_b1137_renombrar. Fila nueva B-1150 (resto de B-1135).
 - **2026-12-11 · B-1136.** «Activar componente» / «Volver al predeterminado» en el menú real del componente (navegador.py `_menu`, handler `activar_componente` en ventana.py); quitado el bloque muerto de acciones_navegador. Test: test_p23_navegador::test_b1136.
