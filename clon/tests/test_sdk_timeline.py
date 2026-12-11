@@ -15,7 +15,12 @@ from omnicad.timeline.parametros import TablaParametros
 
 TIPO = "plugin_prueba_timeline__caja_v1"
 TIPO_CORTE = "plugin_prueba_timeline__corte_v1"
+TIPO_MARCO = "plugin_prueba_timeline__marco_v1"
 CODIGO = '''from omnicad.sdk import Plugin
+import numpy as np
+from omnicad.timeline.operaciones import BocetoResuelto
+from omnicad.restricciones import Boceto, resolver
+from omnicad.nucleo.perfiles import detectar_boceto
 from omnicad.timeline.operaciones import Operacion, aplicar_resultado
 from omnicad.nucleo import geometria as geo
 
@@ -43,6 +48,25 @@ class Corte(Operacion):
 
     def ejecutar(self, estado, ctx):
         aplicar_resultado(estado, ctx, self.id, geo.caja(5, 5, 40, (0, 0, -20)), "cortar", objetivo=self.p["cuerpo"])
+
+@plugin.operacion
+class Marco(Operacion):
+    """Deja un plano, un punto, un boceto y un componente, sin cuerpos."""
+    TIPO = "plugin_prueba_timeline__marco_v1"
+    ETIQUETA = "Marco de prueba"
+
+    def ejecutar(self, estado, ctx):
+        plano = geo.Plano("XY", 5)
+        boceto = Boceto()
+        boceto.agregar_rectangulo((0, 0), (10, 30))
+        estado.planos[self.id] = plano
+        estado.puntos[self.id] = ((1.0, 2.0, 3.0), "Punto")
+        estado.bocetos[self.id] = BocetoResuelto(self.id, self.nombre, boceto, plano, detectar_boceto(boceto, plano),
+                                                 resolver(boceto, {}))
+        matriz = np.eye(4)
+        matriz[0, 3] = 7
+        estado.componentes["comp_marco"] = {"nombre": "Marco", "padre": "", "matriz": matriz, "fijo": False}
+        estado.grupos_rigidos.append(["comp_marco"])
 '''
 
 
@@ -66,6 +90,7 @@ def plugin_timeline(monkeypatch, tmp_path):
     finally:
         operaciones.TIPOS_OPERACION.pop(TIPO, None)
         operaciones.TIPOS_OPERACION.pop(TIPO_CORTE, None)
+        operaciones.TIPOS_OPERACION.pop(TIPO_MARCO, None)
         sys.modules.pop("omnicad_prueba_timeline", None)
 
 
@@ -148,7 +173,7 @@ def test_cache_guardada_no_reutiliza_codigo_anterior(plugin_timeline, monkeypatc
 
 def _sin_plugin():
     """Como si el plugin no estuviera activo: saca sus operaciones y las devuelve para volver a registrarlas."""
-    return {tipo: operaciones.TIPOS_OPERACION.pop(tipo) for tipo in (TIPO, TIPO_CORTE)}
+    return {tipo: operaciones.TIPOS_OPERACION.pop(tipo) for tipo in (TIPO, TIPO_CORTE, TIPO_MARCO)}
 
 
 def _forma(doc):
@@ -300,3 +325,31 @@ def test_foto_danada_abre_con_el_paso_en_error_y_no_se_rehace_al_guardar(plugin_
         datos = copy.deepcopy(primera)
         datos["operaciones"][0]["congelado"][clave] = valor
         assert Documento.desde_dict(datos).resultados[0].estado == "error", clave
+
+
+def test_sin_plugin_se_ven_tambien_planos_bocetos_y_componentes(plugin_timeline, monkeypatch):
+    from omnicad.io_archivos import proyecto
+
+    sesion = api.Sesion()
+    paso = _llamar(sesion, "run_operation", type=TIPO_MARCO)["id"]
+    ruta = plugin_timeline / "a.omnicad"
+    _llamar(sesion, "save_document", path=str(ruta))
+    antes = sesion.doc.estado_final
+    _sin_plugin()
+    for destino in (plugin_timeline / "b.omnicad", plugin_timeline / "c.omnicad"):
+        doc = proyecto.abrir(ruta)
+        e = doc.estado_final
+        assert isinstance(doc.operaciones[0], operaciones.OpCongelada) and doc.resultados[0].estado == "aviso"
+        assert e.planos[paso].origen[2] == 5 and e.puntos[paso][1] == "Punto" and tuple(e.puntos[paso][0]) == (1, 2, 3)
+        assert e.componentes["comp_marco"]["matriz"][0, 3] == 7 and e.grupos_rigidos == [["comp_marco"]]
+        br, original = e.bocetos[paso], antes.bocetos[paso]
+        assert [p.area for p in br.perfiles] == [p.area for p in original.perfiles] and br.solver.gdl == original.solver.gdl
+        proyecto.guardar(doc, destino)
+        ruta = destino
+    datos = proyecto.abrir(ruta).a_dict()
+    datos["operaciones"][0]["congelado"]["otros"]["bocetos"]["poner"][paso] = {"~boceto": {}}
+    from omnicad.timeline.documento import Documento
+    roto = Documento.desde_dict(datos)
+    assert roto.resultados[0].estado == "error" and "dañada" in roto.resultados[0].mensaje
+    datos["operaciones"][0]["congelado"]["otros"] = {"componentes": {"poner": {}, "previos": ["no_esta"]}}
+    assert "Falta algo" in Documento.desde_dict(datos).resultados[0].mensaje
