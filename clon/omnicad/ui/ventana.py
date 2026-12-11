@@ -1789,6 +1789,7 @@ class VentanaPrincipal(QMainWindow):
         from .tipos_cuerpo import detalle_cuerpo
         filas_cuerpos = {c.id: (c.id, self.nombre_cuerpo(c), c.tipo, detalle_cuerpo(c))
                          for c in estado_nav.cuerpos.values()}
+        self.navegador.componente_activo = comp_activo
         self.navegador.componentes = [
             (k, comp["nombre"] + ("  (activo)" if k == comp_activo else ""), comp.get("fijo", False),
              [filas_cuerpos[c.id] for c in estado_nav.cuerpos.values() if c.componente == k], comp.get("padre") or "")
@@ -3061,6 +3062,8 @@ class VentanaPrincipal(QMainWindow):
         elif accion == "accionar_union":
             from .comandos.ensamblar import AccionarUniones
             self.ejecutar_comando(AccionarUniones(), valores={"union": clave})
+        elif accion == "activar_componente":
+            self.doc.activar_componente(clave)       # no recalcula ni entra en el deshacer: solo avisa al documento
         elif accion == "fijar_componente":
             from ..timeline.ops_ensamblar import OpComponente
             op = self.doc.operacion(clave)

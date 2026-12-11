@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · B-1136.** «Activar componente» / «Volver al predeterminado» en el menú real del componente (navegador.py `_menu`, handler `activar_componente` en ventana.py); quitado el bloque muerto de acciones_navegador. Test: test_p23_navegador::test_b1136.
 - **2026-12-11 · Ideas del SDK.** P-446 a P-450 (plugin llama a plugin, macros grabadas, «pedile a la IA», galería con un clic, diseño que viaja con sus plugins), después del SDK. Sin código.
 - **2026-12-11 · B-1134.** Capturar posición descuenta lo que ya mueve el antecesor (`_capturar_arrastres`). `test_posicion_asm.py` (24 OK), ruff limpio.
 - **2026-12-11 · P-440 (parcial).** Medido: el custodio gastaba ~365 de 560 ms importando el boceto (gestor→sdk); `sdk` ahora se importa por función y el custodio espera con `proceso.wait`: 560→370 ms. Motor persistente descartado (el motor es ~47 ms). Previa: `"previa": true` (SDK 1.27). Tests: `test_sdk_motor`, `test_sdk_custodia_nativa`.
