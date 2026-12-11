@@ -10,8 +10,12 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace as N
 
 import pytest
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.BRepTools import BRepTools
+from OCP.gp import gp_Pnt
 
 from omnicad import api, sdk, sdk_motor
 from omnicad import sdk_ejecutor_nativo as ejecutor
@@ -19,9 +23,10 @@ from omnicad import sdk_gestor_nativo as gestor
 from omnicad import sdk_paquetes_nativos as paquetes
 from omnicad.api.herramientas_boceto import boceto_activo, seleccionar_perfiles
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import malla as ml
 from omnicad.nucleo import referencias as refs
 from omnicad.timeline.documento import Documento
-from omnicad.timeline.operaciones import OpExtrusion, OpPrimitiva
+from omnicad.timeline.operaciones import OPERACIONES_CUERPO, TIPOS_OPERACION, OpExtrusion, OpPrimitiva
 from test_sdk_ejemplos import activar  # noqa: F401 (fixture: instala y activa ejemplos)
 
 EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "11_motor_externo"
@@ -187,8 +192,6 @@ def test_motor_mal_declarado():
 
 def test_con_ventana_ni_la_previa_ni_el_calculo_se_hacen_en_su_hilo(falso):
     """Previa: la manda `_previa_pesada` al trabajador. Aceptar y recalcular: `_tarda_por_si` pide el proceso aparte."""
-    from types import SimpleNamespace as N
-
     from omnicad.ui.comando import PREVIA_APARTE, PanelComando
 
     op = sdk_motor.OperacionMotor.__subclasses__()[-1]("op9", caras=[], altura="5", giro="0")
@@ -198,6 +201,94 @@ def test_con_ventana_ni_la_previa_ni_el_calculo_se_hacen_en_su_hilo(falso):
     doc = Documento()
     doc.al_esperar = lambda: None
     assert doc._tarda_por_si([op]) and not doc._tarda_por_si([OpPrimitiva("op1")])
+
+
+# --- P-439: Nuevo / Unir / Cortar / Intersecar -------------------------------------------------------------------
+class _Bloque(sdk.OperacionMotor):
+    TIPO, ETIQUETA = "plugin_prueba__bloque", "Bloque"
+    PARAMS = {"operacion": "nuevo", "objetivos": []}
+    MOTOR = ("motor_torsion", "calcular")
+
+
+_CAMPOS_BLOQUE = (("operacion", "Operación", "opciones", {"opciones": dict(OPERACIONES_CUERPO)}),
+                  ("objetivos", "Cuerpos", "cuerpos",
+                   {"opcional": True, "visible_si": {"operacion": ("unir", "cortar", "intersecar")}}))
+
+
+@pytest.fixture
+def bloque(monkeypatch, tmp_path):
+    """Un motor que devuelve un bloque de 100 × 100 desde z = 3 hasta z = 8, en el formato que pida la prueba."""
+    pedidos, formato = [], ["brep"]
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, _Bloque.TIPO, (_Bloque, _CAMPOS_BLOQUE, "extruir", "Bloque"))
+    monkeypatch.setitem(TIPOS_OPERACION, _Bloque.TIPO, _Bloque)
+
+    def iniciar(nombre, tarea, entradas=None, **_):
+        trabajo = tmp_path / f"trabajo{len(pedidos)}"
+        (trabajo / "salida").mkdir(parents=True)
+        entradas["pedido"](trabajo / "pedido.json")
+        pedidos.append(json.loads((trabajo / "pedido.json").read_text(encoding="utf-8")))
+        salida = trabajo / "salida" / f"resultado.{formato[0]}"
+        caja = BRepPrimAPI_MakeBox(gp_Pnt(-50, -50, 3), gp_Pnt(50, 50, 8)).Shape()
+        if formato[0] == "brep":
+            assert BRepTools.Write_s(caja, str(salida))
+        else:
+            vertices, caras = geo.triangulos_indexados(caja, 0.1)
+            ml.escribir_stl(ml.Malla(vertices, caras), salida)
+        return N(carpeta=trabajo, salida_motor="", mensaje="", esperar=lambda: "terminado",
+                 cancelar=lambda: None, descartar=lambda: None)
+
+    def instalados():
+        manifiesto = _manifiesto()
+        manifiesto["tasks"]["calcular"]["outputs"]["resultado"]["format"] = formato[0]
+        return {"motor_torsion": {"manifest": manifiesto}}
+
+    monkeypatch.setattr(gestor, "instalados", instalados)
+    monkeypatch.setattr(ejecutor, "iniciar_tarea", iniciar)
+    return N(pedidos=pedidos, formato=formato)
+
+
+def _bloque(sesion, **params):
+    return api.llamar(sesion, "run_operation", {"type": _Bloque.TIPO, "params": params})
+
+
+@pytest.mark.parametrize("operacion,volumen", [("cortar", 1200), ("unir", 51200), ("intersecar", 800)])
+def test_la_booleana_con_el_solido_del_motor(bloque, operacion, volumen):
+    sesion, _cara = _sesion_con_cara()          # caja de 20 × 20 × 5
+    base = sesion.doc.operaciones[-1].id
+    respuesta = _bloque(sesion, operacion=operacion)
+    assert respuesta["ok"], respuesta
+    cuerpos = list(sesion.doc.estado_final.cuerpos.values())
+    assert len(cuerpos) == 1 and geo.es_valida(cuerpos[0].forma)
+    assert geo.volumen_exacto(cuerpos[0].forma) == pytest.approx(volumen, rel=1e-6)
+    assert base in sesion.doc.operaciones[-1].dependencias()          # automático: depende del que tocó
+    assert bloque.pedidos[-1]["valores"] == {}                        # la booleana es de OmniCAD, no del motor
+
+
+def test_la_booleana_con_cuerpos_elegidos(bloque):
+    sesion, _cara = _sesion_con_cara()
+    cuerpo = _cuerpo(sesion).id
+    sesion.doc.agregar(OpPrimitiva(sesion.doc.nuevo_id(), forma="caja", ancho="6", largo="6", alto="6"))
+    respuesta = _bloque(sesion, operacion="cortar", objetivos=[cuerpo])
+    assert respuesta["ok"], respuesta
+    volumenes = sorted(geo.volumen_exacto(c.forma) for c in sesion.doc.estado_final.cuerpos.values())
+    assert volumenes == pytest.approx([216, 1200])                    # el no elegido queda entero
+
+
+@pytest.mark.parametrize("formato,operacion,texto", [("stl", "cortar", "BREP"), ("brep", "restar", "restar")])
+def test_la_booleana_que_no_se_puede_hacer_no_cambia_nada(bloque, formato, operacion, texto):
+    sesion, _cara = _sesion_con_cara()
+    bloque.formato[0] = formato
+    antes = len(sesion.doc.operaciones)
+    respuesta = _bloque(sesion, operacion=operacion)
+    assert respuesta["error_kind"] == "OPERATION_FAILED" and texto in respuesta["mensaje"], respuesta
+    assert len(sesion.doc.operaciones) == antes
+    assert not bloque.pedidos          # se sabe antes: el motor ni arranca
+
+
+def test_un_campo_operacion_propio_del_plugin_sigue_yendo_al_motor():
+    propio = [("operacion", "opciones", {"opciones": {"liso": "Liso", "rugoso": "Rugoso"}})]
+    fusion = [("operacion", "opciones", {"opciones": dict(OPERACIONES_CUERPO)})]
+    assert not _Bloque("op1")._booleana(propio) and _Bloque("op1")._booleana(fusion)
 
 
 # --- los dos .omplugin, instalados y aislados de verdad ------------------------------------------------------------

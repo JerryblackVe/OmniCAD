@@ -119,7 +119,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`; Unir y Cortar con un motor externo, `"1.25"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -937,7 +937,20 @@ La tarea del motor declara un puerto de entrada `pedido` (json, `"source": "file
   desde su `normal`.
 - Un campo en plural manda una lista; uno `opcional` sin elegir no viaja. Los campos `archivo` no se admiten: el motor
   corre aislado.
-- El motor escribe la geometría en `resultado`. STL entra como cuerpo de malla; BREP y STEP, como sólido o superficie.
+- El motor escribe la geometría en `resultado`. STL y 3MF entran como cuerpo de malla; BREP y STEP, como sólido o
+  superficie.
+- **Nuevo / Unir / Cortar / Intersecar** (SDK 1.25, `sdk_minimo="1.25"`): declará el campo `operacion` y, si querés
+  que la persona elija sobre qué, `objetivos`. La base hace la booleana con el sólido del motor (tiene que ser BREP o
+  STEP): sin `objetivos` elegidos, sobre los cuerpos que toque. Esos dos campos no viajan en el pedido.
+
+  ```python
+  PARAMS = {..., "operacion": "nuevo", "objetivos": []}
+
+  ("operacion", "Operación", "opciones",
+   {"opciones": {"nuevo": "Cuerpo nuevo", "unir": "Unir", "cortar": "Cortar", "intersecar": "Intersecar"}}),
+  ("objetivos", "Cuerpos", "cuerpos",
+   {"opcional": True, "visible_si": {"operacion": ("unir", "cortar", "intersecar")}}),
+  ```
 - Para fallar: escribí `ERROR <mensaje>` en la salida y terminá con código distinto de 0 (es lo que ve la persona).
   `AVISO <mensaje>` marca el paso en amarillo.
 
