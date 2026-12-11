@@ -1363,8 +1363,16 @@ def _capturar_arrastres(sesion):
         doc.reemplazar(uid, OpUnion(op.id, op.nombre, op.suprimida, **dict(
             op.p, **nuevos, accionada=siguiente_accion(doc.operaciones))))
     for comp, d in p.libres.items():
+        # el paso de un antecesor ya lleva a sus subcomponentes (familia): acá va solo lo que falte (B-1134)
+        padre, vistos = p.estado.componentes[comp].get("padre") or "", set()
+        while padre and padre not in p.libres and padre not in vistos:
+            vistos.add(padre)
+            padre = p.estado.componentes.get(padre, {}).get("padre") or ""
+        d = [a - b for a, b in zip(d, p.libres.get(padre, (0.0, 0.0, 0.0)), strict=True)]
+        if max(map(abs, d)) < 1e-9:
+            continue
         op = OpPosicionInicial(doc.nuevo_id(), nombre_paso(sesion, None, "Posición inicial", OpPosicionInicial), componente=comp,
-                               **{c: f"{v:.9g} mm" for c, v in zip("xyz", d, strict=True)})
+                                **{c: f"{v:.9g} mm" for c, v in zip("xyz", d, strict=True)})
         doc.agregar(op)
         cuelga = (i for i, o in enumerate(doc.operaciones) if p.estado.uniones.get(o.id, {}).get("comp2") == comp)
         primera = next(cuelga, None)
