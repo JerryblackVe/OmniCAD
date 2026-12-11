@@ -183,6 +183,21 @@ def test_el_ejemplo_engancha_por_la_api(instalar):
     assert [c["name"] for c in _llamar(sesion, "get_plugin_overlays")["layers"]] == ["snap_candidates"]
 
 
+def test_el_plugin_engancha_en_lo_resuelto_no_en_lo_guardado(instalar):
+    instalar(True)
+    sesion = api.Sesion()
+    _llamar(sesion, "create_parameter", name="largo", expression="20 mm")
+    boceto = _llamar(sesion, "create_sketch", plane="XY")["sketch"]["id"]
+    _llamar(sesion, "draw_line", sketch=boceto, start_x=5, start_y=5, end_x=25, end_y=5)
+    (linea,) = sesion.paso(boceto).boceto.curvas
+    p0, p1 = sesion.paso(boceto).boceto.curvas[linea].puntos()
+    _llamar(sesion, "add_dimension", sketch=boceto, type="distance", entities=[p0, p1], value="largo")
+    _llamar(sesion, "set_parameter", name="largo", expression="40 mm")    # la punta pasa de x=25 a x=45
+    informe = _llamar(sesion, POSTE, sketch=boceto, points=[[45.2, 5.1]], snap=0.5)
+    assert informe["snaps"][0] is not None and informe["snaps"][0]["type"] == "endpoint"
+    assert _centro_y_union(sesion.paso(boceto).boceto)[0] == p1
+
+
 # ------------------------------------------------------------ en la ventana
 @pytest.fixture
 def ventana(instalar, monkeypatch, tmp_path):
@@ -278,4 +293,16 @@ def test_el_poste_engancha_con_el_mouse_igual_que_por_la_api(ventana, monkeypatc
     QTest.qWait(300)
     centro, union = _centro_y_union(lienzo.b)
     assert union == [] and lienzo.b.coords(centro) == pytest.approx((15, 5), abs=0.6)
+    assert len(lienzo.b.curvas) == 3                                  # sin aro: no promete una unión que no va a haber
+    lienzo.deshacer()
+    QTest.qWait(100)
+
+    lienzo.ajustes_inf.update(restricciones_auto=True, inferencias=False)    # sin ayudas, el lienzo tampoco ata
+    _mover(lienzo, medio)
+    dibujadas.clear()
+    lienzo.grab()
+    assert len(dibujadas) == sin_aro
+    QTest.mouseClick(lienzo, Qt.LeftButton, pos=medio)
+    QTest.qWait(300)
+    assert _centro_y_union(lienzo.b)[1] == [] and len(lienzo.b.curvas) == 3
     assert sdk_vista.capas(v.doc) == {} or "snap_candidates" not in sdk_vista.capas(v.doc)

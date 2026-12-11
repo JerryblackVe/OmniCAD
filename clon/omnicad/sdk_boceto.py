@@ -5,6 +5,7 @@ nativas. La ventana la usa con el mouse (ui/boceto_plugins.py) y la CLI/MCP como
 las dos son UNA transacción, y si algo falla el boceto queda como estaba."""
 import math
 from copy import deepcopy
+from dataclasses import replace
 
 from .restricciones.boceto import ErrorBoceto
 from .restricciones.inferencia import Indice, candidatos, uniones
@@ -52,7 +53,7 @@ class Trazo:
 
     def __init__(self, boceto, elegidos=(), *, referencia=None, indice=None, restringir=True):
         """`referencia`: el boceto contra el que se engancha, si no es el mismo en el que se dibuja (la vista previa
-        dibuja en uno vacío). `restringir`: False si el usuario apagó las restricciones automáticas."""
+        dibuja en uno vacío). `restringir`: False si el usuario apagó las ayudas o las restricciones automáticas."""
         self._b = boceto
         self._ref = boceto if referencia is None else referencia
         self._indice, self._restringir = indice, restringir
@@ -99,8 +100,12 @@ class Trazo:
                                                       | set(self._b.curvas) - antes_curvas)
         if self._indice is None or self._ref is self._b or self._indice.b is not self._ref:
             self._indice = Indice(self._ref, self._indice)       # el de referencia, si no se dibuja en él, no cambia
-        return candidatos(self._ref, tuple(map(float, xy)), tolerancia, excluir=nuevos, indice=self._indice,
-                          rejilla=rejilla)
+        lista = candidatos(self._ref, tuple(map(float, xy)), tolerancia, excluir=nuevos, indice=self._indice,
+                           rejilla=rejilla)
+        if self._restringir:
+            return lista
+        # sin ataduras solo queda unido lo que se comparte (un punto que ya estaba) o el origen
+        return [c if c.punto is not None else replace(c, restriccion=None) for c in lista]
 
     def candidato(self, xy, tolerancia=JUSTO_AHI, rejilla=None):
         """El primero de `candidatos`, o None."""
@@ -117,7 +122,7 @@ class Trazo:
         if propio and c.punto is not None:
             return c.punto
         pid = self.punto(c.xy)
-        if propio and self._restringir:
+        if propio:
             for tipo, objetivo in uniones(c):
                 self._b.agregar_restriccion(tipo, [pid, objetivo])
         return pid
@@ -232,10 +237,11 @@ def herramienta_de_boceto(declaracion):
             raise error("INVALID_ARGUMENTS", str(e)) from e
         if snap is None:
             return _dibujar(sesion, sketch, lambda b: correr(declaracion, b, puntos, valores, selection or ()),
-                            anclar=True)
+                            anclar=True, desde_solver=True)          # engancha sobre lo resuelto, como la ventana
         hallados = []
         informe = _dibujar(sesion, sketch, lambda b: hallados.extend(_correr_enganchado(
-            declaracion, b, puntos, valores, selection or (), snap)), anclar=True, sin_conflicto="El enganche")
+            declaracion, b, puntos, valores, selection or (), snap)), anclar=True, desde_solver=True,
+                            sin_conflicto="El enganche")
         informe["snaps"] = [None if c is None else {"type": _NOMBRE.get(c.tipo, c.tipo), "x": round(c.xy[0], 6),
                                                     "y": round(c.xy[1], 6), "persistent": c.persistente}
                             for c in hallados]

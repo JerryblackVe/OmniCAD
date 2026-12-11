@@ -2,6 +2,7 @@
 
 Se usan como las herramientas nativas (clics con enganche, vista previa, opciones en la tarjeta, Esc). El plugin solo
 aporta `funcion(trazo, puntos, valores)`: acá no hay ramas por plugin."""
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence, QPen
 
 from .. import sdk_boceto
@@ -53,7 +54,9 @@ def aplicar(lienzo, h, puntos):
 
 
 def _restringe(lienzo):
-    return lienzo.ajustes_inf["restricciones_auto"]
+    """Lo mismo que apaga las uniones en las herramientas nativas (`_ajustar`): ayudas, ataduras automáticas o Ctrl."""
+    return (lienzo.ajustes_inf["inferencias"] and lienzo.ajustes_inf["restricciones_auto"]
+            and not lienzo._modificadores_raton & Qt.ControlModifier)
 
 
 def terminar(lienzo, h):

@@ -445,7 +445,8 @@ def poste(trazo, puntos, valores):
   tiene `tipo`, `xy`, `etiqueta`, `punto` (id o None), `restriccion` y `persistente`.
 - `persistente` False es un enganche **solo visual** (alineación, horizontal, rejilla): ubica el punto y no lo ata.
   True deja una unión que se mantiene al mover (punto compartido, coincidente, punto medio, origen).
-- `trazo.enganchar` respeta «restricciones automáticas»: si el usuario las apagó, ubica el punto sin atarlo.
+- Si el usuario apagó las ayudas o las «restricciones automáticas» (o mantiene Ctrl), `persistente` es False y
+  `trazo.enganchar` ubica el punto sin atarlo; compartir un punto que ya estaba y el origen siguen igual.
 - Solo engancha con lo que ya había: no con lo que la propia herramienta va creando.
 - En la ventana los puntos de los clics ya llegan enganchados. Los agentes mandan puntos literales; con `snap`
   (radio en mm) enganchan como un clic, y el resultado trae `snaps`: por punto, `type`, `x`, `y` y `persistent`, o
