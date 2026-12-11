@@ -119,7 +119,7 @@ def test_el_vigia_inactivo_cuesta_menos_del_1_por_ciento():
     hilo = threading.Thread(target=correr)
     pared = time.perf_counter()
     hilo.start()
-    time.sleep(3.0)
+    time.sleep(6.0)     # B-1130: Windows cuenta la CPU en pasos de 15,6 ms; en 3 s, dos pasos ya pasaban el 1 %
     parar.set()
     hilo.join()
     pared = time.perf_counter() - pared

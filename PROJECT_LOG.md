@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · B-1130.** El test del vigía mide 6 s (Windows cuenta CPU de a 15,6 ms). Verde en la PC.
 - **2026-12-11 · B-1121.** Vaciado en Linux: el cruce de la malla era una arista que sólo toca el vértice compartido (triángulos casi coplanares); ya no cuenta. WSL: 0 cruces, mismo volumen; `test_cruce_en_el_vertice_compartido_no_cuenta`.
 - **2026-12-11 · B-1118.** Humo: el 2.º clic del rectángulo caía en el agujero de la placa y el enganche de B-1056 lo proyectaba (como Fusion); se movió a (30, 30). Humo en Windows: TODO OK.
 - **2026-12-11 · CI-pruebas.** `pruebas.yml`: ruff, suite y humo (Linux) en GitHub; `ci_tests.py` corta trabados en Linux. Corrida final 48783827531; rojos nuevos B-1118 a B-1130, esperados B-1094 y B-1095. Rama `pruebas/ci`.
