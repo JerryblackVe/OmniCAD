@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · Seguimiento/componentes.** 20 hallazgos de la revisión en cola: B-1134 a B-1148, ASM-21 a ASM-23, P-444 y P-445 (M5 sumado a ASM-18). 4 altos tras B-1117 en `ahora.md`. Totales recontados. Sin código.
 - **2026-12-11 · Traspaso CI-pruebas arreglos.** Rama `item/CI-pruebas` sin mergear. Corrida 48808908530: solo B-1094, B-1095 y B-1119 (22.04). Abiertos B-1126/27/29 y 1131–1133. Informe: CI_informe_arreglos.md.
 - **2026-12-11 · B-1119 (Parcial), B-1124.** El solver se compara con su tolerancia (queda Ubuntu 22.04). La previa barata: mejor de 3, cada una con el comando recién abierto (11–21 ms).
 - **2026-12-11 · B-1122, 1128, 1125.** Confirmados en GitHub (48801180854): fuentes en Linux 24.04 y motor en 22.04 (61 pasan, tope de memoria avisa «memoria»).

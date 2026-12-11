@@ -32,19 +32,32 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
 | 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 | 5 | B-1117 | Smart Gizmo (Gerardo 11/12): Mover/copiar: los anillos giran por otro eje al combinar giros |
-| 6 | P-433 | Smart Gizmo (Gerardo 11/12): Centros de cara, arista y círculo como puntos de Mover/copiar |
-| 7 | P-434 | Smart Gizmo (Gerardo 11/12): Centro de un hueco no circular |
-| 8 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
-| 9 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
-| 10 | P-435 | Smart Gizmo (Gerardo 11/12): Guías punteadas y medidas en vivo |
-| 11 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
-| 12 | P-437 | Smart Gizmo (Gerardo 11/12): Simetría y ejes principales |
-| 13 | P-438 | Smart Gizmo (Gerardo 11/12): Repartir piezas y apoyar en cualquier plano |
-| 14 | P-439 | SDK, límites para plugins (Gerardo 11/12): Unir y cortar desde un motor externo |
-| 15 | P-440 | SDK, límites para plugins (Gerardo 11/12): Motor externo persistente y previa rápida |
-| 16 | P-441 | SDK, límites para plugins (Gerardo 11/12): Geometría exacta hacia el motor externo |
-| 17 | P-442 | SDK, límites para plugins (Gerardo 11/12): Un solo paquete instalable |
-| 18 | P-443 | SDK, límites para plugins (Gerardo 11/12): Asas que siguen la pieza y enganchan |
+| 6 | B-1134 | Componentes (revisión 11/12): Capturar posición mueve el doble a los hijos |
+| 7 | B-1135, B-1139, B-1140 | Componentes (revisión 11/12): el componente activo: lo nuevo no sigue a la unión, «Padre» miente y borrar suelta todo |
+| 8 | B-1136 | Componentes (revisión 11/12): «Activar componente» no aparece en la ventana |
+| 9 | B-1137 | Componentes (revisión 11/12): renombrar no se ve hasta recalcular |
+| 10 | B-1138, B-1145 | Componentes (revisión 11/12): «Fijar» no anda con todos los componentes; una sola función que los cree |
+| 11 | B-1141, B-1142 | Componentes (revisión 11/12): copias a la raíz; «Uniones de animación» sin todos los movimientos |
+| 12 | B-1143, B-1144, B-1146, B-1147, B-1148 | Componentes (revisión 11/12): arreglos chicos (los «Sin verificar», primero reproducir) |
+| 13 | P-444 | Componentes (revisión 11/12): velocidad con muchos componentes |
+| 14 | P-433 | Smart Gizmo (Gerardo 11/12): Centros de cara, arista y círculo como puntos de Mover/copiar |
+| 15 | P-434 | Smart Gizmo (Gerardo 11/12): Centro de un hueco no circular |
+| 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
+| 17 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
+| 18 | P-435 | Smart Gizmo (Gerardo 11/12): Guías punteadas y medidas en vivo |
+| 19 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
+| 20 | P-437 | Smart Gizmo (Gerardo 11/12): Simetría y ejes principales |
+| 21 | P-438 | Smart Gizmo (Gerardo 11/12): Repartir piezas y apoyar en cualquier plano |
+| 22 | P-439 | SDK, límites para plugins (Gerardo 11/12): Unir y cortar desde un motor externo |
+| 23 | P-440 | SDK, límites para plugins (Gerardo 11/12): Motor externo persistente y previa rápida |
+| 24 | P-441 | SDK, límites para plugins (Gerardo 11/12): Geometría exacta hacia el motor externo |
+| 25 | P-442 | SDK, límites para plugins (Gerardo 11/12): Un solo paquete instalable |
+| 26 | P-443 | SDK, límites para plugins (Gerardo 11/12): Asas que siguen la pieza y enganchan |
+| 27 | ASM-21 | Componentes (revisión 11/12): abrir un .f3d conserva los componentes |
+| 28 | ASM-22 | Componentes (revisión 11/12): exportar STEP con componentes y nombres |
+| 29 | ASM-23 | Componentes (revisión 11/12): insertar un diseño sin aplanarlo |
+| 30 | ASM-18 | Componentes (revisión 11/12): «Crear componentes a partir de cuerpos»: uno por cuerpo |
+| 31 | P-445 | Componentes (revisión 11/12): marcar «(anclado)» en el Navegador |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).
 
