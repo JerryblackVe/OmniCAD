@@ -1827,6 +1827,12 @@ def _cruces_triangulacion(origen, destino=None):
     hit = (fraccion > 1e-6) & (fraccion < 1 - 1e-6) & (idx >= 0)
     if propia:
         hit &= idx != duenio
+    # B-1121: una arista que termina en un vértice del triángulo tocado sólo lo toca ahí; en triángulos casi coplanares
+    # el redondeo corre ese punto hacia adentro de la arista (en Linux, 0,00008 mm) y contaba un cruce que no existe.
+    k = np.flatnonzero(hit)
+    tocados = destino[idx[k]]
+    for punta in (o[k], o[k] + d[k]):
+        hit[k[(np.linalg.norm(tocados - punta[:, None], axis=2) <= 1e-6).any(axis=1)]] = False
     return int(np.count_nonzero(hit))
 
 
