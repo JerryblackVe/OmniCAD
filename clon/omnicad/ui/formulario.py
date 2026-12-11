@@ -296,6 +296,12 @@ def fila_mensaje(ancho, alto_min=0):
     return zona, simbolo, texto
 
 
+def un_renglon(texto, tope=60):
+    """UX-9: el mensaje en un renglón de `tope` letras como mucho; el resto va aparte (tooltip o «Más información»)."""
+    texto = " ".join(str(texto).split())
+    return texto if len(texto) <= tope else texto[:tope - 1] + "…"
+
+
 def poner_mensaje(simbolo, texto, contenido, tipo):
     """Muestra `contenido` en una línea hecha con `fila_mensaje`; `tipo` (ver TIPOS_MENSAJE) elige símbolo y color."""
     marca, color = TIPOS_MENSAJE[tipo]

@@ -214,3 +214,17 @@ def test_la_tarjeta_pide_la_seleccion_que_falta(ventana, monkeypatch):
     panel.aceptar()
     assert not elegidos
     panel.cancelar()
+
+
+def test_el_error_de_la_previa_de_un_plugin_es_un_renglon_con_el_texto_entero_aparte(activar, ventana, monkeypatch):
+    activar("05_accion")
+    panel = _abrir(ventana, monkeypatch, TIPO)
+    panel.set_valor("espesor", "0 mm")
+    panel.aceptar()
+    QApplication.processEvents()
+    texto = panel.mensaje.text()
+    assert 0 < len(texto) <= 60 and "\n" not in texto                  # P-410 / UX-9
+    ancho = panel.mensaje.maximumWidth()
+    assert "distancia" in texto and panel.mensaje.fontMetrics().horizontalAdvance(texto) <= ancho
+    assert texto.endswith("…") and "recibió 0 mm" in panel.mensaje.toolTip()     # lo que no entra, en el tooltip
+    panel.cancelar()

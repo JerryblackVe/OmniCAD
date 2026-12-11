@@ -25,6 +25,7 @@ from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
 from ..comando import (Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
                        Opciones, Personalizado, Seleccion, Texto, buscar_misma, hits, hits_cuerpos)
+from ..formulario import un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
 
 _UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
@@ -33,6 +34,7 @@ _UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
 class _ComandoPlugin(Comando):
     ACEPTAR_A_LA_DERECHA = True
     GRIS_SIN_DATOS = True
+    ERROR_EN_UN_RENGLON = True       # P-410: el error que levanta el plugin no ocupa 2 renglones en la tarjeta
     CAMPOS_SDK = ()
     _en_vista = None          # controles y dibujos del plugin mientras la tarjeta está abierta
 
@@ -521,9 +523,7 @@ def _archivo(panel, clave, extras):
     return boton
 
 
-def _renglon(texto):
-    texto = " ".join(texto.split())                  # UX-9: un renglón de 60 letras
-    return texto if len(texto) <= 60 else texto[:59] + "…"
+_renglon = un_renglon
 
 
 def _icono_comando(tipo, icono):

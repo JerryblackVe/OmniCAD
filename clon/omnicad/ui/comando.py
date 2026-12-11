@@ -32,7 +32,7 @@ from ..registro_uso.ganchos import error as registrar_error
 from . import formato, preajustes_ui, temas
 from .campo_expresion import CampoExpresion
 from .formulario import (ANCHO_ETIQUETA, ANCHOS, NumeroDecimal, Seccion, armar_cabecera, describir_ref, recordar_en_experto,
-                         describir_seleccion, fila_mensaje, poner_mensaje, texto_filtros)
+                         describir_seleccion, fila_mensaje, poner_mensaje, texto_filtros, un_renglon)
 from .iconos import icono
 from .tipos_cuerpo import icono_cuerpo
 
@@ -289,6 +289,7 @@ class Comando:
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     TEXTO_ACEPTAR = "Aceptar"
     ACEPTAR_A_LA_DERECHA = False
+    ERROR_EN_UN_RENGLON = False   # UX-9: el error del panel se acorta a 1 renglón y el texto entero queda en el tooltip
     GRIS_SIN_DATOS = False   # UX-7: mientras falte algo por elegir, Aceptar gris (el motivo, en el renglón de abajo)
     SIN_OP = False           # comandos que no agregan un paso al timeline (aspecto, medir…): usan `aplicar`
     # PL2 (Plasticity: teclas de opción a la vista): lo que hace cada tecla MIENTRAS el comando está
@@ -2464,7 +2465,12 @@ class PanelComando(QFrame):
             else:                           # aviso, calculando e instrucción no son fallas (B-332)
                 registrar_aviso(origen="comando", comando=self.comando.CLAVE, mensaje=texto)
         self._uso_error = texto
-        poner_mensaje(self.icono_mensaje, self.mensaje, texto, tipo)
+        corto = un_renglon(texto) if self.comando.ERROR_EN_UN_RENGLON else texto
+        if corto != texto or self.comando.ERROR_EN_UN_RENGLON:      # y que entre en el ancho del panel: un renglón de verdad
+            ancho = self.mensaje.maximumWidth() - 4
+            corto = self.mensaje.fontMetrics().elidedText(corto, Qt.ElideRight, ancho) if ancho > 0 else corto
+        poner_mensaje(self.icono_mensaje, self.mensaje, corto, tipo)
+        self.mensaje.setToolTip(texto if corto != texto else "")
         self._reubicar()                       # el mensaje puede agrandar el panel: que siga entrando en el visor
 
     # ------------------------------------------------------------ cierre
