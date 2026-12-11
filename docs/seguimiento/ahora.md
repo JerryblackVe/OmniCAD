@@ -19,14 +19,13 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | p1104-cinta (worktree B-1104) | B-1104 | El menú de CREAR no tapa la cinta; después B-1105 |
 | p424-archivo (worktree P-424) | P-424 | SDK 3.0 · un diseño ajeno no hace que un plugin lea una ruta sin avisar |
 | p409-importar (worktree P-409) | P-409 | SDK 3.0 · un importador lento de plugin no traba la ventana |
-| p425-enganches (worktree P-425) | P-425 | SDK 3.0 · enganches e inferencias para plugins |
 | p426-selectores (worktree P-426) | P-426 | SDK 3.0 · selectores y tarjetas avanzadas |
 
 ## Sigue (en orden)
 
 **Gerardo, 10/12:** B-1104 y B-1105 en curso. Después, P-421 (reorganizar los botones desde la cinta). P-422 (avisar cuando haya kernel nuevo), después del SDK.
 
-**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-404, P-407, P-395 (SDK 1.14), P-396 (SDK 1.15) y P-406 (SDK 1.16); en curso P-425 y P-426, y después P-427…P-430. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
+**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-404, P-407, P-395 (SDK 1.14), P-396 (SDK 1.15) y P-406 (SDK 1.16); P-425 (SDK 1.19) en su rama, en curso P-426, y después P-427…P-430. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 

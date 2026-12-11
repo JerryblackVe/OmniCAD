@@ -1,4 +1,4 @@
-"""SDK 1.14 · Comandos de boceto de un plugin, sin Qt.
+"""SDK 1.14 · Comandos de boceto de un plugin, sin Qt. SDK 1.19: enganches (`Trazo.candidato` y `Trazo.enganchar`).
 
 `funcion(trazo, puntos, valores)` crea geometría por `Trazo`, con el mismo núcleo y el mismo solver que las herramientas
 nativas. La ventana la usa con el mouse (ui/boceto_plugins.py) y la CLI/MCP como herramienta `plugin_<id>__<nombre>`:
@@ -7,6 +7,9 @@ import math
 from copy import deepcopy
 
 from .restricciones.boceto import ErrorBoceto
+from .restricciones.inferencia import Indice, candidatos, uniones
+
+JUSTO_AHI = 1e-6     # mm: los clics llegan ya enganchados (ventana y `snap`), así que se pregunta qué hay en ese lugar
 
 TIPOS_CAMPO_BOCETO = ("longitud", "angulo", "escalar", "entero", "casilla", "opciones")
 TOPE_PUNTOS_BOCETO = 500
@@ -47,8 +50,13 @@ class Trazo:
     """Lo único con lo que un plugin toca el boceto. Los puntos son (x, y) del boceto en mm o ids de puntos que ya
     existen; todo devuelve ids. `elegidos`: lo que estaba seleccionado al usar el comando."""
 
-    def __init__(self, boceto, elegidos=()):
+    def __init__(self, boceto, elegidos=(), *, referencia=None, indice=None, restringir=True):
+        """`referencia`: el boceto contra el que se engancha, si no es el mismo en el que se dibuja (la vista previa
+        dibuja en uno vacío). `restringir`: False si el usuario apagó las restricciones automáticas."""
         self._b = boceto
+        self._ref = boceto if referencia is None else referencia
+        self._indice, self._restringir = indice, restringir
+        self._antes = (set(self._ref.puntos), set(self._ref.curvas))     # solo engancha con lo que ya había
         self.elegidos = tuple(elegidos)
 
     def punto(self, xy):
@@ -80,6 +88,39 @@ class Trazo:
     def cota(self, tipo, entidades, expresion):
         """«distancia», «distancia_h», «distancia_v», «radio», «diametro», «angulo»; expresion: número o texto."""
         return self._b.agregar_cota(tipo, list(entidades), str(expresion))
+
+    # ------------------------------------------------------------ enganches (SDK 1.19)
+    def candidatos(self, xy, tolerancia=JUSTO_AHI, rejilla=None):
+        """Lo que engancha en `xy`, la mejor primero: puntos, origen, punto medio, intersección, sobre la curva,
+        alineaciones y (con `rejilla`, el paso en mm) la rejilla. Cada uno tiene `tipo`, `xy`, `etiqueta`, `punto`
+        (id o None), `restriccion` y `persistente` (False: enganche solo visual)."""
+        antes_puntos, antes_curvas = self._antes
+        nuevos = () if self._ref is not self._b else (set(self._b.puntos) - antes_puntos
+                                                      | set(self._b.curvas) - antes_curvas)
+        if self._indice is None or self._ref is self._b or self._indice.b is not self._ref:
+            self._indice = Indice(self._ref, self._indice)       # el de referencia, si no se dibuja en él, no cambia
+        return candidatos(self._ref, tuple(map(float, xy)), tolerancia, excluir=nuevos, indice=self._indice,
+                          rejilla=rejilla)
+
+    def candidato(self, xy, tolerancia=JUSTO_AHI, rejilla=None):
+        """El primero de `candidatos`, o None."""
+        lista = self.candidatos(xy, tolerancia, rejilla)
+        return lista[0] if lista else None
+
+    def enganchar(self, xy, tolerancia=JUSTO_AHI):
+        """El id de un punto en lo que engancha cerca de `xy`: el punto que ya estaba (se comparte), o uno nuevo atado
+        con la restricción persistente (punto medio, coincidente). Si el enganche es visual, o no hay, queda libre."""
+        c = self.candidato(xy, tolerancia)
+        if c is None:
+            return self.punto(xy)
+        propio = self._ref is self._b                       # en la vista previa los ids son de otro boceto
+        if propio and c.punto is not None:
+            return c.punto
+        pid = self.punto(c.xy)
+        if propio and self._restringir:
+            for tipo, objetivo in uniones(c):
+                self._b.agregar_restriccion(tipo, [pid, objetivo])
+        return pid
 
     # ------------------------------------------------------------ leer
     def coords(self, punto):
@@ -137,35 +178,68 @@ def valores_validos(declaracion, pedidos, parametros=None):
     return valores
 
 
-def correr(declaracion, boceto, puntos, valores, elegidos=()):
-    """Aplica el comando a `boceto`. Quien llama pone la transacción (copia, solver y vuelta atrás)."""
+def correr(declaracion, boceto, puntos, valores, elegidos=(), **enganche):
+    """Aplica el comando a `boceto`. Quien llama pone la transacción (copia, solver y vuelta atrás). `enganche`: los
+    extras de `Trazo` (referencia, indice, restringir)."""
     try:
-        declaracion.funcion(Trazo(boceto, elegidos), list(puntos), dict(valores))
+        declaracion.funcion(Trazo(boceto, elegidos, **enganche), list(puntos), dict(valores))
     except ErrorBoceto:
         raise
     except Exception as e:                      # un error del plugin no puede tirar el boceto
         raise ErrorBoceto(f"{declaracion.ETIQUETA}: {e}") from e
 
 
+def _correr_enganchado(declaracion, boceto, puntos, valores, elegidos, radio):
+    """`correr` como si cada punto fuera un clic con ese radio de enganche: el punto salta a lo que haya y, si es
+    persistente, los puntos que el comando deje ahí quedan atados (lo mismo que hace la ventana). Devuelve qué enganchó."""
+    hallados = []
+    for p in puntos:
+        lista = candidatos(boceto, p, radio)
+        hallados.append(lista[0] if lista else None)
+    antes = set(boceto.puntos)
+    correr(declaracion, boceto, [p if c is None else c.xy for p, c in zip(puntos, hallados, strict=True)], valores,
+           elegidos)
+    nuevos = sorted(set(boceto.puntos) - antes)
+    for c in filter(None, hallados):
+        pid = next((i for i in nuevos if math.dist(boceto.coords(i), c.xy) < JUSTO_AHI), None)
+        for tipo, objetivo in uniones(c) if pid is not None else ():
+            if not any(r.tipo == tipo and set(r.entidades) == {pid, objetivo} for r in boceto.restricciones.values()):
+                boceto.agregar_restriccion(tipo, [pid, objetivo])
+    return hallados
+
+
 def herramienta_de_boceto(declaracion):
     """La función que se registra en el catálogo MCP/CLI."""
     def boceto_plugin(sesion, sketch: str | None = None, points: list | None = None, values: dict | None = None,
-                      selection: list | None = None):
+                      selection: list | None = None, snap: float | None = None):
         """
         sketch: boceto donde dibujar (id o nombre; sin él, el último).
         points: puntos como [x, y] en mm del boceto, los que se marcarían con el mouse.
         values: valores de la tarjeta, {campo: valor}; lo que no se pase usa su valor de fábrica.
         selection: ids de entidades del boceto sobre las que actúa.
+        snap: radio de enganche en mm; cada punto salta a lo que haya como al hacer clic en la ventana (extremo,
+            centro, punto medio, cruce…) y queda atado si el enganche es persistente. Sin él, los puntos van tal cual.
         """
         from .api.errores import error
         from .api.herramientas_boceto import _dibujar
+        from .api.herramientas_inferencia import _NOMBRE
+        if snap is not None and not 0 < snap <= 1000:
+            raise error("INVALID_ARGUMENTS", "snap es un radio en mm: mayor que 0 y hasta 1000.")
         try:
             puntos = puntos_validos(declaracion, points)
             valores = valores_validos(declaracion, values, sesion.doc.parametros)
         except ValueError as e:
             raise error("INVALID_ARGUMENTS", str(e)) from e
-        return _dibujar(sesion, sketch, lambda b: correr(declaracion, b, puntos, valores, selection or ()),
-                        anclar=True)
+        if snap is None:
+            return _dibujar(sesion, sketch, lambda b: correr(declaracion, b, puntos, valores, selection or ()),
+                            anclar=True)
+        hallados = []
+        informe = _dibujar(sesion, sketch, lambda b: hallados.extend(_correr_enganchado(
+            declaracion, b, puntos, valores, selection or (), snap)), anclar=True, sin_conflicto="El enganche")
+        informe["snaps"] = [None if c is None else {"type": _NOMBRE.get(c.tipo, c.tipo), "x": round(c.xy[0], 6),
+                                                    "y": round(c.xy[1], 6), "persistent": c.persistente}
+                            for c in hallados]
+        return informe
     return boceto_plugin
 
 

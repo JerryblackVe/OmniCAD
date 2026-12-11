@@ -14,6 +14,9 @@ from .boceto import (CON_CENTRO, Boceto, caja_primitiva, dominio, evaluar_primit
 # Familias que se pueden encender o apagar (parámetro `tipos`).
 TIPOS_INFERENCIA = ("medio", "interseccion", "tangente", "perpendicular", "curva", "alineacion", "horizontal",
                     "vertical", "paralela", "igual")
+# P-425: lo que ya está en el boceto y engancha antes que cualquier ayuda (`candidatos`)
+TIPOS_PUNTO = ("extremo", "centro", "punto", "origen")
+_ETIQUETA_PUNTO = {"extremo": "Extremo", "centro": "Centro", "punto": "Punto"}
 FACTOR_HISTERESIS = 1.4        # un candidato que ya estaba activo sigue hasta esta fracción más lejos de la tolerancia
 RADIO_DIRECCION = 25           # shortcut: paralela/perpendicular/colineal solo con líneas a menos de 25 tolerancias del cursor
 TOPE_CRUCES = 8                # shortcut: solo se cruzan las 8 curvas más cercanas al cursor; subir si falta alguna
@@ -42,6 +45,64 @@ class Inferencia:
 
     def clave(self):
         return (self.tipo, self.objetivo, self.referencias)
+
+    @property
+    def punto(self):
+        """Id del punto del boceto que es el candidato (extremo, centro o punto), o None."""
+        return self.objetivo if self.tipo in TIPOS_PUNTO else None
+
+    @property
+    def persistente(self):
+        """True si confirmar acá deja una restricción (el origen, fijo); False: es un enganche solo visual."""
+        return self.restriccion is not None or self.tipo == "origen"
+
+
+def uniones(inf):
+    """[(tipo, id)]: las restricciones que dejan un PUNTO atado donde dice `inf`; [] si la ayuda es visual o es de un
+    tramo (horizontal, paralela, igual…). La usan el editor (clics) y los plugins (`Trazo.enganchar`)."""
+    r = inf.restriccion
+    if not r or inf.objetivo is None:
+        return []
+    if r[0] in ("coincidente", "punto_medio"):
+        salida = [tuple(r[:2])]
+        if inf.tipo == "interseccion":
+            salida.append(tuple(r[2]))                      # el punto queda sobre las dos curvas
+        return salida
+    if inf.tipo == "tangente" or ("coincidente", inf.objetivo) in r[2:]:
+        return [("coincidente", inf.objetivo)]              # el punto de contacto queda sobre la curva
+    return []
+
+
+def candidatos(b: Boceto, cursor_xy, tol_mm, base=None, excluir=(), coincidente=False, *, tipos=None, indice=None,
+               rejilla=None, **opciones) -> list[Inferencia]:
+    """Todo lo que engancha en `cursor_xy`, en el orden del editor: puntos que ya están, origen, las `inferencias` y la
+    rejilla (`rejilla`: paso en mm; None, sin ella). `tipos`: de `TIPOS_PUNTO` y `TIPOS_INFERENCIA` (None = todos);
+    el resto, como en `inferencias`."""
+    from . import objetos
+    indice = indice if indice is not None and indice.b is b else Indice(b)
+    tipos = set(TIPOS_PUNTO + TIPOS_INFERENCIA if tipos is None else tipos)
+    x, y = cursor_xy
+    internos = {p for cid in objetos.indice(b) for p in b.curvas[cid].puntos()}
+    centros = {c.centro for c in b.curvas.values() if c.tipo in CON_CENTRO}
+    extremos = {p for c in b.curvas.values() for p in c.extremos() or ()} - centros
+    salida = []
+    for i in np.nonzero(np.hypot(indice.rx - x, indice.ry - y) <= tol_mm)[0]:
+        rx, ry, clase, pid, _duenos = indice.refs[i]
+        if clase not in ("punto", "centro") or pid <= 0 or pid in excluir or pid in internos:
+            continue
+        tipo = "centro" if pid in centros else "extremo" if pid in extremos else "punto"
+        if tipo in tipos:
+            salida.append(Inferencia(tipo, (float(rx), float(ry)), pid, ("coincidente", pid), [],
+                                     _ETIQUETA_PUNTO[tipo], math.dist((rx, ry), cursor_xy), -2))
+    salida.sort(key=lambda c: (c.distancia, c.objetivo))
+    if "origen" in tipos and math.hypot(x, y) <= tol_mm:
+        salida.append(Inferencia("origen", (0.0, 0.0), None, None, [], "Origen", math.hypot(x, y), -1))
+    salida += inferencias(b, cursor_xy, tol_mm, base, excluir, coincidente, indice=indice,
+                          tipos=tipos & set(TIPOS_INFERENCIA), **opciones)
+    if rejilla:
+        xy = (round(x / rejilla) * rejilla, round(y / rejilla) * rejilla)
+        salida.append(Inferencia("rejilla", xy, None, None, [], "Rejilla", math.dist(xy, cursor_xy), 99))
+    return salida
 
 
 class Indice:

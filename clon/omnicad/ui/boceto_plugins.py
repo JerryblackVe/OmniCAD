@@ -48,7 +48,12 @@ def aplicar(lienzo, h, puntos):
         lienzo.mensaje.emit(str(e))
         return False
     elegidos = list(lienzo.seleccion)
-    return lienzo.aplicar_cambio(lambda: sdk_boceto.correr(d, lienzo.b, puntos, valores, elegidos))
+    return lienzo.aplicar_cambio(lambda: sdk_boceto.correr(d, lienzo.b, puntos, valores, elegidos,
+                                                           restringir=_restringe(lienzo)))
+
+
+def _restringe(lienzo):
+    return lienzo.ajustes_inf["restricciones_auto"]
 
 
 def terminar(lienzo, h):
@@ -69,7 +74,10 @@ def previa(lienzo, pintor, color, h, cursor):
     from ..restricciones.boceto_geometria import puntos_primitiva
     tmp = Boceto()
     try:
-        sdk_boceto.correr(d, tmp, puntos, _valores(lienzo, h))
+        # se dibuja en un boceto vacío, pero engancha contra el de verdad: así el plugin ve qué hay bajo el cursor
+        indice = lienzo._indice_inf if lienzo._indice_clave == lienzo._clave_geometria() else None
+        sdk_boceto.correr(d, tmp, puntos, _valores(lienzo, h), referencia=lienzo.b, indice=indice,
+                          restringir=_restringe(lienzo))
         primitivas = list(tmp.geometria(incluir_construccion=True))
     except (ErrorBoceto, ValueError):
         return                  # todavía no alcanza (o el plugin necesita geometría que acá no está)
