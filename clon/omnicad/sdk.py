@@ -17,6 +17,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import numpy as np
 
@@ -28,7 +29,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 1
-VERSION_SDK = "1.33"
+VERSION_SDK = "1.34"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -64,6 +65,8 @@ _TOPE_CAMPOS = 15
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 _TOPE_TEXTO = 1000
 _TOPE_CAPAS = 20      # capas de dibujos por plugin y documento
+_TOPE_REQUIERE = 8    # plugins de los que uno puede depender
+_NUMEROS_VERSION = re.compile(r"\d+(\.\d+)*")
 EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado",
            "paso_borrado", "paso_suprimido", "cambio_deshecho", "cambio_rehecho", "parametro_cambiado",
            "seleccion_cambiada", "documento_cerrado",                                              # desde SDK 1.10
@@ -401,6 +404,78 @@ def _cargado(nombre):
         motivo = ERRORES_CARGA.get(nombre)
         raise ValueError(f"El plugin {nombre} no está activo" + (f": {motivo}" if motivo else ""))
     return CARGADOS[nombre]
+
+
+def _numeros(version):
+    """«1.2.0rc1» → (1, 2, 0): los números del principio; () si no empieza con uno."""
+    coincide = _NUMEROS_VERSION.match(version or "")
+    return tuple(int(n) for n in coincide.group().split(".")) if coincide else ()
+
+
+def _es_mas_vieja(version, minima):
+    a, b = _numeros(version), _numeros(minima)
+    largo = max(len(a), len(b))
+    return a + (0,) * (largo - len(a)) < b + (0,) * (largo - len(b))
+
+
+def _version_de_paquete(punto, ruta):
+    """Versión del paquete del plugin (METADATA de la rueda o del paquete instalado); None si no se puede leer."""
+    try:
+        if ruta is None:
+            return getattr(getattr(punto, "dist", None), "version", None)
+        with ZipFile(ruta) as zip_:
+            meta = next(n for n in zip_.namelist() if n.count("/") == 1 and n.endswith(".dist-info/METADATA"))
+            return next(linea[9:].strip() for linea in zip_.read(meta).decode("utf-8").splitlines()
+                        if linea.startswith("Version: "))
+    except Exception:    # noqa: BLE001 — sin versión, solo falla quien pide una mínima
+        return None
+
+
+def _comprobar_dependencia(nombre, minima):
+    """SDK 1.34: ValueError con qué hacer si el plugin `nombre` no está activo o es más viejo que `minima`."""
+    if nombre not in CARGADOS:
+        motivo = ERRORES_CARGA.get(nombre)
+        raise ValueError(f"Necesita el plugin «{nombre}»" + (f", que no cargó: {motivo}" if motivo else
+                                                           ": instalalo y activalo en Archivo › Plugins"))
+    version = CARGADOS[nombre].version
+    if minima is not None and (version is None or _es_mas_vieja(version, minima)):
+        raise ValueError(f"Necesita el plugin «{nombre}» {minima} o más nuevo; tiene {version or 'una versión sin leer'}")
+
+
+def _validar_requiere(plugin, nombre, catalogo):
+    """Al cargar: cada plugin que necesita está activo, es lo bastante nuevo y tiene las herramientas que usa."""
+    for dependencia, (herramientas, minima) in plugin._requiere.items():
+        if dependencia == nombre:
+            raise ValueError("Un plugin no puede necesitarse a sí mismo")
+        _comprobar_dependencia(dependencia, minima)
+        for herramienta in herramientas:
+            if f"plugin_{dependencia}__{herramienta}" not in catalogo:
+                raise ValueError(f"El plugin «{dependencia}» no tiene la herramienta «{herramienta}»")
+
+
+def _con_dependencias_primero(preparados):
+    """Los IDs a cargar con lo que necesitan antes (el orden de la lista autorizada es alfabético). Un ciclo no se
+    carga: cada uno queda en ERRORES_CARGA con el camino."""
+    orden, ciclos = [], set()
+
+    def visitar(nombre, camino):
+        if nombre in orden or nombre in ciclos:
+            return
+        if nombre in camino:
+            miembros = camino[camino.index(nombre):]
+            for miembro in miembros:
+                ciclos.add(miembro)
+                ERRORES_CARGA[miembro] = "Dependencia circular: " + " → ".join((*miembros, nombre))
+            return
+        for dependencia in preparados[nombre][0]._requiere:
+            if dependencia in preparados:
+                visitar(dependencia, [*camino, nombre])
+        if nombre not in ciclos:
+            orden.append(nombre)
+
+    for nombre in preparados:
+        visitar(nombre, [])
+    return orden
 
 
 def emitir(evento, doc, detalle):
@@ -811,6 +886,8 @@ class Plugin:
             raise ValueError("La descripción del plugin es un texto")
         self.version_api, self.sdk_minimo, self.descripcion = version_api, sdk_minimo, descripcion.strip()
         self.id = None          # lo pone OmniCAD al cargarlo
+        self.version = None     # la del paquete (pyproject.toml); la lee OmniCAD al cargarlo
+        self._requiere = {}     # id del plugin → (herramientas que usa, versión mínima o None)
         self._herramientas = {}
         self._operaciones = []
         self._comandos = {}
@@ -954,6 +1031,38 @@ class Plugin:
         if self.id is None:
             raise ValueError("El plugin todavía no está cargado: no tiene datos")
         return self.id
+
+    def requiere(self, plugin, herramientas, *, version_minima=None):
+        """SDK 1.34: declara que este plugin usa estas herramientas (nombres cortos, sin `plugin_<id>__`) de otro
+        plugin, con `version_minima` («1.2») si hace falta. Al cargar se comprueba que el otro esté activo, sea esa
+        versión o más nueva y tenga esas herramientas; si no, este plugin no carga y `list_plugins` dice qué falta.
+        Se usa con `plugin.llamar`. Activar este plugin no activa el otro: lo decide la persona."""
+        if not _id_valido(plugin) or plugin in self._requiere or len(self._requiere) >= _TOPE_REQUIERE:
+            raise ValueError(f"ID de plugin inválido, repetido o más de {_TOPE_REQUIERE} dependencias: {plugin!r}")
+        herramientas = (herramientas,) if isinstance(herramientas, str) else tuple(herramientas)
+        if not herramientas or not all(isinstance(h, str) and _NOMBRE.fullmatch(h) and "__" not in h
+                                       for h in herramientas):
+            raise ValueError(f"«{plugin}»: declará de 1 a más nombres de herramienta válidos")
+        if version_minima is not None and not (isinstance(version_minima, str)
+                                               and _NUMEROS_VERSION.fullmatch(version_minima)):
+            raise ValueError(f"«{plugin}»: la versión mínima va como «1.2» o «1.2.3»")
+        self._requiere[plugin] = (tuple(dict.fromkeys(herramientas)), version_minima)
+
+    def llamar(self, sesion, plugin, herramienta, args=None):
+        """SDK 1.34: llama la herramienta `herramienta` de un plugin que este declaró con `requiere` y devuelve su
+        resultado; si falla, lanza `ErrorAPI` como `sdk.llamar`. Usar solo lo declarado es una regla de este SDK, no una
+        caja de seguridad: un plugin Python corre con los permisos de OmniCAD. Se usa en herramientas, acciones y
+        paneles, no en `ejecutar` ni en eventos."""
+        from .api.errores import error
+        declarado = self._requiere.get(plugin)
+        if declarado is None or herramienta not in declarado[0]:
+            raise error("INVALID_ARGUMENTS", f"Este plugin no declaró que usa «{herramienta}» de «{plugin}».",
+                        "Agregá `plugin.requiere(\"" + str(plugin) + "\", [\"" + str(herramienta) + "\"])`.")
+        try:
+            _comprobar_dependencia(plugin, declarado[1])
+        except ValueError as exc:
+            raise error("PLUGIN_NOT_LOADED", str(exc)) from None
+        return llamar(sesion, f"plugin_{plugin}__{herramienta}", args)
 
     def operacion(self, clase):
         """Declara una subclase de Operacion con TIPO estable y prefijado."""
@@ -1381,10 +1490,8 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
         _LOG.exception("No se pudieron descubrir plugins")
         return
     fechas = {}
+    preparados = {}     # id → (Plugin, ruta): se importan todos antes de registrar, para cargar primero lo que otro necesita
     for nombre in permitidos:
-        anterior = catalogo.copy()
-        tipos = operaciones.TIPOS_OPERACION if operaciones is not None else None
-        anteriores = tipos.copy() if tipos is not None else None
         try:
             if not _id_valido(nombre):
                 raise ValueError("Nombre de plugin inválido")
@@ -1396,12 +1503,25 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
                     raise ValueError("Plugin ausente o duplicado")
                 punto, ruta = coincidencias[0]
                 plugin = sdk_paquetes.cargar(punto, ruta)
+                if isinstance(plugin, Plugin):
+                    plugin.version = _version_de_paquete(punto, ruta)
             if not isinstance(plugin, Plugin):
                 raise ValueError("El punto de entrada debe ser un objeto Plugin (plugin = Plugin(1))")
+            preparados[nombre] = (plugin, ruta)
+        except Exception as exc:
+            ERRORES_CARGA[nombre] = str(exc) or type(exc).__name__
+            _LOG.exception("No se pudo cargar el plugin %s", nombre)
+    for nombre in _con_dependencias_primero(preparados):
+        plugin, ruta = preparados[nombre]
+        anterior = catalogo.copy()
+        tipos = operaciones.TIPOS_OPERACION if operaciones is not None else None
+        anteriores = tipos.copy() if tipos is not None else None
+        try:
             if plugin.version_api != VERSION_API:
                 raise ValueError(f"El plugin usa la API {plugin.version_api!r}; esta OmniCAD tiene la API {VERSION_API}")
             if plugin.sdk_minimo is not None and _version(plugin.sdk_minimo) > _version(VERSION_SDK):
                 raise ValueError(f"El plugin necesita el SDK {plugin.sdk_minimo}; esta OmniCAD tiene el {VERSION_SDK}")
+            _validar_requiere(plugin, nombre, catalogo)
             if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._acciones or plugin._eventos
                     or plugin._formatos or plugin._bocetos or plugin._barras):
                 raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción, boceto, formato o "

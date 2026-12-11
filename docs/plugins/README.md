@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.31** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.34** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -146,7 +146,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`; Unir y Cortar con un motor externo, `"1.25"`, `sdk.Triada`, `sobre_resultado` y `enganche`, `"1.28"`; miniaturas y barras de avance en la vista, `"1.29"`; la tarjeta y las asas en el manifiesto de un plugin nativo, `"1.30"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`; Unir y Cortar con un motor externo, `"1.25"`, `sdk.Triada`, `sobre_resultado` y `enganche`, `"1.28"`; miniaturas y barras de avance en la vista, `"1.29"`; la tarjeta y las asas en el manifiesto de un plugin nativo, `"1.30"`; usar herramientas de otro plugin, `"1.34"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -190,6 +190,43 @@ def volumen_total(sesion, cuerpo: str = ""):
   `raise error("INVALID_ARGUMENTS", "El cuerpo tiene que ser sólido.")`.
 - Uso: `omnicad call plugin_medidas__volumen_total --doc pieza.omnicad` o, desde un agente, la herramienta MCP del
   mismo nombre.
+
+### Usar herramientas de otro plugin (SDK 1.34)
+
+Un plugin puede apoyarse en las herramientas que otro plugin ya hizo, en vez de copiar su código. Lo declara y lo usa así:
+
+```python
+from omnicad.sdk import Plugin
+
+plugin = Plugin(1, sdk_minimo="1.34", descripcion="Cuadruplica con el plugin medidas.")
+plugin.requiere("medidas", ["volumen_total"], version_minima="1.2")
+
+
+@plugin.herramienta("doble_volumen", "El doble del volumen total.")
+def doble_volumen(sesion):
+    """Sin parámetros."""
+    return {"volume_mm3": 2 * plugin.llamar(sesion, "medidas", "volumen_total")["volume_mm3"]}
+```
+
+- `plugin.requiere(id, herramientas, *, version_minima=None)`: el ID del otro plugin y los nombres cortos de las
+  herramientas que usa (sin `plugin_<id>__`). Hasta 8 plugins. `version_minima` («1.2») se compara con la versión del
+  `pyproject.toml` del otro, número por número (1.10 es más nueva que 1.9).
+- `plugin.llamar(sesion, id, herramienta, args=None)`: como `sdk.llamar` (un solo paso de deshacer con el resto de la
+  acción; si falla, no queda nada), pero solo con lo declarado. Va en herramientas, acciones y paneles, no en `ejecutar`
+  de una operación ni en eventos.
+- **Se comprueba al cargar.** El otro plugin tiene que estar instalado y activo, ser de la versión mínima o más nueva y
+  tener esas herramientas. Si no, **tu plugin no carga** y `list_plugins` (y Archivo › Plugins) dice en un renglón qué
+  falta: «Necesita el plugin «medidas»: instalalo y activalo en Archivo › Plugins». Los plugins que se necesitan entre
+  sí en círculo no cargan.
+- **Orden.** OmniCAD carga primero lo que otro necesita, aunque su ID venga después en el alfabeto. Se vuelve a
+  comprobar en cada llamada: si el otro plugin se recarga con una versión vieja o falla al recargar, la llamada falla
+  con ese mismo mensaje y no rompe el resto; si la persona lo desactiva, al reiniciar tu plugin no carga y dice por qué.
+- **Permiso.** Activar tu plugin **no** activa al otro: lo decide la persona. `list_plugins` muestra `version` y
+  `requires` (`plugin`, `tools`, `min_version`) de cada uno.
+- **Límite honesto.** Un plugin Python corre con los permisos de OmniCAD: «solo lo declarado» es una regla del SDK que
+  protege de errores y deja a la persona ver qué usa cada plugin, no una caja de seguridad. Los plugins nativos
+  (`.omplugin`) no reciben llamadas ni las hacen: su motor sigue aislado y se corre con sus tareas (`start_plugin_task`,
+  que exige que la persona los haya autorizado).
 
 ## Operaciones del timeline
 

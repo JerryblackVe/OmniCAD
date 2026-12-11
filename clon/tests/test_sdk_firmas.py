@@ -51,6 +51,8 @@ FIRMAS = {
     "Grafico": "(etiquetas: tuple, valores: tuple, tipo: str = 'barras', titulo: str = '') -> None",
     "Imagen": "(png: bytes, texto: str = '') -> None",
     "llamar": "(sesion, nombre, args=None)",
+    "Plugin.requiere": "(self, plugin, herramientas, *, version_minima=None)",       # SDK 1.34
+    "Plugin.llamar": "(self, sesion, plugin, herramienta, args=None)",
     "Plugin.datos": "(self, sesion, cuerpo=None)",
     "Plugin.guardar_datos": "(self, sesion, datos, cuerpo=None)",
     "Plugin.formato": "(self, extension, etiqueta, *, importar=None, exportar=None)",
