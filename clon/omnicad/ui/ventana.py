@@ -2333,7 +2333,7 @@ class VentanaPrincipal(QMainWindow):
                 p, ok = self.visor.puntos_pantalla(np.asarray(pts, float))
                 p = p[ok]
                 if cruce and linea and len(p) > 1:     # un punto cada 4 px: se puede cortar un tramo sin tocar sus puntas
-                    p = np.concatenate([np.linspace(a, b, int(np.hypot(*(b - a)) // 4) + 2)
+                    p = np.concatenate([np.linspace(a, b, int(min(np.hypot(*(b - a)), 16000) // 4) + 2)
                                         for a, b in zip(p[:-1], p[1:], strict=True)])
                 dentro = dentro_del_poligono(p, poligono) if len(p) else np.zeros(0, bool)
                 if len(dentro) and (dentro.any() if cruce else dentro.all()):

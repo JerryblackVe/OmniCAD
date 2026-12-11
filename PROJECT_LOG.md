@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-11 · P-426 (SDK 1.20).** «ampliar» (cadena, tipo, radio, tamaño) y lista en tarjetas de plugin, «rango», gris con motivo, ventana sobre aristas/vértices/caras; "expand" en MCP/CLI; ejemplo `14_selectores`; `test_sdk_selectores.py`.
+- **2026-12-11 · P-426 (SDK 1.20).** «ampliar», lista, «rango», gris con motivo, ventana/lazo, `expand`, `geo.longitud`; ejemplo `14_`, `test_sdk_selectores`. Tests del SDK y cinta OK, ruff limpio. En `item/P-426`, sin push ni merge. B-1112, B-1114.
 - **2026-12-11 · Integración.** En main P-424, P-409, P-425 (SDK 1.19), B-1104 y B-1105; ruff y tests de cada una verdes. Suite completa y humo, de noche. Sin push.
 - **2026-12-11 · Traspaso OmniCAD · P-425 (SDK 1.19).** `trazo.candidato`/`enganchar`, `infer_sketch_snap` (puntos, rejilla, `persistent`, `show`), `snap`, ejemplo `13_`, `test_sdk_enganche`. 2486 OK, ruff limpio. En `item/P-425`, sin push ni merge. Nueva P-431.
 - **2026-12-10 · Traspaso OmniCAD · P-395 (SDK 1.14).** Controles y dibujos en la vista, herramientas de boceto y avisos de tarjeta/boceto (ejemplo `10_`, `test_sdk_vista`). Carteles de la vista sin encimarse; main (SDK 1.16) ya mergeado. Sin push ni merge a main; quedan P-425…P-430, B-1108 y la prueba de novato.

@@ -193,6 +193,7 @@ def _medio_del_borde(v):
 def test_un_clic_toma_la_cadena_la_lista_la_muestra_y_el_rango_esta_en_gris(ventana):
     v, pasos = ventana, len(ventana.doc.operaciones)
     panel = _abrir(v)
+    assert not panel.boton_ok.isEnabled() and "arista" in panel.mensaje.text()     # sin elegir: gris con motivo
     _clic(v, _medio_del_borde(v))
     assert len(panel.valores["aristas"]) == 8
     assert panel.filas_sel["aristas"].tabla.rowCount() == 8
@@ -218,6 +219,10 @@ def test_un_clic_toma_la_cadena_la_lista_la_muestra_y_el_rango_esta_en_gris(vent
     QApplication.processEvents()
     assert len(v.panel.valores["aristas"]) == 8
     v.panel.cancelar()
+    QApplication.processEvents()
+    v.acciones["deshacer"].trigger()      # un solo paso: se va el redondeo entero
+    QApplication.processEvents()
+    assert len(v.doc.operaciones) == pasos
 
 
 def test_arrastrar_una_ventana_toma_las_aristas(ventana):
