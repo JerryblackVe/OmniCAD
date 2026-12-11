@@ -40,6 +40,11 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 11 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
 | 12 | P-437 | Smart Gizmo (Gerardo 11/12): Simetría y ejes principales |
 | 13 | P-438 | Smart Gizmo (Gerardo 11/12): Repartir piezas y apoyar en cualquier plano |
+| 14 | P-439 | SDK, límites para plugins (Gerardo 11/12): Unir y cortar desde un motor externo |
+| 15 | P-440 | SDK, límites para plugins (Gerardo 11/12): Motor externo persistente y previa rápida |
+| 16 | P-441 | SDK, límites para plugins (Gerardo 11/12): Geometría exacta hacia el motor externo |
+| 17 | P-442 | SDK, límites para plugins (Gerardo 11/12): Un solo paquete instalable |
+| 18 | P-443 | SDK, límites para plugins (Gerardo 11/12): Asas que siguen la pieza y enganchan |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).
 
