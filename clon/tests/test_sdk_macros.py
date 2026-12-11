@@ -191,3 +191,31 @@ def test_terminar_sin_pasos_no_guarda(datos, ventana):
     boton.trigger()
     boton.trigger()
     assert boton.text() == "Grabar macro" and not sdk_macros.grabando(ventana.doc) and sdk_macros.leer() == {}
+
+
+def test_el_rotulo_sigue_al_documento_activo(datos, ventana):
+    boton = ventana.acciones["macro_grabar"]
+    boton.trigger()                                                  # el documento 0 graba
+    _ok(Sesion(ventana.doc), "create_box", length=10, width=10, height=10)
+    assert boton.text() == "Parar macro"
+    ventana.abrir_en_pestana(Documento())                            # otra pestaña: ahí no se graba
+    QApplication.processEvents()
+    assert boton.text() == "Grabar macro" and "Grabar" in boton.iconText()
+    ventana.cambiar_pestana(0)                                       # y al volver sigue grabando
+    QApplication.processEvents()
+    assert boton.text() == "Parar macro" and sdk_macros.grabando(ventana.doc)
+    sdk_macros.cancelar(ventana.doc)
+
+
+def test_si_falla_la_recarga_el_mensaje_dice_que_quedo_guardada(datos, ventana, monkeypatch):
+    avisos = []
+    monkeypatch.setattr(ventana, "mensaje", lambda texto, *a, **k: avisos.append(texto))
+    monkeypatch.setattr(ventana, "recargar_plugin", lambda nombre: (_ for _ in ()).throw(ValueError("no carga")))
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: ("Cubo", True)))
+    boton = ventana.acciones["macro_grabar"]
+    boton.trigger()
+    _ok(Sesion(ventana.doc), "create_box", length=10, width=10, height=10)
+    boton.trigger()
+    assert "cubo" in sdk_macros.leer()                               # se guardó
+    assert any("quedó guardada" in a for a in avisos) and not any("No se pudo guardar" in a for a in avisos)
+    assert boton.text() == "Grabar macro"

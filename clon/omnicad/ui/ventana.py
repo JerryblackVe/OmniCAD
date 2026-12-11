@@ -1460,6 +1460,7 @@ class VentanaPrincipal(QMainWindow):
             self.modo_boceto.cancelar()
         self._cancelar_eleccion()
         self.doc = doc
+        self._rotulo_macro()
         from . import comando
         if comando.PREVIA_APARTE:       # FL-9: las previas van al trabajador: que tenga el documento armado antes de la primera
             # P-225: el texto de un STEP que el trabajador ya tiene no viaja otra vez (`aislado._receta_liviana`)
@@ -2148,6 +2149,13 @@ class VentanaPrincipal(QMainWindow):
             if self.doc.configuraciones.get("activa"):
                 self.mensaje(f"Configuración activa: {self.doc.configuraciones['activa']}", 5000)
 
+    def _rotulo_macro(self):
+        """P-447: la grabación es de cada documento; el botón dice «Parar macro» solo en el que está grabando."""
+        from .. import sdk_macros as mac
+        boton = getattr(self, "acciones", {}).get("macro_grabar")
+        if boton is not None:
+            self._texto_macro(boton, "Parar macro" if mac.grabando(self.doc) else "Grabar macro")
+
     @staticmethod
     def _texto_macro(boton, texto):
         """El botón de la cinta muestra `iconText`, no `text`: se cambian los dos."""
@@ -2175,11 +2183,15 @@ class VentanaPrincipal(QMainWindow):
         try:
             nombre = mac.nombre_libre(titulo, mac.leer())
             mac.terminar(self.doc, nombre, titulo.strip()[:60])
-            self.recargar_plugin(mac.ID)
         except ValueError as e:
             self.mensaje(f"⚠ No se pudo guardar la macro: {e}", 8000)
             return
-        self._texto_macro(boton, "Grabar macro")
+        self._texto_macro(boton, "Grabar macro")                 # ya quedó guardada: lo que sigue no la pierde
+        try:
+            self.recargar_plugin(mac.ID)
+        except ValueError as e:
+            self.mensaje(f"⚠ La macro quedó guardada, pero su botón no se pudo armar: {e}", 8000)
+            return
         self.mensaje(f"✓ Macro «{titulo.strip()}» guardada: está en UTILIDADES › COMPLEMENTOS")
 
     def secuencias(self):
