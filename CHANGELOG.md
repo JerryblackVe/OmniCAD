@@ -64,6 +64,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** si una llamada de un agente se deshace sola, los plugins se enteran y retiran lo que habían mostrado.
 - **Plugins:** el error de una tarjeta de plugin o de un formato que se inserta ahora cabe en un renglón, con el texto entero aparte (al pasar el cursor o en «Más información»).
 - **Plugins:** un clic sobre la vista previa de una tarjeta ya no deja la arista o cara de la previa: Aceptar usa la del modelo y no pide «Volvé a elegir».
+- **Plugins:** cuando un paso de un plugin falla por un valor de la tarjeta, además del mensaje se pinta el campo que hay que corregir.
 - **Plugins:** un diseño que te pasan ya no puede hacer que un plugin lea un archivo de tu PC o de la red sin avisar: el paso queda sin calcular hasta que elijas el archivo. En tus diseños anteriores se pide una vez.
 - **Cinta:** los menús de cada grupo se abren siempre debajo de su nombre sin tapar la cinta; si no entran, se recorren con la rueda o las flechas.
 - **Preferencias › Cinta:** arrastrar un botón de la tira ahora cambia su orden.

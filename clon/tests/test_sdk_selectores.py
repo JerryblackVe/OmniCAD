@@ -75,6 +75,23 @@ def test_una_referencia_de_la_vista_previa_se_rearma_sobre_el_modelo():
     sub = sdk.resolver_seleccion([rearmada], modelo, "aristas")[0].forma
     assert rearmada == refs.referencia(_cuerpo(modelo).id, sub, _cuerpo(modelo).forma)
     assert sdk.rearmar_referencia({"tipo": "arista", "cuerpo": "no_existe"}, modelo) == {"tipo": "arista", "cuerpo": "no_existe"}
+def test_el_error_de_un_paso_marca_su_campo_en_la_tarjeta(ventana):
+    """B-1114: «Ninguna arista tiene ese largo» pinta el rango como inválido, no solo el renglón del mensaje."""
+    panel = _abrir(ventana)
+    _clic(ventana, _medio_del_borde(ventana))
+    panel.widgets["filtrar"].setChecked(True)
+    rango = panel.widgets["largo"]
+    rango.numero_a.setValue(200)
+    rango.numero_b.setValue(300)
+    panel._calcular_previa_ahora(en_ventana=True)
+    QApplication.processEvents()
+    assert "Ninguna arista" in panel.mensaje.text()
+    assert "background" in rango.styleSheet() and panel._seleccion_invalida is rango
+    rango.numero_a.setValue(0)
+    rango.numero_b.setValue(100)
+    panel._calcular_previa_ahora(en_ventana=True)
+    QApplication.processEvents()
+    assert rango.styleSheet() == ""                       # con un rango que sirve, el campo vuelve a su color
 
 
 def test_ampliar_una_cadena_de_curvas_de_boceto():

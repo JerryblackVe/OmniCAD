@@ -21,7 +21,7 @@ class Redondeo(sdk.Compuesta):     # el redondeo lo hace el Empalme nativo: nada
             desde, hasta = v["largo"]
             elegidas = [r for r, e in zip(elegidas, entidades, strict=True) if desde <= sdk.geo.longitud(e.forma) <= hasta]
             if not elegidas:
-                raise sdk.ErrorOperacion("Ninguna arista tiene ese largo: cambiá el rango")
+                raise sdk.ErrorOperacion("Ninguna arista tiene ese largo: cambiá el rango", campo="largo")
         return [{"tipo": "empalme", "params": {"aristas": elegidas, "radio": v["radio"],
                                                "cadena_tangente": False}}]     # la cadena ya se eligió
 

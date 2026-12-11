@@ -202,7 +202,7 @@ Dentro de `ejecutar(self, estado, ctx)`:
 - `estado.nuevo_cuerpo(self.id, forma)` crea un cuerpo. Para unir o cortar contra uno existente:
   `aplicar_resultado(estado, ctx, self.id, forma, "unir" | "cortar" | "intersecar" | "nuevo", objetivo=id_cuerpo)`.
 - La geometría sale de `geo` (`from omnicad.sdk import geo`; ver «Qué puede importar un plugin»).
-- Para fallar: `raise ErrorOperacion("mensaje claro en español")`. El paso queda en rojo con ese texto.
+- Para fallar: `raise ErrorOperacion("mensaje claro en español")`. El paso queda en rojo con ese texto. Con `campo="clave"` (`ErrorOperacion("...", campo="largo")`) la tarjeta pinta además ese campo.
 
 **Reglas de oro** (si no, el modelo cambia solo al abrirlo otro día):
 

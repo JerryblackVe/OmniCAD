@@ -38,7 +38,11 @@ OPERACIONES_COMBINAR = {"unir": "Unir", "cortar": "Cortar", "intersecar": "Inter
 
 
 class ErrorOperacion(RuntimeError):
-    pass
+    """Un paso no se pudo calcular. `campo` (opcional): la clave del campo de la tarjeta que lo causó, para marcarlo."""
+
+    def __init__(self, *args, campo=""):
+        super().__init__(*args)
+        self.campo = campo
 
 
 class ParametroMalFormado(ErrorOperacion):
