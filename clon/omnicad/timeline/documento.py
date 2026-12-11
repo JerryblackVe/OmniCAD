@@ -938,6 +938,12 @@ class Documento:
     def eliminar(self, op_id):
         self.eliminar_varios([op_id])
 
+    def _nombre_visible(self, op):
+        """B-1152: el nombre que ve la persona en el navegador: el del cuerpo que crea el paso (si lo renombró), no el del paso."""
+        cuerpos = self.estado_final.cuerpos
+        creados = [c.nombre for cid, c in cuerpos.items() if cid.split(".c")[0] == op.id and c.nombre]
+        return creados[0] if len(creados) == 1 else op.nombre
+
     def eliminar_varios(self, ids):
         """Fusion: elegir varios pasos del timeline y Delete. Borra toda la selección en UN paso de deshacer; un paso
         que usa otro también elegido no cuenta como dependiente. Si queda uno fuera de la selección, rechaza y lo nombra."""
@@ -948,7 +954,8 @@ class Documento:
         elegidos = set(ids)
         deps = [d for x in ids for d in self.dependientes(x) if d.id not in elegidos]
         if deps:
-            raise ErrorDocumento("No se puede eliminar: la usan " + ", ".join(dict.fromkeys(d.nombre for d in deps)) + ".")
+            raise ErrorDocumento("No se puede eliminar: la usan "
+                                 + ", ".join(dict.fromkeys(self._nombre_visible(d) for d in deps)) + ".")
         quedan = [o for o in self.operaciones if o.id not in elegidos]
         tabla, contador = self._tabla_cotas(quedan)
         desde = min(idx[0], self._primer_afectado(tabla))
