@@ -374,10 +374,13 @@ def test_la_capa_queda_hasta_cambiar_de_documento(ventana):
     doc = v.doc
     v.set_documento(Documento())
     assert EJE not in v.visor._capas
+    boton = v.visor._quitar_dibujos
+    assert boton.isHidden()                     # el documento nuevo no tiene dibujos
     v.set_documento(doc)
-    assert EJE in v.visor._capas
-    sdk_vista.quitar_capas(doc)                 # la ventana se entera sola
-    assert EJE not in v.visor._capas
+    assert EJE in v.visor._capas and boton.isVisible()
+    assert abs(boton.geometry().center().x() - v.visor.width() // 2) <= 1 and boton.y() == 8
+    QTest.mouseClick(boton.findChild(QPushButton), Qt.LeftButton)     # P-431: la ventana se entera sola
+    assert EJE not in v.visor._capas and not sdk_vista.capas(doc) and boton.isHidden()
 
 
 def test_los_carteles_no_se_pisan(ventana):

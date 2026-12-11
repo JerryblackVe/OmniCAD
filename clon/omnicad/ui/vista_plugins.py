@@ -122,6 +122,13 @@ def pintar_capas_documento(visor, doc):
     for nombre, dibujos in capas.items():
         pintar(visor, nombre, dibujos)
     visor._capas_documento = set(capas)
+    boton = getattr(visor, "_quitar_dibujos", None)
+    if capas and boton is None:
+        boton = visor._quitar_dibujos = _QuitarDibujos(visor)
+    if boton is not None:
+        boton.doc = doc
+        boton.setVisible(bool(capas))
+        boton.ubicar()
 
 
 def escuchar(ventana):
@@ -183,6 +190,27 @@ def _poner_miniatura(etiqueta, dato, lado, error=""):
         return
     etiqueta.setToolTip("")
     etiqueta.setPixmap(pix.scaled(lado, lado, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+class _QuitarDibujos(_Control):
+    """P-431: arriba de la vista, solo mientras un plugin tiene dibujos puestos en el documento."""
+
+    def __init__(self, visor):
+        ayuda = "Quita las líneas y marcas que dejaron los plugins (no borra nada del diseño)"
+        super().__init__(visor, ayuda)
+        self.doc = None
+        boton = QPushButton("✕ Quitar dibujos", objectName="quitar_dibujos")
+        boton.clicked.connect(lambda: sdk_vista.quitar_capas(self.doc))
+        self.agregar(ayuda, boton)
+        visor.installEventFilter(self)
+
+    def ubicar(self):
+        self.adjustSize()
+        self.move((self.parentWidget().width() - self.width()) // 2, 8)
+        self.raise_()
+
+    def eventFilter(self, objeto, evento):
+        if evento.type() == QEvent.Resize:
+            self.ubicar()
+        return False
 
 
 class ControlesEnVista(QObject):
