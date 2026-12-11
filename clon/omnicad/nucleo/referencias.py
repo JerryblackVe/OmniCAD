@@ -64,6 +64,11 @@ def subformas(forma, tipo):
     return [conv(mapa.FindKey(i)) for i in range(1, mapa.Size() + 1)]
 
 
+def es_degenerada(arista):
+    """True si la arista no tiene curva (el polo de una esfera): no se puede elegir ni medir."""
+    return BRep_Tool.Degenerated_s(arista)
+
+
 def tipo_topologico(sub):
     t = sub.ShapeType()
     return {TopAbs_FACE: "cara", TopAbs_EDGE: "arista", TopAbs_VERTEX: "vertice"}.get(t)
