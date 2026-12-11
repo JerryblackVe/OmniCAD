@@ -61,6 +61,25 @@ def test_ampliar_por_cadena_tipo_radio_y_tamano():
     assert len(caras) == 8 and len(sdk.resolver_seleccion(caras, estado, "caras")) == 8
 
 
+def test_el_error_de_un_paso_marca_su_campo_en_la_tarjeta(ventana):
+    """B-1114: «Ninguna arista tiene ese largo» pinta el rango como inválido, no solo el renglón del mensaje."""
+    panel = _abrir(ventana)
+    _clic(ventana, _medio_del_borde(ventana))
+    panel.widgets["filtrar"].setChecked(True)
+    rango = panel.widgets["largo"]
+    rango.numero_a.setValue(200)
+    rango.numero_b.setValue(300)
+    panel._calcular_previa_ahora(en_ventana=True)
+    QApplication.processEvents()
+    assert "Ninguna arista" in panel.mensaje.text()
+    assert "background" in rango.styleSheet() and panel._seleccion_invalida is rango
+    rango.numero_a.setValue(0)
+    rango.numero_b.setValue(100)
+    panel._calcular_previa_ahora(en_ventana=True)
+    QApplication.processEvents()
+    assert rango.styleSheet() == ""                       # con un rango que sirve, el campo vuelve a su color
+
+
 def test_ampliar_una_cadena_de_curvas_de_boceto():
     boceto = Boceto()
     a = boceto.agregar_linea((0, 0), (10, 0))

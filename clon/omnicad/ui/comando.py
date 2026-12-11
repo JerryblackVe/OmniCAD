@@ -2121,6 +2121,7 @@ class PanelComando(QFrame):
             self._previa_aislada = True
         except Exception as e:  # noqa: BLE001 — se muestra el error del kernel como en Fusion
             self._mostrar(f"⚠ {e}", tipo="error")
+            self._marcar_campo_de(e)
             self._previa_vista(None)
             self.previa.emit(None)
             return
@@ -2451,6 +2452,16 @@ class PanelComando(QFrame):
                 prims = None
         self.manipuladores.mostrar_previa(prims)
 
+    def _marcar_campo_de(self, error):
+        """B-1114: si el error del paso nombra su campo (`ErrorOperacion(..., campo="largo")`), ese campo se pinta como
+        uno inválido; se despinta en la próxima previa."""
+        clave = getattr(error, "campo", "") or getattr(error.__cause__, "campo", "")
+        fila = self.filas_sel.get(clave)
+        w = fila.boton if fila is not None else dict.get(self.widgets, clave)
+        if w is not None:
+            self._seleccion_invalida = w
+            w.setStyleSheet(f"background: {temas.color('campo_error')};")
+
     def _mostrar(self, texto, aviso=False, tipo=None):
         """Estado del panel. `tipo`: instruccion (falta elegir algo), invalido (valor mal escrito), aviso, calculando o error;
         sin `tipo`, `aviso=True` es un aviso y lo demás un error. El símbolo acompaña al color."""
@@ -2501,6 +2512,7 @@ class PanelComando(QFrame):
                 if v is not None:
                     v.releer_espacios()          # P-400: la transacción volvió atrás lo que la ventana ya había leído
                 self._mostrar(str(fallo[0]), aviso=True)
+                self._marcar_campo_de(fallo[0])
                 return
             if not hecho:
                 return
