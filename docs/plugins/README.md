@@ -51,7 +51,7 @@ def suavizar(malla):
 
 Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
 `test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py`, `test_sdk_selectores.py`, `test_sdk_vista.py`,
-`test_sdk_enganche.py` y `test_camara.py`.
+`test_sdk_enganche.py`, `test_sdk_entrada.py`, `test_sdk_manipuladores.py` y `test_camara.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -69,6 +69,8 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`12_datos`](../../ejemplos/plugins/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
 | [`13_enganches`](../../ejemplos/plugins/13_enganches) | `enganches` | Una herramienta de boceto que engancha como las nativas y una acción que muestra los candidatos |
 | [`14_camara`](../../ejemplos/plugins/14_camara) | `mirar` | Acción que pone de frente la cara elegida (cámara y navegación) |
+| [`15_arrastre`](../../ejemplos/plugins/15_arrastre) | `arrastre` | Una marca que se arrastra con el mouse en la vista y en el boceto; Esc la devuelve |
+| [`16_manipuladores`](../../ejemplos/plugins/16_manipuladores) | `torre` | Extrusión con flecha, anillo, un asa propia que mueve dos campos y botones flotantes en grupo; una estrella de boceto que se estira |
 | [`17_selectores`](../../ejemplos/plugins/17_selectores) | `selectores` | Un clic elige la cadena tangente y la lista la muestra; selección por radio, rango y campo en gris (SDK 1.20) |
 
 ## La carpeta de un plugin
@@ -113,7 +115,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; asas propias y dibujos de pantalla, `"1.24"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -400,6 +402,37 @@ previa, al teclear se mueve el asa y Esc no deja nada. El plugin solo la declara
 - Una declaración mal armada no carga y `list_plugins` dice por qué. `describe_operation` informa en `handles` qué
   campo mueve cada asa.
 
+### Asas propias (SDK 1.24)
+
+`sdk.AsaPropia` es un asa que arma el plugin: sus dibujos, por dónde se arrastra y qué campos escribe. Un campo puede
+llevar varias, una de cada tipo: `{"asa": (sdk.Flecha("perfil"), sdk.AsaPropia("perfil", …))}`. Ejemplo completo:
+[`16_manipuladores`](../../ejemplos/plugins/16_manipuladores).
+Con dos asas en un campo, la caja del valor va con la del programa.
+
+```python
+def esquina(valores):                    # dónde está: (x, y) mm desde el ancla
+    return (valores["alto"] * math.tan(math.radians(valores["conicidad"])), valores["alto"])
+
+def mover(xy, valores):                  # qué escribe el arrastre: un solo gesto, dos campos
+    alto = max(xy[1], 1.0)
+    return {"alto": alto, "conicidad": math.degrees(math.atan2(xy[0], alto))}
+
+sdk.AsaPropia("perfil", guia="plano", direccion=(0, -1, 0), donde=esquina, mover=mover)
+```
+
+| Guía | Se arrastra | `medida` (lo que recibe `mover` y devuelve `donde`) |
+|---|---|---|
+| `"recta"` | Sobre una recta que sale del ancla en `direccion` | mm |
+| `"plano"` | En el plano de normal `direccion`; pide `donde` y `mover` | `(x, y)` mm desde el ancla (x: el X proyectado) |
+| `"giro"` | Alrededor de `direccion`, a `radio` mm | grados desde el X proyectado |
+
+- Sin `donde`, la medida es el valor del campo; sin `mover`, el arrastre escribe ese campo. `mover` solo escribe campos
+  numéricos de la tarjeta; `minimo` y `maximo` topean las guías `recta` y `giro`.
+- `dibujos(punto, valores)`: dibujos del asa alrededor de su punto (sin rótulos); sin él, un punto. `agarre`: a cuántos
+  píxeles se la toma (1 a 60).
+- Si el código del plugin falla, la tarjeta lo dice en un renglón y el asa no se ve.
+- Para los agentes, `drag_plugin_handle` devuelve lo que escribiría el arrastre; el resultado va a `run_operation`.
+
 ## La vista y el boceto
 
 SDK 1.14 (`sdk_minimo="1.14"`). Todo se declara con datos: el plugin no toca Qt. Ejemplo completo:
@@ -421,6 +454,17 @@ Un dibujo no es geometría: no se elige, no cuenta como paso y no se guarda. Coo
 
 Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 200 dibujos.
 
+SDK 1.24:
+
+- `pantalla=True` (en `Polilinea`, `Marcas`, `Relleno`, `Circunferencia`, `Vector`, `Medida`, `Rotulo`): las
+  coordenadas son píxeles de la vista, `(x, y)` desde arriba a la izquierda; un número negativo cuenta desde la
+  derecha o desde abajo. Quedan fijos aunque se mueva la cámara y el mouse los atraviesa. El texto arranca en su
+  punto (con una coordenada negativa, termina ahí).
+- `sdk.en_plano(plano, *dibujos)`: escribe los dibujos con puntos `(x, y)` del plano (`"XY"`, `"XZ"`, `"YZ"` o el de
+  `sdk.resolver_perfiles`) y los devuelve en 3D.
+- `sdk.fantasma(forma)` (la forma casi transparente, `alfa=0.2`) y `sdk.silueta(forma)` (su borde visto desde la
+  cámara, `ancho=2`): para mostrar un antes o un después sin crear un cuerpo.
+
 - **Mientras la tarjeta está abierta:** `plugin.comando(…, vista=funcion)` (y `plugin.accion(…, vista=funcion)`).
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
   vale). Se vuelve a llamar con cada cambio, así que tiene que ser rápida y no tocar el documento.
@@ -440,6 +484,7 @@ El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de s
   `minimo` y `maximo`, texto, o el rótulo de un `calculado`). No vale en selecciones, archivo ni color.
 - `sdk.BotonVista(ancla, texto, {campo: valor})`: escribe esos valores en la tarjeta.
 - `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto `(x, y, z)`. Hasta 8 controles.
+- SDK 1.24: `grupo="Título"` junta en un solo panel, uno debajo del otro, los controles con el mismo título.
 
 ### Herramientas de boceto
 
@@ -461,6 +506,10 @@ def cruz(trazo, puntos, valores):
 - Cada uso es un solo paso de deshacer; si la función falla, el boceto queda como estaba. Durante la vista previa
   corre sobre un boceto de descarte: no puede escribir en otro lado.
 - Para los agentes es la herramienta `plugin_<ID>__cruz` con `sketch`, `points`, `values`, `selection` y `snap`.
+- SDK 1.24, `asas=`: con `sdk.AsaBoceto(campo, posicion=lambda puntos, v: (x, y), valor=lambda xy, puntos, v: n)`, al
+  dar el último clic la herramienta no dibuja todavía: quedan los puntos y las asas para arrastrar (los puntos
+  enganchan como un clic), y se confirma con Enter o doble clic; Esc la descarta. Los agentes pasan el valor en
+  `values`.
 
 ### Enganches (SDK 1.19)
 
@@ -618,6 +667,8 @@ def al_guardar(doc, ruta):
 | `boceto_abierto` (SDK 1.14) | Al entrar a un boceto en la ventana | `{"boceto": id del paso, o None si es nuevo}` |
 | `boceto_cambiado` (SDK 1.14) | Al cambiar el boceto, también con su deshacer; los cambios seguidos se juntan | `{"boceto"}` |
 | `boceto_cerrado` (SDK 1.14) | Al terminar o cancelar el boceto | `{"boceto", "resultado": "aceptado" o "cancelado"}` |
+| `puntero` (SDK 1.22) | Con cada gesto del mouse en la vista y en el boceto | Ver «Puntero y teclado» |
+| `tecla` (SDK 1.22) | Al apretar una tecla con el foco en la vista o en el boceto | Ver «Puntero y teclado» |
 
 Los manejadores corren en el mismo hilo que la acción: tienen que ser rápidos. Si fallan, OmniCAD lo anota en el
 registro y sigue; nunca corta la acción. No cambies el documento desde un evento. `seleccion_cambiada` llega apenas
@@ -632,6 +683,52 @@ Qué **no** avisan:
 - `parametro_cambiado` nombra las filas editadas, no las que cambian de valor porque dependen de ellas.
 - Dentro del boceto no hay aviso de lo que se elige.
 - Los avisos de tarjeta y de boceto son de la ventana: la CLI y el MCP solos no tienen tarjetas ni boceto abierto.
+
+### Puntero y teclado (SDK 1.22)
+
+`puntero` y `tecla` son los dos eventos que además **se pueden quedar con lo que pasó**: si el manejador devuelve
+`True`, OmniCAD no hace lo suyo (no orbita, no elige, no dibuja, no dispara el atajo). Pide `sdk_minimo="1.22"`;
+ejemplo completo: [`15_arrastre`](../../ejemplos/plugins/15_arrastre).
+
+```python
+@plugin.evento("puntero")
+def al_puntero(doc, detalle):
+    if detalle["tipo"] == "presionar":
+        return es_mi_marca(detalle)      # True: el gesto es mío hasta soltar
+```
+
+| `tipo` | Cuándo |
+|---|---|
+| `mover` | El mouse pasa sin botones apretados |
+| `presionar` | Se aprieta un botón. Devolver `True` acá es tomar el arrastre |
+| `arrastrar` | Se mueve con un botón apretado |
+| `soltar` | Se suelta; `clic` es `True` si casi no se movió |
+| `doble_clic` | Doble clic |
+| `rueda` | `pasos` dice cuánto giró (positivo, hacia adelante) |
+| `cancelar` | Esc (o perder la ventana) a mitad de **tu** arrastre: dejá todo como estaba |
+
+Del `presionar` que tomaste hasta soltar, solo tu plugin recibe `arrastrar`, `soltar` y `cancelar`. El `arrastrar` y el
+`soltar` de un gesto que no tomaste solo se miran: ya es de OmniCAD.
+
+| Clave del `detalle` | Qué trae |
+|---|---|
+| `donde` | `"vista"` o `"boceto"` |
+| `boton` | `"izquierdo"`, `"derecho"`, `"medio"` o `None` |
+| `mods` | Lista con `"ctrl"`, `"mayus"`, `"alt"` |
+| `pixel` / `mm_por_pixel` | Posición en la vista y cuántos mm entran en un píxel (para tolerancias) |
+| `rayo` | `[origen, dirección]` en mm: lo que hay bajo el mouse está sobre esa recta |
+| `xy` / `punto` | Solo en el boceto: el punto en mm del boceto y en el espacio |
+
+`tecla` trae `tecla` (`"Esc"`, `"A"`, `"Left"`…), `texto`, `mods`, `repetida` y `donde`. Con un arrastre tuyo en curso,
+Esc no llega como tecla: llega como `cancelar`.
+
+Para probarlos sin mouse, `send_plugin_input` (MCP y CLI) manda esos mismos diccionarios, en orden:
+
+```bash
+omnicad call send_plugin_input events='[{"tipo": "presionar", "rayo": [[0,0,100],[0,0,-1]]}, {"tecla": "Esc"}]'
+```
+
+Los manejadores corren con cada movimiento del mouse: que sean cortos.
 
 ## Formatos de archivo
 

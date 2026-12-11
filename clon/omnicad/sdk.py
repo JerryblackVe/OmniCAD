@@ -5,26 +5,29 @@ sube su segundo número con cada función nueva compatible (un plugin la pide co
 import json
 import logging
 import math
+import numbers
 import os
 import re
 import sys
 from collections import Counter
 from contextlib import suppress
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from importlib import import_module
 from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from types import SimpleNamespace
 
+import numpy as np
+
 from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_paquetes, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
-from .sdk_boceto import Trazo  # noqa: F401
-from .sdk_vista import (BotonVista, Circunferencia, EnVista, Marcas, Medida, Polilinea, Relleno,  # noqa: F401
-                        Rotulo, Vector)
+from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
+from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, Polilinea,  # noqa: F401
+                        Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 1
-VERSION_SDK = "1.21"
+VERSION_SDK = "1.24"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -64,7 +67,8 @@ EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_edi
            "paso_borrado", "paso_suprimido", "cambio_deshecho", "cambio_rehecho", "parametro_cambiado",
            "seleccion_cambiada", "documento_cerrado",                                              # desde SDK 1.10
            "tarjeta_abierta", "tarjeta_cambiada", "tarjeta_aceptada", "tarjeta_cancelada",        # desde SDK 1.14
-           "boceto_abierto", "boceto_cambiado", "boceto_cerrado")
+           "boceto_abierto", "boceto_cambiado", "boceto_cerrado",
+           "puntero", "tecla")        # desde SDK 1.22: el manejador devuelve True si se queda con el evento
 _MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]
 CARGADOS = {}        # id → Plugin registrado en este proceso
 ERRORES_CARGA = {}   # id → motivo legible por el que no se cargó
@@ -74,7 +78,7 @@ _PREFERENCIAS = "plugins_preferencias.json"
 @dataclass(frozen=True)
 class Asa:
     """Un asa en la vista, ligada al campo de la tarjeta que la lleva en sus extras: {"asa": sdk.Flecha("perfiles")}.
-    Arrastrarla escribe en el campo y teclear la mueve. `ancla`: de dónde sale: la clave de un campo de selección de la
+    Arrastrarla escribe en el campo y teclear la mueve; {"asa": (a, b)} le pone varias (SDK 1.24). `ancla`: de dónde sale: la clave de un campo de selección de la
     misma tarjeta (el centro de lo elegido) o un punto fijo (x, y, z) en mm. Son datos: nada de código ni de Qt."""
     ancla: str | tuple
 
@@ -119,8 +123,101 @@ class CajaValor(Asa):
     """Solo la caja de valor flotando en el ancla, sin nada que arrastrar."""
 
 
+GUIAS_DE_ASA = ("recta", "plano", "giro")
+_CODIGO_DE_ASA = ("donde", "mover", "dibujos")
+
+
+@dataclass(frozen=True)
+class AsaPropia(Asa):
+    """Un asa armada por el plugin (SDK 1.24): sus dibujos, por dónde se arrastra y qué campos escribe. La medida es lo
+    que da el arrastre: mm sobre la recta («recta»), (x, y) mm desde el ancla en el plano («plano») o grados alrededor
+    de la dirección («giro»). En «plano» y «giro» el 0° / eje x es el X proyectado (el Y si la normal es X)."""
+    guia: str = "recta"
+    direccion: str | tuple = "normal"   # «recta»: por dónde corre; «plano» y «giro»: la normal
+    donde: object = None                # donde(valores) → medida actual; None: el valor del campo
+    mover: object = None                # mover(medida, valores) → {campo: número}; None: {su campo: medida}
+    dibujos: object = None              # dibujos(punto, valores) → dibujos de `sdk`; None: un disco
+    radio: float = 20.0                 # mm del círculo de «giro»
+    agarre: float = 10.0                # px de tolerancia para tocarla
+    minimo: float | None = None
+    maximo: float | None = None
+
+    def a_dict(self):
+        return {"tipo": "AsaPropia", **{f.name: getattr(self, f.name) for f in fields(self)
+                                        if f.name not in _CODIGO_DE_ASA}}
+
+
 _CAMPOS_DE_ASA = {Flecha: ("longitud",), AsaRadial: ("longitud",), Angulo: ("angulo",), AnilloAngulo: ("angulo",),
-                  CajaValor: _TIPOS_EXPRESION}
+                  CajaValor: _TIPOS_EXPRESION, AsaPropia: (*_TIPOS_EXPRESION, "entero")}
+
+
+def _ejes_de_plano(normal):
+    n = np.asarray(normal, float)
+    n = n / np.linalg.norm(n)
+    x = np.array((1.0, 0, 0) if abs(n[0]) < 0.99 else (0, 1.0, 0))
+    u = x - n * (x @ n)
+    u = u / np.linalg.norm(u)
+    return u, np.cross(n, u)
+
+
+def _medida(asa, x):
+    """La medida de un asa propia, validada: un número, o (x, y) si la guía es «plano»."""
+    if asa.guia == "plano":
+        if isinstance(x, (tuple, list, np.ndarray)) and len(x) == 2:
+            return tuple(_numero_de_asa(v) for v in x)
+        raise ValueError("en la guía «plano» la medida es (x, y) en mm")
+    return _numero_de_asa(x)
+
+
+def _numero_de_asa(x):
+    if isinstance(x, numbers.Real) and not isinstance(x, bool) and math.isfinite(x):
+        return float(x)
+    raise ValueError(f"se esperaba un número finito, no {x!r}")
+
+
+def medida_de_asa(asa, clave, valores):
+    """Dónde está el asa con esos valores (los evaluados de la tarjeta)."""
+    return _medida(asa, asa.donde(dict(valores)) if asa.donde else valores[clave])
+
+
+def coordenadas_de_asa(asa, ancla, direccion, punto):
+    """El `punto` del plano de un asa «plano» o «giro», como (x, y) mm desde el ancla."""
+    d = np.asarray(punto, float) - np.asarray(ancla, float)
+    u, v = _ejes_de_plano(direccion)
+    return float(d @ u), float(d @ v)
+
+
+def punto_de_asa(asa, ancla, direccion, medida):
+    """El punto 3D del asa a esa medida, desde `ancla` y a lo largo (o alrededor) de `direccion`."""
+    ancla = np.asarray(ancla, float)
+    if asa.guia == "recta":
+        d = np.asarray(direccion, float)
+        return ancla + d / np.linalg.norm(d) * medida
+    u, v = _ejes_de_plano(direccion)
+    if asa.guia == "plano":
+        return ancla + u * medida[0] + v * medida[1]
+    a = math.radians(medida)
+    return ancla + asa.radio * (math.cos(a) * u + math.sin(a) * v)
+
+
+def escrituras_de_asa(asa, clave, medida, valores, campos):
+    """{campo: número} al arrastrar el asa hasta `medida`; la usan la ventana y la herramienta para agentes. Aplica los
+    topes del asa («recta» y «giro») y solo deja escribir campos numéricos de la misma tarjeta."""
+    medida = _medida(asa, medida)
+    if asa.guia != "plano":
+        medida = max(asa.minimo, medida) if asa.minimo is not None else medida
+        medida = min(asa.maximo, medida) if asa.maximo is not None else medida
+    nuevos = asa.mover(medida, dict(valores)) if asa.mover else {clave: medida}
+    tipos = {c[0]: c[2] for c in campos}
+    if not isinstance(nuevos, dict) or not nuevos:
+        raise ValueError("«mover» devuelve {campo: número}")
+    salida = {}
+    for k, x in nuevos.items():
+        if tipos.get(k) not in _CAMPOS_DE_ASA[AsaPropia]:
+            raise ValueError(f"«mover» solo escribe campos numéricos de la tarjeta, no «{k}»")
+        x = _numero_de_asa(x)
+        salida[k] = round(x) if tipos[k] == "entero" else x
+    return salida
 
 
 def _id_valido(nombre):
@@ -448,8 +545,9 @@ def _nota_de_tarjeta(tipo_operacion, clave):
 
 
 def asas_de(campos):
-    """[(clave, asa)] de los campos de una tarjeta."""
-    return tuple((c[0], c[3]["asa"]) for c in campos if len(c) == 4 and "asa" in c[3])
+    """[(clave, asa)] de los campos de una tarjeta; un campo puede llevar varias (SDK 1.24)."""
+    return tuple((c[0], asa) for c in campos if len(c) == 4 and "asa" in c[3]
+                 for asa in (c[3]["asa"] if isinstance(c[3]["asa"], tuple) else (c[3]["asa"],)))
 
 
 def asas_declaradas(tipo_operacion):
@@ -490,6 +588,15 @@ def _validar_asa(donde, asa, tipo, campos):
         raise ValueError(f"{donde}: «minimo» y «maximo» son números")
     if minimo is not None and maximo is not None and minimo >= maximo:
         raise ValueError(f"{donde}: «minimo» tiene que ser menor que «maximo»")
+    if isinstance(asa, AsaPropia):
+        if asa.guia not in GUIAS_DE_ASA:
+            raise ValueError(f"{donde}: «guia» es {', '.join(GUIAS_DE_ASA)}")
+        if any(x is not None and not callable(x) for x in (asa.donde, asa.mover, asa.dibujos)):
+            raise ValueError(f"{donde}: «donde», «mover» y «dibujos» son funciones o None")
+        if asa.guia == "plano" and not (asa.donde and asa.mover and minimo is None is maximo):
+            raise ValueError(f"{donde}: la guía «plano» pide «donde» y «mover», y no usa «minimo» ni «maximo»")
+        if not (_es_numero(asa.radio) and asa.radio > 0 and _es_numero(asa.agarre) and 0 < asa.agarre <= 60):
+            raise ValueError(f"{donde}: «radio» es mayor que 0 mm y «agarre» va de 0 a 60 px")
 
 
 def tipos_seleccion(tipo):
@@ -720,7 +827,7 @@ class Plugin:
 
         return declarar
 
-    def boceto(self, nombre, titulo, campos=(), *, puntos=2, icono="caja", ayuda, valores=None):
+    def boceto(self, nombre, titulo, campos=(), *, puntos=2, icono="caja", ayuda, valores=None, asas=None):
         """Declara `funcion(trazo, puntos, valores)`: una herramienta de boceto. Se usa con el mouse dentro del boceto
         (con el mismo enganche y vista previa que las nativas) y es la herramienta MCP/CLI `plugin_<id>__<nombre>`.
 
@@ -728,7 +835,10 @@ class Plugin:
         (`trazo.elegidos`). `campos`: (clave, etiqueta, tipo[, extras]) de tipo longitud, angulo, escalar, entero,
         casilla u opciones, con su valor en `valores`. `trazo` (`sdk.Trazo`) crea geometría, restricciones y cotas;
         si la función falla, el boceto queda como estaba. SDK 1.19: `trazo.candidato(punto)` dice a qué engancha
-        (y si es persistente) y `trazo.enganchar(punto)` da el id de un punto atado ahí."""
+        (y si es persistente) y `trazo.enganchar(punto)` da el id de un punto atado ahí.
+
+        SDK 1.24: con `asas` (una tupla de `sdk.AsaBoceto`, puede ser vacía) el comando queda en vista previa después
+        de los clics: los puntos puestos y las asas se arrastran, y Enter o doble clic lo confirma."""
         if not _id_valido(nombre) or nombre in self._bocetos:
             raise ValueError(f"Nombre de comando de boceto inválido o repetido: {nombre!r}")
         if puntos is not None and (type(puntos) is not int or not 0 <= puntos <= 20):
@@ -736,7 +846,7 @@ class Plugin:
 
         def declarar(funcion):
             self._bocetos[nombre] = (titulo, funcion, tuple(tuple(c) for c in campos), dict(valores or {}), puntos,
-                                     icono, ayuda)
+                                     icono, ayuda, asas)
             return funcion
 
         return declarar
@@ -1014,8 +1124,11 @@ def _validar_comandos(plugin):
         if len(set(claves)) != len(claves):
             raise ValueError(f"Comando de {nombre}: campo repetido")
         tipos_de = {campo[0]: campo[2] for campo in campos}
-        for clave, asa in asas_de(campos):
+        asas = asas_de(campos)
+        for clave, asa in asas:
             _validar_asa(f"{nombre}, campo «{clave}»", asa, tipos_de[clave], campos)
+        if len({(clave, type(asa)) for clave, asa in asas}) != len(asas):
+            raise ValueError(f"Comando de {nombre}: un campo no lleva dos asas del mismo tipo")
         sdk_vista.validar_controles(nombre, campos, tipos_seleccion)
         resultado[clase.TIPO] = (clase, campos, icono, ayuda)
     return resultado
@@ -1106,7 +1219,7 @@ def _validar_vistas(plugin, nombre):
 
 def _validar_bocetos(plugin, nombre, ocupados):
     resultado = {}
-    for clave, (titulo, funcion, campos, valores, puntos, icono, ayuda) in plugin._bocetos.items():
+    for clave, (titulo, funcion, campos, valores, puntos, icono, ayuda, asas) in plugin._bocetos.items():
         tipo = f"plugin_{nombre}__{clave}"
         donde = f"Comando de boceto «{clave}»"
         if tipo in ocupados or clave in plugin._herramientas:
@@ -1117,7 +1230,7 @@ def _validar_bocetos(plugin, nombre, ocupados):
             raise ValueError(f"{donde}: icono inválido o falta la ayuda")
         if len(campos) > CAMPOS_VISIBLES or set(valores) != {c[0] for c in campos if c}:
             raise ValueError(f"{donde}: hasta {CAMPOS_VISIBLES} campos, cada uno con su valor en «valores»")
-        declaracion = sdk_boceto.ComandoBoceto(titulo.strip(), funcion, campos, valores, puntos, icono, ayuda)
+        declaracion = sdk_boceto.ComandoBoceto(titulo.strip(), funcion, campos, valores, puntos, icono, ayuda, asas)
         sdk_boceto.validar_campos(declaracion)
         resultado[tipo] = declaracion
     return resultado

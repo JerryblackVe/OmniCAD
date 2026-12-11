@@ -4,14 +4,17 @@
 Ruedas `.whl`: instalar, actualizar, eliminar y autorizar siguen siendo decisiones locales de la persona (Archivo ›
 Plugins). Paquetes nativos `.omplugin`: un agente puede instalarlos, actualizarlos y quitarlos, pero quedan inactivos
 hasta que la persona los autoriza en la ventana; ninguna herramienta de acá concede (test_sdk_gestor_nativo)."""
+import math
 import os
 from pathlib import Path
 
-from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_recarga, sdk_vista
+from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos
+from .. import sdk_recarga, sdk_vista
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
 from ..sdk_ejecutor_nativo import ControlesNoDisponibles
+from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from .. import sdk_firmas_nativas as firmas
 from .. import sdk_enlaces_nativos as enlaces
 from .. import sdk_gpu_nativa as gpu
@@ -93,7 +96,8 @@ def list_plugins(sesion):
 
 
 @herramienta("get_plugin_overlays", "avanzado", "Lo que los plugins dejaron dibujado en la vista del documento abierto "
-             "(Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros.")
+             "(Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas "
+             "(solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles).")
 def get_plugin_overlays(sesion):
     """Sin parámetros."""
     return {"layers": [{"name": nombre, "drawings": [d.a_dict() for d in dibujos]}
@@ -105,6 +109,109 @@ def get_plugin_overlays(sesion):
 def clear_plugin_overlays(sesion, plugin: str | None = None):
     """plugin: ID del plugin; omitido borra los de todos."""
     return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__" if plugin else "")}
+
+
+@herramienta("drag_plugin_handle", "avanzado", "Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) "
+             "hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. No cambia "
+             "el diseño.")
+def drag_plugin_handle(sesion, operation: str, field: str, measure: list[float], values: dict | None = None):
+    """
+    operation: tipo de la operación del plugin (plugin_<id>__<nombre>).
+    field: campo de la tarjeta que lleva el asa.
+    measure: hasta dónde se arrastra: [mm] sobre una guía «recta», [x, y] mm en una «plano», [grados] en una «giro».
+    values: valores de la tarjeta, {campo: valor o expresión}; lo que no se pase usa su valor de fábrica.
+    """
+    declaracion = sdk.COMANDOS_VISUALES.get(operation)
+    if declaracion is None:
+        raise error("INVALID_ARGUMENTS", f"No hay una operación de plugin con tarjeta «{operation}».")
+    clase, campos = declaracion[:2]
+    asa = next((a for k, a in sdk.asas_de(campos) if k == field and isinstance(a, sdk.AsaPropia)), None)
+    if asa is None:
+        raise error("INVALID_ARGUMENTS", f"«{field}» no tiene un asa propia: su valor se escribe directo.")
+    if len(measure) != (2 if asa.guia == "plano" else 1):
+        raise error("INVALID_ARGUMENTS", f"En la guía «{asa.guia}», measure lleva {2 if asa.guia == 'plano' else 1}.")
+    if sobran := set(values or {}) - {c[0] for c in campos}:
+        raise error("INVALID_ARGUMENTS", f"No hay campo «{sorted(sobran)[0]}» en la tarjeta.")
+    pedidos = {**clase.PARAMS, **(values or {})}
+    tipos = {c[0]: c[2] for c in campos}
+    unidades = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
+    try:
+        for clave, tipo in tipos.items():
+            if tipo in unidades:
+                pedidos[clave] = sesion.doc.parametros.evaluar(str(pedidos[clave]), unidades[tipo])
+        escritos = sdk.escrituras_de_asa(asa, field, measure if asa.guia == "plano" else measure[0], pedidos, campos)
+    except Exception as exc:          # incluye lo que falle en el código del plugin
+        raise error("INVALID_ARGUMENTS", f"No se pudo arrastrar el asa: {exc}") from exc
+    sufijos = {"longitud": " mm", "angulo": " deg"}
+    return {"writes": {k: x if tipos[k] == "entero" else str(round(x, 6)).removesuffix(".0") + sufijos.get(tipos[k], "")
+                       for k, x in escritos.items()}}
+
+
+# claves de un evento sintético y cuántos números lleva cada una (las de la ventana: docs/plugins/README.md)
+_NUMEROS_EVENTO = {"pixel": 2, "xy": 2, "punto": 3, "mm_por_pixel": 0, "pasos": 0}
+_BOTONES = ("izquierdo", "derecho", "medio")
+
+
+def _detalle_de_entrada(evento, arrastro):
+    """El detalle como lo manda la ventana, comprobado: (nombre del evento, detalle)."""
+    def malo(motivo):
+        return error("INVALID_ARGUMENTS", f"Evento {evento!r}: {motivo}")
+
+    def numeros(valor, n):
+        lista = [valor] if n == 0 else valor
+        return (isinstance(lista, list) and len(lista) == (n or 1)
+                and all(type(x) in (int, float) and math.isfinite(x) for x in lista))
+
+    if not isinstance(evento, dict):
+        raise malo("cada evento es un objeto")
+    d = {"donde": "vista", "mods": [], **evento}
+    if d["donde"] not in ("vista", "boceto") or not isinstance(d["mods"], list):
+        raise malo("donde es «vista» o «boceto» y mods una lista")
+    if "tecla" in d:
+        if not isinstance(d["tecla"], str) or set(d) - {"tecla", "texto", "mods", "repetida", "donde"}:
+            raise malo("una tecla lleva tecla («Esc», «A», «Left»…), texto, mods y repetida")
+        return "tecla", {"texto": "", "repetida": False, **d}
+    if d.get("tipo") not in sdk_entrada.TIPOS:
+        raise malo(f"falta tecla o tipo ({', '.join(sdk_entrada.TIPOS)})")
+    if sobran := set(d) - {"tipo", "donde", "boton", "mods", "rayo", "clic", *_NUMEROS_EVENTO}:
+        raise malo(f"no hay clave «{sorted(sobran)[0]}»")
+    if not all(numeros(d[k], n) for k, n in _NUMEROS_EVENTO.items() if k in d):
+        raise malo("pixel, xy y punto son listas de números; mm_por_pixel y pasos, un número")
+    rayo = d.get("rayo")
+    if rayo is not None and not (isinstance(rayo, list) and len(rayo) == 2 and all(numeros(v, 3) for v in rayo)):
+        raise malo("rayo es [[x, y, z] de origen, [x, y, z] de dirección]")
+    sin_boton = d["tipo"] in ("mover", "rueda")
+    d = {"boton": None if sin_boton else "izquierdo", "pixel": [0, 0], "mm_por_pixel": 1.0, **d}
+    if d["boton"] not in (None, *_BOTONES):
+        raise malo(f"boton es {', '.join(_BOTONES)}")
+    if d["tipo"] == "soltar":
+        d.setdefault("clic", not arrastro)
+    return "puntero", d
+
+
+@herramienta("send_plugin_input", "avanzado", "Manda a los plugins eventos de puntero o teclado como los de la vista y el "
+             "boceto, para probar sin mouse sus manejadores. Con un «presionar» que un plugin se queda, el gesto es suyo "
+             "hasta «soltar» y la tecla Esc lo cancela; si queda abierto al final, se cancela.", modifica=True,
+             transaccion=False)
+def send_plugin_input(sesion, events: list[dict]):
+    """
+    events: en orden; puntero {"tipo": "mover|presionar|arrastrar|soltar|doble_clic|rueda", "donde": "vista|boceto",
+        "boton", "mods", "rayo": [origen, dirección], "xy", "punto", "mm_por_pixel", "pasos"} o tecla {"tecla": "Esc"}.
+    """
+    if not 1 <= len(events) <= 500:
+        raise error("INVALID_ARGUMENTS", "events lleva de 1 a 500 eventos.")
+    arrastro, detalles = False, []
+    for evento in events:                   # todos válidos antes de repartir ninguno
+        nombre, d = _detalle_de_entrada(evento, arrastro)
+        arrastro = (arrastro or d.get("tipo") == "arrastrar") and d.get("tipo") not in ("presionar", "soltar")
+        detalles.append((nombre, d))
+    reparto = sdk_entrada.Entrada()
+    respuestas = []
+    for nombre, d in detalles:
+        reclamado = getattr(reparto, nombre)(sesion.doc, d)
+        respuestas.append({"claimed": reclamado, "captured_by": reparto.duenio})
+    return {"events": respuestas, "cancelled_at_end": reparto.cancelar(sesion.doc),
+            "layers": sorted(sdk_vista.capas(sesion.doc))}
 
 
 @herramienta("get_plugin_settings", "avanzado", "Lee las preferencias de un plugin activo o la configuración de "

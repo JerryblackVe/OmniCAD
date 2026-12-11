@@ -7,19 +7,20 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QFileDialog, QPushButton
 
-from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha,
+from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
-                    _ruta_de_archivo, ampliar_seleccion, asas_de, curvas_para_editar, motivos_deshabilitado,
-                    nombre_seleccion, partes_campo, resolver_seleccion, sellar_curvas, texto_panel, tipos_seleccion)
+                    _ruta_de_archivo, ampliar_seleccion, asas_de, coordenadas_de_asa, curvas_para_editar,
+                    escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
+                    punto_de_asa, resolver_seleccion, sellar_curvas, texto_panel, tipos_seleccion)
 from ...sdk_acciones import ejecutar
-from ...sdk_vista import controles_de
+from ...sdk_vista import controles_de, primitivas
 from ...timeline.documento import CalculoDiferido
 from ...timeline import entidades as ent
 from ...timeline.operaciones import ErrorOperacion
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
 from .. import manipuladores as man
 from ..aspectos_ui import BotonColor
-from ..vista_plugins import ControlesEnVista
+from ..vista_plugins import ControlesEnVista, capas_de_visor
 from ..comando import (Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
                        Opciones, Personalizado, Seleccion, Texto, buscar_misma, hits, hits_cuerpos)
 from ..iconos import DIBUJOS, icono as icono_ui
@@ -229,7 +230,12 @@ class _ComandoPluginConAsas(_ComandoPlugin):
         de = (ctx.estado, repr([(clave, [h.get("ref") for h in v.get(a.ancla) or []] if isinstance(a.ancla, str) else 0)
                                 for clave, a in asas]))
         if self._armadas[0] != de:
-            self._armadas = (de, [_manipulador(clave, asa, ctx.estado, v) for clave, asa in asas])
+            armadas = [_manipulador(clave, asa, ctx.estado, v) for clave, asa in asas]
+            nativas = {clave for clave, a in asas if not isinstance(a, AsaPropia)}
+            for m in armadas:       # un campo, una caja: con dos asas la lleva la del programa (la flecha)
+                if isinstance(m, _AsaPropia):
+                    m.con_caja = m.clave not in nativas
+            self._armadas = (de, armadas)
         return self._armadas[1]
 
 
@@ -284,6 +290,113 @@ def _punto_ancla(ancla, estado, v):
     return np.mean([_punto_de(e) for e in elegidas], axis=0) if elegidas else None
 
 
+class _AsaPropia(man.Manipulador):
+    """`sdk.AsaPropia`: los dibujos y el gesto son del plugin; dónde está se pregunta al dibujar, con los valores de la
+    tarjeta. Un error del plugin es un renglón en la tarjeta y el asa no se ve."""
+
+    def __init__(self, clave, asa, ancla, direccion):
+        self.clave, self.asa, self.ancla, self.direccion = clave, asa, ancla, direccion
+        self.ident, self.minimo, self.maximo = f"propia:{clave}", asa.minimo, asa.maximo
+        self._aviso, self.con_caja = "", True
+
+    def _fallo(self, g, exc):
+        aviso = f"⚠ Asa del plugin: {exc}"
+        if aviso != self._aviso:
+            self._aviso = aviso
+            g.panel._mostrar(aviso if len(aviso) <= 60 else aviso[:59] + "…", aviso=True)
+
+    def _valores(self, g):
+        return g.panel.comando._valores_vivos(g.panel.valores, g.ctx)
+
+    def _donde(self, g):
+        """(valores, medida, punto) ahora; None si la tarjeta todavía no los da."""
+        try:
+            v = self._valores(g)
+            if self.asa.donde is None and v[self.clave] is None:
+                return None                     # lo tecleado no vale: ya lo marca la tarjeta
+            medida = medida_de_asa(self.asa, self.clave, v)
+            return v, medida, punto_de_asa(self.asa, self.ancla, self.direccion, medida)
+        except Exception as exc:
+            self._fallo(g, exc)
+            return None
+
+    def dibujar(self, g, activo):
+        donde = self._donde(g)
+        if donde is None:
+            return []
+        valores, _medida, p = donde
+        color = man.AMARILLO if activo is None else man.AMARILLO_ACTIVO
+        if self.asa.dibujos is None:
+            return man._disco(g.visor, p, 6 * self.esc(g, p), color, man.BORDE_ESFERA)
+        try:
+            dibujos = tuple(self.asa.dibujos(tuple(float(x) for x in p), valores) or ())
+            capas, rotulos = primitivas(dibujos)
+            if rotulos or any(d.pantalla for d in dibujos):
+                raise ValueError("un asa no lleva textos ni dibujos de pantalla")
+        except Exception as exc:
+            self._fallo(g, exc)
+            return []
+        prims = capas_de_visor(capas)
+        return prims if activo is None else [(t, pts, color, extra) for t, pts, _c, extra in prims]
+
+    def tocar(self, g, q):
+        donde = self._donde(g)
+        if donde is None:
+            return float("inf"), None
+        s, ok = g.pantalla(donde[2])
+        mejor = float(np.linalg.norm(s[0] - q)) if ok[0] else float("inf")
+        for tipo, puntos, _color, _extra in self.dibujar(g, None):
+            s, ok = g.pantalla(puntos)
+            paso = 3 if tipo in ("tris", "silueta") else 2 if tipo == "lineas" else 1
+            for i in range(0, len(s) - paso + 1, paso):
+                if paso == 1:
+                    d = float(np.linalg.norm(s[i] - q)) if ok[i] else float("inf")
+                else:
+                    vuelta = [*range(i, i + paso), i][: paso + (paso == 3)]
+                    d = man._dist_segmentos_px(q, s[vuelta], ok[vuelta])
+                mejor = min(mejor, d)
+        # 0 es «la sub-asa»: con None el gestor no distingue el asa bajo el mouse de las demás
+        return (min(mejor, man.TOL_PX - 1e-6), 0) if mejor <= self.asa.agarre else (float("inf"), None)
+
+    def _gesto(self, g, pos):
+        """Dónde está el cursor medido sobre la guía; None si desde esta vista no se puede."""
+        o, r = g.rayo(pos)
+        if self.asa.guia == "recta":
+            return man.recta_rayo(o, r, self.ancla, self.direccion)
+        q = man.plano_rayo(o, r, self.ancla, man.unitario(self.direccion))
+        if q is None:
+            return None
+        x, y = coordenadas_de_asa(self.asa, self.ancla, self.direccion, q)
+        return np.array((x, y)) if self.asa.guia == "plano" else float(np.degrees(np.arctan2(y, x)))
+
+    def empezar(self, g, pos, sub):
+        donde, s = self._donde(g), self._gesto(g, pos)
+        if donde is None or s is None:
+            return None
+        return {"m0": np.asarray(donde[1], float), "s0": s, "previo": s, "giro": 0.0}
+
+    def mover(self, g, estado, pos):
+        s = self._gesto(g, pos)
+        if s is None:
+            return {}
+        if self.asa.guia == "giro":              # se acumula: más de media vuelta no salta
+            estado["giro"] += (s - estado["previo"] + 180) % 360 - 180
+            estado["previo"], medida = s, float(estado["m0"]) + estado["giro"]
+        elif self.asa.guia == "plano":
+            medida = tuple(float(x) for x in estado["m0"] + s - estado["s0"])
+        else:
+            medida = float(estado["m0"] + s - estado["s0"])
+        try:
+            return escrituras_de_asa(self.asa, self.clave, medida, self._valores(g), g.panel.comando.CAMPOS_SDK)
+        except Exception as exc:
+            self._fallo(g, exc)
+            return {}
+
+    def cajas(self, g, arrastre):
+        donde = self._donde(g)
+        return [] if donde is None or not self.con_caja else [(self.clave, donde[2])]
+
+
 def _manipulador(clave, asa, estado, v):
     """El manipulador nativo que dibuja y arrastra un descriptor del SDK; None si todavía no tiene dónde ir."""
     donde = _ancla(asa, estado, v)
@@ -292,6 +405,8 @@ def _manipulador(clave, asa, estado, v):
     punto, direccion = donde
     if isinstance(asa, CajaValor):
         return _SoloCaja(clave, punto)
+    if isinstance(asa, AsaPropia):
+        return _AsaPropia(clave, asa, punto, direccion)
     topes = {"minimo": asa.minimo, "maximo": asa.maximo}
     if isinstance(asa, Angulo):
         clase = man.AnilloAngulo if isinstance(asa, AnilloAngulo) else man.Angulo

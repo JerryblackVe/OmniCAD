@@ -4,8 +4,9 @@
 nativas. La ventana la usa con el mouse (ui/boceto_plugins.py) y la CLI/MCP como herramienta `plugin_<id>__<nombre>`:
 las dos son UNA transacción, y si algo falla el boceto queda como estaba."""
 import math
+import numbers
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from .restricciones.boceto import ErrorBoceto
 from .restricciones.inferencia import Indice, candidatos, uniones
@@ -18,12 +19,45 @@ _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "decimales")
 _EXPRESIONES = ("longitud", "angulo", "escalar")
 
 
+@dataclass(frozen=True)
+class AsaBoceto:
+    """Un asa en el boceto de un comando con `asas=` (SDK 1.24): sale en `posicion(puntos, valores)` → (x, y) mm del
+    boceto, y al arrastrarla `valor((x, y), puntos, valores)` → número escribe el campo `campo`. En la CLI/MCP no hace
+    falta: se pasa ese valor en `values`."""
+    campo: str
+    posicion: object
+    valor: object
+
+
+def _numero(x):
+    if isinstance(x, numbers.Real) and not isinstance(x, bool) and math.isfinite(x):
+        return float(x)
+    raise ValueError(f"se esperaba un número finito, no {x!r}")
+
+
+def posicion_de_asa(asa, puntos, valores):
+    """Dónde se dibuja el asa de boceto, validado."""
+    x, y = asa.posicion(list(puntos), dict(valores))
+    return _numero(x), _numero(y)
+
+
+def valor_de_asa(declaracion, asa, xy, puntos, valores):
+    """El valor que deja el asa llevada hasta `xy`, con los topes de su campo (entero redondeado)."""
+    x = _numero(asa.valor(tuple(xy), list(puntos), dict(valores)))
+    campo = next(c for c in declaracion.campos if c[0] == asa.campo)
+    extras = campo[3] if len(campo) == 4 else {}
+    x = max(extras.get("minimo", x), x)
+    x = min(extras.get("maximo", x), x)
+    return round(x) if campo[2] == "entero" else x
+
+
 class ComandoBoceto:
     """Lo declarado con `Plugin.boceto`. `puntos`: cuántos clics pide (None: los que se quieran, se termina con Enter o
     doble clic; 0: no pide puntos, actúa sobre lo elegido)."""
 
-    def __init__(self, titulo, funcion, campos, valores, puntos, icono, ayuda):
+    def __init__(self, titulo, funcion, campos, valores, puntos, icono, ayuda, asas=None):
         self.ETIQUETA, self.funcion, self.campos, self.puntos = titulo, funcion, campos, puntos
+        self.asas = asas if asas is None else tuple(asas)     # None: confirma con el último clic (como siempre)
         self.PARAMS, self.icono, self.ayuda = dict(valores), icono, ayuda
         self.EXPRESIONES = tuple(c[0] for c in campos if c[2] in _EXPRESIONES)
         self.__name__ = f"Boceto «{titulo}»"
@@ -45,6 +79,15 @@ def validar_campos(declaracion):
             raise ValueError(f"{declaracion.__name__}, campo «{campo[0]}»: en un boceto el valor de fábrica es un número")
     if len(set(claves)) != len(claves):
         raise ValueError(f"{declaracion.__name__}: campo repetido")
+    if declaracion.asas is None:
+        return
+    if declaracion.puntos == 0:
+        raise ValueError(f"{declaracion.__name__}: con «asas» el comando pide puntos (no puntos=0)")
+    numericos = {c[0] for c in declaracion.campos if c[2] in (*_EXPRESIONES, "entero")}
+    for asa in declaracion.asas:
+        if not (isinstance(asa, AsaBoceto) and asa.campo in numericos and callable(asa.posicion)
+                and callable(asa.valor)):
+            raise ValueError(f"{declaracion.__name__}: cada asa es sdk.AsaBoceto(campo numérico, posicion, valor)")
 
 
 class Trazo:

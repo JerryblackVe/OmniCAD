@@ -1,6 +1,8 @@
 ## Registro
 - **2026-12-10 · P-411.** Fuera OmniKernel: solo OpenCascade (sin `nucleo/motor.py`, «Geometría» ni `set_geometry_engine`); `.omnicad` y preferencia viejos abren igual (`test_p411_compat_omnikernel.py`). B-272 y P-32 cerradas. En `item/P-411`, sin push ni merge.
 - **2026-12-11 · P-426 (SDK 1.20).** «ampliar», lista, «rango», gris con motivo, ventana/lazo, `expand`, `geo.longitud`; ejemplo `14_`, `test_sdk_selectores`. Tests del SDK y cinta OK, ruff limpio. En `item/P-426`, sin push ni merge. B-1112, B-1114.
+- **2026-12-11 · Traspaso OmniCAD · P-429 (SDK 1.24).** `AsaPropia`/`AsaBoceto`, dibujos de pantalla y plano, `Fantasma`/`Silueta`, grupos en la vista, `drag_plugin_handle`, ejemplo `16_`, `test_sdk_manipuladores`. Rama `item/P-429` (con P-427), ruff y tests OK. Listo para integrar.
+- **2026-12-11 · Traspaso OmniCAD · P-427 (SDK 1.22).** Eventos `puntero`/`tecla` (vista y boceto, `True` captura, Esc cancela), `send_plugin_input`, `ui/entrada_plugins.py`, ejemplo `15_`, `test_sdk_entrada`. Rama `item/P-427`.
 - **2026-12-11 · Integración.** En main P-424, P-409, P-425 (SDK 1.19), B-1104 y B-1105; ruff y tests de cada una verdes. Suite completa y humo, de noche. Sin push.
 - **2026-12-11 · Traspaso OmniCAD · P-425 (SDK 1.19).** `trazo.candidato`/`enganchar`, `infer_sketch_snap` (puntos, rejilla, `persistent`, `show`), `snap`, ejemplo `13_`, `test_sdk_enganche`. 2486 OK, ruff limpio. En `item/P-425`, sin push ni merge. Nueva P-431.
 - **2026-12-11 · Traspaso OmniCAD · P-428.** Cámara para plugins (SDK 1.21) en `item/P-428`, sin merge: `get_camera`, `get_cursor_ray`, `fit_view`, `look_at_face`; ejemplo `14_camara`; `test_camara.py`. Con main: ruff limpio, 1224 pasan, 1 salteado. Nueva B-1111. Informe: `P-428_informe.md`.
@@ -772,6 +774,9 @@
 
 ## Lecciones aprendidas
 - [2026-12-11] Selección por ventana «que cruza»: muestrear la arista en píxeles de pantalla, no en el espacio (16 puntos por tramo dejaban huecos de 34 px). · Evidencia: `test_la_ventana_que_cruza_toma_la_arista_cortada_al_medio`.
+- [2026-12-11] En la vista, el Navegador tapa la esquina de arriba a la izquierda: un cartel de pantalla va abajo a la derecha, y se mira en la captura (un test de posición no lo ve). · Evidencia: captura `torre_claro_moderno_100.png` de P-429 sin el cartel en (16, 16).
+- [2026-12-11] En un ejemplo de plugin cada dato se ve en un solo lugar (más el valor junto al asa): `EnVista` copia el campo, para flotar algo usá `BotonVista`. · Evidencia: corrección del chat maestro sobre `torre_claro_moderno_100.png`, commit 3241eea4.
+- [2026-12-11] Una prueba de una función del SDK no fija `VERSION_SDK` exacta: compara `>=`, o falla con el ítem siguiente. · Evidencia: `tests/test_sdk_entrada.py` pedía «1.22» y falló en P-429 (1.24).
 - [2026-12-11] `sed -i` de Git Bash pasa CRLF a LF y reescribe el archivo entero: editar con Python (`newline=""`) y mirar `git diff --numstat` antes de commitear. · Evidencia: `PROJECT_LOG.md` en c0bb9a92 (980/975), arreglado en d53a910b.
 - [2026-12-10] Un cuadro muestra solo los botones que sirven para lo elegido, con ayuda de 2 renglones; nada de apilarlos en gris. · Evidencia: corrección de Gerardo (P-407b); `test_solo_se_ven_los_botones_que_sirven`.
 - [2026-12-10] QMenu con scroll: Qt lo sube si no entra y, al recorrerlo, lo estira sobre su botón; `SH_Menu_FillScreenWithScroll` no lo frena: sí `PM_MenuDesktopFrameWidth` ya abierto. Probar la rueda, no solo la apertura. · Evidencia: B-1104, 372 → 600 px al rodar.
