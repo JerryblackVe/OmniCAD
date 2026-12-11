@@ -917,6 +917,10 @@ class Documento:
         exigir_nombre(nombre)
         self._guardar_para_deshacer()
         self.operacion(op_id).nombre = nombre
+        for estado in self._estados:       # B-1137: componentes y uniones guardan el nombre en el estado: sin recalcular
+            for tabla in (estado.componentes, estado.uniones):
+                if op_id in tabla:
+                    tabla[op_id] = dict(tabla[op_id], nombre=nombre)
         self.modificado = True
         self._notificar()
 
