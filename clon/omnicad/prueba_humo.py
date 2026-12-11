@@ -475,7 +475,7 @@ def _boceto_en_3d(v, r):
     v.acciones["sk_rectangulo"].trigger()
     r.check(lz.herramienta == "rectangulo", "La cinta BOCETO elige la herramienta (Rectángulo de 2 puntos, R)")
     _clic(lz, 0, 0)
-    _clic(lz, 30, 20)
+    _clic(lz, 30, 30)      # lejos del agujero (30, 20) de la placa: ahí engancharía su centro (B-1056)
     lineas = [c for c in lz.b.curvas.values() if c.tipo == "linea"]
     origen = [rr for rr in lz.b.restricciones.values() if rr.datos.get("origen")]
     r.check(len(lineas) == 4 and len(lz.b.restricciones) == 5 and len(origen) == 1,
