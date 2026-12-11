@@ -1,5 +1,6 @@
 ## Registro
 - **2026-12-11 · B-1134.** Capturar posición descuenta lo que ya mueve el antecesor (`_capturar_arrastres`). `test_posicion_asm.py` (24 OK), ruff limpio.
+- **2026-12-11 · P-441.** Motor externo: puerto de entrada `brep`/`step` con el nombre del campo de selección = geometría exacta (SDK 1.26), `sdk_motor.py`; `tests/test_sdk_motor.py`.
 - **2026-12-11 · Traspaso sdk-motor.** P-439 commiteado en `item/P-439`. Sigue P-441 → P-440 → P-442, ramas apiladas:
   tras `worktree_item.sh crear <ID>`, `git merge --ff-only item/<anterior>`. SDK 1.25 (P-443 usa el mismo número).
   P-441: puerto de entrada brep/step opcional con el nombre del campo (`preparar_archivos` ya acepta callables).

@@ -70,7 +70,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    «Asas propias»; ejemplo `16_manipuladores`). `drag_plugin_handle` dice qué escribiría un arrastre.
    Tarjeta y asas en Python con el cálculo en un motor nativo de cualquier lenguaje: `sdk.OperacionMotor` con
    `MOTOR = (id, tarea)` (`sdk_minimo="1.15"`; README de plugins › «Motor externo»; ejemplo `11_motor_externo`). Con los
-   campos `operacion` y `objetivos`, el sólido BREP o STEP del motor se une, corta o intersecta (`sdk_minimo="1.25"`).
+   campos `operacion` y `objetivos`, el sólido BREP o STEP del motor se une, corta o intersecta (`sdk_minimo="1.25"`). Un puerto `brep`/`step` con el nombre de un campo de selección le da
+   además la geometría exacta (`sdk_minimo="1.26"`).
    Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`
    (`sdk_minimo="1.9"`; README de plugins › «Formatos de archivo»; ejemplo `06_formato`).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin

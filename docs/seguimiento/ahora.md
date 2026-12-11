@@ -11,7 +11,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | Sesión | Ítem | Qué |
 |---|---|---|
 | componentes-graves | B-1134 → B-1135 → B-1136 → B-1137 | Los 4 errores graves de componentes (arrancada 11/12) |
-| sdk-motor | P-441 → P-440 → P-442 | SDK: motor externo y paquete único (arrancada 11/12) |
+| sdk-motor | P-440 → P-442 | SDK: motor externo y paquete único (arrancada 11/12) |
 | sdk-asas | P-443 → P-404 → detalles | SDK: asas y detalles de tarjetas y mensajes (arrancada 11/12) |
 | p268-sdk (worktree P-268) | P-268 | Prioridad 1 · [SDK 2.0 profesional](mejoras.md#p-268--sdk-20-profesional), según el [plan](../plugins/P-268_plan.md). Etapas 0–3c integradas en `main` el 7/12; falta verificar los criterios 1 y 2 en OmniCAD instalado y en máquina limpia sin red, La prueba del novato UX-19 pasó (E11, 8/12: 32 s y 27 s; arreglos en `main`). |
 | e4-solev-fusion (PC, Fusion abierto) | B-478 → H-121 → B-1077 | Solevación contra Fusion, uno por uno |
@@ -50,7 +50,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 20 | P-437 | Smart Gizmo (Gerardo 11/12): Simetría y ejes principales |
 | 21 | P-438 | Smart Gizmo (Gerardo 11/12): Repartir piezas y apoyar en cualquier plano |
 | 23 | P-440 | SDK, límites para plugins (Gerardo 11/12): Motor externo persistente y previa rápida |
-| 24 | P-441 | SDK, límites para plugins (Gerardo 11/12): Geometría exacta hacia el motor externo |
 | 25 | P-442 | SDK, límites para plugins (Gerardo 11/12): Un solo paquete instalable |
 | 26 | P-443 | SDK, límites para plugins (Gerardo 11/12): Asas que siguen la pieza y enganchan |
 | 27 | ASM-21 | Componentes (revisión 11/12): abrir un .f3d conserva los componentes |

@@ -937,6 +937,24 @@ La tarea del motor declara un puerto de entrada `pedido` (json, `"source": "file
   desde su `normal`.
 - Un campo en plural manda una lista; uno `opcional` sin elegir no viaja. Los campos `archivo` no se admiten: el motor
   corre aislado.
+- **Caras y curvas exactas** (SDK 1.26, `sdk_minimo="1.26"`): además de los triángulos, la tarea puede declarar otro
+  puerto de entrada, `brep` o `step`, con el **nombre del campo de selección**. La base escribe ahí un compuesto con la
+  geometría exacta de lo elegido. El paquete pide el permiso `solidos` (`brep`, además, manifiesto formato 4 o mayor).
+
+  ```json
+  "inputs": {"pedido": {"format": "json", "label": "Pedido", "source": "file"},
+             "caras": {"format": "brep", "label": "Caras", "required": false}},
+  "command": ["calcular", "{pedido}", "{resultado}", "{caras}"]
+  ```
+  - En `brep`, el hijo número *i* del compuesto es el elegido número *i* de `valores["caras"]` (siempre un compuesto,
+    aunque haya uno solo). La orientación de cada cara es la de la geometría; la normal que vale es la de `plano`.
+  - En `step` llega la misma geometría, pero STEP la reagrupa (una cara suelta llega como cáscara): si necesitás saber
+    cuál es cuál, pedí `brep`.
+  - El archivo no llega, y su marcador se saca del comando, si el campo está oculto, es opcional y quedó vacío, o si
+    algo elegido es una malla o no tiene forma (un plano o eje de construcción). Con `"required": false` el motor sigue
+    con los triángulos: poné el marcador al final. Sin él (el puerto es obligatorio), el paso falla.
+  - El puerto se llama igual que el campo: minúsculas, números y `_`, y no puede ser `entrada`, `salida` ni el nombre
+    de un argumento.
 - El motor escribe la geometría en `resultado`. STL y 3MF entran como cuerpo de malla; BREP y STEP, como sólido o
   superficie.
 - **Nuevo / Unir / Cortar / Intersecar** (SDK 1.25, `sdk_minimo="1.25"`): declará el campo `operacion` y, si querés
