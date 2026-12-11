@@ -2250,6 +2250,8 @@ class PanelComando(QFrame):
             return True
         if self.ctx.doc.motor != "opencascade" or op.TIPO in TIPOS_LIVIANOS:
             return False
+        if getattr(op, "CALCULO_APARTE", False):
+            return PREVIA_APARTE    # P-396: un motor externo no se espera en el hilo de la ventana
         if getattr(op, "PREVIA_APROXIMADA", False) and op.TIPO != "extrusion":
             return True  # la aproximación de un plugin también puede ser pesada; la de Extruir › Unir sigue la regla FL-1
         if op.TIPO == "rosca" and op.p.get("modelada"):

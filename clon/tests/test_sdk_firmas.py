@@ -44,6 +44,8 @@ FIRMAS = {
     "Plugin.herramienta": "(self, nombre, descripcion, *, modifica=False)",
     "Plugin.accion": "(self, nombre, titulo, campos=(), *, icono='caja', ayuda, valores=None, vista=None)",
     "llamar": "(sesion, nombre, args=None)",
+    "Plugin.datos": "(self, sesion, cuerpo=None)",
+    "Plugin.guardar_datos": "(self, sesion, datos, cuerpo=None)",
     "Plugin.formato": "(self, extension, etiqueta, *, importar=None, exportar=None)",
     "Flecha": "(ancla: str | tuple, direccion: str | tuple = 'normal', factor: float = 1.0, "
               "minimo: float | None = None, maximo: float | None = None) -> None",
@@ -73,6 +75,8 @@ FIRMAS = {
     "Operacion.dependencias": "(self)",
     "Compuesta": "(id, nombre=None, suprimida=False, **params)",
     "Compuesta.pasos": "(self, v, estado)",
+    "OperacionMotor": "(id, nombre=None, suprimida=False, **params)",
+    "OperacionMotor.pedido": "(self, estado, ctx)",
 }
 # Nombres que un plugin escribe en `@plugin.evento`: quitar o renombrar uno lo rompe.
 EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado", "paso_borrado", "paso_suprimido",

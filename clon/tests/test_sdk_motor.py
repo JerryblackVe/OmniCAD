@@ -1,0 +1,280 @@
+"""P-396: el protocolo de motor externo y el ejemplo 11_ (la misma tarjeta con el motor en Python y en Rust).
+
+Siempre corre `python/motor.py` de verdad (con un lanzador falso en lugar del aislamiento). Los dos .omplugin de punta a
+punta piden: el de Rust, `cargo build --release` en su carpeta; el de Python, las tres variables OMNICAD_PYTHON_*."""
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from omnicad import api, sdk, sdk_motor
+from omnicad import sdk_ejecutor_nativo as ejecutor
+from omnicad import sdk_gestor_nativo as gestor
+from omnicad import sdk_paquetes_nativos as paquetes
+from omnicad.api.herramientas_boceto import boceto_activo, seleccionar_perfiles
+from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import referencias as refs
+from omnicad.timeline.documento import Documento
+from omnicad.timeline.operaciones import OpExtrusion, OpPrimitiva
+from test_sdk_ejemplos import activar  # noqa: F401 (fixture: instala y activa ejemplos)
+
+EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "11_motor_externo"
+INICIAR = ejecutor.iniciar_tarea      # el de verdad, antes de que la fixture ponga el falso
+EXE = EJEMPLO / "rust" / "target" / "release" / ("motor_torsion" + (".exe" if os.name == "nt" else ""))
+TIPO = "plugin_torsion__extrusion_v1"
+
+
+def _manifiesto(permisos=("motores", "datos", "mallas", "aplicar_resultados")):
+    return {"permissions": list(permisos),
+            "tasks": {"calcular": {"engine": "motor", "inputs": {"pedido": {"format": "json", "source": "file"}},
+                                   "outputs": {"resultado": {"format": "stl", "label": "Sólido"}}}}}
+
+
+class _Falsa:
+    """Lo que `OperacionMotor` usa de una `Ejecucion`: corre motor.py sin aislamiento, con la misma carpeta de salida."""
+
+    def __init__(self, trabajo, entradas):
+        (trabajo / "salida").mkdir(parents=True)
+        entradas["pedido"](trabajo / "pedido.json")
+        self.pedido = json.loads((trabajo / "pedido.json").read_text(encoding="utf-8"))
+        self.carpeta = trabajo
+        hecho = subprocess.run([sys.executable, str(EJEMPLO / "python/motor.py"), "calcular",
+                                str(trabajo / "pedido.json"), str(trabajo / "salida/resultado.stl")],
+                               capture_output=True, text=True, encoding="utf-8", timeout=60,
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        self.salida_motor = hecho.stdout + hecho.stderr
+        self.estado = "terminado" if hecho.returncode == 0 else "fallido"
+        self.mensaje = f"El motor terminó con código {hecho.returncode}"
+        self.descartada = False
+
+    def esperar(self, timeout=None):
+        return self.estado
+
+    def cancelar(self):
+        pass
+
+    def descartar(self):
+        self.descartada = True
+
+
+@pytest.fixture
+def falso(activar, monkeypatch, tmp_path):  # noqa: F811
+    """La tarjeta del ejemplo activada y el motor de Python corriendo sin instalar el .omplugin."""
+    activar("11_motor_externo/tarjeta")
+    corridas = []
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor_torsion": {"manifest": _manifiesto()}})
+
+    def iniciar(nombre, tarea, entradas=None, **_):
+        assert (nombre, tarea) == ("motor_torsion", "calcular")
+        corridas.append(_Falsa(tmp_path / f"trabajo{len(corridas)}", entradas))
+        return corridas[-1]
+
+    monkeypatch.setattr(ejecutor, "iniciar_tarea", iniciar)
+    return corridas
+
+
+def _perfil():
+    """Rectángulo 40 × 30 con un agujero de radio 5: la sesión y la referencia de su perfil."""
+    sesion = api.Sesion()
+    for nombre, args in (("create_sketch", {"plane": "XY", "name": "Perfil"}),
+                         ("draw_rectangle", {"x1": 0, "y1": 0, "x2": 40, "y2": 30}),
+                         ("draw_circle", {"center_x": 20, "center_y": 15, "radius": 5})):
+        r = api.llamar(sesion, nombre, args)
+        assert r["ok"], r
+    op = sesion.paso("Perfil")
+    soporte, boceto = boceto_activo(sesion, op.id)
+    anillo = max(seleccionar_perfiles(boceto, soporte, "all"), key=lambda x: len(x.firma))
+    return sesion, {"tipo": "perfil", "boceto": op.id, **OpExtrusion.referencia_perfil(anillo)}
+
+
+def _torcer(sesion, **params):
+    return api.llamar(sesion, "run_operation", {"type": TIPO, "params": params})
+
+
+def _cuerpo(sesion):
+    return next(iter(sesion.doc.estado_final.cuerpos.values()))
+
+
+def test_run_operation_recibe_el_perfil_en_forma_corta(falso):
+    sesion, _ = _perfil()
+    r = _torcer(sesion, caras=[{"sketch": "Perfil", "profile": 0}], altura="10 mm", giro="0 deg")
+    assert r["ok"], r
+    assert falso[0].pedido["valores"]["caras"][0]["tipo"] == "perfil"
+
+
+def _sesion_con_cara(lado=20):
+    """Una caja: su cara de arriba es la selección (tipo «cara_plana»)."""
+    sesion = api.Sesion()
+    sesion.doc.agregar(OpPrimitiva(sesion.doc.nuevo_id(), forma="caja", ancho=str(lado), largo=str(lado), alto="5"))
+    cuerpo = _cuerpo(sesion)
+    arriba = next(c for c in refs.subformas(cuerpo.forma, "cara")
+                  if geo.centro_masa(c, superficie=True)[2] == pytest.approx(5))
+    return sesion, refs.referencia(cuerpo.id, arriba, cuerpo.forma)
+
+
+def test_sin_giro_es_una_extrusion_exacta_y_con_giro_no(falso):
+    sesion, cara = _sesion_con_cara()
+    respuesta = _torcer(sesion, caras=[cara], altura="10 mm", giro="0 deg")
+    assert respuesta["ok"], respuesta
+    nuevos = [c for c in sesion.doc.estado_final.cuerpos.values() if c.tipo == "malla"]
+    assert len(nuevos) == 1 and abs(nuevos[0].forma.volumen()) == pytest.approx(20 * 20 * 10, rel=1e-5)
+    assert falso[0].descartada
+    pedido = falso[0].pedido
+    assert pedido["protocolo"] == 1 and pedido["operacion"] == TIPO
+    assert pedido["valores"]["altura"] == 10 and pedido["valores"]["giro"] == 0
+    cara_pedida = pedido["valores"]["caras"][0]
+    assert cara_pedida["plano"]["normal"] == pytest.approx([0, 0, 1])
+    assert cara_pedida["vertices"] and cara_pedida["triangulos"]
+
+    paso = sesion.doc.operaciones[-1]
+    respuesta = api.llamar(sesion, "edit_feature", {"feature": paso.id, "params": {"giro": "90 deg"}})
+    assert respuesta["ok"], respuesta
+    torcida = next(c for c in sesion.doc.estado_final.cuerpos.values() if c.tipo == "malla")
+    assert abs(torcida.forma.volumen()) == pytest.approx(4000, rel=0.02)
+    assert torcida.forma.vertices[:, 2].max() == pytest.approx(15)    # la cara está en z = 5
+    assert falso[-1].pedido["valores"]["giro"] == 90
+
+
+def test_perfil_de_boceto_con_agujero(falso):
+    sesion, perfil = _perfil()
+    respuesta = _torcer(sesion, caras=[perfil], altura="10", giro="0")
+    assert respuesta["ok"], respuesta
+    malla = next(c for c in sesion.doc.estado_final.cuerpos.values() if c.tipo == "malla").forma
+    assert abs(malla.volumen()) == pytest.approx((40 * 30 - math.pi * 25) * 10, rel=2e-3)
+    assert falso[0].pedido["valores"]["caras"][0]["tipo"] == "perfil"
+
+
+def test_el_paso_depende_del_cuerpo_elegido(falso):
+    sesion, cara = _sesion_con_cara()
+    base = sesion.doc.operaciones[-1].id
+    assert _torcer(sesion, caras=[cara], altura="2", giro="10")["ok"]
+    assert base in {d.split(".")[0] for d in sesion.doc.operaciones[-1].dependencias()}
+
+
+@pytest.mark.parametrize("params,texto", [({"altura": "0", "giro": "10"}, "altura"),
+                                          ({"altura": "5", "giro": "10", "caras": []}, "")])
+def test_el_error_del_motor_llega_al_paso_y_no_cambia_nada(falso, params, texto):
+    sesion, cara = _sesion_con_cara()
+    antes = len(sesion.doc.operaciones)
+    respuesta = _torcer(sesion, **({"caras": [cara]} | params))
+    assert respuesta["error_kind"] == "OPERATION_FAILED" and texto in respuesta["mensaje"].lower(), respuesta
+    assert len(sesion.doc.operaciones) == antes
+    assert all(c.descartada for c in falso)
+
+
+def test_sin_permiso_o_sin_instalar_el_motor_no_corre(falso, monkeypatch):
+    sesion, cara = _sesion_con_cara()
+    monkeypatch.setattr(gestor, "instalados", lambda: {"motor_torsion": {"manifest": _manifiesto(("motores",))}})
+    respuesta = _torcer(sesion, caras=[cara], altura="5", giro="10")
+    assert not respuesta["ok"] and "permiso" in respuesta["mensaje"] and not falso
+    monkeypatch.setattr(ejecutor, "iniciar_tarea", INICIAR)
+    monkeypatch.setattr(gestor, "disponible", lambda: True)
+    monkeypatch.setattr(gestor, "instalados", dict)
+    respuesta = _torcer(sesion, caras=[cara], altura="5", giro="10")
+    assert not respuesta["ok"] and "no está instalado" in respuesta["mensaje"], respuesta
+
+
+def test_motor_mal_declarado():
+    with pytest.raises(TypeError, match="MOTOR"):
+        type("Mala", (sdk.OperacionMotor,), {"MOTOR": "motor"})
+
+
+def test_con_ventana_ni_la_previa_ni_el_calculo_se_hacen_en_su_hilo(falso):
+    """Previa: la manda `_previa_pesada` al trabajador. Aceptar y recalcular: `_tarda_por_si` pide el proceso aparte."""
+    from types import SimpleNamespace as N
+
+    from omnicad.ui.comando import PREVIA_APARTE, PanelComando
+
+    op = sdk_motor.OperacionMotor.__subclasses__()[-1]("op9", caras=[], altura="5", giro="0")
+    panel = N(ctx=N(doc=N(motor="opencascade")))
+    assert PanelComando._previa_pesada(panel, op) == PREVIA_APARTE
+    assert not Documento()._tarda_por_si([op])                      # sin ventana (CLI, MCP) se calcula ahí mismo
+    doc = Documento()
+    doc.al_esperar = lambda: None
+    assert doc._tarda_por_si([op]) and not doc._tarda_por_si([OpPrimitiva("op1")])
+
+
+# --- los dos .omplugin, instalados y aislados de verdad ------------------------------------------------------------
+def _real(monkeypatch, tmp_path, paquete):
+    if sys.platform == "linux":      # conftest finge win-amd64
+        monkeypatch.setattr(paquetes, "plataforma_actual", lambda: "linux-x64")
+    if not gestor.disponible():
+        pytest.skip("Sin controles nativos disponibles")
+    monkeypatch.setattr(gestor, "carpeta_datos", lambda: tmp_path)
+    monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
+    assert gestor.instalar(paquete)["id"] == "motor_torsion"
+    gestor.conceder("motor_torsion")
+
+
+def _torsion_real(sesion_y_cara):
+    sesion, cara = sesion_y_cara
+    inicio = time.perf_counter()
+    respuesta = _torcer(sesion, caras=[cara], altura="10 mm", giro="90 deg")
+    assert respuesta["ok"], respuesta
+    ms = (time.perf_counter() - inicio) * 1000
+    torcida = next(c for c in sesion.doc.estado_final.cuerpos.values() if c.tipo == "malla")
+    assert abs(torcida.forma.volumen()) == pytest.approx(4000, rel=0.02)
+    print(f"\nmotor aislado: {ms:.0f} ms")
+
+
+def _empaquetar(*args):
+    subprocess.run([sys.executable, str(EJEMPLO / "empaquetar.py"), *args], check=True, timeout=300)
+
+
+@pytest.mark.skipif(not EXE.is_file(), reason="Falta compilar el ejemplo: cargo build --release")
+def test_rust_de_punta_a_punta(activar, monkeypatch, tmp_path):  # noqa: F811
+    activar("11_motor_externo/tarjeta")
+    paquete = tmp_path / "rust.omplugin"
+    _empaquetar("rust", str(paquete))
+    _real(monkeypatch, tmp_path, paquete)
+    _torsion_real(_sesion_con_cara())
+
+
+def test_python_de_punta_a_punta(activar, monkeypatch, tmp_path):  # noqa: F811
+    runtime, licencia, version = (os.environ.get(f"OMNICAD_PYTHON_{x}") for x in ("RUNTIME", "LICENSE", "VERSION"))
+    if not all((runtime, licencia, version)):
+        pytest.skip("Falta runtime Python relocatable de prueba y su licencia/versión")
+    activar("11_motor_externo/tarjeta")
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    clave = tmp_path / "clave.pem"
+    clave.write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    paquete = tmp_path / "python.omplugin"
+    _empaquetar("python", str(paquete), "--runtime", runtime, "--licencia", licencia, "--version", version,
+                "--clave", str(clave), "--publicador", "Publicador de prueba")
+    _real(monkeypatch, tmp_path, paquete)
+    _torsion_real(_sesion_con_cara())
+
+
+@pytest.mark.skipif(not EXE.is_file(), reason="Falta compilar el ejemplo: cargo build --release")
+def test_con_ventana_el_motor_corre_en_el_proceso_aparte(activar, monkeypatch, tmp_path):  # noqa: F811
+    """El documento de una ventana (con `al_esperar`) calcula en el trabajador, que carga la tarjeta y lanza el motor
+    aislado; el proceso de la ventana no lo lanza nunca y sigue avisando mientras espera."""
+    activar("11_motor_externo/tarjeta")
+    datos = tmp_path / "local" / "OmniCAD"          # el trabajador no ve los monkeypatch: se instala donde él mira
+    shutil.copytree(tmp_path / "plugins", datos / "plugins")
+    shutil.copy(tmp_path / "plugins.json", datos / "plugins.json")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    paquete = tmp_path / "rust.omplugin"
+    _empaquetar("rust", str(paquete))
+    if not gestor.disponible():
+        pytest.skip("Sin controles nativos disponibles")
+    gestor.instalar(paquete)
+    gestor.conceder("motor_torsion")
+    monkeypatch.setattr(ejecutor, "iniciar_tarea", lambda *a, **k: pytest.fail("la ventana lanzó el motor ella misma"))
+    sesion, cara = _sesion_con_cara()
+    avisos = []
+    sesion.doc.al_esperar = lambda segundos: avisos.append(segundos)
+    respuesta = _torcer(sesion, caras=[cara], altura="10", giro="90")
+    assert respuesta["ok"], respuesta
+    torcida = next(c for c in sesion.doc.estado_final.cuerpos.values() if c.tipo == "malla")
+    assert abs(torcida.forma.volumen()) == pytest.approx(4000, rel=0.02)
+    assert avisos
