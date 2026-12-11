@@ -2630,6 +2630,7 @@
 ## Registro
 - **2026-12-11 · B-1151.** Unión renombrable en el Navegador: «Renombrar…» en su menú, F2 y doble clic (navegador.py: `union` en RENOMBRABLES; el doble clic ya no edita, «Editar unión…» sigue en el menú). Test: test_b1151_union_renombrar.
 - **2026-12-11 · B-1152.** El aviso «No se puede eliminar: la usan…» usa el nombre visible del cuerpo (documento.py `_nombre_visible`). Test: test_b1152_aviso_borrar.
+- **2026-12-11 · B-1153 (sin reproducir).** Test de la Tapa unida a un componente al accionar otra unión: pasa, la Tapa sigue. Fila sigue «Sin verificar» con lo probado. Test: test_b1153_tapa_sigue.
 - **2026-12-11 · P-442.** SDK 1.30: la tarjeta y las asas van como datos (`commands`) en el manifiesto del `.omplugin`, sin formato nuevo; se valida al instalar y carga con el plugin autorizado. `sdk_comandos_nativos.py`; `tests/test_sdk_comandos_nativos.py`.
 - **2026-12-11 · P-440 (parcial).** Medido: el custodio gastaba ~365 de 560 ms importando el boceto (gestor→sdk); `sdk` ahora se importa por función y el custodio espera con `proceso.wait`: 560→370 ms. Motor persistente descartado (el motor es ~47 ms). Previa: `"previa": true` (SDK 1.27). Tests: `test_sdk_motor`, `test_sdk_custodia_nativa`.
 - **2026-12-11 · P-441.** Motor externo: puerto de entrada `brep`/`step` con el nombre del campo de selección = geometría exacta (SDK 1.26), `sdk_motor.py`; `tests/test_sdk_motor.py`.
