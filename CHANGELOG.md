@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** la tarjeta y las flechas de una herramienta pueden usar para calcular un programa aparte escrito en cualquier lenguaje, sin que la ventana se trabe mientras calcula. Hay un ejemplo en Python y en Rust.
 - **Plugins:** pueden juntar herramientas que ya existen (extruir, empalme, agujero…) en un solo paso del historial, que se edita con su tarjeta y recalcula.
 - **Plugins:** sus tarjetas pueden pedir un archivo, un color o un número con deslizador, mostrar un campo según lo elegido en otro y enseñar un texto que se calcula solo. Hay un ejemplo nuevo que guarda las medidas de unas piezas en un archivo.
 - **Plugins:** un cambio en el código de un plugin se prueba sin cerrar OmniCAD: «Actualizar» o «Recargar» en Archivo › Plugins, o desde un agente. Si el código nuevo falla, sigue la versión anterior. Activar un plugin ya no pide reiniciar. El cuadro muestra solo los botones que sirven para el plugin elegido, con avisos de un renglón.

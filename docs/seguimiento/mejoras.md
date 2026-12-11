@@ -6,12 +6,11 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 31 · Parcial 18 · Bloqueado 1 · Sin verificar 3.
+Abierto 30 · Parcial 18 · Bloqueado 1 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | P-395 | SDK 3.0 · Eventos, superposiciones, controles en el visor y comandos de boceto para plugins | Parcial | Muy alta | Hechos los eventos (SDK 1.10, `tests/test_sdk_eventos.py`). Faltan superposiciones, controles en el visor, comandos de boceto y avisos dentro del boceto y de las tarjetas; sin ventanas de desarrollo. [plan](../plugins/SDK_3.0_plan.md) | Encargo SDK 3.0 de Gerardo (10/12) | 2026-12-10 |
-| P-396 | SDK 3.0 · Protocolo multilenguaje: plugin interactivo con motor externo con los mismos descriptores, ejemplos Python y Rust | Abierto | Muy alta | Mismo contrato de datos que P-391–P-393; previa contra proceso externo sin trabar la ventana; respeta el aislamiento del SDK 2.1. [plan](../plugins/SDK_3.0_plan.md) | Encargo SDK 3.0 de Gerardo (10/12) | 2026-12-10 |
 | P-408 | SDK 3.0 · Los avisos a plugins de una llamada de agente que se deshace sola no se retiran | Abierto | Baja | `api/sesion.py` › `transaccion` vuelve el documento atrás sin avisar; ya pasaba con `paso_agregado`. Avisar al deshacer o juntar los avisos hasta el final | Hallado en P-395 (10/12) | 2026-12-10 |
 | P-404 | SDK 3.0 · Sin su plugin, un paso que cambia algo más que cuerpos (plano, boceto, componente) queda en rojo «sin geometría guardada» | Parcial | Baja | Ese paso también se ve igual sin el plugin | Hecho: el archivo abre, los cuerpos que crea o cambia un paso se ven igual, no se edita y al activar el plugin recalcula (`test_sdk_timeline.py`). La API documentada de plugins solo crea y cambia cuerpos | 2026-12-10 |
 | P-409 | SDK 3.0 · El `importar` de un formato de plugin corre en el hilo de la ventana | Abierto | Media | Un importador lento no traba la ventana al abrir o insertar | `ui/ventana.py` › `insertar_de_plugin`, `sdk_formatos_archivo.py` › `leer` | 2026-12-10 |
