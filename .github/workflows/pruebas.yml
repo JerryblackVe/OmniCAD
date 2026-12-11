@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]
+        os: [windows-latest, ubuntu-24.04]
         parte: [0, 1, 2, 3, 4, 5, humo]    # 0 a 5: las tandas de scripts/ci_tests.py
         exclude:
           - os: windows-latest    # el runner no tiene OpenGL: la humo no abre la ventana (glGetString falla)
