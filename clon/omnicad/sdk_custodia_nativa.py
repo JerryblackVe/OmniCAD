@@ -174,7 +174,7 @@ class EjecucionCustodiada:
                     self.cancelar()
                     self._proceso.wait()
                     raise OSError("No respondió el custodio del motor")
-                time.sleep(cola.PAUSA)
+                self._dormir()
             self._hilo = threading.Thread(target=self._seguir, daemon=True, name=f"custodia-{self.carpeta.name}")
             self._hilo.start()
         except BaseException:
@@ -197,12 +197,18 @@ class EjecucionCustodiada:
         except (OSError, ValueError, TypeError, KeyError):
             return False
 
+    def _dormir(self):
+        """Una `PAUSA` entre lecturas del estado, que se corta apenas el custodio termina (un motor corto no espera)."""
+        try:
+            self._proceso.wait(cola.PAUSA)
+        except subprocess.TimeoutExpired:
+            pass
+
     def _seguir(self):
-        pausa = threading.Event()
         try:
             while self._proceso.poll() is None:
                 self._leer_estado()
-                pausa.wait(cola.PAUSA)
+                self._dormir()
         finally:
             self.cancelar()
             self._proceso.wait()

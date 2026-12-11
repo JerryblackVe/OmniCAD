@@ -74,7 +74,10 @@ class OperacionMotor(Operacion):
     Con un campo «operacion» (opciones nuevo/unir/cortar/intersecar) y, si se quiere, «objetivos» (cuerpos), la base
     aplica la booleana con el sólido BREP o STEP del motor (SDK 1.25): esos dos campos no viajan en el pedido.
     Si la tarea declara un puerto de entrada brep o step con el nombre de un campo de selección, además de los
-    triángulos recibe la geometría exacta (SDK 1.26)."""
+    triángulos recibe la geometría exacta (SDK 1.26).
+    Con `PREVIA_APROXIMADA = True`, la vista previa de la tarjeta (mientras se arrastra o se tipea) manda además
+    «previa»: true en el pedido, para que el motor calcule más grueso y rápido; Aceptar y reconstruir no la mandan
+    y piden siempre el resultado exacto (SDK 1.27)."""
     MOTOR = None
     CALCULO_APARTE = True       # su previa, Aceptar y el recálculo no se hacen en el hilo de la ventana
 
@@ -114,7 +117,8 @@ class OperacionMotor(Operacion):
 
     def pedido(self, estado, ctx):
         """El diccionario que recibe el motor: «protocolo», «operacion» y «valores», un valor por campo de la tarjeta
-        (longitudes en mm y ángulos en grados, ya evaluados; las selecciones, como geometría)."""
+        (longitudes en mm y ángulos en grados, ya evaluados; las selecciones, como geometría). «previa»: true solo en la
+        vista previa de una clase con `PREVIA_APROXIMADA`."""
         from . import sdk
 
         valores = {}
@@ -134,7 +138,10 @@ class OperacionMotor(Operacion):
                 valores[clave] = float(ctx.evaluar(self.p[clave], _MAGNITUDES[tipo]))
             else:
                 valores[clave] = self.p[clave]
-        return {"protocolo": PROTOCOLO, "operacion": self.TIPO, "valores": valores}
+        pedido = {"protocolo": PROTOCOLO, "operacion": self.TIPO, "valores": valores}
+        if ctx.previa_aproximada:       # `previsualizar` ya lo pone en falso si la clase no la admite
+            pedido["previa"] = True
+        return pedido
 
     def _exactas(self, tarea, campos, estado):
         """{puerto: escritor} de los puertos brep o step de la tarea que se llaman como un campo de selección: un
