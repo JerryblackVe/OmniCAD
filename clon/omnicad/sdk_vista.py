@@ -164,7 +164,7 @@ class BotonVista:
 
 @dataclass(frozen=True)
 class MiniaturaVista:
-    """Control flotante (SDK 1.26): una imagen chica, p. ej. cómo queda lo elegido. `imagen(valores, estado)` da la ruta
+    """Control flotante (SDK 1.29): una imagen chica, p. ej. cómo queda lo elegido. `imagen(valores, estado)` da la ruta
     de un PNG/JPG o los bytes de uno (None: no se muestra). `lado`: píxeles del lado mayor, de 24 a 160."""
     ancla: str | tuple
     imagen: object
@@ -174,7 +174,7 @@ class MiniaturaVista:
 
 @dataclass(frozen=True)
 class ProgresoVista:
-    """Control flotante (SDK 1.26): una barra de avance. `avance(valores, estado)` da la fracción 0..1 (None: la barra
+    """Control flotante (SDK 1.29): una barra de avance. `avance(valores, estado)` da la fracción 0..1 (None: la barra
     «ocupada», sin porcentaje). Se relee mientras la tarjeta está abierta, así que sirve para el avance de una tarea.
     `texto`: rótulo fijo a su lado."""
     ancla: str | tuple
