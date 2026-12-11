@@ -1,6 +1,8 @@
 ## Registro
 - **2026-12-11 · B-1134.** Capturar posición descuenta lo que ya mueve el antecesor (`_capturar_arrastres`). `test_posicion_asm.py` (24 OK), ruff limpio.
 - **2026-12-11 · Plan SDK.** Gerardo sacó del plan los ejemplos C/C++ (quitados de P-397 y del plan 3.0) y la placa de video (fila P-284 borrada; su código sigue en main, sin probar con GPU real).
+- **2026-12-11 · Traspaso componentes-graves.** Hechos: B-1134 (rama item/B-1134, 770434d5), B-1135+1139+1140 (item/B-1135, 9b521f25). Faltan B-1136 (menú Activar en navegador.py ~775) y B-1137 (renombrar sin recalcular). Test preexistente rojo: test_b344.
+- **2026-12-11 · B-1135, B-1139, B-1140 (componente activo).** Lo nuevo sigue a la unión (pose_activo; boceto en cara ancla origen), «Padre» admite raíz, borrar el activo se frena. Tests: test_b1135_componente_activo.
 - **2026-12-11 · Seguimiento/componentes.** 20 hallazgos de la revisión en cola: B-1134 a B-1148, ASM-21 a ASM-23, P-444 y P-445 (M5 sumado a ASM-18). 4 altos tras B-1117 en `ahora.md`. Totales recontados. Sin código.
 - **2026-12-11 · Traspaso CI-pruebas arreglos.** Rama `item/CI-pruebas` sin mergear. Corrida 48808908530: solo B-1094, B-1095 y B-1119 (22.04). Abiertos B-1126/27/29 y 1131–1133. Informe: CI_informe_arreglos.md.
 - **2026-12-11 · B-1119 (Parcial), B-1124.** El solver se compara con su tolerancia (queda Ubuntu 22.04). La previa barata: mejor de 3, cada una con el comando recién abierto (11–21 ms).

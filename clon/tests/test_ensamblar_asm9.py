@@ -187,8 +187,8 @@ def test_comandos_nuevo_componente_con_padre_y_grupo_rigido_con_casilla():
     doc = s.doc
     ctx = ContextoComando(doc)
     campos = {c.clave: c for c in NuevoComponente().campos(ctx)}
-    assert set(campos["padre"].opciones) == {"", "op4", kb, km} and campos["padre"].opciones[km] == "Brazo › Mano"
-    assert campos["padre"].opciones[""] == "(raíz)"
+    assert set(campos["padre"].opciones) == {"/", "op4", kb, km} and campos["padre"].opciones[km] == "Brazo › Mano"
+    assert campos["padre"].opciones["/"] == "(raíz)"
     dedo = llamar(s, "create_box", length=4, width=4, height=4, x=60)["bodies_created"][0]["id"]
     hit = hit_desde_ref({"tipo": "cuerpo", "cuerpo": dedo}, doc.estado_final)
     op = NuevoComponente().construir({"cuerpos": [hit], "fijo": False, "padre": km}, ctx)

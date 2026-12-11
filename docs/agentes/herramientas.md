@@ -5044,7 +5044,7 @@ Crea un componente (ENSAMBLAR › Nuevo componente). Sin bodies queda vacío, co
   - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos del componente; vacío = componente vacío (sin from_bodies).
   - `name` (texto; opcional, por defecto `null`): nombre del componente; vacío = «Componente<n>». Con from_bodies, el prefijo de cada uno (name1, name2…); vacío = el nombre de cada cuerpo.
   - `grounded` (true/false; opcional, por defecto `false`): true para fijarlo (Ground): ninguna unión lo mueve.
-  - `parent` (texto; opcional, por defecto `null`): componente padre (id, nombre o uno de sus cuerpos); vacío = la raíz (Parent de Fusion).
+  - `parent` (texto; opcional, por defecto `null`): componente padre (id, nombre o uno de sus cuerpos); vacío = el componente activo, o la raíz si no hay (Parent de Fusion); "/" = la raíz aunque haya uno activo.
   - `from_bodies` (true/false; opcional, por defecto `false`): true crea un componente separado por cada cuerpo de bodies («From Bodies» de Fusion); pide al menos un cuerpo.
 - CLI: `omnicad call create_component --doc pieza.omnicad`
 

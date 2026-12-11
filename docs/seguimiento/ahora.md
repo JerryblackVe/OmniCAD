@@ -35,7 +35,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
 | 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 | 5 | B-1117 | Smart Gizmo (Gerardo 11/12): Mover/copiar: los anillos giran por otro eje al combinar giros |
-| 7 | B-1135, B-1139, B-1140 | Componentes (revisión 11/12): el componente activo: lo nuevo no sigue a la unión, «Padre» miente y borrar suelta todo |
 | 8 | B-1136 | Componentes (revisión 11/12): «Activar componente» no aparece en la ventana |
 | 9 | B-1137 | Componentes (revisión 11/12): renombrar no se ve hasta recalcular |
 | 10 | B-1138, B-1145 | Componentes (revisión 11/12): «Fijar» no anda con todos los componentes; una sola función que los cree |
