@@ -1,5 +1,5 @@
 """Plugin de ejemplo «torre» (SDK 1.24): una extrusión que se ajusta desde la vista con la flecha, el anillo, un asa
-propia y controles flotantes, y una estrella de boceto con su asa (docs/plugins/README.md › «Manipuladores propios»)."""
+propia y botones flotantes, y una estrella de boceto con su asa (docs/plugins/README.md › «Manipuladores propios»)."""
 import math
 
 from omnicad import sdk
@@ -47,7 +47,7 @@ def vista(valores, estado):
     caras, plano = sdk.resolver_perfiles(valores["perfil"], estado)
     centros = [plano.a_uv(sdk.geo.centro_masa(c, superficie=True)) for c in caras]
     centro = tuple(sum(eje) / len(centros) for eje in zip(*centros, strict=True))     # donde nace la flecha
-    dibujos = [sdk.Rotulo((-16, -16), f"Alto {valores['alto']:g} mm", color="guia", pantalla=True),  # abajo a la derecha
+    dibujos = [sdk.Rotulo((-16, -16), "Tirá de la flecha o del rombo", color="guia", pantalla=True),  # abajo a la derecha
                *sdk.en_plano(plano, sdk.Circunferencia(centro, _SEPARACION, color="guia"))]
     if valores["comparar"] and valores["conicidad"]:
         recta = sdk.geo.extruir(caras, plano.normal, valores["alto"], valores["lados"] == "simetrico")
@@ -55,17 +55,19 @@ def vista(valores, estado):
     return tuple(dibujos)
 
 
-_FLOTA = sdk.EnVista("perfil", grupo="Torre")
+# Botones flotantes y no campos repetidos (sdk.EnVista): cada dato queda en un solo lugar, la tarjeta.
+_PARED = tuple(sdk.BotonVista("perfil", texto, {"conicidad": angulo}, grupo="Pared")
+               for texto, angulo in (("Recta", "0 deg"), ("Inclinada", "-12 deg")))
 plugin.comando(Torre, [
     ("perfil", "Perfil", "perfiles"),
-    ("alto", "Alto", "longitud", {"visor": _FLOTA, "asa": (
+    ("alto", "Alto", "longitud", {"asa": (
         sdk.Flecha("perfil"),
         sdk.AsaPropia("perfil", guia="plano", direccion=(0, -1, 0),    # plano XZ: para perfiles sobre el XY
                       donde=_posicion_esquina, mover=_mover_esquina, dibujos=_rombo, agarre=12.0))}),
-    ("conicidad", "Inclinación", "angulo", {"minimo": -_TOPE, "maximo": _TOPE, "visor": _FLOTA,
+    ("conicidad", "Inclinación", "angulo", {"minimo": -_TOPE, "maximo": _TOPE, "visor": _PARED,
                                             "asa": sdk.AnilloAngulo("perfil", minimo=-_TOPE, maximo=_TOPE)}),
-    ("lados", "Lados", "opciones", {"opciones": {"un_lado": "Un lado", "simetrico": "Los dos"}, "visor": _FLOTA}),
-    ("comparar", "Comparar con recta", "casilla", {"visor": _FLOTA}),
+    ("lados", "Lados", "opciones", {"opciones": {"un_lado": "Un lado", "simetrico": "Los dos"}}),
+    ("comparar", "Comparar con recta", "casilla"),
 ], icono="extruir", ayuda="Extruye un perfil; la flecha, el anillo y la esquina lo ajustan.", pestana="SÓLIDO",
     grupo="CREAR", contexto=("perfil",), vista=vista)
 

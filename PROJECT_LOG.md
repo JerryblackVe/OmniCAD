@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-11 · Traspaso OmniCAD · P-429 (SDK 1.24).** `AsaPropia`/`AsaBoceto`, dibujos de pantalla y plano, `Fantasma`/`Silueta`, grupos en la vista, `drag_plugin_handle`, ejemplo `16_`, `test_sdk_manipuladores`. Rama `item/P-429` (con P-427). ruff y tests OK.
+- **2026-12-11 · Traspaso OmniCAD · P-429 (SDK 1.24).** `AsaPropia`/`AsaBoceto`, dibujos de pantalla y plano, `Fantasma`/`Silueta`, grupos en la vista, `drag_plugin_handle`, ejemplo `16_`, `test_sdk_manipuladores`. Rama `item/P-429` (con P-427), ruff y tests OK. Listo para integrar; informe en las notas.
 - **2026-12-11 · Traspaso OmniCAD · P-427 (SDK 1.22).** Eventos `puntero`/`tecla` (vista y boceto, `True` captura, Esc cancela), `send_plugin_input`, `ui/entrada_plugins.py`, ejemplo `15_`, `test_sdk_entrada`. Rama `item/P-427`.
 - **2026-12-11 · Integración.** En main P-424, P-409, P-425 (SDK 1.19), B-1104 y B-1105; ruff y tests de cada una verdes. Suite completa y humo, de noche. Sin push.
 - **2026-12-11 · Traspaso OmniCAD · P-425 (SDK 1.19).** `trazo.candidato`/`enganchar`, `infer_sketch_snap` (puntos, rejilla, `persistent`, `show`), `snap`, ejemplo `13_`, `test_sdk_enganche`. 2486 OK, ruff limpio. En `item/P-425`, sin push ni merge. Nueva P-431.

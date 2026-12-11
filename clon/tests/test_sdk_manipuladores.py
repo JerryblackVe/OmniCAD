@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QRect, QSettings, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QCheckBox, QDoubleSpinBox, QFrame, QLabel, QLineEdit, QSlider  # noqa: E402
+from PySide6.QtWidgets import QAbstractButton, QApplication, QDoubleSpinBox, QFrame, QLabel, QLineEdit  # noqa: E402
 
 from omnicad import api, sdk, sdk_vista  # noqa: E402
 from omnicad.nucleo import geometria as geo  # noqa: E402
@@ -170,13 +170,13 @@ def test_la_tarjeta_con_asa_propia_controles_y_dibujos(ventana):
     def margen():                                           # abajo a la derecha, a 16 px de los dos bordes
         return v.visor.width() - cartel.x() - cartel.width(), v.visor.height() - cartel.y() - cartel.height()
 
-    assert cartel.text().startswith("Alto ") and margen() == (16, 16)
+    assert cartel.text() == "Tirá de la flecha o del rombo" and margen() == (16, 16)
     v.visor.vista("frente")
     v.resize(1200, 800)
     QTest.qWait(50)
     assert margen() == (16, 16)
     assert {"tris", "lineas"} <= set(_capas(v))                              # fantasma, silueta y la guía
-    # los controles flotantes van juntos en un panel, adentro de la vista, y comparten el valor con la tarjeta
+    # los botones flotantes van juntos en un panel, adentro de la vista, y escriben en la tarjeta
     vista = panel.comando._en_vista
     (caja,) = {item[5] for item in vista.items}
     assert caja.isVisible() and v.visor.rect().contains(caja.geometry())
@@ -192,19 +192,14 @@ def test_la_tarjeta_con_asa_propia_controles_y_dibujos(ventana):
     assert not caja.geometry().intersects(QRect(v.visor.mapFromGlobal(nav.mapToGlobal(QPoint(0, 0))), nav.size()))
     v.prefs["interfaz/tamano_pct"] = 100; v.aplicar_tema()               # el tamaño es de toda la app
     QTest.qWait(100)
-    (alto, *_) = caja.findChildren(QLineEdit)
-    alto.setFocus()
-    alto.selectAll()
-    QTest.keyClicks(alto, "25")
-    QTest.keyClick(alto, Qt.Key_Tab)
-    QApplication.processEvents()
-    assert panel.valores["alto"].startswith("25") and panel.widgets["alto"].text().startswith("25")
-    assert caja.findChildren(QSlider)
-    (casilla,) = caja.findChildren(QCheckBox)
+    botones = {b.text(): b for b in caja.findChildren(QAbstractButton)}     # acciones, no campos repetidos
+    assert set(botones) == {"Recta", "Inclinada"} and not caja.findChildren(QLineEdit)
     antes = _capas(v).count("tris")
-    QTest.mouseClick(casilla, Qt.LeftButton)
-    QApplication.processEvents()
-    assert panel.valores["comparar"] is False and _capas(v).count("tris") < antes
+    for texto, angulo in (("Recta", "0 deg"), ("Inclinada", "-12 deg")):
+        QTest.mouseClick(botones[texto], Qt.LeftButton)
+        QApplication.processEvents()
+        assert panel.valores["conicidad"] == angulo == panel.widgets["conicidad"].text()
+        assert (_capas(v).count("tris") < antes) is (texto == "Recta")      # sin inclinación no hay fantasma
     QTest.keyClick(v.visor, Qt.Key_Escape)
     QApplication.processEvents()
     assert v.panel is None and len(v.doc.operaciones) == pasos

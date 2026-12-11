@@ -68,7 +68,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`12_datos`](../../ejemplos/plugins/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
 | [`13_enganches`](../../ejemplos/plugins/13_enganches) | `enganches` | Una herramienta de boceto que engancha como las nativas y una acción que muestra los candidatos |
 | [`15_arrastre`](../../ejemplos/plugins/15_arrastre) | `arrastre` | Una marca que se arrastra con el mouse en la vista y en el boceto; Esc la devuelve |
-| [`16_manipuladores`](../../ejemplos/plugins/16_manipuladores) | `torre` | Extrusión con flecha, anillo, un asa propia que mueve dos campos y controles flotantes en grupo; una estrella de boceto que se estira |
+| [`16_manipuladores`](../../ejemplos/plugins/16_manipuladores) | `torre` | Extrusión con flecha, anillo, un asa propia que mueve dos campos y botones flotantes en grupo; una estrella de boceto que se estira |
 
 ## La carpeta de un plugin
 
