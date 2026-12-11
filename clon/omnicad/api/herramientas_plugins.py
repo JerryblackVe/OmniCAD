@@ -39,6 +39,8 @@ def _nativo(funcion, *args):
         return funcion(*args)
     except FileNotFoundError as exc:
         raise error("FILE_NOT_FOUND", str(exc)) from None
+    except sdk_gestor_nativo.PluginOcupado as exc:
+        raise error("PLUGIN_BUSY", str(exc)) from None
     except (ValueError, OSError) as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
 

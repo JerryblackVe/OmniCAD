@@ -217,9 +217,22 @@ def instalar(ruta):
                            preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, False))
 
 
+class PluginOcupado(ValueError):
+    """El plugin tiene trabajos en curso: no se reemplaza ni se borra con un motor corriendo (B-1093)."""
+
+
+def _exigir_libre(nombre):
+    from . import sdk_tareas_nativas as tareas   # import tardío: tareas importa este módulo
+    with tareas._CANDADO:
+        ocupado = any(t.plugin == nombre and t.estado in tareas.ACTIVOS for t in tareas._TRABAJOS.values())
+    if ocupado:
+        raise PluginOcupado(f"El plugin {nombre} tiene trabajos en curso: cancelalos o esperá a que terminen")
+
+
 def actualizar(nombre, ruta):
     """Reemplaza la versión; si algo falla, queda la anterior entera. La concesión vieja deja de valer."""
     _exigir_registro(nombre)
+    _exigir_libre(nombre)
     return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
                            actualizar=nombre, preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, True))
 
@@ -228,6 +241,8 @@ def desinstalar(nombre):
     """Borra solo su paquete, su carpeta y su concesión: ni proyectos ni archivos ajenos."""
     raiz = _raiz(nombre)
     base = carpeta()
+    if raiz.exists():
+        _exigir_libre(nombre)
     with almacen._exclusion(base):
         paquete = base / f"{nombre}.omplugin"
         if not raiz.exists() and not paquete.exists():

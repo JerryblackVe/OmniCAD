@@ -299,3 +299,29 @@ def test_falla_al_activar_una_instalacion_no_deja_el_paquete(datos, tmp_path, mo
             gestor.instalar(_paquete(tmp_path))
     assert not gestor.instalados() and not (datos / "plugins_nativos" / "motor.omplugin").exists()
     assert gestor.instalar(_paquete(tmp_path))["id"] == "motor"
+
+
+class _Trabajo:
+    def __init__(self, plugin, estado):
+        self.plugin, self.estado = plugin, estado
+
+
+@pytest.mark.parametrize("accion", ["actualizar", "desinstalar"])
+def test_no_se_actualiza_ni_se_desinstala_con_un_trabajo_activo(datos, tmp_path, monkeypatch, accion):
+    from omnicad import sdk_tareas_nativas as tareas
+    gestor.instalar(_paquete(tmp_path))
+    antes = gestor.instalados()
+    nuevo = _paquete(tmp_path, "2.0.0", b"motor 2")
+    monkeypatch.setitem(tareas._TRABAJOS, "a", _Trabajo("motor", "corriendo"))
+    monkeypatch.setitem(tareas._TRABAJOS, "b", _Trabajo("otro", "corriendo"))
+    llamar = (lambda: gestor.actualizar("motor", nuevo)) if accion == "actualizar" else (lambda: gestor.desinstalar("motor"))
+    with pytest.raises(gestor.PluginOcupado, match="trabajos en curso"):
+        llamar()
+    assert gestor.instalados() == antes and (gestor.extraccion("motor") / "engines" / "motor.exe").exists()
+    # La herramienta MCP lo informa como plugin ocupado, no como paquete inválido.
+    respuesta = api.llamar(api.Sesion(), "uninstall_native_plugin", {"plugin": "motor"})
+    assert respuesta["ok"] is False and respuesta["error_kind"] == "PLUGIN_BUSY"
+    # Un trabajo terminado no lo frena.
+    tareas._TRABAJOS["a"].estado = "listo"
+    llamar()
+    assert ("motor" in gestor.instalados()) == (accion == "actualizar")
