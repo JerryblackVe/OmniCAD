@@ -141,13 +141,15 @@ class _Ejecucion:
     Cada plataforma pone `_lanzar`, `_aviso`, `_matar`, `_quedan` y `_cerrar_handles`; la vigilancia es una sola.
     """
 
-    def __init__(self, argv, carpeta, entorno, limites, *, salida=None, sin_motor=None, confirmar_aislamiento=False):
+    def __init__(self, argv, carpeta, entorno, limites, *, salida=None, sin_motor=None, confirmar_aislamiento=False,
+                 es_python=False):
         self.carpeta, self.salida, self.limites = Path(carpeta), salida and Path(salida), dict(limites)
         self.estado, self.codigo, self.progreso, self.mensaje = "corriendo", None, None, ""
         self._salida_motor = bytearray()
         self._cancelar = threading.Event()
         self._motivo = None
         self._confirmar_aislamiento = confirmar_aislamiento
+        self._es_python = es_python      # lo dice el manifiesto (`python_engines`), no el nombre del ejecutable
         self._proceso, self._fin_confirmado = None, False
         try:
             self._tope_disco = int(self.limites["disk_mb"]) * 2**20 + tamano_carpeta(self.carpeta)
@@ -294,7 +296,7 @@ class _EjecucionWindows(_Ejecucion):
             if self._confirmar_aislamiento:
                 from . import sdk_contenedor_windows as contenedor
 
-                capacidades = (contenedor.CAPACIDAD_PYTHON,) if contenedor.es_python(argv) else ()
+                capacidades = (contenedor.CAPACIDAD_PYTHON,) if self._es_python else ()
                 self._proceso = contenedor.lanzar(argv, self.carpeta, entorno, capacidades)
             else:
                 # subprocess hereda solo los 3 handles estándar (lista explícita: close_fds=True); sin shell.
@@ -718,7 +720,8 @@ def iniciar_tarea(nombre, tarea_id, valores=None, entrada=None, *, entradas=None
                                                       **({"bibliotecas": bibliotecas} if bibliotecas else {}))
                         ejecucion = custodia.EjecucionCustodiada(
                             turno.ruta, argv, trabajo, entorno, limites_job, salida=salida,
-                            confirmar_aislamiento=contenedor or not job_object)
+                            confirmar_aislamiento=contenedor or not job_object,
+                            es_python=tarea["engine"] in manifiesto.get("python_engines", {}))
                     except ControlesNoDisponibles:
                         aislamiento._estado.cache_clear()
                         raise

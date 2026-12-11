@@ -11,7 +11,8 @@ Qué impone el sistema operativo a un motor lanzado acá (Microsoft: «AppContai
 - El proceso nace suspendido; `lanzar` comprueba su token (LPAC se reconoce por el atributo de seguridad
   `WIN://NOALLAPPPKG`) y no corre hasta que el llamador lo mete en el Job.
 - Un intérprete CPython incluido necesita además `registryRead` (su DLL no inicia sin leer el registro, medido en
-  Windows 11 el 9/12): es la única capacidad que se concede, y solo a ese caso.
+  Windows 11 el 9/12): es la única capacidad que se concede, y solo a los motores que el manifiesto declara en
+  `python_engines` (no por el nombre del ejecutable).
 Nunca importa nada de Qt. Cualquier fallo es `OSError` con un mensaje corto: quien llama no lanza el motor sin él."""
 import ctypes
 import functools
@@ -169,11 +170,6 @@ def preparar(paquete, trabajo):
     _dar_permiso(paquete, _LEER_EJECUTAR)
     _dar_permiso(trabajo, _MODIFICAR)
     carpeta_temporal(trabajo).mkdir(parents=True, exist_ok=True)   # hereda el permiso de la carpeta del trabajo
-
-
-def es_python(argv):
-    """El arranque fijo de CPython incluido (`sdk_python_nativo.comando`): `python.exe -I -S -B -c ...`."""
-    return Path(argv[0]).name.lower() == "python.exe" and list(argv[1:5]) == ["-I", "-S", "-B", "-c"]
 
 
 class ProcesoContenedor:

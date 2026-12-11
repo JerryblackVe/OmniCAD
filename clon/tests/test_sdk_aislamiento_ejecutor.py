@@ -63,7 +63,7 @@ def test_pasa_solo_el_lanzador(instalado, monkeypatch):
 
     def crear(ruta, argv, trabajo, entorno, limites, **kw):
         llamadas.append(argv)
-        assert entorno["PATH"] == "/usr/bin:/bin" and kw["confirmar_aislamiento"]
+        assert entorno["PATH"] == "/usr/bin:/bin" and kw["confirmar_aislamiento"] and kw["es_python"] is False
         return SimpleNamespace(carpeta=trabajo, cancelar=lambda: None, esperar=lambda *_: "terminado",
                                mensaje="", progreso=None, salida_motor="", codigo=0)
 

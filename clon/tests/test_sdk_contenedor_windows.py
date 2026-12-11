@@ -101,7 +101,8 @@ def _correr(motor, trabajo, codigo, *argumentos, **limites):
     sistema = os.environ["SystemRoot"]
     entorno = {"SystemRoot": sistema, "PATH": sistema, "TEMP": str(trabajo), "TMP": str(trabajo)}
     argv = [str(motor / "python.exe"), "-I", "-S", "-B", "-c", codigo, *argumentos]
-    return ejecutor.Ejecucion(argv, trabajo, entorno, {**LIMITES, **limites}, confirmar_aislamiento=True)
+    return ejecutor.Ejecucion(argv, trabajo, entorno, {**LIMITES, **limites}, confirmar_aislamiento=True,
+                              es_python=True)
 
 
 @pytest.fixture(scope="module")
