@@ -2630,6 +2630,7 @@
 - **2026-11-21 · Traspaso E1 (B-512 Parcial; sin ítem).** 1) B-512 curvatura arco–spline R ≤ 0,5 arreglada en `~/OmniCAD-B-512` (solver.py `_semilla_curvatura`, sin commit; el worktree trae además cambios de E8 para separar). 2) Queda de B-512 solo `extrude` con cota inválida (sin repro). 3) Próximo: el ítem de boceto que mande el coordinador.
 - [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.
 ## Registro
+- **2026-12-11 · P-464.** Galería: `scripts/capturas_galeria.py` instala cada ejemplo con tarjeta, la abre en la ventana real y guarda `captura.png` (16 de 17; `06_formato` no tiene tarjeta). Miniatura de 4 a 5 renglones (`dialogo_galeria.py`). Test: `test_cada_ejemplo_con_tarjeta_trae_su_captura_y_no_cambia_la_huella`.
 - **2026-12-11 · Traspaso SDK (B-1161, P-464, P-465).** B-1161 cerrado en `item/B-1161` (base item/P-448). Sigue P-464, después P-465:
   cada uno en worktree nuevo: `bash scripts/worktree_item.sh crear <ID>` y `git merge --ff-only item/B-1161` adentro (apilar).
   P-464: script que instale cada ejemplo con tarjeta, la abra en la ventana real y guarde `captura.png` (`ventana.ejecutar_comando`, `panel.grab()`; mirar `test_sdk_placa_ventana.py`).

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 
@@ -40,6 +41,18 @@ def test_cada_ejemplo_trae_su_tarjeta_y_su_huella_vigente(datos):
     assert "datos" in {p["key"] for p in por_id["fichas"]["permissions"]}
     assert all(t["description"] and t["permissions"] and len(t["description"]) <= 90 for t in tarjetas)
     assert not any(t["installed"] or t["active"] for t in tarjetas)
+
+
+def test_cada_ejemplo_con_tarjeta_trae_su_captura_y_no_cambia_la_huella(datos):
+    """P-464: los que declaran comando, acción o panel traen `captura.png` (se rehace con `scripts/capturas_galeria.py`)."""
+    for tarjeta in sdk_galeria.listar():
+        carpeta = EJEMPLOS / tarjeta["folder"]
+        texto = "".join(ruta.read_text(encoding="utf-8") for ruta in carpeta.glob("*.py"))
+        con_tarjeta = any(f"@plugin.{m}" in texto or f"plugin.{m}(" in texto for m in ("comando", "accion", "panel"))
+        assert bool(tarjeta["screenshot"]) == con_tarjeta, tarjeta["folder"]
+        if con_tarjeta:
+            assert QImage(tarjeta["screenshot"]).height() > 100, tarjeta["folder"]
+    assert all(t["verified"] for t in sdk_galeria.listar())       # la captura no entra en la huella
 
 
 def test_un_ejemplo_cambiado_se_nota_y_no_se_instala(datos, tmp_path):

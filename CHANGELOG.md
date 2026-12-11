@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Plugins:** una galería (Archivo › Plugins › Galería…) con los plugins de ejemplo como tarjetas: qué hace cada uno, qué toca de tu diseño, si es el original sin cambios, y un clic para instalarlo y activarlo.
+- **Plugins:** una galería (Archivo › Plugins › Galería…) con los plugins de ejemplo como tarjetas: qué hace cada uno, cómo se ve su tarjeta, qué toca de tu diseño, si es el original sin cambios, y un clic para instalarlo y activarlo.
 - **Plugins:** «Pedile a la IA…» (Archivo › Plugins): contás con tus palabras qué herramienta querés y se arma el pedido listo para pegar en tu IA (o dejarlo escrito en el Asistente, sin enviarlo). No gasta nada y no instala nada solo.
 - **Plugins:** la vista de un plugin puede mostrar una imagen chica y una barra de avance que se actualiza sola.
 - **Plugins:** sus asas pueden quedar sobre la cara del resultado, engancharse a esquinas y centros al arrastrarlas y mover la pieza con la tríada de tres ejes.

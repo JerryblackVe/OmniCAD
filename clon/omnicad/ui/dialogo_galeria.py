@@ -103,7 +103,7 @@ class DialogoGaleria(QDialog):
         marco = QFrame()
         marco.setObjectName("tarjeta_galeria")
         fila = QHBoxLayout(marco)
-        fila.addWidget(_captura(t, self.fontMetrics().lineSpacing() * 4))
+        fila.addWidget(_captura(t, self.fontMetrics().lineSpacing() * 5))
         texto = QVBoxLayout()
         titulo = QLabel(t["title"])
         titulo.setObjectName("galeria_titulo")

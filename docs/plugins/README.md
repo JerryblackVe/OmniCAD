@@ -58,7 +58,9 @@ hacés*) y si es el original (**✔ Verificado**), cambió (**⚠ Cambiado**: no
 - La huella es el SHA-256 de los archivos del ejemplo (los finales de línea no cuentan) contra `ejemplos/plugins/galeria.json`:
   avisa de un cambio, no es una firma de quien lo publicó.
   Al cambiar o sumar un ejemplo, rehacé el índice desde `clon/`: `python -m omnicad.sdk_galeria` (`test_sdk_galeria.py` falla si quedó viejo).
-- Una tarjeta muestra `captura.png` de la carpeta del ejemplo si la hay; si no, el ícono de plugins.
+- Una tarjeta muestra `captura.png` de la carpeta del ejemplo si la hay; si no, el ícono de plugins. Las capturas son la tarjeta
+  real de cada ejemplo con tarjeta y se rehacen desde la raíz con `clon/.venv/Scripts/python.exe scripts/capturas_galeria.py [ejemplo ...]`
+  (usa la ventana de Windows, no toca tus plugins; un ejemplo sin tarjeta, como `06_formato`, queda con el ícono).
 - «Lo que toca» sale de leer el texto del ejemplo, no de un límite: un plugin Python no está aislado. Instalá solo lo que te
   da confianza (los `.omplugin` sí corren con límites).
 - Agentes: `list_plugin_gallery` solo lista. Instalar y activar un `.whl` sigue siendo de la persona (`docs/brechas_mcp.md`).
