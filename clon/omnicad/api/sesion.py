@@ -36,6 +36,7 @@ class Sesion:
         self._llamadas = 0       # llamadas en curso de registro.llamar (más de una: anidadas, p. ej. execute_code)
         self.al_deshacer = None           # lo arma el puente en vivo: la ventana deshace/rehace con `_deshacer_doc` (B-766)
         self.al_cambiar_espacios = None   # lo arma el puente en vivo: la ventana vuelve a leer doc.espacios
+        self.recargar_plugin = None       # lo arma la ventana (P-407): recarga y rehace sus menús y pestañas
         self.tolerar_errores = False      # ver `transaccion`
         # B-509: copia de recuperación como la ventana. La prenden el servidor MCP y el CLI; apagada en las sesiones
         # que la ventana arma sobre su propio documento (ella ya autoguarda) y en las de vista previa.
@@ -67,10 +68,17 @@ class Sesion:
         self.avisos.append(str(texto))
 
     # ------------------------------------------------------------ archivo
+    def reemplazar_doc(self, doc):
+        """Pone `doc` en lugar del actual, que se cierra (evento «documento_cerrado» de los plugins)."""
+        anterior, self.doc = self.doc, doc
+        if anterior is not doc:
+            anterior.cerrar()
+
     def nuevo(self, nombre="Sin título"):
-        self.doc = Documento()
-        self.doc.nombre = nombre
-        return self.doc
+        doc = Documento()
+        doc.nombre = nombre
+        self.reemplazar_doc(doc)
+        return doc
 
     def abrir(self, ruta, unidades="mm"):
         """Proyecto .omnicad/.fclone, o un archivo de otro programa (STEP, IGES, mallas, DXF, .f3d/.f3z: ver
@@ -80,13 +88,14 @@ class Sesion:
             raise error("FILE_NOT_FOUND", f"No existe el archivo: {ruta}")
         esperar = self.doc.al_esperar     # B-337: en vivo, la ventana sigue atendiendo mientras calcula el proceso aparte
         if abrir_externo.es_externo(ruta):
-            self.doc, avisos = abrir_externo.documento_desde_archivo(ruta, unidades, esperar=esperar)
+            doc, avisos = abrir_externo.documento_desde_archivo(ruta, unidades, esperar=esperar)
+            self.reemplazar_doc(doc)
             for aviso in avisos:
                 self.avisar(aviso)
         elif ruta.suffix.lower() not in proyecto.EXTENSIONES:
             raise error("UNSUPPORTED_FILE_TYPE", f"Formato no soportado: {ruta.suffix or '(sin extensión)'}.")
         else:
-            self.doc = proyecto.abrir(ruta, esperar)
+            self.reemplazar_doc(proyecto.abrir(ruta, esperar))
         return self.doc
 
     def guardar(self, ruta=None, sobrescribir=False, crear_carpetas=False):

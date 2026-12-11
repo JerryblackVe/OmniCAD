@@ -20,7 +20,7 @@ en falla, `error_kind` y `pistas`.
 
 | Quiero... | Tipo | Ejemplo para copiar |
 |---|---|---|
-| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion` |
+| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion`, `06_formato`, `07_eventos`, `08_compuesta`, `09_exportar` |
 | Un programa propio (Rust, C++, Python incluido, ciencia con NumPy) que lee y escribe datos | **Plugin nativo** `.omplugin` (motor fuera de proceso, con límites) | `ejemplos/plugins/motor_nativo`, `ejemplos/plugins/python_externo` |
 
 Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de otro lenguaje o de otro autor.
@@ -35,17 +35,22 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Tarjeta que elige perfiles, curvas, planos, ejes, puntos o varios tipos: `sdk_minimo="1.2"` y, en `ejecutar`,
    `sdk.resolver_perfiles` / `sdk.resolver_seleccion` (README de plugins › «Selección y referencias»).
    Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).
+   Pedir un archivo, un color o un número con deslizador, mostrar un campo según otro o un texto calculado
+   (`sdk_minimo="1.12"`; README de plugins › «Campos de archivo, color, deslizador y calculado»; ejemplo `09_exportar`).
    Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo` o
    `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`
    (`sdk_minimo="1.6"`; README de plugins › «Dónde aparece»).
    Botón sin paso en el timeline que usa cualquier herramienta (boceto, unión, color, exportar):
    `@plugin.accion` + `sdk.llamar` (`sdk_minimo="1.7"`; README de plugins › «Acciones»).
+   Juntar comandos que ya existen en un solo paso editable, sin geometría propia: `sdk.Compuesta` con su método `pasos`
+   (`sdk_minimo="1.11"`; README de plugins › «Herramientas compuestas»; ejemplo `08_compuesta`).
    Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`
    (`sdk_minimo="1.9"`; README de plugins › «Formatos de archivo»; ejemplo `06_formato`).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo.
-4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo, Aceptar y reiniciar OmniCAD.
+4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo y Aceptar (si ya estaba activado:
+   Actualizar plugin…). No hace falta reiniciar: `reload_plugin(plugin="<ID>")` lo carga en tu sesión.
 5. `list_plugins()`: `loaded` tiene que ser `true` y sin `error`. Probá cada herramienta con un resultado numérico.
 
 Errores típicos y su arreglo: tabla «Errores frecuentes» del README de plugins.

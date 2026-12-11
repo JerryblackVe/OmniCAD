@@ -40,7 +40,9 @@ PISTAS = {
     "INVALID_ARGUMENTS": ["Revisá nombres y tipos de los argumentos contra el esquema de la herramienta."],
     "UNKNOWN_TOOL": ["catalogo() o la lista de herramientas del MCP dice qué nombres existen."],
     "PLUGIN_NOT_LOADED": ["list_plugins dice qué plugins cargaron y por qué no cargó cada uno.",
-                          "Se activa en Archivo › Plugins (o con OMNICAD_PLUGINS) y se reinicia OmniCAD."],
+                          "Se activa en Archivo › Plugins (o con OMNICAD_PLUGINS antes de abrir OmniCAD)."],
+    "PLUGIN_RELOAD_FAILED": ["El mensaje dice qué falló al importar el código; corregilo y repetí reload_plugin.",
+                             "list_plugins dice qué plugins están activados."],
     "INVALID_PLUGIN_PACKAGE": ["La guía docs/plugins/README.md muestra la estructura de un plugin.",
                                "pack_plugin arma el .whl desde la carpeta con pyproject.toml."],
     "FEATURE_DISABLED": ["Esa función hoy no anda y está apagada a propósito; el ID del bug abierto está en el mensaje "
