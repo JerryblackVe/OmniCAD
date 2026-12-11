@@ -482,7 +482,8 @@ def _comprobar_b344(v, p, esperada, volumen, cambios_adentro):
     previa(p)
     assert p.valores["operacion"] == esperada       # editar no cambia sola la operación guardada
     combo = p.widgets["operacion"]
-    QTest.keyClick(combo, Qt.Key_End)              # elegir «Cuerpo nuevo» a mano lo deja fijo
+    QTest.keyClick(combo, Qt.Key_End)              # el último es «Componente nuevo» (H-83)
+    QTest.keyClick(combo, Qt.Key_Up)               # elegir «Cuerpo nuevo» a mano lo deja fijo
     assert p.valores["operacion"] == "nuevo"
     p.set_valores(afuera)
     previa(p)
