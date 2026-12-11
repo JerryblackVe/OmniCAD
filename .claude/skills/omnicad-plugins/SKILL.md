@@ -35,6 +35,9 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Tarjeta que elige perfiles, curvas, planos, ejes, puntos o varios tipos: `sdk_minimo="1.2"` y, en `ejecutar`,
    `sdk.resolver_perfiles` / `sdk.resolver_seleccion` (README de plugins › «Selección y referencias»).
    Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).
+   Usar herramientas de OTRO plugin (`sdk_minimo="1.31"`): `plugin.requiere("otro", ["herramienta"], version_minima="1.2")`
+   y `plugin.llamar(sesion, "otro", "herramienta", {...})` en herramientas, acciones y paneles (README de plugins ›
+   «Usar herramientas de otro plugin»). El otro tiene que estar activo (lo activa la persona); si falta, tu plugin no carga.
    Pedir un archivo, un color o un número con deslizador, mostrar un campo según otro o un texto calculado
    (`sdk_minimo="1.12"`; README de plugins › «Campos de archivo, color, deslizador y calculado»; ejemplo `09_exportar`).
    Elegir una cadena tangente o por propiedad con un clic, lista de lo elegido, rango de dos topes y campo en gris con

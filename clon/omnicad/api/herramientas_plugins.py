@@ -63,7 +63,7 @@ def _preferencias(nombre):
 
 
 @herramienta("list_plugins", "avanzado", "Lista los plugins instalados o autorizados: si cargaron, el motivo si no "
-             "cargaron, y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
+             "cargaron, su versión, los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
              "plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.")
 def list_plugins(sesion):
     """Sin parámetros."""
@@ -81,6 +81,9 @@ def list_plugins(sesion):
             "id": nombre, "installed": instalados.get(nombre, 0), "authorized": nombre in autorizados,
             "loaded": plugin is not None, "error": sdk.ERRORES_CARGA.get(nombre),
             "description": plugin.descripcion if plugin else "",
+            "version": plugin.version if plugin else None,
+            "requires": [{"plugin": otro, "tools": list(herramientas), "min_version": minima}
+                         for otro, (herramientas, minima) in plugin._requiere.items()] if plugin else [],
             "tools": [prefijo + clave for clave in plugin._herramientas] if plugin else [],
             "operations": [clase.TIPO for clase in plugin._operaciones] if plugin else [],
             "panels": [prefijo + clave for clave in plugin._paneles] if plugin else [],

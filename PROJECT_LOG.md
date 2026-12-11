@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · P-446.** Un plugin usa herramientas de otro: `plugin.requiere` y `plugin.llamar` (SDK 1.31). Carga con lo que necesita primero; ciclo, versión o herramienta que falta no cargan; `list_plugins` muestra `requires`. Test: test_sdk_dependencias_plugins (18 OK).
 - **2026-12-11 · B-1137, B-1150 (fila).** Renombrar componente o unión actualiza su nombre en los estados sin recalcular (documento.py `renombrar`). Test: test_b1137_renombrar. Fila nueva B-1150 (resto de B-1135).
 - **2026-12-11 · B-1136.** «Activar componente» / «Volver al predeterminado» en el menú real del componente (navegador.py `_menu`, handler `activar_componente` en ventana.py); quitado el bloque muerto de acciones_navegador. Test: test_p23_navegador::test_b1136.
 - **2026-12-11 · Ideas del SDK.** P-446 a P-450 (plugin llama a plugin, macros grabadas, «pedile a la IA», galería con un clic, diseño que viaja con sus plugins), después del SDK. Sin código.

@@ -6,13 +6,12 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 40 · Parcial 12 · Sin verificar 1.
+Abierto 39 · Parcial 12 · Sin verificar 1.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | P-444 | Velocidad › muchos componentes: crear 150 desde cuerpos tarda 16,9 s y fijar uno 1,0 s (medido una vez, PC con carga) | Abierto | Media | Medir de nuevo; un solo recálculo para el lote; de paso `familia` en O(n) | `clon/omnicad/api/herramientas_ensamble.py:429`, `clon/omnicad/timeline/ops_ensamblar.py:419`; evidencias/revision_componentes_2026-12-11/informe.md | 2026-12-11 |
 | P-445 | Navegador › marcar «(anclado)» como ya marca «(fijo)» | Abierto | Baja | Sumarlo a la etiqueta de la fila | `clon/omnicad/ui/ventana.py:1786`; evidencias/revision_componentes_2026-12-11/informe.md | 2026-12-11 |
-| P-446 | SDK › un plugin puede llamar a otro plugin (hoy solo ve lo que dejó en el diseño y usa las herramientas de la app) | Abierto | Media | Dependencia declarada entre plugins, con su permiso y sin saltear el aislamiento | docs/plugins/README.md; pedido de Gerardo 2026-12-11 | 2026-12-11 |
 | P-447 | SDK › grabar una macro: lo que hacés queda como un botón propio, sin escribir código (idea de Gerardo, 11/12; para un niño de 10 años) | Abierto | Alta | Grabar los pasos del timeline, ponerles nombre e ícono y guardarlos como herramienta; MCP y CLI | docs/plugins/README.md; pedido de Gerardo 2026-12-11 | 2026-12-11 |
 | P-448 | SDK › «Pedile a la IA tu herramienta»: la persona la describe con palabras y se arma el plugin (11/12) | Abierto | Alta | Botón en la app sobre el SDK y la skill `omnicad-plugins`; sin gasto sin su pedido | docs/plugins/README.md; pedido de Gerardo 2026-12-11 | 2026-12-11 |
 | P-449 | SDK › galería de plugins con un clic: tarjetas con captura, huella verificada y permisos con íconos (11/12) | Abierto | Alta | Primer paso: listar los ejemplos de `ejemplos/plugins`; después un índice cuidado por nosotros (bajar plugins pide el OK de Gerardo) | docs/plugins/README.md; pedido de Gerardo 2026-12-11 | 2026-12-11 |
