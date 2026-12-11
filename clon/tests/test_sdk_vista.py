@@ -10,9 +10,10 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPointF, QSettings, Qt  # noqa: E402
-from PySide6.QtGui import QMouseEvent  # noqa: E402
+from PySide6.QtGui import QColor, QMouseEvent, QPixmap  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QCheckBox, QDoubleSpinBox, QFrame, QLineEdit, QPushButton, QSlider  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDoubleSpinBox, QFrame, QLineEdit,  # noqa: E402
+                               QPushButton, QSlider)
 
 from omnicad import api, sdk, sdk_vista  # noqa: E402
 from omnicad.api import catalogo_atajos, catalogo_cinta, registro  # noqa: E402
@@ -127,6 +128,11 @@ def test_declaraciones_que_no_valen():
     campos = [("a", "A", "longitud", {"visor": sdk.BotonVista((0, 0, 0), "Poner", {"zz": 1})})]
     with pytest.raises(ValueError, match="poner"):
         sdk_vista.validar_controles("Tarjeta", campos, sdk.tipos_seleccion)
+    for control, texto in ((sdk.MiniaturaVista((0, 0, 0), None), "imagen"),
+                           (sdk.MiniaturaVista((0, 0, 0), len, lado=500), "lado"),
+                           (sdk.ProgresoVista((0, 0, 0), "no"), "avance")):
+        with pytest.raises(ValueError, match=texto):
+            sdk_vista.validar_controles("Tarjeta", [("a", "A", "longitud", {"visor": control})], sdk.tipos_seleccion)
     with pytest.raises(ValueError):
         sdk_vista.validar([sdk.Polilinea(((0, 0, 0),))])
     doc = Documento()
@@ -321,6 +327,42 @@ def test_controles_en_la_vista_y_avisos_de_la_tarjeta(ventana):
     QTest.keyClick(alto, Qt.Key_Return)
     QTest.qWait(100)
     assert v.panel is None and v.doc.operaciones[-1].p["alto"].startswith("7")
+
+
+def test_miniatura_y_barra_de_avance_en_la_vista(ventana, monkeypatch, tmp_path):
+    """P-432: la imagen se ve a su tamaño, la barra sigue el avance sola y un error del plugin no rompe la tarjeta."""
+    v = ventana
+    png = tmp_path / "m.png"
+    pix = QPixmap(100, 40)
+    pix.fill(QColor("#f08020"))
+    assert pix.save(str(png))
+    avance = {"valor": 0.25}
+    extras = {"visor": (sdk.MiniaturaVista((0, 0, 0), lambda valores, estado: str(png), lado=48),
+                        sdk.ProgresoVista((0, 0, 0), lambda valores, estado: avance["valor"], "Avance"))}
+    comando = ui_comandos.CATALOGO[PILAR]
+    campos = [("guias", "Ver guías", "casilla", extras) if c[0] == "guias" else c for c in comando.CAMPOS_SDK]
+    monkeypatch.setattr(comando, "CAMPOS_SDK", campos)
+    v.acciones[PILAR].trigger()
+    QTest.qWait(100)
+    vista = v.panel.comando._en_vista
+    (imagen,) = [w for _c, _t, _e, ctl, w, *_ in vista.items if isinstance(ctl, sdk.MiniaturaVista)]
+    (barra,) = [w for _c, _t, _e, ctl, w, *_ in vista.items if isinstance(ctl, sdk.ProgresoVista)]
+    assert imagen.pixmap().width() == 48 and imagen.pixmap().height() == 19       # entra en 48 sin deformarse
+    assert barra.value() == 25 and imagen.isVisible() and barra.isVisible()
+    avance["valor"] = 0.8
+    QTest.qWait(900)                                                              # se relee sola, sin tocar la tarjeta
+    assert barra.value() == 80
+    avance["valor"] = None
+    QTest.qWait(900)
+    assert (barra.minimum(), barra.maximum()) == (0, 0)                            # ocupada, sin porcentaje
+    avance["valor"] = "mal"
+    QTest.qWait(900)
+    assert barra.toolTip().startswith("⚠ No disponible") and v.panel is not None
+    png.write_bytes(b"no es una imagen")
+    vista.actualizar()
+    assert imagen.text() == "⚠" and imagen.toolTip()
+    v.panel.cancelar()
+    assert not vista._reloj.isActive()
 
 
 def test_la_capa_queda_hasta_cambiar_de_documento(ventana):

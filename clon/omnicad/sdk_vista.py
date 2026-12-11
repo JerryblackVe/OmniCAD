@@ -162,6 +162,27 @@ class BotonVista:
     grupo: str | None = None
 
 
+@dataclass(frozen=True)
+class MiniaturaVista:
+    """Control flotante (SDK 1.26): una imagen chica, p. ej. cómo queda lo elegido. `imagen(valores, estado)` da la ruta
+    de un PNG/JPG o los bytes de uno (None: no se muestra). `lado`: píxeles del lado mayor, de 24 a 160."""
+    ancla: str | tuple
+    imagen: object
+    lado: int = 64
+    grupo: str | None = None
+
+
+@dataclass(frozen=True)
+class ProgresoVista:
+    """Control flotante (SDK 1.26): una barra de avance. `avance(valores, estado)` da la fracción 0..1 (None: la barra
+    «ocupada», sin porcentaje). Se relee mientras la tarjeta está abierta, así que sirve para el avance de una tarea.
+    `texto`: rótulo fijo a su lado."""
+    ancla: str | tuple
+    avance: object
+    texto: str = ""
+    grupo: str | None = None
+
+
 def controles_de(campos):
     """(clave, etiqueta, tipo, extras, control) por cada `EnVista` o `BotonVista` de una tarjeta, en su orden."""
     for campo in campos:
@@ -188,8 +209,18 @@ def validar_controles(donde, campos, tipos_seleccion):
             if not isinstance(control.poner, dict) or not control.poner or any(
                     k not in tipos or tipos[k] == "calculado" or tipos_seleccion(tipos[k]) for k in control.poner):
                 raise ValueError(f"{aca}: «poner» es {{campo de la tarjeta que no sea de selección: valor}}")
+        elif isinstance(control, MiniaturaVista):
+            if not callable(control.imagen):
+                raise ValueError(f"{aca}: la miniatura pide «imagen», una función (valores, estado)")
+            if not isinstance(control.lado, int) or isinstance(control.lado, bool) or not 24 <= control.lado <= 160:
+                raise ValueError(f"{aca}: el «lado» de la miniatura va de 24 a 160 píxeles")
+        elif isinstance(control, ProgresoVista):
+            if not callable(control.avance):
+                raise ValueError(f"{aca}: la barra pide «avance», una función (valores, estado)")
+            if not isinstance(control.texto, str) or len(control.texto) > 30:
+                raise ValueError(f"{aca}: el «texto» de la barra es de hasta 30 letras")
         else:
-            raise ValueError(f"{aca}: «visor» es sdk.EnVista o sdk.BotonVista")
+            raise ValueError(f"{aca}: «visor» es sdk.EnVista, sdk.BotonVista, sdk.MiniaturaVista o sdk.ProgresoVista")
         grupo = control.grupo
         if grupo is not None and (not isinstance(grupo, str) or not grupo.strip() or len(grupo) > 30):
             raise ValueError(f"{aca}: «grupo» es un nombre de hasta 30 letras")

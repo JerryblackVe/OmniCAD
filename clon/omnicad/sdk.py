@@ -24,11 +24,11 @@ from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
 from .sdk_interfaz import Grafico, Imagen, Tabla  # noqa: F401
-from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, Polilinea,  # noqa: F401
-                        Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
+from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, MiniaturaVista,  # noqa: F401
+                        Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 1
-VERSION_SDK = "1.25"
+VERSION_SDK = "1.26"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -963,7 +963,8 @@ class Plugin:
 
         SDK 1.14: `vista`(valores, estado) -> lista de dibujos (`sdk.Polilinea`, `sdk.Circunferencia`, `sdk.Medida`…)
         que se pintan mientras la tarjeta está abierta, con los números ya calculados; y «visor» (`sdk.EnVista` o
-        `sdk.BotonVista`, uno o varios) pone ese campo o un botón flotando en la vista.
+        `sdk.BotonVista`, `sdk.MiniaturaVista` o `sdk.ProgresoVista`, uno o varios) pone ese campo, un botón, una imagen
+        o una barra de avance flotando en la vista.
         """
         if clase in self._comandos:
             raise ValueError("Comando repetido en el plugin")

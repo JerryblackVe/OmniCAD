@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.25** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.26** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -119,7 +119,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`; `sdk.Triada`, `sobre_resultado` y `enganche`, `"1.25"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; los enganches, `"1.19"`; las herramientas de cámara, `"1.21"`; puntero y teclado, `"1.22"`; clic derecho, barras y paneles con datos, `"1.23"`; asas propias y dibujos de pantalla, `"1.24"`; `sdk.Triada`, `sobre_resultado` y `enganche`, `"1.25"`; miniaturas y barras de avance en la vista, `"1.26"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -497,6 +497,12 @@ El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de s
 - `sdk.BotonVista(ancla, texto, {campo: valor})`: escribe esos valores en la tarjeta.
 - `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto `(x, y, z)`. Hasta 8 controles.
 - SDK 1.24: `grupo="Título"` junta en un solo panel, uno debajo del otro, los controles con el mismo título.
+- `sdk.MiniaturaVista(ancla, imagen, lado=64)` (SDK 1.26): una imagen chica, p. ej. cómo queda lo elegido. `imagen(valores, estado)`
+  da la ruta de un PNG/JPG o sus bytes (`None`: no se ve). `lado` va de 24 a 160 píxeles.
+- `sdk.ProgresoVista(ancla, avance, texto="")` (SDK 1.26): una barra. `avance(valores, estado)` da la fracción 0 a 1 (`None`: barra
+  «ocupada», sin porcentaje). Se relee cada medio segundo mientras la tarjeta está abierta: sirve para el avance de una tarea.
+  Si la función falla, el control muestra «⚠ No disponible» y la tarjeta sigue andando. Son controles de la tarjeta: un agente
+  no los necesita (no cambian ningún valor), por eso no tienen herramienta MCP ni CLI.
 
 ### Herramientas de boceto
 
