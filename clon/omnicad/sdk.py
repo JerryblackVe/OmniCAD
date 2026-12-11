@@ -706,8 +706,6 @@ def ampliar_seleccion(ref, estado, modo):
         return [ref, *otras]
     if tipo not in ("arista", "cara"):
         return [ref]
-    from OCP.BRep import BRep_Tool
-
     from .nucleo import referencias as refs
     from .nucleo import solidos_modificar as sm
     from .timeline import entidades as ent
@@ -727,7 +725,7 @@ def ampliar_seleccion(ref, estado, modo):
             return medida is None or math.isclose(f[medida], mia[medida], rel_tol=1e-4, abs_tol=1e-6)
 
         grupo = [s for s in refs.subformas(forma, tipo)       # una arista degenerada (el polo de una esfera) no cuenta
-                 if not (tipo == "arista" and BRep_Tool.Degenerated_s(s)) and igual(firma(s))]
+                 if not (tipo == "arista" and refs.es_degenerada(s)) and igual(firma(s))]
     # shortcut: una referencia por elemento y resolverlas crece al cuadrado (600 aristas ≈ 1,5 s); mapa compartido si molesta
     return [refs.referencia(ref["cuerpo"], s, forma) for s in (sub, *(s for s in grupo if not s.IsSame(sub)))]
 
