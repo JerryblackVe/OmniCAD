@@ -467,7 +467,7 @@ def test_linux_con_systemd_viejo_se_pide_sin_oompolicy(monkeypatch):
             raise ejecutor.ControlesNoDisponibles(f"No se pudo crear el grupo de control ({falla.pop()})")
 
     clase = ejecutor._EjecucionLinux
-    monkeypatch.setattr(clase, "_politica_oom", clase._politica_oom)     # que el cambio no quede para otras pruebas
+    monkeypatch.setattr(clase, "_politica_oom", ("-p", "OOMPolicy=continue"))   # en 22.04 otra prueba ya la vació
     monkeypatch.setattr(clase, "_lanzar_en_grupo", lanzar)
     clase.__new__(clase)._lanzar([], {})
     assert pedidos == [("-p", "OOMPolicy=continue"), ()]
