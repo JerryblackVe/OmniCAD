@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-485 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+491 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -21,11 +21,11 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
 | [material](#grupo-material) | 14 | Materiales físicos (densidad para la masa), materiales propios y aspecto de los cuerpos. |
-| [inspeccion](#grupo-inspeccion) | 33 | Ver y medir el resultado. |
+| [inspeccion](#grupo-inspeccion) | 37 | Ver y medir el resultado. |
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 45 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 47 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -5614,6 +5614,10 @@ Ver y medir el resultado.
 | [`manage_named_views`](#manage_named_views) | sí | Lista, guarda, aplica, renombra o elimina vistas con nombre compatibles con el navegador de la ventana. |
 | [`set_grid`](#set_grid) | sí | Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento incremental de las asas con sus incrementos (Rejilla y forzados › Definir incrementos). |
 | [`set_home_view`](#set_home_view) | sí | Fija o restablece la vista Inicio del ViewCube (la casita) o la vista de una de sus caras: «Establecer la vista actual como Inicio / como Frontal» y «Restablecer» de su menú. |
+| [`get_camera`](#get_camera) | no | Lee la cámara del visor: orientación R (filas: derecha, arriba, hacia el ojo), objetivo, distancia, fov, proyección y posición del ojo. |
+| [`get_cursor_ray`](#get_cursor_ray) | no | El rayo (origen y dirección en mm del modelo) que sale de un píxel de la vista. |
+| [`fit_view`](#fit_view) | sí | Encuadra (Ajustar / Fit de Fusion): acerca o aleja la cámara hasta que entren los cuerpos, sin cambiar la orientación ni la proyección. |
+| [`look_at_face`](#look_at_face) | sí | Mirar a (Look At de Fusion): gira la cámara para ver de frente una cara plana (o un plano de construcción) y acerca hasta que entre. |
 
 ### `thread_info`
 
@@ -6081,6 +6085,45 @@ Fija o restablece la vista Inicio del ViewCube (la casita) o la vista de una de 
   - `reset` (true/false; opcional, por defecto `false`): borra el Inicio (o la vista de esa cara) y vuelve a la de fábrica.
   - `bodies` (lista de texto o null; opcional, por defecto `null`): cuerpos que se encuadran para calcular el Inicio; vacío = todos.
 - CLI: `omnicad call set_home_view --doc pieza.omnicad`
+
+### `get_camera`
+
+Lee la cámara del visor: orientación R (filas: derecha, arriba, hacia el ojo), objetivo, distancia, fov, proyección y posición del ojo. En vivo es la que se ve en la ventana; sin ventana, la guardada en el documento (set_view) o la isométrica encuadrada en los cuerpos (sin cuerpos no hay: NOTHING_TO_RENDER).
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call get_camera --doc pieza.omnicad`
+
+### `get_cursor_ray`
+
+El rayo (origen y dirección en mm del modelo) que sale de un píxel de la vista. Sin x ni y, el del cursor sobre la vista 3D de la ventana (solo en vivo). Sin ventana, pasá x, y, width y height.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `x` (número; opcional, por defecto `null`): píxel desde la izquierda de la vista; con y. Vacío = el cursor.
+  - `y` (número; opcional, por defecto `null`): píxel desde arriba de la vista; con x.
+  - `width` (entero; opcional, por defecto `null`): ancho en píxeles de la vista a la que se refieren x e y; con height. Vacío = el de la ventana.
+  - `height` (entero; opcional, por defecto `null`): alto en píxeles de esa vista; con width.
+- CLI: `omnicad call get_cursor_ray --doc pieza.omnicad`
+
+### `fit_view`
+
+Encuadra (Ajustar / Fit de Fusion): acerca o aleja la cámara hasta que entren los cuerpos, sin cambiar la orientación ni la proyección. En vivo solo mueve la vista (se ve con capture_viewport); sin ventana queda guardada, como con set_view.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `bodies` (lista de texto o null; opcional, por defecto `null`): cuerpos a encuadrar por nombre o id; vacío encuadra todos.
+- CLI: `omnicad call fit_view --doc pieza.omnicad`
+
+### `look_at_face`
+
+Mirar a (Look At de Fusion): gira la cámara para ver de frente una cara plana (o un plano de construcción) y acerca hasta que entre. En vivo solo mueve la vista (se ve con capture_viewport); sin ventana queda guardada, como con set_view.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `face` (texto o objeto; obligatorio): una cara plana (selector como ">Z", id de find_faces) o una referencia persistente de cara o plano ({"tipo": "cara", ...}, la que da un campo de selección de plugin o get_selection).
+  - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúa el selector; vacío = el único cuerpo.
+- CLI: `omnicad call look_at_face --doc pieza.omnicad face=…`
 
 ## Grupo animacion
 
@@ -6619,8 +6662,10 @@ Cualquier operación, receta, código y guía.
 | [`get_guide`](#get_guide) | no | Guía corta para agentes (ciclo de trabajo, unidades, cómo leer errores). |
 | [`search_help`](#search_help) | no | Busca en la ayuda LOCAL de OmniCAD (catálogo de herramientas, guía para agentes y documentación del repo si está) y devuelve fragmentos cortos con su fuente, para responder «¿cómo se hace…?» citando de dónde sale. |
 | [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
-| [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros. |
+| [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles). |
 | [`clear_plugin_overlays`](#clear_plugin_overlays) | sí | Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). |
+| [`drag_plugin_handle`](#drag_plugin_handle) | no | Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. |
+| [`send_plugin_input`](#send_plugin_input) | sí | Manda a los plugins eventos de puntero o teclado como los de la vista y el boceto, para probar sin mouse sus manejadores. |
 | [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda. |
 | [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo o la configuración de un plugin nativo. |
 | [`get_plugin_data`](#get_plugin_data) | no | Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo. |
@@ -6741,7 +6786,7 @@ Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaro
 
 ### `get_plugin_overlays`
 
-Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros.
+Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles).
 
 - Modifica el documento: no.
 - Parámetros: ninguno.
@@ -6755,6 +6800,27 @@ Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). No c
 - Parámetros:
   - `plugin` (texto; opcional, por defecto `null`): ID del plugin; omitido borra los de todos.
 - CLI: `omnicad call clear_plugin_overlays --doc pieza.omnicad`
+
+### `drag_plugin_handle`
+
+Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. No cambia el diseño.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `operation` (texto; obligatorio): tipo de la operación del plugin (plugin_<id>__<nombre>).
+  - `field` (texto; obligatorio): campo de la tarjeta que lleva el asa.
+  - `measure` (lista de número; obligatorio): hasta dónde se arrastra: [mm] sobre una guía «recta», [x, y] mm en una «plano», [grados] en una «giro».
+  - `values` (objeto; opcional, por defecto `null`): valores de la tarjeta, {campo: valor o expresión}; lo que no se pase usa su valor de fábrica.
+- CLI: `omnicad call drag_plugin_handle --doc pieza.omnicad operation=… field=… measure=…`
+
+### `send_plugin_input`
+
+Manda a los plugins eventos de puntero o teclado como los de la vista y el boceto, para probar sin mouse sus manejadores. Con un «presionar» que un plugin se queda, el gesto es suyo hasta «soltar» y la tecla Esc lo cancela; si queda abierto al final, se cancela.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `events` (lista de objeto; obligatorio): en orden; puntero {"tipo": "mover|presionar|arrastrar|soltar|doble_clic|rueda", "donde": "vista|boceto", "boton", "mods", "rayo": [origen, dirección], "xy", "punto", "mm_por_pixel", "pasos"} o tecla {"tecla": "Esc"}.
+- CLI: `omnicad call send_plugin_input --doc pieza.omnicad events=…`
 
 ### `get_plugin_settings`
 

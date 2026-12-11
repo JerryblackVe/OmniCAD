@@ -432,8 +432,8 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #separador_grupo { background: $borde_suave; }
 #caja_herramientas { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
 #controles_vista { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
-#tira_sugerencias { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
-#tira_sugerencias QToolButton { padding: 3px 8px; }
+#tira_sugerencias, #barras_plugins { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
+#tira_sugerencias QToolButton, #barras_plugins QToolButton { padding: 3px 8px; }
 #titulo_caja { font-size: $fs8; letter-spacing: 0.4px; color: $texto_tenue; }
 #atajos_caja, #resultados_caja { background: transparent; border: 0; }
 #atajos_caja::item { border-radius: 4px; padding: 2px; }

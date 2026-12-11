@@ -424,6 +424,28 @@ def contorno_de_triangulos(tris, angulo=30.0):
     v = np.asarray(tris, float).reshape(-1, 3, 3)
     if not len(v):
         return np.zeros((0, 3), np.float32)
+    a, b, n, sueltas, pares, t1, t2 = _aristas_soldadas(v)
+    quiebre = np.einsum("ij,ij->i", n[t1], n[t2]) < math.cos(math.radians(angulo))
+    return _pares_de_puntos(a, b, np.concatenate([sueltas, pares[quiebre]]))
+
+
+def silueta_de_triangulos(aristas, centros, hacia):
+    """Pares de puntos (GL_LINES) de la silueta de una malla vista desde `hacia` (la dirección al ojo: un vector, o uno
+    por triángulo con perspectiva): las aristas sueltas y las que separan una cara que mira al ojo de una que no."""
+    a, b, n, sueltas, pares, t1, t2 = aristas
+    frente = np.einsum("ij,ij->i", n, np.broadcast_to(hacia, n.shape)) > 0
+    return _pares_de_puntos(a, b, np.concatenate([sueltas, pares[frente[t1] != frente[t2]]]))
+
+
+def _pares_de_puntos(a, b, elegidas):
+    seg = np.empty((2 * len(elegidas), 3), np.float32)
+    seg[0::2], seg[1::2] = a[elegidas], b[elegidas]
+    return seg
+
+
+def _aristas_soldadas(v):
+    """De una sopa de triángulos Nx3x3, soldando los vértices que coinciden: (extremos a y b de cada media arista,
+    normales, medias aristas sueltas, medias aristas compartidas y los dos triángulos t1 y t2 de cada una)."""
     p = v.reshape(-1, 3)
     paso = max(0.01, float(np.ptp(p, axis=0).max()) / (1 << 20))      # suelda al centésimo de mm (más grueso si es enorme)
     q = np.round((p - p.min(axis=0)) / paso).astype(np.int64)
@@ -436,12 +458,7 @@ def contorno_de_triangulos(tris, angulo=30.0):
     orden = np.argsort(clave, kind="stable")
     _unicas, primero, cuenta = np.unique(clave[orden], return_index=True, return_counts=True)
     dos = primero[cuenta == 2]
-    t1, t2 = orden[dos] // 3, orden[dos + 1] // 3
-    quiebre = np.einsum("ij,ij->i", n[t1], n[t2]) < math.cos(math.radians(angulo))
-    elegidas = orden[np.concatenate([primero[cuenta != 2], dos[quiebre]])]
-    seg = np.empty((2 * len(elegidas), 3), np.float32)
-    seg[0::2], seg[1::2] = puntos[a[elegidas]], puntos[b[elegidas]]
-    return seg
+    return (puntos[a], puntos[b], n, orden[primero[cuenta != 2]], orden[dos], orden[dos] // 3, orden[dos + 1] // 3)
 
 
 def _muestrear_basico(prim, pasos_circulo=72):
@@ -687,6 +704,7 @@ class Visor3D(QOpenGLWidget):
         self._marcas_forzado = None        # puntos de forzado de la cara bajo el cursor
         self.resalte_contorno = False      # lo elegido se resalta solo en el contorno: deja ver el color real (Aspecto)
         self._contornos = {}               # id(triángulos) → (triángulos, contorno): se calcula una vez por selección
+        self._siluetas = {}                # id(triángulos) → (triángulos, aristas soldadas, centros)
         self._colores_vertice = {}         # id_cuerpo → colores por vértice (análisis: cebra, curvatura…)
         self.opacidad = {}                 # id_cuerpo → opacidad (navegador › Opacidad)
         self.mallas_analisis = {}          # id_cuerpo → (vértices, normales, colores) que reemplazan su sombreado
@@ -1767,6 +1785,17 @@ class Visor3D(QOpenGLWidget):
             self._contornos[id(tris)] = (tris, contorno_de_triangulos(tris))     # guarda `tris`: su id no se reutiliza
         return self._contornos[id(tris)][1]
 
+    def _silueta(self, tris):
+        """La silueta de una capa «silueta» desde la cámara actual; las aristas se sueldan una sola vez."""
+        guardado = self._siluetas.get(id(tris))
+        if guardado is None:
+            if len(self._siluetas) > 32:
+                self._siluetas.clear()
+            v = np.asarray(tris, float).reshape(-1, 3, 3)
+            guardado = self._siluetas[id(tris)] = (tris, _aristas_soldadas(v), v.mean(axis=1))
+        _tris, aristas, centros = guardado
+        return silueta_de_triangulos(aristas, centros, self.R[2] if self.ortografica else self.ojo() - centros)
+
     def set_etiquetas(self, nombre, etiquetas):
         """Textos anclados a puntos 3D encima del modelo (el valor de una cota guía de Medir): [(punto, texto)].
         Siguen al punto al mover la cámara; lista vacía o None las borra. Van en un QLabel hijo del visor, como las
@@ -2350,6 +2379,8 @@ class Visor3D(QOpenGLWidget):
         for prim in prims:
             tipo, datos, color, extra = prim[0], prim[1], prim[2] or color_defecto, prim[3]
             alfa = opacidad * (color[3] if len(color) > 3 else 1.0)
+            if tipo == "silueta":
+                datos, tipo = self._silueta(datos), "lineas"
             if tipo == "tris" and self.resalte_contorno:
                 datos, extra = self._contorno(datos), 3.0          # solo el contorno, a la profundidad del modelo
                 tipo = "contorno"

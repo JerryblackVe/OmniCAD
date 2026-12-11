@@ -20,7 +20,7 @@ en falla, `error_kind` y `pistas`.
 
 | Quiero... | Tipo | Ejemplo para copiar |
 |---|---|---|
-| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion`, `06_formato`, `07_eventos`, `08_compuesta`, `09_exportar`, `10_visor_y_boceto`, `12_datos`, `13_enganches` |
+| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion`, `06_formato`, `07_eventos`, `08_compuesta`, `09_exportar`, `10_visor_y_boceto`, `12_datos`, `13_enganches`, `14_camara`, `15_arrastre`, `16_manipuladores`, `17_selectores`, `18_interfaz` |
 | Un programa propio (Rust, C++, Python incluido, ciencia con NumPy) que lee y escribe datos | **Plugin nativo** `.omplugin` (motor fuera de proceso, con límites) | `ejemplos/plugins/motor_nativo`, `ejemplos/plugins/python_externo` |
 
 Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de otro lenguaje o de otro autor.
@@ -37,6 +37,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).
    Pedir un archivo, un color o un número con deslizador, mostrar un campo según otro o un texto calculado
    (`sdk_minimo="1.12"`; README de plugins › «Campos de archivo, color, deslizador y calculado»; ejemplo `09_exportar`).
+   Elegir una cadena tangente o por propiedad con un clic, lista de lo elegido, rango de dos topes y campo en gris con
+   motivo (`sdk_minimo="1.20"`; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `17_selectores`).
    Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo` o
    `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`
@@ -52,9 +54,20 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    herramientas de boceto (`@plugin.boceto`) y eventos de tarjeta y boceto (`sdk_minimo="1.14"`; README de plugins ›
    «La vista y el boceto»; ejemplo `10_visor_y_boceto`). Desde la API, las capas que quedaron se leen con
    `get_plugin_overlays()` y se quitan con `clear_plugin_overlays(plugin="<ID>")`.
+   Acciones y paneles en el clic derecho de lo elegido (`contexto=`), barras de botones (`plugin.barra`) y paneles con
+   tablas, gráficos e imágenes (`sdk.Tabla`, `sdk.Grafico`, `sdk.Imagen`): `sdk_minimo="1.23"`; README de plugins ›
+   «Clic derecho, barras y paneles con datos»; ejemplo `18_interfaz`.
    Enganches como las herramientas nativas dentro de `@plugin.boceto`: `trazo.candidato(punto)` y
    `trazo.enganchar(punto)`; `persistente` False es solo visual (`sdk_minimo="1.19"`; README de plugins ›
    «Enganches»; ejemplo `13_enganches`). Desde la API, el parámetro `snap` (mm) engancha los puntos.
+   Cámara: `sdk.llamar` con `get_camera`, `get_cursor_ray`, `fit_view` y `look_at_face` (`sdk_minimo="1.21"`;
+   README de plugins › «Cámara y navegación»; ejemplo `14_camara`).
+   Mouse y teclado propios en la vista y el boceto: eventos `puntero` y `tecla`, que devuelven `True` para quedarse
+   con el gesto; Esc manda `cancelar` (`sdk_minimo="1.22"`; README de plugins › «Puntero y teclado»; ejemplo
+   `15_arrastre`). Se prueban con `send_plugin_input`.
+   Asas armadas por el plugin (`sdk.AsaPropia`, varias por campo), asas de boceto (`asas=(sdk.AsaBoceto(…),)`),
+   dibujos de pantalla o de plano, fantasmas, siluetas y controles en grupo (`sdk_minimo="1.24"`; README de plugins ›
+   «Asas propias»; ejemplo `16_manipuladores`). `drag_plugin_handle` dice qué escribiría un arrastre.
    Tarjeta y asas en Python con el cálculo en un motor nativo de cualquier lenguaje: `sdk.OperacionMotor` con
    `MOTOR = (id, tarea)` (`sdk_minimo="1.15"`; README de plugins › «Motor externo»; ejemplo `11_motor_externo`).
    Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`

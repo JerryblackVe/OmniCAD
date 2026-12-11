@@ -103,6 +103,8 @@ class LienzoInteraccionMixin:
             return                                   # antes de setFocus: este saca el foco y la selección de la caja
         self._camara()
         self.setFocus()
+        if e.button() == Qt.LeftButton and boceto_plugins.empezar_arrastre(self, pos):
+            return                                   # un punto puesto o un asa de un comando de plugin
         if self._eligiendo_punto is not None and not self._para_visor(e):
             pid = self._punto_cercano(pos) if e.button() == Qt.LeftButton else None
             if pid is not None or e.button() == Qt.RightButton:
@@ -640,6 +642,11 @@ class LienzoInteraccionMixin:
             else:
                 self.objetos.soltar()  # un botón liberado fuera de la ventana no deja un gesto colgado
             return
+        if self._arrastre_plugin is not None:
+            if e.buttons() & Qt.LeftButton:
+                boceto_plugins.arrastrar(self, pos)
+                return
+            self._arrastre_plugin = None
         if self._asas is not None:
             if self._asas.arrastrando:
                 self._asas.mover(pos)
@@ -753,6 +760,10 @@ class LienzoInteraccionMixin:
                 self.objetos.soltar()
             else:
                 self.objetos.cancelar()
+            return
+        if self._arrastre_plugin is not None:
+            self._arrastre_plugin = None
+            self.update()
             return
         if self._asas is not None and self._asas.arrastrando:
             self._asas.soltar()
@@ -974,11 +985,6 @@ class LienzoInteraccionMixin:
         self.seleccion_cambiada.emit()
         self.transformar.notificar()
 
-    @staticmethod
-    def _plugin_de_puntos_libres(h):
-        d = boceto_plugins.declaracion(h)
-        return d is not None and d.puntos is None
-
     def mouseDoubleClickEvent(self, e):
         if self.visor is not None and e.button() == Qt.MiddleButton:
             self.visor.mouseDoubleClickEvent(e)
@@ -991,7 +997,7 @@ class LienzoInteraccionMixin:
             if self.herramienta in SPLINES:
                 self._terminar_spline()          # el primer clic ya agregó el punto; el segundo solo termina
                 return
-            if self._plugin_de_puntos_libres(self.herramienta):
+            if boceto_plugins.confirmable(self):
                 boceto_plugins.terminar(self, self.herramienta)
                 return
             zona = self._zona_en(e.position())
@@ -1139,7 +1145,7 @@ class LienzoInteraccionMixin:
             self._refrescar_cursor()
         elif k in (Qt.Key_Delete, Qt.Key_Backspace):
             self.borrar_seleccion()
-        elif k in (Qt.Key_Return, Qt.Key_Enter) and self._plugin_de_puntos_libres(h) and self.clics:
+        elif k in (Qt.Key_Return, Qt.Key_Enter) and boceto_plugins.confirmable(self) and self.clics:
             boceto_plugins.terminar(self, h)
         elif k in (Qt.Key_Return, Qt.Key_Enter) and h in SPLINES and self.clics:
             self._terminar_spline()

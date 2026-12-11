@@ -1,14 +1,19 @@
 """Comandos de boceto de plugins (SDK 1.14) en la ventana: un solo modo genérico del Lienzo para todos.
 
 Se usan como las herramientas nativas (clics con enganche, vista previa, opciones en la tarjeta, Esc). El plugin solo
-aporta `funcion(trazo, puntos, valores)`: acá no hay ramas por plugin."""
+aporta `funcion(trazo, puntos, valores)`: acá no hay ramas por plugin. Con `asas=` (SDK 1.24) el comando espera con la
+vista previa puesta: los puntos y las asas se arrastran y se confirma con Enter o doble clic, por la misma transacción."""
+import math
+
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QKeySequence, QPen
+from PySide6.QtGui import QAction, QColor, QKeySequence, QPen
 
 from .. import sdk_boceto
 from ..restricciones.boceto import Boceto, ErrorBoceto
 from ..sdk import BOCETOS
 from .iconos import DIBUJOS, icono
+
+_TOL = 10     # px para agarrar un punto puesto o un asa
 
 
 def declaracion(h):
@@ -31,6 +36,8 @@ def ayuda(h):
     d = BOCETOS[h]
     como = {None: "Hacé clic en cada punto y terminá con Enter o doble clic.",
             0: "Elegí las entidades y apretá el botón.", 1: "Hacé un clic."}.get(d.puntos, f"Hacé {d.puntos} clics.")
+    if d.asas is not None:
+        como += " Arrastrá los puntos o las asas; Enter o doble clic confirma."
     return f"{d.ayuda.strip().rstrip('.')}. {como}"
 
 
@@ -60,18 +67,104 @@ def _restringe(lienzo):
 
 
 def terminar(lienzo, h):
-    """Enter o doble clic en un comando de puntos libres."""
+    """Enter o doble clic: confirma un comando de puntos libres o uno con asas que está esperando."""
     if not lienzo.clics:
         return
-    aplicar(lienzo, h, [xy for _pid, xy in lienzo.clics])
-    lienzo.clics = []
+    # con asas, lo que no se pudo (conflicto o valor inválido) queda puesto para corregirlo
+    if aplicar(lienzo, h, [xy for _pid, xy in lienzo.clics]) or BOCETOS[h].asas is None:
+        lienzo.clics = []
     lienzo.update()
+
+
+def _completo(lienzo, d):
+    return d.puntos is not None and len(lienzo.clics) == d.puntos
+
+
+def confirmable(lienzo):
+    """¿Enter y doble clic confirman el comando de plugin activo?"""
+    d = BOCETOS.get(lienzo.herramienta)
+    return d is not None and (d.puntos is None or d.asas is not None and _completo(lienzo, d))
+
+
+def _avisar(lienzo, exc):
+    aviso = f"⚠ Asa del plugin: {exc}"       # un renglón (UX-9), como en la tarjeta 3D
+    lienzo.mensaje.emit(aviso if len(aviso) <= 60 else aviso[:59] + "…")
+
+
+def _asas_puestas(lienzo):
+    """[(asa, (x, y))] de las asas que se ven ahora; el error del plugin, en el renglón de avisos."""
+    d = BOCETOS.get(lienzo.herramienta)
+    if d is None or not d.asas or not lienzo.clics or not (d.puntos is None or _completo(lienzo, d)):
+        return []
+    puntos = [xy for _pid, xy in lienzo.clics]
+    try:
+        valores = _valores(lienzo, lienzo.herramienta)
+        return [(a, sdk_boceto.posicion_de_asa(a, puntos, valores)) for a in d.asas]
+    except Exception as exc:
+        _avisar(lienzo, exc)
+        return []
+
+
+def empezar_arrastre(lienzo, pos):
+    """Si `pos` cae sobre un asa o un punto ya puesto de un comando con asas, empieza a arrastrarlo."""
+    d = BOCETOS.get(lienzo.herramienta)
+    if d is None or d.asas is None or not lienzo.clics:
+        return False
+    cerca = lambda xy: math.dist((pos.x(), pos.y()), lienzo.a_px(*xy).toTuple()) <= _TOL
+    for asa, xy in _asas_puestas(lienzo):
+        if cerca(xy):
+            lienzo._arrastre_plugin = asa
+            return True
+    for i, (_pid, xy) in enumerate(lienzo.clics):
+        if cerca(xy):
+            lienzo._arrastre_plugin = i
+            return True
+    return False
+
+
+def arrastrar(lienzo, pos):
+    que, h = lienzo._arrastre_plugin, lienzo.herramienta
+    d = BOCETOS.get(h)
+    if d is None or not lienzo.clics:          # Esc en pleno arrastre
+        lienzo._arrastre_plugin = None
+        return
+    if isinstance(que, int):                    # un punto puesto: engancha como un clic
+        pid, xy = lienzo._ajustar(pos)
+        lienzo.clics[que] = (pid, xy)
+        lienzo.cursor = xy
+    else:
+        try:
+            puntos = [xy for _pid, xy in lienzo.clics]
+            valor = sdk_boceto.valor_de_asa(d, que, lienzo.a_mm(pos), puntos, _valores(lienzo, h))
+        except Exception as exc:
+            _avisar(lienzo, exc)
+            return
+        lienzo.opciones[f"{h}:{que.campo}"] = valor
+        lienzo.opcion_movida.emit(f"{h}:{que.campo}", valor)
+    lienzo.update()
+
+
+def dibujar_asas(lienzo, pintor, color):
+    """Los puntos puestos (cuadrados) y las asas (discos) de un comando que se puede arrastrar."""
+    d = BOCETOS.get(lienzo.herramienta)
+    if d is None or d.asas is None or not lienzo.clics:
+        return
+    pintor.setPen(QPen(color, 2.0))
+    pintor.setBrush(lienzo._color_fondo())
+    for _pid, xy in lienzo.clics:
+        c = lienzo.a_px(*xy)
+        pintor.drawRect(int(c.x()) - 4, int(c.y()) - 4, 8, 8)
+    pintor.setBrush(QColor(color))
+    for _asa, xy in _asas_puestas(lienzo):
+        pintor.drawEllipse(lienzo.a_px(*xy), 6.0, 6.0)
+    pintor.setBrush(Qt.NoBrush)
 
 
 def previa(lienzo, pintor, color, h, cursor):
     """Lo que quedaría con los clics puestos y el cursor: se corre el comando sobre un boceto vacío."""
     d = BOCETOS[h]
-    puntos = [xy for _pid, xy in lienzo.clics] + ([cursor] if cursor is not None else [])
+    esperando = d.asas is not None and (_completo(lienzo, d) or lienzo._arrastre_plugin is not None)
+    puntos = [xy for _pid, xy in lienzo.clics] + ([cursor] if cursor is not None and not esperando else [])
     if not puntos or d.puntos == 0 or d.puntos is not None and len(puntos) != d.puntos:
         return
     from ..restricciones.boceto_geometria import puntos_primitiva

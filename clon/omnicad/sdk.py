@@ -5,26 +5,30 @@ sube su segundo número con cada función nueva compatible (un plugin la pide co
 import json
 import logging
 import math
+import numbers
 import os
 import re
 import sys
 from collections import Counter
 from contextlib import suppress
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from importlib import import_module
 from importlib.metadata import entry_points
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from types import SimpleNamespace
 
-from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_paquetes, sdk_vista
+import numpy as np
+
+from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_paquetes, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
-from .sdk_boceto import Trazo  # noqa: F401
-from .sdk_vista import (BotonVista, Circunferencia, EnVista, Marcas, Medida, Polilinea, Relleno,  # noqa: F401
-                        Rotulo, Vector)
+from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
+from .sdk_interfaz import Grafico, Imagen, Tabla  # noqa: F401
+from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, Polilinea,  # noqa: F401
+                        Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 1
-VERSION_SDK = "1.19"
+VERSION_SDK = "1.24"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -45,9 +49,15 @@ SELECCIONES_MULTIPLES = {
 }
 _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
 TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
-               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "calculado")
+               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "rango", "calculado")
+# modo de «ampliar» → (qué elige un clic, valor de "expand" en MCP y CLI, en qué tipos de geometría sirve)
+_AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_boceto")),
+            "tipo": ("todo lo del mismo tipo", "type", ("arista", "cara")),
+            "radio": ("todo lo del mismo radio", "radius", ("arista", "cara")),
+            "tamaño": ("todo lo del mismo tamaño", "size", ("arista", "cara"))}
+_TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "calcular", "visor")
+           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
@@ -58,7 +68,8 @@ EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_edi
            "paso_borrado", "paso_suprimido", "cambio_deshecho", "cambio_rehecho", "parametro_cambiado",
            "seleccion_cambiada", "documento_cerrado",                                              # desde SDK 1.10
            "tarjeta_abierta", "tarjeta_cambiada", "tarjeta_aceptada", "tarjeta_cancelada",        # desde SDK 1.14
-           "boceto_abierto", "boceto_cambiado", "boceto_cerrado")
+           "boceto_abierto", "boceto_cambiado", "boceto_cerrado",
+           "puntero", "tecla")        # desde SDK 1.22: el manejador devuelve True si se queda con el evento
 _MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]
 CARGADOS = {}        # id → Plugin registrado en este proceso
 ERRORES_CARGA = {}   # id → motivo legible por el que no se cargó
@@ -68,7 +79,7 @@ _PREFERENCIAS = "plugins_preferencias.json"
 @dataclass(frozen=True)
 class Asa:
     """Un asa en la vista, ligada al campo de la tarjeta que la lleva en sus extras: {"asa": sdk.Flecha("perfiles")}.
-    Arrastrarla escribe en el campo y teclear la mueve. `ancla`: de dónde sale: la clave de un campo de selección de la
+    Arrastrarla escribe en el campo y teclear la mueve; {"asa": (a, b)} le pone varias (SDK 1.24). `ancla`: de dónde sale: la clave de un campo de selección de la
     misma tarjeta (el centro de lo elegido) o un punto fijo (x, y, z) en mm. Son datos: nada de código ni de Qt."""
     ancla: str | tuple
 
@@ -113,8 +124,101 @@ class CajaValor(Asa):
     """Solo la caja de valor flotando en el ancla, sin nada que arrastrar."""
 
 
+GUIAS_DE_ASA = ("recta", "plano", "giro")
+_CODIGO_DE_ASA = ("donde", "mover", "dibujos")
+
+
+@dataclass(frozen=True)
+class AsaPropia(Asa):
+    """Un asa armada por el plugin (SDK 1.24): sus dibujos, por dónde se arrastra y qué campos escribe. La medida es lo
+    que da el arrastre: mm sobre la recta («recta»), (x, y) mm desde el ancla en el plano («plano») o grados alrededor
+    de la dirección («giro»). En «plano» y «giro» el 0° / eje x es el X proyectado (el Y si la normal es X)."""
+    guia: str = "recta"
+    direccion: str | tuple = "normal"   # «recta»: por dónde corre; «plano» y «giro»: la normal
+    donde: object = None                # donde(valores) → medida actual; None: el valor del campo
+    mover: object = None                # mover(medida, valores) → {campo: número}; None: {su campo: medida}
+    dibujos: object = None              # dibujos(punto, valores) → dibujos de `sdk`; None: un disco
+    radio: float = 20.0                 # mm del círculo de «giro»
+    agarre: float = 10.0                # px de tolerancia para tocarla
+    minimo: float | None = None
+    maximo: float | None = None
+
+    def a_dict(self):
+        return {"tipo": "AsaPropia", **{f.name: getattr(self, f.name) for f in fields(self)
+                                        if f.name not in _CODIGO_DE_ASA}}
+
+
 _CAMPOS_DE_ASA = {Flecha: ("longitud",), AsaRadial: ("longitud",), Angulo: ("angulo",), AnilloAngulo: ("angulo",),
-                  CajaValor: _TIPOS_EXPRESION}
+                  CajaValor: _TIPOS_EXPRESION, AsaPropia: (*_TIPOS_EXPRESION, "entero")}
+
+
+def _ejes_de_plano(normal):
+    n = np.asarray(normal, float)
+    n = n / np.linalg.norm(n)
+    x = np.array((1.0, 0, 0) if abs(n[0]) < 0.99 else (0, 1.0, 0))
+    u = x - n * (x @ n)
+    u = u / np.linalg.norm(u)
+    return u, np.cross(n, u)
+
+
+def _medida(asa, x):
+    """La medida de un asa propia, validada: un número, o (x, y) si la guía es «plano»."""
+    if asa.guia == "plano":
+        if isinstance(x, (tuple, list, np.ndarray)) and len(x) == 2:
+            return tuple(_numero_de_asa(v) for v in x)
+        raise ValueError("en la guía «plano» la medida es (x, y) en mm")
+    return _numero_de_asa(x)
+
+
+def _numero_de_asa(x):
+    if isinstance(x, numbers.Real) and not isinstance(x, bool) and math.isfinite(x):
+        return float(x)
+    raise ValueError(f"se esperaba un número finito, no {x!r}")
+
+
+def medida_de_asa(asa, clave, valores):
+    """Dónde está el asa con esos valores (los evaluados de la tarjeta)."""
+    return _medida(asa, asa.donde(dict(valores)) if asa.donde else valores[clave])
+
+
+def coordenadas_de_asa(asa, ancla, direccion, punto):
+    """El `punto` del plano de un asa «plano» o «giro», como (x, y) mm desde el ancla."""
+    d = np.asarray(punto, float) - np.asarray(ancla, float)
+    u, v = _ejes_de_plano(direccion)
+    return float(d @ u), float(d @ v)
+
+
+def punto_de_asa(asa, ancla, direccion, medida):
+    """El punto 3D del asa a esa medida, desde `ancla` y a lo largo (o alrededor) de `direccion`."""
+    ancla = np.asarray(ancla, float)
+    if asa.guia == "recta":
+        d = np.asarray(direccion, float)
+        return ancla + d / np.linalg.norm(d) * medida
+    u, v = _ejes_de_plano(direccion)
+    if asa.guia == "plano":
+        return ancla + u * medida[0] + v * medida[1]
+    a = math.radians(medida)
+    return ancla + asa.radio * (math.cos(a) * u + math.sin(a) * v)
+
+
+def escrituras_de_asa(asa, clave, medida, valores, campos):
+    """{campo: número} al arrastrar el asa hasta `medida`; la usan la ventana y la herramienta para agentes. Aplica los
+    topes del asa («recta» y «giro») y solo deja escribir campos numéricos de la misma tarjeta."""
+    medida = _medida(asa, medida)
+    if asa.guia != "plano":
+        medida = max(asa.minimo, medida) if asa.minimo is not None else medida
+        medida = min(asa.maximo, medida) if asa.maximo is not None else medida
+    nuevos = asa.mover(medida, dict(valores)) if asa.mover else {clave: medida}
+    tipos = {c[0]: c[2] for c in campos}
+    if not isinstance(nuevos, dict) or not nuevos:
+        raise ValueError("«mover» devuelve {campo: número}")
+    salida = {}
+    for k, x in nuevos.items():
+        if tipos.get(k) not in _CAMPOS_DE_ASA[AsaPropia]:
+            raise ValueError(f"«mover» solo escribe campos numéricos de la tarjeta, no «{k}»")
+        x = _numero_de_asa(x)
+        salida[k] = round(x) if tipos[k] == "entero" else x
+    return salida
 
 
 def _id_valido(nombre):
@@ -318,6 +422,22 @@ def _campos_visibles(campos, valores):
     return a_la_vista
 
 
+def motivos_deshabilitado(campos, valores):
+    """{clave: motivo} de los campos que se ven en gris con estos valores (extra «habilitado_si»): la condición mira un
+    campo anterior, que además tiene que estar a la vista y habilitado."""
+    visibles, grises = _campos_visibles(campos, valores), {}
+    for clave, _etiqueta, _tipo, extras in map(partes_campo, campos):
+        if not all(k in visibles and k not in grises and valores.get(k) in (v if isinstance(v, (tuple, list)) else (v,))
+                   for k, v in extras.get("habilitado_si", {}).items()):
+            grises[clave] = extras["motivo"]
+    return grises
+
+
+def _campos_activos(campos, valores):
+    """Claves de los campos que cuentan: a la vista y sin gris. Los demás corren con su valor de fábrica."""
+    return _campos_visibles(campos, valores) - motivos_deshabilitado(campos, valores).keys()
+
+
 def _ruta_de_archivo(valor, modo, etiqueta):
     """La ruta lista para usar de un campo «archivo»: completa y que existe («guardar»: que exista su carpeta). Si no,
     ValueError en un renglón."""
@@ -399,23 +519,36 @@ def _nota_campo(tipo, extras):
         nota += f": {'número' if extras.get('decimales') else 'entero'} de {extras['minimo']} a {extras['maximo']}"
     elif tipo == "archivo":
         nota += ": ruta completa " + ("donde guardar" if extras.get("modo") == "guardar" else "de un archivo que existe")
+    elif tipo == "rango":
+        nota += f" [desde, hasta]: {'números' if extras.get('decimales') else 'enteros'} de {extras['minimo']} a " \
+                f"{extras['maximo']}"
+    if modo := extras.get("ampliar"):
+        nota += f"; en la ventana un clic elige {_AMPLIAR[modo][0]} (acá, la forma corta con \"expand\": \"{_AMPLIAR[modo][1]}\")"
     if condicion := extras.get("visible_si"):
-        nota += "; solo si " + " y ".join(f"{k} = {v!r}" for k, v in condicion.items())
+        nota += "; solo si " + _texto_condicion(condicion)
+    if condicion := extras.get("habilitado_si"):
+        nota += f"; habilitado solo si {_texto_condicion(condicion)} (si no: {extras['motivo']})"
     return nota
+
+
+def _texto_condicion(condicion):
+    return " y ".join(f"{k} = {v!r}" for k, v in condicion.items())
 
 
 def _nota_de_tarjeta(tipo_operacion, clave):
     """`_nota_campo` de un parámetro cuya tarjeta pide un formato propio; None si no hace falta."""
     for campo in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1]:
         nombre, _etiqueta, tipo, extras = partes_campo(campo)
-        if nombre == clave and (tipo in ("archivo", "color", "deslizador") or "visible_si" in extras):
+        if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango")
+                                or {"visible_si", "habilitado_si", "ampliar"} & extras.keys()):
             return _nota_campo(tipo, extras)
     return None
 
 
 def asas_de(campos):
-    """[(clave, asa)] de los campos de una tarjeta."""
-    return tuple((c[0], c[3]["asa"]) for c in campos if len(c) == 4 and "asa" in c[3])
+    """[(clave, asa)] de los campos de una tarjeta; un campo puede llevar varias (SDK 1.24)."""
+    return tuple((c[0], asa) for c in campos if len(c) == 4 and "asa" in c[3]
+                 for asa in (c[3]["asa"] if isinstance(c[3]["asa"], tuple) else (c[3]["asa"],)))
 
 
 def asas_declaradas(tipo_operacion):
@@ -456,6 +589,15 @@ def _validar_asa(donde, asa, tipo, campos):
         raise ValueError(f"{donde}: «minimo» y «maximo» son números")
     if minimo is not None and maximo is not None and minimo >= maximo:
         raise ValueError(f"{donde}: «minimo» tiene que ser menor que «maximo»")
+    if isinstance(asa, AsaPropia):
+        if asa.guia not in GUIAS_DE_ASA:
+            raise ValueError(f"{donde}: «guia» es {', '.join(GUIAS_DE_ASA)}")
+        if any(x is not None and not callable(x) for x in (asa.donde, asa.mover, asa.dibujos)):
+            raise ValueError(f"{donde}: «donde», «mover» y «dibujos» son funciones o None")
+        if asa.guia == "plano" and not (asa.donde and asa.mover and minimo is None is maximo):
+            raise ValueError(f"{donde}: la guía «plano» pide «donde» y «mover», y no usa «minimo» ni «maximo»")
+        if not (_es_numero(asa.radio) and asa.radio > 0 and _es_numero(asa.agarre) and 0 < asa.agarre <= 60):
+            raise ValueError(f"{donde}: «radio» es mayor que 0 mm y «agarre» va de 0 a 60 px")
 
 
 def tipos_seleccion(tipo):
@@ -550,6 +692,46 @@ def resolver_seleccion(valor, estado, tipo):
     return salida
 
 
+def ampliar_seleccion(ref, estado, modo):
+    """Lo que entra al elegir `ref` en un campo con «ampliar» (y la forma corta con "expand" de MCP y CLI): su cadena
+    tangente («cadena»: aristas, caras o curvas de boceto) o todas las aristas o caras del mismo cuerpo que son del mismo
+    tipo de geometría y además, con «radio» o «tamaño», de igual radio o de igual largo o área. Lo tocado va primero,
+    rearmado sobre `estado` (un clic en la vista previa trae otra firma); [ref] si no hay con qué ampliar."""
+    tipo = ref.get("tipo")
+    if tipo == "curva_boceto" and modo == "cadena":
+        from .restricciones.auto_candidatos import cadena_tangente_de
+        br = estado.bocetos.get(ref.get("boceto"))
+        cadena = cadena_tangente_de(br.boceto, ref["curva"], incluir_construccion=False) if br else []
+        otras = [{"tipo": tipo, "boceto": ref["boceto"], "curva": c} for c in cadena if c != ref["curva"]]
+        return [ref, *otras]
+    if tipo not in ("arista", "cara"):
+        return [ref]
+    from OCP.BRep import BRep_Tool
+
+    from .nucleo import referencias as refs
+    from .nucleo import solidos_modificar as sm
+    from .timeline import entidades as ent
+
+    sub = ent.resolver_todas([ref], estado)[0].forma
+    forma = estado.cuerpos[ref["cuerpo"]].forma
+    if modo == "cadena":
+        grupo = sm.aristas_cadena_tangente(forma, sub) if tipo == "arista" else sm.caras_en_cadena(forma, [sub])
+    else:
+        firma = refs.firma_arista if tipo == "arista" else refs.firma_cara
+        mia = firma(sub)
+        medida = {"tipo": None, "radio": "radio", "tamaño": "largo" if tipo == "arista" else "area"}[modo]
+
+        def igual(f):
+            if f["geom"] != mia["geom"] or medida and (medida not in f or medida not in mia):
+                return False
+            return medida is None or math.isclose(f[medida], mia[medida], rel_tol=1e-4, abs_tol=1e-6)
+
+        grupo = [s for s in refs.subformas(forma, tipo)       # una arista degenerada (el polo de una esfera) no cuenta
+                 if not (tipo == "arista" and BRep_Tool.Degenerated_s(s)) and igual(firma(s))]
+    # shortcut: una referencia por elemento y resolverlas crece al cuadrado (600 aristas ≈ 1,5 s); mapa compartido si molesta
+    return [refs.referencia(ref["cuerpo"], s, forma) for s in (sub, *(s for s in grupo if not s.IsSame(sub)))]
+
+
 def resolver_perfiles(valor, estado):
     """Para `ejecutar`: (caras, plano) de uno o varios perfiles del MISMO boceto (campo «perfil» o «perfiles»).
     `caras` son caras de OpenCascade y `plano.normal` la normal del boceto (hacia donde se extruye)."""
@@ -567,6 +749,11 @@ def seleccion_declarada(tipo_operacion, clave):
         if campo[0] == clave and tipos_seleccion(campo[2]):
             return campo[2]
     return None
+
+
+def es_rango(tipo_operacion, clave):
+    """¿La tarjeta de un plugin declaró `clave` como «rango» ([desde, hasta])?"""
+    return any(c[0] == clave and c[2] == "rango" for c in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1])
 
 
 class _Panel:
@@ -590,6 +777,8 @@ class Plugin:
         self._operaciones = []
         self._comandos = {}
         self._paneles = {}
+        self._barras = {}
+        self._contextos = {}   # panel o acción → contexto declarado
         self._acciones = {}
         self._bocetos = {}
         self._vistas = {}      # nombre de acción o clase → función
@@ -630,18 +819,21 @@ class Plugin:
 
         return declarar
 
-    def panel(self, nombre, titulo, *, icono="caja", ayuda):
-        """Declara `funcion(sesion) -> str`: un panel de texto en la cinta y la herramienta MCP/CLI con su nombre."""
+    def panel(self, nombre, titulo, *, icono="caja", ayuda, contexto=()):
+        """Declara `funcion(sesion)`: un panel en la cinta y la herramienta MCP/CLI con su nombre. Devuelve un texto o,
+        desde SDK 1.23, una lista de textos, `sdk.Tabla`, `sdk.Grafico` y `sdk.Imagen`. `contexto` (SDK 1.23): al
+        elegir qué sale en el clic derecho, como en `comando`."""
         if not _id_valido(nombre) or nombre in self._paneles:
             raise ValueError(f"Nombre de panel inválido o repetido: {nombre!r}")
 
         def declarar(funcion):
             self._paneles[nombre] = (titulo, funcion, icono, ayuda)
+            self._contextos[nombre] = contexto
             return funcion
 
         return declarar
 
-    def boceto(self, nombre, titulo, campos=(), *, puntos=2, icono="caja", ayuda, valores=None):
+    def boceto(self, nombre, titulo, campos=(), *, puntos=2, icono="caja", ayuda, valores=None, asas=None):
         """Declara `funcion(trazo, puntos, valores)`: una herramienta de boceto. Se usa con el mouse dentro del boceto
         (con el mismo enganche y vista previa que las nativas) y es la herramienta MCP/CLI `plugin_<id>__<nombre>`.
 
@@ -649,7 +841,10 @@ class Plugin:
         (`trazo.elegidos`). `campos`: (clave, etiqueta, tipo[, extras]) de tipo longitud, angulo, escalar, entero,
         casilla u opciones, con su valor en `valores`. `trazo` (`sdk.Trazo`) crea geometría, restricciones y cotas;
         si la función falla, el boceto queda como estaba. SDK 1.19: `trazo.candidato(punto)` dice a qué engancha
-        (y si es persistente) y `trazo.enganchar(punto)` da el id de un punto atado ahí."""
+        (y si es persistente) y `trazo.enganchar(punto)` da el id de un punto atado ahí.
+
+        SDK 1.24: con `asas` (una tupla de `sdk.AsaBoceto`, puede ser vacía) el comando queda en vista previa después
+        de los clics: los puntos puestos y las asas se arrastran, y Enter o doble clic lo confirma."""
         if not _id_valido(nombre) or nombre in self._bocetos:
             raise ValueError(f"Nombre de comando de boceto inválido o repetido: {nombre!r}")
         if puntos is not None and (type(puntos) is not int or not 0 <= puntos <= 20):
@@ -657,7 +852,7 @@ class Plugin:
 
         def declarar(funcion):
             self._bocetos[nombre] = (titulo, funcion, tuple(tuple(c) for c in campos), dict(valores or {}), puntos,
-                                     icono, ayuda)
+                                     icono, ayuda, asas)
             return funcion
 
         return declarar
@@ -675,11 +870,19 @@ class Plugin:
             raise ValueError(f"Hasta {_TOPE_CAPAS} capas por plugin")
         sdk_vista.poner_capa(doc, propias + nombre, dibujos)
 
-    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None, vista=None):
+    def barra(self, nombre, titulo, botones, *, icono="caja", ayuda):
+        """SDK 1.23: una barra de botones sobre la vista. `botones`: hasta 8 nombres: acciones o paneles de este
+        plugin, tipos de sus operaciones o claves de comandos nativos («extruir»). Se cierra con su ✕ y se vuelve a
+        abrir desde UTILIDADES › COMPLEMENTOS; para los agentes es la herramienta `plugin_<id>__<nombre>`."""
+        if not _id_valido(nombre) or nombre in self._barras:
+            raise ValueError(f"Nombre de barra inválido o repetido: {nombre!r}")
+        self._barras[nombre] = (titulo, botones, icono, ayuda)
+
+    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None, vista=None, contexto=None):
         """Declara `funcion(sesion, valores)`: un botón con tarjeta que NO crea un paso de timeline y usa las
         herramientas de la app con `sdk.llamar`; todo queda en un solo paso de deshacer. También es la herramienta
         MCP/CLI `plugin_<id>__<nombre>`. `campos` como en `comando` (sin asas) y `valores`: {clave: valor de fábrica}
-        de los campos que no son de selección. `vista`: como en `comando`."""
+        de los campos que no son de selección. `vista` y `contexto` (SDK 1.23): como en `comando`."""
         if not _id_valido(nombre) or nombre in self._acciones:
             raise ValueError(f"Nombre de acción inválido o repetido: {nombre!r}")
 
@@ -688,6 +891,7 @@ class Plugin:
                                       dict(valores or {}))
             if vista is not None:
                 self._vistas[nombre] = vista
+            self._contextos[nombre] = contexto
             return funcion
 
         return declarar
@@ -806,8 +1010,8 @@ def _icono_valido(icono):
     return 1 <= ancho == alto <= 128
 
 
-def _validar_condicion(donde, condicion, anteriores):
-    """«visible_si»: {clave de un campo anterior: valor o lista de valores que lo muestran}."""
+def _validar_condicion(donde, condicion, anteriores, extra="visible_si"):
+    """«visible_si» y «habilitado_si»: {clave de un campo anterior: valor o lista de valores que lo muestran o habilitan}."""
     previos = {c[0]: partes_campo(c) for c in anteriores}
     if not isinstance(condicion, dict) or not condicion:
         condicion = {None: None}
@@ -824,8 +1028,23 @@ def _validar_condicion(donde, condicion, anteriores):
         else:
             posibles = False
         if not valores or not posibles:
-            raise ValueError(f"{donde}: «visible_si» es {{campo anterior (casilla, opciones o entero): valor o "
+            raise ValueError(f"{donde}: «{extra}» es {{campo anterior (casilla, opciones o entero): valor o "
                              "valores posibles de ese campo}")
+
+
+def _validar_selector(donde, tipo, extras):
+    """«ampliar» y «lista»: solo en campos de selección de varios, y «ampliar» solo con lo que sabe ampliar."""
+    if "ampliar" not in extras and "lista" not in extras:
+        return
+    seleccion = tipos_seleccion(tipo)
+    if not seleccion or not seleccion[1]:
+        raise ValueError(f"{donde}: «ampliar» y «lista» van en campos de selección de varios (aristas, caras…)")
+    if type(extras.get("lista", True)) is not bool:
+        raise ValueError(f"{donde}: «lista» es True o False")
+    modo = extras.get("ampliar")
+    if "ampliar" in extras and not (isinstance(modo, str) and modo in _AMPLIAR and set(seleccion[0]) <= set(_AMPLIAR[modo][2])):
+        raise ValueError(f"{donde}: «ampliar» es «cadena» (aristas, caras o curvas_boceto) o «tipo», «radio» o «tamaño» "
+                         "(aristas o caras)")
 
 
 def _validar_campo(clase, campo, anteriores=()):
@@ -840,6 +1059,13 @@ def _validar_campo(clase, campo, anteriores=()):
         raise ValueError(f"{donde}: extras admitidos: {', '.join(_EXTRAS)} («ayuda» es un texto)")
     if "visible_si" in extras:
         _validar_condicion(donde, extras["visible_si"], anteriores)
+    if "habilitado_si" in extras:
+        _validar_condicion(donde, extras["habilitado_si"], anteriores, "habilitado_si")
+    motivo = extras.get("motivo")
+    if ("habilitado_si" in extras) != ("motivo" in extras) or "motivo" in extras and not (
+            isinstance(motivo, str) and motivo.strip() and "\n" not in motivo and len(motivo) <= _TOPE_MOTIVO):
+        raise ValueError(f"{donde}: «habilitado_si» va con «motivo», un renglón de hasta {_TOPE_MOTIVO} caracteres")
+    _validar_selector(donde, tipo, extras)
     if tipo == "calculado":     # solo se ve: no es un parámetro
         if not isinstance(clave, str) or clave in clase.PARAMS or not callable(extras.get("calcular")):
             raise ValueError(f"{donde}: «calculado» no va en PARAMS ni en «valores» y pide «calcular», una función")
@@ -869,6 +1095,13 @@ def _validar_campo(clase, campo, anteriores=()):
         valido = (type(decimales) is int and 0 <= decimales <= 3 and all(map(_es_numero, topes))
                   and (decimales > 0 or all(type(x) is int for x in topes))
                   and -1e6 <= topes[0] <= defecto <= topes[2] <= 1e6 and topes[0] < topes[2])
+    elif tipo == "rango":
+        decimales = extras.get("decimales", 0)
+        pareja = isinstance(defecto, (tuple, list)) and len(defecto) == 2
+        topes = (extras.get("minimo"), *(defecto if pareja else (None, None)), extras.get("maximo"))
+        valido = (pareja and type(decimales) is int and 0 <= decimales <= 3 and all(map(_es_numero, topes))
+                  and (decimales > 0 or all(type(x) is int for x in topes))
+                  and -1e6 <= topes[0] <= topes[1] <= topes[2] <= topes[3] <= 1e6 and topes[0] < topes[3])
     elif tipo == "archivo":
         modo = extras.get("modo", "abrir")
         if modo == "guardar" and not isinstance(clase, Accion):     # un paso se recalcula muchas veces
@@ -906,8 +1139,11 @@ def _validar_comandos(plugin):
         if len(set(claves)) != len(claves):
             raise ValueError(f"Comando de {nombre}: campo repetido")
         tipos_de = {campo[0]: campo[2] for campo in campos}
-        for clave, asa in asas_de(campos):
+        asas = asas_de(campos)
+        for clave, asa in asas:
             _validar_asa(f"{nombre}, campo «{clave}»", asa, tipos_de[clave], campos)
+        if len({(clave, type(asa)) for clave, asa in asas}) != len(asas):
+            raise ValueError(f"Comando de {nombre}: un campo no lleva dos asas del mismo tipo")
         sdk_vista.validar_controles(nombre, campos, tipos_seleccion)
         resultado[clase.TIPO] = (clase, campos, icono, ayuda)
     return resultado
@@ -915,7 +1151,7 @@ def _validar_comandos(plugin):
 
 def _validar_ubicaciones(plugin):
     """{tipo: (sección o None, contextos)} de los comandos ya validados."""
-    from .api import catalogo_cinta, cinta_personal
+    from .api import catalogo_cinta
     resultado = {}
     for clase, (pestana, grupo, contexto) in plugin._ubicaciones.items():
         donde = f"Comando de {clase.__name__}"
@@ -924,17 +1160,50 @@ def _validar_ubicaciones(plugin):
             seccion = f"{pestana}/{grupo}"
             if seccion not in catalogo_cinta.SECCIONES or grupo == "FAVORITAS" or pestana == "BOCETO":
                 raise ValueError(f"{donde}: no existe la sección «{seccion}» para plugins (pestana y grupo van juntos)")
-        if contexto is None:
-            contexto = ()
-            for campo in plugin._comandos[clase][0]:
-                _clave, _etiqueta, tipo, extras = partes_campo(campo)
-                if (seleccion := tipos_seleccion(tipo)) and not extras.get("opcional"):
-                    contexto = tuple(t for t in seleccion[0] if t in cinta_personal.CONTEXTOS)
-                    break
-        elif (not isinstance(contexto, (tuple, list))
-                or any(c not in cinta_personal.CONTEXTOS for c in contexto)):
-            raise ValueError(f"{donde}: «contexto» es una tupla de {', '.join(cinta_personal.CONTEXTOS)}")
-        resultado[clase.TIPO] = (seccion, tuple(contexto))
+        resultado[clase.TIPO] = (seccion, _contextos(donde, contexto, plugin._comandos[clase][0]))
+    return resultado
+
+
+def _contextos(donde, contexto, campos):
+    """El contexto declarado o, si es None, el del primer campo de selección obligatorio."""
+    from .api import cinta_personal
+    if contexto is None:
+        for campo in campos:
+            _clave, _etiqueta, tipo, extras = partes_campo(campo)
+            if (seleccion := tipos_seleccion(tipo)) and not extras.get("opcional"):
+                return tuple(t for t in seleccion[0] if t in cinta_personal.CONTEXTOS)
+        return ()
+    if not isinstance(contexto, (tuple, list)) or any(c not in cinta_personal.CONTEXTOS for c in contexto):
+        raise ValueError(f"{donde}: «contexto» es una tupla de {', '.join(cinta_personal.CONTEXTOS)}")
+    return tuple(contexto)
+
+
+def _validar_barras(plugin, nombre, ocupados, comandos):
+    """{tipo: declaración} de las barras: cada botón es del plugin o un comando nativo."""
+    from .api.catalogo_atajos import CATALOGO
+    from .api.atajos import de_plugin
+    resultado = {}
+    for clave, (titulo, botones, icono, ayuda) in plugin._barras.items():
+        tipo = f"plugin_{nombre}__{clave}"
+        donde = f"Barra «{clave}»"
+        if tipo in ocupados or clave in plugin._herramientas:
+            raise ValueError(f"{donde}: el nombre ya está en uso")
+        if not isinstance(titulo, str) or not titulo.strip():
+            raise ValueError(f"{donde}: falta el título")
+        if not _icono_valido(icono) or not isinstance(ayuda, str) or not ayuda.strip():
+            raise ValueError(f"{donde}: icono inválido o falta la ayuda")
+        if not isinstance(botones, (list, tuple)) or not 1 <= len(botones) <= sdk_interfaz.TOPE_BOTONES:
+            raise ValueError(f"{donde}: lleva de 1 a {sdk_interfaz.TOPE_BOTONES} botones")
+        claves = []
+        for boton in botones:
+            propia = boton if boton in comandos else f"plugin_{nombre}__{boton}"
+            if propia in comandos:
+                claves.append(propia)
+            elif boton in CATALOGO and not de_plugin(boton):
+                claves.append(boton)
+            else:
+                raise ValueError(f"{donde}: no existe el botón «{boton}»")
+        resultado[tipo] = (sdk_interfaz.Barra(titulo.strip(), claves), (), icono, ayuda)
     return resultado
 
 
@@ -998,7 +1267,7 @@ def _validar_vistas(plugin, nombre):
 
 def _validar_bocetos(plugin, nombre, ocupados):
     resultado = {}
-    for clave, (titulo, funcion, campos, valores, puntos, icono, ayuda) in plugin._bocetos.items():
+    for clave, (titulo, funcion, campos, valores, puntos, icono, ayuda, asas) in plugin._bocetos.items():
         tipo = f"plugin_{nombre}__{clave}"
         donde = f"Comando de boceto «{clave}»"
         if tipo in ocupados or clave in plugin._herramientas:
@@ -1009,25 +1278,32 @@ def _validar_bocetos(plugin, nombre, ocupados):
             raise ValueError(f"{donde}: icono inválido o falta la ayuda")
         if len(campos) > CAMPOS_VISIBLES or set(valores) != {c[0] for c in campos if c}:
             raise ValueError(f"{donde}: hasta {CAMPOS_VISIBLES} campos, cada uno con su valor en «valores»")
-        declaracion = sdk_boceto.ComandoBoceto(titulo.strip(), funcion, campos, valores, puntos, icono, ayuda)
+        declaracion = sdk_boceto.ComandoBoceto(titulo.strip(), funcion, campos, valores, puntos, icono, ayuda, asas)
         sdk_boceto.validar_campos(declaracion)
         resultado[tipo] = declaracion
     return resultado
 
 
-def texto_panel(declaracion, sesion):
-    """Lo que muestra un panel: el texto que devuelve su función, recortado a un tope razonable."""
-    texto = declaracion.funcion(sesion)
-    if not isinstance(texto, str):
-        raise ValueError("El panel debe devolver un texto")
-    return texto[:20000]
-
-
 def _herramienta_de_panel(declaracion):
     def mostrar_panel(sesion):
-        """Devuelve el texto del panel del plugin."""
-        return {"text": texto_panel(declaracion, sesion)}
+        """Devuelve lo que muestra el panel del plugin."""
+        return sdk_interfaz.resultado_de_panel(declaracion.funcion(sesion))
     return mostrar_panel
+
+
+def _herramienta_de_barra(tipo, declaracion):
+    def barra_plugin(sesion, visible: bool | None = None):
+        """
+        visible: true abre la barra sobre la vista y false la cierra; si falta, solo la describe.
+        """
+        from .api.errores import error
+        from .api.herramientas_preferencias import _ajustes
+        ajustes = _ajustes()
+        if visible is not None and not sdk_interfaz.ver_barra(ajustes, tipo, visible):
+            raise error("FILE_ERROR", "No se pudieron guardar las preferencias.")
+        return {"toolbar": tipo, "title": declaracion.ETIQUETA, "tools": list(declaracion.claves),
+                "visible": tipo not in sdk_interfaz.barras_ocultas(ajustes)}
+    return barra_plugin
 
 
 def _publicar_comandos(atajos, secciones):
@@ -1083,7 +1359,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             if plugin.sdk_minimo is not None and _version(plugin.sdk_minimo) > _version(VERSION_SDK):
                 raise ValueError(f"El plugin necesita el SDK {plugin.sdk_minimo}; esta OmniCAD tiene el {VERSION_SDK}")
             if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._acciones or plugin._eventos
-                    or plugin._formatos or plugin._bocetos):
+                    or plugin._formatos or plugin._bocetos or plugin._barras):
                 raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción, boceto, formato o "
                                  "evento")
             formatos = sdk_formatos_archivo.preparar(plugin, nombre)
@@ -1092,6 +1368,11 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             ubicaciones = _validar_ubicaciones(plugin)
             comandos.update(_validar_paneles(plugin, nombre, set(comandos) | set(tipos or ())))
             comandos.update(_validar_acciones(plugin, nombre, set(comandos) | set(tipos or ())))
+            for clave, contexto in plugin._contextos.items():      # paneles y acciones en el clic derecho (SDK 1.23)
+                tipo = f"plugin_{nombre}__{clave}"
+                if de := _contextos(f"«{clave}»", contexto, comandos[tipo][1]):
+                    ubicaciones[tipo] = (None, de)
+            comandos.update(_validar_barras(plugin, nombre, set(comandos) | set(tipos or ()), comandos))
             bocetos = _validar_bocetos(plugin, nombre, set(comandos) | set(tipos or ()))
             vistas = _validar_vistas(plugin, nombre)
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
@@ -1108,6 +1389,11 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
                 tipo = f"plugin_{nombre}__{clave}"
                 accion, _campos, _icono, ayuda = comandos[tipo]
                 registrar(tipo, "avanzado", _descripcion_accion(accion, ayuda), modifica=True)(herramienta_de_accion(accion))
+            for clave in plugin._barras:
+                tipo = f"plugin_{nombre}__{clave}"
+                barra = comandos[tipo][0]
+                registrar(tipo, "avanzado", f"Barra «{barra.ETIQUETA}» del plugin {nombre}: abre o cierra sus botones.",
+                          modifica=True, transaccion=False)(_herramienta_de_barra(tipo, barra))
             for tipo, declaracion in bocetos.items():
                 registrar(tipo, "boceto", sdk_boceto.descripcion(declaracion), modifica=True)(
                     sdk_boceto.herramienta_de_boceto(declaracion))
@@ -1143,7 +1429,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
 # Un plugin importa solo de acá. Las firmas las cuida tests/test_sdk_firmas.py. Se importan al pedirlas porque
 # timeline y api importan este módulo.
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
-        "es_valida")
+        "es_valida", "longitud")
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",

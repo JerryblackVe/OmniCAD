@@ -173,12 +173,18 @@ def _camara(atras, puntos, aspecto, fov):
         derecha = np.array([1.0, 0.0, 0.0])
     derecha = derecha / np.linalg.norm(derecha)
     R = np.array([derecha, np.cross(atras, derecha), atras])
+    distancia, centro = _distancia(R, puntos, aspecto, fov)
+    return rc.camara(R, centro, distancia, fov), centro
+
+
+def _distancia(R, puntos, aspecto, fov):
+    """(distancia, centro) para que `puntos` entren mirando con la orientación `R` (6 % de margen)."""
     centro = (puntos.min(0) + puntos.max(0)) / 2
     p = (puntos - centro) @ R.T                     # x: derecha, y: arriba, z: hacia el ojo
     tan_v = math.tan(math.radians(fov) / 2)
     tan_h = tan_v * aspecto
     distancia = float(np.max(p[:, 2] + np.maximum(np.abs(p[:, 0]) / tan_h, np.abs(p[:, 1]) / tan_v)))
-    return rc.camara(R, centro, max(distancia, 1.0) * 1.06, fov), centro
+    return max(distancia, 1.0) * 1.06, centro
 
 
 @herramienta("get_viewport_image", "inspeccion", "Renderiza el modelo y devuelve una imagen PNG (sombreado, sombras y "
