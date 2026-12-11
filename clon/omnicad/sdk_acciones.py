@@ -127,7 +127,24 @@ def herramienta_de_accion(accion):
     """La función que se registra en el catálogo MCP/CLI."""
     def accion_plugin(sesion, values: dict | None = None):
         """
-        values: valores de la tarjeta, {campo: valor}; lo que no se pase usa su valor de fábrica.
+        values: valores de la tarjeta, {campo: valor}; lo que no se pase usa su valor de fábrica. En un campo de cara o
+            arista vale el id de find_faces / find_edges.
         """
+        values = _ids_a_referencias(accion, sesion, values)
         return {"result": ejecutar(accion, sesion, valores_de(accion, values, sesion.doc.estado_final))}
     return accion_plugin
+
+
+def _ids_a_referencias(accion, sesion, pedidos):
+    """SDK 1.23: cambia «Cuerpo1/F6» por la referencia que guarda la tarjeta (el tipo lo comprueba `valores_de`)."""
+    from .api import selectores as sl
+    from .sdk import partes_campo, tipos_seleccion
+    pedidos = dict(pedidos or {})
+    for clave, _etiqueta, tipo, _extras in map(partes_campo, accion.campos):
+        seleccion, x = tipos_seleccion(tipo), pedidos.get(clave)
+        textos = [x] if isinstance(x, str) else x
+        if seleccion and isinstance(textos, list) and textos and all(isinstance(t, str) and sl.es_id(t)
+                                                                     for t in textos):
+            refs = [sl.referencia(*sl.resolver_id(sesion, t)) for t in textos]
+            pedidos[clave] = refs if seleccion[1] else refs[0]
+    return pedidos

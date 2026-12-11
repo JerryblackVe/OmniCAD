@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-mirador"
+version = "1.0.0"
+description = "Ejemplo: clic derecho de una cara, barra de botones y panel con tabla, gráfico e imagen."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+mirador = "omnicad_plugin_mirador:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

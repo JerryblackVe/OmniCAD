@@ -825,6 +825,7 @@ class AreaVisor(QWidget):
         self.viewcube = ViewCube(visor, self)
         self.barra = None
         self.tira = None                  # comandos sugeridos según lo elegido (ui/sugerencias.py), sobre la barra
+        self.barras = None                # P-430: barras de botones de los plugins (ui/panel_plugins.py)
         self.capa = None
         self.paleta = None
         self._reacomodo = False
@@ -857,6 +858,10 @@ class AreaVisor(QWidget):
     def set_tira(self, tira):
         self.tira = tira
         tira.setParent(self)
+
+    def set_barras(self, barras):
+        self.barras = barras
+        barras.setParent(self)
 
     def anclar_arriba_izq(self, w):
         w.setParent(self)
@@ -1116,11 +1121,16 @@ class AreaVisor(QWidget):
             panel_objetos.ajustar_alto(abajo - y_objetos)
             panel_objetos.move(g.right() - panel_objetos.width() - 8, y_objetos)
             panel_objetos.raise_()
+        abajo = h - (self.barra.height() + 8 if self.barra is not None and self.barra.isVisible() else 0) - 8
         if self.tira is not None and self.tira.isVisible():
             self.tira.adjustSize()
-            abajo = h - (self.barra.height() + 8 if self.barra is not None and self.barra.isVisible() else 0) - 8
             self.tira.move((w - self.tira.width()) // 2, abajo - self.tira.height())
             self.tira.raise_()
+            abajo -= self.tira.height() + 8
+        if self.barras is not None and not self.barras.isHidden():   # P-430: sobre la tira; isHidden: también antes de mostrarse la ventana
+            self.barras.ajustar(w - 16)
+            self.barras.move((w - self.barras.width()) // 2, abajo - self.barras.height())
+            self.barras.raise_()
         if self.aviso.isVisible():
             self.aviso.move((w - self.aviso.width()) // 2, 12)
             self.aviso.raise_()

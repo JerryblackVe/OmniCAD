@@ -46,6 +46,7 @@ no se toca por esto.
 | 15 | P-425 | Enganches e inferencias para plugins | Entregado en SDK 1.19: `trazo.candidato` / `trazo.enganchar`, `infer_sketch_snap` (puntos, rejilla, `persistent`, `show`) y `snap` en las herramientas de boceto; ejemplo `13_enganches` |
 | 16 | P-427 | Eventos de puntero, teclado y arrastre para plugins | Entregado en SDK 1.22: `plugin.evento("puntero")` y `("tecla")` en la vista y el boceto (quien devuelve `True` se queda con el gesto; Esc lo cancela), `send_plugin_input`; ejemplo `15_arrastre` |
 | 17 | P-429 | Manipuladores propios y controles compuestos | Entregado en SDK 1.24: `sdk.AsaPropia` (varias por campo) y `sdk.AsaBoceto`, dibujos de pantalla y de plano, fantasmas, siluetas, controles en grupo, `drag_plugin_handle`; ejemplo `16_manipuladores` |
+| 18 | P-430 | Extensiones de interfaz: clic derecho, barras, tablas, gráficos e imágenes | Entregado en SDK 1.23: `contexto` en `accion` y `panel`, `plugin.barra` y `Tabla` / `Grafico` / `Imagen` en el texto de un panel; ejemplo `18_interfaz` |
 
 ## Postergado (fila P-397 en [despues.md](../seguimiento/despues.md))
 

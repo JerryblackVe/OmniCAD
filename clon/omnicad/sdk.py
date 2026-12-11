@@ -20,9 +20,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_paquetes, sdk_vista
+from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_paquetes, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
+from .sdk_interfaz import Grafico, Imagen, Tabla  # noqa: F401
 from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, Polilinea,  # noqa: F401
                         Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
@@ -776,6 +777,8 @@ class Plugin:
         self._operaciones = []
         self._comandos = {}
         self._paneles = {}
+        self._barras = {}
+        self._contextos = {}   # panel o acción → contexto declarado
         self._acciones = {}
         self._bocetos = {}
         self._vistas = {}      # nombre de acción o clase → función
@@ -816,13 +819,16 @@ class Plugin:
 
         return declarar
 
-    def panel(self, nombre, titulo, *, icono="caja", ayuda):
-        """Declara `funcion(sesion) -> str`: un panel de texto en la cinta y la herramienta MCP/CLI con su nombre."""
+    def panel(self, nombre, titulo, *, icono="caja", ayuda, contexto=()):
+        """Declara `funcion(sesion)`: un panel en la cinta y la herramienta MCP/CLI con su nombre. Devuelve un texto o,
+        desde SDK 1.23, una lista de textos, `sdk.Tabla`, `sdk.Grafico` y `sdk.Imagen`. `contexto` (SDK 1.23): al
+        elegir qué sale en el clic derecho, como en `comando`."""
         if not _id_valido(nombre) or nombre in self._paneles:
             raise ValueError(f"Nombre de panel inválido o repetido: {nombre!r}")
 
         def declarar(funcion):
             self._paneles[nombre] = (titulo, funcion, icono, ayuda)
+            self._contextos[nombre] = contexto
             return funcion
 
         return declarar
@@ -864,11 +870,19 @@ class Plugin:
             raise ValueError(f"Hasta {_TOPE_CAPAS} capas por plugin")
         sdk_vista.poner_capa(doc, propias + nombre, dibujos)
 
-    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None, vista=None):
+    def barra(self, nombre, titulo, botones, *, icono="caja", ayuda):
+        """SDK 1.23: una barra de botones sobre la vista. `botones`: hasta 8 nombres: acciones o paneles de este
+        plugin, tipos de sus operaciones o claves de comandos nativos («extruir»). Se cierra con su ✕ y se vuelve a
+        abrir desde UTILIDADES › COMPLEMENTOS; para los agentes es la herramienta `plugin_<id>__<nombre>`."""
+        if not _id_valido(nombre) or nombre in self._barras:
+            raise ValueError(f"Nombre de barra inválido o repetido: {nombre!r}")
+        self._barras[nombre] = (titulo, botones, icono, ayuda)
+
+    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None, vista=None, contexto=None):
         """Declara `funcion(sesion, valores)`: un botón con tarjeta que NO crea un paso de timeline y usa las
         herramientas de la app con `sdk.llamar`; todo queda en un solo paso de deshacer. También es la herramienta
         MCP/CLI `plugin_<id>__<nombre>`. `campos` como en `comando` (sin asas) y `valores`: {clave: valor de fábrica}
-        de los campos que no son de selección. `vista`: como en `comando`."""
+        de los campos que no son de selección. `vista` y `contexto` (SDK 1.23): como en `comando`."""
         if not _id_valido(nombre) or nombre in self._acciones:
             raise ValueError(f"Nombre de acción inválido o repetido: {nombre!r}")
 
@@ -877,6 +891,7 @@ class Plugin:
                                       dict(valores or {}))
             if vista is not None:
                 self._vistas[nombre] = vista
+            self._contextos[nombre] = contexto
             return funcion
 
         return declarar
@@ -1136,7 +1151,7 @@ def _validar_comandos(plugin):
 
 def _validar_ubicaciones(plugin):
     """{tipo: (sección o None, contextos)} de los comandos ya validados."""
-    from .api import catalogo_cinta, cinta_personal
+    from .api import catalogo_cinta
     resultado = {}
     for clase, (pestana, grupo, contexto) in plugin._ubicaciones.items():
         donde = f"Comando de {clase.__name__}"
@@ -1145,17 +1160,50 @@ def _validar_ubicaciones(plugin):
             seccion = f"{pestana}/{grupo}"
             if seccion not in catalogo_cinta.SECCIONES or grupo == "FAVORITAS" or pestana == "BOCETO":
                 raise ValueError(f"{donde}: no existe la sección «{seccion}» para plugins (pestana y grupo van juntos)")
-        if contexto is None:
-            contexto = ()
-            for campo in plugin._comandos[clase][0]:
-                _clave, _etiqueta, tipo, extras = partes_campo(campo)
-                if (seleccion := tipos_seleccion(tipo)) and not extras.get("opcional"):
-                    contexto = tuple(t for t in seleccion[0] if t in cinta_personal.CONTEXTOS)
-                    break
-        elif (not isinstance(contexto, (tuple, list))
-                or any(c not in cinta_personal.CONTEXTOS for c in contexto)):
-            raise ValueError(f"{donde}: «contexto» es una tupla de {', '.join(cinta_personal.CONTEXTOS)}")
-        resultado[clase.TIPO] = (seccion, tuple(contexto))
+        resultado[clase.TIPO] = (seccion, _contextos(donde, contexto, plugin._comandos[clase][0]))
+    return resultado
+
+
+def _contextos(donde, contexto, campos):
+    """El contexto declarado o, si es None, el del primer campo de selección obligatorio."""
+    from .api import cinta_personal
+    if contexto is None:
+        for campo in campos:
+            _clave, _etiqueta, tipo, extras = partes_campo(campo)
+            if (seleccion := tipos_seleccion(tipo)) and not extras.get("opcional"):
+                return tuple(t for t in seleccion[0] if t in cinta_personal.CONTEXTOS)
+        return ()
+    if not isinstance(contexto, (tuple, list)) or any(c not in cinta_personal.CONTEXTOS for c in contexto):
+        raise ValueError(f"{donde}: «contexto» es una tupla de {', '.join(cinta_personal.CONTEXTOS)}")
+    return tuple(contexto)
+
+
+def _validar_barras(plugin, nombre, ocupados, comandos):
+    """{tipo: declaración} de las barras: cada botón es del plugin o un comando nativo."""
+    from .api.catalogo_atajos import CATALOGO
+    from .api.atajos import de_plugin
+    resultado = {}
+    for clave, (titulo, botones, icono, ayuda) in plugin._barras.items():
+        tipo = f"plugin_{nombre}__{clave}"
+        donde = f"Barra «{clave}»"
+        if tipo in ocupados or clave in plugin._herramientas:
+            raise ValueError(f"{donde}: el nombre ya está en uso")
+        if not isinstance(titulo, str) or not titulo.strip():
+            raise ValueError(f"{donde}: falta el título")
+        if not _icono_valido(icono) or not isinstance(ayuda, str) or not ayuda.strip():
+            raise ValueError(f"{donde}: icono inválido o falta la ayuda")
+        if not isinstance(botones, (list, tuple)) or not 1 <= len(botones) <= sdk_interfaz.TOPE_BOTONES:
+            raise ValueError(f"{donde}: lleva de 1 a {sdk_interfaz.TOPE_BOTONES} botones")
+        claves = []
+        for boton in botones:
+            propia = boton if boton in comandos else f"plugin_{nombre}__{boton}"
+            if propia in comandos:
+                claves.append(propia)
+            elif boton in CATALOGO and not de_plugin(boton):
+                claves.append(boton)
+            else:
+                raise ValueError(f"{donde}: no existe el botón «{boton}»")
+        resultado[tipo] = (sdk_interfaz.Barra(titulo.strip(), claves), (), icono, ayuda)
     return resultado
 
 
@@ -1236,19 +1284,26 @@ def _validar_bocetos(plugin, nombre, ocupados):
     return resultado
 
 
-def texto_panel(declaracion, sesion):
-    """Lo que muestra un panel: el texto que devuelve su función, recortado a un tope razonable."""
-    texto = declaracion.funcion(sesion)
-    if not isinstance(texto, str):
-        raise ValueError("El panel debe devolver un texto")
-    return texto[:20000]
-
-
 def _herramienta_de_panel(declaracion):
     def mostrar_panel(sesion):
-        """Devuelve el texto del panel del plugin."""
-        return {"text": texto_panel(declaracion, sesion)}
+        """Devuelve lo que muestra el panel del plugin."""
+        return sdk_interfaz.resultado_de_panel(declaracion.funcion(sesion))
     return mostrar_panel
+
+
+def _herramienta_de_barra(tipo, declaracion):
+    def barra_plugin(sesion, visible: bool | None = None):
+        """
+        visible: true abre la barra sobre la vista y false la cierra; si falta, solo la describe.
+        """
+        from .api.errores import error
+        from .api.herramientas_preferencias import _ajustes
+        ajustes = _ajustes()
+        if visible is not None and not sdk_interfaz.ver_barra(ajustes, tipo, visible):
+            raise error("FILE_ERROR", "No se pudieron guardar las preferencias.")
+        return {"toolbar": tipo, "title": declaracion.ETIQUETA, "tools": list(declaracion.claves),
+                "visible": tipo not in sdk_interfaz.barras_ocultas(ajustes)}
+    return barra_plugin
 
 
 def _publicar_comandos(atajos, secciones):
@@ -1304,7 +1359,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             if plugin.sdk_minimo is not None and _version(plugin.sdk_minimo) > _version(VERSION_SDK):
                 raise ValueError(f"El plugin necesita el SDK {plugin.sdk_minimo}; esta OmniCAD tiene el {VERSION_SDK}")
             if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._acciones or plugin._eventos
-                    or plugin._formatos or plugin._bocetos):
+                    or plugin._formatos or plugin._bocetos or plugin._barras):
                 raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción, boceto, formato o "
                                  "evento")
             formatos = sdk_formatos_archivo.preparar(plugin, nombre)
@@ -1313,6 +1368,11 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             ubicaciones = _validar_ubicaciones(plugin)
             comandos.update(_validar_paneles(plugin, nombre, set(comandos) | set(tipos or ())))
             comandos.update(_validar_acciones(plugin, nombre, set(comandos) | set(tipos or ())))
+            for clave, contexto in plugin._contextos.items():      # paneles y acciones en el clic derecho (SDK 1.23)
+                tipo = f"plugin_{nombre}__{clave}"
+                if de := _contextos(f"«{clave}»", contexto, comandos[tipo][1]):
+                    ubicaciones[tipo] = (None, de)
+            comandos.update(_validar_barras(plugin, nombre, set(comandos) | set(tipos or ()), comandos))
             bocetos = _validar_bocetos(plugin, nombre, set(comandos) | set(tipos or ()))
             vistas = _validar_vistas(plugin, nombre)
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
@@ -1329,6 +1389,11 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
                 tipo = f"plugin_{nombre}__{clave}"
                 accion, _campos, _icono, ayuda = comandos[tipo]
                 registrar(tipo, "avanzado", _descripcion_accion(accion, ayuda), modifica=True)(herramienta_de_accion(accion))
+            for clave in plugin._barras:
+                tipo = f"plugin_{nombre}__{clave}"
+                barra = comandos[tipo][0]
+                registrar(tipo, "avanzado", f"Barra «{barra.ETIQUETA}» del plugin {nombre}: abre o cierra sus botones.",
+                          modifica=True, transaccion=False)(_herramienta_de_barra(tipo, barra))
             for tipo, declaracion in bocetos.items():
                 registrar(tipo, "boceto", sdk_boceto.descripcion(declaracion), modifica=True)(
                     sdk_boceto.herramienta_de_boceto(declaracion))

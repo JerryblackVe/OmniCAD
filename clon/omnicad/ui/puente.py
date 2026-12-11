@@ -409,6 +409,8 @@ class PuenteAgentes(QObject):
             else:
                 v._actualizar()                              # título, deshacer, «modificado» tras un rollback
         v.arrastre.sincronizar()                             # drag_component no cambia el documento: se dibuja igual
+        if modifica:
+            v._actualizar_sugerencias()                      # P-430: abrir o cerrar una barra de plugin no toca el documento
         if modifica and respuesta["ok"]:
             nuevo = f" → {self.sesion.doc.operaciones[-1].nombre}" if len(self.sesion.doc.operaciones) > pasos else ""
             v.mensaje(f"Agente IA: {herramienta}{nuevo}", 5000)

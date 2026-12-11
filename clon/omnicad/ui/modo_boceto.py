@@ -1558,6 +1558,7 @@ class ModoBoceto(QObject):
             self._limpiar()
             self.v._indice_boceto = None
             self.v._refrescar_visibilidad()
+            self.v._actualizar_sugerencias()
 
     def set_forzar(self, valor):
         if self.activo:

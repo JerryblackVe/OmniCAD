@@ -20,7 +20,7 @@ en falla, `error_kind` y `pistas`.
 
 | Quiero... | Tipo | Ejemplo para copiar |
 |---|---|---|
-| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion`, `06_formato`, `07_eventos`, `08_compuesta`, `09_exportar`, `10_visor_y_boceto`, `12_datos`, `13_enganches`, `14_camara`, `17_selectores` |
+| Una herramienta, un paso del timeline, un panel o una preferencia en Python | **Plugin Python** `.whl` (corre dentro de OmniCAD) | `ejemplos/plugins/01_simple`, `02_dialogo`, `03_parametrica`, `04_extrusion`, `05_accion`, `06_formato`, `07_eventos`, `08_compuesta`, `09_exportar`, `10_visor_y_boceto`, `12_datos`, `13_enganches`, `14_camara`, `18_interfaz`, `17_selectores` |
 | Un programa propio (Rust, C++, Python incluido, ciencia con NumPy) que lee y escribe datos | **Plugin nativo** `.omplugin` (motor fuera de proceso, con límites) | `ejemplos/plugins/motor_nativo`, `ejemplos/plugins/python_externo` |
 
 Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de otro lenguaje o de otro autor.
@@ -54,6 +54,9 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    herramientas de boceto (`@plugin.boceto`) y eventos de tarjeta y boceto (`sdk_minimo="1.14"`; README de plugins ›
    «La vista y el boceto»; ejemplo `10_visor_y_boceto`). Desde la API, las capas que quedaron se leen con
    `get_plugin_overlays()` y se quitan con `clear_plugin_overlays(plugin="<ID>")`.
+   Acciones y paneles en el clic derecho de lo elegido (`contexto=`), barras de botones (`plugin.barra`) y paneles con
+   tablas, gráficos e imágenes (`sdk.Tabla`, `sdk.Grafico`, `sdk.Imagen`): `sdk_minimo="1.23"`; README de plugins ›
+   «Clic derecho, barras y paneles con datos»; ejemplo `18_interfaz`.
    Enganches como las herramientas nativas dentro de `@plugin.boceto`: `trazo.candidato(punto)` y
    `trazo.enganchar(punto)`; `persistente` False es solo visual (`sdk_minimo="1.19"`; README de plugins ›
    «Enganches»; ejemplo `13_enganches`). Desde la API, el parámetro `snap` (mm) engancha los puntos.

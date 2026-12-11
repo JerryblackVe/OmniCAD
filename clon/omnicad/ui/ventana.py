@@ -30,7 +30,7 @@ from PySide6.QtGui import QAction, QActionGroup, QCursor, QGuiApplication, QIcon
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
-from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_formatos_archivo
+from .. import NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_formatos_archivo, sdk_interfaz
 from ..ejemplo import crear_documento_ejemplo, crear_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
@@ -38,6 +38,7 @@ from . import navegador_boceto
 from . import vista_plugins
 from .entrada_plugins import EntradaPlugins
 from .mas_comando import FiltroMas, _normal, leer_barra, leer_teclas
+from .panel_plugins import BarrasPlugins
 from .sugerencias import TiraSugerencias, comandos_sugeridos, tipos_de_seleccion
 from ..io_archivos import abrir_externo, proyecto, puente_fusion
 from ..io_archivos import exportar as ex
@@ -381,6 +382,9 @@ class VentanaPrincipal(QMainWindow):
         self.area.set_barra(self.barra_nav)
         self.tira = TiraSugerencias(self.acciones)          # PL5: comandos sugeridos según lo elegido
         self.area.set_tira(self.tira)
+        self.barras = BarrasPlugins(self.acciones)           # P-430: barras de botones de los plugins
+        self.barras.cerrada.connect(lambda tipo: self._ver_barra(tipo, False))
+        self.area.set_barras(self.barras)
         self.navegador.ojo.connect(self._ojo)
         self.navegador.seleccionado.connect(self._propiedades)
         self.navegador.seleccion_cambiada.connect(self._seleccion_desde_navegador)
@@ -2725,7 +2729,17 @@ class VentanaPrincipal(QMainWindow):
         """La tira de comandos sugeridos (PL5): solo con algo elegido y sin un comando ni un boceto abiertos."""
         libre = self.panel is None and not self.modo_boceto.activo
         self.tira.mostrar_para(tipos_de_seleccion(self.seleccion) if libre else set())
+        self.barras.mostrar(libre, self.prefs.q, cinta_personal.ocultas(self.tira.catalogo))
         self.area.reubicar()
+
+    def _ver_barra(self, tipo, visible=None):
+        """P-430: abre o cierra la barra de un plugin (None: al revés de como está) y lo recuerda."""
+        if visible is None:
+            visible = tipo in sdk_interfaz.barras_ocultas(self.prefs.q)
+        sdk_interfaz.ver_barra(self.prefs.q, tipo, visible)
+        self._actualizar_sugerencias()
+        if visible and not self.barras.isVisible():
+            self.aviso_flotante("La barra se ve al cerrar la tarjeta")
 
     def _clic_en_vista(self, hit):
         if self.panel is not None and hit is not None and hit.get("perfil_debajo"):
@@ -3521,6 +3535,8 @@ class VentanaPrincipal(QMainWindow):
     # ------------------------------------------------------------ diálogos de comando (estilo Fusion)
     def ejecutar_comando(self, comando, op=None, valores=None):
         """Abre el diálogo del comando sobre el lienzo. Con `op` edita ese paso del timeline."""
+        if getattr(comando, "BARRA", None) is not None:      # P-430: una barra de plugin no abre tarjeta
+            return self._ver_barra(comando.CLAVE)
         if not self.arrastre.decidir(comando if op is None else None):
             return None
         if op is None and self.modo_boceto.activo:
@@ -3561,6 +3577,7 @@ class VentanaPrincipal(QMainWindow):
         self.area.reubicar()
         # B-581: el pie (Aceptar) queda donde abrió, sin esperar a asentarse: un aviso temprano ya no lo empuja (B-421)
         panel.pie_y, panel._tam_padre = panel.y() + panel.height(), self.area.size()
+        self._actualizar_sugerencias()              # P-430: con la tarjeta abierta no hay barras de plugin
         self.visor.setFocus()
         return panel
 
@@ -3609,6 +3626,7 @@ class VentanaPrincipal(QMainWindow):
         if panel is not None:
             panel.deleteLater()
         self._refrescar_visibilidad()
+        self._actualizar_sugerencias()
         if isinstance(aceptada, OpBoceto) and aceptada.boceto.objetos and not self.modo_boceto.activo:
             from ..restricciones import objetos
             self.vectores.seleccionar(aceptada.id, objetos.raices(aceptada.boceto))
@@ -3809,6 +3827,7 @@ class VentanaPrincipal(QMainWindow):
         self._cerrar_panel_de_boceto()
         self._indice_boceto = None
         self._actualizar_deshacer()
+        self._actualizar_sugerencias()
         op = datos.get("op")
         if op is None and not boceto.puntos and not any(boceto.geo3d.values()):
             self.mensaje("El boceto quedó vacío: no se agregó al timeline.")
