@@ -299,7 +299,7 @@ def _refrescar_lienzo():
 temas.observar_lienzo(_refrescar_lienzo)
 
 
-RENOMBRABLES = {"cuerpo", "boceto", "plano", "eje", "punto", "calcomania", "objeto_boceto"}
+RENOMBRABLES = {"cuerpo", "boceto", "plano", "eje", "punto", "calcomania", "objeto_boceto", "union"}  # B-1151
 TIPOS_BOCETO = {"categoria_boceto", "objeto_boceto", "curva_boceto"}   # filas del boceto que se está editando
 TOPE_SUELTAS = 200     # filas de curvas sueltas por boceto: más que eso no se lee y rearmarlas frena cada cambio
 
@@ -731,8 +731,6 @@ class Navegador(QFrame):
                             it.setSelected(True)
                 self._seleccion_cambiada()
             self.renombrar_en_linea(item)
-        elif tipo == "union":
-            self.editar.emit(clave.split("_")[0])
         elif tipo == "vista":
             self.vista_ir.emit(clave.split(":", 1)[1])
 
@@ -791,6 +789,7 @@ class Navegador(QFrame):
             m.addAction("Suprimir", lambda: self.accion.emit("borrar_paso", clave.split("_")[0]))
         elif tipo == "union":
             m.addAction("Editar unión…", lambda: self.editar.emit(clave))
+            m.addAction("Renombrar…", lambda: self.renombrar_en_linea(item))     # B-1151
             m.addAction("Animar unión", lambda: self.accion.emit("animar_union", clave))
             m.addAction("Accionar unión…", lambda: self.accion.emit("accionar_union", clave))
             m.addSeparator()
