@@ -25,6 +25,7 @@ from ..nucleo import intercambio
 from ..nucleo import referencias as refs
 from ..nucleo import revision as rv
 from ..nucleo.malla import Malla
+from . import congelado
 from . import entidades as ent
 from ..nucleo.perfiles import UNIDA, buscar_perfiles, cara_sin_area, detectar_boceto
 from ..restricciones import Boceto, resolver
@@ -2006,6 +2007,7 @@ class OpCongelada(Operacion):
         self.OPCIONES = dict.fromkeys(set(params) - set(self.EXPRESIONES))   # renombrar un parámetro: solo expresiones
         super().__init__(d["id"], d.get("nombre"), d.get("suprimida", False), **copy.deepcopy(params))
         self._formas = {}      # misma forma en cada recálculo: la memoria por paso reusa los pasos siguientes
+        self._otros = None     # lo que no es cuerpo (`congelado.ATRIBUTOS`), ya rehecho
 
     def _textos_foto(self, clave):
         valor = self.foto.get(clave)
@@ -2027,6 +2029,14 @@ class OpCongelada(Operacion):
         if any(cid not in estado.cuerpos for cid in self._textos_foto("previos")):     # no revivir lo suprimido
             raise ErrorOperacion(f"Falta un cuerpo de este paso, y {falta}")
         try:
+            otros = foto.get("otros", {})
+            perdido = any(k not in getattr(estado, a) for a, c in otros.items() if a in congelado.ATRIBUTOS
+                          for k in c.get("previos", ()))
+        except Exception as e:  # noqa: BLE001 — archivo ajeno
+            raise ErrorOperacion(f"La geometría guardada está dañada; {falta}") from e
+        if perdido:
+            raise ErrorOperacion(f"Falta algo que este paso cambiaba, y {falta}")
+        try:
             for cid in foto.get("quitados", ()):
                 estado.cuerpos.pop(cid, None)
             for m in foto.get("cuerpos", ()):
@@ -2037,6 +2047,7 @@ class OpCongelada(Operacion):
             estado.contador_cuerpos += int(foto.get("contador", 0))
             anotadas = tuple((self._forma(h), h["operacion"], h["objetivo"], h["tipo"])
                              for h in foto.get("herramientas", ()))
+            self._reponer(otros, estado)
         except Exception as e:  # noqa: BLE001 — archivo ajeno; OpenCascade lanza Standard_Failure
             raise ErrorOperacion(f"La geometría guardada está dañada; {falta}") from e
         if anotadas:
@@ -2044,14 +2055,29 @@ class OpCongelada(Operacion):
         sin = " sin geometría" if foto.get("sin_calcular") else ""
         ctx.avisos.append(f"Congelado{sin}: {falta}")
 
+    def _reponer(self, otros, estado):
+        if self._otros is None:      # mismos objetos en cada recálculo, como las formas
+            self._otros = {a: congelado.desempacar(c["poner"], self._forma)
+                           for a, c in otros.items() if a in congelado.ATRIBUTOS}
+        for atributo, valor in self._otros.items():
+            actual = getattr(estado, atributo)
+            quitar = otros[atributo].get("quitar", ())
+            if isinstance(actual, list):
+                setattr(estado, atributo, [g for g in actual if g not in quitar] + [list(g) for g in valor])
+                continue
+            for k in quitar:
+                actual.pop(k, None)
+            actual.update({k: dict(v) if atributo == "componentes" else v for k, v in valor.items()})
+
     def _forma(self, m):
-        if id(m) not in self._formas:
+        clave = m.get("brep") or id(m)      # el mismo BREP, el mismo objeto: una calcomanía reconoce su cuerpo
+        if clave not in self._formas:
             if "malla" in m:
                 from ..nucleo.malla import Malla
-                self._formas[id(m)] = Malla.desde_dict(m["malla"])
+                self._formas[clave] = Malla.desde_dict(m["malla"])
             else:
-                self._formas[id(m)] = intercambio.convertir_forma(intercambio.forma_de_texto(m["brep"]))
-        return self._formas[id(m)]
+                self._formas[clave] = intercambio.convertir_forma(intercambio.forma_de_texto(m["brep"]))
+        return self._formas[clave]
 
     def a_dict(self):
         # Siempre con "congelado", aunque vacío: copias, deshacer y trabajadores releen esta receta sin el plugin.

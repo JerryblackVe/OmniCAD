@@ -220,9 +220,10 @@ muestra sus parámetros.
 **Si el plugin no está activo**, el archivo abre igual y se ve como se guardó: cada paso del plugin queda
 **congelado** (avisa, no se edita ni se pega; `get_timeline` lo marca con `frozen`) y sus parámetros se conservan al
 guardar. Los demás pasos se editan como siempre, pero el congelado repite lo que calculó la última vez, aunque cambie
-algo anterior. Al activar el plugin y reabrir, se recalcula. La foto guarda los cuerpos que el paso creó, cambió o
-quitó: un paso que cambia otra cosa (un boceto, un plano, un componente), o un archivo guardado con una versión
-anterior de OmniCAD, queda en rojo «sin geometría guardada» hasta activar el plugin.
+algo anterior. Al activar el plugin y reabrir, se recalcula. La foto guarda lo que el paso creó, cambió o quitó:
+cuerpos, bocetos, planos, ejes, puntos, componentes, uniones y lienzos. Un archivo guardado con una versión anterior de
+OmniCAD, o un paso que deja datos propios que no son JSON, planos, mallas, formas ni arrays de numpy, queda en rojo
+«sin geometría guardada» hasta activar el plugin.
 
 ## Herramientas compuestas (SDK 1.11)
 

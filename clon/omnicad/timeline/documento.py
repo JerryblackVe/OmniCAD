@@ -32,6 +32,7 @@ from ..registro_uso.ganchos import calculo as registrar_calculo
 from ..nucleo import consultas, intercambio
 from ..nucleo.geometria import ErrorGeometria
 from ..restricciones import ErrorBoceto
+from . import congelado
 from .entidades import ErrorReferencia
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
@@ -102,11 +103,28 @@ def _cambios_de_cuerpos(antes, despues, solo_mallas=False):
 
 
 def _foto_congelado(antes, despues, op_id, forma_a_dict):
-    """P-404: lo que un paso de plugin hizo en los cuerpos (creados o cambiados, quitados y sus herramientas para el
-    patrón), para repetirlo sin el plugin. None si además tocó otra cosa (planos, componentes, bocetos…)."""
+    """P-404: lo que un paso de plugin hizo (cuerpos creados o cambiados, quitados, sus herramientas para el patrón y
+    lo de `congelado.ATRIBUTOS`), para repetirlo sin el plugin. None si tocó algo que no se sabe guardar."""
     va, vd = vars(antes), vars(despues)
     if not all(_igual(va.get(k), v) for k, v in vd.items()
-               if k not in ("cuerpos", "contador_cuerpos", "herramientas", "componente_activo")):
+               if k not in ("cuerpos", "contador_cuerpos", "herramientas", "componente_activo", *congelado.ATRIBUTOS)):
+        return None
+    otros = {}
+    try:
+        for atributo in congelado.ATRIBUTOS:
+            viejo, nuevo = va[atributo], vd[atributo]
+            if _igual(viejo, nuevo):
+                continue
+            if isinstance(nuevo, dict):
+                cambios = {k: v for k, v in nuevo.items() if k not in viejo or not _igual(viejo[k], v)}
+                quitados_aca = [k for k in viejo if k not in nuevo]
+                otros[atributo] = {
+                    "poner": congelado.empacar(cambios, forma_a_dict), "quitar": quitados_aca,
+                    "previos": quitados_aca + [k for k in cambios if k in viejo]}
+            else:      # grupos rígidos: solo lo que el paso sumó o sacó, no pisar los de otros pasos
+                otros[atributo] = {"poner": congelado.empacar([g for g in nuevo if g not in viejo], forma_a_dict),
+                                   "quitar": [g for g in viejo if g not in nuevo]}
+    except TypeError:
         return None
     cuerpos = []
     for cid, c in despues.cuerpos.items():
@@ -123,6 +141,8 @@ def _foto_congelado(antes, despues, op_id, forma_a_dict):
             "contador": despues.contador_cuerpos - antes.contador_cuerpos,
             "herramientas": [forma_a_dict(h) | {"operacion": o, "objetivo": obj, "tipo": t}
                              for h, o, obj, t in despues.herramientas.get(op_id, ())]}
+    if otros:
+        foto["otros"] = otros
     try:
         json.dumps(foto, allow_nan=False)
     except (TypeError, ValueError):
@@ -1929,7 +1949,7 @@ class Documento:
                     log.exception("No se pudo fotografiar «%s»", op.nombre)
                     continue
                 if hecho is None:
-                    log.warning("«%s» cambia algo más que cuerpos: sin su plugin no se verá.", op.nombre)
+                    log.warning("«%s» cambia algo que no se sabe guardar: sin su plugin no se verá.", op.nombre)
                     continue
                 foto |= hecho
             d["congelado"] = foto
