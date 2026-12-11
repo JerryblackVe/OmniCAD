@@ -771,6 +771,7 @@
 
 ## Lecciones aprendidas
 - [2026-12-11] En la vista, el Navegador tapa la esquina de arriba a la izquierda: un cartel de pantalla va abajo a la derecha, y se mira en la captura (un test de posición no lo ve). · Evidencia: captura `torre_claro_moderno_100.png` de P-429 sin el cartel en (16, 16).
+- [2026-12-11] Una prueba de una función del SDK no fija `VERSION_SDK` exacta: compara `>=`, o falla con el ítem siguiente. · Evidencia: `tests/test_sdk_entrada.py` pedía «1.22» y falló en P-429 (1.24).
 - [2026-12-11] `sed -i` de Git Bash pasa CRLF a LF y reescribe el archivo entero: editar con Python (`newline=""`) y mirar `git diff --numstat` antes de commitear. · Evidencia: `PROJECT_LOG.md` en c0bb9a92 (980/975), arreglado en d53a910b.
 - [2026-12-10] Un cuadro muestra solo los botones que sirven para lo elegido, con ayuda de 2 renglones; nada de apilarlos en gris. · Evidencia: corrección de Gerardo (P-407b); `test_solo_se_ven_los_botones_que_sirven`.
 - [2026-12-10] QMenu con scroll: Qt lo sube si no entra y, al recorrerlo, lo estira sobre su botón; `SH_Menu_FillScreenWithScroll` no lo frena: sí `PM_MenuDesktopFrameWidth` ya abierto. Probar la rueda, no solo la apertura. · Evidencia: B-1104, 372 → 600 px al rodar.
