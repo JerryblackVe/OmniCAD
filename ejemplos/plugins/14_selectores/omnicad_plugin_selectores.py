@@ -2,38 +2,28 @@
 muestra lo elegido (con ✕ y ▲▼), un «rango» con dos topes deja fuera aristas por su largo y queda en gris, con su
 motivo, mientras la casilla está apagada."""
 from omnicad import sdk
-from omnicad.nucleo import referencias as refs
-from omnicad.nucleo import solidos_modificar as sm
-from omnicad.timeline import entidades as ent
-from omnicad.timeline.operaciones import ErrorOperacion, Operacion
 
 plugin = sdk.Plugin(sdk.VERSION_API, sdk_minimo="1.20", descripcion="Redondea cadenas de aristas y círculos iguales.")
 
 
 @plugin.operacion
-class Redondeo(Operacion):
+class Redondeo(sdk.Compuesta):     # el redondeo lo hace el Empalme nativo: nada de geometría propia
     TIPO = "plugin_selectores__redondeo_v1"
     ETIQUETA = "Redondear elegidas"
     PARAMS = {"aristas": [], "circulos": [], "radio": "1 mm", "filtrar": False, "largo": [0, 100]}
     EXPRESIONES = ("radio",)
 
-    def dependencias(self):
-        return super().dependencias() | ent.dependencias_de(self.p["aristas"] + self.p["circulos"])
-
-    def ejecutar(self, estado, ctx):
-        # Dos campos distintos pueden traer la misma arista: se juntan sin repetir antes de resolver.
-        elegidas = self.p["aristas"] + [r for r in self.p["circulos"] if r not in self.p["aristas"]]
+    def pasos(self, v, estado):
+        todas = v["aristas"] + v["circulos"]          # dos campos distintos pueden traer la misma arista
+        elegidas = [r for i, r in enumerate(todas) if r not in todas[:i]]
         entidades = sdk.resolver_seleccion(elegidas, estado, "aristas")
-        if self.p["filtrar"]:
-            desde, hasta = self.p["largo"]
-            entidades = [e for e in entidades if desde <= refs.firma_arista(e.forma)["largo"] <= hasta]
-            if not entidades:
-                raise ErrorOperacion("Ninguna arista elegida tiene ese largo: cambiá el rango")
-        for cuerpo_id in dict.fromkeys(e.cuerpo for e in entidades):
-            cuerpo = estado.cuerpo(cuerpo_id)
-            grupo = {"aristas": [e.forma for e in entidades if e.cuerpo == cuerpo_id], "tipo": "constante",
-                     "radio": ctx.evaluar(self.p["radio"])}
-            cuerpo.forma = sm.empalme(cuerpo.forma, [grupo], cadena_tangente=False)   # la cadena ya se eligió
+        if v["filtrar"]:
+            desde, hasta = v["largo"]
+            elegidas = [r for r, e in zip(elegidas, entidades, strict=True) if desde <= sdk.geo.longitud(e.forma) <= hasta]
+            if not elegidas:
+                raise sdk.ErrorOperacion("Ninguna arista elegida tiene ese largo: cambiá el rango")
+        return [{"tipo": "empalme", "params": {"aristas": elegidas, "radio": v["radio"],
+                                               "cadena_tangente": False}}]     # la cadena ya se eligió
 
 
 plugin.comando(Redondeo, [

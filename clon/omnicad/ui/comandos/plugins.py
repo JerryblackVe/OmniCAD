@@ -8,9 +8,9 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QFileDialog, QPushButton
 
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaRadial, CajaValor, Flecha,
-                    _campos_activos, _campos_visibles, _Panel, _ruta_de_archivo, ampliar_seleccion, asas_de,
-                    curvas_para_editar, motivos_deshabilitado, nombre_seleccion, partes_campo, resolver_seleccion,
-                    sellar_curvas, texto_panel, tipos_seleccion)
+                    _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
+                    _ruta_de_archivo, ampliar_seleccion, asas_de, curvas_para_editar, motivos_deshabilitado,
+                    nombre_seleccion, partes_campo, resolver_seleccion, sellar_curvas, texto_panel, tipos_seleccion)
 from ...sdk_acciones import ejecutar
 from ...sdk_vista import controles_de
 from ...timeline.documento import CalculoDiferido
@@ -129,6 +129,8 @@ class _ComandoPlugin(Comando):
             if tipo == "rango":
                 valor = _par(valor, extras)
             elif tipo == "archivo":
+                if valor and not _archivo_permitido(valor):     # P-424: antes de preguntar si existe
+                    raise ErrorComando("No se leyó: elegí el archivo.")
                 try:
                     valor = _ruta_de_archivo(valor, extras.get("modo", "abrir"), etiqueta)
                 except ValueError as exc:
@@ -161,6 +163,8 @@ class _ComandoPlugin(Comando):
             valor = v[clave] if visto else self._defectos()[clave]
             if tipo == "rango":
                 valor = _par(valor, extras)
+            elif tipo == "archivo" and not _archivo_permitido(valor):
+                valor = ""                       # P-424: el plugin no ve una ruta que nadie eligió
             elif tipo in _UNIDADES:
                 try:
                     valor = ctx.evaluar(valor, _UNIDADES[tipo])
@@ -364,16 +368,21 @@ def _archivo(panel, clave, extras):
     boton = QPushButton(icono_ui("carpeta"), "")
 
     def mostrar(ruta):
-        nombre = os.path.basename(ruta) or "Elegir archivo…"
+        ruta = str(ruta or "")                    # de un diseño ajeno puede venir cualquier cosa
+        ajena = bool(ruta) and not _archivo_permitido(ruta)
+        nombre = ("⚠ " if ajena else "") + (os.path.basename(ruta) or "Elegir archivo…")
         boton.setText(boton.fontMetrics().elidedText(nombre, Qt.ElideMiddle, 150).replace("&", "&&"))
-        boton.setToolTip(ruta or "Elegir archivo (Espacio)")
+        boton.setToolTip(f"No se leyó: {ruta}" if ajena else ruta or "Elegir archivo (Espacio)")
 
     def elegir():
         guardar = extras.get("modo") == "guardar"
         pedir = QFileDialog.getSaveFileName if guardar else QFileDialog.getOpenFileName
-        ruta, _filtro = pedir(panel, panel.comando.TITULO, panel.valores[clave], extras.get("filtro", ""))
+        actual = panel.valores[clave]
+        inicio = actual if _archivo_permitido(actual) else ""     # P-424: el diálogo no abre una ruta ajena
+        ruta, _filtro = pedir(panel, panel.comando.TITULO, inicio, extras.get("filtro", ""))
         if ruta:
             ruta = os.path.normpath(ruta)
+            _permitir_archivo(ruta)
             mostrar(ruta)
             panel._cambiar(clave, ruta)
 

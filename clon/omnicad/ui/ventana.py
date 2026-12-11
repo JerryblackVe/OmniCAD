@@ -2311,28 +2311,33 @@ class VentanaPrincipal(QMainWindow):
         from ..nucleo import referencias as refs
         from .comando import hit_desde_ref
 
+        def candidatos(cuerpo, forma):     # (subforma, sus puntos, si es una línea)
+            for s in refs.subformas(forma, "arista") if "arista" in tipos else ():
+                yield s, geo.polilinea_arista(s), True
+            for s in refs.subformas(forma, "vertice") if "vertice" in tipos else ():
+                yield s, [refs.punto_de_vertice(s)], False
+            if "cara_plana" in tipos:
+                lista, tris, indice = self.visor._datos_pick(cuerpo)
+                for i, cara in enumerate(lista):
+                    if geo.plano_de_cara(cara) is not None:
+                        yield cara, tris[indice == i].reshape(-1, 3), False
+
         hits = []
         for m in self.visor._mallas:
             if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
                 continue
             forma = estado.cuerpos[m["id"]].forma
-            if es_malla(forma):
-                continue
-            for tipo, sub in (("arista", "arista"), ("vertice", "vertice"), ("cara_plana", "cara")):
-                for s in refs.subformas(forma, sub) if tipo in tipos else ():
-                    if sub == "arista":
-                        pts = geo.polilinea_arista(s)
-                    elif sub == "vertice":
-                        pts = [refs.punto_de_vertice(s)]
-                    else:
-                        lista, tris, indice = self.visor._datos_pick(m["id"])
-                        pts = next((tris[indice == i].reshape(-1, 3) for i, c in enumerate(lista) if c.IsSame(s)), ())
-                    if not len(pts):
-                        continue
-                    p, ok = self.visor.puntos_pantalla(np.asarray(pts, float))
-                    dentro = dentro_del_poligono(p[ok], poligono) if ok.any() else np.zeros(0, bool)
-                    if len(dentro) and (dentro.any() if cruce else dentro.all()):
-                        hits.append(hit_desde_ref(refs.referencia(m["id"], s, forma), estado))
+            for s, pts, linea in candidatos(m["id"], forma) if not es_malla(forma) else ():
+                if not len(pts):
+                    continue
+                p, ok = self.visor.puntos_pantalla(np.asarray(pts, float))
+                p = p[ok]
+                if cruce and linea and len(p) > 1:     # un punto cada 4 px: se puede cortar un tramo sin tocar sus puntas
+                    p = np.concatenate([np.linspace(a, b, int(np.hypot(*(b - a)) // 4) + 2)
+                                        for a, b in zip(p[:-1], p[1:], strict=True)])
+                dentro = dentro_del_poligono(p, poligono) if len(p) else np.zeros(0, bool)
+                if len(dentro) and (dentro.any() if cruce else dentro.all()):
+                    hits.append(hit_desde_ref(refs.referencia(m["id"], s, forma), estado))
         return hits
 
     def _seleccion_region(self, poligono, cruce):
@@ -3970,8 +3975,10 @@ class VentanaPrincipal(QMainWindow):
         doc.modificado = origen != ruta or bool(getattr(doc, "avisos_apertura", None))
         self.abrir_en_pestana(doc)
         self._recordar(ruta)
-        # B-643 (paso repetido quitado) o P-404 (pasos congelados); el segundo no marca el documento como cambiado
-        if aviso := (getattr(doc, "avisos_apertura", None) or [doc.aviso_congelados()])[0]:
+        # B-643 (paso repetido quitado), P-424 (archivo sin leer) o P-404 (pasos congelados); los dos últimos no marcan
+        # el documento como cambiado
+        sin_leer = next((x.mensaje for x in doc.resultados if (x.mensaje or "").startswith("No se leyó «")), None)
+        if aviso := (getattr(doc, "avisos_apertura", None) or [sin_leer or doc.aviso_congelados()])[0]:
             self.mensaje(aviso, 15000)
         ruta_mallas = vars(doc).pop("_mallas_por_guardar", None)
         if ruta_mallas is not None:                    # B-914e: las que se ven, para que la próxima apertura no malle
@@ -4445,12 +4452,16 @@ class VentanaPrincipal(QMainWindow):
         ruta, _ = QFileDialog.getOpenFileName(self, "Insertar archivo de plugin", "", ";;".join(filtro_de_plugins()))
         if not ruta:
             return
-        try:
-            op = abrir_externo.operacion_para_insertar(ruta, self.doc.nuevo_id())
-        except (abrir_externo.ErrorAbrir, OSError, ValueError) as e:
-            QMessageBox.critical(self, "No se pudo insertar", str(e))
-            return
-        self._cambio_aparte(lambda: self._agregar(op))
+        doc, nombre = self.doc, Path(ruta).name
+        op_id = doc.nuevo_id()
+
+        def llegar(op):
+            if doc is self.doc:        # mientras leía se abrió otro archivo: el paso era para el de antes
+                self._cambio_aparte(lambda: self._agregar(op))
+
+        self._trabajar_aparte(f"Insertando «{nombre}»…", f"Inserción de «{nombre}»",
+                              lambda cortar: (abrir_externo.operacion_para_insertar(ruta, op_id, esperar=cortar), None),
+                              llegar, (OSError, ValueError), "No se pudo insertar")
 
     def insertar_malla(self):
         from ..nucleo import malla

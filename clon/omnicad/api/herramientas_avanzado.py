@@ -579,6 +579,7 @@ def run_operation(sesion, type: str, params: dict | None = None, name: str | Non
         # Como «Crear operación base» de la ventana: los cuerpos nombrados se congelan en este momento.
         params = dict(params, cuerpos=OpOperacionBase.desde_cuerpos("_", [sesion.cuerpo(c) for c in cuerpos]).p["cuerpos"])
     params, traducidos = traducir_referencias(sesion, clase, params)
+    sdk._permitir_archivos(clase.TIPO, params)     # P-424: la ruta la puso quien llama, no un archivo
     doc = sesion.doc
     antes = set(doc.estado_final.cuerpos)
     op = operacion_desde_dict({"tipo": clase.TIPO, "id": doc.nuevo_id(), "nombre": name or None, "params": params})

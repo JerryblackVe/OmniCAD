@@ -51,7 +51,7 @@ def valores_de(accion, pedidos, estado):
     """Los valores con los que corre una acción llamada por MCP o CLI: los de fábrica más los pedidos, comprobados
     campo por campo (la tarjeta ya los comprueba al elegirlos)."""
     from .api.errores import error
-    from .sdk import _COLOR, _campos_visibles, _ruta_de_archivo, motivos_deshabilitado, partes_campo, resolver_seleccion
+    from .sdk import _COLOR, _campos_visibles, _permitir_archivo, _ruta_de_archivo, motivos_deshabilitado, partes_campo, resolver_seleccion
     pedidos = pedidos or {}
     if sobran := set(pedidos) - set(accion.PARAMS):
         raise error("INVALID_ARGUMENTS", f"La acción no tiene el campo «{sorted(sobran)[0]}».",
@@ -99,6 +99,7 @@ def valores_de(accion, pedidos, estado):
                     valores[clave] = _ruta_de_archivo(x, extras.get("modo", "abrir"), etiqueta)
                 except ValueError as exc:
                     raise error("INVALID_ARGUMENTS", f"{exc} ({clave}).") from exc
+                _permitir_archivo(valores[clave])     # P-424: los pasos que cree la acción pueden leerlo
         elif not x:
             ok = extras.get("opcional", False)
         elif tipo == "cuerpo":

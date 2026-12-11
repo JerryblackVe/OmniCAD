@@ -1595,8 +1595,10 @@ class PanelComando(QFrame):
 
     def _revisar_selecciones_visibles(self):
         """Al cambiar de modo, las selecciones de campos que dejan de verse dejan de resaltarse en la vista (se conservan
-        por si se vuelve al modo anterior) y, si el campo activo se ocultó, la selección pasa al siguiente que falta."""
-        visibles = tuple(c.clave for c in self.campos if isinstance(c, Seleccion) and self._visible(c))
+        por si se vuelve al modo anterior) y, si el campo activo se ocultó, la selección pasa al siguiente que falta.
+        Un campo en gris cuenta como oculto: no recibe clics."""
+        visibles = tuple(c.clave for c in self.campos
+                         if isinstance(c, Seleccion) and self._visible(c) and not self._motivo_gris(c))
         anteriores = getattr(self, "_sel_visibles", visibles)
         self._sel_visibles = visibles
         if visibles == anteriores:

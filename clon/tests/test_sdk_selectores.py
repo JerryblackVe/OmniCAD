@@ -224,13 +224,42 @@ def test_arrastrar_una_ventana_toma_las_aristas(ventana):
     v = ventana
     panel = _abrir(v)
     assert v.visor.ventana_en_comando
-    ancho, alto = v.visor.width(), v.visor.height()
-    desde, hasta = QPointF(20, 20), QPointF(ancho - 20, alto - 20)
+    _arrastrar(v, QPointF(20, 20), QPointF(v.visor.width() - 20, v.visor.height() - 20))
+    total = len(refs.subformas(_cuerpo(v.doc.estado_final).forma, "arista"))
+    assert len(panel.valores["aristas"]) == total          # la ventana entera: todas las aristas, no el cuerpo
+
+
+def _arrastrar(v, desde, hasta):
     for tipo, donde, boton, apretados in ((QEvent.MouseButtonPress, desde, Qt.LeftButton, Qt.LeftButton),
                                           (QEvent.MouseMove, hasta, Qt.NoButton, Qt.LeftButton),
                                           (QEvent.MouseButtonRelease, hasta, Qt.LeftButton, Qt.NoButton)):
         QApplication.sendEvent(v.visor, QMouseEvent(tipo, donde, v.visor.mapToGlobal(donde), boton, apretados,
                                                     Qt.NoModifier))
     QApplication.processEvents()
-    total = len(refs.subformas(_cuerpo(v.doc.estado_final).forma, "arista"))
-    assert len(panel.valores["aristas"]) == total          # la ventana entera: todas las aristas, no el cuerpo
+
+
+def test_la_ventana_que_cruza_toma_la_arista_cortada_al_medio(ventana):
+    v = ventana
+    panel = _abrir(v)
+    medio = v.visor.proyectar(np.array(_medio_del_borde(v), float))
+    _arrastrar(v, medio + QPointF(15, 15), medio - QPointF(15, 15))     # de derecha a izquierda: «cruza»
+    assert any(np.allclose(h["ref"]["firma"]["medio"], _medio_del_borde(v)) for h in panel.valores["aristas"])
+
+
+def test_ventana_sobre_caras_planas_y_vertices(ventana):
+    v = ventana
+    panel = _abrir(v)
+    ancho, alto = v.visor.width(), v.visor.height()
+    todo = np.array([[0, 0], [ancho, 0], [ancho, alto], [0, alto]], float)
+    hits = v._subformas_en_region({"cara_plana", "vertice"}, todo, False, panel.ctx.estado)
+    assert sorted(h["tipo"] for h in hits) == ["cara"] * 6 + ["vertice"] * 16      # las 4 curvas no entran
+
+
+def test_un_campo_que_queda_gris_no_recibe_clics(ventana):
+    panel = _abrir(ventana)
+    campo = panel._por_clave["circulos"]
+    campo.motivo_si = lambda valores: "x" if valores["filtrar"] else None
+    panel._activar(campo)
+    panel.widgets["filtrar"].setChecked(True)
+    QApplication.processEvents()
+    assert panel.activa is not campo and not panel.widgets["circulos"].isEnabled()

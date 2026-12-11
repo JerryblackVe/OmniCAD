@@ -26,6 +26,7 @@ FIRMAS = {
     "geo.volumen": "(forma)",
     "geo.centro_masa": "(forma, superficie=False)",
     "geo.es_valida": "(forma)",
+    "geo.longitud": "(forma)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",
@@ -90,6 +91,9 @@ FIRMAS_DE_OBJETOS = {
     (operaciones.Contexto, "evaluar"): "(self, expr, tipo='longitud')",
     (api.Sesion, "cuerpo"): "(self, ref)",
     (api.Sesion, "paso"): "(self, ref)",
+    (sdk.Trazo, "candidatos"): "(self, xy, tolerancia=1e-06, rejilla=None)",
+    (sdk.Trazo, "candidato"): "(self, xy, tolerancia=1e-06, rejilla=None)",
+    (sdk.Trazo, "enganchar"): "(self, xy, tolerancia=1e-06)",
 }
 
 
