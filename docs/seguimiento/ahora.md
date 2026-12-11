@@ -51,7 +51,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 29 | ASM-23 | Componentes (revisión 11/12): insertar un diseño sin aplanarlo |
 | 30 | ASM-18 | Componentes (revisión 11/12): «Crear componentes a partir de cuerpos»: uno por cuerpo |
 | 31 | P-445 | Componentes (revisión 11/12): marcar «(anclado)» en el Navegador |
-| 32 | B-1151, B-1152, B-1153 | Componentes (E11 11/12): unión sin «Renombrar» en el Navegador, aviso con nombre feo, Tapa que no sigue |
+| 32 | B-1153 | Componentes (E11 11/12): no se reproduce por test; falta mirar en la ventana real (E11) si la Tapa sigue a la unión |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).
 
