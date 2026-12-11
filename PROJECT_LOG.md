@@ -1602,6 +1602,7 @@
 - **2026-12-11 · B-1114.** `ErrorOperacion(..., campo=)` y `PanelComando._marcar_campo_de` pintan el campo del error de un paso; ejemplo 17 lo usa. Test: test_sdk_selectores. ruff limpio.
 - **2026-12-11 · B-1116.** `_PanelPlugin.preparar_panel` esconde «Cancelar». Test: test_sdk_interfaz (panel en la ventana). 48 OK, ruff limpio.
 - **2026-12-11 · B-1090.** `registryRead` ya no se decide por el nombre `python.exe`: lo pasa el manifiesto (`python_engines`) hasta el lanzador (`es_python` en ejecutor y custodia). Prueba: test_sdk_custodia_nativa (orden con es_python). pytest 680 OK, ruff limpio.
+- **2026-12-11 · B-1091.** Ya no se guarda una segunda copia `<id>.omplugin` (hasta 8 GiB): `registro.json` es la única marca de instalado; `limpiar` borra las copias viejas. Pruebas: test_sdk_almacen_nativo, test_sdk_gestor_nativo. pytest 925 OK, ruff limpio.
 - **2026-12-11 · Plan SDK.** Gerardo sacó del plan los ejemplos C/C++ (quitados de P-397 y del plan 3.0) y la placa de video (fila P-284 borrada; su código sigue en main, sin probar con GPU real).
 - **2026-12-11 · Seguimiento/componentes.** 20 hallazgos de la revisión en cola: B-1134 a B-1148, ASM-21 a ASM-23, P-444 y P-445 (M5 sumado a ASM-18). 4 altos tras B-1117 en `ahora.md`. Totales recontados. Sin código.
 - **2026-12-11 · Traspaso CI-pruebas arreglos.** Rama `item/CI-pruebas` sin mergear. Corrida 48808908530: solo B-1094, B-1095 y B-1119 (22.04). Abiertos B-1126/27/29 y 1131–1133. Informe: CI_informe_arreglos.md.

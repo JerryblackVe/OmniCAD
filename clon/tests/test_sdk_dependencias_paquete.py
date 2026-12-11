@@ -100,13 +100,11 @@ def test_sin_espacio_no_reemplaza(tmp_path, monkeypatch):
     ruta = _paquete(tmp_path / "v1.omplugin")
     destino = tmp_path / "almacen"
     almacen.guardar(ruta, destino, id_valido, set, plataforma="linux-x64")
-    previo = (destino / "motor.omplugin").read_bytes()
     nueva = _paquete(tmp_path / "v2.omplugin", version="2.0.0")
     monkeypatch.setattr(almacen.shutil, "disk_usage", lambda _: SimpleNamespace(free=0))
     with pytest.raises(ValueError, match="Espacio insuficiente"):
         almacen.guardar(nueva, destino, id_valido, set, plataforma="linux-x64", actualizar="motor")
-    assert (destino / "motor.omplugin").read_bytes() == previo
-    assert sorted(p.name for p in destino.iterdir()) == [".cerrojo", "motor.omplugin"]
+    assert sorted(p.name for p in destino.iterdir()) == [".cerrojo"]
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Lanzador Linux")

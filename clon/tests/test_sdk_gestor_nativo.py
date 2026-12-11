@@ -97,7 +97,7 @@ def test_actualizacion_fallida_conserva_anterior(datos, tmp_path, monkeypatch):
         gestor.actualizar("motor", _paquete(tmp_path, "2.0.0", b"motor 2"))
     assert (gestor.instalados()["motor"], _versiones(datos)) == antes
     assert gestor.concedido("motor")
-    assert (datos / "plugins_nativos" / "motor.omplugin").read_bytes() == origen.read_bytes()
+    assert not (datos / "plugins_nativos" / "motor.omplugin").exists()     # B-1091: no hay segunda copia
     assert (gestor.extraccion("motor") / "engines" / "motor.exe").read_bytes() == b"motor"
 
 
@@ -256,40 +256,36 @@ def test_p276_instalar_y_actualizar_no_ejecutan(datos, tmp_path, monkeypatch):
     assert not gestor.concedido("motor")
 
 
-@pytest.mark.parametrize("funcion, accion", [("replace", "actualizar"), ("link", "instalar")])
-def test_falla_al_guardar_el_paquete_no_cambia_nada(datos, tmp_path, monkeypatch, funcion, accion):
-    """B-1088: si no se puede guardar el `.omplugin`, no queda activada la versión nueva."""
-    if accion == "actualizar":
-        gestor.instalar(_paquete(tmp_path))
-        gestor.conceder("motor")
-    antes = gestor.instalados()
-    real = getattr(almacen.os, funcion)
-
-    def falla(origen, destino):
-        if str(destino).endswith(".omplugin"):
-            raise PermissionError("en uso")
-        return real(origen, destino)
-
-    nuevo = _paquete(tmp_path, "2.0.0", b"motor 2")
-    with monkeypatch.context() as m:
-        m.setattr(almacen.os, funcion, falla)
-        with pytest.raises(PermissionError):
-            gestor.instalar(nuevo) if accion == "instalar" else gestor.actualizar("motor", nuevo)
-    assert gestor.instalados() == antes
-    assert gestor.concedido("motor") == bool(antes)
-    gestor.instalar(nuevo) if accion == "instalar" else gestor.actualizar("motor", nuevo)     # reintentar anda
-    assert gestor.instalados()["motor"]["manifest"]["version"] == "2.0.0"
-
-
 def test_limpiar_no_borra_un_plugin_que_empieza_con_tmp(datos, tmp_path):
-    """B-1089: los temporales no llevan extensión; `tmpmotor.omplugin` es un paquete."""
+    """B-1089: un plugin cuyo id empieza con «tmp» no se confunde con un temporal."""
     gestor.instalar(_paquete(tmp_path, nombre="tmpmotor"))
     gestor.limpiar()
-    assert (datos / "plugins_nativos" / "tmpmotor.omplugin").is_file()
+    assert "tmpmotor" in gestor.instalados() and gestor.extraccion("tmpmotor").is_dir()
+
+
+def test_limpiar_borra_la_copia_vieja_del_paquete(datos, tmp_path):
+    """B-1091: las versiones anteriores guardaban `<id>.omplugin`; nadie la lee y se libera el disco."""
+    gestor.instalar(_paquete(tmp_path))
+    vieja = datos / "plugins_nativos" / "motor.omplugin"
+    vieja.write_bytes(b"copia de una version anterior")
+    assert gestor.ids() == {"motor"}
+    gestor.limpiar()
+    assert not vieja.exists() and "motor" in gestor.instalados()
+    gestor.actualizar("motor", _paquete(tmp_path, "2.0.0", b"motor 2"))
+    gestor.desinstalar("motor")
+    assert not gestor.ids()
+
+
+def test_actualizar_algo_que_se_desinstalo_en_el_medio_no_lo_reinstala(datos, tmp_path):
+    """B-1091: sin la copia, «ausente» lo decide el registro dentro del cerrojo."""
+    ruta = _paquete(tmp_path)
+    datos_paquete = almacen.paquetes.inspeccionar(ruta, sdk._id_valido)
+    with pytest.raises(ValueError, match="ausente"):
+        gestor._preparar(ruta, datos_paquete, "0" * 64, True)
 
 
 def test_falla_al_activar_una_instalacion_no_deja_el_paquete(datos, tmp_path, monkeypatch):
-    """B-1088: si no se puede escribir el registro, no queda un `.omplugin` que diga «ya está instalado»."""
+    """B-1088: si no se puede escribir el registro, no queda nada que diga «ya está instalado»."""
     def falla(*_):
         raise OSError("disco lleno")
 
@@ -297,5 +293,5 @@ def test_falla_al_activar_una_instalacion_no_deja_el_paquete(datos, tmp_path, mo
         m.setattr(sdk, "_escribir_json", falla)
         with pytest.raises(OSError):
             gestor.instalar(_paquete(tmp_path))
-    assert not gestor.instalados() and not (datos / "plugins_nativos" / "motor.omplugin").exists()
+    assert not gestor.instalados()
     assert gestor.instalar(_paquete(tmp_path))["id"] == "motor"

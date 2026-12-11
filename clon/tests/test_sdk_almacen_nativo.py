@@ -18,27 +18,33 @@ def _archivo(tmp_path, version="1.0.0", hash_valido=True, nombre="motor"):
     return escribir(tmp_path / "entrada.omplugin", archivos, datos)
 
 
-def test_instala_actualiza_sin_ejecutar(tmp_path):
+def _prohibido(*_):
+    pytest.fail("No debía llegar a preparar")
+
+
+def test_entrega_a_preparar_y_no_guarda_otra_copia(tmp_path):
+    """B-1091: el almacén verifica y entrega; no deja una segunda copia del `.omplugin` en disco."""
     carpeta = tmp_path / "plugins"
     ruta = _archivo(tmp_path)
     original = ruta.read_bytes()
-    resultado = almacen.guardar(ruta, carpeta, _id, set)
-    final = carpeta / "motor.omplugin"
-    assert final.read_bytes() == original
-    assert resultado["sha256"] == hashlib.sha256(original).hexdigest()
-    with pytest.raises(ValueError, match="ya está instalado"):
-        almacen.guardar(ruta, carpeta, _id, set)
-    ruta = _archivo(tmp_path, "2.0.0", False)
+    vistos = []
+
+    def preparar(copia, datos, sha):
+        vistos.append((copia.read_bytes(), datos["id"], sha))
+        return lambda: vistos.append("confirmado")
+
+    resultado = almacen.guardar(ruta, carpeta, _id, set, preparar=preparar)
+    sha = hashlib.sha256(original).hexdigest()
+    assert vistos == [(original, "motor", sha), "confirmado"]
+    assert resultado["sha256"] == sha
+    assert {p.name for p in carpeta.iterdir()} == {".cerrojo"}
     with pytest.raises(ValueError, match="Integridad"):
-        almacen.guardar(ruta, carpeta, _id, set, actualizar="motor")
-    assert final.read_bytes() == original
-    ruta = _archivo(tmp_path, "2.0.0")
-    assert almacen.guardar(ruta, carpeta, _id, set, actualizar="motor")["version"] == "2.0.0"
-    assert final.read_bytes() == ruta.read_bytes()
-    assert {p.name for p in carpeta.iterdir()} == {".cerrojo", "motor.omplugin"}
+        almacen.guardar(_archivo(tmp_path, "2.0.0", False), carpeta, _id, set, actualizar="motor", preparar=_prohibido)
+    assert almacen.guardar(_archivo(tmp_path, "2.0.0"), carpeta, _id, set, actualizar="motor")["version"] == "2.0.0"
+    assert {p.name for p in carpeta.iterdir()} == {".cerrojo"}
 
 
-@pytest.mark.parametrize("caso", ["ocupado", "id_distinto", "no_instalado", "tope"])
+@pytest.mark.parametrize("caso", ["ocupado", "id_distinto", "tope"])
 def test_rechaza_sin_publicar(tmp_path, caso):
     ruta = _archivo(tmp_path)
     carpeta = tmp_path / "plugins"
@@ -46,30 +52,22 @@ def test_rechaza_sin_publicar(tmp_path, caso):
         return {"motor"} if caso == "ocupado" else set()
 
     opciones = {"actualizar": "otro"} if caso == "id_distinto" else {}
-    if caso == "no_instalado":
-        opciones["actualizar"] = "motor"
     if caso == "tope":
         opciones["tope_archivo"] = 1
     with pytest.raises(ValueError):
-        almacen.guardar(ruta, carpeta, _id, ocupados, **opciones)
+        almacen.guardar(ruta, carpeta, _id, ocupados, preparar=_prohibido, **opciones)
     assert {p.name for p in carpeta.iterdir()} == {".cerrojo"}
 
 
-def test_publicacion_fallida_conserva_anterior(tmp_path, monkeypatch):
+def test_si_preparar_falla_no_queda_nada(tmp_path):
     carpeta = tmp_path / "plugins"
-    ruta = _archivo(tmp_path)
-    almacen.guardar(ruta, carpeta, _id, set)
-    original = (carpeta / "motor.omplugin").read_bytes()
-    ruta = _archivo(tmp_path, "2.0.0")
 
     def falla(*_):
         raise PermissionError("simulación de archivo ocupado")
 
-    monkeypatch.setattr(almacen.os, "replace", falla)
     with pytest.raises(PermissionError):
-        almacen.guardar(ruta, carpeta, _id, set, actualizar="motor")
-    assert (carpeta / "motor.omplugin").read_bytes() == original
-    assert {p.name for p in carpeta.iterdir()} == {".cerrojo", "motor.omplugin"}
+        almacen.guardar(_archivo(tmp_path), carpeta, _id, set, preparar=falla)
+    assert {p.name for p in carpeta.iterdir()} == {".cerrojo"}
 
 
 @pytest.mark.parametrize("caso", ["truncado", "cantidad", "disco", "longitud", "comentario"])
@@ -122,5 +120,4 @@ def test_exclusion_impide_publicar(tmp_path):
     carpeta.mkdir()
     with almacen._exclusion(carpeta), pytest.raises(OSError):
         almacen.guardar(ruta, carpeta, _id, set)
-    assert not (carpeta / "motor.omplugin").exists()
     assert almacen.guardar(ruta, carpeta, _id, set)["id"] == "motor"
