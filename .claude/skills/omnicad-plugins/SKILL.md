@@ -14,7 +14,7 @@ en falla, `error_kind` y `pistas`.
 - **Autorizar** un plugin nativo y **instalar o activar** un `.whl`: solo en OmniCAD, Archivo › Plugins. Pedíselo en
   una línea; no hay herramienta ni forma de saltearlo, ni la busques.
 - Tocar `~/.claude`, claves privadas del publicador o paquetes que no armaste vos.
-- Correr un motor sin aislamiento: si falta, la tarea no arranca y lo dice (nunca hay modo sin topes).
+- Correr un motor sin aislamiento: en Linux, si falta, la tarea no arranca y lo dice. En Windows, si la máquina no puede aplicarlo, corre solo con el Job Object y el aviso «Sin aislamiento de red ni de archivos en Windows». Nunca hay modo sin topes.
 
 ## 1. Elegí el tipo
 

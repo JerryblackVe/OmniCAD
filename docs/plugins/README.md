@@ -1028,7 +1028,7 @@ la versión nueva al lado y recién entonces cambia: si algo falla queda la ante
 Desinstalar borra la versión y su autorización.
 
 **Cómo corre una tarea.** OmniCAD arma la línea de comandos con la plantilla `command` del manifiesto (sin shell; los
-argumentos son tipados y se validan antes). Para ejecutar exige aislamiento real de archivos y red además de los límites.
+argumentos son tipados y se validan antes). Para ejecutar exige aislamiento real de archivos y red además de los límites (en Windows, con un modo de reserva: ver «Windows»).
 En Linux usa espacios de nombres y cgroup v2 (`systemd-run --user --scope`, con prioridad baja):
 
 | Qué ve el motor | Dónde |
@@ -1071,7 +1071,7 @@ Documentos, Escritorio ni al resto del disco. Solo lee la versión instalada (le
 carpeta de trabajo, donde también va su TEMP (`Packages\omnicad.motor.nativo\AC\Temp`, que cuenta para el tope de
 disco). Hereda solo la tubería de salida y una entrada vacía. El proceso nace suspendido: OmniCAD comprueba su
 token (AppContainer, LPAC, SID del perfil y capacidades exactas) y lo mete en el Job Object antes de reanudarlo;
-los hijos nacen con el mismo token y el Job sigue poniendo los topes de tiempo, CPU, memoria, procesos y disco.
+los hijos nacen con el mismo token y el Job sigue poniendo los topes de CPU, memoria y procesos; el tiempo real y el disco los vigila OmniCAD.
 Un CPython incluido (P-277) recibe además la capacidad `registryRead`, sin la cual su DLL no inicia en LPAC; es la
 única capacidad que se concede. Un EXE que necesite el registro u otros servicios de Windows (p. ej.
 `hostname.exe`) no corre en este aislamiento: el autor lo prueba con Correr tarea. Un motor con GPU bajo
