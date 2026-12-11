@@ -14,13 +14,13 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | e4-solev-fusion (PC, Fusion abierto) | B-478 → H-121 → B-1077 | Solevación contra Fusion, uno por uno |
 | e5-h83-solevar (worktree H-122) | H-122 | Solevación con línea central y condiciones de borde como Fusion |
 | e10-b1072 (worktree B-1072) | B-1072 | Traba tras editar una solevación de superficie |
-| OpenCode Sol (VPS) | B-1076 | Vaciado de la tina (círculo → ranura) cortado a los 25 s |
+| sin sesión (VPS fuera de uso) | B-1076 | Vaciado de la tina (círculo → ranura) cortado a los 25 s |
 
 ## Sigue (en orden)
 
 **Gerardo, 10/12:** B-1104 y B-1105 hechos. Sigue P-421 (reorganizar los botones desde la cinta). P-422 (avisar cuando haya kernel nuevo), después del SDK.
 
-**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-404, P-407, P-395 (SDK 1.14), P-396 (SDK 1.15), P-406 (SDK 1.16), P-409, P-424, P-425 (SDK 1.19). P-426…P-430 (SDK 1.24) están juntas en `item/integra-sdk3`, sin merge a main. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
+**Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-404, P-407, P-395 (SDK 1.14), P-396 (SDK 1.15), P-406 (SDK 1.16), P-409, P-424, P-425 (SDK 1.19). P-426…P-430 (SDK 1.24) en main desde el 11/12. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 
@@ -31,6 +31,15 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 2 | B-972 | Parcial: Unir lento en «paleta lucia» |
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
 | 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
+| 5 | B-1117 | Smart Gizmo (Gerardo 11/12): Mover/copiar: los anillos giran por otro eje al combinar giros |
+| 6 | P-433 | Smart Gizmo (Gerardo 11/12): Centros de cara, arista y círculo como puntos de Mover/copiar |
+| 7 | P-434 | Smart Gizmo (Gerardo 11/12): Centro de un hueco no circular |
+| 8 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
+| 9 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
+| 10 | P-435 | Smart Gizmo (Gerardo 11/12): Guías punteadas y medidas en vivo |
+| 11 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
+| 12 | P-437 | Smart Gizmo (Gerardo 11/12): Simetría y ejes principales |
+| 13 | P-438 | Smart Gizmo (Gerardo 11/12): Repartir piezas y apoyar en cualquier plano |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).
 

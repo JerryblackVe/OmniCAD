@@ -8,6 +8,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| B-1117 | Mover/copiar › al combinar giros, los anillos giran por otro eje (con Y cerca de 90°, el anillo X gira sobre Z) | Abierto | Media | Dibujar cada anillo sobre el eje en que su ángulo gira de verdad (Z; Rz·Y; Rz·Ry·X) sin cambiar la composición: las recetas guardadas dan lo mismo | `clon/omnicad/timeline/ops_modificar.py:149`; `clon/omnicad/ui/comandos/modificar.py:1019` | 2026-12-11 |
 | B-1111 | Agentes en vivo › `set_view` o `manage_named_views` apply repetidos con la misma cámara no mueven la ventana si la persona la había movido después (`ui/ventana.py` › `aplicar_estado_visor` solo aplica lo que cambió) | Abierto | Baja | Que usen `poner_camara`, como `fit_view` y `look_at_face` | Leído en el código (P-428) | 2026-12-11 |
 | B-1112 | Plugins › tarjeta: un clic sobre la vista previa guarda la arista de la previa y Aceptar dice «Volvé a elegir» (campos sin «ampliar») | Abierto | Baja | Rearmar la referencia sobre el modelo, como ya hace «ampliar» | `clon/omnicad/ui/comandos/plugins.py` › `_referencias`; visto en P-426 con un redondeo | 2026-12-11 |
 | B-1114 | Plugins › tarjeta: el error de un paso (rango sin aristas, radio que no entra) solo sale en rojo en el renglón; ni el campo ni el dibujo se marcan (UX-9) | Abierto | Baja | Que el error de un paso de plugin pueda señalar su campo | `ejemplos/plugins/17_selectores`; capturas de P-426 | 2026-12-11 |
