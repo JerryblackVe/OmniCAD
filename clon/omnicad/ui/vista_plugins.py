@@ -186,7 +186,7 @@ class ControlesEnVista(QObject):
         """Cada control junto a su ancla, apilados, dentro de la vista; oculto si su campo no se ve o el ancla queda
         detrás de la cámara."""
         visibles = self.comando.campos_visibles(self.panel.valores)
-        usados = []
+        usados = self.visor.cajas_etiquetas()          # el valor de una flecha no se tapa
         obstaculos = list(self._obstaculos())
         for clave, _tipo, _extras, control, _w, caja in self.items:
             punto = self.ancla(control.ancla, self.panel.valores)

@@ -12,7 +12,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** pueden dibujar guías y medidas sobre el modelo, poner campos y botones flotando en la vista, agregar herramientas de dibujo al boceto y reaccionar a lo que hacés en las tarjetas y en los bocetos, con un ejemplo nuevo.
 - **Plugins:** pueden juntar herramientas que ya existen (extruir, empalme, agujero…) en un solo paso del historial, que se edita con su tarjeta y recalcula.
 - **Plugins:** sus tarjetas pueden pedir un archivo, un color o un número con deslizador, mostrar un campo según lo elegido en otro y enseñar un texto que se calcula solo. Hay un ejemplo nuevo que guarda las medidas de unas piezas en un archivo.
-- **Plugins:** un cambio en el código de un plugin se prueba sin cerrar OmniCAD: «Actualizar» o «Recargar» en Archivo › Plugins, o desde un agente. Si el código nuevo falla, sigue la versión anterior. Activar un plugin ya no pide reiniciar.
+- **Plugins:** un cambio en el código de un plugin se prueba sin cerrar OmniCAD: «Actualizar» o «Recargar» en Archivo › Plugins, o desde un agente. Si el código nuevo falla, sigue la versión anterior. Activar un plugin ya no pide reiniciar. El cuadro muestra solo los botones que sirven para el plugin elegido, con avisos de un renglón.
 - **Plugins:** pueden agregar formatos de archivo propios para abrirlos, insertarlos en un diseño y exportarlos.
 - **Plugins:** pueden reaccionar cuando elegís algo, borrás o suprimís un paso, deshacés o rehacés, cambiás un parámetro o cerrás un diseño, con un ejemplo nuevo que lo muestra.
 - **Herramientas a tu gusto:** en Preferencias › Cinta podés ocultar cualquier herramienta (también de un plugin), elegir al seleccionar qué cosa se sugiere y volver toda la cinta a como vino. Los asistentes de IA pueden hacer lo mismo.
@@ -40,6 +40,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Celosía:** un solo botón en Sólido › Crear llena cualquier cuerpo con 8 patrones (Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb), con piel exterior opcional y lista para imprimir.
 
 ### Cambiado
+- **Plugins:** un archivo que usa un plugin que no tenés activo ahora abre igual y se ve como lo guardaste; ese paso queda congelado y vuelve a calcularse al activar el plugin.
 - **Solevación:** una solevación cerrada (por ejemplo cuatro círculos en anillo) ya no se rechaza por un cruce falso; si el kernel no puede solevar, el aviso dice qué probar; el Ángulo de despegue ya no tiene signo, como en Fusion (−30° da lo mismo que 30°): antes un ángulo negativo iba hacia adentro y los archivos que lo tengan ahora abren con la solevación hacia afuera; su anillo va de 0° a 90°. La vista previa de un codo entre dos planos que se cruzan baja de ~85 a ~47 ms (Windows).
 - **Engrosar superficies:** la solevación de círculo a rectángulo de la prueba baja de 9,9 a 2,6 s (Windows) sin perder la comprobación de cruces.
 - **Navegador y tarjetas:** íconos distintos para sólidos, superficies y mallas; el Navegador indica si la superficie está abierta o cerrada y cuántos triángulos tiene la malla.

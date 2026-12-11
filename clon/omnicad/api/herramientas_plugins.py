@@ -170,7 +170,7 @@ def pack_plugin(sesion, folder: str, output: str | None = None):
     except (ValueError, OSError) as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
     punto = sdk_paquetes.inspeccionar(ruta, sdk.GRUPO_ENTRADA, sdk._id_valido)
-    return {"path": str(ruta), "id": punto.name, "next": "Archivo › Plugins › Instalar plugin y marcarlo (si ya estaba activado: Actualizar plugin)"}
+    return {"path": str(ruta), "id": punto.name, "next": "Archivo › Plugins › Instalar plugin y marcarlo (si ya estaba activado: Actualizar)"}
 
 
 @herramienta("reload_plugin", "avanzado", "Vuelve a cargar un plugin .whl ya activado sin cerrar OmniCAD, para probar un "

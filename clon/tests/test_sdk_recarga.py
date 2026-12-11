@@ -253,16 +253,19 @@ def test_el_dialogo_actualiza_un_plugin_activo_y_lo_recarga(entorno, tmp_path, m
     dlg = dialogo_plugins.DialogoPlugins()
     dlg.lista.setCurrentRow(0)
     assert dlg.actualizar.isEnabled() and dlg.recargar.isEnabled() and not dlg.eliminar.isEnabled()
+    assert dlg.eliminar.toolTip() == "No disponible: destildalo y reiniciá"
     _escribir(carpeta, lado=40)
     nueva = _empaquetar(carpeta, tmp_path / "dist")
     monkeypatch.setattr(dlg, "_elegir_paquete", lambda titulo: nueva)
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.Yes)
     dlg.actualizar.click()
-    assert "recargado" in dlg.estado.text(), dlg.estado.toolTip()
+    assert dlg.estado.text() == "✓ Actualizado", dlg.estado.toolTip()
     assert _llamar(api.Sesion(), "plugin_vivo__lado") == {"lado": 40}
     assert sdk.autorizados() == (NOMBRE,) and dlg.lista.item(0).checkState().value == 2
     dlg.recargar.click()
-    assert "recargado" in dlg.estado.text()
+    assert dlg.estado.text() == "✓ Recargado" and not dlg.recargar.isHidden()
+    dlg.lista.setCurrentItem(None)
+    assert dlg.estado.text() == "" and dlg.recargar.isHidden()    # el aviso era del plugin de antes
     dlg.deleteLater()
     app.processEvents()
 

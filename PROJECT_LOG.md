@@ -1,5 +1,7 @@
 ## Registro
 - **2026-12-10 · Traspaso OmniCAD · P-395 (SDK 1.14).** Controles y dibujos en la vista, herramientas de boceto y avisos de tarjeta/boceto (ejemplo `10_`, `test_sdk_vista`). En `item/P-395`, sin push ni merge. Quedan P-425…P-430 y la prueba de novato.
+- **2026-12-10 · Traspaso OmniCAD · P-404.** `item/P-404` con main, sin push ni merge. Informe y capturas: notas compartidas `P-404_*`. Fila Parcial (pasos que no son cuerpos); falta la prueba de novato. `raro_sk` rojos solo en la suite completa, sin causa.
+- **2026-12-10 · P-404 (SDK 3.0).** Sin el plugin el archivo abre: el paso va congelado con la foto de lo que hizo (`OpCongelada`, `anotar_congelados`), no se edita y al activarlo recalcula. Cambia P-243. `test_sdk_timeline.py`.
 - **2026-12-10 · Traspaso OmniCAD · P-403 (SDK 1.11).** `sdk.Compuesta`: comandos existentes en un paso editable (`sdk_compuesto.py`, ejemplo `08_compuesta`, `test_sdk_compuesta.py`). En `item/P-403`, sin push ni merge. Falta prueba de novato.
 - **2026-12-10 · P-401 (SDK 1.12).** Tarjetas de plugin: archivo, color, deslizador, calculado y `visible_si`; ejemplo `09_exportar`, `test_sdk_campos` (34). Preajustes: deslizador con decimales. Fila P-424. 1821 OK, ruff limpio.
 - **Traspaso OmniCAD · P-400 (2026-12-10).** 1) `item/P-400` con main, SDK 1.7, sin push ni merge. 2) Fila cerrada; falta integrar y la prueba de novato. 3) 5 `b344` ya rotas; arreglo sin commitear en la copia principal. 4) UX e informe: notas compartidas `P-400_informe.md`.
@@ -752,8 +754,10 @@
 - **2026-11-19 · B-690 (E1, Parcial).** Perpendicular y Tangente línea–spline de ajuste sin punto en común quedan apagadas como en Fusion (`deshabilitado` «restriccion.linea_spline», `Boceto.exigir_disponible` en editor, API y «Cambiar a»; lo guardado sigue). `test_b690_linea_spline_gris.py`; 2994 OK, ruff limpio.
 - **2026-11-19 · Exploración ver_grupos_caras.** Explorado códigobase OmniCAD-PREP-TEST-ver-grupos-caras. Hallazgos: `ver_grupos_caras` es un atajo Shift+F que muestra grupos de caras en mallas mediante `get_viewport_image(mesh_face_groups=True)`. No existe `test_prep_cmd_ver_grupos_caras.py`. Operaciones timeline: `OpGruposCaras`, `OpCombinarGruposCaras`, `OpCrearGrupoCaras` en `ops_malla.py`. UI: `cinta.py`, `ventana.py`, `iconos_extra.py`. API: `herramientas_inspeccion.py`. Cobertura UI→API en `test_cobertura_ui_api.py` línea 109.
 - **2026-12-10 · P-407.** Un plugin se recarga sin reiniciar (SDK 1.13): `sdk_recarga`, `reload_plugin`, Archivo › Plugins › Actualizar/Recargar; si falla, sigue la anterior. `test_sdk_recarga` 9 OK.
+- **2026-12-10 · P-407b.** Cuadro de Plugins rehecho: solo los botones que sirven, ayuda de 2 renglones, avisos ✓ de 1 renglón (`dialogo_plugins.py`). Pytest directos 901 OK, ruff limpio. Falta prueba del novato.
 
 ## Lecciones aprendidas
+- [2026-12-10] Un cuadro muestra solo los botones que sirven para lo elegido, con ayuda de 2 renglones; nada de apilarlos en gris. · Evidencia: corrección de Gerardo (P-407b); `test_solo_se_ven_los_botones_que_sirven`.
 - [2026-12-10] En la skill `omnicad-plugins`, un `nombre(...)` entre comillas invertidas cuenta como herramienta de la API: un método se nombra sin paréntesis. · Evidencia: `tests/test_sdk_cierre.py` rojo con `pasos(v, estado)`.
 - [2026-12-10] Lo que junta pasos bajo un mismo id tiene que frenar claves repetidas con sufijo (`{id}_o`), no solo `{id}`: dos SCU se pisaban en silencio. · Evidencia: `tests/test_sdk_compuesta.py`, casos «uno de cada».
 - [2026-12-10] Un campo que hereda de `Entero` pero admite decimales (`Deslizador`) rompe a quien pregunta `isinstance(campo, Entero)`: revisar esos usos. · Evidencia: `preajustes_ui` cortaba 1.25 a 1 (`test_sdk_campos`, preajuste).

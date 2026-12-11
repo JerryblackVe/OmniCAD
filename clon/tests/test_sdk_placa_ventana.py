@@ -235,7 +235,7 @@ def test_plugins_avisa_que_hay_que_reiniciar(ventana, monkeypatch):
 
     monkeypatch.setattr(dialogo_plugins.DialogoPlugins, "exec", destildar)
     ventana.gestionar_plugins()
-    assert len(avisos) == 1 and "UTILIDADES" in avisos[0]
+    assert len(avisos) == 1 and "volvé a abrirlo" in avisos[0]
     monkeypatch.setattr(dialogo_plugins.DialogoPlugins, "exec", lambda dlg: 1)       # Aceptar sin cambiar nada
     ventana.gestionar_plugins()
     assert len(avisos) == 1

@@ -54,7 +54,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo y Aceptar (si ya estaba activado:
-   Actualizar plugin…). No hace falta reiniciar: `reload_plugin(plugin="<ID>")` lo carga en tu sesión.
+   Actualizar…). No hace falta reiniciar: `reload_plugin(plugin="<ID>")` lo carga en tu sesión.
 5. `list_plugins()`: `loaded` tiene que ser `true` y sin `error`. Probá cada herramienta con un resultado numérico.
 
 Errores típicos y su arreglo: tabla «Errores frecuentes» del README de plugins.

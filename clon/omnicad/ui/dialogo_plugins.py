@@ -68,11 +68,11 @@ _PASO_DESHECHO = re.compile(r"(?:No se pudo aplicar: )?El paso «.*?»(?: \(\w+\
                             r"\(el documento quedó como estaba\): ")
 
 
-def _decir(estado, texto, error=False):
+def _decir(estado, texto, error=False, ok=False):
     """La línea de estado. Un error va en rojo, con ícono y en 60 letras (UX-9); entero, al pasar el mouse."""
-    estado.setText(_motivo(f"⚠ {_PASO_DESHECHO.sub('', texto)}", 60) if error else texto)
+    estado.setText(_motivo(f"⚠ {_PASO_DESHECHO.sub('', texto)}", 60) if error else f"✓ {texto}" if ok else texto)
     estado.setToolTip(texto if error else "")
-    temas.poner_rol(estado, "error" if error else "tenue")
+    temas.poner_rol(estado, "error" if error else "ok" if ok else "tenue")
 
 
 def _mensaje_alta(accion, resultado):
@@ -103,6 +103,7 @@ def _pie(dialogo, layout, ayuda, al_aceptar):
     fila.addWidget(dialogo.boton_cancelar)
     fila.addWidget(dialogo.boton_ok)
     layout.addLayout(fila)
+    return fila
 
 
 class DialogoPlugins(QDialog):
@@ -117,35 +118,26 @@ class DialogoPlugins(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Activá solo plugins de confianza.", wordWrap=True))
         self.lista = QListWidget()
-        layout.addWidget(self.lista)
-        self.instalar = QPushButton("Instalar plugin…")
-        self.instalar.setToolTip("Instalar un paquete local de confianza")
-        self.instalar.clicked.connect(self._instalar)
-        layout.addWidget(self.instalar)
-        self.actualizar = QPushButton("Actualizar plugin…")
-        self.actualizar.clicked.connect(self._actualizar)
-        self.recargar = QPushButton("Recargar")
+        self.lista.setMinimumHeight(self.fontMetrics().lineSpacing() * 4)
+        layout.addWidget(self.lista, 1)
+        # Se crean en orden de importancia; `_acomodar` muestra solo los que sirven para el elegido.
+        self.recargar = QPushButton("Recargar", self)
         self.recargar.clicked.connect(lambda: self._recargar())     # `clicked` manda un bool: no es la ruta
-        fila = QHBoxLayout()                                        # a la par: el diálogo no crece un renglón
-        fila.addWidget(self.actualizar, 1)
-        fila.addWidget(self.recargar, 1)
-        layout.addLayout(fila)
-        self.eliminar = QPushButton("Eliminar plugin…")
-        self.eliminar.clicked.connect(self._eliminar)
-        layout.addWidget(self.eliminar)
-        self.preferencias = QPushButton("Preferencias…")
-        self.preferencias.clicked.connect(self._preferencias)
-        layout.addWidget(self.preferencias)
-        self.autorizar = QPushButton("Autorizar…")
+        self.autorizar = QPushButton("Autorizar…", self)
         self.autorizar.clicked.connect(self._autorizar)
-        layout.addWidget(self.autorizar)
-        self.correr = QPushButton("Correr tarea…")
+        self.correr = QPushButton("Correr tarea…", self)
         self.correr.clicked.connect(self._correr)
-        layout.addWidget(self.correr)
-        self.diagnostico = QPushButton("Diagnosticar")
+        self.diagnostico = QPushButton("Diagnosticar", self)
         self.diagnostico.setAutoDefault(False)
         self.diagnostico.clicked.connect(self._diagnosticar)
-        layout.addWidget(self.diagnostico)
+        self.actualizar = QPushButton("Actualizar…", self)
+        self.actualizar.clicked.connect(self._actualizar)
+        self.preferencias = QPushButton("Preferencias…", self)
+        self.preferencias.clicked.connect(self._preferencias)
+        self.eliminar = QPushButton("Eliminar…", self)
+        self.eliminar.clicked.connect(self._eliminar)
+        self.acciones = QGridLayout()
+        layout.addLayout(self.acciones)
         self.detalle_diagnostico = QPlainTextEdit(readOnly=True)
         self.detalle_diagnostico.setMaximumHeight(self.fontMetrics().lineSpacing() * 8)
         self.detalle_diagnostico.hide()
@@ -159,12 +151,21 @@ class DialogoPlugins(QDialog):
         self.estado.setTextFormat(Qt.PlainText)
         self.estado.setWordWrap(True)
         layout.addWidget(self.estado)
-        _pie(self, layout, "Marcá un plugin y aceptá: sus comandos salen en UTILIDADES › COMPLEMENTOS. "
-             "«Recargar» toma sus cambios, «Diagnosticar» prueba un motor y para quitarlo hay que destildarlo y reiniciar.", self._guardar)
+        pie = _pie(self, layout, "Marcá los plugins que querés usar y tocá Aceptar.\n"
+                   "Salen en UTILIDADES › COMPLEMENTOS.", self._guardar)
+        self.instalar = QPushButton("Instalar plugin…")
+        self.instalar.setToolTip("Elegir un plugin de tu computadora")
+        self.instalar.clicked.connect(self._instalar)
+        pie.insertWidget(1, self.instalar)
+        self.setTabOrder(self.boton_ayuda, self.instalar)
+        self.setTabOrder(self.instalar, self.boton_cancelar)
+        # Alto de partida: al elegir otro plugin cambia la lista, no la ventana.
+        self.resize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 22)
         self._items = {}
         self._nativos = {}
         self._editables = set()
         self.tarea = None        # plugin cuya tarea abre la ventana al cerrar esta tarjeta (ver _correr)
+        self.lista.currentItemChanged.connect(self._olvidar_resultado)     # antes: el nuevo puede decir lo suyo
         self.lista.currentItemChanged.connect(self._habilitar_edicion)
         self._listar(set(sdk.autorizados()))
 
@@ -227,8 +228,11 @@ class DialogoPlugins(QDialog):
 
     def _rueda_activa(self, nombre):
         """Un .whl instalado por la persona y activado: se puede cambiar en caliente."""
-        return (nombre in self._items and nombre in sdk.autorizados() and "OMNICAD_PLUGINS" not in os.environ
-                and (sdk.carpeta_datos() / "plugins" / f"{nombre}.whl").is_file())
+        return nombre in sdk.autorizados() and "OMNICAD_PLUGINS" not in os.environ and self._tiene_rueda(nombre)
+
+    def _tiene_rueda(self, nombre):
+        """Instalado desde «Instalar plugin…»: uno externo (pip) no se actualiza ni se elimina acá."""
+        return nombre in self._items and (sdk.carpeta_datos() / "plugins" / f"{nombre}.whl").is_file()
 
     def _a_recargar(self):
         """El elegido, si está activado; con OMNICAD_PLUGINS la lista está bloqueada: todos los de la variable."""
@@ -256,7 +260,7 @@ class DialogoPlugins(QDialog):
         if self._listar(marcados):
             if len(nombres) == 1:
                 self.lista.setCurrentItem(self._items.get(nombres[0]))
-            _decir(self.estado, f"{', '.join(nombres)}: " + ("actualizado y recargado" if ruta else "recargado"))
+            _decir(self.estado, "Actualizado" if ruta else "Recargado", ok=True)
 
     def _habilitar_edicion(self, *_):
         nombre = self._nombre_elegido()
@@ -267,6 +271,8 @@ class DialogoPlugins(QDialog):
             motivo = "No disponible: elegí un plugin"
         elif "OMNICAD_PLUGINS" in os.environ:
             motivo = "No disponible: configuración externa"
+        elif self._rueda_activa(nombre):                              # solo se ve en «Eliminar…»
+            motivo = "No disponible: destildalo y reiniciá"
         for boton, texto, anda in ((self.actualizar, "Actualizar el plugin elegido",
                                     habilitado or self._rueda_activa(nombre)),
                                    (self.eliminar, "Eliminar el plugin elegido", habilitado)):
@@ -274,7 +280,7 @@ class DialogoPlugins(QDialog):
             boton.setToolTip(texto if anda else motivo)
         recargables = self._a_recargar()
         self.recargar.setEnabled(bool(recargables))
-        self.recargar.setToolTip("Volver a leer su código, sin reiniciar" if recargables else
+        self.recargar.setToolTip("Toma sus cambios sin reiniciar" if recargables else
                                  "No disponible: los nativos no lo necesitan" if nativo else
                                  "No disponible: marcá un plugin y aceptá" if nombre else "No disponible: elegí un plugin")
         con_preferencias = (nombre in sdk.CARGADOS and bool(sdk.CARGADOS[nombre]._preferencias)
@@ -303,8 +309,29 @@ class DialogoPlugins(QDialog):
                   if not sdk_gestor_nativo.instalados()[nombre]["manifest"].get("tasks") else None)
         self.correr.setEnabled(motivo is None)
         self.correr.setToolTip(motivo or "Correr una tarea del plugin sobre una copia de los cuerpos")
+        propio = nativo or self._tiene_rueda(nombre)
+        botones = [(self.recargar, bool(recargables)), (self.autorizar, nativo), (self.correr, nativo),
+                   (self.diagnostico, nativo), (self.actualizar, propio), (self.preferencias, con_preferencias),
+                   (self.eliminar, propio)]
+        if concedido:       # ya autorizado: primero la tarea; «Quitar autorización» va al final, junto a «Eliminar…»
+            botones.insert(-1, botones.pop(1))
+        self._acomodar(*botones)
         if nombre in sdk.ERRORES_CARGA:
             _decir(self.estado, f"No cargó: {_motivo(sdk.ERRORES_CARGA[nombre])}", True)
+
+    def _olvidar_resultado(self, *_):
+        """Un ✓ o un ⚠ es del plugin de antes; los avisos sin ícono quedan."""
+        if self.estado.text().startswith(("✓", "⚠")):
+            self.estado.clear()
+            self.estado.setToolTip("")
+
+    def _acomodar(self, *botones):
+        """De a dos y solo los que sirven: el resto no ocupa lugar. Lo que sirve pero está trabado queda gris."""
+        for boton, sirve in botones:
+            self.acciones.removeWidget(boton)
+            boton.setVisible(sirve)
+        for i, boton in enumerate(boton for boton, sirve in botones if sirve):
+            self.acciones.addWidget(boton, i // 2, i % 2)
 
     def _correr(self):
         # Esta tarjeta es modal: si la tarea se abriera encima, el resultado quedaría tapado y Ctrl+Z no andaría
@@ -340,7 +367,7 @@ class DialogoPlugins(QDialog):
         if self._listar(seleccion):
             self.lista.setCurrentItem(self._nativos.get(nombre))
             autorizado = sdk_gestor_nativo.concedido(nombre)
-            _decir(self.estado, "Autorizado" if autorizado else "Autorización quitada")
+            _decir(self.estado, "Autorizado" if autorizado else "Autorización quitada", ok=True)
             registro = sdk_gestor_nativo.instalados().get(nombre)
             if autorizado and registro and registro["manifest"].get("self_tests") and sdk_gestor_nativo.disponible():
                 self._iniciar_diagnostico(nombre, True)
@@ -407,10 +434,10 @@ class DialogoPlugins(QDialog):
         elif fallido:
             mensaje = "Diagnóstico con fallas"
         elif "passed" in estados:
-            mensaje = "Pruebas declaradas aprobadas"
+            mensaje = "Pruebas aprobadas"
         else:
-            mensaje = "Inventario comprobado"
-        _decir(self.estado, mensaje, fallido)
+            mensaje = "Archivos comprobados"
+        _decir(self.estado, mensaje, fallido, ok=mensaje != "Diagnóstico cancelado")
         detalle = [f"Archivos: {'comprobados' if informe['integrity'] else 'no comprobados'}"]
         for motor in informe["motors"]:
             detalle.append(f"{motor['engine']}: {motor['message']}")
@@ -448,7 +475,7 @@ class DialogoPlugins(QDialog):
         if nombre not in self._editables and nombre not in self._nativos and not activo:
             return
         ruta = self._elegir_paquete("Actualizar plugin")
-        pregunta = ("¿Reemplazar y correr el código nuevo? Hacelo solo si confiás en quien lo hizo." if activo
+        pregunta = ("¿Usar el código nuevo? Solo si confiás en quien lo hizo." if activo
                     else "¿Reemplazar? No se puede deshacer.")
         if not ruta or QMessageBox.question(self, "Actualizar plugin", pregunta,
                                              QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
@@ -470,8 +497,8 @@ class DialogoPlugins(QDialog):
         if self._listar(seleccion):
             if nombre in self._nativos:
                 self.lista.setCurrentItem(self._nativos[nombre])
-            _decir(self.estado, _mensaje_alta("Plugin actualizado", resultado) if nombre in self._nativos
-                   else "Plugin actualizado. Marcá para activar.")
+            _decir(self.estado, _mensaje_alta("Actualizado", resultado) if nombre in self._nativos
+                   else "Actualizado. Marcalo para usarlo.", ok=True)
 
     def _eliminar(self):
         nombre = self._nombre_elegido()
@@ -491,7 +518,7 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, f"No se pudo eliminar: {_motivo(exc)}", True)
             return
         if self._listar(seleccion - {nombre}):
-            _decir(self.estado, "Plugin eliminado")
+            _decir(self.estado, "Eliminado", ok=True)
 
     def _instalar(self):
         ruta = self._elegir_paquete("Instalar plugin")
@@ -522,7 +549,7 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, f"No se pudo instalar: {_motivo(exc)}", True)
             return
         if self._listar(seleccion):
-            _decir(self.estado, "Plugin instalado. Marcá para activar.")
+            _decir(self.estado, "Instalado. Marcalo para usarlo.", ok=True)
 
     def _instalar_nativo(self, ruta):
         """Instala sin autorizar: los permisos se ven y se aceptan en «Autorizar…»."""
@@ -536,7 +563,7 @@ class DialogoPlugins(QDialog):
             return
         if self._listar(seleccion):
             self.lista.setCurrentItem(self._nativos.get(nombre))
-            _decir(self.estado, _mensaje_alta("Plugin instalado", resultado))
+            _decir(self.estado, _mensaje_alta("Instalado", resultado), ok=True)
 
     def _guardar(self):
         if self._hilo_diagnostico is not None:

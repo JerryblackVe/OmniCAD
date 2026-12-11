@@ -1946,6 +1946,76 @@ def _ubicar_cuerpo(forma, d):
         raise ParametroMalFormado(d, f'"matriz" no es un movimiento válido ({e})') from None
 
 
+class OpCongelada(Operacion):
+    """P-404: paso de un plugin que no está activo, como una Custom Feature de Fusion sin su complemento (ícono
+    genérico, aviso y no se edita: help.autodesk.com › Fusion-360-API › CustomFeatures_UM): conserva la
+    receta tal cual, repite la foto de lo que hizo (`Documento.anotar_congelados`) y no se edita. Al activar el plugin
+    y reabrir, el paso vuelve a ser el de su clase y se recalcula."""
+
+    def __init__(self, d):
+        foto = d["congelado"] if isinstance(d.get("congelado"), dict) else {}
+        params = d.get("params") if isinstance(d.get("params"), dict) else {}
+        etiqueta, expresiones = foto.get("etiqueta"), foto.get("expresiones")
+        self.TIPO, self.foto = d["tipo"], foto
+        self.plugin = self.TIPO[len("plugin_"):].partition("__")[0]
+        self.ETIQUETA = etiqueta if isinstance(etiqueta, str) else "Paso de plugin"
+        self.EXPRESIONES = tuple(k for k in params if isinstance(expresiones, list) and k in expresiones)
+        self.PARAMS = dict.fromkeys(params)
+        self.OPCIONES = dict.fromkeys(set(params) - set(self.EXPRESIONES))   # renombrar un parámetro: solo expresiones
+        super().__init__(d["id"], d.get("nombre"), d.get("suprimida", False), **copy.deepcopy(params))
+        self._formas = {}      # misma forma en cada recálculo: la memoria por paso reusa los pasos siguientes
+
+    def _textos_foto(self, clave):
+        valor = self.foto.get(clave)
+        return [x for x in valor if isinstance(x, str)] if isinstance(valor, list) else []
+
+    def dependencias(self):
+        return (self._usados | set(self._textos_foto("dependencias"))
+                | {cid.partition(".")[0] for cid in self._textos_foto("previos")})
+
+    def calcular(self, estado, ctx):
+        self.ejecutar(estado, ctx)
+
+    def ejecutar(self, estado, ctx):
+        foto, falta = self.foto, f"falta el plugin «{self.plugin}». Activalo en Archivo › Plugins…"
+        if foto.get("error"):
+            raise ErrorOperacion(f"Congelado, {falta} (no se guardó: {foto['error']})")
+        if "cuerpos" not in foto and not foto.get("sin_calcular"):
+            raise ErrorOperacion(f"Sin geometría guardada: {falta}")
+        if any(cid not in estado.cuerpos for cid in self._textos_foto("previos")):     # no revivir lo suprimido
+            raise ErrorOperacion(f"Falta un cuerpo de este paso, y {falta}")
+        try:
+            for cid in foto.get("quitados", ()):
+                estado.cuerpos.pop(cid, None)
+            for m in foto.get("cuerpos", ()):
+                if not all(isinstance(m[k], str) for k in ("id", "nombre", "op_id", "tipo", "componente")):
+                    raise TypeError("texto")
+                estado.cuerpos[m["id"]] = Cuerpo(m["id"], m["nombre"], self._forma(m), m["op_id"], m["tipo"],
+                                                 m["apariencia"], m["material"], m["componente"], m["origen"])
+            estado.contador_cuerpos += int(foto.get("contador", 0))
+            anotadas = tuple((self._forma(h), h["operacion"], h["objetivo"], h["tipo"])
+                             for h in foto.get("herramientas", ()))
+        except Exception as e:  # noqa: BLE001 — archivo ajeno; OpenCascade lanza Standard_Failure
+            raise ErrorOperacion(f"La geometría guardada está dañada; {falta}") from e
+        if anotadas:
+            estado.herramientas[self.id] = anotadas
+        sin = " sin geometría" if foto.get("sin_calcular") else ""
+        ctx.avisos.append(f"Congelado{sin}: {falta}")
+
+    def _forma(self, m):
+        if id(m) not in self._formas:
+            if "malla" in m:
+                from ..nucleo.malla import Malla
+                self._formas[id(m)] = Malla.desde_dict(m["malla"])
+            else:
+                self._formas[id(m)] = intercambio.convertir_forma(intercambio.forma_de_texto(m["brep"]))
+        return self._formas[id(m)]
+
+    def a_dict(self):
+        # Siempre con "congelado", aunque vacío: copias, deshacer y trabajadores releen esta receta sin el plugin.
+        return {**super().a_dict(), "congelado": self.foto}
+
+
 TIPOS_OPERACION = {c.TIPO: c for c in (OpBoceto, OpExtrusion, OpRevolucion, OpPrimitiva, OpCombinar, OpImportarSTEP,
                                        OpPlano, OpOperacionBase)}
 
@@ -1996,15 +2066,26 @@ def clase_operacion(tipo):
     return clase
 
 
+def clase_de_paso(d):
+    """`clase_operacion` de un paso de receta: sin su plugin, el que trae foto se abre congelado (P-404)."""
+    try:
+        return clase_operacion(d.get("tipo"))
+    except ErrorOperacion as e:
+        if str(e).startswith("Falta plugin: ") and isinstance(d.get("congelado"), dict):
+            return OpCongelada
+        raise
+
+
 def operacion_desde_dict(d):
-    clase = clase_operacion(d["tipo"])
+    clase = clase_de_paso(d)
     if clase is None:
         raise ErrorOperacion(f"Tipo de operación desconocido: {d['tipo']}")
     exigir_nombre(d.get("nombre"))
     params = copy.deepcopy(d.get("params", {}))
     if clase is OpBoceto:
         params["boceto"] = Boceto.desde_dict(d.get("boceto", {}))
-    op = clase(d["id"], d.get("nombre"), d.get("suprimida", False), **params)
+    op = (OpCongelada(d) if clase is OpCongelada
+          else clase(d["id"], d.get("nombre"), d.get("suprimida", False), **params))
     ocultos = d.get("ocultos")
     op.ocultos = [i for i in ocultos if isinstance(i, str)] if isinstance(ocultos, list) else []
     op.activo = d["activo"] if isinstance(d.get("activo"), str) else ""

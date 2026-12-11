@@ -75,6 +75,19 @@ def test_se_edita_recalcula_y_se_reabre(pieza, tmp_path):
     assert _del_soporte(otra) == pytest.approx(_volumen(ancho=50, alto=20, radio=6, diametro=10))
 
 
+def test_sin_el_plugin_abre_congelado_y_se_ve_igual(pieza, tmp_path, monkeypatch):
+    """P-404: la herramienta compuesta también deja su foto."""
+    sesion, _ = pieza
+    _soporte(sesion)
+    ruta = str(tmp_path / "soporte.omnicad")
+    _llamar(sesion, "save_document", path=ruta)
+    with monkeypatch.context() as sin_plugin:      # se repone acá: el fixture limpia los tipos al terminar
+        sin_plugin.delitem(operaciones.TIPOS_OPERACION, TIPO)
+        otra = api.Sesion()
+        _llamar(otra, "open_document", path=ruta)
+        assert otra.doc.aviso_congelados() and _del_soporte(otra) == pytest.approx(_volumen())
+
+
 def test_el_agujero_no_toca_otro_cuerpo_y_entra_al_componente_activo(pieza):
     sesion, _ = pieza
     _llamar(sesion, "create_box", length=40, width=30, height=10, z=-10)      # justo debajo

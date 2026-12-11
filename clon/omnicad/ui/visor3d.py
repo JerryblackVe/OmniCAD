@@ -1808,14 +1808,24 @@ class Visor3D(QOpenGLWidget):
             sitio = QRect(int(min(max(2, x - e.width() / 2), max(2, w - e.width() - 2))),
                           int(min(max(2, y - e.height() - 8), max(2, h - e.height() - 2))), e.width(), e.height())
             paso = -1
-            while (otra := next((r for r in puestas if r.intersects(sitio)), None)) is not None:
+            # con tope: alejando el zoom pueden juntarse cientos en un punto, y esto corre en cada giro de cámara
+            for _ in range(10):
+                otra = next((r for r in puestas if r.intersects(sitio)), None)
+                if otra is None:
+                    puestas.append(sitio)
+                    e.move(sitio.topLeft())
+                    e.show()
+                    e.raise_()
+                    break
                 if paso < 0 and otra.top() - sitio.height() - 2 < 2:
                     paso = 1
                 sitio.moveTop(otra.top() - sitio.height() - 2 if paso < 0 else otra.bottom() + 3)
-            puestas.append(sitio)
-            e.move(sitio.topLeft())
-            e.show()
-            e.raise_()
+            else:
+                e.hide()                   # no queda lugar: se ve al acercarse
+
+    def cajas_etiquetas(self):
+        """Los rectángulos que ocupan las etiquetas a la vista, para no ponerles nada encima."""
+        return [e.geometry() for lista in self._etiquetas.values() for _p, e in lista if not e.isHidden()]
 
     def set_colores_vertice(self, colores_por_cuerpo):
         """Colores por vértice para los análisis (cebra, curvatura, desmoldeo…). {} vuelve al aspecto normal."""

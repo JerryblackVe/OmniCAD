@@ -279,6 +279,11 @@ def test_controles_en_la_vista_y_avisos_de_la_tarjeta(ventana):
     cajas = [caja for *_, caja in vista.items]
     assert [c.isVisible() for c in cajas] == [True] * 3
     assert len({c.geometry().top() for c in cajas}) == 3                   # apiladas, no encimadas
+    valor = cajas[0].geometry()
+    v.visor.cajas_etiquetas = lambda: [valor]                              # como si ahí estuviera el valor de una flecha
+    vista.ubicar()
+    assert not any(c.geometry().intersects(valor) for c in cajas)
+    del v.visor.cajas_etiquetas
     assert v.visor._capas["plugin_tarjeta"]
     (alto,) = cajas[0].findChildren(QLineEdit)
     alto.setFocus()
@@ -334,17 +339,14 @@ def test_los_carteles_no_se_pisan(ventana):
     visor.set_etiquetas("a", [((0, 0, 0), "Eje del pilar")])
     visor.set_etiquetas("b", [((0, 0, 0), "20 mm"), ((0, 0, 0), "Otro cartel")])
 
-    def cajas():
-        QApplication.processEvents()
-        return [e.geometry() for lista in visor._etiquetas.values() for _p, e in lista]
-
     def libres(rects):
         return not any(a.intersects(b) for i, a in enumerate(rects) for b in rects[i + 1:])
 
-    rects = cajas()
+    rects = visor.cajas_etiquetas()
     assert len(rects) == 3 and libres(rects) and all(visor.rect().contains(r) for r in rects)
-    visor.set_etiquetas("a", [((0, 0, 0), f"{n}") for n in range(60)])     # no entran arriba: siguen para abajo
-    assert libres(cajas())
+    visor.set_etiquetas("a", [((0, 0, 0), f"{n}") for n in range(60)])     # zoom lejos: los que sobran se ocultan
+    rects = visor.cajas_etiquetas()
+    assert 3 <= len(rects) < 25 and libres(rects) and len(visor.textos_etiquetas("a")) == 60
 
 
 def test_al_recargar_cambian_la_herramienta_y_sus_dibujos(ventana):

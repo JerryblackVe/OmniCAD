@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 32 · Parcial 17 · Bloqueado 1 · Sin verificar 3.
+Abierto 31 · Parcial 18 · Bloqueado 1 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
@@ -18,7 +18,7 @@ Abierto 32 · Parcial 17 · Bloqueado 1 · Sin verificar 3.
 | P-430 | SDK 3.0 · Extensiones de interfaz: menús contextuales por selección, barras, tablas de datos, imágenes y gráficos | Abierto | Media | Un plugin suma una acción al menú contextual de una cara; MCP/CLI. [plan](../plugins/SDK_3.0_plan.md) | Sale de P-395: fase 8.6 | 2026-12-10 |
 | P-396 | SDK 3.0 · Protocolo multilenguaje: plugin interactivo con motor externo con los mismos descriptores, ejemplos Python y Rust | Abierto | Muy alta | Mismo contrato de datos que P-391–P-393; previa contra proceso externo sin trabar la ventana; respeta el aislamiento del SDK 2.1. [plan](../plugins/SDK_3.0_plan.md) | Encargo SDK 3.0 de Gerardo (10/12) | 2026-12-10 |
 | P-408 | SDK 3.0 · Los avisos a plugins de una llamada de agente que se deshace sola no se retiran | Abierto | Baja | `api/sesion.py` › `transaccion` vuelve el documento atrás sin avisar; ya pasaba con `paso_agregado`. Avisar al deshacer o juntar los avisos hasta el final | Hallado en P-395 (10/12) | 2026-12-10 |
-| P-404 | SDK 3.0 · Abrir un archivo aunque falte el plugin: el paso queda congelado con su geometría y se avisa | Abierto | Alta | El archivo abre sin el plugin, se ve igual, el paso no se edita y al activar el plugin vuelve a recalcular | Hoy no abre y pide activarlo, a propósito (P-243, `io_archivos/proyecto.py`; probado 10/12). [Fusion, Custom Features](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/CustomFeatures_UM.htm) lo abre con ícono genérico | 2026-12-10 |
+| P-404 | SDK 3.0 · Sin su plugin, un paso que cambia algo más que cuerpos (plano, boceto, componente) queda en rojo «sin geometría guardada» | Parcial | Baja | Ese paso también se ve igual sin el plugin | Hecho: el archivo abre, los cuerpos que crea o cambia un paso se ven igual, no se edita y al activar el plugin recalcula (`test_sdk_timeline.py`). La API documentada de plugins solo crea y cambia cuerpos | 2026-12-10 |
 | P-409 | SDK 3.0 · El `importar` de un formato de plugin corre en el hilo de la ventana | Abierto | Media | Un importador lento no traba la ventana al abrir o insertar | `ui/ventana.py` › `insertar_de_plugin`, `sdk_formatos_archivo.py` › `leer` | 2026-12-10 |
 | P-406 | SDK 3.0 · El plugin guarda sus datos dentro del archivo (del documento y de cada cuerpo) | Abierto | Media | Un ejemplo anota un dato en un cuerpo; sigue ahí al guardar, reabrir y deshacer, también sin el plugin; MCP/CLI | `sdk.py` no tiene función para eso (10/12) | 2026-12-10 |
 | P-410 | SDK 3.0 · El error de una acción o de un formato de plugin no cumple el punto 6 de UX (2 renglones; cartel en vez de aviso en el dibujo) | Abierto | Baja | Mensaje de 1 renglón (≤ 60 caracteres) y el detalle del plugin aparte | `.worktrees/P-400/evidencias/P-400_ux/error_oscuro_100.png`; `ui/ventana.py` › `insertar_de_plugin` | 2026-12-10 |
