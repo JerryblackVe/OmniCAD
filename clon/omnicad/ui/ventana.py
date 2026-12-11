@@ -26,7 +26,7 @@ import numpy as np
 from shiboken6 import isValid
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon, QInputEvent, QKeySequence, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QCursor, QGuiApplication, QIcon, QInputEvent, QKeySequence, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
@@ -42,6 +42,7 @@ from ..io_archivos import abrir_externo, proyecto, puente_fusion
 from ..io_archivos import exportar as ex
 from ..nucleo import aislado
 from ..nucleo import geometria as geo
+from ..nucleo import render_cpu as rc
 from ..nucleo.analisis import colores_grupos_malla
 from ..nucleo.malla import caja_columnas
 from ..restricciones import Boceto
@@ -1085,6 +1086,23 @@ class VentanaPrincipal(QMainWindow):
         if dlg.exec():
             c.incrementos = dlg.valor()
             self.prefs["vista/incremento_lineal"], self.prefs["vista/incremento_angular"] = c.incrementos
+
+    def leer_camara(self):
+        """P-428: la cámara que se ve, el tamaño de la vista en píxeles y el cursor sobre ella (None si está afuera)."""
+        v = self.visor
+        pos = v.mapFromGlobal(QCursor.pos())
+        return {"camara": rc.camara(v.R, v.objetivo, v.distancia, v.fov, v.ortografica), "ancho": v.width(),
+                "alto": v.height(), "cursor": [pos.x(), pos.y()] if v.rect().contains(pos) else None}
+
+    def poner_camara(self, cam, de_frente=False):
+        """P-428: encuadrar o mirar una cara desde un plugin o un agente. Sin animación, para que leerla justo
+        después dé el destino; no toca el modo de proyección elegido por la persona. `de_frente`: como «Mirar a»."""
+        v = self.visor
+        v._cancelar_animacion()
+        v._poner_camara(cam)
+        v._orto_cara = v._orto_cara or de_frente
+        for visor in self.area.visores:
+            visor.update()
 
     def mirar_a(self):
         """Barra de navegación › Mirar a: en un boceto mira su plano; si no, la barra pide elegir."""

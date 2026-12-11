@@ -24,7 +24,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Marcas, Medida, Pol
                         Rotulo, Vector)
 
 VERSION_API = 1
-VERSION_SDK = "1.19"
+VERSION_SDK = "1.21"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
