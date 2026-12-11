@@ -328,6 +328,25 @@ def test_la_capa_queda_hasta_cambiar_de_documento(ventana):
     assert EJE not in v.visor._capas
 
 
+def test_los_carteles_no_se_pisan(ventana):
+    """Regla 20: dos plugins (o un rótulo y una medida) sobre el mismo punto se leen los dos."""
+    visor = ventana.visor
+    visor.set_etiquetas("a", [((0, 0, 0), "Eje del pilar")])
+    visor.set_etiquetas("b", [((0, 0, 0), "20 mm"), ((0, 0, 0), "Otro cartel")])
+
+    def cajas():
+        QApplication.processEvents()
+        return [e.geometry() for lista in visor._etiquetas.values() for _p, e in lista]
+
+    def libres(rects):
+        return not any(a.intersects(b) for i, a in enumerate(rects) for b in rects[i + 1:])
+
+    rects = cajas()
+    assert len(rects) == 3 and libres(rects) and all(visor.rect().contains(r) for r in rects)
+    visor.set_etiquetas("a", [((0, 0, 0), f"{n}") for n in range(60)])     # no entran arriba: siguen para abajo
+    assert libres(cajas())
+
+
 def test_al_recargar_cambian_la_herramienta_y_sus_dibujos(ventana):
     v = ventana
     vieja = v.acciones[f"sk_{CRUZ}"]
