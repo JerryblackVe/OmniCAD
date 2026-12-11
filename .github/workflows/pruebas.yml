@@ -79,3 +79,30 @@ jobs:
         run: |
           pantalla=; [ "$RUNNER_OS" = Linux ] && pantalla="xvfb-run -a"
           $pantalla "$PY" OmniCAD.py --prueba-humo
+
+  temporal-2204:    # solo en pruebas/ci: confirma B-1125 y mira B-1119 y B-1126 en Ubuntu 22.04
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb xauth libgl1 libgl1-mesa-dri libegl1 libxkbcommon0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 \
+            libxcb-shape0 libxcb-randr0 libfontconfig1 libdbus-1-3
+          python -m venv clon/.venv
+          clon/.venv/bin/python -m pip install -q -r clon/requirements.txt -r clon/requirements-dev.txt -r instalador/requisitos.txt
+          cd clon/rust && VIRTUAL_ENV="$GITHUB_WORKSPACE/clon/.venv" ../.venv/bin/python -m maturin develop --release
+      - run: systemd-run --version; fc-list | grep -i dejavusans
+      - working-directory: clon
+        env:
+          OMNICAD_VALIDACION: comparar
+        run: xvfb-run -a .venv/bin/python -m pytest tests/test_sdk_ejecutor_nativo.py tests/test_sdk_tareas_nativas.py -v -rs -p no:cacheprovider
+      - if: always()
+        working-directory: clon
+        env:
+          OMNICAD_VALIDACION: comparar
+        run: xvfb-run -a .venv/bin/python -m pytest tests/test_p10bf_solver_rust.py tests/test_tipografia_ui.py tests/test_prep_opc_circulos_construccion_estrella.py -rs -q -p no:cacheprovider
