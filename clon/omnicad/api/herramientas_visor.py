@@ -7,9 +7,10 @@ import numpy as np
 
 from ..nucleo import geometria as geo
 from ..nucleo import render_cpu as rc
-from ..timeline import ops_chapa
+from ..timeline import entidades, ops_chapa
 from .errores import error
-from .herramientas_inspeccion import _VISTAS, _camara, _cuerpos, _es_malla, _esquinas
+from .herramientas_inspeccion import _VISTAS, _camara, _cuerpos, _distancia, _es_malla, _esquinas
+from .herramientas_modificar import _refs
 from .registro import herramienta
 
 
@@ -26,6 +27,14 @@ def _vista_guardada(sesion, nombre):
                      d.get("camara") == "ortografica")
 
 
+def _cajas(sesion, bodies):
+    """Las cajas ((mín), (máx)) de los cuerpos pedidos; sin ninguna, no hay nada que encuadrar."""
+    cajas = [c.forma.caja() if _es_malla(c) else geo.caja_envolvente(c.forma) for c in _cuerpos(sesion, bodies)]
+    if not any(cajas):
+        raise error("NOTHING_TO_RENDER", "No hay cuerpos para encuadrar.")
+    return [c for c in cajas if c]
+
+
 def _encuadrar(sesion, view="iso", direction=None, bodies=None, aspecto=4 / 3):
     if direction is None and view not in _VISTAS:
         return _vista_guardada(sesion, view)
@@ -33,10 +42,7 @@ def _encuadrar(sesion, view="iso", direction=None, bodies=None, aspecto=4 / 3):
     if len(atras) != 3 or not all(math.isfinite(x) for x in atras) or not any(atras):
         raise error("INVALID_ARGUMENTS", "direction necesita tres números finitos no todos cero.")
     atras = np.asarray(atras, float) / max(abs(x) for x in atras)
-    cajas = [c.forma.caja() if _es_malla(c) else geo.caja_envolvente(c.forma) for c in _cuerpos(sesion, bodies)]
-    if not any(cajas):
-        raise error("NOTHING_TO_RENDER", "No hay cuerpos para encuadrar.")
-    return _camara(atras, _esquinas([c for c in cajas if c]), aspecto, 40.0)[0]
+    return _camara(atras, _esquinas(_cajas(sesion, bodies)), aspecto, 40.0)[0]
 
 
 def _con_roll(cam, roll):
@@ -223,3 +229,121 @@ def set_home_view(sesion, view: str | None = None, direction: list[float] | None
         datos.pop("vistas_cara", None)
     sesion.doc.espacios["visor"] = datos
     return {"home": copy.deepcopy(datos.get("home")), "face_views": sorted(caras)}
+
+
+# ---------------------------------------------------------------- cámara y navegación (P-428, SDK 1.21)
+def _camara_actual(sesion):
+    """(cámara, (ancho, alto) o None, cursor o None). En vivo, la que se ve en la ventana (`ui/puente.py` presta
+    `leer_camara`); sin ventana, la guardada en el documento o la isométrica."""
+    leer = getattr(sesion, "leer_camara", None)
+    if leer is None:
+        return _datos(sesion).get("camara") or _encuadrar(sesion), None, None
+    d = leer()
+    return d["camara"], (d["ancho"], d["alto"]), d["cursor"]
+
+
+def _mover_camara(sesion, cam, de_frente=False):
+    """En vivo mueve la ventana como lo haría la persona: sin paso de deshacer y sin marcar el diseño. Sin ventana, la
+    cámara guardada es la única que hay: queda como con `set_view`."""
+    poner = getattr(sesion, "poner_camara", None)
+    if poner is not None:
+        poner(cam, de_frente)
+        cam = sesion.leer_camara()["camara"]        # lo que quedó de verdad: «de frente» puede pasar a ortográfica
+    else:
+        datos = _datos(sesion)
+        datos["camara"] = cam
+        sesion.doc.espacios["visor"] = datos
+    return {"camera": copy.deepcopy(cam)}
+
+
+@herramienta("get_camera", "inspeccion", "Lee la cámara del visor: orientación R (filas: derecha, arriba, hacia el "
+             "ojo), objetivo, distancia, fov, proyección y posición del ojo. En vivo es la que se ve en la ventana; "
+             "sin ventana, la guardada en el documento (set_view) o la isométrica.")
+def get_camera(sesion):
+    cam, tam, _ = _camara_actual(sesion)
+    ojo = np.asarray(cam["objetivo"], float) + np.asarray(cam["R"], float)[2] * cam["distancia"]
+    return {"camera": copy.deepcopy(cam), "eye": ojo.tolist(), "view_size": list(tam) if tam else None}
+
+
+@herramienta("get_cursor_ray", "inspeccion", "El rayo (origen y dirección en mm del modelo) que sale de un píxel de "
+             "la vista. Sin x ni y, el del cursor sobre la vista 3D de la ventana (solo en vivo). Sin ventana, pasá "
+             "x, y, width y height.")
+def get_cursor_ray(sesion, x: float | None = None, y: float | None = None, width: int | None = None,
+                   height: int | None = None):
+    """
+    x: píxel desde la izquierda de la vista; con y. Vacío = el cursor.
+    y: píxel desde arriba de la vista; con x.
+    width: ancho en píxeles de la vista a la que se refieren x e y; con height. Vacío = el de la ventana.
+    height: alto en píxeles de esa vista; con width.
+    """
+    if (x is None) != (y is None) or (width is None) != (height is None):
+        raise error("INVALID_ARGUMENTS", "x va con y, y width con height.")
+    if x is None and (width is not None or getattr(sesion, "leer_camara", None) is None):
+        raise error("APP_NOT_RUNNING" if width is None else "INVALID_ARGUMENTS",
+                    "El cursor solo se lee con la ventana en vivo y en su propio tamaño; para otra vista, pasá x e y.")
+    cam, tam, cursor = _camara_actual(sesion)
+    if x is None:
+        if cursor is None:
+            raise error("INVALID_ARGUMENTS", "El cursor no está sobre la vista 3D.")
+        x, y = cursor
+    if width is None:
+        if tam is None:
+            raise error("INVALID_ARGUMENTS", "Sin ventana hay que decir el tamaño de la vista: width y height.")
+        width, height = tam
+    if not (math.isfinite(x) and math.isfinite(y) and width > 0 and height > 0):
+        raise error("INVALID_ARGUMENTS", "x e y tienen que ser finitos, y width y height positivos.")
+    proyeccion, vista = rc.matrices_camara(cam, width / height)
+    inversa = np.linalg.inv(proyeccion @ vista)
+    px, py = 2 * x / width - 1, 1 - 2 * y / height
+    a, b = (inversa @ (px, py, z, 1.0) for z in (-1.0, 1.0))
+    a, b = a[:3] / a[3], b[:3] / b[3]
+    return {"origin": a.tolist(), "direction": ((b - a) / np.linalg.norm(b - a)).tolist(), "x": x, "y": y,
+            "width": width, "height": height}
+
+
+@herramienta("fit_view", "inspeccion", "Encuadra (Ajustar / Fit de Fusion): acerca o aleja la cámara hasta que "
+             "entren los cuerpos, sin cambiar la orientación ni la proyección. En vivo solo mueve la vista (se ve con "
+             "capture_viewport); sin ventana queda guardada, como con set_view.",
+             modifica=True)
+def fit_view(sesion, bodies: list[str] | None = None):
+    """
+    bodies: cuerpos a encuadrar por nombre o id; vacío encuadra todos.
+    """
+    cam, tam, _ = _camara_actual(sesion)
+    cajas = _esquinas(_cajas(sesion, bodies))
+    # las esquinas de la caja de TODO: simétricas respecto del centro, así entran también en ortográfica
+    distancia, centro = _distancia(np.asarray(cam["R"], float), _esquinas([(cajas.min(0), cajas.max(0))]),
+                                   tam[0] / tam[1] if tam else 4 / 3, cam.get("fov", 40.0))
+    return _mover_camara(sesion, {**cam, "objetivo": centro.tolist(), "distancia": distancia})
+
+
+@herramienta("look_at_face", "inspeccion", "Mirar a (Look At de Fusion): gira la cámara para ver de frente una cara "
+             "plana (o un plano de construcción) y acerca hasta que entre. En vivo solo mueve la vista (se ve con "
+             "capture_viewport); sin ventana queda guardada, como con set_view.",
+             modifica=True)
+def look_at_face(sesion, face: str | dict, body: str | None = None):
+    """
+    face: una cara plana (selector como ">Z", id de find_faces) o una referencia persistente de cara o plano ({"tipo": "cara", ...}, la que da un campo de selección de plugin o get_selection).
+    body: cuerpo donde se evalúa el selector; vacío = el único cuerpo.
+    """
+    ref = face
+    if isinstance(face, str):
+        refs = _refs(sesion, face, "cara", body)[0]
+        if len(refs) != 1:
+            raise error("INVALID_ARGUMENTS", f"Elegí UNA cara: «{face}» da {len(refs)}.")
+        ref = refs[0]
+    try:
+        entidad = entidades.resolver(ref, sesion.doc.estado_final)
+        plano = entidades.como_plano(entidad)
+    except entidades.ErrorReferencia as exc:
+        raise error("INVALID_ARGUMENTS", str(exc)) from exc
+    cam, tam, _ = _camara_actual(sesion)
+    if entidad.tipo == "cara":
+        cajas = [geo.caja_envolvente(entidad.forma)]
+    else:       # un plano no tiene tamaño: se gira sin cambiar el zoom
+        cajas = [(plano.origen, plano.origen)]
+    nueva = _camara(plano.normal, _esquinas(cajas), tam[0] / tam[1] if tam else 4 / 3, cam.get("fov", 40.0))[0]
+    if entidad.tipo != "cara":
+        nueva["distancia"] = cam["distancia"]
+    nueva["ortografica"] = cam.get("ortografica", False)
+    return _mover_camara(sesion, nueva, de_frente=True)

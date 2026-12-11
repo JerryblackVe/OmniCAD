@@ -56,6 +56,8 @@ def conectar_sesion(sesion, ventana):
     sesion.vista_calcomania = getattr(ventana, "vista_calcomania", None)
     sesion.buscar_en_ventana = getattr(ventana, "buscar_en_ventana", None)
     sesion.capturar_visor = getattr(ventana, "capturar_visor", None)
+    sesion.leer_camara = getattr(ventana, "leer_camara", None)      # P-428
+    sesion.poner_camara = getattr(ventana, "poner_camara", None)
     sesion.leer_seleccion = getattr(ventana, "leer_seleccion", None)
     sesion.seleccionar_entidades = getattr(ventana, "seleccionar_entidades", None)
     for nombre in ("listar_pestanas", "abrir_pestana", "cambiar_pestana", "cerrar_pestana", "mostrar_inicio"):    # P-255

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · P-428 Cámara para plugins (SDK 1.21).** `get_camera`, `get_cursor_ray`, `fit_view`, `look_at_face` (`api/herramientas_visor.py`), enganche en `ui/ventana.py`, ejemplo `14_camara`, `tests/test_camara.py`. Fila nueva B-1111.
 - **2026-12-10 · Traspaso OmniCAD · P-395 (SDK 1.14).** Controles y dibujos en la vista, herramientas de boceto y avisos de tarjeta/boceto (ejemplo `10_`, `test_sdk_vista`). Carteles de la vista sin encimarse; main (SDK 1.16) ya mergeado. Sin push ni merge a main; quedan P-425…P-430, B-1108 y la prueba de novato.
 - **2026-12-10 · P-406 (SDK 1.16).** Datos de plugin en el archivo y por cuerpo (`datos_plugins`, `plugin.datos`/`guardar_datos`, `get/set_plugin_data`); sobreviven sin el plugin y entran en deshacer. Ejemplo `12_datos`, `test_sdk_datos_plugin.py`. Rama sin integrar.
 - **2026-12-10 · Traspaso OmniCAD P-406.** Commit en `item/P-406`, sin push ni merge; integra el coordinador. 5 rojos b344 de `test_cuerpos_partidos.py` ya fallan en main (d819440e).

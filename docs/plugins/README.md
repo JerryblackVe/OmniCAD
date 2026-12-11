@@ -15,6 +15,7 @@ SDK **1.15** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 | Reaccionar cuando se guarda, se abre o cambia el diseño | `@plugin.evento` | — |
 | Abrir, insertar o exportar otro formato de archivo | `plugin.formato` | Archivo › Abrir y Exportar, MCP y CLI |
 | Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
+| Saber desde dónde se mira y orientar la vista | `sdk.llamar` con las herramientas de cámara | La vista 3D |
 
 **Límites honestos:** un plugin es código Python con los permisos de OmniCAD (no hay caja de seguridad), no
 importa Qt ni arma widgets propios (las asas de la vista se piden por campo: «Asas en la vista»), y los paneles muestran texto. Un cambio de su
@@ -49,7 +50,7 @@ def suavizar(malla):
 ## Los ejemplos
 
 Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
-`test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py` y `test_sdk_vista.py`.
+`test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py`, `test_sdk_vista.py` y `test_camara.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
@@ -65,6 +66,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`10_visor_y_boceto`](../../ejemplos/plugins/10_visor_y_boceto) | `pilar` | Dibujos y controles flotantes en la vista, una herramienta de boceto, una capa que queda y avisos del boceto |
 | [`11_motor_externo`](../../ejemplos/plugins/11_motor_externo) | `torsion` | Tarjeta y flechas en Python, cálculo en un motor externo: el mismo motor en Python y en Rust (SDK 1.15) |
 | [`12_datos`](../../ejemplos/plugins/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
+| [`14_camara`](../../ejemplos/plugins/14_camara) | `mirar` | Acción que pone de frente la cara elegida (cámara y navegación) |
 
 ## La carpeta de un plugin
 
@@ -108,7 +110,7 @@ plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
   con un error que lo dice.
 - `sdk_minimo` (opcional): la versión del SDK que necesitás. Las funciones de esta guía piden `"1.1"`, y la
   selección de perfiles, curvas, planos, ejes y puntos (o de varios tipos en un campo), `"1.2"`; el extra
-  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`. Si la
+  `opcional`, `"1.3"`; el extra `asa`, `"1.4"`; importar geometría y pasos desde `omnicad.sdk`, `"1.8"`; la vista y las herramientas de boceto, `"1.14"`; las herramientas de cámara, `"1.21"`. Si la
   OmniCAD instalada es más vieja, el plugin no carga y `list_plugins` dice «El plugin necesita el SDK 1.1». La
   excepción es un `from omnicad.sdk import …` de algo que esa versión no tiene: Python falla antes y el motivo
   que se ve es «cannot import name…».
@@ -424,6 +426,30 @@ def cruz(trazo, puntos, valores):
 - Cada uso es un solo paso de deshacer; si la función falla, el boceto queda como estaba. Durante la vista previa
   corre sobre un boceto de descarte: no puede escribir en otro lado.
 - Para los agentes es la herramienta `plugin_<ID>__cruz` con `sketch`, `points`, `values` y `selection`.
+
+## Cámara y navegación (SDK 1.21)
+
+Son herramientas de la app: se llaman con `sdk.llamar` desde una acción, un panel o una herramienta del plugin, y son
+las mismas del MCP y la CLI. Con la ventana abierta, mover la vista no crea pasos ni nada que deshacer, como al
+navegar a mano. Ejemplo completo: `14_camara`.
+
+| Herramienta | Qué hace |
+|---|---|
+| `get_camera` | `camera` (`R`: filas derecha, arriba y hacia el ojo; `objetivo`, `distancia`, `fov`, `ortografica`), `eye` y `view_size` |
+| `get_cursor_ray` | `origin` y `direction` en mm del píxel `x`, `y`; sin ellos, el del cursor sobre la vista |
+| `fit_view` | Encuadra los cuerpos (`bodies` elige cuáles) sin girar la vista |
+| `look_at_face` | Pone de frente una cara plana o un plano (`face`) y acerca hasta que entre |
+| `set_view` | Vista estándar o dirección propia, órbita, zoom y proyección |
+
+```python
+@plugin.accion("de_frente", "Mirar de frente", [("cara", "Cara", "plano")], ayuda="Elegí una cara plana.")
+def de_frente(sesion, valores):
+    return sdk.llamar(sesion, "look_at_face", {"face": valores["cara"]})
+```
+
+Con la ventana abierta leen y mueven lo que se ve. Sin ventana usan la cámara guardada en el documento (o la
+isométrica; `fit_view` y `look_at_face` la guardan, como `set_view`) y `get_cursor_ray` pide `x`, `y`, `width` y
+`height`: no hay cursor que leer.
 
 ## Selección y referencias
 
