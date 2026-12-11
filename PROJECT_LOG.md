@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-11 · CI-pruebas.** `pruebas.yml`: ruff, suite y humo (Linux) en GitHub; `ci_tests.py` corta trabados en Linux. Corrida 48776965781; rojos nuevos B-1118 a B-1127, esperados B-1094 y B-1095. Rama `pruebas/ci`.
+- **2026-12-11 · CI-pruebas.** `pruebas.yml`: ruff, suite y humo (Linux) en GitHub; `ci_tests.py` corta trabados en Linux. Corrida final 48783827531; rojos nuevos B-1118 a B-1130, esperados B-1094 y B-1095. Rama `pruebas/ci`.
 - **2026-12-11 · Integración SDK 3.0.** P-411 + P-426…P-430 en main (SDK 1.24), sin push a main. Ejemplos 14_ repetidos: quedan 14_camara, 17_selectores y 18_interfaz. Nueva B-1116. pytest 8633 OK; rojos previos B-961 y B-1094; ruff limpio. Capturas a 100 % miradas.
 - **2026-12-11 · Cola Smart Gizmo y rojo del SDK.** `sdk.py` ya no importa el kernel (1583 tests OK, ruff limpio). En cola: B-1117, P-433…P-438, B8 y B7 (`ahora.md` 5–13), pedidos por Gerardo.
 - **2026-12-10 · P-411.** Fuera OmniKernel: solo OpenCascade (sin `nucleo/motor.py`, «Geometría» ni `set_geometry_engine`); `.omnicad` y preferencia viejos abren igual (`test_p411_compat_omnikernel.py`). B-272 y P-32 cerradas. En `item/P-411`, sin push ni merge.
