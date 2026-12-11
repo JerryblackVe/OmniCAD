@@ -455,6 +455,9 @@ class Cinta(QWidget):
                 rapidos = [c for c in elegidos if c in self.acciones]
             propias = [_i(self.acciones[c].property("titulo"), c) for c, (donde, _ctx) in cp.de_plugins().items()
                        if donde == seccion and c in self.acciones]
+            if seccion == "BOCETO/CREAR":
+                from ..sdk import BOCETOS
+                propias += [_i(d.ETIQUETA, f"sk_{t}") for t, d in BOCETOS.items() if f"sk_{t}" in self.acciones]
             if propias:
                 items = [*items, SEP, *propias]
             salida.append((titulo, rapidos, items))

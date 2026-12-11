@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QCompleter
 
 from .. import NOMBRE_APP
 from .. import registro_uso as _ru
+from .. import sdk
 from ..nucleo import fuentes
 from . import formato
 from ..nucleo.geometria import ErrorGeometria
@@ -33,7 +34,7 @@ from . import temas
 from .campo_expresion import nombres_sugeridos
 from .editor_boceto import (AYUDA_RESTRICCION, DETALLE_RESTRICCION, CAPA_PROYECCION, COMANDO_PROYECCION, HERRAMIENTAS, NOMBRES_RESTRICCION,
                             RESTRICCIONES_HERRAMIENTA, Lienzo, ajustes_inferencia)
-from . import navegador_boceto
+from . import boceto_plugins, navegador_boceto
 from ..timeline.parametros import ESCALAR, LONGITUD, ErrorExpresion
 from .formulario import armar_cabecera, NumeroDecimal
 from .iconos import icono
@@ -1291,6 +1292,9 @@ class ModoBoceto(QObject):
         self.boceto = None
         self._t_perfiles = QTimer(self, singleShot=True, interval=60)
         self._t_perfiles.timeout.connect(self._actualizar_perfiles)
+        self._marca_historial = (0, 0)      # SDK 1.14: «boceto_cambiado» sale una vez por cambio, no por movimiento
+        self._t_aviso = QTimer(self, singleShot=True, interval=150)
+        self._t_aviso.timeout.connect(self._avisar_cambio)
         self._t_relleno = QTimer(self, interval=30)      # B-881: sondea el relleno pedido al proceso aparte
         self._t_relleno.timeout.connect(self._recibir_relleno)
         self._relleno, self._relleno_de, self._relleno_local = None, None, False
@@ -1362,6 +1366,7 @@ class ModoBoceto(QObject):
             a.setEnabled(False)
             ventana.addAction(a)
             self.acciones[clave] = a
+        boceto_plugins.sincronizar(self)      # las herramientas de boceto que agregan los plugins
 
     @property
     def activo(self):
@@ -1444,6 +1449,8 @@ class ModoBoceto(QObject):
         self.herramienta("seleccionar")
         self._t_perfiles.start(60)      # FL-21: el primer relleno sin la espera que dejó el arrastre del boceto anterior
         self._cambio()
+        self._marca_historial = self._marca()
+        self._avisar_plugins("boceto_abierto")
         if self.lienzo.perdidas:
             v.mensaje(f"El boceto tiene {len(self.lienzo.perdidas)} proyección(es) perdida(s): Administrar "
                       "proyecciones perdidas (Proyectar/Incluir) las re-vincula, rompe o borra.", 9000)
@@ -1510,6 +1517,8 @@ class ModoBoceto(QObject):
             if resp != QMessageBox.Yes:
                 return False
         nota = self.lienzo.descartar_proyeccion()    # Terminar boceto no es Aceptar Proyectar
+        self._avisar_cambio()
+        self._avisar_plugins("boceto_cerrado", resultado="aceptado")
         boceto, datos = self.boceto, self.datos
         _ru.activo and _ru.activo.emitir("boceto_cerrado", {"resultado": "aceptado",
                                                             "entidades": contar_entidades(boceto)})
@@ -1541,6 +1550,7 @@ class ModoBoceto(QObject):
         if self.activo:
             _ru.activo and _ru.activo.emitir("boceto_cerrado", {"resultado": "cancelado",
                                                                 "entidades": contar_entidades(self.boceto)})
+            self._avisar_plugins("boceto_cerrado", resultado="cancelado")
             self._limpiar()
             self.v._indice_boceto = None
             self.v._refrescar_visibilidad()
@@ -1577,7 +1587,26 @@ class ModoBoceto(QObject):
         if self.objetos is not None:
             self.objetos.set_suspendido(activo)
 
+    def _avisar_plugins(self, evento, **detalle):
+        op = (self.datos or {}).get("op")
+        sdk.emitir(evento, self.v.doc, {"boceto": getattr(op, "id", None), **detalle})
+
+    def _marca(self):
+        h = self.lienzo.historial
+        return len(h), id(h[-1]) if h else 0
+
+    def _avisar_cambio(self):
+        if not self.activo:
+            return
+        if self.lienzo._arrastre is not None:       # a mitad de un arrastre: se avisa al soltar
+            self._t_aviso.start()
+            return
+        if (marca := self._marca()) != self._marca_historial:
+            self._marca_historial = marca
+            self._avisar_plugins("boceto_cambiado")
+
     def _limpiar(self):
+        self._t_aviso.stop()
         self._t_relleno.stop()
         if self._relleno is not None:       # B-881: lo que el proceso aparte traiga ya no se muestra
             self._relleno.cancelar()
@@ -1881,6 +1910,7 @@ class ModoBoceto(QObject):
         navegador_boceto.refrescar(self.v)   # categorías, grupos y banderas del boceto en el navegador
         self._capa3d()
         self._cambios += 1
+        self._t_aviso.start()
         if not self._t_perfiles.isActive():  # sin reiniciarlo: con un arrastre seguido nunca llegaría a dispararse
             self._t_perfiles.start()
 

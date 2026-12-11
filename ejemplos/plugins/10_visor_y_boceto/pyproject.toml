@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-pilar"
+version = "1.0.0"
+description = "Ejemplo: controles y dibujos en la vista, una herramienta de boceto y avisos."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+pilar = "omnicad_plugin_pilar:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

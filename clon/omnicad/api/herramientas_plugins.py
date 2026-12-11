@@ -7,7 +7,7 @@ hasta que la persona los autoriza en la ventana; ninguna herramienta de acá con
 import os
 from pathlib import Path
 
-from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_recarga
+from .. import sdk, sdk_aislamiento_nativo, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_recarga, sdk_vista
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
@@ -83,12 +83,28 @@ def list_plugins(sesion):
             "formats": [{"extension": ext, "label": etiqueta, "import": importar is not None,
                          "export": exportar is not None}
                         for ext, etiqueta, importar, exportar in plugin._formatos.values()] if plugin else [],
+            "sketch_tools": [prefijo + clave for clave in plugin._bocetos] if plugin else [],
             "events": sorted({evento for evento, _f in plugin._eventos}) if plugin else [],
             "settings": list(plugin._preferencias) if plugin else [],
         })
     return {"api_version": sdk.VERSION_API, "sdk_version": sdk.VERSION_SDK, "field_types": list(sdk.TIPOS_CAMPO),
             "events": list(sdk.EVENTOS), "controlled_by_env": "OMNICAD_PLUGINS" in os.environ, "plugins": plugins,
             "native_plugins": [sdk_gestor_nativo.resumen(r) for r in sdk_gestor_nativo.instalados().values()]}
+
+
+@herramienta("get_plugin_overlays", "avanzado", "Lo que los plugins dejaron dibujado en la vista del documento abierto "
+             "(Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros.")
+def get_plugin_overlays(sesion):
+    """Sin parámetros."""
+    return {"layers": [{"name": nombre, "drawings": [d.a_dict() for d in dibujos]}
+                       for nombre, dibujos in sdk_vista.capas(sesion.doc).items()]}
+
+
+@herramienta("clear_plugin_overlays", "avanzado", "Borra los dibujos que los plugins dejaron en la vista (todos o los "
+             "de uno). No cambia el diseño ni entra en deshacer.", modifica=True, transaccion=False)
+def clear_plugin_overlays(sesion, plugin: str | None = None):
+    """plugin: ID del plugin; omitido borra los de todos."""
+    return {"removed": sdk_vista.quitar_capas(sesion.doc, f"plugin_{plugin}__" if plugin else "")}
 
 
 @herramienta("get_plugin_settings", "avanzado", "Lee las preferencias de un plugin activo o la configuración de "

@@ -1,4 +1,4 @@
-"""SDK de plugins: herramientas, operaciones (también compuestas), tarjetas, paneles, formatos, eventos, sin Qt.
+"""SDK de plugins: herramientas, operaciones (también compuestas), tarjetas, bocetos, visor, formatos, eventos; sin Qt.
 
 Guía completa para personas e IA: docs/plugins/README.md. `VERSION_API` cambia solo si se rompe algo; `VERSION_SDK`
 sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(1, sdk_minimo="1.1")`)."""
@@ -17,8 +17,11 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from types import SimpleNamespace
 
-from . import carpeta_datos, sdk_formatos_archivo, sdk_paquetes
+from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_paquetes, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
+from .sdk_boceto import Trazo  # noqa: F401
+from .sdk_vista import (BotonVista, Circunferencia, EnVista, Marcas, Medida, Polilinea, Relleno,  # noqa: F401
+                        Rotulo, Vector)
 
 VERSION_API = 1
 VERSION_SDK = "1.16"
@@ -27,6 +30,8 @@ _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
 COMANDOS_VISUALES = {}  # tipo de operación → (clase, campos, icono, ayuda)
 UBICACIONES = {}        # tipo de operación → («PESTAÑA/GRUPO» o None, contextos de sugerencia)
+VISTAS = {}             # tipo de operación o acción → vista(valores, estado) -> dibujos (SDK 1.14)
+BOCETOS = {}            # plugin_<id>__<nombre> → sdk_boceto.ComandoBoceto (SDK 1.14)
 # Tipos de selección (cada uno es también un filtro del visor) y cómo se los nombra en los mensajes.
 _NOMBRES_SELECCION = {
     "cara": "una cara", "arista": "una arista", "vertice": "un vértice", "cuerpo": "un cuerpo",
@@ -42,15 +47,18 @@ _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
 TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
                *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "calculado")
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "calcular")
+           "calcular", "visor")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 _TOPE_TEXTO = 1000
+_TOPE_CAPAS = 20      # capas de dibujos por plugin y documento
 EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado",
            "paso_borrado", "paso_suprimido", "cambio_deshecho", "cambio_rehecho", "parametro_cambiado",
-           "seleccion_cambiada", "documento_cerrado")                                              # desde SDK 1.10
+           "seleccion_cambiada", "documento_cerrado",                                              # desde SDK 1.10
+           "tarjeta_abierta", "tarjeta_cambiada", "tarjeta_aceptada", "tarjeta_cancelada",        # desde SDK 1.14
+           "boceto_abierto", "boceto_cambiado", "boceto_cerrado")
 _MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]
 CARGADOS = {}        # id → Plugin registrado en este proceso
 ERRORES_CARGA = {}   # id → motivo legible por el que no se cargó
@@ -530,6 +538,8 @@ class Plugin:
         self._comandos = {}
         self._paneles = {}
         self._acciones = {}
+        self._bocetos = {}
+        self._vistas = {}      # nombre de acción o clase → función
         self._ubicaciones = {}
         self._eventos = []
         self._preferencias = {}
@@ -578,17 +588,52 @@ class Plugin:
 
         return declarar
 
-    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None):
+    def boceto(self, nombre, titulo, campos=(), *, puntos=2, icono="caja", ayuda, valores=None):
+        """Declara `funcion(trazo, puntos, valores)`: una herramienta de boceto. Se usa con el mouse dentro del boceto
+        (con el mismo enganche y vista previa que las nativas) y es la herramienta MCP/CLI `plugin_<id>__<nombre>`.
+
+        `puntos`: cuántos clics pide; None, los que se quieran (Enter o doble clic termina); 0, actúa sobre lo elegido
+        (`trazo.elegidos`). `campos`: (clave, etiqueta, tipo[, extras]) de tipo longitud, angulo, escalar, entero,
+        casilla u opciones, con su valor en `valores`. `trazo` (`sdk.Trazo`) crea geometría, restricciones y cotas;
+        si la función falla, el boceto queda como estaba."""
+        if not _id_valido(nombre) or nombre in self._bocetos:
+            raise ValueError(f"Nombre de comando de boceto inválido o repetido: {nombre!r}")
+        if puntos is not None and (type(puntos) is not int or not 0 <= puntos <= 20):
+            raise ValueError("«puntos» es un número de 0 a 20, o None")
+
+        def declarar(funcion):
+            self._bocetos[nombre] = (titulo, funcion, tuple(tuple(c) for c in campos), dict(valores or {}), puntos,
+                                     icono, ayuda)
+            return funcion
+
+        return declarar
+
+    def mostrar(self, doc, nombre, dibujos):
+        """Deja a la vista en `doc` la capa `nombre` con estos dibujos (`sdk.Polilinea`, `sdk.Medida`…); con () la
+        quita. No es geometría: no se elige ni se guarda con el diseño."""
+        if self.id is None:
+            raise ValueError("`mostrar` se usa con el plugin ya cargado (desde una herramienta, un evento…)")
+        if not _id_valido(nombre):
+            raise ValueError(f"Nombre de capa inválido: {nombre!r}")
+        propias = f"plugin_{self.id}__"
+        usadas = {n for n in sdk_vista.capas(doc) if n.startswith(propias)}
+        if len(usadas | {propias + nombre}) > _TOPE_CAPAS:
+            raise ValueError(f"Hasta {_TOPE_CAPAS} capas por plugin")
+        sdk_vista.poner_capa(doc, propias + nombre, dibujos)
+
+    def accion(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None, vista=None):
         """Declara `funcion(sesion, valores)`: un botón con tarjeta que NO crea un paso de timeline y usa las
         herramientas de la app con `sdk.llamar`; todo queda en un solo paso de deshacer. También es la herramienta
         MCP/CLI `plugin_<id>__<nombre>`. `campos` como en `comando` (sin asas) y `valores`: {clave: valor de fábrica}
-        de los campos que no son de selección."""
+        de los campos que no son de selección. `vista`: como en `comando`."""
         if not _id_valido(nombre) or nombre in self._acciones:
             raise ValueError(f"Nombre de acción inválido o repetido: {nombre!r}")
 
         def declarar(funcion):
             self._acciones[nombre] = (titulo, funcion, tuple(tuple(c) for c in campos), icono, ayuda,
                                       dict(valores or {}))
+            if vista is not None:
+                self._vistas[nombre] = vista
             return funcion
 
         return declarar
@@ -619,7 +664,7 @@ class Plugin:
         self._operaciones.append(clase)
         return clase
 
-    def comando(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None):
+    def comando(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None, vista=None):
         """Declara la tarjeta nativa de una operación propia, sin importar Qt.
 
         Cada campo es (clave, etiqueta, tipo) o (clave, etiqueta, tipo, extras), con extras
@@ -635,11 +680,17 @@ class Plugin:
         `pestana` y `grupo` (juntos, p. ej. «SÓLIDO», «CREAR») suman el comando al menú de ese grupo de la cinta.
         `contexto`: al elegir qué se lo sugiere (`CONTEXTOS` de `api/cinta_personal`: «perfil», «cara»…); sin
         declararlo sale del primer campo de selección obligatorio; `()` no lo sugiere nunca.
+
+        SDK 1.14: `vista`(valores, estado) -> lista de dibujos (`sdk.Polilinea`, `sdk.Circunferencia`, `sdk.Medida`…)
+        que se pintan mientras la tarjeta está abierta, con los números ya calculados; y «visor» (`sdk.EnVista` o
+        `sdk.BotonVista`, uno o varios) pone ese campo o un botón flotando en la vista.
         """
         if clase in self._comandos:
             raise ValueError("Comando repetido en el plugin")
         self._comandos[clase] = (tuple(tuple(campo) for campo in campos), icono, ayuda)
         self._ubicaciones[clase] = (pestana, grupo, contexto)
+        if vista is not None:
+            self._vistas[clase] = vista
 
     def herramienta(self, nombre, descripcion, *, modifica=False):
         """Declara una función con sesión, anotaciones y docstring de la API."""
@@ -803,6 +854,7 @@ def _validar_comandos(plugin):
         tipos_de = {campo[0]: campo[2] for campo in campos}
         for clave, asa in asas_de(campos):
             _validar_asa(f"{nombre}, campo «{clave}»", asa, tipos_de[clave], campos)
+        sdk_vista.validar_controles(nombre, campos, tipos_seleccion)
         resultado[clase.TIPO] = (clase, campos, icono, ayuda)
     return resultado
 
@@ -875,7 +927,37 @@ def _validar_acciones(plugin, nombre, ocupados):
             if len(c) == 4 and isinstance(c[3], dict) and "asa" in c[3]:
                 raise ValueError(f"{donde}: las asas necesitan una operación con vista previa")
             _validar_campo(accion, c, campos[:i])
+        sdk_vista.validar_controles(donde, campos, tipos_seleccion)
         resultado[tipo] = (accion, campos, icono, ayuda)
+    return resultado
+
+
+def _validar_vistas(plugin, nombre):
+    """{tipo: vista(valores, estado)} de los comandos y acciones que la declaran."""
+    vistas = {}
+    for de, funcion in plugin._vistas.items():
+        if not callable(funcion):
+            raise ValueError(f"«vista» es una función (valores, estado): {funcion!r}")
+        vistas[f"plugin_{nombre}__{de}" if isinstance(de, str) else de.TIPO] = funcion
+    return vistas
+
+
+def _validar_bocetos(plugin, nombre, ocupados):
+    resultado = {}
+    for clave, (titulo, funcion, campos, valores, puntos, icono, ayuda) in plugin._bocetos.items():
+        tipo = f"plugin_{nombre}__{clave}"
+        donde = f"Comando de boceto «{clave}»"
+        if tipo in ocupados or clave in plugin._herramientas:
+            raise ValueError(f"{donde}: el nombre ya está en uso")
+        if not callable(funcion) or not isinstance(titulo, str) or not titulo.strip():
+            raise ValueError(f"{donde}: falta el título o la función")
+        if not _icono_valido(icono) or not isinstance(ayuda, str) or not ayuda.strip():
+            raise ValueError(f"{donde}: icono inválido o falta la ayuda")
+        if len(campos) > CAMPOS_VISIBLES or set(valores) != {c[0] for c in campos if c}:
+            raise ValueError(f"{donde}: hasta {CAMPOS_VISIBLES} campos, cada uno con su valor en «valores»")
+        declaracion = sdk_boceto.ComandoBoceto(titulo.strip(), funcion, campos, valores, puntos, icono, ayuda)
+        sdk_boceto.validar_campos(declaracion)
+        resultado[tipo] = declaracion
     return resultado
 
 
@@ -898,6 +980,8 @@ def _publicar_comandos(atajos, secciones):
     """Añade los comandos autorizados a los catálogos sin importar Qt."""
     for tipo, (clase, _campos, _icono, _ayuda) in COMANDOS_VISUALES.items():
         atajos[tipo] = (clase.ETIQUETA, "")
+    for tipo, declaracion in BOCETOS.items():
+        atajos[f"sk_{tipo}"] = (declaracion.ETIQUETA, "")
     if COMANDOS_VISUALES:
         base = secciones["UTILIDADES/COMPLEMENTOS"]
         # El menú contiene todos; solo los primeros tres son botones grandes de fábrica.
@@ -945,14 +1029,17 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             if plugin.sdk_minimo is not None and _version(plugin.sdk_minimo) > _version(VERSION_SDK):
                 raise ValueError(f"El plugin necesita el SDK {plugin.sdk_minimo}; esta OmniCAD tiene el {VERSION_SDK}")
             if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._acciones or plugin._eventos
-                    or plugin._formatos):
-                raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción, formato o evento")
+                    or plugin._formatos or plugin._bocetos):
+                raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción, boceto, formato o "
+                                 "evento")
             formatos = sdk_formatos_archivo.preparar(plugin, nombre)
             _registrar_operaciones(plugin, nombre, operaciones)
             comandos = _validar_comandos(plugin)
             ubicaciones = _validar_ubicaciones(plugin)
             comandos.update(_validar_paneles(plugin, nombre, set(comandos) | set(tipos or ())))
             comandos.update(_validar_acciones(plugin, nombre, set(comandos) | set(tipos or ())))
+            bocetos = _validar_bocetos(plugin, nombre, set(comandos) | set(tipos or ()))
+            vistas = _validar_vistas(plugin, nombre)
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
                 if "__" in clave or clave.startswith("_"):
@@ -967,9 +1054,14 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
                 tipo = f"plugin_{nombre}__{clave}"
                 accion, _campos, _icono, ayuda = comandos[tipo]
                 registrar(tipo, "avanzado", _descripcion_accion(accion, ayuda), modifica=True)(herramienta_de_accion(accion))
+            for tipo, declaracion in bocetos.items():
+                registrar(tipo, "boceto", sdk_boceto.descripcion(declaracion), modifica=True)(
+                    sdk_boceto.herramienta_de_boceto(declaracion))
             COMANDOS_VISUALES.update(comandos)
             sdk_formatos_archivo.REGISTRADOS.update(formatos)
             UBICACIONES.update(ubicaciones)
+            BOCETOS.update(bocetos)
+            VISTAS.update(vistas)
             for evento, funcion in plugin._eventos:
                 _MANEJADORES[evento].append((nombre, funcion))
             plugin.id = nombre

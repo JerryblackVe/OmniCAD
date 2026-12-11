@@ -37,6 +37,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #espacio_trabajo:hover { background: #ff9233; }  /* relleno con el acento, como en docs/diseno/ */
 #separador_grupo { background: #28323d; }
 #caja_herramientas { background: #151c24; border: 1px solid #36424f; border-radius: 6px; }
+#controles_vista { background: #151c24; border: 1px solid #36424f; border-radius: 6px; }
 #tira_sugerencias { background: #151c24; border: 1px solid #36424f; border-radius: 6px; }
 #tira_sugerencias QToolButton { padding: 3px 8px; }
 #titulo_caja { font-size: 8pt; letter-spacing: 0.4px; color: #9aa5b4; }
