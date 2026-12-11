@@ -1386,6 +1386,11 @@ No mezclar sesiones de versiones anteriores y nuevas sobre el mismo almacén;
 cerrar todas antes de actualizar. La aceptación del backend real Windows/WSL
 y del ejecutable congelado sigue pendiente (ver informe P-281).
 
+Decisión sobre el arranque (P-440, 2026-12-11): el custodio NO se precalienta. Medido en Windows, en caliente: ~370 ms
+por cálculo (intérprete ~60 ms, imports del custodio ~100, revalidaciones de seguridad ~130, motor ~50); un custodio
+vivo ahorraría como mucho ~190 ms y cambiaría el modelo de confianza (hoy la orden nace con el ticket y el custodio
+muere con su dueño).
+
 ### Optimizar argumentos de tareas (P-282)
 
 Primero corré una tarea autorizada que reciba los datos y cuerpos que querés
