@@ -1,4 +1,4 @@
-# Pruebas pesadas en GitHub (reemplazan a la VPS): ruff, la suite completa y la humo, en Windows y Linux.
+# Pruebas pesadas en GitHub (reemplazan a la VPS): ruff y la suite completa en Windows y Linux; la humo en Linux.
 # Sin horario: al subir una rama pruebas/** (o a mano con workflow_dispatch). Sin secretos.
 # Cómo lanzarlas y leerlas: docs/coordinacion.md. Solo máquinas estándar (gratis en repo público).
 name: Pruebas
@@ -36,6 +36,9 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-22.04]
         parte: [0, 1, 2, 3, 4, 5, humo]    # 0 a 5: las tandas de scripts/ci_tests.py
+        exclude:
+          - os: windows-latest    # el runner no tiene OpenGL: la humo no abre la ventana (glGetString falla)
+            parte: humo
     defaults:
       run:
         shell: bash
