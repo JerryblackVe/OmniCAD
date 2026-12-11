@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-491 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+492 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 47 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 48 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6662,6 +6662,7 @@ Cualquier operación, receta, código y guía.
 | [`get_guide`](#get_guide) | no | Guía corta para agentes (ciclo de trabajo, unidades, cómo leer errores). |
 | [`search_help`](#search_help) | no | Busca en la ayuda LOCAL de OmniCAD (catálogo de herramientas, guía para agentes y documentación del repo si está) y devuelve fragmentos cortos con su fuente, para responder «¿cómo se hace…?» citando de dónde sale. |
 | [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, su versión, los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
+| [`design_plugins`](#design_plugins) | no | Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. |
 | [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles). |
 | [`clear_plugin_overlays`](#clear_plugin_overlays) | sí | Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). |
 | [`drag_plugin_handle`](#drag_plugin_handle) | no | Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. |
@@ -6783,6 +6784,14 @@ Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaro
 - Modifica el documento: no.
 - Parámetros: ninguno.
 - CLI: `omnicad call list_plugins --doc pieza.omnicad`
+
+### `design_plugins`
+
+Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. Solo informa: instalar y activar un .whl lo decide la persona en Archivo › Plugins.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call design_plugins --doc pieza.omnicad`
 
 ### `get_plugin_overlays`
 

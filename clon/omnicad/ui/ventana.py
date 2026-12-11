@@ -1149,10 +1149,24 @@ class VentanaPrincipal(QMainWindow):
         if visible:
             self.asistente.campo.setFocus()
 
-    def gestionar_plugins(self, _marcado=False):
+    def ofrecer_plugins(self, doc):
+        """P-450: el diseño abierto usa plugins que no están activos: una tarjeta ofrece instalar o activar el primero
+        y, si quedó listo, abre Plugins con él tildado. Se repite mientras falten y la persona avance."""
+        from .dialogo_plugins import DialogoPluginFaltante
+        for _ in range(len(doc.plugins_faltantes())):
+            if not (faltan := doc.plugins_faltantes()):
+                return
+            tarjeta = DialogoPluginFaltante(faltan, self)
+            if not tarjeta.exec() or not tarjeta.instalado:
+                return
+            self.gestionar_plugins(marcar=tarjeta.instalado)
+            if doc.plugins_faltantes()[:1] == faltan[:1]:      # no lo activó: no se insiste
+                return
+
+    def gestionar_plugins(self, _marcado=False, marcar=None):
         from .dialogo_plugins import DialogoPlugins
         antes = _plugins_activados()
-        dlg = DialogoPlugins(self)
+        dlg = DialogoPlugins(self, marcar)
         dlg.exec()
         if _plugins_activados() != antes:      # también un .omplugin recién autorizado con su tarjeta (P-442)
             self._aplicar_activados(antes)
@@ -4028,6 +4042,8 @@ class VentanaPrincipal(QMainWindow):
         sin_leer = next((x.mensaje for x in doc.resultados if (x.mensaje or "").startswith("No se leyó «")), None)
         if aviso := (getattr(doc, "avisos_apertura", None) or [sin_leer or doc.aviso_congelados()])[0]:
             self.mensaje(aviso, 15000)
+        if doc.plugins_faltantes():
+            QTimer.singleShot(0, lambda: self.ofrecer_plugins(doc))      # P-450: con la pestaña ya a la vista
         ruta_mallas = vars(doc).pop("_mallas_por_guardar", None)
         if ruta_mallas is not None:                    # B-914e: las que se ven, para que la próxima apertura no malle
             cuerpos = {cid: c for cid, c in doc.estado_final.cuerpos.items() if not es_malla(c.forma)}

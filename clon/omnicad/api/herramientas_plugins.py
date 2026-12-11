@@ -100,6 +100,22 @@ def list_plugins(sesion):
             "native_plugins": [sdk_gestor_nativo.resumen(r) for r in sdk_gestor_nativo.instalados().values()]}
 
 
+@herramienta("design_plugins", "avanzado", "Los plugins que usa el diseño abierto con la versión con que se guardó, y "
+             "cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin "
+             "activar) o missing. Solo informa: instalar y activar un .whl lo decide la persona en Archivo › Plugins.")
+def design_plugins(sesion):
+    """Sin parámetros."""
+    doc, instalados = sesion.doc, sdk.plugins_instalados()
+    faltan = {nombre for nombre, _version in doc.plugins_faltantes()}
+    plugins = []
+    for nombre, datos in sorted(doc.plugins_usados().items()):
+        estado = ("active" if nombre in sdk.CARGADOS else "error" if nombre in sdk.ERRORES_CARGA
+                  else "off" if nombre in instalados or nombre in sdk_gestor_nativo.ids() else "missing")
+        plugins.append({"id": nombre, "version": datos.get("version"), "state": estado, "frozen": nombre in faltan,
+                        "error": sdk.ERRORES_CARGA.get(nombre)})
+    return {"plugins": plugins, "missing": [p["id"] for p in plugins if p["frozen"]]}
+
+
 @herramienta("get_plugin_overlays", "avanzado", "Lo que los plugins dejaron dibujado en la vista del documento abierto "
              "(Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas "
              "(solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles).")

@@ -201,6 +201,23 @@ def doble_volumen(sesion):
   (`.omplugin`) no reciben llamadas ni las hacen: su motor sigue aislado y se corre con sus tareas (`start_plugin_task`,
   que exige que la persona los haya autorizado).
 
+### El diseño viaja con sus plugins (SDK 1.34)
+
+Al guardar, el `.omnicad` anota en su receta (`plugins`) el ID y la **versión** de cada plugin que usan sus pasos
+(la del `pyproject.toml`, o la del manifiesto en un `.omplugin`). No lleva rutas, claves ni código: solo qué plugin y
+qué versión. Por eso conviene **subir la versión de tu plugin en cada cambio que altere lo que hacen sus pasos**.
+
+- Al abrir un diseño cuyo plugin no está activo, una tarjeta («Este diseño necesita «torre» 1.2.0. No está instalado.»)
+  ofrece **Instalar…** (la persona elige el `.whl` en su computadora, y OmniCAD lo revisa sin importarlo, rechaza uno de
+  otro plugin, avisa si la versión es distinta y pide confirmar) o **Activar…** (si ya está instalado, abre Plugins con
+  él tildado). **Nunca descarga, instala ni activa solo**: instalar y activar siguen siendo dos decisiones de la
+  persona (modelo de confianza de más arriba). Un `.omplugin` se instala en Archivo › Plugins.
+- Al activarlo, los pasos congelados vuelven a ser los del plugin y se recalculan, sin volver a abrir el archivo.
+- Para agentes: `design_plugins` lista los plugins del diseño abierto con su versión guardada y su estado (`active`,
+  `error`, `off` instalado sin activar, `missing`), y `missing` los que dejaron pasos congelados. Solo informa.
+- Un archivo de otra persona puede traer cualquier cosa en `plugins`: lo que no es un ID válido o una versión de texto
+  corto se ignora.
+
 ## Operaciones del timeline
 
 Una operación es un paso del timeline: se guarda en la receta, se recalcula cuando cambian los pasos anteriores o los

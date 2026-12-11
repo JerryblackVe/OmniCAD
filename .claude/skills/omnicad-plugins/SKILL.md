@@ -38,6 +38,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Usar herramientas de OTRO plugin (`sdk_minimo="1.31"`): `plugin.requiere("otro", ["herramienta"], version_minima="1.2")`
    y `plugin.llamar(sesion, "otro", "herramienta", {...})` en herramientas, acciones y paneles (README de plugins ›
    «Usar herramientas de otro plugin»). El otro tiene que estar activo (lo activa la persona); si falta, tu plugin no carga.
+   El diseño guarda el ID y la versión de cada plugin que usa (SDK 1.34): subí la versión del `pyproject.toml` cuando cambie
+   lo que hacen tus pasos; sin tu plugin, una tarjeta ofrece instalarlo desde un archivo (nunca descarga). `design_plugins` lo lista.
    Pedir un archivo, un color o un número con deslizador, mostrar un campo según otro o un texto calculado
    (`sdk_minimo="1.12"`; README de plugins › «Campos de archivo, color, deslizador y calculado»; ejemplo `09_exportar`).
    Elegir una cadena tangente o por propiedad con un clic, lista de lo elegido, rango de dos topes y campo en gris con

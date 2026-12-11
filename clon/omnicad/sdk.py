@@ -29,7 +29,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 1
-VERSION_SDK = "1.31"
+VERSION_SDK = "1.34"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -246,14 +246,26 @@ def _entradas():
     yield from sdk_paquetes.entradas_locales(carpeta_datos() / "plugins", GRUPO_ENTRADA, _id_valido)
 
 
-def instalar_plugin(ruta):
-    """Guarda un paquete local de confianza, sin activarlo."""
+def instalar_plugin(ruta, nombre=None):
+    """Guarda un paquete local de confianza, sin activarlo. Con `nombre` (P-450: el plugin que falta a un diseño),
+    rechaza el archivo si es de otro plugin."""
     if "OMNICAD_PLUGINS" in os.environ:
         raise ValueError("La variable OMNICAD_PLUGINS tiene prioridad")
+    if nombre is not None and (otro := sdk_paquetes.inspeccionar(Path(ruta), GRUPO_ENTRADA, _id_valido).name) != nombre:
+        raise ValueError(f"Ese archivo es el plugin «{otro}», no «{nombre}»")
     from . import sdk_gestor_nativo    # importa este módulo: va acá para no hacer un ciclo
     # Un permiso antiguo para un paquete ausente no debe activar otro recién instalado; un .omplugin ya ocupa su ID.
     return sdk_paquetes.instalar(ruta, carpeta_datos() / "plugins", GRUPO_ENTRADA, _id_valido,
                                  lambda: set(plugins_instalados()) | set(autorizados()) | sdk_gestor_nativo.ids())
+
+
+def version_de_plugin(nombre):
+    """P-450: versión del plugin `nombre` si está activo (Python) o instalado (nativo); None si falta o no la dice."""
+    if nombre in CARGADOS:
+        return CARGADOS[nombre].version
+    from . import sdk_gestor_nativo
+    registro = sdk_gestor_nativo.instalados().get(nombre)
+    return registro["manifest"].get("version") if registro else None
 
 
 def plugins_editables():

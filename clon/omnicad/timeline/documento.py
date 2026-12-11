@@ -256,6 +256,7 @@ class Documento:
     def __init__(self):
         self.nombre = "Sin título"
         self.ruta = None
+        self.plugins_guardados = {}   # P-450: {id: {"version"}} de los plugins con que se guardó (ver `anotar_congelados`)
         self.token = uuid.uuid4().hex[:8]   # autoguardado de los «Sin título»: un archivo por documento (B-22)
         self.parametros = TablaParametros()
         self.operaciones = []
@@ -678,6 +679,22 @@ class Documento:
         if isinstance(op, OpCongelada):
             raise ErrorDocumento(f"«{op.nombre}» está congelado: falta el plugin «{op.plugin}». Activalo en "
                                  "Archivo › Plugins… para editarlo.")
+
+    def plugins_usados(self):
+        """P-450: {id: {"version": texto}} de los plugins que usan sus pasos: la versión activa o, si falta, la
+        guardada con el archivo. Sin rutas ni secretos: el diseño viaja con ESTO, no con el código."""
+        usados = {}
+        for op in self.operaciones:
+            if es_tipo_plugin(op.TIPO):
+                nombre = op.TIPO[len("plugin_"):].partition("__")[0]
+                version = sdk.version_de_plugin(nombre) or self.plugins_guardados.get(nombre, {}).get("version")
+                usados[nombre] = {"version": version} if version else {}
+        return usados
+
+    def plugins_faltantes(self):
+        """P-450: [(id, versión con la que se guardó o None)] de los plugins cuyos pasos quedaron congelados."""
+        ids = sorted({o.plugin for o in self.operaciones if isinstance(o, OpCongelada)})
+        return [(i, self.plugins_guardados.get(i, {}).get("version")) for i in ids]
 
     def aviso_congelados(self):
         """El aviso de apertura si hay pasos de plugins que no están, o ""."""
@@ -1913,6 +1930,7 @@ class Documento:
                 "vistas": self.vistas, "propiedades": self.propiedades, "analisis": self.analisis,
                 "configuraciones": self.configuraciones,
                 **({"grupos": self.grupos} if self.grupos else {}),
+                **({"plugins": self.plugins_guardados} if self.plugins_guardados else {}),
                 **({"datos_plugins": self.datos_plugins} if self.datos_plugins else {}),
                 "espacios": self.espacios, "comentarios": self.comentarios,
                 **({"unidades": self.unidades} if self.unidades != UNIDADES_DEFECTO else {}),
@@ -1943,6 +1961,11 @@ class Documento:
             textos[id(forma)] = antes_textos.get(id(forma)) or (forma, intercambio.brep_a_texto(forma))
             return {"brep": textos[id(forma)][1]}
 
+        usados = self.plugins_usados()
+        self.plugins_guardados = usados
+        datos.pop("plugins", None)
+        if usados:
+            datos["plugins"] = usados
         for i, (op, d) in enumerate(zip(self.operaciones, datos["operaciones"], strict=True)):
             if not es_tipo_plugin(op.TIPO) or isinstance(op, OpCongelada):
                 continue
@@ -1965,6 +1988,15 @@ class Documento:
                 foto |= hecho
             d["congelado"] = foto
         self._textos_foto = textos
+
+    @staticmethod
+    def plugins_de(datos):
+        """P-450: {id: {"version": texto}} de una receta; un archivo ajeno: lo que no sirve se ignora."""
+        guardados = datos.get("plugins")
+        if not isinstance(guardados, dict):
+            return {}
+        return {n: {"version": v["version"]} if isinstance(v, dict) and isinstance(v.get("version"), str)
+                and len(v["version"]) <= 64 else {} for n, v in list(guardados.items())[:64] if sdk._id_valido(n)}
 
     @staticmethod
     def unidades_de(datos):
@@ -2000,6 +2032,7 @@ class Documento:
         doc.comentarios = [dict(c) for c in datos.get("comentarios", [])]
         doc.unidades = cls.unidades_de(datos)
         doc.instrucciones = cls.instrucciones_de(datos)
+        doc.plugins_guardados = cls.plugins_de(datos)
         # B-643: un archivo con un paso repetido idéntico (mismo id y mismos datos) se abre sin el repetido, con aviso.
         originales = datos.get("operaciones", [])
         marcador = datos.get("marcador", len(originales))
