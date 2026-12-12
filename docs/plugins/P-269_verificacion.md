@@ -1,4 +1,4 @@
-# P-269 · Firma del publicador · verificación pendiente
+# P-269 · Firma del publicador · verificada e integrada
 
 Base main: `adb1cbd307064ad6874844fbc22a0f290ef256a3`.
 Rama `trabajo/chatgpt-P-269`; código `886309ca4a576684f419db107835a52696468e46`.
@@ -148,3 +148,7 @@ con `cryptography 50.0.2` y Python 3.12.10 del venv de la PC.
   `tests_afectados` elige 974 tests (núcleo); con más de 15 grupos se corre solo el ítem y sus importadores
   directos, según AGENTS.md.
 - **Veredicto: INTEGRAR.** Los siete criterios se cumplen; el único rojo es un flake ajeno (P-291).
+
+## Cierre — 2026-12-12
+
+Ya estaba en `main` (merge de `item/P-269`, veredicto INTEGRAR). Se repitió la verificación con el venv real (ruff, tests de firma, gestor, API, UI, ejemplo, doc de agentes y seguimiento) y se borró la fila de `despues.md`.
