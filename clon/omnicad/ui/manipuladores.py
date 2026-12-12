@@ -1979,13 +1979,10 @@ class GestorManipuladores(QObject):
             self.redibujar()
             return
         self.visor.set_capa(CAPA, None)
-<<<<<<< HEAD
         if self._regla is not None:
             self._regla.hide()
-=======
         if self._saltos is not None:
             self._saltos.hide()
->>>>>>> item/P-456
         for caja in self.cajas.values():
             caja.hide()
 
