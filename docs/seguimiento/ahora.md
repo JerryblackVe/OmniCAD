@@ -38,7 +38,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
 | 17 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
-| 18 | P-435 | Smart Gizmo (Gerardo 11/12): Guías punteadas y medidas en vivo |
 | 19 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
 | 20 | P-437 | Smart Gizmo (Gerardo 11/12): Simetría y ejes principales |
 | 21 | P-438 | Smart Gizmo (Gerardo 11/12): Repartir piezas y apoyar en cualquier plano |

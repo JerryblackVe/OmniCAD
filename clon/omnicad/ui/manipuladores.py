@@ -1755,12 +1755,20 @@ def recordar_valor(tipo, texto):
     RECIENTES[tipo] = lista[:MAX_RECIENTES]
 
 
+def _punteada(a, b, tramos=12):
+    """Segmentos sueltos de `a` a `b`: un tramo sí y otro no (línea punteada para ("lineas", …))."""
+    t = np.linspace(0.0, 1.0, 2 * tramos + 1)
+    p = np.asarray(a, float) + (np.asarray(b, float) - np.asarray(a, float)) * t[:, None]
+    return np.stack([p[0:-1:2], p[1::2]], axis=1).reshape(-1, 3)
+
+
 class FantasmaMover(Manipulador):
     """P-454: mientras se mueve o gira con Mover/copiar, el fantasma del original (su caja en gris, arista fina) y una regla
     del centro de origen al actual con el texto en vivo («23,5 mm · 45°»). Solo dibuja líneas: no toca el kernel. `valores()`
     devuelve (traslación en mm como vector, ángulo en grados); sin movimiento no se ve nada."""
     ident = "fantasma_mover"
     GRIS = (0.62, 0.64, 0.68)
+    COLOR_EJE = ((0.86, 0.26, 0.26), (0.25, 0.68, 0.30), (0.25, 0.45, 0.88))      # X, Y, Z como los ejes del visor
 
     def __init__(self, caja, valores):
         self.caja, self.valores = (np.asarray(caja[0], float), np.asarray(caja[1], float)), valores
@@ -1784,6 +1792,13 @@ class FantasmaMover(Manipulador):
         prims = [("lineas", np.array([p for a, b in aristas for p in (v[a], v[b])]), self.GRIS, 1.0)]
         if float(np.linalg.norm(mov[0])) > 1e-9:
             prims.append(("lineas", np.array([self.centro, self.centro + mov[0]]), self.GRIS, 1.6))
+            # P-435: guías punteadas por eje (X, Y, Z) que llevan del centro de origen al actual; solo líneas del visor
+            punto = self.centro
+            for i, color in enumerate(self.COLOR_EJE):
+                if abs(mov[0][i]) > 1e-9:
+                    fin = punto + np.eye(3)[i] * mov[0][i]
+                    prims.append(("lineas", _punteada(punto, fin), color, 1.4))
+                    punto = fin
         return prims
 
     def regla(self, g):
@@ -1795,6 +1810,8 @@ class FantasmaMover(Manipulador):
         partes = []
         if float(np.linalg.norm(d)) > 1e-9:
             partes.append(f"{np.linalg.norm(d):.1f} mm".replace(".", ","))
+            if np.count_nonzero(np.abs(d) > 1e-9) > 1:        # P-435: medida de cada eje que se movió
+                partes += [f"{'XYZ'[i]} {d[i]:.1f}".replace(".", ",") for i in range(3) if abs(d[i]) > 1e-9]
         if abs(ang) > 1e-9:
             partes.append(f"{ang:.1f}°".replace(".", ","))
         return " · ".join(partes), self.centro + d / 2

@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Mover/copiar:** al mover o girar se ven guías punteadas por eje (X rojo, Y verde, Z azul) y la medida de cada eje junto a la distancia, sin crear pasos.
 - **Mover/copiar:** al elegir una arista de un hueco que no es redondo (por ejemplo rectangular), el punto es el centro del hueco y no el de la cara.
 - **Mover/copiar:** «Punto de giro», «Origen» y «Destino» aceptan también el centro de una cara, de una arista o de un círculo (también desde el MCP y la CLI).
 - **Mover/copiar:** al arrastrar la tríada, su centro se engancha a esquinas, puntos medios y centros de cara de los otros cuerpos (con Ctrl se fija al más cercano).
