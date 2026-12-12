@@ -214,3 +214,13 @@ def test_la_api_valida_guarda_y_restablece(tmp_path, monkeypatch):
     r = llamar("reset_overlay_style")
     assert r["ok"] and set(r["result"]["reset"]) == set(estilo_asas.CLAVES)
     assert valores() == ["", 100]
+
+
+def test_puntero_seleccion_y_previa_son_tres_colores_distintos():
+    """P-471: pasar el puntero, lo elegido y la previa no pueden ser todo azul; en grises, lo elegido se distingue por brillo (la previa es un cuerpo entero, no una cara)."""
+    import numpy as np
+    rgb = {g: np.array(estilo_asas.fabrica(g)) for g in ("resaltado", "seleccion", "previa")}
+    brillo = {g: float(c @ [0.2126, 0.7152, 0.0722]) for g, c in rgb.items()}
+    for a, b in (("resaltado", "seleccion"), ("resaltado", "previa"), ("seleccion", "previa")):
+        assert np.linalg.norm(rgb[a] - rgb[b]) > 0.4
+        assert "seleccion" not in (a, b) or abs(brillo[a] - brillo[b]) > 0.2     # lo elegido, el más oscuro
