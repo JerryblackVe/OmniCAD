@@ -1566,7 +1566,8 @@ def drop_to_plane(sesion, body: Cuerpos | None = None, keep_relative: bool = Tru
              "cambia de lugar); pivot='origin' gira alrededor del origen y da un giro estable. El resultado trae "
              "center.before y center.after. type: translate (direction + distance), rotate (axis + angle), "
              "point_to_point (origin_point a destination_point), point_to_position (origin_point a target_position [x, y, z]); "
-             "components mueve o copia componentes enteros; pivot_point fija el pivote del giro libre.", modifica=True)
+             "components mueve o copia componentes enteros; pivot_point fija el pivote del giro libre; frame (plano o cara plana) "
+             "hace que translate y rotate se midan sobre los ejes de ese plano, como la tríada alineada de Fusion.", modifica=True)
 def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None = None, rotate: list[Expr] | None = None,
               pivot: Literal["center", "origin"] = "center", copy: bool = False, position: list[Expr] | None = None,
               lightweight: bool = False, type: Literal["free", "translate", "rotate", "point_to_point", "point_to_position"] = "free",
@@ -1575,7 +1576,7 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
               destination_point: str | dict | list[float] | None = None,
               pivot_point: str | dict | list[float] | None = None, pivot_position: list[float] | None = None,
               ref_body: str | None = None, target_position: list[Expr] | None = None, components: list[str] | None = None,
-              sketches: list[str] | None = None, sketch_curves: list[dict] | None = None):
+              sketches: list[str] | None = None, sketch_curves: list[dict] | None = None, frame: str | dict | None = None):
     """
     body: cuerpo(s) a mover (id o nombre); vacío si solo se mueven bocetos.
     sketches: bocetos enteros a mover o copiar (id o nombre); quedan derivados (sin edición a mano); no con position.
@@ -1598,8 +1599,12 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
     components: componentes enteros a mover o copiar (id o nombre; se mueven con sus subcomponentes); va solo, sin body, sketches ni lightweight.
     pivot_point: type=free: pivote del giro (vértice [x, y, z], punto de construcción o {"sketch", "point"}); reemplaza a pivot.
     pivot_position: type=free: pivote del giro en un punto suelto [x, y, z] mm (el clic sobre el cuerpo en la ventana); reemplaza a pivot.
-    ref_body: cuerpo donde se evalúan los selectores de direction, axis y los puntos; vacío = el único cuerpo.
+    frame: marco de referencia: plano de construcción o cara plana (selector, id o nombre); type=free o translate sin direction: translate [dx, dy, dz] y rotate [rx, ry, rz] se miden sobre los ejes de ese plano (X = u, Y = v, Z = normal) en vez de los del diseño. Vacío = ejes del diseño.
+    ref_body: cuerpo donde se evalúan los selectores de direction, axis, frame y los puntos; vacío = el único cuerpo.
     """
+    if frame is not None and (type not in ("free", "translate") or direction is not None or position is not None):
+        raise error("INVALID_ARGUMENTS", "frame solo vale con type=free o translate sin direction ni position: "
+                    "alinea los ejes de translate y rotate.")
     if type != "free" and (rotate is not None or position is not None):
         raise error("INVALID_ARGUMENTS", f"type={type} no se combina con rotate ni position: son del movimiento libre.")
     if lightweight and not copy:
@@ -1672,6 +1677,7 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
                       destino=_referencia(sesion, destination_point, _PUNTO, ref_body))
     if pivot_position is not None and len(pivot_position) != 3:
         raise error("INVALID_ARGUMENTS", "pivot_position: [x, y, z] en mm.")
+    marco = _referencia(sesion, frame, {"plano", "cara"}, ref_body, "marco", "frame") if frame is not None else None
     pivote = {"tipo": "punto", "id": "O"} if pivot == "origin" else None
     if pivot_point is not None and type == "free":
         pivote = _referencia(sesion, pivot_point, _PUNTO, ref_body)
@@ -1680,6 +1686,7 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
                  rx=texto_expr(g[0]), ry=texto_expr(g[1]), rz=texto_expr(g[2]),
                  pivote=pivote, copiar=copy, ligera=lightweight,
                  pivote_xyz=[float(x) for x in pivot_position] if pivot_position is not None and type == "free" else None)
+    op.p["marco"] = marco
     for k, v in nuevos.items():
         op.p[k] = v
     if not ids:                                   # solo bocetos o componentes: no hay centro de cuerpos que informar

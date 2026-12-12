@@ -121,7 +121,7 @@ class OpMover(Operacion):
     PARAMS = {"componentes": [], "cuerpos": [], "caras": [], "bocetos": [], "curvas_boceto": [], "tipo": "libre", "dx": "0 mm", "dy": "0 mm", "dz": "0 mm", "rx": "0 deg",
               "ry": "0 deg", "rz": "0 deg", "pivote": None, "direccion": None, "distancia": "10 mm", "eje": None,
               "angulo": "90 deg", "origen": None, "destino": None, "x": "0 mm", "y": "0 mm", "z": "0 mm",
-              "copiar": False, "ligera": False, "pivote_xyz": None}
+              "copiar": False, "ligera": False, "pivote_xyz": None, "marco": None}
     EXPRESIONES = ("dx", "dy", "dz", "rx", "ry", "rz", "distancia", "angulo", "x", "y", "z")
     OPCIONES = {"tipo": TIPOS_MOVIMIENTO}
 
@@ -129,11 +129,20 @@ class OpMover(Operacion):
         p = self.p
         return (_deps_objetivo(p["cuerpos"]) | _deps_objetivo(p.get("componentes") or []) | set(p.get("bocetos") or []) | ent.dependencias_de(p.get("pivote"), p.get("direccion"),
                                                                    p.get("eje"), p.get("origen"), p.get("destino"),
-                                                                   p.get("caras"), p.get("curvas_boceto"))
+                                                                   p.get("caras"), p.get("curvas_boceto"), p.get("marco"))
                 ) - {self.id}
+
+    def _ejes_marco(self, estado):
+        """Ejes X, Y, Z (filas) del marco de referencia de la tríada: los de un plano o cara plana (P-458: la tríada de
+        Fusion alineada a la selección); sin marco, los del diseño."""
+        if not self.p.get("marco"):
+            return np.identity(3)
+        pl = ent.como_plano(_resolver(self.p["marco"], estado))
+        return np.array([pl.u, pl.v, pl.normal], float)
 
     def matriz(self, estado, ctx, formas):
         p, t = self.p, self.p["tipo"]
+        E = self._ejes_marco(estado)     # dx/dy/dz y rx/ry/rz se miden sobre estos ejes
         L = lambda k: ctx.evaluar(p[k])  # noqa: E731
         A = lambda k: ctx.evaluar(p[k], ANGULO)  # noqa: E731
         if t == "libre":
@@ -149,12 +158,12 @@ class OpMover(Operacion):
             for eje, k in ((0, "rx"), (1, "ry"), (2, "rz")):
                 ang = A(k)
                 if abs(ang) > 1e-12:
-                    m = _matriz_rotacion(piv, np.identity(3)[eje], ang) @ m
-            return _matriz_traslacion((L("dx"), L("dy"), L("dz"))) @ m
+                    m = _matriz_rotacion(piv, E[eje], ang) @ m
+            return _matriz_traslacion(E.T @ np.array([L("dx"), L("dy"), L("dz")])) @ m
         if t == "traslacion":
             if p.get("direccion"):
                 return _matriz_traslacion(ent.direccion(_resolver(p["direccion"], estado)) * L("distancia"))
-            return _matriz_traslacion((L("dx"), L("dy"), L("dz")))
+            return _matriz_traslacion(E.T @ np.array([L("dx"), L("dy"), L("dz")]))
         if t == "rotacion":
             if not p.get("eje"):
                 raise ErrorOperacion("Elegí el eje de giro.")
