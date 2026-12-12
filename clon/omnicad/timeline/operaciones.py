@@ -829,7 +829,7 @@ class Operacion:
     def _seguir_al_activo(self, estado, ctx):
         """Lo que este paso creó dentro del componente activo depende de él (B-1140: no se borra por debajo) y, si
         después se acciona una unión anterior y el componente queda en otra pose, la sigue (B-1135)."""
-        from .ops_ensamblar import _dep_componente, _matriz_de, _mover_cuerpo, familia
+        from .ops_ensamblar import _dep_componente, _mover_cuerpo, familia
         suyos = familia(estado, self.activo)
         nuevos = [c.id for c in dict.values(estado.cuerpos) if c.op_id == self.id and c.componente in suyos]
         hijos = [d for k, d in estado.componentes.items()
