@@ -5057,7 +5057,7 @@ Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y
 | [`set_component_initial_position`](#set_component_initial_position) | sí | Posición inicial de un componente (ENSAMBLAR › Editar posición inicial): lo gira alrededor del centro de su caja envolvente (X, luego Y, luego Z) y lo desplaza. |
 | [`capture_position`](#capture_position) | sí | Captura la posición actual de los componentes (ENSAMBLAR › Posición › Capturar posición): queda como la de referencia a la que vuelve revert_position. |
 | [`revert_position`](#revert_position) | sí | Revierte los componentes a su última posición capturada con capture_position (ENSAMBLAR › Posición › Revertir) o, si nunca se capturó, a donde se modelaron. |
-| [`drag_component`](#drag_component) | no | Arrastra un componente como con el mouse en el visor (ENSAMBLAR › Posición): con una unión sigue sus grados de libertad y sus límites; sin unión se traslada libre. |
+| [`drag_component`](#drag_component) | no | Arrastra un componente como con el mouse en el visor (ENSAMBLAR › Posición): con una unión sigue sus grados de libertad y sus límites (y mantiene cerrados los lazos de uniones); sin unión se traslada libre o, con rotation, se gira (como Ctrl+arrastrar). |
 | [`motion_study_pose`](#motion_study_pose) | no | Estudio de movimiento con varias uniones a la vez (ENSAMBLAR › Estudio de movimiento): dónde quedan los componentes si cada unión de values tiene ese valor. |
 | [`get_contact_sets`](#get_contact_sets) | no | Los conjuntos de contactos y si el análisis de contacto está prendido (ENSAMBLAR › Activar conjuntos de contactos): mode es none (apagado), sets (solo los conjuntos) o all (todos los componentes entre sí). |
 | [`set_contact_mode`](#set_contact_mode) | sí | Prende o apaga el análisis de contacto (ENSAMBLAR › Activar conjuntos de contactos, Activar todos los contactos y Desactivar todos los contactos): con él prendido, drive_joint rechaza el movimiento que haría que se superpongan los componentes vigilados (CONTACT_BLOCKED). |
@@ -5364,13 +5364,15 @@ Revierte los componentes a su última posición capturada con capture_position (
 
 ### `drag_component`
 
-Arrastra un componente como con el mouse en el visor (ENSAMBLAR › Posición): con una unión sigue sus grados de libertad y sus límites; sin unión se traslada libre. NO cambia el documento: la posición queda sin capturar hasta capture_position o revert_position, y cualquier otro cambio del documento la descarta (get_assembly sigue mostrando la posición capturada; el resultado de esta herramienta, la nueva). Con los contactos prendidos rechaza el arrastre que superpone componentes (CONTACT_BLOCKED). Devuelve dónde quedó cada componente y moved (si alguno cambió de lugar).
+Arrastra un componente como con el mouse en el visor (ENSAMBLAR › Posición): con una unión sigue sus grados de libertad y sus límites (y mantiene cerrados los lazos de uniones); sin unión se traslada libre o, con rotation, se gira (como Ctrl+arrastrar). Con components, esos componentes van con él (el mismo desplazamiento). NO cambia el documento: la posición queda sin capturar hasta capture_position o revert_position, y cualquier otro cambio del documento la descarta (get_assembly sigue mostrando la posición capturada; el resultado de esta herramienta, la nueva). Con los contactos prendidos rechaza el arrastre que superpone componentes (CONTACT_BLOCKED). Devuelve dónde quedó cada componente y moved (si alguno cambió de lugar).
 
 - Modifica el documento: no.
 - Parámetros:
   - `component` (texto; obligatorio): id, nombre o un cuerpo del componente.
   - `offset` (lista de número; obligatorio): hacia dónde se lleva el punto agarrado [x, y, z] en mm.
   - `point` (lista de número o null; opcional, por defecto `null`): punto agarrado [x, y, z] en mm; vacío = el centro de la caja de un cuerpo del componente.
+  - `rotation` (lista de número o null; opcional, por defecto `null`): [rx, ry, rz] grados (ejes del mundo, X luego Y luego Z) que además giran los componentes libres alrededor del punto agarrado; solo sin unión.
+  - `components` (lista de texto o null; opcional, por defecto `null`): otros componentes (id, nombre o un cuerpo) que se arrastran con el primero.
 - CLI: `omnicad call drag_component --doc pieza.omnicad component=… offset=…`
 
 ### `motion_study_pose`

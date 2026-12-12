@@ -24,6 +24,7 @@ componente también por el id o el nombre de uno de sus cuerpos.
 """
 import copy
 import difflib
+import warnings
 from typing import Literal
 
 import numpy as np
@@ -34,12 +35,12 @@ from ..timeline import contactos, entidades as ent
 from ..timeline.operaciones import Contexto
 from ..timeline.ops_chapa import cuerpos_del_modelo
 from ..timeline.operaciones import ErrorOperacion
-from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, familia, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, paso_de_fijar, ruta_componente,
+from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, delta_libre, familia, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, paso_de_fijar, ruta_componente,
                                       OpGrupoRigido, OpOrigenUnion, OpPosicionInicial, OpRevertirPosicion,
                                       OpRestriccion, OpUnion, OpVinculoMovimiento, es_fijo, exigir_numero, grupo_rigido,
                                       limites_expr, pose_de_componente, pose_de_reasignar, poses_de_estudio, principal_de, siguiente_accion)
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion, evaluar
-from ..timeline.posicion import Arrastre, pendiente_de
+from ..timeline.posicion import Arrastre, centro_visto, pendiente_de
 from . import selectores as sl
 from .errores import ErrorAPI, error
 from .herramientas_boceto import nombre_nuevo, texto_expr
@@ -1373,16 +1374,32 @@ def _capturar_arrastres(sesion):
         while padre and padre not in p.libres and padre not in vistos:
             vistos.add(padre)
             padre = p.estado.componentes.get(padre, {}).get("padre") or ""
-        d = [a - b for a, b in zip(d, p.libres.get(padre, (0.0, 0.0, 0.0)), strict=True)]
-        if max(map(abs, d)) < 1e-9:
+        d = delta_libre(d) @ np.linalg.inv(delta_libre(p.libres.get(padre, (0.0, 0.0, 0.0))))
+        if np.allclose(d, np.identity(4), atol=1e-9):
             continue
         op = OpPosicionInicial(doc.nuevo_id(), nombre_paso(sesion, None, "Posición inicial", OpPosicionInicial), componente=comp,
-                                **{c: f"{v:.9g} mm" for c, v in zip("xyz", d, strict=True)})
+                                **_posicion_inicial(p.estado, comp, d))
         doc.agregar(op)
         cuelga = (i for i, o in enumerate(doc.operaciones) if p.estado.uniones.get(o.id, {}).get("comp2") == comp)
         primera = next(cuelga, None)
         if primera is not None:
             doc.mover(op.id, primera)
+
+
+def _posicion_inicial(estado, comp, d):
+    """Los parámetros de `OpPosicionInicial` (gira alrededor del centro de la caja de la familia y después traslada) que
+    hacen lo mismo que la matriz `d` (mundo): d·x = R·x + t  =>  traslación = t − c + R·c."""
+    from scipy.spatial.transform import Rotation
+    cajas = [geo.caja_envolvente(c.forma) if getattr(c, "tipo", "solido") != "malla" else c.forma.caja()
+             for c in estado.cuerpos.values() if (c.componente or "") in familia(estado, comp)]
+    centro = (np.min([c[0] for c in cajas], axis=0) + np.max([c[1] for c in cajas], axis=0)) / 2
+    giro = Rotation.from_matrix(d[:3, :3])
+    with warnings.catch_warnings():             # a ±90° en Y los ángulos de Euler se degeneran; el giro resultante es el mismo
+        warnings.simplefilter("ignore")
+        rz, ry, rx = giro.as_euler("ZYX", degrees=True)
+    mover = d[:3, 3] - centro + d[:3, :3] @ centro
+    return {**{c: f"{v:.9g} mm" for c, v in zip("xyz", mover, strict=True)},
+            **{c: f"{v:.9g} deg" for c, v in (("rx", rx), ("ry", ry), ("rz", rz))}}
 
 
 @herramienta("capture_position", "ensamble", "Captura la posición actual de los componentes (ENSAMBLAR › Posición › "
@@ -1420,41 +1437,52 @@ def _componentes_en_poses(sesion, estado, poses):
             for k in estado.componentes]
 
 
+def _agarre(sesion, ref, point=None):
+    """(id de un cuerpo del componente `ref`, punto agarrado): `point` o el centro de la caja de ese cuerpo, tal como se ve."""
+    k = componente(sesion, ref)
+    estado = sesion.doc.estado_final
+    familia_k = familia(estado, k)
+    cuerpo = next((c for c in estado.cuerpos.values() if c.componente in familia_k), None)
+    if cuerpo is None:
+        raise error("INVALID_ARGUMENTS", f"El componente «{ref}» no tiene cuerpos que arrastrar.")
+    if point is None:
+        point = centro_visto(sesion.doc, cuerpo.id)
+    return cuerpo.id, np.asarray(point, float)
+
+
 @herramienta("drag_component", "ensamble", "Arrastra un componente como con el mouse en el visor (ENSAMBLAR › "
-             "Posición): con una unión sigue sus grados de libertad y sus límites; sin unión se traslada libre. NO cambia "
-             "el documento: la posición queda sin capturar hasta capture_position o revert_position, y cualquier otro "
-             "cambio del documento la descarta (get_assembly sigue mostrando la posición capturada; el resultado de esta "
-             "herramienta, la nueva). Con los contactos prendidos rechaza el arrastre que superpone componentes "
-             "(CONTACT_BLOCKED). Devuelve dónde quedó cada componente y moved (si alguno cambió de lugar).")
-def drag_component(sesion, component: str, offset: list[float], point: list[float] | None = None):
+             "Posición): con una unión sigue sus grados de libertad y sus límites (y mantiene cerrados los lazos de "
+             "uniones); sin unión se traslada libre o, con rotation, se gira (como Ctrl+arrastrar). Con components, esos "
+             "componentes van con él (el mismo desplazamiento). NO cambia el documento: la posición queda sin capturar "
+             "hasta capture_position o revert_position, y cualquier otro cambio del documento la descarta (get_assembly "
+             "sigue mostrando la posición capturada; el resultado de esta herramienta, la nueva). Con los contactos "
+             "prendidos rechaza el arrastre que superpone componentes (CONTACT_BLOCKED). Devuelve dónde quedó cada "
+             "componente y moved (si alguno cambió de lugar).")
+def drag_component(sesion, component: str, offset: list[float], point: list[float] | None = None,
+                   rotation: list[float] | None = None, components: list[str] | None = None):
     """
     component: id, nombre o un cuerpo del componente.
     offset: hacia dónde se lleva el punto agarrado [x, y, z] en mm.
     point: punto agarrado [x, y, z] en mm; vacío = el centro de la caja de un cuerpo del componente.
+    rotation: [rx, ry, rz] grados (ejes del mundo, X luego Y luego Z) que además giran los componentes libres alrededor del punto agarrado; solo sin unión.
+    components: otros componentes (id, nombre o un cuerpo) que se arrastran con el primero.
     """
-    k = componente(sesion, component)
     estado = sesion.doc.estado_final
-    if len(offset) != 3 or (point is not None and len(point) != 3):
-        raise error("INVALID_ARGUMENTS", "offset y point van como [x, y, z].")
-    if not np.isfinite([*offset, *(point or ())]).all():
-        raise error("INVALID_ARGUMENTS", "offset y point tienen que ser números finitos.")
-    familia_k = familia(estado, k)
-    cuerpo = next((c for c in estado.cuerpos.values() if c.componente in familia_k), None)
-    if cuerpo is None:
-        raise error("INVALID_ARGUMENTS", f"El componente «{component}» no tiene cuerpos que arrastrar.")
-    if point is None:
-        p = pendiente_de(sesion.doc)
-        centro = np.mean(geo.caja_envolvente(cuerpo.forma) if cuerpo.tipo != "malla" else cuerpo.forma.caja(), axis=0)
-        pose = p.poses().get(cuerpo.id, np.identity(4)) if p is not None else np.identity(4)
-        point = (pose @ np.r_[centro, 1.0])[:3]
+    for nombre, v in (("offset", offset), ("point", point), ("rotation", rotation)):
+        if v is not None and (len(v) != 3 or not np.isfinite(v).all()):
+            raise error("INVALID_ARGUMENTS", f"{nombre} va como [x, y, z] de números finitos.")
+    cuerpo, point = _agarre(sesion, component, point)
+    otros = [_agarre(sesion, c) for c in components or ()]
     previa = pendiente_de(sesion.doc)
     poses_antes = previa.poses() if previa is not None else {}
     en_contacto = contactos.superposiciones(sesion.doc, poses_antes)
     try:
-        arrastre = Arrastre(sesion.doc, cuerpo.id, point)
+        arrastre = Arrastre(sesion.doc, cuerpo, point, otros, girar=rotation is not None)
     except ErrorOperacion as e:
         raise error("INVALID_ARGUMENTS", str(e)) from None
-    arrastre.mover(np.add(point, offset))
+    from scipy.spatial.transform import Rotation
+    giro = None if rotation is None else Rotation.from_euler("xyz", rotation, degrees=True).as_rotvec()
+    arrastre.mover(point + np.asarray(offset, float), giro=giro)
     bloqueo = contactos.bloqueo(sesion.doc, en_contacto, arrastre.p.poses())
     if bloqueo:                    # el arrastre no toca el documento: se vuelve a la posición de antes
         arrastre.cancelar()

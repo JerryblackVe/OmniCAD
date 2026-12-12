@@ -590,8 +590,9 @@ class OpComponente(Operacion):
         avisar_componentes_vacios(estado, ctx, viejos)       # ASM-7
 
 
-def _camino_lazo(estado, comp1, comp2):
-    """Camino previo entre los componentes; raíz y componentes fijos son tierra."""
+def _camino_lazo(estado, comp1, comp2, sin_cierres=False):
+    """Camino previo entre los componentes; raíz y componentes fijos son tierra. `sin_cierres`: sin pasar por las
+    uniones que ya cierran un lazo (el camino del árbol, sin el cierre)."""
     if not any(comp1 == u["comp1"] or comp1 in u["componentes"] for u in estado.uniones.values()):
         return []
 
@@ -600,6 +601,8 @@ def _camino_lazo(estado, comp1, comp2):
 
     grafo = {}
     for uid, u in estado.uniones.items():
+        if sin_cierres and u.get("cierra_lazo"):
+            continue
         a, b = nodo(u["comp1"]), nodo(u["comp2"])
         grafo.setdefault(a, []).append((b, uid))
         grafo.setdefault(b, []).append((a, uid))
@@ -640,6 +643,24 @@ def _desvio_union(estado, u):
     return float(np.linalg.norm(f1[:3, 3] - objetivo[:3, 3])), math.degrees(float(giro))
 
 
+def escala_lazo(uniones):
+    """Cuántos mm vale un radián en el error de un lazo: lo más lejos que queda un marco de su componente."""
+    return max(1.0, *(np.linalg.norm(np.asarray(u["reaplicar"][lado]["local"])[:3, 3])
+                      for u in uniones for lado in ("marco1", "marco2")))
+
+
+def error_cierre(u, m1, m2, valores, escala):
+    """Lo que le falta a la unión `u` que cierra un lazo para cumplirse con sus componentes en las matrices `m1` y `m2`
+    y el movimiento `valores`: [dx, dy, dz, giro (vector, en rad) × `escala`]. Cero = el lazo cierra."""
+    from scipy.spatial.transform import Rotation
+    datos = u["reaplicar"]
+    f1 = _marco_en_pose(datos["marco1"], m1)
+    f2 = _marco_en_pose(datos["marco2"], m2)
+    objetivo = f2 @ movimiento(u["tipo"], valores, u["eje_giro"], u["eje_desliz"]) @ np.asarray(datos["alinear"], float)
+    return np.r_[f1[:3, 3] - objetivo[:3, 3],
+                 Rotation.from_matrix(objetivo[:3, :3].T @ f1[:3, :3]).as_rotvec() * escala]
+
+
 def _resolver_lazo(estado, ctx, cierre, camino):
     """Resuelve en matrices, sin transformar OCC durante las iteraciones."""
     from scipy.optimize import least_squares
@@ -658,8 +679,7 @@ def _resolver_lazo(estado, ctx, cierre, camino):
     inicial = np.array([uniones[i][1]["valores"][k] for i, k in variables], float)
     poses = {k: _matriz_de(estado, k) for k in estado.componentes}
     poses[""] = np.identity(4)
-    escala = max(1.0, *(np.linalg.norm(np.asarray(u["reaplicar"][lado]["local"])[:3, 3])
-                        for _, u in uniones for lado in ("marco1", "marco2")))
+    escala = escala_lazo(u for _, u in uniones)
     factores = np.array([180.0 if k.startswith("giro") else escala for _, k in variables])
 
     def probar(x):
@@ -676,14 +696,7 @@ def _resolver_lazo(estado, ctx, cierre, camino):
                      @ np.asarray(datos["alinear"]) @ np.linalg.inv(f1))
             for comp, matriz in datos["bases"].items():
                 nuevas[comp] = delta @ np.asarray(matriz)
-        datos = cierre["reaplicar"]
-        f1 = _marco_en_pose(datos["marco1"], nuevas[cierre["comp1"]])
-        f2 = _marco_en_pose(datos["marco2"], nuevas[cierre["comp2"]])
-        objetivo = (f2 @ movimiento(cierre["tipo"], valores[-1], cierre["eje_giro"], cierre["eje_desliz"])
-                    @ np.asarray(datos["alinear"]))
-        error = np.r_[f1[:3, 3] - objetivo[:3, 3],
-                      Rotation.from_matrix(objetivo[:3, :3].T @ f1[:3, :3]).as_rotvec() * escala]
-        return error, nuevas, valores
+        return error_cierre(cierre, nuevas[cierre["comp1"]], nuevas[cierre["comp2"]], valores[-1], escala), nuevas, valores
 
     def residual(x):
         return probar(x)[0]
@@ -1271,14 +1284,21 @@ def valores_de_estudio(estado, valores):
     return efectivos
 
 
-def poses_de_estudio(estado, valores, libres=None):
-    """Estudio de movimiento: {id de cuerpo: matriz 4x4} para ver las uniones con otros valores SIN recalcular.
+def delta_libre(v):
+    """El movimiento de un componente libre arrastrado: la traslación [x, y, z] o, si además se lo giró, la matriz 4x4."""
+    a = np.asarray(v, float)
+    return a if a.shape == (4, 4) else _tras(a)
+
+
+def poses_de_componentes(estado, valores, libres=None):
+    """Estudio de movimiento: {id de componente: matriz 4x4} para ver las uniones con otros valores SIN recalcular.
+    La unión que cierra un lazo no mueve nada: la cumplen las demás (quien arrastra resuelve el cierre, `posicion.py`).
     `valores` = {id de unión: {movimiento: valor}} (grados o mm; lo que falte se queda como está). Una unión que
     sigue a un vínculo toma su valor de la otra. Cada unión mueve los cuerpos de sus componentes y también los de las
     uniones que cuelgan de ellos (su componente 2 es uno de los que mueve). `libres` = {componente: [x, y, z]}: lo que
     se desplazan los componentes que ninguna unión mueve, y con ellos lo que cuelga."""
     libres = libres or {}
-    uniones = estado.uniones
+    uniones = {k: u for k, u in estado.uniones.items() if not u.get("cierra_lazo")}
     efectivos = valores_de_estudio(estado, valores)
     delta = {}
     for k, u in uniones.items():
@@ -1301,13 +1321,18 @@ def poses_de_estudio(estado, valores, libres=None):
     def total(k, vistos=()):
         padre = quien_mueve.get(uniones[k]["comp2"])
         if padre is None or padre == k or padre in vistos:
-            return _tras(libres.get(uniones[k]["comp2"], (0.0, 0.0, 0.0))) @ delta[k]
+            return delta_libre(libres.get(uniones[k]["comp2"], (0.0, 0.0, 0.0))) @ delta[k]
         return total(padre, (*vistos, k)) @ delta[k]
 
-    poses = {cid: _tras(libres[c.componente]) for cid, c in estado.cuerpos.items() if c.componente in libres}
-    poses.update({cid: total(quien_mueve[c.componente]) for cid, c in estado.cuerpos.items()
-                  if c.componente in quien_mueve})
+    poses = {c: delta_libre(v) for c, v in libres.items()}
+    poses.update({c: total(k) for c, k in quien_mueve.items()})
     return poses
+
+
+def poses_de_estudio(estado, valores, libres=None):
+    """Como `poses_de_componentes`, pero por cuerpo: {id de cuerpo: matriz 4x4} de los que se mueven."""
+    comps = poses_de_componentes(estado, valores, libres)
+    return {cid: comps[c.componente] for cid, c in estado.cuerpos.items() if c.componente in comps}
 
 
 class OpInsertarDiseno(Operacion):
