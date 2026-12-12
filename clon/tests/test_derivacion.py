@@ -5,7 +5,7 @@ import math
 
 import pytest
 
-from omnicad import api
+from omnicad import api, sdk
 from omnicad.io_archivos import proyecto
 from omnicad.nucleo import geometria as geo
 from omnicad.restricciones import Boceto
@@ -26,6 +26,7 @@ def origen(tmp_path):
     doc.agregar(OpBoceto(doc.nuevo_id(), "Rectángulo", boceto=boceto))
     ruta = tmp_path / "origen.omnicad"
     proyecto.guardar(doc, ruta)
+    sdk._permitir_archivo(str(ruta))     # B-1109: el origen lo eligió quien prueba
     return doc, ruta
 
 

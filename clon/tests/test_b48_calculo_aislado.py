@@ -215,6 +215,8 @@ def test_el_hijo_conserva_el_directorio_y_actualiza_parametros_derivados(monkeyp
     fuente.agregar(OpPrimitiva(fuente.nuevo_id(), forma="caja", ancho="externo", largo="2", alto="5"))
     proyecto.guardar(fuente, tmp_path / "fuente.omnicad")
     monkeypatch.chdir(tmp_path)
+    from omnicad import sdk
+    sdk._permitir_archivo("fuente.omnicad")     # B-1109: el origen lo eligió quien prueba
     doc = _documento(3)
     doc.agregar(OpDerivacion(doc.nuevo_id(), archivo="fuente.omnicad", cuerpos=["op1.c1"], parametros=["externo"]))
     doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="externo", largo="2", alto="5"))

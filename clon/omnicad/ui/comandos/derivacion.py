@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFileDialog, QListWidget, QListWidgetItem, QPushButton
 
 from ...io_archivos import proyecto
+from ...sdk import _aviso_de_ruta, _permitir_archivo
 from ...timeline.operaciones import ErrorOperacion
 from ...timeline.ops_derivacion import OpDerivacion, _abrir_origen
 from ..comando import Comando, ErrorComando, Personalizado, Texto
@@ -38,22 +39,31 @@ class InsertarDerivacion(Comando):
         boton = QPushButton("Elegir proyecto…")
 
         def elegir():
-            ruta, _ = QFileDialog.getOpenFileName(panel, self.TITULO, panel.valores.get("archivo") or "",
+            actual = panel.valores.get("archivo") or ""
+            ruta, _ = QFileDialog.getOpenFileName(panel, self.TITULO, actual if _aviso_de_ruta(actual) is None else "",
                                                  "Proyecto OmniCAD (*.omnicad *.fclone)")
             if ruta:
                 panel.set_valor("archivo", ruta)
-                self._cargar(panel)
+                self._cargar(panel, elegida=True)
         boton.clicked.connect(elegir)
         return boton
 
     def preparar_panel(self, panel):
-        panel.widgets["archivo"].editingFinished.connect(lambda: self._cargar(panel))
-        self._ruta_cargada = panel.valores.get("archivo") or ""
+        panel.widgets["archivo"].editingFinished.connect(lambda: self._teclado_listo(panel))
+        self._ruta_cargada = (panel.valores.get("archivo") or "").strip()
         if self._ruta_cargada:
             self._cargar(panel)
 
-    def _cargar(self, panel):
+    def _teclado_listo(self, panel):
+        """Soltó el campo: solo una ruta distinta de la que ya estaba cuenta como tecleada (B-1109)."""
+        self._cargar(panel, elegida=(panel.valores.get("archivo") or "").strip() != self._ruta_cargada)
+
+    def _cargar(self, panel, elegida=False):
+        """Lee el origen y llena las listas. `elegida`: la ruta la eligió o tecleó quien usa la tarjeta (B-1109: una
+        que vino con el diseño no se lee hasta que se elija)."""
         ruta = (panel.valores.get("archivo") or "").strip()
+        if elegida and ruta:
+            _permitir_archivo(ruta)
         try:
             otro = _abrir_origen(ruta)
         except (ErrorOperacion, OSError, ValueError) as e:
@@ -80,11 +90,15 @@ class InsertarDerivacion(Comando):
         self._ruta_cargada = ruta
 
     def construir(self, v, ctx):
+        if aviso := _aviso_de_ruta((v.get("archivo") or "").strip()):     # B-1109: ni el chequeo toca una ruta ajena
+            raise ErrorComando(aviso)
         ruta = Path((v.get("archivo") or "").strip()).expanduser()
         if ruta.suffix.lower() not in proyecto.EXTENSIONES or not ruta.is_file():
             raise ErrorComando("Elegí un .omnicad o .fclone existente.")
         if not any(v.get(k) for k in ("cuerpos", "bocetos", "parametros")):
             raise ErrorComando("Elegí un cuerpo, boceto o parámetro.")
+        if _aviso_de_ruta(guardada := str(ruta.resolve())):     # solo si la forma guardada no estaba elegida
+            _permitir_archivo(guardada)     # la que queda guardada en el paso
         return self.crear_op(OpDerivacion, v, ctx, archivo=str(ruta.resolve()),
                              **{k: list(v.get(k) or []) for k in ("cuerpos", "bocetos", "parametros")})
 

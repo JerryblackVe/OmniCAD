@@ -19,6 +19,9 @@ _ORIGENES_EN_CURSO = set()
 def _abrir_origen(ruta):
     """Documento del proyecto de origen (el lector de proyectos se ocupa de los archivos ajenos)."""
     from ..io_archivos import proyecto
+    from ..sdk import _aviso_de_ruta     # diferido: sdk importa este módulo
+    if aviso := _aviso_de_ruta(str(ruta).strip()):     # B-1109: antes de resolver o abrir una ruta (de red) ajena
+        raise ErrorOperacion(aviso)
     ruta = Path(str(ruta).strip()).expanduser().resolve()
     if ruta in _ORIGENES_EN_CURSO:
         raise ErrorOperacion(f"Referencia circular en derivación: «{ruta}».")
