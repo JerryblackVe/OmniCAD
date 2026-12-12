@@ -3180,7 +3180,7 @@ Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira
   - `distance` (número o expresión; opcional, por defecto `10`): type=translate con direction: desplazamiento en mm (número o expresión).
   - `axis` (texto o objeto; opcional, por defecto `null`): type=rotate: eje de construcción (id o nombre), arista recta o circular, cara cilíndrica o cónica, o línea o círculo de boceto {"sketch", "curve"}.
   - `angle` (número o expresión; opcional, por defecto `90`): type=rotate: ángulo en grados (número o expresión).
-  - `origin_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=point_to_point o point_to_position: punto de partida (vértice [x, y, z], punto de construcción o {"sketch", "point"}).
+  - `origin_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=point_to_point o point_to_position: punto de partida (vértice [x, y, z], punto de construcción, {"sketch", "point"} o una cara o arista: su centro).
   - `destination_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=point_to_point: punto de llegada (mismas formas que origin_point).
   - `pivot_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=free: pivote del giro (vértice [x, y, z], punto de construcción o {"sketch", "point"}); reemplaza a pivot.
   - `pivot_position` (lista de número o null; opcional, por defecto `null`): type=free: pivote del giro en un punto suelto [x, y, z] mm (el clic sobre el cuerpo en la ventana); reemplaza a pivot.
