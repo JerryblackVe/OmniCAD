@@ -25,7 +25,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 **Gerardo, 12/12, informe «Cómo mejorar el lienzo y la vista 3D»** (fuera del repo, en el Escritorio): P0 = P-467 (cámara del cubo), P-468 (plano de boceto), P-469 (tarjeta vs medidas); P1 = P-470 a P-475; P2 = P-476 y P-477. Entran después de lo congelado.
 
-**Gerardo, 10/12:** B-1104 y B-1105 hechos. Sigue P-421 (reorganizar los botones desde la cinta). P-422 (avisar cuando haya kernel nuevo), después del SDK.
+**Gerardo, 10/12:** B-1104, B-1105 y P-422 hechos (aviso nocturno de kernel nuevo). Sigue P-421 (reorganizar los botones desde la cinta).
 
 **Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-404, P-407, P-395 (SDK 1.14), P-396 (SDK 1.15), P-406 (SDK 1.16), P-409, P-424, P-425 (SDK 1.19). P-426…P-430 (SDK 1.24) en main desde el 11/12. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 

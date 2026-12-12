@@ -284,7 +284,7 @@ de OpenCode; las demás la enlazan.
 <a id="protocolo-de-tests-rapidos"></a>
 - **Tope de un test:** el de AGENTS.md › «Cómo verificar» (pruebas rápidas); no se repite acá.
 - **Cada noche** `scripts/suite_noche.sh` (hoy a mano / en la PC) corre la suite con `--durations=20` y guarda los 20 tests más lentos de sus 4 partes
-  en `~/coordinador/suite_noche/lentos.txt`.
+  en `~/coordinador/suite_noche/lentos.txt`. Al final deja en `ultima.txt` una línea `KERNEL` (`scripts/chequeo_kernel.py`, P-422): si dice ⚠ hay cadquery-ocp u OpenCascade nuevo; se prueba en una rama con suite y humo antes de cambiar `clon/requirements.txt`, nunca se actualiza solo.
 - **Al mirar la suite a la mañana**, el coordinador carga a la reserva de OpenCode una tarea por cada test de `lentos.txt`
   arriba del tope: acelerarlo sin perder lo que prueba (fixture compartida, menos geometría o malla más gruesa) y, si no
   hay otra, marcarlo `@pytest.mark.lento`. Un archivo por tarea; el brief prohíbe tocar las aserciones.
