@@ -1986,9 +1986,19 @@ class GestorManipuladores(QObject):
         s, ok = self.pantalla(self._huella)
         return s[ok]
 
+    def _obstaculos_fijos(self):
+        """P-469: rectángulos (en coordenadas del visor) de la tarjeta del comando, el cubo y la barra: las medidas no se les ponen encima."""
+        area = self.visor.parent()
+        fuera = []
+        for nombre in ("panel", "viewcube", "barra"):
+            w = getattr(area, nombre, None)
+            if w is not None and isValid(w) and w.isVisible():
+                fuera.append(QRect(self.visor.mapFromGlobal(w.mapToGlobal(QPoint(0, 0))), w.size()))
+        return fuera
+
     def _ubicar_cajas(self):
         huella = self.huella_pantalla()
-        ocupadas = []
+        ocupadas = self._obstaculos_fijos()
         w, h = self.visor.width(), self.visor.height()
         for caja in self.cajas.values():
             if caja.punto is None:
