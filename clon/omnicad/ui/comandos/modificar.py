@@ -947,6 +947,7 @@ class MoverCopiar(Comando):
              "posición. Con la tarjeta abierta, las flechas mueven (Mayús ×10, Alt ÷10, Ctrl gira).")
     CLASE_OP = OpMover
     GRIS_SIN_DATOS = True
+    AVISO_CHOQUE = True          # P-460
     verificar = staticmethod(_con_cuerpos)
 
     def campos(self, ctx):
