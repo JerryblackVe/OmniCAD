@@ -942,6 +942,9 @@ class MoverCopiar(Comando):
                       ayuda="Centro de giro. Sin selección: el centro de los cuerpos."),
             Seleccion("direccion", "Dirección", {"eje", "arista_lineal", "cara_plana", "plano"}, minimo=0,
                       visible_si=t("traslacion"), ayuda="Sin selección: ejes X, Y, Z del diseño."),
+            Seleccion("marco", "Alinear a", {"plano", "cara_plana"}, minimo=0, avanzado=True,
+                      visible_si=lambda v: v.get("tipo") == "libre" or (v.get("tipo") == "traslacion" and not v.get("direccion")),
+                      ayuda="Plano o cara plana: la tríada y las distancias X, Y, Z siguen sus ejes. Sin selección: los del diseño."),
             Expresion("distancia", "Distancia", "0 mm", visible_si=lambda v: v.get("tipo") == "traslacion"
                       and bool(v.get("direccion")), avanzado=True),
             Expresion("dx", "Distancia X", "0 mm", grupo="Traslación", visible_si=lambda v: v.get("tipo") == "libre" or (
@@ -1015,7 +1018,8 @@ class MoverCopiar(Comando):
         p.update(cuerpos=[] if por_caras or por_bocetos else _cuerpos(v), caras=refs(v, "caras") if por_caras else [],
                  bocetos=enteros, curvas_boceto=refs(v, "bocetos") if por_bocetos and not enteros else [],
                  ligera=bool(v.get("ligera")) and not por_caras, pivote=ref1(v, "pivote"), direccion=ref1(v, "direccion"), eje=ref1(v, "eje"),
-                 origen=ref1(v, "origen"), destino=ref1(v, "destino"))
+                 origen=ref1(v, "origen"), destino=ref1(v, "destino"),
+                 marco=ref1(v, "marco") if v.get("tipo") in ("libre", "traslacion") and not v.get("direccion") else None)
         if v.get("objeto") == "componentes":
             comps = list(dict.fromkeys(ctx.estado.cuerpos[c].componente for c in _cuerpos(v)))
             if not comps or any(c not in ctx.estado.componentes for c in comps):
@@ -1088,19 +1092,26 @@ class MoverCopiar(Comando):
             centro = np.asarray(clic, float)
         tipo = v.get("tipo")
         imanes = _imanes_otros_cuerpos(ctx, ids, mp, geo) if tipo in ("libre", "traslacion") else []
+        E = np.identity(3)                  # P-458: ejes de la selección (plano o cara plana), como la tríada de Fusion
+        if v.get("marco") and tipo in ("libre", "traslacion") and not v.get("direccion"):
+            try:
+                pl = ent.como_plano(mp.entidad(v["marco"][0], ctx.estado))
+                E = np.array([pl.u, pl.v, pl.normal], float)
+            except Exception:  # noqa: BLE001 — marco inválido: la tríada sigue en los ejes del diseño
+                pass
         if tipo == "libre":
             e = mp.entidad(v["pivote"][0], ctx.estado) if v.get("pivote") else None
             pivote = ent.como_punto(e) if e is not None else centro
-            c = np.asarray(pivote, float) + [L("dx"), L("dy"), L("dz")]
+            c = np.asarray(pivote, float) + [L("dx"), L("dy"), L("dz")] @ E
             # P-139m: los giros son el anillo de Fusion (arco corto con asa oval; al agarrarlo, el anillo entero y la caja
             # «326.0 deg»). P-151: en 0° el asa del giro en X queda sobre la flecha Y, la de Y sobre Z y la de Z sobre X,
             # del lado de la cámara, como en Fusion: los tres arcos rodean la tríada.
-            ejes = np.identity(3)
+            ejes = E
             anillos = [mp.AnilloAngulo(clave, c, ejes[i], ejes[(i + 1) % 3], hacia_camara=True)
                        for i, clave in enumerate(("rx", "ry", "rz"))]
             for a in anillos:
                 a.ayuda = ""          # el cartel del anillo es el de la inclinación de Extruir
-            return [mp.Triada(c, giros=None, compacta=True, imanes=imanes), *anillos]      # P-151: flechas chicas y grises, anillos afuera
+            return [mp.Triada(c, giros=None, compacta=True, imanes=imanes, ejes=E), *anillos]      # P-151: flechas chicas y grises, anillos afuera
         if tipo == "traslacion":
             if v.get("direccion"):
                 try:
@@ -1108,7 +1119,7 @@ class MoverCopiar(Comando):
                 except Exception:  # noqa: BLE001
                     return []
                 return [mp.Flecha("distancia", centro, d)]
-            return [mp.Triada(centro + [L("dx"), L("dy"), L("dz")], giros=None, imanes=imanes)]
+            return [mp.Triada(centro + [L("dx"), L("dy"), L("dz")] @ E, giros=None, imanes=imanes, ejes=E)]
         if tipo == "rotacion" and v.get("eje"):
             try:
                 punto, d = ent.como_eje(mp.entidad(v["eje"][0], ctx.estado))
@@ -1138,7 +1149,7 @@ class MoverCopiar(Comando):
                 if cid is not None:
                     ids.append(cid)
             v["cuerpos"] = _hits_cuerpos(ids, ctx.estado)
-        for k in ("pivote", "direccion", "eje", "origen", "destino"):
+        for k in ("pivote", "direccion", "eje", "origen", "destino", "marco"):
             v[k] = _hit1(op.p.get(k), ctx.estado)
         return v
 
