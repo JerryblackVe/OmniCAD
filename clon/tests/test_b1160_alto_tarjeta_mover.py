@@ -26,10 +26,10 @@ def ventana(tmp_path):
 def test_alto_igual_con_igual_cantidad_de_filas(ventana):
     p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
     altos = {}
-    for t in ("rotacion", "punto_a_punto"):
+    for t in ("rotacion", "punto_a_posicion"):
         p.valores["tipo"] = t
         p._actualizar_visibles()
         p.ajustar_alto(900)
         QApplication.processEvents()
         altos[t] = p.height()
-    assert altos["rotacion"] == altos["punto_a_punto"], altos
+    assert altos["rotacion"] == altos["punto_a_posicion"], altos
