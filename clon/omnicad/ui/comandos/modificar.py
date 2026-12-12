@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Comandos de SÓLIDO › MODIFICAR con diálogo al estilo Fusion."""
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QTableWidget, QTableWidgetItem,
                                QToolButton, QVBoxLayout, QWidget)
 
@@ -12,7 +13,7 @@ from ...timeline.ops_modificar import (TIPOS_MOVIMIENTO, OpAlinear, OpApoyar, Op
                                        OpDesmoldeo, OpDivisionSilueta, OpDividirCara, OpDividirCuerpo, OpEmpalme,
                                        OpEscala, OpMover, OpReemplazarCara, OpVaciado)
 from ...timeline.ops_solido import OpReticulaVolumetrica, OpSolidoEnvolvente
-from ...timeline.parametros import ANGULO, ESCALAR
+from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from ..comando import (Alternar, Botones, Casilla, Comando, Entero, ErrorComando, Expresion, Info, Opciones, Personalizado, Seleccion, Texto, exigir,
                        hit_desde_ref, hits, hits_cuerpos as _hits_cuerpos, ref1, refs)
 from . import registrar
@@ -915,7 +916,7 @@ def _imanes_otros_cuerpos(ctx, ids, mp, geo):
 class MoverCopiar(Comando):
     CLAVE, TITULO, ICONO, ATAJO = "mover_copiar", "Mover/copiar", "mover_copiar", "M"
     AYUDA = ("Mueve, gira o copia cuerpos o caras planas: libre, trasladar, girar, punto a punto o punto a "
-             "posición.")
+             "posición. Con la tarjeta abierta, las flechas mueven (Mayús ×10, Alt ÷10, Ctrl gira).")
     CLASE_OP = OpMover
     GRIS_SIN_DATOS = True
     verificar = staticmethod(_con_cuerpos)
@@ -965,6 +966,27 @@ class MoverCopiar(Comando):
                     visible_si=lambda v: bool(v.get("copiar")) and not caras(v) and v.get("objeto") != "componentes",
                     ayuda="La copia es la MISMA geometría con otra ubicación: editar el original la cambia también."),
         ]
+
+    # P-455: flechas del teclado con el foco en la vista (como Enter y Esc, solo valen con la tarjeta abierta)
+    _FLECHAS = {Qt.Key_Right: ("x", 1), Qt.Key_Left: ("x", -1), Qt.Key_Up: ("y", 1), Qt.Key_Down: ("y", -1),
+                Qt.Key_PageUp: ("z", 1), Qt.Key_PageDown: ("z", -1)}
+
+    def tecla(self, panel, e):
+        """Flechas: ←→ X, ↑↓ Y, RePág/AvPág Z; 1 mm por toque, Mayús ×10, Alt ÷10; con Ctrl giran 1° (×10, ÷10)."""
+        eje = self._FLECHAS.get(e.key())
+        v = panel.valores
+        if eje is None or v.get("tipo") not in ("libre", "traslacion") or (v.get("tipo") == "traslacion" and v.get("direccion")):
+            return False
+        m = e.modifiers()
+        paso = eje[1] * (10 if m & Qt.ShiftModifier else 0.1 if m & Qt.AltModifier else 1)
+        giro = bool(m & Qt.ControlModifier) and v.get("tipo") == "libre"
+        clave = ("r" if giro else "d") + eje[0]
+        try:
+            actual = panel.ctx.evaluar(v.get(clave) or "0", ANGULO if giro else LONGITUD)
+        except Exception:                                  # texto a medias en el campo: no se pisa
+            return True
+        panel.set_valor(clave, f"{round(actual + paso, 6):g} {'deg' if giro else 'mm'}")
+        return True
 
     def construir(self, v, ctx):
         por_caras, por_bocetos = v.get("objeto") == "caras", v.get("objeto") == "bocetos"
