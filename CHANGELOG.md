@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Mover/copiar › Componentes:** moverlos, girarlos o copiarlos arrastra también sus subcomponentes, y mientras se mueve se ve el fantasma de todo el conjunto con la regla en vivo.
 - **Mover/copiar:** al mover o girar se ven guías punteadas por eje (X rojo, Y verde, Z azul) y la medida de cada eje junto a la distancia, sin crear pasos.
 - **Mover/copiar:** al elegir una arista de un hueco que no es redondo (por ejemplo rectangular), el punto es el centro del hueco y no el de la cara.
 - **Mover/copiar:** «Punto de giro», «Origen» y «Destino» aceptan también el centro de una cara, de una arista o de un círculo (también desde el MCP y la CLI).

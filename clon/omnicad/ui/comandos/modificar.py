@@ -954,7 +954,7 @@ def _imanes_otros_cuerpos(ctx, ids, mp, geo):
 
 class MoverCopiar(Comando):
     CLAVE, TITULO, ICONO, ATAJO = "mover_copiar", "Mover/copiar", "mover_copiar", "M"
-    AYUDA = ("Mueve, gira o copia cuerpos o caras planas: libre, trasladar, girar, punto a punto o punto a "
+    AYUDA = ("Mueve, gira o copia cuerpos, componentes o caras planas: libre, trasladar, girar, punto a punto o punto a "
              "posición. Con la tarjeta abierta, las flechas mueven (Mayús ×10, Alt ÷10, Ctrl gira).")
     CLASE_OP = OpMover
     GRIS_SIN_DATOS = True
@@ -1095,7 +1095,7 @@ class MoverCopiar(Comando):
 
         from ...nucleo import geometria as geo
         from .. import manipuladores as mp
-        ids = [c for c in _cuerpos(v) if c in ctx.estado.cuerpos] if v.get("objeto") != "componentes" else []
+        ids = self._ids_objetivo(ctx, v)
         cajas = []
         for c in ids:
             try:
@@ -1121,6 +1121,17 @@ class MoverCopiar(Comando):
             return d, ang
         return [*asas, mp.FantasmaMover(caja, valores)]
 
+    @staticmethod
+    def _ids_objetivo(ctx, v):
+        """Cuerpos que se mueven: los elegidos o, con «Componentes» (SOL-39), todos los del componente y sus subcomponentes."""
+        ids = [c for c in _cuerpos(v) if c in ctx.estado.cuerpos]
+        if v.get("objeto") == "componentes":
+            from ...timeline.ops_ensamblar import familia
+            comps = set().union(*(familia(ctx.estado, ctx.estado.cuerpos[c].componente) for c in ids
+                                  if ctx.estado.cuerpos[c].componente in ctx.estado.componentes))
+            ids = [c.id for c in ctx.estado.cuerpos.values() if c.componente in comps]
+        return ids
+
     def _asas(self, ctx, v):
         """La tríada de Fusion en el pivote (libre: flechas, planos, esfera y un anillo de giro por eje), la flecha de
         «Trasladar» con dirección, el arco de «Girar» y la tríada de «Punto a posición»."""
@@ -1129,12 +1140,7 @@ class MoverCopiar(Comando):
         from ...nucleo import geometria as geo
         from ...timeline import entidades as ent
         from .. import manipuladores as mp
-        ids = [c for c in _cuerpos(v) if c in ctx.estado.cuerpos]
-        if v.get("objeto") == "componentes":
-            from ...timeline.ops_ensamblar import familia
-            comps = set().union(*(familia(ctx.estado, ctx.estado.cuerpos[c].componente) for c in ids
-                                  if ctx.estado.cuerpos[c].componente in ctx.estado.componentes))
-            ids = [c.id for c in ctx.estado.cuerpos.values() if c.componente in comps]
+        ids = self._ids_objetivo(ctx, v)
         if not ids:
             return []
         L = lambda k: evaluar_o_cero(ctx, v.get(k))  # noqa: E731
