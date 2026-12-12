@@ -293,9 +293,9 @@ def con_operacion_automatica(clase):
     return clase
 
 
-def campo_objetivos():
+def campo_objetivos(avanzado=False):
     """«Objetos para cortar» de Fusion: vacío = automático (los cuerpos que toca)."""
-    return Seleccion("objetivos", "Objetos", {"cuerpo"}, minimo=0, maximo=None,
+    return Seleccion("objetivos", "Objetos", {"cuerpo"}, minimo=0, maximo=None, avanzado=avanzado,
                      visible_si=lambda v: v.get("operacion") not in ("nuevo", "componente_nuevo"),
                      ayuda="Cuerpos afectados. Sin selección: los que toca la herramienta.")
 

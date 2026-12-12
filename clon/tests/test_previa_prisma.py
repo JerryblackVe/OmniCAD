@@ -190,7 +190,9 @@ def test_conicidad_usa_el_camino_exacto(ventana):
 def test_p140_la_conicidad_se_teclea_a_la_vista_debajo_de_la_distancia(ventana):
     """P-140: como Fusion, «Ángulo de conicidad» va debajo de Distancia, sin «Más opciones»; teclearlo inclina el cuerpo."""
     v, p = ventana
-    assert p.seccion is None                                          # Extruir ya no esconde nada
+    assert p.seccion is not None and not p.seccion.abierta             # P-473: lo demás va en «Más opciones», la conicidad no
+    assert sum(w.isVisible() for w in p.widgets.values()) <= 6          # UX-5 (5 campos + el selector Tipo)
+    assert p.boton_ok.x() > p.boton_cancelar.x()                        # UX-6: Aceptar a la derecha de Cancelar
     visibles = sorted((w.mapTo(p, w.rect().topLeft()).y(), clave) for clave, w in p.widgets.items() if w.isVisible())
     claves = [c for _, c in visibles]
     assert claves[claves.index("distancia") + 1] == "conicidad"
