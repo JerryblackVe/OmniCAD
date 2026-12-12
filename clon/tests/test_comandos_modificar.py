@@ -514,3 +514,26 @@ def test_sol39_mover_componente_actualiza_cuerpos_y_pose():
     assert doc.estado_final.componentes[comp.id]["matriz"][0][3] == pytest.approx(30)
     for cid in ("op1.c1", "op2.c1"):
         assert g.caja_envolvente(_cuerpo(doc, cid).forma)[0][0] == pytest.approx(30)
+
+
+def test_p458_mover_con_marco_alinea_triada_y_guarda_marco():
+    """P-458: «Alinear a» (plano YZ, normal +X): la tríada toma esos ejes y la distancia Z del marco mueve en X."""
+    import numpy as np
+
+    from omnicad.timeline.operaciones import OpPlano
+    from omnicad.ui.comando import ContextoComando
+    from omnicad.ui.comandos.modificar import MoverCopiar
+    doc = _doc_caja()
+    doc.agregar(OpPlano(doc.nuevo_id(), "Plano1", base="YZ", distancia="0 mm"))
+    assert "marco" in [c.clave for c in MoverCopiar().campos(ContextoComando(doc))]
+    v = {"tipo": "libre", "objeto": "cuerpos", "dx": "0 mm", "dy": "0 mm", "dz": "7 mm", "rx": "0 deg", "ry": "0 deg",
+         "rz": "0 deg", "cuerpos": [_hit(doc, {"tipo": "cuerpo", "cuerpo": "op1.c1"})],
+         "marco": [_hit(doc, {"tipo": "plano", "id": "op2"})]}
+    antes = g.caja_envolvente(_cuerpo(doc).forma)[0]
+    op = _ejecutar(doc, MoverCopiar, **v)
+    assert op.p["marco"]
+    d = np.array(g.caja_envolvente(_cuerpo(doc).forma)[0]) - antes
+    assert d == pytest.approx([7, 0, 0], abs=1e-3)
+    tri = MoverCopiar().manipuladores(ContextoComando(doc), v)[0]
+    assert tri.ejes[2] == pytest.approx([1, 0, 0], abs=1e-6)              # la Z de la tríada = normal del plano
+    assert MoverCopiar().desde_op(op, ContextoComando(doc))["marco"]
