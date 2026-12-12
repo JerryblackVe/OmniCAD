@@ -9,8 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Plugins:** una galería (Archivo › Plugins › Galería…) con los plugins de ejemplo como tarjetas: qué hace cada uno, cómo se ve su tarjeta, qué toca de tu diseño, si es el original sin cambios, y un clic para instalarlo y activarlo. Al instalar un plugin que te pasó otra persona o una IA, la ventana también te dice qué va a tocar (tu diseño, archivos, internet, otros programas) antes de instalarlo; Enter cancela.
-- **Plugins:** «Pedile a la IA…» (Archivo › Plugins): contás con tus palabras qué herramienta querés y se arma el pedido listo para pegar en tu IA (o dejarlo escrito en el Asistente, sin enviarlo). No gasta nada y no instala nada solo.
+- **Plugins:** al instalar un plugin que te pasó otra persona o una IA, la ventana te dice qué va a tocar (tu diseño, archivos, internet, otros programas) antes de instalarlo; Enter cancela.
 - **Plugins en tus diseños:** el archivo recuerda qué plugins usa y su versión; si abrís un diseño y falta uno, una tarjeta te deja elegir el archivo para instalarlo (nunca descarga ni activa solo) y, al activarlo, los pasos vuelven a la vida.
 - **Plugins:** un plugin puede usar las herramientas de otro (con su versión mínima): si el otro no está activo, el plugin no carga y dice qué falta; activar uno nunca activa al otro.
 - **Macros:** en UTILIDADES › COMPLEMENTOS, «Grabar macro» guarda lo que hacés y lo deja como un botón propio, con las medidas editables, sin escribir código.
@@ -67,6 +66,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Navegador:** con un tema oscuro y un fondo de visor claro (o al revés), los íconos de las carpetas y del engranaje se ven de nuevo.
+- **Ensamblar:** una pieza unida a un componente lo sigue siempre al mover ese componente con otra unión, sin importar cuál unión se creó primero. Un corte o una unión sobre cuerpos de un componente también lo sigue al accionar una unión. «Fijar / liberar» también funciona con componentes que no creó «Nuevo componente» (extrusiones, copias, STEP).
+- **Mover/copiar:** «Punto a punto», «Punto a posición» y «Rotar» sin datos ya no muestran un error rojo: piden el punto o el eje y Aceptar queda gris, como en Fusion.
+- **Tarjetas:** los mensajes de error llevan un solo ícono, ya no «✖ ⚠» juntos.
 - **Ensamblar:** una pieza unida a un componente lo sigue siempre al mover ese componente con otra unión, sin importar cuál unión se creó primero.
 - **Plugins:** al elegir un plugin, sus botones (Actualizar, Eliminar…) aparecen en su lugar de inmediato, ya no se ven un instante encima del texto de arriba.
 - **Uniones:** en el Navegador una unión se renombra con clic derecho › «Renombrar…», F2 o doble clic.

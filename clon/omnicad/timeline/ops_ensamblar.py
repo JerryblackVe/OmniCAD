@@ -19,7 +19,7 @@ from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
 from . import entidades as ent
 from .operaciones import (ANGULO, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo, _migrador,
-                          _resolver, _version_de, registrar_operacion)
+                          _resolver, _version_de, avisar_componentes_vacios, datos_componente, registrar_operacion)
 
 TIPOS_UNION = {"rigida": "Rígida", "revolucion": "Revolución", "deslizante": "Corredera", "cilindrica": "Cilíndrica",
                "pasador_ranura": "Polo-ranura", "planar": "Planar", "bola": "Bola"}
@@ -577,18 +577,13 @@ class OpComponente(Operacion):
                     _mover_cuerpo(estado.cuerpo(cid), delta)
                 matriz = delta @ matriz
             base = matriz        # B-353: lo que sigue al padre es heredado, no el movimiento de otra unión
-        estado.componentes[self.id] = {"nombre": self.nombre, "padre": padre, "fijo": bool(self.p["fijo"]),
-                                       "matriz": matriz.tolist(), "base": base.tolist()}
+        estado.componentes[self.id] = datos_componente(self.nombre, padre, self.p["fijo"], matriz.tolist(), base.tolist())
         if explicito and self.p.get("pose_padre") is not None:
             estado.componentes[self.id]["pose_padre"] = self.p["pose_padre"]
         viejos = {estado.cuerpo(cid).componente for cid in self.p["cuerpos"]} - {"", self.id}
         for cid in self.p["cuerpos"]:
             estado.cuerpo(cid).componente = self.id
-        for k in sorted(viejos):       # ASM-7: el componente de donde salió su único cuerpo queda vacío
-            if k in estado.componentes and not any(c.componente == k for c in estado.cuerpos.values()):
-                nombre = estado.componentes[k].get("nombre") or k
-                ctx.aviso(f"El componente «{nombre}» quedó sin cuerpos{' (estaba fijo)' if es_fijo(estado, k) else ''}: "
-                          "sus uniones ya no mueven ni sujetan nada. Borralo o pasale otro cuerpo.")
+        avisar_componentes_vacios(estado, ctx, viejos)       # ASM-7
 
 
 def _camino_lazo(estado, comp1, comp2):
@@ -1122,6 +1117,32 @@ class OpAnclar(Operacion):
         estado.componentes[comp] = dict(estado.componentes[comp], anclado=bool(self.p["anclado"]))
 
 
+class OpFijarComponente(OpAnclar):
+    """ENSAMBLAR › Fijar / Liberar [Ground / Unground] de un componente que no creó «Nuevo componente» (una extrusión, una
+    copia, un STEP): el paso pone o saca su `fijo` como un paso del timeline, igual que Anclar con `anclado` (B-1138)."""
+    TIPO, ETIQUETA, ICONO = "fijar_componente", "Fijar", "⚓"
+    PARAMS = {"componente": "", "fijo": True}
+
+    def ejecutar(self, estado, ctx):
+        comp = _comp_o_error(estado, self.p["componente"])
+        self._usados = {comp}
+        estado.componentes[comp] = dict(estado.componentes[comp], fijo=bool(self.p["fijo"]))
+
+
+def paso_de_fijar(doc, comp, fijo, nombre_nuevo):
+    """(paso, es_nuevo) que deja `comp` fijo o libre (B-1138). Lo creó «Nuevo componente» o Insertar diseño: su paso lleva `fijo`
+    (misma clase, para no perder sus cuerpos). Cualquier otro (extrusión, copia, STEP): un `OpFijarComponente`, el que ya
+    hay o uno nuevo con `nombre_nuevo(doc, base, clase)`."""
+    op = doc.operacion(comp)
+    if isinstance(op, (OpComponente, OpInsertarDiseno)):
+        return op.__class__(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=bool(fijo))), False
+    previo = next((o for o in doc.operaciones if isinstance(o, OpFijarComponente) and o.p["componente"] == comp), None)
+    if previo is not None:
+        return OpFijarComponente(previo.id, previo.nombre, previo.suprimida, componente=comp, fijo=bool(fijo)), False
+    return OpFijarComponente(doc.nuevo_id(), nombre_nuevo(doc, "Fijar" if fijo else "Liberar", OpFijarComponente),
+                             componente=comp, fijo=bool(fijo)), True
+
+
 class OpCopiarComponente(Operacion):
     """ENSAMBLAR › Duplicar con uniones [Duplicate With Joints] — el paso «Copy Component» que deja cada instancia: un
     componente nuevo con copias de todos los cuerpos de `componente`, en la misma pose y con la misma matriz (una unión
@@ -1142,15 +1163,16 @@ class OpCopiarComponente(Operacion):
                           if getattr(c, "tipo", "solido") == "malla" else geo.transformar(c.forma, np.identity(4)))
 
 
-def copiar_componente(estado, origen, nuevo, op_id, forma, padre=""):
-    """Copia `origen` como el componente `nuevo` (colgado de `padre`) con copias de sus cuerpos (`forma(c)` da la forma
+def copiar_componente(estado, origen, nuevo, op_id, forma, padre=None):
+    """Copia `origen` como el componente `nuevo` (colgado de `padre`; sin `padre`, del mismo padre que `origen`) con copias de sus cuerpos (`forma(c)` da la forma
     copiada, creadas por el paso `op_id`) y, debajo, sus subcomponentes como `nuevo.s1`, `nuevo.s2`… (ASM-9)."""
     from .operaciones import atributos_copia
     datos = estado.componentes[origen]
     hijos = [h for h, d in estado.componentes.items() if d.get("padre") == origen]
-    estado.componentes[nuevo] = {"nombre": estado.nombre_de_copia(datos.get("nombre") or origen), "padre": padre,
-                                 "fijo": False, "matriz": list(datos.get("matriz", np.identity(4).tolist())),
-                                 **({"origen": datos["origen"]} if "origen" in datos else {})}
+    matriz = list(datos.get("matriz", np.identity(4).tolist()))
+    estado.componentes[nuevo] = datos_componente(
+        estado.nombre_de_copia(datos.get("nombre") or origen), datos.get("padre", "") if padre is None else padre,
+        matriz=matriz, base=datos.get("base", matriz), **({"origen": datos["origen"]} if "origen" in datos else {}))
     for c in [c for c in estado.cuerpos.values() if (c.componente or "") == origen]:
         cid = estado.nuevo_cuerpo(op_id, forma(c), c.tipo, nombre=estado.nombre_de_copia(c.nombre), **atributos_copia(c))
         estado.cuerpo(cid).componente = nuevo
@@ -1296,8 +1318,12 @@ class OpInsertarDiseno(Operacion):
         if not self.p["receta"]:
             raise ErrorOperacion("La inserción no tiene el diseño.")
         otro = Documento.desde_dict(self.p["receta"])
-        estado.componentes[self.id] = {"nombre": self.p["archivo"] or self.nombre, "padre": "",
-                                       "fijo": bool(self.p.get("fijo")), "matriz": np.identity(4).tolist()}
+        nombre = self.p["archivo"] or self.nombre
+        usados = {str(d.get("nombre")).casefold() for d in estado.componentes.values()}
+        n = 1
+        while (nombre if n == 1 else f"{nombre}:{n}").casefold() in usados:      # B-1148: como Fusion, «pieza:2»
+            n += 1
+        estado.componentes[self.id] = datos_componente(nombre if n == 1 else f"{nombre}:{n}", fijo=self.p.get("fijo"))
         for c in otro.estado_final.cuerpos.values():
             estado.nuevo_cuerpo(self.id, c.forma, c.tipo, nombre=c.nombre, apariencia=c.apariencia,
                                 material=c.material, componente=self.id)
@@ -1681,5 +1707,5 @@ class OpRestriccion(Operacion):
         return salida
 
 
-registrar_operacion(OpComponente, OpUnion, OpOrigenUnion, OpGrupoRigido, OpVinculoMovimiento, OpAnclar,
+registrar_operacion(OpComponente, OpUnion, OpOrigenUnion, OpGrupoRigido, OpVinculoMovimiento, OpAnclar, OpFijarComponente,
                     OpPosicionInicial, OpCapturarPosicion, OpRevertirPosicion, OpInsertarDiseno, OpCopiarComponente, OpRestriccion)

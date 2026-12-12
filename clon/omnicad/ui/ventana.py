@@ -3134,23 +3134,24 @@ class VentanaPrincipal(QMainWindow):
         elif accion == "activar_componente":
             self.doc.activar_componente(clave)       # no recalcula ni entra en el deshacer: solo avisa al documento
         elif accion == "fijar_componente":
-            from ..timeline.ops_ensamblar import OpComponente
-            op = self.doc.operacion(clave)
-            if isinstance(op, OpComponente):
-                nueva = OpComponente(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=not op.p.get("fijo")))
-                self._cambio_aparte(lambda: self._reemplazar(nueva))     # B-892
+            from ..api.herramientas_boceto import nombre_nuevo
+            from ..timeline.ops_ensamblar import es_fijo, paso_de_fijar
+            nueva, es_nuevo = paso_de_fijar(self.doc, clave, not es_fijo(estado, clave), nombre_nuevo)   # B-1138: cualquier componente
+            self._cambio_aparte(lambda: self._agregar(nueva) if es_nuevo else self._reemplazar(nueva))     # B-892
         elif accion in ("anclar_componente", "posicion_inicial_componente"):       # menú del navegador (ASM-15)
             from .comando import hits_cuerpos
             from .comandos.ensamblar import AnclarComponente, PosicionInicial
-            cuerpos = [c for c, cu in estado.cuerpos.items() if cu.componente == clave][:1]
+            comps = familia(estado, clave)          # B-1147: un padre que solo tiene subcomponentes también
+            cuerpos = [c for c, cu in estado.cuerpos.items() if cu.componente in comps][:1]
             if not cuerpos:
                 self.mensaje("Ese componente no tiene cuerpos.")
             elif accion == "anclar_componente":
                 anclado = bool(estado.componentes.get(clave, {}).get("anclado"))
                 self.ejecutar_comando(AnclarComponente(), valores={"cuerpos": hits_cuerpos(cuerpos, estado),
-                                                                   "anclado": not anclado})
+                                                                   "anclado": not anclado, "componente": clave})
             else:
-                self.ejecutar_comando(PosicionInicial(), valores={"cuerpos": hits_cuerpos(cuerpos, estado)})
+                self.ejecutar_comando(PosicionInicial(), valores={"cuerpos": hits_cuerpos(cuerpos, estado),
+                                                                  "componente": clave})
         elif accion == "aislar_componente":
             comps = familia(estado, clave)       # aislar un padre deja ver su subensamblaje entero
             self.ocultos |= {c for c, cu in estado.cuerpos.items() if cu.componente not in comps}

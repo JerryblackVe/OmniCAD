@@ -15,7 +15,7 @@ from omnicad.asistente.proveedores.base import PedidoHerramienta, ProveedorFalso
 ESCRIBE = {"path", "csv_path", "overwrite", "save", "export", "create_folders"}
 SOLO_LEEN_ARCHIVO = {"inspect_f3d", "inspect_svg", "check_plugin_package"}
 # `build_` + nombre de herramienta que solo arma un texto en memoria (sdk_pedido.armar_pedido: sin disco ni red).
-SOLO_ARMAN_TEXTO = {"build_plugin_request"}
+SOLO_ARMAN_TEXTO: set[str] = set()
 
 
 @pytest.fixture

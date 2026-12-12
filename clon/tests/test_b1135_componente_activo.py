@@ -74,3 +74,22 @@ def test_b1140_borrar_el_componente_activo_en_el_que_se_creo_se_frena(que):
         llamar(s, "create_component", name="Hijo")
     llamar(s, "activate_component", component="")
     falla(s, "delete_feature", "FEATURE_IN_USE", feature="P")
+
+
+def _volumen(s, cuerpo):
+    return api.llamar(s, "get_physical_properties", {"bodies": [cuerpo]})["result"]["bodies"][0]["volume"]
+
+
+@pytest.mark.parametrize("operacion", ["cut", "join"])
+def test_b1150_cortar_o_unir_sobre_el_cuerpo_del_componente_lo_sigue_al_moverlo(operacion):
+    """Con coordenadas fijas (boceto en XY) el corte o la unión caen sobre el cuerpo de P aunque una unión lo mueva."""
+    s, b = _con_union()
+    llamar(s, "create_sketch", name="C", plane="XY")
+    llamar(s, "draw_circle", sketch="C", radius=2, center_x=100, center_y=0)
+    llamar(s, "extrude", sketch="C", distance=40 if operacion == "cut" else 15, operation=operacion, target=b)
+    antes = _volumen(s, b)
+    assert antes != pytest.approx(1000)                               # el paso hizo algo
+    llamar(s, "drive_joint", joint="J", slide=25)
+    assert _volumen(s, b) == pytest.approx(antes)
+    doc = Documento.desde_dict(s.doc.a_dict())                        # y al reabrir
+    assert _volumen(api.Sesion(doc), b) == pytest.approx(antes)
