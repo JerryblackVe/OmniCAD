@@ -56,7 +56,8 @@ TRABAJADOR = sys.platform != "win32" or os.environ.get("OMNICAD_PREVIA_EN_VENTAN
 MALLAR = None
 _TAREAS_MALLAN = {"prevuelo_parametros", "prevuelo_cambio", "prevuelo_abrir", "recalcular_documento"}
 TEXTO_GRANDE = 1 << 20      # P-225: un texto de un paso más largo (el STEP importado: 48 MB) viaja una sola vez al trabajador
-PACIENCIA_PREVIA = 10                 # segundos para una previa vieja antes de cerrar al trabajador (rehacer el documento cuesta más)
+ESPERA_MAXIMA_FORMA = 2               # segundos que una tarea sobre una forma espera a una previa cancelada antes de ir a un hijo propio
+PACIENCIA_PREVIA = 10               # segundos para una previa vieja antes de cerrar al trabajador (rehacer el documento cuesta más)
 EN_HIJO = False
 # B-644: calculando una vista previa visual en el trabajador. Lo que se dibuja no se acepta (Aceptar recalcula el paso
 # con todas sus revisiones), así que ahí no se abre otro proceso para contar cruces ni se pega lo que solo se ve igual.
@@ -762,7 +763,9 @@ def _correr_json(tarea, datos, tope, esperar):
     # turno antes de la verificación y la atrasaba lo que tarda en mostrarse (~7 s con motor_impreso)
     if TRABAJADOR and not datos.get("sin_verificar") and _ocupado.acquire(blocking=False):
         try:
-            _esperar_previa_cancelada(esperar)
+            # B-1072: una tarea sobre una forma no necesita el documento del trabajador. Si lo calentado tras Aceptar
+            # sigue (hasta TOPE_PREVUELO_PARAMETROS), no se espera a su turno: va a un hijo de una sola tarea.
+            _esperar_previa_cancelada(esperar, ESPERA_MAXIMA_FORMA if tarea == "con_forma" else None)
             if _previa_en_curso is None:
                 salida = _pedir(tarea, dict(datos, _marca=marca_recibida, _tope_mb=TOPE_MEMORIA_TRABAJADOR), tope, esperar)
                 if tarea == "prevuelo_abrir" and not datos.get("sin_verificar") and _trabajador is not None:
@@ -1210,10 +1213,13 @@ def _vencio_previa(previa):
             _soltar_previa(matar=True)
 
 
-def _esperar_previa_cancelada(esperar):
-    """Con `_ocupado` tomado: aceptar en plena previa no pierde el documento vivo, le da tiempo a terminar."""
+def _esperar_previa_cancelada(esperar, maximo=None):
+    """Con `_ocupado` tomado: aceptar en plena previa no pierde el documento vivo, le da tiempo a terminar. `maximo`
+    (segundos): pasado ese tiempo deja de esperar, sin cerrar al trabajador, y quien llama sigue por otro camino."""
     inicio = time.monotonic()
     while _previa_en_curso is not None and _previa_en_curso.limite is not None:
+        if maximo is not None and time.monotonic() - inicio > maximo:
+            return
         _soltar_previa(matar=time.monotonic() > _previa_en_curso.limite)
         if esperar is not None:
             esperar(time.monotonic() - inicio)
