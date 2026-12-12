@@ -356,6 +356,10 @@ class Comando:
     def analizar_previa(self, v, ctx, estado, visor):
         """Vista previa lista: la pestaña Análisis la pinta (ver `comunes.con_analisis`)."""
 
+    def dibujo_ayuda(self, v):
+        """P-462: clave del dibujito que acompaña a la ayuda «?» según los valores (ver `ui/ayuda_dibujos`), o None."""
+        return None
+
     def previa_lista(self, panel, estado):
         """Vista previa lista, también en cada cuadro de un arrastre: el comando puede ajustar sus valores."""
 
@@ -1018,8 +1022,11 @@ class PanelComando(QFrame):
         self.ayuda = QLabel(comando.AYUDA, objectName="pie_comando", wordWrap=True)
         self.ayuda.setMaximumWidth(self.ancho_panel)
         self.ayuda.hide()
-        self.boton_ayuda.toggled.connect(lambda b: (self.ayuda.setVisible(b), self._reubicar()))   # ver la ayuda no recalcula nada
+        self.dibujo_ayuda = QLabel(objectName="pie_comando", alignment=Qt.AlignCenter)    # P-462: un dibujo por tipo
+        self.dibujo_ayuda.hide()
+        self.boton_ayuda.toggled.connect(lambda b: (self.ayuda.setVisible(b), self._poner_dibujo_ayuda(), self._reubicar()))   # ver la ayuda no recalcula nada
         v.addWidget(self.ayuda)
+        v.addWidget(self.dibujo_ayuda)
 
         cuerpo = QWidget()
         marco = QVBoxLayout(cuerpo)
@@ -1169,9 +1176,21 @@ class PanelComando(QFrame):
 
     # ------------------------------------------------------------ armado
 
+    def _poner_dibujo_ayuda(self):
+        """P-462: con la ayuda abierta, el dibujito del tipo de movimiento elegido; sin dibujo, solo el texto."""
+        clave = self.comando.dibujo_ayuda(self.valores) if self.boton_ayuda.isChecked() else None
+        if clave is None:
+            self.dibujo_ayuda.hide()
+            return
+        from .ayuda_dibujos import dibujo_movimiento
+        self.dibujo_ayuda.setPixmap(dibujo_movimiento(clave, self.devicePixelRatioF()))
+        self.dibujo_ayuda.show()
+
     def _tras_cambio(self, clave):
         """Un campo cambió: lo ve el comando y, después, los plugins que escuchan."""
         self.comando.al_cambiar(self, clave)
+        if getattr(self, "boton_ayuda", None) is not None and self.boton_ayuda.isChecked() and self.comando.dibujo_ayuda(self.valores) is not None:
+            self._poner_dibujo_ayuda()
         valor = self.valores.get(clave)
         if isinstance(valor, list):
             valor = [h.get("ref") if isinstance(h, dict) else h for h in valor]

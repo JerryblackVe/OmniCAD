@@ -950,6 +950,9 @@ class MoverCopiar(Comando):
     AVISO_CHOQUE = True          # P-460
     verificar = staticmethod(_con_cuerpos)
 
+    def dibujo_ayuda(self, v):
+        return v.get("tipo") or "libre"      # P-462: el «?» muestra el dibujito del tipo elegido
+
     def campos(self, ctx):
         t = lambda *tipos: (lambda v: v.get("tipo") in tipos)  # noqa: E731
         caras = lambda v: v.get("objeto") == "caras"  # noqa: E731
