@@ -1818,6 +1818,7 @@ class GestorManipuladores(QObject):
         self._tragar_soltar = False
         self._sano = None               # B-345: valores del asa agarrada con la última previa sana
         self._freno = {}                # B-345: clave → (valor sano, sentido) que el asa no pasa en este arrastre
+        self._saltos = None             # P-456: etiqueta «Salto 5 mm · 15°» junto a la tríada
         self._aviso_tope = ""          # B-364: por qué frenó el asa, se muestra mientras sigue agarrada
         self._midiendo = None           # P-144: {"clave", "hits"} mientras el «⋮» › Medir espera dos clics
         self.visor.installEventFilter(self)
@@ -1911,6 +1912,34 @@ class GestorManipuladores(QObject):
         self.visor.set_capa(CAPA, (contornos + prims) or None)
         self._etiqueta_regla()
         self.sincronizar_cajas()
+        self._etiqueta_saltos()
+
+    def _etiqueta_saltos(self):
+        """P-456: con el desplazamiento incremental prendido, «Salto 5 mm · 15°» chico debajo de la tríada (Fusion lo
+        guarda en un menú; acá se ve). Sin tríada o sin incremento no hay etiqueta."""
+        cfg = getattr(self.visor, "config", None)
+        tri = next((m for m in self.manips if isinstance(m, Triada)), None)
+        if tri is None or not getattr(cfg, "incremental", False):
+            if self._saltos is not None:
+                self._saltos.hide()
+            return
+        lineal, angular = cfg.incrementos
+        if self._saltos is None:
+            self._saltos = QLabel(self.visor)
+            self._saltos.setObjectName("etiqueta_saltos")
+            self._saltos.setStyleSheet("QLabel#etiqueta_saltos { background: #ffffff; color: #1d1d1d; "
+                                       "border: 1px solid #a8a8a8; padding: 1px 4px; }")
+            self._saltos.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self._saltos.setText(f"Salto {lineal:g} mm · {angular:g}°")
+        self._saltos.setToolTip("Desplazamiento incremental: cada paso del asa salta esta distancia y este ángulo. "
+                                "Se cambia en Rejilla y forzados › Definir incrementos.")
+        self._saltos.adjustSize()
+        q = self.visor.proyectar(tri.centro)
+        if q is None:
+            self._saltos.hide()
+            return
+        self._saltos.move(round(q.x() - self._saltos.width() / 2), round(q.y()) + 30)
+        self._saltos.show()
 
     def _etiqueta_regla(self):
         """P-454: el texto de la regla en vivo (distancia y ángulo) junto a la línea del fantasma; sin movimiento, oculto."""
@@ -1950,8 +1979,13 @@ class GestorManipuladores(QObject):
             self.redibujar()
             return
         self.visor.set_capa(CAPA, None)
+<<<<<<< HEAD
         if self._regla is not None:
             self._regla.hide()
+=======
+        if self._saltos is not None:
+            self._saltos.hide()
+>>>>>>> item/P-456
         for caja in self.cajas.values():
             caja.hide()
 
@@ -1976,6 +2010,9 @@ class GestorManipuladores(QObject):
             self._quitar_caja(caja)
         self.cajas = {}
         self.manips = []
+        if self._saltos is not None:
+            self._saltos.deleteLater()
+            self._saltos = None
 
     @staticmethod
     def _quitar_caja(caja):
