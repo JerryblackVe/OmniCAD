@@ -484,17 +484,23 @@ class Cinta(QWidget):
             salida.append((FAVORITAS[1], favoritas, [_i(self.acciones[c].property("titulo") or c, c) for c in favoritas]))
         for titulo, rapidos, items in grupos:
             seccion = f"{pestana}/{titulo}"
+            menus = [m for m in cp.menus_de_plugins().values() if m["seccion"] == seccion]
+            en_menu = {t for m in menus for t in m["herramientas"]}      # SDK 1.38: van en su submenú, no sueltas
             if seccion == "UTILIDADES/COMPLEMENTOS":
                 from ..sdk import COMANDOS_VISUALES
                 rapidos = [c for c in cp.SECCIONES[seccion] if c in self.acciones]
-                items = [_i(self.acciones[c].property("titulo"), c) for c in COMANDOS_VISUALES if c in self.acciones] + items
+                items = [_i(self.acciones[c].property("titulo"), c) for c in COMANDOS_VISUALES
+                         if c in self.acciones and c not in en_menu] + items
             elegidos = self._personal.get(seccion)
             if elegidos is None and self.simple and seccion in cp.SECCIONES:
                 elegidos = cp.de_modo(seccion, True)
             if elegidos is not None:
                 rapidos = [c for c in elegidos if c in self.acciones]
             propias = [_i(self.acciones[c].property("titulo"), c) for c, (donde, _ctx) in cp.de_plugins().items()
-                       if donde == seccion and c in self.acciones]
+                       if donde == seccion and c in self.acciones and c not in en_menu]
+            for m in menus:
+                if hijos := [_i(self.acciones[t].property("titulo"), t) for t in m["herramientas"] if t in self.acciones]:
+                    propias.append(("sub", m["titulo"], hijos, None))
             if seccion == "BOCETO/CREAR":
                 from ..sdk import BOCETOS
                 propias += [_i(d.ETIQUETA, f"sk_{t}") for t, d in BOCETOS.items() if f"sk_{t}" in self.acciones]

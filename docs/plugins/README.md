@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.36** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.39** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -15,6 +15,8 @@ SDK **1.36** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 | Una acción o un panel en el clic derecho de una cara, arista, perfil o cuerpo | `contexto` | Clic derecho y tira de sugeridos |
 | Una barra de botones sobre la vista | `plugin.barra` | Vista, UTILIDADES › COMPLEMENTOS, MCP y CLI |
 | Repetir con un botón lo que ya hiciste, sin escribir código | **Grabar macro** (SDK 1.36) | Cinta UTILIDADES › COMPLEMENTOS, MCP y CLI |
+| Un tema de color propio, un submenú con tus botones o un paquete de íconos | `plugin.tema`, `plugin.menu`, `plugin.iconos` (SDK 1.37 a 1.39) | Preferencias › Apariencia y Cinta, cinta, MCP y CLI |
+| Usar la revisión de impresión, el render o el estudio de movimiento de la app | `sdk.llamar` | Ver «Motores de la app» |
 | Reaccionar cuando se guarda, se abre o cambia el diseño | `@plugin.evento` | — |
 | Abrir, insertar o exportar otro formato de archivo | `plugin.formato` | Archivo › Abrir y Exportar, MCP y CLI |
 | Opciones que la persona cambia y se recuerdan | `plugin.preferencia` | Archivo › Plugins › Preferencias, MCP y CLI |
@@ -77,6 +79,8 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`16_manipuladores`](../../ejemplos/plugins/16_manipuladores) | `torre` | Extrusión con flecha, anillo, un asa propia que mueve dos campos y botones flotantes en grupo; una estrella de boceto que se estira |
 | [`17_selectores`](../../ejemplos/plugins/17_selectores) | `selectores` | Un clic elige la cadena tangente y la lista la muestra; selección por radio, rango y campo en gris (SDK 1.20) |
 | [`18_interfaz`](../../ejemplos/plugins/18_interfaz) | `mirador` | Una acción en el clic derecho de una cara, un panel con tabla, gráfico e imagen y una barra de botones |
+| [`19_motores`](../../ejemplos/plugins/19_motores) | `motores` | Una ficha de fabricación (revisión de impresión y una imagen) y un recorrido de una unión, con los motores que ya trae la app |
+| [`20_personalizar`](../../ejemplos/plugins/20_personalizar) | `estilo` | Un tema de color, un submenú con dos acciones y un paquete de íconos (SDK 1.37 a 1.39) |
 
 ## La carpeta de un plugin
 
@@ -802,6 +806,50 @@ plugin.barra("herramientas", "Mirador", ["pintar", "piezas", "extruir"], ayuda="
 - La persona la cierra con ✕ (se recuerda) y la vuelve a abrir desde UTILIDADES › COMPLEMENTOS.
 - Para los agentes es la herramienta `plugin_<ID>__herramientas` con `visible=true` o `false`; devuelve
   `{"toolbar", "title", "tools", "visible"}`.
+
+## Personalizar OmniCAD: temas, submenús e íconos (SDK 1.37 a 1.39)
+
+Ejemplo completo: `ejemplos/plugins/20_personalizar`. Lo que declara un plugin se ve en Preferencias y se ofrece por MCP y CLI;
+la persona lo elige o lo deja, y al sacar el plugin la app vuelve a lo de fábrica.
+
+```python
+plugin = Plugin(1, sdk_minimo="1.39", descripcion="Un tema, un submenú y íconos.")
+plugin.tema("papel", "Papel cálido", {"fondo": "#f1ebde", "panel": "#f7f2e8", "acento": "#9a4a00"}, base="claro_moderno")
+plugin.menu("formas", "Formas de prueba", ["caja", "esfera"])
+plugin.iconos("macizas", "Formas macizas", {"extruir": "cilindro", "vaciado": "esfera"})
+```
+
+| Declarás | Qué hace | La persona lo elige en | MCP y CLI |
+|---|---|---|---|
+| `plugin.tema(nombre, título, colores, base=…)` | Un tema de color de toda la app; lo que no nombrás sale de la base (`oscuro_moderno`, `claro_moderno`…) | Preferencias › Apariencia, con el nombre «Título (plugin)» | `list_themes`, `set_theme` |
+| `plugin.menu(nombre, título, herramientas, pestana=…, grupo=…)` | Junta botones de este plugin en un submenú con tu título, en vez de dejarlos sueltos | Cinta (por defecto UTILIDADES › COMPLEMENTOS); cada botón se puede ocultar y el submenú se achica | `list_tool_catalog` (campo `submenu`) |
+| `plugin.iconos(nombre, título, {clave: ícono})` | Cambia los íconos de botones de fábrica: la clave es la de `list_tool_catalog`; el ícono es un nombre de OmniCAD o un PNG cuadrado (≤ 128 px, ≤ 64 KB) | Preferencias › Cinta › Íconos de la cinta | `list_icon_packs`, `set_icon_pack` |
+
+- Un tema con un color que no existe, una base desconocida o un texto que se lee mal sobre su fondo (contraste menor que 4,5)
+  hace que el plugin **no cargue**, con el motivo en `list_plugins`.
+- Un submenú o un paquete que nombra algo que no existe (un botón que no es de tu plugin, un comando de fábrica que no está)
+  también impide cargar. Un nombre de ícono que OmniCAD no conoce deja el de fábrica de ese botón.
+- El plugin que solo trae un tema, un submenú o un paquete es un plugin válido.
+- Cualquier persona puede guardar su tema, su cinta, su paquete de íconos y sus atajos en un archivo y llevarlo a otra PC:
+  Preferencias › General › Espacio de trabajo, o `export_workspace` e `import_workspace`.
+
+## Motores de la app: revisión de impresión, render, animación y fabricación
+
+Un plugin no necesita traer su propio motor para esto: llama con `sdk.llamar` a herramientas que ya están en el MCP
+y la CLI. Ejemplo completo: `ejemplos/plugins/19_motores` (`check_printability`, `render_image`, `motion_study`;
+las tres leen el modelo y no lo cambian).
+
+| Quiero | Herramienta |
+|---|---|
+| Saber si una pieza se puede imprimir (estanca, paredes finas, voladizos) | `check_printability` |
+| Una imagen del modelo | `render_image` (`path`, `view`, `quality`) |
+| Recorrer una unión y ver dónde queda cada componente o si chocan | `motion_study` |
+| Un video o un guion de animación | `create_storyboard`, `export_animation_video` |
+| Suavizar, rehacer o reducir una malla | `smooth_mesh`, `remesh`, `reduce_mesh` |
+| Relleno en celosía, o el desarrollo de una chapa a DXF | `create_lattice_infill`, `export_flat_pattern_dxf` |
+
+Deformación libre, pincel de malla y cargas de elementos finitos (FEA) todavía no tienen motor en OmniCAD: no hay
+nada que exponer y el SDK no las ofrece (están en `docs/seguimiento/despues.md`).
 
 ## Eventos
 

@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-motores"
+version = "1.0.0"
+description = "Ejemplo: un plugin que usa la revisión de impresión, el render y el estudio de movimiento de la app."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+motores = "omnicad_plugin_motores:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

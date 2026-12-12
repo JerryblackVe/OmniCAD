@@ -142,6 +142,12 @@ def de_plugins():
     return UBICACIONES
 
 
+def menus_de_plugins():
+    """{clave: {plugin, titulo, seccion, herramientas}} de los submenús que declaran los plugins (SDK 1.38)."""
+    from ..sdk import MENUS
+    return MENUS
+
+
 def contextos_de(clave, catalogo):
     """En qué contextos se sugiere la herramienta: lo elegido por la persona, o lo de fábrica (o lo que declara el plugin)."""
     propios = catalogo.get(clave, {}).get("contextos")

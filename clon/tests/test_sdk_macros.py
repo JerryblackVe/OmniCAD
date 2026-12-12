@@ -233,7 +233,7 @@ def test_el_archivo_de_macros_es_de_otro(datos):
 
 
 def test_versiones(datos):
-    assert sdk.VERSION_SDK == "1.36"
+    assert tuple(map(int, sdk.VERSION_SDK.split("."))) >= (1, 36)      # las macros se agregaron en el SDK 1.36
 
 
 def test_nombre_libre():

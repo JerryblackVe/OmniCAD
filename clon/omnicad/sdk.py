@@ -29,7 +29,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 1
-VERSION_SDK = "1.36"
+VERSION_SDK = "1.39"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -37,6 +37,8 @@ COMANDOS_VISUALES = {}  # tipo de operación → (clase, campos, icono, ayuda)
 UBICACIONES = {}        # tipo de operación → («PESTAÑA/GRUPO» o None, contextos de sugerencia)
 VISTAS = {}             # tipo de operación o acción → vista(valores, estado) -> dibujos (SDK 1.14)
 BOCETOS = {}            # plugin_<id>__<nombre> → sdk_boceto.ComandoBoceto (SDK 1.14)
+MENUS = {}              # plugin_<id>__<nombre> → {plugin, titulo, seccion, herramientas}: submenús de la cinta (SDK 1.38)
+ICONOS = {}             # plugin_<id>__<nombre> → {plugin, titulo, iconos}: paquetes de íconos de la cinta (SDK 1.39)
 # Tipos de selección (cada uno es también un filtro del visor) y cómo se los nombra en los mensajes.
 _NOMBRES_SELECCION = {
     "cara": "una cara", "arista": "una arista", "vertice": "un vértice", "cuerpo": "un cuerpo",
@@ -910,6 +912,9 @@ class Plugin:
         self._bocetos = {}
         self._vistas = {}      # nombre de acción o clase → función
         self._ubicaciones = {}
+        self._temas = {}       # nombre → (título, base, colores)
+        self._menus = {}       # nombre → (título, pestaña, grupo, herramientas)
+        self._iconos = {}      # nombre → (título, {clave de comando de fábrica: ícono})
         self._eventos = []
         self._preferencias = {}
         self._formatos = {}
@@ -1123,6 +1128,61 @@ class Plugin:
 
         return declarar
 
+    def tema(self, nombre, titulo, colores, *, base="oscuro_moderno"):
+        """SDK 1.37: suma un tema de color de toda la interfaz. La persona lo elige en Preferencias › Apariencia (junto a
+        los de fábrica, con el nombre del plugin) o con `set_theme`; si quita el plugin, vuelve al de fábrica.
+
+        `colores` es {nombre del color: "#rrggbb"} (los nombres son los de `list_themes`); lo que no se declara sale de
+        `base`, uno de los temas de fábrica. Un color que no existe, un valor que no es «#rrggbb» o un texto que se lee
+        mal sobre su fondo (contraste menor que 4,5) hacen que el plugin no cargue, con el motivo.
+        """
+        if not isinstance(nombre, str) or not _NOMBRE.fullmatch(nombre):
+            raise ValueError("Nombre de tema inválido")
+        if nombre in self._temas:
+            raise ValueError("Tema repetido en el plugin")
+        if not isinstance(titulo, str) or not titulo.strip() or len(titulo.strip()) > 40:
+            raise ValueError("El título del tema es un texto de 1 a 40 letras")
+        if not isinstance(colores, dict) or not colores:
+            raise ValueError("Un tema declara al menos un color: {nombre: \"#rrggbb\"}")
+        self._temas[nombre] = (titulo.strip(), base, dict(colores))
+
+    def menu(self, nombre, titulo, herramientas, *, pestana="UTILIDADES", grupo="COMPLEMENTOS"):
+        """SDK 1.38: junta botones de este plugin en un submenú con tu título dentro del menú de un grupo de la cinta
+        (por defecto UTILIDADES › COMPLEMENTOS), en vez de dejarlos sueltos.
+
+        `herramientas`: comandos (la clase o su TIPO), acciones, paneles o barras de este plugin, por el nombre con que
+        los declaraste. Uno solo va en un submenú. `pestana` y `grupo` tienen que ser una sección de la cinta (las
+        mismas que acepta `comando`). La persona puede ocultar cada herramienta y el submenú se achica o desaparece;
+        `list_tool_catalog` dice en qué submenú está cada una.
+        """
+        if not isinstance(nombre, str) or not _NOMBRE.fullmatch(nombre):
+            raise ValueError("Nombre de menú inválido")
+        if nombre in self._menus:
+            raise ValueError("Menú repetido en el plugin")
+        if not isinstance(titulo, str) or not titulo.strip() or len(titulo.strip()) > 40:
+            raise ValueError("El título del menú es un texto de 1 a 40 letras")
+        if not isinstance(herramientas, (list, tuple)) or not herramientas:
+            raise ValueError("Un menú lleva al menos una herramienta")
+        self._menus[nombre] = (titulo.strip(), pestana, grupo, tuple(herramientas))
+
+    def iconos(self, nombre, titulo, mapa):
+        """SDK 1.39: un paquete de íconos que la persona elige en Preferencias › Cinta (o con `set_icon_pack`) y que
+        cambia los de los botones de fábrica de OmniCAD; los demás quedan como están.
+
+        `mapa`: {clave de un comando de fábrica: ícono}, con las claves de `list_tool_catalog`. El ícono es el nombre de
+        uno de OmniCAD o un PNG cuadrado de hasta 128 px y 64 KB (bytes), igual que en `comando`. Un nombre que OmniCAD
+        no conoce deja el ícono de fábrica de ese botón.
+        """
+        if not isinstance(nombre, str) or not _NOMBRE.fullmatch(nombre):
+            raise ValueError("Nombre de paquete de íconos inválido")
+        if nombre in self._iconos:
+            raise ValueError("Paquete de íconos repetido en el plugin")
+        if not isinstance(titulo, str) or not titulo.strip() or len(titulo.strip()) > 40:
+            raise ValueError("El título del paquete es un texto de 1 a 40 letras")
+        if not isinstance(mapa, dict) or not mapa:
+            raise ValueError("Un paquete de íconos lleva al menos un ícono")
+        self._iconos[nombre] = (titulo.strip(), dict(mapa))
+
     def formato(self, extension, etiqueta, *, importar=None, exportar=None):
         """SDK 1.9: suma un formato de archivo a Abrir, Insertar y Exportar, y a MCP y CLI (`sdk_formatos_archivo`).
 
@@ -1321,6 +1381,67 @@ def _validar_ubicaciones(plugin):
             if seccion not in catalogo_cinta.SECCIONES or grupo == "FAVORITAS" or pestana == "BOCETO":
                 raise ValueError(f"{donde}: no existe la sección «{seccion}» para plugins (pestana y grupo van juntos)")
         resultado[clase.TIPO] = (seccion, _contextos(donde, contexto, plugin._comandos[clase][0]))
+    return resultado
+
+
+def _validar_menus(plugin, nombre, comandos):
+    """{plugin_<id>__<menú>: {plugin, titulo, seccion, herramientas}} de los submenús ya con sus herramientas resueltas."""
+    from .api import catalogo_cinta
+    resultado, usados = {}, {}
+    for clave, (titulo, pestana, grupo, herramientas) in plugin._menus.items():
+        donde = f"Menú «{clave}»"
+        seccion = f"{pestana}/{grupo}"
+        if seccion not in catalogo_cinta.SECCIONES or grupo == "FAVORITAS" or pestana == "BOCETO":
+            raise ValueError(f"{donde}: no existe la sección «{seccion}» para plugins (pestana y grupo van juntos)")
+        tipos = []
+        for h in herramientas:
+            tipo = str(getattr(h, "TIPO", h))
+            if not tipo.startswith("plugin_"):
+                tipo = f"plugin_{nombre}__{tipo}"
+            if tipo not in comandos:
+                raise ValueError(f"{donde}: «{h}» no es un comando, acción, panel ni barra de este plugin")
+            if tipo in usados:
+                raise ValueError(f"{donde}: «{h}» ya está en el menú «{usados[tipo]}»")
+            usados[tipo] = clave
+            tipos.append(tipo)
+        resultado[f"plugin_{nombre}__{clave}"] = {"plugin": nombre, "titulo": titulo, "seccion": seccion,
+                                                  "herramientas": tuple(tipos)}
+    return resultado
+
+
+def _validar_iconos(plugin, nombre):
+    """{plugin_<id>__<paquete>: {plugin, titulo, iconos}} con solo comandos de fábrica y íconos que se pueden dibujar."""
+    from .api import cinta_personal
+    resultado = {}
+    for clave, (titulo, mapa) in plugin._iconos.items():
+        for comando, ico in mapa.items():
+            donde = f"Paquete de íconos «{clave}», «{comando}»"
+            if comando not in cinta_personal.COMANDOS or comando.startswith("plugin_"):
+                raise ValueError(f"{donde}: no es un comando de fábrica (las claves salen de list_tool_catalog)")
+            if not _icono_valido(ico):
+                raise ValueError(f"{donde}: el ícono es un nombre de OmniCAD o un PNG cuadrado de hasta 128 px y 64 KB")
+        resultado[f"plugin_{nombre}__{clave}"] = {"plugin": nombre, "titulo": titulo, "iconos": dict(mapa)}
+    return resultado
+
+
+def _validar_temas(plugin, nombre):
+    """{plugin_<id>__<tema>: tema} de los temas de color: completos, con colores válidos y legibles."""
+    from .ui import temas
+    resultado = {}
+    for clave, (titulo, base, colores) in plugin._temas.items():
+        donde = f"Tema «{clave}»"
+        if base not in temas.INCLUIDOS:
+            raise ValueError(f"{donde}: la base «{base}» no existe (bases: {', '.join(temas.INCLUIDOS)})")
+        completos, avisos = temas.completar(base, colores)
+        if avisos:
+            raise ValueError(f"{donde}: {avisos[0]}")
+        if bajos := temas.contraste_bajo(completos):
+            texto, fondo, razon = bajos[0]
+            raise ValueError(f"{donde}: «{texto}» sobre «{fondo}» se lee mal (contraste {razon:.1f}, mínimo "
+                             f"{temas.MIN_CONTRASTE})")
+        tipo = f"plugin_{nombre}__{clave}"
+        resultado[tipo] = {"clave": tipo, "nombre": titulo, "base": base, "colores": completos, "usuario": False,
+                           "plugin": nombre}
     return resultado
 
 
@@ -1540,9 +1661,10 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
                 raise ValueError(f"El plugin necesita el SDK {plugin.sdk_minimo}; esta OmniCAD tiene el {VERSION_SDK}")
             _validar_requiere(plugin, nombre, catalogo)
             if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._acciones or plugin._eventos
-                    or plugin._formatos or plugin._bocetos or plugin._barras):
-                raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción, boceto, formato o "
-                                 "evento")
+                    or plugin._formatos or plugin._bocetos or plugin._barras or plugin._temas
+                    or plugin._menus or plugin._iconos):
+                raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción, boceto, formato, "
+                                 "tema o evento")
             formatos = sdk_formatos_archivo.preparar(plugin, nombre)
             _registrar_operaciones(plugin, nombre, operaciones)
             comandos = _validar_comandos(plugin)
@@ -1556,6 +1678,9 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             comandos.update(_validar_barras(plugin, nombre, set(comandos) | set(tipos or ()), comandos))
             bocetos = _validar_bocetos(plugin, nombre, set(comandos) | set(tipos or ()))
             vistas = _validar_vistas(plugin, nombre)
+            temas_de_color = _validar_temas(plugin, nombre)
+            menus = _validar_menus(plugin, nombre, comandos)
+            paquetes = _validar_iconos(plugin, nombre)
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
                 if "__" in clave or clave.startswith("_"):
@@ -1583,6 +1708,9 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             UBICACIONES.update(ubicaciones)
             BOCETOS.update(bocetos)
             VISTAS.update(vistas)
+            _temas_ui().PLUGINS.update(temas_de_color)
+            MENUS.update(menus)
+            ICONOS.update(paquetes)
             for evento, funcion in plugin._eventos:
                 _MANEJADORES[evento].append((nombre, funcion))
             plugin.id = nombre
@@ -1604,6 +1732,12 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
         recientes = sorted(COMANDOS_VISUALES.items(), key=lambda par: fechas.get(par[0], 0), reverse=True)
         COMANDOS_VISUALES.clear()
         COMANDOS_VISUALES.update(recientes)
+
+
+def _temas_ui():
+    """`ui.temas`, que no importa Qt al cargarse: se pide acá para que `sdk` tampoco lo importe."""
+    from .ui import temas
+    return temas
 
 
 # ---------------------------------------------------------------- API pública de geometría y pasos (SDK 1.8, P-405)

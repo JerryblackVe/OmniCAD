@@ -49,13 +49,16 @@ no se toca por esto.
 | 18 | P-428 | Cámara y navegación | Entregado en SDK 1.21: `get_camera`, `get_cursor_ray`, `fit_view` y `look_at_face`; ejemplo `14_camara` |
 | 19 | P-429 | Manipuladores propios y controles compuestos | Entregado en SDK 1.24: `sdk.AsaPropia` (varias por campo) y `sdk.AsaBoceto`, dibujos de pantalla y de plano, fantasmas, siluetas, controles en grupo, `drag_plugin_handle`; ejemplo `16_manipuladores` |
 | 20 | P-430 | Extensiones de interfaz: clic derecho, barras, tablas, gráficos e imágenes | Entregado en SDK 1.23: `contexto` en `accion` y `panel`, `plugin.barra` y `Tabla` / `Grafico` / `Imagen` en el texto de un panel; ejemplo `18_interfaz` |
+| 21 | P-397 | Temas, menús e íconos por plugin, espacio de trabajo exportable y motores de la fase 4 | Entregado en SDK 1.37 a 1.39: `plugin.tema`, `plugin.menu` y `plugin.iconos`; `export_workspace` / `import_workspace` y los botones de Preferencias › General; ejemplos `19_motores` y `20_personalizar`. Deformación, pincel de malla y FEA no tienen motor: P-479 a P-481 |
 
-## Postergado (fila P-397 en [despues.md](../seguimiento/despues.md))
+## Postergado
 
-- **Fase 4 del encargo** (deformación, pincel de malla, cargas FEA, render, animación, fabricación): serían controles
-  sin el motor que los usa. Se retoma cuando exista cada motor.
-- Temas, paquetes de íconos, menús por plugin y perfiles de espacio de trabajo exportables (10.5–10.6 del encargo):
-  después del catálogo P-394.
+- **Fase 4 del encargo, revisada el 12/12 (P-397).** Con motor y expuestos al SDK por `sdk.llamar`: revisión de impresión
+  (`check_printability`), render (`render_image`), animación (`motion_study`, `create_storyboard`, `export_animation_video`),
+  malla (`smooth_mesh`, `remesh`, `reduce_mesh`) y fabricación (`create_lattice_infill`, `export_flat_pattern_dxf`);
+  ejemplo `19_motores` y sección «Motores de la app» de la guía. Sin motor, y por eso sin control en el SDK (serían botones
+  que no hacen nada): deformación libre ([P-479](../seguimiento/despues.md)), pincel de malla
+  ([P-480](../seguimiento/despues.md)) y cargas FEA ([P-481](../seguimiento/despues.md)).
 
 ## Fuera de alcance (decisión de Gerardo en el encargo)
 

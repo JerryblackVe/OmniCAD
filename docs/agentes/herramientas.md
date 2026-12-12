@@ -5,14 +5,14 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-495 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+499 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
 
 | Grupo | Herramientas | Para qué |
 |---|---|---|
-| [documento](#grupo-documento) | 67 | Archivo, escena, timeline y deshacer. |
+| [documento](#grupo-documento) | 71 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
@@ -78,6 +78,10 @@ Archivo, escena, timeline y deshacer.
 | [`manage_comments`](#manage_comments) | sí | Lista, agrega o borra comentarios del proyecto. |
 | [`list_recent_documents`](#list_recent_documents) | no | Lista los documentos recientes (los de la pantalla de Inicio y el panel de datos), en su orden: tipo (design, step o imported), si el archivo sigue estando y, en los proyectos, cuántos cuerpos tienen. |
 | [`forget_recent_document`](#forget_recent_document) | sí | Quita un documento de la lista de recientes («Quitar de la lista»). |
+| [`export_workspace`](#export_workspace) | no | Guarda tu espacio de trabajo en un archivo .json para llevarlo a otra PC o pasárselo a otra persona: tema, fuente y colores, cinta, herramientas ocultas y atajos. |
+| [`import_workspace`](#import_workspace) | sí | Aplica un espacio de trabajo guardado con export_workspace: reemplaza el tema, la apariencia, la cinta, las herramientas ocultas y los atajos por los del archivo. |
+| [`list_icon_packs`](#list_icon_packs) | no | Lista los paquetes de íconos de la cinta que agregan los plugins (Preferencias › Cinta › Íconos), con los botones que cambian, y cuál está elegido; vacío = los de fábrica. |
+| [`set_icon_pack`](#set_icon_pack) | sí | Elige el paquete de íconos de la cinta (uno de list_icon_packs; '' vuelve a los de fábrica). |
 | [`get_browser_state`](#get_browser_state) | no | Lista los grupos y conjuntos de selección guardados en el navegador y los bocetos con su estado, como los marca el navegador: status (fully_constrained = candado, over_constrained = marca roja de conflicto, under_constrained) y dof (grados de libertad). |
 | [`manage_browser`](#manage_browser) | sí | Organiza cuerpos, bocetos y calcomanías: crea grupos y conjuntos de selección, mueve elementos entre grupos, renombra o suprime un grupo (sin borrar su contenido). |
 | [`set_browser_visibility`](#set_browser_visibility) | no | Muestra u oculta cuerpos, componentes, bocetos, calcomanías o grupos en vivo, y los análisis (por su nombre: se guarda en el documento, sin ventana). |
@@ -96,7 +100,7 @@ Archivo, escena, timeline y deshacer.
 | [`manage_selection_sets`](#manage_selection_sets) | sí | Conjuntos de selección guardados en el diseño (Seleccionar › Crear conjunto de selección): guarda cuerpos, caras o aristas bajo un nombre, los vuelve a elegir, les suma objetos (update) o los borra. |
 | [`select_by_boundary`](#select_by_boundary) | no | Elige los objetos que quedan dentro o fuera de un límite 3D (Seleccionar › Herramientas de selección › Por límite): una caja, un cilindro (eje X) o una esfera centrada en un cuerpo o en un punto. |
 | [`select_by_seed_and_boundary`](#select_by_seed_and_boundary) | no | Elige las caras de un cuerpo que hay entre unos objetos límite y una cara semilla (Seleccionar › Herramientas de selección › Semilla y límite): desde la semilla se avanza de cara en cara sin cruzar las caras ni las aristas límite. |
-| [`list_themes`](#list_themes) | no | Lista los temas de color de la interfaz (Preferencias › Apariencia): el del sistema y los incluidos, con sus colores principales para verlos sin abrir la ventana, y cuál está elegido. |
+| [`list_themes`](#list_themes) | no | Lista los temas de color de la interfaz (Preferencias › Apariencia): el del sistema, los incluidos y los de los plugins, con sus colores principales para verlos sin abrir la ventana, y cuál está elegido. |
 | [`set_theme`](#set_theme) | sí | Elige el tema de color de toda la interfaz (uno de list_themes). |
 | [`move_feature`](#move_feature) | sí | Mueve un paso del timeline a otro índice (como arrastrarlo en la app). |
 | [`set_marker`](#set_marker) | sí | Mueve el marcador del timeline (Fusion: «Rodar marcador aquí» del menú contextual). |
@@ -553,6 +557,44 @@ Quita un documento de la lista de recientes («Quitar de la lista»). No borra e
   - `path` (texto; obligatorio): ruta tal como la da list_recent_documents.
 - CLI: `omnicad call forget_recent_document --doc pieza.omnicad path=…`
 
+### `export_workspace`
+
+Guarda tu espacio de trabajo en un archivo .json para llevarlo a otra PC o pasárselo a otra persona: tema, fuente y colores, cinta, herramientas ocultas y atajos. No incluye el diseño ni preferencias de cada PC (gráficos, unidades, asistente, claves).
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): archivo .json a escribir; la carpeta tiene que existir.
+  - `name` (texto; opcional, por defecto `""`): nombre del espacio, solo para reconocerlo (hasta 80 letras).
+  - `overwrite` (true/false; opcional, por defecto `false`): true para reemplazar un archivo existente.
+- CLI: `omnicad call export_workspace --doc pieza.omnicad path=…`
+
+### `import_workspace`
+
+Aplica un espacio de trabajo guardado con export_workspace: reemplaza el tema, la apariencia, la cinta, las herramientas ocultas y los atajos por los del archivo. Lo que no sirve (un plugin que falta, un atajo repetido) se ignora y se avisa; lo demás se aplica. No modifica el documento ni entra en deshacer; la ventana lo toma al aplicar preferencias.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `path` (texto; obligatorio): archivo .json de export_workspace.
+  - `dry_run` (true/false; opcional, por defecto `false`): true solo dice qué cambiaría y avisa lo que se ignoraría, sin guardar nada.
+- CLI: `omnicad call import_workspace --doc pieza.omnicad path=…`
+
+### `list_icon_packs`
+
+Lista los paquetes de íconos de la cinta que agregan los plugins (Preferencias › Cinta › Íconos), con los botones que cambian, y cuál está elegido; vacío = los de fábrica.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call list_icon_packs --doc pieza.omnicad`
+
+### `set_icon_pack`
+
+Elige el paquete de íconos de la cinta (uno de list_icon_packs; '' vuelve a los de fábrica). No modifica el documento ni entra en deshacer; la ventana lo toma al aplicar preferencias.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `pack` (texto; obligatorio): clave de list_icon_packs ('plugin_<id>__<nombre>'), o '' para los íconos de fábrica.
+- CLI: `omnicad call set_icon_pack --doc pieza.omnicad pack=…`
+
 ### `get_browser_state`
 
 Lista los grupos y conjuntos de selección guardados en el navegador y los bocetos con su estado, como los marca el navegador: status (fully_constrained = candado, over_constrained = marca roja de conflicto, under_constrained) y dof (grados de libertad). Qué choca: get_sketch › conflicts. Incluye los cuerpos con id, name y type (solid, surface, mesh).
@@ -756,7 +798,7 @@ Elige las caras de un cuerpo que hay entre unos objetos límite y una cara semil
 
 ### `list_themes`
 
-Lista los temas de color de la interfaz (Preferencias › Apariencia): el del sistema y los incluidos, con sus colores principales para verlos sin abrir la ventana, y cuál está elegido.
+Lista los temas de color de la interfaz (Preferencias › Apariencia): el del sistema, los incluidos y los de los plugins, con sus colores principales para verlos sin abrir la ventana, y cuál está elegido.
 
 - Modifica el documento: no.
 - Parámetros: ninguno.

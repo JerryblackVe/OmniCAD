@@ -105,7 +105,7 @@ def test_la_tira_deja_lugar_a_lo_agregado_sin_pasar_del_maximo():
 def test_api_lista_oculta_sugiere_y_vuelve_a_fabrica(extrusion, ajustes):
     fila = _fila(EXTRUSION)
     assert fila == {"tool": EXTRUSION, "title": "Extruir perfiles", "source": "extrusion", "visible": True,
-                    "ribbon": [], "menu": "SÓLIDO/CREAR", "contexts": ["perfil"], "disabled": None}
+                    "ribbon": [], "menu": "SÓLIDO/CREAR", "submenu": None, "contexts": ["perfil"], "disabled": None}
     assert _fila("extruir")["source"] == "omnicad" and "SÓLIDO/CREAR" in _fila("extruir")["ribbon"]
 
     _llamar("set_tool_visibility", tools=[EXTRUSION, "extruir"], visible=False)

@@ -65,7 +65,7 @@ from .formulario import un_renglon
 from .comandos import CATALOGO, comando_para
 from .dialogo_parametros import DialogoParametros
 from .dialogos import DialogoIncrementos, DialogoRecuperados, DialogoRejilla
-from .iconos import icono
+from .iconos import DIBUJOS, icono
 from .modo_boceto import ModoBoceto
 from .navegador import ORIGEN, Navegador
 from .panel_datos import PanelDatos
@@ -542,6 +542,22 @@ class VentanaPrincipal(QMainWindow):
                      (f"<br><span style='color:#bbbbbb'>{texto_atajo(atajo)}</span>" if atajo else "") +
                      (imagen_ayuda(clave) + PIE_AYUDA if ayuda else ""))
 
+    def aplicar_iconos(self, paquete=None):
+        """P-397 (SDK 1.39): los íconos de la cinta con el paquete elegido en Preferencias (o los de fábrica si `paquete` es
+        vacío o ya no existe); el botón que el paquete no nombra, o nombra con un ícono que no se puede dibujar, no cambia."""
+        from .comandos.plugins import _icono_comando
+        paquete = self.prefs["cinta/iconos"] if paquete is None else paquete
+        iconos = (sdk.ICONOS.get(paquete) or {}).get("iconos", {})
+        for clave, a in self.acciones.items():
+            if (fabrica := a.property("ico_fabrica")) is None:       # no nació en `_accion`
+                continue
+            ico = iconos.get(clave)
+            if isinstance(ico, str) and ico not in DIBUJOS:
+                ico = None
+            elif isinstance(ico, bytes):
+                ico = _icono_comando(f"icopack_{paquete}__{clave}", ico)     # por paquete: dos paquetes no comparten el dibujo guardado
+            a.setIcon(icono(ico or fabrica) if ico or fabrica else QIcon())
+
     def aplicar_teclas(self):
         """Pone a cada comando la combinación elegida en «Más» › Cambiar atajo (o la de fábrica). Una elegida que ya
         usa otro comando (preferencia editada a mano, o una versión nueva que le dio esa tecla a otro) no se aplica:
@@ -583,6 +599,7 @@ class VentanaPrincipal(QMainWindow):
         a.setProperty("titulo", texto)
         a.setProperty("ayuda", ayuda or "")
         a.setProperty("atajo_defecto", atajo or "")          # el de fábrica: «Más» › Cambiar atajo puede volver a él
+        a.setProperty("ico_fabrica", ico or "")              # el ícono de fábrica: un paquete de íconos lo cambia y lo devuelve
         self._poner_atajo(a, atajo)
         a.setCheckable(marcable)
         if deshabilitado.entrada(clave):
@@ -962,6 +979,7 @@ class VentanaPrincipal(QMainWindow):
             self.cinta.personalizar(cinta_personal.leer(p["cinta/personal"]), simple=p["interfaz/modo"] != "experto",
                                     ocultas=cinta_personal.ocultas(catalogo))
             self.tira.catalogo = catalogo
+            self.aplicar_iconos(p["cinta/iconos"])
             self._actualizar_sugerencias()
             self._instalar_filtros_cinta()
         self.refrescar_barra_fijados()

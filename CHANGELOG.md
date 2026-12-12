@@ -13,6 +13,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins en tus diseños:** el archivo recuerda qué plugins usa y su versión; si abrís un diseño y falta uno, una tarjeta te deja elegir el archivo para instalarlo (nunca descarga ni activa solo) y, al activarlo, los pasos vuelven a la vida.
 - **Plugins:** un plugin puede usar las herramientas de otro (con su versión mínima): si el otro no está activo, el plugin no carga y dice qué falta; activar uno nunca activa al otro.
 - **Macros:** en UTILIDADES › COMPLEMENTOS, «Grabar macro» guarda lo que hacés y lo deja como un botón propio, con las medidas editables, sin escribir código.
+- **Espacio de trabajo:** en Preferencias › General, «Exportar espacio de trabajo» guarda en un archivo tu tema, tipografía, colores, cinta, herramientas ocultas, atajos e íconos, y «Importar» los trae a otra PC; antes de aplicar nada avisa qué entra y qué se ignora.
+- **Plugins:** un plugin puede traer un tema de color propio (aparece en Apariencia), un submenú con sus botones en la cinta y un paquete de íconos que cambia los de los botones de fábrica (se elige en Preferencias › Cinta); al sacar el plugin, todo vuelve a lo de fábrica.
+- **Plugins:** un plugin puede usar la revisión de impresión, el render y el estudio de movimiento de OmniCAD (ejemplos nuevos «motores» y «estilo»).
 - **Plugins:** la vista de un plugin puede mostrar una imagen chica y una barra de avance que se actualiza sola.
 - **Plugins:** sus asas pueden quedar sobre la cara del resultado, engancharse a esquinas y centros al arrastrarlas y mover la pieza con la tríada de tres ejes.
 - **Plugins:** un diseño abierto sin su plugin se ve igual aunque el paso haya creado planos, bocetos o componentes.
