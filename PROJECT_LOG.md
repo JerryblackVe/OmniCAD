@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · B-1110.** Guardar con un paso de plugin frenado por el permiso de archivo repite la foto que trajo el archivo (`Documento._fotos_abiertas`; solo si el paso no cambió; sobrevive a deshacer). `test_p424_archivo_ajeno.py::test_b1110_*` (falla sin el arreglo), ruff limpio.
 - **2026-12-12 · B-1109.** La derivación no lee un origen que no se eligió en esta PC (`_abrir_origen` frena con «No se leyó…» antes de resolver la ruta); tarjeta, `insert_derive` y `run_operation` la dejan elegida. `test_b1109_derivacion_ruta_ajena.py` (falla sin el arreglo), ruff limpio.
 - **2026-12-12 · B-1132.** Causa: Qt agranda un temporizador grueso hasta 5 % (60 → 62 ms). El test mira `interval() == 60` y `remainingTime() <= 64`. Prueba: `test_fl21_relleno_al_entrar.py` + `test_seguimiento.py` (614 OK), ruff limpio.
 OmniCAD · Ensamblar resto (E5, 2026-12-12)

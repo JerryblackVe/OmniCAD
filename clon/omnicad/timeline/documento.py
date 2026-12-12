@@ -259,6 +259,7 @@ class Documento:
         self.nombre = "Sin título"
         self.ruta = None
         self.plugins_guardados = {}   # P-450: {id: {"version"}} de los plugins con que se guardó (ver `anotar_congelados`)
+        self._fotos_abiertas = {}     # B-1110: {id de paso de plugin: (receta, foto)} tal como trajo el archivo al abrirlo
         self.token = uuid.uuid4().hex[:8]   # autoguardado de los «Sin título»: un archivo por documento (B-22)
         self.parametros = TablaParametros()
         self.operaciones = []
@@ -1985,6 +1986,10 @@ class Documento:
             resultado = self.resultados[i] if i < len(self.resultados) else None
             if op.suprimida or i >= self.marcador or resultado is None:
                 foto["sin_calcular"] = True
+            elif (resultado.estado == "error" and sdk._aviso_de_archivos(op)
+                  and self._fotos_abiertas.get(op.id, (None,))[0] == _receta(op)):
+                d["congelado"] = self._fotos_abiertas[op.id][1]     # B-1110: frenado por el permiso de archivo: vale la foto buena
+                continue
             elif resultado.estado == "error":
                 foto["error"] = resultado.mensaje
             else:
@@ -2065,5 +2070,9 @@ class Documento:
             doc._cargar(datos, _calculo)
         finally:
             doc._cache = {}
+        for d in datos.get("operaciones", []):     # B-1110: la foto buena de un paso que hoy queda frenado se conserva al guardar
+            op = next((o for o in doc.operaciones if o.id == d.get("id")), None)
+            if op and es_tipo_plugin(op.TIPO) and not isinstance(op, OpCongelada) and d.get("congelado"):
+                doc._fotos_abiertas[op.id] = (_receta(op), d["congelado"])
         doc.modificado = bool(doc.avisos_apertura)
         return doc
