@@ -52,6 +52,7 @@ def conectar_sesion(sesion, ventana):
     puente de agentes y las acciones de plugin (P-400)."""
     sesion.seleccionar_cuerpos = getattr(ventana, "seleccionar_cuerpos", None)
     sesion.mostrar_elementos = getattr(ventana, "mostrar_elementos", None)
+    sesion.inspeccion_limpia = getattr(ventana, "inspeccion_limpia", None)      # P-477
     sesion.vista_boceto = getattr(ventana, "vista_boceto", None)
     sesion.vista_calcomania = getattr(ventana, "vista_calcomania", None)
     sesion.buscar_en_ventana = getattr(ventana, "buscar_en_ventana", None)

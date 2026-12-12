@@ -702,6 +702,7 @@ class BarraNavegacion(QFrame):
             self.camaras[clave] = self._opcion(sub, texto, "camara", clave, grupo=g, ayuda=ayuda)
         self._opcion(m, "Desfase de plano de suelo", "desfase_suelo",
                      ayuda="Sube o baja el plano del suelo (el valor de Preferencias › Visualización).")
+        m.addAction(self.ctl.acciones["inspeccion_limpia"])
         m.addSeparator()
         a = m.addAction(icono("pantalla_completa"), "Activar pantalla completa\tControl+Mayúsculas+F")
         a.setToolTip("<b>Activar pantalla completa</b><br>La ventana ocupa toda la pantalla (mismo atajo para salir).")

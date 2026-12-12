@@ -164,6 +164,20 @@ def set_grid(sesion, show: bool | None = None, snap: bool | None = None, four_vi
             "angular_increment": rejilla["incremento_angular"]}
 
 
+@herramienta("set_clean_inspection", "inspeccion", "Inspección limpia de la ventana en vivo: oculta la rejilla y los "
+             "paneles (datos, navegador, cinta, timeline, comentarios) y deja la selección vacía para ver solo la pieza. "
+             "Con active=false vuelven la cámara, la selección, la rejilla y cada panel como estaban. No toca el "
+             "documento ni el historial de deshacer.")
+def set_clean_inspection(sesion, active: bool = True):
+    """
+    active: true entra en la inspección limpia; false sale y lo restaura todo.
+    """
+    poner = getattr(sesion, "inspeccion_limpia", None)
+    if poner is None:
+        raise error("APP_NOT_RUNNING", "La inspección limpia necesita la ventana en vivo.")
+    return {"active": poner(active)}
+
+
 @herramienta("set_flat_pattern_view", "chapa", "Activa solo el desarrollo de chapa o vuelve al modelo plegado. "
              "Admite deshacer.", modifica=True)
 def set_flat_pattern_view(sesion, active: bool = True, body: str | None = None):
