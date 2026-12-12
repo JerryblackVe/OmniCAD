@@ -481,9 +481,9 @@ class ViewCube(QWidget):
             d = objetivo[1]
             if sum(map(abs, d)) == 1:                      # una cara: su vista estándar
                 vista = next(v for n, _a, _b, _t, v in CARAS if tuple(n) == d)
-                self.visor.animar_vista(lambda: self.visor.vista(vista))
+                self.visor.animar_vista(lambda: self.visor.vista(vista, encuadrar=False))
             else:                                          # una arista (45°) o un vértice (isométrica)
-                self.visor.animar_vista(lambda: self.visor.vista_direccion(d))
+                self.visor.animar_vista(lambda: self.visor.vista_direccion(d, encuadrar=False))
 
     def leaveEvent(self, _e):
         self._hover = None

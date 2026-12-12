@@ -80,6 +80,19 @@ def test_las_caras_dan_la_vista_estandar_con_z_arriba(cubo):
     assert np.allclose(cubo.visor.R, [[0, 1, 0], [0, 0, 1], [1, 0, 0]], atol=1e-6)       # DERECHA: Y a la derecha, Z arriba
 
 
+def test_clic_en_el_cubo_orienta_sin_encuadrar(cubo):
+    """P-467: con un detalle ampliado y descentrado, el clic en cara, arista o vértice cambia solo la dirección:
+    el punto mirado y la escala (distancia) se conservan; «Ajustar» sigue encuadrando por orden explícita."""
+    v = cubo.visor
+    for d in ((1, 0, 0), (0, 0, 1), (1, -1, 0), (1, -1, 1)):
+        v.vista("iso")
+        v.objetivo, v.distancia = np.array([7.0, -3.0, 4.0]), 55.0
+        _clic(cubo, _centro_zona(cubo, d))
+        assert np.allclose(v.objetivo, [7, -3, 4]) and v.distancia == 55.0, d
+    v.encuadrar()
+    assert v.distancia != 55.0
+
+
 def test_vertice_es_la_isometrica_y_la_arista_a_45(cubo):
     cubo.visor.vista("frente")
     cubo.visor.vista_direccion((-1, -1, 1))

@@ -1221,7 +1221,8 @@ class Visor3D(QOpenGLWidget):
         self.config.camara = modo
         self.update()
 
-    def vista(self, nombre):
+    def vista(self, nombre, encuadrar=True):
+        """Vista estándar. Con `encuadrar=False` (clic en el cubo) solo cambia la dirección: el punto mirado y la escala se conservan."""
         self._cancelar_animacion()
         propia = self.vistas_cara.get(nombre)
         if propia:
@@ -1229,7 +1230,10 @@ class Visor3D(QOpenGLWidget):
         else:
             self._fijar_direccion(*VISTAS[nombre])
         self._orto_cara = nombre in VISTAS_CARAS
-        self.encuadrar()
+        if encuadrar:
+            self.encuadrar()
+        else:
+            self.update()
 
     def vista_inicio(self):
         """La casita del ViewCube: la vista Inicio elegida (ajustada a la escena o a distancia fija) o la isométrica."""
@@ -1249,14 +1253,17 @@ class Visor3D(QOpenGLWidget):
         """La cámara de ahora, para guardarla como Inicio."""
         return {"R": self.R.tolist(), "objetivo": self.objetivo.tolist(), "distancia": float(self.distancia), "modo": modo}
 
-    def vista_direccion(self, direccion):
+    def vista_direccion(self, direccion, encuadrar=True):
         """Vista desde una arista o un vértice del ViewCube: `direccion` = hacia dónde está el ojo, con Z arriba
-        (p. ej. (1, -1, 1) es la isométrica)."""
+        (p. ej. (1, -1, 1) es la isométrica). `encuadrar=False` conserva el punto mirado y la escala."""
         self._cancelar_animacion()
         x, y, z = (float(c) for c in direccion)
         self._fijar_direccion(math.degrees(math.atan2(y, x)), math.degrees(math.atan2(z, math.hypot(x, y))))
         self._orto_cara = False
-        self.encuadrar()
+        if encuadrar:
+            self.encuadrar()
+        else:
+            self.update()
 
     def poner_rotacion(self, R):
         """Pone el marco de la cámara (filas: derecha, arriba, atrás) sin mover el encuadre: los giros de 90° del
@@ -1267,7 +1274,7 @@ class Visor3D(QOpenGLWidget):
         self.update()
 
     # ------------------------------------------------------------ vistas animadas
-    DURACION_VISTA_S = 0.25
+    DURACION_VISTA_S = 0.15
 
     def _camara(self):
         return {"R": self.R.tolist(), "objetivo": self.objetivo.tolist(), "distancia": float(self.distancia),
