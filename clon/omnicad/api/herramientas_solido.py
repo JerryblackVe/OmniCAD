@@ -1593,7 +1593,7 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
     distance: type=translate con direction: desplazamiento en mm (número o expresión).
     axis: type=rotate: eje de construcción (id o nombre), arista recta o circular, cara cilíndrica o cónica, o línea o círculo de boceto {"sketch", "curve"}.
     angle: type=rotate: ángulo en grados (número o expresión).
-    origin_point: type=point_to_point o point_to_position: punto de partida (vértice [x, y, z], punto de construcción o {"sketch", "point"}).
+    origin_point: type=point_to_point o point_to_position: punto de partida (vértice [x, y, z], punto de construcción, {"sketch", "point"} o una cara o arista: su centro).
     destination_point: type=point_to_point: punto de llegada (mismas formas que origin_point).
     target_position: type=point_to_position: posición ABSOLUTA [x, y, z] (números o expresiones) a la que va origin_point; el cuerpo se traslada lo mismo.
     components: componentes enteros a mover o copiar (id o nombre; se mueven con sus subcomponentes); va solo, sin body, sketches ni lightweight.
@@ -1646,6 +1646,7 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
     t, g = translate or [0, 0, 0], rotate or [0, 0, 0]
     doc = sesion.doc
     from .herramientas_construccion import _PUNTO, _referencia
+    _PUNTO_O_CENTRO = _PUNTO | {"cara", "arista"}      # P-433: el centro de una cara o de un círculo
     nuevos = {}
     if type == "translate":
         nuevos = dict(tipo="traslacion")
@@ -1668,19 +1669,19 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
     elif type == "point_to_position":
         if origin_point is None or target_position is None or len(target_position) != 3:
             raise error("INVALID_ARGUMENTS", "type=point_to_position necesita origin_point y target_position [x, y, z].")
-        nuevos = dict(tipo="punto_a_posicion", origen=_referencia(sesion, origin_point, _PUNTO, ref_body, campo="origin_point"),
+        nuevos = dict(tipo="punto_a_posicion", origen=_referencia(sesion, origin_point, _PUNTO_O_CENTRO, ref_body, campo="origin_point"),
                       **dict(zip("xyz", map(texto_expr, target_position), strict=True)))
     elif type == "point_to_point":
         if origin_point is None or destination_point is None:
             raise error("INVALID_ARGUMENTS", "type=point_to_point necesita origin_point y destination_point.")
-        nuevos = dict(tipo="punto_a_punto", origen=_referencia(sesion, origin_point, _PUNTO, ref_body),
-                      destino=_referencia(sesion, destination_point, _PUNTO, ref_body))
+        nuevos = dict(tipo="punto_a_punto", origen=_referencia(sesion, origin_point, _PUNTO_O_CENTRO, ref_body),
+                      destino=_referencia(sesion, destination_point, _PUNTO_O_CENTRO, ref_body))
     if pivot_position is not None and len(pivot_position) != 3:
         raise error("INVALID_ARGUMENTS", "pivot_position: [x, y, z] en mm.")
     marco = _referencia(sesion, frame, {"plano", "cara"}, ref_body, "marco", "frame") if frame is not None else None
     pivote = {"tipo": "punto", "id": "O"} if pivot == "origin" else None
     if pivot_point is not None and type == "free":
-        pivote = _referencia(sesion, pivot_point, _PUNTO, ref_body)
+        pivote = _referencia(sesion, pivot_point, _PUNTO_O_CENTRO, ref_body)
     op = OpMover(doc.nuevo_id(), nombre_nuevo(doc, "Mover", OpMover), cuerpos=ids, componentes=comps, bocetos=bocetos, curvas_boceto=curvas, tipo="libre",
                  dx=texto_expr(t[0]), dy=texto_expr(t[1]), dz=texto_expr(t[2]),
                  rx=texto_expr(g[0]), ry=texto_expr(g[1]), rz=texto_expr(g[2]),

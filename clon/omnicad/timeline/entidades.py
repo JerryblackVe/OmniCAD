@@ -502,6 +502,15 @@ def como_punto(ent):
     raise ErrorReferencia("Se esperaba un punto.")
 
 
+def como_punto_centro(ent):
+    """P-433: como `como_punto`, pero una cara da su centro y una arista circular o elíptica cerrada, el de su círculo
+    (Mover/copiar: «Punto de giro», «Origen» y «Destino»). Se recalcula con la forma actual del paso anterior."""
+    if ent.punto is None and ent.forma is not None and ent.tipo in ("cara", "arista"):
+        from ..nucleo import construccion as cs
+        return np.asarray(cs.centro_cara(ent.forma) if ent.tipo == "cara" else cs.centro_arista(ent.forma), float)
+    return como_punto(ent)
+
+
 def direccion(ent):
     """Dirección de un eje, arista recta, normal de una cara plana o de un plano."""
     if ent.eje is not None:

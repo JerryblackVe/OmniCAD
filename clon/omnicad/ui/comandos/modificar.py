@@ -980,9 +980,9 @@ class MoverCopiar(Comando):
             Botones("tipo", "Tipo de desplazamiento", TIPOS_DESPLAZAMIENTO),
             Alternar("definir_pivote", "Definir punto de giro", "mov_pivote", icono_marcado="terminar", visible_si=t("libre"),
                      ayuda="Entrá al modo, elegí el punto y cerralo con Terminado."),
-            Seleccion("pivote", "Punto de giro", {"vertice", "punto"}, minimo=0,
+            Seleccion("pivote", "Punto de giro", {"vertice", "punto", "cara", "arista"}, minimo=0,
                       visible_si=lambda v: v.get("tipo") == "libre" and bool(v.get("definir_pivote")),
-                      ayuda="Centro de giro. Sin selección: el centro de los cuerpos."),
+                      ayuda="Centro de giro: un punto o el centro de una cara o de un círculo. Sin selección: el centro de los cuerpos."),
             Seleccion("direccion", "Dirección", {"eje", "arista_lineal", "cara_plana", "plano"}, minimo=0,
                       visible_si=t("traslacion"), ayuda="Sin selección: ejes X, Y, Z del diseño."),
             Seleccion("marco", "Alinear a", {"plano", "cara_plana"}, minimo=0, avanzado=True,
@@ -1001,9 +1001,9 @@ class MoverCopiar(Comando):
             Expresion("rz", "Ángulo Z", "0 deg", ANGULO, visible_si=t("libre"), grupo="Rotación", avanzado=True),
             Seleccion("eje", "Eje", EJE_GIRO, visible_si=t("rotacion")),
             Expresion("angulo", "Ángulo", "90 deg", ANGULO, visible_si=t("rotacion"), avanzado=True),
-            Seleccion("origen", "Origen", {"vertice", "punto"},
+            Seleccion("origen", "Origen", {"vertice", "punto", "cara", "arista"},
                       visible_si=t("punto_a_punto", "punto_a_posicion")),
-            Seleccion("destino", "Destino", {"vertice", "punto"}, visible_si=t("punto_a_punto")),
+            Seleccion("destino", "Destino", {"vertice", "punto", "cara", "arista"}, visible_si=t("punto_a_punto")),
             Expresion("x", "Posición X", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
             Expresion("y", "Posición Y", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
             Expresion("z", "Posición Z", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
@@ -1144,7 +1144,7 @@ class MoverCopiar(Comando):
                 pass
         if tipo == "libre":
             e = mp.entidad(v["pivote"][0], ctx.estado) if v.get("pivote") else None
-            pivote = ent.como_punto(e) if e is not None else centro
+            pivote = ent.como_punto_centro(e) if e is not None else centro
             c = np.asarray(pivote, float) + [L("dx"), L("dy"), L("dz")] @ E
             # P-139m: los giros son el anillo de Fusion (arco corto con asa oval; al agarrarlo, el anillo entero y la caja
             # «326.0 deg»). P-151: en 0° el asa del giro en X queda sobre la flecha Y, la de Y sobre Z y la de Z sobre X,
