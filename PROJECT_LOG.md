@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-12 · Traspaso Sesión B-738/P-397/SOL-39.** B-738 sigue Parcial (falta `deriv1_p0`, `param_rango` y `nudos` de Fusion por giro; commit 029d1cc0 en item/B-738). SOL-39 cerrado en item/SOL-39. Rojos previos en main: B-1185 y B-1186.
+- **2026-12-12 · SOL-39.** Mover/copiar › «Componentes»: panel, `move_body components=` y doc ya estaban; verificados mover, copiar con subcomponentes, editar, guardar/abrir y girar. Faltaba el fantasma y la regla en vivo (`_ids_objetivo`). Test: test_sol39_mover_componentes.
 - **2026-12-12 · P-435.** Mover/copiar: guías punteadas por eje (`_punteada`, `FantasmaMover.COLOR_EJE`) y medida por eje en la regla en vivo; solo dibujo, sin pasos. Test: test_p454_fantasma_regla_mover (test_p435). Captura offscreen mirada.
 - **2026-12-12 · B-1117.** Mover/copiar › Libre: los anillos giran sobre el eje correcto al combinar rotaciones (`AnilloAngulo.giro`, `_giro_anillo`). Test: test_b1117_anillos_giro.
 - **2026-12-12 · P-433.** Mover/copiar: «Punto de giro», «Origen» y «Destino» aceptan el centro de cara, arista o círculo (`como_punto_centro`; `move_body` igual). Test: test_p433_centros_mover.
