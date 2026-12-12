@@ -1041,6 +1041,17 @@ def copiar_cuerpos(op, estado, trsfs):
                 k = int(nuevo.rsplit(".c", 1)[1]) + 1
 
 
+def _medidas_de_patron(p):
+    """Claves de `p` (un patrón o una transformación de la multitransformación) que una macro ofrece según su forma."""
+    forma = p.get("forma_patron") or p.get("tipo")
+    if forma == "circular":
+        return [k for k in ("n", "angulo") if k in p]
+    if forma in ("rectangular", "ruta"):
+        dos = forma == "rectangular" and (p.get("dir2") or str(p.get("n2", 1)).strip() not in ("0", "1"))
+        return [k for k in ("n1", "d1", *(("n2", "d2") if dos else ())) if k in p]
+    return []
+
+
 class OpPatron(_OpCrear):
     """Patrón rectangular, circular, en ruta o en puntos de Fusion [SLD-PATTERNS] (el «en puntos» es el Point Pattern
     de FreeCAD; el giro en ruta, su Twisted Path Array).
@@ -1094,6 +1105,13 @@ class OpPatron(_OpCrear):
             return _ids_pasos(self.p) if self.p.get("objeto") == "operaciones" else []
         except ErrorOperacion:
             return []
+
+    ROTULOS_MACRO = {"n1": "cantidad", "d1": "distancia", "n2": "cantidad en la 2.ª dirección",
+                     "d2": "distancia en la 2.ª dirección", "n": "cantidad", "angulo": "ángulo"}
+
+    def claves_macro(self):
+        """La cantidad y la distancia (o el ángulo) de la forma elegida; las de las otras formas no se ofrecen."""
+        return _medidas_de_patron(self.p)
 
     def expresiones(self):
         xyz = list(self.p.get("coordenadas") or []) + [self.p.get("referencia_xyz") or []]
@@ -1287,6 +1305,19 @@ class OpMultitransformar(_OpCrear):
 
     pasos_repetidos = OpPatron.pasos_repetidos
 
+    def claves_macro(self):
+        """Las medidas de cada transformación, como «transformaciones.0.n1»; la escala ofrece su factor y su cantidad."""
+        try:
+            lista = self._lista()
+        except ErrorOperacion:
+            return []
+        return [f"transformaciones.{i}.{k}" for i, t in enumerate(lista)
+                for k in (("factor", "n") if t.get("tipo") == "escala" else _medidas_de_patron(t)) if k in t]
+
+    def rotulo_macro(self, clave):
+        _, i, k = clave.split(".")
+        return f"transformación {int(i) + 1}: {OpPatron.ROTULOS_MACRO.get(k, k)}"
+
     def expresiones(self):
         try:
             lista = self._lista()
@@ -1331,6 +1362,8 @@ class OpMultitransformar(_OpCrear):
     def _escalas(t, ctx, identidad):
         """[identidad, escala factor, escala factor², …] de una transformación de escala (n instancias con el original)."""
         n = t.get("n", 2)
+        if isinstance(n, str) and n.strip().isdigit():       # un campo de macro llega como texto
+            n = int(n)
         if isinstance(n, bool) or not isinstance(n, (int, float)) or int(n) != n or n < 2:
             raise ErrorOperacion("⚠ «n» tiene que ser un entero de al menos 2.")
         _sc()._exigir_instancias(int(n))

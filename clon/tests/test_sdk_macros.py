@@ -88,6 +88,78 @@ def test_una_macro_de_primitivas_tiene_campos_editables(datos):
     assert _volumen(otro) == pytest.approx(caja + cilindro, rel=1e-3)
 
 
+def _grabar(sesion, nombre, hacer):
+    _ok(sesion, "record_macro", action="start")
+    hacer()
+    return _ok(sesion, "record_macro", action="stop", name=nombre, title=nombre)["macro"]
+
+
+def _cuerpos(sesion):
+    return [c["id"] for c in _ok(sesion, "get_scene_info")["bodies"]]
+
+
+def test_macro_de_patron_ofrece_cantidad_y_distancia(datos):
+    """B-1168: un Patrón rectangular ofrece su cantidad y su distancia (no el ángulo ni el giro de otras formas)."""
+    sesion = Sesion()
+
+    def hacer():
+        _ok(sesion, "create_box", length=10, width=10, height=10)
+        _ok(sesion, "rectangular_pattern", bodies=_cuerpos(sesion), x_count=3, x_spacing="20 mm")
+    campos = {c["label"]: c for c in _grabar(sesion, "fila", hacer)["fields"]}
+    assert {"Patrón: cantidad", "Patrón: distancia"} <= set(campos) and not any("ángulo" in k for k in campos), campos
+    assert str(campos["Patrón: cantidad"]["default"]) == "3"
+    otro = Sesion()
+    _ok(otro, "run_macro", name="fila", values={campos["Patrón: cantidad"]["key"]: "5", campos["Patrón: distancia"]["key"]: "30 mm"})
+    assert len(_cuerpos(otro)) == 5 and _volumen(otro) == pytest.approx(5 * 1000.0)
+
+
+def test_macro_de_multitransformar_ofrece_las_medidas_de_cada_transformacion(datos):
+    sesion = Sesion()
+
+    def hacer():
+        _ok(sesion, "create_box", length=10, width=10, height=10)
+        _ok(sesion, "multi_transform", bodies=_cuerpos(sesion), transforms=[
+            {"type": "rectangular", "count": 2, "spacing": "20 mm", "axis": "x"},
+            {"type": "scale", "factor": "0.5", "count": 2}])
+    campos = {c["label"]: c for c in _grabar(sesion, "multi", hacer)["fields"]}
+    esperadas = {"Multitransformación: transformación 1: cantidad", "Multitransformación: transformación 1: distancia",
+                 "Multitransformación: transformación 2: factor", "Multitransformación: transformación 2: cantidad"}
+    assert esperadas <= set(campos), campos
+    iguales = Sesion()
+    _ok(iguales, "run_macro", name="multi")
+    otro = Sesion()
+    _ok(otro, "run_macro", name="multi", values={campos["Multitransformación: transformación 1: cantidad"]["key"]: "3",
+                                                 campos["Multitransformación: transformación 2: cantidad"]["key"]: "3"})
+    assert len(_cuerpos(iguales)) == 4 and len(_cuerpos(otro)) == 9
+
+
+def test_macro_de_eje_ofrece_diametro_y_largo_de_cada_tramo(datos):
+    sesion = Sesion()
+    macro = _grabar(sesion, "eje", lambda: _ok(sesion, "create_shaft", segments=[
+        {"diameter": 20, "length": 30}, {"diameter": 10, "length": 15}]))
+    campos = {c["label"]: c for c in macro["fields"]}
+    assert {"Eje escalonado: tramo 1: diámetro", "Eje escalonado: tramo 1: largo",
+            "Eje escalonado: tramo 2: diámetro", "Eje escalonado: tramo 2: largo"} <= set(campos), campos
+    otro = Sesion()
+    _ok(otro, "run_macro", name="eje")
+    normal = _volumen(otro)
+    largo2 = campos["Eje escalonado: tramo 2: largo"]["key"]
+    corto = Sesion()
+    _ok(corto, "run_macro", name="eje", values={largo2: "30 mm"})
+    assert _volumen(corto) == pytest.approx(normal + 3.141592653589793 * 5 ** 2 * 15, rel=1e-3)
+
+
+def test_chapa_y_restriccion_ya_ofrecen_sus_medidas(datos):
+    """B-1168: la chapa (`_OpChapa`) y la restricción de ensamble heredan `claves_modelo` y ya salían como campos."""
+    from types import SimpleNamespace
+
+    from omnicad.timeline.operaciones import clase_operacion
+    for tipo, esperado in (("pestana", "distancia"), ("plegar", "angulo"), ("restriccion", "desfase")):
+        op = clase_operacion(tipo)("p1")
+        macro = sdk_macros.desde_pasos(SimpleNamespace(operaciones=[op]), ["p1"], "x")
+        assert esperado in {c["param"] for c in macro["campos"]}, (tipo, macro["campos"])
+
+
 def test_dos_cajas_se_distinguen_por_su_paso(datos):
     sesion = Sesion()
     _ok(sesion, "record_macro", action="start")

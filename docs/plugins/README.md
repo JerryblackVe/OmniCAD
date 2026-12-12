@@ -320,7 +320,8 @@ pasos en un solo paso de deshacer.
   de la grabación (un cuerpo o una cara que ya existía) se vuelve a usar tal cual: si ya no está, falla con el motivo y no
   queda nada a medias. Por eso conviene grabar de punta a punta (boceto → sólido → empalme).
 - Las medidas editables salen de las medidas de cada paso (`10 mm`, `45 deg`, un parámetro; en una caja o un cilindro,
-  su ancho, largo, alto y radio). El tipo del campo es longitud, ángulo o número según lo que se grabó. Una macro
+  su ancho, largo, alto y radio; en un patrón, su cantidad y su distancia o ángulo; en una multitransformación, las de cada
+  transformación; en un eje escalonado, el diámetro y el largo de cada tramo). El tipo del campo es longitud, ángulo o número según lo que se grabó. Una macro
   grabada antes de esta versión sin campos se vuelve a grabar.
 
 Para agentes y la terminal (`omnicad call …`):
