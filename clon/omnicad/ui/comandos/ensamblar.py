@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QListWidget, QPushButton, 
 
 from ...timeline import contactos
 from ...timeline.operaciones import ErrorOperacion
-from ...timeline.ops_ensamblar import (RAIZ, CLAVES_MOVIMIENTO, MODOS_POSICION, MOVIMIENTOS, TIPOS_UNION, OpAnclar,
+from ...timeline.ops_ensamblar import (RAIZ, familia, CLAVES_MOVIMIENTO, MODOS_POSICION, MOVIMIENTOS, TIPOS_UNION, OpAnclar,
                                        OpCapturarPosicion, OpComponente, OpGrupoRigido, OpOrigenUnion,
                                        OpPosicionInicial, OpRestriccion, OpRevertirPosicion, OpUnion, OpVinculoMovimiento,
                                        _clave_movimiento, componente_por_ref, direccion_eje, eje_local, ejes_bola,
@@ -522,11 +522,15 @@ class OrigenUnion(Comando):
 
 
 def _componentes_de(v, ctx):
+    """Componentes de los cuerpos elegidos. `componente` (la ventana lo manda desde el navegador, B-1147): un cuerpo de su
+    familia vale por el componente mismo, aunque solo tenga subcomponentes."""
     comps = []
+    familia_pedida = familia(ctx.estado, v["componente"]) if v.get("componente") in ctx.estado.componentes else ()
     for h in v.get("cuerpos") or []:
         c = ctx.estado.cuerpos.get(h["ref"]["cuerpo"])
-        if c is not None and c.componente and c.componente not in comps:
-            comps.append(c.componente)
+        k = v["componente"] if c is not None and c.componente in familia_pedida else getattr(c, "componente", "")
+        if k and k not in comps:
+            comps.append(k)
     return comps
 
 
@@ -905,7 +909,7 @@ def _hits_de_componentes(ids, ctx):
             k = componente_por_ref(ctx.estado, ref)
         except ErrorOperacion:
             continue
-        cid = next((c for c, cu in ctx.estado.cuerpos.items() if cu.componente == k), None)
+        cid = next((c for c, cu in ctx.estado.cuerpos.items() if cu.componente in familia(ctx.estado, k)), None)
         if cid:
             salida.append(cid)
     return _hits_cuerpos(salida, ctx.estado)

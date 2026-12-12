@@ -34,7 +34,7 @@ from ..timeline import contactos, entidades as ent
 from ..timeline.operaciones import Contexto
 from ..timeline.ops_chapa import cuerpos_del_modelo
 from ..timeline.operaciones import ErrorOperacion
-from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, paso_de_fijar, ruta_componente,
+from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, familia, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, paso_de_fijar, ruta_componente,
                                       OpGrupoRigido, OpOrigenUnion, OpPosicionInicial, OpRevertirPosicion,
                                       OpRestriccion, OpUnion, OpVinculoMovimiento, es_fijo, exigir_numero, grupo_rigido,
                                       limites_expr, pose_de_componente, pose_de_reasignar, poses_de_estudio, principal_de, siguiente_accion)
@@ -814,7 +814,7 @@ def create_as_built_joint(sesion, origin: str | list[float], component2: str | N
         if k2 == comp1:
             raise error("INVALID_ARGUMENTS", "component2 es el mismo componente que el de origin.")
         estado = sesion.doc.estado_final
-        cuerpo2 = next((c for c in estado.cuerpos.values() if c.componente == k2), None)
+        cuerpo2 = next((c for c in estado.cuerpos.values() if c.componente in familia(estado, k2)), None)
         if cuerpo2 is None:
             raise error("COMPONENT_NOT_FOUND", f"El componente «{_nombre_comp(estado, k2)}» no tiene cuerpos.")
         ref2 = {"tipo": "cuerpo", "cuerpo": cuerpo2.id}
@@ -1433,7 +1433,7 @@ def drag_component(sesion, component: str, offset: list[float], point: list[floa
         raise error("INVALID_ARGUMENTS", "offset y point van como [x, y, z].")
     if not np.isfinite([*offset, *(point or ())]).all():
         raise error("INVALID_ARGUMENTS", "offset y point tienen que ser números finitos.")
-    cuerpo = next((c for c in estado.cuerpos.values() if c.componente == k), None)
+    cuerpo = next((c for c in estado.cuerpos.values() if c.componente in familia(estado, k)), None)
     if cuerpo is None:
         raise error("INVALID_ARGUMENTS", f"El componente «{component}» no tiene cuerpos que arrastrar.")
     if point is None:
