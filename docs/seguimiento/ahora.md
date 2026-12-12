@@ -10,6 +10,10 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
+| sdk-resto | B-1169 → B-1162 → B-1168 → B-1166 | Lo chico congelado del SDK (Gerardo, 12/12: «lo congelado primero») |
+| b1153-b1163 | B-1150 → B-1138 → B-1141…B-1148 | Cola de Ensamblar congelada |
+| sdk-motor | B-1158 → B-1156 → B-1157 → P-457 → P-458 (API) | Mover/copiar, lado MCP |
+| sdk-asas | B-1154 → B-1155 → P-451 (B-1159) → B-1160 → P-452 → P-455/456/454/453/459/460/461/462 → P-458 (tarjeta) | Mover/copiar, lado tarjeta y visor |
 | componentes-graves | B-1136 → B-1137 | Los 4 errores graves de componentes (arrancada 11/12) |
 | p268-sdk (worktree P-268) | P-268 | Prioridad 1 · [SDK 2.0 profesional](mejoras.md#p-268--sdk-20-profesional), según el [plan](../plugins/P-268_plan.md). Etapas 0–3c integradas en `main` el 7/12; falta verificar los criterios 1 y 2 en OmniCAD instalado y en máquina limpia sin red, La prueba del novato UX-19 pasó (E11, 8/12: 32 s y 27 s; arreglos en `main`). |
 | e4-solev-fusion (PC, Fusion abierto) | B-478 → H-121 → B-1077 | Solevación contra Fusion, uno por uno |
