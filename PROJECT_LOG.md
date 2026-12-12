@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · P-476.** Regla de escala en el visor (`ReglaEscala`, solo ortográfica, 1-2-5 × 10^k mm, sigue al zoom). Prueba: `test_regla_escala.py` (2 OK), ruff limpio, captura a 100 %. Rama `item/P-476`.
 - **2026-12-12 · B-1132.** Causa: Qt agranda un temporizador grueso hasta 5 % (60 → 62 ms). El test mira `interval() == 60` y `remainingTime() <= 64`. Prueba: `test_fl21_relleno_al_entrar.py` + `test_seguimiento.py` (614 OK), ruff limpio.
 OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-12 · B-1141.** `copiar_componente` deja la copia bajo el mismo padre y con `base`; prueba `test_b1141_copiar_subcomponente.py`.
