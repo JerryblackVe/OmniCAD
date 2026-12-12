@@ -47,4 +47,6 @@ def test_entrar_tras_un_boceto_pesado_rellena_sin_la_espera_larga(ventana):
     b = Boceto()
     b.agregar_circulo((0, 0), 5)
     ventana.modo_boceto.iniciar(b, PLANO, {"op": None, "plano": "XY", "marco": PLANO.marco()})
-    assert t.isActive() and t.remainingTime() <= 60
+    # Qt agranda un temporizador grueso hasta un 5 % (60 → 62 ms en el runner de Linux): lo que importa es que quedó en
+    # 60 ms y no en los 3000 que dejó el boceto pesado.
+    assert t.isActive() and t.interval() == 60 and t.remainingTime() <= 60 * 1.05 + 1
