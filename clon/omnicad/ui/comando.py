@@ -2053,7 +2053,7 @@ class PanelComando(QFrame):
                 self._mostrar(str(e), tipo="invalido")
                 self._mostrar_campo_invalido()
             except Exception as e:  # noqa: BLE001 — el análisis que falla se informa, no tumba la app
-                self._mostrar(f"⚠ {e}", tipo="error")
+                self._mostrar(str(e), tipo="error")
             self._previa_ok = True
             return
         try:
@@ -2092,7 +2092,7 @@ class PanelComando(QFrame):
                     return
             except Exception as e:  # noqa: BLE001 — fuera del arrastre, el error lo dice la forma exacta
                 if arrastrando:
-                    self._mostrar(f"⚠ {e}", tipo="error")
+                    self._mostrar(str(e), tipo="error")
                     self._previa_vista(None)
                     self.previa.emit(None)
                     return
@@ -2121,7 +2121,7 @@ class PanelComando(QFrame):
                 self._ms_previa = _firma_previa(op), (time.perf_counter() - inicio) * 1000, _magnitud_previa(self.ctx, op)
             self._previa_aislada = True
         except Exception as e:  # noqa: BLE001 — se muestra el error del kernel como en Fusion
-            self._mostrar(f"⚠ {e}", tipo="error")
+            self._mostrar(str(e), tipo="error")
             self._marcar_campo_de(e)
             self._previa_vista(None)
             self.previa.emit(None)
@@ -2381,7 +2381,7 @@ class PanelComando(QFrame):
                 # B-306: si el cálculo ya falló con estos valores, Aceptar no lo repite en la ventana (tardaría lo mismo).
                 if isinstance(e, FalloDelCalculo) and self.ultima_op is not None:
                     self._previa_aparte = self.ultima_op.a_dict() != self._op_hijo.a_dict()
-                self._mostrar(f"⚠ {e}", tipo="error")
+                self._mostrar(str(e), tipo="error")
                 self.previa.emit(None)
                 if self.manipuladores is not None and self.ultima_op is not None and \
                         self.ultima_op.a_dict() == self._op_hijo.a_dict():
@@ -2467,7 +2467,8 @@ class PanelComando(QFrame):
         """Estado del panel. `tipo`: instruccion (falta elegir algo), invalido (valor mal escrito), aviso, calculando o error;
         sin `tipo`, `aviso=True` es un aviso y lo demás un error. El símbolo acompaña al color."""
         tipo = tipo or ("aviso" if aviso else "error")
-        texto = texto.replace("⚠ ⚠", "⚠")      # B-611: el mensaje del kernel ya trae su ⚠ y el panel suma otro
+        if tipo in ("error", "aviso"):
+            texto = texto.lstrip("⚠ ")      # B-611/B-1155: el kernel ya trae su ⚠ y el panel suma su ✖: un solo ícono
         if registro_uso.activo is not None and texto and texto != self._uso_error:
             if tipo in ("error", "invalido"):
                 registrar_error(origen="comando", comando=self.comando.CLAVE, mensaje=texto,

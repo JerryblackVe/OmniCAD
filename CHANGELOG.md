@@ -68,6 +68,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Navegador:** con un tema oscuro y un fondo de visor claro (o al revés), los íconos de las carpetas y del engranaje se ven de nuevo.
 - **Ensamblar:** una pieza unida a un componente lo sigue siempre al mover ese componente con otra unión, sin importar cuál unión se creó primero. Un corte o una unión sobre cuerpos de un componente también lo sigue al accionar una unión. «Fijar / liberar» también funciona con componentes que no creó «Nuevo componente» (extrusiones, copias, STEP).
 - **Mover/copiar:** «Punto a punto», «Punto a posición» y «Rotar» sin datos ya no muestran un error rojo: piden el punto o el eje y Aceptar queda gris, como en Fusion.
+- **Tarjetas:** los mensajes de error llevan un solo ícono, ya no «✖ ⚠» juntos.
 - **Ensamblar:** una pieza unida a un componente lo sigue siempre al mover ese componente con otra unión, sin importar cuál unión se creó primero.
 - **Plugins:** al elegir un plugin, sus botones (Actualizar, Eliminar…) aparecen en su lugar de inmediato, ya no se ven un instante encima del texto de arriba.
 - **Uniones:** en el Navegador una unión se renombra con clic derecho › «Renombrar…», F2 o doble clic.
