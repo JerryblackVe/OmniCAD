@@ -90,6 +90,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Corregido
 - **Guardar:** un diseño con un paso de plugin que no puede leer su archivo (no lo elegiste en esta PC) conserva la foto buena del paso en vez de reemplazarla por el error.
 - **Derivación:** un diseño que trae una derivación a un archivo que no elegiste en esta PC no lo lee (tampoco de la red) hasta que lo elijas; antes lo abría sin avisar.
+- **Componentes desde el menú:** «Crear componentes a partir de cuerpos» ahora crea un componente por cada cuerpo elegido (antes juntaba todos en uno), en un solo paso de deshacer.
 - **Abrir un .f3d:** un ensamble de Fusion se abre con sus componentes (cada pieza en el suyo, con su nombre y sus copias), no como cuerpos sueltos.
 - **Exportar STEP:** el archivo lleva los componentes (también anidados) y el nombre de cada cuerpo, como Fusion; al abrirlo de nuevo quedan igual.
 - **Navegador:** un componente anclado ahora muestra «(anclado)» en su fila, igual que «(fijo)».

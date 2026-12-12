@@ -430,17 +430,19 @@ def test_menu_abre_comando_con_cuerpos_correctos(v, raiz, texto, clave):
     assert [h["ref"]["cuerpo"] for h in v.panel.valores[campo]] == (ids if raiz else [ids[1]])
 
 
-def test_crear_componente_desde_cuerpo_usa_seleccion_y_crea_operacion(v):
+def test_crear_componentes_a_partir_de_cuerpos_hace_uno_por_cuerpo_en_un_deshacer(v):
+    """ASM-18: el menú promete un componente por cuerpo (From Bodies); antes creaba uno solo con todos."""
     ids = list(v.doc.estado_final.cuerpos)
-    v.seleccionar_cuerpos([ids[0]])
+    assert len(ids) >= 2
+    v.seleccionar_cuerpos(ids[:2])
+    pasos = len(v.doc.operaciones)
     accion(menu_de(v, ids[1]), "Crear componentes a partir de cuerpos").trigger()
-    assert v.panel.comando.CLAVE == "nuevo_componente"
-    assert [h["ref"]["cuerpo"] for h in v.panel.valores["cuerpos"]] == [ids[1]]
-    op = v.panel.comando.construir(v.panel.valores, v.panel.ctx)
-    v.panel.cancelar()
-    v.doc.agregar(op)
-    assert v.doc.estado_final.cuerpos[ids[1]].componente == op.id
-    assert v.doc.estado_final.cuerpos[ids[0]].componente == ""
+    estado = v.doc.estado_final
+    comps = [estado.cuerpos[i].componente for i in ids[:2]]
+    assert all(comps) and comps[0] != comps[1]                      # cada cuerpo, su propio componente
+    assert all(estado.cuerpos[i].componente == "" for i in ids[2:])  # el no elegido queda en la raíz
+    v.doc.deshacer()
+    assert len(v.doc.operaciones) == pasos                           # un solo deshacer para los dos
 
 
 @pytest.mark.parametrize("raiz", [False, True])

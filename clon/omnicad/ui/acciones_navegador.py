@@ -93,6 +93,13 @@ def llamar(v, herramienta, **args):
     return r
 
 
+def componentes_de_cuerpos(v, clave):
+    """«Crear componentes a partir de cuerpos» (From Bodies de Fusion): un componente por cada cuerpo elegido, en un solo deshacer."""
+    cuerpos = [i for i in elementos(v, clave) if i in v.doc.estado_final.cuerpos]
+    if llamar(v, "create_component", bodies=cuerpos, from_bodies=True)["ok"]:
+        v.mensaje("Se creó 1 componente." if len(cuerpos) == 1 else f"Se crearon {len(cuerpos)} componentes, uno por cuerpo.")
+
+
 def organizar(v, accion, clave, grupo=None):
     ids = elementos(v, clave)
     nombre = ""
@@ -181,7 +188,7 @@ def menu(v, item):
     m.addSeparator()
     if tipo == "cuerpo":
         m.addAction("Mover/copiar", lambda: v._accion_navegador("mover", clave))
-        m.addAction("Crear componentes a partir de cuerpos", lambda: v._accion_navegador("nuevo_componente", clave))
+        m.addAction("Crear componentes a partir de cuerpos", lambda: componentes_de_cuerpos(v, clave))
         m.addAction("Configurar", v.acciones["configurar"].trigger)
         no_disponible(m, "Activar conjuntos de contactos")
         m.addAction("Material físico…", lambda: v._accion_navegador("material", clave))
