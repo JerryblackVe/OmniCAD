@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Mover/copiar:** al elegir una arista de un hueco que no es redondo (por ejemplo rectangular), el punto es el centro del hueco y no el de la cara.
 - **Mover/copiar:** «Punto de giro», «Origen» y «Destino» aceptan también el centro de una cara, de una arista o de un círculo (también desde el MCP y la CLI).
 - **Mover/copiar:** al arrastrar la tríada, su centro se engancha a esquinas, puntos medios y centros de cara de los otros cuerpos (con Ctrl se fija al más cercano).
 - **Mover/copiar:** al mover o girar se ve el contorno fantasma del original, la línea del movimiento y una regla en vivo con la distancia y el ángulo («23,5 mm · 45°»).

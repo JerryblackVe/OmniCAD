@@ -1133,7 +1133,7 @@ class MoverCopiar(Comando):
                 pass
         if tipo == "libre":
             e = mp.entidad(v["pivote"][0], ctx.estado) if v.get("pivote") else None
-            pivote = ent.como_punto_centro(e) if e is not None else centro
+            pivote = ent.como_punto_centro(e, ctx.estado) if e is not None else centro
             c = np.asarray(pivote, float) + [L("dx"), L("dy"), L("dz")] @ E
             # P-139m: los giros son el anillo de Fusion (arco corto con asa oval; al agarrarlo, el anillo entero y la caja
             # «326.0 deg»). P-151: en 0° el asa del giro en X queda sobre la flecha Y, la de Y sobre Z y la de Z sobre X,

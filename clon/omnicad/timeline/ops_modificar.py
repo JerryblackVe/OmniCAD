@@ -161,7 +161,7 @@ class OpMover(Operacion):
         A = lambda k: ctx.evaluar(p[k], ANGULO)  # noqa: E731
         if t == "libre":
             if p.get("pivote"):
-                piv = ent.como_punto_centro(_resolver(p["pivote"], estado))
+                piv = ent.como_punto_centro(_resolver(p["pivote"], estado), estado)
             elif p.get("pivote_xyz") is not None:   # B-559: donde se hizo clic sobre el cuerpo, como Fusion
                 piv = np.asarray(p["pivote_xyz"], float)
             else:                                   # pivote por defecto: centro de la selección
@@ -186,12 +186,12 @@ class OpMover(Operacion):
         if t in ("punto_a_punto", "punto_a_posicion"):
             if not p.get("origen"):
                 raise ErrorOperacion("Elegí el punto de origen.")
-            a = ent.como_punto_centro(_resolver(p["origen"], estado))
+            a = ent.como_punto_centro(_resolver(p["origen"], estado), estado)
             if t == "punto_a_posicion":
                 return _matriz_traslacion(np.array([L("x"), L("y"), L("z")]) - a)
             if not p.get("destino"):
                 raise ErrorOperacion("Elegí el punto de destino.")
-            return _matriz_traslacion(ent.como_punto_centro(_resolver(p["destino"], estado)) - a)
+            return _matriz_traslacion(ent.como_punto_centro(_resolver(p["destino"], estado), estado) - a)
         raise ErrorOperacion(f"Tipo de movimiento desconocido: {t}")
 
     def _mover_caras(self, estado, ctx):
