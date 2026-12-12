@@ -766,14 +766,22 @@ class AnilloAngulo(Angulo):
     def _r(self, g):
         return self.RADIO * self.esc(g, self.centro)
 
-    def __init__(self, clave, centro, eje, inicio, sigue=None, hacia_camara=False, caja_siempre=False, **kw):
+    def __init__(self, clave, centro, eje, inicio, sigue=None, hacia_camara=False, caja_siempre=False, giro=None, **kw):
+        self.giro = giro      # B-1117: función g → matriz 3×3 que lleva el anillo al eje en que su ángulo gira de verdad
         self.caja_siempre = caja_siempre        # B-468: el asa principal (Revolución) deja su caja abierta, como Fusion
         super().__init__(clave, centro, eje, inicio, caja="arrastre", **kw)
         self.base, self.sigue = self.centro.copy(), sigue
         self.u0 = self.u if hacia_camara else None    # P-151: el 0° del lado de la cámara, como la flecha de la tríada
+        self._eje_u = (self.eje.copy(), self.u.copy(), None if self.u0 is None else self.u0.copy())
 
     def _seguir(self, g):
         R = getattr(g.visor, "R", None)
+        if self.giro is not None:
+            M = np.asarray(self.giro(g), float)
+            eje0, u_0, u00 = self._eje_u
+            self.eje = M @ eje0
+            self.u, self.v = M @ u_0, np.cross(self.eje, M @ u_0)
+            self.u0 = None if u00 is None else M @ u00
         if self.u0 is not None and R is not None:
             self.u = -self.u0 if float(self.u0 @ np.asarray(R[2], float)) < 0 else self.u0
             self.v = np.cross(self.eje, self.u)

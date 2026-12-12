@@ -891,6 +891,17 @@ def _hits_bocetos(ids, estado):
             for b in ids or [] if b in estado.bocetos]
 
 
+def _giro_anillo(i, E, ry, rz):
+    """B-1117: matriz 3×3 que lleva el anillo `i` (0 X, 1 Y, 2 Z) al eje en que su ángulo gira de verdad. La receta compone
+    Rz·Ry·Rx sobre los ejes fijos del marco `E`: Rx gira sobre Rz·Ry·X, Ry sobre Rz·Y y Rz sobre Z."""
+    import numpy as np
+    from ...timeline.ops_modificar import _matriz_rotacion
+    cero = np.zeros(3)
+    Rz = _matriz_rotacion(cero, E[2], rz)[:3, :3]
+    Ry = _matriz_rotacion(cero, E[1], ry)[:3, :3]
+    return (Rz @ Ry, Rz, np.identity(3))[i]
+
+
 def _punto_clic(v):
     """Punto 3D del clic con que se eligió el primer cuerpo (Fusion pone ahí el pivote de la tríada); al editar, el
     guardado en el paso. None si no hay."""
@@ -1139,7 +1150,8 @@ class MoverCopiar(Comando):
             # «326.0 deg»). P-151: en 0° el asa del giro en X queda sobre la flecha Y, la de Y sobre Z y la de Z sobre X,
             # del lado de la cámara, como en Fusion: los tres arcos rodean la tríada.
             ejes = E
-            anillos = [mp.AnilloAngulo(clave, c, ejes[i], ejes[(i + 1) % 3], hacia_camara=True)
+            anillos = [mp.AnilloAngulo(clave, c, ejes[i], ejes[(i + 1) % 3], hacia_camara=True,
+                                       giro=lambda g, i=i: _giro_anillo(i, E, g.valor("ry"), g.valor("rz")))   # B-1117
                        for i, clave in enumerate(("rx", "ry", "rz"))]
             for a in anillos:
                 a.ayuda = ""          # el cartel del anillo es el de la inclinación de Extruir
