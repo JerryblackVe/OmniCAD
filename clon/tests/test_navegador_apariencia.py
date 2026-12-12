@@ -5,7 +5,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from omnicad.ui import temas
-from omnicad.ui.navegador import Navegador
+from omnicad.ui.navegador import ROL_ICONO, ROL_OJO, Navegador
 
 
 def _cerca(a, b, tolerancia=3):
@@ -80,3 +80,48 @@ def test_navegador_ojo_sigue_a_la_izquierda():
         assert senales == ["p1"]
     finally:
         nav.close()
+
+
+def test_iconos_de_las_filas_se_leen_con_cualquier_tema_y_entorno():
+    """B-1166: tema oscuro con lienzo claro (o al revés): las carpetas y el engranaje no se perdían sobre la fila."""
+    app = QApplication.instance() or QApplication([])
+    anterior = temas.clave_activa()
+    nav = Navegador()
+    arbol = nav.arbol
+    nav.actualizar("Pieza", [], [], set(),
+                   {k: True for k in ("todo", "origen", "planos", "cuerpos", "bocetos")},
+                   planos=[("p1", "Plano1")])
+    nav.show()
+    try:
+        for clave in temas.INCLUIDOS:
+            temas.activar(clave)
+            temas.aplicar_a_app(app)
+            for entorno in (None, False, True):
+                arbol.entorno_oscuro = lambda entorno=entorno: entorno
+                arbol.viewport().update()
+                app.processEvents()
+                c = temas.colores_navegador(entorno)
+                carpetas = [it for it in _filas(arbol) if it.data(0, ROL_ICONO) == "carpeta"]
+                assert carpetas, "el navegador debería tener carpetas"
+                pm = arbol.viewport().grab()
+                img, dpr = pm.toImage(), pm.devicePixelRatio()
+                for it in carpetas:
+                    rect = arbol.visualItemRect(it)
+                    x0 = rect.left() + 5 + (20 if it.data(0, ROL_OJO) is not None else 0)      # después del ojo
+                    ancho = range(round(x0 * dpr), round((x0 + 16) * dpr))
+                    alto = range(round((rect.center().y() - 8) * dpr), round((rect.center().y() + 8) * dpr))
+                    # El dibujo de la carpeta (trazo + relleno) se distingue de la fila: no pierde su borde.
+                    visibles = {img.pixelColor(px, py).name() for px in ancho for py in alto}
+                    assert any(temas.razon_contraste(color, c["nav_fila"]) >= 3 for color in visibles), (clave, entorno)
+    finally:
+        nav.close()
+        temas.activar(anterior)
+        temas.aplicar_a_app(app)
+
+
+def _filas(arbol):
+    pila = [arbol.topLevelItem(i) for i in range(arbol.topLevelItemCount())]
+    while pila:
+        it = pila.pop()
+        yield it
+        pila.extend(it.child(i) for i in range(it.childCount()))

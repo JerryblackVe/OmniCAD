@@ -1,4 +1,7 @@
 ## Registro
+- **2026-12-12 · B-1169.** Ya estaba resuelto por B-1167: el catálogo de 498 herramientas contaba la macro real de la PC (`macros.json`); sin ella son 497 y `herramientas.md` coincide. Prueba: `tests/test_doc_agentes.py` 38 OK con el `macros.json` real presente.
+- **2026-12-12 · B-1162.** `build_plugin_request` solo arma texto (sin disco ni red): el test de modos la admite con `SOLO_ARMAN_TEXTO`, sigue en Explicar. `tests/test_asistente_prompt.py`.
+- **2026-12-12 · B-1168.** Macros: `claves_macro()` (base = `claves_modelo`, sin tocar la tabla de parámetros) y rutas con puntos en los campos; Patrón, Multitransformar y Eje ofrecen cantidad, distancia/ángulo, factor y tramos. Chapa y Restricción ya andaban. `tests/test_sdk_macros.py`.
 - **2026-12-11 · B-1167.** `tests/conftest.py`: fixture autouse `_macros_en_carpeta_propia` (cada prueba tiene su macros.json vacío; ninguna lee el de la PC). Verde con el macros.json real presente y con LOCALAPPDATA vacío.
 - **2026-12-11 · B-1163 a B-1165 (SDK).** Macros: las medidas de una caja/cilindro ahora son campos (`desde_pasos` usa `claves_modelo`, tarjeta con 5 campos; MCP igual). «Parar macro» sin nombre vuelve a preguntar con aviso. Galería y Plugins: ancho mínimo = lo que contienen. Tests: test_sdk_macros, test_b1163_ancho_de_los_dialogos.
 - **2026-12-11 · B-1153.** (B-1163 lo cerró item/B-1165.) `_seguidores` (`ops_ensamblar.py`) suma al grupo que mueve una unión lo que otra unión anterior ató a él; prueba `test_b1153_tapa_sigue.py` (2 OK; el orden de E11 estaba rojo). B-1163: ancho mínimo de Galería y Plugins según su contenido; `test_sdk_galeria.py::test_b1163…`. Rama `item/B-1153`.
@@ -2640,6 +2643,11 @@
 - **2026-11-21 · Traspaso E1 (B-512 Parcial; sin ítem).** 1) B-512 curvatura arco–spline R ≤ 0,5 arreglada en `~/OmniCAD-B-512` (solver.py `_semilla_curvatura`, sin commit; el worktree trae además cambios de E8 para separar). 2) Queda de B-512 solo `extrude` con cota inválida (sin repro). 3) Próximo: el ítem de boceto que mande el coordinador.
 - [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.
 ## Registro
+- **2026-12-12 · Traspaso sdk-cierre.** Tanda 4 cerrada, sin push ni merge: item/B-1169 (9bfd7a8b), item/B-1162 (b777784a), item/B-1168 (54d73835), item/B-1166 (86c29134).
+  Verde: ruff limpio y tests de cada ítem con turno (B-1166: 760 passed). `ponytail-review` hecha a mano sobre cada diff (sin hallazgos que frenen).
+  Pendiente del maestro: integrar las 4 ramas. Macros viejas sin campos hay que regrabarlas (B-1168). Doc de agentes: regenerar con LOCALAPPDATA vacío.
+  Siguiente: nada abierto en mi cola; la sesión puede vaciarse.
+- **2026-12-12 · B-1166.** Tema oscuro con lienzo claro (o al revés): las filas del Navegador toman la paleta del lienzo pero sus íconos grises seguían la del tema y se perdían (carpetas, engranaje). `iconos_tema.pixmap_en_paleta` + `temas.fila_oscura`; el delegado dibuja con la paleta de la fila. Prueba `test_navegador_apariencia.py::test_iconos_de_las_filas_se_leen_con_cualquier_tema_y_entorno`; captura a 100 % antes/después.
 - **2026-12-11 · Traspaso sdk-cierre (P-440, P-431, P-423, B-1149).** Hecho: P-440 `c1673255` (Parcial: precalentado = decide el maestro, recomendado NO) y P-431 `de373f50` (SDK 1.31), ramas apiladas item/P-440 → item/P-431; sin push ni merge.
   Sigue P-423: `worktree_item.sh crear P-423`, `git merge --ff-only item/P-431`. Plugin de compuesta (`sdk_compuesto.py:65`) envuelve el error sin `campo`: mapear el campo de la tarjeta; ya hay 1 renglón (P-410).
   Después B-1149: `test_caida_dueno_grupo_real_barrera` usa killpg/SIGKILL y /proc (solo Linux) y no tiene skipif; falta skipif no-Linux y comprobar que `test_caida_dueno_backend_produccion` cubre Windows.

@@ -219,6 +219,18 @@ class OpEje(Operacion):
         return (super().dependencias() | ent.dependencias_de(self.p.get("plano"), self.p.get("centro"))
                 | _deps_objetivo(self.p.get("objetivos"))) - {self.id}
 
+    def claves_macro(self):
+        """El corrimiento y, de cada tramo, su diámetro y su largo («tramos.1.largo»)."""
+        tramos = [f"tramos.{i}.{k}" for i, t in enumerate(self.p.get("tramos") or []) if isinstance(t, dict)
+                  for k in ("diametro", "largo") if isinstance(t.get(k), (str, int, float))]
+        return super().claves_macro() + tramos
+
+    def rotulo_macro(self, clave):
+        if not clave.startswith("tramos."):
+            return super().rotulo_macro(clave)
+        _, i, k = clave.split(".")
+        return f"tramo {int(i) + 1}: {'diámetro' if k == 'diametro' else 'largo'}"
+
     def expresiones(self):
         salida = super().expresiones()
         for t in self.p.get("tramos") or []:

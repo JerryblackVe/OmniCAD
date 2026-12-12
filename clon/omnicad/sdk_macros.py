@@ -74,7 +74,7 @@ def validar(nombre, macro):
         _exigir(isinstance(c, dict) and isinstance(c.get("clave"), str) and c["clave"] not in claves
                 and isinstance(c.get("etiqueta"), str) and c["etiqueta"].strip() and c.get("tipo") in _TIPOS_CAMPO
                 and type(c.get("paso")) is int and 0 <= c["paso"] < len(limpios) and isinstance(c.get("param"), str)
-                and c["param"] in limpios[c["paso"]]["params"] and type(c.get("defecto")) in (str, int, float),
+                and _hoja(limpios[c["paso"]]["params"], c["param"])[0] is not None and type(c.get("defecto")) in (str, int, float),
                 f"Macro «{nombre}»: una medida está mal armada ({c.get('clave') if isinstance(c, dict) else c!r})")
         claves.add(c["clave"])
         listos.append({k: c[k] for k in ("clave", "etiqueta", "tipo", "paso", "param", "defecto")})
@@ -141,6 +141,23 @@ def pasos_grabados(doc):
     return [o.id for o in doc.operaciones if o.id not in inicio]
 
 
+def _hoja(params, ruta):
+    """(contenedor, clave) de la ruta «tramos.1.largo» dentro de `params` (lista o dict); (None, None) si no existe."""
+    *camino, ultima = ruta.split(".")
+    actual = params
+    for parte in camino:
+        try:
+            actual = actual[int(parte)] if isinstance(actual, list) else actual[parte]
+        except (KeyError, IndexError, ValueError, TypeError):
+            return None, None
+    try:
+        clave = int(ultima) if isinstance(actual, list) else ultima
+        actual[clave]                                   # noqa: B018 (solo comprueba que existe)
+    except (KeyError, IndexError, ValueError, TypeError):
+        return None, None
+    return actual, clave
+
+
 def _tipo_campo(valor):
     texto = str(valor)
     if _UNIDAD_ANGULO.search(texto):
@@ -162,10 +179,11 @@ def desde_pasos(doc, ids, titulo, icono="caja"):
         paso = {k: d[k] for k in _CLAVES_PASO if k in d}
         pasos.append(paso)
         quien = getattr(op, "ETIQUETAS", {}).get(paso["params"].get("forma"), op.ETIQUETA)   # «Cilindro», no «Primitiva»
-        for k in op.claves_modelo():       # las medidas del paso (una primitiva las declara aquí, no en EXPRESIONES)
-            valor = paso["params"].get(k)
+        for k in op.claves_macro():        # las medidas del paso (una primitiva las declara aquí, no en EXPRESIONES)
+            contenedor, clave = _hoja(paso["params"], k)
+            valor = None if contenedor is None else contenedor[clave]
             if type(valor) in (str, int, float) and str(valor).strip() and len(campos) < TOPE_CAMPOS:
-                etiqueta = f"{quien}: {k.replace('_', ' ')}"
+                etiqueta = f"{quien}: {op.rotulo_macro(k)}"
                 if any(c["etiqueta"] == etiqueta for c in campos):          # dos cajas: se distinguen por su paso
                     etiqueta += f" (paso {n + 1})"
                 campos.append({"clave": f"p{n + 1}_{k}", "etiqueta": etiqueta, "tipo": _tipo_campo(valor),
@@ -219,7 +237,9 @@ def correr(macro, sesion, valores, nombre=""):
         paso["id"] = nuevos[original["id"]]
         for c in macro["campos"]:
             if c["paso"] == n and c["clave"] in valores:
-                paso["params"][c["param"]] = valores[c["clave"]]
+                contenedor, clave = _hoja(paso["params"], c["param"])
+                if contenedor is not None:
+                    contenedor[clave] = valores[c["clave"]]
         try:
             doc.agregar(operacion_desde_dict(paso))
         except (ErrorDocumento, ErrorOperacion) as e:
