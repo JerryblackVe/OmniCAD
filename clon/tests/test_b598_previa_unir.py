@@ -9,6 +9,7 @@ from _calculo_aparte import esperar_barra
 from omnicad import api
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import referencias as refs
+from omnicad.timeline import operaciones as ops
 from omnicad.timeline.operaciones import operacion_desde_dict
 from omnicad.ui.comando import hit_desde_ref
 from omnicad.ui.comandos.solido import Extruir
@@ -89,6 +90,7 @@ def test_si_aceptar_no_puede_unir_lo_dice_en_un_renglon(ventana, monkeypatch):
 
     def no_une(a, b, operacion, *r, **k):
         raise geo.ErrorGeometria("No se pudo unir")
+    monkeypatch.setattr(ops, "_unir_de_una", lambda *a: None)   # B-972: la base sola va por la unión pegada; acá, el camino de geo.booleano
     monkeypatch.setattr(geo, "booleano", no_une)
     QTest.mouseClick(p.boton_ok, Qt.LeftButton)
     esperar_barra(v)
