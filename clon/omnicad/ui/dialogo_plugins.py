@@ -203,6 +203,9 @@ class DialogoPlugins(QDialog):
         self.setTabOrder(self.galeria, self.pedir)
         self.setTabOrder(self.pedir, self.instalar)
         self.setTabOrder(self.instalar, self.boton_cancelar)
+        # B-1163: el ancho mínimo por letras no alcanza con la letra grande o la pantalla escalada: el pie entero entra.
+        margen = layout.contentsMargins()
+        self.setMinimumWidth(max(self.minimumWidth(), pie.minimumSize().width() + margen.left() + margen.right()))
         # Alto de partida: al elegir otro plugin cambia la lista, no la ventana.
         self.resize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 22)
         self._items = {}

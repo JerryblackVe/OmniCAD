@@ -71,6 +71,33 @@ def test_cambiar_una_medida_al_correr(datos):
     assert _volumen(otro) == pytest.approx(1600.0)
 
 
+def test_una_macro_de_primitivas_tiene_campos_editables(datos):
+    """B-1165: las medidas de una caja o un cilindro (primitivas) también son campos; antes la macro salía sin ninguno."""
+    sesion = Sesion()
+    _ok(sesion, "record_macro", action="start")
+    _ok(sesion, "create_box", length=50, width=50, height=50)
+    _ok(sesion, "create_cylinder", radius=15, height=30, x=100)
+    macro = _ok(sesion, "record_macro", action="stop", name="pieza", title="Pieza")["macro"]
+    etiquetas = {c["label"]: c for c in macro["fields"]}
+    assert {"Caja: ancho", "Caja: largo", "Caja: alto", "Cilindro: radio", "Cilindro: alto"} <= set(etiquetas), etiquetas
+    assert etiquetas["Caja: ancho"]["default"] == "50.0"
+    otro = Sesion()
+    _ok(otro, "run_macro", name="pieza", values={etiquetas["Caja: alto"]["key"]: "10", etiquetas["Cilindro: radio"]["key"]: "5"})
+    caja = 50 * 50 * 10
+    cilindro = 3.141592653589793 * 5 ** 2 * 30
+    assert _volumen(otro) == pytest.approx(caja + cilindro, rel=1e-3)
+
+
+def test_dos_cajas_se_distinguen_por_su_paso(datos):
+    sesion = Sesion()
+    _ok(sesion, "record_macro", action="start")
+    _ok(sesion, "create_box", length=10, width=10, height=10)
+    _ok(sesion, "create_box", length=20, width=20, height=20, x=50)
+    campos = _ok(sesion, "record_macro", action="stop", name="dos", title="Dos")["macro"]["fields"]
+    etiquetas = [c["label"] for c in campos]
+    assert len(set(etiquetas)) == len(etiquetas) and "Caja: ancho (paso 2)" in etiquetas, etiquetas
+
+
 def test_editar_el_valor_de_fabrica_y_borrar(datos):
     sesion = Sesion()
     _grabar_caja(sesion)
@@ -219,3 +246,34 @@ def test_si_falla_la_recarga_el_mensaje_dice_que_quedo_guardada(datos, ventana, 
     assert "cubo" in sdk_macros.leer()                               # se guardó
     assert any("quedó guardada" in a for a in avisos) and not any("No se pudo guardar" in a for a in avisos)
     assert boton.text() == "Grabar macro"
+
+
+def test_parar_macro_sin_nombre_avisa_y_no_cierra(datos, ventana, monkeypatch):
+    """B-1164: con el nombre vacío el cuadro vuelve a preguntar diciendo que falta; la grabación sigue hasta guardarla."""
+    preguntas, respuestas = [], iter([("", True), ("   ", True), ("Cubo", True)])
+
+    def pedir(_padre, _titulo, pregunta, *a, **k):
+        preguntas.append(pregunta)
+        return next(respuestas)
+
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(pedir))
+    boton = ventana.acciones["macro_grabar"]
+    boton.trigger()
+    _ok(Sesion(ventana.doc), "create_box", length=10, width=10, height=10)
+    boton.trigger()
+    assert len(preguntas) == 3 and "Falta el nombre" not in preguntas[0]
+    assert all("Falta el nombre" in p for p in preguntas[1:]) and all(len(p.splitlines()) == 1 for p in preguntas)
+    assert "cubo" in sdk_macros.leer() and boton.text() == "Grabar macro"
+
+
+def test_cancelar_el_nombre_sigue_grabando_y_lo_dice(datos, ventana, monkeypatch):
+    avisos = []
+    monkeypatch.setattr(ventana, "mensaje", lambda texto, *a, **k: avisos.append(texto))
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: ("", False)))
+    boton = ventana.acciones["macro_grabar"]
+    boton.trigger()
+    _ok(Sesion(ventana.doc), "create_box", length=10, width=10, height=10)
+    boton.trigger()
+    assert sdk_macros.grabando(ventana.doc) and boton.text() == "Parar macro" and sdk_macros.leer() == {}
+    assert any("Sigue grabando" in a for a in avisos)
+    sdk_macros.cancelar(ventana.doc)

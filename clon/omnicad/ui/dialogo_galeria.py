@@ -60,7 +60,7 @@ class DialogoGaleria(QDialog):
         self.botones = {}
         cuerpo = QWidget()
         self._lista = QVBoxLayout(cuerpo)
-        scroll = QScrollArea(widgetResizable=True)
+        self._scroll = scroll = QScrollArea(widgetResizable=True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(cuerpo)
         layout.addWidget(scroll, 1)
@@ -80,8 +80,8 @@ class DialogoGaleria(QDialog):
         pie.addStretch(1)
         pie.addWidget(cerrar)
         layout.addLayout(pie)
-        self.resize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 30)
         self._llenar()
+        self.resize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 30)
 
     def _llenar(self):
         while (item := self._lista.takeAt(0)) is not None:
@@ -99,6 +99,15 @@ class DialogoGaleria(QDialog):
         for tarjeta in tarjetas:
             self._lista.addWidget(self._tarjeta(tarjeta))
         self._lista.addStretch(1)
+        self._ancho_para_las_tarjetas()
+
+    def _ancho_para_las_tarjetas(self):
+        """B-1163: sin barra horizontal, una tarjeta más ancha que la ventana deja «Instalar» cortado: el ancho mínimo
+        es el de lo que de verdad contiene la tarjeta (captura, permisos y botón), con el marco y la barra vertical."""
+        margen = self.layout().contentsMargins()
+        pedido = (self._scroll.widget().minimumSizeHint().width() + 2 * self._scroll.frameWidth()
+                  + self._scroll.verticalScrollBar().sizeHint().width() + margen.left() + margen.right())
+        self.setMinimumWidth(max(self.minimumWidth(), pedido))
 
     def _tarjeta(self, t):
         marco = QFrame()

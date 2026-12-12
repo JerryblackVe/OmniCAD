@@ -2191,9 +2191,15 @@ class VentanaPrincipal(QMainWindow):
             self._texto_macro(boton, "Grabar macro")
             self.mensaje("No hiciste ningún paso: no se grabó nada.")
             return
-        titulo, ok = QInputDialog.getText(self, "Parar macro", "Nombre del botón:")
-        if not ok or not titulo.strip():
-            return                                           # sigue grabando: nada se pierde
+        pregunta = "Nombre del botón:"
+        while True:
+            titulo, ok = QInputDialog.getText(self, "Parar macro", pregunta)
+            if not ok:
+                self.mensaje("Sigue grabando: tocá «Parar macro» cuando termines.")
+                return                                       # sigue grabando: nada se pierde
+            if titulo.strip():
+                break
+            pregunta = "⚠ Falta el nombre. Nombre del botón:"   # B-1164: sin nombre no se cierra ni se calla
         try:
             nombre = mac.nombre_libre(titulo, mac.leer())
             mac.terminar(self.doc, nombre, titulo.strip()[:60])
