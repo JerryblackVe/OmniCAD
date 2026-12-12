@@ -263,7 +263,7 @@ def test_p187_soltar_una_herramienta_en_un_grupo_de_boceto_la_ancla_y_se_guarda(
                 if any(b.defaultAction() is v.acciones["sk_empalme"] for b in z.findChildren(QToolButton)))
     mime = QMimeData()
     mime.setData(MIME_COMANDO, b"sk_chaflan")
-    zona.dropEvent(QDropEvent(QPointF(3, 3), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
+    zona.dropEvent(QDropEvent(QPointF(zona.width() - 1, 3), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
     assert cp.leer(v.prefs["cinta/personal"])["BOCETO/MODIFICAR"][-1] == "sk_chaflan"
     avisos = []
     v.cinta.aviso.connect(avisos.append)

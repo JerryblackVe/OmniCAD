@@ -426,6 +426,10 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #pestana:checked { background: transparent; border-bottom-color: $acento; }
 #titulo_grupo { font-size: $fs8; padding: 0 6px; border-radius: 0; }
 #boton_cinta { font-size: $fs8; padding: 3px 4px 1px 4px; border-radius: 4px; }
+#listo_reorg { font-size: $fs8; padding: 0 10px; border-radius: 4px; border: 1px solid $boton_primario;
+               background: $boton_primario; color: $boton_primario_texto; }      /* P-421: termina de reorganizar */
+#listo_reorg:hover { background: $boton_primario_hover; }
+#zona_reorg { border: 1px dashed $acento; border-radius: 4px; }
 #espacio_trabajo { border: 1px solid $boton_primario; border-radius: 4px; background: $boton_primario;
                    color: $boton_primario_texto; font-size: $fs9; font-weight: 600; padding: 0 14px; }
 #espacio_trabajo:hover { background: $boton_primario_hover; }  /* relleno con el acento, como en docs/diseno/ */

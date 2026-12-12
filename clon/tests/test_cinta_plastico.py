@@ -72,7 +72,7 @@ def test_crear_de_plastico_es_el_de_solido_mas_los_de_plastico(cinta):
     assert bloque == ["Saliente", "Grampa", "Labio", "Apoyo", "Patron geometrico"]
     assert plas[:i] + plas[i + 5:] == sol, "CREAR de PLÁSTICO debe tener los comandos de SÓLIDO, en el mismo orden"
     # los comandos reales son la misma QAction (los grisados son nuevas en cada menú)
-    reales = [a for a in _menu(pag_sol, "CREAR") if a.isEnabled() and a.menu() is None]
+    reales = [a for a in _menu(pag_sol, "CREAR") if a.isEnabled() and a.menu() is None and a.text() != "Reorganizar botones"]   # P-421: la de cada menú es propia
     plas_obj = _menu(pag_pl, "CREAR")
     assert all(a in plas_obj for a in reales)
 

@@ -11,9 +11,9 @@ Regla de honestidad: un comando que OmniCAD no implementa aparece GRISADO (igual
 muestra los que no están disponibles); nunca un botón activo que no hace nada. Los comandos
 reales son QAction compartidas que crea la ventana y se buscan por clave.
 """
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QAction
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLayout, QMenu, QProxyStyle, QSizePolicy, QStackedWidget, QStyle,
+from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QSize, Qt, Signal
+from PySide6.QtGui import QAction, QDrag, QKeySequence, QPainter, QShortcut
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLayout, QMenu, QProxyStyle, QSizePolicy, QStackedWidget, QStyle,
                                QStyleOptionToolButton, QToolButton, QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, VERSION, deshabilitado
@@ -369,25 +369,96 @@ class _Pestana(QToolButton):
 
 
 MIME_COMANDO = "application/x-omnicad-comando"      # lo que arrastra el ⋮ de los menús (mas_comando.FiltroMas)
+MIME_ORDEN = "application/x-omnicad-orden"          # un botón del grupo que se está reorganizando (P-421)
 
 
 class _ZonaSoltar(QWidget):
-    """Los botones grandes de un grupo: acepta una herramienta arrastrada desde un menú de la cinta (P-187)."""
-    soltado = Signal(str)
+    """Los botones grandes de un grupo: acepta una herramienta arrastrada desde un menú de la cinta (P-187) y, en modo
+    reorganizar, un botón del mismo grupo (P-421). Ambos dicen en qué lugar de la fila se soltaron."""
+    soltado = Signal(str, int)      # clave, lugar: viene de un menú
+    movido = Signal(str, int)       # clave, lugar: es un botón del grupo
 
     def __init__(self):
         super().__init__()
         self.setAcceptDrops(True)
+        self.setAttribute(Qt.WA_StyledBackground, True)      # `#zona_reorg` de temas.py: el borde del grupo que se reorganiza
         self.setMinimumWidth(24)      # con 0 botones igual hay dónde soltar
+        self._marca = None
+
+    def _lugar(self, x):
+        """Cuántos botones visibles quedan a la izquierda de `x`: el lugar donde entra lo soltado."""
+        botones = [b for b in self.findChildren(QToolButton, "boton_cinta") if not b.isHidden()]
+        return sum(b.geometry().center().x() < x for b in botones)
+
+    def _marcar(self, lugar):
+        if lugar != self._marca:
+            self._marca = lugar
+            self.update()
 
     def dragEnterEvent(self, e):
-        if e.mimeData().hasFormat(MIME_COMANDO):
+        if e.mimeData().hasFormat(MIME_COMANDO) or e.mimeData().hasFormat(MIME_ORDEN):
             e.acceptProposedAction()
 
+    def dragMoveEvent(self, e):
+        if e.mimeData().hasFormat(MIME_ORDEN):
+            self._marcar(self._lugar(e.position().x()))
+        e.acceptProposedAction()
+
+    def dragLeaveEvent(self, e):
+        self._marcar(None)
+
     def dropEvent(self, e):
-        if e.mimeData().hasFormat(MIME_COMANDO):
-            self.soltado.emit(bytes(e.mimeData().data(MIME_COMANDO)).decode())
-            e.acceptProposedAction()
+        datos, lugar = e.mimeData(), self._lugar(e.position().x())
+        self._marcar(None)
+        for mime, senal in ((MIME_COMANDO, self.soltado), (MIME_ORDEN, self.movido)):
+            if datos.hasFormat(mime):
+                senal.emit(bytes(datos.data(mime)).decode(), lugar)
+                e.acceptProposedAction()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self._marca is None:
+            return
+        botones = [b for b in self.findChildren(QToolButton, "boton_cinta") if not b.isHidden()]
+        x = (botones[self._marca].geometry().left() - 1 if self._marca < len(botones)
+             else botones[-1].geometry().right() + 1 if botones else 0)
+        p = QPainter(self)
+        p.fillRect(x - 1, 0, 3, self.height(), self.palette().highlight())
+
+
+class _Arrastre(QObject):
+    """P-421: en modo reorganizar los botones del grupo no ejecutan nada: se arrastran (o se mueven con ← →)."""
+
+    def __init__(self, boton, clave, mover, al_terminar):
+        super().__init__(boton)
+        self.boton, self.clave, self.mover, self.al_terminar, self.origen = boton, clave, mover, al_terminar, None
+        boton.installEventFilter(self)
+        boton.setCursor(Qt.OpenHandCursor)
+        boton.setFocusPolicy(Qt.StrongFocus)
+
+    def eventFilter(self, _obj, e):
+        tipo = e.type()
+        if tipo == QEvent.MouseButtonPress and e.button() == Qt.LeftButton:
+            self.origen = e.position().toPoint()
+            return True
+        if tipo == QEvent.MouseMove and self.origen is not None and e.buttons() & Qt.LeftButton:
+            if (e.position().toPoint() - self.origen).manhattanLength() >= QApplication.startDragDistance():
+                self.origen = None
+                datos = QMimeData()
+                datos.setData(MIME_ORDEN, self.clave.encode())
+                arrastre = QDrag(self.boton)
+                arrastre.setMimeData(datos)
+                arrastre.setPixmap(self.boton.grab())
+                arrastre.exec(Qt.MoveAction)
+                self.al_terminar()      # recién ahora: rehacer la cinta con el arrastre andando borraría este botón
+            return True
+        if tipo == QEvent.MouseButtonRelease:
+            self.origen = None
+            return True
+        if tipo == QEvent.KeyPress and e.key() in (Qt.Key_Left, Qt.Key_Right):
+            self.mover(self.clave, -1 if e.key() == Qt.Key_Left else 1)
+            return True
+        return tipo in (QEvent.MouseButtonDblClick, QEvent.ContextMenu)
 
 
 class Cinta(QWidget):
@@ -439,6 +510,10 @@ class Cinta(QWidget):
         self.pestanas = []
         self._personal = {}               # P-164: «PESTAÑA/GRUPO» → botones elegidos en Preferencias › Cinta
         self._ocultas = set()             # P-394: herramientas que la persona ocultó
+        self._movimiento = None           # P-421: (sección, clave, lugar) soltado, a aplicar cuando termina el arrastre
+        self._reorg = None                # P-421: «PESTAÑA/GRUPO» que se está reorganizando desde su menú
+        self._atajo_listo = QShortcut(QKeySequence(Qt.Key_Escape), self, self.terminar_reorganizar)
+        self._atajo_listo.setEnabled(False)
         self.simple = simple              # UX-16: la cinta del modo simple muestra menos botones grandes
         self._paginas = [*PESTANAS, *CONTEXTUALES]       # (nombre, grupos) de cada página de la pila, en su orden
         for i, (nombre, grupos) in enumerate(PESTANAS):
@@ -576,8 +651,9 @@ class Cinta(QWidget):
         self._separador(h)
         h.addWidget(self._grupo(None, ["asistente"], []))
 
-    def anclar(self, pestana, titulo, clave):
-        """Suelta `clave` como botón grande del grupo (P-187, como «Pin to toolbar» de Fusion); lo guarda la ventana."""
+    def anclar(self, pestana, titulo, clave, lugar=None):
+        """Suelta `clave` como botón grande del grupo, en `lugar` (P-187, como «Pin to toolbar» de Fusion; sin lugar,
+        al final); lo guarda la ventana."""
         seccion = f"{pestana}/{titulo}"
         if seccion not in cp.SECCIONES or clave not in self.acciones:
             return
@@ -587,9 +663,51 @@ class Cinta(QWidget):
         elif len(actual) >= cp.maximo(seccion):
             self.aviso.emit(f"La barra ya tiene {len(actual)} botones: quitá uno en Preferencias › Cinta.")
         else:
-            nuevo = {**self._personal, seccion: [*actual, clave]}
-            self.personalizar(nuevo)
-            self.cambio_personal.emit(nuevo)
+            self._guardar(seccion, [*actual[:lugar], clave, *actual[lugar:]] if lugar is not None else [*actual, clave])
+
+    def _guardar(self, seccion, claves):
+        nuevo = {**self._personal, seccion: claves}
+        self.personalizar(nuevo)
+        self.cambio_personal.emit(nuevo)
+
+    # ------------------------------------------------------------ reorganizar desde el menú del grupo (P-421)
+    def reorganizar(self, seccion):
+        """Los botones del grupo se arrastran para cambiar su orden hasta «Listo» o Esc; guarda lo mismo que Preferencias › Cinta."""
+        self._reorg = seccion
+        self._atajo_listo.setEnabled(True)
+        self.personalizar(self._personal, todas=True)
+        self.aviso.emit("Arrastrá los botones para cambiar su orden. Al terminar, tocá Listo o Esc.")
+
+    def terminar_reorganizar(self):
+        if self._reorg is not None:
+            self._reorg = None
+            self._atajo_listo.setEnabled(False)
+            self.personalizar(self._personal, todas=True)
+
+    def _aplicar_movimiento(self):
+        """Lo que se soltó en la zona, ya terminado el arrastre."""
+        movimiento, self._movimiento = self._movimiento, None
+        if movimiento:
+            self._mover(*movimiento)
+
+    def _mover(self, seccion, clave, lugar):
+        """Pone `clave` en `lugar` de la fila de `seccion` (arrastrado, `lugar` cuenta los botones a su izquierda)."""
+        claves = self.botones(seccion)
+        if clave not in claves:
+            return
+        desde = claves.index(clave)
+        claves.insert(lugar - (lugar > desde), claves.pop(desde))
+        if claves != self.botones(seccion):
+            self._guardar(seccion, claves)
+
+    def _mover_uno(self, seccion, clave, paso):
+        """Con el teclado: ← y → mueven el botón enfocado un lugar."""
+        claves = self.botones(seccion)
+        if clave in claves and 0 <= claves.index(clave) + paso < len(claves):
+            self._mover(seccion, clave, claves.index(clave) + (2 if paso > 0 else -1))
+            for b in self.findChildren(QToolButton, "boton_cinta"):
+                if b.property("clave") == clave and not b.isHidden():
+                    b.setFocus()
 
     def _grupo(self, titulo, rapidos, items, pestana=None):
         w = QWidget()
@@ -597,8 +715,11 @@ class Cinta(QWidget):
         v.setContentsMargins(2, 2, 2, 0)
         v.setSpacing(0)
         zona = _ZonaSoltar()
-        if pestana and titulo:
-            zona.soltado.connect(lambda clave: self.anclar(pestana, titulo, clave))
+        seccion = f"{pestana}/{titulo}" if pestana and titulo else None
+        reorganizando = seccion is not None and seccion == self._reorg
+        if seccion:
+            zona.soltado.connect(lambda clave, lugar: self.anclar(pestana, titulo, clave, lugar))
+            zona.movido.connect(lambda clave, lugar: setattr(self, "_movimiento", (seccion, clave, lugar)))
         botones = QHBoxLayout(zona)
         botones.setContentsMargins(0, 0, 0, 0)
         botones.setSpacing(2)
@@ -609,15 +730,28 @@ class Cinta(QWidget):
             b.setDefaultAction(a)
             b.setIconSize(QSize(28, 28))
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)     # el ancho lo pone ajustar_textos, ya con la fuente del tema
+            if reorganizando and isinstance(ref, str):
+                b.setProperty("clave", ref)
+                _Arrastre(b, ref, lambda clave, paso: self._mover_uno(seccion, clave, paso), self._aplicar_movimiento)
             botones.addWidget(b)
         v.addWidget(zona)
         t = QToolButton(objectName="titulo_grupo", text=f"{titulo} ▾" if titulo else " ")
-        if titulo:
+        if reorganizando:
+            zona.setObjectName("zona_reorg")
+            t = QToolButton(objectName="listo_reorg", text="Listo")
+            t.setToolTip("Terminar de reorganizar (Esc)")
+            t.clicked.connect(self.terminar_reorganizar)
+        elif titulo:
             t.setToolTip(titulo)
             t.setProperty("seccion_cinta", f"{pestana}/{titulo}")
             t.setProperty("titulo_completo", t.text())      # B-533: `ajustar_textos` lo pone entero o solo «▾», nunca recortado
             t.setPopupMode(QToolButton.InstantPopup)
-            t.setMenu(self._menu(items, t))
+            menu = self._menu(items, t)
+            if seccion in cp.SECCIONES:
+                menu.addSeparator()
+                menu.addAction("Reorganizar botones", lambda: self.reorganizar(seccion)).setToolTip(
+                    "Arrastrá los botones grandes de este grupo para cambiarles el orden.")
+            t.setMenu(menu)
         else:
             t.setEnabled(False)         # sin título (botón del Asistente): fila vacía para quedar a la altura de sus vecinos
         v.addWidget(t, 0, Qt.AlignHCenter)
@@ -721,6 +855,8 @@ class Cinta(QWidget):
             return max(ancho_pagina(), pagina.layout().totalSizeHint().width()) <= disponible
 
         def compactar(grupo, si):
+            if si and grupo.objectName() == "zona_reorg":
+                return      # P-421: el grupo que se reorganiza muestra todos sus botones
             for b in grupo.findChildren(QToolButton, "boton_cinta")[1:]:
                 b.setVisible(not si)
 
