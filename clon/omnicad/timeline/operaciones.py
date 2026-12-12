@@ -367,6 +367,8 @@ class Contexto:
         self.revisiones = []      # REN-14: lo que la previa no analizó; Aceptar lo corre sobre su forma (None: no se reusa)
         self.partir = partir      # False en un paso de receta vieja: el corte no divide el cuerpo (`Documento._sin_partir`)
         self.ocultos = ()         # lo oculto al crear el paso (`Operacion.calcular`): sin objetos elegidos no se toca
+        self.delta_activo = None  # B-1150: cuánto se movió el componente activo desde que se creó el paso (None: nada)
+        self.herramienta_movida = False  # B-1150: `aplicar_resultado` ya llevó la herramienta con el componente
 
     def evaluar(self, expr, tipo=LONGITUD):
         """Valor de `expr` para un paso: una longitud de más de 1 km o un ángulo de más de 1e6° es un error. Una
@@ -511,6 +513,12 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
     de operaciones la repite)."""
     if geo.esta_vacia(herramienta):
         raise ErrorOperacion("La operación no generó geometría.")
+    delta = getattr(ctx, "delta_activo", None)
+    if delta is not None and operacion != "nuevo" and tipo != "malla":
+        # B-1150: cortar o unir sobre cuerpos de un componente que una unión movió: la herramienta (hecha con coordenadas
+        # fijas) va con él; un cuerpo nuevo se mueve después (`_seguir_al_activo`)
+        from ..nucleo import solidos_crear
+        herramienta, ctx.herramienta_movida = solidos_crear.instanciar(herramienta, delta), True
     anotado = list(objetivo) if isinstance(objetivo, (list, tuple)) else objetivo
     estado.herramientas[op_id] = estado.herramientas.get(op_id, ()) + ((herramienta, operacion, anotado, tipo),)
     if operacion == "nuevo":
@@ -794,6 +802,7 @@ class Operacion:
         self.validar_opciones()
         ctx.ocultos = self.ocultos
         estado.componente_activo = self.activo
+        ctx.delta_activo, ctx.herramienta_movida = self._delta_activo(estado), False
         if es_tipo_plugin(self.TIPO):
             from ..sdk import _aviso_de_archivos     # diferido: sdk importa este módulo
             if aviso := _aviso_de_archivos(self):     # P-424: antes de que el plugin lea la ruta
@@ -807,9 +816,17 @@ class Operacion:
         except ent.ErrorReferencia as e:     # como_plano, como_eje…: una referencia del tipo equivocado
             raise ErrorOperacion(str(e)) from e
         if self.activo and self.activo in estado.componentes:
-            self._seguir_al_activo(estado)
+            self._seguir_al_activo(estado, ctx)
 
-    def _seguir_al_activo(self, estado):
+    def _delta_activo(self, estado):
+        """B-1150: el movimiento del componente activo desde que se creó el paso (None si no se movió o el paso no lo sigue)."""
+        if self.pose_activo is None or self.activo not in estado.componentes:
+            return None
+        from .ops_ensamblar import _matriz_de
+        delta = _matriz_de(estado, self.activo) @ np.linalg.inv(np.asarray(self.pose_activo, float))
+        return None if np.allclose(delta, np.identity(4), atol=1e-9) else delta
+
+    def _seguir_al_activo(self, estado, ctx):
         """Lo que este paso creó dentro del componente activo depende de él (B-1140: no se borra por debajo) y, si
         después se acciona una unión anterior y el componente queda en otra pose, la sigue (B-1135)."""
         from .ops_ensamblar import _dep_componente, _matriz_de, _mover_cuerpo, familia
@@ -820,11 +837,9 @@ class Operacion:
         if not nuevos and not hijos:
             return
         self._usados = self._usados | (_dep_componente(self.activo) - {self.id})
-        if self.pose_activo is not None and nuevos:
-            delta = _matriz_de(estado, self.activo) @ np.linalg.inv(np.asarray(self.pose_activo, float))
-            if not np.allclose(delta, np.identity(4), atol=1e-9):
-                for cid in nuevos:
-                    _mover_cuerpo(estado.cuerpo(cid), delta)
+        if ctx.delta_activo is not None and nuevos and not ctx.herramienta_movida:   # si no, la herramienta ya vino movida
+            for cid in nuevos:
+                _mover_cuerpo(estado.cuerpo(cid), ctx.delta_activo)
 
     def copia(self):
         return operacion_desde_dict(self.a_dict())
