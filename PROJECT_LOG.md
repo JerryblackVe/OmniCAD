@@ -7,6 +7,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-12 · P-474 Cubo.** Ayuda con teclas reales (F6), «Ajustar la vista» en el menú, zonas de clic más grandes (casita, flechas). Test: test_viewcube::test_p474_*.
 - **2026-12-12 · ASM-21.** Abrir/insertar un .f3d crea un componente por nombre (y por copia: «Tapa:1», «Tapa:2») con sus cuerpos: `OpOperacionBase` acepta `componentes` y `componente` por cuerpo. Sin jerarquía (el lector no la trae). `tests/test_asm21_f3d_componentes.py` 4 OK, ruff limpio.
 - **2026-12-12 · Traspaso Ensamblar-congelados (ASM).** Cerrados: ASM-21 (item/ASM-21, 21e70197), ASM-22 (item/ASM-22). Sigue, en orden, cada uno en su worktree `bash scripts/worktree_item.sh crear <ID>` desde main: ASM-23 (`ops_ensamblar.py:1273`, insertar .omnicad sin aplanar), luego ASM-16, ASM-17..19 (ver filas en faltantes.md). Archivos con CRLF: intercambio.py, exportar.py, ventana.py (editar con Python preservando \r\n). Tests con turno de a un grupo; con operaciones.py se pasan los 15 grupos: correr solo los del ítem.
 - **2026-12-12 · ASM-22.** Exportar STEP lleva el árbol de componentes (anidados) y el nombre de cada cuerpo: `intercambio.escribir_step_estructura` (XCAF) y `componentes=` en `exportar`/`exportar_step`/herramienta `export`/ventana; sin él, el STEP plano de antes. `tests/test_asm22_step_componentes.py` 5 OK, ruff limpio.
