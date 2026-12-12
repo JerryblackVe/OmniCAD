@@ -123,6 +123,7 @@ class Extruir(Comando):
     CLAVE, TITULO, ICONO, ATAJO = "extruir", "Extruir", "extruir", "E"
     AYUDA = "Agrega profundidad a perfiles de boceto o caras planas: cuerpo nuevo, unir, cortar o intersecar."
     CLASE_OP = OpExtrusion
+    ACEPTAR_A_LA_DERECHA = True     # UX-6 (P-473)
     PERFIL_UNICO = True            # P-161: con un solo perfil a la vista lo toma solo, como Fusion (y Revolución, B-471)
     TITULOS_MODO = ("tipo", {"solida": ("Extruir", "extruir"), "delgada": ("Extrusión delgada", "extruir")})
     _herramienta_previa = None      # (estado, índice, receta del paso) → formas de `_formas_herramienta` (P-99)
@@ -142,37 +143,37 @@ class Extruir(Comando):
                           {"curva_boceto", "sin_construccion"} if v.get("tipo") == "delgada" else set()),
                       desvio=_otro_plano),
             Opciones("inicio", "Inicio", {"plano": ("Plano de perfil", "ini_plano"), "desfase": ("Desfase", "ini_desfase"),
-                                          "objeto": ("Objeto", "ini_objeto")}),
-            Expresion("desfase_inicio", "Desfase de inicio", "0 mm", visible_si=lambda v: v.get("inicio") in ("desfase", "objeto")),
+                                          "objeto": ("Objeto", "ini_objeto")}, avanzado=True),
+            Expresion("desfase_inicio", "Desfase de inicio", "0 mm", visible_si=lambda v: v.get("inicio") in ("desfase", "objeto"), avanzado=True),
             Seleccion("inicio_objeto", "Objeto de inicio", {"cara_plana", "plano"},
-                      visible_si=lambda v: v.get("inicio") == "objeto"),
-            Opciones("direccion", "Dirección", DIRECCIONES_UI),
+                      visible_si=lambda v: v.get("inicio") == "objeto", avanzado=True),
+            Opciones("direccion", "Dirección", DIRECCIONES_UI, avanzado=True),
             Opciones("medida", "Medida", {"mitad": "Media longitud", "total": "Longitud total"}, defecto="total",
-                     visible_si=lambda v: v.get("direccion") == "simetrica"),
-            Opciones("extension", "Tipo de extensión", EXTENSIONES),
+                     visible_si=lambda v: v.get("direccion") == "simetrica", avanzado=True),
+            Opciones("extension", "Tipo de extensión", EXTENSIONES, avanzado=True),
             Expresion("distancia", "Distancia", "0 mm", visible_si=lambda v: v.get("extension") == "distancia"),
-            Seleccion("hasta", "Objeto límite", {"cara", "plano", "cuerpo"}, visible_si=lambda v: v.get("extension") == "objeto"),
+            Seleccion("hasta", "Objeto límite", {"cara", "plano", "cuerpo"}, visible_si=lambda v: v.get("extension") == "objeto", avanzado=True),
             Opciones("hasta_modo", "Extender", {"cara": "Hasta la cara seleccionada", "adyacentes": "Hasta caras adyacentes",
                                                  "cuerpo": "Hasta el cuerpo",
                                                  "a_traves": "A través del cuerpo"},
-                     visible_si=lambda v: v.get("extension") == "objeto" or (dos(v) and v.get("extension2") == "objeto")),
+                     visible_si=lambda v: v.get("extension") == "objeto" or (dos(v) and v.get("extension2") == "objeto"), avanzado=True),
             Expresion("desfase_hasta", "Desfase del límite", "0 mm",
-                      visible_si=lambda v: v.get("extension") == "objeto" or (dos(v) and v.get("extension2") == "objeto")),
+                      visible_si=lambda v: v.get("extension") == "objeto" or (dos(v) and v.get("extension2") == "objeto"), avanzado=True),
             Expresion("conicidad", "Ángulo de conicidad", "0 deg", ANGULO, rango=(-89, 89)),   # P-140: a la vista bajo Distancia, como Fusion
-            Casilla("invertir", "Invertir dirección"),
-            Opciones("extension2", "Tipo de extensión del lado 2", EXTENSIONES, visible_si=dos),
+            Casilla("invertir", "Invertir dirección", avanzado=True),
+            Opciones("extension2", "Tipo de extensión del lado 2", EXTENSIONES, visible_si=dos, avanzado=True),
             Expresion("distancia2", "Distancia del lado 2", "0 mm",
-                      visible_si=lambda v: dos(v) and v.get("extension2") == "distancia"),
+                      visible_si=lambda v: dos(v) and v.get("extension2") == "distancia", avanzado=True),
             Seleccion("hasta2", "Objeto límite del lado 2", {"cara", "plano", "cuerpo"},
-                      visible_si=lambda v: dos(v) and v.get("extension2") == "objeto"),
-            Expresion("conicidad2", "Conicidad del lado 2", "0 deg", ANGULO, visible_si=dos, rango=(-89, 89)),
+                      visible_si=lambda v: dos(v) and v.get("extension2") == "objeto", avanzado=True),
+            Expresion("conicidad2", "Conicidad del lado 2", "0 deg", ANGULO, visible_si=dos, rango=(-89, 89), avanzado=True),
             Expresion("espesor", "Grosor de pared", espesor_plastico(ctx.estado),
                       visible_si=lambda v: v.get("tipo") == "delgada"),
             Opciones("ubicacion", "Ubicación de pared", {"lado1": "Lado 1", "lado2": "Lado 2", "centro": "Centro"},
-                     visible_si=lambda v: v.get("tipo") == "delgada"),
+                     visible_si=lambda v: v.get("tipo") == "delgada", avanzado=True),
             Casilla("cadena", "Cadena tangente", True, visible_si=lambda v: v.get("tipo") == "delgada",
                     ayuda="Al elegir una curva abierta se eligen también las que siguen por tangencia, y al cambiar el "
-                          "boceto la pared sigue a las curvas tangentes nuevas (un empalme)."),
+                          "boceto la pared sigue a las curvas tangentes nuevas (un empalme).", avanzado=True),
             campo_operacion(componente=True),
             campo_objetivos(),
         ]

@@ -73,6 +73,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Tarjetas de Extruir y Prisma rectangular:** muestran solo lo principal (la conicidad sigue a la vista) y el resto queda en «Más opciones»; Aceptar va a la derecha de Cancelar.
 - **Cubo de orientación:** al hacer clic en una cara, arista o vértice, la pieza gira sin cambiar el zoom ni el punto que mirabas; «Ajustar» sigue encuadrando. Las transiciones de vista duran 150 ms.
 - **Elegir plano de boceto:** tres botones (Superior XY, Frontal XZ, Lateral YZ) para elegirlo por nombre, el origen se marca en naranja, los planos son más fáciles de clicar y, sin piezas, la vista vuelve al origen; Esc devuelve la vista anterior.
 - **Medidas del comando:** las cajas de valor ya no quedan bajo la tarjeta del comando, el cubo ni la barra, tampoco con letra grande en ventana chica.

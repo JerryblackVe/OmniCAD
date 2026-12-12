@@ -611,4 +611,3 @@ Conservar: extrusión directa (flecha + valor + previa), «Plano XY» junto al p
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| P-473 | Tarjetas › Prisma muestra 8 campos y Extruir 9 (UX-5 pide 5; UX-6 Aceptar a la derecha de Cancelar). Ojo: P-140 (`test_previa_prisma.py:190`) exige la conicidad visible: decidir el criterio con Gerardo antes de plegar | Abierto | Media | Plegar a «Más opciones» sin romper P-140 | `ui/comandos/`; `tests/test_previa_prisma.py:190`; informe «Cómo mejorar el lienzo y la vista 3D» (12/12, fuera del repo: Desktop/OmniCAD_Mejoras_Canvas_3D_2026-12-12.md); capturas en evidencias/visor_20261212_074819_ux/ | 2026-12-12 |

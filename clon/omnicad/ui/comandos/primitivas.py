@@ -69,6 +69,7 @@ class _Primitiva(Comando):
     """Base de las cuatro primitivas. `MEDIDAS`: [(campo del panel, etiqueta, defecto, clave en OpPrimitiva,
     es_diametro)]."""
     CLASE_OP = OpPrimitiva
+    ACEPTAR_A_LA_DERECHA = True     # UX-6 (P-473)
     FORMA = ""
     MEDIDAS = []
     ETIQUETA_CENTRO = "Plano"       # la fila de selección se llama como en Fusion: Colocación, Punto, Perfil…
@@ -83,12 +84,12 @@ class _Primitiva(Comando):
         return [Seleccion("centro", self.ETIQUETA_CENTRO, FILTROS_CENTRO, minimo=0,
                           ayuda="Clic en un plano o una cara plana (el centro queda donde hacés clic; se arrastra con el "
                                 "aro) o en un punto o vértice. Sin selección: Posición X/Y/Z.")] + medidas + self.campos_forma() + [
-            Expresion("x", "Posición X", "0 mm", visible_si=_sin_seleccion, grupo=ubicacion_g),
-            Expresion("y", "Posición Y", "0 mm", visible_si=_sin_seleccion, grupo=ubicacion_g),
-            Expresion("z", "Posición Z", "0 mm", visible_si=_sin_seleccion, grupo=ubicacion_g),
-            Info("posicion", "Centro", self._texto_posicion, grupo=ubicacion_g),
+            Expresion("x", "Posición X", "0 mm", visible_si=_sin_seleccion, grupo=ubicacion_g, avanzado=True),
+            Expresion("y", "Posición Y", "0 mm", visible_si=_sin_seleccion, grupo=ubicacion_g, avanzado=True),
+            Expresion("z", "Posición Z", "0 mm", visible_si=_sin_seleccion, grupo=ubicacion_g, avanzado=True),
+            Info("posicion", "Centro", self._texto_posicion, grupo=ubicacion_g, avanzado=True),
             campo_operacion("nuevo"),
-            Seleccion("objetivo", "Cuerpo", {"cuerpo"}, minimo=0, maximo=1, visible_si=_con_operacion,
+            Seleccion("objetivo", "Cuerpo", {"cuerpo"}, minimo=0, maximo=1, visible_si=_con_operacion, avanzado=True,
                       ayuda="Cuerpo que se une, corta o interseca. Sin selección: los que toca.")]
 
     def campos_forma(self):
