@@ -540,6 +540,17 @@ def componer_transformaciones(listas):
     return [identidad] + [t for t in salida if _clave_trsf(t) != _clave_trsf(identidad)]
 
 
+def _gp_trsf_rigida(m):
+    """gp_Trsf de una matriz 4x4 rígida (giro + traslación); None si trae escala, espejo o corte."""
+    m = np.asarray(m, float)
+    r = m[:3, :3]
+    if not (np.allclose(r.T @ r, np.eye(3), atol=1e-9) and float(np.linalg.det(r)) > 0):
+        return None
+    t = gp_Trsf()
+    t.SetValues(*(float(c) for fila in m[:3, :4] for c in fila))
+    return t
+
+
 def aplicar(forma, trsf):
     """Aplica una gp_Trsf (o una matriz 4x4) a una forma y devuelve la copia transformada."""
     if not isinstance(trsf, gp_Trsf):
