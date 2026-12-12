@@ -54,6 +54,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** un solo archivo `.omplugin` puede traer también su tarjeta y sus flechas, escritas como datos en el manifiesto: se instala y se autoriza una vez, y la herramienta aparece sola en la cinta, sin escribir Python.
 
 ### Cambiado
+- **Medidas del comando:** las cajas de valor ya no quedan bajo la tarjeta del comando, el cubo ni la barra, tampoco con letra grande en ventana chica.
 - **Plugins nativos:** instalar un plugin ya no guarda una segunda copia del paquete en disco (hasta 8 GiB de más); las copias de instalaciones anteriores se borran al abrir OmniCAD.
 - **Un solo motor 3D:** Preferencias ya no tiene la sección «Geometría»; OmniCAD usa solo OpenCascade, y los diseños guardados con el otro motor abren normal.
 - **Plugins:** un archivo que usa un plugin que no tenés activo ahora abre igual y se ve como lo guardaste; ese paso queda congelado y vuelve a calcularse al activar el plugin.

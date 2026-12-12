@@ -846,6 +846,7 @@
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Registro
+- **2026-12-12 · P-469.** Cajas de medida esquivan tarjeta, cubo y barra (`manipuladores._obstaculos_fijos`); `test_p469_cajas_vs_tarjeta.py` a 1280×720 y 1024×700 con letra 150 %: ancho/largo ya no quedan tapados.
 - **2026-12-11 · P-432 (SDK 1.29).** `sdk.MiniaturaVista` y `sdk.ProgresoVista` en la vista del plugin (`sdk_vista.py`, `ui/vista_plugins.py`); la barra se relee cada 0,5 s. Test: `test_sdk_vista.py`.
 - **2026-12-11 · P-443 (SDK 1.25).** Asas de plugin: flecha sobre la cara del resultado, asa propia con enganche y `sdk.Triada`. `sdk.py`, `ui/comandos/plugins.py`, `test_sdk_asas.py`. Rama `item/P-443`, sin mergear.
 - **2026-12-11 · Plan SDK.** Gerardo sacó del plan los ejemplos C/C++ (quitados de P-397 y del plan 3.0) y la placa de video (fila P-284 borrada; su código sigue en main, sin probar con GPU real).
