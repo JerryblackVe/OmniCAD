@@ -731,6 +731,17 @@ class Operacion:
         return [k for k in self.EXPRESIONES if not isinstance(self.p.get(k), bool)
                 and isinstance(self.p.get(k), (str, int, float)) and str(self.p[k]).strip()]
 
+    ROTULOS_MACRO = {}          # clave de `p` -> cómo se llama la medida en una macro («n1» -> «cantidad»)
+
+    def claves_macro(self):
+        """Medidas de este paso que una macro grabada ofrece como campos: las del modelo (`claves_modelo`) y, donde
+        haga falta, más. Una clave puede ser una ruta con puntos («tramos.1.largo»). No toca la tabla de parámetros."""
+        return self.claves_modelo()
+
+    def rotulo_macro(self, clave):
+        """El nombre de la medida `clave` (de `claves_macro`) en una macro."""
+        return self.ROTULOS_MACRO.get(clave, clave.replace("_", " "))
+
     def renombrar_parametro(self, viejo, nuevo):
         """Actualiza las expresiones de este paso (de una copia: `Documento.renombrar_parametro`). True si cambió algo."""
         cambios = {e: renombrar_en(e, viejo, nuevo) for e in self.expresiones()
