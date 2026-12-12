@@ -15,6 +15,7 @@ operación sigue apuntando a "su" cara o arista al recalcular.
 """
 import os
 import re
+import logging
 import time
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
@@ -91,6 +92,8 @@ def _ids_cuerpo(p):
             pila.extend(e for e in x if isinstance(e, (dict, list)))
     return ids
 
+
+log = logging.getLogger(__name__)
 
 class ErrorComando(ValueError):
     """Faltan datos para armar la operación (se muestra en el panel, no es un error del modelo)."""
@@ -1136,6 +1139,7 @@ class PanelComando(QFrame):
             self.previa.connect(lambda estado: setattr(self.visor, "formas_para_elegir", None if self.cerrando or estado is None
                                                        or not comando.oculta_seleccion(self.valores)
                                                        else {k: c.forma for k, c in self.ctx.estado.cuerpos.items()}))
+        self._choque_pendiente = False       # P-460: soltó un asa y falta avisar si choca
         self.manipuladores = None            # GestorManipuladores si el comando tiene asas en la vista
         if (type(comando).manipuladores is not Comando.manipuladores
                 or type(comando).previa_vista is not Comando.previa_vista):
@@ -2151,6 +2155,7 @@ class PanelComando(QFrame):
             return False
 
     def _previa_lista(self, estado):
+        self._estado_previa = estado
         self.visor.cuerpos_de_previa = frozenset(estado.cuerpos) - frozenset(self.ctx.estado.cuerpos)
         self.previa.emit(estado)
         try:
@@ -2158,6 +2163,28 @@ class PanelComando(QFrame):
         except Exception as e:  # noqa: BLE001 — el análisis que falla se informa, no tumba la vista previa
             self._mostrar(f"⚠ {e}", tipo="aviso")
         self._avisar_previa(estado)
+        if self._choque_pendiente and not (self.manipuladores is not None and self.manipuladores.arrastrando):
+            self.avisar_choque()
+
+    def avisar_choque(self):
+        """P-460: al soltar un asa, un renglón avisa si lo movido choca con otro cuerpo (volumen común, como Interferencia).
+        Nunca durante el arrastre; el cálculo va una vez por soltada y, si falla, no avisa nada."""
+        self._choque_pendiente = False
+        estado = getattr(self, "_estado_previa", None)
+        if estado is None or not getattr(self.comando, "AVISO_CHOQUE", False):
+            return
+        try:
+            from ..nucleo import analisis as an
+            antes = self.ctx.estado.cuerpos
+            solidos = {i: c for i, c in estado.cuerpos.items() if getattr(c, "tipo", "solido") == "solido"}
+            movidos = {i for i, c in solidos.items() if i not in antes or antes[i].forma is not c.forma}
+            choca = {i for p in an.interferencias({i: c.forma for i, c in solidos.items()})
+                     for i in (p["a"], p["b"]) if (p["a"] in movidos) != (p["b"] in movidos) and i not in movidos}
+            if choca:
+                nombres = ", ".join(solidos[i].nombre for i in sorted(choca))
+                self._mostrar(f"Choca con {nombres}.", tipo="aviso")
+        except Exception:  # noqa: BLE001 — el aviso es una ayuda: si el cálculo falla, no se muestra
+            log.debug("aviso de choque", exc_info=True)
 
     def _registrar_previa_lista(self, etapas, t_recibida=None, kernel_ms=None):
         """Evento «previa_lista» del registro de uso: de quién es cada milisegundo entre pedir la previa y verla. Aparte

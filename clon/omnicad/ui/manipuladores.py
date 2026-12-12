@@ -2237,9 +2237,12 @@ class GestorManipuladores(QObject):
         if self._arrastre is None:
             return
         self._arrastre = None
+        self.panel._choque_pendiente = True        # P-460: el aviso va con la previa exacta de lo soltado
         self.actualizar()          # B-360: rearma las asas con los topes del valor nuevo (el de la conicidad usa la distancia)
         if getattr(self.panel, "_prisma_previa", None) is not None:
             self.panel._t_previa.start(0)  # el B-rep exacto reemplaza al estimado incluso sin otro movimiento
+        else:
+            self.panel.avisar_choque()
 
     def escribir(self, nuevos):
         """Escribe valores numéricos redondeados en los campos del panel (dispara la vista previa)."""

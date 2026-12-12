@@ -904,6 +904,7 @@ class MoverCopiar(Comando):
              "posición.")
     CLASE_OP = OpMover
     GRIS_SIN_DATOS = True
+    AVISO_CHOQUE = True          # P-460
     verificar = staticmethod(_con_cuerpos)
 
     def campos(self, ctx):
