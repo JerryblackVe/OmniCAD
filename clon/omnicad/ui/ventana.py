@@ -1809,7 +1809,8 @@ class VentanaPrincipal(QMainWindow):
                          for c in estado_nav.cuerpos.values()}
         self.navegador.componente_activo = comp_activo
         self.navegador.componentes = [
-            (k, comp["nombre"] + ("  (activo)" if k == comp_activo else ""), comp.get("fijo", False),
+            (k, comp["nombre"] + ("  (activo)" if k == comp_activo else "") + ("  (anclado)" if comp.get("anclado") else ""),
+             comp.get("fijo", False),
              [filas_cuerpos[c.id] for c in estado_nav.cuerpos.values() if c.componente == k], comp.get("padre") or "")
             for k, comp in estado_nav.componentes.items()]
         self.navegador.uniones = [(k, u["nombre"]) for k, u in estado_nav.uniones.items()]

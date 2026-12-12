@@ -53,7 +53,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 28 | ASM-22 | Componentes (revisión 11/12): exportar STEP con componentes y nombres |
 | 29 | ASM-23 | Componentes (revisión 11/12): insertar un diseño sin aplanarlo |
 | 30 | ASM-18 | Componentes (revisión 11/12): «Crear componentes a partir de cuerpos»: uno por cuerpo |
-| 31 | P-445 | Componentes (revisión 11/12): marcar «(anclado)» en el Navegador |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).
 
