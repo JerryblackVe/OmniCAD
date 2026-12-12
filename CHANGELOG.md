@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Mover/copiar:** Ctrl+Z dentro de la tarjeta deshace el último arrastre de una flecha o anillo, sin tocar el deshacer del documento.
 - **Plugins:** al instalar un plugin que te pasó otra persona o una IA, la ventana te dice qué va a tocar (tu diseño, archivos, internet, otros programas) antes de instalarlo; Enter cancela.
 - **Plugins en tus diseños:** el archivo recuerda qué plugins usa y su versión; si abrís un diseño y falta uno, una tarjeta te deja elegir el archivo para instalarlo (nunca descarga ni activa solo) y, al activarlo, los pasos vuelven a la vida.
 - **Plugins:** un plugin puede usar las herramientas de otro (con su versión mínima): si el otro no está activo, el plugin no carga y dice qué falta; activar uno nunca activa al otro.

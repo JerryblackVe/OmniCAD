@@ -1741,6 +1741,7 @@ class GestorManipuladores(QObject):
         self._redibujo_pendiente = False
         self._decimales = 2
         self._cursor = None
+        self._pila_arrastres = []
         self.trazo = None               # `Trazo` en curso
         self._tragar_soltar = False
         self._sano = None               # B-345: valores del asa agarrada con la última previa sana
@@ -2145,7 +2146,7 @@ class GestorManipuladores(QObject):
             return False
         o, r = self.rayo(pos)
         self._decimales = self._decimales_en(o + r * float(getattr(self.visor, "distancia", 100.0)))
-        self._arrastre = {"m": m, "sub": sub, "estado": estado, "claves": set()}
+        self._arrastre = {"m": m, "sub": sub, "estado": estado, "claves": set(), "antes": dict(self.panel.valores)}
         self._sano = None if not getattr(self.panel, "_previa_ok", False) else {}
         self._freno = {}
         self._aviso_tope = ""
@@ -2236,10 +2237,26 @@ class GestorManipuladores(QObject):
     def soltar(self):
         if self._arrastre is None:
             return
-        self._arrastre = None
+        a, self._arrastre = self._arrastre, None
+        antes = {k: a["antes"].get(k) for k in a["claves"]}
+        if any(str(antes[k]) != str(self.panel.valores.get(k)) for k in antes):
+            self._pila_arrastres.append(antes)       # P-461: Ctrl+Z dentro de la tarjeta lo deshace
         self.actualizar()          # B-360: rearma las asas con los topes del valor nuevo (el de la conicidad usa la distancia)
         if getattr(self.panel, "_prisma_previa", None) is not None:
             self.panel._t_previa.start(0)  # el B-rep exacto reemplaza al estimado incluso sin otro movimiento
+
+    def deshacer_arrastre(self):
+        """P-461: devuelve los campos al valor que tenían antes del último arrastre. False si no hay ninguno."""
+        if not self._pila_arrastres:
+            return False
+        self._escribiendo = True
+        try:
+            for k, v in self._pila_arrastres.pop().items():
+                self.panel.set_valor(k, v)
+        finally:
+            self._escribiendo = False
+        self.actualizar()
+        return True
 
     def escribir(self, nuevos):
         """Escribe valores numéricos redondeados en los campos del panel (dispara la vista previa)."""
