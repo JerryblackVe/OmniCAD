@@ -281,6 +281,10 @@ class ContextoComando:
 
 
 class Comando:
+    def tecla(self, panel, e):
+        """Tecla pulsada en el visor con la tarjeta abierta; True si la usó (P-455)."""
+        return False
+
     CLAVE = ""
     TITULO = ""
     ICONO = ""
@@ -1918,6 +1922,9 @@ class PanelComando(QFrame):
                 and self.isVisible()):
             if self.boton_ok.isEnabled():               # B-541: Enter con el foco en la vista acepta, como Fusion
                 self.aceptar()
+            return True
+        if (obj is self.visor and e.type() == QEvent.KeyPress and self.isVisible()
+                and self.comando.tecla(self, e)):       # P-455: flechas del teclado mueven (Mover/copiar)
             return True
         return super().eventFilter(obj, e)
 
