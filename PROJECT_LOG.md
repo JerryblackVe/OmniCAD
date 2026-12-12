@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · P-269.** La firma del publicador ya estaba en main (item/P-269, verificada por DeepSeek); se repitió con el venv real y se borró su fila de `despues.md`. Pruebas de firma, gestor, API, UI, ejemplo, doc de agentes y seguimiento en verde.
 - **2026-12-12 · B-1132.** Causa: Qt agranda un temporizador grueso hasta 5 % (60 → 62 ms). El test mira `interval() == 60` y `remainingTime() <= 64`. Prueba: `test_fl21_relleno_al_entrar.py` + `test_seguimiento.py` (614 OK), ruff limpio.
 OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-12 · B-1141.** `copiar_componente` deja la copia bajo el mismo padre y con `base`; prueba `test_b1141_copiar_subcomponente.py`.

@@ -4,7 +4,7 @@ Prioridad 2, **congelada** (Gerardo, 2026-11-13): render, animación, simulació
 
 Mismas columnas que las otras listas ([README](README.md)); no ordena nada: la cola es [ahora.md](ahora.md). Al resolverse, la fila se borra.
 
-Total 237: Abierto 149 · Parcial 49 · Bloqueado 32 · Sin verificar 7 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
+Total 236: Abierto 148 · Parcial 49 · Bloqueado 32 · Sin verificar 7 (2026-11-13: lote de E11, B-414, B-415 y P-155; 2026-11-13: creado por el cambio 3 de la reorganización).
 
 ## Bugs › Abiertos y parciales
 
@@ -347,7 +347,6 @@ Abierto 11 · Parcial 6 · Bloqueado 3.
 | P-12d | Cada mes elegir 3 funciones útiles, programarlas y sacar versión nueva | Abierto | Media | Proceso recurrente sin ejecutar; anotar y subir cada versión a GitHub. | docs/novedades/ solo tiene 2026-10.md | 2026-10-20 |
 | P-26b | OpenGL 4.1 core en macOS (shaders GLSL 410, contexto core) | Abierto | Media | Los shaders usan #version 120. | omnicad/ui/render.py:124,133,221 | 2026-10-20 |
 | P-26c | Compilar el módulo Rust para arm64 y x86_64 | Abierto | Media | Solo hay .pyd de Windows. | omnicad/_rs.cp312-win_amd64.pyd | 2026-10-20 |
-| P-269 | Plugins nativos `.omplugin`: firma del publicador (procedencia) además del SHA-256 de cada archivo | Abierto | Media | En rama `trabajo/chatgpt-P-269` (`886309ca4a576684f419db107835a52696468e46`), sin verificar en OmniCAD. Encargo sección 10, firma ECDSA P-256/SHA-256 con cryptography 46.0.4, formato 6, continuidad de clave, avisos, MCP/CLI/UI y ejemplo local. Pytest real aislado: `63 passed, 333 warnings in 0.30s`; Ruff ausente. Sin dependencias nuevas. No se pudo verificar cryptography en el venv de la PC, interfaz, motor integrado, catálogos ni suite afectada. [Informe](../plugins/P-269_verificacion.md). No iniciar P-277. | docs/plugins/P-268_plan.md › P2; tests/test_sdk_gestor_nativo.py | 2026-12-07 |
 | P-2c | Documentación y README en inglés | Parcial | Media | Traducir docs/ y docs/agentes; solo el README tiene versión inglesa. | README.en.md existe; docs/*.md solo en español | 2026-10-20 |
 | P-5b | Mejoras de vectores, SVG, edición y texto según Blender | Parcial | Alta | Completar vista previa de trazos, esquinas y texto avanzado según brechas_blender.md. | tests/test_texto_vectores.py; docs/referencia/brechas_blender.md | 2026-10-20 |
 | P-6d | Revisar ensamblaje, animación, mallado, historial y movimiento de piezas | Parcial | Alta | Agregar contactos, uniones leva/tornillo y gráficos de movimiento. | tests/test_api_animacion.py; tests/test_ensamblar.py | 2026-10-20 |
