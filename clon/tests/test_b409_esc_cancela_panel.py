@@ -57,6 +57,9 @@ def test_esc_descarta_desde_cualquier_zona(ventana, clave, tecla, modificador, c
     modificado = ventana.doc.modificado
     estado = ventana.doc.estado_final
     panel = abrir(ventana, clave, tecla, modificador)
+    if zona == "campo" and panel.seccion is not None and not panel.seccion.abierta:
+        panel.seccion.boton.setChecked(True)      # P-451: los valores de Mover/copiar viven en «Más opciones»
+        QApplication.processEvents()
     destino = {
         "inicial": ventana.visor,
         "visor": ventana.visor,
