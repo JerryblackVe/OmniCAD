@@ -66,6 +66,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Tarjetas:** los mensajes de error llevan un solo ícono, ya no «✖ ⚠» juntos.
 - **Ensamblar:** una pieza unida a un componente lo sigue siempre al mover ese componente con otra unión, sin importar cuál unión se creó primero.
 - **Plugins:** al elegir un plugin, sus botones (Actualizar, Eliminar…) aparecen en su lugar de inmediato, ya no se ven un instante encima del texto de arriba.
 - **Uniones:** en el Navegador una unión se renombra con clic derecho › «Renombrar…», F2 o doble clic.

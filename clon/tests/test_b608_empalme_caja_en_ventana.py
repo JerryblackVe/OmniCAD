@@ -90,9 +90,9 @@ def test_b611_el_aviso_de_chaflan_lleva_un_solo_simbolo(ventana):
     """B-611: el kernel ya antepone «⚠» y el panel suma otro: la persona leía «⚠ ⚠ Chaflán: distancia muy grande»."""
     p = ventana.ejecutar_comando(Empalme())
     p._mostrar("⚠ ⚠ Chaflán: distancia muy grande. Achicala.", tipo="error")
-    assert p.mensaje.text() == "⚠ Chaflán: distancia muy grande. Achicala."
-    p._mostrar("⚠ El radio no entra: achicalo.", tipo="error")      # uno solo no se toca
-    assert p.mensaje.text() == "⚠ El radio no entra: achicalo."
+    assert p.mensaje.text() == "Chaflán: distancia muy grande. Achicala."      # B-1155: el ícono es el ✖ del panel
+    p._mostrar("⚠ El radio no entra: achicalo.", tipo="error")      # uno solo también se saca
+    assert p.mensaje.text() == "El radio no entra: achicalo."
 
 
 @pytest.mark.parametrize("clase,clave,volumen", [(Empalme, "radio", 603696.1), (Chaflan, "distancia", 600261.7)])
@@ -126,7 +126,7 @@ def test_caso_de_la_fila_caja_de_boceto_en_menos_de_1_s(tmp_path, monkeypatch, c
         p.set_valor(clave, "50 mm")
         p._t_previa.stop()
         p._calcular_previa()
-        assert not p._previa_ok and not p._previa_aparte and "⚠" in p.mensaje.text()
+        assert not p._previa_ok and not p._previa_aparte and p.icono_mensaje.text() == "✖" and "⚠" not in p.mensaje.text() and p.mensaje.text()
         p.set_valor(clave, "5 mm")
         p._t_previa.stop()
         p._calcular_previa()
