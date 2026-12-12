@@ -116,6 +116,11 @@ def test_paleta_muestra_la_lista_y_sus_botones_emiten(app):
 
     paleta.mostrar_subrestringidos([])                            # totalmente restringido
     assert "Totalmente restringido" in paleta.lista_sub.findChildren(type(paleta.estado))[0].text()
+
+    paleta.mostrar_subrestringidos([], sin_curvas=True)           # P-472: boceto vacío no es «totalmente restringido»
+    assert paleta.lista_sub.findChildren(type(paleta.estado))[-1].text() == "Todavía no dibujaste nada."   # el viejo espera su deleteLater
+    paleta.set_estado(None, "", sin_curvas=True)
+    assert paleta.estado.text() == "Elegí una herramienta para empezar."
     paleta.close()
     paleta.deleteLater()
     app.processEvents()
