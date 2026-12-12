@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-501 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+500 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 52 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 51 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6764,7 +6764,6 @@ Cualquier operación, receta, código y guía.
 | [`get_worst_freezes`](#get_worst_freezes) | no | Mayores bloqueos de ventana de todas las sesiones locales recientes, sobre bloqueo_ui_ms: duración, CPU, comando, acción, diálogo y culpable. |
 | [`mark_usage_event`](#mark_usage_event) | no | Agrega un marcador al registro local desde la IA. La etiqueta se guarda solo como slug corto (letras, números, punto, guion y guion bajo). |
 | [`build_usage_report`](#build_usage_report) | no | Arma un informe Markdown de una sesión del registro local en su carpeta: resumen, hallazgos, línea de tiempo y filas sugeridas. |
-| [`plugin_macros__caja_y_cilindro`](#plugin_macros__caja_y_cilindro) | sí | Macro grabada: repite 2 paso(s) del timeline. |
 
 ### `list_operation_types`
 
@@ -7288,15 +7287,6 @@ Arma un informe Markdown de una sesión del registro local en su carpeta: resume
 - Parámetros:
   - `session` (texto; opcional, por defecto `null`): id de sesión; vacío = la última.
 - CLI: `omnicad call build_usage_report --doc pieza.omnicad`
-
-### `plugin_macros__caja_y_cilindro`
-
-Macro grabada: repite 2 paso(s) del timeline. Un solo paso de deshacer.
-
-- Modifica el documento: sí, es un paso de deshacer.
-- Parámetros:
-  - `values` (objeto; opcional, por defecto `null`): valores de la tarjeta, {campo: valor}; lo que no se pase usa su valor de fábrica. En un campo de cara o arista vale el id de find_faces / find_edges.
-- CLI: `omnicad call plugin_macros__caja_y_cilindro --doc pieza.omnicad`
 
 ## Grupo grafo
 
