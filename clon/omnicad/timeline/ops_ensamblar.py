@@ -460,6 +460,23 @@ def grupo_rigido(estado, comp):
     return salida
 
 
+def _seguidores(estado, comps):
+    """B-1153: lo que una unión ANTERIOR ató a `comps` (su componente 2 está en ellos) y no tiene nada fijo: viaja con
+    ellos, como en Fusion. Encadena (la Tapa unida a la Base y la Base a otra pieza) y suma el grupo de cada uno."""
+    salida = set(comps)
+    creció = True
+    while creció:
+        creció = False
+        for u in estado.uniones.values():
+            if u.get("cierra_lazo") or u["comp2"] not in salida or u["comp1"] in salida:
+                continue
+            grupo = grupo_rigido(estado, u["comp1"])
+            if not any(es_fijo(estado, k) for k in grupo):
+                salida |= grupo
+                creció = True
+    return salida
+
+
 def _matriz_de(estado, comp):
     return np.asarray(estado.componentes.get(comp, {}).get("matriz", np.identity(4).tolist()), float)
 
@@ -852,6 +869,7 @@ class OpUnion(Operacion):
         if fijos:
             nombre = estado.componentes[fijos[0]].get("nombre") or fijos[0]
             raise ErrorOperacion(f"Componente 1 va en grupo con «{nombre}» fijo.")
+        comps = _seguidores(estado, comps)
         if p["como_esta"]:
             comp2, seguir = "", np.identity(4)
             if p["origen2"]:
