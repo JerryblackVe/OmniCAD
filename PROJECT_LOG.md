@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · Traspaso sdk-cierre (tanda 5).** Cerrado: B-1094 (item/B-1094, dffe32fa). Cola que sigue, en orden, cada una en su worktree `bash scripts/worktree_item.sh crear <ID>`: B-1119, B-1126 (fila larga: leerla con Read offset/limit, línea ~34 de bugs.md), B-1127, B-1129, B-1131, B-1132, B-1133, B-1095. Reproducir con turno de a un test; arreglar la causa; si ya no falla, cerrar la fila con la prueba. Sin push ni merge. Ver tandas 1–4 en el traspaso anterior.
 - **2026-12-12 · B-1094.** `test_cuerpos_partidos.py` elige «Cuerpo nuevo» por su dato (`currentData`) y no por la posición con `Key_End`/`Key_Up`; 28 casos `-k b344` en verde, ruff limpio.
 - **2026-12-12 · B-1169.** Ya estaba resuelto por B-1167: el catálogo de 498 herramientas contaba la macro real de la PC (`macros.json`); sin ella son 497 y `herramientas.md` coincide. Prueba: `tests/test_doc_agentes.py` 38 OK con el `macros.json` real presente.
 - **2026-12-12 · B-1162.** `build_plugin_request` solo arma texto (sin disco ni red): el test de modos la admite con `SOLO_ARMAN_TEXTO`, sigue en Explicar. `tests/test_asistente_prompt.py`.
