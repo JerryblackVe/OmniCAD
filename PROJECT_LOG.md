@@ -5,6 +5,8 @@
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-12 · B-1146.** No era bug: «Activar todos» vigila al hijo contra los cuerpos de su padre (un pistón del subensamblaje no atraviesa su pared); fijado con `test_b1146_contactos_padre_hijo.py`.
+- **2026-12-12 · B-1148.** Reproducido (insertar el mismo diseño dos veces daba 2 componentes «pasador»). Ahora el 2.º es «pasador:2» y Nuevo componente (API y panel) rechaza el nombre de un componente existente; `test_b1148_nombres_de_componente.py`.
 - **2026-12-12 · B-1147.** Un componente que solo tiene subcomponentes se arrastra (`drag_component`), ancla y edita desde el navegador: cuentan los cuerpos de su `familia`; los comandos aceptan `componente` desde la ventana. `test_b1147_componente_solo_subcomponentes.py`.
 - **2026-12-12 · B-1145.** `datos_componente` (operaciones.py) arma el dict de todo componente nuevo (con `base`); el sólido envolvente usa `en_componente_nuevo` y respeta el componente activo. `test_b1145_datos_componente.py`; 217 tests de ensamblaje verdes.
 - **2026-12-12 · B-1142.** «Uniones de animación» muestra solo los movimientos de la unión (giro/giro2/giro3/desliz/desliz2) y los mueve; `test_b1142_uniones_animacion_campos.py`.

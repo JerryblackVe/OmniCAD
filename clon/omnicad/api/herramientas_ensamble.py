@@ -442,7 +442,11 @@ def _nuevo_componente(sesion, cuerpos, name, grounded, padre):
             sesion.avisar(f"«{sesion.nombre_cuerpo(c)}» pasa del componente «{_nombre_comp(estado, c.componente)}» "
                           "al nuevo.")
     ids = [c.id for c in cuerpos]
-    op = OpComponente(sesion.doc.nuevo_id(), nombre_paso(sesion, name, "Componente", OpComponente), cuerpos=ids, fijo=grounded,
+    nombre = nombre_paso(sesion, name, "Componente", OpComponente)
+    if any(_nombre_comp(estado, k).casefold() == nombre.casefold() for k in estado.componentes):       # B-1148
+        raise error("INVALID_ARGUMENTS", f"Ya hay un componente llamado «{nombre}»: elegí otro nombre.",
+                    "get_assembly lista los componentes con su nombre.")
+    op = OpComponente(sesion.doc.nuevo_id(), nombre, cuerpos=ids, fijo=grounded,
                       padre=padre, pose=pose_de_reasignar(estado, ids).tolist(), pose_padre=pose_de_componente(estado, padre).tolist())
     resultado = _agregar(sesion, op)
     resultado["component"] = info_componente(sesion, op.id)
@@ -814,7 +818,8 @@ def create_as_built_joint(sesion, origin: str | list[float], component2: str | N
         if k2 == comp1:
             raise error("INVALID_ARGUMENTS", "component2 es el mismo componente que el de origin.")
         estado = sesion.doc.estado_final
-        cuerpo2 = next((c for c in estado.cuerpos.values() if c.componente in familia(estado, k2)), None)
+        familia2 = familia(estado, k2)
+        cuerpo2 = next((c for c in estado.cuerpos.values() if c.componente in familia2), None)
         if cuerpo2 is None:
             raise error("COMPONENT_NOT_FOUND", f"El componente «{_nombre_comp(estado, k2)}» no tiene cuerpos.")
         ref2 = {"tipo": "cuerpo", "cuerpo": cuerpo2.id}
@@ -1433,7 +1438,8 @@ def drag_component(sesion, component: str, offset: list[float], point: list[floa
         raise error("INVALID_ARGUMENTS", "offset y point van como [x, y, z].")
     if not np.isfinite([*offset, *(point or ())]).all():
         raise error("INVALID_ARGUMENTS", "offset y point tienen que ser números finitos.")
-    cuerpo = next((c for c in estado.cuerpos.values() if c.componente in familia(estado, k)), None)
+    familia_k = familia(estado, k)
+    cuerpo = next((c for c in estado.cuerpos.values() if c.componente in familia_k), None)
     if cuerpo is None:
         raise error("INVALID_ARGUMENTS", f"El componente «{component}» no tiene cuerpos que arrastrar.")
     if point is None:

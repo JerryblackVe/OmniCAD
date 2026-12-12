@@ -1318,7 +1318,12 @@ class OpInsertarDiseno(Operacion):
         if not self.p["receta"]:
             raise ErrorOperacion("La inserción no tiene el diseño.")
         otro = Documento.desde_dict(self.p["receta"])
-        estado.componentes[self.id] = datos_componente(self.p["archivo"] or self.nombre, fijo=self.p.get("fijo"))
+        nombre = self.p["archivo"] or self.nombre
+        usados = {str(d.get("nombre")).casefold() for d in estado.componentes.values()}
+        n = 1
+        while (nombre if n == 1 else f"{nombre}:{n}").casefold() in usados:      # B-1148: como Fusion, «pieza:2»
+            n += 1
+        estado.componentes[self.id] = datos_componente(nombre if n == 1 else f"{nombre}:{n}", fijo=self.p.get("fijo"))
         for c in otro.estado_final.cuerpos.values():
             estado.nuevo_cuerpo(self.id, c.forma, c.tipo, nombre=c.nombre, apariencia=c.apariencia,
                                 material=c.material, componente=self.id)

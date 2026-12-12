@@ -182,6 +182,8 @@ class NuevoComponente(Comando):
         if nombre and ctx.op is None:                 # «Component Name» de Fusion: el nombre del componente es el del paso
             if any(o.nombre == nombre for o in ctx.doc.operaciones):
                 raise ErrorComando(f"Ya hay un paso «{nombre}»: elegí otro nombre.")
+            if any(str(d.get("nombre")).casefold() == nombre.casefold() for d in estado.componentes.values()):
+                raise ErrorComando(f"Ya hay un componente «{nombre}»: elegí otro nombre.")      # B-1148
             op.nombre = nombre
         return op
 
@@ -909,7 +911,8 @@ def _hits_de_componentes(ids, ctx):
             k = componente_por_ref(ctx.estado, ref)
         except ErrorOperacion:
             continue
-        cid = next((c for c, cu in ctx.estado.cuerpos.items() if cu.componente in familia(ctx.estado, k)), None)
+        hijos = familia(ctx.estado, k)
+        cid = next((c for c, cu in ctx.estado.cuerpos.items() if cu.componente in hijos), None)
         if cid:
             salida.append(cid)
     return _hits_cuerpos(salida, ctx.estado)
