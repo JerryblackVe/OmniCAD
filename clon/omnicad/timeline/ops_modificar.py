@@ -135,20 +135,30 @@ class OpMover(Operacion):
     PARAMS = {"componentes": [], "cuerpos": [], "caras": [], "bocetos": [], "curvas_boceto": [], "tipo": "libre", "dx": "0 mm", "dy": "0 mm", "dz": "0 mm", "rx": "0 deg",
               "ry": "0 deg", "rz": "0 deg", "pivote": None, "direccion": None, "distancia": "10 mm", "eje": None,
               "angulo": "90 deg", "origen": None, "destino": None, "x": "0 mm", "y": "0 mm", "z": "0 mm",
-              "copiar": False, "ligera": False, "pivote_xyz": None, "marco": None}
+              "copiar": False, "ligera": False, "pivote_xyz": None, "marco": None, "marco_pieza": None}
     EXPRESIONES = ("dx", "dy", "dz", "rx", "ry", "rz", "distancia", "angulo", "x", "y", "z")
     OPCIONES = {"tipo": TIPOS_MOVIMIENTO}
 
     def dependencias(self):
         p = self.p
-        return (_deps_objetivo(p["cuerpos"]) | _deps_objetivo(p.get("componentes") or []) | set(p.get("bocetos") or []) | ent.dependencias_de(p.get("pivote"), p.get("direccion"),
+        return (_deps_objetivo(p["cuerpos"]) | _deps_objetivo(p.get("componentes") or []) | _deps_objetivo([p["marco_pieza"]] if p.get("marco_pieza") else []) | set(p.get("bocetos") or []) | ent.dependencias_de(p.get("pivote"), p.get("direccion"),
                                                                    p.get("eje"), p.get("origen"), p.get("destino"),
                                                                    p.get("caras"), p.get("curvas_boceto"), p.get("marco"))
                 ) - {self.id}
 
     def _ejes_marco(self, estado):
         """Ejes X, Y, Z (filas) del marco de referencia de la tríada: los de un plano o cara plana (P-458: la tríada de
-        Fusion alineada a la selección); sin marco, los del diseño."""
+        Fusion alineada a la selección), los ejes principales de inercia de un cuerpo (`marco_pieza`, P-437) o, sin
+        marco, los del diseño."""
+        if self.p.get("marco_pieza"):
+            from ..nucleo.analisis import ejes_de_pieza
+            c = estado.cuerpo(self.p["marco_pieza"])
+            if getattr(c, "tipo", "solido") != "solido":
+                raise ErrorOperacion(f"«{c.nombre}» no es un sólido: sus ejes principales no se pueden calcular.")
+            try:
+                return np.array(ejes_de_pieza(c.forma, con_simetrias=False)["ejes"], float)
+            except geo.ErrorGeometria as e:
+                raise ErrorOperacion(str(e)) from e
         if not self.p.get("marco"):
             return np.identity(3)
         pl = ent.como_plano(_resolver(self.p["marco"], estado))
