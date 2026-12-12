@@ -11,12 +11,11 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| sdk-asas | B-1117 → P-433 → P-434 → P-478 | Mover/copiar (Gerardo, 12/12: «sigue con lo congelado») |
-| componentes-graves | B-478 → H-121 → B-1077 → H-122 | Solevación contra Fusion |
-| sdk-resto | B-1072 → B-1076 | Solevación de superficie y vaciado de la tina |
-| sdk-motor | B-972 → B-337 | Velocidad: Unir y abrir STEP grande |
-| e11-componentes (vaciada) | P-399 | Auditoría de render, animación, colores y texturas contra Fusion |
-| sdk-enlaces | B-738 | Largo automático de la manija del spline |
+| sdk-asas | (libre; contexto alto) | Mover/copiar: B-1117, P-433, P-434, P-478 y P-435 en main |
+| sdk-enlaces | (libre) | SOL-39 en main; B-738 queda Parcial (esperan datos de Fusion) |
+| sdk-motor | B-337 | Velocidad: abrir STEP grande (B-972, B-1076, B-1185 y B-1186 en main; B-1184 abierta) |
+| e11-componentes | (espera a Gerardo) | Fusion + mouse real: B-1072 y la pasada de Solevación (al final de la cola) |
+| componentes-graves | B-478 → H-121 → B-1077 → H-122 | **Solevación, la última de la cola (Gerardo, 12/12)**: no se toma hasta terminar todo lo demás |
 | sin sesión | P-268 (VM limpia), B-1119 (Ubuntu 22.04) | Esperan hardware de Gerardo |
 
 ## Sigue (en orden)
