@@ -3134,11 +3134,10 @@ class VentanaPrincipal(QMainWindow):
         elif accion == "activar_componente":
             self.doc.activar_componente(clave)       # no recalcula ni entra en el deshacer: solo avisa al documento
         elif accion == "fijar_componente":
-            from ..timeline.ops_ensamblar import OpComponente
-            op = self.doc.operacion(clave)
-            if isinstance(op, OpComponente):
-                nueva = OpComponente(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=not op.p.get("fijo")))
-                self._cambio_aparte(lambda: self._reemplazar(nueva))     # B-892
+            from ..api.herramientas_boceto import nombre_nuevo
+            from ..timeline.ops_ensamblar import es_fijo, paso_de_fijar
+            nueva, es_nuevo = paso_de_fijar(self.doc, clave, not es_fijo(estado, clave), nombre_nuevo)   # B-1138: cualquier componente
+            self._cambio_aparte(lambda: self._agregar(nueva) if es_nuevo else self._reemplazar(nueva))     # B-892
         elif accion in ("anclar_componente", "posicion_inicial_componente"):       # menú del navegador (ASM-15)
             from .comando import hits_cuerpos
             from .comandos.ensamblar import AnclarComponente, PosicionInicial

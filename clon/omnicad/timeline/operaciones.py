@@ -1926,7 +1926,8 @@ class OpCombinar(Operacion):
 class OpImportarSTEP(Operacion):
     """Importa un STEP como cuerpo(s). El contenido se embebe en la receta para que el proyecto sea autónomo.
     Con `estructura` (Archivo › Abrir) conserva lo que traiga el archivo: nombres de las piezas, colores y
-    componentes; sin ella (recetas viejas e Insertar STEP) todo entra como cuerpos sueltos."""
+    componentes (también Insertar archivo de la API y los `.f3d`); sin ella (recetas viejas y Insertar STEP de la ventana)
+    todo entra como cuerpos sueltos."""
     TIPO, ETIQUETA, ICONO = "importar_step", "Importar STEP", "⇩"
     PARAMS = {"archivo": "", "contenido": "", "estructura": False}
 

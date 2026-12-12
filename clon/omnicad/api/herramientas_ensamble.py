@@ -34,8 +34,8 @@ from ..timeline import contactos, entidades as ent
 from ..timeline.operaciones import Contexto
 from ..timeline.ops_chapa import cuerpos_del_modelo
 from ..timeline.operaciones import ErrorOperacion
-from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, ruta_componente,
-                                      OpGrupoRigido, OpInsertarDiseno, OpOrigenUnion, OpPosicionInicial, OpRevertirPosicion,
+from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, paso_de_fijar, ruta_componente,
+                                      OpGrupoRigido, OpOrigenUnion, OpPosicionInicial, OpRevertirPosicion,
                                       OpRestriccion, OpUnion, OpVinculoMovimiento, es_fijo, exigir_numero, grupo_rigido,
                                       limites_expr, pose_de_componente, pose_de_reasignar, poses_de_estudio, principal_de, siguiente_accion)
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion, evaluar
@@ -469,11 +469,11 @@ def ground_component(sesion, component: str, grounded: bool = True):
     grounded: true lo fija; false lo libera.
     """
     k = componente(sesion, component)
-    op = sesion.doc.operacion(k)
-    if not isinstance(op, (OpComponente, OpInsertarDiseno)):
-        raise error("COMPONENT_NOT_FOUND", f"El componente «{k}» no lo creó un paso de componente.")
-    nueva = op.__class__(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=bool(grounded)))
-    sesion.doc.reemplazar(op.id, nueva)
+    op, nuevo = paso_de_fijar(sesion.doc, k, grounded, lambda doc, base, clase: nombre_paso(sesion, None, base, clase))
+    if nuevo:
+        _agregar(sesion, op)
+    else:
+        sesion.doc.reemplazar(op.id, op)
     return {"component": info_componente(sesion, k)}
 
 

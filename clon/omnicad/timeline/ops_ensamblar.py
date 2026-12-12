@@ -1122,6 +1122,32 @@ class OpAnclar(Operacion):
         estado.componentes[comp] = dict(estado.componentes[comp], anclado=bool(self.p["anclado"]))
 
 
+class OpFijarComponente(OpAnclar):
+    """ENSAMBLAR › Fijar / Liberar [Ground / Unground] de un componente que no creó «Nuevo componente» (una extrusión, una
+    copia, un STEP): el paso pone o saca su `fijo` como un paso del timeline, igual que Anclar con `anclado` (B-1138)."""
+    TIPO, ETIQUETA, ICONO = "fijar_componente", "Fijar", "⚓"
+    PARAMS = {"componente": "", "fijo": True}
+
+    def ejecutar(self, estado, ctx):
+        comp = _comp_o_error(estado, self.p["componente"])
+        self._usados = {comp}
+        estado.componentes[comp] = dict(estado.componentes[comp], fijo=bool(self.p["fijo"]))
+
+
+def paso_de_fijar(doc, comp, fijo, nombre_nuevo):
+    """(paso, es_nuevo) que deja `comp` fijo o libre (B-1138). Lo creó «Nuevo componente» o Insertar diseño: su paso lleva `fijo`
+    (misma clase, para no perder sus cuerpos). Cualquier otro (extrusión, copia, STEP): un `OpFijarComponente`, el que ya
+    hay o uno nuevo con `nombre_nuevo(doc, base, clase)`."""
+    op = doc.operacion(comp)
+    if isinstance(op, (OpComponente, OpInsertarDiseno)):
+        return op.__class__(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=bool(fijo))), False
+    previo = next((o for o in doc.operaciones if isinstance(o, OpFijarComponente) and o.p["componente"] == comp), None)
+    if previo is not None:
+        return OpFijarComponente(previo.id, previo.nombre, previo.suprimida, componente=comp, fijo=bool(fijo)), False
+    return OpFijarComponente(doc.nuevo_id(), nombre_nuevo(doc, "Fijar" if fijo else "Liberar", OpFijarComponente),
+                             componente=comp, fijo=bool(fijo)), True
+
+
 class OpCopiarComponente(Operacion):
     """ENSAMBLAR › Duplicar con uniones [Duplicate With Joints] — el paso «Copy Component» que deja cada instancia: un
     componente nuevo con copias de todos los cuerpos de `componente`, en la misma pose y con la misma matriz (una unión
@@ -1681,5 +1707,5 @@ class OpRestriccion(Operacion):
         return salida
 
 
-registrar_operacion(OpComponente, OpUnion, OpOrigenUnion, OpGrupoRigido, OpVinculoMovimiento, OpAnclar,
+registrar_operacion(OpComponente, OpUnion, OpOrigenUnion, OpGrupoRigido, OpVinculoMovimiento, OpAnclar, OpFijarComponente,
                     OpPosicionInicial, OpCapturarPosicion, OpRevertirPosicion, OpInsertarDiseno, OpCopiarComponente, OpRestriccion)

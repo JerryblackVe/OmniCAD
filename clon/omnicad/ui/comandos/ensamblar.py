@@ -770,11 +770,16 @@ class FijarComponente(Comando):
         comps = _componentes_de(v, ctx)
         if not comps:
             raise ErrorComando("Ese cuerpo no está en un componente.")
-        op = ctx.doc.operacion(comps[0])
-        # misma clase que el paso original: un diseño insertado (OpInsertarDiseno) también es un componente con «fijo»;
-        # rehacerlo como OpComponente perdía sus cuerpos
-        nueva = op.__class__(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=not op.p.get("fijo")))
-        (ctx.ventana._reemplazar if ctx.ventana else lambda o: ctx.doc.reemplazar(o.id, o))(nueva)
+        from ...api.herramientas_boceto import nombre_nuevo
+        from ...timeline.ops_ensamblar import es_fijo, paso_de_fijar
+        # B-1138: lo creado por «Nuevo componente» o Insertar diseño cambia su `fijo`; el resto (extrusión, copia, STEP) lleva un paso propio
+        nueva, es_nuevo = paso_de_fijar(ctx.doc, comps[0], not es_fijo(ctx.estado, comps[0]), nombre_nuevo)
+        if ctx.ventana:
+            (ctx.ventana._agregar if es_nuevo else ctx.ventana._reemplazar)(nueva)
+        elif es_nuevo:
+            ctx.doc.agregar(nueva)
+        else:
+            ctx.doc.reemplazar(nueva.id, nueva)
 
 
 class NuevoConjuntoContactos(Comando):
