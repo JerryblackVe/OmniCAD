@@ -256,13 +256,15 @@ class OpMover(Operacion):
 
 class OpApoyar(Operacion):
     """Apoyar en el plano: baja o sube cuerpos en Z hasta que lo más bajo toque el plano Z = 0 (el «piso»).
-    `cuerpos` vacío = todos los del diseño. Con `juntos` los cuerpos conservan su posición relativa (se apoya el
-    conjunto); si no, cada uno se apoya por su cuenta. Se recalcula con el modelo (no guarda un desplazamiento)."""
+    Con `plano` (un plano de construcción o una cara plana) los empuja a lo largo de su normal hasta que lo más
+    cercano a él lo toque, del lado hacia donde mira la normal (no es Fusion). `cuerpos` vacío = todos los del
+    diseño. Con `juntos` los cuerpos conservan su posición relativa (se apoya el conjunto); si no, cada uno se
+    apoya por su cuenta. Se recalcula con el modelo (no guarda un desplazamiento)."""
     TIPO, ETIQUETA, ICONO = "apoyar", "Apoyar en el plano", "⤓"
-    PARAMS = {"cuerpos": [], "juntos": True}
+    PARAMS = {"cuerpos": [], "juntos": True, "plano": None}
 
     def dependencias(self):
-        return _deps_objetivo(self.p["cuerpos"]) - {self.id}
+        return (_deps_objetivo(self.p["cuerpos"]) | ent.dependencias_de(self.p.get("plano"))) - {self.id}
 
     @staticmethod
     def _z_min(cuerpo):
@@ -270,22 +272,41 @@ class OpApoyar(Operacion):
         caja = f.caja() if hasattr(f, "caja") else geo.caja_envolvente(f)      # malla o B-rep
         return None if caja is None else float(caja[0][2])
 
+    @staticmethod
+    def distancia_minima(cuerpo, origen, normal):
+        """Menor distancia con signo (mm) de un cuerpo al plano (origen, normal); None si no tiene caja. Exacta con
+        una normal alineada a un eje (sale de la caja envolvente); con otra, de los vértices del teselado.
+        shortcut: con un plano inclinado una superficie curva queda a la tolerancia del teselado (0,05 mm)."""
+        f, n, o = cuerpo.forma, np.asarray(normal, float), np.asarray(origen, float)
+        n = n / np.linalg.norm(n)
+        if np.isclose(np.abs(n), 1.0, atol=1e-9).any():
+            caja = f.caja() if hasattr(f, "caja") else geo.caja_envolvente(f)      # malla o B-rep
+            return None if caja is None else float(sum(min(a * k, b * k) for a, b, k in zip(*caja, n, strict=True)) - o @ n)
+        puntos = f.vertices if hasattr(f, "vertices") else np.asarray(geo.teselar(f)[0], float).reshape(-1, 3)
+        return float(((puntos - o) @ n).min()) if len(puntos) else None
+
     def ejecutar(self, estado, ctx):
         ids = [estado.cuerpo(c).id for c in self.p["cuerpos"]] or list(estado.cuerpos)
         if not ids:
             raise ErrorOperacion("No hay cuerpos para apoyar en el plano.")
-        zs = {i: self._z_min(estado.cuerpos[i]) for i in ids}
+        if self.p.get("plano"):
+            pl = ent.como_plano(_resolver(self.p["plano"], estado))
+            origen, normal = np.asarray(pl.origen, float), np.asarray(pl.normal, float)
+            normal = normal / np.linalg.norm(normal)
+        else:
+            origen, normal = np.zeros(3), np.array([0.0, 0.0, 1.0])
+        zs = {i: self.distancia_minima(estado.cuerpos[i], origen, normal) for i in ids}
         validos = [z for z in zs.values() if z is not None]
         if not validos:
             raise ErrorOperacion("Los cuerpos están vacíos: nada que apoyar.")
         for i, z in zs.items():
             if z is None:
                 continue
-            dz = -(min(validos) if self.p.get("juntos", True) else z)
-            if abs(dz) < 1e-9:
+            d = min(validos) if self.p.get("juntos", True) else z
+            if abs(d) < 1e-9:
                 continue
             c = estado.cuerpos[i]
-            m = _matriz_traslacion((0.0, 0.0, dz))
+            m = _matriz_traslacion(-d * normal)
             if getattr(c, "tipo", "solido") == "malla":
                 nueva = c.forma.copia()
                 nueva.vertices = (np.c_[nueva.vertices, np.ones(len(nueva.vertices))] @ m.T)[:, :3]

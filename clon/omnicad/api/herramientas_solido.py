@@ -21,6 +21,7 @@ from ..nucleo import geometria as geo
 from ..nucleo.malla import Malla
 from ..timeline.operaciones import OpCombinar, OpExtrusion, OpPrimitiva, OpRevolucion
 from ..timeline.ops_chapa import es_patron_plano
+from ..timeline import entidades as ent
 from ..timeline.ops_modificar import OpApoyar, OpMover
 from ..timeline.ops_solido import OpBarrido, OpMultitransformar, OpPatron, OpSimetria, OpSolevacion, angulo_sin_signo
 from .errores import ErrorAPI, error
@@ -1508,12 +1509,18 @@ def _menos(expr, valor):
 
 @herramienta("drop_to_plane", "solido",
              "Apoya cuerpos en el plano del piso (Z = 0): los baja o sube en Z hasta que lo más bajo toque Z = 0. "
+             "Con plane (un plano de construcción o una cara plana) los empuja por su normal hasta que lo más cercano "
+             "toque ese plano, del lado hacia donde mira la normal. "
              "No es 'ground_component' (eso fija una pieza del ensamble). Sin body, apoya todos los cuerpos. El paso "
-             "se recalcula con el modelo. El resultado trae z_min.before y z_min.after.", modifica=True)
-def drop_to_plane(sesion, body: Cuerpos | None = None, keep_relative: bool = True):
+             "se recalcula con el modelo. El resultado trae z_min.before y z_min.after (y, con plane, "
+             "plane_distance.before y after: la menor distancia al plano).", modifica=True)
+def drop_to_plane(sesion, body: Cuerpos | None = None, keep_relative: bool = True, plane: str | dict | None = None,
+                  ref_body: str | None = None):
     """
     body: cuerpo(s) a apoyar (id o nombre); vacío = todos los cuerpos del diseño.
     keep_relative: true mueve todo junto (conserva las posiciones relativas); false apoya cada cuerpo por su cuenta.
+    plane: plano o cara plana donde apoyar (id o nombre de un plano de construcción, selector o id de find_faces); vacío = el piso Z = 0.
+    ref_body: cuerpo donde se evalúa el selector de plane; vacío = el único cuerpo.
     """
     ids = _ids_cuerpos(sesion, body) if body else []
     doc = sesion.doc
@@ -1527,13 +1534,25 @@ def drop_to_plane(sesion, body: Cuerpos | None = None, keep_relative: bool = Tru
         zs = [z for z in zs if z is not None]
         return round(min(zs), 6) if zs else None
     antes = z_min([estado.cuerpos[i] for i in objetivo if i in estado.cuerpos])
+    ref = None
+    if plane is not None:
+        from .herramientas_construccion import _PLANO, _referencia
+        ref = _referencia(sesion, plane, _PLANO, ref_body, "plano", "plane")
     op = OpApoyar(doc.nuevo_id(), nombre_nuevo(doc, "Apoyar en el plano", OpApoyar), cuerpos=ids,
-                  juntos=bool(keep_relative))
+                  juntos=bool(keep_relative), plano=ref)
+
+    def distancia(cuerpos):
+        pl = ent.como_plano(ent.resolver(ref, sesion.doc.estado_final))
+        ds = [OpApoyar.distancia_minima(c, pl.origen, pl.normal) for c in cuerpos]
+        return round(min(d for d in ds if d is not None), 6)
+    d_antes = distancia([estado.cuerpos[i] for i in objetivo if i in estado.cuerpos]) if ref else None
     foto = _foto(sesion)
     doc.agregar(op)
     resultado = _informe(sesion, op, foto)
     final = sesion.doc.estado_final.cuerpos
     resultado["z_min"] = {"before": antes, "after": z_min([final[i] for i in objetivo if i in final])}
+    if ref:
+        resultado["plane_distance"] = {"before": d_antes, "after": distancia([final[i] for i in objetivo if i in final])}
     return resultado
 
 

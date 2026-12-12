@@ -3110,12 +3110,14 @@ Multitransformación (MultiTransform de FreeCAD): patrón + simetría + patrón�
 
 ### `drop_to_plane`
 
-Apoya cuerpos en el plano del piso (Z = 0): los baja o sube en Z hasta que lo más bajo toque Z = 0. No es 'ground_component' (eso fija una pieza del ensamble). Sin body, apoya todos los cuerpos. El paso se recalcula con el modelo. El resultado trae z_min.before y z_min.after.
+Apoya cuerpos en el plano del piso (Z = 0): los baja o sube en Z hasta que lo más bajo toque Z = 0. Con plane (un plano de construcción o una cara plana) los empuja por su normal hasta que lo más cercano toque ese plano, del lado hacia donde mira la normal. No es 'ground_component' (eso fija una pieza del ensamble). Sin body, apoya todos los cuerpos. El paso se recalcula con el modelo. El resultado trae z_min.before y z_min.after (y, con plane, plane_distance.before y after: la menor distancia al plano).
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `body` (texto o lista de texto o null; opcional, por defecto `null`): cuerpo(s) a apoyar (id o nombre); vacío = todos los cuerpos del diseño.
   - `keep_relative` (true/false; opcional, por defecto `true`): true mueve todo junto (conserva las posiciones relativas); false apoya cada cuerpo por su cuenta.
+  - `plane` (texto o objeto; opcional, por defecto `null`): plano o cara plana donde apoyar (id o nombre de un plano de construcción, selector o id de find_faces); vacío = el piso Z = 0.
+  - `ref_body` (texto; opcional, por defecto `null`): cuerpo donde se evalúa el selector de plane; vacío = el único cuerpo.
 - CLI: `omnicad call drop_to_plane --doc pieza.omnicad`
 
 ### `move_body`
