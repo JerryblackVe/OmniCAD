@@ -867,6 +867,17 @@ def test_b486_mover_distancia_cero_no_crea_paso(s, distancia):
     assert foto(s) == antes
 
 
+def test_b1158_mover_traslacion_sin_direccion_no_crea_paso(s):
+    """B-1158: type=translate sin direction ni translate rechaza (antes dejaba un Mover vacío); con translate anda."""
+    cid = llamar(s, "create_box", length=10, width=10, height=10)["bodies_created"][0]["id"]
+    antes = foto(s)
+    r = api.llamar(s, "move_body", {"body": cid, "type": "translate"})
+    assert not r["ok"] and r["error_kind"] == "INVALID_ARGUMENTS", r
+    assert foto(s) == antes
+    c = llamar(s, "move_body", body=cid, type="translate", translate=[0, 0, 5])["center"]
+    assert c["after"][2] - c["before"][2] == pytest.approx(5)
+
+
 def test_h83_extrude_new_component(s):
     llamar(s, "create_sketch", plane="XY", name="Base")
     llamar(s, "draw_rectangle", x1=0, y1=0, x2=10, y2=5)

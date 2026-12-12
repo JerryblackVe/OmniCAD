@@ -121,7 +121,7 @@ class OpMover(Operacion):
     PARAMS = {"componentes": [], "cuerpos": [], "caras": [], "bocetos": [], "curvas_boceto": [], "tipo": "libre", "dx": "0 mm", "dy": "0 mm", "dz": "0 mm", "rx": "0 deg",
               "ry": "0 deg", "rz": "0 deg", "pivote": None, "direccion": None, "distancia": "10 mm", "eje": None,
               "angulo": "90 deg", "origen": None, "destino": None, "x": "0 mm", "y": "0 mm", "z": "0 mm",
-              "copiar": False, "ligera": False, "pivote_xyz": None}
+              "copiar": False, "ligera": False, "pivote_xyz": None, "marco": None}
     EXPRESIONES = ("dx", "dy", "dz", "rx", "ry", "rz", "distancia", "angulo", "x", "y", "z")
     OPCIONES = {"tipo": TIPOS_MOVIMIENTO}
 
@@ -129,11 +129,20 @@ class OpMover(Operacion):
         p = self.p
         return (_deps_objetivo(p["cuerpos"]) | _deps_objetivo(p.get("componentes") or []) | set(p.get("bocetos") or []) | ent.dependencias_de(p.get("pivote"), p.get("direccion"),
                                                                    p.get("eje"), p.get("origen"), p.get("destino"),
-                                                                   p.get("caras"), p.get("curvas_boceto"))
+                                                                   p.get("caras"), p.get("curvas_boceto"), p.get("marco"))
                 ) - {self.id}
+
+    def _ejes_marco(self, estado):
+        """Ejes X, Y, Z (filas) del marco de referencia de la tríada: los de un plano o cara plana (P-458: la tríada de
+        Fusion alineada a la selección); sin marco, los del diseño."""
+        if not self.p.get("marco"):
+            return np.identity(3)
+        pl = ent.como_plano(_resolver(self.p["marco"], estado))
+        return np.array([pl.u, pl.v, pl.normal], float)
 
     def matriz(self, estado, ctx, formas):
         p, t = self.p, self.p["tipo"]
+        E = self._ejes_marco(estado)     # dx/dy/dz y rx/ry/rz se miden sobre estos ejes
         L = lambda k: ctx.evaluar(p[k])  # noqa: E731
         A = lambda k: ctx.evaluar(p[k], ANGULO)  # noqa: E731
         if t == "libre":
@@ -149,12 +158,12 @@ class OpMover(Operacion):
             for eje, k in ((0, "rx"), (1, "ry"), (2, "rz")):
                 ang = A(k)
                 if abs(ang) > 1e-12:
-                    m = _matriz_rotacion(piv, np.identity(3)[eje], ang) @ m
-            return _matriz_traslacion((L("dx"), L("dy"), L("dz"))) @ m
+                    m = _matriz_rotacion(piv, E[eje], ang) @ m
+            return _matriz_traslacion(E.T @ np.array([L("dx"), L("dy"), L("dz")])) @ m
         if t == "traslacion":
             if p.get("direccion"):
                 return _matriz_traslacion(ent.direccion(_resolver(p["direccion"], estado)) * L("distancia"))
-            return _matriz_traslacion((L("dx"), L("dy"), L("dz")))
+            return _matriz_traslacion(E.T @ np.array([L("dx"), L("dy"), L("dz")]))
         if t == "rotacion":
             if not p.get("eje"):
                 raise ErrorOperacion("Elegí el eje de giro.")
@@ -256,13 +265,15 @@ class OpMover(Operacion):
 
 class OpApoyar(Operacion):
     """Apoyar en el plano: baja o sube cuerpos en Z hasta que lo más bajo toque el plano Z = 0 (el «piso»).
-    `cuerpos` vacío = todos los del diseño. Con `juntos` los cuerpos conservan su posición relativa (se apoya el
-    conjunto); si no, cada uno se apoya por su cuenta. Se recalcula con el modelo (no guarda un desplazamiento)."""
+    Con `plano` (un plano de construcción o una cara plana) los empuja a lo largo de su normal hasta que lo más
+    cercano a él lo toque, del lado hacia donde mira la normal (no es Fusion). `cuerpos` vacío = todos los del
+    diseño. Con `juntos` los cuerpos conservan su posición relativa (se apoya el conjunto); si no, cada uno se
+    apoya por su cuenta. Se recalcula con el modelo (no guarda un desplazamiento)."""
     TIPO, ETIQUETA, ICONO = "apoyar", "Apoyar en el plano", "⤓"
-    PARAMS = {"cuerpos": [], "juntos": True}
+    PARAMS = {"cuerpos": [], "juntos": True, "plano": None}
 
     def dependencias(self):
-        return _deps_objetivo(self.p["cuerpos"]) - {self.id}
+        return (_deps_objetivo(self.p["cuerpos"]) | ent.dependencias_de(self.p.get("plano"))) - {self.id}
 
     @staticmethod
     def _z_min(cuerpo):
@@ -270,22 +281,41 @@ class OpApoyar(Operacion):
         caja = f.caja() if hasattr(f, "caja") else geo.caja_envolvente(f)      # malla o B-rep
         return None if caja is None else float(caja[0][2])
 
+    @staticmethod
+    def distancia_minima(cuerpo, origen, normal):
+        """Menor distancia con signo (mm) de un cuerpo al plano (origen, normal); None si no tiene caja. Exacta con
+        una normal alineada a un eje (sale de la caja envolvente); con otra, de los vértices del teselado.
+        shortcut: con un plano inclinado una superficie curva queda a la tolerancia del teselado (0,05 mm)."""
+        f, n, o = cuerpo.forma, np.asarray(normal, float), np.asarray(origen, float)
+        n = n / np.linalg.norm(n)
+        if np.isclose(np.abs(n), 1.0, atol=1e-9).any():
+            caja = f.caja() if hasattr(f, "caja") else geo.caja_envolvente(f)      # malla o B-rep
+            return None if caja is None else float(sum(min(a * k, b * k) for a, b, k in zip(*caja, n, strict=True)) - o @ n)
+        puntos = f.vertices if hasattr(f, "vertices") else np.asarray(geo.teselar(f)[0], float).reshape(-1, 3)
+        return float(((puntos - o) @ n).min()) if len(puntos) else None
+
     def ejecutar(self, estado, ctx):
         ids = [estado.cuerpo(c).id for c in self.p["cuerpos"]] or list(estado.cuerpos)
         if not ids:
             raise ErrorOperacion("No hay cuerpos para apoyar en el plano.")
-        zs = {i: self._z_min(estado.cuerpos[i]) for i in ids}
+        if self.p.get("plano"):
+            pl = ent.como_plano(_resolver(self.p["plano"], estado))
+            origen, normal = np.asarray(pl.origen, float), np.asarray(pl.normal, float)
+            normal = normal / np.linalg.norm(normal)
+        else:
+            origen, normal = np.zeros(3), np.array([0.0, 0.0, 1.0])
+        zs = {i: self.distancia_minima(estado.cuerpos[i], origen, normal) for i in ids}
         validos = [z for z in zs.values() if z is not None]
         if not validos:
             raise ErrorOperacion("Los cuerpos están vacíos: nada que apoyar.")
         for i, z in zs.items():
             if z is None:
                 continue
-            dz = -(min(validos) if self.p.get("juntos", True) else z)
-            if abs(dz) < 1e-9:
+            d = min(validos) if self.p.get("juntos", True) else z
+            if abs(d) < 1e-9:
                 continue
             c = estado.cuerpos[i]
-            m = _matriz_traslacion((0.0, 0.0, dz))
+            m = _matriz_traslacion(-d * normal)
             if getattr(c, "tipo", "solido") == "malla":
                 nueva = c.forma.copia()
                 nueva.vertices = (np.c_[nueva.vertices, np.ones(len(nueva.vertices))] @ m.T)[:, :3]
