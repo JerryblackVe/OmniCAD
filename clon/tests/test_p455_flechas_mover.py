@@ -44,3 +44,20 @@ def test_flechas_mueven_con_modificadores(ventana):
     assert p.valores["rx"] == "1 deg"
     p.valores["tipo"] = "rotacion"
     assert not _tecla(p, Qt.Key_Right)          # solo libre/traslación
+
+
+def test_p478_las_teclas_se_cambian_en_atajos(ventana, monkeypatch, tmp_path):
+    """P-478: las 6 teclas están en Atajos (lista y API); con otra combinación la flecha vieja ya no mueve."""
+    from omnicad.api import atajos as at
+    assert at.CATALOGO["mover_x_mas"][1] == "Right" and "mover_z_menos" in at.efectivos({})
+    monkeypatch.setenv("OMNICAD_AJUSTES_INI", str(tmp_path / "a.ini"))
+    r = api.llamar(api.Sesion(), "set_shortcut", {"command": "mover_x_mas", "keys": "D"})
+    assert r["ok"], r
+    ventana.prefs["atajos/teclas"] = '{"mover_x_mas": "D", "mover_x_menos": "Ctrl+A"}'
+    p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
+    p.valores["tipo"] = "libre"
+    p._actualizar_visibles()
+    assert not _tecla(p, Qt.Key_Right) and "dx" not in p.valores or p.valores.get("dx") in (None, "0 mm", "")
+    assert _tecla(p, Qt.Key_D) and p.valores["dx"] == "1 mm"
+    assert _tecla(p, Qt.Key_A, Qt.ControlModifier) and p.valores["dx"] == "0 mm"      # Ctrl es parte de la combinación: no gira
+    assert p.valores["rx"] in (None, "", "0 deg", "0")

@@ -8,7 +8,32 @@ Lo elegido se guarda en la preferencia `atajos/teclas` (JSON clave → combinaci
 import json
 import re
 
-from .catalogo_atajos import CATALOGO
+from collections.abc import Mapping
+
+from . import catalogo_atajos
+
+# P-478: teclas que solo valen con la tarjeta Mover/copiar abierta (no son comandos de la ventana, por eso no están en
+# `catalogo_atajos`): clave -> (título, combinación de fábrica). `MoverCopiar.tecla` las lee de acá.
+TARJETA = {"mover_x_mas": ("Mover/copiar: mover +X", "Right"), "mover_x_menos": ("Mover/copiar: mover -X", "Left"),
+           "mover_y_mas": ("Mover/copiar: mover +Y", "Up"), "mover_y_menos": ("Mover/copiar: mover -Y", "Down"),
+           "mover_z_mas": ("Mover/copiar: mover +Z", "PgUp"), "mover_z_menos": ("Mover/copiar: mover -Z", "PgDown")}
+
+
+class _Catalogo(Mapping):
+    """Los comandos de la ventana más las teclas de tarjeta, siempre al día (el SDK agrega comandos al primero)."""
+
+    def __getitem__(self, clave):
+        return TARJETA[clave] if clave in TARJETA else catalogo_atajos.CATALOGO[clave]
+
+    def __iter__(self):
+        yield from catalogo_atajos.CATALOGO
+        yield from TARJETA
+
+    def __len__(self):
+        return len(catalogo_atajos.CATALOGO) + len(TARJETA)
+
+
+CATALOGO = _Catalogo()
 
 _MODIFICADORES = ("Meta", "Ctrl", "Alt", "Shift")          # el orden en que Qt los escribe
 _ALIAS = {"control": "Ctrl", "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "mayus": "Shift", "meta": "Meta",
