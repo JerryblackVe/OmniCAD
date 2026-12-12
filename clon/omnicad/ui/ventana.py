@@ -4525,7 +4525,7 @@ class VentanaPrincipal(QMainWindow):
         if mtl and not self._confirmar_reemplazo(mtl):
             return
         try:
-            n = ex.exportar(cuerpos, ruta, self.doc.propiedades)
+            n = ex.exportar(cuerpos, ruta, self.doc.propiedades, self.doc.estado_final.componentes)
             extra = f" ({n} triángulos)" if isinstance(n, int) else ""
             omitidas = (ex.cuerpos_de_malla(cuerpos)
                         if sufijo in ("step", "stp", "iges", "igs", "brep", "brp") else [])

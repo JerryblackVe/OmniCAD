@@ -141,8 +141,16 @@ def _forma_brep(cuerpos):
     return formas[0] if len(formas) == 1 else geo.compuesto(formas)
 
 
-def exportar_step(cuerpos, ruta):
-    intercambio.escribir_step(_forma_brep(cuerpos), ruta)
+def exportar_step(cuerpos, ruta, componentes=None):
+    """STEP. Con `componentes` (los del documento, `{id: {"nombre", "padre"}}`, vacío si no tiene) lleva el árbol y el
+    nombre de cada cuerpo (ASM-22, como Fusion); sin él, un compuesto plano."""
+    if componentes is None:
+        return intercambio.escribir_step(_forma_brep(cuerpos), ruta)
+    lista = [c for c in _cuerpos(cuerpos) if not _es_malla(c.forma)]
+    if not lista:
+        raise ErrorExportacion("Los cuerpos de malla no se pueden guardar en un formato B-rep: convertilos antes.")
+    intercambio.escribir_step_estructura(
+        [(getattr(c, "nombre", ""), c.forma, getattr(c, "componente", "")) for c in lista], componentes, ruta)
 
 
 def exportar_iges(cuerpos, ruta):
@@ -294,9 +302,10 @@ from ..registro_uso.ganchos import archivo as _registrar_archivo
 
 
 @_registrar_archivo("exportar")
-def exportar(cuerpos, ruta, propiedades=None):
+def exportar(cuerpos, ruta, propiedades=None, componentes=None):
     """Elige el formato por la extensión del archivo. `propiedades` (las del documento: aspecto, acabado, opacidad y
-    nombre de cada cuerpo) las usan las mallas: glTF (materiales), 3MF y OBJ (nombre y color) y STL (nombre)."""
+    nombre de cada cuerpo) las usan las mallas: glTF (materiales), 3MF y OBJ (nombre y color) y STL (nombre).
+    `componentes` (los del documento) los usa STEP: el árbol de componentes y los nombres de los cuerpos."""
     if formato := sdk_formatos_archivo.de(ruta, "exportar"):
         return _exportar_de_plugin(formato, cuerpos, ruta, propiedades)
     ext = Path(ruta).suffix.lower().lstrip(".")
@@ -309,6 +318,8 @@ def exportar(cuerpos, ruta, propiedades=None):
         raise ErrorExportacion(f"Formato no soportado: .{ext} (usá {', '.join('.' + f for f in formatos())})")
     if ext in ("stl", "obj", "3mf", "ply"):
         return funciones[ext](cuerpos, ruta, propiedades=propiedades)
+    if ext == "step" and componentes is not None:
+        return exportar_step(cuerpos, ruta, componentes)
     return funciones[ext](cuerpos, ruta)
 
 
