@@ -183,7 +183,6 @@ Cada fila salió de comparar la pestaña SÓLIDO (y PLÁSTICO, CONSTRUIR, INSPEC
 | B-1109 | Derivación › al abrir o recalcular un diseño ajeno lee la ruta guardada (también de red) sin avisar | Abierto | Media | Avisar antes de leer una ruta que no se eligió en esta PC (como los plugins) | `clon/omnicad/timeline/ops_derivacion.py` | 2026-12-11 |
 | B-1110 | Guardar un diseño con un paso de plugin sin permiso de archivo reemplaza su foto «congelada» por el error | Abierto | Baja | Conservar la foto buena mientras el paso esté bloqueado | `clon/omnicad/timeline/documento.py` (`anotar_congelados`) | 2026-12-11 |
 | B-1113 | Tests › `test_b1066_apply_recipe_en_vivo_calcula_aparte_y_da_el_mismo_cuerpo` falla a veces (`'aviso' != 'ok'`); solo pasa | Abierto | Baja | Ver qué aviso deja el paso al recalcular aparte con carga y hacer que el test no dependa de eso | `clon/tests/test_fl3c_puente_aparte.py` | 2026-12-11 |
-| B-1169 | Agentes › `tests/test_doc_agentes.py::test_herramientas_md_coincide_con_el_catalogo` falla: el catálogo tiene 498 herramientas y `docs/agentes/herramientas.md` dice 497 (otra herramienta se sumó sin regenerar la doc) | Abierto | Baja | Baja. Regenerar: `omnicad tools --markdown --output docs/agentes/herramientas.md` desde la raíz y mirar qué herramienta falta | Visto en el ítem B-1153 (no toca la API), 11/12 | 2026-12-11 |
 
 ## Ensamblar (auditoría contra Fusion, 2026-10-25)
 
