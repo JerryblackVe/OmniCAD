@@ -3014,6 +3014,25 @@ def _tangentes(p, fusionar):
         p.drawLine(QPointF(5, 14), QPointF(27, 14))
 
 
+def _modo_origen(p, modo):
+    """Modo del origen de la Unión: un punto de ajuste, entre dos caras o en la intersección de dos aristas."""
+    if modo == "simple":
+        _trazo(p, GRIS_OSCURO, 1.3)
+        p.drawRect(QRectF(6, 8, 20, 16))
+        _ptos(p, [(26, 8)], 5.0, PUNTO)
+    elif modo == "entre_caras":
+        _trazo(p, AZUL_BORDE, 1.2)
+        p.setBrush(AZUL_ARRIBA)
+        p.drawRect(QRectF(4, 6, 5, 20))
+        p.drawRect(QRectF(23, 6, 5, 20))
+        _ptos(p, [(16, 16)], 5.0, PUNTO)
+    else:
+        _trazo(p, GRIS_OSCURO, 1.6)
+        p.drawLine(QPointF(5, 8), QPointF(27, 24))
+        p.drawLine(QPointF(5, 24), QPointF(27, 8))
+        _ptos(p, [(16, 16)], 5.0, PUNTO)
+
+
 def _rayas(p, vertical):
     p.setPen(QPen(GRIS_OSCURO, 2.6, Qt.SolidLine, Qt.FlatCap))
     for t in range(8, 26, 6):
@@ -3189,6 +3208,9 @@ DIBUJOS_OPCIONES = {
     # Solevación
     "guia_carriles": lambda p: _guia(p, "carriles"), "guia_central": lambda p: _guia(p, "central"),
     "tan_fusionar": lambda p: _tangentes(p, True), "tan_mantener": lambda p: _tangentes(p, False),
+    # Modo del origen de la Unión
+    "modo_simple": lambda p: _modo_origen(p, "simple"), "modo_entre_caras": lambda p: _modo_origen(p, "entre_caras"),
+    "modo_interseccion": lambda p: _modo_origen(p, "interseccion"),
     # Análisis
     "editar_cara": _editar_cara, "comprobacion": _comprobacion, "ana_ninguno": _ana_ninguno, "ana_cebra": lambda p: _rayas(p, True), "ana_mapa": lambda p: _curvatura_op(p, "gaussiana"),
     "ana_iso": _ana_isocurva, "ana_iso_u": lambda p: _ana_isocurva(p, True, False), "ana_iso_v": lambda p: _ana_isocurva(p, False, True),

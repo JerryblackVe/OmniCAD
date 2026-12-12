@@ -104,7 +104,7 @@ Abierto 2 · Parcial 3.
 |---|---|---|---|---|---|---|
 | ASM-17 | Restricción de componentes | Parcial | Muy alta | Ampliar Tangente, animar/editar límites y resolver todas (ficha). | `tests/test_asm17_alinear.py`; `clon/omnicad/timeline/ops_ensamblar.py` | 2026-11-12 |
 | ASM-18 | Nuevo componente con opciones de Fusion | Parcial | Alta | A partir de cuerpos en comando, Tipo, Externo/diseño y Activar (ASM-9). El menú «Crear componentes a partir de cuerpos» ya promete uno por cuerpo y crea uno con todos (revisión 11/12). | docs/brechas_ensamblar.md § ASM-18; `tests/test_asm18_nuevo_componente.py` | 2026-11-13 |
-| ASM-19 | Menú ENSAMBLAR y paneles como Fusion | Parcial | Media | Falta Relación de tangente como comando propio, activar contactos (SC6) y Modo de origen en tres botones (ver ficha). | tests/test_ensamblar_asm20.py; docs/brechas_ensamblar.md § ASM-19 | 2026-11-13 |
+| ASM-19 | Menú ENSAMBLAR y paneles como Fusion | Parcial | Media | Falta activar contactos (SC6, grisados). Modo de origen ya son tres botones; Relación de tangente no va como comando aparte (ver ficha). | tests/test_ensamblar_asm20.py; docs/brechas_ensamblar.md § ASM-19 | 2026-11-13 |
 
 ## Capturas de Fusion sin clasificar (2026-11-02)
 
@@ -291,7 +291,7 @@ Bloqueado 1. Especificación: [plan_cpp.md](../plan_cpp.md).
 
 ### ASM-19 · Menú ENSAMBLAR y paneles como Fusion
 
-- **Historia (movida de la fila, 2026-11-14):** Hecho (2026-11-13): orden y nombres del menú (Uniones de animación, Unión conforme a obra con Mayús+J), movimientos Corredera y Polo-ranura, panel de Unión en pestañas Posición y Movimiento con Componente 1, Componente 2 y Alineación plegables, y «Incluir componentes secundarios» encendido (panel y API; una receta vieja sin la clave sigue apagada). Falta: Relación de tangente como comando propio (hoy es el tipo Tangente de Restricción de componentes), «Activar conjuntos de contactos» y «Activar todos los contactos» grisados hasta SC6 y Modo de origen en tres botones (hoy es una lista). Unión conforme a obra ya tiene sus pestañas Componentes y Movimiento.
+- **Historia (movida de la fila, 2026-11-14):** Hecho (2026-11-13): orden y nombres del menú (Uniones de animación, Unión conforme a obra con Mayús+J), movimientos Corredera y Polo-ranura, panel de Unión en pestañas Posición y Movimiento con Componente 1, Componente 2 y Alineación plegables, y «Incluir componentes secundarios» encendido (panel y API; una receta vieja sin la clave sigue apagada). Hecho (2026-12-12): Modo de origen en tres botones con ícono (Simple, Entre dos caras, Intersección de dos aristas) en Unión, Unión conforme a obra y Origen de la unión (`tests/test_asm19_modo_origen.py`). Relación de tangente: la ayuda de Fusion la reemplazó por el tipo Tangente de Restricción de componentes (ASM-17), así que no se agrega comando aparte. Falta: «Activar conjuntos de contactos» y «Activar todos los contactos» grisados hasta SC6. Unión conforme a obra ya tiene sus pestañas Componentes y Movimiento.
 
 ### CF-6 · Diálogo al crear un diseño
 

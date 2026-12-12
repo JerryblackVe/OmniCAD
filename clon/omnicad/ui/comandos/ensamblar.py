@@ -12,10 +12,11 @@ from ...timeline.ops_ensamblar import (RAIZ, familia, CLAVES_MOVIMIENTO, MODOS_P
                                        exigir_numero, marco_desde, pose_de_componente, pose_de_reasignar, principal_de, ruta_componente,
                                        siguiente_accion)
 from ...timeline.parametros import ANGULO
-from ..comando import (Casilla, Comando, ErrorComando, Expresion, ListaSeleccion, Opciones, OpcionesVivas, Personalizado,
+from ..comando import (Botones, Casilla, Comando, ErrorComando, Expresion, ListaSeleccion, Opciones, OpcionesVivas, Personalizado,
                        Seleccion, Texto, exigir, hit_desde_ref, hits_cuerpos as _hits_cuerpos, ref1, refs)
 from . import registrar
 
+_BOTONES_MODO = {k: (t, f"modo_{k}") for k, t in MODOS_POSICION.items()}      # tres botones, como el Modo de origen de Fusion
 SNAP = {"cara", "arista", "vertice", "plano", "eje", "punto", "curva_boceto"}
 EJE_PROPIO = {"arista", "eje", "cara", "curva_boceto"}      # un eje de movimiento propio: arista, eje de construcción, cilindro
 NOMBRE_MOVIMIENTO = {"giro": "Giro", "giro2": "Giro 2 (cabeceo)", "giro3": "Giro 3 (guiñada)",
@@ -237,7 +238,7 @@ class Union(Comando):
     def campos(self, ctx):
         simple = lambda lado: (lambda v: v.get(f"modo{lado}", "simple") == "simple")  # noqa: E731
         otro = lambda lado: (lambda v: v.get(f"modo{lado}", "simple") != "simple")  # noqa: E731
-        campos = [Opciones("modo1", "Modo del origen 1", MODOS_POSICION),
+        campos = [Botones("modo1", "Modo del origen 1", _BOTONES_MODO),
                   Seleccion("origen1", "Componente 1: ajuste", SNAP),
                   Seleccion("origen1b", "Componente 1: segundo ajuste", SNAP, visible_si=otro(1),
                             ayuda="La segunda cara o la segunda arista del modo elegido."),
@@ -245,7 +246,7 @@ class Union(Comando):
         if self.COMO_ESTA:
             campos += [Seleccion("origen2", "Componente 2", {"cuerpo"}, ayuda="Elegí un cuerpo del componente 2.")]
         else:
-            campos += [Opciones("modo2", "Modo del origen 2", MODOS_POSICION),
+            campos += [Botones("modo2", "Modo del origen 2", _BOTONES_MODO),
                        Seleccion("origen2", "Componente 2: ajuste", SNAP),
                        Seleccion("origen2b", "Componente 2: segundo ajuste", SNAP, visible_si=otro(2),
                                  ayuda="La segunda cara o la segunda arista del modo elegido."),
@@ -499,7 +500,7 @@ class OrigenUnion(Comando):
     CLASE_OP = OpOrigenUnion
 
     def campos(self, ctx):
-        return [Opciones("modo", "Modo", MODOS_POSICION), Seleccion("origen", "Ajuste", SNAP),
+        return [Botones("modo", "Modo", _BOTONES_MODO), Seleccion("origen", "Ajuste", SNAP),
                 Seleccion("origen_b", "Segundo ajuste", SNAP, visible_si=lambda v: v.get("modo", "simple") != "simple",
                           ayuda="La segunda cara o la segunda arista del modo elegido."),
                 Opciones("clave", "Punto de ajuste", CLAVES, visible_si=lambda v: v.get("modo", "simple") == "simple"),
