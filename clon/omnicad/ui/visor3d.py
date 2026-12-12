@@ -160,6 +160,7 @@ PX_ZOOM_ARRASTRE = 30 * math.log(ZOOM_MUESCA) / math.log(1 / 0.88)
 
 # B-764: la rejilla del diseño es finita como la de Fusion: medio lado mínimo en mm y cuántas veces el tamaño del modelo.
 REJILLA_MEDIO_LADO_MIN = 100.0
+REJILLA_ALFA_3D = 0.75           # P-470: líneas mayores de la rejilla del diseño, más tenues que las del boceto (0,9)
 REJILLA_POR_MODELO = 3.0
 _REJILLA_RASANTE = 0.3
 _PLANOS_REJILLA = {nombre: geo.Plano(nombre) for nombre in ("XY", "XZ", "YZ")}
@@ -371,8 +372,8 @@ def lineas_rejilla(plano, paso, centro_uv, rgb, oscuro, n=40, cada=5, limite=Non
                                np.stack([np.stack([np.full_like(v, u0), v], 1), np.stack([np.full_like(v, u1), v], 1)], 1)])
     mayor = np.concatenate([np.round(u / paso).astype(int) % cada == 0, np.round(v / paso).astype(int) % cada == 0])
     if estilo := _grilla_en_dibujo.get():
-        rgb, oscuro = estilo
-        alfa = np.where(mayor, 0.90, 0.16 if oscuro else 0.22)
+        rgb, oscuro, alfa_mayor = estilo      # P-470: 3D tenue, boceto marcado
+        alfa = np.where(mayor, alfa_mayor, 0.16 if oscuro else 0.22)
     else:
         alfa = np.where(mayor, 0.40, 0.16) if oscuro else np.where(mayor, 0.45, 0.22)
     k = 16
@@ -2630,7 +2631,7 @@ class Visor3D(QOpenGLWidget):
                 continue
             if rasante < 1.0:
                 colores = colores * np.array([1, 1, 1, rasante], np.float32)
-            GL.glLineWidth(1.5 if i else 1.0)
+            GL.glLineWidth((2.5 if self.plano_boceto is not None else 1.5) if i else 1.0)   # P-470: ejes del boceto reforzados
             GL.glColorPointer(4, GL.GL_FLOAT, 0, colores)
             GL.glVertexPointer(3, GL.GL_FLOAT, 0, vertices)
             GL.glDrawArrays(GL.GL_LINES, 0, len(vertices))
@@ -2671,6 +2672,12 @@ class Visor3D(QOpenGLWidget):
                     GL.glVertex3f(*(np.identity(3)[i] * L))
             GL.glEnd()
         origen_rejilla = cfg.rejilla and self.plano_boceto is None
+        if vis["punto_origen"] and self.plano_boceto is not None:     # P-470: origen del boceto bien visible
+            GL.glPointSize(9.0)
+            GL.glColor3f(1, 1, 1)
+            GL.glBegin(GL.GL_POINTS)
+            GL.glVertex3f(*self.plano_boceto.origen)
+            GL.glEnd()
         if vis["punto_origen"] and (cfg.origen.get("o") or eligiendo or origen_rejilla):
             GL.glPointSize(7.0)
             GL.glColor3f(1, 1, 1)
@@ -3015,7 +3022,7 @@ class Visor3D(QOpenGLWidget):
             self._efectos_suelo(z)
         # El generador conserva su contrato fuera del dibujo; _rejilla pertenece a B-930.
         _, grilla, oscuro = self._colores_lienzo
-        estilo = _grilla_en_dibujo.set((temas.rgb_f(grilla), oscuro))
+        estilo = _grilla_en_dibujo.set((temas.rgb_f(grilla), oscuro, 0.90 if self.plano_boceto is not None else REJILLA_ALFA_3D))
         try:
             if self.plano_boceto is not None:
                 if self.opciones_boceto.get("rejilla", True):

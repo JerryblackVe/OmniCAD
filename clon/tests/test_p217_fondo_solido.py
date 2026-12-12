@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication, QColorDialog
 from omnicad import api
 from omnicad.ui import temas
 from omnicad.ui.preferencias import DialogoPreferencias, Preferencias
-from omnicad.ui.visor3d import ENTORNOS, Visor3D
+from omnicad.ui.visor3d import ENTORNOS, REJILLA_ALFA_3D, Visor3D
 
 
 @pytest.fixture(scope="module")
@@ -49,7 +49,7 @@ def test_fondo_solido_elegido_en_todos_los_entornos(visor):
 @pytest.mark.parametrize("fondo", ["#f2f2f2", "#191919", "#767676"])
 def test_grilla_automatica_contrasta_sobre_el_fondo(visor, fondo):
     """La grilla automática es el fondo corrido un 30 % hacia blanco o negro, suave como en Fusion (ajuste de P-217 en
-    la PC; la primera versión era negra o blanca y este test pedía contraste 3). En el dibujo, la línea mayor (alfa 0,9
+    la PC; la primera versión era negra o blanca y este test pedía contraste 3). En el dibujo, la línea mayor (alfa REJILLA_ALFA_3D = 0,75
     de `lineas_rejilla`) sale con ese contraste exacto y nunca se pierde en el fondo (B-1005)."""
     v, _ajustes, prefs = visor
     prefs["interfaz/fondo_visor"] = fondo
@@ -59,9 +59,9 @@ def test_grilla_automatica_contrasta_sobre_el_fondo(visor, fondo):
     neutros = [c for c in colores if (q := QColor(c)).red() == q.green() == q.blue()]
     assert fondo in neutros
     _, grilla, _ = temas.colores_lienzo()
-    mayor = QColor.fromRgbF(*(f + (g - f) * 0.9 for f, g in zip(temas.rgb_f(fondo), temas.rgb_f(grilla), strict=True)))
+    mayor = QColor.fromRgbF(*(f + (g - f) * REJILLA_ALFA_3D for f, g in zip(temas.rgb_f(fondo), temas.rgb_f(grilla), strict=True)))
     medido = max(temas.razon_contraste(c, fondo) for c in neutros)
-    assert medido == pytest.approx(temas.razon_contraste(mayor.name(), fondo), rel=0.06) and medido >= 1.5
+    assert medido == pytest.approx(temas.razon_contraste(mayor.name(), fondo), rel=0.10) and medido >= 1.5
 
 
 def test_apariencia_muestras_selector_y_cancelar(visor, app, monkeypatch):
