@@ -400,3 +400,27 @@ def test_editor_al_pasar_el_mouse_la_cota_muestra_nombre_y_valor(app_qt, monkeyp
     assert lz._cita_sobre is None
     lz.close()
     lz.deleteLater()
+
+
+def test_p475_el_texto_de_la_cota_no_cae_bajo_un_panel_flotante(app_qt):
+    from PySide6.QtCore import QRectF
+    from PySide6.QtWidgets import QWidget
+    b = Boceto()
+    ln = b.agregar_rectangulo((0, 0), (20, 10))[0]
+    cid = b.agregar_cota("distancia", [ln], "20")
+    lz = _lienzo(app_qt, b)
+    host = QWidget()                                       # como en la ventana: lienzo y paneles son hermanos
+    host.resize(800, 600)
+    lz.setParent(host)
+    lz.move(0, 0)
+    lz.show()
+    host.show()
+    lz.grab()
+    libre = QRectF(lz._zonas_cotas[cid])
+    panel = QWidget(host)               # un panel hermano encima del lienzo, justo sobre la cota
+    panel.setGeometry(libre.adjusted(-6, -6, 6, 6).toRect().translated(lz.pos()))
+    panel.show()
+    lz.grab()
+    assert not QRectF(lz._zonas_cotas[cid]).intersects(QRectF(panel.geometry().translated(-lz.pos())))
+    panel.close()
+    host.close()
