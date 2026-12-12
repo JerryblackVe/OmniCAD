@@ -3,6 +3,7 @@
 la barra «Posición» que aparece mientras hay algo sin capturar y la pregunta antes de un comando. Mueve solo el dibujo
 (`visor.transformaciones`); las cuentas están en `timeline/posicion.py`."""
 import math
+import time
 
 import numpy as np
 from PySide6.QtCore import QPointF, Qt
@@ -45,6 +46,8 @@ class ArrastreComponente:
         self.actual = None
         self.girar, self.inicio = False, QPointF()
         self.mostrado = False         # el dibujo muestra una posición sin capturar
+        self.en_contacto = set()
+        self.costo_aviso_ms, self._proximo_aviso = 0.0, 0.0   # costo de la última revisión de choque y cuándo toca la siguiente
         self.barra = BarraPosicion(self, ventana.area)
         ventana.area.barra_posicion = self.barra
 
@@ -100,6 +103,20 @@ class ArrastreComponente:
             giro = math.radians(GRADOS_POR_PIXEL) * (dy * derecha - dx * arriba)     # lo cercano sigue al cursor
             self.actual.mover(self.actual.punto, d, giro)
         self.sincronizar()
+        self._avisar_choque()
+
+    def _avisar_choque(self):
+        """Aviso en vivo de choque con los contactos prendidos. Se revisa como mucho cada 4 veces lo que tardó la revisión
+        anterior (mínimo 50 ms): el arrastre nunca espera más de un 20 % por esto."""
+        ahora = time.perf_counter()
+        if ahora < self._proximo_aviso:
+            return
+        bloqueo = contactos.bloqueo(self.v.doc, self.en_contacto, self.actual.p.poses())
+        fin = time.perf_counter()
+        self.costo_aviso_ms = (fin - ahora) * 1000
+        self._proximo_aviso = fin + max(0.05, 4 * (fin - ahora))
+        if bloqueo:
+            self.v.mensaje(bloqueo, 1500)
 
     def soltar(self):
         bloqueo = contactos.bloqueo(self.v.doc, self.en_contacto, self.actual.p.poses())
