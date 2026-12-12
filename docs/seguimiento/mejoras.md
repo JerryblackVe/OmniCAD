@@ -10,7 +10,6 @@ Abierto 46 · Parcial 16 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| P-478 | Mover/copiar › las flechas del teclado (P-455) no se pueden cambiar en la lista de Atajos (UX-14): hoy son fijas, como Enter y Esc de la tarjeta | Abierto | Baja | Atajos de la tarjeta editables | `clon/omnicad/ui/comandos/modificar.py` (`MoverCopiar.tecla`), `ui/pagina_atajos.py` | 2026-12-12 |
 | P-398 | Tarjetas: con letra al 150 %, el botón de una selección de varios corta el texto («2 obje…») y no se ve de qué cuerpo | Abierto | Baja | Ensanchar el campo o acortar el texto («2 elegidos»), en todas las tarjetas | Captura de P-391 a 150 % (Windows); es el control común de selección de `ui/formulario.py` | 2026-12-10 |
 | P-399 | Render, animación, colores y texturas bien hechos: son base de OmniCAD, no plugins | Abierto | Alta | Auditar contra Fusion qué anda y qué falta; de ahí salen filas chicas. Cuándo: después del SDK 3.0 (Gerardo, 10/12) | Pedido de Gerardo (10/12); [visión](../vision.md) | 2026-12-10 |
 | P-268 | 🚨 Prioridad 1 · SDK 2.0 profesional: paquetes `.omplugin` autosuficientes con motores nativos, sin romper los plugins `.whl` | Parcial | Muy alta | Formato, gestor, ejecución controlada sin conexión, integración con IA/MCP/CLI, guía, pruebas y ejemplo. [Ficha de aceptación](#p-268--sdk-20-profesional) | `clon/omnicad/sdk_paquetes.py` (ruedas de Python puro); `clon/omnicad/api/herramientas_plugins.py` | 2026-12-07 |

@@ -1002,17 +1002,33 @@ class MoverCopiar(Comando):
                     ayuda="La copia es la MISMA geometría con otra ubicación: editar el original la cambia también."),
         ]
 
-    # P-455: flechas del teclado con el foco en la vista (como Enter y Esc, solo valen con la tarjeta abierta)
-    _FLECHAS = {Qt.Key_Right: ("x", 1), Qt.Key_Left: ("x", -1), Qt.Key_Up: ("y", 1), Qt.Key_Down: ("y", -1),
-                Qt.Key_PageUp: ("z", 1), Qt.Key_PageDown: ("z", -1)}
+    # P-455: flechas del teclado con el foco en la vista (como Enter y Esc, solo valen con la tarjeta abierta).
+    # P-478: las combinaciones se cambian en Preferencias › Atajos (claves de `api.atajos.TARJETA`).
+    _EJES = {"mover_x_mas": ("x", 1), "mover_x_menos": ("x", -1), "mover_y_mas": ("y", 1), "mover_y_menos": ("y", -1),
+             "mover_z_mas": ("z", 1), "mover_z_menos": ("z", -1)}
+
+    @classmethod
+    def _eje_de(cls, e, prefs):
+        """(eje, signo, modificadores de paso) de la tecla `e` según los atajos vigentes, o None."""
+        from PySide6.QtGui import QKeySequence
+        from ...api import atajos as at
+        teclas = at.efectivos(at.leer(prefs["atajos/teclas"] if prefs is not None else ""))
+        for clave, eje in cls._EJES.items():
+            if not teclas.get(clave):
+                continue
+            comb = QKeySequence(teclas[clave])[0]
+            propios = comb.keyboardModifiers()
+            if comb.key() == e.key() and (e.modifiers() & propios) == propios:
+                return eje, Qt.KeyboardModifier(e.modifiers().value & ~propios.value)
+        return None
 
     def tecla(self, panel, e):
-        """Flechas: ←→ X, ↑↓ Y, RePág/AvPág Z; 1 mm por toque, Mayús ×10, Alt ÷10; con Ctrl giran 1° (×10, ÷10)."""
-        eje = self._FLECHAS.get(e.key())
+        """Flechas (o las teclas elegidas en Atajos): X, Y, Z; 1 mm por toque, Mayús ×10, Alt ÷10; con Ctrl giran 1° (×10, ÷10)."""
+        hallada = self._eje_de(e, getattr(panel.ctx.ventana, "prefs", None))
         v = panel.valores
-        if eje is None or v.get("tipo") not in ("libre", "traslacion") or (v.get("tipo") == "traslacion" and v.get("direccion")):
+        if hallada is None or v.get("tipo") not in ("libre", "traslacion") or (v.get("tipo") == "traslacion" and v.get("direccion")):
             return False
-        m = e.modifiers()
+        eje, m = hallada
         paso = eje[1] * (10 if m & Qt.ShiftModifier else 0.1 if m & Qt.AltModifier else 1)
         giro = bool(m & Qt.ControlModifier) and v.get("tipo") == "libre"
         clave = ("r" if giro else "d") + eje[0]
