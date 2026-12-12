@@ -175,7 +175,7 @@ def test_la_casita_y_el_menu(cubo):
 
 def test_clic_derecho_abre_el_mismo_menu_con_el_tamano(cubo):
     textos = [a.text() for a in cubo.menu().actions() if a.text()]
-    assert textos == ["Ir al inicio", "Tamaño del ViewCube", "Cámara", "Establecer la vista actual como Inicio",
+    assert textos == ["Ir al inicio", "Ajustar la vista\tF6", "Tamaño del ViewCube", "Cámara", "Establecer la vista actual como Inicio",
                       "Restablecer Inicio", "Establecer la vista actual como cara", "Restablecer cara"]
     tam = next(a for a in cubo.menu().actions() if a.text() == "Tamaño del ViewCube").menu()
     assert [a.text() for a in tam.actions()] == ["Automático", "Grande", "Normal", "Pequeño", "Diminuto"]
@@ -310,3 +310,14 @@ def test_el_boton_del_menu_se_ve_y_es_clicable(cubo):
     assert r.width() >= 14 and r.height() >= 14 and cubo.rect().contains(r.toRect())
     _mover(cubo, r.center())
     assert cubo._hover == ("menu",)
+
+
+def test_p474_ayuda_con_atajos_reales_ajustar_y_zona_de_clic_amplia(cubo):
+    tip = cubo.toolTip()
+    assert "F6" in tip and "0 isométrica" not in tip
+    llamadas = []
+    cubo.al_ajustar = lambda: llamadas.append(1)
+    next(a for a in cubo.menu().actions() if a.text().startswith("Ajustar")).trigger()
+    assert llamadas == [1]
+    r = cubo._rect_casa()                       # un poco fuera del dibujo sigue siendo la casita
+    assert cubo._objetivo_en(QPointF(r.right() + 5, r.bottom() + 5)) == ("casa",)

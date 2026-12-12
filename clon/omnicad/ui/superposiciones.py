@@ -56,13 +56,14 @@ class ViewCube(QWidget):
         self.visor = visor
         self.setMouseTracking(True)
         self.setToolTip("ViewCube: clic en una cara, arista o vértice para esa vista, arrastrar para orbitar.\n"
-                        "Atajos: 0 isométrica, 1 frente, 2 arriba, 3 derecha. Clic derecho o ▽: menú del ViewCube.")
+                        "Casita: vista de inicio. F6: ajustar la vista al modelo. Clic derecho o ▽: menú del ViewCube.")
         self._zonas = []              # [(QPolygonF, dirección)] de las zonas visibles de las caras, para el clic
         self._hover = None            # ("zona", dirección) | ("giro", clave) | ("casa",) | ("menu",)
         self._presionado, self._arrastrado, self._objetivo = None, False, None
         self._tamano = "automatico"
         self.al_elegir_tamano = None  # función(clave): la ventana la guarda en las preferencias
         self.al_elegir_camara = None  # función(clave): la ventana la aplica a todas las vistas
+        self.al_ajustar = None        # función(): la ventana ajusta la vista (F6); sin ella, encuadra el modelo
         self.al_guardar_vistas = None  # función(): la ventana guarda el Inicio y las vistas de cara en el documento
         self.menu_abierto = None
         self._alto_visor = None       # Automático escala con él (`ajustar_a`)
@@ -101,6 +102,7 @@ class ViewCube(QWidget):
         """Menú del ViewCube (clic derecho o ▽): ir al inicio, cámara y tamaño."""
         m = QMenu(self)
         m.addAction("Ir al inicio").triggered.connect(self._ir_al_inicio)
+        m.addAction("Ajustar la vista\tF6").triggered.connect(lambda: (self.al_ajustar or self.visor.encuadrar)())
         m.addMenu(self.menu_tamano())                  # B-399: el tamaño a la vista, arriba, no al final
         sub = m.addMenu("Cámara")
         grupo = QActionGroup(sub)
@@ -429,13 +431,13 @@ class ViewCube(QWidget):
     # ------------------------------------------------------------ ratón
     def _objetivo_en(self, pos):
         """Qué hay bajo `pos`: ("casa",), ("menu",), ("giro", clave) o ("zona", dirección); None si nada."""
-        if self._rect_casa().contains(pos):
+        if self._rect_casa().adjusted(0, 0, 8, 8).contains(pos):      # P-474: la zona de clic es más grande que el dibujo
             return ("casa",)
-        if self._rect_menu().contains(pos):
+        if self._rect_menu().adjusted(-6, -6, 0, 0).contains(pos):
             return ("menu",)
         if self._cara_alineada() is not None:
             for clave, r in self._rects_giro().items():
-                if r.adjusted(-3, -3, 3, 3).contains(pos):
+                if r.adjusted(-7, -7, 7, 7).contains(pos):
                     return ("giro", clave)
         for poli, d in self._zonas:
             if poli.containsPoint(pos, Qt.OddEvenFill):
