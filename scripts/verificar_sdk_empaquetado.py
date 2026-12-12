@@ -5,6 +5,7 @@ y con un proxy muerto: instala el `.omplugin` de `ejemplos/plugins/motor_nativo`
 autorización no corre, lo autoriza como lo hace la ventana (`sdk_gestor_nativo.conceder`), corre un EXE que carga su DLL y
 lee sus recursos, actualiza, desinstala y revisa que no queden procesos ni temporales.
 Uso (desde la raíz del repo): clon/.venv/Scripts/python.exe scripts/verificar_sdk_empaquetado.py [carpeta_congelada]
+La carpeta puede ser la congelada o una instalada con el `.exe` de Inno Setup (misma estructura; probado con /CURRENTUSER y otro AppId para no pisar una instalación real).
 """
 import json
 import os
