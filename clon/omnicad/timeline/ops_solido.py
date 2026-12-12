@@ -1548,13 +1548,6 @@ class OpRellenoContorno(_OpCrear):
                     estado.cuerpos.pop(r["cuerpo"], None)
 
 
-def _en_componente(estado, op, creados):
-    """Deja los cuerpos recién creados en un componente nuevo con el id y el nombre del paso (como Fusion)."""
-    estado.componentes[op.id] = {"nombre": op.nombre, "padre": "", "fijo": False, "matriz": np.identity(4).tolist()}
-    for cid in creados:
-        estado.cuerpo(cid).componente = op.id
-
-
 class OpSolidoEnvolvente(_OpCrear):
     """Sólido envolvente de Fusion [SLD-CREATE-BOUNDING-SOLID]: caja, cilindro o tubo que contiene los cuerpos.
 
@@ -1640,7 +1633,7 @@ class OpSolidoEnvolvente(_OpCrear):
                 ctx.aviso("El origen solo vale con «En un componente nuevo»: no se cambió.")
             return
         envueltos = {estado.cuerpo(c).componente for c in self.p["cuerpos"]} - {"", None}
-        _en_componente(estado, self, creados)
+        en_componente_nuevo(self, estado, creados)
         if self.p.get("origen", "modelo") != "modelo":
             marco = self._marco(estado)             # esquina y centro en el marco de la orientación, no el del mundo
             if isinstance(marco, str):
@@ -1680,7 +1673,7 @@ class OpVolumenFluido(_OpCrear):
                                      margen=ctx.evaluar(self.p["margen"]), separar_caras=self.p["separar_caras"])
         creados = aplicar_resultado(estado, ctx, self.id, forma, "nuevo", "")
         self._registrar_usados(creados)
-        _en_componente(estado, self, creados)
+        en_componente_nuevo(self, estado, creados)
 
 
 class OpReglaPlastico(_OpCrear):

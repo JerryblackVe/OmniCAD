@@ -19,7 +19,7 @@ from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
 from . import entidades as ent
 from .operaciones import (ANGULO, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo, _migrador,
-                          _resolver, _version_de, avisar_componentes_vacios, registrar_operacion)
+                          _resolver, _version_de, avisar_componentes_vacios, datos_componente, registrar_operacion)
 
 TIPOS_UNION = {"rigida": "Rígida", "revolucion": "Revolución", "deslizante": "Corredera", "cilindrica": "Cilíndrica",
                "pasador_ranura": "Polo-ranura", "planar": "Planar", "bola": "Bola"}
@@ -577,8 +577,7 @@ class OpComponente(Operacion):
                     _mover_cuerpo(estado.cuerpo(cid), delta)
                 matriz = delta @ matriz
             base = matriz        # B-353: lo que sigue al padre es heredado, no el movimiento de otra unión
-        estado.componentes[self.id] = {"nombre": self.nombre, "padre": padre, "fijo": bool(self.p["fijo"]),
-                                       "matriz": matriz.tolist(), "base": base.tolist()}
+        estado.componentes[self.id] = datos_componente(self.nombre, padre, self.p["fijo"], matriz.tolist(), base.tolist())
         if explicito and self.p.get("pose_padre") is not None:
             estado.componentes[self.id]["pose_padre"] = self.p["pose_padre"]
         viejos = {estado.cuerpo(cid).componente for cid in self.p["cuerpos"]} - {"", self.id}
@@ -1171,10 +1170,9 @@ def copiar_componente(estado, origen, nuevo, op_id, forma, padre=None):
     datos = estado.componentes[origen]
     hijos = [h for h, d in estado.componentes.items() if d.get("padre") == origen]
     matriz = list(datos.get("matriz", np.identity(4).tolist()))
-    estado.componentes[nuevo] = {"nombre": estado.nombre_de_copia(datos.get("nombre") or origen),
-                                 "padre": datos.get("padre", "") if padre is None else padre,
-                                 "fijo": False, "matriz": matriz, "base": list(datos.get("base", matriz)),
-                                 **({"origen": datos["origen"]} if "origen" in datos else {})}
+    estado.componentes[nuevo] = datos_componente(
+        estado.nombre_de_copia(datos.get("nombre") or origen), datos.get("padre", "") if padre is None else padre,
+        matriz=matriz, base=datos.get("base", matriz), **({"origen": datos["origen"]} if "origen" in datos else {}))
     for c in [c for c in estado.cuerpos.values() if (c.componente or "") == origen]:
         cid = estado.nuevo_cuerpo(op_id, forma(c), c.tipo, nombre=estado.nombre_de_copia(c.nombre), **atributos_copia(c))
         estado.cuerpo(cid).componente = nuevo
@@ -1320,8 +1318,7 @@ class OpInsertarDiseno(Operacion):
         if not self.p["receta"]:
             raise ErrorOperacion("La inserción no tiene el diseño.")
         otro = Documento.desde_dict(self.p["receta"])
-        estado.componentes[self.id] = {"nombre": self.p["archivo"] or self.nombre, "padre": "",
-                                       "fijo": bool(self.p.get("fijo")), "matriz": np.identity(4).tolist()}
+        estado.componentes[self.id] = datos_componente(self.p["archivo"] or self.nombre, fijo=self.p.get("fijo"))
         for c in otro.estado_final.cuerpos.values():
             estado.nuevo_cuerpo(self.id, c.forma, c.tipo, nombre=c.nombre, apariencia=c.apariencia,
                                 material=c.material, componente=self.id)

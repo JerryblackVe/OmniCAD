@@ -5,6 +5,7 @@
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-12 · B-1145.** `datos_componente` (operaciones.py) arma el dict de todo componente nuevo (con `base`); el sólido envolvente usa `en_componente_nuevo` y respeta el componente activo. `test_b1145_datos_componente.py`; 217 tests de ensamblaje verdes.
 - **2026-12-12 · B-1142.** «Uniones de animación» muestra solo los movimientos de la unión (giro/giro2/giro3/desliz/desliz2) y los mueve; `test_b1142_uniones_animacion_campos.py`.
 - **2026-12-12 · B-1143.** Unir/cortar que deja vacío un componente da el aviso de ASM-7 (`avisar_componentes_vacios` en `operaciones.py`, usado también por OpComponente); `test_b1143_unir_deja_componente_vacio.py`.
 - **2026-12-12 · B-1144.** La descripción de `OpImportarSTEP` dice cuándo entra con estructura (Abrir, `insert_file`, `.f3d`) y cuándo suelto (Insertar STEP de la ventana).

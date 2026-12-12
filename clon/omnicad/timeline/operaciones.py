@@ -494,13 +494,19 @@ def _unir_de_una(herramienta, objetivos, bases):
     return forma, avisos
 
 
+def datos_componente(nombre, padre="", fijo=False, matriz=None, base=None, **extra):
+    """B-1145: el dict de un componente nuevo en `estado.componentes`; único lugar que lo arma (`base` = `matriz`)."""
+    matriz = copy.deepcopy(matriz) if matriz is not None else np.identity(4).tolist()
+    return {"nombre": nombre, "padre": padre, "fijo": bool(fijo), "matriz": matriz,
+            "base": copy.deepcopy(base) if base is not None else copy.deepcopy(matriz), **extra}
+
+
 def en_componente_nuevo(op, estado, afectados):
     """H-83 (Operation › New Component de Fusion): los cuerpos que creó `op` van a un componente nuevo, con el id y el
     nombre del paso, hijo del componente activo; todo en una sola operación del timeline."""
     padre = estado.componente_activo if estado.componente_activo in estado.componentes else ""
     matriz = estado.componentes.get(padre, {}).get("matriz", np.identity(4).tolist())
-    estado.componentes[op.id] = {"nombre": op.nombre, "padre": padre, "fijo": False,
-                                 "matriz": copy.deepcopy(matriz), "base": copy.deepcopy(matriz)}
+    estado.componentes[op.id] = datos_componente(op.nombre, padre, matriz=matriz)
     for cid in afectados:
         estado.cuerpo(cid).componente = op.id
 
