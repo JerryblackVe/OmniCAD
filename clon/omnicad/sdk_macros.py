@@ -161,10 +161,14 @@ def desde_pasos(doc, ids, titulo, icono="caja"):
         d = op.a_dict()
         paso = {k: d[k] for k in _CLAVES_PASO if k in d}
         pasos.append(paso)
-        for k in op.EXPRESIONES:
+        quien = getattr(op, "ETIQUETAS", {}).get(paso["params"].get("forma"), op.ETIQUETA)   # «Cilindro», no «Primitiva»
+        for k in op.claves_modelo():       # las medidas del paso (una primitiva las declara aquí, no en EXPRESIONES)
             valor = paso["params"].get(k)
             if type(valor) in (str, int, float) and str(valor).strip() and len(campos) < TOPE_CAMPOS:
-                campos.append({"clave": f"p{n + 1}_{k}", "etiqueta": f"{op.ETIQUETA}: {k.replace('_', ' ')}", "tipo": _tipo_campo(valor),
+                etiqueta = f"{quien}: {k.replace('_', ' ')}"
+                if any(c["etiqueta"] == etiqueta for c in campos):          # dos cajas: se distinguen por su paso
+                    etiqueta += f" (paso {n + 1})"
+                campos.append({"clave": f"p{n + 1}_{k}", "etiqueta": etiqueta, "tipo": _tipo_campo(valor),
                                "paso": n, "param": k, "defecto": valor})
     return {"titulo": titulo, "icono": icono, "pasos": pasos, "campos": campos}
 
