@@ -115,6 +115,8 @@ def test_el_diagnostico_nombra_la_causa(monkeypatch, userns, sysctl, systemd, es
 def _kernel(version, argv, *, confirmar=False):
     if not sys.platform.startswith("linux") or os.getuid() == 0:
         pytest.skip("Requiere Linux con usuario común")
+    if not aislamiento._corre(aislamiento.PRUEBA_USERNS):      # B-1095: AppArmor o sysctl lo niegan; no se baja la protección
+        pytest.skip("No disponible: el equipo no permite espacios de usuario (unshare)")
     paquete, trabajo = version
     try:
         with pytest.MonkeyPatch.context() as mp:      # conftest finge win-amd64 en todas las pruebas
