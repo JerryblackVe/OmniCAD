@@ -32,6 +32,11 @@ os.environ.setdefault("OMNICAD_PROVEEDOR_DEFECTO", "anthropic")
 # El historial del Asistente (asistente/historial.py) nunca se escribe en la carpeta del usuario durante las pruebas.
 os.environ.setdefault("OMNICAD_ASISTENTE_DIR", tempfile.mkdtemp(prefix="omnicad_chats_"))
 os.environ.setdefault("OMNICAD_PREAJUSTES", os.path.join(tempfile.mkdtemp(prefix="omnicad_preajustes_"), "preajustes.json"))
+# B-1167: tampoco al importar: hay archivos de prueba que arman el catálogo (con las macros) al recolectarse, antes de
+# cualquier fixture. Cada prueba además tiene el suyo (`_macros_en_carpeta_propia`).
+from omnicad import sdk_macros  # noqa: E402
+_MACROS_DE_LA_SUITE = Path(tempfile.mkdtemp(prefix="omnicad_macros_")) / "macros.json"
+sdk_macros.ruta = lambda: _MACROS_DE_LA_SUITE
 os.environ.setdefault("OMNICAD_ARCHIVOS_PERMITIDOS", os.path.join(tempfile.mkdtemp(prefix="omnicad_archivos_"), "a.json"))
 os.environ.setdefault("OMNICAD_REGLAS_PLASTICO", os.path.join(tempfile.mkdtemp(prefix="omnicad_plastico_"), "reglas.json"))
 
@@ -88,6 +93,16 @@ def _disco_libre_de_sobra(monkeypatch):
     crece el archivo de paginación: las pruebas no dependen del disco real. Las de la pausa lo vuelven a parchear."""
     from omnicad.registro_uso import sistema
     monkeypatch.setattr(sistema, "disco_libre", lambda ruta: 10**12)
+
+
+@pytest.fixture(autouse=True)
+def _macros_en_carpeta_propia(monkeypatch, tmp_path):
+    """B-1167: el plugin interno de macros lee `macros.json` de la carpeta de datos de quien corre la suite: con una
+    macro guardada en la app, cualquier prueba que cargue plugins fallaba («Herramienta repetida»). Ninguna prueba toca
+    el archivo real: cada una tiene el suyo, vacío."""
+    from omnicad import sdk_macros
+    propio = tmp_path / "macros_de_la_prueba.json"
+    monkeypatch.setattr(sdk_macros, "ruta", lambda: propio)
 
 
 @pytest.fixture(autouse=True)

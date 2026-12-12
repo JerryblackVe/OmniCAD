@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-11 · B-1167.** `tests/conftest.py`: fixture autouse `_macros_en_carpeta_propia` (cada prueba tiene su macros.json vacío; ninguna lee el de la PC). Verde con el macros.json real presente y con LOCALAPPDATA vacío.
 - **2026-12-11 · B-1163 a B-1165 (SDK).** Macros: las medidas de una caja/cilindro ahora son campos (`desde_pasos` usa `claves_modelo`, tarjeta con 5 campos; MCP igual). «Parar macro» sin nombre vuelve a preguntar con aviso. Galería y Plugins: ancho mínimo = lo que contienen. Tests: test_sdk_macros, test_b1163_ancho_de_los_dialogos.
 - **2026-12-11 · B-1149.** `test_caida_dueno_grupo_real_barrera` usaba `/proc` y `killpg`: no corre en Windows y ahí fallaba. Ahora se salta fuera de Linux; la caída del dueño en Windows la cubre `test_caida_dueno_backend_produccion` (Job Object).
 - **2026-12-11 · P-423.** El error de un paso de una herramienta compuesta ahora lleva el campo de la tarjeta que ese paso usa (`Compuesta._campo_de`): la tarjeta lo pinta en rojo y el texto sale en 1 renglón, también con letra al 150 %. Prueba: `tests/test_p423_error_de_plugin_en_la_tarjeta.py` (3 OK).
