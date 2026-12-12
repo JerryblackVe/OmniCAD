@@ -18,7 +18,7 @@ from ..comando import (Alternar, Botones, Casilla, Comando, Entero, ErrorComando
 from . import registrar
 from .aspecto import Aspecto  # noqa: F401  (el comando vive en aspecto.py; se sigue pudiendo importar desde acá)
 from .comunes import OPCIONES_OPERACION, evaluar_o_cero
-from .crear import _campo_holgura, _holgura_3d, _holgura_paso
+from .crear import EJE_GIRO, _campo_holgura, _holgura_3d, _holgura_paso
 
 TIPOS_DESPLAZAMIENTO = {"libre": ("Desplazamiento libre", "mov_libre"), "traslacion": ("Trasladar", "mov_trasladar"),
                         "rotacion": ("Rotar", "mov_rotar"), "punto_a_punto": ("De punto a punto", "mov_punto_punto"),
@@ -937,7 +937,7 @@ class MoverCopiar(Comando):
             Expresion("rx", "Ángulo X", "0 deg", ANGULO, visible_si=t("libre"), grupo="Rotación"),
             Expresion("ry", "Ángulo Y", "0 deg", ANGULO, visible_si=t("libre"), grupo="Rotación"),
             Expresion("rz", "Ángulo Z", "0 deg", ANGULO, visible_si=t("libre"), grupo="Rotación"),
-            Seleccion("eje", "Eje", {"eje"}, visible_si=t("rotacion")),
+            Seleccion("eje", "Eje", EJE_GIRO, visible_si=t("rotacion")),
             Expresion("angulo", "Ángulo", "90 deg", ANGULO, visible_si=t("rotacion")),
             Seleccion("origen", "Punto de origen", {"vertice", "punto"},
                       visible_si=t("punto_a_punto", "punto_a_posicion")),

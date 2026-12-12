@@ -1570,7 +1570,7 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
     type: "free" (por defecto), "translate" (direction + distance, o translate), "rotate" (axis + angle) o "point_to_point".
     direction: type=translate: eje, arista recta, cara plana o plano (selector, id o nombre); se mueve distance por él.
     distance: type=translate con direction: desplazamiento en mm (número o expresión).
-    axis: type=rotate: eje de construcción (id o nombre), arista recta o línea de boceto {"sketch", "curve"}.
+    axis: type=rotate: eje de construcción (id o nombre), arista recta o circular, cara cilíndrica o cónica, o línea o círculo de boceto {"sketch", "curve"}.
     angle: type=rotate: ángulo en grados (número o expresión).
     origin_point: type=point_to_point: punto de partida (vértice [x, y, z], punto de construcción o {"sketch", "point"}).
     destination_point: type=point_to_point: punto de llegada (mismas formas que origin_point).
@@ -1614,9 +1614,12 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
                                                 "direccion"), distancia=texto_expr(distance))
     elif type == "rotate":
         if axis is None:
-            raise error("INVALID_ARGUMENTS", "type=rotate necesita axis (un eje de construcción o una arista recta).")
-        nuevos = dict(tipo="rotacion", eje=_referencia(sesion, axis, {"eje", "arista", "curva_boceto"}, ref_body, "eje"),
-                      angulo=texto_expr(angle))
+            raise error("INVALID_ARGUMENTS", "type=rotate necesita axis (un eje de construcción, una arista recta o "
+                        "circular o una cara cilíndrica).")
+        eje = _referencia(sesion, axis, {"eje", "arista", "curva_boceto", "cara"}, ref_body, "eje")
+        if eje["tipo"] == "cara" and (eje.get("firma") or {}).get("geom") not in ("cilindro", "cono"):
+            raise error("INVALID_ARGUMENTS", "Una cara solo sirve de eje si es cilíndrica o cónica (igual que en la tarjeta).")
+        nuevos = dict(tipo="rotacion", eje=eje, angulo=texto_expr(angle))
     elif type == "point_to_point":
         if origin_point is None or destination_point is None:
             raise error("INVALID_ARGUMENTS", "type=point_to_point necesita origin_point y destination_point.")

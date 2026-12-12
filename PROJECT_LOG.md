@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · B-1156.** Girar acepta el mismo eje en API y tarjeta: eje, arista recta o circular, cara cilíndrica/cónica (la plana no) y línea o círculo de boceto. `api/herramientas_solido.py`, `ui/comandos/modificar.py` (filtro `EJE_GIRO`, 1 línea); `tests/test_b1156_eje_de_giro.py`. Rama `item/B-1156`.
 - **2026-12-12 · B-1158.** `move_body` con `type=translate` sin `direction` ni `translate` rechaza con INVALID_ARGUMENTS (antes dejaba un Mover vacío). `api/herramientas_solido.py`; test `test_b1158_mover_traslacion_sin_direccion_no_crea_paso`. Rama `item/B-1158`.
 - **2026-12-11 · B-1167.** `tests/conftest.py`: fixture autouse `_macros_en_carpeta_propia` (cada prueba tiene su macros.json vacío; ninguna lee el de la PC). Verde con el macros.json real presente y con LOCALAPPDATA vacío.
 - **2026-12-11 · B-1163 a B-1165 (SDK).** Macros: las medidas de una caja/cilindro ahora son campos (`desde_pasos` usa `claves_modelo`, tarjeta con 5 campos; MCP igual). «Parar macro» sin nombre vuelve a preguntar con aviso. Galería y Plugins: ancho mínimo = lo que contienen. Tests: test_sdk_macros, test_b1163_ancho_de_los_dialogos.
