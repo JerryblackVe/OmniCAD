@@ -1168,14 +1168,16 @@ class OpCopiarComponente(Operacion):
                           if getattr(c, "tipo", "solido") == "malla" else geo.transformar(c.forma, np.identity(4)))
 
 
-def copiar_componente(estado, origen, nuevo, op_id, forma, padre=""):
-    """Copia `origen` como el componente `nuevo` (colgado de `padre`) con copias de sus cuerpos (`forma(c)` da la forma
+def copiar_componente(estado, origen, nuevo, op_id, forma, padre=None):
+    """Copia `origen` como el componente `nuevo` (colgado de `padre`; sin `padre`, del mismo padre que `origen`) con copias de sus cuerpos (`forma(c)` da la forma
     copiada, creadas por el paso `op_id`) y, debajo, sus subcomponentes como `nuevo.s1`, `nuevo.s2`… (ASM-9)."""
     from .operaciones import atributos_copia
     datos = estado.componentes[origen]
     hijos = [h for h, d in estado.componentes.items() if d.get("padre") == origen]
-    estado.componentes[nuevo] = {"nombre": estado.nombre_de_copia(datos.get("nombre") or origen), "padre": padre,
-                                 "fijo": False, "matriz": list(datos.get("matriz", np.identity(4).tolist())),
+    matriz = list(datos.get("matriz", np.identity(4).tolist()))
+    estado.componentes[nuevo] = {"nombre": estado.nombre_de_copia(datos.get("nombre") or origen),
+                                 "padre": datos.get("padre", "") if padre is None else padre,
+                                 "fijo": False, "matriz": matriz, "base": list(datos.get("base", matriz)),
                                  **({"origen": datos["origen"]} if "origen" in datos else {})}
     for c in [c for c in estado.cuerpos.values() if (c.componente or "") == origen]:
         cid = estado.nuevo_cuerpo(op_id, forma(c), c.tipo, nombre=estado.nombre_de_copia(c.nombre), **atributos_copia(c))
