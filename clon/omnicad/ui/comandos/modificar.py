@@ -946,7 +946,7 @@ class MoverCopiar(Comando):
             Expresion("x", "Posición X", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
             Expresion("y", "Posición Y", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
             Expresion("z", "Posición Z", "0 mm", visible_si=t("punto_a_posicion"), grupo="Posición", avanzado=True),
-            Casilla("copiar", "Crear copia"),
+            Casilla("copiar", "Crear copia", avanzado=True),
             Casilla("ligera", "Copia ligera", avanzado=True,
                     visible_si=lambda v: bool(v.get("copiar")) and not caras(v) and v.get("objeto") != "componentes",
                     ayuda="La copia es la MISMA geometría con otra ubicación: editar el original la cambia también."),
