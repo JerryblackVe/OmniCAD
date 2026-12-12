@@ -18,6 +18,8 @@ PYTHONIOENCODING=utf-8 OMNICAD_PRUEBA_VENTANA=minimizada timeout 1800 xvfb-run -
 { for i in 0 1 2 3; do echo "parte $i: $(tail -2 "$D/$hoy.parte$i.txt" | tr '\n' ' ')"; done
   echo "humo: $(tail -2 "$D/$hoy.humo.txt" | tr '\n' ' ')"
   grep -hE "^(FAILED|ERROR) " "$D/$hoy".parte*.txt | cut -c1-160; } > "$D/ultima.txt"
+# P-422: aviso de kernel nuevo (solo lee metadatos de PyPI y OCCT; no descarga ni actualiza nada, siempre sale con 0).
+.venv/bin/python ../scripts/chequeo_kernel.py >> "$D/ultima.txt" 2>&1
 # Rojos de main para verif_tarea.sh; si una parte cortó por tiempo, la lista vieja se conserva.
 grep -q "rc=124" "$D/$hoy".parte*.txt || grep -hoE "^(FAILED|ERROR) [^ ]+" "$D/$hoy".parte*.txt | cut -d" " -f2 | sort -u > "$D/rojos.txt"
 # Los 20 más lentos de las 4 partes («Protocolo de tests rápidos» en docs/coordinacion.md): el coordinador los pasa a OpenCode.

@@ -1,5 +1,6 @@
 # Ahora y Sigue
 
+**Gerardo, 10/12:** B-1104, B-1105 y P-422 hechos (aviso nocturno de kernel nuevo). Sigue P-421 (reorganizar los botones desde la cinta).
 La única cola de trabajo (plan de reorganización del 2026-11-13). Lo que no está acá no se toma.
 Una sesión toma el siguiente de «Sigue» recién cuando cerró el suyo (integrado o devuelto a su lista con una nota).
 La columna «Prioridad» de las listas ya no ordena: ordena este archivo. Lo actualiza el coordinador al integrar.
