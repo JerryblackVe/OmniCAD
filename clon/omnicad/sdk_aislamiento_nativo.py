@@ -185,6 +185,9 @@ def _sysctl(nombre):
         return ""
 
 
+PRUEBA_USERNS = ["/usr/bin/unshare", "--user", "--map-root-user", "/usr/bin/true"]   # lo que el lanzador necesita del kernel
+
+
 def _corre(argv):
     try:
         return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -197,7 +200,7 @@ def _causa_linux():
     """Por qué falló el sondeo (P-389). Solo lee y prueba órdenes inocuas: no cambia nada del sistema."""
     if sys.platform != "linux":
         return SIN_LINUX
-    if not _corre(["/usr/bin/unshare", "--user", "--map-root-user", "/usr/bin/true"]):
+    if not _corre(PRUEBA_USERNS):
         if _sysctl("kernel/apparmor_restrict_unprivileged_userns") == "1":
             return SIN_APPARMOR
         if _sysctl("user/max_user_namespaces") == "0" or _sysctl("kernel/unprivileged_userns_clone") == "0":

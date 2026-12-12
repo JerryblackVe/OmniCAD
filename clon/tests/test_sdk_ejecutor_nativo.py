@@ -40,6 +40,9 @@ _CONTROLES = _hay_controles()
 LIMITES_SO = pytest.mark.skipif(not _CONTROLES, reason="Hace falta Windows, o Linux con systemd del usuario")
 NATIVO = pytest.mark.skipif(not _CONTROLES, reason="Hace falta Windows, o Linux con aislamiento y systemd")
 WINDOWS = pytest.mark.skipif(not WIN, reason="Los objetos de trabajo son de Windows")
+# B-1095: donde AppArmor o sysctl niegan los espacios de usuario el motor Linux no arranca (no se baja la protección)
+AISLADO = pytest.mark.skipif(LINUX and not aislamiento._corre(aislamiento.PRUEBA_USERNS),
+                             reason="No disponible: el equipo no permite espacios de usuario (unshare)")
 SOLO_LINUX = pytest.mark.skipif(not (LINUX and _CONTROLES), reason="Hace falta Linux con systemd del usuario")
 PY = getattr(sys, "_base_executable", sys.executable)
 LIMITES = {"seconds": 30, "cpu_seconds": 30, "memory_mb": 256, "disk_mb": 50}
@@ -309,6 +312,7 @@ def test_fuera_de_windows_no_se_lanza(datos, monkeypatch):
 
 
 @NATIVO
+@AISLADO
 def test_deniega_por_defecto(datos, tmp_path):
     with pytest.raises(ValueError, match="no está instalado"):
         ejecutor.iniciar_tarea("motor", "nombre")
@@ -326,6 +330,7 @@ def test_deniega_por_defecto(datos, tmp_path):
 
 
 @NATIVO
+@AISLADO
 def test_lanza_el_motor_desde_su_carpeta_instalada(datos, tmp_path):
     # En Windows el motor corre en el AppContainer LPAC (P-290): `hostname.exe` necesita el registro y ahí no corre.
     motor = os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe") if WIN else shutil.which("uname")
@@ -415,6 +420,7 @@ def test_ejemplo_empaqueta_para_linux(tmp_path):
 
 
 @NATIVO
+@AISLADO
 @pytest.mark.skipif(not (_EJEMPLO / "target" / "release" / ("motor.exe" if WIN else "motor")).is_file(),
                     reason="Falta compilar el ejemplo: cargo build --release --offline en ejemplos/plugins/motor_nativo")
 def test_ejemplo_rust_motor_biblioteca_recursos_y_config(datos, tmp_path):
