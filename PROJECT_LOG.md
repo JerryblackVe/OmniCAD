@@ -18,6 +18,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-12 · B-1072 (Parcial).** `check_geometry` esperaba hasta 900 s la previa cancelada del trabajador (precalentar tras Aceptar): `aislado.ESPERA_MAXIMA_FORMA`=2 s y sigue en un hijo. Test: test_b1072_*. Falta E11 con mouse real; el «no revisadas» no se explicó.
 - **2026-12-12 · P-474 Cubo.** Ayuda con teclas reales (F6), «Ajustar la vista» en el menú, zonas de clic más grandes (casita, flechas). Test: test_viewcube::test_p474_*.
 - **2026-12-12 · P-475 Cotas.** El texto de una cota esquiva los paneles flotantes y los puntos de la figura. Test: test_cota_ubicacion::test_p475_*.
 - **2026-12-12 · ASM-17 (Parcial).** «Resolver todas» (`solve_all`/`resolver_todas`, casilla): tras mover, se re-cumplen las restricciones anteriores (`_con_anteriores`, `estado.restricciones`); contradicción = error que las nombra. Faltan Tangente de cono/toro/círculo con no-planos y animar límites. `tests/test_asm17_resolver_todas.py` 4 OK.

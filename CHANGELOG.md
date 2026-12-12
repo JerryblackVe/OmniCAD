@@ -90,6 +90,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Revisar geometría:** tras aceptar un cambio, revisar un cuerpo ya no espera hasta 15 minutos a que termine el cálculo de fondo: a los 2 segundos sigue por su cuenta.
 - **Guardar:** un diseño con un paso de plugin que no puede leer su archivo (no lo elegiste en esta PC) conserva la foto buena del paso en vez de reemplazarla por el error.
 - **Derivación:** un diseño que trae una derivación a un archivo que no elegiste en esta PC no lo lee (tampoco de la red) hasta que lo elijas; antes lo abría sin avisar.
 - **Componentes desde el menú:** «Crear componentes a partir de cuerpos» ahora crea un componente por cada cuerpo elegido (antes juntaba todos en uno), en un solo paso de deshacer.
