@@ -108,6 +108,20 @@ def _bocetos_transformados(op, estado, ids, matriz, copiar, factor=None):
                                                detectar_boceto(boceto, plano), br.solver)
 
 
+def _anotar_movido(nueva, original, m):
+    """P-452: deja dicho que `nueva` es `original` movido con una matriz rígida (sin escala ni espejo), para que el visor
+    mueva la malla del original en vez de teselar de nuevo en cada paso del arrastre. Cualquier duda: no se anota y se
+    tesela como siempre."""
+    try:
+        from ..nucleo.solidos_crear_patrones import _gp_trsf_rigida
+        from .ops_solido import _anotar_copia
+        t = _gp_trsf_rigida(m)
+        if t is not None:
+            _anotar_copia(nueva, original, t)
+    except Exception:  # noqa: BLE001 — vía rápida: si falla, la previa normal
+        pass
+
+
 class OpMover(Operacion):
     """Mover/copiar de Fusion [SLD-USE-MOVE-COPY] para cuerpos: movimiento libre (X/Y/Z y giros alrededor
     del pivote), trasladar (ejes del diseño o una dirección elegida), girar alrededor de un eje, punto a
@@ -256,6 +270,7 @@ class OpMover(Operacion):
                 nueva = _sc_crear().instanciar(c.forma, m)
             else:
                 nueva = geo.transformar(c.forma, m)
+                _anotar_movido(nueva, c.forma, m)      # P-452: el visor mueve la malla ya hecha en vez de teselar
             if self.p.get("copiar"):
                 estado.nuevo_cuerpo(self.id, nueva, c.tipo, nombre=estado.nombre_de_copia(c.nombre),
                                     **atributos_copia(c))
