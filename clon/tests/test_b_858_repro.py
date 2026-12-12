@@ -34,7 +34,8 @@ def test_reglada_con_cruce_comprobado_sigue_rechazando():
     completos = []
 
     def espia(forma, limite, plazo):
-        cantidad, problemas, completo = real(forma, limite, plazo)
+        # B-1131: el plazo de 5 s no es lo que se prueba; en un runner lento el proceso aparte no llegaba y no rechazaba
+        cantidad, problemas, completo = real(forma, limite, max(plazo, 60.0))
         completos.append(completo)
         return cantidad, problemas, completo
 
