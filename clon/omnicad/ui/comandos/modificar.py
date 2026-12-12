@@ -1145,19 +1145,23 @@ class MoverCopiar(Comando):
 
 class ApoyarEnPlano(Comando):
     CLAVE, TITULO, ICONO = "apoyar", "Apoyar en el plano", "apoyar"
-    AYUDA = "Baja o sube los cuerpos hasta que lo más bajo toque el plano Z = 0. Sin selección: todos."
+    AYUDA = ("Baja o sube los cuerpos hasta que lo más bajo toque el plano Z = 0, o el plano o la cara plana que "
+             "elijas. Sin selección: todos.")
     CLASE_OP = OpApoyar
     verificar = staticmethod(_con_cuerpos)
 
     def campos(self, ctx):
         return [Seleccion("cuerpos", "Cuerpos (vacío = todos)", {"cuerpo"}, minimo=0, maximo=None),
+                Seleccion("plano", "Plano de apoyo", {"plano", "cara_plana"}, minimo=0,
+                          ayuda="Plano de construcción o cara plana. Sin selección: el piso (Z = 0)."),
                 Casilla("juntos", "Mantener posición relativa", True)]
 
     def construir(self, v, ctx):
-        return self.crear_op(OpApoyar, v, ctx, cuerpos=_cuerpos(v), juntos=bool(v.get("juntos", True)))
+        return self.crear_op(OpApoyar, v, ctx, cuerpos=_cuerpos(v), juntos=bool(v.get("juntos", True)),
+                             plano=ref1(v, "plano"))
 
     def desde_op(self, op, ctx):
-        return dict(op.p, cuerpos=_hits_cuerpos(op.p["cuerpos"], ctx.estado))
+        return dict(op.p, cuerpos=_hits_cuerpos(op.p["cuerpos"], ctx.estado), plano=_hit1(op.p.get("plano"), ctx.estado))
 
 
 class Alinear(Comando):
