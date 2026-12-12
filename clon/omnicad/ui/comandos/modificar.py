@@ -896,7 +896,35 @@ def _punto_clic(v):
     guardado en el paso. None si no hay."""
     punto = next((h.get("punto") for h in v.get("cuerpos") or [] if isinstance(h, dict) and h.get("punto") is not None),
                  None)
-    return [float(x) for x in punto] if punto is not None else v.get("pivote_xyz")
+    if v.get("pivote_xyz") is not None:         # P-459: el pivote que se arrastró manda sobre el clic
+        return [float(x) for x in v["pivote_xyz"]]
+    return [float(x) for x in punto] if punto is not None else None
+
+
+def _clase_pivote_arrastrable():
+    """Asa del pivote de «Definir punto de giro» (P-459): se arrastra sobre el plano de la vista y se engancha a las
+    esquinas, puntos medios y centros de cara de los cuerpos cercanos (los de Agujero)."""
+    import numpy as np
+
+    from .. import manipuladores as mp
+
+    class PivoteArrastrable(mp.Posicion):
+        def empezar(self, g, pos, sub):
+            n = np.asarray(g.visor.R[2], float)
+            o, r = g.rayo(pos)
+            p = mp.plano_rayo(o, r, self.punto, n)
+            return None if p is None else {"desde": self.punto - p, "origen": self.punto, "normal": n}
+
+        def mover(self, g, estado, pos):
+            nuevos = super().mover(g, estado, pos)
+            q = nuevos.get("pivote_xyz")
+            if q is not None:
+                self.punto = np.asarray(q, float)
+                g.panel.valores["pivote_xyz"] = [float(x) for x in q]       # sin campo propio: no hay nada que mostrar
+                g.panel._programar()
+            return {}
+
+    return PivoteArrastrable
 
 
 def _imanes_otros_cuerpos(ctx, ids, mp, geo):
@@ -1111,7 +1139,18 @@ class MoverCopiar(Comando):
                        for i, clave in enumerate(("rx", "ry", "rz"))]
             for a in anillos:
                 a.ayuda = ""          # el cartel del anillo es el de la inclinación de Extruir
-            return [mp.Triada(c, giros=None, compacta=True, imanes=imanes, ejes=E), *anillos]      # P-151: flechas chicas y grises, anillos afuera
+            asas = [mp.Triada(c, giros=None, compacta=True, imanes=imanes, ejes=E), *anillos]      # P-151: flechas chicas y grises, anillos afuera
+            if v.get("definir_pivote") and e is None:      # P-459: el punto de giro se arrastra con imán
+                cands = []
+                for cid in ids:
+                    for cara in geo.caras(ctx.estado.cuerpos[cid].forma)[:40]:
+                        try:
+                            cands += mp.puntos_enganche_cara(cara)
+                        except Exception:  # noqa: BLE001 — una cara sin enganches no frena a las demás
+                            continue
+                asas.insert(0, _clase_pivote_arrastrable()("pivote", pivote, (0.0, 0.0, 1.0),     # primero: gana el empate con la esfera
+                                                           lambda q: {"pivote_xyz": q}, candidatos=cands))
+            return asas
         if tipo == "traslacion":
             if v.get("direccion"):
                 try:
