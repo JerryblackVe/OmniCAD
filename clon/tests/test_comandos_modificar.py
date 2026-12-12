@@ -136,6 +136,22 @@ def test_apoyar_en_plano_baja_o_sube_hasta_z_cero():
     assert ApoyarEnPlano().desde_op(op, ContextoComando(doc))["cuerpos"]          # se puede editar
 
 
+def test_p457_apoyar_con_plano_de_apoyo_elegido_en_la_tarjeta():
+    """P-457: el campo «Plano de apoyo» lleva el plano a la operación y la caja (z 0..40) queda sobre z = 50."""
+    from omnicad.timeline.operaciones import OpPlano
+    from omnicad.ui.comando import ContextoComando
+    from omnicad.ui.comandos.modificar import ApoyarEnPlano
+    doc = _doc_caja()
+    doc.agregar(OpPlano(doc.nuevo_id(), "Plano1", base="XY", distancia="50 mm"))
+    assert "plano" in [c.clave for c in ApoyarEnPlano().campos(ContextoComando(doc))]
+    op = _ejecutar(doc, ApoyarEnPlano, cuerpos=[_hit(doc, {"tipo": "cuerpo", "cuerpo": "op1.c1"})],
+                   plano=[_hit(doc, {"tipo": "plano", "id": "op2"})])
+    assert op.p["plano"]
+    z0 = g.caja_envolvente(_cuerpo(doc).forma)[0][2]
+    assert z0 == pytest.approx(50, abs=1e-3)
+    assert ApoyarEnPlano().desde_op(op, ContextoComando(doc))["plano"]          # se puede editar
+
+
 def test_dividir_cuerpo_escala_y_quitar():
     from omnicad.ui.comandos.modificar import DividirCuerpo, Escala, Quitar
     doc = _doc_caja()
