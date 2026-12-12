@@ -305,7 +305,8 @@ class RestriccionComponentes(Comando):
     PREVIA_SOBRE = ("ref2",)        # Preview On Hover: el componente 2 elegido con el cursor, antes del clic
 
     def sobre_listo(self, valores):
-        return bool(valores.get("ref1"))        # Fusion: no está disponible si el componente 1 no está definido
+        # Fusion: sin la previa al pasar el cursor si el componente 1 no está definido o con «Solve All Constraints»
+        return bool(valores.get("ref1")) and not valores.get("resolver_todas")
 
     def verificar(self, ctx):
         return None if ctx.estado.componentes else "Primero creá componentes (ENSAMBLAR › Nuevo componente)."
@@ -341,6 +342,9 @@ class RestriccionComponentes(Comando):
                         ayuda="Activo: la superficie entera de la cara. Apagado: las dos caras tienen que llegar a tocarse."),
                 Casilla("voltear", "Voltear", ayuda="Invierte la orientación que sale sola (al ras ↔ enfrentadas; en Ángulo, da vuelta la geometría 1)."),
                 Texto("nombre_fila", "Nombre de la restricción", ayuda="Cómo se llama esta fila en el conjunto (vacío = «Restricción n»)."),
+                Casilla("resolver_todas", "Resolver todas las restricciones", avanzado=True,
+                        ayuda="Solve All Constraints: al terminar, las restricciones anteriores del timeline se vuelven a cumplir (lo atado a lo que "
+                              "movés lo sigue). Si se contradicen, avisa. Con esto encendido no hay vista previa al pasar el cursor."),
                 Personalizado("filas", "Restricciones del conjunto", self._crear_filas, defecto=[], ancho_completo=True)]
 
     # La tabla de Fusion: «Agregar» guarda la restricción de los campos como una fila del conjunto y los deja vacíos para la
@@ -443,7 +447,8 @@ class RestriccionComponentes(Comando):
     def construir(self, v, ctx):
         previas = list(v.get("filas") or [])
         todas = previas + ([v] if v.get("ref1") or v.get("ref2") or not previas else [])
-        return self.crear_op(OpRestriccion, v, ctx, filas=[self._fila(f, ctx) for f in todas[1:]], **self._fila(todas[0], ctx))
+        return self.crear_op(OpRestriccion, v, ctx, filas=[self._fila(f, ctx) for f in todas[1:]],
+                             resolver_todas=bool(v.get("resolver_todas")), **self._fila(todas[0], ctx))
 
     def _fila(self, v, ctx):
         """Los parámetros de OpRestriccion de una fila (los campos del panel o una fila guardada)."""

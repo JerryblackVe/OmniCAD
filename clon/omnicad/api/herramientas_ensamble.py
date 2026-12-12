@@ -966,7 +966,8 @@ def _fila_restriccion(sesion, geometry1, geometry2, type="align", offset=0, flip
              "la superficie de geometry1 a la de geometry2 (cara plana, cilíndrica, esférica, cónica o toroidal, plano, arista recta o circular, eje o "
              "vértice): plano–plano enfrentados, plano–curva rozando del lado en que ya está (el cono, solo si el plano ya tiene "
              "su inclinación; el toro y el círculo, solo con el eje perpendicular o paralelo al plano), cilindro y esfera entre sí por fuera; flip pasa al otro lado. Con all_faces=false las caras elegidas "
-             "tienen que llegar a tocarse. Si el componente 1 está fijo o es la raíz, se mueve el 2. " + _DESC_ORIGEN + "Devuelve el paso y los componentes que se movieron.", modifica=True)
+             "tienen que llegar a tocarse. Con solve_all=true las restricciones anteriores del timeline se vuelven a cumplir "
+             "después de mover. Si el componente 1 está fijo o es la raíz, se mueve el 2. " + _DESC_ORIGEN + "Devuelve el paso y los componentes que se movieron.", modifica=True)
 def constrain_components(sesion, geometry1: str | list[float] | dict, geometry2: str | list[float] | dict,
                          type: Literal["align", "angle", "center", "tangent"] = "align", offset: Expr = 0, flip: bool = False,
                          body1: str | None = None, body2: str | None = None, name: str | None = None,
@@ -974,7 +975,7 @@ def constrain_components(sesion, geometry1: str | list[float] | dict, geometry2:
                          geometry1b: str | list[float] | dict | None = None, geometry2b: str | list[float] | dict | None = None,
                          body1b: str | None = None, body2b: str | None = None, all_faces: bool = True,
                          rows: list[dict] | None = None, row_name: str = "", offset_min: Expr | None = None,
-                         offset_max: Expr | None = None, offset_as_rest: bool = False):
+                         offset_max: Expr | None = None, offset_as_rest: bool = False, solve_all: bool = False):
     """
     geometry1: la geometría del componente que se mueve: cara o arista (selector sobre body1 o id de find_faces / find_edges), vértice [x, y, z], plano, eje o punto de construcción.
     geometry2: la geometría del otro componente (o de la raíz) a la que se alinea la primera.
@@ -996,6 +997,7 @@ def constrain_components(sesion, geometry1: str | list[float] | dict, geometry2:
     offset_as_rest: true («Use Offset as Rest»): el offset es la posición de reposo y tiene que estar dentro de los límites; si no, error en vez de recortar.
     row_name: nombre de la restricción principal dentro del conjunto (lo usa el error de contradicción); vacío = sin nombre.
     all_faces: solo con tangent («All Faces»): true usa la superficie entera de la cara; false pide que la cara del componente 1, ya movida, toque la del componente 2.
+    solve_all: true («Solve All Constraints»): después de mover, las restricciones anteriores del timeline se vuelven a cumplir (un componente atado a otro por una restricción anterior lo sigue); si se contradicen, error que las nombra y nada cambia.
     """
     antes = _matrices(sesion)
     principal = _fila_restriccion(sesion, geometry1, geometry2, type, offset, flip, body1, body2, angle_reference, reference_body,
@@ -1007,7 +1009,7 @@ def constrain_components(sesion, geometry1: str | list[float] | dict, geometry2:
             raise error("INVALID_ARGUMENTS", f"La fila {i} de rows necesita geometry1 y geometry2 y solo admite: {', '.join(_CLAVES_FILA)}."
                         + (f" Sobra: {', '.join(sorted(sobran))}." if sobran else ""))
         extra.append(_fila_restriccion(sesion, **f))
-    op = OpRestriccion(sesion.doc.nuevo_id(), nombre_paso(sesion, name, "Restricción", OpRestriccion), filas=extra, **principal)
+    op = OpRestriccion(sesion.doc.nuevo_id(), nombre_paso(sesion, name, "Restricción", OpRestriccion), filas=extra, resolver_todas=bool(solve_all), **principal)
     resultado = _agregar(sesion, op)
     resultado["moved_components"] = _movidos(sesion, antes)
     return resultado

@@ -253,6 +253,8 @@ class EstadoModelo:
         self.recortes = {}
         # unión 2 → unión 1 de cada vínculo de movimiento vigente (ASM-2: una sola por unión y sin ciclos)
         self.vinculos = {}
+        # ASM-17: id de cada restricción de componentes ya aplicada → {"nombre", "p"}; «Resolver todas» las vuelve a cumplir
+        self.restricciones = {}
         self.contador_cuerpos = 0
         self.componente_activo = ""   # ASM-9: lo que crea el paso en curso entra en este componente ("" = la raíz)
 
@@ -271,6 +273,7 @@ class EstadoModelo:
         e.herramientas = dict(self.herramientas)
         e.recortes = dict(self.recortes)
         e.vinculos = dict(self.vinculos)
+        e.restricciones = dict(self.restricciones)
         e.contador_cuerpos = self.contador_cuerpos
         return e
 

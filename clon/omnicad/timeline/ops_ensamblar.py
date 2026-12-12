@@ -1598,10 +1598,11 @@ class OpRestriccion(Operacion):
     `ref_angulo` opcional: la arista o el eje que fija el sentido). Centro: `modo1`/`modo2` son «simple» (la cara `ref1`/`ref2`)
     o «entre_caras» (con la segunda cara `ref1b`/`ref2b`); al menos uno es «entre_caras». Tangente (planos, cilindros, esferas, conos, toros, aristas rectas o circulares y vértices; `todas_caras` apagado exige que las caras se toquen). `filas` suma más restricciones entre los mismos
     dos componentes (el conjunto de la tabla de Fusion, cada una con los campos de arriba y su `nombre_fila`): se aplican en orden y se repite
-    hasta que todas se cumplen a la vez; si no convergen, error que nombra la fila en conflicto. Límites de desfase (Alinear y Ángulo): `minimo`/`maximo` y `apoyo`. Las uniones tocadas se comprueban en la geometría (`_desvio_union`). Lo que falta de Fusion: resolver todas a la vez con las anteriores del timeline."""
+    hasta que todas se cumplen a la vez; si no convergen, error que nombra la fila en conflicto. Límites de desfase (Alinear y Ángulo): `minimo`/`maximo` y `apoyo`. Las uniones tocadas se comprueban en la geometría (`_desvio_union`). `resolver_todas` («Solve All Constraints»): después de mover, las restricciones anteriores del timeline se vuelven a cumplir (`_con_anteriores`)."""
     TIPO, ETIQUETA, ICONO = "restriccion", "Restricción", "⛓"
     PARAMS = {"tipo": "alinear", "ref1": None, "ref2": None, "desfase": "0 mm", "voltear": False, "ref_angulo": None,
-              "modo1": "simple", "modo2": "simple", "ref1b": None, "ref2b": None, "todas_caras": True, "nombre_fila": "", "minimo": "", "maximo": "", "apoyo": False, "filas": []}
+              "modo1": "simple", "modo2": "simple", "ref1b": None, "ref2b": None, "todas_caras": True, "nombre_fila": "", "minimo": "", "maximo": "", "apoyo": False, "filas": [],
+              "resolver_todas": False}
     EXPRESIONES = ("desfase", "minimo", "maximo")
     OPCIONES = {"tipo": {"alinear": "Alinear", "angulo": "Ángulo", "centro": "Centro", "tangente": "Tangente"},
                 "modo1": {"simple": "Simple", "entre_caras": "Entre dos caras"},
@@ -1617,11 +1618,44 @@ class OpRestriccion(Operacion):
 
     def _filas(self):
         """La restricción principal y las `filas` extra, cada una con todos sus campos."""
-        base = {k: v for k, v in self.PARAMS.items() if k != "filas"}
+        base = {k: v for k, v in self.PARAMS.items() if k not in ("filas", "resolver_todas")}
         return [{k: self.p[k] for k in base}] + [dict(base, **f) for f in self.p.get("filas") or []]
 
     def ejecutar(self, estado, ctx):
-        self._avisar_uniones(estado, ctx, self._resolver_filas(estado, ctx))
+        movidos = self._resolver_filas(estado, ctx)
+        if self.p.get("resolver_todas"):
+            movidos = movidos | self._con_anteriores(estado, ctx)
+        estado.restricciones = {**estado.restricciones, self.id: {"nombre": self.nombre, "p": dict(self.p)}}
+        self._avisar_uniones(estado, ctx, movidos)
+
+    def _con_anteriores(self, estado, ctx):
+        """«Solve All Constraints» de Fusion: tras mover, las restricciones anteriores del timeline se vuelven a cumplir (si el
+        componente que acabo de mover era el 1 o el 2 de una anterior, ella lo acomoda o arrastra al otro). Se repite hasta
+        que ninguna se mueve; si no converge o una anterior ya no se puede cumplir, error que las nombra. Devuelve los
+        componentes que se movieron de más."""
+        previas = [OpRestriccion(i, d["nombre"], **d["p"]) for i, d in estado.restricciones.items() if i != self.id]
+        if not previas:
+            return set()
+        poses = lambda: {k: np.asarray(d["matriz"], float) for k, d in estado.componentes.items() if "matriz" in d}  # noqa: E731
+        movidos, sueltas = set(), []
+        for _ in range(8):
+            sueltas = []
+            for op in (*previas, self):
+                antes = poses()
+                try:
+                    op._resolver_filas(estado, ctx)
+                except ErrorOperacion as e:
+                    if op is self:
+                        raise
+                    raise ErrorOperacion(f"«{op.nombre}» ya no se puede cumplir al aplicar «{self.nombre}»: {e}") from e
+                cambio = {k for k, m in poses().items() if not np.allclose(m, antes.get(k, m), atol=1e-6)}
+                if cambio:
+                    sueltas.append(op.nombre)
+                    movidos |= cambio
+            if not sueltas:
+                return movidos
+        raise ErrorOperacion(f"Las restricciones {', '.join(f'«{n}»' for n in dict.fromkeys(sueltas))} se contradicen: "
+                             "mover una deshace la otra. Quitá «Resolver todas» o una de las dos.")
 
     @staticmethod
     def _avisar_uniones(estado, ctx, movidos):
