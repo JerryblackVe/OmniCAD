@@ -65,6 +65,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Abrir un .f3d:** un ensamble de Fusion se abre con sus componentes (cada pieza en el suyo, con su nombre y sus copias), no como cuerpos sueltos.
 - **Navegador:** con un tema oscuro y un fondo de visor claro (o al revés), los íconos de las carpetas y del engranaje se ven de nuevo.
 - **Ensamblar:** una pieza unida a un componente lo sigue siempre al mover ese componente con otra unión, sin importar cuál unión se creó primero. Un corte o una unión sobre cuerpos de un componente también lo sigue al accionar una unión. «Fijar / liberar» también funciona con componentes que no creó «Nuevo componente» (extrusiones, copias, STEP).
 - **Mover/copiar:** «Punto a punto», «Punto a posición» y «Rotar» sin datos ya no muestran un error rojo: piden el punto o el eje y Aceptar queda gris, como en Fusion.

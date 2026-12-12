@@ -10,7 +10,6 @@ Abierto 23 · Parcial 5 · Sin verificar 2.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| ASM-21 | Abrir un .f3d conserva los componentes (hoy quedan todos los cuerpos sueltos en la raíz) | Abierto | Media | Pasar el componente de cada cuerpo que ya lee `f3d_escena` | `clon/omnicad/io_archivos/abrir_externo.py:160`; evidencias/revision_componentes_2026-12-11/informe.md | 2026-12-11 |
 | ASM-22 | Exportar STEP con componentes y nombres (importar ya los lee) | Abierto | Media | Escribir el árbol XCAF; H-76 cubre solo colores | `clon/omnicad/nucleo/intercambio.py:61`; evidencias/revision_componentes_2026-12-11/informe.md | 2026-12-11 |
 | ASM-23 | Insertar un diseño .omnicad conserva subcomponentes, uniones, nombres y aspectos, y respeta el componente activo | Abierto | Media | Hoy entra como un solo componente en la raíz | `clon/omnicad/timeline/ops_ensamblar.py:1273`; evidencias/revision_componentes_2026-12-11/informe.md | 2026-12-11 |
 | P-433 | Mover/copiar › «Punto de giro», «Punto de origen» y «Punto de destino» aceptan centro de cara, arista y círculo | Abierto | Baja | Leer antes la ayuda de Fusion; etiquetar «Centro»; test que recalcule el punto tras editar un paso anterior | `clon/omnicad/ui/comandos/modificar.py:924` | 2026-12-11 |
