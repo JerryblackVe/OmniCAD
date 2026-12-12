@@ -91,8 +91,7 @@ def _hacer(v, camino, tmp_path, monkeypatch):
         v.insertar_malla()
 
 
-@pytest.mark.parametrize("camino", ["operacion_base", "limpiar_boceto", "fijar_componente", "insertar_diseno",
-                                    "insertar_malla"])
+@pytest.mark.parametrize("camino", ["operacion_base", "limpiar_boceto", "insertar_diseno", "insertar_malla"])
 def test_cambio_calcula_aparte_fuera_del_hilo_de_la_ventana(ventana, camino, tmp_path, monkeypatch):
     hilos, original = [], documento.Documento.calcular_aparte
     monkeypatch.setattr(documento.Documento, "calcular_aparte",
@@ -105,3 +104,19 @@ def test_cambio_calcula_aparte_fuera_del_hilo_de_la_ventana(ventana, camino, tmp
     assert ventana.doc.a_dict()["operaciones"] != antes      # el cambio quedó en el documento
     assert hilos and threading.main_thread() not in hilos
     assert all(r.estado == "ok" for r in ventana.doc.resultados)
+
+
+def test_fijar_componente_entre_pasos_baratos_se_calcula_sin_ir_aparte(ventana, tmp_path, monkeypatch):
+    """P-444: Fijar componente con solo pasos baratos (cuerpos y componentes) no espera al proceso aparte; el cambio queda."""
+    pedidos = []
+    original = documento.Documento.calcular_aparte
+    monkeypatch.setattr(documento.Documento, "calcular_aparte",
+                        lambda self, *a, **k: (pedidos.append(a[0]), original(self, *a, **k))[1])
+    antes = ventana.doc.a_dict()["operaciones"]
+    _hacer(ventana, "fijar_componente", tmp_path, monkeypatch)
+    limite = time.monotonic() + 60
+    while ventana.doc.a_dict()["operaciones"] == antes and time.monotonic() < limite:
+        QTest.qWait(20)
+    assert ventana.doc.a_dict()["operaciones"] != antes and not pedidos
+    assert all(r.estado == "ok" for r in ventana.doc.resultados)
+

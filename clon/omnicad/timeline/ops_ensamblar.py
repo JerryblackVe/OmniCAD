@@ -419,12 +419,15 @@ def _mover_componentes(estado, comps, m):
 
 def familia(estado, comp):
     """ASM-9: el componente más todos los que cuelgan de él (su subensamblaje): mover el padre los lleva a todos."""
+    hijos = {}      # una pasada: padre → hijos (antes cada nodo recorría todos los componentes: O(n²), P-444)
+    for h, d in estado.componentes.items():
+        hijos.setdefault(d.get("padre"), []).append(h)
     salida, pendientes = set(), [comp]
     while pendientes:
         k = pendientes.pop()
         if k not in salida:
             salida.add(k)
-            pendientes += [h for h, d in estado.componentes.items() if d.get("padre") == k]
+            pendientes += hijos.get(k, ())
     return salida
 
 
