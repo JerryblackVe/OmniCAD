@@ -581,6 +581,32 @@ def centro_arista(arista):
     return punto_en_ruta(arista, 0.5)
 
 
+def centro_hueco(forma, arista):
+    """P-434: si `arista` es del contorno interior (un hueco) de una cara plana de `forma`, el centro de lo que ese contorno
+    encierra (centroide de su región, también si no es circular); None si no es de un hueco. El centroide de la cara
+    entera no sirve: un marco asimétrico lo tiene lejos del hueco."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from OCP.TopExp import TopExp_Explorer
+
+    from . import referencias as refs
+    for cara in refs.subformas(forma, "cara"):
+        if geo.plano_de_cara(cara) is None:
+            continue
+        externo = BRepTools.OuterWire_s(cara)
+        alambres = TopExp_Explorer(cara, TopAbs_WIRE)
+        while alambres.More():
+            alambre = TopoDS.Wire(alambres.Current())
+            alambres.Next()
+            if alambre.IsSame(externo):
+                continue
+            aristas = TopExp_Explorer(alambre, TopAbs_EDGE)
+            while aristas.More():
+                if aristas.Current().IsSame(arista):
+                    return np.array(geo.centro_masa(BRepBuilderAPI_MakeFace(alambre, True).Face(), superficie=True), float)
+                aristas.Next()
+    return None
+
+
 def cortador_de_rayos(forma):
     """Árbol de cajas de las caras de `forma` para cortarla con muchos rayos (B-1056: el cursor de un boceto)."""
     from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
