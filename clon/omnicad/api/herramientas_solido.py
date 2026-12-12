@@ -1604,6 +1604,9 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
     nuevos = {}
     if type == "translate":
         nuevos = dict(tipo="traslacion")
+        if direction is None and translate is None:
+            raise error("INVALID_ARGUMENTS", "type=translate necesita direction (+ distance) o translate [dx, dy, dz]: "
+                        "sin eso el paso Mover queda vacío.")
         if direction is not None:
             if not copy and doc.parametros.evaluar(texto_expr(distance)) == 0:
                 raise error("INVALID_ARGUMENTS", "La distancia de Mover no puede ser cero.")
