@@ -394,7 +394,7 @@ class PaletaBoceto(QFrame):
         self._alternar_opciones()
         return True
 
-    def mostrar_subrestringidos(self, filas):
+    def mostrar_subrestringidos(self, filas, sin_curvas=False):
         """Llena la lista de Buscar subrestringidos con [(id, texto)]; sin filas, el boceto está totalmente
         restringido."""
         while self._filas_sub.count():
@@ -402,7 +402,8 @@ class PaletaBoceto(QFrame):
             if w is not None:
                 w.deleteLater()
         if not filas:
-            vacio = QLabel("Totalmente restringido: no queda geometría subrestringida.")
+            vacio = QLabel("Todavía no dibujaste nada." if sin_curvas      # P-472: con 0 curvas no hay nada restringido
+                           else "Totalmente restringido: no queda geometría subrestringida.")
             vacio.setWordWrap(True)
             vacio.setStyleSheet("font-size: 8pt;")
             self._filas_sub.addWidget(vacio)
@@ -424,9 +425,12 @@ class PaletaBoceto(QFrame):
         self.lista_sub.setVisible(True)
         self.ajustar()
 
-    def set_estado(self, resultado, conflictos=""):
-        """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7)."""
-        if resultado is None:
+    def set_estado(self, resultado, conflictos="", sin_curvas=False):
+        """`conflictos`: qué restricciones o cotas chocan, en palabras (BOC-7). `sin_curvas`: boceto vacío (P-472)."""
+        if sin_curvas:
+            self.estado.setText("Elegí una herramienta para empezar.")
+            temas.poner_rol(self.estado, "tenue")
+        elif resultado is None:
             self.estado.setText("")
         elif not resultado.ok:
             self.estado.setText(f"⚠ {resultado.descripcion()} {conflictos}".strip())
@@ -1759,7 +1763,7 @@ class ModoBoceto(QObject):
     def _buscar_subrestringidos(self):
         """Find Under-Constrained: la lista de lo que todavía se puede mover (y el estado, que ya está al día)."""
         if self.activo:
-            self.paleta.mostrar_subrestringidos(self.lienzo.subrestringidas())
+            self.paleta.mostrar_subrestringidos(self.lienzo.subrestringidas(), not self.boceto.curvas)
 
     def _calcular_boceto(self):
         """Compute Sketch: resuelve el boceto de nuevo y actualiza la lista y el estado."""
@@ -1912,9 +1916,10 @@ class ModoBoceto(QObject):
 
     def _cambio(self):
         if self.paleta is not None:
-            self.paleta.set_estado(self.lienzo.resultado, self.lienzo.texto_conflictos())
+            vacio = not self.boceto.curvas
+            self.paleta.set_estado(self.lienzo.resultado, self.lienzo.texto_conflictos(), vacio)
             if self.paleta.lista_sub.isVisible():      # la lista de subrestringidos sigue el boceto en vivo
-                self.paleta.mostrar_subrestringidos(self.lienzo.subrestringidas())
+                self.paleta.mostrar_subrestringidos(self.lienzo.subrestringidas(), vacio)
             self.v.area.reubicar()
         op = (self.datos or {}).get("op")
         if op is not None:                   # BOC-7: candado o marca roja del boceto en el navegador, en vivo

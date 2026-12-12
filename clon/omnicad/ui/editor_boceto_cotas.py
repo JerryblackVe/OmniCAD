@@ -27,6 +27,7 @@ from .editor_boceto_comun import (
     RANURAS_RECTAS,
     TIPOS_COTA,
     VIVAS,
+    HERRAMIENTAS,
     _barrido,
     _es_numero,
     _numero,
@@ -54,6 +55,9 @@ def QMenu(*args, **kwargs):
     from . import editor_boceto
     return editor_boceto.QMenu(*args, **kwargs)
 
+
+PASO_SIGUIENTE = {"rectangulo": "clic en la esquina opuesta", "rectangulo_centro": "clic en una esquina",
+                  "circulo": "clic para fijar el radio", "rectangulo_3p": "clic para el segundo punto del lado"}
 
 class LienzoCotasMixin:
     def _abrir_entrada(self, etiquetas, textos, pos, al_aceptar, asas=None):
@@ -588,6 +592,9 @@ class LienzoCotasMixin:
         finally:
             self._post_crear = None
             self._sentido_vivo = None
+        if h in VIVAS and len(self.clics) > n:          # P-472: qué sigue después de cada clic
+            paso = PASO_SIGUIENTE.get(h, "clic en el siguiente punto")
+            self.mensaje.emit(f"{HERRAMIENTAS.get(h, (h,))[0]}: {paso} (Esc cancela).")
         if h in VIVAS:
             if set(self.b.curvas) != antes or len(self.clics) < n:
                 if set(self.b.curvas) != antes or not self.clics:
