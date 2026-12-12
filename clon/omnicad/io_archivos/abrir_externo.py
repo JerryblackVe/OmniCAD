@@ -162,7 +162,7 @@ def _operacion_f3d(ruta, op_id, nombre, avisos, progreso=None, ocultos=None, boc
     for c in componentes:
         if c.get("nombre"):
             cuerpos_del.setdefault(c["nombre"], []).append(c)
-    cuerpos = []
+    cuerpos, comps = [], {}                           # comps: nombre del componente → su clave (ASM-21, como Fusion)
     for c in componentes:
         base = None
         hermanos = cuerpos_del.get(c.get("nombre"), [])
@@ -175,6 +175,9 @@ def _operacion_f3d(ruta, op_id, nombre, avisos, progreso=None, ocultos=None, boc
             else:
                 nombre_c = ruta.stem + (f" ({k})" if varios else "")
             d = {"id": f"{op_id}.c{k}", "nombre": nombre_c, "tipo": c["tipo"], "apariencia": None}
+            if c.get("nombre"):                       # una copia del ensamble = un componente; sus cuerpos van juntos
+                nombre_k = c["nombre"] + (f":{n}" if len(c["marcos"]) > 1 else "")
+                d["componente"] = comps.setdefault(nombre_k, f"k{len(comps) + 1}")
             if base is None:
                 d["brep"], base = intercambio.brep_a_texto(c["forma"]), d["id"]
             else:
@@ -184,7 +187,7 @@ def _operacion_f3d(ruta, op_id, nombre, avisos, progreso=None, ocultos=None, boc
             cuerpos.append(d)
             if c.get("oculto") and ocultos is not None:
                 ocultos.append(d["id"])
-    return OpOperacionBase(op_id, nombre, cuerpos=cuerpos)
+    return OpOperacionBase(op_id, nombre, cuerpos=cuerpos, componentes={k: n for n, k in comps.items()})
 
 
 _PLANOS_ORIGEN = {"XY": ((0, 0, 1), (1, 0, 0)), "XZ": ((0, -1, 0), (1, 0, 0)), "YZ": ((1, 0, 0), (0, 1, 0))}

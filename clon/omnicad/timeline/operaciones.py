@@ -1993,9 +1993,12 @@ class OpOperacionBase(Operacion):
     Opcionales por cuerpo (los trae la apertura de un .f3d con componentes repetidos o movidos): "matriz" (16 números,
     matriz 4×4 por filas, en mm) mueve el B-rep a su lugar, y "ref" (id de un cuerpo anterior de este paso) en vez de
     "brep" toma el B-rep de ese cuerpo: es una copia LIGERA, comparte su geometría sin repetirla en el archivo
-    (`solidos_crear.instanciar`). Sin estos campos el cuerpo queda tal cual está guardado."""
+    (`solidos_crear.instanciar`). Sin estos campos el cuerpo queda tal cual está guardado.
+
+    ASM-21: "componentes" ({clave: nombre}) crea esos componentes (raíz, `<id del paso>.<clave>`) y cada cuerpo con
+    "componente": clave entra en el suyo, como el ensamble de un .f3d. Sin ellos los cuerpos quedan sueltos."""
     TIPO, ETIQUETA, ICONO = "operacion_base", "Operación base", "▣"
-    PARAMS = {"cuerpos": []}
+    PARAMS = {"cuerpos": [], "componentes": {}}
 
     @classmethod
     def desde_cuerpos(cls, op_id, cuerpos):
@@ -2007,6 +2010,9 @@ class OpOperacionBase(Operacion):
 
     def ejecutar(self, estado, ctx):
         locales = {}                                      # B-rep de cada cuerpo con "brep", en su propio lugar
+        comps = {k: f"{self.id}.{k}" for k in self.p.get("componentes") or {}}
+        for k, nombre in (self.p.get("componentes") or {}).items():
+            estado.componentes[comps[k]] = datos_componente(nombre)
         for d in self.p["cuerpos"]:
             if (not isinstance(d, dict) or not isinstance(d.get("id"), str)
                     or not (isinstance(d.get("brep"), str) or isinstance(d.get("ref"), str))):
@@ -2023,8 +2029,9 @@ class OpOperacionBase(Operacion):
             if d["id"] in estado.cuerpos:
                 estado.cuerpos[d["id"]].forma = forma
             else:
+                extra = {"componente": comps[d["componente"]]} if d.get("componente") in comps else {}
                 estado.nuevo_cuerpo(self.id, forma, d.get("tipo", "solido"), nombre=d.get("nombre"),
-                                    apariencia=d.get("apariencia"))
+                                    apariencia=d.get("apariencia"), **extra)
 
 
 def _ubicar_cuerpo(forma, d):
