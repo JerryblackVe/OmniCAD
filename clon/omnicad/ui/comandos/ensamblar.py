@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QListWidget, QPushButton, 
 
 from ...timeline import contactos
 from ...timeline.operaciones import ErrorOperacion
-from ...timeline.ops_ensamblar import (RAIZ, CLAVES_MOVIMIENTO, MODOS_POSICION, MOVIMIENTOS, TIPOS_UNION, OpAnclar,
+from ...timeline.ops_ensamblar import (RAIZ, familia, CLAVES_MOVIMIENTO, MODOS_POSICION, MOVIMIENTOS, TIPOS_UNION, OpAnclar,
                                        OpCapturarPosicion, OpComponente, OpGrupoRigido, OpOrigenUnion,
                                        OpPosicionInicial, OpRestriccion, OpRevertirPosicion, OpUnion, OpVinculoMovimiento,
                                        _clave_movimiento, componente_por_ref, direccion_eje, eje_local, ejes_bola,
@@ -182,6 +182,8 @@ class NuevoComponente(Comando):
         if nombre and ctx.op is None:                 # «Component Name» de Fusion: el nombre del componente es el del paso
             if any(o.nombre == nombre for o in ctx.doc.operaciones):
                 raise ErrorComando(f"Ya hay un paso «{nombre}»: elegí otro nombre.")
+            if any(str(d.get("nombre")).casefold() == nombre.casefold() for d in estado.componentes.values()):
+                raise ErrorComando(f"Ya hay un componente «{nombre}»: elegí otro nombre.")      # B-1148
             op.nombre = nombre
         return op
 
@@ -522,11 +524,15 @@ class OrigenUnion(Comando):
 
 
 def _componentes_de(v, ctx):
+    """Componentes de los cuerpos elegidos. `componente` (la ventana lo manda desde el navegador, B-1147): un cuerpo de su
+    familia vale por el componente mismo, aunque solo tenga subcomponentes."""
     comps = []
+    familia_pedida = familia(ctx.estado, v["componente"]) if v.get("componente") in ctx.estado.componentes else ()
     for h in v.get("cuerpos") or []:
         c = ctx.estado.cuerpos.get(h["ref"]["cuerpo"])
-        if c is not None and c.componente and c.componente not in comps:
-            comps.append(c.componente)
+        k = v["componente"] if c is not None and c.componente in familia_pedida else getattr(c, "componente", "")
+        if k and k not in comps:
+            comps.append(k)
     return comps
 
 
@@ -578,8 +584,19 @@ class AccionarUniones(Comando):
 
     def campos(self, ctx):
         uniones = _uniones(ctx)
-        return [Opciones("union", "Unión", uniones), Expresion("giro", "Ángulo", "0 deg", ANGULO),
-                Expresion("desliz", "Distancia", "0 mm")]
+
+        def mueve(clave):
+            """Solo los movimientos que la unión elegida tiene (como Fusion › Drive Joints)."""
+            def visible(v):
+                op = ctx.doc.operacion(v.get("union")) if v.get("union") in uniones else None
+                return op is not None and clave in MOVIMIENTOS[op.p["tipo"]][0] + MOVIMIENTOS[op.p["tipo"]][1]
+            return visible
+        return [Opciones("union", "Unión", uniones),
+                Expresion("giro", "Ángulo", "0 deg", ANGULO, visible_si=mueve("giro")),
+                Expresion("giro2", "Ángulo 2", "0 deg", ANGULO, visible_si=mueve("giro2")),
+                Expresion("giro3", "Ángulo 3", "0 deg", ANGULO, visible_si=mueve("giro3")),
+                Expresion("desliz", "Distancia", "0 mm", visible_si=mueve("desliz")),
+                Expresion("desliz2", "Distancia 2", "0 mm", visible_si=mueve("desliz2"))]
 
     def preparar_panel(self, panel):
         self._panel = panel
@@ -594,14 +611,11 @@ class AccionarUniones(Comando):
         if vinculo:
             raise ErrorComando(f"Unión «{op.nombre}» la mueve el vínculo «{vinculo.nombre}».")
         params = dict(op.p)
-        _numero(v.get("giro"))
-        _numero(v.get("desliz"))
-        if MOVIMIENTOS[op.p["tipo"]][0]:
-            ctx.evaluar(v["giro"], ANGULO)
-            params["giro"] = v["giro"]
-        if MOVIMIENTOS[op.p["tipo"]][1]:
-            ctx.evaluar(v["desliz"])
-            params["desliz"] = v["desliz"]
+        giros, deslizes = MOVIMIENTOS[op.p["tipo"]]
+        for clave in giros + deslizes:
+            _numero(v.get(clave))
+            ctx.evaluar(v[clave], ANGULO) if clave in giros else ctx.evaluar(v[clave])
+            params[clave] = v[clave]
         params["accionada"] = siguiente_accion(ctx.doc.operaciones)
         return OpUnion(op.id, op.nombre, op.suprimida, **params)
 
@@ -770,11 +784,16 @@ class FijarComponente(Comando):
         comps = _componentes_de(v, ctx)
         if not comps:
             raise ErrorComando("Ese cuerpo no está en un componente.")
-        op = ctx.doc.operacion(comps[0])
-        # misma clase que el paso original: un diseño insertado (OpInsertarDiseno) también es un componente con «fijo»;
-        # rehacerlo como OpComponente perdía sus cuerpos
-        nueva = op.__class__(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=not op.p.get("fijo")))
-        (ctx.ventana._reemplazar if ctx.ventana else lambda o: ctx.doc.reemplazar(o.id, o))(nueva)
+        from ...api.herramientas_boceto import nombre_nuevo
+        from ...timeline.ops_ensamblar import es_fijo, paso_de_fijar
+        # B-1138: lo creado por «Nuevo componente» o Insertar diseño cambia su `fijo`; el resto (extrusión, copia, STEP) lleva un paso propio
+        nueva, es_nuevo = paso_de_fijar(ctx.doc, comps[0], not es_fijo(ctx.estado, comps[0]), nombre_nuevo)
+        if ctx.ventana:
+            (ctx.ventana._agregar if es_nuevo else ctx.ventana._reemplazar)(nueva)
+        elif es_nuevo:
+            ctx.doc.agregar(nueva)
+        else:
+            ctx.doc.reemplazar(nueva.id, nueva)
 
 
 class NuevoConjuntoContactos(Comando):
@@ -892,7 +911,8 @@ def _hits_de_componentes(ids, ctx):
             k = componente_por_ref(ctx.estado, ref)
         except ErrorOperacion:
             continue
-        cid = next((c for c, cu in ctx.estado.cuerpos.items() if cu.componente == k), None)
+        hijos = familia(ctx.estado, k)
+        cid = next((c for c, cu in ctx.estado.cuerpos.items() if cu.componente in hijos), None)
         if cid:
             salida.append(cid)
     return _hits_cuerpos(salida, ctx.estado)

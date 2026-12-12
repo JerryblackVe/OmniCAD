@@ -367,6 +367,8 @@ class Contexto:
         self.revisiones = []      # REN-14: lo que la previa no analizó; Aceptar lo corre sobre su forma (None: no se reusa)
         self.partir = partir      # False en un paso de receta vieja: el corte no divide el cuerpo (`Documento._sin_partir`)
         self.ocultos = ()         # lo oculto al crear el paso (`Operacion.calcular`): sin objetos elegidos no se toca
+        self.delta_activo = None  # B-1150: cuánto se movió el componente activo desde que se creó el paso (None: nada)
+        self.herramienta_movida = False  # B-1150: `aplicar_resultado` ya llevó la herramienta con el componente
 
     def evaluar(self, expr, tipo=LONGITUD):
         """Valor de `expr` para un paso: una longitud de más de 1 km o un ángulo de más de 1e6° es un error. Una
@@ -492,15 +494,31 @@ def _unir_de_una(herramienta, objetivos, bases):
     return forma, avisos
 
 
+def datos_componente(nombre, padre="", fijo=False, matriz=None, base=None, **extra):
+    """B-1145: el dict de un componente nuevo en `estado.componentes`; único lugar que lo arma (`base` = `matriz`)."""
+    matriz = copy.deepcopy(matriz) if matriz is not None else np.identity(4).tolist()
+    return {"nombre": nombre, "padre": padre, "fijo": bool(fijo), "matriz": matriz,
+            "base": copy.deepcopy(base) if base is not None else copy.deepcopy(matriz), **extra}
+
+
 def en_componente_nuevo(op, estado, afectados):
     """H-83 (Operation › New Component de Fusion): los cuerpos que creó `op` van a un componente nuevo, con el id y el
     nombre del paso, hijo del componente activo; todo en una sola operación del timeline."""
     padre = estado.componente_activo if estado.componente_activo in estado.componentes else ""
     matriz = estado.componentes.get(padre, {}).get("matriz", np.identity(4).tolist())
-    estado.componentes[op.id] = {"nombre": op.nombre, "padre": padre, "fijo": False,
-                                 "matriz": copy.deepcopy(matriz), "base": copy.deepcopy(matriz)}
+    estado.componentes[op.id] = datos_componente(op.nombre, padre, matriz=matriz)
     for cid in afectados:
         estado.cuerpo(cid).componente = op.id
+
+
+def avisar_componentes_vacios(estado, ctx, componentes):
+    """ASM-7 / B-1143: de los `componentes` (ids), avisa los que se quedaron sin cuerpos (sus uniones ya no mueven nada)."""
+    from .ops_ensamblar import es_fijo
+    for k in sorted(c for c in componentes if c in estado.componentes):
+        if not any(c.componente == k for c in estado.cuerpos.values()):
+            nombre = estado.componentes[k].get("nombre") or k
+            ctx.aviso(f"El componente «{nombre}» quedó sin cuerpos{' (estaba fijo)' if es_fijo(estado, k) else ''}: "
+                      "sus uniones ya no mueven ni sujetan nada. Borralo o pasale otro cuerpo.")
 
 
 def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", tipo="solido", apoyos=None, limites=None):
@@ -511,6 +529,12 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
     de operaciones la repite)."""
     if geo.esta_vacia(herramienta):
         raise ErrorOperacion("La operación no generó geometría.")
+    delta = getattr(ctx, "delta_activo", None)
+    if delta is not None and operacion != "nuevo" and tipo != "malla":
+        # B-1150: cortar o unir sobre cuerpos de un componente que una unión movió: la herramienta (hecha con coordenadas
+        # fijas) va con él; un cuerpo nuevo se mueve después (`_seguir_al_activo`)
+        from ..nucleo import solidos_crear
+        herramienta, ctx.herramienta_movida = solidos_crear.instanciar(herramienta, delta), True
     anotado = list(objetivo) if isinstance(objetivo, (list, tuple)) else objetivo
     estado.herramientas[op_id] = estado.herramientas.get(op_id, ()) + ((herramienta, operacion, anotado, tipo),)
     if operacion == "nuevo":
@@ -613,8 +637,10 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             resultado = nueva
         principal = objetivos[0]
         principal.forma = resultado
+        absorbidos = {c.componente for c in objetivos[1:]} - {principal.componente, ""}
         for c in objetivos[1:]:
             del estado.cuerpos[c.id]
+        avisar_componentes_vacios(estado, ctx, absorbidos)
         # B-972b: la pasada (`_unir_de_una`) ya lo exigió (0,08 s en «paleta lucia»)
         if de_a_uno and (len(geo.solidos(resultado)) > len(geo.solidos(herramienta)) or not rv.es_estanca(resultado)):
             ctx.aviso(f"{principal.nombre}: la unión dejó el cuerpo partido, abierto o con aristas compartidas "
@@ -641,6 +667,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
         if geo.esta_vacia(nueva):
             del estado.cuerpos[c.id]
             ctx.aviso(f"{c.nombre} quedó vacío y se eliminó.")
+            avisar_componentes_vacios(estado, ctx, {c.componente} - {""})
             afectados.append(c.id)
         else:
             afectados += poner_resultado(estado, ctx, op_id, c, nueva)
@@ -805,6 +832,7 @@ class Operacion:
         self.validar_opciones()
         ctx.ocultos = self.ocultos
         estado.componente_activo = self.activo
+        ctx.delta_activo, ctx.herramienta_movida = self._delta_activo(estado), False
         if es_tipo_plugin(self.TIPO):
             from ..sdk import _aviso_de_archivos     # diferido: sdk importa este módulo
             if aviso := _aviso_de_archivos(self):     # P-424: antes de que el plugin lea la ruta
@@ -818,12 +846,20 @@ class Operacion:
         except ent.ErrorReferencia as e:     # como_plano, como_eje…: una referencia del tipo equivocado
             raise ErrorOperacion(str(e)) from e
         if self.activo and self.activo in estado.componentes:
-            self._seguir_al_activo(estado)
+            self._seguir_al_activo(estado, ctx)
 
-    def _seguir_al_activo(self, estado):
+    def _delta_activo(self, estado):
+        """B-1150: el movimiento del componente activo desde que se creó el paso (None si no se movió o el paso no lo sigue)."""
+        if self.pose_activo is None or self.activo not in estado.componentes:
+            return None
+        from .ops_ensamblar import _matriz_de
+        delta = _matriz_de(estado, self.activo) @ np.linalg.inv(np.asarray(self.pose_activo, float))
+        return None if np.allclose(delta, np.identity(4), atol=1e-9) else delta
+
+    def _seguir_al_activo(self, estado, ctx):
         """Lo que este paso creó dentro del componente activo depende de él (B-1140: no se borra por debajo) y, si
         después se acciona una unión anterior y el componente queda en otra pose, la sigue (B-1135)."""
-        from .ops_ensamblar import _dep_componente, _matriz_de, _mover_cuerpo, familia
+        from .ops_ensamblar import _dep_componente, _mover_cuerpo, familia
         suyos = familia(estado, self.activo)
         nuevos = [c.id for c in dict.values(estado.cuerpos) if c.op_id == self.id and c.componente in suyos]
         hijos = [d for k, d in estado.componentes.items()
@@ -831,11 +867,9 @@ class Operacion:
         if not nuevos and not hijos:
             return
         self._usados = self._usados | (_dep_componente(self.activo) - {self.id})
-        if self.pose_activo is not None and nuevos:
-            delta = _matriz_de(estado, self.activo) @ np.linalg.inv(np.asarray(self.pose_activo, float))
-            if not np.allclose(delta, np.identity(4), atol=1e-9):
-                for cid in nuevos:
-                    _mover_cuerpo(estado.cuerpo(cid), delta)
+        if ctx.delta_activo is not None and nuevos and not ctx.herramienta_movida:   # si no, la herramienta ya vino movida
+            for cid in nuevos:
+                _mover_cuerpo(estado.cuerpo(cid), ctx.delta_activo)
 
     def copia(self):
         return operacion_desde_dict(self.a_dict())
@@ -1915,14 +1949,17 @@ class OpCombinar(Operacion):
         else:
             poner_resultado(estado, ctx, self.id, objetivo, resultado)
         if not self.p["mantener"]:
+            consumidos = {h.componente for h in herramientas} - {objetivo.componente, ""}
             for h in herramientas:
                 del estado.cuerpos[h.id]
+            avisar_componentes_vacios(estado, ctx, consumidos)
 
 
 class OpImportarSTEP(Operacion):
     """Importa un STEP como cuerpo(s). El contenido se embebe en la receta para que el proyecto sea autónomo.
     Con `estructura` (Archivo › Abrir) conserva lo que traiga el archivo: nombres de las piezas, colores y
-    componentes; sin ella (recetas viejas e Insertar STEP) todo entra como cuerpos sueltos."""
+    componentes (también Insertar archivo de la API y los `.f3d`); sin ella (recetas viejas y Insertar STEP de la ventana)
+    todo entra como cuerpos sueltos."""
     TIPO, ETIQUETA, ICONO = "importar_step", "Importar STEP", "⇩"
     PARAMS = {"archivo": "", "contenido": "", "estructura": False}
 

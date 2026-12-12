@@ -34,8 +34,8 @@ from ..timeline import contactos, entidades as ent
 from ..timeline.operaciones import Contexto
 from ..timeline.ops_chapa import cuerpos_del_modelo
 from ..timeline.operaciones import ErrorOperacion
-from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, ruta_componente,
-                                      OpGrupoRigido, OpInsertarDiseno, OpOrigenUnion, OpPosicionInicial, OpRevertirPosicion,
+from ..timeline.ops_ensamblar import (RAIZ, MOVIMIENTOS, familia, OpAnclar, OpCapturarPosicion, OpComponente, OpCopiarComponente, paso_de_fijar, ruta_componente,
+                                      OpGrupoRigido, OpOrigenUnion, OpPosicionInicial, OpRevertirPosicion,
                                       OpRestriccion, OpUnion, OpVinculoMovimiento, es_fijo, exigir_numero, grupo_rigido,
                                       limites_expr, pose_de_componente, pose_de_reasignar, poses_de_estudio, principal_de, siguiente_accion)
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion, evaluar
@@ -442,7 +442,11 @@ def _nuevo_componente(sesion, cuerpos, name, grounded, padre):
             sesion.avisar(f"«{sesion.nombre_cuerpo(c)}» pasa del componente «{_nombre_comp(estado, c.componente)}» "
                           "al nuevo.")
     ids = [c.id for c in cuerpos]
-    op = OpComponente(sesion.doc.nuevo_id(), nombre_paso(sesion, name, "Componente", OpComponente), cuerpos=ids, fijo=grounded,
+    nombre = nombre_paso(sesion, name, "Componente", OpComponente)
+    if any(_nombre_comp(estado, k).casefold() == nombre.casefold() for k in estado.componentes):       # B-1148
+        raise error("INVALID_ARGUMENTS", f"Ya hay un componente llamado «{nombre}»: elegí otro nombre.",
+                    "get_assembly lista los componentes con su nombre.")
+    op = OpComponente(sesion.doc.nuevo_id(), nombre, cuerpos=ids, fijo=grounded,
                       padre=padre, pose=pose_de_reasignar(estado, ids).tolist(), pose_padre=pose_de_componente(estado, padre).tolist())
     resultado = _agregar(sesion, op)
     resultado["component"] = info_componente(sesion, op.id)
@@ -469,11 +473,11 @@ def ground_component(sesion, component: str, grounded: bool = True):
     grounded: true lo fija; false lo libera.
     """
     k = componente(sesion, component)
-    op = sesion.doc.operacion(k)
-    if not isinstance(op, (OpComponente, OpInsertarDiseno)):
-        raise error("COMPONENT_NOT_FOUND", f"El componente «{k}» no lo creó un paso de componente.")
-    nueva = op.__class__(op.id, op.nombre, op.suprimida, **dict(op.p, fijo=bool(grounded)))
-    sesion.doc.reemplazar(op.id, nueva)
+    op, nuevo = paso_de_fijar(sesion.doc, k, grounded, lambda doc, base, clase: nombre_paso(sesion, None, base, clase))
+    if nuevo:
+        _agregar(sesion, op)
+    else:
+        sesion.doc.reemplazar(op.id, op)
     return {"component": info_componente(sesion, k)}
 
 
@@ -814,7 +818,8 @@ def create_as_built_joint(sesion, origin: str | list[float], component2: str | N
         if k2 == comp1:
             raise error("INVALID_ARGUMENTS", "component2 es el mismo componente que el de origin.")
         estado = sesion.doc.estado_final
-        cuerpo2 = next((c for c in estado.cuerpos.values() if c.componente == k2), None)
+        familia2 = familia(estado, k2)
+        cuerpo2 = next((c for c in estado.cuerpos.values() if c.componente in familia2), None)
         if cuerpo2 is None:
             raise error("COMPONENT_NOT_FOUND", f"El componente «{_nombre_comp(estado, k2)}» no tiene cuerpos.")
         ref2 = {"tipo": "cuerpo", "cuerpo": cuerpo2.id}
@@ -1433,7 +1438,8 @@ def drag_component(sesion, component: str, offset: list[float], point: list[floa
         raise error("INVALID_ARGUMENTS", "offset y point van como [x, y, z].")
     if not np.isfinite([*offset, *(point or ())]).all():
         raise error("INVALID_ARGUMENTS", "offset y point tienen que ser números finitos.")
-    cuerpo = next((c for c in estado.cuerpos.values() if c.componente == k), None)
+    familia_k = familia(estado, k)
+    cuerpo = next((c for c in estado.cuerpos.values() if c.componente in familia_k), None)
     if cuerpo is None:
         raise error("INVALID_ARGUMENTS", f"El componente «{component}» no tiene cuerpos que arrastrar.")
     if point is None:

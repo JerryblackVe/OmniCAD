@@ -36,7 +36,7 @@ from . import congelado
 from .entidades import ErrorReferencia
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
-                          propiedades_cuerpo)
+                          propiedades_cuerpo, _deps_objetivo)
 from .ops_ensamblar import OpComponente, familia, pose_de_componente
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
@@ -624,7 +624,7 @@ class Documento:
             return
         creadores = {c.op_id for c in estado.cuerpos.values() if c.componente in suyos}
         pasos = {o.id: o for o in self.operaciones}
-        vistos, faltan = set(), list(op.dependencias())
+        vistos, faltan = set(), list(op.dependencias() - op._usados - _deps_objetivo(op.p.get("objetivo")) - _deps_objetivo(op.p.get("objetivos")))   # B-1150: sobre qué cuerpos corta o une no es de dónde nace
         while faltan:
             k = faltan.pop()
             if k in vistos:
