@@ -484,10 +484,14 @@ def _unir_de_una(herramienta, objetivos, bases):
     """B-972: la herramienta unida a los `objetivos` en una pasada del kernel (de a uno, cada unión revisa un resultado
     cada vez más grande); la base, el cuerpo de donde nace, antes y sola: apoyada en un plano, el modo pegado la une en
     segundos. Con los controles de la unión de a uno: válida, estanca, sin sólidos de más, volumen creíble y ningún cuerpo
-    perdido (sus vértices, adentro o sobre la unión). (forma, avisos), o None si algo no da: entonces se une de a uno."""
+    perdido (sus vértices, adentro o sobre la unión). Con solo la base apoyada en un plano, la unión pegada ya es la final.
+    (forma, avisos), o None si algo no da: entonces se une de a uno."""
     avisos = []
+    resto = [c.forma for c in objetivos if c not in bases]
+    if not resto and not (bases and geo._separadas_por_plano(herramienta, bases[0].forma)):
+        return None   # solo la base y sin plano que las separe: nada que ganar sobre la unión verificada de siempre
     inicio = _unir_base(herramienta, bases[0].forma, avisos) if bases else herramienta
-    forma = geo.unir_de_una_pasada([inicio, *(c.forma for c in objetivos if c not in bases)])
+    forma = geo.unir_de_una_pasada([inicio, *resto]) if resto else inicio   # sin más cuerpos, la unión pegada es la final
     if (forma is None or len(geo.solidos(forma)) > len(geo.solidos(herramienta)) or not geo.es_valida(forma)
             or not rv.es_estanca(forma)):
         return None
@@ -598,7 +602,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             # de Aceptar y de reconstruir
             return [estado.nuevo_cuerpo(op_id, s) for s in geo.solidos(herramienta) or [herramienta]]
         resultado, avisos, puntos = None, [], puntos_apoyo
-        if len(objetivos) >= UNIR_DE_UNA:
+        if len(objetivos) >= UNIR_DE_UNA or (bases and objetivos == bases[:1]):   # B-972: la base sola también
             try:
                 una_cara = [] if lista else _solo_una_cara(herramienta, objetivos, bases, clasificar)
                 de_una = None if una_cara is None else _unir_de_una(herramienta, objetivos, bases[:1])
