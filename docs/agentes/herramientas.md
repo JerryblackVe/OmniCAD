@@ -3120,7 +3120,7 @@ Apoya cuerpos en el plano del piso (Z = 0): los baja o sube en Z hasta que lo m�
 
 ### `move_body`
 
-Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] grados alrededor del pivote (en ese orden) y después DESPLAZA translate = [dx, dy, dz] mm, que se SUMA a la posición actual (no es una posición absoluta: un cuerpo con el centro en z = 2 y translate [0, 0, 15] queda en z = 17). Para llevarlo a una posición absoluta usá position = [x, y, z]: el centro de la caja de los cuerpos (después del giro) queda ahí. pivot='center' es el promedio de los centros de las cajas de los cuerpos y se RECALCULA con la geometría (si la pieza es asimétrica o se edita, el giro cambia de lugar); pivot='origin' gira alrededor del origen y da un giro estable. El resultado trae center.before y center.after. type: translate (direction + distance), rotate (axis + angle), point_to_point (origin_point a destination_point); pivot_point fija el pivote del giro libre.
+Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] grados alrededor del pivote (en ese orden) y después DESPLAZA translate = [dx, dy, dz] mm, que se SUMA a la posición actual (no es una posición absoluta: un cuerpo con el centro en z = 2 y translate [0, 0, 15] queda en z = 17). Para llevarlo a una posición absoluta usá position = [x, y, z]: el centro de la caja de los cuerpos (después del giro) queda ahí. pivot='center' es el promedio de los centros de las cajas de los cuerpos y se RECALCULA con la geometría (si la pieza es asimétrica o se edita, el giro cambia de lugar); pivot='origin' gira alrededor del origen y da un giro estable. El resultado trae center.before y center.after. type: translate (direction + distance), rotate (axis + angle), point_to_point (origin_point a destination_point), point_to_position (origin_point a target_position [x, y, z]); components mueve o copia componentes enteros; pivot_point fija el pivote del giro libre.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -3131,16 +3131,18 @@ Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira
   - `copy` (true/false; opcional, por defecto `false`): true para dejar el original y crear cuerpos nuevos con el movimiento.
   - `position` (lista de número o expresión o null; opcional, por defecto `null`): posición ABSOLUTA [x, y, z] en mm del centro de la caja de los cuerpos; sin translate. Guarda el desplazamiento de ahora (position − centro): si la pieza cambia, el centro se corre con ella.
   - `lightweight` (true/false; opcional, por defecto `false`): true (con copy=true): copia ligera que comparte la geometría del original; realize_copies la vuelve real.
-  - `type` ("free" | "translate" | "rotate" | "point_to_point"; opcional, por defecto `"free"`): "free" (por defecto), "translate" (direction + distance, o translate), "rotate" (axis + angle) o "point_to_point".
+  - `type` ("free" | "translate" | "rotate" | "point_to_point" | "point_to_position"; opcional, por defecto `"free"`): "free" (por defecto), "translate" (direction + distance, o translate), "rotate" (axis + angle), "point_to_point" o "point_to_position".
   - `direction` (texto o objeto; opcional, por defecto `null`): type=translate: eje, arista recta, cara plana o plano (selector, id o nombre); se mueve distance por él.
   - `distance` (número o expresión; opcional, por defecto `10`): type=translate con direction: desplazamiento en mm (número o expresión).
   - `axis` (texto o objeto; opcional, por defecto `null`): type=rotate: eje de construcción (id o nombre), arista recta o circular, cara cilíndrica o cónica, o línea o círculo de boceto {"sketch", "curve"}.
   - `angle` (número o expresión; opcional, por defecto `90`): type=rotate: ángulo en grados (número o expresión).
-  - `origin_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=point_to_point: punto de partida (vértice [x, y, z], punto de construcción o {"sketch", "point"}).
+  - `origin_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=point_to_point o point_to_position: punto de partida (vértice [x, y, z], punto de construcción o {"sketch", "point"}).
   - `destination_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=point_to_point: punto de llegada (mismas formas que origin_point).
   - `pivot_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=free: pivote del giro (vértice [x, y, z], punto de construcción o {"sketch", "point"}); reemplaza a pivot.
   - `pivot_position` (lista de número o null; opcional, por defecto `null`): type=free: pivote del giro en un punto suelto [x, y, z] mm (el clic sobre el cuerpo en la ventana); reemplaza a pivot.
   - `ref_body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores de direction, axis y los puntos; vacío = el único cuerpo.
+  - `target_position` (lista de número o expresión o null; opcional, por defecto `null`): type=point_to_position: posición ABSOLUTA [x, y, z] (números o expresiones) a la que va origin_point; el cuerpo se traslada lo mismo.
+  - `components` (lista de texto o null; opcional, por defecto `null`): componentes enteros a mover o copiar (id o nombre; se mueven con sus subcomponentes); va solo, sin body, sketches ni lightweight.
   - `sketches` (lista de texto o null; opcional, por defecto `null`): bocetos enteros a mover o copiar (id o nombre); quedan derivados (sin edición a mano); no con position.
   - `sketch_curves` (lista de objeto o null; opcional, por defecto `null`): curvas sueltas a mover dentro de su boceto: lista de {"sketch": id o nombre, "curve": n}; el movimiento tiene que quedar en el plano del boceto.
 - CLI: `omnicad call move_body --doc pieza.omnicad`

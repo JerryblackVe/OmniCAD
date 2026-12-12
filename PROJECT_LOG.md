@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · B-1157.** `move_body`: `type=point_to_position` (+ `target_position`) y modo `components` (mover o copiar componentes enteros). `api/herramientas_solido.py`; `tests/test_b1157_mover_posicion_componentes.py`; doc de agentes regenerada. Rama `item/B-1157`.
 - **2026-12-12 · B-1156.** Girar acepta el mismo eje en API y tarjeta: eje, arista recta o circular, cara cilíndrica/cónica (la plana no) y línea o círculo de boceto. `api/herramientas_solido.py`, `ui/comandos/modificar.py` (filtro `EJE_GIRO`, 1 línea); `tests/test_b1156_eje_de_giro.py`. Rama `item/B-1156`.
 - **2026-12-12 · B-1158.** `move_body` con `type=translate` sin `direction` ni `translate` rechaza con INVALID_ARGUMENTS (antes dejaba un Mover vacío). `api/herramientas_solido.py`; test `test_b1158_mover_traslacion_sin_direccion_no_crea_paso`. Rama `item/B-1158`.
 - **2026-12-11 · B-1167.** `tests/conftest.py`: fixture autouse `_macros_en_carpeta_propia` (cada prueba tiene su macros.json vacío; ninguna lee el de la PC). Verde con el macros.json real presente y con LOCALAPPDATA vacío.
