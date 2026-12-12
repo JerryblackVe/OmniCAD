@@ -189,6 +189,8 @@ def test_previa_extruye_tres_perfiles_sobre_una_base_ya_modificada(hijo, monkeyp
         monkeypatch.setattr(geo.TopExp, "MapShapesAndUniqueAncestors_s", roto)
 
     monkeypatch.setattr(geo, "punto_toca", lento)
+    # B-972h: la base sola apoyada en un plano va por la unión pegada (otro test); acá, el camino verificado y su revisión
+    monkeypatch.setattr(ops, "_unir_de_una", lambda *a: None)
     monkeypatch.setattr(geo, "_aristas_libres_y_no_manifold_por_recorrido", recorrer_aristas)
     monkeypatch.setattr(geo, "_problema_booleana", revisar_booleana)
     # B-598: la previa de la ventana muestra solo la herramienta; la unión exacta (con su revisión de aristas) es la de Aceptar

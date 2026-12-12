@@ -272,3 +272,48 @@ def test_unir_automatico_no_mide_la_base_ni_lo_que_solo_se_apoya(monkeypatch):
     assert medidos == pytest.approx([4 * 4 * 3] * 2)
     assert pasadas == 1 and v == pytest.approx(_UNIDO, rel=1e-3) and v_apoyada == pytest.approx(4 * 4 * 2)
     assert "una cara" not in avisos
+
+
+def _unir_solo_la_base(monkeypatch, pegado="bien"):
+    """Extruir › Unir automático encima de una placa YA modificada (B-453, con un agujero) que es el único cuerpo: la
+    herramienta solo se apoya en un plano. Devuelve (volumen unido, cuerpos, veces que se llamó `geo.booleano`)."""
+    from omnicad.restricciones.boceto import Boceto
+    from omnicad.timeline.documento import Documento
+    from omnicad.timeline.operaciones import OpBoceto, OpExtrusion, OpPrimitiva
+
+    kernel, booleano, uniones = geo._booleana, geo.booleano, []
+
+    def roto(objetivo, herramienta, operacion, **kw):
+        if kw.get("pegar") and pegado == "lanza":
+            raise geo.ErrorGeometria("pegado imposible")
+        return kernel(objetivo, herramienta, operacion, **kw)
+
+    monkeypatch.setattr(geo, "_booleana", roto)
+    monkeypatch.setattr(geo, "booleano", lambda o, h, op, avisos=None: uniones.append(op) or booleano(o, h, op, avisos))
+    doc = Documento()
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="caja", ancho="60", largo="40", alto="4"))
+    placa = next(iter(doc.estado_final.cuerpos))
+    doc.agregar(OpPrimitiva(doc.nuevo_id(), forma="cilindro", radio="3", alto="10", x="15", y="20", z="-3",
+                            operacion="cortar", objetivo=placa))
+    boceto = Boceto()
+    boceto.agregar_rectangulo((10, 10), (50, 30))
+    doc.agregar(OpBoceto(doc.nuevo_id(), desplazamiento="4 mm", boceto=boceto))
+    bid = doc.operaciones[-1].id
+    perfiles = [OpExtrusion.referencia_perfil(p) for p in doc.estado_final.bocetos[bid].perfiles]
+    uniones.clear()                                  # solo cuenta la unión de Extruir (el agujero ya usó `booleano`)
+    doc.agregar(OpExtrusion(doc.nuevo_id(), boceto=bid, perfiles=perfiles, distancia="2 mm", operacion="unir"))
+    cuerpos = doc.estado_final.cuerpos
+    assert geo.es_valida(cuerpos[placa].forma)
+    return geo.volumen(cuerpos[placa].forma), len(cuerpos), len(uniones)
+
+
+_SOLO_BASE = 60 * 40 * 4 - 3 ** 2 * 3.141592653589793 * 4 + 40 * 20 * 2
+
+
+@pytest.mark.parametrize("pegado", ["bien", "lanza"])
+def test_unir_solo_la_base_apoyada_va_pegada_y_cae_al_verificado(monkeypatch, pegado):
+    """B-972: con la placa de donde nace la herramienta como único cuerpo, Unir usa la unión pegada y sus controles sin
+    pasar por `geo.booleano` (0,7 s de 8 en «paleta lucia»); si el pegado falla, va por `geo.booleano`, con el mismo cuerpo."""
+    volumen, cuerpos, uniones = _unir_solo_la_base(monkeypatch, pegado)
+    assert cuerpos == 1 and volumen == pytest.approx(_SOLO_BASE, rel=1e-6)
+    assert uniones == (0 if pegado == "bien" else 1)
