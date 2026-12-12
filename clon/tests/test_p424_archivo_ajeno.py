@@ -1,8 +1,10 @@
 """P-424 · Un paso de plugin con campo «archivo» no lee una ruta que vino con el diseño: solo la que alguien eligió en
 esta PC (diálogo de la tarjeta, agente o acción)."""
+import json
 import os
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -194,3 +196,33 @@ def test_la_tarjeta_no_toca_la_ruta_ajena_y_elegirla_la_permite(plugin, ventana,
     panel.aceptar()
     QApplication.processEvents()
     assert ventana.panel is None and ventana.doc.resultados[0].estado == "ok"
+
+
+def _foto(ruta):
+    """La foto «congelada» del primer paso, tal como quedó en el archivo."""
+    with zipfile.ZipFile(ruta) as z:
+        return json.loads(z.read("receta.json"))["operaciones"][0]["congelado"]
+
+
+def test_b1110_guardar_con_la_ruta_sin_permiso_conserva_la_foto_buena(plugin):
+    sesion = api.Sesion()
+    assert _llamar(sesion, "run_operation", type=TIPO, params={"origen": plugin.datos})["status"] == "ok"
+    buena = plugin.carpeta / "buena.omnicad"
+    _llamar(sesion, "save_document", path=str(buena))
+    _en_otra_pc(plugin)                              # en esta PC nadie eligió esa ruta
+    doc = proyecto.abrir(buena)
+    assert doc.resultados[0].estado == "error"       # el paso queda frenado
+    otra = plugin.carpeta / "otra.omnicad"
+    proyecto.guardar(doc, otra)
+    assert "error" not in _foto(otra) and _foto(otra) == _foto(buena)
+    assert set(_foto(otra)) > {"etiqueta", "expresiones", "dependencias"}     # trae lo que el paso hizo
+
+    doc.agregar(operaciones.OpPrimitiva(doc.nuevo_id(), "Caja", ancho="1", largo="1", alto="1"))
+    doc.deshacer()                                   # deshacer rehace los pasos desde el texto: sin la foto
+    proyecto.guardar(doc, otra)
+    assert "error" not in _foto(otra) and _foto(otra) == _foto(buena)
+
+    doc.operaciones[0].p["origen"] = "otra.txt"       # un paso editado ya no es el de la foto
+    doc.recalcular()
+    proyecto.guardar(doc, otra)
+    assert "error" in _foto(otra)

@@ -585,6 +585,8 @@ def _permitir_archivo(ruta):
 
 
 def _campos_archivo(tipo):
+    if tipo == "derivacion":     # B-1109: lee el proyecto de origen como un plugin lee su archivo
+        return ["archivo"]
     declarado = COMANDOS_VISUALES.get(tipo)
     return [c[0] for c in declarado[1] if c[2] == "archivo"] if declarado else []
 
@@ -596,14 +598,20 @@ def _permitir_archivos(tipo, params):
             _permitir_archivo(ruta)
 
 
+def _aviso_de_ruta(ruta):
+    """El renglón que frena la lectura de una ruta que nadie eligió en esta PC; None si puede leerse (o está vacía)."""
+    if ruta in ("", None) or _archivo_permitido(ruta):
+        return None
+    nombre = os.path.basename(str(ruta))
+    nombre = nombre if len(nombre) <= 16 else nombre[:15] + "…"
+    return f"No se leyó «{nombre}»: vino con el diseño, elegilo."
+
+
 def _aviso_de_archivos(op):
     """El renglón que frena un paso con una ruta que nadie eligió en esta PC; None si puede calcularse."""
     for clave in _campos_archivo(op.TIPO):
-        ruta = op.p.get(clave)
-        if ruta not in ("", None) and not _archivo_permitido(ruta):
-            nombre = os.path.basename(str(ruta))
-            nombre = nombre if len(nombre) <= 16 else nombre[:15] + "…"
-            return f"No se leyó «{nombre}»: vino con el diseño, elegilo."
+        if aviso := _aviso_de_ruta(op.p.get(clave)):
+            return aviso
     return None
 
 

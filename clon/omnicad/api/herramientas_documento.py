@@ -468,6 +468,8 @@ def insert_derive(sesion, source_path: str, bodies: list[str] | None = None, ske
         if nombre not in otro.parametros:
             raise error("ENTITY_NOT_FOUND", f"El origen no tiene el parámetro '{nombre}'.",
                         ", ".join(p.nombre for p in otro.parametros) or "El origen no tiene parámetros.")
+    from ..sdk import _permitir_archivo
+    _permitir_archivo(str(ruta))     # B-1109: la ruta la puso quien llama, no un archivo
     doc = sesion.doc
     op = OpDerivacion(doc.nuevo_id(), name or f"Derivación de {ruta.stem}", archivo=str(ruta), cuerpos=bodies,
                       bocetos=sketches, parametros=parameters)
