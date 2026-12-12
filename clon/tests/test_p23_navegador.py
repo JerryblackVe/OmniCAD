@@ -654,3 +654,18 @@ def test_b1136_menu_real_del_componente_trae_activar_y_vuelve_al_predeterminado(
     v.navegador._menu(arbol.visualItemRect(v.navegador.item(k)).center())
     accion(menus[-1], "Volver al componente predeterminado").trigger()
     assert v.doc.componente_activo() == ""
+
+
+def test_p445_navegador_marca_anclado_como_marca_fijo(v):
+    """P-445: un componente anclado (OpAnclar) lleva «(anclado)» en su fila, igual que «(fijo)»."""
+    cid = next(iter(v.doc.estado_final.cuerpos))
+    s = api.Sesion(v.doc)
+    k = api.llamar(s, "create_component", {"bodies": [cid], "name": "Taco"})["result"]["component"]["id"]
+    v.set_documento(v.doc)
+    assert "(anclado)" not in v.navegador.item(k).text(0)
+    assert api.llamar(s, "pin_component", {"component": k})["ok"]
+    v.set_documento(v.doc)
+    assert "(anclado)" in v.navegador.item(k).text(0)
+    assert api.llamar(s, "ground_component", {"component": k})["ok"]
+    v.set_documento(v.doc)
+    assert "(fijo)" in v.navegador.item(k).text(0)
