@@ -4776,3 +4776,5 @@
 - **2026-11-21 · B-785 (E3).** Casilla «Suprimir» (marcada por defecto) en el panel de patrón: desmarcada quita las casillas de las copias y entran todas; al marcarla vuelven las excluidas (`ControlPatron._excluidas`). Test: `test_b785_suprimir_patron.py`; 58 OK, ruff limpio. Sin commit.
 - **2026-11-21 · Traspaso E1 (B-512 Parcial; sin ítem).** 1) B-512 curvatura arco–spline R ≤ 0,5 arreglada en `~/OmniCAD-B-512` (solver.py `_semilla_curvatura`, sin commit; el worktree trae además cambios de E8 para separar). 2) Queda de B-512 solo `extrude` con cota inválida (sin repro). 3) Próximo: el ítem de boceto que mande el coordinador.
 - [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.
+
+- **2026-12-12 · B-1131.** Causa: la prueba dependía del plazo de 5 s del análisis en proceso aparte; en un runner lento no llegaba y la reglada cruzada no se rechazaba. El espía de `test_b_858_repro.py` pide 60 s. Prueba: ese archivo; ruff limpio.
