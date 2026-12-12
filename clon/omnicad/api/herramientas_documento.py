@@ -632,7 +632,7 @@ def _exportar_a(sesion, cuerpos, ruta, dxf):
             sesion.avisar(f"{len(omitidas)} cuerpo(s) de malla no se pueden guardar en .{formato} "
                           f"(solo B-rep): {', '.join(sesion.nombre_cuerpo(c) for c in omitidas)} quedaron afuera; "
                           "convertilos antes con convert_mesh si los querés.")
-    n = exportar(cuerpos, ruta, propiedades=sesion.doc.propiedades)
+    n = exportar(cuerpos, ruta, propiedades=sesion.doc.propiedades, componentes=sesion.doc.estado_final.componentes)
     resultado = {"path": str(ruta.resolve()), "format": ruta.suffix.lower().lstrip("."),
                  "bodies": [c.id for c in cuerpos], "size_bytes": ruta.stat().st_size}
     if isinstance(n, int):

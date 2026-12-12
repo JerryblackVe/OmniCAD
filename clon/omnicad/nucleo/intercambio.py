@@ -15,7 +15,7 @@ import threading
 def _iniciar_opencascade():
     global BRepTools, BRep_Builder, IFSelect_RetDone, IGESControl_Reader, IGESControl_Writer
     global Interface_Static, Message, Quantity_Color, STEPCAFControl_Reader, STEPControl_AsIs
-    global STEPControl_Reader, STEPControl_Writer, Sequence_TDF_Label, TCollection_ExtendedString, TDF_Label
+    global STEPCAFControl_Writer, STEPControl_Reader, STEPControl_Writer, Sequence_TDF_Label, TCollection_ExtendedString, TDF_Label
     global TDataStd_Name, TDocStd_Document, TopLoc_Location, TopTools_FormatVersion, TopoDS_Iterator
     global TopoDS_Shape, XCAFDoc_ColorTool, XCAFDoc_ColorType, XCAFDoc_DocumentTool, BinTools, BinTools_FormatVersion
     from OCP.BinTools import BinTools, BinTools_FormatVersion
@@ -27,7 +27,7 @@ def _iniciar_opencascade():
     from OCP.Message import Message
     from OCP.OCP.collections import Sequence_TDF_Label
     from OCP.Quantity import Quantity_Color
-    from OCP.STEPCAFControl import STEPCAFControl_Reader
+    from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer
     from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader, STEPControl_Writer
     from OCP.TCollection import TCollection_ExtendedString
     from OCP.TDataStd import TDataStd_Name
@@ -65,6 +65,50 @@ def escribir_step(forma, ruta):
     if w.Transfer(forma, STEPControl_AsIs) != IFSelect_RetDone:
         raise ErrorGeometria("No se pudo convertir la geometría a STEP.")
     if w.Write(str(ruta)) != IFSelect_RetDone:
+        raise ErrorGeometria(f"No se pudo escribir el archivo STEP: {ruta}")
+
+
+def escribir_step_estructura(cuerpos, componentes, ruta, nombre="Diseño"):
+    """STEP con el árbol del diseño (XCAF), como lo guarda Fusion: una raíz con los componentes (cada uno un
+    ensamblaje, `padre` los anida) y los cuerpos con su nombre dentro del suyo; `leer_step_estructura` lo lee de vuelta.
+    `cuerpos`: [(nombre, forma, id del componente o "")], las formas ya en el mundo; `componentes`: {id: {"nombre",
+    "padre"}} (un padre desconocido o un ciclo deja el componente en la raíz). Un componente sin cuerpos, ni él ni
+    sus hijos, no se escribe (un ensamblaje vacío rompe el archivo). Fusion: Archivo › Exportar › STEP."""
+    Interface_Static.SetCVal_s("write.step.unit", "MM")
+    Interface_Static.SetCVal_s("write.step.schema", "AP214IS")
+    doc = TDocStd_Document(TCollection_ExtendedString("XmlXCAF"))
+    herramienta = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+
+    def etiqueta(texto, forma=None):
+        et = herramienta.NewShape() if forma is None else herramienta.AddShape(forma, False)
+        TDataStd_Name.Set_s(et, TCollection_ExtendedString(texto))
+        return et
+
+    padres = {k: (d.get("padre") if d.get("padre") in componentes and d.get("padre") != k else "")
+              for k, d in componentes.items()}
+    for k in padres:                                   # corta los ciclos: el que vuelve sobre sí queda en la raíz
+        vistos, a = {k}, padres[k]
+        while a:
+            if a in vistos:
+                padres[k] = ""
+                break
+            vistos.add(a)
+            a = padres[a]
+    con_cuerpos = {c for _, _, c in cuerpos if c in componentes}
+    for k in list(con_cuerpos):                        # un componente vive si él o un descendiente tiene cuerpos
+        while padres[k] and padres[k] not in con_cuerpos:
+            k = padres[k]
+            con_cuerpos.add(k)
+    raiz = etiqueta(nombre)
+    de = {k: etiqueta(componentes[k].get("nombre") or k) for k in componentes if k in con_cuerpos}
+    for k, et in de.items():
+        herramienta.AddComponent(de.get(padres[k], raiz), et, TopLoc_Location())
+    for nombre_cuerpo, forma, k in cuerpos:
+        herramienta.AddComponent(de.get(k, raiz), etiqueta(nombre_cuerpo or "Cuerpo", forma), TopLoc_Location())
+    herramienta.UpdateAssemblies()
+    w = STEPCAFControl_Writer()
+    w.SetNameMode(True)
+    if not w.Transfer(doc, STEPControl_AsIs) or w.Write(str(ruta)) != IFSelect_RetDone:
         raise ErrorGeometria(f"No se pudo escribir el archivo STEP: {ruta}")
 
 
