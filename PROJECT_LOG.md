@@ -2688,6 +2688,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-11-21 · Traspaso E1 (B-512 Parcial; sin ítem).** 1) B-512 curvatura arco–spline R ≤ 0,5 arreglada en `~/OmniCAD-B-512` (solver.py `_semilla_curvatura`, sin commit; el worktree trae además cambios de E8 para separar). 2) Queda de B-512 solo `extrude` con cota inválida (sin repro). 3) Próximo: el ítem de boceto que mande el coordinador.
 - [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.
 ## Registro
+- **2026-12-12 · P-477.** Inspección limpia: `ventana.inspeccion_limpia` (menú Visualización, Esc), herramienta `set_clean_inspection` + doc regenerada. Prueba: `test_inspeccion_limpia.py` (4 OK), ruff limpio. Rama `item/P-477`.
 - **2026-12-12 · Traspaso sdk-cierre.** Tanda 4 cerrada, sin push ni merge: item/B-1169 (9bfd7a8b), item/B-1162 (b777784a), item/B-1168 (54d73835), item/B-1166 (86c29134).
   Verde: ruff limpio y tests de cada ítem con turno (B-1166: 760 passed). `ponytail-review` hecha a mano sobre cada diff (sin hallazgos que frenen).
   Pendiente del maestro: integrar las 4 ramas. Macros viejas sin campos hay que regrabarlas (B-1168). Doc de agentes: regenerar con LOCALAPPDATA vacío.

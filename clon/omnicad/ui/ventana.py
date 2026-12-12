@@ -353,6 +353,7 @@ class VentanaPrincipal(QMainWindow):
         self.caja = None                    # caja de herramientas (tecla S), se crea al primer uso
         self._estado_previa = None          # vista previa del comando abierto
         self._indice_boceto = None          # paso del boceto que se edita (vista "retrocedida")
+        self._limpia = None                 # P-477: lo que había antes de la inspección limpia (None: no está activa)
         self.acciones = {}
         self._crear_acciones()
         self.modo_boceto = ModoBoceto(self)
@@ -771,6 +772,8 @@ class VentanaPrincipal(QMainWindow):
                                     ("ver_timeline", "Timeline",
                                      "Mostrar u ocultar el timeline paramétrico de abajo.")):
             A(clave, texto, lambda activo, c=clave: self._mostrar_elemento(c, activo), None, ayuda, None, True)
+        A("inspeccion_limpia", "Inspección limpia", self._alternar_limpia, None,
+          "Oculta la rejilla y los paneles para ver solo la pieza. Esc o este mismo botón lo deja como estaba.", None, True)
 
     def _boton(self, accion, ico_tam=18):
         b = QToolButton()
@@ -1122,6 +1125,54 @@ class VentanaPrincipal(QMainWindow):
         v._orto_cara = v._orto_cara or de_frente
         for visor in self.area.visores:
             visor.update()
+
+    def _alternar_limpia(self, activa):
+        """Botón del menú de visualización: no se entra con un comando o un boceto abiertos."""
+        if activa and (self.panel is not None or self.modo_boceto.activo):
+            self.acciones["inspeccion_limpia"].setChecked(False)
+            self.aviso_flotante("Terminá el comando o el boceto primero.", "info")
+            return
+        self.inspeccion_limpia(activa)
+
+    def inspeccion_limpia(self, activa):
+        """P-477: oculta la rejilla y los paneles (datos, navegador, cinta, timeline, comentarios y barras sugeridas) y
+        deja la selección vacía para ver solo la pieza; quedan la barra de navegación y el ViewCube. Al salir vuelven
+        la cámara, la selección, la rejilla y cada panel como estaban. Devuelve si quedó activa."""
+        from ..api.errores import error
+        if activa == (self._limpia is not None):
+            return activa
+        v, c = self.visor, self.visor.config
+        paneles = [getattr(self, n) for n in self._PANELES_LIMPIA]
+        if activa:
+            if self.panel is not None or self.modo_boceto.activo:
+                raise error("APP_BUSY", "Terminá el comando o el boceto antes de la inspección limpia.")
+            v.terminar_animacion()
+            self._limpia = {"doc": self.doc, "rejilla": c.rejilla, "seleccion": self.leer_seleccion(),
+                            "paneles": [not w.isHidden() for w in paneles],
+                            "camara": (v.R.copy(), v.objetivo.copy(), v.distancia, c.camara, v._orto_cara)}
+            c.rejilla = False
+            for w in paneles:
+                w.hide()
+            self._seleccionar([])
+            self.aviso_flotante("Inspección limpia: Esc para salir", "info")
+        else:
+            antes, self._limpia = self._limpia, None
+            self.area.toast.hide()                      # el «Esc para salir» ya no hace falta
+            c.rejilla = antes["rejilla"]
+            if antes["doc"] is self.doc:                # otra pestaña tiene su propia cámara y su propia selección
+                v.terminar_animacion()
+                v.R, v.objetivo, v.distancia, c.camara, v._orto_cara = antes["camara"]
+                if antes["seleccion"] and self.panel is None and not self.modo_boceto.activo:
+                    self.seleccionar_entidades(antes["seleccion"])
+            for w, visible in zip(paneles, antes["paneles"], strict=True):
+                w.setVisible(visible)
+        self.acciones["inspeccion_limpia"].setChecked(activa)
+        self._actualizar_sugerencias()
+        for visor in self.area.visores:
+            visor.update()
+        return activa
+
+    _PANELES_LIMPIA = ("panel_datos", "navegador", "cinta", "timeline", "comentarios")
 
     def mirar_a(self):
         """Barra de navegación › Mirar a: en un boceto mira su plano; si no, la barra pide elegir."""
@@ -2698,7 +2749,7 @@ class VentanaPrincipal(QMainWindow):
                   for h in self.seleccion]
         revelar = not self.prefs["navegador/no_desplegar_al_seleccionar"]
         self.navegador.seleccionar(claves, revelar=revelar)
-        if claves and revelar:
+        if claves and revelar and self._limpia is None:
             self.acciones["ver_navegador"].setChecked(True)
             self.navegador.show()
         prims = [p for h in self.seleccion for p in (h.get("dibujo") or [])]
@@ -2806,7 +2857,7 @@ class VentanaPrincipal(QMainWindow):
 
     def _actualizar_sugerencias(self):
         """La tira de comandos sugeridos (PL5): solo con algo elegido y sin un comando ni un boceto abiertos."""
-        libre = self.panel is None and not self.modo_boceto.activo
+        libre = self.panel is None and not self.modo_boceto.activo and self._limpia is None
         self.tira.mostrar_para(tipos_de_seleccion(self.seleccion) if libre else set())
         self.barras.mostrar(libre, self.prefs.q, cinta_personal.ocultas(self.tira.catalogo))
         self.area.reubicar()
@@ -4655,6 +4706,10 @@ class VentanaPrincipal(QMainWindow):
         controles no usan sube hasta acá; un campo, un modal o una lista abierta ya lo atendieron antes)."""
         if e.key() == Qt.Key_Escape and self.panel is not None:
             self.panel.cancelar()
+            e.accept()
+            return
+        if e.key() == Qt.Key_Escape and self._limpia is not None:         # P-477
+            self.inspeccion_limpia(False)
             e.accept()
             return
         super().keyPressEvent(e)

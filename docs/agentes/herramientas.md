@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-495 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+496 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -21,7 +21,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
 | [material](#grupo-material) | 14 | Materiales físicos (densidad para la masa), materiales propios y aspecto de los cuerpos. |
-| [inspeccion](#grupo-inspeccion) | 37 | Ver y medir el resultado. |
+| [inspeccion](#grupo-inspeccion) | 38 | Ver y medir el resultado. |
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
@@ -5618,6 +5618,7 @@ Ver y medir el resultado.
 | [`set_view`](#set_view) | sí | Guarda la cámara del visor: vista, órbita, proyección, zoom y objetivo. |
 | [`manage_named_views`](#manage_named_views) | sí | Lista, guarda, aplica, renombra o elimina vistas con nombre compatibles con el navegador de la ventana. |
 | [`set_grid`](#set_grid) | sí | Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento incremental de las asas con sus incrementos (Rejilla y forzados › Definir incrementos). |
+| [`set_clean_inspection`](#set_clean_inspection) | no | Inspección limpia de la ventana en vivo: oculta la rejilla y los paneles (datos, navegador, cinta, timeline, comentarios) y deja la selección vacía para ver solo la pieza. |
 | [`set_home_view`](#set_home_view) | sí | Fija o restablece la vista Inicio del ViewCube (la casita) o la vista de una de sus caras: «Establecer la vista actual como Inicio / como Frontal» y «Restablecer» de su menú. |
 | [`get_camera`](#get_camera) | no | Lee la cámara del visor: orientación R (filas: derecha, arriba, hacia el ojo), objetivo, distancia, fov, proyección y posición del ojo. |
 | [`get_cursor_ray`](#get_cursor_ray) | no | El rayo (origen y dirección en mm del modelo) que sale de un píxel de la vista. |
@@ -6075,6 +6076,15 @@ Guarda mostrar rejilla, forzar a la rejilla, cuatro vistas y el Desplazamiento i
   - `linear_increment` (número; opcional, por defecto `null`): salto de las medidas en mm, de 0,001 a 10000 (por defecto 5, como Fusion).
   - `angular_increment` (número; opcional, por defecto `null`): salto de los ángulos en grados, de 0,01 a 360 (por defecto 5, como Fusion).
 - CLI: `omnicad call set_grid --doc pieza.omnicad`
+
+### `set_clean_inspection`
+
+Inspección limpia de la ventana en vivo: oculta la rejilla y los paneles (datos, navegador, cinta, timeline, comentarios) y deja la selección vacía para ver solo la pieza. Con active=false vuelven la cámara, la selección, la rejilla y cada panel como estaban. No toca el documento ni el historial de deshacer.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `active` (true/false; opcional, por defecto `true`): true entra en la inspección limpia; false sale y lo restaura todo.
+- CLI: `omnicad call set_clean_inspection --doc pieza.omnicad`
 
 ### `set_home_view`
 
