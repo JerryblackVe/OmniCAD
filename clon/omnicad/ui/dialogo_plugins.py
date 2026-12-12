@@ -11,8 +11,8 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, 
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
                                QSpinBox, QToolButton, QVBoxLayout)
 
-from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_galeria, sdk_gestor_nativo, sdk_paquetes,
-                sdk_recarga)
+from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes,
+                sdk_permisos, sdk_recarga)
 from . import temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
 
@@ -132,7 +132,7 @@ def instalar_rueda(dialogo, ruta, nombre=None, version=None):
     if version and esta and esta != version:
         avisos.insert(0, (f"El diseño usa la versión {version}; este archivo es la {esta}.", ""))
     from .dialogo_instalar_plugin import DialogoInstalarPlugin     # perezoso: importa la galería, que importa este módulo
-    confirmacion = DialogoInstalarPlugin(punto.name, sdk_galeria.permisos_paquete(Path(ruta)), avisos, dialogo)
+    confirmacion = DialogoInstalarPlugin(punto.name, sdk_permisos.permisos_paquete(Path(ruta)), avisos, dialogo)
     aceptado = confirmacion.exec() == QDialog.Accepted
     confirmacion.deleteLater()
     if not aceptado:
@@ -191,17 +191,7 @@ class DialogoPlugins(QDialog):
         self.instalar.setToolTip("Elegir un plugin de tu computadora")
         self.instalar.clicked.connect(self._instalar)
         pie.insertWidget(1, self.instalar)
-        self.galeria = QPushButton("Galería…")
-        self.galeria.setToolTip("Plugins de ejemplo para instalar con un clic")
-        self.galeria.clicked.connect(self._abrir_galeria)
-        pie.insertWidget(1, self.galeria)
-        self.pedir = QPushButton("Pedile a la IA…")
-        self.pedir.setToolTip("Contá qué herramienta querés y se arma el pedido para tu IA")
-        self.pedir.clicked.connect(self._pedir_a_la_ia)
-        pie.insertWidget(2, self.pedir)
-        self.setTabOrder(self.boton_ayuda, self.galeria)
-        self.setTabOrder(self.galeria, self.pedir)
-        self.setTabOrder(self.pedir, self.instalar)
+        self.setTabOrder(self.boton_ayuda, self.instalar)
         self.setTabOrder(self.instalar, self.boton_cancelar)
         # B-1163: el ancho mínimo por letras no alcanza con la letra grande o la pantalla escalada: el pie entero entra.
         margen = layout.contentsMargins()
@@ -232,7 +222,6 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, "No se pudieron listar los plugins", True)
             self.boton_ok.setEnabled(False)
             self.instalar.setEnabled(False)
-            self.galeria.setEnabled(False)
             return False
         for nombre in sorted(set(instalados) | seleccion):
             cantidad = instalados.get(nombre, 0)
@@ -265,7 +254,6 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, "No hay plugins instalados")
         if "OMNICAD_PLUGINS" in os.environ:
             self.instalar.setEnabled(False)
-            self.galeria.setEnabled(False)
             self.lista.setEnabled(False)
             self.boton_ok.setEnabled(False)
             _decir(self.estado, "Controlado por OMNICAD_PLUGINS")
@@ -577,16 +565,6 @@ class DialogoPlugins(QDialog):
             return
         if self._listar(seleccion):
             _decir(self.estado, "Instalado. Marcalo para usarlo.", ok=True)
-
-    def _pedir_a_la_ia(self):
-        from .dialogo_pedido_ia import DialogoPedidoIA
-        DialogoPedidoIA(self).exec()
-
-    def _abrir_galeria(self):
-        from .dialogo_galeria import DialogoGaleria
-        seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
-        DialogoGaleria(self).exec()
-        self._listar(seleccion | set(sdk.autorizados()))
 
     def _instalar_nativo(self, ruta):
         """Instala sin autorizar: los permisos se ven y se aceptan en «Autorizar…»."""
