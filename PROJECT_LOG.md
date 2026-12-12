@@ -5,6 +5,8 @@
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-12 · ASM-16 (Parcial).** Arrastrar con lazos cerrados (`posicion.py`: el cierre entra como filas del ajuste y, si no cabe, el movimiento se rechaza), Ctrl+arrastrar gira un libre y se captura como Posición inicial, y arrastrar varios elegidos; `drag_component` suma `rotation` y `components`. Falta elegir sin capturar. `tests/test_asm16_arrastre.py`, `tests/test_asm16_ventana.py`.
+- **2026-12-12 · Traspaso Ensamblar-congelados 3 (ASM).** Cerrado: ASM-16 (item/ASM-16, Parcial: falta elegir sin capturar). Sigue ASM-17, ASM-18 y ASM-19, cada uno en su worktree desde main (`bash scripts/worktree_item.sh crear <ID>`), spec en `docs/brechas_ensamblar.md`. Sin push ni merge.
 - **2026-12-12 · Traspaso sdk-cierre (tanda 5).** Cerrado: B-1094 (item/B-1094, dffe32fa). Cola que sigue, en orden, cada una en su worktree `bash scripts/worktree_item.sh crear <ID>`: B-1119, B-1126 (fila larga: leerla con Read offset/limit, línea ~34 de bugs.md), B-1127, B-1129, B-1131, B-1132, B-1133, B-1095. Reproducir con turno de a un test; arreglar la causa; si ya no falla, cerrar la fila con la prueba. Sin push ni merge. Ver tandas 1–4 en el traspaso anterior.
 - **2026-12-12 · B-1094.** `test_cuerpos_partidos.py` elige «Cuerpo nuevo» por su dato (`currentData`) y no por la posición con `Key_End`/`Key_Up`; 28 casos `-k b344` en verde, ruff limpio.
 - **2026-12-12 · B-1169.** Ya estaba resuelto por B-1167: el catálogo de 498 herramientas contaba la macro real de la PC (`macros.json`); sin ella son 497 y `herramientas.md` coincide. Prueba: `tests/test_doc_agentes.py` 38 OK con el `macros.json` real presente.

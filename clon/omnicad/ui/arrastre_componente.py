@@ -2,13 +2,16 @@
 """ENSAMBLAR › Posición en la ventana [Capture or revert position of components]: arrastrar un componente en el visor,
 la barra «Posición» que aparece mientras hay algo sin capturar y la pregunta antes de un comando. Mueve solo el dibujo
 (`visor.transformaciones`); las cuentas están en `timeline/posicion.py`."""
-from PySide6.QtCore import QPointF
+import math
+
+import numpy as np
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton
 
 from .. import NOMBRE_APP
 from ..timeline import contactos
 from ..timeline.operaciones import ErrorOperacion
-from ..timeline.posicion import Arrastre, deshacer_arrastre, pendiente_de
+from ..timeline.posicion import Arrastre, centro_visto, deshacer_arrastre, pendiente_de
 
 
 class BarraPosicion(QFrame):
@@ -29,20 +32,39 @@ class BarraPosicion(QFrame):
         self.hide()
 
 
+GRADOS_POR_PIXEL = 0.5       # Ctrl+arrastrar: cuánto gira un componente libre por cada píxel que se mueve el cursor
+
+
 class ArrastreComponente:
     """Lo que el visor llama al arrastrar (`empezar`, `mover`, `soltar`, `cancelar`) y lo que la ventana usa para
-    mantener el dibujo y la barra al día."""
+    mantener el dibujo y la barra al día. Ctrl+arrastrar gira un componente libre alrededor del punto agarrado; con varios
+    componentes elegidos, arrastrar uno los lleva a todos."""
 
     def __init__(self, ventana):
         self.v = ventana
         self.actual = None
+        self.girar, self.inicio = False, QPointF()
         self.mostrado = False         # el dibujo muestra una posición sin capturar
         self.barra = BarraPosicion(self, ventana.area)
         ventana.area.barra_posicion = self.barra
 
     # ------------------------------------------------------------ arrastre
-    def empezar(self, pos):
-        """Arranca el arrastre si bajo `pos` hay un cuerpo de un componente. False deja seguir la selección por ventana."""
+    def _elegidos(self, cuerpo):
+        """[(cuerpo, punto)] de los otros componentes elegidos, si el agarrado también lo está (si no, se arrastra solo)."""
+        estado = self.v.doc.estado_final
+        por_comp = {}
+        for h in self.v.seleccion:
+            c = estado.cuerpos.get(h["ref"].get("cuerpo"))
+            if c is not None and c.componente:
+                por_comp.setdefault(c.componente, c.id)
+        agarrado = estado.cuerpo(cuerpo).componente
+        if agarrado not in por_comp:
+            return []
+        return [(c, centro_visto(self.v.doc, c)) for k, c in por_comp.items() if k != agarrado]
+
+    def empezar(self, pos, modificadores=Qt.NoModifier):
+        """Arranca el arrastre si bajo `pos` hay un cuerpo de un componente. False deja seguir la selección por ventana.
+        Con Ctrl, el arrastre gira el componente libre en vez de trasladarlo."""
         v = self.v
         estudio = getattr(v, "_panel_estudio", None)
         ocupado = (v.panel is not None or v.modo_boceto.activo or (estudio is not None and estudio.isVisible())
@@ -53,17 +75,30 @@ class ArrastreComponente:
         previa = pendiente_de(v.doc)
         self.en_contacto = contactos.superposiciones(v.doc, previa.poses() if previa is not None else None)
         try:
-            self.actual = Arrastre(v.doc, *hit)
+            self.girar = bool(modificadores & Qt.ControlModifier)
+            self.actual = Arrastre(v.doc, *hit, otros=self._elegidos(hit[0]), girar=self.girar)
         except ErrorOperacion as e:
             v.mensaje(str(e))
             return False
+        self.inicio = QPointF(pos)
         return True
 
     def mover(self, pos):
         visor = self.v.visor
         o, d = visor.rayo(pos)
         vista = visor.rayo(QPointF(visor.width() / 2, visor.height() / 2))[1]    # el plano de la vista por el punto agarrado
-        self.actual.mover(o + d * (float((self.actual.punto - o) @ vista) / float(d @ vista)), d)
+        if not self.girar:
+            self.actual.mover(o + d * (float((self.actual.punto - o) @ vista) / float(d @ vista)), d)
+        else:
+            def en_plano(q):
+                oq, dq = visor.rayo(q)
+                return oq + dq * (float((self.actual.punto - oq) @ vista) / float(dq @ vista))
+            base = en_plano(self.inicio)
+            derecha, arriba = (v / max(np.linalg.norm(v), 1e-12) for v in (en_plano(self.inicio + QPointF(1, 0)) - base,
+                                                                        en_plano(self.inicio + QPointF(0, -1)) - base))
+            dx, dy = pos.x() - self.inicio.x(), pos.y() - self.inicio.y()
+            giro = math.radians(GRADOS_POR_PIXEL) * (dy * derecha - dx * arriba)     # lo cercano sigue al cursor
+            self.actual.mover(self.actual.punto, d, giro)
         self.sincronizar()
 
     def soltar(self):

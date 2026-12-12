@@ -3330,7 +3330,7 @@ class Visor3D(QOpenGLWidget):
             return
         if self._banda_pendiente is not None and e.buttons() & Qt.LeftButton:
             if (pos.toPoint() - self._banda_pendiente).manhattanLength() > 6:
-                if self.arrastre is not None and self.arrastre.empezar(QPointF(self._banda_pendiente)):
+                if self.arrastre is not None and self.arrastre.empezar(QPointF(self._banda_pendiente), e.modifiers()):
                     self._banda_pendiente, self._arrastrando, self._hover_ent = None, True, None
                     self._sobre_avisado = None
                     self.entidad_sobre.emit(None)
