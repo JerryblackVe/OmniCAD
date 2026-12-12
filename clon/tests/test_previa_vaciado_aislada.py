@@ -236,7 +236,9 @@ def test_b455_un_error_interno_del_hijo_rehace_la_previa_en_la_ventana(tmp_path,
         monkeypatch.setattr(aislado, "CalculoPendiente", Imposible)
         p._calcular_previa()
         p._recibir_previa()
-        assert not p._previa_ok and "⚠ El espesor es demasiado grande." in p.mensaje.text()     # un valor imposible sí
+        # un valor imposible sí: en rojo y con su texto, sin «⚠ » delante (B-1155: el ícono del panel ya lo marca)
+        assert not p._previa_ok and p.mensaje.text() == "El espesor es demasiado grande."
+        assert p.mensaje.property("tipo") == "error"
     finally:
         if v.panel is not None:
             v.panel.cancelar()

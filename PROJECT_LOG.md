@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · B-1186.** El rojo era el test: B-1155 quitó el «⚠ » del texto del panel (el ícono va aparte) y el test B-455 aún lo esperaba. Ahora exige el texto sin «⚠ » y tipo «error». Prueba: `test_previa_vaciado_aislada.py` (28 OK con B-1155); ruff limpio. Código sin cambios.
 - **2026-12-12 · Traspaso Sesión B-738/P-397/SOL-39.** B-738 sigue Parcial (falta `deriv1_p0`, `param_rango` y `nudos` de Fusion por giro; commit 029d1cc0 en item/B-738). SOL-39 cerrado en item/SOL-39. Rojos previos en main: B-1185 y B-1186.
 - **2026-12-12 · SOL-39.** Mover/copiar › «Componentes»: panel, `move_body components=` y doc ya estaban; verificados mover, copiar con subcomponentes, editar, guardar/abrir y girar. Faltaba el fantasma y la regla en vivo (`_ids_objetivo`). Test: test_sol39_mover_componentes.
 - **2026-12-12 · P-435.** Mover/copiar: guías punteadas por eje (`_punteada`, `FantasmaMover.COLOR_EJE`) y medida por eje en la regla en vivo; solo dibujo, sin pasos. Test: test_p454_fantasma_regla_mover (test_p435). Captura offscreen mirada.
