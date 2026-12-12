@@ -15,9 +15,9 @@ from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QStyle, QStyledItemDelegate,
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from . import formato, temas
+from . import formato, iconos, iconos_tema, temas
 from .iconos import icono
-from .insignias import icono_con_insignia
+from .insignias import pixmap_con_insignia
 from .tipos_cuerpo import icono_cuerpo
 
 ROL_ORIGEN = Qt.UserRole + 5          # «creo» | «modifico»: lo resalta en amarillo («De dónde viene esta cara»)
@@ -90,8 +90,14 @@ class _Delegado(QStyledItemDelegate):
             p.drawPixmap(QPointF(x, y), pm)
             x += 20
         nombre, estado = index.data(ROL_ICONO) or "", index.data(ROL_ESTADO)
-        ico = icono_con_insignia(nombre, estado) if estado else icono(nombre)
-        p.drawPixmap(QPointF(x, y), ico.pixmap(tam, dpr))
+        lado = max(1, round(16 * dpr))
+        if estado:
+            clave, dibujar = ("insignia", nombre, estado), lambda n: pixmap_con_insignia(nombre, estado, n, 1)
+        else:
+            clave, dibujar = ("icono", nombre), lambda n: iconos.pixmap(nombre, n, 1)
+        pm = iconos_tema.pixmap_en_paleta(clave, dibujar, lado, c)     # B-1166: los grises siguen la paleta de la fila
+        pm.setDevicePixelRatio(dpr)
+        p.drawPixmap(QPointF(x, y), pm)
         x += 22
         p.setFont(f)
         p.setPen(color_texto)

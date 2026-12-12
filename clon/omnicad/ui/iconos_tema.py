@@ -40,10 +40,31 @@ def adaptar(pm, colores=None):
     return salida
 
 
+_forzada = None     # (colores, oscura) con que se adaptan los íconos que se dibujan ahora; None: los del tema
+
+
 def _pixmap(nombre, tam=32, escala=2):
     pm = _original(nombre, tam, escala)
-    colores = temas.activo()
-    return adaptar(pm, colores) if tema_oscuro(colores) else pm
+    colores, oscura = _forzada or (temas.activo(), tema_oscuro())
+    return adaptar(pm, colores) if oscura else pm
+
+
+def pixmap_en_paleta(clave, dibujar, lado, colores):
+    """El pixmap de `lado` px que arma `dibujar(lado)`, adaptado a la paleta `colores` en vez de a la del tema.
+    El Navegador pinta sobre el lienzo, que puede ser claro con un tema oscuro y al revés (B-756): sus filas toman la
+    paleta del lienzo y sus íconos tienen que seguirla, o los grises quedan claro sobre claro. Cacheado en la caché de
+    íconos (`vaciar_cache` lo borra al cambiar el tema)."""
+    global _forzada
+    oscura = temas.fila_oscura(colores)
+    llave = (clave, lado, "paleta", oscura)
+    pm = iconos._PIXMAPS.get(llave)
+    if pm is None:
+        _forzada = (colores, oscura)
+        try:
+            pm = iconos._PIXMAPS[llave] = dibujar(lado)
+        finally:
+            _forzada = None
+    return pm
 
 
 def instalar():

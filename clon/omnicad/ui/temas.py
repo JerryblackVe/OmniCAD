@@ -797,10 +797,15 @@ def activo():
     return _activo["colores"]
 
 
+def fila_oscura(colores):
+    """True si el fondo de las filas del Navegador (`nav_fila`) de esta paleta es oscuro."""
+    return luminancia(colores["nav_fila"]) < 0.18
+
+
 def colores_navegador(oscuro=None):
     """Paleta legible sobre el lienzo; con otro entorno, conserva su claridad."""
     c = activo()
-    if oscuro is not None and (luminancia(c["nav_fila"]) < 0.18) != oscuro:
+    if oscuro is not None and fila_oscura(c) != oscuro:
         c = INCLUIDOS["oscuro_moderno" if oscuro else "claro_moderno"]["colores"]
     c = dict(c)
     # Ocultar no desactiva la fila: el texto debe seguir siendo legible.
