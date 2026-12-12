@@ -186,7 +186,7 @@ class NuevoComponente(Comando):
             if any(o.nombre == nombre for o in ctx.doc.operaciones):
                 raise ErrorComando(f"Ya hay un paso «{nombre}»: elegí otro nombre.")
             if any(str(d.get("nombre")).casefold() == nombre.casefold() for d in estado.componentes.values()):
-                raise ErrorComando(f"Ya hay un componente «{nombre}»: elegí otro nombre.")      # B-1148
+                raise ErrorComando(f"Ya hay un componente «{nombre}»: elegí otro.")      # B-1148
             op.nombre = nombre
         return op
 

@@ -1647,15 +1647,14 @@ class OpRestriccion(Operacion):
                 except ErrorOperacion as e:
                     if op is self:
                         raise
-                    raise ErrorOperacion(f"«{op.nombre}» ya no se puede cumplir al aplicar «{self.nombre}»: {e}") from e
+                    raise ErrorOperacion(f"«{op.nombre}» ya no vale tras «{self.nombre}»: {e}") from e
                 cambio = {k for k, m in poses().items() if not np.allclose(m, antes.get(k, m), atol=1e-6)}
                 if cambio:
                     sueltas.append(op.nombre)
                     movidos |= cambio
             if not sueltas:
                 return movidos
-        raise ErrorOperacion(f"Las restricciones {', '.join(f'«{n}»' for n in dict.fromkeys(sueltas))} se contradicen: "
-                             "mover una deshace la otra. Quitá «Resolver todas» o una de las dos.")
+        raise ErrorOperacion(f"{', '.join(f'«{n}»' for n in dict.fromkeys(sueltas))} se contradicen: quitá una.")
 
     @staticmethod
     def _avisar_uniones(estado, ctx, movidos):
