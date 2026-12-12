@@ -2642,12 +2642,12 @@ class Visor3D(QOpenGLWidget):
         u0, v0, u1, v1 = rect
         esquinas = [plano.a_3d(u0, v0), plano.a_3d(u1, v0), plano.a_3d(u1, v1), plano.a_3d(u0, v1)]
         GL.glDepthMask(GL.GL_FALSE)
-        GL.glColor4f(*((0.45, 0.70, 1.0) if resaltado else color), 0.30 if resaltado else alfa)
+        GL.glColor4f(*((0.36, 0.88, 0.54) if resaltado else color), 0.30 if resaltado else alfa)
         GL.glBegin(GL.GL_QUADS)
         for p in esquinas:
             GL.glVertex3f(*p)
         GL.glEnd()
-        GL.glColor4f(*((0.45, 0.70, 1.0) if resaltado else color), 0.9 if resaltado else min(0.5, 5 * alfa))
+        GL.glColor4f(*((0.36, 0.88, 0.54) if resaltado else color), 0.9 if resaltado else min(0.5, 5 * alfa))
         GL.glLineWidth(1.2)
         GL.glBegin(GL.GL_LINE_LOOP)
         for p in esquinas:

@@ -3755,6 +3755,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.
 ## Registro
 - **2026-12-12 · P-470 Lienzo 3D.** Rejilla 3D más fina, ejes y punto de origen reforzados en boceto. Test: test_p217_fondo_solido.
+- **2026-12-12 · P-471 Colores.** Hover verde, selección azul oscuro y previa celeste: tres colores distinguibles. Test: test_p149_estilo_asas::test_puntero_seleccion_y_previa_*.
 - **2026-12-11 · Traspaso sdk-cierre (P-440, P-431, P-423, B-1149).** Hecho: P-440 `c1673255` (Parcial: precalentado = decide el maestro, recomendado NO) y P-431 `de373f50` (SDK 1.31), ramas apiladas item/P-440 → item/P-431; sin push ni merge.
   Sigue P-423: `worktree_item.sh crear P-423`, `git merge --ff-only item/P-431`. Plugin de compuesta (`sdk_compuesto.py:65`) envuelve el error sin `campo`: mapear el campo de la tarjeta; ya hay 1 renglón (P-410).
   Después B-1149: `test_caida_dueno_grupo_real_barrera` usa killpg/SIGKILL y /proc (solo Linux) y no tiene skipif; falta skipif no-Linux y comprobar que `test_caida_dueno_backend_produccion` cubre Windows.

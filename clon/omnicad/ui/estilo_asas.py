@@ -24,8 +24,8 @@ GRUPOS = {
                "El cuerpo que se ve antes de aceptar un comando."),
     "previa_corte": ("Vista previa de lo que se corta", "#e02e26", False, True,
                      "Lo que se va a cortar (agujeros)."),
-    "seleccion": ("Selección", "#2680ff", False, True, "Lo que está elegido en el visor."),
-    "resaltado": ("Resaltado al pasar el cursor", "#73b3ff", False, True,
+    "seleccion": ("Selección", "#1458d9", False, True, "Lo que está elegido en el visor."),
+    "resaltado": ("Resaltado al pasar el cursor", "#5be08a", False, True,
                   "Lo que se ilumina bajo el cursor antes de elegirlo."),
     "viewcube": ("ViewCube (cara resaltada)", "#35d0ee", False, True, "La cara, arista o esquina del cubo bajo el cursor."),
 }
