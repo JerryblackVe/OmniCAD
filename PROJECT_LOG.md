@@ -1,4 +1,8 @@
 ## Registro
+- **2026-12-12 · P-435.** Mover/copiar: guías punteadas por eje (`_punteada`, `FantasmaMover.COLOR_EJE`) y medida por eje en la regla en vivo; solo dibujo, sin pasos. Test: test_p454_fantasma_regla_mover (test_p435). Captura offscreen mirada.
+- **2026-12-12 · B-1117.** Mover/copiar › Libre: los anillos giran sobre el eje correcto al combinar rotaciones (`AnilloAngulo.giro`, `_giro_anillo`). Test: test_b1117_anillos_giro.
+- **2026-12-12 · P-433.** Mover/copiar: «Punto de giro», «Origen» y «Destino» aceptan el centro de cara, arista o círculo (`como_punto_centro`; `move_body` igual). Test: test_p433_centros_mover.
+- **2026-12-12 · P-434.** Centro de un hueco no circular al elegir su arista (`construccion.centro_hueco`, usado por `como_punto_centro`). Test: test_p434_centro_hueco.
 - **2026-12-12 · P-399 Auditoría render y animación.** Probado por API y ventana: anda casi todo; falla el relieve que no se dibuja (B-1183) y faltan mapa de color, cámara con margen, avisos y biblioteca (P-482 a P-485). Informe en docs/auditorias/render_animacion_2026-12-12.md. Fila P-399 sigue Parcial.
 - **2026-12-12 · P-478.** Las 6 teclas de Mover/copiar (flechas, RePág/AvPág) ahora están en Atajos (`api/atajos.py` TARJETA; `MoverCopiar._eje_de`); cambiables por UI y `set_shortcut`. Test: test_p455_flechas_mover (test_p478).
 - **2026-12-12 · P-268 con el .exe real (Parcial).** Instalador de `armar.py` instalado con otro AppId: 15/15, también con firewall de salida bloqueando CLI y motor (control: WinError 10013); reglas borradas, red vuelta. Falta VM limpia.
