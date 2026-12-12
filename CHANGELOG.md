@@ -65,6 +65,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Solevar en un componente nuevo:** Solevar, sólido o superficie, puede crear el cuerpo directamente en un componente nuevo, como Extruir.
 - **Celosía:** un solo botón en Sólido › Crear llena cualquier cuerpo con 8 patrones (Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb), con piel exterior opcional y lista para imprimir.
 - **Plugins:** un solo archivo `.omplugin` puede traer también su tarjeta y sus flechas, escritas como datos en el manifiesto: se instala y se autoriza una vez, y la herramienta aparece sola en la cinta, sin escribir Python.
+- **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
 - **Cubo de orientación:** al hacer clic en una cara, arista o vértice, la pieza gira sin cambiar el zoom ni el punto que mirabas; «Ajustar» sigue encuadrando. Las transiciones de vista duran 150 ms.
