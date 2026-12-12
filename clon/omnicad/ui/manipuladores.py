@@ -1387,8 +1387,10 @@ class Triada(Manipulador):
     GRIS = (0.84, 0.85, 0.87)
 
     def __init__(self, centro, claves=("dx", "dy", "dz"), giros=("rx", "ry", "rz"), planos=True, esfera=True, ejes=None, solo_giros=False,
-                 compacta=False):
+                 compacta=False, imanes=()):
         self.centro, self.claves, self.giros = np.asarray(centro, float), tuple(claves), giros
+        self.imanes = [np.asarray(p, float) for p in imanes]      # P-453: puntos de otros cuerpos a los que se engancha el centro
+        self._iman_actual = None
         self.compacta = compacta
         # largo, desde dónde arranca la flecha y dónde van los cuadraditos (fracciones del largo), punta, radio de la esfera
         self.largo, self.desde, self.cuadro, self.punta, self.r_esfera = (
@@ -1464,7 +1466,24 @@ class Triada(Manipulador):
         if self.esfera:
             color = _aclarar(GRIS_ESFERA, 0.5) if activo == ("esfera", 0) else GRIS_ESFERA
             prims += _disco(g.visor, c, self.r_esfera * k, color, BORDE_ESFERA)
+        if self._iman_actual is not None and activo is not None:
+            prims += _disco(g.visor, self._iman_actual, 6.5 * self.esc(g, self._iman_actual), AMARILLO_ACTIVO, borde=BORDE_ESFERA)
         return prims
+
+    def _iman(self, g, punto):
+        """Punto de otro cuerpo a ENGANCHE_PX píxeles de `punto` en pantalla (el más cercano), o None; con Ctrl, el más
+        cercano esté donde esté (lo fija)."""
+        if not self.imanes:
+            return None
+        s, ok = g.pantalla(self.imanes)
+        q, ok_q = g.pantalla([punto])
+        if not ok_q[0]:
+            return None
+        d = np.linalg.norm(s - q[0], axis=1)
+        d[~ok] = np.inf
+        i = int(np.argmin(d))
+        ctrl = bool(QApplication.keyboardModifiers() & Qt.ControlModifier)
+        return self.imanes[i] if d[i] <= (math.inf if ctrl else ENGANCHE_PX) and math.isfinite(d[i]) else None
 
     def tocar(self, g, q):
         partes, k = self._partes(g)
@@ -1552,6 +1571,14 @@ class Triada(Manipulador):
         delta = self.ejes @ (p - estado["p0"])
         if tipo == "plano":
             delta[i] = 0.0
+        self._iman_actual = None
+        if self.imanes:                    # P-453: el centro se engancha a vértices y centros de otros cuerpos
+            cerca = self._iman(g, c + self.ejes.T @ delta)
+            if cerca is not None:
+                delta = self.ejes @ (cerca - c)
+                if tipo == "plano":
+                    delta[i] = 0.0
+                self._iman_actual = c + self.ejes.T @ delta
         nuevos = estado["v0"] + delta
         return {k: float(v) for k, v in zip(self.claves, nuevos, strict=True)}
 
