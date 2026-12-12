@@ -87,3 +87,39 @@ def test_arrastre_con_mouse_contra_la_pared_vuelve_atras_y_avisa(ventana, monkey
     assert _llamar(s, "set_contact_mode", mode="none")["ok"]
     arrastrar()
     assert pendiente_de(v.doc) is not None                      # control: sin contactos el mismo gesto sí queda pendiente
+
+
+def test_p436_aviso_de_choque_en_vivo_mientras_se_arrastra(ventana, monkeypatch):  # noqa: F811
+    """P-436: con los contactos prendidos, el aviso sale MIENTRAS se arrastra (sin soltar) y la revisión es barata."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from test_posicion_ventana import PUNTO, _evento
+    v = ventana
+    avisos = []
+    monkeypatch.setattr(v, "mensaje", lambda texto, ms=5000: avisos.append(texto))
+    s = api.Sesion(v.doc)
+    a = v.visor.proyectar(PUNTO)
+    fin = v.visor.proyectar(PUNTO + [100, 0, 0]) - a
+    _evento(v, QEvent.MouseButtonPress, a, Qt.LeftButton, Qt.LeftButton)
+    for i in range(1, 6):
+        _evento(v, QEvent.MouseMove, a + QPointF(fin) * (i / 5), Qt.NoButton, Qt.LeftButton)
+    x, y, z = pendiente_de(v.doc).poses()[v.cuerpo][:3, 3]
+    _evento(v, QEvent.MouseButtonRelease, a + QPointF(fin), Qt.LeftButton, Qt.NoButton)
+    v.doc.posicion_pendiente = None
+    muro = _llamar(s, "create_box", length=60, width=60, height=60, x=x - 30, y=y - 30, z=z - 30)["result"]["bodies_created"][0]["id"]
+    assert _llamar(s, "create_component", bodies=[muro], name="Muro", grounded=True)["ok"]
+    assert _llamar(s, "set_contact_mode", mode="all")["ok"]
+    _evento(v, QEvent.MouseButtonPress, a, Qt.LeftButton, Qt.LeftButton)
+    avisos.clear()
+    for i in range(1, 6):
+        v.arrastre._proximo_aviso = 0.0                          # en el test, revisar en cada paso
+        _evento(v, QEvent.MouseMove, a + QPointF(fin) * (i / 5), Qt.NoButton, Qt.LeftButton)
+    assert any("chocaría" in t for t in avisos)                  # aviso antes de soltar
+    assert 0 < v.arrastre.costo_aviso_ms < 500                   # medida: lo que cuesta cada revisión
+    _evento(v, QEvent.MouseButtonRelease, a + QPointF(fin), Qt.LeftButton, Qt.NoButton)
+    assert _llamar(s, "set_contact_mode", mode="none")["ok"]
+    avisos.clear()
+    _evento(v, QEvent.MouseButtonPress, a, Qt.LeftButton, Qt.LeftButton)
+    v.arrastre._proximo_aviso = 0.0
+    _evento(v, QEvent.MouseMove, a + QPointF(fin), Qt.NoButton, Qt.LeftButton)
+    _evento(v, QEvent.MouseButtonRelease, a + QPointF(fin), Qt.LeftButton, Qt.NoButton)
+    assert not any("chocaría" in t for t in avisos)              # sin contactos no avisa
