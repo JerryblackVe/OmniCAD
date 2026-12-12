@@ -10,6 +10,7 @@ un perno en un agujero, en el mismo sentido; «Voltear» invierte eso), con áng
 deslizamiento…) según sus valores, que se cambian con «Accionar uniones». Cada unión deja en
 `estado.uniones` lo necesario para accionarla o animarla sin recalcular.
 """
+import copy
 import math
 import re
 
@@ -1323,10 +1324,51 @@ class OpInsertarDiseno(Operacion):
         n = 1
         while (nombre if n == 1 else f"{nombre}:{n}").casefold() in usados:      # B-1148: como Fusion, «pieza:2»
             n += 1
-        estado.componentes[self.id] = datos_componente(nombre if n == 1 else f"{nombre}:{n}", fijo=self.p.get("fijo"))
-        for c in otro.estado_final.cuerpos.values():
-            estado.nuevo_cuerpo(self.id, c.forma, c.tipo, nombre=c.nombre, apariencia=c.apariencia,
-                                material=c.material, componente=self.id)
+        # ASM-23: como en Fusion, el diseño entra con su estructura (subcomponentes, uniones, nombres, aspectos) colgado del
+        # componente activo; su raíz es el componente de este paso y cada subcomponente suyo `<id>.s<k>`.
+        padre = estado.componente_activo if estado.componente_activo in estado.componentes else ""
+        # shortcut: los cuerpos entran donde el diseño los dejó, aunque el componente activo esté movido (como
+        # `en_componente_nuevo`); Fusion los pone en el origen del activo. Se cambia si hace falta.
+        pose = estado.componentes.get(padre, {}).get("matriz", np.identity(4).tolist())
+        fin = otro.estado_final
+        comps = {"": self.id, **{k: f"{self.id}.s{i}" for i, k in enumerate(fin.componentes, 1)}}
+        estado.componentes[self.id] = datos_componente(nombre if n == 1 else f"{nombre}:{n}", padre, self.p.get("fijo"), pose)
+        for k, d in fin.componentes.items():
+            estado.componentes[comps[k]] = dict(copy.deepcopy(d), padre=comps.get(d.get("padre") or "", self.id))
+        cuerpos = {}
+        for c in fin.cuerpos.values():
+            cuerpos[c.id] = estado.nuevo_cuerpo(self.id, c.forma, c.tipo, nombre=c.nombre,
+                                                apariencia=otro.propiedad(c.id, "apariencia", c.apariencia),   # el color del Aspecto
+                                                material=otro.propiedad(c.id, "material", c.material),
+                                                componente=comps.get(c.componente or "", self.id))
+        uniones = {u: f"{self.id}.u{i}" for i, u in enumerate(fin.uniones, 1)}
+        for u, d in fin.uniones.items():
+            estado.uniones[uniones[u]] = _union_insertada(d, comps, cuerpos, uniones)
+        estado.grupos_rigidos = estado.grupos_rigidos + [[comps.get(k, k) for k in g] for g in fin.grupos_rigidos]
+        estado.vinculos.update({uniones[u2]: uniones[u1] for u2, u1 in fin.vinculos.items() if u1 in uniones and u2 in uniones})
+
+
+def _union_insertada(d, comps, cuerpos, uniones):
+    """La unión `d` de un diseño ajeno con sus ids de componente, cuerpo y unión cambiados por los de la copia insertada
+    (ASM-23). Sus referencias a planos, ejes o puntos del otro diseño no se traen: sin ellas la unión no se puede re-aplicar
+    (cierre de lazo) y queda sin `reaplicar`, como una de una receta vieja."""
+    d = copy.deepcopy(d)
+    d["comp1"], d["comp2"] = comps.get(d["comp1"], comps[""]), comps.get(d["comp2"] or "", comps[""])
+    d["componentes"] = sorted(comps.get(k, k) for k in d["componentes"])
+    if d.get("vinculo"):
+        d["vinculo"]["union1"] = uniones.get(d["vinculo"]["union1"], d["vinculo"]["union1"])
+    datos = d.get("reaplicar")
+    if datos:
+        refs = [datos.get(k) for k in ("origen1", "origen2", "origen1b", "origen2b") if datos.get(k)]
+        if any(r["tipo"] not in ("cara", "arista", "vertice", "cuerpo", "componente") for r in refs):
+            d["reaplicar"] = None
+        else:
+            for r in refs:
+                r["cuerpo"] = cuerpos.get(r.get("cuerpo"), r.get("cuerpo"))
+                if "componente" in r:
+                    r["componente"] = comps.get(r["componente"], r["componente"])
+            datos["bases"] = {comps.get(k, k): v for k, v in datos["bases"].items()}
+    return d
 
 
 def _rotar_a(a, b, centro):
