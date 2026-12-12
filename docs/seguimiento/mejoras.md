@@ -10,7 +10,6 @@ Abierto 46 · Parcial 16 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| P-453 | Mover/copiar › imán al arrastrar a vértices y centros de cara y arista de otros cuerpos (Ctrl lo fija); reusar `_candidatos_forzado` y `_elegir_forzado` (cerca de P-433) | Abierto | Media | Probar como usuario con valores raros y cuerpos pegados | `clon/omnicad/ui/visor3d.py`; revisión de Mover/copiar 11/12: evidencias/revision_mover_2026-12-11/informe.md (fuera de git) | 2026-12-11 |
 | P-454 | Mover/copiar › fantasma del original y regla en vivo («23,5 mm · 45°») mientras se arrastra | Abierto | Media | Dibujo en la superposición del visor; sin recalcular el kernel | `clon/omnicad/ui/superposiciones.py`; revisión de Mover/copiar 11/12: evidencias/revision_mover_2026-12-11/informe.md (fuera de git) | 2026-12-11 |
 | P-455 | Mover/copiar › flechas del teclado para mover (Shift ×10, Alt ÷10, Ctrl+flecha gira) | Abierto | Baja | Atajos editables y en la lista de Atajos (UX-14) | `clon/omnicad/ui/comandos/modificar.py`; revisión de Mover/copiar 11/12: evidencias/revision_mover_2026-12-11/informe.md (fuera de git) | 2026-12-11 |
 | P-456 | Mover/copiar › mostrar a la vista los saltos de 5 mm y 15° junto a la tríada (hoy escondidos, P-202) | Abierto | Baja | Texto chico junto a la tríada, con tooltip | `clon/omnicad/ui/superposiciones.py`; revisión de Mover/copiar 11/12: evidencias/revision_mover_2026-12-11/informe.md (fuera de git) | 2026-12-11 |

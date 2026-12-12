@@ -898,6 +898,20 @@ def _punto_clic(v):
     return [float(x) for x in punto] if punto is not None else v.get("pivote_xyz")
 
 
+def _imanes_otros_cuerpos(ctx, ids, mp, geo):
+    """P-453: puntos de enganche (esquinas, medios y centros de cara) de los cuerpos que NO se mueven."""
+    puntos = []
+    for cid, cuerpo in ctx.estado.cuerpos.items():
+        if cid in ids or len(puntos) > 600:
+            continue
+        try:
+            for cara in geo.caras(cuerpo.forma)[:40]:
+                puntos += [p for p, _t in mp.puntos_enganche_cara(cara)]
+        except Exception:  # noqa: BLE001 — un cuerpo sin enganches no frena a los demás
+            continue
+    return puntos
+
+
 class MoverCopiar(Comando):
     CLAVE, TITULO, ICONO, ATAJO = "mover_copiar", "Mover/copiar", "mover_copiar", "M"
     AYUDA = ("Mueve, gira o copia cuerpos o caras planas: libre, trasladar, girar, punto a punto o punto a "
@@ -1016,6 +1030,7 @@ class MoverCopiar(Comando):
         if (clic := _punto_clic(v)) is not None:       # B-559: la tríada va donde se hizo clic (Fusion)
             centro = np.asarray(clic, float)
         tipo = v.get("tipo")
+        imanes = _imanes_otros_cuerpos(ctx, ids, mp, geo) if tipo in ("libre", "traslacion") else []
         if tipo == "libre":
             e = mp.entidad(v["pivote"][0], ctx.estado) if v.get("pivote") else None
             pivote = ent.como_punto(e) if e is not None else centro
@@ -1028,7 +1043,7 @@ class MoverCopiar(Comando):
                        for i, clave in enumerate(("rx", "ry", "rz"))]
             for a in anillos:
                 a.ayuda = ""          # el cartel del anillo es el de la inclinación de Extruir
-            return [mp.Triada(c, giros=None, compacta=True), *anillos]      # P-151: flechas chicas y grises, anillos afuera
+            return [mp.Triada(c, giros=None, compacta=True, imanes=imanes), *anillos]      # P-151: flechas chicas y grises, anillos afuera
         if tipo == "traslacion":
             if v.get("direccion"):
                 try:
@@ -1036,7 +1051,7 @@ class MoverCopiar(Comando):
                 except Exception:  # noqa: BLE001
                     return []
                 return [mp.Flecha("distancia", centro, d)]
-            return [mp.Triada(centro + [L("dx"), L("dy"), L("dz")], giros=None)]
+            return [mp.Triada(centro + [L("dx"), L("dy"), L("dz")], giros=None, imanes=imanes)]
         if tipo == "rotacion" and v.get("eje"):
             try:
                 punto, d = ent.como_eje(mp.entidad(v["eje"][0], ctx.estado))
