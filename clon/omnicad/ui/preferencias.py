@@ -8,13 +8,15 @@ Solo se ofrecen opciones que OmniCAD cumple de verdad. Las categorías de Fusion
 dependen de la nube o de licencias (Tokens, Red, Recopilación de datos…) no se copian.
 """
 import functools
+import json
 import subprocess
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, QSettings, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QPainter, QPen
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout,
-                               QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSpinBox,
+from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
+                               QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSpinBox,
                                QMessageBox, QStackedWidget, QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
 
@@ -24,6 +26,8 @@ from .. import registro_uso
 from ..asistente import config as config_asistente
 from ..asistente import modelos
 from ..asistente.proveedores.agente_local import AGENTES, SIN_MEMORIA, AgenteLocal, codex_de_la_store, ejecutable
+from ..api import espacio_trabajo as espacio
+from ..api.errores import ErrorAPI
 from ..asistente.proveedores.base import ErrorProveedor
 from ..timeline.documento import TOPE_INSTRUCCIONES
 from . import estilo_asas, temas
@@ -86,6 +90,7 @@ DEFECTOS = {
     "atajos/teclas": "{}",                   # combinaciones cambiadas por el usuario (JSON clave → combinación)
     "cinta/personal": "{}",                  # botones de cada sección de la cinta (JSON «PESTAÑA/GRUPO» → claves; P-164)
     "cinta/catalogo": "{}",                  # herramientas ocultas y dónde se sugieren (JSON clave → datos; P-394)
+    "cinta/iconos": "",                      # paquete de íconos de un plugin para los botones de fábrica ("" = los de fábrica; P-397)
     "material/aspecto": "acero",
     "graficos/preset": "personalizar",
     "graficos/detalle": "automatico",        # teselado: automatico (según el tamaño de cada pieza), bajo, medio, alto
@@ -628,12 +633,14 @@ PAGINAS = [
         ("general/puente_agentes", "Permitir que agentes IA controlen OmniCAD (MCP en vivo)", "check", None),
         ("general/puente_codigo", "Permitir también execute_code en vivo (congela la app mientras corre: como mucho 100 s)",
          "check", None),
+        (None, "Espacio de trabajo", "acciones_espacio", None),
     ]),
     ("atajos", None, "Atajos de teclado", "Elegí un comando y pulsá su tecla. Si otro comando ya la usa, se marca en "
      "rojo y no se guarda", [
         ("atajos/teclas", "", "pagina_atajos", None)]),
     ("cinta", None, "Cinta", "Elegí qué botones lleva cada sección de la cinta y en qué orden: arrastrá con el mouse. "
      "«FAVORITAS» es tu sección: soltá ahí tus herramientas preferidas", [
+        ("cinta/iconos", "Íconos de la cinta", "iconos", None),
         ("cinta/personal", "", "pagina_cinta", None)]),
     ("registro", None, "Registro de uso", "Todo lo que guarda el registro LOCAL de uso (nada sale de esta PC). "
      "Los cambios rigen al aceptar, sin reiniciar", [
@@ -1029,6 +1036,9 @@ class DialogoPreferencias(QDialog):
             if tipo == "acciones_apariencia":
                 form.addRow(texto, self._acciones_apariencia())
                 continue
+            if tipo == "acciones_espacio":
+                form.addRow(texto, self._acciones_espacio())
+                continue
             if tipo == "fuente":
                 c = _combo_fuentes(actual)
                 c.currentIndexChanged.connect(self._cambio)
@@ -1116,6 +1126,14 @@ class DialogoPreferencias(QDialog):
                     motivo = _MOTIVO_UNICA.get(etiqueta, "Hoy hay una sola opción.")
                     c.setToolTip(motivo)
                     texto.setToolTip(motivo)
+                c.currentIndexChanged.connect(self._cambio)
+            elif tipo == "iconos":                    # P-397: los paquetes de íconos que traen los plugins
+                from .. import sdk
+                c = _combo([("", "De fábrica"), *((k, f"{p['titulo']} ({p['plugin']})") for k, p in sdk.ICONOS.items())], actual)
+                if c.findData(actual) < 0 and actual:        # paquete guardado cuyo plugin ya no está: se ve y cae al de fábrica
+                    c.addItem(f"{actual} (no se encuentra)", actual)
+                    c.setCurrentIndex(c.count() - 1)
+                c.setToolTip("Cambia los íconos de los botones de la cinta con un paquete que trae un plugin.")
                 c.currentIndexChanged.connect(self._cambio)
             elif tipo == "check":
                 c = QCheckBox()
@@ -1639,7 +1657,13 @@ class DialogoPreferencias(QDialog):
         except OSError as e:
             self._mostrar_aviso_tema(clave, f"⚠ No se pudo guardar la plantilla: {e.strerror or e}")
             return None
-        # el combo ahora incluye el tema nuevo (sin disparar la vista previa)
+        self._recargar_temas(clave)
+        self._mostrar_aviso_tema(clave, f"Plantilla guardada: {ruta}. Editala y reabrí Preferencias para elegirla.")
+        return ruta
+
+    def _recargar_temas(self, clave):
+        """El combo y las tarjetas incluyen los temas de la carpeta y dejan elegido `clave` (sin disparar la vista previa)."""
+        combo = self.controles["general/tema"]
         combo.blockSignals(True)
         nuevo = _combo_temas(clave)
         combo.clear()
@@ -1648,8 +1672,59 @@ class DialogoPreferencias(QDialog):
         combo.setCurrentIndex(max(combo.findData(clave), 0))
         combo.blockSignals(False)
         self.selector_temas.recargar()
-        self._mostrar_aviso_tema(clave, f"Plantilla guardada: {ruta}. Editala y reabrí Preferencias para elegirla.")
+
+    # ------------------------------------------------------------ espacio de trabajo (P-397)
+    def _acciones_espacio(self):
+        caja = QVBoxLayout()
+        exportar = QPushButton("Exportar espacio de trabajo…")
+        exportar.setToolTip("Guarda en un archivo tu tema, fuente y colores, cinta, herramientas ocultas y atajos, para "
+                            "llevarlos a otra PC o pasárselos a otra persona.")
+        exportar.clicked.connect(self._exportar_espacio)
+        importar = QPushButton("Importar espacio de trabajo…")
+        importar.setToolTip("Reemplaza tu tema, fuente y colores, cinta, herramientas ocultas y atajos por los de un "
+                            "archivo exportado.")
+        importar.clicked.connect(self._importar_espacio)
+        self.aviso_espacio = QLabel(wordWrap=True, objectName="aviso_espacio")
+        temas.poner_rol(self.aviso_espacio, "tenue")
+        for w in (exportar, importar):
+            caja.addWidget(w, 0, Qt.AlignLeft)
+        caja.addWidget(self.aviso_espacio)
+        self.b_exportar_espacio, self.b_importar_espacio = exportar, importar
+        return caja
+
+    def _exportar_espacio(self, ruta=None):
+        if ruta is None:
+            ruta, _ = QFileDialog.getSaveFileName(self, "Exportar espacio de trabajo", "espacio_de_trabajo.json",
+                                                  "Espacio de trabajo (*.json)")
+        if not ruta or not self._aplicar():          # lo que está en pantalla es lo que se exporta
+            return None
+        try:
+            texto = json.dumps(espacio.exportar(self.prefs.q), ensure_ascii=False, indent=2, sort_keys=True)
+            Path(ruta).write_text(texto, encoding="utf-8")
+        except OSError as e:
+            self.aviso_espacio.setText(f"⚠ No se pudo guardar: {e.strerror or e}")
+            return None
+        self.aviso_espacio.setText(f"✓ Guardado: {ruta}")
         return ruta
+
+    def _importar_espacio(self, ruta=None):
+        if ruta is None:
+            ruta, _ = QFileDialog.getOpenFileName(self, "Importar espacio de trabajo", "", "Espacio de trabajo (*.json)")
+        if not ruta:
+            return None
+        try:
+            cambios, avisos, propio = espacio.leer(espacio.cargar_archivo(Path(ruta)))
+            espacio.aplicar(self.prefs.q, cambios, propio)
+        except (ErrorAPI, OSError) as e:
+            self.aviso_espacio.setText(f"⚠ {getattr(e, 'mensaje', None) or e.strerror or e}")
+            return None
+        self._cargar()
+        if propio:
+            self._recargar_temas(self.prefs["general/tema"])
+        self.b_aplicar.setEnabled(False)
+        self.aplicado.emit()
+        self.aviso_espacio.setText("\n".join(["✓ Espacio de trabajo aplicado.", *[f"⚠ {a}" for a in avisos]]))
+        return cambios
 
     def _ir(self, item, _anterior=None):
         if item is None:

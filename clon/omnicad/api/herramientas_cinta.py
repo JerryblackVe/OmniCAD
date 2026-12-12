@@ -40,10 +40,13 @@ def _anotar(clave, dato, valor):
 
 def _fila(clave, catalogo, efectivas):
     seccion = cp.de_plugins().get(clave, (None, ()))[0]
+    menu = next((m for m in cp.menus_de_plugins().values() if clave in m["herramientas"]), None)
+    if menu is not None:
+        seccion = menu["seccion"]
     return {"tool": clave, "title": cp.titulo(clave),
             "source": clave.split("__")[0].removeprefix("plugin_") if cp.de_plugin(clave) else "omnicad",
             "visible": clave not in cp.ocultas(catalogo),
-            "ribbon": [s for s, claves in efectivas.items() if clave in claves], "menu": seccion,
+            "ribbon": [s for s, claves in efectivas.items() if clave in claves], "menu": seccion, "submenu": menu["titulo"] if menu else None,
             "contexts": cp.contextos_de(clave, catalogo), "disabled": deshabilitado.motivo(clave)}
 
 

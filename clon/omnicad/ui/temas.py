@@ -707,6 +707,10 @@ def leer_archivo(ruta):
     return tema_desde_dict(datos, PREFIJO_USUARIO + ruta.stem, ruta.stem)
 
 
+# Temas que declaran los plugins (`Plugin.tema`, SDK 1.37): plugin_<id>__<nombre> → tema. Los llena y vacía `sdk`.
+PLUGINS = {}
+
+
 def temas_usuario(carpeta=None):
     """Los temas de la carpeta del usuario: ({clave: tema}, avisos). Un archivo inválido se ignora con un aviso."""
     carpeta = Path(carpeta) if carpeta is not None else carpeta_temas()
@@ -730,6 +734,7 @@ def disponibles(carpeta=None):
     usuario, avisos = temas_usuario(carpeta)
     lista = [(SISTEMA, "Tema del sistema", False)]
     lista += [(k, t["nombre"], False) for k, t in INCLUIDOS.items()]
+    lista += [(k, f"{t['nombre']} ({t['plugin']})", False) for k, t in PLUGINS.items()]
     return lista + [(k, t["nombre"], True) for k, t in usuario.items()], avisos
 
 
@@ -747,6 +752,11 @@ def tema_del_sistema():
     return "claro_moderno" if esquema_sistema() == "claro" else DEFECTO
 
 
+def existe(clave, carpeta=None):
+    """Si `clave` es un tema elegible en esta PC: el del sistema, uno incluido, uno de un plugin o uno del usuario."""
+    return clave == SISTEMA or clave in INCLUIDOS or clave in PLUGINS or clave in temas_usuario(carpeta)[0]
+
+
 def resolver(clave, carpeta=None):
     """Tema completo de una clave: (tema, avisos). Una clave desconocida cae al tema de fábrica con un aviso."""
     usuario, avisos = temas_usuario(carpeta)
@@ -759,6 +769,8 @@ def resolver(clave, carpeta=None):
         t = INCLUIDOS[clave]
         return {"clave": clave, "nombre": t["nombre"], "base": clave, "colores": dict(t["colores"]),
                 "usuario": False}, avisos
+    if clave in PLUGINS:
+        return {**PLUGINS[clave], "colores": dict(PLUGINS[clave]["colores"])}, avisos
     if clave in usuario:
         return usuario[clave], avisos
     t = INCLUIDOS[DEFECTO]

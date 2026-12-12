@@ -2,6 +2,7 @@
 - **2026-12-12 · B-1110.** Guardar con un paso de plugin frenado por el permiso de archivo repite la foto que trajo el archivo (`Documento._fotos_abiertas`; solo si el paso no cambió; sobrevive a deshacer). `test_p424_archivo_ajeno.py::test_b1110_*` (falla sin el arreglo), ruff limpio.
 - **2026-12-12 · B-1109.** La derivación no lee un origen que no se eligió en esta PC (`_abrir_origen` frena con «No se leyó…» antes de resolver la ruta); tarjeta, `insert_derive` y `run_operation` la dejan elegida. `test_b1109_derivacion_ruta_ajena.py` (falla sin el arreglo), ruff limpio.
 - **2026-12-12 · P-269.** La firma del publicador ya estaba en main (item/P-269, verificada por DeepSeek); se repitió con el venv real y se borró su fila de `despues.md`. Pruebas de firma, gestor, API, UI, ejemplo, doc de agentes y seguimiento en verde.
+- **2026-12-12 · P-397.** SDK 1.37–1.39: `plugin.tema`, `plugin.menu`, `plugin.iconos`; `export/import_workspace`, `list/set_icon_pack`; ejemplos 19 y 20. Parte B: sin motor, filas P-479 a P-481. Tests: test_sdk_personalizar, test_sdk_motores, test_espacio_trabajo.
 - **2026-12-12 · B-1132.** Causa: Qt agranda un temporizador grueso hasta 5 % (60 → 62 ms). El test mira `interval() == 60` y `remainingTime() <= 64`. Prueba: `test_fl21_relleno_al_entrar.py` + `test_seguimiento.py` (614 OK), ruff limpio.
 OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-12 · B-1141.** `copiar_componente` deja la copia bajo el mismo padre y con `base`; prueba `test_b1141_copiar_subcomponente.py`.
@@ -2463,6 +2464,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-12] Archivos con saltos mezclados (CRLF y LF): editar sin normalizar y mirar `git diff --stat` tras cada edición. · Evidencia: un editor que pasó `sdk.py` entero a CRLF dio un diff de 3308 líneas (P-397).
 - [2026-12-11] Después de matar un `Popen`, hacer `wait()`: si no, pytest falla por `ResourceWarning`. · Evidencia: `tests/test_ci_tests.py`.
 - [2026-12-11] Antes de dar un rojo de CI por «de Linux», correr lo mismo en la PC. · Evidencia: la humo de B-1118 da las mismas 4 FALLA en Windows.
 - [2026-12-11] Ítems en paralelo que agregan un ejemplo de plugin: el número de carpeta se asigna en el brief. · Evidencia: P-426, P-428 y P-430 crearon tres «14_» (integración 3cdcf1e1).

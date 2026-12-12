@@ -68,6 +68,7 @@ def _comandos(v, prefijo):
         v.removeAction(accion)
         accion.deleteLater()
     v.cinta.personalizar(cinta_personal.leer(v.prefs["cinta/personal"]), todas=True)
+    v.aplicar_iconos()
     v.aplicar_teclas()
     v.refrescar_barra_fijados()
     v._actualizar_sugerencias()
