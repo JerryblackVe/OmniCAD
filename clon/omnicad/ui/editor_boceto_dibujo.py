@@ -18,6 +18,7 @@ from .editor_boceto_comun import (pasos_segun_zoom,
     QPointF,
     QPolygonF,
     QRectF,
+    QWidget,
     Qt,
     REFERENCIA,
     RELACION_ENTRE_DOS,
@@ -448,13 +449,30 @@ class LienzoDibujoMixin:
             return f"({texto})"
         return texto if _es_numero(c.expresion) else f"fx: {texto}"
 
+    def _zonas_tapadas(self):
+        """P-475: cajas (en px del lienzo) donde un texto de cota no se ve o se cruza: los paneles flotantes que
+        tapan el lienzo (paleta, tarjeta) y los puntos de la figura."""
+        cajas = []
+        padre = self.parentWidget()
+        for w in (padre.children() if padre is not None else ()):
+            if w is self or not isinstance(w, QWidget) or not w.isVisible():
+                continue
+            r = QRectF(w.geometry().translated(-self.pos()))
+            if r.intersects(QRectF(self.rect())) and r.width() * r.height() < 0.5 * self.width() * self.height():
+                cajas.append(r.adjusted(-4, -4, 4, 4))
+        for k in self.b.puntos:
+            q = self.a_px(*self.b.coords(k))
+            cajas.append(QRectF(q.x() - 6, q.y() - 6, 12, 12))
+        return cajas
+
     def _dibujar_cotas(self, p):
         """Cotas como las de Fusion: líneas y texto en verde oliva sobre fondo oscuro (gris oscuro sobre
         fondo claro), el valor SIN caja, al costado de la línea de cota, con un fondo redondeado del color
         del lienzo para que se lea sobre cualquier línea. La caja con borde aparece solo al editarla
         (doble clic). Los textos no se pisan (ni entre ellos ni con los íconos de restricción)."""
         zonas = {}
-        ocupadas = _Ocupadas([*self._zonas_glifos.values(), *(c for _i, c in self._zonas_glifos_extra)])
+        ocupadas = _Ocupadas([*self._zonas_glifos.values(), *(c for _i, c in self._zonas_glifos_extra),
+                              *self._zonas_tapadas()])
         trazos = self._trazos_cotas = {}              # por cota, las rayas donde se puede agarrar (no el texto)
         fondos = self._fondos_cotas = {}              # por cota, la caja del fondo de su texto
         actual = []
