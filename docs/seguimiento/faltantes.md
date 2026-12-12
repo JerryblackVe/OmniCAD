@@ -1,5 +1,6 @@
 # Faltantes
 
+- **Historia (movida de la fila, 2026-11-14):** Hecho (2026-11-13): orden y nombres del menú (Uniones de animación, Unión conforme a obra con Mayús+J), movimientos Corredera y Polo-ranura, panel de Unión en pestañas Posición y Movimiento con Componente 1, Componente 2 y Alineación plegables, y «Incluir componentes secundarios» encendido (panel y API; una receta vieja sin la clave sigue apagada). Hecho (2026-12-12): Modo de origen en tres botones con ícono (Simple, Entre dos caras, Intersección de dos aristas) en Unión, Unión conforme a obra y Origen de la unión (`tests/test_asm19_modo_origen.py`). Relación de tangente: la ayuda de Fusion la reemplazó por el tipo Tangente de Restricción de componentes (ASM-17), así que no se agrega comando aparte. Falta: «Activar conjuntos de contactos» y «Activar todos los contactos» grisados hasta SC6. Unión conforme a obra ya tiene sus pestañas Componentes y Movimiento.
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Nuevo componente vacío y con opciones de Fusion **Queda:** Hecho (2026-11-13): componente vacío (sin cuerpos, por API y por el comando), nombre del componente (campo del comando, `name`), Padre (ya estaba) y «A partir de cuerpos» por API (`from_bodies`: un componente por cuerpo, en un solo deshacer). Hecho (2026-12-12): el menú del navegador «Crear componentes a partir de cuerpos» crea un componente por cuerpo (`tests/test_p23_navegador.py`). Falta: «A partir de cuerpos» en el comando de la tarjeta (un paso por cuerpo: el comando devuelve un solo paso), Tipo de componente (Estándar o Chapa: OmniCAD no tiene componentes de chapa, la chapa es de cada cuerpo), Externo con Tipo de diseño (crea otro archivo: decidir el alcance) y Activar (activate_component ya existe; falta la casilla «Activar» en el comando). **Evidencia:** docs/brechas_ensamblar.md § ASM-18; `tests/test_asm18_nuevo_componente.py`
 Funciones que todavía no existen. La especificación de cada ID está en el `docs/brechas_*.md` que nombra cada sección. Método y columnas: [README](README.md).
 
@@ -11,6 +12,7 @@ Abierto 23 · Parcial 5 · Sin verificar 2.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| ASM-19 | Menú ENSAMBLAR y paneles como Fusion | Parcial | Media | Falta activar contactos (SC6, grisados). Modo de origen ya son tres botones; Relación de tangente no va como comando aparte (ver ficha). | tests/test_ensamblar_asm20.py; docs/brechas_ensamblar.md § ASM-19 | 2026-11-13 |
 | ASM-18 | Nuevo componente con opciones de Fusion | Parcial | Alta | A partir de cuerpos en comando, Tipo, Externo/diseño y Activar (ASM-9). El menú «Crear componentes a partir de cuerpos» ya crea uno por cuerpo (12/12). | docs/brechas_ensamblar.md § ASM-18; `tests/test_asm18_nuevo_componente.py` | 2026-11-13 |
 | ASM-23 | Insertar un diseño .omnicad conserva subcomponentes, uniones, nombres y aspectos, y respeta el componente activo | Parcial | Media | Ya entra con subcomponentes, uniones, nombres, color y material, colgado del componente activo. Falta traer el acabado, el aspecto del diseño y los aspectos por cara (viven en las propiedades del documento, no en el paso) | `tests/test_asm23_insertar_diseno.py`; `clon/omnicad/timeline/ops_ensamblar.py`; evidencias/revision_componentes_2026-12-11/informe.md | 2026-12-11 |
 | P-433 | Mover/copiar › «Punto de giro», «Origen» y «Punto de destino» aceptan centro de cara, arista y círculo | Abierto | Baja | Leer antes la ayuda de Fusion; etiquetar «Centro»; test que recalcule el punto tras editar un paso anterior | `clon/omnicad/ui/comandos/modificar.py:924` | 2026-12-11 |
@@ -105,7 +107,6 @@ Abierto 2 · Parcial 3.
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | ASM-17 | Restricción de componentes | Parcial | Muy alta | Ampliar Tangente (cono, toro o círculo con algo que no sea un plano, curvas libres) y animar/editar límites (ficha). | `tests/test_asm17_alinear.py`; `tests/test_asm17_resolver_todas.py`; `clon/omnicad/timeline/ops_ensamblar.py` | 2026-11-12 |
-| ASM-19 | Menú ENSAMBLAR y paneles como Fusion | Parcial | Media | Falta Relación de tangente como comando propio, activar contactos (SC6) y Modo de origen en tres botones (ver ficha). | tests/test_ensamblar_asm20.py; docs/brechas_ensamblar.md § ASM-19 | 2026-11-13 |
 
 ## Capturas de Fusion sin clasificar (2026-11-02)
 
