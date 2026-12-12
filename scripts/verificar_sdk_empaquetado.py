@@ -53,7 +53,11 @@ def main():
     cli = congelada / "omnicad-cli.exe"
     if not cli.exists() or not PAQUETE.exists():
         sys.exit(f"Falta {cli} o {PAQUETE} (armá la app con PyInstaller y el ejemplo con cargo + empaquetar.py).")
-    datos = Path(tempfile.mkdtemp(prefix="p268_pc_limpia_", dir=REPO.drive + "\\"))
+    # P268_DATOS fija la carpeta de datos (no debe existir; el script la crea y la borra): así una regla de firewall puede nombrar el motor.exe.
+    fija = os.environ.get("P268_DATOS")
+    datos = Path(fija) if fija else Path(tempfile.mkdtemp(prefix="p268_pc_limpia_", dir=REPO.drive + "\\"))
+    if fija:
+        datos.mkdir()
     (datos / "tmp").mkdir()
     env = entorno_limpio(datos)
     try:
