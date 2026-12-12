@@ -19,7 +19,7 @@ import logging
 import time
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QKeySequence, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QScrollArea,
                                QSizePolicy, QSlider, QSpinBox, QTabBar, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout,
@@ -1922,6 +1922,13 @@ class PanelComando(QFrame):
     def eventFilter(self, obj, e):
         if obj is self.visor and e.type() == QEvent.MouseButtonRelease:
             self._pos_clic = e.position()
+        if (obj is self.visor and e.type() in (QEvent.KeyPress, QEvent.ShortcutOverride) and self.isVisible()
+                and e.matches(QKeySequence.Undo) and getattr(self.manipuladores, "_pila_arrastres", None)):
+            if e.type() == QEvent.ShortcutOverride:      # P-461: el Ctrl+Z global no lo gana mientras haya un arrastre por deshacer
+                e.accept()
+                return False
+            self.manipuladores.deshacer_arrastre()
+            return True
         if (obj is self.visor and e.type() == QEvent.KeyPress and e.key() in (Qt.Key_Return, Qt.Key_Enter)
                 and self.isVisible()):
             if self.boton_ok.isEnabled():               # B-541: Enter con el foco en la vista acepta, como Fusion
