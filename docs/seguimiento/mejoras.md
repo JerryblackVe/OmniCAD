@@ -6,13 +6,12 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 37 · Parcial 16 · Sin verificar 3.
+Abierto 36 · Parcial 16 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | P-444 | Velocidad › muchos componentes: crear 150 desde cuerpos tarda 16,9 s y fijar uno 1,0 s (medido una vez, PC con carga) | Abierto | Media | Medir de nuevo; un solo recálculo para el lote; de paso `familia` en O(n) | `clon/omnicad/api/herramientas_ensamble.py:429`, `clon/omnicad/timeline/ops_ensamblar.py:419`; evidencias/revision_componentes_2026-12-11/informe.md | 2026-12-11 |
 | P-445 | Navegador › marcar «(anclado)» como ya marca «(fijo)» | Abierto | Baja | Sumarlo a la etiqueta de la fila | `clon/omnicad/ui/ventana.py:1786`; evidencias/revision_componentes_2026-12-11/informe.md | 2026-12-11 |
-| P-463 | SDK › índice de plugins hecho por nosotros: la galería sigue bajando de internet plugins de otras personas, con huella y permisos (11/12) | Abierto | Media | Después de probar el SDK (decisión de Gerardo). Necesita la decisión de Gerardo: qué se publica y dónde, y su OK para bajar archivos (regla 8); la galería local ya trae la tarjeta, la huella y el instalar | clon/omnicad/sdk_galeria.py; docs/plugins/README.md › La galería | 2026-12-11 |
 | P-451 | Mover/copiar › valores en la caja del dibujo y tarjeta corta (la caja ya existe para B-468); resuelve B-1159 | Abierto | Baja | Pasar distancia, ángulos y ejes a la caja del visor y dejar en la tarjeta solo lo esencial | `clon/omnicad/ui/manipuladores.py`, `clon/omnicad/ui/comandos/modificar.py`; revisión de Mover/copiar 11/12: evidencias/revision_mover_2026-12-11/informe.md (fuera de git) | 2026-12-11 |
 | P-452 | Mover/copiar › previa rápida al arrastrar: hoy cada paso recalcula el kernel y vuelve a teselar; mover la malla con una matriz (velocidad = prioridad 1) | Abierto | Media | Medir antes con `scripts/`; si falla cae sola al camino normal, con test sobre un cuerpo ya modificado (regla de vías rápidas) | `clon/omnicad/timeline/ops_modificar.py`; revisión de Mover/copiar 11/12: evidencias/revision_mover_2026-12-11/informe.md (fuera de git) | 2026-12-11 |
 | P-453 | Mover/copiar › imán al arrastrar a vértices y centros de cara y arista de otros cuerpos (Ctrl lo fija); reusar `_candidatos_forzado` y `_elegir_forzado` (cerca de P-433) | Abierto | Media | Probar como usuario con valores raros y cuerpos pegados | `clon/omnicad/ui/visor3d.py`; revisión de Mover/copiar 11/12: evidencias/revision_mover_2026-12-11/informe.md (fuera de git) | 2026-12-11 |

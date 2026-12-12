@@ -1,11 +1,28 @@
-"""Antes de instalar un `.whl` de otra persona (o de una IA): qué toca, con los mismos íconos que la galería (P-465)."""
+"""Antes de instalar un `.whl` de otra persona (o de una IA): qué toca, cada permiso con su ícono (P-465)."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
-from . import temas
-from .dialogo_galeria import _permiso
+from . import iconos, temas
 from .dialogo_plugins import _motivo, _pie
 from .formulario import Seccion
+
+_ICONO_PERMISO = {"lee": "visualizacion", "cambia": "editar_cara", "archivos": "guardar", "datos": "lista_materiales",
+                  "red": "vinculo_movimiento", "programas": "engranaje", "eventos": "secuencias"}
+_LADO_ICONO = 16
+
+
+def _permiso(permiso):
+    """Un permiso es un ícono con 2 a 4 palabras; el nombre completo, al pasar el mouse (UX-3, UX-12)."""
+    fila = QWidget()
+    fila.setToolTip(permiso["text"])
+    caja = QHBoxLayout(fila)
+    caja.setContentsMargins(0, 0, temas.ESPACIO_2, 0)
+    caja.setSpacing(temas.ESPACIO_1)
+    icono = QLabel()
+    icono.setPixmap(iconos.pixmap(_ICONO_PERMISO[permiso["key"]], _LADO_ICONO))
+    caja.addWidget(icono)
+    caja.addWidget(QLabel(permiso["text"]))
+    return fila
 
 
 class DialogoInstalarPlugin(QDialog):
