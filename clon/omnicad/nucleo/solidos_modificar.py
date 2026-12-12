@@ -1656,7 +1656,7 @@ class _DesfaseNoTermina(geo.ErrorGeometria):
     """El desfase del kernel pasó de `TOPE_DESFASE` s y se cortó."""
 
 
-TOPE_DESFASE = 25.0    # s; el desfase de un cuerpo libre sano tarda ≤ 5 s (B-1014: 5,3 s); el de la solevación de B-1063 no termina
+TOPE_DESFASE = 60.0    # s; B-1076: la tina círculo → ranura (pared de 4527 polos) tarda 18–21 s sana y con carga pasaba los 25 s; la de B-1063 no termina (> 75 s)
 _NO_TERMINA_DESFASE = "No se pudo vaciar: el kernel no termina con este espesor. Probá otro."
 
 
