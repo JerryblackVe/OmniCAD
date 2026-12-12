@@ -19,7 +19,7 @@ from ..nucleo import geometria as geo
 from ..nucleo import referencias as refs
 from . import entidades as ent
 from .operaciones import (ANGULO, ErrorOperacion, Operacion, ParametroMalFormado, _deps_objetivo, _migrador,
-                          _resolver, _version_de, registrar_operacion)
+                          _resolver, _version_de, avisar_componentes_vacios, registrar_operacion)
 
 TIPOS_UNION = {"rigida": "Rígida", "revolucion": "Revolución", "deslizante": "Corredera", "cilindrica": "Cilíndrica",
                "pasador_ranura": "Polo-ranura", "planar": "Planar", "bola": "Bola"}
@@ -584,11 +584,7 @@ class OpComponente(Operacion):
         viejos = {estado.cuerpo(cid).componente for cid in self.p["cuerpos"]} - {"", self.id}
         for cid in self.p["cuerpos"]:
             estado.cuerpo(cid).componente = self.id
-        for k in sorted(viejos):       # ASM-7: el componente de donde salió su único cuerpo queda vacío
-            if k in estado.componentes and not any(c.componente == k for c in estado.cuerpos.values()):
-                nombre = estado.componentes[k].get("nombre") or k
-                ctx.aviso(f"El componente «{nombre}» quedó sin cuerpos{' (estaba fijo)' if es_fijo(estado, k) else ''}: "
-                          "sus uniones ya no mueven ni sujetan nada. Borralo o pasale otro cuerpo.")
+        avisar_componentes_vacios(estado, ctx, viejos)       # ASM-7
 
 
 def _camino_lazo(estado, comp1, comp2):

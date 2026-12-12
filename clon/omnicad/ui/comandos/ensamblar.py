@@ -578,8 +578,19 @@ class AccionarUniones(Comando):
 
     def campos(self, ctx):
         uniones = _uniones(ctx)
-        return [Opciones("union", "Unión", uniones), Expresion("giro", "Ángulo", "0 deg", ANGULO),
-                Expresion("desliz", "Distancia", "0 mm")]
+
+        def mueve(clave):
+            """Solo los movimientos que la unión elegida tiene (como Fusion › Drive Joints)."""
+            def visible(v):
+                op = ctx.doc.operacion(v.get("union")) if v.get("union") in uniones else None
+                return op is not None and clave in MOVIMIENTOS[op.p["tipo"]][0] + MOVIMIENTOS[op.p["tipo"]][1]
+            return visible
+        return [Opciones("union", "Unión", uniones),
+                Expresion("giro", "Ángulo", "0 deg", ANGULO, visible_si=mueve("giro")),
+                Expresion("giro2", "Ángulo 2", "0 deg", ANGULO, visible_si=mueve("giro2")),
+                Expresion("giro3", "Ángulo 3", "0 deg", ANGULO, visible_si=mueve("giro3")),
+                Expresion("desliz", "Distancia", "0 mm", visible_si=mueve("desliz")),
+                Expresion("desliz2", "Distancia 2", "0 mm", visible_si=mueve("desliz2"))]
 
     def preparar_panel(self, panel):
         self._panel = panel
@@ -594,14 +605,11 @@ class AccionarUniones(Comando):
         if vinculo:
             raise ErrorComando(f"Unión «{op.nombre}» la mueve el vínculo «{vinculo.nombre}».")
         params = dict(op.p)
-        _numero(v.get("giro"))
-        _numero(v.get("desliz"))
-        if MOVIMIENTOS[op.p["tipo"]][0]:
-            ctx.evaluar(v["giro"], ANGULO)
-            params["giro"] = v["giro"]
-        if MOVIMIENTOS[op.p["tipo"]][1]:
-            ctx.evaluar(v["desliz"])
-            params["desliz"] = v["desliz"]
+        giros, deslizes = MOVIMIENTOS[op.p["tipo"]]
+        for clave in giros + deslizes:
+            _numero(v.get(clave))
+            ctx.evaluar(v[clave], ANGULO) if clave in giros else ctx.evaluar(v[clave])
+            params[clave] = v[clave]
         params["accionada"] = siguiente_accion(ctx.doc.operaciones)
         return OpUnion(op.id, op.nombre, op.suprimida, **params)
 

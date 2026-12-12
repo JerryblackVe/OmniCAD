@@ -5,6 +5,8 @@
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-12 · B-1142.** «Uniones de animación» muestra solo los movimientos de la unión (giro/giro2/giro3/desliz/desliz2) y los mueve; `test_b1142_uniones_animacion_campos.py`.
+- **2026-12-12 · B-1143.** Unir/cortar que deja vacío un componente da el aviso de ASM-7 (`avisar_componentes_vacios` en `operaciones.py`, usado también por OpComponente); `test_b1143_unir_deja_componente_vacio.py`.
 - **2026-12-12 · B-1144.** La descripción de `OpImportarSTEP` dice cuándo entra con estructura (Abrir, `insert_file`, `.f3d`) y cuándo suelto (Insertar STEP de la ventana).
 - **2026-12-12 · B-1138.** «Fijar / liberar» anda en cualquier componente (extrusión, copia, STEP): paso propio `OpFijarComponente` (`paso_de_fijar` en `ops_ensamblar.py`) usado por `ground_component`, la cinta y el navegador. Test `test_b1138_fijar_cualquier_componente.py`.
 - **2026-12-12 · B-1150.** Un corte o unión sobre cuerpos de un componente con coordenadas fijas lo sigue al accionar una unión: `aplicar_resultado` mueve la herramienta con `ctx.delta_activo` y `_fijar_activo` ya no cuenta los cuerpos objetivo como origen. Test `test_b1135_componente_activo.py::test_b1150_*` (cortar y unir, y al reabrir); rojo antes, verde ahora.

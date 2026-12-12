@@ -505,6 +505,16 @@ def en_componente_nuevo(op, estado, afectados):
         estado.cuerpo(cid).componente = op.id
 
 
+def avisar_componentes_vacios(estado, ctx, componentes):
+    """ASM-7 / B-1143: de los `componentes` (ids), avisa los que se quedaron sin cuerpos (sus uniones ya no mueven nada)."""
+    from .ops_ensamblar import es_fijo
+    for k in sorted(c for c in componentes if c in estado.componentes):
+        if not any(c.componente == k for c in estado.cuerpos.values()):
+            nombre = estado.componentes[k].get("nombre") or k
+            ctx.aviso(f"El componente «{nombre}» quedó sin cuerpos{' (estaba fijo)' if es_fijo(estado, k) else ''}: "
+                      "sus uniones ya no mueven ni sujetan nada. Borralo o pasale otro cuerpo.")
+
+
 def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", tipo="solido", apoyos=None, limites=None):
     """Aplica una forma recién creada según FeatureOperations. `objetivo`: id de un cuerpo, lista de ids
     ("Objetos para cortar" de Fusion) o vacío = automático (los cuerpos sólidos que toca; P-257: con base, sin los que solo se apoyan). `apoyos`: función que da
@@ -621,8 +631,10 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             resultado = nueva
         principal = objetivos[0]
         principal.forma = resultado
+        absorbidos = {c.componente for c in objetivos[1:]} - {principal.componente, ""}
         for c in objetivos[1:]:
             del estado.cuerpos[c.id]
+        avisar_componentes_vacios(estado, ctx, absorbidos)
         # B-972b: la pasada (`_unir_de_una`) ya lo exigió (0,08 s en «paleta lucia»)
         if de_a_uno and (len(geo.solidos(resultado)) > len(geo.solidos(herramienta)) or not rv.es_estanca(resultado)):
             ctx.aviso(f"{principal.nombre}: la unión dejó el cuerpo partido, abierto o con aristas compartidas "
@@ -649,6 +661,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
         if geo.esta_vacia(nueva):
             del estado.cuerpos[c.id]
             ctx.aviso(f"{c.nombre} quedó vacío y se eliminó.")
+            avisar_componentes_vacios(estado, ctx, {c.componente} - {""})
             afectados.append(c.id)
         else:
             afectados += poner_resultado(estado, ctx, op_id, c, nueva)
@@ -1919,8 +1932,10 @@ class OpCombinar(Operacion):
         else:
             poner_resultado(estado, ctx, self.id, objetivo, resultado)
         if not self.p["mantener"]:
+            consumidos = {h.componente for h in herramientas} - {objetivo.componente, ""}
             for h in herramientas:
                 del estado.cuerpos[h.id]
+            avisar_componentes_vacios(estado, ctx, consumidos)
 
 
 class OpImportarSTEP(Operacion):
