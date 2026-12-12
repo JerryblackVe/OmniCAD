@@ -96,6 +96,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Abrir un STEP grande:** si uno de los procesos que ayudan se queda sin memoria, ya no se vuelve a leer y mallar todo el archivo; la impresora tardaba hasta 53,5 s en ese caso y ahora 30,5 s (Windows).
 - **Revisar geometría:** tras aceptar un cambio, revisar un cuerpo ya no espera hasta 15 minutos a que termine el cálculo de fondo: a los 2 segundos sigue por su cuenta.
 - **Vaciar una solevación grande:** vaciar la tina de círculo a ranura ya no falla con «el kernel no termina» cuando la PC está ocupada (tarda unos 20 s; el límite de espera sube de 25 a 60 s).
 - **Unir sobre una pieza grande:** Aceptar un Unir apoyado en la pieza de donde nace tarda menos (7,9 → 7,1 s en «paleta lucia», Windows).

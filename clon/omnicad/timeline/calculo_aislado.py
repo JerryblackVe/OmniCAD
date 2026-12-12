@@ -495,8 +495,7 @@ def _leer_step_repartido(texto):
             (carpeta / "parte.step").write_bytes(parte)
             (carpeta / "args.json").write_text(json.dumps({"reps": reps, "mallar": list(_mallar_ayudantes)}),
                                                encoding="utf-8")
-            hijo.stdin.write(b"\n")
-            hijo.stdin.flush()
+            _avisar(hijo)
         ruta = ayudantes[0][1] / "esqueleto.step"
         ruta.write_bytes(esqueleto)
         datos = intercambio.leer_step_estructura(str(ruta))
@@ -515,8 +514,7 @@ def _leer_step_repartido(texto):
             return None
         for (hijo, carpeta), lista in zip(ayudantes, copias, strict=False):
             (carpeta / "copias.json").write_text(json.dumps(lista), encoding="utf-8")
-            hijo.stdin.write(b"\n")
-            hijo.stdin.flush()
+            _avisar(hijo)
         ruta.write_bytes(trozos[-1][0])
         propios = _traducir_parte(ruta, trozos[-1][1])
         if propios is None:
@@ -527,11 +525,20 @@ def _leer_step_repartido(texto):
         mallas = [[] for _ in ayudantes] + [_mallas_de([c["forma"] for c, _ in mios], _mallar_ayudantes)]
         limite, solidos = time.monotonic() + TOPE_AYUDANTE, []
         for k, (hijo, carpeta) in enumerate(ayudantes):
-            if hijo.wait(max(0.0, limite - time.monotonic())) != 0:
-                return None
-            solidos.append(list(consultas.hijos_compuesto(_forma_binaria((carpeta / "formas.bin").read_text()))))
-            with np.load(carpeta / "mallas.npz") as z:
-                mallas[k] = [(z[f"v{j}"], z[f"n{j}"], z[f"a{j}"]) for j in range(len(copias[k]))]
+            try:
+                if hijo.wait(max(0.0, limite - time.monotonic())) != 0:
+                    raise OSError("el ayudante terminó con error")
+                propios_k = list(consultas.hijos_compuesto(_forma_binaria((carpeta / "formas.bin").read_text())))
+                with np.load(carpeta / "mallas.npz") as z:
+                    mallas_k = [(z[f"v{j}"], z[f"n{j}"], z[f"a{j}"]) for j in range(len(copias[k]))]
+            except Exception:  # noqa: BLE001 — un ayudante caído (sin memoria, cortado): su parte la hace el trabajador
+                hijo.kill()
+                hecha = _parte_propia(carpeta / "parte.step", trozos[k][1], copias[k])
+                if hecha is None:
+                    return None
+                propios_k, mallas_k = hecha
+            solidos.append(propios_k)
+            mallas[k] = mallas_k
         for c, k, i, j in destinos:
             if k < len(ayudantes):
                 marcador = c["forma"]
@@ -543,6 +550,26 @@ def _leer_step_repartido(texto):
         return None
     finally:
         soltar_ayudantes()
+
+
+def _avisar(hijo):
+    """La señal de `hijo` (una línea en su entrada). Un ayudante que ya cayó no la recibe: su parte la hace
+    `_parte_propia`."""
+    try:
+        hijo.stdin.write(b"\n")
+        hijo.stdin.flush()
+    except OSError:
+        pass
+
+
+def _parte_propia(ruta, reps, copias):
+    """B-337: lo que hace un ayudante con su parte (`_ayudante_step`), hecho por el trabajador cuando ese ayudante
+    cayó: (sólidos, mallas de cada copia) o None. Así un ayudante sin memoria no tira lo de los demás."""
+    propios = _traducir_parte(ruta, reps)
+    if propios is None:
+        return None
+    cuerpos = [intercambio.ubicada(propios[i], valores, orientacion) for i, valores, orientacion in copias]
+    return propios, _mallas_de(cuerpos, _mallar_ayudantes)
 
 
 def _traducir_parte(ruta, reps):

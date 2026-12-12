@@ -179,6 +179,31 @@ def test_el_step_repartido_da_lo_mismo_que_el_lector_completo(ensamble, monkeypa
         calculo_aislado.mallas_listas.clear()
 
 
+@pytest.mark.parametrize("k", [0, 1])
+def test_si_cae_un_ayudante_el_trabajador_hace_su_parte_y_no_se_pierde_lo_demas(ensamble, monkeypatch, k):
+    """B-337: un ayudante cortado (sin memoria con el tope de 3 GB de `turno.py`, violación de acceso de OpenCascade)
+    no manda a releer y mallar todo el STEP (+35 s medidos con la impresora): el trabajador traduce y malla solo su
+    parte, y el resultado es el del lector completo, ya con las mallas hechas."""
+    from omnicad.nucleo import intercambio
+    normal = intercambio.leer_step_estructura_texto(ensamble)
+    calculo_aislado.preparar_ayudantes(MALLAR)
+    muerto, carpeta = calculo_aislado._ayudantes[k]
+    muerto.kill()
+    muerto.wait()
+    propias = []
+    parte_propia = calculo_aislado._parte_propia
+    monkeypatch.setattr(calculo_aislado, "_parte_propia", lambda *a: propias.append(1) or parte_propia(*a))
+    try:
+        rapido = intercambio.leer_step_estructura_texto(ensamble)
+        assert propias == [1] and calculo_aislado.mallas_listas      # la vía rápida siguió: nada se releyó entero
+        assert not calculo_aislado._ayudantes and not carpeta.exists()
+        for a, b in zip(rapido["cuerpos"], normal["cuerpos"], strict=True):
+            assert geo.es_valida(a["forma"]) and geo.volumen(a["forma"]) == pytest.approx(geo.volumen(b["forma"]), rel=1e-9)
+            _iguales(calculo_aislado._malla_lista(a["forma"]), calculo_aislado._malla(b["forma"], *MALLAR))
+    finally:
+        calculo_aislado.mallas_listas.clear()
+
+
 def test_si_una_esfera_no_se_lee_va_el_lector_completo(ensamble, monkeypatch):
     """Una esfera del esqueleto que no se puede leer no queda en lugar de su sólido: el STEP se lee entero."""
     from omnicad.nucleo import intercambio
@@ -241,17 +266,6 @@ def test_partir_step_con_espacios_y_tipos_dentro_de_un_texto(ensamble):
     for texto in (espaciado, engano):
         _, trozos = intercambio.partir_step(texto.encode("utf-8"), 3)
         assert [reps for _, reps in trozos] == [reps for _, reps in originales]
-
-
-def test_si_un_ayudante_muere_al_partir_va_el_lector_completo(ensamble):
-    from omnicad.nucleo import intercambio
-    calculo_aislado.preparar_ayudantes(MALLAR)
-    muerto, carpeta = calculo_aislado._ayudantes[0]
-    muerto.kill()
-    muerto.wait()
-    datos = intercambio.leer_step_estructura_texto(ensamble)
-    assert len(datos["cuerpos"]) == 3 and all(len(geo.caras(c["forma"])) > 1 for c in datos["cuerpos"])
-    assert not calculo_aislado.mallas_listas and not calculo_aislado._ayudantes and not carpeta.exists()
 
 
 @pytest.mark.parametrize("via", ["step_repartido", "ayudantes", "cache"])
