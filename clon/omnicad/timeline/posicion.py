@@ -168,8 +168,7 @@ class Arrastre:
                     raise
                 continue
             if i == 0 and girar and variables:
-                raise ErrorOperacion(f"«{estado.componentes[comp].get('nombre') or comp}» tiene una unión: arrastralo sin "
-                                     "Ctrl para mover la unión.")
+                raise ErrorOperacion(f"«{estado.componentes[comp].get('nombre') or comp}» tiene unión: arrastralo sin Ctrl.")
             local = np.linalg.inv(poses.get(c, np.identity(4))) @ np.r_[pt, 1.0]
             self.agarres.append(_Agarre(c, pt, comp, variables, libres, local))
         self.variables = list(dict.fromkeys(v for a in self.agarres for v in a.variables))
