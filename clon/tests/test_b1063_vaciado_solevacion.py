@@ -77,3 +77,37 @@ def test_la_holgura_que_el_kernel_no_puede_no_habla_de_vaciar(monkeypatch):
         with pytest.raises(geo.ErrorGeometria, match="holgura") as e:
             sm.agrandar_con_holgura(BRepBuilderAPI_NurbsConvert(geo.caja(10, 10, 10), True).Shape(), 1.0)
         assert "vaci" not in str(e.value) and "\n" not in str(e.value)
+
+
+def _kernel_que_tarda(monkeypatch, segundos):
+    """B-1076: el kernel sano de la tina círculo → ranura tarda 18–21 s en esta PC (pared B-spline de grado 14 y 4527
+    polos): un `aislado.correr` que se corta cuando el tope es menor que lo que 'tardaría'."""
+    from omnicad.nucleo import aislado
+    real = aislado.correr
+    topes = []
+
+    def correr(tarea, forma, plazo, **kw):
+        topes.append(plazo)
+        if segundos > plazo:
+            raise aislado.TiempoAgotado(f"simulado: {segundos} s > {plazo} s")
+        return real(tarea, forma, plazo, **kw)
+
+    monkeypatch.setattr(aislado, "correr", correr)
+    return topes
+
+
+def test_un_vaciado_sano_que_tarda_30_s_con_la_pc_cargada_no_se_corta(monkeypatch):
+    """B-1076: con el tope de 25 s, el kernel de la tina (≈ 20 s) pasaba de largo en cuanto la PC se cargaba: un
+    resultado sano se rechazaba con «el kernel no termina». Con 60 s entra con 3× de margen."""
+    forma = BRepBuilderAPI_NurbsConvert(geo.caja(40, 30, 20), True).Shape()
+    topes = _kernel_que_tarda(monkeypatch, 30.0)
+    hueco = sm._cascara_acotada(forma, [geo.caras(forma)[0]], -2.0, sm.GeomAbs_Arc)
+    assert topes and geo.es_valida(hueco) and 0 < geo.volumen_exacto(hueco) < geo.volumen_exacto(forma)
+
+
+def test_un_vaciado_que_tarda_80_s_sigue_cortandose(monkeypatch):
+    """B-1076: el tope más alto no vuelve a esperar lo que B-1063 cortó (más de 75 s: el kernel no termina)."""
+    forma = BRepBuilderAPI_NurbsConvert(geo.caja(40, 30, 20), True).Shape()
+    _kernel_que_tarda(monkeypatch, 80.0)
+    with pytest.raises(sm._DesfaseNoTermina, match="No se pudo vaciar"):
+        sm._cascara_acotada(forma, [geo.caras(forma)[0]], -2.0, sm.GeomAbs_Arc)
