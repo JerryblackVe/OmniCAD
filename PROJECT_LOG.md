@@ -1,4 +1,6 @@
-## Traspaso OmniCAD · Ensamblar resto (E5, 2026-12-12)
+## Registro
+- **2026-12-12 · B-1132.** Causa: Qt agranda un temporizador grueso hasta 5 % (60 → 62 ms). El test mira `interval() == 60` y `remainingTime() <= 64`. Prueba: `test_fl21_relleno_al_entrar.py` + `test_seguimiento.py` (614 OK), ruff limpio.
+OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-12 · B-1141.** `copiar_componente` deja la copia bajo el mismo padre y con `base`; prueba `test_b1141_copiar_subcomponente.py`.
 - Rama `item/ensamblar-resto` (worktree `.worktrees/ensamblar-resto`, python del venv de D:/PROGRAMA con `PYTHONPATH=$PWD`). Hechos y commiteados: B-1150, B-1138, B-1144. Sin turno: tests chicos corridos directo (la cola de turno tarda ~3 min).
 - Siguen, en orden: B-1141 (`copiar_componente` en `ops_ensamblar.py`: padre = el del original y copiar `base`/`pose_padre`), B-1142 (`AccionarUniones.campos` en `ui/comandos/ensamblar.py`: campos giro/giro2/giro3/desliz/desliz2 con `visible_si` por tipo de unión), B-1143 (aviso «quedó sin cuerpos» también al unir: envolver `aplicar_resultado`), B-1145 (helper `datos_componente` único para los 7 escritores de `estado.componentes`; `_en_componente` de `ops_solido.py` usa `en_componente_nuevo`), B-1147 (usar `familia` en `herramientas_ensamble.py` líneas ~817 y ~1436 y `ventana.py` ~3144), B-1146 y B-1148 (reproducir antes).
