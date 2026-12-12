@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · P-444.** Crear 150 componentes 24,0→3,96 s y fijar uno 1,5→0,31 s (Windows, perfilador): el paso Componente va por la vía rápida (`_barata`, y `reemplazar` si lo recalculado es barato) y `familia` es O(n). Tests: test_p444_componentes_muchos, test_b892 (fijar sin ir aparte). Falta: 150 instantáneas de deshacer (2 s).
 - **2026-12-12 · B-1169.** Ya estaba resuelto por B-1167: el catálogo de 498 herramientas contaba la macro real de la PC (`macros.json`); sin ella son 497 y `herramientas.md` coincide. Prueba: `tests/test_doc_agentes.py` 38 OK con el `macros.json` real presente.
 - **2026-12-12 · B-1162.** `build_plugin_request` solo arma texto (sin disco ni red): el test de modos la admite con `SOLO_ARMAN_TEXTO`, sigue en Explicar. `tests/test_asistente_prompt.py`.
 - **2026-12-12 · B-1168.** Macros: `claves_macro()` (base = `claves_modelo`, sin tocar la tabla de parámetros) y rutas con puntos en los campos; Patrón, Multitransformar y Eje ofrecen cantidad, distancia/ángulo, factor y tramos. Chapa y Restricción ya andaban. `tests/test_sdk_macros.py`.

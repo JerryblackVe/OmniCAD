@@ -40,7 +40,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 10 | B-1138, B-1145 | Componentes (revisión 11/12): «Fijar» no anda con todos los componentes; una sola función que los cree |
 | 11 | B-1141, B-1142 | Componentes (revisión 11/12): copias a la raíz; «Uniones de animación» sin todos los movimientos |
 | 12 | B-1143, B-1144, B-1146, B-1147, B-1148 | Componentes (revisión 11/12): arreglos chicos (los «Sin verificar», primero reproducir) |
-| 13 | P-444 | Componentes (revisión 11/12): velocidad con muchos componentes |
 | 14 | P-433 | Smart Gizmo (Gerardo 11/12): Centros de cara, arista y círculo como puntos de Mover/copiar |
 | 15 | P-434 | Smart Gizmo (Gerardo 11/12): Centro de un hueco no circular |
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |

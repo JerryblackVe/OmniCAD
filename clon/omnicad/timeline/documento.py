@@ -174,11 +174,13 @@ def _receta(op):
 
 def _barata(d):
     """FL-5: el paso (en forma de receta) no necesita el ensayo aparte: una primitiva como cuerpo nuevo, mover cuerpos
-    enteros (solo una matriz, sin booleanas: 25 ms en la ventana contra 185 ms ida y vuelta en motor_impreso) o un paso
+    enteros (solo una matriz, sin booleanas: 25 ms en la ventana contra 185 ms ida y vuelta en motor_impreso), un paso
+    Componente (P-444: solo reasigna cuerpos y arma matrices; con 150 pasos cada uno iba aparte, ~90 ms) o un paso
     suprimido."""
     p = d.get("params") if isinstance(d, dict) else None
     return isinstance(d, dict) and (d.get("suprimida") is True or isinstance(p, dict) and (
         d.get("tipo") == "primitiva" and p.get("operacion") == "nuevo"
+        or d.get("tipo") == "componente"
         or d.get("tipo") == "mover" and bool(p.get("cuerpos"))
         and not any(p.get(k) for k in ("componentes", "caras", "bocetos", "curvas_boceto"))))
 
@@ -710,8 +712,12 @@ class Documento:
         self._fijar_ocultos(nueva)
         tabla, contador = self._tabla_cotas(self.operaciones[:i] + [nueva] + self.operaciones[i + 1:])
         desde = min(i, self._primer_afectado(tabla))
-        calculo = self._prevuelo_cambio({"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()},
-                                        aparte=aparte or self._tarda_por_si([nueva]))
+        cambio = {"tipo": "reemplazar", "indice": i, "operacion": nueva.a_dict()}
+        # P-444: sin booleanas en lo que se recalcula (todo barato, `_barata`) no hay caída nativa que aislar: fijar un
+        # componente tras 150 pasos esperaba 1,5-3,5 s al proceso aparte para unos milisegundos de matrices.
+        barato = not aparte and nueva.TIPO == "componente" and self._solo_primitivas(desde)    # solo Componente: B-48 pide ensayo para editar el resto
+        calculo = (None if barato and not self._tarda_por_si([nueva])
+                   else self._prevuelo_cambio(cambio, aparte=aparte or self._tarda_por_si([nueva])))
         self._guardar_para_deshacer()
         self.operaciones[i] = nueva
         antes = self.parametros.a_lista()
