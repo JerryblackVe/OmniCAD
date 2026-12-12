@@ -864,6 +864,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Registro
+- **2026-12-12 · P-268 (Parcial).** SDK verificado en la app congelada, sin red y con datos vacíos: `scripts/verificar_sdk_empaquetado.py` 15/15 (instala inactivo, rechaza sin autorización, EXE+DLL `[2,4,6]`, escala caja real con paso aplicado, actualización manipulada conserva la versión, desinstala sin restos); tests SDK 245 passed, ruff limpio. Falta: `.exe` de Inno en PC/VM limpia y corte real de red (sin Inno, sin Sandbox, sin admin).
 - **2026-12-12 · P-467.** Cubo orienta sin encuadrar: `vista`/`vista_direccion(encuadrar=False)` desde `superposiciones.py`; DURACION_VISTA_S 0,15. Test `test_clic_en_el_cubo_orienta_sin_encuadrar` (test_viewcube + vistas_animadas 35 OK, ruff limpio).
 - **2026-12-12 · P-468.** Elegir plano de boceto: botones Superior/Frontal/Lateral (`SelectorPlano`), origen naranja, zona de clic +12 px, sin piezas la cámara vuelve al origen y Esc la devuelve. Tests en test_hallazgos_ui (27 OK), ruff limpio.
 - **2026-12-12 · P-469.** Cajas de medida esquivan tarjeta, cubo y barra (`manipuladores._obstaculos_fijos`); `test_p469_cajas_vs_tarjeta.py` a 1280×720 y 1024×700 con letra 150 %: ancho/largo ya no quedan tapados.
