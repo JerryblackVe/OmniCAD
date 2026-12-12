@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · B-1119 (Parcial).** `test_p10bf_solver_rust.py`: la referencia solo se compara en Ubuntu 24.04 y Rust/Python en elipses va con 1e-8. Windows 39 OK/6 saltados, ruff y test_seguimiento verdes. Falta correrlo en un 22.04 real (no hay).
 - **2026-12-12 · B-1169.** Ya estaba resuelto por B-1167: el catálogo de 498 herramientas contaba la macro real de la PC (`macros.json`); sin ella son 497 y `herramientas.md` coincide. Prueba: `tests/test_doc_agentes.py` 38 OK con el `macros.json` real presente.
 - **2026-12-12 · B-1162.** `build_plugin_request` solo arma texto (sin disco ni red): el test de modos la admite con `SOLO_ARMAN_TEXTO`, sigue en Explicar. `tests/test_asistente_prompt.py`.
 - **2026-12-12 · B-1168.** Macros: `claves_macro()` (base = `claves_modelo`, sin tocar la tabla de parámetros) y rutas con puntos en los campos; Patrón, Multitransformar y Eje ofrecen cantidad, distancia/ángulo, factor y tramos. Chapa y Restricción ya andaban. `tests/test_sdk_macros.py`.
