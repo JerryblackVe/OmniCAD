@@ -1,4 +1,10 @@
+## Traspaso OmniCAD · Ensamblar resto (E5, 2026-12-12)
+- Rama `item/ensamblar-resto` (worktree `.worktrees/ensamblar-resto`, python del venv de D:/PROGRAMA con `PYTHONPATH=$PWD`). Hechos y commiteados: B-1150, B-1138, B-1144. Sin turno: tests chicos corridos directo (la cola de turno tarda ~3 min).
+- Siguen, en orden: B-1141 (`copiar_componente` en `ops_ensamblar.py`: padre = el del original y copiar `base`/`pose_padre`), B-1142 (`AccionarUniones.campos` en `ui/comandos/ensamblar.py`: campos giro/giro2/giro3/desliz/desliz2 con `visible_si` por tipo de unión), B-1143 (aviso «quedó sin cuerpos» también al unir: envolver `aplicar_resultado`), B-1145 (helper `datos_componente` único para los 7 escritores de `estado.componentes`; `_en_componente` de `ops_solido.py` usa `en_componente_nuevo`), B-1147 (usar `familia` en `herramientas_ensamble.py` líneas ~817 y ~1436 y `ventana.py` ~3144), B-1146 y B-1148 (reproducir antes).
+- Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
+
 ## Registro
+- **2026-12-12 · B-1144.** La descripción de `OpImportarSTEP` dice cuándo entra con estructura (Abrir, `insert_file`, `.f3d`) y cuándo suelto (Insertar STEP de la ventana).
 - **2026-12-12 · B-1138.** «Fijar / liberar» anda en cualquier componente (extrusión, copia, STEP): paso propio `OpFijarComponente` (`paso_de_fijar` en `ops_ensamblar.py`) usado por `ground_component`, la cinta y el navegador. Test `test_b1138_fijar_cualquier_componente.py`.
 - **2026-12-12 · B-1150.** Un corte o unión sobre cuerpos de un componente con coordenadas fijas lo sigue al accionar una unión: `aplicar_resultado` mueve la herramienta con `ctx.delta_activo` y `_fijar_activo` ya no cuenta los cuerpos objetivo como origen. Test `test_b1135_componente_activo.py::test_b1150_*` (cortar y unir, y al reabrir); rojo antes, verde ahora.
 - **2026-12-11 · B-1167.** `tests/conftest.py`: fixture autouse `_macros_en_carpeta_propia` (cada prueba tiene su macros.json vacío; ninguna lee el de la PC). Verde con el macros.json real presente y con LOCALAPPDATA vacío.
