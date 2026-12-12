@@ -903,6 +903,7 @@ class MoverCopiar(Comando):
     AYUDA = ("Mueve, gira o copia cuerpos o caras planas: libre, trasladar, girar, punto a punto o punto a "
              "posición.")
     CLASE_OP = OpMover
+    GRIS_SIN_DATOS = True
     verificar = staticmethod(_con_cuerpos)
 
     def campos(self, ctx):
@@ -957,6 +958,12 @@ class MoverCopiar(Comando):
         exigir({"bocetos": enteros} if enteros else v, "caras" if por_caras else "bocetos" if por_bocetos else "cuerpos",
                "Seleccioná las caras a mover." if por_caras else "Seleccioná las curvas de los bocetos a mover."
                if por_bocetos else "Seleccioná los cuerpos a mover.")
+        for tipo, clave, texto in (("punto_a_punto", "origen", "Elegí el punto de origen."),
+                                   ("punto_a_punto", "destino", "Elegí el punto de destino."),
+                                   ("punto_a_posicion", "origen", "Elegí el punto de origen."),
+                                   ("rotacion", "eje", "Elegí el eje de giro.")):
+            if v.get("tipo") == tipo:
+                exigir(v, clave, texto)     # B-1154: sin datos, instrucción y Aceptar gris (como Fusion), no error rojo
         if v.get("tipo") == "traslacion" and not v.get("copiar"):     # una copia en el lugar es válida, como en Libre
             claves = ("distancia",) if v.get("direccion") else ("dx", "dy", "dz")
             if all(ctx.evaluar(v.get(k) or "0") == 0 for k in claves):
