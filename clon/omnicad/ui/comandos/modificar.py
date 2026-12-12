@@ -988,6 +988,41 @@ class MoverCopiar(Comando):
         return self.crear_op(OpMover, v, ctx, **p)
 
     def manipuladores(self, ctx, v):
+        """Las asas de `_asas` más el fantasma del original y la regla en vivo (P-454)."""
+        asas = self._asas(ctx, v)
+        if not asas or v.get("tipo") not in ("libre", "traslacion", "rotacion"):
+            return asas
+        import numpy as np
+
+        from ...nucleo import geometria as geo
+        from .. import manipuladores as mp
+        ids = [c for c in _cuerpos(v) if c in ctx.estado.cuerpos] if v.get("objeto") != "componentes" else []
+        cajas = []
+        for c in ids:
+            try:
+                cajas.append(geo.caja_envolvente(ctx.estado.cuerpos[c].forma))
+            except Exception:  # noqa: BLE001 — cuerpos de malla: sin caja exacta, sin fantasma
+                return asas
+        if not cajas:
+            return asas
+        caja = (np.min([c[0] for c in cajas], axis=0), np.max([c[1] for c in cajas], axis=0))
+        tipo = v.get("tipo")
+
+        def valores(g):
+            if tipo == "rotacion":
+                return np.zeros(3), g.valor("angulo")
+            E = np.identity(3)
+            if v.get("marco") and tipo in ("libre", "traslacion") and not v.get("direccion"):
+                E = next((m.ejes for m in asas if hasattr(m, "ejes")), E)       # la tríada ya lleva los del marco (P-458)
+            if tipo == "traslacion" and v.get("direccion"):
+                from ...timeline import entidades as ent
+                return g.valor("distancia") * mp.unitario(ent.direccion(mp.entidad(v["direccion"][0], ctx.estado))), 0.0
+            d = np.array([g.valor("dx"), g.valor("dy"), g.valor("dz")]) @ E
+            ang = float(np.linalg.norm([g.valor("rx"), g.valor("ry"), g.valor("rz")])) if tipo == "libre" else 0.0
+            return d, ang
+        return [*asas, mp.FantasmaMover(caja, valores)]
+
+    def _asas(self, ctx, v):
         """La tríada de Fusion en el pivote (libre: flechas, planos, esfera y un anillo de giro por eje), la flecha de
         «Trasladar» con dirección, el arco de «Girar» y la tríada de «Punto a posición»."""
         import numpy as np

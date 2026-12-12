@@ -359,7 +359,7 @@ def test_la_triada_mueve_un_cuerpo(app_qt):
     # la tríada acompaña al cuerpo
     assert _manip(panel, "triada").centro == pytest.approx((10 + dx, 10, 10))
     # P-139m: los giros son el anillo de Fusion (uno por eje, en el centro de la tríada), no arcos de la tríada
-    assert [m.ident for m in panel.manipuladores.manips] == ["triada", "angulo:rx", "angulo:ry", "angulo:rz"]
+    assert [m.ident for m in panel.manipuladores.manips if m.ident != "fantasma_mover"] == ["triada", "angulo:rx", "angulo:ry", "angulo:rz"]
     assert not any(sub[0] == "giro" for sub, _ in _manip(panel, "triada")._partes(gestor)[0])
     anillo = _manip(panel, "angulo:rz")
     assert isinstance(anillo, mp.AnilloAngulo) and anillo.centro == pytest.approx((10 + dx, 10, 10))
@@ -425,7 +425,7 @@ def test_mover_trasladar_con_direccion_y_girar(app_qt):
     eje_z = hit_desde_ref({"tipo": "eje", "id": "Z"}, doc.estado_final)
     panel, visor, _ = _panel(MoverCopiar(), doc, {"cuerpos": [_hit_cuerpo(doc)], "tipo": "traslacion",
                                                   "direccion": [eje_z]})
-    assert [m.ident for m in panel.manipuladores.manips] == ["flecha:distancia"]
+    assert [m.ident for m in panel.manipuladores.manips if m.ident != "fantasma_mover"] == ["flecha:distancia"]
     panel.set_valor("tipo", "rotacion")
     panel.set_valor("eje", [eje_z])
     angulo = _manip(panel, "angulo:angulo")
