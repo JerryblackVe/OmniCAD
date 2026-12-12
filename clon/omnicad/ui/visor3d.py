@@ -98,6 +98,48 @@ class EtiquetasPlanos(QWidget):
             p.drawText(x + 4, y - 4, texto)
 
 
+class ReglaEscala(QWidget):
+    """P-476: barra con un largo redondo («10 mm») que sigue al zoom. Solo en vista ortográfica: en perspectiva la
+    escala cambia con la profundidad y una regla mentiría. No toma el mouse.
+    shortcut: siempre en mm (como el resto de las medidas del visor); si se quiere seguir la unidad del documento, pasarla a `largo`."""
+
+    ANCHO_IDEAL, ALTO, MARGEN, ENCIMA_COMENTARIOS = 110, 22, 14, 36      # abajo a la izquierda, sobre la barra COMENTARIOS
+
+    def __init__(self, visor):
+        super().__init__(visor)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.visor, self.mm, self.px = visor, 0.0, 0
+        self.hide()
+
+    def actualizar(self):
+        """Lo llama cada cuadro del visor: solo repinta si cambió el largo o el ancho de la barra."""
+        v = self.visor
+        mm = px = 0
+        if v.ortografica:
+            mm = paso_lindo(self.ANCHO_IDEAL / v.px_por_mm())
+            px = round(mm * v.px_por_mm())
+        if (mm, px) != (self.mm, self.px):
+            self.mm, self.px = mm, px
+            self.update()
+        ancho = max(px, 40) + 24 if px else 0
+        self.setGeometry(self.MARGEN, v.height() - self.ALTO - self.MARGEN - self.ENCIMA_COMENTARIOS, ancho, self.ALTO)
+        self.setVisible(bool(px))
+
+    def texto(self):
+        return f"{self.mm:g} mm"
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        color = QColor(temas.activo()["texto_tenue"])
+        p.setPen(QPen(color, 2))
+        y = self.height() - 4
+        p.drawLine(1, y, self.px, y)
+        p.drawLine(1, y - 5, 1, y)
+        p.drawLine(self.px, y - 5, self.px, y)
+        p.setPen(color)
+        p.drawText(1, 0, self.width(), y - 6, Qt.AlignLeft | Qt.AlignBottom, self.texto())
+
+
 PALETA = [(0.62, 0.68, 0.76), (0.80, 0.62, 0.45), (0.55, 0.75, 0.58), (0.75, 0.58, 0.78),
           (0.85, 0.80, 0.50), (0.55, 0.72, 0.82)]
 VISTAS = {"frente": (-90.0, 0.0), "atras": (90.0, 0.0), "derecha": (0.0, 0.0), "izquierda": (180.0, 0.0),
@@ -702,6 +744,7 @@ class Visor3D(QOpenGLWidget):
         self._sobre_avisado = None         # lo último que se avisó por `entidad_sobre` (sobrevive al reinicio de `_hover_ent`)
         self._capas = {}                   # nombre → [primitivas a dibujar encima: ("tris"|"lineas"|"puntos", …)]
         self._nombres_planos = EtiquetasPlanos(self)
+        self._regla_escala = ReglaEscala(self)      # P-476
         self._marcas_forzado = None        # puntos de forzado de la cara bajo el cursor
         self.resalte_contorno = False      # lo elegido se resalta solo en el contorno: deja ver el color real (Aspecto)
         self._contornos = {}               # id(triángulos) → (triángulos, contorno): se calcula una vez por selección
@@ -2984,6 +3027,7 @@ class Visor3D(QOpenGLWidget):
             if self._cuadros_uso is not None:
                 self._cuadros_uso.append(self._ms_cuadro)
             self._nombres_planos.actualizar()
+            self._regla_escala.actualizar()
 
     def _pintar_vista(self, cfg):
         # No se llama `_pintar`: LienzoRender (render.py) tiene su propio `_pintar` con otra firma, y sin GLSL cae acá.

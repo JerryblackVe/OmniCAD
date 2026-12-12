@@ -4,6 +4,7 @@
 - **2026-12-12 · P-269.** La firma del publicador ya estaba en main (item/P-269, verificada por DeepSeek); se repitió con el venv real y se borró su fila de `despues.md`. Pruebas de firma, gestor, API, UI, ejemplo, doc de agentes y seguimiento en verde.
 - **2026-12-12 · P-397.** SDK 1.37–1.39: `plugin.tema`, `plugin.menu`, `plugin.iconos`; `export/import_workspace`, `list/set_icon_pack`; ejemplos 19 y 20. Parte B: sin motor, filas P-479 a P-481. Tests: test_sdk_personalizar, test_sdk_motores, test_espacio_trabajo.
 - **2026-12-12 · P-422.** `scripts/chequeo_kernel.py` compara el pin de cadquery-ocp con PyPI y OCCT (solo metadatos) y avisa; `suite_noche.sh` lo suma a `ultima.txt`. No actualiza solo. Prueba: `test_chequeo_kernel.py` (9).
+- **2026-12-12 · P-476.** Regla de escala en el visor (`ReglaEscala`, solo ortográfica, 1-2-5 × 10^k mm, sigue al zoom). Prueba: `test_regla_escala.py` (2 OK), ruff limpio, captura a 100 %. Rama `item/P-476`.
 - **2026-12-12 · B-1132.** Causa: Qt agranda un temporizador grueso hasta 5 % (60 → 62 ms). El test mira `interval() == 60` y `remainingTime() <= 64`. Prueba: `test_fl21_relleno_al_entrar.py` + `test_seguimiento.py` (614 OK), ruff limpio.
 OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-12 · B-1141.** `copiar_componente` deja la copia bajo el mismo padre y con `base`; prueba `test_b1141_copiar_subcomponente.py`.
