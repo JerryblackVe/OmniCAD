@@ -69,6 +69,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Componentes desde el menú:** «Crear componentes a partir de cuerpos» ahora crea un componente por cada cuerpo elegido (antes juntaba todos en uno), en un solo paso de deshacer.
 - **Abrir un .f3d:** un ensamble de Fusion se abre con sus componentes (cada pieza en el suyo, con su nombre y sus copias), no como cuerpos sueltos.
 - **Exportar STEP:** el archivo lleva los componentes (también anidados) y el nombre de cada cuerpo, como Fusion; al abrirlo de nuevo quedan igual.
 - **Navegador:** un componente anclado ahora muestra «(anclado)» en su fila, igual que «(fijo)».

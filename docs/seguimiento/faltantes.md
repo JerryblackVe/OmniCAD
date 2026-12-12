@@ -103,7 +103,7 @@ Abierto 2 · Parcial 3.
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | ASM-17 | Restricción de componentes | Parcial | Muy alta | Ampliar Tangente, animar/editar límites y resolver todas (ficha). | `tests/test_asm17_alinear.py`; `clon/omnicad/timeline/ops_ensamblar.py` | 2026-11-12 |
-| ASM-18 | Nuevo componente con opciones de Fusion | Parcial | Alta | A partir de cuerpos en comando, Tipo, Externo/diseño y Activar (ASM-9). El menú «Crear componentes a partir de cuerpos» ya promete uno por cuerpo y crea uno con todos (revisión 11/12). | docs/brechas_ensamblar.md § ASM-18; `tests/test_asm18_nuevo_componente.py` | 2026-11-13 |
+| ASM-18 | Nuevo componente con opciones de Fusion | Parcial | Alta | A partir de cuerpos en comando, Tipo, Externo/diseño y Activar (ASM-9). El menú «Crear componentes a partir de cuerpos» ya crea uno por cuerpo (12/12). | docs/brechas_ensamblar.md § ASM-18; `tests/test_asm18_nuevo_componente.py` | 2026-11-13 |
 | ASM-19 | Menú ENSAMBLAR y paneles como Fusion | Parcial | Media | Falta Relación de tangente como comando propio, activar contactos (SC6) y Modo de origen en tres botones (ver ficha). | tests/test_ensamblar_asm20.py; docs/brechas_ensamblar.md § ASM-19 | 2026-11-13 |
 
 ## Capturas de Fusion sin clasificar (2026-11-02)
@@ -287,7 +287,7 @@ Bloqueado 1. Especificación: [plan_cpp.md](../plan_cpp.md).
 
 ### ASM-18 · Nuevo componente con opciones de Fusion
 
-- **Historia (movida de la fila, 2026-11-13):** **Qué:** Nuevo componente vacío y con opciones de Fusion **Queda:** Hecho (2026-11-13): componente vacío (sin cuerpos, por API y por el comando), nombre del componente (campo del comando, `name`), Padre (ya estaba) y «A partir de cuerpos» por API (`from_bodies`: un componente por cuerpo, en un solo deshacer). Falta: «A partir de cuerpos» en el comando (un paso por cuerpo: el comando devuelve un solo paso), Tipo de componente (Estándar o Chapa: OmniCAD no tiene componentes de chapa, la chapa es de cada cuerpo), Externo con Tipo de diseño (crea otro archivo: decidir el alcance) y Activar (activate_component ya existe; falta la casilla «Activar» en el comando). **Evidencia:** docs/brechas_ensamblar.md § ASM-18; `tests/test_asm18_nuevo_componente.py`
+- **Historia (movida de la fila, 2026-11-13):** **Qué:** Nuevo componente vacío y con opciones de Fusion **Queda:** Hecho (2026-11-13): componente vacío (sin cuerpos, por API y por el comando), nombre del componente (campo del comando, `name`), Padre (ya estaba) y «A partir de cuerpos» por API (`from_bodies`: un componente por cuerpo, en un solo deshacer). Hecho (2026-12-12): el menú del navegador «Crear componentes a partir de cuerpos» crea un componente por cuerpo (`tests/test_p23_navegador.py`). Falta: «A partir de cuerpos» en el comando de la tarjeta (un paso por cuerpo: el comando devuelve un solo paso), Tipo de componente (Estándar o Chapa: OmniCAD no tiene componentes de chapa, la chapa es de cada cuerpo), Externo con Tipo de diseño (crea otro archivo: decidir el alcance) y Activar (activate_component ya existe; falta la casilla «Activar» en el comando). **Evidencia:** docs/brechas_ensamblar.md § ASM-18; `tests/test_asm18_nuevo_componente.py`
 
 ### ASM-19 · Menú ENSAMBLAR y paneles como Fusion
 

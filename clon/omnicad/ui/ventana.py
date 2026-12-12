@@ -3102,7 +3102,7 @@ class VentanaPrincipal(QMainWindow):
                    bodies=None if clave == "__raiz__" else [clave])
         elif accion == "buscar_ventana":
             self.buscar_en_ventana(list(estado.cuerpos) if clave == "__raiz__" else [clave])
-        elif accion in ("nuevo_componente", "exportar_malla", "exportar"):
+        elif accion in ("exportar_malla", "exportar"):
             from .acciones_navegador import elementos
             self._seleccion_desde_navegador([] if clave == "__raiz__" else elementos(self, clave))
             self.acciones[accion].trigger()
