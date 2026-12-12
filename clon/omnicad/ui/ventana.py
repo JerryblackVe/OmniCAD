@@ -403,7 +403,8 @@ class VentanaPrincipal(QMainWindow):
         self.navegador.accion.connect(self._accion_navegador)
         self.navegador.renombrado.connect(self._renombrar_desde_navegador)
         self.visor.plano_elegido.connect(self._plano_elegido)
-        self.visor.eleccion_cancelada.connect(self._cancelar_eleccion)
+        self.area.selector_plano.elegido.connect(self._plano_por_nombre)
+        self.visor.eleccion_cancelada.connect(self._esc_eleccion)
         self.visor.eleccion_cancelada.connect(lambda: setattr(self, "_herramienta_pendiente", None))
         self.visor.entidad_elegida.connect(self._clic_en_vista)
         self.visor.clic_vacio.connect(lambda: self._seleccionar([]) if self.panel is None else None)
@@ -3835,11 +3836,28 @@ class VentanaPrincipal(QMainWindow):
             return
         self._eleccion = proposito
         self.area.set_vistas_multiples(False)
+        self._camara_previa = None
+        if self.visor._caja_escena() is None:            # P-468: sin nada que mirar, la cámara vuelve al origen (Esc la devuelve)
+            self._camara_previa = self.visor._camara()
+            self.visor.encuadrar()
         self.visor.set_modo("elegir_plano")
         self.visor.setFocus()
         self.area.mostrar_aviso(aviso)
+        self.area.mostrar_selector_plano(True)
+
+    def _plano_por_nombre(self, ref):
+        """P-468: Superior / Frontal / Lateral elegido con su botón: igual que un clic sobre ese plano."""
+        self._plano_elegido({"ref": ref, "plano": geo.Plano(ref), "marco": None, "tris": None})
+
+    def _esc_eleccion(self):
+        """Esc al elegir un plano: vuelve la cámara que había antes de la elección (P-468)."""
+        previa, self._camara_previa = getattr(self, "_camara_previa", None), None
+        if previa is not None:
+            self.visor._poner_camara(previa)
+        self._cancelar_eleccion()
 
     def _cancelar_eleccion(self):
+        self.area.mostrar_selector_plano(False)
         if self._eleccion is not None:
             self._eleccion = None
             self.area.mostrar_aviso("")

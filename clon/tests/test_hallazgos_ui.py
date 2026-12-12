@@ -535,3 +535,38 @@ def test_encuadrar_pieza_larga_respeta_el_aspecto_de_la_ventana(app_qt):
     visor.resize(400, 900)
     visor.encuadrar(puntos)
     assert 3860 * visor.px_por_mm() / 400 <= 1.0
+
+
+# ---------------------------------------------------------------- P-468: elegir el plano de boceto por nombre
+def test_elegir_plano_por_nombre_marca_el_origen_y_esc_no_mueve_la_camara(v):
+    cam = (v.visor.R.copy(), v.visor.objetivo.copy(), v.visor.distancia)
+    v.crear_boceto()
+    assert not v.area.selector_plano.isHidden() and "origen_plano" in v.visor._capas       # botones y origen a la vista
+    v.visor.eleccion_cancelada.emit()                                                      # Esc
+    assert v.area.selector_plano.isHidden() and "origen_plano" not in v.visor._capas
+    assert np.allclose(v.visor.R, cam[0]) and np.allclose(v.visor.objetivo, cam[1]) and v.visor.distancia == cam[2]
+    v.crear_boceto()
+    botones = {b.text(): b for b in v.area.selector_plano.findChildren(type(v.area.selector_plano.layout().itemAt(0).widget()))}
+    assert list(botones) == ["Superior (XY)", "Frontal (XZ)", "Lateral (YZ)"]
+    botones["Frontal (XZ)"].click()
+    assert v.modo_boceto.activo and np.allclose(v.modo_boceto.plano.normal, g.Plano("XZ").normal)
+    assert v.area.selector_plano.isHidden() and v._eleccion is None
+
+
+def test_la_zona_de_clic_del_plano_es_mayor_que_el_dibujo(v):
+    v.visor.vista("arriba")
+    v.visor.set_modo("elegir_plano")
+    fuera = -4.0 / v.visor.px_por_mm()                                       # ~4 px fuera del cuadro XY, por debajo de su esquina
+    p = v.visor.proyectar((fuera, fuera, 0)).toPoint()
+    hit = v.visor.elegir(p)
+    assert hit is not None and hit["ref"] == "XY"
+    v.visor.set_modo(None)
+    assert v.visor.elegir(p) is None or v.visor.elegir(p)["ref"] != "XY"      # fuera de «elegir plano» no crece
+
+
+def test_elegir_plano_sin_nada_que_mirar_vuelve_al_origen_y_esc_devuelve_la_camara(v):
+    v.visor.objetivo, v.visor.distancia = np.array([40.0, -17.5, 9.0]), 80.0
+    v.crear_boceto()
+    assert np.allclose(v.visor.objetivo, 0) and v.visor.distancia == 250.0          # antes seguía en el centro anterior
+    v.visor.eleccion_cancelada.emit()
+    assert np.allclose(v.visor.objetivo, [40.0, -17.5, 9.0]) and v.visor.distancia == 80.0

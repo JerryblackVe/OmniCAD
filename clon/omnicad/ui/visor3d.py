@@ -1341,6 +1341,8 @@ class Visor3D(QOpenGLWidget):
                         "ventana": Qt.CrossCursor, "mirar": Qt.PointingHandCursor, "elegir_plano": Qt.PointingHandCursor,
                         "sel_ventana": Qt.CrossCursor, "sel_libre": Qt.CrossCursor, "sel_pintura": Qt.PointingHandCursor}
             self.setCursor(cursores.get(modo, Qt.ArrowCursor))
+            # P-468: al elegir plano se marca el origen (0, 0, 0), de donde parte el boceto
+            self.set_capa("origen_plano", [("puntos", np.zeros((1, 3)), NARANJA_PLANO, 12)] if modo == "elegir_plano" else None)
             self.modo_cambiado.emit(modo)
             self.update()
 
@@ -1661,13 +1663,15 @@ class Visor3D(QOpenGLWidget):
         o, d = self.rayo(pos)
         mejor_t, mejor = np.inf, None
         if planos:
+            # P-468: al pedir un plano, la zona de clic crece ~12 px a cada lado (solo el acierto; el dibujo no cambia)
+            mar = 12.0 / self.px_por_mm() if self.eligiendo_planos() else 0.0
             for ref, pl, (u0, v0, u1, v1) in self.planos_elegibles():
                 den = float(d @ pl.normal)
                 if abs(den) < 1e-9:
                     continue
                 t = float((pl.origen - o) @ pl.normal) / den
                 u, v = pl.a_uv(o + d * t)
-                if u0 <= u <= u1 and v0 <= v <= v1 and t < mejor_t:
+                if u0 - mar <= u <= u1 + mar and v0 - mar <= v <= v1 + mar and t < mejor_t:
                     mejor_t, mejor = t, {"ref": ref, "plano": pl, "marco": None, "tris": None}
         if caras and not (mejor is not None and self.eligiendo_planos()):   # B-762: el plano apuntado gana a la cara de atrás
             cortes, tol = self._planos_corte(), max(self.distancia * 3e-3, 1e-3)

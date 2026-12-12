@@ -8,10 +8,10 @@ Elementos que flotan sobre el lienzo 3D, como en Fusion 360:
 Todo está dibujado con QPainter; QOpenGLWidget admite widgets hijos transparentes encima.
 """
 import numpy as np
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QFontMetricsF, QKeySequence, QLinearGradient, QPainter, QPainterPath,
                            QPen, QPolygonF, QRadialGradient, QTransform)
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QToolButton, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QToolButton, QWidget
 
 from . import estilo_asas, temas
 from .iconos import icono
@@ -808,6 +808,25 @@ class CabeceraMovible(QFrame):
                 area.reubicar()
 
 
+class SelectorPlano(QWidget):
+    """P-468: tres botones con el nombre de cada plano de origen (Superior XY · Frontal XZ · Lateral YZ), para elegir sin
+    apuntar al cuadro. `elegido(ref)` lleva "XY", "XZ" o "YZ"."""
+    elegido = Signal(str)
+
+    NOMBRES = (("XY", "Superior (XY)"), ("XZ", "Frontal (XZ)"), ("YZ", "Lateral (YZ)"))
+
+    def __init__(self, padre):
+        super().__init__(padre)
+        fila = QHBoxLayout(self)
+        fila.setContentsMargins(0, 0, 0, 0)
+        for ref, texto in self.NOMBRES:
+            b = QPushButton(texto)
+            b.setToolTip(f"Plano {ref}: dibujar sobre el plano {texto.split()[0].lower()}")
+            b.setFocusPolicy(Qt.NoFocus)           # el foco queda en el visor: Esc sigue cancelando
+            b.clicked.connect(lambda _=False, r=ref: self.elegido.emit(r))
+            fila.addWidget(b)
+
+
 class AreaVisor(QWidget):
     """
     Lienzo 3D con widgets flotantes encima (posicionados en resizeEvent): navegador arriba a la
@@ -844,6 +863,8 @@ class AreaVisor(QWidget):
         self.aviso = QLabel(self)
         self.aviso.setStyleSheet("background: #4a4a4a; color: #ffffff; padding: 5px 10px; border-radius: 3px;")
         self.aviso.hide()
+        self.selector_plano = SelectorPlano(self)      # P-468: elegir el plano de origen por su nombre
+        self.selector_plano.hide()
         from .avisos import AvisoFlotante
         self.toast = AvisoFlotante(self)       # "1 advertencia(s)" abajo a la derecha, como Fusion
 
@@ -938,6 +959,10 @@ class AreaVisor(QWidget):
             self.reubicar()                 # sus propios cambios de tamaño no vuelven a disparar el reacomodo
         finally:
             self._reacomodo = False
+
+    def mostrar_selector_plano(self, activo):
+        self.selector_plano.setVisible(bool(activo))
+        self.reubicar()
 
     def mostrar_aviso(self, texto):
         if texto:
@@ -1134,6 +1159,10 @@ class AreaVisor(QWidget):
         if self.aviso.isVisible():
             self.aviso.move((w - self.aviso.width()) // 2, 12)
             self.aviso.raise_()
+        if self.selector_plano.isVisible():
+            self.selector_plano.adjustSize()
+            self.selector_plano.move((w - self.selector_plano.width()) // 2, 12 + self.aviso.height() + 6)
+            self.selector_plano.raise_()
         if self.toast.isVisible():
             # en el boceto va al lado de la paleta: encima taparía Terminar boceto
             derecha = g.right() if self.paleta is None else self.paleta.x() - 2
