@@ -847,6 +847,7 @@
 
 ## Registro
 - **2026-12-12 · P-467.** Cubo orienta sin encuadrar: `vista`/`vista_direccion(encuadrar=False)` desde `superposiciones.py`; DURACION_VISTA_S 0,15. Test `test_clic_en_el_cubo_orienta_sin_encuadrar` (test_viewcube + vistas_animadas 35 OK, ruff limpio).
+- **2026-12-12 · P-468.** Elegir plano de boceto: botones Superior/Frontal/Lateral (`SelectorPlano`), origen naranja, zona de clic +12 px, sin piezas la cámara vuelve al origen y Esc la devuelve. Tests en test_hallazgos_ui (27 OK), ruff limpio.
 - **2026-12-11 · P-432 (SDK 1.29).** `sdk.MiniaturaVista` y `sdk.ProgresoVista` en la vista del plugin (`sdk_vista.py`, `ui/vista_plugins.py`); la barra se relee cada 0,5 s. Test: `test_sdk_vista.py`.
 - **2026-12-11 · P-443 (SDK 1.25).** Asas de plugin: flecha sobre la cara del resultado, asa propia con enganche y `sdk.Triada`. `sdk.py`, `ui/comandos/plugins.py`, `test_sdk_asas.py`. Rama `item/P-443`, sin mergear.
 - **2026-12-11 · Plan SDK.** Gerardo sacó del plan los ejemplos C/C++ (quitados de P-397 y del plan 3.0) y la placa de video (fila P-284 borrada; su código sigue en main, sin probar con GPU real).
