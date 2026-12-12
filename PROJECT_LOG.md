@@ -4796,3 +4796,4 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - [2026-12-10] Un atajo que reconoce una subforma por su posición relativa a la caja solo vale si no cambió la cantidad de subformas: borrar una pieza achica la caja y otra queda «igual». · Evidencia: `test_sdk_seleccion.py::test_pared_borrada_no_pasa_al_borde_de_abajo`.
 
 - **2026-12-12 · B-1131.** Causa: la prueba dependía del plazo de 5 s del análisis en proceso aparte; en un runner lento no llegaba y la reglada cruzada no se rechazaba. El espía de `test_b_858_repro.py` pide 60 s. Prueba: ese archivo; ruff limpio.
+- **2026-12-12 · B-1133.** Causa: `test_b_855_repro.py` vaciaba la tina bajo el tope de 25 s del kernel (`TOPE_DESFASE`) y un runner cargado lo pasaba. Fixture autouse lo sube a 120 s (el tope lo prueba `test_b1063`). Prueba: ese archivo; ruff limpio.
