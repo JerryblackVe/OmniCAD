@@ -2477,6 +2477,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-12] Antes de borrar el worktree de una rama «ya juntada», correr `git -C <worktree> status --short`: una rama sin commits parece juntada y su worktree puede tener trabajo sin commitear (se perdió el de P-473). · Evidencia: `git branch -d item/P-473` aceptó borrarla sin commits propios y `git worktree remove --force` vació .worktrees/P-473.
 - [2026-12-12] Archivos con saltos mezclados (CRLF y LF): editar sin normalizar y mirar `git diff --stat` tras cada edición. · Evidencia: un editor que pasó `sdk.py` entero a CRLF dio un diff de 3308 líneas (P-397).
 - [2026-12-11] Después de matar un `Popen`, hacer `wait()`: si no, pytest falla por `ResourceWarning`. · Evidencia: `tests/test_ci_tests.py`.
 - [2026-12-11] Antes de dar un rojo de CI por «de Linux», correr lo mismo en la PC. · Evidencia: la humo de B-1118 da las mismas 4 FALLA en Windows.
