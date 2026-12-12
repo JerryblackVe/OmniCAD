@@ -25,7 +25,7 @@ import re
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QPolygonF
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QMenu, QToolTip, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QMenu, QToolTip, QWidget
 from shiboken6 import isValid
 
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
@@ -1747,6 +1747,51 @@ def recordar_valor(tipo, texto):
     RECIENTES[tipo] = lista[:MAX_RECIENTES]
 
 
+class FantasmaMover(Manipulador):
+    """P-454: mientras se mueve o gira con Mover/copiar, el fantasma del original (su caja en gris, arista fina) y una regla
+    del centro de origen al actual con el texto en vivo («23,5 mm · 45°»). Solo dibuja líneas: no toca el kernel. `valores()`
+    devuelve (traslación en mm como vector, ángulo en grados); sin movimiento no se ve nada."""
+    ident = "fantasma_mover"
+    GRIS = (0.62, 0.64, 0.68)
+
+    def __init__(self, caja, valores):
+        self.caja, self.valores = (np.asarray(caja[0], float), np.asarray(caja[1], float)), valores
+        self.centro = (self.caja[0] + self.caja[1]) / 2
+
+    def _mov(self, g):
+        try:
+            d, ang = self.valores(g)
+        except Exception:  # noqa: BLE001 — un valor a medio teclear no dibuja nada
+            return None
+        d = np.asarray(d, float)
+        return (d, float(ang)) if float(np.linalg.norm(d)) > 1e-9 or abs(ang) > 1e-9 else None
+
+    def dibujar(self, g, activo):
+        mov = self._mov(g)
+        if mov is None:
+            return []
+        (x0, y0, z0), (x1, y1, z1) = self.caja
+        v = [np.array([x, y, z]) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
+        aristas = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)]
+        prims = [("lineas", np.array([p for a, b in aristas for p in (v[a], v[b])]), self.GRIS, 1.0)]
+        if float(np.linalg.norm(mov[0])) > 1e-9:
+            prims.append(("lineas", np.array([self.centro, self.centro + mov[0]]), self.GRIS, 1.6))
+        return prims
+
+    def regla(self, g):
+        """(texto, punto 3D donde se pone) de la regla en vivo, o None sin movimiento."""
+        mov = self._mov(g)
+        if mov is None:
+            return None
+        d, ang = mov
+        partes = []
+        if float(np.linalg.norm(d)) > 1e-9:
+            partes.append(f"{np.linalg.norm(d):.1f} mm".replace(".", ","))
+        if abs(ang) > 1e-9:
+            partes.append(f"{ang:.1f}°".replace(".", ","))
+        return " · ".join(partes), self.centro + d / 2
+
+
 # ---------------------------------------------------------------- gestor
 class GestorManipuladores(QObject):
     """Une los manipuladores de un comando con el visor y el panel (ver el docstring del módulo)."""
@@ -1768,6 +1813,7 @@ class GestorManipuladores(QObject):
         self._redibujo_pendiente = False
         self._decimales = 2
         self._cursor = None
+        self._regla = None              # P-454: QLabel con la regla en vivo de Mover/copiar
         self.trazo = None               # `Trazo` en curso
         self._tragar_soltar = False
         self._sano = None               # B-345: valores del asa agarrada con la última previa sana
@@ -1863,7 +1909,34 @@ class GestorManipuladores(QObject):
         self._firma = self._firma_camara()
         self._huella = _huella(huella)
         self.visor.set_capa(CAPA, (contornos + prims) or None)
+        self._etiqueta_regla()
         self.sincronizar_cajas()
+
+    def _etiqueta_regla(self):
+        """P-454: el texto de la regla en vivo (distancia y ángulo) junto a la línea del fantasma; sin movimiento, oculto."""
+        dato = None
+        for m in self.manips:
+            if hasattr(m, "regla"):
+                dato = m.regla(self)
+                break
+        if dato is None:
+            if self._regla is not None:
+                self._regla.hide()
+            return
+        if self._regla is None:
+            self._regla = QLabel(self.visor)
+            self._regla.setObjectName("regla_mover")
+            self._regla.setStyleSheet("QLabel#regla_mover { background: #ffffff; color: #1d1d1d; border: 1px solid #a8a8a8; "
+                                      "padding: 1px 4px; }")
+            self._regla.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self._regla.setText(dato[0])
+        self._regla.adjustSize()
+        q = self.visor.proyectar(dato[1])
+        if q is None:
+            self._regla.hide()
+            return
+        self._regla.move(round(q.x() - self._regla.width() / 2), round(q.y()) - 24)
+        self._regla.show()
 
     def mostrar_previa(self, prims):
         """Dibujo extra de la vista previa del comando (p. ej. el agujero en rojo); None lo borra."""
@@ -1877,6 +1950,8 @@ class GestorManipuladores(QObject):
             self.redibujar()
             return
         self.visor.set_capa(CAPA, None)
+        if self._regla is not None:
+            self._regla.hide()
         for caja in self.cajas.values():
             caja.hide()
 
@@ -1892,6 +1967,9 @@ class GestorManipuladores(QObject):
         except (RuntimeError, TypeError):
             pass
         self._restaurar_cursor()
+        if self._regla is not None:
+            self._regla.deleteLater()
+            self._regla = None
         self.visor.set_capa(CAPA, None)
         self.visor.set_capa(CAPA_PREVIA, None)
         for caja in self.cajas.values():
