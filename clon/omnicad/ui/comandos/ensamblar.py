@@ -16,7 +16,9 @@ from ..comando import (Botones, Casilla, Comando, ErrorComando, Expresion, Lista
                        Seleccion, Texto, exigir, hit_desde_ref, hits_cuerpos as _hits_cuerpos, ref1, refs)
 from . import registrar
 
-_BOTONES_MODO = {k: (t, f"modo_{k}") for k, t in MODOS_POSICION.items()}      # tres botones, como el Modo de origen de Fusion
+_BOTONES_MODO = {"simple": (MODOS_POSICION["simple"], "modo_simple"),             # tres botones, como el Modo de origen de Fusion
+                 "entre_caras": (MODOS_POSICION["entre_caras"], "modo_entre_caras"),
+                 "interseccion": (MODOS_POSICION["interseccion"], "modo_interseccion")}
 SNAP = {"cara", "arista", "vertice", "plano", "eje", "punto", "curva_boceto"}
 EJE_PROPIO = {"arista", "eje", "cara", "curva_boceto"}      # un eje de movimiento propio: arista, eje de construcción, cilindro
 NOMBRE_MOVIMIENTO = {"giro": "Giro", "giro2": "Giro 2 (cabeceo)", "giro3": "Giro 3 (guiñada)",

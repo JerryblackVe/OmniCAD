@@ -38,7 +38,8 @@ PALETA_COMPONENTES = [QColor(*c) for c in aspectos_doc.PALETA_COMPONENTES]
 ICONO_TIPO = {"boceto": "boceto", "importar_step": "importar", "importar_iges": "importar_iges",
               "operacion_base": "operacion_base", "insertar_malla": "insertar_malla",
               "insertar_diseno": "insertar_diseno", "grafo": "grafo",
-              "calibracion_holguras": "calibracion_holguras", "copiar_componente": "duplicar_con_uniones"}
+              "calibracion_holguras": "calibracion_holguras", "copiar_componente": "duplicar_con_uniones",
+              "fijar_componente": "fijar_componente"}
 
 
 def icono_operacion(op):
