@@ -29,7 +29,7 @@ HERRAMIENTAS = {
     "chaflan_3d": "chamfer", "quitar_empalmes": "remove_fillets", "vaciado": "shell", "desmoldeo": "draft",
     "combinar": "boolean_operation", "desfase": "offset_faces", "desfase_cara": "offset_faces",
     "celosia": "create_lattice_infill",
-    "mover_copiar": "move_body", "apoyar": "drop_to_plane", "suprimir": "suppress_feature", "plugins": "list_plugins",
+    "mover_copiar": "move_body", "apoyar": "drop_to_plane", "suprimir": "suppress_feature", "plugins": "list_plugins", "macro_grabar": "record_macro",
     "eliminar_caras": "delete_faces", "eliminar_operaciones": "remove_features", "reemplazar_primitivas": "replace_with_primitive",
     "material_fisico": "set_material", "aspecto": "set_appearance", "parametros": "set_parameter",
     "lista_materiales": "get_bill_of_materials", "boceto": "create_sketch", "medir": "measure_distance", "propiedades": "get_properties", "contactos_activar": "set_contact_mode", "contactos_todos": "set_contact_mode",
