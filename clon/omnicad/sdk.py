@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.49"
+VERSION_SDK = "1.50"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")

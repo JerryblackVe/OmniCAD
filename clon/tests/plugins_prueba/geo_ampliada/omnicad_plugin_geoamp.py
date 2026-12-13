@@ -2,7 +2,7 @@
 from omnicad import sdk
 from omnicad.sdk import Operacion, Plugin, aplicar_resultado, geo
 
-plugin = Plugin(2, sdk_minimo="1.49", descripcion="Combina dos cajas con una booleana y mide su caja envolvente.")
+plugin = Plugin(2, sdk_minimo="1.50", descripcion="Combina dos cajas con una booleana y mide su caja envolvente.")
 
 
 @plugin.herramienta("combinar", "Une, corta o interseca dos cajas de 20 mm y devuelve su volumen y su caja envolvente.")

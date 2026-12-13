@@ -1,4 +1,4 @@
-"""P-529: `sdk.geo.caja_envolvente`, `sdk.geo.booleano` (SDK 1.47) y `desfasar_cara`, `solevar` y `texto_a_caras` (SDK 1.49), directo y desde un plugin empaquetado."""
+"""P-529: `sdk.geo.caja_envolvente`, `sdk.geo.booleano` (SDK 1.47) y `desfasar_cara`, `solevar` y `texto_a_caras` (SDK 1.50), directo y desde un plugin empaquetado."""
 import math
 
 import pytest
@@ -12,7 +12,7 @@ def test_geo_publica_caja_envolvente_y_booleano_son_las_del_nucleo():
     assert sdk.geo.caja_envolvente is nucleo.caja_envolvente and sdk.geo.booleano is nucleo.booleano
     assert (sdk.geo.desfasar_cara, sdk.geo.solevar, sdk.geo.texto_a_caras) == (
         nucleo.desfasar_cara, nucleo.solevar, nucleo.texto_a_caras)
-    assert sdk._version(sdk.VERSION_SDK) >= sdk._version("1.49")
+    assert sdk._version(sdk.VERSION_SDK) >= sdk._version("1.50")
 
 
 def test_caja_envolvente_y_booleanas():
