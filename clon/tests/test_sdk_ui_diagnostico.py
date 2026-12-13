@@ -65,7 +65,7 @@ def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, disponibl
 
     try:
         dlg.diagnostico.click()
-        assert not dlg.lista.isEnabled() and dlg.diagnostico.text() == "Cancelar prueba"
+        assert not dlg.boton_ok.isEnabled() and dlg.diagnostico.text() == "Cancelar prueba"
         liberar.set()
         hasta_fin()
         assert llamadas == [False]
@@ -82,7 +82,7 @@ def test_diagnostico_no_bloquea_y_autoprueba_al_autorizar(monkeypatch, disponibl
         assert dlg._hilo_diagnostico is not None
         liberar.set()
         hasta_fin()
-        assert llamadas == [False, True] and dlg.lista.isEnabled()
+        assert llamadas == [False, True] and dlg.boton_ok.isEnabled()
         assert "<b>texto</b>" in dlg.detalle_diagnostico.toPlainText()
         assert dlg.estado.text() == ("✓ Pruebas aprobadas" if aprobada else "⚠ Diagnóstico con fallas")
         assert estado["autorizado"]

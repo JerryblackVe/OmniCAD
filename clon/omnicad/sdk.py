@@ -11,6 +11,7 @@ import re
 import sys
 from collections import Counter
 from contextlib import suppress
+from email.parser import Parser
 from dataclasses import asdict, dataclass, fields
 from importlib import import_module
 from importlib.metadata import entry_points
@@ -69,6 +70,8 @@ _TOPE_TEXTO = 1000
 _TOPE_CAPAS = 20      # capas de dibujos por plugin y documento
 _TOPE_REQUIERE = 8    # plugins de los que uno puede depender
 _NUMEROS_VERSION = re.compile(r"\d+(\.\d+)*")
+_TOPE_CABECERA = 65536   # de METADATA solo se lee la cabecera (versión y resumen)
+_TOPE_RESUMEN = 300      # letras de la descripción que muestra la tarjeta del plugin
 EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado",
            "paso_borrado", "paso_suprimido", "cambio_deshecho", "cambio_rehecho", "parametro_cambiado",
            "seleccion_cambiada", "documento_cerrado",                                              # desde SDK 1.10
@@ -432,17 +435,34 @@ def _es_mas_vieja(version, minima):
     return a + (0,) * (largo - len(a)) < b + (0,) * (largo - len(b))
 
 
-def _version_de_paquete(punto, ruta):
-    """Versión del paquete del plugin (METADATA de la rueda o del paquete instalado); None si no se puede leer."""
+def _metadatos_de_paquete(punto, ruta):
+    """(versión, resumen) del paquete del plugin, leídos de su METADATA sin importarlo; None donde no se pueden leer."""
     try:
         if ruta is None:
-            return getattr(getattr(punto, "dist", None), "version", None)
+            dist = punto.dist
+            return dist.version, dist.metadata.get("Summary")
         with ZipFile(ruta) as zip_:
             meta = next(n for n in zip_.namelist() if n.count("/") == 1 and n.endswith(".dist-info/METADATA"))
-            return next(linea[9:].strip() for linea in zip_.read(meta).decode("utf-8").splitlines()
-                        if linea.startswith("Version: "))
+            with zip_.open(meta) as archivo:      # solo la cabecera: el archivo es de otro
+                cabecera = Parser().parsestr(archivo.read(_TOPE_CABECERA).decode("utf-8", "replace"), headersonly=True)
+        return cabecera["Version"], cabecera["Summary"]
     except Exception:    # noqa: BLE001 — sin versión, solo falla quien pide una mínima
-        return None
+        return None, None
+
+
+def _version_de_paquete(punto, ruta):
+    """Versión del paquete del plugin (METADATA de la rueda o del paquete instalado); None si no se puede leer."""
+    return _metadatos_de_paquete(punto, ruta)[0]
+
+
+def detalles_plugins():
+    """{id: {version, descripcion}} de los plugins Python instalados, de su METADATA y sin importar su código (P-492)."""
+    detalles = {}
+    for punto, ruta in _entradas():
+        if _id_valido(punto.name):
+            version, resumen = _metadatos_de_paquete(punto, ruta)
+            detalles[punto.name] = {"version": version, "descripcion": " ".join((resumen or "").split())[:_TOPE_RESUMEN]}
+    return detalles
 
 
 def _comprobar_dependencia(nombre, minima):

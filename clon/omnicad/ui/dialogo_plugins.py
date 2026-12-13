@@ -2,22 +2,25 @@
 import logging
 import os
 import re
+import shutil
 import tempfile
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QStandardPaths, Qt, QTimer
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton,
-                               QSpinBox, QToolButton, QVBoxLayout)
+from PySide6.QtCore import QSettings, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+                               QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
+                               QPushButton, QSpinBox, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
-from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_diagnostico_nativo, sdk_gestor_nativo, sdk_paquetes,
-                sdk_permisos, sdk_recarga)
-from . import temas
+from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_descarga, sdk_diagnostico_nativo, sdk_gestor_nativo,
+                sdk_paquetes, sdk_permisos, sdk_recarga)
+from . import iconos, temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
 
 _LOG = logging.getLogger(__name__)
 _CARPETA_PLUGIN = "plugins/ultima_carpeta"
+_LADO_ICONO = 32          # el ícono de cada tarjeta de plugin
 _TOPE_AVISO = 20000      # letras de cada aviso de licencia en la ventana
 _PERMISOS = {"motores": "Correr sus programas, fuera de OmniCAD", "solidos": "Leer y escribir sólidos (STEP)",
              "mallas": "Leer y escribir mallas (STL)", "aplicar_resultados": "Cambiar tu diseño con el resultado",
@@ -140,6 +143,111 @@ def instalar_rueda(dialogo, ruta, nombre=None, version=None):
     return sdk.instalar_plugin(ruta, nombre)
 
 
+class TarjetaPlugin(QFrame):
+    """P-492: un plugin de la lista: ícono, nombre, versión, etiqueta, descripción siempre a la vista, interruptor de
+    activar, «Mostrar carpeta» y «Eliminar»; lo avanzado va plegado en «Más opciones». Solo se dibuja: lo que hace cada
+    botón lo decide DialogoPlugins."""
+
+    def __init__(self, nombre, version, descripcion, etiqueta, interruptor):
+        super().__init__()
+        self.nombre, self.descripcion, self.item = nombre, descripcion, None
+        self.setObjectName("tarjeta_plugin")
+        self.setAttribute(Qt.WA_StyledBackground)
+        raiz = QVBoxLayout(self)
+        raiz.setContentsMargins(*(temas.ESPACIO_3,) * 4)
+        raiz.setSpacing(temas.ESPACIO_2)
+        arriba = QHBoxLayout()
+        arriba.setSpacing(temas.ESPACIO_3)
+        self.icono = QLabel()
+        self.icono.setPixmap(iconos.pixmap("plugins", _LADO_ICONO))
+        arriba.addWidget(self.icono, 0, Qt.AlignTop)
+        textos = QVBoxLayout()
+        textos.setSpacing(temas.ESPACIO_1)
+        titulo = QHBoxLayout()
+        titulo.setSpacing(temas.ESPACIO_2)
+        self.titulo = QLabel(nombre)
+        temas.poner_rol(self.titulo, "titulo")
+        self.version = QLabel(f"versión {version}" if version else "")
+        temas.poner_rol(self.version, "tenue")
+        self.etiqueta = QLabel()
+        titulo.addWidget(self.titulo)
+        titulo.addWidget(self.version)
+        titulo.addWidget(self.etiqueta)
+        titulo.addStretch(1)
+        textos.addLayout(titulo)
+        self.texto = QLabel(descripcion or "Sin descripción", wordWrap=True)
+        temas.poner_rol(self.texto, "tenue")
+        textos.addWidget(self.texto)
+        arriba.addLayout(textos, 1)
+        self.interruptor = QCheckBox("Activar", toolTip="Activarlo al tocar Aceptar")
+        self.interruptor.setVisible(interruptor)
+        arriba.addWidget(self.interruptor, 0, Qt.AlignTop)
+        raiz.addLayout(arriba)
+        abajo = QHBoxLayout()
+        self.carpeta = QPushButton("Mostrar carpeta", toolTip="Abrir la carpeta de este plugin")
+        self.eliminar = QPushButton("Eliminar", toolTip="Eliminar este plugin")
+        self.mas = QToolButton(text="Más opciones", checkable=True, toolTip="Correr, actualizar, autorizar y más")
+        self.mas.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.mas.setArrowType(Qt.RightArrow)
+        self.mas.toggled.connect(lambda abierto: self.mas.setArrowType(Qt.DownArrow if abierto else Qt.RightArrow))
+        abajo.addWidget(self.carpeta)
+        abajo.addWidget(self.eliminar)
+        abajo.addStretch(1)
+        abajo.addWidget(self.mas)
+        raiz.addLayout(abajo)
+        self.zona = QWidget()           # acá se muestran las acciones del plugin elegido
+        QVBoxLayout(self.zona).setContentsMargins(0, 0, 0, 0)
+        self.zona.hide()
+        raiz.addWidget(self.zona)
+        self.poner_etiqueta(*(etiqueta or ("", "tenue")))
+
+    def poner_etiqueta(self, texto, rol):
+        self.etiqueta.setText(texto)
+        self.etiqueta.setVisible(bool(texto))
+        temas.poner_rol(self.etiqueta, rol)
+
+    def plegar(self):
+        self.mas.blockSignals(True)
+        self.mas.setChecked(False)
+        self.mas.setArrowType(Qt.RightArrow)
+        self.mas.blockSignals(False)
+        self.zona.hide()
+
+    def elegida(self, si):
+        self.setProperty("actual", si)
+        estilo = self.style()
+        estilo.unpolish(self)
+        estilo.polish(self)
+
+
+class _FilaTarjeta(QStyledItemDelegate):
+    """La tarjeta dibuja todo: la fila no pinta su tilde ni su texto y la tarjeta ocupa la fila entera."""
+
+    def paint(self, painter, option, index):
+        pass
+
+    def updateEditorGeometry(self, editor, option, index):
+        editor.setGeometry(option.rect)
+
+
+class _ListaTarjetas(QListWidget):
+    """Avisa cuando cambia de ancho: cada tarjeta ocupa todo el ancho y su alto depende de él."""
+    redimensionada = Signal()
+
+    def resizeEvent(self, evento):
+        super().resizeEvent(evento)
+        self.redimensionada.emit()
+
+    def keyPressEvent(self, evento):
+        """Espacio activa o desactiva el plugin elegido: con un widget por fila, Qt ya no lo hace solo."""
+        item = self.currentItem()
+        if evento.key() == Qt.Key_Space and item is not None and item.flags() & Qt.ItemIsUserCheckable:
+            if item.flags() & Qt.ItemIsEnabled:
+                item.setCheckState(Qt.Unchecked if item.checkState() == Qt.Checked else Qt.Checked)
+            return
+        super().keyPressEvent(evento)
+
+
 class DialogoPlugins(QDialog):
     """Selecciona complementos de confianza y recarga los activos cuyo código cambió (P-407)."""
 
@@ -148,30 +256,47 @@ class DialogoPlugins(QDialog):
         self.setWindowTitle("Plugins")
         self.setObjectName("dlg_plugins")
         self.ensurePolished()     # con la letra del tema: que un error de 60 letras entre en un renglón (UX-9, UX-17)
-        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 84)  # el pie lleva 5 botones
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 84)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Activá solo plugins de confianza.", wordWrap=True))
-        self.lista = QListWidget()
+        arriba = QHBoxLayout()
+        self.instalar = QPushButton("Instalar plugin…", toolTip="Elegir un plugin de tu computadora")
+        self.instalar.clicked.connect(self._instalar)
+        self.desde_url = QPushButton("Instalar desde URL…", toolTip="Bajar un plugin de una release de GitHub")
+        self.desde_url.clicked.connect(self._instalar_url)
+        self.buscar = QLineEdit(placeholderText="Buscar plugin", clearButtonEnabled=True,
+                                toolTip="Buscar por nombre o descripción")
+        self.buscar.textChanged.connect(self._filtrar)
+        arriba.addWidget(self.instalar)
+        arriba.addWidget(self.desde_url)
+        arriba.addWidget(self.buscar, 1)
+        layout.addLayout(arriba)
+        self.lista = _ListaTarjetas()
+        self.lista.setItemDelegate(_FilaTarjeta(self.lista))
+        self.lista.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)     # la tarjeta se adapta al ancho
+        self.lista.setSpacing(temas.ESPACIO_1)
         self.lista.setMinimumHeight(self.fontMetrics().lineSpacing() * 4)
+        self.lista.redimensionada.connect(self._ajustar)
         layout.addWidget(self.lista, 1)
+        # Las acciones del plugin elegido: una sola caja que se muestra dentro de su tarjeta («Más opciones»).
         # Se crean en orden de importancia; `_acomodar` muestra solo los que sirven para el elegido.
-        self.recargar = QPushButton("Recargar", self)
+        self.opciones = QWidget(self)
+        self.opciones.hide()
+        self.recargar = QPushButton("Recargar", self.opciones)
         self.recargar.clicked.connect(lambda: self._recargar())     # `clicked` manda un bool: no es la ruta
-        self.autorizar = QPushButton("Autorizar…", self)
+        self.autorizar = QPushButton("Autorizar…", self.opciones)
         self.autorizar.clicked.connect(self._autorizar)
-        self.correr = QPushButton("Correr tarea…", self)
+        self.correr = QPushButton("Correr tarea…", self.opciones)
         self.correr.clicked.connect(self._correr)
-        self.diagnostico = QPushButton("Diagnosticar", self)
+        self.diagnostico = QPushButton("Diagnosticar", self.opciones)
         self.diagnostico.setAutoDefault(False)
         self.diagnostico.clicked.connect(self._diagnosticar)
-        self.actualizar = QPushButton("Actualizar…", self)
+        self.actualizar = QPushButton("Actualizar…", self.opciones)
         self.actualizar.clicked.connect(self._actualizar)
-        self.preferencias = QPushButton("Preferencias…", self)
+        self.preferencias = QPushButton("Preferencias…", self.opciones)
         self.preferencias.clicked.connect(self._preferencias)
-        self.eliminar = QPushButton("Eliminar…", self)
-        self.eliminar.clicked.connect(self._eliminar)
-        self.acciones = QGridLayout()
-        layout.addLayout(self.acciones)
+        self.acciones = QGridLayout(self.opciones)
+        self.acciones.setContentsMargins(0, 0, 0, 0)
         self.detalle_diagnostico = QPlainTextEdit(readOnly=True)
         self.detalle_diagnostico.setMaximumHeight(self.fontMetrics().lineSpacing() * 8)
         self.detalle_diagnostico.hide()
@@ -187,27 +312,31 @@ class DialogoPlugins(QDialog):
         layout.addWidget(self.estado)
         pie = _pie(self, layout, "Marcá los plugins que querés usar y tocá Aceptar.\n"
                    "Salen en UTILIDADES › COMPLEMENTOS.", self._guardar)
-        self.instalar = QPushButton("Instalar plugin…")
-        self.instalar.setToolTip("Elegir un plugin de tu computadora")
-        self.instalar.clicked.connect(self._instalar)
-        pie.insertWidget(1, self.instalar)
-        self.setTabOrder(self.boton_ayuda, self.instalar)
-        self.setTabOrder(self.instalar, self.boton_cancelar)
         # B-1163: el ancho mínimo por letras no alcanza con la letra grande o la pantalla escalada: el pie entero entra.
         margen = layout.contentsMargins()
         self.setMinimumWidth(max(self.minimumWidth(), pie.minimumSize().width() + margen.left() + margen.right()))
         # Alto de partida: al elegir otro plugin cambia la lista, no la ventana.
-        self.resize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 22)
+        self.resize(self.minimumWidth(), self.fontMetrics().lineSpacing() * 28)
         self._items = {}
         self._nativos = {}
+        self._bajada = None      # (hilo, resultado, botones) mientras baja un plugin de una URL (P-493)
+        self._reloj_bajada = QTimer(self, interval=150)
+        self._reloj_bajada.timeout.connect(self._revisar_bajada)
+        self._tarjetas = {}      # id → su TarjetaPlugin (todas: tildables, nativos y no disponibles)
         self._editables = set()
         self.tarea = None        # plugin cuya tarea abre la ventana al cerrar esta tarjeta (ver _correr)
         self.lista.currentItemChanged.connect(self._olvidar_resultado)     # antes: el nuevo puede decir lo suyo
+        self.lista.currentItemChanged.connect(self._plegar_otras)
         self.lista.currentItemChanged.connect(self._habilitar_edicion)
+        self.lista.itemChanged.connect(self._sincronizar_interruptor)
         self._listar(set(sdk.autorizados()) | ({marcar} if marcar else set()))   # P-450: tildado, se activa con Aceptar
 
     def _listar(self, seleccion):
+        abierta = next((n for n, tarjeta in self._tarjetas.items() if tarjeta.mas.isChecked()), None)
+        self.opciones.hide()
+        self.opciones.setParent(self)     # la caja de acciones no se borra con la tarjeta que la llevaba
         self._editables = set()
+        self._tarjetas.clear()
         self.lista.clear()
         self._items.clear()
         self._nativos.clear()
@@ -217,36 +346,51 @@ class DialogoPlugins(QDialog):
             instalados = sdk.plugins_instalados()
             self._editables = sdk.plugins_editables()
             nativos = sdk_gestor_nativo.instalados()
+            detalles = sdk.detalles_plugins()
         except Exception:
             _LOG.exception("No se pudieron descubrir plugins")
             _decir(self.estado, "No se pudieron listar los plugins", True)
             self.boton_ok.setEnabled(False)
             self.instalar.setEnabled(False)
+            self.desde_url.setEnabled(False)
             return False
+        autorizados = set(sdk.autorizados())
         for nombre in sorted(set(instalados) | seleccion):
             cantidad = instalados.get(nombre, 0)
             texto = nombre if cantidad == 1 else f"{nombre} (no disponible)"
             item = QListWidgetItem(texto, self.lista)
+            item.setData(Qt.UserRole, nombre)
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked if nombre in seleccion and cantidad == 1 else Qt.Unchecked)
+            detalle = detalles.get(nombre, {})
+            descripcion = detalle.get("descripcion") or (sdk.CARGADOS[nombre].descripcion if nombre in sdk.CARGADOS else "")
+            etiqueta = ("Autorizado", "ok") if nombre in autorizados and cantidad == 1 else None
+            aviso = None
             if cantidad != 1:
                 item.setFlags(item.flags() & ~Qt.ItemIsEnabled)
-                item.setToolTip("No disponible: ausente o duplicado")
+                aviso = "No disponible: ausente o duplicado"
+                descripcion = descripcion or aviso
             else:
                 self._items[nombre] = item
                 if nombre in sdk.ERRORES_CARGA:
                     item.setText(f"{nombre} (no cargó)")
-                    item.setToolTip(f"No disponible: {_motivo(sdk.ERRORES_CARGA[nombre], 300)}")
+                    aviso = f"No disponible: {_motivo(sdk.ERRORES_CARGA[nombre], 300)}"
+                    etiqueta = ("No cargó", "error")
                 elif nombre in sdk.CARGADOS:
-                    item.setToolTip(sdk.CARGADOS[nombre].descripcion or "Activo")
+                    aviso = sdk.CARGADOS[nombre].descripcion or "Activo"
+            self._poner_tarjeta(nombre, item, detalle.get("version"), descripcion, etiqueta, cantidad == 1, aviso)
         for nombre, registro in nativos.items():    # no se tildan: se autorizan con su ventana
             datos = sdk_gestor_nativo.resumen(registro)
             item = QListWidgetItem(f"{nombre} {datos['version']} "
                                    f"({'autorizado' if datos['granted'] else 'sin autorizar'})", self.lista)
+            item.setData(Qt.UserRole, nombre)
             item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
-            item.setToolTip(datos["publisher"]["message"] + "\n" + (datos["unavailable_reason"]
-                            or datos["isolation_notice"] or "Plugin nativo: corre fuera de OmniCAD"))
+            aviso = datos["publisher"]["message"] + "\n" + (datos["unavailable_reason"]
+                    or datos["isolation_notice"] or "Plugin nativo: corre fuera de OmniCAD")
+            titulos = ", ".join(t["title"] for t in datos["tasks"])
             self._nativos[nombre] = item
+            self._poner_tarjeta(nombre, item, datos["version"], f"Tareas: {titulos}" if titulos else "Plugin nativo",
+                                ("Autorizado", "ok") if datos["granted"] else ("Sin autorizar", "tenue"), False, aviso)
         self._habilitar_edicion()
         if nativos and (aviso := sdk_aislamiento_nativo.estado_aislamiento().get("notice")):
             _decir(self.estado, aviso)
@@ -254,10 +398,74 @@ class DialogoPlugins(QDialog):
             _decir(self.estado, "No hay plugins instalados")
         if "OMNICAD_PLUGINS" in os.environ:
             self.instalar.setEnabled(False)
+            self.desde_url.setEnabled(False)
             self.lista.setEnabled(False)
             self.boton_ok.setEnabled(False)
             _decir(self.estado, "Controlado por OMNICAD_PLUGINS")
+        self._ajustar()
+        self._filtrar()
+        if abierta in self._tarjetas:     # una acción (autorizar, actualizar…) no cierra lo que la persona abrió
+            self._tarjetas[abierta].mas.setChecked(True)
         return True
+
+    def _poner_tarjeta(self, nombre, item, version, descripcion, etiqueta, interruptor, aviso):
+        tarjeta = TarjetaPlugin(nombre, version, descripcion, etiqueta, interruptor)
+        tarjeta.item = item
+        tarjeta.setToolTip(aviso or "")
+        tarjeta.setEnabled(bool(item.flags() & Qt.ItemIsEnabled))
+        tarjeta.interruptor.setChecked(item.checkState() == Qt.Checked)
+        self.lista.setItemWidget(item, tarjeta)
+        self._tarjetas[nombre] = tarjeta
+        # Tocar algo de una tarjeta la elige: los botones de «Más opciones» actúan sobre la elegida.
+        tarjeta.interruptor.toggled.connect(lambda marcado, i=item: (
+            self.lista.setCurrentItem(i), i.setCheckState(Qt.Checked if marcado else Qt.Unchecked)))
+        tarjeta.carpeta.clicked.connect(lambda _=False, n=nombre: self._mostrar_carpeta(n))
+        tarjeta.eliminar.clicked.connect(lambda _=False, i=item: (self.lista.setCurrentItem(i), self._eliminar()))
+        tarjeta.mas.toggled.connect(lambda abierto, n=nombre: self._abrir_opciones(n, abierto))
+
+    def _sincronizar_interruptor(self, item):
+        """El tilde de la lista (Espacio, o el interruptor de la tarjeta) y el interruptor muestran lo mismo."""
+        tarjeta = self._tarjetas.get(item.data(Qt.UserRole))
+        if tarjeta is not None and tarjeta.interruptor.isChecked() != (item.checkState() == Qt.Checked):
+            tarjeta.interruptor.blockSignals(True)
+            tarjeta.interruptor.setChecked(item.checkState() == Qt.Checked)
+            tarjeta.interruptor.blockSignals(False)
+
+    def _plegar_otras(self, actual, anterior):
+        """«Más opciones» es de una sola tarjeta a la vez: la elegida. Con una prueba corriendo no se cambia de plugin."""
+        if self._hilo_diagnostico is not None and anterior is not None and actual is not anterior:
+            self.lista.setCurrentItem(anterior)
+            return
+        for tarjeta in self._tarjetas.values():
+            tarjeta.elegida(tarjeta.item is actual)
+            if tarjeta.item is not actual and tarjeta.mas.isChecked():
+                tarjeta.plegar()
+        self._ajustar()
+
+    def _abrir_opciones(self, nombre, abierto):
+        tarjeta = self._tarjetas[nombre]
+        if abierto:
+            self.lista.setCurrentItem(tarjeta.item)       # pliega las demás y deja las acciones para esta
+            tarjeta.zona.layout().addWidget(self.opciones)
+            self.opciones.show()
+        tarjeta.zona.setVisible(abierto)
+        self._ajustar()
+
+    def _ajustar(self):
+        """Cada tarjeta ocupa el ancho de la lista y el alto que su texto necesita con ese ancho."""
+        ancho = self.lista.viewport().width() - 2 * self.lista.spacing()     # con su espacio a cada lado
+        for tarjeta in self._tarjetas.values():
+            tarjeta.layout().activate()
+            tarjeta.item.setSizeHint(QSize(ancho, tarjeta.layout().totalHeightForWidth(ancho)))
+
+    def _filtrar(self, *_):
+        texto = self.buscar.text().strip().lower()
+        for nombre, tarjeta in self._tarjetas.items():
+            tarjeta.item.setHidden(texto not in f"{nombre} {tarjeta.descripcion}".lower())
+
+    def _mostrar_carpeta(self, nombre):
+        carpeta = sdk_gestor_nativo.carpeta() / nombre if nombre in self._nativos else sdk.carpeta_datos() / "plugins"
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(carpeta)))
 
     def _nombre_elegido(self):
         return next((n for n, item in (*self._items.items(), *self._nativos.items())
@@ -271,12 +479,25 @@ class DialogoPlugins(QDialog):
         """Instalado desde «Instalar plugin…»: uno externo (pip) no se actualiza ni se elimina acá."""
         return nombre in self._items and (sdk.carpeta_datos() / "plugins" / f"{nombre}.whl").is_file()
 
-    def _a_recargar(self):
-        """El elegido, si está activado; con OMNICAD_PLUGINS la lista está bloqueada: todos los de la variable."""
+    def _a_recargar(self, nombre=None):
+        """`nombre` (por defecto el elegido), si está activado; con OMNICAD_PLUGINS la lista está bloqueada: todos los
+        de la variable."""
         activos = [n for n in sdk.autorizados() if n in self._items]
         if "OMNICAD_PLUGINS" in os.environ:
             return activos
-        return [n for n in activos if n == self._nombre_elegido()]
+        return [n for n in activos if n == (nombre or self._nombre_elegido())]
+
+    def _acciones_de(self, nombre):
+        """(botón, ¿sirve?) de «Más opciones» para este plugin, en el orden en que se muestran."""
+        nativo = nombre in self._nativos
+        con_preferencias = (nombre in sdk.CARGADOS and bool(sdk.CARGADOS[nombre]._preferencias)
+                            or nativo and bool(sdk_gestor_nativo.config(nombre)))
+        botones = [(self.recargar, bool(self._a_recargar(nombre))), (self.autorizar, nativo), (self.correr, nativo),
+                   (self.diagnostico, nativo), (self.actualizar, nativo or self._tiene_rueda(nombre)),
+                   (self.preferencias, con_preferencias)]
+        if nativo and sdk_gestor_nativo.concedido(nombre):   # ya autorizado: primero la tarea; «Quitar autorización» al final
+            botones.append(botones.pop(1))
+        return botones
 
     def _recargar(self, ruta=None):
         """P-407: recarga (con `ruta`, antes cambia el .whl) sin cerrar la ventana de Plugins."""
@@ -299,22 +520,30 @@ class DialogoPlugins(QDialog):
                 self.lista.setCurrentItem(self._items.get(nombres[0]))
             _decir(self.estado, "Actualizado" if ruta else "Recargado", ok=True)
 
+    def _motivo_edicion(self, nombre):
+        """Por qué «Actualizar…» o «Eliminar» de este plugin están en gris."""
+        if "OMNICAD_PLUGINS" in os.environ:
+            return "No disponible: configuración externa"
+        if self._rueda_activa(nombre):
+            return "No disponible: destildalo y reiniciá"
+        return "No disponible: externo, activo o en uso"
+
     def _habilitar_edicion(self, *_):
         nombre = self._nombre_elegido()
         nativo = nombre in self._nativos
         habilitado = nombre in self._editables or nativo
-        motivo = "No disponible: externo, activo o en uso"
-        if nombre is None:
-            motivo = "No disponible: elegí un plugin"
-        elif "OMNICAD_PLUGINS" in os.environ:
-            motivo = "No disponible: configuración externa"
-        elif self._rueda_activa(nombre):                              # solo se ve en «Eliminar…»
-            motivo = "No disponible: destildalo y reiniciá"
-        for boton, texto, anda in ((self.actualizar, "Actualizar el plugin elegido",
-                                    habilitado or self._rueda_activa(nombre)),
-                                   (self.eliminar, "Eliminar el plugin elegido", habilitado)):
-            boton.setEnabled(anda)
-            boton.setToolTip(texto if anda else motivo)
+        motivo = "No disponible: elegí un plugin" if nombre is None else self._motivo_edicion(nombre)
+        self.actualizar.setEnabled(habilitado or self._rueda_activa(nombre))
+        self.actualizar.setToolTip("Actualizar el plugin elegido" if self.actualizar.isEnabled() else motivo)
+        for propio, tarjeta in self._tarjetas.items():      # «Eliminar» y «Mostrar carpeta» son de cada tarjeta
+            es_nativo = propio in self._nativos
+            local = es_nativo or self._tiene_rueda(propio)      # uno externo (pip) no se elimina ni se abre acá
+            anda = propio in self._editables or es_nativo
+            tarjeta.eliminar.setVisible(local)
+            tarjeta.carpeta.setVisible(local)
+            tarjeta.eliminar.setEnabled(anda)
+            tarjeta.eliminar.setToolTip("Eliminar este plugin" if anda else self._motivo_edicion(propio))
+            tarjeta.mas.setVisible(any(sirve for _, sirve in self._acciones_de(propio)))
         recargables = self._a_recargar()
         self.recargar.setEnabled(bool(recargables))
         self.recargar.setToolTip("Toma sus cambios sin reiniciar" if recargables else
@@ -346,13 +575,7 @@ class DialogoPlugins(QDialog):
                   if not sdk_gestor_nativo.instalados()[nombre]["manifest"].get("tasks") else None)
         self.correr.setEnabled(motivo is None)
         self.correr.setToolTip(motivo or "Correr una tarea del plugin sobre una copia de los cuerpos")
-        propio = nativo or self._tiene_rueda(nombre)
-        botones = [(self.recargar, bool(recargables)), (self.autorizar, nativo), (self.correr, nativo),
-                   (self.diagnostico, nativo), (self.actualizar, propio), (self.preferencias, con_preferencias),
-                   (self.eliminar, propio)]
-        if concedido:       # ya autorizado: primero la tarea; «Quitar autorización» va al final, junto a «Eliminar…»
-            botones.insert(-1, botones.pop(1))
-        self._acomodar(*botones)
+        self._acomodar(*self._acciones_de(nombre))
         if nombre in sdk.ERRORES_CARGA:
             _decir(self.estado, f"No cargó: {_motivo(sdk.ERRORES_CARGA[nombre])}", True)
 
@@ -438,9 +661,10 @@ class DialogoPlugins(QDialog):
 
         self._buzon_diagnostico = buzon
         self._hilo_diagnostico = threading.Thread(target=correr, daemon=True)
+        # La lista sigue activa (adentro está «Cancelar prueba»): `_plegar_otras` no deja cambiar de plugin.
         self._controles_diagnostico = {control: control.isEnabled() for control in
-            (self.lista, self.instalar, self.actualizar, self.eliminar, self.preferencias,
-             self.autorizar, self.correr, self.boton_ok)}
+            (self.instalar, self.desde_url, self.actualizar, self.preferencias, self.autorizar, self.correr, self.boton_ok,
+             *(c for t in self._tarjetas.values() for c in (t.interruptor, t.eliminar, t.mas)))}
         for control in self._controles_diagnostico:
             control.setEnabled(False)
         self.diagnostico.setText("Cancelar prueba")
@@ -550,8 +774,70 @@ class DialogoPlugins(QDialog):
 
     def _instalar(self):
         ruta = self._elegir_paquete("Instalar plugin")
-        if not ruta:
+        if ruta:
+            self._instalar_ruta(ruta)
+
+    def _pedir_url(self):
+        url, aceptado = QInputDialog.getText(self, "Instalar desde URL", "Enlace del archivo .whl o .omplugin en GitHub:")
+        return url.strip() if aceptado else ""
+
+    def _instalar_url(self):
+        """P-493: baja el archivo en otro hilo (la ventana sigue viva) y lo pasa por el MISMO camino que uno elegido
+        en la computadora: sus permisos y su firma se ven y se aceptan antes de instalar; activar es otro paso."""
+        url = self._pedir_url()
+        if not url or self._bajada is not None:
             return
+        try:
+            sdk_descarga.validar_url(url)
+        except sdk_descarga.ErrorDescarga as exc:
+            _decir(self.estado, str(exc), True)
+            return
+        _decir(self.estado, "Bajando…")
+        previos = {boton: boton.isEnabled() for boton in (self.instalar, self.desde_url)}
+        for boton in previos:
+            boton.setEnabled(False)
+        resultado = {"abandonado": False}
+
+        def bajar():
+            try:
+                resultado["ruta"] = sdk_descarga.descargar(url)
+            except sdk_descarga.ErrorDescarga as exc:
+                resultado["error"] = str(exc)
+            except Exception as exc:    # noqa: BLE001 — un renglón para la persona, el resto al registro
+                _LOG.exception("No se pudo bajar el plugin")
+                resultado["error"] = f"No se pudo bajar: {_motivo(exc)}"
+            if resultado["abandonado"] and "ruta" in resultado:      # la ventana se cerró mientras bajaba
+                shutil.rmtree(resultado["ruta"].parent, ignore_errors=True)
+
+        hilo = threading.Thread(target=bajar, daemon=True)
+        self._bajada = (hilo, resultado, previos)
+        hilo.start()
+        self._reloj_bajada.start()
+
+    def _revisar_bajada(self):
+        hilo, resultado, previos = self._bajada
+        if hilo.is_alive():
+            return
+        self._reloj_bajada.stop()
+        self._bajada = None
+        for boton, estaba in previos.items():
+            boton.setEnabled(estaba)
+        ruta = resultado.get("ruta")
+        if ruta is None:
+            _decir(self.estado, resultado.get("error", "No se pudo bajar"), True)
+            return
+        try:
+            self._instalar_ruta(str(ruta))
+        finally:
+            shutil.rmtree(ruta.parent, ignore_errors=True)
+
+    def done(self, resultado):
+        if self._bajada is not None:
+            self._bajada[1]["abandonado"] = True
+            self._reloj_bajada.stop()
+        super().done(resultado)
+
+    def _instalar_ruta(self, ruta):
         if Path(ruta).suffix.lower() == ".omplugin":
             self._instalar_nativo(ruta)
             return

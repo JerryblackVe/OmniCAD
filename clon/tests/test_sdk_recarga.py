@@ -252,8 +252,8 @@ def test_el_dialogo_actualiza_un_plugin_activo_y_lo_recarga(entorno, tmp_path, m
     app = QApplication.instance() or QApplication([])
     dlg = dialogo_plugins.DialogoPlugins()
     dlg.lista.setCurrentRow(0)
-    assert dlg.actualizar.isEnabled() and dlg.recargar.isEnabled() and not dlg.eliminar.isEnabled()
-    assert dlg.eliminar.toolTip() == "No disponible: destildalo y reiniciá"
+    assert dlg.actualizar.isEnabled() and dlg.recargar.isEnabled() and not dlg._tarjetas[dlg._nombre_elegido()].eliminar.isEnabled()
+    assert dlg._tarjetas[dlg._nombre_elegido()].eliminar.toolTip() == "No disponible: destildalo y reiniciá"
     _escribir(carpeta, lado=40)
     nueva = _empaquetar(carpeta, tmp_path / "dist")
     monkeypatch.setattr(dlg, "_elegir_paquete", lambda titulo: nueva)
