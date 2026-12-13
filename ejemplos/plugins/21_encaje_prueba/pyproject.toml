@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-encaje_prueba"
+version = "1.0.0"
+description = "Prueba de P-498: cuadrícula de celdas y pie modular tipo Gridfinity con las herramientas que ya existen."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+encaje_prueba = "omnicad_plugin_encaje_prueba:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

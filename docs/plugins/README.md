@@ -81,6 +81,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`18_interfaz`](../../ejemplos/plugins/18_interfaz) | `mirador` | Una acción en el clic derecho de una cara, un panel con tabla, gráfico e imagen y una barra de botones |
 | [`19_motores`](../../ejemplos/plugins/19_motores) | `motores` | Una ficha de fabricación (revisión de impresión y una imagen) y un recorrido de una unión, con los motores que ya trae la app |
 | [`20_personalizar`](../../ejemplos/plugins/20_personalizar) | `estilo` | Un tema de color, un submenú con dos acciones y un paquete de íconos (SDK 1.37 a 1.39) |
+| [`21_encaje_prueba`](../../ejemplos/plugins/21_encaje_prueba) | `encaje_prueba` | Cajas modulares tipo Gridfinity con lo que ya hay: una acción que dibuja una cuadrícula de celdas (cada una, un perfil) y una compuesta que levanta un pie en cada celda elegida (test: `test_p498_encaje_prueba.py`) |
 
 ## La carpeta de un plugin
 
