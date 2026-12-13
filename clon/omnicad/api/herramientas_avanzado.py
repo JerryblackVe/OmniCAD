@@ -139,7 +139,7 @@ def tipo_de_campo(clase, clave):
     "lista" (lista de referencias) o None (otra cosa: números, textos, expresiones, marcos, contenido embebido)."""
     if clase.TIPO == "derivacion":
         return None    # nombra cuerpos, bocetos y parámetros del ARCHIVO de origen, no de este documento
-    if sdk.es_rango(clase.TIPO, clave):      # dos números, no una lista de referencias
+    if sdk.es_valor_plano(clase.TIPO, clave):      # números (rango, celdas), no una lista de referencias
         return None
     declarado = sdk.seleccion_declarada(clase.TIPO, clave)      # tarjeta de un plugin: vale lo que declaró
     if declarado:

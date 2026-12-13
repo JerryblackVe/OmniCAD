@@ -5,11 +5,11 @@ from copy import deepcopy
 import numpy as np
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import QFileDialog, QPushButton
+from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QPushButton, QToolButton, QVBoxLayout, QWidget
 
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
-                    _ruta_de_archivo, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
+                    _ruta_de_archivo, celdas_validas, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
                     escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
                     punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
@@ -83,6 +83,9 @@ class _ComandoPlugin(Comando):
             elif tipo == "archivo":
                 campo = Personalizado(clave, etiqueta, lambda p, c=clave, e=extras: _archivo(p, c, e),
                                       defecto=defecto, **kw)
+            elif tipo == "celdas":
+                campo = Personalizado(clave, etiqueta, lambda p, c=clave, e=extras: _celdas(p, c, e),
+                                      defecto=defecto, **kw)
             elif tipo == "deslizador":
                 campo = Deslizador(clave, etiqueta, defecto, extras["minimo"], extras["maximo"],
                                    extras.get("decimales", 0), **kw)
@@ -134,6 +137,11 @@ class _ComandoPlugin(Comando):
                 continue
             if tipo == "rango":
                 valor = _par(valor, extras)
+            elif tipo == "celdas":
+                try:
+                    valor = celdas_validas(valor, extras["columnas"], extras["filas"])
+                except ValueError as exc:     # un diseño de otro puede traer celdas que ya no existen
+                    raise ErrorComando(str(exc)) from exc
             elif tipo == "archivo":
                 if valor and not _archivo_permitido(valor):     # P-424: antes de preguntar si existe
                     raise ErrorComando("No se leyó: elegí el archivo.")
@@ -594,6 +602,50 @@ def _archivo(panel, clave, extras):
     boton.clicked.connect(elegir)
     mostrar(panel.valores[clave])
     return boton
+
+
+def _celdas(panel, clave, extras):
+    """La rejilla de celdas: un clic prende o apaga cada una, y «Todas» y «Ninguna» las cambian de una vez. Guarda
+    [[columna, fila], …] desde 0; la fila 0 queda abajo, como el eje Y de la vista."""
+    columnas, filas = extras["columnas"], extras["filas"]
+    previas = {tuple(c) for c in panel.valores[clave] if isinstance(c, (list, tuple)) and len(c) == 2}
+    lado = max(16, min(26, 260 // max(columnas, filas)))
+    w, botones, rejilla = QWidget(), {}, QGridLayout()
+    rejilla.setSpacing(2)
+
+    def guardar():
+        panel._cambiar(clave, sorted([c, f] for (c, f), b in botones.items() if b.isChecked()))
+
+    def poner(prendidas):
+        for b in botones.values():
+            b.blockSignals(True)         # un solo recálculo para todas
+            b.setChecked(prendidas)
+            b.blockSignals(False)
+        guardar()
+
+    for f in range(filas):
+        for c in range(columnas):
+            b = QToolButton()
+            b.setObjectName("alternar_cmd")     # el estilo de los interruptores de la tarjeta: borde visible apagado
+            b.setCheckable(True)
+            b.setChecked((c, f) in previas)
+            b.setFixedSize(lado, lado)
+            b.setToolTip(f"Columna {c + 1}, fila {f + 1}")
+            b.toggled.connect(lambda _marcada: guardar())
+            rejilla.addWidget(b, filas - 1 - f, c)
+            botones[(c, f)] = b
+    fila = QHBoxLayout()
+    for texto, prendidas in (("Todas", True), ("Ninguna", False)):
+        boton = QPushButton(texto)
+        boton.clicked.connect(lambda _x=False, p=prendidas: poner(p))
+        fila.addWidget(boton)
+    fila.addStretch(1)
+    caja = QVBoxLayout(w)
+    caja.setContentsMargins(0, 0, 0, 0)
+    caja.addLayout(rejilla)
+    caja.addLayout(fila)
+    w.botones = botones
+    return w
 
 
 _renglon = un_renglon
