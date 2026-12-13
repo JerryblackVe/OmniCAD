@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-500 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+501 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -16,7 +16,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
-| [solido](#grupo-solido) | 90 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
+| [solido](#grupo-solido) | 91 | Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones. |
 | [chapa](#grupo-chapa) | 18 | Chapa metálica: reglas, pestañas, dobladillo, plegar, desplegar, desgarro, patrón plano y DXF. |
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
@@ -2727,6 +2727,7 @@ Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones.
 | [`point_pattern`](#point_pattern) | sí | Patrón en puntos (Point Pattern de FreeCAD; en Fusion, los agujeros en varios puntos de boceto): copia cuerpos (bodies) —o repite operaciones del timeline (features), p. ej. un agujero o una extrusión que corta— en cada punto. |
 | [`path_pattern`](#path_pattern) | sí | Patrón en ruta (Pattern on Path de Fusion; con twist, el Twisted Path Array de FreeCAD): copias de cuerpos (bodies) —o de operaciones del timeline (features)— a lo largo de curvas de un boceto. count incluye el original. distance es el largo TOTAL de la primera a la última (spacing_mode="extent") o la separación entre copias ("spacing"). start ubica el original sobre la ruta (0 a 1). orientation="path_direction" gira cada copia con la ruta; twist además la gira alrededor de la ruta, de a poco, hasta ese ángulo total en la última. |
 | [`multi_transform`](#multi_transform) | sí | Multitransformación (MultiTransform de FreeCAD): patrón + simetría + patrón… en UN paso. transforms es una lista ordenada y cada transformación se aplica a TODAS las instancias de las anteriores (rectangular de 3 + mirror = 6). |
+| [`distribute_bodies`](#distribute_bodies) | sí | Reparte cuerpos a lo largo de un eje con separación pareja (Smart Gizmo; no es un comando de Fusion). |
 | [`drop_to_plane`](#drop_to_plane) | sí | Apoya cuerpos en el plano del piso (Z = 0): los baja o sube en Z hasta que lo más bajo toque Z = 0. |
 | [`move_body`](#move_body) | sí | Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] grados alrededor del pivote (en ese orden) y después DESPLAZA translate = [dx, dy, dz] mm, que se SUMA a la posición actual (no es una posición absoluta: un cuerpo con el centro en z = 2 y translate [0, 0, 15] queda en z = 17). |
 | [`insert_fastener`](#insert_fastener) | sí | Inserta fijaciones normalizadas sobre agujeros o puntos existentes, con tamaño automático; no taladra los cuerpos que atraviesa: los agujeros de paso o roscados los hace create_hole (como en Fusion). |
@@ -3149,6 +3150,19 @@ Multitransformación (MultiTransform de FreeCAD): patrón + simetría + patrón�
   - `construction` (lista de texto o null; opcional, por defecto `null`): planos, ejes o puntos de construcción a repetir (id o nombre): cada copia es una entidad nueva. No se combina con bodies, features, faces ni components.
   - `compute` ("identical" | "optimized" | "adjust"; opcional, por defecto `"identical"`): cálculo de las copias de features (Compute Type): identical repite la herramienta del paso tal cual; optimized da el mismo resultado patroneando las caras de una copia (más rápido) y, si las copias no son intercambiables, como identical; adjust omite las copias cuya herramienta no toca al cuerpo.
 - CLI: `omnicad call multi_transform --doc pieza.omnicad transforms=…`
+
+### `distribute_bodies`
+
+Reparte cuerpos a lo largo de un eje con separación pareja (Smart Gizmo; no es un comando de Fusion). Los ordena por su posición sobre el eje y solo los mueve a lo largo de él. mode=gaps: el primero y el último quedan y los espacios libres entre vecinos son iguales; centers: el primero y el último quedan y los centros quedan parejos; spacing: el primero queda y cada uno sigue al anterior a spacing mm. El paso se recalcula con el modelo. El resultado trae gaps_mm (los espacios entre vecinos, en orden) y order.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `bodies` (lista de texto; obligatorio): cuerpos a repartir (id o nombre); al menos dos.
+  - `axis` (texto o objeto; opcional, por defecto `"x"`): "x", "y" o "z" (ejes del diseño), o un eje de construcción o una arista recta (selector, id o nombre).
+  - `mode` ("gaps" | "centers" | "spacing"; opcional, por defecto `"gaps"`): gaps (huecos iguales), centers (centros parejos) o spacing (separación fija).
+  - `spacing` (número o expresión; opcional, por defecto `0`): mode=spacing: espacio libre entre un cuerpo y el siguiente en mm (número o expresión; puede ser 0 o negativo).
+  - `ref_body` (texto; opcional, por defecto `null`): cuerpo donde se evalúa el selector de axis; vacío = el único cuerpo.
+- CLI: `omnicad call distribute_bodies --doc pieza.omnicad bodies=…`
 
 ### `drop_to_plane`
 

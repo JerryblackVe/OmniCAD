@@ -17,6 +17,8 @@ Empalmes, chaflanes, vaciado, agujeros y desmoldeo (los que eligen caras o arist
 import math
 from typing import Literal
 
+import numpy as np
+
 from ..nucleo import geometria as geo
 from ..nucleo.malla import Malla
 from ..timeline.operaciones import OpCombinar, OpExtrusion, OpPrimitiva, OpRevolucion
@@ -1505,6 +1507,51 @@ def _menos(expr, valor):
     if abs(valor) < 1e-9:
         return expr.strip()
     return f"({expr.strip()}) - ({round(valor, 6) + 0.0!r} mm)"
+
+
+@herramienta("distribute_bodies", "solido",
+             "Reparte cuerpos a lo largo de un eje con separación pareja (Smart Gizmo; no es un comando de Fusion). Los "
+             "ordena por su posición sobre el eje y solo los mueve a lo largo de él. mode=gaps: el primero y el último "
+             "quedan y los espacios libres entre vecinos son iguales; centers: el primero y el último quedan y los "
+             "centros quedan parejos; spacing: el primero queda y cada uno sigue al anterior a spacing mm. El paso se "
+             "recalcula con el modelo. El resultado trae gaps_mm (los espacios entre vecinos, en orden) y order.",
+             modifica=True)
+def distribute_bodies(sesion, bodies: list[str], axis: str | dict = "x",
+                      mode: Literal["gaps", "centers", "spacing"] = "gaps", spacing: Expr = 0, ref_body: str | None = None):
+    """
+    bodies: cuerpos a repartir (id o nombre); al menos dos.
+    axis: "x", "y" o "z" (ejes del diseño), o un eje de construcción o una arista recta (selector, id o nombre).
+    mode: gaps (huecos iguales), centers (centros parejos) o spacing (separación fija).
+    spacing: mode=spacing: espacio libre entre un cuerpo y el siguiente en mm (número o expresión; puede ser 0 o negativo).
+    ref_body: cuerpo donde se evalúa el selector de axis; vacío = el único cuerpo.
+    """
+    from ..timeline.ops_distribuir import OpDistribuir
+    ids = _ids_cuerpos(sesion, bodies)
+    if len(set(ids)) < 2:
+        raise error("INVALID_ARGUMENTS", "Indicá al menos dos cuerpos distintos en 'bodies'.")
+    if mode != "spacing" and spacing not in (0, "0"):
+        raise error("INVALID_ARGUMENTS", "spacing es de mode=spacing.")
+    if isinstance(axis, str) and axis.lower() in ("x", "y", "z"):
+        eje = axis.lower()
+    else:
+        from .herramientas_construccion import _referencia
+        eje = _referencia(sesion, axis, {"eje", "arista"}, ref_body, "eje", "axis")
+    doc = sesion.doc
+    modo = {"gaps": "huecos", "centers": "centros", "spacing": "separacion"}[mode]
+    op = OpDistribuir(doc.nuevo_id(), nombre_nuevo(doc, "Repartir", OpDistribuir), cuerpos=ids, eje=eje, modo=modo,
+                      separacion=texto_expr(spacing))
+    foto = _foto(sesion)
+    doc.agregar(op)
+    resultado = _informe(sesion, op, foto)
+    n = np.array((1.0, 0.0, 0.0) if eje == "x" else (0.0, 1.0, 0.0) if eje == "y" else (0.0, 0.0, 1.0) if eje == "z"
+                 else ent.como_eje(ent.resolver(eje, doc.estado_final))[1], float)
+    n = n / np.linalg.norm(n)
+    cero, cuerpos = np.zeros(3), doc.estado_final.cuerpos
+    tramos = sorted(((OpApoyar.distancia_minima(cuerpos[i], cero, n), -OpApoyar.distancia_minima(cuerpos[i], cero, -n), i)
+                     for i in dict.fromkeys(ids)), key=lambda t: t[0] + t[1])  # mismo orden que OpDistribuir: por centro
+    resultado["order"] = [i for _, _, i in tramos]
+    resultado["gaps_mm"] = [_r_chico(b[0] - a[1]) for a, b in zip(tramos, tramos[1:], strict=False)]
+    return resultado
 
 
 @herramienta("drop_to_plane", "solido",
