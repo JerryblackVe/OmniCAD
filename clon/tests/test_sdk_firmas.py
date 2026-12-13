@@ -28,6 +28,7 @@ FIRMAS = {
     "geo.es_valida": "(forma)",
     "geo.longitud": "(forma)",
     "geo.caja_envolvente": "(forma)",
+    "geo.booleano": "(objetivo, herramienta, operacion, avisos=None)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",

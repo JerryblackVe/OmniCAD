@@ -30,7 +30,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.46"
+VERSION_SDK = "1.47"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -2022,7 +2022,7 @@ def _temas_ui():
 # Un plugin importa solo de acá. Las firmas las cuida tests/test_sdk_firmas.py. Se importan al pedirlas porque
 # timeline y api importan este módulo.
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
-        "es_valida", "longitud", "caja_envolvente")
+        "es_valida", "longitud", "caja_envolvente", "booleano")
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",
