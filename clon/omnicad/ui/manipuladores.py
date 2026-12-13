@@ -2472,6 +2472,15 @@ class GestorManipuladores(QObject):
             if ayuda:
                 QToolTip.showText(e.globalPos(), ayuda, self.visor)
                 return True
+        sigue = next((m for m in self.manips if getattr(m, "sigue_mouse", False)), None)      # P-487: el punto de giro sigue al mouse
+        if sigue is not None and getattr(self.visor, "modo", None) is None:
+            if t == QEvent.MouseButtonPress and e.button() == Qt.LeftButton and self._arrastre is None:
+                sigue.fijar(self)               # B-1199: el clic fija el punto; el cuerpo elegido no se toca
+                self._tragar_soltar = True
+                e.accept()
+                return True
+            if t == QEvent.MouseMove and not e.buttons():
+                sigue.seguir(self, e.position())
         if t == QEvent.MouseButtonPress and e.button() == Qt.LeftButton:
             if self.empezar_arrastre(e.position()):
                 e.accept()
