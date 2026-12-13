@@ -149,6 +149,64 @@ puede cambiar sin aviso.
 
 Un plugin que importa módulos internos sigue cargando, pero puede romperse con una versión nueva de OmniCAD.
 
+## Recetario: lo que ya existe y suele pasar desapercibido
+
+Antes de pedir una función nueva al SDK, mirá si ya está. Todo se importa de `omnicad.sdk`.
+
+### Las herramientas de la app: `sdk.llamar`
+
+Más de 500 herramientas del MCP y la CLI se pueden llamar desde una acción, un panel o una herramienta del plugin:
+`sdk.llamar(sesion, "extrude", {...})` (ver «Acciones»). Las de cada grupo se listan con `omnicad tools --group <grupo>`;
+los parámetros de una, con `omnicad tools --json` o `describe_operation`.
+
+| Grupo | Para qué |
+|---|---|
+| `boceto` | Dibujar, acotar y restringir (`create_sketch`, `draw_line`, `draw_rectangle`, `draw_circle`…) |
+| `solido` | Crear y modificar sólidos (`extrude`, `revolve`, `sweep`, `loft`, `create_box`, `fillet`, `shell`…) |
+| `documento` | Escena, selección, exportar y recalcular (`get_scene_info`, `select_bodies`, `export_mesh`, `recompute_all`) |
+| `parametros` | Parámetros del diseño (`get_parameters`, `create_parameter`, `set_parameter`) |
+| `inspeccion` | Medir y comprobar (`check_geometry`, `section_view`, `analyze_geometry`, `check_printability`) |
+| `ensamble` | Componentes y uniones (`create_component`, `create_joint`, `get_assembly`) |
+| `malla` | Mallas importadas (`get_mesh_info`, `repair_mesh`, `clean_mesh`, `remesh`) |
+| `chapa`, `dibujo`, `animacion`, `material`, `render`, `vectores`, `grafo` | Chapa, planos 2D, animación, materiales, imágenes, SVG y grafos |
+| `avanzado` | Recetas y pasos genéricos (`run_operation`, `describe_operation`, `get_recipe`, `apply_recipe`) |
+
+- Dentro de una acción no se pueden usar las que cambian de documento o mueven el deshacer (`undo`, `redo`,
+  `new_document`, `open_document`…).
+- `sdk.llamar` no va dentro de `ejecutar` de una operación (ver «Reglas de oro»).
+
+### Chaflán, empalme, vaciado, solevación y barrido sin programar geometría
+
+No hace falta `geo` para esos comandos: una `Compuesta` los usa como pasos. Los tipos que sirven son `primitiva`,
+`extrusion`, `revolucion`, `solevacion`, `barrido`, `empalme`, `chaflan`, `vaciado`, `agujero`, `patron` y
+`combinar` (los parámetros de cada uno, con `describe_operation`). Ejemplo que corre, el pie modular de
+[`21_encaje_prueba`](../../ejemplos/plugins/21_encaje_prueba): `primitiva`, `empalme` de las aristas verticales y
+`chaflan` de la base, todo en un paso.
+
+- `{"edges": "|Z", "body": "$cuerpo"}` elige sobre el último cuerpo creado por el paso; `"$cuerpos"` son todos.
+  Citar uno que no sea el último no se puede todavía: hay que calcular a mano su id `opN.cK`.
+- Un chaflán que se come toda la altura de la pared no lo calcula el kernel («distancia muy grande»): hacé el cuerpo
+  del doble de alto y cortá lo que sobra, como el ejemplo.
+
+### Avisar sin fallar: `sesion.avisar`
+
+En una `@plugin.herramienta`, `sesion.avisar("texto")` suma un aviso sin cancelar nada: la llamada termina bien y el
+aviso llega en `avisos` del resultado (por MCP y CLI), una sola vez aunque lo repitas. Para fallar, `error(...)`.
+
+### Asas
+
+La tabla de «Qué puede importar un plugin» las lista todas, con `AsaPropia`, `Triada` y `AsaBoceto`; cómo se usan,
+en «Asas en la vista».
+
+### ¿Puedo usar OCP (OpenCascade) directo?
+
+Se puede, pero **no está garantizado**: el plugin corre dentro de OmniCAD, así que `from OCP.BRepPrimAPI import …`
+anda y recibe las mismas formas que `estado.cuerpos[id].forma`. Lo único que el SDK promete mantener es
+`omnicad.sdk` (incluido `geo`); si cambia la versión del kernel, un plugin que use OCP puede romperse. Orden de
+preferencia: `Compuesta`, después `geo`, y OCP solo para lo que ninguno cubre. Los métodos estáticos de OCP llevan
+sufijo `_s` (`BRepGProp.VolumeProperties_s`), y en `ejecutar` devolvé formas nuevas, sin tocar las que recibís. Un
+plugin nativo (motor fuera de proceso) no ve OCP de la app.
+
 ## Herramientas (MCP y CLI)
 
 ```python
