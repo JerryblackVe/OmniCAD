@@ -435,8 +435,7 @@ def _real(v):
 def acotar(valor, tipo):
     """El valor, si cabe en el tope de su magnitud (LONGITUD_MAXIMA, ANGULO_MAXIMO); si no, ErrorExpresion."""
     if tipo == LONGITUD and abs(valor) > LONGITUD_MAXIMA:
-        raise ErrorExpresion(f"La longitud ({valor:g} mm) pasa de {LONGITUD_MAXIMA:,.0f} mm (1 km): más grande, el "
-                             "núcleo geométrico ya no calcula bien.".replace(",", "."))
+        raise ErrorExpresion(f"Valor demasiado grande (máx. {LONGITUD_MAXIMA:,.0f} mm).".replace(",", "."))
     if tipo == ANGULO and abs(valor) > ANGULO_MAXIMO:
         raise ErrorExpresion(f"El ángulo ({valor:g}°) pasa de {ANGULO_MAXIMO:,.0f}°.".replace(",", "."))
     return valor
