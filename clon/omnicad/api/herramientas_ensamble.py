@@ -406,17 +406,31 @@ def activate_component(sesion, component: str | None = None):
              "en Fusion; con bodies lleva esos cuerpos y, con from_bodies=true, crea un componente por cada cuerpo («A partir de "
              "cuerpos»; se llama como el cuerpo, o name seguido del número). Las uniones mueven componentes, no cuerpos sueltos. "
              "grounded=true lo fija en su lugar (ninguna unión puede moverlo; suele ser la base). Un cuerpo que ya estaba en otro "
-             "componente pasa al nuevo. parent lo cuelga de otro componente (subensamblaje): mover o unir al padre lo mueve con él.",
+             "componente pasa al nuevo. parent lo cuelga de otro componente (subensamblaje): mover o unir al padre lo mueve con él. "
+             "activate=true lo deja activo (Activate): lo que se cree después entra en él. external=true crea además un diseño "
+             "nuevo y vacío (un .omnicad junto al diseño actual, que tiene que estar guardado) y lo inserta como componente: "
+             "es una copia, no un vínculo vivo con el archivo.",
              modifica=True)
 def create_component(sesion, bodies: list[str] | None = None, name: str | None = None, grounded: bool = False,
-                     parent: str | None = None, from_bodies: bool = False):
+                     parent: str | None = None, from_bodies: bool = False, activate: bool = False,
+                     component_type: Literal["standard", "sheet_metal"] = "standard", external: bool = False,
+                     design_name: str | None = None):
     """
     bodies: ids o nombres de los cuerpos del componente; vacío = componente vacío (sin from_bodies).
     name: nombre del componente; vacío = «Componente<n>». Con from_bodies, el prefijo de cada uno (name1, name2…); vacío = el nombre de cada cuerpo.
     grounded: true para fijarlo (Ground): ninguna unión lo mueve.
     parent: componente padre (id, nombre o uno de sus cuerpos); vacío = el componente activo, o la raíz si no hay (Parent de Fusion); "/" = la raíz aunque haya uno activo.
     from_bodies: true crea un componente separado por cada cuerpo de bodies («From Bodies» de Fusion); pide al menos un cuerpo.
+    activate: true deja activo el componente creado (con from_bodies, el último).
+    component_type: «standard» (Estándar); «sheet_metal» (Chapa) todavía no está: la chapa es de cada cuerpo.
+    external: true crea un diseño nuevo y vacío junto al actual y lo inserta como componente; no admite bodies ni parent.
+    design_name: nombre del archivo del diseño externo (sin carpeta ni extensión); vacío = el de name.
     """
+    if component_type == "sheet_metal":
+        raise error("INVALID_ARGUMENTS", "No disponible: el componente de chapa todavía no está (la chapa es de cada cuerpo).",
+                    "Usá component_type=\"standard\" y convertí el cuerpo con convert_to_sheet_metal.")
+    if external:
+        return _componente_externo(sesion, bodies, name, grounded, parent, from_bodies, activate, design_name)
     padre = parent if parent == RAIZ else componente(sesion, parent) if parent else ""
     cuerpos = []
     for b in bodies or []:
@@ -429,13 +443,46 @@ def create_component(sesion, bodies: list[str] | None = None, name: str | None =
     creados = []
     for i, grupo in enumerate(grupos, 1):
         nombre = (f"{name}{i}" if name else sesion.nombre_cuerpo(grupo[0])) if from_bodies else name
-        resultado = _nuevo_componente(sesion, grupo, nombre, grounded, padre)
+        resultado = _nuevo_componente(sesion, grupo, nombre, grounded, padre, activate)
         creados.append(resultado["component"])
     resultado["components"] = creados
     return resultado
 
 
-def _nuevo_componente(sesion, cuerpos, name, grounded, padre):
+def _componente_externo(sesion, bodies, name, grounded, parent, from_bodies, activate, design_name):
+    """«External» de Fusion (ASM-18): un diseño nuevo y vacío guardado junto al actual, insertado como componente."""
+    from pathlib import Path
+
+    from ..io_archivos import proyecto
+    from ..timeline.documento import Documento
+    from ..timeline.ops_ensamblar import OpInsertarDiseno
+
+    if bodies or parent or from_bodies:
+        raise error("INVALID_ARGUMENTS", "Un componente externo nace vacío y cuelga del componente activo: sin bodies, "
+                    "parent ni from_bodies.", "Activá el padre con activate_component y creá el externo después.")
+    if not sesion.doc.ruta:
+        raise error("MISSING_PATH", "El diseño todavía no se guardó: el componente externo se crea junto a su archivo.",
+                    "Guardá el diseño con save_document.")
+    nombre = nombre_paso(sesion, name, "Componente", OpInsertarDiseno)
+    archivo = (design_name or nombre).strip()
+    if not archivo or Path(archivo).name != archivo or archivo.startswith(".") or "/" in archivo or "\\" in archivo:
+        raise error("INVALID_ARGUMENTS", f"«{archivo}» no sirve de nombre de archivo (sin carpetas ni puntos al inicio).")
+    ruta = Path(sesion.doc.ruta).parent / f"{archivo}{proyecto.EXTENSION}"
+    if ruta.exists():
+        raise error("FILE_EXISTS", f"Ya existe el archivo: {ruta}", "Elegí otro design_name.")
+    nuevo = Documento()
+    nuevo.nombre = archivo
+    proyecto.guardar(nuevo, ruta)
+    op = OpInsertarDiseno(sesion.doc.nuevo_id(), nombre, archivo=archivo, receta=nuevo.a_dict(), fijo=grounded)
+    resultado = _agregar(sesion, op)
+    if activate:
+        sesion.doc.activar_componente(op.id)
+    resultado["component"] = info_componente(sesion, op.id)
+    resultado["file"] = str(ruta)
+    return resultado
+
+
+def _nuevo_componente(sesion, cuerpos, name, grounded, padre, activar=False):
     """Agrega un paso Nuevo componente con `cuerpos` (puede ser ninguno) y devuelve su resultado con `component`."""
     estado = sesion.doc.estado_final
     for c in cuerpos:
@@ -447,7 +494,7 @@ def _nuevo_componente(sesion, cuerpos, name, grounded, padre):
     if any(_nombre_comp(estado, k).casefold() == nombre.casefold() for k in estado.componentes):       # B-1148
         raise error("INVALID_ARGUMENTS", f"Ya hay un componente llamado «{nombre}»: elegí otro nombre.",
                     "get_assembly lista los componentes con su nombre.")
-    op = OpComponente(sesion.doc.nuevo_id(), nombre, cuerpos=ids, fijo=grounded,
+    op = OpComponente(sesion.doc.nuevo_id(), nombre, cuerpos=ids, fijo=grounded, activar=activar,
                       padre=padre, pose=pose_de_reasignar(estado, ids).tolist(), pose_padre=pose_de_componente(estado, padre).tolist())
     resultado = _agregar(sesion, op)
     resultado["component"] = info_componente(sesion, op.id)

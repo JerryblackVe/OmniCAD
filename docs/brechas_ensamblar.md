@@ -12,7 +12,7 @@ por API. Se comparó el 2026-11-01.
 | Herramienta | Estado | Qué falta |
 |---|---|---|
 | Insertar componente | Existe | Pasarlo primero en el menú |
-| Nuevo componente | **A medias** | ASM-18 |
+| Nuevo componente | **A medias** | ASM-24 |
 | Duplicar con uniones | Existe | Comprobar en la ventana |
 | Restricción de componentes | **A medias** (Alinear, Ángulo, Centro y Tangente) | Tangente de cono, toro y círculo con algo que no sea un plano y animar los límites: ASM-17 (Solve All Constraints hecho) |
 | Unión · Unión conforme a obra | Casi | Pestañas y nombres: ASM-19 |
@@ -56,8 +56,7 @@ Tiene que decir cuándo hay un conflicto. Va con herramienta en la API.
 | A partir de cuerpos | Casilla apagada |
 | Activar | Casilla encendida |
 
-Hecho: componente vacío, nombre, Padre y «A partir de cuerpos» por API. Falta lo que el seguimiento (ASM-18) detalla. Activar depende de ASM-9. Externo crea otro archivo:
-decidir el alcance al programarlo.
+Hecho: componente vacío, nombre, Padre y «A partir de cuerpos» por API. Hecho (13/12): Activar (casilla, por defecto encendida) y, por MCP/CLI, Externo (archivo nuevo junto al diseño, copia sin vínculo vivo). Falta Chapa y Externo en la tarjeta (ASM-24, en gris).
 
 ## ASM-19 · Menú y paneles
 

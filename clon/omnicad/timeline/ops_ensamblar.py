@@ -540,9 +540,10 @@ class OpComponente(Operacion):
     nuevos; 1 en las recetas viejas, ver `_migrador`): con 2 el componente tiene en cuenta el movimiento que traen sus
     cuerpos (`_matriz_de_cuerpos`); con 1 arranca siempre en la identidad. `pose` (B-123, solo con version_pose 2): la
     pose congelada del momento en que se reasignaron los cuerpos (`pose_de_reasignar`); sin ella (recetas viejas) la
-    pose heredada se recalcula con la actual de sus componentes anteriores, como siempre."""
+    pose heredada se recalcula con la actual de sus componentes anteriores, como siempre. `activar` («Activate» de Fusion,
+    ASM-18): al agregar el paso, `Documento.agregar` deja activo este componente (no es parte del cálculo)."""
     TIPO, ETIQUETA, ICONO = "componente", "Componente", "▣"
-    PARAMS = {"cuerpos": [], "fijo": False, "version_pose": 2, "padre": "", "pose": None, "pose_padre": None}
+    PARAMS = {"cuerpos": [], "fijo": False, "version_pose": 2, "padre": "", "pose": None, "pose_padre": None, "activar": False}
     migrar_receta = _migrador("version_pose")
 
     def dependencias(self):

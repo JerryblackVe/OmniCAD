@@ -5110,7 +5110,7 @@ Activa un componente (ENSAMBLAR › Activar componente): lo que se crea después
 
 ### `create_component`
 
-Crea un componente (ENSAMBLAR › Nuevo componente). Sin bodies queda vacío, como en Fusion; con bodies lleva esos cuerpos y, con from_bodies=true, crea un componente por cada cuerpo («A partir de cuerpos»; se llama como el cuerpo, o name seguido del número). Las uniones mueven componentes, no cuerpos sueltos. grounded=true lo fija en su lugar (ninguna unión puede moverlo; suele ser la base). Un cuerpo que ya estaba en otro componente pasa al nuevo. parent lo cuelga de otro componente (subensamblaje): mover o unir al padre lo mueve con él.
+Crea un componente (ENSAMBLAR › Nuevo componente). Sin bodies queda vacío, como en Fusion; con bodies lleva esos cuerpos y, con from_bodies=true, crea un componente por cada cuerpo («A partir de cuerpos»; se llama como el cuerpo, o name seguido del número). Las uniones mueven componentes, no cuerpos sueltos. grounded=true lo fija en su lugar (ninguna unión puede moverlo; suele ser la base). Un cuerpo que ya estaba en otro componente pasa al nuevo. parent lo cuelga de otro componente (subensamblaje): mover o unir al padre lo mueve con él. activate=true lo deja activo (Activate): lo que se cree después entra en él. external=true crea además un diseño nuevo y vacío (un .omnicad junto al diseño actual, que tiene que estar guardado) y lo inserta como componente: es una copia, no un vínculo vivo con el archivo.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -5119,6 +5119,10 @@ Crea un componente (ENSAMBLAR › Nuevo componente). Sin bodies queda vacío, co
   - `grounded` (true/false; opcional, por defecto `false`): true para fijarlo (Ground): ninguna unión lo mueve.
   - `parent` (texto; opcional, por defecto `null`): componente padre (id, nombre o uno de sus cuerpos); vacío = el componente activo, o la raíz si no hay (Parent de Fusion); "/" = la raíz aunque haya uno activo.
   - `from_bodies` (true/false; opcional, por defecto `false`): true crea un componente separado por cada cuerpo de bodies («From Bodies» de Fusion); pide al menos un cuerpo.
+  - `activate` (true/false; opcional, por defecto `false`): true deja activo el componente creado (con from_bodies, el último).
+  - `component_type` ("standard" | "sheet_metal"; opcional, por defecto `"standard"`): «standard» (Estándar); «sheet_metal» (Chapa) todavía no está: la chapa es de cada cuerpo.
+  - `external` (true/false; opcional, por defecto `false`): true crea un diseño nuevo y vacío junto al actual y lo inserta como componente; no admite bodies ni parent.
+  - `design_name` (texto; opcional, por defecto `null`): nombre del archivo del diseño externo (sin carpeta ni extensión); vacío = el de name.
 - CLI: `omnicad call create_component --doc pieza.omnicad`
 
 ### `cycle_component_color`

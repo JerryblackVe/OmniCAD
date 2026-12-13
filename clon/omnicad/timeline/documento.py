@@ -672,6 +672,8 @@ class Documento:
         self.marcador += 1
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
+        if op.TIPO == "componente" and op.p.get("activar") and op.id in self.estado_final.componentes:
+            self.activar_componente(op.id)        # ASM-18 «Activate»: lo que se cree después entra en él
         sdk.emitir("paso_agregado", self, op)
         self._avisar_parametros(antes)
         return self.resultados[i]
