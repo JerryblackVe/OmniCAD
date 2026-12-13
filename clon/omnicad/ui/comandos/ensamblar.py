@@ -164,7 +164,13 @@ class NuevoComponente(Comando):
                       ayuda="Vacío = Componente1, Componente2… Al editar se cambia el nombre desde el timeline."),
                 Seleccion("cuerpos", "Cuerpos", {"cuerpo"}, minimo=0, maximo=None,
                           ayuda="Sin cuerpos, el componente queda vacío (como Nuevo componente de Fusion)."),
-                Opciones("padre", "Padre", padres, activo if activo in padres else RAIZ), Casilla("fijo", "Fijo")]
+                Opciones("padre", "Padre", padres, activo if activo in padres else RAIZ), Casilla("fijo", "Fijo"),
+                # «Activate» de Fusion (encendida por defecto): lo que se cree después entra en el componente nuevo
+                Casilla("activar", "Activar", True, visible_si=lambda v: ctx.op is None,
+                        ayuda="Deja activo el componente nuevo: lo que crees después entra en él."),
+                Opciones("tipo", "Tipo de componente", {"estandar": "Estándar", "chapa": "Chapa"}, avanzado=True),
+                Casilla("externo", "Externo", avanzado=True,
+                        ayuda="Crea un diseño nuevo en otro archivo y lo inserta como componente.")]
 
     def construir(self, v, ctx):
         cuerpos = [h["ref"]["cuerpo"] for h in v.get("cuerpos") or []]
@@ -176,7 +182,9 @@ class NuevoComponente(Comando):
             # B-353: con el mismo padre, la pose guardada vale: recalcularla con el padre ya movido separaba al hijo
             if self._padre_de(ctx.op, estado) == (v.get("padre") or RAIZ):
                 pose_padre = v["pose_padre"]
-        op = self.crear_op(OpComponente, v, ctx, cuerpos=cuerpos,
+        if v.get("tipo") == "chapa" or v.get("externo"):            # grisados (P-169): solo si llegan por una receta a mano
+            raise ErrorComando("No disponible: el componente de chapa y el externo se piden desde el MCP o la CLI.")
+        op = self.crear_op(OpComponente, v, ctx, cuerpos=cuerpos, activar=bool(v.get("activar")) and ctx.op is None,
                            fijo=v["fijo"], padre=v.get("padre") or "",
                            version_pose=_version(ctx, OpComponente, "version_pose"),
                            pose=pose_de_reasignar(estado, cuerpos).tolist(),
