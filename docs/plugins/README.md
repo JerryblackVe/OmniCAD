@@ -936,7 +936,8 @@ def piezas(sesion):
 
 - `sdk.Boton(texto, accion, valores=None)`: al tocarlo corre la acción con `valores` (lo que falte, con su valor de fábrica).
 - `sdk.Tabla(..., al_elegir="accion")`: tocar una fila corre la acción con `{"fila": número de fila, desde 0}`, que la
-  acción declara como campo `entero`.
+  acción declara como campo `entero`. Con el teclado: Tab lleva a la tabla (marca la primera fila) y Enter o Espacio
+  activan la fila marcada, igual que un clic.
 - Para un agente, el panel devuelve en `blocks` un `{"type": "button", "text", "tool", "values"}` y la tabla un
   `on_select`: `tool` y `on_select` son el nombre de la herramienta `plugin_<ID>__<accion>`, que se llama con
   `values`. No hay una herramienta nueva: la acción ya lo era.

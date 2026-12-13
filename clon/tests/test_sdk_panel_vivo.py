@@ -177,6 +177,46 @@ def test_el_panel_vivo_el_boton_y_la_fila_corren_acciones_y_se_recalcula(ventana
     assert len(v.doc._oyentes) == oyentes               # cerrada la tarjeta, deja de escuchar al documento
 
 
+def test_la_fila_de_la_tabla_se_activa_con_enter_y_espacio_y_entra_en_el_orden_de_tab(ventana):
+    v = ventana
+    panel = v.ejecutar_comando(CATALOGO[PIEZAS]())
+    for _ in range(4):
+        _boton(panel, "Agregar una losa").click()
+    QApplication.processEvents()
+    tabla = panel.findChild(QTableWidget)
+    assert tabla.rowCount() == 4 and len(v.doc.estado_final.cuerpos) == 4
+    # Tab: la tabla va antes del botón, como en el panel, y al llegar con Tab ya hay una fila marcada
+    cadena, w = [], tabla.nextInFocusChain()
+    while w is not tabla and len(cadena) < 60:             # tras la tabla (y sus partes internas) viene el botón
+        cadena.append(w)
+        w = w.nextInFocusChain()
+    con_tab = [w for w in cadena if w.focusPolicy() & Qt.TabFocus and w.isVisible() and w.isEnabled()]
+    assert con_tab[0] is _boton(panel, "Agregar una losa")
+    tabla.setFocus(Qt.TabFocusReason)
+    QApplication.processEvents()
+    assert tabla.currentRow() == 0
+    QTest.keyClick(tabla, Qt.Key_Down)                     # la fila 1
+    QTest.keyClick(tabla, Qt.Key_Return)                   # Enter corre `quitar` con {"fila": 1}
+    QApplication.processEvents()
+    tabla = panel.findChild(QTableWidget)
+    assert tabla.rowCount() == 3 and len(v.doc.estado_final.cuerpos) == 3
+    tabla.setFocus(Qt.TabFocusReason)
+    QApplication.processEvents()
+    assert tabla.currentRow() == 0
+    QTest.keyClick(tabla, Qt.Key_Space)                    # Espacio sobre la fila marcada (la 0)
+    QApplication.processEvents()
+    assert panel.findChild(QTableWidget).rowCount() == 2 and len(v.doc.estado_final.cuerpos) == 2
+    panel.cancelar()
+    QApplication.processEvents()
+
+
+def test_una_tabla_sin_accion_no_reacciona_al_teclado(ventana):
+    from omnicad.ui import panel_plugins
+    simple = panel_plugins._tabla(sdk.Tabla(["a"], [("1",), ("2",)]))
+    assert not hasattr(simple, "fila_activada")
+    QTest.keyClick(simple, Qt.Key_Return)                  # no hace nada ni falla
+
+
 def test_la_accion_que_falla_se_ve_en_un_renglon_y_no_cambia_el_diseno(ventana, monkeypatch):
     v = ventana
     panel = v.ejecutar_comando(CATALOGO[PIEZAS]())
