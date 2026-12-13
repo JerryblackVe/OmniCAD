@@ -1561,7 +1561,13 @@ class Triada(Manipulador):
             if estado.get("pantalla"):
                 return {self.claves[i]: estado["v0"] + estado["signo"] * _mover_en_pantalla(estado, pos)}
             s = recta_rayo(o, r, c, self.ejes[i])
-            return {} if s is None else {self.claves[i]: estado["v0"] + s - estado["s0"]}
+            if s is None:
+                return {}
+            self._iman_actual = None
+            if self.imanes and (cerca := self._iman(g, c + self.ejes[i] * (s - estado["s0"]))) is not None:
+                s = float((cerca - c) @ self.ejes[i]) + estado["s0"]     # B7: la flecha también se engancha (solo su eje)
+                self._iman_actual = c + self.ejes[i] * (s - estado["s0"])
+            return {self.claves[i]: estado["v0"] + s - estado["s0"]}
         if tipo == "giro":
             if estado.get("pantalla"):
                 return {self.giros[i]: estado["v0"] + math.degrees(_mover_arco_pantalla(estado, pos))}

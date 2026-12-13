@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Mover/copiar:** al arrastrar las flechas de la tríada se enganchan a vértices, medios y centros de aristas, el origen y puntos de otros cuerpos, como ya hacía la esfera.
 - **Mover/copiar:** los agentes pueden pedir los ejes principales y los planos de simetría de una pieza (`suggest_move_axes`) y mover o girar sobre esos ejes (`frame_body`).
 - **Repartir piezas:** los agentes pueden repartir varios cuerpos sobre un eje con separación pareja (`distribute_bodies`: huecos iguales, centros parejos o separación fija); apoyar en cualquier plano ya se podía.
 - **Mover/copiar › Componentes:** moverlos, girarlos o copiarlos arrastra también sus subcomponentes, y mientras se mueve se ve el fantasma de todo el conjunto con la regla en vivo.

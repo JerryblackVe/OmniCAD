@@ -54,3 +54,27 @@ def test_lejos_de_todo_no_engancha(ventana):
     t.imanes = [np.array([1e4, 1e4, 1e4])]                              # fuera de pantalla: nada cerca
     t.mover(g, est, QPointF(*g.pantalla([t.centro])[0][0]) + QPointF(5, 5))
     assert t._iman_actual is None
+
+
+def test_b7_imanes_incluyen_el_modelo_de_enganche(ventana):
+    """B7: los imanes suman lo del `Modelo` de enganche (el origen, vértices de aristas), no solo puntos de caras."""
+    p, g, t = _triada(ventana)
+    assert any(np.allclose(q, 0.0, atol=1e-6) for q in t.imanes)          # el origen: sale del Modelo, no de una cara
+    assert len(t.imanes) > 40
+
+
+def test_b7_la_flecha_se_engancha_solo_en_su_eje(ventana):
+    p, g, t = _triada(ventana)
+    est = t.empezar(g, QPointF(*g.pantalla([t.centro + t.ejes[0] * t.largo * 0.6])[0][0]), ("eje", 0))
+    assert est is not None
+    destino = np.array([50.0, t.centro[1], t.centro[2]])                 # el centro de la cara (x = 50) del 2.º cuerpo, sobre el eje X
+    assert any(np.allclose(q, destino, atol=1e-6) for q in t.imanes)
+    sx, _ = g.pantalla([destino + t.ejes[0] * est["s0"]])               # el cursor lleva el asa: el centro queda en el destino
+    nuevos = t.mover(g, est, QPointF(float(sx[0][0]) + 4.0, float(sx[0][1]) + 3.0))
+    assert set(nuevos) == {"dx"}                                         # solo se mueve el eje arrastrado
+    assert t._iman_actual is not None
+    assert nuevos["dx"] == pytest.approx(est["v0"] + 50.0 - t.centro[0], abs=1e-6)
+    t.imanes = []
+    t.mover(g, est, QPointF(float(sx[0][0]) + 40, float(sx[0][1])))
+    assert t._iman_actual is None
+
