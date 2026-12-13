@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Mover/copiar:** al mover se ve solo la sombra translúcida del original (sin caja ni líneas); los valores X, Y, Z son campos editables junto a las flechas, con el mismo número que la tarjeta; Tab pasa de uno a otro con el texto seleccionado, un clic en un campo de la tarjeta selecciona su valor.
 - **Nuevo componente:** casilla «Activar» (encendida) que deja el componente nuevo como activo; los agentes pueden crear un componente externo (diseño nuevo junto al actual). «Chapa» y «Externo» se ven en gris en la tarjeta.
 - **Mover/copiar:** al arrastrar las flechas de la tríada se enganchan a vértices, medios y centros de aristas, el origen y puntos de otros cuerpos, como ya hacía la esfera.
 - **Mover/copiar:** en «Más opciones», «Ejes principales de la pieza»: la tríada y las distancias X, Y, Z siguen los ejes del primer cuerpo (su lado largo, ancho y alto) en lugar de los del diseño; los agentes también los piden (`suggest_move_axes`, `frame_body`).

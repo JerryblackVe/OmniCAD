@@ -1613,10 +1613,14 @@ class Triada(Manipulador):
         return {k: float(v) for k, v in zip(self.claves, nuevos, strict=True)}
 
     def cajas(self, g, arrastre):
+        k = self.esc(g, self.centro)
+        if self.compacta and (arrastre is None or arrastre[0] == "eje") and any(
+                abs(g.valor(c)) > 1e-9 for c in self.claves if c is not None):
+            # P-489: como Fusion, los 3 campos (X, Y, Z) pegados a sus flechas mientras hay un movimiento
+            return [(self.claves[i], self.centro + self._dir(g, i) * self.largo * k) for i in range(3)]
         if arrastre is None:
             return []
         tipo, i = arrastre
-        k = self.esc(g, self.centro)
         if tipo == "eje":
             return [(self.claves[i], self.centro + self._dir(g, i) * self.largo * k)]
         if tipo == "giro" and self.giros:
@@ -1762,6 +1766,21 @@ class CajaValor(QLineEdit):
             return
         super().keyPressEvent(e)
 
+    def focusInEvent(self, e):
+        super().focusInEvent(e)
+        QTimer.singleShot(0, lambda: isValid(self) and self.selectAll())   # P-489/B-1202: el texto queda listo para reemplazarlo
+
+    def focusNextPrevChild(self, siguiente):
+        """P-489: Tab aplica el valor y pasa al campo siguiente (X→Y→Z) con su texto seleccionado, como Fusion."""
+        cajas = [c for c in self.gestor.cajas.values() if isValid(c) and not c.isHidden()]
+        if len(cajas) < 2 or self not in cajas:
+            return super().focusNextPrevChild(siguiente)
+        self.gestor.aplicar_caja(self)
+        otra = cajas[(cajas.index(self) + (1 if siguiente else -1)) % len(cajas)]
+        otra.setFocus(Qt.TabFocusReason)
+        otra.selectAll()
+        return True
+
     def focusOutEvent(self, e):
         super().focusOutEvent(e)
         self.gestor.sincronizar_cajas()
@@ -1777,24 +1796,16 @@ def recordar_valor(tipo, texto):
     RECIENTES[tipo] = lista[:MAX_RECIENTES]
 
 
-def _punteada(a, b, tramos=12):
-    """Segmentos sueltos de `a` a `b`: un tramo sí y otro no (línea punteada para ("lineas", …))."""
-    t = np.linspace(0.0, 1.0, 2 * tramos + 1)
-    p = np.asarray(a, float) + (np.asarray(b, float) - np.asarray(a, float)) * t[:, None]
-    return np.stack([p[0:-1:2], p[1::2]], axis=1).reshape(-1, 3)
-
-
 class FantasmaMover(Manipulador):
-    """P-454: mientras se mueve o gira con Mover/copiar, el fantasma del original (su caja en gris, arista fina) y una regla
-    del centro de origen al actual con el texto en vivo («23,5 mm · 45°»). Solo dibuja líneas: no toca el kernel. `valores()`
-    devuelve (traslación en mm como vector, ángulo en grados); sin movimiento no se ve nada."""
+    """P-454/P-489: mientras se mueve o gira con Mover/copiar, la sombra del original (translúcida, sin caja ni líneas).
+    Solo dibuja: no toca el kernel. `valores()` devuelve (traslación en mm como vector, ángulo en grados); sin movimiento
+    no se ve nada. Las medidas van en los campos editables del visor (`Triada.cajas`)."""
     ident = "fantasma_mover"
     GRIS = (0.62, 0.64, 0.68)
-    COLOR_EJE = ((0.86, 0.26, 0.26), (0.25, 0.68, 0.30), (0.25, 0.45, 0.88))      # X, Y, Z como los ejes del visor
 
-    def __init__(self, caja, valores):
+    def __init__(self, caja, valores, tris=None):
         self.caja, self.valores = (np.asarray(caja[0], float), np.asarray(caja[1], float)), valores
-        self.centro = (self.caja[0] + self.caja[1]) / 2
+        self.tris = None if tris is None else np.asarray(tris, np.float32).reshape(-1, 3)
 
     def _mov(self, g):
         try:
@@ -1805,40 +1816,10 @@ class FantasmaMover(Manipulador):
         return (d, float(ang)) if float(np.linalg.norm(d)) > 1e-9 or abs(ang) > 1e-9 else None
 
     def dibujar(self, g, activo):
-        mov = self._mov(g)
-        if mov is None:
+        """P-489: solo la sombra, el original translúcido donde estaba (como Fusion): sin caja, sin líneas ni guías."""
+        if self.tris is None or not len(self.tris) or self._mov(g) is None:
             return []
-        (x0, y0, z0), (x1, y1, z1) = self.caja
-        v = [np.array([x, y, z]) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
-        aristas = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)]
-        # B-1194: la caja del original es tenue (punteada y fina) y la recta solo va si no repite la guía de un único eje
-        prims = [("lineas", np.concatenate([_punteada(v[a], v[b], 6) for a, b in aristas]), self.GRIS, 0.8)]
-        if float(np.linalg.norm(mov[0])) > 1e-9:
-            if np.count_nonzero(np.abs(mov[0]) > 1e-9) > 1:
-                prims.append(("lineas", _punteada(self.centro, self.centro + mov[0], 16), self.GRIS, 1.0))
-            # P-435: guías punteadas por eje (X, Y, Z) que llevan del centro de origen al actual; solo líneas del visor
-            punto = self.centro
-            for i, color in enumerate(self.COLOR_EJE):
-                if abs(mov[0][i]) > 1e-9:
-                    fin = punto + np.eye(3)[i] * mov[0][i]
-                    prims.append(("lineas", _punteada(punto, fin), color, 1.4))
-                    punto = fin
-        return prims
-
-    def regla(self, g):
-        """(texto, punto 3D donde se pone) de la regla en vivo, o None sin movimiento."""
-        mov = self._mov(g)
-        if mov is None:
-            return None
-        d, ang = mov
-        partes = []
-        if float(np.linalg.norm(d)) > 1e-9:
-            partes.append(f"{np.linalg.norm(d):.1f} mm".replace(".", ","))
-            if np.count_nonzero(np.abs(d) > 1e-9) > 1:        # P-435: medida de cada eje que se movió
-                partes += [f"{'XYZ'[i]} {d[i]:.1f}".replace(".", ",") for i in range(3) if abs(d[i]) > 1e-9]
-        if abs(ang) > 1e-9:
-            partes.append(f"{ang:.1f}°".replace(".", ","))
-        return " · ".join(partes), self.centro + d / 2
+        return [("tris", self.tris, self.GRIS, 0.28)]
 
 
 # ---------------------------------------------------------------- gestor
@@ -1862,7 +1843,6 @@ class GestorManipuladores(QObject):
         self._redibujo_pendiente = False
         self._decimales = 2
         self._cursor = None
-        self._regla = None              # P-454: QLabel con la regla en vivo de Mover/copiar
         self._pila_arrastres = []
         self.trazo = None               # `Trazo` en curso
         self._tragar_soltar = False
@@ -1960,7 +1940,6 @@ class GestorManipuladores(QObject):
         self._firma = self._firma_camara()
         self._huella = _huella(huella)
         self.visor.set_capa(CAPA, (contornos + prims) or None)
-        self._etiqueta_regla()
         self.sincronizar_cajas()
         self._etiqueta_saltos()
 
@@ -1991,32 +1970,6 @@ class GestorManipuladores(QObject):
         self._saltos.move(round(q.x() - self._saltos.width() / 2), round(q.y()) + 30)
         self._saltos.show()
 
-    def _etiqueta_regla(self):
-        """P-454: el texto de la regla en vivo (distancia y ángulo) junto a la línea del fantasma; sin movimiento, oculto."""
-        dato = None
-        for m in self.manips:
-            if hasattr(m, "regla"):
-                dato = m.regla(self)
-                break
-        if dato is None:
-            if self._regla is not None:
-                self._regla.hide()
-            return
-        if self._regla is None:
-            self._regla = QLabel(self.visor)
-            self._regla.setObjectName("regla_mover")
-            self._regla.setStyleSheet("QLabel#regla_mover { background: #ffffff; color: #1d1d1d; border: 1px solid #a8a8a8; "
-                                      "padding: 1px 4px; }")
-            self._regla.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self._regla.setText(dato[0])
-        self._regla.adjustSize()
-        q = self.visor.proyectar(dato[1])
-        if q is None:
-            self._regla.hide()
-            return
-        self._regla.move(round(q.x() - self._regla.width() / 2), round(q.y()) - 24)
-        self._regla.show()
-
     def mostrar_previa(self, prims):
         """Dibujo extra de la vista previa del comando (p. ej. el agujero en rojo); None lo borra."""
         if not self._cerrado:
@@ -2029,8 +1982,6 @@ class GestorManipuladores(QObject):
             self.redibujar()
             return
         self.visor.set_capa(CAPA, None)
-        if self._regla is not None:
-            self._regla.hide()
         if self._saltos is not None:
             self._saltos.hide()
         for caja in self.cajas.values():
@@ -2048,9 +1999,6 @@ class GestorManipuladores(QObject):
         except (RuntimeError, TypeError):
             pass
         self._restaurar_cursor()
-        if self._regla is not None:
-            self._regla.deleteLater()
-            self._regla = None
         self.visor.set_capa(CAPA, None)
         self.visor.set_capa(CAPA_PREVIA, None)
         for caja in self.cajas.values():
@@ -2515,6 +2463,9 @@ class GestorManipuladores(QObject):
             if isinstance(caja, CajaValor):
                 QApplication.sendEvent(caja, QKeyEvent(QEvent.KeyPress, e.key(), e.modifiers(), e.text()))
                 return True
+        if t == QEvent.KeyPress and self.cajas and e.key() in (Qt.Key_Return, Qt.Key_Enter) and self._arrastre is None:
+            self.aceptar_comando()                      # B-1203: Enter con el foco en la vista acepta, como en la caja
+            return True
         if t == QEvent.ToolTip:
             tocado = self._tocado(e.pos())
             ayuda = getattr(tocado[0], "ayuda", "") if tocado else ""
