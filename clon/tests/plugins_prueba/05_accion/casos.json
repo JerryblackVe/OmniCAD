@@ -1,0 +1,16 @@
+{
+  "cases": [
+    {
+      "name": "bisagra de 5 mm: dos alas de 40 x 20 x 5",
+      "tool": "armar",
+      "args": {"values": {"espesor": "5 mm"}},
+      "expect": {"volume": 8000, "bbox": [82, 20, 5]}
+    },
+    {
+      "name": "un espesor que no es una medida da error",
+      "tool": "armar",
+      "args": {"values": {"espesor": "mucho"}},
+      "expect": {"ok": false}
+    }
+  ]
+}

@@ -30,7 +30,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.46"
+VERSION_SDK = "1.47"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -399,6 +399,30 @@ def _version(texto):
     if len(partes) != 2 or not all(p.isdigit() for p in partes):
         raise ValueError(f"Versión de SDK inválida: {texto!r} (formato «1.1»)")
     return tuple(int(p) for p in partes)
+
+
+# P-517 · Lo que ofrece esta OmniCAD (SDK 1.47): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
+# que pueda vivir sin algo lo consulta con `ofrece(...)` y se degrada, en vez de exigir `sdk_minimo` y no cargar.
+CAPACIDADES = {
+    "ubicaciones": "1.6", "herramientas_compuestas": "1.11", "campos_archivo": "1.12", "motor_externo": "1.15",
+    "datos_en_archivo": "1.16", "enganches": "1.19", "tarjetas_avanzadas": "1.20", "camara": "1.21",
+    "puntero_y_teclado": "1.22", "clic_derecho_y_barras": "1.23", "asas_propias": "1.24",
+    "tarjeta_en_manifiesto": "1.30", "herramientas_de_otro_plugin": "1.34", "macros": "1.36",
+    "personalizar_interfaz": "1.39", "paneles_vivos": "1.42", "trabajos_largos": "1.43", "carpetas_y_varios": "1.44",
+    "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.47",
+}
+
+
+def ofrece(capacidad):
+    """True si esta OmniCAD tiene la capacidad (`capacidades()` las lista). Un nombre que no conoce da False: así un
+    plugin nuevo corre en una OmniCAD vieja sin romperse."""
+    desde = CAPACIDADES.get(capacidad)
+    return desde is not None and _version(desde) <= _version(VERSION_SDK)
+
+
+def capacidades():
+    """Todas las capacidades que conoce esta OmniCAD, cada una con True o False según este SDK."""
+    return {nombre: ofrece(nombre) for nombre in CAPACIDADES}
 
 
 def _valor_preferencia(defecto, valor):

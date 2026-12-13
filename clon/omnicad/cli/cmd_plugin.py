@@ -256,7 +256,57 @@ def informe_optimizacion(ns):
     return util.codigo(r)
 
 
+def revisar_paquete(ns):
+    """`plugin-check`: la misma revisión de `check_plugin_package` (sin importar ni ejecutar el paquete)."""
+    sesion, _, previos, falla = util.abrir_sesion(None)
+    if falla is not None:
+        util.mostrar("check_plugin_package", falla, ns.json, previos)
+        return 1
+    r = util.api().llamar(sesion, "check_plugin_package", {"path": ns.paquete})
+    util.mostrar("check_plugin_package", r, ns.json, previos)
+    return util.codigo(r)
+
+
+def probar_plugin(ns):
+    """`plugin-test`: corre los casos de un archivo JSON contra un plugin en una carpeta de datos temporal (P-517)."""
+    from .. import sdk_probador
+    try:
+        informe = sdk_probador.probar(ns.paquete, ns.casos, ns.strict, ns.allow)
+    except sdk_probador.ErrorCasos as exc:
+        raise util.UsoError(str(exc)) from None
+    if ns.json:
+        util.mostrar("test_plugin", {"ok": True, "result": informe}, True)
+        return 0 if informe["ok"] else 1
+    for caso in informe["cases"]:
+        util.decir(("OK    " if caso["ok"] else "FALLA ") + caso["name"])
+        for problema in caso["problems"]:
+            util.decir(f"      {problema}")
+    if informe["uncovered"]:
+        util.decir(("FALTA CASO: " if ns.strict else "sin caso: ") + ", ".join(informe["uncovered"]))
+    if informe["denied"]:
+        util.decir("sin conceder (probar no es aprobar): " + ", ".join(informe["denied"]) + "; usá --allow para dárselos")
+    util.decir(f"{informe['plugin']}: {informe['passed']} de {informe['total']} casos bien"
+               + (" · modo estricto" if ns.strict else ""))
+    return 0 if informe["ok"] else 1
+
+
 def registrar(sub, comun):
+    chequeo = sub.add_parser("plugin-check", parents=[comun], help="revisa un paquete .whl o .omplugin sin ejecutarlo")
+    chequeo.add_argument("paquete", help="ruta del .whl o .omplugin")
+    chequeo.set_defaults(func=revisar_paquete)
+    prueba = sub.add_parser(
+        "plugin-test", parents=[comun], help="prueba un plugin .whl con casos de un JSON (entrada, resultado, volumen, caja)",
+        description="Carga el plugin en una carpeta de datos temporal (no toca lo que tenés instalado), lo aprueba con lo "
+                    "que su código declara y corre cada caso. Con --strict falla si el plugin ofrece una herramienta, "
+                    "acción u operación sin caso (para CI).",
+        epilog="Salida: 0 todo bien, 1 falló un caso o, con --strict, falta uno, 2 error de uso. Formato de los casos: "
+               "docs/plugins/README.md › «Probar un plugin».")
+    prueba.add_argument("paquete", help="ruta del .whl, o de la carpeta del plugin (con pyproject.toml)")
+    prueba.add_argument("casos", help="archivo JSON con los casos")
+    prueba.add_argument("--strict", action="store_true", help="falla si algo que ofrece el plugin no tiene caso")
+    prueba.add_argument("--allow", nargs="+", default=[], choices=("archivos", "red", "programas"),
+                        help="conceder también estos permisos delicados (por defecto no se dan)")
+    prueba.set_defaults(func=probar_plugin)
     dep = sub.add_parser("plugin-dependencies", parents=[comun], help="consulta dependencias incorporadas sin ejecutar")
     dep.add_argument("plugin", help="ID del plugin nativo instalado")
     dep.set_defaults(func=dependencias_incluidas)

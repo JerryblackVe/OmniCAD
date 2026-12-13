@@ -89,7 +89,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    grabada (SDK 1.36; README de plugins › «Macros») es un botón propio con las medidas editables: `record_macro`
    (`start`/`stop`/`from_steps`), `manage_macros` y `run_macro`; en la ventana, UTILIDADES › COMPLEMENTOS › Grabar macro.
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
-   ejecutarlo.
+   ejecutarlo. `test_plugin(path="...whl", cases="casos.json", strict=true)` lo prueba con casos declarativos (entrada,
+   resultado, volumen, caja) sin tocar los plugins instalados; `sdk.ofrece("capacidad")` deja que el plugin se degrade.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo y Aceptar (si ya estaba activado:
    Actualizar…). No hace falta reiniciar: `reload_plugin(plugin="<ID>")` lo carga en tu sesión.
 5. `list_plugins()`: `loaded` tiene que ser `true` y sin `error`. Probá cada herramienta con un resultado numérico.
