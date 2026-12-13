@@ -101,7 +101,8 @@ incluido, 9 dependencias científicas. Elegí el más bajo que alcance. Platafor
    `--publicador`; la clave privada nunca va dentro del paquete).
 2. `check_plugin_package(path="mi.omplugin")`: ID, tareas y avisos, sin ejecutar nada.
 3. `install_native_plugin(path="mi.omplugin")`: queda **inactivo**. Pedile a la persona Archivo › Plugins › Autorizar
-   (muestra permisos, licencias y la huella de la firma).
+   (muestra permisos, licencias y la huella de la firma). Si está en una release de GitHub, `download_plugin(url="https://github.com/dueño/repo/releases/download/v1/mi.omplugin")`
+   lo baja a una carpeta temporal y lo revisa como el paso 2; no lo instala (solo https y solo github.com).
 4. `get_native_isolation_status()` dice si este equipo puede aislar motores. `diagnose_native_plugin(plugin="mi")`
    revisa los archivos y, ya autorizado, corre sus autopruebas.
 5. `list_plugin_tasks(plugin="mi")` lista tareas, puertos y límites.

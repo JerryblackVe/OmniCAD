@@ -6,12 +6,10 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 50 · Parcial 16 · Sin verificar 3.
+Abierto 48 · Parcial 16 · Sin verificar 3.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| P-492 | Plugins › diálogo en tarjetas, una por plugin: ícono, nombre, versión, «Autorizado», descripción siempre visible, interruptor de activar, «Mostrar carpeta» y «Eliminar»; los 7 botones sueltos pasan a «Más opciones» dentro de cada tarjeta; arriba «Instalar plugin…», «Instalar desde URL…» y buscador | Abierto | Media | Rediseñar `dialogo_plugins.py` según el dibujo aprobado; protocolo UX, MCP/CLI y captura (regla 20). | Idea 1 y 2 de Gerardo, aprobadas el 13/12 (`docs/seguimiento/ideas_gerardo.md`); `ui/dialogo_plugins.py` | 2026-12-13 |
-| P-493 | Plugins › «Instalar desde URL…»: solo https, release de GitHub (.whl o .omplugin); baja a carpeta temporal y pasa por el MISMO diálogo de permisos y firma antes de activar nada; si falla, mensaje de 1 renglón | Abierto | Media | Herramienta MCP/CLI, test de rechazo (http, otro host, tamaño) y el diálogo de permisos de hoy. | Idea 1 y 2 de Gerardo, aprobadas el 13/12 (`docs/seguimiento/ideas_gerardo.md`); `ui/dialogo_plugins.py` | 2026-12-13 |
 | P-494 | Plugins › ícono propio por plugin (SVG/PNG chico, con tope de tamaño, genérico si falta) que el usuario puede agregar y se ve en la tarjeta de la pantalla de Plugins | Abierto | Baja | Campo `icono` en el manifiesto, validación de tamaño y formato, y su lectura en la tarjeta. | Idea 1 y 2 de Gerardo, aprobadas el 13/12 (`docs/seguimiento/ideas_gerardo.md`); `ui/dialogo_plugins.py` | 2026-12-13 |
 | P-490 | Mover/copiar › marcador de enganche al arrastrar libre: anillo azul en el vértice, como Fusion | Abierto | Media | Dibujar el marcador cuando la tríada engancha. | E11 con mouse real 13/12 (`evidencias/reportes_pc/2026-12-13_mover/pasos.md`, tercera tanda) | 2026-12-13 |
 | P-491 | Alinear › 7 campos contra 3 de Fusion: dejar 3 visibles y el resto en «Más opciones» | Abierto | Baja | Regla de máximo 5 campos (protocolo UX). | E11 con mouse real 13/12 (`evidencias/reportes_pc/2026-12-13_mover/pasos.md`, tercera tanda) | 2026-12-13 |

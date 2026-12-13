@@ -60,7 +60,7 @@ def test_regla_de_modos():
     assert not Herramientas().pisa_archivo("open_document_tab", {"path": __file__})
     # P-268, criterio 5: leyendo no se lanzan motores ni se escribe la configuración o un paquete.
     assert not {"retry_plugin_task", "start_plugin_optimization", "cancel_plugin_optimization", "set_plugin_settings",
-                "pack_plugin"} & (explicar | mostrar)
+                "pack_plugin", "download_plugin"} & (explicar | mostrar)
     hacer = Herramientas(modo="hacer")   # criterio 5: el Asistente la descubre y pide permiso para correrla
     assert "start_plugin_task" in [h["name"] for h in hacer.buscar(nombres=["start_plugin_task"])["result"]["enabled"]]
     assert hacer.necesita_aprobacion("start_plugin_task")

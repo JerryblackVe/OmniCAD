@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins › Instalar desde URL:** pegás el enlace de un plugin de una release de GitHub y OmniCAD lo baja; antes de instalarlo te muestra lo que va a tocar, igual que con un archivo de tu computadora. Solo acepta https y github.com.
 - **Mover/copiar:** al mover se ve solo la sombra translúcida del original (sin caja ni líneas); los valores X, Y, Z son campos editables junto a las flechas, con el mismo número que la tarjeta; Tab pasa de uno a otro con el texto seleccionado, un clic en un campo de la tarjeta selecciona su valor.
 - **Nuevo componente:** casilla «Activar» (encendida) que deja el componente nuevo como activo; los agentes pueden crear un componente externo (diseño nuevo junto al actual). «Chapa» y «Externo» se ven en gris en la tarjeta.
 - **Mover/copiar:** al arrastrar las flechas de la tríada se enganchan a vértices, medios y centros de aristas, el origen y puntos de otros cuerpos, como ya hacía la esfera.
@@ -83,6 +84,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Plugins:** cada plugin es una tarjeta con su versión, si está autorizado y su descripción siempre a la vista; se activa con un interruptor, se busca por nombre y los botones menos usados están en «Más opciones».
 - **Mover/copiar:** la tríada nace en el centro del cuerpo elegido (o del conjunto), no donde hiciste clic.
 - **Mover/copiar › Definir punto de giro:** mientras lo elegís, la tríada no se mueve; solo se ofrecen los puntos que se ven desde la vista, y un cilindro ofrece también los puntos de cuadrante de sus círculos y el centro del eje.
 - **Mover/copiar:** el original se ve con una caja punteada fina y una sola guía por eje; la tríada toma el color de Preferencias › Asas.

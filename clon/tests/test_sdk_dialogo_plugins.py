@@ -1,4 +1,6 @@
 """Activación de plugins instalados desde una tarjeta de OmniCAD."""
+import shutil
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QLabel, QMessa
 from test_sdk_gestor_nativo import _paquete
 from test_sdk_paquetes import rueda
 
-from omnicad import sdk, sdk_gestor_nativo
+from omnicad import sdk, sdk_descarga, sdk_gestor_nativo
 from omnicad.ui import dialogo_plugins
 from omnicad.ui.dialogo_instalar_plugin import DialogoInstalarPlugin
 from omnicad.ui.dialogo_plugins import DialogoAutorizarNativo, DialogoPlugins, DialogoPreferenciasPlugin
@@ -49,8 +51,14 @@ def test_aceptar_y_cancelar(app_plugins):
     dlg.close()
 
 
+def _eliminar(dlg):
+    """P-492: «Eliminar» es de cada tarjeta; este es el de la tarjeta elegida."""
+    return dlg._tarjetas[dlg._nombre_elegido()].eliminar
+
+
 def _a_la_vista(dlg):
-    botones = ("recargar", "autorizar", "correr", "diagnostico", "actualizar", "preferencias", "eliminar")
+    """Los botones de «Más opciones» que sirven al plugin elegido."""
+    botones = ("recargar", "autorizar", "correr", "diagnostico", "actualizar", "preferencias")
     return [n for n in botones if not getattr(dlg, n).isHidden()]
 
 
@@ -60,31 +68,85 @@ def test_solo_se_ven_los_botones_que_sirven(app_plugins, tmp_path):
     dlg = DialogoPlugins()
     assert _a_la_vista(dlg) == [] and not dlg.instalar.isHidden()
     dlg.lista.setCurrentItem(dlg._items["prueba"])
+    externo = dlg._tarjetas["prueba"]
     assert _a_la_vista(dlg) == []                                    # externo (pip): acá no se toca
+    assert externo.eliminar.isHidden() and externo.carpeta.isHidden() and externo.mas.isHidden()
     (tmp_path / "plugins").mkdir(exist_ok=True)
     (tmp_path / "plugins" / "prueba.whl").write_bytes(b"")           # el que instaló la persona
     dlg.lista.setCurrentItem(None)
     dlg.lista.setCurrentItem(dlg._items["prueba"])
-    assert _a_la_vista(dlg) == ["actualizar", "eliminar"]
+    assert _a_la_vista(dlg) == ["actualizar"]
+    assert not (externo.eliminar.isHidden() or externo.carpeta.isHidden() or externo.mas.isHidden())
     dlg.lista.setCurrentItem(dlg._nativos["motor"])
-    assert _a_la_vista(dlg) == ["autorizar", "correr", "diagnostico", "actualizar", "preferencias", "eliminar"]
+    assert _a_la_vista(dlg) == ["autorizar", "correr", "diagnostico", "actualizar", "preferencias"]
     en_la_grilla = [dlg.acciones.itemAt(i).widget() for i in range(dlg.acciones.count())]
-    assert len(en_la_grilla) == 6 and dlg.recargar not in en_la_grilla
+    assert len(en_la_grilla) == 5 and dlg.recargar not in en_la_grilla
     dlg.close()
 
 
 def test_botones_nuevos_no_quedan_en_la_esquina(app_plugins, tmp_path):
-    """B-1161: al aparecer, los botones van a la grilla en el acto; si no, se dibujan encima del texto de arriba."""
-    (tmp_path / "plugins").mkdir()
-    (tmp_path / "plugins" / "prueba.whl").write_bytes(b"")
+    """B-1161: al abrir «Más opciones» los botones van a la grilla en el acto, dentro de la tarjeta; si no, se dibujan
+    encima del texto de arriba."""
+    sdk_gestor_nativo.instalar(_paquete(tmp_path))
     dlg = DialogoPlugins()
     dlg.show()
     dlg.lista.setCurrentItem(None)
-    dlg.lista.setCurrentItem(dlg._items["prueba"])                   # sin procesar eventos: como la primera vista
-    for boton in (dlg.actualizar, dlg.eliminar):
-        assert boton.isVisible() and boton.y() > dlg.lista.geometry().bottom()
+    tarjeta = dlg._tarjetas["motor"]
+    tarjeta.mas.setChecked(True)                                     # sin procesar eventos: como la primera vista
+    assert dlg.lista.currentItem() is tarjeta.item and dlg.opciones.parent() is tarjeta.zona
+    assert dlg.opciones.isVisible() and dlg.preferencias.isVisible() and dlg.preferencias.y() > dlg.autorizar.y()
+    assert tarjeta.mas.y() < dlg.opciones.mapTo(tarjeta, dlg.opciones.rect().topLeft()).y()
     dlg.lista.setCurrentItem(None)
-    assert not dlg.eliminar.isVisible()
+    assert dlg.lista.currentItem() is None and not dlg.opciones.isVisible()
+    dlg.close()
+
+
+def test_tarjeta_muestra_descripcion_y_etiqueta_sin_importar_el_plugin(app_plugins, monkeypatch, tmp_path):
+    """P-492: la descripción se lee de la rueda y está siempre a la vista; «Autorizado» sale de lo guardado."""
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])          # solo la rueda local, sin el «prueba» de pip
+    ruta = rueda(tmp_path, resumen="Hace cajas con tapa")
+    sdk_gestor_nativo.instalar(_paquete(tmp_path))
+    sdk.instalar_plugin(ruta)
+    sdk.guardar_autorizados(["prueba"])
+    dlg = DialogoPlugins()
+    dlg.show()
+    local, nativo = dlg._tarjetas.get("prueba"), dlg._tarjetas["motor"]
+    assert local is not None
+    assert local.texto.isVisible() and local.texto.text() == "Hace cajas con tapa"
+    assert local.etiqueta.text() == "Autorizado" and local.interruptor.isChecked() and local.titulo.text() == "prueba"
+    assert nativo.etiqueta.text() == "Sin autorizar" and nativo.interruptor.isHidden()
+    assert nativo.texto.text().startswith("Tareas: ")
+    dlg.buscar.setText("tapa")                                        # busca también por la descripción
+    assert not local.item.isHidden() and nativo.item.isHidden()
+    dlg.buscar.setText("zzz")
+    assert local.item.isHidden() and nativo.item.isHidden()
+    dlg.close()
+
+
+def test_list_plugins_dice_la_descripcion_sin_cargar(app_plugins, monkeypatch, tmp_path):
+    """P-492 (MCP): lo que muestra la tarjeta —versión y descripción del paquete— también lo da `list_plugins`."""
+    from omnicad import api
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])
+    sdk.instalar_plugin(rueda(tmp_path, resumen="Hace cajas con tapa"))
+    respuesta = api.llamar(api.Sesion(), "list_plugins", {})
+    assert respuesta["ok"], respuesta
+    plugin = next(p for p in respuesta["result"]["plugins"] if p["id"] == "prueba")
+    assert not plugin["loaded"] and plugin["description"] == "Hace cajas con tapa" and plugin["version"] == "1.0"
+
+
+def test_interruptor_y_tilde_de_la_lista_van_juntos(app_plugins):
+    """P-492: el interruptor de la tarjeta es el tilde de siempre: Aceptar guarda lo que muestre."""
+    dlg = DialogoPlugins()
+    dlg.show()
+    tarjeta = dlg._tarjetas["prueba"]
+    tarjeta.interruptor.click()
+    assert dlg.lista.item(0).checkState() == Qt.Checked and dlg.lista.currentItem() is tarjeta.item
+    dlg.lista.setCurrentRow(0)
+    QTest.keyClick(dlg.lista, Qt.Key_Space)
+    assert dlg.lista.item(0).checkState() == Qt.Unchecked and not tarjeta.interruptor.isChecked()
+    tarjeta.interruptor.click()
+    QTest.mouseClick(dlg.boton_ok, Qt.LeftButton)
+    assert sdk.autorizados() == ("prueba",)
     dlg.close()
 
 
@@ -229,11 +291,11 @@ def test_actualizar_y_eliminar_piden_confirmacion(app_plugins, monkeypatch):
     dlg = DialogoPlugins()
     dlg.show()
     dlg.lista.setCurrentRow(0)
-    assert dlg.actualizar.isEnabled() and dlg.eliminar.isEnabled()
+    assert dlg.actualizar.isEnabled() and _eliminar(dlg).isEnabled()
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: ("nueva.whl", ""))
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.No)
     QTest.mouseClick(dlg.actualizar, Qt.LeftButton)
-    QTest.mouseClick(dlg.eliminar, Qt.LeftButton)
+    QTest.mouseClick(_eliminar(dlg), Qt.LeftButton)
     assert llamados == []
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.Yes)
     dlg._items["prueba"].setCheckState(Qt.Checked)  # tilde sin aceptar: no pasa al código nuevo
@@ -241,22 +303,22 @@ def test_actualizar_y_eliminar_piden_confirmacion(app_plugins, monkeypatch):
     assert llamados == [("prueba", "nueva.whl")]
     dlg.lista.setCurrentRow(0)
     assert dlg._items["prueba"].checkState() == Qt.Unchecked
-    QTest.mouseClick(dlg.eliminar, Qt.LeftButton)
+    QTest.mouseClick(_eliminar(dlg), Qt.LeftButton)
     assert llamados == [("prueba", "nueva.whl"), "prueba"]
     assert dlg.lista.count() == 0
-    assert not dlg.actualizar.isEnabled() and not dlg.eliminar.isEnabled()
+    assert not dlg.actualizar.isEnabled() and not dlg._tarjetas
     dlg.close()
 
 
 def test_no_edita_plugin_externo_o_activo(app_plugins, monkeypatch):
     dlg = DialogoPlugins()
     dlg.lista.setCurrentRow(0)
-    assert not dlg.actualizar.isEnabled() and not dlg.eliminar.isEnabled()
+    assert not dlg.actualizar.isEnabled() and not _eliminar(dlg).isEnabled()
     dlg.close()
     monkeypatch.setenv("OMNICAD_PLUGINS", "prueba")
     dlg = DialogoPlugins()
     dlg.lista.setCurrentRow(0)
-    assert not dlg.actualizar.isEnabled() and not dlg.eliminar.isEnabled()
+    assert not dlg.actualizar.isEnabled() and not _eliminar(dlg).isEnabled()
     dlg.close()
 
 
@@ -298,7 +360,7 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     QTest.mouseClick(dlg.autorizar, Qt.LeftButton)
     assert sdk_gestor_nativo.concedido("motor")
     assert dlg._nativos["motor"].text() == "motor 1.0.0 (autorizado)" and dlg.autorizar.text() == "Quitar autorización"
-    assert orden()[0] is dlg.correr and orden()[-2:] == [dlg.autorizar, dlg.eliminar]
+    assert orden()[0] is dlg.correr and orden()[-1] is dlg.autorizar
     assert sin_correr("No disponible: no hay un diseño abierto")          # sin ventana detrás no hay cuerpos
 
     preferencias = DialogoPreferenciasPlugin("motor", dlg)
@@ -313,7 +375,7 @@ def test_nativo_instala_autoriza_configura_y_quita(app_plugins, monkeypatch, tmp
     QTest.mouseClick(dlg.actualizar, Qt.LeftButton)
     assert dlg._nativos["motor"].text() == "motor 2.0.0 (sin autorizar)"
     assert sdk_gestor_nativo.config("motor") == {"precision": 5, "modo": "rapido"}
-    QTest.mouseClick(dlg.eliminar, Qt.LeftButton)
+    QTest.mouseClick(_eliminar(dlg), Qt.LeftButton)
     assert sdk_gestor_nativo.instalados() == {} and "motor" not in dlg._nativos
     dlg.close()
 
@@ -347,3 +409,76 @@ def test_autorizar_muestra_el_permiso_gpu(app_plugins, monkeypatch):
     assert "Usar GPU CUDA" in tarjeta.permisos.text()
     assert "GPU CUDA opcional" in tarjeta.tareas.text()
     tarjeta.close()
+
+
+def _esperar_bajada(dlg):
+    for _ in range(200):
+        if dlg._bajada is None:
+            return
+        QTest.qWait(25)
+    pytest.fail("La bajada no terminó")
+
+
+def test_instalar_desde_url_pasa_por_el_mismo_dialogo_de_permisos(app_plugins, monkeypatch, tmp_path):
+    """P-493: lo bajado se revisa y se confirma como un archivo elegido a mano; sin confirmar no se instala nada."""
+    temporal = Path(tempfile.mkdtemp(prefix="omnicad_plugin_"))
+    bajado = rueda(temporal, codigo_calculo="import scipy\n")
+    pedidas, confirmaciones, llamados = [], [], []
+
+    def descargar(url):
+        pedidas.append(url)
+        return bajado
+
+    def confirmar(caja):
+        confirmaciones.append(caja.aviso.text())
+        return QDialog.Rejected if len(confirmaciones) == 1 else QDialog.Accepted
+
+    def instalar(ruta, nombre=None):
+        llamados.append(ruta)
+        return "prueba"
+
+    url = "https://github.com/a/b/releases/download/v1/x.whl"
+    dlg = DialogoPlugins()
+    monkeypatch.setattr(dlg, "_pedir_url", lambda: url)
+    monkeypatch.setattr(sdk_descarga, "descargar", descargar)
+    monkeypatch.setattr(DialogoInstalarPlugin, "exec", confirmar)
+    monkeypatch.setattr(sdk, "instalar_plugin", instalar)
+    QTest.mouseClick(dlg.desde_url, Qt.LeftButton)
+    assert not dlg.desde_url.isEnabled() and dlg.estado.text() == "Bajando…"
+    _esperar_bajada(dlg)
+    assert pedidas == [url] and len(confirmaciones) == 1 and llamados == []        # dijo que no: nada se instaló
+    assert not temporal.exists() and dlg.desde_url.isEnabled() and dlg.instalar.isEnabled()   # y no queda lo bajado
+    temporal.mkdir()
+    bajado = rueda(temporal)
+    QTest.mouseClick(dlg.desde_url, Qt.LeftButton)
+    _esperar_bajada(dlg)
+    assert llamados == [str(bajado)] and not temporal.exists()
+    assert sdk.autorizados() == ()                                       # instalar no activa nada
+    dlg.close()
+    shutil.rmtree(temporal, ignore_errors=True)
+
+
+@pytest.mark.parametrize("url", ["http://github.com/a/b/releases/download/v1/x.whl",
+                                 "https://evil.com/a/b/releases/download/v1/x.whl", "texto cualquiera"])
+def test_instalar_desde_url_rechaza_lo_que_no_es_github_https(app_plugins, monkeypatch, url):
+    dlg = DialogoPlugins()
+    monkeypatch.setattr(dlg, "_pedir_url", lambda: url)
+    monkeypatch.setattr(sdk_descarga, "descargar", lambda *_: pytest.fail("no debía bajar nada"))
+    QTest.mouseClick(dlg.desde_url, Qt.LeftButton)
+    assert dlg._bajada is None and dlg.estado.text().startswith("⚠") and "\n" not in dlg.estado.text()
+    assert dlg.desde_url.isEnabled()
+    dlg.close()
+
+
+def test_instalar_desde_url_si_falla_dice_un_renglon(app_plugins, monkeypatch):
+    def descargar(url):
+        raise sdk_descarga.ErrorDescarga("El archivo es demasiado grande (tope 16 MB)")
+
+    dlg = DialogoPlugins()
+    monkeypatch.setattr(dlg, "_pedir_url", lambda: "https://github.com/a/b/releases/download/v1/x.whl")
+    monkeypatch.setattr(sdk_descarga, "descargar", descargar)
+    QTest.mouseClick(dlg.desde_url, Qt.LeftButton)
+    _esperar_bajada(dlg)
+    assert "demasiado grande" in dlg.estado.text() and "\n" not in dlg.estado.text()
+    assert dlg.desde_url.isEnabled()
+    dlg.close()

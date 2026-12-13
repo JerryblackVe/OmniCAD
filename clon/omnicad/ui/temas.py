@@ -555,6 +555,12 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #tarjeta_galeria { background: $tarjeta; border: 1px solid $borde_suave; border-bottom: 3px solid $borde_suave;
                    border-radius: ${radio_grande}px; }
 #galeria_titulo { font-weight: 600; }
+/* P-492: la lista de Plugins son tarjetas; la elegida lleva el borde de acento */
+#dlg_plugins QListWidget { background: transparent; border: 0; }
+#dlg_plugins QListWidget::item, #dlg_plugins QListWidget::item:selected { background: transparent; }
+#tarjeta_plugin { background: $tarjeta; border: 1px solid $borde_suave; border-bottom: 3px solid $borde_suave;
+                  border-radius: ${radio_grande}px; }
+#tarjeta_plugin[actual="true"] { border-color: $acento; }
 #tarjeta_inicio[pulsable="true"]:hover { border-color: $acento; }
 #tarjeta_inicio[pulsable="true"]:focus { border: 2px solid $acento; }
 #tarjeta_inicio[primaria="true"] { background: $boton_primario; border-color: $boton_primario; }
