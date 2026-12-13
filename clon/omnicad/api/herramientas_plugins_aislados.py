@@ -14,7 +14,8 @@ NO_CONFINADOS = ("red", "programas")      # fase 2: hoy el sistema operativo no 
              "aprobación sigue valiendo para la rueda actual (se ata al hash), los permisos aprobados y los que su código "
              "declara, cuáles hace cumplir OmniCAD (lee, cambia, datos, eventos, archivos) y cuáles NO están confinados por "
              "el sistema operativo todavía (red, programas), y el estado del proceso: vivo, reinicios, lo que se le negó y "
-             "lo último que escribió en su salida de errores. No aprueba ni cambia nada.")
+             "lo último que escribió en su salida de errores; «deferred» es true mientras el plugin está registrado desde su "
+             "manifiesto guardado y su proceso aún no arrancó (arranca en el primer uso). No aprueba ni cambia nada.")
 def get_plugin_permissions(sesion, plugin: str):
     """plugin: id del plugin instalado como .whl."""
     rutas = {punto.name: ruta for punto, ruta in sdk._entradas() if ruta is not None}
@@ -26,7 +27,7 @@ def get_plugin_permissions(sesion, plugin: str):
     host = getattr(cargado, "_anfitrion", None)
     proceso = None
     if host is not None:
-        proceso = {"alive": host.vivo(), "starts": host.arranques, "stopped_reason": host.caido,
+        proceso = {"alive": host.vivo(), "deferred": host.de_cache, "starts": host.arranques, "stopped_reason": host.caido,
                    "denied": list(host.denegados[-20:]), "stderr": list(host.errores)[-10:],
                    "limits": {"memory_mb": sdk_proceso.MEMORIA_MB, "cpu_seconds": sdk_proceso.CPU_SEGUNDOS,
                               "processes": sdk_proceso.MAX_PROCESOS}}
