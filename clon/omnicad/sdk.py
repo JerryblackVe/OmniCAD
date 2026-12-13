@@ -30,7 +30,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 1
-VERSION_SDK = "1.39"
+VERSION_SDK = "1.40"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -53,7 +53,7 @@ SELECCIONES_MULTIPLES = {
 }
 _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
 TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
-               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "rango", "calculado")
+               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "rango", "celdas", "calculado")
 # modo de «ampliar» → (qué elige un clic, valor de "expand" en MCP y CLI, en qué tipos de geometría sirve)
 _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_boceto")),
             "tipo": ("todo lo del mismo tipo", "type", ("arista", "cara")),
@@ -61,10 +61,11 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
             "tamaño": ("todo lo del mismo tamaño", "size", ("arista", "cara"))}
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor")
+           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
+_TOPE_LADO_CELDAS = 16  # columnas y filas de un campo «celdas»: la tarjeta dibuja un botón por celda
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 _TOPE_TEXTO = 1000
 _TOPE_CAPAS = 20      # capas de dibujos por plugin y documento
@@ -648,6 +649,9 @@ def _nota_campo(tipo, extras):
         nota += f": {'número' if extras.get('decimales') else 'entero'} de {extras['minimo']} a {extras['maximo']}"
     elif tipo == "archivo":
         nota += ": ruta completa " + ("donde guardar" if extras.get("modo") == "guardar" else "de un archivo que existe")
+    elif tipo == "celdas":
+        nota += (f" [[columna, fila], …]: las celdas elegidas de una rejilla de {extras['columnas']} × {extras['filas']}, "
+                 f"desde [0, 0] hasta [{extras['columnas'] - 1}, {extras['filas'] - 1}]")
     elif tipo == "rango":
         nota += f" [desde, hasta]: {'números' if extras.get('decimales') else 'enteros'} de {extras['minimo']} a " \
                 f"{extras['maximo']}"
@@ -668,7 +672,7 @@ def _nota_de_tarjeta(tipo_operacion, clave):
     """`_nota_campo` de un parámetro cuya tarjeta pide un formato propio; None si no hace falta."""
     for campo in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1]:
         nombre, _etiqueta, tipo, extras = partes_campo(campo)
-        if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango")
+        if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango", "celdas")
                                 or {"visible_si", "habilitado_si", "ampliar"} & extras.keys()):
             return _nota_campo(tipo, extras)
     return None
@@ -906,9 +910,21 @@ def seleccion_declarada(tipo_operacion, clave):
     return None
 
 
-def es_rango(tipo_operacion, clave):
-    """¿La tarjeta de un plugin declaró `clave` como «rango» ([desde, hasta])?"""
-    return any(c[0] == clave and c[2] == "rango" for c in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1])
+def celdas_validas(valor, columnas, filas):
+    """SDK 1.40, campo «celdas»: las celdas elegidas como las guarda el paso, ordenadas y sin repetir: [[columna, fila], …]
+    contando desde 0. Lanza ValueError (en español) si algo no es una celda de la rejilla; sirve en `ejecutar` y `pasos`
+    para validar lo que llega por MCP o CLI."""
+    if not isinstance(valor, (list, tuple)) or not all(
+            isinstance(c, (list, tuple)) and len(c) == 2 and all(type(n) is int for n in c) for c in valor):
+        raise ValueError("Las celdas son una lista de [columna, fila], con números enteros")
+    if fuera := next((c for c in valor if not (0 <= c[0] < columnas and 0 <= c[1] < filas)), None):
+        raise ValueError(f"La celda {list(fuera)} está fuera de la rejilla de {columnas} × {filas} (se cuenta desde 0)")
+    return sorted([c, f] for c, f in set(map(tuple, valor)))
+
+
+def es_valor_plano(tipo_operacion, clave):
+    """¿La tarjeta de un plugin declaró `clave` como «rango» ([desde, hasta]) o «celdas»? Son números, no referencias."""
+    return any(c[0] == clave and c[2] in ("rango", "celdas") for c in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1])
 
 
 class _Panel:
@@ -1350,6 +1366,14 @@ def _validar_campo(clase, campo, anteriores=()):
         valido = (pareja and type(decimales) is int and 0 <= decimales <= 3 and all(map(_es_numero, topes))
                   and (decimales > 0 or all(type(x) is int for x in topes))
                   and -1e6 <= topes[0] <= topes[1] <= topes[2] <= topes[3] <= 1e6 and topes[0] < topes[3])
+    elif tipo == "celdas":
+        lado = [extras.get("columnas"), extras.get("filas")]
+        if not all(type(n) is int and 1 <= n <= _TOPE_LADO_CELDAS for n in lado):
+            raise ValueError(f"{donde}: «celdas» pide «columnas» y «filas», enteros de 1 a {_TOPE_LADO_CELDAS}")
+        try:
+            valido = celdas_validas(defecto, *lado) == [list(c) for c in defecto]     # el defecto ya viene ordenado
+        except ValueError:
+            valido = False
     elif tipo == "archivo":
         modo = extras.get("modo", "abrir")
         if modo == "guardar" and not isinstance(clase, Accion):     # un paso se recalcula muchas veces

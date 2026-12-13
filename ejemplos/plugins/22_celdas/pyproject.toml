@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-celdas"
+version = "1.0.0"
+description = "Ejemplo: campo «celdas», una rejilla donde se prenden y apagan celdas, y una losa en cada una."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+celdas = "omnicad_plugin_celdas:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
