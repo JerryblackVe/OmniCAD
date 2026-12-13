@@ -150,7 +150,7 @@ class LienzoDibujoMixin:
             for pt in self.b.puntos.values():
                 if pt.id in puntos_internos:
                     continue
-                if pt.id in ocultos and pt.id not in visibles or (pt.proyectado and not self.mostrar["proyectadas"]) \
+                if pt.id in ocultos and pt.id not in visibles or (pt.proyectado and pt.id != Boceto.ORIGEN and not self.mostrar["proyectadas"]) \
                         or pt.id in puntos_auto:
                     continue
                 q = self.a_px(pt.x, pt.y)
@@ -158,6 +158,8 @@ class LienzoDibujoMixin:
                     continue                          # fuera de la pantalla: no se dibuja
                 if pt.id in self.seleccion or pt.id in self.picks:
                     color = relleno = celeste
+                elif pt.id == Boceto.ORIGEN:
+                    color = relleno = quieto          # B-1210: el origen se ve siempre igual (blanco), aunque exista como «proyectado»
                 elif pt.proyectado:
                     color = relleno = VIOLETA.rgba()
                 elif pt.id in en_conflicto:
