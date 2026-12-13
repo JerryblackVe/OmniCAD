@@ -9,7 +9,7 @@ from _omplugin import escribir, id_valido, manifiesto
 from omnicad import sdk_paquetes_nativos as paquetes
 from omnicad import sdk_puertos_nativos as puertos
 
-_EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
+_EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "motor_nativo"
 
 
 @pytest.mark.parametrize("formato", [1, 2, 3, 4, 5])

@@ -38,7 +38,7 @@ def suavizar(malla):
 
 ## Empezar en 5 minutos
 
-1. Copiá la carpeta [`ejemplos/plugins/01_simple`](../../ejemplos/plugins/01_simple) a una carpeta tuya.
+1. Copiá la carpeta [`clon/tests/plugins_prueba/01_simple`](../../clon/tests/plugins_prueba/01_simple) a una carpeta tuya.
 2. Elegí un **ID**: minúsculas, números y `_`, empieza con letra, hasta 24 caracteres, sin `__` y sin terminar en `_`
    (por ejemplo `mis_medidas`). Renombrá el archivo a `omnicad_plugin_<ID>.py` y cambiá el ID en `pyproject.toml`.
 3. Armá el paquete (no hace falta pip ni internet):
@@ -55,33 +55,33 @@ def suavizar(malla):
 
 ## Los ejemplos
 
-Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
+Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay carpeta `ejemplos/plugins/`). Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
 `test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py`, `test_sdk_selectores.py`, `test_sdk_vista.py`,
 `test_sdk_enganche.py`, `test_sdk_entrada.py`, `test_sdk_manipuladores.py`, `test_sdk_interfaz.py` y `test_camara.py`.
 
 | Carpeta | ID | Muestra |
 |---|---|---|
-| [`01_simple`](../../ejemplos/plugins/01_simple) | `medidas` | Herramienta, panel, preferencia y evento |
-| [`02_dialogo`](../../ejemplos/plugins/02_dialogo) | `placa` | Operación con tarjeta de 7 campos: longitudes, entero, lista y «Más opciones» |
-| [`03_parametrica`](../../ejemplos/plugins/03_parametrica) | `saliente` | Operación que elige una cara, depende de ella y sigue al modelo cuando cambia |
-| [`04_extrusion`](../../ejemplos/plugins/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
-| [`05_accion`](../../ejemplos/plugins/05_accion) | `bisagra` | Acción: dibuja dos alas, las une con una bisagra y pinta una, en un solo paso de deshacer |
-| [`06_formato`](../../ejemplos/plugins/06_formato) | `off` | Formato propio: abre, inserta y exporta mallas OFF |
-| [`07_eventos`](../../ejemplos/plugins/07_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
-| [`08_compuesta`](../../ejemplos/plugins/08_compuesta) | `soporte` | Herramienta compuesta: extruye un perfil, redondea las esquinas y agujerea, en un solo paso editable |
-| [`09_exportar`](../../ejemplos/plugins/09_exportar) | `ficha` | Acción que guarda medidas en un archivo elegido: campos de archivo, color, deslizador y calculado, y campos que se muestran según otro |
-| [`10_visor_y_boceto`](../../ejemplos/plugins/10_visor_y_boceto) | `pilar` | Dibujos y controles flotantes en la vista, una herramienta de boceto, una capa que queda y avisos del boceto |
-| [`11_motor_externo`](../../ejemplos/plugins/11_motor_externo) | `torsion` | Tarjeta y flechas en Python, cálculo en un motor externo: el mismo motor en Python y en Rust (SDK 1.15) |
-| [`12_datos`](../../ejemplos/plugins/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
-| [`13_enganches`](../../ejemplos/plugins/13_enganches) | `enganches` | Una herramienta de boceto que engancha como las nativas y una acción que muestra los candidatos |
-| [`14_camara`](../../ejemplos/plugins/14_camara) | `mirar` | Acción que pone de frente la cara elegida (cámara y navegación) |
-| [`15_arrastre`](../../ejemplos/plugins/15_arrastre) | `arrastre` | Una marca que se arrastra con el mouse en la vista y en el boceto; Esc la devuelve |
-| [`16_manipuladores`](../../ejemplos/plugins/16_manipuladores) | `torre` | Extrusión con flecha, anillo, un asa propia que mueve dos campos y botones flotantes en grupo; una estrella de boceto que se estira |
-| [`17_selectores`](../../ejemplos/plugins/17_selectores) | `selectores` | Un clic elige la cadena tangente y la lista la muestra; selección por radio, rango y campo en gris (SDK 1.20) |
-| [`18_interfaz`](../../ejemplos/plugins/18_interfaz) | `mirador` | Una acción en el clic derecho de una cara, un panel con tabla, gráfico e imagen y una barra de botones |
-| [`19_motores`](../../ejemplos/plugins/19_motores) | `motores` | Una ficha de fabricación (revisión de impresión y una imagen) y un recorrido de una unión, con los motores que ya trae la app |
-| [`20_personalizar`](../../ejemplos/plugins/20_personalizar) | `estilo` | Un tema de color, un submenú con dos acciones y un paquete de íconos (SDK 1.37 a 1.39) |
-| [`21_encaje_prueba`](../../ejemplos/plugins/21_encaje_prueba) | `encaje_prueba` | Cajas modulares tipo Gridfinity con lo que ya hay: una acción que dibuja una cuadrícula de celdas (cada una, un perfil) y una compuesta que levanta un pie en cada celda elegida (test: `test_p498_encaje_prueba.py`) |
+| [`01_simple`](../../clon/tests/plugins_prueba/01_simple) | `medidas` | Herramienta, panel, preferencia y evento |
+| [`02_dialogo`](../../clon/tests/plugins_prueba/02_dialogo) | `placa` | Operación con tarjeta de 7 campos: longitudes, entero, lista y «Más opciones» |
+| [`03_parametrica`](../../clon/tests/plugins_prueba/03_parametrica) | `saliente` | Operación que elige una cara, depende de ella y sigue al modelo cuando cambia |
+| [`04_extrusion`](../../clon/tests/plugins_prueba/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
+| [`05_accion`](../../clon/tests/plugins_prueba/05_accion) | `bisagra` | Acción: dibuja dos alas, las une con una bisagra y pinta una, en un solo paso de deshacer |
+| [`06_formato`](../../clon/tests/plugins_prueba/06_formato) | `off` | Formato propio: abre, inserta y exporta mallas OFF |
+| [`07_eventos`](../../clon/tests/plugins_prueba/07_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
+| [`08_compuesta`](../../clon/tests/plugins_prueba/08_compuesta) | `soporte` | Herramienta compuesta: extruye un perfil, redondea las esquinas y agujerea, en un solo paso editable |
+| [`09_exportar`](../../clon/tests/plugins_prueba/09_exportar) | `ficha` | Acción que guarda medidas en un archivo elegido: campos de archivo, color, deslizador y calculado, y campos que se muestran según otro |
+| [`10_visor_y_boceto`](../../clon/tests/plugins_prueba/10_visor_y_boceto) | `pilar` | Dibujos y controles flotantes en la vista, una herramienta de boceto, una capa que queda y avisos del boceto |
+| [`11_motor_externo`](../../clon/tests/plugins_prueba/11_motor_externo) | `torsion` | Tarjeta y flechas en Python, cálculo en un motor externo: el mismo motor en Python y en Rust (SDK 1.15) |
+| [`12_datos`](../../clon/tests/plugins_prueba/12_datos) | `fichas` | Anota una nota en una pieza y la obra en el diseño: quedan dentro del archivo; un panel las muestra |
+| [`13_enganches`](../../clon/tests/plugins_prueba/13_enganches) | `enganches` | Una herramienta de boceto que engancha como las nativas y una acción que muestra los candidatos |
+| [`14_camara`](../../clon/tests/plugins_prueba/14_camara) | `mirar` | Acción que pone de frente la cara elegida (cámara y navegación) |
+| [`15_arrastre`](../../clon/tests/plugins_prueba/15_arrastre) | `arrastre` | Una marca que se arrastra con el mouse en la vista y en el boceto; Esc la devuelve |
+| [`16_manipuladores`](../../clon/tests/plugins_prueba/16_manipuladores) | `torre` | Extrusión con flecha, anillo, un asa propia que mueve dos campos y botones flotantes en grupo; una estrella de boceto que se estira |
+| [`17_selectores`](../../clon/tests/plugins_prueba/17_selectores) | `selectores` | Un clic elige la cadena tangente y la lista la muestra; selección por radio, rango y campo en gris (SDK 1.20) |
+| [`18_interfaz`](../../clon/tests/plugins_prueba/18_interfaz) | `mirador` | Una acción en el clic derecho de una cara, un panel con tabla, gráfico e imagen y una barra de botones |
+| [`19_motores`](../../clon/tests/plugins_prueba/19_motores) | `motores` | Una ficha de fabricación (revisión de impresión y una imagen) y un recorrido de una unión, con los motores que ya trae la app |
+| [`20_personalizar`](../../clon/tests/plugins_prueba/20_personalizar) | `estilo` | Un tema de color, un submenú con dos acciones y un paquete de íconos (SDK 1.37 a 1.39) |
+| [`21_encaje_prueba`](../../clon/tests/plugins_prueba/21_encaje_prueba) | `encaje_prueba` | Cajas modulares tipo Gridfinity con lo que ya hay: una acción que dibuja una cuadrícula de celdas (cada una, un perfil) y una compuesta que levanta un pie en cada celda elegida (test: `test_p498_encaje_prueba.py`) |
 
 ## La carpeta de un plugin
 
@@ -322,7 +322,7 @@ seguí con «Empezar en 5 minutos» (y `Compuesta` para juntar comandos en un so
 
 Juntan comandos que ya existen en **un solo paso editable**, sin programar geometría (en Fusion: Custom Features).
 En vez de `ejecutar`, escribí `pasos`; la tarjeta se declara como en cualquier operación. Pide `sdk_minimo="1.11"`.
-Ejemplo completo: [`08_compuesta`](../../ejemplos/plugins/08_compuesta).
+Ejemplo completo: [`08_compuesta`](../../clon/tests/plugins_prueba/08_compuesta).
 
 ```python
 from omnicad.sdk import Compuesta
@@ -451,7 +451,7 @@ Piden `sdk_minimo="1.12"`. Sirven igual en las tarjetas de operaciones y en las 
 
 ### Selectores y tarjetas avanzadas (SDK 1.20)
 
-Piden `sdk_minimo="1.20"`. El ejemplo es [`17_selectores`](../../ejemplos/plugins/17_selectores).
+Piden `sdk_minimo="1.20"`. El ejemplo es [`17_selectores`](../../clon/tests/plugins_prueba/17_selectores).
 
 ```python
 ("aristas", "Aristas", "aristas", {"ampliar": "cadena", "lista": True}),
@@ -511,7 +511,7 @@ previa, al teclear se mueve el asa y Esc no deja nada. El plugin solo la declara
 
 `sdk.AsaPropia` es un asa que arma el plugin: sus dibujos, por dónde se arrastra y qué campos escribe. Un campo puede
 llevar varias, una de cada tipo: `{"asa": (sdk.Flecha("perfil"), sdk.AsaPropia("perfil", …))}`. Ejemplo completo:
-[`16_manipuladores`](../../ejemplos/plugins/16_manipuladores).
+[`16_manipuladores`](../../clon/tests/plugins_prueba/16_manipuladores).
 Con dos asas en un campo, la caja del valor va con la del programa.
 
 ```python
@@ -543,7 +543,7 @@ sdk.AsaPropia("perfil", guia="plano", direccion=(0, -1, 0), donde=esquina, mover
 ## La vista y el boceto
 
 SDK 1.14 (`sdk_minimo="1.14"`). Todo se declara con datos: el plugin no toca Qt. Ejemplo completo:
-[`10_visor_y_boceto`](../../ejemplos/plugins/10_visor_y_boceto).
+[`10_visor_y_boceto`](../../clon/tests/plugins_prueba/10_visor_y_boceto).
 
 ### Dibujos encima del modelo
 
@@ -628,7 +628,7 @@ def cruz(trazo, puntos, valores):
 
 Un plugin engancha a lo mismo que las herramientas nativas (puntos que ya están, origen, punto medio, intersección,
 sobre la curva, alineaciones y rejilla). Pide `sdk_minimo="1.19"`; ejemplo completo:
-[`13_enganches`](../../ejemplos/plugins/13_enganches).
+[`13_enganches`](../../clon/tests/plugins_prueba/13_enganches).
 
 ```python
 def poste(trazo, puntos, valores):
@@ -717,7 +717,7 @@ def ejecutar(self, estado, ctx):
 Una acción es un botón que **no deja paso propio en el timeline**: llama las herramientas de la app (las mismas del
 MCP y la CLI) y todo lo que hace es **un solo paso de deshacer**. Sirve para bocetos, uniones, color, animación,
 exportar y cualquier otra cosa que ya tenga herramienta. Pide `sdk_minimo="1.7"`. Ejemplo completo:
-[`05_accion`](../../ejemplos/plugins/05_accion).
+[`05_accion`](../../clon/tests/plugins_prueba/05_accion).
 
 ```python
 @plugin.accion("tapa", "Tapa de color", [("alto", "Alto", "longitud")],
@@ -757,7 +757,7 @@ usá una herramienta con `modifica=True` o una operación).
 
 ## Clic derecho, barras y paneles con datos (SDK 1.23)
 
-Pide `sdk_minimo="1.23"`. Ejemplo completo: [`18_interfaz`](../../ejemplos/plugins/18_interfaz).
+Pide `sdk_minimo="1.23"`. Ejemplo completo: [`18_interfaz`](../../clon/tests/plugins_prueba/18_interfaz).
 
 ### Clic derecho de lo elegido
 
@@ -810,7 +810,7 @@ plugin.barra("herramientas", "Mirador", ["pintar", "piezas", "extruir"], ayuda="
 
 ## Personalizar OmniCAD: temas, submenús e íconos (SDK 1.37 a 1.39)
 
-Ejemplo completo: `ejemplos/plugins/20_personalizar`. Lo que declara un plugin se ve en Preferencias y se ofrece por MCP y CLI;
+Ejemplo completo: `clon/tests/plugins_prueba/20_personalizar`. Lo que declara un plugin se ve en Preferencias y se ofrece por MCP y CLI;
 la persona lo elige o lo deja, y al sacar el plugin la app vuelve a lo de fábrica.
 
 ```python
@@ -837,7 +837,7 @@ plugin.iconos("macizas", "Formas macizas", {"extruir": "cilindro", "vaciado": "e
 ## Motores de la app: revisión de impresión, render, animación y fabricación
 
 Un plugin no necesita traer su propio motor para esto: llama con `sdk.llamar` a herramientas que ya están en el MCP
-y la CLI. Ejemplo completo: `ejemplos/plugins/19_motores` (`check_printability`, `render_image`, `motion_study`;
+y la CLI. Ejemplo completo: `clon/tests/plugins_prueba/19_motores` (`check_printability`, `render_image`, `motion_study`;
 las tres leen el modelo y no lo cambian).
 
 | Quiero | Herramienta |
@@ -900,7 +900,7 @@ Qué **no** avisan:
 
 `puntero` y `tecla` son los dos eventos que además **se pueden quedar con lo que pasó**: si el manejador devuelve
 `True`, OmniCAD no hace lo suyo (no orbita, no elige, no dibuja, no dispara el atajo). Pide `sdk_minimo="1.22"`;
-ejemplo completo: [`15_arrastre`](../../ejemplos/plugins/15_arrastre).
+ejemplo completo: [`15_arrastre`](../../clon/tests/plugins_prueba/15_arrastre).
 
 ```python
 @plugin.evento("puntero")
@@ -968,7 +968,7 @@ plugin.formato(".off", "Malla OFF", importar=leer_off, exportar=escribir_off)
   el archivo anterior queda como estaba.
 - Lo importado es una malla o un cuerpo nativo: el diseño se abre después aunque no esté el plugin.
 
-Ejemplo completo: [`06_formato`](../../ejemplos/plugins/06_formato).
+Ejemplo completo: [`06_formato`](../../clon/tests/plugins_prueba/06_formato).
 
 ## Preferencias
 
@@ -1006,7 +1006,7 @@ nota = plugin.datos(sesion, valores["pieza"]).get("nota")                       
   insertar o derivar en otro diseño no los lleva.
 - Un agente los lee y escribe con `get_plugin_data` y `set_plugin_data`, también sin el plugin instalado.
 
-Ejemplo completo: [`12_datos`](../../ejemplos/plugins/12_datos).
+Ejemplo completo: [`12_datos`](../../clon/tests/plugins_prueba/12_datos).
 
 ## Probar mientras lo hacés
 
@@ -1071,7 +1071,7 @@ en Archivo › Plugins. Cada versión nueva pide autorizar de nuevo; la configur
 
 La tarjeta, las flechas y el paso del timeline se declaran en Python, como siempre. El cálculo lo hace un motor
 nativo (`.omplugin`, más abajo), escrito en cualquier lenguaje. Ejemplo completo, en Python y en Rust:
-[`11_motor_externo`](../../ejemplos/plugins/11_motor_externo).
+[`11_motor_externo`](../../clon/tests/plugins_prueba/11_motor_externo).
 
 ```python
 from omnicad import sdk
@@ -1192,7 +1192,7 @@ lanza el motor de nuevo: en la PC de desarrollo, unos 0,7 s con Rust y 1 s con P
 
 ## Plugins nativos: motores de Windows y Linux
 
-Ejemplo completo, con fuentes y pasos para compilarlo sin red: [`motor_nativo`](../../ejemplos/plugins/motor_nativo)
+Ejemplo completo, con fuentes y pasos para compilarlo sin red: [`motor_nativo`](../../clon/tests/plugins_prueba/motor_nativo)
 (un motor en Rust que usa su propia biblioteca, DLL en Windows o `.so` en Linux, lee un recurso y la configuración,
 y escala una malla STL).
 
@@ -1767,7 +1767,7 @@ publisher en check_plugin_package, install_native_plugin, update_native_plugin
 y list_plugins. El comando plugin-publisher sale 0 si la firma es válida;
 1 si falta, no se verifica o falla la consulta. No hay herramienta de agente
 para firmar ni autorizar. Las claves privadas quedan exclusivamente con quien publica;
-ver [ejemplo de firma local](../../ejemplos/plugins/motor_nativo/README.md).
+ver [ejemplo de firma local](../../clon/tests/plugins_prueba/motor_nativo/README.md).
 
 ### Visualización científica (P-283)
 
@@ -1815,7 +1815,7 @@ No hay dependencias nuevas. La vista no modifica el documento ni concede permiso
 
 ## Para una IA que hace un plugin
 
-Seguí esta guía en orden: copiá el ejemplo más parecido de `ejemplos/plugins/`, cambiá el ID en los tres lugares
+Seguí esta guía en orden: copiá el ejemplo más parecido de `clon/tests/plugins_prueba/`, cambiá el ID en los tres lugares
 (`pyproject.toml`, nombre del módulo y prefijo de `TIPO`), escribí el código, armá el paquete con `pack_plugin` y
 pedile a la persona que lo instale y lo active en Archivo › Plugins (vos no podés). Después verificá con
 `reload_plugin` y `list_plugins` y probá cada herramienta u operación con un resultado numérico. No pongas `__` en los nombres, no
@@ -1870,7 +1870,7 @@ autorizado es la comprobación dinámica.
 - CLI: omnicad plugin-python ID --json; ejecutar con plugin-task como siempre.
 - UI: Archivo › Plugins › Autorizar y Correr tarea muestran el Python incluido.
 
-[Ejemplo offline](../../ejemplos/plugins/python_externo/README.md): empaquetar
+[Ejemplo offline](../../clon/tests/plugins_prueba/python_externo/README.md): empaquetar
 un CPython preparado, calcular 7² = 49, y leer el JSON con plugin-task.
 
 ### Dependencias científicas incorporadas (formato 9, P-278)
@@ -1923,5 +1923,5 @@ list_plugins, list_plugin_tasks y diagnose_native_plugin exponen metadatos.
 En Autorizar/Correr tarea se ven los componentes, las rutas en tooltips y
 licencias en Más opciones. El comando plugin-task no necesita flags nuevos.
 
-[Ejemplo NumPy offline](../../ejemplos/plugins/python_externo/README.md):
+[Ejemplo NumPy offline](../../clon/tests/plugins_prueba/python_externo/README.md):
 calcular la suma de cuadrados de [1,2,3] y leer 14 como JSON.

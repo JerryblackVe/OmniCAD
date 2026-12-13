@@ -25,7 +25,7 @@ from omnicad.timeline.documento import Documento  # noqa: E402
 from omnicad.ui import comandos as ui_comandos  # noqa: E402
 from omnicad.ui import editor_boceto_comun, modo_boceto  # noqa: E402
 
-EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "13_enganches"
+EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "13_enganches"
 POSTE, VER = "plugin_enganches__poste", "plugin_enganches__ver_enganches"
 
 

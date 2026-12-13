@@ -26,7 +26,7 @@ from omnicad.ui.comandos.plugins import crear_comando
 from omnicad.ui.preferencias import DialogoPreferencias, Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
-EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "02_dialogo"
+EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "02_dialogo"
 TIPO = "plugin_placa__placa_v1"
 
 

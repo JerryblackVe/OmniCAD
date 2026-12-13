@@ -196,7 +196,7 @@ def test_la_operacion_generada_corre_el_motor_con_los_valores_de_la_tarjeta(nati
 def test_el_ejemplo_con_tarjeta_arma_un_solo_paquete_valido(tmp_path):
     import importlib.util
     from pathlib import Path
-    ruta = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "11_motor_externo" / "empaquetar.py"
+    ruta = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "11_motor_externo" / "empaquetar.py"
     espec = importlib.util.spec_from_file_location("empaquetar_motor", ruta)
     ejemplo = importlib.util.module_from_spec(espec)
     espec.loader.exec_module(ejemplo)

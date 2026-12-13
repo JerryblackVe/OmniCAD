@@ -10,7 +10,7 @@ from _omplugin import id_valido
 
 from omnicad import sdk_firmas_nativas as firmas, sdk_paquetes_nativos as paquetes
 
-_EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos/plugins/motor_nativo/empaquetar.py"
+_EJEMPLO = Path(__file__).resolve().parents[2] / "clon/tests/plugins_prueba/motor_nativo/empaquetar.py"
 
 
 def test_ejemplo_firmado(tmp_path, monkeypatch):

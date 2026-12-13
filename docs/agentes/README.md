@@ -68,7 +68,7 @@ Las tres salen de un solo catálogo (`clon/omnicad/api/`): una herramienta se de
 
 La guía completa para hacer plugins, de uno simple a uno con operaciones paramétricas, tarjetas, paneles, eventos y
 preferencias, está en [docs/plugins/README.md](../plugins/README.md), con ejemplos que se prueban solos en
-[ejemplos/plugins/](../../ejemplos/plugins/). Herramientas para agentes: `list_plugins`, `pack_plugin`,
+[clon/tests/plugins_prueba/](../../clon/tests/plugins_prueba/). Herramientas para agentes: `list_plugins`, `pack_plugin`,
 `check_plugin_package`, `get_plugin_settings` y `set_plugin_settings`.
 
 Dos notas para quien mantiene OmniCAD: en modo en vivo el mismo plugin debe estar activo en el servidor y en la

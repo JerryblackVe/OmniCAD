@@ -35,7 +35,7 @@ from omnicad.timeline.documento import Documento
 from omnicad.timeline.operaciones import OPERACIONES_CUERPO, TIPOS_OPERACION, OpExtrusion, OpPrimitiva
 from test_sdk_ejemplos import activar  # noqa: F401 (fixture: instala y activa ejemplos)
 
-EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "11_motor_externo"
+EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "11_motor_externo"
 INICIAR = ejecutor.iniciar_tarea      # el de verdad, antes de que la fixture ponga el falso
 EXE = EJEMPLO / "rust" / "target" / "release" / ("motor_torsion" + (".exe" if os.name == "nt" else ""))
 TIPO = "plugin_torsion__extrusion_v1"

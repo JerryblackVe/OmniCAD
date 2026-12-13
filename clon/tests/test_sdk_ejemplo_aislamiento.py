@@ -12,7 +12,7 @@ from omnicad import sdk_gestor_nativo as gestor
 from omnicad import sdk_tareas_nativas as tareas
 from test_sdk_ejecutor_nativo import NATIVO
 
-_EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
+_EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "motor_nativo"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Control de AppContainer en Windows")

@@ -387,7 +387,7 @@ def test_sin_appcontainer_corre_con_el_job_y_linux_sin_aislamiento_sigue_cerrado
         aislamiento._estado.cache_clear()
 
 
-_EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
+_EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "motor_nativo"
 
 
 def _stl(ruta, triangulos):
@@ -422,7 +422,7 @@ def test_ejemplo_empaqueta_para_linux(tmp_path):
 @NATIVO
 @AISLADO
 @pytest.mark.skipif(not (_EJEMPLO / "target" / "release" / ("motor.exe" if WIN else "motor")).is_file(),
-                    reason="Falta compilar el ejemplo: cargo build --release --offline en ejemplos/plugins/motor_nativo")
+                    reason="Falta compilar el ejemplo: cargo build --release --offline en clon/tests/plugins_prueba/motor_nativo")
 def test_ejemplo_rust_motor_biblioteca_recursos_y_config(datos, tmp_path):
     gestor.instalar(_empaquetar().empaquetar(tmp_path / "motor_nativo.omplugin", formato=1))
     gestor.conceder("motor_nativo")

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Prueba del novato (E7) del SDK 2.1: tarjetas de plugins nativos con eventos simulados al widget (nunca el cursor real).
 
-Cubre P-273, P-274, P-275, P-276, P-279 y P-283 con el ejemplo Rust de `ejemplos/plugins/motor_nativo` ya compilado:
+Cubre P-273, P-274, P-275, P-276, P-279 y P-283 con el ejemplo Rust de `clon/tests/plugins_prueba/motor_nativo` ya compilado:
 panel de plugins y diagnóstico, tarjeta «Correr tarea» (valores raros, Enter/Esc/Tab, ventana chica, dos corridas, cerrar con
 trabajo en curso), datos VTK/VTU y CSV con su gráfico, historial, optimización y trabajos recuperados tras una caída.
 Uso (Linux, desde clon/):  PYTHONPATH=. OMNICAD_PRUEBA_SALIDA=<carpeta> [QT_SCALE_FACTOR=1.5] xvfb-run -a python ../scripts/prueba_ui/sdk21_novato.py
@@ -120,7 +120,7 @@ def exportar_a(_padre, _titulo, _carpeta, filtro):
 
 def preparar():
     """Instala y autoriza el ejemplo Rust en la carpeta temporal; devuelve una sesión con una caja de 10 mm."""
-    spec = importlib.util.spec_from_file_location("empaquetar", RAIZ / "ejemplos" / "plugins" / "motor_nativo" / "empaquetar.py")
+    spec = importlib.util.spec_from_file_location("empaquetar", RAIZ / "clon" / "tests" / "plugins_prueba" / "motor_nativo" / "empaquetar.py")
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     gestor.instalar(modulo.empaquetar(TEMP / "motor.omplugin"))

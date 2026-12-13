@@ -21,7 +21,7 @@ from test_manipuladores import _arrastrar, _manip  # noqa: E402
 from test_sdk_asas import _previa  # noqa: E402
 from test_sdk_vista import _llamar, instalar  # noqa: E402, F401
 
-EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "16_manipuladores"
+EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "16_manipuladores"
 TORRE, ESTRELLA = "plugin_torre__torre_v1", "plugin_torre__estrella"
 
 

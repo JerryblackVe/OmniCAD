@@ -1,7 +1,7 @@
 """P-268, criterios 1 y 2: el SDK en la app CONGELADA (la que entra al instalador), como en una PC limpia y sin red.
 
 Usa `omnicad-cli.exe` de `instalador/dist/OmniCAD` con datos vacíos (LOCALAPPDATA nuevo), sin Python ni Rust en el PATH
-y con un proxy muerto: instala el `.omplugin` de `ejemplos/plugins/motor_nativo`, comprueba que queda inactivo, que sin
+y con un proxy muerto: instala el `.omplugin` de `clon/tests/plugins_prueba/motor_nativo`, comprueba que queda inactivo, que sin
 autorización no corre, lo autoriza como lo hace la ventana (`sdk_gestor_nativo.conceder`), corre un EXE que carga su DLL y
 lee sus recursos, actualiza, desinstala y revisa que no queden procesos ni temporales.
 Uso (desde la raíz del repo): clon/.venv/Scripts/python.exe scripts/verificar_sdk_empaquetado.py [carpeta_congelada]
@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-PAQUETE = REPO / "ejemplos" / "plugins" / "motor_nativo" / "target" / "motor_nativo.omplugin"
+PAQUETE = REPO / "clon" / "tests" / "plugins_prueba" / "motor_nativo" / "target" / "motor_nativo.omplugin"
 RESULTADOS = []
 
 

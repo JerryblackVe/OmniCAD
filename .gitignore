@@ -44,5 +44,5 @@ CLAUDE.local.md
 /.agents/
 
 # Ejemplo de motor nativo compilado (se rehace con cargo build --release --offline)
-/ejemplos/plugins/motor_nativo/target/
-/ejemplos/plugins/11_motor_externo/rust/target/
+/clon/tests/plugins_prueba/motor_nativo/target/
+/clon/tests/plugins_prueba/11_motor_externo/rust/target/

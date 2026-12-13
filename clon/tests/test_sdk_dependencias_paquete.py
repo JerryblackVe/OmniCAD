@@ -217,7 +217,7 @@ def test_ejemplo_numpy_real(tmp_path, monkeypatch):
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path / "datos")
     monkeypatch.setattr(gestor, "carpeta_datos", lambda: tmp_path / "datos")
     monkeypatch.setattr(ejecutor, "carpeta_trabajos", lambda: tmp_path / "trabajos")
-    ejemplo = Path(__file__).resolve().parents[2] / "ejemplos/plugins/python_externo/empaquetar.py"
+    ejemplo = Path(__file__).resolve().parents[2] / "clon/tests/plugins_prueba/python_externo/empaquetar.py"
     ruta = tmp_path / "ciencia.omplugin"
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec

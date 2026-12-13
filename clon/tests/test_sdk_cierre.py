@@ -75,8 +75,8 @@ def test_cada_comando_omnicad_es_un_subcomando_real_con_opciones_reales():
 
 
 def test_las_rutas_del_repo_que_nombra_existen():
-    rutas = {r for s in _codigo(_cuerpo()[1]) for r in re.findall(r"(?:docs|ejemplos)/[\w./-]+\w", s)}
-    assert {"docs/plugins/README.md", "ejemplos/plugins/motor_nativo", "ejemplos/plugins/python_externo"} <= rutas
+    rutas = {r for s in _codigo(_cuerpo()[1]) for r in re.findall(r"(?:docs|clon/tests)/[\w./-]+\w", s)}
+    assert {"docs/plugins/README.md", "clon/tests/plugins_prueba/motor_nativo", "clon/tests/plugins_prueba/python_externo"} <= rutas
     for r in rutas:
         assert (REPO / r).exists(), f"SKILL.md nombra {r} y no existe"
 
@@ -131,7 +131,7 @@ def test_recorrido_python_empaquetar_y_revisar(tmp_path):
     """Pasos 2 y 3 de la skill con un ejemplo real: arma el .whl y lo revisa sin ejecutarlo."""
     carpeta = tmp_path / "medidas"
     carpeta.mkdir()
-    for f in (REPO / "ejemplos" / "plugins" / "01_simple").iterdir():
+    for f in (REPO / "clon" / "tests" / "plugins_prueba" / "01_simple").iterdir():
         (carpeta / f.name).write_bytes(f.read_bytes())
     sesion = api.Sesion()
     armado = api.llamar(sesion, "pack_plugin", {"folder": str(carpeta)})

@@ -16,7 +16,7 @@ from omnicad.nucleo import geometria as geo
 from omnicad.timeline import operaciones
 from omnicad.timeline.operaciones import OpPrimitiva
 
-EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "06_formato"
+EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "06_formato"
 # Tetraedro de 10 mm de lado en los ejes: volumen 10³/6.
 TETRAEDRO = "OFF\n# comentario\n4 4 0\n0 0 0\n10 0 0\n0 10 0\n0 0 10\n3 0 2 1\n3 0 1 3\n3 0 3 2\n3 1 2 3\n"
 

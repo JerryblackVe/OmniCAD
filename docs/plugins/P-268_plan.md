@@ -44,7 +44,7 @@ con un commit cada una en `item/P-268`. Revisión que lo originó: chat maestro,
 - Herramientas MCP/CLI de instalar/listar/desinstalar (sin conceder) + tests, incluida la regresión `.whl`.
 
 ## Etapa 2 — Ejecutor con Job Objects + ejemplo real EXE+DLL
-- Ejemplo propio en `ejemplos/plugins/motor_nativo/`: Rust (`cargo`, target msvc, ya probado en la PC) con un EXE y
+- Ejemplo propio en `clon/tests/plugins_prueba/motor_nativo/`: Rust (`cargo`, target msvc, ya probado en la PC) con un EXE y
   una DLL propia, **CRT estático** (`+crt-static`) para que corra en una PC limpia; lee recursos y configuración del
   paquete. Fuentes, licencia e instrucciones de armado incluidas.
 - Lanzamiento con `CreateProcessW` por ctypes: `CREATE_SUSPENDED` → `AssignProcessToJobObject` → reanudar (con

@@ -17,7 +17,7 @@ from omnicad.nucleo import referencias as refs
 from omnicad.timeline import operaciones
 from omnicad.timeline.operaciones import OpPrimitiva
 
-EJEMPLOS = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins"
+EJEMPLOS = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba"
 
 
 @pytest.fixture

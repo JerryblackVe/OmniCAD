@@ -130,12 +130,12 @@ def test_rechaza_resultados_que_no_sirven(tmp_path, monkeypatch):
         tareas.leer_resultado(bueno, "stl")
 
 
-_EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
+_EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "motor_nativo"
 
 
 @NATIVO
 @pytest.mark.skipif(not (_EJEMPLO / "target" / "release" / ("motor.exe" if WIN else "motor")).is_file(),
-                    reason="Falta compilar el ejemplo: cargo build --release --offline en ejemplos/plugins/motor_nativo")
+                    reason="Falta compilar el ejemplo: cargo build --release --offline en clon/tests/plugins_prueba/motor_nativo")
 def test_de_punta_a_punta_con_el_ejemplo_rust(monkeypatch, tmp_path):
     from omnicad import sdk
     from omnicad import sdk_paquetes_nativos as paquetes

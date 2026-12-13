@@ -44,7 +44,7 @@ def _firmar(datos, nombre, ruta_clave):
     except (ImportError, OSError, ValueError, TypeError):
         raise ValueError("Hace falta cryptography y un PEM privado P-256 sin cifrar") from None
     espec = importlib.util.spec_from_file_location(
-        "firmas_omnicad", BASE.parents[2] / "clon/omnicad/sdk_firmas_nativas.py")
+        "firmas_omnicad", BASE.parents[3] / "clon/omnicad/sdk_firmas_nativas.py")
     modulo = importlib.util.module_from_spec(espec)
     espec.loader.exec_module(modulo)
     return modulo.firmar(datos, nombre, privada)

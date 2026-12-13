@@ -14,7 +14,7 @@ from omnicad import sdk_firmas_nativas as firmas
 from omnicad import sdk_gestor_nativo as gestor
 from omnicad import sdk_paquetes_nativos as paquetes
 
-EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos/plugins/python_externo"
+EJEMPLO = Path(__file__).resolve().parents[2] / "clon/tests/plugins_prueba/python_externo"
 
 
 def _pe():

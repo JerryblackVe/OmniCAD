@@ -9,7 +9,7 @@ Dos piezas que se instalan por separado (o **un solo paquete**: `python empaquet
 | El motor | paquete nativo (`.omplugin`) llamado `motor_torsion` | `rust/` o `python/` (elegí uno) |
 
 El motor en Rust y el de Python leen el mismo pedido y devuelven la misma malla. La tarjeta no se entera.
-Protocolo: [docs/plugins/README.md](../../../docs/plugins/README.md) › «Motor externo».
+Protocolo: [docs/plugins/README.md](../../../../docs/plugins/README.md) › «Motor externo».
 
 ## Probarlo con Rust
 

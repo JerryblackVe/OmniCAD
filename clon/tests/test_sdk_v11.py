@@ -8,7 +8,7 @@ import pytest
 
 from omnicad import api, sdk, sdk_paquetes
 
-EJEMPLOS = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins"
+EJEMPLOS = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba"
 
 
 class _Operacion:

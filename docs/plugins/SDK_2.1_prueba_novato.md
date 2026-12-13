@@ -6,7 +6,7 @@ Capturas y resultados (fuera de git): `evidencias/sdk21_novato_2026-12-09/final/
 
 ## Cómo se probó
 
-- Motor Rust real de [motor_nativo](../../ejemplos/plugins/motor_nativo) compilado (`cargo build --release --offline`) e instalado y autorizado
+- Motor Rust real de [motor_nativo](../../clon/tests/plugins_prueba/motor_nativo) compilado (`cargo build --release --offline`) e instalado y autorizado
   en una carpeta de datos temporal (nunca la del usuario). Aislamiento Linux real (`linux-namespaces`).
 - Eventos simulados al widget con QTest (nunca el cursor real): foco, `keyClicks` en cada campo, Enter, Esc, Tab, clics en botones,
   ventana chica (420×260), dos corridas seguidas, cerrar con la tarea en curso, caída del proceso a propósito (`os._exit`).

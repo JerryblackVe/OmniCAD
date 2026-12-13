@@ -3,7 +3,7 @@
 Un motor para Windows y Linux escrito en Rust, sin dependencias: `motor` carga su propia biblioteca (`calculo.dll` en
 Windows, `libcalculo.so` en Linux) por ruta completa, lee un recurso (`resources/aviso.txt`) y la configuración del
 plugin (`config.json`), y escala una malla STL binaria.
-Guía de plugins nativos: [docs/plugins/README.md](../../../docs/plugins/README.md) › «Plugins nativos».
+Guía de plugins nativos: [docs/plugins/README.md](../../../../docs/plugins/README.md) › «Plugins nativos».
 
 ## Compilar (sin red)
 

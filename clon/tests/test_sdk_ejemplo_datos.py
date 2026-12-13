@@ -13,7 +13,7 @@ from omnicad import sdk_tareas_nativas as tareas
 from omnicad.cli import main
 from test_sdk_ejecutor_nativo import NATIVO, WIN
 
-_EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "motor_nativo"
+_EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "motor_nativo"
 
 
 @pytest.fixture

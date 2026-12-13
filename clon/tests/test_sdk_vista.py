@@ -26,7 +26,7 @@ from omnicad.ui import boceto_plugins  # noqa: E402
 from omnicad.ui import comandos as ui_comandos  # noqa: E402
 from omnicad.ui import editor_boceto_comun, modo_boceto  # noqa: E402
 
-EJEMPLO = Path(__file__).resolve().parents[2] / "ejemplos" / "plugins" / "10_visor_y_boceto"
+EJEMPLO = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba" / "10_visor_y_boceto"
 CRUZ, PILAR, EJE = "plugin_pilar__cruz", "plugin_pilar__pilar_v1", "plugin_pilar__eje"
 
 

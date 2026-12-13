@@ -119,7 +119,7 @@ Entorno: Windows 11, Python del venv compartido, Rust `cargo` offline. Sin push 
   `retry_plugin_task` en `herramientas.md` y `plugin-jobs`/`plugin-retry` en `cli.md`.
   Se regeneró `herramientas.md` (`omnicad tools --markdown`) y se agregaron las dos secciones a
   `cli.md`. Ahora `40 passed`.
-- **Ejemplo Rust real:** `cargo build --release --offline` en `ejemplos/plugins/motor_nativo`
+- **Ejemplo Rust real:** `cargo build --release --offline` en `clon/tests/plugins_prueba/motor_nativo`
   (`Finished in 3.70s`); `test_sdk_tareas_nativas.py` + `test_sdk_ejemplos.py`: `28 passed`.
   Criterio 1 de punta a punta con el motor real (`estadisticas` CSV → JSON/CSV): tras correr `listo`,
   se vació la memoria (reinicio) y `trabajo(job)` devolvió `recovered=True`, mismo ID, estado `listo`,

@@ -131,7 +131,7 @@ def _firmar(datos, nombre, ruta_clave):
     except (ValueError, TypeError):
         raise ValueError("PEM privado P-256 sin cifrar inválido") from None
     especificacion = importlib.util.spec_from_file_location(
-        "firmas_omnicad", AQUI.parents[2] / "clon/omnicad/sdk_firmas_nativas.py")
+        "firmas_omnicad", AQUI.parents[3] / "clon/omnicad/sdk_firmas_nativas.py")
     modulo = importlib.util.module_from_spec(especificacion)
     especificacion.loader.exec_module(modulo)
     return modulo.firmar(datos, nombre, privada)

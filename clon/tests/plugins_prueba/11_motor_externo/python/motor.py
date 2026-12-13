@@ -52,11 +52,11 @@ def torcer(cara, altura, angulo, capas):
     aristas = {(x, y) for a, b, c in t for x, y in ((a, b), (b, c), (c, a))}
     for x, y in sorted(aristas):
         if (y, x) not in aristas:       # borde: una sola vez en la cara
-            for abajo, arriba in zip(niveles, niveles[1:]):
+            for abajo, arriba in zip(niveles, niveles[1:], strict=False):
                 # Pared en 4 triángulos desde su centro: partida en 2 por una diagonal, al girar pierde volumen.
                 esquinas = (abajo[x], abajo[y], arriba[y], arriba[x])
                 medio = tuple(sum(p[i] for p in esquinas) / 4 for i in range(3))
-                salida += [(p, q, medio) for p, q in zip(esquinas, esquinas[1:] + esquinas[:1])]
+                salida += [(p, q, medio) for p, q in zip(esquinas, esquinas[1:] + esquinas[:1], strict=True)]
     return salida if altura > 0 else [(a, c, b) for a, b, c in salida]
 
 

@@ -19,7 +19,7 @@ siguiente hasta que Claude cierra o rechaza el anterior.
 | Múltiples entradas y salidas por tarea | **Falta** | Una entrada y una salida: claves `input`/`output` de `_tarea()` y marcadores `{entrada}`/`{salida}` |
 | 3MF, G-code, VTK, VTU, BREP | **Falta en el SDK** | OmniCAD ya lee y escribe 3MF (`io_archivos/exportar.py`, `abrir_externo.py`) y BREP (`proyecto.py`); G-code, VTK y VTU no existen |
 | Entornos Python externos autosuficientes | **Falta** | Los `.whl` corren DENTRO de OmniCAD (`sdk.py`); el `.omplugin` decidió no llevar Python adentro del proceso (plan P-268) |
-| Dependencias y bibliotecas nativas incorporadas | **Parcial** | EXE + DLL propia andan (ejemplo `ejemplos/plugins/motor_nativo`); tope de 2 GiB por paquete y 4 GiB descomprimido (`TOPE_ARCHIVO`, `TOPE_CONTENIDO`); falta resolver runtimes grandes compartidos y el `PATH`/`LD_LIBRARY_PATH` por motor |
+| Dependencias y bibliotecas nativas incorporadas | **Parcial** | EXE + DLL propia andan (ejemplo `clon/tests/plugins_prueba/motor_nativo`); tope de 2 GiB por paquete y 4 GiB descomprimido (`TOPE_ARCHIVO`, `TOPE_CONTENIDO`); falta resolver runtimes grandes compartidos y el `PATH`/`LD_LIBRARY_PATH` por motor |
 | Aislamiento y seguridad de motores | **Parcial** | Windows: AppContainer LPAC dentro del Job Object (P-290); Linux: espacios de nombres y cgroup v2 con `systemd-run --user` (P-271). Topes de tiempo, memoria, CPU, procesos y disco, sin red ni archivos de la persona |
 | Firma digital | **Falta** | Hoy hay SHA-256 por archivo y la concesión atada a la identidad del paquete (`sdk_gestor_nativo.identidad`); falta el publicador: **P-269** |
 | Encadenamiento de tareas | **Falta** | — |
@@ -113,7 +113,7 @@ filas. Es la base de todo el SDK 2.1.
 - Tests:
   - `clon/tests/test_sdk_paquetes_nativos.py`, `test_sdk_tareas_nativas.py`, `test_sdk_ejecutor_nativo.py`;
   - el helper de paquetes de prueba `clon/tests/_omplugin.py`.
-- Ejemplo: `ejemplos/plugins/motor_nativo/` (Rust, `src/main.rs` y `empaquetar.py`).
+- Ejemplo: `clon/tests/plugins_prueba/motor_nativo/` (Rust, `src/main.rs` y `empaquetar.py`).
 
 **Reutilizar, no duplicar:**
 - `_claves`, `_exigir`, `_texto`, `_ruta_valida` y `limites_efectivos` (en `sdk_paquetes_nativos.py`).
@@ -487,7 +487,7 @@ científico para recibir sus casos y devolver sus números.
   - salida `vtk`/`vtu`: el resumen en 1 renglón (puntos, celdas, campos), más una tabla de campos (nombre, de puntos o
     de celdas, componentes, mínimo, máximo) en «Más opciones», y Exportar;
   - entrada `gcode`/`vtk`/`vtu`: el mismo campo de archivo con «Elegir…» de P-274.
-- **Ejemplo Rust** (`ejemplos/plugins/motor_nativo`, sigue **sin crates**, solo `std`):
+- **Ejemplo Rust** (`clon/tests/plugins_prueba/motor_nativo`, sigue **sin crates**, solo `std`):
   - Tarea `campo_altura`: entrada `pieza` (stl, cuerpos). Lee el STL binario y no une vértices. Tiene dos salidas:
     - `campo` (vtk legacy ASCII, `POLYDATA`), con el campo de puntos `altura` (= z) y el campo de celdas `area`;
     - `campo_xml` (vtu, `format="ascii"`), con los mismos datos.
