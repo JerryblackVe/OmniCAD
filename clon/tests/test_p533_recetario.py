@@ -28,15 +28,15 @@ def test_las_docs_ya_no_dicen_lo_viejo():
     assert "también en un campo `entero`" in sdk.Plugin.comando.__doc__
 
 
-def test_un_entero_con_minimo_y_maximo_lleva_asa_propia_y_el_deslizador_todavia_no():
+def test_un_entero_con_minimo_y_maximo_lleva_asa_propia_y_el_deslizador_y_el_rango_tambien():
     asa = sdk.AsaPropia("base", guia="recta", minimo=1, maximo=10)
     campos = [("base", "Base", "punto", {}), ("ancho", "Ancho", "entero", {"minimo": 1, "maximo": 10, "asa": asa})]
     sdk._validar_campo(_Tarjeta, campos[1])
     sdk._validar_asa("t", asa, "entero", campos)                             # el ejemplo del recetario es válido
     assert 'sdk.AsaPropia("base", guia="recta", minimo=1, maximo=10)' in README
-    for tipo in ("deslizador", "rango"):                                     # P-531 lo abre; hasta entonces, rechazado
-        with pytest.raises(ValueError, match="va en un campo"):
-            sdk._validar_asa("t", asa, tipo, campos)
+    sdk._validar_asa("t", asa, "deslizador", campos)                         # P-531: también en un deslizador
+    with pytest.raises(ValueError, match="«donde»"):                         # y en un rango, con «donde» y «mover»
+        sdk._validar_asa("t", asa, "rango", campos)
 
 
 def test_la_grilla_de_celdas_llega_a_16_por_16_y_no_a_17():

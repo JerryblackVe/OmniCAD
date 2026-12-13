@@ -286,9 +286,10 @@ class _ComandoPluginConAsas(_ComandoPlugin):
             armadas = [_manipulador(clave, asa, ctx.estado, v, centros.get(clave), sobre.get(clave))
                        for clave, asa in asas]
             nativas = {clave for clave, a in asas if not isinstance(a, AsaPropia)}
+            sin_caja = {c[0] for c in self.CAMPOS_SDK if c[2] in ("deslizador", "rango")}     # no son una medida con unidad
             for m in armadas:       # un campo, una caja: con dos asas la lleva la del programa (la flecha)
                 if isinstance(m, _AsaPropia):
-                    m.con_caja = m.clave not in nativas
+                    m.con_caja = m.clave not in nativas | sin_caja
             self._armadas = (de, armadas)
         return self._armadas[1]
 
