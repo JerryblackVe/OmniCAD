@@ -5,7 +5,7 @@ from pathlib import Path
 
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.12", descripcion="Guarda las medidas de unas piezas en un archivo.")
+plugin = sdk.Plugin(2, sdk_minimo="1.12", descripcion="Guarda las medidas de unas piezas en un archivo.")
 
 
 def resumen(valores, estado):

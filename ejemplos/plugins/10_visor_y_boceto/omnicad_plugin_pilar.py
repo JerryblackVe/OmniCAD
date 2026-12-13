@@ -6,7 +6,7 @@ from omnicad import sdk
 from omnicad.sdk import ErrorOperacion, Operacion, aplicar_resultado, geo
 
 _LOG = logging.getLogger(__name__)
-plugin = sdk.Plugin(1, sdk_minimo="1.14", descripcion="Un pilar que se ajusta desde la vista y una cruz de centro.")
+plugin = sdk.Plugin(2, sdk_minimo="1.14", descripcion="Un pilar que se ajusta desde la vista y una cruz de centro.")
 
 
 @plugin.operacion

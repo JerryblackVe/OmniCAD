@@ -1,0 +1,328 @@
+"""Proceso aparte de un plugin Python (P-516): importa la rueda, declara lo suyo y atiende las llamadas de OmniCAD.
+
+Corre sin Qt y sin ventana: `python -m omnicad.sdk_anfitrion <rueda.whl> <id>` (la app instalada lo atiende con
+`--anfitrion-plugin`). Habla con OmniCAD por la entrada y la salida estándar, con mensajes de `sdk_codec`; todo lo
+que el plugin imprime va al registro de OmniCAD, nunca al canal. Lo vivo de OmniCAD (la sesión, el documento, el
+estado de un paso, el trazo de un boceto) llega como referencias: cada lectura es un pedido a OmniCAD, que mira si el
+plugin tiene el permiso antes de contestar (`sdk_proceso`)."""
+import inspect
+import os
+import sys
+import typing
+from types import SimpleNamespace, UnionType
+
+from . import sdk_codec as codec
+
+_MODULOS_BASE = ("omnicad.",)
+
+
+class _Orilla:
+    """El canal del lado del hijo: una sola conversación a la vez, con pedidos anidados en los dos sentidos."""
+
+    def __init__(self, entrada, salida):
+        self.entrada, self.salida, self._n = entrada, salida, 0
+        self.atender = None
+
+    def enviar(self, mensaje):
+        self.salida.write(codec.a_bytes(mensaje))
+        self.salida.flush()
+
+    def pedir(self, op, **datos):
+        self._n += 1
+        mio = self._n
+        self.enviar({"id": mio, "op": op, **datos})
+        while True:
+            mensaje = codec.leer_mensaje(self.entrada)
+            if mensaje is None:
+                os._exit(0)                      # OmniCAD se cerró: sin dueño no se queda
+            if mensaje.get("re") == mio:
+                if "error" in mensaje:
+                    raise _error_de(mensaje["error"])
+                return mensaje.get("ok")
+            self._responder(mensaje)
+
+    def _responder(self, mensaje):
+        try:
+            valor = self.atender(mensaje["op"], mensaje)
+            self.enviar({"re": mensaje["id"], "ok": valor})
+        except BaseException as exc:             # un fallo del plugin vuelve como dato, no tumba al hijo
+            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                raise
+            self.enviar({"re": mensaje["id"], "error": _datos_de(exc)})
+
+    def servir(self):
+        while (mensaje := codec.leer_mensaje(self.entrada)) is not None:
+            self._responder(mensaje)
+
+
+ORILLA = None
+FUNCIONES, CLASES = [], []
+PREFERENCIAS = {}
+
+
+def _datos_de(exc):
+    d = {"k": type(exc).__name__, "m": str(exc) or type(exc).__name__}
+    for atributo in ("error_kind", "pistas", "campo"):
+        if hasattr(exc, atributo):
+            d[atributo] = getattr(exc, atributo)
+    return d
+
+
+def _error_de(d):
+    from .timeline.operaciones import ErrorOperacion
+    if d["k"] == "ErrorOperacion":
+        return ErrorOperacion(d["m"], campo=d.get("campo", ""))
+    if d["k"] == "ErrorAPI":
+        from .api.errores import ErrorAPI
+        return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), d["m"], d.get("pistas", ()))
+    return RuntimeError(d["m"])
+
+
+# ---------------------------------------------------------------- lo vivo de OmniCAD, visto desde el plugin
+class Metodo:
+    def __init__(self, h, nombre):
+        self._h, self._nombre = h, nombre
+
+    def __call__(self, *args, **kw):
+        return _recibir(ORILLA.pedir("invocar", h=self._h, n=self._nombre, a=_enviar(list(args)), kw=_enviar(kw)))
+
+
+class Remoto:
+    """Una cosa de OmniCAD que el plugin puede mirar pero no tener: cada lectura es un pedido y puede ser negada."""
+
+    def __init__(self, h):
+        object.__setattr__(self, "_h", h)
+
+    def __getattr__(self, nombre):
+        if nombre.startswith("_"):
+            raise AttributeError(nombre)
+        return _recibir(ORILLA.pedir("atributo", h=self._h, n=nombre))
+
+    def __iter__(self):
+        return iter(_recibir(ORILLA.pedir("iterar", h=self._h)))
+
+    def __len__(self):
+        return ORILLA.pedir("largo", h=self._h)
+
+    def __bool__(self):
+        return True
+
+    def __getitem__(self, clave):
+        return _recibir(ORILLA.pedir("item", h=self._h, k=_enviar(clave)))
+
+    def __contains__(self, clave):
+        return ORILLA.pedir("contiene", h=self._h, k=_enviar(clave))
+
+    def __setattr__(self, nombre, valor):
+        raise AttributeError("Un plugin no cambia el diseño asignando: usá las herramientas")
+
+
+def _objeto(nombre, a):
+    """Copia de una entidad, un cuerpo o un plano de OmniCAD (con sus formas ya leídas)."""
+    if nombre == "Entidad":
+        from .timeline.entidades import Entidad
+        return Entidad(a["tipo"], a.get("forma"), a.get("cuerpo"), a.get("plano"), a.get("eje"), a.get("punto"))
+    if nombre == "Plano":
+        from .nucleo import geometria as geo
+        plano = geo.Plano.desde_marco(a["origen"], a["normal"], a["u"], a.get("nombre", "Cara"))
+        return plano
+    return SimpleNamespace(**a)
+
+
+def _funcion_del_otro(n):
+    raise codec.ErrorCodec("OmniCAD no manda funciones")
+
+
+def _recibir(valor):
+    if isinstance(valor, dict) and "$met" in valor:
+        return Metodo(valor["h"], valor["$met"])
+    return codec.decodificar(valor, funcion=_funcion_del_otro, objeto=_objeto, referencia=Remoto)
+
+
+def _enviar(valor):
+    def funcion(f):
+        if f not in FUNCIONES:
+            FUNCIONES.append(f)
+        return FUNCIONES.index(f)
+
+    def clase(c):
+        if c not in CLASES:
+            CLASES.append(c)
+        return CLASES.index(c)
+
+    def referencia(o):
+        return o._h if isinstance(o, Remoto) else None
+
+    return codec.codificar(valor, funcion, clase, referencia)
+
+
+# ---------------------------------------------------------------- las funciones públicas del SDK, hechas pedidos
+def _llamar(sesion, nombre, args=None):
+    return _recibir(ORILLA.pedir("llamar", h=sesion._h, nombre=nombre, a=_enviar(args or {})))
+
+
+def _resolver_seleccion(valor, estado, tipo):
+    return _recibir(ORILLA.pedir("resolver", h=estado._h, v=_enviar(valor), tipo=tipo))
+
+
+def _resolver_perfiles(valor, estado):
+    return _recibir(ORILLA.pedir("perfiles", h=estado._h, v=_enviar(valor)))
+
+
+def _aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", tipo="solido", apoyos=None,
+                       limites=None):
+    return _recibir(ORILLA.pedir("aplicar", h=estado._h, c=ctx._h, a=_enviar(
+        [op_id, herramienta, operacion, objetivo, tipo, apoyos, limites])))
+
+
+def _mostrar(self, doc, nombre, dibujos):
+    ORILLA.pedir("mostrar", h=doc._h, nombre=nombre, d=_enviar(list(dibujos)))
+
+
+def _datos(self, sesion, cuerpo=None):
+    return _recibir(ORILLA.pedir("datos", h=sesion._h, cuerpo=cuerpo))
+
+
+def _guardar_datos(self, sesion, datos, cuerpo=None):
+    ORILLA.pedir("guardar_datos", h=sesion._h, cuerpo=cuerpo, d=_enviar(datos))
+
+
+def _preferencias(nombre):
+    """Lo guardado sobre los valores por defecto que el plugin declaró."""
+    from . import sdk
+    plugin = sdk.CARGADOS.get(nombre)
+    defectos = {k: d for k, (_e, d, _a) in plugin._preferencias.items()} if plugin else {}
+    return {**defectos, **PREFERENCIAS}
+
+
+def _conectar(sdk):
+    """Antes de importar el plugin: lo que usa de OmniCAD pasa a ser un pedido."""
+    sdk.llamar = _llamar
+    sdk.resolver_seleccion = _resolver_seleccion
+    sdk.resolver_perfiles = _resolver_perfiles
+    sdk.preferencias_de = _preferencias
+    sdk._comprobar_dependencia = lambda *_a: None        # OmniCAD lo comprueba al cargar y al llamar
+    sdk.Plugin.mostrar, sdk.Plugin.datos, sdk.Plugin.guardar_datos = _mostrar, _datos, _guardar_datos
+    from .timeline import operaciones
+    operaciones.aplicar_resultado = sdk.aplicar_resultado = _aplicar_resultado
+
+
+# ---------------------------------------------------------------- el manifiesto
+def _anotacion(t):
+    if t is inspect.Parameter.empty or t is typing.Any:
+        return {"n": "Any"}
+    if t is type(None):
+        return {"n": "None"}
+    origen, args = typing.get_origin(t), typing.get_args(t)
+    if origen is typing.Literal:
+        return {"lit": list(args)}
+    if origen is typing.Union or origen is UnionType:
+        return {"uni": [_anotacion(a) for a in args]}
+    if origen in (list, dict, tuple):
+        return {"gen": origen.__name__, "args": [_anotacion(a) for a in args]}
+    return {"n": getattr(t, "__name__", str(t))}
+
+
+def _firma(funcion):
+    try:
+        tipos = typing.get_type_hints(funcion)
+    except Exception:
+        tipos = {}
+    parametros = [{"n": p.name, "k": p.kind.name, "def": _enviar(None if p.default is inspect.Parameter.empty else p.default),
+                   "sin": p.default is inspect.Parameter.empty, "t": _anotacion(tipos.get(p.name, inspect.Parameter.empty))}
+                  for p in inspect.signature(funcion).parameters.values()]
+    return {"p": parametros, "doc": inspect.getdoc(funcion) or "", "nombre": getattr(funcion, "__name__", "f")}
+
+
+def _descriptor_de_clase(clase):
+    cadena = []
+    for c in clase.__mro__:
+        if c.__module__.startswith(_MODULOS_BASE):
+            base = c
+            break
+        cadena.append(c)
+    propios = {}
+    for c in reversed(cadena):             # lo de una clase intermedia o un mixin del plugin también viaja
+        propios.update(vars(c))
+    if any(isinstance(v, (staticmethod, classmethod, property)) for v in propios.values()):
+        raise ValueError(f"{clase.__name__}: una operación de plugin no admite métodos estáticos, de clase ni propiedades")
+    metodos = [n for n, v in propios.items() if inspect.isfunction(v)]
+    datos = {n: v for n, v in propios.items() if not n.startswith("__") and not callable(v)}
+    return {"base": [base.__module__, base.__name__], "nombre": clase.__name__, "doc": clase.__doc__,
+            "metodos": metodos, "datos": _enviar(datos)}
+
+
+_EVENTOS_RAPIDOS = ("puntero", "tecla", "seleccion_cambiada")      # se disparan muchas veces por segundo
+_ATRIBUTOS = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones",
+              "_bocetos", "_vistas", "_ubicaciones", "_temas", "_menus", "_iconos", "_eventos", "_preferencias",
+              "_formatos")
+
+
+def _manifiesto(plugin):
+    for clase in plugin._operaciones:
+        CLASES.append(clase)
+    estado = {a: _enviar(getattr(plugin, a)) for a in _ATRIBUTOS}
+    firmas = {nombre: _firma(f) for nombre, (_d, _m, f) in plugin._herramientas.items()}
+    return {"version_api": plugin.version_api, "sdk_minimo": plugin.sdk_minimo, "descripcion": plugin.descripcion,
+            "operaciones": [_enviar(c) for c in plugin._operaciones], "estado": estado, "firmas": firmas,
+            "herr": {n: _enviar(f)["$fn"] for n, (_d, _m, f) in plugin._herramientas.items()},
+            "vistas": {str(k): _enviar(f)["$fn"] for k, f in plugin._vistas.items()},
+            "rapidas": [_enviar(f)["$fn"] for n, f in plugin._eventos if n in _EVENTOS_RAPIDOS],
+            "clases": [_descriptor_de_clase(c) for c in plugin._operaciones], "n_funciones": len(FUNCIONES)}
+
+
+# ---------------------------------------------------------------- lo que OmniCAD pide
+def _atender(op, m):
+    if op == "funcion":
+        resultado = FUNCIONES[m["fn"]](*_recibir(m["a"]), **_recibir(m["kw"]))
+        return _enviar(resultado)
+    if op == "metodo_op":
+        clase = CLASES[m["k"]]
+        p = _recibir(m["p"])
+        paso = clase(m["paso_id"], m["nombre"], m["suprimida"], **p)
+        PREFERENCIAS.update(_recibir(m["prefs"]))
+        return _enviar(getattr(paso, m["metodo"])(*_recibir(m["a"])))
+    if op == "preferencias":
+        PREFERENCIAS.clear()
+        PREFERENCIAS.update(_recibir(m["prefs"]))
+        return None
+    if op == "cerrar":
+        os._exit(0)
+    raise ValueError(f"Pedido desconocido: {op!r}")
+
+
+def principal(argv):
+    global ORILLA
+    ruta, nombre = argv[0], argv[1]
+    entrada, salida = os.fdopen(os.dup(0), "rb"), os.fdopen(os.dup(1), "wb")
+    nulo = os.open(os.devnull, os.O_RDWR)
+    os.dup2(nulo, 0)
+    os.dup2(nulo, 1)                              # lo que el plugin imprime no puede mezclarse con el canal
+    sys.stdin, sys.stdout = open(os.devnull), sys.stderr
+    ORILLA = _Orilla(entrada, salida)
+    ORILLA.atender = _atender
+    inicio = codec.leer_mensaje(entrada)
+    try:
+        from pathlib import Path
+
+        from . import sdk, sdk_paquetes
+        _conectar(sdk)
+        PREFERENCIAS.update(_recibir(inicio["prefs"]))
+        punto = sdk_paquetes.inspeccionar(Path(ruta), sdk.GRUPO_ENTRADA, sdk._id_valido)
+        plugin = sdk_paquetes.cargar(punto, Path(ruta))
+        if not isinstance(plugin, sdk.Plugin):
+            raise ValueError("El punto de entrada debe ser un objeto Plugin (plugin = Plugin(2))")
+        plugin.id = nombre
+        sdk.CARGADOS[nombre] = plugin
+        respuesta = {"re": inicio["id"], "ok": _manifiesto(plugin)}
+    except BaseException as exc:
+        respuesta = {"re": inicio["id"], "error": _datos_de(exc)}
+    ORILLA.enviar(respuesta)
+    if "error" in respuesta:
+        return 1
+    ORILLA.servir()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(principal(sys.argv[1:]))

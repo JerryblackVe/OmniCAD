@@ -22,7 +22,7 @@ from omnicad.ui.preferencias import Preferencias
 NOMBRE, TIPO = "vivo", "plugin_vivo__cubo"
 CODIGO = '''from omnicad.sdk import Operacion, Plugin, geo
 
-plugin = Plugin(1, descripcion="Cubo de prueba.")
+plugin = Plugin(2, descripcion="Cubo de prueba.")
 LADO = {lado}
 
 

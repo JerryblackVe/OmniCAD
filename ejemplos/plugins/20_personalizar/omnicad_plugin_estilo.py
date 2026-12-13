@@ -2,7 +2,7 @@
 un tema de color, un submenú propio en la cinta y un paquete de íconos."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.39",
+plugin = sdk.Plugin(2, sdk_minimo="1.39",
                     descripcion="Un tema de color cálido, un submenú con dos acciones y un paquete de íconos.")
 
 # Los colores que no se nombran salen de la base; «list_themes» y Preferencias › Apariencia lo muestran.

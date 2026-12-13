@@ -3,7 +3,7 @@ import math
 
 from omnicad.sdk import ErrorOperacion, Operacion, Plugin, geo
 
-plugin = Plugin(1, sdk_minimo="1.8", descripcion="Placa rectangular con una fila de agujeros.")
+plugin = Plugin(2, sdk_minimo="1.8", descripcion="Placa rectangular con una fila de agujeros.")
 
 
 @plugin.operacion

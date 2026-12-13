@@ -5,7 +5,7 @@ from omnicad import sdk
 from omnicad.sdk import ErrorOperacion, Operacion, aplicar_resultado, geo
 
 _LOG = logging.getLogger(__name__)
-plugin = sdk.Plugin(1, sdk_minimo="1.8", descripcion="Saliente cilíndrico sobre una cara plana.")
+plugin = sdk.Plugin(2, sdk_minimo="1.8", descripcion="Saliente cilíndrico sobre una cara plana.")
 
 
 @plugin.operacion

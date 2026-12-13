@@ -96,14 +96,14 @@ def test_una_preferencia_rota_no_oculta_nada(tmp_path):
     (["no_existe"], "no existe el botón"), ([], "de 1 a 8"), (["extruir"] * 9, "de 1 a 8"), ("extruir", "de 1 a 8"),
 ])
 def test_una_barra_mal_declarada_no_carga(botones, mensaje):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.barra("b", "B", botones, ayuda="Prueba.")
     with pytest.raises(ValueError, match=mensaje):
         sdk._validar_barras(plugin, "prueba", set(), {})
 
 
 def test_un_contexto_que_no_existe_no_carga():
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.panel("p", "P", ayuda="Prueba.", contexto=("vertice",))(lambda s: "")
     with pytest.raises(ValueError, match="contexto"):
         sdk._contextos("Panel «p»", plugin._contextos["p"], ())

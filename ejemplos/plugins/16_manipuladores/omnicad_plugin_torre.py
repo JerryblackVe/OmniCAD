@@ -4,7 +4,7 @@ import math
 
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.24", descripcion="Extrusión con asas propias y una estrella que se estira.")
+plugin = sdk.Plugin(2, sdk_minimo="1.24", descripcion="Extrusión con asas propias y una estrella que se estira.")
 _SEPARACION = 15.0      # mm entre la flecha y el asa «Esquina», para que no se pisen
 _TOPE = 30.0            # grados de inclinación
 

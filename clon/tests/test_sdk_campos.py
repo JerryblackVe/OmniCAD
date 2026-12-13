@@ -54,7 +54,7 @@ _TARJETA = (
 
 @pytest.fixture
 def marca(monkeypatch):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(_Marca)
     plugin.comando(_Marca, list(_TARJETA), icono="caja", ayuda="Prueba.")
     monkeypatch.setitem(TIPOS_OPERACION, _Marca.TIPO, _Marca)
@@ -124,7 +124,7 @@ _MALOS = [
 
 @pytest.mark.parametrize("campo, motivo", _MALOS)
 def test_la_declaracion_mala_dice_que_corregir(campo, motivo):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(_Marca)
     plugin.comando(_Marca, [("hueco", "Hueco", "casilla"), campo], icono="caja", ayuda="Prueba.")
     with pytest.raises(ValueError, match=motivo):
@@ -132,7 +132,7 @@ def test_la_declaracion_mala_dice_que_corregir(campo, motivo):
 
 
 def test_la_condicion_solo_mira_un_campo_anterior():
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.accion("a", "A", [("color", "Color", "color", {"visible_si": {"hueco": True}}), ("hueco", "Hueco", "casilla")],
                   ayuda="Prueba.", valores={"color": "#000000", "hueco": False})(lambda s, v: None)
     with pytest.raises(ValueError, match="visible_si"):

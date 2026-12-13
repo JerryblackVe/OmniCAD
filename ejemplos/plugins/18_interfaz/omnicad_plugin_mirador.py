@@ -5,7 +5,7 @@ import zlib
 
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.23", descripcion="Pinta desde el clic derecho y muestra las piezas en un panel.")
+plugin = sdk.Plugin(2, sdk_minimo="1.23", descripcion="Pinta desde el clic derecho y muestra las piezas en un panel.")
 
 
 @plugin.accion("pintar", "Pintar esta pieza", [

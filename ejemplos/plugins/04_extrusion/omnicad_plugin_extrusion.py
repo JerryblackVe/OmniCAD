@@ -2,7 +2,7 @@
 from omnicad import sdk
 from omnicad.sdk import Operacion, aplicar_resultado, geo
 
-plugin = sdk.Plugin(1, sdk_minimo="1.8", descripcion="Extruye perfiles de boceto en un cuerpo nuevo.")
+plugin = sdk.Plugin(2, sdk_minimo="1.8", descripcion="Extruye perfiles de boceto en un cuerpo nuevo.")
 
 
 @plugin.operacion

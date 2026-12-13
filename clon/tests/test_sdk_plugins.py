@@ -108,7 +108,7 @@ def test_descubre_paquete_real(monkeypatch, tmp_path, entorno):
     catalogo, _, registrar = entorno
     (tmp_path / "plugin_omnicad_prueba_sdk.py").write_text(
         'from omnicad.sdk import Plugin\n'
-        'plugin = Plugin(1)\n'
+        'plugin = Plugin(2)\n'
         '@plugin.herramienta("medir", "Mide una longitud")\n'
         'def medir(sesion, longitud: float):\n'
         '    return longitud\n', encoding="utf-8")

@@ -22,7 +22,7 @@ def test_claves_comandos_al_dia():
 
 def test_generador_ignora_plugin_autorizado(tmp_path):
     (tmp_path / "omnicad_prueba_claves.py").write_text('''from omnicad.sdk import Plugin
-plugin = Plugin(1)
+plugin = Plugin(2)
 @plugin.panel("panel", "Panel de prueba", ayuda="Muestra un texto.")
 def panel(sesion):
     return "prueba"

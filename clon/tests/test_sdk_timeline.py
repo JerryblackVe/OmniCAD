@@ -24,7 +24,7 @@ from omnicad.nucleo.perfiles import detectar_boceto
 from omnicad.timeline.operaciones import Operacion, aplicar_resultado
 from omnicad.nucleo import geometria as geo
 
-plugin = Plugin(1)
+plugin = Plugin(2)
 
 @plugin.operacion
 class Caja(Operacion):

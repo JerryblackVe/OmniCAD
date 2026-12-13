@@ -2,7 +2,7 @@
 (docs/plugins/README.md › «Datos dentro del archivo»)."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.16", descripcion="Anota las piezas; las notas se guardan dentro del archivo.")
+plugin = sdk.Plugin(2, sdk_minimo="1.16", descripcion="Anota las piezas; las notas se guardan dentro del archivo.")
 
 
 @plugin.accion("anotar", "Anotar pieza", [

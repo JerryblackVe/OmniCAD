@@ -133,13 +133,13 @@ def test_exportar_que_falla_no_pisa_el_archivo(off):
                                                  ("off", "Mía"), (".OFF", "Mía"), (".ok", "Con (paréntesis)")])
 def test_declaraciones_invalidas(extension, etiqueta):
     with pytest.raises(ValueError):
-        sdk.Plugin(1).formato(extension, etiqueta, importar=lambda _d: None)
+        sdk.Plugin(2).formato(extension, etiqueta, importar=lambda _d: None)
 
 
 def test_sin_funciones_y_extension_de_otro_plugin(off):
     with pytest.raises(ValueError):
-        sdk.Plugin(1).formato(".ok", "Nada")
-    otro = sdk.Plugin(1)
+        sdk.Plugin(2).formato(".ok", "Nada")
+    otro = sdk.Plugin(2)
     otro.formato(".off", "Otro", importar=lambda _d: None)
     with pytest.raises(ValueError, match="ya lo agrega"):
         formatos.preparar(otro, "otro")
@@ -182,7 +182,7 @@ from pathlib import Path
 
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.9")
+plugin = sdk.Plugin(2, sdk_minimo="1.9")
 
 
 def leer(datos):

@@ -64,7 +64,7 @@ def test_declaraciones_de_asa_que_no_valen():
         with pytest.raises(ValueError):
             sdk._validar_asa("x", asa, "longitud", [])
     with pytest.raises(ValueError, match="dos asas del mismo tipo"):
-        plugin = sdk.Plugin(1, sdk_minimo="1.24")
+        plugin = sdk.Plugin(2, sdk_minimo="1.24")
         plugin.id = "x"
 
         @plugin.operacion

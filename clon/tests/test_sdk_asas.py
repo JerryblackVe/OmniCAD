@@ -81,7 +81,7 @@ def test_el_descriptor_es_un_dato_serializable():
     (sdk.AnilloAngulo("zonas", inicio="x"), _PiezaGiro, "«inicio»"),
 ])
 def test_un_descriptor_mal_puesto_no_carga(asa, clase, mensaje):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(clase)
     _clase, campos, icono, ayuda = _declaracion(asa, clase)
     plugin.comando(clase, campos, icono=icono, ayuda=ayuda)
@@ -95,7 +95,7 @@ def test_un_descriptor_mal_puesto_no_carga(asa, clase, mensaje):
     (sdk.CajaValor("zonas"), _Pieza), (sdk.CajaValor((0, 0, 0)), _PiezaGiro),
 ])
 def test_un_descriptor_bueno_carga(asa, clase):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(clase)
     _clase, campos, icono, ayuda = _declaracion(asa, clase)
     plugin.comando(clase, campos, icono=icono, ayuda=ayuda)
