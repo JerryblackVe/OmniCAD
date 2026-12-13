@@ -7,6 +7,8 @@ pasos (timeline) que se recalcula solo cuando cambiás una medida, como en los C
 vos creás tus propias herramientas con plugins**: OmniCAD trae la base y cada uno arma el resto. Y además lo pueden
 manejar **agentes de IA** (Claude Code, OpenCode, Cursor, Codex…) por MCP o por línea de comandos.
 
+> **Idioma:** por ahora la aplicación está solo en español (no hay otras traducciones).
+
 <div align="center">
 
 ## ☕ Si OmniCAD te sirve, apoyalo

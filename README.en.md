@@ -7,6 +7,8 @@
 your own tools with plugins**: OmniCAD ships the base and everyone builds the rest. And **AI agents** (Claude Code,
 OpenCode, Cursor, Codex…) can drive it through MCP or the command line.
 
+> **Language:** the application is currently available in Spanish only (there are no other translations yet). This page is in English for reference only.
+
 <div align="center">
 
 ## ☕ If OmniCAD helps you, support it
