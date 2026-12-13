@@ -38,6 +38,10 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
 | 17 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
 | 19 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
+| 20 | B-1172 + B-1187 | Revisión de UI (Gerardo 13/12, detrás del SDK): Aceptar sin editar borra atajos y cinta; Exportar/Importar sin selector (se arreglan juntos) |
+| 21 | B-1174 + B-1176 + B-1177 | Revisión de UI: página Atajos (filtro, «Volver al de fábrica», mensajes de choque) |
+| 22 | B-1178, B-1175, B-1180, B-1181, UX-6, H-123 a H-125 | Revisión de UI: Aceptar sin selección, Cancelar tras Aplicar, ayuda en Alto contraste, accesibilidad. B-1173 y B-1179 los decide Gerardo |
+| 23 | P-495 → P-496 → P-497 | Modo simple («Diseño C», Gerardo 13/12): nombres cotidianos, tarjeta simple, íconos; después del SDK probado |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).
 
