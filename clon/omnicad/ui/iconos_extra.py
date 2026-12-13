@@ -937,6 +937,16 @@ def _apoyar(p):
     _flecha(p, 9, 4, 9, 12, GRIS_OSCURO, 1.3, 3.5)
 
 
+def _repartir(p):
+    """Tres cajas azules en fila con la misma separación, sobre una guía naranja."""
+    q = _q(9, 12)
+    _guiones(p, NARANJA, 1.4, (3, 2))
+    p.drawLine(QPointF(4, 29), QPointF(28, 29))
+    for x in (0, 7, 14):
+        _caja_en(p, q, x, 0, 0, 4, 5, 6)
+    _flecha(p, 7, 3.5, 25, 3.5, GRIS_OSCURO, 1.3, 3.5)
+
+
 def _suprimir(p):
     _caja_c(p, 12, 12, 11, FANTASMA, BORDE_FANTASMA)
     p.setPen(QPen(ROJO, 3.6, Qt.SolidLine, Qt.RoundCap))
@@ -2679,7 +2689,7 @@ DIBUJOS_EXTRA = {
     "material_fisico": _material_fisico, "aspecto": _aspecto, "administrar_materiales": _administrar_materiales,
     "lista_materiales": _lista_materiales,
     # variantes de comandos hermanos (ICO-4)
-    "apoyar": _apoyar, "desfase_aristas": _desfase_aristas,
+    "apoyar": _apoyar, "repartir": _repartir, "desfase_aristas": _desfase_aristas,
     # construir
     "scu": _scu, "plano_angulo": _plano_angulo, "plano_tangente": _plano_tangente, "plano_medio": _plano_medio,
     "plano_perpendicular": _plano_perpendicular, "plano_dos_aristas": _plano_dos_aristas,

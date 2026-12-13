@@ -13,6 +13,8 @@ from ...timeline.ops_modificar import (TIPOS_MOVIMIENTO, OpAlinear, OpApoyar, Op
                                        OpQuitar, OpQuitarEmpalmes,
                                        OpDesmoldeo, OpDivisionSilueta, OpDividirCara, OpDividirCuerpo, OpEmpalme,
                                        OpEscala, OpMover, OpReemplazarCara, OpVaciado)
+from ...timeline.ops_distribuir import MODOS as MODOS_REPARTIR
+from ...timeline.ops_distribuir import OpDistribuir
 from ...timeline.ops_solido import OpReticulaVolumetrica, OpSolidoEnvolvente
 from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD
 from ..comando import (Alternar, Botones, Casilla, Comando, Entero, ErrorComando, Expresion, Info, Opciones, Personalizado, Seleccion, Texto, exigir,
@@ -957,6 +959,28 @@ def _imanes_otros_cuerpos(ctx, ids, mp, geo):
     return puntos
 
 
+_EJES_PRINCIPALES = {}
+
+
+def _ejes_principales(forma):
+    """P-437: ejes principales de inercia de un sólido (filas X, Y, Z). Se calculan una vez por forma: la tríada se
+    redibuja a cada tecla y la inercia cuesta."""
+    import numpy as np
+
+    from ...nucleo.analisis import ejes_de_pieza
+    if id(forma) not in _EJES_PRINCIPALES:
+        if len(_EJES_PRINCIPALES) >= 8:
+            _EJES_PRINCIPALES.clear()
+        _EJES_PRINCIPALES[id(forma)] = (forma, np.array(ejes_de_pieza(forma, con_simetrias=False)["ejes"], float))   # la forma queda guardada: su id no se reusa
+    return _EJES_PRINCIPALES[id(forma)][1]
+
+
+def _ejes_principales_validos(v):
+    """¿La tarjeta pide los ejes principales del primer cuerpo? Solo con Libre o Trasladar sin dirección ni marco."""
+    return (bool(v.get("ejes_principales")) and v.get("objeto") not in ("caras", "bocetos", "componentes") and not v.get("marco")
+            and v.get("tipo") in ("libre", "traslacion") and not (v.get("tipo") == "traslacion" and v.get("direccion")))
+
+
 class MoverCopiar(Comando):
     CLAVE, TITULO, ICONO, ATAJO = "mover_copiar", "Mover/copiar", "mover_copiar", "M"
     AYUDA = ("Mueve, gira o copia cuerpos, componentes o caras planas: libre, trasladar, girar, punto a punto o punto a "
@@ -998,6 +1022,11 @@ class MoverCopiar(Comando):
                         v.get("tipo") == "libre" or (v.get("tipo") == "traslacion" and not v.get("direccion"))),
                     ayuda="La tríada y las distancias X, Y, Z siguen los ejes del componente (como «Component XYZ» de Fusion), "
                           "no los del diseño. Un componente sin mover tiene los del diseño."),
+            Casilla("ejes_principales", "Ejes principales de la pieza", avanzado=True,
+                    visible_si=lambda v: v.get("objeto") not in ("caras", "bocetos", "componentes") and not v.get("marco") and (
+                        v.get("tipo") == "libre" or (v.get("tipo") == "traslacion" and not v.get("direccion"))),
+                    ayuda="Sugerencia: la tríada y las distancias X, Y, Z siguen los ejes principales del primer cuerpo "
+                          "(los de su forma: el lado largo, el ancho y el alto), no los del diseño."),
             Expresion("distancia", "Distancia", "0 mm", visible_si=lambda v: v.get("tipo") == "traslacion"
                       and bool(v.get("direccion")), avanzado=True),
             Expresion("dx", "Distancia X", "0 mm", grupo="Traslación", visible_si=lambda v: v.get("tipo") == "libre" or (
@@ -1095,6 +1124,11 @@ class MoverCopiar(Comando):
                 raise ErrorComando("Elegí cuerpos de un componente.")
             p.update(componentes=comps, cuerpos=[], ligera=False,
                      ejes_pieza=bool(v.get("ejes_pieza")) and not p["marco"] and v.get("tipo") in ("libre", "traslacion"))
+        if _ejes_principales_validos(v):
+            primero = _cuerpos(v)[0]
+            if getattr(ctx.estado.cuerpos[primero], "tipo", "solido") != "solido":
+                raise ErrorComando("Los ejes principales piden un sólido, no una malla.")
+            p["marco_pieza"] = primero
         return self.crear_op(OpMover, v, ctx, **p)
 
     def manipuladores(self, ctx, v):
@@ -1122,7 +1156,7 @@ class MoverCopiar(Comando):
             if tipo == "rotacion":
                 return np.zeros(3), g.valor("angulo")
             E = np.identity(3)
-            if (v.get("marco") or v.get("ejes_pieza")) and tipo in ("libre", "traslacion") and not v.get("direccion"):
+            if (v.get("marco") or v.get("ejes_pieza") or _ejes_principales_validos(v)) and tipo in ("libre", "traslacion") and not v.get("direccion"):
                 E = next((m.ejes for m in asas if hasattr(m, "ejes")), E)       # la tríada ya lleva los del marco (P-458) o del componente (B8)
             if tipo == "traslacion" and v.get("direccion"):
                 from ...timeline import entidades as ent
@@ -1179,6 +1213,11 @@ class MoverCopiar(Comando):
             from ...timeline.ops_modificar import ejes_de_componente        # B8: ejes del componente elegido
             primero = ctx.estado.cuerpos.get(_cuerpos(v)[0])
             E = ejes_de_componente(ctx.estado, primero.componente if primero is not None else None)
+        elif _ejes_principales_validos(v) and _cuerpos(v):        # P-437: ejes principales de la pieza
+            try:
+                E = _ejes_principales(ctx.estado.cuerpos[_cuerpos(v)[0]].forma)
+            except Exception:  # noqa: BLE001 — malla o sin masa: la tríada sigue en los ejes del diseño
+                pass
         if tipo == "libre":
             e = mp.entidad(v["pivote"][0], ctx.estado) if v.get("pivote") else None
             pivote = ent.como_punto_centro(e, ctx.estado) if e is not None else centro
@@ -1229,7 +1268,7 @@ class MoverCopiar(Comando):
         v = dict(op.p, cuerpos=_hits_cuerpos(op.p["cuerpos"], ctx.estado), caras=hits(op.p.get("caras") or [], ctx.estado),
                  objeto="caras" if op.p.get("caras") else "bocetos" if op.p.get("bocetos") or op.p.get("curvas_boceto") else "cuerpos",
                  bocetos=_hits_bocetos(op.p.get("bocetos"), ctx.estado) + hits(op.p.get("curvas_boceto") or [], ctx.estado),
-                 definir_pivote=bool(op.p.get("pivote")))
+                 definir_pivote=bool(op.p.get("pivote")), ejes_principales=bool(op.p.get("marco_pieza")))
         if op.p.get("componentes"):
             from ...timeline.ops_ensamblar import familia
             v["objeto"] = "componentes"
@@ -1599,6 +1638,34 @@ class ReemplazarPrimitivas(Comando):
         return dict(op.p, cuerpos=_hits_cuerpos(op.p["cuerpos"], ctx.estado))
 
 
+class Repartir(Comando):
+    """P-438: reparte cuerpos a lo largo de un eje con separación pareja (pedido «Smart Gizmo»; no es un comando de Fusion)."""
+    CLAVE, TITULO, ICONO = "repartir", "Repartir", "repartir"
+    AYUDA = ("Reparte los cuerpos a lo largo de un eje con la misma separación. El primero y el último quedan donde "
+             "están (en «Separación fija» solo el primero).")
+    CLASE_OP = OpDistribuir
+    verificar = staticmethod(lambda ctx: None if len(ctx.estado.cuerpos) >= 2 else "Repartir necesita al menos dos cuerpos.")
+
+    def campos(self, ctx):
+        return [Seleccion("cuerpos", "Cuerpos a repartir", {"cuerpo"}, minimo=2, maximo=None),
+                Opciones("eje", "Eje", {"x": "X", "y": "Y", "z": "Z"}),
+                Opciones("modo", "Cómo repartir", MODOS_REPARTIR),
+                Expresion("separacion", "Separación", "0 mm", visible_si=lambda v: v.get("modo") == "separacion"),
+                Seleccion("eje_ref", "Otro eje", {"eje", "arista_lineal"}, minimo=0, avanzado=True,
+                          ayuda="Un eje de construcción o una arista recta en lugar de X, Y o Z.")]
+
+    def construir(self, v, ctx):
+        if len(set(_cuerpos(v))) < 2:
+            raise ErrorComando("Elegí al menos dos cuerpos para repartir.")
+        return self.crear_op(OpDistribuir, v, ctx, cuerpos=_cuerpos(v), eje=ref1(v, "eje_ref") or v.get("eje") or "x",
+                             modo=v.get("modo") or "huecos", separacion=v.get("separacion") or "0 mm")
+
+    def desde_op(self, op, ctx):
+        eje = op.p["eje"]
+        return dict(op.p, cuerpos=_hits_cuerpos(op.p["cuerpos"], ctx.estado), eje=eje if isinstance(eje, str) else "x",
+                    eje_ref=[] if isinstance(eje, str) else _hit1(eje, ctx.estado))
+
+
 registrar(ReticulaVolumetrica, CaraDesfase, PulsarTirar, Desfase, Empalme, Chaflan, Vaciado, Desmoldeo, Escala, Combinar, ReemplazarCara,
-          DividirCara, DividirCuerpo, DivisionSilueta, MoverCopiar, Alinear, ApoyarEnPlano, Suprimir, Quitar, Aspecto,
+          DividirCara, DividirCuerpo, DivisionSilueta, MoverCopiar, Alinear, ApoyarEnPlano, Repartir, Suprimir, Quitar, Aspecto,
           MaterialFisico, QuitarEmpalmes, EliminarOperaciones, EliminarCaras, ReemplazarPrimitivas)

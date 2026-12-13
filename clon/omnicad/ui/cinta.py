@@ -121,7 +121,7 @@ SOLIDO = [
         _i("Desfase", "desfase"), _i("Reemplazar cara", "reemplazar_cara"), _i("Editar cara", "editar_cara"), _i("Dividir cara", "dividir_cara"),
         _i("Dividir cuerpo", "dividir_cuerpo"), _i("División de silueta", "division_silueta"),
         _i("Entramado volumétrico", "reticula_volumetrica"), SEP,
-        _i("Mover/copiar", "mover_copiar"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Suprimir", "suprimir"), _i("Quitar", "quitar"),
+        _i("Mover/copiar", "mover_copiar"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Repartir", "repartir"), _i("Suprimir", "suprimir"), _i("Quitar", "quitar"),
         SEP, _sub("Simplificar", [_i("Eliminar caras", "eliminar_caras"), _i("Eliminar operaciones", "eliminar_operaciones"),
                                   _i("Reemplazar con primitivas", "reemplazar_primitivas")]), SEP,
         _i("Material físico", "material_fisico"), _i("Aspecto", "aspecto"), _i("Administrar materiales", ico="administrar_materiales"), SEP,
@@ -154,7 +154,7 @@ SUPERFICIE = [
         _i("Escala", "escala_3d"), _i("Engrosar", "engrosar"), SEP,
         _i("Cara de desfase", "desfase_cara"), _i("Reemplazar cara", "reemplazar_cara"),
         _i("Dividir cara", "dividir_cara"), _i("Dividir cuerpo", "dividir_cuerpo"), SEP,
-        _i("Mover/copiar", "mover_copiar"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Suprimir", "suprimir"), SEP,
+        _i("Mover/copiar", "mover_copiar"), _i("Alinear", "alinear"), _i("Apoyar en el plano", "apoyar"), _i("Repartir", "repartir"), _i("Suprimir", "suprimir"), SEP,
         _i("Aspecto", "aspecto"), _i("Cambiar parámetros", "parametros"), _i("Calcular todo", "calcular")]),
 ] + COMPARTIDOS
 CHAPA = [

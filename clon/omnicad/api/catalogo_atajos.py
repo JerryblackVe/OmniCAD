@@ -199,6 +199,7 @@ CATALOGO = {
     'renombrar': ('Renombrar', 'F2'),
     'reparar_cuerpo': ('Reparar cuerpo', ''),
     'reparar_malla': ('Reparar', ''),
+    'repartir': ('Repartir', ''),
     'repetir': ('Repetir el último comando', 'Shift+R'),
     'replegar': ('Volver a plegar', ''),
     'reportar': ('Reportar problema…', ''),

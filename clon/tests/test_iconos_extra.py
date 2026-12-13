@@ -22,7 +22,7 @@ SECCIONES = {
                        "relleno_contorno", "cuerpo_envolvente", "volumen_fluido",
                         "operacion_base", "derivar", "crear_forma", "engranaje_3d", "eje_escalonado", "reconocer_funciones", "celosia"],
     "MODIFICAR": ["pulsar_tirar", "empalme_3d", "chaflan_3d", "quitar_empalmes", "vaciado", "desmoldeo",
-                  "escala_3d", "desfase_cara", "desfase_aristas", "apoyar",
+                  "escala_3d", "desfase_cara", "desfase_aristas", "apoyar", "repartir",
                   "reemplazar_cara", "dividir_cara", "dividir_cuerpo", "division_silueta", "mover_copiar", "alinear",
                    "suprimir", "quitar", "eliminar_caras", "eliminar_operaciones", "reemplazar_primitivas", "reticula_volumetrica", "material_fisico", "aspecto", "administrar_materiales", "lista_materiales"],
     "CONSTRUIR": ["scu", "plano_angulo", "plano_tangente", "plano_medio", "plano_perpendicular", "plano_dos_aristas",
