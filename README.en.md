@@ -1,10 +1,11 @@
 # OmniCAD
 
-> **OmniCAD is in active development.** It is inspired by the Fusion 360 workflow, but it is not a copy: it is its own program, written from scratch in Python.
+> **OmniCAD is in active development.** It is inspired by Fusion 360, but with its own features: it is not a copy, it is its own program, written from scratch in Python.
 
-**Free and open parametric 3D CAD, written in Python.** You design with a history of steps (timeline) that recomputes
-itself when you change a dimension, like professional CAD tools. And **AI agents** (Claude Code, OpenCode, Cursor,
-Codex…) can drive it through MCP or the command line.
+**Free and open parametric 3D CAD, written in Python and built for 3D printing.** You design with a history of steps
+(timeline) that recomputes itself when you change a dimension, like professional CAD tools. **Most important: you create
+your own tools with plugins**: OmniCAD ships the base and everyone builds the rest. And **AI agents** (Claude Code,
+OpenCode, Cursor, Codex…) can drive it through MCP or the command line.
 
 <div align="center">
 
