@@ -181,7 +181,12 @@ class OpcionesVivas(Opciones):
 
 class Botones(Opciones):
     """Fila de íconos excluyentes (Tipo de agujero, Operación de Combinar…): el mismo valor que `Opciones`, un botón por
-    opción y su nombre en el tooltip. `opciones`: dict clave → (texto, ícono)."""
+    opción y su nombre en el tooltip. `opciones`: dict clave → (texto, ícono). Con `lado` mayor y `por_fila` se ve como un
+    mosaico de miniaturas que baja de renglón (SDK 1.41, «iconos» de un campo de plugin)."""
+
+    def __init__(self, clave, etiqueta, opciones, defecto=None, lado=20, por_fila=None, **kw):
+        super().__init__(clave, etiqueta, opciones, defecto, **kw)
+        self.lado, self.por_fila = lado, por_fila
 
 
 class Casilla(Campo):
@@ -558,20 +563,21 @@ class _FilaBotones(QWidget):
     `currentIndexChanged`), así el panel, los preajustes y las pruebas la usan igual que a un desplegable."""
     currentIndexChanged = Signal(int)
 
-    def __init__(self, opciones, parent=None):
+    def __init__(self, opciones, parent=None, lado=20, por_fila=None):
         super().__init__(parent)
         self._claves, self._textos = list(opciones), [t[0] if isinstance(t, tuple) else t for t in opciones.values()]
-        fila = QHBoxLayout(self)
+        por_fila = por_fila or max(len(opciones), 1)
+        fila = QGridLayout(self)
         fila.setContentsMargins(0, 0, 0, 0)
         fila.setSpacing(2)
         self.grupo = QButtonGroup(self)
         for i, t in enumerate(opciones.values()):
             b = QToolButton(objectName="opcion_cmd", checkable=True, toolTip=self._textos[i], accessibleName=self._textos[i])
             b.setIcon(icono(t[1] if isinstance(t, tuple) else ""))
-            b.setIconSize(QSize(20, 20))
+            b.setIconSize(QSize(lado, lado))
             self.grupo.addButton(b, i)
-            fila.addWidget(b)
-        fila.addStretch(1)
+            fila.addWidget(b, i // por_fila, i % por_fila)
+        fila.setColumnStretch(por_fila, 1)
         self.grupo.idToggled.connect(lambda i, marcado: marcado and self.currentIndexChanged.emit(i))
 
     def count(self):
@@ -1317,7 +1323,7 @@ class PanelComando(QFrame):
             w.textChanged.connect(lambda t, c=campo: self._cambiar(c.clave, t.strip()))
             return w
         if isinstance(campo, Botones):
-            w = _FilaBotones(campo.opciones)
+            w = _FilaBotones(campo.opciones, lado=campo.lado, por_fila=campo.por_fila)
             w.setCurrentIndex(max(w.findData(val), 0))
             w.currentIndexChanged.connect(lambda _i, c=campo, w=w: self._cambiar(c.clave, w.currentData()))
             return w

@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** una herramienta puede ofrecer sus opciones como un mosaico de miniaturas (con el nombre al pasar el mouse) en vez de una lista de texto.
 - **Plugins › Instalar desde URL:** pegás el enlace de un plugin de una release de GitHub y OmniCAD lo baja; antes de instalarlo te muestra lo que va a tocar, igual que con un archivo de tu computadora. Solo acepta https y github.com.
 - **Mover/copiar:** al mover se ve solo la sombra translúcida del original (sin caja ni líneas); los valores X, Y, Z son campos editables junto a las flechas, con el mismo número que la tarjeta; Tab pasa de uno a otro con el texto seleccionado, un clic en un campo de la tarjeta selecciona su valor.
 - **Nuevo componente:** casilla «Activar» (encendida) que deja el componente nuevo como activo; los agentes pueden crear un componente externo (diseño nuevo junto al actual). «Chapa» y «Externo» se ven en gris en la tarjeta.

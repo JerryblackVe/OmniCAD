@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.39** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.41** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -82,6 +82,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`19_motores`](../../ejemplos/plugins/19_motores) | `motores` | Una ficha de fabricación (revisión de impresión y una imagen) y un recorrido de una unión, con los motores que ya trae la app |
 | [`20_personalizar`](../../ejemplos/plugins/20_personalizar) | `estilo` | Un tema de color, un submenú con dos acciones y un paquete de íconos (SDK 1.37 a 1.39) |
 | [`21_encaje_prueba`](../../ejemplos/plugins/21_encaje_prueba) | `encaje_prueba` | Cajas modulares tipo Gridfinity con lo que ya hay: una acción que dibuja una cuadrícula de celdas (cada una, un perfil) y una compuesta que levanta un pie en cada celda elegida (test: `test_p498_encaje_prueba.py`) |
+| [`23_mosaico`](../../ejemplos/plugins/23_mosaico) | `mosaico` | Campo `opciones` con `iconos` (SDK 1.41): la forma se elige con miniaturas (un nombre de ícono de OmniCAD o un PNG cuadrado de hasta 128 px por opción, hasta 12 opciones); para MCP y CLI el valor sigue siendo la clave (test: `test_sdk_mosaico.py`) |
 
 ## La carpeta de un plugin
 
@@ -385,7 +386,7 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 |---|---|---|---|
 | `longitud`, `angulo`, `escalar` | Campo con unidades | `"10 mm"`, `"30 deg"`, `"2"` | Sí |
 | `entero` | Número entero | `3` (extras `minimo` y `maximo`; por defecto 0 y 100000) | No |
-| `opciones` | Lista desplegable | Una de las claves de `opciones` (extra obligatorio: `{clave: texto}`) | No |
+| `opciones` | Lista desplegable; con el extra `iconos` (SDK 1.41), un mosaico de miniaturas | Una de las claves de `opciones` (extra obligatorio: `{clave: texto}`) | No |
 | `casilla` | Casilla | `True` o `False` | No |
 | `texto` | Texto | `""` o un texto | No |
 | `cuerpo` | Elegir un cuerpo en la vista | `""` (se guarda el id) | No |
