@@ -107,7 +107,7 @@ Parcial 1. Especificación: [brechas_blender.md](../referencia/brechas_blender.m
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| B8 | Orientaciones y pivotes (global, local, normal, vista, cursor 3D) | Parcial | Media | Selector de orientación y pivote (mediana, caja, activo) y cursor 3D Gerardo 11/12: marco de ejes de la pieza en Mover/copiar (se puede reusar el SCU); las recetas viejas dan lo mismo. | ui/comandos/modificar.py:462-500 (Mover/copiar con pivote elegible y tríada); ui/manipuladores.py Triada | 2026-10-20 |
+| B8 | Orientaciones y pivotes (global, local, normal, vista, cursor 3D) | Parcial | Media | Selector de orientación y pivote (mediana, caja, activo) y cursor 3D Hecho (B8, 12/12): Mover/copiar › «Ejes del componente» (test_b8_mover_ejes_pieza); falta orientación vista/cursor 3D y ejes de un cuerpo suelto. | ui/comandos/modificar.py:462-500 (Mover/copiar con pivote elegible y tríada); ui/manipuladores.py Triada | 2026-10-20 |
 
 ## Rhino 8
 

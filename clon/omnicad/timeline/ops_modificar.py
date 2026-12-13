@@ -122,6 +122,17 @@ def _anotar_movido(nueva, original, m):
         pass
 
 
+def ejes_de_componente(estado, comp):
+    """Ejes X, Y, Z (filas) del componente `comp` en el mundo: la rotación de su pose (columnas de la matriz). Un cuerpo
+    suelto o un componente sin mover da los del diseño. B8: «Component XYZ» de Fusion en Mover/copiar."""
+    m = estado.componentes.get(comp, {}).get("matriz") if comp else None
+    if m is None:
+        return np.identity(3)
+    e = np.asarray(m, float)[:3, :3].T
+    largos = np.linalg.norm(e, axis=1)
+    return e / np.where(largos > 1e-12, largos, 1.0)[:, None]
+
+
 class OpMover(Operacion):
     """Mover/copiar de Fusion [SLD-USE-MOVE-COPY] para cuerpos: movimiento libre (X/Y/Z y giros alrededor
     del pivote), trasladar (ejes del diseño o una dirección elegida), girar alrededor de un eje, punto a
@@ -135,7 +146,7 @@ class OpMover(Operacion):
     PARAMS = {"componentes": [], "cuerpos": [], "caras": [], "bocetos": [], "curvas_boceto": [], "tipo": "libre", "dx": "0 mm", "dy": "0 mm", "dz": "0 mm", "rx": "0 deg",
               "ry": "0 deg", "rz": "0 deg", "pivote": None, "direccion": None, "distancia": "10 mm", "eje": None,
               "angulo": "90 deg", "origen": None, "destino": None, "x": "0 mm", "y": "0 mm", "z": "0 mm",
-              "copiar": False, "ligera": False, "pivote_xyz": None, "marco": None, "marco_pieza": None}
+              "copiar": False, "ligera": False, "pivote_xyz": None, "marco": None, "marco_pieza": None, "ejes_pieza": False}
     EXPRESIONES = ("dx", "dy", "dz", "rx", "ry", "rz", "distancia", "angulo", "x", "y", "z")
     OPCIONES = {"tipo": TIPOS_MOVIMIENTO}
 
@@ -148,8 +159,8 @@ class OpMover(Operacion):
 
     def _ejes_marco(self, estado):
         """Ejes X, Y, Z (filas) del marco de referencia de la tríada: los de un plano o cara plana (P-458: la tríada de
-        Fusion alineada a la selección), los ejes principales de inercia de un cuerpo (`marco_pieza`, P-437) o, sin
-        marco, los del diseño."""
+        Fusion alineada a la selección), los ejes principales de inercia de un cuerpo (`marco_pieza`, P-437), los del
+        componente con `ejes_pieza` (B8: «Component XYZ» de Fusion) o, sin nada de eso, los del diseño."""
         if self.p.get("marco_pieza"):
             from ..nucleo.analisis import ejes_de_pieza
             c = estado.cuerpo(self.p["marco_pieza"])
@@ -159,10 +170,19 @@ class OpMover(Operacion):
                 return np.array(ejes_de_pieza(c.forma, con_simetrias=False)["ejes"], float)
             except geo.ErrorGeometria as e:
                 raise ErrorOperacion(str(e)) from e
-        if not self.p.get("marco"):
-            return np.identity(3)
-        pl = ent.como_plano(_resolver(self.p["marco"], estado))
-        return np.array([pl.u, pl.v, pl.normal], float)
+        if self.p.get("marco"):
+            pl = ent.como_plano(_resolver(self.p["marco"], estado))
+            return np.array([pl.u, pl.v, pl.normal], float)
+        if self.p.get("ejes_pieza"):
+            return ejes_de_componente(estado, self.componente_ejes(estado))
+        return np.identity(3)
+
+    def componente_ejes(self, estado):
+        """El componente cuya pose da los «ejes de la pieza»: el primero elegido o el del primer cuerpo; None = suelto."""
+        if self.p.get("componentes"):
+            return self.p["componentes"][0]
+        primero = estado.cuerpos.get(self.p["cuerpos"][0]) if self.p.get("cuerpos") else None
+        return primero.componente if primero is not None else None
 
     def matriz(self, estado, ctx, formas):
         p, t = self.p, self.p["tipo"]
