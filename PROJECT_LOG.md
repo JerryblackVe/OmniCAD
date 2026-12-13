@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · B-1209.** Transformar componentes: _PanelTransformar.avisar_choque (el gestor lo llama al soltar un asa; la prueba se colgaba). Test: test_gizmo_animacion (6).
 - **2026-12-13 · B-1211.** Mismo arreglo que B-1208 (ui/comandos/plugins.py › _AsaPropia).
 - **2026-12-13 · B-1208.** Asa propia de un plugin: _AsaPropia toma también _ofrecidos/normales de Posicion (el arrastre fallaba en silencio, AttributeError). Cierra también B-1211. Test: test_sdk_asas y test_sdk_manipuladores (44).
 - **2026-12-13 · B-1214.** Prueba de controles en la vista: el campo termina de editar sin depender de un foco real (Tab). Test: test_sdk_vista (12).

@@ -568,6 +568,10 @@ class _PanelTransformar:
     def valores(self):
         return {k: f"{self.dialogo.campos[k].value():g} {'deg' if t == ANGULO else 'mm'}" for k, t in self.TIPOS.items()}
 
+    def avisar_choque(self):
+        """Al soltar un asa el gestor lo llama (P-460); acá no hay vista previa de cuerpos que chocar."""
+        return None
+
     def set_valor(self, clave, texto):
         self.dialogo.campos[clave].setValue(float(self.ctx.evaluar(str(texto), self.TIPOS[clave])))
 
