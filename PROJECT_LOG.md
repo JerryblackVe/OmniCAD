@@ -1,4 +1,6 @@
 ## Registro
+
+- **2026-12-13 · Integración B-1225 + P-520 + B-1227.** B-1225 y P-520 juntadas en main (SDK sigue en 1.51). B-1227: `test_plugin` lanza código del plugin, entra en `CON_EFECTOS` del Asistente (no se ofrece en Explicar/Mostrar). Ruff limpio; 791 tests OK (asistente, vitrina, doc_agentes, seguimiento, sdk_cierre, paquetes, diálogo, gestor nativo, probador).
 - **2026-12-13 · B-1225.** Eliminar plugin: `sdk.eliminar_plugin` cierra el proceso aparte y reintenta; si WinError 32 sigue, `.por_borrar` (oculta la rueda, `purgar_pendientes` al arrancar) y un aviso de 1 renglón sin cartel; nativo: reintento + `PluginOcupado` corto. Tests: test_sdk_paquetes (2), test_sdk_gestor_nativo, test_sdk_dialogo_plugins. Sin subir SDK.
 - **2026-12-13 · P-520 vitrina.** `sdk_vitrina.py` (tema `omnicad-plugin`, 5 oficiales de ejemplo, url None hasta su Release) + herramienta `list_plugin_showcase` (MCP/CLI, sin red); sección en docs/plugins/README. SDK sin cambio (no hay nada nuevo para plugins). Test: test_sdk_vitrina (3). Anotado B-1227 (test_asistente_prompt rojo en main por test_plugin).
 - **2026-12-13 · P-529 pasos 2-4 (SDK 1.50).** `sdk.geo.desfasar_cara`, `solevar` y `texto_a_caras`; ejemplo geo_ampliada («Perfil con margen», «letrero»). Test: test_p529_geo_ampliada (9). P-529 cerrada.

@@ -34,6 +34,7 @@ CON_EFECTOS = {
     "install_native_plugin", "update_native_plugin", "uninstall_native_plugin", "start_plugin_task", "cancel_plugin_task", "cancel_plugin_job",
     "retry_plugin_task", "start_plugin_optimization", "cancel_plugin_optimization", "set_plugin_settings", "pack_plugin",
     "download_plugin",        # usa la red y deja un archivo temporal (P-493)
+    "test_plugin",            # lanza el código del plugin en un proceso aparte (B-1227): leyendo no se lanza
     "visualize_plugin_data",  # guarda un .svg nuevo si se pide svg_path
     "set_usage_logging", "mark_usage_event", "build_usage_report",  # configuración y registro de uso local (B-1084)
 }
