@@ -11,10 +11,10 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| sdk-asas | (libre; contexto alto) | Mover/copiar: B-1117, P-433, P-434, P-478 y P-435 en main |
-| sdk-enlaces | (libre) | SOL-39 en main; B-738 queda Parcial (esperan datos de Fusion) |
+| sdk-asas | B-1189 a B-1194 | **Refinar Mover (Gerardo, 13/12, prueba con mouse real)**: gizmo al centro, puntos de giro por vista, preferencias, cilindro, no mover al definir giro, previa más tenue |
+| sdk-enlaces | (libre) | P-437, P-438, B7, B8 en main; B-738 queda Parcial (esperan datos de Fusion) |
 | sdk-motor | B-337 | Velocidad: abrir STEP grande (B-972, B-1076, B-1185 y B-1186 en main; B-1184 abierta) |
-| e11-componentes | (espera a Gerardo) | Fusion + mouse real: B-1072 y la pasada de Solevación (al final de la cola) |
+| e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | componentes-graves | B-478 → H-121 → B-1077 → H-122 | **Solevación, la última de la cola (Gerardo, 12/12)**: no se toma hasta terminar todo lo demás |
 | sin sesión | P-268 (VM limpia), B-1119 (Ubuntu 22.04) | Esperan hardware de Gerardo |
 
