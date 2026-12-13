@@ -30,7 +30,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.45"
+VERSION_SDK = "1.46"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -61,7 +61,7 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
             "tamaño": ("todo lo del mismo tamaño", "size", ("arista", "cara"))}
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos")
+           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "oculto")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
@@ -147,7 +147,7 @@ class AsaPropia(Asa):
     guia: str = "recta"
     direccion: str | tuple = "normal"   # «recta»: por dónde corre; «plano» y «giro»: la normal
     donde: object = None                # donde(valores) → medida actual; None: el valor del campo
-    mover: object = None                # mover(medida, valores) → {campo: número}; None: {su campo: medida}
+    mover: object = None                # mover(medida, valores) → {campo: valor} (número, «texto» o «celdas»); None: {su campo: medida}
     dibujos: object = None              # dibujos(punto, valores) → dibujos de `sdk`; None: un disco
     radio: float = 20.0                 # mm del círculo de «giro»
     agarre: float = 10.0                # px de tolerancia para tocarla
@@ -172,6 +172,7 @@ class Triada(Asa):
 _CAMPOS_DE_ASA = {Flecha: ("longitud",), AsaRadial: ("longitud",), Angulo: ("angulo",), AnilloAngulo: ("angulo",),
                   CajaValor: _TIPOS_EXPRESION, AsaPropia: (*_TIPOS_EXPRESION, "entero", "deslizador", "rango"),
                   Triada: ("longitud",)}
+_ESCRIBE_MOVER = (*_CAMPOS_DE_ASA[AsaPropia], "texto", "celdas")      # P-527: lo que puede escribir el `mover` de un asa
 
 
 def _ejes_de_plano(normal):
@@ -225,7 +226,7 @@ def punto_de_asa(asa, ancla, direccion, medida):
 
 def escrituras_de_asa(asa, clave, medida, valores, campos):
     """{campo: número} al arrastrar el asa hasta `medida`; la usan la ventana y la herramienta para agentes. Aplica los
-    topes del asa («recta» y «giro») y solo deja escribir campos numéricos de la misma tarjeta."""
+    topes del asa («recta» y «giro») y solo deja escribir campos de la misma tarjeta: números, enteros, «texto» y «celdas»."""
     medida = _medida(asa, medida)
     if asa.guia != "plano":
         medida = max(asa.minimo, medida) if asa.minimo is not None else medida
@@ -233,12 +234,20 @@ def escrituras_de_asa(asa, clave, medida, valores, campos):
     nuevos = asa.mover(medida, dict(valores)) if asa.mover else {clave: medida}
     tipos = {c[0]: c[2] for c in campos}
     if not isinstance(nuevos, dict) or not nuevos:
-        raise ValueError("«mover» devuelve {campo: número}")
+        raise ValueError("«mover» devuelve {campo: valor}")
     salida = {}
     for k, x in nuevos.items():
-        if tipos.get(k) not in _CAMPOS_DE_ASA[AsaPropia]:
-            raise ValueError(f"«mover» solo escribe campos numéricos de la tarjeta, no «{k}»")
-        salida[k] = _escritura_de_campo(tipos[k], partes_campo(next(c for c in campos if c[0] == k))[3], x)
+        if tipos.get(k) not in _ESCRIBE_MOVER:
+            raise ValueError(f"«mover» solo escribe campos numéricos, «entero», «deslizador», «rango», «texto» o «celdas» de la tarjeta, no «{k}»")
+        if tipos[k] == "texto":
+            if not isinstance(x, str):
+                raise ValueError(f"«{k}» es un «texto»: «mover» tiene que devolver un str, no {x!r}")
+            salida[k] = x
+        elif tipos[k] == "celdas":
+            extras = next(partes_campo(c)[3] for c in campos if c[0] == k)
+            salida[k] = celdas_validas(x, extras["columnas"], extras["filas"])
+        else:
+            salida[k] = _escritura_de_campo(tipos[k], partes_campo(next(c for c in campos if c[0] == k))[3], x)
     return salida
 
 
@@ -814,6 +823,8 @@ def _nota_campo(tipo, extras):
                 f"{extras['maximo']}"
     if modo := extras.get("ampliar"):
         nota += f"; en la ventana un clic elige {_AMPLIAR[modo][0]} (acá, la forma corta con \"expand\": \"{_AMPLIAR[modo][1]}\")"
+    if extras.get("oculto"):
+        nota += "; oculto en la tarjeta (lo escriben las asas, los botones de la vista y los eventos)"
     if condicion := extras.get("visible_si"):
         nota += "; solo si " + _texto_condicion(condicion)
     if condicion := extras.get("habilitado_si"):
@@ -830,7 +841,7 @@ def _nota_de_tarjeta(tipo_operacion, clave):
     for campo in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1]:
         nombre, _etiqueta, tipo, extras = partes_campo(campo)
         if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango", "celdas")
-                                or {"visible_si", "habilitado_si", "ampliar", "iconos"} & extras.keys()):
+                                or {"visible_si", "habilitado_si", "ampliar", "iconos", "oculto"} & extras.keys()):
             return _nota_campo(tipo, extras)
     return None
 
@@ -1517,6 +1528,11 @@ def _validar_campo(clase, campo, anteriores=()):
         raise ValueError(f"{donde}: falta la etiqueta")
     if set(extras) - set(_EXTRAS) or not isinstance(extras.get("ayuda", ""), str):
         raise ValueError(f"{donde}: extras admitidos: {', '.join(_EXTRAS)} («ayuda» es un texto)")
+    if "oculto" in extras and (
+            extras["oculto"] is not True or not isinstance(clase, type) or {"visible_si", "habilitado_si"} & extras.keys()
+            or tipo == "calculado" or tipo == "archivo" or tipos_seleccion(tipo)):
+        raise ValueError(f"{donde}: «oculto» es True, solo vale en un campo de un comando que no sea de selección, «archivo» "
+                         "ni «calculado», y no va con «visible_si» ni «habilitado_si»")
     if "visible_si" in extras:
         _validar_condicion(donde, extras["visible_si"], anteriores)
     if "habilitado_si" in extras:

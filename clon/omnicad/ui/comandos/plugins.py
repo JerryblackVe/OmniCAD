@@ -67,11 +67,15 @@ class _ComandoPlugin(Comando):
         return self.CLASE_OP.PARAMS
 
     def campos(self, ctx):
-        campos = []
-        for i, campo in enumerate(self.CAMPOS_SDK):
+        campos, a_la_vista = [], 0
+        for campo in self.CAMPOS_SDK:
             clave, etiqueta, tipo, extras = partes_campo(campo)
             defecto = self._defectos().get(clave)     # un «calculado» no es parámetro
-            kw = {"ayuda": extras.get("ayuda", ""), "avanzado": i >= CAMPOS_VISIBLES}
+            kw = {"ayuda": extras.get("ayuda", ""), "avanzado": a_la_vista >= CAMPOS_VISIBLES}
+            if extras.get("oculto"):      # P-527: vive en PARAMS y en `valores`, pero nunca se dibuja
+                kw["visible_si"] = lambda v: False
+            else:
+                a_la_vista += 1
             if "visible_si" in extras:
                 kw["visible_si"] = lambda v, c=clave: c in _campos_visibles(self.CAMPOS_SDK, v)
             if "habilitado_si" in extras:
