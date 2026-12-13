@@ -41,7 +41,24 @@ def _enlazar(origen, destino, banderas, archivo=False):
     _montar(None, destino, banderas=_BIND | _REMOUNT | banderas)
 
 
-def _raiz(paquete, trabajo):
+_RESERVADAS = ("/", "/proc", "/dev", "/paquete", "/trabajo")
+
+
+def _rutas_lectura(texto):
+    """P-521: rutas absolutas que el anfitrión de un plugin Python lee (intérprete, su biblioteca, el código de OmniCAD
+    y la rueda). Las pone OmniCAD, nunca el plugin; igual se validan acá porque este lanzador es el último filtro."""
+    rutas = texto.split(":") if texto else []
+    if len(rutas) > 16 or len(set(rutas)) != len(rutas):
+        raise ValueError("Rutas de lectura inválidas")
+    for ruta in rutas:
+        partes = ruta.split("/")
+        if (not re.fullmatch(r"/[A-Za-z0-9_.+@=, -]+(/[A-Za-z0-9_.+@=, -]+)*", ruta) or ".." in partes
+                or any(ruta == r or ruta.startswith(r + "/") for r in _RESERVADAS[1:]) or not Path(ruta).exists()):
+            raise ValueError("Rutas de lectura inválidas")
+    return sorted(rutas, key=len)                      # primero la carpeta madre, después lo que cuelga de ella
+
+
+def _raiz(paquete, trabajo, lectura=()):
     raiz = trabajo / ".aislamiento"
     raiz.mkdir(mode=0o700)
     _montar(None, "/", banderas=_REC | _PRIVATE)
@@ -54,6 +71,10 @@ def _raiz(paquete, trabajo):
         _enlazar(origen, raiz / ruta.lstrip("/"), _RO | _NOSUID | _NODEV)
     _enlazar(paquete, raiz / "paquete", _RO | _NOSUID | _NODEV)
     _enlazar(trabajo, raiz / "trabajo", _NOSUID | _NODEV | _NOEXEC)
+    for ruta in lectura:                               # solo lectura y en la misma ruta: el intérprete las encuentra donde esperan
+        origen = Path(ruta)
+        if not (raiz / ruta.lstrip("/")).exists():
+            _enlazar(origen, raiz / ruta.lstrip("/"), _RO | _NOSUID | _NODEV, archivo=origen.is_file())
     _enlazar("/dev/null", raiz / "dev/null", _NOSUID | _NOEXEC, archivo=True)
     (raiz / "proc").mkdir()
     try:
@@ -168,9 +189,13 @@ def _prueba(ajeno):
     print("AISLAMIENTO_OK", flush=True)
 
 
-def entorno_motor(comando, bibliotecas=()):
+def entorno_motor(comando, bibliotecas=(), pythonpath=None):
     """Solo se llama para execve después de cerrar la raíz y aplicar los controles."""
     entorno = {"PATH": str(Path(comando[0]).parent), "HOME": "/trabajo", "TMPDIR": "/trabajo", "LANG": "C.UTF-8"}
+    if pythonpath is not None:                          # anfitrión de un plugin Python (P-521)
+        _rutas_lectura(pythonpath)
+        entorno.update(PYTHONPATH=pythonpath, PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",
+                       OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     if bibliotecas:
         if (len(bibliotecas) > 16 or len(set(bibliotecas)) != len(bibliotecas)
                 or not all(re.fullmatch(r"/paquete/(engines|libraries)/[A-Za-z0-9_. /-]+", r)
@@ -197,11 +222,13 @@ def main():
     confirmar = bool(comando and comando[0] == "--confirmar")
     if confirmar:
         comando = comando[1:]
-    bibliotecas = []
-    if comando and comando[0] == "--bibliotecas":
-        bibliotecas = comando[1].split(":")
-        comando = comando[2:]
-    _raiz(paquete, trabajo)
+    opciones = {}
+    while comando and comando[0] in ("--bibliotecas", "--lectura", "--pythonpath"):
+        opciones[comando[0]], comando = comando[1], comando[2:]
+    bibliotecas = opciones.get("--bibliotecas", "").split(":") if "--bibliotecas" in opciones else []
+    lectura = _rutas_lectura(opciones.get("--lectura", ""))
+    pythonpath = opciones.get("--pythonpath")
+    _raiz(paquete, trabajo, lectura)
     _sin_privilegios()
     _seccomp()
     if confirmar:
@@ -209,7 +236,7 @@ def main():
     if not bibliotecas and len(comando) == 2 and comando[0] == "--probe":
         _prueba(comando[1])
     else:
-        os.execve(comando[0], comando, entorno_motor(comando, bibliotecas))
+        os.execve(comando[0], comando, entorno_motor(comando, bibliotecas, pythonpath))
 
 
 if __name__ == "__main__":

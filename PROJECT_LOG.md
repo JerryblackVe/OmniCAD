@@ -1,4 +1,7 @@
 ## Registro
+- **2026-12-13 · P-521 (Parcial, `24c41e69`).** Red, programas y archivos de plugins .whl confinados: Windows AppContainer+Job, Linux namespaces (todo o nada). Test: test_p521_confinamiento. Falta app congelada y macOS.
+- **2026-12-13 · Traspaso SDK · P-521.** Código en item/P-521 (sin push ni merge); choca con item/P-524 en sdk_proceso.py y herramientas_plugins_aislados.py.
+  Falta: probar con instalador/dist (`scripts/verificar_sdk_empaquetado.py`), macOS y Linux con numpy. Linux probado en WSL (usuario `prueba`): humo + test_sdk_aislamiento_linux (24 ok).
 - **2026-12-13 · P-524.** Manifiesto de cada plugin .whl guardado por hash (`sdk_manifiestos.py`) y proceso diferido al primer uso; si no coincide al arrancar: aviso único y carga normal. 23 plugins: carga 5,2 → 1,4 s total (plugins ~3,9 → ~0,1 s). Test: test_p524_manifiesto_cache (11).
 - **2026-12-13 · P-528 (SDK 1.45).** `ctx.previa_aproximada` legible en plugins .whl (`LECTURAS["Contexto"]`); el `getattr` del README fallaba con RuntimeError (confirmado). Test: test_sdk_previa_api2 (2). Ejemplo previa_aproximada.
 - **2026-12-13 · P-506 (SDK 1.43).** `@plugin.trabajo`: trabajos largos con avance y cancelar (`sdk_trabajos.py`, op «trabajo» del hijo, `get/cancel_plugin_job`, barra en el timeline `ui/trabajos_plugins.py`). Test: test_sdk_trabajos (14). ruff limpio.
@@ -2537,6 +2540,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-13] Una caché en memoria de permisos (ACE) solo vale para carpetas: una rueda reemplazada en el lugar necesita el permiso de nuevo. · Evidencia: tests/test_sdk_recarga.py con el hijo confinado.
+- [2026-12-13] Un plugin confinado no puede escribir fuera de su carpeta de trabajo (`cwd`): los tests que usaban carpetas ajenas como señal van por ahí. · Evidencia: tests/test_sdk_formatos.py (fixture `lento`).
 - [2026-12-12] Antes de borrar el worktree de una rama «ya juntada», correr `git -C <worktree> status --short`: una rama sin commits parece juntada y su worktree puede tener trabajo sin commitear (se perdió el de P-473). · Evidencia: `git branch -d item/P-473` aceptó borrarla sin commits propios y `git worktree remove --force` vació .worktrees/P-473.
 - [2026-12-12] Archivos con saltos mezclados (CRLF y LF): editar sin normalizar y mirar `git diff --stat` tras cada edición. · Evidencia: un editor que pasó `sdk.py` entero a CRLF dio un diff de 3308 líneas (P-397).
 - [2026-12-11] Después de matar un `Popen`, hacer `wait()`: si no, pytest falla por `ResourceWarning`. · Evidencia: `tests/test_ci_tests.py`.
