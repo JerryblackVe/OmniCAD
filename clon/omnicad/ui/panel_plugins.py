@@ -1,6 +1,6 @@
 """SDK 1.23 (P-430) en la ventana: el contenido de un panel de plugin (textos, tablas, gráficos, imágenes) y las
 barras de botones de los plugins sobre la vista."""
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSizePolicy,
                                QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
@@ -20,8 +20,34 @@ def _texto(texto):
     return etiqueta
 
 
+class _TablaElegible(QTableWidget):
+    """Tabla cuyas filas se activan también con el teclado (P-526): Enter, Intro del teclado numérico o Espacio
+    sobre la fila actual; al llegar con Tab ya hay una fila marcada."""
+    fila_activada = Signal(int)
+    _TECLAS = (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space)
+
+    def event(self, evento):
+        if evento.type() == QEvent.ShortcutOverride and evento.key() in self._TECLAS and self.currentRow() >= 0:
+            evento.accept()         # sin esto un atajo de la ventana (p. ej. Espacio) se queda con la tecla
+            return True
+        return super().event(evento)
+
+    def keyPressEvent(self, evento):
+        if evento.key() in self._TECLAS and self.currentRow() >= 0:
+            self.fila_activada.emit(self.currentRow())
+            evento.accept()
+            return
+        super().keyPressEvent(evento)
+
+    def focusInEvent(self, evento):
+        super().focusInEvent(evento)
+        if evento.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason) and self.currentRow() < 0 and self.rowCount():
+            self.setCurrentCell(0, 0)
+
+
 def _tabla(bloque, al_accion=None):
-    tabla = QTableWidget(len(bloque.filas), len(bloque.columnas), objectName="tabla_plugin")
+    tabla = (_TablaElegible if bloque.al_elegir else QTableWidget)(
+        len(bloque.filas), len(bloque.columnas), objectName="tabla_plugin")
     tabla.setHorizontalHeaderLabels(list(bloque.columnas))
     for f, fila in enumerate(bloque.filas):
         for c, valor in enumerate(fila):
@@ -41,6 +67,7 @@ def _tabla(bloque, al_accion=None):
         tabla.setSelectionMode(QAbstractItemView.SingleSelection)
         tabla.setEnabled(al_accion is not None)
         tabla.cellClicked.connect(lambda fila, _columna: al_accion(bloque.al_elegir, {"fila": fila}))
+        tabla.fila_activada.connect(lambda fila: al_accion(bloque.al_elegir, {"fila": fila}))
     else:
         tabla.setSelectionMode(QAbstractItemView.NoSelection)
     return tabla
