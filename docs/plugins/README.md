@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.45** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.46** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -537,6 +537,12 @@ Piden `sdk_minimo="1.12"`. Sirven igual en las tarjetas de operaciones y en las 
   `casilla`, `opciones` o `entero` y estar antes. Si hay varias condiciones, se cumplen todas; si el que manda está
   oculto, este también. Oculto, el campo vale lo de `PARAMS` (o `valores`), y un agente que le pase otra cosa recibe
   un error.
+- **`oculto`** (SDK 1.46, en un campo de `@plugin.comando` que no sea de selección, `archivo` ni `calculado`):
+  `{"oculto": True}`. El campo no se dibuja nunca en la tarjeta, pero es un parámetro más: se guarda en la receta, lo ven
+  `ejecutar` y `pasos`, y se escribe desde un asa propia (`mover`), un `BotonVista.poner`, `tarjeta.escribir` y MCP o CLI.
+  Sirve para el estado propio del plugin (celdas, una nota, un contador) sin inventarle un valor de mentira (como
+  `65535`) a un campo a la vista. No cuenta para los 5 campos visibles; no lleva `visible_si` ni `habilitado_si`.
+  Ejemplo: [`campo_oculto`](../../clon/tests/plugins_prueba/campo_oculto).
 - **`deslizador`:** sin `decimales` entrega un entero; con `"decimales": 1`, `2` o `3`, un número con decimales.
 - **`archivo`:** entrega la ruta completa. `"modo": "abrir"` (por defecto) exige que el archivo exista;
   `"guardar"` exige que exista la carpeta y vale solo en acciones. `filtro` es el del diálogo del sistema.
@@ -644,8 +650,9 @@ sdk.AsaPropia("perfil", guia="plano", direccion=(0, -1, 0), donde=esquina, mover
 | `"plano"` | En el plano de normal `direccion`; pide `donde` y `mover` | `(x, y)` mm desde el ancla (x: el X proyectado) |
 | `"giro"` | Alrededor de `direccion`, a `radio` mm | grados desde el X proyectado |
 
-- Sin `donde`, la medida es el valor del campo; sin `mover`, el arrastre escribe ese campo. `mover` solo escribe campos
-  numéricos de la tarjeta; `minimo` y `maximo` topean las guías `recta` y `giro`.
+- Sin `donde`, la medida es el valor del campo; sin `mover`, el arrastre escribe ese campo. `mover` escribe campos
+  numéricos, `entero`, `texto` (un `str`) y `celdas` (SDK 1.46; la lista de `[columna, fila]` se comprueba contra la
+  rejilla del campo) de la misma tarjeta, también los `oculto`; `minimo` y `maximo` topean las guías `recta` y `giro`.
 - `dibujos(punto, valores)`: dibujos del asa alrededor de su punto (sin rótulos); sin él, un punto. `agarre`: a cuántos
   píxeles se la toma (1 a 60).
 - `enganche="caras"` (SDK 1.28, guía «plano»): al arrastrar, el asa se pega al centro, las esquinas, los medios y los
@@ -1137,7 +1144,7 @@ Esc no llega como tecla: llega como `cancelar`.
 
 SDK 1.42: si hay una tarjeta de plugin abierta (una tarjeta de `@plugin.comando`), el `detalle` trae
 `detalle["tarjeta"]`, y `tarjeta.escribir(campo=valor, …)` cambia esos campos como si la persona los escribiera: se
-comprueban como en MCP y CLI (un campo que no existe, de solo lectura, oculto, en gris o de otro tipo lanza
+comprueban como en MCP y CLI (un campo que no existe, de solo lectura, oculto por `visible_si` (uno con `oculto: True` sí se escribe), en gris o de otro tipo lanza
 `ValueError` con el motivo y no cambia nada) y la previa se recalcula una sola vez. `tarjeta.comando` es el tipo de la
 operación y `tarjeta.valores` una copia de lo que tiene cada campo ahora. Sin tarjeta abierta vale `None`. Aceptar o
 cancelar la tarjeta la cierra como siempre (un solo paso de deshacer; Esc/Cancelar no deja nada). Escribir pide el

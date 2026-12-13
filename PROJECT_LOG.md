@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · P-527 (SDK 1.46).** Extra `oculto` (campo que no se dibuja pero es parámetro) y `mover` escribe también «texto» y «celdas». Test: test_p527_campo_oculto (8). Ejemplo campo_oculto.
 - **2026-12-13 · P-533 docs SDK.** README de plugins: OCP directo en API 2, recetas (entero con AsaPropia, celdas 16×16, CornerMin/Max().Coord()); mensaje de rueda cambiada manda al botón «Aprobar…». Test: test_p533_recetario.py (con un .whl real bajo AppContainer).
 - **2026-12-13 · Traspaso SDK · P-533.** P-533 lista en item/P-533 (sin merge). Sigue P-532 → P-531 → P-530 → P-529, cada uno en su worktree desde main fresco. B-1218: re-verificar en main si mis cierres de pipes en sdk_proceso.py ya lo arreglaron (correr test_sdk_trabajos+test_sdk_v11 con otros SDK juntos). Hallazgo: deslizador/rango ya rechazan AsaPropia en _validar_asa (P-531 lo abre). Mi test usa -W error.
 - **2026-12-13 · P-521 (Parcial, `24c41e69`).** Red, programas y archivos de plugins .whl confinados: Windows AppContainer+Job, Linux namespaces (todo o nada). Test: test_p521_confinamiento. Falta app congelada y macOS.

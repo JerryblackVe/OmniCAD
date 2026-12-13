@@ -1727,6 +1727,8 @@ class PanelComando(QFrame):
             w.numero.setValue(valor)
         elif isinstance(campo, DosTopes):
             w.poner(valor)
+        elif isinstance(campo, Personalizado) and hasattr(w, "poner"):
+            w.poner(valor)      # P-527: color, archivo y celdas del SDK también se actualizan al escribirlos desde afuera
         self.valores[clave] = valor if not isinstance(campo, Seleccion) else list(valor)
         self._actualizar_visibles()
         self._tras_cambio(clave)

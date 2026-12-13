@@ -82,7 +82,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `MOTOR = (id, tarea)` (`sdk_minimo="1.15"`; README de plugins › «Motor externo»; ejemplo `11_motor_externo`). Con los
    campos `operacion` y `objetivos`, el sólido BREP o STEP del motor se une, corta o intersecta (`sdk_minimo="1.25"`). Un puerto `brep`/`step` con el nombre de un campo de selección le da
    además la geometría exacta (`sdk_minimo="1.26"`). Con `PREVIA_APROXIMADA = True` la previa manda `"previa": true`
-   en el pedido y el motor puede calcular más grueso (`sdk_minimo="1.27"`); Aceptar pide siempre lo exacto. Una operación `.whl` lee `ctx.previa_aproximada` (`sdk_minimo="1.45"`; antes fallaba con `RuntimeError`).
+   en el pedido y el motor puede calcular más grueso (`sdk_minimo="1.27"`); Aceptar pide siempre lo exacto. Una operación `.whl` lee `ctx.previa_aproximada` (`sdk_minimo="1.45"`; antes fallaba con `RuntimeError`). Un campo con `{"oculto": True}` (`sdk_minimo="1.46"`) nunca se dibuja pero es parámetro: lo escriben el `mover` de un `AsaPropia` (también «texto» y «celdas»), `BotonVista.poner`, `tarjeta.escribir` y MCP o CLI.
    Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`
    (`sdk_minimo="1.9"`; README de plugins › «Formatos de archivo»; ejemplo `06_formato`).
    Si la persona solo quiere repetir lo que hizo (sin tarjeta propia ni geometría nueva), no hace falta plugin: una macro
