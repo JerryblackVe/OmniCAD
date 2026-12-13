@@ -2280,6 +2280,8 @@ class GestorManipuladores(QObject):
         q = np.array([pos.x(), pos.y()], float)
         mejor = (TOL_PX, None, None)
         for m in self.manips:
+            if getattr(m, "inerte", False):       # B-1193: se dibuja pero no responde al mouse
+                continue
             try:
                 d, sub = m.tocar(self, q)
             except Exception:  # noqa: BLE001

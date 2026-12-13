@@ -54,3 +54,21 @@ def test_agarrar_el_pivote_gana_a_la_esfera(ventana):
     q = g.pantalla([asa.punto])[0][0]
     hits = [(m.tocar(g, q)[0], i) for i, m in enumerate(g.manips)]
     assert min(hits)[1] == g.manips.index(asa)
+
+
+def test_b1193_definiendo_el_giro_la_triada_no_mueve_nada(ventana):
+    """B-1193: con «Definir punto de giro» activo, la tríada y los anillos no se agarran: solo el punto de giro."""
+    p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
+    cid = next(iter(ventana.doc.estado_en(ventana.doc.marcador).cuerpos))
+    p.set_valor("cuerpos", [{"ref": {"tipo": "cuerpo", "cuerpo": cid}}])
+    g = p.manipuladores
+    g.actualizar()
+    triada = next(m for m in g.manips if m.ident == "triada")
+    punta = triada.centro + triada._dir(g, 0) * triada.largo * triada.esc(g, triada.centro) * 0.9
+    q = g.pantalla([punta])[0][0]
+    assert g._tocado(QPointF(float(q[0]), float(q[1])))[0] is triada       # sin definir el giro, la flecha se agarra
+    p.set_valor("definir_pivote", True)
+    g.actualizar()
+    assert all(m.ident in ("posicion:pivote", "fantasma_mover") or getattr(m, "inerte", False) for m in g.manips)
+    t = g._tocado(QPointF(float(q[0]), float(q[1])))
+    assert t is None or t[0].ident == "posicion:pivote"

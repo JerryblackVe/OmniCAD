@@ -1233,6 +1233,8 @@ class MoverCopiar(Comando):
                 a.ayuda = ""          # el cartel del anillo es el de la inclinación de Extruir
             asas = [mp.Triada(c, giros=None, compacta=True, imanes=imanes, ejes=E), *anillos]      # P-151: flechas chicas y grises, anillos afuera
             if v.get("definir_pivote") and e is None:      # P-459: el punto de giro se arrastra con imán
+                for a in asas:
+                    a.inerte = True       # B-1193: mientras se define el giro, solo se mueve el punto de giro
                 cands = []
                 for cid in ids:
                     for cara in geo.caras(ctx.estado.cuerpos[cid].forma)[:40]:
