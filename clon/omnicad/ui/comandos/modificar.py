@@ -1173,7 +1173,13 @@ class MoverCopiar(Comando):
             d = np.array([g.valor("dx"), g.valor("dy"), g.valor("dz")]) @ E
             ang = float(np.linalg.norm([g.valor("rx"), g.valor("ry"), g.valor("rz")])) if tipo == "libre" else 0.0
             return d, ang
-        return [*asas, mp.FantasmaMover(caja, valores)]
+        tris = []
+        for c in ids:
+            try:
+                tris.append(geo.teselar(ctx.estado.cuerpos[c].forma)[0])
+            except Exception:  # noqa: BLE001 — un cuerpo que no se tesela no frena la sombra de los demás
+                continue
+        return [*asas, mp.FantasmaMover(caja, valores, np.concatenate(tris) if tris else None)]
 
     @staticmethod
     def _ids_objetivo(ctx, v):

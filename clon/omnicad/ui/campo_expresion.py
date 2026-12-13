@@ -73,9 +73,10 @@ class CampoExpresion(QLineEdit):
         triple = (evento.button() == Qt.LeftButton and not evento.modifiers()
                   and self._doble_clic.isValid() and self._doble_clic.elapsed() <= QApplication.doubleClickInterval())
         self._doble_clic.invalidate()
+        sin_foco = not self.hasFocus()
         super().mousePressEvent(evento)
-        if triple:
-            self.selectAll()
+        if triple or (sin_foco and evento.button() == Qt.LeftButton and not evento.modifiers()):
+            self.selectAll()          # B-1202: el primer clic que da el foco deja el valor listo para reemplazarlo, como Fusion
 
     def focusOutEvent(self, evento):
         self._doble_clic.invalidate()

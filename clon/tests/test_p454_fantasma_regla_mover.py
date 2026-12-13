@@ -23,48 +23,39 @@ def ventana(tmp_path):
     app.processEvents()
 
 
-def test_fantasma_y_regla_siguen_los_valores_del_panel(ventana):
+def _preparar(ventana):
     p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
     cid = next(iter(ventana.doc.estado_en(ventana.doc.marcador).cuerpos))
     p.set_valor("cuerpos", [{"ref": {"tipo": "cuerpo", "cuerpo": cid}}])
     g = p.manipuladores
-    fan = next(m for m in g.manips if isinstance(m, FantasmaMover))
-    assert fan.regla(g) is None and fan.dibujar(g, False) == []   # sin movimiento no se ve nada
+    return p, g, next(m for m in g.manips if isinstance(m, FantasmaMover))
+
+
+def test_p489_solo_la_sombra_del_original(ventana):
+    """P-489/B-1194/B-1206: con movimiento se dibuja solo el original translúcido (sin caja, líneas ni guías); sin él, nada."""
+    p, g, fan = _preparar(ventana)
+    pasos, sucio = len(ventana.doc.operaciones), ventana.doc.modificado
+    assert fan.dibujar(g, False) == []                # sin movimiento no se ve nada
     p.set_valor("dx", "3 mm")
     p.set_valor("dy", "4 mm")
     p.set_valor("rz", "45 deg")
     g.redibujar()
-    texto, punto = fan.regla(g)
-    assert texto == "5,0 mm · X 3,0 · Y 4,0 · 45,0°"      # P-435: medida por eje
     prims = fan.dibujar(g, False)
-    assert len(prims) == 4                      # caja + recta (hay 2 ejes) + guías punteadas de X e Y (P-435)
-    assert len(prims[2][1]) == 24 and len(prims[3][1]) == 24      # 12 tramos punteados por guía
-    assert g._regla is not None and g._regla.text() == texto
-    p.set_valor("dx", "0 mm")
-    p.set_valor("dy", "0 mm")
-    p.set_valor("rz", "0 deg")
-    g.redibujar()
-    assert g._regla.isHidden()
-
-
-def test_p435_guias_punteadas_sin_crear_pasos(ventana):
-    """P-435: guías punteadas por eje y medida de cada eje al arrastrar; no se crea ningún paso ni se ensucia el documento."""
-    from omnicad.ui.manipuladores import _punteada
-    import numpy as np
-    seg = _punteada([0, 0, 0], [10, 0, 0], 4)
-    assert seg.shape == (8, 3) and np.allclose(seg[0], [0, 0, 0]) and np.allclose(seg[1], [1.25, 0, 0])   # tramo sí…
-    assert np.allclose(seg[2], [2.5, 0, 0])                                                              # …tramo no
-    p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
-    cid = next(iter(ventana.doc.estado_en(ventana.doc.marcador).cuerpos))
-    p.set_valor("cuerpos", [{"ref": {"tipo": "cuerpo", "cuerpo": cid}}])
-    g = p.manipuladores
-    fan = next(m for m in g.manips if isinstance(m, FantasmaMover))
-    pasos, sucio = len(ventana.doc.operaciones), ventana.doc.modificado
-    p.set_valor("dz", "7 mm")
-    g.redibujar()
-    assert fan.regla(g)[0] == "7,0 mm" and len(fan.dibujar(g, False)) == 2     # un solo eje: sin desglose, 1 guía y sin recta repetida (B-1194)
-    p.set_valor("dx", "2 mm")
-    p.set_valor("dy", "3 mm")
-    g.redibujar()
-    assert fan.regla(g)[0].startswith("7,9 mm · X 2,0 · Y 3,0 · Z 7,0") and len(fan.dibujar(g, False)) == 5
+    assert len(prims) == 1 and prims[0][0] == "tris" and prims[0][3] < 0.5     # una sola primitiva: triángulos translúcidos
+    assert len(prims[0][1]) == 36                     # los 12 triángulos de la caja de 10 mm
+    assert not hasattr(g, "_regla")                   # el valor va en los campos del visor, no en un cartel aparte
     assert len(ventana.doc.operaciones) == pasos and ventana.doc.modificado == sucio
+
+
+def test_p489_tres_campos_y_tab_x_y_z(ventana):
+    """P-489/B-1198: con movimiento hay 3 campos (X, Y, Z) con el mismo texto que la tarjeta; Tab aplica y pasa al siguiente."""
+    p, g, _fan = _preparar(ventana)
+    p.set_valor("dx", "19.98 mm")
+    g.redibujar()
+    g.sincronizar_cajas()
+    assert list(g.cajas) == ["dx", "dy", "dz"]
+    assert g.cajas["dx"].text() == str(p.valores["dx"])           # B-1198: sin redondeo propio
+    g.cajas["dy"].setText("5")
+    assert g.cajas["dy"].focusNextPrevChild(True)
+    assert p.valores["dy"] == "5 mm"
+    assert g.cajas["dz"].hasFocus() or g.cajas["dz"].selectedText() == g.cajas["dz"].text()
