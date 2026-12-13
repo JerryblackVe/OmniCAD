@@ -6,7 +6,9 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QApplication
 
+from .. import sdk
 from ..sdk_entrada import Entrada
+from ..sdk_tarjeta import Tarjeta
 
 _BOTONES = {Qt.LeftButton: "izquierdo", Qt.RightButton: "derecho", Qt.MiddleButton: "medio"}
 _MODS = ((Qt.ControlModifier, "ctrl"), (Qt.ShiftModifier, "mayus"), (Qt.AltModifier, "alt"))
@@ -19,12 +21,22 @@ class EntradaPlugins(QObject):
     def __init__(self, ventana):
         super().__init__(ventana)
         self.v = ventana
-        self.entrada = Entrada()
+        self.entrada = Entrada(self._tarjeta)
         self._boton = Qt.NoButton   # el que empezó el gesto del plugin
         self._desde = None          # dónde se apretó, para saber si «soltar» fue un clic
         self._arrastro = False
         self._tragar = False        # gesto cancelado: lo que falta hasta soltar no es de nadie
         self._tecla = None          # (tecla, reclamada) ya repartida en ShortcutOverride
+
+    def _tarjeta(self):
+        """SDK 1.42: la tarjeta de plugin que está abierta, para que un evento la escriba; None si no hay una."""
+        panel = getattr(self.v, "panel", None)
+        declarado = sdk.COMANDOS_VISUALES.get(getattr(getattr(panel, "comando", None), "CLAVE", None))
+        if panel is None or declarado is None or not hasattr(panel.comando, "CAMPOS_SDK"):
+            return None
+        clase, campos = declarado[0], declarado[1]
+        return Tarjeta(panel.comando.CLAVE, campos, getattr(clase, "PARAMS", {}), panel.valores, self.v.doc,
+                       panel.set_valores)
 
     def vigilar(self, widget):
         widget.installEventFilter(self)

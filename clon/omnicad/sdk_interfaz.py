@@ -3,6 +3,7 @@ panel, y barras de botones). Son datos validados y serializables; sin Qt."""
 import json
 import math
 import struct
+import re
 from dataclasses import dataclass
 
 _TOPE_TEXTO = 20000
@@ -18,6 +19,16 @@ _TIPOS_GRAFICO = {"barras": "bar", "lineas": "line"}
 CLAVE_OCULTAS = "plugins/barras_ocultas"     # preferencia: JSON con las barras que la persona cerró
 
 
+_ACCION = re.compile(r"[a-z][a-z0-9_]{0,40}")
+
+
+def _accion_valida(nombre):
+    """SDK 1.42: el nombre de una `@plugin.accion` del mismo plugin (el panel la llama; sin «__», que lo agrega la app)."""
+    if not (isinstance(nombre, str) and _ACCION.fullmatch(nombre) and "__" not in nombre and not nombre.endswith("_")):
+        raise ValueError("La acción de un panel es el nombre de una de sus `@plugin.accion`, sin prefijo")
+    return nombre
+
+
 def _renglon(valor):
     if valor is None:
         return ""
@@ -29,9 +40,11 @@ def _renglon(valor):
 @dataclass(frozen=True)
 class Tabla:
     """Una tabla de un panel: `columnas` (títulos) y `filas` (cada una con un valor por columna). Hasta 8 columnas y
-    200 filas."""
+    200 filas. SDK 1.42: con `al_elegir` (el nombre de una `@plugin.accion`) tocar una fila la corre con
+    `{"fila": número de fila, desde 0}`, que la acción declara como campo entero."""
     columnas: tuple
     filas: tuple
+    al_elegir: str = ""
 
     def __post_init__(self):
         columnas = tuple(_renglon(c) for c in self.columnas)
@@ -42,9 +55,37 @@ class Tabla:
             raise ValueError("Cada fila lleva un valor por columna")
         object.__setattr__(self, "columnas", columnas)
         object.__setattr__(self, "filas", tuple(tuple(_renglon(v) for v in f) for f in filas))
+        if self.al_elegir:
+            _accion_valida(self.al_elegir)
 
-    def a_dict(self):
-        return {"type": "table", "columns": list(self.columnas), "rows": [list(f) for f in self.filas]}
+    def a_dict(self, prefijo=""):
+        d = {"type": "table", "columns": list(self.columnas), "rows": [list(f) for f in self.filas]}
+        return {**d, "on_select": prefijo + self.al_elegir} if self.al_elegir else d
+
+
+@dataclass(frozen=True)
+class Boton:
+    """SDK 1.42 · Un botón de un panel: al tocarlo corre la `@plugin.accion` `accion` del mismo plugin con `valores`
+    ({campo: valor}, lo que no se pase usa su valor de fábrica) y el panel se vuelve a calcular. Es un solo paso de
+    deshacer; si la acción falla, no queda nada a medias."""
+    texto: str
+    accion: str
+    valores: dict | None = None
+
+    def __post_init__(self):
+        if not isinstance(self.texto, str) or not self.texto.strip():
+            raise ValueError("Un botón de panel lleva su texto")
+        object.__setattr__(self, "texto", _renglon(self.texto.strip()))
+        _accion_valida(self.accion)
+        valores = dict(self.valores or {})
+        try:
+            json.dumps(valores)
+        except (TypeError, ValueError):
+            raise ValueError("Los valores de un botón son datos simples (texto, número, lista o diccionario)") from None
+        object.__setattr__(self, "valores", valores)
+
+    def a_dict(self, prefijo=""):
+        return {"type": "button", "text": self.texto, "tool": prefijo + self.accion, "values": dict(self.valores)}
 
 
 @dataclass(frozen=True)
@@ -100,19 +141,21 @@ class Imagen:
 def bloques(salida):
     """Lo que devolvió la función de un panel (un texto, un bloque o una lista) como tupla de textos y bloques."""
     lista = tuple(salida) if isinstance(salida, (list, tuple)) else (salida,)
-    if len(lista) > _TOPE_BLOQUES or not all(isinstance(b, (str, Tabla, Grafico, Imagen)) for b in lista):
-        raise ValueError(f"El panel devuelve textos, tablas, gráficos o imágenes (hasta {_TOPE_BLOQUES})")
+    if len(lista) > _TOPE_BLOQUES or not all(isinstance(b, (str, Tabla, Grafico, Imagen, Boton)) for b in lista):
+        raise ValueError(f"El panel devuelve textos, tablas, gráficos, imágenes o botones (hasta {_TOPE_BLOQUES})")
     return tuple(b[:_TOPE_TEXTO] if isinstance(b, str) else b for b in lista)
 
 
-def resultado_de_panel(salida):
-    """Lo que ve un agente: `text` y, si el panel no es solo un texto, `blocks` y la primera imagen."""
+def resultado_de_panel(salida, prefijo=""):
+    """Lo que ve un agente: `text` y, si el panel no es solo un texto, `blocks` y la primera imagen. `prefijo`:
+    `plugin_<id>__`, para que las acciones de botones y filas salgan con el nombre de su herramienta."""
     from .api.registro import Imagen as ImagenDeAgente
     if isinstance(salida, str):
         return {"text": salida[:_TOPE_TEXTO]}
     lista = bloques(salida)
     resultado = {"text": "\n".join(b for b in lista if isinstance(b, str))[:_TOPE_TEXTO],
-                 "blocks": [{"type": "text", "text": b} if isinstance(b, str) else b.a_dict() for b in lista]}
+                 "blocks": [{"type": "text", "text": b} if isinstance(b, str) else b.a_dict(prefijo) if isinstance(b, (Tabla, Boton))
+                    else b.a_dict() for b in lista]}
     if imagen := next((b for b in lista if isinstance(b, Imagen)), None):
         resultado["image"] = ImagenDeAgente(imagen.png, *imagen.medidas)
     return resultado

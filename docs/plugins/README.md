@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.41** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.42** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -885,6 +885,33 @@ Se puede devolver uno solo o una lista de hasta 20. La herramienta del agente de
 inglés: `table` con `columns` y `rows`, `chart` con `kind`, `labels` y `values`, `image` con `width` y `height`) y,
 si hay imágenes, la primera como contenido de imagen.
 
+### Paneles vivos: botones y filas que hacen cosas (SDK 1.42)
+
+Un panel se vuelve a calcular solo cuando cambia el diseño, y puede tener botones y filas que corren una
+`@plugin.accion` **del mismo plugin** (un solo paso de deshacer; si la acción falla, no queda nada a medias y el error
+sale en un renglón dentro del panel).
+
+```python
+@plugin.accion("agregar", "Agregar una losa", [("lado", "Lado", "longitud")], ayuda="Suma una losa.", valores={"lado": "20 mm"})
+def agregar(sesion, v): ...
+
+@plugin.accion("quitar", "Quitar una losa", [("fila", "Fila", "entero")], ayuda="Quita esa fila.", valores={"fila": 0})
+def quitar(sesion, v): ...
+
+@plugin.panel("piezas", "Piezas", ayuda="Lista las piezas.")
+def piezas(sesion):
+    return [sdk.Tabla(["Pieza"], [(c,) for c in sesion.doc.estado_final.cuerpos], al_elegir="quitar"),
+            sdk.Boton("Agregar una losa", "agregar", {"lado": "30 mm"})]
+```
+
+- `sdk.Boton(texto, accion, valores=None)`: al tocarlo corre la acción con `valores` (lo que falte, con su valor de fábrica).
+- `sdk.Tabla(..., al_elegir="accion")`: tocar una fila corre la acción con `{"fila": número de fila, desde 0}`, que la
+  acción declara como campo `entero`.
+- Para un agente, el panel devuelve en `blocks` un `{"type": "button", "text", "tool", "values"}` y la tabla un
+  `on_select`: `tool` y `on_select` son el nombre de la herramienta `plugin_<ID>__<accion>`, que se llama con
+  `values`. No hay una herramienta nueva: la acción ya lo era.
+- Ejemplo: `clon/tests/plugins_prueba/panel_vivo` (test: `test_sdk_panel_vivo.py`).
+
 ### Barras de botones
 
 ```python
@@ -1025,7 +1052,27 @@ Del `presionar` que tomaste hasta soltar, solo tu plugin recibe `arrastrar`, `so
 `tecla` trae `tecla` (`"Esc"`, `"A"`, `"Left"`…), `texto`, `mods`, `repetida` y `donde`. Con un arrastre tuyo en curso,
 Esc no llega como tecla: llega como `cancelar`.
 
-Para probarlos sin mouse, `send_plugin_input` (MCP y CLI) manda esos mismos diccionarios, en orden:
+SDK 1.42: si hay una tarjeta de plugin abierta (una tarjeta de `@plugin.comando`), el `detalle` trae
+`detalle["tarjeta"]`, y `tarjeta.escribir(campo=valor, …)` cambia esos campos como si la persona los escribiera: se
+comprueban como en MCP y CLI (un campo que no existe, de solo lectura, oculto, en gris o de otro tipo lanza
+`ValueError` con el motivo y no cambia nada) y la previa se recalcula una sola vez. `tarjeta.comando` es el tipo de la
+operación y `tarjeta.valores` una copia de lo que tiene cada campo ahora. Sin tarjeta abierta vale `None`. Aceptar o
+cancelar la tarjeta la cierra como siempre (un solo paso de deshacer; Esc/Cancelar no deja nada). Escribir pide el
+permiso «cambia» de un plugin aislado.
+
+```python
+@plugin.evento("puntero")
+def al_puntero(doc, detalle):
+    tarjeta = detalle.get("tarjeta")
+    if detalle["tipo"] == "presionar" and tarjeta and tarjeta.comando == Losas.TIPO:
+        tarjeta.escribir(celdas=[*tarjeta.valores["celdas"], celda_bajo(detalle["rayo"])])
+        return True
+```
+
+Para probarlos sin mouse, `send_plugin_input` (MCP y CLI) manda esos mismos diccionarios, en orden. Con `card` arma una
+tarjeta sin ventana: `{"command": "plugin_<ID>__<operación>", "values": {…}, "accept": false}`; los eventos la escriben,
+la respuesta trae `card.values` y, con `accept: true`, la tarjeta se acepta (un solo paso de deshacer; sin `accept` el
+diseño no cambia):
 
 ```bash
 omnicad call send_plugin_input events='[{"tipo": "presionar", "rayo": [[0,0,100],[0,0,-1]]}, {"tecla": "Esc"}]'

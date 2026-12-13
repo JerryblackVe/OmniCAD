@@ -25,12 +25,12 @@ import numpy as np
 from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
-from .sdk_interfaz import Grafico, Imagen, Tabla  # noqa: F401
+from .sdk_interfaz import Boton, Grafico, Imagen, Tabla  # noqa: F401
 from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, MiniaturaVista,  # noqa: F401
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.41"
+VERSION_SDK = "1.42"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -1057,7 +1057,11 @@ class Plugin:
     def panel(self, nombre, titulo, *, icono="caja", ayuda, contexto=()):
         """Declara `funcion(sesion)`: un panel en la cinta y la herramienta MCP/CLI con su nombre. Devuelve un texto o,
         desde SDK 1.23, una lista de textos, `sdk.Tabla`, `sdk.Grafico` y `sdk.Imagen`. `contexto` (SDK 1.23): al
-        elegir qué sale en el clic derecho, como en `comando`."""
+        elegir qué sale en el clic derecho, como en `comando`.
+
+        SDK 1.42: el panel también puede devolver `sdk.Boton(texto, accion)` y `sdk.Tabla(..., al_elegir=accion)`, que
+        corren una `@plugin.accion` del mismo plugin (un paso de deshacer); después el panel se vuelve a calcular, y
+        también cuando cambia el diseño. Un agente llama a esa acción como herramienta."""
         if not _id_valido(nombre) or nombre in self._paneles:
             raise ValueError(f"Nombre de panel inválido o repetido: {nombre!r}")
 
@@ -1688,10 +1692,10 @@ def _validar_bocetos(plugin, nombre, ocupados):
     return resultado
 
 
-def _herramienta_de_panel(declaracion):
+def _herramienta_de_panel(declaracion, prefijo):
     def mostrar_panel(sesion):
         """Devuelve lo que muestra el panel del plugin."""
-        return sdk_interfaz.resultado_de_panel(declaracion.funcion(sesion))
+        return sdk_interfaz.resultado_de_panel(declaracion.funcion(sesion), prefijo)
     return mostrar_panel
 
 
@@ -1818,7 +1822,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             for clave, (titulo, _f, _i, _a) in plugin._paneles.items():
                 tipo = f"plugin_{nombre}__{clave}"
                 registrar(tipo, "avanzado", f"Panel «{titulo}» del plugin {nombre}: devuelve su texto.")(
-                    _herramienta_de_panel(comandos[tipo][0]))
+                    _herramienta_de_panel(comandos[tipo][0], f"plugin_{nombre}__"))
             for clave in plugin._acciones:
                 tipo = f"plugin_{nombre}__{clave}"
                 accion, _campos, _icono, ayuda = comandos[tipo]
