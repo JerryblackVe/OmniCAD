@@ -324,9 +324,10 @@ def test_t20_tiempo_lineal_una_sola_booleana(monkeypatch):
 
 
 def test_t20_herramientas_que_se_solapan_van_de_a_una():
-    """Solapadas no se puede sumar lo que quita cada una, así que no hay con qué comprobar la pasada conjunta."""
-    with pytest.raises(geo.ErrorGeometria):
-        geo.cortar_varias(geo.caja(40, 40, 10), [geo.caja(20, 60, 20, (5, -10, -5)), geo.caja(20, 60, 20, (15, -10, -5))])
+    """Solapadas no se puede sumar lo que quita cada una, así que no hay con qué comprobar la pasada conjunta: P-530,
+    `cortar_varias` corta de a una por dentro (ya no lanza) y el resultado es el mismo."""
+    resultado = geo.cortar_varias(geo.caja(40, 40, 10), [geo.caja(20, 60, 20, (5, -10, -5)), geo.caja(20, 60, 20, (15, -10, -5))])
+    assert geo.volumen_exacto(resultado) == pytest.approx(2 * 5 * 40 * 10, abs=1e-6) and geo.es_valida(resultado)
     s = api.Sesion()
     ok(api.llamar(s, "create_box", {"length": 40, "width": 40, "height": 10, "name": "A", "anchor": "corner"}))
     for nombre, x in (("B", 5), ("C", 15)):
@@ -336,13 +337,45 @@ def test_t20_herramientas_que_se_solapan_van_de_a_una():
     assert sum(geo.volumen_exacto(c.forma) for c in s.doc.estado_final.cuerpos.values()) == pytest.approx(2 * 5 * 40 * 10, abs=1e-6)
 
 
-def test_t20_si_la_pasada_conjunta_saltea_una_herramienta_se_rechaza(monkeypatch):
-    """Sin esta comprobación salteaba herramientas sin salirse del rango de volumen (1433 mm³ en 300 casos al azar)."""
+def test_t20_si_la_pasada_conjunta_saltea_una_herramienta_se_corta_de_a_una(monkeypatch):
+    """Sin la comprobación salteaba herramientas sin salirse del rango de volumen (1433 mm³ en 300 casos al azar):
+    se rechaza la pasada conjunta y (P-530) se corta de a una dentro de `cortar_varias`, con el volumen correcto."""
     hueca = _hueca()
     original = geo._booleana_verificada
     monkeypatch.setattr(geo, "_booleana_verificada", lambda *a, **k: hueca if k.get("varias") else original(*a, **k))
-    with pytest.raises(geo.ErrorGeometria):
-        geo.cortar_varias(hueca, [geo.caja(4, 60, 30, (-10, -30, -5)), geo.caja(4, 60, 30, (10, -30, -5))])
+    herramientas = [geo.caja(4, 60, 30, (-10, -30, -5)), geo.caja(4, 60, 30, (10, -30, -5))]
+    resultado = geo.cortar_varias(hueca, herramientas)
+    esperado = geo.booleano(geo.booleano(hueca, herramientas[0], "cortar"), herramientas[1], "cortar")
+    assert geo.volumen_exacto(resultado) == pytest.approx(geo.volumen_exacto(esperado), abs=1e-6)
+    assert geo.volumen_exacto(resultado) < geo.volumen_exacto(hueca) - 1e-3
+
+
+def test_p530_cajas_cruzadas_sin_tocarse_van_en_una_pasada(monkeypatch):
+    """Dos cilindros inclinados paralelos: las cajas holgadas se cruzan pero las piezas no se tocan: una sola pasada
+    conjunta, no de a una."""
+    pasadas = []
+    original = geo._booleana_verificada
+
+    def contar(*a, **k):
+        pasadas.append(k.get("varias", False))
+        return original(*a, **k)
+    monkeypatch.setattr(geo, "_booleana_verificada", contar)
+    objetivo = geo.caja(80, 40, 60, (-40, -20, -30))
+    cilindros = [geo.cilindro(2, 60, (x, 0, -30), (1, 0, 1)) for x in (0, 12)]
+    assert not geo.se_tocan(*cilindros)
+    resultado = geo.cortar_varias(objetivo, cilindros)
+    assert sum(pasadas) == 1                                    # la pasada conjunta; las de de-a-una no cuentan acá
+    esperado = geo.booleano(geo.booleano(objetivo, cilindros[0], "cortar"), cilindros[1], "cortar")
+    assert geo.volumen_exacto(resultado) == pytest.approx(geo.volumen_exacto(esperado), abs=1e-6) and geo.es_valida(resultado)
+
+
+def test_p530_si_una_herramienta_falla_el_mensaje_dice_cual_y_que_hacer(monkeypatch):
+    def falla(*a, **k):
+        raise geo.ErrorGeometria("el kernel no pudo")
+    monkeypatch.setattr(geo, "booleano", falla)
+    solapadas = [geo.caja(20, 60, 20, (5, -10, -5)), geo.caja(20, 60, 20, (15, -10, -5))]
+    with pytest.raises(geo.ErrorGeometria, match=r"herramienta 1 de 2.*el kernel no pudo.*Cortá con ella sola"):
+        geo.cortar_varias(geo.caja(40, 40, 10), solapadas)
 
 
 def test_t20_avisa_la_herramienta_que_no_toca():

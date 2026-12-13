@@ -1373,8 +1373,10 @@ def cortar_varias(objetivo, formas, avisos=None):
     """Combine › Cut de Fusion con varias Tool Bodies, en UNA pasada del kernel: de a una, cada pasada revisa un resultado
     cada vez más grande y el tiempo crecía con el cuadrado de las herramientas (T-20). Una pasada sola puede saltear
     una herramienta sin salirse del rango de volumen (1433 mm³ en 300 casos al azar), así que solo vale con herramientas
-    separadas y si quita justo lo que cada una le quita sola al objetivo. Si no, lanza ErrorGeometria y quien llama corta
-    de a una, que es más lento pero verifica cada herramienta."""
+    separadas y si quita justo lo que cada una le quita sola al objetivo. P-530: «separadas» se decide con la geometría
+    real (las cajas holgadas de dos piezas curvas se cruzan sin que se toquen), y cuando la pasada conjunta no vale
+    (herramientas que se tocan, superficies libres o volumen que no cierra) corta de a una acá mismo, verificando cada
+    una; si una falla, el error dice cuál y qué hacer."""
     if not all(solidos(f) for f in formas):
         raise ErrorGeometria("Cada herramienta a cortar debe ser un sólido.")
     pesan = [f for f in formas if not _es_diminuta(f)]
@@ -1383,21 +1385,39 @@ def cortar_varias(objetivo, formas, avisos=None):
     if not pesan:
         return objetivo
     cajas = [_caja_occ(f, 1e-5, holgada=True) for f in pesan]
-    if not all(a.IsOut(b) for a, b in itertools.combinations(cajas, 2)):
-        raise ErrorGeometria("Herramientas superpuestas: cortá de a una.")
+    if any(not cajas[i].IsOut(cajas[j]) and se_tocan(pesan[i], pesan[j])
+           for i, j in itertools.combinations(range(len(pesan)), 2)):
+        return _cortar_de_a_una(objetivo, pesan, avisos)
     herramienta = compuesto(pesan)
     volumenes = _volumenes_entrada(objetivo, herramienta)
-    if volumenes is None:
-        raise ErrorGeometria("Superficies libres: el corte no se comprueba.")
+    if volumenes is None:           # superficies libres: la integral exacta no sirve para comprobar la pasada conjunta
+        return _cortar_de_a_una(objetivo, pesan, avisos)
 
     def medir(forma):
         return 0.0 if esta_vacia(forma) else abs(_integral(forma, BRepGProp.VolumeProperties_s))
-    # El corte verificado de cada una, no el común: en un caso el común daba de menos igual que la pasada conjunta
-    quita = sum(volumenes[0] - medir(booleano(objetivo, f, "cortar")) for f in pesan)
-    resultado = _booleana_verificada(objetivo, herramienta, "cortar", volumenes, avisos, varias=True)
+    try:
+        # El corte verificado de cada una, no el común: en un caso el común daba de menos igual que la pasada conjunta
+        quita = sum(volumenes[0] - medir(booleano(objetivo, f, "cortar")) for f in pesan)
+        resultado = _booleana_verificada(objetivo, herramienta, "cortar", volumenes, avisos, varias=True)
+    except ErrorGeometria:
+        return _cortar_de_a_una(objetivo, pesan, avisos)       # el kernel no pudo junto: de a una dice cuál falla
     if abs(volumenes[0] - quita - medir(resultado)) > 1e-6 * (volumenes[0] + quita):
-        raise ErrorGeometria("El corte conjunto falló: cortá de a una.")
+        return _cortar_de_a_una(objetivo, pesan, avisos)       # la pasada conjunta salteó una herramienta
     return resultado
+
+
+def _cortar_de_a_una(objetivo, herramientas, avisos=None):
+    """Corta con cada herramienta por separado (cada `booleano` se verifica y reintenta solo). Si una falla, el error
+    nombra cuál es y qué probar."""
+    for n, herramienta in enumerate(herramientas, 1):
+        if esta_vacia(objetivo):
+            break
+        try:
+            objetivo = booleano(objetivo, herramienta, "cortar", avisos)
+        except ErrorGeometria as e:
+            raise ErrorGeometria(f"No se pudo cortar con la herramienta {n} de {len(herramientas)}: {e} "
+                                 "Cortá con ella sola o corrigela y volvé a probar.") from e
+    return objetivo
 
 
 def _booleana_verificada(objetivo, herramienta, operacion, volumenes, avisos, **modo):
