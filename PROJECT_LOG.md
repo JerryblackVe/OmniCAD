@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · B-1189.** La tríada de Mover/copiar nace en el centro de la caja de todo lo elegido (no en el punto del clic); `_punto_clic` solo devuelve el punto de giro arrastrado. Test: test_manipuladores::test_b1189_*.
 - **2026-12-13 · B-1193.** Con «Definir punto de giro» la tríada y los anillos se dibujan pero no se agarran (`inerte`, `GestorManipuladores._tocado`); solo se mueve el punto de giro. Test: test_p459::test_b1193_*.
 - **2026-12-12 · P-437 y P-438 en la UI.** Mover/copiar: casilla «Ejes principales de la pieza» (Más opciones, `marco_pieza`) y tríada con esos ejes. Comando «Repartir» (`ui/comandos/modificar.py`, ícono, cinta, claves). Test: `test_p437_p438_ui.py` (5 OK). Filas borradas.
 - **2026-12-12 · B7 (Parcial).** Tríada de Mover/copiar: los imanes suman el `Modelo` de `timeline/enganche.py` (origen, vértices, medios/centros de aristas, bocetos, puntos) y las flechas también se enganchan (solo su eje). `_imanes_otros_cuerpos`, `Triada.mover`. Test: test_p453_iman_mover (4 OK). Falta barra de imanes y captura real.

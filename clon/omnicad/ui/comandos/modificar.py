@@ -906,13 +906,9 @@ def _giro_anillo(i, E, ry, rz):
 
 
 def _punto_clic(v):
-    """Punto 3D del clic con que se eligió el primer cuerpo (Fusion pone ahí el pivote de la tríada); al editar, el
-    guardado en el paso. None si no hay."""
-    punto = next((h.get("punto") for h in v.get("cuerpos") or [] if isinstance(h, dict) and h.get("punto") is not None),
-                 None)
-    if v.get("pivote_xyz") is not None:         # P-459: el pivote que se arrastró manda sobre el clic
-        return [float(x) for x in v["pivote_xyz"]]
-    return [float(x) for x in punto] if punto is not None else None
+    """Pivote que se arrastró con «Definir punto de giro» (P-459) o el guardado en el paso; None si no hay: la tríada
+    nace en el centro de la caja de lo elegido (B-1189; antes iba al punto del clic, B-559)."""
+    return [float(x) for x in v["pivote_xyz"]] if v.get("pivote_xyz") is not None else None
 
 
 def _clase_pivote_arrastrable():
@@ -1189,17 +1185,18 @@ class MoverCopiar(Comando):
         if not ids:
             return []
         L = lambda k: evaluar_o_cero(ctx, v.get(k))  # noqa: E731
-        centros = []
+        cajas = []
         for c in ids:
             try:
                 caja = geo.caja_envolvente(ctx.estado.cuerpos[c].forma)
             except Exception:  # noqa: BLE001 — cuerpos de malla: sin caja exacta
                 caja = None
             if caja:
-                centros.append((np.array(caja[0]) + np.array(caja[1])) / 2)
-        centro = np.mean(centros, axis=0) if centros else np.zeros(3)
-        if (clic := _punto_clic(v)) is not None:       # B-559: la tríada va donde se hizo clic (Fusion)
-            centro = np.asarray(clic, float)
+                cajas.append(np.array(caja, float))
+        # B-1189: centro de la caja de todo lo elegido (un cuerpo, varios o un componente)
+        centro = (np.min([c[0] for c in cajas], axis=0) + np.max([c[1] for c in cajas], axis=0)) / 2 if cajas else np.zeros(3)
+        if (arrastrado := _punto_clic(v)) is not None:        # P-459: el punto de giro arrastrado
+            centro = np.asarray(arrastrado, float)
         tipo = v.get("tipo")
         imanes = _imanes_otros_cuerpos(ctx, ids, mp, geo) if tipo in ("libre", "traslacion") else []
         E = np.identity(3)                  # P-458: ejes de la selección (plano o cara plana), como la tríada de Fusion

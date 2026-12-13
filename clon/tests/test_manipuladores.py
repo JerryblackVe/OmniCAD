@@ -380,23 +380,26 @@ def test_la_triada_mueve_un_cuerpo(app_qt):
     assert "manipuladores" not in visor._capas
 
 
-def test_b559_la_triada_va_donde_se_hizo_clic_y_gira_ahi(app_qt):
-    """B-559, como Fusion: el clic con que se elige el cuerpo pone ahí el pivote de la tríada (no el centro de la caja,
-    que en una pieza doblada cae en el aire) y el giro libre usa ese mismo punto, también al editar el paso."""
+def test_b1189_la_triada_nace_en_el_centro_de_la_caja_y_gira_ahi(app_qt):
+    """B-1189 (antes B-559): el clic con que se elige el cuerpo ya no pone la tríada; nace en el centro de la caja de lo
+    elegido y el giro libre usa ese punto, también al editar el paso. Un punto de giro arrastrado (`pivote_xyz`) manda."""
     from omnicad.ui.comandos.modificar import MoverCopiar
     doc = _doc_caja()
+    (x0, y0, z0), (x1, y1, z1) = g.caja_envolvente(_cuerpo(doc.estado_final).forma)
+    centro = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
     hit = dict(_hit_cuerpo(doc), punto=np.array([20.0, 20.0, 20.0]))       # clic en la esquina de la caja
     panel, _visor, _ = _panel(MoverCopiar(), doc, {"cuerpos": [hit]})
-    assert _manip(panel, "triada").centro == pytest.approx((20, 20, 20))
+    assert _manip(panel, "triada").centro == pytest.approx(centro)
     panel.set_valor("rz", "90 deg")
     panel._calcular_previa()
     op = panel.ultima_op
+    assert op.p["pivote_xyz"] is None
     doc.agregar(op)
-    assert op.p["pivote_xyz"] == pytest.approx([20, 20, 20])
-    (x0, y0, _), (x1, y1, _) = g.caja_envolvente(_cuerpo(doc.estado_final).forma)
-    assert (x0, y0, x1, y1) == pytest.approx((20, 0, 40, 20))                # giró alrededor de la esquina
-    v = MoverCopiar().desde_op(op, panel.ctx)
-    assert MoverCopiar.manipuladores(MoverCopiar(), panel.ctx, v)[0].centro == pytest.approx((20, 20, 20))
+    (a0, b0, _), (a1, b1, _) = g.caja_envolvente(_cuerpo(doc.estado_final).forma)
+    assert ((a0 + a1) / 2, (b0 + b1) / 2) == pytest.approx(centro[:2])      # giró alrededor de su centro
+    panel.valores["pivote_xyz"] = [20.0, 20.0, 20.0]
+    panel.manipuladores.actualizar()
+    assert _manip(panel, "triada").centro == pytest.approx((20, 20, 20))
 
 
 def test_p151_triada_compacta_apunta_a_la_camara(app_qt):
