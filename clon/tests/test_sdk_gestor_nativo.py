@@ -115,6 +115,22 @@ def test_desinstalar_solo_lo_suyo(datos, tmp_path):
         gestor.desinstalar("motor")
 
 
+def test_desinstalar_en_uso_avisa_corto_y_no_pierde_la_concesion(datos, tmp_path, monkeypatch):
+    """B-1225: un archivo que Windows no suelta no deja un error con rutas: PluginOcupado, y se puede reintentar."""
+    gestor.instalar(_paquete(tmp_path))
+    gestor.conceder("motor")
+    rmtree = gestor.shutil.rmtree
+    monkeypatch.setattr(gestor.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(gestor.shutil, "rmtree", lambda *a, **k: (_ for _ in ()).throw(PermissionError(32, "en uso")))
+    with pytest.raises(gestor.PluginOcupado, match="en uso") as error:
+        gestor.desinstalar("motor")
+    assert "WinError" not in str(error.value) and str(datos) not in str(error.value)
+    assert gestor.concedido("motor")
+    monkeypatch.setattr(gestor.shutil, "rmtree", rmtree)
+    gestor.desinstalar("motor")
+    assert "motor" not in gestor.instalados()
+
+
 def test_ids_no_chocan_con_ruedas(datos, tmp_path):
     assert sdk.instalar_plugin(rueda(tmp_path)) == "prueba"
     with pytest.raises(ValueError):

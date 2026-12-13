@@ -1,5 +1,6 @@
 """Instalación real de ruedas locales sin importar código hasta autorizarlo."""
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -198,6 +199,48 @@ def test_elimina_solo_local_desactivado(entorno):
     assert origen.is_file()
     with pytest.raises(ValueError):
         sdk.eliminar_plugin("../prueba")
+
+
+def test_elimina_plugin_cargado_y_desactivado_soltando_su_rueda(entorno):
+    """B-1225: el proceso aparte de un plugin cargado en esta sesión tiene la rueda abierta (en Windows, WinError 32)."""
+    sdk.instalar_plugin(rueda(entorno))
+    destino = entorno / "datos/plugins/prueba.whl"
+    abierto = destino.open("rb")
+    cerrados = []
+    host = SimpleNamespace(cerrar=lambda: (abierto.close(), cerrados.append(1)))
+    sdk.CARGADOS["prueba"] = SimpleNamespace(_anfitrion=host)
+    try:
+        assert sdk.eliminar_plugin("prueba") is True
+    finally:
+        sdk.CARGADOS.pop("prueba", None)
+        abierto.close()
+    assert cerrados == [1] and not destino.exists() and sdk.plugins_instalados() == {}
+
+
+def test_rueda_bloqueada_se_borra_al_proximo_arranque(entorno, monkeypatch):
+    """B-1225: si Windows no la suelta, un solo resultado «pendiente»: oculta ya, borrada al arrancar."""
+    sdk.instalar_plugin(rueda(entorno))
+    carpeta = entorno / "datos/plugins"
+    destino = carpeta / "prueba.whl"
+    desbloqueado = Path.unlink
+
+    def unlink(self, *a, **k):
+        if self.name == "prueba.whl":
+            raise PermissionError(32, "El archivo está siendo utilizado por otro proceso")
+        return desbloqueado(self, *a, **k)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(sdk_paquetes.time, "sleep", lambda _s: None)
+    assert sdk.eliminar_plugin("prueba") is False
+    assert destino.exists() and sdk.plugins_instalados() == {} and sdk.plugins_editables() == set()
+    with pytest.raises(ValueError, match="se está eliminando"):
+        sdk.instalar_plugin(rueda(entorno))
+    sdk_paquetes.purgar_pendientes(carpeta)          # arranque con la rueda todavía en uso: sigue anotada
+    assert destino.exists() and (carpeta / sdk_paquetes.POR_BORRAR).exists()
+    monkeypatch.setattr(Path, "unlink", desbloqueado)
+    sdk_paquetes.purgar_pendientes(carpeta)          # arranque siguiente: ya se soltó
+    assert not destino.exists() and not (carpeta / sdk_paquetes.POR_BORRAR).exists()
+    assert sdk.instalar_plugin(rueda(entorno)) == "prueba"
 
 
 @pytest.mark.parametrize("bloqueo", ["autorizado", "importado", "variable", "duplicado", "externo"])

@@ -13,6 +13,7 @@ import logging
 import os
 import shutil
 import stat
+import time
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -255,8 +256,15 @@ def desinstalar(nombre):
         paquete = base / f"{nombre}.omplugin"     # copia que guardaban las versiones anteriores
         if not raiz.exists():
             raise ValueError(f"El plugin nativo {nombre} no está instalado")
-        if raiz.exists():
-            shutil.rmtree(raiz)
+        for espera in (0, 0.1, 0.2, 0.4):     # Windows suelta un archivo recién usado con un instante de demora (B-1225)
+            time.sleep(espera)
+            try:
+                shutil.rmtree(raiz)
+                break
+            except PermissionError:
+                pass
+        else:
+            raise PluginOcupado("en uso. Cerralo y probá de nuevo")
         paquete.unlink(missing_ok=True)
         _quitar_concesion(nombre)
 

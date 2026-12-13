@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import sys
+import time
 import tomllib
 from email.parser import Parser
 from importlib.metadata import EntryPoint
@@ -104,9 +105,52 @@ def inspeccionar(ruta, grupo, id_valido, *, avisar=None):
     return EntryPoint(name=nombre, value=valor, group=grupo)
 
 
+POR_BORRAR = ".por_borrar"       # nombres de ruedas que Windows no soltó: se borran al próximo arranque (B-1225)
+
+
+def _por_borrar(carpeta):
+    try:
+        return {n for n in (carpeta / POR_BORRAR).read_text("utf-8").split("\n") if Path(n).name == n and n.endswith(".whl")}
+    except OSError:
+        return set()
+
+
+def borrar_o_diferir(ruta):
+    """Borra la rueda; si Windows la tiene en uso (WinError 32) reintenta un instante y, si sigue, la deja anotada para
+    el próximo arranque y oculta. True si se borró; False si quedó pendiente."""
+    for espera in (0, 0.1, 0.2, 0.4):
+        time.sleep(espera)
+        try:
+            ruta.unlink()
+            return True
+        except PermissionError:
+            pass
+    with (ruta.parent / POR_BORRAR).open("a", encoding="utf-8") as lista:
+        lista.write(ruta.name + "\n")
+    return False
+
+
+def purgar_pendientes(carpeta):
+    """Al arrancar: borra las ruedas anotadas por `borrar_o_diferir`; las que sigan en uso quedan anotadas."""
+    quedan = set()
+    for nombre in _por_borrar(carpeta):
+        try:
+            (carpeta / nombre).unlink(missing_ok=True)
+        except OSError:
+            quedan.add(nombre)
+    marca = carpeta / POR_BORRAR
+    if quedan:
+        marca.write_text("".join(n + "\n" for n in sorted(quedan)), encoding="utf-8")
+    else:
+        marca.unlink(missing_ok=True)
+
+
 def entradas_locales(carpeta, grupo, id_valido):
-    """Descubre ruedas guardadas sin añadirlas a sys.path."""
+    """Descubre ruedas guardadas sin añadirlas a sys.path (menos las que esperan su borrado)."""
+    ocultas = _por_borrar(carpeta)
     for ruta in sorted(carpeta.glob("*.whl")):
+        if ruta.name in ocultas:
+            continue
         try:
             punto = inspeccionar(ruta, grupo, id_valido)
             if ruta.stem != punto.name:
@@ -141,6 +185,8 @@ def instalar(ruta, carpeta, grupo, id_valido, instalados, *, actualizar=None):
         else:
             if punto.name in instalados():
                 raise ValueError("Ya existe un plugin con ese ID")
+            if destino.name in _por_borrar(carpeta):
+                raise ValueError("Ese plugin se está eliminando: reiniciá OmniCAD")
             # Publicación atómica sin reemplazar un archivo de otra sesión.
             os.link(temporal, destino)
         return punto.name
