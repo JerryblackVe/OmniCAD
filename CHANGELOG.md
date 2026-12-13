@@ -13,6 +13,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Mover/copiar:** al mover o girar se ven guías punteadas por eje (X rojo, Y verde, Z azul) y la medida de cada eje junto a la distancia, sin crear pasos.
 - **Mover/copiar:** al elegir una arista de un hueco que no es redondo (por ejemplo rectangular), el punto es el centro del hueco y no el de la cara.
 - **Mover/copiar:** «Punto de giro», «Origen» y «Destino» aceptan también el centro de una cara, de una arista o de un círculo (también desde el MCP y la CLI).
+- **Mover/copiar › Componentes:** la casilla «Ejes del componente» alinea la tríada y las distancias X, Y, Z con los ejes del componente en vez de los del diseño (también desde el MCP y la CLI con `piece_axes`).
 - **Mover/copiar:** al arrastrar la tríada, su centro se engancha a esquinas, puntos medios y centros de cara de los otros cuerpos (con Ctrl se fija al más cercano).
 - **Mover/copiar:** al mover o girar se ve el contorno fantasma del original, la línea del movimiento y una regla en vivo con la distancia y el ángulo («23,5 mm · 45°»).
 - **Mover/copiar con el teclado:** con la tarjeta abierta, las flechas mueven la pieza (←→ X, ↑↓ Y, RePág/AvPág Z; 1 mm por toque, Mayús ×10, Alt ÷10) y con Ctrl giran de a 1°.

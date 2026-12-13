@@ -1576,7 +1576,8 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
               destination_point: str | dict | list[float] | None = None,
               pivot_point: str | dict | list[float] | None = None, pivot_position: list[float] | None = None,
               ref_body: str | None = None, target_position: list[Expr] | None = None, components: list[str] | None = None,
-              sketches: list[str] | None = None, sketch_curves: list[dict] | None = None, frame: str | dict | None = None):
+              sketches: list[str] | None = None, sketch_curves: list[dict] | None = None, frame: str | dict | None = None,
+              piece_axes: bool = False):
     """
     body: cuerpo(s) a mover (id o nombre); vacío si solo se mueven bocetos.
     sketches: bocetos enteros a mover o copiar (id o nombre); quedan derivados (sin edición a mano); no con position.
@@ -1600,8 +1601,12 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
     pivot_point: type=free: pivote del giro (vértice [x, y, z], punto de construcción o {"sketch", "point"}); reemplaza a pivot.
     pivot_position: type=free: pivote del giro en un punto suelto [x, y, z] mm (el clic sobre el cuerpo en la ventana); reemplaza a pivot.
     frame: marco de referencia: plano de construcción o cara plana (selector, id o nombre); type=free o translate sin direction: translate [dx, dy, dz] y rotate [rx, ry, rz] se miden sobre los ejes de ese plano (X = u, Y = v, Z = normal) en vez de los del diseño. Vacío = ejes del diseño.
+    piece_axes: true: translate y rotate se miden sobre los ejes del componente (su pose, como «Component XYZ» de Fusion) en vez de los del diseño; un cuerpo suelto o un componente sin mover tiene los del diseño. type=free o translate sin direction; no se combina con frame.
     ref_body: cuerpo donde se evalúan los selectores de direction, axis, frame y los puntos; vacío = el único cuerpo.
     """
+    if piece_axes and (frame is not None or type not in ("free", "translate") or direction is not None or position is not None):
+        raise error("INVALID_ARGUMENTS", "piece_axes solo vale con type=free o translate sin direction, position ni frame: "
+                    "alinea los ejes de translate y rotate.")
     if frame is not None and (type not in ("free", "translate") or direction is not None or position is not None):
         raise error("INVALID_ARGUMENTS", "frame solo vale con type=free o translate sin direction ni position: "
                     "alinea los ejes de translate y rotate.")
@@ -1688,6 +1693,7 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
                  pivote=pivote, copiar=copy, ligera=lightweight,
                  pivote_xyz=[float(x) for x in pivot_position] if pivot_position is not None and type == "free" else None)
     op.p["marco"] = marco
+    op.p["ejes_pieza"] = bool(piece_axes)
     for k, v in nuevos.items():
         op.p[k] = v
     if not ids:                                   # solo bocetos o componentes: no hay centro de cuerpos que informar

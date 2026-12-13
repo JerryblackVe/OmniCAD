@@ -3190,6 +3190,7 @@ Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira
   - `sketches` (lista de texto o null; opcional, por defecto `null`): bocetos enteros a mover o copiar (id o nombre); quedan derivados (sin edición a mano); no con position.
   - `sketch_curves` (lista de objeto o null; opcional, por defecto `null`): curvas sueltas a mover dentro de su boceto: lista de {"sketch": id o nombre, "curve": n}; el movimiento tiene que quedar en el plano del boceto.
   - `frame` (texto o objeto; opcional, por defecto `null`): marco de referencia: plano de construcción o cara plana (selector, id o nombre); type=free o translate sin direction: translate [dx, dy, dz] y rotate [rx, ry, rz] se miden sobre los ejes de ese plano (X = u, Y = v, Z = normal) en vez de los del diseño. Vacío = ejes del diseño.
+  - `piece_axes` (true/false; opcional, por defecto `false`): true: translate y rotate se miden sobre los ejes del componente (su pose, como «Component XYZ» de Fusion) en vez de los del diseño; un cuerpo suelto o un componente sin mover tiene los del diseño. type=free o translate sin direction; no se combina con frame.
 - CLI: `omnicad call move_body --doc pieza.omnicad`
 
 ### `insert_fastener`

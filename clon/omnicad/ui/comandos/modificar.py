@@ -988,6 +988,11 @@ class MoverCopiar(Comando):
             Seleccion("marco", "Alinear a", {"plano", "cara_plana"}, minimo=0, avanzado=True,
                       visible_si=lambda v: v.get("tipo") == "libre" or (v.get("tipo") == "traslacion" and not v.get("direccion")),
                       ayuda="Plano o cara plana: la tríada y las distancias X, Y, Z siguen sus ejes. Sin selección: los del diseño."),
+            Casilla("ejes_pieza", "Ejes del componente", avanzado=True,
+                    visible_si=lambda v: v.get("objeto") == "componentes" and not v.get("marco") and (
+                        v.get("tipo") == "libre" or (v.get("tipo") == "traslacion" and not v.get("direccion"))),
+                    ayuda="La tríada y las distancias X, Y, Z siguen los ejes del componente (como «Component XYZ» de Fusion), "
+                          "no los del diseño. Un componente sin mover tiene los del diseño."),
             Expresion("distancia", "Distancia", "0 mm", visible_si=lambda v: v.get("tipo") == "traslacion"
                       and bool(v.get("direccion")), avanzado=True),
             Expresion("dx", "Distancia X", "0 mm", grupo="Traslación", visible_si=lambda v: v.get("tipo") == "libre" or (
@@ -1083,7 +1088,8 @@ class MoverCopiar(Comando):
             comps = list(dict.fromkeys(ctx.estado.cuerpos[c].componente for c in _cuerpos(v)))
             if not comps or any(c not in ctx.estado.componentes for c in comps):
                 raise ErrorComando("Elegí cuerpos de un componente.")
-            p.update(componentes=comps, cuerpos=[], ligera=False)
+            p.update(componentes=comps, cuerpos=[], ligera=False,
+                     ejes_pieza=bool(v.get("ejes_pieza")) and not p["marco"] and v.get("tipo") in ("libre", "traslacion"))
         return self.crear_op(OpMover, v, ctx, **p)
 
     def manipuladores(self, ctx, v):
@@ -1111,8 +1117,8 @@ class MoverCopiar(Comando):
             if tipo == "rotacion":
                 return np.zeros(3), g.valor("angulo")
             E = np.identity(3)
-            if v.get("marco") and tipo in ("libre", "traslacion") and not v.get("direccion"):
-                E = next((m.ejes for m in asas if hasattr(m, "ejes")), E)       # la tríada ya lleva los del marco (P-458)
+            if (v.get("marco") or v.get("ejes_pieza")) and tipo in ("libre", "traslacion") and not v.get("direccion"):
+                E = next((m.ejes for m in asas if hasattr(m, "ejes")), E)       # la tríada ya lleva los del marco (P-458) o del componente (B8)
             if tipo == "traslacion" and v.get("direccion"):
                 from ...timeline import entidades as ent
                 return g.valor("distancia") * mp.unitario(ent.direccion(mp.entidad(v["direccion"][0], ctx.estado))), 0.0
@@ -1164,6 +1170,10 @@ class MoverCopiar(Comando):
                 E = np.array([pl.u, pl.v, pl.normal], float)
             except Exception:  # noqa: BLE001 — marco inválido: la tríada sigue en los ejes del diseño
                 pass
+        elif v.get("ejes_pieza") and v.get("objeto") == "componentes" and tipo in ("libre", "traslacion") and not v.get("direccion"):
+            from ...timeline.ops_modificar import ejes_de_componente        # B8: ejes del componente elegido
+            primero = ctx.estado.cuerpos.get(_cuerpos(v)[0])
+            E = ejes_de_componente(ctx.estado, primero.componente if primero is not None else None)
         if tipo == "libre":
             e = mp.entidad(v["pivote"][0], ctx.estado) if v.get("pivote") else None
             pivote = ent.como_punto_centro(e, ctx.estado) if e is not None else centro
