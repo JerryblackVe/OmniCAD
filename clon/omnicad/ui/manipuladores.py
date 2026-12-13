@@ -571,11 +571,26 @@ class Posicion(Manipulador):
     desplazamiento de un dibujo insertado). Es un aro con cruz de ~15 px de radio de agarre.
     `al_mover(punto3d)` devuelve los valores a escribir en el diálogo ({clave: número o lista})."""
 
-    def __init__(self, ident, punto, normal, al_mover, radio_px=9.0, color=AMARILLO, candidatos=()):
+    def __init__(self, ident, punto, normal, al_mover, radio_px=9.0, color=AMARILLO, candidatos=(), normales=None):
         self.punto, self.normal = np.asarray(punto, float), unitario(normal)
         self.al_mover, self.radio_px, self.color = al_mover, radio_px, color
         self.candidatos = [(np.asarray(p, float), t) for p, t in candidatos]   # puntos de enganche (snap)
         self.ident = f"posicion:{ident}"
+        self.normales = normales        # B-1190: por candidato, las normales de sus caras (None = siempre se ofrece)
+
+    def _ofrecidos(self, g):
+        """B-1190: los candidatos visibles desde la vista actual: los que tienen alguna cara mirando a la cámara. Sin
+        normales, todos. Se calcula al dibujar y al agarrar, así que girar la vista cambia cuáles hay."""
+        if self.normales is None:
+            return self.candidatos
+        v = g.visor
+        ojo = None if getattr(v, "ortografica", True) else np.asarray(v.ojo(), float)
+        salida = []
+        for (p, t), ns in zip(self.candidatos, self.normales, strict=True):
+            hacia = np.asarray(v.R[2], float) if ojo is None else ojo - p
+            if ns is None or any(float(n @ hacia) > 1e-9 for n in ns):
+                salida.append((p, t))
+        return salida
 
     def _enganchado(self):
         """Candidato donde está el punto ahora (o None): se marca en azul, como Fusion."""
@@ -595,7 +610,7 @@ class Posicion(Manipulador):
         relleno = AMARILLO_ACTIVO if activo is not None else (1.0, 1.0, 1.0)
         prims = [("lineas", cruz, color, 1.8)]
         enganche = self._enganchado()
-        prims += marcas_enganche(self, g, self.candidatos, enganche)
+        prims += marcas_enganche(self, g, self._ofrecidos(g), enganche)
         return prims + _disco(g.visor, self.punto, 5.5 * k, relleno, borde=BORDE_ESFERA)
 
     def tocar(self, g, q):
@@ -622,14 +637,15 @@ class Posicion(Manipulador):
 
     def _candidato_cerca(self, g, pos):
         """Punto de enganche a menos de ENGANCHE_PX del cursor (el más cercano), o None."""
-        if not self.candidatos:
+        cands = self._ofrecidos(g)
+        if not cands:
             return None
-        s, ok = g.pantalla([p for p, _t in self.candidatos])
+        s, ok = g.pantalla([p for p, _t in cands])
         q = np.array([pos.x(), pos.y()], float)
         d = np.linalg.norm(s - q, axis=1)
         d[~ok] = np.inf
         i = int(np.argmin(d))
-        return self.candidatos[i][0] if d[i] <= ENGANCHE_PX else None
+        return cands[i][0] if d[i] <= ENGANCHE_PX else None
 
 
 def marcas_enganche(asa, g, candidatos, enganche):

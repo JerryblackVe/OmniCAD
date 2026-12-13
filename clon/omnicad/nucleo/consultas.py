@@ -214,6 +214,62 @@ def puntos_enganche_cara(cara, maximo=60):
     return salida
 
 
+def puntos_giro(forma, maximo_cara=60):
+    """B-1190/B-1192: puntos para elegir el punto de giro de Mover/copiar, como el «Snap» de Fusion: [(punto, tipo, normales)].
+    `tipo`: centro, vertice, medio, centro_arco, cuadrante (4 puntos de cada círculo) y centro_eje (medio entre los centros de
+    dos círculos del mismo eje: el centro de un cilindro). `normales`: las de las caras donde está el punto, hacia afuera
+    del material, para que la vista oculte los que quedan atrás; None = siempre se ofrece (centro_eje, interior)."""
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.BRep import BRep_Tool
+
+    from .solidos_modificar import _normal_en
+    hallados, circulos = {}, []
+
+    def poner(p, tipo, normal):
+        k = tuple(np.round(p, 4))
+        if k not in hallados:
+            hallados[k] = [p, tipo, []]
+        if normal is not None:
+            hallados[k][2].append(normal)
+
+    for cara in geo.caras(forma):
+        sup = BRep_Tool.Surface_s(cara)
+
+        def normal(p, cara=cara, sup=sup):
+            proy = GeomAPI_ProjectPointOnSurf(gp_Pnt(*map(float, p)), sup)
+            if proy.NbPoints() == 0:
+                return None
+            u, v = proy.LowerDistanceParameters()
+            return _normal_en(cara, u, v)[1]
+
+        pts = puntos_enganche_cara(cara, maximo_cara)
+        for e in geo._explorar(cara, TopAbs_EDGE):
+            c = BRepAdaptor_Curve(TopoDS.Edge(e))
+            if c.GetType() != GeomAbs_Circle:
+                continue
+            circ = c.Circle()
+            o = circ.Location()
+            centro = np.array([o.X(), o.Y(), o.Z()])
+            eje = np.array([circ.Axis().Direction().X(), circ.Axis().Direction().Y(), circ.Axis().Direction().Z()])
+            a, b = c.FirstParameter(), c.LastParameter()
+            circulos.append((centro, eje))
+            for k in range(4):
+                for t in (k * math.pi / 2, k * math.pi / 2 + 2 * math.pi):
+                    if a - 1e-9 <= t <= b + 1e-9:
+                        q = c.Value(t)
+                        pts.append((np.array([q.X(), q.Y(), q.Z()]), "cuadrante"))
+                        break
+        for p, tipo in pts:
+            poner(np.asarray(p, float), tipo, normal(p))
+    for i, (c1, e1) in enumerate(circulos):
+        for c2, e2 in circulos[i + 1:]:
+            d = c2 - c1
+            if (abs(float(e1 @ e2)) > 1 - 1e-9 and float(np.linalg.norm(d)) > 1e-6
+                    and float(np.linalg.norm(np.cross(d, e1))) < 1e-6 * max(1.0, float(np.linalg.norm(d)))):
+                poner((c1 + c2) / 2, "centro_eje", None)
+    return [(p, t, ns or None) for p, t, ns in hallados.values()]
+
+
 def _unitario(v):
     v = np.asarray(v, float)
     n = float(np.linalg.norm(v))

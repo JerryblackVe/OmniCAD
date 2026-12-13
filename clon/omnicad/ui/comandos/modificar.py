@@ -955,6 +955,19 @@ def _imanes_otros_cuerpos(ctx, ids, mp, geo):
     return puntos
 
 
+_PUNTOS_GIRO = {}
+
+
+def _puntos_giro_cuerpo(forma):
+    """B-1190/B-1192: `consultas.puntos_giro` de un cuerpo, una vez por forma (la tríada se redibuja a cada tecla)."""
+    from ...nucleo.consultas import puntos_giro
+    if id(forma) not in _PUNTOS_GIRO:
+        if len(_PUNTOS_GIRO) >= 8:
+            _PUNTOS_GIRO.clear()
+        _PUNTOS_GIRO[id(forma)] = (forma, puntos_giro(forma))      # la forma queda guardada: su id no se reusa
+    return _PUNTOS_GIRO[id(forma)][1]
+
+
 _EJES_PRINCIPALES = {}
 
 
@@ -1234,13 +1247,13 @@ class MoverCopiar(Comando):
                     a.inerte = True       # B-1193: mientras se define el giro, solo se mueve el punto de giro
                 cands = []
                 for cid in ids:
-                    for cara in geo.caras(ctx.estado.cuerpos[cid].forma)[:40]:
-                        try:
-                            cands += mp.puntos_enganche_cara(cara)
-                        except Exception:  # noqa: BLE001 — una cara sin enganches no frena a las demás
-                            continue
+                    try:
+                        cands += _puntos_giro_cuerpo(ctx.estado.cuerpos[cid].forma)
+                    except Exception:  # noqa: BLE001 — un cuerpo sin enganches no frena a los demás
+                        continue
                 asas.insert(0, _clase_pivote_arrastrable()("pivote", pivote, (0.0, 0.0, 1.0),     # primero: gana el empate con la esfera
-                                                           lambda q: {"pivote_xyz": q}, candidatos=cands))
+                                                           lambda q: {"pivote_xyz": q}, candidatos=[(p, t) for p, t, _n in cands],
+                                                           normales=[n for _p, _t, n in cands]))
             return asas
         if tipo == "traslacion":
             if v.get("direccion"):
