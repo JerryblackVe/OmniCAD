@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.44** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.45** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -353,7 +353,10 @@ Dentro de `ejecutar(self, estado, ctx)`:
    cambiar pasos. `sdk.llamar` es para acciones, paneles y herramientas; para encadenar operaciones en un paso usá
    `Compuesta`. (Es una regla de doc: el código no la vigila.)
 5. Las operaciones pesadas pueden dar una previa aproximada: `PREVIA_APROXIMADA = True` y, en `ejecutar`,
-   `getattr(ctx, "previa_aproximada", False)`. Al aceptar siempre se calcula la forma exacta.
+   `getattr(ctx, "previa_aproximada", False)`. Al aceptar siempre se calcula la forma exacta. En un plugin `.whl`
+   (API 2) `ctx` lee `previa_aproximada` desde el SDK 1.45; en uno más viejo esa lectura fallaba con `RuntimeError`
+   (no `AttributeError`, así que el `getattr` con valor por defecto no la atrapaba): declará `sdk_minimo="1.45"`.
+   Ejemplo: `clon/tests/plugins_prueba/previa_aproximada`.
 
 Desde un agente: `run_operation` (`type`, `params`) agrega el paso, `edit_feature` lo cambia y `describe_operation`
 muestra sus parámetros.
