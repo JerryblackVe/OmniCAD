@@ -906,13 +906,9 @@ def _giro_anillo(i, E, ry, rz):
 
 
 def _punto_clic(v):
-    """Punto 3D del clic con que se eligió el primer cuerpo (Fusion pone ahí el pivote de la tríada); al editar, el
-    guardado en el paso. None si no hay."""
-    punto = next((h.get("punto") for h in v.get("cuerpos") or [] if isinstance(h, dict) and h.get("punto") is not None),
-                 None)
-    if v.get("pivote_xyz") is not None:         # P-459: el pivote que se arrastró manda sobre el clic
-        return [float(x) for x in v["pivote_xyz"]]
-    return [float(x) for x in punto] if punto is not None else None
+    """Pivote que se arrastró con «Definir punto de giro» (P-459) o el guardado en el paso; None si no hay: la tríada
+    nace en el centro de la caja de lo elegido (B-1189; antes iba al punto del clic, B-559)."""
+    return [float(x) for x in v["pivote_xyz"]] if v.get("pivote_xyz") is not None else None
 
 
 def _clase_pivote_arrastrable():
@@ -957,6 +953,19 @@ def _imanes_otros_cuerpos(ctx, ids, mp, geo):
     except Exception:  # noqa: BLE001 — sin modelo de enganche quedan los de las caras
         pass
     return puntos
+
+
+_PUNTOS_GIRO = {}
+
+
+def _puntos_giro_cuerpo(forma):
+    """B-1190/B-1192: `consultas.puntos_giro` de un cuerpo, una vez por forma (la tríada se redibuja a cada tecla)."""
+    from ...nucleo.consultas import puntos_giro
+    if id(forma) not in _PUNTOS_GIRO:
+        if len(_PUNTOS_GIRO) >= 8:
+            _PUNTOS_GIRO.clear()
+        _PUNTOS_GIRO[id(forma)] = (forma, puntos_giro(forma))      # la forma queda guardada: su id no se reusa
+    return _PUNTOS_GIRO[id(forma)][1]
 
 
 _EJES_PRINCIPALES = {}
@@ -1189,17 +1198,18 @@ class MoverCopiar(Comando):
         if not ids:
             return []
         L = lambda k: evaluar_o_cero(ctx, v.get(k))  # noqa: E731
-        centros = []
+        cajas = []
         for c in ids:
             try:
                 caja = geo.caja_envolvente(ctx.estado.cuerpos[c].forma)
             except Exception:  # noqa: BLE001 — cuerpos de malla: sin caja exacta
                 caja = None
             if caja:
-                centros.append((np.array(caja[0]) + np.array(caja[1])) / 2)
-        centro = np.mean(centros, axis=0) if centros else np.zeros(3)
-        if (clic := _punto_clic(v)) is not None:       # B-559: la tríada va donde se hizo clic (Fusion)
-            centro = np.asarray(clic, float)
+                cajas.append(np.array(caja, float))
+        # B-1189: centro de la caja de todo lo elegido (un cuerpo, varios o un componente)
+        centro = (np.min([c[0] for c in cajas], axis=0) + np.max([c[1] for c in cajas], axis=0)) / 2 if cajas else np.zeros(3)
+        if (arrastrado := _punto_clic(v)) is not None:        # P-459: el punto de giro arrastrado
+            centro = np.asarray(arrastrado, float)
         tipo = v.get("tipo")
         imanes = _imanes_otros_cuerpos(ctx, ids, mp, geo) if tipo in ("libre", "traslacion") else []
         E = np.identity(3)                  # P-458: ejes de la selección (plano o cara plana), como la tríada de Fusion
@@ -1233,15 +1243,17 @@ class MoverCopiar(Comando):
                 a.ayuda = ""          # el cartel del anillo es el de la inclinación de Extruir
             asas = [mp.Triada(c, giros=None, compacta=True, imanes=imanes, ejes=E), *anillos]      # P-151: flechas chicas y grises, anillos afuera
             if v.get("definir_pivote") and e is None:      # P-459: el punto de giro se arrastra con imán
+                for a in asas:
+                    a.inerte = True       # B-1193: mientras se define el giro, solo se mueve el punto de giro
                 cands = []
                 for cid in ids:
-                    for cara in geo.caras(ctx.estado.cuerpos[cid].forma)[:40]:
-                        try:
-                            cands += mp.puntos_enganche_cara(cara)
-                        except Exception:  # noqa: BLE001 — una cara sin enganches no frena a las demás
-                            continue
+                    try:
+                        cands += _puntos_giro_cuerpo(ctx.estado.cuerpos[cid].forma)
+                    except Exception:  # noqa: BLE001 — un cuerpo sin enganches no frena a los demás
+                        continue
                 asas.insert(0, _clase_pivote_arrastrable()("pivote", pivote, (0.0, 0.0, 1.0),     # primero: gana el empate con la esfera
-                                                           lambda q: {"pivote_xyz": q}, candidatos=cands))
+                                                           lambda q: {"pivote_xyz": q}, candidatos=[(p, t) for p, t, _n in cands],
+                                                           normales=[n for _p, _t, n in cands]))
             return asas
         if tipo == "traslacion":
             if v.get("direccion"):
@@ -1261,7 +1273,9 @@ class MoverCopiar(Comando):
             radio = float(np.linalg.norm(centro - pie))
             return [mp.Angulo("angulo", pie, d, centro - pie, radio if radio > 1e-6 else None)]
         if tipo == "punto_a_posicion":
-            return [mp.Triada([L("x"), L("y"), L("z")], claves=("x", "y", "z"), giros=None)]
+            # B-1189: con la posición sin tocar («0 mm» en los tres) la tríada nace en el centro del sólido, como en los demás tipos
+            intacta = all(str(v.get(k) or "0 mm").strip() in ("0", "0 mm") for k in "xyz")
+            return [mp.Triada(centro if intacta else [L(k) for k in "xyz"], claves=("x", "y", "z"), giros=None)]
         return []
 
     def desde_op(self, op, ctx):

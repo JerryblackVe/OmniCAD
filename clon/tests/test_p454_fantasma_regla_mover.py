@@ -37,7 +37,7 @@ def test_fantasma_y_regla_siguen_los_valores_del_panel(ventana):
     texto, punto = fan.regla(g)
     assert texto == "5,0 mm · X 3,0 · Y 4,0 · 45,0°"      # P-435: medida por eje
     prims = fan.dibujar(g, False)
-    assert len(prims) == 4                      # caja + línea del movimiento + guías punteadas de X e Y (P-435)
+    assert len(prims) == 4                      # caja + recta (hay 2 ejes) + guías punteadas de X e Y (P-435)
     assert len(prims[2][1]) == 24 and len(prims[3][1]) == 24      # 12 tramos punteados por guía
     assert g._regla is not None and g._regla.text() == texto
     p.set_valor("dx", "0 mm")
@@ -62,7 +62,7 @@ def test_p435_guias_punteadas_sin_crear_pasos(ventana):
     pasos, sucio = len(ventana.doc.operaciones), ventana.doc.modificado
     p.set_valor("dz", "7 mm")
     g.redibujar()
-    assert fan.regla(g)[0] == "7,0 mm" and len(fan.dibujar(g, False)) == 3     # un solo eje: sin desglose, 1 guía
+    assert fan.regla(g)[0] == "7,0 mm" and len(fan.dibujar(g, False)) == 2     # un solo eje: sin desglose, 1 guía y sin recta repetida (B-1194)
     p.set_valor("dx", "2 mm")
     p.set_valor("dy", "3 mm")
     g.redibujar()

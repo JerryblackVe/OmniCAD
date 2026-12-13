@@ -571,11 +571,26 @@ class Posicion(Manipulador):
     desplazamiento de un dibujo insertado). Es un aro con cruz de ~15 px de radio de agarre.
     `al_mover(punto3d)` devuelve los valores a escribir en el diálogo ({clave: número o lista})."""
 
-    def __init__(self, ident, punto, normal, al_mover, radio_px=9.0, color=AMARILLO, candidatos=()):
+    def __init__(self, ident, punto, normal, al_mover, radio_px=9.0, color=AMARILLO, candidatos=(), normales=None):
         self.punto, self.normal = np.asarray(punto, float), unitario(normal)
         self.al_mover, self.radio_px, self.color = al_mover, radio_px, color
         self.candidatos = [(np.asarray(p, float), t) for p, t in candidatos]   # puntos de enganche (snap)
         self.ident = f"posicion:{ident}"
+        self.normales = normales        # B-1190: por candidato, las normales de sus caras (None = siempre se ofrece)
+
+    def _ofrecidos(self, g):
+        """B-1190: los candidatos visibles desde la vista actual: los que tienen alguna cara mirando a la cámara. Sin
+        normales, todos. Se calcula al dibujar y al agarrar, así que girar la vista cambia cuáles hay."""
+        if self.normales is None:
+            return self.candidatos
+        v = g.visor
+        ojo = None if getattr(v, "ortografica", True) else np.asarray(v.ojo(), float)
+        salida = []
+        for (p, t), ns in zip(self.candidatos, self.normales, strict=True):
+            hacia = np.asarray(v.R[2], float) if ojo is None else ojo - p
+            if ns is None or any(float(n @ hacia) > 1e-9 for n in ns):
+                salida.append((p, t))
+        return salida
 
     def _enganchado(self):
         """Candidato donde está el punto ahora (o None): se marca en azul, como Fusion."""
@@ -595,7 +610,7 @@ class Posicion(Manipulador):
         relleno = AMARILLO_ACTIVO if activo is not None else (1.0, 1.0, 1.0)
         prims = [("lineas", cruz, color, 1.8)]
         enganche = self._enganchado()
-        prims += marcas_enganche(self, g, self.candidatos, enganche)
+        prims += marcas_enganche(self, g, self._ofrecidos(g), enganche)
         return prims + _disco(g.visor, self.punto, 5.5 * k, relleno, borde=BORDE_ESFERA)
 
     def tocar(self, g, q):
@@ -622,14 +637,15 @@ class Posicion(Manipulador):
 
     def _candidato_cerca(self, g, pos):
         """Punto de enganche a menos de ENGANCHE_PX del cursor (el más cercano), o None."""
-        if not self.candidatos:
+        cands = self._ofrecidos(g)
+        if not cands:
             return None
-        s, ok = g.pantalla([p for p, _t in self.candidatos])
+        s, ok = g.pantalla([p for p, _t in cands])
         q = np.array([pos.x(), pos.y()], float)
         d = np.linalg.norm(s - q, axis=1)
         d[~ok] = np.inf
         i = int(np.argmin(d))
-        return self.candidatos[i][0] if d[i] <= ENGANCHE_PX else None
+        return cands[i][0] if d[i] <= ENGANCHE_PX else None
 
 
 def marcas_enganche(asa, g, candidatos, enganche):
@@ -1627,7 +1643,7 @@ def _con_estilo(prims, grupo):
         if grupo == "anillo":
             cambia = {AnilloAngulo.AZUL: c, AnilloAngulo.AZUL_EN_OSCURO: c, AnilloAngulo.AZUL_ASA: c}
         else:
-            cambia = {AMARILLO: c, AMARILLO_ACTIVO: _aclarar(c)}
+            cambia = {AMARILLO: c, AMARILLO_ACTIVO: _aclarar(c), Triada.GRIS: c}      # B-1191: la tríada compacta también
         prims = [p if p[2] is None else (p[0], p[1], cambia.get(tuple(p[2]), p[2]), *p[3:]) for p in prims]
     if op < 1.0:
         prims = [_con_alfa(p, op) for p in prims]
@@ -1795,9 +1811,11 @@ class FantasmaMover(Manipulador):
         (x0, y0, z0), (x1, y1, z1) = self.caja
         v = [np.array([x, y, z]) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
         aristas = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)]
-        prims = [("lineas", np.array([p for a, b in aristas for p in (v[a], v[b])]), self.GRIS, 1.0)]
+        # B-1194: la caja del original es tenue (punteada y fina) y la recta solo va si no repite la guía de un único eje
+        prims = [("lineas", np.concatenate([_punteada(v[a], v[b], 6) for a, b in aristas]), self.GRIS, 0.8)]
         if float(np.linalg.norm(mov[0])) > 1e-9:
-            prims.append(("lineas", np.array([self.centro, self.centro + mov[0]]), self.GRIS, 1.6))
+            if np.count_nonzero(np.abs(mov[0]) > 1e-9) > 1:
+                prims.append(("lineas", _punteada(self.centro, self.centro + mov[0], 16), self.GRIS, 1.0))
             # P-435: guías punteadas por eje (X, Y, Z) que llevan del centro de origen al actual; solo líneas del visor
             punto = self.centro
             for i, color in enumerate(self.COLOR_EJE):
@@ -2280,6 +2298,8 @@ class GestorManipuladores(QObject):
         q = np.array([pos.x(), pos.y()], float)
         mejor = (TOL_PX, None, None)
         for m in self.manips:
+            if getattr(m, "inerte", False):       # B-1193: se dibuja pero no responde al mouse
+                continue
             try:
                 d, sub = m.tocar(self, q)
             except Exception:  # noqa: BLE001
