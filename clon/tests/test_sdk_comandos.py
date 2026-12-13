@@ -43,7 +43,7 @@ def entorno(monkeypatch, tmp_path):
 
 
 def _declarar(campos, **kw):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(_Caja)
     plugin.comando(_Caja, campos, **{"icono": "caja", "ayuda": "Crea una caja.", **kw})
     return plugin
@@ -91,7 +91,7 @@ def test_comando_no_autorizado(entorno, monkeypatch):
 
 def test_comando_necesita_operacion_propia(entorno):
     operaciones, _, cargar = entorno
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.herramienta("bien", "Bien")(lambda sesion: None)
     plugin.comando(_Caja, [("lado", "Lado", "longitud")], icono="caja", ayuda="Caja.")
     cargar(plugin)

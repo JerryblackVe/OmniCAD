@@ -118,7 +118,7 @@ física.
 ```python
 from omnicad.sdk import Plugin
 
-plugin = Plugin(1, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
+plugin = Plugin(2, sdk_minimo="1.8", descripcion="Qué hace, en una línea.")
 ```
 
 - `1` es la versión de la API. Si OmniCAD cambia algo de forma incompatible, sube a 2 y los plugins viejos no cargan,
@@ -177,7 +177,7 @@ Un plugin puede apoyarse en las herramientas que otro plugin ya hizo, en vez de 
 ```python
 from omnicad.sdk import Plugin
 
-plugin = Plugin(1, sdk_minimo="1.34", descripcion="Cuadruplica con el plugin medidas.")
+plugin = Plugin(2, sdk_minimo="1.34", descripcion="Cuadruplica con el plugin medidas.")
 plugin.requiere("medidas", ["volumen_total"], version_minima="1.2")
 
 
@@ -814,7 +814,7 @@ Ejemplo completo: `ejemplos/plugins/20_personalizar`. Lo que declara un plugin s
 la persona lo elige o lo deja, y al sacar el plugin la app vuelve a lo de fábrica.
 
 ```python
-plugin = Plugin(1, sdk_minimo="1.39", descripcion="Un tema, un submenú y íconos.")
+plugin = Plugin(2, sdk_minimo="1.39", descripcion="Un tema, un submenú y íconos.")
 plugin.tema("papel", "Papel cálido", {"fondo": "#f1ebde", "panel": "#f7f2e8", "acento": "#9a4a00"}, base="claro_moderno")
 plugin.menu("formas", "Formas de prueba", ["caja", "esfera"])
 plugin.iconos("macizas", "Formas macizas", {"extruir": "cilindro", "vaciado": "esfera"})
@@ -948,7 +948,7 @@ SDK 1.9. Un formato propio entra en **Archivo › Abrir** y **Archivo › Export
 de plugin…** (aparece solo si hay uno), y en `open_document`, `insert_file` y `export` por MCP y CLI.
 
 ```python
-plugin = sdk.Plugin(1, sdk_minimo="1.9")
+plugin = sdk.Plugin(2, sdk_minimo="1.9")
 plugin.formato(".off", "Malla OFF", importar=leer_off, exportar=escribir_off)
 ```
 
@@ -1032,6 +1032,29 @@ comandos, menús y botones y recalcula sus pasos en todas las pestañas.
 - Un test con pytest: copiá el patrón de `clon/tests/test_sdk_ejemplos.py` (empaqueta, instala en una carpeta
   temporal, activa y llama `run_operation`). Comprobá un número (volumen, caja envolvente) y `geo.es_valida`.
 
+## Cada plugin .whl corre en su propio proceso (P-516, API 2)
+
+Un plugin `.whl` ya no corre dentro de OmniCAD: arranca en un proceso aparte (Python normal, con prioridad baja, tope de
+memoria, CPU y procesos, y muere cuando se cierra OmniCAD). Si se cae o se cuelga, OmniCAD sigue y lo relanza una vez.
+Para el plugin todo se ve igual: `sesion`, `estado` y `ctx` son referencias, no los objetos vivos, y las herramientas,
+operaciones, paneles y asas siguen siendo las mismas. Solo cambia `Plugin(2, …)` (la API pasó de 1 a 2).
+
+**Qué puede hacer** lo decide la persona al tildar el plugin en Archivo › Plugins: se aprueban los permisos que su código
+declara (`lee`, `cambia`, `datos`, `eventos`, `archivos`; `sdk.llamar(...)` cuenta como `cambia`). La aprobación queda atada
+al hash de la rueda: si la rueda cambia (actualizar con más permisos, reemplazarla a mano) deja de valer y el plugin no
+carga hasta que la persona lo destilde y lo vuelva a tildar. «Actualizar…» desde la ventana mantiene la aprobación solo
+si la rueda nueva no pide permisos de más. `execute_code` nunca se abre a un plugin. Un agente solo puede mirar
+(`get_plugin_permissions`); no hay herramienta que apruebe.
+
+**Qué NO está confinado todavía (fase 2, P-521):** OmniCAD filtra lo que el plugin toca *de OmniCAD* (el documento, las
+herramientas, sus datos), pero el proceso es un Python normal: el sistema operativo **no** le quita acceso a internet, a
+otros archivos de tu disco ni a lanzar programas. «Red» y «programas» quedan anotados en la aprobación pero no se
+hacen cumplir. Instalá solo plugins de gente en la que confiás.
+
+**Costos:** cada plugin ocupa ~200 MB de memoria y tarda ~1,7 s en arrancar (se lanzan de a 4; 21 plugins: ~17 s en vez de ~37 s).
+Una cara o arista de un cuerpo que ya viajó al plugin vuelve como esa misma cara o arista; una forma que el plugin
+arma de cero llega como copia.
+
 ## Actualizar, desactivar y eliminar
 
 **Actualizar…** (mismo ID) anda con el plugin activado: lo recarga en el momento. Las otras sesiones de CLI o
@@ -1053,7 +1076,7 @@ nativo (`.omplugin`, más abajo), escrito en cualquier lenguaje. Ejemplo complet
 ```python
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.15")
+plugin = sdk.Plugin(2, sdk_minimo="1.15")
 
 
 class Torcer(sdk.OperacionMotor):

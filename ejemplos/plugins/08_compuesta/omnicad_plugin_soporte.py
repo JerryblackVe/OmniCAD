@@ -2,7 +2,7 @@
 editable, sin programar geometría (docs/plugins/README.md › «Herramientas compuestas»)."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.11", descripcion="Levanta un soporte con esquinas redondas y un agujero.")
+plugin = sdk.Plugin(2, sdk_minimo="1.11", descripcion="Levanta un soporte con esquinas redondas y un agujero.")
 
 
 @plugin.operacion

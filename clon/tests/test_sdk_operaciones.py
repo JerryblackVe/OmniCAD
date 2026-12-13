@@ -43,7 +43,7 @@ def entorno(monkeypatch, tmp_path):
 
 def test_plugin_solo_operacion(entorno):
     registro, catalogo, cargar = entorno
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     assert plugin.operacion(_Caja) is _Caja
     cargar(plugin)
     assert registro.TIPOS_OPERACION == {"nativa": _Operacion, _Caja.TIPO: _Caja}
@@ -53,7 +53,7 @@ def test_plugin_solo_operacion(entorno):
 @pytest.mark.parametrize("tipo", ["nativa", "plugin_otro__caja", "plugin_prueba__", "plugin_prueba__a__b"])
 def test_rechaza_tipos_fuera_del_plugin(entorno, tipo):
     registro, _, cargar = entorno
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(type("Otra", (_Caja,), {"TIPO": tipo}))
     cargar(plugin)
     assert registro.TIPOS_OPERACION == {"nativa": _Operacion}
@@ -61,7 +61,7 @@ def test_rechaza_tipos_fuera_del_plugin(entorno, tipo):
 
 def test_revierte_dos_registros_si_falla_herramienta(entorno):
     registro, catalogo, cargar = entorno
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(_Caja)
     plugin.herramienta("bien", "Bien")(lambda sesion: None)
     plugin.herramienta("mal__nombre", "Mal")(lambda sesion: None)
@@ -74,7 +74,7 @@ def test_revierte_dos_registros_si_falla_herramienta(entorno):
                                           {"PARAMS": {"lado": object()}}])
 def test_rechaza_parametros_no_serializables(entorno, atributos):
     registro, _, cargar = entorno
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(type("Otra", (_Caja,), atributos))
     cargar(plugin)
     assert registro.TIPOS_OPERACION == {"nativa": _Operacion}
@@ -82,7 +82,7 @@ def test_rechaza_parametros_no_serializables(entorno, atributos):
 
 def test_operacion_duplicada_revierte_todo(entorno):
     registro, _, cargar = entorno
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(_Caja)
     plugin.operacion(_Caja)
     cargar(plugin)

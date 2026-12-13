@@ -2,7 +2,7 @@
 (docs/plugins/README.md › «Cámara y navegación»)."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.21", descripcion="Pone de frente la cara que elijas.")
+plugin = sdk.Plugin(2, sdk_minimo="1.21", descripcion="Pone de frente la cara que elijas.")
 
 
 @plugin.accion("de_frente", "Mirar de frente", [("cara", "Cara", "plano")], icono="plano",

@@ -6,7 +6,7 @@ import pytest
 from omnicad import sdk
 
 
-def _plugin(version=1):
+def _plugin(version=2):
     plugin = sdk.Plugin(version)
 
     @plugin.herramienta("medir", "Mide una longitud")
@@ -68,7 +68,7 @@ def test_solo_carga_autorizados(monkeypatch, entorno):
     assert len(catalogo) == 2
 
 
-@pytest.mark.parametrize("entradas", [[], [_entrada("prueba", _plugin(2))],
+@pytest.mark.parametrize("entradas", [[], [_entrada("prueba", _plugin(3))],
     [_entrada("prueba", _plugin()), _entrada("prueba", _plugin())]])
 def test_rechaza_ausente_incompatible_o_duplicado(monkeypatch, entorno, entradas):
     catalogo, original, registrar = entorno
@@ -108,7 +108,7 @@ def test_descubre_paquete_real(monkeypatch, tmp_path, entorno):
     catalogo, _, registrar = entorno
     (tmp_path / "plugin_omnicad_prueba_sdk.py").write_text(
         'from omnicad.sdk import Plugin\n'
-        'plugin = Plugin(1)\n'
+        'plugin = Plugin(2)\n'
         '@plugin.herramienta("medir", "Mide una longitud")\n'
         'def medir(sesion, longitud: float):\n'
         '    return longitud\n', encoding="utf-8")

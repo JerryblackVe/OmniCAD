@@ -9,7 +9,7 @@ import os
 import sys
 import zipimport
 
-from . import sdk, sdk_comandos_nativos, sdk_formatos_archivo, sdk_macros, sdk_paquetes
+from . import sdk, sdk_aprobaciones, sdk_comandos_nativos, sdk_formatos_archivo, sdk_macros, sdk_paquetes
 from .api import catalogo_atajos, catalogo_cinta
 from .api.registro import _CATALOGO, herramienta
 from .nucleo import aislado
@@ -111,8 +111,11 @@ def actualizar_activo(nombre, ruta, en_uso=()):
         raise ValueError("La variable OMNICAD_PLUGINS tiene prioridad")
     destino = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
     anterior = destino.read_bytes()
+    previa = sdk_aprobaciones.estado(nombre, destino)
     sdk_paquetes.instalar(ruta, destino.parent, sdk.GRUPO_ENTRADA, sdk._id_valido, sdk.plugins_instalados,
                           actualizar=nombre)
+    if previa["vigente"] and set(sdk_aprobaciones.declarados(destino)) <= set(previa["permisos"]):
+        sdk_aprobaciones.aprobar(nombre, destino, previa["permisos"])     # la persona la eligió y no pide más permisos
     try:
         return recargar(nombre, en_uso)
     except BaseException:
@@ -120,4 +123,6 @@ def actualizar_activo(nombre, ruta, en_uso=()):
         temporal.write_bytes(anterior)
         os.replace(temporal, destino)
         _olvidar_zip(destino)
+        if previa["vigente"]:
+            sdk_aprobaciones.aprobar(nombre, destino, previa["permisos"])
         raise

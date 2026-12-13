@@ -181,7 +181,7 @@ from omnicad.sdk import Plugin
 from omnicad.timeline import entidades as ent
 from omnicad.timeline.operaciones import Operacion
 
-plugin = Plugin(1, sdk_minimo="1.1")
+plugin = Plugin(2, sdk_minimo="1.1")
 
 
 @plugin.operacion

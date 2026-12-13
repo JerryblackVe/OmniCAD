@@ -30,7 +30,7 @@ from omnicad.sdk import Plugin
 from omnicad.timeline.operaciones import Operacion
 from omnicad.nucleo import geometria as geo
 
-plugin = Plugin(1)
+plugin = Plugin(2)
 VISTAS = []
 DIBUJOS = []
 

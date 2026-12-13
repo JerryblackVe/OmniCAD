@@ -167,7 +167,7 @@ def test_por_la_cli(tmp_path, capsys):
 def test_un_plugin_sin_cargar_no_tiene_datos(metodo):
     argumentos = (_caja(), {}) if metodo == "guardar_datos" else (_caja(),)
     with pytest.raises(ValueError, match="no está cargado"):
-        getattr(sdk.Plugin(1), metodo)(*argumentos)
+        getattr(sdk.Plugin(2), metodo)(*argumentos)
 
 
 # ---------------------------------------------------------------- la tarjeta, en la ventana

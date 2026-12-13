@@ -3,7 +3,7 @@ movimiento) sin traer uno propio: solo `sdk.llamar` a herramientas que ya existe
 de la app»). Deformación, pincel de malla y cargas FEA no tienen motor todavía: no se exponen (seguimiento, P-397)."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.7", descripcion="Ficha de fabricación y recorrido de una unión con los motores de la app.")
+plugin = sdk.Plugin(2, sdk_minimo="1.7", descripcion="Ficha de fabricación y recorrido de una unión con los motores de la app.")
 
 
 @plugin.herramienta("ficha_de_fabricacion", "Revisa si un cuerpo se puede imprimir y, si se pide, guarda su imagen.")

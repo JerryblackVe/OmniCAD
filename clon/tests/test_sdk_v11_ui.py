@@ -84,7 +84,7 @@ def app_plugins(monkeypatch, tmp_path):
                                                             SimpleNamespace(name="roto", load=lambda: None)])
     monkeypatch.setattr(sdk, "CARGADOS", {})
     monkeypatch.setattr(sdk, "ERRORES_CARGA", {"roto": "El plugin necesita el SDK 9.0; esta OmniCAD tiene el 1.1"})
-    plugin = sdk.Plugin(1, descripcion="Plugin de prueba.")
+    plugin = sdk.Plugin(2, descripcion="Plugin de prueba.")
     for i, (clave, defecto) in enumerate((("avisar", True), ("decimales", 2), ("margen", 1.5), ("prefijo", "P"),
                                           ("tope", 10), ("color", "azul"))):
         plugin.preferencia(clave, f"Opción {i + 1}", defecto, ayuda=f"Ayuda {clave}.")

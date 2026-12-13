@@ -133,13 +133,13 @@ def test_exportar_que_falla_no_pisa_el_archivo(off):
                                                  ("off", "Mía"), (".OFF", "Mía"), (".ok", "Con (paréntesis)")])
 def test_declaraciones_invalidas(extension, etiqueta):
     with pytest.raises(ValueError):
-        sdk.Plugin(1).formato(extension, etiqueta, importar=lambda _d: None)
+        sdk.Plugin(2).formato(extension, etiqueta, importar=lambda _d: None)
 
 
 def test_sin_funciones_y_extension_de_otro_plugin(off):
     with pytest.raises(ValueError):
-        sdk.Plugin(1).formato(".ok", "Nada")
-    otro = sdk.Plugin(1)
+        sdk.Plugin(2).formato(".ok", "Nada")
+    otro = sdk.Plugin(2)
     otro.formato(".off", "Otro", importar=lambda _d: None)
     with pytest.raises(ValueError, match="ya lo agrega"):
         formatos.preparar(otro, "otro")
@@ -182,7 +182,7 @@ from pathlib import Path
 
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.9")
+plugin = sdk.Plugin(2, sdk_minimo="1.9")
 
 
 def leer(datos):
@@ -325,13 +325,16 @@ def test_sin_el_plugin_en_el_proceso_aparte_se_lee_aca(off):
     assert op.TIPO == "operacion_base" and op.id == "op1"
 
 
-def test_si_en_el_proceso_aparte_falla_se_lee_aca_sin_avisar(ventana, lento):
+def test_un_plugin_nunca_corre_en_la_ventana_ni_aun_si_pide_la_ventana(ventana, lento):
+    """P-516: el código del plugin corre en su propio proceso; no hay vuelta a leerlo en el de OmniCAD."""
     senal, _ruta = lento
-    (senal / "solo_ventana").touch()
+    (senal / "solo_ventana").touch()          # el plugin de prueba falla si no tiene Qt: en su proceso no lo tiene
     (senal / "seguir").touch()
     ventana.insertar_de_plugin()
-    _esperar(lambda: ventana.doc.operaciones and not _barras(ventana))
-    assert int((senal / "pid").read_text()) == os.getpid() and ventana.avisos_de_error == []
+    toast = ventana.area.toast
+    _esperar(lambda: not toast.isHidden())
+    assert "necesito la ventana" in toast._detalle and ventana.doc.operaciones == []
+    assert int((senal / "pid").read_text()) != os.getpid()
 
 
 def test_si_el_proceso_aparte_se_cae_avisa_y_no_lo_repite_aca(off, monkeypatch):

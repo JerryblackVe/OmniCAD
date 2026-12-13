@@ -3,7 +3,7 @@ from collections import deque
 
 from omnicad.sdk import Plugin
 
-plugin = Plugin(1, sdk_minimo="1.10", descripcion="Lista lo último que pasó en el diseño.")
+plugin = Plugin(2, sdk_minimo="1.10", descripcion="Lista lo último que pasó en el diseño.")
 HECHOS = deque(maxlen=50)
 
 

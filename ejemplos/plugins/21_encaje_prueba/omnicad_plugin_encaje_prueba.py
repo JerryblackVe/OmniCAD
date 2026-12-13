@@ -6,7 +6,7 @@ solo las dimensiones: celda de 42 mm, holgura de 0,25 mm por lado, pie de 0,8 + 
 from omnicad import sdk
 from omnicad.nucleo import geometria as geo
 
-plugin = sdk.Plugin(1, sdk_minimo="1.11", descripcion="Cuadrícula de celdas y pie modular (prueba de P-498).")
+plugin = sdk.Plugin(2, sdk_minimo="1.11", descripcion="Cuadrícula de celdas y pie modular (prueba de P-498).")
 
 
 @plugin.accion("cuadricula", "Cuadrícula de celdas", [

@@ -111,7 +111,7 @@ def test_un_calculo_pendiente_atrapado_por_el_plugin_igual_repite(monkeypatch):
     ([("modo", "Modo", "opciones", {"opciones": {"a": "A"}})], {"modo": "z"}, "no coincide"),
 ])
 def test_una_accion_mal_declarada_no_carga(campos, valores, mensaje):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.accion("x", "X", campos, ayuda="Prueba.", valores=valores)(lambda s, v: None)
     with pytest.raises(ValueError, match=mensaje):
         sdk._validar_acciones(plugin, "prueba", set())
@@ -204,7 +204,7 @@ def test_desde_la_tarjeta_tampoco_se_cambia_de_documento(activar, ventana, monke
 
 def test_la_tarjeta_pide_la_seleccion_que_falta(ventana, monkeypatch):
     elegidos = []
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.accion("pintar", "Pintar", [("cuerpo", "Cuerpo", "cuerpo")], ayuda="Prueba.")(
         lambda sesion, v: elegidos.append(v["cuerpo"]))
     tipo = "plugin_prueba__pintar"

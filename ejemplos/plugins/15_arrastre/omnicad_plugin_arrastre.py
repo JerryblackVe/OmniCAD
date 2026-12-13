@@ -5,7 +5,7 @@ from weakref import WeakKeyDictionary
 
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.22", descripcion="Una marca que se arrastra con el mouse; Esc la devuelve.")
+plugin = sdk.Plugin(2, sdk_minimo="1.22", descripcion="Una marca que se arrastra con el mouse; Esc la devuelve.")
 _marcas = WeakKeyDictionary()    # documento → [x, y, z] de su marca
 _gestos = WeakKeyDictionary()    # documento → (dónde estaba la marca, de dónde se la agarró)
 

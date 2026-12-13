@@ -61,7 +61,7 @@ class _Op(Operacion):
 
 
 def _plugin(**ubicacion):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(_Op)
     plugin.comando(_Op, [("caras", "Caras", "caras"), ("extra", "Plano", "plano", {"opcional": True})],
                    icono="caja", ayuda="x", **ubicacion)

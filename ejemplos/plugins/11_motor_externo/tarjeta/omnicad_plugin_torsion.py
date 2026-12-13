@@ -4,7 +4,7 @@ Acá está solo la tarjeta. La geometría la hace el paquete «motor_torsion» (
 (../rust) o en Python (../python): los dos leen el mismo pedido y devuelven lo mismo (docs/plugins/README.md)."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.15", descripcion="Extruye caras planas girándolas; calcula un motor externo.")
+plugin = sdk.Plugin(2, sdk_minimo="1.15", descripcion="Extruye caras planas girándolas; calcula un motor externo.")
 
 
 @plugin.operacion

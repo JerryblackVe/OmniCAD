@@ -32,7 +32,7 @@ def rueda(carpeta, *, extra=None, tag="py3-none-any", entrada="prueba = omnicad_
         zip_.writestr(f"{info}/RECORD", "")
         zip_.writestr(f"{info}/entry_points.txt", f"[omnicad.plugins]\n{entrada}\n")
         zip_.writestr("omnicad_plugin_prueba/__init__.py", '''from omnicad.sdk import Plugin
-plugin = Plugin(1)
+plugin = Plugin(2)
 @plugin.herramienta("doblar", "Duplica una longitud")
 def doblar(sesion, longitud: float):
     """longitud: medida en milímetros."""

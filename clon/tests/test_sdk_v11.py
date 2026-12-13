@@ -58,7 +58,7 @@ _CAMPOS = [("lado", "Lado", "longitud"), ("n", "Cantidad", "entero", {"minimo": 
 
 
 def _con_comando(campos):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.operacion(_Pieza)
     plugin.comando(_Pieza, campos, icono="caja", ayuda="Pieza.")
     return plugin
@@ -98,16 +98,16 @@ def test_tope_de_campos(entorno):
 def test_versiones(entorno):
     _, _, cargar = entorno
     with pytest.raises(ValueError, match="1.1"):
-        sdk.Plugin(1, sdk_minimo="uno")
-    plugin = sdk.Plugin(1, sdk_minimo="9.0")
+        sdk.Plugin(2, sdk_minimo="uno")
+    plugin = sdk.Plugin(2, sdk_minimo="9.0")
     plugin.herramienta("medir", "Mide")(lambda sesion: None)
     cargar(plugin)
     assert sdk.ERRORES_CARGA["prueba"] == f"El plugin necesita el SDK 9.0; esta OmniCAD tiene el {sdk.VERSION_SDK}"
-    plugin = sdk.Plugin(2)
+    plugin = sdk.Plugin(1)
     plugin.herramienta("medir", "Mide")(lambda sesion: None)
     cargar(plugin)
     assert "API 2" in sdk.ERRORES_CARGA["prueba"]
-    plugin = sdk.Plugin(1, sdk_minimo=sdk.VERSION_SDK)
+    plugin = sdk.Plugin(2, sdk_minimo=sdk.VERSION_SDK)
     plugin.herramienta("medir", "Mide")(lambda sesion: None)
     cargar(plugin)
     assert "prueba" not in sdk.ERRORES_CARGA and sdk.CARGADOS["prueba"] is plugin and plugin.id == "prueba"
@@ -116,8 +116,8 @@ def test_versiones(entorno):
 def test_eventos_avisan_y_no_cortan(entorno, monkeypatch, caplog):
     _, _, cargar = entorno
     with pytest.raises(ValueError, match="Evento desconocido"):
-        sdk.Plugin(1).evento("al_dormir")
-    plugin = sdk.Plugin(1)
+        sdk.Plugin(2).evento("al_dormir")
+    plugin = sdk.Plugin(2)
     recibidos = []
     plugin.evento("paso_agregado")(lambda doc, op: recibidos.append((doc, op)))
     plugin.evento("paso_agregado")(lambda doc, op: 1 / 0)
@@ -138,7 +138,7 @@ def test_eventos_del_documento_y_del_archivo(entorno, tmp_path):
     from omnicad.timeline.operaciones import OpPrimitiva
 
     _, _, cargar = entorno
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     vistos = []
     for evento in sdk.EVENTOS:
         plugin.evento(evento)(lambda doc, detalle, evento=evento: vistos.append((evento, detalle)))
@@ -161,7 +161,7 @@ def test_eventos_del_documento_y_del_archivo(entorno, tmp_path):
 
 def test_preferencias(entorno, tmp_path):
     _, _, cargar = entorno
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.preferencia("decimales", "Decimales", 2)
     plugin.preferencia("margen", "Margen", 1.5)
     plugin.preferencia("avisar", "Avisar", True)
@@ -189,7 +189,7 @@ def test_preferencias(entorno, tmp_path):
 
 def test_panel_registra_herramienta_y_tarjeta(entorno):
     _, catalogo, cargar = entorno
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.panel("resumen", "Resumen", ayuda="Resumen.")(lambda sesion: f"hola {sesion}")
     cargar(plugin)
     clave = "plugin_prueba__resumen"

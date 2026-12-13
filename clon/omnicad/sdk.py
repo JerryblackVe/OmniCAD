@@ -1,7 +1,7 @@
 """SDK de plugins: herramientas, operaciones (también compuestas), tarjetas, bocetos, visor, formatos, eventos; sin Qt.
 
 Guía completa para personas e IA: docs/plugins/README.md. `VERSION_API` cambia solo si se rompe algo; `VERSION_SDK`
-sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(1, sdk_minimo="1.1")`)."""
+sube su segundo número con cada función nueva compatible (un plugin la pide con `Plugin(2, sdk_minimo="1.1")`)."""
 import json
 import logging
 import math
@@ -29,7 +29,7 @@ from .sdk_interfaz import Grafico, Imagen, Tabla  # noqa: F401
 from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, MiniaturaVista,  # noqa: F401
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
-VERSION_API = 1
+VERSION_API = 2
 VERSION_SDK = "1.39"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
@@ -333,7 +333,22 @@ def guardar_autorizados(nombres):
     instalados = plugins_instalados()
     if any(instalados.get(n) != 1 for n in nombres):
         raise ValueError("Plugin ausente o duplicado")
+    antes = set(autorizados())
     _escribir_json(carpeta_datos() / "plugins.json", sorted(set(nombres)))
+    _aprobar_los_nuevos(nombres, antes)
+
+
+def _aprobar_los_nuevos(nombres, antes):
+    """Tildar un plugin que no estaba tildado lo aprueba con lo que su código declara (también si su rueda cambió: destildar
+    y volver a tildar es aprobarlo de nuevo a propósito). Uno que ya estaba tildado nunca se renueva solo."""
+    from . import sdk_aprobaciones
+    rutas = {punto.name: ruta for punto, ruta in _entradas() if ruta is not None}
+    for nombre in nombres:
+        if nombre in rutas:
+            if nombre in antes:
+                sdk_aprobaciones.aprobar_si_falta(nombre, rutas[nombre])
+            else:
+                sdk_aprobaciones.aprobar(nombre, rutas[nombre])
 
 
 def _escribir_json(ruta, datos):
@@ -433,6 +448,46 @@ def _es_mas_vieja(version, minima):
     a, b = _numeros(version), _numeros(minima)
     largo = max(len(a), len(b))
     return a + (0,) * (largo - len(a)) < b + (0,) * (largo - len(b))
+
+
+def _cargar_aislado(nombre, ruta):
+    """P-516: un plugin Python de la carpeta de plugins corre en su propio proceso, con los permisos aprobados de esta
+    rueda y límites de memoria, CPU y tiempo (`sdk_proceso`). Los entry points de pip siguen en proceso."""
+    from . import sdk_aprobaciones, sdk_proceso
+    permisos = sdk_aprobaciones.permisos_vigentes(nombre, ruta)
+    return sdk_proceso.cargar_aislado(nombre, ruta, permisos, lambda: _preferencias_del_hijo(nombre))
+
+
+def _preferencias_del_hijo(nombre):
+    if nombre in CARGADOS:
+        return preferencias_de(nombre)
+    guardadas = _leer_preferencias().get(nombre)
+    return guardadas if isinstance(guardadas, dict) else {}
+
+
+def _adelantar_aislados(permitidos, entradas):
+    """Cada plugin .whl tarda ~1,7 s en arrancar su proceso (importa OmniCAD): con varios, se lanzan de a 4 a la vez para
+    que los tiempos no se sumen. Devuelve {id: futuro}; `_cargar_plugins` recoge cada uno (y su error, si lo hubo)."""
+    from concurrent.futures import ThreadPoolExecutor
+    nombres = [n for n in permitidos if _id_valido(n) and sum(p.name == n for p, _r in entradas) == 1
+               and any(p.name == n and r is not None for p, r in entradas)]
+    if len(nombres) < 2:
+        return {}
+    rutas = {p.name: r for p, r in entradas}
+    for n in nombres:
+        _cerrar_anfitrion(n)
+    pool = ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 2), thread_name_prefix="plugin-arranque")
+    futuros = {n: pool.submit(_cargar_aislado, n, rutas[n]) for n in nombres}
+    pool.shutdown(wait=False)
+    return futuros
+
+
+def _cerrar_anfitrion(nombre):
+    """Cierra el proceso de la versión que se va a reemplazar (recarga) o que no llegó a registrarse."""
+    anterior = CARGADOS.get(nombre)
+    host = getattr(anterior, "_anfitrion", None)
+    if host is not None:
+        host.cerrar()
 
 
 def _metadatos_de_paquete(punto, ruta):
@@ -1654,6 +1709,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
         _LOG.exception("No se pudieron descubrir plugins")
         return
     fechas = {}
+    adelantados = _adelantar_aislados(permitidos, entradas) if solo is None else {}
     preparados = {}     # id → (Plugin, ruta): se importan todos antes de registrar, para cargar primero lo que otro necesita
     for nombre in permitidos:
         try:
@@ -1668,11 +1724,15 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
                 if len(coincidencias) != 1:
                     raise ValueError("Plugin ausente o duplicado")
                 punto, ruta = coincidencias[0]
-                plugin = sdk_paquetes.cargar(punto, ruta)
+                _cerrar_anfitrion(nombre)
+                if nombre in adelantados:
+                    plugin = adelantados[nombre].result()
+                else:
+                    plugin = _cargar_aislado(nombre, ruta) if ruta is not None else sdk_paquetes.cargar(punto, ruta)
                 if isinstance(plugin, Plugin):
                     plugin.version = _version_de_paquete(punto, ruta)
             if not isinstance(plugin, Plugin):
-                raise ValueError("El punto de entrada debe ser un objeto Plugin (plugin = Plugin(1))")
+                raise ValueError("El punto de entrada debe ser un objeto Plugin (plugin = Plugin(2))")
             preparados[nombre] = (plugin, ruta)
         except Exception as exc:
             ERRORES_CARGA[nombre] = str(exc) or type(exc).__name__
@@ -1753,6 +1813,8 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             if tipos is not None:
                 tipos.clear()
                 tipos.update(anteriores)
+            if host := getattr(plugin, "_anfitrion", None):
+                host.cerrar()
             ERRORES_CARGA[nombre] = str(exc) or type(exc).__name__
             _LOG.exception("No se pudo cargar el plugin %s", nombre)
     if fechas:

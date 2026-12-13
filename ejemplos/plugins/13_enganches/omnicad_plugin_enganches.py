@@ -2,7 +2,7 @@
 quedar unida, y una acción que deja a la vista los candidatos de un punto (docs/plugins/README.md › «Enganches»)."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.19", descripcion="Postes que se enganchan a lo que ya está dibujado.")
+plugin = sdk.Plugin(2, sdk_minimo="1.19", descripcion="Postes que se enganchan a lo que ya está dibujado.")
 
 
 @plugin.boceto("poste", "Poste enganchado", [("radio", "Radio", "longitud", {"minimo": 0.5, "maximo": 200})],

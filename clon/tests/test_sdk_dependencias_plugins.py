@@ -66,7 +66,7 @@ def _carpeta(tmp_path, id_, cuerpo, version="1.0.0", sdk_minimo="1.34"):
         f'[project]\nname = "omnicad-plugin-{id_}"\nversion = "{version}"\ndescription = "{id_}"\n'
         f'[project.entry-points."omnicad.plugins"]\n{id_} = "omnicad_plugin_{id_}:plugin"\n', encoding="utf-8")
     (carpeta / f"omnicad_plugin_{id_}.py").write_text(
-        f'from omnicad import sdk\nplugin = sdk.Plugin(1, sdk_minimo="{sdk_minimo}", descripcion="{id_}")\n{cuerpo}',
+        f'from omnicad import sdk\nplugin = sdk.Plugin(2, sdk_minimo="{sdk_minimo}", descripcion="{id_}")\n{cuerpo}',
         encoding="utf-8")
     return carpeta
 
@@ -204,14 +204,14 @@ def test_si_el_otro_se_va_o_cambia_la_llamada_dice_que_hace_falta(instalar, tmp_
     (("zbase", ["a"], "uno"), "versión mínima"),
 ])
 def test_declaracion_invalida(llamada, mensaje):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     nombre, herramientas, *minima = llamada
     with pytest.raises(ValueError, match=mensaje):
         plugin.requiere(nombre, herramientas, version_minima=minima[0] if minima else None)
 
 
 def test_declaracion_repetida_y_tope():
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.requiere("uno", "a")
     with pytest.raises(ValueError, match="repetido"):
         plugin.requiere("uno", ["b"])
@@ -222,7 +222,7 @@ def test_declaracion_repetida_y_tope():
 
 
 def test_llamar_sin_el_otro_cargado_lanza_error_de_api():
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.requiere("zbase", ["doble"])
     with pytest.raises(api.errores.ErrorAPI, match="Necesita el plugin «zbase»"):
         plugin.llamar(api.Sesion(), "zbase", "doble")

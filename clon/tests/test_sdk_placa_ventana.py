@@ -90,7 +90,12 @@ def _volumen(v):
 
 def test_placa_como_usuario(ventana, tmp_path):
     v = ventana
-    esperado = sys.modules["omnicad_plugin_placa"].volumen_esperado
+    # P-516: el plugin corre en su proceso; la cuenta de referencia se lee del archivo, no de un módulo cargado acá.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("placa_de_referencia", next(EJEMPLO.glob("omnicad_plugin_*.py")))
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    esperado = modulo.volumen_esperado
     panel = v.ejecutar_comando(ui_comandos.CATALOGO[TIPO]())
     QTest.qWait(50)
     # 5 campos a la vista; Forma y Margen en «Más opciones», cerrada.

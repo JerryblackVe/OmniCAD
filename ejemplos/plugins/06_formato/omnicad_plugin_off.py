@@ -4,7 +4,7 @@
 devuelve el texto. El archivo puede ser de cualquiera: lo que no cierra se rechaza con un mensaje."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(1, sdk_minimo="1.9", descripcion="Abre, inserta y exporta mallas OFF.")
+plugin = sdk.Plugin(2, sdk_minimo="1.9", descripcion="Abre, inserta y exporta mallas OFF.")
 
 
 def leer_off(datos):

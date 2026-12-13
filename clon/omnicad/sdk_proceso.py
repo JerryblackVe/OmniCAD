@@ -1,0 +1,580 @@
+"""P-516 · Plugins Python (.whl) en un proceso aparte: el lado de OmniCAD.
+
+Cada plugin corre en su propio proceso (`sdk_anfitrion`), dentro de un Job Object en Windows (memoria, CPU, procesos,
+prioridad baja, muere con OmniCAD). OmniCAD arma un `Plugin` sombra con las mismas declaraciones, cuyas funciones son
+pedidos al hijo, de modo que el registro, la tarjeta, el MCP y la CLI no cambian. Lo vivo de OmniCAD (la sesión, el
+documento, el estado de un paso) no cruza: el hijo recibe asas numeradas y cada lectura o cambio pasa por acá, que lo
+permite solo si el plugin tiene el permiso aprobado («lee», «cambia», «datos», «archivos») y la clase y el nombre
+están en las listas de abajo. Lo que no está en la lista se niega.
+
+Límites honestos (también en docs/plugins/README.md): el hijo es un proceso normal de Python; el sistema operativo NO le
+quita acceso a archivos, red ni programas (eso es la fase 2, como el AppContainer de los .omplugin). Hoy el filtro
+está en lo que toca OmniCAD: documento, herramientas y datos del plugin. Sin Qt."""
+import atexit
+import collections
+import logging
+import os
+import queue
+import subprocess
+import sys
+import threading
+import time
+import weakref
+from importlib import import_module
+from pathlib import Path
+
+from . import sdk_codec as codec
+
+_LOG = logging.getLogger(__name__)
+TOPE_LLAMADA = 30.0          # s para una herramienta, una operación o un evento
+TOPE_VISTA = 0.25            # s para una vista (se dibuja varias veces por segundo): al vencer, vale el último dibujo
+TOPE_ARRANQUE = 40.0         # s para importar el plugin y declarar lo suyo
+MEMORIA_MB = 2048
+CPU_SEGUNDOS = 3600
+MAX_PROCESOS = 16
+PERMISOS_ASAS = {"lee", "cambia", "datos", "archivos", "eventos"}
+# Herramientas que no se le abren a un plugin aislado: ejecutan código arbitrario dentro de OmniCAD.
+PROHIBIDAS = frozenset({"execute_code"})
+_PARAMETROS_DE_ARCHIVO = frozenset({"path", "file", "filepath", "file_path", "output", "output_path", "folder",
+                                    "directory", "ruta", "url", "paths", "files", "input_path", "source"})
+_ENTORNO_SECRETO = ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "AUTH")
+
+
+class ErrorPlugin(RuntimeError):
+    """El plugin aislado no respondió, se cayó o rompió una regla."""
+
+
+class PermisoDenegado(ErrorPlugin):
+    """El plugin pidió algo que su aprobación no cubre."""
+
+
+# ---------------------------------------------------------------- qué puede mirar y tocar el hijo
+# clase de OmniCAD → {atributo: permiso}. Se busca por el nombre de cada clase del MRO, así vale para las subclases.
+LECTURAS = {
+    "Sesion": {"doc": "lee", "ruta": "lee"},
+    "Documento": {"estado_final": "lee", "operaciones": "lee", "parametros": "lee", "nombre": "lee"},
+    "EstadoModelo": {"cuerpos": "lee", "bocetos": "lee", "planos": "lee", "ejes": "lee", "puntos": "lee",
+                     "componentes": "lee"},
+    "Operacion": {"id": "lee", "nombre": "lee", "suprimida": "lee", "p": "lee", "TIPO": "lee"},
+    "Parametro": {"nombre": "lee", "expresion": "lee", "valor": "lee"},
+    "CuerpoExportado": {"nombre": "lee", "color": "lee", "forma": "lee"},
+}
+# clase → {método: permiso}
+METODOS = {
+    "Sesion": {"cuerpo": "lee", "paso": "lee", "nombre_cuerpo": "lee", "cuerpos_de_pasos": "lee", "avisar": "lee"},
+    "EstadoModelo": {"nuevo_cuerpo": "cambia"},
+    "Contexto": {"evaluar": "lee", "aviso": "lee"},
+    "CuerpoExportado": {"triangulos": "lee"},
+    "Parametros": {"evaluar": "lee"},
+    "TablaParametros": {"evaluar": "lee", "obtener": "lee", "valores": "lee"},
+    "Trazo": {"punto": "cambia", "linea": "cambia", "circulo": "cambia", "arco": "cambia", "restriccion": "cambia",
+              "candidato": "lee", "enganchar": "lee"},
+}
+ITERABLES = {"Parametros": "lee", "TablaParametros": "lee", "Documento": "lee"}      # clases cuya asa se puede recorrer (`for p in doc.parametros`)
+_COPIAS = {"Cuerpo": ("id", "nombre", "forma", "op_id", "tipo", "apariencia", "material", "componente"),
+           "Plano": ("nombre", "normal", "u", "v", "origen"),
+           "Imagen": ("png", "ancho", "alto")}
+
+
+def _tabla(tabla, objeto):
+    for clase in type(objeto).__mro__:
+        if clase.__name__ in tabla:
+            return tabla[clase.__name__]
+    return None
+
+
+# ---------------------------------------------------------------- el proceso
+def _entorno():
+    env = {k: v for k, v in os.environ.items() if not any(s in k.upper() for s in _ENTORNO_SECRETO)}
+    env.update(PYTHONUNBUFFERED="1", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", PYTHONIOENCODING="utf-8")
+    env.pop("PYTHONSTARTUP", None)
+    return env
+
+
+def _argv(ruta, nombre):
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--anfitrion-plugin", str(ruta), nombre], None
+    return [sys.executable, "-m", "omnicad.sdk_anfitrion", str(ruta), nombre], str(Path(__file__).resolve().parent.parent)
+
+
+class _Trabajo:
+    """Job Object de Windows (cerrar OmniCAD cierra el plugin). En otros sistemas: el grupo de procesos."""
+
+    def __init__(self):
+        self.job = None
+
+    def lanzar(self, argv, cwd, env):
+        if sys.platform != "win32":
+            return subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, start_new_session=True, close_fds=True,
+                                    preexec_fn=_limites_posix)
+        from . import sdk_ejecutor_nativo as ej
+        ctypes, wintypes, k32, ntdll, Extendida, _Puerto, _Cuentas = ej._winapi()
+        self._k32, self._ctypes = k32, ctypes
+        self.job = k32.CreateJobObjectW(None, None)
+        ej._exigir_windows(self.job, "crear el objeto de trabajo del plugin")
+        info = Extendida()
+        b = info.BasicLimitInformation
+        b.LimitFlags = (ej._LIMITE_CERRAR | ej._LIMITE_MEMORIA_TRABAJO | ej._LIMITE_TIEMPO_TRABAJO
+                        | ej._LIMITE_PROCESOS | ej._LIMITE_PRIORIDAD | ej._LIMITE_EXCEPCION)
+        b.PerJobUserTimeLimit = CPU_SEGUNDOS * 10**7
+        b.ActiveProcessLimit = MAX_PROCESOS
+        b.PriorityClass = 0x4000                      # baja: la ventana sigue fluida
+        info.JobMemoryLimit = MEMORIA_MB * 2**20
+        ej._exigir_windows(k32.SetInformationJobObject(self.job, ej._CLASE_LIMITES, ctypes.byref(info),
+                                                       ctypes.sizeof(info)), "poner los límites del plugin")
+        proceso = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, creationflags=ej._SUSPENDIDO | ej._SIN_VENTANA,
+                                   close_fds=True)
+        try:
+            ej._exigir_windows(k32.AssignProcessToJobObject(self.job, int(proceso._handle)),
+                               "meter el plugin en su objeto de trabajo")
+            ej._exigir_windows(ntdll.NtResumeProcess(int(proceso._handle)) == 0, "arrancar el plugin")
+        except BaseException:
+            proceso.kill()
+            raise
+        return proceso
+
+    def matar(self, proceso):
+        if self.job:
+            self._k32.TerminateJobObject(self.job, 1)
+        with _ignorar():
+            proceso.kill()
+
+    def cerrar(self):
+        if self.job:
+            self._k32.CloseHandle(self.job)
+            self.job = None
+
+
+class _ignorar:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return True
+
+
+def _limites_posix():     # pragma: no cover (Linux/macOS, sin probar en esta PC)
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORIA_MB * 2**20,) * 2)
+    resource.setrlimit(resource.RLIMIT_CPU, (CPU_SEGUNDOS,) * 2)
+
+
+_VIVOS = weakref.WeakSet()       # todos los anfitriones: al salir (o entre pruebas) se cierran, no quedan procesos sueltos
+
+
+def cerrar_todos():
+    for host in list(_VIVOS):
+        with _ignorar():
+            host.cerrar()
+
+
+atexit.register(cerrar_todos)
+
+
+class Anfitrion:
+    """Un plugin en su proceso: arranca, atiende los pedidos del hijo y le manda los suyos con tiempo tope."""
+
+    def __init__(self, nombre, ruta, permisos, prefs=None):
+        self.nombre, self.ruta, self.permisos = nombre, Path(ruta), frozenset(permisos)
+        self._prefs = prefs or (lambda: {})
+        self.proceso = None
+        self.trabajo = _Trabajo()
+        self.cola = queue.Queue()
+        self.cerrojo = threading.RLock()
+        self.errores = collections.deque(maxlen=200)       # lo último que el plugin escribió en su salida de errores
+        self.denegados = []                                # lo que se le negó (para mostrarlo)
+        self.asas, self._por_id, self._n_asa, self._n, self._prof = {}, {}, 0, 0, 0
+        self.caido = None                                  # motivo si se detuvo
+        self.arranques = 0
+        self.manifiesto = None
+        self.clases = []
+        self.plugin = None
+        self.ultimo_bueno = {}
+        self.identidad = codec.Identidad()                 # formas ya mandadas por esta conexión (ver sdk_codec)
+        _VIVOS.add(self)
+
+    # ---- vida
+    def arrancar(self):
+        argv, cwd = _argv(self.ruta, self.nombre)
+        self.cola = queue.Queue()
+        self.asas.clear()
+        self._por_id.clear()
+        self._n = 0
+        self.caido = None
+        self.identidad = codec.Identidad()                 # un proceso nuevo no recuerda nada
+        self.proceso = self.trabajo.lanzar(argv, cwd, _entorno())
+        self.arranques += 1
+        threading.Thread(target=self._leer, args=(self.proceso, self.cola), daemon=True).start()
+        threading.Thread(target=self._leer_errores, args=(self.proceso,), daemon=True).start()
+        try:
+            self.manifiesto = self._pedir("iniciar", TOPE_ARRANQUE, prefs=self._enc(self._prefs()))
+        except BaseException:
+            self.detener("no arrancó")
+            raise
+        return self.manifiesto
+
+    def _leer(self, proceso, cola):
+        try:
+            while (m := codec.leer_mensaje(proceso.stdout)) is not None:
+                cola.put(m)
+        except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
+            _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
+        finally:
+            with _ignorar():
+                proceso.stdout.close()
+        cola.put(None)
+
+    def _leer_errores(self, proceso):
+        try:
+            for linea in proceso.stderr:
+                self.errores.append(linea.decode("utf-8", "replace").rstrip())
+        except (OSError, ValueError):
+            pass
+        finally:
+            with _ignorar():
+                proceso.stderr.close()
+
+    def vivo(self):
+        return self.proceso is not None and self.proceso.poll() is None and self.caido is None
+
+    def detener(self, motivo):
+        self.caido = motivo
+        if self.proceso is not None:
+            self.trabajo.matar(self.proceso)
+            with _ignorar():
+                self.proceso.stdin.close()
+            with _ignorar():
+                self.proceso.wait(2)
+        self.trabajo.cerrar()
+        self.cola.put(None)
+
+    def cerrar(self):
+        if self.vivo():
+            with _ignorar():
+                self.proceso.stdin.write(codec.a_bytes({"id": 0, "op": "cerrar"}))
+                self.proceso.stdin.flush()
+            time.sleep(0.05)
+        self.detener("cerrado")
+
+    # ---- conversación
+    def _enviar(self, mensaje):
+        self.proceso.stdin.write(codec.a_bytes(mensaje))
+        self.proceso.stdin.flush()
+
+    def llamar(self, op, tope=TOPE_LLAMADA, **datos):
+        """Un pedido al hijo (lo relanza una vez si se había caído). `PermisoDenegado`/`ErrorPlugin` si falla."""
+        if not self.cerrojo.acquire(timeout=tope if tope <= TOPE_VISTA else -1):
+            raise ErrorPlugin(f"El plugin «{self.nombre}» está ocupado")
+        try:
+            if not self.vivo():
+                if self.arranques >= 4:
+                    raise ErrorPlugin(f"El plugin «{self.nombre}» se detuvo ({self.caido or 'terminó'}) y ya se "
+                                      "reinició varias veces; recargalo desde Archivo › Plugins")
+                self.arrancar()
+            return self._pedir(op, tope, **datos)
+        finally:
+            self.cerrojo.release()
+
+    def _pedir(self, op, tope, **datos):
+        self._n += 1
+        mio = self._n
+        self._prof += 1
+        try:
+            self._enviar({"id": mio, "op": op, **datos})
+            limite = time.monotonic() + tope
+            while True:
+                try:
+                    m = self.cola.get(timeout=max(0.001, limite - time.monotonic()))
+                except queue.Empty:
+                    self.detener(f"no respondió en {tope:g} s")
+                    raise ErrorPlugin(f"El plugin «{self.nombre}» no respondió en {tope:g} s y se detuvo") from None
+                if m is None:
+                    cola = "; ".join(list(self.errores)[-3:])
+                    self.caido = self.caido or "terminó"
+                    raise ErrorPlugin(f"El plugin «{self.nombre}» se detuvo ({self.caido}). {cola}".strip())
+                if m.get("re") == mio:
+                    if "error" in m:
+                        raise _error_de(m["error"])
+                    return m.get("ok")
+                if "op" in m:                               # el hijo pide algo de OmniCAD: no gasta el tiempo del hijo
+                    t0 = time.monotonic()
+                    self._atender(m)
+                    limite += time.monotonic() - t0
+        finally:
+            self._prof -= 1
+            if self._prof == 0:
+                self.asas.clear()
+                self._por_id.clear()
+
+    # ---- codificar y decodificar
+    def _enc(self, valor):
+        return codec.codificar(valor, None, None, self._objeto, identidad=self.identidad)
+
+    def _dec(self, valor, clase=None):
+        return codec.decodificar(valor, referencia=self._asa, clase=clase, identidad=self.identidad)
+
+    def _asa(self, n):
+        try:
+            return self.asas[n]
+        except KeyError:
+            raise PermisoDenegado("Asa inválida o vencida") from None
+
+    def _objeto(self, o):
+        nombre = next((c.__name__ for c in type(o).__mro__ if c.__name__ in _COPIAS or c.__name__ == "Entidad"), None)
+        if nombre == "Entidad":
+            return "Entidad", {k: getattr(o, k, None) for k in ("tipo", "forma", "cuerpo", "plano", "eje", "punto")}
+        if nombre in _COPIAS:
+            return nombre, {k: getattr(o, k, None) for k in _COPIAS[nombre]}
+        if _tabla(LECTURAS, o) is None and _tabla(METODOS, o) is None and _tabla(ITERABLES, o) is None:
+            return None
+        if id(o) not in self._por_id:
+            self._n_asa += 1
+            self.asas[self._n_asa] = o
+            self._por_id[id(o)] = self._n_asa
+        return self._por_id[id(o)]
+
+    # ---- lo que el hijo pide
+    def _exigir(self, permiso, que):
+        if permiso not in self.permisos:
+            self.denegados.append(que)
+            raise PermisoDenegado(f"El plugin «{self.nombre}» no tiene el permiso «{permiso}» (pidió {que}). "
+                                  "Aprobalo en Archivo › Plugins.")
+
+    def _atender(self, m):
+        try:
+            resultado = self._servir(m["op"], m)
+            self._enviar({"re": m["id"], "ok": resultado})
+        except BaseException as exc:
+            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                raise
+            self._enviar({"re": m["id"], "error": _datos_de(exc)})
+
+    def _servir(self, op, m):
+        if op == "atributo":
+            objeto, nombre = self._asa(m["h"]), m["n"]
+            if nombre.startswith("_"):
+                raise PermisoDenegado(f"«{nombre}» no se puede leer")
+            metodos = _tabla(METODOS, objeto) or {}
+            if nombre in metodos:
+                return {"$met": nombre, "h": m["h"]}
+            lecturas = _tabla(LECTURAS, objeto) or {}
+            if nombre not in lecturas:
+                self.denegados.append(f"{type(objeto).__name__}.{nombre}")
+                raise PermisoDenegado(f"El plugin «{self.nombre}» no puede leer «{nombre}» de un "
+                                      f"{type(objeto).__name__}")
+            self._exigir(lecturas[nombre], f"leer {type(objeto).__name__}.{nombre}")
+            return self._enc(getattr(objeto, nombre))
+        if op == "invocar":
+            objeto, nombre = self._asa(m["h"]), m["n"]
+            metodos = _tabla(METODOS, objeto) or {}
+            if nombre not in metodos:
+                self.denegados.append(f"{type(objeto).__name__}.{nombre}()")
+                raise PermisoDenegado(f"El plugin «{self.nombre}» no puede llamar «{nombre}»")
+            self._exigir(metodos[nombre], f"llamar {type(objeto).__name__}.{nombre}()")
+            return self._enc(getattr(objeto, nombre)(*self._dec(m["a"]), **self._dec(m["kw"])))
+        if op in ("iterar", "largo", "item", "contiene"):
+            objeto = self._asa(m["h"])
+            permiso = _tabla(ITERABLES, objeto)
+            if permiso is None:
+                raise PermisoDenegado("Ese objeto no se recorre")
+            self._exigir(permiso, "recorrer " + type(objeto).__name__)
+            if op == "iterar":
+                return self._enc(list(objeto))
+            if op == "largo":
+                return len(objeto)
+            clave = self._dec(m["k"])
+            return self._enc(objeto[clave]) if op == "item" else clave in objeto
+        if op == "llamar":
+            return self._herramienta(m)
+        if op == "resolver":
+            from . import sdk
+            self._exigir("lee", "resolver una selección")
+            return self._enc(sdk.resolver_seleccion(self._dec(m["v"]), self._asa(m["h"]), m["tipo"]))
+        if op == "perfiles":
+            from . import sdk
+            self._exigir("lee", "resolver perfiles")
+            return self._enc(sdk.resolver_perfiles(self._dec(m["v"]), self._asa(m["h"])))
+        if op == "aplicar":
+            from .timeline import operaciones
+            self._exigir("cambia", "aplicar un resultado")
+            return self._enc(operaciones.aplicar_resultado(self._asa(m["h"]), self._asa(m["c"]), *self._dec(m["a"])))
+        if op == "mostrar":
+            self._exigir("lee", "mostrar un dibujo")
+            return self._enc(self.plugin.mostrar(self._asa(m["h"]), m["nombre"], self._dec(m["d"])))
+        if op in ("datos", "guardar_datos"):
+            self._exigir("datos", "los datos del plugin")
+            doc = self._asa(m["h"])
+            if op == "datos":
+                return self._enc(self.plugin.datos(doc, m.get("cuerpo")))
+            return self._enc(self.plugin.guardar_datos(doc, self._dec(m["d"]), m.get("cuerpo")))
+        raise PermisoDenegado(f"Pedido desconocido: {op!r}")
+
+    def _herramienta(self, m):
+        from .api import registro
+        nombre = m["nombre"]
+        h = registro._CATALOGO.get(nombre)
+        if h is None:
+            raise PermisoDenegado(f"No existe la herramienta «{nombre}»")
+        if nombre in PROHIBIDAS:
+            self.denegados.append(nombre)
+            raise PermisoDenegado(f"«{nombre}» no se puede usar desde un plugin aislado")
+        self._exigir("cambia" if h.modifica else "lee", f"la herramienta «{nombre}»")
+        if _PARAMETROS_DE_ARCHIVO & set(getattr(h, "parametros", None) or _parametros(h.funcion)):
+            self._exigir("archivos", f"la herramienta «{nombre}» (usa archivos)")
+        from . import sdk
+        return self._enc(sdk.llamar(self._asa(m["h"]), nombre, self._dec(m["a"])))
+
+    # ---- funciones y métodos del plugin
+    def funcion(self, n, args, kw, tope=TOPE_LLAMADA):
+        return self._dec(self.llamar("funcion", tope, fn=n, a=self._enc(args), kw=self._enc(kw)))
+
+    def metodo_op(self, k, metodo, paso, args):
+        return self._dec(self.llamar("metodo_op", TOPE_LLAMADA, k=k, metodo=metodo, paso_id=paso.id, nombre=paso.nombre,
+                                     suprimida=paso.suprimida, p=self._enc(dict(paso.p)), a=self._enc(tuple(args)),
+                                     prefs=self._enc(self._prefs())))
+
+
+def _parametros(funcion):
+    import inspect
+    try:
+        return list(inspect.signature(funcion).parameters)
+    except (TypeError, ValueError):
+        return []
+
+
+def _datos_de(exc):
+    d = {"k": type(exc).__name__, "m": str(exc) or type(exc).__name__}
+    for atributo in ("error_kind", "pistas", "campo"):
+        if hasattr(exc, atributo):
+            d[atributo] = getattr(exc, atributo)
+    return d
+
+
+def _error_de(d):
+    if d["k"] == "ErrorOperacion":
+        from .timeline.operaciones import ErrorOperacion
+        return ErrorOperacion(d["m"], campo=d.get("campo", ""))
+    if d["k"] == "ErrorAPI":
+        from .api.errores import ErrorAPI
+        return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), d["m"], d.get("pistas", ()))
+    if d["k"] == "PermisoDenegado":
+        return PermisoDenegado(d["m"])
+    return ErrorPlugin(d["m"])
+
+
+# ---------------------------------------------------------------- el Plugin sombra
+_TIPOS = {"str": str, "int": int, "float": float, "bool": bool, "list": list, "dict": dict, "tuple": tuple,
+          "None": type(None), "bytes": bytes, "set": set}
+
+
+def _tipo(a):
+    """La anotación que el hijo describió (`sdk_anfitrion._anotacion`), otra vez como tipo."""
+    import typing
+    if "lit" in a:
+        return typing.Literal[tuple(a["lit"])]
+    if "uni" in a:
+        partes = [_tipo(x) for x in a["uni"]]
+        r = partes[0]
+        for p in partes[1:]:
+            r = r | p
+        return r
+    if "gen" in a:
+        base = _TIPOS[a["gen"]]
+        return base[tuple(_tipo(x) for x in a["args"])] if a["args"] else base
+    return _TIPOS.get(a["n"], typing.Any)
+
+
+def _funcion_sombra(host, n, firma=None, tope=TOPE_LLAMADA):
+    """Una función del plugin, hecha pedido. Con `firma` copia la del original (el registro de herramientas la lee)."""
+    import inspect
+
+    def f(*args, **kw):
+        if tope <= TOPE_VISTA:                              # vista: sin tiempo para esperar; vale el último dibujo
+            try:
+                valor = host.funcion(n, args, kw, tope)
+            except ErrorPlugin:
+                return host.ultimo_bueno.get(n)
+            host.ultimo_bueno[n] = valor
+            return valor
+        return host.funcion(n, args, kw, tope)
+
+    if firma:
+        parametros, notas = [], {}
+        for p in firma["p"]:
+            tipo = inspect.Parameter.empty if p["t"] == {"n": "Any"} else _tipo(p["t"])
+            defecto = inspect.Parameter.empty if p["sin"] else host._dec(p["def"])
+            parametros.append(inspect.Parameter(p["n"], getattr(inspect.Parameter, p["k"]), default=defecto,
+                                                annotation=tipo))
+            if tipo is not inspect.Parameter.empty:
+                notas[p["n"]] = tipo
+        f.__signature__ = inspect.Signature(parametros)
+        f.__annotations__ = notas
+        f.__doc__, f.__name__ = firma["doc"], firma["nombre"]
+    return f
+
+
+def _clase_sombra(host, k, d):
+    modulo, nombre = d["base"]
+    if not modulo.startswith("omnicad."):
+        raise ErrorPlugin(f"Base de operación no permitida: {modulo}.{nombre}")
+    base = getattr(import_module(modulo), nombre)
+    espacio = dict(host._dec(d["datos"]))
+    espacio["__doc__"] = d["doc"]
+
+    def metodo(nombre_m):
+        def f(self, *args):
+            return host.metodo_op(k, nombre_m, self, args)
+        f.__name__ = nombre_m
+        return f
+
+    for m in d["metodos"]:
+        espacio[m] = metodo(m)
+    espacio["__module__"] = f"omnicad_plugin_aislado.{host.nombre}"
+    return type(d["nombre"], (base,), espacio)
+
+
+def construir_plugin(host):
+    """El `Plugin` de OmniCAD con lo que el hijo declaró. Las funciones y las clases de operación son proxies."""
+    from . import sdk
+    m = host.manifiesto
+    plugin = sdk.Plugin(m["version_api"], sdk_minimo=m["sdk_minimo"], descripcion=m["descripcion"])
+    host.clases = [_clase_sombra(host, k, d) for k, d in enumerate(m["clases"])]
+    plugin._operaciones = list(host.clases)
+    corto = set(m["vistas"].values()) | set(m["rapidas"])
+    estado = codec.decodificar(
+        m["estado"], funcion=lambda n: _funcion_sombra(host, n, tope=TOPE_VISTA if n in corto else TOPE_LLAMADA),
+        clase=lambda n: host.clases[n], referencia=host._asa, identidad=host.identidad)
+    for atributo, valor in estado.items():
+        setattr(plugin, atributo, valor)
+    plugin._herramientas = {
+        nombre: (descripcion, modifica, _funcion_sombra(host, m["herr"][nombre], m["firmas"][nombre]))
+        for nombre, (descripcion, modifica, _f) in plugin._herramientas.items()}
+    host.plugin = plugin
+    return plugin
+
+
+def exigir_declaraciones(plugin, permisos):
+    """No carga lo que declara y la aprobación no cubre: cambiar el diseño, abrir archivos o enterarse de lo que hace
+    la persona. «lee» es de todo plugin; los datos se piden al usarlos."""
+    pide = {"cambia": bool(plugin._operaciones or plugin._acciones or plugin._bocetos or plugin._comandos),
+            "archivos": bool(plugin._formatos), "eventos": bool(plugin._eventos)}
+    faltan = [p for p, usa in pide.items() if usa and p not in permisos]
+    if faltan:
+        raise PermisoDenegado("El plugin declara cosas que su aprobación no cubre (permiso «" + "», «".join(faltan)
+                              + "»): revisalo y aprobalo de nuevo en Archivo › Plugins.")
+
+
+def cargar_aislado(nombre, ruta, permisos, prefs):
+    """Arranca el proceso del plugin y devuelve su `Plugin` sombra (`plugin._anfitrion` es el proceso)."""
+    host = Anfitrion(nombre, ruta, permisos, prefs)
+    try:
+        host.arrancar()
+        plugin = construir_plugin(host)
+        exigir_declaraciones(plugin, host.permisos)
+    except BaseException:
+        host.cerrar()
+        raise
+    plugin._anfitrion = host
+    return plugin

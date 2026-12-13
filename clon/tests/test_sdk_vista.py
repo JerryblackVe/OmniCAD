@@ -121,8 +121,8 @@ def test_declaraciones_que_no_valen():
 
     for argumentos in ({"puntos": 21}, {"puntos": True}):
         with pytest.raises(ValueError, match="puntos"):
-            sdk.Plugin(1).boceto("x", "X", ayuda="X.", **argumentos)(f)
-    plugin = sdk.Plugin(1)
+            sdk.Plugin(2).boceto("x", "X", ayuda="X.", **argumentos)(f)
+    plugin = sdk.Plugin(2)
     plugin.boceto("x", "X", [("c", "Color", "color")], ayuda="X.", valores={"c": "#000000"})(f)
     with pytest.raises(ValueError, match="tipos"):
         sdk._validar_bocetos(plugin, "demo", set())
@@ -138,7 +138,7 @@ def test_declaraciones_que_no_valen():
         sdk_vista.validar([sdk.Polilinea(((0, 0, 0),))])
     doc = Documento()
     with pytest.raises(ValueError, match="cargado"):
-        sdk.Plugin(1).mostrar(doc, "x", ())
+        sdk.Plugin(2).mostrar(doc, "x", ())
 
 
 # ------------------------------------------------------------ en la ventana

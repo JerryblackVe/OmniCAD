@@ -99,6 +99,9 @@ def main(argv=None):
     if argumentos[:1] == ["--custodia-nativa"]:
         from omnicad import sdk_custodia_nativa
         return sdk_custodia_nativa.principal(argumentos[1:])
+    if argumentos[:1] == ["--anfitrion-plugin"]:   # P-516: un plugin Python en su proceso (app instalada)
+        from omnicad import sdk_anfitrion
+        return sdk_anfitrion.principal(argumentos[1:])
     if argumentos[:1] == ["--tarea-aislada"]:
         from omnicad.nucleo import aislado      # hijo de `aislado.correr` en la app instalada (sin ventana ni Qt)
         return aislado.principal((sys.argv[2:] if argv is None else argv[1:]))

@@ -88,7 +88,7 @@ def test_sacar_el_plugin_devuelve_la_app_al_tema_de_fabrica(estilo):
     ("claro_moderno", {"texto": "#f1f5f9"}, "se lee mal"),
 ])
 def test_un_tema_mal_hecho_impide_cargar_el_plugin(base, colores, mensaje):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.tema("malo", "Malo", colores, base=base)
     with pytest.raises(ValueError, match=mensaje):
         sdk._validar_temas(plugin, "prueba")
@@ -103,11 +103,11 @@ def test_un_tema_mal_hecho_impide_cargar_el_plugin(base, colores, mensaje):
 ])
 def test_declarar_un_tema_mal_falla_al_escribirlo(nombre, titulo, colores, mensaje):
     with pytest.raises(ValueError, match=mensaje):
-        sdk.Plugin(1).tema(nombre, titulo, colores)
+        sdk.Plugin(2).tema(nombre, titulo, colores)
 
 
 def test_dos_temas_con_el_mismo_nombre_se_rechazan():
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.tema("t", "T", {"acento": "#9a4a00"})
     with pytest.raises(ValueError, match="repetido"):
         plugin.tema("t", "Otro", {"acento": "#9a4a00"})
@@ -117,13 +117,13 @@ def test_un_plugin_solo_de_tema_carga_y_si_algo_falla_no_deja_nada(entorno, monk
     for nombre in ("CARGADOS", "ERRORES_CARGA", "COMANDOS_VISUALES", "UBICACIONES", "VISTAS"):
         monkeypatch.setattr(sdk, nombre, {})
     _registro, _catalogo, cargar = entorno
-    bueno = sdk.Plugin(1)
+    bueno = sdk.Plugin(2)
     bueno.tema("t", "T", {"acento": "#9a4a00"}, base="claro_moderno")
     cargar(bueno)
     assert list(temas.PLUGINS) == ["plugin_prueba__t"] and sdk.ERRORES_CARGA == {}
     temas.PLUGINS.clear()
     sdk.CARGADOS.clear()
-    malo = sdk.Plugin(1)
+    malo = sdk.Plugin(2)
     malo.tema("t", "T", {"acento": "#9a4a00"}, base="claro_moderno")
     malo.menu("m", "M", ["no_existe"])
     cargar(malo)
@@ -133,7 +133,7 @@ def test_un_plugin_solo_de_tema_carga_y_si_algo_falla_no_deja_nada(entorno, monk
 # ---------------------------------------------------------------- submenús (SDK 1.38)
 
 def _plugin_con(*menus):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     for nombre, titulo, herramientas, kw in menus:
         plugin.menu(nombre, titulo, herramientas, **kw)
     return plugin
@@ -169,7 +169,7 @@ def test_un_menu_mal_hecho_impide_cargar_el_plugin(menus, mensaje):
 ])
 def test_declarar_un_menu_mal_falla_al_escribirlo(args, mensaje):
     with pytest.raises(ValueError, match=mensaje):
-        sdk.Plugin(1).menu(*args)
+        sdk.Plugin(2).menu(*args)
 
 
 def test_el_catalogo_dice_en_que_submenu_esta_cada_herramienta(estilo, ajustes):
@@ -224,14 +224,14 @@ def test_sacar_el_plugin_quita_su_paquete(estilo):
     ({"extruir": b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (200).to_bytes(4, "big") * 2 + b"\x08\x06\x00\x00\x00"}, "PNG cuadrado"),
 ])
 def test_un_paquete_mal_hecho_impide_cargar_el_plugin(mapa, mensaje):
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.iconos("p", "P", mapa)
     with pytest.raises(ValueError, match=mensaje):
         sdk._validar_iconos(plugin, "prueba")
 
 
 def test_un_paquete_con_png_valido_se_acepta():
-    plugin = sdk.Plugin(1)
+    plugin = sdk.Plugin(2)
     plugin.iconos("p", "P", {"extruir": _png(), "vaciado": "esfera"})
     assert sdk._validar_iconos(plugin, "prueba")["plugin_prueba__p"]["iconos"]["vaciado"] == "esfera"
 
@@ -244,7 +244,7 @@ def test_un_paquete_con_png_valido_se_acepta():
 ])
 def test_declarar_un_paquete_mal_falla_al_escribirlo(args, mensaje):
     with pytest.raises(ValueError, match=mensaje):
-        sdk.Plugin(1).iconos(*args)
+        sdk.Plugin(2).iconos(*args)
 
 
 def test_el_espacio_de_trabajo_lleva_el_paquete_y_avisa_si_falta_su_plugin(estilo, ajustes):
