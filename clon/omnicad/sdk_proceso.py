@@ -82,7 +82,9 @@ METODOS = {
 ITERABLES = {"Parametros": "lee", "TablaParametros": "lee", "Documento": "lee"}      # clases cuya asa se puede recorrer (`for p in doc.parametros`)
 _COPIAS = {"Cuerpo": ("id", "nombre", "forma", "op_id", "tipo", "apariencia", "material", "componente"),
            "Plano": ("nombre", "normal", "u", "v", "origen"),
-           "Imagen": ("png", "ancho", "alto")}
+           "Imagen": ("png", "ancho", "alto"),
+           "Inferencia": ("tipo", "xy", "objetivo", "restriccion", "guias", "etiqueta", "distancia", "clase", "referencias",
+                          "punto", "persistente")}      # lo que `Trazo.candidato` le da al plugin
 
 
 def _tabla(tabla, objeto):
@@ -309,6 +311,7 @@ class Anfitrion:
         self.errores = collections.deque(maxlen=200)       # lo último que el plugin escribió en su salida de errores
         self.denegados = []                                # lo que se le negó (para mostrarlo)
         self.asas, self._por_id, self._n_asa, self._n, self._prof = {}, {}, 0, 0, 0
+        self._estables, self._estable_de, self._n_estable = weakref.WeakValueDictionary(), {}, 0   # documentos: asa negativa que dura lo que el documento; shortcut: `_estable_de` no se poda, podar si se abren cientos
         self.recorridos = []                               # P-507: sesiones que abrió `recorrer_documentos` y siguen abiertas
         self.caido = None                                 # motivo si se detuvo
         self.arranques = 0
@@ -353,7 +356,11 @@ class Anfitrion:
     def _leer(self, proceso, cola):
         try:
             while (m := codec.leer_mensaje(proceso.stdout)) is not None:
-                cola.put(m)
+                if "log" in m:                              # un `logging` del plugin: se ve aquí como si corriera aquí
+                    _n, nivel, texto = m["log"]
+                    logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", texto)   # el plugin no elige el logger
+                else:
+                    cola.put(m)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
             _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
         finally:
@@ -492,7 +499,7 @@ class Anfitrion:
 
     def _asa(self, n):
         try:
-            return self.asas[n]
+            return self._estables[n] if n < 0 else self.asas[n]
         except KeyError:
             raise PermisoDenegado("Asa inválida o vencida") from None
 
@@ -504,6 +511,13 @@ class Anfitrion:
             return nombre, {k: getattr(o, k, None) for k in _COPIAS[nombre]}
         if _tabla(LECTURAS, o) is None and _tabla(METODOS, o) is None and _tabla(ITERABLES, o) is None:
             return None
+        if type(o).__name__ == "Documento":                 # el plugin lo usa de clave entre llamadas: misma asa mientras viva
+            n = self._estable_de.get(id(o))
+            if n is None or self._estables.get(n) is not o:
+                self._n_estable -= 1
+                n = self._estable_de[id(o)] = self._n_estable
+                self._estables[n] = o
+            return n
         if id(o) not in self._por_id:
             self._n_asa += 1
             self.asas[self._n_asa] = o
@@ -563,6 +577,9 @@ class Anfitrion:
             return self._enc(objeto[clave]) if op == "item" else clave in objeto
         if op == "llamar":
             return self._herramienta(m)
+        if op == "dependencia":                     # el otro plugin, ¿sigue activo y en la versión que se pidió?
+            from . import sdk
+            return sdk._comprobar_dependencia(m["n"], m["v"])
         if op in ("doc_listar", "doc_abrir", "doc_guardar", "doc_cerrar"):
             return self._recorrer(op, m)
         if op == "resolver":
@@ -625,7 +642,8 @@ class Anfitrion:
     # ---- funciones y métodos del plugin
     def funcion(self, n, args, kw, tope=TOPE_LLAMADA):
         self.asegurar(tope)
-        return self._dec(self.llamar("funcion", tope, fn=n, a=self._enc(args), kw=self._enc(kw)))
+        return self._dec(self.llamar("funcion", tope, fn=n, a=self._enc(args), kw=self._enc(kw),
+                                       prefs=self._enc(self._prefs())))
 
     def metodo_op(self, k, metodo, paso, args):
         self.asegurar(TOPE_LLAMADA)

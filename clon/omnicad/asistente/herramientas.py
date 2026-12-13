@@ -26,7 +26,7 @@ PERMISOS = ("cada_paso", "una_vez", "nunca")
 # El catálogo dice que no modifican el documento, pero escriben en disco, tocan la biblioteca del usuario o la ventana.
 CON_EFECTOS = {
     "save_document", "export", "export_mesh", "export_drawing", "export_flat_pattern_dxf", "export_animation_video",
-    "export_hidden_line_svg", "export_sketch", "export_parameters", "get_bill_of_materials", "render_image",
+    "export_hidden_line_svg", "export_sketch", "export_parameters", "export_workspace", "get_bill_of_materials", "render_image",
     "run_graph", "discard_recoverable_document", "define_material", "delete_material", "create_sheet_metal_rule",
     "delete_sheet_metal_rule", "add_font_folder", "decal_view", "set_browser_visibility", "sketch_view",
     "create_plastic_rule", "delete_plastic_rule", "manage_command_presets", "manage_carbon_materials",
@@ -38,7 +38,8 @@ CON_EFECTOS = {
     "set_usage_logging", "mark_usage_event", "build_usage_report",  # configuración y registro de uso local (B-1084)
 }
 # Mostrar suma mover la cámara y elegir en la ventana (set_view figura como modifica, pero solo guarda la cámara).
-VISTA = {"set_view", "select_bodies", "select_entities", "find_in_window", "select_by_boundary"}
+VISTA = {"set_view", "select_bodies", "select_entities", "find_in_window", "select_by_boundary",
+        "set_clean_inspection"}   # oculta paneles y vacía la selección de la ventana, sin tocar el documento
 
 
 def en_modo(herramienta, modo):

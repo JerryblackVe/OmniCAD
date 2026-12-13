@@ -18,8 +18,8 @@ def _mostrar(monkeypatch, texto, tipo):
     falso = _Falso()
     monkeypatch.setattr(ru, "activo", falso)
     monkeypatch.setattr(mod_comando, "poner_mensaje", lambda *a: None)
-    panel = SimpleNamespace(comando=SimpleNamespace(CLAVE="extruir"), _uso_error=None, icono_mensaje=None,
-                            mensaje=None, _reubicar=lambda: None)
+    panel = SimpleNamespace(comando=SimpleNamespace(CLAVE="extruir", ERROR_EN_UN_RENGLON=False), _uso_error=None, icono_mensaje=None,
+                            mensaje=SimpleNamespace(setToolTip=lambda t: None), _reubicar=lambda: None)
     mod_comando.PanelComando._mostrar(panel, texto, tipo=tipo)
     return falso.eventos
 

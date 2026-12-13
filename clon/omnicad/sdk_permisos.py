@@ -38,9 +38,8 @@ def _permisos_de(fuentes):
             if isinstance(nodo, ast.Call) and "recorrer_documentos" in (getattr(nodo.func, "attr", None),
                                                                         getattr(nodo.func, "id", None)):
                 encontrados.add("archivos")     # P-507: abre (y guarda) documentos del disco
-            if (isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute)
-                    and isinstance(nodo.func.value, ast.Name) and nodo.func.value.id == "plugin"):
-                encontrados.add(_METODO_PERMISO.get(nodo.func.attr))
+            if isinstance(nodo, ast.Attribute) and isinstance(nodo.value, ast.Name) and nodo.value.id == "plugin":
+                encontrados.add(_METODO_PERMISO.get(nodo.attr))     # `plugin.x(...)` y también `@plugin.operacion` sin paréntesis
             elif isinstance(nodo, ast.Constant) and nodo.value == "archivo":    # un campo de archivo en una tarjeta
                 encontrados.add("archivos")
             elif isinstance(nodo, (ast.Import, ast.ImportFrom)):

@@ -20,6 +20,16 @@ from omnicad.timeline.operaciones import OpPrimitiva
 EJEMPLOS = Path(__file__).resolve().parents[2] / "clon" / "tests" / "plugins_prueba"
 
 
+def _modulo_ejemplo(carpeta, nombre):
+    """El módulo de un ejemplo cargado aquí, solo para sus funciones puras: el plugin corre aislado (P-516) y su
+    módulo vive en el proceso hijo, no en `sys.modules`."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(nombre, EJEMPLOS / carpeta / f"{nombre}.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
 @pytest.fixture
 def activar(monkeypatch, tmp_path):
     """Empaqueta un ejemplo, lo instala en una carpeta de datos temporal, lo autoriza y lo carga como al arrancar."""
@@ -100,7 +110,7 @@ def test_dialogo_placa_por_api_y_tarjeta(activar):
     sesion = api.Sesion()
     _llamar(sesion, "run_operation", type=tipo, params={})
     forma = next(iter(sesion.doc.estado_final.cuerpos.values())).forma
-    esperado = sys.modules["omnicad_plugin_placa"].volumen_esperado
+    esperado = _modulo_ejemplo("02_dialogo", "omnicad_plugin_placa").volumen_esperado
     assert geo.es_valida(forma) and geo.volumen(forma) == pytest.approx(esperado(), rel=1e-3)
     _llamar(sesion, "edit_feature", feature=sesion.doc.operaciones[-1].id,
             params={"forma": "cuadrado", "agujeros": 1})

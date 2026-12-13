@@ -100,8 +100,8 @@ def test_gestor_muestra_motivo_y_abre_preferencias(app_plugins, monkeypatch, tmp
     dlg.show()
     textos = [dlg.lista.item(i).text() for i in range(dlg.lista.count())]
     assert textos == ["prueba", "roto (no cargó)"]
-    assert dlg.lista.item(1).toolTip() == "No disponible: El plugin necesita el SDK 9.0; esta OmniCAD tiene el 1.1"
-    assert dlg.lista.item(0).toolTip() == "Plugin de prueba."
+    assert dlg._tarjetas["roto"].toolTip() == "No disponible: El plugin necesita el SDK 9.0; esta OmniCAD tiene el 1.1"
+    assert dlg._tarjetas["prueba"].toolTip() == "Plugin de prueba."   # P-492: el aviso va en la tarjeta
     dlg.lista.setCurrentRow(1)
     assert not dlg.preferencias.isEnabled() and dlg.preferencias.toolTip().startswith("No disponible:")
     assert dlg.estado.text().startswith("⚠ No cargó: ") and len(dlg.estado.text()) <= 60

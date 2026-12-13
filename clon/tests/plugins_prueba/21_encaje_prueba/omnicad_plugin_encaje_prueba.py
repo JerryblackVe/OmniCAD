@@ -4,7 +4,6 @@ Dos piezas, sin tocar el SDK: una acción que dibuja una cuadrícula de celdas (
 compuesta que levanta un pie en cada celda elegida. Medidas del pie: sistema Gridfinity (MIT, Zack Freedman),
 solo las dimensiones: celda de 42 mm, holgura de 0,25 mm por lado, pie de 0,8 + 1,8 + 2,15 mm y radio de 3,75 mm."""
 from omnicad import sdk
-from omnicad.nucleo import geometria as geo
 
 plugin = sdk.Plugin(2, sdk_minimo="1.11", descripcion="Cuadrícula de celdas y pie modular (prueba de P-498).")
 
@@ -51,7 +50,7 @@ class Pie(sdk.Compuesta):
             return f"{self.id}.c{k}"
 
         for cara in caras:
-            (x0, y0, _), (x1, y1, _) = geo.caja_envolvente(cara)
+            (x0, y0, _), (x1, y1, _) = sdk.geo.caja_envolvente(cara)
             cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
             tope_x, tope_y = (f"{x1 - x0:.9g} mm - 2 * ({v['holgura']})", f"{y1 - y0:.9g} mm - 2 * ({v['holgura']})")
             medio_x, medio_y = (f"{t} - 2 * ({v['tope']})" for t in (tope_x, tope_y))

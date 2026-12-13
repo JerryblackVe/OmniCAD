@@ -6,8 +6,10 @@ que el plugin imprime va al registro de OmniCAD, nunca al canal. Lo vivo de Omni
 estado de un paso, el trazo de un boceto) llega como referencias: cada lectura es un pedido a OmniCAD, que mira si el
 plugin tiene el permiso antes de contestar (`sdk_proceso`)."""
 import inspect
+import logging
 import os
 import sys
+import threading
 import typing
 from types import SimpleNamespace, UnionType
 
@@ -23,10 +25,12 @@ class _Orilla:
     def __init__(self, entrada, salida):
         self.entrada, self.salida, self._n = entrada, salida, 0
         self.atender = None
+        self._cerrojo = threading.Lock()          # un hilo del plugin puede escribir (log) mientras se contesta
 
     def enviar(self, mensaje):
-        self.salida.write(codec.a_bytes(mensaje))
-        self.salida.flush()
+        with self._cerrojo:
+            self.salida.write(codec.a_bytes(mensaje))
+            self.salida.flush()
 
     def pedir(self, op, **datos):
         self._n += 1
@@ -54,6 +58,16 @@ class _Orilla:
     def servir(self):
         while (mensaje := codec.leer_mensaje(self.entrada)) is not None:
             self._responder(mensaje)
+
+
+class _RegistroAlAnfitrion(logging.Handler):
+    """Manda los registros (`logging`) del plugin a OmniCAD, donde se ven igual que los de un plugin sin aislar."""
+
+    def emit(self, record):
+        try:
+            ORILLA.enviar({"log": [record.name, record.levelno, record.getMessage()[:4000]]})
+        except Exception:                          # el log nunca tumba al plugin
+            pass
 
 
 ORILLA = None
@@ -120,6 +134,13 @@ class Remoto:
         raise AttributeError("Un plugin no cambia el diseño asignando: usá las herramientas")
 
 
+_DOCUMENTOS = {}    # asa negativa (el documento, ver `_objeto` en sdk_proceso) → su Remoto: el mismo objeto cada vez, para que sirva de clave
+
+
+def _remoto(h):
+    return _DOCUMENTOS.setdefault(h, Remoto(h)) if h < 0 else Remoto(h)
+
+
 def _objeto(nombre, a):
     """Copia de una entidad, un cuerpo o un plano de OmniCAD (con sus formas ya leídas)."""
     if nombre == "Entidad":
@@ -139,7 +160,7 @@ def _funcion_del_otro(n):
 def _recibir(valor):
     if isinstance(valor, dict) and "$met" in valor:
         return Metodo(valor["h"], valor["$met"])
-    return codec.decodificar(valor, funcion=_funcion_del_otro, objeto=_objeto, referencia=Remoto, identidad=_IDENTIDAD)
+    return codec.decodificar(valor, funcion=_funcion_del_otro, objeto=_objeto, referencia=_remoto, identidad=_IDENTIDAD)
 
 
 def _enviar(valor):
@@ -215,7 +236,7 @@ def _conectar(sdk):
     sdk.resolver_seleccion = _resolver_seleccion
     sdk.resolver_perfiles = _resolver_perfiles
     sdk.preferencias_de = _preferencias
-    sdk._comprobar_dependencia = lambda *_a: None        # OmniCAD lo comprueba al cargar y al llamar
+    sdk._comprobar_dependencia = lambda nombre, minima: ORILLA.pedir("dependencia", n=nombre, v=minima)   # lo decide OmniCAD
     sdk.Plugin.mostrar, sdk.Plugin.datos, sdk.Plugin.guardar_datos = _mostrar, _datos, _guardar_datos
     sdk.aplicar_resultado = _aplicar_resultado
     _parchar_operaciones_al_importar()
@@ -312,6 +333,7 @@ def _manifiesto(plugin):
 # ---------------------------------------------------------------- lo que OmniCAD pide
 def _atender(op, m):
     if op == "funcion":
+        PREFERENCIAS.update(_recibir(m["prefs"]))
         resultado = FUNCIONES[m["fn"]](*_recibir(m["a"]), **_recibir(m["kw"]))
         return _enviar(resultado)
     if op == "metodo_op":
@@ -342,6 +364,8 @@ def principal(argv):
     sys.stdin, sys.stdout = open(os.devnull), sys.stderr
     ORILLA = _Orilla(entrada, salida)
     ORILLA.atender = _atender
+    logging.getLogger().addHandler(_RegistroAlAnfitrion())
+    logging.getLogger().setLevel(logging.INFO)
     inicio = codec.leer_mensaje(entrada)
     try:
         from pathlib import Path
