@@ -1184,10 +1184,20 @@ carga hasta que la persona lo destilde y lo vuelva a tildar. «Actualizar…» d
 si la rueda nueva no pide permisos de más. `execute_code` nunca se abre a un plugin. Un agente solo puede mirar
 (`get_plugin_permissions`); no hay herramienta que apruebe.
 
-**Qué NO está confinado todavía (fase 2, P-521):** OmniCAD filtra lo que el plugin toca *de OmniCAD* (el documento, las
-herramientas, sus datos), pero el proceso es un Python normal: el sistema operativo **no** le quita acceso a internet, a
-otros archivos de tu disco ni a lanzar programas. «Red» y «programas» quedan anotados en la aprobación pero no se
-hacen cumplir. Instalá solo plugins de gente en la que confiás.
+**Lo que además cierra el sistema operativo (P-521, Windows):** el proceso del plugin nace dentro del mismo aislamiento
+(AppContainer de privilegios reducidos) que los motores nativos: **sin red** (ni siquiera a servicios de tu propia PC),
+**sin lanzar otros programas** y **sin leer ni escribir tus archivos**: solo ve el intérprete, el código de OmniCAD, su
+propia rueda y una carpeta de trabajo suya (`plugins_trabajo/<id>` en la carpeta de datos; su `cwd`). Los permisos
+«red» y «programas» que apruebes abren justo eso y nada más; «archivos» sigue siendo lo que OmniCAD le deja hacer con tus
+archivos (exportar, importar), siempre a través de OmniCAD. Un plugin que lee o escribe tus archivos por su cuenta
+(`open(...)`) ya no puede: usá `sesion` o `sdk.llamar`. `omnicad call get_plugin_permissions plugin=<id>` muestra el
+`confinement` real de ese proceso (`enforced` cerrado, `allowed` aprobado, `not_enforced` esta máquina no puede cerrarlo).
+Si Windows no puede crear el aislamiento, el plugin carga igual pero sin él y la tarjeta y esa herramienta lo dicen:
+nunca se afirma un confinamiento que no hay. Un hijo que no arranca dentro del aislamiento no se reintenta sin él. En
+Linux: el plugin corre en el mismo aislamiento de los motores (sin red, sin programas, solo ve el intérprete, el
+código de OmniCAD, su rueda y su carpeta de trabajo), pero el filtro es de todo o nada: si aprobás «red» o «programas»,
+corre sin aislamiento y la herramienta lo dice (`backend: none`, «archivos» `not_enforced`). Si el sistema no deja crear
+el aislamiento (AppArmor), corre sin él, con aviso. macOS: sin aislamiento todavía (no hay equipo para probarlo) y se dice.
 
 **Costos:** cada plugin ocupa ~200 MB de memoria y tarda ~1,7 s en arrancar (se lanzan de a 4; 21 plugins: ~17 s en vez de ~37 s).
 Una cara o arista de un cuerpo que ya viajó al plugin vuelve como esa misma cara o arista; una forma que el plugin
