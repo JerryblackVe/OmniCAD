@@ -1984,7 +1984,7 @@ def _temas_ui():
 # Un plugin importa solo de acá. Las firmas las cuida tests/test_sdk_firmas.py. Se importan al pedirlas porque
 # timeline y api importan este módulo.
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
-        "es_valida", "longitud")
+        "es_valida", "longitud", "caja_envolvente")
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",

@@ -235,7 +235,11 @@ class Anfitrion:
     def _leer(self, proceso, cola):
         try:
             while (m := codec.leer_mensaje(proceso.stdout)) is not None:
-                cola.put(m)
+                if "log" in m:                              # un `logging` del plugin: se ve aquí como si corriera aquí
+                    nombre, nivel, texto = m["log"]
+                    logging.getLogger(nombre).log(nivel, "%s", texto)
+                else:
+                    cola.put(m)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
             _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
         finally:
@@ -443,6 +447,9 @@ class Anfitrion:
             return self._enc(objeto[clave]) if op == "item" else clave in objeto
         if op == "llamar":
             return self._herramienta(m)
+        if op == "dependencia":                     # el otro plugin, ¿sigue activo y en la versión que se pidió?
+            from . import sdk
+            return sdk._comprobar_dependencia(m["n"], m["v"])
         if op in ("doc_listar", "doc_abrir", "doc_guardar", "doc_cerrar"):
             return self._recorrer(op, m)
         if op == "resolver":

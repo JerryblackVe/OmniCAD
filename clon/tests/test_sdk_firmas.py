@@ -27,6 +27,7 @@ FIRMAS = {
     "geo.centro_masa": "(forma, superficie=False)",
     "geo.es_valida": "(forma)",
     "geo.longitud": "(forma)",
+    "geo.caja_envolvente": "(forma)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",
@@ -47,7 +48,7 @@ FIRMAS = {
                      "contexto=None)",
     # SDK 1.23: barras de botones y datos de un panel
     "Plugin.barra": "(self, nombre, titulo, botones, *, icono='caja', ayuda)",
-    "Tabla": "(columnas: tuple, filas: tuple) -> None",
+    "Tabla": "(columnas: tuple, filas: tuple, al_elegir: str = '') -> None",
     "Grafico": "(etiquetas: tuple, valores: tuple, tipo: str = 'barras', titulo: str = '') -> None",
     "Imagen": "(png: bytes, texto: str = '') -> None",
     "llamar": "(sesion, nombre, args=None)",

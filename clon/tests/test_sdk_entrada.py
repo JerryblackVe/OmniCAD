@@ -1,8 +1,6 @@
 """P-427 (SDK 1.22): puntero y teclado de la vista y del boceto para plugins, con el ejemplo 15_arrastre instalado de
 verdad: el reparto, la herramienta `send_plugin_input` y la ventana con eventos simulados (nunca el cursor real)."""
 import os
-import sys
-from types import SimpleNamespace
 
 import pytest
 
@@ -117,7 +115,7 @@ def ventana(activar, monkeypatch, tmp_path):  # noqa: F811
     v.resize(1300, 900)
     v.show()
     v.set_documento(Documento())
-    sys.modules["omnicad_plugin_arrastre"].poner(SimpleNamespace(doc=v.doc), {})
+    _llamar(api.Sesion(v.doc), MARCA)                 # el plugin corre en otro proceso (P-516): se lo pide por la API
     QTest.qWait(100)
     yield v
     if v.modo_boceto.activo:
