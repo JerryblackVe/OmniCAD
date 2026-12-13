@@ -184,6 +184,19 @@ def _dar_permiso(ruta, permisos):
                 a.k32.LocalFree(puntero)
 
 
+def permitir_archivo(ruta, escribir):
+    """B-1220: el archivo que la persona eligió para un plugin: leerlo o, con `escribir`, escribirlo. El perfil no puede
+    crear en la carpeta de la persona, así que un archivo nuevo se crea vacío acá (uno que existe no se pisa; devuelve
+    True si lo creó). Solo esa ruta: el resto de la carpeta sigue cerrado. El perfil es uno por usuario de Windows y el
+    permiso no se retira: lo que la persona eligió queda abierto a los plugins confinados y a los motores nativos."""
+    ruta = Path(ruta)
+    creado = escribir and not ruta.exists()
+    if creado:
+        ruta.touch()
+    _dar_permiso(ruta, _MODIFICAR if escribir else _LEER_EJECUTAR)
+    return creado
+
+
 def carpeta_temporal(trabajo):
     """El sistema pone TEMP/TMP de un AppContainer en `%LOCALAPPDATA%\\Packages\\<perfil>\\AC\\Temp` y no la crea:
     LOCALAPPDATA apunta a la carpeta del trabajo, así que lo que el motor escribe cuenta para su tope de disco."""

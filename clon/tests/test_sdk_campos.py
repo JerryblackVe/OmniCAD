@@ -1,5 +1,6 @@
 """P-401 · Campos de tarjeta del SDK 1.12: archivo, color, deslizador, calculado y «mostrar según otro campo».
 Se prueban en la declaración, por MCP/CLI y en la tarjeta de la ventana."""
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -315,3 +316,30 @@ def test_con_letra_grande_y_nombre_largo_la_tarjeta_no_se_corta(activar, ventana
     finally:
         ventana.prefs["interfaz/tamano_pct"] = 100       # la letra es de toda la aplicación
         ventana.aplicar_tema()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="el confinamiento por AppContainer es de Windows")
+def test_al_plugin_confinado_solo_se_le_abre_lo_que_la_persona_eligio(monkeypatch, tmp_path):
+    """B-1220: lo elegido se abre (leer o escribir según el modo) y una ruta que vino con el diseño sigue cerrada."""
+    from omnicad import sdk_aislamiento_nativo, sdk_contenedor_windows as contenedor
+    abiertos = []
+    monkeypatch.setattr(sdk_aislamiento_nativo, "usa_appcontainer", lambda: True)
+    monkeypatch.setattr(contenedor, "permitir_archivo", lambda ruta, escribir: abiertos.append((ruta, escribir)))
+    elegido, ajeno = str(tmp_path / "elegido.csv"), str(tmp_path / "ajeno.csv")
+    sdk._permitir_archivo(elegido)
+    campos = [("destino", "Destino", "archivo", {"modo": "guardar"}), ("origen", "Origen", "archivo", {}),
+              ("varios", "Varios", "archivo", {"modo": "varios"}), ("carpeta", "Carpeta", "archivo", {"modo": "carpeta"})]
+    sdk._abrir_elegidos(campos, {"destino": elegido, "origen": ajeno, "varios": [ajeno, elegido], "carpeta": elegido})
+    assert abiertos == [(elegido, True), (elegido, False)]
+
+
+def test_un_archivo_nuevo_se_crea_vacio_y_uno_existente_no_se_pisa(monkeypatch, tmp_path):
+    if sys.platform != "win32":
+        pytest.skip("el confinamiento por AppContainer es de Windows")
+    from omnicad import sdk_contenedor_windows as contenedor
+    monkeypatch.setattr(contenedor, "_dar_permiso", lambda ruta, permisos: None)
+    nuevo, viejo = tmp_path / "nuevo.txt", tmp_path / "viejo.txt"
+    viejo.write_text("datos", encoding="utf-8")
+    assert contenedor.permitir_archivo(nuevo, True) is True
+    assert contenedor.permitir_archivo(viejo, True) is False
+    assert nuevo.read_bytes() == b"" and viejo.read_text(encoding="utf-8") == "datos"

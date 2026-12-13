@@ -1281,7 +1281,7 @@ si la rueda nueva no pide permisos de más. `execute_code` nunca se abre a un pl
 propia rueda y una carpeta de trabajo suya (`plugins_trabajo/<id>` en la carpeta de datos; su `cwd`). Los permisos
 «red» y «programas» que apruebes abren justo eso y nada más; «archivos» sigue siendo lo que OmniCAD le deja hacer con tus
 archivos (exportar, importar), siempre a través de OmniCAD. Un plugin que lee o escribe tus archivos por su cuenta
-(`open(...)`) ya no puede: usá `sesion` o `sdk.llamar`. `omnicad call get_plugin_permissions plugin=<id>` muestra el
+(`open(...)`) ya no puede: usá `sesion` o `sdk.llamar`. **Una excepción (B-1220, Windows):** el archivo que elegís vos en un campo «archivo» de la tarjeta de una acción (abrir, varios o guardar) sí lo puede leer o escribir el plugin, ese archivo y no su carpeta; si es nuevo, OmniCAD lo crea vacío antes y lo borra si la acción falla. Ese permiso no se retira: el archivo elegido queda abierto a los plugins aislados y a los motores nativos. Todavía no vale para carpetas, ni para un paso del timeline, ni en Linux. `omnicad call get_plugin_permissions plugin=<id>` muestra el
 `confinement` real de ese proceso (`enforced` cerrado, `allowed` aprobado, `not_enforced` esta máquina no puede cerrarlo).
 Si Windows no puede crear el aislamiento, el plugin carga igual pero sin él y la tarjeta y esa herramienta lo dicen:
 nunca se afirma un confinamiento que no hay. Un hijo que no arranca dentro del aislamiento no se reintenta sin él. En

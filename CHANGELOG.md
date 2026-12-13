@@ -121,6 +121,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins aislados:** un plugin ya puede leer y escribir el archivo que elegís en su tarjeta (por ejemplo, para exportar una tabla); nada más de esa carpeta.
 - **Asistente en modo Explicar:** ya no puede guardar el espacio de trabajo en un archivo.
 - **Plugins con asa propia:** el asa de un plugin vuelve a arrastrarse con el mouse y a mover el objeto.
 - **Bocetos:** el punto del origen ya no se pone violeta al tocarlo con el mouse: se ve siempre igual.
