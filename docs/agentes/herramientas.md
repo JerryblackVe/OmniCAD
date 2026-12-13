@@ -6787,7 +6787,7 @@ Cualquier operación, receta, código y guía.
 | [`cancel_plugin_optimization`](#cancel_plugin_optimization) | no | Solicita cancelar una optimización de esta sesión; conserva corridas y resultados anteriores. |
 | [`get_plugin_python_runtimes`](#get_plugin_python_runtimes) | no | Consulta los intérpretes Python incluidos en un plugin nativo, sin ejecutar ni conceder permisos. |
 | [`get_plugin_dependencies`](#get_plugin_dependencies) | no | Consulta bibliotecas y dependencias científicas declaradas por motor de un plugin, sin ejecutar. |
-| [`get_plugin_permissions`](#get_plugin_permissions) | no | Qué aprobó la persona de un plugin .whl y qué hizo su proceso: si la aprobación sigue valiendo para la rueda actual (se ata al hash), los permisos aprobados y los que su código declara, cuáles hace cumplir OmniCAD (lee, cambia, datos, eventos, archivos) y cuáles NO están confinados por el sistema operativo todavía (red, programas), y el estado del proceso: vivo, reinicios, lo que se le negó y lo último que escribió en su salida de errores. |
+| [`get_plugin_permissions`](#get_plugin_permissions) | no | Qué aprobó la persona de un plugin .whl y qué hizo su proceso: si la aprobación sigue valiendo para la rueda actual (se ata al hash), los permisos aprobados y los que su código declara, cuáles hace cumplir OmniCAD (lee, cambia, datos, eventos, archivos) y cuáles NO están confinados por el sistema operativo todavía (red, programas), y el estado del proceso: vivo, reinicios, lo que se le negó y lo último que escribió en su salida de errores; «deferred» es true mientras el plugin está registrado desde su manifiesto guardado y su proceso aún no arrancó (arranca en el primer uso). |
 | [`report_issue_url`](#report_issue_url) | no | Prepara un issue de GitHub con el texto elegido, la versión y el SO. Solo devuelve la URL: no abre el navegador, no envía datos ni lee el registro local. |
 | [`get_usage_settings`](#get_usage_settings) | no | Devuelve todas las opciones del registro LOCAL (valores actuales, rango y valor de fábrica) y su estado: espacio usado, sesiones, carpeta y si está pausado por poco disco. |
 | [`set_usage_logging`](#set_usage_logging) | no | Prende o apaga el registro LOCAL de uso y cambia sus opciones (retención, topes, modo detallado). |
@@ -7245,7 +7245,7 @@ Consulta bibliotecas y dependencias científicas declaradas por motor de un plug
 
 ### `get_plugin_permissions`
 
-Qué aprobó la persona de un plugin .whl y qué hizo su proceso: si la aprobación sigue valiendo para la rueda actual (se ata al hash), los permisos aprobados y los que su código declara, cuáles hace cumplir OmniCAD (lee, cambia, datos, eventos, archivos) y cuáles NO están confinados por el sistema operativo todavía (red, programas), y el estado del proceso: vivo, reinicios, lo que se le negó y lo último que escribió en su salida de errores. No aprueba ni cambia nada.
+Qué aprobó la persona de un plugin .whl y qué hizo su proceso: si la aprobación sigue valiendo para la rueda actual (se ata al hash), los permisos aprobados y los que su código declara, cuáles hace cumplir OmniCAD (lee, cambia, datos, eventos, archivos) y cuáles NO están confinados por el sistema operativo todavía (red, programas), y el estado del proceso: vivo, reinicios, lo que se le negó y lo último que escribió en su salida de errores; «deferred» es true mientras el plugin está registrado desde su manifiesto guardado y su proceso aún no arrancó (arranca en el primer uso). No aprueba ni cambia nada.
 
 - Modifica el documento: no.
 - Parámetros:

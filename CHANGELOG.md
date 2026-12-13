@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** abrir OmniCAD con muchos plugins instalados es más rápido: con 23 plugins la carga baja de ~3,9 s a ~0,1 s (Windows) porque cada plugin arranca recién cuando lo usás (el primer uso tarda ~0,3 s).
 - **Plugins en su propio proceso:** cada plugin `.whl` corre aparte y solo puede lo que aprobaste al tildarlo (leer, cambiar el diseño, datos, archivos); si su archivo cambia, su tarjeta en Archivo › Plugins dice «Rueda cambió» y un botón «Aprobar…» lo vuelve a aprobar. Un plugin que falla ya no tumba OmniCAD. Todavía no se le corta el acceso a internet ni a lanzar programas.
 - **Plugins:** una herramienta puede ofrecer sus opciones como un mosaico de miniaturas (con el nombre al pasar el mouse) en vez de una lista de texto.
 - **Plugins › Instalar desde URL:** pegás el enlace de un plugin de una release de GitHub y OmniCAD lo baja; antes de instalarlo te muestra lo que va a tocar, igual que con un archivo de tu computadora. Solo acepta https y github.com.
