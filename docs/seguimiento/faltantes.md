@@ -167,7 +167,7 @@ Abierto 2 · Parcial 2. Especificación: [brechas_blender.md](../referencia/brec
 | B12 | Esparcir copias sobre una superficie | Abierto | Media | Tipo «Sobre superficie» del Patrón con densidad y semilla | timeline/ops_solido.py OpPatron: rectangular, circular, ruta, puntos; sin esparcir | 2026-10-20 |
 | B10 | Ajustar a superficie (Shrinkwrap) | Abierto | Alta | Llevar curvas, mallas o puntos a una superficie (más cercano, eje o normal) | sin código (grep shrinkwrap/ajustar a superficie) | 2026-10-20 |
 | B2 | Revisión de impresión 3D (espesor, voladizos, aristas filosas) | Parcial | Media | Lista con clic por problema y mapa de color sobre la pieza | 4fca4c7; nucleo/revision.py revisar_impresion; api check_printability; tests/test_revision.py; tests/test_api_revision.py | 2026-10-20 |
-| B7 | Imán (snapping) completo en el visor | Parcial | Alta | Barra de imanes: vértice, arista, cara, centro de arista, perpendicular, varios a la vez Gerardo 11/12: enganche al arrastrar la tríada de Mover/copiar (reusar `timeline/enganche.py`). | ui/manipuladores.py:51,297-347 (enganche a centro de cara, esquinas y puntos medios al ubicar) | 2026-10-20 |
+| B7 | Imán (snapping) completo en el visor | Parcial | Alta | Barra de imanes: vértice, arista, cara, centro de arista, perpendicular, varios a la vez Gerardo 11/12: enganche al arrastrar la tríada de Mover/copiar (reusar `timeline/enganche.py`). | ui/manipuladores.py:51,297-347 (enganche a centro de cara, esquinas y puntos medios al ubicar); tríada de Mover/copiar con `Modelo` de enganche, esfera y flechas (test_p453_iman_mover); falta la barra de imanes | 2026-10-20 |
 
 ## Rhino 8
 

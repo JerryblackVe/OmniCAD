@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QTab
 
 from ...nucleo.analisis import TABLA_MATERIALES as MATERIALES
 from ...nucleo import solidos_modificar as sm
+from ...timeline import enganche
 from ...timeline.operaciones import OPERACIONES_COMBINAR, OpCombinar, espesor_plastico
 from ...timeline.ops_modificar import (TIPOS_MOVIMIENTO, OpAlinear, OpApoyar, OpBorrarCaras, OpChaflan, OpDesfaseAristas,
                                        OpDesfaseCara, OpEliminarOperaciones,
@@ -949,6 +950,10 @@ def _imanes_otros_cuerpos(ctx, ids, mp, geo):
                 puntos += [p for p, _t in mp.puntos_enganche_cara(cara)]
         except Exception:  # noqa: BLE001 — un cuerpo sin enganches no frena a los demás
             continue
+    try:        # B7: lo mismo que ve el cursor del boceto (`timeline/enganche.py`): vértices, medios y centros de aristas, bocetos, puntos
+        puntos += [*enganche.modelo_de(ctx.estado, None, ids).xyz[:600]]
+    except Exception:  # noqa: BLE001 — sin modelo de enganche quedan los de las caras
+        pass
     return puntos
 
 
