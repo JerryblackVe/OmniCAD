@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · P-529 paso 1 (SDK 1.47).** `sdk.geo.caja_envolvente` y `sdk.geo.booleano` (unir/cortar/intersecar); firmas fijadas; ejemplo geo_ampliada. Test: test_p529_geo_ampliada. Faltan offset de contorno, loft y texto.
 - **2026-12-13 · SDK · P-531.** `AsaPropia` va en campos `deslizador` y `rango`: `mover` los escribe (tope y decimales; rango [desde, hasta] con desde ≤ hasta, pide `donde`+`mover`); sin caja de valor. `sdk.py`, `ui/comandos/plugins.py`, `drag_plugin_handle`; test_p531 (6) y doc. Rojos ya en main: B-1219.
 - **2026-12-13 · P-527 (SDK 1.46).** Extra `oculto` (campo que no se dibuja pero es parámetro) y `mover` escribe también «texto» y «celdas». Test: test_p527_campo_oculto (8). Ejemplo campo_oculto.
 - **2026-12-13 · P-533 docs SDK.** README de plugins: OCP directo en API 2, recetas (entero con AsaPropia, celdas 16×16, CornerMin/Max().Coord()); mensaje de rueda cambiada manda al botón «Aprobar…». Test: test_p533_recetario.py (con un .whl real bajo AppContainer).
