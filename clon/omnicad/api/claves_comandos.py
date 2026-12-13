@@ -136,6 +136,7 @@ CLAVES = frozenset({
     "remallar",
     "reparar_cuerpo",
     "reparar_malla",
+    "repartir",
     "replegar",
     "repujado",
     "restriccion_componentes",

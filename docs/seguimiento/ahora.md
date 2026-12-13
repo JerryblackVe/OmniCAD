@@ -38,8 +38,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
 | 17 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
 | 19 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
-| 20 | P-437 | Smart Gizmo (Gerardo 11/12): Simetría y ejes principales |
-| 21 | P-438 | Smart Gizmo (Gerardo 11/12): Repartir piezas y apoyar en cualquier plano |
 | 29 | ASM-23 | Componentes (revisión 11/12): insertar un diseño sin aplanarlo |
 | 30 | ASM-18 | Componentes (revisión 11/12): «Crear componentes a partir de cuerpos»: uno por cuerpo |
 

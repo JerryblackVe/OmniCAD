@@ -10,8 +10,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Mover/copiar:** al arrastrar las flechas de la tríada se enganchan a vértices, medios y centros de aristas, el origen y puntos de otros cuerpos, como ya hacía la esfera.
-- **Mover/copiar:** los agentes pueden pedir los ejes principales y los planos de simetría de una pieza (`suggest_move_axes`) y mover o girar sobre esos ejes (`frame_body`).
-- **Repartir piezas:** los agentes pueden repartir varios cuerpos sobre un eje con separación pareja (`distribute_bodies`: huecos iguales, centros parejos o separación fija); apoyar en cualquier plano ya se podía.
+- **Mover/copiar:** en «Más opciones», «Ejes principales de la pieza»: la tríada y las distancias X, Y, Z siguen los ejes del primer cuerpo (su lado largo, ancho y alto) en lugar de los del diseño; los agentes también los piden (`suggest_move_axes`, `frame_body`).
+- **Repartir:** nuevo comando en Modificar para repartir varios cuerpos sobre un eje (X, Y, Z u otro eje o arista) con huecos iguales, centros parejos o separación fija; los agentes lo tienen como `distribute_bodies`. Apoyar en cualquier plano ya se podía.
 - **Mover/copiar › Componentes:** moverlos, girarlos o copiarlos arrastra también sus subcomponentes, y mientras se mueve se ve el fantasma de todo el conjunto con la regla en vivo.
 - **Mover/copiar:** al mover o girar se ven guías punteadas por eje (X rojo, Y verde, Z azul) y la medida de cada eje junto a la distancia, sin crear pasos.
 - **Mover/copiar:** al elegir una arista de un hueco que no es redondo (por ejemplo rectangular), el punto es el centro del hueco y no el de la cara.
