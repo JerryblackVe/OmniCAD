@@ -63,6 +63,7 @@ LECTURAS = {
     "Parametro": {"nombre": "lee", "expresion": "lee", "valor": "lee"},
     "CuerpoExportado": {"nombre": "lee", "color": "lee", "forma": "lee"},
     "Tarjeta": {"comando": "lee", "valores": "lee"},      # SDK 1.42: la tarjeta abierta, en un evento
+    "Contexto": {"previa_aproximada": "lee"},             # SDK 1.45: la previa barata de `PREVIA_APROXIMADA` (README)
 }
 # clase → {método: permiso}
 METODOS = {
