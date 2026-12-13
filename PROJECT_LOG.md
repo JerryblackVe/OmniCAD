@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · Traspaso B-1217 (2.ª parte).** Rama item/B-1217 (main traído): cerrados B-1217, 1171, 1208, 1209, 1211, 1212, 1213, 1214 (un commit cada uno). Sin commitear: ajuste de log en `sdk_proceso._leer` (logger fijo `omnicad.plugin.<nombre>`, nivel acotado) tras ponytail-review. Falta: B-1218 (corrida `tests/test_sdk_*.py` con PYTHONTRACEMALLOC=15 en segundo plano → `D:/tmp_sesion/b1218.txt`; si dio ResourceWarning, hallar el recurso abierto), P-517, P-520, CHANGELOG (export_workspace en Explicar, asas de plugin). Test_sdk_firmas pasa (3).
 - **2026-12-13 · B-1217.** Cerrado: asa estable del Documento entre llamadas (asa negativa en sdk_proceso, Remoto cacheado en el hijo) y Inferencia viaja como copia a plugins aislados. Test: test_sdk_documento_estable (2), test_sdk_entrada, test_sdk_enganche, test_sdk_ejemplos (29). ruff limpio.
 - **2026-12-13 · B-1209.** Transformar componentes: _PanelTransformar.avisar_choque (el gestor lo llama al soltar un asa; la prueba se colgaba). Test: test_gizmo_animacion (6).
 - **2026-12-13 · B-1211.** Mismo arreglo que B-1208 (ui/comandos/plugins.py › _AsaPropia).

@@ -311,7 +311,7 @@ class Anfitrion:
         self.errores = collections.deque(maxlen=200)       # lo último que el plugin escribió en su salida de errores
         self.denegados = []                                # lo que se le negó (para mostrarlo)
         self.asas, self._por_id, self._n_asa, self._n, self._prof = {}, {}, 0, 0, 0
-        self._estables, self._estable_de, self._n_estable = weakref.WeakValueDictionary(), {}, 0   # documentos: asa negativa que dura lo que el documento
+        self._estables, self._estable_de, self._n_estable = weakref.WeakValueDictionary(), {}, 0   # documentos: asa negativa que dura lo que el documento; shortcut: `_estable_de` no se poda, podar si se abren cientos
         self.recorridos = []                               # P-507: sesiones que abrió `recorrer_documentos` y siguen abiertas
         self.caido = None                                 # motivo si se detuvo
         self.arranques = 0
@@ -357,8 +357,8 @@ class Anfitrion:
         try:
             while (m := codec.leer_mensaje(proceso.stdout)) is not None:
                 if "log" in m:                              # un `logging` del plugin: se ve aquí como si corriera aquí
-                    nombre, nivel, texto = m["log"]
-                    logging.getLogger(nombre).log(nivel, "%s", texto)
+                    _n, nivel, texto = m["log"]
+                    logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", texto)   # el plugin no elige el logger
                 else:
                     cola.put(m)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
