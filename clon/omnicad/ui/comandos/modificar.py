@@ -1309,7 +1309,7 @@ class MoverCopiar(Comando):
                 except Exception:  # noqa: BLE001
                     return []
                 return [mp.Flecha("distancia", centro, d)]
-            return [mp.Triada(centro + [L("dx"), L("dy"), L("dz")] @ E, giros=None, imanes=imanes, ejes=E)]
+            return [mp.Triada(centro + [L("dx"), L("dy"), L("dz")] @ E, giros=None, compacta=True, imanes=imanes, ejes=E)]   # B-1207: la misma tríada que Libre
         if tipo == "rotacion" and v.get("eje"):
             try:
                 punto, d = ent.como_eje(mp.entidad(v["eje"][0], ctx.estado))
@@ -1322,7 +1322,7 @@ class MoverCopiar(Comando):
         if tipo == "punto_a_posicion":
             # B-1189: con la posición sin tocar («0 mm» en los tres) la tríada nace en el centro del sólido, como en los demás tipos
             intacta = all(str(v.get(k) or "0 mm").strip() in ("0", "0 mm") for k in "xyz")
-            return [mp.Triada(centro if intacta else [L(k) for k in "xyz"], claves=("x", "y", "z"), giros=None)]
+            return [mp.Triada(centro if intacta else [L(k) for k in "xyz"], claves=("x", "y", "z"), giros=None, compacta=True)]
         return []
 
     def desde_op(self, op, ctx):
