@@ -74,6 +74,8 @@ Los dos dicts posibles con `--json`:
 | [`plugin-optimization`](#plugin-optimization) | consultar optimizaciones guardadas |
 | [`plugin-python`](#plugin-python) | ver el Python incluido en un plugin nativo, sin ejecutarlo |
 | [`plugin-dependencies`](#plugin-dependencies) | ver las bibliotecas científicas incluidas en un plugin nativo, sin ejecutarlo |
+| [`plugin-check`](#plugin-check) | revisar un paquete de plugin sin ejecutarlo |
+| [`plugin-test`](#plugin-test) | probar un plugin con casos de un archivo JSON (entrada, resultado, volumen, caja) |
 
 ### tools
 
@@ -422,6 +424,22 @@ omnicad plugin-isolation --json
 
 Comprueba los controles de aislamiento del sistema sin lanzar un plugin ni abrir un documento.
 Devuelve el mismo estado y motivo que `get_native_isolation_status`: código 0 si está disponible y 1 si falta un control.
+
+### plugin-check
+
+```sh
+omnicad plugin-check mi_plugin-0.1.0-py3-none-any.whl --json
+```
+
+Revisa un paquete `.whl` u `.omplugin` sin importarlo ni ejecutarlo (misma revisión que `check_plugin_package`): permisos que pide, formato, firma. Salida: 0 si no hay problemas, 1 si los hay, 2 por error de uso.
+
+### plugin-test
+
+```sh
+omnicad plugin-test mi_plugin.whl casos.json --strict --json
+```
+
+Prueba un plugin sin escribir tests: lo carga en una carpeta de datos temporal (no toca lo instalado), lo aprueba con lo que su código declara y corre cada caso del JSON (herramienta u operación, resultado esperado, volumen, caja). `--strict` falla si el plugin ofrece algo sin caso; `--allow archivos red programas` concede esos permisos delicados (por defecto no se dan). Salida: 0 todo bien, 1 falló un caso o falta uno con `--strict`, 2 por error de uso. Formato de los casos: [plugins/README.md](../plugins/README.md).
 
 ### plugin-plot
 

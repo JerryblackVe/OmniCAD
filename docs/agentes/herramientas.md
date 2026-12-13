@@ -6766,6 +6766,8 @@ Cualquier operación, receta, código y guía.
 | [`get_plugin_data`](#get_plugin_data) | no | Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo. |
 | [`set_plugin_data`](#set_plugin_data) | sí | Guarda datos de un plugin dentro del archivo, en el documento o en un cuerpo: reemplaza los que había y {} los borra. |
 | [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. |
+| [`test_plugin`](#test_plugin) | no | Prueba un plugin .whl (o su carpeta) con casos de un archivo JSON: entrada, resultado esperado, volumen o caja envolvente. |
+| [`get_plugin_capabilities`](#get_plugin_capabilities) | no | Qué ofrece esta OmniCAD a los plugins: la versión del SDK y cada capacidad opcional (paneles vivos, trabajos largos, macros…) con true o false. |
 | [`download_plugin`](#download_plugin) | no | Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y lo revisa sin ejecutarlo, como `check_plugin_package`. Solo https y solo github.com, con tope de tamaño. |
 | [`pack_plugin`](#pack_plugin) | no | Arma el paquete .whl instalable de un plugin desde su carpeta con pyproject.toml, sin pip ni red, y lo valida como al instalarlo. |
 | [`reload_plugin`](#reload_plugin) | sí | Vuelve a cargar un plugin ya activado (.whl, o .omplugin con tarjeta) sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. |
@@ -7024,6 +7026,25 @@ Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su códi
 - Parámetros:
   - `path` (texto; obligatorio): ruta del archivo .whl o .omplugin.
 - CLI: `omnicad call check_plugin_package --doc pieza.omnicad path=…`
+
+### `test_plugin`
+
+Prueba un plugin .whl (o su carpeta) con casos de un archivo JSON: entrada, resultado esperado, volumen o caja envolvente. Lo carga en una carpeta de datos temporal (no toca lo instalado) y aprueba solo lee, cambia, datos y eventos: nunca archivos, red ni programas. Con strict falla si algo que el plugin ofrece no tiene caso. Formato en docs/plugins/README.md › «Probar un plugin».
+
+- Modifica el documento: no.
+- Parámetros:
+  - `path` (texto; obligatorio): ruta del .whl, o de la carpeta del plugin (con pyproject.toml).
+  - `cases` (texto; obligatorio): ruta del archivo JSON con los casos.
+  - `strict` (true/false; opcional, por defecto `false`): si es true, falla cuando una herramienta, acción u operación del plugin no tiene caso.
+- CLI: `omnicad call test_plugin --doc pieza.omnicad path=… cases=…`
+
+### `get_plugin_capabilities`
+
+Qué ofrece esta OmniCAD a los plugins: la versión del SDK y cada capacidad opcional (paneles vivos, trabajos largos, macros…) con true o false. Un plugin la consulta con `sdk.ofrece("nombre")` para degradarse en vez de exigir una versión y no cargar.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call get_plugin_capabilities --doc pieza.omnicad`
 
 ### `download_plugin`
 

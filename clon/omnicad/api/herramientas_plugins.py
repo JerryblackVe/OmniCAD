@@ -4,8 +4,11 @@
 Ruedas `.whl`: instalar, actualizar, eliminar y autorizar siguen siendo decisiones locales de la persona (Archivo ›
 Plugins). Paquetes nativos `.omplugin`: un agente puede instalarlos, actualizarlos y quitarlos, pero quedan inactivos
 hasta que la persona los autoriza en la ventana; ninguna herramienta de acá concede (test_sdk_gestor_nativo)."""
+import json
 import math
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_permisos
@@ -176,6 +179,7 @@ def drag_plugin_handle(sesion, operation: str, field: str, measure: list[float],
 # claves de un evento sintético y cuántos números lleva cada una (las de la ventana: docs/plugins/README.md)
 _NUMEROS_EVENTO = {"pixel": 2, "xy": 2, "punto": 3, "mm_por_pixel": 0, "pasos": 0}
 _BOTONES = ("izquierdo", "derecho", "medio")
+TIMEOUT_PRUEBA = 300     # segundos que puede tardar `test_plugin` (carga el plugin y corre todos sus casos)
 
 
 def _detalle_de_entrada(evento, arrastro):
@@ -378,6 +382,43 @@ def check_plugin_package(sesion, path: str):
     except Exception as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
     return {"id": punto.name, "entry_point": punto.value, "valid": True, "touches": sdk_permisos.permisos_paquete(ruta)}
+
+
+@herramienta("test_plugin", "avanzado", "Prueba un plugin .whl (o su carpeta) con casos de un archivo JSON: entrada, resultado "
+             "esperado, volumen o caja envolvente. Lo carga en una carpeta de datos temporal (no toca lo instalado) y aprueba "
+             "solo lee, cambia, datos y eventos: nunca archivos, red ni programas. Con strict falla si algo que el plugin "
+             "ofrece no tiene caso. Formato en docs/plugins/README.md › «Probar un plugin».")
+def test_plugin(sesion, path: str, cases: str, strict: bool = False):
+    """
+    path: ruta del .whl, o de la carpeta del plugin (con pyproject.toml).
+    cases: ruta del archivo JSON con los casos.
+    strict: si es true, falla cuando una herramienta, acción u operación del plugin no tiene caso.
+    """
+    for ruta in (path, cases):
+        if not Path(ruta).exists():
+            raise error("FILE_NOT_FOUND", f"No existe {ruta}")
+    # En otro proceso: probar cambia el estado global de `sdk` y no debe tocar el de esta sesión.
+    pedido = ["--cli"] if getattr(sys, "frozen", False) else ["-m", "omnicad.cli"]
+    try:
+        corrida = subprocess.run([sys.executable, *pedido, "plugin-test", str(path), str(cases), "--json",
+                                  *(["--strict"] if strict else [])], capture_output=True, timeout=TIMEOUT_PRUEBA,
+                                 cwd=Path(__file__).resolve().parents[2], env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    except subprocess.TimeoutExpired:
+        raise error("OPERATION_FAILED", f"La prueba pasó de {TIMEOUT_PRUEBA} s y se cortó.") from None
+    except OSError as exc:
+        raise error("OPERATION_FAILED", f"No se pudo lanzar la prueba: {exc}") from None
+    try:
+        return json.loads(corrida.stdout.decode("utf-8"))["result"]
+    except (ValueError, KeyError):
+        motivo = corrida.stderr.decode("utf-8", errors="replace").strip().splitlines()
+        raise error("INVALID_ARGUMENTS", motivo[-1] if motivo else "La prueba no devolvió un informe.") from None
+
+
+@herramienta("get_plugin_capabilities", "avanzado", "Qué ofrece esta OmniCAD a los plugins: la versión del SDK y cada capacidad "
+             "opcional (paneles vivos, trabajos largos, macros…) con true o false. Un plugin la consulta con "
+             "`sdk.ofrece(\"nombre\")` para degradarse en vez de exigir una versión y no cargar.")
+def get_plugin_capabilities(sesion):
+    return {"sdk_version": sdk.VERSION_SDK, "capabilities": sdk.capacidades()}
 
 
 @herramienta("download_plugin", "avanzado", "Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y "

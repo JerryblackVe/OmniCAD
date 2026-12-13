@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.50** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.51** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -1299,6 +1299,46 @@ comandos, menús y botones y recalcula sus pasos en todas las pestañas.
   «Mostrar los detalles…» antes de confirmar.
 - Un test con pytest: copiá el patrón de `clon/tests/test_sdk_ejemplos.py` (empaqueta, instala en una carpeta
   temporal, activa y llama `run_operation`). Comprobá un número (volumen, caja envolvente) y `geo.es_valida`.
+
+### Probar un plugin sin escribir tests (SDK 1.51)
+
+`omnicad plugin-test <plugin.whl o carpeta> <casos.json>` carga el plugin en una carpeta de datos **temporal** (no toca lo
+que tenés instalado ni autorizado), corre cada caso en una sesión nueva y compara. Sale 0 si todo cumple, 1 si falló un
+caso. `omnicad plugin-check <archivo.whl>` es la misma revisión de `check_plugin_package`. Para agentes: `test_plugin`.
+
+```json
+{"cases": [
+  {"name": "bisagra de 5 mm",
+   "setup": [{"call": "create_box", "args": {"length": 10, "width": 10, "height": 10}}],
+   "tool": "armar", "args": {"espesor": "5 mm"},
+   "expect": {"volume": 8000, "bbox": [82, 20, 5], "tolerance": 0.001}},
+  {"name": "espesor inválido", "tool": "armar", "args": {"espesor": "mucho"}, "expect": {"error_kind": "INVALID_ARGUMENTS"}}]}
+```
+
+- `tool` es una herramienta o acción del plugin, sin el prefijo `plugin_<id>__`; en vez de `tool`, `operation` crea un paso
+  de su timeline (`args` son sus parámetros). `setup` (opcional) son herramientas de OmniCAD que corren antes.
+- `expect`: `ok` (por defecto true; con `error_kind`, false), `error_kind`, `result` (un subconjunto de lo que devuelve),
+  `volume` (mm³) y `bbox` (tamaño en mm) del diseño al terminar, con `tolerance` relativa (por defecto 0,001).
+- **`--strict`** falla si una herramienta, acción u operación del plugin no tiene ningún caso: para CI, así un plugin que
+  crece no queda sin probar. Sin él, lo que falta se lista como «sin caso».
+- **Permisos:** se aprueba lo que el código declara; con `"permissions": ["lee"]` en el JSON se prueba con menos. «archivos»,
+  «red» y «programas» **no se dan solos** (aparecen en `denied`): en la CLI se piden con `--allow`; `test_plugin` nunca los da.
+- Ejemplo completo: [`05_accion/casos.json`](../../clon/tests/plugins_prueba/05_accion/casos.json).
+
+### Capacidades opcionales: degradarse en vez de no cargar (SDK 1.51)
+
+`sdk_minimo` es todo o nada: si falta, el plugin no carga. Si algo te sirve pero no es imprescindible, consultalo:
+
+```python
+if sdk.ofrece("paneles_vivos"):
+    ...  # el panel con botones
+else:
+    ...  # el panel de solo lectura de siempre
+```
+
+`sdk.ofrece(nombre)` da `True` si esta OmniCAD tiene la capacidad y `False` si no la tiene o no la conoce (así un plugin nuevo
+corre en una OmniCAD vieja). `sdk.capacidades()` las lista todas; `omnicad call get_plugin_capabilities` también, con la versión
+del SDK. Las capacidades y la versión en la que nació cada una están en `sdk.CAPACIDADES`.
 
 ## Cada plugin .whl corre en su propio proceso (P-516, API 2)
 
