@@ -30,7 +30,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.40"
+VERSION_SDK = "1.41"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -61,12 +61,13 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
             "tamaño": ("todo lo del mismo tamaño", "size", ("arista", "cara"))}
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas")
+           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
 _TOPE_LADO_CELDAS = 16  # columnas y filas de un campo «celdas»: la tarjeta dibuja un botón por celda
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
+_TOPE_MOSAICO = 12   # opciones de un campo «opciones» con «iconos» (SDK 1.41): dos filas de seis
 _TOPE_TEXTO = 1000
 _TOPE_CAPAS = 20      # capas de dibujos por plugin y documento
 _TOPE_REQUIERE = 8    # plugins de los que uno puede depender
@@ -731,7 +732,7 @@ def _nota_de_tarjeta(tipo_operacion, clave):
     for campo in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1]:
         nombre, _etiqueta, tipo, extras = partes_campo(campo)
         if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango", "celdas")
-                                or {"visible_si", "habilitado_si", "ampliar"} & extras.keys()):
+                                or {"visible_si", "habilitado_si", "ampliar", "iconos"} & extras.keys()):
             return _nota_campo(tipo, extras)
     return None
 
@@ -1354,6 +1355,14 @@ def _validar_condicion(donde, condicion, anteriores, extra="visible_si"):
                              "valores posibles de ese campo}")
 
 
+def _validar_iconos_opciones(donde, opciones, iconos):
+    """SDK 1.41, «iconos» de un campo «opciones»: un ícono (nombre o PNG) por cada opción; se ve como un mosaico."""
+    if not (isinstance(iconos, dict) and set(iconos) == set(opciones) and all(map(_icono_valido, iconos.values()))):
+        raise ValueError(f"{donde}: «iconos» da un ícono (un nombre o un PNG cuadrado de hasta 128 px) para cada opción")
+    if len(opciones) > _TOPE_MOSAICO:
+        raise ValueError(f"{donde}: con «iconos» las opciones son hasta {_TOPE_MOSAICO} (si no, usá texto)")
+
+
 def _validar_selector(donde, tipo, extras):
     """«ampliar» y «lista»: solo en campos de selección de varios, y «ampliar» solo con lo que sabe ampliar."""
     if "ampliar" not in extras and "lista" not in extras:
@@ -1394,6 +1403,8 @@ def _validar_campo(clase, campo, anteriores=()):
         return clave
     if clave not in clase.PARAMS:
         raise ValueError(f"{donde}: no está en PARAMS")
+    if "iconos" in extras and tipo != "opciones":
+        raise ValueError(f"{donde}: «iconos» solo vale en un campo «opciones»")
     if "opcional" in extras and (type(extras["opcional"]) is not bool
                                  or tipo != "archivo" and not tipos_seleccion(tipo)):
         raise ValueError(f"{donde}: «opcional» es True o False y solo vale en campos de selección o archivo")
@@ -1407,6 +1418,8 @@ def _validar_campo(clase, campo, anteriores=()):
         opciones = extras.get("opciones")
         valido = (isinstance(opciones, dict) and opciones and defecto in opciones
                   and all(isinstance(k, str) and isinstance(t, str) and t.strip() for k, t in opciones.items()))
+        if valido and "iconos" in extras:
+            _validar_iconos_opciones(donde, opciones, extras["iconos"])
     elif tipo == "casilla":
         valido = type(defecto) is bool
     elif tipo == "color":

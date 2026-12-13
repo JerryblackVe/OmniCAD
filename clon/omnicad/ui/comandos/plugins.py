@@ -24,7 +24,7 @@ from .. import manipuladores as man
 from ..aspectos_ui import BotonColor
 from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
-from ..comando import (Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
+from ..comando import (Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
                        Opciones, Personalizado, Seleccion, Texto, buscar_misma, hits, hits_cuerpos)
 from ..formulario import un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
@@ -103,6 +103,10 @@ class _ComandoPlugin(Comando):
                 campo = Texto(clave, etiqueta, defecto, **kw)
             elif tipo == "entero":
                 campo = Entero(clave, etiqueta, defecto, extras.get("minimo", 0), extras.get("maximo", 100000), **kw)
+            elif tipo == "opciones" and "iconos" in extras:      # SDK 1.41: mosaico de miniaturas
+                dibujos = {k: _icono_comando(f"{self.CLAVE}:{clave}:{k}", extras["iconos"][k]) for k in extras["opciones"]}
+                campo = Botones(clave, etiqueta, {k: (t, dibujos[k]) for k, t in extras["opciones"].items()}, defecto,
+                                lado=32, por_fila=6, **kw)
             elif tipo == "opciones":
                 campo = Opciones(clave, etiqueta, extras["opciones"], defecto, **kw)
             else:
