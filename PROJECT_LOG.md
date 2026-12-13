@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · B-1213.** Prueba del gestor de plugins: el aviso va en el tooltip de la tarjeta (P-492), no en el de la fila. Test: test_sdk_v11_ui (5).
 - **2026-12-13 · B-1212.** export_workspace escribe un archivo: entra en CON_EFECTOS (Explicar ya no lo corre); set_clean_inspection pasa a VISTA (Mostrar). Test: test_asistente_prompt (27). ruff limpio.
 - **2026-12-13 · B-1171.** Prueba test_registro_uso_avisos: el doble del panel lleva ERROR_EN_UN_RENGLON y mensaje.setToolTip. Test: test_registro_uso_avisos (4). ruff limpio.
 - **2026-12-13 · Traspaso B-1217 (rojos del SDK, Parcial).** Rama item/B-1217 (main traído). Hecho: prefs en `funcion`, logs del hijo al anfitrión (`_RegistroAlAnfitrion`), op `dependencia`, permiso por `@plugin.operacion`, `sdk.geo.caja_envolvente`, skill, firma `Tabla`. Falta: asa estable del `Documento` entre llamadas (fila B-1217 de bugs.md: enganche y entrada) y B-1218 (ResourceWarning: reproducir con `PYTHONTRACEMALLOC=15` los archivos `test_sdk_*` juntos). Después P-517 y P-520 (plan en la nota «Rojos de main + P-517»).
