@@ -1148,6 +1148,9 @@ class MoverCopiar(Comando):
             claves = ("distancia",) if v.get("direccion") else ("dx", "dy", "dz")
             if all(ctx.evaluar(v.get(k) or "0") == 0 for k in claves):
                 raise ErrorComando("La traslación no puede ser cero.")
+        elif v.get("tipo") == "rotacion" and not v.get("copiar"):      # B-1196: 0° no mueve nada: Aceptar y Enter se frenan igual que en traslación
+            if ctx.evaluar(v.get("angulo") or "0", ANGULO) == 0:
+                raise ErrorComando("El ángulo no puede ser cero.")
         elif v.get("tipo") == "libre" and not v.get("copiar"):
             if (all(ctx.evaluar(v.get(k) or "0") == 0 for k in ("dx", "dy", "dz"))
                     and all(ctx.evaluar(v.get(k) or "0", ANGULO) == 0 for k in ("rx", "ry", "rz"))):

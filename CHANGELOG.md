@@ -11,6 +11,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Agregado
 - **Plugins › Instalar desde URL:** pegás el enlace de un plugin de una release de GitHub y OmniCAD lo baja; antes de instalarlo te muestra lo que va a tocar, igual que con un archivo de tu computadora. Solo acepta https y github.com.
 - **Valores enormes:** si escribís un número demasiado grande (por ejemplo 1e12 en una distancia), el aviso es de un renglón («Valor demasiado grande (máx. 1.000.000 mm)») y sin términos técnicos.
+- **Mover/copiar › Giro:** con un ángulo de 0 ya no se crea un paso que no mueve nada; la tarjeta avisa «El ángulo no puede ser cero» y Enter no la cierra.
 - **Mover/copiar:** al mover se ve solo la sombra translúcida del original (sin caja ni líneas); los valores X, Y, Z son campos editables junto a las flechas, con el mismo número que la tarjeta; Tab pasa de uno a otro con el texto seleccionado, un clic en un campo de la tarjeta selecciona su valor.
 - **Nuevo componente:** casilla «Activar» (encendida) que deja el componente nuevo como activo; los agentes pueden crear un componente externo (diseño nuevo junto al actual). «Chapa» y «Externo» se ven en gris en la tarjeta.
 - **Mover/copiar:** al arrastrar las flechas de la tríada se enganchan a vértices, medios y centros de aristas, el origen y puntos de otros cuerpos, como ya hacía la esfera.
