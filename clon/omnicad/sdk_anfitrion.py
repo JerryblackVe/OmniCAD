@@ -204,8 +204,32 @@ def _conectar(sdk):
     sdk.preferencias_de = _preferencias
     sdk._comprobar_dependencia = lambda *_a: None        # OmniCAD lo comprueba al cargar y al llamar
     sdk.Plugin.mostrar, sdk.Plugin.datos, sdk.Plugin.guardar_datos = _mostrar, _datos, _guardar_datos
-    from .timeline import operaciones
-    operaciones.aplicar_resultado = sdk.aplicar_resultado = _aplicar_resultado
+    sdk.aplicar_resultado = _aplicar_resultado
+    _parchar_operaciones_al_importar()
+
+
+def _parchar_operaciones_al_importar():
+    """P-524: `timeline.operaciones` trae OCP (~190 MB y ~1 s); solo se importa si el plugin lo pide, y recién ahí se le
+    cambia `aplicar_resultado` por el pedido a OmniCAD (también en lo que lo importe por nombre después)."""
+    import importlib.abc
+    import importlib.util
+
+    class Parchador(importlib.abc.MetaPathFinder):
+        def find_spec(self, nombre, ruta=None, destino=None):
+            if nombre != "omnicad.timeline.operaciones":
+                return None
+            sys.meta_path.remove(self)
+            spec = importlib.util.find_spec(nombre)
+            ejecutar = spec.loader.exec_module
+
+            def exec_parchado(modulo):
+                ejecutar(modulo)
+                modulo.aplicar_resultado = _aplicar_resultado
+
+            spec.loader.exec_module = exec_parchado
+            return spec
+
+    sys.meta_path.insert(0, Parchador())
 
 
 # ---------------------------------------------------------------- el manifiesto
