@@ -134,6 +134,13 @@ class Remoto:
         raise AttributeError("Un plugin no cambia el diseño asignando: usá las herramientas")
 
 
+_DOCUMENTOS = {}    # asa negativa (el documento, ver `_objeto` en sdk_proceso) → su Remoto: el mismo objeto cada vez, para que sirva de clave
+
+
+def _remoto(h):
+    return _DOCUMENTOS.setdefault(h, Remoto(h)) if h < 0 else Remoto(h)
+
+
 def _objeto(nombre, a):
     """Copia de una entidad, un cuerpo o un plano de OmniCAD (con sus formas ya leídas)."""
     if nombre == "Entidad":
@@ -153,7 +160,7 @@ def _funcion_del_otro(n):
 def _recibir(valor):
     if isinstance(valor, dict) and "$met" in valor:
         return Metodo(valor["h"], valor["$met"])
-    return codec.decodificar(valor, funcion=_funcion_del_otro, objeto=_objeto, referencia=Remoto, identidad=_IDENTIDAD)
+    return codec.decodificar(valor, funcion=_funcion_del_otro, objeto=_objeto, referencia=_remoto, identidad=_IDENTIDAD)
 
 
 def _enviar(valor):

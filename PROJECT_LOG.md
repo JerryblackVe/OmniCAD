@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · B-1217.** Cerrado: asa estable del Documento entre llamadas (asa negativa en sdk_proceso, Remoto cacheado en el hijo) y Inferencia viaja como copia a plugins aislados. Test: test_sdk_documento_estable (2), test_sdk_entrada, test_sdk_enganche, test_sdk_ejemplos (29). ruff limpio.
 - **2026-12-13 · B-1209.** Transformar componentes: _PanelTransformar.avisar_choque (el gestor lo llama al soltar un asa; la prueba se colgaba). Test: test_gizmo_animacion (6).
 - **2026-12-13 · B-1211.** Mismo arreglo que B-1208 (ui/comandos/plugins.py › _AsaPropia).
 - **2026-12-13 · B-1208.** Asa propia de un plugin: _AsaPropia toma también _ofrecidos/normales de Posicion (el arrastre fallaba en silencio, AttributeError). Cierra también B-1211. Test: test_sdk_asas y test_sdk_manipuladores (44).
