@@ -24,6 +24,7 @@ from types import SimpleNamespace
 
 NOMBRE_PERFIL = "OmniCAD.Motor.Nativo"
 CAPACIDAD_PYTHON = "registryRead"
+CAPACIDAD_RED = "internetClient"                      # P-521: solo si la persona aprobó la red de un plugin .whl
 _LEER_EJECUTAR, _MODIFICAR = 0x1200A9, 0x1301BF      # FILE_GENERIC_READ|EXECUTE ; READ|WRITE|EXECUTE|DELETE
 _YA_EXISTE = 0x800700B7                               # HRESULT de «el perfil ya existe»
 _EXTENDIDO, _SUSPENDIDO, _ENTORNO_UNICODE, _SIN_VENTANA = 0x80000, 0x4, 0x400, 0x08000000
@@ -89,6 +90,8 @@ def _api():
     adv.SetEntriesInAclW.argtypes = [w.ULONG, P(Acceso), V, P(V)]
     adv.BuildTrusteeWithSidW.argtypes = [P(Administrado), V]
     adv.EqualSid.argtypes = [V, V]
+    adv.GetAclInformation.argtypes = [V, V, D, ctypes.c_int]
+    adv.GetAce.argtypes = [V, D, P(V)]
     adv.GetLengthSid.argtypes = [V]
     adv.FreeSid.argtypes = [V]
     ue.CreateAppContainerProfile.argtypes = [w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, V, D, P(V)]
@@ -135,18 +138,40 @@ def _sujeto(a):
 _CONCEDIDOS = set()      # (ruta, permisos) ya puestos en esta sesión: no se vuelve a recorrer el paquete entero
 
 
+def _ya_concedido(a, dacl, permisos):
+    """¿El DACL ya trae una entrada de «permitir» para el perfil con estos permisos? Poner la misma entrada otra vez
+    recorre todo el árbol (el intérprete y el venv de un plugin .whl son decenas de segundos en cada arranque)."""
+    if not dacl:
+        return False
+    cuenta = (a.w.DWORD * 3)()                                  # ACL_SIZE_INFORMATION: AceCount, bytes en uso, libres
+    if not a.adv.GetAclInformation(dacl, cuenta, ctypes.sizeof(cuenta), 2):
+        return False
+    perfil = ctypes.cast(sid_perfil(), ctypes.c_void_p)
+    for i in range(cuenta[0]):
+        ace = ctypes.c_void_p()
+        if not a.adv.GetAce(dacl, i, ctypes.byref(ace)):
+            continue
+        tipo, mascara = ctypes.c_ubyte.from_address(ace.value).value, ctypes.c_uint32.from_address(ace.value + 4).value
+        if tipo == 0 and mascara & permisos == permisos and a.adv.EqualSid(ace.value + 8, perfil):   # ACCESS_ALLOWED_ACE
+            return True
+    return False
+
+
 def _dar_permiso(ruta, permisos):
     """Suma al DACL de `ruta` una entrada solo para el SID del perfil, heredable a lo que contiene (el sistema la
     propaga a los archivos que ya hay). Sin entradas para «todas las aplicaciones» ni para Todos. No se saltea por
     los derechos efectivos: cuentan «Todos» y el AppContainer no los respeta (solo vale su propio SID)."""
     a = _api()
     clave = (str(ruta), permisos)
-    if clave in _CONCEDIDOS:
+    if clave in _CONCEDIDOS and Path(ruta).is_dir():    # un archivo (la rueda de un plugin) se reemplaza en el lugar: no se recuerda
         return
     ruta, dacl, descriptor, nuevo = str(ruta), ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
     if a.adv.GetNamedSecurityInfoW(ruta, 1, 4, None, None, ctypes.byref(dacl), None, ctypes.byref(descriptor)):
         raise ErrorAislamiento("No se pudieron leer los permisos de la carpeta del motor")
     try:
+        if _ya_concedido(a, dacl, permisos):
+            _CONCEDIDOS.add(clave)
+            return
         acceso = a.Acceso(permisos, 1, 3, _sujeto(a))   # GRANT_ACCESS, OBJECT_INHERIT|CONTAINER_INHERIT
         if a.adv.SetEntriesInAclW(1, ctypes.byref(acceso), dacl, ctypes.byref(nuevo)):
             raise ErrorAislamiento("No se pudieron preparar los permisos de la carpeta del motor")
@@ -165,9 +190,10 @@ def carpeta_temporal(trabajo):
     return Path(trabajo) / "Packages" / NOMBRE_PERFIL.lower() / "AC" / "Temp"
 
 
-def preparar(paquete, trabajo):
-    """Concede lo mínimo (paquete: leer y ejecutar; trabajo: leer y escribir) y crea la carpeta temporal."""
-    _dar_permiso(paquete, _LEER_EJECUTAR)
+def preparar(paquete, trabajo, *otras_lecturas):
+    """Concede lo mínimo (paquete y `otras_lecturas`: leer y ejecutar; trabajo: leer y escribir) y crea la carpeta temporal."""
+    for ruta in (paquete, *otras_lecturas):
+        _dar_permiso(ruta, _LEER_EJECUTAR)
     _dar_permiso(trabajo, _MODIFICAR)
     carpeta_temporal(trabajo).mkdir(parents=True, exist_ok=True)   # hereda el permiso de la carpeta del trabajo
 
@@ -175,8 +201,9 @@ def preparar(paquete, trabajo):
 class ProcesoContenedor:
     """Lo que `_Ejecucion` usa de un `subprocess.Popen`: `stdout`, `poll`, `wait`, `kill`, `returncode` y `_handle`."""
 
-    def __init__(self, handle, pid, salida):
+    def __init__(self, handle, pid, salida, entrada=None, errores=None):
         self._handle, self.pid, self.stdout, self.returncode = handle, pid, salida, None
+        self.stdin, self.stderr = entrada, errores           # solo con `tuberias=True`
 
     def poll(self):
         if self.returncode is None and self._handle is not None:
@@ -187,9 +214,10 @@ class ProcesoContenedor:
                 self.returncode = codigo.value
         return self.returncode
 
-    def wait(self):
+    def wait(self, timeout=None):
         if self.returncode is None and self._handle is not None:
-            _api().k32.WaitForSingleObject(self._handle, 0xFFFFFFFF)
+            if _api().k32.WaitForSingleObject(self._handle, 0xFFFFFFFF if timeout is None else int(timeout * 1000)) == 0x102:
+                raise subprocess.TimeoutExpired(self.pid, timeout)
         return self.poll()
 
     def kill(self):
@@ -238,9 +266,11 @@ def _bloque_entorno(entorno):
     return ctypes.create_unicode_buffer(texto, len(texto))
 
 
-def lanzar(argv, carpeta, entorno, capacidades=()):
+def lanzar(argv, carpeta, entorno, capacidades=(), tuberias=False):
     """Crea el proceso SUSPENDIDO dentro del AppContainer de bajos privilegios y comprueba su token. Quien llama lo
-    mete en el Job y lo reanuda. `capacidades`: nombres de capacidades del sistema, solo `CAPACIDAD_PYTHON`."""
+    mete en el Job y lo reanuda. `capacidades`: nombres de capacidades del sistema (`CAPACIDAD_PYTHON`, y
+    `CAPACIDAD_RED` si la persona aprobó la red de un plugin .whl). `tuberias`: entrada y errores también por tubería
+    (P-521: el anfitrión de un plugin conversa por stdin/stdout y lee sus errores aparte); sin ellas, NUL y errores a la salida."""
     a = _api()
     w, k32 = a.w, a.k32
     carpeta = str(carpeta)
@@ -258,6 +288,16 @@ def lanzar(argv, carpeta, entorno, capacidades=()):
         if nulo in (None, w.HANDLE(-1).value):
             raise _fallo("abrir la entrada vacía del motor")
         creados.append(w.HANDLE(nulo))
+        entrada, errores = w.HANDLE(nulo), escribir          # lo que el motor recibe como stdin y stderr
+        if tuberias:
+            leer_e, escribir_e, leer_i, escribir_i = w.HANDLE(), w.HANDLE(), w.HANDLE(), w.HANDLE()
+            for par in ((leer_e, escribir_e), (leer_i, escribir_i)):
+                if not k32.CreatePipe(ctypes.byref(par[0]), ctypes.byref(par[1]), ctypes.byref(seg), 0):
+                    raise _fallo("crear los canales del plugin")
+                creados += list(par)
+            k32.SetHandleInformation(leer_e, 1, 0)           # el plugin no hereda los extremos del anfitrión
+            k32.SetHandleInformation(escribir_i, 1, 0)
+            entrada, errores = leer_i, escribir_e
         tam = ctypes.c_size_t(0)
         k32.InitializeProcThreadAttributeList(None, 3, 0, ctypes.byref(tam))
         lista = ctypes.create_string_buffer(tam.value)
@@ -274,7 +314,8 @@ def lanzar(argv, carpeta, entorno, capacidades=()):
             reservas += [(grupos, n_grupos.value), (sids, n_sids.value)]
         entradas = (a.SidYAtributos * max(1, len(ids)))(*[a.SidYAtributos(i, 4) for i in ids])   # SE_GROUP_ENABLED
         seguridad = a.Capacidades(sid, ctypes.cast(entradas, ctypes.c_void_p) if ids else None, len(ids), 0)
-        heredados = (w.HANDLE * 2)(escribir, w.HANDLE(nulo))
+        unicos = list(dict.fromkeys(h.value for h in (escribir, entrada, errores)))   # un handle repetido da el error 87
+        heredados = (w.HANDLE * len(unicos))(*unicos)
         cuerpos += [entradas, seguridad, heredados]
         directiva = w.DWORD(1)                              # PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT = LPAC
         for atributo, valor, tamano in ((_ATRIBUTO_CAPACIDADES, seguridad, ctypes.sizeof(seguridad)),
@@ -286,7 +327,7 @@ def lanzar(argv, carpeta, entorno, capacidades=()):
                 raise _fallo("poner los atributos de aislamiento")
         inicio = a.Inicio()
         inicio.cb, inicio.banderas = ctypes.sizeof(a.Inicio), 0x100            # STARTF_USESTDHANDLES
-        inicio.entrada, inicio.salida, inicio.error = nulo, escribir, escribir
+        inicio.entrada, inicio.salida, inicio.error = entrada, escribir, errores
         inicio.lista = ctypes.cast(lista, ctypes.c_void_p)
         linea, bloque, info = ctypes.create_unicode_buffer(subprocess.list2cmdline([str(p) for p in argv])), \
             _bloque_entorno(entorno), a.InfoProceso()
@@ -297,22 +338,29 @@ def lanzar(argv, carpeta, entorno, capacidades=()):
         k32.CloseHandle(info.hilo)                           # NtResumeProcess reanuda todos los hilos
         try:                                                 # cualquier fallo desde acá mata al proceso suspendido
             _comprobar_token(a, info.proceso, capacidades)
-            k32.CloseHandle(escribir)                        # solo el motor escribe; así se ve el final de la salida
-            creados.remove(escribir)
             import msvcrt
 
-            descriptor = msvcrt.open_osfhandle(leer.value, os.O_RDONLY)
-            creados.remove(leer)                             # desde acá el handle es del descriptor
-            try:
-                salida = os.fdopen(descriptor, "rb")
-            except BaseException:
-                os.close(descriptor)
-                raise
+            for extremo in (escribir, *((leer_i, escribir_e) if tuberias else ())):
+                k32.CloseHandle(extremo)                     # solo el motor escribe (así se ve el final de la salida) y lee
+                creados.remove(extremo)
+
+            def abrir(handle, modo, bandera):
+                descriptor = msvcrt.open_osfhandle(handle.value, bandera)
+                creados.remove(handle)                       # desde acá el handle es del descriptor
+                try:
+                    return os.fdopen(descriptor, modo)
+                except BaseException:
+                    os.close(descriptor)
+                    raise
+
+            salida = abrir(leer, "rb", os.O_RDONLY)
+            entrada_pipe = abrir(escribir_i, "wb", 0) if tuberias else None
+            errores_pipe = abrir(leer_e, "rb", os.O_RDONLY) if tuberias else None
         except BaseException:
             k32.TerminateProcess(info.proceso, 1)
             k32.CloseHandle(info.proceso)
             raise
-        return ProcesoContenedor(info.proceso, info.pid, salida)
+        return ProcesoContenedor(info.proceso, info.pid, salida, entrada_pipe, errores_pipe)
     finally:
         if lista is not None:
             k32.DeleteProcThreadAttributeList(lista)

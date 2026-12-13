@@ -7,9 +7,11 @@ documento, el estado de un paso) no cruza: el hijo recibe asas numeradas y cada 
 permite solo si el plugin tiene el permiso aprobado («lee», «cambia», «datos», «archivos») y la clase y el nombre
 están en las listas de abajo. Lo que no está en la lista se niega.
 
-Límites honestos (también en docs/plugins/README.md): el hijo es un proceso normal de Python; el sistema operativo NO le
-quita acceso a archivos, red ni programas (eso es la fase 2, como el AppContainer de los .omplugin). Hoy el filtro
-está en lo que toca OmniCAD: documento, herramientas y datos del plugin. Sin Qt."""
+P-521 · Confinamiento por el sistema operativo (también en docs/plugins/README.md): en Windows el hijo nace dentro del
+AppContainer de privilegios reducidos de los motores nativos (sin red, sin los archivos de la persona) y el Job Object
+no deja crear procesos; «red» y «programas» aprobados abren justo eso. Si esta máquina no puede aislar, el plugin corre
+como antes y `trabajo.confinamiento` lo dice (nunca se afirma un aislamiento que no se midió). Un hijo que no arranca
+dentro del aislamiento NO se reintenta sin él: un plugin hostil se haría arrancar mal a propósito. Sin Qt."""
 import atexit
 import collections
 import logging
@@ -93,6 +95,69 @@ def _entorno():
     return env
 
 
+_SIN_CONFINAR = {"backend": "none", "network": "not_enforced", "programs": "not_enforced", "files": "not_enforced"}
+
+
+def _arranque_contenedor(argv, confinar):
+    """(argv, carpeta de trabajo, entorno, rutas a leer) del hijo dentro del AppContainer: ni el entorno ni la carpeta
+    de la persona; solo el intérprete, el código de OmniCAD y la rueda del plugin se pueden leer."""
+    import sysconfig
+
+    from . import sdk
+    frozen = getattr(sys, "frozen", False)
+    exe = Path(argv[0] if frozen else getattr(sys, "_base_executable", None) or argv[0])      # el python.exe del venv lanza otro
+    codigo = Path(__file__).resolve().parent.parent
+    lecturas = [exe.parent, confinar["ruta"]]
+    entorno = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"), "PYTHONUNBUFFERED": "1",
+               "PYTHONIOENCODING": "utf-8", "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
+               "PYTHONDONTWRITEBYTECODE": "1"}
+    if not frozen:
+        paquetes = Path(sysconfig.get_paths()["purelib"])
+        lecturas += [Path(sys.prefix), codigo]
+        entorno["PYTHONPATH"] = os.pathsep.join((str(paquetes), str(codigo)))
+    trabajo = sdk.carpeta_datos() / "plugins_trabajo" / confinar["nombre"]
+    trabajo.mkdir(parents=True, exist_ok=True)
+    return [str(exe), *argv[1:]], trabajo, entorno, lecturas
+
+
+_SONDEOS_LINUX = {}
+
+
+def _arranque_linux(argv, confinar):
+    """(comando aislado, carpeta de trabajo) del hijo en los namespaces de Linux, o `OSError` si esta máquina no puede
+    aislarlo o el intérprete no arranca allá adentro (se prueba una vez por intérprete: nunca se rompe un plugin que
+    antes cargaba)."""
+    import sysconfig
+
+    from . import sdk, sdk_aislamiento_nativo as aislamiento
+    frozen = getattr(sys, "frozen", False)
+    exe = Path(argv[0] if frozen else getattr(sys, "_base_executable", None) or argv[0]).resolve(strict=True)
+    codigo = Path(__file__).resolve().parent
+    lecturas = [exe, Path(confinar["ruta"])]
+    if frozen:
+        lecturas[0] = exe.parent                       # la app instalada trae sus bibliotecas junto al ejecutable
+        pythonpath = [str(exe.parent)]
+    else:
+        paquetes = Path(sysconfig.get_paths()["purelib"])
+        lecturas += [Path(sysconfig.get_paths()["stdlib"]), paquetes, codigo]    # `codigo`: solo el paquete omnicad
+        pythonpath = [str(paquetes), str(codigo.parent)]
+    trabajo = sdk.carpeta_datos() / "plugins_trabajo" / confinar["nombre"]
+    trabajo.mkdir(parents=True, exist_ok=True)
+    comando = [str(exe), *argv[1:]]
+    envuelto = aislamiento.envolver_python(trabajo, comando, [str(p) for p in lecturas], pythonpath)
+    clave = (str(exe), str(codigo))
+    if clave not in _SONDEOS_LINUX:
+        prueba = aislamiento.envolver_python(trabajo, [comando[0], "-c", "import omnicad.sdk_anfitrion"],
+                                             [str(p) for p in lecturas], pythonpath)
+        try:
+            _SONDEOS_LINUX[clave] = subprocess.run(prueba, capture_output=True, timeout=30).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _SONDEOS_LINUX[clave] = False
+    if not _SONDEOS_LINUX[clave]:
+        raise OSError("el intérprete no arranca dentro del aislamiento")
+    return envuelto, trabajo
+
+
 def _argv(ruta, nombre):
     if getattr(sys, "frozen", False):
         return [sys.executable, "--anfitrion-plugin", str(ruta), nombre], None
@@ -104,12 +169,13 @@ class _Trabajo:
 
     def __init__(self):
         self.job = None
+        self.confinamiento = dict(_SIN_CONFINAR)       # lo que el sistema operativo SÍ le impone a este plugin (P-521)
 
-    def lanzar(self, argv, cwd, env):
+    def lanzar(self, argv, cwd, env, confinar=None):
+        """`confinar`: {"nombre", "ruta", "red", "programas"} de un plugin .whl; sin él, como antes (sin confinar)."""
+        self.confinamiento = dict(_SIN_CONFINAR)
         if sys.platform != "win32":
-            return subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, start_new_session=True, close_fds=True,
-                                    preexec_fn=_limites_posix)
+            return self._crear_posix(argv, cwd, env, confinar)
         from . import sdk_ejecutor_nativo as ej
         ctypes, wintypes, k32, ntdll, Extendida, _Puerto, _Cuentas = ej._winapi()
         self._k32, self._ctypes = k32, ctypes
@@ -125,10 +191,12 @@ class _Trabajo:
         info.JobMemoryLimit = MEMORIA_MB * 2**20
         ej._exigir_windows(k32.SetInformationJobObject(self.job, ej._CLASE_LIMITES, ctypes.byref(info),
                                                        ctypes.sizeof(info)), "poner los límites del plugin")
-        proceso = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, creationflags=ej._SUSPENDIDO | ej._SIN_VENTANA,
-                                   close_fds=True)
+        proceso = self._crear(argv, cwd, env, confinar, ej)
         try:
+            if self.confinamiento["programs"] == "enforced":      # el hijo ya existe (él mismo cuenta como 1): ningún otro
+                b.ActiveProcessLimit = 1
+                ej._exigir_windows(k32.SetInformationJobObject(self.job, ej._CLASE_LIMITES, ctypes.byref(info),
+                                                               ctypes.sizeof(info)), "cerrar los programas del plugin")
             ej._exigir_windows(k32.AssignProcessToJobObject(self.job, int(proceso._handle)),
                                "meter el plugin en su objeto de trabajo")
             ej._exigir_windows(ntdll.NtResumeProcess(int(proceso._handle)) == 0, "arrancar el plugin")
@@ -136,6 +204,51 @@ class _Trabajo:
             proceso.kill()
             raise
         return proceso
+
+    def _crear_posix(self, argv, cwd, env, confinar):
+        """Linux: namespaces + chroot + seccomp si la persona no aprobó red ni programas (el filtro es todo o nada) y
+        esta máquina puede; si no, como siempre y `confinamiento` lo dice. macOS: sin confinar."""
+        def lanzar(comando, carpeta, entorno):
+            return subprocess.Popen(comando, cwd=carpeta, env=entorno, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, start_new_session=True, close_fds=True,
+                                    preexec_fn=_limites_posix)
+
+        if confinar and sys.platform == "linux" and not (confinar["red"] or confinar["programas"]):
+            try:
+                comando, trabajo = _arranque_linux(argv, confinar)
+                proceso = lanzar(comando, trabajo, {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"})
+                self.confinamiento = {"backend": "linux-namespaces", "files": "enforced", "network": "enforced",
+                                      "programs": "enforced"}
+                return proceso
+            except OSError as exc:                     # esta máquina no puede aislar: el plugin carga igual y se dice
+                _LOG.warning("Plugin %s: sin aislamiento del sistema (%s)", confinar["nombre"], exc)
+        if confinar:
+            self.confinamiento = {"backend": "none", "files": "not_enforced",
+                                  "network": "allowed" if confinar["red"] else "not_enforced",
+                                  "programs": "allowed" if confinar["programas"] else "not_enforced"}
+        return lanzar(argv, cwd, env)
+
+    def _crear(self, argv, cwd, env, confinar, ej):
+        """El hijo suspendido: dentro del AppContainer si el sistema puede; si no, un proceso normal con el Job."""
+        if confinar:
+            from . import sdk_aislamiento_nativo as aislamiento
+            if aislamiento.usa_appcontainer():
+                try:
+                    from . import sdk_contenedor_windows as contenedor
+                    argv, carpeta, entorno, lecturas = _arranque_contenedor(argv, confinar)
+                    contenedor.preparar(lecturas[0], carpeta, *lecturas[1:])
+                    capacidades = (contenedor.CAPACIDAD_PYTHON, *((contenedor.CAPACIDAD_RED,) if confinar["red"] else ()))
+                    proceso = contenedor.lanzar(argv, carpeta, entorno, capacidades, tuberias=True)
+                    self.confinamiento = {"backend": "appcontainer", "files": "enforced",
+                                          "network": "allowed" if confinar["red"] else "enforced",
+                                          "programs": "allowed" if confinar["programas"] else "enforced"}
+                    return proceso
+                except OSError as exc:            # el sistema no puede aislar: se dice, el plugin no se pierde
+                    _LOG.warning("Plugin %s: sin aislamiento del sistema (%s)", confinar["nombre"], exc)
+            self.confinamiento = {"backend": "job-object", "files": "not_enforced", "network": "not_enforced",
+                                  "programs": "allowed" if confinar["programas"] else "not_enforced"}   # el python.exe del venv lanza otro
+        return subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, creationflags=ej._SUSPENDIDO | ej._SIN_VENTANA, close_fds=True)
 
     def matar(self, proceso):
         if self.job:
@@ -206,7 +319,8 @@ class Anfitrion:
         self._n = 0
         self.caido = None
         self.identidad = codec.Identidad()                 # un proceso nuevo no recuerda nada
-        self.proceso = self.trabajo.lanzar(argv, cwd, _entorno())
+        self.proceso = self.trabajo.lanzar(argv, cwd, _entorno(), {
+            "nombre": self.nombre, "ruta": self.ruta, "red": "red" in self.permisos, "programas": "programas" in self.permisos})
         self.arranques += 1
         threading.Thread(target=self._leer, args=(self.proceso, self.cola), daemon=True).start()
         threading.Thread(target=self._leer_errores, args=(self.proceso,), daemon=True).start()
