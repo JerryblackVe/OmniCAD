@@ -84,15 +84,12 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    campos `operacion` y `objetivos`, el sólido BREP o STEP del motor se une, corta o intersecta (`sdk_minimo="1.25"`). Un puerto `brep`/`step` con el nombre de un campo de selección le da
    además la geometría exacta (`sdk_minimo="1.26"`). Con `PREVIA_APROXIMADA = True` la previa manda `"previa": true`
    en el pedido y el motor puede calcular más grueso (`sdk_minimo="1.27"`); Aceptar pide siempre lo exacto. Una operación `.whl` lee `ctx.previa_aproximada` (`sdk_minimo="1.45"`; antes fallaba con `RuntimeError`). Un campo con `{"oculto": True}` (`sdk_minimo="1.46"`) nunca se dibuja pero es parámetro: lo escriben el `mover` de un `AsaPropia` (también «texto» y «celdas»), `BotonVista.poner`, `tarjeta.escribir` y MCP o CLI.
-   Para abrir, insertar o exportar otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)`
-   (`sdk_minimo="1.9"`; README de plugins › «Formatos de archivo»; ejemplo `06_formato`).
-   Si la persona solo quiere repetir lo que hizo (sin tarjeta propia ni geometría nueva), no hace falta plugin: una macro
-   grabada (SDK 1.36; README de plugins › «Macros») es un botón propio con las medidas editables: `record_macro`
-   (`start`/`stop`/`from_steps`), `manage_macros` y `run_macro`; en la ventana, UTILIDADES › COMPLEMENTOS › Grabar macro.
+   Otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)` (`sdk_minimo="1.9"`; README › «Formatos de archivo»; ejemplo `06_formato`).
+   Si solo quiere repetir lo que hizo, no hace falta plugin: una macro grabada (SDK 1.36; README › «Macros») es un botón con medidas editables: `record_macro` (`start`/`stop`/`from_steps`), `manage_macros`, `run_macro`; en la ventana, UTILIDADES › COMPLEMENTOS › Grabar macro.
    Avisos del ciclo de vida (`sdk_minimo="1.48"`; README de plugins › «Eventos»; ejemplo `ciclo_de_vida`): `arranque` (al cargarse el plugin, `doc` es `None`), `antes_de_guardar` (ruta que se va a escribir), `exportado` y `recalculo_terminado`; y `@plugin.temporizador(segundos)` para repetir una tarea (sin ventana la corre `fire_plugin_timers`).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin
    ejecutarlo. `test_plugin(path="...whl", cases="casos.json", strict=true)` lo prueba con casos declarativos (entrada,
-   resultado, volumen, caja) sin tocar los plugins instalados; `sdk.ofrece("capacidad")` deja que el plugin se degrade.
+   resultado, volumen, caja) sin tocar los plugins instalados; `get_plugin_capabilities()` dice lo que ofrece esta OmniCAD y `sdk.ofrece("capacidad")` deja que el plugin se degrade.
 4. Pedile a la persona: Archivo › Plugins › Instalar plugin…, marcarlo y Aceptar (si ya estaba activado:
    Actualizar…). No hace falta reiniciar: `reload_plugin(plugin="<ID>")` lo carga en tu sesión.
 5. `list_plugins()`: `loaded` tiene que ser `true` y sin `error`. Probá cada herramienta con un resultado numérico.
