@@ -30,7 +30,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.44"
+VERSION_SDK = "1.45"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -342,7 +342,7 @@ def guardar_autorizados(nombres):
 
 def _aprobar_los_nuevos(nombres, antes):
     """Tildar un plugin que no estaba tildado lo aprueba con lo que su código declara (también si su rueda cambió: destildar
-    y volver a tildar es aprobarlo de nuevo a propósito). Uno que ya estaba tildado nunca se renueva solo."""
+    y volver a tildar es aprobarlo de nuevo a propósito; el botón «Aprobar…» de su tarjeta hace lo mismo sin destildar). Uno que ya estaba tildado nunca se renueva solo."""
     from . import sdk_aprobaciones
     rutas = {punto.name: ruta for punto, ruta in _entradas() if ruta is not None}
     for nombre in nombres:
@@ -1302,7 +1302,8 @@ class Plugin:
         Cada campo es (clave, etiqueta, tipo) o (clave, etiqueta, tipo, extras), con extras
         «ayuda», «opciones» (tipo opciones), «minimo»/«maximo» (tipos entero y deslizador), «opcional»
         (selección o archivo: se puede aceptar sin elegir y queda el vacío de `PARAMS`) y «asa»
-        (longitud, ángulo o escalar: `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` o `CajaValor`).
+        (longitud, ángulo o escalar: `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` o `CajaValor`; `AsaPropia`
+        también en un campo `entero`).
         SDK 1.12: «visible_si» ({campo anterior: valor o valores}); tipo «archivo» («filtro» y, en
         acciones, «modo»: "guardar"), «color», «deslizador» («decimales») y «calculado», que no es un
         parámetro: muestra el texto de «calcular»(valores, estado). Hasta 15 campos:

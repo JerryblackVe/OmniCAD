@@ -29,6 +29,8 @@ SIN_USERNS = ("No disponible: espacios de usuario apagados. El administrador pue
 SIN_SYSTEMD = "No disponible: falta systemd de usuario. Iniciá una sesión gráfica o: loginctl enable-linger $USER"
 SIN_PLATAFORMA = "No disponible: plataforma incompatible"
 _LANZADOR = Path(__file__).with_name("sdk_aislamiento_linux.py")
+_BANDERAS_UNSHARE = ("--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",
+                     "--fork", "--kill-child")
 _BIBLIOTECAS = ("/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib64")
 
 
@@ -97,9 +99,30 @@ def envolver(paquete,trabajo, argv, *, bibliotecas=(), confirmar=False):
         comando = ["--bibliotecas", ":".join(bibliotecas), *comando]
     if confirmar:
         comando.insert(0, "--confirmar")
-    return [str(util), "--user", "--map-root-user", "--mount", "--net", "--pid", "--ipc", "--uts", "--cgroup",
-            "--fork", "--kill-child", *_comando_lanzador(),
-            str(paquete), str(trabajo), *comando]
+    return [str(util), *_BANDERAS_UNSHARE, *_comando_lanzador(), str(paquete), str(trabajo), *comando]
+
+
+def envolver_python(trabajo, argv, lecturas, pythonpath):
+    """P-521: el comando que corre el anfitrión de un plugin Python (`argv[0]` = intérprete, ruta absoluta) en los mismos
+    namespaces, chroot y seccomp que un motor nativo: sin red, sin ver tus carpetas y solo con `lecturas` (solo lectura)
+    y su carpeta de trabajo. Si este sistema no puede aislar, `OSError`: quien llama decide qué decir."""
+    if sys.platform != "linux" or paquetes.plataforma_actual() != "linux-x64" or os.getuid() == 0:
+        raise OSError(SIN_LINUX)
+    util = _ruta_sistema("/usr/bin/unshare")
+    _bibliotecas_sistema()
+    trabajo = Path(trabajo).resolve(strict=True)
+    vacio = trabajo.parent / ".vacio"                  # el lanzador monta siempre /paquete: acá, una carpeta vacía
+    vacio.mkdir(exist_ok=True)
+    try:                                                # la carpeta de trabajo se reutiliza: el lanzador exige su raíz vacía
+        (trabajo / ".aislamiento").rmdir()
+    except OSError:
+        pass
+    rutas = list(dict.fromkeys(str(Path(p).resolve(strict=True)) for p in lecturas))
+    motor = Path(argv[0]).resolve(strict=True)
+    if not any(motor == Path(r) or Path(r) in motor.parents for r in rutas) or str(trabajo) in rutas:
+        raise OSError(SIN_LINUX)
+    return [str(util), *_BANDERAS_UNSHARE, *_comando_lanzador(), str(vacio), str(trabajo), "--lectura", ":".join(rutas),
+            "--pythonpath", ":".join(pythonpath), *argv]
 
 
 def verificar_version(raiz, inventario, cancelacion=None):

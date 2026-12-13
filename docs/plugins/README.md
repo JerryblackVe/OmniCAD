@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.44** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.45** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -218,10 +218,29 @@ aviso llega en `avisos` del resultado (por MCP y CLI), una sola vez aunque lo re
 La tabla de «Qué puede importar un plugin» las lista todas, con `AsaPropia`, `Triada` y `AsaBoceto`; cómo se usan,
 en «Asas en la vista».
 
+### Un deslizador con asa en la vista
+
+Un campo `entero` (o `escalar` con su parámetro en `EXPRESIONES`) con `minimo` y `maximo` lleva un asa propia que lo
+escribe al arrastrar: `("ancho", "Ancho", "entero", {"minimo": 1, "maximo": 10, "asa": sdk.AsaPropia("base", guia="recta", minimo=1, maximo=10)})`,
+donde `"base"` es el campo de selección de la tarjeta (o un punto `(x, y, z)`) en el que nace el asa.
+El dibujo del resultado va en `visor` con `sdk.EnVista` (ver «Asas en la vista»). Los campos `deslizador` y `rango`
+todavía no admiten asa.
+
+### Una grilla de celdas
+
+Un campo `celdas` admite hasta 16 columnas × 16 filas (`{"columnas": 16, "filas": 16}`): la tarjeta dibuja un botón por
+celda. Más de 16 por lado se rechaza al declarar el plugin.
+
+### La caja envolvente de una forma OCP
+
+`Bnd_Box.Get()` falla en OCP 8.0.1.1 («Unable to convert function return value»): usá `caja.CornerMin().Coord()` y
+`caja.CornerMax().Coord()`, que devuelven la tupla `(x, y, z)`.
+
 ### ¿Puedo usar OCP (OpenCascade) directo?
 
-Se puede, pero **no está garantizado**: el plugin corre dentro de OmniCAD, así que `from OCP.BRepPrimAPI import …`
-anda y recibe las mismas formas que `estado.cuerpos[id].forma`. Lo único que el SDK promete mantener es
+Se puede, pero **no está garantizado**: un plugin `.whl` corre en su propio proceso (API 2) con el mismo Python y
+las mismas bibliotecas que OmniCAD, así que `from OCP.BRepPrimAPI import …` anda y las formas que recibe son
+objetos OCP (`TopoDS_Shape`). Lo único que el SDK promete mantener es
 `omnicad.sdk` (incluido `geo`); si cambia la versión del kernel, un plugin que use OCP puede romperse. Orden de
 preferencia: `Compuesta`, después `geo`, y OCP solo para lo que ninguno cubre. Los métodos estáticos de OCP llevan
 sufijo `_s` (`BRepGProp.VolumeProperties_s`), y en `ejecutar` devolvé formas nuevas, sin tocar las que recibís. Un
@@ -353,7 +372,10 @@ Dentro de `ejecutar(self, estado, ctx)`:
    cambiar pasos. `sdk.llamar` es para acciones, paneles y herramientas; para encadenar operaciones en un paso usá
    `Compuesta`. (Es una regla de doc: el código no la vigila.)
 5. Las operaciones pesadas pueden dar una previa aproximada: `PREVIA_APROXIMADA = True` y, en `ejecutar`,
-   `getattr(ctx, "previa_aproximada", False)`. Al aceptar siempre se calcula la forma exacta.
+   `getattr(ctx, "previa_aproximada", False)`. Al aceptar siempre se calcula la forma exacta. En un plugin `.whl`
+   (API 2) `ctx` lee `previa_aproximada` desde el SDK 1.45; en uno más viejo esa lectura fallaba con `RuntimeError`
+   (no `AttributeError`, así que el `getattr` con valor por defecto no la atrapaba): declará `sdk_minimo="1.45"`.
+   Ejemplo: `clon/tests/plugins_prueba/previa_aproximada`.
 
 Desde un agente: `run_operation` (`type`, `params`) agrega el paso, `edit_feature` lo cambia y `describe_operation`
 muestra sus parámetros.
@@ -1241,14 +1263,24 @@ operaciones, paneles y asas siguen siendo las mismas. Solo cambia `Plugin(2, …
 **Qué puede hacer** lo decide la persona al tildar el plugin en Archivo › Plugins: se aprueban los permisos que su código
 declara (`lee`, `cambia`, `datos`, `eventos`, `archivos`; `sdk.llamar(...)` cuenta como `cambia`). La aprobación queda atada
 al hash de la rueda: si la rueda cambia (actualizar con más permisos, reemplazarla a mano) deja de valer y el plugin no
-carga hasta que la persona lo destilde y lo vuelva a tildar. «Actualizar…» desde la ventana mantiene la aprobación solo
+carga hasta que la persona lo apruebe de nuevo con el botón «Aprobar…» de su tarjeta. «Actualizar…» desde la ventana mantiene la aprobación solo
 si la rueda nueva no pide permisos de más. `execute_code` nunca se abre a un plugin. Un agente solo puede mirar
 (`get_plugin_permissions`); no hay herramienta que apruebe.
 
-**Qué NO está confinado todavía (fase 2, P-521):** OmniCAD filtra lo que el plugin toca *de OmniCAD* (el documento, las
-herramientas, sus datos), pero el proceso es un Python normal: el sistema operativo **no** le quita acceso a internet, a
-otros archivos de tu disco ni a lanzar programas. «Red» y «programas» quedan anotados en la aprobación pero no se
-hacen cumplir. Instalá solo plugins de gente en la que confiás.
+**Lo que además cierra el sistema operativo (P-521, Windows):** el proceso del plugin nace dentro del mismo aislamiento
+(AppContainer de privilegios reducidos) que los motores nativos: **sin red** (ni siquiera a servicios de tu propia PC),
+**sin lanzar otros programas** y **sin leer ni escribir tus archivos**: solo ve el intérprete, el código de OmniCAD, su
+propia rueda y una carpeta de trabajo suya (`plugins_trabajo/<id>` en la carpeta de datos; su `cwd`). Los permisos
+«red» y «programas» que apruebes abren justo eso y nada más; «archivos» sigue siendo lo que OmniCAD le deja hacer con tus
+archivos (exportar, importar), siempre a través de OmniCAD. Un plugin que lee o escribe tus archivos por su cuenta
+(`open(...)`) ya no puede: usá `sesion` o `sdk.llamar`. `omnicad call get_plugin_permissions plugin=<id>` muestra el
+`confinement` real de ese proceso (`enforced` cerrado, `allowed` aprobado, `not_enforced` esta máquina no puede cerrarlo).
+Si Windows no puede crear el aislamiento, el plugin carga igual pero sin él y la tarjeta y esa herramienta lo dicen:
+nunca se afirma un confinamiento que no hay. Un hijo que no arranca dentro del aislamiento no se reintenta sin él. En
+Linux: el plugin corre en el mismo aislamiento de los motores (sin red, sin programas, solo ve el intérprete, el
+código de OmniCAD, su rueda y su carpeta de trabajo), pero el filtro es de todo o nada: si aprobás «red» o «programas»,
+corre sin aislamiento y la herramienta lo dice (`backend: none`, «archivos» `not_enforced`). Si el sistema no deja crear
+el aislamiento (AppArmor), corre sin él, con aviso. macOS: sin aislamiento todavía (no hay equipo para probarlo) y se dice.
 
 **Costos:** cada plugin vivo ocupa ~200 MB de memoria (bastante menos si no usa `geo`: el proceso no importa OpenCascade). Desde la segunda vez que abrís OmniCAD los plugins se registran desde su manifiesto guardado (una carpeta `manifiestos/` en los datos de OmniCAD, atada al hash de la rueda y a la versión del SDK) y **su proceso arranca recién en el primer uso**: 23 plugins de prueba cargan en ~0,1 s en vez de ~3,9 s, y el primer uso de cada uno tarda ~0,3 s (~1 s si usa `geo`). Los plugins con eventos o vistas arrancan en segundo plano y una vista muestra su último dibujo mientras tanto. Si el manifiesto guardado no coincide con lo que dice el plugin al arrancar (raro: la rueda cambió por fuera), el plugin avisa una vez «cambió desde que OmniCAD lo cargó: recargalo» y el siguiente arranque ya carga sin atajo.
 Una cara o arista de un cuerpo que ya viajó al plugin vuelve como esa misma cara o arista; una forma que el plugin

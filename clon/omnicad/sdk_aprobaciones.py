@@ -4,7 +4,8 @@
 cubre el código y el manifiesto (la rueda es un ZIP con todo). Si la rueda cambia (actualizar, reemplazar a mano), la
 aprobación deja de valer y el plugin no carga hasta que la persona lo apruebe de nuevo: nunca se renueva sola.
 Los permisos que se hacen cumplir son los de `sdk_proceso` (lee, cambia, datos, eventos, archivos); «red» y «programas»
-quedan anotados pero hoy no los frena el sistema operativo (fase 2). Sin Qt."""
+los cierra el sistema operativo al lanzar el proceso (`sdk_proceso._Trabajo`, P-521): sin aprobarlos, no hay red ni
+programas. Sin Qt."""
 import hashlib
 import json
 import logging
@@ -98,5 +99,5 @@ def permisos_vigentes(nombre, ruta):
         raise ErrorAprobacion(f"El plugin «{nombre}» no está aprobado: aprobalo en Archivo › Plugins.")
     if not e["vigente"]:
         raise ErrorAprobacion(f"El plugin «{nombre}» cambió desde que lo aprobaste: revisá sus permisos y aprobalo "
-                              "de nuevo: destildalo y volvelo a tildar en Archivo › Plugins.")
+                              "de nuevo con el botón «Aprobar…» de su tarjeta en Archivo › Plugins.")
     return frozenset(e["permisos"])

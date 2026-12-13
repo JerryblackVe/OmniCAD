@@ -186,7 +186,7 @@ plugin = sdk.Plugin(2, sdk_minimo="1.9")
 
 
 def leer(datos):
-    carpeta = Path(datos.decode("utf-8"))
+    carpeta = Path(os.getcwd())          # su carpeta de trabajo: lo único donde el sistema le deja escribir (P-521)
     (carpeta / "pid").write_text(str(os.getpid()))
     limite = time.monotonic() + 120
     while not (carpeta / "seguir").exists():
@@ -219,10 +219,13 @@ def lento(off):
     sdk.guardar_autorizados([sdk.instalar_plugin(paquete["path"])])
     sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones, solo="lento")
     assert "lento" in sdk.CARGADOS, sdk.ERRORES_CARGA
-    senal = off / "senal"
-    senal.mkdir()
+    anfitrion = sdk.CARGADOS["lento"]._anfitrion
+    if anfitrion.trabajo.confinamiento["files"] != "enforced":
+        pytest.skip("sin confinar, el plugin no trabaja en su carpeta de trabajo: la señal no llega")
+    senal = sdk.carpeta_datos() / "plugins_trabajo" / "lento"
+    senal.mkdir(parents=True, exist_ok=True)
     ruta = off / "a.lento"
-    ruta.write_text(str(senal), encoding="utf-8")
+    ruta.write_text("x", encoding="utf-8")
     yield senal, ruta
     (senal / "seguir").touch()     # si la prueba falló a medias, el importador no queda esperando
     sys.modules.pop("omnicad_plugin_lento", None)

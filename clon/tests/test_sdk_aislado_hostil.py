@@ -122,7 +122,9 @@ def test_get_plugin_permissions_dice_lo_aprobado_y_lo_que_no_esta_confinado(ento
     datos = r["result"]
     assert datos["isolated"] and datos["approval_current"] and datos["approved_permissions"] == ["lee"]
     assert "cambia" in datos["declared_permissions"]                   # el código llama a sdk.llamar → «cambia»
-    assert datos["not_confined"] == ["red", "programas"] and datos["process"]["alive"]
+    assert datos["process"]["alive"] and datos["confinement"] is not None
+    assert datos["not_confined"] == [p for p, c in (("red", "network"), ("programas", "programs"))
+                                     if datos["confinement"][c] == "not_enforced"]
     _llamar("cambia")                                                  # negado: queda registrado
     assert api.llamar(api.Sesion(), "get_plugin_permissions", {"plugin": NOMBRE})["result"]["process"]["denied"]
     assert api.llamar(api.Sesion(), "get_plugin_permissions", {"plugin": "noexiste"})["ok"] is False
