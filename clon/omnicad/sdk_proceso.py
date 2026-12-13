@@ -428,7 +428,8 @@ class Anfitrion:
 
     # ---- funciones y métodos del plugin
     def funcion(self, n, args, kw, tope=TOPE_LLAMADA):
-        return self._dec(self.llamar("funcion", tope, fn=n, a=self._enc(args), kw=self._enc(kw)))
+        return self._dec(self.llamar("funcion", tope, fn=n, a=self._enc(args), kw=self._enc(kw),
+                                       prefs=self._enc(self._prefs())))
 
     def metodo_op(self, k, metodo, paso, args):
         return self._dec(self.llamar("metodo_op", TOPE_LLAMADA, k=k, metodo=metodo, paso_id=paso.id, nombre=paso.nombre,

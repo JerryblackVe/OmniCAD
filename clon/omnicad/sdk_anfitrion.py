@@ -275,6 +275,7 @@ def _manifiesto(plugin):
 # ---------------------------------------------------------------- lo que OmniCAD pide
 def _atender(op, m):
     if op == "funcion":
+        PREFERENCIAS.update(_recibir(m["prefs"]))
         resultado = FUNCIONES[m["fn"]](*_recibir(m["a"]), **_recibir(m["kw"]))
         return _enviar(resultado)
     if op == "metodo_op":
