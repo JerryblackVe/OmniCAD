@@ -281,6 +281,19 @@ def send_plugin_input(sesion, events: list[dict], card: dict | None = None):
     return resultado
 
 
+@herramienta("answer_plugin_questions", "avanzado", "Deja las respuestas a las preguntas que un plugin le hace a la persona "
+             "(sdk.preguntar): cuando el plugin pregunta ese texto, esta sesión contesta sola. Sin esto, una pregunta sin "
+             "valor por defecto falla con NEEDS_ANSWER diciendo qué se preguntó. Reemplaza las anteriores; sin answers, las borra.",
+             modifica=False)
+def answer_plugin_questions(sesion, answers: dict | None = None):
+    """answers: {texto de la pregunta: la opción que se contesta}; vacío o ausente borra las respuestas."""
+    answers = answers or {}
+    if not all(isinstance(k, str) and isinstance(v, str) for k, v in answers.items()):
+        raise error("INVALID_ARGUMENTS", "answers es {pregunta: opción}, las dos en texto.")
+    sesion.respuestas_plugins = dict(answers)
+    return {"answers": dict(sesion.respuestas_plugins)}
+
+
 @herramienta("get_plugin_settings", "avanzado", "Lee las preferencias de un plugin activo o la configuración de "
              "un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda.")
 def get_plugin_settings(sesion, plugin: str):

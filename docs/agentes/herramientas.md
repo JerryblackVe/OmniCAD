@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-506 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+507 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 55 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 56 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6760,6 +6760,7 @@ Cualquier operación, receta, código y guía.
 | [`clear_plugin_overlays`](#clear_plugin_overlays) | sí | Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). |
 | [`drag_plugin_handle`](#drag_plugin_handle) | no | Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. |
 | [`send_plugin_input`](#send_plugin_input) | sí | Manda a los plugins eventos de puntero o teclado como los de la vista y el boceto, para probar sin mouse sus manejadores. |
+| [`answer_plugin_questions`](#answer_plugin_questions) | no | Deja las respuestas a las preguntas que un plugin le hace a la persona (sdk.preguntar): cuando el plugin pregunta ese texto, esta sesión contesta sola. |
 | [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda. |
 | [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo o la configuración de un plugin nativo. |
 | [`get_plugin_data`](#get_plugin_data) | no | Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo. |
@@ -6964,6 +6965,15 @@ Manda a los plugins eventos de puntero o teclado como los de la vista y el bocet
   - `events` (lista de objeto; obligatorio): en orden; puntero {"tipo": "mover|presionar|arrastrar|soltar|doble_clic|rueda", "donde": "vista|boceto", "boton", "mods", "rayo": [origen, dirección], "xy", "punto", "mm_por_pixel", "pasos"} o tecla {"tecla": "Esc"}.
   - `card` (objeto; opcional, por defecto `null`): tarjeta abierta para los eventos (SDK 1.42): {"command": operación o acción de plugin con tarjeta (plugin_<id>__<nombre>), "values": {campo: valor} sobre los de fábrica, "accept": true la acepta al final (un solo paso de deshacer)}. La respuesta trae los valores finales de la tarjeta.
 - CLI: `omnicad call send_plugin_input --doc pieza.omnicad events=…`
+
+### `answer_plugin_questions`
+
+Deja las respuestas a las preguntas que un plugin le hace a la persona (sdk.preguntar): cuando el plugin pregunta ese texto, esta sesión contesta sola. Sin esto, una pregunta sin valor por defecto falla con NEEDS_ANSWER diciendo qué se preguntó. Reemplaza las anteriores; sin answers, las borra.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `answers` (objeto; opcional, por defecto `null`): {texto de la pregunta: la opción que se contesta}; vacío o ausente borra las respuestas.
+- CLI: `omnicad call answer_plugin_questions --doc pieza.omnicad`
 
 ### `get_plugin_settings`
 

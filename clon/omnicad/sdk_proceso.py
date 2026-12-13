@@ -582,6 +582,9 @@ class Anfitrion:
             return sdk._comprobar_dependencia(m["n"], m["v"])
         if op in ("doc_listar", "doc_abrir", "doc_guardar", "doc_cerrar"):
             return self._recorrer(op, m)
+        if op == "preguntar":                       # P-509: contesta la persona (o el agente) en OmniCAD; no gasta el plazo del hijo
+            from . import sdk
+            return sdk.preguntar(self._asa(m["h"]), m["t"], m["o"], m["d"])
         if op == "resolver":
             from . import sdk
             self._exigir("lee", "resolver una selección")

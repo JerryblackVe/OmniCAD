@@ -39,6 +39,7 @@ _VER_PARAMETROS = "get_parameters lista los parámetros con su expresión y valo
 PISTAS = {
     "INVALID_ARGUMENTS": ["Revisá nombres y tipos de los argumentos contra el esquema de la herramienta."],
     "UNKNOWN_TOOL": ["catalogo() o la lista de herramientas del MCP dice qué nombres existen."],
+    "NEEDS_ANSWER": ["Dejá la respuesta con answer_plugin_questions (answers={pregunta: opción}) y repetí la llamada."],
     "PLUGIN_NOT_LOADED": ["list_plugins dice qué plugins cargaron y por qué no cargó cada uno.",
                           "Se activa en Archivo › Plugins (o con OMNICAD_PLUGINS antes de abrir OmniCAD)."],
     "PLUGIN_RELOAD_FAILED": ["El mensaje dice qué falló al importar el código; corregilo y repetí reload_plugin.",

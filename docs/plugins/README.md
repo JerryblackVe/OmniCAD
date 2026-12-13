@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.46** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.48** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -1016,6 +1016,33 @@ def marcar(sesion, v):
   no frena a los demás ni se guarda a medias. Hasta 200 documentos por llamada (si hay más, un último renglón lo avisa). Lo ya guardado no se deshace si tu acción falla después.
 - Usar `recorrer_documentos` suma el permiso «archivos» (lo ve la persona al aprobar el plugin).
 - Ejemplo: `clon/tests/plugins_prueba/recorrer_documentos` (test: `test_sdk_recorrer.py`).
+
+## Preguntar y confirmar desde un plugin (SDK 1.48)
+
+Una acción puede frenarse a mitad de camino y preguntar: confirmar un cambio grande o elegir entre opciones.
+
+```python
+@plugin.accion("caja", "Caja", [], ayuda="Agrega una caja.")
+def caja(sesion, v):
+    if sdk.preguntar(sesion, "Ya hay piezas. ¿Agrego otra caja?", ["Sí", "No"], defecto="Sí") != "Sí":
+        return {"hecho": False}
+    tamano = sdk.preguntar(sesion, "¿Qué tamaño?", ["Chica", "Mediana", "Grande"], defecto="Mediana")
+    ...
+```
+
+- `sdk.preguntar(sesion, texto, opciones=("Sí", "No"), defecto=None)` devuelve la opción elegida (un `str`), o `None` si
+  la persona cerró el cuadro sin elegir: trátalo como «cancelar». Texto de hasta 200 letras; de 2 a 6 opciones distintas
+  de hasta 40 letras; `defecto` tiene que ser una de ellas (si no, `ValueError`).
+- En la ventana aparece un cuadro con un botón por opción (`defecto` queda resaltado). Un plugin aislado (`.whl`) también
+  puede preguntar: el cuadro lo muestra OmniCAD y el tiempo que la persona tarda en contestar no cuenta contra el plugin.
+- **Sin persona** (MCP, CLI): contesta, en este orden, (1) lo que el agente dejó para ESA pregunta con
+  `answer_plugin_questions` (`answers={"texto exacto de la pregunta": "opción"}`; vacío las borra), (2) `defecto`, que
+  queda anotado en los avisos («Pregunta sin persona…»), (3) nada: falla con `NEEDS_ANSWER` y el mensaje dice qué se
+  preguntó y qué opciones hay. **Siempre poné un `defecto` que sea la opción segura** (por ejemplo «No» antes de borrar),
+  así el plugin sirve también para los agentes.
+- Con el puente en vivo (un agente manejando la ventana abierta) el cuadro también aparece en la ventana.
+- Una pregunta no cambia el diseño ni suma permisos.
+- Ejemplo: `clon/tests/plugins_prueba/preguntar` (test: `test_p509_preguntar.py`).
 
 ## Personalizar OmniCAD: temas, submenús e íconos (SDK 1.37 a 1.39)
 
