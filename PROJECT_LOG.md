@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · P-529 pasos 2-4 (SDK 1.49).** `sdk.geo.desfasar_cara`, `solevar` y `texto_a_caras`; ejemplo geo_ampliada («Perfil con margen», «letrero»). Test: test_p529_geo_ampliada (9). P-529 cerrada.
 - **2026-12-13 · P-529 paso 1 (SDK 1.47).** `sdk.geo.caja_envolvente` y `sdk.geo.booleano` (unir/cortar/intersecar); firmas fijadas; ejemplo geo_ampliada. Test: test_p529_geo_ampliada. Faltan offset de contorno, loft y texto.
 - **2026-12-13 · SDK 1.49 · P-509.** `sdk.preguntar` (sí/no y elegir 2–6 opciones; también desde plugin aislado) + herramienta `answer_plugin_questions`; sin persona: respuesta del agente → defecto → NEEDS_ANSWER. Ejemplo preguntar; test: test_p509_preguntar.py (18).
 - **2026-12-13 · SDK · P-531.** `AsaPropia` va en campos `deslizador` y `rango`: `mover` los escribe (tope y decimales; rango [desde, hasta] con desde ≤ hasta, pide `donde`+`mover`); sin caja de valor. `sdk.py`, `ui/comandos/plugins.py`, `drag_plugin_handle`; test_p531 (6) y doc. Rojos ya en main: B-1219.
