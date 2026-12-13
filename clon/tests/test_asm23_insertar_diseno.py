@@ -74,3 +74,29 @@ def test_insertar_dos_veces_no_pisa_ids_y_sobrevive_a_guardar():
     assert e.componentes[b]["nombre"] == "ensamble:2" and e.componentes[a]["nombre"] == "ensamble"
     otro = Documento.desde_dict(destino.a_dict()).estado_final
     assert sorted(otro.uniones) == sorted(e.uniones)
+
+
+def test_insertar_trae_acabado_aspecto_del_diseno_y_aspectos_por_cara():
+    from omnicad.timeline import aspectos_doc as ad
+    otro = _ensamble()
+    otro.agregar(OpPrimitiva(otro.nuevo_id(), forma="caja", ancho="10", largo="10", alto="10", x="300"))
+    cid = "op6.c1"
+    ad.asignar(otro, {"nombre": "Rojo brillante", "color": [1.0, 0.0, 0.0], "metal": 0.0, "aspereza": 0.1}, cuerpos=["op2.c1"])
+    ad.asignar(otro, {"nombre": "Azul", "color": [0.0, 0.0, 1.0]}, caras=[(cid, _cara(otro, cid, (305, 5, 10)))])
+    destino = Documento()
+    ad.asignar(destino, {"nombre": "Otro", "color": [0.2, 0.2, 0.2]}, cuerpos=[])        # el destino ya tiene un aspecto
+    op = _insertar(destino, otro)
+    e = destino.estado_final
+    nuevo = {c.nombre: c.id for c in e.cuerpos.values() if c.op_id == op}
+    assert all(i.startswith(op + ".c") for i in nuevo.values())
+    rojo = ad.buscar(destino, destino.propiedad(next(i for i, c in e.cuerpos.items() if c.apariencia == [1.0, 0.0, 0.0]), "aspecto"))
+    assert rojo["nombre"] == "Rojo brillante"
+    bloque = next(i for i, c in e.cuerpos.items() if c.apariencia == [1.0, 0.0, 0.0])
+    assert destino.propiedad(bloque, "acabado")["rugosidad"] == pytest.approx(0.1)
+    (con_caras,) = [i for i in e.cuerpos if destino.propiedades.get(i, {}).get("caras")]
+    (cara,) = destino.propiedades[con_caras]["caras"]
+    assert cara["ref"]["cuerpo"] == con_caras and cara["apariencia"] == [0.0, 0.0, 1.0]
+    assert ad.buscar(destino, cara["aspecto"])["nombre"] == "Azul"
+    assert ad.cara_de(e, cara["ref"]) is not None                     # la cara sigue resolviendo en el cuerpo nuevo
+    destino.deshacer()
+    assert [a["nombre"] for a in ad.lista(destino)] == ["Otro"] and set(destino.propiedades) == {ad.CLAVE}   # un solo deshacer

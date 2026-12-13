@@ -667,6 +667,7 @@ class Documento:
         self._guardar_para_deshacer()
         i = self.marcador
         self.operaciones.insert(i, op)
+        self._traer_aspectos_de_insercion(op)
         antes = self.parametros.a_lista()
         self.parametros, self._contador_cotas = tabla, contador
         self.marcador += 1
@@ -675,6 +676,17 @@ class Documento:
         sdk.emitir("paso_agregado", self, op)
         self._avisar_parametros(antes)
         return self.resultados[i]
+
+    def _traer_aspectos_de_insercion(self, op):
+        """ASM-23: «Insertar componente» trae también el acabado, el aspecto del diseño y los aspectos por cara del otro
+        diseño: viven en sus `propiedades`, no en el paso. Sus cuerpos entran como `<paso>.c1`, `.c2`… en el orden del
+        diseño insertado (lo que hace `OpInsertarDiseno.ejecutar`)."""
+        receta = op.TIPO == "insertar_diseno" and op.p.get("receta")
+        if not receta or not receta.get("propiedades"):
+            return
+        from . import aspectos_doc
+        otro = Documento.desde_dict(receta)
+        aspectos_doc.traer(self, otro, {c.id: f"{op.id}.c{k}" for k, c in enumerate(otro.estado_final.cuerpos.values(), 1)})
 
     def exigir_editable(self, op_id):
         """P-404: un paso congelado (falta su plugin) no se edita."""

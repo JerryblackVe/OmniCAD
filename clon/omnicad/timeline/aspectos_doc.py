@@ -19,6 +19,7 @@ from collections import ChainMap
 from ..nucleo import aspectos as asp
 from ..nucleo import geometria as geo
 from . import entidades as ent
+from .operaciones import propiedades_cuerpo
 
 CLAVE = "__aspectos__"
 
@@ -100,10 +101,10 @@ def _con_aspecto(entrada):
     return {"apariencia": list(entrada["color"]), "acabado": asp.acabado_de(entrada), "aspecto": entrada["id"]}
 
 
-def entrada_para(doc, aspecto, origen=None):
+def entrada_para(doc, aspecto, origen=None, todos=None):
     """(lista nueva, entrada) para usar `aspecto` en este diseño: si ya está (mismo nombre y mismo contenido) se
-    reusa; si no, se suma con un id nuevo y un nombre que no choque."""
-    todos = lista(doc)
+    reusa; si no, se suma con un id nuevo y un nombre que no choque. `todos`: la lista en curso, si se piden varios."""
+    todos = lista(doc) if todos is None else todos
     a = asp.normalizar(aspecto)
     for existente in todos:
         if existente["nombre"] == a["nombre"] and _contenido(existente) == _contenido(a):
@@ -129,6 +130,40 @@ def caras_pintadas_de(doc, cuerpos, caras=()):
     elegidas = _por_cuerpo(caras)
     return {cid: n for cid in cuerpos if (n := sum(ref not in elegidas.get(cid, ())
                                                    for ref, _ in caras_propias(doc.propiedades.get(cid, {}))))}
+
+
+def traer(doc, otro, nuevos):
+    """ASM-23: el color, el acabado, el aspecto del diseño y los aspectos por cara que `otro` (un Documento insertado)
+    tiene en sus propiedades, puestos en `doc` sobre los cuerpos `nuevos` ({id en `otro`: id en `doc`}). Los aspectos
+    del diseño se reusan si ya están (mismo nombre y contenido) o se suman con id nuevo. Escribe directo en
+    `doc.propiedades` (lo llama `Documento.agregar` dentro de su propio paso de deshacer)."""
+    if not otro.propiedades:
+        return
+    todos, vistos, cambios = lista(doc), {}, {}
+
+    def entrada_de(p):
+        """Las claves de aspecto de `p` vistas desde `doc` (el aspecto del diseño con su id de acá)."""
+        a = buscar(otro, p["aspecto"]) if p.get("aspecto") else None
+        if a is not None:
+            if a["id"] not in vistos:
+                vistos[a["id"]] = entrada_para(doc, a, a.get("origen"), todos)[1]
+            return _con_aspecto(vistos[a["id"]])
+        return {k: p[k] for k in ("apariencia", "acabado") if p.get(k) is not None}
+
+    for cid, nuevo in nuevos.items():
+        cuerpo = otro.estado_final.cuerpos.get(cid)
+        props = propiedades_cuerpo(otro.propiedades, cuerpo) if cuerpo is not None else {}
+        cambio = entrada_de(props)
+        caras = [dict(entrada_de(c), ref=dict(c["ref"], cuerpo=nuevo)) for c in props.get("caras") or ()
+                 if isinstance(c, dict) and isinstance(c.get("ref"), dict)]
+        if caras:
+            cambio["caras"] = caras
+        if cambio:
+            cambios[nuevo] = cambio
+    if cambios:
+        for cid, c in cambios.items():
+            doc.propiedades.setdefault(cid, {}).update(c)
+        doc.propiedades[CLAVE] = dict(doc.propiedades.get(CLAVE, {}), lista=todos)
 
 
 def asignar(doc, aspecto, cuerpos=(), caras=(), origen=None, quitar_caras=False):

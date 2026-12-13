@@ -87,7 +87,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cubo de orientación:** al hacer clic en una cara, arista o vértice, la pieza gira sin cambiar el zoom ni el punto que mirabas; «Ajustar» sigue encuadrando. Las transiciones de vista duran 150 ms.
 - **Elegir plano de boceto:** tres botones (Superior XY, Frontal XZ, Lateral YZ) para elegirlo por nombre, el origen se marca en naranja, los planos son más fáciles de clicar y, sin piezas, la vista vuelve al origen; Esc devuelve la vista anterior.
 - **Medidas del comando:** las cajas de valor ya no quedan bajo la tarjeta del comando, el cubo ni la barra, tampoco con letra grande en ventana chica.
-- **Insertar componente:** un diseño insertado entra con sus subcomponentes, uniones y nombres, y cuelga del componente activo (antes entraba como un solo componente suelto en la raíz).
+- **Insertar componente:** un diseño insertado entra con sus subcomponentes, uniones y nombres, y cuelga del componente activo y conserva su color, acabado, aspecto y aspectos por cara (antes entraba como un solo componente suelto en la raíz).
 - **Mover/copiar:** la tarjeta muestra solo lo esencial (objeto, tipo, puntos o eje); distancia, ángulos y «Crear copia» están en «Más opciones», y los valores se siguen editando en la caja del dibujo.
 - **Plugins nativos:** instalar un plugin ya no guarda una segunda copia del paquete en disco (hasta 8 GiB de más); las copias de instalaciones anteriores se borran al abrir OmniCAD.
 - **Un solo motor 3D:** Preferencias ya no tiene la sección «Geometría»; OmniCAD usa solo OpenCascade, y los diseños guardados con el otro motor abren normal.
