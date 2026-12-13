@@ -58,12 +58,14 @@ LECTURAS = {
     "Operacion": {"id": "lee", "nombre": "lee", "suprimida": "lee", "p": "lee", "TIPO": "lee"},
     "Parametro": {"nombre": "lee", "expresion": "lee", "valor": "lee"},
     "CuerpoExportado": {"nombre": "lee", "color": "lee", "forma": "lee"},
+    "Tarjeta": {"comando": "lee", "valores": "lee"},      # SDK 1.42: la tarjeta abierta, en un evento
 }
 # clase → {método: permiso}
 METODOS = {
     "Sesion": {"cuerpo": "lee", "paso": "lee", "nombre_cuerpo": "lee", "cuerpos_de_pasos": "lee", "avisar": "lee"},
     "EstadoModelo": {"nuevo_cuerpo": "cambia"},
     "Contexto": {"evaluar": "lee", "aviso": "lee"},
+    "Tarjeta": {"escribir": "cambia"},
     "CuerpoExportado": {"triangulos": "lee"},
     "Parametros": {"evaluar": "lee"},
     "TablaParametros": {"evaluar": "lee", "obtener": "lee", "valores": "lee"},

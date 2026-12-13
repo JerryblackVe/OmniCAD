@@ -2,7 +2,7 @@
 barras de botones de los plugins sobre la vista."""
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QSizePolicy,
+from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSizePolicy,
                                QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
 from .. import sdk, sdk_interfaz
@@ -20,7 +20,7 @@ def _texto(texto):
     return etiqueta
 
 
-def _tabla(bloque):
+def _tabla(bloque, al_accion=None):
     tabla = QTableWidget(len(bloque.filas), len(bloque.columnas), objectName="tabla_plugin")
     tabla.setHorizontalHeaderLabels(list(bloque.columnas))
     for f, fila in enumerate(bloque.filas):
@@ -32,10 +32,25 @@ def _tabla(bloque):
     tabla.verticalHeader().hide()
     tabla.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
     tabla.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    tabla.ensurePolished()      # con el estilo de la app puesto: sin esto las filas se miden más bajas y quedan cortadas
     tabla.resizeRowsToContents()
     alto = tabla.horizontalHeader().sizeHint().height() + 2 * tabla.frameWidth()
     tabla.setFixedHeight(alto + sum(tabla.rowHeight(f) for f in range(min(len(bloque.filas), _FILAS_A_LA_VISTA))))
+    if bloque.al_elegir:        # SDK 1.42: tocar una fila corre la acción del plugin con su número
+        tabla.setSelectionBehavior(QAbstractItemView.SelectRows)
+        tabla.setSelectionMode(QAbstractItemView.SingleSelection)
+        tabla.setEnabled(al_accion is not None)
+        tabla.cellClicked.connect(lambda fila, _columna: al_accion(bloque.al_elegir, {"fila": fila}))
+    else:
+        tabla.setSelectionMode(QAbstractItemView.NoSelection)
     return tabla
+
+
+def _boton(bloque, al_accion=None):
+    boton = QPushButton(bloque.texto, objectName="boton_panel_plugin")
+    boton.setEnabled(al_accion is not None)
+    boton.clicked.connect(lambda _marcado=False: al_accion(bloque.accion, dict(bloque.valores)))
+    return boton
 
 
 class _Grafico(QWidget):
@@ -100,14 +115,17 @@ def _imagen(bloque):
     return etiqueta
 
 
-def contenido(salida):
-    """El widget con lo que devolvió la función de un panel."""
+def contenido(salida, al_accion=None):
+    """El widget con lo que devolvió la función de un panel. `al_accion(nombre, valores)`: lo que hace un botón o una
+    fila con acción (sin él, esos controles quedan en gris)."""
     caja = QWidget(objectName="contenido_panel_plugin")
     columna = QVBoxLayout(caja)
     columna.setContentsMargins(0, 0, 0, 0)
     for bloque in sdk_interfaz.bloques(salida):
-        crear = {str: _texto, sdk_interfaz.Tabla: _tabla, sdk_interfaz.Grafico: _Grafico,
-                 sdk_interfaz.Imagen: _imagen}[type(bloque)]
+        if isinstance(bloque, (sdk_interfaz.Tabla, sdk_interfaz.Boton)):
+            columna.addWidget((_tabla if isinstance(bloque, sdk_interfaz.Tabla) else _boton)(bloque, al_accion))
+            continue
+        crear = {str: _texto, sdk_interfaz.Grafico: _Grafico, sdk_interfaz.Imagen: _imagen}[type(bloque)]
         columna.addWidget(crear(bloque))
     return caja
 

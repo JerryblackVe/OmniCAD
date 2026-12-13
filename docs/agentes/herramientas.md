@@ -6955,11 +6955,12 @@ Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta un
 
 ### `send_plugin_input`
 
-Manda a los plugins eventos de puntero o teclado como los de la vista y el boceto, para probar sin mouse sus manejadores. Con un «presionar» que un plugin se queda, el gesto es suyo hasta «soltar» y la tecla Esc lo cancela; si queda abierto al final, se cancela.
+Manda a los plugins eventos de puntero o teclado como los de la vista y el boceto, para probar sin mouse sus manejadores. Con un «presionar» que un plugin se queda, el gesto es suyo hasta «soltar» y la tecla Esc lo cancela; si queda abierto al final, se cancela. Con `card` abre una tarjeta de plugin sin ventana: los manejadores la reciben en detalle["tarjeta"] y pueden escribirla.
 
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros:
   - `events` (lista de objeto; obligatorio): en orden; puntero {"tipo": "mover|presionar|arrastrar|soltar|doble_clic|rueda", "donde": "vista|boceto", "boton", "mods", "rayo": [origen, dirección], "xy", "punto", "mm_por_pixel", "pasos"} o tecla {"tecla": "Esc"}.
+  - `card` (objeto; opcional, por defecto `null`): tarjeta abierta para los eventos (SDK 1.42): {"command": operación o acción de plugin con tarjeta (plugin_<id>__<nombre>), "values": {campo: valor} sobre los de fábrica, "accept": true la acepta al final (un solo paso de deshacer)}. La respuesta trae los valores finales de la tarjeta.
 - CLI: `omnicad call send_plugin_input --doc pieza.omnicad events=…`
 
 ### `get_plugin_settings`

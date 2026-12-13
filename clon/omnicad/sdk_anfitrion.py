@@ -76,6 +76,8 @@ def _error_de(d):
     if d["k"] == "ErrorAPI":
         from .api.errores import ErrorAPI
         return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), d["m"], d.get("pistas", ()))
+    if d["k"] == "ValueError":           # `tarjeta.escribir` rechaza un valor: el plugin lo atrapa como en casa
+        return ValueError(d["m"])
     return RuntimeError(d["m"])
 
 

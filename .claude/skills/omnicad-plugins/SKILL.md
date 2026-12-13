@@ -36,6 +36,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `sdk.resolver_perfiles` / `sdk.resolver_seleccion` (README de plugins › «Selección y referencias»).
    Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).
    Un campo `opciones` se ve como un mosaico de miniaturas con `"iconos": {clave: nombre de ícono o PNG}` (`sdk_minimo="1.41"`, ejemplo `23_mosaico`).
+   Un panel puede devolver `sdk.Boton(texto, accion)` y `sdk.Tabla(..., al_elegir=accion)` (corren una `@plugin.accion` del plugin y el panel se recalcula solo), y un evento de puntero o teclado escribe la tarjeta abierta con `detalle["tarjeta"].escribir(campo=valor)` (`sdk_minimo="1.42"`, ejemplo `clon/tests/plugins_prueba/panel_vivo`).
    Usar herramientas de OTRO plugin (`sdk_minimo="1.34"`): `plugin.requiere("otro", ["herramienta"], version_minima="1.2")`
    y `plugin.llamar(sesion, "otro", "herramienta", {...})` en herramientas, acciones y paneles (README de plugins ›
    «Usar herramientas de otro plugin»). El otro tiene que estar activo (lo activa la persona); si falta, tu plugin no carga.
