@@ -143,7 +143,7 @@ puede cambiar sin aviso.
 | Pasos del timeline | `Operacion`, `Compuesta` (SDK 1.11), `OperacionMotor` (SDK 1.15), `ErrorOperacion`, `aplicar_resultado` |
 | Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida`, `geo.longitud` (SDK 1.20) |
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
-| Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor` |
+| Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor`, `Triada` (SDK 1.28), `AsaPropia` (SDK 1.24), `AsaBoceto` |
 | Datos dentro del archivo | `plugin.datos`, `plugin.guardar_datos` (SDK 1.16) |
 | Errores de herramientas | `error` |
 
@@ -271,7 +271,10 @@ Dentro de `ejecutar(self, estado, ctx)`:
 2. No cambies `self.p` ni las formas que recibís: creá formas nuevas.
 3. Si usás algo de otro paso (una cara, un cuerpo, un boceto), declaralo en `dependencias()` (ver la sección
    de selección).
-4. Las operaciones pesadas pueden dar una previa aproximada: `PREVIA_APROXIMADA = True` y, en `ejecutar`,
+4. No uses `sdk.llamar` dentro de `ejecutar`: recibe `estado` y `ctx`, no una sesión, y un recálculo no puede crear ni
+   cambiar pasos. `sdk.llamar` es para acciones, paneles y herramientas; para encadenar operaciones en un paso usá
+   `Compuesta`. (Es una regla de doc: el código no la vigila.)
+5. Las operaciones pesadas pueden dar una previa aproximada: `PREVIA_APROXIMADA = True` y, en `ejecutar`,
    `getattr(ctx, "previa_aproximada", False)`. Al aceptar siempre se calcula la forma exacta.
 
 Desde un agente: `run_operation` (`type`, `params`) agrega el paso, `edit_feature` lo cambia y `describe_operation`
