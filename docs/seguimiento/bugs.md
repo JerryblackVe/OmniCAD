@@ -8,6 +8,17 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| B-1172 | Preferencias › visitar Atajos o Cinta y aceptar sin editar borra las personalizaciones de esa página | Abierto | Media | Cargar atajos, favoritas y visibilidad al armar cada página. Guardar solo lo cambiado y comprobar la reapertura | `clon/omnicad/ui/preferencias.py:994-1016,1763-1783,1817-1831` | 2026-12-12 |
+| B-1173 | Preferencias › Restablecer cambia todo de inmediato y Cancelar recupera solo una parte | Abierto | Media | Ofrecer el cambio como borrador, explicar su alcance y conservar lo anterior hasta confirmar | `clon/omnicad/ui/preferencias.py:202-206,1743-1757,1833-1839` | 2026-12-12 |
+| B-1174 | Atajos › buscar Medir después de elegir Extruir deja editar la tecla de Extruir, ya oculto | Abierto | Baja | Al ocultar la fila activa quitar la selección y desactivar la edición, también con cero resultados | `clon/omnicad/ui/pagina_atajos.py:75-106` | 2026-12-12 |
+| B-1175 | Apariencia › Cancelar deshace incluso el tamaño de texto ya aplicado | Abierto | Baja | Al aplicar con éxito renovar la referencia para Cancelar y probar los otros grupos con previa | `clon/omnicad/ui/preferencias.py:881-883,1743-1757,1817-1827` | 2026-12-12 |
+| B-1176 | Atajos › «Volver al de fábrica» sin fila elegida lanza `KeyError: None` | Abierto | Baja | Inicializar los tres controles inactivos y comprobar la clave antes de consultar el catálogo | `clon/omnicad/ui/pagina_atajos.py:36-60,85-92` | 2026-12-12 |
+| B-1177 | Atajos › si hay choque, Aplicar dice que no hubo cambios y Aceptar habla de un rango numérico | Abierto | Baja | Igualar el motivo y estado de los dos botones al aviso que ya nombra el conflicto | `clon/omnicad/ui/preferencias.py:906-907,1670-1680,1817-1821` | 2026-12-12 |
+| B-1178 | Tarjetas › Aceptar sigue activo sin selección obligatoria o con Ancho 0, pero no puede crear el paso (P-209) | Abierto | Media | Distinguir entrada pendiente de valor inválido y vincular el botón a la validez. Probar recuperación al corregir | `clon/omnicad/ui/comando.py:293,538-541,2064-2078`; `ui/comandos/primitivas.py:183-188` | 2026-12-12 |
+| B-1179 | Modo simple › Patrón rectangular recuerda «Más opciones» abierto al reabrirlo en la misma sesión | Abierto | Baja | Limitar la memoria al modo experto; probar dos aperturas sin limpiar el conjunto entre ellas | `clon/omnicad/ui/comando.py:1026,1458`; `clon/tests/test_p247_modo_interfaz.py:84` | 2026-12-12 |
+| B-1180 | Ayuda › el gris fijo del atajo y del pie no alcanza el contraste requerido en tres temas | Abierto | Baja | Heredar el texto del globo y medir sus fragmentos finales además de la paleta | `clon/omnicad/ui/ventana.py:155,541`; `ui/temas.py:32,248,399` | 2026-12-12 |
+| B-1181 | Ayuda › al reasignar o quitar la tecla de ayuda, los globos y el filtro de menú siguen usando Ctrl+/ | Abierto | Media | Leer la tecla efectiva al mostrar la ayuda y procesar el menú, también cuando no hay tecla | `clon/omnicad/ui/ventana.py:155,265-270,534-562,1247` | 2026-12-12 |
+| B-1187 | Preferencias › Exportar e Importar espacio de trabajo no abren el selector al pulsar los botones (rama principal `08094748f675`) | Abierto | Baja | Descartar el booleano del clic, probar ambos botones y comprobar que cancelar el selector conserva el perfil | `08094748f675:clon/omnicad/ui/preferencias.py:1677-1714`; `evidencias/revision_ux_2026-12-12/botones.json` | 2026-12-12 |
 | B-1205 | Mover/copiar › modo Componentes dice «Elegir cuerpo», la opción no tiene ícono y el clic en «Ensamble» del navegador no lo elige | Abierto | Media | Cartel «Elegir componente», ícono y que el navegador elija el componente. | E11 con mouse real 13/12 (`evidencias/reportes_pc/2026-12-13_mover/pasos.md`, tercera tanda) | 2026-12-13 |
 | B-1207 | Mover/copiar › en Traslación y Punto a posición la tríada sale de colores, más grande que la Libre, y en Punto a posición aparece en el origen | Abierto | Media | Misma tríada, mismo tamaño y estilo en todos los tipos; en Punto a posición, en el centro del sólido (B-1189). | E11 con mouse real 13/12 (`evidencias/reportes_pc/2026-12-13_mover/pasos.md`, tercera tanda) | 2026-12-13 |
 | B-1199 | Mover/copiar › con «Definir punto de giro» activo, un clic en un punto deselecciona el cuerpo y no fija el punto: hoy no se puede elegir el punto de giro con clic | Abierto | Media | El clic en un punto lo fija como punto de giro y el cuerpo sigue elegido | E11 con mouse real 13/12 (`evidencias/reportes_pc/2026-12-13_mover/pasos.md`); `ui/manipuladores.py`, `ui/comandos/modificar.py` | 2026-12-13 |
@@ -360,3 +371,70 @@ Crítico
 ### B-398 · La órbita gira fuera del origen en un documento vacío
 
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Visor › en un documento vacío la cruz de órbita (centro de giro, `visor3d.py` › `primitivas_centro_giro`, en `self.objetivo`) no queda en el origen: la cruz en (640,383) px y el origen en (708,397); la órbita gira alrededor de un punto vacío. En Fusion, Home centra el origen y la órbita gira alrededor de él **Queda:** Objetivo inicial y de Home = (0,0,0) sin geometría; con geometría, el centro de la caja de lo visible; que Ajustar y Home recentren el objetivo Hecho 2026-11-13 (E8). Queda: que Gerardo apruebe (evidencias/b398_2026-11-13/ y la decisión: con geometría, orbitar gira alrededor del centro del modelo aunque se haya desplazado a un detalle); con su OK, borrar la fila. **Evidencia:** Reporte de Gerardo (PC): `evidencias/reportes_pc/2026-11-13_cruz_orbita/` (`cruz_orbita.mp4`, `cruz_fuera_del_origen.jpg`)
+
+### B-1187 · Exportar e Importar no piden archivo desde los botones
+
+- **Repro (rama principal `08094748f675`, posterior a la base auditada, Windows, Qt 6.12.0):** en Preferencias › General pulsar «Exportar espacio de trabajo…» e «Importar espacio de trabajo…». Repetir en claro y oscuro.
+- **Esperado / obtenido:** cada botón debe pedir un archivo. Cuatro clics, cero llamadas al selector, sin aviso. Las llamadas directas sin argumentos sí lo invocan. `evidencias/revision_ux_2026-12-12/botones.json` registra las señales, los argumentos y el control.
+- **Causa / prueba:** `clicked(bool)` entrega `False` como `ruta`; el selector solo se solicita con `None` y ambos métodos retornan enseguida. Descartar el argumento al conectar y probar los clics con selectores simulados, además de los métodos con ruta explícita. Al cancelar no se debe aplicar ni guardar nada.
+
+### B-1172 · Aceptar sin editar borra la personalización de la página visitada
+
+- **Repro (OmniCAD 0.4.0, `eb38a8b539f7`, Windows, Qt 6.12.0):** en un perfil de prueba asignar `Ctrl+Alt+M` a Medir, anclar Medir en Favoritas y ocultar Agujero. Abrir Preferencias › Atajos y aceptar sin editar. Repetir con Cinta, con General y con Cancelar, desde perfiles idénticos.
+- **Esperado / obtenido:** conservar las tres claves. Atajos muestra `I` y escribe `{}` en `atajos/teclas`; Cinta vacía `cinta/personal` y `cinta/catalogo`. General solo y Cancelar conservan todo. Dos series; `evidencias/revision_ux_2026-12-12/persistencia.json`.
+- **Causa / prueba:** la página lee `actual` pero construye ambos editores de fábrica sin asignarlo. `_aplicar` escribe todas las páginas construidas. Probar ida y vuelta con preferencias no vacías, incluyendo una edición distinta. **Esquive:** si solo se consultó, Cancelar.
+
+### B-1173 · Restablecer no espera confirmación
+
+- **Repro (0.4.0, Windows, Qt 6.12.0):** perfil temporal experto con Medir personalizado y en Favoritas, letra 150 %. En Atajos pulsar «Restablecer valores por defecto» y «Cancelar».
+- **Esperado / obtenido:** poder descartar el cambio global. Sin confirmación se borran el atajo y la cinta y cambia el modo a simple. Cancelar devuelve la letra a 150 %, pero no lo demás. También se pierden las personalizaciones al 100 %. `evidencias/revision_ux_2026-12-12/preferencias.json`.
+- **Causa / prueba:** `_restablecer` borra las claves y emite `aplicado`; `reject` solo revierte grupos con previa. Comparar el perfil completo antes y después de cancelar. **Esquive:** para una tecla, seleccionar su fila y usar la restauración individual.
+
+### B-1174 · La fila activa desaparece al filtrar, el editor no
+
+- **Repro (0.4.0, Windows, Qt 6.12.0):** elegir Extruir, cambiar la búsqueda a `medir` sin tocar la lista, pulsar «Quitar atajo» y aceptar. También buscar `zxyzz`.
+- **Esperado / obtenido:** ninguna edición de filas ocultas. Solo se ve Medir (`I`), el editor conserva `E` y guarda `{"extruir":""}`. Con cero resultados los controles siguen activos. Repetido sin personalizaciones; `evidencias/revision_ux_2026-12-12/persistencia.json` y `preferencias.json`.
+- **Causa / prueba:** `_filtrar` oculta sin invalidar `currentItem`. Probar seleccionar → filtrar → quitar → reabrir y el caso de lista vacía. **Esquive:** volver a seleccionar explícitamente la fila visible.
+
+### B-1175 · Cancelar revierte un cambio aplicado
+
+- **Repro (0.4.0, Windows, Qt 6.12.0):** Apariencia, pasar de 100 a 110 %, Aplicar, cambiar a 115 % y Cancelar. Repetir 120 → 130 → 135 % y también sin la última edición.
+- **Esperado / obtenido:** se emite `aplicado` con 110/130 %, pero vuelve a 100/120 %. Aceptar directamente conserva el nuevo valor. `evidencias/revision_ux_2026-12-12/aplicar.json`.
+- **Causa / prueba:** `reject` usa la referencia inicial que `_aplicar` no renueva. Probar Aplicar → edición → Cancelar y comparar con la última confirmación. **Esquive:** Aceptar y volver a abrir para seguir probando.
+
+### B-1176 · Volver al de fábrica sin comando
+
+- **Repro (0.4.0, Windows, Qt 6.12.0):** abrir directamente Preferencias › Atajos y pulsar «Volver al de fábrica» sin elegir fila.
+- **Esperado / obtenido:** botón inactivo; el manejador consulta `CATALOGO[None]` y lanza `KeyError: None` al 100 y al 150 %. La prueba interceptó la excepción; no se constató cierre del proceso. `evidencias/revision_ux_2026-12-12/preferencias.json`.
+- **Prueba:** verificar controles desactivados desde el primer cuadro y ausencia de excepción al restaurar. **Esquive:** elegir una fila antes de restaurar.
+
+### B-1177 · Tres explicaciones para el mismo choque
+
+- **Repro (0.4.0, Windows, Qt 6.12.0):** Atajos › Medir, pulsar `E` en el editor. Consultar el globo de Aplicar y pulsar Aceptar.
+- **Esperado / obtenido:** se identifica a Extruir en la fila y se evita guardar, pero Aplicar muestra «Todavía no cambiaste nada» y Aceptar abre «Valores fuera de rango». Dos temas. `evidencias/revision_ux_2026-12-12/aplicar.json`.
+- **Causa / prueba:** motivo fijo y aviso numérico común. Comprobar texto, botones y recuperación al resolver el choque. **Esquive:** guiarse por el aviso de la fila.
+
+### B-1178 · Aceptar habilitado sin operación posible
+
+- **Repro (0.4.0, Windows, Qt 6.12.0):** documento nuevo; abrir Extruir, Revolución, Agujero, Barrido, Solevación y Patrón rectangular por separado; pulsar Aceptar sin seleccionar. En Prisma probar Ancho `0`, `-1`, `abc`, `25 mm`.
+- **Esperado / obtenido:** el botón debería esperar la entrada indispensable. En los seis, pulsarlo deja la tarjeta abierta, el mismo aviso y cero pasos. Ancho `0` permite pulsar, tampoco crea nada; `-1` queda habilitado, `abc` sí se marca y bloquea. Dos tamaños. `evidencias/revision_ux_2026-12-12/tarjetas.json`.
+- **Causa / prueba:** `ErrorComando` se trata como instrucción y la desactivación es optativa. Verificar cada transición y la aceptación correcta tras corregir; no confundir cálculo pendiente con dato inválido. **Esquive:** completar la selección o corregir el valor antes de aceptar.
+
+### B-1179 · Más opciones reaparece abierto en simple
+
+- **Repro (0.4.0, Windows, Qt 6.12.0):** en simple abrir Patrón rectangular, desplegar «Más opciones» sin modificar valores, cancelar y repetir en la misma ventana. Comparar con experto.
+- **Esperado / obtenido:** en simple debería abrir plegado. En ambos modos se observó cerrado → abierto → abierto, al 100 y 150 %. `evidencias/revision_ux_2026-12-12/tarjetas.json`.
+- **Causa / prueba:** `_SECCIONES_ABIERTAS` se consulta antes de distinguir el modo. Probar sin vaciarlo y aparte el caso entre sesiones. **Esquive:** plegar antes de cerrar.
+
+### B-1180 · Texto secundario de los globos con contraste insuficiente
+
+- **Repro (0.4.0, Windows, Qt 6.12.0):** leer los dos colores del globo de Extruir y medir con `razon_contraste` respecto al fondo de los nueve temas.
+- **Esperado / obtenido:** mínimo 4,5:1; en Alto contraste, tecla 1,92 y pie 2,81; pie 3,15 en Clásico y 3,97 en Menta. Colores extraídos en dos instancias. `evidencias/revision_ux_2026-12-12/ayuda.json`.
+- **Causa / prueba:** el HTML fija grises que no pasan por los pares del tema. Probar el texto enriquecido final. **Esquive:** consultar la tecla en Preferencias › Atajos y salir con Cancelar.
+
+### B-1181 · Tecla de ayuda fija en globos y menús
+
+- **Repro (0.4.0, Windows, Qt 6.12.0):** asignar `Ctrl+F8` a Ayuda del comando y luego quitarla. Leer el globo de Extruir y enviar al filtro de un menú con Extruir activo los eventos `Ctrl+/` y `Ctrl+F8`.
+- **Esperado / obtenido:** usar la combinación vigente y omitirla si queda vacía. La acción cambia, 255 globos mantienen `Ctrl+/` y el filtro atiende la anterior incluso sin tecla. Dos instancias; `evidencias/revision_ux_2026-12-12/ayuda.json`.
+- **Causa / prueba:** `PIE_AYUDA` y `_FiltroAyuda` tienen la combinación escrita a mano. Comprobar acción, globo y filtro después de reasignar y quitar. **Esquive:** conservar la tecla original.
+
