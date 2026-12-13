@@ -192,7 +192,8 @@ class Anfitrion:
         self.errores = collections.deque(maxlen=200)       # lo último que el plugin escribió en su salida de errores
         self.denegados = []                                # lo que se le negó (para mostrarlo)
         self.asas, self._por_id, self._n_asa, self._n, self._prof = {}, {}, 0, 0, 0
-        self.caido = None                                  # motivo si se detuvo
+        self.recorridos = []                               # P-507: sesiones que abrió `recorrer_documentos` y siguen abiertas
+        self.caido = None                                 # motivo si se detuvo
         self.arranques = 0
         self.manifiesto = None
         self.de_cache = False                              # P-524: el manifiesto viene de la caché y el proceso aún no lo confirmó
@@ -359,6 +360,8 @@ class Anfitrion:
             if self._prof == 0:
                 self.asas.clear()
                 self._por_id.clear()
+                while self.recorridos:               # el plugin se cayó a mitad de un recorrido
+                    self.recorridos.pop().doc.cerrar()
 
     # ---- codificar y decodificar
     def _enc(self, valor):
@@ -440,6 +443,8 @@ class Anfitrion:
             return self._enc(objeto[clave]) if op == "item" else clave in objeto
         if op == "llamar":
             return self._herramienta(m)
+        if op in ("doc_listar", "doc_abrir", "doc_guardar", "doc_cerrar"):
+            return self._recorrer(op, m)
         if op == "resolver":
             from . import sdk
             self._exigir("lee", "resolver una selección")
@@ -462,6 +467,25 @@ class Anfitrion:
                 return self._enc(self.plugin.datos(doc, m.get("cuerpo")))
             return self._enc(self.plugin.guardar_datos(doc, self._dec(m["d"]), m.get("cuerpo")))
         raise PermisoDenegado(f"Pedido desconocido: {op!r}")
+
+    def _recorrer(self, op, m):
+        """P-507: `sdk.recorrer_documentos` desde un plugin aislado; las sesiones viven acá y el plugin las usa por asa.
+        Solo guarda o cierra las que abrió este mismo pedido."""
+        from . import sdk
+        self._exigir("archivos", "recorrer documentos")
+        if op == "doc_listar":
+            return sdk._rutas_de_origen(m["o"], m["p"])
+        if op == "doc_abrir":
+            sesion = sdk._abrir_sesion(m["ruta"])
+            self.recorridos.append(sesion)
+            return self._enc(sesion)
+        sesion = self._asa(m["h"])
+        if not any(sesion is s for s in self.recorridos):
+            raise PermisoDenegado("Esa sesión no la abrió «recorrer_documentos»")
+        if op == "doc_guardar":
+            return sdk._guardar_sesion(sesion)
+        self.recorridos = [s for s in self.recorridos if s is not sesion]
+        return sdk._cerrar_sesion(sesion)
 
     def _herramienta(self, m):
         from .api import registro

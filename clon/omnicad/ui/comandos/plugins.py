@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QPushButton
 
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
-                    _ruta_de_archivo, celdas_validas, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
+                    _ruta_de_archivo, _rutas_de_archivos, TOPE_VARIOS, celdas_validas, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
                     escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
                     punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
@@ -147,6 +147,15 @@ class _ComandoPlugin(Comando):
                     valor = celdas_validas(valor, extras["columnas"], extras["filas"])
                 except ValueError as exc:     # un diseño de otro puede traer celdas que ya no existen
                     raise ErrorComando(str(exc)) from exc
+            elif tipo == "archivo" and extras.get("modo") == "varios":
+                if not valor:
+                    raise ErrorComando(f"Elegí archivos: {etiqueta}")
+                if not all(_archivo_permitido(r) for r in valor):
+                    raise ErrorComando("No se leyó: elegí los archivos.")
+                try:
+                    valor = _rutas_de_archivos(valor, etiqueta)
+                except ValueError as exc:
+                    raise ErrorComando(str(exc)) from exc
             elif tipo == "archivo":
                 if valor and not _archivo_permitido(valor):     # P-424: antes de preguntar si existe
                     raise ErrorComando("No se leyó: elegí el archivo.")
@@ -182,6 +191,8 @@ class _ComandoPlugin(Comando):
             valor = v[clave] if visto else self._defectos()[clave]
             if tipo == "rango":
                 valor = _par(valor, extras)
+            elif tipo == "archivo" and extras.get("modo") == "varios":
+                valor = [r for r in valor if _archivo_permitido(r)] if isinstance(valor, list) else []
             elif tipo == "archivo" and not _archivo_permitido(valor):
                 valor = ""                       # P-424: el plugin no ve una ruta que nadie eligió
             elif tipo in _UNIDADES:
@@ -645,22 +656,40 @@ def _archivo(panel, clave, extras):
     se elige: al guardar, el diálogo es el que pregunta antes de pisar."""
     boton = QPushButton(icono_ui("carpeta"), "")
 
+    modo = extras.get("modo")
+    vacio = {"carpeta": "Elegir carpeta…", "varios": "Elegir archivos…"}.get(modo, "Elegir archivo…")
+
     def mostrar(ruta):
+        if modo == "varios":                      # una lista de rutas: se ve cuántas, y cuáles en el tooltip
+            rutas = [str(r) for r in ruta] if isinstance(ruta, list) else []
+            ajena = any(not _archivo_permitido(r) for r in rutas)
+            nombre = ("⚠ " if ajena else "") + (f"{len(rutas)} archivo(s)" if rutas else vacio)
+            boton.setText(nombre.replace("&", "&&"))
+            boton.setToolTip("\n".join(rutas[:10] + (["…"] if len(rutas) > 10 else [])) or f"{vacio} (Espacio)")
+            return
         ruta = str(ruta or "")                    # de un diseño ajeno puede venir cualquier cosa
         ajena = bool(ruta) and not _archivo_permitido(ruta)
-        nombre = ("⚠ " if ajena else "") + (os.path.basename(ruta) or "Elegir archivo…")
+        nombre = ("⚠ " if ajena else "") + (os.path.basename(ruta) or vacio)
         boton.setText(boton.fontMetrics().elidedText(nombre, Qt.ElideMiddle, 150).replace("&", "&&"))
-        boton.setToolTip(f"No se leyó: {ruta}" if ajena else ruta or "Elegir archivo (Espacio)")
+        boton.setToolTip(f"No se leyó: {ruta}" if ajena else ruta or f"{vacio} (Espacio)")
 
     def elegir():
-        guardar = extras.get("modo") == "guardar"
-        pedir = QFileDialog.getSaveFileName if guardar else QFileDialog.getOpenFileName
         actual = panel.valores[clave]
-        inicio = actual if _archivo_permitido(actual) else ""     # P-424: el diálogo no abre una ruta ajena
-        ruta, _filtro = pedir(panel, panel.comando.TITULO, inicio, extras.get("filtro", ""))
+        previo = actual[0] if modo == "varios" and actual else actual
+        inicio = previo if isinstance(previo, str) and _archivo_permitido(previo) else ""     # P-424: no abre una ruta ajena
+        filtro = extras.get("filtro", "")
+        if modo == "varios":
+            elegidas, _filtro = QFileDialog.getOpenFileNames(panel, panel.comando.TITULO, inicio, filtro)
+            ruta = elegidas[:TOPE_VARIOS]
+        elif modo == "carpeta":
+            ruta = QFileDialog.getExistingDirectory(panel, panel.comando.TITULO, inicio)
+        else:
+            pedir = QFileDialog.getSaveFileName if modo == "guardar" else QFileDialog.getOpenFileName
+            ruta, _filtro = pedir(panel, panel.comando.TITULO, inicio, filtro)
         if ruta:
-            ruta = os.path.normpath(ruta)
-            _permitir_archivo(ruta)
+            ruta = [os.path.normpath(r) for r in ruta] if modo == "varios" else os.path.normpath(ruta)
+            for r in ruta if modo == "varios" else [ruta]:
+                _permitir_archivo(r)
             mostrar(ruta)
             panel._cambiar(clave, ruta)
 

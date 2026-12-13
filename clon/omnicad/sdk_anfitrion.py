@@ -164,6 +164,16 @@ def _llamar(sesion, nombre, args=None):
     return _recibir(ORILLA.pedir("llamar", h=sesion._h, nombre=nombre, a=_enviar(args or {})))
 
 
+def _recorrer_documentos(origen, funcion, guardar=False, patron="*.omnicad"):
+    """`sdk.recorrer_documentos` en el plugin aislado: OmniCAD lista, abre, guarda y cierra; la función corre acá."""
+    from . import sdk
+    o = [str(r) for r in origen] if isinstance(origen, (list, tuple)) else str(origen)
+    rutas = ORILLA.pedir("doc_listar", o=o, p=patron)
+    return sdk._recorrer(
+        rutas, funcion, guardar, lambda r: _recibir(ORILLA.pedir("doc_abrir", ruta=r)),
+        lambda s: ORILLA.pedir("doc_guardar", h=s._h), lambda s: ORILLA.pedir("doc_cerrar", h=s._h))
+
+
 def _resolver_seleccion(valor, estado, tipo):
     return _recibir(ORILLA.pedir("resolver", h=estado._h, v=_enviar(valor), tipo=tipo))
 
@@ -201,6 +211,7 @@ def _preferencias(nombre):
 def _conectar(sdk):
     """Antes de importar el plugin: lo que usa de OmniCAD pasa a ser un pedido."""
     sdk.llamar = _llamar
+    sdk.recorrer_documentos = _recorrer_documentos
     sdk.resolver_seleccion = _resolver_seleccion
     sdk.resolver_perfiles = _resolver_perfiles
     sdk.preferencias_de = _preferencias

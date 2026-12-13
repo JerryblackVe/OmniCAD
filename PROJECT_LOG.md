@@ -71,6 +71,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-13 · P-507 SDK 1.44.** Campo archivo `modo` carpeta/varios (hasta 200) y `sdk.recorrer_documentos` (sesión propia por diseño, un roto no frena el resto). Test: test_sdk_recorrer.py; ejemplo recorrer_documentos.
 - **2026-12-12 · B-1072 (Parcial).** `check_geometry` esperaba hasta 900 s la previa cancelada del trabajador (precalentar tras Aceptar): `aislado.ESPERA_MAXIMA_FORMA`=2 s y sigue en un hijo. Test: test_b1072_*. Falta E11 con mouse real; el «no revisadas» no se explicó.
 - **2026-12-12 · P-474 Cubo.** Ayuda con teclas reales (F6), «Ajustar la vista» en el menú, zonas de clic más grandes (casita, flechas). Test: test_viewcube::test_p474_*.
 - **2026-12-12 · P-475 Cotas.** El texto de una cota esquiva los paneles flotantes y los puntos de la figura. Test: test_cota_ubicacion::test_p475_*.

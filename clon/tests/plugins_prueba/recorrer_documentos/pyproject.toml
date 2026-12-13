@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-recorrer"
+version = "1.0.0"
+description = "Ejemplo: campos carpeta y varios archivos, y recorrer documentos desde un botón."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+recorrer = "omnicad_plugin_recorrer:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
