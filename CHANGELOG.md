@@ -10,6 +10,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Plugins › Instalar desde URL:** pegás el enlace de un plugin de una release de GitHub y OmniCAD lo baja; antes de instalarlo te muestra lo que va a tocar, igual que con un archivo de tu computadora. Solo acepta https y github.com.
+- **Plugins › ícono propio:** un plugin puede traer su ícono (un PNG de hasta 128 px o un SVG chico) y se ve en su tarjeta de Archivo › Plugins; si falta o no es válido, se usa el genérico. Ejemplo y cómo agregarlo: `docs/plugins/README.md`.
 - **Mover/copiar:** al mover se ve solo la sombra translúcida del original (sin caja ni líneas); los valores X, Y, Z son campos editables junto a las flechas, con el mismo número que la tarjeta; Tab pasa de uno a otro con el texto seleccionado, un clic en un campo de la tarjeta selecciona su valor.
 - **Nuevo componente:** casilla «Activar» (encendida) que deja el componente nuevo como activo; los agentes pueden crear un componente externo (diseño nuevo junto al actual). «Chapa» y «Externo» se ven en gris en la tarjeta.
 - **Mover/copiar:** al arrastrar las flechas de la tríada se enganchan a vértices, medios y centros de aristas, el origen y puntos de otros cuerpos, como ya hacía la esfera.

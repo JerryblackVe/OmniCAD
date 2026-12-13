@@ -456,12 +456,15 @@ def _version_de_paquete(punto, ruta):
 
 
 def detalles_plugins():
-    """{id: {version, descripcion}} de los plugins Python instalados, de su METADATA y sin importar su código (P-492)."""
+    """{id: {version, descripcion, icono}} de los plugins Python instalados, de su METADATA y sin importar su código
+    (P-492); `icono` es ('png' | 'svg', bytes) o None (P-494)."""
+    from . import sdk_iconos
     detalles = {}
     for punto, ruta in _entradas():
         if _id_valido(punto.name):
             version, resumen = _metadatos_de_paquete(punto, ruta)
-            detalles[punto.name] = {"version": version, "descripcion": " ".join((resumen or "").split())[:_TOPE_RESUMEN]}
+            detalles[punto.name] = {"version": version, "descripcion": " ".join((resumen or "").split())[:_TOPE_RESUMEN],
+                                    "icono": sdk_iconos.de_rueda(punto, ruta)}
     return detalles
 
 
