@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.42** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.43** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -925,6 +925,38 @@ plugin.barra("herramientas", "Mirador", ["pintar", "piezas", "extruir"], ayuda="
 - La persona la cierra con ✕ (se recuerda) y la vuelve a abrir desde UTILIDADES › COMPLEMENTOS.
 - Para los agentes es la herramienta `plugin_<ID>__herramientas` con `visible=true` o `false`; devuelve
   `{"toolbar", "title", "tools", "visible"}`.
+
+## Trabajos largos con avance y cancelar (SDK 1.43)
+
+Una acción corre dentro de un solo paso de deshacer y trabaja sobre el diseño: no sirve para un cálculo de minutos.
+`@plugin.trabajo` es para eso: la función corre **aparte, en un hilo, sin sesión ni documento** (el diseño no es seguro
+entre hilos), avisa cómo va y se puede cancelar. Lo que calcula vuelve como un dict; llevarlo al diseño es otra
+`@plugin.accion`.
+
+```python
+@plugin.trabajo("contar", "Contar primos", [("tope", "Contar hasta", "entero", {"minimo": 2})],
+                ayuda="Cuenta los primos hasta un tope.", valores={"tope": 200})
+def contar(trabajo, v):
+    primos = 0
+    for n in range(2, v["tope"] + 1):
+        primos += all(n % d for d in range(2, int(n ** 0.5) + 1))
+        trabajo.avance(n / v["tope"], f"{primos} primos hasta {n}")      # 0 a 1; corta si se canceló
+    return {"primos": primos}                                            # un dict de hasta 1 MiB de JSON
+```
+
+- Se declara como una acción (botón con tarjeta, herramienta `plugin_<ID>__<nombre>`), pero sus campos **no pueden ser de
+  selección** (cuerpo, cara, arista…): no corre sobre el diseño. Al aceptar, devuelve `{"job": "<ID>:<n>", "state":
+  "running"}` y sigue sin trabar la ventana.
+- `trabajo.avance(fraccion, texto="")`: dice cómo va (de 0 a 1, texto de hasta 200 letras) y, si la persona canceló,
+  corta el trabajo ahí (lanza una excepción que **no** es `Exception`: un `except Exception` tuyo no la traga).
+  `trabajo.cancelado` lo mira sin cortar, para limpiar a tu modo.
+- La ventana muestra el avance y «Cancelar» en la barra del timeline y avisa al terminar (terminó, falló con el motivo o se
+  canceló). Hasta 4 trabajos a la vez en toda la app; se recuerdan los últimos 20 terminados.
+- Para un agente: `get_plugin_job` (sin `job`, la lista; con `job`, `state` = `running`, `done`, `cancelled` o `failed`,
+  `progress`, `text` y, si terminó, `result`) y `cancel_plugin_job`. Quitar o recargar el plugin corta sus trabajos.
+- Lo que aplica el resultado: una acción que llame `sdk.llamar(sesion, "get_plugin_job", {"job": ...})`.
+- Ejemplo: `clon/tests/plugins_prueba/trabajo_largo` (test: `test_sdk_trabajos.py`).
+- Límite honesto: el trabajo no ve el diseño ni usa `sdk.llamar`; lo que necesite del diseño entra por los campos de la tarjeta.
 
 ## Personalizar OmniCAD: temas, submenús e íconos (SDK 1.37 a 1.39)
 

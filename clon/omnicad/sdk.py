@@ -22,7 +22,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_vista
+from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_trabajos, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
 from .sdk_interfaz import Boton, Grafico, Imagen, Tabla  # noqa: F401
@@ -30,7 +30,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.42"
+VERSION_SDK = "1.43"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -1012,6 +1012,7 @@ class Plugin:
         self._barras = {}
         self._contextos = {}   # panel o acción → contexto declarado
         self._acciones = {}
+        self._trabajos = {}      # SDK 1.43: nombre → título de las acciones que lanzan un trabajo largo
         self._bocetos = {}
         self._vistas = {}      # nombre de acción o clase → función
         self._ubicaciones = {}
@@ -1131,6 +1132,27 @@ class Plugin:
             if vista is not None:
                 self._vistas[nombre] = vista
             self._contextos[nombre] = contexto
+            return funcion
+
+        return declarar
+
+    def trabajo(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None):
+        """SDK 1.43: un trabajo largo con avance y cancelar. Como `accion` (botón con tarjeta, herramienta MCP/CLI
+        `plugin_<id>__<nombre>`), pero la función es `funcion(trabajo, valores)`, corre en un hilo SIN sesión ni
+        documento y devuelve un dict (hasta 1 MiB de JSON). Dentro, `trabajo.avance(fraccion, texto)` dice cómo va
+        (0 a 1) y corta si la persona canceló; `trabajo.cancelado` lo mira sin cortar. Lanzarlo devuelve {"job": id}:
+        `get_plugin_job` da el avance y el resultado, `cancel_plugin_job` lo cancela. Aplicarlo al diseño es otra
+        `@plugin.accion`. Los campos no pueden ser de selección: el diseño no es seguro entre hilos."""
+        if any(tipos_seleccion(c[2]) or c[2] == "cuerpo" for c in campos):
+            raise ValueError(f"Trabajo «{nombre}»: no corre sobre el diseño, sus campos no pueden ser de selección")
+
+        def declarar(funcion):
+            def lanzar(sesion, v):
+                t = sdk_trabajos.iniciar(self._id_cargado(), nombre, titulo, funcion, v)
+                return {"job": t.id, "state": t.estado}
+
+            self.accion(nombre, titulo, campos, icono=icono, ayuda=ayuda, valores=valores)(lanzar)
+            self._trabajos[nombre] = titulo
             return funcion
 
         return declarar

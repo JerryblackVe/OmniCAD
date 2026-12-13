@@ -282,7 +282,7 @@ def _descriptor_de_clase(clase):
 _EVENTOS_RAPIDOS = ("puntero", "tecla", "seleccion_cambiada")      # se disparan muchas veces por segundo
 _ATRIBUTOS = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones",
               "_bocetos", "_vistas", "_ubicaciones", "_temas", "_menus", "_iconos", "_eventos", "_preferencias",
-              "_formatos")
+              "_formatos", "_trabajos")
 
 
 def _manifiesto(plugin):
@@ -313,6 +313,9 @@ def _atender(op, m):
         PREFERENCIAS.clear()
         PREFERENCIAS.update(_recibir(m["prefs"]))
         return None
+    if op == "trabajo":                            # P-506: los trabajos largos viven en este proceso
+        from . import sdk_trabajos
+        return sdk_trabajos.servir(m["accion"], m.get("ident"), m.get("espera", 0.0))
     if op == "cerrar":
         os._exit(0)
     raise ValueError(f"Pedido desconocido: {op!r}")

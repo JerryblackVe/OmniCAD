@@ -22,6 +22,7 @@ from .. import sdk_optimizacion_nativa as optimizacion
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_python_nativo as python
 from .. import sdk_tareas_nativas as tareas
+from .. import sdk_trabajos as trabajos_py
 from .errores import error
 from .registro import herramienta
 
@@ -563,6 +564,31 @@ def cancel_plugin_task(sesion, job: str, wait: bool = True):
     if wait:
         t.esperar(10)
     return t.datos()
+
+
+@herramienta("get_plugin_job", "avanzado", "Cómo va un trabajo largo de un plugin Python (`@plugin.trabajo`, SDK 1.43): "
+             "running, done, cancelled o failed, con el avance de 0 a 1, un texto corto y, si terminó, su resultado. "
+             "Sin job, lista los trabajos de esta sesión de la app. No modifica el documento.")
+def get_plugin_job(sesion, job: str | None = None):
+    """job: id que devolvió la herramienta del trabajo («plugin:3»); vacío, todos."""
+    if job is None:
+        return {"jobs": trabajos_py.consultar("lista")}
+    return _trabajo_py("estado", job)
+
+
+@herramienta("cancel_plugin_job", "avanzado", "Cancela un trabajo largo de un plugin Python: el trabajo corta en su "
+             "próximo aviso de avance. El documento no cambia.")
+def cancel_plugin_job(sesion, job: str, wait: bool = True):
+    """job: id del trabajo («plugin:3»).
+    wait: esperar (hasta 5 s) a que el trabajo corte antes de volver."""
+    return _trabajo_py("cancelar", job, 5.0 if wait else 0.0)
+
+
+def _trabajo_py(accion, job, espera=0.0):
+    try:
+        return trabajos_py.consultar(accion, job, espera)
+    except KeyError:
+        raise error("NOT_FOUND", f"No hay un trabajo «{job}».", "get_plugin_job sin job lista los trabajos.") from None
 
 
 def _resumen_salida(salida):

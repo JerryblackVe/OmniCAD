@@ -31,7 +31,7 @@ CON_EFECTOS = {
     "delete_sheet_metal_rule", "add_font_folder", "decal_view", "set_browser_visibility", "sketch_view",
     "create_plastic_rule", "delete_plastic_rule", "manage_command_presets", "manage_carbon_materials",
     "open_document_tab", "switch_document_tab", "close_document_tab",
-    "install_native_plugin", "update_native_plugin", "uninstall_native_plugin", "start_plugin_task", "cancel_plugin_task",
+    "install_native_plugin", "update_native_plugin", "uninstall_native_plugin", "start_plugin_task", "cancel_plugin_task", "cancel_plugin_job",
     "retry_plugin_task", "start_plugin_optimization", "cancel_plugin_optimization", "set_plugin_settings", "pack_plugin",
     "download_plugin",        # usa la red y deja un archivo temporal (P-493)
     "visualize_plugin_data",  # guarda un .svg nuevo si se pide svg_path
