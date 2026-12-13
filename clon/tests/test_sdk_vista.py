@@ -301,7 +301,7 @@ def test_controles_en_la_vista_y_avisos_de_la_tarjeta(ventana):
     alto.setFocus()
     alto.selectAll()
     QTest.keyClicks(alto, "35")
-    QTest.keyClick(alto, Qt.Key_Tab)
+    alto.editingFinished.emit()      # lo que hace Tab con la ventana activa; en la prueba no hay foco real
     QTest.qWait(100)
     assert panel.valores["alto"].startswith("35") and not cajas[0].findChildren(QSlider)
     (boton,) = cajas[1].findChildren(QPushButton)

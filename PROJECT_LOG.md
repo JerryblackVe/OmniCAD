@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · B-1214.** Prueba de controles en la vista: el campo termina de editar sin depender de un foco real (Tab). Test: test_sdk_vista (12).
 - **2026-12-13 · B-1213.** Prueba del gestor de plugins: el aviso va en el tooltip de la tarjeta (P-492), no en el de la fila. Test: test_sdk_v11_ui (5).
 - **2026-12-13 · B-1212.** export_workspace escribe un archivo: entra en CON_EFECTOS (Explicar ya no lo corre); set_clean_inspection pasa a VISTA (Mostrar). Test: test_asistente_prompt (27). ruff limpio.
 - **2026-12-13 · B-1171.** Prueba test_registro_uso_avisos: el doble del panel lleva ERROR_EN_UN_RENGLON y mensaje.setToolTip. Test: test_registro_uso_avisos (4). ruff limpio.
