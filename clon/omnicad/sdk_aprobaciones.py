@@ -99,5 +99,5 @@ def permisos_vigentes(nombre, ruta):
         raise ErrorAprobacion(f"El plugin «{nombre}» no está aprobado: aprobalo en Archivo › Plugins.")
     if not e["vigente"]:
         raise ErrorAprobacion(f"El plugin «{nombre}» cambió desde que lo aprobaste: revisá sus permisos y aprobalo "
-                              "de nuevo: destildalo y volvelo a tildar en Archivo › Plugins.")
+                              "de nuevo con el botón «Aprobar…» de su tarjeta en Archivo › Plugins.")
     return frozenset(e["permisos"])
