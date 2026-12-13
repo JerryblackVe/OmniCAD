@@ -170,7 +170,7 @@ class Triada(Asa):
 
 
 _CAMPOS_DE_ASA = {Flecha: ("longitud",), AsaRadial: ("longitud",), Angulo: ("angulo",), AnilloAngulo: ("angulo",),
-                  CajaValor: _TIPOS_EXPRESION, AsaPropia: (*_TIPOS_EXPRESION, "entero"),
+                  CajaValor: _TIPOS_EXPRESION, AsaPropia: (*_TIPOS_EXPRESION, "entero", "deslizador", "rango"),
                   Triada: ("longitud",)}
 
 
@@ -238,9 +238,26 @@ def escrituras_de_asa(asa, clave, medida, valores, campos):
     for k, x in nuevos.items():
         if tipos.get(k) not in _CAMPOS_DE_ASA[AsaPropia]:
             raise ValueError(f"«mover» solo escribe campos numéricos de la tarjeta, no «{k}»")
-        x = _numero_de_asa(x)
-        salida[k] = round(x) if tipos[k] == "entero" else x
+        salida[k] = _escritura_de_campo(tipos[k], partes_campo(next(c for c in campos if c[0] == k))[3], x)
     return salida
+
+
+def _escritura_de_campo(tipo, extras, x):
+    """Lo que `mover` escribe en un campo: un «deslizador» queda dentro de sus topes y con sus decimales; un «rango» es
+    [desde, hasta] (desde ≤ hasta), cada uno igual; un «entero», redondeado; el resto, el número."""
+    if tipo not in ("deslizador", "rango"):
+        x = _numero_de_asa(x)
+        return round(x) if tipo == "entero" else x
+    decimales = extras.get("decimales", 0)
+    if tipo == "rango":
+        if not isinstance(x, (tuple, list)) or len(x) != 2:
+            raise ValueError("en un «rango», «mover» devuelve [desde, hasta]")
+        par = [_escritura_de_campo("deslizador", extras, v) for v in x]
+        if par[0] > par[1]:
+            raise ValueError("en un «rango», «desde» no pasa de «hasta»")
+        return par
+    x = min(max(_numero_de_asa(x), extras["minimo"]), extras["maximo"])
+    return round(x, decimales) if decimales else int(round(x))
 
 
 def _id_valido(nombre):
@@ -879,6 +896,9 @@ def _validar_asa(donde, asa, tipo, campos):
             raise ValueError(f"{donde}: «guia» es {', '.join(GUIAS_DE_ASA)}")
         if any(x is not None and not callable(x) for x in (asa.donde, asa.mover, asa.dibujos)):
             raise ValueError(f"{donde}: «donde», «mover» y «dibujos» son funciones o None")
+        if tipo == "rango" and not (asa.donde and asa.mover):
+            raise ValueError(f"{donde}: en un campo «rango» el asa pide «donde» (devuelve la medida) y «mover» "
+                             "(devuelve {campo: [desde, hasta]})")
         if asa.guia == "plano" and not (asa.donde and asa.mover and minimo is None is maximo):
             raise ValueError(f"{donde}: la guía «plano» pide «donde» y «mover», y no usa «minimo» ni «maximo»")
         if not (_es_numero(asa.radio) and asa.radio > 0 and _es_numero(asa.agarre) and 0 < asa.agarre <= 60):
@@ -1303,7 +1323,8 @@ class Plugin:
         «ayuda», «opciones» (tipo opciones), «minimo»/«maximo» (tipos entero y deslizador), «opcional»
         (selección o archivo: se puede aceptar sin elegir y queda el vacío de `PARAMS`) y «asa»
         (longitud, ángulo o escalar: `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` o `CajaValor`; `AsaPropia`
-        también en un campo `entero`).
+        también en un campo `entero`, `deslizador` o `rango`; en un «rango» pide «donde» y «mover», que escribe
+        [desde, hasta]).
         SDK 1.12: «visible_si» ({campo anterior: valor o valores}); tipo «archivo» («filtro» y, en
         acciones, «modo»: "guardar"), «color», «deslizador» («decimales») y «calculado», que no es un
         parámetro: muestra el texto de «calcular»(valores, estado). Hasta 15 campos:

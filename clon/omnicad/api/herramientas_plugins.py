@@ -168,8 +168,8 @@ def drag_plugin_handle(sesion, operation: str, field: str, measure: list[float],
     except Exception as exc:          # incluye lo que falle en el código del plugin
         raise error("INVALID_ARGUMENTS", f"No se pudo arrastrar el asa: {exc}") from exc
     sufijos = {"longitud": " mm", "angulo": " deg"}
-    return {"writes": {k: x if tipos[k] == "entero" else str(round(x, 6)).removesuffix(".0") + sufijos.get(tipos[k], "")
-                       for k, x in escritos.items()}}
+    return {"writes": {k: x if tipos[k] in ("entero", "deslizador", "rango")
+                       else str(round(x, 6)).removesuffix(".0") + sufijos.get(tipos[k], "") for k, x in escritos.items()}}
 
 
 # claves de un evento sintético y cuántos números lleva cada una (las de la ventana: docs/plugins/README.md)

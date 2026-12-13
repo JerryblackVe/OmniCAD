@@ -223,8 +223,9 @@ en «Asas en la vista».
 Un campo `entero` (o `escalar` con su parámetro en `EXPRESIONES`) con `minimo` y `maximo` lleva un asa propia que lo
 escribe al arrastrar: `("ancho", "Ancho", "entero", {"minimo": 1, "maximo": 10, "asa": sdk.AsaPropia("base", guia="recta", minimo=1, maximo=10)})`,
 donde `"base"` es el campo de selección de la tarjeta (o un punto `(x, y, z)`) en el que nace el asa.
-El dibujo del resultado va en `visor` con `sdk.EnVista` (ver «Asas en la vista»). Los campos `deslizador` y `rango`
-todavía no admiten asa.
+El dibujo del resultado va en `visor` con `sdk.EnVista` (ver «Asas en la vista»). Un campo `deslizador` admite la misma
+asa propia (`mover` escribe el número, dentro de sus topes y con sus decimales). Un `rango` también, pero pide `donde`
+(la medida) y `mover`, que devuelve `{campo: [desde, hasta]}` con desde ≤ hasta; ninguno de los dos lleva caja de valor.
 
 ### Una grilla de celdas
 
