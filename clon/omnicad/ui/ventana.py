@@ -1271,6 +1271,15 @@ class VentanaPrincipal(QMainWindow):
         elif not fallos:
             self.mensaje("✓ Plugin activado: está en UTILIDADES › COMPLEMENTOS")
 
+    def preguntar_plugin(self, texto, opciones, defecto=None):
+        """P-509 · `sdk.preguntar`: un cuadro con un botón por opción; devuelve la elegida o None si lo cerraron."""
+        caja = QMessageBox(QMessageBox.Question, NOMBRE_APP, texto, QMessageBox.NoButton, self)
+        botones = {caja.addButton(o, QMessageBox.ActionRole): o for o in opciones}
+        if defecto is not None:
+            caja.setDefaultButton(next(b for b, o in botones.items() if o == defecto))
+        caja.exec()
+        return botones.get(caja.clickedButton())
+
     def recargar_plugin(self, nombre, ruta=None):
         """P-407 (ver `recarga_plugins`): lo usan Archivo › Plugins y, para agentes, la herramienta reload_plugin."""
         from . import recarga_plugins

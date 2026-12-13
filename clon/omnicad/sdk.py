@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.48"
+VERSION_SDK = "1.49"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -759,6 +759,45 @@ def recorrer_documentos(origen, funcion, guardar=False, patron="*.omnicad"):
     guarda cada documento en su mismo archivo. Uno que falla no frena a los demás. Devuelve, por documento,
     {"path", "ok", "result"} o {"path", "ok": False, "error"}; hasta TOPE_VARIOS documentos (si hay más, un último renglón lo avisa)."""
     return _recorrer(_rutas_de_origen(origen, patron), funcion, guardar, _abrir_sesion, _guardar_sesion, _cerrar_sesion)
+
+
+_TOPE_PREGUNTA = {"texto": 200, "opciones": 6, "opcion": 40}
+
+
+def _validar_pregunta(texto, opciones, defecto):
+    """Los argumentos de `preguntar`, comprobados igual en OmniCAD y en el plugin aislado. Devuelve (texto, [opciones])."""
+    if not isinstance(texto, str) or not texto.strip() or len(texto) > _TOPE_PREGUNTA["texto"]:
+        raise ValueError(f"preguntar: el texto va de 1 a {_TOPE_PREGUNTA['texto']} letras")
+    if (not isinstance(opciones, (list, tuple)) or not 2 <= len(opciones) <= _TOPE_PREGUNTA["opciones"]
+            or not all(isinstance(o, str) and 1 <= len(o) <= _TOPE_PREGUNTA["opcion"] for o in opciones)
+            or len(set(opciones)) != len(opciones)):
+        raise ValueError(f"preguntar: de 2 a {_TOPE_PREGUNTA['opciones']} opciones distintas, de hasta "
+                         f"{_TOPE_PREGUNTA['opcion']} letras cada una")
+    if defecto is not None and defecto not in opciones:
+        raise ValueError("preguntar: el valor por defecto tiene que ser una de las opciones")
+    return texto.strip(), list(opciones)
+
+
+def preguntar(sesion, texto, opciones=("Sí", "No"), defecto=None):
+    """SDK 1.49: le pregunta algo a la persona en mitad de una acción (confirmar, elegir una de 2 a 6 opciones) y
+    devuelve la opción elegida (`str`), o `None` si cerró el cuadro sin elegir. Sin persona (MCP, CLI, trabajos): usa lo
+    que el agente dejó con `answer_plugin_questions` para ESA pregunta; si no, `defecto` (y lo anota en los avisos); si
+    tampoco hay, falla con NEEDS_ANSWER diciendo qué se preguntó, para que el agente conteste y repita."""
+    from .api.errores import error
+    texto, opciones = _validar_pregunta(texto, opciones, defecto)
+    previas = getattr(sesion, "respuestas_plugins", None) or {}
+    if texto in previas:
+        if previas[texto] not in opciones:
+            raise error("INVALID_ARGUMENTS", f"La respuesta guardada para «{texto}» no es una de {opciones}.",
+                        "Volvé a dejarla con answer_plugin_questions.")
+        return previas[texto]
+    preguntador = getattr(sesion, "preguntar_al_usuario", None)
+    if preguntador is not None:
+        return preguntador(texto, opciones, defecto)
+    if defecto is None:
+        raise error("NEEDS_ANSWER", f"El plugin pregunta «{texto}» y nadie puede contestar ahora. Opciones: {opciones}.")
+    sesion.avisar(f"Pregunta sin persona: «{texto}» → «{defecto}» (por defecto)")
+    return defecto
 
 
 def _rutas_de_origen(origen, patron="*.omnicad"):

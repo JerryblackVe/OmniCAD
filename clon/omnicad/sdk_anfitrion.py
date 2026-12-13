@@ -195,6 +195,13 @@ def _recorrer_documentos(origen, funcion, guardar=False, patron="*.omnicad"):
         lambda s: ORILLA.pedir("doc_guardar", h=s._h), lambda s: ORILLA.pedir("doc_cerrar", h=s._h))
 
 
+def _preguntar(sesion, texto, opciones=("Sí", "No"), defecto=None):
+    """`sdk.preguntar` en el plugin aislado: la ventana (o las respuestas del agente) contesta en OmniCAD."""
+    from . import sdk
+    texto, opciones = sdk._validar_pregunta(texto, opciones, defecto)
+    return ORILLA.pedir("preguntar", h=sesion._h, t=texto, o=opciones, d=defecto)
+
+
 def _resolver_seleccion(valor, estado, tipo):
     return _recibir(ORILLA.pedir("resolver", h=estado._h, v=_enviar(valor), tipo=tipo))
 
@@ -233,6 +240,7 @@ def _conectar(sdk):
     """Antes de importar el plugin: lo que usa de OmniCAD pasa a ser un pedido."""
     sdk.llamar = _llamar
     sdk.recorrer_documentos = _recorrer_documentos
+    sdk.preguntar = _preguntar
     sdk.resolver_seleccion = _resolver_seleccion
     sdk.resolver_perfiles = _resolver_perfiles
     sdk.preferencias_de = _preferencias

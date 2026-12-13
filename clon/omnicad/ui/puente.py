@@ -66,6 +66,7 @@ def conectar_sesion(sesion, ventana):
     sesion.al_cambiar_espacios = getattr(ventana, "releer_espacios", None)
     sesion.al_deshacer = getattr(ventana, "_deshacer_doc", None)
     sesion.recargar_plugin = getattr(ventana, "recargar_plugin", None)
+    sesion.preguntar_al_usuario = getattr(ventana, "preguntar_plugin", None)      # P-509
     sesion.configurar_registro = lambda activo: ventana.registro_uso.configurar(activo)
     sesion.aplicar_ajustes_registro = lambda opciones: ventana.registro_uso.aplicar_ajustes(opciones)
     sesion.registrar_marca = lambda label: ventana.registro_uso.marcar(label=label)

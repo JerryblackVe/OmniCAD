@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-preguntar"
+version = "1.0.0"
+description = "Ejemplo: preguntarle algo a la persona en mitad de una acción (sí/no y elegir)."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+preguntar = "omnicad_plugin_preguntar:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

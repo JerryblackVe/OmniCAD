@@ -37,6 +37,8 @@ class Sesion:
         self.al_deshacer = None           # lo arma el puente en vivo: la ventana deshace/rehace con `_deshacer_doc` (B-766)
         self.al_cambiar_espacios = None   # lo arma el puente en vivo: la ventana vuelve a leer doc.espacios
         self.recargar_plugin = None       # lo arma la ventana (P-407): recarga y rehace sus menús y pestañas
+        self.preguntar_al_usuario = None  # lo arma la ventana (P-509): (texto, opciones, defecto) → opción o None
+        self.respuestas_plugins = {}      # P-509: pregunta → respuesta que dejó el agente (`answer_plugin_questions`)
         self.tolerar_errores = False      # ver `transaccion`
         # B-509: copia de recuperación como la ventana. La prenden el servidor MCP y el CLI; apagada en las sesiones
         # que la ventana arma sobre su propio documento (ella ya autoguarda) y en las de vista previa.
