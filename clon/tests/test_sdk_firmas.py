@@ -29,6 +29,9 @@ FIRMAS = {
     "geo.longitud": "(forma)",
     "geo.caja_envolvente": "(forma)",
     "geo.booleano": "(objetivo, herramienta, operacion, avisos=None)",
+    "geo.desfasar_cara": "(cara, distancia, esquinas='redondas')",
+    "geo.solevar": "(secciones, reglada=False, cerrada=False)",
+    "geo.texto_a_caras": "(texto, fuente='Arial', altura=5.0, negrita=False, cursiva=False)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",

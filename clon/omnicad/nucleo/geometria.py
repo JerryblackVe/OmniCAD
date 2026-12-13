@@ -385,6 +385,34 @@ def exigir_distancias_extrusion(direccion, distancia1, distancia2=None, medida="
         exigir_longitud(distancia1, "La distancia total de la extrusión simétrica", 2 * LONGITUD_MINIMA)
 
 
+def desfasar_cara(cara, distancia, esquinas="redondas"):
+    """Offset de una cara plana (> 0 la agranda, < 0 la achica; ver `desfase_aristas.desfasar_cara`)."""
+    from .desfase_aristas import desfasar_cara as hecho     # desfase_aristas importa este módulo: se pide al usarla
+    return hecho(cara, distancia, esquinas)
+
+
+def solevar(secciones, reglada=False, cerrada=False):
+    """Sólido por solevación entre secciones (caras, alambres o aristas, en orden; un punto puede ir al inicio o al
+    final). Equivale a Loft de Fusion: `reglada` une con rectas, `cerrada` vuelve de la última a la primera. Sin
+    carriles, línea central ni condiciones de extremo: para eso, la operación Solevar. Ver `solevar` del módulo
+    `solidos_crear_solevacion`."""
+    from .solidos_crear_solevacion import solevar as hecho  # ese módulo importa este: se pide al usarla
+    return hecho(secciones, reglada=reglada, cerrada=cerrada)
+
+
+def texto_a_caras(texto, fuente="Arial", altura=5.0, negrita=False, cursiva=False):
+    """Caras de las letras de `texto` sobre el plano XY (z = 0), con el origen en la esquina izquierda de la línea
+    base, listas para `extruir`. `altura` es el tamaño de la fuente en mm; los huecos de letras como «O» o «8»
+    quedan como agujeros de su cara. Equivale a Texto de boceto + Extruir de Fusion. Levanta ErrorGeometria si la
+    fuente no existe o el texto no dibuja ninguna letra (vacío o solo espacios)."""
+    from . import perfiles as pf                    # perfiles importa este módulo: se pide al usarla
+    prims = pf.contornos_texto(texto, fuente, altura, negrita, cursiva)
+    letras = pf.letras_de_texto(pf.detectar([(p[0], 1) + tuple(p[2:]) for p in prims], Plano("XY")), {1})
+    if not letras:
+        raise ErrorGeometria(f"El texto «{texto}» no dibuja ninguna letra.")
+    return [c.cara for c in letras]
+
+
 def extruir(caras, normal, distancia, simetrica=False):
     """Extrusión de una o más caras planas (equivalente a ExtrudeFeature con DistanceExtentDefinition
     o SymmetricExtentDefinition). Distancia negativa = sentido contrario a la normal."""

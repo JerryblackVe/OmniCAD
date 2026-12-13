@@ -60,6 +60,34 @@ def desfasar_aristas(aristas, plano, distancia, simetrico=False, esquinas="redon
     return salida
 
 
+def desfasar_cara(cara, distancia, esquinas="redondas"):
+    """Offset de una cara plana (SDK 1.48): la misma cara con su contorno corrido `distancia` mm. > 0 la agranda
+    (los agujeros se achican); < 0 la achica (los agujeros crecen). Equivale a Offset de Fusion sobre un perfil.
+    esquinas: "redondas" (arcos) o "vivas". Devuelve una cara nueva, lista para extruir; levanta ErrorGeometria si
+    la distancia es cero, la cara no es plana o el desfase la hace desaparecer."""
+    if esquinas not in ESQUINAS:
+        raise geo.ErrorGeometria(f"Esquinas desconocidas: {esquinas}.")
+    if abs(distancia) < 1e-9:
+        raise geo.ErrorGeometria("La distancia del desfase no puede ser cero.")
+    plano = geo.plano_de_cara(cara)
+    if plano is None:
+        raise geo.ErrorGeometria("El desfase necesita una cara plana.")
+    mk = BRepOffsetAPI_MakeOffset(cara, GeomAbs_Arc if esquinas == "redondas" else GeomAbs_Intersection)
+    mk.Perform(float(distancia))
+    lazos = [TopoDS.Wire(w) for w in geo._explorar(mk.Shape(), TopAbs_WIRE)] if mk.IsDone() else []
+    if not lazos:
+        raise geo.ErrorGeometria(f"El desfase de {distancia:g} mm no deja nada de la cara.")
+    superficie = gp_Pln(plano.ax2().Location(), gp_Dir(*map(float, plano.normal)))
+    lazos.sort(key=lambda w: -_area(w, plano))                  # el de mayor área es el contorno; los demás, agujeros
+    for invertir in (False, True):          # OpenCascade no siempre orienta los agujeros igual: gana el que da cara válida
+        hecha = BRepBuilderAPI_MakeFace(superficie, lazos[0])
+        for agujero in lazos[1:]:
+            hecha.Add(TopoDS.Wire(agujero.Reversed()) if invertir else agujero)
+        if geo.es_valida(hecha.Face()) or not lazos[1:]:
+            break
+    return hecha.Face()
+
+
 def _desfasar_cadena(cadena, plano, d, union):
     if BRep_Tool.IsClosed_s(cadena):
         original = _area(cadena, plano)
