@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-504 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+506 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 53 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 55 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6776,6 +6776,8 @@ Cualquier operación, receta, código y guía.
 | [`get_plugin_task`](#get_plugin_task) | no | Estado de un trabajo de plugin nativo: en_cola, corriendo, revisando, listo, fallido, cancelado, interrumpido, no_recuperable o el tope que pasó, incluidos los trabajos guardados. |
 | [`retry_plugin_task`](#retry_plugin_task) | no | Vuelve a correr un trabajo guardado con sus entradas originales, si conserva la versión y configuración autorizadas. |
 | [`cancel_plugin_task`](#cancel_plugin_task) | no | Cancela un trabajo de plugin nativo: corta el motor de esta sesión y todos sus procesos; conserva las entradas guardadas. |
+| [`get_plugin_job`](#get_plugin_job) | no | Cómo va un trabajo largo de un plugin Python (`@plugin.trabajo`, SDK 1.43): running, done, cancelled o failed, con el avance de 0 a 1, un texto corto y, si terminó, su resultado. |
+| [`cancel_plugin_job`](#cancel_plugin_job) | no | Cancela un trabajo largo de un plugin Python: el trabajo corta en su próximo aviso de avance. |
 | [`get_plugin_task_result`](#get_plugin_task_result) | sí | Describe las salidas revisadas de una tarea lista, exporta una (.step, .stl, .3mf, .brep, .json, .csv, .gcode, .vtk o .vtu) y/o aplica las elegidas en UN paso de deshacer según sus permisos. |
 | [`read_plugin_task_output`](#read_plugin_task_output) | no | Lee datos validados de un trabajo listo: JSON de hasta 1 MiB o páginas de CSV, G-code, VTK y VTU. Los datos mayores se pueden exportar. |
 | [`get_native_isolation_status`](#get_native_isolation_status) | no | Comprueba si se pueden ejecutar motores nativos aislados. |
@@ -7119,6 +7121,25 @@ Cancela un trabajo de plugin nativo: corta el motor de esta sesión y todos sus 
   - `job` (texto; obligatorio): id del trabajo.
   - `wait` (true/false; opcional, por defecto `true`): esperar (hasta 10 s) a que el motor quede cortado antes de volver.
 - CLI: `omnicad call cancel_plugin_task --doc pieza.omnicad job=…`
+
+### `get_plugin_job`
+
+Cómo va un trabajo largo de un plugin Python (`@plugin.trabajo`, SDK 1.43): running, done, cancelled o failed, con el avance de 0 a 1, un texto corto y, si terminó, su resultado. Sin job, lista los trabajos de esta sesión de la app. No modifica el documento.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `job` (texto; opcional, por defecto `null`): id que devolvió la herramienta del trabajo («plugin:3»); vacío, todos.
+- CLI: `omnicad call get_plugin_job --doc pieza.omnicad`
+
+### `cancel_plugin_job`
+
+Cancela un trabajo largo de un plugin Python: el trabajo corta en su próximo aviso de avance. El documento no cambia.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `job` (texto; obligatorio): id del trabajo («plugin:3»).
+  - `wait` (true/false; opcional, por defecto `true`): esperar (hasta 5 s) a que el trabajo corte antes de volver.
+- CLI: `omnicad call cancel_plugin_job --doc pieza.omnicad job=…`
 
 ### `get_plugin_task_result`
 
