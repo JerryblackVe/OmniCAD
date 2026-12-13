@@ -86,6 +86,14 @@ Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay ca
 | [`22_celdas`](../../clon/tests/plugins_prueba/22_celdas) | `celdas` | Una rejilla de 6 × 4 donde se prenden celdas con un clic y una losa en cada una prendida (SDK 1.40; test: `test_sdk_celdas.py`) |
 | [`23_mosaico`](../../clon/tests/plugins_prueba/23_mosaico) | `mosaico` | Campo `opciones` con `iconos` (SDK 1.41): la forma se elige con miniaturas (un nombre de ícono de OmniCAD o un PNG cuadrado de hasta 128 px por opción, hasta 12 opciones); para MCP y CLI el valor sigue siendo la clave (test: `test_sdk_mosaico.py`) |
 
+## La vitrina: plugins oficiales y de la comunidad (P-520)
+`list_plugin_showcase` (MCP, CLI y `omnicad call list_plugin_showcase`) dice qué hay y no usa la red: los plugins
+oficiales de ejemplo (la lista vive solo en `clon/omnicad/sdk_vitrina.py`; un test la compara con sus carpetas de arriba), el tema de GitHub y los pasos para publicar uno propio.
+- **Encontrar los de la comunidad:** https://github.com/topics/omnicad-plugin. Quien publica un plugin le pone el tema
+  `omnicad-plugin` a su repositorio y sube el `.whl` (o `.omplugin`) a una Release.
+- **Conseguirlo:** `download_plugin(url=…)` o pegar el enlace en Archivo › Plugins; lo instala la persona, con sus permisos.
+- **Plugins oficiales con release:** cada uno trae su `url` en la vitrina cuando se publica su Release (hoy es `null`:
+  los ejemplos se empaquetan desde el código con `pack_plugin`). Encaje y engranajes se suman cuando existan.
 ## La carpeta de un plugin
 
 ```text

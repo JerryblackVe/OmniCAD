@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_permisos
-from .. import sdk_descarga, sdk_iconos, sdk_recarga, sdk_vista
+from .. import sdk_descarga, sdk_iconos, sdk_recarga, sdk_vista, sdk_vitrina
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
@@ -419,6 +419,13 @@ def test_plugin(sesion, path: str, cases: str, strict: bool = False):
              "`sdk.ofrece(\"nombre\")` para degradarse en vez de exigir una versión y no cargar.")
 def get_plugin_capabilities(sesion):
     return {"sdk_version": sdk.VERSION_SDK, "capabilities": sdk.capacidades()}
+
+
+@herramienta("list_plugin_showcase", "avanzado", "La vitrina de plugins: los oficiales de ejemplo (con el enlace de su release "
+             "cuando ya está publicada), el tema de GitHub «omnicad-plugin» donde se encuentran los de la comunidad y "
+             "los pasos para publicar uno propio. Solo informa: no usa la red ni instala nada.")
+def list_plugin_showcase(sesion):
+    return sdk_vitrina.vitrina()
 
 
 @herramienta("download_plugin", "avanzado", "Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y "

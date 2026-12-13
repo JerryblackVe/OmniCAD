@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins › vitrina:** hay una lista de plugins oficiales de ejemplo y un tema de GitHub (`omnicad-plugin`) para encontrar los de la comunidad; los asistentes de IA y la línea de comandos la consultan con una herramienta, y la guía explica cómo publicar el tuyo.
 - **Plugins › avisos nuevos:** un plugin puede enterarse de cuándo arranca, de que vas a guardar, de que exportaste un archivo y de que el diseño terminó de recalcularse, y puede repetir una tarea cada cierto tiempo (temporizador).
 - **Plugins › probarlos sin escribir tests:** `omnicad plugin-test` corre los casos de un archivo JSON (qué entra, qué resultado, qué volumen o caja envolvente) contra un plugin sin tocar los que tenés instalados, y con `--strict` falla si algo que el plugin ofrece no tiene caso (para CI); `omnicad plugin-check` revisa un paquete sin ejecutarlo. Un plugin también puede preguntar qué ofrece tu OmniCAD (`sdk.ofrece`) y degradarse en vez de no cargar.
 - **Plugins:** abrir OmniCAD con muchos plugins instalados es más rápido: con 23 plugins la carga baja de ~3,9 s a ~0,1 s (Windows) porque cada plugin arranca recién cuando lo usás (el primer uso tarda ~0,3 s).
