@@ -325,10 +325,13 @@ def actualizar_plugin(nombre, ruta):
 
 
 def eliminar_plugin(nombre):
-    """Elimina únicamente la rueda local desactivada que eligió la persona."""
+    """Elimina únicamente la rueda local desactivada que eligió la persona. Un plugin que se cargó en esta sesión sigue
+    con su proceso aparte vivo (y con la rueda abierta): se cierra antes de borrar. True si se borró; False si Windows
+    todavía la tiene en uso y queda para el próximo arranque (B-1225)."""
     if nombre not in plugins_editables():
         raise ValueError("Desactivá el plugin y reiniciá primero")
-    (carpeta_datos() / "plugins" / f"{nombre}.whl").unlink()
+    _cerrar_anfitrion(nombre)
+    return sdk_paquetes.borrar_o_diferir(carpeta_datos() / "plugins" / f"{nombre}.whl")
 
 
 def plugins_instalados():
@@ -2012,6 +2015,10 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
     no descubre ni importa paquetes. `solo`: el ID que recarga `sdk_recarga`.
     """
     if solo is None:
+        try:
+            sdk_paquetes.purgar_pendientes(carpeta_datos() / "plugins")    # ruedas que no se pudieron borrar (B-1225)
+        except Exception:
+            _LOG.exception("No se pudieron borrar las ruedas pendientes")
         try:
             from . import sdk_ejecutor_nativo, sdk_gestor_nativo
             sdk_gestor_nativo.limpiar()     # restos de una instalación nativa cortada por una caída

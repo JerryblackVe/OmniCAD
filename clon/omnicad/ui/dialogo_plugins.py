@@ -72,10 +72,11 @@ _PASO_DESHECHO = re.compile(r"(?:No se pudo aplicar: )?El paso «.*?»(?: \(\w+\
                             r"\(el documento quedó como estaba\): ")
 
 
-def _decir(estado, texto, error=False, ok=False):
-    """La línea de estado. Un error va en rojo, con ícono y en 60 letras (UX-9); entero, al pasar el mouse."""
+def _decir(estado, texto, error=False, ok=False, cartel=True):
+    """La línea de estado. Un error va en rojo, con ícono y en 60 letras (UX-9); entero, al pasar el mouse (salvo `cartel=False`:
+    un aviso que ya entra entero no repite su texto en un cartel que tapa los botones, B-1225)."""
     estado.setText(_motivo(f"⚠ {_PASO_DESHECHO.sub('', texto)}", 60) if error else f"✓ {texto}" if ok else texto)
-    estado.setToolTip(texto if error else "")
+    estado.setToolTip(texto if error and cartel else "")
     temas.poner_rol(estado, "error" if error else "ok" if ok else "tenue")
 
 
@@ -836,16 +837,20 @@ class DialogoPlugins(QDialog):
             return
         seleccion = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
         try:
+            borrado = True
             if nombre in self._nativos:
                 sdk_gestor_nativo.desinstalar(nombre)
             else:
-                sdk.eliminar_plugin(nombre)
+                borrado = sdk.eliminar_plugin(nombre) is not False
         except Exception as exc:
             _LOG.exception("No se pudo eliminar el plugin")
-            _decir(self.estado, f"No se pudo eliminar: {_motivo(exc)}", True)
+            aviso = f"No se pudo eliminar: {_motivo(exc)}"
+            _decir(self.estado, aviso, True, cartel=len(aviso) > 58)    # el cartel solo si el renglón queda cortado
             return
         if self._listar(seleccion - {nombre}):
-            _decir(self.estado, "Eliminado", ok=True)
+            # Windows no soltó la rueda: ya no se ve en la lista y se borra sola al reiniciar (B-1225).
+            _decir(self.estado, "Eliminado" if borrado else "No se pudo eliminar: en uso. Se borrará al reiniciar.",
+                   error=not borrado, ok=borrado, cartel=False)
 
     def _instalar(self):
         ruta = self._elegir_paquete("Instalar plugin")

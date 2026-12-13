@@ -340,6 +340,29 @@ def test_actualizar_y_eliminar_piden_confirmacion(app_plugins, monkeypatch):
     dlg.close()
 
 
+def test_eliminar_en_uso_da_un_solo_aviso_corto(app_plugins, monkeypatch):
+    """B-1225: rueda en uso → un renglón («en uso, se borrará al reiniciar») que entra entero, sin cartel que tape «Cancelar»."""
+    editables = {"prueba"}
+    monkeypatch.setattr(sdk, "plugins_editables", lambda: set(editables))
+    monkeypatch.setattr(sdk, "plugins_instalados", lambda: dict.fromkeys(editables, 1))
+    monkeypatch.setattr(sdk, "eliminar_plugin", lambda n: editables.remove(n) or False)    # Windows no la soltó
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.Yes)
+    dlg = DialogoPlugins()
+    dlg.show()
+    dlg.lista.setCurrentRow(0)
+    QTest.mouseClick(_eliminar(dlg), Qt.LeftButton)
+    texto = dlg.estado.text()
+    assert "en uso" in texto and "reiniciar" in texto and len(texto) <= 60 and "…" not in texto
+    assert dlg.estado.toolTip() == "" and "WinError" not in texto and dlg.lista.count() == 0
+    editables.add("prueba")
+    dlg._listar(set())
+    monkeypatch.setattr(sdk, "eliminar_plugin", lambda n: (_ for _ in ()).throw(ValueError("en uso. Cerralo y probá de nuevo")))
+    dlg.lista.setCurrentRow(0)
+    QTest.mouseClick(_eliminar(dlg), Qt.LeftButton)
+    assert dlg.estado.text() == "⚠ No se pudo eliminar: en uso. Cerralo y probá de nuevo" and dlg.estado.toolTip() == ""
+    dlg.close()
+
+
 def test_no_edita_plugin_externo_o_activo(app_plugins, monkeypatch):
     dlg = DialogoPlugins()
     dlg.lista.setCurrentRow(0)
