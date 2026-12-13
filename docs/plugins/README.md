@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.43** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.44** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -957,6 +957,35 @@ def contar(trabajo, v):
 - Lo que aplica el resultado: una acción que llame `sdk.llamar(sesion, "get_plugin_job", {"job": ...})`.
 - Ejemplo: `clon/tests/plugins_prueba/trabajo_largo` (test: `test_sdk_trabajos.py`).
 - Límite honesto: el trabajo no ve el diseño ni usa `sdk.llamar`; lo que necesite del diseño entra por los campos de la tarjeta.
+
+## Carpetas, varios archivos y recorrer documentos (SDK 1.44)
+
+El campo `"archivo"` tiene dos modos más, y solo valen en una **acción** (se eligen desde un botón):
+
+```python
+@plugin.accion("contar", "Contar cuerpos", [("carpeta", "Carpeta", "archivo", {"modo": "carpeta"})], valores={"carpeta": ""})
+def contar(sesion, v):
+    return {"documentos": sdk.recorrer_documentos(v["carpeta"], lambda s, ruta: len(s.doc.estado_final.cuerpos))}
+
+@plugin.accion("marcar", "Marcar", [("archivos", "Documentos", "archivo", {"modo": "varios", "filtro": "OmniCAD (*.omnicad)"})],
+               valores={"archivos": []})
+def marcar(sesion, v):
+    return {"documentos": sdk.recorrer_documentos(v["archivos"], lambda s, ruta: sdk.llamar(s, "create_box", {...}), guardar=True)}
+```
+
+- `"modo": "carpeta"`: el valor es la ruta de una carpeta que existe (valor de fábrica `""`). El botón abre el selector
+  de carpetas del sistema.
+- `"modo": "varios"`: el valor es una **lista** de rutas de archivos que existen, hasta 200 (valor de fábrica `[]`). El
+  botón muestra «N archivo(s)» y el tooltip, los primeros nombres. `"filtro"` y `"opcional"` valen igual que en un archivo.
+- Como todo campo de archivo, una ruta que vino con el diseño y nadie eligió en esta PC no se lee (aparece con ⚠); por
+  MCP y CLI se pasan en `values` (`{"carpeta": "C:/piezas"}`, `{"archivos": ["C:/a.omnicad", "C:/b.omnicad"]}`) y quedan elegidas.
+- `sdk.recorrer_documentos(origen, funcion, guardar=False, patron="*.omnicad")`: `origen` es una carpeta (ruta completa;
+  `patron` elige qué entra) o una lista de rutas. Abre uno por uno cada documento en **una sesión propia** y llama
+  `funcion(sesion, ruta)`: el diseño abierto en la ventana no se toca. Con `guardar=True` guarda cada uno en su mismo
+  archivo. Devuelve `[{"path", "ok", "result"}]`, o `{"path", "ok": False, "error"}` para el que falló: un documento roto
+  no frena a los demás ni se guarda a medias. Hasta 200 documentos por llamada (si hay más, un último renglón lo avisa). Lo ya guardado no se deshace si tu acción falla después.
+- Usar `recorrer_documentos` suma el permiso «archivos» (lo ve la persona al aprobar el plugin).
+- Ejemplo: `clon/tests/plugins_prueba/recorrer_documentos` (test: `test_sdk_recorrer.py`).
 
 ## Personalizar OmniCAD: temas, submenús e íconos (SDK 1.37 a 1.39)
 
