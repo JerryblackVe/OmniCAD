@@ -73,8 +73,8 @@ def recargar(nombre, en_uso=()):
         for registro, copia in zip(_registros(), antes, strict=True):
             registro.clear()
             registro.update(copia)
-        for evento, lista in manejadores.items():
-            sdk._MANEJADORES[evento][:] = lista
+        for evento, lista in list(sdk._MANEJADORES.items()):
+            lista[:] = manejadores.get(evento, [])      # también los «temporizador:N» que la carga nueva alcanzó a sumar
         for m in propios():
             del sys.modules[m]
         sys.modules.update(modulos)

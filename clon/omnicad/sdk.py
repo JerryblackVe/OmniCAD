@@ -9,6 +9,7 @@ import numbers
 import os
 import re
 import sys
+import time
 from collections import Counter
 from contextlib import suppress
 from email.parser import Parser
@@ -30,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.45"
+VERSION_SDK = "1.47"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -79,8 +80,11 @@ EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_edi
            "seleccion_cambiada", "documento_cerrado",                                              # desde SDK 1.10
            "tarjeta_abierta", "tarjeta_cambiada", "tarjeta_aceptada", "tarjeta_cancelada",        # desde SDK 1.14
            "boceto_abierto", "boceto_cambiado", "boceto_cerrado",
-           "puntero", "tecla")        # desde SDK 1.22: el manejador devuelve True si se queda con el evento
-_MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]
+           "puntero", "tecla",        # desde SDK 1.22: el manejador devuelve True si se queda con el evento
+           "arranque", "antes_de_guardar", "exportado", "recalculo_terminado")                       # desde SDK 1.47
+_MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]; «temporizador:N» se suma al declararlo
+_ULTIMO_TEMPORIZADOR = {}   # (evento, id del plugin, función) → reloj (time.monotonic) de la última vez que corrió
+_TOPE_TEMPORIZADOR = (1, 86400)   # segundos entre avisos: de uno por segundo a uno por día
 CARGADOS = {}        # id → Plugin registrado en este proceso
 ERRORES_CARGA = {}   # id → motivo legible por el que no se cargó
 _PREFERENCIAS = "plugins_preferencias.json"
@@ -572,8 +576,9 @@ def _con_dependencias_primero(preparados):
     return orden
 
 
-def emitir(evento, doc, detalle):
-    """Avisa a los plugins. Un manejador que falla se anota y nunca corta la operación de OmniCAD."""
+def emitir(evento, doc, detalle, solo=None):
+    """Avisa a los plugins (a `solo`, si se nombra uno). Un manejador que falla se anota y nunca corta la operación
+    de OmniCAD."""
     manejadores = _MANEJADORES.get(evento)
     if not manejadores:
         return
@@ -581,10 +586,36 @@ def emitir(evento, doc, detalle):
     if aislado.EN_HIJO:   # el proceso aparte recalcula; el aviso ya lo da la ventana o la sesión
         return
     for nombre, funcion in list(manejadores):
+        if solo is not None and nombre != solo:
+            continue
         try:
             funcion(doc, detalle)
         except Exception:
             _LOG.exception("El plugin %s falló en el evento %s", nombre, evento)
+
+
+def latido(doc, forzar=False, ahora=None):
+    """Corre los `@plugin.temporizador(segundos)` que ya les toca (todos con `forzar`); devuelve cuántos corrieron. La
+    ventana lo llama cada segundo; un agente, con la herramienta fire_plugin_timers. El primer latido arranca el reloj
+    de cada uno: nada corre en el mismo instante en que se carga."""
+    from .nucleo import aislado
+    if aislado.EN_HIJO:
+        return 0
+    ahora = time.monotonic() if ahora is None else ahora
+    corridos = 0
+    for evento in [e for e in _MANEJADORES if e.startswith("temporizador:")]:
+        segundos = float(evento.split(":", 1)[1])
+        for nombre, funcion in list(_MANEJADORES[evento]):
+            clave = (evento, nombre, id(funcion))
+            if not forzar and ahora - _ULTIMO_TEMPORIZADOR.setdefault(clave, ahora) < segundos:
+                continue
+            _ULTIMO_TEMPORIZADOR[clave] = ahora
+            corridos += 1
+            try:
+                funcion(doc, None)
+            except Exception:
+                _LOG.exception("El plugin %s falló en el temporizador de %s s", nombre, evento.split(":", 1)[1])
+    return corridos
 
 
 def partes_campo(campo):
@@ -1132,6 +1163,21 @@ class Plugin:
             if not callable(funcion):
                 raise ValueError("El manejador del evento debe ser una función")
             self._eventos.append((nombre, funcion))
+            return funcion
+
+        return declarar
+
+    def temporizador(self, segundos):
+        """SDK 1.47: declara `funcion(doc, None)`, que corre cada `segundos` (de 1 a 86400) mientras OmniCAD está abierto,
+        también sin diseño (`doc` puede ser un diseño vacío). Para tareas cortas: corre en el hilo de la ventana."""
+        if isinstance(segundos, bool) or not isinstance(segundos, (int, float)) \
+                or not _TOPE_TEMPORIZADOR[0] <= segundos <= _TOPE_TEMPORIZADOR[1]:
+            raise ValueError(f"temporizador: los segundos van de {_TOPE_TEMPORIZADOR[0]} a {_TOPE_TEMPORIZADOR[1]}")
+
+        def declarar(funcion):
+            if not callable(funcion):
+                raise ValueError("El manejador del temporizador debe ser una función")
+            self._eventos.append((f"temporizador:{segundos:g}", funcion))
             return funcion
 
         return declarar
@@ -1951,10 +1997,11 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             MENUS.update(menus)
             ICONOS.update(paquetes)
             for evento, funcion in plugin._eventos:
-                _MANEJADORES[evento].append((nombre, funcion))
+                _MANEJADORES.setdefault(evento, []).append((nombre, funcion))
             plugin.id = nombre
             CARGADOS[nombre] = plugin
             ERRORES_CARGA.pop(nombre, None)
+            emitir("arranque", None, None, solo=nombre)
             if comandos and ruta is not None:
                 with suppress(OSError):
                     fechas.update(dict.fromkeys(comandos, ruta.stat().st_mtime_ns))

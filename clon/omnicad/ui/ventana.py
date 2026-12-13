@@ -505,6 +505,9 @@ class VentanaPrincipal(QMainWindow):
         self._avisos_vistos = None          # avisos/errores del timeline ya anunciados con el aviso flotante
         self.temporizador = QTimer(self)
         self.temporizador.timeout.connect(self.autoguardar)
+        self._t_plugins = QTimer(self, interval=1000)      # SDK 1.47: los @plugin.temporizador(segundos)
+        self._t_plugins.timeout.connect(lambda: sdk.latido(self.doc))
+        self._t_plugins.start()
         self.puente = None                  # puente para agentes IA (MCP en vivo): ui/puente.py
         self._puente_sesion = False         # encendido con --puente solo para esta sesión
         self._pref_puente = None            # valor de la preferencia la última vez que se aplicó
@@ -4553,7 +4556,7 @@ class VentanaPrincipal(QMainWindow):
         # `exportar_malla` trabaja sobre una copia de cada cuerpo (como el recuento del diálogo, B-882).
         self._guardando_malla = True
         self.mensaje("Guardando la malla…", 120000)
-        contexto = (rutas, utilidad, ruta)
+        contexto = (rutas, utilidad, ruta, [c.id for c in cuerpos], formato)
 
         def guardar():
             try:
@@ -4569,10 +4572,11 @@ class VentanaPrincipal(QMainWindow):
     def _al_guardar_malla(self, contexto, n, error):
         """Fin de Guardar como malla, ya en el hilo de la ventana (lo emite `_malla_guardada`)."""
         self._guardando_malla = False
-        rutas, utilidad, ruta = contexto
+        rutas, utilidad, ruta, ids, formato = contexto
         try:
             if error is not None:
                 raise error
+            sdk.emitir("exportado", self.doc, {"ruta": str(Path(ruta).resolve()), "formato": formato, "cuerpos": ids})
             if utilidad:
                 ex.abrir_en_utilidad(ex.resolver_utilidad(utilidad), rutas)
                 self.mensaje(f"{len(rutas)} archivo(s), {n} triángulos → abiertos en {Path(utilidad).stem}", 6000)
@@ -4619,6 +4623,8 @@ class VentanaPrincipal(QMainWindow):
             return
         try:
             n = ex.exportar(cuerpos, ruta, self.doc.propiedades, self.doc.estado_final.componentes)
+            sdk.emitir("exportado", self.doc, {"ruta": str(Path(ruta).resolve()), "formato": sufijo,
+                                               "cuerpos": [c.id for c in cuerpos]})
             extra = f" ({n} triángulos)" if isinstance(n, int) else ""
             omitidas = (ex.cuerpos_de_malla(cuerpos)
                         if sufijo in ("step", "stp", "iges", "igs", "brep", "brp") else [])

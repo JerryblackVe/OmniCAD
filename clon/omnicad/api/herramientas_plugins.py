@@ -414,6 +414,15 @@ def reload_plugin(sesion, plugin: str):
     return resultado
 
 
+@herramienta("fire_plugin_timers", "avanzado", "Corre los temporizadores de los plugins (@plugin.temporizador) que ya les "
+             "toca, o todos con force=true: la ventana los dispara sola cada segundo; sin ventana (MCP, CLI) un agente "
+             "los llama acá. El primer llamado arranca el reloj de cada uno. Devuelve cuántos corrieron.",
+             modifica=True)
+def fire_plugin_timers(sesion, force: bool = False):
+    """force: corre todos ahora, sin esperar su intervalo."""
+    return {"fired": sdk.latido(sesion.doc, forzar=force)}
+
+
 @herramienta("install_native_plugin", "avanzado", "Instala un plugin nativo .omplugin (motores de Windows o Linux "
              "fuera de proceso) sin ejecutarlo. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.")
 def install_native_plugin(sesion, path: str):
