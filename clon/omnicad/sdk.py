@@ -738,6 +738,32 @@ def _permitir_archivo(ruta):
         _LOG.exception("No se pudo anotar el archivo elegido")
 
 
+def _abrir_elegidos(campos, valores):
+    """B-1220: el sistema confina a los plugins y no los deja leer ni escribir lo de la persona. Lo que ella eligió en
+    un campo «archivo» (el filtro es el mismo de siempre: `_archivo_permitido`) se le abre a él, ese archivo y no su
+    carpeta; las carpetas no se abren. Un archivo nuevo para guardar se crea vacío: devuelve los que creó, para
+    borrarlos si la acción falla."""
+    creados = []
+    if sys.platform != "win32":
+        return creados
+    from . import sdk_aislamiento_nativo as aislamiento
+    if not aislamiento.usa_appcontainer():
+        return creados
+    from . import sdk_contenedor_windows as contenedor
+    for campo in campos:
+        clave, _etiqueta, tipo, extras = partes_campo(campo)
+        modo = extras.get("modo")
+        elegido = valores.get(clave) if tipo == "archivo" and modo != "carpeta" else None
+        for ruta in elegido if isinstance(elegido, list) else [elegido]:
+            if isinstance(ruta, str) and _archivo_permitido(ruta):
+                try:
+                    if contenedor.permitir_archivo(ruta, modo == "guardar"):
+                        creados.append(ruta)
+                except OSError:
+                    _LOG.exception("No se pudo abrir al plugin el archivo elegido")
+    return creados
+
+
 def _campos_archivo(tipo):
     if tipo == "derivacion":     # B-1109: lee el proyecto de origen como un plugin lee su archivo
         return ["archivo"]

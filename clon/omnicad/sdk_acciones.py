@@ -1,6 +1,8 @@
 """P-400 · Acciones de plugin: una tarjeta sin paso de timeline que usa las herramientas de la app. Sin Qt.
 
 Lo que hace una acción es UN paso de deshacer y, si una llamada falla, no queda nada a medias."""
+import os
+from contextlib import suppress
 from copy import deepcopy
 
 # Cambian de documento o manejan ellas el deshacer: dentro de una acción romperían el «un solo deshacer».
@@ -39,9 +41,17 @@ def llamar(sesion, nombre, args=None):
 
 def ejecutar(accion, sesion, valores):
     """Corre la función de la acción. Quien llama la envuelve en una transacción."""
+    from .sdk import _abrir_elegidos
     sesion.diferido = None
+    creados = _abrir_elegidos(accion.campos, valores)       # B-1220: ya con todos los valores comprobados
     try:
         return accion.funcion(sesion, valores)
+    except BaseException:
+        for ruta in creados:                       # el archivo vacío que se creó para que el plugin lo escribiera
+            with suppress(OSError):
+                if os.path.getsize(ruta) == 0:
+                    os.remove(ruta)
+        raise
     finally:
         if sesion.diferido is not None:        # aunque el plugin lo haya atrapado: sin esto quedaría a medias
             raise sesion.diferido
