@@ -88,7 +88,7 @@ def test_parametro_cambiado(vistos):
 
     vistos.clear()
     sesion.doc.aplicar_parametros(sesion.doc.parametros)                          # aceptar la tabla sin tocar nada
-    assert not vistos
+    assert [e for e, _d, _x in vistos] == ["recalculo_terminado"]      # solo recalcula: ningún parámetro cambió
     _llamar(sesion, "set_parameter", name="ancho", new_name="base")
     assert _de(vistos, "parametro_cambiado") == ["ancho", "largo", "base"]
 

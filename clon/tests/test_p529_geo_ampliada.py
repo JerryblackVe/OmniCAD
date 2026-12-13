@@ -8,7 +8,7 @@ from test_sdk_ejemplos import activar  # noqa: F401  (fixture)
 
 def test_geo_publica_caja_envolvente_y_booleano_son_las_del_nucleo():
     assert sdk.geo.caja_envolvente is nucleo.caja_envolvente and sdk.geo.booleano is nucleo.booleano
-    assert sdk.VERSION_SDK == "1.47"
+    assert sdk._version(sdk.VERSION_SDK) >= sdk._version("1.47")
 
 
 def test_caja_envolvente_y_booleanas():

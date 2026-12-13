@@ -370,6 +370,8 @@ from ..registro_uso.ganchos import archivo as _registrar_archivo
 
 @_registrar_archivo("archivo_guardar")
 def guardar(doc, ruta, miniatura_png=None, incluir_cache=True, avisar=True):
+    if avisar:   # los plugins pueden ajustar el diseño justo antes de escribirlo
+        sdk.emitir("antes_de_guardar", doc, str(ruta))
     final = _escribir(*_preparar(doc, ruta), miniatura_png, doc if incluir_cache else None)
     if avisar:   # el autoguardado no avisa a los plugins
         sdk.emitir("documento_guardado", doc, str(final))

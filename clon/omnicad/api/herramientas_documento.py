@@ -12,6 +12,7 @@ from typing import Literal
 
 from ..io_archivos.exportar import (archivos_de_malla, cuerpos_de_malla, exportar, formatos,
                                     lleva_solo_visibles)
+from .. import sdk
 from ..nucleo import geometria as geo
 from ..timeline import ops_chapa, parametros
 from ..timeline.documento import ErrorDocumento
@@ -625,6 +626,7 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
 def _exportar_a(sesion, cuerpos, ruta, dxf):
     if dxf:                                  # como CHAPA › Exportar DXF del patrón plano, con sus valores por defecto
         ops_chapa.exportar_dxf(sesion.doc.estado_final, cuerpos[0].id, ruta, centros=True, extensiones=False)
+        sdk.emitir("exportado", sesion.doc, {"ruta": str(ruta.resolve()), "formato": "dxf", "cuerpos": [cuerpos[0].id]})
         return {"path": str(ruta.resolve()), "format": "dxf", "bodies": [cuerpos[0].id],
                 "size_bytes": ruta.stat().st_size}
     formato = {"stp": "step"}.get(ruta.suffix.lower().lstrip("."), ruta.suffix.lower().lstrip("."))
@@ -635,6 +637,8 @@ def _exportar_a(sesion, cuerpos, ruta, dxf):
                           f"(solo B-rep): {', '.join(sesion.nombre_cuerpo(c) for c in omitidas)} quedaron afuera; "
                           "convertilos antes con convert_mesh si los querés.")
     n = exportar(cuerpos, ruta, propiedades=sesion.doc.propiedades, componentes=sesion.doc.estado_final.componentes)
+    sdk.emitir("exportado", sesion.doc, {"ruta": str(ruta.resolve()), "formato": ruta.suffix.lower().lstrip("."),
+                                         "cuerpos": [c.id for c in cuerpos]})
     resultado = {"path": str(ruta.resolve()), "format": ruta.suffix.lower().lstrip("."),
                  "bodies": [c.id for c in cuerpos], "size_bytes": ruta.stat().st_size}
     if isinstance(n, int):

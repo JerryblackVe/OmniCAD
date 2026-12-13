@@ -1504,6 +1504,7 @@ class Documento:
         self._memo.clear()
         self._previa = self._ultimo_prevuelo = None
         self._notificar()
+        self._avisar_recalculo()
 
     @staticmethod
     def _conservar_formas(viejos, nuevos, huellas=None):
@@ -1764,12 +1765,20 @@ class Documento:
         self._memo = {k: m for k, m in self._memo.items() if id(m["op"]) in vigentes}
         self._previa = None
         self._notificar()
+        self._avisar_recalculo()
 
         if registro is not None:
             registro.emitir("recalculo", {"duracion_ms": (time.perf_counter() - inicio_registro) * 1000,
                 "lentos": sorted(tiempos_registro, key=lambda d: d["duracion_ms"], reverse=True)[:5]})
 
     # ------------------------------------------------------------ memoria por paso (P7 de docs/plan_rust.md)
+    def _avisar_recalculo(self):
+        """Evento «recalculo_terminado» de los plugins: cuántos pasos hay y cuántos fallaron."""
+        if not sdk._MANEJADORES.get("recalculo_terminado"):     # sin oyentes no se cuenta nada (corre en cada cambio)
+            return
+        sdk.emitir("recalculo_terminado", self, {
+            "pasos": len(self.operaciones), "errores": sum(r.estado == "error" for r in self.resultados)})
+
     def recargar_plugin(self, nombre):
         """P-407: rehace los pasos de ese plugin con sus clases nuevas (`sdk_recarga`) y recalcula desde el primero."""
         prefijo = f"plugin_{nombre}__"

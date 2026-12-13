@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins › avisos nuevos:** un plugin puede enterarse de cuándo arranca, de que vas a guardar, de que exportaste un archivo y de que el diseño terminó de recalcularse, y puede repetir una tarea cada cierto tiempo (temporizador).
 - **Plugins:** abrir OmniCAD con muchos plugins instalados es más rápido: con 23 plugins la carga baja de ~3,9 s a ~0,1 s (Windows) porque cada plugin arranca recién cuando lo usás (el primer uso tarda ~0,3 s).
 - **Plugins › carpetas y varios archivos:** un botón de plugin puede pedir una carpeta o varios archivos a la vez (hasta 200) y recorrer esos diseños uno por uno, mirando o cambiando cada uno y guardándolo, sin tocar el diseño que tenés abierto; si un archivo está roto, sigue con los demás y lo marca.
 - **Plugins › previa liviana:** una operación de plugin puede saber si está dibujando la vista previa y calcular una forma más barata mientras arrastrás, así la previa no se traba; al aceptar siempre sale la forma exacta.

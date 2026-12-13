@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.47** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.48** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -1090,9 +1090,20 @@ def al_guardar(doc, ruta):
 | `boceto_cerrado` (SDK 1.14) | Al terminar o cancelar el boceto | `{"boceto", "resultado": "aceptado" o "cancelado"}` |
 | `puntero` (SDK 1.22) | Con cada gesto del mouse en la vista y en el boceto | Ver «Puntero y teclado» |
 | `tecla` (SDK 1.22) | Al apretar una tecla con el foco en la vista o en el boceto | Ver «Puntero y teclado» |
+| `arranque` (SDK 1.48) | Cuando el plugin termina de cargarse: al abrir OmniCAD, al activarlo en Archivo › Plugins o al recargarlo. Todavía puede no haber diseño | `None` (y `doc` también es `None`) |
+| `antes_de_guardar` (SDK 1.48) | Justo antes de escribir el archivo (el autoguardado no avisa). Para anotar o avisar antes de que el archivo se escriba | Ruta que se va a escribir |
+| `exportado` (SDK 1.48) | Después de exportar cuerpos a un archivo (Exportar, Guardar como malla y la herramienta `export`) | `{"ruta", "formato" (la extensión), "cuerpos" (ids)}` |
+| `recalculo_terminado` (SDK 1.48) | Cada vez que el diseño termina de recalcularse (con cada cambio, también al abrir y al deshacer) | `{"pasos", "errores"}`: cuántos pasos hay y cuántos fallaron |
+
+**Temporizador (SDK 1.48).** `@plugin.temporizador(segundos)` (de 1 a 86400) declara `funcion(doc, None)`, que corre
+cada tanto mientras OmniCAD está abierto, con o sin diseño. La ventana lo dispara sola, cada segundo mira a quién le
+toca; el primer latido arranca el reloj de cada uno, así que nada corre en el mismo instante en que carga. Corre en el
+hilo de la ventana: que dure milisegundos (para algo largo, un trabajo de plugin). Sin ventana (CLI, MCP solo) no hay
+reloj: un agente corre los que ya les toca con `fire_plugin_timers` (o todos con `force`). En `list_plugins` aparece
+como evento `temporizador:30`. Ejemplo: `clon/tests/plugins_prueba/ciclo_de_vida`.
 
 Los manejadores corren en el mismo hilo que la acción: tienen que ser rápidos. Si fallan, OmniCAD lo anota en el
-registro y sigue; nunca corta la acción. No cambies el documento desde un evento. `seleccion_cambiada` llega apenas
+registro y sigue; nunca corta la acción. No cambies el documento desde un evento (desde `recalculo_terminado` provocaría otro recálculo). `seleccion_cambiada` llega apenas
 después del clic, una sola vez por cambio.
 
 Qué **no** avisan:
