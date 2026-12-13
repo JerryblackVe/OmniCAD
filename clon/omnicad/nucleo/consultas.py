@@ -232,7 +232,7 @@ def puntos_giro(forma, maximo_cara=60):
         if normal is not None:
             hallados[k][2].append(normal)
 
-    for cara in geo.caras(forma):
+    for cara in geo.caras(forma)[:40]:   # shortcut: 40 caras como antes, un STEP enorme no cuelga la ventana; subir si falta alguna
         sup = BRep_Tool.Surface_s(cara)
 
         def normal(p, cara=cara, sup=sup):

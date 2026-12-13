@@ -1643,7 +1643,7 @@ def _con_estilo(prims, grupo):
         if grupo == "anillo":
             cambia = {AnilloAngulo.AZUL: c, AnilloAngulo.AZUL_EN_OSCURO: c, AnilloAngulo.AZUL_ASA: c}
         else:
-            cambia = {AMARILLO: c, AMARILLO_ACTIVO: _aclarar(c)}
+            cambia = {AMARILLO: c, AMARILLO_ACTIVO: _aclarar(c), Triada.GRIS: c}      # B-1191: la tríada compacta también
         prims = [p if p[2] is None else (p[0], p[1], cambia.get(tuple(p[2]), p[2]), *p[3:]) for p in prims]
     if op < 1.0:
         prims = [_con_alfa(p, op) for p in prims]
@@ -1811,9 +1811,11 @@ class FantasmaMover(Manipulador):
         (x0, y0, z0), (x1, y1, z1) = self.caja
         v = [np.array([x, y, z]) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
         aristas = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (1, 3), (4, 6), (5, 7), (0, 4), (1, 5), (2, 6), (3, 7)]
-        prims = [("lineas", np.array([p for a, b in aristas for p in (v[a], v[b])]), self.GRIS, 1.0)]
+        # B-1194: la caja del original es tenue (punteada y fina) y la recta solo va si no repite la guía de un único eje
+        prims = [("lineas", np.concatenate([_punteada(v[a], v[b], 6) for a, b in aristas]), self.GRIS, 0.8)]
         if float(np.linalg.norm(mov[0])) > 1e-9:
-            prims.append(("lineas", np.array([self.centro, self.centro + mov[0]]), self.GRIS, 1.6))
+            if np.count_nonzero(np.abs(mov[0]) > 1e-9) > 1:
+                prims.append(("lineas", _punteada(self.centro, self.centro + mov[0], 16), self.GRIS, 1.0))
             # P-435: guías punteadas por eje (X, Y, Z) que llevan del centro de origen al actual; solo líneas del visor
             punto = self.centro
             for i, color in enumerate(self.COLOR_EJE):

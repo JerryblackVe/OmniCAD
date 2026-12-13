@@ -81,6 +81,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Mover/copiar:** la tríada nace en el centro del cuerpo elegido (o del conjunto), no donde hiciste clic.
+- **Mover/copiar › Definir punto de giro:** mientras lo elegís, la tríada no se mueve; solo se ofrecen los puntos que se ven desde la vista, y un cilindro ofrece también los puntos de cuadrante de sus círculos y el centro del eje.
+- **Mover/copiar:** el original se ve con una caja punteada fina y una sola guía por eje; la tríada toma el color de Preferencias › Asas.
 - **Mover componentes:** con los contactos prendidos, el aviso de choque aparece mientras arrastrás, no solo al soltar.
 - **Mover/copiar:** las teclas que mueven la pieza con la tarjeta abierta (flechas y RePág/AvPág) se pueden cambiar en Preferencias › Atajos.
 - **Tarjetas de Extruir y Prisma rectangular:** muestran solo lo principal (la conicidad sigue a la vista) y el resto queda en «Más opciones»; Aceptar va a la derecha de Cancelar.

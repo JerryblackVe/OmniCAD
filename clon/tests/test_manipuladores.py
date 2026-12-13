@@ -1723,3 +1723,12 @@ def test_p202_el_incremento_no_deja_la_flecha_en_un_tope(app_qt):
     panel.manipuladores._a_incrementos(flecha, nuevos)
     assert nuevos == {"distancia": 10.0}
     panel.cancelar()
+
+
+def test_b1189_punto_a_posicion_tambien_nace_en_el_centro(app_qt):
+    """B-1189: en «Punto a posición» sin destino escrito la tríada nace en el centro del sólido, no en el origen."""
+    from omnicad.ui.comandos.modificar import MoverCopiar
+    doc = _doc_caja()
+    (x0, y0, z0), (x1, y1, z1) = g.caja_envolvente(_cuerpo(doc.estado_final).forma)
+    panel, _visor, _ = _panel(MoverCopiar(), doc, {"cuerpos": [_hit_cuerpo(doc)], "tipo": "punto_a_posicion"})
+    assert _manip(panel, "triada").centro == pytest.approx(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))

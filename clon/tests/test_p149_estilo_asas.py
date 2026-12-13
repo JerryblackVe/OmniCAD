@@ -224,3 +224,36 @@ def test_puntero_seleccion_y_previa_son_tres_colores_distintos():
     for a, b in (("resaltado", "seleccion"), ("resaltado", "previa"), ("seleccion", "previa")):
         assert np.linalg.norm(rgb[a] - rgb[b]) > 0.4
         assert "seleccion" not in (a, b) or abs(brillo[a] - brillo[b]) > 0.2     # lo elegido, el más oscuro
+
+
+def test_b1191_todo_asa_pertenece_a_un_grupo_de_las_preferencias():
+    """B-1191: cada clase de asa (la tríada de Mover y todas las demás) declara un grupo que existe en Preferencias › Asas,
+    así que su tamaño y su opacidad los toma de ahí."""
+    clases, pendientes = [mp.Manipulador], []
+    while clases:
+        c = clases.pop()
+        clases += c.__subclasses__()
+        if c.GRUPO not in estilo_asas.GRUPOS:
+            pendientes.append(c.__name__)
+    assert not pendientes, pendientes
+
+
+def test_b1191_la_triada_de_mover_toma_color_tamano_y_opacidad(app_qt):  # noqa: F811
+    from omnicad.ui.comandos.modificar import MoverCopiar
+    from test_manipuladores import _doc_caja, _hit_cuerpo
+    doc = _doc_caja()
+    panel, visor, _ = _panel(MoverCopiar(), doc, {"cuerpos": [_hit_cuerpo(doc)]})
+    try:
+        g = panel.manipuladores
+        triada = _manip(panel, "triada")
+        antes = triada.esc(g, triada.centro)
+        _estilo(flechas_color="#ff0000", flechas_opacidad_pct=40, flechas_tamano_pct=200)
+        assert triada.esc(g, triada.centro) == pytest.approx(2 * antes)
+        g.redibujar()
+        colores = {tuple(p[2]) for p in visor._capas["manipuladores"] if p[2] is not None}
+        assert (1.0, 0.0, 0.0, 0.4) in colores                                      # las flechas grises toman el color elegido
+        assert mp.Triada.GRIS not in colores and not any(c[:3] == mp.Triada.GRIS for c in colores)
+    finally:
+        panel.cancelar()
+        panel.deleteLater()
+        visor.deleteLater()

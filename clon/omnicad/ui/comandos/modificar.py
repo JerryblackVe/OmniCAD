@@ -1273,7 +1273,9 @@ class MoverCopiar(Comando):
             radio = float(np.linalg.norm(centro - pie))
             return [mp.Angulo("angulo", pie, d, centro - pie, radio if radio > 1e-6 else None)]
         if tipo == "punto_a_posicion":
-            return [mp.Triada([L("x"), L("y"), L("z")], claves=("x", "y", "z"), giros=None)]
+            # B-1189: con la posición sin tocar («0 mm» en los tres) la tríada nace en el centro del sólido, como en los demás tipos
+            intacta = all(str(v.get(k) or "0 mm").strip() in ("0", "0 mm") for k in "xyz")
+            return [mp.Triada(centro if intacta else [L(k) for k in "xyz"], claves=("x", "y", "z"), giros=None)]
         return []
 
     def desde_op(self, op, ctx):
