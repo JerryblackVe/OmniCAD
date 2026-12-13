@@ -30,7 +30,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.39"
+VERSION_SDK = "1.41"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -53,7 +53,7 @@ SELECCIONES_MULTIPLES = {
 }
 _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
 TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
-               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "rango", "calculado")
+               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "rango", "celdas", "calculado")
 # modo de «ampliar» → (qué elige un clic, valor de "expand" en MCP y CLI, en qué tipos de geometría sirve)
 _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_boceto")),
             "tipo": ("todo lo del mismo tipo", "type", ("arista", "cara")),
@@ -61,11 +61,13 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
             "tamaño": ("todo lo del mismo tamaño", "size", ("arista", "cara"))}
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor")
+           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15
+_TOPE_LADO_CELDAS = 16  # columnas y filas de un campo «celdas»: la tarjeta dibuja un botón por celda
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
+_TOPE_MOSAICO = 12   # opciones de un campo «opciones» con «iconos» (SDK 1.41): dos filas de seis
 _TOPE_TEXTO = 1000
 _TOPE_CAPAS = 20      # capas de dibujos por plugin y documento
 _TOPE_REQUIERE = 8    # plugins de los que uno puede depender
@@ -511,12 +513,15 @@ def _version_de_paquete(punto, ruta):
 
 
 def detalles_plugins():
-    """{id: {version, descripcion}} de los plugins Python instalados, de su METADATA y sin importar su código (P-492)."""
+    """{id: {version, descripcion, icono}} de los plugins Python instalados, de su METADATA y sin importar su código
+    (P-492); `icono` es ('png' | 'svg', bytes) o None (P-494)."""
+    from . import sdk_iconos
     detalles = {}
     for punto, ruta in _entradas():
         if _id_valido(punto.name):
             version, resumen = _metadatos_de_paquete(punto, ruta)
-            detalles[punto.name] = {"version": version, "descripcion": " ".join((resumen or "").split())[:_TOPE_RESUMEN]}
+            detalles[punto.name] = {"version": version, "descripcion": " ".join((resumen or "").split())[:_TOPE_RESUMEN],
+                                    "icono": sdk_iconos.de_rueda(punto, ruta)}
     return detalles
 
 
@@ -703,6 +708,9 @@ def _nota_campo(tipo, extras):
         nota += f": {'número' if extras.get('decimales') else 'entero'} de {extras['minimo']} a {extras['maximo']}"
     elif tipo == "archivo":
         nota += ": ruta completa " + ("donde guardar" if extras.get("modo") == "guardar" else "de un archivo que existe")
+    elif tipo == "celdas":
+        nota += (f" [[columna, fila], …]: las celdas elegidas de una rejilla de {extras['columnas']} × {extras['filas']}, "
+                 f"desde [0, 0] hasta [{extras['columnas'] - 1}, {extras['filas'] - 1}]")
     elif tipo == "rango":
         nota += f" [desde, hasta]: {'números' if extras.get('decimales') else 'enteros'} de {extras['minimo']} a " \
                 f"{extras['maximo']}"
@@ -723,8 +731,8 @@ def _nota_de_tarjeta(tipo_operacion, clave):
     """`_nota_campo` de un parámetro cuya tarjeta pide un formato propio; None si no hace falta."""
     for campo in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1]:
         nombre, _etiqueta, tipo, extras = partes_campo(campo)
-        if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango")
-                                or {"visible_si", "habilitado_si", "ampliar"} & extras.keys()):
+        if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango", "celdas")
+                                or {"visible_si", "habilitado_si", "ampliar", "iconos"} & extras.keys()):
             return _nota_campo(tipo, extras)
     return None
 
@@ -961,9 +969,21 @@ def seleccion_declarada(tipo_operacion, clave):
     return None
 
 
-def es_rango(tipo_operacion, clave):
-    """¿La tarjeta de un plugin declaró `clave` como «rango» ([desde, hasta])?"""
-    return any(c[0] == clave and c[2] == "rango" for c in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1])
+def celdas_validas(valor, columnas, filas):
+    """SDK 1.40, campo «celdas»: las celdas elegidas como las guarda el paso, ordenadas y sin repetir: [[columna, fila], …]
+    contando desde 0. Lanza ValueError (en español) si algo no es una celda de la rejilla; sirve en `ejecutar` y `pasos`
+    para validar lo que llega por MCP o CLI."""
+    if not isinstance(valor, (list, tuple)) or not all(
+            isinstance(c, (list, tuple)) and len(c) == 2 and all(type(n) is int for n in c) for c in valor):
+        raise ValueError("Las celdas son una lista de [columna, fila], con números enteros")
+    if fuera := next((c for c in valor if not (0 <= c[0] < columnas and 0 <= c[1] < filas)), None):
+        raise ValueError(f"La celda {list(fuera)} está fuera de la rejilla de {columnas} × {filas} (se cuenta desde 0)")
+    return sorted([c, f] for c, f in set(map(tuple, valor)))
+
+
+def es_valor_plano(tipo_operacion, clave):
+    """¿La tarjeta de un plugin declaró `clave` como «rango» ([desde, hasta]) o «celdas»? Son números, no referencias."""
+    return any(c[0] == clave and c[2] in ("rango", "celdas") for c in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1])
 
 
 class _Panel:
@@ -1335,6 +1355,14 @@ def _validar_condicion(donde, condicion, anteriores, extra="visible_si"):
                              "valores posibles de ese campo}")
 
 
+def _validar_iconos_opciones(donde, opciones, iconos):
+    """SDK 1.41, «iconos» de un campo «opciones»: un ícono (nombre o PNG) por cada opción; se ve como un mosaico."""
+    if not (isinstance(iconos, dict) and set(iconos) == set(opciones) and all(map(_icono_valido, iconos.values()))):
+        raise ValueError(f"{donde}: «iconos» da un ícono (un nombre o un PNG cuadrado de hasta 128 px) para cada opción")
+    if len(opciones) > _TOPE_MOSAICO:
+        raise ValueError(f"{donde}: con «iconos» las opciones son hasta {_TOPE_MOSAICO} (si no, usá texto)")
+
+
 def _validar_selector(donde, tipo, extras):
     """«ampliar» y «lista»: solo en campos de selección de varios, y «ampliar» solo con lo que sabe ampliar."""
     if "ampliar" not in extras and "lista" not in extras:
@@ -1375,6 +1403,8 @@ def _validar_campo(clase, campo, anteriores=()):
         return clave
     if clave not in clase.PARAMS:
         raise ValueError(f"{donde}: no está en PARAMS")
+    if "iconos" in extras and tipo != "opciones":
+        raise ValueError(f"{donde}: «iconos» solo vale en un campo «opciones»")
     if "opcional" in extras and (type(extras["opcional"]) is not bool
                                  or tipo != "archivo" and not tipos_seleccion(tipo)):
         raise ValueError(f"{donde}: «opcional» es True o False y solo vale en campos de selección o archivo")
@@ -1388,6 +1418,8 @@ def _validar_campo(clase, campo, anteriores=()):
         opciones = extras.get("opciones")
         valido = (isinstance(opciones, dict) and opciones and defecto in opciones
                   and all(isinstance(k, str) and isinstance(t, str) and t.strip() for k, t in opciones.items()))
+        if valido and "iconos" in extras:
+            _validar_iconos_opciones(donde, opciones, extras["iconos"])
     elif tipo == "casilla":
         valido = type(defecto) is bool
     elif tipo == "color":
@@ -1405,6 +1437,14 @@ def _validar_campo(clase, campo, anteriores=()):
         valido = (pareja and type(decimales) is int and 0 <= decimales <= 3 and all(map(_es_numero, topes))
                   and (decimales > 0 or all(type(x) is int for x in topes))
                   and -1e6 <= topes[0] <= topes[1] <= topes[2] <= topes[3] <= 1e6 and topes[0] < topes[3])
+    elif tipo == "celdas":
+        lado = [extras.get("columnas"), extras.get("filas")]
+        if not all(type(n) is int and 1 <= n <= _TOPE_LADO_CELDAS for n in lado):
+            raise ValueError(f"{donde}: «celdas» pide «columnas» y «filas», enteros de 1 a {_TOPE_LADO_CELDAS}")
+        try:
+            valido = celdas_validas(defecto, *lado) == [list(c) for c in defecto]     # el defecto ya viene ordenado
+        except ValueError:
+            valido = False
     elif tipo == "archivo":
         modo = extras.get("modo", "abrir")
         if modo == "guardar" and not isinstance(clase, Accion):     # un paso se recalcula muchas veces

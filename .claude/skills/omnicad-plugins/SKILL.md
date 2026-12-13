@@ -35,6 +35,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Tarjeta que elige perfiles, curvas, planos, ejes, puntos o varios tipos: `sdk_minimo="1.2"` y, en `ejecutar`,
    `sdk.resolver_perfiles` / `sdk.resolver_seleccion` (README de plugins › «Selección y referencias»).
    Un campo de selección que se puede dejar vacío lleva `{"opcional": True}` (`sdk_minimo="1.3"`).
+   Un campo `opciones` se ve como un mosaico de miniaturas con `"iconos": {clave: nombre de ícono o PNG}` (`sdk_minimo="1.41"`, ejemplo `23_mosaico`).
    Usar herramientas de OTRO plugin (`sdk_minimo="1.34"`): `plugin.requiere("otro", ["herramienta"], version_minima="1.2")`
    y `plugin.llamar(sesion, "otro", "herramienta", {...})` en herramientas, acciones y paneles (README de plugins ›
    «Usar herramientas de otro plugin»). El otro tiene que estar activo (lo activa la persona); si falta, tu plugin no carga.
@@ -44,6 +45,8 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    (`sdk_minimo="1.12"`; README de plugins › «Campos de archivo, color, deslizador y calculado»; ejemplo `09_exportar`).
    Elegir una cadena tangente o por propiedad con un clic, lista de lo elegido, rango de dos topes y campo en gris con
    motivo (`sdk_minimo="1.20"`; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `17_selectores`).
+   Elegir celdas de una rejilla con un clic cada una: campo `celdas` con `columnas` y `filas`, valor `[[columna, fila], …]`
+   (`sdk_minimo="1.40"`; `sdk.celdas_validas` para comprobarlo; README de plugins › «Selectores y tarjetas avanzadas»; ejemplo `22_celdas`).
    Asa en la vista para un número: `{"asa": sdk.Flecha("perfiles")}`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` (SDK 1.28, también `sobre_resultado=True` y `enganche=`) o
    `CajaValor` (`sdk_minimo="1.4"`; README de plugins › «Asas en la vista»).
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`

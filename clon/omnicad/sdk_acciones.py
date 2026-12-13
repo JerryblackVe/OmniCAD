@@ -51,7 +51,7 @@ def valores_de(accion, pedidos, estado):
     """Los valores con los que corre una acción llamada por MCP o CLI: los de fábrica más los pedidos, comprobados
     campo por campo (la tarjeta ya los comprueba al elegirlos)."""
     from .api.errores import error
-    from .sdk import _COLOR, _campos_visibles, _permitir_archivo, _ruta_de_archivo, motivos_deshabilitado, partes_campo, resolver_seleccion
+    from .sdk import _COLOR, _campos_visibles, celdas_validas, _permitir_archivo, _ruta_de_archivo, motivos_deshabilitado, partes_campo, resolver_seleccion
     pedidos = pedidos or {}
     if sobran := set(pedidos) - set(accion.PARAMS):
         raise error("INVALID_ARGUMENTS", f"La acción no tiene el campo «{sorted(sobran)[0]}».",
@@ -92,6 +92,11 @@ def valores_de(accion, pedidos, estado):
             tipos = (int, float) if extras.get("decimales") else (int,)
             ok = (isinstance(x, (tuple, list)) and len(x) == 2 and all(type(n) in tipos for n in x)
                   and extras["minimo"] <= x[0] <= x[1] <= extras["maximo"])
+        elif tipo == "celdas":
+            try:
+                valores[clave], ok = celdas_validas(x, extras["columnas"], extras["filas"]), True
+            except ValueError as exc:
+                raise error("INVALID_ARGUMENTS", f"{exc} ({clave}).") from exc
         elif tipo == "archivo":
             ok = isinstance(x, str) and (x != "" or extras.get("opcional", False))
             if ok and x:

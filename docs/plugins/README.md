@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.39** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.41** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -55,7 +55,7 @@ def suavizar(malla):
 
 ## Los ejemplos
 
-Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay carpeta `ejemplos/plugins/`). Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
+Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay carpeta `clon/tests/plugins_prueba/`). Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_ejemplos.py`, `test_sdk_acciones.py`,
 `test_sdk_formatos.py`, `test_sdk_eventos.py`, `test_sdk_campos.py`, `test_sdk_selectores.py`, `test_sdk_vista.py`,
 `test_sdk_enganche.py`, `test_sdk_entrada.py`, `test_sdk_manipuladores.py`, `test_sdk_interfaz.py` y `test_camara.py`.
 
@@ -82,6 +82,9 @@ Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay ca
 | [`19_motores`](../../clon/tests/plugins_prueba/19_motores) | `motores` | Una ficha de fabricación (revisión de impresión y una imagen) y un recorrido de una unión, con los motores que ya trae la app |
 | [`20_personalizar`](../../clon/tests/plugins_prueba/20_personalizar) | `estilo` | Un tema de color, un submenú con dos acciones y un paquete de íconos (SDK 1.37 a 1.39) |
 | [`21_encaje_prueba`](../../clon/tests/plugins_prueba/21_encaje_prueba) | `encaje_prueba` | Cajas modulares tipo Gridfinity con lo que ya hay: una acción que dibuja una cuadrícula de celdas (cada una, un perfil) y una compuesta que levanta un pie en cada celda elegida (test: `test_p498_encaje_prueba.py`) |
+| [`21_icono`](../../clon/tests/plugins_prueba/21_icono) | `conicono` | Un plugin con su ícono propio (un `icono.svg` al lado del código) en la lista de Plugins |
+| [`22_celdas`](../../clon/tests/plugins_prueba/22_celdas) | `celdas` | Una rejilla de 6 × 4 donde se prenden celdas con un clic y una losa en cada una prendida (SDK 1.40; test: `test_sdk_celdas.py`) |
+| [`23_mosaico`](../../clon/tests/plugins_prueba/23_mosaico) | `mosaico` | Campo `opciones` con `iconos` (SDK 1.41): la forma se elige con miniaturas (un nombre de ícono de OmniCAD o un PNG cuadrado de hasta 128 px por opción, hasta 12 opciones); para MCP y CLI el valor sigue siendo la clave (test: `test_sdk_mosaico.py`) |
 
 ## La carpeta de un plugin
 
@@ -113,6 +116,22 @@ Reglas del paquete: un solo plugin por paquete, el módulo raíz se llama `omnic
 un archivo propio usá `importlib.resources.files(__package__).joinpath("icono.png").read_bytes()`, nunca una ruta
 física.
 
+### Ícono propio
+
+Cada plugin puede traer su ícono para la tarjeta de **Archivo › Plugins**. Si no trae uno (o no es válido), la tarjeta
+usa el ícono genérico: un ícono roto nunca impide que el plugin cargue.
+
+- **Plugin Python (`.whl`):** poné un archivo `icono.png` o `icono.svg` dentro de la carpeta `omnicad_plugin_<ID>/` (el
+  plugin tiene que ser una carpeta, no un solo `.py`). `pack_plugin` lo mete solo en el paquete; no se declara en ningún
+  lado. Ejemplo: [`21_icono`](../../clon/tests/plugins_prueba/21_icono).
+- **Plugin nativo (`.omplugin`):** en el manifiesto, `"icon": "recursos/icono.png"`: la ruta de un `.png` o `.svg`
+  que está en `files`. La ruta se revisa al instalar y la imagen al mostrarla.
+- **PNG:** cuadrado, hasta 128 × 128 px y hasta 64 KB.
+- **SVG:** hasta 16 KB, con `xmlns="http://www.w3.org/2000/svg"` y solo formas (`path`, `rect`, `circle`, `ellipse`,
+  `line`, `polyline`, `polygon`, `g`, `defs`, degradados, `clipPath`, `mask`, `title`, `desc`). Sin `<script>`, `<style>`,
+  `<image>`, `<use>`, `<foreignObject>`, enlaces, atributos `on…` ni `style`, y sin `DOCTYPE`.
+- Los agentes lo ven en `list_plugins` › `icon` (`{"format", "size"}`, o `null` si es el genérico).
+
 ## El objeto `plugin`
 
 ```python
@@ -143,11 +162,70 @@ puede cambiar sin aviso.
 | Pasos del timeline | `Operacion`, `Compuesta` (SDK 1.11), `OperacionMotor` (SDK 1.15), `ErrorOperacion`, `aplicar_resultado` |
 | Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida`, `geo.longitud` (SDK 1.20) |
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
-| Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor` |
+| Campos | `celdas_validas` (SDK 1.40): comprueba y ordena lo que llega a un campo «celdas» |
+| Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor`, `Triada` (SDK 1.28), `AsaPropia` (SDK 1.24), `AsaBoceto` |
 | Datos dentro del archivo | `plugin.datos`, `plugin.guardar_datos` (SDK 1.16) |
 | Errores de herramientas | `error` |
 
 Un plugin que importa módulos internos sigue cargando, pero puede romperse con una versión nueva de OmniCAD.
+
+## Recetario: lo que ya existe y suele pasar desapercibido
+
+Antes de pedir una función nueva al SDK, mirá si ya está. Todo se importa de `omnicad.sdk`.
+
+### Las herramientas de la app: `sdk.llamar`
+
+Más de 500 herramientas del MCP y la CLI se pueden llamar desde una acción, un panel o una herramienta del plugin:
+`sdk.llamar(sesion, "extrude", {...})` (ver «Acciones»). Las de cada grupo se listan con `omnicad tools --group <grupo>`;
+los parámetros de una, con `omnicad tools --json` o `describe_operation`.
+
+| Grupo | Para qué |
+|---|---|
+| `boceto` | Dibujar, acotar y restringir (`create_sketch`, `draw_line`, `draw_rectangle`, `draw_circle`…) |
+| `solido` | Crear y modificar sólidos (`extrude`, `revolve`, `sweep`, `loft`, `create_box`, `fillet`, `shell`…) |
+| `documento` | Escena, selección, exportar y recalcular (`get_scene_info`, `select_bodies`, `export_mesh`, `recompute_all`) |
+| `parametros` | Parámetros del diseño (`get_parameters`, `create_parameter`, `set_parameter`) |
+| `inspeccion` | Medir y comprobar (`check_geometry`, `section_view`, `analyze_geometry`, `check_printability`) |
+| `ensamble` | Componentes y uniones (`create_component`, `create_joint`, `get_assembly`) |
+| `malla` | Mallas importadas (`get_mesh_info`, `repair_mesh`, `clean_mesh`, `remesh`) |
+| `chapa`, `dibujo`, `animacion`, `material`, `render`, `vectores`, `grafo` | Chapa, planos 2D, animación, materiales, imágenes, SVG y grafos |
+| `avanzado` | Recetas y pasos genéricos (`run_operation`, `describe_operation`, `get_recipe`, `apply_recipe`) |
+
+- Dentro de una acción no se pueden usar las que cambian de documento o mueven el deshacer (`undo`, `redo`,
+  `new_document`, `open_document`…).
+- `sdk.llamar` no va dentro de `ejecutar` de una operación (ver «Reglas de oro»).
+
+### Chaflán, empalme, vaciado, solevación y barrido sin programar geometría
+
+No hace falta `geo` para esos comandos: una `Compuesta` los usa como pasos. Los tipos que sirven son `primitiva`,
+`extrusion`, `revolucion`, `solevacion`, `barrido`, `empalme`, `chaflan`, `vaciado`, `agujero`, `patron` y
+`combinar` (los parámetros de cada uno, con `describe_operation`). Ejemplo que corre, el pie modular de
+[`21_encaje_prueba`](../../clon/tests/plugins_prueba/21_encaje_prueba): `primitiva`, `empalme` de las aristas verticales y
+`chaflan` de la base, todo en un paso.
+
+- `{"edges": "|Z", "body": "$cuerpo"}` elige sobre el último cuerpo creado por el paso; `"$cuerpos"` son todos.
+  Citar uno que no sea el último no se puede todavía: hay que calcular a mano su id `opN.cK`.
+- Un chaflán que se come toda la altura de la pared no lo calcula el kernel («distancia muy grande»): hacé el cuerpo
+  del doble de alto y cortá lo que sobra, como el ejemplo.
+
+### Avisar sin fallar: `sesion.avisar`
+
+En una `@plugin.herramienta`, `sesion.avisar("texto")` suma un aviso sin cancelar nada: la llamada termina bien y el
+aviso llega en `avisos` del resultado (por MCP y CLI), una sola vez aunque lo repitas. Para fallar, `error(...)`.
+
+### Asas
+
+La tabla de «Qué puede importar un plugin» las lista todas, con `AsaPropia`, `Triada` y `AsaBoceto`; cómo se usan,
+en «Asas en la vista».
+
+### ¿Puedo usar OCP (OpenCascade) directo?
+
+Se puede, pero **no está garantizado**: el plugin corre dentro de OmniCAD, así que `from OCP.BRepPrimAPI import …`
+anda y recibe las mismas formas que `estado.cuerpos[id].forma`. Lo único que el SDK promete mantener es
+`omnicad.sdk` (incluido `geo`); si cambia la versión del kernel, un plugin que use OCP puede romperse. Orden de
+preferencia: `Compuesta`, después `geo`, y OCP solo para lo que ninguno cubre. Los métodos estáticos de OCP llevan
+sufijo `_s` (`BRepGProp.VolumeProperties_s`), y en `ejecutar` devolvé formas nuevas, sin tocar las que recibís. Un
+plugin nativo (motor fuera de proceso) no ve OCP de la app.
 
 ## Herramientas (MCP y CLI)
 
@@ -271,7 +349,10 @@ Dentro de `ejecutar(self, estado, ctx)`:
 2. No cambies `self.p` ni las formas que recibís: creá formas nuevas.
 3. Si usás algo de otro paso (una cara, un cuerpo, un boceto), declaralo en `dependencias()` (ver la sección
    de selección).
-4. Las operaciones pesadas pueden dar una previa aproximada: `PREVIA_APROXIMADA = True` y, en `ejecutar`,
+4. No uses `sdk.llamar` dentro de `ejecutar`: recibe `estado` y `ctx`, no una sesión, y un recálculo no puede crear ni
+   cambiar pasos. `sdk.llamar` es para acciones, paneles y herramientas; para encadenar operaciones en un paso usá
+   `Compuesta`. (Es una regla de doc: el código no la vigila.)
+5. Las operaciones pesadas pueden dar una previa aproximada: `PREVIA_APROXIMADA = True` y, en `ejecutar`,
    `getattr(ctx, "previa_aproximada", False)`. Al aceptar siempre se calcula la forma exacta.
 
 Desde un agente: `run_operation` (`type`, `params`) agrega el paso, `edit_feature` lo cambia y `describe_operation`
@@ -385,7 +466,7 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 |---|---|---|---|
 | `longitud`, `angulo`, `escalar` | Campo con unidades | `"10 mm"`, `"30 deg"`, `"2"` | Sí |
 | `entero` | Número entero | `3` (extras `minimo` y `maximo`; por defecto 0 y 100000) | No |
-| `opciones` | Lista desplegable | Una de las claves de `opciones` (extra obligatorio: `{clave: texto}`) | No |
+| `opciones` | Lista desplegable; con el extra `iconos` (SDK 1.41), un mosaico de miniaturas | Una de las claves de `opciones` (extra obligatorio: `{clave: texto}`) | No |
 | `casilla` | Casilla | `True` o `False` | No |
 | `texto` | Texto | `""` o un texto | No |
 | `cuerpo` | Elegir un cuerpo en la vista | `""` (se guarda el id) | No |
@@ -400,6 +481,7 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | `archivo` (SDK 1.12) | Botón que abre el diálogo del sistema | `""` | No |
 | `calculado` (SDK 1.12) | Un texto que se rehace solo | No va en `PARAMS` | No |
 | `rango` (SDK 1.20) | Dos topes, «de … a …» | `[desde, hasta]` entre `minimo` y `maximo` (obligatorios) | No |
+| `celdas` (SDK 1.40) | Una rejilla de celdas que se prenden y apagan con un clic | `[[columna, fila], …]` ordenado y desde 0, dentro de `columnas` y `filas` (extras obligatorios, de 1 a 16) | No |
 
 - `plano` también acepta una cara plana; `eje`, una arista o línea rectas y la cara de un cilindro o cono; `punto`,
   un vértice o un punto de boceto (lo mismo que deja elegir la vista).
@@ -468,6 +550,15 @@ Piden `sdk_minimo="1.20"`. El ejemplo es [`17_selectores`](../../clon/tests/plug
   Lo elegido se guarda cosa por cosa: si después el modelo suma una arista al grupo, hay que volver a elegir.
 - **`lista`** (solo selecciones de varios): muestra lo elegido en una tabla y cada fila se puede sacar.
 - **`rango`:** entrega `[desde, hasta]`. Sin `decimales` son enteros; con `"decimales": 1`, `2` o `3`, con decimales.
+- **`celdas`** (SDK 1.40): una rejilla de `columnas` × `filas` (extras obligatorios, de 1 a 16 cada uno) donde un clic prende
+  o apaga cada celda, con «Todas» y «Ninguna». Entrega `[[columna, fila], …]` contando desde 0, ordenado y sin repetir
+  (la fila 0 es la de abajo, como el eje Y). El valor de `PARAMS` tiene que venir ya ordenado y dentro de la rejilla.
+  Por MCP y CLI una acción acepta cualquier orden y repetidas y las ordena; fuera de la rejilla da un error. Una operación
+  recibe lo que pase quien la llame: en `ejecutar` o `pasos`, pasalo por `sdk.celdas_validas(valor, columnas, filas)`
+  (lanza `ValueError` con el motivo). Ejemplo: [`22_celdas`](../../clon/tests/plugins_prueba/22_celdas).
+  ```python
+  ("celdas", "Celdas", "celdas", {"columnas": 6, "filas": 4})      # PARAMS: [[0, 0], [1, 0]]
+  ```
 - **`habilitado_si` + `motivo`** (en cualquier tipo): a diferencia de `visible_si`, el campo se ve en gris con el
   aviso «No disponible: motivo» (1 línea, hasta 80 caracteres). En gris vale lo de `PARAMS`; una acción rechaza otro
   valor. ⚠ En una operación, `ejecutar` mira la casilla que manda: no des por hecho que el campo llega en su defecto.
