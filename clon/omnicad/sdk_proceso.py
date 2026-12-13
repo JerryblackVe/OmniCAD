@@ -10,6 +10,7 @@ están en las listas de abajo. Lo que no está en la lista se niega.
 Límites honestos (también en docs/plugins/README.md): el hijo es un proceso normal de Python; el sistema operativo NO le
 quita acceso a archivos, red ni programas (eso es la fase 2, como el AppContainer de los .omplugin). Hoy el filtro
 está en lo que toca OmniCAD: documento, herramientas y datos del plugin. Sin Qt."""
+import atexit
 import collections
 import logging
 import os
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import weakref
 from importlib import import_module
 from pathlib import Path
 
@@ -55,19 +57,23 @@ LECTURAS = {
                      "componentes": "lee"},
     "Operacion": {"id": "lee", "nombre": "lee", "suprimida": "lee", "p": "lee", "TIPO": "lee"},
     "Parametro": {"nombre": "lee", "expresion": "lee", "valor": "lee"},
+    "CuerpoExportado": {"nombre": "lee", "color": "lee", "forma": "lee"},
 }
 # clase → {método: permiso}
 METODOS = {
     "Sesion": {"cuerpo": "lee", "paso": "lee", "nombre_cuerpo": "lee", "cuerpos_de_pasos": "lee", "avisar": "lee"},
     "EstadoModelo": {"nuevo_cuerpo": "cambia"},
     "Contexto": {"evaluar": "lee", "aviso": "lee"},
+    "CuerpoExportado": {"triangulos": "lee"},
     "Parametros": {"evaluar": "lee"},
+    "TablaParametros": {"evaluar": "lee", "obtener": "lee", "valores": "lee"},
     "Trazo": {"punto": "cambia", "linea": "cambia", "circulo": "cambia", "arco": "cambia", "restriccion": "cambia",
               "candidato": "lee", "enganchar": "lee"},
 }
-ITERABLES = {"Parametros": "lee", "Documento": "lee"}      # clases cuya asa se puede recorrer (`for p in doc.parametros`)
+ITERABLES = {"Parametros": "lee", "TablaParametros": "lee", "Documento": "lee"}      # clases cuya asa se puede recorrer (`for p in doc.parametros`)
 _COPIAS = {"Cuerpo": ("id", "nombre", "forma", "op_id", "tipo", "apariencia", "material", "componente"),
-           "Plano": ("nombre", "normal", "u", "v", "origen")}
+           "Plano": ("nombre", "normal", "u", "v", "origen"),
+           "Imagen": ("png", "ancho", "alto")}
 
 
 def _tabla(tabla, objeto):
@@ -155,6 +161,18 @@ def _limites_posix():     # pragma: no cover (Linux/macOS, sin probar en esta PC
     resource.setrlimit(resource.RLIMIT_CPU, (CPU_SEGUNDOS,) * 2)
 
 
+_VIVOS = weakref.WeakSet()       # todos los anfitriones: al salir (o entre pruebas) se cierran, no quedan procesos sueltos
+
+
+def cerrar_todos():
+    for host in list(_VIVOS):
+        with _ignorar():
+            host.cerrar()
+
+
+atexit.register(cerrar_todos)
+
+
 class Anfitrion:
     """Un plugin en su proceso: arranca, atiende los pedidos del hijo y le manda los suyos con tiempo tope."""
 
@@ -174,6 +192,8 @@ class Anfitrion:
         self.clases = []
         self.plugin = None
         self.ultimo_bueno = {}
+        self.identidad = codec.Identidad()                 # formas ya mandadas por esta conexión (ver sdk_codec)
+        _VIVOS.add(self)
 
     # ---- vida
     def arrancar(self):
@@ -183,6 +203,7 @@ class Anfitrion:
         self._por_id.clear()
         self._n = 0
         self.caido = None
+        self.identidad = codec.Identidad()                 # un proceso nuevo no recuerda nada
         self.proceso = self.trabajo.lanzar(argv, cwd, _entorno())
         self.arranques += 1
         threading.Thread(target=self._leer, args=(self.proceso, self.cola), daemon=True).start()
@@ -200,11 +221,20 @@ class Anfitrion:
                 cola.put(m)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
             _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
+        finally:
+            with _ignorar():
+                proceso.stdout.close()
         cola.put(None)
 
     def _leer_errores(self, proceso):
-        for linea in proceso.stderr:
-            self.errores.append(linea.decode("utf-8", "replace").rstrip())
+        try:
+            for linea in proceso.stderr:
+                self.errores.append(linea.decode("utf-8", "replace").rstrip())
+        except (OSError, ValueError):
+            pass
+        finally:
+            with _ignorar():
+                proceso.stderr.close()
 
     def vivo(self):
         return self.proceso is not None and self.proceso.poll() is None and self.caido is None
@@ -213,6 +243,10 @@ class Anfitrion:
         self.caido = motivo
         if self.proceso is not None:
             self.trabajo.matar(self.proceso)
+            with _ignorar():
+                self.proceso.stdin.close()
+            with _ignorar():
+                self.proceso.wait(2)
         self.trabajo.cerrar()
         self.cola.put(None)
 
@@ -276,10 +310,10 @@ class Anfitrion:
 
     # ---- codificar y decodificar
     def _enc(self, valor):
-        return codec.codificar(valor, None, None, self._objeto)
+        return codec.codificar(valor, None, None, self._objeto, identidad=self.identidad)
 
     def _dec(self, valor, clase=None):
-        return codec.decodificar(valor, referencia=self._asa, clase=clase)
+        return codec.decodificar(valor, referencia=self._asa, clase=clase, identidad=self.identidad)
 
     def _asa(self, n):
         try:
@@ -511,7 +545,7 @@ def construir_plugin(host):
     corto = set(m["vistas"].values()) | set(m["rapidas"])
     estado = codec.decodificar(
         m["estado"], funcion=lambda n: _funcion_sombra(host, n, tope=TOPE_VISTA if n in corto else TOPE_LLAMADA),
-        clase=lambda n: host.clases[n], referencia=host._asa)
+        clase=lambda n: host.clases[n], referencia=host._asa, identidad=host.identidad)
     for atributo, valor in estado.items():
         setattr(plugin, atributo, valor)
     plugin._herramientas = {

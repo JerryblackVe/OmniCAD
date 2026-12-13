@@ -9,7 +9,7 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QMessageBox, QToolButton
 
-from omnicad import api, sdk
+from omnicad import api, sdk, sdk_aprobaciones
 from omnicad.api import catalogo_atajos, catalogo_cinta, registro
 from omnicad.cli import main
 from omnicad.nucleo import geometria as geo
@@ -88,6 +88,10 @@ def entorno(monkeypatch, tmp_path):
         assert sdk.ERRORES_CARGA == {} and NOMBRE in sdk.CARGADOS
 
     yield carpeta, activar
+    for cargado in list(sdk.CARGADOS.values()):                 # cada plugin vive en su proceso: cerrarlo
+        host = getattr(cargado, "_anfitrion", None)
+        if host is not None:
+            host.cerrar()
     for registros in (registro._CATALOGO, operaciones.TIPOS_OPERACION, ui_comandos.CATALOGO, ui_comandos.POR_TIPO,
                       catalogo_atajos.CATALOGO):
         for clave in [c for c in registros if c.startswith("plugin_vivo__")]:
@@ -118,6 +122,7 @@ def test_recargar_toma_el_codigo_nuevo_y_recalcula_los_pasos(entorno, tmp_path):
     assert _volumen(sesion) == pytest.approx(1000)
     _escribir(carpeta, lado=200, extra=EXTRA)
     _instalado(tmp_path).write_bytes(Path(_empaquetar(carpeta, tmp_path / "dist")).read_bytes())
+    sdk_aprobaciones.aprobar(NOMBRE, _instalado(tmp_path))      # rueda cambiada a mano: hay que aprobarla de nuevo
     for _ in range(2):                                          # dos veces seguidas: nada duplicado
         resultado = _llamar(sesion, "reload_plugin", plugin=NOMBRE)
     assert resultado["tools"] == ["plugin_vivo__doble", "plugin_vivo__lado"] and resultado["operations"] == [TIPO]
@@ -137,6 +142,7 @@ def test_si_el_codigo_nuevo_falla_queda_el_de_antes(entorno, tmp_path, roto):
     sesion.doc.agregar(operaciones.TIPOS_OPERACION[TIPO](sesion.doc.nuevo_id()))
     _escribir(carpeta, extra=roto)
     _instalado(tmp_path).write_bytes(Path(_empaquetar(carpeta, tmp_path / "dist")).read_bytes())
+    sdk_aprobaciones.aprobar(NOMBRE, _instalado(tmp_path))      # rueda cambiada a mano: hay que aprobarla de nuevo
     respuesta = api.llamar(sesion, "reload_plugin", {"plugin": NOMBRE})
     assert respuesta["error_kind"] == "PLUGIN_RELOAD_FAILED" and "sigue como antes" in respuesta["mensaje"]
     assert _llamar(sesion, "plugin_vivo__lado") == {"lado": 10}
@@ -222,6 +228,7 @@ def test_en_la_ventana_cambian_comandos_cinta_y_pestanas(entorno, tmp_path, monk
         puente = api.Sesion(v.doc)
         puente.recargar_plugin = v.recargar_plugin
         _instalado(tmp_path).write_bytes(Path(nueva).read_bytes())
+        sdk_aprobaciones.aprobar(NOMBRE, _instalado(tmp_path))
         _llamar(puente, "reload_plugin", plugin=NOMBRE)
         app.processEvents()
         assert v.acciones[TIPO] is not vieja and "Un cubo grande." in v.acciones[TIPO].toolTip()
@@ -252,8 +259,8 @@ def test_el_dialogo_actualiza_un_plugin_activo_y_lo_recarga(entorno, tmp_path, m
     app = QApplication.instance() or QApplication([])
     dlg = dialogo_plugins.DialogoPlugins()
     dlg.lista.setCurrentRow(0)
-    assert dlg.actualizar.isEnabled() and dlg.recargar.isEnabled() and not dlg.eliminar.isEnabled()
-    assert dlg.eliminar.toolTip() == "No disponible: destildalo y reiniciá"
+    assert dlg.actualizar.isEnabled() and dlg.recargar.isEnabled() and not dlg._tarjetas[dlg._nombre_elegido()].eliminar.isEnabled()
+    assert dlg._tarjetas[dlg._nombre_elegido()].eliminar.toolTip() == "No disponible: destildalo y reiniciá"
     _escribir(carpeta, lado=40)
     nueva = _empaquetar(carpeta, tmp_path / "dist")
     monkeypatch.setattr(dlg, "_elegir_paquete", lambda titulo: nueva)
@@ -282,6 +289,7 @@ def test_el_servidor_mcp_ofrece_la_herramienta_que_agrego_el_cambio(entorno, tmp
         assert "plugin_vivo__doble" not in {t.name for t in await s.list_tools()}
         _escribir(carpeta, extra=EXTRA)
         _instalado(tmp_path).write_bytes(Path(_empaquetar(carpeta, tmp_path / "dist")).read_bytes())
+        sdk_aprobaciones.aprobar(NOMBRE, _instalado(tmp_path))      # rueda cambiada a mano: hay que aprobarla de nuevo
         avisos = []
 
         class Contexto:
@@ -311,6 +319,7 @@ def test_la_cli_recarga_en_un_batch(entorno, tmp_path, capsys):
     activar()
     _escribir(carpeta, extra=EXTRA)
     _instalado(tmp_path).write_bytes(Path(_empaquetar(carpeta, tmp_path / "dist")).read_bytes())
+    sdk_aprobaciones.aprobar(NOMBRE, _instalado(tmp_path))      # rueda cambiada a mano: hay que aprobarla de nuevo
     pasos = tmp_path / "pasos.jsonl"
     pasos.write_text(json.dumps({"tool": "reload_plugin", "args": {"plugin": NOMBRE}}), encoding="utf-8")
     assert main(["batch", str(pasos), "--json"]) == 0

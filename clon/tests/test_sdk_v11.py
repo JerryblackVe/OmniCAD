@@ -103,7 +103,7 @@ def test_versiones(entorno):
     plugin.herramienta("medir", "Mide")(lambda sesion: None)
     cargar(plugin)
     assert sdk.ERRORES_CARGA["prueba"] == f"El plugin necesita el SDK 9.0; esta OmniCAD tiene el {sdk.VERSION_SDK}"
-    plugin = sdk.Plugin(2)
+    plugin = sdk.Plugin(1)
     plugin.herramienta("medir", "Mide")(lambda sesion: None)
     cargar(plugin)
     assert "API 2" in sdk.ERRORES_CARGA["prueba"]

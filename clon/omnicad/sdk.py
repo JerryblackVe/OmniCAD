@@ -11,6 +11,7 @@ import re
 import sys
 from collections import Counter
 from contextlib import suppress
+from email.parser import Parser
 from dataclasses import asdict, dataclass, fields
 from importlib import import_module
 from importlib.metadata import entry_points
@@ -69,6 +70,8 @@ _TOPE_TEXTO = 1000
 _TOPE_CAPAS = 20      # capas de dibujos por plugin y documento
 _TOPE_REQUIERE = 8    # plugins de los que uno puede depender
 _NUMEROS_VERSION = re.compile(r"\d+(\.\d+)*")
+_TOPE_CABECERA = 65536   # de METADATA solo se lee la cabecera (versión y resumen)
+_TOPE_RESUMEN = 300      # letras de la descripción que muestra la tarjeta del plugin
 EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_editado",
            "paso_borrado", "paso_suprimido", "cambio_deshecho", "cambio_rehecho", "parametro_cambiado",
            "seleccion_cambiada", "documento_cerrado",                                              # desde SDK 1.10
@@ -330,18 +333,22 @@ def guardar_autorizados(nombres):
     instalados = plugins_instalados()
     if any(instalados.get(n) != 1 for n in nombres):
         raise ValueError("Plugin ausente o duplicado")
+    antes = set(autorizados())
     _escribir_json(carpeta_datos() / "plugins.json", sorted(set(nombres)))
-    _aprobar_los_nuevos(nombres)
+    _aprobar_los_nuevos(nombres, antes)
 
 
-def _aprobar_los_nuevos(nombres):
-    """Autorizar un plugin nuevo es aprobarlo con lo que su código declara. Uno ya aprobado cuya rueda cambió NO se
-    renueva solo: hay que aprobarlo de nuevo a propósito (`approve_plugin`)."""
+def _aprobar_los_nuevos(nombres, antes):
+    """Tildar un plugin que no estaba tildado lo aprueba con lo que su código declara (también si su rueda cambió: destildar
+    y volver a tildar es aprobarlo de nuevo a propósito). Uno que ya estaba tildado nunca se renueva solo."""
     from . import sdk_aprobaciones
     rutas = {punto.name: ruta for punto, ruta in _entradas() if ruta is not None}
     for nombre in nombres:
         if nombre in rutas:
-            sdk_aprobaciones.aprobar_si_falta(nombre, rutas[nombre])
+            if nombre in antes:
+                sdk_aprobaciones.aprobar_si_falta(nombre, rutas[nombre])
+            else:
+                sdk_aprobaciones.aprobar(nombre, rutas[nombre])
 
 
 def _escribir_json(ruta, datos):
@@ -458,6 +465,23 @@ def _preferencias_del_hijo(nombre):
     return guardadas if isinstance(guardadas, dict) else {}
 
 
+def _adelantar_aislados(permitidos, entradas):
+    """Cada plugin .whl tarda ~1,7 s en arrancar su proceso (importa OmniCAD): con varios, se lanzan de a 4 a la vez para
+    que los tiempos no se sumen. Devuelve {id: futuro}; `_cargar_plugins` recoge cada uno (y su error, si lo hubo)."""
+    from concurrent.futures import ThreadPoolExecutor
+    nombres = [n for n in permitidos if _id_valido(n) and sum(p.name == n for p, _r in entradas) == 1
+               and any(p.name == n and r is not None for p, r in entradas)]
+    if len(nombres) < 2:
+        return {}
+    rutas = {p.name: r for p, r in entradas}
+    for n in nombres:
+        _cerrar_anfitrion(n)
+    pool = ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 2), thread_name_prefix="plugin-arranque")
+    futuros = {n: pool.submit(_cargar_aislado, n, rutas[n]) for n in nombres}
+    pool.shutdown(wait=False)
+    return futuros
+
+
 def _cerrar_anfitrion(nombre):
     """Cierra el proceso de la versión que se va a reemplazar (recarga) o que no llegó a registrarse."""
     anterior = CARGADOS.get(nombre)
@@ -466,17 +490,34 @@ def _cerrar_anfitrion(nombre):
         host.cerrar()
 
 
-def _version_de_paquete(punto, ruta):
-    """Versión del paquete del plugin (METADATA de la rueda o del paquete instalado); None si no se puede leer."""
+def _metadatos_de_paquete(punto, ruta):
+    """(versión, resumen) del paquete del plugin, leídos de su METADATA sin importarlo; None donde no se pueden leer."""
     try:
         if ruta is None:
-            return getattr(getattr(punto, "dist", None), "version", None)
+            dist = punto.dist
+            return dist.version, dist.metadata.get("Summary")
         with ZipFile(ruta) as zip_:
             meta = next(n for n in zip_.namelist() if n.count("/") == 1 and n.endswith(".dist-info/METADATA"))
-            return next(linea[9:].strip() for linea in zip_.read(meta).decode("utf-8").splitlines()
-                        if linea.startswith("Version: "))
+            with zip_.open(meta) as archivo:      # solo la cabecera: el archivo es de otro
+                cabecera = Parser().parsestr(archivo.read(_TOPE_CABECERA).decode("utf-8", "replace"), headersonly=True)
+        return cabecera["Version"], cabecera["Summary"]
     except Exception:    # noqa: BLE001 — sin versión, solo falla quien pide una mínima
-        return None
+        return None, None
+
+
+def _version_de_paquete(punto, ruta):
+    """Versión del paquete del plugin (METADATA de la rueda o del paquete instalado); None si no se puede leer."""
+    return _metadatos_de_paquete(punto, ruta)[0]
+
+
+def detalles_plugins():
+    """{id: {version, descripcion}} de los plugins Python instalados, de su METADATA y sin importar su código (P-492)."""
+    detalles = {}
+    for punto, ruta in _entradas():
+        if _id_valido(punto.name):
+            version, resumen = _metadatos_de_paquete(punto, ruta)
+            detalles[punto.name] = {"version": version, "descripcion": " ".join((resumen or "").split())[:_TOPE_RESUMEN]}
+    return detalles
 
 
 def _comprobar_dependencia(nombre, minima):
@@ -1668,6 +1709,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
         _LOG.exception("No se pudieron descubrir plugins")
         return
     fechas = {}
+    adelantados = _adelantar_aislados(permitidos, entradas) if solo is None else {}
     preparados = {}     # id → (Plugin, ruta): se importan todos antes de registrar, para cargar primero lo que otro necesita
     for nombre in permitidos:
         try:
@@ -1683,7 +1725,10 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
                     raise ValueError("Plugin ausente o duplicado")
                 punto, ruta = coincidencias[0]
                 _cerrar_anfitrion(nombre)
-                plugin = _cargar_aislado(nombre, ruta) if ruta is not None else sdk_paquetes.cargar(punto, ruta)
+                if nombre in adelantados:
+                    plugin = adelantados[nombre].result()
+                else:
+                    plugin = _cargar_aislado(nombre, ruta) if ruta is not None else sdk_paquetes.cargar(punto, ruta)
                 if isinstance(plugin, Plugin):
                     plugin.version = _version_de_paquete(punto, ruta)
             if not isinstance(plugin, Plugin):

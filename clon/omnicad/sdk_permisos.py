@@ -28,6 +28,13 @@ def _permisos_de(fuentes):
         except (SyntaxError, RecursionError, ValueError):      # no se puede leer: `sdk_paquetes.inspeccionar` ya lo avisa
             continue
         for nodo in ast.walk(arbol):
+            if (isinstance(nodo, ast.Call) and (getattr(nodo.func, "attr", None) == "llamar"
+                                                or getattr(nodo.func, "id", None) == "llamar")):
+                encontrados.add("cambia")       # `sdk.llamar(sesion, herramienta, …)`: no se sabe cuál, vale la que cambia
+                from .sdk_proceso import _PARAMETROS_DE_ARCHIVO     # shortcut: solo claves escritas en el código, no armadas
+                if any(isinstance(c, ast.Constant) and c.value in _PARAMETROS_DE_ARCHIVO
+                       for a in nodo.args for c in ast.walk(a)):
+                    encontrados.add("archivos")         # pasa una ruta: el broker pedirá «archivos»
             if (isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute)
                     and isinstance(nodo.func.value, ast.Name) and nodo.func.value.id == "plugin"):
                 encontrados.add(_METODO_PERMISO.get(nodo.func.attr))

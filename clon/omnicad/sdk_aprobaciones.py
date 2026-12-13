@@ -10,7 +10,7 @@ import json
 import logging
 from pathlib import Path
 
-from . import carpeta_datos, sdk_permisos
+from . import sdk_permisos
 
 _LOG = logging.getLogger(__name__)
 ARCHIVO = "plugins_aprobados.json"
@@ -31,9 +31,14 @@ def huella(ruta):
     return h.hexdigest()
 
 
+def _archivo():
+    from .sdk import carpeta_datos       # por `sdk`, para que las pruebas (y quien lo cambie) tengan la misma carpeta
+    return carpeta_datos() / ARCHIVO
+
+
 def _leer():
     try:
-        with (carpeta_datos() / ARCHIVO).open(encoding="utf-8") as f:
+        with _archivo().open(encoding="utf-8") as f:
             datos = json.loads(f.read(1 << 20))
         return datos if isinstance(datos, dict) else {}
     except FileNotFoundError:
@@ -45,7 +50,7 @@ def _leer():
 
 def _escribir(datos):
     from .sdk import _escribir_json
-    _escribir_json(carpeta_datos() / ARCHIVO, datos)
+    _escribir_json(_archivo(), datos)
 
 
 def declarados(ruta):
@@ -93,5 +98,5 @@ def permisos_vigentes(nombre, ruta):
         raise ErrorAprobacion(f"El plugin «{nombre}» no está aprobado: aprobalo en Archivo › Plugins.")
     if not e["vigente"]:
         raise ErrorAprobacion(f"El plugin «{nombre}» cambió desde que lo aprobaste: revisá sus permisos y aprobalo "
-                              "de nuevo (Archivo › Plugins o la herramienta approve_plugin).")
+                              "de nuevo: destildalo y volvelo a tildar en Archivo › Plugins.")
     return frozenset(e["permisos"])

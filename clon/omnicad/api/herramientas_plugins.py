@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 
 from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_permisos
-from .. import sdk_recarga, sdk_vista
+from .. import sdk_descarga, sdk_recarga, sdk_vista
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
@@ -63,7 +63,7 @@ def _preferencias(nombre):
 
 
 @herramienta("list_plugins", "avanzado", "Lista los plugins instalados o autorizados: si cargaron, el motivo si no "
-             "cargaron, su versión, los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
+             "cargaron, su versión y descripción (también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
              "plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.")
 def list_plugins(sesion):
     """Sin parámetros."""
@@ -73,15 +73,17 @@ def list_plugins(sesion):
         instalados = {}
         sesion.avisar(f"No se pudieron listar los paquetes instalados: {exc}")
     autorizados = sdk.autorizados()
+    detalles = sdk.detalles_plugins() if instalados else {}     # lo que dice el paquete, sin cargarlo (P-492)
     plugins = []
     for nombre in sorted(set(instalados) | set(autorizados) | set(sdk.CARGADOS) | set(sdk.ERRORES_CARGA)):
         plugin = sdk.CARGADOS.get(nombre)
+        paquete = detalles.get(nombre, {})
         prefijo = f"plugin_{nombre}__"
         plugins.append({
             "id": nombre, "installed": instalados.get(nombre, 0), "authorized": nombre in autorizados,
             "loaded": plugin is not None, "error": sdk.ERRORES_CARGA.get(nombre),
-            "description": plugin.descripcion if plugin else "",
-            "version": plugin.version if plugin else None,
+            "description": plugin.descripcion if plugin else paquete.get("descripcion", ""),
+            "version": plugin.version if plugin else paquete.get("version"),
             "requires": [{"plugin": otro, "tools": list(herramientas), "min_version": minima}
                          for otro, (herramientas, minima) in plugin._requiere.items()] if plugin else [],
             "tools": [prefijo + clave for clave in plugin._herramientas] if plugin else [],
@@ -319,6 +321,20 @@ def check_plugin_package(sesion, path: str):
     except Exception as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
     return {"id": punto.name, "entry_point": punto.value, "valid": True, "touches": sdk_permisos.permisos_paquete(ruta)}
+
+
+@herramienta("download_plugin", "avanzado", "Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y "
+             "lo revisa sin ejecutarlo, como `check_plugin_package`. Solo https y solo github.com, con tope de tamaño. "
+             "NO lo instala ni lo activa: la persona lo instala en Archivo › Plugins (con su diálogo de permisos y firma) o "
+             "con `install_native_plugin`.")
+def download_plugin(sesion, url: str):
+    """url: enlace https://github.com/<dueño>/<repo>/releases/download/<etiqueta>/<archivo>.whl (o .omplugin)."""
+    try:
+        ruta = sdk_descarga.descargar(url)
+    except sdk_descarga.ErrorDescarga as exc:
+        raise error("DOWNLOAD_FAILED", str(exc)) from None
+    return {"path": str(ruta), **check_plugin_package(sesion, str(ruta)),
+            "next": "La persona lo instala en Archivo › Plugins; no se instaló ni se activó"}
 
 
 @herramienta("pack_plugin", "avanzado", "Arma el paquete .whl instalable de un plugin desde su carpeta con "

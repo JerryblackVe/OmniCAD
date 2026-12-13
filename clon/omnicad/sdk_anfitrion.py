@@ -14,6 +14,7 @@ from types import SimpleNamespace, UnionType
 from . import sdk_codec as codec
 
 _MODULOS_BASE = ("omnicad.",)
+_IDENTIDAD = codec.Identidad()        # formas ya mandadas/recibidas (una cara de un cuerpo llega como esa cara)
 
 
 class _Orilla:
@@ -136,7 +137,7 @@ def _funcion_del_otro(n):
 def _recibir(valor):
     if isinstance(valor, dict) and "$met" in valor:
         return Metodo(valor["h"], valor["$met"])
-    return codec.decodificar(valor, funcion=_funcion_del_otro, objeto=_objeto, referencia=Remoto)
+    return codec.decodificar(valor, funcion=_funcion_del_otro, objeto=_objeto, referencia=Remoto, identidad=_IDENTIDAD)
 
 
 def _enviar(valor):
@@ -153,7 +154,7 @@ def _enviar(valor):
     def referencia(o):
         return o._h if isinstance(o, Remoto) else None
 
-    return codec.codificar(valor, funcion, clase, referencia)
+    return codec.codificar(valor, funcion, clase, referencia, identidad=_IDENTIDAD)
 
 
 # ---------------------------------------------------------------- las funciones públicas del SDK, hechas pedidos

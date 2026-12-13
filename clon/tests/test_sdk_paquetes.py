@@ -22,12 +22,13 @@ def entorno(monkeypatch, tmp_path):
 
 
 def rueda(carpeta, *, extra=None, tag="py3-none-any", entrada="prueba = omnicad_plugin_prueba:plugin",
-          codigo_calculo="def doble(x): return x * 2\n"):
+          codigo_calculo="def doble(x): return x * 2\n", resumen=None):
     ruta = carpeta / "omnicad_plugin_prueba-1.0-py3-none-any.whl"
     info = "omnicad_plugin_prueba-1.0.dist-info"
     with ZipFile(ruta, "w") as zip_:
         zip_.writestr(f"{info}/WHEEL", f"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: {tag}\n")
-        zip_.writestr(f"{info}/METADATA", "Name: omnicad-plugin-prueba\nVersion: 1.0\n")
+        zip_.writestr(f"{info}/METADATA", "Name: omnicad-plugin-prueba\nVersion: 1.0\n"
+                      + (f"Summary: {resumen}\n" if resumen else ""))
         zip_.writestr(f"{info}/RECORD", "")
         zip_.writestr(f"{info}/entry_points.txt", f"[omnicad.plugins]\n{entrada}\n")
         zip_.writestr("omnicad_plugin_prueba/__init__.py", '''from omnicad.sdk import Plugin

@@ -41,6 +41,14 @@ os.environ.setdefault("OMNICAD_ARCHIVOS_PERMITIDOS", os.path.join(tempfile.mkdte
 os.environ.setdefault("OMNICAD_REGLAS_PLASTICO", os.path.join(tempfile.mkdtemp(prefix="omnicad_plastico_"), "reglas.json"))
 
 @pytest.fixture(autouse=True)
+def _sin_plugins_sueltos_entre_pruebas():
+    """P-516: cada plugin .whl es un proceso; los que una prueba dejó vivos se cierran para no sumar memoria."""
+    yield
+    if "omnicad.sdk_proceso" in sys.modules:
+        sys.modules["omnicad.sdk_proceso"].cerrar_todos()
+
+
+@pytest.fixture(autouse=True)
 def _sin_trabajador_entre_pruebas():
     """El trabajador de `nucleo/aislado.py` vive más que un cálculo: cada prueba arranca el suyo (con su `_comando`)."""
     yield

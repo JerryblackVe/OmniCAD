@@ -27,3 +27,14 @@ def test_la_herramienta_de_revision_dice_lo_que_toca(tmp_path):
     revision = api.llamar(api.Sesion(), "check_plugin_package", {"path": str(ruta)})
     assert revision["ok"], revision
     assert [p["key"] for p in revision["result"]["touches"]] == ["lee", "red"]
+
+
+def test_llamar_a_una_herramienta_cuenta_como_cambia_y_con_ruta_como_archivos(tmp_path):
+    from test_sdk_paquetes import rueda
+    claves = lambda ruta: [p["key"] for p in sdk_permisos.permisos_paquete(ruta)]    # noqa: E731
+    ruta = rueda(tmp_path, codigo_calculo="from omnicad import sdk\ndef f(s):\n    sdk.llamar(s, 'create_box', {'length': 1})\n")
+    assert claves(ruta) == ["lee", "cambia"]
+    otra = tmp_path / "otra"
+    otra.mkdir()
+    ruta = rueda(otra, codigo_calculo="from omnicad import sdk\ndef f(s):\n    sdk.llamar(s, 'render_image', {'path': 'a.png'})\n")
+    assert claves(ruta) == ["lee", "cambia", "archivos"]

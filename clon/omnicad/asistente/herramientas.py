@@ -33,6 +33,7 @@ CON_EFECTOS = {
     "open_document_tab", "switch_document_tab", "close_document_tab",
     "install_native_plugin", "update_native_plugin", "uninstall_native_plugin", "start_plugin_task", "cancel_plugin_task",
     "retry_plugin_task", "start_plugin_optimization", "cancel_plugin_optimization", "set_plugin_settings", "pack_plugin",
+    "download_plugin",        # usa la red y deja un archivo temporal (P-493)
     "visualize_plugin_data",  # guarda un .svg nuevo si se pide svg_path
     "set_usage_logging", "mark_usage_event", "build_usage_report",  # configuración y registro de uso local (B-1084)
 }
