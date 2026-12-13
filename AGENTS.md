@@ -1,8 +1,11 @@
 # AGENTS.md — manual para agentes IA que programan en OmniCAD
 
 ## Qué es OmniCAD
-CAD 3D paramétrico en Python (PySide6 + OpenGL, kernel OpenCascade vía `cadquery-ocp`), inspirado en
-Fusion 360. Re-implementación limpia: timeline de operaciones con parámetros, bocetos con solver de
+CAD 3D paramétrico en Python (PySide6 + OpenGL, kernel OpenCascade vía `cadquery-ocp`), **orientado a la
+impresión 3D**. Está inspirado en Fusion 360 (se copia su flujo y sus comandos cuando sirve) pero con sus
+características propias, no es una copia. **Lo más importante de la app (Gerardo, 2026-12-12): el usuario crea sus
+propias herramientas con plugins** (SDK de plugins; MCP y CLI incluidos): la app trae la base y cada uno arma el resto.
+Re-implementación limpia: timeline de operaciones con parámetros, bocetos con solver de
 restricciones, archivos `.omnicad` (ZIP con receta JSON). Python 3.12. Repo público:
 https://github.com/JerryblackVe/OmniCAD (GPL-3.0 o posterior).
 Nota: se llamaba FusionClone hasta el 2026-10-09; los `.fclone` viejos se siguen abriendo.
