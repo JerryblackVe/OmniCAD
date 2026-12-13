@@ -355,8 +355,18 @@ def estado_publicador(nombre):
     return firmas.estado_firma(_exigir_registro(nombre)["manifest"])
 
 
+def icono(registro):
+    """P-494: ('png' | 'svg', bytes) del ícono que declara el manifiesto (`icon`), o None si no declara uno o no es válido."""
+    from . import sdk_iconos     # importa `sdk`: acá adentro, como en el resto del módulo
+    manifiesto = registro["manifest"]
+    if "icon" not in manifiesto:
+        return None
+    return sdk_iconos.de_archivo(_raiz(manifiesto["id"]).joinpath(registro["sha256"][:16], *manifiesto["icon"].split("/")))
+
+
 def resumen(registro):
     """Lo que ven la ventana y los agentes de un plugin nativo instalado."""
+    from . import sdk_iconos
     manifiesto = registro["manifest"]
     tareas = []
     for clave, tarea in manifiesto.get("tasks", {}).items():
@@ -371,7 +381,7 @@ def resumen(registro):
             "available": disponible(), "unavailable_reason": None if disponible() else motivo_no_disponible(),
             "isolation_notice": aislamiento.estado_aislamiento().get("notice"),
             "publisher": firmas.estado_firma(manifiesto),
-            "tasks": tareas,
+            "tasks": tareas, "icon": sdk_iconos.resumen(icono(registro)),
             **({"dependencies": manifiesto["dependencies"]} if "dependencies" in manifiesto else {}),
             **({"python_engines": manifiesto["python_engines"]} if "python_engines" in manifiesto else {}),
             **({"self_tests": manifiesto["self_tests"]} if "self_tests" in manifiesto else {}),

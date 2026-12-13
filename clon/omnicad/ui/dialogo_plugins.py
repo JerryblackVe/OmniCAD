@@ -7,8 +7,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QRectF, QSettings, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QPainter, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                                QPushButton, QSpinBox, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
@@ -143,12 +143,40 @@ def instalar_rueda(dialogo, ruta, nombre=None, version=None):
     return sdk.instalar_plugin(ruta, nombre)
 
 
+def pixmap_plugin(icono):
+    """P-494: el ícono propio del plugin ('png' | 'svg', bytes) dibujado en el lado de la tarjeta; el genérico si no
+    hay uno o no se puede dibujar."""
+    generico = iconos.pixmap("plugins", _LADO_ICONO)
+    if icono is None:
+        return generico
+    formato, datos = icono
+    escala = generico.devicePixelRatio()
+    lado = int(_LADO_ICONO * escala)
+    if formato == "png":
+        origen = QPixmap()
+        if not origen.loadFromData(datos, "PNG"):
+            return generico
+        resultado = origen.scaled(lado, lado, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    else:
+        from PySide6.QtSvg import QSvgRenderer      # perezoso: solo si hay un ícono SVG
+        dibujo = QSvgRenderer(datos)
+        if not dibujo.isValid():
+            return generico
+        resultado = QPixmap(lado, lado)
+        resultado.fill(Qt.transparent)
+        pintor = QPainter(resultado)
+        dibujo.render(pintor, QRectF(0, 0, lado, lado))
+        pintor.end()
+    resultado.setDevicePixelRatio(escala)
+    return resultado
+
+
 class TarjetaPlugin(QFrame):
     """P-492: un plugin de la lista: ícono, nombre, versión, etiqueta, descripción siempre a la vista, interruptor de
     activar, «Mostrar carpeta» y «Eliminar»; lo avanzado va plegado en «Más opciones». Solo se dibuja: lo que hace cada
     botón lo decide DialogoPlugins."""
 
-    def __init__(self, nombre, version, descripcion, etiqueta, interruptor):
+    def __init__(self, nombre, version, descripcion, etiqueta, interruptor, icono=None):
         super().__init__()
         self.nombre, self.descripcion, self.item = nombre, descripcion, None
         self.setObjectName("tarjeta_plugin")
@@ -159,7 +187,7 @@ class TarjetaPlugin(QFrame):
         arriba = QHBoxLayout()
         arriba.setSpacing(temas.ESPACIO_3)
         self.icono = QLabel()
-        self.icono.setPixmap(iconos.pixmap("plugins", _LADO_ICONO))
+        self.icono.setPixmap(pixmap_plugin(icono))
         arriba.addWidget(self.icono, 0, Qt.AlignTop)
         textos = QVBoxLayout()
         textos.setSpacing(temas.ESPACIO_1)
@@ -378,7 +406,8 @@ class DialogoPlugins(QDialog):
                     etiqueta = ("No cargó", "error")
                 elif nombre in sdk.CARGADOS:
                     aviso = sdk.CARGADOS[nombre].descripcion or "Activo"
-            self._poner_tarjeta(nombre, item, detalle.get("version"), descripcion, etiqueta, cantidad == 1, aviso)
+            self._poner_tarjeta(nombre, item, detalle.get("version"), descripcion, etiqueta, cantidad == 1, aviso,
+                               detalle.get("icono"))
         for nombre, registro in nativos.items():    # no se tildan: se autorizan con su ventana
             datos = sdk_gestor_nativo.resumen(registro)
             item = QListWidgetItem(f"{nombre} {datos['version']} "
@@ -390,7 +419,8 @@ class DialogoPlugins(QDialog):
             titulos = ", ".join(t["title"] for t in datos["tasks"])
             self._nativos[nombre] = item
             self._poner_tarjeta(nombre, item, datos["version"], f"Tareas: {titulos}" if titulos else "Plugin nativo",
-                                ("Autorizado", "ok") if datos["granted"] else ("Sin autorizar", "tenue"), False, aviso)
+                                ("Autorizado", "ok") if datos["granted"] else ("Sin autorizar", "tenue"), False, aviso,
+                                sdk_gestor_nativo.icono(registro))
         self._habilitar_edicion()
         if nativos and (aviso := sdk_aislamiento_nativo.estado_aislamiento().get("notice")):
             _decir(self.estado, aviso)
@@ -408,8 +438,8 @@ class DialogoPlugins(QDialog):
             self._tarjetas[abierta].mas.setChecked(True)
         return True
 
-    def _poner_tarjeta(self, nombre, item, version, descripcion, etiqueta, interruptor, aviso):
-        tarjeta = TarjetaPlugin(nombre, version, descripcion, etiqueta, interruptor)
+    def _poner_tarjeta(self, nombre, item, version, descripcion, etiqueta, interruptor, aviso, icono=None):
+        tarjeta = TarjetaPlugin(nombre, version, descripcion, etiqueta, interruptor, icono)
         tarjeta.item = item
         tarjeta.setToolTip(aviso or "")
         tarjeta.setEnabled(bool(item.flags() & Qt.ItemIsEnabled))

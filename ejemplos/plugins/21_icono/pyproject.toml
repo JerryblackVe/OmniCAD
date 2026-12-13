@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-conicono"
+version = "1.0.0"
+description = "Ejemplo: un plugin con su ícono propio en la pantalla de Plugins."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+conicono = "omnicad_plugin_conicono:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

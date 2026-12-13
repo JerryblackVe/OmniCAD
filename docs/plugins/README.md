@@ -82,6 +82,7 @@ Se prueban solos (empaquetar, instalar, activar y usar) en `clon/tests/test_sdk_
 | [`19_motores`](../../ejemplos/plugins/19_motores) | `motores` | Una ficha de fabricación (revisión de impresión y una imagen) y un recorrido de una unión, con los motores que ya trae la app |
 | [`20_personalizar`](../../ejemplos/plugins/20_personalizar) | `estilo` | Un tema de color, un submenú con dos acciones y un paquete de íconos (SDK 1.37 a 1.39) |
 | [`21_encaje_prueba`](../../ejemplos/plugins/21_encaje_prueba) | `encaje_prueba` | Cajas modulares tipo Gridfinity con lo que ya hay: una acción que dibuja una cuadrícula de celdas (cada una, un perfil) y una compuesta que levanta un pie en cada celda elegida (test: `test_p498_encaje_prueba.py`) |
+| [`21_icono`](../../ejemplos/plugins/21_icono) | `conicono` | Un plugin con su ícono propio (un `icono.svg` al lado del código) en la lista de Plugins |
 
 ## La carpeta de un plugin
 
@@ -112,6 +113,22 @@ Reglas del paquete: un solo plugin por paquete, el módulo raíz se llama `omnic
 (sin extensiones nativas ni dependencias que haya que instalar) y tiene que poder importarse desde un ZIP: para leer
 un archivo propio usá `importlib.resources.files(__package__).joinpath("icono.png").read_bytes()`, nunca una ruta
 física.
+
+### Ícono propio
+
+Cada plugin puede traer su ícono para la tarjeta de **Archivo › Plugins**. Si no trae uno (o no es válido), la tarjeta
+usa el ícono genérico: un ícono roto nunca impide que el plugin cargue.
+
+- **Plugin Python (`.whl`):** poné un archivo `icono.png` o `icono.svg` dentro de la carpeta `omnicad_plugin_<ID>/` (el
+  plugin tiene que ser una carpeta, no un solo `.py`). `pack_plugin` lo mete solo en el paquete; no se declara en ningún
+  lado. Ejemplo: [`21_icono`](../../ejemplos/plugins/21_icono).
+- **Plugin nativo (`.omplugin`):** en el manifiesto, `"icon": "recursos/icono.png"`: la ruta de un `.png` o `.svg`
+  que está en `files`. La ruta se revisa al instalar y la imagen al mostrarla.
+- **PNG:** cuadrado, hasta 128 × 128 px y hasta 64 KB.
+- **SVG:** hasta 16 KB, con `xmlns="http://www.w3.org/2000/svg"` y solo formas (`path`, `rect`, `circle`, `ellipse`,
+  `line`, `polyline`, `polygon`, `g`, `defs`, degradados, `clipPath`, `mask`, `title`, `desc`). Sin `<script>`, `<style>`,
+  `<image>`, `<use>`, `<foreignObject>`, enlaces, atributos `on…` ni `style`, y sin `DOCTYPE`.
+- Los agentes lo ven en `list_plugins` › `icon` (`{"format", "size"}`, o `null` si es el genérico).
 
 ## El objeto `plugin`
 

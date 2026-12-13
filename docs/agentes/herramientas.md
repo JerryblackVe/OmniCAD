@@ -6754,7 +6754,7 @@ Cualquier operación, receta, código y guía.
 | [`record_macro`](#record_macro) | sí | Graba una macro: los pasos que se agregan al timeline quedan como un botón propio (UTILIDADES › COMPLEMENTOS) y como la herramienta plugin_macros__<name>, con las medidas como campos editables. action=start empieza a grabar en el diseño actual; stop guarda la macro `name` con lo hecho desde start; cancel descarta la grabación; from_steps arma la macro de pasos que ya existen (sin start; sirve en la CLI, donde cada llamada es aparte). |
 | [`manage_macros`](#manage_macros) | sí | Administra las macros guardadas (record_macro las crea): list las muestra, get da una con sus campos, edit cambia el título, el ícono o los valores de fábrica de sus campos, delete la borra (el botón y la herramienta desaparecen). |
 | [`run_macro`](#run_macro) | sí | Corre una macro guardada: agrega sus pasos al timeline (un solo paso de deshacer; si uno falla no queda nada). |
-| [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, su versión y descripción (también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
+| [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
 | [`design_plugins`](#design_plugins) | no | Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. |
 | [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles). |
 | [`clear_plugin_overlays`](#clear_plugin_overlays) | sí | Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). |
@@ -6910,7 +6910,7 @@ Corre una macro guardada: agrega sus pasos al timeline (un solo paso de deshacer
 
 ### `list_plugins`
 
-Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, su versión y descripción (también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.
+Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.
 
 - Modifica el documento: no.
 - Parámetros: ninguno.

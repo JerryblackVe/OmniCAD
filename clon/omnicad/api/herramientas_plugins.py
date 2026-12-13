@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 
 from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_permisos
-from .. import sdk_descarga, sdk_recarga, sdk_vista
+from .. import sdk_descarga, sdk_iconos, sdk_recarga, sdk_vista
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
@@ -63,7 +63,7 @@ def _preferencias(nombre):
 
 
 @herramienta("list_plugins", "avanzado", "Lista los plugins instalados o autorizados: si cargaron, el motivo si no "
-             "cargaron, su versión y descripción (también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
+             "cargaron, su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
              "plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.")
 def list_plugins(sesion):
     """Sin parámetros."""
@@ -84,6 +84,7 @@ def list_plugins(sesion):
             "loaded": plugin is not None, "error": sdk.ERRORES_CARGA.get(nombre),
             "description": plugin.descripcion if plugin else paquete.get("descripcion", ""),
             "version": plugin.version if plugin else paquete.get("version"),
+            "icon": sdk_iconos.resumen(paquete.get("icono")),     # P-494: None = ícono genérico
             "requires": [{"plugin": otro, "tools": list(herramientas), "min_version": minima}
                          for otro, (herramientas, minima) in plugin._requiere.items()] if plugin else [],
             "tools": [prefijo + clave for clave in plugin._herramientas] if plugin else [],
