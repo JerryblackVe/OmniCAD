@@ -218,10 +218,29 @@ aviso llega en `avisos` del resultado (por MCP y CLI), una sola vez aunque lo re
 La tabla de «Qué puede importar un plugin» las lista todas, con `AsaPropia`, `Triada` y `AsaBoceto`; cómo se usan,
 en «Asas en la vista».
 
+### Un deslizador con asa en la vista
+
+Un campo `entero` (o `escalar` con su parámetro en `EXPRESIONES`) con `minimo` y `maximo` lleva un asa propia que lo
+escribe al arrastrar: `("ancho", "Ancho", "entero", {"minimo": 1, "maximo": 10, "asa": sdk.AsaPropia("base", guia="recta", minimo=1, maximo=10)})`,
+donde `"base"` es el campo de selección de la tarjeta (o un punto `(x, y, z)`) en el que nace el asa.
+El dibujo del resultado va en `visor` con `sdk.EnVista` (ver «Asas en la vista»). Los campos `deslizador` y `rango`
+todavía no admiten asa.
+
+### Una grilla de celdas
+
+Un campo `celdas` admite hasta 16 columnas × 16 filas (`{"columnas": 16, "filas": 16}`): la tarjeta dibuja un botón por
+celda. Más de 16 por lado se rechaza al declarar el plugin.
+
+### La caja envolvente de una forma OCP
+
+`Bnd_Box.Get()` falla en OCP 8.0.1.1 («Unable to convert function return value»): usá `caja.CornerMin().Coord()` y
+`caja.CornerMax().Coord()`, que devuelven la tupla `(x, y, z)`.
+
 ### ¿Puedo usar OCP (OpenCascade) directo?
 
-Se puede, pero **no está garantizado**: el plugin corre dentro de OmniCAD, así que `from OCP.BRepPrimAPI import …`
-anda y recibe las mismas formas que `estado.cuerpos[id].forma`. Lo único que el SDK promete mantener es
+Se puede, pero **no está garantizado**: un plugin `.whl` corre en su propio proceso (API 2) con el mismo Python y
+las mismas bibliotecas que OmniCAD, así que `from OCP.BRepPrimAPI import …` anda y las formas que recibe son
+objetos OCP (`TopoDS_Shape`). Lo único que el SDK promete mantener es
 `omnicad.sdk` (incluido `geo`); si cambia la versión del kernel, un plugin que use OCP puede romperse. Orden de
 preferencia: `Compuesta`, después `geo`, y OCP solo para lo que ninguno cubre. Los métodos estáticos de OCP llevan
 sufijo `_s` (`BRepGProp.VolumeProperties_s`), y en `ejecutar` devolvé formas nuevas, sin tocar las que recibís. Un
@@ -1244,7 +1263,7 @@ operaciones, paneles y asas siguen siendo las mismas. Solo cambia `Plugin(2, …
 **Qué puede hacer** lo decide la persona al tildar el plugin en Archivo › Plugins: se aprueban los permisos que su código
 declara (`lee`, `cambia`, `datos`, `eventos`, `archivos`; `sdk.llamar(...)` cuenta como `cambia`). La aprobación queda atada
 al hash de la rueda: si la rueda cambia (actualizar con más permisos, reemplazarla a mano) deja de valer y el plugin no
-carga hasta que la persona lo destilde y lo vuelva a tildar. «Actualizar…» desde la ventana mantiene la aprobación solo
+carga hasta que la persona lo apruebe de nuevo con el botón «Aprobar…» de su tarjeta. «Actualizar…» desde la ventana mantiene la aprobación solo
 si la rueda nueva no pide permisos de más. `execute_code` nunca se abre a un plugin. Un agente solo puede mirar
 (`get_plugin_permissions`); no hay herramienta que apruebe.
 
