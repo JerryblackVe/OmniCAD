@@ -177,7 +177,88 @@ def _una_arista_lisa(w, tol=1e-3, desplazamiento=0.0, _validar=True):
         k = min(1200, 2 * k)
 
 
-def _secciones_lisas(alambres, desplazamiento=0.0, _validar=True):
+def _rejilla(base, cortes):
+    """Fracciones (0..1, sin repetir) donde se toman los puntos de una sección: `base` a paso parejo y, junto a cada
+    corte (donde la curvatura da un salto: recta → arco), puntos cada vez más juntos. Ahí es donde el spline se aparta
+    del contorno, y con pocos puntos extra ahí hace falta menos de la mitad de los nudos (el kernel tarda más cuantos
+    más nudos tiene la pared)."""
+    h = 1.0 / base
+    fracciones = {round(i * h, 9) for i in range(base)}
+    for c in cortes:
+        for m in range(1, 5):
+            fracciones.update(round((c + signo * h / 2**m) % 1.0, 9) for signo in (-1, 1))
+        fracciones.add(round(c % 1.0, 9))
+    return sorted(f for f in fracciones if f < 1.0)
+
+
+def _interpolada(w, rejilla, tol=1e-3, desplazamiento=0.0, _validar=True):
+    """B-1184: el alambre cerrado `w` como UNA arista B-spline periódica de grado 3 que pasa por los puntos de `rejilla`
+    (fracciones de su largo); None si se aparta del original más que `tol` mm. Con la misma `rejilla`, dos secciones
+    quedan con los mismos nudos y ThruSections no los compatibiliza: la pared sale con ~90 polos y no con 4527 de
+    grado 14, y el vaciado de la tina círculo → ranura baja de ~14 s a ~3 s (medido, Windows)."""
+    from OCP.BRepAdaptor import BRepAdaptor_CompCurve
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeWire
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnCurve
+    from OCP.OCP.collections import HArray1_double
+    cc = BRepAdaptor_CompCurve(TopoDS.Wire(w), True)       # parámetro = longitud de arco
+    a, z = cc.FirstParameter(), cc.LastParameter()
+    k = len(rejilla)
+    arreglo = HArray1_gp_Pnt(1, k)
+    parametros = HArray1_double(1, k + 1)                  # periódica: un parámetro más que puntos (el de cierre)
+    for i, t in enumerate(rejilla):
+        arreglo.SetValue(i + 1, cc.Value(a + (z - a) * ((desplazamiento + t) % 1.0)))
+        parametros.SetValue(i + 1, t)
+    parametros.SetValue(k + 1, 1.0)
+    ip = GeomAPI_Interpolate(arreglo, parametros, True, 1e-7)
+    ip.Perform()
+    if not ip.IsDone():
+        return None
+    curva = ip.Curve()
+    if _validar:
+        for i in range(4 * k + 1):                         # el ajuste no puede cambiar el contorno
+            proyeccion = GeomAPI_ProjectPointOnCurve(cc.Value(a + (z - a) * i / (4 * k)), curva)
+            if not proyeccion.NbPoints() or proyeccion.LowerDistance() > tol:
+                return None
+    return BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(curva).Edge()).Wire()
+
+
+def _cortes_de(w, desplazamiento):
+    """Fracciones (ya desplazadas) donde el alambre `w` cambia de curvatura de golpe: los empalmes entre sus aristas."""
+    from OCP.BRepAdaptor import BRepAdaptor_CompCurve
+    from OCP.GeomAbs import GeomAbs_C2
+    from OCP.OCP.collections import Array1_double
+    cc = BRepAdaptor_CompCurve(TopoDS.Wire(w), True)
+    a, z = cc.FirstParameter(), cc.LastParameter()
+    n = cc.NbIntervals(GeomAbs_C2)
+    nudos = Array1_double(1, n + 1)
+    cc.Intervals(nudos, GeomAbs_C2)
+    return [((nudos.Value(i) - a) / (z - a) - desplazamiento) % 1.0 for i in range(2, n + 1)]
+
+
+def _comunes(alambres, cuentas, normal, desplazamiento, validar):
+    """B-1184: las secciones de `_secciones_lisas` con los mismos nudos; `alambres` si alguna no sirve."""
+    orientadas = []
+    for (t, w), n in zip(alambres, cuentas, strict=True):
+        if n > 1:
+            otra = geo.plano_de_cara(BRepBuilderAPI_MakeFace(w, True).Face()).normal
+            if float(np.dot(normal, otra)) < 0:
+                w = TopoDS.Wire(w.Reversed())             # una sola curva ya no deja que ThruSections corrija el sentido
+            if not _tangentes_empalman(w):
+                return alambres
+        orientadas.append((t, w, n))
+    cortes = [t for _, w, n in orientadas if n > 1 for t in _cortes_de(w, desplazamiento)]
+    base = 30
+    while base <= 960:
+        rejilla = _rejilla(base, cortes)
+        nuevas = [(t, _interpolada(w, rejilla, desplazamiento=desplazamiento if n > 1 else 0.0, _validar=validar))
+                  for t, w, n in orientadas]
+        if all(w is not None for _, w in nuevas):
+            return nuevas
+        base *= 2
+    return alambres
+
+
+def _secciones_lisas(alambres, desplazamiento=0.0, _validar=True, comun=False):
     """B-845: círculo (1 arista) → ranura (4 aristas empalmadas). ThruSections parte el lateral en una cara por arista
     y cada una se parametriza distinto: quedan pliegues de hasta 11° entre caras y OpenCascade no puede desfasar ese
     cuerpo (Vaciado, Desfase y Engrosar fallaban). Si una sección es una sola arista y las demás son contornos
@@ -190,6 +271,8 @@ def _secciones_lisas(alambres, desplazamiento=0.0, _validar=True):
     try:
         referencia = next(w for (_, w), n in zip(alambres, cuentas, strict=True) if n == 1)
         normal = geo.plano_de_cara(BRepBuilderAPI_MakeFace(referencia, True).Face()).normal
+        if comun:
+            return _comunes(alambres, cuentas, normal, desplazamiento, _validar)
         nuevas = []
         for (t, w), n in zip(alambres, cuentas, strict=True):
             if n > 1:
@@ -209,7 +292,8 @@ def _secciones_lisas(alambres, desplazamiento=0.0, _validar=True):
 
 def _loft(alambres, solido, reglada, cerrada, compatibilizar=True, _suavizar=True,
           _tolerancia_volumen=None, _revisar_anterior=False):
-    lisas = _secciones_lisas(alambres) if _suavizar else alambres
+    comun = solido and len(alambres) == 2           # B-1184: pared liviana solo donde se midió que vacía y desfasa bien
+    lisas = _secciones_lisas(alambres, comun=comun) if _suavizar else alambres
     if lisas is alambres:
         return _loft_directo(alambres, solido, reglada, cerrada, compatibilizar)
     tol = (0.005 if len(alambres) == 2 else 0.0) if _tolerancia_volumen is None else _tolerancia_volumen
@@ -224,7 +308,7 @@ def _loft(alambres, solido, reglada, cerrada, compatibilizar=True, _suavizar=Tru
     def probar(desplazamiento, validar=False):
         """Candidata con otra costura, y su desviación contra el loft anterior."""
         try:
-            suaves = _secciones_lisas(alambres, desplazamiento, _validar=validar)
+            suaves = _secciones_lisas(alambres, desplazamiento, _validar=validar, comun=comun)
             if suaves is alambres:
                 medidas[desplazamiento] = (None, float("inf"))
                 return None, None

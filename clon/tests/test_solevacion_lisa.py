@@ -106,6 +106,13 @@ def test_tina_tiene_una_cara_lateral_y_conserva_el_perfil(tina):
     assert maximo == pytest.approx([80, 30, ALTO], rel=0.005, abs=1e-3)
 
 
+def test_b1184_la_pared_de_la_tina_es_liviana(tina):
+    """El vaciado del kernel tarda más cuantos más nudos tiene la pared: con 4527 polos de grado 14 eran ~14 s."""
+    pared = max(geo.caras(tina), key=geo.area)
+    b = BRepAdaptor_Surface(pared).BSpline()
+    assert b.NbUPoles() <= 200 and b.UDegree() == 3 and b.VDegree() == 1
+
+
 @pytest.mark.parametrize("espesor", [0.5, 1.0, 2.0])
 def test_tina_se_vacia(tina, espesor):
     _comprobar_vaciado(tina, espesor)
@@ -179,6 +186,7 @@ def test_rectangulo_con_esquinas_vivas_sigue_el_camino_anterior():
 
 def test_si_la_conversion_falla_devuelve_el_loft_anterior(monkeypatch):
     monkeypatch.setattr(sl, "_una_arista_lisa", lambda _w, **_kwargs: None)
+    monkeypatch.setattr(sl, "_interpolada", lambda _w, _rejilla, **_kwargs: None)
     forma = sc.solevar([_circulo(30, 0), _ranura(ALTO)])
     assert geo.es_valida(forma) and len(geo.caras(forma)) == 7
     assert geo.volumen_exacto(forma) == pytest.approx(VOLUMEN_TINA_ANTERIOR, rel=1e-8)
