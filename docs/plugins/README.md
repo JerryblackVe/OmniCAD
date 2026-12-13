@@ -240,7 +240,7 @@ celda. Más de 16 por lado se rechaza al declarar el plugin.
 
 Se puede, pero **no está garantizado**: un plugin `.whl` corre en su propio proceso (API 2) con el mismo Python y
 las mismas bibliotecas que OmniCAD, así que `from OCP.BRepPrimAPI import …` anda y las formas que recibe son
-objetos OCP (`TopoDS_Shape`). Lo único que el SDK promete mantener es
+objetos OCP con su clase exacta (`TopoDS_Solid`, `TopoDS_Face`, `TopoDS_Edge`… según su tipo, no `TopoDS_Shape` pelado). Lo único que el SDK promete mantener es
 `omnicad.sdk` (incluido `geo`); si cambia la versión del kernel, un plugin que use OCP puede romperse. Orden de
 preferencia: `Compuesta`, después `geo`, y OCP solo para lo que ninguno cubre. Los métodos estáticos de OCP llevan
 sufijo `_s` (`BRepGProp.VolumeProperties_s`), y en `ejecutar` devolvé formas nuevas, sin tocar las que recibís. Un
