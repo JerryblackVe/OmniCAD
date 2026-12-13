@@ -83,5 +83,6 @@ def test_toda_operacion_con_tipo_esta_registrada():
             yield h
             yield from todas(h)
     faltan = sorted({f"{c.__module__}.{c.__name__}" for c in todas(Operacion)
-                     if "TIPO" in vars(c) and c.TIPO and TIPOS_OPERACION.get(c.TIPO) is not c})
+                     if c.__module__.startswith("omnicad.timeline")  # las de otros tests (plugins) no cuentan
+                     and "TIPO" in vars(c) and c.TIPO and TIPOS_OPERACION.get(c.TIPO) is not c})
     assert not faltan, f"sin registrar_operacion: {faltan}"
