@@ -9,6 +9,11 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins:** abrir OmniCAD con muchos plugins instalados es más rápido: con 23 plugins la carga baja de ~3,9 s a ~0,1 s (Windows) porque cada plugin arranca recién cuando lo usás (el primer uso tarda ~0,3 s).
+- **Plugins › carpetas y varios archivos:** un botón de plugin puede pedir una carpeta o varios archivos a la vez (hasta 200) y recorrer esos diseños uno por uno, mirando o cambiando cada uno y guardándolo, sin tocar el diseño que tenés abierto; si un archivo está roto, sigue con los demás y lo marca.
+- **Plugins › trabajos largos:** un plugin puede lanzar un cálculo largo sin trabar la ventana: abajo, junto al timeline, se ve cómo avanza con un botón «Cancelar», y al terminar avisa si salió bien, falló o se canceló.
+- **Plugins en su propio proceso:** cada plugin `.whl` corre aparte y solo puede lo que aprobaste al tildarlo (leer, cambiar el diseño, datos, archivos); si su archivo cambia, su tarjeta en Archivo › Plugins dice «Rueda cambió» y un botón «Aprobar…» lo vuelve a aprobar. Un plugin que falla ya no tumba OmniCAD. Todavía no se le corta el acceso a internet ni a lanzar programas.
+- **Plugins › paneles vivos:** un panel de plugin se actualiza solo cuando cambia el diseño y puede tener botones y filas que hacen algo (por ejemplo «Agregar» o «Quitar»), con un solo paso de deshacer. Un plugin que usa el mouse o el teclado también puede cargar valores en la tarjeta abierta (por ejemplo prender una celda con un clic en la vista).
 - **Plugins en su propio proceso:** cada plugin `.whl` corre aparte y solo puede lo que aprobaste al tildarlo (leer, cambiar el diseño, datos, archivos); si su archivo cambia, hay que aprobarlo de nuevo. Un plugin que falla ya no tumba OmniCAD. Todavía no se le corta el acceso a internet ni a lanzar programas.
 - **Plugins:** una herramienta puede ofrecer sus opciones como un mosaico de miniaturas (con el nombre al pasar el mouse) en vez de una lista de texto.
 - **Plugins › Instalar desde URL:** pegás el enlace de un plugin de una release de GitHub y OmniCAD lo baja; antes de instalarlo te muestra lo que va a tocar, igual que con un archivo de tu computadora. Solo acepta https y github.com.

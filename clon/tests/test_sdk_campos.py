@@ -111,6 +111,8 @@ _MALOS = [
     (("factor", "Factor", "deslizador", {"minimo": 0, "maximo": 3, "decimales": 9}), "no coincide"),
     (("diametro", "Diámetro", "color"), "no coincide"),                                   # no es «#rrggbb»
     (("origen", "Origen", "archivo", {"modo": "guardar"}), "solo vale en una acción"),
+    (("origen", "Origen", "archivo", {"modo": "carpeta"}), "solo vale en una acción"),       # P-507
+    (("origen", "Origen", "archivo", {"modo": "varios"}), "solo vale en una acción"),
     (("color", "Color", "archivo"), "no coincide"),                                       # el de fábrica no es vacío
     (("alto", "Alto", "calculado", {"calcular": _nota}), "no va en PARAMS"),
     (("nota", "Nota", "calculado"), "calcular"),

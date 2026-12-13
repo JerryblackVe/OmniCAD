@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-trabajo"
+version = "1.0.0"
+description = "Ejemplo: trabajo largo con avance y cancelar, y una acción que aplica su resultado al diseño."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+trabajo = "omnicad_plugin_trabajo:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

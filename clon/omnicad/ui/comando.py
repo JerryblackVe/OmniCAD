@@ -1739,6 +1739,9 @@ class PanelComando(QFrame):
             campo = next((c for c in self.campos if c.clave == clave), None)
             w = self.widgets.get(clave)
             self.valores[clave] = list(valor) if isinstance(campo, Seleccion) else valor
+            if isinstance(campo, Personalizado) and hasattr(w, "poner"):
+                w.poner(valor)      # SDK 1.42: el widget propio se actualiza sin avisar (color, archivo, celdas)
+                continue
             if w is None or isinstance(campo, (Seleccion, Personalizado, Info)):
                 continue
             if isinstance(campo, Deslizador):

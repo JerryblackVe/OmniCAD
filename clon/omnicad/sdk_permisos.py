@@ -35,6 +35,9 @@ def _permisos_de(fuentes):
                 if any(isinstance(c, ast.Constant) and c.value in _PARAMETROS_DE_ARCHIVO
                        for a in nodo.args for c in ast.walk(a)):
                     encontrados.add("archivos")         # pasa una ruta: el broker pedirá «archivos»
+            if isinstance(nodo, ast.Call) and "recorrer_documentos" in (getattr(nodo.func, "attr", None),
+                                                                        getattr(nodo.func, "id", None)):
+                encontrados.add("archivos")     # P-507: abre (y guarda) documentos del disco
             if (isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute)
                     and isinstance(nodo.func.value, ast.Name) and nodo.func.value.id == "plugin"):
                 encontrados.add(_METODO_PERMISO.get(nodo.func.attr))

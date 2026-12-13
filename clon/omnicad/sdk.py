@@ -22,15 +22,15 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_vista
+from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk_macros, sdk_paquetes, sdk_trabajos, sdk_vista
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
-from .sdk_interfaz import Grafico, Imagen, Tabla  # noqa: F401
+from .sdk_interfaz import Boton, Grafico, Imagen, Tabla  # noqa: F401
 from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, MiniaturaVista,  # noqa: F401
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.41"
+VERSION_SDK = "1.44"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -623,17 +623,32 @@ def _ruta_de_archivo(valor, modo, etiqueta):
     """La ruta lista para usar de un campo «archivo»: completa y que existe («guardar»: que exista su carpeta). Si no,
     ValueError en un renglón."""
     if not valor:
-        raise ValueError(f"Elegí un archivo: {etiqueta}")
+        raise ValueError(f"Elegí {'una carpeta' if modo == 'carpeta' else 'un archivo'}: {etiqueta}")
     try:
         ruta = Path(valor).expanduser()
         if not ruta.is_absolute():
             raise ValueError(f"{etiqueta}: poné la ruta completa")
-        existe = ruta.is_file() if modo == "abrir" else ruta.parent.is_dir() and not ruta.is_dir()
+        if modo == "carpeta":
+            existe = ruta.is_dir()
+        else:
+            existe = ruta.is_file() if modo in ("abrir", "varios") else ruta.parent.is_dir() and not ruta.is_dir()
     except (OSError, RuntimeError) as exc:      # nombre demasiado largo, «~» sin carpeta personal
         raise ValueError(f"{etiqueta}: esa ruta no sirve") from exc
     if not existe:
-        raise ValueError(f"{etiqueta}: {'ese archivo' if modo == 'abrir' else 'esa carpeta'} no existe")
+        raise ValueError(f"{etiqueta}: {'esa carpeta' if modo in ('carpeta', 'guardar') else 'ese archivo'} no existe")
     return str(ruta)
+
+
+TOPE_VARIOS = 200     # archivos de un campo «varios» y de un recorrido de documentos
+
+
+def _rutas_de_archivos(valor, etiqueta):
+    """Las rutas de un campo «varios»: una lista de archivos que existen, hasta TOPE_VARIOS. ValueError en un renglón."""
+    if not isinstance(valor, (list, tuple)) or not all(isinstance(r, str) for r in valor):
+        raise ValueError(f"{etiqueta}: una lista de rutas de archivos")
+    if len(valor) > TOPE_VARIOS:
+        raise ValueError(f"{etiqueta}: hasta {TOPE_VARIOS} archivos")
+    return [_ruta_de_archivo(r, "varios", etiqueta) for r in valor]
 
 
 # P-424: rutas de campos «archivo» elegidas en esta PC (a mano o por un agente). Un paso que trae otra, porque vino con
@@ -676,8 +691,71 @@ def _campos_archivo(tipo):
 def _permitir_archivos(tipo, params):
     """Las rutas que alguien pasó en la llamada (agente, CLI) quedan elegidas."""
     for clave in _campos_archivo(tipo):
-        if isinstance(ruta := params.get(clave), str) and ruta:
-            _permitir_archivo(ruta)
+        for ruta in params.get(clave) if isinstance(params.get(clave), list) else [params.get(clave)]:
+            if isinstance(ruta, str) and ruta:
+                _permitir_archivo(ruta)
+
+
+def recorrer_documentos(origen, funcion, guardar=False, patron="*.omnicad"):
+    """P-507: abre uno por uno los documentos de `origen` (una carpeta, o una lista de rutas) y llama
+    `funcion(sesion, ruta)` con una sesión propia: el diseño abierto en la ventana no se toca. Con `guardar=True`
+    guarda cada documento en su mismo archivo. Uno que falla no frena a los demás. Devuelve, por documento,
+    {"path", "ok", "result"} o {"path", "ok": False, "error"}; hasta TOPE_VARIOS documentos (si hay más, un último renglón lo avisa)."""
+    return _recorrer(_rutas_de_origen(origen, patron), funcion, guardar, _abrir_sesion, _guardar_sesion, _cerrar_sesion)
+
+
+def _rutas_de_origen(origen, patron="*.omnicad"):
+    """Las rutas a recorrer: los archivos de una carpeta que existe (ordenados) o la lista tal cual."""
+    if isinstance(origen, (str, Path)):
+        carpeta = Path(origen).expanduser()
+        if not carpeta.is_absolute() or not carpeta.is_dir():
+            raise ValueError("Elegí una carpeta que exista (ruta completa)")
+        return sorted(str(r) for r in carpeta.glob(patron) if r.is_file())
+    return [str(r) for r in origen]
+
+
+def _abrir_sesion(ruta):
+    from .api.sesion import Sesion
+    sesion = Sesion()
+    try:
+        sesion.abrir(ruta)
+    except BaseException:
+        sesion.doc.cerrar()
+        raise
+    return sesion
+
+
+def _guardar_sesion(sesion):
+    sesion.guardar(sobrescribir=True)
+
+
+def _cerrar_sesion(sesion):
+    sesion.doc.cerrar()
+
+
+def _recorrer(rutas, funcion, guardar, abrir, guardar_sesion, cerrar):
+    """El recorrido de `recorrer_documentos`; el plugin aislado le pasa `abrir`, `guardar_sesion` y `cerrar` que
+    piden todo a OmniCAD (las sesiones viven allá)."""
+    from .api.errores import ErrorAPI
+    resultados = []
+    for ruta in rutas[:TOPE_VARIOS]:
+        sesion = None
+        try:
+            sesion = abrir(ruta)
+            resultado = funcion(sesion, ruta)
+            if guardar:
+                guardar_sesion(sesion)
+            resultados.append({"path": ruta, "ok": True, "result": resultado})
+        except Exception as exc:      # un documento roto o una falla del plugin no corta el recorrido
+            mensaje = exc.mensaje if isinstance(exc, ErrorAPI) else (str(exc) or type(exc).__name__)
+            resultados.append({"path": ruta, "ok": False, "error": mensaje[:200]})
+        finally:
+            if sesion is not None:
+                cerrar(sesion)
+    if len(rutas) > TOPE_VARIOS:         # que no quede callado: la carpeta tenía más
+        resultados.append({"path": "", "ok": False, "error": f"Solo se recorrieron los primeros {TOPE_VARIOS} "
+                           f"documentos (hay {len(rutas)})."})
+    return resultados
 
 
 def _aviso_de_ruta(ruta):
@@ -707,7 +785,10 @@ def _nota_campo(tipo, extras):
     elif tipo == "deslizador":
         nota += f": {'número' if extras.get('decimales') else 'entero'} de {extras['minimo']} a {extras['maximo']}"
     elif tipo == "archivo":
-        nota += ": ruta completa " + ("donde guardar" if extras.get("modo") == "guardar" else "de un archivo que existe")
+        modo = extras.get("modo")
+        nota += ": " + {"guardar": "ruta completa donde guardar", "carpeta": "ruta completa de una carpeta que existe",
+                        "varios": f"lista de rutas completas de archivos que existen (hasta {TOPE_VARIOS})"
+                        }.get(modo, "ruta completa de un archivo que existe")
     elif tipo == "celdas":
         nota += (f" [[columna, fila], …]: las celdas elegidas de una rejilla de {extras['columnas']} × {extras['filas']}, "
                  f"desde [0, 0] hasta [{extras['columnas'] - 1}, {extras['filas'] - 1}]")
@@ -1012,6 +1093,7 @@ class Plugin:
         self._barras = {}
         self._contextos = {}   # panel o acción → contexto declarado
         self._acciones = {}
+        self._trabajos = {}      # SDK 1.43: nombre → título de las acciones que lanzan un trabajo largo
         self._bocetos = {}
         self._vistas = {}      # nombre de acción o clase → función
         self._ubicaciones = {}
@@ -1057,7 +1139,11 @@ class Plugin:
     def panel(self, nombre, titulo, *, icono="caja", ayuda, contexto=()):
         """Declara `funcion(sesion)`: un panel en la cinta y la herramienta MCP/CLI con su nombre. Devuelve un texto o,
         desde SDK 1.23, una lista de textos, `sdk.Tabla`, `sdk.Grafico` y `sdk.Imagen`. `contexto` (SDK 1.23): al
-        elegir qué sale en el clic derecho, como en `comando`."""
+        elegir qué sale en el clic derecho, como en `comando`.
+
+        SDK 1.42: el panel también puede devolver `sdk.Boton(texto, accion)` y `sdk.Tabla(..., al_elegir=accion)`, que
+        corren una `@plugin.accion` del mismo plugin (un paso de deshacer); después el panel se vuelve a calcular, y
+        también cuando cambia el diseño. Un agente llama a esa acción como herramienta."""
         if not _id_valido(nombre) or nombre in self._paneles:
             raise ValueError(f"Nombre de panel inválido o repetido: {nombre!r}")
 
@@ -1127,6 +1213,27 @@ class Plugin:
             if vista is not None:
                 self._vistas[nombre] = vista
             self._contextos[nombre] = contexto
+            return funcion
+
+        return declarar
+
+    def trabajo(self, nombre, titulo, campos=(), *, icono="caja", ayuda, valores=None):
+        """SDK 1.43: un trabajo largo con avance y cancelar. Como `accion` (botón con tarjeta, herramienta MCP/CLI
+        `plugin_<id>__<nombre>`), pero la función es `funcion(trabajo, valores)`, corre en un hilo SIN sesión ni
+        documento y devuelve un dict (hasta 1 MiB de JSON). Dentro, `trabajo.avance(fraccion, texto)` dice cómo va
+        (0 a 1) y corta si la persona canceló; `trabajo.cancelado` lo mira sin cortar. Lanzarlo devuelve {"job": id}:
+        `get_plugin_job` da el avance y el resultado, `cancel_plugin_job` lo cancela. Aplicarlo al diseño es otra
+        `@plugin.accion`. Los campos no pueden ser de selección: el diseño no es seguro entre hilos."""
+        if any(tipos_seleccion(c[2]) or c[2] == "cuerpo" for c in campos):
+            raise ValueError(f"Trabajo «{nombre}»: no corre sobre el diseño, sus campos no pueden ser de selección")
+
+        def declarar(funcion):
+            def lanzar(sesion, v):
+                t = sdk_trabajos.iniciar(self._id_cargado(), nombre, titulo, funcion, v)
+                return {"job": t.id, "state": t.estado}
+
+            self.accion(nombre, titulo, campos, icono=icono, ayuda=ayuda, valores=valores)(lanzar)
+            self._trabajos[nombre] = titulo
             return funcion
 
         return declarar
@@ -1449,7 +1556,10 @@ def _validar_campo(clase, campo, anteriores=()):
         modo = extras.get("modo", "abrir")
         if modo == "guardar" and not isinstance(clase, Accion):     # un paso se recalcula muchas veces
             raise ValueError(f"{donde}: «modo»: «guardar» solo vale en una acción")
-        valido = defecto == "" and modo in ("abrir", "guardar") and isinstance(extras.get("filtro", ""), str)
+        if modo in ("carpeta", "varios") and not isinstance(clase, Accion):     # P-507: se eligen desde un botón
+            raise ValueError(f"{donde}: «modo»: «{modo}» solo vale en una acción")
+        valido = (defecto == [] if modo == "varios" else defecto == "") and modo in ("abrir", "guardar", "carpeta", "varios") \
+            and isinstance(extras.get("filtro", ""), str)
     elif tipo == "texto":
         valido = isinstance(defecto, str)
     elif tipo == "cuerpo":
@@ -1688,10 +1798,10 @@ def _validar_bocetos(plugin, nombre, ocupados):
     return resultado
 
 
-def _herramienta_de_panel(declaracion):
+def _herramienta_de_panel(declaracion, prefijo):
     def mostrar_panel(sesion):
         """Devuelve lo que muestra el panel del plugin."""
-        return sdk_interfaz.resultado_de_panel(declaracion.funcion(sesion))
+        return sdk_interfaz.resultado_de_panel(declaracion.funcion(sesion), prefijo)
     return mostrar_panel
 
 
@@ -1818,7 +1928,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             for clave, (titulo, _f, _i, _a) in plugin._paneles.items():
                 tipo = f"plugin_{nombre}__{clave}"
                 registrar(tipo, "avanzado", f"Panel «{titulo}» del plugin {nombre}: devuelve su texto.")(
-                    _herramienta_de_panel(comandos[tipo][0]))
+                    _herramienta_de_panel(comandos[tipo][0], f"plugin_{nombre}__"))
             for clave in plugin._acciones:
                 tipo = f"plugin_{nombre}__{clave}"
                 accion, _campos, _icono, ayuda = comandos[tipo]

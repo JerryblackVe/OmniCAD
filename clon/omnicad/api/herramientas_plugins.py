@@ -22,6 +22,7 @@ from .. import sdk_optimizacion_nativa as optimizacion
 from .. import sdk_puertos_nativos as puertos
 from .. import sdk_python_nativo as python
 from .. import sdk_tareas_nativas as tareas
+from .. import sdk_trabajos as trabajos_py
 from .errores import error
 from .registro import herramienta
 
@@ -213,14 +214,49 @@ def _detalle_de_entrada(evento, arrastro):
     return "puntero", d
 
 
+def _tarjeta_de(sesion, card):
+    """La tarjeta que abre `send_plugin_input`: los valores de fábrica más los pedidos, y escribirla los comprueba."""
+    from ..sdk_tarjeta import Tarjeta
+    if not isinstance(card, dict) or not isinstance(card.get("command"), str) or set(card) - {"command", "values", "accept"} or type(card.get("accept", False)) is not bool:
+        raise error("INVALID_ARGUMENTS", "card es {\"command\": ..., \"values\": {...}, \"accept\": true|false}.")
+    declaracion = sdk.COMANDOS_VISUALES.get(card["command"])
+    if declaracion is None or not hasattr(declaracion[0], "PARAMS") or not declaracion[1]:
+        raise error("INVALID_ARGUMENTS", f"No hay una operación o acción de plugin con tarjeta «{card['command']}».")
+    clase, campos = declaracion[:2]
+    valores = dict(clase.PARAMS)
+    tarjeta = Tarjeta(card["command"], campos, clase.PARAMS, valores, sesion.doc, lambda cambios: None)
+    try:
+        tarjeta.escribir(**(card.get("values") or {}))
+    except ValueError as exc:
+        raise error("INVALID_ARGUMENTS", str(exc)) from None
+    return tarjeta
+
+
+def _aceptar_tarjeta(sesion, tarjeta):
+    """Aceptar la tarjeta: la operación o la acción con sus valores finales, como un solo paso de deshacer."""
+    from ..sdk_acciones import Accion
+    from . import registro
+    clase = sdk.COMANDOS_VISUALES[tarjeta.comando][0]
+    pedido = ({"values": tarjeta.valores} if isinstance(clase, Accion)
+              else {"type": tarjeta.comando, "params": tarjeta.valores})
+    r = registro.llamar(sesion, tarjeta.comando if isinstance(clase, Accion) else "run_operation", pedido)
+    if not r["ok"]:
+        raise error(r["error_kind"], r["mensaje"], *r["pistas"])
+    return r["result"]
+
+
 @herramienta("send_plugin_input", "avanzado", "Manda a los plugins eventos de puntero o teclado como los de la vista y el "
              "boceto, para probar sin mouse sus manejadores. Con un «presionar» que un plugin se queda, el gesto es suyo "
-             "hasta «soltar» y la tecla Esc lo cancela; si queda abierto al final, se cancela.", modifica=True,
+             "hasta «soltar» y la tecla Esc lo cancela; si queda abierto al final, se cancela. Con `card` abre una tarjeta de "
+             "plugin sin ventana: los manejadores la reciben en detalle[\"tarjeta\"] y pueden escribirla.", modifica=True,
              transaccion=False)
-def send_plugin_input(sesion, events: list[dict]):
+def send_plugin_input(sesion, events: list[dict], card: dict | None = None):
     """
     events: en orden; puntero {"tipo": "mover|presionar|arrastrar|soltar|doble_clic|rueda", "donde": "vista|boceto",
         "boton", "mods", "rayo": [origen, dirección], "xy", "punto", "mm_por_pixel", "pasos"} o tecla {"tecla": "Esc"}.
+    card: tarjeta abierta para los eventos (SDK 1.42): {"command": operación o acción de plugin con tarjeta
+        (plugin_<id>__<nombre>), "values": {campo: valor} sobre los de fábrica, "accept": true la acepta al final (un
+        solo paso de deshacer)}. La respuesta trae los valores finales de la tarjeta.
     """
     if not 1 <= len(events) <= 500:
         raise error("INVALID_ARGUMENTS", "events lleva de 1 a 500 eventos.")
@@ -229,13 +265,19 @@ def send_plugin_input(sesion, events: list[dict]):
         nombre, d = _detalle_de_entrada(evento, arrastro)
         arrastro = (arrastro or d.get("tipo") == "arrastrar") and d.get("tipo") not in ("presionar", "soltar")
         detalles.append((nombre, d))
-    reparto = sdk_entrada.Entrada()
+    tarjeta = _tarjeta_de(sesion, card) if card is not None else None
+    reparto = sdk_entrada.Entrada(lambda: tarjeta)
     respuestas = []
     for nombre, d in detalles:
         reclamado = getattr(reparto, nombre)(sesion.doc, d)
         respuestas.append({"claimed": reclamado, "captured_by": reparto.duenio})
-    return {"events": respuestas, "cancelled_at_end": reparto.cancelar(sesion.doc),
-            "layers": sorted(sdk_vista.capas(sesion.doc))}
+    resultado = {"events": respuestas, "cancelled_at_end": reparto.cancelar(sesion.doc),
+                 "layers": sorted(sdk_vista.capas(sesion.doc))}
+    if tarjeta is not None:
+        resultado["card"] = {"command": tarjeta.comando, "values": tarjeta.valores}
+        if card.get("accept"):
+            resultado["accepted"] = _aceptar_tarjeta(sesion, tarjeta)
+    return resultado
 
 
 @herramienta("get_plugin_settings", "avanzado", "Lee las preferencias de un plugin activo o la configuración de "
@@ -522,6 +564,31 @@ def cancel_plugin_task(sesion, job: str, wait: bool = True):
     if wait:
         t.esperar(10)
     return t.datos()
+
+
+@herramienta("get_plugin_job", "avanzado", "Cómo va un trabajo largo de un plugin Python (`@plugin.trabajo`, SDK 1.43): "
+             "running, done, cancelled o failed, con el avance de 0 a 1, un texto corto y, si terminó, su resultado. "
+             "Sin job, lista los trabajos de esta sesión de la app. No modifica el documento.")
+def get_plugin_job(sesion, job: str | None = None):
+    """job: id que devolvió la herramienta del trabajo («plugin:3»); vacío, todos."""
+    if job is None:
+        return {"jobs": trabajos_py.consultar("lista")}
+    return _trabajo_py("estado", job)
+
+
+@herramienta("cancel_plugin_job", "avanzado", "Cancela un trabajo largo de un plugin Python: el trabajo corta en su "
+             "próximo aviso de avance. El documento no cambia.")
+def cancel_plugin_job(sesion, job: str, wait: bool = True):
+    """job: id del trabajo («plugin:3»).
+    wait: esperar (hasta 5 s) a que el trabajo corte antes de volver."""
+    return _trabajo_py("cancelar", job, 5.0 if wait else 0.0)
+
+
+def _trabajo_py(accion, job, espera=0.0):
+    try:
+        return trabajos_py.consultar(accion, job, espera)
+    except KeyError:
+        raise error("NOT_FOUND", f"No hay un trabajo «{job}».", "get_plugin_job sin job lista los trabajos.") from None
 
 
 def _resumen_salida(salida):

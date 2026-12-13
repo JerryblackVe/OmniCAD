@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QLabel, QMessa
 from test_sdk_gestor_nativo import _paquete
 from test_sdk_paquetes import rueda
 
-from omnicad import sdk, sdk_descarga, sdk_gestor_nativo
+from omnicad import sdk, sdk_aprobaciones, sdk_descarga, sdk_gestor_nativo
 from omnicad.ui import dialogo_plugins
 from omnicad.ui.dialogo_instalar_plugin import DialogoInstalarPlugin
 from omnicad.ui.dialogo_plugins import DialogoAutorizarNativo, DialogoPlugins, DialogoPreferenciasPlugin
@@ -58,7 +58,7 @@ def _eliminar(dlg):
 
 def _a_la_vista(dlg):
     """Los botones de «Más opciones» que sirven al plugin elegido."""
-    botones = ("recargar", "autorizar", "correr", "diagnostico", "actualizar", "preferencias")
+    botones = ("aprobar", "recargar", "autorizar", "correr", "diagnostico", "actualizar", "preferencias")
     return [n for n in botones if not getattr(dlg, n).isHidden()]
 
 
@@ -81,6 +81,36 @@ def test_solo_se_ven_los_botones_que_sirven(app_plugins, tmp_path):
     assert _a_la_vista(dlg) == ["autorizar", "correr", "diagnostico", "actualizar", "preferencias"]
     en_la_grilla = [dlg.acciones.itemAt(i).widget() for i in range(dlg.acciones.count())]
     assert len(en_la_grilla) == 5 and dlg.recargar not in en_la_grilla
+    dlg.close()
+
+
+def test_rueda_cambiada_avisa_y_se_aprueba_desde_la_tarjeta(app_plugins, monkeypatch, tmp_path):
+    """P-525: si la rueda ya no es la que aprobaste, la tarjeta lo dice y «Aprobar…» la vuelve a aprobar (con aviso)."""
+    monkeypatch.setattr(sdk, "entry_points", lambda **_: [])               # el plugin es solo la rueda local
+    destino = tmp_path / "plugins" / "prueba.whl"
+    destino.parent.mkdir()
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    shutil.copy(rueda(tmp_path / "a"), destino)
+    sdk_aprobaciones.aprobar("prueba", destino)
+    dlg = DialogoPlugins()
+    dlg.lista.setCurrentItem(dlg._items["prueba"])
+    assert dlg._cambiadas == {} and "aprobar" not in _a_la_vista(dlg)          # la rueda es la aprobada: nada que avisar
+    dlg.close()
+    shutil.copy(rueda(tmp_path / "b", codigo_calculo="def doble(x): return x * 3\n"), destino)
+    dlg = DialogoPlugins()
+    dlg.lista.setCurrentItem(dlg._items["prueba"])
+    assert list(dlg._cambiadas) == ["prueba"] and "aprobar" in _a_la_vista(dlg)
+    assert "La rueda cambió" in dlg.estado.text()
+    preguntas = []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: preguntas.append(a[2]) or QMessageBox.No)
+    dlg.aprobar.click()
+    assert len(preguntas) == 1 and "prueba" in preguntas[0]
+    assert not sdk_aprobaciones.estado("prueba", destino)["vigente"]              # dijo que no: sigue sin valer
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    dlg.aprobar.click()
+    assert sdk_aprobaciones.estado("prueba", destino)["vigente"] and dlg._cambiadas == {}
+    assert "Aprobado" in dlg.estado.text()
     dlg.close()
 
 

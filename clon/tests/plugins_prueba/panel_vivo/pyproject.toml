@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-vivo"
+version = "1.0.0"
+description = "Ejemplo: panel vivo (botones y filas que corren acciones) y evento que escribe en la tarjeta abierta."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+vivo = "omnicad_plugin_vivo:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

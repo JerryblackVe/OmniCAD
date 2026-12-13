@@ -1,15 +1,16 @@
 """Adapta declaraciones del SDK a las tarjetas nativas, sin duplicar la geometría."""
 import os
+from contextlib import suppress
 from copy import deepcopy
 
 import numpy as np
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QPushButton, QToolButton, QVBoxLayout, QWidget
 
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
-                    _ruta_de_archivo, celdas_validas, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
+                    _ruta_de_archivo, _rutas_de_archivos, TOPE_VARIOS, celdas_validas, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
                     escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
                     punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
@@ -146,6 +147,15 @@ class _ComandoPlugin(Comando):
                     valor = celdas_validas(valor, extras["columnas"], extras["filas"])
                 except ValueError as exc:     # un diseño de otro puede traer celdas que ya no existen
                     raise ErrorComando(str(exc)) from exc
+            elif tipo == "archivo" and extras.get("modo") == "varios":
+                if not valor:
+                    raise ErrorComando(f"Elegí archivos: {etiqueta}")
+                if not all(_archivo_permitido(r) for r in valor):
+                    raise ErrorComando("No se leyó: elegí los archivos.")
+                try:
+                    valor = _rutas_de_archivos(valor, etiqueta)
+                except ValueError as exc:
+                    raise ErrorComando(str(exc)) from exc
             elif tipo == "archivo":
                 if valor and not _archivo_permitido(valor):     # P-424: antes de preguntar si existe
                     raise ErrorComando("No se leyó: elegí el archivo.")
@@ -181,6 +191,8 @@ class _ComandoPlugin(Comando):
             valor = v[clave] if visto else self._defectos()[clave]
             if tipo == "rango":
                 valor = _par(valor, extras)
+            elif tipo == "archivo" and extras.get("modo") == "varios":
+                valor = [r for r in valor if _archivo_permitido(r)] if isinstance(valor, list) else []
             elif tipo == "archivo" and not _archivo_permitido(valor):
                 valor = ""                       # P-424: el plugin no ve una ruta que nadie eligió
             elif tipo in _UNIDADES:
@@ -501,8 +513,61 @@ def _manipulador(clave, asa, estado, v, corrido=None, base=None):
     return clase(clave, punto, direccion, factor=asa.factor, **topes)
 
 
+class _PanelVivo(QWidget):
+    """El contenido de un panel de plugin (SDK 1.42): se vuelve a calcular cuando cambia el diseño y después de cada botón
+    o fila con acción, que corre la `@plugin.accion` del mismo plugin como un solo paso de deshacer."""
+
+    def __init__(self, comando, ctx):
+        super().__init__()
+        self.comando, self.ctx, self._aviso = comando, ctx, ""
+        self.setObjectName("panel_vivo_plugin")
+        self._caja = QVBoxLayout(self)
+        self._caja.setContentsMargins(0, 0, 0, 0)
+        self._pendiente = QTimer(self, singleShot=True, interval=0)     # varios avisos seguidos: un solo recálculo
+        self._pendiente.timeout.connect(self.refrescar)
+        self._avisar = self._pendiente.start
+        ctx.doc.suscribir(self._avisar)
+        self.destroyed.connect(lambda *_: self._soltar())
+        self.refrescar()
+
+    def _soltar(self):
+        with suppress(ValueError):
+            self.ctx.doc.desuscribir(self._avisar)
+
+    def refrescar(self):
+        from ...api import Sesion
+        self._pendiente.stop()      # la acción ya lo recalculó: el aviso de su propio cambio sobra
+        while self._caja.count():
+            viejo = self._caja.takeAt(0).widget()
+            viejo.hide()
+            viejo.setParent(None)      # ya no es hijo: nadie lo encuentra mientras Qt lo borra
+            viejo.deleteLater()
+        try:
+            nuevo = contenido(self.comando.PANEL_SDK.funcion(Sesion(self.ctx.doc)), self._accion)
+        except Exception as exc:     # el error del plugin, en un renglón dentro del panel
+            nuevo = contenido(_renglon(f"⚠ No disponible: {exc}"))
+        self._caja.addWidget(nuevo)
+        if self._aviso:
+            self._caja.addWidget(contenido(_renglon(f"⚠ No disponible: {self._aviso}")))
+        tarjeta = self.parent()
+        while tarjeta is not None and not hasattr(tarjeta, "_reubicar"):
+            tarjeta = tarjeta.parent()
+        if tarjeta is not None:        # el contenido cambió de alto: la tarjeta lo sigue (sin esto la tabla queda cortada)
+            tarjeta._reubicar()
+
+    def _accion(self, nombre, valores):
+        from ...api import Sesion, llamar
+        from ..puente import conectar_sesion
+        sesion = Sesion(self.ctx.doc)
+        conectar_sesion(sesion, self.ctx.ventana)         # las herramientas que usan la ventana (elegir, capturar…)
+        r = llamar(sesion, self.comando.CLAVE.rpartition("__")[0] + "__" + nombre, {"values": valores})
+        self._aviso = "" if r["ok"] else _renglon(r["mensaje"].rpartition("como estaba): ")[2])
+        self.refrescar()
+
+
 class _PanelPlugin(Comando):
-    """Panel de un plugin: muestra lo que devuelve su función (texto, tablas, gráficos, imágenes) y no agrega pasos."""
+    """Panel de un plugin: muestra lo que devuelve su función (texto, tablas, gráficos, imágenes y, desde SDK 1.42,
+    botones) y no agrega pasos."""
     SIN_OP = True
     PREVIA = False
     ACEPTAR_A_LA_DERECHA = True
@@ -510,14 +575,20 @@ class _PanelPlugin(Comando):
     PANEL_SDK = None
 
     def campos(self, ctx):
-        return [Personalizado("contenido", "", lambda _panel: self._contenido(ctx), ancho_completo=True)]
+        return [Personalizado("contenido", "", self._vivo(ctx), ancho_completo=True)]
 
-    def _contenido(self, ctx):
-        from ...api import Sesion
-        try:
-            return contenido(self.PANEL_SDK.funcion(Sesion(ctx.doc)))
-        except Exception as exc:     # el error del plugin, en un renglón dentro del panel
-            return contenido(_renglon(f"⚠ No disponible: {exc}"))
+    def _vivo(self, ctx):
+        def crear(_panel):
+            self._contenido = _PanelVivo(self, ctx)
+            return self._contenido
+        return crear
+
+    def al_cerrar(self, ctx):
+        """Cerrada la tarjeta, el panel deja de escuchar al documento (el borrado de Qt llega después)."""
+        contenido_vivo = getattr(self, "_contenido", None)
+        if contenido_vivo is not None:
+            contenido_vivo._soltar()
+            self._contenido = None
 
     def preparar_panel(self, panel):
         panel.boton_cancelar.hide()        # «Cancelar» y «Cerrar» harían lo mismo; Esc sigue cerrando
@@ -576,6 +647,7 @@ def _color(panel, clave, titulo):
     """La muestra de color de la app (sin códigos a la vista); guarda «#rrggbb»."""
     boton = BotonColor(QColor(panel.valores[clave]).getRgbF()[:3], titulo)
     boton.cambiado.connect(lambda rgb: panel._cambiar(clave, QColor.fromRgbF(*rgb).name()))
+    boton.poner = lambda hexa: boton.set_color(QColor(hexa).getRgbF()[:3])
     return boton
 
 
@@ -584,27 +656,46 @@ def _archivo(panel, clave, extras):
     se elige: al guardar, el diálogo es el que pregunta antes de pisar."""
     boton = QPushButton(icono_ui("carpeta"), "")
 
+    modo = extras.get("modo")
+    vacio = {"carpeta": "Elegir carpeta…", "varios": "Elegir archivos…"}.get(modo, "Elegir archivo…")
+
     def mostrar(ruta):
+        if modo == "varios":                      # una lista de rutas: se ve cuántas, y cuáles en el tooltip
+            rutas = [str(r) for r in ruta] if isinstance(ruta, list) else []
+            ajena = any(not _archivo_permitido(r) for r in rutas)
+            nombre = ("⚠ " if ajena else "") + (f"{len(rutas)} archivo(s)" if rutas else vacio)
+            boton.setText(nombre.replace("&", "&&"))
+            boton.setToolTip("\n".join(rutas[:10] + (["…"] if len(rutas) > 10 else [])) or f"{vacio} (Espacio)")
+            return
         ruta = str(ruta or "")                    # de un diseño ajeno puede venir cualquier cosa
         ajena = bool(ruta) and not _archivo_permitido(ruta)
-        nombre = ("⚠ " if ajena else "") + (os.path.basename(ruta) or "Elegir archivo…")
+        nombre = ("⚠ " if ajena else "") + (os.path.basename(ruta) or vacio)
         boton.setText(boton.fontMetrics().elidedText(nombre, Qt.ElideMiddle, 150).replace("&", "&&"))
-        boton.setToolTip(f"No se leyó: {ruta}" if ajena else ruta or "Elegir archivo (Espacio)")
+        boton.setToolTip(f"No se leyó: {ruta}" if ajena else ruta or f"{vacio} (Espacio)")
 
     def elegir():
-        guardar = extras.get("modo") == "guardar"
-        pedir = QFileDialog.getSaveFileName if guardar else QFileDialog.getOpenFileName
         actual = panel.valores[clave]
-        inicio = actual if _archivo_permitido(actual) else ""     # P-424: el diálogo no abre una ruta ajena
-        ruta, _filtro = pedir(panel, panel.comando.TITULO, inicio, extras.get("filtro", ""))
+        previo = actual[0] if modo == "varios" and actual else actual
+        inicio = previo if isinstance(previo, str) and _archivo_permitido(previo) else ""     # P-424: no abre una ruta ajena
+        filtro = extras.get("filtro", "")
+        if modo == "varios":
+            elegidas, _filtro = QFileDialog.getOpenFileNames(panel, panel.comando.TITULO, inicio, filtro)
+            ruta = elegidas[:TOPE_VARIOS]
+        elif modo == "carpeta":
+            ruta = QFileDialog.getExistingDirectory(panel, panel.comando.TITULO, inicio)
+        else:
+            pedir = QFileDialog.getSaveFileName if modo == "guardar" else QFileDialog.getOpenFileName
+            ruta, _filtro = pedir(panel, panel.comando.TITULO, inicio, filtro)
         if ruta:
-            ruta = os.path.normpath(ruta)
-            _permitir_archivo(ruta)
+            ruta = [os.path.normpath(r) for r in ruta] if modo == "varios" else os.path.normpath(ruta)
+            for r in ruta if modo == "varios" else [ruta]:
+                _permitir_archivo(r)
             mostrar(ruta)
             panel._cambiar(clave, ruta)
 
     boton.clicked.connect(elegir)
     mostrar(panel.valores[clave])
+    boton.poner = mostrar
     return boton
 
 
@@ -649,6 +740,15 @@ def _celdas(panel, clave, extras):
     caja.addLayout(rejilla)
     caja.addLayout(fila)
     w.botones = botones
+
+    def poner_celdas(valor):         # escrita desde un evento: se ve sin avisar de nuevo
+        prendidas = {tuple(c) for c in valor}
+        for celda, b in botones.items():
+            b.blockSignals(True)
+            b.setChecked(celda in prendidas)
+            b.blockSignals(False)
+
+    w.poner = poner_celdas
     return w
 
 

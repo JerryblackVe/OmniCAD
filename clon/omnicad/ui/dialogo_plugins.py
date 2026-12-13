@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import threading
 from pathlib import Path
+from zipfile import BadZipFile
 
 from PySide6.QtCore import QRectF, QSettings, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QPainter, QPixmap
@@ -14,7 +15,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, 
                                QPushButton, QSpinBox, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
 from .. import (NOMBRE_APP, sdk, sdk_aislamiento_nativo, sdk_descarga, sdk_diagnostico_nativo, sdk_gestor_nativo,
-                sdk_paquetes, sdk_permisos, sdk_recarga)
+                sdk_aprobaciones, sdk_paquetes, sdk_permisos, sdk_recarga)
 from . import iconos, temas
 from .formulario import ANCHO_ETIQUETA, NumeroDecimal, Seccion, recordar_en_experto
 
@@ -310,6 +311,8 @@ class DialogoPlugins(QDialog):
         # Se crean en orden de importancia; `_acomodar` muestra solo los que sirven para el elegido.
         self.opciones = QWidget(self)
         self.opciones.hide()
+        self.aprobar = QPushButton("Aprobar…", self.opciones)
+        self.aprobar.clicked.connect(self._aprobar_rueda)
         self.recargar = QPushButton("Recargar", self.opciones)
         self.recargar.clicked.connect(lambda: self._recargar())     # `clicked` manda un bool: no es la ruta
         self.autorizar = QPushButton("Autorizar…", self.opciones)
@@ -352,6 +355,7 @@ class DialogoPlugins(QDialog):
         self._reloj_bajada.timeout.connect(self._revisar_bajada)
         self._tarjetas = {}      # id → su TarjetaPlugin (todas: tildables, nativos y no disponibles)
         self._editables = set()
+        self._cambiadas = {}     # id → permisos nuevos, de los plugins cuya rueda cambió desde que se aprobó (P-525)
         self.tarea = None        # plugin cuya tarea abre la ventana al cerrar esta tarjeta (ver _correr)
         self.lista.currentItemChanged.connect(self._olvidar_resultado)     # antes: el nuevo puede decir lo suyo
         self.lista.currentItemChanged.connect(self._plegar_otras)
@@ -364,6 +368,7 @@ class DialogoPlugins(QDialog):
         self.opciones.hide()
         self.opciones.setParent(self)     # la caja de acciones no se borra con la tarjeta que la llevaba
         self._editables = set()
+        self._cambiadas = {}
         self._tarjetas.clear()
         self.lista.clear()
         self._items.clear()
@@ -383,6 +388,7 @@ class DialogoPlugins(QDialog):
             self.desde_url.setEnabled(False)
             return False
         autorizados = set(sdk.autorizados())
+        self._cambiadas = {n: nuevos for n in instalados if (nuevos := self._rueda_cambio(n)) is not None}
         for nombre in sorted(set(instalados) | seleccion):
             cantidad = instalados.get(nombre, 0)
             texto = nombre if cantidad == 1 else f"{nombre} (no disponible)"
@@ -406,6 +412,9 @@ class DialogoPlugins(QDialog):
                     etiqueta = ("No cargó", "error")
                 elif nombre in sdk.CARGADOS:
                     aviso = sdk.CARGADOS[nombre].descripcion or "Activo"
+                if nombre in self._cambiadas:
+                    etiqueta = ("Rueda cambió", "error")
+                    aviso = "La rueda cambió: revisá sus permisos y aprobala"
             self._poner_tarjeta(nombre, item, detalle.get("version"), descripcion, etiqueta, cantidad == 1, aviso,
                                detalle.get("icono"))
         for nombre, registro in nativos.items():    # no se tildan: se autorizan con su ventana
@@ -522,11 +531,11 @@ class DialogoPlugins(QDialog):
         nativo = nombre in self._nativos
         con_preferencias = (nombre in sdk.CARGADOS and bool(sdk.CARGADOS[nombre]._preferencias)
                             or nativo and bool(sdk_gestor_nativo.config(nombre)))
-        botones = [(self.recargar, bool(self._a_recargar(nombre))), (self.autorizar, nativo), (self.correr, nativo),
-                   (self.diagnostico, nativo), (self.actualizar, nativo or self._tiene_rueda(nombre)),
-                   (self.preferencias, con_preferencias)]
+        botones = [(self.aprobar, nombre in self._cambiadas), (self.recargar, bool(self._a_recargar(nombre))),
+                   (self.autorizar, nativo), (self.correr, nativo), (self.diagnostico, nativo),
+                   (self.actualizar, nativo or self._tiene_rueda(nombre)), (self.preferencias, con_preferencias)]
         if nativo and sdk_gestor_nativo.concedido(nombre):   # ya autorizado: primero la tarea; «Quitar autorización» al final
-            botones.append(botones.pop(1))
+            botones.append(botones.pop(2))
         return botones
 
     def _recargar(self, ruta=None):
@@ -608,6 +617,42 @@ class DialogoPlugins(QDialog):
         self._acomodar(*self._acciones_de(nombre))
         if nombre in sdk.ERRORES_CARGA:
             _decir(self.estado, f"No cargó: {_motivo(sdk.ERRORES_CARGA[nombre])}", True)
+        if nombre in self._cambiadas:
+            _decir(self.estado, "La rueda cambió: aprobala en «Más opciones»", True)
+
+    def _rueda_cambio(self, nombre):
+        """P-525: None si la rueda es la que se aprobó (o no hay); si cambió, los permisos que todavía no aprobaste."""
+        ruta = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
+        if not ruta.is_file():
+            return None
+        try:
+            e = sdk_aprobaciones.estado(nombre, ruta)
+            if not e["aprobado"] or e["vigente"]:
+                return None
+            return [p for p in sdk_aprobaciones.declarados(ruta) if p not in e["permisos"]]
+        except (OSError, ValueError, BadZipFile):
+            _LOG.exception("No se pudo revisar la rueda de %s", nombre)
+            return None
+
+    def _aprobar_rueda(self):
+        nombre = self._nombre_elegido()
+        if nombre not in self._cambiadas:
+            return
+        nuevos = [f"• {sdk_permisos.PERMISOS.get(p, p)}" for p in self._cambiadas[nombre]]
+        detalle = "\n".join(nuevos) or "Pide lo mismo que aprobaste."
+        if QMessageBox.question(self, "Aprobar plugin", f"La rueda de «{nombre}» cambió.\nPermisos nuevos:\n{detalle}\n¿Aprobar?",
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        try:
+            sdk_aprobaciones.aprobar(nombre, sdk.carpeta_datos() / "plugins" / f"{nombre}.whl")
+        except (OSError, ValueError, BadZipFile) as exc:
+            _LOG.exception("No se pudo aprobar la rueda")
+            _decir(self.estado, f"No se pudo aprobar: {_motivo(exc)}", True)
+            return
+        marcados = {n for n, item in self._items.items() if item.checkState() == Qt.Checked}
+        if self._listar(marcados):
+            self.lista.setCurrentItem(self._items.get(nombre))
+            _decir(self.estado, "Aprobado: tocá Recargar o Aceptar para usarlo", ok=True)
 
     def _olvidar_resultado(self, *_):
         """Un ✓ o un ⚠ es del plugin de antes; los avisos sin ícono quedan."""

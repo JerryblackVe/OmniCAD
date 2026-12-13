@@ -76,6 +76,8 @@ def _error_de(d):
     if d["k"] == "ErrorAPI":
         from .api.errores import ErrorAPI
         return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), d["m"], d.get("pistas", ()))
+    if d["k"] == "ValueError":           # `tarjeta.escribir` rechaza un valor: el plugin lo atrapa como en casa
+        return ValueError(d["m"])
     return RuntimeError(d["m"])
 
 
@@ -162,6 +164,16 @@ def _llamar(sesion, nombre, args=None):
     return _recibir(ORILLA.pedir("llamar", h=sesion._h, nombre=nombre, a=_enviar(args or {})))
 
 
+def _recorrer_documentos(origen, funcion, guardar=False, patron="*.omnicad"):
+    """`sdk.recorrer_documentos` en el plugin aislado: OmniCAD lista, abre, guarda y cierra; la función corre acá."""
+    from . import sdk
+    o = [str(r) for r in origen] if isinstance(origen, (list, tuple)) else str(origen)
+    rutas = ORILLA.pedir("doc_listar", o=o, p=patron)
+    return sdk._recorrer(
+        rutas, funcion, guardar, lambda r: _recibir(ORILLA.pedir("doc_abrir", ruta=r)),
+        lambda s: ORILLA.pedir("doc_guardar", h=s._h), lambda s: ORILLA.pedir("doc_cerrar", h=s._h))
+
+
 def _resolver_seleccion(valor, estado, tipo):
     return _recibir(ORILLA.pedir("resolver", h=estado._h, v=_enviar(valor), tipo=tipo))
 
@@ -199,13 +211,38 @@ def _preferencias(nombre):
 def _conectar(sdk):
     """Antes de importar el plugin: lo que usa de OmniCAD pasa a ser un pedido."""
     sdk.llamar = _llamar
+    sdk.recorrer_documentos = _recorrer_documentos
     sdk.resolver_seleccion = _resolver_seleccion
     sdk.resolver_perfiles = _resolver_perfiles
     sdk.preferencias_de = _preferencias
     sdk._comprobar_dependencia = lambda *_a: None        # OmniCAD lo comprueba al cargar y al llamar
     sdk.Plugin.mostrar, sdk.Plugin.datos, sdk.Plugin.guardar_datos = _mostrar, _datos, _guardar_datos
-    from .timeline import operaciones
-    operaciones.aplicar_resultado = sdk.aplicar_resultado = _aplicar_resultado
+    sdk.aplicar_resultado = _aplicar_resultado
+    _parchar_operaciones_al_importar()
+
+
+def _parchar_operaciones_al_importar():
+    """P-524: `timeline.operaciones` trae OCP (~190 MB y ~1 s); solo se importa si el plugin lo pide, y recién ahí se le
+    cambia `aplicar_resultado` por el pedido a OmniCAD (también en lo que lo importe por nombre después)."""
+    import importlib.abc
+    import importlib.util
+
+    class Parchador(importlib.abc.MetaPathFinder):
+        def find_spec(self, nombre, ruta=None, destino=None):
+            if nombre != "omnicad.timeline.operaciones":
+                return None
+            sys.meta_path.remove(self)
+            spec = importlib.util.find_spec(nombre)
+            ejecutar = spec.loader.exec_module
+
+            def exec_parchado(modulo):
+                ejecutar(modulo)
+                modulo.aplicar_resultado = _aplicar_resultado
+
+            spec.loader.exec_module = exec_parchado
+            return spec
+
+    sys.meta_path.insert(0, Parchador())
 
 
 # ---------------------------------------------------------------- el manifiesto
@@ -256,7 +293,7 @@ def _descriptor_de_clase(clase):
 _EVENTOS_RAPIDOS = ("puntero", "tecla", "seleccion_cambiada")      # se disparan muchas veces por segundo
 _ATRIBUTOS = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones",
               "_bocetos", "_vistas", "_ubicaciones", "_temas", "_menus", "_iconos", "_eventos", "_preferencias",
-              "_formatos")
+              "_formatos", "_trabajos")
 
 
 def _manifiesto(plugin):
@@ -288,6 +325,9 @@ def _atender(op, m):
         PREFERENCIAS.clear()
         PREFERENCIAS.update(_recibir(m["prefs"]))
         return None
+    if op == "trabajo":                            # P-506: los trabajos largos viven en este proceso
+        from . import sdk_trabajos
+        return sdk_trabajos.servir(m["accion"], m.get("ident"), m.get("espera", 0.0))
     if op == "cerrar":
         os._exit(0)
     raise ValueError(f"Pedido desconocido: {op!r}")

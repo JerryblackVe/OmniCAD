@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.41** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.44** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -885,6 +885,33 @@ Se puede devolver uno solo o una lista de hasta 20. La herramienta del agente de
 inglés: `table` con `columns` y `rows`, `chart` con `kind`, `labels` y `values`, `image` con `width` y `height`) y,
 si hay imágenes, la primera como contenido de imagen.
 
+### Paneles vivos: botones y filas que hacen cosas (SDK 1.42)
+
+Un panel se vuelve a calcular solo cuando cambia el diseño, y puede tener botones y filas que corren una
+`@plugin.accion` **del mismo plugin** (un solo paso de deshacer; si la acción falla, no queda nada a medias y el error
+sale en un renglón dentro del panel).
+
+```python
+@plugin.accion("agregar", "Agregar una losa", [("lado", "Lado", "longitud")], ayuda="Suma una losa.", valores={"lado": "20 mm"})
+def agregar(sesion, v): ...
+
+@plugin.accion("quitar", "Quitar una losa", [("fila", "Fila", "entero")], ayuda="Quita esa fila.", valores={"fila": 0})
+def quitar(sesion, v): ...
+
+@plugin.panel("piezas", "Piezas", ayuda="Lista las piezas.")
+def piezas(sesion):
+    return [sdk.Tabla(["Pieza"], [(c,) for c in sesion.doc.estado_final.cuerpos], al_elegir="quitar"),
+            sdk.Boton("Agregar una losa", "agregar", {"lado": "30 mm"})]
+```
+
+- `sdk.Boton(texto, accion, valores=None)`: al tocarlo corre la acción con `valores` (lo que falte, con su valor de fábrica).
+- `sdk.Tabla(..., al_elegir="accion")`: tocar una fila corre la acción con `{"fila": número de fila, desde 0}`, que la
+  acción declara como campo `entero`.
+- Para un agente, el panel devuelve en `blocks` un `{"type": "button", "text", "tool", "values"}` y la tabla un
+  `on_select`: `tool` y `on_select` son el nombre de la herramienta `plugin_<ID>__<accion>`, que se llama con
+  `values`. No hay una herramienta nueva: la acción ya lo era.
+- Ejemplo: `clon/tests/plugins_prueba/panel_vivo` (test: `test_sdk_panel_vivo.py`).
+
 ### Barras de botones
 
 ```python
@@ -898,6 +925,67 @@ plugin.barra("herramientas", "Mirador", ["pintar", "piezas", "extruir"], ayuda="
 - La persona la cierra con ✕ (se recuerda) y la vuelve a abrir desde UTILIDADES › COMPLEMENTOS.
 - Para los agentes es la herramienta `plugin_<ID>__herramientas` con `visible=true` o `false`; devuelve
   `{"toolbar", "title", "tools", "visible"}`.
+
+## Trabajos largos con avance y cancelar (SDK 1.43)
+
+Una acción corre dentro de un solo paso de deshacer y trabaja sobre el diseño: no sirve para un cálculo de minutos.
+`@plugin.trabajo` es para eso: la función corre **aparte, en un hilo, sin sesión ni documento** (el diseño no es seguro
+entre hilos), avisa cómo va y se puede cancelar. Lo que calcula vuelve como un dict; llevarlo al diseño es otra
+`@plugin.accion`.
+
+```python
+@plugin.trabajo("contar", "Contar primos", [("tope", "Contar hasta", "entero", {"minimo": 2})],
+                ayuda="Cuenta los primos hasta un tope.", valores={"tope": 200})
+def contar(trabajo, v):
+    primos = 0
+    for n in range(2, v["tope"] + 1):
+        primos += all(n % d for d in range(2, int(n ** 0.5) + 1))
+        trabajo.avance(n / v["tope"], f"{primos} primos hasta {n}")      # 0 a 1; corta si se canceló
+    return {"primos": primos}                                            # un dict de hasta 1 MiB de JSON
+```
+
+- Se declara como una acción (botón con tarjeta, herramienta `plugin_<ID>__<nombre>`), pero sus campos **no pueden ser de
+  selección** (cuerpo, cara, arista…): no corre sobre el diseño. Al aceptar, devuelve `{"job": "<ID>:<n>", "state":
+  "running"}` y sigue sin trabar la ventana.
+- `trabajo.avance(fraccion, texto="")`: dice cómo va (de 0 a 1, texto de hasta 200 letras) y, si la persona canceló,
+  corta el trabajo ahí (lanza una excepción que **no** es `Exception`: un `except Exception` tuyo no la traga).
+  `trabajo.cancelado` lo mira sin cortar, para limpiar a tu modo.
+- La ventana muestra el avance y «Cancelar» en la barra del timeline y avisa al terminar (terminó, falló con el motivo o se
+  canceló). Hasta 4 trabajos a la vez en toda la app; se recuerdan los últimos 20 terminados.
+- Para un agente: `get_plugin_job` (sin `job`, la lista; con `job`, `state` = `running`, `done`, `cancelled` o `failed`,
+  `progress`, `text` y, si terminó, `result`) y `cancel_plugin_job`. Quitar o recargar el plugin corta sus trabajos.
+- Lo que aplica el resultado: una acción que llame `sdk.llamar(sesion, "get_plugin_job", {"job": ...})`.
+- Ejemplo: `clon/tests/plugins_prueba/trabajo_largo` (test: `test_sdk_trabajos.py`).
+- Límite honesto: el trabajo no ve el diseño ni usa `sdk.llamar`; lo que necesite del diseño entra por los campos de la tarjeta.
+
+## Carpetas, varios archivos y recorrer documentos (SDK 1.44)
+
+El campo `"archivo"` tiene dos modos más, y solo valen en una **acción** (se eligen desde un botón):
+
+```python
+@plugin.accion("contar", "Contar cuerpos", [("carpeta", "Carpeta", "archivo", {"modo": "carpeta"})], valores={"carpeta": ""})
+def contar(sesion, v):
+    return {"documentos": sdk.recorrer_documentos(v["carpeta"], lambda s, ruta: len(s.doc.estado_final.cuerpos))}
+
+@plugin.accion("marcar", "Marcar", [("archivos", "Documentos", "archivo", {"modo": "varios", "filtro": "OmniCAD (*.omnicad)"})],
+               valores={"archivos": []})
+def marcar(sesion, v):
+    return {"documentos": sdk.recorrer_documentos(v["archivos"], lambda s, ruta: sdk.llamar(s, "create_box", {...}), guardar=True)}
+```
+
+- `"modo": "carpeta"`: el valor es la ruta de una carpeta que existe (valor de fábrica `""`). El botón abre el selector
+  de carpetas del sistema.
+- `"modo": "varios"`: el valor es una **lista** de rutas de archivos que existen, hasta 200 (valor de fábrica `[]`). El
+  botón muestra «N archivo(s)» y el tooltip, los primeros nombres. `"filtro"` y `"opcional"` valen igual que en un archivo.
+- Como todo campo de archivo, una ruta que vino con el diseño y nadie eligió en esta PC no se lee (aparece con ⚠); por
+  MCP y CLI se pasan en `values` (`{"carpeta": "C:/piezas"}`, `{"archivos": ["C:/a.omnicad", "C:/b.omnicad"]}`) y quedan elegidas.
+- `sdk.recorrer_documentos(origen, funcion, guardar=False, patron="*.omnicad")`: `origen` es una carpeta (ruta completa;
+  `patron` elige qué entra) o una lista de rutas. Abre uno por uno cada documento en **una sesión propia** y llama
+  `funcion(sesion, ruta)`: el diseño abierto en la ventana no se toca. Con `guardar=True` guarda cada uno en su mismo
+  archivo. Devuelve `[{"path", "ok", "result"}]`, o `{"path", "ok": False, "error"}` para el que falló: un documento roto
+  no frena a los demás ni se guarda a medias. Hasta 200 documentos por llamada (si hay más, un último renglón lo avisa). Lo ya guardado no se deshace si tu acción falla después.
+- Usar `recorrer_documentos` suma el permiso «archivos» (lo ve la persona al aprobar el plugin).
+- Ejemplo: `clon/tests/plugins_prueba/recorrer_documentos` (test: `test_sdk_recorrer.py`).
 
 ## Personalizar OmniCAD: temas, submenús e íconos (SDK 1.37 a 1.39)
 
@@ -1025,7 +1113,27 @@ Del `presionar` que tomaste hasta soltar, solo tu plugin recibe `arrastrar`, `so
 `tecla` trae `tecla` (`"Esc"`, `"A"`, `"Left"`…), `texto`, `mods`, `repetida` y `donde`. Con un arrastre tuyo en curso,
 Esc no llega como tecla: llega como `cancelar`.
 
-Para probarlos sin mouse, `send_plugin_input` (MCP y CLI) manda esos mismos diccionarios, en orden:
+SDK 1.42: si hay una tarjeta de plugin abierta (una tarjeta de `@plugin.comando`), el `detalle` trae
+`detalle["tarjeta"]`, y `tarjeta.escribir(campo=valor, …)` cambia esos campos como si la persona los escribiera: se
+comprueban como en MCP y CLI (un campo que no existe, de solo lectura, oculto, en gris o de otro tipo lanza
+`ValueError` con el motivo y no cambia nada) y la previa se recalcula una sola vez. `tarjeta.comando` es el tipo de la
+operación y `tarjeta.valores` una copia de lo que tiene cada campo ahora. Sin tarjeta abierta vale `None`. Aceptar o
+cancelar la tarjeta la cierra como siempre (un solo paso de deshacer; Esc/Cancelar no deja nada). Escribir pide el
+permiso «cambia» de un plugin aislado.
+
+```python
+@plugin.evento("puntero")
+def al_puntero(doc, detalle):
+    tarjeta = detalle.get("tarjeta")
+    if detalle["tipo"] == "presionar" and tarjeta and tarjeta.comando == Losas.TIPO:
+        tarjeta.escribir(celdas=[*tarjeta.valores["celdas"], celda_bajo(detalle["rayo"])])
+        return True
+```
+
+Para probarlos sin mouse, `send_plugin_input` (MCP y CLI) manda esos mismos diccionarios, en orden. Con `card` arma una
+tarjeta sin ventana: `{"command": "plugin_<ID>__<operación>", "values": {…}, "accept": false}`; los eventos la escriben,
+la respuesta trae `card.values` y, con `accept: true`, la tarjeta se acepta (un solo paso de deshacer; sin `accept` el
+diseño no cambia):
 
 ```bash
 omnicad call send_plugin_input events='[{"tipo": "presionar", "rayo": [[0,0,100],[0,0,-1]]}, {"tecla": "Esc"}]'
@@ -1142,7 +1250,7 @@ herramientas, sus datos), pero el proceso es un Python normal: el sistema operat
 otros archivos de tu disco ni a lanzar programas. «Red» y «programas» quedan anotados en la aprobación pero no se
 hacen cumplir. Instalá solo plugins de gente en la que confiás.
 
-**Costos:** cada plugin ocupa ~200 MB de memoria y tarda ~1,7 s en arrancar (se lanzan de a 4; 21 plugins: ~17 s en vez de ~37 s).
+**Costos:** cada plugin vivo ocupa ~200 MB de memoria (bastante menos si no usa `geo`: el proceso no importa OpenCascade). Desde la segunda vez que abrís OmniCAD los plugins se registran desde su manifiesto guardado (una carpeta `manifiestos/` en los datos de OmniCAD, atada al hash de la rueda y a la versión del SDK) y **su proceso arranca recién en el primer uso**: 23 plugins de prueba cargan en ~0,1 s en vez de ~3,9 s, y el primer uso de cada uno tarda ~0,3 s (~1 s si usa `geo`). Los plugins con eventos o vistas arrancan en segundo plano y una vista muestra su último dibujo mientras tanto. Si el manifiesto guardado no coincide con lo que dice el plugin al arrancar (raro: la rueda cambió por fuera), el plugin avisa una vez «cambió desde que OmniCAD lo cargó: recargalo» y el siguiente arranque ya carga sin atajo.
 Una cara o arista de un cuerpo que ya viajó al plugin vuelve como esa misma cara o arista; una forma que el plugin
 arma de cero llega como copia.
 
