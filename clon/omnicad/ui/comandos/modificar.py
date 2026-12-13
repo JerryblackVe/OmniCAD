@@ -919,6 +919,39 @@ def _clase_pivote_arrastrable():
     from .. import manipuladores as mp
 
     class PivoteArrastrable(mp.Posicion):
+        sigue_mouse = False       # P-487: sin fijar, el punto sigue al mouse (como Fusion) hasta el primer clic
+
+        def seguir(self, g, pos):
+            """Lleva el punto al candidato cercano de cualquier cuerpo; si no hay, a la arista o cara bajo el cursor
+            (la arista se resalta); si no hay nada, al plano de la vista que pasa por el punto."""
+            q, resalte = self._candidato_cerca(g, pos), []
+            if q is None:
+                hit = g.visor.elegir_entidad(pos, {"vertice", "arista", "cara"})
+                if hit is not None and hit.get("punto") is not None:
+                    q = np.asarray(hit["punto"], float)
+                    if hit["tipo"] in ("vertice", "arista"):
+                        resalte = [(k, d, mp.AMARILLO_ACTIVO if c is None else c, w) for k, d, c, w in hit["dibujo"]]
+            if q is None:
+                o, r = g.rayo(pos)
+                q = mp.plano_rayo(o, r, self.punto, np.asarray(g.visor.R[2], float))
+            if q is None:
+                return
+            if float(np.linalg.norm(q - self.punto)) > 1e-6 or len(resalte) != len(getattr(g, "_resalte_pivote", [])):
+                self.punto = np.asarray(q, float)
+                g._resalte_pivote = resalte
+                g.panel.valores["pivote_xyz"] = [float(x) for x in q]
+                g.panel._programar()
+                g.redibujar()
+
+        def fijar(self, g):
+            self.sigue_mouse = False
+            g.panel.valores["pivote_fijo"] = True
+            g._resalte_pivote = []
+            g.redibujar()
+
+        def dibujar(self, g, activo):
+            return super().dibujar(g, activo) + list(getattr(g, "_resalte_pivote", []) if self.sigue_mouse else [])
+
         def empezar(self, g, pos, sub):
             n = np.asarray(g.visor.R[2], float)
             o, r = g.rayo(pos)
@@ -1253,14 +1286,18 @@ class MoverCopiar(Comando):
                 for a in asas:
                     a.inerte = True       # B-1193: mientras se define el giro, solo se mueve el punto de giro
                 cands = []
-                for cid in ids:
+                for cuerpo in list(ctx.estado.cuerpos.values())[:12]:      # P-487: de cualquier cuerpo; shortcut: 12 cuerpos, subir si falta
                     try:
-                        cands += _puntos_giro_cuerpo(ctx.estado.cuerpos[cid].forma)
+                        cands += _puntos_giro_cuerpo(cuerpo.forma)
                     except Exception:  # noqa: BLE001 — un cuerpo sin enganches no frena a los demás
                         continue
-                asas.insert(0, _clase_pivote_arrastrable()("pivote", pivote, (0.0, 0.0, 1.0),     # primero: gana el empate con la esfera
-                                                           lambda q: {"pivote_xyz": q}, candidatos=[(p, t) for p, t, _n in cands],
-                                                           normales=[n for _p, _t, n in cands]))
+                asa = _clase_pivote_arrastrable()("pivote", pivote, (0.0, 0.0, 1.0),     # primero: gana el empate con la esfera
+                                                  lambda q: {"pivote_xyz": q}, candidatos=[(p, t) for p, t, _n in cands],
+                                                  normales=[n for _p, _t, n in cands])
+                asa.sigue_mouse = not v.get("pivote_fijo")
+                asas.insert(0, asa)
+            else:
+                v.pop("pivote_fijo", None)      # al salir de «Definir punto de giro», la próxima vez el punto vuelve a seguir al mouse
             return asas
         if tipo == "traslacion":
             if v.get("direccion"):
