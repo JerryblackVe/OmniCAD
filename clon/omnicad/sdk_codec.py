@@ -49,6 +49,21 @@ def forma_a_bytes(forma):
     return flujo.getvalue()
 
 
+def tipada(forma):
+    """La forma con su clase OCP exacta (`TopoDS_Solid`, `TopoDS_Face`...) según su `ShapeType`, no `TopoDS_Shape` pelado:
+    así el plugin puede pasarla a las API de OCP que piden el tipo concreto (API 2)."""
+    from OCP.TopoDS import TopoDS
+    conversor = _TIPOS.get(forma.ShapeType().name)
+    if conversor is None:
+        return forma
+    return (getattr(TopoDS, conversor, None) or getattr(TopoDS, conversor + "_s"))(forma)   # el sufijo `_s` según la versión de OCP
+
+
+_TIPOS = {"TopAbs_COMPOUND": "Compound", "TopAbs_COMPSOLID": "CompSolid", "TopAbs_SOLID": "Solid",
+          "TopAbs_SHELL": "Shell", "TopAbs_FACE": "Face", "TopAbs_WIRE": "Wire", "TopAbs_EDGE": "Edge",
+          "TopAbs_VERTEX": "Vertex"}
+
+
 def forma_de_bytes(datos):
     from OCP.BinTools import BinTools
     from OCP.TopoDS import TopoDS_Shape
@@ -56,7 +71,7 @@ def forma_de_bytes(datos):
     BinTools.Read_s(forma, io.BytesIO(datos))
     if forma.IsNull():
         raise ErrorCodec("Forma vacía")
-    return forma
+    return tipada(forma)
 
 
 class Identidad:
@@ -116,7 +131,7 @@ class Identidad:
             if not isinstance(k, int) or not 1 <= k <= mapa.Extent():
                 raise ErrorCodec("Índice de forma fuera de rango")
             try:
-                return mapa.FindKey(k).Oriented(TopAbs_Orientation(orientacion))
+                return tipada(mapa.FindKey(k).Oriented(TopAbs_Orientation(orientacion)))
             except (ValueError, TypeError) as exc:
                 raise ErrorCodec("Orientación de forma inválida") from exc
 

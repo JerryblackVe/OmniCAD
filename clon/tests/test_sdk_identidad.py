@@ -56,3 +56,14 @@ def test_una_referencia_a_lo_que_no_hay_se_rechaza():
             codec.decodificar({"$sub": mal}, identidad=hijo)
     with pytest.raises(codec.ErrorCodec):
         codec.decodificar({"$sub": ["m", 1, 1, 0]})
+
+
+def test_p532_la_forma_llega_con_su_clase_ocp_exacta():
+    """API 2: un sólido llega como `TopoDS_Solid`, una cara como `TopoDS_Face` (no `TopoDS_Shape` pelado), también las partes `$sub`."""
+    from OCP.TopoDS import TopoDS_Edge, TopoDS_Face, TopoDS_Solid
+    anfitrion, hijo = codec.Identidad(), codec.Identidad()
+    caja = BRepPrimAPI_MakeBox(10, 20, 30).Shape()
+    llego = _viaje(caja, anfitrion, hijo)
+    assert type(llego) is TopoDS_Solid
+    assert type(_viaje(_partes(caja, TopAbs_FACE)[0], anfitrion, hijo)) is TopoDS_Face
+    assert type(_viaje(_partes(caja, TopAbs_EDGE)[0], None, None)) is TopoDS_Edge   # sin identidad también
