@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-13 · B-1211.** Mismo arreglo que B-1208 (ui/comandos/plugins.py › _AsaPropia).
+- **2026-12-13 · B-1208.** Asa propia de un plugin: _AsaPropia toma también _ofrecidos/normales de Posicion (el arrastre fallaba en silencio, AttributeError). Cierra también B-1211. Test: test_sdk_asas y test_sdk_manipuladores (44).
 - **2026-12-13 · B-1214.** Prueba de controles en la vista: el campo termina de editar sin depender de un foco real (Tab). Test: test_sdk_vista (12).
 - **2026-12-13 · B-1213.** Prueba del gestor de plugins: el aviso va en el tooltip de la tarjeta (P-492), no en el de la fila. Test: test_sdk_v11_ui (5).
 - **2026-12-13 · B-1212.** export_workspace escribe un archivo: entra en CON_EFECTOS (Explicar ya no lo corre); set_clean_inspection pasa a VISTA (Mostrar). Test: test_asistente_prompt (27). ruff limpio.

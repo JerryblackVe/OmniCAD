@@ -374,6 +374,8 @@ class _AsaPropia(man.Manipulador):
     tarjeta. Un error del plugin es un renglón en la tarjeta y el asa no se ve."""
 
     _candidato_cerca = man.Posicion._candidato_cerca      # el enganche de la posición del agujero
+    _ofrecidos = man.Posicion._ofrecidos                  # de donde saca `_candidato_cerca` sus candidatos
+    normales = None                                       # sin normales: se ofrecen todos (B-1190)
 
     def __init__(self, clave, asa, ancla, direccion, candidatos=()):
         self.candidatos = list(candidatos)
