@@ -1250,7 +1250,7 @@ herramientas, sus datos), pero el proceso es un Python normal: el sistema operat
 otros archivos de tu disco ni a lanzar programas. «Red» y «programas» quedan anotados en la aprobación pero no se
 hacen cumplir. Instalá solo plugins de gente en la que confiás.
 
-**Costos:** cada plugin ocupa ~200 MB de memoria y tarda ~1,7 s en arrancar (se lanzan de a 4; 21 plugins: ~17 s en vez de ~37 s).
+**Costos:** cada plugin vivo ocupa ~200 MB de memoria (bastante menos si no usa `geo`: el proceso no importa OpenCascade). Desde la segunda vez que abrís OmniCAD los plugins se registran desde su manifiesto guardado (una carpeta `manifiestos/` en los datos de OmniCAD, atada al hash de la rueda y a la versión del SDK) y **su proceso arranca recién en el primer uso**: 23 plugins de prueba cargan en ~0,1 s en vez de ~3,9 s, y el primer uso de cada uno tarda ~0,3 s (~1 s si usa `geo`). Los plugins con eventos o vistas arrancan en segundo plano y una vista muestra su último dibujo mientras tanto. Si el manifiesto guardado no coincide con lo que dice el plugin al arrancar (raro: la rueda cambió por fuera), el plugin avisa una vez «cambió desde que OmniCAD lo cargó: recargalo» y el siguiente arranque ya carga sin atajo.
 Una cara o arista de un cuerpo que ya viajó al plugin vuelve como esa misma cara o arista; una forma que el plugin
 arma de cero llega como copia.
 

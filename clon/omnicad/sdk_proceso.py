@@ -44,6 +44,10 @@ class ErrorPlugin(RuntimeError):
     """El plugin aislado no respondió, se cayó o rompió una regla."""
 
 
+class ManifiestoViejo(ErrorPlugin):
+    """El proceso declaró otra cosa que el manifiesto guardado con el que se registró el plugin (P-524)."""
+
+
 class PermisoDenegado(ErrorPlugin):
     """El plugin pidió algo que su aprobación no cubre."""
 
@@ -192,6 +196,9 @@ class Anfitrion:
         self.caido = None                                 # motivo si se detuvo
         self.arranques = 0
         self.manifiesto = None
+        self.de_cache = False                              # P-524: el manifiesto viene de la caché y el proceso aún no lo confirmó
+        self.obsoleto = False                              # el proceso declaró otra cosa que la caché: no se usa más
+        self._arrancando_aparte = False
         self.clases = []
         self.plugin = None
         self.ultimo_bueno = {}
@@ -212,10 +219,17 @@ class Anfitrion:
         threading.Thread(target=self._leer, args=(self.proceso, self.cola), daemon=True).start()
         threading.Thread(target=self._leer_errores, args=(self.proceso,), daemon=True).start()
         try:
-            self.manifiesto = self._pedir("iniciar", TOPE_ARRANQUE, prefs=self._enc(self._prefs()))
+            nuevo = self._pedir("iniciar", TOPE_ARRANQUE, prefs=self._enc(self._prefs()))
+            if self.de_cache and nuevo != self.manifiesto:       # los índices de las funciones ya no valen: no se ejecuta
+                self.obsoleto = True
+                from . import sdk_manifiestos
+                sdk_manifiestos.borrar(self.nombre)
+                raise ManifiestoViejo(f"El plugin «{self.nombre}» cambió desde que OmniCAD lo cargó: recargalo desde "
+                                      "Archivo › Plugins")
         except BaseException:
             self.detener("no arrancó")
             raise
+        self.manifiesto, self.de_cache = nuevo, False
         return self.manifiesto
 
     def _leer(self, proceso, cola):
@@ -266,16 +280,52 @@ class Anfitrion:
         self.proceso.stdin.write(codec.a_bytes(mensaje))
         self.proceso.stdin.flush()
 
-    def llamar(self, op, tope=TOPE_LLAMADA, **datos):
-        """Un pedido al hijo (lo relanza una vez si se había caído). `PermisoDenegado`/`ErrorPlugin` si falla."""
+    def _arrancar_aparte(self):
+        """Primer uso desde una vista: el proceso arranca en otro hilo para no frenar la ventana (la vista vale el último dibujo)."""
+        if self._arrancando_aparte:
+            return
+        self._arrancando_aparte = True
+
+        def arrancar():
+            try:
+                with self.cerrojo:
+                    if not self.vivo() and self.arranques == 0:
+                        self.arrancar()
+            except Exception:
+                if self.caido != "cerrado":   # cerrado a propósito (salida de la app): no es un fallo
+                    _LOG.warning("Plugin %s: no arrancó en segundo plano", self.nombre, exc_info=True)
+
+        threading.Thread(target=arrancar, daemon=True, name=f"plugin-{self.nombre}").start()
+
+    def _tomar_vivo(self, tope):
+        """Toma el cerrojo con el proceso arriba (lo arranca si falta); quien lo llama lo suelta."""
+        if tope <= TOPE_VISTA and self.de_cache and self.arranques == 0:   # primer uso desde una vista: no frenar la ventana
+            self._arrancar_aparte()
+            raise ErrorPlugin(f"El plugin «{self.nombre}» está arrancando")
         if not self.cerrojo.acquire(timeout=tope if tope <= TOPE_VISTA else -1):
             raise ErrorPlugin(f"El plugin «{self.nombre}» está ocupado")
         try:
             if not self.vivo():
+                if self.obsoleto:
+                    raise ManifiestoViejo(f"El plugin «{self.nombre}» cambió desde que OmniCAD lo cargó: recargalo "
+                                          "desde Archivo › Plugins")
                 if self.arranques >= 4:
                     raise ErrorPlugin(f"El plugin «{self.nombre}» se detuvo ({self.caido or 'terminó'}) y ya se "
                                       "reinició varias veces; recargalo desde Archivo › Plugins")
                 self.arrancar()
+        except BaseException:
+            self.cerrojo.release()
+            raise
+
+    def asegurar(self, tope=TOPE_LLAMADA):
+        """Arranca el proceso si falta, ANTES de armar un pedido: arrancar borra las asas, y un pedido ya codificado las perdería."""
+        self._tomar_vivo(tope)
+        self.cerrojo.release()
+
+    def llamar(self, op, tope=TOPE_LLAMADA, **datos):
+        """Un pedido al hijo (lo relanza una vez si se había caído). `PermisoDenegado`/`ErrorPlugin` si falla."""
+        self._tomar_vivo(tope)
+        try:
             return self._pedir(op, tope, **datos)
         finally:
             self.cerrojo.release()
@@ -454,9 +504,11 @@ class Anfitrion:
 
     # ---- funciones y métodos del plugin
     def funcion(self, n, args, kw, tope=TOPE_LLAMADA):
+        self.asegurar(tope)
         return self._dec(self.llamar("funcion", tope, fn=n, a=self._enc(args), kw=self._enc(kw)))
 
     def metodo_op(self, k, metodo, paso, args):
+        self.asegurar(TOPE_LLAMADA)
         return self._dec(self.llamar("metodo_op", TOPE_LLAMADA, k=k, metodo=metodo, paso_id=paso.id, nombre=paso.nombre,
                                      suprimida=paso.suprimida, p=self._enc(dict(paso.p)), a=self._enc(tuple(args)),
                                      prefs=self._enc(self._prefs())))
@@ -592,15 +644,37 @@ def exigir_declaraciones(plugin, permisos):
                               + "»): revisalo y aprobalo de nuevo en Archivo › Plugins.")
 
 
-def cargar_aislado(nombre, ruta, permisos, prefs):
-    """Arranca el proceso del plugin y devuelve su `Plugin` sombra (`plugin._anfitrion` es el proceso)."""
+def _cargar(nombre, ruta, permisos, prefs, manifiesto):
     host = Anfitrion(nombre, ruta, permisos, prefs)
     try:
-        host.arrancar()
+        if manifiesto is None:
+            host.arrancar()
+        else:
+            host.manifiesto, host.de_cache = manifiesto, True
         plugin = construir_plugin(host)
         exigir_declaraciones(plugin, host.permisos)
+        if host.de_cache and plugin._eventos:     # escucha avisos: arranca ya, pero aparte, sin demorar la carga de los demás
+            host._arrancar_aparte()
     except BaseException:
         host.cerrar()
         raise
     plugin._anfitrion = host
+    return plugin
+
+
+def cargar_aislado(nombre, ruta, permisos, prefs):
+    """Devuelve el `Plugin` sombra de la rueda (`plugin._anfitrion` es el proceso). P-524: con el manifiesto guardado de esta
+    rueda el proceso no arranca hasta el primer uso (salvo que el plugin escuche eventos); si la caché falla en cualquier
+    punto, se carga como siempre y se vuelve a guardar."""
+    from . import sdk_aprobaciones, sdk_manifiestos
+    huella = sdk_aprobaciones.huella(ruta)
+    guardado = sdk_manifiestos.leer(nombre, huella)
+    if guardado is not None:
+        try:
+            return _cargar(nombre, ruta, permisos, prefs, guardado)
+        except Exception:
+            _LOG.warning("Plugin %s: la caché del manifiesto no sirvió, se carga de nuevo", nombre, exc_info=True)
+            sdk_manifiestos.borrar(nombre)
+    plugin = _cargar(nombre, ruta, permisos, prefs, None)
+    sdk_manifiestos.guardar(nombre, huella, plugin._anfitrion.manifiesto)
     return plugin

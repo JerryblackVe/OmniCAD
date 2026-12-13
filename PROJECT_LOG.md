@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · P-524.** Manifiesto de cada plugin .whl guardado por hash (`sdk_manifiestos.py`) y proceso diferido al primer uso; si no coincide al arrancar: aviso único y carga normal. 23 plugins: carga 5,2 → 1,4 s total (plugins ~3,9 → ~0,1 s). Test: test_p524_manifiesto_cache (11).
 - **2026-12-13 · P-506 (SDK 1.43).** `@plugin.trabajo`: trabajos largos con avance y cancelar (`sdk_trabajos.py`, op «trabajo» del hijo, `get/cancel_plugin_job`, barra en el timeline `ui/trabajos_plugins.py`). Test: test_sdk_trabajos (14). ruff limpio.
 - **2026-12-13 · Traspaso SDK · P-516 (cola: P-522, P-525, P-524, P-521).** P-516 fase 1 ya está en main (247d238a). Sigue en worktree `.worktrees/P-522` (rama item/P-522, sin cambios aún): 1) P-522: mover a `clon/tests/plugins_prueba/` los plugins de `ejemplos/plugins/` que usan los tests (incluido 21_encaje_prueba) y borrar el resto; actualizar docs/README y rutas en tests/scripts. 2) P-525 (aviso «la rueda cambió» en `ui/dialogo_plugins.py`) y P-524 (arranque lento: manifiesto por hash y OCP perezoso). 3) P-521 solo con aviso al chat maestro. Tests con turno, TEMP=D:/tmp_sesion, un commit por sub-hito con aviso, ponytail-review pegada. Editar con CRLF/LF conservados (usar newline='').
 - **2026-12-13 · P-524 (Parcial).** Hijo del plugin sin OCP salvo que pida `geo`/pasos (`sdk_anfitrion._parchar_operaciones_al_importar`): plugin sin geometría 0,9→0,37 s. Test: test_p524_hijo_perezoso. Falta manifiesto por hash.
@@ -4651,6 +4652,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-13] Medir arranques en un worktree sin `.pyc` (shell con `PYTHONDONTWRITEBYTECODE=1`) da `MemoryError` y tiempos de más en los hijos: `unset PYTHONDONTWRITEBYTECODE` y una corrida de calentamiento. · Evidencia: 8,7 s vs 5,6 s en frío, mismo código en `git archive` de HEAD.
+- [2026-12-13] Una petición del SDK se codifica antes de arrancar el hijo y `arrancar()` borra las asas: arrancar ANTES de codificar (`Anfitrion.asegurar`). · Evidencia: `test_p524_manifiesto_cache` › operaciones con arranque diferido («Asa inválida o vencida» sin el arreglo).
 - [2026-12-11] Después de matar un `Popen`, hacer `wait()`: si no, pytest falla por `ResourceWarning`. · Evidencia: `tests/test_ci_tests.py`.
 - [2026-12-11] Antes de dar un rojo de CI por «de Linux», correr lo mismo en la PC. · Evidencia: la humo de B-1118 da las mismas 4 FALLA en Windows.
 - [2026-12-11] Ítems en paralelo que agregan un ejemplo de plugin: el número de carpeta se asigna en el brief. · Evidencia: P-426, P-428 y P-430 crearon tres «14_» (integración 3cdcf1e1).
