@@ -520,6 +520,10 @@ class VentanaPrincipal(QMainWindow):
         for menu in self.findChildren(QMenu):
             menu.installEventFilter(self._filtro_ayuda)
             menu.installEventFilter(self._filtro_mas)
+        from .trabajos_plugins import BarraTrabajos      # P-506: avance y cancelar de los trabajos largos de plugins
+        self.trabajos_plugins = BarraTrabajos(self)
+        fila_timeline = self.timeline.layout()
+        fila_timeline.insertWidget(fila_timeline.indexOf(self.timeline.espera), self.trabajos_plugins)
         self.set_documento(doc or Documento())
         from .registro_uso import RegistroVentana
         self.registro_uso = RegistroVentana(self)

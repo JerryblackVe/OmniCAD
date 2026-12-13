@@ -9,7 +9,7 @@ import os
 import sys
 import zipimport
 
-from . import sdk, sdk_aprobaciones, sdk_comandos_nativos, sdk_formatos_archivo, sdk_macros, sdk_paquetes
+from . import sdk, sdk_aprobaciones, sdk_comandos_nativos, sdk_formatos_archivo, sdk_macros, sdk_paquetes, sdk_trabajos
 from .api import catalogo_atajos, catalogo_cinta
 from .api.registro import _CATALOGO, herramienta
 from .nucleo import aislado
@@ -47,6 +47,7 @@ def _quitar(nombre):
         lista[:] = [(plugin, funcion) for plugin, funcion in lista if plugin != nombre]
     sdk.CARGADOS.pop(nombre, None)
     sdk.ERRORES_CARGA.pop(nombre, None)
+    sdk_trabajos.cancelar_de(nombre)     # sus trabajos largos cortan en el próximo avance
     # La sección vuelve a la de fábrica: `_publicar_comandos` le suma los botones como al arrancar.
     catalogo_cinta.SECCIONES[_SECCION] = [c for c in catalogo_cinta.SECCIONES[_SECCION]
                                           if not (c.startswith("plugin_") and "__" in c)]

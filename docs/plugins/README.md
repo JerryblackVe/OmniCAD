@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.42** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.43** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -926,6 +926,38 @@ plugin.barra("herramientas", "Mirador", ["pintar", "piezas", "extruir"], ayuda="
 - Para los agentes es la herramienta `plugin_<ID>__herramientas` con `visible=true` o `false`; devuelve
   `{"toolbar", "title", "tools", "visible"}`.
 
+## Trabajos largos con avance y cancelar (SDK 1.43)
+
+Una acción corre dentro de un solo paso de deshacer y trabaja sobre el diseño: no sirve para un cálculo de minutos.
+`@plugin.trabajo` es para eso: la función corre **aparte, en un hilo, sin sesión ni documento** (el diseño no es seguro
+entre hilos), avisa cómo va y se puede cancelar. Lo que calcula vuelve como un dict; llevarlo al diseño es otra
+`@plugin.accion`.
+
+```python
+@plugin.trabajo("contar", "Contar primos", [("tope", "Contar hasta", "entero", {"minimo": 2})],
+                ayuda="Cuenta los primos hasta un tope.", valores={"tope": 200})
+def contar(trabajo, v):
+    primos = 0
+    for n in range(2, v["tope"] + 1):
+        primos += all(n % d for d in range(2, int(n ** 0.5) + 1))
+        trabajo.avance(n / v["tope"], f"{primos} primos hasta {n}")      # 0 a 1; corta si se canceló
+    return {"primos": primos}                                            # un dict de hasta 1 MiB de JSON
+```
+
+- Se declara como una acción (botón con tarjeta, herramienta `plugin_<ID>__<nombre>`), pero sus campos **no pueden ser de
+  selección** (cuerpo, cara, arista…): no corre sobre el diseño. Al aceptar, devuelve `{"job": "<ID>:<n>", "state":
+  "running"}` y sigue sin trabar la ventana.
+- `trabajo.avance(fraccion, texto="")`: dice cómo va (de 0 a 1, texto de hasta 200 letras) y, si la persona canceló,
+  corta el trabajo ahí (lanza una excepción que **no** es `Exception`: un `except Exception` tuyo no la traga).
+  `trabajo.cancelado` lo mira sin cortar, para limpiar a tu modo.
+- La ventana muestra el avance y «Cancelar» en la barra del timeline y avisa al terminar (terminó, falló con el motivo o se
+  canceló). Hasta 4 trabajos a la vez en toda la app; se recuerdan los últimos 20 terminados.
+- Para un agente: `get_plugin_job` (sin `job`, la lista; con `job`, `state` = `running`, `done`, `cancelled` o `failed`,
+  `progress`, `text` y, si terminó, `result`) y `cancel_plugin_job`. Quitar o recargar el plugin corta sus trabajos.
+- Lo que aplica el resultado: una acción que llame `sdk.llamar(sesion, "get_plugin_job", {"job": ...})`.
+- Ejemplo: `clon/tests/plugins_prueba/trabajo_largo` (test: `test_sdk_trabajos.py`).
+- Límite honesto: el trabajo no ve el diseño ni usa `sdk.llamar`; lo que necesite del diseño entra por los campos de la tarjeta.
+
 ## Personalizar OmniCAD: temas, submenús e íconos (SDK 1.37 a 1.39)
 
 Ejemplo completo: `clon/tests/plugins_prueba/20_personalizar`. Lo que declara un plugin se ve en Preferencias y se ofrece por MCP y CLI;
@@ -1199,7 +1231,7 @@ código de OmniCAD, su rueda y su carpeta de trabajo), pero el filtro es de todo
 corre sin aislamiento y la herramienta lo dice (`backend: none`, «archivos» `not_enforced`). Si el sistema no deja crear
 el aislamiento (AppArmor), corre sin él, con aviso. macOS: sin aislamiento todavía (no hay equipo para probarlo) y se dice.
 
-**Costos:** cada plugin ocupa ~200 MB de memoria y tarda ~1,7 s en arrancar (se lanzan de a 4; 21 plugins: ~17 s en vez de ~37 s).
+**Costos:** cada plugin vivo ocupa ~200 MB de memoria (bastante menos si no usa `geo`: el proceso no importa OpenCascade). Desde la segunda vez que abrís OmniCAD los plugins se registran desde su manifiesto guardado (una carpeta `manifiestos/` en los datos de OmniCAD, atada al hash de la rueda y a la versión del SDK) y **su proceso arranca recién en el primer uso**: 23 plugins de prueba cargan en ~0,1 s en vez de ~3,9 s, y el primer uso de cada uno tarda ~0,3 s (~1 s si usa `geo`). Los plugins con eventos o vistas arrancan en segundo plano y una vista muestra su último dibujo mientras tanto. Si el manifiesto guardado no coincide con lo que dice el plugin al arrancar (raro: la rueda cambió por fuera), el plugin avisa una vez «cambió desde que OmniCAD lo cargó: recargalo» y el siguiente arranque ya carga sin atajo.
 Una cara o arista de un cuerpo que ya viajó al plugin vuelve como esa misma cara o arista; una forma que el plugin
 arma de cero llega como copia.
 
