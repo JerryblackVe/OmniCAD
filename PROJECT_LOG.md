@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-12 · P-437 (Parcial).** `ejes_de_pieza` (ejes principales + planos de simetría), herramienta `suggest_move_axes` y `frame_body` en `move_body` (`OpMover.marco_pieza`). Test: `test_p437_ejes_pieza.py`. Falta ofrecerlo en la tarjeta y la tríada de Mover (`modificar.py`, otra sesión).
 - **2026-12-12 · P-436 (Parcial).** Aviso de choque en vivo al arrastrar componentes con contactos prendidos: `ArrastreComponente._avisar_choque` (revisión espaciada a 4× su costo, mín. 50 ms). Test: `test_b505_drag_contactos::test_p436_…`. Falta el gizmo Mover de cuerpos sueltos.
 - **2026-12-12 · B-1185.** Acortados a ≤ 45 caracteres 4 mensajes de ASM-16 (`posicion.py`, `ui/comandos/ensamblar.py`, 2 en `ops_ensamblar.py`); el test y los topes siguen igual. Prueba: `test_p158_mensajes_cortos.py` (118 verdes) y asm17/b1148 (169 OK); ruff limpio.
 - **2026-12-12 · B-1186.** El rojo era el test: B-1155 quitó el «⚠ » del texto del panel (el ícono va aparte) y el test B-455 aún lo esperaba. Ahora exige el texto sin «⚠ » y tipo «error». Prueba: `test_previa_vaciado_aislada.py` (28 OK con B-1155); ruff limpio. Código sin cambios.

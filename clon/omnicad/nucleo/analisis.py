@@ -475,6 +475,38 @@ def propiedades_fisicas(forma, densidad_g_cm3=7.85):
             "momentos_principales": momentos, "ejes_principales": ejes}
 
 
+def ejes_de_pieza(forma, tolerancia=1e-4, con_simetrias=True):
+    """Sugerencia de ejes para mover/girar una pieza (pedido «Smart Gizmo», no es un comando de Fusion): los ejes
+    principales de inercia (terna derecha, signos fijos para que no salten) y los planos de simetría que pasan por
+    el centro de masa. Un plano es de simetría si la pieza reflejada coincide con ella (volumen común = volumen).
+    Se prueban las normales de los ejes principales y las del diseño (con momentos iguales, p. ej. un cubo, los
+    ejes principales son arbitrarios); `con_simetrias=False` los omite (es lo caro). Devuelve "centro", "ejes" (X, Y, Z), "momentos" y "simetrias": lista de
+    {"normal", "origen"}."""
+    from .solidos_crear_patrones import simetria
+    props = propiedades_fisicas(forma)
+    centro, vol = np.array(props["centro_masa"], float), props["volumen"]
+    e = [np.array(v, float) for v in props["ejes_principales"]]
+    for i in (0, 1):                                  # signo estable: la componente mayor, positiva
+        if e[i][int(np.argmax(np.abs(e[i])))] < 0:
+            e[i] = -e[i]
+    e[2] = np.cross(e[0], e[1])
+    normales = []
+    for n in e + list(np.identity(3)):
+        if not any(abs(abs(float(n @ m)) - 1.0) < 1e-6 for m in normales):
+            normales.append(n)
+    simetrias = []
+    for n in normales if con_simetrias else ():
+        plano = geo.Plano.desde_marco(centro, n, np.cross(n, (0.0, 0.0, 1.0) if abs(n[2]) < 0.9 else (1.0, 0.0, 0.0)))
+        try:
+            comun = geo.volumen(geo.booleano(forma, simetria(forma, plano), "intersecar"))
+        except geo.ErrorGeometria:
+            continue
+        if abs(comun - vol) <= tolerancia * vol:
+            simetrias.append({"normal": _tupla(n), "origen": _tupla(centro)})
+    return {"centro": _tupla(centro), "ejes": [_tupla(v) for v in e], "momentos": props["momentos_principales"],
+            "simetrias": simetrias}
+
+
 def firma_geometrica(formas):
     """Firma de una pieza que no cambia al moverla ni girarla: volumen, área, caras y momentos principales de
     inercia (densidad 1) de los sólidos juntos. Para comparar con `similitud`."""
