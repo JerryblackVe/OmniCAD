@@ -1106,8 +1106,27 @@ class VentanaPrincipal(QMainWindow):
             self._refrescar_visibilidad()
         elif clave == "tipo_orbita":
             c.tipo_orbita = p["general/tipo_orbita"] = valor
+        if clave in ("estilo_visual", "entorno") or clave.startswith("efecto:"):
+            self._soltar_estilo_de_plugin(clave, valor)
         for v in self.area.visores:
             v.update()
+
+    def _soltar_estilo_de_plugin(self, clave, valor):
+        """B-1232: lo que la persona elige a mano después del estilo de un plugin pasa a ser lo que guarda el documento,
+        sin el marcador del plugin (si no, al reabrir vuelve el estilo del plugin)."""
+        datos = dict(self.doc.espacios.get("visor") or {})
+        estilo = dict(datos.get("estilo") or {})
+        if not estilo.pop("plugin", None):
+            return
+        from ..nucleo.render_estilos import ESTILOS as ESTILOS_API
+        if clave == "estilo_visual":
+            estilo["estilo"] = {v: k for k, v in ESTILOS_API.items()}[valor]
+        elif clave == "entorno":
+            estilo["entorno"] = valor
+        elif (efecto := {"sombra_suelo": "sombras", "reflejo": "reflejos", "suelo": "suelo"}.get(clave[7:])):
+            estilo["efectos"] = {**(estilo.get("efectos") or {}), efecto: bool(valor)}
+        self.doc.espacios["visor"] = {**datos, "estilo": estilo}
+        self.doc.modificado = True
 
     def estilo_de_plugin(self, clave):
         """Aplica un estilo visual de un plugin (SDK 1.60): queda en el documento (con deshacer) como con `set_visual_style`."""
