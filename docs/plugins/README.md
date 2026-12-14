@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.54** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.56** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -67,6 +67,7 @@ Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay ca
 | [`04_extrusion`](../../clon/tests/plugins_prueba/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
 | [`05_accion`](../../clon/tests/plugins_prueba/05_accion) | `bisagra` | Acción: dibuja dos alas, las une con una bisagra y pinta una, en un solo paso de deshacer |
 | [`06_formato`](../../clon/tests/plugins_prueba/06_formato) | `off` | Formato propio: abre, inserta y exporta mallas OFF |
+| [`formato_con_informe`](../../clon/tests/plugins_prueba/formato_con_informe) | `piezas` | Formato `.pzs`: importa con nombres, colores, árbol e informe; exporta con opciones (SDK 1.56) |
 | [`07_eventos`](../../clon/tests/plugins_prueba/07_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
 | [`08_compuesta`](../../clon/tests/plugins_prueba/08_compuesta) | `soporte` | Herramienta compuesta: extruye un perfil, redondea las esquinas y agujerea, en un solo paso editable |
 | [`09_exportar`](../../clon/tests/plugins_prueba/09_exportar) | `ficha` | Acción que guarda medidas en un archivo elegido: campos de archivo, color, deslizador y calculado, y campos que se muestran según otro |
@@ -1251,6 +1252,45 @@ plugin.formato(".off", "Malla OFF", importar=leer_off, exportar=escribir_off)
 - Lo importado es una malla o un cuerpo nativo: el diseño se abre después aunque no esté el plugin.
 
 Ejemplo completo: [`06_formato`](../../clon/tests/plugins_prueba/06_formato).
+
+### Importar con nombres, colores, árbol e informe (SDK 1.56)
+
+`importar` puede devolver un diccionario en vez de la malla o la forma (`sdk_minimo="1.56"`; capacidad
+`importar_con_informe`):
+
+```python
+return {"cuerpos": [{"forma": caja, "nombre": "Tapa", "color": (1, 0, 0), "grupo": "Carcasa/Tapas"}],
+        "informe": [{"severidad": "aviso", "mensaje": "Renglón 6 ilegible", "grupo": "Renglones"}]}
+```
+
+- Cada cuerpo lleva `forma` (obligatoria: forma de OpenCascade, malla o lista), `nombre`, `color` (r, g, b de 0 a 1) y
+  `grupo`. Un `grupo` con barras («Carcasa/Tapas») arma el árbol de componentes: uno por nivel, cada uno dentro del
+  anterior. Sin `grupo`, el cuerpo queda suelto. Hasta 2000 cuerpos, nombres de 80 letras y 8 niveles.
+- El informe es una lista de `{"severidad": "error"|"aviso"|"info", "mensaje", "grupo"}` (hasta 500 renglones, mensajes
+  de 300 letras). Un cuerpo con geometría inválida no tira la importación: se omite y queda en el informe.
+- Se guarda dentro del paso (`informe` de la operación base): el diseño lo conserva al guardarlo y reabrirlo.
+  En la ventana se abre solo si hay avisos o errores, agrupado y con los errores primero; trae **Copiar** y
+  **Guardar…**. Con MCP o CLI: `insert_file` y `open_document` cuentan los renglones por severidad (`report`) y
+  `get_import_report(step, format="json"|"text", save_to=…)` devuelve o guarda el informe entero.
+
+### Exportar con opciones (SDK 1.56)
+
+`plugin.formato(..., opciones_exportar={...})` (`sdk_minimo="1.56"`; capacidad `exportar_con_opciones`) declara hasta 6
+opciones; `exportar(cuerpos, opciones)` las recibe ya revisadas, con sus valores por defecto:
+
+```python
+plugin.formato(".pzs", "Piezas", exportar=escribir, opciones_exportar={
+    "unidades": {"etiqueta": "Unidades", "tipo": "opciones", "opciones": {"mm": "Milímetros", "cm": "Centímetros"}, "defecto": "mm"},
+    "colores": {"etiqueta": "Con colores", "tipo": "casilla", "defecto": True}})
+```
+
+- Tipos: `casilla`, `entero` y `numero` (con `minimo` y `maximo`), `texto` (hasta 200 letras) y `opciones` (un
+  diccionario clave → texto). La clave es como «unidades»; la etiqueta, de hasta 40 letras.
+- En la ventana, **Exportar** abre una tarjeta con esas opciones (5 a la vista, el resto en «Más opciones») antes de
+  escribir. Un agente las pasa en `export(options={...})`; una opción inventada o un valor que no sirve da
+  `INVALID_ARGUMENTS` y no escribe nada. `list_plugins › formats › export_options` las lista.
+
+Ejemplo completo: [`formato_con_informe`](../../clon/tests/plugins_prueba/formato_con_informe).
 
 ## Preferencias
 

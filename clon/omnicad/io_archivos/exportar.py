@@ -41,13 +41,13 @@ def lleva_solo_visibles(extension):
     return extension in EXTENSIONES_MALLA or f".{extension}" in sdk_formatos_archivo.etiquetas("exportar")
 
 
-def _exportar_de_plugin(formato, cuerpos, ruta, propiedades):
+def _exportar_de_plugin(formato, cuerpos, ruta, propiedades, opciones=None):
     lista = _cuerpos(cuerpos)
     datos = [sdk_formatos_archivo.CuerpoExportado(nombre, color, None if _es_malla(c.forma) else c.forma,
                                                   partial(_indexados, c.forma))
              for c, nombre, color in zip(lista, *_nombres_y_colores(lista, propiedades), strict=True)]
     try:
-        sdk_formatos_archivo.escribir(formato, datos, ruta)
+        sdk_formatos_archivo.escribir(formato, datos, ruta, opciones)
     except sdk_formatos_archivo.ErrorFormato as e:
         raise ErrorExportacion(str(e)) from e
 
@@ -302,12 +302,15 @@ from ..registro_uso.ganchos import archivo as _registrar_archivo
 
 
 @_registrar_archivo("exportar")
-def exportar(cuerpos, ruta, propiedades=None, componentes=None):
+def exportar(cuerpos, ruta, propiedades=None, componentes=None, opciones=None):
     """Elige el formato por la extensión del archivo. `propiedades` (las del documento: aspecto, acabado, opacidad y
     nombre de cada cuerpo) las usan las mallas: glTF (materiales), 3MF y OBJ (nombre y color) y STL (nombre).
-    `componentes` (los del documento) los usa STEP: el árbol de componentes y los nombres de los cuerpos."""
+    `componentes` (los del documento) los usa STEP: el árbol de componentes y los nombres de los cuerpos.
+    `opciones` (P-511): las que declara un formato de plugin (`opciones_exportar`); los demás formatos no tienen."""
     if formato := sdk_formatos_archivo.de(ruta, "exportar"):
-        return _exportar_de_plugin(formato, cuerpos, ruta, propiedades)
+        return _exportar_de_plugin(formato, cuerpos, ruta, propiedades, opciones)
+    if opciones:
+        raise ErrorExportacion("Formato no soportado con opciones: solo los formatos de plugin que las declaran las tienen.")
     ext = Path(ruta).suffix.lower().lstrip(".")
     ext = {"stp": "step", "igs": "iges", "brp": "brep"}.get(ext, ext)
     funciones = {"stl": exportar_stl, "obj": exportar_obj, "step": exportar_step, "3mf": exportar_malla,

@@ -107,8 +107,8 @@ def list_plugins(sesion):
             "panels": [prefijo + clave for clave in plugin._paneles] if plugin else [],
             "actions": [prefijo + clave for clave in plugin._acciones] if plugin else [],
             "formats": [{"extension": ext, "label": etiqueta, "import": importar is not None,
-                         "export": exportar is not None}
-                        for ext, etiqueta, importar, exportar in plugin._formatos.values()] if plugin else [],
+                         "export": exportar is not None, "export_options": opciones}
+                        for ext, etiqueta, importar, exportar, opciones in plugin._formatos.values()] if plugin else [],
             "sketch_tools": [prefijo + clave for clave in plugin._bocetos] if plugin else [],
             "events": sorted({evento for evento, _f in plugin._eventos}) if plugin else [],
             "settings": list(plugin._preferencias) if plugin else [],

@@ -27,7 +27,7 @@ from shiboken6 import isValid
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QCursor, QGuiApplication, QIcon, QInputEvent, QKeySequence, QPixmap
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
 from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_formatos_archivo,
@@ -56,7 +56,7 @@ from ..timeline.operaciones import OpBoceto, OpCongelada, OpImportarSTEP, propie
 from ..timeline.ops_chapa import es_patron_plano
 from ..timeline.ops_ensamblar import familia
 from ..timeline.ops_insertar import calcomanias_vigentes
-from . import estilo_asas, formato, temas
+from . import dialogos_formato, estilo_asas, formato, temas
 from .medidas import NOMBRES as _NOMBRES_ENTIDAD
 from .arrastre_componente import ArrastreComponente
 from .cinta import Cinta
@@ -4373,8 +4373,11 @@ class VentanaPrincipal(QMainWindow):
     def _externo_abierto(self, ruta, doc, avisos):
         self.abrir_en_pestana(doc)
         self._recordar(ruta)
+        if dialogos_formato.hay_para_mostrar(getattr(doc.operaciones[0], "p", {}).get("informe")):
+            avisos = [a for a in avisos if a != doc.resultados[0].mensaje]   # ese aviso ya lo cuenta el informe de abajo
         if avisos:
             QMessageBox.information(self, f"Abierto: {Path(ruta).name}", "\n\n".join(avisos))
+        self._informe_de_importacion(doc.operaciones[:1], Path(ruta).name)
 
     def _abrir_externo_en_hilo(self, ruta, unidades):
         """B-337: un STEP, IGES, malla, DXF o .brep grande se lee en el proceso aparte, se recibe y se malla en otro hilo y la
@@ -4630,8 +4633,15 @@ class VentanaPrincipal(QMainWindow):
         mtl = [a for a in ex.archivos_de_malla(ruta)[1:] if a.exists()]
         if mtl and not self._confirmar_reemplazo(mtl):
             return
+        opciones = None
+        formato_plugin = sdk_formatos_archivo.de(ruta, "exportar")
+        if formato_plugin and formato_plugin.opciones:      # P-511: el plugin pidió opciones: se preguntan antes de escribir
+            dialogo = dialogos_formato.DialogoOpcionesExportacion(formato_plugin, self)
+            if dialogo.exec() != QDialog.Accepted:
+                return
+            opciones = dialogo.valores()
         try:
-            n = ex.exportar(cuerpos, ruta, self.doc.propiedades, self.doc.estado_final.componentes)
+            n = ex.exportar(cuerpos, ruta, self.doc.propiedades, self.doc.estado_final.componentes, opciones)
             sdk.emitir("exportado", self.doc, {"ruta": str(Path(ruta).resolve()), "formato": sufijo,
                                                "cuerpos": [c.id for c in cuerpos]})
             extra = f" ({n} triángulos)" if isinstance(n, int) else ""
@@ -4693,10 +4703,16 @@ class VentanaPrincipal(QMainWindow):
         def llegar(op):
             if doc is self.doc:        # mientras leía se abrió otro archivo: el paso era para el de antes
                 self._cambio_aparte(lambda: self._agregar(op))
+                self._informe_de_importacion([op], nombre)
 
         self._trabajar_aparte(f"Insertando «{nombre}»…", f"Inserción de «{nombre}»",
                               lambda cortar: (abrir_externo.operacion_para_insertar(ruta, op_id, esperar=cortar), None),
                               llegar, (OSError, ValueError), "No se pudo insertar", aviso=True)
+
+    def _informe_de_importacion(self, pasos, nombre):
+        """P-511: si el plugin dejó avisos o errores al leer `nombre`, abre su informe (con Copiar y Guardar…)."""
+        for op in pasos:
+            dialogos_formato.mostrar_informe(self, getattr(op, "p", {}).get("informe", []), nombre)
 
     def insertar_malla(self):
         from ..nucleo import malla

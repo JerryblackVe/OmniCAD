@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins › formatos de archivo:** un formato de plugin puede traer los cuerpos con su nombre, su color y su árbol de componentes, y un informe de lo que leyó (errores, avisos e información, agrupado, con Copiar y Guardar…); al exportar, la ventana pregunta las opciones que el plugin pidió.
 - **Plugins › formas sin boceto:** un plugin puede armar una cara plana desde puntos y arcos y achaflanar o redondear aristas de cualquier forma, sin dibujar un boceto (ejemplo: una ranura con extremos redondos).
 - **Plugins › herramientas compuestas:** una herramienta de plugin armada con pasos existentes puede citar cualquiera de sus cuerpos por orden de creación (el primero, el penúltimo…), no solo el último, así une o modifica dos cuerpos propios sin calcular sus nombres a mano.
 - **Plugins › vitrina:** hay una lista de plugins oficiales de ejemplo y un tema de GitHub (`omnicad-plugin`) para encontrar los de la comunidad; los asistentes de IA y la línea de comandos la consultan con una herramienta, y la guía explica cómo publicar el tuyo.

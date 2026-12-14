@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.54"
+VERSION_SDK = "1.56"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -420,7 +420,8 @@ CAPACIDADES = {
     "tarjeta_en_manifiesto": "1.30", "herramientas_de_otro_plugin": "1.34", "macros": "1.36",
     "personalizar_interfaz": "1.39", "paneles_vivos": "1.42", "trabajos_largos": "1.43", "carpetas_y_varios": "1.44",
     "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51", "cuerpo_por_orden": "1.52",
-    "geo_cara_chaflan_empalme": "1.53", "preferencias_avanzadas": "1.54",
+    "geo_cara_chaflan_empalme": "1.53", "preferencias_avanzadas": "1.54", "importar_con_informe": "1.56",
+    "exportar_con_opciones": "1.56",
 }
 
 
@@ -1614,15 +1615,20 @@ class Plugin:
             raise ValueError("Un paquete de íconos lleva al menos un ícono")
         self._iconos[nombre] = (titulo.strip(), dict(mapa))
 
-    def formato(self, extension, etiqueta, *, importar=None, exportar=None):
+    def formato(self, extension, etiqueta, *, importar=None, exportar=None, opciones_exportar=None):
         """SDK 1.9: suma un formato de archivo a Abrir, Insertar y Exportar, y a MCP y CLI (`sdk_formatos_archivo`).
 
-        `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm, o una forma de OpenCascade o una lista.
-        `exportar(cuerpos)` recibe una lista de `CuerpoExportado` y devuelve bytes o texto.
+        `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm, o una forma de OpenCascade o una lista. SDK 1.56:
+        también `{"cuerpos": [{"forma", "nombre", "color", "grupo"}], "informe": [{"severidad", "mensaje", "grupo"}]}`
+        (nombres, colores, árbol de componentes e informe de importación).
+        `exportar(cuerpos)` recibe una lista de `CuerpoExportado` y devuelve bytes o texto. SDK 1.56:
+        `opciones_exportar={"unidades": {"etiqueta": "Unidades", "tipo": "opciones", "opciones": {...}, "defecto": "mm"}}`
+        (tipos: casilla, entero, numero, texto, opciones) hace que `exportar(cuerpos, opciones)` reciba lo elegido.
         """
         if extension in self._formatos:
             raise ValueError("Formato repetido en el plugin")
-        self._formatos[extension] = sdk_formatos_archivo.declarar(extension, etiqueta, importar, exportar)
+        self._formatos[extension] = sdk_formatos_archivo.declarar(extension, etiqueta, importar, exportar,
+                                                                  opciones_exportar)
 
 
 def _registrar_operaciones(plugin, nombre, operaciones):
