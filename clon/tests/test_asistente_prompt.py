@@ -42,6 +42,18 @@ def test_modos_de_lectura_rechazan_cambios(sesion, tmp_path, modo, nombre, args)
     assert json.dumps(api.llamar(sesion, "get_recipe", {})["result"], sort_keys=True) == antes
 
 
+def test_informe_de_importacion_con_save_to_no_es_de_solo_lectura(tmp_path):
+    """B-1237: `get_import_report` puede escribir (save_to): fuera de Explicar y Mostrar, y pisar uno existente pregunta."""
+    for modo in ("explicar", "mostrar"):
+        assert "get_import_report" not in Herramientas(modo=modo).catalogo
+    hacer = Herramientas(modo="hacer")
+    assert hacer.necesita_aprobacion("get_import_report")
+    existente = tmp_path / "informe.txt"
+    existente.write_text("viejo", encoding="utf-8")
+    assert hacer.pisa_archivo("get_import_report", {"step": "op1", "save_to": str(existente), "overwrite": True})
+    assert not hacer.pisa_archivo("get_import_report", {"step": "op1", "save_to": str(tmp_path / "nuevo.txt")})
+
+
 def test_regla_de_modos():
     todas = {h["nombre"]: h for h in api.catalogo()
              if h["grupo"] not in ("dev", "asistente") and h["nombre"] != "execute_code"}

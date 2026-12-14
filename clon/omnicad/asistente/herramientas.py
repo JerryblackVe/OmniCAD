@@ -36,6 +36,7 @@ CON_EFECTOS = {
     "download_plugin",        # usa la red y deja un archivo temporal (P-493)
     "test_plugin",            # lanza el código del plugin en un proceso aparte (B-1227): leyendo no se lanza
     "visualize_plugin_data",  # guarda un .svg nuevo si se pide svg_path
+    "get_import_report",      # guarda el informe en un archivo si se pide save_to (B-1237)
     "set_usage_logging", "mark_usage_event", "build_usage_report",  # configuración y registro de uso local (B-1084)
 }
 # Mostrar suma mover la cámara y elegir en la ventana (set_view figura como modifica, pero solo guarda la cámara).
@@ -150,7 +151,7 @@ class Herramientas:
         """Guardar o exportar encima de un archivo que ya existe: escribe fuera del documento y no se deshace."""
         if nombre not in CON_EFECTOS - {"open_document_tab", "visualize_plugin_data"} or not isinstance(args, dict):  # esa solo lee; la otra nunca pisa (se niega sola)
             return False
-        ruta = args.get("path") or args.get("csv_path")
+        ruta = args.get("path") or args.get("csv_path") or args.get("save_to")
         if nombre == "save_document" and not ruta and self.ruta_doc is not None:
             ruta = self.ruta_doc()
         if not isinstance(ruta, str) or not ruta.strip():
