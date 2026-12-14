@@ -420,6 +420,7 @@ CAPACIDADES = {
     "tarjeta_en_manifiesto": "1.30", "herramientas_de_otro_plugin": "1.34", "macros": "1.36",
     "personalizar_interfaz": "1.39", "paneles_vivos": "1.42", "trabajos_largos": "1.43", "carpetas_y_varios": "1.44",
     "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51", "cuerpo_por_orden": "1.52",
+    "geo_cara_chaflan_empalme": "1.53",
     "pasos_de_tarjeta": "1.55", "tarjetas_encadenadas": "1.55",
 }
 
@@ -2232,6 +2233,7 @@ def _temas_ui():
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
         "es_valida", "longitud", "caja_envolvente", "booleano", "desfasar_cara", "solevar",
         "texto_a_caras")
+_GEO_SDK = ("cara_plana", "chaflan", "empalme")     # P-501 · viven en sdk_geo.py
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",
@@ -2244,7 +2246,8 @@ _PUBLICOS = {
 def __getattr__(nombre):
     if nombre == "geo":
         from .nucleo import geometria
-        valor = SimpleNamespace(**{n: getattr(geometria, n) for n in _GEO})
+        from . import sdk_geo
+        valor = SimpleNamespace(**{n: getattr(geometria, n) for n in _GEO}, **{n: getattr(sdk_geo, n) for n in _GEO_SDK})
     elif nombre in _PUBLICOS:
         valor = getattr(import_module(f".{_PUBLICOS[nombre]}", __package__), nombre)
     else:

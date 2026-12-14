@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from test_sdk_ejemplos import EJEMPLOS, _llamar, activar  # noqa: F401 (activar es el fixture)
 
-from omnicad import api, sdk
+from omnicad import api, sdk, sdk_geo
 from omnicad.nucleo import geometria
 from omnicad.timeline import entidades, operaciones
 
@@ -32,6 +32,9 @@ FIRMAS = {
     "geo.desfasar_cara": "(cara, distancia, esquinas='redondas')",
     "geo.solevar": "(secciones, reglada=False, cerrada=False)",
     "geo.texto_a_caras": "(texto, fuente='Arial', altura=5.0, negrita=False, cursiva=False)",
+    "geo.cara_plana": "(contorno, plano='XY', desplazamiento=0.0)",
+    "geo.chaflan": "(forma, distancia, aristas=None)",
+    "geo.empalme": "(forma, radio, aristas=None)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",
@@ -133,9 +136,9 @@ def test_las_firmas_publicas_no_cambian():
 
 
 def test_todo_lo_publicado_tiene_firma_y_es_el_mismo_objeto():
-    nombres = {f"geo.{n}" for n in sdk._GEO} | set(sdk._PUBLICOS)
+    nombres = {f"geo.{n}" for n in sdk._GEO + sdk._GEO_SDK} | set(sdk._PUBLICOS)
     assert nombres - set(FIRMAS) == {"ErrorOperacion"}     # sin firma propia: se mira su base
-    assert vars(sdk.geo) == {n: getattr(geometria, n) for n in sdk._GEO}
+    assert vars(sdk.geo) == {n: getattr(geometria, n) for n in sdk._GEO} | {n: getattr(sdk_geo, n) for n in sdk._GEO_SDK}
     assert sdk.Operacion is operaciones.Operacion and sdk.ErrorOperacion is operaciones.ErrorOperacion
     assert sdk.dependencias_de is entidades.dependencias_de
     with pytest.raises(AttributeError):
