@@ -8,11 +8,12 @@ from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QPushButton, QToolButton, QVBoxLayout, QWidget
 
+from ... import sdk as _sdk
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
                     _ruta_de_archivo, _rutas_de_archivos, TOPE_VARIOS, celdas_validas, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
                     escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
-                    punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
+                    pasos_de, punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
 from ...sdk_interfaz import Barra
 from ...sdk_vista import controles_de, primitivas
@@ -41,6 +42,8 @@ class _ComandoPlugin(Comando):
     _en_vista = None          # controles y dibujos del plugin mientras la tarjeta está abierta
 
     def preparar_panel(self, panel):
+        if (siguiente := _sdk.SIGUIENTES.get(self.CLAVE)) and panel.ctx.op is None:   # SDK 1.52: solo al crear, no al editar
+            panel.aceptado.connect(lambda _op: QTimer.singleShot(0, lambda: _abrir_siguiente(panel, siguiente)))
         if VISTAS.get(self.CLAVE) or any(controles_de(self.CAMPOS_SDK)):
             def ancla(a, v, ctx=panel.ctx):
                 return _punto_ancla(a, ctx.estado, v)
@@ -67,17 +70,25 @@ class _ComandoPlugin(Comando):
         return self.CLASE_OP.PARAMS
 
     def campos(self, ctx):
-        campos, a_la_vista = [], 0
+        campos, a_la_vista = [], {}                  # a_la_vista: cuántos van a la vista en cada paso (o en toda la tarjeta)
+        pasos = pasos_de(self.CAMPOS_SDK)
+        if pasos:                                    # SDK 1.52: un solo paso a la vez; `_paso` no es parámetro del plugin
+            nombres = {n: f"{i}. {n}" for i, (n, _claves) in enumerate(pasos, 1)}
+            campos.append(Opciones("_paso", "Paso", nombres, pasos[0][0], ayuda="Elegí el paso de la tarjeta."))
         for campo in self.CAMPOS_SDK:
             clave, etiqueta, tipo, extras = partes_campo(campo)
+            paso = extras.get("paso")
             defecto = self._defectos().get(clave)     # un «calculado» no es parámetro
-            kw = {"ayuda": extras.get("ayuda", ""), "avanzado": a_la_vista >= CAMPOS_VISIBLES}
+            kw = {"ayuda": extras.get("ayuda", ""), "avanzado": a_la_vista.get(paso, 0) >= CAMPOS_VISIBLES}
             if extras.get("oculto"):      # P-527: vive en PARAMS y en `valores`, pero nunca se dibuja
                 kw["visible_si"] = lambda v: False
             else:
-                a_la_vista += 1
+                a_la_vista[paso] = a_la_vista.get(paso, 0) + 1
             if "visible_si" in extras:
                 kw["visible_si"] = lambda v, c=clave: c in _campos_visibles(self.CAMPOS_SDK, v)
+            if paso is not None:
+                antes = kw.get("visible_si")
+                kw["visible_si"] = lambda v, p=paso, a=antes: v.get("_paso", pasos[0][0]) == p and (a is None or a(v))
             if "habilitado_si" in extras:
                 kw["motivo_si"] = lambda v, c=clave: motivos_deshabilitado(self.CAMPOS_SDK, v).get(c)
             if tipo == "calculado":
@@ -230,6 +241,20 @@ class _ComandoPlugin(Comando):
                 valores[clave] = hits(curvas_para_editar([r for r in refs if isinstance(r, dict)], ctx.estado),
                                       ctx.estado)
         return valores
+
+
+def _abrir_siguiente(panel, tipo):
+    """SDK 1.52: abre la tarjeta del comando encadenado con los valores de los campos que se llaman igual y son del mismo
+    tipo (los de selección no: lo elegido quedó atrás con el cambio que acaba de entrar)."""
+    from . import CATALOGO
+    ventana, clase = panel.ctx.ventana, CATALOGO.get(tipo)
+    if ventana is None or clase is None or getattr(ventana, "panel", None) is not None:
+        return                  # sin ventana, sin el comando, o la persona ya abrió otra tarjeta: no se le pisa
+    nuevos = {partes_campo(c)[0]: partes_campo(c)[2] for c in clase.CAMPOS_SDK}
+    valores = {k: deepcopy(panel.valores[k]) for k, t in ((partes_campo(c)[0], partes_campo(c)[2])
+                                                          for c in panel.comando.CAMPOS_SDK)
+               if nuevos.get(k) == t and k in panel.valores and not tipos_seleccion(t) and t != "calculado"}
+    ventana.ejecutar_comando(clase(), None, valores or None)
 
 
 def _par(valor, extras):

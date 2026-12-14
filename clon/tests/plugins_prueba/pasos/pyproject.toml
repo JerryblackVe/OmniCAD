@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-pasos"
+version = "1.0.0"
+description = "Ejemplo: una tarjeta en pasos (SDK 1.52) y otra encadenada que se abre al aceptarla."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+pasos = "omnicad_plugin_pasos:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
