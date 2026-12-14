@@ -10,6 +10,7 @@ from . import temas
 
 _ANCHO = 280           # ancho útil de una tarjeta: las imágenes más anchas se achican
 _FILAS_A_LA_VISTA = 6  # una tabla más larga se recorre con su barra
+_SEP = 4               # espacio entre los botones de una barra
 
 
 def _texto(texto):
@@ -56,11 +57,15 @@ def _tabla(bloque, al_accion=None):
             tabla.setItem(f, c, celda)
     tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
     tabla.verticalHeader().hide()
-    tabla.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-    tabla.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
     tabla.ensurePolished()      # con el estilo de la app puesto: sin esto las filas se miden más bajas y quedan cortadas
+    tabla.resizeColumnsToContents()
+    cabecera = tabla.horizontalHeader()
+    ancha = cabecera.length() > _ANCHO      # B-1231: 16 columnas no entran en la tarjeta: se recorren con su barra
+    if not ancha:
+        cabecera.setSectionResizeMode(QHeaderView.Stretch)
+    tabla.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded if ancha else Qt.ScrollBarAlwaysOff)
     tabla.resizeRowsToContents()
-    alto = tabla.horizontalHeader().sizeHint().height() + 2 * tabla.frameWidth()
+    alto = cabecera.sizeHint().height() + 2 * tabla.frameWidth() + (tabla.horizontalScrollBar().sizeHint().height() if ancha else 0)
     tabla.setFixedHeight(alto + sum(tabla.rowHeight(f) for f in range(min(len(bloque.filas), _FILAS_A_LA_VISTA))))
     if bloque.al_elegir:        # SDK 1.42: tocar una fila corre la acción del plugin con su número
         tabla.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -181,6 +186,8 @@ class BarrasPlugins(QFrame):
         self._columna.setContentsMargins(6, 4, 6, 4)
         self._columna.setSpacing(2)
         self._armado = None
+        self._ancho = 100000          # hasta que la vista dice cuánto hay
+        self._barras = []
         self.botones = []
         self.hide()
 
@@ -207,15 +214,21 @@ class BarrasPlugins(QFrame):
             fila.hide()
             fila.deleteLater()
         self.botones = []
+        self._barras = []
         for tipo, titulo, botones in barras:
             fila = QWidget(self)
             caja = QHBoxLayout(fila)
             caja.setContentsMargins(0, 0, 0, 0)
-            caja.setSpacing(4)
+            caja.setSpacing(_SEP)
             rotulo = QLabel(titulo, fila)
             rotulo.setTextFormat(Qt.PlainText)
             temas.poner_rol(rotulo, "tenue")
-            caja.addWidget(rotulo)
+            caja.addWidget(rotulo, 0, Qt.AlignTop)
+            cuerpo = QVBoxLayout()         # B-1230: los botones, en las filas que entren (ver `ajustar`)
+            cuerpo.setContentsMargins(0, 0, 0, 0)
+            cuerpo.setSpacing(2)
+            caja.addLayout(cuerpo, 1)
+            propios = []
             for clave, accion in botones:
                 b = QToolButton(fila)
                 b.setObjectName(clave)
@@ -226,26 +239,61 @@ class BarrasPlugins(QFrame):
                 b.setToolTip(accion.toolTip())
                 b.setEnabled(accion.isEnabled())
                 b.clicked.connect(accion.trigger)
-                caja.addWidget(b)
-                self.botones.append(b)
+                propios.append(b)
+            self.botones += propios
             cerrar = QToolButton(fila)
             cerrar.setObjectName(f"cerrar_{tipo}")
             cerrar.setText("×")
             cerrar.setToolTip("Cerrar la barra (vuelve en Utilidades › Complementos)")
             cerrar.clicked.connect(lambda _=False, t=tipo: self.cerrada.emit(t))
-            caja.addStretch(1)
-            caja.addWidget(cerrar)
+            caja.addWidget(cerrar, 0, Qt.AlignTop)
+            self._barras.append([rotulo, propios, cerrar, cuerpo, None])
             self._columna.addWidget(fila)
             fila.show()
+        self.ajustar(self._ancho)
 
     def ajustar(self, ancho):
-        """Si no entran a lo ancho, los botones quedan solo con el ícono (el nombre, al pasar el mouse)."""
-        for estilo in (Qt.ToolButtonTextBesideIcon, Qt.ToolButtonIconOnly):
-            for b in self.botones:
-                b.setToolButtonStyle(estilo)
-            for i in range(self._columna.count()):
-                self._columna.itemAt(i).widget().layout().invalidate()
-            self._columna.invalidate()
-            self.adjustSize()
-            if self.sizeHint().width() <= ancho:
-                break
+        """B-1230: si los botones no entran en una fila quedan solo con el ícono (el nombre, al pasar el mouse) y, si
+        todavía no entran, pasan a más filas: la barra nunca es más ancha que `ancho`."""
+        self._ancho = ancho
+        margen = self._columna.contentsMargins()
+        for entrada in self._barras:
+            rotulo, botones, cerrar, cuerpo, hecho = entrada
+            libre = ancho - margen.left() - margen.right() - rotulo.sizeHint().width() - cerrar.sizeHint().width() - 2 * _SEP
+            for estilo in (Qt.ToolButtonTextBesideIcon, Qt.ToolButtonIconOnly):
+                for b in botones:
+                    b.setToolButtonStyle(estilo)
+                if sum(b.sizeHint().width() + _SEP for b in botones) - _SEP <= libre:
+                    break
+            filas, usado = [[]], 0
+            for b in botones:
+                necesita = b.sizeHint().width() + _SEP
+                if filas[-1] and usado + necesita > libre + _SEP:
+                    filas.append([])
+                    usado = 0
+                filas[-1].append(b)
+                usado += necesita
+            forma = (estilo, [len(f) for f in filas])
+            if forma != hecho:
+                self._repartir(cuerpo, filas)
+                entrada[4] = forma
+        for entrada in self._barras:
+            entrada[0].parentWidget().layout().activate()      # el mínimo de cada fila al día: si no, la barra no se achica
+        self._columna.activate()
+        self.adjustSize()
+
+    @staticmethod
+    def _repartir(cuerpo, filas):
+        while cuerpo.count():
+            vieja = cuerpo.takeAt(0).layout()
+            while vieja.count():
+                vieja.takeAt(0)         # los botones siguen vivos: solo cambian de fila
+            vieja.deleteLater()
+        for botones in filas:
+            caja = QHBoxLayout()
+            caja.setContentsMargins(0, 0, 0, 0)
+            caja.setSpacing(_SEP)
+            for b in botones:
+                caja.addWidget(b)
+            caja.addStretch(1)
+            cuerpo.addLayout(caja)

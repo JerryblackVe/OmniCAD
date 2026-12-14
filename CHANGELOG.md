@@ -135,6 +135,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins en ventanas angostas:** la barra de botones de un plugin pasa a más filas en vez de cortarse por los dos lados, y una tabla ancha en un panel de plugin se recorre con su barra horizontal (antes escondía columnas).
 - **Plugins aislados:** un plugin ya puede leer y escribir el archivo que elegís en su tarjeta (por ejemplo, para exportar una tabla); nada más de esa carpeta.
 - **Plugins › Eliminar:** un plugin que ya se usó en la sesión se borra igual (se cierra antes); si Windows aún lo tiene en uso queda oculto y se borra solo al reiniciar, con un único aviso corto.
 - **Asistente en modo Explicar:** ya no puede guardar el espacio de trabajo en un archivo.
