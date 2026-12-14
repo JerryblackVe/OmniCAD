@@ -34,6 +34,20 @@ def comandos_sugeridos(tipos, disponibles, maximo=MAXIMO, catalogo=None):
     return base[:maximo - len(extras)] + extras
 
 
+def filas_clic_derecho(lugar, acciones, catalogo):
+    """P-513 · [(título, función)] de las herramientas de plugin que piden el clic derecho de `lugar` (SDK 1.58);
+    cada una se lanza como su botón de la cinta."""
+    return [(a.property("titulo"), a.trigger) for c in cp.clic_derecho(lugar, catalogo) if (a := acciones.get(c))]
+
+
+def agregar_filas(menu, filas):
+    """Suma `filas` al final de un QMenu, tras un separador."""
+    if filas:
+        menu.addSeparator()
+        for titulo, funcion in filas:
+            menu.addAction(titulo, funcion)
+
+
 class TiraSugerencias(QFrame):
     """La tira de botones. `acciones`: dict clave → QAction de la ventana; se usan su título, su ícono y su globo, y
     el clic dispara la acción."""

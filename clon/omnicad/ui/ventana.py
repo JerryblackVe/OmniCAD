@@ -40,7 +40,7 @@ from . import vista_plugins
 from .entrada_plugins import EntradaPlugins
 from .mas_comando import FiltroMas, _normal, leer_barra, leer_teclas
 from .panel_plugins import BarrasPlugins
-from .sugerencias import TiraSugerencias, comandos_sugeridos, tipos_de_seleccion
+from .sugerencias import TiraSugerencias, comandos_sugeridos, filas_clic_derecho, tipos_de_seleccion
 from ..io_archivos import abrir_externo, proyecto, puente_fusion
 from ..io_archivos import exportar as ex
 from ..nucleo import aislado
@@ -384,6 +384,7 @@ class VentanaPrincipal(QMainWindow):
         from . import acciones_navegador
         self.navegador.menu_elemento = lambda item: acciones_navegador.menu(self, item)
         self.navegador.menu_boceto = lambda item: navegador_boceto.menu(self, item)
+        self.navegador.filas_plugins = self._filas_plugins      # P-513: clic derecho de plugins (SDK 1.58)
         self.navegador.arbol.on_dejar_en_grupo = lambda o, d: navegador_boceto._mover_desde_arbol(self, o, d)
         self.navegador.arbol.on_dejar_cuerpos = lambda ids, g: acciones_navegador.mover_cuerpos(self, ids, g)
         self.area.anclar_arriba_izq(self.navegador)
@@ -425,6 +426,7 @@ class VentanaPrincipal(QMainWindow):
             self.acciones[f"filtro_{grupo}"].setChecked(True)
 
         self.timeline = PanelTimeline()
+        self.timeline.filas_plugins = self._filas_plugins
         self.timeline.estado.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.timeline.layout().setStretchFactor(self.timeline.estado, 1)
         self.timeline.estado.installEventFilter(self)
@@ -3044,8 +3046,13 @@ class VentanaPrincipal(QMainWindow):
         if panel is not None:
             panel.aceptar()
 
-    def _contexto_radial(self):
-        """Lista de debajo del menú radial: comandos según lo elegido, vista, aislar y espacios de trabajo."""
+    def _filas_plugins(self, lugar):
+        """P-513: filas de las herramientas de plugin que piden el clic derecho de `lugar` (SDK 1.58)."""
+        return filas_clic_derecho(lugar, self.acciones, self.tira.catalogo)
+
+    def _contexto_radial(self, fondo=False):
+        """Lista de debajo del menú radial: comandos según lo elegido, vista, aislar y espacios de trabajo. `fondo`:
+        el clic cayó en la vista vacía."""
         from .comandos import CATALOGO
         filas = []
         tipos = tipos_de_seleccion(self.seleccion)
@@ -3075,6 +3082,9 @@ class VentanaPrincipal(QMainWindow):
         for clave, texto in (("encuadre", "Encuadre"), ("zoom", "Zoom"), ("orbita", "Órbita")):
             if clave in modos:
                 filas.append((texto, modos[clave].trigger))
+        lugar = "boceto" if self.modo_boceto.activo else "fondo" if fondo else None
+        if lugar and (propias := self._filas_plugins(lugar)):
+            filas += [None, *propias]
         filas.append(None)
         filas += [("Renderizar", lambda: self.abrir_espacio("render")),
                   ("Animación", lambda: self.abrir_espacio("animacion")),
@@ -3091,11 +3101,11 @@ class VentanaPrincipal(QMainWindow):
             panel = self.panel
             if panel.comando.puede_quitar_color(panel, hit):
                 filas.append(("Quitar color propio", lambda: panel.comando.quitar_color(panel, hit)))
-        return self.abrir_menu_radial(pos_global, filas)
+        return self.abrir_menu_radial(pos_global, filas, fondo=hit is None)
 
-    def abrir_menu_radial(self, pos_global, filas=()):
+    def abrir_menu_radial(self, pos_global, filas=(), fondo=False):
         from .menu_radial import MenuRadial
-        contexto = list(filas) if self.panel is not None else self._filas_origen(pos_global) + self._contexto_radial()
+        contexto = list(filas) if self.panel is not None else self._filas_origen(pos_global) + self._contexto_radial(fondo)
         menu = MenuRadial(self._items_radial(), contexto, self)
         menu.abrir(pos_global)
         self._menu_radial = menu

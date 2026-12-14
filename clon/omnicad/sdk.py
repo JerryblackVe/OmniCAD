@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.57"
+VERSION_SDK = "1.58"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -42,6 +42,8 @@ BOCETOS = {}            # plugin_<id>__<nombre> → sdk_boceto.ComandoBoceto (SD
 SIGUIENTES = {}         # tipo de operación → tipo del comando que se abre al aceptar su tarjeta (SDK 1.55)
 MENUS = {}              # plugin_<id>__<nombre> → {plugin, titulo, seccion, herramientas}: submenús de la cinta (SDK 1.38)
 ICONOS = {}             # plugin_<id>__<nombre> → {plugin, titulo, iconos}: paquetes de íconos de la cinta (SDK 1.39)
+CLIC_DERECHO = {}       # plugin_<id>__<nombre> → lugares del clic derecho donde sale la herramienta (SDK 1.58)
+LUGARES_CLIC_DERECHO = ("paso", "navegador", "boceto", "fondo")   # timeline, navegador, dibujo de un boceto, vista vacía
 # Tipos de selección (cada uno es también un filtro del visor) y cómo se los nombra en los mensajes.
 _NOMBRES_SELECCION = {
     "cara": "una cara", "arista": "una arista", "vertice": "un vértice", "cuerpo": "un cuerpo",
@@ -426,7 +428,7 @@ CAPACIDADES = {
     "geo_cara_chaflan_empalme": "1.53", "preferencias_avanzadas": "1.54",
     "pasos_de_tarjeta": "1.55", "tarjetas_encadenadas": "1.55",
     "topes_ampliados": "1.56", "importar_con_informe": "1.57",
-    "exportar_con_opciones": "1.57",
+    "exportar_con_opciones": "1.57", "clic_derecho_en_la_interfaz": "1.58",
 }
 
 
@@ -1298,6 +1300,7 @@ class Plugin:
         self._ubicaciones = {}
         self._temas = {}       # nombre → (título, base, colores)
         self._menus = {}       # nombre → (título, pestaña, grupo, herramientas)
+        self._clic_derecho = {}   # herramienta → lugares
         self._iconos = {}      # nombre → (título, {clave de comando de fábrica: ícono})
         self._eventos = []
         self._preferencias = {}
@@ -1622,6 +1625,24 @@ class Plugin:
             raise ValueError("Un menú lleva al menos una herramienta")
         self._menus[nombre] = (titulo.strip(), pestana, grupo, tuple(herramientas))
 
+    def clic_derecho(self, herramienta, lugares):
+        """SDK 1.58: suma una herramienta de este plugin al menú del clic derecho de otros lugares de la interfaz, además
+        de la cinta: la persona la lanza sin ir a buscar su botón.
+
+        `herramienta`: comando, acción, panel o barra de este plugin (la clase o su TIPO / nombre). `lugares`: de
+        `"paso"` (un paso o una carpeta del timeline), `"navegador"` (un elemento del navegador), `"boceto"` (el dibujo
+        de un boceto en edición y su organización) y `"fondo"` (la vista vacía, sin nada bajo el cursor). La herramienta
+        abre su tarjeta como desde la cinta. La persona puede ocultarla (`set_tool_visibility`) y `list_tool_catalog`
+        la lista en `right_click`. Para el clic derecho de lo elegido (cara, arista, perfil, cuerpo) sigue el
+        `contexto` de cada herramienta.
+        """
+        if herramienta in self._clic_derecho:
+            raise ValueError("Herramienta repetida en el clic derecho del plugin")
+        if (not isinstance(lugares, (list, tuple)) or not lugares
+                or any(lugar not in LUGARES_CLIC_DERECHO for lugar in lugares)):
+            raise ValueError(f"Clic derecho: «lugares» es una lista de {', '.join(LUGARES_CLIC_DERECHO)}")
+        self._clic_derecho[herramienta] = tuple(dict.fromkeys(lugares))
+
     def iconos(self, nombre, titulo, mapa):
         """SDK 1.39: un paquete de íconos que la persona elige en Preferencias › Cinta (o con `set_icon_pack`) y que
         cambia los de los botones de fábrica de OmniCAD; los demás quedan como están.
@@ -1938,6 +1959,19 @@ def _validar_menus(plugin, nombre, comandos):
     return resultado
 
 
+def _validar_clic_derecho(plugin, nombre, comandos):
+    """{plugin_<id>__<herramienta>: lugares} con cada herramienta ya resuelta a un comando, acción, panel o barra."""
+    resultado = {}
+    for h, lugares in plugin._clic_derecho.items():
+        tipo = str(getattr(h, "TIPO", h))
+        if not tipo.startswith("plugin_"):
+            tipo = f"plugin_{nombre}__{tipo}"
+        if tipo not in comandos:
+            raise ValueError(f"Clic derecho: «{h}» no es un comando, acción, panel ni barra de este plugin")
+        resultado[tipo] = lugares
+    return resultado
+
+
 def _validar_iconos(plugin, nombre):
     """{plugin_<id>__<paquete>: {plugin, titulo, iconos}} con solo comandos de fábrica y íconos que se pueden dibujar."""
     from .api import cinta_personal
@@ -2219,6 +2253,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             vistas = _validar_vistas(plugin, nombre)
             temas_de_color = _validar_temas(plugin, nombre)
             menus = _validar_menus(plugin, nombre, comandos)
+            clic_derecho = _validar_clic_derecho(plugin, nombre, comandos)
             paquetes = _validar_iconos(plugin, nombre)
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
@@ -2250,6 +2285,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             VISTAS.update(vistas)
             _temas_ui().PLUGINS.update(temas_de_color)
             MENUS.update(menus)
+            CLIC_DERECHO.update(clic_derecho)
             ICONOS.update(paquetes)
             for evento, funcion in plugin._eventos:
                 _MANEJADORES.setdefault(evento, []).append((nombre, funcion))

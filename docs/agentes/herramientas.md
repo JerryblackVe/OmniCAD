@@ -69,7 +69,7 @@ Archivo, escena, timeline y deshacer.
 | [`reset_shortcuts`](#reset_shortcuts) | sí | Devuelve un comando (o todos) al atajo de fábrica. |
 | [`set_decal`](#set_decal) | sí | Crea o edita una calcomanía sobre una cara, con tamaño, proporción, caras tangentes, opacidad, posición, giro y volteos. |
 | [`decal_view`](#decal_view) | no | Opera una calcomanía como el menú de su fila en el navegador: edit reabre su panel con sus valores (Editar calcomanía), find_in_window la encuadra, find_in_timeline la encuentra en la secuencia temporal y replace_image cambia su archivo de imagen (queda embebido) sin tocar el resto. |
-| [`list_tool_catalog`](#list_tool_catalog) | no | Catálogo único de herramientas de la cinta, nativas y de plugins: ID estable, si se ven, en qué secciones tienen botón grande, a qué menú las suma su plugin y al elegir qué se sugieren. |
+| [`list_tool_catalog`](#list_tool_catalog) | no | Catálogo único de herramientas de la cinta, nativas y de plugins: ID estable, si se ven, en qué secciones tienen botón grande, a qué menú las suma su plugin y al elegir qué se sugieren y en qué lugares del clic derecho salen (right_click: paso, navegador, boceto, fondo). |
 | [`set_tool_visibility`](#set_tool_visibility) | sí | Muestra u oculta herramientas en la cinta y en las sugerencias, sin desregistrarlas (siguen su atajo, la API y editar sus pasos). |
 | [`set_tool_suggestions`](#set_tool_suggestions) | sí | Elige al seleccionar qué cosa se sugiere una herramienta (la tira de comandos sugeridos y el clic derecho). |
 | [`get_ribbon`](#get_ribbon) | no | Lista las secciones de la cinta (pestaña/grupo) con los botones grandes que llevan, en orden, y los de fábrica (Preferencias › Cinta). «SÓLIDO/FAVORITAS» es la sección que cada persona llena. |
@@ -470,7 +470,7 @@ Opera una calcomanía como el menú de su fila en el navegador: edit reabre su p
 
 ### `list_tool_catalog`
 
-Catálogo único de herramientas de la cinta, nativas y de plugins: ID estable, si se ven, en qué secciones tienen botón grande, a qué menú las suma su plugin y al elegir qué se sugieren. No modifica nada.
+Catálogo único de herramientas de la cinta, nativas y de plugins: ID estable, si se ven, en qué secciones tienen botón grande, a qué menú las suma su plugin y al elegir qué se sugieren y en qué lugares del clic derecho salen (right_click: paso, navegador, boceto, fondo). No modifica nada.
 
 - Modifica el documento: no.
 - Parámetros:

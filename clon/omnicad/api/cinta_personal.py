@@ -148,6 +148,19 @@ def menus_de_plugins():
     return MENUS
 
 
+def clic_derecho(lugar, catalogo):
+    """Claves de las herramientas de plugin que piden el clic derecho de `lugar` (SDK 1.58), sin las ocultas."""
+    from ..sdk import CLIC_DERECHO
+    fuera = ocultas(catalogo)
+    return [c for c, lugares in CLIC_DERECHO.items() if lugar in lugares and c not in fuera]
+
+
+def lugares_de(clave):
+    """En qué lugares del clic derecho declaró el plugin su herramienta (SDK 1.58)."""
+    from ..sdk import CLIC_DERECHO
+    return list(CLIC_DERECHO.get(clave, ()))
+
+
 def contextos_de(clave, catalogo):
     """En qué contextos se sugiere la herramienta: lo elegido por la persona, o lo de fábrica (o lo que declara el plugin)."""
     propios = catalogo.get(clave, {}).get("contextos")

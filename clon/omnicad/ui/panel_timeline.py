@@ -28,6 +28,7 @@ from ..timeline.operaciones import OPERACIONES_CUERPO, OpCongelada
 from . import temas
 from .iconos import icono
 from .insignias import icono_con_insignia, insignia_de
+from .sugerencias import agregar_filas
 
 COLORES = {"aviso": QColor(255, 214, 102), "error": QColor(255, 140, 140)}
 MARCADOR = "__marcador__"
@@ -163,6 +164,7 @@ class PanelTimeline(QWidget):
         self.setObjectName("barra_timeline")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.doc = None
+        self.filas_plugins = None           # fn(lugar) → [(título, función)] del clic derecho de plugins (P-513)
         self.color_componente = False
         self.colores_en_lienzo = False      # Mostrar colores de componente también pinta las muestras
         self.muestras = {}                  # id de paso → color de lo último que se dibujó
@@ -560,6 +562,8 @@ class PanelTimeline(QWidget):
             entradas = self.entradas_menu(clave, self.elegidos())
         m = QMenu(self)
         _llenar_menu(m, entradas)
+        if self.filas_plugins is not None:
+            agregar_filas(m, self.filas_plugins("paso"))      # P-513: herramientas de plugins (SDK 1.58)
         m.exec(self.lista.mapToGlobal(pos))
 
 

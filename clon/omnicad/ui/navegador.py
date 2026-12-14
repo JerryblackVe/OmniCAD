@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLay
 from . import formato, iconos, iconos_tema, temas
 from .iconos import icono
 from .insignias import pixmap_con_insignia
+from .sugerencias import agregar_filas
 from .tipos_cuerpo import icono_cuerpo
 
 ROL_ORIGEN = Qt.UserRole + 5          # «creo» | «modifico»: lo resalta en amarillo («De dónde viene esta cara»)
@@ -349,6 +350,7 @@ class Navegador(QFrame):
         self.boceto_edicion = None   # (id del boceto, organización de get_sketch_organization) mientras se edita
         self.menu_elemento = None
         self.menu_boceto = None      # fn(ítem o None) → QMenu de la organización del boceto en edición
+        self.filas_plugins = None    # fn(lugar) → [(título, función)] del clic derecho de plugins (P-513)
         self.setFixedWidth(300)
         cabecera = QFrame(objectName="cabecera_navegador")
         h = QHBoxLayout(cabecera)
@@ -772,13 +774,16 @@ class Navegador(QFrame):
         if en_boceto and (item is None or item.data(0, ROL_TIPO) in TIPOS_BOCETO):
             menu = self.menu_boceto(item)          # objeto, grupo, categoría o área vacía del boceto en edición
             if menu is not None and not menu.isEmpty():
+                self._con_plugins(menu, "boceto")
                 menu.exec(self.arbol.viewport().mapToGlobal(pos))
             return
         if item is None:
             return
         tipo, clave = item.data(0, ROL_TIPO), item.data(0, ROL_CLAVE)
         if tipo in ("raiz", "cuerpo", "grupo", "boceto", "calcomania") and self.menu_elemento is not None:
-            self.menu_elemento(item).exec(self.arbol.viewport().mapToGlobal(pos))
+            menu = self.menu_elemento(item)
+            self._con_plugins(menu, "navegador")
+            menu.exec(self.arbol.viewport().mapToGlobal(pos))
             return
         m = QMenu(self)
         if tipo == "vistas":
@@ -821,7 +826,12 @@ class Navegador(QFrame):
             m.addAction("Mostrar u ocultar", lambda: self.accion.emit("analisis_ojo", clave))
             m.addAction("Suprimir", lambda: self.accion.emit("analisis_borrar", clave))
         if not m.isEmpty():
+            self._con_plugins(m, "navegador")
             m.exec(self.arbol.viewport().mapToGlobal(pos))
+
+    def _con_plugins(self, menu, lugar):
+        if self.filas_plugins is not None:
+            agregar_filas(menu, self.filas_plugins(lugar))
 
     def _plegar(self):
         self.arbol.setVisible(self.arbol.isHidden())

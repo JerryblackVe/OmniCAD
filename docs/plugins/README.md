@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.57** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.58** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -79,7 +79,7 @@ Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay ca
 | [`15_arrastre`](../../clon/tests/plugins_prueba/15_arrastre) | `arrastre` | Una marca que se arrastra con el mouse en la vista y en el boceto; Esc la devuelve |
 | [`16_manipuladores`](../../clon/tests/plugins_prueba/16_manipuladores) | `torre` | Extrusión con flecha, anillo, un asa propia que mueve dos campos y botones flotantes en grupo; una estrella de boceto que se estira |
 | [`17_selectores`](../../clon/tests/plugins_prueba/17_selectores) | `selectores` | Un clic elige la cadena tangente y la lista la muestra; selección por radio, rango y campo en gris (SDK 1.20) |
-| [`18_interfaz`](../../clon/tests/plugins_prueba/18_interfaz) | `mirador` | Una acción en el clic derecho de una cara, un panel con tabla, gráfico e imagen y una barra de botones |
+| [`18_interfaz`](../../clon/tests/plugins_prueba/18_interfaz) | `mirador` | Una acción en el clic derecho de una cara, un panel con tabla, gráfico e imagen, una barra de botones y el panel en el clic derecho del timeline, el navegador, el boceto y la vista vacía |
 | [`19_motores`](../../clon/tests/plugins_prueba/19_motores) | `motores` | Una ficha de fabricación (revisión de impresión y una imagen) y un recorrido de una unión, con los motores que ya trae la app |
 | [`20_personalizar`](../../clon/tests/plugins_prueba/20_personalizar) | `estilo` | Un tema de color, un submenú con dos acciones y un paquete de íconos (SDK 1.37 a 1.39) |
 | [`21_encaje_prueba`](../../clon/tests/plugins_prueba/21_encaje_prueba) | `encaje_prueba` | Cajas modulares tipo Gridfinity con lo que ya hay: una acción que dibuja una cuadrícula de celdas (cada una, un perfil) y una compuesta que levanta un pie en cada celda elegida (test: `test_p498_encaje_prueba.py`) |
@@ -1076,6 +1076,7 @@ plugin.iconos("macizas", "Formas macizas", {"extruir": "cilindro", "vaciado": "e
 |---|---|---|---|
 | `plugin.tema(nombre, título, colores, base=…)` | Un tema de color de toda la app; lo que no nombrás sale de la base (`oscuro_moderno`, `claro_moderno`…) | Preferencias › Apariencia, con el nombre «Título (plugin)» | `list_themes`, `set_theme` |
 | `plugin.menu(nombre, título, herramientas, pestana=…, grupo=…)` | Junta botones de este plugin en un submenú con tu título, en vez de dejarlos sueltos | Cinta (por defecto UTILIDADES › COMPLEMENTOS); cada botón se puede ocultar y el submenú se achica | `list_tool_catalog` (campo `submenu`) |
+| `plugin.clic_derecho(herramienta, lugares)` | Suma una herramienta de este plugin al clic derecho de `"paso"` (timeline), `"navegador"`, `"boceto"` (dibujo y organización del boceto en edición) y `"fondo"` (vista vacía); se lanza como su botón de la cinta (`sdk_minimo="1.58"`; capacidad `clic_derecho_en_la_interfaz`) | Clic derecho; se puede ocultar con `set_tool_visibility` | `list_tool_catalog` (campo `right_click`) |
 | `plugin.iconos(nombre, título, {clave: ícono})` | Cambia los íconos de botones de fábrica: la clave es la de `list_tool_catalog`; el ícono es un nombre de OmniCAD o un PNG cuadrado (≤ 128 px, ≤ 64 KB) | Preferencias › Cinta › Íconos de la cinta | `list_icon_packs`, `set_icon_pack` |
 
 - Un tema con un color que no existe, una base desconocida o un texto que se lee mal sobre su fondo (contraste menor que 4,5)

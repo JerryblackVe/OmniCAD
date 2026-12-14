@@ -47,12 +47,13 @@ def _fila(clave, catalogo, efectivas):
             "source": clave.split("__")[0].removeprefix("plugin_") if cp.de_plugin(clave) else "omnicad",
             "visible": clave not in cp.ocultas(catalogo),
             "ribbon": [s for s, claves in efectivas.items() if clave in claves], "menu": seccion, "submenu": menu["titulo"] if menu else None,
-            "contexts": cp.contextos_de(clave, catalogo), "disabled": deshabilitado.motivo(clave)}
+            "contexts": cp.contextos_de(clave, catalogo), "right_click": cp.lugares_de(clave),
+            "disabled": deshabilitado.motivo(clave)}
 
 
 @herramienta("list_tool_catalog", "documento", "Catálogo único de herramientas de la cinta, nativas y de plugins: ID "
              "estable, si se ven, en qué secciones tienen botón grande, a qué menú las suma su plugin y al elegir qué se "
-             "sugieren. No modifica nada.")
+             "sugieren y en qué lugares del clic derecho salen (right_click: paso, navegador, boceto, fondo). No modifica nada.")
 def list_tool_catalog(sesion, query: str | None = None, source: str | None = None, hidden: bool = False):
     """
     query: texto a buscar en la clave o el título; omitido lista todas.

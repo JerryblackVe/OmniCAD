@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins › clic derecho:** un plugin puede poner una de sus herramientas en el clic derecho del timeline, del navegador, del dibujo de un boceto y de la vista vacía, además de la cinta; se puede ocultar como cualquier botón.
 - **Plugins › formatos de archivo:** un formato de plugin puede traer los cuerpos con su nombre, su color y su árbol de componentes, y un informe de lo que leyó (errores, avisos e información, agrupado, con Copiar y Guardar…); al exportar, la ventana pregunta las opciones que el plugin pidió.
 - **Plugins › tarjetas en pasos y encadenadas:** una tarjeta con muchos campos se reparte en pasos («Medidas», «Tapa»…) con 5 campos a la vista por paso, y un plugin puede abrir otra tarjeta al aceptar la primera con las medidas ya puestas; los asistentes de IA ven la tarjeta con sus pasos.
 - **Plugins › más cabe en pantalla:** un plugin puede mostrar tablas de hasta 16 columnas y 1000 filas, gráficos de hasta 500 valores (ahora también de puntos y de área), barras de hasta 12 botones, 1000 dibujos y 16 controles flotantes en la vista.
