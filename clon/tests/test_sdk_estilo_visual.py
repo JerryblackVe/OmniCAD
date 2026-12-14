@@ -168,3 +168,12 @@ def test_b1232_elegir_a_mano_despues_del_estilo_del_plugin_lo_guarda_el_archivo(
     assert "plugin" not in estilo and estilo["efectos"]["sombras"] is True and estilo["efectos"]["reflejos"] is False
     ventana.aplicar_estado_visor()                       # reabrir: la vista queda como se eligió, no como el plugin
     assert ventana.visor.config.efectos["sombra_suelo"] is True and ventana.visor.config.entorno == "luz_suave"
+
+def test_b1234_el_estilo_del_plugin_tras_elegir_a_mano_cambia_tambien_la_vista(ventana):
+    """Plugin, luego un entorno a mano y de nuevo el plugin: la vista toma el entorno del plugin y no se queda con el de la mano."""
+    ventana.estilo_de_plugin(ESTILO)
+    ventana.cambiar_vista("entorno", "luz_calida")
+    assert ventana.visor.config.entorno == "luz_calida"
+    ventana.estilo_de_plugin(ESTILO)
+    assert ventana.doc.espacios["visor"]["estilo"]["entorno"] == "luz_suave"
+    assert ventana.visor.config.entorno == "luz_suave"

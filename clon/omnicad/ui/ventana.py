@@ -1125,7 +1125,7 @@ class VentanaPrincipal(QMainWindow):
             estilo["entorno"] = valor
         elif (efecto := {"sombra_suelo": "sombras", "reflejo": "reflejos", "suelo": "suelo"}.get(clave[7:])):
             estilo["efectos"] = {**(estilo.get("efectos") or {}), efecto: bool(valor)}
-        self.doc.espacios["visor"] = {**datos, "estilo": estilo}
+        self.doc.espacios["visor"] = self._visor_aplicado = {**datos, "estilo": estilo}   # B-1234: la vista ya lo muestra
         self.doc.modificado = True
 
     def estilo_de_plugin(self, clave):
