@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · B-1221 y B-1218.** B-1221: con la PC cargada un paso pasaba de 0,5 s e iba al proceso aparte, que no ve la carpeta temporal; `activar` fija el umbral. Conftest restaura el estado de `sdk`; test de eventos de v11 al día. 1708 OK juntos; ResourceWarning no reproducido: B-1218 Parcial.
 - **2026-12-13 · P-529 pasos 2-4 (SDK 1.50).** `sdk.geo.desfasar_cara`, `solevar` y `texto_a_caras`; ejemplo geo_ampliada («Perfil con margen», «letrero»). Test: test_p529_geo_ampliada (9). P-529 cerrada.
 - **2026-12-13 · P-526.** Fila de tabla del panel de plugin activable con Enter/Espacio (`_TablaElegible` en `ui/panel_plugins.py`); Tab marca la fila 0. Acepta el ShortcutOverride: Espacio lo robaba un atajo de la ventana. Test: test_sdk_panel_vivo.
 - **2026-12-13 · P-529 paso 1 (SDK 1.47).** `sdk.geo.caja_envolvente` y `sdk.geo.booleano` (unir/cortar/intersecar); firmas fijadas; ejemplo geo_ampliada. Test: test_p529_geo_ampliada. Faltan offset de contorno, loft y texto.

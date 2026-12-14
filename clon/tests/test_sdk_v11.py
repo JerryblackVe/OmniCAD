@@ -140,7 +140,7 @@ def test_eventos_del_documento_y_del_archivo(entorno, tmp_path):
     _, _, cargar = entorno
     plugin = sdk.Plugin(2)
     vistos = []
-    for evento in sdk.EVENTOS:
+    for evento in sdk.EVENTOS[:sdk.EVENTOS.index("arranque")]:       # los de 1.48 en adelante: tests/test_p508_eventos_ciclo.py
         plugin.evento(evento)(lambda doc, detalle, evento=evento: vistos.append((evento, detalle)))
     cargar(plugin)
     doc = Documento()
