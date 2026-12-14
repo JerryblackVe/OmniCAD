@@ -647,8 +647,10 @@ def _sumar_datos_de_plugins(doc, combinada, receta):
         cuerpos = de.get("cuerpos", {})
         _ops, ids = _renumerar(doc, receta["operaciones"], list(cuerpos))
         previo = todo.get(plugin, {})
+        # shortcut: con datos de dos formatos distintos queda el del documento; el plugin los pasa con migrate_plugin_data
         todo[plugin] = {"documento": previo.get("documento") or de.get("documento", {}),
-                        "cuerpos": {**dict(zip(ids, cuerpos.values(), strict=True)), **previo.get("cuerpos", {})}}
+                        "cuerpos": {**dict(zip(ids, cuerpos.values(), strict=True)), **previo.get("cuerpos", {})},
+                        "formato": (previo or de).get("formato", 1)}
     combinada["datos_plugins"] = todo
 
 

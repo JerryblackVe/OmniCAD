@@ -322,7 +322,7 @@ def _descriptor_de_clase(clase):
 _EVENTOS_RAPIDOS = ("puntero", "tecla", "seleccion_cambiada")      # se disparan muchas veces por segundo
 _ATRIBUTOS = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones",
               "_bocetos", "_vistas", "_ubicaciones", "_siguientes", "_temas", "_menus", "_iconos", "_eventos", "_preferencias",
-              "_pref_tipos", "_formatos", "_trabajos", "_clic_derecho")
+              "_pref_tipos", "_formatos", "_trabajos", "_clic_derecho", "_datos_version", "_migraciones")
 
 
 def _manifiesto(plugin):

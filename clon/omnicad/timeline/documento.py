@@ -208,9 +208,26 @@ def datos_plugins_de(datos):
             limpio["documento"] = de["documento"]
         if cuerpos:
             limpio["cuerpos"] = cuerpos
+        formato = de.get("formato")      # P-519: número de formato de sus datos; sin número es el 1
+        if limpio and isinstance(formato, int) and not isinstance(formato, bool) and formato > 1:
+            limpio["formato"] = formato
         if limpio:
             salida[plugin] = limpio
     return salida
+
+
+def _json_de_plugin(datos):
+    """Copia JSON de los datos que un plugin guarda en el archivo; `ErrorDocumento` si no son un dict que entre en JSON
+    o pasan de `TOPE_DATOS_PLUGIN`."""
+    if not isinstance(datos, dict):
+        raise ErrorDocumento(f"Los datos de un plugin son un dict, llegó {type(datos).__name__}.")
+    try:
+        texto = json.dumps(datos, allow_nan=False)
+    except (TypeError, ValueError, RecursionError) as e:
+        raise ErrorDocumento(f"Los datos de un plugin tienen que entrar en JSON: {e}") from e
+    if len(texto) > TOPE_DATOS_PLUGIN:
+        raise ErrorDocumento(f"Los datos del plugin ocupan {len(texto)} caracteres; el máximo es {TOPE_DATOS_PLUGIN}.")
+    return json.loads(texto)
 
 
 def _grupos_de(datos, ids):
@@ -815,30 +832,50 @@ class Documento:
         datos = de.get("documento", {}) if cuerpo is None else de.get("cuerpos", {}).get(cuerpo, {})
         return json.loads(json.dumps(datos))
 
-    def fijar_datos_de_plugin(self, plugin, datos, cuerpo=None):
+    def formato_de_datos_de_plugin(self, plugin):
+        """P-519: número de formato con que `plugin` guardó sus datos en este documento (1 si el archivo no trae número)."""
+        return self.datos_plugins.get(plugin, {}).get("formato", 1)
+
+    def fijar_datos_de_plugin(self, plugin, datos, cuerpo=None, formato=None):
         """Reemplaza lo que `plugin` tiene guardado en el documento o en el cuerpo `cuerpo`; {} lo borra. Es un paso
-        de deshacer. `datos`: un dict que entre en JSON."""
-        if not isinstance(datos, dict):
-            raise ErrorDocumento(f"Los datos de un plugin son un dict, llegó {type(datos).__name__}.")
-        try:
-            texto = json.dumps(datos, allow_nan=False)
-        except (TypeError, ValueError, RecursionError) as e:
-            raise ErrorDocumento(f"Los datos de un plugin tienen que entrar en JSON: {e}") from e
-        if len(texto) > TOPE_DATOS_PLUGIN:
-            raise ErrorDocumento(f"Los datos del plugin ocupan {len(texto)} caracteres; el máximo es {TOPE_DATOS_PLUGIN}.")
-        nuevo = json.loads(texto)
+        de deshacer. `datos`: un dict que entre en JSON. `formato`: el número de formato de los datos del plugin
+        (P-519); sin él se conserva el que tenía."""
+        nuevo = _json_de_plugin(datos)
         antes = self.datos_de_plugin(plugin, cuerpo)
-        if json.dumps(nuevo, sort_keys=True) == json.dumps(antes, sort_keys=True):     # `1 == True`: se compara el JSON
-            return
+        formato_antes = self.formato_de_datos_de_plugin(plugin)
+        formato = formato_antes if formato is None else formato
+        if json.dumps(nuevo, sort_keys=True) == json.dumps(antes, sort_keys=True) and formato == formato_antes:
+            return                      # `1 == True`: se compara el JSON
         self._guardar_para_deshacer()
         de = dict(self.datos_plugins.get(plugin, {}))
         if cuerpo is None:
             de["documento"] = nuevo
         else:
             de["cuerpos"] = {**de.get("cuerpos", {}), cuerpo: nuevo}
+        de["formato"] = formato
         self.datos_plugins = datos_plugins_de({"datos_plugins": {**self.datos_plugins, plugin: de}})   # quita lo vacío
         self.modificado = True
         self._notificar()
+
+    def migrar_datos_de_plugin(self, plugin, transformar, formato):
+        """P-519: pasa TODOS los datos de `plugin` (documento y cuerpos) al formato `formato` en un solo paso de
+        deshacer. `transformar(datos, cuerpo)` recibe una copia (`cuerpo` es None en los del documento) y devuelve el
+        dict nuevo. Si algo falla no se cambia nada. Devuelve False si el plugin no tiene datos guardados."""
+        de = self.datos_plugins.get(plugin)
+        if not de:
+            return False
+        copia = json.loads(json.dumps(de))
+        nuevo = {}
+        if copia.get("documento"):
+            nuevo["documento"] = _json_de_plugin(transformar(copia["documento"], None))
+        if copia.get("cuerpos"):
+            nuevo["cuerpos"] = {cid: _json_de_plugin(transformar(d, cid)) for cid, d in copia["cuerpos"].items()}
+        nuevo["formato"] = formato
+        self._guardar_para_deshacer()
+        self.datos_plugins = datos_plugins_de({"datos_plugins": {**self.datos_plugins, plugin: nuevo}})
+        self.modificado = True
+        self._notificar()
+        return True
 
     def _nombres_cuerpos(self):
         """{id de cuerpo: nombre} de los cuerpos renombrados en el navegador."""

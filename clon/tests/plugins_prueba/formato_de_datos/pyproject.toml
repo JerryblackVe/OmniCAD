@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-notas"
+version = "1.0.0"
+description = "Ejemplo: datos con número de formato y migración de los archivos viejos."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+notas = "omnicad_plugin_notas:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

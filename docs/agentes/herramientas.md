@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-513 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+514 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 61 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 62 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6778,8 +6778,9 @@ Cualquier operación, receta, código y guía.
 | [`answer_plugin_questions`](#answer_plugin_questions) | no | Deja las respuestas a las preguntas que un plugin le hace a la persona (sdk.preguntar): cuando el plugin pregunta ese texto, esta sesión contesta sola. |
 | [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo (bool, int, float, str, secret, list o folder) y ayuda; una lista trae además `choices`. Un secreto nunca se muestra: el valor es «********» si hay uno guardado. |
 | [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo o la configuración de un plugin nativo. |
-| [`get_plugin_data`](#get_plugin_data) | no | Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo. |
+| [`get_plugin_data`](#get_plugin_data) | no | Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo, y el número de formato de esos datos (`version`; 1 si el archivo no trae número). |
 | [`set_plugin_data`](#set_plugin_data) | sí | Guarda datos de un plugin dentro del archivo, en el documento o en un cuerpo: reemplaza los que había y {} los borra. |
+| [`migrate_plugin_data`](#migrate_plugin_data) | sí | Pasa los datos que un plugin cargado guardó en el archivo al formato actual del plugin (sus @migrar_datos encadenadas), en un solo paso de deshacer. |
 | [`check_plugin_package`](#check_plugin_package) | no | Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. |
 | [`test_plugin`](#test_plugin) | no | Prueba un plugin .whl (o su carpeta) con casos de un archivo JSON: entrada, resultado esperado, volumen o caja envolvente. |
 | [`get_plugin_capabilities`](#get_plugin_capabilities) | no | Qué ofrece esta OmniCAD a los plugins: la versión del SDK y cada capacidad opcional (paneles vivos, trabajos largos, macros…) con true o false. |
@@ -7024,7 +7025,7 @@ Cambia preferencias de un plugin activo o la configuración de un plugin nativo.
 
 ### `get_plugin_data`
 
-Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo. Anda aunque el plugin no esté instalado.
+Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo, y el número de formato de esos datos (`version`; 1 si el archivo no trae número). Anda aunque el plugin no esté instalado.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -7042,6 +7043,15 @@ Guarda datos de un plugin dentro del archivo, en el documento o en un cuerpo: re
   - `data` (objeto; obligatorio): objeto JSON de hasta 1 MiB; {} borra lo guardado.
   - `body` (texto; opcional, por defecto `null`): id o nombre del cuerpo; sin él, los datos van en el documento.
 - CLI: `omnicad call set_plugin_data --doc pieza.omnicad plugin=… data=…`
+
+### `migrate_plugin_data`
+
+Pasa los datos que un plugin cargado guardó en el archivo al formato actual del plugin (sus @migrar_datos encadenadas), en un solo paso de deshacer. Al abrir un archivo ya se hace solo; sirve si el plugin se activó después. Lo que ya está al día no figura en `plugins`.
+
+- Modifica el documento: sí, es un paso de deshacer.
+- Parámetros:
+  - `plugin` (texto; opcional, por defecto `""`): id del plugin; vacío revisa todos los que tienen datos en el archivo.
+- CLI: `omnicad call migrate_plugin_data --doc pieza.omnicad`
 
 ### `check_plugin_package`
 

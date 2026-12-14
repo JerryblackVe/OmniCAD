@@ -55,8 +55,9 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Para que salga junto a las herramientas nativas: `pestana`, `grupo` y `contexto` en `plugin.comando`
    (`sdk_minimo="1.6"`; README de plugins › «Dónde aparece»).
    Guardar datos del plugin dentro del archivo (del diseño o de un cuerpo): `plugin.guardar_datos` / `plugin.datos`
-   (`sdk_minimo="1.16"`; README de plugins › «Datos dentro del archivo»; ejemplo `12_datos`).
-   Un agente los lee y escribe con `get_plugin_data` y `set_plugin_data`, también sin el plugin.
+   (`sdk_minimo="1.16"`; README de plugins › «Datos dentro del archivo»; ejemplo `12_datos`). Si cambia su forma:
+   `plugin.datos_version(n)` + `@plugin.migrar_datos(desde, hasta)` migran al abrir (1.59; ejemplo `formato_de_datos`).
+   Un agente: `get_plugin_data` / `set_plugin_data` / `migrate_plugin_data`, también sin el plugin.
    Botón sin paso en el timeline que usa cualquier herramienta (boceto, unión, color, exportar):
    `@plugin.accion` + `sdk.llamar` (`sdk_minimo="1.7"`; README de plugins › «Acciones»).
    Juntar comandos que ya existen en un solo paso editable, sin geometría propia: `sdk.Compuesta` con su método `pasos`

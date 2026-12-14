@@ -363,7 +363,8 @@ def _id_de_plugin(plugin):
 
 
 @herramienta("get_plugin_data", "avanzado", "Lee lo que un plugin guardó dentro del archivo, en el documento o en un "
-             "cuerpo. Anda aunque el plugin no esté instalado.")
+             "cuerpo, y el número de formato de esos datos (`version`; 1 si el archivo no trae número). Anda aunque el "
+             "plugin no esté instalado.")
 def get_plugin_data(sesion, plugin: str = "", body: str | None = None):
     """
     plugin: id del plugin; vacío devuelve solo qué plugins tienen datos guardados (con body, en ese cuerpo).
@@ -374,8 +375,11 @@ def get_plugin_data(sesion, plugin: str = "", body: str | None = None):
     if not plugin:
         return {"plugins": sorted(p for p, de in doc.datos_plugins.items() if cid is None or cid in de.get("cuerpos", {}))}
     _id_de_plugin(plugin)
+    cargado = sdk.CARGADOS.get(plugin)
     return {"plugin": plugin, "body": cid, "data": doc.datos_de_plugin(plugin, cid),
-            "bodies_with_data": sorted(doc.datos_plugins.get(plugin, {}).get("cuerpos", {}))}
+            "bodies_with_data": sorted(doc.datos_plugins.get(plugin, {}).get("cuerpos", {})),
+            "version": doc.formato_de_datos_de_plugin(plugin),
+            "current_version": None if cargado is None else cargado._datos_version}
 
 
 @herramienta("set_plugin_data", "avanzado", "Guarda datos de un plugin dentro del archivo, en el documento o en un "
@@ -388,8 +392,26 @@ def set_plugin_data(sesion, plugin: str, data: dict, body: str | None = None):
     """
     _id_de_plugin(plugin)
     cid = None if body is None else sesion.cuerpo(body).id
-    sesion.doc.fijar_datos_de_plugin(plugin, data, cid)
-    return {"plugin": plugin, "body": cid, "data": sesion.doc.datos_de_plugin(plugin, cid)}
+    sdk.fijar_datos(sesion.doc, plugin, data, cid)
+    return {"plugin": plugin, "body": cid, "data": sesion.doc.datos_de_plugin(plugin, cid),
+            "version": sesion.doc.formato_de_datos_de_plugin(plugin)}
+
+
+@herramienta("migrate_plugin_data", "avanzado", "Pasa los datos que un plugin cargado guardó en el archivo al formato "
+             "actual del plugin (sus @migrar_datos encadenadas), en un solo paso de deshacer. Al abrir un archivo ya "
+             "se hace solo; sirve si el plugin se activó después. Lo que ya está al día no figura en `plugins`.",
+             modifica=True)
+def migrate_plugin_data(sesion, plugin: str = ""):
+    """
+    plugin: id del plugin; vacío revisa todos los que tienen datos en el archivo.
+    """
+    if plugin:
+        _id_de_plugin(plugin)
+    hechos = sdk.migrar_datos_del_documento(sesion.doc, solo=plugin or None)
+    for nombre, info in hechos.items():
+        if info["state"] != "migrated":
+            sesion.avisar(info["message"])
+    return {"plugins": hechos, "migrated": sorted(n for n, i in hechos.items() if i["state"] == "migrated")}
 
 
 @herramienta("check_plugin_package", "avanzado", "Revisa un paquete de plugin (.whl o .omplugin) sin importar ni "

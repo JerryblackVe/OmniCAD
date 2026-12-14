@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.58** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.59** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -67,6 +67,7 @@ Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay ca
 | [`04_extrusion`](../../clon/tests/plugins_prueba/04_extrusion) | `extrusion` | Extruye perfiles de un boceto (con huecos) y sigue a sus cotas; los perfiles se eligen en la vista (o por MCP y CLI) y la distancia se mueve con una flecha |
 | [`05_accion`](../../clon/tests/plugins_prueba/05_accion) | `bisagra` | Acción: dibuja dos alas, las une con una bisagra y pinta una, en un solo paso de deshacer |
 | [`06_formato`](../../clon/tests/plugins_prueba/06_formato) | `off` | Formato propio: abre, inserta y exporta mallas OFF |
+| [`formato_de_datos`](../../clon/tests/plugins_prueba/formato_de_datos) | `notas` | Guarda notas con número de formato y migra los archivos viejos (1→2→3) al abrirlos, en un solo paso de deshacer |
 | [`formato_con_informe`](../../clon/tests/plugins_prueba/formato_con_informe) | `piezas` | Formato `.pzs`: importa con nombres, colores, árbol e informe; exporta con opciones (SDK 1.56) |
 | [`07_eventos`](../../clon/tests/plugins_prueba/07_eventos) | `historial` | Un manejador corto por cada evento de SDK 1.10; un panel y una herramienta dicen qué pasó |
 | [`08_compuesta`](../../clon/tests/plugins_prueba/08_compuesta) | `soporte` | Herramienta compuesta: extruye un perfil, redondea las esquinas y agujerea, en un solo paso editable |
@@ -173,7 +174,7 @@ puede cambiar sin aviso.
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
 | Campos | `celdas_validas` (SDK 1.40): comprueba y ordena lo que llega a un campo «celdas» |
 | Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor`, `Triada` (SDK 1.28), `AsaPropia` (SDK 1.24), `AsaBoceto` |
-| Datos dentro del archivo | `plugin.datos`, `plugin.guardar_datos` (SDK 1.16) |
+| Datos dentro del archivo | `plugin.datos`, `plugin.guardar_datos` (SDK 1.16), `plugin.datos_version`, `plugin.migrar_datos` (SDK 1.59) |
 | Errores de herramientas | `error` |
 
 Un plugin que importa módulos internos sigue cargando, pero puede romperse con una versión nueva de OmniCAD.
@@ -1352,6 +1353,42 @@ nota = plugin.datos(sesion, valores["pieza"]).get("nota")                       
 - Un agente los lee y escribe con `get_plugin_data` y `set_plugin_data`, también sin el plugin instalado.
 
 Ejemplo completo: [`12_datos`](../../clon/tests/plugins_prueba/12_datos).
+
+### Cambiar lo que guardás sin romper los archivos viejos (SDK 1.59)
+
+Cuando tu plugin cambia la forma de sus datos (renombra una clave, suma un campo), los archivos ya guardados traen la
+forma vieja. Ponele un número de formato y una migración por cada cambio. Pide `sdk_minimo="1.59"`.
+
+```python
+plugin.datos_version(3)                       # el formato con que guarda hoy (sin declararlo, es el 1)
+
+@plugin.migrar_datos(1, 2)
+def de_1_a_2(datos, cuerpo):                  # `cuerpo` es None en los datos del diseño, o el id de la pieza
+    return {"texto": datos.get("nota", "")}   # devuelve el dict nuevo
+
+@plugin.migrar_datos(2, 3)
+def de_2_a_3(datos, cuerpo):
+    return {**datos, "donde": "documento" if cuerpo is None else cuerpo}
+```
+
+- El número se guarda en el archivo junto a los datos; un archivo **sin número se lee como formato 1**.
+- Al abrir un archivo con datos de un formato más viejo, OmniCAD corre las migraciones encadenadas (1→2→3) sobre el
+  diseño y sobre cada cuerpo, **antes** del evento `documento_abierto`, y todo queda en **un solo paso de deshacer**. El
+  archivo queda modificado: al guardar se escribe el número nuevo.
+- Una migración recibe una copia y devuelve el dict nuevo (hasta 1 MiB). Si una falla, **no se cambia nada** y el
+  plugin sigue viendo los datos viejos: `migrate_plugin_data` dice por qué.
+- Hay que cubrir cada formato desde el 1 hasta `datos_version` (se admiten saltos: `migrar_datos(1, 3)`) y ninguna puede
+  pasarse de él, o el plugin no carga y `list_plugins` dice cuál falta.
+- Un archivo con datos de un formato **más nuevo** que el del plugin no se toca, y `guardar_datos` se niega a escribir
+  encima (te avisa: actualizá el plugin).
+- `guardar_datos` anota solo el formato actual; antes pasa lo viejo que hubiera, así nunca quedan dos formatos mezclados.
+- Un agente: `get_plugin_data` devuelve `version` (la del archivo) y `current_version` (la del plugin cargado);
+  `migrate_plugin_data` migra a mano (sirve si activás el plugin con el archivo ya abierto). Sin el plugin cargado los
+  datos viejos quedan tal cual.
+- Plugins en un proceso aparte: las migraciones viajan con el plugin; no se probaron con uno aislado.
+- Para saber si esta OmniCAD lo tiene: `sdk.ofrece("datos_con_formato")`.
+
+Ejemplo: [`formato_de_datos`](../../clon/tests/plugins_prueba/formato_de_datos) (test: `test_p519_formato_datos.py`).
 
 ## Probar mientras lo hacés
 

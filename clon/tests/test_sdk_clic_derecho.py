@@ -84,7 +84,7 @@ def test_el_catalogo_lista_los_lugares_y_ocultar_la_saca(activar, monkeypatch, t
 
 
 def test_sdk_ofrece_la_capacidad():
-    assert sdk.VERSION_SDK == "1.58" and sdk.ofrece("clic_derecho_en_la_interfaz")
+    assert sdk._version(sdk.VERSION_SDK) >= (1, 58) and sdk.ofrece("clic_derecho_en_la_interfaz")
 
 
 # ---------------------------------------------------------------- la ventana

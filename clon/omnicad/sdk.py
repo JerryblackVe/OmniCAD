@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.58"
+VERSION_SDK = "1.59"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -429,6 +429,7 @@ CAPACIDADES = {
     "pasos_de_tarjeta": "1.55", "tarjetas_encadenadas": "1.55",
     "topes_ampliados": "1.56", "importar_con_informe": "1.57",
     "exportar_con_opciones": "1.57", "clic_derecho_en_la_interfaz": "1.58",
+    "datos_con_formato": "1.59",
 }
 
 
@@ -681,6 +682,65 @@ def emitir(evento, doc, detalle, solo=None):
             funcion(doc, detalle)
         except Exception:
             _LOG.exception("El plugin %s falló en el evento %s", nombre, evento)
+
+
+def migrar_datos_del_documento(doc, solo=None):
+    """SDK 1.59: pasa los datos que cada plugin cargado guardó en `doc` al formato actual de ese plugin
+    (`Plugin.datos_version`), con sus `@migrar_datos` encadenadas y en un solo paso de deshacer por plugin. Corre al
+    abrir un archivo, antes del evento `documento_abierto`, y con `migrate_plugin_data`. Devuelve
+    {plugin: {"from", "to", "state": "migrated" | "newer" | "error", "message"}}; lo que ya está al día no figura.
+    Un plugin que falla o que es más viejo que el archivo no toca nada y no corta nada."""
+    from .nucleo import aislado
+    resultado = {}
+    if aislado.EN_HIJO:
+        return resultado
+    for nombre in sorted(doc.datos_plugins):
+        plugin = CARGADOS.get(nombre)
+        if plugin is None or solo not in (None, nombre):
+            continue
+        actual, meta = doc.formato_de_datos_de_plugin(nombre), plugin._datos_version
+        if actual == meta:
+            continue
+        info = {"from": actual, "to": actual}
+        resultado[nombre] = info
+        if actual > meta:
+            info.update(state="newer", message=f"Los datos de «{nombre}» están en el formato {actual} y este plugin llega "
+                                               f"al {meta}: se dejaron como estaban. Actualizá el plugin.")
+            continue
+        pasos, cadena, v = {d: (h, f) for d, h, f in plugin._migraciones}, [], actual
+        while v < meta and v in pasos:
+            v, funcion = pasos[v]
+            cadena.append(funcion)
+        if v != meta:
+            info.update(state="error", message=f"«{nombre}» no sabe pasar sus datos del formato {v} al {meta}: falta su migración.")
+            continue
+
+        def pasar(datos, cuerpo, cadena=cadena):
+            for funcion in cadena:
+                datos = funcion(datos, cuerpo)
+            return datos
+
+        try:
+            doc.migrar_datos_de_plugin(nombre, pasar, meta)
+        except Exception as e:      # un plugin ajeno: la migración falló y el archivo queda como estaba
+            _LOG.exception("El plugin %s falló al migrar sus datos", nombre)
+            info.update(state="error", message=f"La migración de los datos de «{nombre}» falló: {e}")
+        else:
+            info.update(to=meta, state="migrated")
+    return resultado
+
+
+def fijar_datos(doc, plugin, datos, cuerpo=None):
+    """Guarda los datos de `plugin` en `doc` con el formato actual del plugin si está cargado (antes pasa lo viejo que
+    hubiera, para no mezclar dos formatos). `ValueError` si los datos guardados son de un formato más nuevo o no se
+    pudieron migrar."""
+    cargado = CARGADOS.get(plugin)
+    if cargado is None:
+        return doc.fijar_datos_de_plugin(plugin, datos, cuerpo)
+    malo = migrar_datos_del_documento(doc, solo=plugin).get(plugin)
+    if malo and malo["state"] != "migrated":
+        raise ValueError(malo["message"])
+    return doc.fijar_datos_de_plugin(plugin, datos, cuerpo, cargado._datos_version)
 
 
 def latido(doc, forzar=False, ahora=None):
@@ -1301,6 +1361,8 @@ class Plugin:
         self._temas = {}       # nombre → (título, base, colores)
         self._menus = {}       # nombre → (título, pestaña, grupo, herramientas)
         self._clic_derecho = {}   # herramienta → lugares
+        self._datos_version = 1   # SDK 1.59: número de formato de los datos que este plugin guarda en el archivo
+        self._migraciones = []    # SDK 1.59: (formato de origen, formato de destino, función)
         self._iconos = {}      # nombre → (título, {clave de comando de fábrica: ícono})
         self._eventos = []
         self._preferencias = {}
@@ -1491,7 +1553,34 @@ class Plugin:
         `{}` lo borra. `datos`: un dict que entre en JSON, de hasta 1 MiB. Es un paso de deshacer, viaja con el archivo
         y se conserva aunque el plugin no esté. Se usa en herramientas y acciones, nunca en `ejecutar` ni en eventos."""
         cuerpo = None if cuerpo is None else sesion.cuerpo(cuerpo).id
-        sesion.doc.fijar_datos_de_plugin(self._id_cargado(), datos, cuerpo)
+        fijar_datos(sesion.doc, self._id_cargado(), datos, cuerpo)
+
+    def datos_version(self, numero):
+        """SDK 1.59: el número de formato (entero desde 1) con que este plugin guarda sus datos en el archivo. Se anota
+        junto a los datos; un archivo sin número se lee como formato 1. Al abrir un archivo con datos de un formato más
+        viejo, OmniCAD los pasa a este con las `@plugin.migrar_datos` en un solo paso de deshacer. Sin declararlo es 1."""
+        if not isinstance(numero, int) or isinstance(numero, bool) or numero < 1:
+            raise ValueError(f"datos_version: un entero desde 1, llegó {numero!r}")
+        self._datos_version = numero
+
+    def migrar_datos(self, desde, hasta):
+        """SDK 1.59: declara `funcion(datos, cuerpo)` que pasa los datos guardados del formato `desde` al `hasta` (las
+        dos, enteros con `desde < hasta`). `datos` es una copia de lo guardado en el documento (`cuerpo` es None) o en un
+        cuerpo (`cuerpo` es su id) y devuelve el dict nuevo. Se encadenan: 1→2 y 2→3 llevan un archivo viejo al 3. Si
+        una falla no se cambia nada y `migrate_plugin_data` dice por qué. Hay que cubrir cada formato hasta
+        `datos_version`, o el plugin no carga."""
+        if any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in (desde, hasta)) or hasta <= desde:
+            raise ValueError(f"migrar_datos: dos enteros desde 1 con desde < hasta, llegó ({desde!r}, {hasta!r})")
+        if any(d == desde for d, _h, _f in self._migraciones):
+            raise ValueError(f"migrar_datos: ya hay una migración desde el formato {desde}")
+
+        def declarar(funcion):
+            if not callable(funcion):
+                raise ValueError("migrar_datos: la migración debe ser una función")
+            self._migraciones.append((desde, hasta, funcion))
+            return funcion
+
+        return declarar
 
     def _id_cargado(self):
         if self.id is None:
@@ -1959,6 +2048,18 @@ def _validar_menus(plugin, nombre, comandos):
     return resultado
 
 
+def _validar_migraciones(plugin, nombre):
+    """Cada formato desde el 1 hasta `datos_version` tiene su migración y ninguna se pasa de él (SDK 1.59)."""
+    pasos, v = {d: h for d, h, _f in plugin._migraciones}, 1
+    while v < plugin._datos_version and v in pasos:
+        v = pasos[v]
+    if v < plugin._datos_version:
+        raise ValueError(f"Datos en el archivo: falta la migración desde el formato {v} (datos_version es "
+                         f"{plugin._datos_version})")
+    if any(h > plugin._datos_version for h in pasos.values()):
+        raise ValueError(f"Datos en el archivo: una migración pasa de datos_version ({plugin._datos_version})")
+
+
 def _validar_clic_derecho(plugin, nombre, comandos):
     """{plugin_<id>__<herramienta>: lugares} con cada herramienta ya resuelta a un comando, acción, panel o barra."""
     resultado = {}
@@ -2254,6 +2355,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             temas_de_color = _validar_temas(plugin, nombre)
             menus = _validar_menus(plugin, nombre, comandos)
             clic_derecho = _validar_clic_derecho(plugin, nombre, comandos)
+            _validar_migraciones(plugin, nombre)
             paquetes = _validar_iconos(plugin, nombre)
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
                 # El separador doble evita colisiones entre IDs y nombres de herramienta.
