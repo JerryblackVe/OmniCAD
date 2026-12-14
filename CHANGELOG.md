@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins › formas sin boceto:** un plugin puede armar una cara plana desde puntos y arcos y achaflanar o redondear aristas de cualquier forma, sin dibujar un boceto (ejemplo: una ranura con extremos redondos).
 - **Plugins › herramientas compuestas:** una herramienta de plugin armada con pasos existentes puede citar cualquiera de sus cuerpos por orden de creación (el primero, el penúltimo…), no solo el último, así une o modifica dos cuerpos propios sin calcular sus nombres a mano.
 - **Plugins › vitrina:** hay una lista de plugins oficiales de ejemplo y un tema de GitHub (`omnicad-plugin`) para encontrar los de la comunidad; los asistentes de IA y la línea de comandos la consultan con una herramienta, y la guía explica cómo publicar el tuyo.
 - **Plugins › avisos nuevos:** un plugin puede enterarse de cuándo arranca, de que vas a guardar, de que exportaste un archivo y de que el diseño terminó de recalcularse, y puede repetir una tarea cada cierto tiempo (temporizador).
