@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
+import os
 import re
 import subprocess
 import sys
@@ -191,6 +192,9 @@ def test_entero_acepta_float_entero(temporales):
 def test_importar_api_no_carga_qt():
     raiz = Path(__file__).resolve().parent.parent
     codigo = "import sys; import omnicad.api; assert 'PySide6' not in sys.modules, 'carga PySide6'; assert 'mcp' not in sys.modules; print('ok')"
-    r = subprocess.run([sys.executable, "-c", codigo], cwd=raiz, capture_output=True, text=True, timeout=120)
+    # B-1238: sin esto OpenBLAS reserva ~700 MB al importar numpy y, con la PC cargada de otras sesiones, falla con
+    # «Memory allocation still failed» / MemoryError (20 de 40 corridas con 4 a la vez; con un hilo, 0 de 40).
+    entorno = {**os.environ, "OPENBLAS_NUM_THREADS": "1"}
+    r = subprocess.run([sys.executable, "-c", codigo], cwd=raiz, env=entorno, capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "ok"
