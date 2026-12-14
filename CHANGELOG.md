@@ -97,6 +97,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins nativos:** cola compartida con hasta dos motores simultáneos, turno exclusivo opcional y cancelación en espera. Revalidación de contenido y configuración al llegar el turno; no liberar el cupo, incluso al caer su dueño, hasta confirmar la terminación del motor y sus hijos. Lanzar varias tareas juntas ya no falla: esperan su turno, y un resultado rechazado muestra el motivo. Cuando un agente pide o reintenta una tarea con la app abierta, la ventana no se traba mientras arranca.
 - **Plugins nativos:** encadenar una salida guardada con la entrada de otra tarea, sin exportar ni volver a importar el archivo.
 - **Plugins nativos:** las tareas pueden usar GPU CUDA opcional; sin GPU detectable, usan CPU y lo avisan.
+- **Plugins nativos:** un agente solo instala o actualiza un paquete si presenta el hash que le dio la revisión en seco; si el archivo cambió entre revisarlo e instalarlo, no se instala nada.
 - **Plugins nativos:** mapas de color de campos escalares VTK/VTU y gráficos de dispersión CSV, con vista, botón «Guardar vista…» y exportación SVG sin modificar el diseño.
 - **Plugins nativos:** opción de reutilizar resultados de tareas deterministas cuando no cambian entradas, argumentos, configuración ni paquete.
 - **Plugins nativos:** aviso de firma del publicador y huella de clave, con rechazo de firmas inválidas y de cambios de clave al actualizar.

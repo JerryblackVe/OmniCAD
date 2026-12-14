@@ -160,18 +160,43 @@ def test_ningun_modulo_del_catalogo_concede():
 
 
 def test_herramienta_instala_sin_autorizar(datos, tmp_path):
-    respuesta = api.llamar(api.Sesion(), "install_native_plugin", {"path": str(_paquete(tmp_path))})
+    paquete = _paquete(tmp_path)
+    en_seco = api.llamar(api.Sesion(), "check_plugin_package", {"path": str(paquete)})["result"]
+    respuesta = api.llamar(api.Sesion(), "install_native_plugin", {"path": str(paquete), "sha256": en_seco["sha256"]})
     assert respuesta["ok"], respuesta
+    assert respuesta["result"]["sha256"] == en_seco["sha256"]
     nativos = api.llamar(api.Sesion(), "list_plugins", {})["result"]["native_plugins"]
     assert [(p["id"], p["granted"]) for p in nativos] == [("motor", False)]
     ajuste = api.llamar(api.Sesion(), "set_plugin_settings", {"plugin": "motor", "values": {"precision": 4}})
     assert {s["key"]: s["value"] for s in ajuste["result"]["settings"]} == {"precision": 4, "modo": "rapido"}
     revision = api.llamar(api.Sesion(), "check_plugin_package", {"path": str(_paquete(tmp_path, "2.0.0"))})
     assert revision["result"]["kind"] == "native" and revision["result"]["tasks"] == ["escalar"]
-    falta = api.llamar(api.Sesion(), "install_native_plugin", {"path": str(tmp_path / "no.omplugin")})
+    falta = api.llamar(api.Sesion(), "install_native_plugin", {"path": str(tmp_path / "no.omplugin"), "sha256": "0" * 64})
     assert falta["error_kind"] == "FILE_NOT_FOUND"
     assert api.llamar(api.Sesion(), "uninstall_native_plugin", {"plugin": "motor"})["ok"]
     assert api.llamar(api.Sesion(), "list_plugins", {})["result"]["native_plugins"] == []
+
+
+def test_instalar_exige_el_hash_de_la_revision_en_seco(datos, tmp_path):
+    """P-518: sin hash, con hash mal escrito o de otro archivo, no se instala ni se actualiza nada."""
+    sesion = api.Sesion()
+    v1, v2 = _paquete(tmp_path), _paquete(tmp_path, "2.0.0")
+    hash1 = api.llamar(sesion, "check_plugin_package", {"path": str(v1)})["result"]["sha256"]
+    hash2 = api.llamar(sesion, "check_plugin_package", {"path": str(v2)})["result"]["sha256"]
+    assert hash1 != hash2 and len(hash1) == 64
+    sin_hash = api.llamar(sesion, "install_native_plugin", {"path": str(v1)})
+    assert sin_hash["error_kind"] == "INVALID_ARGUMENTS"
+    mal_escrito = api.llamar(sesion, "install_native_plugin", {"path": str(v1), "sha256": "abc"})
+    assert mal_escrito["error_kind"] == "INVALID_ARGUMENTS"
+    cambiado = api.llamar(sesion, "install_native_plugin", {"path": str(v1), "sha256": hash2})
+    assert cambiado["error_kind"] == "PACKAGE_CHANGED"
+    assert api.llamar(sesion, "list_plugins", {})["result"]["native_plugins"] == []
+    assert api.llamar(sesion, "install_native_plugin", {"path": str(v1), "sha256": hash1.upper()})["ok"]
+    viejo = api.llamar(sesion, "update_native_plugin", {"plugin": "motor", "path": str(v2), "sha256": hash1})
+    assert viejo["error_kind"] == "PACKAGE_CHANGED"
+    assert gestor.instalados()["motor"]["manifest"]["version"] == "1.0.0"
+    assert api.llamar(sesion, "update_native_plugin", {"plugin": "motor", "path": str(v2), "sha256": hash2})["ok"]
+    assert gestor.instalados()["motor"]["manifest"]["version"] == "2.0.0"
 
 
 def test_extraccion_detecta_cambio(datos, tmp_path):

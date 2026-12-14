@@ -1,4 +1,5 @@
 """SDK 1.1: campos nuevos, errores legibles, versión, eventos, preferencias, paneles y empaquetado (P-240)."""
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -220,7 +221,8 @@ def test_empaquetar_revisar_e_instalar(monkeypatch, tmp_path):
     ruta = Path(respuesta["result"]["path"])
     assert ruta.name == "omnicad_plugin_placa-1.0.0-py3-none-any.whl" and respuesta["result"]["id"] == "placa"
     revision = api.llamar(sesion, "check_plugin_package", {"path": str(ruta)})
-    assert {k: v for k, v in revision["result"].items() if k != "touches"} == {"id": "placa", "entry_point": "omnicad_plugin_placa:plugin", "valid": True}     # `touches`: P-465 (test_sdk_permisos)
+    assert {k: v for k, v in revision["result"].items() if k not in ("touches", "sha256")} == {"id": "placa", "entry_point": "omnicad_plugin_placa:plugin", "valid": True}     # `touches`: P-465 (test_sdk_permisos)
+    assert revision["result"]["sha256"] == hashlib.sha256(ruta.read_bytes()).hexdigest()     # P-518
     assert sdk.instalar_plugin(ruta) == "placa"
     assert sdk.plugins_instalados() == {"placa": 1}
     (tmp_path / "vacia").mkdir()

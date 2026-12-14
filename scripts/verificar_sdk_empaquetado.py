@@ -7,6 +7,7 @@ lee sus recursos, actualiza, desinstala y revisa que no queden procesos ni tempo
 Uso (desde la raíz del repo): clon/.venv/Scripts/python.exe scripts/verificar_sdk_empaquetado.py [carpeta_congelada]
 La carpeta puede ser la congelada o una instalada con el `.exe` de Inno Setup (misma estructura; probado con /CURRENTUSER y otro AppId para no pisar una instalación real).
 """
+import hashlib
 import json
 import os
 import shutil
@@ -71,7 +72,7 @@ def main():
 def _verificar(cli, env, datos):
     c, r = llamar(cli, env, "list_plugins")
     paso("app congelada arranca sin Python ni red y lista plugins", c == 0 and r.get("ok"), r.get("raw", ""))
-    c, r = llamar(cli, env, "install_native_plugin", path=str(PAQUETE))
+    c, r = llamar(cli, env, "install_native_plugin", path=str(PAQUETE), sha256=hashlib.sha256(PAQUETE.read_bytes()).hexdigest())
     paso("instala el .omplugin e inactivo hasta autorizar", c == 0 and r.get("ok") and r["result"].get("granted") is False, r)
     instalado = datos / "OmniCAD" / "plugins_nativos" / "motor_nativo"
     paso("extraído una vez en la carpeta de datos", instalado.exists(), list(instalado.glob("*"))[:3] if instalado.exists() else "")
@@ -92,7 +93,7 @@ def _verificar(cli, env, datos):
     datos_zip = bytearray(PAQUETE.read_bytes())
     datos_zip[len(datos_zip) // 2] ^= 0xFF
     malo.write_bytes(bytes(datos_zip))
-    c, r = llamar(cli, env, "update_native_plugin", plugin="motor_nativo", path=str(malo))
+    c, r = llamar(cli, env, "update_native_plugin", plugin="motor_nativo", path=str(malo), sha256=hashlib.sha256(malo.read_bytes()).hexdigest())
     paso("actualización con paquete manipulado se rechaza", not r.get("ok"), r.get("mensaje"))
     c, o, e = correr(cli, env, "plugin-task", "motor_nativo", "autoprueba")
     paso("tras la actualización fallida sigue instalado y autorizado", c == 0, (o + e)[-150:])

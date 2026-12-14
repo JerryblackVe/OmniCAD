@@ -21,7 +21,7 @@ En Linux, cambiar --platform a linux-x64 y usar el runtime Linux correspondiente
 La versión indicada debe coincidir EXACTAMENTE con la del runtime.
 
     omnicad call check_plugin_package path=python_externo.omplugin --json
-    omnicad call install_native_plugin path=python_externo.omplugin --json
+    omnicad call install_native_plugin path=python_externo.omplugin sha256=<el de check_plugin_package> --json
 
 Autorizar manualmente en Archivo › Plugins. Luego:
 
@@ -52,7 +52,7 @@ el contenido debe quedar por debajo de 8 GiB incluyendo encabezados;
 el lector de formato 9 acepta hasta 16 GiB extraídos con compresión acotada.
 
     omnicad call check_plugin_package path=ciencia_externa.omplugin --json
-    omnicad call install_native_plugin path=ciencia_externa.omplugin --json
+    omnicad call install_native_plugin path=ciencia_externa.omplugin sha256=<el de check_plugin_package> --json
 
 Autorizar manualmente en Archivo › Plugins, y luego:
 

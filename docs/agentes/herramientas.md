@@ -6791,7 +6791,7 @@ Cualquier operación, receta, código y guía.
 | [`reload_plugin`](#reload_plugin) | sí | Vuelve a cargar un plugin ya activado (.whl, o .omplugin con tarjeta) sin cerrar OmniCAD, para probar un cambio de su código, y recalcula sus pasos. |
 | [`fire_plugin_timers`](#fire_plugin_timers) | sí | Corre los temporizadores de los plugins (@plugin.temporizador) que ya les toca, o todos con force=true: la ventana los dispara sola cada segundo; sin ventana (MCP, CLI) un agente los llama acá. |
 | [`install_native_plugin`](#install_native_plugin) | no | Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. |
-| [`update_native_plugin`](#update_native_plugin) | no | Reemplaza la versión de un plugin nativo instalado. |
+| [`update_native_plugin`](#update_native_plugin) | no | Reemplaza la versión de un plugin nativo instalado, con el `sha256` que dio `check_plugin_package` sobre el archivo nuevo (si cambió, no toca nada). |
 | [`uninstall_native_plugin`](#uninstall_native_plugin) | no | Quita un plugin nativo: borra su paquete, sus archivos y su autorización. |
 | [`list_plugin_tasks`](#list_plugin_tasks) | no | Lista las tareas de los plugins nativos instalados: sus puertos de entrada y salida, argumentos, límites y si se pueden correr y aplicar. |
 | [`start_plugin_task`](#start_plugin_task) | no | Lanza una tarea de un plugin nativo autorizado sobre una copia de los cuerpos o datos elegidos y devuelve con el id del trabajo; get_plugin_task dice cómo va. |
@@ -7056,7 +7056,7 @@ Pasa los datos que un plugin cargado guardó en el archivo al formato actual del
 
 ### `check_plugin_package`
 
-Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. En un .whl, `touches` dice qué toca (lee, cambia el diseño, archivos, internet, otros programas): sale de leer su código, no es un límite.
+Revisa un paquete de plugin (.whl o .omplugin) sin importar ni ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. En un .whl, `touches` dice qué toca (lee, cambia el diseño, archivos, internet, otros programas): sale de leer su código, no es un límite. Devuelve `sha256` del archivo: `install_native_plugin` y `update_native_plugin` lo exigen, así se instala justo lo que se revisó.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -7092,7 +7092,7 @@ La vitrina de plugins: los oficiales de ejemplo (con el enlace de su release cua
 
 ### `download_plugin`
 
-Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y lo revisa sin ejecutarlo, como `check_plugin_package`. Solo https y solo github.com, con tope de tamaño. NO lo instala ni lo activa: la persona lo instala en Archivo › Plugins (con su diálogo de permisos y firma) o con `install_native_plugin`.
+Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y lo revisa sin ejecutarlo, como `check_plugin_package`. Solo https y solo github.com, con tope de tamaño. NO lo instala ni lo activa: la persona lo instala en Archivo › Plugins (con su diálogo de permisos y firma) o con `install_native_plugin` y el `sha256` que devuelve acá.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -7129,22 +7129,24 @@ Corre los temporizadores de los plugins (@plugin.temporizador) que ya les toca, 
 
 ### `install_native_plugin`
 
-Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.
+Instala un plugin nativo .omplugin (motores de Windows o Linux fuera de proceso) sin ejecutarlo. Hace falta el `sha256` que dio `check_plugin_package` (o `download_plugin`) sobre ese mismo archivo: si el archivo cambió, no instala nada. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.
 
 - Modifica el documento: no.
 - Parámetros:
   - `path` (texto; obligatorio): ruta del archivo .omplugin.
-- CLI: `omnicad call install_native_plugin --doc pieza.omnicad path=…`
+  - `sha256` (texto; obligatorio): hash que devolvió check_plugin_package sobre este archivo (64 caracteres hexadecimales).
+- CLI: `omnicad call install_native_plugin --doc pieza.omnicad path=… sha256=…`
 
 ### `update_native_plugin`
 
-Reemplaza la versión de un plugin nativo instalado. Si algo falla queda la anterior entera; la versión nueva vuelve a pedir la autorización de la persona.
+Reemplaza la versión de un plugin nativo instalado, con el `sha256` que dio `check_plugin_package` sobre el archivo nuevo (si cambió, no toca nada). Si algo falla queda la anterior entera; la versión nueva vuelve a pedir la autorización de la persona.
 
 - Modifica el documento: no.
 - Parámetros:
   - `plugin` (texto; obligatorio): ID del plugin nativo instalado; list_plugins lo muestra en native_plugins.
   - `path` (texto; obligatorio): ruta del .omplugin nuevo, con el mismo ID.
-- CLI: `omnicad call update_native_plugin --doc pieza.omnicad plugin=… path=…`
+  - `sha256` (texto; obligatorio): hash que devolvió check_plugin_package sobre el archivo nuevo (64 caracteres hexadecimales).
+- CLI: `omnicad call update_native_plugin --doc pieza.omnicad plugin=… path=… sha256=…`
 
 ### `uninstall_native_plugin`
 

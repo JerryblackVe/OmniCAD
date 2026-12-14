@@ -158,8 +158,9 @@ def test_recorrido_nativo_sin_la_autorizacion_de_la_persona(tmp_path, entorno):
     ruta = str(_paquete(tmp_path / "ciencia.omplugin", paquetes.plataforma_actual()))
     llamar = lambda n, **a: api.llamar(sesion, n, a)    # noqa: E731
 
-    assert llamar("check_plugin_package", path=ruta)["ok"]
-    assert llamar("install_native_plugin", path=ruta)["ok"]
+    revision = llamar("check_plugin_package", path=ruta)
+    assert revision["ok"]
+    assert llamar("install_native_plugin", path=ruta, sha256=revision["result"]["sha256"])["ok"]
     tareas = llamar("list_plugin_tasks", plugin="motor")["result"]["tasks"]
     assert [t["task"] for t in tareas] == ["prueba"]
     assert llamar("get_plugin_dependencies", plugin="motor")["result"]["dependencies"]["motor"]["components"] == ["Ciencia"]

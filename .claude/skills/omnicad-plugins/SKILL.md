@@ -104,8 +104,8 @@ incluido, 9 dependencias científicas. Elegí el más bajo que alcance. Platafor
 
 1. Compilá el motor y armá el paquete con el `empaquetar.py` del ejemplo (formato 6 en adelante lleva `--clave` y
    `--publicador`; la clave privada nunca va dentro del paquete).
-2. `check_plugin_package(path="mi.omplugin")`: ID, tareas y avisos, sin ejecutar nada.
-3. `install_native_plugin(path="mi.omplugin")`: queda **inactivo**. Pedile a la persona Archivo › Plugins › Autorizar
+2. `check_plugin_package(path="mi.omplugin")`: ID, tareas, avisos y `sha256`, sin ejecutar nada.
+3. `install_native_plugin(path="mi.omplugin", sha256="<el del paso 2>")`: si el archivo cambió no instala. Queda **inactivo**. Pedile a la persona Archivo › Plugins › Autorizar
    (muestra permisos, licencias y la huella de la firma; `get_plugin_permissions(plugin="mi")` los lista). Si está en una release de GitHub, `download_plugin(url="https://github.com/dueño/repo/releases/download/v1/mi.omplugin")`
    lo baja a una carpeta temporal y lo revisa como el paso 2; no lo instala (solo https y solo github.com).
 4. `get_native_isolation_status()` dice si este equipo puede aislar motores. `diagnose_native_plugin(plugin="mi")`
@@ -117,7 +117,7 @@ incluido, 9 dependencias científicas. Elegí el más bajo que alcance. Platafor
    output="informe")` lee JSON o CSV; `get_plugin_task_result(job="...", apply=true)` agrega UN paso al timeline
    (Ctrl+Z lo deshace; pide el permiso `aplicar_resultados`).
 8. `cancel_plugin_task(job="...")` corta el motor; `retry_plugin_task(job="...")` repite con las mismas entradas.
-9. Actualizar: `update_native_plugin(plugin="mi", path="nuevo.omplugin")` (la versión nueva vuelve a pedir
+9. Actualizar: `update_native_plugin(plugin="mi", path="nuevo.omplugin", sha256="...")` (la versión nueva vuelve a pedir
    autorización). Quitar: `uninstall_native_plugin(plugin="mi")`.
 
 En la terminal, el mismo flujo: `omnicad plugin-task mi escalar escala=2 --apply`, `omnicad plugin-jobs`,

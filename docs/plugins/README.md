@@ -1527,7 +1527,9 @@ eliminar una rueda `.whl` son decisiones de la persona: no hay herramientas MCP 
 Los plugins nativos `.omplugin` (motores de Windows o Linux que corren fuera de OmniCAD, P-268) se instalan, actualizan y
 quitan en la misma ventana o con `install_native_plugin`, `update_native_plugin` y `uninstall_native_plugin`. Ninguna
 herramienta los autoriza: quedan inactivos hasta que la persona revisa sus permisos, licencias y límites y los autoriza
-en Archivo › Plugins. Cada versión nueva pide autorizar de nuevo; la configuración se conserva.
+en Archivo › Plugins. Cada versión nueva pide autorizar de nuevo; la configuración se conserva. Instalar y actualizar por
+herramienta exigen el `sha256` que devuelve `check_plugin_package` (o `download_plugin`) sobre ese mismo archivo: se compara
+con la copia que se guarda, así que si el archivo cambió entre revisarlo e instalarlo (`PACKAGE_CHANGED`) no se instala nada.
 
 ## Motor externo (SDK 1.15)
 

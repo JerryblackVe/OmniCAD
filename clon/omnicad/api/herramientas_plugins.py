@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_permisos
-from .. import sdk_descarga, sdk_iconos, sdk_recarga, sdk_vista, sdk_vitrina
+from .. import sdk_aprobaciones, sdk_descarga, sdk_iconos, sdk_recarga, sdk_vista, sdk_vitrina
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
@@ -45,8 +45,19 @@ def _nativo(funcion, *args):
         raise error("FILE_NOT_FOUND", str(exc)) from None
     except sdk_gestor_nativo.PluginOcupado as exc:
         raise error("PLUGIN_BUSY", str(exc)) from None
+    except sdk_gestor_nativo.HashDistinto as exc:
+        raise error("PACKAGE_CHANGED", str(exc)) from None
     except (ValueError, OSError) as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
+
+
+def _sha256(valor):
+    """El hash tiene que estar y ser un sha256: sin él no hay instalación (P-518)."""
+    texto = str(valor).strip().lower()
+    if len(texto) != 64 or any(c not in "0123456789abcdef" for c in texto):
+        raise error("INVALID_ARGUMENTS", "sha256 tiene que tener 64 caracteres hexadecimales.",
+                    "check_plugin_package devuelve el sha256 del archivo.")
+    return texto
 
 
 _TIPOS_PREFERENCIA = {"secreto": "secret", "lista": "list", "carpeta": "folder"}
@@ -417,15 +428,17 @@ def migrate_plugin_data(sesion, plugin: str = ""):
 @herramienta("check_plugin_package", "avanzado", "Revisa un paquete de plugin (.whl o .omplugin) sin importar ni "
              "ejecutar su código: dice su ID y su punto de entrada o sus tareas, o por qué Archivo › Plugins lo rechazaría. "
              "En un .whl, `touches` dice qué toca (lee, cambia el diseño, archivos, internet, otros programas): "
-             "sale de leer su código, no es un límite.")
+             "sale de leer su código, no es un límite. Devuelve `sha256` del archivo: `install_native_plugin` y "
+             "`update_native_plugin` lo exigen, así se instala justo lo que se revisó.")
 def check_plugin_package(sesion, path: str):
     """path: ruta del archivo .whl o .omplugin."""
     ruta = Path(path)
     if not ruta.is_file():
         raise error("FILE_NOT_FOUND", f"No existe el archivo {path}")
+    huella = sdk_aprobaciones.huella(ruta)
     if ruta.suffix.lower() == ".omplugin":
         datos = _nativo(sdk_paquetes_nativos.inspeccionar, ruta, sdk._id_valido)
-        return {"id": datos["id"], "version": datos["version"], "kind": "native",
+        return {"id": datos["id"], "version": datos["version"], "kind": "native", "sha256": huella,
                 "tasks": sorted(datos.get("tasks", {})), "permissions": sorted(datos["permissions"]), "valid": True,
                 "publisher": firmas.estado_firma(datos),
                 **({"self_tests": datos["self_tests"]} if "self_tests" in datos else {}),
@@ -436,7 +449,8 @@ def check_plugin_package(sesion, path: str):
                                           avisar=lambda aviso: sesion.avisar(" — ".join(aviso)))
     except Exception as exc:
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
-    return {"id": punto.name, "entry_point": punto.value, "valid": True, "touches": sdk_permisos.permisos_paquete(ruta)}
+    return {"id": punto.name, "entry_point": punto.value, "valid": True, "sha256": huella,
+            "touches": sdk_permisos.permisos_paquete(ruta)}
 
 
 @herramienta("test_plugin", "avanzado", "Prueba un plugin .whl (o su carpeta) con casos de un archivo JSON: entrada, resultado "
@@ -486,7 +500,7 @@ def list_plugin_showcase(sesion):
 @herramienta("download_plugin", "avanzado", "Baja un plugin (.whl o .omplugin) de una release de GitHub a una carpeta temporal y "
              "lo revisa sin ejecutarlo, como `check_plugin_package`. Solo https y solo github.com, con tope de tamaño. "
              "NO lo instala ni lo activa: la persona lo instala en Archivo › Plugins (con su diálogo de permisos y firma) o "
-             "con `install_native_plugin`.")
+             "con `install_native_plugin` y el `sha256` que devuelve acá.")
 def download_plugin(sesion, url: str):
     """url: enlace https://github.com/<dueño>/<repo>/releases/download/<etiqueta>/<archivo>.whl (o .omplugin)."""
     try:
@@ -541,19 +555,24 @@ def fire_plugin_timers(sesion, force: bool = False):
 
 
 @herramienta("install_native_plugin", "avanzado", "Instala un plugin nativo .omplugin (motores de Windows o Linux "
-             "fuera de proceso) sin ejecutarlo. Queda inactivo hasta que la persona lo autorice en Archivo › Plugins.")
-def install_native_plugin(sesion, path: str):
-    """path: ruta del archivo .omplugin."""
-    resultado = _nativo(sdk_gestor_nativo.instalar, path)
+             "fuera de proceso) sin ejecutarlo. Hace falta el `sha256` que dio `check_plugin_package` (o `download_plugin`) "
+             "sobre ese mismo archivo: si el archivo cambió, no instala nada. Queda inactivo hasta que la persona lo "
+             "autorice en Archivo › Plugins.")
+def install_native_plugin(sesion, path: str, sha256: str):
+    """path: ruta del archivo .omplugin.
+    sha256: hash que devolvió check_plugin_package sobre este archivo (64 caracteres hexadecimales)."""
+    resultado = _nativo(sdk_gestor_nativo.instalar, path, _sha256(sha256))
     return {**resultado, "granted": False, "next": "La persona lo autoriza en Archivo › Plugins"}
 
 
-@herramienta("update_native_plugin", "avanzado", "Reemplaza la versión de un plugin nativo instalado. Si algo falla "
+@herramienta("update_native_plugin", "avanzado", "Reemplaza la versión de un plugin nativo instalado, con el `sha256` "
+             "que dio `check_plugin_package` sobre el archivo nuevo (si cambió, no toca nada). Si algo falla "
              "queda la anterior entera; la versión nueva vuelve a pedir la autorización de la persona.")
-def update_native_plugin(sesion, plugin: str, path: str):
+def update_native_plugin(sesion, plugin: str, path: str, sha256: str):
     """plugin: ID del plugin nativo instalado; list_plugins lo muestra en native_plugins.
-    path: ruta del .omplugin nuevo, con el mismo ID."""
-    resultado = _nativo(sdk_gestor_nativo.actualizar, plugin, path)
+    path: ruta del .omplugin nuevo, con el mismo ID.
+    sha256: hash que devolvió check_plugin_package sobre el archivo nuevo (64 caracteres hexadecimales)."""
+    resultado = _nativo(sdk_gestor_nativo.actualizar, plugin, path, _sha256(sha256))
     return {**resultado, "granted": False, "next": "La persona lo autoriza en Archivo › Plugins"}
 
 

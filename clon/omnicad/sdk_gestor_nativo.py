@@ -182,10 +182,21 @@ def _extraer(paquete_zip, datos, destino):
     return archivos
 
 
-def _preparar(copia, datos, sha, actualizar):
+class HashDistinto(ValueError):
+    """P-518: el paquete no es el que se revisó en seco (su hash cambió desde `check_plugin_package`)."""
+
+
+def _exigir_hash(sha, esperado):
+    """Compara contra la copia ya hecha (no contra el original): no hay hueco entre revisar e instalar."""
+    if esperado is not None and sha != str(esperado).strip().lower():
+        raise HashDistinto(f"El paquete no es el que revisaste: su sha256 es {sha[:12]}…, no {str(esperado)[:12]}…")
+
+
+def _preparar(copia, datos, sha, actualizar, esperado=None):
     """Corre con el cerrojo tomado y antes de publicar el paquete: un error acá no cambia nada de lo instalado.
     Devuelve el paso que activa la versión, para después de publicar (B-1088)."""
     from . import sdk
+    _exigir_hash(sha, esperado)
     nombre = datos["id"]
     raiz, previo = _raiz(nombre), _registro(nombre)
     if previo is None and actualizar:
@@ -218,11 +229,12 @@ def _preparar(copia, datos, sha, actualizar):
     return confirmar
 
 
-def instalar(ruta):
-    """Instala sin autorizar: queda inactivo hasta que la persona lo autorice en Archivo › Plugins."""
+def instalar(ruta, sha256=None):
+    """Instala sin autorizar: queda inactivo hasta que la persona lo autorice en Archivo › Plugins. Con `sha256`
+    (P-518), solo si el paquete es exactamente el que se revisó."""
     from . import sdk
     return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
-                           preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, False))
+                           preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, False, sha256))
 
 
 class PluginOcupado(ValueError):
@@ -237,13 +249,14 @@ def _exigir_libre(nombre):
         raise PluginOcupado(f"El plugin {nombre} tiene trabajos en curso: cancelalos o esperá a que terminen")
 
 
-def actualizar(nombre, ruta):
-    """Reemplaza la versión; si algo falla, queda la anterior entera. La concesión vieja deja de valer."""
+def actualizar(nombre, ruta, sha256=None):
+    """Reemplaza la versión; si algo falla, queda la anterior entera. La concesión vieja deja de valer. Con `sha256`
+    (P-518), solo si el paquete es exactamente el que se revisó."""
     from . import sdk
     _exigir_registro(nombre)
     _exigir_libre(nombre)
     return almacen.guardar(ruta, carpeta(), sdk._id_valido, lambda: set(sdk.plugins_instalados()),
-                           actualizar=nombre, preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, True))
+                           actualizar=nombre, preparar=lambda copia, datos, sha: _preparar(copia, datos, sha, True, sha256))
 
 
 def desinstalar(nombre):
