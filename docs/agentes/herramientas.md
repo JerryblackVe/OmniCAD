@@ -6761,7 +6761,7 @@ Cualquier operación, receta, código y guía.
 | [`drag_plugin_handle`](#drag_plugin_handle) | no | Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. |
 | [`send_plugin_input`](#send_plugin_input) | sí | Manda a los plugins eventos de puntero o teclado como los de la vista y el boceto, para probar sin mouse sus manejadores. |
 | [`answer_plugin_questions`](#answer_plugin_questions) | no | Deja las respuestas a las preguntas que un plugin le hace a la persona (sdk.preguntar): cuando el plugin pregunta ese texto, esta sesión contesta sola. |
-| [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda. |
+| [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo (bool, int, float, str, secret, list o folder) y ayuda; una lista trae además `choices`. Un secreto nunca se muestra: el valor es «********» si hay uno guardado. |
 | [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo o la configuración de un plugin nativo. |
 | [`get_plugin_data`](#get_plugin_data) | no | Lee lo que un plugin guardó dentro del archivo, en el documento o en un cuerpo. |
 | [`set_plugin_data`](#set_plugin_data) | sí | Guarda datos de un plugin dentro del archivo, en el documento o en un cuerpo: reemplaza los que había y {} los borra. |
@@ -6981,7 +6981,7 @@ Deja las respuestas a las preguntas que un plugin le hace a la persona (sdk.preg
 
 ### `get_plugin_settings`
 
-Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda.
+Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo (bool, int, float, str, secret, list o folder) y ayuda; una lista trae además `choices`. Un secreto nunca se muestra: el valor es «********» si hay uno guardado.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6990,7 +6990,7 @@ Lee las preferencias de un plugin activo o la configuración de un plugin nativo
 
 ### `set_plugin_settings`
 
-Cambia preferencias de un plugin activo o la configuración de un plugin nativo. Cada valor debe tener el tipo de su valor por defecto; se guardan para los próximos usos.
+Cambia preferencias de un plugin activo o la configuración de un plugin nativo. Cada valor debe tener el tipo de su valor por defecto (una lista, una de sus opciones; una carpeta, una que exista o vacío); se guardan para los próximos usos. Mandar «********» a un secreto lo deja igual.
 
 - Modifica el documento: no.
 - Parámetros:

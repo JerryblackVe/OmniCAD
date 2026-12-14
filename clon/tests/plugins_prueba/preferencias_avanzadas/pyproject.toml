@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-prefs"
+version = "1.0.0"
+description = "Ejemplo: preferencias de tipo secreto, lista y carpeta."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+prefs = "omnicad_plugin_prefs:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
