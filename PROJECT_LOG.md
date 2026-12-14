@@ -122,6 +122,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-14 · B-1228.** Los PNG de íconos de plugin quedaban en `ui.iconos.DIBUJOS` y rompían `test_ninguno_repetido`: fixture autouse en conftest los restaura. b335: `gc.collect()` antes de medir el hueco (falló 276 ms >250 una vez). Test: test_b1228_*.
+- **Traspaso B-1228 (2026-12-14).** Hecho: fixture `_iconos_sin_estado_entre_pruebas` + test_b1228; gc.collect en test_b335. Verificado: 282 y 74 passed, ruff limpio. Visto sin fila: `test_ren05_repuesto::test_al_salir_no_quedan_procesos_huerfanos` falló una vez bajo carga (no despertó el repuesto). Sin commit.
 - **2026-12-13 · P-510 SDK 1.55.** Campos con `paso` (5 a la vista por paso, 4 pasos, 15 por paso) y `siguiente=` encadena tarjetas; manifiesto `step`/`next`; MCP `describe_plugin_card`. Test: test_p510_pasos.py (18); ejemplo plugins_prueba/pasos.
 - **2026-12-13 · P-507 SDK 1.44.** Campo archivo `modo` carpeta/varios (hasta 200) y `sdk.recorrer_documentos` (sesión propia por diseño, un roto no frena el resto). Test: test_sdk_recorrer.py; ejemplo recorrer_documentos.
 - **2026-12-12 · B-1072 (Parcial).** `check_geometry` esperaba hasta 900 s la previa cancelada del trabajador (precalentar tras Aceptar): `aislado.ESPERA_MAXIMA_FORMA`=2 s y sigue en un hijo. Test: test_b1072_*. Falta E11 con mouse real; el «no revisadas» no se explicó.
