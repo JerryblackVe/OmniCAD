@@ -2213,6 +2213,16 @@ omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --svg grafico.svg
 
 No hay dependencias nuevas. La vista no modifica el documento ni concede permisos.
 
+## Trampas (vistas al probar Box Builder PRO en la ventana real, 13-14/12/2026)
+
+- **Máximo 15 campos por tarjeta** (por paso si hay pasos, SDK 1.55). Con 16 el plugin no carga («No cargó: entre 1 y 15 campos», `sdk.py` `_TOPE_CAMPOS`). Los parámetros sin campo conservan su valor por defecto. Test: leer el `plugin.comando(...)` con `ast` y contar los campos.
+- **`deslizador` sin `decimales` solo acepta `int`.** `Tarjeta.escribir(ancho=120.0)` falla («Valor inválido… ancho: 120.0», `sdk_acciones.valores_de`): convertí los `float` enteros a `int` antes de escribir.
+- **Los `deslizador` no van en `EXPRESIONES`**; las medidas con unidad van en `longitud`.
+- **`detalle["tarjeta"]` solo llega en los eventos `puntero` y `tecla`** (`sdk_entrada.py`), no en `tarjeta_cambiada`. Si escribir en la tarjeta falla, el error queda guardado y no se reintenta: probá con la `Tarjeta` real del SDK, no con un doble.
+- **Cambiar el `.whl` de un plugin aprobado lo desactiva** («cambió desde que lo aprobaste», `sdk_aprobaciones.py`) hasta aprobarlo de nuevo en Archivo › Plugins › Aprobar…; cada versión nueva pide aprobación. No pises el `.whl` instalado con la app abierta.
+- **No escondas valores de fábrica que la persona no pueda ver ni cambiar** (en Box Builder PRO la cama 220×220×250 y el imán 6×3 venían fijos, y el aviso «no entra» no decía el límite). Si no hay lugar en la tarjeta, convertí una casilla en una lista de opciones o seguí otro campo.
+- **Un host viejo (SDK 1.1) falla al importar `ErrorOperacion` antes de mostrar `sdk_minimo`**: envolvé ese import en `try/except` con un mensaje claro.
+
 ## Errores frecuentes
 
 | Mensaje en `list_plugins` | Qué corregir |

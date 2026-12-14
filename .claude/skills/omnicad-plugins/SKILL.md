@@ -141,7 +141,7 @@ Todo lo demás: `omnicad call <herramienta> clave=valor --json`.
 - El motor nunca ve el documento vivo: recibe una copia y devuelve archivos que OmniCAD valida antes de aplicar.
 - Sin red ni descargas al instalar ni al correr; todo va dentro del paquete, con sus licencias.
 - Probá con un resultado numérico (volumen, caja, conteo), no con «no falló». Cuando falla, leé `error_kind` y `pistas`.
-- Antes de dar el plugin por listo: lista de control de `docs/plugins/README.md`, `check_plugin_package` limpio y
+- Antes de dar el plugin por listo: lista de control y «Trampas» de `docs/plugins/README.md`, `check_plugin_package` limpio y
   una corrida real de cada tarea.
 - Sobre Windows: el motor corre en un AppContainer de privilegios reducidos (sin red, sin Documentos ni Escritorio;
   solo lee su versión instalada y escribe en su trabajo), dentro del Job Object. Un EXE que lee el registro
