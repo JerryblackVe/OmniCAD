@@ -60,7 +60,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Botón sin paso en el timeline que usa cualquier herramienta (boceto, unión, color, exportar):
    `@plugin.accion` + `sdk.llamar` (`sdk_minimo="1.7"`; README de plugins › «Acciones»).
    Juntar comandos que ya existen en un solo paso editable, sin geometría propia: `sdk.Compuesta` con su método `pasos`
-   (`sdk_minimo="1.11"`; README de plugins › «Herramientas compuestas»; ejemplo `08_compuesta`).
+   (`sdk_minimo="1.11"`; `"$cuerpo[N]"` cita el N-ésimo cuerpo del paso, `sdk_minimo="1.52"`; README de plugins › «Herramientas compuestas»; ejemplo `08_compuesta`).
    Guías y medidas sobre el modelo (`vista=`, `plugin.mostrar`: la capa se quita sola si el diseño cambia, SDK 1.31), campos y botones flotantes (`{"visor": …}`),
    herramientas de boceto (`@plugin.boceto`) y eventos de tarjeta y boceto (`sdk_minimo="1.14"`; README de plugins ›
    «La vista y el boceto»; ejemplo `10_visor_y_boceto`). Desde la API, las capas que quedaron se leen con

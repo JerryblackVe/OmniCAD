@@ -5,7 +5,7 @@ compuesta que levanta un pie en cada celda elegida. Medidas del pie: sistema Gri
 solo las dimensiones: celda de 42 mm, holgura de 0,25 mm por lado, pie de 0,8 + 1,8 + 2,15 mm y radio de 3,75 mm."""
 from omnicad import sdk
 
-plugin = sdk.Plugin(2, sdk_minimo="1.11", descripcion="Cuadrícula de celdas y pie modular (prueba de P-498).")
+plugin = sdk.Plugin(2, sdk_minimo="1.52", descripcion="Cuadrícula de celdas y pie modular (prueba de P-498).")
 
 
 @plugin.accion("cuadricula", "Cuadrícula de celdas", [
@@ -40,15 +40,7 @@ class Pie(sdk.Compuesta):
         caras, plano = sdk.resolver_perfiles(v["perfiles"], estado)
         if abs(plano.normal[2]) < 0.999:
             raise sdk.ErrorOperacion("Dibujá las celdas en el piso (plano XY).")
-        ocupados, pasos = set(), []     # shortcut: calcula los ids de cuerpo que dará la app («op.cN»); si cambia, usar «$cuerpo»
-
-        def nuevo():
-            k = len(ocupados) + 1
-            while f"{self.id}.c{k}" in ocupados:
-                k += 1
-            ocupados.add(f"{self.id}.c{k}")
-            return f"{self.id}.c{k}"
-
+        pasos = []
         for cara in caras:
             (x0, y0, _), (x1, y1, _) = sdk.geo.caja_envolvente(cara)
             cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -70,9 +62,9 @@ class Pie(sdk.Compuesta):
                                        alto=v["tope"], z=f"{abajo} + ({v['tope']})", operacion="cortar",
                                        objetivo="$cuerpo")),
             ]
-            a, b = nuevo(), nuevo()
-            ocupados.discard(b)
-            pasos.append({"tipo": "combinar", "params": {"objetivo": a, "herramientas": [b], "operacion": "unir"}})
+            # los dos tramos de esta celda son los dos últimos cuerpos del paso (SDK 1.52: «$cuerpo[-2]» y «$cuerpo»)
+            pasos.append({"tipo": "combinar", "params": {"objetivo": "$cuerpo[-2]", "herramientas": ["$cuerpo"],
+                                                         "operacion": "unir"}})
         return pasos
 
 
