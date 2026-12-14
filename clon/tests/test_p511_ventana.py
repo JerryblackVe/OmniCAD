@@ -1,4 +1,4 @@
-"""P-511 (SDK 1.56), la parte de la ventana: el informe de importación (Copiar / Guardar… / Cerrar) y las opciones al exportar.
+"""P-511 (SDK 1.57), la parte de la ventana: el informe de importación (Copiar / Guardar… / Cerrar) y las opciones al exportar.
 Usa el plugin `plugins_prueba/formato_con_informe` (fixture `piezas`)."""
 import os
 from pathlib import Path

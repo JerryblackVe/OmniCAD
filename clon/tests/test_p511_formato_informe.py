@@ -1,4 +1,4 @@
-"""P-511 (SDK 1.56): un formato de plugin que importa con nombres, colores, árbol de componentes e informe, y que exporta
+"""P-511 (SDK 1.57): un formato de plugin que importa con nombres, colores, árbol de componentes e informe, y que exporta
 con opciones. Ejemplo: `plugins_prueba/formato_con_informe`."""
 import json
 import sys
@@ -56,7 +56,7 @@ def _error(sesion, nombre, **args):
 
 
 def test_version_y_capacidades():
-    assert sdk._version(sdk.VERSION_SDK) >= sdk._version("1.56")
+    assert sdk._version(sdk.VERSION_SDK) >= sdk._version("1.57")
     assert sdk.ofrece("importar_con_informe") and sdk.ofrece("exportar_con_opciones")
 
 

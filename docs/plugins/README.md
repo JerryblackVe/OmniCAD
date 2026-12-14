@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.56** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.57** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -695,7 +695,7 @@ Un dibujo no es geometría: no se elige, no cuenta como paso y no se guarda. Coo
 | `sdk.Medida(desde, hasta, texto=None)` | Cota; sin `texto`, la distancia en mm |
 | `sdk.Rotulo(punto, texto)` | Cartel |
 
-Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 200 dibujos.
+Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 1000 dibujos (SDK 1.56; antes 200).
 
 SDK 1.24:
 
@@ -726,7 +726,7 @@ El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de s
 - `sdk.EnVista(ancla)`: el campo, con el mismo valor que en la tarjeta (casilla, lista, deslizador si tiene
   `minimo` y `maximo`, texto, o el rótulo de un `calculado`). No vale en selecciones, archivo ni color.
 - `sdk.BotonVista(ancla, texto, {campo: valor})`: escribe esos valores en la tarjeta.
-- `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto `(x, y, z)`. Hasta 8 controles.
+- `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto `(x, y, z)`. Hasta 16 controles (SDK 1.56; antes 8).
 - SDK 1.24: `grupo="Título"` junta en un solo panel, uno debajo del otro, los controles con el mismo título.
 - `sdk.MiniaturaVista(ancla, imagen, lado=64)` (SDK 1.29): una imagen chica, p. ej. cómo queda lo elegido. `imagen(valores, estado)`
   da la ruta de un PNG/JPG o sus bytes (`None`: no se ve). `lado` va de 24 a 160 píxeles.
@@ -922,8 +922,8 @@ return ["Hay 2 piezas.",
 | Dato | Qué es | Tope |
 |---|---|---|
 | texto | Un renglón o varios | 20 000 caracteres |
-| `sdk.Tabla(columnas, filas)` | Una fila por elemento, un valor por columna (texto o número) | 8 columnas, 200 filas, 200 caracteres por celda |
-| `sdk.Grafico(etiquetas, valores, tipo, titulo)` | `tipo`: `"barras"` o `"lineas"` | 100 números |
+| `sdk.Tabla(columnas, filas)` | Una fila por elemento, un valor por columna (texto o número) | 16 columnas, 1000 filas, 200 caracteres por celda (SDK 1.56; antes 8 y 200) |
+| `sdk.Grafico(etiquetas, valores, tipo, titulo)` | `tipo`: `"barras"`, `"lineas"`, `"puntos"` o `"area"` (los dos últimos, desde SDK 1.56) | 500 números (antes 100) |
 | `sdk.Imagen(png, texto)` | Los bytes de un PNG (no una ruta) | 1 MiB, 2048 px de lado |
 
 Se puede devolver uno solo o una lista de hasta 20. La herramienta del agente devuelve `{"text", "blocks"}` (en
@@ -964,7 +964,7 @@ def piezas(sesion):
 plugin.barra("herramientas", "Mirador", ["pintar", "piezas", "extruir"], ayuda="Tus botones a mano.")
 ```
 
-- De 1 a 8 botones: nombres de acciones o paneles de este plugin, tipos de sus operaciones o claves de comandos
+- De 1 a 12 botones (SDK 1.56; antes 8): nombres de acciones o paneles de este plugin, tipos de sus operaciones o claves de comandos
   nativos (las de `list_tool_catalog`). Las herramientas de boceto del plugin no van acá.
   Una clave que la ventana no tiene como botón no se dibuja, sin aviso.
 - Aparece sobre la vista; se esconde mientras hay una tarjeta o un boceto abiertos. Si no entra, quedan los íconos.
@@ -1253,9 +1253,9 @@ plugin.formato(".off", "Malla OFF", importar=leer_off, exportar=escribir_off)
 
 Ejemplo completo: [`06_formato`](../../clon/tests/plugins_prueba/06_formato).
 
-### Importar con nombres, colores, árbol e informe (SDK 1.56)
+### Importar con nombres, colores, árbol e informe (SDK 1.57)
 
-`importar` puede devolver un diccionario en vez de la malla o la forma (`sdk_minimo="1.56"`; capacidad
+`importar` puede devolver un diccionario en vez de la malla o la forma (`sdk_minimo="1.57"`; capacidad
 `importar_con_informe`):
 
 ```python
@@ -1273,9 +1273,9 @@ return {"cuerpos": [{"forma": caja, "nombre": "Tapa", "color": (1, 0, 0), "grupo
   **Guardar…**. Con MCP o CLI: `insert_file` y `open_document` cuentan los renglones por severidad (`report`) y
   `get_import_report(step, format="json"|"text", save_to=…)` devuelve o guarda el informe entero.
 
-### Exportar con opciones (SDK 1.56)
+### Exportar con opciones (SDK 1.57)
 
-`plugin.formato(..., opciones_exportar={...})` (`sdk_minimo="1.56"`; capacidad `exportar_con_opciones`) declara hasta 6
+`plugin.formato(..., opciones_exportar={...})` (`sdk_minimo="1.57"`; capacidad `exportar_con_opciones`) declara hasta 6
 opciones; `exportar(cuerpos, opciones)` las recibe ya revisadas, con sus valores por defecto:
 
 ```python
@@ -1415,6 +1415,33 @@ else:
 `sdk.ofrece(nombre)` da `True` si esta OmniCAD tiene la capacidad y `False` si no la tiene o no la conoce (así un plugin nuevo
 corre en una OmniCAD vieja). `sdk.capacidades()` las lista todas; `omnicad call get_plugin_capabilities` también, con la versión
 del SDK. Las capacidades y la versión en la que nació cada una están en `sdk.CAPACIDADES`.
+
+## Tarjetas con pasos y tarjetas encadenadas (SDK 1.55)
+
+**Pasos de asistente.** Una tarjeta con más de 5 campos los reparte en pasos: ponele `"paso": "Medidas"` a cada campo
+(el texto es el nombre, de 1 a 30 letras). La tarjeta muestra un selector «1. Medidas / 2. Tapa» con **5 campos a la vista
+por paso** y el resto en «Más opciones»: los 5 visibles no se suben. Sin pasos el tope sigue en 15 campos; con pasos son
+hasta 4 pasos y 15 campos por paso (60). Si un campo lleva paso, todos los visibles lo llevan; los `oculto` no.
+
+```python
+@plugin.comando(Cajita, [
+    ("ancho", "Ancho", "longitud", {"paso": "Medidas"}),
+    ("pared", "Pared", "longitud", {"paso": "Medidas"}),
+    ("con_tapa", "Agregar tapa", "casilla", {"paso": "Tapa"}),
+    ("holgura", "Holgura", "longitud", {"paso": "Tapa", "visible_si": {"con_tapa": True}}),
+], siguiente=TapaDeCajita)
+```
+
+**Encadenar.** `siguiente=` (la clase, su `TIPO` o su nombre corto) abre otro comando del mismo plugin al aceptar el
+primero, con los valores que comparten clave y tipo ya cargados (los de selección no se arrastran). Esc o Cancelar en el
+segundo corta la cadena. Sin ciclos: un comando no puede llevarse a sí mismo de vuelta.
+
+- **Manifiesto nativo:** el campo lleva `"step"` y el comando `"next"` (el nombre de otro comando del paquete).
+- **MCP y CLI** no tienen pasos ni cadena: mandan todos los campos juntos, como siempre. `describe_plugin_card(command=...)`
+  devuelve la tarjeta tal como la ve la persona (campos, pasos, cuántos se ven por paso y el `next`); `send_plugin_input`
+  incluye `next` en `card`.
+- Declará `sdk_minimo="1.55"` (`sdk.ofrece("pasos_de_tarjeta")` y `sdk.ofrece("tarjetas_encadenadas")` para degradarte).
+- Ejemplo: `clon/tests/plugins_prueba/pasos` (test: `test_p510_pasos.py`).
 
 ## Cada plugin .whl corre en su propio proceso (P-516, API 2)
 
@@ -1565,7 +1592,8 @@ aparece en el acto y en cada arranque. Rige el mismo formato de manifiesto de si
 ```
 
 - El comando lleva `title`, `task` (una tarea del paquete con `pedido` y `resultado`, como arriba), `help` y `fields`
-  (de 1 a 15); son opcionales `icon`, `tab` y `group` (juntos), `context` y `approximate_preview` (`PREVIA_APROXIMADA`).
+  (de 1 a 15, o hasta 60 con `step`, SDK 1.55); son opcionales `icon`, `tab` y `group` (juntos), `context`, `next` (la tarjeta que se abre
+  al aceptar, SDK 1.55) y `approximate_preview` (`PREVIA_APROXIMADA`).
   Hasta 10 comandos; su operación se llama `plugin_<id del paquete>__<nombre del comando>`.
 - Cada campo lleva `key`, `label` y `type` (los mismos tipos de la tarjeta; una lista de nombres para varios a la vez;
   sin `archivo` ni `calculado`). Todo campo que no es de selección lleva `default`; los de selección empiezan vacíos.

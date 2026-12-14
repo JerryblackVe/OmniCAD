@@ -67,15 +67,14 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `get_plugin_overlays()` y se quitan con `clear_plugin_overlays(plugin="<ID>")`.
    Acciones y paneles en el clic derecho de lo elegido (`contexto=`), barras de botones (`plugin.barra`) y paneles con
    tablas, gráficos e imágenes (`sdk.Tabla`, `sdk.Grafico`, `sdk.Imagen`): `sdk_minimo="1.23"`; README de plugins ›
-   «Clic derecho, barras y paneles con datos»; ejemplo `18_interfaz`.
+   «Clic derecho, barras y paneles con datos»; ejemplo `18_interfaz`. Topes de SDK 1.56: tabla 16×1000, gráfico 500 y `puntos`/`area`, barra 12, 1000 dibujos, 16 controles.
    Enganches como las herramientas nativas dentro de `@plugin.boceto`: `trazo.candidato(punto)` y
    `trazo.enganchar(punto)`; `persistente` False es solo visual (`sdk_minimo="1.19"`; README de plugins ›
    «Enganches»; ejemplo `13_enganches`). Desde la API, el parámetro `snap` (mm) engancha los puntos.
    Cámara: `sdk.llamar` con `get_camera`, `get_cursor_ray`, `fit_view` y `look_at_face` (`sdk_minimo="1.21"`;
    README de plugins › «Cámara y navegación»; ejemplo `14_camara`).
-   Mouse y teclado propios en la vista y el boceto: eventos `puntero` y `tecla`, que devuelven `True` para quedarse
-   con el gesto; Esc manda `cancelar` (`sdk_minimo="1.22"`; README de plugins › «Puntero y teclado»; ejemplo
-   `15_arrastre`). Se prueban con `send_plugin_input`.
+   Mouse y teclado propios en la vista y el boceto: eventos `puntero` y `tecla` (devuelven `True` para quedarse con el gesto; Esc manda `cancelar`; `sdk_minimo="1.22"`; ejemplo `15_arrastre`). Se prueban con `send_plugin_input`.
+   Tarjeta con más de 5 campos: `"paso": "Nombre"` en cada campo (5 a la vista por paso, hasta 4 pasos y 15 campos por paso) y `siguiente=OtraClase` en `plugin.comando` abre otra tarjeta al aceptar (`sdk_minimo="1.55"`; manifiesto: `step` y `next`; README › «Tarjetas con pasos»; ejemplo `pasos`). `describe_plugin_card(command="...")` dice sus pasos y su `next`.
    Asas armadas por el plugin (`sdk.AsaPropia`, varias por campo), asas de boceto (`asas=(sdk.AsaBoceto(…),)`),
    dibujos de pantalla o de plano, fantasmas, siluetas y controles en grupo (`sdk_minimo="1.24"`; README de plugins ›
    «Asas propias»; ejemplo `16_manipuladores`). `drag_plugin_handle` dice qué escribiría un arrastre.
@@ -84,7 +83,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    campos `operacion` y `objetivos`, el sólido BREP o STEP del motor se une, corta o intersecta (`sdk_minimo="1.25"`). Un puerto `brep`/`step` con el nombre de un campo de selección le da
    además la geometría exacta (`sdk_minimo="1.26"`). Con `PREVIA_APROXIMADA = True` la previa manda `"previa": true`
    en el pedido y el motor puede calcular más grueso (`sdk_minimo="1.27"`); Aceptar pide siempre lo exacto. Una operación `.whl` lee `ctx.previa_aproximada` (`sdk_minimo="1.45"`; antes fallaba con `RuntimeError`). Un campo con `{"oculto": True}` (`sdk_minimo="1.46"`) nunca se dibuja pero es parámetro: lo escriben el `mover` de un `AsaPropia` (también «texto» y «celdas»), `BotonVista.poner`, `tarjeta.escribir` y MCP o CLI.
-   Otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)` (`sdk_minimo="1.9"`; README › «Formatos de archivo»; ejemplo `06_formato`). `importar` puede devolver `{"cuerpos": [{forma, nombre, color, grupo}], "informe": [...]}` y `exportar` recibe `opciones_exportar` (`sdk_minimo="1.56"`; `formato_con_informe`; `get_import_report`, `export(options)`).
+   Otro formato de archivo: `plugin.formato(".ext", "Nombre", importar=…, exportar=…)` (`sdk_minimo="1.9"`; README › «Formatos de archivo»; ejemplo `06_formato`). `importar` puede devolver `{"cuerpos": [{forma, nombre, color, grupo}], "informe": [...]}` y `exportar` recibe `opciones_exportar` (`sdk_minimo="1.57"`; `formato_con_informe`; `get_import_report`, `export(options)`).
    Si solo quiere repetir lo que hizo, no hace falta plugin: una macro grabada (SDK 1.36; README › «Macros») es un botón con medidas editables: `record_macro` (`start`/`stop`/`from_steps`), `manage_macros`, `run_macro`; en la ventana, UTILIDADES › COMPLEMENTOS › Grabar macro.
    Avisos del ciclo de vida (`sdk_minimo="1.48"`; README de plugins › «Eventos»; ejemplo `ciclo_de_vida`): `arranque` (al cargarse el plugin, `doc` es `None`), `antes_de_guardar` (ruta que se va a escribir), `exportado` y `recalculo_terminado`; y `@plugin.temporizador(segundos)` para repetir una tarea (sin ventana la corre `fire_plugin_timers`).
 3. `pack_plugin(folder="/ruta/mi_plugin")` arma el `.whl` sin red; `check_plugin_package(path="...whl")` lo revisa sin

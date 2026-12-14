@@ -5,7 +5,7 @@ import zlib
 
 from omnicad import sdk
 
-plugin = sdk.Plugin(2, sdk_minimo="1.23", descripcion="Pinta desde el clic derecho y muestra las piezas en un panel.")
+plugin = sdk.Plugin(2, sdk_minimo="1.56", descripcion="Pinta desde el clic derecho y muestra las piezas en un panel.")
 
 
 @plugin.accion("pintar", "Pintar esta pieza", [
@@ -26,7 +26,7 @@ def piezas(sesion):
     nombres, volumenes = [c["name"] for c in cuerpos], [round(c["volume"] or 0, 1) for c in cuerpos]
     return [f"Hay {len(cuerpos)} pieza(s).",
             sdk.Tabla(["Pieza", "mm³"], list(zip(nombres, volumenes, strict=True))),
-            sdk.Grafico(nombres, volumenes, titulo="Tamaño de cada pieza"),
+            sdk.Grafico(nombres, volumenes, tipo="area", titulo="Tamaño de cada pieza"),
             sdk.Imagen(_franja(), "Azul: chico · rojo: grande")]
 
 

@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.56"
+VERSION_SDK = "1.57"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -39,6 +39,7 @@ COMANDOS_VISUALES = {}  # tipo de operación → (clase, campos, icono, ayuda)
 UBICACIONES = {}        # tipo de operación → («PESTAÑA/GRUPO» o None, contextos de sugerencia)
 VISTAS = {}             # tipo de operación o acción → vista(valores, estado) -> dibujos (SDK 1.14)
 BOCETOS = {}            # plugin_<id>__<nombre> → sdk_boceto.ComandoBoceto (SDK 1.14)
+SIGUIENTES = {}         # tipo de operación → tipo del comando que se abre al aceptar su tarjeta (SDK 1.55)
 MENUS = {}              # plugin_<id>__<nombre> → {plugin, titulo, seccion, herramientas}: submenús de la cinta (SDK 1.38)
 ICONOS = {}             # plugin_<id>__<nombre> → {plugin, titulo, iconos}: paquetes de íconos de la cinta (SDK 1.39)
 # Tipos de selección (cada uno es también un filtro del visor) y cómo se los nombra en los mensajes.
@@ -62,10 +63,12 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
             "tamaño": ("todo lo del mismo tamaño", "size", ("arista", "cara"))}
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "oculto")
+           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "oculto", "paso")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
-_TOPE_CAMPOS = 15
+_TOPE_CAMPOS = 15      # por tarjeta, o por paso si la tarjeta lleva pasos (SDK 1.55)
+_TOPE_PASOS = 4
+_TOPE_NOMBRE_PASO = 30
 _TOPE_LADO_CELDAS = 16  # columnas y filas de un campo «celdas»: la tarjeta dibuja un botón por celda
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 _TOPE_MOSAICO = 12   # opciones de un campo «opciones» con «iconos» (SDK 1.41): dos filas de seis
@@ -411,7 +414,7 @@ def _version(texto):
     return tuple(int(p) for p in partes)
 
 
-# P-517 · Lo que ofrece esta OmniCAD (SDK 1.54): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
+# P-517 · Lo que ofrece esta OmniCAD (SDK 1.57): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
 # que pueda vivir sin algo lo consulta con `ofrece(...)` y se degrada, en vez de exigir `sdk_minimo` y no cargar.
 CAPACIDADES = {
     "ubicaciones": "1.6", "herramientas_compuestas": "1.11", "campos_archivo": "1.12", "motor_externo": "1.15",
@@ -420,8 +423,10 @@ CAPACIDADES = {
     "tarjeta_en_manifiesto": "1.30", "herramientas_de_otro_plugin": "1.34", "macros": "1.36",
     "personalizar_interfaz": "1.39", "paneles_vivos": "1.42", "trabajos_largos": "1.43", "carpetas_y_varios": "1.44",
     "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51", "cuerpo_por_orden": "1.52",
-    "geo_cara_chaflan_empalme": "1.53", "preferencias_avanzadas": "1.54", "importar_con_informe": "1.56",
-    "exportar_con_opciones": "1.56",
+    "geo_cara_chaflan_empalme": "1.53", "preferencias_avanzadas": "1.54",
+    "pasos_de_tarjeta": "1.55", "tarjetas_encadenadas": "1.55",
+    "topes_ampliados": "1.56", "importar_con_informe": "1.57",
+    "exportar_con_opciones": "1.57",
 }
 
 
@@ -703,6 +708,16 @@ def latido(doc, forzar=False, ahora=None):
 def partes_campo(campo):
     """(clave, etiqueta, tipo, extras) de un campo de 3 o 4 elementos."""
     return (*campo[:3], dict(campo[3]) if len(campo) == 4 else {})
+
+
+def pasos_de(campos):
+    """SDK 1.55: [(nombre del paso, [claves de sus campos])] en el orden en que aparecen, o [] si la tarjeta no lleva pasos
+    (extra «paso» de cada campo). Los campos «oculto» no están en ningún paso."""
+    pasos = {}
+    for clave, _etiqueta, _tipo, extras in map(partes_campo, campos):
+        if "paso" in extras:
+            pasos.setdefault(extras["paso"], []).append(clave)
+    return list(pasos.items())
 
 
 def _campos_visibles(campos, valores):
@@ -1272,6 +1287,7 @@ class Plugin:
         self._herramientas = {}
         self._operaciones = []
         self._comandos = {}
+        self._siguientes = {}   # SDK 1.55: clase de comando → comando (clase o TIPO) que se abre al aceptarlo
         self._paneles = {}
         self._barras = {}
         self._contextos = {}   # panel o acción → contexto declarado
@@ -1412,7 +1428,7 @@ class Plugin:
         sdk_vista.poner_capa(doc, propias + nombre, dibujos)
 
     def barra(self, nombre, titulo, botones, *, icono="caja", ayuda):
-        """SDK 1.23: una barra de botones sobre la vista. `botones`: hasta 8 nombres: acciones o paneles de este
+        """SDK 1.23: una barra de botones sobre la vista. `botones`: hasta 12 nombres: acciones o paneles de este
         plugin, tipos de sus operaciones o claves de comandos nativos («extruir»). Se cierra con su ✕ y se vuelve a
         abrir desde UTILIDADES › COMPLEMENTOS; para los agentes es la herramienta `plugin_<id>__<nombre>`."""
         if not _id_valido(nombre) or nombre in self._barras:
@@ -1516,7 +1532,7 @@ class Plugin:
         self._operaciones.append(clase)
         return clase
 
-    def comando(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None, vista=None):
+    def comando(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None, vista=None, siguiente=None):
         """Declara la tarjeta nativa de una operación propia, sin importar Qt.
 
         Cada campo es (clave, etiqueta, tipo) o (clave, etiqueta, tipo, extras), con extras
@@ -1539,9 +1555,18 @@ class Plugin:
         que se pintan mientras la tarjeta está abierta, con los números ya calculados; y «visor» (`sdk.EnVista` o
         `sdk.BotonVista`, `sdk.MiniaturaVista` o `sdk.ProgresoVista`, uno o varios) pone ese campo, un botón, una imagen
         o una barra de avance flotando en la vista.
+
+        SDK 1.55 · Pasos: el extra «paso» (un nombre de hasta 30 letras) agrupa campos en pasos de un asistente; la tarjeta
+        muestra un paso por vez, con los cinco campos a la vista de siempre en cada uno y el resto en «Más opciones».
+        Hasta 15 campos por paso y 4 pasos. O todos los campos llevan «paso» o ninguno (salvo los «oculto»). MCP y CLI
+        siguen mandando todos los campos juntos: los pasos solo ordenan la tarjeta (`describe_plugin_card` los lista).
+        `siguiente`: otro comando de este plugin (su clase o su TIPO) que se abre al aceptar este, con los valores de
+        los campos que se llamen y sean del mismo tipo en los dos; Esc corta el encadenado. No se admiten ciclos.
         """
         if clase in self._comandos:
             raise ValueError("Comando repetido en el plugin")
+        if siguiente is not None:
+            self._siguientes[clase] = siguiente
         self._comandos[clase] = (tuple(tuple(campo) for campo in campos), icono, ayuda)
         self._ubicaciones[clase] = (pestana, grupo, contexto)
         if vista is not None:
@@ -1618,10 +1643,10 @@ class Plugin:
     def formato(self, extension, etiqueta, *, importar=None, exportar=None, opciones_exportar=None):
         """SDK 1.9: suma un formato de archivo a Abrir, Insertar y Exportar, y a MCP y CLI (`sdk_formatos_archivo`).
 
-        `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm, o una forma de OpenCascade o una lista. SDK 1.56:
+        `importar(datos: bytes)` devuelve `(vértices, triángulos)` en mm, o una forma de OpenCascade o una lista. SDK 1.57:
         también `{"cuerpos": [{"forma", "nombre", "color", "grupo"}], "informe": [{"severidad", "mensaje", "grupo"}]}`
         (nombres, colores, árbol de componentes e informe de importación).
-        `exportar(cuerpos)` recibe una lista de `CuerpoExportado` y devuelve bytes o texto. SDK 1.56:
+        `exportar(cuerpos)` recibe una lista de `CuerpoExportado` y devuelve bytes o texto. SDK 1.57:
         `opciones_exportar={"unidades": {"etiqueta": "Unidades", "tipo": "opciones", "opciones": {...}, "defecto": "mm"}}`
         (tipos: casilla, entero, numero, texto, opciones) hace que `exportar(cuerpos, opciones)` reciba lo elegido.
         """
@@ -1727,6 +1752,11 @@ def _validar_campo(clase, campo, anteriores=()):
             or tipo == "calculado" or tipo == "archivo" or tipos_seleccion(tipo)):
         raise ValueError(f"{donde}: «oculto» es True, solo vale en un campo de un comando que no sea de selección, «archivo» "
                          "ni «calculado», y no va con «visible_si» ni «habilitado_si»")
+    if "paso" in extras and not (
+            isinstance(extras["paso"], str) and extras["paso"].strip() and "\n" not in extras["paso"]
+            and len(extras["paso"].strip()) <= _TOPE_NOMBRE_PASO and isinstance(clase, type) and "oculto" not in extras):
+        raise ValueError(f"{donde}: «paso» es un nombre de 1 a {_TOPE_NOMBRE_PASO} letras, solo en un comando y no en un "
+                         "campo «oculto»")
     if "visible_si" in extras:
         _validar_condicion(donde, extras["visible_si"], anteriores)
     if "habilitado_si" in extras:
@@ -1807,6 +1837,41 @@ def _validar_campo(clase, campo, anteriores=()):
     return clave
 
 
+def _validar_pasos(nombre, campos):
+    """Hasta 15 campos, o hasta 15 por paso y 4 pasos (SDK 1.55); con pasos, todos los campos a la vista llevan uno."""
+    ocultos = sum(bool(partes_campo(c)[3].get("oculto")) for c in campos)
+    pasos = pasos_de(campos)
+    if not pasos:
+        if not 1 <= len(campos) <= _TOPE_CAMPOS:
+            raise ValueError(f"Comando de {nombre}: entre 1 y {_TOPE_CAMPOS} campos (más, en pasos con el extra «paso»)")
+        return
+    if len(campos) - ocultos != sum(len(c) for _n, c in pasos):
+        raise ValueError(f"Comando de {nombre}: si un campo lleva «paso», todos los que se ven lo llevan")
+    nombres = [n.strip() for n, _c in pasos]
+    if len(set(nombres)) != len(nombres) or len(pasos) > _TOPE_PASOS or any(len(c) > _TOPE_CAMPOS for _n, c in pasos):
+        raise ValueError(f"Comando de {nombre}: hasta {_TOPE_PASOS} pasos con nombres distintos y {_TOPE_CAMPOS} campos por paso")
+
+
+def _validar_siguientes(plugin, nombre, comandos):
+    """{tipo: tipo del siguiente} de los comandos encadenados: el siguiente es otro comando de este plugin, sin ciclos."""
+    claves = {str(getattr(c, "TIPO", c)): c.TIPO for c in plugin._comandos}
+    resultado = {}
+    for clase, siguiente in plugin._siguientes.items():
+        tipo = str(getattr(siguiente, "TIPO", siguiente))
+        tipo = tipo if tipo in claves else f"plugin_{nombre}__{tipo}"
+        if tipo not in claves or tipo == clase.TIPO or tipo not in comandos:
+            raise ValueError(f"Comando de {clase.__name__}: «siguiente» es otro comando con tarjeta de este plugin")
+        resultado[clase.TIPO] = tipo
+    for inicio in resultado:
+        visto, actual = {inicio}, resultado.get(inicio)
+        while actual is not None:
+            if actual in visto:
+                raise ValueError(f"Comando de {inicio}: «siguiente» no admite ciclos")
+            visto.add(actual)
+            actual = resultado.get(actual)
+    return resultado
+
+
 def _validar_comandos(plugin):
     """Valida descripciones sin Qt y devuelve solo declaraciones completas."""
     resultado = {}
@@ -1814,8 +1879,7 @@ def _validar_comandos(plugin):
         nombre = getattr(clase, "__name__", repr(clase))
         if clase not in plugin._operaciones:
             raise ValueError(f"Comando de {nombre}: declará antes la clase con @plugin.operacion")
-        if not 1 <= len(campos) <= _TOPE_CAMPOS:
-            raise ValueError(f"Comando de {nombre}: entre 1 y {_TOPE_CAMPOS} campos")
+        _validar_pasos(nombre, campos)
         if not _icono_valido(icono):
             raise ValueError(f"Comando de {nombre}: icono inválido (nombre nativo o PNG cuadrado de hasta 128 px)")
         if not isinstance(ayuda, str) or not ayuda.strip():
@@ -2143,6 +2207,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             _registrar_operaciones(plugin, nombre, operaciones)
             comandos = _validar_comandos(plugin)
             ubicaciones = _validar_ubicaciones(plugin)
+            siguientes = _validar_siguientes(plugin, nombre, comandos)
             comandos.update(_validar_paneles(plugin, nombre, set(comandos) | set(tipos or ())))
             comandos.update(_validar_acciones(plugin, nombre, set(comandos) | set(tipos or ())))
             for clave, contexto in plugin._contextos.items():      # paneles y acciones en el clic derecho (SDK 1.23)
@@ -2180,6 +2245,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             COMANDOS_VISUALES.update(comandos)
             sdk_formatos_archivo.REGISTRADOS.update(formatos)
             UBICACIONES.update(ubicaciones)
+            SIGUIENTES.update(siguientes)
             BOCETOS.update(bocetos)
             VISTAS.update(vistas)
             _temas_ui().PLUGINS.update(temas_de_color)

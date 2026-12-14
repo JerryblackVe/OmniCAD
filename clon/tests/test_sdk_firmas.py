@@ -49,7 +49,7 @@ FIRMAS = {
     "Plugin.evento": "(self, nombre)",
     "Plugin.panel": "(self, nombre, titulo, *, icono='caja', ayuda, contexto=())",
     "Plugin.operacion": "(self, clase)",
-    "Plugin.comando": "(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None, vista=None)",
+    "Plugin.comando": "(self, clase, campos, *, icono, ayuda, pestana=None, grupo=None, contexto=None, vista=None, siguiente=None)",
     "Plugin.herramienta": "(self, nombre, descripcion, *, modifica=False)",
     "Plugin.accion": "(self, nombre, titulo, campos=(), *, icono='caja', ayuda, valores=None, vista=None, "
                      "contexto=None)",

@@ -1,4 +1,4 @@
-"""Ejemplo «piezas» (SDK 1.56): el formato .pzs abre cajas con nombre, color y grupos, y deja un informe de importación.
+"""Ejemplo «piezas» (SDK 1.57): el formato .pzs abre cajas con nombre, color y grupos, y deja un informe de importación.
 
 Cada renglón del archivo es `grupo/subgrupo; nombre; largo; ancho; alto; #rrggbb`. `importar` devuelve cuerpos con su
 nombre, su color y su «grupo» (un componente por nivel, como un ensamble) y un informe: lo que no se pudo leer no tira la
@@ -7,7 +7,7 @@ pide al exportar y el MCP recibe en `options`."""
 from omnicad import sdk
 from omnicad.sdk import geo
 
-plugin = sdk.Plugin(2, sdk_minimo="1.56", descripcion="Formato .pzs: cajas con nombre, color, grupos e informe.")
+plugin = sdk.Plugin(2, sdk_minimo="1.57", descripcion="Formato .pzs: cajas con nombre, color, grupos e informe.")
 
 
 def _color(texto):

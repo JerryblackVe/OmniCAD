@@ -35,7 +35,7 @@ def _modulo_ejemplo(carpeta, nombre):
 def activar(monkeypatch, tmp_path):
     """Empaqueta un ejemplo, lo instala en una carpeta de datos temporal, lo autoriza y lo carga como al arrancar."""
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
-    for nombre, valor in (("COMANDOS_VISUALES", {}), ("UBICACIONES", {}), ("CARGADOS", {}), ("ERRORES_CARGA", {}),
+    for nombre, valor in (("COMANDOS_VISUALES", {}), ("UBICACIONES", {}), ("SIGUIENTES", {}), ("CARGADOS", {}), ("ERRORES_CARGA", {}),
                           ("_MANEJADORES", {e: [] for e in sdk.EVENTOS})):
         monkeypatch.setattr(sdk, nombre, valor)
     # B-1221: con la PC ocupada un paso tarda > 0,5 s y va al proceso aparte, que no ve esta carpeta de datos temporal

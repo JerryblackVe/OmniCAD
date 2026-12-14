@@ -1,5 +1,6 @@
 ## Registro
-- **2026-12-13 · P-511 (SDK 1.56).** Formato de plugin: `importar` devuelve `{cuerpos:[forma,nombre,color,grupo], informe}` (árbol por «A/B»; informe en el paso); `opciones_exportar`; `get_import_report`, `export(options)`, ventana con informe (Copiar/Guardar…) y opciones. 13+7 tests: `test_p511_formato_informe.py`, `test_p511_ventana.py`.
+- **2026-12-13 · P-511 (SDK 1.57).** Formato de plugin: `importar` devuelve `{cuerpos:[forma,nombre,color,grupo], informe}` (árbol por «A/B»; informe en el paso); `opciones_exportar`; `get_import_report`, `export(options)`, ventana con informe (Copiar/Guardar…) y opciones. 13+7 tests: `test_p511_formato_informe.py`, `test_p511_ventana.py`.
+- **2026-12-13 · P-515 (SDK 1.56).** Topes: 1000 dibujos, 16 controles, tabla 16×1000, gráfico 500 y tipos puntos/area, barra de 12 (5 campos visibles intacto). `sdk_vista/sdk_interfaz/ui/panel_plugins`; capacidad `topes_ampliados`; test_p515_topes_ampliados + test_sdk_interfaz; ruff limpio.
 - **2026-12-13 · P-512 (SDK 1.54).** `plugin.preferencia(..., tipo="secreto"|"lista"|"carpeta", opciones=[...])`: secreto tapado y nunca visible en ventana/API (`********`, mandarlo igual no lo pisa); lista con tope 50; carpeta que exista. `get_plugin_settings` suma `choices` y tipos secret/list/folder. Capacidad `preferencias_avanzadas`. Test: test_p512_preferencias_avanzadas (8). Ejemplo preferencias_avanzadas.
 - **2026-12-13 · P-523 (SDK 1.52).** `Compuesta`: `"$cuerpo[N]"` cita el N-ésimo cuerpo del paso (negativo desde el final); capacidad `cuerpo_por_orden`. El ejemplo 21 une sus tramos con `$cuerpo[-2]`. Chaflán de toda la altura: límite del kernel, medido y documentado. Tests: `test_sdk_compuesta.py`.
 - **2026-12-13 · B-1221 y B-1218.** B-1221: con la PC cargada un paso pasaba de 0,5 s e iba al proceso aparte, que no ve la carpeta temporal; `activar` fija el umbral. Conftest restaura el estado de `sdk`; test de eventos de v11 al día. 1708 OK juntos; ResourceWarning no reproducido: B-1218 Parcial.
@@ -109,6 +110,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-13 · P-510 SDK 1.55.** Campos con `paso` (5 a la vista por paso, 4 pasos, 15 por paso) y `siguiente=` encadena tarjetas; manifiesto `step`/`next`; MCP `describe_plugin_card`. Test: test_p510_pasos.py (18); ejemplo plugins_prueba/pasos.
 - **2026-12-13 · P-507 SDK 1.44.** Campo archivo `modo` carpeta/varios (hasta 200) y `sdk.recorrer_documentos` (sesión propia por diseño, un roto no frena el resto). Test: test_sdk_recorrer.py; ejemplo recorrer_documentos.
 - **2026-12-12 · B-1072 (Parcial).** `check_geometry` esperaba hasta 900 s la previa cancelada del trabajador (precalentar tras Aceptar): `aislado.ESPERA_MAXIMA_FORMA`=2 s y sigue en un hijo. Test: test_b1072_*. Falta E11 con mouse real; el «no revisadas» no se explicó.
 - **2026-12-12 · P-474 Cubo.** Ayuda con teclas reales (F6), «Ajustar la vista» en el menú, zonas de clic más grandes (casita, flechas). Test: test_viewcube::test_p474_*.

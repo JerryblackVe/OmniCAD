@@ -10,9 +10,9 @@ from dataclasses import asdict, dataclass, field, fields, replace
 import numpy as np
 
 COLORES = ("acento", "ok", "aviso", "error", "guia")     # tokens del tema, nunca códigos
-TOPE_DIBUJOS = 200
+TOPE_DIBUJOS = 1000
 TOPE_PUNTOS = 20000
-TOPE_CONTROLES = 8
+TOPE_CONTROLES = 16
 TOPE_VERTICES = 300000     # de fantasmas y siluetas juntos (100 000 triángulos)
 OYENTES = []          # `funcion(doc)` cuando cambian las capas de un documento (la ventana)
 
