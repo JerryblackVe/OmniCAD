@@ -2,6 +2,7 @@
 """B-335: al abrir un STEP de 48 MB la ventana se trababa dos veces justo antes del primer cuadro (Windows: 0,61 y
 0,50 s): `set_documento` le reenviaba al trabajador la receta con el texto del STEP, que él mismo acababa de armar
 (codificar y escribir 48 MB de JSON), y `encuadrar` recorría los 1,9 M de vértices de la escena para sacar la caja."""
+import gc
 import time
 
 import numpy as np
@@ -54,6 +55,7 @@ def test_b335_abrir_step_no_le_reenvia_la_receta_al_trabajador(tmp_path, monkeyp
     # P-225: el trabajador ya armó el STEP; escribirle la caché (Write_s retiene el GIL) no le sirve de nada
     monkeypatch.setattr(aislado, "_cache_para_trabajador", lambda doc: pytest.fail("armó la caché de lo ya armado"))
     aislado._trabajador_vivo().ahorro_cache = 99.0      # lo que dejó el documento anterior
+    gc.collect()    # B-1228: en la tanda larga, la recolección de las pruebas anteriores caía en medio de la medición
     viejo, hueco, limite = v.doc, 0.0, time.perf_counter() + 60
     v.abrir_ruta(str(ruta), aparte=True)
     while v.doc is viejo and time.perf_counter() < limite:

@@ -117,6 +117,20 @@ def _sdk_sin_estado_entre_pruebas():
 
 
 @pytest.fixture(autouse=True)
+def _iconos_sin_estado_entre_pruebas():
+    """B-1228: `_icono_comando` y los paquetes de íconos de un plugin escriben en `ui.iconos.DIBUJOS` (global). Los PNG que una
+    prueba dejaba ahí hacían fallar `test_iconos_extra::test_ninguno_repetido` en la corrida junta. Cada prueba termina con
+    los dibujos que tenía al empezar."""
+    modulo = sys.modules.get("omnicad.ui.iconos")
+    antes = dict(modulo.DIBUJOS) if modulo is not None else None
+    yield
+    modulo = sys.modules.get("omnicad.ui.iconos")
+    if modulo is not None and antes is not None and modulo.DIBUJOS != antes:
+        modulo.DIBUJOS.clear()
+        modulo.DIBUJOS.update(antes)
+
+
+@pytest.fixture(autouse=True)
 def _disco_libre_de_sobra(monkeypatch):
     """B-312: el registro de uso se pausa con menos de 2 GB libres, y el disco de los temporales (C:) baja de eso cuando
     crece el archivo de paginación: las pruebas no dependen del disco real. Las de la pausa lo vuelven a parchear."""
