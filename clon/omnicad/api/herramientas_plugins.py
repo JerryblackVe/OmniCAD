@@ -49,6 +49,9 @@ def _nativo(funcion, *args):
         raise error("INVALID_PLUGIN_PACKAGE", str(exc) or type(exc).__name__) from None
 
 
+_TIPOS_PREFERENCIA = {"secreto": "secret", "lista": "list", "carpeta": "folder"}
+
+
 def _preferencias_nativas(nombre):
     valores = _nativo(sdk_gestor_nativo.config, nombre)
     defectos = sdk_gestor_nativo.instalados()[nombre]["manifest"].get("config", {})
@@ -61,9 +64,17 @@ def _preferencias(nombre):
     if nombre in sdk_gestor_nativo.instalados():
         return _preferencias_nativas(nombre)
     plugin, valores = _plugin(nombre), sdk.preferencias_de(nombre)
-    return {"plugin": nombre, "settings": [
-        {"key": clave, "label": etiqueta, "value": valores[clave], "default": defecto, "type": type(defecto).__name__,
-         "help": ayuda} for clave, (etiqueta, defecto, ayuda) in plugin._preferencias.items()]}
+    ajustes = []
+    for clave, (etiqueta, defecto, ayuda) in plugin._preferencias.items():
+        tipo, valor = sdk.tipo_preferencia(plugin, clave), valores[clave]
+        if tipo == "secreto":     # nunca sale el secreto: solo si hay uno guardado (set_plugin_settings acepta esta máscara y lo deja igual)
+            valor, defecto = (sdk.MASCARA_SECRETO if valor else ""), (sdk.MASCARA_SECRETO if defecto else "")
+        ajuste = {"key": clave, "label": etiqueta, "value": valor, "default": defecto, "type": _TIPOS_PREFERENCIA.get(tipo, tipo),
+                  "help": ayuda}
+        if tipo == "lista":
+            ajuste["choices"] = list(plugin._pref_tipos[clave]["opciones"])
+        ajustes.append(ajuste)
+    return {"plugin": nombre, "settings": ajustes}
 
 
 @herramienta("list_plugins", "avanzado", "Lista los plugins instalados o autorizados: si cargaron, el motivo si no "
@@ -299,14 +310,17 @@ def answer_plugin_questions(sesion, answers: dict | None = None):
 
 
 @herramienta("get_plugin_settings", "avanzado", "Lee las preferencias de un plugin activo o la configuración de "
-             "un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda.")
+             "un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo (bool, int, float, str, secret, list o "
+             "folder) y ayuda; una lista trae además `choices`. Un secreto nunca se muestra: el valor es «********» "
+             "si hay uno guardado.")
 def get_plugin_settings(sesion, plugin: str):
     """plugin: ID del plugin (p. ej. 'mediciones'); list_plugins lo muestra."""
     return _preferencias(plugin)
 
 
 @herramienta("set_plugin_settings", "avanzado", "Cambia preferencias de un plugin activo o la configuración de un "
-             "plugin nativo. Cada valor debe tener el tipo de su valor por defecto; se guardan para los próximos usos.")
+             "plugin nativo. Cada valor debe tener el tipo de su valor por defecto (una lista, una de sus opciones; una "
+             "carpeta, una que exista o vacío); se guardan para los próximos usos. Mandar «********» a un secreto lo deja igual.")
 def set_plugin_settings(sesion, plugin: str, values: dict):
     """plugin: ID del plugin activo o nativo.
     values: {clave: valor}, p. ej. {"margen": 2.5, "avisar": true}."""

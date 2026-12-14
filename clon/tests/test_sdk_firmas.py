@@ -45,7 +45,7 @@ FIRMAS = {
     "resolver_perfiles": "(valor, estado)",
     "resolver_seleccion": "(valor, estado, tipo)",
     "Plugin": "(version_api: int, *, sdk_minimo=None, descripcion='')",
-    "Plugin.preferencia": "(self, clave, etiqueta, defecto, *, ayuda='')",
+    "Plugin.preferencia": "(self, clave, etiqueta, defecto, *, ayuda='', tipo=None, opciones=None)",     # SDK 1.54: se sumaron al final
     "Plugin.evento": "(self, nombre)",
     "Plugin.panel": "(self, nombre, titulo, *, icono='caja', ayuda, contexto=())",
     "Plugin.operacion": "(self, clase)",

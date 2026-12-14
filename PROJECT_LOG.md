@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · P-512 (SDK 1.54).** `plugin.preferencia(..., tipo="secreto"|"lista"|"carpeta", opciones=[...])`: secreto tapado y nunca visible en ventana/API (`********`, mandarlo igual no lo pisa); lista con tope 50; carpeta que exista. `get_plugin_settings` suma `choices` y tipos secret/list/folder. Capacidad `preferencias_avanzadas`. Test: test_p512_preferencias_avanzadas (8). Ejemplo preferencias_avanzadas.
 - **2026-12-13 · P-523 (SDK 1.52).** `Compuesta`: `"$cuerpo[N]"` cita el N-ésimo cuerpo del paso (negativo desde el final); capacidad `cuerpo_por_orden`. El ejemplo 21 une sus tramos con `$cuerpo[-2]`. Chaflán de toda la altura: límite del kernel, medido y documentado. Tests: `test_sdk_compuesta.py`.
 - **2026-12-13 · B-1221 y B-1218.** B-1221: con la PC cargada un paso pasaba de 0,5 s e iba al proceso aparte, que no ve la carpeta temporal; `activar` fija el umbral. Conftest restaura el estado de `sdk`; test de eventos de v11 al día. 1708 OK juntos; ResourceWarning no reproducido: B-1218 Parcial.
 

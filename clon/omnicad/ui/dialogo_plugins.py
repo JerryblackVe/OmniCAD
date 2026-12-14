@@ -10,7 +10,7 @@ from zipfile import BadZipFile
 
 from PySide6.QtCore import QRectF, QSettings, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QPainter, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
                                QPushButton, QSpinBox, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
@@ -1009,6 +1009,30 @@ class DialogoPluginFaltante(QDialog):
         self.accept()
 
 
+class _CampoCarpeta(QWidget):
+    """Preferencia «carpeta» (SDK 1.54): el camino escrito o elegido con «Examinar…»."""
+
+    def __init__(self, valor, parent=None):
+        super().__init__(parent)
+        fila = QHBoxLayout(self)
+        fila.setContentsMargins(0, 0, 0, 0)
+        self.edit = QLineEdit(valor)
+        self.edit.setMaxLength(1000)
+        self.examinar = QPushButton("Examinar…")
+        self.examinar.setToolTip("Elegir una carpeta")
+        self.examinar.clicked.connect(self._elegir)
+        fila.addWidget(self.edit, 1)
+        fila.addWidget(self.examinar)
+
+    def _elegir(self):
+        carpeta = QFileDialog.getExistingDirectory(self, "Elegir carpeta", self.edit.text())
+        if carpeta:
+            self.edit.setText(carpeta)
+
+    def text(self):
+        return self.edit.text()
+
+
 class DialogoPreferenciasPlugin(QDialog):
     """Opciones declaradas con `plugin.preferencia`: cinco a la vista y el resto en «Más opciones»."""
 
@@ -1022,9 +1046,11 @@ class DialogoPreferenciasPlugin(QDialog):
         if nombre in nativos:     # nativo: las opciones que declara su manifiesto
             valores = sdk_gestor_nativo.config(nombre)
             opciones = {c: (c, d, "") for c, d in nativos[nombre]["manifest"].get("config", {}).items()}
+            tipos = {}
             self._guardar_en = sdk_gestor_nativo.guardar_config
         else:
             opciones, valores = sdk.CARGADOS[nombre]._preferencias, sdk.preferencias_de(nombre)
+            tipos = sdk.CARGADOS[nombre]._pref_tipos
             self._guardar_en = sdk.guardar_preferencias
         mas, resumen = Seccion("Más opciones"), []
         principal = QGridLayout()      # como la grilla de «Más opciones», para que las dos columnas queden alineadas
@@ -1034,7 +1060,18 @@ class DialogoPreferenciasPlugin(QDialog):
         self.controles = {}
         for i, (clave, (etiqueta, defecto, ayuda)) in enumerate(opciones.items()):
             valor = valores[clave]
-            if type(defecto) is bool:
+            tipo = tipos.get(clave, {}).get("tipo")
+            if tipo == "secreto":     # tapado; sin tocar, vuelve la máscara y el secreto guardado queda igual
+                control = QLineEdit(sdk.MASCARA_SECRETO if valor else "")
+                control.setEchoMode(QLineEdit.Password)
+                control.setMaxLength(1000)
+            elif tipo == "lista":
+                control = QComboBox()
+                control.addItems(tipos[clave]["opciones"])
+                control.setCurrentText(valor)
+            elif tipo == "carpeta":
+                control = _CampoCarpeta(valor)
+            elif type(defecto) is bool:
                 control = QCheckBox()
                 control.setChecked(valor)
             elif type(defecto) is int:
@@ -1057,7 +1094,7 @@ class DialogoPreferenciasPlugin(QDialog):
             grilla.addWidget(rotulo, fila, 0)
             grilla.addWidget(control, fila, 1)
             if i >= 5 and valor != defecto:
-                resumen.append(f"{etiqueta}: {valor}")
+                resumen.append(f"{etiqueta}: {sdk.MASCARA_SECRETO if tipo == 'secreto' else valor}")
             self.controles[clave] = control
         layout.addLayout(principal)
         if len(self.controles) > 5:
@@ -1078,6 +1115,8 @@ class DialogoPreferenciasPlugin(QDialog):
                 salida[clave] = control.isChecked()
             elif isinstance(control, (QSpinBox, QDoubleSpinBox)):
                 salida[clave] = control.value()
+            elif isinstance(control, QComboBox):
+                salida[clave] = control.currentText()
             else:
                 salida[clave] = control.text()
         return salida

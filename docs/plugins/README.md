@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.53** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.54** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -1260,11 +1260,33 @@ plugin.preferencia("decimales", "Decimales", 2, ayuda="Cifras después de la com
 valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defecto
 ```
 
-- Tipos: `bool`, `int`, `float` o `str` (el del valor por defecto). Se guardan en `plugins_preferencias.json` de la
+- Tipos: `bool`, `int`, `float` o `str` (el del valor por defecto), y desde el SDK 1.54 también secreto, lista y carpeta (abajo). Se guardan en `plugins_preferencias.json` de la
   carpeta de datos de OmniCAD.
 - La persona las cambia en **Archivo › Plugins › (elegir el plugin) › Preferencias…**; un agente con
   `get_plugin_settings` y `set_plugin_settings`.
 - Úsalas en herramientas, paneles y eventos, **no** en `ejecutar` de una operación (rompería el recálculo).
+
+### Secreto, lista y carpeta (SDK 1.54)
+
+```python
+plugin.preferencia("token", "Token del servicio", "", tipo="secreto")
+plugin.preferencia("calidad", "Calidad", "media", tipo="lista", opciones=["baja", "media", "alta"])
+plugin.preferencia("salida", "Carpeta de salida", "", tipo="carpeta")
+```
+
+Con `tipo` el valor por defecto sigue siendo un texto (`str`) y la preferencia se comporta distinto:
+
+| `tipo` | La persona ve | Qué guarda |
+|---|---|---|
+| `"secreto"` | Un campo tapado (`••••`) | Un texto. Para el plugin es el valor entero (`plugin.preferencias["token"]`); en la ventana, en `get_plugin_settings` y en `list_plugins` **nunca** se muestra: sale `********` si hay uno guardado y `""` si no. Mandar `********` a `set_plugin_settings` lo deja igual; vacío lo borra. |
+| `"lista"` | Un desplegable | Una de `opciones` (de 1 a 50 textos distintos, hasta 1000 caracteres cada uno; el valor por defecto es una de ellas). `get_plugin_settings` las da en `choices`. |
+| `"carpeta"` | Un campo con «Examinar…» | El camino completo de una carpeta que exista (no uno relativo), o vacío (ninguna). El valor por defecto es vacío. Si la carpeta se borra después, el plugin vuelve a ver el vacío. |
+
+`get_plugin_settings` da `type` = `secret`, `list` o `folder`. Un plugin que quiera correr también en una OmniCAD anterior
+consulta `sdk.ofrece("preferencias_avanzadas")` y declara la preferencia común si no la tiene.
+Límite: el secreto se guarda en texto plano, junto a las demás preferencias, en la carpeta de datos del usuario (no en el
+llavero del sistema); no lo mandes por herramientas del plugin ni lo escribas en archivos.
+Ejemplo: [`preferencias_avanzadas`](../../clon/tests/plugins_prueba/preferencias_avanzadas) (test: `test_p512_preferencias_avanzadas.py`).
 
 ## Datos dentro del archivo (SDK 1.16)
 

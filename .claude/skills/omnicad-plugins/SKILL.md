@@ -135,7 +135,7 @@ Todo lo demás: `omnicad call <herramienta> clave=valor --json`.
   decide la persona.
 - Python o bibliotecas incluidas en el paquete, sin ejecutar nada: `get_plugin_python_runtimes(plugin="mi")` y
   `get_plugin_dependencies(plugin="mi")`.
-- Preferencias del plugin: `get_plugin_settings(plugin="mi")` y `set_plugin_settings(plugin="mi", values={...})`.
+- Preferencias del plugin: `get_plugin_settings(plugin="mi")` y `set_plugin_settings(plugin="mi", values={...})`. SDK 1.54: `plugin.preferencia(..., tipo="secreto"|"lista"|"carpeta", opciones=[...])` (ejemplo `preferencias_avanzadas`); un secreto vuelve como `********` y mandarlo así lo deja igual.
 
 ## Reglas
 

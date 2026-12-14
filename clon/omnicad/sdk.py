@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.53"
+VERSION_SDK = "1.54"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -70,6 +70,9 @@ _TOPE_LADO_CELDAS = 16  # columnas y filas de un campo «celdas»: la tarjeta di
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 _TOPE_MOSAICO = 12   # opciones de un campo «opciones» con «iconos» (SDK 1.41): dos filas de seis
 _TOPE_TEXTO = 1000
+TIPOS_PREFERENCIA = ("secreto", "lista", "carpeta")     # SDK 1.54: `preferencia(tipo=...)`
+_TOPE_OPCIONES_PREFERENCIA = 50
+MASCARA_SECRETO = "********"      # lo que se muestra en lugar de un secreto guardado; mandarlo de vuelta no lo cambia
 _TOPE_CAPAS = 20      # capas de dibujos por plugin y documento
 _TOPE_REQUIERE = 8    # plugins de los que uno puede depender
 _NUMEROS_VERSION = re.compile(r"\d+(\.\d+)*")
@@ -408,7 +411,7 @@ def _version(texto):
     return tuple(int(p) for p in partes)
 
 
-# P-517 · Lo que ofrece esta OmniCAD (SDK 1.53): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
+# P-517 · Lo que ofrece esta OmniCAD (SDK 1.54): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
 # que pueda vivir sin algo lo consulta con `ofrece(...)` y se degrada, en vez de exigir `sdk_minimo` y no cargar.
 CAPACIDADES = {
     "ubicaciones": "1.6", "herramientas_compuestas": "1.11", "campos_archivo": "1.12", "motor_externo": "1.15",
@@ -417,7 +420,7 @@ CAPACIDADES = {
     "tarjeta_en_manifiesto": "1.30", "herramientas_de_otro_plugin": "1.34", "macros": "1.36",
     "personalizar_interfaz": "1.39", "paneles_vivos": "1.42", "trabajos_largos": "1.43", "carpetas_y_varios": "1.44",
     "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51", "cuerpo_por_orden": "1.52",
-    "geo_cara_chaflan_empalme": "1.53",
+    "geo_cara_chaflan_empalme": "1.53", "preferencias_avanzadas": "1.54",
 }
 
 
@@ -433,10 +436,15 @@ def capacidades():
     return {nombre: ofrece(nombre) for nombre in CAPACIDADES}
 
 
-def _valor_preferencia(defecto, valor):
-    """El valor convertido al tipo del valor por defecto, o ValueError si no corresponde."""
+def _valor_preferencia(defecto, valor, extra=None):
+    """El valor convertido al tipo del valor por defecto, o ValueError si no corresponde. `extra`: lo que declaró
+    `preferencia(tipo=...)`: una «lista» solo admite sus opciones y una «carpeta» una que exista (o vacío)."""
     if type(defecto) is bool or type(defecto) is str:
         if type(valor) is not type(defecto) or (type(valor) is str and len(valor) > _TOPE_TEXTO):
+            raise ValueError
+        tipo = (extra or {}).get("tipo")
+        if (tipo == "lista" and valor not in extra["opciones"]) or (
+                tipo == "carpeta" and valor and not (os.path.isabs(valor) and os.path.isdir(valor))):
             raise ValueError
         return valor
     if type(valor) is bool or not isinstance(valor, (int, float)) or (type(defecto) is int and type(valor) is not int):
@@ -464,10 +472,27 @@ def preferencias_de(nombre):
     resultado = {}
     for clave, (_etiqueta, defecto, _ayuda) in plugin._preferencias.items():
         try:
-            resultado[clave] = _valor_preferencia(defecto, guardadas[clave])
+            resultado[clave] = _valor_preferencia(defecto, guardadas[clave], plugin._pref_tipos.get(clave))
         except (KeyError, ValueError):
             resultado[clave] = defecto
     return resultado
+
+
+def _esperaba(clave, defecto, extra):
+    tipo = (extra or {}).get("tipo")
+    if tipo == "lista":
+        return f"«{clave}» es una de estas opciones: {', '.join(extra['opciones'])}"
+    if tipo == "carpeta":
+        return f"«{clave}» espera el camino completo de una carpeta que exista (o vacío para ninguna)"
+    if tipo == "secreto":     # nunca el valor: ni el nuevo ni el guardado salen en un mensaje
+        return f"«{clave}» espera un texto"
+    return f"«{clave}» espera {type(defecto).__name__}, como {defecto!r}"
+
+
+def tipo_preferencia(plugin, clave):
+    """«secreto», «lista», «carpeta» o el nombre del tipo del valor por defecto («bool», «int», «float», «str»)."""
+    extra = plugin._pref_tipos.get(clave)
+    return extra["tipo"] if extra else type(plugin._preferencias[clave][1]).__name__
 
 
 def guardar_preferencias(nombre, valores):
@@ -480,13 +505,15 @@ def guardar_preferencias(nombre, valores):
         if clave not in plugin._preferencias:
             raise ValueError(f"El plugin {nombre} no tiene la preferencia «{clave}»; tiene: "
                              f"{', '.join(plugin._preferencias) or 'ninguna'}")
-        defecto = plugin._preferencias[clave][1]
+        defecto, extra = plugin._preferencias[clave][1], plugin._pref_tipos.get(clave)
+        if extra and extra["tipo"] == "secreto" and valor == MASCARA_SECRETO:
+            continue      # lo que mostraron las pantallas y la API en lugar del secreto: no lo pisa
         try:
-            nuevas[clave] = _valor_preferencia(defecto, valor)
+            nuevas[clave] = _valor_preferencia(defecto, valor, extra)
         except ValueError:
-            raise ValueError(f"«{clave}» espera {type(defecto).__name__}, como {defecto!r}") from None
+            raise ValueError(_esperaba(clave, defecto, extra)) from None
     todas = _leer_preferencias()
-    todas[nombre] = nuevas
+    todas[nombre] = nuevas     # shortcut: el secreto queda en texto plano en este archivo de la carpeta del usuario; llavero del sistema si hace falta
     _escribir_json(carpeta_datos() / _PREFERENCIAS, todas)
     return nuevas
 
@@ -1257,6 +1284,7 @@ class Plugin:
         self._iconos = {}      # nombre → (título, {clave de comando de fábrica: ícono})
         self._eventos = []
         self._preferencias = {}
+        self._pref_tipos = {}    # SDK 1.54: clave → {"tipo": "secreto"|"lista"|"carpeta", "opciones": [...]} (solo las que no son simples)
         self._formatos = {}
 
     @property
@@ -1266,15 +1294,36 @@ class Plugin:
             return preferencias_de(self.id)
         return {clave: defecto for clave, (_e, defecto, _a) in self._preferencias.items()}
 
-    def preferencia(self, clave, etiqueta, defecto, *, ayuda=""):
+    def preferencia(self, clave, etiqueta, defecto, *, ayuda="", tipo=None, opciones=None):
         """Declara una opción persistente (bool, int, float o str) que se edita en Archivo › Plugins › Preferencias
-        y con `set_plugin_settings`."""
+        y con `set_plugin_settings`. SDK 1.54, `tipo` (el valor por defecto es siempre un `str`): «secreto» (clave o
+        token: se escribe tapado y nunca se muestra en la API; el plugin lo lee igual con `preferencias`), «lista»
+        (una de `opciones`, hasta 50 textos; el valor por defecto es una de ellas) o «carpeta» (una carpeta que exista;
+        vacío = ninguna)."""
         if not _id_valido(clave) or clave in self._preferencias:
             raise ValueError(f"Clave de preferencia inválida o repetida: {clave!r}")
         if type(defecto) not in (bool, int, float, str) or not isinstance(etiqueta, str) or not etiqueta.strip():
             raise ValueError(f"Preferencia «{clave}»: falta la etiqueta o el valor no es bool, int, float ni str")
         if not isinstance(ayuda, str):
             raise ValueError(f"Preferencia «{clave}»: la ayuda es un texto")
+        if tipo is not None:
+            if tipo not in TIPOS_PREFERENCIA or type(defecto) is not str:
+                raise ValueError(f"Preferencia «{clave}»: `tipo` es {', '.join(TIPOS_PREFERENCIA)} y su valor por defecto un texto")
+            extra = {"tipo": tipo}
+            if tipo == "lista":
+                if (not isinstance(opciones, (list, tuple)) or not 1 <= len(opciones) <= _TOPE_OPCIONES_PREFERENCIA
+                        or not all(isinstance(o, str) and 0 < len(o) <= _TOPE_TEXTO for o in opciones)
+                        or len(set(opciones)) != len(opciones) or defecto not in opciones):
+                    raise ValueError(f"Preferencia «{clave}»: `opciones` son de 1 a {_TOPE_OPCIONES_PREFERENCIA} textos "
+                                     "distintos y el valor por defecto es uno de ellos")
+                extra["opciones"] = list(opciones)
+            elif opciones is not None:
+                raise ValueError(f"Preferencia «{clave}»: `opciones` solo va con tipo «lista»")
+            if tipo == "carpeta" and defecto:
+                raise ValueError(f"Preferencia «{clave}»: el valor por defecto de una carpeta es vacío")
+            self._pref_tipos[clave] = extra
+        elif opciones is not None:
+            raise ValueError(f"Preferencia «{clave}»: `opciones` solo va con tipo «lista»")
         self._preferencias[clave] = (etiqueta.strip(), defecto, ayuda)
 
     def evento(self, nombre):
