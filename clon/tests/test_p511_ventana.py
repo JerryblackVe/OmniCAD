@@ -96,7 +96,7 @@ def test_opciones_de_exportacion_desde_lo_declarado(piezas, app, tmp_path):   # 
     d.campos["unidades"].setCurrentIndex(d.campos["unidades"].findData("cm"))
     d.campos["colores"].setChecked(False)
     assert d.valores() == {"unidades": "cm", "colores": False}
-    assert [b.text() for b in d.findChildren(QPushButton)] == ["?", "Cancelar", "Aceptar"]
+    assert [b.text() for b in d.findChildren(QPushButton)] == ["Cancelar", "Aceptar"] and d.boton_ayuda.text() == "?"
     _captura(d, "p511_opciones.png", tmp_path)
     d.close()
 

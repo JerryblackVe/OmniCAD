@@ -446,7 +446,7 @@ def get_import_report(sesion, step: str, format: Literal["json", "text"] = "json
     if op.TIPO != "operacion_base":
         raise error("INVALID_ARGUMENTS", f"«{op.nombre}» ({op.id}) no es una importación de un formato de plugin.",
                     "Lo trae insert_file u open_document con un formato de plugin con informe (list_plugins › formats).")
-    informe = [e for e in op.p.get("informe") or [] if isinstance(e, dict)]
+    informe = sdk_formatos_archivo.leer_informe(op.p.get("informe"))
     texto = sdk_formatos_archivo.informe_a_texto(informe, f"Informe de importación: {op.nombre}")
     resultado = {"step": op.id, "name": op.nombre, "summary": sdk_formatos_archivo.resumen_informe(informe),
                  "items": informe} if format == "json" else {"step": op.id, "name": op.nombre, "text": texto}

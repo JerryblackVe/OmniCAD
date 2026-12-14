@@ -70,7 +70,8 @@ def test_exportar_abrir_e_insertar_por_mcp_y_cli(off):
     _ok(abierta, "export", path=str(off / "mallas.off"))          # también exporta cuerpos de malla
 
     plugin = next(p for p in _ok(sesion, "list_plugins")["plugins"] if p["id"] == "off")
-    assert plugin["formats"] == [{"extension": ".off", "label": "Malla OFF", "import": True, "export": True}]
+    assert plugin["formats"] == [{"extension": ".off", "label": "Malla OFF", "import": True, "export": True,
+                                  "export_options": {}}]
 
 
 def test_el_diseno_se_abre_sin_el_plugin(off, monkeypatch):

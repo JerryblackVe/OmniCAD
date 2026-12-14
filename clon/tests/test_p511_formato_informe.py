@@ -93,6 +93,17 @@ def test_get_import_report_json_texto_y_guardar(piezas):
     _ok(s, "get_import_report", step=paso, save_to=str(destino), overwrite=True)
 
 
+def test_informe_roto_de_un_archivo_ajeno_no_rompe(piezas):
+    s = api.Sesion()
+    paso = _ok(s, "insert_file", path=str(piezas / "a.pzs"))["id"]
+    s.doc.operaciones[0].p["informe"] = [{"severidad": "grave", "mensaje": "x"}, {"mensaje": "sin severidad"}, 7,
+                                         {"severidad": "aviso"}, {"severidad": "error", "mensaje": "ok", "grupo": None}]
+    r = _ok(s, "get_import_report", step=paso, format="text")
+    assert "1 error(es), 1 aviso(s), 0 información." in r["text"] and "[ERROR] ok" in r["text"]
+    s.doc.operaciones[0].p["informe"] = "no es una lista"
+    assert _ok(s, "get_import_report", step=paso)["items"] == []
+
+
 def test_get_import_report_de_un_paso_comun(piezas):
     s = api.Sesion()
     s.doc.agregar(operaciones.OpPrimitiva(s.doc.nuevo_id(), "Caja", forma="caja", largo="10", ancho="10", alto="10"))

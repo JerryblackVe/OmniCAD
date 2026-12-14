@@ -262,6 +262,16 @@ def normalizar_informe(lista):
     return salida
 
 
+def leer_informe(guardado):
+    """El informe guardado en un paso, a prueba de archivos ajenos: un `.omnicad` de otra persona puede traerlo roto, y
+    lo que no tiene forma de renglón se descarta en vez de romper `get_import_report`."""
+    if not isinstance(guardado, list):
+        return []
+    return [{"severidad": e["severidad"], "mensaje": str(e.get("mensaje") or "")[:TOPES["mensaje"]],
+             "grupo": str(e.get("grupo") or "")[:TOPES["segmento"]]}
+            for e in guardado[:TOPES["informe"]] if isinstance(e, dict) and e.get("severidad") in SEVERIDADES]
+
+
 def resumen_informe(informe):
     """{"error": n, "aviso": n, "info": n} de un informe de importación."""
     return {s: sum(1 for e in informe if e["severidad"] == s) for s in SEVERIDADES}

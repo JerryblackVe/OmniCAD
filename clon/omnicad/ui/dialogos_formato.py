@@ -148,5 +148,7 @@ def mostrar_informe(ventana, informe, titulo):
         return None
     dialogo = DialogoInformeImportacion(informe, titulo, ventana)
     ventana._dialogo_informe = dialogo                      # una referencia: abierto con open(), no se borra solo
+    dialogo.finished.connect(lambda _r: setattr(ventana, "_dialogo_informe", None))
+    dialogo.finished.connect(dialogo.deleteLater)           # cerrado, se va (no se acumulan como hijos de la ventana)
     dialogo.open()
     return dialogo
