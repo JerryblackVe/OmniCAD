@@ -1,8 +1,8 @@
-"""Plugin de ejemplo «geoamp»: usa `geo.booleano`, `geo.caja_envolvente` y `geo.desfasar_cara`, `geo.solevar` y `geo.texto_a_caras` (SDK 1.49)."""
+"""Plugin de ejemplo «geoamp»: usa `geo.booleano`, `geo.caja_envolvente` y `geo.desfasar_cara`, `geo.solevar` y `geo.texto_a_caras` (SDK 1.49) y `geo.cara_plana`, `geo.chaflan` y `geo.empalme` (SDK 1.53)."""
 from omnicad import sdk
 from omnicad.sdk import Operacion, Plugin, aplicar_resultado, geo
 
-plugin = Plugin(2, sdk_minimo="1.50", descripcion="Combina dos cajas con una booleana y mide su caja envolvente.")
+plugin = Plugin(2, sdk_minimo="1.53", descripcion="Combina dos cajas con una booleana y mide su caja envolvente.")
 
 
 @plugin.herramienta("combinar", "Une, corta o interseca dos cajas de 20 mm y devuelve su volumen y su caja envolvente.")
@@ -14,6 +14,23 @@ def combinar(sesion, operacion: str = "unir", desplazamiento: float = 10.0):
     resultado = geo.booleano(a, b, operacion)
     minimo, maximo = geo.caja_envolvente(resultado)
     return {"volume_mm3": geo.volumen(resultado), "min": list(minimo), "max": list(maximo)}
+
+
+@plugin.herramienta("ranura", "Placa con forma de ranura (dos extremos redondos) hecha con puntos y arcos, sin boceto: devuelve su volumen.")
+def ranura(sesion, largo: float = 20.0, ancho: float = 10.0, espesor: float = 4.0, chaflan: float = 0.0, empalme: float = 0.0):
+    """largo: distancia entre los centros de los dos extremos redondos, en mm.
+    ancho: ancho de la ranura (diámetro de los extremos), en mm.
+    espesor: alto de la placa, en mm.
+    chaflan: si es mayor que 0, achaflana el borde de arriba con esa distancia, en mm.
+    empalme: si es mayor que 0, redondea el borde de abajo con ese radio, en mm."""
+    r = ancho / 2
+    contorno = [(r, 0), (r + largo, 0, 1), (r + largo, ancho), (r, ancho, 1)]   # curvatura 1 = semicírculo
+    solido = geo.extruir([geo.cara_plana(contorno)], (0, 0, 1), espesor)
+    if chaflan > 0:
+        solido = geo.chaflan(solido, chaflan, ">Z")
+    if empalme > 0:
+        solido = geo.empalme(solido, empalme, "<Z")
+    return {"volume_mm3": geo.volumen(solido)}
 
 
 @plugin.herramienta("letrero", "Letras de un texto extruidas: devuelve su volumen y su caja envolvente.")

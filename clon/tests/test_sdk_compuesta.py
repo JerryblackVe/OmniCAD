@@ -258,7 +258,7 @@ def test_cuerpo_por_orden_no_cuenta_el_cuerpo_que_otro_paso_se_comio():
 
 
 def test_la_sintaxis_de_cuerpo_por_orden_se_anuncia_como_capacidad():
-    assert sdk.ofrece("cuerpo_por_orden")
+    assert sdk._version(sdk.VERSION_SDK) >= sdk._version("1.52") and sdk.ofrece("cuerpo_por_orden")
 
 
 def test_un_chaflan_de_toda_la_altura_lo_rechaza_el_kernel():
