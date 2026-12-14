@@ -1627,17 +1627,11 @@ def suggest_move_axes(sesion, body: str):
 
 @herramienta("move_body", "solido",
              "Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] "
-             "grados alrededor del pivote (en ese orden) y después DESPLAZA translate = [dx, dy, dz] mm, que se SUMA "
-             "a la posición actual (no es una posición absoluta: un cuerpo con el centro en z = 2 y translate "
-             "[0, 0, 15] queda en z = 17). Para llevarlo a una posición absoluta usá position = [x, y, z]: el centro de "
-             "la caja de los cuerpos (después del giro) queda ahí. pivot='center' es el promedio de los centros de las "
-             "cajas de los cuerpos y se RECALCULA con la geometría (si la pieza es asimétrica o se edita, el giro "
-             "cambia de lugar); pivot='origin' gira alrededor del origen y da un giro estable. El resultado trae "
-             "center.before y center.after. type: translate (direction + distance), rotate (axis + angle), "
-             "point_to_point (origin_point a destination_point), point_to_position (origin_point a target_position [x, y, z]); "
-             "components mueve o copia componentes enteros; pivot_point fija el pivote del giro libre; frame (plano o cara plana) "
-             "hace que translate y rotate se midan sobre los ejes de ese plano, como la tríada alineada de Fusion; frame_body (un cuerpo) "
-             "los mide sobre los ejes principales de ese cuerpo (suggest_move_axes los muestra).", modifica=True)
+             "grados alrededor del pivote y después SUMA translate = [dx, dy, dz] mm a la posición actual (no es "
+             "absoluta: centro en z = 2 y translate [0, 0, 15] queda en z = 17); para una posición absoluta usá "
+             "position = [x, y, z]. type elige otro modo (translate, rotate, point_to_point, point_to_position); "
+             "components mueve o copia componentes enteros. El resultado trae center.before y center.after.",
+             modifica=True)
 def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None = None, rotate: list[Expr] | None = None,
               pivot: Literal["center", "origin"] = "center", copy: bool = False, position: list[Expr] | None = None,
               lightweight: bool = False, type: Literal["free", "translate", "rotate", "point_to_point", "point_to_position"] = "free",
@@ -1651,28 +1645,27 @@ def move_body(sesion, body: Cuerpos | None = None, translate: list[Expr] | None 
     """
     body: cuerpo(s) a mover (id o nombre); vacío si solo se mueven bocetos.
     sketches: bocetos enteros a mover o copiar (id o nombre); quedan derivados (sin edición a mano); no con position.
-    sketch_curves: curvas sueltas a mover dentro de su boceto: lista de {"sketch": id o nombre, "curve": n}; el movimiento tiene que quedar en el plano del boceto.
+    sketch_curves: curvas sueltas de un boceto: lista de {"sketch": id o nombre, "curve": n}; el movimiento queda en su plano.
     translate: DESPLAZAMIENTO [dx, dy, dz] en mm que se suma a la posición actual (números o expresiones); vacío = sin desplazamiento.
     rotate: giro [rx, ry, rz] en grados (números o expresiones); vacío = sin giro.
-    pivot: centro del giro: "center" (centro de las cajas de los cuerpos, se recalcula) u "origin" (origen, estable).
+    pivot: centro del giro: "center" (centro de las cajas de los cuerpos; se recalcula si la pieza cambia) u "origin" (estable).
     copy: true para dejar el original y crear cuerpos nuevos con el movimiento.
-    position: posición ABSOLUTA [x, y, z] en mm del centro de la caja de los cuerpos; sin translate.
-        Guarda el desplazamiento de ahora (position − centro): si la pieza cambia, el centro se corre con ella.
+    position: posición ABSOLUTA [x, y, z] en mm del centro de la caja de los cuerpos; sin translate (guarda el desplazamiento de ahora).
     lightweight: true (con copy=true): copia ligera que comparte la geometría del original; realize_copies la vuelve real.
-    type: "free" (por defecto), "translate" (direction + distance, o translate), "rotate" (axis + angle), "point_to_point" o "point_to_position".
-    direction: type=translate: eje, arista recta, cara plana o plano (selector, id o nombre); se mueve distance por él.
+    type: "free" (por defecto), "translate" (direction + distance), "rotate" (axis + angle), "point_to_point" o "point_to_position".
+    direction: type=translate: eje, arista recta, cara plana o plano (id o nombre); se mueve distance por él.
     distance: type=translate con direction: desplazamiento en mm (número o expresión).
-    axis: type=rotate: eje de construcción (id o nombre), arista recta o circular, cara cilíndrica o cónica, o línea o círculo de boceto {"sketch", "curve"}.
+    axis: type=rotate: eje de construcción, arista recta o circular, cara cilíndrica o cónica, o línea o círculo de boceto {"sketch", "curve"}.
     angle: type=rotate: ángulo en grados (número o expresión).
-    origin_point: type=point_to_point o point_to_position: punto de partida (vértice [x, y, z], punto de construcción, {"sketch", "point"} o una cara o arista: su centro).
+    origin_point: type=point_to_point o point_to_position: punto de partida (vértice [x, y, z], punto de construcción, {"sketch", "point"} o cara o arista: su centro).
     destination_point: type=point_to_point: punto de llegada (mismas formas que origin_point).
-    target_position: type=point_to_position: posición ABSOLUTA [x, y, z] (números o expresiones) a la que va origin_point; el cuerpo se traslada lo mismo.
-    components: componentes enteros a mover o copiar (id o nombre; se mueven con sus subcomponentes); va solo, sin body, sketches ni lightweight.
+    target_position: type=point_to_position: posición ABSOLUTA [x, y, z] a la que va origin_point.
+    components: componentes enteros a mover o copiar (id o nombre, con sus subcomponentes); va solo, sin body, sketches ni lightweight.
     pivot_point: type=free: pivote del giro (vértice [x, y, z], punto de construcción o {"sketch", "point"}); reemplaza a pivot.
-    pivot_position: type=free: pivote del giro en un punto suelto [x, y, z] mm (el clic sobre el cuerpo en la ventana); reemplaza a pivot.
-    frame: marco de referencia: plano de construcción o cara plana (selector, id o nombre); type=free o translate sin direction: translate [dx, dy, dz] y rotate [rx, ry, rz] se miden sobre los ejes de ese plano (X = u, Y = v, Z = normal) en vez de los del diseño. Vacío = ejes del diseño.
-    frame_body: cuerpo (id o nombre) cuyos ejes principales de inercia (suggest_move_axes) son los ejes de translate y rotate; vale en los mismos casos que frame y no junto a él.
-    piece_axes: true: translate y rotate se miden sobre los ejes del componente (su pose, como «Component XYZ» de Fusion) en vez de los del diseño; un cuerpo suelto o un componente sin mover tiene los del diseño. type=free o translate sin direction; no se combina con frame.
+    pivot_position: type=free: pivote del giro en un punto suelto [x, y, z] mm; reemplaza a pivot.
+    frame: plano de construcción o cara plana (id o nombre): translate y rotate se miden sobre sus ejes (X = u, Y = v, Z = normal) y no los del diseño; type=free o translate sin direction.
+    frame_body: cuerpo (id o nombre) cuyos ejes principales de inercia (suggest_move_axes) son los ejes de translate y rotate; mismos casos que frame, y no junto a él.
+    piece_axes: true: translate y rotate se miden sobre los ejes del componente («Component XYZ» de Fusion); mismos casos que frame, y no junto a él.
     ref_body: cuerpo donde se evalúan los selectores de direction, axis, frame y los puntos; vacío = el único cuerpo.
     """
     if frame_body is not None and (frame is not None or type not in ("free", "translate") or direction is not None

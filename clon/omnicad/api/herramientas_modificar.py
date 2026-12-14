@@ -617,10 +617,8 @@ def _referencias_agujero(sesion, edges, distances, body):
              "sobre esa cara (find_faces da el center_uv) o [x, y, z] del mundo (se proyecta sobre la cara); sin "
              "points, el centro de la cara. Esos puntos quedan fijos en el espacio, pero si el cuerpo es de un componente que una unión mueve después, lo siguen. (3) "
              "REFERENCIAS: face + reference_edges y reference_distances ubican el agujero a esas distancias de dos "
-             "aristas rectas (paramétrico). hole_tap: simple, clearance (agujero de paso ISO 273 para el tornillo "
-             "thread='M8' con fit close/normal/loose), cosmetic (rosca solo informativa; diámetro = diameter o la broca "
-             "de roscar), modeled (rosca real: thread, thread_class '6H', '2B', 'auto' o '' y print_clearance para "
-             "imprimir en 3D) o taper (rosca cónica de tubería R/NPT: agujero cónico 1:16, rosca cosmética). Una cuarta "
+             "aristas rectas (paramétrico). hole_tap elige el tipo de rosca (thread, fit, thread_class, print_clearance). "
+             "Una cuarta "
              "forma, ASOCIATIVA: "
              "positions con vértices [x, y, z] del modelo o puntos de construcción (el agujero entra hacia −Z; flip lo "
              "invierte). Medidas en número (mm) o expresión.", modifica=True)
@@ -660,7 +658,7 @@ def create_hole(sesion, diameter: Expr | None = None, face: str | None = None, p
     sketch_points: ids de puntos del boceto (get_sketch los lista; el centro de un círculo también es un punto): un
         agujero asociativo en cada uno.
     flip: true invierte el sentido del agujero: con sketch_points el automático (hacia el material); con las demás formas, el normal (hacia adentro de la cara, o −Z con positions).
-    hole_tap: "simple", "clearance" (paso libre ISO 273), "cosmetic", "modeled" (rosca real) o "taper" (tubería cónica).
+    hole_tap: "simple", "clearance" (paso libre ISO 273 para el tornillo thread="M8"), "cosmetic" (rosca solo informativa; diámetro = diameter o la broca de roscar), "modeled" (rosca real) o "taper" (tubería R/NPT: agujero cónico 1:16, rosca cosmética).
     thread: rosca: "M8", "M8x1", "1/4-20 UNC", "Tr20x4", "G1/2" (taper: "R1/2" o "1/2 NPT"); con clearance, el tornillo ("M8").
     thread_class: clase de la rosca modelada: "6H"/"6G" (métrica), "2B"/"3B" (unificada), la de las tablas de Fusion en los demás tipos (A en las tuberías, 2G/3G/4G en ACME, 7H en trapezoidal…), "auto" (la de Fusion si hay datos) o "" (perfil básico).
     fit: ajuste del agujero de paso (clearance): "close" (serie fina), "normal" (media) o "loose" (gruesa).

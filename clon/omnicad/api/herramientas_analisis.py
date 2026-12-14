@@ -227,7 +227,7 @@ def manage_analysis(sesion, action: Literal["list", "add", "edit", "remove", "sh
                     min_radius: float | None = None, sharp_edges: bool | None = None, faces: str | list[str] | None = None,
                     components: list[str] | None = None):
     """
-    action: list (los del documento), add (crea uno), edit (reemplaza las opciones de name: lo que no se pase vuelve a su valor por defecto), remove, show o hide (por name).
+    action: list, add (crea uno), edit (reemplaza las opciones de name: lo que no se pase vuelve a su valor por defecto), remove, show o hide (por name).
     type: con add: section (corte con plano), zebra, environment_map, draft (desmoldeo), curvature, comb (peine de curvatura de aristas), isocurve, accessibility, min_radius (fresa) o center_of_mass.
     name: nombre del análisis (con add, vacío = automático, p. ej. «Sección1»).
     bodies: cuerpos que se analizan (id o nombre); vacío = todos los sólidos. Para todos menos comb.
@@ -245,14 +245,14 @@ def manage_analysis(sesion, action: Literal["list", "add", "edit", "remove", "sh
     scale: comb: largo de las púas (1 por defecto); curvature: multiplica el degradé (1 por defecto).
     radius: min_radius: radio de la fresa en mm (3 por defecto).
     body: cuerpo donde se evalúan los selectores de plane, direction y edges; vacío = el único cuerpo.
-    section_color: section: component (la tapa toma el color de cada cuerpo) o custom (un solo color para todo el corte); custom por defecto.
-    custom_color: section con section_color=custom: color de la tapa como «#RRGGBB»; vacío = el rojo de siempre.
+    section_color: section: component (la tapa toma el color de cada cuerpo) o custom (un solo color); custom por defecto.
+    custom_color: section con section_color=custom: color de la tapa «#RRGGBB»; vacío = rojo.
     hatch: section: true dibuja el rayado diagonal sobre las caras del corte; false por defecto.
-    opacity: zebra, curvature, draft, accessibility y min_radius: opacidad del análisis sobre el cuerpo, 0 a 100 (100 por defecto).
+    opacity: zebra, curvature, draft, accessibility y min_radius: opacidad 0 a 100 (100 por defecto).
     lock_stripes: zebra: true deja las rayas fijas al cuerpo; false (por defecto) siguen a la cámara.
     high_quality: zebra, curvature y draft: true calcula sobre una malla más fina.
     display: curvature: smooth (por defecto) o bands.
-    limit: curvature: curvatura en 1/mm que llega al rojo (Límite de Principal mínima y máxima); vacío = automático.
+    limit: curvature: curvatura en 1/mm que llega al rojo; vacío = automático.
     isocurve_type: isocurve: both (por defecto), u o v.
     combs: isocurve: true dibuja la curvatura en peines sobre cada isocurva.
     comb_density: isocurve: púas por isocurva (50 por defecto).

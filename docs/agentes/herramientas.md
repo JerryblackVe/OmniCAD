@@ -2744,7 +2744,7 @@ Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones.
 | [`distribute_bodies`](#distribute_bodies) | sí | Reparte cuerpos a lo largo de un eje con separación pareja (Smart Gizmo; no es un comando de Fusion). |
 | [`drop_to_plane`](#drop_to_plane) | sí | Apoya cuerpos en el plano del piso (Z = 0): los baja o sube en Z hasta que lo más bajo toque Z = 0. |
 | [`suggest_move_axes`](#suggest_move_axes) | no | Ejes sugeridos para mover o girar un cuerpo (Smart Gizmo): sus ejes principales de inercia (terna derecha) y los planos de simetría que pasan por su centro de masa. |
-| [`move_body`](#move_body) | sí | Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] grados alrededor del pivote (en ese orden) y después DESPLAZA translate = [dx, dy, dz] mm, que se SUMA a la posición actual (no es una posición absoluta: un cuerpo con el centro en z = 2 y translate [0, 0, 15] queda en z = 17). |
+| [`move_body`](#move_body) | sí | Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] grados alrededor del pivote y después SUMA translate = [dx, dy, dz] mm a la posición actual (no es absoluta: centro en z = 2 y translate [0, 0, 15] queda en z = 17); para una posición absoluta usá position = [x, y, z]. type elige otro modo (translate, rotate, point_to_point, point_to_position); components mueve o copia componentes enteros. |
 | [`insert_fastener`](#insert_fastener) | sí | Inserta fijaciones normalizadas sobre agujeros o puntos existentes, con tamaño automático; no taladra los cuerpos que atraviesa: los agujeros de paso o roscados los hace create_hole (como en Fusion). |
 | [`insert_canvas`](#insert_canvas) | sí | Embebe una imagen de referencia sobre un plano o cara plana (máximo 32 MB). |
 | [`create_base_feature`](#create_base_feature) | sí | Congela cuerpos sólidos o superficies como B-rep en un paso del timeline. |
@@ -3202,34 +3202,34 @@ Ejes sugeridos para mover o girar un cuerpo (Smart Gizmo): sus ejes principales 
 
 ### `move_body`
 
-Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] grados alrededor del pivote (en ese orden) y después DESPLAZA translate = [dx, dy, dz] mm, que se SUMA a la posición actual (no es una posición absoluta: un cuerpo con el centro en z = 2 y translate [0, 0, 15] queda en z = 17). Para llevarlo a una posición absoluta usá position = [x, y, z]: el centro de la caja de los cuerpos (después del giro) queda ahí. pivot='center' es el promedio de los centros de las cajas de los cuerpos y se RECALCULA con la geometría (si la pieza es asimétrica o se edita, el giro cambia de lugar); pivot='origin' gira alrededor del origen y da un giro estable. El resultado trae center.before y center.after. type: translate (direction + distance), rotate (axis + angle), point_to_point (origin_point a destination_point), point_to_position (origin_point a target_position [x, y, z]); components mueve o copia componentes enteros; pivot_point fija el pivote del giro libre; frame (plano o cara plana) hace que translate y rotate se midan sobre los ejes de ese plano, como la tríada alineada de Fusion; frame_body (un cuerpo) los mide sobre los ejes principales de ese cuerpo (suggest_move_axes los muestra).
+Mueve (o copia) cuerpos, como Mover › Movimiento libre de Fusion: primero gira rotate = [rx, ry, rz] grados alrededor del pivote y después SUMA translate = [dx, dy, dz] mm a la posición actual (no es absoluta: centro en z = 2 y translate [0, 0, 15] queda en z = 17); para una posición absoluta usá position = [x, y, z]. type elige otro modo (translate, rotate, point_to_point, point_to_position); components mueve o copia componentes enteros. El resultado trae center.before y center.after.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `body` (texto o lista de texto o null; opcional, por defecto `null`): cuerpo(s) a mover (id o nombre); vacío si solo se mueven bocetos.
   - `translate` (lista de número o expresión o null; opcional, por defecto `null`): DESPLAZAMIENTO [dx, dy, dz] en mm que se suma a la posición actual (números o expresiones); vacío = sin desplazamiento.
   - `rotate` (lista de número o expresión o null; opcional, por defecto `null`): giro [rx, ry, rz] en grados (números o expresiones); vacío = sin giro.
-  - `pivot` ("center" | "origin"; opcional, por defecto `"center"`): centro del giro: "center" (centro de las cajas de los cuerpos, se recalcula) u "origin" (origen, estable).
+  - `pivot` ("center" | "origin"; opcional, por defecto `"center"`): centro del giro: "center" (centro de las cajas de los cuerpos; se recalcula si la pieza cambia) u "origin" (estable).
   - `copy` (true/false; opcional, por defecto `false`): true para dejar el original y crear cuerpos nuevos con el movimiento.
-  - `position` (lista de número o expresión o null; opcional, por defecto `null`): posición ABSOLUTA [x, y, z] en mm del centro de la caja de los cuerpos; sin translate. Guarda el desplazamiento de ahora (position − centro): si la pieza cambia, el centro se corre con ella.
+  - `position` (lista de número o expresión o null; opcional, por defecto `null`): posición ABSOLUTA [x, y, z] en mm del centro de la caja de los cuerpos; sin translate (guarda el desplazamiento de ahora).
   - `lightweight` (true/false; opcional, por defecto `false`): true (con copy=true): copia ligera que comparte la geometría del original; realize_copies la vuelve real.
-  - `type` ("free" | "translate" | "rotate" | "point_to_point" | "point_to_position"; opcional, por defecto `"free"`): "free" (por defecto), "translate" (direction + distance, o translate), "rotate" (axis + angle), "point_to_point" o "point_to_position".
-  - `direction` (texto o objeto; opcional, por defecto `null`): type=translate: eje, arista recta, cara plana o plano (selector, id o nombre); se mueve distance por él.
+  - `type` ("free" | "translate" | "rotate" | "point_to_point" | "point_to_position"; opcional, por defecto `"free"`): "free" (por defecto), "translate" (direction + distance), "rotate" (axis + angle), "point_to_point" o "point_to_position".
+  - `direction` (texto o objeto; opcional, por defecto `null`): type=translate: eje, arista recta, cara plana o plano (id o nombre); se mueve distance por él.
   - `distance` (número o expresión; opcional, por defecto `10`): type=translate con direction: desplazamiento en mm (número o expresión).
-  - `axis` (texto o objeto; opcional, por defecto `null`): type=rotate: eje de construcción (id o nombre), arista recta o circular, cara cilíndrica o cónica, o línea o círculo de boceto {"sketch", "curve"}.
+  - `axis` (texto o objeto; opcional, por defecto `null`): type=rotate: eje de construcción, arista recta o circular, cara cilíndrica o cónica, o línea o círculo de boceto {"sketch", "curve"}.
   - `angle` (número o expresión; opcional, por defecto `90`): type=rotate: ángulo en grados (número o expresión).
-  - `origin_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=point_to_point o point_to_position: punto de partida (vértice [x, y, z], punto de construcción, {"sketch", "point"} o una cara o arista: su centro).
+  - `origin_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=point_to_point o point_to_position: punto de partida (vértice [x, y, z], punto de construcción, {"sketch", "point"} o cara o arista: su centro).
   - `destination_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=point_to_point: punto de llegada (mismas formas que origin_point).
   - `pivot_point` (texto o objeto o lista de número o null; opcional, por defecto `null`): type=free: pivote del giro (vértice [x, y, z], punto de construcción o {"sketch", "point"}); reemplaza a pivot.
-  - `pivot_position` (lista de número o null; opcional, por defecto `null`): type=free: pivote del giro en un punto suelto [x, y, z] mm (el clic sobre el cuerpo en la ventana); reemplaza a pivot.
+  - `pivot_position` (lista de número o null; opcional, por defecto `null`): type=free: pivote del giro en un punto suelto [x, y, z] mm; reemplaza a pivot.
   - `ref_body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores de direction, axis, frame y los puntos; vacío = el único cuerpo.
-  - `target_position` (lista de número o expresión o null; opcional, por defecto `null`): type=point_to_position: posición ABSOLUTA [x, y, z] (números o expresiones) a la que va origin_point; el cuerpo se traslada lo mismo.
-  - `components` (lista de texto o null; opcional, por defecto `null`): componentes enteros a mover o copiar (id o nombre; se mueven con sus subcomponentes); va solo, sin body, sketches ni lightweight.
+  - `target_position` (lista de número o expresión o null; opcional, por defecto `null`): type=point_to_position: posición ABSOLUTA [x, y, z] a la que va origin_point.
+  - `components` (lista de texto o null; opcional, por defecto `null`): componentes enteros a mover o copiar (id o nombre, con sus subcomponentes); va solo, sin body, sketches ni lightweight.
   - `sketches` (lista de texto o null; opcional, por defecto `null`): bocetos enteros a mover o copiar (id o nombre); quedan derivados (sin edición a mano); no con position.
-  - `sketch_curves` (lista de objeto o null; opcional, por defecto `null`): curvas sueltas a mover dentro de su boceto: lista de {"sketch": id o nombre, "curve": n}; el movimiento tiene que quedar en el plano del boceto.
-  - `frame` (texto o objeto; opcional, por defecto `null`): marco de referencia: plano de construcción o cara plana (selector, id o nombre); type=free o translate sin direction: translate [dx, dy, dz] y rotate [rx, ry, rz] se miden sobre los ejes de ese plano (X = u, Y = v, Z = normal) en vez de los del diseño. Vacío = ejes del diseño.
-  - `frame_body` (texto; opcional, por defecto `null`): cuerpo (id o nombre) cuyos ejes principales de inercia (suggest_move_axes) son los ejes de translate y rotate; vale en los mismos casos que frame y no junto a él.
-  - `piece_axes` (true/false; opcional, por defecto `false`): true: translate y rotate se miden sobre los ejes del componente (su pose, como «Component XYZ» de Fusion) en vez de los del diseño; un cuerpo suelto o un componente sin mover tiene los del diseño. type=free o translate sin direction; no se combina con frame.
+  - `sketch_curves` (lista de objeto o null; opcional, por defecto `null`): curvas sueltas de un boceto: lista de {"sketch": id o nombre, "curve": n}; el movimiento queda en su plano.
+  - `frame` (texto o objeto; opcional, por defecto `null`): plano de construcción o cara plana (id o nombre): translate y rotate se miden sobre sus ejes (X = u, Y = v, Z = normal) y no los del diseño; type=free o translate sin direction.
+  - `frame_body` (texto; opcional, por defecto `null`): cuerpo (id o nombre) cuyos ejes principales de inercia (suggest_move_axes) son los ejes de translate y rotate; mismos casos que frame, y no junto a él.
+  - `piece_axes` (true/false; opcional, por defecto `false`): true: translate y rotate se miden sobre los ejes del componente («Component XYZ» de Fusion); mismos casos que frame, y no junto a él.
 - CLI: `omnicad call move_body --doc pieza.omnicad`
 
 ### `insert_fastener`
@@ -3408,7 +3408,7 @@ Desfase de aristas o de curvas de un boceto («Offset Edge» y «Offset Face Loo
 
 ### `create_hole`
 
-Hace agujeros redondos hacia adentro del material: simples, abocardados (counterbore) o avellanados (countersink), ciegos (depth), pasantes (through_all) o hasta una cara, plano o cuerpo (to). Tres formas de ubicarlos: (1) ASOCIATIVA, en puntos de un boceto: sketch + sketch_points; el agujero sigue al punto si el boceto o sus cotas cambian, perpendicular al plano del boceto y hacia el lado del material (flip lo invierte); face es opcional (elige el cuerpo). (2) FIJA, sobre una cara plana: face con un selector (p. ej. '>Z') o un id de find_faces ('Cuerpo1/F6'; UNA cara plana) y points: [u, v] en mm en los ejes x,y de un boceto sobre esa cara (find_faces da el center_uv) o [x, y, z] del mundo (se proyecta sobre la cara); sin points, el centro de la cara. Esos puntos quedan fijos en el espacio, pero si el cuerpo es de un componente que una unión mueve después, lo siguen. (3) REFERENCIAS: face + reference_edges y reference_distances ubican el agujero a esas distancias de dos aristas rectas (paramétrico). hole_tap: simple, clearance (agujero de paso ISO 273 para el tornillo thread='M8' con fit close/normal/loose), cosmetic (rosca solo informativa; diámetro = diameter o la broca de roscar), modeled (rosca real: thread, thread_class '6H', '2B', 'auto' o '' y print_clearance para imprimir en 3D) o taper (rosca cónica de tubería R/NPT: agujero cónico 1:16, rosca cosmética). Una cuarta forma, ASOCIATIVA: positions con vértices [x, y, z] del modelo o puntos de construcción (el agujero entra hacia −Z; flip lo invierte). Medidas en número (mm) o expresión.
+Hace agujeros redondos hacia adentro del material: simples, abocardados (counterbore) o avellanados (countersink), ciegos (depth), pasantes (through_all) o hasta una cara, plano o cuerpo (to). Tres formas de ubicarlos: (1) ASOCIATIVA, en puntos de un boceto: sketch + sketch_points; el agujero sigue al punto si el boceto o sus cotas cambian, perpendicular al plano del boceto y hacia el lado del material (flip lo invierte); face es opcional (elige el cuerpo). (2) FIJA, sobre una cara plana: face con un selector (p. ej. '>Z') o un id de find_faces ('Cuerpo1/F6'; UNA cara plana) y points: [u, v] en mm en los ejes x,y de un boceto sobre esa cara (find_faces da el center_uv) o [x, y, z] del mundo (se proyecta sobre la cara); sin points, el centro de la cara. Esos puntos quedan fijos en el espacio, pero si el cuerpo es de un componente que una unión mueve después, lo siguen. (3) REFERENCIAS: face + reference_edges y reference_distances ubican el agujero a esas distancias de dos aristas rectas (paramétrico). hole_tap elige el tipo de rosca (thread, fit, thread_class, print_clearance). Una cuarta forma, ASOCIATIVA: positions con vértices [x, y, z] del modelo o puntos de construcción (el agujero entra hacia −Z; flip lo invierte). Medidas en número (mm) o expresión.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -3427,7 +3427,7 @@ Hace agujeros redondos hacia adentro del material: simples, abocardados (counter
   - `sketch` (texto; opcional, por defecto `null`): id o nombre del boceto de sketch_points; vacío = el último boceto.
   - `sketch_points` (lista de entero o null; opcional, por defecto `null`): ids de puntos del boceto (get_sketch los lista; el centro de un círculo también es un punto): un agujero asociativo en cada uno.
   - `flip` (true/false; opcional, por defecto `false`): true invierte el sentido del agujero: con sketch_points el automático (hacia el material); con las demás formas, el normal (hacia adentro de la cara, o −Z con positions).
-  - `hole_tap` ("simple" | "clearance" | "cosmetic" | "modeled" | "taper"; opcional, por defecto `"simple"`): "simple", "clearance" (paso libre ISO 273), "cosmetic", "modeled" (rosca real) o "taper" (tubería cónica).
+  - `hole_tap` ("simple" | "clearance" | "cosmetic" | "modeled" | "taper"; opcional, por defecto `"simple"`): "simple", "clearance" (paso libre ISO 273 para el tornillo thread="M8"), "cosmetic" (rosca solo informativa; diámetro = diameter o la broca de roscar), "modeled" (rosca real) o "taper" (tubería R/NPT: agujero cónico 1:16, rosca cosmética).
   - `thread` (texto; opcional, por defecto `null`): rosca: "M8", "M8x1", "1/4-20 UNC", "Tr20x4", "G1/2" (taper: "R1/2" o "1/2 NPT"); con clearance, el tornillo ("M8").
   - `thread_class` (texto; opcional, por defecto `"auto"`): clase de la rosca modelada: "6H"/"6G" (métrica), "2B"/"3B" (unificada), la de las tablas de Fusion en los demás tipos (A en las tuberías, 2G/3G/4G en ACME, 7H en trapezoidal…), "auto" (la de Fusion si hay datos) o "" (perfil básico).
   - `fit` ("close" | "normal" | "loose"; opcional, por defecto `"normal"`): ajuste del agujero de paso (clearance): "close" (serie fina), "normal" (media) o "loose" (gruesa).
@@ -5164,7 +5164,7 @@ Une dos componentes (ENSAMBLAR › Unión): mueve el componente de origin1 hasta
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
-  - `origin1` (texto o lista de número; obligatorio): dónde se toma el componente que SE MUEVE: cara o arista (selector o id), o un vértice por sus coordenadas [x, y, z], del cuerpo body1.
+  - `origin1` (texto o lista de número; obligatorio): dónde se toma el componente que SE MUEVE: cara o arista (selector o id) o un vértice [x, y, z], del cuerpo body1.
   - `origin2` (texto o lista de número o objeto; obligatorio): dónde va: cara o arista de otro componente (o de la raíz), un vértice [x, y, z], un punto o una curva de boceto {"sketch", "point" | "curve"}, origen de unión, plano, eje o punto de construcción.
   - `joint_type` ("rigid" | "revolute" | "slider" | "cylindrical" | "pin_slot" | "planar" | "ball"; opcional, por defecto `"rigid"`): "rigid", "revolute", "slider", "cylindrical", "pin_slot", "planar" o "ball".
   - `body1` (texto; opcional, por defecto `null`): cuerpo (o componente de un solo cuerpo) donde se evalúa el selector de origin1; con un id no hace falta.
@@ -5174,7 +5174,7 @@ Une dos componentes (ENSAMBLAR › Unión): mueve el componente de origin1 hasta
   - `angle` (número o expresión; opcional, por defecto `0`): giro del componente 1 alrededor del eje Z del marco de la unión, en grados.
   - `offset` (lista de número o expresión o null; opcional, por defecto `null`): desfase [dx, dy, dz] en mm en el marco de la unión (Z = normal o eje).
   - `flip` (true/false; opcional, por defecto `false`): true da vuelta el componente 1 (caras en el mismo sentido o ejes opuestos).
-  - `rotation_axis` ("X" | "Y" | "Z"; opcional, por defecto `"Z"`): eje del marco para girar (revolute, cylindrical, pin_slot) o normal del plano (planar); "Z" es el eje de un marco de cilindro/arista circular (ver el módulo: marcos de eje).
+  - `rotation_axis` ("X" | "Y" | "Z"; opcional, por defecto `"Z"`): eje del marco para girar (revolute, cylindrical, pin_slot) o normal del plano (planar).
   - `slide_axis` ("X" | "Y" | "Z"; opcional, por defecto `"X"`): eje del marco para deslizar (slider, pin_slot).
   - `rotation` (número o expresión; opcional, por defecto `null`): giro inicial en grados (revolute, cylindrical, pin_slot, planar, ball).
   - `rotation2` (número o expresión; opcional, por defecto `null`): segundo giro (cabeceo) en grados; solo ball.
@@ -5195,7 +5195,7 @@ Une dos componentes (ENSAMBLAR › Unión): mueve el componente de origin1 hasta
   - `flip_limits` (true/false; opcional, por defecto `false`): true invierte los límites del movimiento principal.
   - `motion_limits` (objeto; opcional, por defecto `null`): límites por movimiento ("rotation", "rotation2", "rotation3", "slide", "slide2"), cada uno con minimum, maximum, rest y flip.
   - `pitch_axis` ("X" | "Y" | "Z" o null; opcional, por defecto `null`): eje de cabeceo de la bola: "X", "Y" o "Z" del marco; vacío = Y. rotation2 gira sobre él. Solo ball.
-  - `yaw_axis` ("X" | "Y" | "Z" o null; opcional, por defecto `null`): eje de guiñada de la bola: "X", "Y" o "Z"; vacío = X. rotation3 gira sobre él. El balanceo (rotation) sale de los dos ejes (con Y y X, el Z del marco); sin ninguno, de rotation_axis_from o Z. Solo ball.
+  - `yaw_axis` ("X" | "Y" | "Z" o null; opcional, por defecto `null`): eje de guiñada de la bola: "X", "Y" o "Z"; vacío = X. rotation3 gira sobre él; el balanceo (rotation) sale de los dos ejes. Solo ball.
   - `pitch_axis_from` (texto; opcional, por defecto `null`): eje de cabeceo propio (arista, eje de construcción o cilindro) en lugar de pitch_axis. Solo ball.
   - `yaw_axis_from` (texto; opcional, por defecto `null`): eje de guiñada propio en lugar de yaw_axis. Solo ball.
 - CLI: `omnicad call create_joint --doc pieza.omnicad origin1=… origin2=…`
@@ -5742,7 +5742,7 @@ Carpeta «Análisis» del documento: agrega, lista, muestra, oculta y quita aná
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
-  - `action` ("list" | "add" | "edit" | "remove" | "show" | "hide"; opcional, por defecto `"list"`): list (los del documento), add (crea uno), edit (reemplaza las opciones de name: lo que no se pase vuelve a su valor por defecto), remove, show o hide (por name).
+  - `action` ("list" | "add" | "edit" | "remove" | "show" | "hide"; opcional, por defecto `"list"`): list, add (crea uno), edit (reemplaza las opciones de name: lo que no se pase vuelve a su valor por defecto), remove, show o hide (por name).
   - `type` ("section" | "zebra" | "environment_map" | "draft" | "curvature" | "comb" | "isocurve" | "accessibility" | "min_radius" | "center_of_mass" o null; opcional, por defecto `null`): con add: section (corte con plano), zebra, environment_map, draft (desmoldeo), curvature, comb (peine de curvatura de aristas), isocurve, accessibility, min_radius (fresa) o center_of_mass.
   - `name` (texto; opcional, por defecto `null`): nombre del análisis (con add, vacío = automático, p. ej. «Sección1»).
   - `bodies` (lista de texto o null; opcional, por defecto `null`): cuerpos que se analizan (id o nombre); vacío = todos los sólidos. Para todos menos comb.
@@ -5760,14 +5760,14 @@ Carpeta «Análisis» del documento: agrega, lista, muestra, oculta y quita aná
   - `scale` (número; opcional, por defecto `null`): comb: largo de las púas (1 por defecto); curvature: multiplica el degradé (1 por defecto).
   - `radius` (número; opcional, por defecto `null`): min_radius: radio de la fresa en mm (3 por defecto).
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores de plane, direction y edges; vacío = el único cuerpo.
-  - `section_color` ("component" | "custom" o null; opcional, por defecto `null`): section: component (la tapa toma el color de cada cuerpo) o custom (un solo color para todo el corte); custom por defecto.
-  - `custom_color` (texto; opcional, por defecto `null`): section con section_color=custom: color de la tapa como «#RRGGBB»; vacío = el rojo de siempre.
+  - `section_color` ("component" | "custom" o null; opcional, por defecto `null`): section: component (la tapa toma el color de cada cuerpo) o custom (un solo color); custom por defecto.
+  - `custom_color` (texto; opcional, por defecto `null`): section con section_color=custom: color de la tapa «#RRGGBB»; vacío = rojo.
   - `hatch` (true/false; opcional, por defecto `null`): section: true dibuja el rayado diagonal sobre las caras del corte; false por defecto.
-  - `opacity` (entero; opcional, por defecto `null`): zebra, curvature, draft, accessibility y min_radius: opacidad del análisis sobre el cuerpo, 0 a 100 (100 por defecto).
+  - `opacity` (entero; opcional, por defecto `null`): zebra, curvature, draft, accessibility y min_radius: opacidad 0 a 100 (100 por defecto).
   - `lock_stripes` (true/false; opcional, por defecto `null`): zebra: true deja las rayas fijas al cuerpo; false (por defecto) siguen a la cámara.
   - `high_quality` (true/false; opcional, por defecto `null`): zebra, curvature y draft: true calcula sobre una malla más fina.
   - `display` ("smooth" | "bands" o null; opcional, por defecto `null`): curvature: smooth (por defecto) o bands.
-  - `limit` (número; opcional, por defecto `null`): curvature: curvatura en 1/mm que llega al rojo (Límite de Principal mínima y máxima); vacío = automático.
+  - `limit` (número; opcional, por defecto `null`): curvature: curvatura en 1/mm que llega al rojo; vacío = automático.
   - `isocurve_type` ("both" | "u" | "v" o null; opcional, por defecto `null`): isocurve: both (por defecto), u o v.
   - `combs` (true/false; opcional, por defecto `null`): isocurve: true dibuja la curvatura en peines sobre cada isocurva.
   - `comb_density` (entero; opcional, por defecto `null`): isocurve: púas por isocurva (50 por defecto).
