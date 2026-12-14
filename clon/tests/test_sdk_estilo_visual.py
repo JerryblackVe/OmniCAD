@@ -150,3 +150,21 @@ def test_el_menu_estilo_visual_lista_el_estilo_del_plugin_y_elegirlo_cambia_el_v
     sdk_recarga._quitar("estilo")
     menu.aboutToShow.emit()
     assert all(a.text() != "Plano sin sombras" for a in menu.actions())
+
+
+def test_b1232_elegir_a_mano_despues_del_estilo_del_plugin_lo_guarda_el_archivo(ventana):
+    """El documento guarda lo que se eligió a último momento y no el marcador del plugin: al reabrir no vuelve el del plugin."""
+    ventana.estilo_de_plugin(ESTILO)
+    ventana.cambiar_vista("estilo_visual", "alambrico")
+    estilo = ventana.doc.espacios["visor"]["estilo"]
+    assert "plugin" not in estilo and estilo["estilo"] == "wireframe" and estilo["entorno"] == "luz_suave"
+    ventana.estilo_de_plugin(ESTILO)
+    ventana.cambiar_vista("entorno", "luz_calida")
+    estilo = ventana.doc.espacios["visor"]["estilo"]
+    assert "plugin" not in estilo and estilo["entorno"] == "luz_calida" and estilo["estilo"] == "shaded_visible_edges"
+    ventana.estilo_de_plugin(ESTILO)
+    ventana.cambiar_vista("efecto:sombra_suelo", True)
+    estilo = ventana.doc.espacios["visor"]["estilo"]
+    assert "plugin" not in estilo and estilo["efectos"]["sombras"] is True and estilo["efectos"]["reflejos"] is False
+    ventana.aplicar_estado_visor()                       # reabrir: la vista queda como se eligió, no como el plugin
+    assert ventana.visor.config.efectos["sombra_suelo"] is True and ventana.visor.config.entorno == "luz_suave"
