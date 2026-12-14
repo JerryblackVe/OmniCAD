@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.52** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.53** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -168,7 +168,7 @@ puede cambiar sin aviso.
 |---|---|
 | Declarar | `Plugin` |
 | Pasos del timeline | `Operacion`, `Compuesta` (SDK 1.11), `OperacionMotor` (SDK 1.15), `ErrorOperacion`, `aplicar_resultado` |
-| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida`, `geo.longitud` (SDK 1.20), `geo.caja_envolvente` (`((x0, y0, z0), (x1, y1, z1))`, o `None` si la forma está vacía), `geo.booleano` (`unir`, `cortar`, `intersecar`; SDK 1.47), `geo.desfasar_cara` (offset de una cara plana: > 0 la agranda, < 0 la achica, los agujeros al revés), `geo.solevar` (Loft entre caras o alambres: `reglada`, `cerrada`) y `geo.texto_a_caras` (las letras de un texto como caras en el plano XY, listas para extruir) (SDK 1.50) |
+| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida`, `geo.longitud` (SDK 1.20), `geo.caja_envolvente` (`((x0, y0, z0), (x1, y1, z1))`, o `None` si la forma está vacía), `geo.booleano` (`unir`, `cortar`, `intersecar`; SDK 1.47), `geo.desfasar_cara` (offset de una cara plana: > 0 la agranda, < 0 la achica, los agujeros al revés), `geo.solevar` (Loft entre caras o alambres: `reglada`, `cerrada`) y `geo.texto_a_caras` (las letras de un texto como caras en el plano XY, listas para extruir) (SDK 1.50), `geo.cara_plana(contorno, plano="XY", desplazamiento=0)` (cara plana desde vértices `(x, y)` o `(x, y, curvatura)`; la curvatura de DXF `tan(ángulo/4)` curva el tramo hacia el vértice siguiente, 1 = semicírculo, positiva a la derecha del sentido; el sentido horario o antihorario da igual; error claro si el contorno se cruza), `geo.chaflan(forma, distancia, aristas=None)` y `geo.empalme(forma, radio, aristas=None)` (`aristas` es un selector de texto como `">Z"` o `"|Z"`, o `None` para todas) (SDK 1.53; se anuncia como capacidad `geo_cara_chaflan_empalme`). Con una distancia igual o mayor que la altura de la cara el kernel rechaza el chaflán |
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
 | Campos | `celdas_validas` (SDK 1.40): comprueba y ordena lo que llega a un campo «celdas» |
 | Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor`, `Triada` (SDK 1.28), `AsaPropia` (SDK 1.24), `AsaBoceto` |
