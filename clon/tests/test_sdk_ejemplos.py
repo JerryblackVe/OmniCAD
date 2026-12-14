@@ -12,6 +12,7 @@ import pytest
 
 from omnicad import api, sdk
 from omnicad.api import registro
+from omnicad.nucleo import aislado
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import referencias as refs
 from omnicad.timeline import operaciones
@@ -37,6 +38,9 @@ def activar(monkeypatch, tmp_path):
     for nombre, valor in (("COMANDOS_VISUALES", {}), ("UBICACIONES", {}), ("CARGADOS", {}), ("ERRORES_CARGA", {}),
                           ("_MANEJADORES", {e: [] for e in sdk.EVENTOS})):
         monkeypatch.setattr(sdk, nombre, valor)
+    # B-1221: con la PC ocupada un paso tarda > 0,5 s y va al proceso aparte, que no ve esta carpeta de datos temporal
+    # («Falta plugin»): sin esto el resultado dependía de qué tan cargada estaba la máquina.
+    monkeypatch.setattr(aislado, "UMBRAL_COSTO_AISLAR_S", float("inf"))
     monkeypatch.delenv("OMNICAD_PLUGINS", raising=False)
     cargados = []
 

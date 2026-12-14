@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · B-1221 y B-1218.** B-1221: con la PC cargada un paso pasaba de 0,5 s e iba al proceso aparte, que no ve la carpeta temporal; `activar` fija el umbral. Conftest restaura el estado de `sdk`; test de eventos de v11 al día. 1708 OK juntos; ResourceWarning no reproducido: B-1218 Parcial.
 
 - **2026-12-13 · Integración B-1225 + P-520 + B-1227.** B-1225 y P-520 juntadas en main (SDK sigue en 1.51). B-1227: `test_plugin` lanza código del plugin, entra en `CON_EFECTOS` del Asistente (no se ofrece en Explicar/Mostrar). Ruff limpio; 791 tests OK (asistente, vitrina, doc_agentes, seguimiento, sdk_cierre, paquetes, diálogo, gestor nativo, probador).
 - **2026-12-13 · B-1225.** Eliminar plugin: `sdk.eliminar_plugin` cierra el proceso aparte y reintenta; si WinError 32 sigue, `.por_borrar` (oculta la rueda, `purgar_pendientes` al arrancar) y un aviso de 1 renglón sin cartel; nativo: reintento + `PluginOcupado` corto. Tests: test_sdk_paquetes (2), test_sdk_gestor_nativo, test_sdk_dialogo_plugins. Sin subir SDK.

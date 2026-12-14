@@ -96,6 +96,27 @@ def _sin_modales_entre_pruebas():
 
 
 @pytest.fixture(autouse=True)
+def _sdk_sin_estado_entre_pruebas():
+    """B-1218: `sdk._cargar_plugins` escribe en diccionarios del módulo (plugin cargado, errores, comandos…). Una prueba que
+    carga un plugin sin parchearlos dejaba «prueba» cargado y rompía las tarjetas de `test_sdk_dialogo_plugins` en la
+    corrida junta. Cada prueba termina con lo mismo que tenía al empezar."""
+    sdk = sys.modules.get("omnicad.sdk")
+    if sdk is None:
+        yield
+        return
+    nombres = ("CARGADOS", "ERRORES_CARGA", "COMANDOS_VISUALES", "UBICACIONES", "VISTAS", "BOCETOS", "MENUS", "ICONOS")
+    antes = {n: dict(getattr(sdk, n)) for n in nombres}
+    manejadores = {e: list(m) for e, m in sdk._MANEJADORES.items()}
+    yield
+    for n, previo in antes.items():
+        actual = getattr(sdk, n)
+        actual.clear()
+        actual.update(previo)
+    sdk._MANEJADORES.clear()
+    sdk._MANEJADORES.update(manejadores)
+
+
+@pytest.fixture(autouse=True)
 def _disco_libre_de_sobra(monkeypatch):
     """B-312: el registro de uso se pausa con menos de 2 GB libres, y el disco de los temporales (C:) baja de eso cuando
     crece el archivo de paginación: las pruebas no dependen del disco real. Las de la pausa lo vuelven a parchear."""
