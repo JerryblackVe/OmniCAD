@@ -1,8 +1,8 @@
-"""Ejemplo de tarjetas en pasos y encadenadas (SDK 1.52): «Cajita» tiene dos pasos («Medidas» y «Tapa»; cada uno muestra sus
+"""Ejemplo de tarjetas en pasos y encadenadas (SDK 1.55): «Cajita» tiene dos pasos («Medidas» y «Tapa»; cada uno muestra sus
 cinco campos y el resto en «Más opciones») y al aceptarla se abre «Tapa de cajita» con el ancho y el largo ya puestos."""
 from omnicad.sdk import ErrorOperacion, Operacion, Plugin, geo
 
-plugin = Plugin(2, sdk_minimo="1.52", descripcion="Una caja en dos pasos y su tapa encadenada.")
+plugin = Plugin(2, sdk_minimo="1.55", descripcion="Una caja en dos pasos y su tapa encadenada.")
 
 
 @plugin.operacion

@@ -1,7 +1,7 @@
 [project]
 name = "omnicad-plugin-pasos"
 version = "1.0.0"
-description = "Ejemplo: una tarjeta en pasos (SDK 1.52) y otra encadenada que se abre al aceptarla."
+description = "Ejemplo: una tarjeta en pasos (SDK 1.55) y otra encadenada que se abre al aceptarla."
 requires-python = ">=3.12"
 
 [project.entry-points."omnicad.plugins"]

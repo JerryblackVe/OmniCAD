@@ -287,7 +287,7 @@ def send_plugin_input(sesion, events: list[dict], card: dict | None = None):
 
 
 @herramienta("describe_plugin_card", "avanzado", "Cómo es la tarjeta de un comando de plugin: sus campos con tipo y paso (SDK "
-             "1.52: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla "
+             "1.55: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla "
              "(`next`, encadenado). Los pasos y el encadenado ordenan la ventana: por MCP y CLI se manda cada comando con "
              "todos sus campos juntos. No cambia el diseño.")
 def describe_plugin_card(sesion, command: str):

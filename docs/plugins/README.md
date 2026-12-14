@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.51** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.55** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -211,10 +211,15 @@ No hace falta `geo` para esos comandos: una `Compuesta` los usa como pasos. Los 
 [`21_encaje_prueba`](../../clon/tests/plugins_prueba/21_encaje_prueba): `primitiva`, `empalme` de las aristas verticales y
 `chaflan` de la base, todo en un paso.
 
-- `{"edges": "|Z", "body": "$cuerpo"}` elige sobre el último cuerpo creado por el paso; `"$cuerpos"` son todos.
-  Citar uno que no sea el último no se puede todavía: hay que calcular a mano su id `opN.cK`.
-- Un chaflán que se come toda la altura de la pared no lo calcula el kernel («distancia muy grande»): hacé el cuerpo
-  del doble de alto y cortá lo que sobra, como el ejemplo.
+- `{"edges": "|Z", "body": "$cuerpo"}` elige sobre el último cuerpo creado por el paso; `"$cuerpos"` son todos y
+  `"$cuerpo[0]"` (SDK 1.52) el primero en orden de creación, `"$cuerpo[-2]"` el penúltimo. Los que un paso unió a otro
+  ya no cuentan. Sirve en cualquier campo de cuerpo, p. ej. unir dos cuerpos propios:
+  `{"tipo": "combinar", "params": {"objetivo": "$cuerpo[-2]", "herramientas": ["$cuerpo"], "operacion": "unir"}}`
+  (como el ejemplo). Un índice fuera de rango falla con «este paso tiene N cuerpo(s)»; un plugin que quiera correr
+  también en un SDK viejo mira antes `sdk.ofrece("cuerpo_por_orden")`.
+- Un chaflán que se come toda la altura de la pared no lo calcula el kernel (medido: caja de 10×10×2 mm, chaflán de
+  2 mm en la base, da «distancia muy grande»; con 1,9999 mm tampoco): hacé el cuerpo del doble de alto y cortá lo que
+  sobra, como el ejemplo.
 
 ### Avisar sin fallar: `sesion.avisar`
 
@@ -455,8 +460,9 @@ class Taco(Compuesta):
 - `v` es una copia de `PARAMS` con lo que puso el usuario. Pasá las expresiones tal cual (`v["alto"]`): así el paso
   sigue a los parámetros. `estado` es el modelo antes del paso, solo para mirarlo.
 - Para elegir algo que nace dentro del paso: `{"edges": "|Z"}` o `{"faces": ">Z"}` (los selectores de `find_edges` y
-  `find_faces`, sobre los cuerpos que creó esta herramienta; `"body": id` elige otro), `"$cuerpo"` (el último creado)
-  y `"$cuerpos"` (todos). Se resuelven en cada recálculo.
+  `find_faces`, sobre los cuerpos que creó esta herramienta; `"body": id` elige otro), `"$cuerpo"` (el último creado),
+  `"$cuerpo[N]"` (el N-ésimo en orden, `[0]` el primero, `[-2]` el penúltimo; SDK 1.52) y `"$cuerpos"` (todos).
+  Se resuelven en cada recálculo.
 - Si un paso falla, falla la herramienta entera y el error dice cuál: «Paso 2 (Empalme): …», y la tarjeta
   pinta en rojo el campo que ese paso usa (si es uno solo).
 - No entran bocetos (se eligen en la tarjeta), otra herramienta compuesta ni los pasos que leen otro archivo.
@@ -1348,7 +1354,7 @@ else:
 corre en una OmniCAD vieja). `sdk.capacidades()` las lista todas; `omnicad call get_plugin_capabilities` también, con la versión
 del SDK. Las capacidades y la versión en la que nació cada una están en `sdk.CAPACIDADES`.
 
-## Tarjetas con pasos y tarjetas encadenadas (SDK 1.52)
+## Tarjetas con pasos y tarjetas encadenadas (SDK 1.55)
 
 **Pasos de asistente.** Una tarjeta con más de 5 campos los reparte en pasos: ponele `"paso": "Medidas"` a cada campo
 (el texto es el nombre, de 1 a 30 letras). La tarjeta muestra un selector «1. Medidas / 2. Tapa» con **5 campos a la vista
@@ -1372,7 +1378,7 @@ segundo corta la cadena. Sin ciclos: un comando no puede llevarse a sí mismo de
 - **MCP y CLI** no tienen pasos ni cadena: mandan todos los campos juntos, como siempre. `describe_plugin_card(command=...)`
   devuelve la tarjeta tal como la ve la persona (campos, pasos, cuántos se ven por paso y el `next`); `send_plugin_input`
   incluye `next` en `card`.
-- Declará `sdk_minimo="1.52"` (`sdk.ofrece("pasos_de_tarjeta")` y `sdk.ofrece("tarjetas_encadenadas")` para degradarte).
+- Declará `sdk_minimo="1.55"` (`sdk.ofrece("pasos_de_tarjeta")` y `sdk.ofrece("tarjetas_encadenadas")` para degradarte).
 - Ejemplo: `clon/tests/plugins_prueba/pasos` (test: `test_p510_pasos.py`).
 
 ## Cada plugin .whl corre en su propio proceso (P-516, API 2)
@@ -1524,8 +1530,8 @@ aparece en el acto y en cada arranque. Rige el mismo formato de manifiesto de si
 ```
 
 - El comando lleva `title`, `task` (una tarea del paquete con `pedido` y `resultado`, como arriba), `help` y `fields`
-  (de 1 a 15, o hasta 60 con `step`, SDK 1.52); son opcionales `icon`, `tab` y `group` (juntos), `context`, `next` (la tarjeta que se abre
-  al aceptar, SDK 1.52) y `approximate_preview` (`PREVIA_APROXIMADA`).
+  (de 1 a 15, o hasta 60 con `step`, SDK 1.55); son opcionales `icon`, `tab` y `group` (juntos), `context`, `next` (la tarjeta que se abre
+  al aceptar, SDK 1.55) y `approximate_preview` (`PREVIA_APROXIMADA`).
   Hasta 10 comandos; su operación se llama `plugin_<id del paquete>__<nombre del comando>`.
 - Cada campo lleva `key`, `label` y `type` (los mismos tipos de la tarjeta; una lista de nombres para varios a la vez;
   sin `archivo` ni `calculado`). Todo campo que no es de selección lleva `default`; los de selección empiezan vacíos.

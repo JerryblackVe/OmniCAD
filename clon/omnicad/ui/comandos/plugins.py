@@ -42,7 +42,7 @@ class _ComandoPlugin(Comando):
     _en_vista = None          # controles y dibujos del plugin mientras la tarjeta está abierta
 
     def preparar_panel(self, panel):
-        if (siguiente := _sdk.SIGUIENTES.get(self.CLAVE)) and panel.ctx.op is None:   # SDK 1.52: solo al crear, no al editar
+        if (siguiente := _sdk.SIGUIENTES.get(self.CLAVE)) and panel.ctx.op is None:   # SDK 1.55: solo al crear, no al editar
             panel.aceptado.connect(lambda _op: QTimer.singleShot(0, lambda: _abrir_siguiente(panel, siguiente)))
         if VISTAS.get(self.CLAVE) or any(controles_de(self.CAMPOS_SDK)):
             def ancla(a, v, ctx=panel.ctx):
@@ -72,7 +72,7 @@ class _ComandoPlugin(Comando):
     def campos(self, ctx):
         campos, a_la_vista = [], {}                  # a_la_vista: cuántos van a la vista en cada paso (o en toda la tarjeta)
         pasos = pasos_de(self.CAMPOS_SDK)
-        if pasos:                                    # SDK 1.52: un solo paso a la vez; `_paso` no es parámetro del plugin
+        if pasos:                                    # SDK 1.55: un solo paso a la vez; `_paso` no es parámetro del plugin
             nombres = {n: f"{i}. {n}" for i, (n, _claves) in enumerate(pasos, 1)}
             campos.append(Opciones("_paso", "Paso", nombres, pasos[0][0], ayuda="Elegí el paso de la tarjeta."))
         for campo in self.CAMPOS_SDK:
@@ -244,7 +244,7 @@ class _ComandoPlugin(Comando):
 
 
 def _abrir_siguiente(panel, tipo):
-    """SDK 1.52: abre la tarjeta del comando encadenado con los valores de los campos que se llaman igual y son del mismo
+    """SDK 1.55: abre la tarjeta del comando encadenado con los valores de los campos que se llaman igual y son del mismo
     tipo (los de selección no: lo elegido quedó atrás con el cambio que acaba de entrar)."""
     from . import CATALOGO
     ventana, clase = panel.ctx.ventana, CATALOGO.get(tipo)

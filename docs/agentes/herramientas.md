@@ -6760,7 +6760,7 @@ Cualquier operación, receta, código y guía.
 | [`clear_plugin_overlays`](#clear_plugin_overlays) | sí | Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). |
 | [`drag_plugin_handle`](#drag_plugin_handle) | no | Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. |
 | [`send_plugin_input`](#send_plugin_input) | sí | Manda a los plugins eventos de puntero o teclado como los de la vista y el boceto, para probar sin mouse sus manejadores. |
-| [`describe_plugin_card`](#describe_plugin_card) | no | Cómo es la tarjeta de un comando de plugin: sus campos con tipo y paso (SDK 1.52: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla (`next`, encadenado). |
+| [`describe_plugin_card`](#describe_plugin_card) | no | Cómo es la tarjeta de un comando de plugin: sus campos con tipo y paso (SDK 1.55: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla (`next`, encadenado). |
 | [`answer_plugin_questions`](#answer_plugin_questions) | no | Deja las respuestas a las preguntas que un plugin le hace a la persona (sdk.preguntar): cuando el plugin pregunta ese texto, esta sesión contesta sola. |
 | [`get_plugin_settings`](#get_plugin_settings) | no | Lee las preferencias de un plugin activo o la configuración de un plugin nativo: clave, etiqueta, valor, valor por defecto, tipo y ayuda. |
 | [`set_plugin_settings`](#set_plugin_settings) | no | Cambia preferencias de un plugin activo o la configuración de un plugin nativo. |
@@ -6973,7 +6973,7 @@ Manda a los plugins eventos de puntero o teclado como los de la vista y el bocet
 
 ### `describe_plugin_card`
 
-Cómo es la tarjeta de un comando de plugin: sus campos con tipo y paso (SDK 1.52: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla (`next`, encadenado). Los pasos y el encadenado ordenan la ventana: por MCP y CLI se manda cada comando con todos sus campos juntos. No cambia el diseño.
+Cómo es la tarjeta de un comando de plugin: sus campos con tipo y paso (SDK 1.55: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla (`next`, encadenado). Los pasos y el encadenado ordenan la ventana: por MCP y CLI se manda cada comando con todos sus campos juntos. No cambia el diseño.
 
 - Modifica el documento: no.
 - Parámetros:

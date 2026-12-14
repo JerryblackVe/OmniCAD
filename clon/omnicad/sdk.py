@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.52"
+VERSION_SDK = "1.55"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -39,7 +39,7 @@ COMANDOS_VISUALES = {}  # tipo de operación → (clase, campos, icono, ayuda)
 UBICACIONES = {}        # tipo de operación → («PESTAÑA/GRUPO» o None, contextos de sugerencia)
 VISTAS = {}             # tipo de operación o acción → vista(valores, estado) -> dibujos (SDK 1.14)
 BOCETOS = {}            # plugin_<id>__<nombre> → sdk_boceto.ComandoBoceto (SDK 1.14)
-SIGUIENTES = {}         # tipo de operación → tipo del comando que se abre al aceptar su tarjeta (SDK 1.52)
+SIGUIENTES = {}         # tipo de operación → tipo del comando que se abre al aceptar su tarjeta (SDK 1.55)
 MENUS = {}              # plugin_<id>__<nombre> → {plugin, titulo, seccion, herramientas}: submenús de la cinta (SDK 1.38)
 ICONOS = {}             # plugin_<id>__<nombre> → {plugin, titulo, iconos}: paquetes de íconos de la cinta (SDK 1.39)
 # Tipos de selección (cada uno es también un filtro del visor) y cómo se los nombra en los mensajes.
@@ -66,7 +66,7 @@ _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_
            "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "oculto", "paso")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
-_TOPE_CAMPOS = 15      # por tarjeta, o por paso si la tarjeta lleva pasos (SDK 1.52)
+_TOPE_CAMPOS = 15      # por tarjeta, o por paso si la tarjeta lleva pasos (SDK 1.55)
 _TOPE_PASOS = 4
 _TOPE_NOMBRE_PASO = 30
 _TOPE_LADO_CELDAS = 16  # columnas y filas de un campo «celdas»: la tarjeta dibuja un botón por celda
@@ -411,7 +411,7 @@ def _version(texto):
     return tuple(int(p) for p in partes)
 
 
-# P-517 · Lo que ofrece esta OmniCAD (SDK 1.52): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
+# P-517 · Lo que ofrece esta OmniCAD (SDK 1.55): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
 # que pueda vivir sin algo lo consulta con `ofrece(...)` y se degrada, en vez de exigir `sdk_minimo` y no cargar.
 CAPACIDADES = {
     "ubicaciones": "1.6", "herramientas_compuestas": "1.11", "campos_archivo": "1.12", "motor_externo": "1.15",
@@ -419,8 +419,8 @@ CAPACIDADES = {
     "puntero_y_teclado": "1.22", "clic_derecho_y_barras": "1.23", "asas_propias": "1.24",
     "tarjeta_en_manifiesto": "1.30", "herramientas_de_otro_plugin": "1.34", "macros": "1.36",
     "personalizar_interfaz": "1.39", "paneles_vivos": "1.42", "trabajos_largos": "1.43", "carpetas_y_varios": "1.44",
-    "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51", "pasos_de_tarjeta": "1.52",
-    "tarjetas_encadenadas": "1.52",
+    "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51", "cuerpo_por_orden": "1.52",
+    "pasos_de_tarjeta": "1.55", "tarjetas_encadenadas": "1.55",
 }
 
 
@@ -681,7 +681,7 @@ def partes_campo(campo):
 
 
 def pasos_de(campos):
-    """SDK 1.52: [(nombre del paso, [claves de sus campos])] en el orden en que aparecen, o [] si la tarjeta no lleva pasos
+    """SDK 1.55: [(nombre del paso, [claves de sus campos])] en el orden en que aparecen, o [] si la tarjeta no lleva pasos
     (extra «paso» de cada campo). Los campos «oculto» no están en ningún paso."""
     pasos = {}
     for clave, _etiqueta, _tipo, extras in map(partes_campo, campos):
@@ -1257,7 +1257,7 @@ class Plugin:
         self._herramientas = {}
         self._operaciones = []
         self._comandos = {}
-        self._siguientes = {}   # SDK 1.52: clase de comando → comando (clase o TIPO) que se abre al aceptarlo
+        self._siguientes = {}   # SDK 1.55: clase de comando → comando (clase o TIPO) que se abre al aceptarlo
         self._paneles = {}
         self._barras = {}
         self._contextos = {}   # panel o acción → contexto declarado
@@ -1504,7 +1504,7 @@ class Plugin:
         `sdk.BotonVista`, `sdk.MiniaturaVista` o `sdk.ProgresoVista`, uno o varios) pone ese campo, un botón, una imagen
         o una barra de avance flotando en la vista.
 
-        SDK 1.52 · Pasos: el extra «paso» (un nombre de hasta 30 letras) agrupa campos en pasos de un asistente; la tarjeta
+        SDK 1.55 · Pasos: el extra «paso» (un nombre de hasta 30 letras) agrupa campos en pasos de un asistente; la tarjeta
         muestra un paso por vez, con los cinco campos a la vista de siempre en cada uno y el resto en «Más opciones».
         Hasta 15 campos por paso y 4 pasos. O todos los campos llevan «paso» o ninguno (salvo los «oculto»). MCP y CLI
         siguen mandando todos los campos juntos: los pasos solo ordenan la tarjeta (`describe_plugin_card` los lista).
@@ -1781,7 +1781,7 @@ def _validar_campo(clase, campo, anteriores=()):
 
 
 def _validar_pasos(nombre, campos):
-    """Hasta 15 campos, o hasta 15 por paso y 4 pasos (SDK 1.52); con pasos, todos los campos a la vista llevan uno."""
+    """Hasta 15 campos, o hasta 15 por paso y 4 pasos (SDK 1.55); con pasos, todos los campos a la vista llevan uno."""
     ocultos = sum(bool(partes_campo(c)[3].get("oculto")) for c in campos)
     pasos = pasos_de(campos)
     if not pasos:

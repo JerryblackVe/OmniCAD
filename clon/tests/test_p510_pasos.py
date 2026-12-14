@@ -1,4 +1,4 @@
-"""P-510 · SDK 1.52: tarjetas en pasos (extra «paso») y tarjetas encadenadas (`siguiente`), la herramienta
+"""P-510 · SDK 1.55: tarjetas en pasos (extra «paso») y tarjetas encadenadas (`siguiente`), la herramienta
 `describe_plugin_card` y los dos en el manifiesto de un plugin nativo. Ejemplo: plugins_prueba/pasos."""
 import os
 from pathlib import Path
@@ -79,7 +79,7 @@ def test_siguiente_es_otro_comando_del_plugin_y_sin_ciclos():
 # ---------------------------------------------------------------- el ejemplo, por API
 def test_el_ejemplo_carga_y_describe_sus_pasos(activar):
     plugin = activar(CARPETA)
-    assert plugin.sdk_minimo == "1.52" and sdk.VERSION_SDK == "1.52" and sdk.ofrece("pasos_de_tarjeta")
+    assert plugin.sdk_minimo == "1.55" and sdk._version(sdk.VERSION_SDK) >= sdk._version("1.55") and sdk.ofrece("pasos_de_tarjeta")
     assert sdk.SIGUIENTES == {CAJITA: TAPA}
     r = api.llamar(api.Sesion(), "describe_plugin_card", {"command": CAJITA})
     assert r["ok"], r
