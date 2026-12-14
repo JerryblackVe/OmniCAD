@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-13 · P-523 (SDK 1.52).** `Compuesta`: `"$cuerpo[N]"` cita el N-ésimo cuerpo del paso (negativo desde el final); capacidad `cuerpo_por_orden`. El ejemplo 21 une sus tramos con `$cuerpo[-2]`. Chaflán de toda la altura: límite del kernel, medido y documentado. Tests: `test_sdk_compuesta.py`.
 - **2026-12-13 · B-1221 y B-1218.** B-1221: con la PC cargada un paso pasaba de 0,5 s e iba al proceso aparte, que no ve la carpeta temporal; `activar` fija el umbral. Conftest restaura el estado de `sdk`; test de eventos de v11 al día. 1708 OK juntos; ResourceWarning no reproducido: B-1218 Parcial.
 
 - **2026-12-13 · Integración B-1225 + P-520 + B-1227.** B-1225 y P-520 juntadas en main (SDK sigue en 1.51). B-1227: `test_plugin` lanza código del plugin, entra en `CON_EFECTOS` del Asistente (no se ofrece en Explicar/Mostrar). Ruff limpio; 791 tests OK (asistente, vitrina, doc_agentes, seguimiento, sdk_cierre, paquetes, diálogo, gestor nativo, probador).
