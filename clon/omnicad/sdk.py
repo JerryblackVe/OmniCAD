@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.59"
+VERSION_SDK = "1.60"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -43,6 +43,7 @@ SIGUIENTES = {}         # tipo de operación → tipo del comando que se abre al
 MENUS = {}              # plugin_<id>__<nombre> → {plugin, titulo, seccion, herramientas}: submenús de la cinta (SDK 1.38)
 ICONOS = {}             # plugin_<id>__<nombre> → {plugin, titulo, iconos}: paquetes de íconos de la cinta (SDK 1.39)
 CLIC_DERECHO = {}       # plugin_<id>__<nombre> → lugares del clic derecho donde sale la herramienta (SDK 1.58)
+ESTILOS_VISUALES = {}     # plugin_<id>__<nombre> → {plugin, titulo, params}: estilos del menú Estilo visual (SDK 1.60)
 LUGARES_CLIC_DERECHO = ("paso", "navegador", "boceto", "fondo")   # timeline, navegador, dibujo de un boceto, vista vacía
 # Tipos de selección (cada uno es también un filtro del visor) y cómo se los nombra en los mensajes.
 _NOMBRES_SELECCION = {
@@ -430,6 +431,7 @@ CAPACIDADES = {
     "topes_ampliados": "1.56", "importar_con_informe": "1.57",
     "exportar_con_opciones": "1.57", "clic_derecho_en_la_interfaz": "1.58",
     "datos_con_formato": "1.59",
+    "estilo_visual_de_plugin": "1.60",
 }
 
 
@@ -1361,6 +1363,7 @@ class Plugin:
         self._temas = {}       # nombre → (título, base, colores)
         self._menus = {}       # nombre → (título, pestaña, grupo, herramientas)
         self._clic_derecho = {}   # herramienta → lugares
+        self._estilos = {}        # SDK 1.60: nombre → (título, params del estilo visual)
         self._datos_version = 1   # SDK 1.59: número de formato de los datos que este plugin guarda en el archivo
         self._migraciones = []    # SDK 1.59: (formato de origen, formato de destino, función)
         self._iconos = {}      # nombre → (título, {clave de comando de fábrica: ícono})
@@ -1713,6 +1716,25 @@ class Plugin:
         if not isinstance(herramientas, (list, tuple)) or not herramientas:
             raise ValueError("Un menú lleva al menos una herramienta")
         self._menus[nombre] = (titulo.strip(), pestana, grupo, tuple(herramientas))
+
+    def estilo_visual(self, nombre, params, *, titulo=None):
+        """SDK 1.60: suma un estilo visual con nombre al menú Estilo visual de la vista (y a `set_visual_style(plugin_style=...)`
+        de MCP y CLI). Al elegirlo se guarda con el archivo: el estilo, el entorno y los efectos quedan como si los hubieras
+        puesto uno por uno, y deshacer lo saca. Sin sombreadores propios: solo lo que la app ya sabe dibujar.
+
+        `params`: {"style", "environment", "shadows", "reflections", "ambient_occlusion", "ground_plane"} (todo opcional,
+        los mismos nombres y valores que `set_visual_style`; al menos uno). `titulo`: lo que se lee en el menú (1 a 40 letras).
+        """
+        if not isinstance(nombre, str) or not _NOMBRE.fullmatch(nombre):
+            raise ValueError("Nombre de estilo visual inválido")
+        if nombre in self._estilos:
+            raise ValueError("Estilo visual repetido en el plugin")
+        titulo = nombre.replace("_", " ").capitalize() if titulo is None else titulo
+        if not isinstance(titulo, str) or not titulo.strip() or len(titulo.strip()) > 40:
+            raise ValueError("El título del estilo visual es un texto de 1 a 40 letras")
+        if not isinstance(params, dict):
+            raise ValueError("Los parámetros del estilo visual son un dict")
+        self._estilos[nombre] = (titulo.strip(), dict(params))
 
     def clic_derecho(self, herramienta, lugares):
         """SDK 1.58: suma una herramienta de este plugin al menú del clic derecho de otros lugares de la interfaz, además
@@ -2109,6 +2131,27 @@ def _validar_temas(plugin, nombre):
     return resultado
 
 
+_PARAMS_ESTILO = ("style", "environment", "shadows", "reflections", "ambient_occlusion", "ground_plane")
+
+
+def _validar_estilos(plugin, nombre):
+    """{plugin_<id>__<estilo>: {plugin, titulo, params}} con el estilo y el entorno que existen y los efectos como bool."""
+    from .nucleo import render_cpu, render_estilos
+    resultado = {}
+    for clave, (titulo, params) in plugin._estilos.items():
+        donde = f"Estilo visual «{clave}»"
+        if not params or set(params) - set(_PARAMS_ESTILO):
+            raise ValueError(f"{donde}: `params` lleva al menos uno de {', '.join(_PARAMS_ESTILO)}")
+        if "style" in params and params["style"] not in render_estilos.ESTILOS:
+            raise ValueError(f"{donde}: style es {', '.join(render_estilos.ESTILOS)}")
+        if "environment" in params and params["environment"] not in render_cpu.ENTORNOS:
+            raise ValueError(f"{donde}: el entorno {params['environment']!r} no existe (entornos: {', '.join(render_cpu.ENTORNOS)})")
+        if any(type(v) is not bool for k, v in params.items() if k not in ("style", "environment")):
+            raise ValueError(f"{donde}: los efectos son verdadero o falso")
+        resultado[f"plugin_{nombre}__{clave}"] = {"plugin": nombre, "titulo": titulo, "params": dict(params)}
+    return resultado
+
+
 def _contextos(donde, contexto, campos):
     """El contexto declarado o, si es None, el del primer campo de selección obligatorio."""
     from .api import cinta_personal
@@ -2335,9 +2378,9 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             _validar_requiere(plugin, nombre, catalogo)
             if not (plugin._herramientas or plugin._operaciones or plugin._paneles or plugin._acciones or plugin._eventos
                     or plugin._formatos or plugin._bocetos or plugin._barras or plugin._temas
-                    or plugin._menus or plugin._iconos):
+                    or plugin._menus or plugin._iconos or plugin._estilos):
                 raise ValueError("Plugin vacío: declará una herramienta, operación, panel, acción, boceto, formato, "
-                                 "tema o evento")
+                                 "tema, estilo visual o evento")
             formatos = sdk_formatos_archivo.preparar(plugin, nombre)
             _registrar_operaciones(plugin, nombre, operaciones)
             comandos = _validar_comandos(plugin)
@@ -2355,6 +2398,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             temas_de_color = _validar_temas(plugin, nombre)
             menus = _validar_menus(plugin, nombre, comandos)
             clic_derecho = _validar_clic_derecho(plugin, nombre, comandos)
+            estilos = _validar_estilos(plugin, nombre)
             _validar_migraciones(plugin, nombre)
             paquetes = _validar_iconos(plugin, nombre)
             for clave, (descripcion, modifica, funcion) in plugin._herramientas.items():
@@ -2388,6 +2432,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             _temas_ui().PLUGINS.update(temas_de_color)
             MENUS.update(menus)
             CLIC_DERECHO.update(clic_derecho)
+            ESTILOS_VISUALES.update(estilos)
             ICONOS.update(paquetes)
             for evento, funcion in plugin._eventos:
                 _MANEJADORES.setdefault(evento, []).append((nombre, funcion))

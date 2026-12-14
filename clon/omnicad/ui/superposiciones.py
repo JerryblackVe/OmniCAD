@@ -609,6 +609,30 @@ class BarraNavegacion(QFrame):
             self.ctl.valor_vista(c) == v if v is not None else bool(self.ctl.valor_vista(c))))
         return a
 
+    def _rellenar_estilos_plugin(self):
+        """SDK 1.60: los estilos visuales que declaran los plugins van al final del menú; se rearman al abrirlo porque un
+        plugin puede cargarse o quitarse con la ventana abierta."""
+        from .. import sdk
+        for a in self._estilos_plugin:
+            self._sub_estilos.removeAction(a)
+            a.deleteLater()
+        self._estilos_plugin = []
+        if not sdk.ESTILOS_VISUALES:
+            return
+        from ..nucleo.render_estilos import ESTILOS as ESTILOS_API
+        actual = ((self.ctl.doc.espacios.get("visor") or {}).get("estilo") or {}).get("plugin")
+        self._estilos_plugin.append(self._sub_estilos.addSeparator())
+        for clave, e in sdk.ESTILOS_VISUALES.items():
+            a = self._sub_estilos.addAction(e["titulo"])
+            a.setCheckable(True)
+            p = e["params"]       # si la persona eligió después otro estilo o entorno a mano, ya no está en uso
+            a.setChecked(clave == actual and ESTILOS_API.get(p.get("style"), self.ctl.valor_vista("estilo_visual"))
+                         == self.ctl.valor_vista("estilo_visual")
+                         and p.get("environment", self.ctl.valor_vista("entorno")) == self.ctl.valor_vista("entorno"))
+            a.setToolTip(f"<b>{e['titulo']}</b><br>Estilo del plugin {e['plugin']}. Se guarda con el archivo.")
+            a.triggered.connect(lambda _=False, c=clave: self.ctl.estilo_de_plugin(c))
+            self._estilos_plugin.append(a)
+
     def _titulo(self, menu, texto):
         a = menu.addAction(texto)
         a.setEnabled(False)
@@ -628,6 +652,8 @@ class BarraNavegacion(QFrame):
         for i, (clave, texto) in enumerate(ESTILOS.items()):
             self.estilos[clave] = self._opcion(sub, texto, "estilo_visual", clave, f"Ctrl+{i + 4}", g,
                                                ayuda=AYUDA_ESTILO.get(clave))
+        self._sub_estilos, self._estilos_plugin = sub, []
+        sub.aboutToShow.connect(self._rellenar_estilos_plugin)
         sub = m.addMenu("Entorno")
         g = QActionGroup(self)
         self._opcion(sub, ENTORNOS["tema"][0], "entorno", "tema", grupo=g,

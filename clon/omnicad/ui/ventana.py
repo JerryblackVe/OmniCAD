@@ -1109,6 +1109,15 @@ class VentanaPrincipal(QMainWindow):
         for v in self.area.visores:
             v.update()
 
+    def estilo_de_plugin(self, clave):
+        """Aplica un estilo visual de un plugin (SDK 1.60): queda en el documento (con deshacer) como con `set_visual_style`."""
+        from .. import api
+        ses = self._sesion_api()
+        ses.al_cambiar_espacios = self.releer_espacios
+        r = api.llamar(ses, "set_visual_style", {"plugin_style": clave})
+        if not r["ok"]:
+            self.mensaje(r["mensaje"], 10000)
+
     def _preparar_vista(self, visor, vista):
         visor.forzar_orto = True
         visor.vista(vista)

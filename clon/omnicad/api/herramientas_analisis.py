@@ -478,18 +478,20 @@ def estilo_guardado(sesion):
     """Estilo guardado del visor: {"estilo" (clave de re.ESTILOS), "entorno", "efectos": {sombras, reflejos…}}."""
     datos = (sesion.doc.espacios.get("visor") or {}).get("estilo") or {}
     return {"estilo": datos.get("estilo", "shaded"), "entorno": datos.get("entorno"),
-            "efectos": dict(datos.get("efectos") or {})}
+            "efectos": dict(datos.get("efectos") or {}), "plugin": datos.get("plugin")}
 
 
 @herramienta("set_visual_style", "inspeccion", "Guarda el estilo visual del visor: uno de los seis de Fusion (shaded, "
              "shaded_hidden_edges, shaded_visible_edges, wireframe, wireframe_hidden_edges, wireframe_visible_edges), "
              "el entorno de iluminación y los efectos (sombras, reflejos, oclusión ambiental y suelo). "
-             "get_viewport_image lo usa cuando no se le pide otro estilo. Sin parámetros solo lo consulta; "
-             "clear=true vuelve a los valores de fábrica. Admite deshacer.", modifica=True)
+             "get_viewport_image lo usa cuando no se le pide otro estilo. plugin_style aplica un estilo que declaró un plugin "
+             "(`plugin_<id>__<nombre>`; la respuesta lista los que hay); lo demás que pases lo pisa. Sin parámetros solo lo "
+             "consulta; clear=true vuelve a los valores de fábrica. Admite deshacer.", modifica=True)
 def set_visual_style(sesion, style: Literal["shaded", "shaded_hidden_edges", "shaded_visible_edges", "wireframe",
                                             "wireframe_hidden_edges", "wireframe_visible_edges"] | None = None,
                      environment: str | None = None, shadows: bool | None = None, reflections: bool | None = None,
-                     ambient_occlusion: bool | None = None, ground_plane: bool | None = None, clear: bool = False):
+                     ambient_occlusion: bool | None = None, ground_plane: bool | None = None, plugin_style: str | None = None,
+                     clear: bool = False):
     """
     style: shaded, shaded_hidden_edges (sombreado con aristas ocultas), shaded_visible_edges (sombreado con solo aristas visibles), wireframe, wireframe_hidden_edges o wireframe_visible_edges.
     environment: iluminación del visor (p. ej. fotomaton, tema, luz_suave, luz_calida, luz_fria, brillos_marcados, estudio_neutro, campo o plaza). En la ventana el fondo sigue siendo sólido.
@@ -497,18 +499,32 @@ def set_visual_style(sesion, style: Literal["shaded", "shaded_hidden_edges", "sh
     reflections: reflejos en el suelo.
     ambient_occlusion: oclusión ambiental.
     ground_plane: plano de suelo que recibe las sombras.
+    plugin_style: estilo visual de un plugin (SDK 1.60), p. ej. plugin_mis_estilos__plano; se guarda con el archivo.
     clear: true borra el estilo guardado y vuelve a los valores de fábrica.
     """
     if style is not None and style not in re.ESTILOS:
         raise error("INVALID_ARGUMENTS", f"style: {', '.join(re.ESTILOS)}.")
     if environment is not None and environment not in rc.ENTORNOS:
         raise error("INVALID_ARGUMENTS", f"Entorno desconocido «{environment}».", f"Entornos: {', '.join(rc.ENTORNOS)}.")
+    from .. import sdk
+    propio = {}
+    if plugin_style is not None:
+        if plugin_style not in sdk.ESTILOS_VISUALES:
+            raise error("INVALID_ARGUMENTS", f"Estilo de plugin desconocido «{plugin_style}».",
+                        f"Estilos: {', '.join(sdk.ESTILOS_VISUALES) or 'ninguno (ningún plugin declara uno)'}.")
+        propio = sdk.ESTILOS_VISUALES[plugin_style]["params"]
     datos = copy.deepcopy(sesion.doc.espacios.get("visor") or {})
     if clear:
         datos.pop("estilo", None)
     cambios = dict(zip(EFECTOS.values(), (shadows, reflections, ambient_occlusion, ground_plane), strict=True))
+    if propio:       # lo que se pasa a mano pisa al estilo del plugin
+        style, environment = style or propio.get("style"), environment or propio.get("environment")
+        cambios = {k: propio.get(a) if v is None else v for (a, k), v in zip(EFECTOS.items(), cambios.values(), strict=True)}
     if any(v is not None for v in (style, environment, *cambios.values())):
         guardado = estilo_guardado(sesion) if not clear else {"estilo": "shaded", "entorno": None, "efectos": {}}
+        guardado.pop("plugin", None)       # a mano, el estilo deja de ser el del plugin
+        if plugin_style is not None:
+            guardado["plugin"] = plugin_style
         if style is not None:
             guardado["estilo"] = style
         if environment is not None:
@@ -519,4 +535,5 @@ def set_visual_style(sesion, style: Literal["shaded", "shaded_hidden_edges", "sh
         sesion.doc.espacios["visor"] = datos
     actual = estilo_guardado(sesion)
     return {"style": actual["estilo"], "environment": actual["entorno"],
-            "effects": {a: actual["efectos"].get(b) for a, b in EFECTOS.items()}}
+            "effects": {a: actual["efectos"].get(b) for a, b in EFECTOS.items()}, "plugin_style": actual["plugin"],
+            "plugin_styles": {c: e["titulo"] for c, e in sdk.ESTILOS_VISUALES.items()}}

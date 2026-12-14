@@ -27,7 +27,7 @@ from . import sdk, sdk_aprobaciones, sdk_paquetes
 
 TOPE_CASOS = 500
 SEGUROS = frozenset({"lee", "cambia", "datos", "eventos"})   # lo que se concede solo; el resto, con `permitir`
-_GLOBALES = ("COMANDOS_VISUALES", "UBICACIONES", "CARGADOS", "ERRORES_CARGA", "BOCETOS", "VISTAS", "MENUS", "ICONOS", "CLIC_DERECHO")
+_GLOBALES = ("COMANDOS_VISUALES", "UBICACIONES", "CARGADOS", "ERRORES_CARGA", "BOCETOS", "VISTAS", "MENUS", "ICONOS", "CLIC_DERECHO", "ESTILOS_VISUALES")
 
 
 class ErrorCasos(ValueError):

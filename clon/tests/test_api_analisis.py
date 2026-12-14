@@ -162,7 +162,8 @@ def test_set_visual_style_guarda_estilo_entorno_y_efectos():
     s = caja()
     base = ok(s, "set_visual_style")
     assert base == {"style": "shaded", "environment": None,
-                    "effects": {"shadows": None, "reflections": None, "ambient_occlusion": None, "ground_plane": None}}
+                    "effects": {"shadows": None, "reflections": None, "ambient_occlusion": None, "ground_plane": None},
+                    "plugin_style": None, "plugin_styles": {}}
     r = ok(s, "set_visual_style", style="wireframe_hidden_edges", environment="fotomaton", shadows=False, ground_plane=True)
     assert r["style"] == "wireframe_hidden_edges" and r["effects"]["shadows"] is False and r["effects"]["ground_plane"]
     ok(s, "set_visual_style", reflections=False)                                 # suma, no pisa lo anterior

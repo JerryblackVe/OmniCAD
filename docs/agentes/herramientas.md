@@ -5680,7 +5680,7 @@ Ver y medir el resultado.
 | [`manage_analysis`](#manage_analysis) | sí | Carpeta «Análisis» del documento: agrega, lista, muestra, oculta y quita análisis de INSPECCIONAR: sección, cebra, mapa de entorno, desmoldeo, curvatura, peine de curvatura, isocurvas, accesibilidad, radio mínimo y centro de masa. |
 | [`analyze_geometry`](#analyze_geometry) | no | Mide con un análisis de INSPECCIONAR sin guardarlo: section (área y contorno), curvature (mínimo, máximo, media y percentiles), draft (ángulos y porcentaje de caras con desmoldeo suficiente), accessibility (porcentaje accesible), min_radius (porcentaje que la fresa no alcanza) e isocurve, por cuerpo; y center_of_mass, el punto y la masa de todo lo elegido. |
 | [`section_view`](#section_view) | sí | Análisis de sección: corta con un plano (XY, XZ, YZ, un plano de construcción o una cara plana), lo guarda en la carpeta «Análisis» y devuelve el área y el contorno de cada cuerpo. get_viewport_image dibuja la parte de atrás del plano con su tapa. show=false lo deja oculto; manage_analysis (hide o remove) lo apaga. |
-| [`set_visual_style`](#set_visual_style) | sí | Guarda el estilo visual del visor: uno de los seis de Fusion (shaded, shaded_hidden_edges, shaded_visible_edges, wireframe, wireframe_hidden_edges, wireframe_visible_edges), el entorno de iluminación y los efectos (sombras, reflejos, oclusión ambiental y suelo). get_viewport_image lo usa cuando no se le pide otro estilo. |
+| [`set_visual_style`](#set_visual_style) | sí | Guarda el estilo visual del visor: uno de los seis de Fusion (shaded, shaded_hidden_edges, shaded_visible_edges, wireframe, wireframe_hidden_edges, wireframe_visible_edges), el entorno de iluminación y los efectos (sombras, reflejos, oclusión ambiental y suelo). get_viewport_image lo usa cuando no se le pide otro estilo. plugin_style aplica un estilo que declaró un plugin (`plugin_<id>__<nombre>`; la respuesta lista los que hay); lo demás que pases lo pisa. |
 | [`get_viewport_image`](#get_viewport_image) | no | Renderiza el modelo y devuelve una imagen PNG (sombreado, sombras y suelo) desde una vista estándar o una dirección propia. |
 | [`get_physical_properties`](#get_physical_properties) | no | Volumen (mm³), área (mm²), masa (g), centro de masa y caja envolvente de cada cuerpo y del total. |
 | [`get_properties`](#get_properties) | no | Propiedades de un cuerpo o componente (Propiedades de Fusion): material y medidas físicas (volumen, área, masa, centro de masa, caja); en un componente, las de todo su contenido. |
@@ -5832,7 +5832,7 @@ Análisis de sección: corta con un plano (XY, XZ, YZ, un plano de construcción
 
 ### `set_visual_style`
 
-Guarda el estilo visual del visor: uno de los seis de Fusion (shaded, shaded_hidden_edges, shaded_visible_edges, wireframe, wireframe_hidden_edges, wireframe_visible_edges), el entorno de iluminación y los efectos (sombras, reflejos, oclusión ambiental y suelo). get_viewport_image lo usa cuando no se le pide otro estilo. Sin parámetros solo lo consulta; clear=true vuelve a los valores de fábrica. Admite deshacer.
+Guarda el estilo visual del visor: uno de los seis de Fusion (shaded, shaded_hidden_edges, shaded_visible_edges, wireframe, wireframe_hidden_edges, wireframe_visible_edges), el entorno de iluminación y los efectos (sombras, reflejos, oclusión ambiental y suelo). get_viewport_image lo usa cuando no se le pide otro estilo. plugin_style aplica un estilo que declaró un plugin (`plugin_<id>__<nombre>`; la respuesta lista los que hay); lo demás que pases lo pisa. Sin parámetros solo lo consulta; clear=true vuelve a los valores de fábrica. Admite deshacer.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -5842,6 +5842,7 @@ Guarda el estilo visual del visor: uno de los seis de Fusion (shaded, shaded_hid
   - `reflections` (true/false; opcional, por defecto `null`): reflejos en el suelo.
   - `ambient_occlusion` (true/false; opcional, por defecto `null`): oclusión ambiental.
   - `ground_plane` (true/false; opcional, por defecto `null`): plano de suelo que recibe las sombras.
+  - `plugin_style` (texto; opcional, por defecto `null`): estilo visual de un plugin (SDK 1.60), p. ej. plugin_mis_estilos__plano; se guarda con el archivo.
   - `clear` (true/false; opcional, por defecto `false`): true borra el estilo guardado y vuelve a los valores de fábrica.
 - CLI: `omnicad call set_visual_style --doc pieza.omnicad`
 

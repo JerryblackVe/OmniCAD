@@ -104,7 +104,7 @@ def _sdk_sin_estado_entre_pruebas():
     if sdk is None:
         yield
         return
-    nombres = ("CARGADOS", "ERRORES_CARGA", "COMANDOS_VISUALES", "UBICACIONES", "VISTAS", "BOCETOS", "MENUS", "ICONOS")
+    nombres = ("CARGADOS", "ERRORES_CARGA", "COMANDOS_VISUALES", "UBICACIONES", "VISTAS", "BOCETOS", "MENUS", "ICONOS", "ESTILOS_VISUALES")
     antes = {n: dict(getattr(sdk, n)) for n in nombres}
     manejadores = {e: list(m) for e, m in sdk._MANEJADORES.items()}
     yield

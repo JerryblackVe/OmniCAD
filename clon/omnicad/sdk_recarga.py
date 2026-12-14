@@ -22,7 +22,7 @@ def _registros():
     """Los diccionarios donde un plugin deja algo al cargar (además de los manejadores de eventos)."""
     return (_CATALOGO, operaciones.TIPOS_OPERACION, sdk.COMANDOS_VISUALES, sdk.UBICACIONES, sdk.SIGUIENTES, sdk.VISTAS,
             sdk.BOCETOS, sdk.CARGADOS, sdk.ERRORES_CARGA, sdk_formatos_archivo.REGISTRADOS, catalogo_atajos.CATALOGO, catalogo_cinta.SECCIONES,
-            sdk._temas_ui().PLUGINS, sdk.MENUS, sdk.ICONOS, sdk.CLIC_DERECHO)
+            sdk._temas_ui().PLUGINS, sdk.MENUS, sdk.ICONOS, sdk.CLIC_DERECHO, sdk.ESTILOS_VISUALES)
 
 
 def _olvidar_zip(ruta):
@@ -37,7 +37,7 @@ def _quitar(nombre):
     prefijo = f"plugin_{nombre}__"
     for registro in (_CATALOGO, operaciones.TIPOS_OPERACION, sdk.COMANDOS_VISUALES, sdk.UBICACIONES,
                      sdk.SIGUIENTES, sdk.VISTAS, sdk.BOCETOS, catalogo_atajos.CATALOGO, sdk._temas_ui().PLUGINS, sdk.MENUS,
-                     sdk.ICONOS, sdk.CLIC_DERECHO):
+                     sdk.ICONOS, sdk.CLIC_DERECHO, sdk.ESTILOS_VISUALES):
         for clave in [c for c in registro if c.removeprefix("sk_").startswith(prefijo)]:
             del registro[clave]
     formatos = sdk_formatos_archivo.REGISTRADOS
