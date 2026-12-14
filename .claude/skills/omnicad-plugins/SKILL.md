@@ -67,7 +67,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    `get_plugin_overlays()` y se quitan con `clear_plugin_overlays(plugin="<ID>")`.
    Acciones y paneles en el clic derecho de lo elegido (`contexto=`), barras de botones (`plugin.barra`) y paneles con
    tablas, gráficos e imágenes (`sdk.Tabla`, `sdk.Grafico`, `sdk.Imagen`): `sdk_minimo="1.23"`; README de plugins ›
-   «Clic derecho, barras y paneles con datos»; ejemplo `18_interfaz`.
+   «Clic derecho, barras y paneles con datos»; ejemplo `18_interfaz`. Topes de SDK 1.56: tabla 16×1000, gráfico 500 y `puntos`/`area`, barra 12, 1000 dibujos, 16 controles.
    Enganches como las herramientas nativas dentro de `@plugin.boceto`: `trazo.candidato(punto)` y
    `trazo.enganchar(punto)`; `persistente` False es solo visual (`sdk_minimo="1.19"`; README de plugins ›
    «Enganches»; ejemplo `13_enganches`). Desde la API, el parámetro `snap` (mm) engancha los puntos.

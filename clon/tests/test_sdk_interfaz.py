@@ -57,10 +57,10 @@ def test_un_panel_de_texto_sigue_igual_y_los_bloques_viajan_como_datos():
 
 @pytest.mark.parametrize("crear", [
     lambda: sdk.Tabla([], []),
-    lambda: sdk.Tabla(["a"] * 9, []),
+    lambda: sdk.Tabla(["a"] * 17, []),
     lambda: sdk.Tabla(["a"], [(1, 2)]),
     lambda: sdk.Tabla(["a"], ["x"]),
-    lambda: sdk.Tabla(["a"], [(1,)] * 201),
+    lambda: sdk.Tabla(["a"], [(1,)] * 1001),
     lambda: sdk.Tabla(["a"], [({},)]),
     lambda: sdk.Grafico([], []),
     lambda: sdk.Grafico(["x"], [1, 2]),
@@ -93,7 +93,7 @@ def test_una_preferencia_rota_no_oculta_nada(tmp_path):
 
 
 @pytest.mark.parametrize("botones, mensaje", [
-    (["no_existe"], "no existe el botón"), ([], "de 1 a 8"), (["extruir"] * 9, "de 1 a 8"), ("extruir", "de 1 a 8"),
+    (["no_existe"], "no existe el botón"), ([], "de 1 a 12"), (["extruir"] * 13, "de 1 a 12"), ("extruir", "de 1 a 12"),
 ])
 def test_una_barra_mal_declarada_no_carga(botones, mensaje):
     plugin = sdk.Plugin(2)

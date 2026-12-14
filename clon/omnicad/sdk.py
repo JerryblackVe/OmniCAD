@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.55"
+VERSION_SDK = "1.56"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -414,7 +414,7 @@ def _version(texto):
     return tuple(int(p) for p in partes)
 
 
-# P-517 · Lo que ofrece esta OmniCAD (SDK 1.55): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
+# P-517 · Lo que ofrece esta OmniCAD (SDK 1.56): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
 # que pueda vivir sin algo lo consulta con `ofrece(...)` y se degrada, en vez de exigir `sdk_minimo` y no cargar.
 CAPACIDADES = {
     "ubicaciones": "1.6", "herramientas_compuestas": "1.11", "campos_archivo": "1.12", "motor_externo": "1.15",
@@ -425,6 +425,7 @@ CAPACIDADES = {
     "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51", "cuerpo_por_orden": "1.52",
     "geo_cara_chaflan_empalme": "1.53", "preferencias_avanzadas": "1.54",
     "pasos_de_tarjeta": "1.55", "tarjetas_encadenadas": "1.55",
+    "topes_ampliados": "1.56",
 }
 
 
@@ -1426,7 +1427,7 @@ class Plugin:
         sdk_vista.poner_capa(doc, propias + nombre, dibujos)
 
     def barra(self, nombre, titulo, botones, *, icono="caja", ayuda):
-        """SDK 1.23: una barra de botones sobre la vista. `botones`: hasta 8 nombres: acciones o paneles de este
+        """SDK 1.23: una barra de botones sobre la vista. `botones`: hasta 12 nombres: acciones o paneles de este
         plugin, tipos de sus operaciones o claves de comandos nativos («extruir»). Se cierra con su ✕ y se vuelve a
         abrir desde UTILIDADES › COMPLEMENTOS; para los agentes es la herramienta `plugin_<id>__<nombre>`."""
         if not _id_valido(nombre) or nombre in self._barras:

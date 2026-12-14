@@ -1,7 +1,7 @@
 """SDK 1.23 (P-430) en la ventana: el contenido de un panel de plugin (textos, tablas, gráficos, imágenes) y las
 barras de botones de los plugins sobre la vista."""
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSizePolicy,
                                QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
@@ -106,11 +106,21 @@ class _Grafico(QWidget):
             for x, y in puntos:
                 pintor.fillRect(QRectF(x - paso * 0.35, min(y, cero), max(1.0, paso * 0.7), abs(cero - y)), acento)
         else:
+            if b.tipo == "area":        # SDK 1.55: la línea con el relleno hasta el cero
+                relleno = QColor(acento)
+                relleno.setAlpha(70)
+                pintor.setPen(Qt.NoPen)
+                pintor.setBrush(relleno)
+                pintor.drawPolygon(QPolygonF([QPointF(puntos[0][0], cero), *(QPointF(x, y) for x, y in puntos),
+                                              QPointF(puntos[-1][0], cero)]))
+                pintor.setBrush(Qt.NoBrush)
             pintor.setPen(QPen(acento, 2))
-            for (x1, y1), (x2, y2) in zip(puntos, puntos[1:], strict=False):
-                pintor.drawLine(int(x1), int(y1), int(x2), int(y2))
-            for x, y in puntos:
-                pintor.drawEllipse(QRectF(x - 2, y - 2, 4, 4))
+            if b.tipo != "puntos":
+                for (x1, y1), (x2, y2) in zip(puntos, puntos[1:], strict=False):
+                    pintor.drawLine(int(x1), int(y1), int(x2), int(y2))
+            if b.tipo != "area":
+                for x, y in puntos:
+                    pintor.drawEllipse(QRectF(x - 2, y - 2, 4, 4))
         pintor.setPen(QPen(tenue, 1))
         pintor.drawLine(int(zona.left()), int(cero), int(zona.right()), int(cero))
         pintor.setPen(self.palette().windowText().color())
