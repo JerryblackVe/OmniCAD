@@ -60,7 +60,7 @@ Ante la duda: Python si el código es chico y confiable; nativo si es pesado, de
    Botón sin paso en el timeline que usa cualquier herramienta (boceto, unión, color, exportar):
    `@plugin.accion` + `sdk.llamar` (`sdk_minimo="1.7"`; README de plugins › «Acciones»).
    Juntar comandos que ya existen en un solo paso editable, sin geometría propia: `sdk.Compuesta` con su método `pasos`
-   (`sdk_minimo="1.11"`; README de plugins › «Herramientas compuestas»; ejemplo `08_compuesta`).
+   (`sdk_minimo="1.11"`; `"$cuerpo[N]"` cita el N-ésimo cuerpo del paso, `sdk_minimo="1.52"`; README de plugins › «Herramientas compuestas»; ejemplo `08_compuesta`).
    Guías y medidas sobre el modelo (`vista=`, `plugin.mostrar`: la capa se quita sola si el diseño cambia, SDK 1.31), campos y botones flotantes (`{"visor": …}`),
    herramientas de boceto (`@plugin.boceto`) y eventos de tarjeta y boceto (`sdk_minimo="1.14"`; README de plugins ›
    «La vista y el boceto»; ejemplo `10_visor_y_boceto`). Desde la API, las capas que quedaron se leen con
@@ -135,7 +135,7 @@ Todo lo demás: `omnicad call <herramienta> clave=valor --json`.
   decide la persona.
 - Python o bibliotecas incluidas en el paquete, sin ejecutar nada: `get_plugin_python_runtimes(plugin="mi")` y
   `get_plugin_dependencies(plugin="mi")`.
-- Preferencias del plugin: `get_plugin_settings(plugin="mi")` y `set_plugin_settings(plugin="mi", values={...})`. SDK 1.52: `plugin.preferencia(..., tipo="secreto"|"lista"|"carpeta", opciones=[...])` (ejemplo `preferencias_avanzadas`); un secreto vuelve como `********` y mandarlo así lo deja igual.
+- Preferencias del plugin: `get_plugin_settings(plugin="mi")` y `set_plugin_settings(plugin="mi", values={...})`. SDK 1.54: `plugin.preferencia(..., tipo="secreto"|"lista"|"carpeta", opciones=[...])` (ejemplo `preferencias_avanzadas`); un secreto vuelve como `********` y mandarlo así lo deja igual.
 
 ## Reglas
 

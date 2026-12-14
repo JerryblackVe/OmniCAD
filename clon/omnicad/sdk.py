@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.52"
+VERSION_SDK = "1.54"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -70,7 +70,7 @@ _TOPE_LADO_CELDAS = 16  # columnas y filas de un campo «celdas»: la tarjeta di
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 _TOPE_MOSAICO = 12   # opciones de un campo «opciones» con «iconos» (SDK 1.41): dos filas de seis
 _TOPE_TEXTO = 1000
-TIPOS_PREFERENCIA = ("secreto", "lista", "carpeta")     # SDK 1.52: `preferencia(tipo=...)`
+TIPOS_PREFERENCIA = ("secreto", "lista", "carpeta")     # SDK 1.54: `preferencia(tipo=...)`
 _TOPE_OPCIONES_PREFERENCIA = 50
 MASCARA_SECRETO = "********"      # lo que se muestra en lugar de un secreto guardado; mandarlo de vuelta no lo cambia
 _TOPE_CAPAS = 20      # capas de dibujos por plugin y documento
@@ -411,7 +411,7 @@ def _version(texto):
     return tuple(int(p) for p in partes)
 
 
-# P-517 · Lo que ofrece esta OmniCAD (SDK 1.52): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
+# P-517 · Lo que ofrece esta OmniCAD (SDK 1.54): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
 # que pueda vivir sin algo lo consulta con `ofrece(...)` y se degrada, en vez de exigir `sdk_minimo` y no cargar.
 CAPACIDADES = {
     "ubicaciones": "1.6", "herramientas_compuestas": "1.11", "campos_archivo": "1.12", "motor_externo": "1.15",
@@ -419,8 +419,8 @@ CAPACIDADES = {
     "puntero_y_teclado": "1.22", "clic_derecho_y_barras": "1.23", "asas_propias": "1.24",
     "tarjeta_en_manifiesto": "1.30", "herramientas_de_otro_plugin": "1.34", "macros": "1.36",
     "personalizar_interfaz": "1.39", "paneles_vivos": "1.42", "trabajos_largos": "1.43", "carpetas_y_varios": "1.44",
-    "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51",
-    "preferencias_avanzadas": "1.52",
+    "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51", "cuerpo_por_orden": "1.52",
+    "preferencias_avanzadas": "1.54",
 }
 
 
@@ -1284,7 +1284,7 @@ class Plugin:
         self._iconos = {}      # nombre → (título, {clave de comando de fábrica: ícono})
         self._eventos = []
         self._preferencias = {}
-        self._pref_tipos = {}    # SDK 1.52: clave → {"tipo": "secreto"|"lista"|"carpeta", "opciones": [...]} (solo las que no son simples)
+        self._pref_tipos = {}    # SDK 1.54: clave → {"tipo": "secreto"|"lista"|"carpeta", "opciones": [...]} (solo las que no son simples)
         self._formatos = {}
 
     @property
@@ -1296,7 +1296,7 @@ class Plugin:
 
     def preferencia(self, clave, etiqueta, defecto, *, ayuda="", tipo=None, opciones=None):
         """Declara una opción persistente (bool, int, float o str) que se edita en Archivo › Plugins › Preferencias
-        y con `set_plugin_settings`. SDK 1.52, `tipo` (el valor por defecto es siempre un `str`): «secreto» (clave o
+        y con `set_plugin_settings`. SDK 1.54, `tipo` (el valor por defecto es siempre un `str`): «secreto» (clave o
         token: se escribe tapado y nunca se muestra en la API; el plugin lo lee igual con `preferencias`), «lista»
         (una de `opciones`, hasta 50 textos; el valor por defecto es una de ellas) o «carpeta» (una carpeta que exista;
         vacío = ninguna)."""

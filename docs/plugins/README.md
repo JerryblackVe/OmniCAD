@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.52** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.54** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -211,10 +211,15 @@ No hace falta `geo` para esos comandos: una `Compuesta` los usa como pasos. Los 
 [`21_encaje_prueba`](../../clon/tests/plugins_prueba/21_encaje_prueba): `primitiva`, `empalme` de las aristas verticales y
 `chaflan` de la base, todo en un paso.
 
-- `{"edges": "|Z", "body": "$cuerpo"}` elige sobre el último cuerpo creado por el paso; `"$cuerpos"` son todos.
-  Citar uno que no sea el último no se puede todavía: hay que calcular a mano su id `opN.cK`.
-- Un chaflán que se come toda la altura de la pared no lo calcula el kernel («distancia muy grande»): hacé el cuerpo
-  del doble de alto y cortá lo que sobra, como el ejemplo.
+- `{"edges": "|Z", "body": "$cuerpo"}` elige sobre el último cuerpo creado por el paso; `"$cuerpos"` son todos y
+  `"$cuerpo[0]"` (SDK 1.52) el primero en orden de creación, `"$cuerpo[-2]"` el penúltimo. Los que un paso unió a otro
+  ya no cuentan. Sirve en cualquier campo de cuerpo, p. ej. unir dos cuerpos propios:
+  `{"tipo": "combinar", "params": {"objetivo": "$cuerpo[-2]", "herramientas": ["$cuerpo"], "operacion": "unir"}}`
+  (como el ejemplo). Un índice fuera de rango falla con «este paso tiene N cuerpo(s)»; un plugin que quiera correr
+  también en un SDK viejo mira antes `sdk.ofrece("cuerpo_por_orden")`.
+- Un chaflán que se come toda la altura de la pared no lo calcula el kernel (medido: caja de 10×10×2 mm, chaflán de
+  2 mm en la base, da «distancia muy grande»; con 1,9999 mm tampoco): hacé el cuerpo del doble de alto y cortá lo que
+  sobra, como el ejemplo.
 
 ### Avisar sin fallar: `sesion.avisar`
 
@@ -455,8 +460,9 @@ class Taco(Compuesta):
 - `v` es una copia de `PARAMS` con lo que puso el usuario. Pasá las expresiones tal cual (`v["alto"]`): así el paso
   sigue a los parámetros. `estado` es el modelo antes del paso, solo para mirarlo.
 - Para elegir algo que nace dentro del paso: `{"edges": "|Z"}` o `{"faces": ">Z"}` (los selectores de `find_edges` y
-  `find_faces`, sobre los cuerpos que creó esta herramienta; `"body": id` elige otro), `"$cuerpo"` (el último creado)
-  y `"$cuerpos"` (todos). Se resuelven en cada recálculo.
+  `find_faces`, sobre los cuerpos que creó esta herramienta; `"body": id` elige otro), `"$cuerpo"` (el último creado),
+  `"$cuerpo[N]"` (el N-ésimo en orden, `[0]` el primero, `[-2]` el penúltimo; SDK 1.52) y `"$cuerpos"` (todos).
+  Se resuelven en cada recálculo.
 - Si un paso falla, falla la herramienta entera y el error dice cuál: «Paso 2 (Empalme): …», y la tarjeta
   pinta en rojo el campo que ese paso usa (si es uno solo).
 - No entran bocetos (se eligen en la tarjeta), otra herramienta compuesta ni los pasos que leen otro archivo.
@@ -1254,13 +1260,13 @@ plugin.preferencia("decimales", "Decimales", 2, ayuda="Cifras después de la com
 valor = plugin.preferencias["decimales"]     # lo guardado o el valor por defecto
 ```
 
-- Tipos: `bool`, `int`, `float` o `str` (el del valor por defecto), y desde el SDK 1.52 también secreto, lista y carpeta (abajo). Se guardan en `plugins_preferencias.json` de la
+- Tipos: `bool`, `int`, `float` o `str` (el del valor por defecto), y desde el SDK 1.54 también secreto, lista y carpeta (abajo). Se guardan en `plugins_preferencias.json` de la
   carpeta de datos de OmniCAD.
 - La persona las cambia en **Archivo › Plugins › (elegir el plugin) › Preferencias…**; un agente con
   `get_plugin_settings` y `set_plugin_settings`.
 - Úsalas en herramientas, paneles y eventos, **no** en `ejecutar` de una operación (rompería el recálculo).
 
-### Secreto, lista y carpeta (SDK 1.52)
+### Secreto, lista y carpeta (SDK 1.54)
 
 ```python
 plugin.preferencia("token", "Token del servicio", "", tipo="secreto")

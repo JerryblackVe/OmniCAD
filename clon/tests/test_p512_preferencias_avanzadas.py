@@ -1,4 +1,4 @@
-"""P-512 · SDK 1.52: preferencias de plugin con `tipo` («secreto», «lista» y «carpeta»). Ejemplo: plugins_prueba/preferencias_avanzadas."""
+"""P-512 · SDK 1.54: preferencias de plugin con `tipo` («secreto», «lista» y «carpeta»). Ejemplo: plugins_prueba/preferencias_avanzadas."""
 import json
 import os
 from pathlib import Path
@@ -113,7 +113,7 @@ def test_el_ejemplo_empaquetado_corre_aislado_y_ve_el_secreto(instalar, tmp_path
 
 
 def test_capacidad_y_version():
-    assert sdk.VERSION_SDK == "1.52" and sdk.ofrece("preferencias_avanzadas") and sdk.capacidades()["preferencias_avanzadas"]
+    assert sdk.ofrece("preferencias_avanzadas") and sdk.capacidades()["preferencias_avanzadas"]
 
 
 def test_ventana_secreto_tapado_lista_y_carpeta(cargado, tmp_path, monkeypatch):

@@ -10,6 +10,7 @@ from .timeline.parametros import ErrorExpresion
 
 _ID_CUERPO = re.compile(r"op\d+\.c\d+")
 _FORMA_CORTA = {"faces", "edges", "body"}
+_CUERPO_N = re.compile(r"\$cuerpo\[(-?\d+)\]")
 # El estado guarda uno solo de cada cosa por paso (menos cuerpos y herramientas, que se acumulan).
 _UNO_POR_PASO = tuple(d for d in DICTS_ESTADO if d not in ("cuerpos", "herramientas"))
 
@@ -22,9 +23,10 @@ class Compuesta(Operacion):
 
     Los `params` son los de `describe_operation`. Para elegir algo que nace dentro del paso:
     {"faces": ">Z"} o {"edges": "|Z"} (los selectores de find_faces y find_edges, sobre los cuerpos que creó este
-    paso; "body" elige otro cuerpo), "$cuerpo" (el último cuerpo creado) y "$cuerpos" (todos). Se resuelven en cada
-    recálculo, así que siguen a las medidas. No entran bocetos (se eligen en la tarjeta), pasos que leen otro
-    archivo ni otra herramienta compuesta."""
+    paso; "body" elige otro cuerpo), "$cuerpo" (el último cuerpo creado), "$cuerpo[N]" (el N-ésimo en orden de
+    creación: 0 el primero, -2 el penúltimo; SDK 1.52) y "$cuerpos" (todos). Los cuerpos que un paso unió a otro ya
+    no cuentan. Se resuelven en cada recálculo, así que siguen a las medidas. No entran bocetos (se eligen en la
+    tarjeta), pasos que leen otro archivo ni otra herramienta compuesta."""
 
     REVISA_AUTOINTERSECCIONES = True    # por si adentro hay un barrido o una solevación (B-358)
 
@@ -127,6 +129,10 @@ class _Elegidos(list):
 
 
 def _resolver_cortas(valor, estado, propios, defectos):
+    if isinstance(valor, str) and (n := _CUERPO_N.fullmatch(valor)):
+        if not -len(propios) <= int(n[1]) < len(propios):
+            raise ErrorOperacion(f"«{valor}»: este paso tiene {len(propios)} cuerpo(s) creados hasta ahora.")
+        return _Elegidos([propios[int(n[1])]])
     if valor in ("$cuerpo", "$cuerpos"):
         if not propios:
             raise ErrorOperacion(f"«{valor}»: todavía no hay cuerpos creados dentro de este paso.")

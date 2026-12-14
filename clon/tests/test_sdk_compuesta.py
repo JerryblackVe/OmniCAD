@@ -194,6 +194,8 @@ CAJA = {"tipo": "primitiva", "params": {"forma": "caja"}}
      "se eligieron 4"),
     (({"tipo": "plano", "params": {}}, {"tipo": "plano", "params": {}}), "uno de cada"),
     (({"tipo": "scu"}, {"tipo": "scu", "params": {"dx": "5 mm"}}), "uno de cada"),     # claves con sufijo
+    ((CAJA, {"tipo": "empalme", "params": {"aristas": {"edges": "|Z", "body": "$cuerpo[1]"}}}), "tiene 1 cuerpo"),
+    ((CAJA, {"tipo": "empalme", "params": {"aristas": {"edges": "|Z", "body": "$cuerpo[-2]"}}}), "tiene 1 cuerpo"),
 ])
 def test_rechazos(pasos, mensaje):
     with pytest.raises(operaciones.ErrorOperacion, match=mensaje):
@@ -217,3 +219,51 @@ def test_varios_cuerpos_y_formas_cortas():
         (_, _, z0), (_, _, z1) = geo.caja_envolvente(c.forma)
         (x0, y0, _), (x1, y1, _) = geo.caja_envolvente(c.forma)
         assert geo.volumen(c.forma) == pytest.approx((z1 - z0) * ((x1 - x0) * (y1 - y0) - quitada))
+
+
+# ---------------------------------------------------------------- P-523: «$cuerpo[N]» cita un cuerpo propio por orden
+
+def _caja(x, lado=10):
+    return {"tipo": "primitiva", "params": {"forma": "caja", "ancho": f"{lado} mm", "largo": f"{lado} mm",
+                                            "alto": f"{lado} mm", "x": f"{x} mm"}}
+
+
+def test_cuerpo_por_orden_une_dos_cuerpos_propios_que_no_son_el_ultimo():
+    """Tres cajas de 10 mm: la 1.ª y la 2.ª se pisan 5 mm y la 3.ª queda lejos, o sea que «$cuerpo» (la 3.ª) no sirve."""
+    estado = _correr(_caja(0), _caja(5), _caja(100),
+                     {"tipo": "combinar", "params": {"objetivo": "$cuerpo[0]", "herramientas": ["$cuerpo[1]"],
+                                                     "operacion": "unir"}})
+    assert set(estado.cuerpos) == {"op1.c1", "op1.c3"}
+    assert geo.volumen(estado.cuerpos["op1.c1"].forma) == pytest.approx(1500)       # 10·10·15
+    assert geo.volumen(estado.cuerpos["op1.c3"].forma) == pytest.approx(1000)
+
+
+def test_cuerpo_por_orden_cuenta_desde_el_final_y_sirve_de_cuerpo_de_una_forma_corta():
+    estado = _correr(_caja(0), _caja(50), _caja(100),
+                     {"tipo": "empalme", "params": {"aristas": {"edges": "|Z", "body": "$cuerpo[-3]"}, "radio": "1 mm"}})
+    primero, segundo, tercero = (geo.volumen(estado.cuerpos[f"op1.c{k}"].forma) for k in (1, 2, 3))
+    assert primero == pytest.approx(1000 - 10 * 4 * (1 - math.pi / 4))      # solo la 1.ª perdió las cuatro esquinas
+    assert segundo == pytest.approx(1000) and tercero == pytest.approx(1000)
+
+
+def test_cuerpo_por_orden_no_cuenta_el_cuerpo_que_otro_paso_se_comio():
+    """Después de unir, la 2.ª caja ya no existe: la 3.ª pasa a ser «$cuerpo[1]»."""
+    estado = _correr(_caja(0), _caja(5), _caja(100),
+                     {"tipo": "combinar", "params": {"objetivo": "$cuerpo[0]", "herramientas": ["$cuerpo[1]"],
+                                                     "operacion": "unir"}},
+                     {"tipo": "combinar", "params": {"objetivo": "$cuerpo[0]", "herramientas": ["$cuerpo[1]"],
+                                                     "operacion": "unir"}})
+    assert set(estado.cuerpos) == {"op1.c1"}
+    assert geo.volumen(estado.cuerpos["op1.c1"].forma) == pytest.approx(2500)           # unir con una caja lejana da un cuerpo de dos sólidos
+
+
+def test_la_sintaxis_de_cuerpo_por_orden_se_anuncia_como_capacidad():
+    assert sdk.ofrece("cuerpo_por_orden")
+
+
+def test_un_chaflan_de_toda_la_altura_lo_rechaza_el_kernel():
+    """Límite que documenta docs/plugins/README.md: la salida es hacer el cuerpo más alto y cortar lo que sobra."""
+    base = {"tipo": "primitiva", "params": {"forma": "caja", "ancho": "10 mm", "largo": "10 mm", "alto": "2 mm"}}
+    for distancia in ("2 mm", "1.9999 mm"):
+        with pytest.raises(operaciones.ErrorOperacion, match="Paso 2 .*Chaflán.*distancia"):
+            _correr(base, {"tipo": "chaflan", "params": {"aristas": {"edges": "<Z"}, "distancia": distancia}})

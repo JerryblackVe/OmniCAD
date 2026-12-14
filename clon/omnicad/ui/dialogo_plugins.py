@@ -1010,7 +1010,7 @@ class DialogoPluginFaltante(QDialog):
 
 
 class _CampoCarpeta(QWidget):
-    """Preferencia «carpeta» (SDK 1.52): el camino escrito o elegido con «Examinar…»."""
+    """Preferencia «carpeta» (SDK 1.54): el camino escrito o elegido con «Examinar…»."""
 
     def __init__(self, valor, parent=None):
         super().__init__(parent)
