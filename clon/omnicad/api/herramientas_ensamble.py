@@ -752,7 +752,7 @@ def create_joint(sesion, origin1: str | list[float], origin2: str | list[float] 
                  flip_limits: bool = False, motion_limits: dict | None = None, pitch_axis: Eje | None = None,
                  yaw_axis: Eje | None = None, pitch_axis_from: str | None = None, yaw_axis_from: str | None = None):
     """
-    origin1: dónde se toma el componente que SE MUEVE: cara o arista (selector o id), o un vértice por sus coordenadas [x, y, z], del cuerpo body1.
+    origin1: dónde se toma el componente que SE MUEVE: cara o arista (selector o id) o un vértice [x, y, z], del cuerpo body1.
     origin2: dónde va: cara o arista de otro componente (o de la raíz), un vértice [x, y, z], un punto o una curva de boceto {"sketch", "point" | "curve"}, origen de unión, plano, eje o punto de construcción.
     joint_type: "rigid", "revolute", "slider", "cylindrical", "pin_slot", "planar" o "ball".
     body1: cuerpo (o componente de un solo cuerpo) donde se evalúa el selector de origin1; con un id no hace falta.
@@ -762,8 +762,7 @@ def create_joint(sesion, origin1: str | list[float], origin2: str | list[float] 
     angle: giro del componente 1 alrededor del eje Z del marco de la unión, en grados.
     offset: desfase [dx, dy, dz] en mm en el marco de la unión (Z = normal o eje).
     flip: true da vuelta el componente 1 (caras en el mismo sentido o ejes opuestos).
-    rotation_axis: eje del marco para girar (revolute, cylindrical, pin_slot) o normal del plano (planar);
-        "Z" es el eje de un marco de cilindro/arista circular (ver el módulo: marcos de eje).
+    rotation_axis: eje del marco para girar (revolute, cylindrical, pin_slot) o normal del plano (planar).
     slide_axis: eje del marco para deslizar (slider, pin_slot).
     rotation: giro inicial en grados (revolute, cylindrical, pin_slot, planar, ball).
     rotation2: segundo giro (cabeceo) en grados; solo ball.
@@ -784,7 +783,7 @@ def create_joint(sesion, origin1: str | list[float], origin2: str | list[float] 
     flip_limits: true invierte los límites del movimiento principal.
     motion_limits: límites por movimiento ("rotation", "rotation2", "rotation3", "slide", "slide2"), cada uno con minimum, maximum, rest y flip.
     pitch_axis: eje de cabeceo de la bola: "X", "Y" o "Z" del marco; vacío = Y. rotation2 gira sobre él. Solo ball.
-    yaw_axis: eje de guiñada de la bola: "X", "Y" o "Z"; vacío = X. rotation3 gira sobre él. El balanceo (rotation) sale de los dos ejes (con Y y X, el Z del marco); sin ninguno, de rotation_axis_from o Z. Solo ball.
+    yaw_axis: eje de guiñada de la bola: "X", "Y" o "Z"; vacío = X. rotation3 gira sobre él; el balanceo (rotation) sale de los dos ejes. Solo ball.
     pitch_axis_from: eje de cabeceo propio (arista, eje de construcción o cilindro) en lugar de pitch_axis. Solo ball.
     yaw_axis_from: eje de guiñada propio en lugar de yaw_axis. Solo ball.
     """
