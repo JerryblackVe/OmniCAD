@@ -1362,7 +1362,7 @@ class Plugin:
         sdk_vista.poner_capa(doc, propias + nombre, dibujos)
 
     def barra(self, nombre, titulo, botones, *, icono="caja", ayuda):
-        """SDK 1.23: una barra de botones sobre la vista. `botones`: hasta 8 nombres: acciones o paneles de este
+        """SDK 1.23: una barra de botones sobre la vista. `botones`: hasta 12 nombres: acciones o paneles de este
         plugin, tipos de sus operaciones o claves de comandos nativos («extruir»). Se cierra con su ✕ y se vuelve a
         abrir desde UTILIDADES › COMPLEMENTOS; para los agentes es la herramienta `plugin_<id>__<nombre>`."""
         if not _id_valido(nombre) or nombre in self._barras:

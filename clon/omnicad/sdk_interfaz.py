@@ -8,14 +8,14 @@ from dataclasses import dataclass
 
 _TOPE_TEXTO = 20000
 _TOPE_BLOQUES = 20
-_TOPE_COLUMNAS = 8
-_TOPE_FILAS = 200
+_TOPE_COLUMNAS = 16
+_TOPE_FILAS = 1000
 _TOPE_CELDA = 200
-_TOPE_VALORES = 100
+_TOPE_VALORES = 500
 _TOPE_PNG = 1 << 20        # 1 MiB
 _TOPE_LADO = 2048
-TOPE_BOTONES = 8
-_TIPOS_GRAFICO = {"barras": "bar", "lineas": "line"}
+TOPE_BOTONES = 12
+_TIPOS_GRAFICO = {"barras": "bar", "lineas": "line", "puntos": "scatter", "area": "area"}     # SDK 1.55: puntos y área
 CLAVE_OCULTAS = "plugins/barras_ocultas"     # preferencia: JSON con las barras que la persona cerró
 
 
@@ -39,8 +39,8 @@ def _renglon(valor):
 
 @dataclass(frozen=True)
 class Tabla:
-    """Una tabla de un panel: `columnas` (títulos) y `filas` (cada una con un valor por columna). Hasta 8 columnas y
-    200 filas. SDK 1.42: con `al_elegir` (el nombre de una `@plugin.accion`) tocar una fila la corre con
+    """Una tabla de un panel: `columnas` (títulos) y `filas` (cada una con un valor por columna). Hasta 16 columnas y
+    1000 filas. SDK 1.42: con `al_elegir` (el nombre de una `@plugin.accion`) tocar una fila la corre con
     `{"fila": número de fila, desde 0}`, que la acción declara como campo entero."""
     columnas: tuple
     filas: tuple
@@ -90,7 +90,7 @@ class Boton:
 
 @dataclass(frozen=True)
 class Grafico:
-    """Un gráfico de barras o de líneas de un panel: un número por etiqueta, hasta 100."""
+    """Un gráfico de un panel (`tipo`: barras, líneas, puntos o área): un número por etiqueta, hasta 500."""
     etiquetas: tuple
     valores: tuple
     tipo: str = "barras"
