@@ -2003,9 +2003,11 @@ class OpOperacionBase(Operacion):
     (`solidos_crear.instanciar`). Sin estos campos el cuerpo queda tal cual está guardado.
 
     ASM-21: "componentes" ({clave: nombre}) crea esos componentes (raíz, `<id del paso>.<clave>`) y cada cuerpo con
-    "componente": clave entra en el suyo, como el ensamble de un .f3d. Sin ellos los cuerpos quedan sueltos."""
+    "componente": clave entra en el suyo, como el ensamble de un .f3d. Sin ellos los cuerpos quedan sueltos. P-511: el
+    valor de un componente puede ser también {"nombre": …, "padre": clave de otro componente} (un árbol), y "informe" guarda el
+    informe de importación de un formato de plugin ({"severidad", "mensaje", "grupo"}; `get_import_report` lo lee)."""
     TIPO, ETIQUETA, ICONO = "operacion_base", "Operación base", "▣"
-    PARAMS = {"cuerpos": [], "componentes": {}}
+    PARAMS = {"cuerpos": [], "componentes": {}, "informe": []}
 
     @classmethod
     def desde_cuerpos(cls, op_id, cuerpos):
@@ -2018,8 +2020,9 @@ class OpOperacionBase(Operacion):
     def ejecutar(self, estado, ctx):
         locales = {}                                      # B-rep de cada cuerpo con "brep", en su propio lugar
         comps = {k: f"{self.id}.{k}" for k in self.p.get("componentes") or {}}
-        for k, nombre in (self.p.get("componentes") or {}).items():
-            estado.componentes[comps[k]] = datos_componente(nombre)
+        for k, dato in (self.p.get("componentes") or {}).items():
+            nombre, padre = (dato.get("nombre"), dato.get("padre")) if isinstance(dato, dict) else (dato, None)
+            estado.componentes[comps[k]] = datos_componente(nombre, comps.get(padre, ""))
         for d in self.p["cuerpos"]:
             if (not isinstance(d, dict) or not isinstance(d.get("id"), str)
                     or not (isinstance(d.get("brep"), str) or isinstance(d.get("ref"), str))):
@@ -2039,6 +2042,9 @@ class OpOperacionBase(Operacion):
                 extra = {"componente": comps[d["componente"]]} if d.get("componente") in comps else {}
                 estado.nuevo_cuerpo(self.id, forma, d.get("tipo", "solido"), nombre=d.get("nombre"),
                                     apariencia=d.get("apariencia"), **extra)
+        graves = sum(1 for e in self.p.get("informe") or [] if isinstance(e, dict) and e.get("severidad") != "info")
+        if graves:
+            ctx.aviso(f"La importación dejó {graves} aviso(s) o error(es): get_import_report los muestra.")
 
 
 def _ubicar_cuerpo(forma, d):

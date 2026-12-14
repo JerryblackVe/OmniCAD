@@ -63,7 +63,7 @@ FIRMAS = {
     "Plugin.llamar": "(self, sesion, plugin, herramienta, args=None)",
     "Plugin.datos": "(self, sesion, cuerpo=None)",
     "Plugin.guardar_datos": "(self, sesion, datos, cuerpo=None)",
-    "Plugin.formato": "(self, extension, etiqueta, *, importar=None, exportar=None)",
+    "Plugin.formato": "(self, extension, etiqueta, *, importar=None, exportar=None, opciones_exportar=None)",
     "Flecha": "(ancla: str | tuple, direccion: str | tuple = 'normal', factor: float = 1.0, "
               "minimo: float | None = None, maximo: float | None = None, sobre_resultado: bool = False) -> None",
     "AsaRadial": "(ancla: str | tuple, eje: str | tuple = 'normal', factor: float = 1.0, "

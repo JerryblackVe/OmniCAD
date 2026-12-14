@@ -259,9 +259,33 @@ def _operacion_de_plugin(formato, ruta, op_id, esperar=None):
         leido = sdk_formatos_archivo.leer(formato, ruta)
     except sdk_formatos_archivo.ErrorFormato as e:
         raise ErrorAbrir(str(e)) from None
+    if isinstance(leido, sdk_formatos_archivo.Importado):
+        return _operacion_de_importado(leido, ruta, op_id)
     if isinstance(leido, list):
         return OpOperacionBase(op_id, f"Importar {ruta.name}", cuerpos=_cuerpos_base(leido, ruta, op_id))
     return OpInsertarMalla(op_id, f"Importar {ruta.name}", archivo=ruta.stem, datos=leido.a_dict())
+
+
+def _operacion_de_importado(leido, ruta, op_id):
+    """P-511: los cuerpos con su nombre y color, el árbol de componentes que arman sus «grupo» ("Carcasa/Tapas") y el
+    informe de la lectura, todo en el paso (el diseño no necesita el plugin para volver a abrirse)."""
+    claves, componentes, cuerpos = {}, {}, []
+    for k, (forma, tipo, nombre, color, grupo) in enumerate(leido.partes, 1):
+        d = {"id": f"{op_id}.c{k}", "tipo": tipo, "apariencia": list(color) if color else None,
+             "nombre": nombre or ruta.stem + (f" ({k})" if len(leido.partes) > 1 else ""),
+             "brep": intercambio.brep_a_texto(forma)}
+        padre = None
+        for n, segmento in enumerate(grupo, 1):          # un componente por nivel, cada uno hijo del anterior
+            ruta_grupo = tuple(grupo[:n])
+            if ruta_grupo not in claves:
+                claves[ruta_grupo] = f"k{len(claves) + 1}"
+                componentes[claves[ruta_grupo]] = {"nombre": segmento, "padre": padre}
+            padre = claves[ruta_grupo]
+        if padre:
+            d["componente"] = padre
+        cuerpos.append(d)
+    return OpOperacionBase(op_id, f"Importar {ruta.name}", cuerpos=cuerpos, componentes=componentes,
+                           informe=leido.informe)
 
 
 def _texto(ruta):

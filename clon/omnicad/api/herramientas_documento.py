@@ -12,7 +12,7 @@ from typing import Literal
 
 from ..io_archivos.exportar import (archivos_de_malla, cuerpos_de_malla, exportar, formatos,
                                     lleva_solo_visibles)
-from .. import sdk
+from .. import sdk, sdk_formatos_archivo
 from ..nucleo import geometria as geo
 from ..timeline import ops_chapa, parametros
 from ..timeline.documento import ErrorDocumento
@@ -421,8 +421,45 @@ def insert_file(sesion, path: str, mesh_units: Literal["mm", "cm", "m", "in", "f
         if grupos > 1:
             sesion.avisar(f"El 3MF tiene {grupos} objetos: entran como UN cuerpo de malla con un grupo de caras por "
                           "objeto. separate_mesh con by=face_groups los separa en cuerpos.")
-    return {"id": op.id, "name": op.nombre, "type": op.TIPO, "status": r.estado, "message": r.mensaje,
-            "new_bodies": nuevos, "bodies": list(doc.estado_final.cuerpos)}
+    resultado = {"id": op.id, "name": op.nombre, "type": op.TIPO, "status": r.estado, "message": r.mensaje,
+                 "new_bodies": nuevos, "bodies": list(doc.estado_final.cuerpos)}
+    if informe := op.p.get("informe"):      # P-511: un formato de plugin con informe de importación
+        resultado["report"] = cuenta = sdk_formatos_archivo.resumen_informe(informe)
+        if cuenta["error"] or cuenta["aviso"]:
+            sesion.avisar(f"La importación dejó {cuenta['error']} error(es) y {cuenta['aviso']} aviso(s): "
+                          f"get_import_report step={op.id} los lista.")
+    return resultado
+
+
+@herramienta("get_import_report", "documento", "Informe de importación de un paso que trajo un formato de plugin "
+             "(insert_file u open_document): renglones con severidad (error, aviso, info), agrupados. "
+             "format=text lo devuelve listo para copiar y save_to lo guarda en un archivo de texto.")
+def get_import_report(sesion, step: str, format: Literal["json", "text"] = "json", save_to: str | None = None,
+                      overwrite: bool = False):
+    """
+    step: id o nombre del paso que importó el archivo (una operación base).
+    format: "json" (renglones y conteo) o "text" (el informe agrupado, listo para copiar).
+    save_to: ruta de un archivo de texto donde guardar el informe (crea las carpetas que falten); vacío = no se guarda.
+    overwrite: true para reemplazar save_to si ya existe.
+    """
+    op = sesion.paso(step)
+    if op.TIPO != "operacion_base":
+        raise error("INVALID_ARGUMENTS", f"«{op.nombre}» ({op.id}) no es una importación de un formato de plugin.",
+                    "Lo trae insert_file u open_document con un formato de plugin con informe (list_plugins › formats).")
+    informe = sdk_formatos_archivo.leer_informe(op.p.get("informe"))
+    texto = sdk_formatos_archivo.informe_a_texto(informe, f"Informe de importación: {op.nombre}")
+    resultado = {"step": op.id, "name": op.nombre, "summary": sdk_formatos_archivo.resumen_informe(informe),
+                 "items": informe} if format == "json" else {"step": op.id, "name": op.nombre, "text": texto}
+    if save_to and save_to.strip():
+        destino = Path(save_to).expanduser()
+        if destino.is_dir():
+            raise error("INVALID_ARGUMENTS", f"save_to es una carpeta ({destino}): tiene que ser un archivo.")
+        if destino.exists() and not overwrite:
+            raise error("FILE_EXISTS", f"Ya existe el archivo: {destino}")
+        crear_carpeta(destino.parent)
+        destino.write_text(texto, encoding="utf-8")
+        resultado["saved_to"] = str(destino.resolve())
+    return resultado
 
 
 @herramienta("insert_derive", "documento", "Deriva de OTRO proyecto .omnicad al documento actual (Insert Derive "
@@ -580,7 +617,7 @@ def _cuerpo_chapa(sesion, bodies):
              "(create_folders=false para que falle con FILE_NOT_FOUND). Los formatos que agregan los plugins "
              "(list_plugins › formats) también se exportan; llevan lo mismo que las mallas.")
 def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool = False, create_folders: bool = True,
-           include_hidden: bool = False):
+           include_hidden: bool = False, options: dict | None = None):
     """
     path: ruta del archivo a escribir.
     bodies: ids o nombres de los cuerpos; vacío = todos los cuerpos del final del timeline (en las mallas .stl,
@@ -589,6 +626,7 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
     overwrite: true para reemplazar el archivo si ya existe.
     create_folders: true (por defecto) crea las carpetas de la ruta que no existen (se avisa); false = FILE_NOT_FOUND.
     include_hidden: en las mallas y con bodies vacío, true exporta también los cuerpos ocultos en el navegador.
+    options: solo para un formato de plugin con opciones de exportación (list_plugins › formats › export_options): {clave: valor}; lo que falte toma el valor por defecto.
     """
     if not str(path).strip():
         raise error("INVALID_ARGUMENTS", "path está vacío: tiene que ser la ruta del archivo a escribir, con extensión.")
@@ -606,6 +644,8 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
         cuerpos = ops_chapa.cuerpos_del_modelo(sesion.doc.estado_final)   # sin patrones planos
     if existente := next((a for a in archivos_de_malla(ruta) if a.exists() and not overwrite), None):
         raise error("FILE_EXISTS", f"Ya existe el archivo: {existente}")
+    if options:
+        _revisar_opciones(ruta, options)
     if ruta.suffix.lower() not in formatos_exportacion():    # antes de crear carpetas para nada
         raise error("INVALID_FORMAT", f"Formato no soportado: {ruta.suffix or '(sin extensión)'} (usá "
                     f"{', '.join(sorted(formatos_exportacion()))}).")
@@ -614,7 +654,7 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
         raise error("FILE_NOT_FOUND", f"No existe la carpeta: {ruta.parent}",
                     "export crea las carpetas que faltan con create_folders=true.")
     try:
-        resultado = _exportar_a(sesion, cuerpos, ruta, dxf)
+        resultado = _exportar_a(sesion, cuerpos, ruta, dxf, options)
     except BaseException:
         borrar_carpetas(nuevas)
         raise
@@ -623,7 +663,19 @@ def export(sesion, path: str, bodies: list[str] | None = None, overwrite: bool =
     return resultado
 
 
-def _exportar_a(sesion, cuerpos, ruta, dxf):
+def _revisar_opciones(ruta, options):
+    """P-511: antes de crear carpetas, las opciones tienen que ser de un formato de plugin y valer."""
+    formato = sdk_formatos_archivo.de(ruta, "exportar")
+    if formato is None or not formato.opciones:
+        raise error("INVALID_ARGUMENTS", f"{ruta.suffix or 'Ese formato'} no tiene opciones de exportación.",
+                    "Solo las tienen los formatos de plugin que las declaran: list_plugins › formats › export_options.")
+    try:
+        sdk_formatos_archivo.completar_opciones(formato, options)
+    except sdk_formatos_archivo.ErrorFormato as e:
+        raise error("INVALID_ARGUMENTS", str(e), "Las opciones válidas están en list_plugins › formats › export_options.") from None
+
+
+def _exportar_a(sesion, cuerpos, ruta, dxf, options=None):
     if dxf:                                  # como CHAPA › Exportar DXF del patrón plano, con sus valores por defecto
         ops_chapa.exportar_dxf(sesion.doc.estado_final, cuerpos[0].id, ruta, centros=True, extensiones=False)
         sdk.emitir("exportado", sesion.doc, {"ruta": str(ruta.resolve()), "formato": "dxf", "cuerpos": [cuerpos[0].id]})
@@ -636,7 +688,8 @@ def _exportar_a(sesion, cuerpos, ruta, dxf):
             sesion.avisar(f"{len(omitidas)} cuerpo(s) de malla no se pueden guardar en .{formato} "
                           f"(solo B-rep): {', '.join(sesion.nombre_cuerpo(c) for c in omitidas)} quedaron afuera; "
                           "convertilos antes con convert_mesh si los querés.")
-    n = exportar(cuerpos, ruta, propiedades=sesion.doc.propiedades, componentes=sesion.doc.estado_final.componentes)
+    n = exportar(cuerpos, ruta, propiedades=sesion.doc.propiedades, componentes=sesion.doc.estado_final.componentes,
+                 opciones=options)
     sdk.emitir("exportado", sesion.doc, {"ruta": str(ruta.resolve()), "formato": ruta.suffix.lower().lstrip("."),
                                          "cuerpos": [c.id for c in cuerpos]})
     resultado = {"path": str(ruta.resolve()), "format": ruta.suffix.lower().lstrip("."),

@@ -5,14 +5,14 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-512 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+513 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
 
 | Grupo | Herramientas | Para qué |
 |---|---|---|
-| [documento](#grupo-documento) | 71 | Archivo, escena, timeline y deshacer. |
+| [documento](#grupo-documento) | 72 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 72 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 37 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
@@ -46,6 +46,7 @@ Archivo, escena, timeline y deshacer.
 | [`open_example`](#open_example) | sí | Abre una pieza de ejemplo (list_examples) como documento nuevo en lugar del actual. |
 | [`open_document`](#open_document) | sí | Abre un archivo y lo deja como documento activo: proyecto .omnicad (o .fclone), o como documento nuevo con un paso de importación STEP (.step/.stp, con nombres, colores y componentes), IGES (.iges/.igs), malla (.stl, .obj, .3mf, .ply), DXF (boceto en XY), BREP (.brep/.brp, como operación base) o Fusion 360 (.f3d, .f3z: se leen sus cuerpos SIN Fusion, como operación base, cada componente en su lugar del ensamblaje y con una copia ligera por cada repetición; el historial, los parámetros y los nombres de los cuerpos no se leen; inspect_f3d cuenta qué trae). |
 | [`insert_file`](#insert_file) | sí | Inserta un archivo en el documento ACTUAL como un paso nuevo del timeline (Insertar de Fusion): STEP .step/.stp (con nombres, colores y componentes), IGES .iges/.igs, malla .stl/.obj/.3mf/.ply, B-rep de OpenCascade .brep/.brp, Fusion 360 .f3d/.f3z (sus cuerpos, leídos sin Fusion y con cada componente en su lugar) u otro diseño .omnicad/.fclone (entra como componente). |
+| [`get_import_report`](#get_import_report) | no | Informe de importación de un paso que trajo un formato de plugin (insert_file u open_document): renglones con severidad (error, aviso, info), agrupados. format=text lo devuelve listo para copiar y save_to lo guarda en un archivo de texto. |
 | [`insert_derive`](#insert_derive) | sí | Deriva de OTRO proyecto .omnicad al documento actual (Insert Derive de Fusion): los cuerpos, bocetos y parámetros elegidos entran como UN paso del timeline que guarda la ruta del origen y qué se derivó; al recalcular vuelve a leer el origen (si cambió, se actualiza; si falta, el paso queda con error). |
 | [`inspect_f3d`](#inspect_f3d) | no | Mira un archivo de Fusion 360 (.f3d o .f3z) SIN abrirlo: cuántos cuerpos guarda su geometría tal cual (bodies_stored, cada uno en las coordenadas de su componente) y cuántos salen al poner cada componente en su lugar del ensamblaje (bodies_placed), con el volumen de uno y otro (mm³), qué componentes se mueven y cuáles tienen copias (instancias que comparten la geometría), y lo que se vio en la escena del archivo. open_document e insert_file abren el archivo con los cuerpos ya ubicados. |
 | [`save_document`](#save_document) | no | Guarda el documento como proyecto .omnicad. |
@@ -222,6 +223,18 @@ Inserta un archivo en el documento ACTUAL como un paso nuevo del timeline (Inser
   - `name` (texto; opcional, por defecto `null`): nombre del paso en el timeline; vacío = «Importar archivo.ext» / «Insertar archivo».
 - CLI: `omnicad call insert_file --doc pieza.omnicad path=…`
 
+### `get_import_report`
+
+Informe de importación de un paso que trajo un formato de plugin (insert_file u open_document): renglones con severidad (error, aviso, info), agrupados. format=text lo devuelve listo para copiar y save_to lo guarda en un archivo de texto.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `step` (texto; obligatorio): id o nombre del paso que importó el archivo (una operación base).
+  - `format` ("json" | "text"; opcional, por defecto `"json"`): "json" (renglones y conteo) o "text" (el informe agrupado, listo para copiar).
+  - `save_to` (texto; opcional, por defecto `null`): ruta de un archivo de texto donde guardar el informe (crea las carpetas que falten); vacío = no se guarda.
+  - `overwrite` (true/false; opcional, por defecto `false`): true para reemplazar save_to si ya existe.
+- CLI: `omnicad call get_import_report --doc pieza.omnicad step=…`
+
 ### `insert_derive`
 
 Deriva de OTRO proyecto .omnicad al documento actual (Insert Derive de Fusion): los cuerpos, bocetos y parámetros elegidos entran como UN paso del timeline que guarda la ruta del origen y qué se derivó; al recalcular vuelve a leer el origen (si cambió, se actualiza; si falta, el paso queda con error). Los parámetros derivados se copian también al documento. A diferencia de insert_file con un .omnicad (que copia el diseño adentro), la derivación queda asociada al archivo de origen.
@@ -266,6 +279,7 @@ Exporta cuerpos a un archivo; el formato sale de la extensión: .stl, .obj, .3mf
   - `overwrite` (true/false; opcional, por defecto `false`): true para reemplazar el archivo si ya existe.
   - `create_folders` (true/false; opcional, por defecto `true`): true (por defecto) crea las carpetas de la ruta que no existen (se avisa); false = FILE_NOT_FOUND.
   - `include_hidden` (true/false; opcional, por defecto `false`): en las mallas y con bodies vacío, true exporta también los cuerpos ocultos en el navegador.
+  - `options` (objeto; opcional, por defecto `null`): solo para un formato de plugin con opciones de exportación (list_plugins › formats › export_options): {clave: valor}; lo que falte toma el valor por defecto.
 - CLI: `omnicad call export --doc pieza.omnicad path=…`
 
 ### `undo`
