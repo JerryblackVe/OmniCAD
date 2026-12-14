@@ -290,10 +290,29 @@ def send_plugin_input(sesion, events: list[dict], card: dict | None = None):
     resultado = {"events": respuestas, "cancelled_at_end": reparto.cancelar(sesion.doc),
                  "layers": sorted(sdk_vista.capas(sesion.doc))}
     if tarjeta is not None:
-        resultado["card"] = {"command": tarjeta.comando, "values": tarjeta.valores}
+        resultado["card"] = {"command": tarjeta.comando, "values": tarjeta.valores,
+                             "next": sdk.SIGUIENTES.get(tarjeta.comando)}
         if card.get("accept"):
             resultado["accepted"] = _aceptar_tarjeta(sesion, tarjeta)
     return resultado
+
+
+@herramienta("describe_plugin_card", "avanzado", "Cómo es la tarjeta de un comando de plugin: sus campos con tipo y paso (SDK "
+             "1.55: las tarjetas con muchos campos se arman en pasos, de 1 a 4) y el comando que se abre al aceptarla "
+             "(`next`, encadenado). Los pasos y el encadenado ordenan la ventana: por MCP y CLI se manda cada comando con "
+             "todos sus campos juntos. No cambia el diseño.")
+def describe_plugin_card(sesion, command: str):
+    """command: operación o acción de plugin con tarjeta (plugin_<id>__<nombre>)."""
+    declaracion = sdk.COMANDOS_VISUALES.get(command)
+    if declaracion is None or not hasattr(declaracion[0], "PARAMS") or not declaracion[1]:
+        raise error("INVALID_ARGUMENTS", f"No hay una operación o acción de plugin con tarjeta «{command}».")
+    clase, campos = declaracion[:2]
+    pasos = sdk.pasos_de(campos)
+    return {"command": command, "title": clase.ETIQUETA, "visible_per_step": sdk.CAMPOS_VISIBLES,
+            "fields": [{"key": c[0], "label": c[1], "type": c[2], "step": sdk.partes_campo(c)[3].get("paso")}
+                       for c in campos],
+            "steps": [{"name": nombre, "fields": claves} for nombre, claves in pasos],
+            "next": sdk.SIGUIENTES.get(command)}
 
 
 @herramienta("answer_plugin_questions", "avanzado", "Deja las respuestas a las preguntas que un plugin le hace a la persona "

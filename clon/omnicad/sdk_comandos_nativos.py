@@ -13,14 +13,14 @@ _LOG = logging.getLogger(__name__)
 TOPE_COMANDOS = 10
 _TOPE_CAMPOS = 15
 _CLAVE_COMANDO = ("title", "task", "help", "fields")
-_OPCIONALES_COMANDO = ("icon", "tab", "group", "context", "approximate_preview")
+_OPCIONALES_COMANDO = ("icon", "tab", "group", "context", "approximate_preview", "next")
 _CLAVE_CAMPO = ("key", "label", "type")
 _OPCIONALES_CAMPO = ("default", "help", "options", "min", "max", "optional", "handle", "visible_if", "decimals",
-                     "expand", "list", "enabled_if", "reason")
+                     "expand", "list", "enabled_if", "reason", "step")
 # Clave del manifiesto → nombre del extra de la tarjeta (sdk.py › _EXTRAS).
 _EXTRAS = {"help": "ayuda", "options": "opciones", "min": "minimo", "max": "maximo", "optional": "opcional",
            "visible_if": "visible_si", "decimals": "decimales", "expand": "ampliar", "list": "lista",
-           "enabled_if": "habilitado_si", "reason": "motivo"}
+           "enabled_if": "habilitado_si", "reason": "motivo", "step": "paso"}
 _ARGUMENTOS_ASA = {"anchor": "ancla", "direction": "direccion", "axis": "eje", "start": "inicio", "factor": "factor",
                    "min": "minimo", "max": "maximo"}
 _TIPOS_ASA = ("Flecha", "AsaRadial", "Angulo", "AnilloAngulo", "CajaValor")     # AsaPropia lleva código: no es un dato
@@ -82,8 +82,9 @@ def _clase(plugin_id, clave, comando):
     _exigir(sdk._id_valido(clave) and _texto(comando["title"], 60) and _texto(comando["help"], 300)
             and isinstance(comando["task"], str), f"{donde}: «title», «help» y «task» son textos")
     campos, params = [], {}
-    _exigir(isinstance(comando["fields"], list) and 1 <= len(comando["fields"]) <= _TOPE_CAMPOS,
-            f"{donde}: lleva de 1 a {_TOPE_CAMPOS} campos")
+    _exigir(isinstance(comando["fields"], list) and 1 <= len(comando["fields"]) <= _TOPE_CAMPOS * 4,
+            f"{donde}: lleva de 1 a {_TOPE_CAMPOS} campos (hasta {_TOPE_CAMPOS * 4} en pasos con «step»)")
+    _exigir(isinstance(comando.get("next", ""), str), f"{donde}: «next» es la clave de otro comando del paquete")
     for campo in comando["fields"]:
         _exigir(isinstance(campo, dict), f"{donde}: cada campo es un objeto")
         declarado, defecto = _campo(f"{donde}, campo «{campo.get('key')}»", campo, campos)
@@ -110,7 +111,8 @@ def plugin_de(plugin_id, manifiesto):
         plugin.operacion(clase)
         plugin.comando(clase, campos, icono=comando.get("icon", "caja"), ayuda=comando["help"],
                        pestana=comando.get("tab"), grupo=comando.get("group"),
-                       contexto=_tupla(comando["context"]) if "context" in comando else None)
+                       contexto=_tupla(comando["context"]) if "context" in comando else None,
+                       siguiente=comando.get("next"))
     return plugin
 
 
@@ -137,6 +139,7 @@ def validar(datos, tareas, id_valido):
     sdk._registrar_operaciones(plugin, datos["id"], SimpleNamespace(Operacion=Operacion, TIPOS_OPERACION={}))
     sdk._validar_comandos(plugin)
     sdk._validar_ubicaciones(plugin)
+    sdk._validar_siguientes(plugin, datos["id"], {c.TIPO: None for c in plugin._comandos})
 
 
 def activos():

@@ -25,7 +25,7 @@ def valores_guardables(panel):
     """Los valores del panel que van a un preajuste: los de campos simples (no las selecciones de la vista)."""
     from .comando import Casilla, Entero, Expresion, Opciones, Texto
     claves = {c.clave for c in panel.campos if isinstance(c, (Expresion, Opciones, Casilla, Entero, Texto))}
-    return {k: v for k, v in panel.valores.items() if k in claves}
+    return {k: v for k, v in panel.valores.items() if k in claves and not k.startswith("_")}      # «_paso» es de la tarjeta
 
 
 def _encaja(campo, v):

@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.54** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.55** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -1376,6 +1376,33 @@ else:
 corre en una OmniCAD vieja). `sdk.capacidades()` las lista todas; `omnicad call get_plugin_capabilities` también, con la versión
 del SDK. Las capacidades y la versión en la que nació cada una están en `sdk.CAPACIDADES`.
 
+## Tarjetas con pasos y tarjetas encadenadas (SDK 1.55)
+
+**Pasos de asistente.** Una tarjeta con más de 5 campos los reparte en pasos: ponele `"paso": "Medidas"` a cada campo
+(el texto es el nombre, de 1 a 30 letras). La tarjeta muestra un selector «1. Medidas / 2. Tapa» con **5 campos a la vista
+por paso** y el resto en «Más opciones»: los 5 visibles no se suben. Sin pasos el tope sigue en 15 campos; con pasos son
+hasta 4 pasos y 15 campos por paso (60). Si un campo lleva paso, todos los visibles lo llevan; los `oculto` no.
+
+```python
+@plugin.comando(Cajita, [
+    ("ancho", "Ancho", "longitud", {"paso": "Medidas"}),
+    ("pared", "Pared", "longitud", {"paso": "Medidas"}),
+    ("con_tapa", "Agregar tapa", "casilla", {"paso": "Tapa"}),
+    ("holgura", "Holgura", "longitud", {"paso": "Tapa", "visible_si": {"con_tapa": True}}),
+], siguiente=TapaDeCajita)
+```
+
+**Encadenar.** `siguiente=` (la clase, su `TIPO` o su nombre corto) abre otro comando del mismo plugin al aceptar el
+primero, con los valores que comparten clave y tipo ya cargados (los de selección no se arrastran). Esc o Cancelar en el
+segundo corta la cadena. Sin ciclos: un comando no puede llevarse a sí mismo de vuelta.
+
+- **Manifiesto nativo:** el campo lleva `"step"` y el comando `"next"` (el nombre de otro comando del paquete).
+- **MCP y CLI** no tienen pasos ni cadena: mandan todos los campos juntos, como siempre. `describe_plugin_card(command=...)`
+  devuelve la tarjeta tal como la ve la persona (campos, pasos, cuántos se ven por paso y el `next`); `send_plugin_input`
+  incluye `next` en `card`.
+- Declará `sdk_minimo="1.55"` (`sdk.ofrece("pasos_de_tarjeta")` y `sdk.ofrece("tarjetas_encadenadas")` para degradarte).
+- Ejemplo: `clon/tests/plugins_prueba/pasos` (test: `test_p510_pasos.py`).
+
 ## Cada plugin .whl corre en su propio proceso (P-516, API 2)
 
 Un plugin `.whl` ya no corre dentro de OmniCAD: arranca en un proceso aparte (Python normal, con prioridad baja, tope de
@@ -1525,7 +1552,8 @@ aparece en el acto y en cada arranque. Rige el mismo formato de manifiesto de si
 ```
 
 - El comando lleva `title`, `task` (una tarea del paquete con `pedido` y `resultado`, como arriba), `help` y `fields`
-  (de 1 a 15); son opcionales `icon`, `tab` y `group` (juntos), `context` y `approximate_preview` (`PREVIA_APROXIMADA`).
+  (de 1 a 15, o hasta 60 con `step`, SDK 1.55); son opcionales `icon`, `tab` y `group` (juntos), `context`, `next` (la tarjeta que se abre
+  al aceptar, SDK 1.55) y `approximate_preview` (`PREVIA_APROXIMADA`).
   Hasta 10 comandos; su operación se llama `plugin_<id del paquete>__<nombre del comando>`.
 - Cada campo lleva `key`, `label` y `type` (los mismos tipos de la tarjeta; una lista de nombres para varios a la vez;
   sin `archivo` ni `calculado`). Todo campo que no es de selección lleva `default`; los de selección empiezan vacíos.
