@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.54"
+VERSION_SDK = "1.55"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -411,7 +411,7 @@ def _version(texto):
     return tuple(int(p) for p in partes)
 
 
-# P-517 · Lo que ofrece esta OmniCAD (SDK 1.54): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
+# P-517 · Lo que ofrece esta OmniCAD (SDK 1.55): nombre de la capacidad → versión del SDK en la que apareció. Un plugin
 # que pueda vivir sin algo lo consulta con `ofrece(...)` y se degrada, en vez de exigir `sdk_minimo` y no cargar.
 CAPACIDADES = {
     "ubicaciones": "1.6", "herramientas_compuestas": "1.11", "campos_archivo": "1.12", "motor_externo": "1.15",
@@ -421,6 +421,7 @@ CAPACIDADES = {
     "personalizar_interfaz": "1.39", "paneles_vivos": "1.42", "trabajos_largos": "1.43", "carpetas_y_varios": "1.44",
     "previa_aproximada": "1.45", "campo_oculto": "1.46", "capacidades": "1.51", "cuerpo_por_orden": "1.52",
     "geo_cara_chaflan_empalme": "1.53", "preferencias_avanzadas": "1.54",
+    "topes_ampliados": "1.55",
 }
 
 

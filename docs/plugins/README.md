@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.54** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.55** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -694,7 +694,7 @@ Un dibujo no es geometría: no se elige, no cuenta como paso y no se guarda. Coo
 | `sdk.Medida(desde, hasta, texto=None)` | Cota; sin `texto`, la distancia en mm |
 | `sdk.Rotulo(punto, texto)` | Cartel |
 
-Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 200 dibujos.
+Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 1000 dibujos (SDK 1.55; antes 200).
 
 SDK 1.24:
 
@@ -725,7 +725,7 @@ El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de s
 - `sdk.EnVista(ancla)`: el campo, con el mismo valor que en la tarjeta (casilla, lista, deslizador si tiene
   `minimo` y `maximo`, texto, o el rótulo de un `calculado`). No vale en selecciones, archivo ni color.
 - `sdk.BotonVista(ancla, texto, {campo: valor})`: escribe esos valores en la tarjeta.
-- `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto `(x, y, z)`. Hasta 8 controles.
+- `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto `(x, y, z)`. Hasta 16 controles (SDK 1.55; antes 8).
 - SDK 1.24: `grupo="Título"` junta en un solo panel, uno debajo del otro, los controles con el mismo título.
 - `sdk.MiniaturaVista(ancla, imagen, lado=64)` (SDK 1.29): una imagen chica, p. ej. cómo queda lo elegido. `imagen(valores, estado)`
   da la ruta de un PNG/JPG o sus bytes (`None`: no se ve). `lado` va de 24 a 160 píxeles.
@@ -921,8 +921,8 @@ return ["Hay 2 piezas.",
 | Dato | Qué es | Tope |
 |---|---|---|
 | texto | Un renglón o varios | 20 000 caracteres |
-| `sdk.Tabla(columnas, filas)` | Una fila por elemento, un valor por columna (texto o número) | 8 columnas, 200 filas, 200 caracteres por celda |
-| `sdk.Grafico(etiquetas, valores, tipo, titulo)` | `tipo`: `"barras"` o `"lineas"` | 100 números |
+| `sdk.Tabla(columnas, filas)` | Una fila por elemento, un valor por columna (texto o número) | 16 columnas, 1000 filas, 200 caracteres por celda (SDK 1.55; antes 8 y 200) |
+| `sdk.Grafico(etiquetas, valores, tipo, titulo)` | `tipo`: `"barras"`, `"lineas"`, `"puntos"` o `"area"` (los dos últimos, desde SDK 1.55) | 500 números (antes 100) |
 | `sdk.Imagen(png, texto)` | Los bytes de un PNG (no una ruta) | 1 MiB, 2048 px de lado |
 
 Se puede devolver uno solo o una lista de hasta 20. La herramienta del agente devuelve `{"text", "blocks"}` (en
@@ -963,7 +963,7 @@ def piezas(sesion):
 plugin.barra("herramientas", "Mirador", ["pintar", "piezas", "extruir"], ayuda="Tus botones a mano.")
 ```
 
-- De 1 a 8 botones: nombres de acciones o paneles de este plugin, tipos de sus operaciones o claves de comandos
+- De 1 a 12 botones (SDK 1.55; antes 8): nombres de acciones o paneles de este plugin, tipos de sus operaciones o claves de comandos
   nativos (las de `list_tool_catalog`). Las herramientas de boceto del plugin no van acá.
   Una clave que la ventana no tiene como botón no se dibuja, sin aviso.
 - Aparece sobre la vista; se esconde mientras hay una tarjeta o un boceto abiertos. Si no entra, quedan los íconos.
