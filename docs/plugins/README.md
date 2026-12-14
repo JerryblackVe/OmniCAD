@@ -694,7 +694,7 @@ Un dibujo no es geometría: no se elige, no cuenta como paso y no se guarda. Coo
 | `sdk.Medida(desde, hasta, texto=None)` | Cota; sin `texto`, la distancia en mm |
 | `sdk.Rotulo(punto, texto)` | Cartel |
 
-Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 1000 dibujos (SDK 1.55; antes 200).
+Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 1000 dibujos (SDK 1.56; antes 200).
 
 SDK 1.24:
 
@@ -921,7 +921,7 @@ return ["Hay 2 piezas.",
 | Dato | Qué es | Tope |
 |---|---|---|
 | texto | Un renglón o varios | 20 000 caracteres |
-| `sdk.Tabla(columnas, filas)` | Una fila por elemento, un valor por columna (texto o número) | 16 columnas, 1000 filas, 200 caracteres por celda (SDK 1.55; antes 8 y 200) |
+| `sdk.Tabla(columnas, filas)` | Una fila por elemento, un valor por columna (texto o número) | 16 columnas, 1000 filas, 200 caracteres por celda (SDK 1.56; antes 8 y 200) |
 | `sdk.Grafico(etiquetas, valores, tipo, titulo)` | `tipo`: `"barras"`, `"lineas"`, `"puntos"` o `"area"` (los dos últimos, desde SDK 1.56) | 500 números (antes 100) |
 | `sdk.Imagen(png, texto)` | Los bytes de un PNG (no una ruta) | 1 MiB, 2048 px de lado |
 
