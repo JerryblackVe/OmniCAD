@@ -8,6 +8,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| B-1228 | Dos tests dependen del orden de la tanda: `test_iconos_extra::test_ninguno_repetido` y `test_b335_abrir_step_no_le_reenvia_la_receta` fallan en la tanda larga de importadores de P-511 y pasan solos | Abierto | Media | Encontrar qué test previo deja estado global (íconos registrados o receta) y aislarlo con fixture | Hallazgo de sdk-enlaces al cerrar P-511 (3188 passed, 2 failed en tanda; ambos pasan solos en main) | 2026-12-14 |
 | B-1172 | Preferencias › visitar Atajos o Cinta y aceptar sin editar borra las personalizaciones de esa página | Abierto | Media | Cargar atajos, favoritas y visibilidad al armar cada página. Guardar solo lo cambiado y comprobar la reapertura | `clon/omnicad/ui/preferencias.py:994-1016,1763-1783,1817-1831` | 2026-12-12 |
 | B-1173 | Preferencias › Restablecer cambia todo de inmediato y Cancelar recupera solo una parte | Abierto | Media | Ofrecer el cambio como borrador, explicar su alcance y conservar lo anterior hasta confirmar | `clon/omnicad/ui/preferencias.py:202-206,1743-1757,1833-1839` | 2026-12-12 |
 | B-1174 | Atajos › buscar Medir después de elegir Extruir deja editar la tecla de Extruir, ya oculto | Abierto | Baja | Al ocultar la fila activa quitar la selección y desactivar la edición, también con cero resultados | `clon/omnicad/ui/pagina_atajos.py:75-106` | 2026-12-12 |
