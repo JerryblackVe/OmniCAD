@@ -732,6 +732,17 @@ def migrar_datos_del_documento(doc, solo=None):
     return resultado
 
 
+def avisos_de_apertura(hechos):
+    """P-535: lo que `migrar_datos_del_documento` hizo al abrir, como avisos de 1 renglón para la persona:
+    (lo que cambió el archivo y hay que guardar, lo que se dejó como estaba)."""
+    cambios = [f"⚠ «{n}»: datos pasados al formato {i['to']}. Guardá el archivo." for n, i in hechos.items()
+               if i["state"] == "migrated"]
+    iguales = [f"⚠ «{n}» es más viejo que el archivo: actualizalo." if i["state"] == "newer"
+               else f"⚠ «{n}» no pudo pasar sus datos: quedan como estaban." for n, i in hechos.items()
+               if i["state"] != "migrated"]
+    return cambios, iguales
+
+
 def fijar_datos(doc, plugin, datos, cuerpo=None):
     """Guarda los datos de `plugin` en `doc` con el formato actual del plugin si está cargado (antes pasa lo viejo que
     hubiera, para no mezclar dos formatos). `ValueError` si los datos guardados son de un formato más nuevo o no se

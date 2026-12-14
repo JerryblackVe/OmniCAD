@@ -4239,7 +4239,8 @@ class VentanaPrincipal(QMainWindow):
         # B-643 (paso repetido quitado), P-424 (archivo sin leer) o P-404 (pasos congelados); los dos últimos no marcan
         # el documento como cambiado
         sin_leer = next((x.mensaje for x in doc.resultados if (x.mensaje or "").startswith("No se leyó «")), None)
-        if aviso := (getattr(doc, "avisos_apertura", None) or [sin_leer or doc.aviso_congelados()])[0]:
+        avisos = [*(getattr(doc, "avisos_apertura", None) or []), *(getattr(doc, "avisos_plugins", None) or [])]
+        if aviso := (avisos or [sin_leer or doc.aviso_congelados()])[0]:
             self.mensaje(aviso, 15000)
         if doc.plugins_faltantes():
             QTimer.singleShot(0, lambda: self.ofrecer_plugins(doc))      # P-450: con la pestaña ya a la vista

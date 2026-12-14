@@ -386,6 +386,8 @@ def open_document(sesion, path: str, mesh_units: Literal["mm", "cm", "m", "in", 
     for op, r in zip(sesion.doc.operaciones, sesion.doc.resultados, strict=False):
         if r.estado in ("error", "aviso"):
             sesion.avisar(f"{op.nombre} ({op.id}) [{ESTADOS[r.estado]}]: {r.mensaje}")
+    for aviso in [*getattr(sesion.doc, "avisos_apertura", []), *getattr(sesion.doc, "avisos_plugins", [])]:
+        sesion.avisar(aviso)       # P-535: lo que se pasó o quedó sin pasar en los datos de un plugin (y un paso repetido quitado)
     return _resumen(sesion, summary)
 
 

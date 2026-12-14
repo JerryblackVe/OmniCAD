@@ -1382,6 +1382,8 @@ def de_2_a_3(datos, cuerpo):
   pasarse de él, o el plugin no carga y `list_plugins` dice cuál falta.
 - Un archivo con datos de un formato **más nuevo** que el del plugin no se toca, y `guardar_datos` se niega a escribir
   encima (te avisa: actualizá el plugin).
+- Al abrir, la persona ve un aviso de 1 renglón en la barra (datos pasados de formato, plugin más viejo que el archivo o
+  migración que falló) y un agente lo recibe en `avisos` de `open_document`.
 - `guardar_datos` anota solo el formato actual; antes pasa lo viejo que hubiera, así nunca quedan dos formatos mezclados.
 - Un agente: `get_plugin_data` devuelve `version` (la del archivo) y `current_version` (la del plugin cargado);
   `migrate_plugin_data` migra a mano (sirve si activás el plugin con el archivo ya abierto). Sin el plugin cargado los

@@ -512,7 +512,10 @@ def abrir(ruta, esperar=None, aparte=False, trabajador=False):
             doc.estado_final._mallas_hijo = leidas
         if not local and ruta_mallas is not None and len(leidas) < len(formas):
             doc._mallas_por_guardar = ruta_mallas      # las guarda la ventana con las que muestra (el trabajador, las de uno grande)
-    sdk.migrar_datos_del_documento(doc)         # P-519: los datos de un plugin en un formato viejo, al actual
+    # P-519: los datos de un plugin en un formato viejo, al actual. P-535: la persona se entera (la ventana y open_document)
+    cambios, iguales = sdk.avisos_de_apertura(sdk.migrar_datos_del_documento(doc))
+    doc.avisos_apertura = [*getattr(doc, "avisos_apertura", []), *cambios]      # cambiaron el archivo: queda por guardar
+    doc.avisos_plugins = iguales
     sdk.emitir("documento_abierto", doc, str(ruta))
     return doc
 
