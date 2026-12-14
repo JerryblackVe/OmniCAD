@@ -2250,6 +2250,21 @@ omnicad plugin-plot normalizada.csv --x-column 0 --y-column 1 --svg grafico.svg
 
 No hay dependencias nuevas. La vista no modifica el documento ni concede permisos.
 
+## Trampas que valen para cualquier plugin
+
+Del SDK y del anfitrión (si el plugin tiene tarjeta, panel, evento o archivo de instalación):
+- **Máximo 15 campos por tarjeta** (por paso si hay pasos). Con 16 el plugin no carga. Un parámetro sin campo conserva su valor por defecto. Un test puede contar los campos leyendo el `plugin.comando(...)` con `ast`.
+- **Un `deslizador` sin `decimales` solo acepta `int`.** Escribir `120.0` en la tarjeta falla («Valor inválido»): convertí los `float` enteros a `int` antes de escribir.
+- **Los `deslizador` no van en `EXPRESIONES`**; las medidas con unidad van en `longitud`.
+- **`detalle["tarjeta"]` solo llega en los eventos `puntero` y `tecla`**, no en `tarjeta_cambiada`. Si escribir en la tarjeta falla, el error queda guardado y no se reintenta.
+- **Cambiar el archivo de un plugin aprobado lo desactiva** hasta aprobarlo de nuevo en Archivo › Plugins › Aprobar…; cada versión nueva pide aprobación. No pises el archivo instalado con la app abierta.
+- **`sdk_minimo` no se ve si el import falla antes**: un anfitrión viejo rompe al importar un nombre que todavía no existe. Envolvé esos imports en `try/except` con un mensaje claro que diga qué versión hace falta.
+
+De diseño (para cualquier tipo de plugin):
+- **No escondas valores de fábrica que la persona no pueda ver ni cambiar.** Si no hay lugar en la tarjeta, convertí una casilla en una lista de opciones o hacé que el valor siga a otro campo ya visible.
+- **Probá con el objeto real del anfitrión, no con un doble**: un doble acepta lo que el real rechaza y el fallo recién aparece en la ventana.
+- **Un mensaje de error dice el límite que se superó** y qué hacer («no entra: máximo 250 mm»), no solo «no entra».
+
 ## Errores frecuentes
 
 | Mensaje en `list_plugins` | Qué corregir |
