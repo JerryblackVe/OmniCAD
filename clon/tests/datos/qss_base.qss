@@ -32,6 +32,10 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #pestana:checked { background: transparent; border-bottom-color: #ff7d0a; }
 #titulo_grupo { font-size: 8pt; padding: 0 6px; border-radius: 0; }
 #boton_cinta { font-size: 8pt; padding: 3px 4px 1px 4px; border-radius: 4px; }
+#listo_reorg { font-size: 8pt; padding: 0 10px; border-radius: 4px; border: 1px solid #ff7d0a;
+               background: #ff7d0a; color: #1a1206; }      /* P-421: termina de reorganizar */
+#listo_reorg:hover { background: #ff9233; }
+#zona_reorg { border: 1px dashed #ff7d0a; border-radius: 4px; }
 #espacio_trabajo { border: 1px solid #ff7d0a; border-radius: 4px; background: #ff7d0a;
                    color: #1a1206; font-size: 9pt; font-weight: 600; padding: 0 14px; }
 #espacio_trabajo:hover { background: #ff9233; }  /* relleno con el acento, como en docs/diseno/ */
@@ -157,6 +161,12 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #tarjeta_galeria { background: #212a35; border: 1px solid #28323d; border-bottom: 3px solid #28323d;
                    border-radius: 12px; }
 #galeria_titulo { font-weight: 600; }
+/* P-492: la lista de Plugins son tarjetas; la elegida lleva el borde de acento */
+#dlg_plugins QListWidget { background: transparent; border: 0; }
+#dlg_plugins QListWidget::item, #dlg_plugins QListWidget::item:selected { background: transparent; }
+#tarjeta_plugin { background: #212a35; border: 1px solid #28323d; border-bottom: 3px solid #28323d;
+                  border-radius: 12px; }
+#tarjeta_plugin[actual="true"] { border-color: #ff7d0a; }
 #tarjeta_inicio[pulsable="true"]:hover { border-color: #ff7d0a; }
 #tarjeta_inicio[pulsable="true"]:focus { border: 2px solid #ff7d0a; }
 #tarjeta_inicio[primaria="true"] { background: #ff7d0a; border-color: #ff7d0a; }
