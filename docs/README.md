@@ -13,6 +13,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [seguimiento/agenda.md](seguimiento/agenda.md) | Tareas que Gerardo programa para una fecha (AG-n) |
 | [seguimiento/faltantes.md](seguimiento/faltantes.md) | Funciones pendientes (todavía no existen) |
 | [seguimiento/mejoras.md](seguimiento/mejoras.md) | Mejoras pendientes de lo que ya existe: rendimiento, interfaz, instalador |
+| [seguimiento/ideas_gerardo.md](seguimiento/ideas_gerardo.md) | Registro de ideas de Gerardo en revisión (chat «IDEAS OMINCAD»): estado y veredicto de cada una antes de pasarla al chat maestro |
 | [seguimiento/despues.md](seguimiento/despues.md) | Prioridad 2 congelada (render, animación, simulación, malla, plástico, chapa, dibujo, IA, escaneo, extensiones…): no se toma sin que Gerardo la descongele |
 | [seguimiento/preparado/](seguimiento/preparado/) | Fichas de preparación de un bug para otra sesión: repro, ayuda de Fusion y archivo:línea sospechoso, sin arreglo |
 | Página de seguimiento (Artifact) | Vista web de bugs, faltantes, mejoras, lo último resuelto y los prompts para agentes; se refresca con `scripts/seguimiento_json.py` (pasos en `CLAUDE.md`). No es fuente de verdad |
@@ -50,6 +51,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [../.claude/skills/omnicad/SKILL.md](../.claude/skills/omnicad/SKILL.md) | Skill `omnicad` que instala `omnicad setup` |
 | [plugins/README.md](plugins/README.md) | Cómo hacer plugins: herramientas, operaciones paramétricas, tarjetas, paneles, eventos, preferencias y paquetes; ejemplos en [../clon/tests/plugins_prueba/](../clon/tests/plugins_prueba/) |
 | [plugins/SDK_3.0_plan.md](plugins/SDK_3.0_plan.md) | Plan del SDK 3.0 por ítems (P-391 a P-397): selección universal, asas para plugins, catálogo único, protocolo multilenguaje; qué se posterga. |
+| [plugins/mapa_limitaciones_sdk.md](plugins/mapa_limitaciones_sdk.md) | Mapa de limitaciones del SDK 1.39: qué paredes encuentran 12 tipos de plugin, qué ya existe sin documentar, topes y paridad con la app; orden recomendado. |
 | [plugins/SDK_2.1_prueba_novato.md](plugins/SDK_2.1_prueba_novato.md) | Prueba del novato del SDK 2.1 (tarjetas de plugins nativos al 100 y 150 %): resultado por ítem, fallas y lista UX. |
 | [plugins/P-274_verificacion.md](plugins/P-274_verificacion.md) | Verificación pendiente de datos científicos JSON/CSV y lista UX. |
 | [plugins/P-271_verificacion.md](plugins/P-271_verificacion.md) | Pruebas de aislamiento real (Linux y LPAC de Windows, P-290) y lista UX. |
