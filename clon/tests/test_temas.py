@@ -32,12 +32,12 @@ def escribir(carpeta, nombre, contenido):
 
 
 # ---------------------------------------------------------------- los temas incluidos
-def test_hay_cinco_temas_y_el_de_fabrica_es_oscuro_moderno():
-    assert INCLUIDOS == ["oscuro_moderno", "claro_moderno", "azul_profesional", "minimalista", "clasico", "grafito", "violeta",
-                         "alto_contraste", "menta"]
-    assert temas.DEFECTO == "oscuro_moderno" and temas.clave_activa() == "oscuro_moderno"
+def test_hay_diez_temas_y_el_de_fabrica_es_identidad():
+    assert INCLUIDOS == ["identidad", "oscuro_moderno", "claro_moderno", "azul_profesional", "minimalista", "clasico", "grafito",
+                         "violeta", "alto_contraste", "menta"]
+    assert temas.DEFECTO == "identidad" and temas.clave_activa() == "identidad"
     from omnicad.ui.preferencias import DEFECTOS
-    assert DEFECTOS["general/tema"] == "oscuro_moderno"
+    assert DEFECTOS["general/tema"] == "identidad"
 
 
 @pytest.mark.parametrize("clave", INCLUIDOS)
@@ -216,8 +216,8 @@ def test_disponibles_lista_los_incluidos_primero_y_los_del_usuario_marcados(tmp_
     lista, avisos = temas.disponibles()
     assert avisos == []
     assert lista[0] == ("sistema", "Tema del sistema", False)
-    assert [c for c, _n, _u in lista[1:10]] == INCLUIDOS and not any(u for _c, _n, u in lista[1:10])
-    assert lista[10] == ("usuario:zeta", "Zeta", True)
+    assert [c for c, _n, _u in lista[1:11]] == INCLUIDOS and not any(u for _c, _n, u in lista[1:11])
+    assert lista[11] == ("usuario:zeta", "Zeta", True)
 
 
 def test_exportar_plantilla_es_un_json_con_todos_los_colores_que_se_vuelve_a_leer(tmp_path):
@@ -290,11 +290,11 @@ def prefs(tmp_path):
 
 
 def test_preferencias_guarda_el_tema_elegido(prefs):
-    assert prefs["general/tema"] == "oscuro_moderno"
+    assert prefs["general/tema"] == "identidad"
     prefs["general/tema"] = "minimalista"
     assert prefs["general/tema"] == "minimalista"
     prefs.restablecer()
-    assert prefs["general/tema"] == "oscuro_moderno"
+    assert prefs["general/tema"] == "identidad"
 
 
 def test_dialogo_ofrece_todos_los_temas_y_avisa_la_vista_previa(qapp, prefs, tmp_path):
@@ -304,7 +304,7 @@ def test_dialogo_ofrece_todos_los_temas_y_avisa_la_vista_previa(qapp, prefs, tmp
     combo = dlg.controles["general/tema"]
     claves = [combo.itemData(i) for i in range(combo.count())]
     assert claves == ["sistema"] + INCLUIDOS + ["usuario:mio"] and "(propio)" in combo.itemText(len(claves) - 1)
-    assert combo.currentData() == "oscuro_moderno"
+    assert combo.currentData() == "identidad"
     elegidos = []
     dlg.tema_elegido.connect(elegidos.append)
     combo.setCurrentIndex(combo.findData("claro_moderno"))
@@ -312,8 +312,8 @@ def test_dialogo_ofrece_todos_los_temas_y_avisa_la_vista_previa(qapp, prefs, tmp
     dlg.b_aplicar.click()
     assert prefs["general/tema"] == "claro_moderno"
     dlg.b_restablecer.click()
-    assert prefs["general/tema"] == "oscuro_moderno" and combo.currentData() == "oscuro_moderno"
-    assert elegidos[-1] == "oscuro_moderno"
+    assert prefs["general/tema"] == "identidad" and combo.currentData() == "identidad"
+    assert elegidos[-1] == "identidad"
 
 
 def test_dialogo_exporta_la_plantilla_a_la_carpeta_de_temas_y_la_suma_a_la_lista(qapp, prefs, tmp_path):

@@ -130,7 +130,7 @@ def test_tema_del_sistema_sigue_al_claro_oscuro_de_windows(ventana, monkeypatch)
         assert temas.color("fondo") == temas.INCLUIDOS["claro_moderno"]["colores"]["fondo"]
         monkeypatch.setattr(temas, "esquema_sistema", lambda: "oscuro")
         ventana.aplicar_tema()
-        assert temas.color("fondo") == temas.INCLUIDOS["oscuro_moderno"]["colores"]["fondo"]
+        assert temas.color("fondo") == temas.INCLUIDOS[temas.DEFECTO]["colores"]["fondo"]
         combo = pr._combo_temas("sistema")             # el combo de Preferencias › General lo ofrece y lo deja elegido
         assert combo.currentData() == "sistema" and combo.itemText(0) == "Tema del sistema"
         from omnicad.api.herramientas_preferencias import _OPCIONES

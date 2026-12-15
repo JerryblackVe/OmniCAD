@@ -351,6 +351,8 @@ class Navegador(QFrame):
         self.menu_elemento = None
         self.menu_boceto = None      # fn(ítem o None) → QMenu de la organización del boceto en edición
         self.filas_plugins = None    # fn(lugar) → [(título, función)] del clic derecho de plugins (P-513)
+        self.setObjectName("navegador")      # UX-TARJETAS: tarjeta flotante con esquinas redondeadas
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setFixedWidth(300)
         cabecera = QFrame(objectName="cabecera_navegador")
         h = QHBoxLayout(cabecera)

@@ -7,13 +7,13 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, QPointF, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QAction, QWheelEvent  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtGui import QAction  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMenu, QToolButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QFrame, QToolButton, QWidget  # noqa: E402
 
 from omnicad.ui import temas  # noqa: E402
-from omnicad.ui.cinta import ANCHO_SOLO_ICONO, Cinta, _MenuGrupo, etiqueta_boton  # noqa: E402
+from omnicad.ui.cinta import ANCHO_SOLO_ICONO, Cinta, etiqueta_boton  # noqa: E402
 
 
 def test_etiqueta_sin_atajo_ni_puntos_y_siempre_en_dos_renglones():
@@ -49,45 +49,29 @@ def _botones(c):
     return c.pila.currentWidget().findChildren(QToolButton, "boton_cinta")
 
 
+def _panel_visible():
+    from omnicad.ui.cinta import _PanelMenuGrupo
+    return next((w for w in QApplication.topLevelWidgets()
+                 if isinstance(w, _PanelMenuGrupo) and w.isVisible()), None)
+
+
 @pytest.mark.parametrize("espacio", [300, 2000, 60])    # no entra debajo / entra entero / sin sitio
-def test_b1104_el_menu_de_un_grupo_abre_hacia_abajo_y_llega_al_ultimo(cinta, espacio):
+def test_b1104_el_panel_de_un_grupo_abre_entero_sin_scroll(cinta, espacio):
     cinta.setStyleSheet(temas.generar_qss(temas.INCLUIDOS[temas.DEFECTO]["colores"]))
     boton = next(b for b in cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo")
                  if b.property("seccion_cinta") == "SÓLIDO/CREAR")
     area = boton.screen().availableGeometry()
     abajo = boton.mapTo(cinta, QPoint(0, boton.height())).y()
     cinta.move(0, max(0, area.bottom() + 1 - espacio - abajo))
-    abajo = boton.mapToGlobal(QPoint(0, boton.height())).y()
-    menu, visto = boton.menu(), {}
-
-    def mirar():
-        ultima = [a for a in menu.actions() if a.isEnabled() and not a.isSeparator()][-1]
-        visto["geo"] = menu.geometry()
-        visto["natural"] = QMenu.sizeHint(menu).height()
-        for _ in menu.actions():
-            QTest.keyClick(menu, Qt.Key_Down)
-            if menu.activeAction() is ultima:
-                break
-        for paso in (120, -120):                            # la rueda, arriba y abajo
-            for _ in menu.actions():
-                punto = QPointF(20, 40)
-                QApplication.sendEvent(menu, QWheelEvent(punto, menu.mapToGlobal(punto), QPoint(), QPoint(0, paso),
-                                                         Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
-        visto["quieto"] = menu.geometry() == visto["geo"]
-        r = menu.actionGeometry(ultima)
-        visto["ultima"] = menu.activeAction() is ultima and r.top() >= 0 and r.bottom() < menu.height()
-        menu.close()
-
-    QTimer.singleShot(100, mirar)
-    boton.showMenu()
-    assert visto["quieto"]                                  # recorrerlo no lo estira sobre la cinta
-    if area.bottom() + 1 - abajo < _MenuGrupo.MINIMO:      # ventana al fondo de la pantalla: abre hacia arriba
-        assert visto["geo"].bottom() < boton.mapToGlobal(QPoint(0, 0)).y() and visto["ultima"]
-        return
-    assert visto["geo"].top() == abajo                      # nunca sube a tapar la cinta
-    assert visto["geo"].bottom() <= area.bottom()
-    assert visto["geo"].height() == min(visto["natural"], area.bottom() + 1 - abajo)
-    assert visto["ultima"]                                  # con scroll se llega hasta el final
+    QTest.mouseClick(boton, Qt.LeftButton)
+    QTest.qWait(30)
+    panel = _panel_visible()
+    assert panel is not None
+    geo = panel.geometry()
+    assert geo.top() >= area.top() and geo.bottom() <= area.bottom()          # entero en pantalla, sin scroll
+    filas = panel.findChildren(QToolButton, "boton_fila_menu")
+    assert filas and all(panel.rect().contains(f.mapTo(panel, f.rect().topLeft())) for f in filas)
+    panel.close()
 
 
 def test_con_lugar_hay_texto_y_sin_lugar_solo_icono(cinta):
@@ -123,20 +107,31 @@ def test_derivar_del_solido_es_la_accion_real(cinta):
     abiertos = []
     a.triggered.connect(lambda _=False: abiertos.append(True))
     QTest.mouseClick(grupo, Qt.LeftButton)
-    assert menu.isVisible()
-    QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, menu.actionGeometry(a).center())
+    panel = _panel_visible()
+    assert panel is not None
+    boton = next(b for b in panel.findChildren(QToolButton, "boton_fila_menu") if b.defaultAction() is a)
+    QTest.mouseClick(boton, Qt.LeftButton)
     assert abiertos == [True]
 
 
-def test_b773_menu_crear_alineado_al_boton(cinta):
+def test_b773_panel_crear_alineado_al_boton(cinta):
     from PySide6.QtCore import QPoint
     grupo = next(b for b in cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo")
                  if b.text().startswith("CREAR"))
-    menu = grupo.menu()
     QTest.mouseClick(grupo, Qt.LeftButton)
-    assert menu.isVisible()
+    panel = _panel_visible()
+    assert panel is not None
     area = grupo.screen().availableGeometry()
     x = grupo.mapToGlobal(QPoint(0, 0)).x()
-    esperado = max(area.left(), min(x, area.right() - menu.width() + 1))
-    assert menu.pos().x() == esperado
-    menu.close()
+    esperado = max(area.left(), min(x, area.right() - panel.width() + 1))
+    assert panel.pos().x() == esperado
+    panel.close()
+
+
+def test_grupos_como_tarjetas_sin_separadores_y_asistente_destacado(cinta):
+    pagina = cinta.pila.currentWidget()                       # SÓLIDO, la página inicial
+    grupos = pagina.findChildren(QWidget, "grupo_cinta")
+    assert len(grupos) >= 3
+    assert pagina.findChildren(QFrame, "separador_grupo") == []
+    destacados = [g for g in grupos if g.property("destacado")]
+    assert len(destacados) == 1                               # solo el Asistente IA

@@ -13,8 +13,8 @@ reales son QAction compartidas que crea la ventana y se buscan por clave.
 """
 from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QDrag, QKeySequence, QPainter, QShortcut
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLayout, QMenu, QProxyStyle, QSizePolicy, QStackedWidget, QStyle,
-                               QStyleOptionToolButton, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLayout, QMenu, QProxyStyle, QSizePolicy, QStackedWidget,
+                               QStyle, QStyleOptionToolButton, QToolButton, QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, VERSION, deshabilitado
 from ..api import cinta_personal as cp
@@ -214,7 +214,7 @@ CONTEXTUALES = [("BOCETO", BOCETO)]
 
 LARGO_RENGLON = 10      # un nombre más largo que esto se parte en dos renglones bajo el ícono
 ANCHO_SOLO_ICONO = 38   # botón de la cinta sin texto (ventana angosta)
-ESPACIO_GRUPOS = 3        # aire entre grupos: con 8 la pestaña BOCETO no entraba con todos sus íconos a 1780 px (B-495)
+ESPACIO_GRUPOS = 5        # aire entre grupos-tarjeta (sin línea divisoria); B-495: con más, BOCETO no entraba a 1780 px
 HOLGURA_CINTA = 8         # la suma de los sizeHint de los grupos queda hasta ~17 px corta frente al layout real
 
 
@@ -461,6 +461,183 @@ class _Arrastre(QObject):
         return tipo in (QEvent.MouseButtonDblClick, QEvent.ContextMenu)
 
 
+class _FilaMenu(QWidget):
+    """Una fila del panel de grupo: dispara su acción (o abre su submenú); el ⋮ aparece al pasar el mouse y
+    la fila se puede arrastrar hasta un grupo, como en el menú anterior (P-187)."""
+
+    def __init__(self, cinta, panel, accion, clave, submenu=None):
+        super().__init__(objectName="fila_menu_grupo")
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)   # la fila no se estira: el aire va al final de la columna
+        self.cinta, self.panel, self.accion, self.clave, self.submenu = cinta, panel, accion, clave, submenu
+        self._press = None
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(2, 1, 2, 1)
+        lay.setSpacing(4)
+        self.boton = QToolButton(objectName="boton_fila_menu")
+        self.boton.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.boton.setIconSize(QSize(20, 20))
+        self.boton.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        texto = accion.text()
+        titulo, _, atajo = texto.partition("\t")
+        if submenu is None:
+            self.boton.setDefaultAction(accion)
+            accion.triggered.connect(panel.hide)
+            if not atajo and not accion.shortcut().isEmpty():
+                atajo = accion.shortcut().toString(QKeySequence.NativeText)
+        else:
+            self.boton.setIcon(accion.icon())
+            self.boton.setToolTip(accion.toolTip())
+            self.boton.setEnabled(submenu.isEnabled())
+            self.boton.clicked.connect(self._abrir_submenu)
+        self.boton.setText(titulo)
+        lay.addWidget(self.boton, 1)
+        if atajo:
+            lay.addWidget(QLabel(atajo, objectName="atajo_menu_grupo"))
+        if submenu is not None:
+            lay.addWidget(QLabel("▸", objectName="atajo_menu_grupo"))
+        self.mas = QToolButton(text="⋮", objectName="mas_fila_grupo", toolTip="Más opciones de este comando")
+        self.mas.setVisible(False)
+        self.mas.clicked.connect(self._abrir_mas)
+        if clave:
+            lay.addWidget(self.mas)
+        for w in (self, self.boton, self.mas):
+            w.installEventFilter(self)
+
+    def _filtro_mas(self):
+        return getattr(self.cinta.window(), "_filtro_mas", None)   # self.window() sería el panel, no la ventana
+
+    def _abrir_mas(self):
+        fm = self._filtro_mas()
+        if fm is None:
+            return
+        fm._origen = self.panel
+        menu = fm.construir_menu(self.accion, self.panel)
+        fm.menu_abierto = menu
+        menu.aboutToHide.connect(self.panel.hide)
+        menu.popup(self.mas.mapToGlobal(QPoint(self.mas.width(), self.mas.height())))
+
+    def _abrir_submenu(self):
+        cont = self.boton.rect()
+        self.submenu.popup(self.boton.mapToGlobal(QPoint(cont.width(), 0)))
+
+    def eventFilter(self, obj, e):
+        tipo = e.type()
+        if tipo == QEvent.Enter:
+            self.mas.setVisible(bool(self.clave))
+        elif tipo == QEvent.Leave and obj is self:
+            self.mas.setVisible(False)
+        elif obj is self.boton and tipo == QEvent.MouseButtonPress and e.button() == Qt.LeftButton:
+            self._press = e.position().toPoint()
+        elif obj is self.boton and tipo == QEvent.MouseMove and self._press is not None and e.buttons() & Qt.LeftButton:
+            if self.clave and (e.position().toPoint() - self._press).manhattanLength() >= QApplication.startDragDistance():
+                self._press = None
+                clave, panel = self.clave, self.panel
+                panel.hide()
+                fm = self._filtro_mas()
+                if fm is not None:
+                    fm.arrastrar(panel, clave)            # el arrastre del menú anterior (P-187)
+                return True
+        return super().eventFilter(obj, e)
+
+
+class _PanelMenuGrupo(QFrame):
+    """UX-CINTA: el menú de un grupo como tarjeta flotante en dos columnas, separada por secciones
+    (los `SEP` de los ítems), sin scroll. El `QMenu` del botón queda como modelo de acciones."""
+
+    def __init__(self, cinta, boton, items, seccion):
+        super().__init__(None, objectName="menu_grupo_flotante")
+        self.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.boton_titulo_widget = boton      # atributo Python (no property de Qt: puede morir al reconstruir la cinta)
+        self.cinta, self.seccion = cinta, seccion
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(8, 6, 8, 6)
+        lay.setSpacing(2)
+        columnas = QHBoxLayout()
+        columnas.setSpacing(10)
+        lay.addLayout(columnas)
+        cols = []
+        for i in range(2):
+            if i:
+                sep_v = QFrame(objectName="sep_menu_grupo_v")   # división entre la lista izquierda y la derecha
+                sep_v.setFixedWidth(1)
+                columnas.addWidget(sep_v)
+            col = QVBoxLayout()
+            col.setContentsMargins(0, 0, 0, 0)
+            col.setSpacing(1)
+            columnas.addLayout(col, 1)
+            cols.append(col)
+        secciones, actual = [], []
+        for it in items:
+            if it == SEP:
+                secciones.append(actual)
+                actual = []
+            else:
+                actual.append(it)
+        secciones.append(actual)
+        secciones = [s for s in secciones if s]
+        filas = [0, 0]
+        for chunk in secciones:                 # cada sección a la columna más corta (equilibrio por filas)
+            col = 0 if filas[0] <= filas[1] else 1
+            if filas[col]:
+                sep = QFrame(objectName="sep_menu_grupo")
+                sep.setFixedHeight(1)
+                cols[col].addWidget(sep)
+                filas[col] += 1
+            for it in chunk:
+                cols[col].addWidget(self._fila(it))
+            filas[col] += len(chunk)
+        for col in cols:
+            col.addStretch(1)                   # el aire que sobra va al final, no entre filas
+        if seccion in cp.SECCIONES:
+            sep = QFrame(objectName="sep_menu_grupo")
+            sep.setFixedHeight(1)
+            lay.addWidget(sep)
+            reorg = QToolButton(objectName="boton_fila_menu", text="Reorganizar botones",
+                                toolTip="Arrastrá los botones grandes de este grupo para cambiarles el orden.")
+            reorg.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            reorg.clicked.connect(lambda _=False: (self.hide(), cinta.reorganizar(seccion)))
+            lay.addWidget(reorg)
+
+    def _fila(self, it):
+        if it[0] == "sub":
+            sub = QMenu(self)
+            sub.setToolTipsVisible(True)
+            for s in it[2]:
+                if s != SEP:
+                    sub.addAction(self.cinta._item(s))
+            sub.setEnabled(any(s[2] for s in it[2] if s != SEP))
+            accion = self.cinta._accion((it[1], it[3]))
+            if not it[2]:
+                accion.setToolTip(deshabilitado.motivo_sin_comando(it[1], ""))
+            fila = _FilaMenu(self.cinta, self, accion, None, submenu=sub)
+            fila.boton.setProperty("submenu", sub)
+            return fila
+        accion = self.cinta._item(it)
+        return _FilaMenu(self.cinta, self, accion, accion.property("clave"))
+
+    def mostrar(self, boton):
+        """Debajo del botón, alineado a su izquierda; si no entra, arriba; si no entra en ningún lado,
+        pegado al borde inferior (el panel no se recorta: se ve entero)."""
+        self.adjustSize()
+        area = boton.screen().availableGeometry()
+        alto = self.height()
+        y_abajo = boton.mapToGlobal(QPoint(0, boton.height())).y()
+        y_arriba = boton.mapToGlobal(QPoint(0, 0)).y() - alto
+        abajo = area.bottom() + 1 - y_abajo
+        arriba = boton.mapToGlobal(QPoint(0, 0)).y() - area.top()
+        if alto <= abajo:
+            y = y_abajo
+        elif alto <= arriba:
+            y = y_arriba
+        else:                                    # no entra en ningún lado: pegado al borde inferior, entero
+            y = max(area.top(), area.bottom() - alto + 1)
+        x = max(area.left(), min(boton.mapToGlobal(QPoint(0, 0)).x(), area.right() - self.width() + 1))
+        self.move(x, y)
+        self.show()
+        self.activateWindow()
+
+
 class Cinta(QWidget):
     cambio_personal = Signal(dict)      # {«PESTAÑA/GRUPO»: [claves]} tras soltar una herramienta (la ventana lo guarda)
     aviso = Signal(str)
@@ -635,14 +812,12 @@ class Cinta(QWidget):
         h.setContentsMargins(4, 3, 4, 3)
         h.setSpacing(ESPACIO_GRUPOS)
         for n, (titulo, rapidos, items) in enumerate(grupos):
-            if n:
-                self._separador(h)
             h.addWidget(self._grupo(titulo, rapidos, items, pestana))
+            h.addStretch(1)          # UX-CINTA: el aire se reparte entre grupos (la fila se adapta a todo el ancho)
             if titulo == "SELECCIONAR":
                 self._asistente(h)
         if not any(g[0] == "SELECCIONAR" for g in grupos):
             self._asistente(h)
-        h.addStretch(1)
         return w
 
     @staticmethod
@@ -654,8 +829,8 @@ class Cinta(QWidget):
     def _asistente(self, h):
         """Botón grande del Asistente IA (abre y cierra su panel), siempre a la derecha del grupo SELECCIONAR; la
         pestaña que no lo tiene (ADMINISTRAR) lo lleva al final."""
-        self._separador(h)
         h.addWidget(self._grupo(None, ["asistente"], []))
+        h.addStretch(1)
 
     def anclar(self, pestana, titulo, clave, lugar=None):
         """Suelta `clave` como botón grande del grupo, en `lugar` (P-187, como «Pin to toolbar» de Fusion; sin lugar,
@@ -716,9 +891,12 @@ class Cinta(QWidget):
                     b.setFocus()
 
     def _grupo(self, titulo, rapidos, items, pestana=None):
-        w = QWidget()
+        w = QWidget(objectName="grupo_cinta")       # UX-CINTA: cada grupo es su tarjeta flotante
+        w.setAttribute(Qt.WA_StyledBackground, True)
+        if titulo is None:
+            w.setProperty("destacado", True)        # el Asistente va destacado, como en la referencia
         v = QVBoxLayout(w)
-        v.setContentsMargins(2, 2, 2, 0)
+        v.setContentsMargins(3, 3, 3, 1)
         v.setSpacing(0)
         zona = _ZonaSoltar()
         seccion = f"{pestana}/{titulo}" if pestana and titulo else None
@@ -751,13 +929,14 @@ class Cinta(QWidget):
             t.setToolTip(titulo)
             t.setProperty("seccion_cinta", f"{pestana}/{titulo}")
             t.setProperty("titulo_completo", t.text())      # B-533: `ajustar_textos` lo pone entero o solo «▾», nunca recortado
-            t.setPopupMode(QToolButton.InstantPopup)
+            # sin PopupMode: la cara emite clicked (abre el panel); el menú queda solo como modelo de acciones
             menu = self._menu(items, t)
             if seccion in cp.SECCIONES:
                 menu.addSeparator()
                 menu.addAction("Reorganizar botones", lambda: self.reorganizar(seccion)).setToolTip(
                     "Arrastrá los botones grandes de este grupo para cambiarles el orden.")
             t.setMenu(menu)
+            t.clicked.connect(lambda _=False: _PanelMenuGrupo(self, t, items, seccion).mostrar(t))
         else:
             t.setEnabled(False)         # sin título (botón del Asistente): fila vacía para quedar a la altura de sus vecinos
         v.addWidget(t, 0, Qt.AlignHCenter)

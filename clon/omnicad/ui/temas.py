@@ -3,7 +3,7 @@
 Sistema de temas de la interfaz: colores como datos, hoja de estilo (QSS) generada y temas del usuario.
 
   - Un tema es un dict de «tokens» de color (`#rrggbb`): superficies, textos, bordes, estados, menús, la vista 3D.
-  - Hay nueve temas incluidos (`INCLUIDOS`); el de fábrica es `oscuro_moderno`. «clasico» conserva el aspecto de las
+  - Hay diez temas incluidos (`INCLUIDOS`); el de fábrica es `identidad`. «clasico» conserva el aspecto de las
     primeras versiones (medido de las capturas de Fusion que pasó el usuario). Además se puede elegir «Tema del
     sistema» (`SISTEMA`): el claro u oscuro que tenga el sistema operativo, como «Match Device Theme» de Fusion.
   - El QSS sale de UNA plantilla (`PLANTILLA_QSS`) y de los tokens: ningún color suelto en otro lado de la
@@ -24,7 +24,7 @@ from string import Template
 
 from .. import carpeta_datos
 
-DEFECTO = "oscuro_moderno"
+DEFECTO = "identidad"
 SISTEMA = "sistema"                       # «Tema del sistema»: el claro u oscuro que tiene el sistema (el «Match
                                           # Device Theme» de Fusion). No está en INCLUIDOS: se resuelve al vuelo.
 PREFIJO_USUARIO = "usuario:"
@@ -143,6 +143,21 @@ def _tema(nombre, **colores):
 
 
 INCLUIDOS = {
+    # Identidad de marca pedida (2026-12-14): fondo oscuro #20262E, principal #007F78,
+    # correcto #16A34A, advertencia #D97706. Enlace, error, aviso y hover llevan derivados claros del
+    # mismo tono para legibilidad sobre fondo oscuro (contraste ≥ 4,5, lo verifica test_temas).
+    "identidad": _tema(
+        "Identidad",
+        fondo="#20262e", panel="#171d24", panel_cabecera="#28313b", tarjeta="#252e37", entrada="#232c35",
+        boton="#2d3742", flotante="#141a21", flotante_cabecera="#222932",
+        texto="#f1f5f9", texto_tenue="#a7b8cc", texto_inactivo="#71808f", enlace="#2ec4b6",
+        borde="#3a4656", borde_suave="#2b3542", acento="#007f78", hover="#2a3542", hover_borde="#3d4c5e",
+        activo="#173f3b", activo_borde="#007f78", seleccion="#123b38", seleccion_borde="#0e9488",
+        seleccion_texto="#ffffff", boton_primario="#007f78", boton_primario_hover="#008276",
+        boton_primario_texto="#ffffff", menu_fondo="#1e242d", menu_borde="#3a4656", menu_hover="#2a3542",
+        menu_separador="#333f4e", tooltip_fondo="#141a21", tooltip_texto="#f1f5f9", error="#f87171",
+        aviso="#d97706", ok="#16a34a", campo_error="#5b2429", nav_fila="#232c35", nav_flecha="#8fa3b8",
+        visor_arriba="#161d25", visor_abajo="#212a34", rejilla="#5e7a9b"),
     # Gris carbón con acento naranja (referencia 1 de docs/diseno/referencia_4_temas.webp).
     "oscuro_moderno": _tema(
         "Oscuro moderno",
@@ -406,7 +421,12 @@ QMenu::separator { height: 1px; background: $menu_separador; margin: 2px 4px; }
 QMenu::icon { padding-left: 4px; }
 QMenu::right-arrow { width: 8px; height: 8px; }
 
-QToolButton { border: 1px solid transparent; border-radius: 2px; background: transparent; padding: 1px; }
+QToolButton { border: 1px solid transparent; border-radius: 6px; background: transparent; padding: 1px; }
+QLineEdit, QComboBox, QSpinBox { border-radius: 6px; }
+QPushButton { border-radius: 6px; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPushButton:focus { border-color: $acento; }
+QGroupBox { border-radius: 8px; }
+QListWidget, QTreeWidget { border-radius: 8px; }
 QToolButton:hover { background: $hover; border-color: $hover_borde; }
 QToolButton:checked { background: $activo; border-color: $activo_borde; }
 QToolButton::menu-indicator { image: none; width: 0; }
@@ -419,21 +439,32 @@ QScrollBar::handle:hover { background: $texto_tenue; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: 0; background: transparent; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 
-#pestana { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 2px 14px 1px 14px;
+#cinta { background: $panel_cabecera; border: 1px solid $borde; border-radius: ${radio_grande}px; margin: 8px 10px 4px 10px; }
+#grupo_cinta { background: $flotante; border: 1px solid $borde_suave; border-radius: 10px; }
+#grupo_cinta[destacado="true"] { border-color: $acento; background: $seleccion; }
+#menu_grupo_flotante { background: $flotante; border: 1px solid $borde; border-radius: 10px; }
+#boton_fila_menu { text-align: left; padding: 4px 8px; border-radius: 6px; border: 0; background: transparent; }
+#boton_fila_menu:hover { background: $hover; }
+#boton_fila_menu:pressed { background: $seleccion; }
+#boton_cinta:pressed { background: $seleccion; }
+#atajo_menu_grupo { color: $texto_tenue; }
+#mas_fila_grupo { border-radius: 4px; padding: 0 5px; }
+#sep_menu_grupo { background: $borde; margin: 8px 6px; }
+#sep_menu_grupo_v { background: $borde; margin: 2px 0; }
+#pestana { border: 1px solid transparent; border-bottom: 2px solid transparent; border-radius: 8px; padding: 4px 14px 3px 14px;
            font-size: $fs9; letter-spacing: 0.3px; }
-#pestana[compacta="true"] { padding: 2px 5px 1px 5px; }      /* B-535: ventana angosta, nombres enteros */
-#pestana:hover { background: transparent; border-bottom-color: $borde; }
-#pestana:checked { background: transparent; border-bottom-color: $acento; }
+#pestana[compacta="true"] { padding: 4px 5px 3px 5px; }      /* B-535: ventana angosta, nombres enteros */
+#pestana:hover { background: $hover; border-color: $hover_borde; border-bottom: 2px solid $borde; }
+#pestana:checked { background: $seleccion; border: 1px solid $seleccion_borde; border-bottom: 2px solid $acento; }
 #titulo_grupo { font-size: $fs8; padding: 0 6px; border-radius: 0; }
 #boton_cinta { font-size: $fs8; padding: 3px 4px 1px 4px; border-radius: 4px; }
 #listo_reorg { font-size: $fs8; padding: 0 10px; border-radius: 4px; border: 1px solid $boton_primario;
                background: $boton_primario; color: $boton_primario_texto; }      /* P-421: termina de reorganizar */
 #listo_reorg:hover { background: $boton_primario_hover; }
 #zona_reorg { border: 1px dashed $acento; border-radius: 4px; }
-#espacio_trabajo { border: 1px solid $boton_primario; border-radius: 4px; background: $boton_primario;
+#espacio_trabajo { border: 1px solid $boton_primario; border-radius: 10px; background: $boton_primario;
                    color: $boton_primario_texto; font-size: $fs9; font-weight: 600; padding: 0 14px; }
 #espacio_trabajo:hover { background: $boton_primario_hover; }  /* relleno con el acento, como en docs/diseno/ */
-#separador_grupo { background: $borde_suave; }
 #caja_herramientas { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
 #controles_vista { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
 #tira_sugerencias, #barras_plugins { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
@@ -467,9 +498,13 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #panel_datos QListWidget::item:selected { background: $seleccion; border-color: $seleccion_borde; }
 #panel_datos #miniatura { background: $entrada; }
 
-#cabecera_navegador { background: $panel_cabecera; border: 1px solid $borde; }
+#navegador { background: $panel; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#cabecera_navegador { background: $panel_cabecera; border: 0; border-bottom: 1px solid $borde;
+                     border-top-left-radius: ${radio_grande}px; border-top-right-radius: ${radio_grande}px; }
+#filtro_navegador { border-radius: 6px; margin: 2px 6px 0 6px; }
 #cabecera_navegador QLabel { font-size: $fs8; letter-spacing: 0.3px; }
-#arbol_navegador { background: transparent; border: 0; }
+#arbol_navegador { background: transparent; border: 0; border-bottom-left-radius: ${radio_grande}px;
+                    border-bottom-right-radius: ${radio_grande}px; }
 
 #barra_navegacion { background: $fondo; border: 1px solid $borde; }
 #barra_navegacion QToolButton { padding: 2px; }
@@ -482,7 +517,10 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #selector_unidades { color: $texto_tenue; padding: 2px 8px; border-radius: 4px; }
 #selector_unidades:hover { color: $texto; }
 
-#dlg_preferencias QTreeWidget { border: 1px solid $borde; background: $entrada; }
+#arbol_preferencias { background: $panel; border: 1px solid $borde; border-radius: 10px; }
+#buscar_preferencias { margin: 0 0 4px 0; }
+#contenido_preferencias { background: $panel; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#pie_preferencias { border-top: 1px solid $borde_suave; margin-top: 6px; }
 #dlg_preferencias QTreeWidget::item { padding: 4px 2px; }
 #dlg_preferencias QTreeWidget::item:selected { background: $seleccion; color: $seleccion_texto; }
 #cabecera_pref { border: 1px solid $borde; background: $flotante; padding: 3px; }
@@ -492,13 +530,14 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #boton_primario:hover { background: $boton_primario_hover; }
 #boton_primario:disabled { background: $flotante_cabecera; color: $texto_tenue; border: 1px solid $borde_suave; }
 
-#panel_comando { background: $flotante; border: 1px solid $borde; }
+#panel_comando { background: $flotante; border: 1px solid $borde; border-radius: ${radio_mediano}px; }
 #cabecera_comando { background: $flotante_cabecera; border-bottom: 1px solid $borde_suave; }
 #titulo_comando { font-weight: 600; letter-spacing: 0.3px; }
+#icono_cmd { background: $seleccion; border-radius: 6px; }
 #pie_comando { color: $texto_tenue; padding: 3px 8px 5px 8px; }
 #panel_comando QLabel#etiqueta_cmd { color: $texto; }
-#seleccion_cmd { text-align: left; padding: 3px 8px; border: 1px solid $borde; background: $entrada; }
-#seleccion_cmd[activa="true"] { border: 1px solid $acento; background: $activo; color: $enlace; }
+#seleccion_cmd { text-align: left; padding: 5px 8px; border: 1px solid $borde; background: $entrada; border-radius: 6px; }
+#seleccion_cmd[activa="true"] { border: 1px solid $acento; background: $activo; color: $texto; }
 #seleccion_cmd[lleno="true"] { color: $texto; }
 #seleccion_cmd[error_aspecto="true"] { border-color: $error; }
 #muestras_aspecto::item { border: 2px solid transparent; border-radius: 6px; }
@@ -509,7 +548,9 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #referencia_cmd { border: 1px solid $acento; background: $activo; }
 #paleta_boceto QScrollArea, #paleta_boceto QScrollArea > QWidget > QWidget { background: transparent; }
 QComboBox[lista_corta="true"] { combobox-popup: 0; }
-#panel_comando QLineEdit, #panel_comando QComboBox, #panel_comando QSpinBox { padding: 2px 4px; }
+#panel_comando QLineEdit, #panel_comando QComboBox, #panel_comando QSpinBox { padding: 4px 8px; border-radius: 6px; }
+#panel_comando QPushButton { border-radius: 6px; border: 1px solid $borde; background: $entrada; padding: 5px 14px; }
+#panel_comando #boton_primario { background: $boton_primario; color: $boton_primario_texto; border: 1px solid $boton_primario; }
 #panel_comando QLineEdit[error_aspecto="true"] { border-color: $error; background: $campo_error; }
 #panel_comando QScrollArea, #panel_comando QScrollArea > QWidget > QWidget { background: transparent; }
 #panel_flotante QScrollArea, #panel_flotante QScrollArea > QWidget > QWidget { background: transparent; }
@@ -519,7 +560,7 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #seccion_cmd { border: none; background: transparent; font-weight: 600; text-align: left; padding: 3px 0; }
 #seccion_cmd:hover { color: $enlace; }
 #resumen_seccion { color: $texto_tenue; padding-left: 18px; }
-#opcion_cmd { border: 1px solid transparent; background: transparent; padding: 1px; }
+#opcion_cmd { border: 1px solid transparent; background: transparent; padding: 3px 6px; border-radius: 6px; }
 #opcion_cmd:hover { background: $activo; }
 #opcion_cmd:checked { border: 1px solid $enlace; background: $activo; }
 #alternar_cmd { border: 1px solid $borde; border-radius: 3px; background: transparent; padding: 2px; }
@@ -538,7 +579,7 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #entrada_valor { background: $entrada; border: 1px solid $acento; border-radius: 2px; }
 #entrada_valor QLineEdit { border: 0; padding: 1px 3px; min-width: 70px; }
 
-#panel_flotante { background: $flotante; border: 1px solid $borde; }
+#panel_flotante { background: $flotante; border: 1px solid $borde; border-radius: ${radio_mediano}px; }
 #titulo_panel { background: $flotante_cabecera; border-bottom: 1px solid $borde_suave; }
 #titulo_panel QLabel { font-weight: 600; letter-spacing: 0.4px; }
 #panel_flotante QGroupBox { font-weight: 600; }
@@ -881,6 +922,40 @@ def aplicar_a_app(app):
 
     from . import iconos_tema
     iconos_tema.instalar()          # los íconos oscuros se ven sobre un tema oscuro (se fija con el tema de arranque)
+    if not getattr(app, "_filtro_radio_tarjetas", None):
+        # UX-TARJETAS: el QSS redondea el borde pero no recorta el fondo; la máscara redondeada sí.
+        from PySide6.QtCore import QEvent, QObject
+        from PySide6.QtGui import QRegion
+
+        radios = {"panel_comando": RADIO_MEDIANO, "panel_flotante": RADIO_MEDIANO, "cinta": RADIO_GRANDE,
+                  "navegador": RADIO_GRANDE, "menu_grupo_flotante": 10,
+                  "contenido_preferencias": RADIO_GRANDE, "arbol_preferencias": 10}
+
+        def _region_redondeada(ancho, alto, radio):
+            # Muestreo fino del arco: con pocos puntos la esquina sale en chaflán, no redonda.
+            import math
+
+            from PySide6.QtCore import QPoint
+
+            puntos = []
+            for cx, cy, a0 in ((ancho - 1 - radio, 1 + radio, 270), (ancho - 1 - radio, alto - 1 - radio, 0),
+                               (1 + radio, alto - 1 - radio, 90), (1 + radio, 1 + radio, 180)):
+                for paso in range(16):
+                    ang = math.radians(a0 + paso * 90 / 15)
+                    puntos.append(QPoint(round(cx + radio * math.cos(ang) + 0.5), round(cy + radio * math.sin(ang) + 0.5)))
+            return QRegion(puntos)
+
+        class _FiltroRadio(QObject):
+            def eventFilter(self, obj, evento):
+                radio = radios.get(obj.objectName()) if evento.type() == QEvent.Resize else None
+                if radio and isValid(obj) and obj.width() > 2 * radio and obj.height() > 2 * radio:
+                    region = _region_redondeada(obj.width(), obj.height(), radio)
+                    if obj.mask() != region:      # sin este corte, setMask redispara Resize y se recursa
+                        obj.setMask(region)
+                return super().eventFilter(obj, evento)
+
+        app._filtro_radio_tarjetas = _FiltroRadio(app)
+        app.installEventFilter(app._filtro_radio_tarjetas)
     # B-928: el QSS genera eventos masivos que cruzan a Python aunque el registro los ignore.
     filtros = tuple(f for f in getattr(app, "_filtros_registro_uso", ()) if isValid(f))
     for filtro in filtros:

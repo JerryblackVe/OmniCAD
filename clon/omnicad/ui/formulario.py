@@ -255,12 +255,14 @@ def recordar_en_experto(seccion, prefs, clave):
 def armar_cabecera(tarjeta, cancelar, extras=(), tooltip_cerrar="Cancelar (Esc)"):
     """Cabecera movible de un panel de herramienta: ícono, título (el que ajusta el panel), los botones `extras` y ✕
     (Cancelar, Esc; sin `cancelar` no hay ✕). Arrastrarla mueve el panel (`tarjeta.posicion_usuario`); el doble clic lo devuelve a su lugar.
-    Devuelve (cabecera, ícono, título). ✕ no toma el foco: Tab empieza en los campos y Esc ya cancela."""
+    Devuelve (cabecera, ícono, título). ✕ no toma el foco: Tab empieza en los campos y Esc ya cancela.
+    El ícono va en una insignia fija de 26×26: el pixmap tiene que entrar ahí (hoy todos usan ≤18 px)."""
     tarjeta.posicion_usuario = None
     cab = CabeceraMovible(tarjeta)
     h = QHBoxLayout(cab)
     h.setContentsMargins(8, 4, 4, 4)
-    icono = QLabel()
+    icono = QLabel(objectName="icono_cmd", alignment=Qt.AlignCenter)   # UX-TARJETAS: insignia redondeada tras el ícono
+    icono.setFixedSize(26, 26)
     titulo = QLabel(objectName="titulo_comando", wordWrap=True)    # B-952: un título largo baja de renglón, no se corta
     titulo.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
     h.addWidget(icono)

@@ -98,14 +98,20 @@ def _esperar(cond, ms):
 
 
 def _abrir_y_clic(cinta, grupo, clave, abiertos):
+    from omnicad.ui.cinta import _PanelMenuGrupo
     a = cinta.acciones[clave]
     menu = grupo.menu()
     assert a in [x for x in menu.actions() if not x.isSeparator()], f"{clave} no está en {grupo.text()}"
     a.triggered.connect(lambda _=False, c=clave: abiertos.append(c))
     n = len(abiertos)
     QTest.mouseClick(grupo, Qt.LeftButton)
-    assert _esperar(menu.isVisible, 3000)    # B-679: bajo carga el menú tarda en abrirse
-    QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, menu.actionGeometry(a).center())
+
+    def _panel():
+        return next((w for w in QApplication.topLevelWidgets()
+                     if isinstance(w, _PanelMenuGrupo) and w.isVisible()), None)
+    assert _esperar(lambda: _panel() is not None, 3000)    # B-679: bajo carga el panel tarda en abrirse
+    boton = next(b for b in _panel().findChildren(QToolButton, "boton_fila_menu") if b.defaultAction() is a)
+    QTest.mouseClick(boton, Qt.LeftButton)
     assert _esperar(lambda: len(abiertos) > n, 3000)
     return abiertos
 

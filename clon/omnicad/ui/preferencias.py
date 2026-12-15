@@ -858,12 +858,14 @@ class DialogoPreferencias(QDialog):
         self.aviso_tema = None         # QLabel bajo las tarjetas de temas: contraste, avisos y confirmaciones
         self.aviso_apariencia = None   # QLabel de Apariencia: colores de texto rechazados por contraste
 
-        self.arbol = QTreeWidget()
+        self.arbol = QTreeWidget(objectName="arbol_preferencias")   # UX-PREF: tarjeta del árbol de páginas
         self.arbol.setHeaderHidden(True)
         self.arbol.setFixedWidth(min(320, round(270 * prefs["interfaz/tamano_pct"] / 100)))
         self.cabecera = QLabel(objectName="cabecera_pref", alignment=Qt.AlignCenter, wordWrap=True)
         self.pila = QStackedWidget(objectName="pagina_pref")
-        self.desplazador = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
+        self.desplazador = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame,
+                                       objectName="contenido_preferencias")   # UX-PREF: tarjeta del contenido
+        self.desplazador.setAttribute(Qt.WA_StyledBackground, True)
         self.desplazador.setWidget(self.pila)
         items = {}
         self._items = items
@@ -881,7 +883,8 @@ class DialogoPreferencias(QDialog):
                 if tipo == "pagina_asas":
                     self._indice_de_clave.update(dict.fromkeys(CLAVES_ASAS, indice))
         self.arbol.expandAll()
-        self.buscar = QLineEdit(placeholderText="Buscar en preferencias…", clearButtonEnabled=True)
+        self.buscar = QLineEdit(objectName="buscar_preferencias", placeholderText="Buscar en preferencias…",
+                                clearButtonEnabled=True)
         self.buscar.textChanged.connect(self._buscar)
         # Gráficos al instante: cada cambio se escribe y se ve en la vista; Cancelar vuelve a lo que había.
         self._sincronizando = False
@@ -913,14 +916,17 @@ class DialogoPreferencias(QDialog):
         self.b_aplicar.setEnabled(False)
         self.b_aplicar.setToolTip("Todavía no cambiaste nada.")       # P-157: lo grisado dice por qué
         botones = QHBoxLayout()
+        botones.setContentsMargins(2, 8, 2, 6)
         botones.addWidget(self.b_restablecer)
         botones.addStretch(1)
         for b in (self.b_aplicar, self.b_aceptar, self.b_cancelar):
             botones.addWidget(b)
+        pie = QWidget(objectName="pie_preferencias")       # UX-PREF: banda del pie, como en las tarjetas
+        pie.setLayout(botones)
 
         lay = QVBoxLayout(self)
         lay.addLayout(cuerpo, 1)
-        lay.addLayout(botones)
+        lay.addWidget(pie)
 
     def _armar(self, indice):
         """REN-08: arma la página `indice` si todavía no se armó y engancha sus controles de vista previa."""

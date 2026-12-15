@@ -279,7 +279,7 @@ def ventana_b146(tmp_path_factory):
 def test_b146_derivar_del_solido_abre_el_comando_en_la_ventana(ventana_b146):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QToolButton
+    from PySide6.QtWidgets import QApplication, QToolButton
 
     from omnicad.ui.comandos.derivacion import InsertarDerivacion
 
@@ -289,9 +289,11 @@ def test_b146_derivar_del_solido_abre_el_comando_en_la_ventana(ventana_b146):
     a = ventana_b146.acciones["insertar_derivacion"]
     assert a.isEnabled() and a in grupo.menu().actions()
     QTest.mouseClick(grupo, Qt.LeftButton)
-    menu = grupo.menu()
-    assert menu.isVisible()
-    QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, menu.actionGeometry(a).center())
+    from omnicad.ui.cinta import _PanelMenuGrupo
+    panel = next(w for w in QApplication.topLevelWidgets()
+                 if isinstance(w, _PanelMenuGrupo) and w.isVisible())
+    boton = next(b for b in panel.findChildren(QToolButton, "boton_fila_menu") if b.defaultAction() is a)
+    QTest.mouseClick(boton, Qt.LeftButton)
     QTest.qWait(20)
     assert ventana_b146.panel is not None
     assert isinstance(ventana_b146.panel.comando, InsertarDerivacion)
