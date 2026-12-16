@@ -381,7 +381,7 @@ def test_boton_grande_del_asistente_en_la_cinta(ventana):
         filas = [lay.itemAt(k).widget() for k in range(lay.count()) if lay.itemAt(k).widget() is not None]
         con_titulo = [k for k, w in enumerate(filas) if any(t.text().startswith("SELECCIONAR")
                                                               for t in w.findChildren(QToolButton, "titulo_grupo"))]
-        k = con_titulo[0] + 2 if con_titulo else len(filas) - 1               # tras SELECCIONAR y su separador
+        k = con_titulo[0] + 1 if con_titulo else len(filas) - 1               # la tarjeta que sigue a SELECCIONAR
         assert botones[0] in filas[k].findChildren(QToolButton), nombre
     c.pila.setCurrentIndex(0)
     b = next(x for x in c.pila.currentWidget().findChildren(QToolButton, "boton_cinta") if x.defaultAction() is a)

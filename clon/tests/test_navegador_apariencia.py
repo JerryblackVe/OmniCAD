@@ -54,7 +54,7 @@ def test_navegador_fondo_continuo_y_seleccion_segun_tema_y_entorno():
                                for py in range(round((rect.center().y() - 8) * dpr), round((rect.center().y() + 8) * dpr)))
                 assert any(temas.razon_contraste(color, c["nav_fila"]) >= 3 for color in colores_ojo)
                 item.setSelected(True)
-                assert _cerca(_color_en(arbol, x, rect.center().y()), c["seleccion"])
+                assert _cerca(_color_en(arbol, x, rect.center().y()), c["nav_fila"])   # elegida sin relleno de color
                 assert temas.clave_activa() == clave
     finally:
         nav.close()

@@ -98,7 +98,7 @@ def main(argv=None) -> int:
     origen.add_argument("--proyecto", metavar="ruta.omnicad", help="abrir este proyecto")
     ap.add_argument("--tamano", type=_tamano, default=(1600, 900), metavar="ANCHOxALTO",
                     help="tamaño de la captura en píxeles (defecto 1600x900)")
-    ap.add_argument("--tema", metavar="NOMBRE", help="tema de la interfaz (defecto: el de fábrica, oscuro_moderno)")
+    ap.add_argument("--tema", metavar="NOMBRE", help="tema de la interfaz (defecto: el de fábrica, graphite_emerald)")
     args = ap.parse_args(argv)
     if args.tema:
         from . import temas

@@ -106,6 +106,15 @@ def test_escribir_info_deja_el_json_legible_y_solo_del_usuario(archivo):
         assert archivo.stat().st_mode & 0o777 == 0o600
 
 
+def test_borrar_info_sin_token_o_con_token_no_texto_no_revienta_ni_borra(archivo):
+    proto.escribir_info(archivo, {"port": 1234, "pid": 1})          # JSON ajeno o viejo: sin token
+    proto.borrar_info(archivo, "el-token")
+    assert archivo.is_file()
+    proto.escribir_info(archivo, {"port": 1234, "token": 1234})     # token no-texto tampoco compara
+    proto.borrar_info(archivo, "el-token")
+    assert archivo.is_file()
+
+
 # ---------------------------------------------------------------- cliente
 def test_cliente_llama_y_reconstruye_las_imagenes(archivo):
     falso = PuenteFalso(archivo)

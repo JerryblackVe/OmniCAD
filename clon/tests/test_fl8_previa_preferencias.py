@@ -24,6 +24,8 @@ def ventana(tmp_path_factory):
     v.show()
     QTest.qWait(1)
     yield v
+    v._t_previa.stop()          # un reject() puede dejar una previa encolada: no debe dispararse en el test siguiente
+    v._previa_pendiente = []
     temas.activar_tipografia()
     v.doc.modificado = False
     v.close()
@@ -67,6 +69,28 @@ def test_aplicar_y_cancelar_no_esperan_ni_dejan_nada_pendiente(ventana, monkeypa
     assert llamadas == ["tema"] and not ventana._t_previa.isActive()
     _esperar_la_tanda(ventana)
     assert llamadas == ["tema"]                              # lo pendiente no se aplicó después
+
+
+def test_la_previa_muestra_y_oculta_la_barra_de_espera(ventana):
+    eventos = []
+
+    class _Barra:
+        def repaint(self):
+            eventos.append("barra")
+
+    class _Dlg:
+        barra_espera = _Barra()
+
+        def mostrar_espera(self, visible):
+            eventos.append(("espera", visible))
+
+    ventana._dlg_previa = _Dlg()
+    try:
+        ventana._pedir_previa("tema", lambda: eventos.append("aplica"))
+        _esperar_la_tanda(ventana)
+    finally:
+        ventana._dlg_previa = None
+    assert eventos == [("espera", True), "barra", "aplica", ("espera", False)]
 
 
 def test_mover_un_control_de_preferencias_tarda_menos_de_100_ms(ventana):

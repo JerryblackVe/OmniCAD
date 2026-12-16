@@ -29,7 +29,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QMenu,
 from shiboken6 import isValid
 
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD
-from . import estilo_asas
+from . import colores_boceto, estilo_asas, temas
 from .campo_expresion import autocompletar, nombres_sugeridos
 from .iconos import icono
 
@@ -48,7 +48,7 @@ def _aclarar(color, k=0.45):
 AMARILLO = estilo_asas.fabrica("flechas")     # P-137: contrasta con la selección (celeste), el modelo (gris) y el fondo; con contorno oscuro
 AMARILLO_ACTIVO = _aclarar(AMARILLO)           # al pasar el ratón / arrastrando
 AZUL_ASA = _rgb("#1e8fe6")             # P-143: la flecha-puntero del empalme de Fusion
-COLORES_EJE = (_rgb("#e0302a"), _rgb("#2fa335"), _rgb("#2b6fe0"))   # X rojo, Y verde, Z azul
+COLORES_EJE = (_rgb("#e0302a"), _rgb("#2fa335"), _rgb("#2b6fe0"))   # X rojo, Y verde, Z azul (de fábrica = colores_boceto triada_*)
 GRIS_ESFERA = (0.93, 0.93, 0.93)
 BORDE_ESFERA = (0.35, 0.35, 0.37)
 ROJO_PREVIA = estilo_asas.fabrica("previa_corte")       # vista previa de lo que se corta (agujero), el de fábrica
@@ -1467,7 +1467,7 @@ class Triada(Manipulador):
         prims = []
         for sub, poli in partes:
             tipo, i = sub
-            color = self.GRIS if self.compacta else COLORES_EJE[i]
+            color = self.GRIS if self.compacta else colores_boceto.rgb(("triada_x", "triada_y", "triada_z")[i])
             if activo == sub:
                 color = AnilloAngulo.AZUL_ASA if self.compacta else _aclarar(color, 0.5)
             if tipo == "eje":
@@ -1698,11 +1698,13 @@ def _choques(rect, huella):
 def qss_caja():
     """Estilo de la caja de valor con el color del borde y el tamaño de letra que eligió la persona (P-149)."""
     borde = "".join(f"{round(c * 255):02x}" for c in estilo_asas.rgb("cajas"))
-    pt = QApplication.font().pointSizeF()
-    letra = f" font-size: {pt * estilo_asas.tamano('cajas'):.1f}pt;" if pt > 0 else ""
+    f = temas.letra("vista")
+    letra = f'font-family: "{f.family()}"; font-size: {f.pointSizeF() * estilo_asas.tamano("cajas"):.1f}pt;'
     return f"""
-QLineEdit#caja_manipulador {{ background: #ffffff; color: #1d1d1d; border: 1px solid #a8a8a8;{letra}
-                              padding: 1px 4px; selection-background-color: #2b7de9; }}
+QLineEdit#caja_manipulador {{ background: {colores_boceto.hex('caja_fondo')}; color: {colores_boceto.hex('caja_texto')};
+                              border: 1px solid {colores_boceto.hex('caja_borde')}; {letra}
+                              padding: 1px 4px; selection-background-color: {temas.color('seleccion')};
+                              selection-color: {temas.color('seleccion_texto')}; }}
 QLineEdit#caja_manipulador:focus {{ border: 1px solid #{borde}; }}
 """
 # B-375: el valor fuera de rango (o que no se entiende), como Fusion: subrayado rojo
@@ -1717,7 +1719,7 @@ class CajaValor(QLineEdit):
         self.gestor, self.clave = gestor, clave
         self.setObjectName("caja_manipulador")
         self.setStyleSheet(qss_caja())
-        self.setFixedWidth(round(112 * estilo_asas.tamano("cajas")))
+        self.ajustar_ancho()
         self.setAttribute(Qt.WA_DeleteOnClose, True)
         self.punto = None
         # P-144: como el «⋮» de Fusion y el campo del panel, ofrece los parámetros para usarlos en la expresión
@@ -1725,6 +1727,9 @@ class CajaValor(QLineEdit):
         self.accion_menu = self.addAction(icono("mas_opciones"), QLineEdit.ActionPosition.TrailingPosition)
         self.accion_menu.setToolTip("Valores recientes, parámetros y Medir")
         self.accion_menu.triggered.connect(self.abrir_menu)
+
+    def ajustar_ancho(self):
+        self.setFixedWidth(max(round(112 * estilo_asas.tamano("cajas")), self.fontMetrics().horizontalAdvance("123,45 mm") + 32))
 
     def parametros(self):
         tabla = getattr(self.gestor.ctx, "parametros", None)          # el diálogo de Animación no tiene tabla
@@ -1956,9 +1961,12 @@ class GestorManipuladores(QObject):
         if self._saltos is None:
             self._saltos = QLabel(self.visor)
             self._saltos.setObjectName("etiqueta_saltos")
-            self._saltos.setStyleSheet("QLabel#etiqueta_saltos { background: #ffffff; color: #1d1d1d; "
-                                       "border: 1px solid #a8a8a8; padding: 1px 4px; }")
             self._saltos.setAttribute(Qt.WA_TransparentForMouseEvents)
+        estilo = (f"QLabel#etiqueta_saltos {{ background: {colores_boceto.hex('caja_fondo')}; "
+                  f"color: {colores_boceto.hex('caja_texto')}; border: 1px solid {colores_boceto.hex('caja_borde')}; "
+                  "padding: 1px 4px; }")
+        if self._saltos.styleSheet() != estilo:
+            self._saltos.setStyleSheet(estilo)
         self._saltos.setText(f"Salto {lineal:g} mm · {angular:g}°")
         self._saltos.setToolTip("Desplazamiento incremental: cada paso del asa salta esta distancia y este ángulo. "
                                 "Se cambia en Rejilla y forzados › Definir incrementos.")
@@ -2107,7 +2115,7 @@ class GestorManipuladores(QObject):
                 estilo = qss_caja() + (QSS_CAJA_ROJA if roja else "")
                 if caja.styleSheet() != estilo:        # setStyleSheet repule el widget: caro en cada movimiento
                     caja.setStyleSheet(estilo)
-                    caja.setFixedWidth(round(112 * estilo_asas.tamano("cajas")))
+                    caja.ajustar_ancho()
         self._ubicar_cajas()
         if nuevas:
             QTimer.singleShot(0, self.enfocar_caja)     # tras mostrarlas

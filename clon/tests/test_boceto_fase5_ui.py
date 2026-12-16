@@ -170,24 +170,70 @@ def test_boc9_guia_punteada_y_glifo_en_el_lienzo(lienzo, monkeypatch):
     _mover(lz, 40, 20.5)
     assert lz.inf_actual.tipo == lz.inferencia == "horizontal"
     guias, iconos = [], []
-    dibujar, icono = lz._dibujar_polilinea, editor_boceto.icono
+    dibujar = lz._dibujar_polilinea
+    from omnicad.ui import iconos as mod_iconos
+
+    pixmap_orig = mod_iconos.pixmap
 
     def registrar(p, puntos):
         if p.pen().style() == Qt.DashLine:
             guias.append(list(puntos))
         return dibujar(p, puntos)
 
-    def registrar_icono(nombre):
-        iconos.append(nombre)
-        return icono(nombre)
+    def registrar_px(clave, tam=32, escala=2):
+        iconos.append(clave)
+        return pixmap_orig(clave, tam, escala)
 
     monkeypatch.setattr(lz, "_dibujar_polilinea", registrar)
-    monkeypatch.setattr(editor_boceto, "icono", registrar_icono)
+    monkeypatch.setattr(mod_iconos, "pixmap", registrar_px)
+    mod_iconos.vaciar_cache()     # el glifo de inferencia cachea por paleta: sin vaciado no vuelve a dibujar
     assert not lz.grab().isNull()
     assert [(10, 20), (40, 20)] in guias
     assert "r_horizontal" in iconos
     lz.cancelar()
     assert lz.inf_actual is None
+
+
+def test_el_glifo_de_restriccion_lleva_borde_rojo_visible_sobre_cualquier_fondo(lienzo):
+    """Pedido del usuario con referencia SolidCraft: el cuadrito era blanco con borde gris claro y el
+    glifo de trazo fino no se leía sobre la cara clara del perfil. Ahora la caja es siempre clara con
+    borde rojo de restricción (identidad OmniCAD) y el glifo conserva su color, en cualquier fondo."""
+    lz = lienzo
+    ids = lz.b.agregar_rectangulo((20, 20), (120, 80))
+    cid = ids[0] if isinstance(ids, (list, tuple)) else ids
+    lz.b.agregar_restriccion("horizontal", [cid])
+    img = lz.grab().toImage()     # el grab fuerza el repintado que llena _zonas_glifos
+    assert lz._zonas_glifos
+    caja = next(iter(lz._zonas_glifos.values()))
+    assert caja.width() >= 22     # el tamaño de lectura de la referencia, no el de 18 px anterior
+    # El borde se antialiasa contra el fondo: se busca el píxel más rojo del borde superior.
+    muestras = [img.pixelColor(round(caja.x()) + i, round(caja.y())).getRgb()[:3]
+                for i in range(2, int(caja.width()) - 1)]
+    rojo = max(muestras, key=lambda c: c[0] - c[1])
+    assert rojo[0] > 150 and rojo[0] - rojo[1] > 50
+
+
+def test_el_glifo_no_queda_blanco_con_tema_oscuro(lienzo):
+    """Regresión: con `iconos_tema` instalado y un tema oscuro activo, el recoloreo de paneles volvía
+    blancos los grises del glifo y sobre la caja siempre clara quedaba blanco sobre blanco (el usuario
+    veía solo el recuadro rojo vacío). El glifo se pide con paleta clara forzada y conserva su gris oscuro."""
+    from omnicad.ui import iconos_tema, temas
+
+    iconos_tema.instalar()
+    previo = temas.clave_activa()
+    temas.activar("oscuro_moderno")
+    try:
+        lz = lienzo
+        ids = lz.b.agregar_rectangulo((20, 20), (120, 80))
+        cid = ids[0] if isinstance(ids, (list, tuple)) else ids
+        lz.b.agregar_restriccion("horizontal", [cid])
+        img = lz.grab().toImage()
+        caja = next(iter(lz._zonas_glifos.values()))
+        interior = [img.pixelColor(x, y) for x in range(round(caja.x()) + 3, round(caja.right()) - 2)
+                    for y in range(round(caja.y()) + 3, round(caja.bottom()) - 2)]
+        assert any(sum(c.getRgb()[:3]) < 400 for c in interior)
+    finally:
+        temas.activar(previo)
 
 
 @pytest.mark.parametrize("mods,nombre", [(Qt.NoModifier, "r_punto_medio"), (Qt.ShiftModifier, "r_coincidente")])
@@ -196,13 +242,16 @@ def test_boc9_glifo_del_medio_sigue_a_mayus(lienzo, monkeypatch, mods, nombre):
     _objetivo(lz)
     _mover(lz, 31.7, 20.1, mods)
     nombres = []
-    original = editor_boceto.icono
+    from omnicad.ui import iconos as mod_iconos
 
-    def registrar(clave):
+    original_px = mod_iconos.pixmap
+
+    def registrar_px(clave, tam=32, escala=2):
         nombres.append(clave)
-        return original(clave)
+        return original_px(clave, tam, escala)
 
-    monkeypatch.setattr(editor_boceto, "icono", registrar)
+    monkeypatch.setattr(mod_iconos, "pixmap", registrar_px)
+    mod_iconos.vaciar_cache()     # la paleta del glifo cachea: sin este vaciado no vuelve a dibujar
     lz.grab()
     assert nombre in nombres
 

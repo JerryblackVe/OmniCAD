@@ -7,8 +7,8 @@ la ventana (kernel, OpenGL… casi 1 s), y la cierra cuando la ventana principal
 """
 import sys
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QIcon, QImage, QLinearGradient, QPainter, QPixmap
 from PySide6.QtWidgets import QSplashScreen
 
 from .. import NOMBRE_APP, RECURSOS, VERSION
@@ -39,8 +39,56 @@ def poner_icono(app):
             pass
 
 
+def _componer_marca(p):
+    """Marca nueva sobre la portada: tapa el bloque viejo (logo azul, nombre y textos) con un degradé del
+    fondo de bordes desvanecidos y dibuja el logotipo actual, el nombre, el eslogan y el subtítulo.
+    La foto del disco no se toca."""
+    parche = QImage(720, 495, QImage.Format_ARGB32)
+    fondo = QLinearGradient(0, 0, 720, 495)
+    fondo.setColorAt(0.0, QColor("#010e21"))
+    fondo.setColorAt(1.0, QColor("#01234f"))
+    pp = QPainter(parche)
+    pp.fillRect(parche.rect(), fondo)
+    pp.setCompositionMode(QPainter.CompositionMode_DestinationIn)   # alfa = producto de dos degradés (bordes suaves)
+    horizontal = QLinearGradient(0, 0, 720, 0)
+    for pos, alfa in ((0.0, 0), (0.04, 255), (0.96, 255), (1.0, 0)):
+        horizontal.setColorAt(pos, QColor(0, 0, 0, alfa))
+    pp.fillRect(parche.rect(), horizontal)
+    vertical = QLinearGradient(0, 0, 0, 495)
+    for pos, alfa in ((0.0, 0), (0.06, 255), (0.94, 255), (1.0, 0)):
+        vertical.setColorAt(pos, QColor(0, 0, 0, alfa))
+    pp.fillRect(parche.rect(), vertical)
+    pp.end()
+    p.drawImage(QPointF(30, 45), parche)
+    logo = QImage(str(RECURSOS / "omnicad_256.png"))
+    if not logo.isNull():
+        p.drawImage(QRectF(65, 80, 190, 190), logo)
+    familias = ["Segoe UI", "Inter", "Noto Sans", "DejaVu Sans"]
+
+    def texto(x, y, que, pixeles, color, negrita=True):
+        f = QFont()
+        f.setFamilies(familias)
+        f.setPixelSize(pixeles)
+        f.setBold(negrita)
+        p.setFont(f)
+        p.setPen(QColor(color))
+        p.drawText(x, y, que)
+        return x + p.fontMetrics().horizontalAdvance(que)
+
+    x = texto(280, 190, "Omni", 92, "#ffffff")
+    texto(x, 190, "CAD", 92, "#34d399")
+    texto(358, 244, "|", 40, "#9db8d2", negrita=False)
+    texto(385, 244, "Open Source", 40, "#34d399", negrita=False)
+    x = texto(60, 340, "Diseñá, creá.", 46, "#ffffff")
+    texto(x, 340, " Dale vida a tus ideas.", 46, "#34d399")
+    texto(60, 402, "Un entorno CAD moderno", 40, "#d7e5f7", negrita=False)
+    x = texto(60, 452, "para ", 40, "#d7e5f7", negrita=False)
+    texto(x, 452, "humanos e IA.", 40, "#34d399", negrita=False)
+
+
 def imagen_portada(version=VERSION):
-    """La portada con `version` dibujada en su lugar (la imagen del disco no la trae); imagen nula si no se pudo leer."""
+    """La portada con la marca actual y `version` dibujadas en su lugar (la imagen del disco trae las viejas);
+    imagen nula si no se pudo leer."""
     img = QImage(str(RECURSOS / "portada.jpg"))
     if img.isNull():
         return img
@@ -49,6 +97,7 @@ def imagen_portada(version=VERSION):
     fuente.setPixelSize(round(VERSION_ALTO_DIGITOS / 0.72))      # los dígitos miden ~0,72 del cuerpo
     p = QPainter(img)
     p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
+    _componer_marca(p)
     p.setFont(fuente)
     p.setPen(VERSION_COLOR)
     ancho = p.fontMetrics().horizontalAdvance(version)

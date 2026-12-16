@@ -277,6 +277,28 @@ def test_editor_el_texto_de_la_cota_tiene_fondo_del_lienzo_y_girado(app_qt):
     lz.deleteLater()
 
 
+def test_la_pastilla_de_la_cota_usa_el_fondo_real_del_visor(app_qt):
+    """Video del usuario (2026-12-15): con fondo de visor verde personalizado la pastilla salía del token
+    oscuro del tema y el número no se leía. Ahora texto y pastilla salen del mismo fondo real."""
+    from types import SimpleNamespace
+
+    from omnicad.ui import temas
+    b = Boceto()
+    b.agregar_linea((0, 0), (60, 0))
+    lz = _lienzo(app_qt, b)
+    lz.visor = SimpleNamespace(config=SimpleNamespace(oscuro=lambda: False))   # fondo claro: sin pintar (no hace falta GL)
+    try:
+        temas.configurar_lienzo({temas.FONDO_VISOR: "#a8c686", temas.GRILLA_VISOR: ""})
+        assert lz._color_fondo().name() == "#a8c686"
+        assert temas.razon_contraste(lz._color_cota().name(), "#a8c686") >= temas.MIN_CONTRASTE
+        temas.configurar_lienzo({temas.FONDO_VISOR: "#78988d", temas.GRILLA_VISOR: ""})   # fondo Graphite Emerald
+        assert temas.razon_contraste(lz._color_cota().name(), "#78988d") >= temas.MIN_CONTRASTE
+    finally:
+        temas.configurar_lienzo({temas.FONDO_VISOR: "", temas.GRILLA_VISOR: ""})
+        lz.close()
+        lz.deleteLater()
+
+
 def test_editor_las_lineas_auxiliares_dejan_hueco_y_sobresalen(app_qt):
     b = Boceto()
     ln = b.agregar_linea((0, 0), (40, 0))

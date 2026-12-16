@@ -103,7 +103,7 @@ def _cil(p, cx, arriba, abajo, r, rv, colores=None, borde=None):
     cuerpo.lineTo(cx - r, abajo)
     cuerpo.arcTo(QRectF(cx - r, abajo - rv, 2 * r, 2 * rv), 180, 180)
     cuerpo.lineTo(cx + r, arriba)
-    p.setPen(QPen(borde or AZUL_BORDE, 0.9))
+    p.setPen(QPen(borde or AZUL_BORDE, TRAZO))
     p.setBrush(cuerpo_color)
     p.drawPath(cuerpo)
     p.setBrush(tapa)
@@ -115,7 +115,7 @@ def _esfera_c(p, cx, cy, r, claro, medio, oscuro, borde):
     g.setColorAt(0, claro)
     g.setColorAt(0.5, medio)
     g.setColorAt(1, oscuro)
-    p.setPen(QPen(borde, 0.9))
+    p.setPen(QPen(borde, TRAZO))
     p.setBrush(QBrush(g))
     p.drawEllipse(QPointF(cx, cy), r, r)
 
@@ -148,7 +148,7 @@ def _a_plano(p, o, pu, pv, s=10.0):
 def _cara_malla(p, c0, c1, c2, c3, relleno, n=2, borde=None):
     """Cuadrilátero dividido en n×n celdas con su diagonal: los triángulos de una malla."""
     borde = borde or BORDE_MALLA
-    _poli(p, [c0, c1, c2, c3], relleno, borde, 0.9)
+    _poli(p, [c0, c1, c2, c3], relleno, borde, TRAZO)
     pt = lambda u, v: (c0 + (c1 - c0) * u) + ((c3 + (c2 - c3) * u) - (c0 + (c1 - c0) * u)) * v  # noqa: E731
     p.setPen(QPen(borde, 0.6))
     for i in range(1, n):
@@ -173,7 +173,7 @@ def _esfera_malla(p, cx, cy, r, lados=8):
     g = QRadialGradient(QPointF(cx - r * 0.35, cy - r * 0.4), r * 1.4)
     g.setColorAt(0, MALLA[0])
     g.setColorAt(1, MALLA[2])
-    p.setPen(QPen(BORDE_MALLA, 0.9))
+    p.setPen(QPen(BORDE_MALLA, TRAZO))
     p.setBrush(QBrush(g))
     p.drawPolygon(QPolygonF(ext))
     p.setPen(QPen(BORDE_MALLA, 0.6))
@@ -214,7 +214,7 @@ def _punto_dato(p, x, y, r=2.1):
 
 
 def _plano_q(p, esquinas, relleno=None, borde=None):
-    _poli(p, esquinas, relleno or PLANO, borde or BORDE_PLANO, 0.9)
+    _poli(p, esquinas, relleno or PLANO, borde or BORDE_PLANO, TRAZO)
 
 
 def _hoja(p, x0, y0, x1, y1, d=5.0):
@@ -236,7 +236,7 @@ def _guiones(p, color, ancho=1.1, patron=(2.2, 1.8)):
 def _cursor(p, x, y, s=1.0):
     """Flecha del mouse con la punta en (x, y)."""
     pts = [(0, 0), (0, 11), (2.6, 8.4), (4.6, 12.6), (6.2, 11.8), (4.3, 7.8), (7.8, 7.6)]
-    p.setPen(QPen(GRIS_OSCURO, 0.9))
+    p.setPen(QPen(GRIS_OSCURO, TRAZO))
     p.setBrush(QColor("#ffffff"))
     p.drawPolygon(QPolygonF([QPointF(x + dx * s, y + dy * s) for dx, dy in pts]))
 
@@ -301,7 +301,7 @@ def _barrido(p):
     _guion(p, GRIS_OSCURO, 1.1)
     p.drawPath(c)                                         # trayectoria
     _tubo(p, _muestras(c, 0.3, 1.0), 6.5)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_ARRIBA)
     p.drawEllipse(QRectF(26, 3.8, 3.2, 8.4))              # cara final = perfil
     _guiones(p, GRIS_OSCURO, 1.2)
@@ -317,7 +317,7 @@ def _solevacion(p):
     cara.lineTo(abajo)
     cara.lineTo(izq)
     cara.closeSubpath()
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_FRENTE)
     p.drawPath(cara)
     cara = QPainterPath(QPointF(16, 10.2))
@@ -359,7 +359,7 @@ def _labio(p):
     anillo = _camino(_cuadro(q, m, m, a - m, b - m, h + s))
     anillo.addPath(_camino(_cuadro(q, e, e, a - e, b - e, h + s)))
     anillo.setFillRule(Qt.OddEvenFill)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_ARRIBA)
     p.drawPath(anillo)
     _hueco(p, q, e, e, a - e, b - e, h + s, h + s - 2, OSCUROS)
@@ -381,7 +381,7 @@ def _saliente(p):
     _caja_en(p, q, 0, 0, 0, 17, 17, 3, GRISES, BORDE_GRIS)
     base = q(8.5, 8.5, 3)
     _cil(p, base.x(), base.y() - 10, base.y(), 5.2, 2.9)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(QColor("#173f66"))
     p.drawEllipse(QRectF(base.x() - 2.4, base.y() - 10 - 1.35, 4.8, 2.7))   # agujero del tornillo
 
@@ -412,7 +412,7 @@ def _agujero(p):
     q = _caja_c(p, 18, 18, 9)
     c = q(9, 9, 9)
     boca = QRectF(c.x() - 6, c.y() - 3.5, 12, 7)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_LADO)
     p.drawEllipse(boca)
     p.save()
@@ -473,7 +473,7 @@ def _tuberia(p):
     c.quadTo(22, 24, 22, 14)
     c.lineTo(22, 6.5)
     _tubo(p, _muestras(c, 0, 1, 60), 7.0)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     for rect, hueco in ((QRectF(2.6, 19.6, 3.8, 8.8), QRectF(3.6, 21.6, 1.8, 4.8)),
                         (QRectF(17.6, 4.6, 8.8, 3.8), QRectF(19.6, 5.6, 4.8, 1.8))):
         p.setBrush(AZUL_ARRIBA)
@@ -575,7 +575,7 @@ def _engrosar(p):
     g = QLinearGradient(QPointF(0, 8), QPointF(0, 22))
     g.setColorAt(0, AZUL_FRENTE)
     g.setColorAt(1, AZUL_LADO)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(QBrush(g))
     p.drawPath(cuerpo)
     p.setPen(QPen(QColor("#e08a2e"), 2.6, Qt.SolidLine, Qt.RoundCap))   # la superficie original
@@ -588,7 +588,7 @@ def _relleno_contorno(p):
     a, b = QPainterPath(), QPainterPath()
     a.addEllipse(QPointF(12, 16), 9.5, 9.5)
     b.addEllipse(QPointF(20, 16), 9.5, 9.5)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_FRENTE)
     p.drawPath(a.intersected(b))
     p.setPen(QPen(BORDE_PLANO, 1.5))
@@ -748,7 +748,7 @@ def _crear_forma(p):
     g.setColorAt(0, QColor("#efe6fd"))
     g.setColorAt(0.55, QColor("#b79fe8"))
     g.setColorAt(1, QColor("#7d5fc0"))
-    p.setPen(QPen(VIOLETA, 0.9))
+    p.setPen(QPen(VIOLETA, TRAZO))
     p.setBrush(QBrush(g))
     p.drawPath(blob)
     _guiones(p, VIOLETA, 0.9)
@@ -896,7 +896,7 @@ def _division_silueta(p):
     g = QRadialGradient(QPointF(cx - 3, cy), r * 1.3)
     g.setColorAt(0, GRISES[0])
     g.setColorAt(1, GRISES[2])
-    p.setPen(QPen(BORDE_GRIS, 0.9))
+    p.setPen(QPen(BORDE_GRIS, TRAZO))
     p.setBrush(QBrush(g))
     p.drawPath(abajo.subtracted(tapa))
     p.setPen(QPen(NARANJA, 1.8))
@@ -916,11 +916,11 @@ def _mover_copiar(p):
 
 
 def _alinear(p):
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_FRENTE)
     p.drawRect(QRectF(17, 7, 11, 20))
     p.setBrush(GRISES[1])
-    p.setPen(QPen(BORDE_GRIS, 0.9))
+    p.setPen(QPen(BORDE_GRIS, TRAZO))
     p.drawRect(QRectF(4, 17, 9, 10))
     _guiones(p, BORDE_GRIS, 1.0)
     p.drawRect(QRectF(4, 7, 9, 10))
@@ -971,7 +971,7 @@ def _material_fisico(p):
     corte = QPainterPath()
     corte.addPolygon(QPolygonF([QPointF(0, 32), QPointF(32, 0), QPointF(32, 32)]))
     madera = madera.intersected(corte)
-    p.setPen(QPen(GRIS_OSCURO, 0.9))
+    p.setPen(QPen(GRIS_OSCURO, TRAZO))
     p.setBrush(QColor("#c98c4f"))
     p.drawPath(madera)
     p.save()
@@ -992,7 +992,7 @@ def _aspecto(p):
     g = QLinearGradient(QPointF(19, 4), QPointF(29, 16))
     g.setColorAt(0, QColor("#ff8a80"))
     g.setColorAt(1, QColor("#c62828"))
-    p.setPen(QPen(QColor("#7a1a14"), 0.9))
+    p.setPen(QPen(QColor("#7a1a14"), TRAZO))
     p.setBrush(QBrush(g))
     p.drawPath(gota)
     p.setPen(Qt.NoPen)
@@ -1046,7 +1046,7 @@ def _plano_tangente(p):
     cuerpo.addRect(QRectF(6, y - r, 18, 2 * r))
     cuerpo.addEllipse(QRectF(3.4, y - r, 5.2, 2 * r))
     cuerpo.setFillRule(Qt.WindingFill)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_FRENTE)
     p.drawPath(cuerpo.simplified())
     p.setBrush(AZUL_ARRIBA)
@@ -1225,7 +1225,7 @@ def _reparar_cuerpo(p):
     p.save()
     p.translate(22.5, 22.5)
     p.rotate(45)
-    p.setPen(QPen(GRIS_OSCURO, 0.9))
+    p.setPen(QPen(GRIS_OSCURO, TRAZO))
     p.setBrush(QColor("#c9ced4"))
     p.drawRoundedRect(QRectF(-1.9, -1.5, 3.8, 10.5), 1.4, 1.4)
     llave = QPainterPath()
@@ -1481,12 +1481,12 @@ def _insertar_componente(p):
 
 
 def _fijacion(p):
-    p.setPen(QPen(BORDE_METAL, 0.9))
+    p.setPen(QPen(BORDE_METAL, TRAZO))
     p.setBrush(METAL[1])
     p.drawRect(QRectF(13, 12, 6, 17))                                   # caña
     p.save()
     p.setClipRect(QRectF(13, 12, 6, 17))
-    p.setPen(QPen(BORDE_METAL, 0.9))
+    p.setPen(QPen(BORDE_METAL, TRAZO))
     for y in range(14, 31, 2):
         p.drawLine(QPointF(13, y + 1), QPointF(19, y - 1))
     p.restore()
@@ -1602,7 +1602,7 @@ def _engranaje_3d(p):
     g.setColorAt(0, AZUL_ARRIBA)
     g.setColorAt(1, AZUL_FRENTE)
     _poli(p, arriba, QBrush(g), AZUL_BORDE)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(QColor("#163f66"))
     p.drawEllipse(QPointF(cx, cy), 3.2, 3.2 * k)
 
@@ -1732,7 +1732,7 @@ def _fijar_componente(p):
     _caja(p, 13, 13, 9, 15, 17, 1.0, BLANCOS, GRIS_OSCURO)
     p.setPen(QPen(GRIS_OSCURO, 1.6, Qt.SolidLine, Qt.RoundCap))
     p.drawLine(QPointF(15, 17.5), QPointF(20, 10))
-    p.setPen(QPen(QColor("#8e1f17"), 0.9))
+    p.setPen(QPen(QColor("#8e1f17"), TRAZO))
     p.setBrush(ROJO)
     p.drawEllipse(QPointF(22, 7), 5, 4)
     p.setBrush(QColor(255, 255, 255, 170))
@@ -1745,7 +1745,7 @@ def _anclar_componente(p):
     _caja(p, 12, 12, 8, 13.5, 19.5, 1.0, BLANCOS, GRIS_OSCURO)
     p.setPen(QPen(GRIS_OSCURO, 1.6, Qt.SolidLine, Qt.RoundCap))
     p.drawLine(QPointF(22, 9), QPointF(22, 20))
-    p.setPen(QPen(QColor("#8e1f17"), 0.9))
+    p.setPen(QPen(QColor("#8e1f17"), TRAZO))
     p.setBrush(ROJO)
     p.drawEllipse(QPointF(22, 6.5), 4, 4)
 
@@ -2008,7 +2008,7 @@ def _reparar_malla(p):
     p.save()
     p.translate(23, 23)
     p.rotate(45)
-    p.setPen(QPen(GRIS_OSCURO, 0.9))
+    p.setPen(QPen(GRIS_OSCURO, TRAZO))
     p.setBrush(QColor("#9aa3ad"))
     p.drawRoundedRect(QRectF(-1.6, -2, 3.2, 9.5), 1.2, 1.2)
     llave = QPainterPath()
@@ -2032,7 +2032,7 @@ def _limpiar_malla(p):
     p.save()
     p.translate(23.5, 17.5)
     p.rotate(32)
-    p.setPen(QPen(GRIS_OSCURO, 0.9))
+    p.setPen(QPen(GRIS_OSCURO, TRAZO))
     p.setBrush(QColor("#c8925a"))
     p.drawRoundedRect(QRectF(-1.1, -15, 2.2, 15), 1, 1)
     p.setBrush(QColor("#f2c14e"))
@@ -2184,7 +2184,7 @@ def _borrar_rellenar(p):
 
 
 def _alinear_malla(p):
-    p.setPen(QPen(BORDE_MALLA, 0.9))
+    p.setPen(QPen(BORDE_MALLA, TRAZO))
     _cara_malla(p, QPointF(17, 7), QPointF(28, 7), QPointF(28, 27), QPointF(17, 27), MALLA[1], 3)
     _cara_malla(p, QPointF(4, 17), QPointF(13, 17), QPointF(13, 27), QPointF(4, 27), MALLA[0], 2)
     _guiones(p, BORDE_MALLA, 1.0)
@@ -2234,7 +2234,7 @@ def _pestana_contorno(p):
 def _pestana_solevada(p):
     arriba = [QPointF(4, 9), QPointF(16, 3.5), QPointF(28, 9), QPointF(16, 14.5)]
     elipse = QRectF(11.5, 23, 9, 4.6)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_LADO)
     p.drawPolygon(QPolygonF(arriba))
     lados = QPainterPath(arriba[0])
@@ -2248,7 +2248,7 @@ def _pestana_solevada(p):
     g.setColorAt(1, AZUL_FRENTE)
     p.setBrush(QBrush(g))
     p.drawPath(lados)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.drawLine(arriba[3], QPointF(16, 27.6))
 
 
@@ -2263,7 +2263,7 @@ def _dobladillo(p):
             p.setPen(QPen(col, ancho, Qt.SolidLine, Qt.FlatCap, Qt.RoundJoin))
             p.setBrush(Qt.NoBrush)
             p.drawPath(c)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     for x, y in ((2, 25), (8, 18)):
         p.drawLine(QPointF(x, y), QPointF(x + 5, y - 5))
 
@@ -2274,7 +2274,7 @@ def _cierre_esquina(p):
     _caja_en(p, q, 0, 0, 2, 15, 2, 11)
     _caja_en(p, q, 0, 2, 2, 2, 13, 11)
     c = q(2, 2, 2)
-    p.setPen(QPen(QColor("#163f66"), 0.9))
+    p.setPen(QPen(QColor("#163f66"), TRAZO))
     p.setBrush(QColor("#163f66"))
     p.drawEllipse(QPointF(c.x(), c.y() + 0.5), 2.2, 1.3)
     p.setPen(QPen(NARANJA, 1.8))
@@ -2409,7 +2409,7 @@ def _render(p):
     g.setColorAt(0, QColor("#ffe3c2"))
     g.setColorAt(0.45, QColor("#e9934a"))
     g.setColorAt(1, QColor("#8a4513"))
-    p.setPen(QPen(QColor("#5c2d0b"), 0.9))
+    p.setPen(QPen(QColor("#5c2d0b"), TRAZO))
     p.setBrush(QBrush(g))
     p.drawPath(cuerpo)
     p.drawEllipse(QRectF(10, 8.5, 11, 4))
@@ -2796,7 +2796,7 @@ def _hoyo(p, boca="", punta="angulo", rosca="", eje=False):
 def _colocacion(p, puntos):
     _poli(p, [QPointF(4, 5), QPointF(28, 5), QPointF(28, 27), QPointF(4, 27)], AZUL_ARRIBA)
     for x, y in puntos:
-        p.setPen(QPen(AZUL_BORDE, 0.9))
+        p.setPen(QPen(AZUL_BORDE, TRAZO))
         p.setBrush(QColor("#ffffff"))
         p.drawEllipse(QPointF(x, y), 3.4, 3.4)
 
@@ -2881,7 +2881,7 @@ def _posicion(p, tipo):
     _guion(p, GRIS_OSCURO, 1.2)
     p.drawLine(QPointF(16, 3), QPointF(16, 29))
     x = {"interior": 10, "centro": 16, "exterior": 22}[tipo]
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_FRENTE)
     p.drawEllipse(QPointF(x, 16), 5.5, 5.5)
 
@@ -2910,7 +2910,7 @@ def _barrido_op(p, tipo):
         return
     _trazo(p, AZUL_LADO, 2.4)
     p.drawPath(camino)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_FRENTE)
     p.drawEllipse(QPointF(5, 24), 3.4, 3.4)
     if tipo == "carril":
@@ -3248,5 +3248,5 @@ DIBUJOS_OPCIONES = {
 # los nombres que iconos.py define antes de esa línea también. Las funciones de arriba solo usan estos
 # nombres al ejecutarse, nunca al cargarse el módulo.
 from .iconos import (AZUL_ARRIBA, AZUL_BORDE, AZUL_FRENTE, AZUL_LADO, DIBUJOS, GRIS, GRIS_OSCURO, NARANJA, ROJO,  # noqa: E402
-                     VERDE, _arco_con_punta, _caja, _cilindro, _curva_por, _flecha, _guion, _iso, _letras, _mas,
+                     TRAZO, VERDE, _arco_con_punta, _caja, _cilindro, _curva_por, _flecha, _guion, _iso, _letras, _mas,
                      _poli, _ptos, _regular, _trazo)

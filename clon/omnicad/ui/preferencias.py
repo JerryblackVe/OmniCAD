@@ -11,14 +11,15 @@ import functools
 import json
 import subprocess
 import threading
+import unicodedata
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QRectF, QSettings, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QPainter, QPen
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
-                               QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSlider, QSpinBox,
-                               QMessageBox, QStackedWidget, QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
-                               QWidget)
+from PySide6.QtCore import QEvent, QIODevice, QSaveFile, QSettings, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QFont, QFontDatabase
+from PySide6.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
+                               QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSlider, QSpinBox,
+                               QInputDialog, QMenu, QMessageBox, QStackedWidget, QToolButton, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+                               QSizePolicy, QWidget)
 
 from .formulario import NumeroDecimal, Seccion, recordar_en_experto     # B-202: acepta «0.25» y «0,25»
 from .. import NOMBRE_APP
@@ -30,7 +31,8 @@ from ..api import espacio_trabajo as espacio
 from ..api.errores import ErrorAPI
 from ..asistente.proveedores.base import ErrorProveedor
 from ..timeline.documento import TOPE_INSTRUCCIONES
-from . import estilo_asas, temas
+from . import colores_boceto, estilo_asas, temas
+from . import pagina_apariencia as visual
 from .pagina_atajos import PaginaAtajos
 from .pagina_cinta import CatalogoCinta, PaginaCinta
 from .selector_temas import SelectorTemas
@@ -44,12 +46,13 @@ DEFECTOS = {
     "interfaz/fuente": "Segoe UI",            # vacío no vale: siempre hay una fuente para la interfaz
     "interfaz/tamano_pct": 100,               # 80 a 150, de a 5: 100 es el 9pt de siempre
     "interfaz/perfil": "personalizado",       # normal, lectura_comoda o personalizado (ver PERFILES)
-    "interfaz/color_texto": "",               # vacío = el del tema; '#rrggbb' lo pisa (si conserva el contraste)
-    "interfaz/color_texto_tenue": "",
-    "interfaz/color_acento": "",
+    **dict.fromkeys(temas.COLORES_VENTANAS, ""),
+    **temas.LETRAS_EXTRA,
     **temas.COLORES_VISOR,
     "boceto/fuente_cotas": "",                # vacío = la fuente de la interfaz
-    "boceto/tamano_cotas_pct": 100,           # 70 a 200, de a 5: el texto de las cotas y etiquetas del boceto
+    "boceto/tamano_cotas_pct": 0,             # 0 sigue a la app; se conservan los porcentajes guardados (70 a 200)
+    "boceto/grosor_lineas_pct": 100,          # 50 a 300: grosor de las líneas del boceto (100 = siempre)
+    "boceto/grosor_cotas_pct": 100,           # 50 a 300: grosor de la línea de medida (100 = siempre)
     # Ayudas de dibujo del boceto (ui/editor_boceto.py › AJUSTES_INFERENCIA); lo mismo en api/herramientas_preferencias.py
     "boceto/inferencias": True, "boceto/restricciones_auto": True, "boceto/sensibilidad_px": 8,
     "boceto/guias_inferencia": True, "boceto/indicadores_inferencia": True, "boceto/etiquetas_inferencia": True,
@@ -64,6 +67,9 @@ DEFECTOS = {
     "general/auto_mirar_boceto": True,
     "general/animar_vistas": True,           # transición de ~250 ms al cambiar de vista (ViewCube, Ajustar, boceto)
     "general/tamano_viewcube": "automatico",
+    "inicio/vista": "cuadricula",               # pantalla de Inicio: cuadrícula o lista
+    "inicio/orden": "apertura",                 # apertura (orden de recientes), modificacion, nombre, tipo, tamano
+    "inicio/orden_desc": True,                  # descendente para fechas/tamaño; ascendente para nombre/tipo
     "general/espacio_repite": False,         # Fusion «Spacebar Repeats Last Command»: la barra espaciadora repite
     "general/info_herramientas": True,
     "general/autoguardado_min": 1,
@@ -101,6 +107,7 @@ DEFECTOS = {
     "graficos/tamano_planos": "normal",
     "graficos/indicador_giro": True,         # cruz en el centro de giro mientras se orbita (como Fusion)
     **estilo_asas.DEFECTOS,                  # P-149: color, tamaño y opacidad de asas y superposiciones del visor
+    **colores_boceto.DEFECTOS,               # colores del boceto y el lienzo (ui/colores_boceto.py)
     "unidades/precision": 3,
     "unidades/precision_angular": 1,
     "unidades/ocultar_ceros": True,
@@ -145,14 +152,7 @@ PRESETS = {
     "calidad": {**_EFECTOS_BASE, "vista/efecto_suelo": True, "vista/efecto_sombra_suelo": True, "vista/efecto_aa": True,
                 "graficos/detalle": "alto", "graficos/dinamico": False},
 }
-# Valores predefinidos de Apariencia (como PRESETS de Gráficos): elegir uno fija la tipografía y los colores juntos.
-# «Lectura cómoda» deja los colores en el tema (su texto es el de mayor contraste que el tema garantiza) y sube la letra.
-_APARIENCIA_BASE = {"interfaz/fuente": "Segoe UI", "interfaz/color_texto": "", "interfaz/color_texto_tenue": "",
-                    "interfaz/color_acento": "", "boceto/fuente_cotas": "", "boceto/tamano_cotas_pct": 100}
-PERFILES = {
-    "normal": {**_APARIENCIA_BASE, "interfaz/tamano_pct": 100},
-    "lectura_comoda": {**_APARIENCIA_BASE, "interfaz/tamano_pct": 120, "boceto/tamano_cotas_pct": 120},
-}  # «personalizado» no fija nada: es el estado al tocar una de esas claves
+PERFILES = temas.PERFILES
 # Teselado por nivel de detalle: (deflexión en mm, ángulo en radianes). Deflexión None = automática según el tamaño
 # de cada pieza (ui/visor3d.deflexion_automatica). El ángulo manda en las piezas redondas: con 0.3 rad, «bajo» y
 # «automático» daban los mismos 17244 triángulos en el modelo del bench (2026-10-09).
@@ -208,7 +208,20 @@ class Preferencias:
         for clave in DEFECTOS:
             if not clave.startswith("vista/") or clave.startswith("vista/efecto_"):
                 self.q.remove(clave)
+        self.q.remove("apariencia/predeterminada")
         temas.configurar_lienzo(self)
+
+    def apariencia_inicial(self):
+        """Se llama una vez al abrir la ventana, nunca al consultar preferencias desde otra herramienta."""
+        texto = self.q.value("apariencia/predeterminada", "", type=str)
+        if texto:
+            try:
+                cambios = espacio.leer_apariencia(json.loads(texto))
+            except (ErrorAPI, ValueError, RecursionError):
+                return
+            for k, v in cambios.items():
+                if self[k] != v:
+                    self[k] = v
 
     # ------------------------------------------------------------ proyectos recientes (panel de datos)
     def recientes(self):
@@ -223,6 +236,35 @@ class Preferencias:
 
     def quitar_reciente(self, ruta):
         self.q.setValue("recientes", [r for r in self.recientes() if r.lower() != str(ruta).lower()])
+        self.alternar_favorito(ruta, False)      # fuera de recientes, fuera de favoritos
+
+    # Favoritos de proyectos (pantalla de Inicio): misma lista normalizada que los recientes.
+    @staticmethod
+    def _clave_ruta(ruta):
+        return Path(ruta).as_posix().lower()
+
+    def favoritos(self):
+        valor = self.q.value("recientes/favoritos", [])
+        if isinstance(valor, str):
+            valor = [valor] if valor else []
+        return [str(v) for v in valor or []]
+
+    def es_favorito(self, ruta):
+        clave = self._clave_ruta(ruta)
+        return any(self._clave_ruta(r) == clave for r in self.favoritos())
+
+    def alternar_favorito(self, ruta, nuevo=None):
+        """Marca o desmarca un favorito sin tocar el archivo; devuelve el estado nuevo."""
+        clave = self._clave_ruta(ruta)
+        lista = self.favoritos()
+        esta = any(self._clave_ruta(r) == clave for r in lista)
+        if nuevo is None:
+            nuevo = not esta
+        lista = [r for r in lista if self._clave_ruta(r) != clave]
+        if nuevo:
+            lista = [str(ruta)] + lista
+        self.q.setValue("recientes/favoritos", lista)
+        return nuevo
 
 
 # ------------------------------------------------------------------ diálogo
@@ -388,215 +430,10 @@ def _combo_fuentes(actual, vacio=None, familias=None):
     return c
 
 
-class _Muestra(QPushButton):
-    """La muestra de un color: el color mismo, pintado (nunca su código). Dice «Del tema» o «Personalizado»; si el
-    color elegido no se pudo aplicar porque se lee mal, lleva el borde rojo."""
 
-    def __init__(self):
-        super().__init__(objectName="campo_color")
-        self._color = QColor("#808080")
-        self._texto = ""
-        self._rechazado = False
-        self.setCursor(Qt.PointingHandCursor)
-        self.setAttribute(Qt.WA_Hover, True)
-
-    def sizeHint(self):                       # sigue el tamaño de letra vigente (Preferencias › Apariencia)
-        m = self.fontMetrics()
-        return QSize(m.horizontalAdvance("Personalizado") + 40, m.height() + 14)
-
-    def poner(self, color, texto, rechazado=False):
-        self._color, self._texto, self._rechazado = QColor(color), texto, rechazado
-        self.update()
-
-    def paintEvent(self, _evento):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        marco = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
-        if self._rechazado:
-            p.setPen(QPen(QColor(temas.color("error")), 2))
-        elif self.hasFocus() or self.underMouse():
-            p.setPen(QPen(QColor(temas.color("acento")), 2))
-        else:
-            p.setPen(QPen(QColor(temas.color("borde")), 1))
-        p.setBrush(self._color)
-        p.drawRoundedRect(marco, 4, 4)
-        fondo = self._color.name()            # letra oscura o clara, la que más contraste tenga con el color
-        oscura = temas.razon_contraste("#101418", fondo) > temas.razon_contraste("#ffffff", fondo)
-        p.setPen(QColor("#101418" if oscura else "#ffffff"))
-        p.drawText(marco.adjusted(10, 0, -10, 0), Qt.AlignVCenter | Qt.AlignLeft, self._texto)
-
-
-PALETA_ASAS = ("#ffb400", "#ff6a00", "#e0245e", "#e02e26", "#b44cf0", "#7a3ff2", "#2680ff", "#1fa8e0", "#1fa84f",
-               "#9acd32", "#ffffff", "#9aa3ad", "#2c4157", "#101418")      # amarillo, naranja, rosa, rojo, violetas, azules, verdes, grises
-
-
-class CampoColor(QWidget):
-    """Color de texto de la interfaz: una muestra del color (el del tema o el elegido) que abre el selector;
-    «Quitar» vuelve al del tema. Nunca muestra el código del color."""
-    cambiado = Signal()
-
-    def __init__(self, token, valor, titulo="Color", fabrica=None):
-        super().__init__()
-        self.token = token
-        self.titulo = titulo
-        self.fabrica = fabrica               # (r, g, b) de 0 a 1 si el vacío es un color propio del programa y no el del tema
-        self.paleta = bool(fabrica)          # P-149: con color de fábrica propio se elige en una paleta de muestras
-        self._valor = temas.normalizar_color(valor) or ""
-        self._rechazado = False              # el color elegido no se pudo aplicar: se lee mal sobre el tema
-        self.boton = _Muestra()
-        self.quitar = QPushButton("Quitar", objectName="quitar_color")
-        self.quitar.setToolTip("Vuelve al color de fábrica." if fabrica else "Vuelve al color del tema.")
-        self.quitar.setVisible(not fabrica)        # la paleta ya trae el color de fábrica como primera muestra
-        self.boton.clicked.connect(self._elegir)
-        self.quitar.clicked.connect(lambda: self.setValue(""))
-        fila = QHBoxLayout(self)
-        fila.setContentsMargins(0, 0, 0, 0)
-        fila.addWidget(self.boton, 1)
-        fila.addWidget(self.quitar)
-        self._pintar()
-
-    def _pintar(self):
-        propio = bool(self._valor)
-        vacio = "" if self.fabrica else "Del tema"            # la muestra de una paleta no lleva texto: es el color
-        base = QColor.fromRgbF(*self.fabrica) if self.fabrica else temas.color(self.token)
-        self.boton.poner(self._valor or base, "" if self.fabrica else "Personalizado" if propio else vacio, self._rechazado)
-        self.boton.setToolTip("Este color no se aplicó: se lee mal sobre el fondo del tema." if self._rechazado
-                              else "Clic para elegir otro color.")
-        self.boton.setAccessibleName(f"{self.titulo}: {'personalizado' if propio else vacio.lower() or 'de fábrica'}")
-        self.quitar.setEnabled(propio)
-
-    def marcar_rechazado(self, rechazado):
-        """El color elegido no se aplicó (se lee mal sobre el tema): la muestra lo dice con el borde rojo."""
-        if rechazado != self._rechazado:
-            self._rechazado = rechazado
-            self._pintar()
-
-    def refrescar(self):
-        self._pintar()
-
-    def _elegir(self):
-        if self.paleta:
-            self._elegir_de_paleta()
-            return
-        self._elegir_otro()
-
-    def _elegir_de_paleta(self):
-        """P-149: una paleta de muestras para tocar (y «Otro color…» para el selector completo)."""
-        from PySide6.QtWidgets import QGridLayout, QMenu, QWidgetAction
-        menu = QMenu(self)
-        panel = QWidget()
-        grilla = QGridLayout(panel)
-        grilla.setSpacing(4)
-        colores = [QColor.fromRgbF(*self.fabrica).name()] + [c for c in PALETA_ASAS if c != QColor.fromRgbF(*self.fabrica).name()]
-        for i, hexa in enumerate(colores):
-            m = QPushButton(objectName="muestra_paleta")
-            m.setFixedSize(26, 26)
-            m.setCursor(Qt.PointingHandCursor)
-            m.setToolTip("Color de fábrica" if i == 0 else "")
-            m.setStyleSheet(f"QPushButton {{ background: {hexa}; border: 2px solid {'#ffffff' if hexa == self._valor else '#00000055'};"
-                            " border-radius: 4px; }")
-            m.clicked.connect(lambda _=False, h=hexa, fab=(i == 0): (self.setValue("" if fab else h), menu.close()))
-            grilla.addWidget(m, i // 6, i % 6)
-        otro = QPushButton("Otro color…")
-        otro.clicked.connect(lambda: (menu.close(), self._elegir_otro()))
-        grilla.addWidget(otro, (len(colores) + 5) // 6, 0, 1, 6)
-        accion = QWidgetAction(menu)
-        accion.setDefaultWidget(panel)
-        menu.addAction(accion)
-        menu.exec(self.boton.mapToGlobal(self.boton.rect().bottomLeft()))
-
-    def _elegir_otro(self):
-        from PySide6.QtWidgets import QColorDialog
-        inicial = QColor.fromRgbF(*self.fabrica) if self.fabrica else QColor(temas.color(self.token))
-        color = QColorDialog.getColor(QColor(self._valor) if self._valor else inicial, self, self.titulo)
-        if color.isValid():
-            self.setValue(color.name())
-
-    def value(self):
-        return self._valor
-
-    def setValue(self, valor):
-        color = temas.normalizar_color(valor) if valor else None
-        color = color or ""
-        if color == self._valor:
-            return
-        self._valor = color
-        self._rechazado = False              # el color nuevo todavía no se evaluó
-        self._pintar()
-        self.cambiado.emit()
-
-
-class CampoColorLienzo(QWidget):
-    cambiado = Signal()
-
-    def __init__(self, clave, valor, titulo):
-        super().__init__()
-        self.clave, self.titulo = clave, titulo
-        self._valor = temas.normalizar_color(valor) or ""
-        self.muestras = []
-        caja = QVBoxLayout(self)
-        caja.setContentsMargins(0, 0, 0, 0)
-        fondo = clave == temas.FONDO_VISOR
-        if fondo:
-            for cantidad in (4, 3):
-                fila = QHBoxLayout()
-                for _ in range(cantidad):
-                    boton = QPushButton(checkable=True, autoDefault=False)
-                    boton.clicked.connect(lambda _=False, b=boton: self.setValue(b.property("color_lienzo")))
-                    fila.addWidget(boton)
-                    self.muestras.append(boton)
-                fila.addStretch()
-                caja.addLayout(fila)
-        fila = QHBoxLayout()
-        if not fondo:
-            self.automatica = QPushButton("Automática", checkable=True, autoDefault=False)
-            self.automatica.clicked.connect(lambda: self.setValue(""))
-            fila.addWidget(self.automatica)
-        self.elegir = QPushButton("Elegir…", autoDefault=False, accessibleName=f"Elegir color: {titulo}")
-        self.elegir.clicked.connect(self._elegir)
-        fila.addWidget(self.elegir)
-        fila.addStretch()
-        caja.addLayout(fila)
-        self.refrescar()
-
-    def changeEvent(self, evento):
-        super().changeEvent(evento)
-        if evento.type() == QEvent.PaletteChange:
-            self.refrescar()
-
-    def refrescar(self):
-        fondo, grilla, _ = temas.colores_lienzo()
-        if self.clave == temas.FONDO_VISOR:
-            base = temas.color("visor_arriba")
-            for boton, (nombre, color) in zip(self.muestras, temas.muestras_fondo(), strict=True):
-                boton.setProperty("color_lienzo", color)
-                boton.setIcon(temas.icono_muestra(color or base))
-                boton.setToolTip(nombre)
-                boton.setAccessibleName(f"Fondo: {nombre}")
-                boton.setChecked(color == self._valor)
-            actual = self._valor or base
-        else:
-            self.automatica.setChecked(not self._valor)
-            actual = self._valor or grilla
-        self.elegir.setIcon(temas.icono_muestra(actual))
-
-    def _elegir(self):
-        fondo, grilla, _ = temas.colores_lienzo()
-        inicial = self._valor or (fondo if self.clave == temas.FONDO_VISOR else grilla)
-        color = QColorDialog.getColor(QColor(inicial), self, self.titulo)
-        if color.isValid():
-            self.setValue(color.name())
-
-    def value(self):
-        return self._valor
-
-    def setValue(self, valor):
-        color = temas.normalizar_color(valor) or ""
-        if color != self._valor:
-            self._valor = color
-            self.cambiado.emit()
-        self.refrescar()
-
+# Los selectores de color viven en campo_color.py (separado para que este archivo no siga creciendo);
+# se re-exportan acá porque el diálogo y pagina_asas.py los leen como `preferencias.*`.
+from .campo_color import PALETA_ASAS, CampoColor, CampoColorLienzo  # noqa: F401
 
 # (página, padre, título en el árbol, descripción, [(clave, etiqueta, tipo, opciones)])
 _MOTIVO_UNICA = {"Idioma del usuario": "OmniCAD está solo en español por ahora.",
@@ -607,10 +444,9 @@ PAGINAS = [
         (None, "Orientación de modelado por defecto", "combo", [("z", "Z hacia arriba")]),
         ("interfaz/modo", "Modo de la interfaz", "combo",
          [("simple", "Simple: cinta con lo de uso común"), ("experto", "Experto: cinta completa")]),
-        ("general/autoguardado_min", "Intervalo de copia de seguridad de recuperación automática (minutos)", "entero", (1, 60)),
+        ("general/autoguardado_min", "Intervalo de guarda automática (minutos)", "entero", (1, 60)),
         ("general/info_herramientas", "Mostrar información de herramientas", "check", None),
-        ("navegador/no_desplegar_al_seleccionar", "Al seleccionar en el visor, no desplegar el navegador "
-         "(solo resaltar en amarillo dónde está)", "check", None),
+        ("navegador/no_desplegar_al_seleccionar", "Al seleccionar en el visor, no desplegar el navegador", "check", None),
         ("general/raton", "Configuración del ratón (encuadre, zoom, órbita)", "combo",
          [("omnicad", "OmniCAD (izquierdo: órbita)"), ("fusion", "Fusion (Mayús + medio: órbita)"),
           ("alias", "Alias (Mayús + Alt + izquierdo: órbita)"),
@@ -624,16 +460,16 @@ PAGINAS = [
         ("general/tipo_orbita", "Tipo de órbita por defecto", "combo",
          [("libre", "Órbita libre"), ("restringida", "Órbita restringida")]),
         ("general/auto_mirar_boceto", "Mirar automáticamente el boceto al crearlo o editarlo", "check", None),
-        ("general/animar_vistas", "Animar las transiciones de vista (ViewCube, Ajustar, mirar al boceto)", "check", None),
         ("general/invertir_zoom", "Invertir dirección de zoom", "check", None),
-        ("general/tamano_viewcube", "Tamaño de ViewCube", "combo",
-         [("automatico", "Automático"), ("grande", "Grande"), ("normal", "Normal"), ("pequeno", "Pequeño"),
-          ("diminuto", "Diminuto")]),
+        (None, "Espacio de trabajo", "acciones_espacio", None),
+    ]),
+    # IMPECABLE (crítica 28/40, P1): lo que se toca poco sale de General y queda bajo su misma rama, a un clic.
+    ("avanzado", "general", "Avanzado", "Ajustes de vista y de agentes IA que se tocan poco; lo de cada día está en General", [
+        ("general/animar_vistas", "Animar las transiciones de vista (ViewCube, Ajustar, mirar al boceto)", "check", None),
         ("general/espacio_repite", "La barra espaciadora repite el último comando", "check", None),
         ("general/puente_agentes", "Permitir que agentes IA controlen OmniCAD (MCP en vivo)", "check", None),
         ("general/puente_codigo", "Permitir también execute_code en vivo (congela la app mientras corre: como mucho 100 s)",
          "check", None),
-        (None, "Espacio de trabajo", "acciones_espacio", None),
     ]),
     ("atajos", None, "Atajos de teclado", "Elegí un comando y pulsá su tecla. Si otro comando ya la usa, se marca en "
      "rojo y no se guarda", [
@@ -655,24 +491,19 @@ PAGINAS = [
         (None, "Estado", "estado_registro", None),
         (None, "Carpeta del registro", "acciones_registro", None),
     ]),
-    ("apariencia", None, "Apariencia", "Fondo y grilla de la vista 3D, tema y texto de la interfaz", [
-        (temas.FONDO_VISOR, "Fondo", "color_lienzo", None),
-        (temas.GRILLA_VISOR, "Grilla", "color_lienzo", None),
+    ("apariencia", None, "Apariencia", "Elegí cómo querés ver OmniCAD", []),
+    ("mis_temas", "apariencia", "Mis temas", "Elegí un tema o guardá tu propia apariencia", [
+        (None, "Guardar, importar o exportar apariencia", "acciones_tema", None),
         ("general/tema", "Tema de la interfaz", "tema", None),
-        (None, "Temas propios", "acciones_tema", None),
-        ("interfaz/perfil", "Perfil de apariencia", "combo",
-         [("personalizado", "Personalizado"), ("normal", "Normal"), ("lectura_comoda", "Lectura cómoda")]),
-        ("interfaz/fuente", "Fuente de la interfaz", "fuente", None),
-        ("interfaz/tamano_pct", "Tamaño del texto", "porcentaje", (80, 150)),
-        ("interfaz/color_texto", "Color del texto", "color", None),
-        ("interfaz/color_texto_tenue", "Color del texto secundario", "color", None),
-        ("interfaz/color_acento", "Color de acento", "color", None),
-        ("boceto/fuente_cotas", "Fuente de las cotas y etiquetas del boceto", "fuente_cotas", None),
-        ("boceto/tamano_cotas_pct", "Tamaño de las cotas y etiquetas del boceto", "porcentaje", (70, 200)),
-        (None, "", "aviso_apariencia", None),
-        (None, "Apariencia", "acciones_apariencia", None),
     ]),
-    ("boceto", None, "Boceto", "Ayudas al dibujar: guías de alineación, capturas y restricciones automáticas. "
+    ("letras", "apariencia", "Letras y tamaños", "Elegí dónde cambiar el tipo de letra y el tamaño", visual.filas("letras")),
+    ("ventanas", "apariencia", "Ventanas y botones", "Colores de los menús, los paneles y los botones", visual.filas("ventanas")),
+    ("vista_3d", "apariencia", "Vista 3D", "Fondo, cuadrícula, piezas y luces de la vista 3D", visual.filas("vista_3d")),
+    ("colores_boceto", "apariencia", "Bocetos y medidas", "Líneas, medidas y símbolos del boceto", visual.filas("colores_boceto")),
+    ("asas", "apariencia", "Selección y herramientas", "Elegí una flecha, una medida o una parte del ejemplo", [
+        (None, "Asas y superposiciones", "pagina_asas", None)]),
+    ("planos", "apariencia", "Planos y dibujos", "Colores que ves al preparar una hoja", visual.filas("planos")),
+    ("boceto", None, "Ayudas de boceto", "Ayudas al dibujar: guías de alineación, capturas y restricciones automáticas. "
      "Ctrl mantenido las apaga un momento; Espacio alterna entre ayudas; Flecha arriba bloquea la guía activa", [
         ("boceto/inferencias", "Ayudas de dibujo (inferencias)", "check", None),
         ("boceto/restricciones_auto", "Dejar restricciones al confirmar (coincidente, horizontal, tangente…)",
@@ -691,10 +522,6 @@ PAGINAS = [
         ("boceto/inf_paralela", "Paralela, perpendicular y colineal a una línea cercana", "check", None),
         ("boceto/inf_igual", "Largo o radio igual al de otra línea o círculo cercano", "check", None),
     ]),
-    ("material", None, "Material", "Preferencias que controlan el material y el aspecto por defecto", [
-        ("material/aspecto", "Aspecto por defecto de los cuerpos", "combo",
-         [("acero", "Acero - Satinado"), ("paleta", "Un color distinto por cuerpo")]),
-    ]),
     ("graficos", None, "Gráficos", "Preferencias que se utilizan para controlar la visualización de gráficos", [
         ("graficos/preset", "Valor predefinido de gráficos", "combo",
          [("rendimiento", "Rendimiento"), ("equilibrado", "Equilibrado"), ("calidad", "Calidad"),
@@ -707,19 +534,11 @@ PAGINAS = [
          [(n, str(n)) for n in (15, 20, 30, 45, 60)]),
         ("graficos/limite_fps", "Límite de cuadros por segundo", "combo",
          [(0, "Sin límite"), (60, "60"), (30, "30 (ahorro de batería)"), (15, "15 (máximo ahorro de batería)")]),
-        ("graficos/luces", "Iluminación de la vista", "combo",
-         [("una", "Una luz"), ("tres", "Tres puntos (principal, relleno y contorno)")]),
         ("graficos/tamano_planos", "Tamaño de planos", "combo",
          [("chico", "Chico"), ("normal", "Normal"), ("grande", "Grande")]),
         ("graficos/indicador_giro", "Mostrar el centro de giro al orbitar", "check", None),
-        ("vista/efecto_suelo", "Plano del suelo", "check", None),
-        ("vista/efecto_sombra_suelo", "Sombra en el suelo", "check", None),
-        ("vista/efecto_reflejo", "Reflejo en el suelo", "check", None),
         ("vista/efecto_aa", "Anti-aliasing", "check", None),
     ]),
-    ("asas", None, "Asas y superposiciones", "Color, tamaño y opacidad de lo que se dibuja sobre el visor: asas, "
-     "cajas de valor, vista previa, selección y resaltado. Se ve al instante en la vista previa, antes de Aceptar", [
-        (None, "", "pagina_asas", None)]),
     ("valores", None, "Visualización de unidad y valor", "Preferencias que controlan cómo se muestran las unidades y los valores", [
         ("unidades/precision", "Precisión general", "combo",
          [(n, "0" if n == 0 else "0." + "123456"[:n]) for n in range(6)]),
@@ -770,7 +589,8 @@ PAGINAS = [
 AVANZADAS_ASISTENTE = ("asistente/modo", "asistente/base_url", "asistente/ruta_claude_code", "asistente/ruta_codex",
                        "asistente/ruta_opencode", "asistente/imagenes", "asistente/ver_herramientas",
                        "asistente/instrucciones")
-CLAVES_GRAFICOS = tuple(clave for pagina, *_r, filas in PAGINAS if pagina == "graficos" for clave, *_x in filas if clave)
+CLAVES_GRAFICOS = tuple(clave for pagina, *_r, filas in PAGINAS if pagina == "graficos"
+                        for clave, *_x in filas if clave) + espacio.VISTA
 # Preferencias › Registro de uso: tooltip corto y una línea de ayuda bajo la fila, para todas las opciones.
 AYUDAS_REGISTRO = {
     "general/registro_uso": ("Guarda en esta PC qué comandos usaste y por qué falló algo. No se envía nada.",
@@ -790,13 +610,26 @@ AYUDAS_REGISTRO = {
     "registro/memoria_cada_s": ("Cada cuántos segundos se mide la memoria (también se mide si salta un 5 %).",
                                  "5 a 300 segundos; de fábrica 30."),
 }
+# LOOP V2 (clarify): ayuda por campo en las claves sensibles de General y Avanzado, con el mismo mecanismo que Registro.
+AYUDAS_GENERAL = {
+    "general/autoguardado_min": ("Cada cuánto se guarda una copia de recuperación del diseño.",
+                                 "Si OmniCAD se cierra sin guardar, el diseño se recupera desde la última copia automática."),
+    "general/espacio_repite": ("La barra espaciadora repite el último comando en vez de abrir Boceto sobre la cara.",
+                               "Encendida, Espacio repite el último comando y deja de ser «Boceto sobre la cara»."),
+    "general/puente_agentes": ("Un programa externo (agente de IA) puede controlar OmniCAD mientras está abierto.",
+                               "Apagado por defecto. Encendelo solo si sabés qué programa se va a conectar."),
+    "general/puente_codigo": ("Código externo puede correr Python en la interfaz en vivo.",
+                              "Apagado por defecto. Encendido, la interfaz se congela mientras el código corre (como mucho 100 s)."),
+}
 _OPCION_REGISTRO = {clave: opcion for opcion, clave in registro_uso.CLAVES_PREFS.items()}
 CLAVES_REGISTRO = tuple(["general/registro_uso"] + list(registro_uso.CLAVES_PREFS.values()))
 CLAVES_ASAS = estilo_asas.CLAVES      # Asas y superposiciones: al instante, como Gráficos y Apariencia
+CLAVES_LIENZO = colores_boceto.CLAVES  # Colores del boceto y el lienzo: al instante, como Asas
 # Apariencia al instante (como Gráficos): cada cambio se escribe y se ve; Cancelar vuelve a lo que había.
-CLAVES_APARIENCIA = ("interfaz/perfil", "interfaz/fuente", "interfaz/tamano_pct", "interfaz/color_texto",
-                     "interfaz/color_texto_tenue", "interfaz/color_acento", "boceto/fuente_cotas",
-                     "boceto/tamano_cotas_pct", *temas.COLORES_VISOR)
+CLAVES_APARIENCIA = ("interfaz/perfil", "interfaz/fuente", "interfaz/tamano_pct", *temas.COLORES_VENTANAS,
+                     *temas.LETRAS_EXTRA, "boceto/fuente_cotas",
+                     "boceto/tamano_cotas_pct", "boceto/grosor_lineas_pct", "boceto/grosor_cotas_pct",
+                     *temas.COLORES_VISOR)
 
 
 def _combo_temas(actual):
@@ -828,6 +661,7 @@ class DialogoPreferencias(QDialog):
     apariencia_cambiada = Signal()     # vista previa: fuente o tamaño de la interfaz ya escritos en prefs
     graficos_cambiados = Signal()      # vista previa: Preferencias › Gráficos ya escritas en prefs (al instante)
     asas_cambiadas = Signal()          # vista previa: Preferencias › Asas y superposiciones ya escritas en prefs
+    colores_cambiados = Signal()       # vista previa: Preferencias › Colores del boceto y el lienzo ya escritas en prefs
     conexion_probada = Signal(str)     # Asistente IA › Probar conexión: el resultado, desde el hilo de la prueba
     modelos_listos = Signal(object, object)   # Asistente IA › Modelo: (pedido, resultado), desde el hilo que los lista
     rutas_listas = Signal(object)      # Asistente IA › rutas de los CLI: {tipo: ruta o None}, desde el hilo que las busca
@@ -856,17 +690,27 @@ class DialogoPreferencias(QDialog):
         self._pendientes = {}          # índice de la pila → (filas, descripción) de las páginas sin armar
         self._indice_de_clave = {}     # clave → índice de su página
         self.aviso_tema = None         # QLabel bajo las tarjetas de temas: contraste, avisos y confirmaciones
-        self.aviso_apariencia = None   # QLabel de Apariencia: colores de texto rechazados por contraste
+        self.aviso_apariencia = QLabel(objectName="aviso_apariencia", wordWrap=True)
+        temas.poner_rol(self.aviso_apariencia, "error")
+        self.aviso_apariencia.hide()
+        self.paginas_visuales = {}
+        self._predeterminado = prefs.q.value("apariencia/predeterminada", "", type=str)
+        self._antes_del_propio = None
 
-        self.arbol = QTreeWidget()
+        self.arbol = QTreeWidget(objectName="arbol_preferencias")   # UX-PREF: tarjeta del árbol de páginas
         self.arbol.setHeaderHidden(True)
+        self.arbol.setIndentation(14)
         self.arbol.setFixedWidth(min(320, round(270 * prefs["interfaz/tamano_pct"] / 100)))
         self.cabecera = QLabel(objectName="cabecera_pref", alignment=Qt.AlignCenter, wordWrap=True)
         self.pila = QStackedWidget(objectName="pagina_pref")
-        self.desplazador = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
+        self.desplazador = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame,
+                                       objectName="contenido_preferencias")   # UX-PREF: tarjeta del contenido
+        self.desplazador.setAttribute(Qt.WA_StyledBackground, True)
         self.desplazador.setWidget(self.pila)
+        self.desplazador.viewport().installEventFilter(self)
         items = {}
         self._items = items
+        self._indice_busqueda = []
         for pagina, padre, titulo, descripcion, filas in PAGINAS:
             it = QTreeWidgetItem([titulo])
             indice = self.pila.count()
@@ -874,53 +718,124 @@ class DialogoPreferencias(QDialog):
             (items[padre].addChild(it) if padre else self.arbol.addTopLevelItem(it))
             items[pagina] = it
             self.pila.addWidget(QWidget())                  # REN-08: la página se arma la primera vez que se muestra
-            self._pendientes[indice] = (filas, descripcion)
-            for clave, _etiqueta, tipo, _opciones in filas:
+            self._pendientes[indice] = (pagina, filas, descripcion)
+            self._indexar(pagina, titulo, descripcion)
+            for clave, etiqueta, tipo, opciones in filas:
                 if clave:
                     self._indice_de_clave[clave] = indice
                 if tipo == "pagina_asas":
                     self._indice_de_clave.update(dict.fromkeys(CLAVES_ASAS, indice))
+                    for grupo, (nombre, *_, ayuda) in estilo_asas.GRUPOS.items():
+                        self._indexar(pagina, nombre, ayuda, estilo_asas.clave(grupo, "color"))
+                if etiqueta:
+                    zona = next((n for n, grupo in visual.GRUPOS.get(pagina, {}).items()
+                                 if any(k == clave for k, *_ in grupo)), "")
+                    ayuda = colores_boceto.GRUPOS[opciones][-1] if tipo == "lienzo" else ""
+                    self._indexar(pagina, f"{zona} · {etiqueta}" if zona else etiqueta, ayuda, clave)
         self.arbol.expandAll()
-        self.buscar = QLineEdit(placeholderText="Buscar en preferencias…", clearButtonEnabled=True)
+        self.buscar = QLineEdit(objectName="buscar_preferencias", placeholderText="Buscar en preferencias…",
+                                clearButtonEnabled=True)
+        self.coincidencias = QComboBox(accessibleName="Ajustes encontrados")
+        self.coincidencias.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.coincidencias.hide()
+        self.coincidencias.activated.connect(self._mostrar_coincidencia)
         self.buscar.textChanged.connect(self._buscar)
         # Gráficos al instante: cada cambio se escribe y se ve en la vista; Cancelar vuelve a lo que había.
         self._sincronizando = False
-        self._graficos_originales = {k: prefs[k] for k in CLAVES_GRAFICOS}
-        self._apariencia_originales = {k: prefs[k] for k in CLAVES_APARIENCIA}
-        self._asas_originales = {k: prefs[k] for k in CLAVES_ASAS}
+        self._recordar_confirmados()
+        colores_boceto.aplicar(prefs)
+        estilo_asas.aplicar(prefs)
         self.arbol.currentItemChanged.connect(self._ir)
-        self.arbol.setCurrentItem(items.get(inicial, items["general"]))    # p. ej. "valores" desde la barra de unidades
+        if inicial == "material":
+            self.ir_a_ajuste("vista_3d", "material/aspecto")
+        else:
+            self.arbol.setCurrentItem(items.get(inicial, items["general"]))
 
         cuerpo = QHBoxLayout()
         izq = QVBoxLayout()
-        izq.addWidget(self.buscar)              # F16: buscador arriba del árbol de preferencias
-        izq.addWidget(self.arbol)
+        # LOOP V2: el buscador vive adentro de la tarjeta del árbol, no flotando arriba de ella.
+        caja_arbol = QWidget(objectName="contenedor_arbol_preferencias")
+        col_arbol = QVBoxLayout(caja_arbol)
+        col_arbol.setContentsMargins(6, 6, 6, 6)
+        col_arbol.setSpacing(6)
+        col_arbol.addWidget(self.buscar)              # F16: buscador arriba del árbol de preferencias
+        col_arbol.addWidget(self.coincidencias)
+        col_arbol.addWidget(self.arbol, 1)
+        izq.addWidget(caja_arbol, 1)
         cuerpo.addLayout(izq)
         derecha = QVBoxLayout()
         derecha.addWidget(self.cabecera)
         derecha.addWidget(self.desplazador, 1)
+        derecha.addWidget(self.aviso_apariencia)
         cuerpo.addLayout(derecha, 1)
 
-        self.b_restablecer = QPushButton("Restablecer valores por defecto")
-        self.b_aplicar = QPushButton("Aplicar")
+        self.b_restablecer = QPushButton("Restablecer todo…")
+        self.b_restablecer.setToolTip("Restablece todas las preferencias, incluidos los atajos y la cinta.")
+        self.b_aplicar = QPushButton("Aplicar", objectName="boton_secundario")   # IMPECABLE P3: misma caja que Cancelar en las tarjetas
         self.b_aceptar = QPushButton("Aceptar", objectName="boton_primario")
-        self.b_cancelar = QPushButton("Cancelar")
-        self.b_restablecer.clicked.connect(self._restablecer)
+        self.b_cancelar = QPushButton("Cancelar", objectName="boton_secundario")
+        self.b_restablecer.clicked.connect(self._confirmar_restablecer)
         self.b_aplicar.clicked.connect(self._aplicar)
         self.b_aceptar.clicked.connect(self._aceptar)
         self.b_cancelar.clicked.connect(self.reject)
         self.b_aceptar.setDefault(True)
         self.b_aplicar.setEnabled(False)
         self.b_aplicar.setToolTip("Todavía no cambiaste nada.")       # P-157: lo grisado dice por qué
+        # Barra de espera: al cambiar un tema o color, la ventana tarda en repintar todo (0,3-1 s);
+        # sin esto no se sabe si hay que esperar. Se muestra al instante y la oculta la ventana al terminar.
+        self.espera = QWidget()
+        fila_espera = QHBoxLayout(self.espera)
+        fila_espera.setContentsMargins(0, 0, 0, 0)
+        fila_espera.setSpacing(6)
+        texto_espera = QLabel("Aplicando…")
+        temas.poner_rol(texto_espera, "tenue")
+        self.barra_espera = QProgressBar(minimum=0, maximum=0, textVisible=False, accessibleName="Aplicando el cambio",
+                                         toolTip="Aplicando el cambio en la ventana…")
+        self.barra_espera.setFixedWidth(150)
+        fila_espera.addWidget(texto_espera)
+        fila_espera.addWidget(self.barra_espera)
+        self.espera.setVisible(False)
+        for senal in (self.tema_elegido, self.apariencia_cambiada, self.graficos_cambiados,
+                      self.asas_cambiadas, self.colores_cambiados):
+            senal.connect(lambda *_a: self.mostrar_espera(True))
         botones = QHBoxLayout()
+        botones.setContentsMargins(2, 8, 2, 6)
         botones.addWidget(self.b_restablecer)
+        botones.addWidget(self.espera)
         botones.addStretch(1)
-        for b in (self.b_aplicar, self.b_aceptar, self.b_cancelar):
+        for b in (self.b_aplicar, self.b_cancelar, self.b_aceptar):
             botones.addWidget(b)
+        pie = QWidget(objectName="pie_preferencias")       # UX-PREF: banda del pie, como en las tarjetas
+        pie.setLayout(botones)
 
         lay = QVBoxLayout(self)
         lay.addLayout(cuerpo, 1)
-        lay.addLayout(botones)
+        lay.addWidget(pie)
+
+    def eventFilter(self, objeto, evento):
+        if evento.type() == QEvent.Resize and objeto is self.desplazador.viewport():
+            self._ajustar_temas()
+        return super().eventFilter(objeto, evento)
+
+    def _ajustar_temas(self):
+        if not hasattr(self, "selector_temas") or not hasattr(self, "_botones_tema"):
+            return
+        if getattr(self, "_ajustando_temas", False):
+            return
+        self._ajustando_temas = True
+        try:
+            ancho = self.desplazador.viewport().width() - 44
+            self.selector_temas.ajustar(ancho)
+            fila = self._botones_tema
+            n = min(3, fila.count())
+            if n:
+                minimo = sum((fila.itemAt(i).widget().sizeHint().width() if fila.itemAt(i).widget() else 0)
+                             for i in range(n)) + (n - 1) * fila.spacing()
+                direccion = QBoxLayout.LeftToRight if minimo <= ancho else QBoxLayout.TopToBottom
+                if fila.direction() != direccion:
+                    fila.setDirection(direccion)
+        finally:
+            self._ajustando_temas = False
 
     def _armar(self, indice):
         """REN-08: arma la página `indice` si todavía no se armó y engancha sus controles de vista previa."""
@@ -932,7 +847,14 @@ class DialogoPreferencias(QDialog):
         actual = self.pila.currentIndex()
         self.pila.removeWidget(vacia)
         vacia.deleteLater()
-        self.pila.insertWidget(indice, self._pagina(*pendiente))
+        pagina, filas, descripcion = pendiente
+        if pagina in visual.GRUPOS:
+            contenido = visual.PaginaApariencia(pagina, self)
+            self.paginas_visuales[pagina] = contenido
+        else:
+            contenido = self._pagina(filas, descripcion)
+        contenido.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.pila.insertWidget(indice, contenido)
         if actual == indice:
             self.pila.setCurrentIndex(indice)
         for k in set(self.controles) - antes:
@@ -950,7 +872,11 @@ class DialogoPreferencias(QDialog):
                     c.valueChanged.connect(lambda *_a, k=k: self._apariencia_cambiada(k))
             elif k in CLAVES_ASAS:
                 (c.cambiado if isinstance(c, CampoColor) else c.valueChanged).connect(self._asas_cambiado)
-        self._mostrar_aviso_apariencia()          # un color guardado que se lee mal se marca desde que se abre
+            elif k in CLAVES_LIENZO:
+                c.cambiado.connect(self._colores_cambiado)
+        if pagina in visual.GRUPOS or pagina == "mis_temas":
+            self._refrescar_muestras()
+            self._ajustar_temas()
 
     def _armar_de_clave(self, clave):
         if clave in self._indice_de_clave:
@@ -960,20 +886,56 @@ class DialogoPreferencias(QDialog):
         for indice in list(self._pendientes):
             self._armar(indice)
 
+    @staticmethod
+    def _normalizar(texto):
+        return "".join(c for c in unicodedata.normalize("NFD", texto.casefold()) if not unicodedata.combining(c))
+
+    def _indexar(self, pagina, titulo, descripcion, clave=None):
+        texto = self._normalizar(f"{titulo} {descripcion} {clave or ''}").replace("_", " ")
+        self._indice_busqueda.append((pagina, clave, titulo, texto))
+
     def _buscar(self, texto):
-        """F16 (FreeCAD 1.0: buscador dentro de Preferencias): atenua las páginas sin coincidencias y
-        salta a la primera que tiene una. Busca en el título, la descripción y las etiquetas de las
-        filas, sin distinguir mayúsculas."""
-        t = texto.strip().lower()
-        primera = None
-        for pagina, _padre, titulo, descripcion, filas in PAGINAS:
-            coincide = (not t or t in titulo.lower() or t in descripcion.lower()
-                        or any(t in str(f[0]).lower() or t in str(f[1]).lower() for f in filas))
-            self._items[pagina].setDisabled(not coincide)
-            if coincide and t and primera is None:
-                primera = self._items[pagina]
-        if primera is not None:
-            self.arbol.setCurrentItem(primera)
+        palabras = self._normalizar(texto).replace("_", " ").split()
+        self.coincidencias.clear()
+        paginas = set()
+        if palabras:
+            for pagina, clave, titulo, indice in self._indice_busqueda:
+                if all(p in indice for p in palabras):
+                    paginas.add(pagina)
+                    self.coincidencias.addItem(titulo, (pagina, clave))
+            # Qt no permite elegir un hijo si su rama está desactivada.
+            paginas.update(padre for pagina, padre, *_ in PAGINAS if padre and pagina in paginas)
+        for pagina, it in self._items.items():
+            it.setDisabled(bool(palabras) and pagina not in paginas)
+        self.coincidencias.setVisible(bool(palabras))
+        if paginas:
+            tenia_foco = self.buscar.hasFocus()
+            self._mostrar_coincidencia(0)
+            if tenia_foco:      # seguir escribiendo la búsqueda no debe cambiar de campo
+                self.buscar.setFocus(Qt.OtherFocusReason)
+                # Armar la página a veces suelta el foco en un evento diferido: se devuelve al terminar la tanda.
+                QTimer.singleShot(0, self, self._restaurar_foco_buscar)
+        elif palabras:
+            self.coincidencias.addItem("Sin resultados")
+
+    def _restaurar_foco_buscar(self):
+        self.activateWindow()
+        self.buscar.setFocus(Qt.OtherFocusReason)
+
+    def _mostrar_coincidencia(self, indice):
+        if datos := self.coincidencias.itemData(indice):
+            self.ir_a_ajuste(*datos, enfocar=False)
+
+    def ir_a_ajuste(self, pagina, clave, enfocar=True):
+        if enfocar:
+            self.buscar.clear()
+        self.arbol.setCurrentItem(self._items[pagina])
+        if clave and pagina in self.paginas_visuales:
+            self.paginas_visuales[pagina].elegir(clave, enfocar)
+        elif clave in CLAVES_ASAS:
+            self.pagina_asas.elegir(clave)
+        elif clave and (control := self.controles.get(clave)) and control.parentWidget():
+            self.desplazador.ensureWidgetVisible(control)
 
     def _pagina(self, filas, descripcion):
         w = QWidget()
@@ -1031,10 +993,7 @@ class DialogoPreferencias(QDialog):
                 form.addRow(texto, self._acciones_registro())
                 continue
             if tipo == "acciones_tema":
-                form.addRow(texto, self._acciones_tema())
-                continue
-            if tipo == "acciones_apariencia":
-                form.addRow(texto, self._acciones_apariencia())
+                form.addRow(self._acciones_tema())
                 continue
             if tipo == "acciones_espacio":
                 form.addRow(texto, self._acciones_espacio())
@@ -1046,7 +1005,7 @@ class DialogoPreferencias(QDialog):
                 self.controles[clave] = c
                 continue
             if tipo == "fuente_cotas":
-                c = _combo_fuentes(actual, "La de la interfaz")
+                c = _combo_fuentes(actual, "Igual que la app")
                 c.currentIndexChanged.connect(self._cambio)
                 form.addRow(texto, c)
                 self.controles[clave] = c
@@ -1057,17 +1016,11 @@ class DialogoPreferencias(QDialog):
                             tickPosition=QSlider.TickPosition.TicksBelow, tickInterval=max(1, (maximo - minimo) // 5))
                 c.setValue(int(actual))
                 c.setMinimumWidth(180)
-                if clave == "interfaz/tamano_pct":
-                    valor = QSpinBox(objectName="tamano_texto", minimum=minimo, maximum=maximo,
-                                     singleStep=c.singleStep(), suffix=" %", value=c.value(),
-                                     accessibleName=etiqueta, keyboardTracking=False)
-                    valor.valueChanged.connect(c.setValue)
-                    c.valueChanged.connect(valor.setValue)
-                else:
-                    valor = QLabel(f"{c.value()} %", objectName="valor_porcentaje", alignment=Qt.AlignRight | Qt.AlignVCenter)
-                    valor.setMinimumWidth(48)
-                    temas.poner_rol(valor, "tenue")
-                    c.valueChanged.connect(lambda v, l=valor: l.setText(f"{v} %"))
+                valor = QSpinBox(objectName="tamano_texto", minimum=minimo, maximum=maximo,
+                                 singleStep=c.singleStep(), suffix=" %", value=c.value(),
+                                 accessibleName=etiqueta, keyboardTracking=False)
+                valor.valueChanged.connect(c.setValue)
+                c.valueChanged.connect(valor.setValue)
                 c.valueChanged.connect(self._cambio)
                 fila = QHBoxLayout()
                 fila.addWidget(c, 1)
@@ -1077,6 +1030,7 @@ class DialogoPreferencias(QDialog):
                 continue
             if tipo == "color":
                 c = CampoColor(clave.split("interfaz/color_")[-1], actual, etiqueta)
+                texto.setToolTip(temas.DESCRIPCION_COLORES[c.token].capitalize())
                 c.cambiado.connect(self._cambio)
                 c.cambiado.connect(lambda *_a, k=clave: self._apariencia_cambiada(k))
                 form.addRow(texto, c)
@@ -1097,10 +1051,12 @@ class DialogoPreferencias(QDialog):
                 self.controles.update(self.pagina_asas.controles)
                 form.addRow(self.pagina_asas)
                 continue
-            if tipo == "aviso_apariencia":
-                self.aviso_apariencia = QLabel(objectName="aviso_apariencia", wordWrap=True)
-                temas.poner_rol(self.aviso_apariencia, "tenue")
-                form.addRow(self.aviso_apariencia)
+            if tipo == "lienzo":
+                texto.setToolTip(colores_boceto.GRUPOS[opciones][-1])
+                c = CampoColor(clave, actual, etiqueta, colores_boceto.fabrica_rgb(opciones))
+                c.cambiado.connect(self._cambio)
+                self.controles[clave] = c
+                form.addRow(texto, c)
                 continue
             if tipo == "tema":
                 c = _combo_temas(actual)
@@ -1121,6 +1077,9 @@ class DialogoPreferencias(QDialog):
                 continue
             if tipo == "combo":
                 c = _combo(opciones, actual)
+                if clave == "boceto/tamano_cotas_pct" and 70 <= actual <= 200 and c.findData(actual) < 0:
+                    c.addItem(f"{actual} %", actual)    # porcentaje exacto del antiguo deslizador
+                    c.setCurrentIndex(c.count() - 1)
                 c.setEnabled(len(opciones) > 1)
                 if len(opciones) == 1:          # P-157: lo grisado dice por qué
                     motivo = _MOTIVO_UNICA.get(etiqueta, "Hoy hay una sola opción.")
@@ -1239,7 +1198,7 @@ class DialogoPreferencias(QDialog):
     # ------------------------------------------------------------ registro de uso
     def _ayuda(self, clave, control, form):
         """Tooltip corto, qué es (F1) y una línea de ayuda debajo de la fila."""
-        texto = AYUDAS_REGISTRO.get(clave)
+        texto = AYUDAS_REGISTRO.get(clave) or AYUDAS_GENERAL.get(clave)
         if texto is None:
             return
         control.setToolTip(texto[0])
@@ -1302,16 +1261,6 @@ class DialogoPreferencias(QDialog):
         self._cambio()
 
     # ------------------------------------------------------------ apariencia
-    def _acciones_apariencia(self):
-        fila = QHBoxLayout()
-        restablecer = QPushButton("Restablecer apariencia")
-        restablecer.setToolTip("Vuelve la fuente y el tamaño a los valores de fábrica. El tema elegido no cambia.")
-        restablecer.clicked.connect(self._restablecer_apariencia)
-        fila.addWidget(restablecer)
-        fila.addStretch(1)
-        self.b_restablecer_apariencia = restablecer
-        return fila
-
     def _perfil_cambiado(self, *_):
         """Elegir un perfil pone sus valores en los controles; después se escriben y se ve en el acto."""
         if self._sincronizando:
@@ -1330,72 +1279,87 @@ class DialogoPreferencias(QDialog):
         """Vista previa como el tema: escribe las claves de Apariencia y la ventana reaplica el estilo en el acto."""
         if self._sincronizando:
             return
-        if clave not in (None, "interfaz/perfil"):
+        valores = self._valores()
+        if clave in PERFILES["normal"]:
             perfil = self.prefs["interfaz/perfil"]
-            if perfil in PERFILES and any(self._valores()[k] != v for k, v in PERFILES[perfil].items()):
+            if perfil in PERFILES and any(valores[k] != v for k, v in PERFILES[perfil].items()):
                 self._sincronizando = True           # tocar una clave del perfil lo pasa a «Personalizado»
                 try:
-                    self._poner("interfaz/perfil", "personalizado")
+                    valores["interfaz/perfil"] = "personalizado"
+                    self._poner("interfaz/perfil", valores["interfaz/perfil"])
                 finally:
                     self._sincronizando = False
-        valores = self._valores()
-        for clave in CLAVES_APARIENCIA:
-            self.prefs[clave] = valores[clave]
-        for clave in temas.COLORES_VISOR:
-            self.controles[clave].refrescar()
-        self._mostrar_aviso_apariencia()
+        for k in valores.keys() & CLAVES_APARIENCIA:
+            if self.prefs[k] != valores[k]:
+                self.prefs[k] = valores[k]
+        self._refrescar_muestras()
         self.apariencia_cambiada.emit()
 
-    def _mostrar_aviso_apariencia(self, *_):
-        """Lo que no se aplicó por contraste (o por formato), en criollo y sin códigos. La muestra de cada color
-        rechazado se marca en rojo."""
-        if self.aviso_apariencia is None:
-            return
-        valores = {clave.split("interfaz/color_")[-1]: self.prefs[clave]
-                   for clave in CLAVES_APARIENCIA if clave.startswith("interfaz/color_")}
-        base, _avisos = temas.resolver(temas.clave_activa())      # el tema sin los colores pisados
-        _aplicables, rechazos = temas.colores_texto(base["colores"], valores)
+    def tema_actual(self):
+        combo = self.controles.get("general/tema")
+        return combo.currentData() if combo else self.prefs["general/tema"]
+
+    def _refrescar_muestras(self):
+        """Resuelve el color antes del repintado diferido de la ventana. Solo toca las páginas abiertas."""
+        base = temas.resolver(self.tema_actual())[0]
+        valores = {t: self.prefs[k] for k, t in temas.COLORES_VENTANAS.items()}
+        aplicables, rechazos = temas.colores_texto(base["colores"], valores)
+        self.paleta = {**base["colores"], **aplicables}
+        self.fondo = temas.fondo_efectivo(self.prefs[temas.FONDO_VISOR], self.prefs[temas.GRILLA_VISOR],
+                                         self.paleta, base.get("base"))
         rechazados = {token for token, _valor, _detalle in rechazos}
-        for token in valores:
-            campo = self.controles.get(f"interfaz/color_{token}")
-            if isinstance(campo, CampoColor):
-                campo.marcar_rechazado(token in rechazados)
+        for k, campo in self.controles.items():
+            if k in temas.COLORES_VENTANAS:
+                campo._rechazado = campo.token in rechazados
+                campo.base = base["colores"][campo.token]
+                campo.refrescar()
+            elif k in temas.COLORES_VISOR:
+                campo.refrescar((*self.fondo, self.paleta["visor_arriba"]))
+            elif k in colores_boceto.DEFECTOS:
+                g = k.split("/")[1].removesuffix("_color")
+                campo.fabrica = colores_boceto.automatico(g, self.fondo[2], self.fondo[0])
+                campo.refrescar()
+        for pagina in self.paginas_visuales.values():
+            pagina.mini.update()
         nombres = {"texto": "del texto", "texto_tenue": "del texto secundario", "acento": "del acento"}
         mas = "claro" if temas.luminancia(base["colores"]["panel"]) < 0.18 else "oscuro"
-        partes = []
-        for token, _valor, detalle in rechazos:
-            if isinstance(detalle, str):          # no es un color válido (llegó por la API, no por el selector)
-                partes.append(f"⚠ El color {nombres[token]} no es válido y no se aplicó.")
-            else:
-                partes.append(f"⚠ El color {nombres[token]} se lee mal sobre el fondo del tema y no se aplicó. "
-                              f"Probá uno más {mas}.")
-        self.aviso_apariencia.setText("\n".join(partes) or "Los colores vacíos usan los del tema elegido.")
-        temas.poner_rol(self.aviso_apariencia, "error" if rechazos else "tenue")
+        aviso = ""
+        if rechazos:
+            t = rechazos[0][0]
+            aviso = (f"⚠ El color {nombres[t]} se lee mal. Probá uno más {mas}." if t in nombres else
+                     "⚠ Poco contraste. Se usa el color del tema.")
+        self.aviso_apariencia.setText(aviso)
+        self.aviso_apariencia.setVisible(bool(aviso))
 
     def _restablecer_apariencia(self):
-        self._sincronizando = True
-        try:
-            for clave in CLAVES_APARIENCIA:
-                self._poner(clave, DEFECTOS[clave])
-        finally:
-            self._sincronizando = False
-        self._apariencia_cambiada()
-        self.b_aplicar.setEnabled(True)
+        self._predeterminado = ""
+        self._antes_del_propio = None
+        self._poner_apariencia({k: DEFECTOS[k] for k in (*espacio.APARIENCIA, "general/tema")})
+        self._mostrar_aviso_tema(temas.DEFECTO, "Apariencia de fábrica. Aceptá para conservarla.")
 
     # ------------------------------------------------------------ temas
     def _acciones_tema(self):
-        caja = QVBoxLayout()
-        abrir = QPushButton("Abrir carpeta de temas")
-        abrir.setToolTip("Los temas propios son archivos .json en esa carpeta; aparecen en la lista al reabrir "
-                         "Preferencias.")
-        abrir.clicked.connect(self._abrir_carpeta_temas)
-        exportar = QPushButton("Exportar plantilla")
-        exportar.setToolTip("Guarda el tema elegido como un .json con todos sus colores, para editarlo y hacer el tuyo.")
-        exportar.clicked.connect(self._exportar_plantilla)
-        for b in (abrir, exportar):          # uno debajo del otro: con letra grande entran en una ventana chica
-            caja.addWidget(b, 0, Qt.AlignLeft)
-        self.b_abrir_temas, self.b_exportar_tema = abrir, exportar
-        return caja
+        self._botones_tema = fila = QHBoxLayout()
+        guardar = QPushButton("Guardar como nuevo…", autoDefault=False)
+        guardar.clicked.connect(lambda: self._guardar_tema())
+        self.guardar_cambios = QPushButton("Guardar cambios", autoDefault=False)
+        self.guardar_cambios.clicked.connect(lambda: self._guardar_tema(actualizar=True))
+        mas = QPushButton("Más opciones", autoDefault=False)
+        menu = QMenu(mas)
+        mas.setMenu(menu)
+        menu.addAction("Usar como predeterminado", self._hacer_predeterminado)
+        self.volver = menu.addAction("Volver a mi predeterminado", self._volver_predeterminado)
+        self.volver.setEnabled(bool(self._predeterminado))
+        menu.addSeparator()
+        menu.addAction("Exportar apariencia…", lambda: self._guardar_config_json())
+        menu.addAction("Importar apariencia…", lambda: self._cargar_config_json())
+        menu.addAction("Abrir carpeta de temas", self._abrir_carpeta_temas)
+        menu.addSeparator()
+        self.b_restablecer_apariencia = menu.addAction("Restablecer apariencia de fábrica", self._restablecer_apariencia)
+        for b in (guardar, self.guardar_cambios, mas):
+            fila.addWidget(b)
+        fila.addStretch(1)
+        return fila
 
     # ------------------------------------------------------------ asistente IA
     def _estado_clave(self, *_):
@@ -1624,17 +1588,38 @@ class DialogoPreferencias(QDialog):
         temas.poner_rol(self.resultado_conexion, "ok" if texto.startswith("✓") else "error")
 
     def _tema_cambiado(self, *_):
+        if self._sincronizando:
+            return
         clave = self.controles["general/tema"].currentData()
+        if clave.startswith(temas.PREFIJO_USUARIO):
+            try:
+                datos = espacio.cargar_archivo(self._ruta_tema(clave))
+                if "preferencias" in datos:
+                    cambios = espacio.leer_apariencia(datos)
+                    cambios["general/tema"] = clave
+                    if self._antes_del_propio is None:
+                        self._antes_del_propio = {k: self.prefs[k] for k in espacio.APARIENCIA}
+                    self._poner_apariencia(cambios)
+                    return
+            except (OSError, ErrorAPI):
+                self._recargar_temas(self.prefs["general/tema"])
+                self._mostrar_aviso_tema(self.tema_actual(), "⚠ No se pudo leer el tema.")
+                return
+        if self._antes_del_propio is not None:
+            cambios, self._antes_del_propio = self._antes_del_propio, None
+            self._poner_apariencia({**cambios, "general/tema": clave})
+            return
         self._mostrar_aviso_tema(clave)
         self.tema_elegido.emit(clave)              # la ventana aplica el tema en el acto: lo que sigue ya lo ve
-        for control in self.controles.values():
-            if isinstance(control, CampoColor):
-                control.refrescar()                # la muestra «Del tema» toma los colores del tema elegido
-        self._mostrar_aviso_apariencia()
+        self._refrescar_muestras()
 
     def _mostrar_aviso_tema(self, clave, extra=""):
         """Texto bajo las tarjetas: lo que no cierra del tema elegido (contraste, archivos ignorados) y `extra`."""
         tema, avisos = temas.resolver(clave)
+        self.guardar_cambios.setEnabled(tema["usuario"] and clave == tema["clave"])
+        self.guardar_cambios.setToolTip("Actualiza el tema que guardaste." if self.guardar_cambios.isEnabled()
+                                        else "Primero guardá una copia con «Guardar como nuevo».")
+        self.volver.setEnabled(bool(self._predeterminado))
         partes = [extra] if extra else ["Se aplica al instante, sin reiniciar."]
         bajos = temas.contraste_bajo(tema["colores"])
         if bajos:
@@ -1718,11 +1703,12 @@ class DialogoPreferencias(QDialog):
         except (ErrorAPI, OSError) as e:
             self.aviso_espacio.setText(f"⚠ {getattr(e, 'mensaje', None) or e.strerror or e}")
             return None
-        self._cargar()
-        if propio:
+        if propio and "general/tema" in self.controles:
             self._recargar_temas(self.prefs["general/tema"])
+        self._cargar()
         self.b_aplicar.setEnabled(False)
         self.aplicado.emit()
+        self._recordar_confirmados()
         self.aviso_espacio.setText("\n".join(["✓ Espacio de trabajo aplicado.", *[f"⚠ {a}" for a in avisos]]))
         return cambios
 
@@ -1731,11 +1717,15 @@ class DialogoPreferencias(QDialog):
             return
         indice, descripcion = item.data(0, Qt.UserRole)
         self._armar(indice)
-        if indice is not None and self.pila.widget(indice).layout().rowCount() == 1 and item.childCount():
+        if item.childCount() and not PAGINAS[indice][4]:
             item = item.child(0)                         # "Unidades por defecto" → su única subpágina
             indice, descripcion = item.data(0, Qt.UserRole)
             self._armar(indice)
+        self.pila.currentWidget().setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.pila.setCurrentIndex(indice)
+        self.pila.currentWidget().setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        self.desplazador.verticalScrollBar().setValue(0)
+        self.aviso_apariencia.setVisible(bool(self.aviso_apariencia.text()) and item.parent() is self._items["apariencia"])
         self.cabecera.setText(descripcion)
         if item is self._items.get("registro"):
             self._refrescar_estado_registro()
@@ -1747,6 +1737,8 @@ class DialogoPreferencias(QDialog):
         return any(isinstance(c, (CampoNumero, PaginaAtajos, PaginaCinta)) and not c.valido() for c in self.controles.values())
 
     def _cambio(self, *_):
+        if self._sincronizando:
+            return
         if self.seccion_mas is not None and "asistente/instrucciones" in dict.keys(self.controles):
             self._resumir_mas()
         for c in self.controles.values():
@@ -1760,7 +1752,7 @@ class DialogoPreferencias(QDialog):
         if isinstance(c, QComboBox):
             i = c.findData(valor)
             if i < 0:                               # un valor que la lista no tiene (p. ej. fuente no instalada)
-                c.addItem(str(valor), valor)
+                c.addItem(f"{valor} %" if clave == "boceto/tamano_cotas_pct" else str(valor), valor)
                 i = c.count() - 1
             c.setCurrentIndex(i)
         elif isinstance(c, CampoNumero):
@@ -1780,17 +1772,20 @@ class DialogoPreferencias(QDialog):
         self._sincronizando = True
         try:
             valores = self._valores()
-            preset = valores["graficos/preset"]
+            preset = valores.get("graficos/preset", self.prefs["graficos/preset"])
             if clave == "graficos/preset" and preset in PRESETS:
-                for k, v in PRESETS[preset].items():
-                    self._poner(k, v)
+                valores.update(PRESETS[preset])
             elif preset in PRESETS and clave in PRESETS[preset] and valores[clave] != PRESETS[preset][clave]:
-                self._poner("graficos/preset", "personalizar")
+                valores["graficos/preset"] = "personalizar"
+            for k in valores.keys() & CLAVES_GRAFICOS:
+                if k in self.controles:
+                    self._poner(k, valores[k])
+                if self.prefs[k] != valores[k]:
+                    self.prefs[k] = valores[k]
         finally:
             self._sincronizando = False
-        valores = self._valores()
-        for k in CLAVES_GRAFICOS:
-            self.prefs[k] = valores[k]
+        if "vista_3d" in self.paginas_visuales:
+            self.paginas_visuales["vista_3d"].mini.update()
         self.graficos_cambiados.emit()
 
     def _asas_cambiado(self, *_):
@@ -1802,6 +1797,7 @@ class DialogoPreferencias(QDialog):
             self.prefs[k] = valores[k]
         estilo_asas.aplicar(self.prefs)
         self.pagina_asas.refrescar()                 # la vista previa de la página, al instante
+        self._cambio()
         self.asas_cambiadas.emit()
 
     def _restablecer_asas(self):
@@ -1815,20 +1811,153 @@ class DialogoPreferencias(QDialog):
         self._asas_cambiado()
         self.b_aplicar.setEnabled(True)
 
+    def _colores_cambiado(self, *_):
+        """Colores del boceto y el lienzo al instante: se escriben en prefs y el lienzo los muestra en el acto."""
+        if self._sincronizando:
+            return
+        valores = self._valores()
+        for k in valores.keys() & CLAVES_LIENZO:
+            if self.prefs[k] != valores[k]:
+                self.prefs[k] = valores[k]
+        colores_boceto.aplicar(self.prefs)
+        self._refrescar_muestras()
+        self.colores_cambiados.emit()
+
+    def _poner_apariencia(self, cambios):
+        """Una sola actualización, también si todavía no se visitó ninguna de las otras páginas."""
+        preset = self.prefs["graficos/preset"]
+        if any(k in cambios and cambios[k] != v for k, v in PRESETS.get(preset, {}).items()):
+            cambios = {**cambios, "graficos/preset": "personalizar"}
+        self._sincronizando = True
+        try:
+            for k, v in cambios.items():
+                if k != "general/tema" and self.prefs[k] != v:
+                    self.prefs[k] = v
+                if k in self.controles:
+                    self._poner(k, v)
+        finally:
+            self._sincronizando = False
+        estilo_asas.aplicar(self.prefs)
+        colores_boceto.aplicar(self.prefs)
+        if hasattr(self, "pagina_asas"):
+            self.pagina_asas.sincronizar_globales()
+            self.pagina_asas.refrescar()
+        self._cambio()
+        self._refrescar_muestras()
+        self._mostrar_aviso_tema(self.tema_actual())
+        self.graficos_cambiados.emit()
+        self.tema_elegido.emit(self.tema_actual())
+        self.colores_cambiados.emit()
+        self.asas_cambiadas.emit()
+
+    def _datos_apariencia(self):
+        valores = {k: self.prefs[k] for k in espacio.APARIENCIA}
+        return espacio.exportar_apariencia({**valores, "general/tema": self.tema_actual()})
+
+    @staticmethod
+    def _ruta_tema(clave):
+        # Solo se admiten archivos de la lista local, nunca rutas recibidas en un JSON.
+        if clave not in temas.temas_usuario()[0]:
+            raise OSError("No se encontró el tema.")
+        return temas.carpeta_temas() / (clave.removeprefix(temas.PREFIJO_USUARIO) + ".json")
+
+    @staticmethod
+    def _escribir_json(ruta, datos):
+        archivo = QSaveFile(str(ruta))
+        contenido = json.dumps(datos, ensure_ascii=False, indent=2).encode("utf-8")
+        if (len(contenido) > espacio.TOPE_BYTES or not archivo.open(QIODevice.WriteOnly)
+                or archivo.write(contenido) != len(contenido) or not archivo.commit()):
+            raise OSError(archivo.errorString())
+
+    def _guardar_tema(self, nombre=None, actualizar=False):
+        clave = self.tema_actual()
+        tema = temas.resolver(clave)[0]
+        try:
+            if actualizar:
+                ruta, nombre = self._ruta_tema(clave), tema["nombre"]
+            else:
+                if nombre is None:
+                    nombre, ok = QInputDialog.getText(self, "Guardar como nuevo", "Nombre del tema")
+                    if not ok:
+                        return
+                nombre = nombre.strip()
+                if not nombre or len(nombre) > 60:
+                    self._mostrar_aviso_tema(clave, "⚠ Escribí un nombre de 1 a 60 letras.")
+                    return
+                ruta = temas.ruta_plantilla_nueva(temas.carpeta_temas(crear=True))
+            datos = self._datos_apariencia()
+            self._escribir_json(ruta, {"nombre": nombre, "base": tema.get("base", temas.DEFECTO),
+                                      "colores": tema["colores"], "preferencias": datos["preferencias"]})
+        except (ErrorAPI, OSError):
+            self._mostrar_aviso_tema(clave, "⚠ No se pudo guardar el tema.")
+            return
+        nueva = temas.PREFIJO_USUARIO + ruta.stem
+        self._recargar_temas(nueva)
+        self._cambio()
+        self.tema_elegido.emit(nueva)
+        self._mostrar_aviso_tema(nueva, f"Guardado: {nombre}")
+        return ruta
+
+    def _hacer_predeterminado(self):
+        try:
+            self._predeterminado = json.dumps(self._datos_apariencia())
+        except ErrorAPI:
+            self._mostrar_aviso_tema(self.tema_actual(), "⚠ Revisá los valores de tu apariencia.")
+            return
+        self._cambio()
+        self._mostrar_aviso_tema(self.tema_actual(), "Al aceptar, esta será tu apariencia al abrir OmniCAD.")
+
+    def _volver_predeterminado(self):
+        try:
+            self._poner_apariencia(espacio.leer_apariencia(json.loads(self._predeterminado)))
+        except (ErrorAPI, ValueError, RecursionError):
+            self._mostrar_aviso_tema(self.tema_actual(), "⚠ No se pudo leer la apariencia predeterminada.")
+
+    def _guardar_config_json(self, ruta=None):
+        if ruta is None:
+            ruta, _ = QFileDialog.getSaveFileName(self, "Exportar apariencia", "apariencia.json", "Apariencia (*.json)")
+        if ruta:
+            try:
+                self._escribir_json(ruta, self._datos_apariencia())
+            except (ErrorAPI, OSError):
+                self._mostrar_aviso_tema(self.tema_actual(), "⚠ No se pudo guardar la apariencia.")
+                return
+            self._mostrar_aviso_tema(self.tema_actual(), "Apariencia exportada.")
+            return ruta
+
+    def _cargar_config_json(self, ruta=None):
+        if ruta is None:
+            ruta, _ = QFileDialog.getOpenFileName(self, "Importar apariencia", "", "Apariencia (*.json)")
+        if ruta:
+            try:
+                cambios = espacio.leer_apariencia(espacio.cargar_archivo(Path(ruta)))
+            except (ErrorAPI, OSError):
+                self._mostrar_aviso_tema(self.tema_actual(), "⚠ El archivo no contiene una apariencia válida.")
+                return
+            self._poner_apariencia(cambios)
+            self._mostrar_aviso_tema(self.tema_actual(), "Apariencia importada. Aceptá para conservarla.")
+            return cambios
+
+    def _recordar_confirmados(self):
+        self._originales = {k: self.prefs[k] for k in (*CLAVES_GRAFICOS, *CLAVES_APARIENCIA,
+                                                       *CLAVES_ASAS, *CLAVES_LIENZO)}
+
+    def mostrar_espera(self, visible):
+        """Barra «Aplicando…» del pie. Al mostrarla tiene red de seguridad: si nadie la oculta en 5 s, se va sola."""
+        self.espera.setVisible(visible)
+        if visible:
+            QTimer.singleShot(5000, self, lambda: self.mostrar_espera(False))
+
     def reject(self):
-        if {k: self.prefs[k] for k in CLAVES_ASAS} != self._asas_originales:
-            for k, v in self._asas_originales.items():
-                self.prefs[k] = v
-            self.asas_cambiadas.emit()
-        actuales = {k: self.prefs[k] for k in CLAVES_GRAFICOS}
-        if actuales != self._graficos_originales:
-            for k, v in self._graficos_originales.items():
-                self.prefs[k] = v
-            self.graficos_cambiados.emit()
-        if {k: self.prefs[k] for k in CLAVES_APARIENCIA} != self._apariencia_originales:
-            for k, v in self._apariencia_originales.items():
-                self.prefs[k] = v
-            self.apariencia_cambiada.emit()
+        cambiadas = {k for k, v in self._originales.items() if self.prefs[k] != v}
+        for k in cambiadas:
+            self.prefs[k] = self._originales[k]
+        colores_boceto.aplicar(self.prefs)
+        estilo_asas.aplicar(self.prefs)
+        for claves, aviso in ((CLAVES_LIENZO, self.colores_cambiados), (CLAVES_ASAS, self.asas_cambiadas),
+                              (CLAVES_GRAFICOS, self.graficos_cambiados), (CLAVES_APARIENCIA, self.apariencia_cambiada)):
+            if cambiadas.intersection(claves):
+                aviso.emit()
         super().reject()
 
     def valores(self):
@@ -1866,10 +1995,30 @@ class DialogoPreferencias(QDialog):
         return salida
 
     def _cargar(self):
+        """Una importación o un restablecimiento no debe disparar previas a medio cargar."""
+        self._sincronizando = True
+        try:
+            self._cargar_controles()
+        finally:
+            self._sincronizando = False
+        self._antes_del_propio = None
+        colores_boceto.aplicar(self.prefs)
+        estilo_asas.aplicar(self.prefs)
+        if hasattr(self, "pagina_asas"):
+            self.pagina_asas.sincronizar_globales()
+            self.pagina_asas.refrescar()
+        if "general/tema" in self.controles:
+            self._mostrar_aviso_tema(self.tema_actual())
+            self.tema_elegido.emit(self.tema_actual())
+        self._refrescar_muestras()
+
+    def _cargar_controles(self):
         for clave, c in self.controles.items():
             valor = self.prefs[clave]
             if isinstance(c, QComboBox) and c.isEditable():
                 c.setEditText(valor)
+            elif clave in espacio.APARIENCIA:
+                self._poner(clave, valor)
             elif isinstance(c, QComboBox):
                 c.setCurrentIndex(max(c.findData(valor), 0))
             elif isinstance(c, QCheckBox):
@@ -1881,8 +2030,6 @@ class DialogoPreferencias(QDialog):
             elif isinstance(c, CampoInstrucciones):
                 c.setPlainText(valor)
             elif isinstance(c, (PaginaAtajos, PaginaCinta, CatalogoCinta)):
-                c.setValue(valor)
-            elif isinstance(c, (CampoColor, CampoColorLienzo)):
                 c.setValue(valor)
             elif isinstance(c, QDoubleSpinBox):
                 c.setValue(float(valor))
@@ -1896,8 +2043,13 @@ class DialogoPreferencias(QDialog):
             return False
         for clave, valor in self._valores().items():
             self.prefs[clave] = valor
+        if self._predeterminado:
+            self.prefs.q.setValue("apariencia/predeterminada", self._predeterminado)
+        else:
+            self.prefs.q.remove("apariencia/predeterminada")
         self.b_aplicar.setEnabled(False)
         self.aplicado.emit()
+        self._recordar_confirmados()
         self._refrescar_estado_registro()
         return True
 
@@ -1905,10 +2057,19 @@ class DialogoPreferencias(QDialog):
         if self._aplicar():
             self.accept()
 
+    def _confirmar_restablecer(self):
+        if QMessageBox.question(self, "Restablecer todo",
+                                "Se borrarán tus preferencias, atajos y cambios de la cinta. ¿Continuar?",
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
+            self._restablecer()
+
     def _restablecer(self):
         self.prefs.restablecer()
+        self._predeterminado = ""
+        self._antes_del_propio = None
         self._elegidos.clear()
         self._esfuerzo_deseado = self.prefs["asistente/variante"]
         self._cargar()
         self.b_aplicar.setEnabled(False)
         self.aplicado.emit()
+        self._recordar_confirmados()

@@ -32,11 +32,10 @@ from .. import NOMBRE_APP, VERSION
 from ..io_archivos import dxf, svg_salida
 from ..nucleo import dibujo as nd
 from ..nucleo.geometria import ErrorGeometria
-from . import temas
+from . import colores_boceto, temas
 from .cinta import ESPACIOS, accion_secundaria, grupo_secundario
 
-FONDO_LIENZO = "#a3a3a3"
-COLOR_PREVIA = QColor("#1f7fd0")
+FONDO_LIENZO = colores_boceto.fabrica("fondo_dibujo")     # de fábrica; el vigente sale de la tabla en cada uso
 _PATRONES = {"trazos": (3.0, 1.5), "trazo_punto": (12.0, 3.0, 2.0, 3.0)}
 _TEXTOS = {}      # texto → (ruta a 100 px, avance, altura de mayúscula)
 
@@ -157,7 +156,7 @@ class Pintura:
         """Pinta con los grosores reales (mm). En pantalla, ninguna línea baja de un píxel."""
         escala = p.worldTransform().m11() if pantalla else 1.0
         minimo = 1.0 / escala if pantalla and escala > 0 else 0.0
-        negro = QColor(color) if color is not None else QColor("#000000")
+        negro = QColor(color) if color is not None else QColor(colores_boceto.hex("tinta_dibujo") if pantalla else Qt.black)
         p.setBrush(Qt.NoBrush)
         for capa, ruta in self.lineas.items():
             conf = nd.CAPAS.get(capa, {"grosor": 0.25, "tipo": "continua"})
@@ -176,6 +175,8 @@ class Pintura:
         p.setBrush(negro)
         for ruta in self.rellenos.values():
             p.drawPath(ruta)
+        if pantalla and color is None:
+            p.setBrush(QColor(colores_boceto.hex("texto_dibujo")))
         for x, y, k, dx, rot, ruta in self.textos:
             p.save()
             p.translate(x, -y)
@@ -201,7 +202,8 @@ class ItemElemento(QGraphicsItem):
         return self.pintura.rect
 
     def paint(self, p, opcion, widget=None):
-        self.pintura.pintar(p, QColor(temas.color("acento")) if self.isSelected() else self.color)
+        color = QColor(colores_boceto.hex("previa_dibujo")) if self.clave == "_previa" else self.color
+        self.pintura.pintar(p, QColor(colores_boceto.hex("seleccion_dibujo")) if self.isSelected() else color)
 
 
 # =============================================================== íconos propios de la cinta
@@ -540,11 +542,15 @@ class VistaHoja(QGraphicsView):
     """QGraphicsView de la hoja: rueda = zoom bajo el cursor, botón del medio = encuadre. Los clics se pasan a
     la herramienta activa en coordenadas de hoja (mm, y hacia arriba)."""
 
+    def refrescar_apariencia(self):
+        self.setBackgroundBrush(QColor(colores_boceto.hex("fondo_dibujo")))
+        self.viewport().update()
+
     def __init__(self, ventana):
         super().__init__(ventana.escena, ventana)
         self.v = ventana
         self.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
-        self.setBackgroundBrush(QColor(FONDO_LIENZO))
+        self.refrescar_apariencia()
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -1626,7 +1632,7 @@ class VentanaDibujo(QMainWindow):
             prims.append(("CONTORNO", ("polilinea", [(x - s, y - s), (x + s, y - s), (x + s, y + s), (x - s, y + s)],
                                        True)))
         if prims:
-            self._previa_item = ItemElemento("_previa", prims, False, COLOR_PREVIA)
+            self._previa_item = ItemElemento("_previa", prims, False)
             self._previa_item.setZValue(10)
             self.escena.addItem(self._previa_item)
 

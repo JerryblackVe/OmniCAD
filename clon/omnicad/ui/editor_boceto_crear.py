@@ -15,7 +15,6 @@ from .editor_boceto_comun import (
     HERRAMIENTAS,
     NOMBRES_RESTRICCION,
     PATRON,
-    QColor,
     QPen,
     QPointF,
     Qt,
@@ -26,6 +25,7 @@ from .editor_boceto_comun import (
     TRANSFORMAR,
     Texto,
     _barrido,
+    color_lienzo,
     _escalar,
     _espaciado_mm,
     _espaciado_porcentaje,
@@ -844,7 +844,7 @@ class LienzoCrearMixin:
         n = math.hypot(b.x() - a.x(), b.y() - a.y())
         if n > 1e-6:
             d = QPointF(b.x() - a.x(), b.y() - a.y()) * ((self.width() + self.height()) / n if eje in EJES_ORIGEN else 0)
-            p.setPen(QPen(QColor(255, 140, 0), 1, Qt.DashDotLine))
+            p.setPen(QPen(color_lienzo("simetria"), 1, Qt.DashDotLine))
             p.drawLine(a - d, b + d)
         if self.previa_simetria:
             p.setPen(QPen(acento, 2.0))

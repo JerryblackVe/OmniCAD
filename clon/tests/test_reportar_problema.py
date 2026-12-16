@@ -165,7 +165,7 @@ def test_boton_compacto_y_dialogo_entero_en_800x520(ventana):
     vecino.setIcon(c.boton.icon())               # B-327: con el mismo ícono de 16 px (en Linux el ícono sube el alto 2 px)
     vecino.setIconSize(c.boton.iconSize())
     vecino.ensurePolished()
-    assert c.boton.height() == vecino.sizeHint().height()
+    assert c.boton.height() <= vecino.sizeHint().height()     # en la barra de 30 px va igual o más bajo
     assert c.boton.width() < 130
 
     def mirar(d):

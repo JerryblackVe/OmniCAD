@@ -9,7 +9,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QSettings, Qt  # noqa: E402
-from PySide6.QtGui import QKeySequence  # noqa: E402
+from PySide6.QtGui import QFocusEvent, QKeySequence  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QMenu, QToolButton  # noqa: E402
 
@@ -50,6 +50,49 @@ def _menu_de(v, clave):
     return next(m for m in v.cinta.pila.currentWidget().findChildren(QMenu) if v.acciones[clave] in m.actions())
 
 
+def _panel_de(v, titulo="CREAR"):
+    """Abre el panel flotante del grupo y lo devuelve (UX-CINTA: dos columnas)."""
+    from omnicad.ui.cinta import _PanelMenuGrupo
+    for w in QApplication.topLevelWidgets():       # paneles de pruebas anteriores: fuera
+        if isinstance(w, _PanelMenuGrupo):
+            w.hide()
+    grupo = next(b for b in v.cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo")
+                 if b.text().startswith(titulo))
+    QTest.mouseClick(grupo, Qt.LeftButton)
+    QTest.qWait(30)
+    return next(w for w in QApplication.topLevelWidgets()
+                if isinstance(w, _PanelMenuGrupo) and w.isVisible())
+
+
+def _fila(panel, clave):
+    from omnicad.ui.cinta import _FilaMenu
+    return next(f for f in panel.findChildren(_FilaMenu) if f.clave == clave)
+
+
+def _abrir_mas(v, panel, clave):
+    fila = _fila(panel, clave)
+    QTest.mouseMove(fila.boton, fila.boton.rect().center())
+    QApplication.sendEvent(fila.boton, QEvent(QEvent.Enter))   # offscreen no sintetiza Enter al mover
+    QTest.qWait(10)
+    assert fila.mas.isVisible()
+    QTest.mouseClick(fila.mas, Qt.LeftButton)
+    for _ in range(100):                       # bajo carga el menú tarda en posicionarse (B-679)
+        mas = v._filtro_mas.menu_abierto
+        if mas is not None and mas.isVisible():
+            break
+        QTest.qWait(10)
+    return mas
+
+
+def test_el_mas_aparece_con_foco_de_teclado(v):
+    panel = _panel_de(v)
+    fila = _fila(panel, "extruir")
+    assert not fila.mas.isVisible()
+    QApplication.sendEvent(fila.boton, QFocusEvent(QEvent.FocusIn))
+    assert fila.mas.isVisible()          # IMPECABLE P2: sin mouse también se descubre el ⋮
+    panel.hide()
+
+
 def test_alternar_agrega_al_final_o_quita():
     assert alternar(["a", "b"], "c") == ["a", "b", "c"] and alternar(["a", "b"], "a") == ["b"]
 
@@ -66,14 +109,8 @@ def test_solo_los_comandos_reales_tienen_mas(v):
 
 
 def test_clic_en_el_mas_abre_el_menu_y_no_ejecuta_el_comando(v):
-    menu = _menu_de(v, "extruir")
-    menu.popup(QPoint(40, 40))
-    QTest.qWait(30)
-    accion = v.acciones["extruir"]
-    zona = v._filtro_mas.zona(menu, accion)
-    assert menu.actionGeometry(accion).contains(zona) and zona.width() == 22
-    QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, zona.center())
-    mas = v._filtro_mas.menu_abierto
+    panel = _panel_de(v)
+    mas = _abrir_mas(v, panel, "extruir")
     assert [a.text() for a in mas.actions() if a.text()] == ["Anclar en los accesos directos",
                                                            "Anclar en la barra de herramientas",
                                                            "Cambiar las teclas de acceso rápido…"]
@@ -82,7 +119,7 @@ def test_clic_en_el_mas_abre_el_menu_y_no_ejecuta_el_comando(v):
     assert acceso.isCheckable() and acceso.isChecked()
     assert barra.isCheckable() and barra.isChecked()
     mas.hide()
-    menu.hide()
+    panel.hide()
 
 
 def test_b768_las_casillas_conservan_el_texto_al_alternar(v):
@@ -118,10 +155,10 @@ def test_b769_la_casilla_sigue_los_botones_de_la_cinta(v):
 def test_b769_mas_resuelve_el_grupo_del_boton_y_no_un_menu_ajeno(v):
     next(b for b in v.cinta.pestanas if b.accessibleName() == "UTILIDADES").click()
     accion = v.acciones["impresion3d"]
-    origen = _menu_de(v, "impresion3d")
-    grupo = origen.parentWidget()
+    panel = _panel_de(v)
+    grupo = panel.boton_titulo_widget
     filtro = v._filtro_mas
-    assert filtro._grupo_cinta(accion, None) is grupo
+    assert filtro._grupo_cinta(accion, panel) is grupo
     personal = v.prefs["cinta/personal"]
     archivo = v.menu_archivo
     archivo.popup(QPoint(40, 40))
@@ -136,15 +173,13 @@ def test_b769_mas_resuelve_el_grupo_del_boton_y_no_un_menu_ajeno(v):
     assert leer_barra(v.prefs) == ["impresion3d"]
     assert v.prefs["cinta/personal"] == personal
     v.cinta.pestanas[0].click()
-    assert filtro._grupo_cinta(accion, origen) is grupo
+    assert filtro._grupo_cinta(accion, panel) is grupo
 
 
 def test_un_clic_fuera_del_mas_sigue_ejecutando_el_comando(v):
-    menu = _menu_de(v, "caja")
-    menu.popup(QPoint(40, 40))
-    QTest.qWait(30)
-    fila = menu.actionGeometry(v.acciones["caja"])
-    QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, QPoint(fila.left() + 30, fila.center().y()))
+    panel = _panel_de(v)
+    fila = _fila(panel, "caja")
+    QTest.mouseClick(fila.boton, Qt.LeftButton)
     QTest.qWait(30)
     assert v.panel is not None
     v.panel.close()
@@ -288,14 +323,12 @@ def test_p187_arrastrar_la_fila_de_un_menu_arma_el_arrastre_con_su_comando(v, mo
         def exec(self, _):
             return 0
     monkeypatch.setattr(mas_comando, "QDrag", FalsoDrag)
-    menu = _menu_de(v, "extruir")
-    menu.popup(QPoint(40, 40))
-    QTest.qWait(30)
-    fila = menu.actionGeometry(v.acciones["extruir"]).center()
-    f = v._filtro_mas
-    for tipo, p, botones in ((QEvent.MouseButtonPress, fila, Qt.LeftButton), (QEvent.MouseMove, fila + QPoint(30, 0), Qt.LeftButton)):
-        e = QMouseEvent(tipo, QPointF(p), QPointF(menu.mapToGlobal(p)), Qt.LeftButton, botones, Qt.NoModifier)
-        f.eventFilter(menu, e)
+    panel = _panel_de(v)
+    fila = _fila(panel, "extruir")
+    centro = fila.boton.rect().center()
+    for tipo, p, botones in ((QEvent.MouseButtonPress, centro, Qt.LeftButton), (QEvent.MouseMove, centro + QPoint(30, 0), Qt.LeftButton)):
+        e = QMouseEvent(tipo, QPointF(p), QPointF(fila.boton.mapToGlobal(p)), Qt.LeftButton, botones, Qt.NoModifier)
+        QApplication.sendEvent(fila.boton, e)
     assert vistos == ["extruir"]
 
 
@@ -319,19 +352,15 @@ def test_b770_anclar_al_final_quitar_y_persistir(ini):
                 grupo(v).parentWidget().findChildren(QToolButton, "boton_cinta")]
 
     def alternar_caja(v):
-        menu = grupo(v).menu()
-        menu.popup(QPoint(40, 40))
-        QTest.qWait(30)
-        a = v.acciones["caja"]
-        QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, v._filtro_mas.zona(menu, a).center())
-        mas = v._filtro_mas.menu_abierto
+        panel = _panel_de(v)
+        mas = _abrir_mas(v, panel, "caja")
         QTest.mouseClick(mas, Qt.LeftButton, Qt.NoModifier, mas.actionGeometry(mas.actions()[1]).center())
         QTest.qWait(30)
 
     QSettings(ini, QSettings.IniFormat).setValue("interfaz/modo", "experto")      # parte de la cinta completa (P-247)
     v = _ventana(ini)
     # Un menú abierto debe alternar sobre la lista vigente, no la capturada al abrirlo.
-    retenido = v._filtro_mas.construir_menu(v.acciones["caja"], grupo(v).menu())
+    retenido = v._filtro_mas.construir_menu(v.acciones["caja"], _panel_de(v))
     v.cinta.anclar("SÓLIDO", "CREAR", "cilindro")
     retenido.actions()[1].trigger()
     assert claves(v) == [*base, "cilindro", "caja"]

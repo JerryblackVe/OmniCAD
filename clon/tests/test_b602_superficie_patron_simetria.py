@@ -41,35 +41,47 @@ def _grupo_crear(c):
     return next(b for b in pagina.findChildren(QToolButton, "titulo_grupo") if b.toolTip() == "CREAR")
 
 
+def _panel(c):
+    from omnicad.ui.cinta import _PanelMenuGrupo
+    return next((w for w in QApplication.topLevelWidgets()
+                 if isinstance(w, _PanelMenuGrupo) and w.isVisible()), None)
+
+
 def _abrir(c):
     grupo = _grupo_crear(c)
     QTest.mouseClick(grupo, Qt.LeftButton)
-    assert grupo.menu().isVisible()
-    return grupo.menu()
+    panel = _panel(c)
+    assert panel is not None
+    return panel
 
 
-def _clic(menu, accion):
-    QTest.mouseClick(menu, Qt.LeftButton, Qt.NoModifier, menu.actionGeometry(accion).center())
+def _clic(panel_o_menu, accion):
+    if hasattr(panel_o_menu, "actionGeometry"):      # un QMenu (el submenú de Patrón)
+        QTest.mouseClick(panel_o_menu, Qt.LeftButton, Qt.NoModifier, panel_o_menu.actionGeometry(accion).center())
+        return
+    boton = next(b for b in panel_o_menu.findChildren(QToolButton, "boton_fila_menu")
+                 if b.defaultAction() is accion)
+    QTest.mouseClick(boton, Qt.LeftButton)
 
 
 def test_patron_y_simetria_se_abren_desde_superficie_crear(cinta):
     QTest.mouseClick(cinta.pestanas[SUPERFICIE], Qt.LeftButton)
-    menu = _abrir(cinta)
-    patron = next((a for a in menu.actions() if a.text() == "Patrón" and a.menu()), None)
+    panel = _abrir(cinta)
+    patron = next((b for b in panel.findChildren(QToolButton, "boton_fila_menu")
+                   if b.text() == "Patrón" and b.property("submenu") is not None), None)
     assert patron is not None, "SUPERFICIE › CREAR no tiene Patrón"
-    assert cinta.acciones["patron_circular_3d"] in patron.menu().actions()
+    assert cinta.acciones["patron_circular_3d"] in patron.property("submenu").actions()
 
     abiertos = []
     cinta.acciones["patron_circular_3d"].triggered.connect(lambda _=False: abiertos.append("patrón"))
-    _clic(menu, patron)
-    QTest.keyClick(menu, Qt.Key_Right)
-    assert patron.menu().isVisible()
-    _clic(patron.menu(), cinta.acciones["patron_circular_3d"])
+    QTest.mouseClick(patron, Qt.LeftButton)
+    assert patron.property("submenu").isVisible()
+    _clic(patron.property("submenu"), cinta.acciones["patron_circular_3d"])
     assert abiertos == ["patrón"]
 
-    menu = _abrir(cinta)
+    panel = _abrir(cinta)
     simetria = cinta.acciones["simetria_3d"]
-    assert simetria in menu.actions()
+    assert any(b.defaultAction() is simetria for b in panel.findChildren(QToolButton, "boton_fila_menu"))
     simetria.triggered.connect(lambda _=False: abiertos.append("simetría"))
-    _clic(menu, simetria)
+    _clic(panel, simetria)
     assert abiertos == ["patrón", "simetría"]

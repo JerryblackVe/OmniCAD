@@ -189,6 +189,10 @@ class FiltroMas(QObject):
     # ------------------------------------------------------------ menú «Más»
     def _grupo_cinta(self, accion, origen):
         """Grupo del menú de origen, incluso si es un submenú; sin origen, busca en la pestaña activa."""
+        boton_hd = getattr(origen, "boton_titulo_widget", None)   # panel flotante de dos columnas (UX-CINTA)
+        if boton_hd is not None:
+            from shiboken6 import isValid
+            return boton_hd if isValid(boton_hd) else None
         while isinstance(origen, QMenu) and isinstance(origen.parentWidget(), QMenu):
             origen = origen.parentWidget()
         if isinstance(origen, QMenu):

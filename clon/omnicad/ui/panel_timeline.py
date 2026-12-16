@@ -31,6 +31,7 @@ from .insignias import icono_con_insignia, insignia_de
 from .sugerencias import agregar_filas
 
 COLORES = {"aviso": QColor(255, 214, 102), "error": QColor(255, 140, 140)}
+ALTO_BARRA = 30             # altura fija de la barra inferior: una fila, íconos alineados al centro
 MARCADOR = "__marcador__"
 GRUPO = "grupo:"              # prefijo de la fila de una carpeta del timeline (Fusion: Timeline Group)
 ROL_ORIGEN = Qt.UserRole + 1     # «creo» | «modifico»: el paso es de donde viene lo elegido en la vista (amarillo)
@@ -163,6 +164,7 @@ class PanelTimeline(QWidget):
         super().__init__(parent)
         self.setObjectName("barra_timeline")
         self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setFixedHeight(ALTO_BARRA)
         self.doc = None
         self.filas_plugins = None           # fn(lugar) → [(título, función)] del clic derecho de plugins (P-513)
         self.color_componente = False
@@ -174,7 +176,7 @@ class PanelTimeline(QWidget):
         self.lista.setItemDelegate(_Delegado(self.lista))
         self.lista.setFlow(QListView.LeftToRight)
         self.lista.setWrapping(False)
-        self.lista.setFixedHeight(38)
+        self.lista.setFixedHeight(ALTO_BARRA)
         self.lista.setIconSize(QSize(24, 24))
         self.lista.setSpacing(1)
         self.lista.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -188,9 +190,15 @@ class PanelTimeline(QWidget):
         self.lista.soltado.connect(self._soltado)
         self.lista.copiar.connect(self._copiar_paso)
         self.lista.pegar.connect(self._pegar_paso)
+        # Una fila de borde a borde como el History de Fusion: «Historial» y el transporte a la izquierda,
+        # la pista de pasos en el medio (se estira y hace scroll adentro) y unidades/estado/engranaje a la derecha.
         lay = QHBoxLayout(self)
         lay.setContentsMargins(8, 0, 4, 0)
         lay.setSpacing(0)
+        historial = QLabel("⋮⋮  Historial", objectName="titulo_historial", accessibleName="Historial",
+                           toolTip="Línea de tiempo del documento: cada paso es una operación.")
+        lay.addWidget(historial, 0, Qt.AlignVCenter)
+        lay.addSpacing(8)
         for ico, ayuda, funcion in (("tl_inicio", "Ir al inicio", lambda: self.marcador.emit(0)),
                                     ("tl_anterior", "Paso anterior", lambda: self._paso(-1)),
                                     ("tl_reproducir", "Reproducir (avanza el marcador paso a paso hasta el final)",
@@ -203,9 +211,9 @@ class PanelTimeline(QWidget):
             b.setToolTip(ayuda)
             b.setAutoRaise(True)
             b.clicked.connect(funcion)
-            lay.addWidget(b)
+            lay.addWidget(b, 0, Qt.AlignVCenter)
         lay.addSpacing(8)
-        lay.addWidget(self.lista, 1)
+        lay.addWidget(self.lista, 1)   # mitad y mitad con el estado: los avisos entran sin «…»
         # «Unidades: mm, g ▾» (docs/diseno/): el menú lo arma la ventana, que tiene las preferencias.
         self.unidades = QToolButton(objectName="selector_unidades", text="Unidades: mm, g  ▾")
         self.unidades.setIcon(icono("unidades"))
@@ -213,7 +221,7 @@ class PanelTimeline(QWidget):
         self.unidades.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.unidades.setPopupMode(QToolButton.InstantPopup)
         self.unidades.setToolTip("<b>Unidades del documento</b><br>Unidades y precisión con que se muestran los valores.")
-        lay.addWidget(self.unidades)
+        lay.addWidget(self.unidades, 0, Qt.AlignVCenter)
         lay.addSpacing(12)
         # P-173: barra y Cancelar de un cálculo aparte, abajo y sin tapar la vista (la ventana los muestra y oculta)
         self.espera = QWidget(objectName="espera_calculo", visible=False)
@@ -223,9 +231,9 @@ class PanelTimeline(QWidget):
         self.cancelar_espera = QPushButton("Cancelar", toolTip="Corta el cálculo y deja el documento como estaba (Esc)")
         fila.addWidget(self.barra_espera)
         fila.addWidget(self.cancelar_espera)
-        lay.addWidget(self.espera)
+        lay.addWidget(self.espera, 0, Qt.AlignVCenter)
         self.estado = QLabel(objectName="estado_timeline")
-        lay.addWidget(self.estado)
+        lay.addWidget(self.estado, 0, Qt.AlignVCenter)
         # Engranaje de la derecha (Opciones del timeline de Fusion).
         self.engranaje = QToolButton(objectName="opciones_timeline")
         self.engranaje.setIcon(icono("engranaje"))
@@ -234,7 +242,7 @@ class PanelTimeline(QWidget):
         self.engranaje.setPopupMode(QToolButton.InstantPopup)
         self.engranaje.setToolTip("<b>Opciones del timeline</b>")
         self._armar_menu_engranaje()
-        lay.addWidget(self.engranaje)
+        lay.addWidget(self.engranaje, 0, Qt.AlignVCenter)
 
     def _armar_menu_engranaje(self):
         menu = QMenu(self.engranaje)

@@ -1,5 +1,6 @@
 import copy
 import math
+from functools import lru_cache
 import re
 import threading
 import time
@@ -32,7 +33,7 @@ from ..restricciones.boceto import (Arco, Circulo, Conica, Cota, Linea, Spline, 
 from ..timeline.parametros import (ANGULO, ESCALAR, LONGITUD, ErrorExpresion, nombres_usados, separar_nombre,
                                    validar_nombre)
 from .. import registro_uso as _ru
-from . import formato, temas
+from . import colores_boceto, formato, temas
 from .campo_expresion import autocompletar
 from .iconos import icono
 from .patron_boceto import ControlPatron, dibujar_casilla
@@ -163,7 +164,7 @@ ICONO_RESTRICCION = {"horizontal": "r_horizontal", "vertical": "r_vertical",
                      "punto_medio": "r_punto_medio", "fijo": "r_fijo", "colineal": "r_colineal",
                      "simetrica": "r_simetria", "curvatura": "r_curvatura", "poligono": "r_poligono",
                      "desfase": "desfase", "patron": "patron_rectangular"}
-LADO_SIMBOLO = 18      # px: el cuadrito de cada restricción. A 14 px el dibujo quedaba en 10 px y una de las dos rayas de «=» se veía a medio tono
+LADO_SIMBOLO = 22      # px: el cuadrito de cada restricción. A 18 px el glifo quedaba en 14 px y no se leía sobre la cara del perfil
 # Relaciones entre dos curvas: el símbolo aparece junto a cada una (Fusion), no solo junto a la primera
 RELACION_ENTRE_DOS = ("paralela", "perpendicular", "igual", "colineal", "tangente", "concentrica", "curvatura")
 NOMBRES_ENTIDAD = {"punto": "punto", "linea": "línea", "circulo": "círculo", "arco": "arco", "elipse": "elipse",
@@ -185,7 +186,21 @@ CAPA_PROYECCION = "proyeccion_elegida"                  # capa del visor con lo 
 CURVA_TEXTO = ("camino_lado", "camino_colocacion", "camino_desfase", "camino_ajustar")      # opciones del texto sobre una curva
 MODIFICAN = tuple(PICKS) + SELECCION + PROYECCION       # no aplican el tipo de línea a lo que crean
 PORTAPAPELES = {}         # Ctrl+C / Ctrl+V entre bocetos: {"boceto": copia del origen, "ids": [...]}
-VIOLETA = QColor(170, 90, 230)
+VIOLETA = QColor(colores_boceto.fabrica("proyectada"))     # de fábrica (compatibilidad; el lienzo lee color_lienzo)
+
+
+@lru_cache(maxsize=512)
+def _color_cacheado(hexa, alfa):
+    c = QColor(hexa)
+    c.setAlpha(alfa)
+    return c
+
+
+def color_lienzo(grupo, oscuro=False):
+    """El color vigente de un grupo del lienzo (Preferencias › Colores del boceto y el lienzo), con su transparencia.
+    El parseo se cachea por (color, transparencia): esto corre por curva y por cuadro al repintar. Se devuelve una
+    copia porque varios llamadores setean la transparencia sobre el resultado."""
+    return QColor(_color_cacheado(colores_boceto.hex(grupo, oscuro), colores_boceto.alfa(grupo)))
 TOL_PX = 8.0
 TOL_PUNTO = 11.0          # radio (px) para agarrar un punto: más grande que lo que se ve
 TOL_MANIJA = 12.0         # radio (px) de las manijas del marco de control
@@ -214,18 +229,20 @@ VIVAS = ("linea", "rectangulo", "rectangulo_3p", "rectangulo_centro", "circulo",
          "poligono_inscrito", "poligono_circunscrito", "circulo_2p", "linea_medio", "elipse", "arco_tangente",
          "poligono_arista", "estrella") + RANURAS_RECTAS + ("ranura_arco_3p", "ranura_arco_centro")
 ANGULARES = ("angulo", "barrido")
-# Colores de Fusion: cotas verde oliva sobre el fondo oscuro (#2d323f); gris oscuro sobre fondo claro.
-COTA_OSCURO, COTA_CLARO = QColor(0xa9, 0xc4, 0x6c), QColor(70, 72, 78)
-REFERENCIA = QColor(140, 140, 146)        # cota de referencia (driven): gris medio, legible en los dos temas
-AZUL_CAJA = QColor(0, 120, 215)
-FONDO_LIENZO = QColor(250, 250, 252)      # lienzo 2D (sin visor)
+# Cotas (Graphite Emerald): texto casi blanco sobre fondo oscuro y pizarra #1F2937 sobre fondo claro/verde,
+# siempre contra la pastilla del fondo real del lienzo (ver _color_fondo), nunca el oliva heredado.
+# Las constantes derivan de la tabla de fábrica (una sola fuente); el lienzo lee color_lienzo (con lo elegido).
+COTA_OSCURO, COTA_CLARO = QColor(colores_boceto.fabrica("cota", oscuro=True)), QColor(colores_boceto.fabrica("cota"))
+REFERENCIA = QColor(colores_boceto.fabrica("cota_referencia"))        # cota de referencia (driven)
+AZUL_CAJA = QColor(colores_boceto.fabrica("caja_activa"))
+FONDO_LIENZO = QColor(colores_boceto.fabrica("fondo_lienzo"))      # lienzo 2D (sin visor)
 CAPA_PREVIA_ISO = "iso_previa"              # capa del visor con las curvas isoparamétricas que saldrían con un clic
 COLOR_PREVIA_ISO = (1.0, 0.55, 0.1)
 TOPE_DIAGNOSTICO_S = 3.0                 # B-111: el diagnóstico de qué choca (un resolver por vínculo) se abandona a los 3 s
-CONFLICTO = QColor(225, 45, 45)           # BOC-7: restricciones, cotas y geometría en choque, en rojo como Fusion
+CONFLICTO = QColor(colores_boceto.fabrica("conflicto"))           # BOC-7: restricciones, cotas y geometría en choque
 # Ventana de selección: de izquierda a derecha (adentro) y de derecha a izquierda (lo que toca).
-VENTANA_RELLENO, VENTANA_BORDE = QColor(237, 120, 0, 70), QColor(140, 150, 180)
-VENTANA_CRUCE = QColor(193, 191, 0, 70)
+VENTANA_RELLENO, VENTANA_BORDE = color_lienzo("ventana_relleno"), color_lienzo("ventana_borde")
+VENTANA_CRUCE = color_lienzo("ventana_cruce")
 AVISO_BORRADAS = "Las restricciones o las cotas se han eliminado durante la operación."
 YA_PROYECTADA = "Ya estaba proyectada: no cambia nada."
 
@@ -769,6 +786,7 @@ __all__ = [
     "MODIFICAN",
     "PORTAPAPELES",
     "VIOLETA",
+    "color_lienzo",
     "TOL_PX",
     "TOL_PUNTO",
     "TOL_MANIJA",

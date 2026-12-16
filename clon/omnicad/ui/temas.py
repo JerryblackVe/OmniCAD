@@ -3,7 +3,9 @@
 Sistema de temas de la interfaz: colores como datos, hoja de estilo (QSS) generada y temas del usuario.
 
   - Un tema es un dict de «tokens» de color (`#rrggbb`): superficies, textos, bordes, estados, menús, la vista 3D.
-  - Hay nueve temas incluidos (`INCLUIDOS`); el de fábrica es `oscuro_moderno`. «clasico» conserva el aspecto de las
+  - Hay once temas incluidos (`INCLUIDOS`); el de fábrica es `graphite_emerald` (Graphite Emerald: grafito con
+    verde esmeralda protagonista y fondo verde en la vista 3D). Cambiar el de fábrica solo afecta a las
+    instalaciones nuevas o al restablecimiento: lo guardado en preferencias manda. «clasico» conserva el aspecto de las
     primeras versiones (medido de las capturas de Fusion que pasó el usuario). Además se puede elegir «Tema del
     sistema» (`SISTEMA`): el claro u oscuro que tenga el sistema operativo, como «Match Device Theme» de Fusion.
   - El QSS sale de UNA plantilla (`PLANTILLA_QSS`) y de los tokens: ningún color suelto en otro lado de la
@@ -20,11 +22,10 @@ import os
 import re
 from functools import lru_cache
 from pathlib import Path
-from string import Template
 
 from .. import carpeta_datos
 
-DEFECTO = "oscuro_moderno"
+DEFECTO = "graphite_emerald"
 SISTEMA = "sistema"                       # «Tema del sistema»: el claro u oscuro que tiene el sistema (el «Match
                                           # Device Theme» de Fusion). No está en INCLUIDOS: se resuelve al vuelo.
 PREFIJO_USUARIO = "usuario:"
@@ -42,8 +43,8 @@ _MUESTRAS_VISOR = (
 )
 
 
-def muestras_fondo():
-    oscuro = luminancia(color("visor_arriba")) < 0.18
+def muestras_fondo(color_base=None):
+    oscuro = luminancia(color_base or color("visor_arriba")) < 0.18
     return [("Del tema", "")] + [(nombre, noche if oscuro else dia) for nombre, dia, noche in _MUESTRAS_VISOR]
 
 
@@ -73,8 +74,13 @@ def configurar_lienzo(valores):
 
 
 def colores_lienzo():
-    fondo, grilla = _colores_visor
-    return _colores_lienzo(fondo or color("visor_arriba"), grilla)
+    return fondo_efectivo(*_colores_visor, activo(), base_activa())
+
+
+def fondo_efectivo(fondo, grilla, paleta, base):
+    if not fondo and base == DEFECTO:
+        grilla = grilla or paleta["rejilla"]
+    return _colores_lienzo(fondo or paleta["visor_arriba"], grilla)
 
 
 @lru_cache(maxsize=32)
@@ -133,6 +139,18 @@ DESCRIPCION_COLORES = {
     "rejilla": "líneas de la rejilla de la vista 3D",
 }
 CLAVES_COLOR = tuple(DESCRIPCION_COLORES)
+# El visor usa fondo sólido y grilla propios. No ofrecer otra copia de esos controles en Ventanas.
+COLORES_VENTANAS = {f"interfaz/color_{t}": t for t in CLAVES_COLOR
+                    if t not in ("visor_arriba", "visor_abajo", "rejilla")}
+LETRAS = {
+    "titulos": "Títulos y encabezados", "menus": "Menús y botones", "paneles": "Paneles y herramientas",
+    "ayudas": "Avisos y ayudas", "vista": "Textos de la vista 3D", "cubo": "Cubo de orientación",
+}
+# Vacío y cero significan heredar de la app. Una escala ya guardada sigue teniendo prioridad.
+LETRAS_EXTRA = {f"interfaz/{campo}_{rol}": valor for rol in LETRAS
+                for campo, valor in (("fuente", ""), ("tamano", 0))}
+PERFILES = {perfil: {"interfaz/tamano_pct": pct, "boceto/tamano_cotas_pct": pct}
+            for perfil, pct in (("normal", 100), ("lectura_comoda", 120))}
 
 
 def _tema(nombre, **colores):
@@ -143,6 +161,38 @@ def _tema(nombre, **colores):
 
 
 INCLUIDOS = {
+    # Graphite Emerald (preset predeterminado de fábrica, 2026-12-15): grafito #171B21/#222830 con verde
+    # esmeralda #10B981 protagonista (acento, selección, botón principal) y fondo verde #78988D en la vista 3D
+    # (rejilla #A9C46C). Dos ajustes mínimos por contraste (lo verifica test_temas): el error de texto va en
+    # #F87171 (el #EF4444 del prompt da 3,95 sobre el panel) y el enlace en el verde claro #34D399. El tono
+    # principal del visor es la variación superior #78988D: sobre #6E8F84 la cota oscura #1F2937 da 4,14 (< 4,5).
+    "graphite_emerald": _tema(
+        "Graphite Emerald",
+        fondo="#171b21", panel="#222830", panel_cabecera="#171b21", tarjeta="#222830", entrada="#303740",
+        boton="#303740", flotante="#222830", flotante_cabecera="#171b21",
+        texto="#e7ebf0", texto_tenue="#aab4c0", texto_inactivo="#68737e", enlace="#34d399",
+        borde="#353e48", borde_suave="#2a323d", acento="#10b981", hover="#3a4350", hover_borde="#46515d",
+        activo="#173c34", activo_borde="#10b981", seleccion="#173c34", seleccion_borde="#10b981",
+        seleccion_texto="#e7ebf0", boton_primario="#10b981", boton_primario_hover="#34d399",
+        boton_primario_texto="#0f231e", menu_fondo="#222830", menu_borde="#353e48", menu_hover="#303740",
+        menu_separador="#353e48", tooltip_fondo="#171b21", tooltip_texto="#e7ebf0", error="#f87171",
+        aviso="#f59e0b", ok="#10b981", campo_error="#5c2429", nav_fila="#222830", nav_flecha="#aab4c0",
+        visor_arriba="#78988d", visor_abajo="#67887d", rejilla="#a9c46c"),
+    # Identidad de marca pedida (2026-12-14): fondo oscuro #20262E, principal #007F78,
+    # correcto #16A34A, advertencia #D97706. Enlace, error, aviso y hover llevan derivados claros del
+    # mismo tono para legibilidad sobre fondo oscuro (contraste ≥ 4,5, lo verifica test_temas).
+    "identidad": _tema(
+        "Identidad",
+        fondo="#20262e", panel="#171d24", panel_cabecera="#28313b", tarjeta="#252e37", entrada="#232c35",
+        boton="#2d3742", flotante="#141a21", flotante_cabecera="#222932",
+        texto="#f1f5f9", texto_tenue="#a7b8cc", texto_inactivo="#71808f", enlace="#2ec4b6",
+        borde="#3a4656", borde_suave="#2b3542", acento="#007f78", hover="#2a3542", hover_borde="#3d4c5e",
+        activo="#173f3b", activo_borde="#007f78", seleccion="#123b38", seleccion_borde="#0e9488",
+        seleccion_texto="#ffffff", boton_primario="#007f78", boton_primario_hover="#008276",
+        boton_primario_texto="#ffffff", menu_fondo="#1e242d", menu_borde="#3a4656", menu_hover="#2a3542",
+        menu_separador="#333f4e", tooltip_fondo="#141a21", tooltip_texto="#f1f5f9", error="#f87171",
+        aviso="#d97706", ok="#16a34a", campo_error="#5b2429", nav_fila="#232c35", nav_flecha="#8fa3b8",
+        visor_arriba="#161d25", visor_abajo="#212a34", rejilla="#5e7a9b"),
     # Gris carbón con acento naranja (referencia 1 de docs/diseno/referencia_4_temas.webp).
     "oscuro_moderno": _tema(
         "Oscuro moderno",
@@ -316,6 +366,10 @@ def razon_contraste(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
+def contraste_maximo(fondo):
+    return "#000000" if luminancia(fondo) >= 0.179 else "#ffffff"
+
+
 def contraste_bajo(colores, minimo=MIN_CONTRASTE):
     """[(texto, fondo, razón)] de los pares de `PARES_CONTRASTE` que no llegan al mínimo."""
     return [(t, f, razon_contraste(colores[t], colores[f])) for t, f in PARES_CONTRASTE
@@ -336,7 +390,7 @@ def colores_texto(colores, valores):
     rechazos: [(token, valor, [(fondo, razón)] o texto)]."""
     aplicables, rechazos = {}, []
     for token, valor in valores.items():
-        if token not in COLORES_TEXTO or not valor:
+        if token not in COLORES_VENTANAS.values() or not valor:
             continue
         color = normalizar_color(valor)
         if color is None:
@@ -344,12 +398,23 @@ def colores_texto(colores, valores):
             continue
         if color == colores[token]:
             continue
-        bajos = [(f, razon_contraste(color, colores[f])) for f in FONDOS_TEXTO[token]
-                 if razon_contraste(color, colores[f]) < MIN_CONTRASTE]
-        if bajos:
-            rechazos.append((token, valor, bajos))
-        else:
-            aplicables[token] = color
+        aplicables[token] = color
+    # Evaluar el conjunto: un texto y su fondo pueden venir juntos en un archivo. Si uno vuelve al
+    # tema, hay que volver a comprobar lo que ahora se lee encima. No modificar el tema original.
+    while aplicables:
+        paleta = {**colores, **aplicables}
+        bajos = contraste_bajo(paleta)
+        if "acento" in aplicables:
+            bajos.extend(("acento", f, r) for f in FONDOS_TEXTO["acento"]
+                         if (r := razon_contraste(paleta["acento"], paleta[f])) < MIN_CONTRASTE)
+        quitar = {}
+        for t, f, r in bajos:
+            clave = t if t in aplicables else f
+            if clave in aplicables:
+                quitar.setdefault(clave, []).append((f if clave == t else t, r))
+        if not quitar:
+            break
+        rechazos.extend((k, aplicables.pop(k), detalle) for k, detalle in quitar.items())
     return aplicables, rechazos
 
 
@@ -378,245 +443,40 @@ LADO_CUADRO_OPACIDAD = 4
 # Radios y espaciado de las tarjetas (UX-2) y medidas de la pantalla de Inicio (P-256).
 RADIO_CHICO, RADIO_MEDIANO, RADIO_GRANDE = 4, 8, 12
 ESPACIO_1, ESPACIO_2, ESPACIO_3, ESPACIO_4 = 4, 8, 12, 16
-ALTO_MINI_INICIO_ACCION = 52
-ALTO_MINI_INICIO_ULTIMO = 190
+
+
+def estilo_miniatura(c):
+    return (f"QToolButton#tarjeta_tema {{ background: {c['tarjeta']}; color: {c['texto']};"
+            f" border: 2px solid {c['borde']}; border-radius: {RADIO_CHICO}px; padding: 6px; }}"
+            f"QToolButton#tarjeta_tema:checked {{ border-color: {c['acento']}; }}"
+            f"QToolButton#tarjeta_tema:focus {{ border-style: dashed; border-color: {c['acento']}; }}")
+
+
+def estilo_muestra(color, elegida):
+    borde = contraste_maximo(color) if elegida else "#00000055"
+    return f"QPushButton {{ background: {color}; border: 2px solid {borde}; border-radius: {RADIO_CHICO}px; }}"
+
+
+ALTO_MINI_INICIO_ULTIMO = 150
 ALTO_MINI_INICIO_RECIENTE = 124
-ALTO_MINI_INICIO_EJEMPLO = 60
-ANCHO_MINI_INICIO_EJEMPLO = 80
+ANCHO_MINI_INICIO = 80
+LADO_LOGO_INICIO = 56
+LADO_ICONO_ACCION_INICIO = 52
 
 # ---------------------------------------------------------------- hoja de estilo
-# Tipografía base: la fuente y el porcentaje de la interfaz (Preferencias › Apariencia). El 9pt de siempre es el 100 %.
-TIPOGRAFIA_DEFECTO = {"fuente": "Segoe UI", "tamano_pct": 100, "fuente_cotas": "", "tamano_cotas_pct": 100}
-# Cada tamaño de letra de la plantilla con su valor al 100 %; el porcentaje lo escala.
-_TAMANOS_QSS = {"fs9": (9, "pt"), "fs8": (8, "pt"), "px10": (10, "px"), "px11": (11, "px"),
-                "px13": (13, "px"), "px14": (14, "px"), "fs11": (11, "pt"), "fs14": (14, "pt")}
+# La plantilla QSS vive en temas_qss.py (separada para que este archivo no pase las 1000 líneas);
+# se re-exporta acá porque todo el resto de la app la lee como `temas.*`.
+from .temas_qss import PLANTILLA_QSS, SELECTORES_LETRA, TIPOGRAFIA_DEFECTO, _TAMANOS_QSS, generar_qss  # noqa: F401 (re-exportación: se lee como `temas.*`)
+
 _tipografia = dict(TIPOGRAFIA_DEFECTO)
 
-PLANTILLA_QSS = Template("""
-* { font-family: "$fuente"; font-size: $fs9; color: $texto; }
-*:disabled { color: $texto_inactivo; }
-QMainWindow, #barra_app, #cinta, #barra_timeline { background: $fondo; }
-QToolTip { background: $tooltip_fondo; color: $tooltip_texto; border: 0; padding: 6px 8px; }
 
-QMenu { background: $menu_fondo; border: 1px solid $menu_borde; padding: 2px 0; }
-QMenu::item { padding: 4px 28px 4px 26px; }
-QMenu::item:selected { background: $menu_hover; }
-QMenu::item:disabled { color: $texto_inactivo; }
-QMenu::separator { height: 1px; background: $menu_separador; margin: 2px 4px; }
-QMenu::icon { padding-left: 4px; }
-QMenu::right-arrow { width: 8px; height: 8px; }
-
-QToolButton { border: 1px solid transparent; border-radius: 2px; background: transparent; padding: 1px; }
-QToolButton:hover { background: $hover; border-color: $hover_borde; }
-QToolButton:checked { background: $activo; border-color: $activo_borde; }
-QToolButton::menu-indicator { image: none; width: 0; }
-
-QScrollBar:vertical { background: transparent; width: 12px; margin: 0; }
-QScrollBar:horizontal { background: transparent; height: 12px; margin: 0; }
-QScrollBar::handle:vertical { background: $texto_inactivo; min-height: 24px; border-radius: 4px; margin: 2px; }
-QScrollBar::handle:horizontal { background: $texto_inactivo; min-width: 24px; border-radius: 4px; margin: 2px; }
-QScrollBar::handle:hover { background: $texto_tenue; }
-QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: 0; background: transparent; }
-QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
-
-#pestana { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 2px 14px 1px 14px;
-           font-size: $fs9; letter-spacing: 0.3px; }
-#pestana[compacta="true"] { padding: 2px 5px 1px 5px; }      /* B-535: ventana angosta, nombres enteros */
-#pestana:hover { background: transparent; border-bottom-color: $borde; }
-#pestana:checked { background: transparent; border-bottom-color: $acento; }
-#titulo_grupo { font-size: $fs8; padding: 0 6px; border-radius: 0; }
-#boton_cinta { font-size: $fs8; padding: 3px 4px 1px 4px; border-radius: 4px; }
-#listo_reorg { font-size: $fs8; padding: 0 10px; border-radius: 4px; border: 1px solid $boton_primario;
-               background: $boton_primario; color: $boton_primario_texto; }      /* P-421: termina de reorganizar */
-#listo_reorg:hover { background: $boton_primario_hover; }
-#zona_reorg { border: 1px dashed $acento; border-radius: 4px; }
-#espacio_trabajo { border: 1px solid $boton_primario; border-radius: 4px; background: $boton_primario;
-                   color: $boton_primario_texto; font-size: $fs9; font-weight: 600; padding: 0 14px; }
-#espacio_trabajo:hover { background: $boton_primario_hover; }  /* relleno con el acento, como en docs/diseno/ */
-#separador_grupo { background: $borde_suave; }
-#caja_herramientas { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
-#controles_vista { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
-#tira_sugerencias, #barras_plugins { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
-#tira_sugerencias QToolButton, #barras_plugins QToolButton { padding: 3px 8px; }
-#titulo_caja { font-size: $fs8; letter-spacing: 0.4px; color: $texto_tenue; }
-#atajos_caja, #resultados_caja { background: transparent; border: 0; }
-#atajos_caja::item { border-radius: 4px; padding: 2px; }
-#atajos_caja::item:hover { background: $hover; }
-#atajos_caja::item:selected { background: transparent; color: $texto; }
-#resultados_caja::item { border-radius: 3px; }
-#resultados_caja::item:selected { background: $menu_hover; }
-#vacio_caja, #atajo_teclado { color: $texto_tenue; }
-#chinche:checked { background: $activo; border-color: $activo_borde; }
-
-/* P-255: pestañas de documento. Contraste de cada par: pestanas_documentos.PARES_CONTRASTE (test por tema). */
-QTabBar#pestanas_docs { background: transparent; }
-QTabBar#pestanas_docs::tab { background: transparent; color: $texto_tenue; border: 0; border-bottom: 2px solid transparent;
-                             padding: 0 6px; margin-right: 1px; min-width: 24px; }
-QTabBar#pestanas_docs::tab:hover { background: $hover; color: $texto; }
-QTabBar#pestanas_docs::tab:selected { background: $entrada; color: $texto; border-bottom-color: $acento; }
-QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
-#punto_sin_guardar { background: transparent; border: 0; }
-#punto_sin_guardar[visible_punto="true"] { background: $acento; border: 1px solid $texto_tenue; border-radius: 4px; }
-#cerrar_pestana { padding: 0 3px; color: $texto_tenue; }
-#cerrar_pestana:hover { color: $texto; }
-#pestana_mas { padding: 0 6px; font-size: $fs9; }
-
-#panel_datos { background: $panel; }
-#panel_datos QListWidget { background: $panel; border: 0; }
-#panel_datos QListWidget::item { background: $tarjeta; border: 1px solid $borde_suave; margin: 4px 8px; }
-#panel_datos QListWidget::item:selected { background: $seleccion; border-color: $seleccion_borde; }
-#panel_datos #miniatura { background: $entrada; }
-
-#cabecera_navegador { background: $panel_cabecera; border: 1px solid $borde; }
-#cabecera_navegador QLabel { font-size: $fs8; letter-spacing: 0.3px; }
-#arbol_navegador { background: transparent; border: 0; }
-
-#barra_navegacion { background: $fondo; border: 1px solid $borde; }
-#barra_navegacion QToolButton { padding: 2px; }
-#separador_barra { background: $borde; }
-
-#barra_timeline QListWidget { background: transparent; border: 0; }
-#barra_timeline QListWidget::item { border-radius: 2px; }
-#barra_timeline QListWidget::item:selected { background: $seleccion; }
-#estado_timeline { color: $texto_tenue; padding-right: 8px; }
-#selector_unidades { color: $texto_tenue; padding: 2px 8px; border-radius: 4px; }
-#selector_unidades:hover { color: $texto; }
-
-#dlg_preferencias QTreeWidget { border: 1px solid $borde; background: $entrada; }
-#dlg_preferencias QTreeWidget::item { padding: 4px 2px; }
-#dlg_preferencias QTreeWidget::item:selected { background: $seleccion; color: $seleccion_texto; }
-#cabecera_pref { border: 1px solid $borde; background: $flotante; padding: 3px; }
-#pagina_pref { border: 1px solid $borde; background: $flotante; }
-#boton_primario { background: $boton_primario; color: $boton_primario_texto; border: 1px solid $boton_primario;
-                  padding: 4px 14px; }
-#boton_primario:hover { background: $boton_primario_hover; }
-#boton_primario:disabled { background: $flotante_cabecera; color: $texto_tenue; border: 1px solid $borde_suave; }
-
-#panel_comando { background: $flotante; border: 1px solid $borde; }
-#cabecera_comando { background: $flotante_cabecera; border-bottom: 1px solid $borde_suave; }
-#titulo_comando { font-weight: 600; letter-spacing: 0.3px; }
-#pie_comando { color: $texto_tenue; padding: 3px 8px 5px 8px; }
-#panel_comando QLabel#etiqueta_cmd { color: $texto; }
-#seleccion_cmd { text-align: left; padding: 3px 8px; border: 1px solid $borde; background: $entrada; }
-#seleccion_cmd[activa="true"] { border: 1px solid $acento; background: $activo; color: $enlace; }
-#seleccion_cmd[lleno="true"] { color: $texto; }
-#seleccion_cmd[error_aspecto="true"] { border-color: $error; }
-#muestras_aspecto::item { border: 2px solid transparent; border-radius: 6px; }
-#muestras_aspecto::item:selected { background: transparent; border-color: $seleccion_borde; }
-#chips_aspecto::tab { background: $entrada; border: 1px solid $borde; border-radius: 4px; padding: 4px 6px; margin-right: 4px; }
-#chips_aspecto::tab:hover { background: $hover; }
-#chips_aspecto::tab:selected { background: $seleccion; border-color: $seleccion_borde; color: $seleccion_texto; }
-#referencia_cmd { border: 1px solid $acento; background: $activo; }
-#paleta_boceto QScrollArea, #paleta_boceto QScrollArea > QWidget > QWidget { background: transparent; }
-QComboBox[lista_corta="true"] { combobox-popup: 0; }
-#panel_comando QLineEdit, #panel_comando QComboBox, #panel_comando QSpinBox { padding: 2px 4px; }
-#panel_comando QLineEdit[error_aspecto="true"] { border-color: $error; background: $campo_error; }
-#panel_comando QScrollArea, #panel_comando QScrollArea > QWidget > QWidget { background: transparent; }
-#panel_flotante QScrollArea, #panel_flotante QScrollArea > QWidget > QWidget { background: transparent; }
-#mensaje_comando { color: $error; }
-#aviso_comando { color: $aviso; }
-#grupo_cmd { color: $texto_tenue; font-weight: 600; border-bottom: 1px solid $borde_suave; padding-top: 4px; }
-#grupo_hint { color: $texto_tenue; font-size: $fs9; padding-top: 4px; }
-#seccion_cmd { border: none; background: transparent; font-weight: 600; text-align: left; padding: 3px 0; }
-#seccion_cmd:hover { color: $enlace; }
-#resumen_seccion { color: $texto_tenue; padding-left: 18px; }
-#opcion_cmd { border: 1px solid transparent; background: transparent; padding: 1px; }
-#opcion_cmd:hover { background: $activo; }
-#opcion_cmd:checked { border: 1px solid $enlace; background: $activo; }
-#alternar_cmd { border: 1px solid $borde; border-radius: 3px; background: transparent; padding: 2px; }
-#alternar_cmd:hover { background: $activo; }
-#alternar_cmd:checked { border: 1px solid $enlace; background: $activo; }
-#pestanas_cmd::tab { padding: 3px 10px; }
-#pestanas_cmd::tab:selected { font-weight: 600; border-bottom: 2px solid $acento; }
-
-#panel_comentarios { background: $flotante; border: 1px solid $borde; }
-#panel_comentarios QLabel { color: $texto_tenue; font-size: $px10; letter-spacing: 0.5px; }
-#panel_comentarios QToolButton { border: none; color: $texto_tenue; font-size: $px13; padding: 0 4px; }
-#panel_comentarios QListWidget { border: none; border-top: 1px solid $borde_suave; font-size: $px11; }
-
-#paleta_boceto { background: $fondo; border: 1px solid $borde; }
-#paleta_boceto QLabel { font-size: $fs9; }
-#entrada_valor { background: $entrada; border: 1px solid $acento; border-radius: 2px; }
-#entrada_valor QLineEdit { border: 0; padding: 1px 3px; min-width: 70px; }
-
-#panel_flotante { background: $flotante; border: 1px solid $borde; }
-#titulo_panel { background: $flotante_cabecera; border-bottom: 1px solid $borde_suave; }
-#titulo_panel QLabel { font-weight: 600; letter-spacing: 0.4px; }
-#panel_flotante QGroupBox { font-weight: 600; }
-#galeria_render { background: $fondo; border-top: 1px solid $borde; }
-#galeria_render QListWidget { background: transparent; border: 0; }
-
-#pantalla_inicio, #inicio_scroll, #inicio_contenido { background: $panel; border: 0; }
-#inicio_titulo { font-size: $fs14; font-weight: 600; }
-#inicio_nombre { font-weight: 600; }
-#inicio_nombre_grande { font-size: $fs11; font-weight: 600; }
-/* borde de abajo más grueso: sombra suave sin pasar el texto por un efecto gráfico (que lo pone borroso) */
-#tarjeta_inicio { background: $tarjeta; border: 1px solid $borde_suave; border-bottom: 3px solid $borde_suave;
-                  border-radius: ${radio_grande}px; }
-#tarjeta_galeria { background: $tarjeta; border: 1px solid $borde_suave; border-bottom: 3px solid $borde_suave;
-                   border-radius: ${radio_grande}px; }
-#galeria_titulo { font-weight: 600; }
-/* P-492: la lista de Plugins son tarjetas; la elegida lleva el borde de acento */
-#dlg_plugins QListWidget { background: transparent; border: 0; }
-#dlg_plugins QListWidget::item, #dlg_plugins QListWidget::item:selected { background: transparent; }
-#tarjeta_plugin { background: $tarjeta; border: 1px solid $borde_suave; border-bottom: 3px solid $borde_suave;
-                  border-radius: ${radio_grande}px; }
-#tarjeta_plugin[actual="true"] { border-color: $acento; }
-#tarjeta_inicio[pulsable="true"]:hover { border-color: $acento; }
-#tarjeta_inicio[pulsable="true"]:focus { border: 2px solid $acento; }
-#tarjeta_inicio[primaria="true"] { background: $boton_primario; border-color: $boton_primario; }
-#tarjeta_inicio[primaria="true"]:hover { background: $boton_primario_hover; border-color: $boton_primario_hover; }
-#tarjeta_inicio[primaria="true"]:focus { border: 2px solid $texto; }
-#tarjeta_inicio[primaria="true"] QLabel { color: $boton_primario_texto; }
-#inicio_unidad { background: transparent; color: $boton_primario_texto; border: 1px solid $boton_primario_texto;
-                 border-radius: ${radio_mediano}px; padding: 2px 10px; }
-#inicio_unidad:hover { background: $boton_primario_hover; }
-#inicio_unidad:checked { background: $tarjeta; color: $texto; border-color: $tarjeta; }
-#inicio_buscar { background: $entrada; border: 1px solid $borde; border-radius: ${radio_mediano}px;
-                 padding: 4px 8px; placeholder-text-color: $texto_tenue; }  /* sin esto Qt lo atenúa al 50 % */
-#inicio_buscar:focus { border-color: $acento; }
-#inicio_filtro { background: $entrada; border: 1px solid $borde; border-radius: ${radio_mediano}px;
-                 padding: 3px 12px; }
-#inicio_filtro:hover { background: $hover; border-color: $hover_borde; }
-#inicio_filtro:checked { background: $seleccion; color: $seleccion_texto; border-color: $seleccion_borde; }
-#pantalla_inicio #boton_primario { border-radius: ${radio_mediano}px; padding: 6px 18px; font-weight: 600; }
-
-#AvisoFlotante { background: $flotante; border: 1px solid $borde; border-radius: 2px; }
-#AvisoFlotante QLabel { background: transparent; }
-#AvisoFlotante QToolButton { border: none; color: $texto_tenue; font-size: $px14; }
-#lista_radial { background: $menu_fondo; border: 1px solid $menu_borde; }
-#lista_radial #linea_radial { border: none; border-top: 1px solid $borde_suave; margin: 3px 6px 0 6px; }
-
-QLabel[rol="tenue"] { color: $texto_tenue; }
-QLabel[rol="titulo"] { font-weight: bold; }
-QLabel[rol="encabezado"] { font-size: $fs8; letter-spacing: 0.4px; color: $texto_tenue; }
-QLabel[rol="seccion"] { font-weight: 600; padding-top: 4px; border-bottom: 1px solid $borde_suave; }
-QLabel[rol="error"] { color: $error; }
-QLabel[rol="aviso"] { color: $aviso; }
-QLabel[rol="ok"] { color: $ok; }
-#indicador_agente[rol="esperando"] { color: $texto_tenue; padding: 0 10px; }
-#indicador_agente[rol="conectado"] { color: $ok; padding: 0 8px; font-weight: bold; }
-""")
-
-
-def _tamano(base, unidad, pct):
-    """Valor de un tamaño de letra escalado por el porcentaje, sin decimales de más (9pt al 100 %)."""
-    return f"{round(base * pct / 100, 2):g}{unidad}"
-
-
-def generar_qss(colores, tipografia=None):
-    """Hoja de estilo de la aplicación para un dict de tokens COMPLETO. Falta un token → KeyError.
-    `tipografia` (opcional) lleva «fuente» y «tamano_pct»: los tamaños de letra de la plantilla salen de ahí."""
-    tip = {**TIPOGRAFIA_DEFECTO, **(tipografia or {})}
-    valores = dict(colores)
-    valores["radio_grande"], valores["radio_mediano"] = RADIO_GRANDE, RADIO_MEDIANO
-    # el nombre va entre comillas en la hoja de estilo: se sacan las comillas y el control (una fuente del API no
-    # puede inyectar reglas en el QSS)
-    valores["fuente"] = re.sub(r'["\\\x00-\x1f]', "", str(tip["fuente"] or TIPOGRAFIA_DEFECTO["fuente"])).strip()
-    pct = float(tip["tamano_pct"] or 100)
-    for token, (base, unidad) in _TAMANOS_QSS.items():
-        valores[token] = _tamano(base, unidad, pct)
-    return PLANTILLA_QSS.substitute(valores)
+def tipografia_de(prefs):
+    """Una sola lectura para la muestra de Preferencias y la ventana."""
+    tip = {k.split("/")[1]: prefs[k] for k in LETRAS_EXTRA}
+    tip.update(fuente=prefs["interfaz/fuente"], tamano_pct=prefs["interfaz/tamano_pct"],
+               fuente_cotas=prefs["boceto/fuente_cotas"], tamano_cotas_pct=prefs["boceto/tamano_cotas_pct"])
+    return tip
 
 
 def tipografia():
@@ -630,12 +490,54 @@ def activar_tipografia(valores=None):
     _tipografia = {**TIPOGRAFIA_DEFECTO, **(valores or {})}
 
 
+# Grosor de las líneas del boceto y de la cota, como porcentaje de fábrica (Preferencias › Apariencia).
+# El editor lo lee al pintar; 100 es el grosor de siempre (2 px en curvas, 1 px en la línea de cota).
+GROSORES_DEFECTO = {"lineas": 100, "cotas": 100}
+_grosores = dict(GROSORES_DEFECTO)
+
+
+def _pct_grosor(valor):
+    try:
+        return max(50, min(300, int(valor)))
+    except (TypeError, ValueError):
+        return 100
+
+
+def grosores_de(prefs):
+    """Una sola lectura para la ventana (misma idea que `tipografia_de`)."""
+    return {"lineas": prefs["boceto/grosor_lineas_pct"], "cotas": prefs["boceto/grosor_cotas_pct"]}
+
+
+def grosores():
+    """Los grosores ACTIVOS, como porcentajes del de fábrica."""
+    return dict(_grosores)
+
+
+def activar_grosores(valores=None):
+    """Fija los grosores ACTIVOS. Sin argumento vuelve a la de fábrica."""
+    global _grosores
+    valores = valores or {}
+    _grosores = {grupo: _pct_grosor(valores.get(grupo, defecto)) for grupo, defecto in GROSORES_DEFECTO.items()}
+
+
+def grosor(grupo):
+    """Factor de grosor para pintar: porcentaje activo / 100 (1,0 = el de siempre)."""
+    return _grosores.get(grupo, 100) / 100
+
+
 def qfont_cotas(tamano=9):
     """QFont de las cotas y etiquetas dibujadas a mano: la fuente elegida (o la de la interfaz) con el tamaño de
     siempre escalado por el porcentaje del boceto. Al 100 % es el mismo QFont("Segoe UI", tamano) de siempre."""
+    return letra("cotas", tamano)
+
+
+def letra(rol, tamano=9, tip=None):
+    """Fuente efectiva para textos pintados a mano y para su muestra."""
     from PySide6.QtGui import QFont
-    f = QFont(_tipografia["fuente_cotas"] or _tipografia["fuente"] or TIPOGRAFIA_DEFECTO["fuente"])
-    puntos = tamano * _tipografia["tamano_cotas_pct"] / 100
+    tip = tip or _tipografia
+    f = QFont(tip.get("fuente_" + rol) or tip.get("fuente") or TIPOGRAFIA_DEFECTO["fuente"])
+    pct = tip.get("tamano_cotas_pct" if rol == "cotas" else "tamano_" + rol) or tip.get("tamano_pct", 100)
+    puntos = tamano * pct / 100
     if float(puntos).is_integer():
         f.setPointSize(int(puntos))
     else:
@@ -697,7 +599,7 @@ def tema_desde_dict(datos, clave, nombre_defecto):
         raise ErrorTema("el archivo tiene que ser un objeto JSON {\"nombre\": ..., \"base\": ..., \"colores\": {...}}")
     avisos = []
     base = datos.get("base", DEFECTO)
-    if base not in INCLUIDOS:
+    if not isinstance(base, str) or base not in INCLUIDOS:
         avisos.append(f"la base «{base}» no existe; se usa «{DEFECTO}» (bases: {', '.join(INCLUIDOS)})")
         base = DEFECTO
     colores, extra = completar(base, datos.get("colores", {}))
@@ -710,10 +612,12 @@ def leer_archivo(ruta):
     """Un archivo de tema → (tema, avisos). Lanza ErrorTema si no se puede usar."""
     ruta = Path(ruta)
     try:
+        if ruta.stat().st_size > 262144:
+            raise ErrorTema("el archivo de tema es demasiado grande")
         datos = json.loads(ruta.read_text(encoding="utf-8-sig"))
     except OSError as e:
         raise ErrorTema(f"no se pudo leer ({e.strerror or e})") from None
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise ErrorTema(f"no es un JSON válido ({e})") from None
     return tema_desde_dict(datos, PREFIJO_USUARIO + ruta.stem, ruta.stem)
 
@@ -844,6 +748,10 @@ def clave_activa():
     return _activo["clave"]
 
 
+def base_activa():
+    return _activo.get("base", _activo["clave"])
+
+
 def nombre_activo():
     return _activo["nombre"]
 
@@ -882,6 +790,41 @@ def aplicar_a_app(app):
 
     from . import iconos_tema
     iconos_tema.instalar()          # los íconos oscuros se ven sobre un tema oscuro (se fija con el tema de arranque)
+    if not getattr(app, "_filtro_radio_tarjetas", None):
+        # UX-TARJETAS: el QSS redondea el borde pero no recorta el fondo; la máscara redondeada sí.
+        from PySide6.QtCore import QEvent, QObject
+        from PySide6.QtGui import QRegion
+
+        radios = {"panel_comando": RADIO_MEDIANO, "panel_flotante": RADIO_MEDIANO, "cinta": RADIO_GRANDE,
+                  "navegador": RADIO_GRANDE, "menu_grupo_flotante": 10,
+                  "contenido_preferencias": RADIO_GRANDE, "arbol_preferencias": 10,
+                  "contenedor_arbol_preferencias": 10}
+
+        def _region_redondeada(ancho, alto, radio):
+            # Muestreo fino del arco: con pocos puntos la esquina sale en chaflán, no redonda.
+            import math
+
+            from PySide6.QtCore import QPoint
+
+            puntos = []
+            for cx, cy, a0 in ((ancho - 1 - radio, 1 + radio, 270), (ancho - 1 - radio, alto - 1 - radio, 0),
+                               (1 + radio, alto - 1 - radio, 90), (1 + radio, 1 + radio, 180)):
+                for paso in range(16):
+                    ang = math.radians(a0 + paso * 90 / 15)
+                    puntos.append(QPoint(round(cx + radio * math.cos(ang) + 0.5), round(cy + radio * math.sin(ang) + 0.5)))
+            return QRegion(puntos)
+
+        class _FiltroRadio(QObject):
+            def eventFilter(self, obj, evento):
+                radio = radios.get(obj.objectName()) if evento.type() == QEvent.Resize else None
+                if radio and isValid(obj) and obj.width() > 2 * radio and obj.height() > 2 * radio:
+                    region = _region_redondeada(obj.width(), obj.height(), radio)
+                    if obj.mask() != region:      # sin este corte, setMask redispara Resize y se recursa
+                        obj.setMask(region)
+                return super().eventFilter(obj, evento)
+
+        app._filtro_radio_tarjetas = _FiltroRadio(app)
+        app.installEventFilter(app._filtro_radio_tarjetas)
     # B-928: el QSS genera eventos masivos que cruzan a Python aunque el registro los ignore.
     filtros = tuple(f for f in getattr(app, "_filtros_registro_uso", ()) if isValid(f))
     for filtro in filtros:

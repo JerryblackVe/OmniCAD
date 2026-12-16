@@ -9,7 +9,7 @@ pasa por el mismo lector que su página de Preferencias. Lo que no sirve se igno
 import json
 import re
 
-from ..ui import estilo_asas, temas
+from ..ui import colores_boceto, estilo_asas, temas
 from . import atajos as at
 from . import cinta_personal as cp
 from .errores import ErrorAPI, error
@@ -21,8 +21,58 @@ CLAVE_TEMA = "general/tema"
 CINTA, CATALOGO, ATAJOS = "cinta/personal", "cinta/catalogo", "atajos/teclas"
 ICONOS = "cinta/iconos"
 # Apariencia: la tipografía, los colores y las asas. Lo demás (gráficos, unidades, asistente) es de cada PC.
-PREFERENCIAS = tuple(k for k in _OPCIONES if k.startswith(("interfaz/", "boceto/fuente_cotas", "boceto/tamano_cotas"))
-                     or k in estilo_asas.DEFECTOS)
+PREFERENCIAS = tuple(k for k in _OPCIONES if k.startswith(("interfaz/", "boceto/fuente_cotas", "boceto/tamano_cotas",
+                                                              "boceto/grosor_"))
+                     or k in estilo_asas.DEFECTOS or k in colores_boceto.DEFECTOS)
+VISTA = ("general/tamano_viewcube", "graficos/luces", "vista/efecto_suelo", "vista/efecto_sombra_suelo",
+         "vista/efecto_reflejo", "material/aspecto")
+APARIENCIA = tuple(k for k in PREFERENCIAS if k != "interfaz/modo") + VISTA
+
+
+def exportar_apariencia(valores, nombre=""):
+    """Subconjunto visual del espacio. Lee la vista previa sin confirmar el resto del diálogo."""
+    tema = valores[CLAVE_TEMA]
+    datos = {"omnicad_espacio": VERSION, "nombre": nombre, "tema": tema,
+             "preferencias": {k: _validar(k, valores[k]) for k in APARIENCIA}}
+    if tema.startswith(temas.PREFIJO_USUARIO):
+        propio = temas.resolver(tema)[0]
+        datos["tema_propio"] = {k: propio[k] for k in ("nombre", "base", "colores")}
+    return datos
+
+
+def leer_apariencia(datos):
+    """Importa solo lo visual. Acepta también las plantillas antiguas y los espacios completos.
+    Un tema ajeno se reproduce sobre su base, sin sobrescribir archivos locales con el mismo nombre."""
+    if not isinstance(datos, dict):
+        raise error("INVALID_ARGUMENTS", "Elegí un archivo de apariencia.")
+    if "omnicad_espacio" not in datos and isinstance(datos.get("colores"), dict):
+        datos = {"omnicad_espacio": VERSION, "tema": "usuario:importado", "tema_propio": datos,
+                 "preferencias": datos.get("preferencias", {})}
+    prefs = datos.get("preferencias", {})
+    if not isinstance(prefs, dict) or not isinstance(datos.get("tema"), str):
+        raise error("INVALID_ARGUMENTS", "El archivo no contiene una apariencia.")
+    elegido = datos["tema"]
+    propio = datos.get("tema_propio")
+    if propio is not None and (not isinstance(propio, dict) or not isinstance(propio.get("base", ""), str)
+                               or not isinstance(propio.get("colores"), dict)):
+        raise error("INVALID_ARGUMENTS", "El tema del archivo no es válido.")
+    solo = {"omnicad_espacio": datos.get("omnicad_espacio"), "tema": elegido, "tema_propio": propio,
+            "preferencias": {k: v for k, v in prefs.items() if k in APARIENCIA}}
+    cambios, avisos, tema = leer(solo, permitidas=APARIENCIA)
+    if avisos:
+        raise error("INVALID_ARGUMENTS", "El archivo tiene ajustes inválidos.", *avisos)
+    if tema:
+        local = temas.temas_usuario()[0].get(elegido)
+        if local and local["colores"] == tema["colores"] and local["base"] == tema["base"]:
+            cambios[CLAVE_TEMA] = elegido
+        else:
+            cambios[CLAVE_TEMA] = base = tema["base"]
+            for k, token in {**temas.COLORES_VENTANAS, temas.FONDO_VISOR: "visor_arriba",
+                             temas.GRILLA_VISOR: "rejilla"}.items():
+                color = temas.normalizar_color(tema["colores"].get(token))
+                if color and not cambios.get(k) and color != temas.INCLUIDOS[base]["colores"][token]:
+                    cambios[k] = color
+    return cambios
 
 
 def exportar(ajustes, nombre=""):
@@ -54,7 +104,7 @@ def _leer_bloque(datos, clave, lector, avisos, nombre):
     return limpio
 
 
-def leer(datos):
+def leer(datos, *, permitidas=PREFERENCIAS):
     """Valida `datos` (el JSON ya cargado) → (cambios, avisos, tema_propio).
 
     `cambios` es {clave de preferencia: valor a guardar}; no escribe nada. Lanza INVALID_ARGUMENTS si no es un espacio
@@ -71,7 +121,7 @@ def leer(datos):
         avisos.append("«preferencias» no es un objeto: se ignora.")
         preferencias = {}
     for clave, valor in preferencias.items():
-        if clave not in PREFERENCIAS:
+        if clave not in permitidas:
             avisos.append(f"La preferencia «{clave}» no forma parte de un espacio de trabajo: se ignora.")
             continue
         try:
@@ -115,6 +165,9 @@ def _leer_tema(tema, propio, avisos):
             if tema in temas.temas_usuario()[0]:
                 return tema, None
             avisos.append(f"El tema «{tema}» no está en esta PC y el archivo no lo trae: se deja el actual.")
+            return None, None
+        if not isinstance(propio, dict) or not isinstance(propio.get("base", ""), str):
+            avisos.append("El tema propio no es válido: se deja el actual.")
             return None, None
         slug = re.sub(r"[^a-z0-9_]+", "_", str(propio.get("nombre", "")).lower()).strip("_")[:40] or "espacio"
         clave = f"{temas.PREFIJO_USUARIO}espacio_{slug}"

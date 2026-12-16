@@ -111,9 +111,9 @@ def test_el_empalme_no_marca_el_otro_cuerpo(ventana):
     ventana.doc.modificado = False
 
 
-def test_la_fila_elegida_se_ve_elegida_aunque_tenga_marca_de_origen(v):
+def test_la_fila_elegida_no_lleva_relleno_de_color_aunque_tenga_marca_de_origen(v):
     _clicar_fila(v, "op2.c1")
     colores = _colores_de_la_fila(v, "op2.c1")
-    assert temas.activo()["seleccion"] in colores          # se ve elegida
-    assert temas.ORIGEN["borde"] in colores                 # y con la marca de origen
-    assert temas.ORIGEN["creo"] not in colores              # el amarillo no tapa la selección
+    assert temas.activo()["seleccion"] not in colores       # elegida sin bloque de color (se nota por la negrita)
+    assert temas.ORIGEN["borde"] in colores                 # la marca de origen queda como borde
+    assert temas.ORIGEN["creo"] not in colores              # y el relleno amarillo tampoco aparece

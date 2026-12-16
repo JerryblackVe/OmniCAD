@@ -1851,6 +1851,8 @@ class Documento:
         if set(vars(viejo)) != set(vars(estado)):
             return None
         for nombre, antes in vars(viejo).items():
+            if nombre == "operaciones":     # referencia al documento, no estado del modelo: deshacer la reemplaza
+                continue
             ahora = getattr(estado, nombre)
             if nombre not in m["lecturas"]:     # contador de cuerpos, grupos rígidos: tienen que ser iguales
                 if not _igual(ahora, antes):

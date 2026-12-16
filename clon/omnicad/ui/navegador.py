@@ -38,7 +38,7 @@ class _Delegado(QStyledItemDelegate):
 
     def _medidas(self, option, index):
         f = option.font
-        f.setBold(index.data(ROL_TIPO) == "raiz")
+        f.setBold(index.data(ROL_TIPO) == "raiz" or bool(option.state & QStyle.State_Selected))   # elegida: negrita, sin color
         texto = index.data(Qt.DisplayRole) or ""
         con_ojo = index.data(ROL_OJO) is not None
         ancho = (20 if con_ojo else 0) + 22 + QFontMetricsF(f).horizontalAdvance(texto) + 14
@@ -56,8 +56,8 @@ class _Delegado(QStyledItemDelegate):
         origen = index.data(ROL_ORIGEN)
         elegido = bool(option.state & QStyle.State_Selected)
         sobre = bool(option.state & QStyle.State_MouseOver)
-        if elegido or origen or sobre:
-            p.setBrush(QColor(c["seleccion"] if elegido else temas.ORIGEN[origen] if origen else c["hover"]))
+        if not elegido and (origen or sobre):   # la fila elegida no lleva relleno de color (pedido de Gerardo)
+            p.setBrush(QColor(temas.ORIGEN[origen] if origen else c["hover"]))
             p.drawRect(caja)
         if index.data(ROL_MUESTRA):
             p.fillRect(QRectF(caja.left(), caja.top(), 3, caja.height()), QColor(index.data(ROL_MUESTRA)))
@@ -71,9 +71,7 @@ class _Delegado(QStyledItemDelegate):
             p.setBrush(Qt.NoBrush)
             p.drawRect(caja)
             p.setPen(Qt.NoPen)
-        if elegido:
-            color_texto = QColor(c["seleccion_texto"])          # lo elegido: texto de la selección (se lee siempre)
-        elif origen:
+        if origen and not elegido:
             color_texto = QColor(temas.ORIGEN["texto"])
         else:
             color_texto = QColor(c["texto"] if sobre or index.data(ROL_OJO) is not False else c["nav_oculto"])
@@ -351,6 +349,8 @@ class Navegador(QFrame):
         self.menu_elemento = None
         self.menu_boceto = None      # fn(ítem o None) → QMenu de la organización del boceto en edición
         self.filas_plugins = None    # fn(lugar) → [(título, función)] del clic derecho de plugins (P-513)
+        self.setObjectName("navegador")      # UX-TARJETAS: tarjeta flotante con esquinas redondeadas
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setFixedWidth(300)
         cabecera = QFrame(objectName="cabecera_navegador")
         h = QHBoxLayout(cabecera)

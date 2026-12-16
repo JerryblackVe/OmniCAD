@@ -118,9 +118,10 @@ def test_la_pagina_cambia_las_preferencias_al_instante_y_restablece(ventana):
     try:
         pagina = dlg.pagina_asas
         color, tam, op = (dlg.controles[f"asas/flechas_{p}"] for p in ("color", "tamano_pct", "opacidad_pct"))
-        assert isinstance(color, CampoColor) and color.boton._texto == ""      # una muestra que se toca: sin texto ni código
+        assert isinstance(color, CampoColor) and color.boton._texto == "Automático"
         aviso = QSignalSpy(dlg.asas_cambiadas)
         color.setValue("#112233")
+        assert color.boton._texto == "Personalizado"
         tam.setValue(150)
         op.setValue(60)
         assert aviso.count() == 3
@@ -159,7 +160,7 @@ def test_los_ajustes_globales_mueven_las_asas_y_la_vista_previa_cambia(ventana):
 
 def test_el_viewcube_toma_el_color_y_la_opacidad_elegidos():
     from omnicad.ui.superposiciones import ViewCube
-    assert ViewCube._cian(255).name() == "#35d0ee"
+    assert ViewCube._cian(255).name() == "#10b981"
     _estilo(viewcube_color="#ff0000", viewcube_opacidad_pct=50)
     c = ViewCube._cian(200)
     assert c.name() == "#ff0000" and c.alpha() == 100

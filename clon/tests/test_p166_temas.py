@@ -31,8 +31,8 @@ def _llamar(herramienta, **args):
     return {**r, **r.get("result", {})}
 
 
-def test_hay_diez_temas_con_el_del_sistema():
-    assert len(temas.INCLUIDOS) + 1 == 10
+def test_hay_once_temas_con_el_del_sistema():
+    assert len(temas.INCLUIDOS) + 1 == 12
 
 
 @pytest.mark.parametrize("clave", list(temas.INCLUIDOS))
@@ -63,20 +63,20 @@ def test_elegir_un_tema_cambia_el_estilo_de_toda_la_app(qapp, clave):
         temas.activar(temas.DEFECTO)
 
 
-def test_las_tarjetas_de_preferencias_muestran_los_diez(qapp, tmp_path, monkeypatch):
+def test_las_tarjetas_de_preferencias_muestran_todos_los_temas(qapp, tmp_path, monkeypatch):
     from omnicad.ui.preferencias import DialogoPreferencias, Preferencias
     monkeypatch.setenv(temas.VAR_CARPETA, str(tmp_path))
     dlg = DialogoPreferencias(Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)), inicial="apariencia")
     dlg.show()
     tarjetas = dlg.selector_temas.findChildren(QToolButton, "tarjeta_tema")
-    assert len(tarjetas) == 10 and len({t.property("clave_tema") for t in tarjetas}) == 10
+    assert len(tarjetas) == len(temas.INCLUIDOS) + 1 and len({t.property("clave_tema") for t in tarjetas}) == len(tarjetas)  # +1: el del sistema
     dlg.reject()
     dlg.deleteLater()
 
 
 def test_list_themes_y_set_theme(ajustes):
     r = _llamar("list_themes")
-    assert len(r["themes"]) == 10 and r["current"] == temas.DEFECTO
+    assert len(r["themes"]) == len(temas.INCLUIDOS) + 1 and r["current"] == temas.DEFECTO
     assert next(t for t in r["themes"] if t["theme"] == "menta")["colors"]["acento"] == temas.INCLUIDOS["menta"]["colores"]["acento"]
     assert _llamar("set_theme", theme="grafito")["ok"] and ajustes.value("general/tema") == "grafito"
     assert _llamar("list_themes")["current"] == "grafito"

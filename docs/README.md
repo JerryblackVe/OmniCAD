@@ -85,6 +85,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plan_fluidez.md](plan_fluidez.md) | Plan de fluidez (2026-11-13): que la ventana nunca se congele; paquetes F0–F11 (filas FL-*) |
 | [plan_boceto_perfecto.md](plan_boceto_perfecto.md) | Plan integral de Boceto y Restricciones (2026-11-19): quién hace qué y cuándo está listo |
 | [protocolo_ux.md](protocolo_ux.md) | Reglas UX-1…UX-20 y lista de control de toda interfaz de OmniCAD (obligatorio desde 2026-11-20) |
+| [DESIGN.md](DESIGN.md) · [PRODUCT.md](PRODUCT.md) | Sistema de diseño e identidad del producto (tokens, tono y anti-referencias; sesión impeccable 2026-12-15) |
 | [plan_ux.md](plan_ux.md) | Plan UX por fases F0–F5 (no ejecutar hasta el OK de Gerardo) |
 | [plan_rust.md](plan_rust.md) | Qué pasa a Rust (R1–R13) y arreglos de Python (P1–P24) |
 | [plan_cpp.md](plan_cpp.md) | Qué pasa a C++ (C1–C5) |

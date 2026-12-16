@@ -130,7 +130,7 @@ def test_tema_del_sistema_sigue_al_claro_oscuro_de_windows(ventana, monkeypatch)
         assert temas.color("fondo") == temas.INCLUIDOS["claro_moderno"]["colores"]["fondo"]
         monkeypatch.setattr(temas, "esquema_sistema", lambda: "oscuro")
         ventana.aplicar_tema()
-        assert temas.color("fondo") == temas.INCLUIDOS["oscuro_moderno"]["colores"]["fondo"]
+        assert temas.color("fondo") == temas.INCLUIDOS[temas.DEFECTO]["colores"]["fondo"]
         combo = pr._combo_temas("sistema")             # el combo de Preferencias › General lo ofrece y lo deja elegido
         assert combo.currentData() == "sistema" and combo.itemText(0) == "Tema del sistema"
         from omnicad.api.herramientas_preferencias import _OPCIONES
@@ -198,7 +198,8 @@ def test_p157_los_temas_estan_en_apariencia_y_lo_grisado_dice_por_que():
     QApplication.instance() or QApplication([])
     from omnicad.ui.preferencias import PAGINAS
     filas = {p[0]: [f[0] for f in p[4]] for p in PAGINAS}
-    assert "general/tema" in filas["apariencia"] and "general/tema" not in filas["general"]
+    assert "general/tema" in filas["mis_temas"] and "general/tema" not in filas["general"]
+    assert next(p[1] for p in PAGINAS if p[0] == "mis_temas") == "apariencia"
     from omnicad.ui.preferencias import _MOTIVO_UNICA
     assert {f[1] for p in PAGINAS if p[0] == "general" for f in p[4] if f[2] == "combo" and len(f[3]) == 1} <= set(_MOTIVO_UNICA)
 
@@ -253,6 +254,8 @@ def test_b926_se_puede_teclear_el_porcentaje_exacto(apariencia, prefs, porcentaj
     from PySide6.QtWidgets import QSpinBox
 
     app, dlg = apariencia
+    dlg.arbol.setCurrentItem(dlg._items["letras"])
+    app.processEvents()
     tamano = dlg.controles["interfaz/tamano_pct"]
     entrada = dlg.findChild(QSpinBox, "tamano_texto") or tamano
     entrada.setFocus()
@@ -270,3 +273,21 @@ def test_b926_se_puede_teclear_el_porcentaje_exacto(apariencia, prefs, porcentaj
         QTest.mouseClick(dlg.b_aceptar, Qt.LeftButton)
         assert not dlg.isVisible()
         assert prefs.q.value("interfaz/tamano_pct", type=int) == 121
+
+
+def test_loop2_ayuda_por_campo_y_buscador_dentro_de_la_tarjeta(prefs):
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad.ui.preferencias import DialogoPreferencias
+
+    QApplication.instance() or QApplication([])
+    dlg = DialogoPreferencias(prefs, inicial="general")
+    dlg.show()
+    try:
+        control = dlg.controles["general/puente_codigo"]      # arma la página Avanzado al pedirla
+        assert "Python" in control.toolTip()
+        assert "100 s" in control.whatsThis()
+        assert dlg.controles["general/autoguardado_min"].toolTip()
+        assert dlg.buscar.parentWidget().objectName() == "contenedor_arbol_preferencias"
+    finally:
+        dlg.close()

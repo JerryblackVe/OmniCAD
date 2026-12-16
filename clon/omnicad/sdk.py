@@ -2424,7 +2424,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             preparados[nombre] = (plugin, ruta)
         except Exception as exc:
             ERRORES_CARGA[nombre] = str(exc) or type(exc).__name__
-            _LOG.exception("No se pudo cargar el plugin %s", nombre)
+            _LOG.warning("No se pudo cargar el plugin %s: %s", nombre, ERRORES_CARGA[nombre])
     for nombre in _con_dependencias_primero(preparados):
         plugin, ruta = preparados[nombre]
         anterior = catalogo.copy()
@@ -2512,7 +2512,7 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
             if host := getattr(plugin, "_anfitrion", None):
                 host.cerrar()
             ERRORES_CARGA[nombre] = str(exc) or type(exc).__name__
-            _LOG.exception("No se pudo cargar el plugin %s", nombre)
+            _LOG.warning("No se pudo cargar el plugin %s: %s", nombre, ERRORES_CARGA[nombre])
     if fechas:
         # La rueda local se escribe al instalar o actualizar. Solo cambia el orden de presentación.
         recientes = sorted(COMANDOS_VISUALES.items(), key=lambda par: fechas.get(par[0], 0), reverse=True)

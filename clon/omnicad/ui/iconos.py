@@ -2,10 +2,11 @@
 """
 Íconos propios dibujados con QPainter (vectoriales, en una grilla de 32×32).
 
-Imitan el ESTILO de la cinta de Fusion 360 (sólidos azules en isométrica, bocetos con trazo
-punteado y un "+" verde, colores planos), pero están dibujados desde cero: no se copia ni se
-extrae ningún ícono de la instalación de Autodesk (regla del proyecto: D:\\Autodesk solo lectura
-y sin recursos propietarios). El estado deshabilitado lo genera Qt (versión gris).
+Estilo propio híbrido: boceto plano con trazo punteado y un "+" verde, sólido en isométrica
+con contorno marcado y volumen sutil a tres tonos planos, color por familia (plan_iconos ›
+Gramática). Dibujados desde cero: no se copia ni se extrae ningún ícono de la instalación de
+Autodesk (regla del proyecto: D:\\Autodesk solo lectura y sin recursos propietarios). El
+estado deshabilitado lo genera Qt (versión gris).
 """
 import math
 from functools import lru_cache
@@ -20,6 +21,7 @@ AZUL_ARRIBA, AZUL_FRENTE, AZUL_LADO, AZUL_BORDE = (QColor("#9fcff5"), QColor("#4
                                                   QColor("#1d5a94"))
 GRIS_OSCURO, GRIS, VERDE, NARANJA, ROJO = (QColor("#4d4d4d"), QColor("#9a9a9a"), QColor("#2fa84f"),
                                            QColor("#ef9a2a"), QColor("#d64545"))
+TRAZO = 1.25    # contorno marcado del estilo híbrido: a 20-24 px un trazo de 0,9 se pierde (plan_iconos › Gramática: 0,9-1,3)
 
 
 _PIXMAPS = {}       # (clave del ícono, lado en px) → QPixmap ya dibujado con el tema de ahora
@@ -131,7 +133,7 @@ def _iso(x, y, z, cx=16.0, cy=16.0, k=1.0):
     return QPointF(cx + (x - y) * 0.866 * k, cy + (x + y) * 0.5 * k - z * k)
 
 
-def _poli(p, puntos, relleno, borde=AZUL_BORDE, ancho=0.9):
+def _poli(p, puntos, relleno, borde=AZUL_BORDE, ancho=TRAZO):
     p.setPen(QPen(borde, ancho) if borde else Qt.NoPen)
     p.setBrush(QBrush(relleno) if relleno else Qt.NoBrush)
     p.drawPolygon(QPolygonF(puntos))
@@ -179,7 +181,7 @@ def _cilindro(p, cx, arriba, abajo, r, rv=None, colores=(AZUL_ARRIBA, AZUL_FRENT
     cuerpo.lineTo(cx - r, abajo)
     cuerpo.arcTo(QRectF(cx - r, abajo - rv, 2 * r, 2 * rv), 180, 180)
     cuerpo.lineTo(cx + r, arriba)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(colores[1])
     p.drawPath(cuerpo)
     p.setBrush(colores[0])
@@ -233,7 +235,7 @@ def _revolucion(p):
     banda.lineTo(28, 25)
     banda.cubicTo(25, 15, 7, 15, 4, 25)
     banda.closeSubpath()
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(AZUL_FRENTE)
     p.drawPath(banda)
     tapa = QPainterPath()
@@ -257,7 +259,7 @@ def _esfera(p):
     g.setColorAt(0, AZUL_ARRIBA)
     g.setColorAt(0.55, AZUL_FRENTE)
     g.setColorAt(1, AZUL_LADO)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(QBrush(g))
     p.drawEllipse(QRectF(5, 5, 22, 22))
 
@@ -270,7 +272,7 @@ def _toroide(p):
     g = QRadialGradient(QPointF(13, 12), 16)
     g.setColorAt(0, AZUL_ARRIBA)
     g.setColorAt(1, AZUL_LADO)
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(QBrush(g))
     p.drawPath(anillo)
 
@@ -307,7 +309,7 @@ def _exportar(p):
 
 def _seleccionar(p):
     _punteado(p, QRectF(4, 5, 20, 17), VERDE, 1.4)
-    p.setPen(QPen(GRIS_OSCURO, 0.9))
+    p.setPen(QPen(GRIS_OSCURO, TRAZO))
     p.setBrush(QColor("#ffffff"))
     p.drawPolygon(QPolygonF([QPointF(18, 13), QPointF(18, 28), QPointF(21.5, 24.5), QPointF(24.5, 30),
                              QPointF(26.5, 29), QPointF(23.5, 23.5), QPointF(28, 23)]))
@@ -319,7 +321,7 @@ def _plano(p):
 
 
 def _medir(p):
-    p.setPen(QPen(QColor("#a06a10"), 0.9))
+    p.setPen(QPen(QColor("#a06a10"), TRAZO))
     p.setBrush(QColor("#f2b233"))
     p.drawRect(QRectF(3, 13, 26, 8))
     p.setPen(QPen(QColor("#6b4708"), 1))
@@ -332,7 +334,7 @@ def _medir(p):
 
 
 def _lienzo(p):
-    p.setPen(QPen(AZUL_BORDE, 0.9))
+    p.setPen(QPen(AZUL_BORDE, TRAZO))
     p.setBrush(QColor("#7cc0f2"))
     p.drawRect(QRectF(4, 6, 24, 20))
     p.setBrush(QColor("#2b78c2"))

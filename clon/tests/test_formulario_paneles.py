@@ -331,9 +331,9 @@ def test_un_campo_avanzado_con_grupo_cuelga_de_su_propio_rotulo(app_qt):  # noqa
                     Expresion("c", "C", grupo="Dos", avanzado=True), Expresion("d", "D", grupo="Uno")]
 
     panel, *_ = _panel(_Prueba(), _doc_caja(), {})
-    por_claves = {tuple(c): r for r, c in panel.rotulos}
+    por_claves = {tuple(c): r for _m, r, _h, c, *_ in panel.rotulos}
     assert sorted(por_claves) == [("a", "b", "d"), ("c",)] or sorted(por_claves) == [("a", "b"), ("c",), ("d",)]
-    for (rotulo, claves) in panel.rotulos:                           # cada rótulo manda solo sobre sus campos
+    for _m, rotulo, _h, claves, *_ in panel.rotulos:                           # cada rótulo manda solo sobre sus campos
         assert all(panel._por_clave[k].grupo == rotulo.text() for k in claves)
     panel.cancelar()
 

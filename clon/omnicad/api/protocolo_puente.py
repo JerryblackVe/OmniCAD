@@ -21,6 +21,7 @@ la variable OMNICAD_PUENTE_DIR (la usan las pruebas), y lo borra al cerrar. Ese 
 import base64
 import json
 import os
+import secrets
 from pathlib import Path
 
 from .. import carpeta_datos
@@ -75,7 +76,7 @@ def escribir_info(ruta, datos):
 def borrar_info(ruta, token):
     """Borra `puente.json` solo si sigue siendo el nuestro (otra instancia de la app pudo pisarlo)."""
     datos = leer_info(ruta)
-    if datos is not None and datos.get("token") == token:
+    if datos is not None and secrets.compare_digest(str(datos.get("token") or ""), token):
         try:
             Path(ruta).unlink()
         except OSError:

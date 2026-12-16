@@ -13,7 +13,7 @@ from PySide6.QtGui import (QAction, QActionGroup, QColor, QFontMetricsF, QKeySeq
                            QPen, QPolygonF, QRadialGradient, QTransform)
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QToolButton, QWidget
 
-from . import estilo_asas, temas
+from . import colores_boceto, estilo_asas, temas
 from .iconos import icono
 
 # cara: (normal, derecha del texto, arriba del texto, etiqueta, vista del visor)
@@ -28,14 +28,12 @@ AUTOMATICO = (120, 180, 0.2)    # Automático: el lado crece con el alto del vis
 # Menú del clic derecho del ViewCube, como Fusion (ViewCube Size: Automatic, Large, Normal, Small, Tiny)
 TAMANOS_TEXTO = [("automatico", "Automático"), ("grande", "Grande"), ("normal", "Normal"), ("pequeno", "Pequeño"),
                  ("diminuto", "Diminuto")]
-EJES = [((1, 0, 0), QColor("#d23c3c"), "X", ((0, -1, 0), (0, 0, -1))),
-        ((0, 1, 0), QColor("#3fa34d"), "Y", ((-1, 0, 0), (0, 0, -1))),
-        ((0, 0, 1), QColor("#2f5fd0"), "Z", ((-1, 0, 0), (0, -1, 0)))]
+EJES = [((1, 0, 0), "cubo_x", "X", ((0, -1, 0), (0, 0, -1))),
+        ((0, 1, 0), "cubo_y", "Y", ((-1, 0, 0), (0, 0, -1))),
+        ((0, 0, 1), "cubo_z", "Z", ((-1, 0, 0), (0, -1, 0)))]
 
 
 LARGO_EJE = 2.12             # el eje sobresale del cubo hasta aquí (el cubo mide 2)
-CIAN_CUBO = QColor("#35d0ee")       # lo que está bajo el cursor
-COLOR_BOTON = QColor("#c3c8d0")      # triángulos, flechas y ▽, claros sobre el fondo oscuro del visor
 COLOR_CARA, COLOR_BISEL, COLOR_VERTICE = (238, 240, 244), (216, 220, 227), (198, 203, 212)   # gris claro mate; aristas y vértices biselados
 BANDAS = ((-1, -1.0, -0.74), (0, -0.74, 0.74), (1, 0.74, 1.0))   # franjas de cada cara: vértice, arista o centro
 # Giros de 90° del marco de la cámara (derecha r, arriba u, atrás b): triángulos y flechas curvas de una vista de cara.
@@ -263,6 +261,9 @@ class ViewCube(QWidget):
 
     @staticmethod
     def _gris(base, brillo):
+        if colores_boceto.propio("cubo_cara"):
+            brillo *= base[0] / COLOR_CARA[0]
+            base = QColor(colores_boceto.hex("cubo_cara")).getRgb()
         return QColor(min(255, int(base[0] * brillo)), min(255, int(base[1] * brillo)), min(255, int(base[2] * brillo)))
 
     def _pintar_zona(self, p, rot, n, u, w, i, j, s, t, zona, brillo, centro, escala):
@@ -332,7 +333,7 @@ class ViewCube(QWidget):
         """Los tres ejes desde la esquina (−1, −1, −1). Los que corren por una arista de atrás se dibujan antes del
         cubo (queda a la vista solo lo que sobresale, como Fusion); las letras van siempre encima, un poco hacia afuera."""
         origen = np.array([-1.0, -1.0, -1.0])
-        f = temas.qfont_cotas(max(7, int(self.width() / 13)))
+        f = temas.letra("cubo", max(7, int(self.width() / 13)))
         f.setBold(True)
         p.setFont(f)
         for eje, color, letra, caras_vecinas in EJES:
@@ -341,7 +342,7 @@ class ViewCube(QWidget):
                 continue
             a = self._proyectar(rot, origen, centro, escala)[0]
             b = self._proyectar(rot, origen + np.array(eje) * LARGO_EJE, centro, escala)[0]
-            p.setPen(QPen(color, 2))
+            p.setPen(QPen(QColor(colores_boceto.hex(color)), 2))
             p.drawLine(a, b)
 
     def _letras_ejes(self, p, rot, centro, escala):
@@ -353,11 +354,12 @@ class ViewCube(QWidget):
                 continue                      # el eje corre por detrás y su punta queda tapada por el cubo
             fuera = np.array([b.x() - centro.x(), b.y() - centro.y()])
             fuera = fuera / (np.linalg.norm(fuera) or 1.0) * 7
-            p.setPen(color)
-            p.drawText(QRectF(b.x() + fuera[0] - 10, b.y() + fuera[1] - 10, 20, 20), Qt.AlignCenter, letra)
+            p.setPen(QColor(colores_boceto.hex(color)))
+            lado = max(20, p.fontMetrics().height() + 2)
+            p.drawText(QRectF(b.x() + fuera[0] - lado / 2, b.y() + fuera[1] - lado / 2, lado, lado), Qt.AlignCenter, letra)
 
     def _color_boton(self, clave):
-        return CIAN_CUBO if self._hover == ("giro", clave) else COLOR_BOTON
+        return self._cian(255) if self._hover == ("giro", clave) else QColor(colores_boceto.hex("cubo_flechas"))
 
     def _dibujar_giros(self, p):
         """Los cuatro triángulos del borde y las dos flechas curvas, llenos y cian al pasar el cursor."""
@@ -403,7 +405,7 @@ class ViewCube(QWidget):
         p.drawPixmap(casa.adjusted(2, 2, -2, -2), icono("casa").pixmap(32, 32), QRectF(0, 0, 32, 32))
         r = self._rect_menu()
         c, m = r.center(), r.width() * 0.42
-        color = CIAN_CUBO if self._hover == ("menu",) else COLOR_BOTON
+        color = self._cian(255) if self._hover == ("menu",) else QColor(colores_boceto.hex("cubo_flechas"))
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(255, 255, 255, 46 if self._hover != ("menu",) else 80))      # un botón, no un adorno
         p.drawRoundedRect(r, 4, 4)
@@ -413,7 +415,7 @@ class ViewCube(QWidget):
 
     def _etiqueta(self, p, poli, texto):
         ancho, alto = 100.0, 100.0
-        f = temas.qfont_cotas(15)
+        f = temas.letra("cubo", 15)
         f.setBold(True)
         while QFontMetricsF(f).horizontalAdvance(texto) > ancho * 0.9 and f.pointSizeF() > 6:
             f.setPointSizeF(f.pointSizeF() - 1)
@@ -424,7 +426,7 @@ class ViewCube(QWidget):
         p.save()
         p.setTransform(t, True)
         p.setFont(f)
-        p.setPen(QColor("#4a515b"))
+        p.setPen(QColor(colores_boceto.hex("cubo_texto")))
         p.drawText(QRectF(0, 0, ancho, alto), Qt.AlignCenter, texto)
         p.restore()
 
@@ -848,8 +850,10 @@ class SelectorPlano(QWidget):
         super().__init__(padre)
         fila = QHBoxLayout(self)
         fila.setContentsMargins(0, 0, 0, 0)
+        fila.setSpacing(temas.ESPACIO_2)
         for ref, texto in self.NOMBRES:
-            b = QPushButton(texto)
+            # Con la cara del secundario: el QSS global solo redondea el QPushButton y sobre el visor se leía como texto suelto.
+            b = QPushButton(texto, objectName="boton_secundario")
             b.setToolTip(f"Plano {ref}: dibujar sobre el plano {texto.split()[0].lower()}")
             b.setFocusPolicy(Qt.NoFocus)           # el foco queda en el visor: Esc sigue cancelando
             b.clicked.connect(lambda _=False, r=ref: self.elegido.emit(r))

@@ -155,6 +155,19 @@ def test_los_preajustes_van_en_la_cabecera_y_no_ocupan_una_fila(ventana):
     assert p.desplazador.y() <= cab.y() + cab.height() + 2          # el cuerpo empieza pegado a la cabecera: sin fila de 36 px
 
 
+def test_loop5_los_extras_quedan_como_simbolos_tambien_en_experto(ventana):
+    # Corrección pedida por el usuario: con palabras («★ Siempre ⋯ Valores ? Ayuda») la cabecera
+    # se veía aglomerada en el ancho fijo del panel; quedan los símbolos solos, también en experto.
+    ventana.prefs["interfaz/modo"] = "experto"
+    p = _abrir(ventana)
+    assert p.boton_ayuda.text() == "?"
+    if p.boton_estrella is not None:
+        assert p.boton_estrella.text() == "★"
+    if p.boton_preajustes is not None:
+        assert p.boton_preajustes.text() == "⋯"
+    p.cancelar()
+
+
 def test_ninguna_seleccion_vive_en_mas_opciones():
     """UI-7: una selección nunca es avanzada (si se preelige algo antes del comando, no puede caer en un campo plegado)."""
     from omnicad.timeline.documento import Documento
