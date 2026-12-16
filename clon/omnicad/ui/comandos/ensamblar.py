@@ -183,7 +183,7 @@ class NuevoComponente(Comando):
             if self._padre_de(ctx.op, estado) == (v.get("padre") or RAIZ):
                 pose_padre = v["pose_padre"]
         if v.get("tipo") == "chapa" or v.get("externo"):            # grisados (P-169): solo si llegan por una receta a mano
-            raise ErrorComando("No disponible: el componente de chapa y el externo se piden desde el MCP o la CLI.")
+            raise ErrorComando("No disponible: chapa/externo por CLI/MCP.")
         op = self.crear_op(OpComponente, v, ctx, cuerpos=cuerpos, activar=bool(v.get("activar")) and ctx.op is None,
                            fijo=v["fijo"], padre=v.get("padre") or "",
                            version_pose=_version(ctx, OpComponente, "version_pose"),

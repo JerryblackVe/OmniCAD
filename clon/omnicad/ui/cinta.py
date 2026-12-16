@@ -291,7 +291,9 @@ class _MenuGrupo(QMenu):
         boton = self.parentWidget()
         area = boton.screen().availableGeometry()
         arriba, libre = self._sitio(self.height())
-        alto = min(self.height(), libre)
+        # Nunca más alto que el contenido: con el alto declarado por sizeHint (pantalla entera) el excedente
+        # se reparte entre las filas y deja huecos enormes entre herramientas (visto en Windows).
+        alto = min(QMenu.sizeHint(self).height(), libre) if libre > 0 else QMenu.sizeHint(self).height()
         origen = boton.mapToGlobal(QPoint(0, 0 if arriba else boton.height()))
         x = max(area.left(), min(origen.x(), area.right() - self.width() + 1))
         self.setGeometry(x, origen.y() - alto if arriba else origen.y(), self.width(), alto)

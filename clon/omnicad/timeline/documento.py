@@ -414,7 +414,9 @@ class Documento:
     def estado_en(self, indice):
         """Estado del modelo DESPUÉS de los primeros `indice` pasos (0 = vacío)."""
         indice = max(0, min(indice, len(self._estados)))
-        return self._estados[indice - 1] if indice > 0 else EstadoModelo()
+        estado = self._estados[indice - 1] if indice > 0 else EstadoModelo()
+        estado.operaciones = self.operaciones
+        return estado
 
     @property
     def estado_final(self):

@@ -1443,8 +1443,7 @@ def _cortar_de_a_una(objetivo, herramientas, avisos=None):
         try:
             objetivo = booleano(objetivo, herramienta, "cortar", avisos)
         except ErrorGeometria as e:
-            raise ErrorGeometria(f"No se pudo cortar con la herramienta {n} de {len(herramientas)}: {e} "
-                                 "Cortá con ella sola o corrigela y volvé a probar.") from e
+            raise ErrorGeometria(f"Corte {n}: falló. Probala sola.") from e
     return objetivo
 
 

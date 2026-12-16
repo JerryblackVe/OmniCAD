@@ -83,10 +83,10 @@ FIRMAS = {
     "Vector": "(desde: tuple, hasta: tuple, ancho: float = 2.0, *, color: str = 'acento', pantalla: bool = False) -> None",
     "Medida": "(desde: tuple, hasta: tuple, texto: str | None = None, *, color: str = 'acento', pantalla: bool = False) -> None",
     "Rotulo": "(punto: tuple, texto: str, *, color: str = 'acento', pantalla: bool = False) -> None",
-    "EnVista": '(ancla: str | tuple, grupo: str | None = None) -> None',
-    "BotonVista": '(ancla: str | tuple, texto: str, poner: dict, grupo: str | None = None) -> None',
+    "EnVista": '(ancla: str | tuple, grupo: str | None = None, desplazamiento: tuple = (16, 16), maximo: float | None = None) -> None',
+    "BotonVista": '(ancla: str | tuple, texto: str, poner: dict, grupo: str | None = None, desplazamiento: tuple = (16, 16)) -> None',
     # SDK 1.24: asas propias y de boceto, fantasmas, siluetas y dibujos de plano
-    "AsaPropia": "(ancla: str | tuple, guia: str = 'recta', direccion: str | tuple = 'normal', donde: object = None, mover: object = None, dibujos: object = None, radio: float = 20.0, agarre: float = 10.0, minimo: float | None = None, maximo: float | None = None, enganche: str = '') -> None",
+    "AsaPropia": "(ancla: str | tuple, guia: str = 'recta', direccion: str | tuple = 'normal', direccion_de: str | None = None, donde: object = None, mover: object = None, dibujos: object = None, radio: float = 20.0, agarre: float = 10.0, minimo: float | None = None, maximo: float | None = None, enganche: str = '') -> None",
     "AsaBoceto": '(campo: str, posicion: object, valor: object) -> None',
     "Fantasma": "(triangulos: object, alfa: float = 0.2, *, color: str = 'acento', pantalla: bool = False) -> None",
     "Silueta": "(triangulos: object, ancho: float = 2.0, *, color: str = 'acento', pantalla: bool = False) -> None",

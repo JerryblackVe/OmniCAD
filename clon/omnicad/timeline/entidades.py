@@ -24,6 +24,7 @@ punto) y `dependencias` dice de qué pasos del timeline depende la referencia.
 import json
 import logging
 import numbers
+import re
 
 import numpy as np
 
@@ -67,7 +68,7 @@ _CLAVES = {
     "plano": (("id", str),), "eje": (("id", str),), "punto": (("id", str),),
     "perfil": (("boceto", str), ("firma", (list, tuple))), "curva_boceto": (("boceto", str), ("curva", int)),
     "punto_boceto": (("boceto", str), ("punto", int)), "boceto": (("boceto", str),),
-    "forzado": (("modo", str), ("base", dict)),
+    "forzado": (("modo", str), ("base", dict)), "operacion": (("id", str),),
 }
 _EJEMPLOS = {
     "cara": '{"tipo": "cara", "cuerpo": "op1.c1", "firma": {"geom": "plano", …}}',
@@ -81,6 +82,7 @@ _EJEMPLOS = {
     "punto_boceto": '{"tipo": "punto_boceto", "boceto": "op1", "punto": 1}',
     "boceto": '{"tipo": "boceto", "boceto": "op1"}',
     "forzado": '{"tipo": "forzado", "modo": "centro_cara", "base": {"tipo": "cara", …}}',
+    "operacion": '{"tipo": "operacion", "id": "op1", "nombre": "Empalme1"}',
 }
 _NOMBRE_TIPO = {str: "texto", dict: "un dict", int: "un entero"}
 
@@ -272,6 +274,27 @@ def resolver(ref, estado):
     if t == "cuerpo":
         c = _cuerpo(estado, ref["cuerpo"])
         return Entidad(t, forma=c.forma, cuerpo=c.id)
+    if t == "operacion":
+        # SDK 1.66: un paso del timeline como referencia (su resultado en este estado, compuesto).
+        oid = ref.get("id")
+        cuerpos = [c for c in estado.cuerpos.values() if c.op_id == oid and getattr(c, "tipo", "solido") != "malla"]
+        if not cuerpos:
+            # Pasos que modifican en sitio (chaflán, empalme…) no crean cuerpos con su id: valen los que referencian.
+            op = next((o for o in getattr(estado, "operaciones", []) or [] if o.id == oid), None)
+            if op is not None:
+                vistos = []
+                for cid in _cuerpos_en_params(op.p):
+                    if cid in estado.cuerpos and cid not in vistos:
+                        vistos.append(cid)
+                cuerpos = [estado.cuerpos[cid] for cid in vistos
+                           if getattr(estado.cuerpos[cid], "tipo", "solido") != "malla"]
+        if not cuerpos:
+            raise ErrorReferencia(f"El paso {oid} no dejó cuerpos en este estado: no se puede repetir.")
+        ent = Entidad(t, forma=geo.compuesto([c.forma for c in cuerpos]), cuerpo=oid)
+        ent.op_id = oid
+        ent.nombre_op = ref.get("nombre") or oid
+        ent.tipo_cuerpo_op = "solido" if all(c.tipo == "solido" for c in cuerpos) else "superficie"
+        return ent
     if t == "componente":
         from .ops_ensamblar import familia
         if ref["componente"] not in estado.componentes:
@@ -427,6 +450,24 @@ def resolver_todas(lista, estado):
     return salida
 
 
+def _cuerpos_en_params(valor, salida=None):
+    """Ids de cuerpo («opN.cM») nombrados en los parámetros de un paso (refs con «cuerpo» o ids sueltos)."""
+    if salida is None:
+        salida = []
+    if isinstance(valor, dict):
+        c = valor.get("cuerpo")
+        if isinstance(c, str) and c not in salida:
+            salida.append(c)
+        for v in valor.values():
+            _cuerpos_en_params(v, salida)
+    elif isinstance(valor, (list, tuple)):
+        for v in valor:
+            _cuerpos_en_params(v, salida)
+    elif isinstance(valor, str) and re.fullmatch(r"op\d+\.c\d+", valor) and valor not in salida:
+        salida.append(valor)
+    return salida
+
+
 def dependencias(ref):
     """Ids de operaciones de las que depende la referencia. Con un valor mal formado devuelve lo que se pueda
     (o nada): el error con el campo lo da la ejecución del paso, no esto."""
@@ -445,6 +486,9 @@ def dependencias(ref):
     if t in ("perfil", "curva_boceto", "punto_boceto", "boceto"):
         b = ref.get("boceto")
         return {b.split(".", 1)[0]} if b and isinstance(b, str) else set()
+    if t == "operacion":
+        oid = ref.get("id")
+        return {oid} if oid and isinstance(oid, str) else set()
     if t == "forzado":
         return dependencias(ref.get("base"))
     return set()

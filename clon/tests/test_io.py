@@ -174,6 +174,23 @@ def test_miembro_del_zip_mas_grande_que_el_tope_no_se_abre(doc, tmp_path, monkey
         proyecto.abrir(bomba)
 
 
+def test_suma_de_miembros_mas_grande_que_el_tope_total_no_se_abre(doc, tmp_path, monkeypatch):
+    """El presupuesto total entre miembros leídos de una misma apertura también frena una zip bomb
+    repartida en varios miembros bajo el tope individual. El tope real es 1 GB: la prueba lo baja a 1 MB."""
+    monkeypatch.setattr(proyecto, "TOPE_TOTAL_ZIP", 1024 * 1024)
+    ruta = proyecto.guardar(doc, tmp_path / "bomba_total")
+    with zipfile.ZipFile(ruta) as z:
+        entradas = {n: z.read(n) for n in z.namelist()}
+    receta = json.loads(entradas["receta.json"])
+    receta["relleno"] = "x" * (1500 * 1024)               # bajo el tope por miembro; la suma lo pasa
+    bomba = tmp_path / "bomba_total2.omnicad"
+    with zipfile.ZipFile(bomba, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, datos in entradas.items():
+            z.writestr(n, json.dumps(receta).encode("utf-8") if n == "receta.json" else datos)
+    with pytest.raises(proyecto.ErrorProyecto, match="suma más"):
+        proyecto.abrir(bomba)
+
+
 def test_miniatura_mas_grande_que_su_tope_falla(doc, tmp_path, monkeypatch):
     """BAJO: la miniatura también pasa por el tope (la lee el panel de datos recientes sin abrir el proyecto).
     Un .omnicad válido con miniatura.png inflada hace fallar leer_miniatura con ErrorProyecto. El tope real

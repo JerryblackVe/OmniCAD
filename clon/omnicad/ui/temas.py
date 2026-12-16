@@ -516,6 +516,7 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #mensaje_comando { color: $error; }
 #aviso_comando { color: $aviso; }
 #grupo_cmd { color: $texto_tenue; font-weight: 600; border-bottom: 1px solid $borde_suave; padding-top: 4px; }
+#grupo_hint { color: $texto_tenue; font-size: $fs9; padding-top: 4px; }
 #seccion_cmd { border: none; background: transparent; font-weight: 600; text-align: left; padding: 3px 0; }
 #seccion_cmd:hover { color: $enlace; }
 #resumen_seccion { color: $texto_tenue; padding-left: 18px; }

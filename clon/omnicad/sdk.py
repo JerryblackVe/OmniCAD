@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.60"
+VERSION_SDK = "1.68"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -49,12 +49,13 @@ LUGARES_CLIC_DERECHO = ("paso", "navegador", "boceto", "fondo")   # timeline, na
 _NOMBRES_SELECCION = {
     "cara": "una cara", "arista": "una arista", "vertice": "un vértice", "cuerpo": "un cuerpo",
     "cara_plana": "una cara plana", "perfil": "un perfil", "curva_boceto": "una curva", "plano": "un plano",
-    "eje": "un eje", "punto": "un punto",
+    "eje": "un eje", "punto": "un punto", "operacion": "una operación",
 }
 REFERENCIAS_VISUALES = frozenset(_NOMBRES_SELECCION)
 SELECCIONES_MULTIPLES = {
     "caras": "cara", "aristas": "arista", "vertices": "vertice", "cuerpos": "cuerpo", "caras_planas": "cara_plana",
     "perfiles": "perfil", "curvas_boceto": "curva_boceto", "planos": "plano", "ejes": "eje", "puntos": "punto",
+    "operaciones": "operacion",
 }
 _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
 TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
@@ -66,7 +67,8 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
             "tamaño": ("todo lo del mismo tamaño", "size", ("arista", "cara"))}
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "oculto", "paso")
+           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "oculto", "paso",
+           "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15      # por tarjeta, o por paso si la tarjeta lleva pasos (SDK 1.55)
@@ -156,12 +158,16 @@ _CODIGO_DE_ASA = ("donde", "mover", "dibujos")
 class AsaPropia(Asa):
     """Un asa armada por el plugin (SDK 1.24): sus dibujos, por dónde se arrastra y qué campos escribe. La medida es lo
     que da el arrastre: mm sobre la recta («recta»), (x, y) mm desde el ancla en el plano («plano») o grados alrededor
-    de la dirección («giro»). En «plano» y «giro» el 0° / eje x es el X proyectado (el Y si la normal es X)."""
+    de la dirección («giro»). En «plano» y «giro» el 0° / eje x es el X proyectado (el Y si la normal es X).
+    `direccion_de` (SDK 1.67): clave de otro campo de selección de donde sale la dirección de la guía recta
+    (el ancla sigue siendo la de `ancla`); si ese campo está vacío, manda `direccion` como vector."""
     guia: str = "recta"
     direccion: str | tuple = "normal"   # «recta»: por dónde corre; «plano» y «giro»: la normal
+    direccion_de: str | None = None     # campo de selección que marca la dirección (SDK 1.67)
     donde: object = None                # donde(valores) → medida actual; None: el valor del campo
     mover: object = None                # mover(medida, valores) → {campo: valor} (número, «texto» o «celdas»); None: {su campo: medida}
-    dibujos: object = None              # dibujos(punto, valores) → dibujos de `sdk`; None: un disco
+    dibujos: object = None              # dibujos(punto, valores) → dibujos de `sdk`; None: un disco.
+    #                                   # `valores` trae `_mm_por_pixel` (SDK 1.68) para tamaños de pantalla constantes
     radio: float = 20.0                 # mm del círculo de «giro»
     agarre: float = 10.0                # px de tolerancia para tocarla
     minimo: float | None = None
@@ -431,7 +437,9 @@ CAPACIDADES = {
     "topes_ampliados": "1.56", "importar_con_informe": "1.57",
     "exportar_con_opciones": "1.57", "clic_derecho_en_la_interfaz": "1.58",
     "datos_con_formato": "1.59",
-    "estilo_visual_de_plugin": "1.60",
+    "estilo_visual_de_plugin": "1.60", "visible_si_funcion": "1.61", "grupos_de_tarjeta": "1.62",
+    "campos_al_lado": "1.63", "control_desplazado": "1.64", "deslizador_con_tope": "1.65",
+    "operaciones_en_seleccion": "1.66", "asa_direccion_de": "1.67", "dibujos_tamano_pantalla": "1.68",
 }
 
 
@@ -797,11 +805,20 @@ def pasos_de(campos):
 
 def _campos_visibles(campos, valores):
     """Claves de los campos que se ven con estos valores (extra «visible_si»): cada condición mira un campo anterior,
-    que además tiene que estar a la vista."""
+    que además tiene que estar a la vista. Desde SDK 1.61 la condición también puede ser una función
+    `visible_si(valores) -> bool` (las selecciones llegan como hits de la tarjeta o como refs ya guardadas)."""
     a_la_vista = set()
     for clave, _etiqueta, _tipo, extras in map(partes_campo, campos):
-        if all(k in a_la_vista and valores.get(k) in (v if isinstance(v, (tuple, list)) else (v,))
-               for k, v in extras.get("visible_si", {}).items()):
+        condicion = extras.get("visible_si")
+        if callable(condicion):
+            try:
+                visible = bool(condicion(valores))
+            except Exception:      # una función de plugin que falla solo oculta su campo
+                visible = False
+            if visible:
+                a_la_vista.add(clave)
+        elif all(k in a_la_vista and valores.get(k) in (v if isinstance(v, (tuple, list)) else (v,))
+                 for k, v in (condicion or {}).items()):
             a_la_vista.add(clave)
     return a_la_vista
 
@@ -1147,6 +1164,9 @@ def _validar_asa(donde, asa, tipo, campos):
             raise ValueError(f"{donde}: «enganche» es un campo de selección de la tarjeta y pide la guía «plano»")
         if asa.guia not in GUIAS_DE_ASA:
             raise ValueError(f"{donde}: «guia» es {', '.join(GUIAS_DE_ASA)}")
+        if asa.direccion_de is not None and not any(
+                c[0] == asa.direccion_de and tipos_seleccion(c[2]) for c in campos):
+            raise ValueError(f"{donde}: «direccion_de» es un campo de selección de la tarjeta")
         if any(x is not None and not callable(x) for x in (asa.donde, asa.mover, asa.dibujos)):
             raise ValueError(f"{donde}: «donde», «mover» y «dibujos» son funciones o None")
         if tipo == "rango" and not (asa.donde and asa.mover):
@@ -1178,6 +1198,8 @@ def nombre_seleccion(tipos):
 
 def _es_del_tipo(entidad, ref, tipo):
     """La misma regla con la que el visor deja elegir, sobre la referencia ya resuelta."""
+    if tipo == "operacion":
+        return entidad.tipo == "operacion"
     if tipo == "cara_plana":
         return entidad.tipo == "cara" and entidad.plano is not None
     if tipo == "plano":
@@ -1647,7 +1669,12 @@ class Plugin:
         (longitud, ángulo o escalar: `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `Triada` o `CajaValor`; `AsaPropia`
         también en un campo `entero`, `deslizador` o `rango`; en un «rango» pide «donde» y «mover», que escribe
         [desde, hasta]).
-        SDK 1.12: «visible_si» ({campo anterior: valor o valores}); tipo «archivo» («filtro» y, en
+        SDK 1.12: «visible_si» ({campo anterior: valor o valores}; SDK 1.61: también una función
+        `visible_si(valores) -> bool`, para condiciones sobre selecciones); SDK 1.62: «grupo» (subtítulo que
+        junta campos seguidos; también puede ser una función `grupo(valores) -> str`) y
+        «etiqueta_si» (función `etiqueta_si(valores) -> str`); SDK 1.63: «grupo_hint» (texto chico a la derecha
+        del subtítulo), «etiqueta_arriba» (la etiqueta sobre el control) y «al_lado» (dos campos en la misma fila);
+        tipo «archivo» («filtro» y, en
         acciones, «modo»: "guardar"), «color», «deslizador» («decimales») y «calculado», que no es un
         parámetro: muestra el texto de «calcular»(valores, estado). Hasta 15 campos:
         los primeros cinco se ven y el resto va a «Más opciones». Los parámetros sin campo
@@ -1660,7 +1687,9 @@ class Plugin:
         SDK 1.14: `vista`(valores, estado) -> lista de dibujos (`sdk.Polilinea`, `sdk.Circunferencia`, `sdk.Medida`…)
         que se pintan mientras la tarjeta está abierta, con los números ya calculados; y «visor» (`sdk.EnVista` o
         `sdk.BotonVista`, `sdk.MiniaturaVista` o `sdk.ProgresoVista`, uno o varios) pone ese campo, un botón, una imagen
-        o una barra de avance flotando en la vista.
+        o una barra de avance flotando en la vista (SDK 1.64: `desplazamiento=(dx, dy)` en píxeles corre la caja
+        desde el ancla, para que no tape lo elegido; SDK 1.65: `maximo` topa el deslizador flotante aunque el
+        campo admita más).
 
         SDK 1.55 · Pasos: el extra «paso» (un nombre de hasta 30 letras) agrupa campos en pasos de un asistente; la tarjeta
         muestra un paso por vez, con los cinco campos a la vista de siempre en cada uno y el resto en «Más opciones».
@@ -1836,7 +1865,12 @@ def _icono_valido(icono):
 
 
 def _validar_condicion(donde, condicion, anteriores, extra="visible_si"):
-    """«visible_si» y «habilitado_si»: {clave de un campo anterior: valor o lista de valores que lo muestran o habilitan}."""
+    """«visible_si» y «habilitado_si»: {clave de un campo anterior: valor o lista de valores que lo muestran o habilitan}.
+    Desde SDK 1.61 «visible_si» también puede ser una función `visible_si(valores) -> bool`."""
+    if callable(condicion):
+        if extra == "visible_si":
+            return
+        raise ValueError(f"{donde}: «{extra}» tiene que ser {{campo anterior: valor o valores}}")
     previos = {c[0]: partes_campo(c) for c in anteriores}
     if not isinstance(condicion, dict) or not condicion:
         condicion = {None: None}
@@ -1900,6 +1934,21 @@ def _validar_campo(clase, campo, anteriores=()):
             and len(extras["paso"].strip()) <= _TOPE_NOMBRE_PASO and isinstance(clase, type) and "oculto" not in extras):
         raise ValueError(f"{donde}: «paso» es un nombre de 1 a {_TOPE_NOMBRE_PASO} letras, solo en un comando y no en un "
                          "campo «oculto»")
+    if "grupo" in extras and not callable(extras["grupo"]) and not (
+            isinstance(extras["grupo"], str) and extras["grupo"].strip() and "\n" not in extras["grupo"]
+            and len(extras["grupo"].strip()) <= _TOPE_NOMBRE_PASO):
+        raise ValueError(f"{donde}: «grupo» es un subtítulo de 1 a {_TOPE_NOMBRE_PASO} letras en un renglón "
+                         "o una función `grupo(valores) -> str`")
+    if "grupo_hint" in extras and not callable(extras["grupo_hint"]) and not (
+            isinstance(extras["grupo_hint"], str) and "\n" not in extras["grupo_hint"]
+            and len(extras["grupo_hint"]) <= _TOPE_NOMBRE_PASO):
+        raise ValueError(f"{donde}: «grupo_hint» es un texto de hasta {_TOPE_NOMBRE_PASO} letras "
+                         "o una función `grupo_hint(valores) -> str`")
+    if "etiqueta_si" in extras and not callable(extras["etiqueta_si"]):
+        raise ValueError(f"{donde}: «etiqueta_si» es una función `etiqueta_si(valores) -> str`")
+    for _extra_bool in ("etiqueta_arriba", "al_lado"):
+        if _extra_bool in extras and type(extras[_extra_bool]) is not bool:
+            raise ValueError(f"{donde}: «{_extra_bool}» es True o False")
     if "visible_si" in extras:
         _validar_condicion(donde, extras["visible_si"], anteriores)
     if "habilitado_si" in extras:

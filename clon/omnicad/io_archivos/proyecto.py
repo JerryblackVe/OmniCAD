@@ -52,6 +52,7 @@ VERSION_CACHE = 1
 # Tope de cada miembro del ZIP al abrir un proyecto (512 MB): un .omnicad es un archivo de OTRO (o
 # directamente hostil) y un miembro declarado gigante no puede quedarse con toda la memoria (zip bomb).
 TOPE_MIEMBRO_ZIP = 512 * 1024 * 1024
+TOPE_TOTAL_ZIP = 1024 * 1024 * 1024   # entre todos los miembros leídos de una misma apertura
 # Tope de la miniatura (16 MB): una captura PNG del visor pesa mucho menos que eso, así que un proyecto
 # hostil no necesita el tope general para fallar. `leer_miniatura` la lee sin abrir el proyecto (panel de
 # datos recientes), y sin tope llenaría la memoria igual que cualquier otro miembro.
@@ -76,7 +77,13 @@ def _leer_miembro(z, nombre, tope=None):
     if z.getinfo(nombre).file_size > tope:
         raise ErrorProyecto(f"El miembro «{nombre}» del proyecto pesa {z.getinfo(nombre).file_size} bytes "
                             f"descomprimidos, más que el tope de {tope}: parece dañado o hostil.")
-    return z.read(nombre)
+    datos = z.read(nombre)
+    total = len(datos) + getattr(z, "_total_miembros", 0)
+    if total > TOPE_TOTAL_ZIP:
+        raise ErrorProyecto(f"El proyecto suma más de {TOPE_TOTAL_ZIP} bytes descomprimidos entre sus "
+                            "miembros: parece dañado o hostil.")
+    z._total_miembros = total
+    return datos
 
 
 def _ahora():

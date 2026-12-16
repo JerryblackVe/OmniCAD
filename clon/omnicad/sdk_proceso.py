@@ -60,7 +60,7 @@ LECTURAS = {
     "Sesion": {"doc": "lee", "ruta": "lee"},
     "Documento": {"estado_final": "lee", "operaciones": "lee", "parametros": "lee", "nombre": "lee"},
     "EstadoModelo": {"cuerpos": "lee", "bocetos": "lee", "planos": "lee", "ejes": "lee", "puntos": "lee",
-                     "componentes": "lee"},
+                     "componentes": "lee", "operaciones": "lee"},
     "Operacion": {"id": "lee", "nombre": "lee", "suprimida": "lee", "p": "lee", "TIPO": "lee"},
     "Parametro": {"nombre": "lee", "expresion": "lee", "valor": "lee"},
     "CuerpoExportado": {"nombre": "lee", "color": "lee", "forma": "lee"},

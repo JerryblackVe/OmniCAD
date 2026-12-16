@@ -238,6 +238,11 @@ class ControlesEnVista(QObject):
 
     # ------------------------------------------------------------ armado
     def _armar(self, clave, etiqueta, tipo, extras, control):
+        if extras.get("etiqueta_si") is not None:
+            try:
+                etiqueta = extras["etiqueta_si"](self.panel.valores)
+            except Exception:      # la etiqueta del control flotante es la de fábrica si la función falla
+                pass
         boton = isinstance(control, sdk_vista.BotonVista)
         ayuda = control.texto if boton else etiqueta
         caja = self._grupos.get(control.grupo) or _Control(self.visor, ayuda, control.grupo)
@@ -274,7 +279,8 @@ class ControlesEnVista(QObject):
             decimales = 0 if tipo == "entero" else extras.get("decimales", 0 if tipo == "deslizador" else 1)
             paso = 10 ** decimales
             w = QSlider(Qt.Horizontal)
-            w.setRange(round(extras["minimo"] * paso), round(extras["maximo"] * paso))
+            tope = extras["maximo"] if getattr(control, "maximo", None) is None else control.maximo
+            w.setRange(round(extras["minimo"] * paso), round(tope * paso))
             w.setFixedWidth(120)
             w.valor = QLabel()
             w.paso, w.decimales = paso, decimales
@@ -401,7 +407,8 @@ class ControlesEnVista(QObject):
                 caja.hide()
                 continue
             caja.adjustSize()
-            r = QRect(int(pos.x()) + 16, int(pos.y()) + 16, caja.width(), caja.height())
+            dx, dy = (int(c) for c in filas[0][1].desplazamiento)
+            r = QRect(int(pos.x()) + dx, int(pos.y()) + dy, caja.width(), caja.height())
             for otro in obstaculos:
                 if r.intersects(otro):
                     r.moveRight(otro.left() - 4)
@@ -416,7 +423,7 @@ class ControlesEnVista(QObject):
                 if r.intersects(abajo):
                     r.moveBottom(abajo.top() - 4)
                     if r.contains(pos.toPoint()):                      # y no tapa su ancla (ni el asa que hay ahí)
-                        r.moveRight(int(pos.x()) - 16)
+                        r.moveRight(int(pos.x()) - dx)
                         r.moveLeft(max(0, r.left()))
             nav = getattr(self.panel.ctx.ventana, "navegador", None)   # va por encima del visor: taparía el panel
             if nav is not None and nav.isVisible():

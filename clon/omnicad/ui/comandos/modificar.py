@@ -1173,7 +1173,7 @@ class MoverCopiar(Comando):
         if _ejes_principales_validos(v):
             primero = _cuerpos(v)[0]
             if getattr(ctx.estado.cuerpos[primero], "tipo", "solido") != "solido":
-                raise ErrorComando("Los ejes principales piden un sólido, no una malla.")
+                raise ErrorComando("Los ejes piden un sólido, no una malla.")
             p["marco_pieza"] = primero
         return self.crear_op(OpMover, v, ctx, **p)
 

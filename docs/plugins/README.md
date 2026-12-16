@@ -523,7 +523,10 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | `celdas` (SDK 1.40) | Una rejilla de celdas que se prenden y apagan con un clic | `[[columna, fila], …]` ordenado y desde 0, dentro de `columnas` y `filas` (extras obligatorios, de 1 a 16) | No |
 
 - `plano` también acepta una cara plana; `eje`, una arista o línea rectas y la cara de un cilindro o cono; `punto`,
-  un vértice o un punto de boceto (lo mismo que deja elegir la vista).
+  un vértice o un punto de boceto (lo mismo que deja elegir la vista). Desde SDK 1.66, `operacion`/`operaciones`:
+  la referencia es `{"tipo": "operacion", "id": <id del paso>, "nombre": <nombre>}` y se elige **tocando el paso
+  en el timeline** con el campo activo; al resolverla, la entidad trae el compuesto de los cuerpos que ese paso
+  dejó en el estado (`ent.tipo == "operacion"`, con `ent.op_id`, `ent.nombre_op` y `ent.tipo_cuerpo_op`).
 - En una tupla van todos en singular o todos en plural.
 
 - Extra `ayuda`: el texto del tooltip del campo, para todos los tipos.
@@ -553,7 +556,20 @@ Piden `sdk_minimo="1.12"`. Sirven igual en las tarjetas de operaciones y en las 
 - **`visible_si`** (en cualquier tipo): `{campo anterior: valor o varios valores}`. El campo que manda tiene que ser
   `casilla`, `opciones` o `entero` y estar antes. Si hay varias condiciones, se cumplen todas; si el que manda está
   oculto, este también. Oculto, el campo vale lo de `PARAMS` (o `valores`), y un agente que le pase otra cosa recibe
-  un error.
+  un error. Desde SDK 1.61 también puede ser una **función** `visible_si(valores) -> bool` (con los valores de la
+  tarjeta tal como llegan: las selecciones vienen como hits `{"ref": …}` y las refs guardadas como dicts), para
+  condiciones que la igualdad no expresa —por ejemplo, «mostrar solo si la Referencia elegida es una cara plana»:
+  `{"visible_si": lambda v: …}`. Con la función no hace falta que el campo mirado sea anterior.
+- **`grupo`** (SDK 1.62): un subtítulo sobre los campos seguidos que lo comparten (p. ej. «Dirección 2» sobre
+  cantidad y separación de la segunda dirección). El subtítulo se ve si algún campo del grupo se ve. Desde SDK 1.63
+  también puede ser una función `grupo(valores) -> str` (el subtítulo cambia con el modo: «Dirección 1» o
+  «Repetición»), y **`grupo_hint`** pone un texto chico a su derecha (`grupo_hint(valores) -> str`, p. ej.
+  «Sin repetición» cuando la cantidad del grupo es 1).
+- **`etiqueta_si`** (SDK 1.62): una función `etiqueta_si(valores) -> str` para que la etiqueta cambie según el
+  modo (por ejemplo «Separación» en rectangular y «Medida» en el resto).
+- **`etiqueta_arriba`** (SDK 1.63): la etiqueta va sobre el control en vez de a la izquierda. **`al_lado`**
+  (SDK 1.63): el campo comparte la fila con el siguiente, cada uno con su etiqueta arriba (cantidad y
+  separación lado a lado); si alguno de los dos está oculto al abrir la tarjeta, cada uno va en su fila.
 - **`oculto`** (SDK 1.46, en un campo de `@plugin.comando` que no sea de selección, `archivo` ni `calculado`):
   `{"oculto": True}`. El campo no se dibuja nunca en la tarjeta, pero es un parámetro más: se guarda en la receta, lo ven
   `ejecutar` y `pasos`, y se escribe desde un asa propia (`mover`), un `BotonVista.poner`, `tarjeta.escribir` y MCP o CLI.
@@ -661,6 +677,10 @@ def mover(xy, valores):                  # qué escribe el arrastre: un solo ges
 sdk.AsaPropia("perfil", guia="plano", direccion=(0, -1, 0), donde=esquina, mover=mover)
 ```
 
+Desde SDK 1.67, `direccion_de="otra_seleccion"` separa el ancla de la dirección: el asa sale del campo `ancla`
+(siempre visible si ese campo tiene algo) y draguea hacia la dirección que marca otro campo de selección;
+si ese campo está vacío, manda el vector de `direccion` (p. ej. `(1, 0, 0)`).
+
 | Guía | Se arrastra | `medida` (lo que recibe `mover` y devuelve `donde`) |
 |---|---|---|
 | `"recta"` | Sobre una recta que sale del ancla en `direccion` | mm |
@@ -729,6 +749,10 @@ El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de s
 - `sdk.BotonVista(ancla, texto, {campo: valor})`: escribe esos valores en la tarjeta.
 - `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto `(x, y, z)`. Hasta 16 controles (SDK 1.56; antes 8).
 - SDK 1.24: `grupo="Título"` junta en un solo panel, uno debajo del otro, los controles con el mismo título.
+- SDK 1.64: `desplazamiento=(dx, dy)` (en píxeles de pantalla, por defecto `(16, 16)`) corre la caja desde el
+  ancla para que no tape lo elegido; vale en los cuatro controles flotantes.
+- SDK 1.65: `maximo=` en `EnVista` topa el deslizador flotante aunque el campo admita más (los valores grandes
+  se escriben en la tarjeta; arrastrar llega solo hasta ahí).
 - `sdk.MiniaturaVista(ancla, imagen, lado=64)` (SDK 1.29): una imagen chica, p. ej. cómo queda lo elegido. `imagen(valores, estado)`
   da la ruta de un PNG/JPG o sus bytes (`None`: no se ve). `lado` va de 24 a 160 píxeles.
 - `sdk.ProgresoVista(ancla, avance, texto="")` (SDK 1.29): una barra. `avance(valores, estado)` da la fracción 0 a 1 (`None`: barra

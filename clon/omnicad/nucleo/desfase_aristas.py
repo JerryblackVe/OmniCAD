@@ -76,7 +76,7 @@ def desfasar_cara(cara, distancia, esquinas="redondas"):
     mk.Perform(float(distancia))
     lazos = [TopoDS.Wire(w) for w in geo._explorar(mk.Shape(), TopAbs_WIRE)] if mk.IsDone() else []
     if not lazos:
-        raise geo.ErrorGeometria(f"El desfase de {distancia:g} mm no deja nada de la cara.")
+        raise geo.ErrorGeometria(f"El desfase de {distancia:g} mm anula la cara.")
     superficie = gp_Pln(plano.ax2().Location(), gp_Dir(*map(float, plano.normal)))
     lazos.sort(key=lambda w: -_area(w, plano))                  # el de mayor área es el contorno; los demás, agujeros
     for invertir in (False, True):          # OpenCascade no siempre orienta los agujeros igual: gana el que da cara válida

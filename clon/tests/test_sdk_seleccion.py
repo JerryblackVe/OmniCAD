@@ -122,6 +122,8 @@ def test_campo_de_seleccion_opcional():
     perfil = hit_desde_ref(_perfil(sesion), sesion.doc.estado_final)
     campos = (("base", "Base", "perfil"), ("plano", "Plano", "plano", opcional))
     comando = crear_comando(_Base.TIPO, (_Base, campos, "caja", "Prueba."))()
+    campos_ui = {c.clave: c for c in comando.campos(ContextoComando(sesion.doc))}
+    assert campos_ui["base"].minimo == 1 and campos_ui["plano"].minimo == 0   # el panel no exige el opcional
     op = comando.construir({"base": [perfil], "plano": []}, ContextoComando(sesion.doc))
     assert op.p["plano"] is None
     with pytest.raises(ErrorComando, match="Elegí"):      # sin la marca, el campo sigue siendo obligatorio

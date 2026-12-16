@@ -120,8 +120,11 @@ _MALOS = [
     (("color", "Color", "color", {"visible_si": {"nada": True}}), "visible_si"),
     (("color", "Color", "color", {"visible_si": {"hueco": "sí"}}), "visible_si"),
     (("color", "Color", "color", {"visible_si": {}}), "visible_si"),
-    (("color", "Color", "color", {"visible_si": lambda v: True}), "visible_si"),
     (("color", "Color", "color", {"invento": 1}), "extras admitidos"),
+    (("color", "Color", "color", {"grupo": 3}), "grupo"),
+    (("color", "Color", "color", {"etiqueta_si": "x"}), "etiqueta_si"),
+    (("color", "Color", "color", {"etiqueta_arriba": "sí"}), "etiqueta_arriba"),
+    (("color", "Color", "color", {"al_lado": 1}), "al_lado"),
 ]
 
 
@@ -140,6 +143,161 @@ def test_la_condicion_solo_mira_un_campo_anterior():
                   ayuda="Prueba.", valores={"color": "#000000", "hueco": False})(lambda s, v: None)
     with pytest.raises(ValueError, match="visible_si"):
         sdk._validar_acciones(plugin, "prueba", set())
+
+
+def test_visible_si_puede_ser_una_funcion():
+    """SDK 1.61: `visible_si` como función(valores) -> bool, para condiciones que la igualdad
+    no expresa (p. ej. «la Referencia elegida es una cara plana»)."""
+    campos = (("a", "A", "casilla"),
+              ("b", "B", "texto", {"visible_si": lambda v: bool(v.get("a"))}))
+    assert sdk._campos_visibles(campos, {"a": True}) == {"a", "b"}
+    assert sdk._campos_visibles(campos, {"a": False}) == {"a"}
+    assert sdk._campos_visibles(campos, {}) == {"a"}
+    plugin = sdk.Plugin(2)
+    plugin.operacion(_Marca)
+    plugin.comando(_Marca, [("hueco", "Hueco", "casilla"),
+                            ("color", "Color", "color", {"visible_si": lambda v: bool(v.get("hueco"))})],
+                   icono="caja", ayuda="Prueba.")
+    sdk._validar_comandos(plugin)                       # no debe tirar
+    assert sdk.ofrece("visible_si_funcion")
+    # una función que falla solo oculta su campo (en `_campos_visibles` y en la tarjeta)
+    malo = (("a", "A", "casilla"), ("b", "B", "texto", {"visible_si": lambda v: 1 / 0}))
+    assert sdk._campos_visibles(malo, {"a": True}) == {"a"}
+    plugin2 = sdk.Plugin(2)
+    plugin2.operacion(_Marca)
+    plugin2.comando(_Marca, [("hueco", "Hueco", "casilla"),
+                             ("color", "Color", "color", {"visible_si": lambda v: 1 / 0})],
+                    icono="caja", ayuda="Prueba.")
+    from omnicad.ui.comando import ContextoComando
+
+    comando = crear_comando(_Marca.TIPO, sdk._validar_comandos(plugin2)[_Marca.TIPO])()
+    color = next(c for c in comando.campos(ContextoComando(Documento())) if c.clave == "color")
+    assert color.visible_si({"hueco": True}) is False
+
+
+def test_grupo_y_etiqueta_si_llegan_a_la_tarjeta():
+    """SDK 1.62: «grupo» (subtítulo) y «etiqueta_si» (etiqueta según los valores) pasan a la tarjeta."""
+    plugin = sdk.Plugin(2)
+    plugin.operacion(_Marca)
+    plugin.comando(_Marca, [("hueco", "Hueco", "casilla"),
+                            ("color", "Color", "color", {"grupo": lambda v: "Grupo X" if v.get("hueco") else "Grupo Y",
+                                                         "grupo_hint": lambda v: "hint" if v.get("hueco") else "",
+                                                         "etiqueta_si": lambda v: "Tapado" if v.get("hueco") else "Color"}),
+                            ("diametro", "Diámetro", "longitud", {"etiqueta_arriba": True, "al_lado": True})],
+                   icono="caja", ayuda="Prueba.")
+    from omnicad.ui.comando import ContextoComando
+
+    comando = crear_comando(_Marca.TIPO, sdk._validar_comandos(plugin)[_Marca.TIPO])()
+    campos = {c.clave: c for c in comando.campos(ContextoComando(Documento()))}
+    assert campos["color"].grupo({"hueco": True}) == "Grupo X"
+    assert campos["color"].grupo_hint({"hueco": False}) == ""
+    assert campos["color"].etiqueta_si({"hueco": True}) == "Tapado"
+    assert campos["color"].etiqueta_si({"hueco": False}) == "Color"
+    assert campos["diametro"].etiqueta_arriba and campos["diametro"].al_lado
+    assert sdk.ofrece("grupos_de_tarjeta") and sdk.ofrece("campos_al_lado")
+
+
+def test_en_vista_desplazamiento():
+    """SDK 1.64: `desplazamiento` (dx, dy) en píxeles corre la caja flotante desde el ancla."""
+    from omnicad import sdk_vista
+
+    bien = [("objetos", "Objetos", "cuerpos", {}),
+            ("cantidad", "Cantidad", "entero", {"minimo": 1, "maximo": 9,
+                                                "visor": sdk.EnVista("objetos", desplazamiento=(150, 24))})]
+    sdk_vista.validar_controles("Prueba", bien, sdk.tipos_seleccion)
+    assert sdk.ofrece("control_desplazado")
+    mal = [("objetos", "Objetos", "cuerpos", {}),
+           ("cantidad", "Cantidad", "entero", {"visor": sdk.EnVista("objetos", desplazamiento=(1, 2, 3))})]
+    with pytest.raises(ValueError, match="desplazamiento"):
+        sdk_vista.validar_controles("Prueba", mal, sdk.tipos_seleccion)
+    # SDK 1.65: «maximo» topa el deslizador flotante aunque el campo admita más (se escribe en la tarjeta)
+    con_tope = [("objetos", "Objetos", "cuerpos", {}),
+                ("cantidad", "Cantidad", "entero", {"minimo": 1, "maximo": 500,
+                                                    "visor": sdk.EnVista("objetos", maximo=50)})]
+    sdk_vista.validar_controles("Prueba", con_tope, sdk.tipos_seleccion)
+    assert sdk.ofrece("deslizador_con_tope")
+    for tope in ("50", True, 0):
+        malo = [("objetos", "Objetos", "cuerpos", {}),
+                ("cantidad", "Cantidad", "entero", {"minimo": 1, "maximo": 500,
+                                                    "visor": sdk.EnVista("objetos", maximo=tope)})]
+        with pytest.raises(ValueError, match="maximo"):
+            sdk_vista.validar_controles("Prueba", malo, sdk.tipos_seleccion)
+
+
+def test_seleccion_operacion_resuelve_los_cuerpos_del_paso():
+    """SDK 1.66: el tipo «operaciones» resuelve al compuesto de los cuerpos que dejó el paso."""
+    from omnicad.timeline import entidades as ent
+
+    assert sdk.tipos_seleccion("operaciones") == (("operacion",), True)
+    assert sdk.ofrece("operaciones_en_seleccion")
+    sesion = api.Sesion()
+    _llamar(sesion, "create_box", length=10, width=10, height=10, name="Taco")
+    estado = sesion.doc.estado_final
+    op_id = sesion.doc.operaciones[-1].id
+    e = ent.resolver({"tipo": "operacion", "id": op_id, "nombre": "Caja"}, estado)
+    assert e.tipo == "operacion" and e.forma is not None and e.tipo_cuerpo_op == "solido"
+    assert e.nombre_op == "Caja"
+    assert sdk.resolver_seleccion([{"tipo": "operacion", "id": op_id}], estado, ("operaciones",))
+    assert ent.dependencias({"tipo": "operacion", "id": op_id}) == {op_id}
+    # un paso que modifica en sitio (chaflán): no crea cuerpos con su id; valen los referenciados en sus parámetros
+    from omnicad.nucleo import geometria as g
+    from omnicad.nucleo import referencias as refs
+
+    cid, cuerpo = next(iter(estado.cuerpos.items()))
+    forma = cuerpo.forma
+    arista = max(refs.subformas(forma, "arista"), key=lambda a: g.centro_masa(a, superficie=True)[2])
+    _llamar(sesion, "run_operation", type="chaflan",
+            params={"aristas": [refs.referencia(cid, arista, forma)], "distancia": "2 mm"})
+    op_ch = sesion.doc.operaciones[-1].id
+    e2 = ent.resolver({"tipo": "operacion", "id": op_ch}, sesion.doc.estado_final)
+    assert e2.tipo == "operacion" and g.volumen(e2.forma) < 1000          # el cubo ya chaflanado
+
+
+def test_grupo_hint_y_etiqueta_que_fallan_no_tumban_el_panel(ventana, monkeypatch):
+    """Las funciones `grupo`/`grupo_hint`/`etiqueta_si` de un plugin que tiran solo pierden su texto."""
+    plugin = sdk.Plugin(2)
+    plugin.operacion(_Marca)
+    plugin.comando(_Marca, [("hueco", "Hueco", "casilla"),
+                            ("color", "Color", "color", {"grupo": lambda v: 1 / 0,
+                                                         "grupo_hint": lambda v: 1 / 0,
+                                                         "etiqueta_si": lambda v: 1 / 0})],
+                   icono="caja", ayuda="Prueba.")
+    monkeypatch.setitem(TIPOS_OPERACION, _Marca.TIPO, _Marca)
+    monkeypatch.setitem(sdk.COMANDOS_VISUALES, _Marca.TIPO, sdk._validar_comandos(plugin)[_Marca.TIPO])
+    panel = _abrir(ventana, monkeypatch, _Marca.TIPO)
+    QApplication.processEvents()
+    panel.set_valor("hueco", True)                       # refresca rótulos y etiquetas otra vez
+    QApplication.processEvents()
+    assert ventana.panel is panel                        # el panel sigue abierto y entero
+    assert panel.etiquetas["color"].text() == "Color"    # la etiqueta conservó su texto de fábrica
+
+
+def test_asa_direccion_de_separa_ancla_y_direccion():
+    """SDK 1.67: el asa sale de un campo (ancla) y draguea hacia la dirección de otro (direccion_de)."""
+
+    class _OpSel(sdk.Operacion):
+        TIPO = "plugin_campos__sel_v1"
+        ETIQUETA = "Sel"
+        PARAMS = {"cuerpos": [], "ref": None, "alto": "10 mm"}
+        EXPRESIONES = ("alto",)
+
+        def ejecutar(self, estado, ctx):
+            pass
+
+    def _plugin(direccion_de):
+        plugin = sdk.Plugin(2)
+        plugin.operacion(_OpSel)
+        plugin.comando(_OpSel, [("cuerpos", "Cuerpos", "cuerpos"), ("ref", "Ref", "eje"),
+                                ("alto", "Alto", "longitud",
+                                 {"asa": sdk.AsaPropia("cuerpos", guia="recta", direccion=(1, 0, 0),
+                                                       direccion_de=direccion_de)})],
+                       icono="caja", ayuda="Prueba.")
+        return plugin
+
+    sdk._validar_comandos(_plugin("ref"))                    # no debe tirar
+    assert sdk.ofrece("asa_direccion_de")
+    with pytest.raises(ValueError, match="direccion_de"):
+        sdk._validar_comandos(_plugin("nope"))
 
 
 def test_lo_que_depende_de_un_campo_oculto_tambien_se_oculta():

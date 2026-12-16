@@ -34,12 +34,25 @@ from ..iconos import DIBUJOS, icono as icono_ui
 _UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
 
 
+def _visible_segura(funcion, valores):
+    try:
+        return bool(funcion(valores))
+    except Exception:      # una función de plugin que falla solo oculta su campo
+        return False
+
+
 class _ComandoPlugin(Comando):
     ACEPTAR_A_LA_DERECHA = True
     GRIS_SIN_DATOS = True
     ERROR_EN_UN_RENGLON = True       # P-410: el error que levanta el plugin no ocupa 2 renglones en la tarjeta
     CAMPOS_SDK = ()
     _en_vista = None          # controles y dibujos del plugin mientras la tarjeta está abierta
+
+    def al_tocar_paso(self, panel, op_id):
+        # SDK 1.66: un paso del timeline puede entrar a un campo que acepta operaciones
+        if panel.elegir_operacion(op_id):
+            return
+        super().al_tocar_paso(panel, op_id)
 
     def preparar_panel(self, panel):
         if (siguiente := _sdk.SIGUIENTES.get(self.CLAVE)) and panel.ctx.op is None:   # SDK 1.55: solo al crear, no al editar
@@ -84,7 +97,20 @@ class _ComandoPlugin(Comando):
                 kw["visible_si"] = lambda v: False
             else:
                 a_la_vista[paso] = a_la_vista.get(paso, 0) + 1
-            if "visible_si" in extras:
+            if "grupo" in extras:
+                kw["grupo"] = extras["grupo"]
+            if "grupo_hint" in extras:
+                kw["grupo_hint"] = extras["grupo_hint"]
+            if "etiqueta_si" in extras:
+                kw["etiqueta_si"] = extras["etiqueta_si"]
+            if "etiqueta_arriba" in extras:
+                kw["etiqueta_arriba"] = extras["etiqueta_arriba"]
+            if "al_lado" in extras:
+                kw["al_lado"] = extras["al_lado"]
+            if "visible_si" in extras and callable(extras["visible_si"]):
+                # SDK 1.61: una función pasa tal cual (los comandos nativos ya la reciben así), con red
+                kw["visible_si"] = lambda v, f=extras["visible_si"]: _visible_segura(f, v)
+            elif "visible_si" in extras:
                 kw["visible_si"] = lambda v, c=clave: c in _campos_visibles(self.CAMPOS_SDK, v)
             if paso is not None:
                 antes = kw.get("visible_si")
@@ -110,7 +136,12 @@ class _ComandoPlugin(Comando):
                                  **kw)
             elif seleccion := tipos_seleccion(tipo):
                 clase = ListaSeleccion if extras.get("lista") else Seleccion
-                campo = clase(clave, etiqueta, set(seleccion[0]), maximo=None if seleccion[1] else 1, **kw)
+                # SDK 1.66: «operacion» no es un filtro del visor (se elige tocando el paso en el timeline)
+                campo = clase(clave, etiqueta, set(seleccion[0]) - {"operacion"},
+                              minimo=0 if extras.get("opcional") else 1,
+                              maximo=None if seleccion[1] else 1, **kw)
+                if "operacion" in seleccion[0]:
+                    campo.acepta_operaciones = True
                 # de varios: la ventana y el lazo también toman aristas, vértices y caras planas
                 campo.lazo = seleccion[1] and bool(set(seleccion[0]) & {"arista", "vertice", "cara_plana"})
             elif tipo == "casilla":
@@ -283,7 +314,8 @@ class _ComandoPluginConAsas(_ComandoPlugin):
     _sobre = (None, {})                    # (elección, {campo: de dónde sale la flecha que va sobre el resultado})
 
     def _eleccion(self, v):
-        return repr([(clave, [h.get("ref") for h in v.get(a.ancla) or []] if isinstance(a.ancla, str) else 0)
+        return repr([(clave, [h.get("ref") for h in v.get(a.ancla) or []] if isinstance(a.ancla, str) else 0,
+                      [h.get("ref") for h in v.get(a.direccion_de) or []] if getattr(a, "direccion_de", None) else None)
                      for clave, a in self.ASAS_SDK])
 
     def previa_lista(self, panel, estado):
@@ -352,6 +384,22 @@ def _ancla(asa, estado, v):
         punto = np.mean([_punto_de(e) for e in elegidas], axis=0)
     else:
         punto = np.asarray(asa.ancla, float)
+    if getattr(asa, "direccion_de", None):
+        elegidas_dir = [e for h in v.get(asa.direccion_de) or [] if (e := man.entidad(h, estado)) is not None]
+        if elegidas_dir:
+            try:
+                base_d, d = ent.como_eje(elegidas_dir[0])
+                direccion = man.unitario(d)
+                punto = base_d + direccion * float((punto - base_d) @ direccion)
+            except ent.ErrorReferencia:
+                vdir = _punto_de(elegidas_dir[0]) - punto
+                if float(vdir @ vdir) > 1e-12:
+                    direccion = man.unitario(vdir)
+        if isinstance(direccion, str) or direccion is None:
+            direccion = (1.0, 0.0, 0.0)
+        else:
+            direccion = man.unitario(np.asarray(direccion, float))
+        return punto, direccion
     if direccion == "normal":
         direccion = next((e.plano.normal for e in elegidas if e.plano is not None), None)
         if direccion is None:
@@ -420,7 +468,12 @@ class _AsaPropia(man.Manipulador):
             g.panel._mostrar(aviso if len(aviso) <= 60 else aviso[:59] + "…", aviso=True)
 
     def _valores(self, g):
-        return g.panel.comando._valores_vivos(g.panel.valores, g.ctx)
+        valores = g.panel.comando._valores_vivos(g.panel.valores, g.ctx)
+        try:
+            valores["_mm_por_pixel"] = 1.0 / g.visor.px_por_mm()   # SDK 1.68: tamaño de pantalla constante
+        except Exception:      # noqa: BLE001 — sin el dato, el dibujo usa su tamaño de modelo de siempre
+            pass
+        return valores
 
     def _donde(self, g):
         """(valores, medida, punto) ahora; None si la tarjeta todavía no los da."""

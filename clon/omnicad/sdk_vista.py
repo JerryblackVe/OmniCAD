@@ -147,19 +147,25 @@ class EnVista:
     valor que en la tarjeta (casilla → casilla, opciones → lista, número con «minimo» y «maximo» →
     deslizador, calculado → rótulo). `ancla`: la clave de un campo de selección (el centro de lo elegido) o un punto
     (x, y, z) en mm. `grupo` (SDK 1.24): los controles con el mismo nombre de grupo van juntos en un panel con ese
-    título, donde está el ancla del primero."""
+    título, donde está el ancla del primero. `desplazamiento` (SDK 1.64): cuántos píxeles de pantalla corre la
+    caja desde el ancla (por defecto `(16, 16)`; más grande la aleja del objeto para que no lo tape).
+    `maximo` (SDK 1.65): tope del deslizador flotante cuando el campo admite más (el valor grande se escribe
+    en la tarjeta; el deslizador solo llega hasta ahí)."""
     ancla: str | tuple
     grupo: str | None = None
+    desplazamiento: tuple = (16, 16)
+    maximo: float | None = None
 
 
 @dataclass(frozen=True)
 class BotonVista:
     """Botón flotante: al apretarlo escribe `poner` = {clave de campo: valor} en la tarjeta (restablecer, un tamaño
-    normalizado…). `grupo`: como en `EnVista`."""
+    normalizado…). `grupo` y `desplazamiento`: como en `EnVista`."""
     ancla: str | tuple
     texto: str
     poner: dict
     grupo: str | None = None
+    desplazamiento: tuple = (16, 16)
 
 
 @dataclass(frozen=True)
@@ -170,6 +176,7 @@ class MiniaturaVista:
     imagen: object
     lado: int = 64
     grupo: str | None = None
+    desplazamiento: tuple = (16, 16)
 
 
 @dataclass(frozen=True)
@@ -181,6 +188,7 @@ class ProgresoVista:
     avance: object
     texto: str = ""
     grupo: str | None = None
+    desplazamiento: tuple = (16, 16)
 
 
 def controles_de(campos):
@@ -224,6 +232,17 @@ def validar_controles(donde, campos, tipos_seleccion):
         grupo = control.grupo
         if grupo is not None and (not isinstance(grupo, str) or not grupo.strip() or len(grupo) > 30):
             raise ValueError(f"{aca}: «grupo» es un nombre de hasta 30 letras")
+        try:
+            _dx, _dy = (float(c) for c in control.desplazamiento)
+            if not all(math.isfinite(c) and abs(c) <= 2000 for c in (_dx, _dy)):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError(f"{aca}: «desplazamiento» es (dx, dy) en píxeles de pantalla") from None
+        if isinstance(control, EnVista) and control.maximo is not None:
+            _min = _extras.get("minimo", 0)
+            if isinstance(control.maximo, bool) or not isinstance(control.maximo, (int, float)) \
+                    or not math.isfinite(control.maximo) or control.maximo < _min:
+                raise ValueError(f"{aca}: «maximo» del deslizador es un número mayor o igual que el mínimo del campo")
         if isinstance(control.ancla, str):
             if control.ancla not in tipos or not tipos_seleccion(tipos[control.ancla]):
                 raise ValueError(f"{aca}: el ancla {control.ancla!r} no es un campo de selección de la tarjeta")

@@ -107,6 +107,15 @@ class ErrorSeleccion(ErrorComando):
         self.campo = campo
 
 
+def _texto_seguro(funcion, valores, defecto=""):
+    """Texto de una función de tarjeta (`grupo`/`grupo_hint`/`etiqueta_si`): si tira, vale el defecto."""
+    try:
+        texto = funcion(valores)
+    except Exception:      # noqa: BLE001 — una función de comando que falla no tumba el panel
+        return defecto
+    return texto if isinstance(texto, str) else defecto
+
+
 # ---------------------------------------------------------------- campos
 class Campo:
     """Un control del panel. Jerarquía (docs/auditorias/ui_paneles_2026-10-31.md): los campos son imprescindibles o
@@ -116,13 +125,17 @@ class Campo:
     `pestana` los lleva a otra pestaña del panel (la «Análisis» de Barrido). `grupo` los junta bajo un subtítulo;
     `visible_si` los muestra solo en el modo que corresponde; `etiqueta_si(valores)` cambia la etiqueta según el modo
     (p. ej. «Extensión total» o «Separación entre instancias»); `motivo_si(valores)` lo deja en gris y devuelve por qué
-    (None: habilitado)."""
+    (None: habilitado). `grupo` también puede ser una función `grupo(valores) -> str` (el subtítulo cambia con el
+    modo) y `grupo_hint(valores) -> str` pone un texto chico a la derecha del subtítulo. `etiqueta_arriba` pone la
+    etiqueta sobre el control en vez de a la izquierda, y `al_lado` comparte la fila con el campo siguiente."""
 
     def __init__(self, clave, etiqueta, defecto=None, visible_si=None, ayuda="", grupo=None, avanzado=False,
-                 etiqueta_si=None, seccion=None, pestana=None, motivo_si=None):
+                 etiqueta_si=None, seccion=None, pestana=None, motivo_si=None, grupo_hint=None,
+                 etiqueta_arriba=False, al_lado=False):
         self.clave, self.etiqueta, self.defecto, self.visible_si, self.ayuda = clave, etiqueta, defecto, visible_si, ayuda
         self.grupo, self.avanzado, self.etiqueta_si, self.seccion, self.pestana = grupo, avanzado, etiqueta_si, seccion, pestana
         self.motivo_si = motivo_si
+        self.grupo_hint, self.etiqueta_arriba, self.al_lado = grupo_hint, etiqueta_arriba, al_lado
 
 
 class Seleccion(Campo):
@@ -1054,7 +1067,25 @@ class PanelComando(QFrame):
         self.rotulos = []                  # (rótulo del grupo, [claves]) → se ve si algún campo del grupo se ve
         ultimo = {}                        # por grilla (principal / «Más opciones»): (grupo, claves del rótulo vigente)
         siguiente = {}                     # por grilla: la próxima fila (una fila reservada no cuenta en rowCount)
+        self._parejas = {}                 # contenedor → (clave, clave) de los campos «al_lado»
+        primeros_par, segundos_par = {}, set()
+        for i, c in enumerate(self.campos):
+            if not getattr(c, "al_lado", False) or i + 1 >= len(self.campos) or c.clave in segundos_par:
+                continue
+            sig = self.campos[i + 1]
+            if (sig.avanzado, sig.seccion, sig.pestana) != (c.avanzado, c.seccion, c.pestana):
+                continue
+            if getattr(sig, "en_esquema", False) or sig.grupo not in (None, c.grupo):
+                continue
+            if isinstance(c, _PEREZOSOS) and not self._visible(c):
+                continue
+            if isinstance(sig, _PEREZOSOS) and not self._visible(sig):
+                continue
+            primeros_par[c.clave] = sig
+            segundos_par.add(sig.clave)
         for campo in self.campos:
+            if campo.clave in segundos_par:            # ya entró en la fila de su par
+                continue
             if getattr(campo, "en_esquema", False):        # FU-2: la caja la adopta el dibujo que viene después
                 self.etiquetas[campo.clave], self.widgets[campo.clave] = QLabel(campo.etiqueta), self._widget(campo)
                 continue
@@ -1080,10 +1111,28 @@ class PanelComando(QFrame):
                 grilla = libres[p]
             fila = max(grilla.rowCount(), siguiente.get(id(grilla), 0))
             if campo.grupo and (ultimo.get(id(grilla)) or (None,))[0] != campo.grupo:
-                rotulo = QLabel(campo.grupo, objectName="grupo_cmd")
-                grilla.addWidget(rotulo, fila, 0, 1, 2)
+                titulo_txt = _texto_seguro(campo.grupo, self.valores) if callable(campo.grupo) else campo.grupo
+                titulo_lb = QLabel(titulo_txt or "", objectName="grupo_cmd")
+                hint_lb = None
+                if getattr(campo, "grupo_hint", None) is not None:
+                    cont_r = QWidget()
+                    hl = QHBoxLayout(cont_r)
+                    hl.setContentsMargins(0, 0, 0, 0)
+                    hl.setSpacing(8)
+                    hint_lb = QLabel("", objectName="grupo_hint")
+                    hl.addWidget(titulo_lb)
+                    hl.addStretch(1)
+                    hl.addWidget(hint_lb)
+                    grilla.addWidget(cont_r, fila, 0, 1, 2)
+                    mostrar = cont_r
+                else:
+                    grilla.addWidget(titulo_lb, fila, 0, 1, 2)
+                    mostrar = titulo_lb
                 claves = [campo.clave]
-                self.rotulos.append((rotulo, claves))
+                if campo.clave in primeros_par:
+                    claves.append(primeros_par[campo.clave].clave)
+                self.rotulos.append((mostrar, titulo_lb, hint_lb, claves, campo.grupo,
+                                     getattr(campo, "grupo_hint", None)))
                 ultimo[id(grilla)] = (campo.grupo, claves)
                 fila += 1
             elif campo.grupo:
@@ -1092,9 +1141,12 @@ class PanelComando(QFrame):
                 ultimo[id(grilla)] = None
             if isinstance(campo, _PEREZOSOS) and not self._visible(campo):
                 self._pendientes[campo.clave] = (grilla, fila)      # B-545: se arma al mostrarse o al pedirla
+            elif campo.clave in primeros_par:
+                self._poner_par(campo, primeros_par[campo.clave], grilla, fila)
             else:
                 self._poner_fila(campo, grilla, fila)
-            siguiente[id(grilla)] = fila + 1
+            siguiente[id(grilla)] = fila + (2 if getattr(campo, "etiqueta_arriba", False)
+                                            and campo.clave not in primeros_par else 1)
         # B-105: en una ventana chica el cuerpo se desplaza con una barra y Aceptar/Cancelar quedan siempre visibles.
         self.desplazador = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
         self.desplazador.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)     # solo si un widget propio no entra: no se recorta en silencio
@@ -1532,7 +1584,8 @@ class PanelComando(QFrame):
         return not campo.avanzado or campo.pestana is not None or self.seccion is None or self.seccion.abierta
 
     def _poner_fila(self, campo, grilla, fila):
-        et = _Etiqueta(campo.etiqueta_si(self.valores) if campo.etiqueta_si else campo.etiqueta,
+        et = _Etiqueta(_texto_seguro(campo.etiqueta_si, self.valores, campo.etiqueta)
+                       if campo.etiqueta_si else campo.etiqueta,
                        objectName="etiqueta_cmd", wordWrap=True)
         et.setFixedWidth(ANCHO_ETIQUETA)
         if campo.ayuda:
@@ -1542,12 +1595,47 @@ class PanelComando(QFrame):
         if getattr(campo, "ancho_completo", False):
             et.hide()                                       # sin etiqueta: el widget ocupa las dos columnas
             grilla.addWidget(w, fila, 0, 1, 2)
+        elif getattr(campo, "etiqueta_arriba", False):
+            grilla.addWidget(et, fila, 0, 1, 2)             # la etiqueta sobre el control, a todo el ancho
+            grilla.addWidget(w, fila + 1, 0, 1, 2)
         else:
             grilla.addWidget(et, fila, 0, Qt.AlignTop if isinstance(campo, Info) else Qt.AlignVCenter)
             grilla.addWidget(w, fila, 1)
         dict.__setitem__(self.etiquetas, campo.clave, et)
         dict.__setitem__(self.widgets, campo.clave, w)
         return et, w
+
+    def _poner_par(self, primero, segundo, grilla, fila):
+        """Dos campos «al_lado» en una fila: cada mitad con su etiqueta arriba y su control."""
+        cont = QWidget()
+        lay = QHBoxLayout(cont)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        etiquetas = []
+        for campo in (primero, segundo):
+            mitad = QWidget()
+            vb = QVBoxLayout(mitad)
+            vb.setContentsMargins(0, 0, 0, 0)
+            vb.setSpacing(2)
+            et = _Etiqueta(_texto_seguro(campo.etiqueta_si, self.valores, campo.etiqueta)
+                           if campo.etiqueta_si else campo.etiqueta,
+                           objectName="etiqueta_cmd", wordWrap=True)
+            if campo.ayuda:
+                et.setToolTip(campo.ayuda)
+            w = self._widget(campo)
+            et.campo_w = w
+            vb.addWidget(et)
+            vb.addWidget(w, 0, Qt.AlignTop)
+            lay.addWidget(mitad, 1)
+            etiquetas.append(et)
+            dict.__setitem__(self.etiquetas, campo.clave, et)
+            dict.__setitem__(self.widgets, campo.clave, w)
+        alto_et = max(et.sizeHint().height() for et in etiquetas)   # etiquetas iguales: controles alineados
+        for et in etiquetas:
+            et.setFixedHeight(alto_et)
+        grilla.addWidget(cont, fila, 0, 1, 2)
+        self._parejas[cont] = (primero.clave, segundo.clave)
+        return cont
 
     def _poner_info(self, c):
         try:
@@ -1608,11 +1696,23 @@ class PanelComando(QFrame):
             if isinstance(c, Personalizado):
                 self.widgets[c.clave].update()             # un dibujo que depende de otros valores (FU-2)
             if c.etiqueta_si is not None:
-                texto = c.etiqueta_si(self.valores)
+                texto = _texto_seguro(c.etiqueta_si, self.valores, self.etiquetas[c.clave].text())
                 if texto != self.etiquetas[c.clave].text():
                     self.etiquetas[c.clave].setText(texto)
-        for rotulo, claves in self.rotulos:
-            rotulo.setVisible(any(self._visible(self._por_clave[k]) for k in claves))
+        for mostrar, titulo_lb, hint_lb, claves, grupo_f, hint_f in self.rotulos:
+            if callable(grupo_f):
+                texto = _texto_seguro(grupo_f, self.valores, titulo_lb.text())
+                if texto != titulo_lb.text():
+                    titulo_lb.setText(texto)
+            if hint_lb is not None:
+                htxt = _texto_seguro(hint_f, self.valores, hint_lb.text()) if callable(hint_f) else (hint_f or "")
+                if htxt != hint_lb.text():
+                    hint_lb.setText(htxt)
+            mostrar.setVisible(any(self._visible(self._por_clave[k]) for k in claves) and bool(titulo_lb.text()))
+        for cont, (k1, k2) in getattr(self, "_parejas", {}).items():
+            # isHidden() (la marca propia): isVisible() daría False en cadena si el contenedor
+            # todavía no se mostró, y el par quedaría oculto para siempre
+            cont.setVisible(not self.widgets[k1].isHidden() or not self.widgets[k2].isHidden())
         if self.seccion is not None:
             self.seccion.setVisible(any(self._visible(c) for c in self.campos if c.avanzado and not c.pestana))
             self.seccion.set_resumen(self._resumen_avanzados())
@@ -1875,6 +1975,18 @@ class PanelComando(QFrame):
             faltante = next((h for h in hits if all(x["ref"] != h["ref"] for x in self.valores.get(campo.clave) or [])), hits[0])
             self._elegida(faltante, hits)
         return bool(hits)
+
+    def elegir_operacion(self, op_id):
+        """SDK 1.66: un paso tocado en el timeline entra a un campo que acepta operaciones (su resultado)."""
+        campo = self.activa
+        if campo is None or not getattr(campo, "acepta_operaciones", False):
+            return False
+        if op_id not in {o.id for o in self.ctx.doc.operaciones[:self.ctx.indice]}:
+            self._mostrar("Ese paso está después de este en el timeline.", tipo="aviso")
+            return True
+        op = next(o for o in self.ctx.doc.operaciones if o.id == op_id)
+        self._elegida(hit_desde_ref({"tipo": "operacion", "id": op_id, "nombre": op.nombre}, self.ctx.estado))
+        return True
 
     def elegir_varias(self, hits):
         """Selección en ventana dentro del comando (H-72): suma al campo activo lo que acepta y todavía no tiene."""

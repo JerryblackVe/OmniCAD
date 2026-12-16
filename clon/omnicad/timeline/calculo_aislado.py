@@ -121,6 +121,10 @@ def _codificar(raiz, conservar=(), transporte=True, perfiles_diferidos=False):
             nodo = compartir(v, lambda: ["malla", guardar(v.a_dict())])
         elif type(v) in (BocetoResuelto, geo.Plano):
             nodo = compartir(v, lambda: [type(v).__name__, guardar(vars(v))])
+        elif type(v).__name__ == "EstadoModelo":
+            # Sin «operaciones»: son objetos del documento (el hijo las vuelve a poner por estado_en)
+            nodo = compartir(v, lambda: ["EstadoModelo",
+                                         guardar({k: x for k, x in vars(v).items() if k != "operaciones"})])
         elif perfiles_diferidos and type(v) is FabricaCaras:
             nodo = ["FabricaCaras", [guardar(v.plano), v.prims, [guardar(a) for a in v.arreglo]]]
         elif type(v) is Cuerpo and (igual := next((c for c in cuerpos.get(id(v.forma), ())

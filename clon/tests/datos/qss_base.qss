@@ -122,6 +122,7 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #mensaje_comando { color: #ff8a80; }
 #aviso_comando { color: #ffc857; }
 #grupo_cmd { color: #9aa5b4; font-weight: 600; border-bottom: 1px solid #28323d; padding-top: 4px; }
+#grupo_hint { color: #9aa5b4; font-size: 9pt; padding-top: 4px; }
 #seccion_cmd { border: none; background: transparent; font-weight: 600; text-align: left; padding: 3px 0; }
 #seccion_cmd:hover { color: #5aa9ff; }
 #resumen_seccion { color: #9aa5b4; padding-left: 18px; }

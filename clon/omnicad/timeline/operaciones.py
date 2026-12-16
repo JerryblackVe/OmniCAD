@@ -257,6 +257,7 @@ class EstadoModelo:
         self.restricciones = {}
         self.contador_cuerpos = 0
         self.componente_activo = ""   # ASM-9: lo que crea el paso en curso entra en este componente ("" = la raíz)
+        self.operaciones = []         # lista del documento (la pone Documento.estado_en): resolver un paso por id
 
     def copia(self):
         e = EstadoModelo()
@@ -275,6 +276,7 @@ class EstadoModelo:
         e.vinculos = dict(self.vinculos)
         e.restricciones = dict(self.restricciones)
         e.contador_cuerpos = self.contador_cuerpos
+        e.operaciones = self.operaciones
         return e
 
     def anotar_lecturas(self):
