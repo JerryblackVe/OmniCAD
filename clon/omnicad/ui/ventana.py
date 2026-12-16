@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFileDial
 
 from .. import (NOMBRE_APP, RECURSOS, VERSION, deshabilitado, sdk, sdk_comandos_nativos, sdk_formatos_archivo,
                 sdk_interfaz)
-from ..ejemplo import crear_documento_ejemplo, crear_ejemplo
+from ..ejemplo import crear_documento_ejemplo
 from .. import informes_error
 from ..api import cinta_personal
 from . import navegador_boceto
@@ -56,7 +56,7 @@ from ..timeline.operaciones import OpBoceto, OpCongelada, OpImportarSTEP, propie
 from ..timeline.ops_chapa import es_patron_plano
 from ..timeline.ops_ensamblar import familia
 from ..timeline.ops_insertar import calcomanias_vigentes
-from . import dialogos_formato, estilo_asas, formato, temas
+from . import colores_boceto, dialogos_formato, estilo_asas, formato, temas
 from .medidas import NOMBRES as _NOMBRES_ENTIDAD
 from .arrastre_componente import ArrastreComponente
 from .cinta import Cinta
@@ -321,8 +321,10 @@ class VentanaPrincipal(QMainWindow):
         self.resize(1600, 950)
         self._filtro_info = _FiltroInfoHerramientas(self)
         self.prefs = prefs or Preferencias()
+        self.prefs.apariencia_inicial()
         self._tema_aplicado = None          # tokens del tema que ya están en la aplicación
         self._previa_pendiente = []         # FL-8: cambios de Preferencias por aplicar [(clave, función, args)]
+        self._dlg_previa = None             # diálogo de Preferencias abierto: ahí vive la barra «Aplicando…»
         self._t_previa = QTimer(self, singleShot=True, interval=PLAZO_PREVIA_PREFERENCIAS_MS)
         self._t_previa.timeout.connect(self._aplicar_previa)
         self._avisos_tema = self.aplicar_tema()     # antes de crear los widgets: nacen con el estilo del tema
@@ -337,6 +339,7 @@ class VentanaPrincipal(QMainWindow):
         self._camara_aplicada = None
         self._preset_aplicado = None
         self._asas_aplicadas = None         # P-149: las claves de estilo de asas ya aplicadas (para redibujar solo si cambian)
+        self._lienzo_aplicado = None        # colores del boceto/lienzo ya aplicados (mismo criterio)
         self._perfil_aplicado = None        # «interfaz/perfil» que ya está en las preferencias
         self._eleccion = None               # "boceto" | "plano": qué se está eligiendo en la vista
         self.prefs_colores_componente = False   # INSPECCIONAR › Mostrar colores de componente (Mayús+N)
@@ -429,6 +432,7 @@ class VentanaPrincipal(QMainWindow):
         self.timeline.filas_plugins = self._filas_plugins
         self.timeline.estado.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.timeline.layout().setStretchFactor(self.timeline.estado, 1)
+        self.timeline.estado.setAlignment(Qt.AlignRight | Qt.AlignVCenter)   # el texto abraza el borde junto al engranaje
         self.timeline.estado.installEventFilter(self)
         self.timeline.editar.connect(self.editar_operacion)
         self.timeline.tocado.connect(lambda i: self.panel is not None and self.panel.comando.al_tocar_paso(self.panel, i))
@@ -911,14 +915,10 @@ class VentanaPrincipal(QMainWindow):
         avisos = temas.activar(clave or self.prefs["general/tema"])
         for a in avisos:
             log.warning("tema: %s", a)
-        temas.activar_tipografia({"fuente": self.prefs["interfaz/fuente"],
-                                  "tamano_pct": self.prefs["interfaz/tamano_pct"],
-                                  "fuente_cotas": self.prefs["boceto/fuente_cotas"],
-                                  "tamano_cotas_pct": self.prefs["boceto/tamano_cotas_pct"]})
-        temas.aplicar_colores_texto({"texto": self.prefs["interfaz/color_texto"],
-                                     "texto_tenue": self.prefs["interfaz/color_texto_tenue"],
-                                     "acento": self.prefs["interfaz/color_acento"]})
-        aplicado = (dict(temas.activo()), temas.tipografia())
+        temas.activar_tipografia(temas.tipografia_de(self.prefs))
+        temas.activar_grosores(temas.grosores_de(self.prefs))
+        temas.aplicar_colores_texto({t: self.prefs[k] for k, t in temas.COLORES_VENTANAS.items()})
+        aplicado = (dict(temas.activo()), temas.tipografia(), temas.grosores())
         if aplicado != self._tema_aplicado:
             self._tema_aplicado = aplicado
             self.setUpdatesEnabled(False)                  # repintar una sola vez al final: la mitad de tiempo (FL-8)
@@ -928,7 +928,7 @@ class VentanaPrincipal(QMainWindow):
                 self.setUpdatesEnabled(True)
             if hasattr(self, "area"):                      # ya hay ventana armada: repintar lo que pinta a mano
                 for v in self.area.visores:
-                    v.update()
+                    v.refrescar_apariencia()
                 for arbol in self.findChildren(QTreeWidget):
                     arbol.viewport().update()
                 self.timeline.repintar_iconos()
@@ -939,11 +939,13 @@ class VentanaPrincipal(QMainWindow):
                 if modo is not None and modo.lienzo is not None:
                     modo.lienzo.update()                   # cotas y etiquetas dibujadas a mano con la fuente nueva
                 self.area.viewcube.update()
+                if getattr(self, "panel", None) and self.panel.manipuladores:
+                    self.panel.manipuladores.redibujar()
         return avisos
 
-    def aplicar_preferencias(self):
+    def aplicar_preferencias(self, tema_previo=None):
         p, c = self.prefs, self.visor.config
-        # Perfil de apariencia: elegir uno fija su tipografía y sus colores juntos; tocar una de esas claves pasa a
+        # Perfil de lectura: elegir uno cambia los tamaños; tocar una de esas claves pasa a
         # «Personalizado» (mismo patrón que los valores predefinidos de Gráficos).
         perfil = p["interfaz/perfil"]
         if perfil != self._perfil_aplicado:
@@ -958,7 +960,7 @@ class VentanaPrincipal(QMainWindow):
             if p["general/registro_uso"] != self.registro_uso.preferencia:
                 self.registro_uso.preferencia = p["general/registro_uso"]
                 self.registro_uso.configurar(p["general/registro_uso"])
-        avisos = self.aplicar_tema()
+        avisos = self.aplicar_tema(tema_previo)
         if avisos and self.isVisible():
             self.mensaje(avisos[0], 10000)
         self.temporizador.start(p["general/autoguardado_min"] * 60_000)
@@ -1010,12 +1012,37 @@ class VentanaPrincipal(QMainWindow):
         self.area.reubicar()
         if {k: p[k] for k in estilo_asas.CLAVES} != self._asas_aplicadas:     # también al arrancar y con «Restablecer»
             self._aplicar_estilo_asas()
+        if {k: p[k] for k in colores_boceto.CLAVES} != self._lienzo_aplicado:
+            self._aplicar_colores_boceto()
         self._info_herramientas(p["general/info_herramientas"])
         self.timeline.poner_color_componente(p["timeline/color_componente"])
         formato.configurar(p["unidades/precision"], p["unidades/precision_angular"], p["unidades/ocultar_ceros"])
         for v in self.area.visores:
             v.update()
         self._aplicar_puente()
+
+    def _aplicar_colores_boceto(self):
+        """Colores del boceto y el lienzo ya escritos en prefs: se aplican y todo lo dibujado a mano se repinta."""
+        anteriores = self._lienzo_aplicado or {}
+        colores_boceto.aplicar(self.prefs)
+        self._lienzo_aplicado = {k: self.prefs[k] for k in colores_boceto.CLAVES}
+        if any(v != anteriores.get(k, "") for k, v in self._lienzo_aplicado.items() if k.startswith("lienzo/icono_")):
+            from . import iconos
+            iconos.vaciar_cache()
+            self.timeline.repintar_iconos()
+            self.update()
+        for v in self.area.visores:
+            v.refrescar_apariencia()
+        self.area.viewcube.update()
+        if self.panel and self.panel.manipuladores:
+            self.panel.manipuladores.redibujar()
+        from .dibujo import VistaHoja
+        for vista in self.findChildren(VistaHoja):
+            vista.refrescar_apariencia()
+        lienzo = getattr(getattr(self, "modo_boceto", None), "lienzo", None)
+        if lienzo is not None:
+            lienzo._cache_cotas = lienzo._cache_glifos = lienzo._capa_clave = None
+            lienzo.update()
 
     def _aplicar_estilo_asas(self):
         """P-149: color, tamaño y opacidad de asas y superposiciones; lo ya dibujado se rehace con el estilo nuevo."""
@@ -1321,11 +1348,28 @@ class VentanaPrincipal(QMainWindow):
         # Vista previa antes de Aplicar: una sola vez por tanda de cambios (FL-8): arrastrar un control o pasar por las
         # tarjetas de temas repintaba toda la aplicación en cada paso (0,3-1 s cada uno).
         dlg.tema_elegido.connect(lambda clave: self._pedir_previa("tema", self.aplicar_tema, clave))
-        dlg.apariencia_cambiada.connect(lambda: self._pedir_previa("tema", self.aplicar_tema))
-        dlg.graficos_cambiados.connect(lambda: self._pedir_previa("preferencias", self.aplicar_preferencias))
+        dlg.apariencia_cambiada.connect(lambda: self._pedir_previa("tema", self.aplicar_tema, dlg.tema_actual()))
+        dlg.graficos_cambiados.connect(lambda: self._pedir_previa("preferencias", self.aplicar_preferencias, dlg.tema_actual()))
         dlg.asas_cambiadas.connect(lambda: self._pedir_previa("asas", self._aplicar_estilo_asas))
+        dlg.colores_cambiados.connect(lambda: self._con_espera(self._aplicar_colores_boceto))
         dlg.rejected.connect(self._cancelar_previa)         # Cancelar: vuelve al tema guardado
-        dlg.exec()
+        self._dlg_previa = dlg
+        try:
+            dlg.exec()
+        finally:
+            self._dlg_previa = None
+
+    def _con_espera(self, funcion, *args):
+        """Corre lo pesado con la barra «Aplicando…» visible: se repinta la barra antes (el resto se congela)."""
+        dlg = self._dlg_previa
+        if dlg is None:
+            return funcion(*args)
+        dlg.mostrar_espera(True)
+        dlg.barra_espera.repaint()
+        try:
+            return funcion(*args)
+        finally:
+            dlg.mostrar_espera(False)
 
     def _pedir_previa(self, clave, funcion, *args):
         """El control ya se movió; lo pesado (repintar con el tema y la tipografía nuevos) se hace al terminar la tanda."""
@@ -1335,18 +1379,23 @@ class VentanaPrincipal(QMainWindow):
     def _aplicar_previa(self):
         pendientes, self._previa_pendiente = self._previa_pendiente, []
         for _clave, funcion, args in pendientes:
-            funcion(*args)
+            self._con_espera(funcion, *args)
 
     def _aplicar_ahora(self):
         """Aplicar: lo pendiente (p. ej. el estilo de las asas) se aplica ahora, y después todo lo guardado."""
         self._t_previa.stop()
         self._aplicar_previa()
-        self.aplicar_preferencias()
+        self._con_espera(self.aplicar_preferencias)
 
     def _cancelar_previa(self):
         self._t_previa.stop()
+        graficos = any(k in ("preferencias", "asas") for k, *_ in self._previa_pendiente)
         self._previa_pendiente = []
-        self.aplicar_tema()
+        # reject() ya repuso las preferencias y avisó qué grupos cambiaron.
+        if graficos:
+            self._con_espera(self.aplicar_preferencias)
+        else:
+            self._con_espera(self.aplicar_tema)
 
     def ayuda_comando(self, accion=None):
         """Ctrl+/ como en Fusion: la ayuda del comando que está bajo el ratón (botón de la cinta o fila de un
@@ -1674,7 +1723,8 @@ class VentanaPrincipal(QMainWindow):
         i.abrir_ruta.connect(self._abrir_reciente)
         i.continuar.connect(self._abrir_reciente)
         i.recuperar.connect(self._recuperar_desde_inicio)
-        i.abrir_ejemplo.connect(self._abrir_ejemplo)
+        i.secundario.connect(self._secundario_desde_inicio)
+        i.aviso.connect(lambda texto: self.mensaje(texto, 8000))
         i.recientes_cambiados.connect(lambda: self.panel_datos.recargar())
         self.pagina_inicio.layout().addWidget(i)
 
@@ -1689,9 +1739,16 @@ class VentanaPrincipal(QMainWindow):
             doc.modificado = False                      # elegir la unidad no es un cambio que haya que guardar
             self.abrir_en_pestana(doc, reemplazar_vacio=False)
 
-    def _abrir_ejemplo(self, clave):
-        if self._salir_de_boceto():
-            self.abrir_en_pestana(crear_ejemplo(clave))
+    def _secundario_desde_inicio(self, clave):
+        """Accesos secundarios de Inicio: destinos reales de la ventana, sin salir de ella."""
+        if clave == "preferencias":
+            self.preferencias(pagina="general")
+        elif clave == "atajos":
+            self.preferencias(pagina="atajos")
+        elif clave == "plugins":
+            self.gestionar_plugins()
+        elif clave == "acerca":
+            self.acerca_de()
 
     def _recuperar_desde_inicio(self):
         self.verificar_autoguardado_huerfano()

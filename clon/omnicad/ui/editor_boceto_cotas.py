@@ -3,17 +3,13 @@
 from .editor_boceto_comun import (
     ANGULARES,
     ANGULO,
-    AZUL_CAJA,
     Boceto,
-    COTA_CLARO,
-    COTA_OSCURO,
     CampoVivo,
     Cota,
     ESCALAR,
     EntradaValor,
     ErrorBoceto,
     ErrorExpresion,
-    FONDO_LIENZO,
     LONGITUD,
     Linea,
     QColor,
@@ -29,6 +25,7 @@ from .editor_boceto_comun import (
     VIVAS,
     HERRAMIENTAS,
     _barrido,
+    color_lienzo,
     _es_numero,
     _numero,
     _rotar,
@@ -691,13 +688,16 @@ class LienzoCotasMixin:
                 cota("distancia", [lineas[-1]], largo)      # el eje de construcción, entre los centros
 
     def _color_cota(self):
-        return COTA_OSCURO if self._oscuro() else COTA_CLARO
+        return color_lienzo("cota", self._oscuro())
 
     def _color_fondo(self):
-        """El color del lienzo detrás del texto de una cota: así el valor se lee sobre cualquier línea."""
-        if self.visor is not None or self._oscuro():
-            return QColor(temas.color("visor_arriba"))
-        return QColor(FONDO_LIENZO)
+        """El color del lienzo detrás del texto de una cota: así el valor se lee sobre cualquier línea. Con
+        visor sale del fondo REAL (colores_lienzo: el personalizado del usuario manda, no el token del tema);
+        antes salía de `visor_arriba` y con un fondo claro personalizado la pastilla quedaba oscura con el
+        texto oscuro encima (video del usuario, 2026-12-15)."""
+        if self.visor is not None:
+            return QColor(temas.colores_lienzo()[0])
+        return color_lienzo("fondo_lienzo")
 
     def _color_resalte(self):
         """Acento con el que se resalta la cota bajo el ratón (el mismo acento de la app)."""
@@ -769,10 +769,10 @@ class LienzoCotasMixin:
     @staticmethod
     def _candado(p, x, y):
         p.save()
-        p.setPen(QPen(QColor(80, 80, 88), 1.3))
+        p.setPen(QPen(color_lienzo("candado"), 1.3))
         p.setBrush(Qt.NoBrush)
         p.drawArc(QRectF(x + 1.5, y, 6, 8), 0, 180 * 16)
-        p.setBrush(QColor(80, 80, 88))
+        p.setBrush(color_lienzo("candado"))
         p.drawRect(QRectF(x, y + 4, 9, 7))
         p.restore()
 
@@ -796,15 +796,15 @@ class LienzoCotasMixin:
                     self._flecha(p, punta, desde)
             if campo.clave == self._editando and self.entrada is not None:
                 continue                      # encima está el campo donde se escribe
-            p.setPen(QPen(AZUL_CAJA, 1.5) if i == activo else QPen(QColor(150, 150, 156), 1))
-            p.setBrush(QColor(255, 255, 255))
+            p.setPen(QPen(color_lienzo("caja_activa"), 1.5) if i == activo else QPen(color_lienzo("caja_borde"), 1))
+            p.setBrush(color_lienzo("caja_fondo"))
             p.drawRect(caja)
             zona = QRectF(caja.x() + 7, caja.y() + 3, fm.horizontalAdvance(texto) + 1, 14)
             if i == activo:                   # texto seleccionado: lo que se escriba lo reemplaza
-                p.fillRect(zona.adjusted(-2, -1, 2, 1), AZUL_CAJA)
-                p.setPen(QColor(255, 255, 255))
+                p.fillRect(zona.adjusted(-2, -1, 2, 1), color_lienzo("caja_activa"))
+                p.setPen(color_lienzo("caja_fondo"))
             else:
-                p.setPen(QColor(30, 30, 34))
+                p.setPen(color_lienzo("caja_texto"))
             p.drawText(zona, Qt.AlignVCenter | Qt.AlignLeft, texto)
             if campo.clave in self._bloqueos:
                 self._candado(p, caja.right() - 14, caja.y() + 4)

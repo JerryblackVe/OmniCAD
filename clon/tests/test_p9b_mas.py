@@ -9,7 +9,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QSettings, Qt  # noqa: E402
-from PySide6.QtGui import QKeySequence  # noqa: E402
+from PySide6.QtGui import QFocusEvent, QKeySequence  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QMenu, QToolButton  # noqa: E402
 
@@ -82,6 +82,15 @@ def _abrir_mas(v, panel, clave):
             break
         QTest.qWait(10)
     return mas
+
+
+def test_el_mas_aparece_con_foco_de_teclado(v):
+    panel = _panel_de(v)
+    fila = _fila(panel, "extruir")
+    assert not fila.mas.isVisible()
+    QApplication.sendEvent(fila.boton, QFocusEvent(QEvent.FocusIn))
+    assert fila.mas.isVisible()          # IMPECABLE P2: sin mouse también se descubre el ⋮
+    panel.hide()
 
 
 def test_alternar_agrega_al_final_o_quita():

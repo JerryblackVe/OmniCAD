@@ -1019,6 +1019,8 @@ class PanelComando(QFrame):
             self.boton_estrella = preajustes_ui.BotonEstrella(self)
         self.boton_ayuda = QToolButton(text="?", checkable=True, toolTip="Qué hace este comando")
         self.boton_ayuda.setFocusPolicy(Qt.NoFocus)  # Tab empieza en los campos, no en la cabecera (Esc ya cancela)
+        # LOOP (corrección pedida por el usuario): los extras quedan como símbolos solos
+        # (★ ⋯ ? ✕); con palabras se veía todo aglomerado en el ancho fijo del panel.
         cab, self.icono_titulo, self.titulo = armar_cabecera(
             self, self.cancelar, [w for w in (self.boton_estrella, self.boton_preajustes, self.boton_ayuda) if w is not None])
         self.boton_ayuda.setVisible(bool(comando.AYUDA))      # con padre: suelto se mostraría como ventana (B-136)

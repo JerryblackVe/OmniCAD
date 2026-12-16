@@ -12,7 +12,7 @@ from ..restricciones import ErrorBoceto
 from ..restricciones import objetos as ob
 from ..restricciones.boceto import Texto, puntos_primitiva
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion, nombres_usados
-from . import formato, temas
+from . import colores_boceto, formato, temas
 from .formulario import Seccion, armar_cabecera
 
 ETIQUETAS = {"x": "Posición X (mm)", "y": "Posición Y (mm)", "ancho": "Ancho (mm)", "alto": "Alto (mm)",
@@ -517,8 +517,8 @@ class ControlObjetos:
         for oid, (camino, _borde) in datos.items():
             if not self.l.b.objetos[oid]["visible"]:
                 continue
-            color = QColor(0, 180, 255) if oid in seleccion else QColor(255, 170, 40) if oid == self._sobre else (
-                QColor(90, 160, 255) if self.l._oscuro() else QColor(25, 90, 200))
+            color = QColor(temas.color("acento")) if oid in seleccion else QColor(colores_boceto.hex("hover")) if oid == self._sobre else (
+                QColor(colores_boceto.hex("libre", self.l._oscuro())))
             p.save()
             if self.previa is not None and oid in seleccion:
                 p.setTransform(self._delta_pantalla(self.previa), True)
@@ -534,9 +534,9 @@ class ControlObjetos:
         esq = self.esquinas_marco()
         if self.previa is not None:
             esq = [self.previa[:2, :2] @ q + self.previa[:2, 2] for q in esq]
-        p.setPen(QPen(QColor(0, 150, 255), 1, Qt.DashLine))
+        p.setPen(QPen(QColor(colores_boceto.hex("marco")), 1, Qt.DashLine))
         p.drawPolygon(QPolygonF([self.l.a_px(*q) for q in esq]))
-        p.setPen(QPen(QColor(0, 150, 255), 1))
+        p.setPen(QPen(QColor(colores_boceto.hex("marco")), 1))
         manijas = self.manijas()
         if manijas:
             p.drawLine(manijas["escala5"], manijas["rotar"])
@@ -550,7 +550,7 @@ class ControlObjetos:
             else:
                 p.drawRect(QRectF(q.x() - 4, q.y() - 4, 8, 8))
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(230, 120, 30), 1, Qt.DashLine))
+        p.setPen(QPen(QColor(colores_boceto.hex("guia_objetos")), 1, Qt.DashLine))
         for eje, valor in self.guias:
             a, bb = ((valor, -1e4), (valor, 1e4)) if eje == 0 else ((-1e4, valor), (1e4, valor))
             p.drawLine(self.l.a_px(*a), self.l.a_px(*bb))

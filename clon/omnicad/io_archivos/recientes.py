@@ -23,14 +23,14 @@ def tipo_de(ruta):
 
 
 def datos(ruta):
-    """{"ruta", "nombre", "tipo", "existe", "modificado"} de una ruta reciente (`modificado`: segundos, o None)."""
+    """{"ruta", "nombre", "tipo", "existe", "modificado", "tamano"} de una ruta reciente (None si no está)."""
     ruta = Path(ruta)
     try:
-        modificado = ruta.stat().st_mtime if ruta.is_file() else None
+        estado = ruta.stat() if ruta.is_file() else None
     except (OSError, ValueError):
-        modificado = None
-    return {"ruta": str(ruta), "nombre": ruta.stem, "tipo": tipo_de(ruta), "existe": modificado is not None,
-            "modificado": modificado}
+        estado = None
+    return {"ruta": str(ruta), "nombre": ruta.stem, "tipo": tipo_de(ruta), "existe": estado is not None,
+            "modificado": estado.st_mtime if estado else None, "tamano": estado.st_size if estado else None}
 
 
 def cuerpos(ruta):

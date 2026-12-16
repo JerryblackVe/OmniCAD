@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtGui import QAction  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QFrame, QToolButton, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QFrame, QLabel, QToolButton, QWidget  # noqa: E402
 
 from omnicad.ui import temas  # noqa: E402
 from omnicad.ui.cinta import ANCHO_SOLO_ICONO, Cinta, etiqueta_boton  # noqa: E402
@@ -125,6 +125,21 @@ def test_b773_panel_crear_alineado_al_boton(cinta):
     x = grupo.mapToGlobal(QPoint(0, 0)).x()
     esperado = max(area.left(), min(x, area.right() - panel.width() + 1))
     assert panel.pos().x() == esperado
+    panel.close()
+
+
+def test_las_filas_grisadas_dicen_no_disponible(cinta):
+    from omnicad.ui.cinta import _FilaMenu
+    grupo = next(b for b in cinta.pila.currentWidget().findChildren(QToolButton, "titulo_grupo")
+                 if b.text().startswith("CREAR"))
+    QTest.mouseClick(grupo, Qt.LeftButton)
+    panel = _panel_visible()
+    assert panel is not None
+    grisadas = [f for f in panel.findChildren(_FilaMenu) if not f.boton.isEnabled()]
+    assert len(grisadas) >= 2                       # CREAR: «Crear forma» y «Crear placa de circuito impreso»
+    for fila in grisadas:
+        textos = [l.text() for l in fila.findChildren(QLabel)]
+        assert "No disponible" in textos
     panel.close()
 
 

@@ -209,7 +209,7 @@ class _Pensando(QFrame):
         v.setContentsMargins(6, 2, 6, 2)
         v.setSpacing(0)
         self.puntos = QLabel(objectName="puntos_asistente", textFormat=Qt.RichText)
-        self.puntos.setStyleSheet("font-size: 15pt;")   # el tema fija la letra: setFont no la agrandaba
+        temas.poner_rol(self.puntos, "titulo")
         self.texto = QLabel(objectName="frase_asistente", wordWrap=True)
         temas.poner_rol(self.texto, "tenue")
         v.addWidget(self.puntos)

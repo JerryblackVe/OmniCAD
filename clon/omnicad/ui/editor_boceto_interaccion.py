@@ -4,11 +4,9 @@
 from . import boceto_plugins
 from .editor_boceto_comun import (
     Arco,
-    CONFLICTO,
     Circulo,
     ErrorBoceto,
     ErrorExpresion,
-    FONDO_LIENZO,
     Linea,
     NOMBRES_ENTIDAD,
     PATRON,
@@ -34,14 +32,11 @@ from .editor_boceto_comun import (
     TOL_PX,
     TRANSFORMAR,
     Texto,
-    VENTANA_BORDE,
-    VENTANA_CRUCE,
-    VENTANA_RELLENO,
-    VIOLETA,
     _barrido,
     _distancia_a_raya,
     _segmento_en_rect,
     cambiar_radio,
+    color_lienzo,
     dominio,
     evaluar_primitiva,
     formato,
@@ -362,7 +357,7 @@ class LienzoInteraccionMixin:
         caja = self._marco["caja"] if self._marco is not None else self._caja_marco()
         if caja is None:
             return
-        azul = QColor(0, 150, 255)
+        azul = color_lienzo("marco")
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(azul, 1, Qt.DashLine))
         esq = self._esquinas_marco(caja, self._marco["giro"] if self._marco is not None else self._giro_marco())
@@ -372,7 +367,7 @@ class LienzoInteraccionMixin:
         p.setPen(QPen(azul, 1))
         p.drawLine(arriba, manijas["rotar"])
         for nombre, q in manijas.items():
-            p.setBrush(QColor(255, 170, 40) if nombre == self._manija_sobre else QColor(255, 255, 255))
+            p.setBrush(color_lienzo("hover") if nombre == self._manija_sobre else color_lienzo("manija"))
             if nombre == "rotar":
                 p.drawEllipse(q, 5, 5)
             elif nombre == "mover":
@@ -395,9 +390,9 @@ class LienzoInteraccionMixin:
         p.setBrush(Qt.NoBrush)
         if self._marco is not None:                 # vista previa del resultado
             texto, f, _accion = self._transformacion_marco()
-            p.setPen(QPen(QColor(255, 140, 0), 1.5, Qt.DashLine))
+            p.setPen(QPen(color_lienzo("transform_previa"), 1.5, Qt.DashLine))
             p.drawPolygon(QPolygonF([self.a_px(*f(q)) for q in esq]))
-            p.setPen(QPen(QColor(255, 140, 0), 1))
+            p.setPen(QPen(color_lienzo("transform_previa"), 1))
             q = self._marco["px_actual"]
             p.drawText(QPointF(q.x() + 14, q.y() - 10), texto)
 
@@ -846,12 +841,12 @@ class LienzoInteraccionMixin:
         self.update()
 
     def colores_ventana(self, a=None, b=None):
-        """(relleno, borde o None) de la ventana de selección, con los colores de Fusion."""
+        """(relleno, borde o None) de la ventana de selección, con los colores de la tabla del lienzo."""
         if a is None:
             a, b = self._ventana
         if b.x() < a.x():
-            return VENTANA_CRUCE, None          # de derecha a izquierda: amarillo, elige lo que toca
-        return VENTANA_RELLENO, VENTANA_BORDE   # de izquierda a derecha: naranja, elige lo que queda adentro
+            return color_lienzo("ventana_cruce"), None          # de derecha a izquierda: elige lo que toca
+        return color_lienzo("ventana_relleno"), color_lienzo("ventana_borde")   # de izquierda a derecha: elige lo de adentro
 
     def ids_seleccionables(self):
         """B-793: toda la geometría elegible (curvas visibles y sus puntos, más los puntos sueltos), como la ventana."""
@@ -1191,26 +1186,30 @@ class LienzoInteraccionMixin:
             self.update()
 
     def _oscuro(self):
-        return self.visor is not None and self.visor.config.oscuro()
+        if self.visor is None:
+            return temas.luminancia(color_lienzo("fondo_lienzo").name()) < .179
+        return temas.colores_lienzo()[2]   # el mismo fondo que pinta _color_fondo, también en la previa
 
     def _color_curva(self, c, determinadas, fijos, en_conflicto=frozenset()):
+        # Los anchos base se multiplican por el grosor elegido (Preferencias › Apariencia, 100 = siempre).
+        f = temas.grosor("lineas")
         if c.id == self._eje_simetria and self.herramienta == "simetria":
-            return QColor(255, 140, 0), 3.5          # la línea de simetría se distingue de lo elegido (celeste)
+            return color_lienzo("simetria"), 3.5 * f          # la línea de simetría se distingue de lo elegido (acento)
         if c.id in self.seleccion or c.id in self.picks:
-            return QColor(0, 180, 255), 3.0
+            return QColor(temas.color("acento")), 3.0 * f
         if c.id == self._sobre:
-            return QColor(255, 170, 40), 3.0        # lo que se agarraría al hacer clic
+            return color_lienzo("hover"), 3.0 * f        # lo que se agarraría al hacer clic
         if c.id in en_conflicto or set(c.puntos()) & en_conflicto:
-            return CONFLICTO, 2.5
-        if c.construccion:                      # tema oscuro de Fusion: gris claro punteado; claro: naranja
-            return (QColor(205, 205, 210) if self._oscuro() else QColor(240, 150, 60)), 1.5   # también la proyectada
+            return color_lienzo("conflicto"), 2.5 * f
+        if c.construccion:                      # los colores viven en colores_boceto (Preferencias › Colores del boceto)
+            return color_lienzo("construccion", self._oscuro()), 1.5 * f   # también la proyectada
         if c.proyectada:
-            return VIOLETA, 2.0
+            return color_lienzo("proyectada"), 2.0 * f
         if set(c.puntos()) <= fijos:
-            return QColor(70, 200, 100), 2.0
+            return color_lienzo("fija"), 2.0 * f
         if c.id in determinadas:
-            return (QColor(245, 245, 245) if self._oscuro() else QColor(20, 20, 20)), 2.0
-        return QColor(90, 160, 255) if self._oscuro() else QColor(25, 90, 200), 2.0
+            return color_lienzo("restringida", self._oscuro()), 2.0 * f
+        return color_lienzo("libre", self._oscuro()), 2.0 * f
 
     def _dibujar_capa_curvas(self, p, capa, cuadros):
         """RS-X3: las curvas y los puntos se dibujan en una imagen guardada y después se pegan: el cursor y el hover repintan
@@ -1226,15 +1225,25 @@ class LienzoInteraccionMixin:
             q = QPainter(img)
             q.setRenderHint(QPainter.Antialiasing)
             for _cid, rgba, ancho, estilo, polis, extra in capa:
+                # Halo oscuro bajo el trazo: un color claro (celeste al seleccionar, gris de construcción
+                # en tema oscuro) se pierde sobre una cara clara del perfil; el halo lo deja ver en ambos fondos.
+                q.setPen(QPen(color_lienzo("halo"), ancho + 2, estilo))
+                for poli in polis:
+                    self._dibujar_polilinea(q, poli)
                 q.setPen(QPen(QColor.fromRgba(rgba), ancho, estilo))
                 for poli in polis:
                     self._dibujar_polilinea(q, poli)
                 if extra is not None and extra[0] == "marco":
-                    q.setPen(QPen(QColor(150, 150, 160), 1, Qt.DotLine))      # marco de control, como Fusion
+                    q.setPen(QPen(color_lienzo("marco_control"), 1, Qt.DotLine))      # marco de control, como Fusion
                     self._dibujar_polilinea(q, list(extra[1]))
                 elif extra is not None:
                     self._dibujar_guias_conica(q, *extra[1:])
             for x, y, borde, relleno in cuadros:
+                q.setPen(Qt.NoPen)
+                _halo = color_lienzo("halo")
+                _halo.setAlpha(255)
+                q.setBrush(_halo)     # halo oscuro: el punto se ve sobre fondo oscuro y sobre una cara clara
+                q.drawRect(QRectF(x - 4, y - 4, 8, 8))
                 q.setPen(QPen(QColor.fromRgba(borde), 1))
                 q.setBrush(QColor.fromRgba(relleno))
                 q.drawRect(QRectF(x - 3, y - 3, 6, 6))
@@ -1266,24 +1275,28 @@ class LienzoInteraccionMixin:
         return self.a_px(*evaluar_primitiva(prim, t)[0])
 
     def _fondo_2d(self, p):
-        p.fillRect(self.rect(), FONDO_LIENZO)
+        fondo = color_lienzo("fondo_lienzo")
+        p.fillRect(self.rect(), fondo)
+        _rej = color_lienzo("rejilla")          # la línea suave es la rejilla mezclada al 50 % con el fondo
+        suave = QColor((_rej.red() + fondo.red()) // 2, (_rej.green() + fondo.green()) // 2,
+                       (_rej.blue() + fondo.blue()) // 2)
         s = self.paso_grilla()
         (x0, y1), (x1, y0) = self.a_mm(QPointF(0, 0)), self.a_mm(QPointF(self.width(), self.height()))
         i0, i1 = math.floor(x0 / s), math.ceil(x1 / s)
         j0, j1 = math.floor(y0 / s), math.ceil(y1 / s)
         if (i1 - i0) + (j1 - j0) < 600:
             for i in range(i0, i1 + 1):
-                p.setPen(QPen(QColor(215, 218, 225) if i % 5 else QColor(190, 195, 205), 1))
+                p.setPen(QPen(suave if i % 5 else _rej, 1))
                 q = self.a_px(i * s, 0)
                 p.drawLine(QPointF(q.x(), 0), QPointF(q.x(), self.height()))
             for j in range(j0, j1 + 1):
-                p.setPen(QPen(QColor(215, 218, 225) if j % 5 else QColor(190, 195, 205), 1))
+                p.setPen(QPen(suave if j % 5 else _rej, 1))
                 q = self.a_px(0, j * s)
                 p.drawLine(QPointF(0, q.y()), QPointF(self.width(), q.y()))
         o = self.a_px(0, 0)
-        p.setPen(QPen(QColor(210, 70, 70), 1.5))
+        p.setPen(QPen(color_lienzo("eje_x_lienzo"), 1.5))
         p.drawLine(QPointF(0, o.y()), QPointF(self.width(), o.y()))
-        p.setPen(QPen(QColor(60, 160, 70), 1.5))
+        p.setPen(QPen(color_lienzo("eje_y_lienzo"), 1.5))
         p.drawLine(QPointF(o.x(), 0), QPointF(o.x(), self.height()))
 
     def _numeros_rejilla(self, p):
@@ -1291,7 +1304,7 @@ class LienzoInteraccionMixin:
         mayor = self.paso_grilla() * self.visor.subdivisiones_rejilla()      # P-197: cada línea mayor
         cu, cv = self.plano.a_uv(self.visor.objetivo)
         p.setFont(temas.qfont_cotas(8))
-        p.setPen(QColor(140, 146, 158) if self._oscuro() else QColor(80, 85, 95))     # números tenues, como Fusion
+        p.setPen(color_lienzo("numeros", self._oscuro()))     # números tenues, como Fusion
         for i in range(-8, 9):
             for u, v in ((round(cu / mayor) * mayor + i * mayor, 0.0), (0.0, round(cv / mayor) * mayor + i * mayor)):
                 valor = u if v == 0.0 and u != 0.0 else v

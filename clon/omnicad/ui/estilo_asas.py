@@ -11,6 +11,8 @@ Claves de preferencias (una por grupo y propiedad que le aplique):
 """
 
 # grupo → (título, color de fábrica, ¿tiene tamaño?, ¿tiene opacidad?, qué es)
+# Graphite Emerald (2026-12-15): la selección, el resaltado, la previa y el ViewCube de fábrica van en la
+# familia esmeralda; lo que el usuario guardó en preferencias no se toca (vacío = este color de fábrica).
 GRUPOS = {
     "flechas": ("Flechas de las asas", "#ffb400", True, True,
                 "Las flechas de distancia y las asas de ángulo de los comandos."),
@@ -20,17 +22,18 @@ GRUPOS = {
                "Los discos y puntos que se arrastran (radios, cantidades, recorridos)."),
     "cajas": ("Cajas de valor", "#ffb400", True, False,
               "La caja que sale junto al asa: color del borde al escribir y tamaño de la letra."),
-    "previa": ("Vista previa del cuerpo nuevo", "#9eccff", False, True,
+    "previa": ("Vista previa del cuerpo nuevo", "#065f46", False, True,
                "El cuerpo que se ve antes de aceptar un comando."),
     "previa_corte": ("Vista previa de lo que se corta", "#e02e26", False, True,
                      "Lo que se va a cortar (agujeros)."),
-    "seleccion": ("Selección", "#1458d9", False, True, "Lo que está elegido en el visor."),
-    "resaltado": ("Resaltado al pasar el cursor", "#5be08a", False, True,
+    "seleccion": ("Selección", "#10b981", False, True, "Lo que está elegido en el visor."),
+    "resaltado": ("Resaltado al pasar el cursor", "#7ee7be", False, True,
                   "Lo que se ilumina bajo el cursor antes de elegirlo."),
-    "viewcube": ("ViewCube (cara resaltada)", "#35d0ee", False, True, "La cara, arista o esquina del cubo bajo el cursor."),
+    "viewcube": ("ViewCube (cara resaltada)", "#10b981", False, True, "La cara, arista o esquina del cubo bajo el cursor."),
 }
 TAMANO = (50, 200)
 OPACIDAD = (10, 100)
+_CLASICOS = {"previa": "#9eccff", "seleccion": "#1458d9", "resaltado": "#5be08a", "viewcube": "#35d0ee"}
 
 
 def clave(grupo, propiedad):
@@ -66,6 +69,9 @@ def hex_a_rgb(hexa):
 
 def fabrica(grupo):
     """Color de fábrica del grupo, (r, g, b) de 0 a 1."""
+    from . import temas
+    if grupo in _CLASICOS and temas.base_activa() != temas.DEFECTO:
+        return hex_a_rgb(_CLASICOS[grupo])
     return hex_a_rgb(GRUPOS[grupo][1])
 
 

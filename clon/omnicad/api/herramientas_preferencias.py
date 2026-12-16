@@ -3,7 +3,7 @@ import os
 import re
 
 from .. import NOMBRE_APP
-from ..ui import estilo_asas, temas
+from ..ui import colores_boceto, estilo_asas, temas
 from .errores import error
 from .registro import herramienta
 
@@ -32,15 +32,19 @@ _OPCIONES = {
     "navegador/no_desplegar_al_seleccionar": (False, [False, True]),
     "general/autoguardado_min": (1, list(range(1, 61))),
     "interfaz/modo": ("simple", ["simple", "experto"]),
+    "inicio/vista": ("cuadricula", ["cuadricula", "lista"]),
+    "inicio/orden": ("apertura", ["apertura", "modificacion", "nombre", "tipo", "tamano"]),
+    "inicio/orden_desc": (True, [True, False]),
     "interfaz/fuente": ("Segoe UI", []),
     "interfaz/tamano_pct": (100, list(range(80, 151, 5))),
     "interfaz/perfil": ("personalizado", ["personalizado", "normal", "lectura_comoda"]),
-    "interfaz/color_texto": ("", []),
-    "interfaz/color_texto_tenue": ("", []),
-    "interfaz/color_acento": ("", []),
+    **{k: ("", []) for k in temas.COLORES_VENTANAS},
+    **{k: (v, [] if v == "" else [0, *range(70, 151, 5)]) for k, v in temas.LETRAS_EXTRA.items()},
     **{k: (v, []) for k, v in temas.COLORES_VISOR.items()},
     "boceto/fuente_cotas": ("", []),
-    "boceto/tamano_cotas_pct": (100, list(range(70, 201, 5))),
+    "boceto/tamano_cotas_pct": (0, [0, *range(70, 201, 5)]),
+    "boceto/grosor_lineas_pct": (100, list(range(50, 301, 5))),
+    "boceto/grosor_cotas_pct": (100, list(range(50, 301, 5))),
     "boceto/inferencias": (True, [False, True]),
     "boceto/restricciones_auto": (True, [False, True]),
     "boceto/sensibilidad_px": (8, list(range(3, 21))),
@@ -78,18 +82,14 @@ _OPCIONES = {
     "impresion/pared_min_mm": (0.8, []),    # P-262b: mm, de 0 a 1 (la usa create_organic_voronoi)
     # P-149: color, tamaño y opacidad de asas y superposiciones (la tabla y los valores de fábrica viven en ui/estilo_asas.py)
     **{k: (v, _opciones_asas(k)) for k, v in estilo_asas.DEFECTOS.items()},
+    # Colores del boceto y el lienzo (la tabla y los valores de fábrica viven en ui/colores_boceto.py)
+    **{k: (v, []) for k, v in colores_boceto.DEFECTOS.items()},
 }
-_FUENTES = {"interfaz/fuente", "boceto/fuente_cotas"}          # texto libre: un nombre de fuente (o "" en cotas)
-_COLORES = {"interfaz/color_texto", "interfaz/color_texto_tenue", "interfaz/color_acento", *temas.COLORES_VISOR} | {
-    k for k in estilo_asas.DEFECTOS if k.endswith("_color")}
+_FUENTES = {"interfaz/fuente", "boceto/fuente_cotas"} | {k for k, v in temas.LETRAS_EXTRA.items() if v == ""}
+_COLORES = {*temas.COLORES_VENTANAS, *temas.COLORES_VISOR} | {
+    k for k in estilo_asas.DEFECTOS if k.endswith("_color")} | set(colores_boceto.DEFECTOS)
 _HEX = re.compile(r"#[0-9a-fA-F]{6}")
-# Perfiles de apariencia (los mismos de ui/preferencias.py › PERFILES): fijan tipografía y colores juntos.
-_APARIENCIA_BASE = {"interfaz/fuente": "Segoe UI", "interfaz/color_texto": "", "interfaz/color_texto_tenue": "",
-                    "interfaz/color_acento": "", "boceto/fuente_cotas": "", "boceto/tamano_cotas_pct": 100}
-_PERFILES = {
-    "normal": {**_APARIENCIA_BASE, "interfaz/tamano_pct": 100},
-    "lectura_comoda": {**_APARIENCIA_BASE, "interfaz/tamano_pct": 120, "boceto/tamano_cotas_pct": 120},
-}
+_PERFILES = temas.PERFILES
 _EFECTOS_BASE = {"vista/efecto_suelo": False,
                  "vista/efecto_sombra_suelo": False, "vista/efecto_reflejo": False}
 _PRESETS = {
@@ -154,6 +154,9 @@ def _validar(key, value):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
             raise error("INVALID_ARGUMENTS", f"«{key}» espera mm por lado entre 0 y 1 (por ejemplo 0.2), no {value!r}.")
         return round(float(value), 3)
+    # La app permite teclear también los porcentajes entre dos marcas del deslizador.
+    if key.endswith("_pct") and type(value) is int and opciones and min(n for n in opciones if n > 0) <= value <= max(opciones):
+        return value
     if type(value) is not type(defecto) or value not in opciones:
         raise error("INVALID_ARGUMENTS", f"Valor inválido para «{key}»: opciones válidas {opciones}.")
     return value

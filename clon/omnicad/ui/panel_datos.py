@@ -45,7 +45,6 @@ class _Tarjeta(QWidget):
         nombre = QLabel(f"<b>{Path(ruta).stem}</b>")
         nombre.setToolTip(str(ruta))
         fecha = QLabel(time.strftime("%d/%m/%Y %H:%M", time.localtime(Path(ruta).stat().st_mtime)))
-        fecha.setStyleSheet("font-size: 8pt;")
         temas.poner_rol(fecha, "tenue")
         v.addWidget(nombre)
         v.addWidget(fecha)

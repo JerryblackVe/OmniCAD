@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFormLayout,
                                QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QSlider, QToolButton, QVBoxLayout, QWhatsThis)
 
-from .editor_boceto_comun import VIOLETA     # el mismo violeta que la previa del lienzo
+from .editor_boceto_comun import color_lienzo     # el mismo color de proyectada que la previa del lienzo
 from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
 from ..restricciones import sugerir_auto_restricciones
 from ..restricciones.boceto_geometria import puntos_primitiva
@@ -254,8 +254,8 @@ def _miniatura(b, r, trazos):
         p.setPen(QPen(paleta.windowText().color(), 1.4))
         for t in trazos:
             p.drawPolyline(QPolygonF([a(x, y) for x, y in t]))
-        p.setPen(QPen(VIOLETA, 1.6))
-        p.setBrush(VIOLETA)
+        p.setPen(QPen(color_lienzo("proyectada"), 1.6))
+        p.setBrush(color_lienzo("proyectada"))
         for s in r.sugerencias:
             ids = [e for e in s.entidades if e in b.puntos]
             if s.clase == "cota" and len(ids) >= 2:

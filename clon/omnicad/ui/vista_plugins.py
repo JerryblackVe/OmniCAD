@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel
 from .. import sdk_vista
 from ..timeline.parametros import ErrorExpresion
 from . import temas
-from .visor3d import QSS_ETIQUETA
+from .visor3d import qss_etiqueta
 
 CAPA_TARJETA = "plugin_tarjeta"
 _TOKENS = {"acento": "acento", "ok": "ok", "aviso": "aviso", "error": "error", "guia": "texto_tenue"}
@@ -63,7 +63,7 @@ class _Vidrio(QWidget):
             rotulos = []
             for punto, texto in textos:
                 rotulo = QLabel(str(texto), self, objectName="etiqueta_cota")
-                rotulo.setStyleSheet(QSS_ETIQUETA)
+                rotulo.setStyleSheet(qss_etiqueta())
                 rotulo.show()
                 rotulos.append((punto, rotulo))
             self.capas[nombre] = (capas, rotulos)

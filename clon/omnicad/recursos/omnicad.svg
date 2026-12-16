@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="titulo">
+  <title id="titulo">OmniCAD — Graphite Emerald</title>
+  <defs>
+    <linearGradient id="superior" x1="0" y1="1" x2="1" y2="0" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#6EE7B7"/>
+      <stop offset="0.48" stop-color="#10B981"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="izquierda" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#047857"/>
+      <stop offset="0.6" stop-color="#10B981"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="derecha" x1="0" y1="1" x2="1" y2="0" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#047857"/>
+      <stop offset="0.55" stop-color="#10B981"/>
+      <stop offset="1" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <!-- Paredes interiores visibles; las aberturas conservan transparencia real. -->
+  <g id="interior-superior">
+    <path fill="#34D399" d="M128 38 70 72 87 82 128 58Z"/>
+    <path fill="#6EE7B7" d="M128 38 186 72 169 82 128 58Z"/>
+  </g>
+  <g id="interior-izquierdo">
+    <path fill="#064E3B" d="M47 105 64 115 64 163 47 173Z"/>
+    <path fill="#34D399" d="M47 173 64 163 105 187 105 207Z"/>
+  </g>
+  <g id="interior-derecho">
+    <path fill="#34D399" d="M209 105 192 115 192 163 209 173Z"/>
+    <path fill="#6EE7B7" d="M209 173 192 163 151 187 151 207Z"/>
+  </g>
+  <!-- Tres caras del marco cúbico, con orificios vectoriales reales. -->
+  <path id="cara-superior" fill="url(#superior)" fill-rule="evenodd" d="M128 12 232 72 128 132 24 72Z M128 38 186 72 128 106 70 72Z"/>
+  <path id="cara-izquierda" fill="url(#izquierda)" fill-rule="evenodd" d="M24 72 128 132 128 244 24 184Z M47 105 105 139 105 207 47 173Z"/>
+  <path id="cara-derecha" fill="url(#derecha)" fill-rule="evenodd" d="M128 132 232 72 232 184 128 244Z M151 139 209 105 209 173 151 207Z"/>
+</svg>

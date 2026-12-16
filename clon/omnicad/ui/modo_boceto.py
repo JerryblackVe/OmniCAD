@@ -219,7 +219,7 @@ class PaletaBoceto(QFrame):
         self.b_plegar.clicked.connect(self._plegar)
         cab.addWidget(self.b_plegar)
         titulo = QLabel("PALETA DE BOCETO")
-        titulo.setStyleSheet("font-size: 8pt; letter-spacing: 0.3px;")
+        temas.poner_rol(titulo, "encabezado")
         cab.addWidget(titulo)
         cab.addStretch(1)
         v.addLayout(cab)
@@ -314,7 +314,7 @@ class PaletaBoceto(QFrame):
                          "tríada: clic en un plano lo activa (Alt los recorre), arrastrar un eje la mueve y un asa "
                          "redonda la gira. Esc corta, Intro termina la spline.")
         ayuda.setWordWrap(True)
-        ayuda.setStyleSheet("font-size: 8pt;")
+        temas.poner_rol(ayuda, "ayuda")
         f3.addRow(ayuda)
         f3.addRow("", b3d)
         for campo in (self.puntos3d, self.largo3d):     # B-572: Intro en el campo = «Agregar»; al corregir se va el rojo
@@ -405,7 +405,7 @@ class PaletaBoceto(QFrame):
             vacio = QLabel("Todavía no dibujaste nada." if sin_curvas      # P-472: con 0 curvas no hay nada restringido
                            else "Totalmente restringido: no queda geometría subrestringida.")
             vacio.setWordWrap(True)
-            vacio.setStyleSheet("font-size: 8pt;")
+            temas.poner_rol(vacio, "ayuda")
             self._filas_sub.addWidget(vacio)
         for ident, texto in filas:
             fila = QWidget()

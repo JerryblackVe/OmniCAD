@@ -32,8 +32,9 @@ cinta flotante y menús en dos columnas). Aplicar en toda superficie nueva o toc
 
 - Base **4 px**, múltiplos (`ESPACIO_1..4` = 4/8/12/16 en `temas.py`).
 - Densidad de taller: letra 9 pt, campos con padding 4×8, filas de menú de ~28 px.
-- Ritmo: grupos apretados adentro, aire verdadero entre grupos (la cinta reparte el sobrante
-  entre tarjetas con espacios elásticos; nunca un hueco muerto a la derecha).
+- Ritmo: grupos apretados adentro y acomodados a la izquierda en una fila predecible, juntos y
+  en orden, con el aire entre tarjetas desde la escala de temas (`ESPACIO_GRUPOS =
+  temas.ESPACIO_2`, 8 px) y el excedente solo al final de la fila (pedido del usuario, 2026-12-15).
 
 ## Jerarquía tipográfica
 
@@ -41,21 +42,22 @@ cinta flotante y menús en dos columnas). Aplicar en toda superficie nueva o toc
   etiquetas en `texto_tenue`, valores en `texto` pleno. Atajos y metadatos en `texto_tenue`.
 - Nada de tamaños sueltos: los pasos salen de `_TAMANOS_QSS` y los escala Preferencias › Apariencia.
 
-## Paleta (tema de fábrica: «Identidad»)
+## Paleta (tema de fábrica: «Graphite Emerald», desde 2026-12-15)
 
-Definida como datos en `temas.py` (`INCLUIDOS["identidad"]`, `DEFECTO = "identidad"`):
+Definida como datos en `temas.py` (`INCLUIDOS["graphite_emerald"]`, `DEFECTO = "graphite_emerald"`):
 
 | Rol | Valor | Nota |
 |---|---|---|
-| Principal / acento / botón primario | `#007f78` | verde azulado de marca |
-| Fondo oscuro | `#20262e` | |
-| Bordes (claro de la paleta) | `#cbd5e1` | en oscuro se usa su derivado `#3a4656` |
-| Información (enlace) | `#2ec4b6` | derivado claro del principal (el `#0891b2` exacto se lee azul) |
-| Correcto | `#16a34a` | |
-| Advertencia | `#d97706` | |
-| Error (texto en oscuro) | `#f87171` | derivado claro del `#dc2626` (contraste ≥ 4,5) |
+| Principal / acento / botón primario / selección | `#10b981` | verde esmeralda protagonista |
+| Fondo oscuro | `#171b21` (paneles `#222830`) | |
+| Texto / tenue | `#e7ebf0` / `#aab4c0` | |
+| Enlace (verde claro) | `#34d399` | |
+| Fondo de la vista 3D | `#78988d` a `#67887d`, rejilla `#a9c46c` | solo el preset de fábrica; el fondo personalizado guardado manda |
+| Correcto | `#10b981` | |
+| Advertencia | `#f59e0b` | |
+| Error (texto en oscuro) | `#f87171` | derivado claro del `#ef4444` (contraste ≥ 4,5; el exacto da 3,95) |
 
-- Los otros nueve temas quedan intactos y elegibles. Quien ya tenga un tema guardado conserva el suyo.
+- Los otros diez temas quedan intactos y elegibles («Identidad» incluido). Quien ya tenga un tema guardado conserva el suyo; el de fábrica nuevo rige para instalaciones nuevas y restablecimiento.
 - Todo texto ≥ 4,5:1 lo verifica `test_temas` (pares en `temas.PARES_CONTRASTE`) para **cada** tema.
 - Estilos **solo** desde `temas.py` (regla 14): nada de `#rrggbb` ni `border-radius` sueltos en `ui/`.
   Al tocar la plantilla: regenerar `clon/tests/datos/qss_base.qss` (es la copia dorada del QSS de fábrica).
@@ -72,7 +74,11 @@ Definida como datos en `temas.py` (`INCLUIDOS["identidad"]`, `DEFECTO = "identid
   cada grupo, su tarjeta (fondo `flotante`, borde suave, radio 10) sin línea divisoria;
   pestaña activa tipo píldora (`seleccion` + borde `seleccion_borde` + subrayado `acento`);
   el Asistente IA va `destacado` (borde de acento, fondo `seleccion`). Título del grupo abajo,
-  centrado, con ▾. El aire sobrante se reparte entre grupos (espacios elásticos tras cada uno).
+  centrado, con ▾. Los grupos se acomodan a la izquierda, juntos y en orden, con el Asistente
+  pegado al grupo SELECCIONAR y un único stretch al final de la fila; la compactación a
+  solo-ícono cubre B-495.
+  El fondo de cada tarjeta de grupo es el token `flotante` al 40 % de opacidad sobre la barra
+  (`flotante_40`, derivado en `temas.generar_qss`).
 - **Menú de grupo en dos columnas** (`_PanelMenuGrupo`): tarjeta flotante radio 10, columnas
   divididas por línea vertical, secciones separadas horizontalmente, reparto a la columna más
   corta y filas de alto fijo (el aire sobrante va al final de la columna, nunca entre filas).
@@ -82,6 +88,10 @@ Definida como datos en `temas.py` (`INCLUIDOS["identidad"]`, `DEFECTO = "identid
   abre el panel.
 - **Navegador** (`#navegador`): tarjeta flotante radio 12 sobre el visor; cabecera con las
   esquinas superiores de la tarjeta; buscador inset con radio 6 y margen propio.
+- **Preferencias**: árbol y contenido como tarjetas (`#arbol_preferencias`, `#contenido_preferencias`)
+  y pie en banda (`#pie_preferencias`) con Aplicar/Cancelar como `#boton_secundario` con caja.
+  General conserva solo lo de cada día; lo técnico vive en la subpágina «Avanzado» bajo General
+  (la búsqueda lo encuentra igual). Casillas con indicador propio desde la plantilla QSS.
 - **Barra de estado / mensajes:** una línea, símbolo + texto; la instrucción pendiente en texto
   plano con su flecha (sin banda de fondo — decisión tras revisión visual).
 

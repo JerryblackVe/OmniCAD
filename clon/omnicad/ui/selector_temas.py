@@ -74,7 +74,7 @@ def _envolver(texto, fuente_m, ancho):
 
 
 class SelectorTemas(QWidget):
-    """Grilla de tres columnas sincronizada con el QComboBox que guarda la elección."""
+    """Hasta tres miniaturas por fila; en ventanas chicas las demás pasan abajo."""
 
     tema_pasando = Signal(str)
     tema_salio = Signal()
@@ -88,6 +88,7 @@ class SelectorTemas(QWidget):
         self._grilla.setContentsMargins(0, 0, 0, 0)
         self._grilla.setSpacing(8)
         self._grilla.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self._columnas = 3
         self._demora = QTimer(self, singleShot=True, interval=300)
         self._demora.setTimerType(Qt.PreciseTimer)
         self._demora.timeout.connect(self._previsualizar)
@@ -120,16 +121,23 @@ class SelectorTemas(QWidget):
             tarjeta.setFixedWidth(184)
             tarjeta.setToolTip(self.combo.itemText(i))
             tarjeta.setAccessibleName(self.combo.itemText(i))
-            tarjeta.setStyleSheet(
-                f"QToolButton#tarjeta_tema {{ background: {c['tarjeta']}; color: {c['texto']};"
-                f" border: 2px solid {c['borde']}; border-radius: 4px; padding: 6px; }}"
-                f"QToolButton#tarjeta_tema:checked {{ border-color: {c['acento']}; }}"
-                f"QToolButton#tarjeta_tema:focus {{ border-style: dashed; border-color: {c['acento']}; }}")
+            tarjeta.setStyleSheet(temas.estilo_miniatura(c))
             tarjeta.clicked.connect(lambda _marcado=False, indice=i: self.combo.setCurrentIndex(indice))
             tarjeta.clicked.connect(self._sincronizar)
             tarjeta.installEventFilter(self)
-            self._grilla.addWidget(tarjeta, i // 3, i % 3)
+            self._grilla.addWidget(tarjeta, *divmod(i, self._columnas))
         self._sincronizar()
+
+    def ajustar(self, ancho):
+        columnas = min(3, max(1, (ancho + 8) // 192))
+        if columnas != self._columnas:
+            self._columnas = columnas
+            tarjetas = [self._grilla.takeAt(0).widget() for _ in range(self._grilla.count())]
+            for i, tarjeta in enumerate(tarjetas):
+                self._grilla.addWidget(tarjeta, *divmod(i, columnas))
+        for i in range(self._grilla.count()):
+            t = self._grilla.itemAt(i).widget()
+            t.setText(_envolver(self.combo.itemText(i), t.fontMetrics(), 160))
 
     def _sincronizar(self, *_):
         self._demora.stop()

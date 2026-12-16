@@ -30,7 +30,7 @@ class PanelComentarios(QFrame):
         self.b_mas.setText("+")
         self.b_mas.setAutoRaise(True)
         self.b_mas.setToolTip("<b>Agregar comentario</b><br>Deja una nota en el diseño (se guarda con el proyecto).")
-        self.b_mas.clicked.connect(self.agregar)
+        self.b_mas.clicked.connect(lambda _marcado=False: self.agregar())
         fila.addWidget(self.b_mas)
         lay.addWidget(cabecera)
         self.lista = QListWidget()

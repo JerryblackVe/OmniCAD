@@ -6,6 +6,7 @@ import os
 import time
 import zipfile
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -14,9 +15,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QSettings, Qt  # noqa: E402
 from PySide6.QtGui import QPalette  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPushButton, QToolButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPushButton, QToolButton, QVBoxLayout, QWidget  # noqa: E402
 
-from omnicad import RECURSOS, api, ejemplo  # noqa: E402
+from omnicad import RECURSOS, VERSION, api, ejemplo  # noqa: E402
 from omnicad.api.sesion import Sesion  # noqa: E402
 from omnicad.io_archivos import proyecto, recientes  # noqa: E402
 from omnicad.nucleo import geometria as geo  # noqa: E402
@@ -94,10 +95,10 @@ def test_datos_de_recientes_y_cuerpos(tmp_path):
     ruta = tmp_path / "Caja.omnicad"
     proyecto.guardar(ejemplo.crear_ejemplo("completo"), ruta)
     d = recientes.datos(ruta)
-    assert (d["nombre"], d["tipo"], d["existe"]) == ("Caja", "diseno", True) and d["modificado"]
+    assert (d["nombre"], d["tipo"], d["existe"]) == ("Caja", "diseno", True) and d["modificado"] and d["tamano"] > 0
     assert recientes.cuerpos(ruta) == 2
     assert recientes.datos(tmp_path / "no.STP") == {"ruta": str(tmp_path / "no.STP"), "nombre": "no", "tipo": "step",
-                                                   "existe": False, "modificado": None}
+                                                   "existe": False, "modificado": None, "tamano": None}
     assert recientes.tipo_de("a.stl") == recientes.tipo_de("a.f3d") == "importado"
     roto = tmp_path / "roto.omnicad"
     roto.write_text("no es un zip")
@@ -130,14 +131,16 @@ def test_cada_ejemplo_se_arma_sin_errores_y_tiene_miniatura(clave):
 
 
 # ---------------------------------------------------------------- la pantalla
-def test_muestra_ultimo_recientes_recuperar_y_ejemplos(pantalla):
+def test_muestra_ultimo_recientes_recuperar_sin_ejemplos(pantalla):
     p = pantalla
     textos = {e.completo if hasattr(e, "completo") else e.text() for e in p.findChildren(QLabel) if e.isVisible()}
     assert {"Pieza 0", "1 cuerpo", "⚠ No está · Buscar…", "⚠ 1 documento sin guardar",
-            "Aprendé con ejemplos"} <= textos
-    assert len(p.grilla_recientes.piezas) == 10 and len(p.grilla_ejemplos.piezas) == len(ejemplo.EJEMPLOS)
+            "Continuá tu trabajo", "Diseñá, creá. Dale vida a tus ideas."} <= textos
+    assert not hasattr(p, "grilla_ejemplos") and "Aprendé con ejemplos" not in textos
+    assert len(p.grilla_recientes.piezas) == 10
     assert "Borrado.omnicad" in _tarjeta(p, "Borrado").toolTip()
-    assert p.tarjeta_nuevo.toolTip() == "Nuevo diseño (Ctrl+N)" and p.tarjeta_abrir.toolTip() == "Abrir (Ctrl+O)"
+    assert p.tarjeta_nuevo.toolTip() == "Nuevo diseño (Ctrl+N)" and p.tarjeta_abrir.toolTip() == "Abrir proyecto (Ctrl+O)"
+    assert p.boton_continuar.text() == "Continuar diseño"
     p.prefs["atajos/teclas"] = '{"nuevo": "Ctrl+Shift+N"}'
     p.recargar()
     assert p.tarjeta_nuevo.toolTip() == "Nuevo diseño (Ctrl+Shift+N)"
@@ -145,7 +148,7 @@ def test_muestra_ultimo_recientes_recuperar_y_ejemplos(pantalla):
 
 def test_las_senales_salen_con_mouse_y_teclado(app, pantalla):
     p, dichas = pantalla, []
-    for nombre in ("nuevo", "abrir", "importar", "abrir_ruta", "continuar", "recuperar", "abrir_ejemplo"):
+    for nombre in ("nuevo", "abrir", "importar", "abrir_ruta", "continuar", "recuperar"):
         getattr(p, nombre).connect(lambda *a, n=nombre: dichas.append((n, *a)))
 
     def clic(w):
@@ -161,10 +164,9 @@ def test_las_senales_salen_con_mouse_y_teclado(app, pantalla):
     clic(_tarjeta(p, "Borrado"))                 # «Buscar…» = elegir un archivo
     clic(p.boton_continuar)
     clic(p.boton_recuperar)
-    clic(p.grilla_ejemplos.piezas[1])
     QTest.mouseClick(p.tarjeta_nuevo, Qt.RightButton)
     assert dichas[1:] == [("nuevo", "in"), ("abrir",), ("importar",), ("abrir_ruta", str(p.rutas[1])), ("abrir",),
-                          ("continuar", str(p.rutas[0])), ("recuperar",), ("abrir_ejemplo", "placa")]
+                          ("continuar", str(p.rutas[0])), ("recuperar",)]
 
 
 def test_buscar_filtrar_y_quitar_de_la_lista(app, pantalla, prefs):
@@ -184,7 +186,8 @@ def test_buscar_filtrar_y_quitar_de_la_lista(app, pantalla, prefs):
     assert len(visibles()) == 9
     avisos = []
     p.recientes_cambiados.connect(lambda: avisos.append(1))
-    p._menu_reciente(_tarjeta(p, "Borrado"), str(p.rutas[-1])).actions()[0].trigger()
+    menu = p._menu_reciente(_tarjeta(p, "Borrado").datos, _tarjeta(p, "Borrado"))
+    next(a for a in menu.actions() if a.text() == "Quitar de recientes").trigger()
     assert avisos == [1]
     app.processEvents()
     assert str(p.rutas[-1]) not in prefs.recientes() and len(p.grilla_recientes.piezas) == 9
@@ -194,7 +197,7 @@ def test_buscar_filtrar_y_quitar_de_la_lista(app, pantalla, prefs):
 def test_sin_nada_no_hay_ultimo_ni_recuperar(app, prefs):
     p = _pantalla(app, prefs)
     assert not p.seccion_ultimo.isVisible() and not p.tarjeta_recuperar.isVisible()
-    assert p.sin_recientes.isVisible() and "Todavía no hay recientes" in p.sin_recientes.text()
+    assert p.sin_recientes.isVisible() and "Todavía no hay proyectos" in p.sin_recientes.text()
     p.close()
 
 
@@ -210,15 +213,15 @@ def test_el_autoguardado_de_un_documento_abierto_no_se_ofrece(app, prefs):
     p.close()
 
 
-def test_en_ventana_angosta_recuperar_sube_arriba(app, pantalla):
+def test_en_ventana_angosta_recuperar_queda_visible_sin_scroll_horizontal(app, pantalla):
     p = pantalla
-    assert p.contenido.lateral.isAncestorOf(p.tarjeta_recuperar)
+    assert p.tarjeta_recuperar.isVisible() and p.contenido.layout().indexOf(p.tarjeta_recuperar) > 0
     p.resize(700, 700)
     app.processEvents()
-    assert p.contenido.principal.layout().indexOf(p.tarjeta_recuperar) == 0 and p.tarjeta_recuperar.isVisible()
+    assert p.tarjeta_recuperar.isVisible() and p.scroll.horizontalScrollBar().maximum() == 0
     p.resize(1400, 800)
     app.processEvents()
-    assert p.contenido.lateral.isAncestorOf(p.tarjeta_recuperar)
+    assert p.tarjeta_recuperar.isVisible() and p.scroll.horizontalScrollBar().maximum() == 0
 
 
 def test_se_arma_en_0_3_s_con_10_recientes(app, tmp_path, prefs):
@@ -233,6 +236,110 @@ def test_se_arma_en_0_3_s_con_10_recientes(app, tmp_path, prefs):
         p.close()
         p.deleteLater()
     assert min(tiempos) <= 0.3, tiempos
+
+
+def test_la_barra_del_timeline_cubre_todo_el_ancho_con_historial(app):
+    from omnicad.ui.panel_timeline import PanelTimeline
+
+    contenedor = QWidget()
+    caja = QVBoxLayout(contenedor)
+    caja.setContentsMargins(0, 0, 0, 0)
+    barra = PanelTimeline()
+    caja.addWidget(barra)
+    contenedor.resize(1600, 200)
+    contenedor.show()
+    app.processEvents()
+    assert barra.width() == 1600 and barra.x() == 0            # de borde a borde, como el History de Fusion
+    assert any("Historial" in e.text() for e in barra.findChildren(QLabel))
+    contenedor.resize(900, 200)
+    app.processEvents()
+    assert barra.width() == 900
+    contenedor.close()
+    contenedor.deleteLater()
+
+
+def test_cabecera_con_version_real(app, pantalla):
+    assert any(e.text().startswith(f"Versión {VERSION}") for e in pantalla.findChildren(QLabel))
+
+
+def test_favorito_se_marca_filtra_y_persiste(app, pantalla, prefs):
+    p = pantalla
+    ruta = str(p.rutas[1])
+    p.prefs.alternar_favorito(ruta)
+    p.prefs.alternar_favorito(ruta.upper(), True)      # la misma ruta con otro case no duplica
+    assert len(prefs.favoritos()) == 1 and prefs.es_favorito(ruta)
+    p.recargar()
+    QTest.mouseClick(p.botones_filtro["favorito"], Qt.LeftButton)
+    assert [t.datos["nombre"] for t in p.grilla_recientes.visibles] == ["Pieza 1"]
+    estrella = next(b for b in _tarjeta(p, "Pieza 1").findChildren(QToolButton) if b.text() == "★")
+    assert estrella.isChecked()
+    p2 = _pantalla(app, prefs)                   # reinicio: el favorito sigue
+    try:
+        assert p2.prefs.es_favorito(ruta)
+        QTest.mouseClick(p2.botones_filtro["favorito"], Qt.LeftButton)
+        assert [t.datos["nombre"] for t in p2.grilla_recientes.visibles] == ["Pieza 1"]
+    finally:
+        p2.close()
+        p2.deleteLater()
+
+
+def test_orden_por_nombre_y_vista_de_lista_persisten(app, pantalla, prefs):
+    p = pantalla
+    p.combo_orden.setCurrentIndex(p.combo_orden.findData("nombre"))
+    QTest.mouseClick(p.boton_orden_desc, Qt.LeftButton)      # de Z→A a A→Z
+    nombres = [t.datos["nombre"] for t in p.grilla_recientes.visibles]
+    assert nombres == sorted(nombres, key=lambda s: s.casefold())
+    assert prefs["inicio/orden"] == "nombre" and not prefs["inicio/orden_desc"]
+    QTest.mouseClick(p.botones_vista["lista"], Qt.LeftButton)
+    assert p.lista_recientes.isVisible() and not p.grilla_recientes.isVisible()
+    assert len(p._piezas) == 10 and prefs["inicio/vista"] == "lista"
+    textos = {e.text() for e in p.lista_recientes.findChildren(QLabel)}
+    assert any(t.endswith(("KB", "MB")) for t in textos)     # tamaño real del archivo en la lista
+    p2 = _pantalla(app, prefs)                               # reinicio: arranca en lista
+    try:
+        assert p2.vista == "lista" and p2.lista_recientes.isVisible()
+    finally:
+        p2.close()
+        p2.deleteLater()
+
+
+def test_menu_completo_copia_ruta_y_quitar_no_borra_el_archivo(app, pantalla):
+    p = pantalla
+    abiertas, avisos = [], []
+    p.abrir_ruta.connect(abiertas.append)
+    p.aviso.connect(avisos.append)
+    d = _tarjeta(p, "Pieza 1").datos
+    menu = p._menu_reciente(d, _tarjeta(p, "Pieza 1"))
+    textos = [a.text() for a in menu.actions()]
+    assert textos == ["Abrir", "Abrir ubicación del archivo", "Marcar como favorito",
+                      "Copiar ruta", "Quitar de recientes"]
+    next(a for a in menu.actions() if a.text() == "Copiar ruta").trigger()
+    assert QApplication.clipboard().text() == d["ruta"] and avisos and "Ruta copiada" in avisos[0]
+    next(a for a in menu.actions() if a.text() == "Abrir").trigger()
+    assert abiertas == [d["ruta"]]
+    next(a for a in menu.actions() if a.text() == "Quitar de recientes").trigger()
+    app.processEvents()
+    assert Path(d["ruta"]).is_file()                         # quitar de recientes nunca borra el archivo
+
+
+def test_soltar_archivo_abre_y_el_invalido_avisa(app, pantalla, tmp_path):
+    from PySide6.QtCore import QMimeData, QPointF, QUrl
+    from PySide6.QtGui import QDropEvent
+
+    p = pantalla
+    abiertas, avisos = [], []
+    p.abrir_ruta.connect(abiertas.append)
+    p.aviso.connect(avisos.append)
+
+    def soltar(ruta):
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(ruta))])
+        p.dropEvent(QDropEvent(QPointF(10, 10), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier))
+
+    soltar(p.rutas[0])
+    assert [Path(a) for a in abiertas] == [p.rutas[0]]
+    soltar(tmp_path / "raro.xyz")
+    assert [Path(a) for a in abiertas] == [p.rutas[0]] and any("no está admitido" in a for a in avisos)
 
 
 # ---------------------------------------------------------------- contraste y letra grande

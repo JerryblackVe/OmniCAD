@@ -85,7 +85,7 @@ def test_la_cinta_recalcula_los_anchos_de_los_botones_al_cambiar_la_letra(ventan
 
 # ---------------------------------------------------------------- F2: página Apariencia
 def test_la_pagina_apariencia_tiene_fuente_tamano_y_restablecer(prefs):
-    from PySide6.QtWidgets import QComboBox, QLabel, QSlider
+    from PySide6.QtWidgets import QComboBox, QSlider, QSpinBox
     from omnicad.ui.preferencias import DialogoPreferencias
     dlg = DialogoPreferencias(prefs, inicial="apariencia")
     fuente = dlg.controles["interfaz/fuente"]
@@ -93,9 +93,9 @@ def test_la_pagina_apariencia_tiene_fuente_tamano_y_restablecer(prefs):
     assert isinstance(fuente, QComboBox) and fuente.findData("Segoe UI") >= 0
     assert isinstance(tamano, QSlider) and (tamano.minimum(), tamano.maximum()) == (80, 150)
     assert (tamano.singleStep(), tamano.value()) == (5, 100)
-    etiqueta = dlg.findChild(QLabel, "valor_porcentaje")
+    etiqueta = dlg.findChild(QSpinBox, "tamano_texto")
     assert etiqueta is not None and etiqueta.text() == "100 %"
-    assert dlg.b_restablecer_apariencia.text() == "Restablecer apariencia"
+    assert dlg.b_restablecer_apariencia.text() == "Restablecer apariencia de fábrica"
 
 
 def test_apariencia_se_previsualiza_al_instante_y_cancelar_vuelve(prefs):
@@ -114,14 +114,16 @@ def test_apariencia_se_previsualiza_al_instante_y_cancelar_vuelve(prefs):
     assert avisos[-1] == ("Segoe UI", 100)
 
 
-def test_restablecer_apariencia_vuelve_a_los_defectos_sin_tocar_el_tema(prefs):
+def test_restablecer_apariencia_previsualiza_el_tema_de_fabrica_hasta_aceptar(prefs):
+    from omnicad.ui import temas
     from omnicad.ui.preferencias import DialogoPreferencias
     prefs["interfaz/fuente"], prefs["interfaz/tamano_pct"], prefs["general/tema"] = "Arial", 140, "clasico"
     dlg = DialogoPreferencias(prefs, inicial="apariencia")
-    dlg.b_restablecer_apariencia.click()
+    dlg.b_restablecer_apariencia.trigger()
     assert prefs["interfaz/fuente"] == "Segoe UI" and prefs["interfaz/tamano_pct"] == 100
-    assert prefs["general/tema"] == "clasico"                 # el tema no se toca
+    assert prefs["general/tema"] == "clasico" and dlg.tema_actual() == temas.DEFECTO
     assert dlg.controles["interfaz/tamano_pct"].value() == 100
+    assert dlg._aplicar() and prefs["general/tema"] == temas.DEFECTO
 
 
 # ---------------------------------------------------------------- F4: colores de texto sobre el tema
@@ -191,12 +193,13 @@ def test_los_colores_se_ven_como_muestras_y_nunca_como_codigos(prefs):
     from omnicad.ui import temas
     from omnicad.ui.preferencias import DialogoPreferencias
     temas.activar("oscuro_moderno")
+    prefs["general/tema"] = "oscuro_moderno"
     dlg = DialogoPreferencias(prefs, inicial="apariencia")
     for token in temas.COLORES_TEXTO:
         campo = dlg.controles[f"interfaz/color_{token}"]
         assert _relleno(campo) == temas.color(token)         # el color del tema, pintado
-        campo.setValue("#12ab34")
-        assert _relleno(campo) == "#12ab34"                  # y el elegido, pintado
+        campo.setValue("#ddffdd")
+        assert _relleno(campo) == "#ddffdd"                  # y el elegido, pintado
         textos = [campo.boton.text(), campo.boton.toolTip(), campo.boton.accessibleName(), campo.quitar.text()]
         assert not any(re.search(r"#[0-9a-fA-F]{3}", t) for t in textos), textos
         campo.setValue("")
@@ -212,10 +215,10 @@ def test_clic_en_la_muestra_abre_el_selector_con_el_nombre_de_la_fila(prefs, mon
     campo = dlg.controles["interfaz/color_texto_tenue"]
     pedidos = []
     monkeypatch.setattr(QColorDialog, "getColor", staticmethod(
-        lambda inicial, padre, titulo: pedidos.append(titulo) or QColor("#336699")))
+        lambda inicial, padre, titulo: pedidos.append(titulo) or QColor("#ddffdd")))
     assert campo.boton.accessibleName() == "Color del texto secundario: del tema"
     campo.boton.click()
-    assert pedidos == ["Color del texto secundario"] and campo.value() == "#336699"
+    assert pedidos == ["Color del texto secundario"] and campo.value() == "#ddffdd"
     assert campo.boton.accessibleName() == "Color del texto secundario: personalizado"
 
 
@@ -242,12 +245,14 @@ def test_el_color_rechazado_se_marca_y_el_mensaje_va_en_criollo_sin_codigos(pref
     from omnicad.ui.preferencias import DialogoPreferencias
     for tema, color, sugerencia in (("oscuro_moderno", "#000000", "más claro"), ("claro_moderno", "#ffffff", "más oscuro")):
         temas.activar(tema)
+        prefs["general/tema"] = tema
         dlg = DialogoPreferencias(prefs, inicial="apariencia")
         campo = dlg.controles["interfaz/color_texto"]
         campo.setValue(color)                                # el color del fondo: no se lee
         aviso = dlg.aviso_apariencia.text()
         assert aviso.startswith("⚠ El color del texto se lee mal") and sugerencia in aviso
         assert campo.boton.toolTip().startswith("Este color no se aplicó")
+        assert _relleno(campo) == temas.color("texto")    # un rechazo muestra el color efectivo
         assert not re.search(r"#[0-9a-fA-F]{3}|\d:1|\d\.\d", aviso), aviso
         campo.setValue("")
         assert campo.boton.toolTip() == "Clic para elegir otro color."
@@ -272,13 +277,14 @@ def test_combo_de_fuentes_muestra_cada_nombre_con_su_propia_letra_y_una_lista_ac
 
 # ---------------------------------------------------------------- F5: texto del boceto
 def test_la_pagina_apariencia_tiene_la_fuente_y_el_tamano_de_las_cotas(prefs):
-    from PySide6.QtWidgets import QComboBox, QSlider
+    from PySide6.QtWidgets import QComboBox
     from omnicad.ui.preferencias import DialogoPreferencias
     dlg = DialogoPreferencias(prefs, inicial="apariencia")
     fuente = dlg.controles["boceto/fuente_cotas"]
     tamano = dlg.controles["boceto/tamano_cotas_pct"]
-    assert isinstance(fuente, QComboBox) and fuente.itemData(0) == "" and fuente.itemText(0) == "La de la interfaz"
-    assert isinstance(tamano, QSlider) and (tamano.minimum(), tamano.maximum(), tamano.value()) == (70, 200, 100)
+    assert isinstance(fuente, QComboBox) and fuente.itemData(0) == "" and fuente.itemText(0) == "Igual que la app"
+    assert isinstance(tamano, QComboBox) and tamano.currentText() == "Igual que la app"
+    assert [tamano.itemData(i) for i in range(tamano.count())] == [0, *range(70, 201, 5)]
 
 
 def test_las_cotas_del_boceto_usan_la_fuente_elegida_y_el_recuadro_crece(app_qt):
@@ -337,7 +343,7 @@ def test_api_preferencias_de_apariencia_validan_fuente_color_y_rangos(tmp_path, 
     por = {p["key"]: p for p in ok("get_preferences", keys=claves)["preferences"]}
     assert por["interfaz/fuente"]["default"] == "Segoe UI" and por["interfaz/fuente"]["options"] == []
     assert por["interfaz/tamano_pct"]["options"] == list(range(80, 151, 5))
-    assert por["boceto/tamano_cotas_pct"]["options"] == list(range(70, 201, 5))
+    assert por["boceto/tamano_cotas_pct"]["options"] == [0, *range(70, 201, 5)]
     assert ok("set_preference", key="interfaz/fuente", value="Cascadia Mono")["value"] == "Cascadia Mono"
     assert ok("set_preference", key="interfaz/color_texto", value="#AABBCC")["value"] == "#aabbcc"
     assert ok("set_preference", key="interfaz/color_texto", value="")["value"] == ""

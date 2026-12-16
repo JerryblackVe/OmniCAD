@@ -8,7 +8,7 @@ import time
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtCore import QSettings, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -210,6 +210,19 @@ def _en_el_diseno(v):
     return v.paginas.currentWidget() is v.trabajo and v.pestanas.actual() == v._indice_doc
 
 
+def test_la_pista_del_timeline_ocupa_el_medio_y_el_estado_abraza_su_texto(v):
+    v.resize(1600, 900)
+    QApplication.instance().processEvents()
+    assert v.timeline.lista.width() > 500        # la pista de pasos ocupa el medio
+    v._mostrar_estado("0 cuerpo(s) · 0 paso(s)")
+    QApplication.instance().processEvents()
+    assert v.timeline.estado.text() == "0 cuerpo(s) · 0 paso(s)"   # el texto se lee entero...
+    assert v.timeline.estado.alignment() & Qt.AlignRight            # ... pegado al engranaje, sin hueco visible
+    assert v.timeline.height() == 30 and v.timeline.lista.height() == 30
+    for w in (v.timeline.unidades, v.timeline.estado, v.timeline.engranaje):
+        assert abs(w.y() + w.height() / 2 - 15) <= 2                # todo alineado al centro de la fila de 30 px
+
+
 def test_la_casa_muestra_inicio_y_nuevo_y_ejemplo_van_a_su_pestana(v):
     assert v.pestanas.barra.isTabEnabled(0)
     avisos = []
@@ -223,7 +236,9 @@ def test_la_casa_muestra_inicio_y_nuevo_y_ejemplo_van_a_su_pestana(v):
     assert _en_inicio(v) is inicio                           # se arma una sola vez
     inicio.nuevo.emit("mm")
     assert v.doc.unidades["longitud"] == "mm" and v.pestanas.cantidad() == antes + 2
-    _en_inicio(v).abrir_ejemplo.emit("placa")
+    from omnicad.ejemplo import crear_ejemplo
+    if v._salir_de_boceto():       # mismo camino que tenía «Abrir ejemplo» de Inicio, ya sin sección de ejemplos
+        v.abrir_en_pestana(crear_ejemplo("placa"))
     assert _en_el_diseno(v) and v.doc.operaciones and not v.doc.modificado
 
 

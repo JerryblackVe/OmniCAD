@@ -8,7 +8,6 @@ from .editor_boceto_comun import (
     PEDIR_DISTANCIA,
     PICKS,
     PISTA_DESFASE,
-    QColor,
     QDialog,
     QEventLoop,
     QFontMetricsF,
@@ -20,6 +19,7 @@ from .editor_boceto_comun import (
     TOL_PX,
     auto_restringir,
     aviso_radio_empalme,
+    color_lienzo,
     expresion_sin_signo,
     formato,
     mas_cercano,
@@ -396,9 +396,9 @@ class LienzoModificarMixin:
         p.setFont(letra)
         marco, texto = self._marco_nota_desfase(nota, letra)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(92, 42, 45, 235) if error else QColor(20, 30, 45, 220))
+        p.setBrush(color_lienzo("aviso_error_fondo") if error else color_lienzo("aviso_fondo"))
         p.drawRoundedRect(marco, 4, 4)
-        p.setPen(QColor(255, 190, 190) if error else QColor(200, 225, 255))
+        p.setPen(color_lienzo("aviso_error_texto") if error else color_lienzo("aviso_texto"))
         p.drawText(marco.adjusted(6, 4, -6, -4), int(Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap), texto)
         p.setBrush(Qt.NoBrush)
 

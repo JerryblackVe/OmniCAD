@@ -66,7 +66,7 @@ def test_grilla_automatica_contrasta_sobre_el_fondo(visor, fondo):
 
 def test_apariencia_muestras_selector_y_cancelar(visor, app, monkeypatch):
     v, _ajustes, prefs = visor
-    dlg = DialogoPreferencias(prefs, inicial="apariencia")
+    dlg = DialogoPreferencias(prefs, inicial="vista_3d")
     dlg.show()
     app.processEvents()
     fondo, grilla = (dlg.controles[k] for k in temas.COLORES_VISOR)

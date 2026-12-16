@@ -74,8 +74,10 @@ def test_grilla_incluye_sistema_incluidos_y_propio_con_su_miniatura(dialogo):
     assert [t.property("clave_tema") for t in tarjetas] == [clave for clave, _nombre, _propio in disponibles]
     assert [t.text() for t in tarjetas] == [nombre + (" (propio)" if propio else "")
                                            for _clave, nombre, propio in disponibles]
+    columnas = dialogo.selector_temas._columnas     # UX-17: en ventana chica pasan abajo, sin correrse de costado
+    assert 1 <= columnas <= 3
     for i, tarjeta in enumerate(tarjetas):
-        assert dialogo.selector_temas.layout().getItemPosition(i)[:2] == (i // 3, i % 3)
+        assert dialogo.selector_temas.layout().getItemPosition(i)[:2] == divmod(i, columnas)
         assert not tarjeta.icon().isNull()
     propia = _tarjeta(dialogo, "usuario:mio")
     imagen = propia.icon().pixmap(168, 104).toImage()
@@ -108,7 +110,7 @@ def test_cambiar_combo_por_otro_lado_marca_la_tarjeta_y_restablecer_la_sigue(dia
     combo.setCurrentIndex(combo.findData("minimalista"))
     assert _tarjeta(dialogo, "minimalista").isChecked()
     assert not _tarjeta(dialogo, temas.DEFECTO).isChecked()
-    dialogo.b_restablecer.click()
+    dialogo._restablecer()
     assert _tarjeta(dialogo, temas.DEFECTO).isChecked()
     assert not _tarjeta(dialogo, "minimalista").isChecked()
 
@@ -157,15 +159,15 @@ def test_salir_antes_del_plazo_cancela_la_vista_previa(dialogo):
 def test_tab_y_tecla_eligen_sin_aceptar_el_dialogo(dialogo, tecla):
     tarjetas = _tarjetas(dialogo)
     tarjetas[0].setFocus()
-    QTest.keyClick(tarjetas[0], Qt.Key_Tab)
-    assert tarjetas[1].hasFocus()
-    QTest.keyClick(tarjetas[1], Qt.Key_Tab)
-    assert tarjetas[2].hasFocus()
+    clara = _tarjeta(dialogo, "claro_moderno")
+    for i in range(tarjetas.index(clara)):
+        QTest.keyClick(tarjetas[i], Qt.Key_Tab)
+        assert tarjetas[i + 1].hasFocus()
     elegidos = []
     dialogo.tema_elegido.connect(elegidos.append)
-    QTest.keyClick(tarjetas[2], tecla)
+    QTest.keyClick(clara, tecla)
     assert dialogo.controles["general/tema"].currentData() == "claro_moderno"
-    assert tarjetas[2].isChecked() and elegidos[-1] == "claro_moderno"
+    assert clara.isChecked() and elegidos[-1] == "claro_moderno"
     assert dialogo.isVisible()
     assert dialogo.prefs["general/tema"] == temas.DEFECTO
 

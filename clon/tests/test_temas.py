@@ -32,12 +32,26 @@ def escribir(carpeta, nombre, contenido):
 
 
 # ---------------------------------------------------------------- los temas incluidos
-def test_hay_diez_temas_y_el_de_fabrica_es_identidad():
-    assert INCLUIDOS == ["identidad", "oscuro_moderno", "claro_moderno", "azul_profesional", "minimalista", "clasico", "grafito",
+def test_hay_once_temas_y_el_de_fabrica_es_graphite_emerald():
+    assert INCLUIDOS == ["graphite_emerald", "identidad", "oscuro_moderno", "claro_moderno", "azul_profesional", "minimalista", "clasico", "grafito",
                          "violeta", "alto_contraste", "menta"]
-    assert temas.DEFECTO == "identidad" and temas.clave_activa() == "identidad"
+    assert temas.DEFECTO == "graphite_emerald" and temas.clave_activa() == "graphite_emerald"
     from omnicad.ui.preferencias import DEFECTOS
-    assert DEFECTOS["general/tema"] == "identidad"
+    assert DEFECTOS["general/tema"] == "graphite_emerald"
+
+
+def test_graphite_emerald_es_verde_protagonista_y_no_pisa_lo_guardado():
+    """Preset de fábrica (2026-12-15): verde esmeralda como acento/selección/botón principal y fondo verde en
+    el visor; los demás presets siguen resolviendo y lo guardado en preferencias manda sobre el de fábrica."""
+    colores = temas.INCLUIDOS["graphite_emerald"]["colores"]
+    assert colores["acento"] == colores["boton_primario"] == colores["seleccion_borde"] == "#10b981"
+    assert colores["visor_arriba"] == "#78988d" and colores["visor_abajo"] == "#67887d"
+    assert colores["rejilla"] == "#a9c46c"
+    assert temas.contraste_bajo(colores) == []
+    temas.configurar_lienzo({temas.FONDO_VISOR: "", temas.GRILLA_VISOR: ""})
+    assert temas.colores_lienzo()[0] == "#78988d"          # sin fondo personalizado: el verde del preset
+    viejo, _ = temas.resolver("identidad")                 # el preset anterior sigue disponible tal cual
+    assert viejo["clave"] == "identidad" and viejo["colores"]["acento"] == "#007f78"
 
 
 @pytest.mark.parametrize("clave", INCLUIDOS)
@@ -216,8 +230,8 @@ def test_disponibles_lista_los_incluidos_primero_y_los_del_usuario_marcados(tmp_
     lista, avisos = temas.disponibles()
     assert avisos == []
     assert lista[0] == ("sistema", "Tema del sistema", False)
-    assert [c for c, _n, _u in lista[1:11]] == INCLUIDOS and not any(u for _c, _n, u in lista[1:11])
-    assert lista[11] == ("usuario:zeta", "Zeta", True)
+    assert [c for c, _n, _u in lista[1:1 + len(INCLUIDOS)]] == INCLUIDOS and not any(u for _c, _n, u in lista[1:1 + len(INCLUIDOS)])
+    assert lista[1 + len(INCLUIDOS)] == ("usuario:zeta", "Zeta", True)
 
 
 def test_exportar_plantilla_es_un_json_con_todos_los_colores_que_se_vuelve_a_leer(tmp_path):
@@ -290,30 +304,35 @@ def prefs(tmp_path):
 
 
 def test_preferencias_guarda_el_tema_elegido(prefs):
-    assert prefs["general/tema"] == "identidad"
+    assert prefs["general/tema"] == "graphite_emerald"
     prefs["general/tema"] = "minimalista"
     assert prefs["general/tema"] == "minimalista"
     prefs.restablecer()
-    assert prefs["general/tema"] == "identidad"
+    assert prefs["general/tema"] == "graphite_emerald"
 
 
-def test_dialogo_ofrece_todos_los_temas_y_avisa_la_vista_previa(qapp, prefs, tmp_path):
+def test_dialogo_ofrece_todos_los_temas_y_avisa_la_vista_previa(qapp, prefs, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
     from omnicad.ui.preferencias import DialogoPreferencias
     escribir(tmp_path / "temas", "mio.json", {"nombre": "Mío"})
     dlg = DialogoPreferencias(prefs)
     combo = dlg.controles["general/tema"]
     claves = [combo.itemData(i) for i in range(combo.count())]
     assert claves == ["sistema"] + INCLUIDOS + ["usuario:mio"] and "(propio)" in combo.itemText(len(claves) - 1)
-    assert combo.currentData() == "identidad"
+    assert combo.currentData() == "graphite_emerald"
     elegidos = []
     dlg.tema_elegido.connect(elegidos.append)
     combo.setCurrentIndex(combo.findData("claro_moderno"))
     assert elegidos == ["claro_moderno"] and dlg.b_aplicar.isEnabled()
     dlg.b_aplicar.click()
     assert prefs["general/tema"] == "claro_moderno"
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.No)
     dlg.b_restablecer.click()
-    assert prefs["general/tema"] == "identidad" and combo.currentData() == "identidad"
-    assert elegidos[-1] == "identidad"
+    assert prefs["general/tema"] == "claro_moderno"
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Yes)
+    dlg.b_restablecer.click()
+    assert prefs["general/tema"] == "graphite_emerald" and combo.currentData() == "graphite_emerald"
+    assert elegidos[-1] == "graphite_emerald"
 
 
 def test_dialogo_exporta_la_plantilla_a_la_carpeta_de_temas_y_la_suma_a_la_lista(qapp, prefs, tmp_path):

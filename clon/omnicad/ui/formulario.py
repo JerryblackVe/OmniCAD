@@ -261,6 +261,7 @@ def armar_cabecera(tarjeta, cancelar, extras=(), tooltip_cerrar="Cancelar (Esc)"
     cab = CabeceraMovible(tarjeta)
     h = QHBoxLayout(cab)
     h.setContentsMargins(8, 4, 4, 4)
+    h.setSpacing(temas.ESPACIO_2)   # aire entre insignia, título y extras, desde la escala de temas
     icono = QLabel(objectName="icono_cmd", alignment=Qt.AlignCenter)   # UX-TARJETAS: insignia redondeada tras el ícono
     icono.setFixedSize(26, 26)
     titulo = QLabel(objectName="titulo_comando", wordWrap=True)    # B-952: un título largo baja de renglón, no se corta

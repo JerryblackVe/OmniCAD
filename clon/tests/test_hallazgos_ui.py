@@ -548,6 +548,7 @@ def test_elegir_plano_por_nombre_marca_el_origen_y_esc_no_mueve_la_camara(v):
     v.crear_boceto()
     botones = {b.text(): b for b in v.area.selector_plano.findChildren(type(v.area.selector_plano.layout().itemAt(0).widget()))}
     assert list(botones) == ["Superior (XY)", "Frontal (XZ)", "Lateral (YZ)"]
+    assert all(b.objectName() == "boton_secundario" for b in botones.values())   # con cara de botón visible sobre el visor, no texto suelto
     botones["Frontal (XZ)"].click()
     assert v.modo_boceto.activo and np.allclose(v.modo_boceto.plano.normal, g.Plano("XZ").normal)
     assert v.area.selector_plano.isHidden() and v._eleccion is None

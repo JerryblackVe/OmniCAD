@@ -462,7 +462,7 @@ def test_cotas_sin_caja_y_sin_pisarse(app_qt):
     lz.grab()
     zonas = list(lz._zonas_cotas.values())
     assert len(zonas) == 3 and not any(z1.intersects(z2) for i, z1 in enumerate(zonas) for z2 in zonas[i + 1:])
-    assert lz._color_cota() == COTA_CLARO and COTA_OSCURO.name() == "#a9c46c"
+    assert lz._color_cota() == COTA_CLARO and COTA_OSCURO.name() == "#e7ebf0" and COTA_CLARO.name() == "#1f2937"
     cid = next(iter(lz.b.cotas))
     lz.editar_cota(cid, lz._zonas_cotas[cid].center())          # al editar aparece la caja con borde
     assert lz.entrada is not None and lz._cota_editada == cid

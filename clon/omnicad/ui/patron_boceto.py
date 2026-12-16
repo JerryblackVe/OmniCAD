@@ -19,7 +19,7 @@ from PySide6.QtGui import QColor, QPen
 
 from ..restricciones import ErrorBoceto, objetos
 from ..timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
-from . import formato
+from . import colores_boceto, formato, temas
 from .asas_boceto import Asa2D, GestorAsas2D, _desfase_px, centro_de, polilineas_de
 
 HERRAMIENTAS = {"patron_rectangular": "rectangular", "patron_circular": "circular"}
@@ -44,11 +44,13 @@ class _Mal(Exception):
 
 def dibujar_casilla(p, caja, suprimida, oscuro):
     """La casilla de una copia (Fusion: se desmarca para excluir esa instancia): marcada = la copia existe."""
-    p.setPen(QPen(QColor(150, 155, 165) if oscuro else QColor(110, 110, 110), 1))
-    p.setBrush(QColor(58, 63, 75, 230) if oscuro else QColor(250, 250, 250, 235))
+    p.setPen(QPen(QColor(colores_boceto.hex("casilla_borde", oscuro)), 1))
+    _relleno = QColor(colores_boceto.hex("casilla_relleno", oscuro))
+    _relleno.setAlpha(colores_boceto.alfa("casilla_relleno"))
+    p.setBrush(_relleno)
     p.drawRect(caja)
     if not suprimida:
-        p.setPen(QPen(QColor(0, 180, 255), 2))
+        p.setPen(QPen(QColor(temas.color("acento")), 2))
         p.drawLine(QPointF(caja.left() + 2.5, caja.center().y()), QPointF(caja.center().x() - 0.5, caja.bottom() - 3))
         p.drawLine(QPointF(caja.center().x() - 0.5, caja.bottom() - 3), QPointF(caja.right() - 2.5, caja.top() + 3))
 
@@ -458,14 +460,14 @@ class ControlPatron:
     def dibujar(self, p, acento):
         """Vista previa de las copias (con la casilla activa), el centro o las direcciones y las casillas de exclusión."""
         l, r = self.l, self.calcular()
-        pen = QPen(QColor(255, 140, 0), 1, Qt.DashDotLine)
+        pen = QPen(QColor(colores_boceto.hex("direcciones")), 1, Qt.DashDotLine)
         c0 = centro_de(l, self._ids())
         if self.tipo == "circular" and self.centro is not None:
             o = l.b.coords(self.centro) if isinstance(self.centro, int) and self.centro in l.b.puntos else (
                 self.centro if not isinstance(self.centro, int) else None)
             if o is not None:
                 q = l.a_px(*o)
-                p.setPen(QPen(QColor(255, 140, 0), 2))
+                p.setPen(QPen(QColor(colores_boceto.hex("direcciones")), 2))
                 p.drawEllipse(q, 7, 7)
                 p.drawLine(QPointF(q.x() - 11, q.y()), QPointF(q.x() + 11, q.y()))
                 p.drawLine(QPointF(q.x(), q.y() - 11), QPointF(q.x(), q.y() + 11))
@@ -484,7 +486,7 @@ class ControlPatron:
             cid = self.lineas[k]
             if cid in l.b.curvas and self.tipo == "rectangular":
                 a, b = (l.a_px(*q) for q in l.b._extremos_linea(cid))
-                p.setPen(QPen(QColor(255, 140, 0), 3))
+                p.setPen(QPen(QColor(colores_boceto.hex("direcciones")), 3))
                 p.drawLine(a, b)
         if self.previa and r["polis"]:
             p.setPen(QPen(acento, 2.0))

@@ -1,10 +1,9 @@
 """LienzoDibujoMixin: métodos del lienzo por tema."""
 
-from . import boceto_plugins
+from . import boceto_plugins, colores_boceto, iconos, iconos_tema
 from .editor_boceto_comun import (pasos_segun_zoom, 
     Boceto,
     COMANDO_PROYECCION,
-    CONFLICTO,
     Conica,
     ErrorBoceto,
     ICONO_RESTRICCION,
@@ -20,13 +19,11 @@ from .editor_boceto_comun import (pasos_segun_zoom,
     QRectF,
     QWidget,
     Qt,
-    REFERENCIA,
     RELACION_ENTRE_DOS,
     SPLINES,
     Spline,
     TRANSFORMAR,
     Texto,
-    VIOLETA,
     _es_numero,
     _numero,
     _tenido,
@@ -34,6 +31,7 @@ from .editor_boceto_comun import (pasos_segun_zoom,
     _vertices_poligono,
     dibujar_casilla,
     dominio,
+    color_lienzo,
     evaluar_primitiva,
     formato,
     mas_cercano,
@@ -143,9 +141,9 @@ class LienzoDibujoMixin:
                 q for c in self.b.curvas.values() if c.id in self._brillantes for q in c.puntos()}
             ancho, alto = self.width() + 8, self.height() + 8
             oscuro = self._oscuro()                # los colores, una vez (RS-X3: crearlos por punto costaba más que dibujar)
-            celeste, verde = QColor(0, 180, 255).rgba(), QColor(70, 200, 100).rgba()
-            quieto = (QColor(245, 245, 245) if oscuro else QColor(20, 20, 20)).rgba()
-            libre = (QColor(90, 160, 255) if oscuro else QColor(25, 90, 200)).rgba()
+            celeste, verde = QColor(temas.color("acento")).rgba(), color_lienzo("fija").rgba()  # selección = acento del tema
+            quieto = color_lienzo("restringida", oscuro).rgba()
+            libre = color_lienzo("libre", oscuro).rgba()
             blanco, tenue = QColor(255, 255, 255).rgba(), round(0.2 * 255) << 24
             for pt in self.b.puntos.values():
                 if pt.id in puntos_internos:
@@ -161,9 +159,9 @@ class LienzoDibujoMixin:
                 elif pt.id == Boceto.ORIGEN:
                     color = relleno = quieto          # B-1210: el origen se ve siempre igual (blanco), aunque exista como «proyectado»
                 elif pt.proyectado:
-                    color = relleno = VIOLETA.rgba()
+                    color = relleno = color_lienzo("proyectada").rgba()
                 elif pt.id in en_conflicto:
-                    color = relleno = CONFLICTO.rgba()
+                    color = relleno = color_lienzo("conflicto").rgba()
                 elif pt.id in fijos_verdes:
                     color = relleno = verde
                 elif pt.id in determinadas or pt.id in en_origen:
@@ -189,7 +187,7 @@ class LienzoDibujoMixin:
             cajas = [self._zonas_glifos[self._zona_sobre]] if self._zona_sobre in self._zonas_glifos else []
             cajas += [c for i, c in self._zonas_glifos_extra if i == self._zona_sobre]
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor(255, 170, 40), 2))
+            p.setPen(QPen(color_lienzo("hover"), 2))
             for rect in cajas:
                 p.drawRect(rect.adjusted(-3, -3, 3, 3))
         p.save()
@@ -208,13 +206,15 @@ class LienzoDibujoMixin:
         self._notificar_seleccion()          # lo elegido pudo cambiar de tamaño o desaparecer
 
     def _dibujar_perfiles(self, p):
-        """BOC-23: los perfiles elegidos con clic, rellenos en celeste translúcido (como el resaltado de Fusion)."""
+        """BOC-23: los perfiles elegidos con clic, rellenos en el acento del tema translúcido."""
         if not self.perfiles_sel:
             return
         from ..nucleo import geometria as geo
         pl = self._plano_perfiles()
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(0, 180, 255, 70))
+        _relleno = QColor(temas.color("acento"))
+        _relleno.setAlpha(70)
+        p.setBrush(_relleno)
         for perfil in self.perfiles_seleccionados():
             tris = np.asarray(geo.teselar(perfil.cara)[0], float).reshape(-1, 3) - pl.origen
             uv = np.column_stack([tris @ pl.u, tris @ pl.v]).reshape(-1, 3, 2)
@@ -266,7 +266,7 @@ class LienzoDibujoMixin:
             return
         a, b = self.a_px(*self.b.coords(f[1])), self.a_px(*f[2])
         p.save()
-        p.setPen(QPen(QColor(0, 180, 255), 1, Qt.DashLine))
+        p.setPen(QPen(QColor(temas.color("acento")), 1, Qt.DashLine))
         p.drawLine(a, b)
         p.drawEllipse(b, 4, 4)
         p.restore()
@@ -293,7 +293,7 @@ class LienzoDibujoMixin:
         zonas, cuenta, grupos, pixmaps, glifos, lado = {}, {}, set(), {}, {}, LADO_SIMBOLO
         self._zonas_glifos_extra = extras = []
         en_conflicto = set(self.conflictos_sin_esperar()) if self.resultado is not None and not self.resultado.ok else set()
-        p.setPen(QPen(QColor(150, 150, 150), 1))
+        p.setPen(QPen(color_lienzo("marco_control"), 1))
         from ..restricciones import objetos
         internas = set(objetos.indice(self.b))
         internas.update(p for cid in list(internas) for p in self.b.curvas[cid].puntos())
@@ -332,21 +332,26 @@ class LienzoDibujoMixin:
         def pintar(p, claves):
             for clave in claves:
                 x, y, tipo, seleccionada, choca = glifos[clave]
-                if oscuro:
-                    p.setPen(QPen(QColor(110, 116, 128), 1))
-                    p.setBrush(QColor(0, 180, 255) if seleccionada else QColor(58, 63, 75, 210))
+                # Como la referencia (SolidCraft) con identidad OmniCAD: caja clara siempre, borde y
+                # glifo en el rojo de restricción de la app. Se lee sobre fondo oscuro y sobre cara clara
+                # sin depender del fondo del visor; el choque se distingue por el borde grueso y el fondo rosado.
+                if choca:                                   # BOC-7: el glifo que choca, con borde rojo grueso
+                    p.setPen(QPen(color_lienzo("conflicto"), 2.5))
+                    p.setBrush(color_lienzo("restriccion_conflicto_fondo"))
+                elif seleccionada:
+                    p.setPen(QPen(color_lienzo("borde_simbolo"), 1.8))
+                    p.setBrush(QColor(temas.color("acento")))
                 else:
-                    p.setPen(QPen(QColor(150, 150, 150), 1))
-                    p.setBrush(QColor(0, 180, 255) if seleccionada else QColor(250, 250, 250, 230))
-                if choca:                                   # BOC-7: el glifo que choca, con borde rojo
-                    p.setPen(QPen(CONFLICTO, 2))
+                    p.setPen(QPen(color_lienzo("borde_simbolo"), 1.8))
+                    p.setBrush(color_lienzo("restriccion_fondo"))
                 p.drawRoundedRect(QRectF(x, y, lado, lado), 2, 2)
-                pm = pixmaps.get(tipo)                      # P-182: teñir 200 íconos por cuadro costaba 4 ms
+                llave = (tipo, choca, seleccionada)
+                pm = pixmaps.get(llave)                      # P-182: teñir 200 íconos por cuadro costaba 4 ms
                 if pm is None:
-                    pm = icono(ICONO_RESTRICCION.get(tipo, "")).pixmap(lado - 4, lado - 4)    # al tamaño justo
-                    if oscuro and tipo not in ("fijo", "punto_medio"):
-                        pm = _tenido(pm, QColor(225, 228, 235))     # sobre el fondo oscuro, glifo claro como Fusion
-                    pixmaps[tipo] = pm
+                    nombre_pm = ICONO_RESTRICCION.get(tipo, "")
+                    tinta = colores_boceto.tinta_simbolo(p.brush().color().name())
+                    pm = iconos_tema.glifo(nombre_pm, lado - 4, tinta)
+                    pixmaps[llave] = pm
                 p.drawPixmap(int(x) + 2, int(y) + 2, pm)
         resto = list(glifos)
         if self._arrastre is not None:
@@ -391,7 +396,7 @@ class LienzoDibujoMixin:
         cuenta = {}
         lado = LADO_SIMBOLO
         p.save()
-        p.setPen(QPen(VIOLETA, 2))
+        p.setPen(QPen(color_lienzo("proyectada"), 2))
         p.setBrush(Qt.NoBrush)
         p.setFont(temas.qfont_cotas(9))
         for s in self.previa_auto:
@@ -414,7 +419,7 @@ class LienzoDibujoMixin:
                 q += QPointF(8 + (lado + 2) * k, -18)
                 caja = QRectF(q.x() - lado / 2, q.y() - lado / 2, lado, lado)
                 p.drawRoundedRect(caja, 2, 2)
-                pm = _tenido(icono(ICONO_RESTRICCION.get(s.tipo, "")).pixmap(lado - 4, lado - 4), VIOLETA)
+                pm = _tenido(icono(ICONO_RESTRICCION.get(s.tipo, "")).pixmap(lado - 4, lado - 4), color_lienzo("proyectada"))
                 p.drawPixmap(int(caja.x()) + 2, int(caja.y()) + 2, pm)
             elif s.clase == "cota":
                 prefijo = {"radio": "R", "diametro": "⌀"}.get(s.tipo, "")
@@ -467,9 +472,23 @@ class LienzoDibujoMixin:
             cajas.append(QRectF(q.x() - 6, q.y() - 6, 12, 12))
         return cajas
 
+    def _color_linea_cota(self, c, en_conflicto, linea):
+        """Color de la línea de cota: el conflicto avisa en rojo; si la persona eligió un color propio para
+        «Línea de la medida», ese manda también elegida o bajo el ratón; sin color propio, elegida o resaltada
+        va al acento (como siempre) y la de referencia a su gris."""
+        if c.id in en_conflicto:
+            return color_lienzo("conflicto")
+        if colores_boceto.propio("cota_linea"):
+            return linea
+        if c.id in self.seleccion or (c.id == self._cita_sobre and self.entrada is not None) \
+                or (c.id == self._zona_sobre and c.id >= 0):
+            return self._color_resalte()
+        return color_lienzo("cota_referencia") if c.referencia else linea
+
     def _dibujar_cotas(self, p):
-        """Cotas como las de Fusion: líneas y texto en verde oliva sobre fondo oscuro (gris oscuro sobre
-        fondo claro), el valor SIN caja, al costado de la línea de cota, con un fondo redondeado del color
+        """Cotas como las de Fusion en mecánica: texto legible contra la pastilla del fondo real (claro sobre
+        oscuro, pizarra sobre claro/verde) y línea en el acento al elegirla o pasar el ratón —salvo color propio
+        de «Línea de la medida» en Preferencias, que manda—, el valor SIN caja, al costado de la línea de cota, con un fondo redondeado del color
         del lienzo para que se lea sobre cualquier línea. La caja con borde aparece solo al editarla
         (doble clic). Los textos no se pisan (ni entre ellos ni con los íconos de restricción)."""
         zonas = {}
@@ -483,6 +502,8 @@ class LienzoDibujoMixin:
             p.drawLine(a, b)
             actual.append((a, b))
         base = self._color_cota()
+        linea = color_lienzo("cota_linea", self._oscuro())
+        fondo_normal = QColor(colores_boceto.fondo_cota(self._color_fondo().name(), base.name()))
         en_conflicto = set(self.conflictos_sin_esperar()) if self.resultado is not None and not self.resultado.ok else set()
         desfase = 22 / max(self.px_por_mm(), 1e-9)       # 22 px expresados en mm del boceto
         fuente = temas.qfont_cotas(9)
@@ -519,11 +540,11 @@ class LienzoDibujoMixin:
                 continue
             texto = self._texto_cota(c, valor)
             resaltada = c.id == self._zona_sobre and c.id >= 0
-            color = (QColor(0, 180, 255) if c.id in self.seleccion or (c.id == self._cita_sobre and self.entrada is not None)
-                     else CONFLICTO if c.id in en_conflicto
-                     else self._color_resalte() if resaltada
-                     else REFERENCIA if c.referencia else base)
-            p.setPen(QPen(color, 1))
+            color = self._color_linea_cota(c, en_conflicto, linea)
+            # El texto conserva el color legible contra la pastilla aunque la línea vaya al acento (sobre el
+            # fondo verde del preset el acento como texto no se lee); el conflicto sí tiñe el texto.
+            color_texto = color_lienzo("conflicto") if c.id in en_conflicto else base
+            p.setPen(QPen(color, temas.grosor("cotas")))
             p.setBrush(color)
             afuera = QPointF(0, -1)                  # hacia dónde se aleja el texto de la línea de cota
             marco = self.b.ejes_cota(c)
@@ -648,15 +669,16 @@ class LienzoDibujoMixin:
                     p.translate(caja.center())
                     p.rotate(girar)
                 p.setPen(Qt.NoPen)
-                p.setBrush(self._color_fondo())
+                p.setBrush(fondo_normal if color_texto == base else
+                           QColor(colores_boceto.fondo_cota(fondo_normal.name(), color_texto.name())))
                 p.drawRoundedRect(fondo, 3, 3)
                 if resaltada:
                     tinte = self._color_resalte()
                     tinte.setAlpha(32)
                     p.setBrush(tinte)
                     p.drawRoundedRect(fondo, 3, 3)
-                p.setPen(color)
-                p.setBrush(color)
+                p.setPen(color_texto)
+                p.setBrush(color_texto)
                 p.drawText(QRectF(-w / 2, -h / 2, w, h) if girado else caja, Qt.AlignCenter, texto)
                 p.restore()
         pintor.setBrush(Qt.NoBrush)
@@ -684,7 +706,7 @@ class LienzoDibujoMixin:
         clave = (self._firma_camara(), self.width(), self.height(), self.devicePixelRatioF(), self._oscuro(),
                  frozenset(self.seleccion), self._zona_sobre, self._cita_sobre, self.entrada is None,
                  self._cota_editada, frozenset(self.conflictos_sin_esperar()) if self.resultado is not None
-                 and not self.resultado.ok else None)
+                 and not self.resultado.ok else None, temas.grosor("cotas"))
         cache = getattr(self, "_cache_cotas", None)
         if cache is not None and cache["clave"] == clave and all(firmas.get(i) == f for i, f in cache["firmas"].items()):
             p.drawImage(QPointF(0, 0), cache["imagen"])
@@ -712,7 +734,7 @@ class LienzoDibujoMixin:
     def _dibujar_guias_conica(self, p, inicio, vertice, fin):
         """Las rectas extremo–vértice son las tangentes de la cónica en sus extremos."""
         p.save()
-        p.setPen(QPen(QColor(150, 150, 160), 1, Qt.DotLine))
+        p.setPen(QPen(color_lienzo("marco_control"), 1, Qt.DotLine))
         self._dibujar_polilinea(p, [inicio, vertice, fin])
         p.restore()
 
@@ -755,7 +777,7 @@ class LienzoDibujoMixin:
     def _dibujar_previa(self, p):
         h, cur = self.herramienta, self._cursor_efectivo()      # con los valores escritos ya aplicados
         # Fusion dibuja la vista previa como geometría sin restringir: azul y continua
-        acento = QColor(90, 160, 255) if self._oscuro() else QColor(25, 90, 200)
+        acento = color_lienzo("libre", self._oscuro())
         if h == "simetria":
             self._dibujar_previa_simetria(p, acento)
         elif h in COMANDO_PROYECCION:
@@ -778,14 +800,14 @@ class LienzoDibujoMixin:
             for poli in self._previa_polis:
                 self._dibujar_polilinea(p, poli)
             if self._caret is not None and self._caret_on and self.hasFocus():
-                p.setPen(QPen(QColor(245, 245, 245) if self._oscuro() else QColor(20, 20, 20), 2.0))
+                p.setPen(QPen(color_lienzo("restringida", self._oscuro()), 2.0))
                 self._dibujar_polilinea(p, list(self._caret))     # el cursor parpadeante: acá se escribe
             esquinas = self._cuadro_texto_previa()
             if esquinas:                     # el cuadro dibujado con el ratón (o el que envuelve el texto), en trazos
                 p.setPen(QPen(acento, 1, Qt.DashLine))
                 self._dibujar_polilinea(p, esquinas + esquinas[:1])
         if h == "recortar" and self._previa_recorte:
-            p.setPen(QPen(QColor(230, 60, 60), 3, Qt.DashLine))
+            p.setPen(QPen(color_lienzo("recorte"), 3, Qt.DashLine))
             self._dibujar_polilinea(p, self._previa_recorte)
         if self._asas is not None:
             self._asas.dibujar(p)
@@ -832,7 +854,7 @@ class LienzoDibujoMixin:
                 k = cur
                 o = (2 * a[0] - k[0], 2 * a[1] - k[1])
                 self._dibujar_polilinea(p, [o, (k[0], o[1]), k, (o[0], k[1]), o])
-                p.setPen(QPen(QColor(205, 205, 210) if self._oscuro() else QColor(240, 150, 60), 1.2, Qt.DashLine))
+                p.setPen(QPen(color_lienzo("construccion", self._oscuro()), 1.2, Qt.DashLine))
                 self._dibujar_polilinea(p, [o, k])                  # diagonales de construcción, como Fusion
                 self._dibujar_polilinea(p, [(k[0], o[1]), (o[0], k[1])])
                 p.setPen(QPen(acento, 2.0))
@@ -891,7 +913,7 @@ class LienzoDibujoMixin:
                     polis = self._temporal(lambda t: t.agregar_spline(todos, "ajuste"))
                 else:
                     polis = self._temporal(lambda t: t.agregar_spline(todos, "control", self.opciones["grado_spline"]))
-                    p.setPen(QPen(QColor(150, 150, 160), 1, Qt.DotLine))
+                    p.setPen(QPen(color_lienzo("marco_control"), 1, Qt.DotLine))
                     self._dibujar_polilinea(p, todos)
                     p.setPen(QPen(acento, 1.5, Qt.DashLine))
             elif h == "conica" and len(pts) >= 2:
@@ -928,7 +950,7 @@ class LienzoDibujoMixin:
             p.setPen(QPen(acento, 1))
             p.drawEllipse(q, 4, 4)
             if not self._claves_vivas():           # con cajas de valor, las coordenadas estorban
-                p.setPen(QPen(QColor(80, 80, 90), 1))
+                p.setPen(QPen(color_lienzo("coordenadas"), 1))
                 p.drawText(q + QPointF(10, -8), f"({cur[0]:.2f}; {cur[1]:.2f})")
         if cur is not None and self.inf_actual is not None and h != "seleccionar" and self.entrada is None:
             self._dibujar_inferencia(p, acento, cur)
@@ -964,7 +986,14 @@ class LienzoDibujoMixin:
                 p.drawEllipse(q, 5, 5)
             if inf.restriccion:
                 nombre = ICONO_RESTRICCION.get(inf.restriccion[0], "r_coincidente")
-                p.drawPixmap(QRectF(x + 10, y + 6, 14, 14), icono(nombre).pixmap(28, 28), QRectF(0, 0, 28, 28))
+                # Sin caja: la paleta sigue al fondo del visor (claro u oscuro), no al tema de la interfaz.
+                pm_inf = iconos_tema.pixmap_en_paleta(
+                    ("glifo_inf", nombre),
+                    lambda n, _n=nombre: iconos.pixmap(_n, n, 1),
+                    28,
+                    temas.colores_navegador(self._oscuro()),
+                )
+                p.drawPixmap(QRectF(x + 10, y + 6, 14, 14), pm_inf, QRectF(0, 0, 28, 28))
         if a["etiquetas"] and inf.etiqueta:
             texto = inf.etiqueta + (" · bloqueada" if self._inf_bloqueo is not None else "")
             if len(self.inf_lista) > 1 and self._inf_bloqueo is None:
@@ -980,10 +1009,10 @@ class LienzoDibujoMixin:
         if caja.bottom() > self.height():
             caja.moveBottom(q.y() - 10)
         p.setPen(QPen(color, 1))
-        p.setBrush(QColor(30, 30, 36, 215) if self._oscuro() else QColor(255, 255, 255, 225))
+        p.setBrush(color_lienzo("rotulo_fondo", self._oscuro()))
         p.drawRoundedRect(caja, 3, 3)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QColor(235, 235, 240) if self._oscuro() else QColor(30, 30, 40))
+        p.setPen(color_lienzo("rotulo_texto", self._oscuro()))
         p.drawText(caja.adjusted(5, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, texto)
 
     def _dibujar_ayuda_3d(self, p, acento):

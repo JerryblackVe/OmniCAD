@@ -24,6 +24,12 @@ EXCEPCIONES_COLOR = {
     "convertir_malla": "convierte entre sólido y malla: lleva los dos colores",
     "cortar_plano": "el plano de corte es naranja",
     "limpiar_malla": "la escoba amarilla es la acción",
+    # IMPECABLE P1 (contorno marcado TRAZO=1,25): en estas siluetas finas domina el tono del frente
+    # (cajón 225) sobre el borde, aunque el color sigue siendo el azul de la familia (195).
+    "nervio": "silueta fina: con el contorno marcado domina el frente azul, cajón vecino",
+    "repujado": "silueta fina: con el contorno marcado domina el frente azul, cajón vecino",
+    "reemplazar_primitivas": "silueta fina: con el contorno marcado domina el frente azul, cajón vecino",
+    "apoyo": "silueta fina: con el contorno marcado domina el frente azul, cajón vecino",
 }
 
 
@@ -36,8 +42,18 @@ def _pixeles(nombre):
     """Matriz RGBA (64×64: dos píxeles por unidad de la grilla) del dibujo tal como lo ve el usuario."""
     from PySide6.QtGui import QImage
 
-    from omnicad.ui import iconos
-    img = iconos.pixmap(nombre, 64, 1).toImage().convertToFormat(QImage.Format_ARGB32)
+    from omnicad.ui import iconos, iconos_tema
+    # B-1241: si otro test ya llamó a temas.aplicar_a_app, `iconos_tema` quedó instalado para todo el proceso y
+    # `iconos.pixmap` recolorea los grises oscuros al color de texto: el tono medido cambia con el orden. Se mide
+    # el dibujo crudo (sin el recoloreo de tema), que es lo que define la gramática.
+    original = iconos_tema._original
+    if original is not None:
+        iconos.pixmap = original
+    try:
+        img = iconos.pixmap(nombre, 64, 1).toImage().convertToFormat(QImage.Format_ARGB32)
+    finally:
+        if original is not None:
+            iconos.pixmap = iconos_tema._pixmap
     bgra = np.frombuffer(img.constBits(), np.uint8).reshape(64, 64, 4)
     return bgra[..., [2, 1, 0, 3]].astype(float) / 255
 

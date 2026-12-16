@@ -61,14 +61,14 @@ _RADIOS_POR_CARA = []     # (cara, (adentro, afuera)) de los perfiles elegidos a
 def _flecha_todo(ctx, borde, n):
     """P-160: la flecha de «Todo» con «Un lado» apunta hacia los cuerpos (`lado_todo`, lo mismo que la extrusión);
     sin cuerpos, en rojo sobre la normal: el aviso de 1 renglón ya sale de la previa."""
-    from .. import manipuladores as mp
+    from .. import colores_boceto, manipuladores as mp
     from ...nucleo import solidos_crear as sc
     from ...timeline.operaciones import _caja_todo
     try:
         lo, hi = sc._proyectar_caja(_caja_todo(ctx.estado), borde, n)
         return mp.FlechaSentido(borde, n * sc.lado_todo(lo, hi, 1.0))
     except Exception:  # noqa: BLE001 — sin cuerpos (ErrorOperacion o ErrorGeometria): la flecha en rojo
-        return mp.FlechaSentido(borde, n, mp.COLORES_EJE[0])
+        return mp.FlechaSentido(borde, n, colores_boceto.rgb("triada_x"))
 
 
 def _radios_conicidad(formas):

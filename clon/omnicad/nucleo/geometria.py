@@ -1436,15 +1436,14 @@ def cortar_varias(objetivo, formas, avisos=None):
 
 def _cortar_de_a_una(objetivo, herramientas, avisos=None):
     """Corta con cada herramienta por separado (cada `booleano` se verifica y reintenta solo). Si una falla, el error
-    nombra cuál es y qué probar."""
+    nombra cuál es (el mensaje va en 1 renglón, P-158)."""
     for n, herramienta in enumerate(herramientas, 1):
         if esta_vacia(objetivo):
             break
         try:
             objetivo = booleano(objetivo, herramienta, "cortar", avisos)
         except ErrorGeometria as e:
-            raise ErrorGeometria(f"No se pudo cortar con la herramienta {n} de {len(herramientas)}: {e} "
-                                 "Cortá con ella sola o corrigela y volvé a probar.") from e
+            raise ErrorGeometria(f"La herramienta {n} de {len(herramientas)} falló: {e}") from e
     return objetivo
 
 

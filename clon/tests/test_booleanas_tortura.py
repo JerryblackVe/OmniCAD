@@ -374,7 +374,7 @@ def test_p530_si_una_herramienta_falla_el_mensaje_dice_cual_y_que_hacer(monkeypa
         raise geo.ErrorGeometria("el kernel no pudo")
     monkeypatch.setattr(geo, "booleano", falla)
     solapadas = [geo.caja(20, 60, 20, (5, -10, -5)), geo.caja(20, 60, 20, (15, -10, -5))]
-    with pytest.raises(geo.ErrorGeometria, match=r"herramienta 1 de 2.*el kernel no pudo.*Cortá con ella sola"):
+    with pytest.raises(geo.ErrorGeometria, match=r"herramienta 1 de 2 falló: el kernel no pudo"):
         geo.cortar_varias(geo.caja(40, 40, 10), solapadas)
 
 

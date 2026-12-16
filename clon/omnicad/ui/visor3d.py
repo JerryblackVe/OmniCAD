@@ -32,7 +32,7 @@ from contextvars import ContextVar
 import numpy as np
 from OpenGL import GL
 from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QPointF, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
@@ -44,7 +44,7 @@ from ..nucleo.malla import caja_columnas
 from ..nucleo.render_cpu import ACERO, COLOR_MALLA, COLOR_SUPERFICIE, ENTORNOS, es_malla  # noqa: F401 — se re-exportan
 from ..nucleo.render_cpu import (DEFLEXION_MAX, DEFLEXION_MIN, FACTOR_DETALLE_AUTO,  # noqa: F401 — se re-exportan
                                 deflexion_automatica)
-from . import estilo_asas, temas
+from . import colores_boceto, estilo_asas, temas
 
 
 class BandaSeleccion(QWidget):
@@ -61,14 +61,20 @@ class BandaSeleccion(QWidget):
     def paintEvent(self, _e):
         p = QPainter(self)
         if self.zoom:
-            p.fillRect(self.rect(), QColor(120, 160, 230, 50))
-            p.setPen(QPen(QColor(150, 185, 240), 1))
+            relleno = QColor(colores_boceto.hex("ventana_relleno"))
+            relleno.setAlpha(50)
+            p.fillRect(self.rect(), relleno)
+            p.setPen(QPen(QColor(colores_boceto.hex("ventana_borde")), 1))
         elif self.cruce:
-            p.fillRect(self.rect(), QColor(193, 191, 0, 70))
+            relleno = QColor(colores_boceto.hex("ventana_cruce"))
+            relleno.setAlpha(colores_boceto.alfa("ventana_cruce"))
+            p.fillRect(self.rect(), relleno)
             p.setPen(Qt.NoPen)
         else:
-            p.fillRect(self.rect(), QColor(237, 120, 0, 70))
-            p.setPen(QPen(QColor(140, 150, 180), 1))
+            relleno = QColor(colores_boceto.hex("ventana_relleno"))
+            relleno.setAlpha(colores_boceto.alfa("ventana_relleno"))
+            p.fillRect(self.rect(), relleno)
+            p.setPen(QPen(QColor(colores_boceto.hex("ventana_borde")), 1))
         p.drawRect(self.rect().adjusted(0, 0, -1, -1))
 
 
@@ -93,7 +99,8 @@ class EtiquetasPlanos(QWidget):
 
     def paintEvent(self, _e):
         p = QPainter(self)
-        p.setPen(QColor(176, 104, 16))
+        p.setFont(temas.letra("vista"))
+        p.setPen(QColor(colores_boceto.hex("texto_vista", self.visor.config.fondo_oscuro())))
         for texto, (x, y) in self.etiquetas:
             p.drawText(x + 4, y - 4, texto)
 
@@ -121,8 +128,10 @@ class ReglaEscala(QWidget):
         if (mm, px) != (self.mm, self.px):
             self.mm, self.px = mm, px
             self.update()
-        ancho = max(px, 40) + 24 if px else 0
-        self.setGeometry(self.MARGEN, v.height() - self.ALTO - self.MARGEN - self.ENCIMA_COMENTARIOS, ancho, self.ALTO)
+        medidas = QFontMetrics(temas.letra("vista"))
+        alto = max(self.ALTO, medidas.height() + 11)
+        ancho = max(px, 40, medidas.horizontalAdvance(self.texto())) + 24 if px else 0
+        self.setGeometry(self.MARGEN, v.height() - alto - self.MARGEN - self.ENCIMA_COMENTARIOS, ancho, alto)
         self.setVisible(bool(px))
 
     def texto(self):
@@ -130,7 +139,8 @@ class ReglaEscala(QWidget):
 
     def paintEvent(self, _e):
         p = QPainter(self)
-        color = QColor(temas.activo()["texto_tenue"])
+        p.setFont(temas.letra("vista"))
+        color = QColor(colores_boceto.hex("texto_vista", self.visor.config.fondo_oscuro()))
         p.setPen(QPen(color, 2))
         y = self.height() - 4
         p.drawLine(1, y, self.px, y)
@@ -194,6 +204,17 @@ LUCES_VISOR = {
 }
 COLOR_EJE = ((0.86, 0.26, 0.26), (0.32, 0.72, 0.32), (0.30, 0.45, 0.95))
 NARANJA_PLANO = (0.95, 0.66, 0.30)
+
+
+def _color_eje(i):
+    grupo = "vista_" + "xyz"[i]
+    return colores_boceto.rgb(grupo) if colores_boceto.propio(grupo) else COLOR_EJE[i]
+
+
+def _color_plano():
+    return colores_boceto.rgb("plano") if colores_boceto.propio("plano") else NARANJA_PLANO
+
+
 # B-775: Fusion acerca 1,111× (= 1/0,9) por muesca, fijo y sin aceleración (E11, mouse real: 3 muescas → 1,37×, 10 → 2,87×).
 ZOOM_MUESCA = 1 / 0.9
 # El zoom arrastrando no cambia: 0,88 cada 30 px, expresado en muescas de ZOOM_MUESCA.
@@ -206,11 +227,14 @@ REJILLA_ALFA_3D = 0.75           # P-470: líneas mayores de la rejilla del dise
 REJILLA_POR_MODELO = 3.0
 _REJILLA_RASANTE = 0.3
 _PLANOS_REJILLA = {nombre: geo.Plano(nombre) for nombre in ("XY", "XZ", "YZ")}
-AZUL_PERFIL = (0.55, 0.80, 1.0)       # celeste suave del perfil, como el de Fusion
 # Etiqueta del valor de una cota guía (Medir): va sobre la vista 3D, así que lleva fondo y texto propios (se lee
-# igual con cualquier tema y cualquier fondo del visor).
-QSS_ETIQUETA = ("QLabel#etiqueta_cota { background: rgba(40, 40, 44, 225); color: #ffffff; padding: 2px 6px;"
-                " border: 1px solid #f29a1f; border-radius: 3px; }")
+# igual con cualquier tema y cualquier fondo del visor). Colores en colores_boceto "etiqueta_*".
+def qss_etiqueta():
+    """El QSS del rótulo de medida sobre el visor, con los colores elegidos en Preferencias."""
+    fondo = QColor(colores_boceto.hex("etiqueta_fondo"))
+    return (f"QLabel#etiqueta_cota {{ background: rgba({fondo.red()}, {fondo.green()}, {fondo.blue()}, "
+            f"{colores_boceto.alfa('etiqueta_fondo')}); color: {colores_boceto.hex('etiqueta_texto')}; "
+            f"padding: 2px 6px; border: 1px solid {colores_boceto.hex('etiqueta_borde')}; border-radius: 3px; }}")
 TOL_PX_ARISTA, TOL_PX_VERTICE = 9.0, 11.0     # zonas de agarre generosas (antes 7 y 9)
 ESCALA_EXTENDIDO = 2.5                        # Redimensionar › Extendido: cuánto más grande que el cuadro de la vista
 # Filtros de selección que entiende `elegir_entidad` (los diálogos de comando piden uno o varios).
@@ -912,10 +936,11 @@ class Visor3D(QOpenGLWidget):
             if c.id not in ocultos:
                 tipo = getattr(c, "tipo", "solido")
                 color = apariencias.get(c.id, getattr(c, "apariencia", None))
+                sin_pintar = color is None
                 if color is None:
                     color = COLOR_SUPERFICIE if tipo == "superficie" else COLOR_MALLA if tipo == "malla" else None
                 nuevas.append({"v": datos[1], "n": datos[2], "seg": datos[3], "indice": i, "id": c.id,
-                                "color": tuple(color) if color is not None else None, "tipo": tipo,
+                                "color": tuple(color) if color is not None else None, "tipo": tipo, "sin_pintar": sin_pintar,
                                 "material_gl": self._material_cuerpo(c, color, propiedades, previa),
                                 "forma": None if es_malla(c.forma) else c.forma,    # las mallas no tienen niveles
                                 "caja": (datos[1], *datos[7]) if len(datos) > 7 else None})   # B-335: (v, mín, máx)
@@ -960,6 +985,7 @@ class Visor3D(QOpenGLWidget):
             if cuerpo is None:
                 continue
             color = colores.get(cuerpo.id, getattr(cuerpo, "apariencia", None))
+            m["sin_pintar"] = color is None
             if color is None:
                 color = COLOR_SUPERFICIE if m["tipo"] == "superficie" else COLOR_MALLA if m["tipo"] == "malla" else None
             m["color"] = tuple(color) if color is not None else None
@@ -1203,7 +1229,15 @@ class Visor3D(QOpenGLWidget):
         self.update()
 
     def _color(self, indice):
-        return ACERO if self.config.aspecto == "acero" else PALETA[indice % len(PALETA)]
+        if self.config.aspecto != "acero":
+            return PALETA[indice % len(PALETA)]
+        return colores_boceto.rgb("solido") if colores_boceto.propio("solido") else ACERO
+
+    def _color_pieza(self, m):
+        tipo = m["tipo"]
+        if m.get("sin_pintar") and tipo in ("superficie", "malla") and colores_boceto.propio(tipo):
+            return colores_boceto.rgb(tipo)
+        return m["color"] or self._color(m["indice"])
 
     def _puntos_escena(self):
         """Los vértices que no traen su caja hecha: los bocetos y una malla cambiada después de `set_modelo`."""
@@ -1393,7 +1427,7 @@ class Visor3D(QOpenGLWidget):
                         "sel_ventana": Qt.CrossCursor, "sel_libre": Qt.CrossCursor, "sel_pintura": Qt.PointingHandCursor}
             self.setCursor(cursores.get(modo, Qt.ArrowCursor))
             # P-468: al elegir plano se marca el origen (0, 0, 0), de donde parte el boceto
-            self.set_capa("origen_plano", [("puntos", np.zeros((1, 3)), NARANJA_PLANO, 12)] if modo == "elegir_plano" else None)
+            self.set_capa("origen_plano", [("puntos", np.zeros((1, 3)), _color_plano(), 12)] if modo == "elegir_plano" else None)
             self.modo_cambiado.emit(modo)
             self.update()
 
@@ -1865,7 +1899,7 @@ class Visor3D(QOpenGLWidget):
             for punto, texto in etiquetas:
                 etiqueta = QLabel(str(texto), self, objectName="etiqueta_cota")
                 etiqueta.setAttribute(Qt.WA_TransparentForMouseEvents)
-                etiqueta.setStyleSheet(QSS_ETIQUETA)
+                etiqueta.setStyleSheet(qss_etiqueta())
                 etiqueta.adjustSize()
                 lista.append((np.asarray(punto, float).reshape(3), etiqueta))
             self._etiquetas[nombre] = lista
@@ -1874,6 +1908,16 @@ class Visor3D(QOpenGLWidget):
     def textos_etiquetas(self, nombre):
         """Textos de las etiquetas de una capa (para las pruebas y la API en vivo)."""
         return [etiqueta.text() for _p, etiqueta in self._etiquetas.get(nombre, [])]
+
+    def refrescar_apariencia(self):
+        """Incluye los rótulos ya abiertos y las líneas almacenadas de la cuadrícula."""
+        self._rejilla_cache = (None, None)
+        for lista in self._etiquetas.values():
+            for _, etiqueta in lista:
+                etiqueta.setStyleSheet(qss_etiqueta())
+        self._nombres_planos.update()
+        self._regla_escala.update()
+        self.update()
 
     def _ubicar_etiquetas(self):
         """Cada etiqueta, centrada sobre su punto proyectado; se oculta si el punto queda detrás o fuera. Si dos se
@@ -2552,7 +2596,7 @@ class Visor3D(QOpenGLWidget):
         ejes = getattr(cfg, "ejes_usuario", [])
         if ejes:
             GL.glLineWidth(2.0)
-            GL.glColor4f(*NARANJA_PLANO, 0.95)
+            GL.glColor4f(*_color_plano(), 0.95)
             GL.glBegin(GL.GL_LINES)
             for i, _n, (p, dd) in ejes:
                 a, b = self.segmento_eje(i, np.asarray(p, float), np.asarray(dd, float))
@@ -2562,7 +2606,7 @@ class Visor3D(QOpenGLWidget):
         pts = getattr(cfg, "puntos_usuario", [])
         if pts:
             GL.glPointSize(8.0)
-            GL.glColor4f(*NARANJA_PLANO, 1.0)
+            GL.glColor4f(*_color_plano(), 1.0)
             GL.glBegin(GL.GL_POINTS)
             for _i, _n, p in pts:
                 GL.glVertex3f(*map(float, p))
@@ -2640,7 +2684,7 @@ class Visor3D(QOpenGLWidget):
                 continue
             uv, desvanecer = tramos_desvanecidos(np.array([ext_uv], float), (cu, cv), ext)
             col = np.empty((len(uv), 4), np.float32)
-            col[:, :3] = COLOR_EJE[int(np.argmax(np.abs(eje)))]
+            col[:, :3] = _color_eje(int(np.argmax(np.abs(eje))))
             col[:, 3] = 0.85 * desvanecer
             ver = (plano.origen + np.outer(uv[:, 0], plano.u) + np.outer(uv[:, 1], plano.v)).astype(np.float32)
             yield ver, col
@@ -2685,12 +2729,14 @@ class Visor3D(QOpenGLWidget):
         u0, v0, u1, v1 = rect
         esquinas = [plano.a_3d(u0, v0), plano.a_3d(u1, v0), plano.a_3d(u1, v1), plano.a_3d(u0, v1)]
         GL.glDepthMask(GL.GL_FALSE)
-        GL.glColor4f(*((0.36, 0.88, 0.54) if resaltado else color), 0.30 if resaltado else alfa)
+        if resaltado:
+            color = estilo_asas.rgb("resaltado")
+        GL.glColor4f(*color, 0.30 if resaltado else alfa)
         GL.glBegin(GL.GL_QUADS)
         for p in esquinas:
             GL.glVertex3f(*p)
         GL.glEnd()
-        GL.glColor4f(*((0.36, 0.88, 0.54) if resaltado else color), 0.9 if resaltado else min(0.5, 5 * alfa))
+        GL.glColor4f(*color, 0.9 if resaltado else min(0.5, 5 * alfa))
         GL.glLineWidth(1.2)
         GL.glBegin(GL.GL_LINE_LOOP)
         for p in esquinas:
@@ -2704,26 +2750,26 @@ class Visor3D(QOpenGLWidget):
         if not eligiendo:                   # al pedir un plano se dibujan después, encima del cuerpo (`_planos_encima`)
             for ref, pl, rect in self.planos_elegibles():
                 if self.plano_visible(ref):
-                    self._cuadro_plano(pl, rect, NARANJA_PLANO, 0.02 if self._plano_secundario(pl) else 0.12)
+                    self._cuadro_plano(pl, rect, _color_plano(), 0.02 if self._plano_secundario(pl) else 0.12)
         if vis["ejes_origen"]:
             GL.glLineWidth(1.0)      # B-761: finos, como Fusion
             GL.glBegin(GL.GL_LINES)
             for i, clave in enumerate("xyz"):
                 if cfg.origen.get(clave):
-                    GL.glColor3f(*COLOR_EJE[i])
+                    GL.glColor3f(*_color_eje(i))
                     GL.glVertex3f(0, 0, 0)
                     GL.glVertex3f(*(np.identity(3)[i] * L))
             GL.glEnd()
         origen_rejilla = cfg.rejilla and self.plano_boceto is None
         if vis["punto_origen"] and self.plano_boceto is not None:     # P-470: origen del boceto bien visible
             GL.glPointSize(9.0)
-            GL.glColor3f(1, 1, 1)
+            GL.glColor3f(*colores_boceto.rgb("origen"))
             GL.glBegin(GL.GL_POINTS)
             GL.glVertex3f(*self.plano_boceto.origen)
             GL.glEnd()
         if vis["punto_origen"] and (cfg.origen.get("o") or eligiendo or origen_rejilla):
             GL.glPointSize(7.0)
-            GL.glColor3f(1, 1, 1)
+            GL.glColor3f(*colores_boceto.rgb("origen"))
             GL.glBegin(GL.GL_POINTS)
             GL.glVertex3f(0, 0, 0)
             GL.glEnd()
@@ -2734,10 +2780,10 @@ class Visor3D(QOpenGLWidget):
         hover = self._hover[1] if self._hover and self._hover[0] == "plano" else None
         planos = self.planos_elegibles()
         for ref, pl, rect in planos:                # B-764: la parte a la vista, con prueba de profundidad (un cuerpo la tapa)
-            self._cuadro_plano(pl, rect, NARANJA_PLANO, 0.10, ref == hover)
+            self._cuadro_plano(pl, rect, _color_plano(), 0.10, ref == hover)
         GL.glDepthFunc(GL.GL_GREATER)               # lo que queda detrás del cuerpo, apenas insinuado (se puede elegir igual)
         for ref, pl, rect in planos:
-            self._cuadro_plano(pl, rect, NARANJA_PLANO, 0.03, ref == hover)
+            self._cuadro_plano(pl, rect, _color_plano(), 0.03, ref == hover)
         GL.glDepthFunc(GL.GL_LESS)
 
     def _usar_material(self, material):
@@ -2812,7 +2858,7 @@ class Visor3D(QOpenGLWidget):
                 GL.glEnableClientState(GL.GL_COLOR_ARRAY)
                 GL.glColorPointer(3, GL.GL_FLOAT, 0, colores)
             else:
-                GL.glColor4f(*(material[0] if material else m["color"] or self._color(m["indice"])), op)
+                GL.glColor4f(*(material[0] if material else self._color_pieza(m)), op)
             if transparentes:
                 GL.glDepthMask(GL.GL_FALSE)
             t = self.transformaciones.get(m["id"])
@@ -2941,7 +2987,7 @@ class Visor3D(QOpenGLWidget):
         claro = not con_color and oscuro
         if estilo != "sombreado" and not (estilo == "sombreado_aristas" and self._degradado > len(DEGRADACION)):
             GL.glLineWidth(1.4 if not con_color else 1.2)
-            GL.glColor3f(*((0.88, 0.90, 0.94) if claro else (0.10, 0.11, 0.13)))
+            GL.glColor3f(*colores_boceto.rgb("aristas", claro))
             if estilo == "alambrico":
                 GL.glDisable(GL.GL_DEPTH_TEST)
             self._dibujar_aristas()
@@ -2951,7 +2997,7 @@ class Visor3D(QOpenGLWidget):
             GL.glEnable(GL.GL_LINE_STIPPLE)
             GL.glLineStipple(2, 0x3333)
             GL.glLineWidth(1.0)
-            GL.glColor4f(*((0.70, 0.73, 0.80) if claro else (0.30, 0.32, 0.36)), 0.75)
+            GL.glColor4f(*colores_boceto.rgb("ocultas", claro), 0.75)
             self._dibujar_aristas()
             GL.glDisable(GL.GL_LINE_STIPPLE)
             GL.glDepthFunc(GL.GL_LESS)
@@ -2973,7 +3019,7 @@ class Visor3D(QOpenGLWidget):
         if ef.get("suelo") or ef.get("reflejo"):
             ext = radio * 2.5
             GL.glDepthMask(GL.GL_FALSE)
-            GL.glColor4f(*((0.20, 0.22, 0.26) if oscuro else (0.86, 0.87, 0.89)), 0.75 if ef.get("reflejo") else 0.9)
+            GL.glColor4f(*colores_boceto.rgb("suelo", oscuro), 0.75 if ef.get("reflejo") else 0.9)
             GL.glBegin(GL.GL_QUADS)
             for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
                 GL.glVertex3f(c[0] + dx * ext, c[1] + dy * ext, z)
@@ -2992,7 +3038,7 @@ class Visor3D(QOpenGLWidget):
             GL.glPushMatrix()
             GL.glMultMatrixf(m.T.astype(np.float32))
             GL.glDepthMask(GL.GL_FALSE)
-            GL.glColor4f(0, 0, 0, 0.30)
+            GL.glColor4f(*colores_boceto.rgb("sombra"), 0.30)
             for i, m in enumerate(self._mallas):
                 v = self._malla_dibujo(i, m)[0]
                 if len(v):
@@ -3042,6 +3088,10 @@ class Visor3D(QOpenGLWidget):
         GL.glLoadIdentity()
         luz = ENTORNOS.get(cfg.entorno, ENTORNOS["tema"])[3]
         ambiente, (rojo, verde, azul), reflejo, dureza = LUZ_ENTORNO.get(cfg.entorno, LUZ_VISOR_DEFECTO)
+        if colores_boceto.propio("luz"):
+            rojo, verde, azul = colores_boceto.rgb("luz")
+        if colores_boceto.propio("ambiente"):
+            ambiente = colores_boceto.rgb("ambiente")
         brillo = 1.0 if cfg.entorno == "tema" else 0.35
         self._material_base_gl = dureza, (0.35 * brillo, 0.35 * brillo, 0.35 * brillo, 1.0)
         luces = LUCES_VISOR.get(cfg.luces, LUCES_VISOR["una"])
@@ -3091,7 +3141,7 @@ class Visor3D(QOpenGLWidget):
 
         if cfg.visibilidad.get("bocetos", True) and len(self._bocetos):
             GL.glLineWidth(2.0)
-            GL.glColor3f(*((0.35, 0.62, 1.0) if cfg.fondo_oscuro() else (0.10, 0.35, 0.85)))
+            GL.glColor3f(*colores_boceto.rgb("libre", cfg.fondo_oscuro()))
             self._apuntar(self._bocetos)
             GL.glDrawArrays(GL.GL_LINES, 0, len(self._bocetos))
         if cfg.visibilidad.get("bocetos", True):
@@ -3099,13 +3149,13 @@ class Visor3D(QOpenGLWidget):
                 GL.glEnable(GL.GL_LINE_STIPPLE)
                 GL.glLineStipple(3, 0x5555)
                 GL.glLineWidth(1.4)
-                GL.glColor3f(*((0.78, 0.78, 0.82) if cfg.fondo_oscuro() else (0.38, 0.38, 0.42)))
+                GL.glColor3f(*colores_boceto.rgb("construccion", cfg.fondo_oscuro()))
                 self._apuntar(self._construccion)
                 GL.glDrawArrays(GL.GL_LINES, 0, len(self._construccion))
                 GL.glDisable(GL.GL_LINE_STIPPLE)
-            self._triangulos_planos(self._perfiles_hechos, AZUL_PERFIL, 0.30)
+            self._triangulos_planos(self._perfiles_hechos, colores_boceto.rgb("perfil"), 0.30)
         if self.plano_boceto is not None and self.opciones_boceto.get("perfil", True):
-            self._triangulos_planos(self._perfiles, AZUL_PERFIL, 0.30)
+            self._triangulos_planos(self._perfiles, colores_boceto.rgb("perfil"), 0.30)
         if self._hover and self._hover[0] == "cara":
             self._triangulos_planos(self._hover[1], estilo_asas.rgb("resaltado"), 0.45 * estilo_asas.opacidad("resaltado"))
         self._construccion_usuario()

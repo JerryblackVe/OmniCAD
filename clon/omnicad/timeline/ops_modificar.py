@@ -165,7 +165,7 @@ class OpMover(Operacion):
             from ..nucleo.analisis import ejes_de_pieza
             c = estado.cuerpo(self.p["marco_pieza"])
             if getattr(c, "tipo", "solido") != "solido":
-                raise ErrorOperacion(f"«{c.nombre}» no es un sólido: sus ejes principales no se pueden calcular.")
+                raise ErrorOperacion(f"«{c.nombre}» no es un sólido válido.")
             try:
                 return np.array(ejes_de_pieza(c.forma, con_simetrias=False)["ejes"], float)
             except geo.ErrorGeometria as e:

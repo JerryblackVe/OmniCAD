@@ -116,6 +116,7 @@ def test_puente_json_se_crea_al_encender_y_se_borra_al_apagar(puente, ventana):
 def test_la_preferencia_lo_prende_y_apaga_sin_reiniciar(ventana):
     from omnicad.ui.preferencias import DialogoPreferencias
     dlg = DialogoPreferencias(ventana.prefs)
+    dlg.valores()          # las páginas se arman al visitarlas (REN-08): valores() las arma todas; el puente vive en General › Avanzado
     assert {"general/puente_agentes", "general/puente_codigo"} <= set(dlg.controles)
     assert ventana.prefs["general/puente_agentes"] is False                             # apagado por defecto
     dlg.controles["general/puente_agentes"].setChecked(True)
