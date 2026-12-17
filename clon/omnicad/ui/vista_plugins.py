@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QPolygo
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton,
                                QSlider, QVBoxLayout, QWidget)
 
-from .. import sdk_vista
+from .. import sdk_proceso, sdk_vista
 from ..timeline.parametros import ErrorExpresion
 from . import temas
 from .visor3d import qss_etiqueta
@@ -145,6 +145,9 @@ def escuchar(ventana):
 
     sdk_vista.OYENTES.append(avisar)
     ventana.capas_de_plugin.connect(ventana.pintar_capas_de_plugin)     # método de la ventana: en su hilo
+    atrasadas = QTimer(ventana)     # B-1266: lo que un plugin aislado pide mientras termina fuera de tiempo
+    atrasadas.timeout.connect(sdk_proceso.esperando)
+    atrasadas.start(100)
 
 
 class _Control(QFrame):
@@ -224,6 +227,10 @@ class ControlesEnVista(QObject):
         self.items = []        # (clave, tipo, extras, control, widget de control, _Control, lo que se oculta)
         self._grupos = {}      # título del grupo → su _Control
         self._aviso = ""
+        self._tarde = QTimer(self)     # B-1266: la vista que pasa su tope se repinta cuando llega
+        self._tarde.setSingleShot(True)
+        self._tarde.setInterval(50)
+        self._tarde.timeout.connect(self._al_llegar)
         for clave, etiqueta, tipo, extras, control in sdk_vista.controles_de(self.comando.CAMPOS_SDK):
             self.items.append(self._armar(clave, etiqueta, tipo, extras, control))
         self._reloj = None     # el avance de una tarea cambia solo: las barras se releen mientras la tarjeta está abierta
@@ -370,6 +377,15 @@ class ControlesEnVista(QObject):
         if aviso and aviso != self._aviso:
             self.panel._mostrar(aviso if len(aviso) <= 60 else aviso[:59] + "…", aviso=True)
         self._aviso = aviso
+        if sdk_proceso.esperando():
+            self._tarde.start()
+
+    def _al_llegar(self):
+        if not self.panel.cerrando:
+            if sdk_proceso.esperando():
+                self._tarde.start()
+            else:
+                self._dibujar()
 
     def _tras_previa(self, _estado):
         if not self.panel.cerrando:
@@ -443,6 +459,8 @@ class ControlesEnVista(QObject):
     def cerrar(self):
         if self._reloj is not None:
             self._reloj.stop()
+        self._tarde.stop()
+        sdk_proceso.olvidar_dibujos()
         self.visor.removeEventFilter(self)
         try:
             self.visor.camara_cambiada.disconnect(self.ubicar)

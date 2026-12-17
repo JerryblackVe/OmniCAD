@@ -29,14 +29,15 @@ from . import sdk_codec as codec
 
 _LOG = logging.getLogger(__name__)
 TOPE_LLAMADA = 30.0          # s para una herramienta, una operación o un evento
-TOPE_VISTA = 0.25            # s para una vista (se dibuja varias veces por segundo): al vencer, vale el último dibujo
-TOPE_ARRANQUE = 40.0         # s para importar el plugin y declarar lo suyo
+TOPE_VISTA = 0.25            # s que se espera una vista o un aviso rápido: al vencer vale el último dibujo y el hijo
+TOPE_ARRANQUE = 40.0         # sigue (su respuesta se recoge después, B-1266). Arranque: s para importar y declarar
 MEMORIA_MB = 2048
 CPU_SEGUNDOS = 3600
 MAX_PROCESOS = 16
 PERMISOS_ASAS = {"lee", "cambia", "datos", "archivos", "eventos"}
 # Herramientas que no se le abren a un plugin aislado: ejecutan código arbitrario dentro de OmniCAD.
 PROHIBIDAS = frozenset({"execute_code"})
+_DATOS = (dict, list, tuple, str, int, float, bool, type(None))   # lo que identifica un pedido de dibujo
 _PARAMETROS_DE_ARCHIVO = frozenset({"path", "file", "filepath", "file_path", "output", "output_path", "folder",
                                     "directory", "ruta", "url", "paths", "files", "input_path", "source"})
 _ENTORNO_SECRETO = ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "AUTH")
@@ -300,6 +301,19 @@ def cerrar_todos():
 atexit.register(cerrar_todos)
 
 
+def esperando():
+    """True si algún plugin todavía debe una respuesta que pasó `TOPE_VISTA`; de paso atiende lo que pidió para armarla."""
+    return any([host.recoger() for host in list(_VIVOS)])
+
+
+def olvidar_dibujos():
+    """Se cerró la tarjeta: lo que llegue tarde ya no vale para la próxima."""
+    for host in list(_VIVOS):
+        host.llegada = None
+        if host.tardia:
+            host.tardia[1] = None
+
+
 class Anfitrion:
     """Un plugin en su proceso: arranca, atiende los pedidos del hijo y le manda los suyos con tiempo tope."""
 
@@ -316,6 +330,8 @@ class Anfitrion:
         self._estables, self._estable_de, self._n_estable = weakref.WeakValueDictionary(), {}, 0   # documentos: asa negativa que dura lo que el documento; shortcut: `_estable_de` no se poda, podar si se abren cientos
         self.recorridos = []                               # P-507: sesiones que abrió `recorrer_documentos` y siguen abiertas
         self.caido = None                                 # motivo si se detuvo
+        self.tardia = None                                # B-1266: [id, clave, límite] del pedido que pasó TOPE_VISTA
+        self.llegada = None                               # (clave, error, dibujo) de una vista que llegó tarde
         self.arranques = 0
         self.manifiesto = None
         self.de_cache = False                              # P-524: el manifiesto viene de la caché y el proceso aún no lo confirmó
@@ -334,7 +350,7 @@ class Anfitrion:
         self.asas.clear()
         self._por_id.clear()
         self._n = 0
-        self.caido = None
+        self.caido = self.tardia = self.llegada = None
         self.identidad = codec.Identidad()                 # un proceso nuevo no recuerda nada
         self.proceso = self.trabajo.lanzar(argv, cwd, _entorno(), {
             "nombre": self.nombre, "ruta": self.ruta, "red": "red" in self.permisos, "programas": "programas" in self.permisos})
@@ -386,7 +402,7 @@ class Anfitrion:
         return self.proceso is not None and self.proceso.poll() is None and self.caido is None
 
     def detener(self, motivo):
-        self.caido = motivo
+        self.caido, self.tardia = motivo, None
         if self.proceso is not None:
             self.trabajo.matar(self.proceso)
             with _ignorar():
@@ -434,6 +450,11 @@ class Anfitrion:
         if not self.cerrojo.acquire(timeout=tope if tope <= TOPE_VISTA else -1):
             raise ErrorPlugin(f"El plugin «{self.nombre}» está ocupado")
         try:
+            # shortcut: un aviso rápido que llega mientras se termina el atrasado se descarta; encolarlo si un plugin lo pide
+            if self.tardia and not self._prof:       # nunca dos pedidos a la vez: primero termina el atrasado
+                self._recibir_tardia(esperar=tope > TOPE_VISTA)
+                if self.tardia:
+                    raise ErrorPlugin(f"El plugin «{self.nombre}» todavía está dibujando")
             if not self.vivo():
                 if self.obsoleto:
                     raise ManifiestoViejo(f"El plugin «{self.nombre}» cambió desde que OmniCAD lo cargó: recargalo "
@@ -463,6 +484,8 @@ class Anfitrion:
         self._n += 1
         mio = self._n
         self._prof += 1
+        if self._prof > 1:                   # anidado en otro pedido: dejarlo a medias rompería la conversación
+            tope = max(tope, TOPE_LLAMADA)
         try:
             self._enviar({"id": mio, "op": op, **datos})
             limite = time.monotonic() + tope
@@ -470,6 +493,9 @@ class Anfitrion:
                 try:
                     m = self.cola.get(timeout=max(0.001, limite - time.monotonic()))
                 except queue.Empty:
+                    if tope <= TOPE_VISTA:          # B-1266: tarda, no está colgado; se recoge después
+                        self.tardia = [mio, None, time.monotonic() + TOPE_LLAMADA]
+                        raise ErrorPlugin(f"El plugin «{self.nombre}» todavía está dibujando") from None
                     self.detener(f"no respondió en {tope:g} s")
                     raise ErrorPlugin(f"El plugin «{self.nombre}» no respondió en {tope:g} s y se detuvo") from None
                 if m is None:
@@ -485,12 +511,61 @@ class Anfitrion:
                     self._atender(m)
                     limite += time.monotonic() - t0
         finally:
-            self._prof -= 1
-            if self._prof == 0:
-                self.asas.clear()
-                self._por_id.clear()
-                while self.recorridos:               # el plugin se cayó a mitad de un recorrido
-                    self.recorridos.pop().doc.cerrar()
+            self._soltar()
+
+    def _soltar(self):
+        """Fin de una conversación: si no queda nada atrasado, las asas vencen."""
+        self._prof -= 1
+        if self._prof == 0 and not self.tardia:
+            self.asas.clear()
+            self._por_id.clear()
+            while self.recorridos:               # el plugin se cayó a mitad de un recorrido
+                self.recorridos.pop().doc.cerrar()
+
+    # ---- B-1266: el pedido que pasó TOPE_VISTA
+    def recoger(self):
+        """Atiende sin esperar lo que mandó el hijo; True si la respuesta atrasada todavía no llegó."""
+        if self.tardia and self.cerrojo.acquire(blocking=False):
+            try:
+                if self.tardia and not self._prof:
+                    self._recibir_tardia(esperar=False)
+            finally:
+                self.cerrojo.release()
+        return self.tardia is not None
+
+    def _recibir_tardia(self, esperar):
+        """Con el cerrojo tomado y sin otro pedido en curso. `esperar`: hasta que llegue. Pasado `TOPE_LLAMADA` desde
+        que venció la espera corta, el hijo está colgado y se detiene."""
+        mio = self.tardia[0]
+        self._prof += 1
+        try:
+            while self.tardia:
+                limite = self.tardia[2]
+                try:
+                    m = (self.cola.get(timeout=max(0.001, limite - time.monotonic())) if esperar
+                         else self.cola.get_nowait())
+                except queue.Empty:
+                    if time.monotonic() >= limite:
+                        self.detener(f"no respondió en {TOPE_LLAMADA:g} s")
+                    return
+                if m is None:
+                    self.caido, self.tardia = self.caido or "terminó", None
+                elif "op" in m:                             # como en `_pedir`: no gasta el tiempo del hijo
+                    t0 = time.monotonic()
+                    self._atender(m)
+                    if self.tardia:
+                        self.tardia[2] += time.monotonic() - t0
+                elif m.get("re") == mio:
+                    clave, self.tardia = self.tardia[1], None
+                    try:        # se decodifica siempre: el codec recuerda las formas ya recibidas
+                        fallo, valor = ((_error_de(m["error"]), None) if "error" in m
+                                        else (None, self._dec(m.get("ok"))))
+                    except Exception as exc:
+                        fallo, valor = exc, None
+                    if clave is not None:
+                        self.llegada = (clave, fallo, valor)
+        finally:
+            self._soltar()
 
     # ---- codificar y decodificar
     def _enc(self, valor):
@@ -647,8 +722,20 @@ class Anfitrion:
     # ---- funciones y métodos del plugin
     def funcion(self, n, args, kw, tope=TOPE_LLAMADA):
         self.asegurar(tope)
-        return self._dec(self.llamar("funcion", tope, fn=n, a=self._enc(args), kw=self._enc(kw),
-                                       prefs=self._enc(self._prefs())))
+        clave = None
+        if tope <= TOPE_VISTA and n in (self.manifiesto or {}).get("vistas", {}).values():
+            clave = n, repr(([a for a in args if isinstance(a, _DATOS)], kw))   # los datos de la tarjeta, sin objetos
+            llegada, self.llegada = self.llegada, None
+            if llegada and llegada[0] == clave:      # la que pasó el tope: no se vuelve a calcular
+                if llegada[1]:
+                    raise llegada[1]
+                return llegada[2]
+        try:
+            return self._dec(self.llamar("funcion", tope, fn=n, a=self._enc(args), kw=self._enc(kw),
+                                         prefs=self._enc(self._prefs())))
+        finally:
+            if self.tardia and self.tardia[1] is None:
+                self.tardia[1] = clave
 
     def metodo_op(self, k, metodo, paso, args):
         self.asegurar(TOPE_LLAMADA)
