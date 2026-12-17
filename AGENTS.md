@@ -29,7 +29,7 @@ Nota: se llamaba FusionClone hasta el 2026-10-09; los `.fclone` viejos se siguen
 - **Reglas de nivel 1 para quien programa** (resumen; texto completo en CLAUDE.md, que OpenCode no lee): un ítem por
   sesión, y lo hallado fuera del ítem va como fila nueva en `docs/seguimiento/` (3); modelo justo, solo
   `tests_afectados.py --correr`, mensajes cortos, leer solo la sección necesaria (4); nada es «listo» sin ruff y tests
-  verdes con salida real (5); copiar Fusion leyendo `docs/fusion_docs/` antes de arreglar (6); toda herramienta nueva
+  verdes con salida real (5); inspirarse en Fusion sin copiarlo, leyendo `docs/fusion_docs/` antes de arreglar; gana lo simple (6); toda herramienta nueva
   con su versión MCP/CLI, test y doc (10).
 - **UI (regla 14)**: toda tarjeta, panel, diálogo, cinta o ayuda nueva o cambiada cumple [docs/protocolo_ux.md](docs/protocolo_ux.md): una tarjeta por tarea, máximo 5 campos visibles, el resto en «Más opciones», Aceptar abajo a la derecha, errores en el dibujo y en 1 renglón, tooltip con nombre en todo ícono, atajo y cinta editables. Al terminar, pegá su «Lista de control» con evidencia. Estilos solo desde `ui/temas.py` (nada de `#rrggbb` ni `border-radius` sueltos).
 - Errores del núcleo: `raise geo.ErrorGeometria("mensaje claro en español")`

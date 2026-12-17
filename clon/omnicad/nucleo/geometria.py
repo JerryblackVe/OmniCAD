@@ -2302,14 +2302,23 @@ def _mallas_lejanas(fa, fb, margen, cache):
     de uno deja los tres vértices del otro del mismo lado a más de `margen`. En la duda (sin malla, demasiados pares) False."""
     try:
         da, db = _datos_malla(fa, cache), _datos_malla(fb, cache)
-        if da is None or db is None or len(da[0]) * len(db[0]) > 1_000_000:
+        if da is None or db is None:
             return False
-        lejos = (np.maximum(da[0][:, None, :] - db[1][None, :, :], db[0][None, :, :] - da[1][:, None, :]).max(axis=2)
+        # B-972: un triángulo fuera de la caja de la otra cara ya está lejos de toda ella; solo se cruzan los demás (la tapa
+        # con 25 huecos contra cada diseño: 40 ms por par, 3,8 s de un Aceptar de 5,6 s)
+        na, nb = (((x[0] <= y[1].max(axis=0) + margen) & (x[1] >= y[0].min(axis=0) - margen)).all(axis=1)
+                  for x, y in ((da, db), (db, da)))
+        if not na.any() or not nb.any():
+            return True
+        ra, rb = tuple(v[na] for v in da), tuple(v[nb] for v in db)
+        if len(ra[0]) * len(rb[0]) > 1_000_000:
+            return False
+        lejos = (np.maximum(ra[0][:, None, :] - rb[1][None, :, :], rb[0][None, :, :] - ra[1][:, None, :]).max(axis=2)
                  > margen)
-        for (_, _, _, n, d, ok), (_, _, t, _, _, _) in ((da, db), (db, da)):
+        for (_, _, _, n, d, ok), (_, _, t, _, _, _) in ((ra, rb), (rb, ra)):
             dist = np.einsum("kj,mvj->kmv", n, t) - d[:, None, None]       # vértices de t contra el plano de cada triángulo
             sep = ((dist > margen).all(axis=2) | (dist < -margen).all(axis=2)) & ok[:, None]
-            lejos |= sep if n is da[3] else sep.T
+            lejos |= sep if n is ra[3] else sep.T
         return bool(lejos.all()) or _puntos_lejanos(fa, fb, margen, da[2], db[2], cache)
     except Exception:  # noqa: BLE001 — vía rápida: si falla, sigue la distancia exacta sin mostrar el error
         return False

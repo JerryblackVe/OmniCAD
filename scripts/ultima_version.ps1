@@ -1,9 +1,9 @@
 # Deja D:\PROGRAMA en la version mas nueva entre GitHub, la PC y la VPS (solo avance rapido: nunca pisa nada).
-# Lo llama scripts/actualizar_y_abrir.bat. Sin internet o con la VPS apagada, sigue con lo que haya.
+# VPS = el servidor de Oracle (remoto 'oracle'). Lo llama scripts/actualizar_y_abrir.bat. Sin internet o con la VPS apagada, sigue con lo que haya.
 $ErrorActionPreference = 'Continue'
 Set-Location (Join-Path $PSScriptRoot '..')
 $env:GIT_SSH_COMMAND = 'ssh -o BatchMode=yes -o ConnectTimeout=8'
-$fuentes = @(@{ Nombre = 'GitHub'; Remoto = 'origin' }, @{ Nombre = 'VPS'; Remoto = 'vps' })
+$fuentes = @(@{ Nombre = 'GitHub'; Remoto = 'origin' }, @{ Nombre = 'VPS'; Remoto = 'oracle' })
 
 function Resumen($sha) { git log -1 --format='%h %cd' --date='format:%d/%m %H:%M' $sha }
 $local = (git rev-parse HEAD).Trim()

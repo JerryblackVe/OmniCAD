@@ -1,8 +1,17 @@
 ## Registro
 - **2026-12-17 · B-1249.** Repetido de B-172 (misma caída del 2/11, ya con guardia de malla vacía). Con su autoguardado y solevaciones recién creadas no cae (40 en Linux, 16 en Windows). Cubre `test_b172_propiedades_de_la_solevacion_sobre_malla_vacia_no_integran_la_malla`.
+- **2026-12-17 · Actualizar y abrir.** El .bat del escritorio traía de la VPS de Google (muerta): `ultima_version.ps1` usa ahora el remoto `oracle`. Probado: llega al servidor.
+- **2026-12-17 · Regla 6.** Con el OK de Gerardo: de «copiar Fusion» a «inspirarse, simple para un chico de 10» (CLAUDE.md, AGENTS.md, memoria).
+- **2026-12-17 · Chat maestro nuevo.** Cola «Ahora» al día; página de seguimiento refrescada; AG-18 quitada (la VPS ya no se usa); doc de la página con las herramientas actuales.
+- **2026-12-17 · Traspaso OmniCAD · Chat maestro.** En main: B-1242, B-1245, B-1246/47, B-1262 (parcial), servidor Oracle (hasta 6 corridas). Sin push a GitHub.
+  En el servidor y en curso: B-1257+B-1259 (sdk-asas), B-1266 (sdk-motor), B-1250 (sdk-resto), B-1249 (sdk-enlaces), B-972 (componentes-graves).
+  Al integrar: `git fetch oracle`, merge de `oracle/item/<ID>`, probar, mirar UI en Windows (regla 20), `git push oracle main`; B-972 se mide en Windows.
+  Sigue: Mover B-1189..B-1194 (tras B-1257), B-337, idea 16, SDK P-536..P-545 y B-1240, brazo B-1248, B-1251..B-1253.
+  Pendiente: página de seguimiento sin refrescar; el cambio de la regla 6 pedido en «IDEAS OMINCAD» necesita el OK de Gerardo.
 - **2026-12-17 · Máquina Oracle.** Prueba de 30 días: `ssh omnicad-oracle` (12 hilos, 64 GB, Ubuntu 24.04), manejada con `oci`. SSH verificado; proyecto instalado (db116197).
 - **2026-12-17 · B-1246 + B-1247.** `ops_ensamblar`: el marco de una unión viaja con su componente 2; el vínculo arrastra lo unido después; el hijo llevado por su padre no avisa. `test_b1246_union_hija_vinculo.py` (rojo antes), repro OK. Rama item/B-1246; falta merge.
 - **2026-12-17 · B-1242.** Rojos viejos en verde: B-1150 repuesto (lo borró el merge d5376723), scipy diferido, OCP solo en `nucleo`, selecciones a la vista (menos «Cuerpo» de primitivas, P-473), humo y tests viejos (P-472, P-468, B-1195, B-1184/B-1204). Verif.: ruff OK, 155 archivos de tests en verde, humo OK.
+- **2026-12-17 · B-1250.** No se reproduce: visto en 0.2.0 y ya arreglado por B-177 (`b1f3e35e`, desde 0.3.0). `test_b177_union_arista_circular_padre.py` suma cara cilíndrica y hasta 270°: 2 fallan en v0.2.0, 2 pasan en main.
 - **2026-12-17 · Traspaso B-1242.** Rama item/B-1242 sin merge ni push. Falta: integrar y correr la suite de noche.
 - **2026-12-17 · B-1245.** La integración de OpenCascade erraba con splines de varios tramos; se parte en los nudos (`geometria._partida_en_nudos`) con tope de tramos (P-549). Test `test_b1245_centro_masa_splines.py`; el tope, `test_h91_solevacion_condiciones.py`. Centro e inercia pasan además por el control por malla del volumen. Abre B-1261.
 - **2026-12-16 · UX-TARJETAS en main.** Unida la UI nueva; arreglados avisos con «…», panel Carácter angosto y recálculo al deshacer (SDK). 19 rojos viejos: B-1242.
@@ -160,6 +169,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-17 · B-972 (Oracle).** `_mallas_lejanas` cruza solo triángulos cercanos: sintético 5,4 → 1,9 s; con caras de más de 300 aristas (pieza real) no cambia. Parcial. ruff OK, 594 pytest relacionados OK.
 - **2026-12-17 · Servidor de Oracle.** Listo para programar (venv, Rust, xvfb, skills). Suite 34 min, 15/1188 rojos solo Linux (B-1262 a B-1265), humo verde. Ayuda de Fusion copiándose: retomar con `bash ~/omnicad_copiar_ayuda.sh` (PC).
 - **2026-12-17 · Traspaso Patrones PRO.** 1.13.1 en `Desktop/plugins` (git propio en `privado/plugins_propios/patrones_pro`). Cajas ya no tapan flechas (contorno en las asas); circular rechaza plano/cara plana como eje (Fusion); 2º patrón con plano reparte sobre él. 58 tests, plugin-test 3/3. Falta: instalarla Gerardo; B-1257 y B-1259 en la app.
 - **2026-12-16 · Patrones PRO 1.13.0 (plugin privado).** Asas fuera de pieza y copias, paso que crea cuerpos se copia; 56 tests, plugin-test 3/3, ruff OK. Sin medir: novato (UX-19), oscuro 150 %. Hallado: B-1256 a B-1258, P-548.
@@ -2636,6 +2646,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-17] Antes de creer un benchmark de extrusión, imprimir el perfil elegido y su área, y contar que corre la función que se arregla. · Evidencia: B-972, `profile=0` era un círculo suelto (fila falsa en 11ea3203).
 - [2026-12-17] El `marco` de una unión es un marco en el mundo apoyado en su componente 2: quien mueva ese componente lo mueve (`_mover_componentes`). · Evidencia: `tests/test_b1246_union_hija_vinculo.py`.
 - [2026-12-17] Si un conflicto se resuelve tomando el archivo entero de una rama, correr también los tests del ítem pisado. · Evidencia: d5376723 borró B-1150 de `timeline/documento.py`; `tests/test_b1135_componente_activo.py` en rojo.
 - [2026-12-17] `GProp` por defecto erra con splines de varios tramos (también en una extrusión simple): medir propiedades sobre `_partida_en_nudos` y contrastar con una referencia que no integre con OCC. · Evidencia: test_b1245.
