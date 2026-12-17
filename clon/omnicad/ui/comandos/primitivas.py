@@ -89,7 +89,7 @@ class _Primitiva(Comando):
             Expresion("z", "Posición Z", "0 mm", visible_si=_sin_seleccion, grupo=ubicacion_g, avanzado=True),
             Info("posicion", "Centro", self._texto_posicion, grupo=ubicacion_g, avanzado=True),
             campo_operacion("nuevo"),
-            Seleccion("objetivo", "Cuerpo", {"cuerpo"}, minimo=0, maximo=1, visible_si=_con_operacion,
+            Seleccion("objetivo", "Cuerpo", {"cuerpo"}, minimo=0, maximo=1, visible_si=_con_operacion, avanzado=True,
                       ayuda="Cuerpo que se une, corta o interseca. Sin selección: los que toca.")]
 
     def campos_forma(self):

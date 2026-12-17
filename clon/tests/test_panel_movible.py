@@ -181,7 +181,9 @@ def test_ninguna_seleccion_vive_en_mas_opciones():
         except Exception:  # noqa: BLE001 — los que piden un documento armado los cubre pieza panel_movible de scripts/prueba_ui
             continue
         vistos += 1
-        malas += [f"{clave}.{c.clave}" for c in campos if isinstance(c, Seleccion) and c.avanzado]
+        # «Cuerpo» de las primitivas es opcional (sin elegir, actúa sobre los que toca) y va plegado: diseño de P-473, UX-5
+        opcional = "objetivo" if any(k.__name__ == "_Primitiva" for k in clase.__mro__) else None
+        malas += [f"{clave}.{c.clave}" for c in campos if isinstance(c, Seleccion) and c.avanzado and c.clave != opcional]
     assert vistos > 100, vistos                      # que el «except» no deje la comprobación vacía
     assert not malas, malas
 

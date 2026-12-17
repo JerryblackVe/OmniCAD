@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-17 · B-1242.** Rojos viejos en verde: B-1150 repuesto (lo borró el merge d5376723), scipy diferido, OCP solo en `nucleo`, selecciones a la vista, humo y tests viejos (P-472, P-468, B-1195, B-1184/B-1204). Verif.: ruff OK, 155 archivos de tests en verde, humo OK.
+- **2026-12-17 · B-1242.** Rojos viejos en verde: B-1150 repuesto (lo borró el merge d5376723), scipy diferido, OCP solo en `nucleo`, selecciones a la vista (menos «Cuerpo» de primitivas, P-473), humo y tests viejos (P-472, P-468, B-1195, B-1184/B-1204). Verif.: ruff OK, 155 archivos de tests en verde, humo OK.
 - **2026-12-17 · Traspaso B-1242.** Rama item/B-1242 sin merge ni push. Falta: integrar y correr la suite de noche.
 - **2026-12-16 · UX-TARJETAS en main.** Unida la UI nueva; arreglados avisos con «…», panel Carácter angosto y recálculo al deshacer (SDK). 19 rojos viejos: B-1242.
 - **2026-12-15 · SDK 1.67 `direccion_de` en asas.** `AsaPropia(direccion_de=...)` separa el ancla (de donde sale el manipulador) de la dirección de la guía (otro campo de selección; vacío → el vector de `direccion`). Lo usa Patrones PRO 1.12.6: la flecha de la Medida sale del objeto aunque Referencia esté vacía. Test `test_sdk_campos.py::test_asa_direccion_de_separa_ancla_y_direccion`.
