@@ -56,8 +56,8 @@ class PaginaAtajos(QWidget):
         self.arbol.currentItemChanged.connect(self._elegido)
         self.editor.keySequenceChanged.connect(self._tecla_pulsada)
         self.b_quitar.clicked.connect(lambda: self._poner(self._clave(), ""))
-        self.b_fabrica.clicked.connect(lambda: self._poner(self._clave(), at.CATALOGO[self._clave()][1]))
-        self._refrescar()
+        self.b_fabrica.clicked.connect(self._fabrica)
+        self._elegido()                    # sin fila elegida, la tecla y los dos botones nacen apagados (B-1176)
 
     # --- el control, para Preferencias
     def value(self):
@@ -71,16 +71,26 @@ class PaginaAtajos(QWidget):
     def valido(self):
         return not at.choques(self._efectivo)
 
+    def motivo(self):
+        """El aviso que ya nombra el choque: lo repiten Aplicar y Aceptar (B-1177)."""
+        return self.aviso.text()
+
     # --- interno
     def _clave(self):
         it = self.arbol.currentItem()
         return it.data(0, Qt.UserRole) if it is not None else None
+
+    def _fabrica(self):
+        if (clave := self._clave()) in at.CATALOGO:
+            self._poner(clave, at.CATALOGO[clave][1])
 
     def _filtrar(self, texto):
         t = texto.strip().lower()
         for clave, it in self.items.items():
             it.setHidden(bool(t) and t not in at.titulo(clave).lower() and t not in self._efectivo[clave].lower()
                          and t not in clave.lower())
+        if (actual := self.arbol.currentItem()) is not None and actual.isHidden():
+            self.arbol.setCurrentItem(None)     # B-1174: la fila oculta no se edita; apaga el editor y los botones
 
     def _elegido(self, *_):
         clave = self._clave()

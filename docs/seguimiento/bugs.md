@@ -25,10 +25,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 | B-1240 | Cortar un sólido con una cara como herramienta falla en el kernel (medido por el agente del plugin «Patrones PRO»; no reproducido aquí) | Sin verificar | Media | Probar en vivo `boolean_operation` con una cara como herramienta; si falla, ver si es OpenCascade o el paso | Idea 14 de `ideas_gerardo.md` (punto 7) | 2026-12-14 |
 | B-1235 | Abrir un archivo guardado con un estilo visual (estilo, entorno o efectos) no lo muestra: la vista sigue con lo de las preferencias hasta que algo vuelva a leer el estado | Abierto | Baja | `_mostrar_documento` no llama a `aplicar_estado_visor`: que al poner un documento a la vista se aplique su `espacios["visor"]` | Prueba suelta (B-1234): `abrir_en_pestana` de un documento con `entorno: luz_calida` y `wireframe` deja `tema` y `sombreado_aristas` | 2026-12-14 |
 | B-1173 | Preferencias › Restablecer cambia todo de inmediato y Cancelar recupera solo una parte | Abierto | Media | Ofrecer el cambio como borrador, explicar su alcance y conservar lo anterior hasta confirmar | `clon/omnicad/ui/preferencias.py:202-206,1743-1757,1833-1839` | 2026-12-12 |
-| B-1174 | Atajos › buscar Medir después de elegir Extruir deja editar la tecla de Extruir, ya oculto | Abierto | Baja | Al ocultar la fila activa quitar la selección y desactivar la edición, también con cero resultados | `clon/omnicad/ui/pagina_atajos.py:75-106` | 2026-12-12 |
 | B-1175 | Apariencia › Cancelar deshace incluso el tamaño de texto ya aplicado | Abierto | Baja | Al aplicar con éxito renovar la referencia para Cancelar y probar los otros grupos con previa | `clon/omnicad/ui/preferencias.py:881-883,1743-1757,1817-1827` | 2026-12-12 |
-| B-1176 | Atajos › «Volver al de fábrica» sin fila elegida lanza `KeyError: None` | Abierto | Baja | Inicializar los tres controles inactivos y comprobar la clave antes de consultar el catálogo | `clon/omnicad/ui/pagina_atajos.py:36-60,85-92` | 2026-12-12 |
-| B-1177 | Atajos › si hay choque, Aplicar dice que no hubo cambios y Aceptar habla de un rango numérico | Abierto | Baja | Igualar el motivo y estado de los dos botones al aviso que ya nombra el conflicto | `clon/omnicad/ui/preferencias.py:906-907,1670-1680,1817-1821` | 2026-12-12 |
 | B-1178 | Tarjetas › Aceptar sigue activo sin selección obligatoria o con Ancho 0, pero no puede crear el paso (P-209) | Abierto | Media | Distinguir entrada pendiente de valor inválido y vincular el botón a la validez. Probar recuperación al corregir | `clon/omnicad/ui/comando.py:293,538-541,2064-2078`; `ui/comandos/primitivas.py:183-188` | 2026-12-12 |
 | B-1179 | Modo simple › Patrón rectangular recuerda «Más opciones» abierto al reabrirlo en la misma sesión | Abierto | Baja | Limitar la memoria al modo experto; probar dos aperturas sin limpiar el conjunto entre ellas | `clon/omnicad/ui/comando.py:1026,1458`; `clon/tests/test_p247_modo_interfaz.py:84` | 2026-12-12 |
 | B-1180 | Ayuda › el gris fijo del atajo y del pie no alcanza el contraste requerido en tres temas | Abierto | Baja | Heredar el texto del globo y medir sus fragmentos finales además de la paleta | `clon/omnicad/ui/ventana.py:155,541`; `ui/temas.py:32,248,399` | 2026-12-12 |
@@ -397,29 +394,11 @@ Crítico
 - **Esperado / obtenido:** poder descartar el cambio global. Sin confirmación se borran el atajo y la cinta y cambia el modo a simple. Cancelar devuelve la letra a 150 %, pero no lo demás. También se pierden las personalizaciones al 100 %. `evidencias/revision_ux_2026-12-12/preferencias.json`.
 - **Causa / prueba:** `_restablecer` borra las claves y emite `aplicado`; `reject` solo revierte grupos con previa. Comparar el perfil completo antes y después de cancelar. **Esquive:** para una tecla, seleccionar su fila y usar la restauración individual.
 
-### B-1174 · La fila activa desaparece al filtrar, el editor no
-
-- **Repro (0.4.0, Windows, Qt 6.12.0):** elegir Extruir, cambiar la búsqueda a `medir` sin tocar la lista, pulsar «Quitar atajo» y aceptar. También buscar `zxyzz`.
-- **Esperado / obtenido:** ninguna edición de filas ocultas. Solo se ve Medir (`I`), el editor conserva `E` y guarda `{"extruir":""}`. Con cero resultados los controles siguen activos. Repetido sin personalizaciones; `evidencias/revision_ux_2026-12-12/persistencia.json` y `preferencias.json`.
-- **Causa / prueba:** `_filtrar` oculta sin invalidar `currentItem`. Probar seleccionar → filtrar → quitar → reabrir y el caso de lista vacía. **Esquive:** volver a seleccionar explícitamente la fila visible.
-
 ### B-1175 · Cancelar revierte un cambio aplicado
 
 - **Repro (0.4.0, Windows, Qt 6.12.0):** Apariencia, pasar de 100 a 110 %, Aplicar, cambiar a 115 % y Cancelar. Repetir 120 → 130 → 135 % y también sin la última edición.
 - **Esperado / obtenido:** se emite `aplicado` con 110/130 %, pero vuelve a 100/120 %. Aceptar directamente conserva el nuevo valor. `evidencias/revision_ux_2026-12-12/aplicar.json`.
 - **Causa / prueba:** `reject` usa la referencia inicial que `_aplicar` no renueva. Probar Aplicar → edición → Cancelar y comparar con la última confirmación. **Esquive:** Aceptar y volver a abrir para seguir probando.
-
-### B-1176 · Volver al de fábrica sin comando
-
-- **Repro (0.4.0, Windows, Qt 6.12.0):** abrir directamente Preferencias › Atajos y pulsar «Volver al de fábrica» sin elegir fila.
-- **Esperado / obtenido:** botón inactivo; el manejador consulta `CATALOGO[None]` y lanza `KeyError: None` al 100 y al 150 %. La prueba interceptó la excepción; no se constató cierre del proceso. `evidencias/revision_ux_2026-12-12/preferencias.json`.
-- **Prueba:** verificar controles desactivados desde el primer cuadro y ausencia de excepción al restaurar. **Esquive:** elegir una fila antes de restaurar.
-
-### B-1177 · Tres explicaciones para el mismo choque
-
-- **Repro (0.4.0, Windows, Qt 6.12.0):** Atajos › Medir, pulsar `E` en el editor. Consultar el globo de Aplicar y pulsar Aceptar.
-- **Esperado / obtenido:** se identifica a Extruir en la fila y se evita guardar, pero Aplicar muestra «Todavía no cambiaste nada» y Aceptar abre «Valores fuera de rango». Dos temas. `evidencias/revision_ux_2026-12-12/aplicar.json`.
-- **Causa / prueba:** motivo fijo y aviso numérico común. Comprobar texto, botones y recuperación al resolver el choque. **Esquive:** guiarse por el aviso de la fila.
 
 ### B-1178 · Aceptar habilitado sin operación posible
 

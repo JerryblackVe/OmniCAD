@@ -327,3 +327,46 @@ def test_b1187_los_botones_de_espacio_piden_archivo(prefs, qapp_prefs, monkeypat
     assert pedidos == ["getSaveFileName", "getOpenFileName"]
     assert {k: prefs.q.value(k) for k in prefs.q.allKeys()} == antes
     dlg.deleteLater()
+
+
+def _atajos(prefs):
+    from omnicad.ui.preferencias import DialogoPreferencias
+    dlg = DialogoPreferencias(prefs, inicial="atajos")
+    return dlg, dlg.controles["atajos/teclas"]
+
+
+def test_b1176_sin_fila_elegida_los_controles_nacen_apagados_y_fabrica_no_lanza(prefs, qapp_prefs):
+    dlg, p = _atajos(prefs)
+    assert not (p.editor.isEnabled() or p.b_quitar.isEnabled() or p.b_fabrica.isEnabled())
+    p._fabrica()                      # el manejador no consulta el catálogo con None
+    p.b_fabrica.click()
+    dlg.deleteLater()
+
+
+def test_b1174_filtrar_deja_sin_efecto_la_fila_oculta(prefs, qapp_prefs):
+    dlg, p = _atajos(prefs)
+    p.arbol.setCurrentItem(p.items["extruir"])
+    p.buscar.setText("medir")
+    assert p._clave() is None and not p.editor.isEnabled() and not p.b_quitar.isEnabled()
+    p.b_quitar.click()                # apagado: no borra el atajo de Extruir, ya oculto
+    assert p.value() == "{}"
+    p.buscar.setText("zxyzz")         # cero resultados: sigue apagado
+    assert p._clave() is None and not p.editor.isEnabled()
+    dlg.deleteLater()
+
+
+def test_b1177_con_choque_aplicar_y_aceptar_dicen_lo_mismo(prefs, qapp_prefs, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    dlg, p = _atajos(prefs)
+    p.arbol.setCurrentItem(p.items["medir"])
+    p.editor.setKeySequence("E")      # la de Extruir
+    motivo = p.aviso.text()
+    assert "Extruir" in motivo
+    assert not dlg.b_aplicar.isEnabled() and dlg.b_aplicar.toolTip() == motivo
+    avisos = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: avisos.append(a[2]))
+    dlg._aceptar()
+    assert avisos and motivo in avisos[0] and "rango" not in avisos[0]
+    p._poner("medir", "")             # resuelto el choque, Aplicar vuelve
+    assert dlg.b_aplicar.isEnabled()
+    dlg.deleteLater()
