@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-17 · B-1293.** El test escribía un motor falso sin cabecera y en Linux el paquete exige ELF x86-64: ahora el motor falso lleva una (solo en Linux; Windows igual). `test_sdk_comandos_nativos`.
 - **2026-12-17 · Traspaso OmniCAD · Chat maestro.** En main (PC y `oracle`, sin push a GitHub): B-1249, B-1257+B-1259, B-1266, B-972 paso 2, B-337 (Parcial).
   En Oracle: B-1253, Mover (B-1205, P-490/486/488; B-1189 a B-1194 ya estaban), B-1251, B-1240, preferencias (B-1172+1187, luego 1174/6/7).
   Al integrar: `git fetch oracle`, merge de `item/<ID>`, probar, UI en Windows (regla 20), `git push oracle main`, refrescar la página.
