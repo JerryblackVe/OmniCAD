@@ -36,6 +36,12 @@ def _cuerpos(v, clave="cuerpos"):
     return [h["ref"]["cuerpo"] for h in lista if h["ref"].get("tipo") == "cuerpo"]
 
 
+def _duenos(estado, v):
+    """Componente de cada selección de «cuerpos» en modo «Componentes»: la del componente mismo o la de su cuerpo."""
+    return [h["ref"].get("componente") or getattr(estado.cuerpos.get(h["ref"].get("cuerpo")), "componente", None)
+            for h in v.get("cuerpos") or []]
+
+
 def _hit1(ref, estado):
     return [hit_desde_ref(ref, estado)] if ref else []
 
@@ -1042,7 +1048,7 @@ class MoverCopiar(Comando):
         bocetos = lambda v: v.get("objeto") == "bocetos"  # noqa: E731
         return [
             Opciones("objeto", "Mover objeto", {"cuerpos": ("Cuerpos", "cuerpo"), "caras": ("Caras", "dividir_cara"),
-                                                "bocetos": ("Objetos del boceto", "boceto"), "componentes": "Componentes"}),
+                                                "bocetos": ("Objetos del boceto", "boceto"), "componentes": ("Componentes", "componente")}),
             Seleccion("cuerpos", "Selección", {"cuerpo"}, maximo=None, visible_si=lambda v: not caras(v) and not bocetos(v)),
             Seleccion("bocetos", "Selección", {"curva_boceto"}, maximo=None, visible_si=bocetos,
                       ayuda="Las curvas elegidas se mueven dentro del plano de su boceto. Para mover un boceto entero, usá la "
@@ -1132,12 +1138,38 @@ class MoverCopiar(Comando):
         panel.set_valor(clave, f"{round(actual + paso, 6):g} {'deg' if giro else 'mm'}")
         return True
 
+    # B-1205: en «Componentes» lo elegido son componentes (uno padre puede no tener cuerpos propios)
+    def fila_seleccion(self, panel, clave, texto, detalle, vacio, items, iconos):
+        if clave != "cuerpos" or panel.valores.get("objeto") != "componentes":
+            return texto, detalle, vacio, items, iconos
+        comps = panel.ctx.estado.componentes
+        nombres = [comps[d]["nombre"] if d in comps else "Sin componente" for d in _duenos(panel.ctx.estado, panel.valores)]
+        unicos = list(dict.fromkeys(nombres))
+        texto = "" if not unicos else unicos[0] if len(unicos) == 1 else f"{len(unicos)} componentes"
+        return texto, ", ".join(unicos), "Elegir componente", nombres, ["componente"] * len(nombres)
+
+    def ref_del_navegador(self, panel, ident):
+        if panel.valores.get("objeto") != "componentes" or ident not in panel.ctx.estado.componentes:
+            return None
+        return {"tipo": "componente", "componente": ident}
+
+    def ajustar_hit(self, campo, hit, ctx, visor):
+        """En «Componentes», tocar un cuerpo en la vista elige su componente."""
+        panel = getattr(ctx.ventana, "panel", None)
+        if campo.clave != "cuerpos" or panel is None or panel.valores.get("objeto") != "componentes":
+            return hit
+        cuerpo = ctx.estado.cuerpos.get(hit["ref"].get("cuerpo"))
+        if cuerpo is None or cuerpo.componente not in ctx.estado.componentes:
+            return hit
+        return hit_desde_ref({"tipo": "componente", "componente": cuerpo.componente}, ctx.estado)
+
     def construir(self, v, ctx):
         por_caras, por_bocetos = v.get("objeto") == "caras", v.get("objeto") == "bocetos"
         enteros = list(ctx.op.p.get("bocetos") or []) if ctx.op is not None and por_bocetos else []    # receta de antes: boceto entero
+        por_comps = v.get("objeto") == "componentes"
         exigir({"bocetos": enteros} if enteros else v, "caras" if por_caras else "bocetos" if por_bocetos else "cuerpos",
                "Seleccioná las caras a mover." if por_caras else "Seleccioná las curvas de los bocetos a mover."
-               if por_bocetos else "Seleccioná los cuerpos a mover.")
+               if por_bocetos else "Seleccioná los componentes a mover." if por_comps else "Seleccioná los cuerpos a mover.")
         for tipo, clave, texto in (("punto_a_punto", "origen", "Elegí el punto de origen."),
                                    ("punto_a_punto", "destino", "Elegí el punto de destino."),
                                    ("punto_a_posicion", "origen", "Elegí el punto de origen."),
@@ -1165,7 +1197,7 @@ class MoverCopiar(Comando):
                  origen=ref1(v, "origen"), destino=ref1(v, "destino"),
                  marco=ref1(v, "marco") if v.get("tipo") in ("libre", "traslacion") and not v.get("direccion") else None)
         if v.get("objeto") == "componentes":
-            comps = list(dict.fromkeys(ctx.estado.cuerpos[c].componente for c in _cuerpos(v)))
+            comps = list(dict.fromkeys(_duenos(ctx.estado, v)))
             if not comps or any(c not in ctx.estado.componentes for c in comps):
                 raise ErrorComando("Elegí cuerpos de un componente.")
             p.update(componentes=comps, cuerpos=[], ligera=False,
@@ -1221,13 +1253,11 @@ class MoverCopiar(Comando):
     @staticmethod
     def _ids_objetivo(ctx, v):
         """Cuerpos que se mueven: los elegidos o, con «Componentes» (SOL-39), todos los del componente y sus subcomponentes."""
-        ids = [c for c in _cuerpos(v) if c in ctx.estado.cuerpos]
         if v.get("objeto") == "componentes":
             from ...timeline.ops_ensamblar import familia
-            comps = set().union(*(familia(ctx.estado, ctx.estado.cuerpos[c].componente) for c in ids
-                                  if ctx.estado.cuerpos[c].componente in ctx.estado.componentes))
-            ids = [c.id for c in ctx.estado.cuerpos.values() if c.componente in comps]
-        return ids
+            comps = set().union(*(familia(ctx.estado, d) for d in _duenos(ctx.estado, v) if d in ctx.estado.componentes))
+            return [c.id for c in ctx.estado.cuerpos.values() if c.componente in comps]
+        return [c for c in _cuerpos(v) if c in ctx.estado.cuerpos]
 
     def _asas(self, ctx, v):
         """La tríada de Fusion en el pivote (libre: flechas, planos, esfera y un anillo de giro por eje), la flecha de
@@ -1264,8 +1294,7 @@ class MoverCopiar(Comando):
                 pass
         elif v.get("ejes_pieza") and v.get("objeto") == "componentes" and tipo in ("libre", "traslacion") and not v.get("direccion"):
             from ...timeline.ops_modificar import ejes_de_componente        # B8: ejes del componente elegido
-            primero = ctx.estado.cuerpos.get(_cuerpos(v)[0])
-            E = ejes_de_componente(ctx.estado, primero.componente if primero is not None else None)
+            E = ejes_de_componente(ctx.estado, next(iter(_duenos(ctx.estado, v)), None))
         elif _ejes_principales_validos(v) and _cuerpos(v):        # P-437: ejes principales de la pieza
             try:
                 E = _ejes_principales(ctx.estado.cuerpos[_cuerpos(v)[0]].forma)
@@ -1331,16 +1360,8 @@ class MoverCopiar(Comando):
                  bocetos=_hits_bocetos(op.p.get("bocetos"), ctx.estado) + hits(op.p.get("curvas_boceto") or [], ctx.estado),
                  definir_pivote=bool(op.p.get("pivote")), ejes_principales=bool(op.p.get("marco_pieza")))
         if op.p.get("componentes"):
-            from ...timeline.ops_ensamblar import familia
             v["objeto"] = "componentes"
-            ids = []
-            for comp in op.p["componentes"]:
-                cid = next((c.id for c in ctx.estado.cuerpos.values() if c.componente == comp), None)
-                if cid is None:
-                    cid = next((c.id for c in ctx.estado.cuerpos.values() if c.componente in familia(ctx.estado, comp)), None)
-                if cid is not None:
-                    ids.append(cid)
-            v["cuerpos"] = _hits_cuerpos(ids, ctx.estado)
+            v["cuerpos"] = hits([{"tipo": "componente", "componente": d} for d in op.p["componentes"]], ctx.estado)
         for k in ("pivote", "direccion", "eje", "origen", "destino", "marco"):
             v[k] = _hit1(op.p.get(k), ctx.estado)
         return v
