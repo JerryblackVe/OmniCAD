@@ -415,6 +415,9 @@ def _mover_componentes(estado, comps, m):
         if k in estado.componentes:
             actual = np.asarray(estado.componentes[k].get("matriz", np.identity(4).tolist()), float)
             estado.componentes[k]["matriz"] = (m @ actual).tolist()
+    for uid, u in estado.uniones.items():
+        if u["comp2"] in comps:     # B-1246: el marco de la unión vive en el componente 2 y viaja con él
+            estado.uniones[uid] = dict(u, marco=(m @ np.asarray(u["marco"], float)).tolist())    # copia superficial
 
 
 def familia(estado, comp):
@@ -892,17 +895,22 @@ class OpUnion(Operacion):
             camino = _camino_lazo(estado, comp1, comp2)
             base = estado.componentes[comp1].get("base", np.identity(4).tolist())       # la heredada no es movimiento
             ya_movida = not np.allclose(_matriz_de(estado, comp1), base, atol=1e-9)
+            desvio = np.identity(4)     # lo que el componente 2 se movió y el 1 todavía no
+            if comp2:
+                m1 = _matriz_de(estado, comp1)
+                datos1 = estado.componentes[comp1]
+                if datos1.get("padre") == comp2 and datos1.get("pose_padre") is not None:
+                    m1 = m1 @ np.asarray(datos1["pose_padre"], float)       # B-353: el hijo ya sigue a su padre
+                desvio = _matriz_de(estado, comp2) @ np.linalg.inv(m1)
+                if np.allclose(desvio, np.identity(4), atol=1e-9) and comp1 in familia(estado, comp2):
+                    ya_movida = False       # B-1247: lo movió su padre (el componente 2), no otra unión
             if comp2 and ya_movida and not camino:
                 # Otra unión anterior ya movió el componente 1: se queda donde está (no se pisa ese movimiento).
                 ctx.aviso("Otra unión ya mueve el componente 1: la unión como está lo deja donde está. Para que "
                           "siga al componente 2, elegí como componente 1 la pieza que no tiene otra unión.")
             elif comp2 and not ya_movida:
                 # Posición modelada respecto del componente 2: lo que él se movió, el 1 también.
-                m1 = _matriz_de(estado, comp1)
-                datos1 = estado.componentes[comp1]
-                if datos1.get("padre") == comp2 and datos1.get("pose_padre") is not None:
-                    m1 = m1 @ np.asarray(datos1["pose_padre"], float)       # B-353: el hijo ya sigue a su padre
-                seguir = _matriz_de(estado, comp2) @ np.linalg.inv(m1)
+                seguir = desvio
             F2 = seguir @ F1
             ejes = self._ejes(estado, F2, seguir, comps)
             mov = movimiento(p["tipo"], valores, *ejes)
@@ -1102,10 +1110,11 @@ class OpVinculoMovimiento(Operacion):
         nuevos = dict(viejos, **{clave2: u1["valores"][clave1] * factor})
         m = (F2 @ movimiento(u2["tipo"], nuevos, u2["eje_giro"], u2["eje_desliz"])
              @ np.linalg.inv(movimiento(u2["tipo"], viejos, u2["eje_giro"], u2["eje_desliz"])) @ np.linalg.inv(F2))
-        _mover_componentes(estado, set(u2["componentes"]), m)
+        # B-1246: también lo que se unió a esas piezas después de la unión 2 (hijo suyo o no)
+        _mover_componentes(estado, _seguidores(estado, set(u2["componentes"])), m)
         enlace = {"union1": self.p["union1"], "clave1": clave1, "clave2": clave2, "factor": factor}
         # dict nuevo: la copia del estado es superficial; `vinculo` lo usa el estudio de movimiento (`poses_de_estudio`)
-        estado.uniones[self.p["union2"]] = dict(u2, valores=nuevos, vinculo=enlace)
+        estado.uniones[self.p["union2"]] = dict(estado.uniones[self.p["union2"]], valores=nuevos, vinculo=enlace)
 
 
 def _comp_o_error(estado, ref):
