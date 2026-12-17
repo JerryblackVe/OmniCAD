@@ -11,8 +11,8 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| sdk-asas | B-1257 + B-1259 | Cajas de valor de las asas: esquivar copias de la previa y el `Relleno` de plugins (servidor de Oracle) |
-| sdk-motor | B-1266 | Una vista lenta mata al plugin aislado (Oracle) |
+| sdk-asas | B-1189 a B-1194 | Refinar Mover (sin abrir: espera la prueba de sesión en el servidor) |
+| sdk-motor | — | B-1266 en main; libre |
 | sdk-resto | B-337 | Velocidad: abrir más rápido un STEP grande (Oracle) |
 | oracle-prueba | B-1253 | `suppress_feature` de un tubo dentro de un componente falla (sesión SSH en Oracle; B-1249 cerrado como repetido) |
 | componentes-graves | B-972 | Unir lento en «paleta lucia»: primera mejora en main; falta descartar vecinos sin mallar la tapa entera (Oracle) |
@@ -21,7 +21,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 ## Sigue (en orden)
 
-**17/12:** B-1242, B-1245 y B-1246 + B-1247 en main. B-1257 + B-1259 hechos en `item/B-1257` (servidor de Oracle), sin integrar: el chat maestro mira la captura de Windows.
+**17/12:** B-1242, B-1245 y B-1246 + B-1247 en main. B-1257 + B-1259 en main (capturas de Windows miradas).
 
 **Idea 16 (Gerardo, 17/12): bocetos sobre caras curvas** (P-76, cierra P-543), fases F0 a F3 del [plan](../plan_boceto_caras_curvas.md). Entra después de los bugs, Mover y la velocidad (B-337, B-972), antes de los pedidos de SDK. Por defecto: se dibuja en hoja plana con vista en vivo sobre la pieza; esfera y forma libre (F4) al final. Dibujar directo sobre la curva (F5, P-552) va después de F0 a F3.
 
@@ -36,7 +36,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | # | Ítem | Qué |
 |---|---|---|
-| 0 | B-1189 a B-1194 | Refinar Mover (Gerardo, 13/12, mouse real): gizmo al centro, puntos de giro por vista, preferencias, cilindro, no mover al definir giro, previa más tenue. Tras B-1257 |
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
 | 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
