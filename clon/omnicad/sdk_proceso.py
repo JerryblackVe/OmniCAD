@@ -154,7 +154,6 @@ def _arranque_linux(argv, confinar):
     trabajo = sdk.carpeta_datos() / "plugins_trabajo" / confinar["nombre"]
     trabajo.mkdir(parents=True, exist_ok=True)
     comando = [str(exe), *argv[1:]]
-    envuelto = aislamiento.envolver_python(trabajo, comando, [str(p) for p in lecturas], pythonpath)
     clave = (str(exe), str(codigo))
     if clave not in _SONDEOS_LINUX:
         prueba = aislamiento.envolver_python(trabajo, [comando[0], "-c", "import omnicad.sdk_anfitrion"],
@@ -165,6 +164,8 @@ def _arranque_linux(argv, confinar):
             _SONDEOS_LINUX[clave] = False
     if not _SONDEOS_LINUX[clave]:
         raise OSError("el intérprete no arranca dentro del aislamiento")
+    # Después del sondeo: este dejó `.aislamiento` en la carpeta y el lanzador exige su raíz vacía (B-1294).
+    envuelto = aislamiento.envolver_python(trabajo, comando, [str(p) for p in lecturas], pythonpath)
     return envuelto, trabajo
 
 

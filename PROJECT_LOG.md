@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-17 · B-1294.** Bug real en Linux: el sondeo del plugin dejaba `.aislamiento` y el arranque real fallaba al crearlo; ahora el comando se arma después del sondeo (`sdk_proceso`). `test_sdk_probador`. Fuera del ítem: B-1295.
 - **2026-12-17 · Traspaso OmniCAD · Chat maestro.** En main (PC y `oracle`, sin push a GitHub): B-1249, B-1257+B-1259, B-1266, B-972 paso 2, B-337 (Parcial).
   En Oracle: B-1253, Mover (B-1205, P-490/486/488; B-1189 a B-1194 ya estaban), B-1251, B-1240, preferencias (B-1172+1187, luego 1174/6/7).
   Al integrar: `git fetch oracle`, merge de `item/<ID>`, probar, UI en Windows (regla 20), `git push oracle main`, refrescar la página.
