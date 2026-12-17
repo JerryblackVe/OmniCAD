@@ -1821,8 +1821,8 @@ def _integrar(forma, funcion, eps):
 
 _PARTIDAS = {}           # forma → (hijos, copia partida), como `_CAJAS`
 # shortcut: con más tramos (nU × nV) en una cara curva, o más en toda la forma, no se parte. Una solevación con carril
-# trae 800 a 58 000 en una cara: partirla tarda 4 a 7 s o no termina, y la integración de siempre erraba menos de 3e-4.
-# El brazo de B-1245 tiene 249 por cara y 498 en total. P-549.
+# trae 800 a 58 000 en una cara: partirla tarda 4 a 7 s o no termina. Arriba del tope queda la integración de siempre
+# con su control por malla. El brazo de B-1245 tiene 249 por cara y 498 en total (sin partir, centro a 0,01 mm). P-549.
 _TOPE_TRAMOS_CARA, _TOPE_TRAMOS = 500, 2000
 
 
