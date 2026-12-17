@@ -172,6 +172,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-17 · B-972 paso 2 (Oracle).** Tapa de 301 a 1000 aristas mallada sola desde la 2.ª consulta: 616 aristas 8,6 → 4,5 s (sintético, Linux). 3 intentos; Parcial. ruff OK, 596 pytest, 1 skip.
 - **2026-12-17 · B-972 (Oracle).** `_mallas_lejanas` cruza solo triángulos cercanos: sintético 5,4 → 1,9 s; con caras de más de 300 aristas (pieza real) no cambia. Parcial. ruff OK, 594 pytest relacionados OK.
 - **2026-12-17 · Servidor de Oracle.** Listo para programar (venv, Rust, xvfb, skills). Suite 34 min, 15/1188 rojos solo Linux (B-1262 a B-1265), humo verde. Ayuda de Fusion copiándose: retomar con `bash ~/omnicad_copiar_ayuda.sh` (PC).
 - **2026-12-17 · Traspaso Patrones PRO.** 1.13.1 en `Desktop/plugins` (git propio en `privado/plugins_propios/patrones_pro`). Cajas ya no tapan flechas (contorno en las asas); circular rechaza plano/cara plana como eje (Fusion); 2º patrón con plano reparte sobre él. 58 tests, plugin-test 3/3. Falta: instalarla Gerardo; B-1257 y B-1259 en la app.

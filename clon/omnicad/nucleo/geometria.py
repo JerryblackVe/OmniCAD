@@ -17,6 +17,7 @@ import os
 import random
 import time
 import weakref
+from collections import ChainMap
 from functools import lru_cache
 
 import numpy as np
@@ -2227,6 +2228,53 @@ def solapan(a, b):
     return not esta_vacia(comun) and abs(volumen_exacto(comun)) > 1e-6
 
 
+_CARAS_GRANDES: list = []        # B-972: [cara de muchas aristas, primera consulta, (copia mallada, datos) o None]
+ARISTAS_CARA_GRANDE_TOPE = 1_000  # más aristas (la placa de 3000 agujeros de B-889): mallarla cuesta más que el exacto
+
+
+def _copia_mallada(cara):
+    """Copia de `cara` con la malla gruesa de `se_tocan` (no deja triangulación en la forma viva)."""
+    copia = BRepBuilderAPI_Copy(cara).Shape()
+    BRepMesh_IncrementalMesh(copia, _DEFLEXION_MALLA_SE_TOCAN, False, 0.5, True)
+    return TopoDS.Face(copia)
+
+
+def _lejos_de_cara_grande(fa, fb, margen, cache):
+    """B-972: como `_mallas_lejanas`, para los pares con una cara de más de ARISTAS_CARA_MALLA_SE_TOCAN aristas, que
+    `_caras_cercanas_malla` no malla (tapa de 616 aristas de «paleta lucia»: 75 ms por distancia exacta contra cada
+    diseño). Solo esa cara se malla, una vez, y recién cuando la pide una segunda consulta (`cache` distingue la llamada):
+    una consulta suelta sigue por el exacto. True solo si están a más de `margen`."""
+    try:
+        for grande, otra in ((fa, fb), (fb, fa)):
+            clave = ("grande", id(grande))
+            if clave not in cache:
+                n = sum(1 for _ in _explorar(grande, TopAbs_EDGE))
+                cache[clave] = (grande, ARISTAS_CARA_MALLA_SE_TOCAN < n <= ARISTAS_CARA_GRANDE_TOPE)
+            if cache[clave][1]:
+                break
+        else:
+            return False
+        # por IsSame: cada `caras()` devuelve otro objeto de Python para la misma cara
+        guardada = next((g for g in _CARAS_GRANDES if g[0].IsSame(grande)), None)
+        if guardada is None:
+            del _CARAS_GRANDES[:-3]               # las tapas de la última herramienta; nada crece
+            _CARAS_GRANDES.append([grande, cache.setdefault("llamada", object()), None])
+            return False
+        if guardada[1] is cache.get("llamada"):
+            return False
+        if guardada[2] is None:
+            datos, copia = {}, _copia_mallada(grande)
+            _datos_malla(copia, datos)
+            guardada[2] = (copia, datos)
+        copia, datos = guardada[2]
+        clave = ("copia", id(otra))
+        if clave not in cache:
+            cache[clave] = (otra, _copia_mallada(otra))
+        return _mallas_lejanas(copia, cache[clave][1], margen, ChainMap(cache, datos))
+    except Exception:  # noqa: BLE001 — vía rápida (B-453): si falla, decide la distancia exacta
+        return False
+
+
 def se_tocan(a, b, tolerancia=1e-6):
     """True si las formas se tocan o se superponen, también cuando una queda entera dentro de un sólido de la otra.
     BRepExtrema_DistShapeShape solo mira «adentro» cuando la forma es un SOLID: con un COMPOUND (lo que devuelve toda
@@ -2267,6 +2315,8 @@ def se_tocan(a, b, tolerancia=1e-6):
     for _, _, fa, fb in sorted(pendientes, key=lambda p: p[:2]):     # primero las más cercanas: la que toca suele ser la primera
         if con_malla and _mallas_lejanas(fa, fb, tolerancia + 4 * _DEFLEXION_MALLA_SE_TOCAN, cajas_tri):
             continue     # la malla gruesa ya las separa: dos tapas planas de un logo a 10 mm costaban 0,3 s exactas
+        if not con_malla and _lejos_de_cara_grande(fa, fb, tolerancia + 4 * _DEFLEXION_MALLA_SE_TOCAN, cajas_tri):
+            continue
         d = BRepExtrema_DistShapeShape(fa, fb)
         if d.IsDone() and d.Value() <= tolerancia:
             return True
