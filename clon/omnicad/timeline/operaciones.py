@@ -392,7 +392,7 @@ class Contexto:
 def _orden_parte(solido):
     """Clave para ordenar las partes de un corte: la más grande primero y, entre iguales, por su centro (X, Y, Z), así
     recalcular siempre deja cada parte con el mismo id."""
-    return -round(abs(geo.volumen_exacto(solido)), 3), *(round(x, 6) for x in geo.centro_masa(solido))
+    return -round(abs(geo.volumen_exacto(solido)), 3), *(round(x, 6) for x in geo.centro_directo(solido))
 
 
 def poner_resultado(estado, ctx, op_id, c, nueva):

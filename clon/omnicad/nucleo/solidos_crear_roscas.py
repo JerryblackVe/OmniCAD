@@ -552,7 +552,7 @@ def _en_tramos(barrido, z, largo, paso, radio):
     op.Build()
     if not op.IsDone():
         return None
-    trozos = [s for s in geo.solidos(op.Shape()) if 0 < float(np.dot(geo.centro_masa(s), z)) < largo]
+    trozos = [s for s in geo.solidos(op.Shape()) if 0 < float(np.dot(geo.centro_directo(s), z)) < largo]
     return geo.compuesto(trozos) if len(trozos) == n else None
 
 
