@@ -291,3 +291,39 @@ def test_loop2_ayuda_por_campo_y_buscador_dentro_de_la_tarjeta(prefs):
         assert dlg.buscar.parentWidget().objectName() == "contenedor_arbol_preferencias"
     finally:
         dlg.close()
+
+
+@pytest.fixture
+def qapp_prefs():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+def test_b1172_aceptar_sin_editar_no_borra_atajos_ni_cinta(prefs, qapp_prefs):
+    from omnicad.ui.preferencias import DialogoPreferencias
+    prefs["atajos/teclas"] = '{"medir": "Ctrl+Alt+M"}'
+    prefs["cinta/personal"] = '{"SÓLIDO/FAVORITAS": ["medir"]}'
+    prefs["cinta/catalogo"] = '{"agujero": {"visible": false}}'
+    claves = ("atajos/teclas", "cinta/personal", "cinta/catalogo")
+    antes = {k: prefs[k] for k in claves}
+    for pagina in ("atajos", "cinta"):
+        dlg = DialogoPreferencias(prefs, inicial=pagina)
+        dlg._aceptar()
+        assert {k: prefs[k] for k in claves} == antes, pagina
+        dlg.deleteLater()
+
+
+def test_b1187_los_botones_de_espacio_piden_archivo(prefs, qapp_prefs, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    from omnicad.ui.preferencias import DialogoPreferencias
+    pedidos = []
+    for metodo in ("getSaveFileName", "getOpenFileName"):     # cancelar el selector: ruta vacía
+        monkeypatch.setattr(QFileDialog, metodo, lambda *a, m=metodo: pedidos.append(m) or ("", ""))
+    dlg = DialogoPreferencias(prefs, inicial="general")
+    antes = {k: prefs.q.value(k) for k in prefs.q.allKeys()}
+    dlg.b_exportar_espacio.click()
+    dlg.b_importar_espacio.click()
+    assert pedidos == ["getSaveFileName", "getOpenFileName"]
+    assert {k: prefs.q.value(k) for k in prefs.q.allKeys()} == antes
+    dlg.deleteLater()

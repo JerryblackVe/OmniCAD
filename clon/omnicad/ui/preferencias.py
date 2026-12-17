@@ -972,6 +972,8 @@ class DialogoPreferencias(QDialog):
                 continue
             if tipo == "pagina_cinta":
                 c = PaginaCinta(getattr(self.parent(), "acciones", None))
+                c.setValue(actual)                                 # B-1172: sin esto, Aceptar guardaba lo de fábrica
+                c.catalogo.setValue(self.prefs["cinta/catalogo"])
                 c.cambiado.connect(self._cambio)
                 form.addRow(c)
                 self.controles[clave] = c
@@ -979,6 +981,7 @@ class DialogoPreferencias(QDialog):
                 continue
             if tipo == "pagina_atajos":
                 c = PaginaAtajos()
+                c.setValue(actual)
                 c.cambiado.connect(self._cambio)
                 form.addRow(c)
                 self.controles[clave] = c
@@ -1664,11 +1667,11 @@ class DialogoPreferencias(QDialog):
         exportar = QPushButton("Exportar espacio de trabajo…")
         exportar.setToolTip("Guarda en un archivo tu tema, fuente y colores, cinta, herramientas ocultas y atajos, para "
                             "llevarlos a otra PC o pasárselos a otra persona.")
-        exportar.clicked.connect(self._exportar_espacio)
+        exportar.clicked.connect(lambda: self._exportar_espacio())
         importar = QPushButton("Importar espacio de trabajo…")
         importar.setToolTip("Reemplaza tu tema, fuente y colores, cinta, herramientas ocultas y atajos por los de un "
                             "archivo exportado.")
-        importar.clicked.connect(self._importar_espacio)
+        importar.clicked.connect(lambda: self._importar_espacio())
         self.aviso_espacio = QLabel(wordWrap=True, objectName="aviso_espacio")
         temas.poner_rol(self.aviso_espacio, "tenue")
         for w in (exportar, importar):
