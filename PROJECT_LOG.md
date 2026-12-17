@@ -1,4 +1,8 @@
 ## Registro
+- **2026-12-17 · Traspaso OmniCAD · Chat maestro.** En main (PC y `oracle`, sin push a GitHub): B-1249, B-1257+B-1259, B-1266, B-972 paso 2, B-337 (Parcial).
+  En Oracle: B-1253, Mover (B-1205, P-490/486/488; B-1189 a B-1194 ya estaban), B-1251, B-1240, preferencias (B-1172+1187, luego 1174/6/7).
+  Al integrar: `git fetch oracle`, merge de `item/<ID>`, probar, UI en Windows (regla 20), `git push oracle main`, refrescar la página.
+  Pendiente: B-1200+1201 escritos sin commitear en `.worktrees/B-1200` (PC). Cron cada 2 h.
 - **2026-12-17 · B-972 paso 2, medido en Windows.** «paleta lucia», `medir_windows.py --auto`, 3 corridas, 500a3bc5 → main: Aceptar 5,9 → 6,0 s (mediana), previa 0,6 → 0,6 s, 41 cuerpos. Sin cambio medible en la pieza real; la ganancia es del sintético (Linux).
 - **2026-12-17 · B-1266.** Una vista lenta ya no mata al plugin aislado: su respuesta se recoge después y la tarjeta repinta (`sdk_proceso`, `ui/vista_plugins`); `tests/test_b1266_vista_lenta.py`. En main.
 - **2026-12-17 · B-1249.** Repetido de B-172 (misma caída del 2/11, ya con guardia de malla vacía). Con su autoguardado y solevaciones recién creadas no cae (40 en Linux, 16 en Windows). Cubre `test_b172_propiedades_de_la_solevacion_sobre_malla_vacia_no_integran_la_malla`.
@@ -8,12 +12,7 @@
 - **2026-12-17 · Chat maestro nuevo.** Cola «Ahora» al día; página de seguimiento refrescada; AG-18 quitada (la VPS ya no se usa); doc de la página con las herramientas actuales.
 - **2026-12-17 · B-337 (Parcial).** STEP grande: la varilla gasta 6,86 s creando curvas sobre caras (PoleIndex lineal); apagarlo da 0,06 s pero pieza inválida. Sin cambio de código. Detalle en bugs.md.
 - **Traspaso OmniCAD · B-337.** 1) Rama item/B-337 en Oracle, solo docs. 2) Base 13,99 s, meta 9,8. 3) Banco en ~/banco_step (scripts; el .step se borró: recopiarlo). 4) No repetir flags ni GeomProjLib. 5) Queda: curva reglada a mano o solapar etapas.
-- **2026-12-17 · Traspaso OmniCAD · Chat maestro.** En main: B-1242, B-1245, B-1246/47, B-1262 (parcial), servidor Oracle (hasta 6 corridas). Sin push a GitHub.
-  En el servidor y en curso: B-1257+B-1259 (sdk-asas), B-1266 (sdk-motor), B-1250 (sdk-resto), B-1249 (sdk-enlaces), B-972 (componentes-graves).
-  Al integrar: `git fetch oracle`, merge de `oracle/item/<ID>`, probar, mirar UI en Windows (regla 20), `git push oracle main`; B-972 se mide en Windows.
-  Sigue: Mover B-1189..B-1194 (tras B-1257), B-337, idea 16, SDK P-536..P-545 y B-1240, brazo B-1248, B-1251..B-1253.
-  Pendiente: página de seguimiento sin refrescar; el cambio de la regla 6 pedido en «IDEAS OMINCAD» necesita el OK de Gerardo.
-- **2026-12-17 · B-1257 + B-1259.** Las cajas de valor esquivan las copias (previa, tarjeta de plugin y cuerpos de un patrón) y las asas rellenas. `test_b1257_cajas_copias.py` (10). De cerca (captura de Windows del maestro) la caja ahora va al lugar libre más cercano de la vista. Sin integrar: rama `item/B-1257`.
+- **2026-12-17 · B-1257 + B-1259.** Las cajas de valor esquivan las copias (previa, tarjeta de plugin y cuerpos de un patrón) y las asas rellenas. `test_b1257_cajas_copias.py` (10). De cerca (captura de Windows del maestro) la caja ahora va al lugar libre más cercano de la vista. En main.
 - **2026-12-17 · Máquina Oracle.** Prueba de 30 días: `ssh omnicad-oracle` (12 hilos, 64 GB, Ubuntu 24.04), manejada con `oci`. SSH verificado; proyecto instalado (db116197).
 - **2026-12-17 · B-1246 + B-1247.** `ops_ensamblar`: el marco de una unión viaja con su componente 2; el vínculo arrastra lo unido después; el hijo llevado por su padre no avisa. `test_b1246_union_hija_vinculo.py` (rojo antes), repro OK. Rama item/B-1246; falta merge.
 - **2026-12-17 · B-1242.** Rojos viejos en verde: B-1150 repuesto (lo borró el merge d5376723), scipy diferido, OCP solo en `nucleo`, selecciones a la vista (menos «Cuerpo» de primitivas, P-473), humo y tests viejos (P-472, P-468, B-1195, B-1184/B-1204). Verif.: ruff OK, 155 archivos de tests en verde, humo OK.
