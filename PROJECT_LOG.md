@@ -5,6 +5,8 @@
 - **2026-12-17 · Actualizar y abrir.** El .bat del escritorio traía de la VPS de Google (muerta): `ultima_version.ps1` usa ahora el remoto `oracle`. Probado: llega al servidor.
 - **2026-12-17 · Regla 6.** Con el OK de Gerardo: de «copiar Fusion» a «inspirarse, simple para un chico de 10» (CLAUDE.md, AGENTS.md, memoria).
 - **2026-12-17 · Chat maestro nuevo.** Cola «Ahora» al día; página de seguimiento refrescada; AG-18 quitada (la VPS ya no se usa); doc de la página con las herramientas actuales.
+- **2026-12-17 · B-337 (Parcial).** STEP grande: la varilla gasta 6,86 s creando curvas sobre caras (PoleIndex lineal); apagarlo da 0,06 s pero pieza inválida. Sin cambio de código. Detalle en bugs.md.
+- **Traspaso OmniCAD · B-337.** 1) Rama item/B-337 en Oracle, solo docs. 2) Base 13,99 s, meta 9,8. 3) Banco en ~/banco_step (scripts; el .step se borró: recopiarlo). 4) No repetir flags ni GeomProjLib. 5) Queda: curva reglada a mano o solapar etapas.
 - **2026-12-17 · Traspaso OmniCAD · Chat maestro.** En main: B-1242, B-1245, B-1246/47, B-1262 (parcial), servidor Oracle (hasta 6 corridas). Sin push a GitHub.
   En el servidor y en curso: B-1257+B-1259 (sdk-asas), B-1266 (sdk-motor), B-1250 (sdk-resto), B-1249 (sdk-enlaces), B-972 (componentes-graves).
   Al integrar: `git fetch oracle`, merge de `oracle/item/<ID>`, probar, mirar UI en Windows (regla 20), `git push oracle main`; B-972 se mide en Windows.
