@@ -3444,7 +3444,7 @@ def dividir_cuerpo(forma, herramienta, *, extender=True):
 
     def clave(s):
         superficie = not geo.solidos(s)
-        c = geo.centro_masa(s, superficie)
+        c = geo.centro_masa(s, True) if superficie else geo.centro_directo(s)
         medida = geo.area(s) if superficie else geo.volumen(s)
         return (round(c[0], 6), round(c[1], 6), round(c[2], 6), round(medida, 6))
     return [_validar(s, "Dividir cuerpo") for s in sorted(piezas, key=clave)]

@@ -124,7 +124,7 @@ def test_b172_propiedades_de_la_solevacion_sobre_malla_vacia_no_integran_la_mall
                              operation="new_body")["bodies_created"][0]["id"]).forma
     assert geo.es_forma_libre(forma)
     esperado = geo.volumen(forma)
-    assert geo._por_malla(forma, geo.BRepGProp.VolumeProperties_s, 1e-3, True) == pytest.approx(esperado, rel=0.02)
+    assert geo._por_malla(forma, geo.BRepGProp.VolumeProperties_s, 1e-3, True).Mass() == pytest.approx(esperado, rel=0.02)
 
     class _Vacia:
         def NbTriangles(self):

@@ -58,10 +58,10 @@ def _iniciar_opencascade():
     global BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism, BRepPrimAPI_MakeRevol
     global BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus, BRepTools, BRepTools_WireExplorer, BRep_Builder, BRep_Tool, Bnd_Box
     global GCPnts_TangentialDeflection, GProp_GProps, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
-    global GeomAbs_Sphere, GeomAbs_SurfaceOfExtrusion, GeomAbs_SurfaceOfRevolution, GeomAbs_Torus
+    global GeomAbs_Shape, GeomAbs_Sphere, GeomAbs_SurfaceOfExtrusion, GeomAbs_SurfaceOfRevolution, GeomAbs_Torus
     global Poly_Triangle, Poly_Triangulation, ShapeAnalysis_Surface
     global IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher
-    global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, ShapeUpgrade_UnifySameDomain, TopAbs_COMPOUND, TopAbs_COMPSOLID
+    global IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher, ShapeUpgrade_ShapeDivideContinuity, ShapeUpgrade_UnifySameDomain, TopAbs_COMPOUND, TopAbs_COMPSOLID
     global TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_IN, TopAbs_ON, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID
     global TopAbs_VERTEX, TopAbs_WIRE, TopExp, TopExp_Explorer, TopLoc_Location, TopoDS, TopoDS_Compound
     global TopoDS_Face, TopoDS_Iterator, TopoDS_Shell, TopoDS_Solid, _ANALITICAS, gp_Ax1, gp_Ax2, gp_Dir
@@ -82,13 +82,13 @@ def _iniciar_opencascade():
                                  BRepPrimAPI_MakeRevol, BRepPrimAPI_MakeSphere, BRepPrimAPI_MakeTorus)
     from OCP.Bnd import Bnd_Box
     from OCP.GCPnts import GCPnts_TangentialDeflection
-    from OCP.GeomAbs import (GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_SurfaceOfExtrusion,
-                             GeomAbs_SurfaceOfRevolution, GeomAbs_Torus)
+    from OCP.GeomAbs import (GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Shape, GeomAbs_Sphere,
+                             GeomAbs_SurfaceOfExtrusion, GeomAbs_SurfaceOfRevolution, GeomAbs_Torus)
     from OCP.GProp import GProp_GProps
     from OCP.Poly import Poly_Triangle, Poly_Triangulation
     from OCP.ShapeAnalysis import ShapeAnalysis_Surface
     from OCP.ShapeFix import ShapeFix_Shape
-    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+    from OCP.ShapeUpgrade import ShapeUpgrade_ShapeDivideContinuity, ShapeUpgrade_UnifySameDomain
     from OCP.TopAbs import (TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_EDGE, TopAbs_FACE, TopAbs_FORWARD, TopAbs_IN, TopAbs_ON,
                             TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_WIRE)
     from OCP.OCP.collections import (IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher,
@@ -1757,7 +1757,7 @@ def _apta_para_integral_fina(forma, polos_reglados=0):
 
 
 def _por_malla(forma, funcion, deflexion, relativa):
-    """Volumen o área sobre la malla de una COPIA (la malla de la vista no se toca). None si una cara no se malló o
+    """GProp de volumen o área sobre la malla de una COPIA (la malla de la vista no se toca). None si una cara no se malló o
     su malla quedó vacía (B-172: integrar una malla vacía o rota en GProp puede violar el acceso en TKernel y cerrar la
     app; quien llama sigue con la integración exacta)."""
     division = _dividir_para_malla(forma)
@@ -1777,13 +1777,17 @@ def _integrar_malla(copia, funcion, deflexion, relativa, exigir_completa=False):
             return None
     p = GProp_GProps()
     funcion(copia, p, False, False, True) if funcion is BRepGProp.VolumeProperties_s else funcion(copia, p, False, True)
-    return p.Mass()
+    return p
 
 
 _INTEGRALES = {}         # B-578: (forma, función, eps) → (hijos, valor), como `_CAJAS`
 
 
 def _integral(forma, funcion, eps=None):
+    return _gprop_integral(forma, funcion, eps).Mass()
+
+
+def _gprop_integral(forma, funcion, eps=None):
     """Volumen o área por la integración exacta de OpenCascade, sin el control por malla de `_propiedades`. Con `eps`
     (solo volumen) la integración es adaptativa hasta ese error relativo estimado; si el kernel falla en una forma
     rota, vale la integración por defecto (sin esa precisión, pero con un número). B-578: recuerda las últimas; una
@@ -1807,33 +1811,79 @@ def _integrar(forma, funcion, eps):
         try:
             p = GProp_GProps()
             funcion(forma, p, eps)
-            return p.Mass()
+            return p
         except Exception:  # noqa: BLE001 — Standard_Failure de OCP en formas degeneradas
             pass
     p = GProp_GProps()
     funcion(forma, p)
-    return p.Mass()
+    return p
+
+
+_PARTIDAS = {}           # forma → (hijos, copia partida), como `_CAJAS`
+# shortcut: con más tramos (nU × nV) en una cara curva, o más en toda la forma, no se parte. Una solevación con carril
+# trae 800 a 58 000 en una cara: partirla tarda 4 a 7 s o no termina, y la integración de siempre erraba menos de 3e-4.
+# El brazo de B-1245 tiene 249 por cara y 498 en total. P-549.
+_TOPE_TRAMOS_CARA, _TOPE_TRAMOS = 500, 2000
+
+
+def _partida_en_nudos(forma):
+    """`forma` lista para integrar: una copia con las caras curvas partidas en los nudos de sus splines. OpenCascade
+    integra con pocos puntos por cara y, con un spline de varios tramos, erraba aunque la forma estuviera bien (B-1245:
+    un prisma de spline de 8 puntos daba el centro de masa 2,7 mm corrido y una solevación vaciada, 115 mm). Sin nada
+    que partir, pasado el tope de tramos o si el kernel falla, la misma forma. No llega a caras planas sueltas con borde
+    spline."""
+    hijos = forma.NbChildren()
+    guardada = _PARTIDAS.get(forma)
+    if guardada is not None and guardada[0] == hijos:
+        return guardada[1]
+    sin_nudos = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
+    partida = forma
+    try:
+        cn = GeomAbs_Shape.GeomAbs_CN
+        curvas = [a for a in map(BRepAdaptor_Surface, caras(forma)) if a.GetType() not in sin_nudos]
+        tramos = [a.NbUIntervals(cn) * a.NbVIntervals(cn) for a in curvas]
+        if tramos and max(tramos) <= _TOPE_TRAMOS_CARA and sum(tramos) <= _TOPE_TRAMOS:
+            # shortcut: parte todas las caras curvas (2,5 s en una solevación vaciada de 502 caras, una vez); P-549.
+            paso = ShapeUpgrade_ShapeDivideContinuity(BRepBuilderAPI_Copy(forma).Shape())
+            paso.SetBoundaryCriterion(GeomAbs_Shape.GeomAbs_C0)
+            paso.SetPCurveCriterion(GeomAbs_Shape.GeomAbs_C0)
+            paso.SetSurfaceCriterion(cn)
+            paso.SetTolerance(1e-7)
+            if paso.Perform() and not paso.Result().IsNull():
+                partida = paso.Result()
+    except Exception:  # noqa: BLE001 — Standard_Failure de OCP: se integra la forma como está
+        pass
+    if len(_PARTIDAS) >= _TOPE_CAJAS:
+        _PARTIDAS.clear()
+    _PARTIDAS[forma] = (hijos, partida)
+    return partida
 
 
 def _propiedades(forma, funcion):
+    return _gprop_propiedades(forma, funcion).Mass()
+
+
+def _gprop_propiedades(forma, funcion):
     """Volumen o área. La integración de OpenCascade es exacta y rápida con caras analíticas y con la mayoría de las
     libres (barridos, recubrimientos, bobinas), pero en superficies libres muy recortadas puede errar mucho: el fuelle
     de un .f3d de Fusion daba 180 791 mm³ contra 124 672 de Fusion (con tolerancia, 125 050 en 27 s). Con caras libres
     se controla contra una malla rápida; si difieren más de 5 % (un error grosero: la malla se equivoca menos de 1,5 %
-    incluso en un alambre de 1 mm), vale una malla fina: 124 718 mm³ en ~1 s."""
+    incluso en un alambre de 1 mm), vale una malla fina: 124 718 mm³ en ~1 s. La integración exacta va sobre
+    `_partida_en_nudos`."""
+    exacta = _partida_en_nudos(forma)
     if not es_forma_libre(forma):
-        return _integral(forma, funcion)
+        return _gprop_integral(exacta, funcion)
     if funcion is BRepGProp.VolumeProperties_s and _apta_para_integral_fina(forma):
         # B-129: la lente de dos esferas erraba hasta 0,5 mm³. Sin malla de control: los errores groseros que ella
         # atrapa son de caras libres grandes, y acá no hay ninguna.
-        return _integral(forma, funcion, _EPS_VOLUMEN)
+        return _gprop_integral(exacta, funcion, _EPS_VOLUMEN)
     if funcion is BRepGProp.VolumeProperties_s and _apta_para_integral_fina(forma, _POLOS_REGLADOS):
         # shortcut: solo regladas de hasta 1700 polos y 300 caras; medir antes de ampliar a superficies más complejas.
         # B-386: 1e-6 corrige el 2 % de la rosca sin la malla; la solevación libre grande conserva su control (B-129).
-        return _integral(forma, funcion, 1e-6)
-    exacto = _integral(forma, funcion)
+        return _gprop_integral(exacta, funcion, 1e-6)
+    exacto = _gprop_integral(exacta, funcion)
     control = _por_malla(forma, funcion, _CONTROL_RELATIVO, True)
-    if control is None or abs(exacto - control) <= _ERROR_GROSERO * abs(control):
+    if control is None or abs(exacto.Mass() - control.Mass()) <= _ERROR_GROSERO * abs(control.Mass()):
         return exacto
     caja = caja_envolvente(forma)
     fino = _por_malla(forma, funcion, max(_DEFLEXION_MINIMA, math.dist(*caja) * _DEFLEXION_FINA if caja else 0), False)
@@ -1842,6 +1892,12 @@ def _propiedades(forma, funcion):
 
 def volumen(forma):
     return _propiedades(forma, BRepGProp.VolumeProperties_s)
+
+
+def propiedades_volumen(forma):
+    """GProp de volumen (masa, centro e inercia) de la misma integración que informa `volumen`. No modificarlo: queda
+    recordado."""
+    return _gprop_propiedades(forma, BRepGProp.VolumeProperties_s)
 
 
 def volumen_exacto(forma, eps=None):
@@ -1882,8 +1938,21 @@ def longitud(forma):
 
 
 def centro_masa(forma, superficie=False):
+    """Centro de masa del volumen (o de la superficie)."""
+    if superficie:
+        p = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(forma, p)
+    else:
+        p = propiedades_volumen(forma)
+    c = p.CentreOfMass()
+    return (c.X(), c.Y(), c.Z())
+
+
+def centro_directo(forma):
+    """Centro del volumen según OpenCascade sin partir ni controlar: barato y estable. Para ordenar o comparar formas
+    (de él dependen los ids de las partes y las celdas guardadas), no para informarlo."""
     p = GProp_GProps()
-    (BRepGProp.SurfaceProperties_s if superficie else BRepGProp.VolumeProperties_s)(forma, p)
+    BRepGProp.VolumeProperties_s(forma, p)
     c = p.CentreOfMass()
     return (c.X(), c.Y(), c.Z())
 

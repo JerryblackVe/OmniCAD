@@ -273,7 +273,8 @@ def test_b129_si_la_integracion_fina_falla_el_volumen_cae_a_la_de_siempre(monkey
             return BRepGProp.VolumeProperties_s(forma, props, *resto)
 
     monkeypatch.setattr(geo, "BRepGProp", KernelQueFallaConEps)
-    assert geo.volumen(lente) == pytest.approx(por_defecto, abs=1e-9)
+    partida = geo.volumen_exacto(geo._partida_en_nudos(lente))                # B-1245: la de siempre, sobre las caras partidas
+    assert geo.volumen(lente) == pytest.approx(partida, abs=1e-9)
 
 
 def test_b129_una_lente_aplastada_o_una_forma_vacia_siguen_dando_un_volumen():

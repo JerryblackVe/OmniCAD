@@ -458,8 +458,7 @@ def propiedades_fisicas(forma, densidad_g_cm3=7.85):
         raise geo.ErrorGeometria("La densidad debe ser positiva.")
     if not geo.solidos(forma):
         raise geo.ErrorGeometria("Propiedades físicas piden un cuerpo sólido.")
-    props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(forma, props)
+    props = geo.propiedades_volumen(forma)
     vol = props.Mass()
     rho = densidad_g_cm3 * 1e-3            # g/mm³
     masa = vol * rho
@@ -550,8 +549,7 @@ def centro_de_masa(formas, densidades=None):
         raise geo.ErrorGeometria("Hace falta una densidad por cuerpo.")
     total, suma = 0.0, np.zeros(3)
     for forma, dens in zip(formas, densidades, strict=True):
-        p = GProp_GProps()
-        BRepGProp.VolumeProperties_s(forma, p)
+        p = geo.propiedades_volumen(forma)
         m = p.Mass() * float(dens)
         total += m
         suma += _np(p.CentreOfMass()) * m

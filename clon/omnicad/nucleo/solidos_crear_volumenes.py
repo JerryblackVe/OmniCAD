@@ -63,7 +63,8 @@ def relleno_contorno_celdas(herramientas, *, tamano_plano=1e3):
         raise geo.ErrorGeometria("⚠ No se pudieron calcular celdas del relleno.")
     celdas = [{"solido": s, "centroide": tuple(round(c, 6) for c in geo.centro_masa(s)), "volumen": geo.volumen(s)}
               for s in geo.solidos(mv.Shape())]
-    return sorted(celdas, key=lambda c: c["centroide"])
+    # Los índices guardados en un proyecto siguen este orden: con la integración directa, como siempre (B-1245).
+    return sorted(celdas, key=lambda c: tuple(round(x, 6) for x in geo.centro_directo(c["solido"])))
 
 
 def relleno_contorno(herramientas, indices, **opciones):

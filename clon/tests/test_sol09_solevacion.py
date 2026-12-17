@@ -143,7 +143,7 @@ def test_b243_direccion_con_peso_alto_que_se_autointersecta_falla(peso, se_plieg
         assert not r["ok"] and "autointersecta" in r["mensaje"]
     else:
         assert r["ok"], r
-        assert _volumen(s) == pytest.approx(265452.6, rel=1e-3)
+        assert _volumen(s) == pytest.approx(274239.3, rel=1e-3)     # B-1245: daba 265452.6 (mal integrado; la malla da 274243)
 
 
 def test_errores():
