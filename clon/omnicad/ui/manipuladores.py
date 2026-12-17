@@ -1713,28 +1713,36 @@ def _tapado(rect, tris):
     if not len(t):
         return 0
     xs, ys = np.meshgrid(np.linspace(rect.left(), rect.right(), 6), np.linspace(rect.top(), rect.bottom(), 4))
-    q = np.stack([xs.ravel(), ys.ravel()], axis=1)
-    libres, dentro = q, 0
-    for i in range(0, len(t), 4000):           # de a tandas: la memoria no crece con las copias
-        a, b, c = t[i:i + 4000, 0], t[i:i + 4000, 1], t[i:i + 4000, 2]
-        lados = [(v - u)[None, :, 0] * (libres[:, None, 1] - u[None, :, 1])
-                 - (v - u)[None, :, 1] * (libres[:, None, 0] - u[None, :, 0]) for u, v in ((a, b), (b, c), (c, a))]
+    return int(_adentro(np.stack([xs.ravel(), ys.ravel()], axis=1), t).sum())
+
+
+def _adentro(q, tris):
+    """Cuáles de los puntos `q` (Nx2) caen dentro de algún triángulo (Mx3x2)."""
+    dentro, libres = np.zeros(len(q), bool), np.arange(len(q))
+    tanda = max(1, 100_000 // max(1, len(q)))           # de a tandas: la memoria no crece con las copias
+    for i in range(0, len(tris), tanda):
+        a, b, c = tris[i:i + tanda, 0], tris[i:i + tanda, 1], tris[i:i + tanda, 2]
+        p = q[libres]
+        lados = [(v - u)[None, :, 0] * (p[:, None, 1] - u[None, :, 1])
+                 - (v - u)[None, :, 1] * (p[:, None, 0] - u[None, :, 0]) for u, v in ((a, b), (b, c), (c, a))]
         area = (b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]
         en = np.all([s >= 0 for s in lados], axis=0) | np.all([s <= 0 for s in lados], axis=0)
         adentro = (en & (np.abs(area) > 1e-9)).any(axis=1)
-        dentro += int(adentro.sum())
+        dentro[libres[adentro]] = True
         libres = libres[~adentro]
         if not len(libres):
             break
     return dentro
 
 
-def _rejilla_libre(ancho, alto, w, h, centro):
-    """Esquinas de una rejilla sobre toda la vista, de la más cercana a `centro` a la más lejana (B-1257)."""
+def _rejilla_libre(ancho, alto, w, h, centro, rellenos):
+    """Esquinas de una rejilla sobre toda la vista, sin las de centro tapado, de la más cercana a `centro` a la más
+    lejana (B-1257)."""
     x, y = np.meshgrid(np.arange(2, w - ancho - 1, ancho // 2), np.arange(2, h - alto - 1, alto))
-    x, y = x.ravel(), y.ravel()
-    orden = np.argsort((x + ancho / 2 - centro[0]) ** 2 + (y + alto / 2 - centro[1]) ** 2, kind="stable")
-    return zip(x[orden].tolist(), y[orden].tolist(), strict=True)
+    medios = np.stack([x.ravel() + ancho / 2, y.ravel() + alto / 2], axis=1)
+    medios = medios[~_adentro(medios, rellenos)]                # con todo tapado no queda nada que probar
+    medios = medios[np.argsort(((medios - centro) ** 2).sum(1), kind="stable")]
+    return (medios - (ancho / 2, alto / 2)).astype(int).tolist()
 
 
 def _candidatos_caja(ancho, alto):
@@ -2277,7 +2285,7 @@ class GestorManipuladores(QObject):
             if mejor[0] != (0, 0) and (len(copias) or len(rellenos)):
                 # De cerca la pieza ocupa más que los desplazamientos de arriba: el lugar libre más cercano de la
                 # vista. Si no hay ninguno, queda la mejor de las cercanas.
-                for x, y in _rejilla_libre(ancho, alto, w, h, s[0]):
+                for x, y in _rejilla_libre(ancho, alto, w, h, s[0], rellenos):
                     rect = QRect(x, y, ancho, alto)
                     if not (_choques(rect, huella) or _choques(rect, copias) or _tapado(rect, rellenos) or any(
                             rect.intersects(o.adjusted(-AIRE_CAJAS_PX, -AIRE_CAJAS_PX, AIRE_CAJAS_PX, AIRE_CAJAS_PX))
