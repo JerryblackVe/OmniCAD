@@ -150,6 +150,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins en Linux:** el primer arranque de un plugin aislado ya no falla con «No disponible: aislamiento Linux».
 - **Plugins con dibujo lento:** si la vista previa de un plugin tarda, el plugin ya no se detiene: la tarjeta sigue abierta y el dibujo aparece cuando está listo.
 - **Cajas de valor de las asas:** en un patrón o con la previa de un plugin van al lugar libre más cercano, sin tapar la pieza ni sus copias, aunque la vista esté muy cerca. Si no queda ningún lugar libre, quedan junto a su asa.
 - **Agentes › suprimir pasos:** al suprimir un paso cuyo cuerpo usa un componente, el aviso dice qué componente suprimir antes, también si el paso se pide dentro de una lista.
