@@ -97,6 +97,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plan_ia2.md](plan_ia2.md) | IA-2: proveedores por API con streaming y razonamiento de Claude (para OpenCode) |
 | [plan_plugins.md](plan_plugins.md) | Arreglos de plugins: B-954, B-956, B-938, B-968 y B-1012 (para OpenCode) |
 | [plan_boceto_caras_curvas.md](plan_boceto_caras_curvas.md) | Boceto sobre caras curvas (P-76, cierra P-543): hoja tangente + mapa hoja ↔ cara en cilindro y cono; fases F0–F4 con lo medido |
+| [plan_recorte_impresion_3d.md](plan_recorte_impresion_3d.md) | Quitar lo que no sirve para impresión 3D, fase 1 (idea 17): espacios de cinta vacíos, sustentabilidad, fuentes .shx y chapa metálica; orden R1–R6 y condiciones sin huecos en la UI y sin dañar el código |
 | [plan_b1056.md](plan_b1056.md) | B-1056: dibujar en 3D enganchado a cualquier punto del modelo y Solevación con guía, como Fusion (para OpenCode) |
 | [plan_solevacion.md](plan_solevacion.md) | Solevación completa y rápida en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
 | [plan_barrido.md](plan_barrido.md) | Barrido completo y rápido en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
@@ -158,6 +159,7 @@ Brechas de programas que se usan solo de inspiración, hoy en `docs/referencia/`
 | [auditorias/previa-comandos-2026-10-28.md](auditorias/previa-comandos-2026-10-28.md) | Costo de las previas de Empalme, Chaflán, Cortar, Unir, Intersecar, Vaciado y patrones: 32 casos, 96 corridas, kernel/teselado/dibujo y límites; banco reproducible sin arreglos de producción |
 | [auditorias/previa-asincrona-2026-10-29.md](auditorias/previa-asincrona-2026-10-29.md) | Previa en proceso aparte para Empalme, Chaflán, booleanas, patrones y Vaciado: cuadros, asas y latencia hasta el sólido exacto por comando, y la causa del «piso» del Vaciado (P-55). |
 | [auditorias/render_animacion_2026-12-12.md](auditorias/render_animacion_2026-12-12.md) | Auditoría de render, animación, aspectos y texturas contra Fusion (P-399): qué anda, qué falla y las filas B-1183 y P-482 a P-485. |
+| [auditorias/recorte_impresion_3d_2026-12-17.md](auditorias/recorte_impresion_3d_2026-12-17.md) | Qué quitar para enfocar la app en impresión 3D (idea 17): temas, tamaño, dependencias y riesgos; nada borrado todavía |
 | [auditorias/review_sdk2_2026-12-10.md](auditorias/review_sdk2_2026-12-10.md) | Review del SDK de plugins 2.0 (Opus, ponytail-audit): 7 hallazgos con evidencia y lo que no se verificó; filas B-1087 a B-1093 |
 | [auditorias/inspeccionar_2026-11-01.md](auditorias/inspeccionar_2026-11-01.md) | Las 15 herramientas de INSPECCIONAR probadas como persona: antes y después con mediciones, comparación con Fusion por panel y fuentes de los factores de CO₂ |
 | [auditorias/patrones-solidos-2026-10-31.md](auditorias/patrones-solidos-2026-10-31.md) | Patrón rectangular, circular, en trayectoria, en puntos y Multitransformación: qué dice la ayuda de Fusion, matriz por herramienta (problema, evidencia, causa, corrección, prueba, pendiente) y las filas PAT-1 a PAT-6 del seguimiento |

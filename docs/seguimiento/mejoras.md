@@ -6,10 +6,16 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 75 · Parcial 38 · Sin verificar 6 · Bloqueado 1.
+Abierto 81 · Parcial 38 · Sin verificar 6 · Bloqueado 1.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| P-556 | Recorte impresión 3D › quitar los espacios vacíos de la cinta DISEÑO GENERATIVO, FABRICACIÓN y ELECTRÓNICA (idea 17, R1) | Abierto | Baja | Sacar los 3 nombres de `ESPACIOS` y que el menú de espacios no deje huecos; captura a 100 % | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
+| P-557 | Recorte impresión 3D › quitar sustentabilidad y huella de carbono (idea 17, R2) | Abierto | Baja | Mudar antes el helper JSON de `nucleo/chapa.py`; borrar módulo, comando y 2 herramientas; INSPECCIONAR sin hueco | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
+| P-558 | Recorte impresión 3D › quitar las fuentes AutoCAD .shx (idea 17, R3) | Abierto | Baja | Borrar `nucleo/shx.py` y sus usos; un documento viejo con fuente SHX tiene que abrir con la de reemplazo | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
+| P-559 | Recorte impresión 3D › aviso claro al abrir un `.omnicad` con pasos de chapa (idea 17, R4; requisito de R5) | Abierto | Media | Mensaje de 1 renglón «Este proyecto usa chapa metálica, que ya no está en OmniCAD»; el tipo desconocido sigue diciendo «versión más nueva» | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
+| P-560 | Recorte impresión 3D › quitar chapa metálica: pestaña, dobladillo, plegar, patrón plano y su DXF (idea 17, R5; después de R4) | Abierto | Alta | Primero mudar `cuerpos_del_modelo`, `es_patron_plano` y `CuerpoChapa`; ejemplo «Escuadra de chapa» se quita o se rehace con Extruir; leer si `solevacion_plegada` usa chapa | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
+| P-561 | Recorte impresión 3D › cierre: docs, README, CHANGELOG y fila 17 de ideas (idea 17, R6) | Abierto | Baja | Sin menciones vivas de chapa ni sustentabilidad; marcar «Hecha» la idea 17 | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
 | P-550 | Extruir › con cuerpos en el diseño (y con «Inicio: desde objeto») la tarjeta muestra 6 campos y UX-5 admite 5 | Abierto | Baja | Decidir qué campo se pliega sin esconder una selección que define la operación (UI-7) | conteo y capturas de B-1242; P-473 (commit 90b82219) | 2026-12-17 |
 | P-553 | Tarjetas con letra al 150 %: se cortan los textos «Elegir cara plana o plano» (Mover) y «Elegir arista recta o eje» (Repartir) | Abierto | Baja | Acortar los textos o dejar que ocupen dos renglones | `claro150.png` de B-1242 | 2026-12-17 |
 | P-549 | Propiedades de piezas con splines: partir las caras en los nudos cuesta 2,5 s en una solevación vaciada (brazo, con todo: propiedades 3,6 s contra 3,3 sin partir; tras moverlo 0,55 contra 2,8) (una vez por forma, en el hilo que pide el volumen); con más de 500 tramos en una cara (o 2000 en total) no se parten y queda la integración de siempre | Abierto | Media | Partir solo las caras con varios tramos, o medir fuera de la ventana | `geometria._partida_en_nudos`; `repro_centro.omnicad` (brazo), 6 → 502 caras | 2026-12-17 |
