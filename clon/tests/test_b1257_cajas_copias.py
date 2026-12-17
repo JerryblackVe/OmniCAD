@@ -70,6 +70,15 @@ def test_la_caja_sale_de_encima_de_lo_que_dibuja_la_tarjeta_de_un_plugin(app_qt)
     assert list(gestor.rectangulos_cajas().values()) != [antes]
 
 
+def test_si_la_pieza_ocupa_todo_lo_cercano_la_caja_va_al_lugar_libre_de_la_vista(app_qt):  # noqa: F811
+    panel, visor, gestor, antes = _extruir()
+    gestor.mostrar_previa([("tris", _sobre(gestor, antes, 250), (1.0, 0.5, 0.0), 0.3)])       # de cerca: más de 200 px
+    (despues,) = gestor.rectangulos_cajas().values()
+    assert _tapa(gestor) == 0 and not antes.adjusted(-200, -200, 200, 200).contains(despues.center())
+    assert visor.rect().contains(despues)
+    assert not any(despues.intersects(o) for o in gestor._obstaculos_fijos())
+
+
 def test_con_copias_en_toda_la_vista_la_caja_no_se_mete_bajo_la_tarjeta_ni_las_asas(app_qt):  # noqa: F811
     panel, visor, gestor, _ = _extruir()
     gestor.mostrar_previa([("tris", _sobre(gestor, QRect(0, 0, visor.width(), visor.height())), (1, 1, 1), 0.3)])

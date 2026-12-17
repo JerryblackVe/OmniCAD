@@ -1729,10 +1729,18 @@ def _tapado(rect, tris):
     return dentro
 
 
-def _candidatos_caja(ancho, alto, lejos=()):
+def _rejilla_libre(ancho, alto, w, h, centro):
+    """Esquinas de una rejilla sobre toda la vista, de la más cercana a `centro` a la más lejana (B-1257)."""
+    x, y = np.meshgrid(np.arange(2, w - ancho - 1, ancho // 2), np.arange(2, h - alto - 1, alto))
+    x, y = x.ravel(), y.ravel()
+    orden = np.argsort((x + ancho / 2 - centro[0]) ** 2 + (y + alto / 2 - centro[1]) ** 2, kind="stable")
+    return zip(x[orden].tolist(), y[orden].tolist(), strict=True)
+
+
+def _candidatos_caja(ancho, alto):
     """Desplazamientos (dx, dy) de la esquina de la caja respecto del punto al que pertenece, del más cercano al más lejano."""
     salida = []
-    for d in (14, 30, 56, 90, *lejos):
+    for d in (14, 30, 56, 90):
         salida += [(d, -alto - 6), (d, -alto / 2), (d, 6), (-ancho - d, -alto - 6), (-ancho - d, -alto / 2),
                    (-ancho - d, 6), (-ancho / 2, -alto - d), (-ancho / 2, d)]
     return salida
@@ -2252,8 +2260,7 @@ class GestorManipuladores(QObject):
             caja.resize(caja.width(), caja.sizeHint().height())
             ancho, alto = caja.width(), caja.height()
             mejor = None
-            lejos = (140, 200) if len(copias) or len(rellenos) else ()      # entre copias, el hueco puede estar más allá
-            for dx, dy in _candidatos_caja(ancho, alto, lejos):
+            for dx, dy in _candidatos_caja(ancho, alto):
                 x = int(max(2, min(w - ancho - 2, s[0][0] + dx)))
                 y = int(max(2, min(h - alto - 2, s[0][1] + dy)))
                 rect = QRect(x, y, ancho, alto)
@@ -2267,6 +2274,16 @@ class GestorManipuladores(QObject):
                     mejor = (nota, rect)
                 if nota == (0, 0):
                     break
+            if mejor[0] != (0, 0) and (len(copias) or len(rellenos)):
+                # De cerca la pieza ocupa más que los desplazamientos de arriba: el lugar libre más cercano de la
+                # vista. Si no hay ninguno, queda la mejor de las cercanas.
+                for x, y in _rejilla_libre(ancho, alto, w, h, s[0]):
+                    rect = QRect(x, y, ancho, alto)
+                    if not (_choques(rect, huella) or _choques(rect, copias) or _tapado(rect, rellenos) or any(
+                            rect.intersects(o.adjusted(-AIRE_CAJAS_PX, -AIRE_CAJAS_PX, AIRE_CAJAS_PX, AIRE_CAJAS_PX))
+                            for o in ocupadas)):
+                        mejor = ((0, 0), rect)
+                        break
             caja.move(mejor[1].topLeft())
             ocupadas.append(mejor[1])
             if not caja.isVisible():

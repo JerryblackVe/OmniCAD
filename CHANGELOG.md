@@ -150,7 +150,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
-- **Cajas de valor de las asas:** ya no se ponen encima de la pieza y sus copias en un patrón, ni de los dibujos de previa y las asas rellenas de un plugin.
+- **Cajas de valor de las asas:** en un patrón o con la previa de un plugin van al lugar libre más cercano, sin tapar la pieza ni sus copias, aunque la vista esté muy cerca. Si no queda ningún lugar libre, quedan junto a su asa.
 - **Ensamblar › Uniones en cadena:** al accionar una unión, las piezas unidas a otra que se mueve por un vínculo quedan donde muestra el Estudio de movimiento, sin importar en qué orden creaste el vínculo; y ya no avisa «Otra unión ya mueve el componente 1» cuando a la pieza solo la arrastra su componente padre.
 - **Propiedades físicas:** el volumen, el centro de masa y la inercia ya salen bien en piezas con curvas spline (antes podían errar hasta 115 mm el centro).
 - **Boceto › Restricciones:** los símbolos de restricción se ven como cajitas con borde rojo y el símbolo adentro, sobre cualquier fondo (claro, oscuro o la cara del perfil), y los puntos del boceto llevan halo oscuro para no perderse sobre el perfil claro.
