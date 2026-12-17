@@ -242,6 +242,12 @@ def _disco(visor, centro, radio, color, borde=None):
     return prims
 
 
+def _anillo(visor, centro, radio, color):
+    """Circunferencia de cara a la cámara (el marcador azul del enganche de Fusion)."""
+    R = getattr(visor, "R", np.identity(3))
+    return [("lineas", _segs(_arco(centro, np.asarray(R[0], float), np.asarray(R[1], float), radio, 0, 2 * math.pi, 32)), color, 3.5)]
+
+
 def _arco(centro, u, v, radio, a0, a1, n=None):
     if abs(a1 - a0) > 2 * math.pi:                  # más de una vuelta se ve igual: con 1e9 deg eran millones de puntos
         a0 = a1 - math.copysign(2 * math.pi, a1 - a0)
@@ -1492,7 +1498,7 @@ class Triada(Manipulador):
             color = _aclarar(GRIS_ESFERA, 0.5) if activo == ("esfera", 0) else GRIS_ESFERA
             prims += _disco(g.visor, c, self.r_esfera * k, color, BORDE_ESFERA)
         if self._iman_actual is not None and activo is not None:
-            prims += _disco(g.visor, self._iman_actual, 6.5 * self.esc(g, self._iman_actual), AMARILLO_ACTIVO, borde=BORDE_ESFERA)
+            prims += _anillo(g.visor, self._iman_actual, 9.0 * self.esc(g, self._iman_actual), AZUL_ASA)    # P-490: como Fusion
         return prims
 
     def _iman(self, g, punto):
@@ -1991,6 +1997,11 @@ class GestorManipuladores(QObject):
             self._base_apoyo = None
         if self._hover is not None and not any(m.ident == self._hover[0] for m in self.manips):
             self._hover = None
+        if self._arrastre is not None:        # P-490: las asas se rearman en cada cuadro; el imán del arrastre sigue siendo el de la vieja
+            viejo = self._arrastre["m"]
+            for m in self.manips:
+                if m.ident == viejo.ident and isinstance(m, Triada) and isinstance(viejo, Triada):
+                    m._iman_actual = viejo._iman_actual
         self.redibujar()
 
     def redibujar(self):
