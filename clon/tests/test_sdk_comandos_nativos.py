@@ -202,7 +202,8 @@ def test_el_ejemplo_con_tarjeta_arma_un_solo_paquete_valido(tmp_path):
     espec.loader.exec_module(ejemplo)
     compilado = tmp_path / "release"
     compilado.mkdir()
-    (compilado / ("motor_torsion" + ("" if ejemplo.LINUX else ".exe"))).write_bytes(b"No se ejecuta")
+    elf = b"\x7fELF\x02\x01\x01" + bytes(11) + b"\x3e\x00" + bytes(44)    # en Linux el paquete exige cabecera ELF x86-64
+    (compilado / ("motor_torsion" + ("" if ejemplo.LINUX else ".exe"))).write_bytes(elf if ejemplo.LINUX else b"No se ejecuta")
     solo = ejemplo.empaquetar_rust(tmp_path / "solo.omplugin", compilado, con_tarjeta=True)
     datos = inspeccionar(solo, id_valido, plataforma=ejemplo.PLATAFORMA)
     comando = datos["commands"]["extrusion_v1"]
