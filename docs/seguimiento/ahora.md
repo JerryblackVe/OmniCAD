@@ -12,6 +12,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | Sesión | Ítem | Qué |
 |---|---|---|
 | oracle-mover | B-1205 + P-490, P-486, P-488 | Mover/copiar: modo Componentes, marcador de enganche y tríada como Fusion |
+| oracle-prefs | P-551 | URGENTE (Gerardo: «Trace PRO tiene que tener preview sí o sí»): abrirle al plugin el archivo elegido apenas se elige, para que la vista previa ande con AppContainer |
 | sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | B-1200 + B-1201 | Tarjeta de Mover y cinta con ventana chica: escrito el 13/12, sin commitear ni verificar en `.worktrees/B-1200` (PC); faltan tests y captura de Windows |
