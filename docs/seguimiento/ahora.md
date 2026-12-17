@@ -11,11 +11,12 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| sdk-asas | B-1189 a B-1194 | **Refinar Mover (Gerardo, 13/12, prueba con mouse real)**: gizmo al centro, puntos de giro por vista, preferencias, cilindro, no mover al definir giro, previa más tenue |
-| sdk-enlaces | (libre) | P-437, P-438, B7, B8 en main; B-738 queda Parcial (esperan datos de Fusion) |
-| sdk-motor | B-337 | Velocidad: abrir STEP grande (B-972, B-1076, B-1184, B-1185 y B-1186 en main) |
+| sdk-asas | B-1257 + B-1259 | Cajas de valor de las asas: esquivar copias de la previa y el `Relleno` de plugins (servidor de Oracle) |
+| sdk-motor | B-1266 | Una vista lenta mata al plugin aislado (Oracle) |
+| sdk-resto | B-1250 | Unión «como está» invierte el giro (Oracle) |
+| sdk-enlaces | B-1249 | Cierre por violación de acceso en `get_physical_properties` sobre solevación (Oracle) |
+| componentes-graves | B-972 | Unir lento en «paleta lucia» (Oracle; se mide en Windows) |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
-| componentes-graves | B-478 → H-121 → B-1077 → H-122 | **Solevación, la última de la cola (Gerardo, 12/12)**: no se toma hasta terminar todo lo demás |
 | sin sesión | P-268 (VM limpia), B-1119 (Ubuntu 22.04) | Esperan hardware de Gerardo |
 
 ## Sigue (en orden)
@@ -35,8 +36,8 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | # | Ítem | Qué |
 |---|---|---|
+| 0 | B-1189 a B-1194 | Refinar Mover (Gerardo, 13/12, mouse real): gizmo al centro, puntos de giro por vista, preferencias, cilindro, no mover al definir giro, previa más tenue. Tras B-1257 |
 | 1 | B-337 | Parcial: abrir un STEP grande más rápido |
-| 2 | B-972 | Parcial: Unir lento en «paleta lucia» |
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
 | 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
@@ -46,6 +47,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 21 | B-1174 + B-1176 + B-1177 | Revisión de UI: página Atajos (filtro, «Volver al de fábrica», mensajes de choque) |
 | 22 | B-1178, B-1175, B-1180, B-1181, UX-6, H-123 a H-125 | Revisión de UI: Aceptar sin selección, Cancelar tras Aplicar, ayuda en Alto contraste, accesibilidad. B-1173 y B-1179 los decide Gerardo |
 | 23 | P-495 → P-496 → P-497 | Modo simple («Diseño C», Gerardo 13/12): nombres cotidianos, tarjeta simple, íconos; después del SDK probado |
+| 99 | B-478 → H-121 → B-1077 → H-122 | **Solevación, la última de la cola (Gerardo, 12/12)**: no se toma hasta terminar todo lo demás |
 
 Esperan a E11 en Windows (sin código por ahora): B-48 (caída nativa con la previa en paralelo).
 
