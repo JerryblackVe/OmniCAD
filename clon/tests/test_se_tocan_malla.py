@@ -4,6 +4,7 @@ exactas). Descarta primero por malla gruesa y mide exacto solo las caras cercana
 camino exacto sin mostrar el error."""
 import time
 
+import numpy as np
 import pytest
 
 from omnicad.nucleo import geometria as geo
@@ -227,3 +228,26 @@ def test_se_tocan_del_logo_de_planos_cruzados_no_mide_ningun_par_exacto(monkeypa
     assert not medidas                     # el par de la fila ya no se mide exacto
     assert usos and usos[0] is not None    # la vía rápida decidió; no cayó al camino exacto
     assert _exacto(monkeypatch, a, b) is False
+
+
+def test_mallas_lejanas_solo_cruza_los_triangulos_cercanos(monkeypatch):
+    """B-972: la tapa con huecos contra un diseño metido en uno (sin tocarlo) no cruza todos sus triángulos."""
+    placa = geo.caja(120, 120, 2)
+    for x in (20, 60, 100):
+        for y in (20, 60, 100):
+            placa = geo.booleano(placa, geo.cilindro(7, 10, (x, y, -3)), "cortar")    # cuerpo YA modificado (B-453)
+    diseno = geo.cilindro(5, 4, (20, 20, -1))
+    _mallada(placa), _mallada(diseno)
+    tapa = max(geo.caras(placa), key=lambda f: len(geo._datos_malla(f, {})[0]))
+    lado = max(geo.caras(diseno), key=lambda f: len(geo._datos_malla(f, {})[0]))
+    total = len(geo._datos_malla(tapa, {})[0]) * len(geo._datos_malla(lado, {})[0])
+    original, cruces = np.einsum, []
+
+    def espia(subindices, n, t):
+        cruces.append(len(n) * len(t))
+        return original(subindices, n, t)
+
+    monkeypatch.setattr(np, "einsum", espia)
+    assert geo._mallas_lejanas(tapa, lado, 0.2, {}) is True
+    assert not geo.se_tocan(placa, diseno)
+    assert max(cruces, default=0) < total / 2, (max(cruces), total)

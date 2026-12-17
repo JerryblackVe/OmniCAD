@@ -168,6 +168,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-17 · B-972 (Oracle).** `_mallas_lejanas` cruza solo triángulos cercanos: sintético 5,4 → 1,9 s; con caras de más de 300 aristas (pieza real) no cambia. Parcial. ruff OK, 594 pytest relacionados OK.
 - **2026-12-17 · Servidor de Oracle.** Listo para programar (venv, Rust, xvfb, skills). Suite 34 min, 15/1188 rojos solo Linux (B-1262 a B-1265), humo verde. Ayuda de Fusion copiándose: retomar con `bash ~/omnicad_copiar_ayuda.sh` (PC).
 - **2026-12-17 · Traspaso Patrones PRO.** 1.13.1 en `Desktop/plugins` (git propio en `privado/plugins_propios/patrones_pro`). Cajas ya no tapan flechas (contorno en las asas); circular rechaza plano/cara plana como eje (Fusion); 2º patrón con plano reparte sobre él. 58 tests, plugin-test 3/3. Falta: instalarla Gerardo; B-1257 y B-1259 en la app.
 - **2026-12-16 · Patrones PRO 1.13.0 (plugin privado).** Asas fuera de pieza y copias, paso que crea cuerpos se copia; 56 tests, plugin-test 3/3, ruff OK. Sin medir: novato (UX-19), oscuro 150 %. Hallado: B-1256 a B-1258, P-548.
@@ -2644,6 +2645,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-17] Antes de creer un benchmark de extrusión, imprimir el perfil elegido y su área, y contar que corre la función que se arregla. · Evidencia: B-972, `profile=0` era un círculo suelto (fila falsa en 11ea3203).
 - [2026-12-17] El `marco` de una unión es un marco en el mundo apoyado en su componente 2: quien mueva ese componente lo mueve (`_mover_componentes`). · Evidencia: `tests/test_b1246_union_hija_vinculo.py`.
 - [2026-12-17] Si un conflicto se resuelve tomando el archivo entero de una rama, correr también los tests del ítem pisado. · Evidencia: d5376723 borró B-1150 de `timeline/documento.py`; `tests/test_b1135_componente_activo.py` en rojo.
 - [2026-12-17] `GProp` por defecto erra con splines de varios tramos (también en una extrusión simple): medir propiedades sobre `_partida_en_nudos` y contrastar con una referencia que no integre con OCC. · Evidencia: test_b1245.
