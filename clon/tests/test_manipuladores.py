@@ -410,7 +410,7 @@ def test_p151_triada_compacta_apunta_a_la_camara(app_qt):
     panel, visor, _ = _panel(MoverCopiar(), doc, {"cuerpos": [_hit_cuerpo(doc)]})
     gestor, triada = panel.manipuladores, _manip(panel, "triada")
     assert all(float(triada._dir(gestor, i) @ np.asarray(visor.R[2])) > 0 for i in range(3))
-    visor.vista("abajo")                    # Z se aleja de la cámara y casi no se ve: se arrastra en pantalla
+    visor._fijar_direccion(-45.0, -35.264)  # P-486: de frente a Z la flecha se oculta; en la isométrica de abajo Z se aleja y se ve
     gestor.redibujar()
     triada = _manip(panel, "triada")
     assert triada._signo(gestor, 2) == -1
@@ -432,7 +432,8 @@ def test_mover_trasladar_con_direccion_y_girar(app_qt):
     panel.set_valor("tipo", "rotacion")
     panel.set_valor("eje", [eje_z])
     angulo = _manip(panel, "angulo:angulo")
-    assert angulo.radio == pytest.approx(np.hypot(10, 10))
+    from omnicad.ui import manipuladores as mp
+    assert isinstance(angulo, mp.AnilloAngulo) and np.allclose(angulo.centro[:2], 0)     # P-488: el anillo gira sobre el eje Z
     panel.cancelar()
 
 

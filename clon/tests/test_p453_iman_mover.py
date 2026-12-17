@@ -5,6 +5,7 @@ import pytest
 from PySide6.QtCore import QPointF, QSettings
 from PySide6.QtWidgets import QApplication
 from omnicad import api
+from omnicad.ui import manipuladores as mp
 from omnicad.ui.comandos import CATALOGO
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
@@ -78,3 +79,18 @@ def test_b7_la_flecha_se_engancha_solo_en_su_eje(ventana):
     t.mover(g, est, QPointF(float(sx[0][0]) + 40, float(sx[0][1])))
     assert t._iman_actual is None
 
+
+
+def test_p490_el_marcador_azul_sobrevive_al_rearmado_de_las_asas(ventana):
+    """P-490: las asas se rearman con cada cuadro del arrastre; el anillo del enganche no se pierde en el rearmado."""
+    p, g, t = _triada(ventana)
+    est = t.empezar(g, QPointF(*g.pantalla([t.centro])[0][0]), ("esfera", 0))
+    destino = min(t.imanes, key=lambda q: np.linalg.norm(q - t.centro))
+    s, _ = g.pantalla([destino])
+    g._arrastre = {"m": t, "sub": ("esfera", 0), "estado": est, "claves": set(), "antes": dict(p.valores)}
+    g.arrastrar(QPointF(float(s[0][0]) + 3.0, float(s[0][1]) + 2.0))
+    assert t._iman_actual is not None
+    nueva = next(m for m in g.manips if m.ident == "triada")
+    assert nueva is not t and nueva._iman_actual is not None
+    anillo = [pr for pr in nueva.dibujar(g, ("esfera", 0)) if pr[0] == "lineas" and tuple(pr[2]) == tuple(mp.AZUL_ASA)]
+    assert anillo
