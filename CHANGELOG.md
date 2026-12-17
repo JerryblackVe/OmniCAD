@@ -163,7 +163,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Abrir un STEP grande:** si uno de los procesos que ayudan se queda sin memoria, ya no se vuelve a leer y mallar todo el archivo; la impresora tardaba hasta 53,5 s en ese caso y ahora 30,5 s (Windows).
 - **Revisar geometría:** tras aceptar un cambio, revisar un cuerpo ya no espera hasta 15 minutos a que termine el cálculo de fondo: a los 2 segundos sigue por su cuenta.
 - **Vaciar una solevación grande:** vaciar la tina de círculo a ranura ya no falla con «el kernel no termina» cuando la PC está ocupada (tarda unos 20 s; el límite de espera sube de 25 a 60 s).
-- **Unir sobre una pieza grande:** Aceptar un Unir apoyado en la pieza de donde nace tarda menos (7,9 → 7,1 s en «paleta lucia», Windows).
+- **Unir sobre una pieza grande:** Aceptar un Unir apoyado en la pieza de donde nace tarda menos (7,9 → 7,1 s en «paleta lucia», Windows); también con un contorno lleno de agujeros.
 - **Mover/copiar:** al combinar giros, cada anillo gira sobre el eje correcto (antes con Y cerca de 90° el anillo X giraba sobre Z).
 - **Guardar:** un diseño con un paso de plugin que no puede leer su archivo (no lo elegiste en esta PC) conserva la foto buena del paso en vez de reemplazarla por el error.
 - **Derivación:** un diseño que trae una derivación a un archivo que no elegiste en esta PC no lo lee (tampoco de la red) hasta que lo elijas; antes lo abría sin avisar.

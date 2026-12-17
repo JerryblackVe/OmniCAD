@@ -251,3 +251,34 @@ def test_mallas_lejanas_solo_cruza_los_triangulos_cercanos(monkeypatch):
     assert geo._mallas_lejanas(tapa, lado, 0.2, {}) is True
     assert not geo.se_tocan(placa, diseno)
     assert max(cruces, default=0) < total / 2, (max(cruces), total)
+
+
+def _tapa_de_muchas_aristas():
+    """Cuerpo YA modificado (B-453): placa con 310 agujeritos y uno grande; sus dos tapas pasan las 300 aristas."""
+    huecos = [geo.cilindro(0.3, 10, (1 + (i % 155), 30 + 2 * (i // 155), -3)) for i in range(310)]
+    return geo.booleano(geo.caja(160, 40, 2), geo.unir_todos(huecos + [geo.cilindro(7, 10, (20, 12, -3))]), "cortar")
+
+
+@pytest.mark.parametrize("malla_rota", [False, True])
+def test_cara_de_muchas_aristas_se_malla_en_la_segunda_consulta(monkeypatch, malla_rota):
+    """B-972: la tapa que `_caras_cercanas_malla` no malla (más de 300 aristas) contra el diseño metido en un hueco."""
+    placa = _tapa_de_muchas_aristas()
+    diseno = geo.cilindro(3, 4, (20, 12, -1))
+    monkeypatch.setattr(geo, "_CARAS_GRANDES", [])
+    if malla_rota:
+        monkeypatch.setattr(geo, "_copia_mallada", lambda cara: (_ for _ in ()).throw(RuntimeError("sin malla")))
+    original, grandes = geo.BRepExtrema_DistShapeShape, []
+
+    def espia(a, b):
+        grandes.append(max(sum(1 for _ in geo._explorar(x, geo.TopAbs_EDGE)) for x in (a, b)) > 300)
+        return original(a, b)
+
+    monkeypatch.setattr(geo, "BRepExtrema_DistShapeShape", espia)
+    assert not geo.se_tocan(placa, diseno)
+    primera = sum(grandes)
+    assert primera > 0
+    grandes.clear()
+    assert not geo.se_tocan(placa, diseno)
+    assert sum(grandes) == (primera if malla_rota else 0)
+    assert geo.se_tocan(placa, geo.cilindro(7, 4, (20, 12, -1)))      # contra la pared del hueco
+    assert geo.se_tocan(placa, geo.cilindro(5, 4, (60, 12, 2)))       # apoyado sobre la tapa
