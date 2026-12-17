@@ -1,5 +1,6 @@
 ## Registro
 - **2026-12-17 · Integración B-1172/B-1174.** Merge 14f6289f en main (sin push). Windows (regla 20): Atajos, Cinta y selectores de Exportar/Importar bien en claro y oscuro, 100 y 150 %; capturas en `evidencias/B-1172/`. Nuevas: B-1297, B-1298.
+- **2026-12-17 · P-551.** Con AppContainer, el archivo elegido en un campo «archivo» se abre al plugin (solo lectura) al elegirlo, no al Aceptar: la previa lo lee ya (`sdk.abrir_para_vista`, `ui/comandos/plugins._archivo`). Guardar y carpeta siguen al Aceptar. `tests/test_p551_abrir_al_elegir.py`.
 - **2026-12-17 · B-1293.** El test escribía un motor falso sin cabecera y en Linux el paquete exige ELF x86-64: ahora el motor falso lleva una (solo en Linux; Windows igual). `test_sdk_comandos_nativos`.
 - **2026-12-17 · B-1294.** Bug real en Linux: el sondeo del plugin dejaba `.aislamiento` y el arranque real fallaba al crearlo; ahora el comando se arma después del sondeo (`sdk_proceso`). `test_sdk_probador`. Fuera del ítem: B-1295.
 - **2026-12-17 · Traspaso OmniCAD · Chat maestro.** En main (PC y `oracle`, sin push a GitHub): B-1249, B-1257+B-1259, B-1266, B-972 paso 2, B-337 (Parcial).
