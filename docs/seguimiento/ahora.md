@@ -13,7 +13,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 |---|---|---|
 | sdk-asas | B-1257 + B-1259 | Cajas de valor de las asas: esquivar copias de la previa y el `Relleno` de plugins (servidor de Oracle) |
 | sdk-motor | B-1266 | Una vista lenta mata al plugin aislado (Oracle) |
-| sdk-resto | B-1250 | Unión «como está» invierte el giro (Oracle) |
+| sdk-resto | B-337 | Velocidad: abrir más rápido un STEP grande (Oracle) |
 | sdk-enlaces | B-1249 | Cierre por violación de acceso en `get_physical_properties` sobre solevación (Oracle) |
 | componentes-graves | B-972 | Unir lento en «paleta lucia» (Oracle; se mide en Windows) |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
@@ -37,7 +37,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | # | Ítem | Qué |
 |---|---|---|
 | 0 | B-1189 a B-1194 | Refinar Mover (Gerardo, 13/12, mouse real): gizmo al centro, puntos de giro por vista, preferencias, cilindro, no mover al definir giro, previa más tenue. Tras B-1257 |
-| 1 | B-337 | Parcial: abrir un STEP grande más rápido |
 | 3 | B-738 | Parcial: largo automático de la manija al girar (datos de E11 en `~/coordinador/casos/b463/e11_b738_giros.md`) |
 | 4 | PRUEBA-PROY (hecha por E7: B-684, B-685, B-686 a OpenCode) | Probar como usuario los 5 tipos de PROYECTAR del boceto (Proyectar, Intersecar, Incluir geometría 3D, Perfil giratorio, Curva isoparamétrica): mouse simulado y valores raros contra `docs/fusion_docs` (E7, Sonnet medio; cada falla = fila nueva de boceto; antes, OpenCode prepara los tests que falten) |
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
