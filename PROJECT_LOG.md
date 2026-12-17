@@ -5,6 +5,7 @@
   En Oracle: B-1253, Mover (B-1205, P-490/486/488; B-1189 a B-1194 ya estaban), B-1251, B-1240, preferencias (B-1172+1187, luego 1174/6/7).
   Al integrar: `git fetch oracle`, merge de `item/<ID>`, probar, UI en Windows (regla 20), `git push oracle main`, refrescar la página.
   Pendiente: B-1200+1201 escritos sin commitear en `.worktrees/B-1200` (PC). Cron cada 2 h.
+- **2026-12-17 · B-1251.** No se reproduce: visto en 0.2.0 y ya arreglado por B-178/B-353 (12/11, desde 0.3.0). `test_b1251_sigue_a_la_union.py` (8 casos: hijo, nieto y agujero, girando y deslizando): 8 pasan en main, 6 fallan en v0.2.0. ⚠ Un `.omnicad` guardado con 0.2.0 no trae la pose y sigue corrido al accionar.
 - **2026-12-17 · B-972 paso 2, medido en Windows.** «paleta lucia», `medir_windows.py --auto`, 3 corridas, 500a3bc5 → main: Aceptar 5,9 → 6,0 s (mediana), previa 0,6 → 0,6 s, 41 cuerpos. Sin cambio medible en la pieza real; la ganancia es del sintético (Linux).
 - **2026-12-17 · B-1266.** Una vista lenta ya no mata al plugin aislado: su respuesta se recoge después y la tarjeta repinta (`sdk_proceso`, `ui/vista_plugins`); `tests/test_b1266_vista_lenta.py`. En main.
 - **2026-12-17 · B-1253.** En 0.2.0 faltaba B-180 (v0.3.0): con texto ya pide suprimir antes el componente; con lista de un paso daba el error genérico, corregido. `test_suprimir_tubo_usado_por_un_componente`.
