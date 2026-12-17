@@ -159,6 +159,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - Al final: un `tests_afectados`/subconjunto con turno, ponytail-review escrito, avisar al maestro por ítem.
 
 ## Registro
+- **2026-12-17 · Servidor de Oracle.** Listo para programar (venv, Rust, xvfb, skills). Suite 34 min, 15/1188 rojos solo Linux (B-1262 a B-1265), humo verde. Ayuda de Fusion copiándose: retomar con `bash ~/omnicad_copiar_ayuda.sh` (PC).
 - **2026-12-17 · Traspaso Patrones PRO.** 1.13.1 en `Desktop/plugins` (git propio en `privado/plugins_propios/patrones_pro`). Cajas ya no tapan flechas (contorno en las asas); circular rechaza plano/cara plana como eje (Fusion); 2º patrón con plano reparte sobre él. 58 tests, plugin-test 3/3. Falta: instalarla Gerardo; B-1257 y B-1259 en la app.
 - **2026-12-16 · Patrones PRO 1.13.0 (plugin privado).** Asas fuera de pieza y copias, paso que crea cuerpos se copia; 56 tests, plugin-test 3/3, ruff OK. Sin medir: novato (UX-19), oscuro 150 %. Hallado: B-1256 a B-1258, P-548.
 - **2026-12-17 · B-1254, malla al plugin.** `Malla` cruza como asa (`sdk_proceso.LECTURAS`): `tests/test_sdk_malla_aislada.py`. Plugin 0.4.1 en `Desktop/plugins`: «Resultado» cuenta los STL. Queda el WinError 5 (B-1254). Sin commitear.
