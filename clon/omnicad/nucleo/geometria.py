@@ -1337,6 +1337,12 @@ def booleano(objetivo, herramienta, operacion, avisos=None):
     lo arregla, NUNCA se devuelve geometría sospechosa: es un error claro."""
     if operacion not in ("unir", "cortar", "intersecar"):
         raise ErrorGeometria(f"Operación booleana desconocida: {operacion}")
+    # B-1240: el kernel no corta ni une un sólido con algo sin volumen (recortar una cara con un sólido sí puede)
+    hay = bool(solidos(objetivo)), bool(solidos(herramienta))
+    if ((operacion == "cortar" and hay == (True, False) and not esta_vacia(herramienta))
+            or (operacion == "unir" and hay[0] != hay[1]
+                and not esta_vacia(herramienta if hay[0] else objetivo))):
+        raise ErrorGeometria("Una cara o superficie no tiene volumen: no corta ni une un sólido. Usá Dividir cuerpo.")
     volumenes = _volumenes_entrada(objetivo, herramienta)
     if volumenes is None:           # un cuerpo diminuto no llega al mínimo de volumen de `_volumenes_entrada`
         diminuta_h, diminuta_o = _es_diminuta(herramienta), _es_diminuta(objetivo)

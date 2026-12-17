@@ -3014,7 +3014,7 @@ Combina cuerpos: join (unir), cut (restar las herramientas al objetivo) o inters
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `target` (texto; obligatorio): cuerpo objetivo (id o nombre).
-  - `tools` (lista de texto; obligatorio): cuerpos herramienta (ids o nombres).
+  - `tools` (lista de texto; obligatorio): cuerpos herramienta (ids o nombres). Si el objetivo es un sólido, tienen que ser sólidos: para partirlo con una superficie o una cara, split_body.
   - `operation` ("join" | "cut" | "intersect"; opcional, por defecto `"join"`): "join", "cut" o "intersect".
   - `keep_tools` (true/false; opcional, por defecto `false`): true para conservar los cuerpos herramienta.
   - `print_clearance` (número o expresión; opcional, por defecto `0`): solo con cut: mm por lado que se agranda la herramienta antes de cortar (el hueco queda con juego); "general" = la de Preferencias (impresion/holgura_mm). La herramienta conservada no cambia.
