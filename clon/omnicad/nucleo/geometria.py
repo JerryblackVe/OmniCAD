@@ -2258,9 +2258,9 @@ def _lejos_de_cara_grande(fa, fb, margen, cache):
         guardada = next((g for g in _CARAS_GRANDES if g[0].IsSame(grande)), None)
         if guardada is None:
             del _CARAS_GRANDES[:-3]               # las tapas de la última herramienta; nada crece
-            _CARAS_GRANDES.append([grande, cache, None])
+            _CARAS_GRANDES.append([grande, cache.setdefault("llamada", object()), None])
             return False
-        if guardada[1] is cache:
+        if guardada[1] is cache.get("llamada"):
             return False
         if guardada[2] is None:
             datos, copia = {}, _copia_mallada(grande)
