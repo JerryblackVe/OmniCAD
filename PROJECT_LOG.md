@@ -2632,6 +2632,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-17] El `marco` de una unión es un marco en el mundo apoyado en su componente 2: quien mueva ese componente lo mueve (`_mover_componentes`). · Evidencia: `tests/test_b1246_union_hija_vinculo.py`.
 - [2026-12-17] Si un conflicto se resuelve tomando el archivo entero de una rama, correr también los tests del ítem pisado. · Evidencia: d5376723 borró B-1150 de `timeline/documento.py`; `tests/test_b1135_componente_activo.py` en rojo.
 - [2026-12-15] Al buscar en Preferencias, armar una página perezosa puede soltar el foco y la activación en un evento diferido: se restauran con `QTimer.singleShot(0, self, …)` tras mostrar la coincidencia. · Evidencia: `tests/test_apariencia.py::test_buscar_sin_tildes_y_tocar_el_numero_llevan_al_control`.
 - [2026-12-13] Una caché en memoria de permisos (ACE) solo vale para carpetas: una rueda reemplazada en el lugar necesita el permiso de nuevo. · Evidencia: tests/test_sdk_recarga.py con el hijo confinado.
