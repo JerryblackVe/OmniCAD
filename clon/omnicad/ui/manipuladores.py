@@ -59,6 +59,7 @@ LARGO_FLECHA, LARGO_PUNTA, RADIO_PUNTA = 70.0, 18.0, 6.5     # píxeles
 LARGO_TRIADA = 120.0
 RADIO_ANGULO = 60.0
 CAPA, CAPA_PREVIA = "manipuladores", "previa_comando"
+CAPAS_COPIAS = (CAPA_PREVIA, "plugin_tarjeta")      # B-1257: la previa del comando y los dibujos de la tarjeta de un plugin
 VISIBLE_MIN = 0.7                      # fracción mínima del largo de un eje que se ve en pantalla (el resto, inclinado)
 APUNTA_A_CAMARA = 0.35                # por debajo, la recta real casi no se mueve en pantalla: se arrastra siguiendo la flecha dibujada
 CONTORNO = (0.07, 0.07, 0.09)          # contorno oscuro bajo toda línea del asa: la separa del fondo y del modelo
@@ -1663,17 +1664,68 @@ def _con_alfa(prim, op):
     return (prim[0], prim[1], (*color[:3], (color[3] if len(color) > 3 else 1.0) * op), *prim[3:])
 
 
+# Coordenadas baricéntricas de 15 puntos que reparten un triángulo (B-1259: asas dibujadas con relleno).
+_EN_TRIANGULO = np.array([(i, j, 4 - i - j) for i in range(5) for j in range(5 - i)], float) / 4
+
+
 def _huella(prims):
-    """Puntos del mundo (extremos y 3 intermedios de cada segmento) de las líneas de las asas."""
+    """Puntos del mundo sobre las asas: 5 por segmento de línea, 15 por triángulo relleno y las marcas."""
     puntos = []
     for p in prims:
-        if p[0] != "lineas" or len(p[1]) < 2:
+        if not len(p[1]):
             continue
         d = np.asarray(p[1], float).reshape(-1, 3)
-        d = d[:len(d) - len(d) % 2]
-        a, b = d[0::2], d[1::2]
-        puntos += [a + (b - a) * t for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
+        if p[0] == "lineas":
+            d = d[:len(d) - len(d) % 2]
+            a, b = d[0::2], d[1::2]
+            puntos += [a + (b - a) * t for t in (0.0, 0.25, 0.5, 0.75, 1.0)]
+        elif p[0] in ("tris", "silueta"):
+            tris = d[:len(d) - len(d) % 3].reshape(-1, 3, 3)
+            puntos.append((_EN_TRIANGULO @ tris).reshape(-1, 3))
+        elif p[0] == "puntos":
+            puntos.append(d)
     return np.concatenate(puntos) if puntos else np.zeros((0, 3))
+
+
+TOPE_TRIANGULOS_COPIA, TOPE_PUNTOS_COPIAS = 200, 20000     # por encima, la cámara se trababa con piezas complejas
+# Los 12 triángulos de una caja, por índice de esquina (bit 0: x, bit 1: y, bit 2: z).
+_CARAS_CAJA = np.array([(0, 1, 3), (0, 3, 2), (4, 5, 7), (4, 7, 6), (0, 1, 5), (0, 5, 4),
+                        (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 3, 7), (1, 7, 5)])
+
+
+def _liviana(vertices):
+    """La malla de una copia tal cual; si es grande, los 12 triángulos de su caja."""
+    v = np.asarray(vertices, float).reshape(-1, 3)
+    if len(v) <= 3 * TOPE_TRIANGULOS_COPIA:
+        return v
+    mn, mx = v.min(0), v.max(0)
+    esquinas = np.array([[(mx if i >> eje & 1 else mn)[eje] for eje in range(3)] for i in range(8)])
+    return esquinas[_CARAS_CAJA].reshape(-1, 3)
+
+
+def _tapado(rect, tris):
+    """Cuántos de 24 puntos repartidos en `rect` caen dentro de algún triángulo en pantalla (Mx3x2)."""
+    if not len(tris):
+        return 0
+    lo, hi = tris.min(1), tris.max(1)
+    t = tris[(hi[:, 0] >= rect.left()) & (lo[:, 0] <= rect.right()) & (hi[:, 1] >= rect.top()) & (lo[:, 1] <= rect.bottom())]
+    if not len(t):
+        return 0
+    xs, ys = np.meshgrid(np.linspace(rect.left(), rect.right(), 6), np.linspace(rect.top(), rect.bottom(), 4))
+    q = np.stack([xs.ravel(), ys.ravel()], axis=1)
+    libres, dentro = q, 0
+    for i in range(0, len(t), 4000):           # de a tandas: la memoria no crece con las copias
+        a, b, c = t[i:i + 4000, 0], t[i:i + 4000, 1], t[i:i + 4000, 2]
+        lados = [(v - u)[None, :, 0] * (libres[:, None, 1] - u[None, :, 1])
+                 - (v - u)[None, :, 1] * (libres[:, None, 0] - u[None, :, 0]) for u, v in ((a, b), (b, c), (c, a))]
+        area = (b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]
+        en = np.all([s >= 0 for s in lados], axis=0) | np.all([s <= 0 for s in lados], axis=0)
+        adentro = (en & (np.abs(area) > 1e-9)).any(axis=1)
+        dentro += int(adentro.sum())
+        libres = libres[~adentro]
+        if not len(libres):
+            break
+    return dentro
 
 
 def _candidatos_caja(ancho, alto):
@@ -1844,7 +1896,8 @@ class GestorManipuladores(QObject):
         self._cerrado = False
         self.oculto = False             # P-259: Aceptar calcula aparte con la tarjeta oculta
         self._firma = None
-        self._huella = np.zeros((0, 3))     # puntos del mundo sobre las líneas de las asas: ahí no se pone ninguna caja
+        self._huella = np.zeros((0, 3))     # puntos del mundo sobre las asas: ahí no se pone ninguna caja
+        self._copias = None                 # (capas, sus dibujos livianos, cámara, puntos y triángulos en pantalla)
         self._redibujo_pendiente = False
         self._decimales = 2
         self._cursor = None
@@ -1982,6 +2035,7 @@ class GestorManipuladores(QObject):
         """Dibujo extra de la vista previa del comando (p. ej. el agujero en rojo); None lo borra."""
         if not self._cerrado:
             self.visor.set_capa(CAPA_PREVIA, prims or None)
+            self._ubicar_cajas()
 
     def ocultar(self, oculto):
         """P-259: mientras Aceptar calcula aparte, las asas y sus cajas no se ven, como la tarjeta."""
@@ -2125,7 +2179,7 @@ class GestorManipuladores(QObject):
         return {c: k.geometry() for c, k in self.cajas.items() if not k.isHidden()}
 
     def huella_pantalla(self):
-        """Puntos en pantalla (Nx2) sobre las líneas de todas las asas."""
+        """Puntos en pantalla (Nx2) sobre todas las asas."""
         if not len(self._huella):
             return np.zeros((0, 2))
         s, ok = self.pantalla(self._huella)
@@ -2141,8 +2195,50 @@ class GestorManipuladores(QObject):
                 fuera.append(QRect(self.visor.mapFromGlobal(w.mapToGlobal(QPoint(0, 0))), w.size()))
         return fuera
 
+    def copias_pantalla(self):
+        """(puntos Nx2 sobre las líneas y marcas, triángulos Mx3x2) en pantalla de las copias de la previa (B-1257)."""
+        guardadas = getattr(self.visor, "_capas", {})
+        capas = [guardadas.get(n) for n in CAPAS_COPIAS]
+        cuerpos = None                  # solo en los patrones: en Extruir el cuerpo de la previa es lo que se edita
+        if getattr(self.comando, "COPIAS_EN_PREVIA", False):
+            cuerpos = getattr(self.visor, "cuerpos_de_previa", None)
+        capas += [getattr(self.visor, "_mallas", None), cuerpos]
+        firma = self._firma_camara()
+        iguales = self._copias is not None and all(a is b for a, b in zip(self._copias[0], capas, strict=True))
+        if iguales and self._copias[2] == firma:
+            return self._copias[3]
+        if iguales:
+            dibujos = self._copias[1]       # solo se movió la cámara: las cajas de las mallas ya están hechas
+        else:
+            dibujos = [p for capa in capas[:-2] if capa for p in capa]
+            dibujos += [("tris", x["v"]) for x in capas[-2] or () if x["id"] in (cuerpos or ())]
+            dibujos = [(p[0], _liviana(p[1]) if p[0] in ("tris", "silueta") else p[1]) for p in dibujos if len(p[1])]
+        puntos, tris = [np.zeros((0, 2))], [np.zeros((0, 3, 2))]
+        for p in dibujos:
+            s, ok = self.pantalla(p[1])
+            if p[0] in ("tris", "silueta"):
+                n = len(s) - len(s) % 3
+                tris.append(s[:n].reshape(-1, 3, 2)[ok[:n].reshape(-1, 3).all(1)])
+            elif p[0] == "lineas":
+                n = len(s) - len(s) % 2
+                v = ok[:n].reshape(-1, 2).all(1)
+                a, b = s[:n:2][v], s[1:n:2][v]
+                if len(a):          # un punto cada ~8 px; tope de 64 por segmento
+                    k = np.clip(np.linalg.norm(b - a, axis=1) // 8 + 2, 2, 64).astype(int)
+                    t = (np.arange(k.sum()) - np.repeat(np.cumsum(k) - k, k)) / np.repeat(k - 1, k)
+                    puntos.append(np.repeat(a, k, axis=0) + np.repeat(b - a, k, axis=0) * t[:, None])
+            elif p[0] == "puntos":
+                puntos.append(s[ok])
+        puntos = np.concatenate(puntos)
+        hechas = (puntos[::len(puntos) // TOPE_PUNTOS_COPIAS + 1], np.concatenate(tris))
+        self._copias = (capas, dibujos, firma, hechas)
+        return hechas
+
     def _ubicar_cajas(self):
+        if self._cerrado or self.oculto:
+            return
         huella = self.huella_pantalla()
+        copias, rellenos = self.copias_pantalla() if self.cajas else (None, None)
         ocupadas = self._obstaculos_fijos()
         w, h = self.visor.width(), self.visor.height()
         for caja in self.cajas.values():
@@ -2162,9 +2258,12 @@ class GestorManipuladores(QObject):
                 choques = _choques(rect, huella) + 1000 * sum(
                     rect.intersects(o.adjusted(-AIRE_CAJAS_PX, -AIRE_CAJAS_PX, AIRE_CAJAS_PX, AIRE_CAJAS_PX))
                     for o in ocupadas)
-                if mejor is None or choques < mejor[0]:
-                    mejor = (choques, rect)
-                if choques == 0:
+                if mejor is not None and choques > mejor[0][0]:
+                    continue
+                nota = (choques, _choques(rect, copias) + _tapado(rect, rellenos))     # asas y tarjeta mandan sobre las copias
+                if mejor is None or nota < mejor[0]:
+                    mejor = (nota, rect)
+                if nota == (0, 0):
                     break
             caja.move(mejor[1].topLeft())
             ocupadas.append(mejor[1])
