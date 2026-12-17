@@ -345,13 +345,13 @@ def test_t06_un_texto_demasiado_largo_o_gigante_se_rechaza():
 def test_t07_las_longitudes_y_los_angulos_tienen_tope_al_usarse_en_un_paso():
     assert pa.LONGITUD_MAXIMA == bc.MEDIDA_MAXIMA
     assert pa.acotar(1e6, pa.LONGITUD) == 1e6 and pa.acotar(2e6, pa.ESCALAR) == 2e6
-    with pytest.raises(pa.ErrorExpresion, match="1 km"):
+    with pytest.raises(pa.ErrorExpresion, match=r"1\.000\.000 mm"):
         pa.acotar(2e6, pa.LONGITUD)
     with pytest.raises(pa.ErrorExpresion, match="ángulo"):
         pa.acotar(1e7, pa.ANGULO)
     assert pa.evaluar("2000000 mm") == 2e6                                       # el parámetro suelto puede valer más
     from omnicad.timeline.operaciones import Contexto
-    with pytest.raises(pa.ErrorExpresion, match="1 km"):
+    with pytest.raises(pa.ErrorExpresion, match=r"1\.000\.000 mm"):
         Contexto({}).evaluar("2000000 mm")
 
 
@@ -363,7 +363,7 @@ def test_t07_valores_absurdos_se_rechazan_sin_tocar_el_documento():
            entities=[{"type": "rectangle", "id": "R", "center": [50, 0], "width": 10, "height": 10}])
     llamar(s, "extrude", sketch="Q", profile=0, distance="p")                 # un paso que usa p
     r = falla(s, "set_parameter", name="p", expression="1e308 mm")
-    assert "1 km" in r["mensaje"]
+    assert "1.000.000 mm" in r["mensaje"]
     falla(s, "move_body", body="Cuerpo1", translate=[1e300, 0, 0])
     falla(s, "move_body", body="Cuerpo1", rotate=[1e9, 0, 0])
     falla(s, "extrude", sketch="Q", profile=0, distance=1e12)

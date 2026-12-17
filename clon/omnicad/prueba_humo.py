@@ -65,7 +65,8 @@ def _interfaz(v, r):
                                                    "UTILIDADES"], "Cinta: las 7 pestañas de Fusion")
     r.check(all(not a.isEnabled() for a in cinta.no_disponibles), "Cinta: lo no implementado aparece grisado (sin botones muertos)")
     menu_crear = cinta.pila.widget(0).findChildren(__import__("PySide6.QtWidgets", fromlist=["QMenu"]).QMenu)[0]
-    activos = [a.text().split("	")[0] for a in menu_crear.actions() if a.isEnabled() and a.text() and a.menu() is None]
+    activos = [a.text().split("	")[0] for a in menu_crear.actions() if a.isEnabled() and a.text() and a.menu() is None
+               and a.text() != "Reorganizar botones"]       # P-421: es del menú (ordena botones), no un comando
     reales = {a.text().split("	")[0] for a in v.acciones.values()}
     r.check({"Crear boceto", "Extruir", "Revolución", "Prisma rectangular"} <= set(activos) <= reales,
             f"CREAR ▾ habilita solo comandos reales: {activos}")

@@ -1057,13 +1057,13 @@ class MoverCopiar(Comando):
                       ayuda="Centro de giro: un punto o el centro de una cara o de un círculo. Sin selección: el centro de los cuerpos."),
             Seleccion("direccion", "Dirección", {"eje", "arista_lineal", "cara_plana", "plano"}, minimo=0,
                       visible_si=t("traslacion"), ayuda="Sin selección: ejes X, Y, Z del diseño."),
-            Seleccion("marco", "Alinear a", {"plano", "cara_plana"}, minimo=0, avanzado=True,
+            Seleccion("marco", "Alinear a", {"plano", "cara_plana"}, minimo=0,
                       visible_si=lambda v: v.get("tipo") == "libre" or (v.get("tipo") == "traslacion" and not v.get("direccion")),
                       ayuda="Plano o cara plana: la tríada y las distancias X, Y, Z siguen sus ejes. Sin selección: los del diseño."),
             Casilla("ejes_pieza", "Ejes del componente", avanzado=True,
                     visible_si=lambda v: v.get("objeto") == "componentes" and not v.get("marco") and (
                         v.get("tipo") == "libre" or (v.get("tipo") == "traslacion" and not v.get("direccion"))),
-                    ayuda="La tríada y las distancias X, Y, Z siguen los ejes del componente (como «Component XYZ» de Fusion), "
+                    ayuda="La tríada y las distancias X, Y, Z siguen los ejes del componente, "
                           "no los del diseño. Un componente sin mover tiene los del diseño."),
             Casilla("ejes_principales", "Ejes principales de la pieza", avanzado=True,
                     visible_si=lambda v: v.get("objeto") not in ("caras", "bocetos", "componentes") and not v.get("marco") and (
@@ -1712,7 +1712,7 @@ class Repartir(Comando):
                 Opciones("eje", "Eje", {"x": "X", "y": "Y", "z": "Z"}),
                 Opciones("modo", "Cómo repartir", MODOS_REPARTIR),
                 Expresion("separacion", "Separación", "0 mm", visible_si=lambda v: v.get("modo") == "separacion"),
-                Seleccion("eje_ref", "Otro eje", {"eje", "arista_lineal"}, minimo=0, avanzado=True,
+                Seleccion("eje_ref", "Otro eje", {"eje", "arista_lineal"}, minimo=0,
                           ayuda="Un eje de construcción o una arista recta en lugar de X, Y o Z.")]
 
     def construir(self, v, ctx):

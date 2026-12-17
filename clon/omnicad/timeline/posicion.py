@@ -7,7 +7,6 @@ la ventana y la API."""
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.optimize import least_squares
 
 from ..nucleo import geometria as geo
 from .operaciones import Contexto, ErrorOperacion
@@ -222,6 +221,7 @@ class Arrastre:
         abierto = lambda r: np.linalg.norm(r[3 * len(moviendo):]) / PESO_CIERRE        # noqa: E731
         inicial = abierto(residuo(x)) if self.lazos else 0.0
         if self.lazos:          # el amortiguado de abajo frena el avance a lo largo del lazo (el peso del cierre domina): región de confianza
+            from scipy.optimize import least_squares    # diferido: arrancar la app no importa scipy
             x = least_squares(residuo, np.clip(x, bajo, alto), bounds=(bajo, alto), max_nfev=ITERACIONES_LAZO * 4).x
         for _ in range(0 if self.lazos else ITERACIONES):
             r = residuo(x)

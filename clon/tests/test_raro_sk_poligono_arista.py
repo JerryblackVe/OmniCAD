@@ -52,7 +52,8 @@ def _abrir(app_qt, campo, texto):
     """Caja del campo abierta tras el primer clic; recoge avisos y excepciones al Aceptar."""
     lz = T._lienzo(app_qt)
     avisos = []
-    lz.mensaje.connect(avisos.append)
+    # P-472: la pista del paso siguiente no es un aviso del campo
+    lz.mensaje.connect(lambda m: m.endswith("(Esc cancela).") or avisos.append(m))
     lz.grab()
     lz.set_herramienta("poligono_arista")
     T._clic(lz, *ORIGEN)
