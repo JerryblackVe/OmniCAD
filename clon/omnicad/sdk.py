@@ -901,18 +901,36 @@ def _permitir_archivo(ruta):
         _LOG.exception("No se pudo anotar el archivo elegido")
 
 
+def _contenedor():
+    """El módulo que abre archivos al plugin confinado, o None si no hay confinamiento (Linux, macOS, sin AppContainer)."""
+    if sys.platform != "win32":
+        return None
+    from . import sdk_aislamiento_nativo as aislamiento
+    if not aislamiento.usa_appcontainer():
+        return None
+    from . import sdk_contenedor_windows as contenedor
+    return contenedor
+
+
+def abrir_para_vista(ruta):
+    """P-551: la persona acaba de elegir `ruta` en el diálogo de un campo «archivo» (su consentimiento, igual que Aceptar):
+    se le abre al plugin confinado, solo para leer, para que su `vista` la lea antes de Aceptar. Solo ese archivo y solo
+    si ya quedó en la lista de elegidos; crear uno nuevo para guardar sigue siendo al Aceptar."""
+    if (contenedor := _contenedor()) is not None and _archivo_permitido(ruta):
+        try:
+            contenedor.permitir_archivo(ruta, False)
+        except OSError:
+            _LOG.exception("No se pudo abrir al plugin el archivo elegido")
+
+
 def _abrir_elegidos(campos, valores):
     """B-1220: el sistema confina a los plugins y no los deja leer ni escribir lo de la persona. Lo que ella eligió en
     un campo «archivo» (el filtro es el mismo de siempre: `_archivo_permitido`) se le abre a él, ese archivo y no su
     carpeta; las carpetas no se abren. Un archivo nuevo para guardar se crea vacío: devuelve los que creó, para
     borrarlos si la acción falla."""
     creados = []
-    if sys.platform != "win32":
+    if (contenedor := _contenedor()) is None:
         return creados
-    from . import sdk_aislamiento_nativo as aislamiento
-    if not aislamiento.usa_appcontainer():
-        return creados
-    from . import sdk_contenedor_windows as contenedor
     for campo in campos:
         clave, _etiqueta, tipo, extras = partes_campo(campo)
         modo = extras.get("modo")

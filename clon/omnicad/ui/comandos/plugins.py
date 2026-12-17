@@ -777,6 +777,8 @@ def _archivo(panel, clave, extras):
             ruta = [os.path.normpath(r) for r in ruta] if modo == "varios" else os.path.normpath(ruta)
             for r in ruta if modo == "varios" else [ruta]:
                 _permitir_archivo(r)
+                if modo not in ("guardar", "carpeta"):
+                    _sdk.abrir_para_vista(r)       # P-551: la previa lo lee ya, no recién al Aceptar
             mostrar(ruta)
             panel._cambiar(clave, ruta)
 
