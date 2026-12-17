@@ -66,8 +66,8 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
   ninguna sesión de lo que está haciendo**. Solo un **bloqueante** (no puede trabajar, pierde trabajo o la app se
   cierra) entra en el momento, o antes si Gerardo dice «mandá».
 
-## Dónde se trabaja: en la PC (Gerardo, 2026-11-23)
-> **VPS fuera de uso desde 2026-12-11 (Gerardo: «se terminó el saldo»).** No se conecta, no se prende y no se manda trabajo ahí: las pruebas pesadas van en la PC (Linux, en WSL), de a una. Lo que otros documentos digan de la VPS queda suspendido hasta que Gerardo avise.
+## Dónde se trabaja: en el servidor de Oracle (Gerardo, 2026-12-17)
+> **Servidor de Oracle desde 2026-12-17 (Gerardo: «vamos a pasar toda la programación y las pruebas al vps»).** La programación y las pruebas van en `ssh omnicad-oracle` (Ubuntu 24.04); la PC queda para lo propio de Windows (app, medidas, instalador, E11) y como copia principal de `main`, que trae los commits del servidor con `git fetch` (el servidor no tiene claves de GitHub). Los ítems ya empezados en la PC se terminan ahí. Es la prueba de Oracle (USD 300, vence cerca del 2027-01-16): no pasar la cuenta a pago. Se copian `main`, ramas `item/*` y `docs/fusion_docs/`; nunca `historial-local`, `privado/`, `analisis/` ni `evidencias/`. La VPS de Google sigue muerta: lo que otros documentos digan de ella no vale para esta.
 - `main` vive en GitHub (remoto `origin`); la copia de trabajo es la PC de Gerardo (Windows, `D:\PROGRAMA`), con el
   Python del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows se miden en la PC.
 - Un worktree por ítem: `bash scripts/worktree_item.sh crear <ID>` (rama `item/<ID>`, carpeta `<repo>/.worktrees/<ID>`, dentro
