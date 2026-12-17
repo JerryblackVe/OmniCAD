@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-17 · B-1253.** En 0.2.0 faltaba B-180 (v0.3.0): con texto ya pide suprimir antes el componente; con lista de un paso daba el error genérico, corregido. `test_suprimir_tubo_usado_por_un_componente`.
 - **2026-12-17 · B-1249.** Repetido de B-172 (misma caída del 2/11, ya con guardia de malla vacía). Con su autoguardado y solevaciones recién creadas no cae (40 en Linux, 16 en Windows). Cubre `test_b172_propiedades_de_la_solevacion_sobre_malla_vacia_no_integran_la_malla`.
 - **2026-12-17 · Chat maestro (tras reinicio).** 5 sesiones cortadas, reactivadas. B-972 en main verificado en Oracle (ruff OK, 735 passed). Alta P-554.
 - **2026-12-17 · Actualizar y abrir.** El .bat del escritorio traía de la VPS de Google (muerta): `ultima_version.ps1` usa ahora el remoto `oracle`. Probado: llega al servidor.

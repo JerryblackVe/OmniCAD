@@ -9,6 +9,7 @@ from omnicad.ejemplo import crear_documento_ejemplo
 from omnicad.timeline.documento import Documento
 
 from omnicad.api import registro as cat
+from omnicad.api.sesion import Sesion
 
 VOL_PLACA = (60 * 40 - math.pi * 36) * 8 + math.pi * 16 * 12 - 2 / 3 * math.pi * 125
 
@@ -129,6 +130,20 @@ def test_aviso_no_deshace(s):
     assert ok(api.llamar(s, "get_timeline"))["steps"][1]["status"] == "suppressed"
     ok(api.llamar(s, "suppress_feature", {"feature": "op2", "suppressed": False}))
     assert ok(api.llamar(s, "get_timeline"))["steps"][1]["status"] == "ok"
+
+
+@pytest.mark.parametrize("como_lista", [False, True])
+def test_suprimir_tubo_usado_por_un_componente(como_lista):
+    """B-1253: el rechazo dice qué componente suprimir antes, también con una lista de un paso."""
+    s = Sesion()
+    boceto = ok(api.llamar(s, "create_sketch"))["sketch"]["id"]
+    ok(api.llamar(s, "draw_line", {"start_x": 0, "start_y": 0, "end_x": 50, "end_y": 0}))
+    tubo = ok(api.llamar(s, "create_pipe", {"path_sketch": boceto, "section_size": 5}))["feature"]["id"]
+    comp = ok(api.llamar(s, "create_component", {"bodies": [f"{tubo}.c1"]}))["feature"]["id"]
+    r = api.llamar(s, "suppress_feature", {"feature": [tubo] if como_lista else tubo})
+    assert r["error_kind"] == "BODY_NOT_FOUND" and "suprimir antes el componente" in r["mensaje"]
+    ok(api.llamar(s, "suppress_feature", {"feature": [comp, tubo]}))
+    assert not s.doc.estado_final.cuerpos
 
 
 def test_deshacer_y_rehacer(s):
