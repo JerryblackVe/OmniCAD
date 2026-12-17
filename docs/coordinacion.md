@@ -2,7 +2,14 @@
 
 Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13 por el plan de reorganización que aprobó Gerardo). `CLAUDE.md` deja la regla corta y enlaza acá.
 
-## Dónde se trabaja: en la PC (Gerardo, 2026-11-23)
+## Servidor de Oracle (la regla: `CLAUDE.md` › «Dónde se trabaja»)
+- Entrar: `ssh omnicad-oracle`; repo `~/OmniCAD`; un ítem por worktree: `bash scripts/worktree_item.sh crear <ID>` (antes, desde la PC: `git push oracle main`).
+- Tests, desde el `clon/` del worktree: `OMNICAD_TURNOS=1 ~/OmniCAD/clon/.venv/bin/python ../scripts/tests_afectados.py --correr` (con ventana: `xvfb-run -a` delante).
+- Suite: las 6 partes de `scripts/ci_tests.py` a la vez, cada una con `xvfb-run -a` y `OMNICAD_VALIDACION=comparar`: 34 min (17/12); ruff 1 s, humo 23 s. Rojos de Linux: B-1262 a B-1265.
+- Traer a la PC (remoto `oracle`, el servidor no tiene claves de GitHub): `git fetch oracle` y `git merge oracle/item/<ID>`.
+- `~/suite.sh` corre ruff, suite y humo juntos y deja todo en `~/suite/`.
+
+## En la PC (hasta 2026-12-17: hoy, solo lo propio de Windows y los ítems ya empezados)
 > **Historia: hasta 2026-11-23 existió una VPS** (`omnicad-vps`, Google Cloud, Ubuntu 24.04, 8 núcleos, 32 GB; ahí vivía `main` y corría `scripts/vigia_opencode.sh` en la crontab de la VPS, cada 20 min). Desde 2026-11-27 vuelve como banco de pruebas: ver «VPS» abajo.
 - `main` vive en GitHub (remoto `origin`); la copia de trabajo es la PC de Gerardo (Windows, `D:\PROGRAMA`), con el Python
   del venv: `clon/.venv/Scripts/python.exe`. La app, las mediciones en ms y lo propio de Windows corren directo en la PC.
