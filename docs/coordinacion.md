@@ -6,6 +6,7 @@ Procedimientos completos que antes vivían en `CLAUDE.md` (movidos el 2026-11-13
 - Entrar: `ssh omnicad-oracle`; repo `~/OmniCAD`; un ítem por worktree: `bash scripts/worktree_item.sh crear <ID>` (antes, desde la PC: `git push oracle main`).
 - Tests, desde el `clon/` del worktree: `~/OmniCAD/clon/.venv/bin/python ../scripts/tests_afectados.py --correr` (con ventana: `xvfb-run -a` delante).
 - Suite: las 6 partes de `scripts/ci_tests.py` a la vez, cada una con `xvfb-run -a` y `OMNICAD_VALIDACION=comparar`: 34 min (17/12); ruff 1 s, humo 23 s. Rojos de Linux: B-1262 a B-1265.
+- Aislamiento de plugins (B-1262): el servidor tiene el perfil `/etc/apparmor.d/omnicad-unshare`, que da `userns` solo a `/usr/bin/unshare`. Revertir: `sudo apparmor_parser -R` de ese archivo y borrarlo.
 - Traer a la PC (remoto `oracle`, el servidor no tiene claves de GitHub): `git fetch oracle` y `git merge oracle/item/<ID>`.
 - `~/suite.sh` (solo en el servidor, sin versionar) corre ruff, suite y humo juntos y deja todo en `~/suite/`.
 
