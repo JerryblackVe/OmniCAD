@@ -146,11 +146,12 @@ Parcial 3. Especificación: [brechas_rhino.md](../referencia/brechas_rhino.md).
 
 ## Boceto (auditoría contra la ayuda de Fusion, 2026-10-23)
 
-Abierto 4 · Parcial 2 · Sin verificar 1. Plan por fases: [plan_boceto.md](../plan_boceto.md). P-73: fase 2 de [auditoria_boceto_crear_modificar.md](../auditoria_boceto_crear_modificar.md).
+Abierto 5 · Parcial 2 · Sin verificar 1. Plan por fases: [plan_boceto.md](../plan_boceto.md). P-73: fase 2 de [auditoria_boceto_crear_modificar.md](../auditoria_boceto_crear_modificar.md).
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
-| P-76 | Boceto y texto extruible sobre caras curvas | Abierto | Alta | Fases F0 a F4 del [plan](../plan_boceto_caras_curvas.md); base H-109 y H-98. | video PhyCAD 04:06 | 2026-11-08 |
+| P-76 | Boceto y texto extruible sobre caras curvas | Abierto | Alta | Fases F0 a F4 (F5 es P-552) del [plan](../plan_boceto_caras_curvas.md); base H-109 y H-98. | video PhyCAD 04:06 | 2026-11-08 |
+| P-552 | Boceto sobre caras curvas: dibujar con el mouse directo sobre la curva (F5) | Abierto | Media | Fase F5 del [plan](../plan_boceto_caras_curvas.md), después de F0 a F3 (P-76) | Pedido de Gerardo (idea 16) | 2026-12-17 |
 | BOC-80 | Verificar las ayudas del boceto 3D contra Fusion real | Sin verificar | Media | Mirar en Fusion cruces solo en pantalla y tangentes fuera del plano. | omnicad/restricciones/inferencia3d.py; tests/test_inferencia3d.py | 2026-11-01 |
 | BOC-49 | Acelerar el rearmado del índice de ayudas con miles de entidades | Parcial | Media | Medir el costo restante y vectorizarlo o pasarlo a Rust si pesa en uso real. | clon/tests/test_boc49_indice_incremental.py; clon/omnicad/restricciones/inferencia.py | 2026-11-13 |
 

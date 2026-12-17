@@ -107,6 +107,16 @@ proyección en cilindro y cono (deforma) · editor curvo por defecto (ver decisi
 Mismo gesto con la proyección que ya existe y el aviso «Acá las medidas se estiran» (la esfera no se desenrolla).
 **Listo cuando:** cuadrado 10×10 sobre esfera R=20 da sólido válido y la tarjeta muestra el estiramiento.
 
+### F5 · Dibujar directo sobre la curva (L o más; pedida por Gerardo el 2026-12-17)
+Después de F0–F3 (cilindro y cono; no depende de F4). El mouse toca la cara y `a_hoja` lo lleva a la hoja: el
+boceto, el solver y las cotas siguen siendo los mismos, y la hoja plana de F2 queda como segunda vista.
+1. El editor de boceto pasa `a_px`/`a_mm` (`ui/modo_boceto.py`) por el mapa: figuras, imanes, asas, cotas y
+   restricciones se ven y se tocan sobre la cara. Se gira la pieza para seguir dibujando.
+2. Cerca de la silueta de la cara cuesta apuntar: la cámara acompaña o se avisa en 1 renglón.
+- **Listo cuando:** las herramientas de boceto funcionan sobre cilindro y cono con las mismas medidas que en la hoja
+  plana (≤ 0,001 mm), `tests/test_fluidez.py` verde, prueba como usuario y captura de Windows mirada (regla 20).
+- **Riesgo:** velocidad del boceto (prioridad 1); el tamaño del cambio en el editor no está medido.
+
 ## Casos borde
 
 | Caso | Qué se hace |
@@ -127,7 +137,7 @@ Mismo gesto con la proyección que ya existe y el aviso «Acá las medidas se es
 
 ## Decisiones de Gerardo (2)
 
-1. **Dónde se dibuja.** Recomendado: en la hoja plana, con el dibujo puesto en vivo sobre la pieza (reusa todo el
-   editor; M). Alternativa: con el mouse directo sobre la curva (L o más; rehace `a_px`/`a_mm` y arriesga la velocidad).
+1. **Dónde se dibuja. Decidido (2026-12-17):** primero en la hoja plana, con el dibujo puesto en vivo sobre la
+   pieza (F2); después, con el mouse directo sobre la curva (F5).
 2. **Esfera y forma libre (F4).** Recomendado: después de usar F0–F3; hoy ya sale con Repujado, con medidas
    estiradas. Alternativa: en la misma tanda.
