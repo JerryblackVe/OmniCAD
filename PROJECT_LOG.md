@@ -10,6 +10,7 @@
   Al integrar: `git fetch oracle`, merge de `oracle/item/<ID>`, probar, mirar UI en Windows (regla 20), `git push oracle main`; B-972 se mide en Windows.
   Sigue: Mover B-1189..B-1194 (tras B-1257), B-337, idea 16, SDK P-536..P-545 y B-1240, brazo B-1248, B-1251..B-1253.
   Pendiente: página de seguimiento sin refrescar; el cambio de la regla 6 pedido en «IDEAS OMINCAD» necesita el OK de Gerardo.
+- **2026-12-17 · B-1257 + B-1259.** Las cajas de valor esquivan las copias (previa, tarjeta de plugin y cuerpos de un patrón) y las asas rellenas. `test_b1257_cajas_copias.py` (10). De cerca (captura de Windows del maestro) la caja ahora va al lugar libre más cercano de la vista. Sin integrar: rama `item/B-1257`.
 - **2026-12-17 · Máquina Oracle.** Prueba de 30 días: `ssh omnicad-oracle` (12 hilos, 64 GB, Ubuntu 24.04), manejada con `oci`. SSH verificado; proyecto instalado (db116197).
 - **2026-12-17 · B-1246 + B-1247.** `ops_ensamblar`: el marco de una unión viaja con su componente 2; el vínculo arrastra lo unido después; el hijo llevado por su padre no avisa. `test_b1246_union_hija_vinculo.py` (rojo antes), repro OK. Rama item/B-1246; falta merge.
 - **2026-12-17 · B-1242.** Rojos viejos en verde: B-1150 repuesto (lo borró el merge d5376723), scipy diferido, OCP solo en `nucleo`, selecciones a la vista (menos «Cuerpo» de primitivas, P-473), humo y tests viejos (P-472, P-468, B-1195, B-1184/B-1204). Verif.: ruff OK, 155 archivos de tests en verde, humo OK.
@@ -2649,6 +2650,8 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 
 ## Lecciones aprendidas
 - [2026-12-17] Antes de creer un benchmark de extrusión, imprimir el perfil elegido y su área, y contar que corre la función que se arregla. · Evidencia: B-972, `profile=0` era un círculo suelto (fila falsa en 11ea3203).
+- [2026-12-17] UI de cajas/visor: capturar al zoom con que abre el comando, no solo encuadrado; en B-1257 «tapado 0» encuadrado escondía cajas sobre la pieza de cerca. · Evidencia: evidencias/B-1257/windows_patron_fila.png.
+- [2026-12-17] Una caché comparada por identidad no puede incluir `frozenset()` recién creado: nunca acierta; usar None y medir. · Evidencia: perfil de `copias_pantalla`, 292 → 8 ms.
 - [2026-12-17] El `marco` de una unión es un marco en el mundo apoyado en su componente 2: quien mueva ese componente lo mueve (`_mover_componentes`). · Evidencia: `tests/test_b1246_union_hija_vinculo.py`.
 - [2026-12-17] Si un conflicto se resuelve tomando el archivo entero de una rama, correr también los tests del ítem pisado. · Evidencia: d5376723 borró B-1150 de `timeline/documento.py`; `tests/test_b1135_componente_activo.py` en rojo.
 - [2026-12-17] `GProp` por defecto erra con splines de varios tramos (también en una extrusión simple): medir propiedades sobre `_partida_en_nudos` y contrastar con una referencia que no integre con OCC. · Evidencia: test_b1245.

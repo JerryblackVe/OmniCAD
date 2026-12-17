@@ -374,6 +374,9 @@ class ControlesEnVista(QObject):
         except Exception as exc:        # el error del plugin: un renglón, y la tarjeta sigue andando
             pintar(self.visor, CAPA_TARJETA, ())
             aviso = f"⚠ Vista del plugin: {exc}"
+        gestor = getattr(self.panel, "manipuladores", None)
+        if gestor is not None:
+            gestor._ubicar_cajas()          # B-1257: las cajas esquivan las copias recién dibujadas
         if aviso and aviso != self._aviso:
             self.panel._mostrar(aviso if len(aviso) <= 60 else aviso[:59] + "…", aviso=True)
         self._aviso = aviso
