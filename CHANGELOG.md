@@ -150,6 +150,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Ensamblar › Uniones en cadena:** al accionar una unión, las piezas unidas a otra que se mueve por un vínculo quedan donde muestra el Estudio de movimiento, sin importar en qué orden creaste el vínculo; y ya no avisa «Otra unión ya mueve el componente 1» cuando a la pieza solo la arrastra su componente padre.
 - **Boceto › Restricciones:** los símbolos de restricción se ven como cajitas con borde rojo y el símbolo adentro, sobre cualquier fondo (claro, oscuro o la cara del perfil), y los puntos del boceto llevan halo oscuro para no perderse sobre el perfil claro.
 - **Plugins en ventanas angostas:** la barra de botones de un plugin pasa a más filas en vez de cortarse por los dos lados, y una tabla ancha en un panel de plugin se recorre con su barra horizontal (antes escondía columnas).
 - **Plugins aislados:** un plugin ya puede leer y escribir el archivo que elegís en su tarjeta (por ejemplo, para exportar una tabla); nada más de esa carpeta.
