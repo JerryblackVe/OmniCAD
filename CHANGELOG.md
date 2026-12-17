@@ -150,6 +150,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Mover/copiar › Girar con eje:** al girar alrededor de un eje, la pieza muestra una sola manija sobre un círculo punteado con marcas cada 90° y el cartel con los grados, como Fusion.
 - **Mover/copiar › tríada según la vista:** mirando de frente a un eje (vista superior, frontal o lateral) la tríada deja solo los otros dos ejes, el plano entre ellos y un arco de giro, como Fusion; en la vista inclinada sigue completa.
 - **Mover/copiar › enganche:** al arrastrar la tríada libre, un anillo azul marca el punto de otro cuerpo al que se engancha.
 - **Plugins con dibujo lento:** si la vista previa de un plugin tarda, el plugin ya no se detiene: la tarjeta sigue abierta y el dibujo aparece cuando está listo.

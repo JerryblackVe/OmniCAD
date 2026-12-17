@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-17 · P-488.** Girar con «Eje»: `AnilloAngulo` con `caja_siempre` en lugar del `Angulo` simple (`_asas`). `tests/test_p488_girar_con_eje.py`.
 - **2026-12-17 · P-486.** Tríada compacta según la vista: de frente a un eje (|R[2]·eje|>0,985) solo 2 ejes + 1 plano + 1 arco (`Triada._eje_de_frente`). `tests/test_p486_triada_segun_vista.py`.
 - **2026-12-17 · P-490.** Anillo azul en el punto de enganche al arrastrar la tríada: sobrevive al rearmado de las asas de cada cuadro (`actualizar`) y se dibuja con `_anillo`. `test_p453_iman_mover.py::test_p490_*`.
 - **2026-12-17 · Traspaso OmniCAD · Chat maestro.** En main (PC y `oracle`, sin push a GitHub): B-1249, B-1257+B-1259, B-1266, B-972 paso 2, B-337 (Parcial).

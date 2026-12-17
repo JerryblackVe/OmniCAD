@@ -1318,8 +1318,8 @@ class MoverCopiar(Comando):
                 return []
             d = mp.unitario(d)
             pie = np.asarray(punto, float) + d * float((centro - punto) @ d)
-            radio = float(np.linalg.norm(centro - pie))
-            return [mp.Angulo("angulo", pie, d, centro - pie, radio if radio > 1e-6 else None)]
+            # P-488: como Fusion, una sola manija sobre un círculo punteado con marcas cada 90° y el cartel con los grados
+            return [mp.AnilloAngulo("angulo", pie, d, centro - pie, caja_siempre=True)]
         if tipo == "punto_a_posicion":
             # B-1189: con la posición sin tocar («0 mm» en los tres) la tríada nace en el centro del sólido, como en los demás tipos
             intacta = all(str(v.get(k) or "0 mm").strip() in ("0", "0 mm") for k in "xyz")

@@ -432,7 +432,8 @@ def test_mover_trasladar_con_direccion_y_girar(app_qt):
     panel.set_valor("tipo", "rotacion")
     panel.set_valor("eje", [eje_z])
     angulo = _manip(panel, "angulo:angulo")
-    assert angulo.radio == pytest.approx(np.hypot(10, 10))
+    from omnicad.ui import manipuladores as mp
+    assert isinstance(angulo, mp.AnilloAngulo) and np.allclose(angulo.centro[:2], 0)     # P-488: el anillo gira sobre el eje Z
     panel.cancelar()
 
 
