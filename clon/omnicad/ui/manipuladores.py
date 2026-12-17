@@ -59,7 +59,7 @@ LARGO_FLECHA, LARGO_PUNTA, RADIO_PUNTA = 70.0, 18.0, 6.5     # píxeles
 LARGO_TRIADA = 120.0
 RADIO_ANGULO = 60.0
 CAPA, CAPA_PREVIA = "manipuladores", "previa_comando"
-CAPAS_COPIAS = (CAPA_PREVIA, "plugin_tarjeta")      # B-1257: la previa del comando y los dibujos de la tarjeta de un plugin
+CAPA_DE_PLUGIN = "plugin_tarjeta"      # B-1257: los dibujos de la tarjeta de un plugin (sus copias fantasma)
 VISIBLE_MIN = 0.7                      # fracción mínima del largo de un eje que se ve en pantalla (el resto, inclinado)
 APUNTA_A_CAMARA = 0.35                # por debajo, la recta real casi no se mueve en pantalla: se arrastra siguiendo la flecha dibujada
 CONTORNO = (0.07, 0.07, 0.09)          # contorno oscuro bajo toda línea del asa: la separa del fondo y del modelo
@@ -1695,6 +1695,7 @@ _CARAS_CAJA = np.array([(0, 1, 3), (0, 3, 2), (4, 5, 7), (4, 7, 6), (0, 1, 5), (
 
 def _liviana(vertices):
     """La malla de una copia tal cual; si es grande, los 12 triángulos de su caja."""
+    # shortcut: un solo dibujo con muchas copias queda como UNA caja y tapa sus huecos; separar por copia si molesta.
     v = np.asarray(vertices, float).reshape(-1, 3)
     if len(v) <= 3 * TOPE_TRIANGULOS_COPIA:
         return v
@@ -1728,10 +1729,10 @@ def _tapado(rect, tris):
     return dentro
 
 
-def _candidatos_caja(ancho, alto):
+def _candidatos_caja(ancho, alto, lejos=()):
     """Desplazamientos (dx, dy) de la esquina de la caja respecto del punto al que pertenece, del más cercano al más lejano."""
     salida = []
-    for d in (14, 30, 56, 90):
+    for d in (14, 30, 56, 90, *lejos):
         salida += [(d, -alto - 6), (d, -alto / 2), (d, 6), (-ancho - d, -alto - 6), (-ancho - d, -alto / 2),
                    (-ancho - d, 6), (-ancho / 2, -alto - d), (-ancho / 2, d)]
     return salida
@@ -2198,11 +2199,11 @@ class GestorManipuladores(QObject):
     def copias_pantalla(self):
         """(puntos Nx2 sobre las líneas y marcas, triángulos Mx3x2) en pantalla de las copias de la previa (B-1257)."""
         guardadas = getattr(self.visor, "_capas", {})
-        capas = [guardadas.get(n) for n in CAPAS_COPIAS]
-        cuerpos = None                  # solo en los patrones: en Extruir el cuerpo de la previa es lo que se edita
-        if getattr(self.comando, "COPIAS_EN_PREVIA", False):
-            cuerpos = getattr(self.visor, "cuerpos_de_previa", None)
-        capas += [getattr(self.visor, "_mallas", None), cuerpos]
+        # En los patrones, además, su dibujo de previa y los cuerpos (original y copias); en los demás comandos la
+        # previa es lo que se está editando y la caja va al lado.
+        patron = getattr(self.comando, "COPIAS_EN_PREVIA", False)
+        capas = [guardadas.get(CAPA_DE_PLUGIN), guardadas.get(CAPA_PREVIA) if patron else None,
+                 getattr(self.visor, "_mallas", None) if patron else None]
         firma = self._firma_camara()
         iguales = self._copias is not None and all(a is b for a, b in zip(self._copias[0], capas, strict=True))
         if iguales and self._copias[2] == firma:
@@ -2210,8 +2211,8 @@ class GestorManipuladores(QObject):
         if iguales:
             dibujos = self._copias[1]       # solo se movió la cámara: las cajas de las mallas ya están hechas
         else:
-            dibujos = [p for capa in capas[:-2] if capa for p in capa]
-            dibujos += [("tris", x["v"]) for x in capas[-2] or () if x["id"] in (cuerpos or ())]
+            dibujos = [p for capa in capas[:2] if capa for p in capa]
+            dibujos += [("tris", x["v"]) for x in capas[2] or ()]
             dibujos = [(p[0], _liviana(p[1]) if p[0] in ("tris", "silueta") else p[1]) for p in dibujos if len(p[1])]
         puntos, tris = [np.zeros((0, 2))], [np.zeros((0, 3, 2))]
         for p in dibujos:
@@ -2251,7 +2252,8 @@ class GestorManipuladores(QObject):
             caja.resize(caja.width(), caja.sizeHint().height())
             ancho, alto = caja.width(), caja.height()
             mejor = None
-            for dx, dy in _candidatos_caja(ancho, alto):
+            lejos = (140, 200) if len(copias) or len(rellenos) else ()      # entre copias, el hueco puede estar más allá
+            for dx, dy in _candidatos_caja(ancho, alto, lejos):
                 x = int(max(2, min(w - ancho - 2, s[0][0] + dx)))
                 y = int(max(2, min(h - alto - 2, s[0][1] + dy)))
                 rect = QRect(x, y, ancho, alto)

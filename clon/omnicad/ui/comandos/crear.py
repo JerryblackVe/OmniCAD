@@ -1574,7 +1574,7 @@ class _Patron(Comando):
                               "circular": ("Patrón circular", "patron_circular_3d"),
                               "ruta": ("Patrón en trayectoria", "patron_ruta"),
                               "puntos": ("Patrón en puntos", "patron_puntos")})
-    COPIAS_EN_PREVIA = True        # B-1257: los cuerpos nuevos de la previa son copias: las cajas de valor los esquivan
+    COPIAS_EN_PREVIA = True        # B-1257: las cajas de valor esquivan la pieza, sus copias y su dibujo de previa
 
     def campos(self, ctx):
         return ([Opciones("forma", "Tipo de patrón", FORMAS_PATRON, self.FORMA)]

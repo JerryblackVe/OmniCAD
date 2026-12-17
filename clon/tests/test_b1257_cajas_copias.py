@@ -31,6 +31,7 @@ def _sobre(gestor, rect, margen=60):
 def _extruir():
     doc = _doc_rectangulo()
     panel, visor, _ = _panel(Extruir(), doc, {"perfiles": [_perfil(doc)], "distancia": "10 mm"})
+    panel.manipuladores.comando.COPIAS_EN_PREVIA = True          # como en un patrón: su previa son copias
     panel.manipuladores.redibujar()
     (rect,) = panel.manipuladores.rectangulos_cajas().values()
     return panel, visor, panel.manipuladores, rect
@@ -85,27 +86,39 @@ def test_las_asas_rellenas_y_sus_marcas_cuentan_en_la_huella():
     assert len(mp._huella([("puntos", tri, None, 4)])) == 3
 
 
-def test_en_un_patron_las_cajas_esquivan_los_cuerpos_copiados(app_qt):  # noqa: F811
+def _previa(panel):
+    panel._t_previa.stop()
+    panel._calcular_previa()
+
+
+def test_en_un_patron_las_cajas_esquivan_los_cuerpos_tambien_despues_de_cambiar_la_separacion(app_qt):  # noqa: F811
     doc = _doc_caja()
     cuerpo = next(iter(doc.estado_final.cuerpos.values()))
     caja = hit_desde_ref({"tipo": "cuerpo", "cuerpo": cuerpo.id}, doc.estado_final)
     eje = hit_desde_ref({"tipo": "eje", "id": "X"}, doc.estado_final)
-    panel, visor, _ = _panel(PatronRectangular(), doc, {"cuerpos": [caja], "dir1": [eje], "n1": 4, "d1": "45 mm",
+    panel, visor, _ = _panel(PatronRectangular(), doc, {"cuerpos": [caja], "dir1": [eje], "n1": 8, "d1": "45 mm",
                                                         "distribucion": "espaciado"})
     panel.previa.connect(visor.set_modelo)
-    panel._t_previa.stop()
-    panel._calcular_previa()
+    _previa(panel)
     gestor = panel.manipuladores
-    assert len(visor.cuerpos_de_previa) == 3 and gestor.rectangulos_cajas()
-    assert len(gestor.copias_pantalla()[1]) > 0 and _tapa(gestor) == 0
+    assert len(visor.cuerpos_de_previa) == 7 and gestor.rectangulos_cajas()
+    antes = gestor.copias_pantalla()[1]
+    assert len(antes) > 0 and _tapa(gestor) == 0
+    panel.valores["d1"] = "70 mm"
+    _previa(panel)
+    despues = gestor.copias_pantalla()[1]
+    assert despues is not antes and despues[..., 0].max() != antes[..., 0].max() and _tapa(gestor) == 0
 
 
-def test_en_extruir_el_cuerpo_de_la_previa_no_corre_la_caja(app_qt):  # noqa: F811
+def test_fuera_de_un_patron_la_previa_del_comando_no_corre_la_caja(app_qt):  # noqa: F811
     panel, visor, gestor, antes = _extruir()
+    gestor.comando.COPIAS_EN_PREVIA = False
     panel.previa.connect(visor.set_modelo)
     panel._t_previa.stop()
     panel._calcular_previa()
-    assert visor.cuerpos_de_previa and len(gestor.copias_pantalla()[1]) == 0
+    (sin_copias,) = gestor.rectangulos_cajas().values()
+    gestor.mostrar_previa([("tris", _sobre(gestor, sin_copias), (1, 0, 0), 0.3)])
+    assert list(gestor.rectangulos_cajas().values()) == [sin_copias] and len(gestor.copias_pantalla()[1]) == 0
 
 
 def test_una_copia_con_malla_grande_cuenta_como_su_caja():
