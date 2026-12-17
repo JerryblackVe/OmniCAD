@@ -13,7 +13,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 |---|---|---|
 | sdk-asas | B-1189 a B-1194 | Refinar Mover (sin abrir: espera la prueba de sesión en el servidor) |
 | sdk-motor | — | B-1266 en main; libre |
-| sdk-resto | B-337 | Velocidad: abrir más rápido un STEP grande (Oracle) |
+| sdk-resto | — | B-337 Parcial (base 13,99 s, meta 9,8 s no alcanzada); libre |
 | oracle-prueba | B-1253 | `suppress_feature` de un tubo dentro de un componente falla (sesión SSH en Oracle; B-1249 cerrado como repetido) |
 | componentes-graves | B-972 | Unir lento en «paleta lucia»: primera mejora en main; falta descartar vecinos sin mallar la tapa entera (Oracle) |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
