@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-17 · Máquina Oracle.** Prueba de 30 días: `ssh omnicad-oracle` (12 hilos, 64 GB, Ubuntu 24.04), manejada con `oci`. SSH verificado; el proyecto aún no está instalado.
 - **2026-12-17 · B-1242.** Rojos viejos en verde: B-1150 repuesto (lo borró el merge d5376723), scipy diferido, OCP solo en `nucleo`, selecciones a la vista (menos «Cuerpo» de primitivas, P-473), humo y tests viejos (P-472, P-468, B-1195, B-1184/B-1204). Verif.: ruff OK, 155 archivos de tests en verde, humo OK.
 - **2026-12-17 · Traspaso B-1242.** Rama item/B-1242 sin merge ni push. Falta: integrar y correr la suite de noche.
 - **2026-12-16 · UX-TARJETAS en main.** Unida la UI nueva; arreglados avisos con «…», panel Carácter angosto y recálculo al deshacer (SDK). 19 rojos viejos: B-1242.
