@@ -11,11 +11,12 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| sdk-asas | B-1189 a B-1194 | Refinar Mover (sin abrir: espera la prueba de sesión en el servidor) |
-| sdk-motor | — | B-1266 en main; libre |
-| sdk-resto | — | B-337 Parcial (base 13,99 s, meta 9,8 s no alcanzada); libre |
-| oracle-prueba | B-1253 | `suppress_feature` de un tubo dentro de un componente falla (sesión SSH en Oracle; B-1249 cerrado como repetido) |
-| componentes-graves | B-972 | Unir lento en «paleta lucia»: primera mejora en main; falta descartar vecinos sin mallar la tapa entera (Oracle) |
+| oracle-b1253 | B-1253 | `suppress_feature` de un tubo dentro de un componente falla (B-1249 cerrado como repetido) |
+| oracle-mover | B-1205 + P-490, P-486, P-488 | Mover/copiar: modo Componentes, marcador de enganche y tríada como Fusion |
+| oracle-b1251 | B-1251 | Hijos y agujeros creados después de una unión no la siguen |
+| oracle-b1240 | B-1240 | Cortar un sólido con una cara como herramienta falla |
+| oracle-prefs | B-1172 + B-1187, después B-1174 + B-1176 + B-1177 | Preferencias: borra atajos y cinta, selectores que no abren, página Atajos |
+| sin sesión | B-972 | Unir lento en «paleta lucia»: paso 2 en main sin cambio en la pieza real (Windows); falta descartar vecinos sin mallar la tapa entera |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | P-268 (VM limpia), B-1119 (Ubuntu 22.04) | Esperan hardware de Gerardo |
 
@@ -41,8 +42,6 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | 16 | B8 | Smart Gizmo (Gerardo 11/12): Mover/copiar con los ejes de la pieza |
 | 17 | B7 | Smart Gizmo (Gerardo 11/12): Enganche al arrastrar la tríada |
 | 19 | P-436 | Smart Gizmo (Gerardo 11/12): Aviso de choque o contacto al mover |
-| 20 | B-1172 + B-1187 | Revisión de UI (Gerardo 13/12, detrás del SDK): Aceptar sin editar borra atajos y cinta; Exportar/Importar sin selector (se arreglan juntos) |
-| 21 | B-1174 + B-1176 + B-1177 | Revisión de UI: página Atajos (filtro, «Volver al de fábrica», mensajes de choque) |
 | 22 | B-1178, B-1175, B-1180, B-1181, UX-6, H-123 a H-125 | Revisión de UI: Aceptar sin selección, Cancelar tras Aplicar, ayuda en Alto contraste, accesibilidad. B-1173 y B-1179 los decide Gerardo |
 | 23 | P-495 → P-496 → P-497 | Modo simple («Diseño C», Gerardo 13/12): nombres cotidianos, tarjeta simple, íconos; después del SDK probado |
 | 99 | B-478 → H-121 → B-1077 → H-122 | **Solevación, la última de la cola (Gerardo, 12/12)**: no se toma hasta terminar todo lo demás |
