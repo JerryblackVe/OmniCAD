@@ -1901,6 +1901,11 @@ class OpCombinar(Operacion):
             raise ErrorOperacion("El objetivo no puede ser también herramienta.")
         if any(isinstance(c.forma, Malla) for c in (objetivo, *herramientas)):     # B-347: antes, TypeError del kernel
             raise ErrorOperacion("Combinar no toma mallas: usá Combinar mallas.")
+        # B-1240: como en Fusion, un sólido se combina solo con sólidos (intersecar lo dejaba en una cara, sin volumen)
+        sin_volumen = next((h for h in herramientas if not geo.solidos(h.forma) and not geo.esta_vacia(h.forma)), None)
+        if sin_volumen is not None and geo.solidos(objetivo.forma):
+            raise ErrorOperacion(f"⚠ {sin_volumen.nombre} es una superficie (sin volumen): para partir "
+                                 f"{objetivo.nombre} usá Dividir cuerpo.")
         forma_objetivo = objetivo.forma
         formas = {h.id: h.forma for h in herramientas}
         holgura = ctx.evaluar(self.p.get("holgura") or "0 mm") if self.p["operacion"] == "cortar" else 0.0

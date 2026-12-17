@@ -864,7 +864,7 @@ def boolean_operation(sesion, target: str, tools: list[str], operation: Literal[
                       other_part: Literal["printed", "metal"] = "printed"):
     """
     target: cuerpo objetivo (id o nombre).
-    tools: cuerpos herramienta (ids o nombres).
+    tools: cuerpos herramienta (ids o nombres). Si el objetivo es un sólido, tienen que ser sólidos: para partirlo con una superficie o una cara, split_body.
     operation: "join", "cut" o "intersect".
     keep_tools: true para conservar los cuerpos herramienta.
     print_clearance: solo con cut: mm por lado que se agranda la herramienta antes de cortar (el hueco queda con juego); "general" = la de Preferencias (impresion/holgura_mm). La herramienta conservada no cambia.

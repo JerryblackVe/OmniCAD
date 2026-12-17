@@ -150,6 +150,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Combinar con una superficie:** cortar, unir o intersecar un sólido con una cara o una superficie ahora avisa en una línea que no tiene volumen y manda a Dividir cuerpo; antes daba «falló en el kernel» y, al intersecar, dejaba el sólido vacío sin avisar.
 - **Plugins con dibujo lento:** si la vista previa de un plugin tarda, el plugin ya no se detiene: la tarjeta sigue abierta y el dibujo aparece cuando está listo.
 - **Cajas de valor de las asas:** en un patrón o con la previa de un plugin van al lugar libre más cercano, sin tapar la pieza ni sus copias, aunque la vista esté muy cerca. Si no queda ningún lugar libre, quedan junto a su asa.
 - **Ensamblar › Uniones en cadena:** al accionar una unión, las piezas unidas a otra que se mueve por un vínculo quedan donde muestra el Estudio de movimiento, sin importar en qué orden creaste el vínculo; y ya no avisa «Otra unión ya mueve el componente 1» cuando a la pieza solo la arrastra su componente padre.
