@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-17 · B-1249.** Repetido de B-172 (misma caída del 2/11, ya con guardia de malla vacía). Con su autoguardado y solevaciones recién creadas no cae (40 en Linux, 16 en Windows). Cubre `test_b172_propiedades_de_la_solevacion_sobre_malla_vacia_no_integran_la_malla`.
 - **2026-12-17 · Máquina Oracle.** Prueba de 30 días: `ssh omnicad-oracle` (12 hilos, 64 GB, Ubuntu 24.04), manejada con `oci`. SSH verificado; proyecto instalado (db116197).
 - **2026-12-17 · B-1246 + B-1247.** `ops_ensamblar`: el marco de una unión viaja con su componente 2; el vínculo arrastra lo unido después; el hijo llevado por su padre no avisa. `test_b1246_union_hija_vinculo.py` (rojo antes), repro OK. Rama item/B-1246; falta merge.
 - **2026-12-17 · B-1242.** Rojos viejos en verde: B-1150 repuesto (lo borró el merge d5376723), scipy diferido, OCP solo en `nucleo`, selecciones a la vista (menos «Cuerpo» de primitivas, P-473), humo y tests viejos (P-472, P-468, B-1195, B-1184/B-1204). Verif.: ruff OK, 155 archivos de tests en verde, humo OK.
