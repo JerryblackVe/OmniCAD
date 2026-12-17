@@ -15,7 +15,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 | sdk-motor | B-1266 | Una vista lenta mata al plugin aislado (Oracle) |
 | sdk-resto | B-337 | Velocidad: abrir más rápido un STEP grande (Oracle) |
 | sdk-enlaces | B-1249 | Cierre por violación de acceso en `get_physical_properties` sobre solevación (Oracle) |
-| componentes-graves | B-972 | Unir lento en «paleta lucia» (Oracle; se mide en Windows) |
+| componentes-graves | B-972 | Unir lento en «paleta lucia»: primera mejora en main; falta descartar vecinos sin mallar la tapa entera (Oracle) |
 | e11-componentes | Mover, prueba con mouse real | Probar todo Mover/copiar con mouse real y vistas (sin código); Fusion + B-1072 y Solevación quedan para el final |
 | sin sesión | P-268 (VM limpia), B-1119 (Ubuntu 22.04) | Esperan hardware de Gerardo |
 
