@@ -242,6 +242,14 @@ def _disco(visor, centro, radio, color, borde=None):
     return prims
 
 
+def eje_de_frente(g, ejes):
+    """P-486: índice del eje de `ejes` (filas) hacia el que mira la cámara (vista superior, frontal…), o None si está inclinada."""
+    R = getattr(g.visor, "R", None)
+    if R is None:
+        return None
+    return next((i for i in range(3) if abs(float(np.asarray(ejes[i], float) @ np.asarray(R[2], float))) > 0.985), None)
+
+
 def _anillo(visor, centro, radio, color):
     """Circunferencia de cara a la cámara (el marcador azul del enganche de Fusion)."""
     R = getattr(visor, "R", np.identity(3))
@@ -789,7 +797,9 @@ class AnilloAngulo(Angulo):
     def _r(self, g):
         return self.RADIO * self.esc(g, self.centro)
 
-    def __init__(self, clave, centro, eje, inicio, sigue=None, hacia_camara=False, caja_siempre=False, giro=None, **kw):
+    def __init__(self, clave, centro, eje, inicio, sigue=None, hacia_camara=False, caja_siempre=False, giro=None,
+                 de_frente=None, **kw):
+        self.de_frente = de_frente      # P-486: (ejes, i): sin dibujo ni asa si la vista mira de frente a otro eje que el i
         self.giro = giro      # B-1117: función g → matriz 3×3 que lleva el anillo al eje en que su ángulo gira de verdad
         self.caja_siempre = caja_siempre        # B-468: el asa principal (Revolución) deja su caja abierta, como Fusion
         super().__init__(clave, centro, eje, inicio, caja="arrastre", **kw)
@@ -817,8 +827,14 @@ class AnilloAngulo(Angulo):
         self._seguir(g)
         return super().asa(g)
 
+    def _oculto(self, g):
+        frente = None if self.de_frente is None else eje_de_frente(g, self.de_frente[0])
+        return frente is not None and frente != self.de_frente[1]
+
     def dibujar(self, g, activo):
         self._seguir(g)
+        if self._oculto(g):
+            return []
         oscuro = getattr(getattr(g.visor, "config", None), "oscuro", lambda: False)()
         color = self.AZUL_EN_OSCURO if oscuro else self.AZUL
         r, t, c = self._r(g), self._theta(g), self.centro
@@ -852,6 +868,8 @@ class AnilloAngulo(Angulo):
 
     def tocar(self, g, q):
         self._seguir(g)
+        if self._oculto(g):
+            return math.inf, "asa"
         s, ok = g.pantalla([self.asa(g)])
         return (float(np.linalg.norm(s[0] - q)) - TOL_PX * 0.6 if ok[0] else math.inf), "asa"
 
@@ -864,6 +882,8 @@ class AnilloAngulo(Angulo):
         return super().mover(g, estado, pos)
 
     def cajas(self, g, arrastre):
+        if self._oculto(g):
+            return []
         if self.caja_siempre or _activo(g) == self.ident:
             return [(self.clave, self.asa(g))]
         return []
@@ -1442,24 +1462,30 @@ class Triada(Manipulador):
         e = self.ejes
         return e[i], e[(i + 1) % 3], e[(i + 2) % 3]
 
+    def _eje_de_frente(self, g):
+        """P-486: la compacta, vista de frente a uno de sus ejes (vista superior, frontal…), deja solo los otros dos, el
+        plano entre ellos y el arco de giro de ese eje, como Fusion. None en una vista inclinada."""
+        return eje_de_frente(g, self.ejes) if self.compacta else None
+
     def _partes(self, g):
         """[(sub, polilínea 3D para tocar)] de cada asa."""
         k = self.esc(g, self.centro)
         L, c = self.largo * k, self.centro
+        frente = self._eje_de_frente(g)
         partes = []
         for i in () if self.solo_giros else range(3):
-            if self.claves[i] is None:
+            if self.claves[i] is None or i == frente:
                 continue
             e = self._dir(g, i)
             partes.append((("eje", i), np.array([c + e * L * self.desde, c + e * L])))
         if self.giros:
             for i in range(3):
-                if self.giros[i] is None:
+                if self.giros[i] is None or (frente is not None and i != frente):
                     continue
                 _, a, b = self._base(i)
                 partes.append((("giro", i), _arco(c, a, b, L * 0.7, math.radians(15), math.radians(75), 14)))
         if self.planos:
-            for i in range(3):
+            for i in range(3) if frente is None else (frente,):
                 _, a, b = self._base(i)
                 a, b = a * self._signo(g, (i + 1) % 3), b * self._signo(g, (i + 2) % 3)     # entre las flechas dibujadas
                 lo, hi = L * self.cuadro[0], L * self.cuadro[1]
@@ -1624,7 +1650,8 @@ class Triada(Manipulador):
         if self.compacta and (arrastre is None or arrastre[0] == "eje") and any(
                 abs(g.valor(c)) > 1e-9 for c in self.claves if c is not None):
             # P-489: como Fusion, los 3 campos (X, Y, Z) pegados a sus flechas mientras hay un movimiento
-            return [(self.claves[i], self.centro + self._dir(g, i) * self.largo * k) for i in range(3)]
+            frente = self._eje_de_frente(g)
+            return [(self.claves[i], self.centro + self._dir(g, i) * self.largo * k) for i in range(3) if i != frente]
         if arrastre is None:
             return []
         tipo, i = arrastre

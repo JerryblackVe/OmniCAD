@@ -1280,7 +1280,8 @@ class MoverCopiar(Comando):
             # del lado de la cámara, como en Fusion: los tres arcos rodean la tríada.
             ejes = E
             anillos = [mp.AnilloAngulo(clave, c, ejes[i], ejes[(i + 1) % 3], hacia_camara=True,
-                                       giro=lambda g, i=i: _giro_anillo(i, E, g.valor("ry"), g.valor("rz")))   # B-1117
+                                       giro=lambda g, i=i: _giro_anillo(i, E, g.valor("ry"), g.valor("rz")),   # B-1117
+                                       de_frente=(E, i))
                        for i, clave in enumerate(("rx", "ry", "rz"))]
             for a in anillos:
                 a.ayuda = ""          # el cartel del anillo es el de la inclinación de Extruir
