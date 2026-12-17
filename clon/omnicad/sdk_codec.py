@@ -5,11 +5,12 @@ JSON con marcas: tuplas, bytes, conjuntos, dataclasses del SDK (lista cerrada), 
 cerrada no se crea nunca: el hijo no elige qué se instancia del lado de OmniCAD. Sin Qt."""
 import base64
 import dataclasses
-import io
 import json
 import sys
 import threading
 from importlib import import_module
+
+from .nucleo.formas_ipc import es_forma, forma_a_bytes, forma_de_bytes, orientada, partes
 
 TOPE_MENSAJE = 64 * 1024 * 1024
 _MODULOS_DATOS = ("sdk", "sdk_vista", "sdk_boceto", "sdk_interfaz", "sdk_formatos_archivo")
@@ -35,43 +36,11 @@ def _b64(datos):
     return base64.b64encode(datos).decode("ascii")
 
 
-def _es_forma(x):
-    if "OCP" not in sys.modules:
-        return False
-    from OCP.TopoDS import TopoDS_Shape
-    return isinstance(x, TopoDS_Shape)
-
-
-def forma_a_bytes(forma):
-    from OCP.BinTools import BinTools
-    flujo = io.BytesIO()
-    BinTools.Write_s(forma, flujo)
-    return flujo.getvalue()
-
-
-def tipada(forma):
-    """La forma con su clase OCP exacta (`TopoDS_Solid`, `TopoDS_Face`...) según su `ShapeType`, no `TopoDS_Shape` pelado:
-    así el plugin puede pasarla a las API de OCP que piden el tipo concreto (API 2)."""
-    from OCP.TopoDS import TopoDS
-    conversor = _TIPOS.get(forma.ShapeType().name)
-    if conversor is None:
-        return forma
-    return (getattr(TopoDS, conversor, None) or getattr(TopoDS, conversor + "_s"))(forma)   # el sufijo `_s` según la versión de OCP
-
-
-_TIPOS = {"TopAbs_COMPOUND": "Compound", "TopAbs_COMPSOLID": "CompSolid", "TopAbs_SOLID": "Solid",
-          "TopAbs_SHELL": "Shell", "TopAbs_FACE": "Face", "TopAbs_WIRE": "Wire", "TopAbs_EDGE": "Edge",
-          "TopAbs_VERTEX": "Vertex"}
-
-
-def forma_de_bytes(datos):
-    from OCP.BinTools import BinTools
-    from OCP.TopoDS import TopoDS_Shape
-    forma = TopoDS_Shape()
-    BinTools.Read_s(forma, io.BytesIO(datos))
-    if forma.IsNull():
+def _forma(texto):
+    forma = forma_de_bytes(base64.b64decode(texto))
+    if forma is None:
         raise ErrorCodec("Forma vacía")
-    return tipada(forma)
+    return forma
 
 
 class Identidad:
@@ -89,10 +58,7 @@ class Identidad:
     @staticmethod
     def _mapa(entrada):
         if entrada[1] is None:
-            from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as Mapa
-            from OCP.TopExp import TopExp
-            entrada[1] = Mapa()
-            TopExp.MapShapes_s(entrada[0], entrada[1])
+            entrada[1] = partes(entrada[0])
         return entrada[1]
 
     def buscar(self, forma):
@@ -122,7 +88,6 @@ class Identidad:
                 del self.recibidas[min(self.recibidas)]
 
     def resolver(self, quien, i, k, orientacion):
-        from OCP.TopAbs import TopAbs_Orientation
         with self._cerrojo:
             entrada = (self.recibidas if quien == "m" else self.mandadas).get(i) if quien in ("m", "p") else None
             if entrada is None:
@@ -131,7 +96,7 @@ class Identidad:
             if not isinstance(k, int) or not 1 <= k <= mapa.Extent():
                 raise ErrorCodec("Índice de forma fuera de rango")
             try:
-                return tipada(mapa.FindKey(k).Oriented(TopAbs_Orientation(orientacion)))
+                return orientada(mapa.FindKey(k), orientacion)
             except (ValueError, TypeError) as exc:
                 raise ErrorCodec("Orientación de forma inválida") from exc
 
@@ -157,7 +122,7 @@ def codificar(x, cuando_funcion=None, cuando_clase=None, cuando_objeto=None, ide
             if all(isinstance(k, str) and not k.startswith("$") for k in v):
                 return {k: cod(i) for k, i in v.items()}
             return {"$m": [[cod(k), cod(i)] for k, i in v.items()]}
-        if _es_forma(v):
+        if es_forma(v):
             if identidad is None:
                 return {"$brep": _b64(forma_a_bytes(v))}
             if (r := identidad.buscar(v)) is not None:
@@ -212,7 +177,7 @@ def decodificar(x, funcion=None, clase=None, objeto=None, referencia=None, ident
         if "$m" in v:
             return {dec(k): dec(i) for k, i in v["$m"]}
         if "$brep" in v:
-            forma = forma_de_bytes(base64.b64decode(v["$brep"]))
+            forma = _forma(v["$brep"])
             if identidad is not None and isinstance(v.get("i"), int):
                 identidad.recibir(v["i"], forma)
             return forma

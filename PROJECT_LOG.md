@@ -1,4 +1,6 @@
 ## Registro
+- **2026-12-17 · B-1242.** Rojos viejos en verde: B-1150 repuesto (lo borró el merge d5376723), scipy diferido, OCP solo en `nucleo`, selecciones a la vista (menos «Cuerpo» de primitivas, P-473), humo y tests viejos (P-472, P-468, B-1195, B-1184/B-1204). Verif.: ruff OK, 155 archivos de tests en verde, humo OK.
+- **2026-12-17 · Traspaso B-1242.** Rama item/B-1242 sin merge ni push. Falta: integrar y correr la suite de noche.
 - **2026-12-16 · UX-TARJETAS en main.** Unida la UI nueva; arreglados avisos con «…», panel Carácter angosto y recálculo al deshacer (SDK). 19 rojos viejos: B-1242.
 - **2026-12-15 · SDK 1.67 `direccion_de` en asas.** `AsaPropia(direccion_de=...)` separa el ancla (de donde sale el manipulador) de la dirección de la guía (otro campo de selección; vacío → el vector de `direccion`). Lo usa Patrones PRO 1.12.6: la flecha de la Medida sale del objeto aunque Referencia esté vacía. Test `test_sdk_campos.py::test_asa_direccion_de_separa_ancla_y_direccion`.
 - **2026-12-15 · SDK 1.66 operaciones en selección.** El tipo `operaciones` se elige tocando el paso en el timeline (señal `tocado` → `al_tocar_paso` → `elegir_operacion`); el resolver arma el compuesto de los cuerpos del paso. Lo usa Patrones PRO 1.12.0 (Objetos acepta un paso). Tests `test_sdk_campos.py::test_seleccion_operacion_resuelve_los_cuerpos_del_paso` y ventana del plugin.
@@ -2629,6 +2631,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-17] Si un conflicto se resuelve tomando el archivo entero de una rama, correr también los tests del ítem pisado. · Evidencia: d5376723 borró B-1150 de `timeline/documento.py`; `tests/test_b1135_componente_activo.py` en rojo.
 - [2026-12-15] Al buscar en Preferencias, armar una página perezosa puede soltar el foco y la activación en un evento diferido: se restauran con `QTimer.singleShot(0, self, …)` tras mostrar la coincidencia. · Evidencia: `tests/test_apariencia.py::test_buscar_sin_tildes_y_tocar_el_numero_llevan_al_control`.
 - [2026-12-13] Una caché en memoria de permisos (ACE) solo vale para carpetas: una rueda reemplazada en el lugar necesita el permiso de nuevo. · Evidencia: tests/test_sdk_recarga.py con el hijo confinado.
 - [2026-12-13] Un plugin confinado no puede escribir fuera de su carpeta de trabajo (`cwd`): los tests que usaban carpetas ajenas como señal van por ahí. · Evidencia: tests/test_sdk_formatos.py (fixture `lento`).

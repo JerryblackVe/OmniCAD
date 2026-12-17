@@ -110,7 +110,8 @@ def test_valores_raros_de_sk_elipse_no_rompen_el_boceto(lienzo, campo, texto, va
     lz = lienzo
     _preparar(lz, campo)
     mensajes = []
-    lz.mensaje.connect(mensajes.append)
+    # P-472: la pista del paso siguiente no es un aviso del campo
+    lz.mensaje.connect(lambda m: m.endswith("(Esc cancela).") or mensajes.append(m))
     antes = lz.b.a_dict()
 
     widget = _abrir_campo(lz, campo)

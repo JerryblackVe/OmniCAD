@@ -62,9 +62,10 @@ def test_herramientas_del_grupo_solido():
         "create_surface_coil", "create_surface_pipe", "inspect_stitch",
         "move_faces", "create_geometric_pattern", "assign_plastic_rule", "create_volumetric_lattice", "create_voronoi", "create_organic_voronoi",
         "create_lattice_infill",
+        "distribute_bodies", "suggest_move_axes",   # P-438, P-437
         "rebuild_features",                    # SOL-15, SOL-20, SOL-21
         "create_snap_fit", "create_rest", "remove_features", "replace_with_primitive"])   # solido_extra / modificar
-    assert all(h["modifica"] for h in api.catalogo("solido") if h["nombre"] not in ("gear_info", "inspect_stitch"))    # solo calculan
+    assert all(h["modifica"] for h in api.catalogo("solido") if h["nombre"] not in ("gear_info", "inspect_stitch", "suggest_move_axes"))    # solo calculan
 
 
 # ---------------------------------------------------------------- el soporte en L, solo con la API

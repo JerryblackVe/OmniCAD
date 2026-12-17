@@ -66,7 +66,7 @@ def test_sol5_escalar_pasado_del_tope_de_1_km_falla():
     s = api.Sesion()
     llamar(s, "create_box", length=20, width=20, height=10, name="Caja")
     r = falla(s, "scale_body", bodies="Caja", factor=1e6)
-    assert "1 km" in r["mensaje"]
+    assert "1.000.000 mm" in r["mensaje"]
     llamar(s, "scale_body", bodies="Caja", factor=100)
 
 

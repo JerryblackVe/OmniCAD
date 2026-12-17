@@ -22,6 +22,7 @@ cache)` los toma de ahí en vez de ejecutarlos. Los demás pasos se calculan com
 import hashlib
 import json
 import logging
+import re
 import time
 import traceback
 import uuid
@@ -36,7 +37,7 @@ from . import congelado
 from .entidades import ErrorReferencia
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
-                          propiedades_cuerpo)
+                          propiedades_cuerpo, _deps_objetivo)
 from .ops_ensamblar import OpComponente, familia, pose_de_componente
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
@@ -646,7 +647,9 @@ class Documento:
             return
         creadores = {c.op_id for c in estado.cuerpos.values() if c.componente in suyos}
         pasos = {o.id: o for o in self.operaciones}
-        vistos, faltan = set(), list(op.dependencias())
+        vistos = set()
+        # B-1150: sobre qué cuerpos corta o une (objetivo y afectados) no es de dónde nace: el paso sigue igual al componente
+        faltan = list(op.dependencias() - op._usados - _deps_objetivo(op.p.get("objetivo")) - _deps_objetivo(op.p.get("objetivos")))
         while faltan:
             k = faltan.pop()
             if k in vistos:
@@ -1019,7 +1022,8 @@ class Documento:
         """B-1152: el nombre que ve la persona en el navegador: el del cuerpo que crea el paso (si lo renombró), no el del paso."""
         cuerpos = self.estado_final.cuerpos
         creados = [c.nombre for cid, c in cuerpos.items() if cid.split(".c")[0] == op.id and c.nombre]
-        return creados[0] if len(creados) == 1 else op.nombre
+        # «Cuerpo3» es el automático (nadie lo renombró): ahí se nombra el paso, que es lo que se eligió en el timeline
+        return creados[0] if len(creados) == 1 and not re.fullmatch(r"Cuerpo\d+", creados[0]) else op.nombre
 
     def eliminar_varios(self, ids):
         """Fusion: elegir varios pasos del timeline y Delete. Borra toda la selección en UN paso de deshacer; un paso

@@ -63,7 +63,8 @@ def _abrir(lz, campo):
 def test_raro_sk_ranura_punto(app_qt, campo, texto, valido):
     lz = T._lienzo(app_qt, Boceto())
     avisos = []
-    lz.mensaje.connect(avisos.append)
+    # P-472: la pista del paso siguiente no es un aviso del campo
+    lz.mensaje.connect(lambda m: m.endswith("(Esc cancela).") or avisos.append(m))
     antes = lz.b.a_dict()
     _abrir(lz, campo)
     avisos.clear()

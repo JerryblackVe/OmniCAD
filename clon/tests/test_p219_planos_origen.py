@@ -86,6 +86,6 @@ def test_clic_dentro_del_cuadro_elige_xy_y_fuera_no(visor):
     visor.set_modo("elegir_plano")
     elegidos = []
     visor.plano_elegido.connect(lambda hit: elegidos.append(hit["ref"]))
-    for punto in ((12, 5, 0), (5, 5, 0)):
+    for punto in ((20, 5, 0), (5, 5, 0)):    # el de afuera, pasado el margen de ~12 px (P-468)
         QTest.mouseClick(visor, Qt.LeftButton, pos=visor.proyectar(punto).toPoint())
     assert elegidos == ["XY"]
