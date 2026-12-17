@@ -20,6 +20,8 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 ## Sigue (en orden)
 
+**17/12:** en curso B-1245 y B-1242. Después, al liberarse turno de pruebas: B-1246 + B-1247 (uniones) y B-1257 + B-1259 (cajas de asas, `ui/manipuladores.py`).
+
 **Gerardo, 12/12, informe «Cómo mejorar el lienzo y la vista 3D»** (fuera del repo, en el Escritorio): P0 = P-467 (cámara del cubo), P-468 (plano de boceto), P-469 (tarjeta vs medidas); P1 = P-470 a P-475; P2 = P-476 y P-477. Entran después de lo congelado.
 
 **Gerardo, 10/12:** B-1104, B-1105 y P-421 hechos. Sigue P-422 (avisar cuando haya kernel nuevo), después del SDK.
