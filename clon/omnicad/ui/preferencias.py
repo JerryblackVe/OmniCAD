@@ -972,6 +972,8 @@ class DialogoPreferencias(QDialog):
                 continue
             if tipo == "pagina_cinta":
                 c = PaginaCinta(getattr(self.parent(), "acciones", None))
+                c.setValue(actual)                                 # B-1172: sin esto, Aceptar guardaba lo de fábrica
+                c.catalogo.setValue(self.prefs["cinta/catalogo"])
                 c.cambiado.connect(self._cambio)
                 form.addRow(c)
                 self.controles[clave] = c
@@ -979,6 +981,7 @@ class DialogoPreferencias(QDialog):
                 continue
             if tipo == "pagina_atajos":
                 c = PaginaAtajos()
+                c.setValue(actual)
                 c.cambiado.connect(self._cambio)
                 form.addRow(c)
                 self.controles[clave] = c
@@ -1664,11 +1667,11 @@ class DialogoPreferencias(QDialog):
         exportar = QPushButton("Exportar espacio de trabajo…")
         exportar.setToolTip("Guarda en un archivo tu tema, fuente y colores, cinta, herramientas ocultas y atajos, para "
                             "llevarlos a otra PC o pasárselos a otra persona.")
-        exportar.clicked.connect(self._exportar_espacio)
+        exportar.clicked.connect(lambda: self._exportar_espacio())
         importar = QPushButton("Importar espacio de trabajo…")
         importar.setToolTip("Reemplaza tu tema, fuente y colores, cinta, herramientas ocultas y atajos por los de un "
                             "archivo exportado.")
-        importar.clicked.connect(self._importar_espacio)
+        importar.clicked.connect(lambda: self._importar_espacio())
         self.aviso_espacio = QLabel(wordWrap=True, objectName="aviso_espacio")
         temas.poner_rol(self.aviso_espacio, "tenue")
         for w in (exportar, importar):
@@ -1744,7 +1747,16 @@ class DialogoPreferencias(QDialog):
         for c in self.controles.values():
             if isinstance(c, CampoNumero):
                 c._validar()                       # una regla cruzada (capturas ≤ total) se ve al instante
-        self.b_aplicar.setEnabled(not self._hay_invalidos())
+        invalido = self._hay_invalidos()
+        self.b_aplicar.setEnabled(not invalido)
+        self.b_aplicar.setToolTip(self._motivo_invalido() if invalido else "Todavía no cambiaste nada.")
+
+    def _motivo_invalido(self):
+        """Por qué no se puede guardar, en el mismo texto para Aplicar (globo) y Aceptar (aviso)."""
+        pagina = self.controles.get("atajos/teclas")
+        if isinstance(pagina, PaginaAtajos) and not pagina.valido():
+            return pagina.motivo()
+        return "Hay campos en rojo: el rango está en su aviso."
 
     # ------------------------------------------------------------ gráficos (al instante)
     def _poner(self, clave, valor):
@@ -2038,8 +2050,7 @@ class DialogoPreferencias(QDialog):
 
     def _aplicar(self):
         if self._hay_invalidos():
-            QMessageBox.warning(self, "Valores fuera de rango",
-                                "Hay campos en rojo: el rango está en su aviso. No se guardó nada.")
+            QMessageBox.warning(self, "No se guardó nada", f"{self._motivo_invalido()} No se guardó nada.")
             return False
         for clave, valor in self._valores().items():
             self.prefs[clave] = valor

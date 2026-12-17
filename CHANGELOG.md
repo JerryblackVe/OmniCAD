@@ -153,6 +153,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins en Linux:** el primer arranque de un plugin aislado ya no falla con «No disponible: aislamiento Linux».
 - **Combinar con una superficie:** cortar, unir o intersecar un sólido con una cara o una superficie ahora avisa en una línea que no tiene volumen y manda a Dividir cuerpo; antes daba «falló en el kernel» y, al intersecar, dejaba el sólido vacío sin avisar.
 - **Mover/copiar › Componentes:** la tarjeta pide «Elegir componente», muestra su nombre y se puede elegir tocándolo en el navegador.
+- **Preferencias:** aceptar sin editar ya no borra tus atajos ni tu cinta, «Exportar» e «Importar espacio de trabajo» vuelven a pedir el archivo, y en Atajos buscar ya no deja editar un comando oculto, «Volver al de fábrica» no falla sin fila elegida y un choque de teclas se explica igual en Aplicar y Aceptar.
 - **Plugins con dibujo lento:** si la vista previa de un plugin tarda, el plugin ya no se detiene: la tarjeta sigue abierta y el dibujo aparece cuando está listo.
 - **Cajas de valor de las asas:** en un patrón o con la previa de un plugin van al lugar libre más cercano, sin tapar la pieza ni sus copias, aunque la vista esté muy cerca. Si no queda ningún lugar libre, quedan junto a su asa.
 - **Agentes › suprimir pasos:** al suprimir un paso cuyo cuerpo usa un componente, el aviso dice qué componente suprimir antes, también si el paso se pide dentro de una lista.
