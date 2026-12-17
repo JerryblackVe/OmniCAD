@@ -8,10 +8,10 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| B-1270 | Docs › `PROJECT_LOG.md` tiene 6 secciones «## Registro» y cientos de entradas repetidas (unas 5000 líneas) | Abierto | Baja | Dejar una sola sección y mover lo viejo a `docs/historial/` | `grep -c '^## Registro' PROJECT_LOG.md` da 6 en `cd2a1fe5` | 2026-12-17 |
 | B-1261 | Cara **plana** con borde spline de muchos tramos: área y centro de la cara mal (una tapa de solevación da −14 341 mm² contra 91 879). Toca el centro de cara, las superficies sueltas y lo que se apoya en ellos | Abierto | Media | Partir los bordes (o integrar adaptativo) también en caras planas, en `geo.area` y `geo.centro_masa(superficie=True)` | `repro_centro.omnicad` (brazo), cara 5 de op17.c1: `SurfaceProperties_s` por defecto contra Eps 1e-6 | 2026-12-17 |
 | B-1248 | En procesos cortos de la API, «El plugin box_builder_pro / patrones_pro se detuvo (cerrado)» | Sin verificar | Media | Confirmar el origen | `Desktop/Brazo_Robotico_CAD`: `R3/INCIDENCIAS.md` E01 | 2026-12-16 |
 | B-1249 | La app se cerró (violación de acceso) en `get_physical_properties` sobre una solevación (visto en 0.2.0) | Sin verificar | Alta | Ver si sigue | `Desktop/Brazo_Robotico_CAD`: `LEEME.md` | 2026-12-16 |
-| B-1250 | Unión «como está» con arista circular o cara cilíndrica invierte el giro si el padre pasa de 45° (visto en 0.2.0) | Sin verificar | Alta | Ver si sigue | `Desktop/Brazo_Robotico_CAD`: `LEEME.md` | 2026-12-16 |
 | B-1251 | Hijos y agujeros creados después de una unión no la siguen (visto en 0.2.0) | Sin verificar | Alta | Ver si sigue | `Desktop/Brazo_Robotico_CAD`: `LEEME.md` | 2026-12-16 |
 | B-1252 | La suma de filas de la lista de materiales no da `total_mass_g` (puede ser que no multiplica por la cantidad) | Sin verificar | Media | Ver si sigue | `Desktop/Brazo_Robotico_CAD`: `LEEME.md`, `R3/INCIDENCIAS.md` D01 | 2026-12-16 |
 | B-1253 | `suppress_feature` de un `create_pipe` dentro de un componente falla con BODY_NOT_FOUND (visto en 0.2.0) | Sin verificar | Media | Ver si sigue | `Desktop/Brazo_Robotico_CAD`: `LEEME.md` | 2026-12-16 |
