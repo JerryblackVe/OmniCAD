@@ -96,6 +96,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plan_celosias.md](plan_celosias.md) | Celosía (P-263): un solo comando con Voronoi, Voronoi orgánico, Gyroid, Schwarz P, Diamond, Spinodoid, Delaunay y Honeycomb |
 | [plan_ia2.md](plan_ia2.md) | IA-2: proveedores por API con streaming y razonamiento de Claude (para OpenCode) |
 | [plan_plugins.md](plan_plugins.md) | Arreglos de plugins: B-954, B-956, B-938, B-968 y B-1012 (para OpenCode) |
+| [plan_boceto_caras_curvas.md](plan_boceto_caras_curvas.md) | Boceto sobre caras curvas (P-76, cierra P-543): hoja tangente + mapa hoja ↔ cara en cilindro y cono; fases F0–F4 con lo medido |
 | [plan_b1056.md](plan_b1056.md) | B-1056: dibujar en 3D enganchado a cualquier punto del modelo y Solevación con guía, como Fusion (para OpenCode) |
 | [plan_solevacion.md](plan_solevacion.md) | Solevación completa y rápida en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
 | [plan_barrido.md](plan_barrido.md) | Barrido completo y rápido en Sólido, Plástico y Superficie, como Fusion (para OpenCode) |
