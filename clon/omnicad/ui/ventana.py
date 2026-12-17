@@ -3472,7 +3472,9 @@ class VentanaPrincipal(QMainWindow):
         filtros = self.panel.activa.filtros
         if "perfil" in filtros and self.panel.elegir_boceto(ident):
             return True
-        if ident in estado.cuerpos and "cuerpo" in filtros:
+        if (ref := self.panel.comando.ref_del_navegador(self.panel, ident)) is not None:
+            pass
+        elif ident in estado.cuerpos and "cuerpo" in filtros:
             ref = {"tipo": "cuerpo", "cuerpo": ident}
         elif ident in estado.componentes and "componente" in filtros:
             ref = {"tipo": "componente", "componente": ident}

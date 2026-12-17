@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-17 · B-1205.** Componentes: ícono, fila «Elegir componente» con el nombre y clic en el navegador lo elige (lo elegido es la ref «componente»; ganchos `fila_seleccion`/`ref_del_navegador`/`ajustar_hit`); un padre sin cuerpos propios ya mueve su familia. `tests/test_b1205_mover_elegir_componente.py`.
 - **2026-12-17 · B-972 paso 2, medido en Windows.** «paleta lucia», `medir_windows.py --auto`, 3 corridas, 500a3bc5 → main: Aceptar 5,9 → 6,0 s (mediana), previa 0,6 → 0,6 s, 41 cuerpos. Sin cambio medible en la pieza real; la ganancia es del sintético (Linux).
 - **2026-12-17 · B-1266.** Una vista lenta ya no mata al plugin aislado: su respuesta se recoge después y la tarjeta repinta (`sdk_proceso`, `ui/vista_plugins`); `tests/test_b1266_vista_lenta.py`. En main.
 - **2026-12-17 · B-1249.** Repetido de B-172 (misma caída del 2/11, ya con guardia de malla vacía). Con su autoguardado y solevaciones recién creadas no cae (40 en Linux, 16 en Windows). Cubre `test_b172_propiedades_de_la_solevacion_sobre_malla_vacia_no_integran_la_malla`.

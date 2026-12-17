@@ -374,6 +374,14 @@ class Comando:
     def analizar_previa(self, v, ctx, estado, visor):
         """Vista previa lista: la pestaña Análisis la pinta (ver `comunes.con_analisis`)."""
 
+    def fila_seleccion(self, panel, clave, texto, detalle, vacio, items, iconos):
+        """Lo que muestra la fila de selección `clave`; un comando la reescribe si lo elegido se nombra de otra forma."""
+        return texto, detalle, vacio, items, iconos
+
+    def ref_del_navegador(self, panel, ident):
+        """Referencia propia del comando para lo tocado en el navegador, o None (se usa la de siempre)."""
+        return None
+
     def dibujo_ayuda(self, v):
         """P-462: clave del dibujito que acompaña a la ayuda «?» según los valores (ver `ui/ayuda_dibujos`), o None."""
         return None
@@ -454,7 +462,7 @@ def hit_desde_ref(ref, estado, mallas=None):
         if e.tipo == "cuerpo":
             tris = (mallas or {}).get(ref.get("cuerpo"))
             hit["dibujo"] = [("tris", teselar_cuerpo(e.forma, 0.1)[0] if tris is None else tris, None, 0.35)]
-        elif e.tipo in ("cara", "perfil") and e.forma is not None:
+        elif e.tipo in ("cara", "perfil", "componente") and e.forma is not None:
             hit["dibujo"] = [("tris", geo.teselar(e.forma)[0], None, 0.45)]
         elif e.tipo in ("arista", "curva_boceto") and e.forma is not None:
             hit["dibujo"] = [("lineas", _segmentos([geo.polilinea_arista(e.forma)]), None, 3.5)]
@@ -1930,6 +1938,8 @@ class PanelComando(QFrame):
                 cuerpo = (self.ctx.estado.cuerpos.get(ref.get("cuerpo"))
                           if isinstance(ref, dict) and ref.get("tipo") == "cuerpo" else None)
                 iconos_items.append(icono_cuerpo(cuerpo.tipo) if cuerpo is not None else None)
+            texto, detalle, vacio, items, iconos_items = self.comando.fila_seleccion(
+                self, clave, texto, detalle, vacio, items, iconos_items)
             fila.set_estado(len(hits), self.activa is not None and clave == self.activa.clave, texto, detalle, vacio, items,
                             iconos_items)
 
