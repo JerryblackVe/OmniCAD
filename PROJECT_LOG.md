@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-17 · Chat maestro (tras reinicio).** 5 sesiones cortadas, reactivadas. B-972 en main verificado en Oracle (ruff OK, 735 passed). Alta P-554.
 - **2026-12-17 · Actualizar y abrir.** El .bat del escritorio traía de la VPS de Google (muerta): `ultima_version.ps1` usa ahora el remoto `oracle`. Probado: llega al servidor.
 - **2026-12-17 · Regla 6.** Con el OK de Gerardo: de «copiar Fusion» a «inspirarse, simple para un chico de 10» (CLAUDE.md, AGENTS.md, memoria).
 - **2026-12-17 · Chat maestro nuevo.** Cola «Ahora» al día; página de seguimiento refrescada; AG-18 quitada (la VPS ya no se usa); doc de la página con las herramientas actuales.
