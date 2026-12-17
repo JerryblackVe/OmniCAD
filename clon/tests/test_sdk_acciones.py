@@ -228,3 +228,9 @@ def test_el_error_de_la_previa_de_un_plugin_es_un_renglon_con_el_texto_entero_ap
     assert "distancia" in texto and panel.mensaje.fontMetrics().horizontalAdvance(texto) <= ancho
     assert texto.endswith("…") and "recibió 0 mm" in panel.mensaje.toolTip()     # lo que no entra, en el tooltip
     panel.cancelar()
+
+
+def test_una_accion_que_dibuja_no_dice_sin_previa(activar, ventana, monkeypatch):
+    activar("05_accion")
+    monkeypatch.setitem(sdk.VISTAS, TIPO, lambda _valores, _estado: ())
+    assert "sin_previa" not in _abrir(ventana, monkeypatch, TIPO).widgets

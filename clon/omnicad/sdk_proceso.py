@@ -66,6 +66,8 @@ LECTURAS = {
     "CuerpoExportado": {"nombre": "lee", "color": "lee", "forma": "lee"},
     "Tarjeta": {"comando": "lee", "valores": "lee"},      # SDK 1.42: la tarjeta abierta, en un evento
     "Contexto": {"previa_aproximada": "lee"},             # SDK 1.45: la previa barata de `PREVIA_APROXIMADA` (README)
+    # B-1254: la `forma` de un cuerpo de malla cruza como asa; los arreglos viajan (copiados) solo si el plugin los lee
+    "Malla": {"vertices": "lee", "caras": "lee", "grupos": "lee"},
 }
 # clase → {método: permiso}
 METODOS = {

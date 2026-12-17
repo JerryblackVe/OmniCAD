@@ -371,7 +371,9 @@ Dentro de `ejecutar(self, estado, ctx)`:
 
 - `ctx.evaluar(expr)` da milímetros (o grados con `ctx.evaluar(expr, "angulo")`).
   Así la operación sigue a los parámetros del usuario.
-- `estado.cuerpos` es `{id: Cuerpo}` (`.forma` es la forma de OpenCascade, `.nombre`, `.tipo`).
+- `estado.cuerpos` es `{id: Cuerpo}` (`.forma` es la forma de OpenCascade, `.nombre`, `.tipo`). Si `.tipo` es `"malla"`, `.forma` trae `.vertices` (N×3, mm), `.caras` (M×3) y `.grupos`,
+  no una forma de OpenCascade; leelos dentro de la misma llamada, no los guardes para después. Más de unos 2 millones de
+  triángulos no entran en un mensaje (64 MB) y la lectura falla.
 - `estado.nuevo_cuerpo(self.id, forma)` crea un cuerpo. Para unir o cortar contra uno existente:
   `aplicar_resultado(estado, ctx, self.id, forma, "unir" | "cortar" | "intersecar" | "nuevo", objetivo=id_cuerpo)`.
 - La geometría sale de `geo` (`from omnicad.sdk import geo`; ver «Qué puede importar un plugin»).
