@@ -11,7 +11,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 | Sesión | Ítem | Qué |
 |---|---|---|
-| oracle-b1253 | B-1253 | `suppress_feature` de un tubo dentro de un componente falla (B-1249 cerrado como repetido) |
+| oracle-b1253 | B-1293 + B-1294 | Dos tests que fallan solo en Linux (nativos y probador del MCP) |
 | oracle-mover | B-1205 + P-490, P-486, P-488 | Mover/copiar: modo Componentes, marcador de enganche y tríada como Fusion |
 | oracle-b1251 | B-1251 | Hijos y agujeros creados después de una unión no la siguen |
 | oracle-b1240 | B-1240 | Cortar un sólido con una cara como herramienta falla |

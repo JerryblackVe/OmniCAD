@@ -892,6 +892,16 @@ def _componente_sin_cuerpo(sesion, op):
     return None
 
 
+def _exigir_sin_componente(sesion, op):
+    """B-180/B-1253: rechaza suprimir `op` diciendo qué componente hay que suprimir antes."""
+    componente = _componente_sin_cuerpo(sesion, op)
+    if componente is not None:
+        raise error("BODY_NOT_FOUND",
+                    f"Para suprimir «{op.nombre}» ({op.id}) hay que suprimir antes el componente "
+                    f"«{componente.nombre}» ({componente.id}), que usa el cuerpo que crea.",
+                    f"suppress_feature con feature=[\"{componente.id}\", \"{op.id}\"].")
+
+
 @herramienta("suppress_feature", "documento", "Suprime o reactiva uno o varios pasos del timeline (suprimido = no se "
              "calcula). Con dos o más pasos, un solo paso de deshacer y lo que dependa de ellos queda con error, avisado, "
              "sin rechazar todo; con uno solo (texto o lista de uno) se rechaza si algo se rompe.", modifica=True)
@@ -908,6 +918,8 @@ def suppress_feature(sesion, feature: str | list[str], suppressed: bool = True):
         sesion.tolerar_errores = len(cambiados) > 1    # dos o más cambios: lo que dependa queda en rojo, con aviso; uno solo, estricto (ASM-8)
         for i in cambiados:
             sesion.doc.suprimir(i, suppressed)
+        if suppressed and len(cambiados) == 1:
+            _exigir_sin_componente(sesion, sesion.paso(cambiados[0]))
         if len(cambiados) < len(ops):
             sesion.avisar(f"{len(ops) - len(cambiados)} paso(s) ya estaban "
                           f"{'suprimidos' if suppressed else 'activos'}: no cambiaron.")
@@ -917,12 +929,8 @@ def suppress_feature(sesion, feature: str | list[str], suppressed: bool = True):
         sesion.avisar(f"«{op.nombre}» ya estaba {'suprimido' if suppressed else 'activo'}: no cambió nada.")
     else:
         sesion.doc.suprimir(op.id, suppressed)
-        componente = _componente_sin_cuerpo(sesion, op) if suppressed else None
-        if componente is not None:
-            raise error("BODY_NOT_FOUND",
-                        f"Para suprimir «{op.nombre}» ({op.id}) hay que suprimir antes el componente "
-                        f"«{componente.nombre}» ({componente.id}), que usa el cuerpo que crea.",
-                        f"suppress_feature con feature=[\"{componente.id}\", \"{op.id}\"].")
+        if suppressed:
+            _exigir_sin_componente(sesion, op)
     return dict(_paso_info(op), suppressed=suppressed)
 
 
