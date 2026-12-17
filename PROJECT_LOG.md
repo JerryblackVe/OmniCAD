@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-17 · B-1250.** No se reproduce: visto en 0.2.0 y ya arreglado por B-177 (`b1f3e35e`, desde 0.3.0). `test_b177_union_arista_circular_padre.py` suma cara cilíndrica y hasta 270°: 2 fallan en v0.2.0, 2 pasan en main.
 - **2026-12-17 · Máquina Oracle.** Prueba de 30 días: `ssh omnicad-oracle` (12 hilos, 64 GB, Ubuntu 24.04), manejada con `oci`. SSH verificado; proyecto instalado (db116197).
 - **2026-12-17 · B-1246 + B-1247.** `ops_ensamblar`: el marco de una unión viaja con su componente 2; el vínculo arrastra lo unido después; el hijo llevado por su padre no avisa. `test_b1246_union_hija_vinculo.py` (rojo antes), repro OK. Rama item/B-1246; falta merge.
 - **2026-12-17 · B-1242.** Rojos viejos en verde: B-1150 repuesto (lo borró el merge d5376723), scipy diferido, OCP solo en `nucleo`, selecciones a la vista (menos «Cuerpo» de primitivas, P-473), humo y tests viejos (P-472, P-468, B-1195, B-1184/B-1204). Verif.: ruff OK, 155 archivos de tests en verde, humo OK.
