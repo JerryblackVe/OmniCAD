@@ -1,5 +1,6 @@
 ## Registro
 
+- **2026-12-18 · P-542 cerrado (Gerardo: opción A).** El boceto real y editable sale de una acción (`@plugin.accion` + `sdk.llamar`, `test_sdk_acciones`). `sdk.nuevo_boceto` (B) no se programa; se suma si aparece un plugin que lo necesite.
 - **2026-12-18 · Cortar y unir 1.1.0.** Arreglado: «Pieza» ya no se oculta (con 2+ sólidos no cortaba ni editaba). Rótulos Tarugo/Perno/Mariposa/Riel, renglón bajo el mosaico, íconos nuevos, «Tarugo 1/2». Sin instalar. Pendiente: default (decide Gerardo).
 - **2026-12-18 · Integración P-563 en main (sin push a origin).** Merge de item/P-563 (SDK 1.79). Conflictos solo de log y ahora.md. ruff limpio; tests de la rama e importadores verdes; captura Windows en `evidencias/P-563/windows_malla_campo.png`: sin encimados.
 - **2026-12-18 · Plan plugin «Cortar y unir» (Fase 0).** Plan en `docs/plan_plugin_uniones.md`, revisado por Fable (SDK real, holgura por lado, sin soportes calculado por el plugin). Spike: OCP corta con plano cualquiera y arma riel/clavija/imán dentro del motor; holgura 0,1000 mm, voladizo 30°. GO a Fase 1; falta probar asas y selección en la ventana.
