@@ -17,6 +17,7 @@ import collections
 import logging
 import os
 import queue
+import signal
 import subprocess
 import sys
 import threading
@@ -181,13 +182,16 @@ class _Trabajo:
 
     def __init__(self):
         self.job = None
+        self.grupo = None                              # B-1311: grupo de procesos del plugin (Linux y macOS), hasta matarlo
         self.confinamiento = dict(_SIN_CONFINAR)       # lo que el sistema operativo SÍ le impone a este plugin (P-521)
 
     def lanzar(self, argv, cwd, env, confinar=None):
         """`confinar`: {"nombre", "ruta", "red", "programas"} de un plugin .whl; sin él, como antes (sin confinar)."""
         self.confinamiento = dict(_SIN_CONFINAR)
         if sys.platform != "win32":
-            return self._crear_posix(argv, cwd, env, confinar)
+            proceso = self._crear_posix(argv, cwd, env, confinar)
+            self.grupo = proceso.pid                   # `start_new_session`: el hijo es jefe de su grupo
+            return proceso
         from . import sdk_ejecutor_nativo as ej
         ctypes, wintypes, k32, ntdll, Extendida, _Puerto, _Cuentas = ej._winapi()
         self._k32, self._ctypes = k32, ctypes
@@ -268,6 +272,10 @@ class _Trabajo:
     def matar(self, proceso):
         if self.job:
             self._k32.TerminateJobObject(self.job, 1)
+        grupo, self.grupo = self.grupo, None           # una sola vez: el número podría ser de otro grupo más tarde
+        if grupo:
+            with _ignorar():
+                os.killpg(grupo, signal.SIGKILL)       # B-1311: también al nieto que lanzó con «programas»
         with _ignorar():
             proceso.kill()
 
