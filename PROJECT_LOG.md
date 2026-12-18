@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · B-1322.** Referencia «operacion» toma también los sólidos que tocan la herramienta del paso (corte/unión automáticos): `entidades.py`; test `test_b1322_referencia_paso_corte_automatico.py`. Fila no estaba en este checkout.
 - **2026-12-18 · Integración B-1308 a B-1317 en main local (merge de `oracle/item/B-1317`).** Conflictos (`sdk_proceso.py`, seguimiento) con ambos lados; B-1318 de la rama (= M3) borrada; test B-1307 fija `TOPE_COLA`, test B-1314 no lanza en Windows. Sin push; falta revisión de Fable.
 - **2026-12-18 · Arreglos de la revisión de Fable (B-1304 a B-1307).** M1 archivos en pasos piden «archivos»; M2 datos ajenos fuera de get/apply_recipe; M3 `plugin.llamar` vuelve; M4 `_enviar` con tope. `test_b1304/6/7`. Filas B-1318 a B-1321.
 - **2026-12-18 · Patrones PRO 1.13.2 (plugin, privado).** Patronar un paso que modifica ya agujerea/chaflana las copias al Aceptar (caja envolvente + `sdk.aplicar_resultado`). 62 OK + 1 xfail (B-1322, app), ruff, strict 3/3. .whl en Desktop/plugins. Sin commit en main.
