@@ -5,7 +5,7 @@ import weakref
 import numpy as np
 import shiboken6
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton,
                                QSlider, QVBoxLayout, QWidget)
 
@@ -22,7 +22,8 @@ _SUFIJOS = {"longitud": " mm", "angulo": " deg"}
 
 def capas_de_visor(capas):
     """Las capas de `sdk_vista.primitivas` como las pide `Visor3D.set_capa`, con el color del tema."""
-    return [(tipo, np.asarray(puntos, float), temas.rgb_f(temas.color(_TOKENS[color])), extra)
+    return [(tipo, puntos, color, extra) if tipo == "malla_color"      # P-563: ya trae un color por vértice
+            else (tipo, np.asarray(puntos, float), temas.rgb_f(temas.color(_TOKENS[color])), extra)
             for tipo, puntos, color, extra in capas]
 
 
@@ -32,6 +33,7 @@ def pintar(visor, nombre, dibujos):
     capas, rotulos = sdk_vista.primitivas(dibujos)
     visor.set_capa(nombre, capas_de_visor(capas))
     visor.set_etiquetas(nombre, rotulos)
+    _poner_leyendas(visor, nombre, [d for d in dibujos if isinstance(d, sdk_vista.MallaDeCampo)])
     planas, textos = sdk_vista.primitivas(dibujos, pantalla=True)
     vidrio = getattr(visor, "_vidrio_plugins", None)
     if vidrio is None and (planas or textos):
@@ -209,6 +211,72 @@ class _QuitarDibujos(_Control):
         self.adjustSize()
         self.move((self.parentWidget().width() - self.width()) // 2, 8)
         self.raise_()
+
+    def eventFilter(self, objeto, evento):
+        if evento.type() == QEvent.Resize:
+            self.ubicar()
+        return False
+
+
+def _numero(x):
+    return f"{x:.3g}"
+
+
+class _Leyenda(_Control):
+    """P-563 · Un renglón abajo a la derecha de la vista: título, mínimo, la rampa y máximo con su unidad."""
+    ANCHO_RAMPA, ALTO_RAMPA = 120, 10
+
+    def __init__(self, visor, malla):
+        ayuda = "Leyenda de colores de la malla: azul es el valor más bajo y rojo el más alto"
+        super().__init__(visor, ayuda)
+        minimo, maximo = sdk_vista.rango_de_campo(malla)
+        rampa = QLinearGradient(0, 0, self.ANCHO_RAMPA, 0)
+        for t, c in temas.RAMPA_CAMPO:
+            rampa.setColorAt(t, QColor(c))
+        pix = QPixmap(self.ANCHO_RAMPA, self.ALTO_RAMPA)
+        pintor = QPainter(pix)
+        pintor.fillRect(pix.rect(), rampa)
+        pintor.end()
+        muestra = QLabel()
+        muestra.setPixmap(pix)
+        muestra.setAccessibleName("Rampa de colores")
+        textos = [QLabel(malla.titulo)] if malla.titulo else []
+        self.agregar(ayuda, *textos, QLabel(_numero(minimo)), muestra,
+                     QLabel(" ".join(t for t in (_numero(maximo), malla.unidad) if t)))
+
+
+def _poner_leyendas(visor, nombre, mallas):
+    """Una leyenda por capa con malla de campo (la primera malla de la capa); sin mallas, la quita."""
+    leyendas = visor.__dict__.setdefault("_leyendas_campo", {})
+    vieja = leyendas.pop(nombre, None)
+    if vieja is not None:
+        vieja.hide()
+        vieja.setParent(None)
+        vieja.deleteLater()
+    if mallas:
+        leyendas[nombre] = _Leyenda(visor, mallas[0])
+        leyendas[nombre].show()
+    if not hasattr(visor, "_filtro_leyendas"):
+        visor._filtro_leyendas = _UbicarLeyendas(visor)
+    visor._filtro_leyendas.ubicar()
+
+
+class _UbicarLeyendas(QObject):
+    """Las leyendas van una sobre otra desde el borde de abajo a la derecha, y siguen al tamaño de la vista."""
+
+    def __init__(self, visor):
+        super().__init__(visor)
+        self.visor = visor
+        visor.installEventFilter(self)
+
+    def ubicar(self):
+        y = self.visor.height() - 8
+        for leyenda in self.visor.__dict__.get("_leyendas_campo", {}).values():
+            leyenda.adjustSize()
+            y -= leyenda.height()
+            leyenda.move(self.visor.width() - leyenda.width() - 8, y)
+            leyenda.raise_()
+            y -= 4
 
     def eventFilter(self, objeto, evento):
         if evento.type() == QEvent.Resize:

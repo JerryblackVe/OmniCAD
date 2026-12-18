@@ -147,11 +147,40 @@ def design_plugins(sesion):
 
 @herramienta("get_plugin_overlays", "avanzado", "Lo que los plugins dejaron dibujado en la vista del documento abierto "
              "(Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas "
-             "(solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles).")
+             "(solo la cantidad de triángulos), mallas de campo (cantidades y rango) y lo dibujado en la pantalla («pantalla», en píxeles).")
 def get_plugin_overlays(sesion):
     """Sin parámetros."""
     return {"layers": [{"name": nombre, "drawings": [d.a_dict() for d in dibujos]}
                        for nombre, dibujos in sdk_vista.capas(sesion.doc).items()]}
+
+
+@herramienta("show_field_mesh", "avanzado", "Dibuja sobre el modelo una malla de triángulos pintada con un campo escalar "
+             "(tensiones, temperaturas…): un valor por vértice, color continuo de azul (mínimo) a rojo (máximo) y una "
+             "leyenda con el rango. Queda como capa «field_mesh_<layer>» (no se guarda con el diseño; se quita con "
+             "clear_plugin_overlays). Es lo que hace sdk.MallaDeCampo en un plugin.", modifica=True, transaccion=False)
+def show_field_mesh(sesion, vertices: list[list[float]], triangles: list[list[int]], field: list[float],
+                    layer: str = "main", min_value: float | None = None, max_value: float | None = None,
+                    title: str = "", unit: str = "", alpha: float = 1.0):
+    """
+    vertices: puntos [x, y, z] en mm.
+    triangles: tríos de índices a `vertices` (desde 0).
+    field: un número por vértice.
+    layer: nombre de la capa; ponerla de nuevo la reemplaza.
+    min_value: valor que se pinta de azul; omitido, el menor del campo.
+    max_value: valor que se pinta de rojo; omitido, el mayor del campo.
+    title: nombre del campo en la leyenda (hasta 30 letras).
+    unit: unidad en la leyenda (hasta 12 letras).
+    alpha: opacidad, de 0 (sin incluir) a 1.
+    """
+    if not layer.replace("_", "").isalnum():
+        raise error("INVALID_ARGUMENTS", "layer lleva letras, números y guiones bajos.")
+    malla = sdk_vista.MallaDeCampo(vertices, triangles, field, min_value, max_value, title, unit, alpha)
+    try:
+        sdk_vista.poner_capa(sesion.doc, f"field_mesh_{layer}", (malla,))
+    except ValueError as e:
+        raise error("INVALID_ARGUMENTS", str(e)) from e
+    minimo, maximo = sdk_vista.rango_de_campo(malla)
+    return {"layer": f"field_mesh_{layer}", "triangles": len(triangles), "min": minimo, "max": maximo}
 
 
 @herramienta("clear_plugin_overlays", "avanzado", "Borra los dibujos que los plugins dejaron en la vista (todos o los "

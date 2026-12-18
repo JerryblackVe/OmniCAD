@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-514 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+515 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 62 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 63 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6771,7 +6771,8 @@ Cualquier operación, receta, código y guía.
 | [`run_macro`](#run_macro) | sí | Corre una macro guardada: agrega sus pasos al timeline (un solo paso de deshacer; si uno falla no queda nada). |
 | [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
 | [`design_plugins`](#design_plugins) | no | Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. |
-| [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles). |
+| [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos), mallas de campo (cantidades y rango) y lo dibujado en la pantalla («pantalla», en píxeles). |
+| [`show_field_mesh`](#show_field_mesh) | sí | Dibuja sobre el modelo una malla de triángulos pintada con un campo escalar (tensiones, temperaturas…): un valor por vértice, color continuo de azul (mínimo) a rojo (máximo) y una leyenda con el rango. |
 | [`clear_plugin_overlays`](#clear_plugin_overlays) | sí | Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). |
 | [`drag_plugin_handle`](#drag_plugin_handle) | no | Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. |
 | [`send_plugin_input`](#send_plugin_input) | sí | Manda a los plugins eventos de puntero o teclado como los de la vista y el boceto, para probar sin mouse sus manejadores. |
@@ -6950,11 +6951,28 @@ Los plugins que usa el diseño abierto con la versión con que se guardó, y cu�
 
 ### `get_plugin_overlays`
 
-Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos) y lo dibujado en la pantalla («pantalla», en píxeles).
+Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos), mallas de campo (cantidades y rango) y lo dibujado en la pantalla («pantalla», en píxeles).
 
 - Modifica el documento: no.
 - Parámetros: ninguno.
 - CLI: `omnicad call get_plugin_overlays --doc pieza.omnicad`
+
+### `show_field_mesh`
+
+Dibuja sobre el modelo una malla de triángulos pintada con un campo escalar (tensiones, temperaturas…): un valor por vértice, color continuo de azul (mínimo) a rojo (máximo) y una leyenda con el rango. Queda como capa «field_mesh_<layer>» (no se guarda con el diseño; se quita con clear_plugin_overlays). Es lo que hace sdk.MallaDeCampo en un plugin.
+
+- Modifica el documento: sí, pero no entra en deshacer.
+- Parámetros:
+  - `vertices` (lista de lista de número; obligatorio): puntos [x, y, z] en mm.
+  - `triangles` (lista de lista de entero; obligatorio): tríos de índices a `vertices` (desde 0).
+  - `field` (lista de número; obligatorio): un número por vértice.
+  - `layer` (texto; opcional, por defecto `"main"`): nombre de la capa; ponerla de nuevo la reemplaza.
+  - `min_value` (número; opcional, por defecto `null`): valor que se pinta de azul; omitido, el menor del campo.
+  - `max_value` (número; opcional, por defecto `null`): valor que se pinta de rojo; omitido, el mayor del campo.
+  - `title` (texto; opcional, por defecto `""`): nombre del campo en la leyenda (hasta 30 letras).
+  - `unit` (texto; opcional, por defecto `""`): unidad en la leyenda (hasta 12 letras).
+  - `alpha` (número; opcional, por defecto `1.0`): opacidad, de 0 (sin incluir) a 1.
+- CLI: `omnicad call show_field_mesh --doc pieza.omnicad vertices=… triangles=… field=…`
 
 ### `clear_plugin_overlays`
 
