@@ -140,6 +140,8 @@ def _malla_de_campo(d):
         raise ValueError("MallaDeCampo: «triangulos» son índices enteros a «vertices»")
     if len(t) > TOPE_TRIANGULOS_CAMPO:
         raise ValueError(f"MallaDeCampo: hasta {TOPE_TRIANGULOS_CAMPO} triángulos")
+    if len(v) > 3 * TOPE_TRIANGULOS_CAMPO:       # B-1312: una malla de N triángulos usa a lo sumo 3N vértices; más son vértices sueltos
+        raise ValueError(f"MallaDeCampo: hasta {3 * TOPE_TRIANGULOS_CAMPO} vértices")
     if t.min() < 0 or t.max() >= len(v):
         raise ValueError(f"MallaDeCampo: un triángulo apunta a un vértice que no existe (hay {len(v)})")
     if c.shape != (len(v),):
