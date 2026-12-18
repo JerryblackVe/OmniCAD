@@ -55,6 +55,13 @@ def escribe_ajeno(sesion):
 @plugin.herramienta("escribe_propio", "Escribe en su carpeta de trabajo.")
 def escribe_propio(sesion):
     return _probar(lambda: open("propio.txt", "w", encoding="utf-8").write("x"))
+
+
+@plugin.herramienta("usa_numpy", "Usa numpy y el kernel dentro del aislamiento.")
+def usa_numpy(sesion):
+    import numpy as np
+    from omnicad.sdk import geo
+    return _probar(lambda: [int(np.arange(5).sum()), geo.volumen(geo.caja(2, 3, 4))])
 '''
 PYPROJECT = ('[project]\nname = "omnicad-plugin-confinado"\nversion = "1.0.0"\n\n[project.entry-points."omnicad.plugins"]\n'
              'confinado = "omnicad_plugin_confinado:plugin"\n\n[build-system]\nrequires = ["setuptools>=61"]\n'
@@ -126,6 +133,17 @@ def test_sin_red_ni_programas_el_sistema_los_cierra(entorno, servidor):
     datos = api.llamar(api.Sesion(), "get_plugin_permissions", {"plugin": NOMBRE})["result"]
     assert datos["confinement"] == {"backend": SISTEMA, "network": "enforced", "programs": "enforced", "files": "enforced"}
     assert datos["not_confined"] == []
+
+
+def test_el_plugin_confinado_usa_numpy_y_el_kernel_de_punta_a_punta(entorno, servidor):
+    """P-521, lo que faltaba de Linux: con la red, los programas y los archivos ajenos cerrados, las bibliotecas pesadas
+    (numpy, OpenCascade) cargan y el plugin hace su trabajo."""
+    entorno(["lee"])
+    resultado = _usar("usa_numpy")
+    assert resultado["pudo"] is True and resultado["dato"] == [10, pytest.approx(24.0)], resultado
+    assert _usar("red")["pudo"] is False
+    datos = api.llamar(api.Sesion(), "get_plugin_permissions", {"plugin": NOMBRE})["result"]
+    assert datos["confinement"]["network"] == "enforced" and datos["not_confined"] == []
 
 
 def test_red_aprobada_da_la_capacidad_pero_los_programas_siguen_cerrados(entorno, servidor):

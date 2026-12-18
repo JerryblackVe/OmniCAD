@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · P-521/P-516 (siguen Parcial).** Linux de punta a punta con numpy y OpenCascade confinados, probado (`test_p521_confinamiento`). Faltan app congelada (Windows) y macOS (sin Mac); firma de .whl espera decisión.
 - **2026-12-18 · B-1295.** El test de confinamiento Linux fallaba porque el conftest finge «win-amd64» y el aislamiento exige «linux-x64»: el fixture de `test_p521_confinamiento` la restaura en Linux. 4/4 verdes, ruff OK.
 - **2026-12-17 · Integración B-1172/B-1174.** Merge 14f6289f en main (sin push). Windows (regla 20): Atajos, Cinta y selectores de Exportar/Importar bien en claro y oscuro, 100 y 150 %; capturas en `evidencias/B-1172/`. Nuevas: B-1297, B-1298.
 - **2026-12-17 · P-551.** Con AppContainer, el archivo elegido en un campo «archivo» se abre al plugin (solo lectura) al elegirlo, no al Aceptar: la previa lo lee ya (`sdk.abrir_para_vista`, `ui/comandos/plugins._archivo`). Guardar y carpeta siguen al Aceptar. `tests/test_p551_abrir_al_elegir.py`.
