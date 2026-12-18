@@ -204,6 +204,9 @@ los parámetros de una, con `omnicad tools --json` o `describe_operation`.
 - Dentro de una acción no se pueden usar las que cambian de documento o mueven el deshacer (`undo`, `redo`,
   `new_document`, `open_document`…).
 - `sdk.llamar` no va dentro de `ejecutar` de una operación (ver «Reglas de oro»).
+- Un plugin aislado no puede llamar cualquiera: cada herramienta está en una lista blanca (`clon/omnicad/api/permisos_plugin.py`) como «lee»
+  (mira el documento), «cambia» (cambia el documento), «archivos» (lee o escribe archivos de la persona: pide además ese permiso) o «nunca»
+  (otras pestañas, otros plugins, preferencias, asistente, `execute_code`, `run_checks`…). Una herramienta nueva sin clasificar se niega.
 
 ### Chaflán, empalme, vaciado, solevación y barrido sin programar geometría
 
