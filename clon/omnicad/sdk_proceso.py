@@ -873,9 +873,17 @@ def _funcion_sombra(host, n, firma=None, tope=TOPE_LLAMADA):
     return f
 
 
+# B-1315: lo que el hijo declara no se importa ni se pone sin lista blanca (la lista de atributos es la de `sdk_anfitrion._ATRIBUTOS`)
+BASES_OPERACION = {("omnicad.timeline.operaciones", "Operacion"), ("omnicad.sdk_compuesto", "Compuesta"),
+                   ("omnicad.sdk_motor", "OperacionMotor")}
+ATRIBUTOS_PLUGIN = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones",
+                    "_bocetos", "_vistas", "_ubicaciones", "_siguientes", "_temas", "_menus", "_iconos", "_eventos", "_preferencias",
+                    "_pref_tipos", "_formatos", "_trabajos", "_clic_derecho", "_datos_version", "_migraciones", "_estilos")
+
+
 def _clase_sombra(host, k, d):
     modulo, nombre = d["base"]
-    if not modulo.startswith("omnicad."):
+    if (modulo, nombre) not in BASES_OPERACION:
         raise ErrorPlugin(f"Base de operación no permitida: {modulo}.{nombre}")
     base = getattr(import_module(modulo), nombre)
     espacio = dict(host._dec(d["datos"]))
@@ -905,6 +913,8 @@ def construir_plugin(host):
         m["estado"], funcion=lambda n: _funcion_sombra(host, n, tope=TOPE_VISTA if n in corto else TOPE_LLAMADA),
         clase=lambda n: host.clases[n], referencia=host._asa, identidad=host.identidad)
     for atributo, valor in estado.items():
+        if atributo not in ATRIBUTOS_PLUGIN:
+            raise ErrorPlugin(f"El plugin declaró un atributo que no existe: {atributo}")
         setattr(plugin, atributo, valor)
     plugin._herramientas = {
         nombre: (descripcion, modifica, _funcion_sombra(host, m["herr"][nombre], m["firmas"][nombre]))
