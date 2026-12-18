@@ -72,6 +72,8 @@ def servidor():
 
 @pytest.fixture
 def entorno(monkeypatch, tmp_path, servidor):
+    if SISTEMA == "linux-namespaces":       # B-1295: el conftest finge «win-amd64» en todas las pruebas; el confinamiento Linux la exige real
+        monkeypatch.setattr(sdk_aislamiento_nativo.paquetes, "plataforma_actual", lambda: "linux-x64")
     monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
     for nombre, valor in (("COMANDOS_VISUALES", {}), ("UBICACIONES", {}), ("CARGADOS", {}), ("ERRORES_CARGA", {}),
                           ("_MANEJADORES", {e: [] for e in sdk.EVENTOS})):
