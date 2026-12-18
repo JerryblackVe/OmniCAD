@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins › íconos por fila del mosaico:** un plugin puede elegir cuántos íconos van en cada fila de un mosaico de miniaturas (de 2 a 12; antes siempre 6), así con muchas opciones no quedan íconos cortados.
 - **Plugins › malla pintada con un campo:** un plugin puede dibujar sobre el modelo una malla de triángulos coloreada según un valor por punto (tensiones, temperaturas), de azul a rojo, con una leyenda del rango abajo a la derecha de la vista; una malla de 100 000 triángulos se arma en unos 15 ms.
 - **Plugins › operaciones como selección:** un campo de selección de plugin puede aceptar pasos del timeline tocados en el timeline («operaciones»): la referencia vale por el resultado de ese paso y se repite como cualquier cuerpo.
 - **Plugins › manipulador con ancla y dirección separadas:** un asa arrastrable de plugin puede salir del objeto elegido y seguir la dirección de otro campo aunque ese esté vacío (con una dirección por defecto), así el manipulador se ve siempre y no solo tras elegir la referencia; la dirección también puede calcularla el plugin con lo que hay en la tarjeta.

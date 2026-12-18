@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.79** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.80** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -610,7 +610,7 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 |---|---|---|---|
 | `longitud`, `angulo`, `escalar` | Campo con unidades | `"10 mm"`, `"30 deg"`, `"2"` | Sí |
 | `entero` | Número entero | `3` (extras `minimo` y `maximo`; por defecto 0 y 100000) | No |
-| `opciones` | Lista desplegable; con el extra `iconos` (SDK 1.41), un mosaico de miniaturas | Una de las claves de `opciones` (extra obligatorio: `{clave: texto}`) | No |
+| `opciones` | Lista desplegable; con el extra `iconos` (SDK 1.41), un mosaico de miniaturas; `por_fila` (SDK 1.80, entero de 2 a 12, por defecto 6) son los íconos por fila: en una tarjeta de 320 px entran 3 con la etiqueta a la izquierda o 5 con `etiqueta_arriba` | Una de las claves de `opciones` (extra obligatorio: `{clave: texto}`) | No |
 | `casilla` | Casilla | `True` o `False` | No |
 | `texto` | Texto | `""` o un texto | No |
 | `cuerpo` | Elegir un cuerpo en la vista | `""` (se guarda el id) | No |
@@ -857,6 +857,11 @@ admite `pantalla=True`. Error claro en español si la malla no tiene triángulos
 valor por vértice o tiene NaN. Para los agentes: `show_field_mesh` (mismos datos; capa «field_mesh_<layer>») y
 `get_plugin_overlays` la lista con su rango. Un plugin de tensiones (Gmsh + CalculiX, salida VTU) lee el campo y lo
 pone con `MallaDeCampo`.
+
+SDK 1.80 · `por_fila` en un campo `opciones` con `iconos` (capacidad `mosaico_por_fila`): cuántos íconos van en cada fila del
+mosaico, entero de 2 a 12 (por defecto 6; si no, error claro). Los íconos miden 49 px: en la tarjeta de 320 px entran 3 por fila con la
+etiqueta a la izquierda y 5 con `etiqueta_arriba=True`; con más, la última columna queda cortada. No cambia lo que ven MCP y CLI (el valor
+sigue siendo la clave).
 
 - **Mientras la tarjeta está abierta:** `plugin.comando(…, vista=funcion)` (y `plugin.accion(…, vista=funcion)`).
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no

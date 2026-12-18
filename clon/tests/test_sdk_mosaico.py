@@ -142,3 +142,53 @@ def test_un_png_propio_se_ve_como_miniatura(ventana):
     assert nombre == "t:forma:a" and isinstance(Botones("x", "X", {"a": ("A", nombre)}), Botones)
     from omnicad.ui.comando import _FilaBotones
     assert not _FilaBotones({"a": ("A", nombre)}, lado=32).boton("a").icon().isNull()
+
+
+# ---------------------------------------------------------------- P-568 · «por_fila» (SDK 1.80)
+@pytest.mark.parametrize("por_fila", [2, 4, 12])
+def test_por_fila_valido_se_acepta(por_fila):
+    assert sdk.ofrece("mosaico_por_fila")
+    assert sdk._validar_campo(_Falsa, _campo(iconos=dict.fromkeys(OPCIONES, "caja"), por_fila=por_fila)) == "forma"
+
+
+@pytest.mark.parametrize("por_fila", [1, 13, "4", True, 4.0, None])
+def test_por_fila_mal_dado_se_rechaza(por_fila):
+    with pytest.raises(ValueError, match="«por_fila» es un entero de 2 a 12"):
+        sdk._validar_campo(_Falsa, _campo(iconos=dict.fromkeys(OPCIONES, "caja"), por_fila=por_fila))
+
+
+def test_por_fila_sin_iconos_se_rechaza():
+    with pytest.raises(ValueError, match="«por_fila» solo vale en un campo «opciones» con «iconos»"):
+        sdk._validar_campo(_Falsa, _campo(por_fila=4))
+
+
+def _tarjeta_con(ventana, monkeypatch, **extras):
+    """Abre la tarjeta de FORMA con 10 íconos y los extras dados; devuelve (ventana, panel)."""
+    from omnicad.ui.comandos import CATALOGO, POR_TIPO, registrar
+    from omnicad.ui.comandos.plugins import crear_comando
+    opciones = {f"o{i}": f"Tipo {i + 1}" for i in range(10)}
+    campos = [("forma", "Forma", "opciones", {"opciones": opciones, "iconos": dict.fromkeys(opciones, "caja"), **extras})]
+    clase = crear_comando(FORMA, (sdk.COMANDOS_VISUALES[FORMA][0], campos, *sdk.COMANDOS_VISUALES[FORMA][2:]))
+    monkeypatch.setitem(CATALOGO, FORMA, clase)
+    monkeypatch.setitem(POR_TIPO, FORMA, clase)
+    registrar(clase)
+    panel = ventana.ejecutar_comando(clase())
+    QApplication.processEvents()
+    return panel
+
+
+def _columnas(fila):
+    """Cuántos botones caen en la primera fila de la grilla y cuántas filas hay."""
+    grilla = fila.layout()
+    while not hasattr(grilla, "getItemPosition"):
+        grilla = next(grilla.itemAt(i).layout() for i in range(grilla.count()) if grilla.itemAt(i).layout())
+    pos = [grilla.getItemPosition(i) for i in range(grilla.count())]
+    return sum(1 for p in pos if p[0] == 0 and grilla.itemAt(pos.index(p)).widget() is not None), max(p[0] for p in pos) + 1
+
+
+def test_la_tarjeta_usa_por_fila_y_seis_por_defecto(ventana, monkeypatch):
+    panel = _tarjeta_con(ventana, monkeypatch)
+    assert _columnas(panel.widgets["forma"]) == (6, 2)             # defecto: seis por fila
+    panel.cancelar()
+    panel = _tarjeta_con(ventana, monkeypatch, por_fila=4)
+    assert _columnas(panel.widgets["forma"]) == (4, 3)
