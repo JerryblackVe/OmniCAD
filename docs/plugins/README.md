@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.74** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.75** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -783,6 +783,12 @@ sdk.AsaPropia("perfil", guia="plano", direccion=(0, -1, 0), donde=esquina, mover
 Desde SDK 1.67, `direccion_de="otra_seleccion"` separa el ancla de la dirección: el asa sale del campo `ancla`
 (siempre visible si ese campo tiene algo) y draguea hacia la dirección que marca otro campo de selección;
 si ese campo está vacío, manda el vector de `direccion` (p. ej. `(1, 0, 0)`).
+
+Desde SDK 1.75, `direccion` también puede ser una función `direccion(valores) -> (x, y, z)` (capacidad
+`asa_direccion_calculada`): el asa sigue una dirección que el plugin calcula con lo que hay en la tarjeta, por ejemplo la
+perpendicular a la de otra fila. `valores` es lo mismo que recibe `donde` (las expresiones ya en mm y grados); la dirección
+se normaliza y se vuelve a pedir cada vez que cambia la tarjeta. Si la función falla o no devuelve un vector no nulo de tres
+números, el asa no se dibuja (no hay error en pantalla). No se combina con `direccion_de`.
 
 | Guía | Se arrastra | `medida` (lo que recibe `mover` y devuelve `donde`) |
 |---|---|---|

@@ -361,9 +361,13 @@ class _ComandoPluginConAsas(_ComandoPlugin):
         centros = {clave: [_numero(ctx, v.get(k)) for k in (clave, a.y, a.z)]
                    for clave, a in asas if isinstance(a, Triada)}      # la tríada se corre con sus tres valores
         sobre = self._sobre[1] if self._sobre[0] == eleccion else {}
-        de = (ctx.estado, eleccion, repr([c for c, _a in asas]), repr(centros), repr(sobre))
+        calculadas = {}
+        if any(callable(getattr(a, "direccion", None)) for _c, a in asas):       # SDK 1.75: depende de los valores de la tarjeta
+            vivos = self._valores_vivos(v, ctx)
+            calculadas = {c: _direccion_calculada(a, vivos) for c, a in asas if callable(getattr(a, "direccion", None))}
+        de = (ctx.estado, eleccion, repr([c for c, _a in asas]), repr(centros), repr(sobre), repr(calculadas))
         if self._armadas[0] != de:
-            armadas = [_manipulador(clave, asa, ctx.estado, v, centros.get(clave), sobre.get(clave))
+            armadas = [_manipulador(clave, asa, ctx.estado, v, centros.get(clave), sobre.get(clave), calculadas.get(clave))
                        for clave, asa in asas]
             nativas = {clave for clave, a in asas if not isinstance(a, AsaPropia)}
             sin_caja = {c[0] for c in self.CAMPOS_SDK if c[2] in ("deslizador", "rango")}     # no son una medida con unidad
@@ -392,9 +396,24 @@ def _punto_de(entidad):
     return ent.como_punto(entidad)
 
 
-def _ancla(asa, estado, v):
-    """(punto, dirección) de donde sale el asa; None mientras lo elegido no la dé."""
+def _direccion_calculada(asa, vivos):
+    """SDK 1.75: el vector unitario que da `asa.direccion(valores)`; None si falla o no es un vector no nulo (el asa no sale)."""
+    try:
+        d = np.asarray(asa.direccion(vivos), float)
+    except Exception:      # una función de plugin que falla solo deja sin asa
+        return None
+    largo = float(np.linalg.norm(d)) if d.shape == (3,) and np.all(np.isfinite(d)) else 0.0
+    return tuple(d / largo) if largo > 1e-9 else None
+
+
+def _ancla(asa, estado, v, calculada=None):
+    """(punto, dirección) de donde sale el asa; None mientras lo elegido no la dé. `calculada`: la dirección de una
+    `direccion` que es una función (`_direccion_calculada`)."""
     direccion = getattr(asa, "direccion", getattr(asa, "eje", None))
+    if callable(direccion):
+        if calculada is None:
+            return None
+        direccion = calculada
     elegidas = []
     if isinstance(asa.ancla, str):
         elegidas = [e for h in v.get(asa.ancla) or [] if (e := man.entidad(h, estado)) is not None]
@@ -591,10 +610,10 @@ class _AsaPropia(man.Manipulador):
         return [] if donde is None or not self.con_caja else [(self.clave, donde[2])]
 
 
-def _manipulador(clave, asa, estado, v, corrido=None, base=None):
+def _manipulador(clave, asa, estado, v, corrido=None, base=None, calculada=None):
     """El manipulador nativo que dibuja y arrastra un descriptor del SDK; None si todavía no tiene dónde ir. `corrido`:
     los tres valores de una tríada; `base`: de dónde sale la flecha que va sobre el resultado."""
-    donde = _ancla(asa, estado, v)
+    donde = _ancla(asa, estado, v, calculada)
     if donde is None:
         return None
     punto, direccion = donde

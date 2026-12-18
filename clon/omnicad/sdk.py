@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.74"
+VERSION_SDK = "1.75"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -164,9 +164,12 @@ class AsaPropia(Asa):
     que da el arrastre: mm sobre la recta («recta»), (x, y) mm desde el ancla en el plano («plano») o grados alrededor
     de la dirección («giro»). En «plano» y «giro» el 0° / eje x es el X proyectado (el Y si la normal es X).
     `direccion_de` (SDK 1.67): clave de otro campo de selección de donde sale la dirección de la guía recta
-    (el ancla sigue siendo la de `ancla`); si ese campo está vacío, manda `direccion` como vector."""
+    (el ancla sigue siendo la de `ancla`); si ese campo está vacío, manda `direccion` como vector.
+    `direccion` (SDK 1.75) también puede ser una función `direccion(valores) -> (x, y, z)`: la dirección sale de lo que hay en
+    la tarjeta (p. ej. la perpendicular a otra); si falla o no da un vector no nulo, el asa no se dibuja. Con ella no
+    van `direccion_de` ni «normal» / «eje»."""
     guia: str = "recta"
-    direccion: str | tuple = "normal"   # «recta»: por dónde corre; «plano» y «giro»: la normal
+    direccion: str | tuple = "normal"   # «recta»: por dónde corre; «plano» y «giro»: la normal; o una función (SDK 1.75)
     direccion_de: str | None = None     # campo de selección que marca la dirección (SDK 1.67)
     donde: object = None                # donde(valores) → medida actual; None: el valor del campo
     mover: object = None                # mover(medida, valores) → {campo: valor} (número, «texto» o «celdas»); None: {su campo: medida}
@@ -179,8 +182,8 @@ class AsaPropia(Asa):
     enganche: str = ""                  # «plano»: campo de selección cuyas caras dan puntos de enganche (SDK 1.28)
 
     def a_dict(self):
-        return {"tipo": "AsaPropia", **{f.name: getattr(self, f.name) for f in fields(self)
-                                        if f.name not in _CODIGO_DE_ASA}}
+        return {"tipo": "AsaPropia", **{f.name: "calculada" if f.name == "direccion" and callable(self.direccion)
+                                        else getattr(self, f.name) for f in fields(self) if f.name not in _CODIGO_DE_ASA}}
 
 
 @dataclass(frozen=True)
@@ -446,7 +449,7 @@ CAPACIDADES = {
     "operaciones_en_seleccion": "1.66", "asa_direccion_de": "1.67", "dibujos_tamano_pantalla": "1.68",
     "geo_rotar_transformar": "1.69", "geo_ruta": "1.70", "geo_dividir_cuerpo": "1.71",
     "previa_en_prueba_de_agente": "1.72", "componentes_y_bocetos_en_seleccion": "1.73",
-    "campo_repetible": "1.74",
+    "campo_repetible": "1.74", "asa_direccion_calculada": "1.75",
 }
 
 
@@ -1164,6 +1167,10 @@ def _validar_asa(donde, asa, tipo, campos):
         raise ValueError(f"{donde}: «ancla» es un campo de selección de la tarjeta o un punto (x, y, z)")
     for nombre in ("direccion", "eje"):
         valor = datos.get(nombre, (0, 0, 1))
+        if nombre == "direccion" and callable(valor):          # SDK 1.75: sale de los valores de la tarjeta
+            if not isinstance(asa, AsaPropia) or asa.direccion_de is not None:
+                raise ValueError(f"{donde}: una «direccion» calculada solo va en un sdk.AsaPropia y sin «direccion_de»")
+            continue
         if not (elegida and valor in ("normal", "eje") or _es_punto(valor) and any(valor)):
             raise ValueError(f"{donde}: «{nombre}» es «normal» o «eje» (con el ancla en una selección) o un vector "
                              "(x, y, z) no nulo")

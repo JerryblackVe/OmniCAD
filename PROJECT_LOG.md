@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · P-548.** `sdk.AsaPropia(direccion=función)` (SDK 1.75, capacidad `asa_direccion_calculada`): dirección calculada con los valores de la tarjeta; si falla, sin asa. `test_p548_asa_direccion_calculada.py`.
 - **2026-12-18 · P-539.** Campo «repetible» (SDK 1.74): filas con subcampos simples, «＋/✕», tope 16, MCP/CLI, vista y eventos con mm. Sigue P-563 (selección en filas). `test_p539_repetible.py` 16 OK.
 - **2026-12-18 · P-538.** Selección de componente(s) y boceto(s) enteros (SDK 1.73): `sdk.py` + `elegir_boceto` toma el boceto con el filtro «boceto». Los pasos ya estaban (1.66). `test_p538_seleccion_componente_boceto.py`.
 - **2026-12-18 · P-544.** `send_plugin_input` con `card` devuelve `card.preview` (dibujos de la `vista` del plugin, SDK 1.72): `Tarjeta.dibujos` en `sdk_tarjeta.py`. `test_p544_previa_por_mcp.py`; doc de agentes regenerada.
