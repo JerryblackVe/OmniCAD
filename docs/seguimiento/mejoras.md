@@ -10,6 +10,9 @@ Abierto 82 · Parcial 38 · Sin verificar 6 · Bloqueado 1.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
+| P-565 | SDK › la tarjeta de un plugin no puede leer una preferencia al abrir (Cortar y unir arranca con holgura 0,10 fija en vez de la calibrada) | Abierto | Media | Un gancho de SDK para el valor inicial de un campo | `docs/plan_plugin_uniones.md` | 2026-12-18 |
+| P-566 | SDK › con un error de la previa de un plugin, Aceptar queda habilitado y falla recién al aceptar | Abierto | Baja | Que el host deje Aceptar gris con el motivo cuando la vista devuelve error | `docs/plan_plugin_uniones.md` | 2026-12-18 |
+| P-567 | Cortar y unir › falta la vista previa con las partes «separadas un poco», colores por pieza y chaflán de entrada de los conectores | Abierto | Media | Dibujar la previa desplazada y chaflanar la entrada | `docs/plan_plugin_uniones.md` | 2026-12-18 |
 | P-556 | Recorte impresión 3D › quitar los espacios vacíos de la cinta DISEÑO GENERATIVO, FABRICACIÓN y ELECTRÓNICA (idea 17, R1) | Abierto | Baja | Sacar los 3 nombres de `ESPACIOS` y que el menú de espacios no deje huecos; captura a 100 % | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
 | P-557 | Recorte impresión 3D › quitar sustentabilidad y huella de carbono (idea 17, R2) | Abierto | Baja | Mudar antes el helper JSON de `nucleo/chapa.py`; borrar módulo, comando y 2 herramientas; INSPECCIONAR sin hueco | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
 | P-558 | Recorte impresión 3D › quitar las fuentes AutoCAD .shx (idea 17, R3) | Abierto | Baja | Borrar `nucleo/shx.py` y sus usos; un documento viejo con fuente SHX tiene que abrir con la de reemplazo | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
