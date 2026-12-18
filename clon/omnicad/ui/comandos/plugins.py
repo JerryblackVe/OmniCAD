@@ -816,7 +816,7 @@ def _archivo(panel, clave, extras):
             for r in ruta if modo == "varios" else [ruta]:
                 _permitir_archivo(r)
                 if modo not in ("guardar", "carpeta"):
-                    _sdk.abrir_para_vista(r)       # P-551: la previa lo lee ya, no recién al Aceptar
+                    _sdk.abrir_para_vista(r, panel.comando.CLAVE.removeprefix("plugin_").rpartition("__")[0])       # P-551: la previa lo lee ya, no recién al Aceptar
             mostrar(ruta)
             panel._cambiar(clave, ruta)
 

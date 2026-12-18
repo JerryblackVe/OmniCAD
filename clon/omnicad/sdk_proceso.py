@@ -248,9 +248,9 @@ class _Trabajo:
                 try:
                     from . import sdk_contenedor_windows as contenedor
                     argv, carpeta, entorno, lecturas = _arranque_contenedor(argv, confinar)
-                    contenedor.preparar(lecturas[0], carpeta, *lecturas[1:])
+                    contenedor.preparar(lecturas[0], carpeta, *lecturas[1:], plugin=confinar["nombre"])
                     capacidades = (contenedor.CAPACIDAD_PYTHON, *((contenedor.CAPACIDAD_RED,) if confinar["red"] else ()))
-                    proceso = contenedor.lanzar(argv, carpeta, entorno, capacidades, tuberias=True)
+                    proceso = contenedor.lanzar(argv, carpeta, entorno, capacidades, tuberias=True, plugin=confinar["nombre"])
                     self.confinamiento = {"backend": "appcontainer", "files": "enforced",
                                           "network": "allowed" if confinar["red"] else "enforced",
                                           "programs": "allowed" if confinar["programas"] else "enforced"}
