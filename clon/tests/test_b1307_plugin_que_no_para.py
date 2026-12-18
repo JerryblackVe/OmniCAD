@@ -77,3 +77,63 @@ def test_una_llamada_normal_con_pedidos_en_el_medio_sigue_andando(anfitrion):
     anfitrion.cola.put({"re": 1, "ok": 42})
     assert anfitrion._pedir("funcion", 5) == 42
     assert anfitrion.detenidos == []
+
+
+def test_los_pedidos_atendidos_tienen_un_tope_de_tiempo_por_llamada(anfitrion, monkeypatch):
+    """S6: atender una herramienta lenta 20 000 veces no cuenta en el plazo: tiene su propio tope."""
+    monkeypatch.setattr(sdk_proceso, "TOPE_ATENDER", 0.3, raising=False)
+    anfitrion._atender = lambda m: time.sleep(0.05)
+    for _ in range(200):
+        anfitrion.cola.put({"op": "algo"})
+    inicio = time.monotonic()
+    with pytest.raises(ErrorPlugin, match="demasiadas cosas"):
+        anfitrion._pedir("funcion", 30)
+    assert time.monotonic() - inicio < 5
+    assert anfitrion.detenidos and "más de 0.3 s" in anfitrion.detenidos[0]
+
+
+_INUNDA_Y_NO_LEE = '''
+import sys, threading, time, json
+def msg(d):
+    b = json.dumps(d, separators=(",", ":")).encode()
+    return len(b).to_bytes(4, "big") + b
+def inundar():
+    i = 0
+    while True:
+        i += 1
+        sys.stdout.buffer.write(msg({"id": i, "op": "atributo", "h": 0, "n": "x"}))
+        sys.stdout.buffer.flush()
+threading.Thread(target=inundar, daemon=True).start()
+time.sleep(120)                      # nunca lee su entrada: OmniCAD le contesta hasta llenar la tubería
+'''
+
+
+def test_un_plugin_que_inunda_y_no_lee_su_entrada_se_corta(tmp_path, monkeypatch):
+    """M4, con un proceso hijo real (nada reemplazado): la escritura bloqueada no deja al hilo de OmniCAD colgado."""
+    import subprocess
+    import sys
+    monkeypatch.setattr(sdk_proceso, "TOPE_ENVIO", 1.0, raising=False)
+    a = Anfitrion("x", tmp_path, ())
+    a.proceso = subprocess.Popen([sys.executable, "-I", "-c", _INUNDA_Y_NO_LEE], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    threading.Thread(target=a._leer, args=(a.proceso, a.cola), daemon=True).start()
+    resultado = []
+
+    def llamar():
+        try:
+            a._pedir("funcion", 60)
+        except BaseException as exc:     # noqa: BLE001 — se mira qué volvió
+            resultado.append(exc)
+
+    hilo = threading.Thread(target=llamar, daemon=True)
+    inicio = time.monotonic()
+    hilo.start()
+    hilo.join(30)
+    try:
+        assert not hilo.is_alive(), "el hilo que llamó quedó colgado escribiéndole a un plugin que no lee"
+        assert time.monotonic() - inicio < 25
+        assert isinstance(resultado[0], ErrorPlugin) and "se detuvo" in str(resultado[0])
+        assert a.caido and "no leyó" in a.caido
+        assert a.proceso.poll() is not None, "el plugin siguió vivo"
+    finally:
+        a.proceso.kill()

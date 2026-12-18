@@ -683,7 +683,7 @@ class _PanelVivo(QWidget):
         from ..puente import conectar_sesion
         sesion = Sesion(self.ctx.doc)
         conectar_sesion(sesion, self.ctx.ventana)         # las herramientas que usan la ventana (elegir, capturar…)
-        r = llamar(sesion, self.comando.CLAVE.rpartition("__")[0] + "__" + nombre, {"values": valores})
+        r = llamar(sesion, f"plugin_{_sdk.id_de_tipo(self.comando.CLAVE)}__{nombre}", {"values": valores})
         self._aviso = "" if r["ok"] else _renglon(r["mensaje"].rpartition("como estaba): ")[2])
         self.refrescar()
 
@@ -816,7 +816,7 @@ def _archivo(panel, clave, extras):
             for r in ruta if modo == "varios" else [ruta]:
                 _permitir_archivo(r)
                 if modo not in ("guardar", "carpeta"):
-                    _sdk.abrir_para_vista(r, panel.comando.CLAVE.removeprefix("plugin_").rpartition("__")[0])       # P-551: la previa lo lee ya, no recién al Aceptar
+                    _sdk.abrir_para_vista(r, _sdk.id_de_tipo(panel.comando.CLAVE))       # P-551: la previa lo lee ya, no recién al Aceptar
             mostrar(ruta)
             panel._cambiar(clave, ruta)
 

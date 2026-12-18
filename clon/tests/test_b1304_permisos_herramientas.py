@@ -2,7 +2,7 @@
 «lee» no pisa archivos de la persona ni toca otras pestañas, otros plugins o el código de OmniCAD."""
 import pytest
 
-from omnicad import api
+from omnicad import api, sdk
 from omnicad.api import permisos_plugin, registro
 from omnicad.api.registro import Herramienta
 from omnicad.sdk_proceso import Anfitrion, PermisoDenegado
@@ -21,7 +21,8 @@ def _llamar(permisos, nombre, args, tmp_path):
 def test_el_catalogo_y_las_listas_coinciden_y_cada_herramienta_esta_en_una_sola():
     listas = [permisos_plugin.LEE, permisos_plugin.CAMBIA, permisos_plugin.ARCHIVOS, permisos_plugin.NUNCA]
     assert sum(map(len, listas)) == len(set().union(*listas)), "una herramienta está en dos listas"
-    sin_clasificar, viejas = set(registro._CATALOGO) - set().union(*listas), set().union(*listas) - set(registro._CATALOGO)
+    propias = {n for n in registro._CATALOGO if n.startswith("plugin_")}      # las de los plugins cargados se abren con `requiere`
+    sin_clasificar, viejas = set(registro._CATALOGO) - propias - set().union(*listas), set().union(*listas) - set(registro._CATALOGO)
     assert not sin_clasificar, f"herramientas nuevas sin decidir qué puede hacer un plugin: {sorted(sin_clasificar)}"
     assert not viejas, f"nombres que ya no están en el catálogo: {sorted(viejas)}"
 
@@ -67,3 +68,132 @@ def test_lo_que_trabaja_sobre_el_documento_sigue_andando(tmp_path):
     assert _llamar(("lee", "cambia"), "create_sphere", {"radius": "5 mm"}, tmp_path)
     with pytest.raises(PermisoDenegado, match="cambia"):
         _llamar(("lee",), "create_sphere", {"radius": "5 mm"}, tmp_path)
+
+
+# ---------------------------------------------------------------- revisión de Fable (2026-12-18)
+def _anfitrion(permisos, tmp_path):
+    a = Anfitrion("x", tmp_path, permisos)
+    sesion = api.Sesion()
+    api.llamar(sesion, "create_box", {"length": "10 mm", "width": "10 mm", "height": "10 mm"})
+    return a, sesion, lambda nombre, args: a._herramienta({"nombre": nombre, "h": a._objeto(sesion), "a": a._enc(args)})
+
+
+_DERIVACION = {"archivo": "C:/de_la_persona/otro.omnicad", "cuerpos": ["op1.c1"]}
+
+
+def test_run_operation_de_derivacion_exige_archivos(tmp_path):
+    """M1: con «lee» y «cambia» no se trae un cuerpo de cualquier .omnicad."""
+    _a, sesion, llamar = _anfitrion(("lee", "cambia"), tmp_path)
+    antes = len(sesion.doc.operaciones)
+    with pytest.raises(PermisoDenegado, match="archivos"):
+        llamar("run_operation", {"type": "derivacion", "params": _DERIVACION})
+    assert len(sesion.doc.operaciones) == antes
+    _a2, _s2, llamar2 = _anfitrion(("lee", "cambia", "archivos"), tmp_path)
+    try:
+        llamar2("run_operation", {"type": "derivacion", "params": _DERIVACION})
+    except PermisoDenegado:
+        pytest.fail("con «archivos» no debía negarse por permiso")
+    except Exception:       # noqa: BLE001 — el archivo no existe: lo dice la herramienta, no el permiso
+        pass
+
+
+def test_apply_recipe_con_un_archivo_exige_archivos(tmp_path):
+    _a, _s, llamar = _anfitrion(("lee", "cambia"), tmp_path)
+    receta = {"operaciones": [{"tipo": "derivacion", "id": "op1", "params": _DERIVACION}]}
+    with pytest.raises(PermisoDenegado, match="archivos"):
+        llamar("apply_recipe", {"recipe": receta})
+    with pytest.raises(PermisoDenegado, match="archivos"):
+        llamar("apply_recipe", {"recipe": {"recipe": receta}, "mode": "append"})
+
+
+def test_usa_archivos_mira_el_tipo_del_paso_que_se_edita(tmp_path):
+    from omnicad.sdk_proceso import _usa_archivos
+    _a, sesion, llamar = _anfitrion(("lee", "cambia", "archivos"), tmp_path)
+    paso = sesion.doc.operaciones[0].id
+    assert not _usa_archivos("edit_feature", sesion, {"feature": paso, "params": {"archivo": "C:/x.omnicad"}})
+    assert not _usa_archivos("edit_feature", sesion, {"feature": "no_existe", "params": {"archivo": "C:/x"}})
+    assert _usa_archivos("run_operation", sesion, {"type": "derivacion", "params": _DERIVACION})
+    assert not _usa_archivos("run_operation", sesion, {"type": "derivacion", "params": {"archivo": ""}})
+
+
+def test_get_recipe_y_apply_recipe_no_tocan_los_datos_de_otro_plugin(tmp_path):
+    """M2: el permiso «datos» es de cada plugin; «lee» y «cambia» no alcanzan para leer ni pisar los de otro."""
+    _a, sesion, llamar = _anfitrion(("lee", "cambia"), tmp_path)
+    sdk.fijar_datos(sesion.doc, "b", {"licencia": "SECRETO-DE-B"})
+    sdk.fijar_datos(sesion.doc, "x", {"mio": 1})
+    receta = llamar("get_recipe", {})["recipe"]
+    assert set(receta["datos_plugins"]) == {"x"}, "devolvió datos de otro plugin"
+    ataque = {"operaciones": [], "datos_plugins": {"b": {"documento": {"licencia": "PISADO-POR-X"}},
+                                                  "x": {"documento": {"mio": 2}}}}
+    llamar("apply_recipe", {"recipe": ataque, "mode": "replace"})
+    assert sesion.doc.datos_plugins["b"]["documento"] == {"licencia": "SECRETO-DE-B"}
+    assert sesion.doc.datos_plugins["x"]["documento"] == {"mio": 2}, "lo propio sí se aplica"
+    llamar("apply_recipe", {"recipe": {"operaciones": [], "datos_plugins": {"b": {"documento": {"licencia": "OTRA"}}}},
+                            "mode": "append"})
+    assert sesion.doc.datos_plugins["b"]["documento"] == {"licencia": "SECRETO-DE-B"}
+
+
+@pytest.fixture
+def con_otro_plugin(monkeypatch):
+    for nombre, modifica in (("plugin_zbase__doble", False), ("plugin_zbase__escribe", True), ("plugin_ajeno__doble", False)):
+        monkeypatch.setitem(registro._CATALOGO, nombre, Herramienta(
+            nombre, "plugins", "x", modifica, False, lambda sesion: {"ok_de_zbase": True}, {}, {},
+            {"type": "object", "properties": {}, "required": [], "additionalProperties": False}))
+
+
+def _declarar(a, *herramientas):
+    a.plugin = sdk.Plugin(2)
+    a.plugin.requiere("zbase", list(herramientas))
+
+
+def test_plugin_llamar_a_otro_plugin_anda_si_lo_declaro_con_requiere(tmp_path, con_otro_plugin):
+    """M3: las herramientas `plugin_<id>__<h>` siguen la declaración del SDK, no «nunca»."""
+    a, _s, llamar = _anfitrion(("lee",), tmp_path)
+    _declarar(a, "doble", "escribe")
+    assert llamar("plugin_zbase__doble", {}) == {"ok_de_zbase": True}
+    with pytest.raises(PermisoDenegado, match="cambia"):       # la que modifica pide «cambia» como cualquier herramienta
+        llamar("plugin_zbase__escribe", {})
+    with pytest.raises(PermisoDenegado, match="no se puede usar desde un plugin"):   # otro plugin que no declaró
+        llamar("plugin_ajeno__doble", {})
+    b, _s2, llamar_b = _anfitrion(("lee", "cambia"), tmp_path)           # sin declarar nada
+    with pytest.raises(PermisoDenegado, match="no se puede usar desde un plugin"):
+        llamar_b("plugin_zbase__doble", {})
+
+
+def test_bake_graph_con_ruta_y_las_de_fuera_del_documento(tmp_path):
+    """S4 y S5: una ruta de grafo es un archivo; «Mis aspectos» y las preferencias no son del documento."""
+    a, _s, llamar = _anfitrion(("lee", "cambia"), tmp_path)
+    with pytest.raises(PermisoDenegado, match="archivos"):
+        llamar("bake_graph", {"graph": "C:/de_la_persona/privado.json"})
+    with pytest.raises(PermisoDenegado, match="archivos"):
+        llamar("manage_appearance", {"action": "list"})
+    assert permisos_plugin.nivel("reset_overlay_style") == "nunca"
+    from omnicad.sdk_proceso import _usa_archivos
+    assert not _usa_archivos("bake_graph", None, {"graph": {"nodes": []}})
+
+
+def test_los_dibujos_de_otro_plugin_y_las_fuentes_por_ruta(tmp_path):
+    """N1 y N2: borrar los dibujos de otro plugin no es de «cambia»; una fuente con ruta es un archivo."""
+    a, _s, llamar = _anfitrion(("lee", "cambia"), tmp_path)
+    for args in ({"plugin": "otro"}, {}):
+        with pytest.raises(PermisoDenegado, match="solo borra los dibujos de este plugin"):
+            llamar("clear_plugin_overlays", args)
+    assert "removed" in llamar("clear_plugin_overlays", {"plugin": "x"})
+    from omnicad.sdk_proceso import _usa_archivos
+    assert _usa_archivos("add_text", None, {"font": "C:/Users/x/fuente.ttf"})
+    assert _usa_archivos("draw_text_3d", None, {"font": "\\\\servidor\\recurso\\f"})
+    assert not _usa_archivos("add_text", None, {"font": "Arial"})
+
+
+def test_la_tarjeta_pide_archivos_si_el_plugin_llama_una_herramienta_de_archivos():
+    """N4: «archivos» se deduce de la lista blanca, no solo del nombre del parámetro."""
+    from omnicad.sdk_permisos import _permisos_de
+    claves = lambda codigo: {p["key"] for p in _permisos_de([codigo])}     # noqa: E731
+    assert "archivos" in claves('sdk.llamar(sesion, "get_bill_of_materials", {})')
+    assert "archivos" not in claves('sdk.llamar(sesion, "get_scene_info", {})')
+
+
+def test_el_id_del_plugin_se_saca_del_primer_doble_guion_bajo():
+    """El nombre de una operación puede llevar «__»; el id del plugin no (`sdk._id_valido`)."""
+    assert sdk.id_de_tipo("plugin_mi_plugin__corte__fino") == "mi_plugin"
+    assert sdk.id_de_tipo("plugin_a__b") == "a"

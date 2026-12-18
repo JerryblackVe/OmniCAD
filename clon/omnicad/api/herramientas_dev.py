@@ -113,10 +113,10 @@ def argumentos_pytest(texto):
         t = partes[i]
         if t in _BANDERAS_PYTEST or re.fullmatch(r"--maxfail=\d{1,3}", t):
             resultado.append(t)
-        elif t in _CON_VALOR_PYTEST and i + 1 < len(partes) and not partes[i + 1].startswith("-"):
+        elif t in _CON_VALOR_PYTEST and i + 1 < len(partes) and not partes[i + 1].startswith(("-", "@")):   # un «@archivo» lleva opciones de adentro
             resultado += [t, partes[i + 1]]
             i += 1
-        elif not t.startswith("-") and (tests == (ruta := (RAIZ / t.split("::")[0]).resolve()) or tests in ruta.parents):
+        elif not t.startswith(("-", "@")) and (tests == (ruta := (RAIZ / t.split("::")[0]).resolve()) or tests in ruta.parents):
             resultado.append(t)
         else:
             raise error("INVALID_ARGUMENTS", f"pytest_args: «{t}» no se acepta (solo rutas dentro de tests/, -k, -m, "

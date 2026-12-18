@@ -482,7 +482,7 @@ def test_al_plugin_confinado_solo_se_le_abre_lo_que_la_persona_eligio(monkeypatc
     from omnicad import sdk_aislamiento_nativo, sdk_contenedor_windows as contenedor
     abiertos = []
     monkeypatch.setattr(sdk_aislamiento_nativo, "usa_appcontainer", lambda: True)
-    monkeypatch.setattr(contenedor, "permitir_archivo", lambda ruta, escribir: abiertos.append((ruta, escribir)))
+    monkeypatch.setattr(contenedor, "permitir_archivo", lambda ruta, escribir, plugin=None: abiertos.append((ruta, escribir)))
     elegido, ajeno = str(tmp_path / "elegido.csv"), str(tmp_path / "ajeno.csv")
     sdk._permitir_archivo(elegido)
     campos = [("destino", "Destino", "archivo", {"modo": "guardar"}), ("origen", "Origen", "archivo", {}),
@@ -495,7 +495,7 @@ def test_un_archivo_nuevo_se_crea_vacio_y_uno_existente_no_se_pisa(monkeypatch, 
     if sys.platform != "win32":
         pytest.skip("el confinamiento por AppContainer es de Windows")
     from omnicad import sdk_contenedor_windows as contenedor
-    monkeypatch.setattr(contenedor, "_dar_permiso", lambda ruta, permisos: None)
+    monkeypatch.setattr(contenedor, "_dar_permiso", lambda ruta, permisos, plugin=None: None)
     nuevo, viejo = tmp_path / "nuevo.txt", tmp_path / "viejo.txt"
     viejo.write_text("datos", encoding="utf-8")
     assert contenedor.permitir_archivo(nuevo, True) is True

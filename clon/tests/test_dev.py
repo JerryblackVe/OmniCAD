@@ -326,7 +326,8 @@ def test_cli_dev_bench_resume(capsys, monkeypatch):
 # ---------------------------------------------------------------- B-1305: pytest_args solo corre cosas de tests/
 @pytest.mark.parametrize("texto", ["-p evil_plugin", "-c /tmp/x.ini", "--rootdir=/tmp", "--import-mode=importlib",
                                    "/tmp/t.py", "../fuera.py", "tests/../../fuera.py", "tests/x.py -p evil",
-                                   "-k", "--co -q", "-o addopts=-p"])
+                                   "-k", "--co -q", "-o addopts=-p", "@tests/../tests/args.txt", "-k @tests/../tests/args.txt",
+                                   "tests/x.py @tests/../tests/y.txt"])
 def test_pytest_args_rechaza_lo_que_haria_correr_codigo_de_afuera(texto):
     with pytest.raises(ErrorAPI, match="no se acepta"):
         hd.argumentos_pytest(texto)

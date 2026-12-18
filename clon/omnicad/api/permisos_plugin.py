@@ -63,7 +63,7 @@ CAMBIA = frozenset("""
     erase_and_fill_mesh explode_text extend_sketch_curve extend_surface extrude fillet fillet_surface
     fit_curves_to_mesh_section fit_view fold generate_face_groups ground_component group_vector_objects
     include_3d_geometry insert_fastener intersect_curves isolate_bodies isolate_vector_objects isoparametric_curve
-    join_by_bend loft look_at_face manage_analysis manage_appearance manage_browser manage_comments
+    join_by_bend loft look_at_face manage_analysis manage_browser manage_comments
     manage_configurations manage_feature_groups manage_lost_projections manage_named_views manage_selection_sets
     mirror mirror_sketch move_body move_drawing_element move_faces move_feature move_sketch_point
     move_vector_objects_to_group multi_transform offset_edges offset_faces offset_profiles offset_sketch_curves
@@ -71,7 +71,7 @@ CAMBIA = frozenset("""
     project_to_sketch project_to_surface realize_copies rebuild_features recompute_all reconstruct_from_mesh
     rectangular_pattern redefine_sketch_plane redo reduce_mesh refold release_offset remesh remove_bodies
     remove_features remove_fillets remove_interference rename rename_storyboard repair_body repair_mesh
-    replace_constraint replace_face replace_with_primitive reset_overlay_style reverse_mesh_normals reverse_storyboard
+    replace_constraint replace_face replace_with_primitive reverse_mesh_normals reverse_storyboard
     reverse_surface_normal revert_position revolve rip run_operation scale_body scale_mesh section_view separate_mesh
     separate_vector_regions set_animation_camera set_appearance set_body_opacity set_circle_radius
     set_component_initial_position set_contact_mode set_document_units set_drawing_sheet set_flat_pattern_view
@@ -90,7 +90,7 @@ ARCHIVOS = frozenset("""
     delete_material delete_plastic_rule delete_sheet_metal_rule edit_appearance export export_animation_video
     export_drawing export_flat_pattern_dxf export_hidden_line_svg export_mesh export_parameters export_sketch
     get_bill_of_materials get_import_report import_parameters insert_canvas insert_derive insert_dxf insert_file
-    insert_svg inspect_f3d inspect_svg manage_carbon_materials render_image run_graph save_document set_decal
+    insert_svg inspect_f3d inspect_svg manage_appearance manage_carbon_materials render_image run_graph save_document set_decal
     trace_image
 """.split())
 
@@ -107,7 +107,7 @@ NUNCA = frozenset("""
     list_assistant_models list_document_tabs list_error_reports list_plugin_tasks list_recent_documents
     list_recoverable_documents list_shortcuts manage_command_presets manage_macros mark_usage_event
     migrate_plugin_data new_document open_document open_document_tab open_example pack_plugin read_error_report
-    read_plugin_task_output record_macro recover_document reload_plugin report_issue_url reset_ribbon reset_shortcuts
+    read_plugin_task_output record_macro recover_document reload_plugin report_issue_url reset_overlay_style reset_ribbon reset_shortcuts
     retry_plugin_task run_bench run_checks run_macro send_plugin_input set_assistant_config set_icon_pack
     set_plugin_data set_plugin_settings set_preference set_project_instructions set_ribbon_section set_shortcut
     set_theme set_tool_suggestions set_tool_visibility set_usage_logging start_plugin_optimization start_plugin_task

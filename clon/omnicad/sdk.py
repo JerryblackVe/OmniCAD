@@ -297,6 +297,11 @@ def _escritura_de_campo(tipo, extras, x):
     return round(x, decimales) if decimales else int(round(x))
 
 
+def id_de_tipo(tipo):
+    """El id del plugin dueño de `plugin_<id>__<nombre>`: los ids no llevan «__» pero el nombre puede (se corta en el primero)."""
+    return tipo.removeprefix("plugin_").partition("__")[0]
+
+
 def _id_valido(nombre):
     return (isinstance(nombre, str) and _NOMBRE.fullmatch(nombre) is not None
             and "__" not in nombre and not nombre.endswith("_"))

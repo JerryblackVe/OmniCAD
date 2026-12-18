@@ -32,7 +32,8 @@ def _permisos_de(fuentes):
                                                 or getattr(nodo.func, "id", None) == "llamar")):
                 encontrados.add("cambia")       # `sdk.llamar(sesion, herramienta, …)`: no se sabe cuál, vale la que cambia
                 from .sdk_proceso import _PARAMETROS_DE_ARCHIVO     # shortcut: solo claves escritas en el código, no armadas
-                if any(isinstance(c, ast.Constant) and c.value in _PARAMETROS_DE_ARCHIVO
+                from .api.permisos_plugin import ARCHIVOS      # la herramienta nombrada que usa archivos (B-1304)
+                if any(isinstance(c, ast.Constant) and (c.value in _PARAMETROS_DE_ARCHIVO or c.value in ARCHIVOS)
                        for a in nodo.args for c in ast.walk(a)):
                     encontrados.add("archivos")         # pasa una ruta: el broker pedirá «archivos»
             if isinstance(nodo, ast.Call) and "recorrer_documentos" in (getattr(nodo.func, "attr", None),

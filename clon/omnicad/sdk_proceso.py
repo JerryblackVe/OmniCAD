@@ -30,6 +30,8 @@ from . import sdk_codec as codec
 _LOG = logging.getLogger(__name__)
 TOPE_LLAMADA = 30.0          # s para una herramienta, una operación o un evento
 TOPE_PEDIDOS = 20000          # B-1307: lo que el plugin le pide a OmniCAD dentro de UNA llamada; más es un plugin que no para
+TOPE_ENVIO = 10.0            # B-1307: s que OmniCAD espera para escribirle al hijo; si no lee su entrada se lo detiene
+TOPE_ATENDER = 10 * TOPE_LLAMADA   # B-1307: s en total que una llamada puede gastar atendiendo pedidos del hijo
 TOPE_VISTA = 0.25            # s que se espera una vista o un aviso rápido: al vencer vale el último dibujo y el hijo
 TOPE_ARRANQUE = 40.0         # sigue (su respuesta se recoge después, B-1266). Arranque: s para importar y declarar
 MEMORIA_MB = 2048
@@ -339,6 +341,7 @@ class Anfitrion:
         self._arrancando_aparte = False
         self.clases = []
         self.plugin = None
+        self._guardia, self._escribiendo = None, None        # B-1307: ver `_enviar`
         self.ultimo_bueno = {}
         self.identidad = codec.Identidad()                 # formas ya mandadas por esta conexión (ver sdk_codec)
         _VIVOS.add(self)
@@ -422,8 +425,32 @@ class Anfitrion:
 
     # ---- conversación
     def _enviar(self, mensaje):
-        self.proceso.stdin.write(codec.a_bytes(mensaje))
-        self.proceso.stdin.flush()
+        """B-1307: si el hijo no lee su entrada, la tubería se llena y escribir bloquea para siempre (el plazo de la llamada
+        no se mira): una guardia detiene al hijo pasado `TOPE_ENVIO`, y eso destraba la escritura."""
+        datos = codec.a_bytes(mensaje)
+        if self._guardia is None or self._guardia[0] is not self.proceso or not self._guardia[1].is_alive():
+            hilo = threading.Thread(target=self._vigilar_envio, args=(self.proceso,), daemon=True,
+                                    name=f"plugin-guardia-{self.nombre}")
+            self._guardia = (self.proceso, hilo)
+            hilo.start()
+        self._escribiendo = time.monotonic()
+        try:
+            self.proceso.stdin.write(datos)
+            self.proceso.stdin.flush()
+        except (OSError, ValueError):
+            if self.caido:                  # lo detuvo la guardia: no es un error de tubería suelto
+                raise ErrorPlugin(f"El plugin «{self.nombre}» se detuvo ({self.caido})") from None
+            raise
+        finally:
+            self._escribiendo = None
+
+    def _vigilar_envio(self, proceso):
+        while self.proceso is proceso and self.caido is None and proceso.poll() is None:
+            desde = self._escribiendo
+            if desde is not None and time.monotonic() - desde > TOPE_ENVIO:
+                self.detener(f"no leyó lo que OmniCAD le mandó en {TOPE_ENVIO:g} s")
+                return
+            time.sleep(0.1)
 
     def _arrancar_aparte(self):
         """Primer uso desde una vista: el proceso arranca en otro hilo para no frenar la ventana (la vista vale el último dibujo)."""
@@ -489,6 +516,7 @@ class Anfitrion:
         try:
             self._enviar({"id": mio, "op": op, **datos})
             limite = time.monotonic() + tope
+            duro = time.monotonic() + TOPE_ATENDER
             pedidos = 0
             while True:
                 try:
@@ -511,7 +539,7 @@ class Anfitrion:
                     return m.get("ok")
                 if "op" in m:                               # el hijo pide algo de OmniCAD: no gasta el tiempo del hijo
                     pedidos += 1
-                    if pedidos > TOPE_PEDIDOS:
+                    if pedidos > TOPE_PEDIDOS or time.monotonic() > duro:
                         self._demasiados_pedidos()
                     t0 = time.monotonic()
                     self._atender(m)
@@ -520,8 +548,9 @@ class Anfitrion:
             self._soltar()
 
     def _demasiados_pedidos(self):
-        """B-1307: un plugin que manda pedidos sin parar mantiene la cola llena y el plazo no corre: se lo detiene."""
-        self.detener(f"pidió más de {TOPE_PEDIDOS} cosas a OmniCAD en una llamada")
+        """B-1307: un plugin que manda pedidos sin parar mantiene la cola llena y el plazo no corre: se lo detiene (por
+        cantidad, o porque atenderlo ya llevó `TOPE_ATENDER` s)."""
+        self.detener(f"pidió más de {TOPE_PEDIDOS} cosas (o tardó más de {TOPE_ATENDER:g} s de pedidos) a OmniCAD en una llamada")
         raise ErrorPlugin(f"El plugin «{self.nombre}» pidió demasiadas cosas a OmniCAD en una llamada y se detuvo")
 
     def _soltar(self):
@@ -549,7 +578,7 @@ class Anfitrion:
         que venció la espera corta, el hijo está colgado y se detiene."""
         mio = self.tardia[0]
         self._prof += 1
-        pedidos = 0
+        pedidos, duro = 0, time.monotonic() + TOPE_ATENDER
         try:
             while self.tardia:
                 limite = self.tardia[2]
@@ -566,7 +595,7 @@ class Anfitrion:
                     self.caido, self.tardia = self.caido or "terminó", None
                 elif "op" in m:                             # como en `_pedir`: no gasta el tiempo del hijo
                     pedidos += 1
-                    if pedidos > TOPE_PEDIDOS:
+                    if pedidos > TOPE_PEDIDOS or time.monotonic() > duro:
                         self._demasiados_pedidos()
                     t0 = time.monotonic()
                     self._atender(m)
@@ -728,14 +757,58 @@ class Anfitrion:
         if h is None:
             raise PermisoDenegado(f"No existe la herramienta «{nombre}»")
         nivel = permisos_plugin.nivel(nombre)       # B-1304: lista blanca por herramienta; lo que no está, no se abre
+        if nivel == "nunca" and self._declarada(nombre):       # plugin.requiere(...): las del otro plugin que declaró usar
+            nivel = "cambia" if h.modifica else "lee"
         if nivel == "nunca":
             self.denegados.append(nombre)
             raise PermisoDenegado(f"«{nombre}» no se puede usar desde un plugin aislado")
         self._exigir("cambia" if h.modifica or nivel == "cambia" else "lee", f"la herramienta «{nombre}»")
-        if nivel == "archivos":
-            self._exigir("archivos", f"la herramienta «{nombre}» (usa archivos)")
         from . import sdk
-        return self._enc(sdk.llamar(self._asa(m["h"]), nombre, self._dec(m["a"])))
+        sesion, args = self._asa(m["h"]), self._dec(m["a"])
+        if nivel == "archivos" or _usa_archivos(nombre, sesion, args):
+            self._exigir("archivos", f"la herramienta «{nombre}» (usa archivos)")
+        if nombre == "clear_plugin_overlays" and (args or {}).get("plugin") != self._id():
+            self.denegados.append(nombre)       # borrar los dibujos de otro plugin (o de todos) no es de este plugin
+            raise PermisoDenegado(f"«{nombre}» solo borra los dibujos de este plugin: pasá plugin=\"{self._id()}\"")
+        if nombre == "apply_recipe":
+            args = self._receta_sin_datos_ajenos(sesion, args)
+        resultado = sdk.llamar(sesion, nombre, args)
+        if nombre == "get_recipe" and isinstance(resultado, dict) and isinstance(resultado.get("recipe"), dict):
+            self._quitar_datos_ajenos(resultado["recipe"])
+        return self._enc(resultado)
+
+    def _declarada(self, nombre):
+        """`plugin_<id>__<herramienta>` que este plugin declaró con `requiere` (la comprobación del otro plugin es otro pedido)."""
+        requiere = getattr(self.plugin, "_requiere", None) or {}
+        return any(nombre == f"plugin_{otro}__{h}" for otro, (herramientas, _v) in requiere.items() for h in herramientas)
+
+    def _id(self):
+        return getattr(self.plugin, "id", None) or self.nombre
+
+    def _quitar_datos_ajenos(self, receta):
+        """B-1304: `get_recipe` trae los datos que guardó cada plugin; el permiso «datos» es de cada uno, no de «lee»."""
+        propios = {k: v for k, v in (receta.get("datos_plugins") or {}).items() if k == self._id()}
+        receta.pop("datos_plugins", None)
+        if propios:
+            receta["datos_plugins"] = propios
+
+    def _receta_sin_datos_ajenos(self, sesion, args):
+        """B-1304: `apply_recipe` no pisa ni suma los datos de otro plugin: de la receta entran solo los de este, y con
+        mode="replace" los de los demás quedan como estaban en el documento."""
+        from .timeline.documento import datos_plugins_de
+        receta = args.get("recipe") if isinstance(args, dict) else None
+        if not isinstance(receta, dict):
+            return args
+        if "operaciones" not in receta and isinstance(receta.get("recipe"), dict):
+            receta = receta["recipe"]
+        yo = self._id()
+        datos = {k: v for k, v in datos_plugins_de(receta).items() if k == yo}
+        if args.get("mode", "replace") == "replace":
+            datos = {**{k: v for k, v in sesion.doc.datos_plugins.items() if k != yo}, **datos}
+        nueva = {k: v for k, v in receta.items() if k != "datos_plugins"}
+        if datos:
+            nueva["datos_plugins"] = datos
+        return {**args, "recipe": nueva}
 
     # ---- funciones y métodos del plugin
     def funcion(self, n, args, kw, tope=TOPE_LLAMADA):
@@ -760,6 +833,36 @@ class Anfitrion:
         return self._dec(self.llamar("metodo_op", TOPE_LLAMADA, k=k, metodo=metodo, paso_id=paso.id, nombre=paso.nombre,
                                      suprimida=paso.suprimida, p=self._enc(dict(paso.p)), a=self._enc(tuple(args)),
                                      prefs=self._enc(self._prefs())))
+
+
+def _usa_archivos(nombre, sesion, args):
+    """B-1304: `run_operation`, `edit_feature` y `apply_recipe` leen un archivo de la persona si un paso con campo «archivo»
+    (la derivación, o la operación de un plugin) lo trae lleno: ahí piden «archivos» como `insert_derive`."""
+    from . import sdk
+    if not isinstance(args, dict):
+        return False
+    if nombre == "bake_graph":      # el grafo va como dict; una ruta es un archivo
+        return isinstance(args.get("graph"), str)
+    if nombre in ("add_text", "edit_text", "draw_text_3d"):     # `font` puede ser un nombre de fuente o la ruta de un .ttf
+        fuente = args.get("font")
+        return isinstance(fuente, str) and (fuente.lower().endswith((".ttf", ".otf", ".ttc")) or "/" in fuente or "\\" in fuente)
+    if nombre not in ("run_operation", "edit_feature", "apply_recipe"):
+        return False
+    if nombre == "run_operation":
+        pasos = [(args.get("type"), args.get("params"))]
+    elif nombre == "edit_feature":
+        try:
+            pasos = [(sesion.paso(args.get("feature")).TIPO, args.get("params"))]
+        except Exception:        # no existe: la herramienta falla sola, sin leer nada
+            return False
+    else:
+        receta = args.get("recipe")
+        if isinstance(receta, dict) and "operaciones" not in receta:
+            receta = receta.get("recipe")
+        operaciones = receta.get("operaciones") if isinstance(receta, dict) else None
+        pasos = [(o.get("tipo"), o.get("params")) for o in operaciones or [] if isinstance(o, dict)]
+    return any(isinstance(tipo, str) and isinstance(p, dict) and any(p.get(c) for c in sdk._campos_archivo(tipo))
+               for tipo, p in pasos)
 
 
 def _datos_de(exc):

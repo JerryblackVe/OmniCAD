@@ -57,3 +57,16 @@ def test_una_accion_de_plugin_sabe_de_que_plugin_es(monkeypatch):
     accion.plugin = "tensiones"
     sdk_acciones.ejecutar(accion, type("S", (), {"diferido": None})(), {})
     assert visto == ["tensiones"]
+
+
+def test_el_plugin_se_prepara_y_se_lanza_con_su_propio_perfil(monkeypatch, tmp_path):
+    """S2: si alguien quita `plugin=` de `preparar` o de `lanzar`, todos vuelven al perfil compartido y nada más avisaba."""
+    from omnicad import sdk_aislamiento_nativo, sdk_proceso
+    monkeypatch.setattr(sdk, "carpeta_datos", lambda: tmp_path)
+    monkeypatch.setattr(sdk_aislamiento_nativo, "usa_appcontainer", lambda: True)
+    visto = {}
+    monkeypatch.setattr(contenedor, "preparar", lambda *a, plugin=None: visto.__setitem__("preparar", plugin))
+    monkeypatch.setattr(contenedor, "lanzar", lambda *a, plugin=None, **k: visto.__setitem__("lanzar", plugin) or "hijo")
+    confinar = {"nombre": "pa", "ruta": tmp_path, "red": False, "programas": False}
+    assert sdk_proceso._Trabajo()._crear(["python"], tmp_path, {}, confinar, None) == "hijo"
+    assert visto == {"preparar": "pa", "lanzar": "pa"}
