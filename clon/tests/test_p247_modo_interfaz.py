@@ -96,6 +96,28 @@ def test_en_experto_una_tarjeta_nativa_recuerda_mas_opciones(qapp, tmp_path):
         ventana.deleteLater()
 
 
+def test_en_simple_mas_opciones_arranca_cerrado_aunque_se_abrio_antes(qapp, tmp_path):
+    """B-1179: dos aperturas seguidas en simple, sin limpiar el conjunto entre ellas."""
+    from omnicad.ui import comando as ui_comando
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+    ventana = VentanaPrincipal(prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    try:
+        ventana.prefs["interfaz/modo"] = "simple"
+        ctx = ui_comando.ContextoComando(ventana.doc, ventana)
+        primero = ui_comando.PanelComando(_patron(), ctx, ventana.visor, None, ventana.area)
+        primero.seccion.boton.setChecked(True)
+        primero.deleteLater()
+        segundo = ui_comando.PanelComando(_patron(), ctx, ventana.visor, None, ventana.area)
+        assert segundo.seccion.abierta is False
+        segundo.deleteLater()
+    finally:
+        ui_comando._SECCIONES_ABIERTAS.clear()
+        ventana.doc.modificado = False
+        ventana.close()
+        ventana.deleteLater()
+
+
 def _patron():
     from omnicad.ui.comandos import CATALOGO
     return CATALOGO["patron_rectangular_3d"]()

@@ -159,6 +159,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Corregido
 - **Preferencias › Restablecer todo:** ahora es un borrador: ves el cambio, pero solo vale al Aplicar o Aceptar; Cancelar devuelve todo como estaba.
+- **Modo simple › «Más opciones»:** las tarjetas (p. ej. Patrón rectangular) siempre se abren con «Más opciones» cerrado; solo el modo experto recuerda si lo dejaste abierto.
 - **Plugins aislados:** la vista previa de un plugin que lee un archivo (por ejemplo una imagen) ya lo muestra apenas lo elegís, sin esperar a Aceptar.
 - **Plugins en Linux:** el primer arranque de un plugin aislado ya no falla con «No disponible: aislamiento Linux».
 - **Combinar con una superficie:** cortar, unir o intersecar un sólido con una cara o una superficie ahora avisa en una línea que no tiene volumen y manda a Dividir cuerpo; antes daba «falló en el kernel» y, al intersecar, dejaba el sólido vacío sin avisar.

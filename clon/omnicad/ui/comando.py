@@ -1066,7 +1066,9 @@ class PanelComando(QFrame):
         avanzados = [c for c in self.campos if c.avanzado and not c.pestana]
         self.seccion = None
         if avanzados:
-            self.seccion = Seccion("Más opciones", abierta=comando.CLAVE in _SECCIONES_ABIERTAS or bool(self._resumen_avanzados()))
+            prefs = getattr(ctx.ventana, "prefs", None)       # B-1179: la memoria de «abierto» es solo del modo experto
+            recuerda = prefs is not None and prefs["interfaz/modo"] == "experto" and comando.CLAVE in _SECCIONES_ABIERTAS
+            self.seccion = Seccion("Más opciones", abierta=recuerda or bool(self._resumen_avanzados()))
             self.seccion.plegada.connect(self._seccion_alternada)
             marco.addWidget(self.seccion)
         self.plegables = {}                # título de `Campo.seccion` → Seccion
