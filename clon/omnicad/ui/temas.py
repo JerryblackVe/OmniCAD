@@ -346,6 +346,11 @@ def normalizar_color(valor):
     return "#" + "".join(c * 2 for c in v[1:]) if len(v) == 4 else v
 
 
+# P-563 · Rampa de un campo escalar sobre una malla (tensiones, temperaturas…): del mínimo (azul) al máximo (rojo). Es la
+# misma en todos los temas: un color que significa un valor no cambia con el fondo.
+RAMPA_CAMPO = ((0.0, "#2c4fd8"), (0.25, "#18b0e0"), (0.5, "#36c74a"), (0.75, "#f2d21e"), (1.0, "#e0281e"))
+
+
 @lru_cache(maxsize=64)
 def rgb_f(color):
     """'#rrggbb' → (r, g, b) en 0..1 (lo que usa el visor OpenGL)."""

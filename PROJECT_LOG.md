@@ -9,6 +9,7 @@
 - **2026-12-18 · Integración oracle-sdk en main (sin push a origin).** Merge de item/P-521b+B-1295 e item/P-542 (SDK 1.71–1.78). Arreglos al integrar: 2 mensajes de `geo.transformar` a ≤45 car. (P-158) y `_poner_dinamicos` en el falso de `test_b1257`. ruff limpio; 2728 tests OK en 6 lotes. Captura P-540 en `evidencias/SDK-P540/`.
 - **2026-12-18 · P-521/P-516 (siguen Parcial).** Linux de punta a punta con numpy y OpenCascade confinados, probado (`test_p521_confinamiento`). Faltan app congelada (Windows) y macOS (sin Mac); firma de .whl espera decisión.
 - **2026-12-18 · B-1295.** El test de confinamiento Linux fallaba porque el conftest finge «win-amd64» y el aislamiento exige «linux-x64»: el fixture de `test_p521_confinamiento` la restaura en Linux. 4/4 verdes, ruff OK.
+- **2026-12-18 · P-563.** SDK 1.79: `sdk.MallaDeCampo` (color por vértice azul→rojo, leyenda) + herramienta `show_field_mesh`; una sola llamada al visor (100 000 tri: 15 ms armar). `test_p563_malla_de_campo.py` 19 OK.
 - **2026-12-18 · Traspaso SDK de plugins (oracle-sdk).** Hecho y commiteado: B-1295, P-536/537/562/545/544/538/539/548/541/540 (SDK 1.69 a 1.77), P-543 Parcial (1.78), P-542 Bloqueado, P-521/P-516 Parcial.
   Ramas: integrar item/P-542 (tope de la cadena), item/B-1295 e item/P-521b; ya juntadas con main 08fe70ec. Mi fila de «repetible» es P-564 (P-563 es de main).
   Falta: P-563 (malla coloreada por campo escalar): sdk_vista.py (dibujo nuevo, color por vértice), ui/vista_plugins.py, herramienta en api/, test, doc, rama item/P-563 sobre item/P-542.

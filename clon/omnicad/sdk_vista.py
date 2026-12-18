@@ -15,6 +15,7 @@ TOPE_PUNTOS = 20000
 TOPE_CONTROLES = 16
 TOPE_BOTONES_DINAMICOS = 200   # SDK 1.77: los `BotonVista` que devuelve la `vista` de un comando (uno por copia, por ejemplo)
 TOPE_VERTICES = 300000     # de fantasmas y siluetas juntos (100 000 triángulos)
+TOPE_TRIANGULOS_CAMPO = 300000    # SDK 1.79: los de una malla de campo (`MallaDeCampo`), todas las de una lista juntas
 OYENTES = []          # `funcion(doc)` cuando cambian las capas de un documento (la ventana)
 
 
@@ -99,6 +100,76 @@ class Fantasma(_DeTriangulos):
 class Silueta(_DeTriangulos):
     """SDK 1.24 · El borde de una forma visto desde la cámara, con sus aristas vivas (`sdk.silueta(forma)`)."""
     ancho: float = 2.0
+
+
+@dataclass(frozen=True, eq=False)
+class MallaDeCampo(Dibujo):
+    """SDK 1.79 · Una malla de triángulos pintada con un campo escalar (tensiones, temperaturas…): cada vértice lleva su
+    valor y el color pasa continuo de azul (`minimo`) a rojo (`maximo`) por dentro de cada triángulo. `vertices`: N
+    puntos (x, y, z) en mm; `triangulos`: M tríos de índices a `vertices`; `campo`: N números. Sin `minimo` y `maximo`
+    usa el menor y el mayor del campo. Con `titulo` y `unidad` la vista muestra una leyenda de un renglón. Si el campo
+    es constante, toda la malla queda en el color del medio."""
+    vertices: object
+    triangulos: object
+    campo: object
+    minimo: float | None = None
+    maximo: float | None = None
+    titulo: str = ""
+    unidad: str = ""
+    alfa: float = 1.0
+
+    def a_dict(self):       # la malla no viaja a los agentes: sus cantidades, su rango y su leyenda
+        minimo, maximo = rango_de_campo(self)
+        return {"tipo": "MallaDeCampo", "vertices": len(self.vertices), "triangulos": len(self.triangulos),
+                "minimo": minimo, "maximo": maximo, "titulo": self.titulo, "unidad": self.unidad, "alfa": self.alfa}
+
+
+def _malla_de_campo(d):
+    """(vértices N×3, índices M×3, campo N) de una `MallaDeCampo`, comprobados; ValueError con el motivo si no valen."""
+    try:
+        v = np.asarray(d.vertices, float)
+        t = np.asarray(d.triangulos)
+        c = np.asarray(d.campo, float)
+    except (TypeError, ValueError) as e:
+        raise ValueError("MallaDeCampo: «vertices», «triangulos» y «campo» son listas de números") from e
+    if v.ndim != 2 or v.shape[1] != 3 or not len(v):
+        raise ValueError("MallaDeCampo: «vertices» son puntos (x, y, z)")
+    if t.ndim != 2 or t.shape[1] != 3 or not len(t):
+        raise ValueError("MallaDeCampo: la malla no tiene triángulos («triangulos» son tríos de índices)")
+    if t.dtype.kind not in "iu":
+        raise ValueError("MallaDeCampo: «triangulos» son índices enteros a «vertices»")
+    if len(t) > TOPE_TRIANGULOS_CAMPO:
+        raise ValueError(f"MallaDeCampo: hasta {TOPE_TRIANGULOS_CAMPO} triángulos")
+    if t.min() < 0 or t.max() >= len(v):
+        raise ValueError(f"MallaDeCampo: un triángulo apunta a un vértice que no existe (hay {len(v)})")
+    if c.shape != (len(v),):
+        raise ValueError(f"MallaDeCampo: el campo trae {c.size} valores y la malla {len(v)} vértices: uno por vértice")
+    if not np.isfinite(v).all() or np.abs(v).max() > 1e6:
+        raise ValueError("MallaDeCampo: punto fuera de rango en «vertices»")
+    if not np.isfinite(c).all():
+        raise ValueError("MallaDeCampo: el campo tiene valores que no son números (NaN o infinito)")
+    return v, t, c
+
+
+def rango_de_campo(d):
+    """(mínimo, máximo) con que se pinta una `MallaDeCampo`: los suyos, o el menor y el mayor del campo."""
+    c = _malla_de_campo(d)[2]
+    minimo = float(c.min()) if d.minimo is None else float(d.minimo)
+    maximo = float(c.max()) if d.maximo is None else float(d.maximo)
+    if minimo > maximo:
+        raise ValueError(f"MallaDeCampo: el mínimo ({minimo:g}) pasa al máximo ({maximo:g})")
+    return minimo, maximo
+
+
+def colores_de_campo(campo, minimo, maximo):
+    """RGB (N×3, 0..1) de cada valor del `campo` en la rampa azul → rojo; fuera del rango se queda en el extremo, y con
+    `minimo` = `maximo` todo va al color del medio."""
+    from .ui import temas
+    campo = np.asarray(campo, float)
+    t = np.full(campo.shape, 0.5) if maximo <= minimo else np.clip((campo - minimo) / (maximo - minimo), 0.0, 1.0)
+    topes = [p for p, _c in temas.RAMPA_CAMPO]
+    rgb = np.array([temas.rgb_f(c) for _p, c in temas.RAMPA_CAMPO])
+    return np.stack([np.interp(t, topes, rgb[:, i]) for i in range(3)], axis=-1)
 
 
 def fantasma(forma, deflexion=0.2, **kw):
@@ -304,7 +375,7 @@ def validar(dibujos):
     dibujos = tuple(dibujos)
     if len(dibujos) > TOPE_DIBUJOS:
         raise ValueError(f"Demasiados dibujos: hasta {TOPE_DIBUJOS}")
-    total = vertices = 0
+    total = vertices = mallas = 0
     for d in dibujos:
         if not isinstance(d, Dibujo) or type(d) in (Dibujo, _DeTriangulos):
             raise ValueError(f"No es un dibujo del SDK: {d!r}")
@@ -316,7 +387,7 @@ def validar(dibujos):
                 raise ValueError(f"«{campo}» es un número mayor que 0, hasta 100: {x!r}")
         if isinstance(d, Rotulo) and not isinstance(d.texto, str):
             raise ValueError("sdk.Rotulo pide un texto")
-        if d.pantalla and isinstance(d, _DeTriangulos):
+        if d.pantalla and isinstance(d, (_DeTriangulos, MallaDeCampo)):
             raise ValueError(f"{type(d).__name__} no va en la pantalla")
         if d.pantalla and isinstance(d, Medida) and d.texto is None:
             raise ValueError("Una medida de pantalla pide su «texto»")
@@ -334,6 +405,13 @@ def validar(dibujos):
             total += 64
         elif isinstance(d, _DeTriangulos):
             vertices += len(_triangulos(d))
+        elif isinstance(d, MallaDeCampo):
+            rango_de_campo(d)
+            if not isinstance(d.titulo, str) or not isinstance(d.unidad, str) or len(d.titulo) > 30 or len(d.unidad) > 12:
+                raise ValueError("MallaDeCampo: el título es de hasta 30 letras y la unidad de hasta 12")
+            if not 0 < d.alfa <= 1:
+                raise ValueError(f"MallaDeCampo: «alfa» va de 0 (sin incluir) a 1: {d.alfa!r}")
+            mallas += len(d.triangulos)
         else:
             uno(d.punto)
         texto = getattr(d, "texto", None)
@@ -341,6 +419,8 @@ def validar(dibujos):
             raise ValueError("El texto de un dibujo es de hasta 60 letras")
     if total > TOPE_PUNTOS:
         raise ValueError(f"Demasiados puntos: hasta {TOPE_PUNTOS}")
+    if mallas > TOPE_TRIANGULOS_CAMPO:
+        raise ValueError(f"Mallas de campo demasiado grandes: hasta {TOPE_TRIANGULOS_CAMPO} triángulos entre todas")
     if vertices > TOPE_VERTICES:
         raise ValueError(f"Malla demasiado grande para un fantasma o una silueta: hasta {TOPE_VERTICES // 3} triángulos")
     return dibujos
@@ -386,7 +466,8 @@ def _flecha(desde, hasta, plana=False):
 
 def primitivas(dibujos, pantalla=False):
     """(capas, rótulos) de los dibujos del modelo (o de los de la `pantalla`, con z = 0) ya validados: capas = ("lineas" |
-    "puntos" | "tris" | "silueta", puntos, color, ancho/tamaño/alfa); rótulos = (punto, texto)."""
+    "puntos" | "tris" | "silueta", puntos, color, ancho/tamaño/alfa; "malla_color": 3 puntos por triángulo, RGBA por
+    punto y alfa); rótulos = (punto, texto)."""
     capas, rotulos = [], []
     uno = _en_pantalla if pantalla else _punto
     for d in validar(dibujos):
@@ -416,6 +497,11 @@ def primitivas(dibujos, pantalla=False):
             capas.append(("tris", _triangulos(d), d.color, d.alfa))
         elif isinstance(d, Silueta):
             capas.append(("silueta", _triangulos(d), d.color, d.ancho))
+        elif isinstance(d, MallaDeCampo):
+            v, t, c = _malla_de_campo(d)
+            rgb = colores_de_campo(c, *rango_de_campo(d)).astype(np.float32)
+            rgba = np.concatenate([rgb[t.ravel()], np.full((t.size, 1), d.alfa, np.float32)], axis=1)
+            capas.append(("malla_color", v[t.ravel()].astype(np.float32), rgba, d.alfa))
         else:
             rotulos.append((uno(d.punto), d.texto))
     return capas, rotulos

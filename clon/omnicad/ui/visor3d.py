@@ -2476,6 +2476,9 @@ class Visor3D(QOpenGLWidget):
     def _dibujar_primitivas(self, prims, color_defecto, alfa_defecto=None, opacidad=1.0):
         """`opacidad` (P-149) multiplica el alfa de todo; un color de 4 valores (r, g, b, a) lleva el suyo propio."""
         for prim in prims:
+            if prim[0] == "malla_color":
+                self._dibujar_malla_color(prim, opacidad)
+                continue
             tipo, datos, color, extra = prim[0], prim[1], prim[2] or color_defecto, prim[3]
             alfa = opacidad * (color[3] if len(color) > 3 else 1.0)
             if tipo == "silueta":
@@ -2511,6 +2514,32 @@ class Visor3D(QOpenGLWidget):
                 GL.glColor4f(*color[:3], alfa)
                 GL.glDrawArrays(GL.GL_POINTS, 0, len(datos))
                 GL.glEnable(GL.GL_DEPTH_TEST)
+
+    def _dibujar_malla_color(self, prim, opacidad):
+        """P-563 · ("malla_color", 3 puntos por triángulo, RGBA por punto, alfa): una malla con el color de cada vértice,
+        en una sola llamada. Si el color por vértice falla (un controlador viejo), cae a un solo color, el del medio."""
+        _tipo, puntos, colores, alfa = prim
+        datos = np.asarray(puntos, np.float32)
+        if not len(datos):
+            return
+        colores = np.array(colores, np.float32)
+        colores[:, 3] *= opacidad
+        GL.glVertexPointer(3, GL.GL_FLOAT, 0, datos)
+        GL.glEnable(GL.GL_POLYGON_OFFSET_FILL)
+        GL.glPolygonOffset(-2.0, -2.0)
+        GL.glDepthMask(GL.GL_TRUE if alfa >= 1 and opacidad >= 1 else GL.GL_FALSE)
+        try:
+            GL.glEnableClientState(GL.GL_COLOR_ARRAY)
+            GL.glColorPointer(4, GL.GL_FLOAT, 0, colores)
+            GL.glDrawArrays(GL.GL_TRIANGLES, 0, len(datos))
+        except Exception:  # noqa: BLE001 — vía rápida: si falla, un solo color (el camino de siempre)
+            GL.glDisableClientState(GL.GL_COLOR_ARRAY)
+            GL.glColor4f(*colores[:, :3].mean(axis=0), float(colores[0, 3]))
+            GL.glDrawArrays(GL.GL_TRIANGLES, 0, len(datos))
+        finally:
+            GL.glDisableClientState(GL.GL_COLOR_ARRAY)
+            GL.glDepthMask(GL.GL_TRUE)
+            GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
 
     @staticmethod
     def esquinas_lienzo(datos):

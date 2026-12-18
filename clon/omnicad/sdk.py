@@ -27,12 +27,12 @@ from . import carpeta_datos, sdk_boceto, sdk_formatos_archivo, sdk_interfaz, sdk
 from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramienta_de_accion, llamar  # noqa: F401
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
 from .sdk_interfaz import Boton, Grafico, Imagen, Tabla  # noqa: F401
-from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, MiniaturaVista,  # noqa: F401
+from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCampo, Marcas, Medida, MiniaturaVista,  # noqa: F401
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, a_pantalla, en_plano, en_ventana, fantasma,
                         silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.78"
+VERSION_SDK = "1.79"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -452,7 +452,7 @@ CAPACIDADES = {
     "previa_en_prueba_de_agente": "1.72", "componentes_y_bocetos_en_seleccion": "1.73",
     "campo_repetible": "1.74", "asa_direccion_calculada": "1.75",
     "estado_previo_en_evento": "1.76", "vista_con_botones_y_pantalla": "1.77",
-    "geo_mapa_de_cara": "1.78",
+    "geo_mapa_de_cara": "1.78", "malla_de_campo": "1.79",
 }
 
 
