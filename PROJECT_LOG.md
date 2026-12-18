@@ -1,7 +1,8 @@
 ## Registro
+- **2026-12-18 · Patrones PRO 1.13.2 (plugin, privado).** Patronar un paso que modifica ya agujerea/chaflana las copias al Aceptar (caja envolvente + `sdk.aplicar_resultado`). 62 OK + 1 xfail (B-1322, app), ruff, strict 3/3. .whl en Desktop/plugins. Sin commit en main.
 - **2026-12-18 · Integración B-1304/1305/1307 + B-1306 Parcial (rama oracle).** Ruff limpio; 1032 tests OK en sdk/aislamiento/permisos/dev/seguimiento (arreglado mock de test_sdk_contenedor_windows). Sin push: espera revisión de Fable.
 - **2026-12-18 · Integración P-568 (rama oracle).** SDK 1.80 `por_fila`: ruff limpio, 886 tests OK (sdk/plugins/seguimiento; `tests_afectados` elegía 1154 → reducido), capturas en `evidencias/P-568`. Con 6 por fila (defecto, igual que antes) la tarjeta de 320 px corta columnas: fila nueva P-569.
-- **2026-12-18 · Traspaso Cortar y unir (plugin). v2.0.2 en Desktop/plugins/cortar_unir: todo lo de Fable cerrado (hombro, bayoneta, riel, fondo, lengüeta, encastre con ranuras anchas y hueco, conector propio sin interferencia, tope 12 total, validaciones, tests duros, código muerto fuera). Tests, strict 27/27, ruff y ventana OK. No instalado. Ojo: la holgura calibrada de Preferencias ya no se lee en plugins aislados (B-1304): vale 0,10 mm. Nada commiteado.**
+- **2026-12-18 · Traspaso Cortar y unir (plugin). v2.0.3 en Desktop/plugins/cortar_unir: todo lo de Fable cerrado (hombro, bayoneta, riel, fondo, lengüeta, encastre con ranuras anchas y hueco, conector propio sin interferencia, tope 12 total, validaciones, tests duros, código muerto fuera). Tests, strict 27/27, ruff y ventana OK. No instalado. Ojo: la holgura calibrada de Preferencias ya no se lee en plugins aislados (B-1304): vale 0,10 mm. Nada commiteado.**
 
 - **2026-12-18 · B-1307.** `Anfitrion._pedir` y `_recibir_tardia` miran el reloj en cada vuelta y `TOPE_PEDIDOS` (20000) por llamada: un plugin que inunda la cola ya no cuelga a OmniCAD. `test_b1307_plugin_que_no_para.py` (falla sin el arreglo); ruff OK.
 - **2026-12-18 · B-1306 (Parcial).** Perfil AppContainer por plugin Python (`OmniCAD.Plugin.<id>`) en `sdk_contenedor_windows`; archivos elegidos al perfil del dueño. `test_b1306_perfil_por_plugin.py` 13 OK. Falta: motores nativos y prueba en Windows.
@@ -2708,6 +2709,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-18] Un plugin aislado no cambia un cuerpo existente asignando `forma` (le llega una copia): usar `sdk.aplicar_resultado`; y medir volúmenes exactos, no `< 1000`. · Evidencia: Patrones PRO 1.13.1, copias en 1000 tras Aceptar; `sdk_proceso._COPIAS`.
 - [2026-12-17] Antes de creer un benchmark de extrusión, imprimir el perfil elegido y su área, y contar que corre la función que se arregla. · Evidencia: B-972, `profile=0` era un círculo suelto (fila falsa en 11ea3203).
 - [2026-12-17] UI de cajas/visor: capturar al zoom con que abre el comando, no solo encuadrado; en B-1257 «tapado 0» encuadrado escondía cajas sobre la pieza de cerca. · Evidencia: evidencias/B-1257/windows_patron_fila.png.
 - [2026-12-17] Una caché comparada por identidad no puede incluir `frozenset()` recién creado: nunca acierta; usar None y medir. · Evidencia: perfil de `copias_pantalla`, 292 → 8 ms.
