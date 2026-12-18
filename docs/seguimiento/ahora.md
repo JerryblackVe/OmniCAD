@@ -29,7 +29,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 **Gerardo, 10/12: el SDK 3.0 va primero** ([plan](../plugins/SDK_3.0_plan.md)): en main P-401, P-403, P-404, P-407, P-395 (SDK 1.14), P-396 (SDK 1.15), P-406 (SDK 1.16), P-409, P-424, P-425 (SDK 1.19). P-426…P-430 (SDK 1.24) en main desde el 11/12. Después del SDK: P-399 (render, animación, colores y texturas; primero revisar) y después Solevación.
 
-**Auditoría del SDK (Fable, 18/12): H1–H4 (Crítico/Alto de seguridad) primero** — B-1306 (Parcial: motores nativos y prueba en Windows; B-1304, B-1305 y B-1307 cerrados en `item/B-1304`, `item/B-1305` e `item/B-1307`), antes de cualquier otro ítem; el resto (H5–H14, B-1308 a B-1317) detrás, en orden de severidad: primero los Medio (B-1308 a B-1311 y B-1313), después los Bajo (B-1312, B-1314 a B-1317) ([informe](../auditorias/sdk_2026-12-18.md)).
+**Auditoría del SDK (Fable, 18/12): H1–H4 (Crítico/Alto de seguridad) primero** — B-1306 (Parcial: motores nativos y prueba en Windows; B-1304, B-1305, B-1307 y B-1308 cerrados en `item/B-1304`, `item/B-1305`, `item/B-1307` e `item/B-1308`), antes de cualquier otro ítem; el resto (H5–H14, B-1309 a B-1317) detrás, en orden de severidad: primero los Medio (B-1309 a B-1311 y B-1313), después los Bajo (B-1312, B-1314 a B-1317) ([informe](../auditorias/sdk_2026-12-18.md)).
 
 **Gerardo, 7/12: «terminar con todo lo pendiente de la herramienta Solevación».** Lo de la tabla espera a que él diga.
 

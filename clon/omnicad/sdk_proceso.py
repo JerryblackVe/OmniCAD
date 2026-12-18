@@ -30,6 +30,8 @@ from . import sdk_codec as codec
 _LOG = logging.getLogger(__name__)
 TOPE_LLAMADA = 30.0          # s para una herramienta, una operación o un evento
 TOPE_PEDIDOS = 20000          # B-1307: lo que el plugin le pide a OmniCAD dentro de UNA llamada; más es un plugin que no para
+TOPE_COLA = 64               # B-1308: mensajes del hijo sin recoger; más es un plugin que habla solo y se corta
+TOPE_LINEA_ERROR = 65536     # B-1308: bytes por trozo de su salida de errores (sin salto de línea no hay fin de línea)
 TOPE_VISTA = 0.25            # s que se espera una vista o un aviso rápido: al vencer vale el último dibujo y el hijo
 TOPE_ARRANQUE = 40.0         # sigue (su respuesta se recoge después, B-1266). Arranque: s para importar y declarar
 MEMORIA_MB = 2048
@@ -377,7 +379,11 @@ class Anfitrion:
                 if "log" in m:                              # un `logging` del plugin: se ve aquí como si corriera aquí
                     _n, nivel, texto = m["log"]
                     logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", texto)   # el plugin no elige el logger
-                else:
+                elif "op" in m or "re" in m:                # lo demás no es de nadie: se descarta
+                    if cola.qsize() >= TOPE_COLA:           # nadie lo recoge y sigue hablando: no se le deja llenar la memoria
+                        self.caido = "mandó mensajes sin que se le pidiera nada"
+                        self.trabajo.matar(proceso)
+                        break
                     cola.put(m)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
             _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
@@ -390,7 +396,7 @@ class Anfitrion:
 
     def _leer_errores(self, proceso):
         try:
-            for linea in proceso.stderr:
+            for linea in iter(lambda: proceso.stderr.readline(TOPE_LINEA_ERROR), b""):
                 self.errores.append(linea.decode("utf-8", "replace").rstrip())
         except (OSError, ValueError):
             pass
