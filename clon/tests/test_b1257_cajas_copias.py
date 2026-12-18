@@ -63,7 +63,7 @@ def test_la_caja_sale_de_encima_de_lo_que_dibuja_la_tarjeta_de_un_plugin(app_qt)
     panel, visor, gestor, antes = _extruir()
     v = _sobre(gestor, antes)
     fantasma = sdk.Fantasma(triangulos=v, alfa=0.3)
-    tarjeta = SimpleNamespace(visor=visor, panel=panel, _aviso="",
+    tarjeta = SimpleNamespace(visor=visor, panel=panel, _aviso="", _poner_dinamicos=lambda botones: None,
                               comando=SimpleNamespace(dibujos=lambda valores, ctx: [fantasma]))
     ControlesEnVista._dibujar(tarjeta)
     assert visor._capas["plugin_tarjeta"] and _tapa(gestor) == 0
