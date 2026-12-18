@@ -77,8 +77,11 @@ def aprovisionar():
                         _LOG.warning("Plugin de fábrica %s: no hay rueda ni fuente", nombre)
                         continue
                     sdk.instalar_plugin(rueda, nombre)
-                # shortcut: si esto falla tras instalar, el próximo arranque lo toma por «instalado a mano» y queda sin activar; se activa en Archivo › Plugins.
-                sdk.guardar_autorizados((*sdk.autorizados(), nombre))
+                try:
+                    sdk.guardar_autorizados((*sdk.autorizados(), nombre))
+                except Exception:
+                    sdk.eliminar_plugin(nombre)     # sin activar no se deja instalado: el próximo arranque lo reintenta limpio
+                    raise
                 puestos.append(nombre)
             hechos.append(nombre)
         except Exception:

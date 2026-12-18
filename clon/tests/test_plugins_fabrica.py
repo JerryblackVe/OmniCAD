@@ -91,3 +91,14 @@ def test_la_app_congelada_lanza_el_plugin_con_omnicad_y_no_con_la_cli(monkeypatc
     monkeypatch.setattr(sys, "executable", str(tmp_path / "omnicad-cli"))
     argv, _ = sdk_proceso._argv("a.whl", "patrones_pro")
     assert Path(argv[0]).name in ("OmniCAD", "OmniCAD.exe") and argv[1:] == ["--anfitrion-plugin", "a.whl", "patrones_pro"]
+
+
+def test_si_no_se_puede_activar_no_queda_instalado_a_medias(entorno, monkeypatch):
+    def falla(_nombres):
+        raise OSError("disco lleno")
+    bueno = sdk.guardar_autorizados
+    monkeypatch.setattr(sdk, "guardar_autorizados", falla)
+    assert sdk_fabrica.aprovisionar() == []
+    assert sdk.plugins_instalados() == {} and not (entorno / "datos" / sdk_fabrica.MARCA).exists()
+    monkeypatch.setattr(sdk, "guardar_autorizados", bueno)
+    assert sdk_fabrica.aprovisionar() == list(sdk_fabrica.IDS_DE_FABRICA)      # el siguiente arranque lo termina
