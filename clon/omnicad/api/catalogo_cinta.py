@@ -3,7 +3,7 @@
 # «PESTAÑA/GRUPO»: [claves de los botones grandes, en orden]
 SECCIONES = {
     'SÓLIDO/FAVORITAS': [],
-    'SÓLIDO/CREAR': ['extruir', 'revolucion', 'agujero', 'patron_rectangular_3d', 'boceto'],
+    'SÓLIDO/CREAR': ['extruir', 'revolucion', 'agujero', 'boceto'],
     'SÓLIDO/MODIFICAR': ['empalme_3d', 'vaciado', 'combinar', 'dividir_cuerpo', 'mover_copiar'],
     'SÓLIDO/CONFIGURAR': ['configurar'],
     'SÓLIDO/CONSTRUIR': ['plano_desfase'],

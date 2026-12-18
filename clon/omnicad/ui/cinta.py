@@ -16,7 +16,7 @@ from PySide6.QtGui import QAction, QDrag, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLayout, QMenu, QProxyStyle, QSizePolicy, QStackedWidget,
                                QStyle, QStyleOptionToolButton, QToolButton, QVBoxLayout, QWidget)
 
-from .. import NOMBRE_APP, VERSION, deshabilitado
+from .. import NOMBRE_APP, VERSION, deshabilitado, sdk_fabrica
 from ..api import cinta_personal as cp
 from .cinta_items import SEP, _i
 from .iconos import icono
@@ -563,6 +563,10 @@ class Cinta(QWidget):
                 elegidos = cp.de_modo(seccion, True)
             if elegidos is not None:
                 rapidos = [c for c in elegidos if c in self.acciones]
+            else:       # P-570: un plugin de fábrica de esta sección ocupa un botón grande de la barra de fábrica (si está activo)
+                fabrica = [c for c, (donde, _ctx) in cp.de_plugins().items() if donde == seccion and c in self.acciones
+                           and sdk_fabrica.es_de_fabrica(c)]
+                rapidos = [*rapidos[:-1], *fabrica, *rapidos[-1:]][:cp.maximo(seccion)] if fabrica else rapidos
             propias = [_i(self.acciones[c].property("titulo"), c) for c, (donde, _ctx) in cp.de_plugins().items()
                        if donde == seccion and c in self.acciones and c not in en_menu]
             for m in menus:

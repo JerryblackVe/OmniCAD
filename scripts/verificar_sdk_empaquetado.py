@@ -72,6 +72,11 @@ def main():
 def _verificar(cli, env, datos):
     c, r = llamar(cli, env, "list_plugins")
     paso("app congelada arranca sin Python ni red y lista plugins", c == 0 and r.get("ok"), r.get("raw", ""))
+    # P-570: en datos vacíos, los plugins de fábrica ya están instalados, activos y cargados.
+    de_fabrica = [p for p in r.get("result", {}).get("plugins", []) if p.get("factory")]
+    paso("plugins de fábrica instalados, activos y cargados desde el primer arranque",
+         bool(de_fabrica) and all(p["installed"] == 1 and p["authorized"] and p["loaded"] and not p["error"] for p in de_fabrica),
+         [(p["id"], p["loaded"], p["error"]) for p in de_fabrica])
     c, r = llamar(cli, env, "install_native_plugin", path=str(PAQUETE), sha256=hashlib.sha256(PAQUETE.read_bytes()).hexdigest())
     paso("instala el .omplugin e inactivo hasta autorizar", c == 0 and r.get("ok") and r["result"].get("granted") is False, r)
     instalado = datos / "OmniCAD" / "plugins_nativos" / "motor_nativo"

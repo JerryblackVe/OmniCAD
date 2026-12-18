@@ -175,7 +175,9 @@ def _arranque_linux(argv, confinar):
 
 def _argv(ruta, nombre):
     if getattr(sys, "frozen", False):
-        return [sys.executable, "--anfitrion-plugin", str(ruta), nombre], None
+        # `sys.executable` puede ser omnicad-cli u omnicad-mcp, que no atienden `--anfitrion-plugin`: lo atiende OmniCAD.
+        app = Path(sys.executable).with_name("OmniCAD.exe" if sys.platform == "win32" else "OmniCAD")
+        return [str(app), "--anfitrion-plugin", str(ruta), nombre], None
     return [sys.executable, "-m", "omnicad.sdk_anfitrion", str(ruta), nombre], str(Path(__file__).resolve().parent.parent)
 
 

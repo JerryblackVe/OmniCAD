@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..api import atajos as at
+from ..api.cinta_personal import OCULTOS_DE_FABRICA
 from . import temas
 
 
@@ -27,7 +28,7 @@ class PaginaAtajos(QWidget):
         self.arbol.setRootIsDecorated(False)
         self.arbol.setFixedHeight(300)
         self.items = {}
-        for clave in sorted(at.CATALOGO, key=lambda c: at.titulo(c).lower()):
+        for clave in sorted((c for c in at.CATALOGO if c not in OCULTOS_DE_FABRICA), key=lambda c: at.titulo(c).lower()):
             it = QTreeWidgetItem([at.titulo(clave).rstrip("…"), ""])
             it.setData(0, Qt.UserRole, clave)
             self.arbol.addTopLevelItem(it)

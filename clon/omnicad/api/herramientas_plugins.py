@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from .. import sdk, sdk_aislamiento_nativo, sdk_entrada, sdk_gestor_nativo, sdk_paquetes, sdk_paquetes_nativos, sdk_permisos
-from .. import sdk_aprobaciones, sdk_descarga, sdk_iconos, sdk_recarga, sdk_vista, sdk_vitrina
+from .. import sdk_aprobaciones, sdk_descarga, sdk_fabrica, sdk_iconos, sdk_recarga, sdk_vista, sdk_vitrina
 from .. import sdk_datos_nativos as datos_nativos
 from .. import sdk_dependencias_nativas as dependencias
 from .. import sdk_diagnostico_nativo as diagnostico
@@ -89,7 +89,7 @@ def _preferencias(nombre):
 
 
 @herramienta("list_plugins", "avanzado", "Lista los plugins instalados o autorizados: si cargaron, el motivo si no "
-             "cargaron, su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
+             "cargaron, si viene de fábrica (`factory`), su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los "
              "plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó.")
 def list_plugins(sesion):
     """Sin parámetros."""
@@ -107,6 +107,7 @@ def list_plugins(sesion):
         prefijo = f"plugin_{nombre}__"
         plugins.append({
             "id": nombre, "installed": instalados.get(nombre, 0), "authorized": nombre in autorizados,
+            "factory": nombre in sdk_fabrica.IDS_DE_FABRICA,
             "loaded": plugin is not None, "error": sdk.ERRORES_CARGA.get(nombre),
             "description": plugin.descripcion if plugin else paquete.get("descripcion", ""),
             "version": plugin.version if plugin else paquete.get("version"),

@@ -28,6 +28,9 @@ CLAUDE.local.md
 /instalador/dist/
 /.build_instalador/
 
+# Ruedas de los plugins de fábrica: las arma instalador/armar.py (P-570), nunca van a git
+/clon/omnicad/recursos/plugins_de_fabrica/
+
 # Módulo Rust compilado localmente
 /clon/rust/target/
 /clon/omnicad/_rs*.pyd

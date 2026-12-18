@@ -90,16 +90,13 @@ _FIN_CREAR = [
     _i("Prisma rectangular", "caja"), _i("Cilindro", "cilindro"), _i("Esfera", "esfera"), _i("Toroide", "toroide"),
     _i("Bobina", "bobina"), _i("Tubería", "tuberia"), _i("Engranaje", "engranaje"), _i("Eje", "eje_escalonado"),
     SEP,
-    _sub("Patrón", [_i("Patrón rectangular", "patron_rectangular_3d"), _i("Patrón circular", "patron_circular_3d"),
-                    _i("Patrón en trayectoria", "patron_ruta"), _i("Patrón en puntos", "patron_puntos"),
-                    _i("Multitransformación", "multitransformar")]),
     _i("Simetría", "simetria_3d"), SEP,
     _i("Engrosar", "engrosar"), _i("Llenado de contorno", "relleno_contorno"),
     _i("Sólido delimitador", "cuerpo_envolvente"), _i("Volumen de fluido", "volumen_fluido"), SEP,
     _i("Crear operación base", "operacion_base"), _sub("Crear placa de circuito impreso", []),
     _i("Origen de la unión", "origen_union")]
 SOLIDO = [
-    ("CREAR", ["extruir", "revolucion", "agujero", "patron_rectangular_3d", "boceto"],
+    ("CREAR", ["extruir", "revolucion", "agujero", "boceto"],
      _COMIENZO_CREAR + [_i("Celosía", "celosia")] + _FIN_CREAR),
     ("MODIFICAR", ["empalme_3d", "vaciado", "combinar", "dividir_cuerpo", "mover_copiar"], [
         _i("Pulsar/Tirar", "pulsar_tirar"), _i("Empalme", "empalme_3d"), _i("Chaflán", "chaflan_3d"),

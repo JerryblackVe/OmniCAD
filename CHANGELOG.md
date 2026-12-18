@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Plugins de fábrica:** OmniCAD ya trae plugins instalados y activados desde el primer arranque, sin instalar nada; se actualizan, desactivan o eliminan desde Archivo › Plugins como cualquier otro, y lo que decidas se respeta.
 - **Plugins › íconos por fila del mosaico:** un plugin puede elegir cuántos íconos van en cada fila de un mosaico de miniaturas (de 2 a 12; antes siempre 6), así con muchas opciones no quedan íconos cortados.
 - **Plugins › malla pintada con un campo:** un plugin puede dibujar sobre el modelo una malla de triángulos coloreada según un valor por punto (tensiones, temperaturas), de azul a rojo, con una leyenda del rango abajo a la derecha de la vista; una malla de 100 000 triángulos se arma en unos 15 ms.
 - **Plugins › operaciones como selección:** un campo de selección de plugin puede aceptar pasos del timeline tocados en el timeline («operaciones»): la referencia vale por el resultado de ese paso y se repite como cualquier cuerpo.
@@ -131,6 +132,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Patrón (Sólido › Crear):** el submenú Patrón (rectangular, trayectoria, en puntos y Multitransformación) salió de la cinta y del buscador; lo reemplaza el plugin de fábrica Patrones PRO (rectangular, circular y trayectoria, con las copias a la vista y manejo directo), que ocupa su botón. Los diseños viejos con patrones abren igual y se siguen editando; en puntos y Multitransformación volverán con una actualización del plugin.
 - **Identidad visual nueva:** el logotipo y el ícono de OmniCAD son el cubo esmeralda (en la ventana, la barra de tareas, el instalador y la portada de arranque), y el eslogan es «Diseñá, creá. Dale vida a tus ideas.».
 - **Plugins:** cada plugin es una tarjeta con su versión, si está autorizado y su descripción siempre a la vista; se activa con un interruptor, se busca por nombre y los botones menos usados están en «Más opciones».
 - **Mover/copiar:** la tríada nace en el centro del cuerpo elegido (o del conjunto), no donde hiciste clic.
