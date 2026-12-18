@@ -1033,6 +1033,9 @@ def tapa(sesion, valores):
 - `sdk.llamar(sesion, nombre, args)` devuelve el resultado de la herramienta y, si falla, lanza el error: al
   usuario le sale en un renglón y **no queda nada hecho**. Anda también dentro de una `@plugin.herramienta`.
 - Dentro de una acción no se puede deshacer, rehacer ni abrir, cambiar o cerrar documentos.
+- Un boceto que crea una acción (`create_sketch` y `draw_*`) es un paso `boceto` real del timeline: lo ves y lo editás con el editor
+  de bocetos, con sus cotas y restricciones, y deshacer lo saca junto con el resto (el ejemplo `05_accion` lo hace). Una operación
+  (`ejecutar`) no puede sumar pasos: ahí solo hay `sdk.Trazo` sobre un boceto existente.
 - Para los agentes, un campo de cara o arista también acepta el id de `find_faces` / `find_edges` (SDK 1.23):
   `values={"cara": "Cuerpo1/F6"}`.
 - La función **puede correr más de una vez** (un cálculo largo pasa a segundo plano y se repite): primero los

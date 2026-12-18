@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · P-542 (Bloqueado).** Boceto real y editable ya sale de una acción (`sdk.llamar`, test_sdk_acciones); desde `ejecutar` es decisión de Gerardo (A acción / B `sdk.nuevo_boceto`). Fila actualizada, sin código.
 - **2026-12-18 · P-543 (Parcial).** `sdk.geo.mapa_de_cara` (SDK 1.78): hoja ↔ cilindro/cono sin deformar (`nucleo/envolver.py`, F0 del plan). Falta F0.2 (Repujado), F1-F3, F4. `test_p543_mapa_de_cara.py`.
 - **2026-12-18 · P-540.** SDK 1.77: la `vista` crea hasta 200 `BotonVista`, `detalle["camara"]` + `sdk.a_pantalla`/`en_ventana`, `card.preview.buttons`. `test_p540_vista_dinamica.py`.
 - **2026-12-18 · P-541.** `tarjeta.estado_previo` (SDK 1.76): el modelo antes del paso, legible por plugins aislados (`LECTURAS`). `test_p541_estado_previo.py`.
