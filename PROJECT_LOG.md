@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · Integración B-1304/1305/1307 + B-1306 Parcial (rama oracle).** Ruff limpio; 1032 tests OK en sdk/aislamiento/permisos/dev/seguimiento (arreglado mock de test_sdk_contenedor_windows). Sin push: espera revisión de Fable.
 - **2026-12-18 · Integración P-568 (rama oracle).** SDK 1.80 `por_fila`: ruff limpio, 886 tests OK (sdk/plugins/seguimiento; `tests_afectados` elegía 1154 → reducido), capturas en `evidencias/P-568`. Con 6 por fila (defecto, igual que antes) la tarjeta de 320 px corta columnas: fila nueva P-569.
 - **2026-12-18 · Traspaso Cortar y unir (plugin). v2.0.1 en Desktop/plugins/cortar_unir: revisión de Fable (corte sobre hombro, bayoneta trabada al alinear y sola, riel de una dirección, fondo del hueco, lengüeta con su largo). 120 tests, strict 25/25, ruff OK, ventana OK con por_fila 3 (SDK 1.80). No instalado. Pendientes de Fable: encastre, conector propio con concavidades, validaciones MCP, tests flojos, código muerto. Nada commiteado.**
 

@@ -230,8 +230,8 @@ def test_si_falla_la_salida_no_queda_un_proceso_suspendido(motor, tmp_path, monk
     a, creados = contenedor._api(), []
     original = contenedor._comprobar_token
 
-    def anota(api, proceso, capacidades):
-        original(api, proceso, capacidades)
+    def anota(api, proceso, capacidades, plugin=None):
+        original(api, proceso, capacidades, plugin)
         copia = a.w.HANDLE()                            # propio: `lanzar` cierra el suyo al fallar
         k = a.k32
         k.GetCurrentProcess.restype = a.w.HANDLE
