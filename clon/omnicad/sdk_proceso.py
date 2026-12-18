@@ -346,7 +346,21 @@ class Anfitrion:
         _VIVOS.add(self)
 
     # ---- vida
+    def _exigir_aprobacion(self):
+        """B-1309: la rueda de ahora tiene que ser la aprobada, con al menos los permisos con que se carga; si la reemplazaron
+        con OmniCAD abierto, no corre con permisos de otro código. shortcut: queda la ventana entre esta lectura y la del
+        hijo; cerrarla (copia privada ya verificada) si se ve un reemplazo en esa fracción de segundo."""
+        from . import sdk_aprobaciones
+        try:
+            vigentes = sdk_aprobaciones.permisos_vigentes(self.nombre, self.ruta)
+        except sdk_aprobaciones.ErrorAprobacion as exc:
+            raise ErrorPlugin(str(exc)) from None
+        if not self.permisos <= vigentes:
+            raise ErrorPlugin(f"El plugin «{self.nombre}» tiene permisos que ya no están aprobados: revisalos en "
+                              "Archivo › Plugins.")
+
     def arrancar(self):
+        self._exigir_aprobacion()
         argv, cwd = _argv(self.ruta, self.nombre)
         self.cola = queue.Queue()
         self.asas.clear()
