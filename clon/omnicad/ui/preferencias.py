@@ -696,6 +696,7 @@ class DialogoPreferencias(QDialog):
         self.paginas_visuales = {}
         self._predeterminado = prefs.q.value("apariencia/predeterminada", "", type=str)
         self._antes_del_propio = None
+        self._copia_restablecer = None     # B-1173: copia de todo antes de «Restablecer todo» (borrador)
 
         self.arbol = QTreeWidget(objectName="arbol_preferencias")   # UX-PREF: tarjeta del árbol de páginas
         self.arbol.setHeaderHidden(True)
@@ -1960,7 +1961,22 @@ class DialogoPreferencias(QDialog):
         if visible:
             QTimer.singleShot(5000, self, lambda: self.mostrar_espera(False))
 
+    def _deshacer_restablecer(self):
+        q = self.prefs.q
+        q.clear()
+        for k, v in self._copia_restablecer.items():
+            q.setValue(k, v)
+        self._copia_restablecer = None
+        temas.configurar_lienzo(self.prefs)
+        colores_boceto.aplicar(self.prefs)
+        estilo_asas.aplicar(self.prefs)
+        for aviso in (self.colores_cambiados, self.asas_cambiadas, self.graficos_cambiados, self.apariencia_cambiada):
+            aviso.emit()
+        self.tema_elegido.emit(self.prefs["general/tema"])
+
     def reject(self):
+        if self._copia_restablecer is not None:
+            self._deshacer_restablecer()
         cambiadas = {k for k, v in self._originales.items() if self.prefs[k] != v}
         for k in cambiadas:
             self.prefs[k] = self._originales[k]
@@ -2059,6 +2075,7 @@ class DialogoPreferencias(QDialog):
         else:
             self.prefs.q.remove("apariencia/predeterminada")
         self.b_aplicar.setEnabled(False)
+        self._copia_restablecer = None
         self.aplicado.emit()
         self._recordar_confirmados()
         self._refrescar_estado_registro()
@@ -2070,17 +2087,20 @@ class DialogoPreferencias(QDialog):
 
     def _confirmar_restablecer(self):
         if QMessageBox.question(self, "Restablecer todo",
-                                "Se borrarán tus preferencias, atajos y cambios de la cinta. ¿Continuar?",
+                                "Se llevan a fábrica todas tus preferencias, atajos y cinta. Lo ves ahora, pero "
+                                "no vale hasta Aplicar o Aceptar; con Cancelar todo vuelve como estaba. ¿Continuar?",
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
             self._restablecer()
 
     def _restablecer(self):
+        """Borrador (B-1173): se ve el cambio, pero Cancelar recupera TODO lo anterior (copia completa)."""
+        if self._copia_restablecer is None:
+            q = self.prefs.q
+            self._copia_restablecer = {k: q.value(k) for k in q.allKeys()}
         self.prefs.restablecer()
         self._predeterminado = ""
         self._antes_del_propio = None
         self._elegidos.clear()
         self._esfuerzo_deseado = self.prefs["asistente/variante"]
         self._cargar()
-        self.b_aplicar.setEnabled(False)
-        self.aplicado.emit()
-        self._recordar_confirmados()
+        self.b_aplicar.setEnabled(True)

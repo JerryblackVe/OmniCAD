@@ -408,3 +408,24 @@ def test_b756_la_ventana_cambia_la_paleta_del_navegador_sin_cambiar_tema(qapp, p
         prefs[temas.FONDO_VISOR] = ""
         ventana.close()
         ventana.deleteLater()
+
+
+def test_restablecer_todo_es_borrador_cancelar_recupera_todo_y_aceptar_lo_aplica(qapp, prefs, monkeypatch):
+    """B-1173: Restablecer se ve pero no vale hasta confirmar; Cancelar deja TODAS las preferencias como estaban."""
+    from PySide6.QtWidgets import QMessageBox
+    from omnicad.ui.preferencias import DialogoPreferencias
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.Yes)
+    prefs["general/tema"] = "minimalista"
+    prefs["boceto/tamano_cotas_pct"] = 150
+    antes = {k: str(prefs.q.value(k)) for k in prefs.q.allKeys()}
+    dlg = DialogoPreferencias(prefs)
+    aplicados = []
+    dlg.aplicado.connect(lambda: aplicados.append(1))
+    dlg.b_restablecer.click()
+    assert prefs["general/tema"] == "graphite_emerald" and not aplicados and dlg.b_aplicar.isEnabled()
+    dlg.reject()
+    assert {k: str(prefs.q.value(k)) for k in prefs.q.allKeys()} == antes
+    dlg2 = DialogoPreferencias(prefs)
+    dlg2.b_restablecer.click()
+    dlg2._aceptar()
+    assert prefs["general/tema"] == "graphite_emerald" and prefs["boceto/tamano_cotas_pct"] == 0
