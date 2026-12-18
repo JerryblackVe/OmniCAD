@@ -289,6 +289,12 @@ def resolver(ref, estado):
                 cuerpos = [estado.cuerpos[cid] for cid in vistos
                            if getattr(estado.cuerpos[cid], "tipo", "solido") != "malla"]
         if not cuerpos:
+            # B-1322: cortar o unir sin cuerpo elegido (automático) no nombra nada en los parámetros: valen los sólidos que
+            # tocan la herramienta anotada del paso
+            herr = [h[0] for h in estado.herramientas.get(oid, ()) if h[1] != "nuevo"]
+            cuerpos = [c for c in estado.cuerpos.values() if getattr(c, "tipo", "solido") == "solido"
+                       and any(geo.se_tocan(c.forma, h) for h in herr)]
+        if not cuerpos:
             raise ErrorReferencia(f"El paso {oid} no dejó cuerpos en este estado: no se puede repetir.")
         ent = Entidad(t, forma=geo.compuesto([c.forma for c in cuerpos]), cuerpo=oid)
         ent.op_id = oid

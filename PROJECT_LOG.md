@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · B-1322.** Referencia «operacion» toma también los sólidos que tocan la herramienta del paso (corte/unión automáticos): `entidades.py`; test `test_b1322_referencia_paso_corte_automatico.py`. Fila no estaba en este checkout.
 - **2026-12-18 · Integración P-568 (rama oracle).** SDK 1.80 `por_fila`: ruff limpio, 886 tests OK (sdk/plugins/seguimiento; `tests_afectados` elegía 1154 → reducido), capturas en `evidencias/P-568`. Con 6 por fila (defecto, igual que antes) la tarjeta de 320 px corta columnas: fila nueva P-569.
 - **2026-12-18 · Traspaso Cortar y unir (plugin).** v2.0.0 en Desktop/plugins/cortar_unir (10 uniones, hasta 12 conectores, separación exacta; 117 tests, strict 25/25, ruff OK; no instalado). Falta: SDK `por_fila` para el mosaico de íconos (pedido al Chat maestro); sin él 2 de 10 íconos se cortan. Nada commiteado.
 
