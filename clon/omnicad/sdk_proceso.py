@@ -187,6 +187,7 @@ class _Trabajo:
 
     def lanzar(self, argv, cwd, env, confinar=None):
         """`confinar`: {"nombre", "ruta", "red", "programas"} de un plugin .whl; sin él, como antes (sin confinar)."""
+        self.cerrar()                                  # B-1314: el objeto de trabajo del arranque anterior no queda abierto
         self.confinamiento = dict(_SIN_CONFINAR)
         if sys.platform != "win32":
             proceso = self._crear_posix(argv, cwd, env, confinar)
@@ -400,6 +401,8 @@ class Anfitrion:
     def _leer(self, proceso, cola):
         try:
             while (m := codec.leer_mensaje(proceso.stdout)) is not None:
+                if not isinstance(m, dict):
+                    raise codec.ErrorCodec("un mensaje que no es un objeto")
                 if "log" in m:                              # un `logging` del plugin: se ve aquí como si corriera aquí
                     _n, nivel, texto = m["log"]
                     logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", texto)   # el plugin no elige el logger
@@ -411,6 +414,8 @@ class Anfitrion:
                     cola.put(m)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
             _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
+            self.caido = self.caido or "mandó un mensaje ilegible"
+            self.trabajo.matar(proceso)                     # B-1314: si no, seguía vivo y sin nadie que lo leyera
         finally:
             with _ignorar():
                 proceso.stdout.close()
@@ -660,11 +665,11 @@ class Anfitrion:
     def _atender(self, m):
         try:
             resultado = self._servir(m["op"], m)
-            self._enviar({"re": m["id"], "ok": resultado})
+            self._enviar({"re": m.get("id"), "ok": resultado})
         except BaseException as exc:
             if isinstance(exc, (KeyboardInterrupt, SystemExit)):
                 raise
-            self._enviar({"re": m["id"], "error": _datos_de(exc)})
+            self._enviar({"re": m.get("id"), "error": _datos_de(exc)})
 
     def _servir(self, op, m):
         if op == "atributo":
@@ -803,15 +808,18 @@ def _datos_de(exc):
 
 
 def _error_de(d):
-    if d["k"] == "ErrorOperacion":
+    if not isinstance(d, dict):                       # B-1314: un error mal formado sigue siendo un error del plugin
+        return ErrorPlugin(f"El plugin mandó un error mal formado: {str(d)[:200]}")
+    tipo, texto = d.get("k"), str(d.get("m", "el plugin falló sin decir por qué"))
+    if tipo == "ErrorOperacion":
         from .timeline.operaciones import ErrorOperacion
-        return ErrorOperacion(d["m"], campo=d.get("campo", ""))
-    if d["k"] == "ErrorAPI":
+        return ErrorOperacion(texto, campo=d.get("campo", ""))
+    if tipo == "ErrorAPI":
         from .api.errores import ErrorAPI
-        return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), d["m"], d.get("pistas", ()))
-    if d["k"] == "PermisoDenegado":
-        return PermisoDenegado(d["m"])
-    return ErrorPlugin(d["m"])
+        return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), texto, d.get("pistas", ()))
+    if tipo == "PermisoDenegado":
+        return PermisoDenegado(texto)
+    return ErrorPlugin(texto)
 
 
 # ---------------------------------------------------------------- el Plugin sombra

@@ -159,6 +159,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins › mensajes raros:** un plugin que manda un mensaje ilegible o un error mal formado ya no rompe con un error interno: se lo detiene y la tarjeta dice que el plugin falló.
 - **Plugins › mallas de campo:** `show_field_mesh` ya no deja acumular mallas sin límite: hasta 20 capas por diseño y hasta el triple de vértices que de triángulos permitidos.
 - **Plugins › relanzamientos:** un plugin aislado que se cae de vez en cuando durante una sesión larga se vuelve a arrancar solo cada vez que responde bien entre caídas; antes quedaba muerto tras la cuarta caída.
 - **Plugins › procesos que lanzan procesos (Linux y macOS):** al detener o cerrar un plugin con permiso de «programas», también se cierran los programas que había lanzado; antes quedaban vivos y huérfanos.
