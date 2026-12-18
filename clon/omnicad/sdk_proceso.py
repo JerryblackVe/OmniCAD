@@ -273,8 +273,9 @@ class _Trabajo:
     def matar(self, proceso):
         if self.job:
             self._k32.TerminateJobObject(self.job, 1)
-        grupo, self.grupo = self.grupo, None           # una sola vez: el número podría ser de otro grupo más tarde
+        grupo = self.grupo if self.grupo == proceso.pid else None     # el de ESTE proceso, y una sola vez: el número podría ser de otro más tarde
         if grupo:
+            self.grupo = None
             with _ignorar():
                 os.killpg(grupo, signal.SIGKILL)       # B-1311: también al nieto que lanzó con «programas»
         with _ignorar():
@@ -408,20 +409,24 @@ class Anfitrion:
                     logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", texto)   # el plugin no elige el logger
                 elif "op" in m or "re" in m:                # lo demás no es de nadie: se descarta
                     if cola.qsize() >= TOPE_COLA:           # nadie lo recoge y sigue hablando: no se le deja llenar la memoria
-                        self.caido = "mandó mensajes sin que se le pidiera nada"
-                        self.trabajo.matar(proceso)
+                        self._cortar(proceso, "mandó mensajes sin que se le pidiera nada")
                         break
                     cola.put(m)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
             _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
-            self.caido = self.caido or "mandó un mensaje ilegible"
-            self.trabajo.matar(proceso)                     # B-1314: si no, seguía vivo y sin nadie que lo leyera
+            self._cortar(proceso, "mandó un mensaje ilegible")     # B-1314: si no, seguía vivo y sin nadie que lo leyera
         finally:
             with _ignorar():
                 proceso.stdout.close()
             with _ignorar():
                 proceso.stdin.close()               # el hijo terminó solo: nadie más cierra su entrada
         cola.put(None)
+
+    def _cortar(self, proceso, motivo):
+        """El lector corta a SU proceso; si ya arrancó otro en su lugar, ese no se toca."""
+        if proceso is self.proceso:
+            self.caido = self.caido or motivo
+            self.trabajo.matar(proceso)
 
     def _leer_errores(self, proceso):
         try:

@@ -22,9 +22,18 @@ def _anfitrion(tmp_path):
 def test_un_mensaje_que_no_es_un_objeto_mata_al_plugin_y_cierra_la_cola(tmp_path):
     a = _anfitrion(tmp_path)
     proceso = SimpleNamespace(stdout=io.BytesIO(codec.a_bytes([1])), stdin=io.BytesIO())
+    a.proceso = proceso
     a._leer(proceso, a.cola)
     assert a.cola.get_nowait() is None
     assert a.matados == [proceso] and a.caido
+
+
+def test_un_lector_viejo_no_corta_al_proceso_nuevo(tmp_path):
+    a = _anfitrion(tmp_path)
+    a.proceso = SimpleNamespace(stdout=None)                 # ya arrancó otro proceso en su lugar
+    viejo = SimpleNamespace(stdout=io.BytesIO(codec.a_bytes([1])), stdin=io.BytesIO())
+    a._leer(viejo, a.cola)
+    assert a.matados == [] and a.caido is None
 
 
 @pytest.mark.parametrize("error", [{}, {"m": "sin tipo"}, "texto", None, [1]])

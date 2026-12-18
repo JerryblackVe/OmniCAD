@@ -20,6 +20,11 @@ def _anfitrion(tmp_path):
     return a
 
 
+def _leer(a, proceso):
+    a.proceso = proceso                  # el proceso vigente del anfitrión: el lector solo corta a ese
+    a._leer(proceso, a.cola)
+
+
 def _vaciar(cola):
     return [cola.get_nowait() for _ in range(cola.qsize())]
 
@@ -27,14 +32,14 @@ def _vaciar(cola):
 def test_lo_que_no_es_op_ni_re_se_descarta(tmp_path):
     a = _anfitrion(tmp_path)
     basura = [{"basura": "x" * 100} for _ in range(5000)]
-    a._leer(_proceso(basura + [{"re": 1, "ok": 7}]), a.cola)
+    _leer(a, _proceso(basura + [{"re": 1, "ok": 7}]))
     assert _vaciar(a.cola) == [{"re": 1, "ok": 7}, None]
     assert a.matados == []
 
 
 def test_un_plugin_que_acumula_pedidos_sin_que_nadie_los_recoja_se_corta(tmp_path):
     a = _anfitrion(tmp_path)
-    a._leer(_proceso([{"op": "algo"}] * (sdk_proceso.TOPE_COLA * 3)), a.cola)
+    _leer(a, _proceso([{"op": "algo"}] * (sdk_proceso.TOPE_COLA * 3)))
     cola = _vaciar(a.cola)
     assert len(cola) <= sdk_proceso.TOPE_COLA + 1 and cola[-1] is None
     assert len(a.matados) == 1 and a.caido and "sin que se le pidiera" in a.caido
