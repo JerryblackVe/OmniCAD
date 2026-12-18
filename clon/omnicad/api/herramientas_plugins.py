@@ -175,6 +175,9 @@ def show_field_mesh(sesion, vertices: list[list[float]], triangles: list[list[in
     if not layer.replace("_", "").isalnum():
         raise error("INVALID_ARGUMENTS", "layer lleva letras, números y guiones bajos.")
     malla = sdk_vista.MallaDeCampo(vertices, triangles, field, min_value, max_value, title, unit, alpha)
+    nombre = f"field_mesh_{layer}"
+    if len({n for n in sdk_vista.capas(sesion.doc) if n.startswith("field_mesh_")} | {nombre}) > sdk._TOPE_CAPAS:
+        raise error("INVALID_ARGUMENTS", f"Hasta {sdk._TOPE_CAPAS} capas de malla de campo por documento: quitá alguna con clear_plugin_overlays.")
     try:
         sdk_vista.poner_capa(sesion.doc, f"field_mesh_{layer}", (malla,))
     except ValueError as e:

@@ -2498,8 +2498,8 @@ def _publicar_comandos(atajos, secciones):
 def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
     """Carga solo los plugins autorizados al arrancar; revierte el registro fallido.
 
-    No aísla código Python: los paquetes deben ser de confianza. La lista vacía
-    no descubre ni importa paquetes. `solo`: el ID que recarga `sdk_recarga`.
+    Un `.whl` corre en su propio proceso (`sdk_proceso`); un plugin que llega como entry point de pip corre dentro de
+    OmniCAD sin aislar: esos paquetes deben ser de confianza. La lista vacía no descubre ni importa paquetes. `solo`: el ID que recarga `sdk_recarga`.
     """
     if solo is None:
         try:

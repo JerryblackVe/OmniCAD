@@ -17,6 +17,7 @@ import collections
 import logging
 import os
 import queue
+import signal
 import subprocess
 import sys
 import threading
@@ -32,6 +33,8 @@ TOPE_LLAMADA = 30.0          # s para una herramienta, una operación o un event
 TOPE_PEDIDOS = 20000          # B-1307: lo que el plugin le pide a OmniCAD dentro de UNA llamada; más es un plugin que no para
 TOPE_ENVIO = 10.0            # B-1307: s que OmniCAD espera para escribirle al hijo; si no lee su entrada se lo detiene
 TOPE_ATENDER = 10 * TOPE_LLAMADA   # B-1307: s en total que una llamada puede gastar atendiendo pedidos del hijo
+TOPE_COLA = 64               # B-1308: mensajes del hijo sin recoger; más es un plugin que habla solo y se corta
+TOPE_LINEA_ERROR = 65536     # B-1308: bytes por trozo de su salida de errores (sin salto de línea no hay fin de línea)
 TOPE_VISTA = 0.25            # s que se espera una vista o un aviso rápido: al vencer vale el último dibujo y el hijo
 TOPE_ARRANQUE = 40.0         # sigue (su respuesta se recoge después, B-1266). Arranque: s para importar y declarar
 MEMORIA_MB = 2048
@@ -181,13 +184,17 @@ class _Trabajo:
 
     def __init__(self):
         self.job = None
+        self.grupo = None                              # B-1311: grupo de procesos del plugin (Linux y macOS), hasta matarlo
         self.confinamiento = dict(_SIN_CONFINAR)       # lo que el sistema operativo SÍ le impone a este plugin (P-521)
 
     def lanzar(self, argv, cwd, env, confinar=None):
         """`confinar`: {"nombre", "ruta", "red", "programas"} de un plugin .whl; sin él, como antes (sin confinar)."""
+        self.cerrar()                                  # B-1314: el objeto de trabajo del arranque anterior no queda abierto
         self.confinamiento = dict(_SIN_CONFINAR)
         if sys.platform != "win32":
-            return self._crear_posix(argv, cwd, env, confinar)
+            proceso = self._crear_posix(argv, cwd, env, confinar)
+            self.grupo = proceso.pid                   # `start_new_session`: el hijo es jefe de su grupo
+            return proceso
         from . import sdk_ejecutor_nativo as ej
         ctypes, wintypes, k32, ntdll, Extendida, _Puerto, _Cuentas = ej._winapi()
         self._k32, self._ctypes = k32, ctypes
@@ -268,6 +275,11 @@ class _Trabajo:
     def matar(self, proceso):
         if self.job:
             self._k32.TerminateJobObject(self.job, 1)
+        grupo = self.grupo if self.grupo == proceso.pid else None     # el de ESTE proceso, y una sola vez: el número podría ser de otro más tarde
+        if grupo:
+            self.grupo = None
+            with _ignorar():
+                os.killpg(grupo, signal.SIGKILL)       # B-1311: también al nieto que lanzó con «programas»
         with _ignorar():
             proceso.kill()
 
@@ -335,6 +347,7 @@ class Anfitrion:
         self.tardia = None                                # B-1266: [id, clave, límite] del pedido que pasó TOPE_VISTA
         self.llegada = None                               # (clave, error, dibujo) de una vista que llegó tarde
         self.arranques = 0
+        self.arranques_seguidos = 0                        # B-1313: desde la última llamada que respondió bien; el tope de relanzamientos
         self.manifiesto = None
         self.de_cache = False                              # P-524: el manifiesto viene de la caché y el proceso aún no lo confirmó
         self.obsoleto = False                              # el proceso declaró otra cosa que la caché: no se usa más
@@ -347,7 +360,21 @@ class Anfitrion:
         _VIVOS.add(self)
 
     # ---- vida
+    def _exigir_aprobacion(self):
+        """B-1309: la rueda de ahora tiene que ser la aprobada, con al menos los permisos con que se carga; si la reemplazaron
+        con OmniCAD abierto, no corre con permisos de otro código. shortcut: queda la ventana entre esta lectura y la del
+        hijo; cerrarla (copia privada ya verificada) si se ve un reemplazo en esa fracción de segundo."""
+        from . import sdk_aprobaciones
+        try:
+            vigentes = sdk_aprobaciones.permisos_vigentes(self.nombre, self.ruta)
+        except sdk_aprobaciones.ErrorAprobacion as exc:
+            raise ErrorPlugin(str(exc)) from None
+        if not self.permisos <= vigentes:
+            raise ErrorPlugin(f"El plugin «{self.nombre}» tiene permisos que ya no están aprobados: revisalos en "
+                              "Archivo › Plugins.")
+
     def arrancar(self):
+        self._exigir_aprobacion()
         argv, cwd = _argv(self.ruta, self.nombre)
         self.cola = queue.Queue()
         self.asas.clear()
@@ -358,6 +385,7 @@ class Anfitrion:
         self.proceso = self.trabajo.lanzar(argv, cwd, _entorno(), {
             "nombre": self.nombre, "ruta": self.ruta, "red": "red" in self.permisos, "programas": "programas" in self.permisos})
         self.arranques += 1
+        self.arranques_seguidos += 1
         threading.Thread(target=self._leer, args=(self.proceso, self.cola), daemon=True).start()
         threading.Thread(target=self._leer_errores, args=(self.proceso,), daemon=True).start()
         try:
@@ -377,13 +405,19 @@ class Anfitrion:
     def _leer(self, proceso, cola):
         try:
             while (m := codec.leer_mensaje(proceso.stdout)) is not None:
+                if not isinstance(m, dict):
+                    raise codec.ErrorCodec("un mensaje que no es un objeto")
                 if "log" in m:                              # un `logging` del plugin: se ve aquí como si corriera aquí
                     _n, nivel, texto = m["log"]
                     logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", texto)   # el plugin no elige el logger
-                else:
+                elif "op" in m or "re" in m:                # lo demás no es de nadie: se descarta
+                    if cola.qsize() >= TOPE_COLA:           # nadie lo recoge y sigue hablando: no se le deja llenar la memoria
+                        self._cortar(proceso, "mandó mensajes sin que se le pidiera nada")
+                        break
                     cola.put(m)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
             _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
+            self._cortar(proceso, "mandó un mensaje ilegible")     # B-1314: si no, seguía vivo y sin nadie que lo leyera
         finally:
             with _ignorar():
                 proceso.stdout.close()
@@ -391,9 +425,15 @@ class Anfitrion:
                 proceso.stdin.close()               # el hijo terminó solo: nadie más cierra su entrada
         cola.put(None)
 
+    def _cortar(self, proceso, motivo):
+        """El lector corta a SU proceso; si ya arrancó otro en su lugar, ese no se toca."""
+        if proceso is self.proceso:
+            self.caido = self.caido or motivo
+            self.trabajo.matar(proceso)
+
     def _leer_errores(self, proceso):
         try:
-            for linea in proceso.stderr:
+            for linea in iter(lambda: proceso.stderr.readline(TOPE_LINEA_ERROR), b""):
                 self.errores.append(linea.decode("utf-8", "replace").rstrip())
         except (OSError, ValueError):
             pass
@@ -486,7 +526,7 @@ class Anfitrion:
                 if self.obsoleto:
                     raise ManifiestoViejo(f"El plugin «{self.nombre}» cambió desde que OmniCAD lo cargó: recargalo "
                                           "desde Archivo › Plugins")
-                if self.arranques >= 4:
+                if self.arranques_seguidos >= 4:
                     raise ErrorPlugin(f"El plugin «{self.nombre}» se detuvo ({self.caido or 'terminó'}) y ya se "
                                       "reinició varias veces; recargalo desde Archivo › Plugins")
                 self.arrancar()
@@ -503,7 +543,9 @@ class Anfitrion:
         """Un pedido al hijo (lo relanza una vez si se había caído). `PermisoDenegado`/`ErrorPlugin` si falla."""
         self._tomar_vivo(tope)
         try:
-            return self._pedir(op, tope, **datos)
+            resultado = self._pedir(op, tope, **datos)
+            self.arranques_seguidos = 1     # B-1313: respondió bien; el tope es por caídas seguidas, no de toda la sesión
+            return resultado
         finally:
             self.cerrojo.release()
 
@@ -657,11 +699,11 @@ class Anfitrion:
     def _atender(self, m):
         try:
             resultado = self._servir(m["op"], m)
-            self._enviar({"re": m["id"], "ok": resultado})
+            self._enviar({"re": m.get("id"), "ok": resultado})
         except BaseException as exc:
             if isinstance(exc, (KeyboardInterrupt, SystemExit)):
                 raise
-            self._enviar({"re": m["id"], "error": _datos_de(exc)})
+            self._enviar({"re": m.get("id"), "error": _datos_de(exc)})
 
     def _servir(self, op, m):
         if op == "atributo":
@@ -874,15 +916,18 @@ def _datos_de(exc):
 
 
 def _error_de(d):
-    if d["k"] == "ErrorOperacion":
+    if not isinstance(d, dict):                       # B-1314: un error mal formado sigue siendo un error del plugin
+        return ErrorPlugin(f"El plugin mandó un error mal formado: {str(d)[:200]}")
+    tipo, texto = d.get("k"), str(d.get("m", "el plugin falló sin decir por qué"))
+    if tipo == "ErrorOperacion":
         from .timeline.operaciones import ErrorOperacion
-        return ErrorOperacion(d["m"], campo=d.get("campo", ""))
-    if d["k"] == "ErrorAPI":
+        return ErrorOperacion(texto, campo=d.get("campo", ""))
+    if tipo == "ErrorAPI":
         from .api.errores import ErrorAPI
-        return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), d["m"], d.get("pistas", ()))
-    if d["k"] == "PermisoDenegado":
-        return PermisoDenegado(d["m"])
-    return ErrorPlugin(d["m"])
+        return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), texto, d.get("pistas", ()))
+    if tipo == "PermisoDenegado":
+        return PermisoDenegado(texto)
+    return ErrorPlugin(texto)
 
 
 # ---------------------------------------------------------------- el Plugin sombra
@@ -936,9 +981,17 @@ def _funcion_sombra(host, n, firma=None, tope=TOPE_LLAMADA):
     return f
 
 
+# B-1315: lo que el hijo declara no se importa ni se pone sin lista blanca (la lista de atributos es la de `sdk_anfitrion._ATRIBUTOS`)
+BASES_OPERACION = {("omnicad.timeline.operaciones", "Operacion"), ("omnicad.sdk_compuesto", "Compuesta"),
+                   ("omnicad.sdk_motor", "OperacionMotor")}
+ATRIBUTOS_PLUGIN = ("_requiere", "_herramientas", "_comandos", "_paneles", "_barras", "_contextos", "_acciones",
+                    "_bocetos", "_vistas", "_ubicaciones", "_siguientes", "_temas", "_menus", "_iconos", "_eventos", "_preferencias",
+                    "_pref_tipos", "_formatos", "_trabajos", "_clic_derecho", "_datos_version", "_migraciones", "_estilos")
+
+
 def _clase_sombra(host, k, d):
     modulo, nombre = d["base"]
-    if not modulo.startswith("omnicad."):
+    if (modulo, nombre) not in BASES_OPERACION:
         raise ErrorPlugin(f"Base de operación no permitida: {modulo}.{nombre}")
     base = getattr(import_module(modulo), nombre)
     espacio = dict(host._dec(d["datos"]))
@@ -968,6 +1021,8 @@ def construir_plugin(host):
         m["estado"], funcion=lambda n: _funcion_sombra(host, n, tope=TOPE_VISTA if n in corto else TOPE_LLAMADA),
         clase=lambda n: host.clases[n], referencia=host._asa, identidad=host.identidad)
     for atributo, valor in estado.items():
+        if atributo not in ATRIBUTOS_PLUGIN:
+            raise ErrorPlugin(f"El plugin declaró un atributo que no existe: {atributo}")
         setattr(plugin, atributo, valor)
     plugin._herramientas = {
         nombre: (descripcion, modifica, _funcion_sombra(host, m["herr"][nombre], m["firmas"][nombre]))

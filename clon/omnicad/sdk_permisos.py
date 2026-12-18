@@ -1,7 +1,7 @@
 """Qué toca un plugin Python (P-465): se lee del texto de su código con `ast`, sin importarlo ni correrlo.
 Lo usa «Instalar plugin…» y `check_plugin_package` para decirle a la persona qué va a poder hacer antes de instalar.
-shortcut: los permisos salen del texto del código y dicen qué toca, no lo limitan (un plugin Python no está aislado);
-subir a un sandbox cuando haya plugins de terceros que lo pidan."""
+shortcut: los permisos salen del texto del código y dicen qué toca, no lo limitan (un plugin que llega como entry point de pip no
+está aislado; un `.whl` sí corre en su proceso, `sdk_proceso`); sin cambios mientras no haya más plugins de terceros que lo pidan."""
 import ast
 from zipfile import ZipFile
 from . import sdk_paquetes

@@ -113,6 +113,7 @@ def test_un_plugin_que_inunda_y_no_lee_su_entrada_se_corta(tmp_path, monkeypatch
     import subprocess
     import sys
     monkeypatch.setattr(sdk_proceso, "TOPE_ENVIO", 1.0, raising=False)
+    monkeypatch.setattr(sdk_proceso, "TOPE_COLA", 10 ** 9)     # B-1308 cortaría antes por la cola llena: acá se prueba solo la guardia de envío
     a = Anfitrion("x", tmp_path, ())
     a.proceso = subprocess.Popen([sys.executable, "-I", "-c", _INUNDA_Y_NO_LEE], stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

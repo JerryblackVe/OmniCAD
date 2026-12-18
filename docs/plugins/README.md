@@ -1595,6 +1595,7 @@ comandos, menús y botones y recalcula sus pasos en todas las pestañas.
 - **Con el `.whl` instalado:** armalo otra vez y en Archivo › Plugins elegí el plugin › **Actualizar…**. Queda
   activado y corriendo.
 - **Más rápido, sin empaquetar:** instalá tu carpeta en el entorno de OmniCAD con `pip install -e /ruta/a/mi_plugin`
+  (⚠ un plugin que llega por pip corre dentro de OmniCAD, sin proceso aparte, sin hash ni permisos: solo de gente de confianza; el `.whl` sí corre aislado)
   y arrancá con la variable `OMNICAD_PLUGINS=<ID>` (varios, separados por comas). Con la variable puesta, Archivo ›
   Plugins queda de solo lectura. Después de cada cambio: **Recargar plugin** en esa ventana, o la herramienta
   `reload_plugin(plugin="<ID>")` (MCP; con la ventana conectada, también la actualiza).
@@ -1681,7 +1682,7 @@ segundo corta la cadena. Sin ciclos: un comando no puede llevarse a sí mismo de
 ## Cada plugin .whl corre en su propio proceso (P-516, API 2)
 
 Un plugin `.whl` ya no corre dentro de OmniCAD: arranca en un proceso aparte (Python normal, con prioridad baja, tope de
-memoria, CPU y procesos, y muere cuando se cierra OmniCAD). Si se cae o se cuelga, OmniCAD sigue y lo relanza una vez.
+memoria, CPU y procesos, y muere cuando se cierra OmniCAD). Si se cae o se cuelga, OmniCAD sigue y lo relanza (hasta tres veces seguidas sin que responda bien; después hay que recargarlo en Archivo › Plugins).
 Para el plugin todo se ve igual: `sesion`, `estado` y `ctx` son referencias, no los objetos vivos, y las herramientas,
 operaciones, paneles y asas siguen siendo las mismas. Solo cambia `Plugin(2, …)` (la API pasó de 1 a 2).
 

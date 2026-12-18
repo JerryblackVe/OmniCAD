@@ -2,7 +2,8 @@
 
 `plugins_aprobados.json`, en la carpeta de datos: {id: {"sha256": hash de la rueda, "permisos": [...]}}. Un solo hash
 cubre el código y el manifiesto (la rueda es un ZIP con todo). Si la rueda cambia (actualizar, reemplazar a mano), la
-aprobación deja de valer y el plugin no carga hasta que la persona lo apruebe de nuevo: nunca se renueva sola.
+aprobación deja de valer y el plugin no carga hasta que la persona lo apruebe de nuevo: no se renueva sola
+(salvo «Actualizar…», `sdk_recarga`, si el código nuevo no pide más permisos que los aprobados).
 Los permisos que se hacen cumplir son los de `sdk_proceso` (lee, cambia, datos, eventos, archivos); «red» y «programas»
 los cierra el sistema operativo al lanzar el proceso (`sdk_proceso._Trabajo`, P-521): sin aprobarlos, no hay red ni
 programas. Sin Qt."""

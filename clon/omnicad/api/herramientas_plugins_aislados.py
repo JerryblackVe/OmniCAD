@@ -17,10 +17,16 @@ _PERMISOS_DEL_SISTEMA = (("red", "network"), ("programas", "programs"))   # P-52
              "archivos, enforced = cerrado, allowed = la persona lo aprobó, not_enforced = esta máquina no puede cerrarlo), y el "
              "estado del proceso: vivo, reinicios, lo que se le negó y lo último que escribió en su salida de errores; "
              "«deferred» es true mientras el plugin está registrado desde su manifiesto guardado y su proceso aún no arrancó "
-             "(arranca en el primer uso). No aprueba ni cambia nada.")
+             "(arranca en el primer uso). Un plugin que llegó como paquete de pip no tiene proceso aparte: contesta "
+             "isolated false y confinement «in_process». No aprueba ni cambia nada.")
 def get_plugin_permissions(sesion, plugin: str):
-    """plugin: id del plugin instalado como .whl."""
-    rutas = {punto.name: ruta for punto, ruta in sdk._entradas() if ruta is not None}
+    """plugin: id del plugin instalado como .whl (o como paquete de pip, que corre dentro de OmniCAD)."""
+    entradas = list(sdk._entradas())
+    rutas = {punto.name: ruta for punto, ruta in entradas if ruta is not None}
+    if plugin not in rutas and any(punto.name == plugin for punto, _ruta in entradas):     # B-1317: un entry point de pip
+        return {"plugin": plugin, "isolated": False, "confinement": "in_process", "approved": False,
+                "note": "Este plugin llegó como paquete de pip: corre dentro de OmniCAD, sin proceso aparte, sin hash ni "
+                        "permisos aprobados. Solo instalá paquetes de gente de confianza."}
     if plugin not in rutas:
         raise error("PLUGIN_NOT_LOADED", f"No hay un plugin .whl «{plugin}» instalado.",
                     "list_plugins muestra los instalados.")

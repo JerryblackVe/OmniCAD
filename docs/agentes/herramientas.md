@@ -7372,11 +7372,11 @@ Consulta bibliotecas y dependencias científicas declaradas por motor de un plug
 
 ### `get_plugin_permissions`
 
-Qué aprobó la persona de un plugin .whl y qué hizo su proceso: si la aprobación sigue valiendo para la rueda actual (se ata al hash), los permisos aprobados y los que su código declara, cuáles hace cumplir OmniCAD (lee, cambia, datos, eventos, archivos), qué confina el sistema operativo de ese proceso (confinement: backend appcontainer / job-object / linux-namespaces / none y, por red, programas y archivos, enforced = cerrado, allowed = la persona lo aprobó, not_enforced = esta máquina no puede cerrarlo), y el estado del proceso: vivo, reinicios, lo que se le negó y lo último que escribió en su salida de errores; «deferred» es true mientras el plugin está registrado desde su manifiesto guardado y su proceso aún no arrancó (arranca en el primer uso). No aprueba ni cambia nada.
+Qué aprobó la persona de un plugin .whl y qué hizo su proceso: si la aprobación sigue valiendo para la rueda actual (se ata al hash), los permisos aprobados y los que su código declara, cuáles hace cumplir OmniCAD (lee, cambia, datos, eventos, archivos), qué confina el sistema operativo de ese proceso (confinement: backend appcontainer / job-object / linux-namespaces / none y, por red, programas y archivos, enforced = cerrado, allowed = la persona lo aprobó, not_enforced = esta máquina no puede cerrarlo), y el estado del proceso: vivo, reinicios, lo que se le negó y lo último que escribió en su salida de errores; «deferred» es true mientras el plugin está registrado desde su manifiesto guardado y su proceso aún no arrancó (arranca en el primer uso). Un plugin que llegó como paquete de pip no tiene proceso aparte: contesta isolated false y confinement «in_process». No aprueba ni cambia nada.
 
 - Modifica el documento: no.
 - Parámetros:
-  - `plugin` (texto; obligatorio): id del plugin instalado como .whl.
+  - `plugin` (texto; obligatorio): id del plugin instalado como .whl (o como paquete de pip, que corre dentro de OmniCAD).
 - CLI: `omnicad call get_plugin_permissions --doc pieza.omnicad plugin=…`
 
 ### `report_issue_url`
