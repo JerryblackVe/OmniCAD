@@ -131,6 +131,8 @@ class EntradaPlugins(QObject):
         if visor is not None:
             origen, direccion = visor.rayo(pos)
             d["rayo"] = [[float(c) for c in origen], [float(c) for c in direccion]]
+            d["camara"] = {"mvp": [[float(c) for c in fila] for fila in visor.matriz_mvp()],      # SDK 1.77: `sdk.a_pantalla`
+                           "ancho": visor.width(), "alto": visor.height()}
         if boceto:
             x, y = (float(c) for c in w.a_mm(pos))
             d["xy"] = [x, y]

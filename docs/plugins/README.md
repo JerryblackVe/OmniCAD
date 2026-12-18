@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.76** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.77** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -868,6 +868,28 @@ El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de s
   «ocupada», sin porcentaje). Se relee cada medio segundo mientras la tarjeta está abierta: sirve para el avance de una tarea.
   Si la función falla, el control muestra «⚠ No disponible» y la tarjeta sigue andando. Son controles de la tarjeta: un agente
   no los necesita (no cambian ningún valor), por eso no tienen herramienta MCP ni CLI.
+
+**Botones que crea la `vista` (SDK 1.77, capacidad `vista_con_botones_y_pantalla`).** Los controles de arriba son fijos: uno por
+campo. Cuando hace falta uno por copia, por celda o por lo que haya (más de 16), la función `vista(valores, estado)` puede devolver
+`sdk.BotonVista` mezclados con los dibujos: OmniCAD los pone flotando mientras la tarjeta está abierta y los rehace solo cuando
+cambian. Hasta 200; cada uno con un punto `(x, y, z)` (no un campo), un texto de hasta 30 letras y su `poner`, que escribe los campos
+de la tarjeta. Como `poner` se calcula con los valores de ahora, un botón puede ser un interruptor sin guardar estado aparte:
+
+```python
+def vista(valores, estado):
+    activas = set(valores["suprimidas"])                       # un campo de la tarjeta con los números de copia apagados
+    return tuple(sdk.BotonVista(centro(i), "☐" if i in activas else "☑",
+                                {"suprimidas": sorted(activas ^ {i})}) for i in range(valores["cantidad"]))
+```
+
+Un agente los ve en `send_plugin_input`, `card.preview.buttons` (`text`, `anchor`, `set`). Si la `vista` falla o devuelve más de 200, la
+tarjeta muestra el aviso en un renglón y sigue.
+
+**De la vista a la pantalla y selección por ventana (SDK 1.77).** Un evento de puntero de la vista trae `detalle["camara"]`
+(`{"mvp": matriz 4×4, "ancho", "alto"}`). `sdk.a_pantalla(puntos, detalle["camara"])` da dónde cae cada punto 3D en píxeles
+(`None` si queda detrás de la cámara) y `sdk.en_ventana(puntos, detalle["camara"], esquina_a, esquina_b)` los índices que caen dentro
+de un rectángulo de pantalla: con `presionar` y `soltar` (sus `pixel`) un plugin arma su propia selección por ventana de lo que
+dibujó, sin que OmniCAD sepa elegirlo. Por MCP y CLI, `send_plugin_input` acepta `camara` en cada evento.
 
 ### Herramientas de boceto
 

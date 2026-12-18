@@ -52,16 +52,17 @@ class Tarjeta:
         self._aplicar(cambios)
         self._valores.update(cambios)
 
-    def dibujos(self):
+    def vista(self):
         """P-544: lo que dibujaría la `vista` del plugin con lo que tiene la tarjeta ahora (los mismos valores que le llegan
         en la ventana: las expresiones ya en mm y grados, y lo que no se ve o está en gris con su valor de fábrica).
-        Tupla vacía si el comando no declaró `vista`. Un fallo de la función o un dibujo inválido es `ValueError`."""
+        Devuelve `(botones, dibujos)` (SDK 1.77: los `BotonVista` que la vista crea y lo demás), vacíos si el comando no
+        declaró `vista`. Un fallo de la función o un dibujo inválido es `ValueError`."""
         from . import sdk, sdk_vista
         from .timeline.operaciones import Contexto
         from .timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
         funcion = sdk.VISTAS.get(self.comando)
         if funcion is None:
-            return ()
+            return (), ()
         unidades, ctx, valores = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}, Contexto(
             self._doc.parametros.valores()), {}
 
@@ -83,6 +84,7 @@ class Tarjeta:
                 valor = sdk.repetible_evaluado(valor, sdk.partes_campo(campo)[3], evaluar)
             valores[clave] = deepcopy(valor)
         try:
-            return sdk_vista.validar(funcion(valores, self._doc.estado_final.copia()))
+            botones, dibujos = sdk_vista.separar_botones(funcion(valores, self._doc.estado_final.copia()))
+            return botones, sdk_vista.validar(dibujos)
         except Exception as exc:
             raise ValueError(f"La vista del plugin falló: {exc}") from None

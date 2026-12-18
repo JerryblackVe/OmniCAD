@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · P-540.** SDK 1.77: la `vista` crea hasta 200 `BotonVista`, `detalle["camara"]` + `sdk.a_pantalla`/`en_ventana`, `card.preview.buttons`. `test_p540_vista_dinamica.py`.
 - **2026-12-18 · P-541.** `tarjeta.estado_previo` (SDK 1.76): el modelo antes del paso, legible por plugins aislados (`LECTURAS`). `test_p541_estado_previo.py`.
 - **2026-12-18 · P-548.** `sdk.AsaPropia(direccion=función)` (SDK 1.75, capacidad `asa_direccion_calculada`): dirección calculada con los valores de la tarjeta; si falla, sin asa. `test_p548_asa_direccion_calculada.py`.
 - **2026-12-18 · P-539.** Campo «repetible» (SDK 1.74): filas con subcampos simples, «＋/✕», tope 16, MCP/CLI, vista y eventos con mm. Sigue P-563 (selección en filas). `test_p539_repetible.py` 16 OK.

@@ -98,6 +98,8 @@ FIRMAS = {
     "fantasma": '(forma, deflexion=0.2, **kw)',
     "silueta": '(forma, deflexion=0.2, **kw)',
     "en_plano": '(plano, *dibujos)',
+    "a_pantalla": "(puntos, camara)",
+    "en_ventana": "(puntos, camara, esquina_a, esquina_b)",
     "Operacion": "(id, nombre=None, suprimida=False, **params)",
     "Operacion.ejecutar": "(self, estado, ctx)",
     "Operacion.dependencias": "(self)",

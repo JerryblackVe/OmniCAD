@@ -25,7 +25,7 @@ def test_la_previa_trae_los_dibujos_con_las_expresiones_ya_en_mm(activar):  # no
 def test_sin_guias_la_vista_no_dibuja_y_un_fallo_de_la_vista_se_dice(activar, monkeypatch):  # noqa: F811
     activar("10_visor_y_boceto")
     sesion = api.Sesion()
-    assert _previa(sesion, {"guias": False}) == {"drawings": [], "error": None}
+    assert _previa(sesion, {"guias": False}) == {"drawings": [], "buttons": [], "error": None}
     monkeypatch.setitem(sdk.VISTAS, PILAR, lambda valores, estado: 1 / 0)
     previa = _previa(sesion, {})
     assert previa["drawings"] == [] and "La vista del plugin falló" in previa["error"]
