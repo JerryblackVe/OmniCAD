@@ -1979,6 +1979,9 @@ class PanelComando(QFrame):
         from ..nucleo.perfiles import perfiles_de_boceto
         from ..timeline.operaciones import OpExtrusion
         campo, br = self.activa, self.ctx.estado.bocetos.get(op_id)
+        if campo is not None and br is not None and "boceto" in campo.filtros:     # SDK 1.73: el boceto entero, no sus perfiles
+            self._elegida(hit_desde_ref({"tipo": "boceto", "boceto": op_id}, self.ctx.estado))
+            return True
         if campo is None or br is None or "perfil" not in campo.filtros or campo.maximo is not None:
             return False
         hits = [hit_desde_ref({"tipo": "perfil", "boceto": op_id, **OpExtrusion.referencia_perfil(p)}, self.ctx.estado)

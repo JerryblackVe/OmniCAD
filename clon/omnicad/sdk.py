@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.72"
+VERSION_SDK = "1.73"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -49,13 +49,14 @@ LUGARES_CLIC_DERECHO = ("paso", "navegador", "boceto", "fondo")   # timeline, na
 _NOMBRES_SELECCION = {
     "cara": "una cara", "arista": "una arista", "vertice": "un vértice", "cuerpo": "un cuerpo",
     "cara_plana": "una cara plana", "perfil": "un perfil", "curva_boceto": "una curva", "plano": "un plano",
-    "eje": "un eje", "punto": "un punto", "operacion": "una operación",
+    "eje": "un eje", "punto": "un punto", "operacion": "una operación", "componente": "un componente",
+    "boceto": "un boceto entero",
 }
 REFERENCIAS_VISUALES = frozenset(_NOMBRES_SELECCION)
 SELECCIONES_MULTIPLES = {
     "caras": "cara", "aristas": "arista", "vertices": "vertice", "cuerpos": "cuerpo", "caras_planas": "cara_plana",
     "perfiles": "perfil", "curvas_boceto": "curva_boceto", "planos": "plano", "ejes": "eje", "puntos": "punto",
-    "operaciones": "operacion",
+    "operaciones": "operacion", "componentes": "componente", "bocetos": "boceto",
 }
 _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
 TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
@@ -441,7 +442,7 @@ CAPACIDADES = {
     "campos_al_lado": "1.63", "control_desplazado": "1.64", "deslizador_con_tope": "1.65",
     "operaciones_en_seleccion": "1.66", "asa_direccion_de": "1.67", "dibujos_tamano_pantalla": "1.68",
     "geo_rotar_transformar": "1.69", "geo_ruta": "1.70", "geo_dividir_cuerpo": "1.71",
-    "previa_en_prueba_de_agente": "1.72",
+    "previa_en_prueba_de_agente": "1.72", "componentes_y_bocetos_en_seleccion": "1.73",
 }
 
 

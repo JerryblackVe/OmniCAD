@@ -578,6 +578,7 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | `caras`, `aristas`, `vertices` | Elegir una o más | `[]` (lista de referencias) | No |
 | `cara_plana`, `perfil`, `curva_boceto`, `plano`, `eje`, `punto` (SDK 1.2) | Elegir una | `None` | No |
 | `caras_planas`, `perfiles`, `curvas_boceto`, `planos`, `ejes`, `puntos` (SDK 1.2) | Elegir una o más | `[]` | No |
+| `componente`, `boceto` y `componentes`, `bocetos` (SDK 1.73) | Elegir uno o más componentes (en el navegador) o bocetos enteros (en el navegador o tocando su paso en el timeline) | `None` o `[]`; `{"tipo": "componente", "componente": <id>}` y `{"tipo": "boceto", "boceto": <id>}` | No |
 | Una tupla: `("perfil", "cara_plana")` (SDK 1.2) | Cualquiera de esos tipos | `None`, o `[]` si van en plural | No |
 | `color` (SDK 1.12) | Muestra de color | `"#rrggbb"` | No |
 | `deslizador` (SDK 1.12) | Número con deslizador | Un número entre `minimo` y `maximo` (obligatorios) | No |
@@ -591,6 +592,9 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
   la referencia es `{"tipo": "operacion", "id": <id del paso>, "nombre": <nombre>}` y se elige **tocando el paso
   en el timeline** con el campo activo; al resolverla, la entidad trae el compuesto de los cuerpos que ese paso
   dejó en el estado (`ent.tipo == "operacion"`, con `ent.op_id`, `ent.nombre_op` y `ent.tipo_cuerpo_op`).
+- Desde SDK 1.73, `componente`/`componentes` y `boceto`/`bocetos` (capacidad `componentes_y_bocetos_en_seleccion`): al resolverlos
+  con `resolver_seleccion`, un componente trae en `.forma` todos sus cuerpos y los de sus hijos (un compuesto) y un boceto entero
+  trae `.plano` y `.boceto` (el boceto resuelto, con sus `perfiles`). Por MCP y CLI se manda la referencia completa; con un id de `find_*` no, porque no tiene.
 - En una tupla van todos en singular o todos en plural.
 
 - Extra `ayuda`: el texto del tooltip del campo, para todos los tipos.
