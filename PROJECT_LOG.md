@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · Traspaso Cortar y unir (plugin).** v2.0.0 en Desktop/plugins/cortar_unir (10 uniones, hasta 12 conectores, separación exacta; 117 tests, strict 25/25, ruff OK; no instalado). Falta: SDK `por_fila` para el mosaico de íconos (pedido al Chat maestro); sin él 2 de 10 íconos se cortan. Nada commiteado.
 
 - **2026-12-18 · Integración B-1173 y B-1179 (rama oracle).** Ruff limpio; tests verdes salvo B-1303 (falla igual en main, fila en bugs.md) y `test_b409` (lento: corta a 900 s en main y en la rama; los 42 pasan en la rama). Capturas Windows en `evidencias/B-1173` y `B-1179`: sin encimados.
 - **2026-12-18 · P-542 cerrado (Gerardo: opción A).** El boceto real y editable sale de una acción (`@plugin.accion` + `sdk.llamar`, `test_sdk_acciones`). `sdk.nuevo_boceto` (B) no se programa; se suma si aparece un plugin que lo necesite.
