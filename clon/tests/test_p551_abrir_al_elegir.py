@@ -20,14 +20,14 @@ def confinado(monkeypatch, tmp_path):
     """Windows con AppContainer simulado: `permitir_archivo` anota lo que se abre."""
     monkeypatch.setenv("OMNICAD_ARCHIVOS_PERMITIDOS", str(tmp_path / "permitidos.json"))
     abiertos = []
-    falso = SimpleNamespace(permitir_archivo=lambda ruta, escribir: abiertos.append((ruta, escribir)))
+    falso = SimpleNamespace(permitir_archivo=lambda ruta, escribir, plugin=None: abiertos.append((ruta, escribir, plugin)))
     monkeypatch.setattr(sdk, "_contenedor", lambda: falso)
     return abiertos
 
 
 def _elegir(monkeypatch, modo, ruta, metodo="getOpenFileName"):
     QApplication.instance() or QApplication([])
-    panel = SimpleNamespace(valores={"f": [] if modo == "varios" else ""}, comando=SimpleNamespace(TITULO="T"),
+    panel = SimpleNamespace(valores={"f": [] if modo == "varios" else ""}, comando=SimpleNamespace(TITULO="T", CLAVE="plugin_demo__tarjeta"),
                             _cambiar=lambda clave, valor: None)
     monkeypatch.setattr(QFileDialog, metodo, lambda *_a, **_k: (ruta, ""))
     plugins._archivo(panel, "f", {"modo": modo} if modo else {}).click()
@@ -36,13 +36,13 @@ def _elegir(monkeypatch, modo, ruta, metodo="getOpenFileName"):
 def test_el_archivo_elegido_se_abre_al_plugin_para_leer_antes_de_aceptar(confinado, monkeypatch, tmp_path):
     elegido = str(tmp_path / "foto.png")
     _elegir(monkeypatch, None, elegido)
-    assert confinado == [(os.path.normpath(elegido), False)]
+    assert confinado == [(os.path.normpath(elegido), False, "demo")]
 
 
 def test_varios_abre_solo_los_elegidos_y_guardar_o_carpeta_no_abren_nada(confinado, monkeypatch, tmp_path):
     a, b = str(tmp_path / "a.png"), str(tmp_path / "b.png")
     _elegir(monkeypatch, "varios", [a, b], "getOpenFileNames")
-    assert confinado == [(a, False), (b, False)]
+    assert confinado == [(a, False, "demo"), (b, False, "demo")]
     confinado.clear()
     _elegir(monkeypatch, "guardar", str(tmp_path / "nuevo.csv"), "getSaveFileName")
     _elegir(monkeypatch, "carpeta", str(tmp_path), "getExistingDirectory")

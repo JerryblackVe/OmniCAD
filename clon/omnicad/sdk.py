@@ -926,18 +926,18 @@ def _contenedor():
     return contenedor
 
 
-def abrir_para_vista(ruta):
+def abrir_para_vista(ruta, plugin=None):
     """P-551: la persona acaba de elegir `ruta` en el diálogo de un campo «archivo» (su consentimiento, igual que Aceptar):
     se le abre al plugin confinado, solo para leer, para que su `vista` la lea antes de Aceptar. Solo ese archivo y solo
     si ya quedó en la lista de elegidos; crear uno nuevo para guardar sigue siendo al Aceptar."""
     if (contenedor := _contenedor()) is not None and _archivo_permitido(ruta):
         try:
-            contenedor.permitir_archivo(ruta, False)
+            contenedor.permitir_archivo(ruta, False, plugin)
         except OSError:
             _LOG.exception("No se pudo abrir al plugin el archivo elegido")
 
 
-def _abrir_elegidos(campos, valores):
+def _abrir_elegidos(campos, valores, plugin=None):
     """B-1220: el sistema confina a los plugins y no los deja leer ni escribir lo de la persona. Lo que ella eligió en
     un campo «archivo» (el filtro es el mismo de siempre: `_archivo_permitido`) se le abre a él, ese archivo y no su
     carpeta; las carpetas no se abren. Un archivo nuevo para guardar se crea vacío: devuelve los que creó, para
@@ -952,7 +952,7 @@ def _abrir_elegidos(campos, valores):
         for ruta in elegido if isinstance(elegido, list) else [elegido]:
             if isinstance(ruta, str) and _archivo_permitido(ruta):
                 try:
-                    if contenedor.permitir_archivo(ruta, modo == "guardar"):
+                    if contenedor.permitir_archivo(ruta, modo == "guardar", plugin):
                         creados.append(ruta)
                 except OSError:
                     _LOG.exception("No se pudo abrir al plugin el archivo elegido")
@@ -2417,6 +2417,7 @@ def _validar_acciones(plugin, nombre, ocupados):
                 valores[c[0]] = "" if c[2] == "cuerpo" else [] if seleccion[1] else None
         accion = Accion(titulo.strip(), funcion, campos, valores)
         accion.__name__ = donde
+        accion.plugin = nombre          # B-1306: a su perfil de aislamiento se le abren los archivos que la persona elige
         for i, c in enumerate(campos):
             if len(c) == 4 and isinstance(c[3], dict) and "asa" in c[3]:
                 raise ValueError(f"{donde}: las asas necesitan una operación con vista previa")

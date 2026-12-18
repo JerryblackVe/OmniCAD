@@ -159,6 +159,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins › plugin que no para:** un plugin aislado que manda pedidos sin parar ya no puede dejar colgado a OmniCAD: la llamada vence en su plazo y se detiene al plugin.
+- **Plugins › aislamiento en Windows:** cada plugin Python corre aislado en su propio perfil, así un plugin ya no puede leer ni reescribir la carpeta de trabajo de otro.
+- **Verificación desde el MCP:** `run_checks` solo acepta rutas dentro de `tests/` y unas pocas opciones de pytest; antes cualquier opción (`-p`, `-c`…) podía hacer correr código de otra carpeta.
+- **Plugins › herramientas de la app:** un plugin aislado ya no puede pisar archivos tuyos, cerrar otras pestañas ni tocar los datos de otro plugin con solo el permiso de mirar; cada herramienta de OmniCAD está en una lista permitida para plugins y las nuevas quedan negadas hasta clasificarlas.
 - **Preferencias › Restablecer todo:** ahora es un borrador: ves el cambio, pero solo vale al Aplicar o Aceptar; Cancelar devuelve todo como estaba.
 - **Modo simple › «Más opciones»:** las tarjetas (p. ej. Patrón rectangular) siempre se abren con «Más opciones» cerrado; solo el modo experto recuerda si lo dejaste abierto.
 - **Plugins aislados:** la vista previa de un plugin que lee un archivo (por ejemplo una imagen) ya lo muestra apenas lo elegís, sin esperar a Aceptar.

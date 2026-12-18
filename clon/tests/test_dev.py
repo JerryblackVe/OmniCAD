@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from omnicad import api
+from omnicad.api.errores import ErrorAPI
 from omnicad.api import herramientas_dev as hd
 from omnicad.cli import main
 from omnicad.ejemplo import crear_documento_ejemplo
@@ -320,3 +321,25 @@ def test_cli_dev_bench_resume(capsys, monkeypatch):
     sin_lejos = {k: v for k, v in CORRIDA.items() if k != "lejos"}      # corridas de antes del paso 4: sin la línea
     monkeypatch.setattr(hd, "_correr", lambda argv, timeout: (0, json.dumps(sin_lejos)))
     assert main(["dev", "bench", "--repeticiones", "1"]) == 0 and "de lejos" not in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- B-1305: pytest_args solo corre cosas de tests/
+@pytest.mark.parametrize("texto", ["-p evil_plugin", "-c /tmp/x.ini", "--rootdir=/tmp", "--import-mode=importlib",
+                                   "/tmp/t.py", "../fuera.py", "tests/../../fuera.py", "tests/x.py -p evil",
+                                   "-k", "--co -q", "-o addopts=-p"])
+def test_pytest_args_rechaza_lo_que_haria_correr_codigo_de_afuera(texto):
+    with pytest.raises(ErrorAPI, match="no se acepta"):
+        hd.argumentos_pytest(texto)
+
+
+def test_pytest_args_acepta_rutas_de_tests_y_las_opciones_de_siempre():
+    assert hd.argumentos_pytest("") == []
+    assert hd.argumentos_pytest("tests/test_parametros.py::test_x -k ancho -x --maxfail=3 -q") == [
+        "tests/test_parametros.py::test_x", "-k", "ancho", "-x", "--maxfail=3", "-q"]
+    assert hd.argumentos_pytest("tests") == ["tests"]
+
+
+def test_run_checks_con_un_argumento_ajeno_falla_antes_de_correr_nada(monkeypatch):
+    monkeypatch.setattr(hd, "_correr", lambda *a, **k: pytest.fail("no debía correr nada"))
+    r = api.llamar(api.Sesion(), "run_checks", {"pytest_args": "-p evil_plugin"})
+    assert r["ok"] is False and r["error_kind"] == "INVALID_ARGUMENTS", r

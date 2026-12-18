@@ -12,6 +12,7 @@ Son herramientas de desarrollo: el servidor MCP las muestra solo con `--dev` y l
 `omnicad dev`. Los parseadores (`parsear_*`) son funciones puras: se prueban sin correr nada.
 """
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -98,8 +99,34 @@ def _paso_ruff():
     return parsear_ruff(salida, codigo)
 
 
-def _paso_pytest(pytest_args):
-    codigo, salida = _correr([sys.executable, "-m", "pytest", "-q", *pytest_args.split()], TIMEOUT_PYTEST)
+_BANDERAS_PYTEST = frozenset({"-x", "-q", "-v", "-vv", "-s", "-rf", "-ra", "--lf", "--ff", "--no-header"})
+_CON_VALOR_PYTEST = frozenset({"-k", "-m"})        # el valor es una expresión de selección, no código
+
+
+def argumentos_pytest(texto):
+    """B-1305: los argumentos de `pytest_args` que se aceptan, ya separados. Solo unas pocas banderas, `-k` y `-m` con su
+    expresión, `--maxfail=N` y rutas dentro de `clon/tests`; cualquier otra cosa (`-p`, `-c`, `--rootdir`, `--import-mode`,
+    una ruta de afuera) se rechaza, porque pytest carga y ejecuta lo que esas opciones le señalan."""
+    partes, resultado, i = texto.split(), [], 0
+    tests = (RAIZ / "tests").resolve()
+    while i < len(partes):
+        t = partes[i]
+        if t in _BANDERAS_PYTEST or re.fullmatch(r"--maxfail=\d{1,3}", t):
+            resultado.append(t)
+        elif t in _CON_VALOR_PYTEST and i + 1 < len(partes) and not partes[i + 1].startswith("-"):
+            resultado += [t, partes[i + 1]]
+            i += 1
+        elif not t.startswith("-") and (tests == (ruta := (RAIZ / t.split("::")[0]).resolve()) or tests in ruta.parents):
+            resultado.append(t)
+        else:
+            raise error("INVALID_ARGUMENTS", f"pytest_args: «{t}» no se acepta (solo rutas dentro de tests/, -k, -m, "
+                        "--maxfail=N y unas pocas banderas como -x o -q).")
+        i += 1
+    return resultado
+
+
+def _paso_pytest(argumentos):
+    codigo, salida = _correr([sys.executable, "-m", "pytest", "-q", *argumentos], TIMEOUT_PYTEST)
     if codigo is None:
         return {"ok": False, "summary": f"timeout: pytest pasó de {TIMEOUT_PYTEST} s y se cortó", "failed": []}
     return parsear_pytest(salida, codigo)
@@ -118,14 +145,15 @@ def _paso_humo():
 def run_checks(sesion, include_smoke: bool = False, pytest_args: str = ""):
     """
     include_smoke: true corre también la prueba de humo (abre la ventana real; tarda 1 a 2 minutos; en OmniCAD corre de noche).
-    pytest_args: argumentos de pytest separados por espacios, p. ej. "tests/test_parametros.py -k ancho"; vacío = toda la suite.
+    pytest_args: rutas dentro de tests/ y las opciones -k EXPRESIÓN, -m EXPRESIÓN, --maxfail=N, -x, -q, -v, -s, -rf, -ra, --lf, --ff, separadas por espacios, p. ej. "tests/test_parametros.py -k ancho"; vacío = toda la suite.
     """
     _exigir_codigo_fuente("run_checks")
     if os.environ.get(VAR_ANIDADO):
         raise error("NESTED_CHECKS", "run_checks no se puede llamar desde la verificación que él mismo lanzó.")
+    argumentos = argumentos_pytest(pytest_args)       # antes de correr nada: un argumento ajeno no llega ni a ruff
     inicio = time.perf_counter()
     ruff = _paso_ruff()
-    pyt = _paso_pytest(pytest_args)
+    pyt = _paso_pytest(argumentos)
     humo = _paso_humo() if include_smoke else None
     pasos = [ruff, pyt] + ([humo] if humo is not None else [])
     return {"ok": all(p["ok"] for p in pasos), "seconds": round(time.perf_counter() - inicio, 1),

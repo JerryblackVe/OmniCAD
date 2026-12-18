@@ -29,14 +29,13 @@ from . import sdk_codec as codec
 
 _LOG = logging.getLogger(__name__)
 TOPE_LLAMADA = 30.0          # s para una herramienta, una operación o un evento
+TOPE_PEDIDOS = 20000          # B-1307: lo que el plugin le pide a OmniCAD dentro de UNA llamada; más es un plugin que no para
 TOPE_VISTA = 0.25            # s que se espera una vista o un aviso rápido: al vencer vale el último dibujo y el hijo
 TOPE_ARRANQUE = 40.0         # sigue (su respuesta se recoge después, B-1266). Arranque: s para importar y declarar
 MEMORIA_MB = 2048
 CPU_SEGUNDOS = 3600
 MAX_PROCESOS = 16
 PERMISOS_ASAS = {"lee", "cambia", "datos", "archivos", "eventos"}
-# Herramientas que no se le abren a un plugin aislado: ejecutan código arbitrario dentro de OmniCAD.
-PROHIBIDAS = frozenset({"execute_code"})
 _DATOS = (dict, list, tuple, str, int, float, bool, type(None))   # lo que identifica un pedido de dibujo
 _PARAMETROS_DE_ARCHIVO = frozenset({"path", "file", "filepath", "file_path", "output", "output_path", "folder",
                                     "directory", "ruta", "url", "paths", "files", "input_path", "source"})
@@ -250,9 +249,9 @@ class _Trabajo:
                 try:
                     from . import sdk_contenedor_windows as contenedor
                     argv, carpeta, entorno, lecturas = _arranque_contenedor(argv, confinar)
-                    contenedor.preparar(lecturas[0], carpeta, *lecturas[1:])
+                    contenedor.preparar(lecturas[0], carpeta, *lecturas[1:], plugin=confinar["nombre"])
                     capacidades = (contenedor.CAPACIDAD_PYTHON, *((contenedor.CAPACIDAD_RED,) if confinar["red"] else ()))
-                    proceso = contenedor.lanzar(argv, carpeta, entorno, capacidades, tuberias=True)
+                    proceso = contenedor.lanzar(argv, carpeta, entorno, capacidades, tuberias=True, plugin=confinar["nombre"])
                     self.confinamiento = {"backend": "appcontainer", "files": "enforced",
                                           "network": "allowed" if confinar["red"] else "enforced",
                                           "programs": "allowed" if confinar["programas"] else "enforced"}
@@ -490,8 +489,11 @@ class Anfitrion:
         try:
             self._enviar({"id": mio, "op": op, **datos})
             limite = time.monotonic() + tope
+            pedidos = 0
             while True:
                 try:
+                    if time.monotonic() > limite:       # B-1307: el reloj se mira en cada vuelta, no solo con la cola vacía
+                        raise queue.Empty
                     m = self.cola.get(timeout=max(0.001, limite - time.monotonic()))
                 except queue.Empty:
                     if tope <= TOPE_VISTA:          # B-1266: tarda, no está colgado; se recoge después
@@ -508,11 +510,19 @@ class Anfitrion:
                         raise _error_de(m["error"])
                     return m.get("ok")
                 if "op" in m:                               # el hijo pide algo de OmniCAD: no gasta el tiempo del hijo
+                    pedidos += 1
+                    if pedidos > TOPE_PEDIDOS:
+                        self._demasiados_pedidos()
                     t0 = time.monotonic()
                     self._atender(m)
                     limite += time.monotonic() - t0
         finally:
             self._soltar()
+
+    def _demasiados_pedidos(self):
+        """B-1307: un plugin que manda pedidos sin parar mantiene la cola llena y el plazo no corre: se lo detiene."""
+        self.detener(f"pidió más de {TOPE_PEDIDOS} cosas a OmniCAD en una llamada")
+        raise ErrorPlugin(f"El plugin «{self.nombre}» pidió demasiadas cosas a OmniCAD en una llamada y se detuvo")
 
     def _soltar(self):
         """Fin de una conversación: si no queda nada atrasado, las asas vencen."""
@@ -539,10 +549,13 @@ class Anfitrion:
         que venció la espera corta, el hijo está colgado y se detiene."""
         mio = self.tardia[0]
         self._prof += 1
+        pedidos = 0
         try:
             while self.tardia:
                 limite = self.tardia[2]
                 try:
+                    if time.monotonic() >= limite:          # B-1307: también con la cola llena
+                        raise queue.Empty
                     m = (self.cola.get(timeout=max(0.001, limite - time.monotonic())) if esperar
                          else self.cola.get_nowait())
                 except queue.Empty:
@@ -552,6 +565,9 @@ class Anfitrion:
                 if m is None:
                     self.caido, self.tardia = self.caido or "terminó", None
                 elif "op" in m:                             # como en `_pedir`: no gasta el tiempo del hijo
+                    pedidos += 1
+                    if pedidos > TOPE_PEDIDOS:
+                        self._demasiados_pedidos()
                     t0 = time.monotonic()
                     self._atender(m)
                     if self.tardia:
@@ -706,16 +722,17 @@ class Anfitrion:
         return sdk._cerrar_sesion(sesion)
 
     def _herramienta(self, m):
-        from .api import registro
+        from .api import permisos_plugin, registro
         nombre = m["nombre"]
         h = registro._CATALOGO.get(nombre)
         if h is None:
             raise PermisoDenegado(f"No existe la herramienta «{nombre}»")
-        if nombre in PROHIBIDAS:
+        nivel = permisos_plugin.nivel(nombre)       # B-1304: lista blanca por herramienta; lo que no está, no se abre
+        if nivel == "nunca":
             self.denegados.append(nombre)
             raise PermisoDenegado(f"«{nombre}» no se puede usar desde un plugin aislado")
-        self._exigir("cambia" if h.modifica else "lee", f"la herramienta «{nombre}»")
-        if _PARAMETROS_DE_ARCHIVO & set(getattr(h, "parametros", None) or _parametros(h.funcion)):
+        self._exigir("cambia" if h.modifica or nivel == "cambia" else "lee", f"la herramienta «{nombre}»")
+        if nivel == "archivos":
             self._exigir("archivos", f"la herramienta «{nombre}» (usa archivos)")
         from . import sdk
         return self._enc(sdk.llamar(self._asa(m["h"]), nombre, self._dec(m["a"])))
@@ -743,14 +760,6 @@ class Anfitrion:
         return self._dec(self.llamar("metodo_op", TOPE_LLAMADA, k=k, metodo=metodo, paso_id=paso.id, nombre=paso.nombre,
                                      suprimida=paso.suprimida, p=self._enc(dict(paso.p)), a=self._enc(tuple(args)),
                                      prefs=self._enc(self._prefs())))
-
-
-def _parametros(funcion):
-    import inspect
-    try:
-        return list(inspect.signature(funcion).parameters)
-    except (TypeError, ValueError):
-        return []
 
 
 def _datos_de(exc):

@@ -43,7 +43,7 @@ def ejecutar(accion, sesion, valores):
     """Corre la función de la acción. Quien llama la envuelve en una transacción."""
     from .sdk import _abrir_elegidos
     sesion.diferido = None
-    creados = _abrir_elegidos(accion.campos, valores)       # B-1220: ya con todos los valores comprobados
+    creados = _abrir_elegidos(accion.campos, valores, getattr(accion, "plugin", None))       # B-1220: ya con todos los valores comprobados
     try:
         return accion.funcion(sesion, valores)
     except BaseException:

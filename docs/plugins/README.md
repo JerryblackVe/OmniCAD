@@ -204,6 +204,9 @@ los parámetros de una, con `omnicad tools --json` o `describe_operation`.
 - Dentro de una acción no se pueden usar las que cambian de documento o mueven el deshacer (`undo`, `redo`,
   `new_document`, `open_document`…).
 - `sdk.llamar` no va dentro de `ejecutar` de una operación (ver «Reglas de oro»).
+- Un plugin aislado no puede llamar cualquiera: cada herramienta está en una lista blanca (`clon/omnicad/api/permisos_plugin.py`) como «lee»
+  (mira el documento), «cambia» (cambia el documento), «archivos» (lee o escribe archivos de la persona: pide además ese permiso) o «nunca»
+  (otras pestañas, otros plugins, preferencias, asistente, `execute_code`, `run_checks`…). Una herramienta nueva sin clasificar se niega.
 
 ### Chaflán, empalme, vaciado, solevación y barrido sin programar geometría
 
@@ -1927,9 +1930,11 @@ el motor corre con los permisos de la persona. Si el aislamiento falla al lanzar
 dice «No disponible: aislamiento Windows» (con la causa corta si la hay; el detalle queda en el estado de la CLI y el
 MCP); no se lanza sin él.
 
-**Límite entre plugins en Windows.** Todos los motores comparten un único perfil AppContainer y el permiso de lectura
-sobre la carpeta instalada de cada plugin queda puesto tras la corrida: un motor puede leer los archivos instalados de
-otro plugin, pero nada de la persona. No pongas secretos dentro del paquete.
+**Límite entre plugins en Windows.** Cada plugin Python corre en su propio perfil AppContainer (`OmniCAD.Plugin.<id>`):
+un plugin confinado no lee ni reescribe la carpeta de trabajo ni la rueda de otro. Los motores nativos (`.omplugin`)
+comparten todavía un único perfil (`OmniCAD.Motor.Nativo`) y el permiso de lectura sobre la carpeta instalada de cada uno
+queda puesto tras la corrida: un motor nativo puede leer los archivos instalados de otro motor, pero nada de la persona.
+No pongas secretos dentro del paquete.
 
 El SHA-256 prueba que el paquete no se tocó, no quién lo publicó. La firma del publicador
 se describe abajo (P-269); no reemplaza el aislamiento P-271. Instalá solo plugins de

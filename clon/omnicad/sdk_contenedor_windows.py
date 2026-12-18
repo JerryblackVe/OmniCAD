@@ -5,8 +5,9 @@ Qué impone el sistema operativo a un motor lanzado acá (Microsoft: «AppContai
   sockets; sin permisos sobre Documentos, Escritorio ni nada de la persona.
 - Solo ve lo que se le concede acá: la copia instalada del paquete (leer y ejecutar) y su carpeta de trabajo
   (leer y escribir). El resto del disco da «acceso denegado».
-- Límite: todos los motores comparten ese único perfil, y el permiso de lectura sobre la carpeta instalada de cada plugin
-  queda puesto tras la corrida. Un motor puede leer los archivos instalados de otro plugin, pero nada de la persona.
+- Límite: los motores nativos comparten ese único perfil, y el permiso de lectura sobre su carpeta instalada queda puesto
+  tras la corrida. Un motor nativo puede leer los archivos instalados de otro, pero nada de la persona. Los plugins Python
+  (B-1306) tienen cada uno su perfil `OmniCAD.Plugin.<id>`: el A no ve nada del B.
 - Hereda solo la tubería de salida y NUL como entrada; los hijos nacen con el mismo token.
 - El proceso nace suspendido; `lanzar` comprueba su token (LPAC se reconoce por el atributo de seguridad
   `WIN://NOALLAPPPKG`) y no corre hasta que el llamador lo mete en el Job.
@@ -17,12 +18,15 @@ Nunca importa nada de Qt. Cualquier fallo es `OSError` con un mensaje corto: qui
 import ctypes
 import functools
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-NOMBRE_PERFIL = "OmniCAD.Motor.Nativo"
+NOMBRE_PERFIL = "OmniCAD.Motor.Nativo"             # el de los motores nativos (.omplugin), que comparten este
+PREFIJO_PERFIL = "OmniCAD.Plugin."                  # B-1306: un perfil por plugin Python: «OmniCAD.Plugin.<id>»
+_ID_PLUGIN = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
 CAPACIDAD_PYTHON = "registryRead"
 CAPACIDAD_RED = "internetClient"                      # P-521: solo si la persona aprobó la red de un plugin .whl
 _LEER_EJECUTAR, _MODIFICAR = 0x1200A9, 0x1301BF      # FILE_GENERIC_READ|EXECUTE ; READ|WRITE|EXECUTE|DELETE
@@ -111,15 +115,25 @@ def _fallo(que):
     return ErrorAislamiento(f"No se pudo {que} (error {ctypes.get_last_error()}): el motor no se lanza sin su aislamiento")
 
 
+def nombre_perfil(plugin=None):
+    """B-1306: el perfil de un plugin Python es solo suyo, así el plugin A confinado no ve la carpeta de trabajo ni la rueda
+    del B (cada perfil tiene su SID y los permisos se dan a ese SID). Sin `plugin`: el perfil compartido de los motores nativos."""
+    if plugin is None:
+        return NOMBRE_PERFIL
+    if not isinstance(plugin, str) or not _ID_PLUGIN.match(plugin):
+        raise ErrorAislamiento("El nombre del plugin no sirve para su perfil de aislamiento: el motor no se lanza")
+    return PREFIJO_PERFIL + plugin
+
+
 @functools.cache
-def sid_perfil():
-    """SID del perfil. Se crea una vez por usuario de Windows y no se borra: queda en el registro del usuario."""
+def _sid_de(nombre):
+    """SID del perfil `nombre`. Se crea una vez por usuario de Windows y no se borra: queda en el registro del usuario."""
     a = _api()
     psid = ctypes.c_void_p()
-    hr = a.ue.CreateAppContainerProfile(NOMBRE_PERFIL, NOMBRE_PERFIL, "Motores nativos de OmniCAD", None, 0,
+    hr = a.ue.CreateAppContainerProfile(nombre, nombre, "Plugins de OmniCAD", None, 0,
                                         ctypes.byref(psid)) & 0xFFFFFFFF
     if hr == _YA_EXISTE:
-        hr = a.ue.DeriveAppContainerSidFromAppContainerName(NOMBRE_PERFIL, ctypes.byref(psid)) & 0xFFFFFFFF
+        hr = a.ue.DeriveAppContainerSidFromAppContainerName(nombre, ctypes.byref(psid)) & 0xFFFFFFFF
     if hr:
         raise ErrorAislamiento(f"No se pudo crear el perfil del aislamiento (0x{hr:08X}): el motor no se lanza sin él")
     try:
@@ -129,16 +143,20 @@ def sid_perfil():
         a.adv.FreeSid(psid)
 
 
-def _sujeto(a):
+def sid_perfil(plugin=None):
+    return _sid_de(nombre_perfil(plugin))
+
+
+def _sujeto(a, plugin):
     sujeto = a.Administrado()
-    a.adv.BuildTrusteeWithSidW(ctypes.byref(sujeto), ctypes.cast(sid_perfil(), ctypes.c_void_p))
+    a.adv.BuildTrusteeWithSidW(ctypes.byref(sujeto), ctypes.cast(sid_perfil(plugin), ctypes.c_void_p))
     return sujeto
 
 
 _CONCEDIDOS = set()      # (ruta, permisos) ya puestos en esta sesión: no se vuelve a recorrer el paquete entero
 
 
-def _ya_concedido(a, dacl, permisos):
+def _ya_concedido(a, dacl, permisos, plugin):
     """¿El DACL ya trae una entrada de «permitir» para el perfil con estos permisos? Poner la misma entrada otra vez
     recorre todo el árbol (el intérprete y el venv de un plugin .whl son decenas de segundos en cada arranque)."""
     if not dacl:
@@ -146,7 +164,7 @@ def _ya_concedido(a, dacl, permisos):
     cuenta = (a.w.DWORD * 3)()                                  # ACL_SIZE_INFORMATION: AceCount, bytes en uso, libres
     if not a.adv.GetAclInformation(dacl, cuenta, ctypes.sizeof(cuenta), 2):
         return False
-    perfil = ctypes.cast(sid_perfil(), ctypes.c_void_p)
+    perfil = ctypes.cast(sid_perfil(plugin), ctypes.c_void_p)
     for i in range(cuenta[0]):
         ace = ctypes.c_void_p()
         if not a.adv.GetAce(dacl, i, ctypes.byref(ace)):
@@ -157,22 +175,22 @@ def _ya_concedido(a, dacl, permisos):
     return False
 
 
-def _dar_permiso(ruta, permisos):
+def _dar_permiso(ruta, permisos, plugin=None):
     """Suma al DACL de `ruta` una entrada solo para el SID del perfil, heredable a lo que contiene (el sistema la
     propaga a los archivos que ya hay). Sin entradas para «todas las aplicaciones» ni para Todos. No se saltea por
     los derechos efectivos: cuentan «Todos» y el AppContainer no los respeta (solo vale su propio SID)."""
     a = _api()
-    clave = (str(ruta), permisos)
+    clave = (str(ruta), permisos, plugin)
     if clave in _CONCEDIDOS and Path(ruta).is_dir():    # un archivo (la rueda de un plugin) se reemplaza en el lugar: no se recuerda
         return
     ruta, dacl, descriptor, nuevo = str(ruta), ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
     if a.adv.GetNamedSecurityInfoW(ruta, 1, 4, None, None, ctypes.byref(dacl), None, ctypes.byref(descriptor)):
         raise ErrorAislamiento("No se pudieron leer los permisos de la carpeta del motor")
     try:
-        if _ya_concedido(a, dacl, permisos):
+        if _ya_concedido(a, dacl, permisos, plugin):
             _CONCEDIDOS.add(clave)
             return
-        acceso = a.Acceso(permisos, 1, 3, _sujeto(a))   # GRANT_ACCESS, OBJECT_INHERIT|CONTAINER_INHERIT
+        acceso = a.Acceso(permisos, 1, 3, _sujeto(a, plugin))   # GRANT_ACCESS, OBJECT_INHERIT|CONTAINER_INHERIT
         if a.adv.SetEntriesInAclW(1, ctypes.byref(acceso), dacl, ctypes.byref(nuevo)):
             raise ErrorAislamiento("No se pudieron preparar los permisos de la carpeta del motor")
         if a.adv.SetNamedSecurityInfoW(ruta, 1, 4, None, None, nuevo, None):
@@ -184,31 +202,31 @@ def _dar_permiso(ruta, permisos):
                 a.k32.LocalFree(puntero)
 
 
-def permitir_archivo(ruta, escribir):
+def permitir_archivo(ruta, escribir, plugin=None):
     """B-1220: el archivo que la persona eligió para un plugin: leerlo o, con `escribir`, escribirlo. El perfil no puede
     crear en la carpeta de la persona, así que un archivo nuevo se crea vacío acá (uno que existe no se pisa; devuelve
-    True si lo creó). Solo esa ruta: el resto de la carpeta sigue cerrado. El perfil es uno por usuario de Windows y el
-    permiso no se retira: lo que la persona eligió queda abierto a los plugins confinados y a los motores nativos."""
+    True si lo creó). Solo esa ruta: el resto de la carpeta sigue cerrado. El permiso es del perfil de `plugin` (el de los
+    motores nativos sin él) y no se retira: lo que la persona eligió queda abierto a ese plugin."""
     ruta = Path(ruta)
     creado = escribir and not ruta.exists()
     if creado:
         ruta.touch()
-    _dar_permiso(ruta, _MODIFICAR if escribir else _LEER_EJECUTAR)
+    _dar_permiso(ruta, _MODIFICAR if escribir else _LEER_EJECUTAR, plugin)
     return creado
 
 
-def carpeta_temporal(trabajo):
+def carpeta_temporal(trabajo, plugin=None):
     """El sistema pone TEMP/TMP de un AppContainer en `%LOCALAPPDATA%\\Packages\\<perfil>\\AC\\Temp` y no la crea:
     LOCALAPPDATA apunta a la carpeta del trabajo, así que lo que el motor escribe cuenta para su tope de disco."""
-    return Path(trabajo) / "Packages" / NOMBRE_PERFIL.lower() / "AC" / "Temp"
+    return Path(trabajo) / "Packages" / nombre_perfil(plugin).lower() / "AC" / "Temp"
 
 
-def preparar(paquete, trabajo, *otras_lecturas):
+def preparar(paquete, trabajo, *otras_lecturas, plugin=None):
     """Concede lo mínimo (paquete y `otras_lecturas`: leer y ejecutar; trabajo: leer y escribir) y crea la carpeta temporal."""
     for ruta in (paquete, *otras_lecturas):
-        _dar_permiso(ruta, _LEER_EJECUTAR)
-    _dar_permiso(trabajo, _MODIFICAR)
-    carpeta_temporal(trabajo).mkdir(parents=True, exist_ok=True)   # hereda el permiso de la carpeta del trabajo
+        _dar_permiso(ruta, _LEER_EJECUTAR, plugin)
+    _dar_permiso(trabajo, _MODIFICAR, plugin)
+    carpeta_temporal(trabajo, plugin).mkdir(parents=True, exist_ok=True)   # hereda el permiso de la carpeta del trabajo
 
 
 class ProcesoContenedor:
@@ -253,7 +271,7 @@ def _info_token(a, token, clase):
     return datos
 
 
-def _comprobar_token(a, proceso, capacidades):
+def _comprobar_token(a, proceso, capacidades, plugin=None):
     """Antes de que el motor corra una sola instrucción: AppContainer, LPAC, SID del perfil y capacidades exactas."""
     token = a.w.HANDLE()
     if not a.adv.OpenProcessToken(proceso, 8, ctypes.byref(token)):         # TOKEN_QUERY
@@ -266,7 +284,7 @@ def _comprobar_token(a, proceso, capacidades):
         sid = ctypes.c_void_p.from_buffer(datos_sid).value
         cantidad = ctypes.c_ulong.from_buffer(_info_token(a, token, _TOKEN_CAPACIDADES)).value
         if (es_ac != 1 or not es_lpac or not sid or cantidad != len(capacidades)
-                or not a.adv.EqualSid(sid, ctypes.cast(sid_perfil(), ctypes.c_void_p))):
+                or not a.adv.EqualSid(sid, ctypes.cast(sid_perfil(plugin), ctypes.c_void_p))):
             raise ErrorAislamiento("El token del motor no es el aislado: el motor no se lanza")
     finally:
         a.k32.CloseHandle(token)
@@ -279,7 +297,7 @@ def _bloque_entorno(entorno):
     return ctypes.create_unicode_buffer(texto, len(texto))
 
 
-def lanzar(argv, carpeta, entorno, capacidades=(), tuberias=False):
+def lanzar(argv, carpeta, entorno, capacidades=(), tuberias=False, plugin=None):
     """Crea el proceso SUSPENDIDO dentro del AppContainer de bajos privilegios y comprueba su token. Quien llama lo
     mete en el Job y lo reanuda. `capacidades`: nombres de capacidades del sistema (`CAPACIDAD_PYTHON`, y
     `CAPACIDAD_RED` si la persona aprobó la red de un plugin .whl). `tuberias`: entrada y errores también por tubería
@@ -288,7 +306,7 @@ def lanzar(argv, carpeta, entorno, capacidades=(), tuberias=False):
     w, k32 = a.w, a.k32
     carpeta = str(carpeta)
     entorno = {**entorno, "LOCALAPPDATA": carpeta}          # sin esta variable CreateProcess falla con el error 203
-    sid, lista, creados = ctypes.cast(sid_perfil(), ctypes.c_void_p), None, []
+    sid, lista, creados = ctypes.cast(sid_perfil(plugin), ctypes.c_void_p), None, []
     cuerpos, reservas = [], []                               # memoria que Windows lee hasta CreateProcess
     try:
         seg = a.Seguridad(ctypes.sizeof(a.Seguridad), None, True)
@@ -350,7 +368,7 @@ def lanzar(argv, carpeta, entorno, capacidades=(), tuberias=False):
             raise _fallo("crear el proceso aislado del motor")
         k32.CloseHandle(info.hilo)                           # NtResumeProcess reanuda todos los hilos
         try:                                                 # cualquier fallo desde acá mata al proceso suspendido
-            _comprobar_token(a, info.proceso, capacidades)
+            _comprobar_token(a, info.proceso, capacidades, plugin)
             import msvcrt
 
             for extremo in (escribir, *((leer_i, escribir_e) if tuberias else ())):
