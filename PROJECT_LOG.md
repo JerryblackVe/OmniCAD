@@ -1,4 +1,9 @@
 ## Registro
+- **2026-12-18 · Traspaso SDK de plugins (oracle-sdk).** Hecho y commiteado: B-1295, P-536/537/562/545/544/538/539/548/541/540 (SDK 1.69 a 1.77), P-543 Parcial (1.78), P-542 Bloqueado, P-521/P-516 Parcial.
+  Ramas: integrar item/P-542 (tope de la cadena), item/B-1295 e item/P-521b; ya juntadas con main 08fe70ec. Mi fila de «repetible» es P-564 (P-563 es de main).
+  Falta: P-563 (malla coloreada por campo escalar): sdk_vista.py (dibujo nuevo, color por vértice), ui/vista_plugins.py, herramienta en api/, test, doc, rama item/P-563 sobre item/P-542.
+  Ojo: mejoras.md y ahora.md están en CRLF en main; editar con newline="" y reaplicar filas por ID. Tests del SDK: scratchpad sdk_tests.sh (turno, ~5 min); rojos conocidos: B-1265.
+  Pendiente de Gerardo: P-542 (A acción / B sdk.nuevo_boceto) y firma de .whl (P-516). No se miró la UI en Windows (P-538/539/540).
 - **2026-12-18 · P-542 (Bloqueado).** Boceto real y editable ya sale de una acción (`sdk.llamar`, test_sdk_acciones); desde `ejecutar` es decisión de Gerardo (A acción / B `sdk.nuevo_boceto`). Fila actualizada, sin código.
 - **2026-12-18 · P-543 (Parcial).** `sdk.geo.mapa_de_cara` (SDK 1.78): hoja ↔ cilindro/cono sin deformar (`nucleo/envolver.py`, F0 del plan). Falta F0.2 (Repujado), F1-F3, F4. `test_p543_mapa_de_cara.py`.
 - **2026-12-18 · P-540.** SDK 1.77: la `vista` crea hasta 200 `BotonVista`, `detalle["camara"]` + `sdk.a_pantalla`/`en_ventana`, `card.preview.buttons`. `test_p540_vista_dinamica.py`.
