@@ -1591,6 +1591,7 @@ comandos, menús y botones y recalcula sus pasos en todas las pestañas.
 - **Con el `.whl` instalado:** armalo otra vez y en Archivo › Plugins elegí el plugin › **Actualizar…**. Queda
   activado y corriendo.
 - **Más rápido, sin empaquetar:** instalá tu carpeta en el entorno de OmniCAD con `pip install -e /ruta/a/mi_plugin`
+  (⚠ un plugin que llega por pip corre dentro de OmniCAD, sin proceso aparte, sin hash ni permisos: solo de gente de confianza; el `.whl` sí corre aislado)
   y arrancá con la variable `OMNICAD_PLUGINS=<ID>` (varios, separados por comas). Con la variable puesta, Archivo ›
   Plugins queda de solo lectura. Después de cada cambio: **Recargar plugin** en esa ventana, o la herramienta
   `reload_plugin(plugin="<ID>")` (MCP; con la ventana conectada, también la actualiza).
