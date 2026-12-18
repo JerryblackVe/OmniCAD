@@ -6,12 +6,13 @@ from copy import deepcopy
 import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QPushButton, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                               QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ... import sdk as _sdk
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
-                    _ruta_de_archivo, _rutas_de_archivos, TOPE_VARIOS, celdas_validas, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
+                    _ruta_de_archivo, _rutas_de_archivos, TOPE_VARIOS, celdas_validas, repetible_evaluado, repetible_valido, nueva_fila, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
                     escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
                     pasos_de, punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
@@ -32,6 +33,14 @@ from ..formulario import un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
 
 _UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
+
+
+def _evaluar_o_nada(ctx, valor, tipo):
+    """`ctx.evaluar` de una expresión de un subcampo; None si no vale."""
+    try:
+        return ctx.evaluar(valor, _UNIDADES[tipo])
+    except ErrorExpresion:
+        return None
 
 
 def _visible_segura(funcion, valores):
@@ -128,6 +137,9 @@ class _ComandoPlugin(Comando):
             elif tipo == "celdas":
                 campo = Personalizado(clave, etiqueta, lambda p, c=clave, e=extras: _celdas(p, c, e),
                                       defecto=defecto, **kw)
+            elif tipo == "repetible":
+                campo = Personalizado(clave, etiqueta, lambda p, c=clave, e=extras: _repetible(p, c, e),
+                                      defecto=defecto, ancho_completo=True, **kw)
             elif tipo == "deslizador":
                 campo = Deslizador(clave, etiqueta, defecto, extras["minimo"], extras["maximo"],
                                    extras.get("decimales", 0), **kw)
@@ -193,6 +205,11 @@ class _ComandoPlugin(Comando):
                     valor = celdas_validas(valor, extras["columnas"], extras["filas"])
                 except ValueError as exc:     # un diseño de otro puede traer celdas que ya no existen
                     raise ErrorComando(str(exc)) from exc
+            elif tipo == "repetible":
+                try:
+                    valor = repetible_valido(valor, extras)
+                except ValueError as exc:     # filas de más o de menos, o un valor que ya no corresponde
+                    raise ErrorComando(f"{etiqueta}: {exc}") from exc
             elif tipo == "archivo" and extras.get("modo") == "varios":
                 if not valor:
                     raise ErrorComando(f"Elegí archivos: {etiqueta}")
@@ -246,6 +263,8 @@ class _ComandoPlugin(Comando):
                     valor = ctx.evaluar(valor, _UNIDADES[tipo])
                 except ErrorExpresion:
                     valor = None
+            elif tipo == "repetible":
+                valor = repetible_evaluado(valor, extras, lambda v, t: _evaluar_o_nada(ctx, v, t))
             elif visto and (seleccion := tipos_seleccion(tipo)):
                 refs = [h["ref"] for h in valor]
                 if tipo in ("cuerpo", "cuerpos"):
@@ -786,6 +805,86 @@ def _archivo(panel, clave, extras):
     mostrar(panel.valores[clave])
     boton.poner = mostrar
     return boton
+
+
+def _repetible(panel, clave, extras):
+    """SDK 1.74: las filas de un «repetible»: un renglón por fila con un editor por subcampo, «✕» para quitarla y «＋» para
+    sumar otra (con los topes de `minimo` y `maximo`). Guarda [{subcampo: valor}, …]; una expresión se toma al terminar de
+    escribirla (Enter o salir del campo)."""
+    campos, minimo, maximo = extras["campos"], extras.get("minimo", 0), extras.get("maximo", 8)
+    filas = deepcopy(panel.valores[clave])
+    w, rejilla = QWidget(), QGridLayout()
+    rejilla.setContentsMargins(0, 0, 0, 0)
+    mas = QPushButton("＋ Agregar")
+    mas.setToolTip("Agregar una fila")
+    caja = QVBoxLayout(w)
+    caja.setContentsMargins(0, 0, 0, 0)
+    caja.addLayout(rejilla)
+    caja.addWidget(mas)
+
+    def guardar():
+        panel._cambiar(clave, deepcopy(filas))
+
+    def editor(i, c):
+        sub, _etiqueta, tipo, ex = c[0], c[1], c[2], partes_campo(c)[3]
+        if tipo == "entero":
+            e = QSpinBox()
+            e.setRange(ex.get("minimo", 0), ex.get("maximo", 100000))
+            e.setValue(filas[i][sub])
+            e.valueChanged.connect(lambda v: (filas[i].__setitem__(sub, v), guardar()))
+        elif tipo == "casilla":
+            e = QCheckBox()
+            e.setChecked(filas[i][sub])
+            e.toggled.connect(lambda v: (filas[i].__setitem__(sub, bool(v)), guardar()))
+        elif tipo == "opciones":
+            e = QComboBox()
+            for k, texto in ex["opciones"].items():
+                e.addItem(texto, k)
+            e.setCurrentIndex(max(0, e.findData(filas[i][sub])))
+            e.currentIndexChanged.connect(lambda _n: (filas[i].__setitem__(sub, e.currentData()), guardar()))
+        else:                                                   # longitud, ángulo, escalar y texto
+            e = QLineEdit(str(filas[i][sub]))
+            e.editingFinished.connect(lambda: filas[i][sub] != e.text() and (filas[i].__setitem__(sub, e.text()), guardar()))
+        e.setToolTip(ex.get("ayuda") or c[1])
+        return e
+
+    def quitar(i):
+        del filas[i]
+        reconstruir()
+        guardar()
+
+    def reconstruir():
+        while rejilla.count():
+            viejo = rejilla.takeAt(0).widget()
+            viejo.setParent(None)         # ya no es hijo (un deleteLater solo no lo saca hasta el próximo ciclo)
+            viejo.deleteLater()
+        for j, c in enumerate(campos):
+            rejilla.addWidget(QLabel(c[1]), 0, j)
+        for i in range(len(filas)):
+            for j, c in enumerate(campos):
+                rejilla.addWidget(editor(i, c), i + 1, j)
+            x = QToolButton()
+            x.setText("✕")
+            x.setToolTip("Quitar esta fila")
+            x.setEnabled(len(filas) > minimo)
+            x.clicked.connect(lambda _c=False, i=i: quitar(i))
+            rejilla.addWidget(x, i + 1, len(campos))
+        mas.setEnabled(len(filas) < maximo)
+
+    def agregar():
+        filas.append(nueva_fila(extras))
+        reconstruir()
+        guardar()
+
+    mas.clicked.connect(agregar)
+    reconstruir()
+
+    def poner_filas(valor):          # escrita desde un evento: se ve sin avisar de nuevo
+        filas[:] = deepcopy(valor)
+        reconstruir()
+
+    w.poner = poner_filas
+    return w
 
 
 def _celdas(panel, clave, extras):

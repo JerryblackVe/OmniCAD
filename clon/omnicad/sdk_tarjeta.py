@@ -57,6 +57,13 @@ class Tarjeta:
             return ()
         unidades, ctx, valores = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}, Contexto(
             self._doc.parametros.valores()), {}
+
+        def evaluar(valor, tipo):
+            try:
+                return ctx.evaluar(valor, unidades[tipo])
+            except ErrorExpresion:
+                return None
+
         activos = sdk._campos_activos(self._campos, self._valores)
         for campo in self._campos:
             clave, _etiqueta, tipo, _extras = sdk.partes_campo(campo)
@@ -64,10 +71,9 @@ class Tarjeta:
                 continue
             valor = self._valores[clave] if clave in activos else self._defectos[clave]
             if tipo in unidades:
-                try:
-                    valor = ctx.evaluar(valor, unidades[tipo])
-                except ErrorExpresion:
-                    valor = None
+                valor = evaluar(valor, tipo)
+            elif tipo == "repetible":
+                valor = sdk.repetible_evaluado(valor, sdk.partes_campo(campo)[3], evaluar)
             valores[clave] = deepcopy(valor)
         try:
             return sdk_vista.validar(funcion(valores, self._doc.estado_final.copia()))

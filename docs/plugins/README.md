@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.72** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.74** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -304,6 +304,40 @@ El dibujo del resultado va en `visor` con `sdk.EnVista` (ver «Asas en la vista�
 asa propia (`mover` escribe el número, dentro de sus topes y con sus decimales). Un `rango` también, pero pide `donde`
 (la medida) y `mover`, que devuelve `{campo: [desde, hasta]}` con desde ≤ hasta; ninguno de los dos lleva caja de valor.
 
+### Filas que la persona suma y quita (SDK 1.74)
+
+Un campo `repetible` es una lista de filas del mismo molde, para lo que no se sabe cuántas veces se pide (varias
+direcciones, varios cortes). Cuenta como **un** campo de la tarjeta. Cada subcampo es `(clave, etiqueta, tipo, extras)` con
+un `defecto` obligatorio; los tipos son `longitud`, `angulo`, `escalar`, `entero`, `casilla`, `texto` y `opciones` (los
+extras que entiende cada uno son los de siempre: `minimo` y `maximo` del entero, `opciones`, `ayuda`); hasta 5 subcampos
+por fila y hasta 16 filas:
+
+```python
+@plugin.operacion
+class Cortes(Operacion):
+    TIPO = "plugin_mis_cortes__cortes_v1"
+    ETIQUETA, ICONO = "Cortes", "C"
+    PARAMS = {"filas": [{"cantidad": 3, "paso": "10 mm"}]}          # sin EXPRESIONES: las de cada fila las evalúa `ejecutar`
+
+    def ejecutar(self, estado, ctx):
+        for fila in sdk.repetible_valido(self.p["filas"], EXTRAS):  # una copia comprobada; lanza ValueError con el motivo
+            paso = ctx.evaluar(fila["paso"])                        # milímetros, siguiendo a los parámetros
+            ...
+
+EXTRAS = {"minimo": 1, "maximo": 6, "campos": [
+    ("cantidad", "Cantidad", "entero", {"minimo": 1, "maximo": 50, "defecto": 3}),
+    ("paso", "Paso", "longitud", {"defecto": "10 mm"})]}
+plugin.comando(Cortes, [("filas", "Direcciones", "repetible", EXTRAS)], icono="caja", ayuda="Cortes en filas.")
+```
+
+- Por MCP y CLI se manda la lista entera, `"filas": [{"cantidad": 2, "paso": "5 mm"}, …]`; si una fila no encaja el error
+  dice cuál (`La fila 2: valor inválido en «Cantidad»`).
+- La `vista` y los eventos del plugin reciben las filas con las longitudes, ángulos y escalares ya en mm y grados
+  (`None` donde la expresión no vale); `sdk.repetible_evaluado(filas, extras, evaluar)` hace lo mismo a mano.
+- Límites: el campo no lleva subcampos de selección (caras, aristas…); las expresiones de las filas no se reescriben si
+  renombrás un parámetro (el campo no entra en `EXPRESIONES`: evalualas en `ejecutar`); y se anuncia como capacidad
+  `campo_repetible`.
+
 ### Una grilla de celdas
 
 Un campo `celdas` admite hasta 16 columnas × 16 filas (`{"columnas": 16, "filas": 16}`): la tarjeta dibuja un botón por
@@ -585,6 +619,7 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | `archivo` (SDK 1.12) | Botón que abre el diálogo del sistema | `""` | No |
 | `calculado` (SDK 1.12) | Un texto que se rehace solo | No va en `PARAMS` | No |
 | `rango` (SDK 1.20) | Dos topes, «de … a …» | `[desde, hasta]` entre `minimo` y `maximo` (obligatorios) | No |
+| `repetible` (SDK 1.74) | Filas que la persona suma («＋ Agregar») y quita («✕»), cada una con sus subcampos | Una lista de filas `[{subcampo: valor}, …]`, de `minimo` a `maximo` (hasta 16); extras obligatorios `campos` y, si querés, `minimo` (0 por defecto) y `maximo` (8 por defecto) | No |
 | `celdas` (SDK 1.40) | Una rejilla de celdas que se prenden y apagan con un clic | `[[columna, fila], …]` ordenado y desde 0, dentro de `columnas` y `filas` (extras obligatorios, de 1 a 16) | No |
 
 - `plano` también acepta una cara plana; `eje`, una arista o línea rectas y la cara de un cilindro o cono; `punto`,
