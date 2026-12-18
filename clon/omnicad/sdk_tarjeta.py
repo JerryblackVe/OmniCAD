@@ -11,17 +11,24 @@ from . import sdk_acciones
 class Tarjeta:
     """`comando`: el tipo de operación de la tarjeta; `valores`: una copia de lo que tiene cada campo ahora."""
 
-    def __init__(self, comando, campos, params, valores, doc, aplicar):
+    def __init__(self, comando, campos, params, valores, doc, aplicar, indice=None):
         self.comando = comando
         self._campos = tuple(tuple(c) for c in campos)
         self._params = {**params, **valores}
         self._defectos = params
         self._valores = valores
         self._doc, self._aplicar = doc, aplicar
+        self._indice = indice      # cuántos pasos van antes del que abre la tarjeta (None: los que hay hasta el marcador)
 
     @property
     def valores(self):
         return deepcopy(self._valores)
+
+    @property
+    def estado_previo(self):
+        """P-541: el modelo ANTES del paso de esta tarjeta. Al editar un paso que ya existe, `doc.estado_final` ya trae su
+        resultado: contar desde ahí corre lo que el plugin mide (centros, bordes). Esto no."""
+        return self._doc.estado_en(self._doc.marcador if self._indice is None else self._indice)
 
     def escribir(self, **campos):
         """Cambia esos campos. Lanza ValueError con el motivo si alguno no existe, es de solo lectura, está oculto o en

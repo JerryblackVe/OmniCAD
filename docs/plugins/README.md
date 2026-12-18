@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.75** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.76** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -1337,7 +1337,10 @@ SDK 1.42: si hay una tarjeta de plugin abierta (una tarjeta de `@plugin.comando`
 `detalle["tarjeta"]`, y `tarjeta.escribir(campo=valor, …)` cambia esos campos como si la persona los escribiera: se
 comprueban como en MCP y CLI (un campo que no existe, de solo lectura, oculto por `visible_si` (uno con `oculto: True` sí se escribe), en gris o de otro tipo lanza
 `ValueError` con el motivo y no cambia nada) y la previa se recalcula una sola vez. `tarjeta.comando` es el tipo de la
-operación y `tarjeta.valores` una copia de lo que tiene cada campo ahora. Sin tarjeta abierta vale `None`. Aceptar o
+operación y `tarjeta.valores` una copia de lo que tiene cada campo ahora. Desde SDK 1.76, `tarjeta.estado_previo` es el modelo **antes** del
+paso de la tarjeta (capacidad `estado_previo_en_evento`): al editar un paso que ya existe, `doc.estado_final` trae también su
+resultado y lo que le sigue, y un evento que mide el modelo (centros, bordes) lo mediría corrido; con el estado previo no. Sin
+tarjeta abierta vale `None`. Aceptar o
 cancelar la tarjeta la cierra como siempre (un solo paso de deshacer; Esc/Cancelar no deja nada). Escribir pide el
 permiso «cambia» de un plugin aislado.
 

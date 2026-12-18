@@ -36,7 +36,7 @@ class EntradaPlugins(QObject):
             return None
         clase, campos = declarado[0], declarado[1]
         return Tarjeta(panel.comando.CLAVE, campos, getattr(clase, "PARAMS", {}), panel.valores, self.v.doc,
-                       panel.set_valores)
+                       panel.set_valores, indice=panel.ctx.indice)
 
     def vigilar(self, widget):
         widget.installEventFilter(self)
