@@ -159,6 +159,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins › documentación:** el plan, los avisos y la ayuda del SDK ya no dicen que un plugin `.whl` corre sin aislar ni que su aprobación nunca se renueva.
 - **Plugins › lo que declara un plugin aislado:** OmniCAD solo acepta las bases de operación y los atributos de plugin conocidos; un plugin que declara otra cosa no carga (antes podía hacer importar cualquier módulo de OmniCAD).
 - **Plugins › mensajes raros:** un plugin que manda un mensaje ilegible o un error mal formado ya no rompe con un error interno: se lo detiene y la tarjeta dice que el plugin falló.
 - **Plugins › mallas de campo:** `show_field_mesh` ya no deja acumular mallas sin límite: hasta 20 capas por diseño y hasta el triple de vértices que de triángulos permitidos.
