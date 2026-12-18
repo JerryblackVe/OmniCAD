@@ -4,6 +4,7 @@ from .nucleo import construccion, geometria as geo, referencias
 from .nucleo.contornos import cara_plana  # noqa: F401  (sdk.geo la expone)
 from .nucleo.construccion import largo_ruta  # noqa: F401  (sdk.geo la expone)
 from .nucleo import solidos_modificar as modificar
+from .nucleo.solidos_modificar import dividir_cuerpo  # noqa: F401  (sdk.geo la expone)
 
 
 def _aristas(forma, aristas):

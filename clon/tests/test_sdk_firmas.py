@@ -39,6 +39,7 @@ FIRMAS = {
     "geo.empalme": "(forma, radio, aristas=None)",
     "geo.largo_ruta": "(aristas)",
     "geo.punto_en_ruta": "(aristas, distancia, absoluta=False)",
+    "geo.dividir_cuerpo": "(forma, herramienta, *, extender=True)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",
