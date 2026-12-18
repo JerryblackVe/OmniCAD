@@ -1,7 +1,7 @@
 # Plan: boceto sobre caras curvas (P-76, cierra P-543)
 
 Plan del 2026-12-17 (idea 16 de `seguimiento/ideas_gerardo.md`). Es especificación: el estado vive en
-`docs/seguimiento/mejoras.md`. Nada está programado todavía. **P-76** se cierra con F0–F3; **P-543** se cierra en F3
+`docs/seguimiento/mejoras.md`. Solo está programado el mapa de F0 para cilindro y cono (`nucleo/envolver.py`, `sdk.geo.mapa_de_cara`, SDK 1.78); el resto, no. **P-76** se cierra con F0–F3; **P-543** se cierra en F3
 (es el mismo mapa, no un segundo diseño). Lo que aparezca fuera va como fila nueva.
 
 ## Qué es y qué no

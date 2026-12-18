@@ -28,10 +28,11 @@ from .sdk_acciones import Accion, descripcion as _descripcion_accion, herramient
 from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
 from .sdk_interfaz import Boton, Grafico, Imagen, Tabla  # noqa: F401
 from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, Medida, MiniaturaVista,  # noqa: F401
-                        Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
+                        Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, a_pantalla, en_plano, en_ventana, fantasma,
+                        silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.68"
+VERSION_SDK = "1.78"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -49,17 +50,18 @@ LUGARES_CLIC_DERECHO = ("paso", "navegador", "boceto", "fondo")   # timeline, na
 _NOMBRES_SELECCION = {
     "cara": "una cara", "arista": "una arista", "vertice": "un vértice", "cuerpo": "un cuerpo",
     "cara_plana": "una cara plana", "perfil": "un perfil", "curva_boceto": "una curva", "plano": "un plano",
-    "eje": "un eje", "punto": "un punto", "operacion": "una operación",
+    "eje": "un eje", "punto": "un punto", "operacion": "una operación", "componente": "un componente",
+    "boceto": "un boceto entero",
 }
 REFERENCIAS_VISUALES = frozenset(_NOMBRES_SELECCION)
 SELECCIONES_MULTIPLES = {
     "caras": "cara", "aristas": "arista", "vertices": "vertice", "cuerpos": "cuerpo", "caras_planas": "cara_plana",
     "perfiles": "perfil", "curvas_boceto": "curva_boceto", "planos": "plano", "ejes": "eje", "puntos": "punto",
-    "operaciones": "operacion",
+    "operaciones": "operacion", "componentes": "componente", "bocetos": "boceto",
 }
 _TIPOS_EXPRESION = ("longitud", "angulo", "escalar")
 TIPOS_CAMPO = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones", *_NOMBRES_SELECCION,
-               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "rango", "celdas", "calculado")
+               *SELECCIONES_MULTIPLES, "archivo", "color", "deslizador", "rango", "celdas", "repetible", "calculado")
 # modo de «ampliar» → (qué elige un clic, valor de "expand" en MCP y CLI, en qué tipos de geometría sirve)
 _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_boceto")),
             "tipo": ("todo lo del mismo tipo", "type", ("arista", "cara")),
@@ -68,13 +70,16 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
            "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "oculto", "paso",
-           "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado")
+           "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado", "campos")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
 _TOPE_CAMPOS = 15      # por tarjeta, o por paso si la tarjeta lleva pasos (SDK 1.55)
 _TOPE_PASOS = 4
 _TOPE_NOMBRE_PASO = 30
 _TOPE_LADO_CELDAS = 16  # columnas y filas de un campo «celdas»: la tarjeta dibuja un botón por celda
+_TOPE_FILAS_REPETIBLE = 16   # filas de un campo «repetible» (SDK 1.74) y subcampos por fila
+_TOPE_SUBCAMPOS = 5
+_SUBTIPOS = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones")
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
 _TOPE_MOSAICO = 12   # opciones de un campo «opciones» con «iconos» (SDK 1.41): dos filas de seis
 _TOPE_TEXTO = 1000
@@ -160,9 +165,12 @@ class AsaPropia(Asa):
     que da el arrastre: mm sobre la recta («recta»), (x, y) mm desde el ancla en el plano («plano») o grados alrededor
     de la dirección («giro»). En «plano» y «giro» el 0° / eje x es el X proyectado (el Y si la normal es X).
     `direccion_de` (SDK 1.67): clave de otro campo de selección de donde sale la dirección de la guía recta
-    (el ancla sigue siendo la de `ancla`); si ese campo está vacío, manda `direccion` como vector."""
+    (el ancla sigue siendo la de `ancla`); si ese campo está vacío, manda `direccion` como vector.
+    `direccion` (SDK 1.75) también puede ser una función `direccion(valores) -> (x, y, z)`: la dirección sale de lo que hay en
+    la tarjeta (p. ej. la perpendicular a otra); si falla o no da un vector no nulo, el asa no se dibuja. Con ella no
+    van `direccion_de` ni «normal» / «eje»."""
     guia: str = "recta"
-    direccion: str | tuple = "normal"   # «recta»: por dónde corre; «plano» y «giro»: la normal
+    direccion: str | tuple = "normal"   # «recta»: por dónde corre; «plano» y «giro»: la normal; o una función (SDK 1.75)
     direccion_de: str | None = None     # campo de selección que marca la dirección (SDK 1.67)
     donde: object = None                # donde(valores) → medida actual; None: el valor del campo
     mover: object = None                # mover(medida, valores) → {campo: valor} (número, «texto» o «celdas»); None: {su campo: medida}
@@ -175,8 +183,8 @@ class AsaPropia(Asa):
     enganche: str = ""                  # «plano»: campo de selección cuyas caras dan puntos de enganche (SDK 1.28)
 
     def a_dict(self):
-        return {"tipo": "AsaPropia", **{f.name: getattr(self, f.name) for f in fields(self)
-                                        if f.name not in _CODIGO_DE_ASA}}
+        return {"tipo": "AsaPropia", **{f.name: "calculada" if f.name == "direccion" and callable(self.direccion)
+                                        else getattr(self, f.name) for f in fields(self) if f.name not in _CODIGO_DE_ASA}}
 
 
 @dataclass(frozen=True)
@@ -440,6 +448,11 @@ CAPACIDADES = {
     "estilo_visual_de_plugin": "1.60", "visible_si_funcion": "1.61", "grupos_de_tarjeta": "1.62",
     "campos_al_lado": "1.63", "control_desplazado": "1.64", "deslizador_con_tope": "1.65",
     "operaciones_en_seleccion": "1.66", "asa_direccion_de": "1.67", "dibujos_tamano_pantalla": "1.68",
+    "geo_rotar_transformar": "1.69", "geo_ruta": "1.70", "geo_dividir_cuerpo": "1.71",
+    "previa_en_prueba_de_agente": "1.72", "componentes_y_bocetos_en_seleccion": "1.73",
+    "campo_repetible": "1.74", "asa_direccion_calculada": "1.75",
+    "estado_previo_en_evento": "1.76", "vista_con_botones_y_pantalla": "1.77",
+    "geo_mapa_de_cara": "1.78",
 }
 
 
@@ -1095,6 +1108,9 @@ def _nota_campo(tipo, extras):
     elif tipo == "celdas":
         nota += (f" [[columna, fila], …]: las celdas elegidas de una rejilla de {extras['columnas']} × {extras['filas']}, "
                  f"desde [0, 0] hasta [{extras['columnas'] - 1}, {extras['filas'] - 1}]")
+    elif tipo == "repetible":
+        nota += (f" [fila, …]: de {extras.get('minimo', 0)} a {extras.get('maximo', 8)} filas, cada una un objeto con "
+                 + ", ".join(f"{c[0]} ({_nota_campo(c[2], partes_campo(c)[3])})" for c in extras["campos"]))
     elif tipo == "rango":
         nota += f" [desde, hasta]: {'números' if extras.get('decimales') else 'enteros'} de {extras['minimo']} a " \
                 f"{extras['maximo']}"
@@ -1117,7 +1133,7 @@ def _nota_de_tarjeta(tipo_operacion, clave):
     """`_nota_campo` de un parámetro cuya tarjeta pide un formato propio; None si no hace falta."""
     for campo in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1]:
         nombre, _etiqueta, tipo, extras = partes_campo(campo)
-        if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango", "celdas")
+        if nombre == clave and (tipo in ("archivo", "color", "deslizador", "rango", "celdas", "repetible")
                                 or {"visible_si", "habilitado_si", "ampliar", "iconos", "oculto"} & extras.keys()):
             return _nota_campo(tipo, extras)
     return None
@@ -1154,6 +1170,10 @@ def _validar_asa(donde, asa, tipo, campos):
         raise ValueError(f"{donde}: «ancla» es un campo de selección de la tarjeta o un punto (x, y, z)")
     for nombre in ("direccion", "eje"):
         valor = datos.get(nombre, (0, 0, 1))
+        if nombre == "direccion" and callable(valor):          # SDK 1.75: sale de los valores de la tarjeta
+            if not isinstance(asa, AsaPropia) or asa.direccion_de is not None:
+                raise ValueError(f"{donde}: una «direccion» calculada solo va en un sdk.AsaPropia y sin «direccion_de»")
+            continue
         if not (elegida and valor in ("normal", "eje") or _es_punto(valor) and any(valor)):
             raise ValueError(f"{donde}: «{nombre}» es «normal» o «eje» (con el ancla en una selección) o un vector "
                              "(x, y, z) no nulo")
@@ -1375,9 +1395,55 @@ def celdas_validas(valor, columnas, filas):
     return sorted([c, f] for c, f in set(map(tuple, valor)))
 
 
+def _sub_ok(c, x):
+    """¿`x` es un valor válido del subcampo `c` de un campo «repetible»?"""
+    _clave, _etiqueta, tipo, extras = partes_campo(c)
+    if tipo in _TIPOS_EXPRESION:
+        return type(x) in (str, int, float) and (x != "" if isinstance(x, str) else True)
+    if tipo == "entero":
+        return type(x) is int and extras.get("minimo", 0) <= x <= extras.get("maximo", 100000)
+    if tipo == "casilla":
+        return type(x) is bool
+    if tipo == "texto":
+        return isinstance(x, str) and len(x) <= 200
+    return isinstance(x, str) and x in extras["opciones"]          # «opciones»
+
+
+def nueva_fila(extras):
+    """La fila nueva de un campo «repetible»: el «defecto» de cada subcampo."""
+    return {c[0]: partes_campo(c)[3]["defecto"] for c in extras["campos"]}
+
+
+def repetible_valido(valor, extras):
+    """SDK 1.74, campo «repetible»: las filas como las guarda el paso, [{subcampo: valor}, …] (una copia). Lanza ValueError
+    (en español) si hay más o menos filas que el tope, si una fila no es exactamente un objeto con sus subcampos o si algún
+    valor no corresponde a su tipo; sirve en `ejecutar` para validar lo que llega por MCP o CLI. Las expresiones llegan
+    como se escribieron: evaluá cada una con `ctx.evaluar`."""
+    campos = extras["campos"]
+    minimo, maximo = extras.get("minimo", 0), extras.get("maximo", 8)
+    if not isinstance(valor, (list, tuple)) or not minimo <= len(valor) <= maximo:
+        raise ValueError(f"Van de {minimo} a {maximo} filas")
+    salida = []
+    for i, fila in enumerate(valor, 1):
+        claves = [c[0] for c in campos]
+        if not isinstance(fila, dict) or set(fila) != set(claves):
+            raise ValueError(f"La fila {i} es un objeto con {', '.join(claves)}")
+        if malo := next((c for c in campos if not _sub_ok(c, fila[c[0]])), None):
+            raise ValueError(f"La fila {i}: valor inválido en «{malo[1]}» ({malo[0]}): {fila[malo[0]]!r}")
+        salida.append({k: fila[k] for k in claves})
+    return salida
+
+
+def repetible_evaluado(valor, extras, evaluar):
+    """Las filas de un «repetible» como las recibe la `vista` o un evento del plugin: sus longitudes, ángulos y escalares ya
+    en mm y grados con `evaluar(expresión, "longitud" | "angulo" | "escalar")` (None donde no vale)."""
+    unidades = {c[0]: c[2] for c in extras["campos"] if c[2] in _TIPOS_EXPRESION}
+    return [{k: evaluar(v, unidades[k]) if k in unidades else v for k, v in fila.items()} for fila in valor]
+
+
 def es_valor_plano(tipo_operacion, clave):
     """¿La tarjeta de un plugin declaró `clave` como «rango» ([desde, hasta]) o «celdas»? Son números, no referencias."""
-    return any(c[0] == clave and c[2] in ("rango", "celdas") for c in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1])
+    return any(c[0] == clave and c[2] in ("rango", "celdas", "repetible") for c in (COMANDOS_VISUALES.get(tipo_operacion) or (None, ()))[1])
 
 
 class _Panel:
@@ -1932,6 +1998,31 @@ def _validar_selector(donde, tipo, extras):
                          "(aristas o caras)")
 
 
+def _validar_subcampos(donde, extras):
+    """SDK 1.74: lo que declara un campo «repetible»: «campos» (de 1 a 5 subcampos simples, cada uno con su «defecto») y los
+    topes «minimo» y «maximo» de filas (hasta 16)."""
+    campos, minimo, maximo = extras.get("campos"), extras.get("minimo", 0), extras.get("maximo", 8)
+    if not (type(minimo) is int and type(maximo) is int and 0 <= minimo <= maximo <= _TOPE_FILAS_REPETIBLE):
+        raise ValueError(f"{donde}: «minimo» y «maximo» son enteros de filas, de 0 a {_TOPE_FILAS_REPETIBLE}")
+    if not (isinstance(campos, (list, tuple)) and 1 <= len(campos) <= _TOPE_SUBCAMPOS):
+        raise ValueError(f"{donde}: «repetible» pide «campos»: de 1 a {_TOPE_SUBCAMPOS} subcampos (clave, etiqueta, tipo, extras)")
+    vistas = set()
+    for c in campos:
+        if not (isinstance(c, tuple) and len(c) == 4 and isinstance(c[3], dict) and isinstance(c[0], str) and c[0].isidentifier()
+                and isinstance(c[1], str) and c[1].strip() and c[0] not in vistas):
+            raise ValueError(f"{donde}: cada subcampo es (clave, etiqueta, tipo, extras) con «clave» única, y sus extras llevan «defecto»")
+        vistas.add(c[0])
+        _clave, _etiqueta, tipo, sub = partes_campo(c)
+        if tipo not in _SUBTIPOS or set(sub) - {"defecto", "opciones", "minimo", "maximo", "ayuda"} or "defecto" not in sub:
+            raise ValueError(f"{donde}, subcampo «{c[0]}»: el tipo es uno de {', '.join(_SUBTIPOS)}; extras: defecto (obligatorio), "
+                             "opciones, minimo, maximo y ayuda")
+        if tipo == "opciones" and not (isinstance(sub.get("opciones"), dict) and sub["opciones"]
+                                       and all(isinstance(k, str) and isinstance(t, str) for k, t in sub["opciones"].items())):
+            raise ValueError(f"{donde}, subcampo «{c[0]}»: «opciones» es un diccionario {{clave: texto}}")
+        if not _sub_ok(c, sub["defecto"]):
+            raise ValueError(f"{donde}, subcampo «{c[0]}»: el «defecto» {sub['defecto']!r} no corresponde al tipo «{tipo}»")
+
+
 def _validar_campo(clase, campo, anteriores=()):
     """Comprueba un campo contra PARAMS y EXPRESIONES de su operación; el error dice qué corregir."""
     if not isinstance(campo, tuple) or len(campo) not in (3, 4) or len(campo) == 4 and not isinstance(campo[3], dict):
@@ -1984,6 +2075,8 @@ def _validar_campo(clase, campo, anteriores=()):
         raise ValueError(f"{donde}: no está en PARAMS")
     if "iconos" in extras and tipo != "opciones":
         raise ValueError(f"{donde}: «iconos» solo vale en un campo «opciones»")
+    if "campos" in extras and tipo != "repetible":
+        raise ValueError(f"{donde}: «campos» solo vale en un campo «repetible»")
     if "opcional" in extras and (type(extras["opcional"]) is not bool
                                  or tipo != "archivo" and not tipos_seleccion(tipo)):
         raise ValueError(f"{donde}: «opcional» es True o False y solo vale en campos de selección o archivo")
@@ -2022,6 +2115,12 @@ def _validar_campo(clase, campo, anteriores=()):
             raise ValueError(f"{donde}: «celdas» pide «columnas» y «filas», enteros de 1 a {_TOPE_LADO_CELDAS}")
         try:
             valido = celdas_validas(defecto, *lado) == [list(c) for c in defecto]     # el defecto ya viene ordenado
+        except ValueError:
+            valido = False
+    elif tipo == "repetible":
+        _validar_subcampos(donde, extras)
+        try:
+            valido = isinstance(defecto, list) and repetible_valido(defecto, extras) == defecto
         except ValueError:
             valido = False
     elif tipo == "archivo":
@@ -2549,8 +2648,8 @@ def _temas_ui():
 # timeline y api importan este módulo.
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
         "es_valida", "longitud", "caja_envolvente", "booleano", "desfasar_cara", "solevar",
-        "texto_a_caras")
-_GEO_SDK = ("cara_plana", "chaflan", "empalme")     # P-501 · viven en sdk_geo.py
+        "texto_a_caras", "rotar", "transformar")
+_GEO_SDK = ("cara_plana", "chaflan", "empalme", "largo_ruta", "punto_en_ruta", "dividir_cuerpo", "mapa_de_cara")     # P-501 · viven en sdk_geo.py
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",

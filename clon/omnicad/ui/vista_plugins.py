@@ -226,6 +226,7 @@ class ControlesEnVista(QObject):
         self.comando = panel.comando
         self.items = []        # (clave, tipo, extras, control, widget de control, _Control, lo que se oculta)
         self._grupos = {}      # título del grupo → su _Control
+        self._dinamicos = []   # SDK 1.77: (BotonVista, _Control) de los botones que devuelve la `vista`; se rehacen al cambiar
         self._aviso = ""
         self._tarde = QTimer(self)     # B-1266: la vista que pasa su tope se repinta cuando llega
         self._tarde.setSingleShot(True)
@@ -370,9 +371,12 @@ class ControlesEnVista(QObject):
     def _dibujar(self):
         aviso = ""
         try:
-            pintar(self.visor, CAPA_TARJETA, self.comando.dibujos(self.panel.valores, self.panel.ctx))
+            botones, dibujos = sdk_vista.separar_botones(self.comando.dibujos(self.panel.valores, self.panel.ctx))
+            pintar(self.visor, CAPA_TARJETA, dibujos)
+            self._poner_dinamicos(botones)
         except Exception as exc:        # el error del plugin: un renglón, y la tarjeta sigue andando
             pintar(self.visor, CAPA_TARJETA, ())
+            self._poner_dinamicos(())
             aviso = f"⚠ Vista del plugin: {exc}"
         gestor = getattr(self.panel, "manipuladores", None)
         if gestor is not None:
@@ -382,6 +386,43 @@ class ControlesEnVista(QObject):
         self._aviso = aviso
         if sdk_proceso.esperando():
             self._tarde.start()
+
+    def _poner_dinamicos(self, botones):
+        """SDK 1.77: los botones que la `vista` del plugin pide ahora, cada uno flotando en su punto. Si son los mismos que
+        ya están no se tocan (así un clic no se pierde con un recálculo)."""
+        if [b for b, _w in self._dinamicos] == list(botones):
+            return
+        for _b, caja in self._dinamicos:
+            caja.hide()
+            caja.setParent(None)
+            caja.deleteLater()
+        self._dinamicos = []
+        for b in botones:
+            caja = _Control(self.visor, b.texto)
+            w = QPushButton(b.texto)
+            w.clicked.connect(lambda _=False, p=b.poner: self._poner_de_boton(p))
+            caja.agregar(b.texto, w)
+            self._dinamicos.append((b, caja))
+
+    def _poner_de_boton(self, poner):
+        try:
+            for clave, valor in poner.items():
+                self.panel.set_valor(clave, valor)
+        except Exception as exc:        # un campo que no existe en la tarjeta: lo dice la tarjeta, no se cae
+            self.panel._mostrar(f"⚠ Botón del plugin: {exc}"[:60], aviso=True)
+
+    def _ubicar_dinamicos(self):
+        for b, caja in self._dinamicos:
+            pos = self.visor.proyectar(b.ancla)
+            if pos is None:
+                caja.hide()
+                continue
+            caja.adjustSize()
+            dx, dy = (int(c) for c in b.desplazamiento)
+            caja.move(max(0, min(int(pos.x()) + dx, self.visor.width() - caja.width())),
+                      max(0, min(int(pos.y()) + dy, self.visor.height() - caja.height())))
+            caja.show()
+            caja.raise_()
 
     def _al_llegar(self):
         if not self.panel.cerrando:
@@ -406,6 +447,7 @@ class ControlesEnVista(QObject):
     def ubicar(self):
         """Cada control junto a su ancla, apilados, dentro de la vista; oculto si su campo no se ve o el ancla queda
         detrás de la cámara."""
+        self._ubicar_dinamicos()
         visibles = self.comando.campos_visibles(self.panel.valores)
         usados = self.visor.cajas_etiquetas()          # el valor de una flecha no se tapa
         obstaculos = list(self._obstaculos())
@@ -475,4 +517,5 @@ class ControlesEnVista(QObject):
             caja.setParent(None)
             caja.deleteLater()
         self.items, self._grupos = [], {}
+        self._poner_dinamicos(())
         pintar(self.visor, CAPA_TARJETA, ())

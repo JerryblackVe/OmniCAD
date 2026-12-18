@@ -13,6 +13,7 @@ COLORES = ("acento", "ok", "aviso", "error", "guia")     # tokens del tema, nunc
 TOPE_DIBUJOS = 1000
 TOPE_PUNTOS = 20000
 TOPE_CONTROLES = 16
+TOPE_BOTONES_DINAMICOS = 200   # SDK 1.77: los `BotonVista` que devuelve la `vista` de un comando (uno por copia, por ejemplo)
 TOPE_VERTICES = 300000     # de fantasmas y siluetas juntos (100 000 triángulos)
 OYENTES = []          # `funcion(doc)` cuando cambian las capas de un documento (la ventana)
 
@@ -460,3 +461,55 @@ def quitar_capas(doc, prefijo=""):
     for nombre in nombres:
         poner_capa(doc, nombre, ())
     return len(nombres)
+
+
+# ---------------------------------------------------------------- pantalla y botones dinámicos (SDK 1.77)
+def _camara(camara):
+    """(matriz 4×4, ancho, alto) de `detalle["camara"]`, comprobada; ValueError si no es de una vista."""
+    try:
+        m = np.asarray(camara["mvp"], float)
+        ancho, alto = float(camara["ancho"]), float(camara["alto"])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("«camara» es {\"mvp\": matriz 4×4, \"ancho\": px, \"alto\": px}, como la trae detalle[\"camara\"]") from None
+    if m.shape != (4, 4) or not np.all(np.isfinite(m)) or not (ancho > 0 and alto > 0):
+        raise ValueError("«camara» es {\"mvp\": matriz 4×4, \"ancho\": px, \"alto\": px}, como la trae detalle[\"camara\"]")
+    return m, ancho, alto
+
+
+def a_pantalla(puntos, camara):
+    """SDK 1.77 · Dónde cae cada punto 3D (mm) en la vista, en píxeles `(x, y)` desde arriba a la izquierda, como los `pixel`
+    de un evento; `None` si queda detrás de la cámara. `camara`: `detalle["camara"]` de un evento de puntero de la vista.
+    Sirve para tocar lo que el plugin dibujó, sin que OmniCAD lo sepa elegir."""
+    m, ancho, alto = _camara(camara)
+    salida = []
+    for p in puntos:
+        c = m @ np.array([float(p[0]), float(p[1]), float(p[2]), 1.0])
+        salida.append(None if c[3] <= 1e-9 else ((c[0] / c[3] + 1) / 2 * ancho, (1 - c[1] / c[3]) / 2 * alto))
+    return salida
+
+
+def en_ventana(puntos, camara, esquina_a, esquina_b):
+    """SDK 1.77 · Los índices de los `puntos` 3D que caen dentro del rectángulo de pantalla de esquinas `esquina_a` y
+    `esquina_b` (`(x, y)` en píxeles, en cualquier orden): la selección por ventana de lo que el plugin dibujó."""
+    (xa, ya), (xb, yb) = esquina_a, esquina_b
+    x0, x1, y0, y1 = min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb)
+    return [i for i, q in enumerate(a_pantalla(puntos, camara)) if q is not None and x0 <= q[0] <= x1 and y0 <= q[1] <= y1]
+
+
+def separar_botones(dibujos):
+    """(botones, dibujos): de lo que devuelve la `vista` de un comando, los `BotonVista` (controles flotantes que el plugin crea
+    cada vez que se recalcula, hasta 200) y lo demás. Un botón dinámico flota en un punto 3D, con un texto de hasta 30 letras, y
+    escribe `poner` en la tarjeta. ValueError si alguno no sirve."""
+    dibujos = tuple(dibujos or ())
+    botones = tuple(d for d in dibujos if isinstance(d, BotonVista))
+    if len(botones) > TOPE_BOTONES_DINAMICOS:
+        raise ValueError(f"Demasiados botones: hasta {TOPE_BOTONES_DINAMICOS}")
+    for b in botones:
+        if not isinstance(b.texto, str) or not b.texto.strip() or len(b.texto) > 30:
+            raise ValueError("Un botón de la vista pide un texto de hasta 30 letras")
+        if isinstance(b.ancla, str):
+            raise ValueError("Un botón creado por la vista flota en un punto (x, y, z), no en un campo")
+        _punto(b.ancla)
+        if not isinstance(b.poner, dict) or not b.poner:
+            raise ValueError("Un botón de la vista pide «poner», {campo de la tarjeta: valor}")
+    return botones, tuple(d for d in dibujos if not isinstance(d, BotonVista))

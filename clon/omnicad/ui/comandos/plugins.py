@@ -6,12 +6,13 @@ from copy import deepcopy
 import numpy as np
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QPushButton, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                               QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
 from ... import sdk as _sdk
 from ...sdk import (CAMPOS_VISIBLES, VISTAS, Accion, AnilloAngulo, Angulo, AsaPropia, AsaRadial, CajaValor, Flecha, Triada,
                     _archivo_permitido, _campos_activos, _campos_visibles, _Panel, _permitir_archivo,
-                    _ruta_de_archivo, _rutas_de_archivos, TOPE_VARIOS, celdas_validas, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
+                    _ruta_de_archivo, _rutas_de_archivos, TOPE_VARIOS, celdas_validas, repetible_evaluado, repetible_valido, nueva_fila, ampliar_seleccion, rearmar_referencia, asas_de, coordenadas_de_asa, curvas_para_editar,
                     escrituras_de_asa, medida_de_asa, motivos_deshabilitado, nombre_seleccion, partes_campo,
                     pasos_de, punto_de_asa, resolver_seleccion, sellar_curvas, tipos_seleccion)
 from ...sdk_acciones import ejecutar
@@ -32,6 +33,14 @@ from ..formulario import un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
 
 _UNIDADES = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}
+
+
+def _evaluar_o_nada(ctx, valor, tipo):
+    """`ctx.evaluar` de una expresión de un subcampo; None si no vale."""
+    try:
+        return ctx.evaluar(valor, _UNIDADES[tipo])
+    except ErrorExpresion:
+        return None
 
 
 def _visible_segura(funcion, valores):
@@ -128,6 +137,9 @@ class _ComandoPlugin(Comando):
             elif tipo == "celdas":
                 campo = Personalizado(clave, etiqueta, lambda p, c=clave, e=extras: _celdas(p, c, e),
                                       defecto=defecto, **kw)
+            elif tipo == "repetible":
+                campo = Personalizado(clave, etiqueta, lambda p, c=clave, e=extras: _repetible(p, c, e),
+                                      defecto=defecto, ancho_completo=True, **kw)
             elif tipo == "deslizador":
                 campo = Deslizador(clave, etiqueta, defecto, extras["minimo"], extras["maximo"],
                                    extras.get("decimales", 0), **kw)
@@ -193,6 +205,11 @@ class _ComandoPlugin(Comando):
                     valor = celdas_validas(valor, extras["columnas"], extras["filas"])
                 except ValueError as exc:     # un diseño de otro puede traer celdas que ya no existen
                     raise ErrorComando(str(exc)) from exc
+            elif tipo == "repetible":
+                try:
+                    valor = repetible_valido(valor, extras)
+                except ValueError as exc:     # filas de más o de menos, o un valor que ya no corresponde
+                    raise ErrorComando(f"{etiqueta}: {exc}") from exc
             elif tipo == "archivo" and extras.get("modo") == "varios":
                 if not valor:
                     raise ErrorComando(f"Elegí archivos: {etiqueta}")
@@ -246,6 +263,8 @@ class _ComandoPlugin(Comando):
                     valor = ctx.evaluar(valor, _UNIDADES[tipo])
                 except ErrorExpresion:
                     valor = None
+            elif tipo == "repetible":
+                valor = repetible_evaluado(valor, extras, lambda v, t: _evaluar_o_nada(ctx, v, t))
             elif visto and (seleccion := tipos_seleccion(tipo)):
                 refs = [h["ref"] for h in valor]
                 if tipo in ("cuerpo", "cuerpos"):
@@ -342,9 +361,13 @@ class _ComandoPluginConAsas(_ComandoPlugin):
         centros = {clave: [_numero(ctx, v.get(k)) for k in (clave, a.y, a.z)]
                    for clave, a in asas if isinstance(a, Triada)}      # la tríada se corre con sus tres valores
         sobre = self._sobre[1] if self._sobre[0] == eleccion else {}
-        de = (ctx.estado, eleccion, repr([c for c, _a in asas]), repr(centros), repr(sobre))
+        calculadas = {}
+        if any(callable(getattr(a, "direccion", None)) for _c, a in asas):       # SDK 1.75: depende de los valores de la tarjeta
+            vivos = self._valores_vivos(v, ctx)
+            calculadas = {c: _direccion_calculada(a, vivos) for c, a in asas if callable(getattr(a, "direccion", None))}
+        de = (ctx.estado, eleccion, repr([c for c, _a in asas]), repr(centros), repr(sobre), repr(calculadas))
         if self._armadas[0] != de:
-            armadas = [_manipulador(clave, asa, ctx.estado, v, centros.get(clave), sobre.get(clave))
+            armadas = [_manipulador(clave, asa, ctx.estado, v, centros.get(clave), sobre.get(clave), calculadas.get(clave))
                        for clave, asa in asas]
             nativas = {clave for clave, a in asas if not isinstance(a, AsaPropia)}
             sin_caja = {c[0] for c in self.CAMPOS_SDK if c[2] in ("deslizador", "rango")}     # no son una medida con unidad
@@ -373,9 +396,24 @@ def _punto_de(entidad):
     return ent.como_punto(entidad)
 
 
-def _ancla(asa, estado, v):
-    """(punto, dirección) de donde sale el asa; None mientras lo elegido no la dé."""
+def _direccion_calculada(asa, vivos):
+    """SDK 1.75: el vector unitario que da `asa.direccion(valores)`; None si falla o no es un vector no nulo (el asa no sale)."""
+    try:
+        d = np.asarray(asa.direccion(vivos), float)
+    except Exception:      # una función de plugin que falla solo deja sin asa
+        return None
+    largo = float(np.linalg.norm(d)) if d.shape == (3,) and np.all(np.isfinite(d)) else 0.0
+    return tuple(d / largo) if largo > 1e-9 else None
+
+
+def _ancla(asa, estado, v, calculada=None):
+    """(punto, dirección) de donde sale el asa; None mientras lo elegido no la dé. `calculada`: la dirección de una
+    `direccion` que es una función (`_direccion_calculada`)."""
     direccion = getattr(asa, "direccion", getattr(asa, "eje", None))
+    if callable(direccion):
+        if calculada is None:
+            return None
+        direccion = calculada
     elegidas = []
     if isinstance(asa.ancla, str):
         elegidas = [e for h in v.get(asa.ancla) or [] if (e := man.entidad(h, estado)) is not None]
@@ -572,10 +610,10 @@ class _AsaPropia(man.Manipulador):
         return [] if donde is None or not self.con_caja else [(self.clave, donde[2])]
 
 
-def _manipulador(clave, asa, estado, v, corrido=None, base=None):
+def _manipulador(clave, asa, estado, v, corrido=None, base=None, calculada=None):
     """El manipulador nativo que dibuja y arrastra un descriptor del SDK; None si todavía no tiene dónde ir. `corrido`:
     los tres valores de una tríada; `base`: de dónde sale la flecha que va sobre el resultado."""
-    donde = _ancla(asa, estado, v)
+    donde = _ancla(asa, estado, v, calculada)
     if donde is None:
         return None
     punto, direccion = donde
@@ -786,6 +824,86 @@ def _archivo(panel, clave, extras):
     mostrar(panel.valores[clave])
     boton.poner = mostrar
     return boton
+
+
+def _repetible(panel, clave, extras):
+    """SDK 1.74: las filas de un «repetible»: un renglón por fila con un editor por subcampo, «✕» para quitarla y «＋» para
+    sumar otra (con los topes de `minimo` y `maximo`). Guarda [{subcampo: valor}, …]; una expresión se toma al terminar de
+    escribirla (Enter o salir del campo)."""
+    campos, minimo, maximo = extras["campos"], extras.get("minimo", 0), extras.get("maximo", 8)
+    filas = deepcopy(panel.valores[clave])
+    w, rejilla = QWidget(), QGridLayout()
+    rejilla.setContentsMargins(0, 0, 0, 0)
+    mas = QPushButton("＋ Agregar")
+    mas.setToolTip("Agregar una fila")
+    caja = QVBoxLayout(w)
+    caja.setContentsMargins(0, 0, 0, 0)
+    caja.addLayout(rejilla)
+    caja.addWidget(mas)
+
+    def guardar():
+        panel._cambiar(clave, deepcopy(filas))
+
+    def editor(i, c):
+        sub, _etiqueta, tipo, ex = c[0], c[1], c[2], partes_campo(c)[3]
+        if tipo == "entero":
+            e = QSpinBox()
+            e.setRange(ex.get("minimo", 0), ex.get("maximo", 100000))
+            e.setValue(filas[i][sub])
+            e.valueChanged.connect(lambda v: (filas[i].__setitem__(sub, v), guardar()))
+        elif tipo == "casilla":
+            e = QCheckBox()
+            e.setChecked(filas[i][sub])
+            e.toggled.connect(lambda v: (filas[i].__setitem__(sub, bool(v)), guardar()))
+        elif tipo == "opciones":
+            e = QComboBox()
+            for k, texto in ex["opciones"].items():
+                e.addItem(texto, k)
+            e.setCurrentIndex(max(0, e.findData(filas[i][sub])))
+            e.currentIndexChanged.connect(lambda _n: (filas[i].__setitem__(sub, e.currentData()), guardar()))
+        else:                                                   # longitud, ángulo, escalar y texto
+            e = QLineEdit(str(filas[i][sub]))
+            e.editingFinished.connect(lambda: filas[i][sub] != e.text() and (filas[i].__setitem__(sub, e.text()), guardar()))
+        e.setToolTip(ex.get("ayuda") or c[1])
+        return e
+
+    def quitar(i):
+        del filas[i]
+        reconstruir()
+        guardar()
+
+    def reconstruir():
+        while rejilla.count():
+            viejo = rejilla.takeAt(0).widget()
+            viejo.setParent(None)         # ya no es hijo (un deleteLater solo no lo saca hasta el próximo ciclo)
+            viejo.deleteLater()
+        for j, c in enumerate(campos):
+            rejilla.addWidget(QLabel(c[1]), 0, j)
+        for i in range(len(filas)):
+            for j, c in enumerate(campos):
+                rejilla.addWidget(editor(i, c), i + 1, j)
+            x = QToolButton()
+            x.setText("✕")
+            x.setToolTip("Quitar esta fila")
+            x.setEnabled(len(filas) > minimo)
+            x.clicked.connect(lambda _c=False, i=i: quitar(i))
+            rejilla.addWidget(x, i + 1, len(campos))
+        mas.setEnabled(len(filas) < maximo)
+
+    def agregar():
+        filas.append(nueva_fila(extras))
+        reconstruir()
+        guardar()
+
+    mas.clicked.connect(agregar)
+    reconstruir()
+
+    def poner_filas(valor):          # escrita desde un evento: se ve sin avisar de nuevo
+        filas[:] = deepcopy(valor)
+        reconstruir()
+
+    w.poner = poner_filas
+    return w
 
 
 def _celdas(panel, clave, extras):

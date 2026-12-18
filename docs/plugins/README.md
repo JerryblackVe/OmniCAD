@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.60** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.78** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -170,7 +170,7 @@ puede cambiar sin aviso.
 |---|---|
 | Declarar | `Plugin` |
 | Pasos del timeline | `Operacion`, `Compuesta` (SDK 1.11), `OperacionMotor` (SDK 1.15), `ErrorOperacion`, `aplicar_resultado` |
-| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.volumen`, `geo.centro_masa`, `geo.es_valida`, `geo.longitud` (SDK 1.20), `geo.caja_envolvente` (`((x0, y0, z0), (x1, y1, z1))`, o `None` si la forma está vacía), `geo.booleano` (`unir`, `cortar`, `intersecar`; SDK 1.47), `geo.desfasar_cara` (offset de una cara plana: > 0 la agranda, < 0 la achica, los agujeros al revés), `geo.solevar` (Loft entre caras o alambres: `reglada`, `cerrada`) y `geo.texto_a_caras` (las letras de un texto como caras en el plano XY, listas para extruir) (SDK 1.50), `geo.cara_plana(contorno, plano="XY", desplazamiento=0)` (cara plana desde vértices `(x, y)` o `(x, y, curvatura)`; la curvatura de DXF `tan(ángulo/4)` curva el tramo hacia el vértice siguiente, 1 = semicírculo, positiva a la derecha del sentido; el sentido horario o antihorario da igual; error claro si el contorno se cruza), `geo.chaflan(forma, distancia, aristas=None)` y `geo.empalme(forma, radio, aristas=None)` (`aristas` es un selector de texto como `">Z"` o `"|Z"`, o `None` para todas) (SDK 1.53; se anuncia como capacidad `geo_cara_chaflan_empalme`). Con una distancia igual o mayor que la altura de la cara el kernel rechaza el chaflán |
+| Geometría | `geo.caja`, `geo.cilindro`, `geo.extruir`, `geo.cortar_varias`, `geo.unir_todos`, `geo.trasladar`, `geo.rotar(forma, punto, eje, angulo_grados)` (gira alrededor del eje que pasa por `punto`, ángulo en grados) y `geo.transformar(forma, matriz)` (matriz 4×4 rígida o con escala uniforme) (SDK 1.69; capacidad `geo_rotar_transformar`), `geo.volumen`, `geo.centro_masa`, `geo.es_valida`, `geo.longitud` (SDK 1.20), `geo.caja_envolvente` (`((x0, y0, z0), (x1, y1, z1))`, o `None` si la forma está vacía), `geo.booleano` (`unir`, `cortar`, `intersecar`; SDK 1.47), `geo.desfasar_cara` (offset de una cara plana: > 0 la agranda, < 0 la achica, los agujeros al revés), `geo.solevar` (Loft entre caras o alambres: `reglada`, `cerrada`) y `geo.texto_a_caras` (las letras de un texto como caras en el plano XY, listas para extruir) (SDK 1.50), `geo.cara_plana(contorno, plano="XY", desplazamiento=0)` (cara plana desde vértices `(x, y)` o `(x, y, curvatura)`; la curvatura de DXF `tan(ángulo/4)` curva el tramo hacia el vértice siguiente, 1 = semicírculo, positiva a la derecha del sentido; el sentido horario o antihorario da igual; error claro si el contorno se cruza), `geo.largo_ruta(aristas)` y `geo.punto_en_ruta(aristas, distancia, absoluta=False)` (punto y tangente a una distancia a lo largo de una arista, un alambre o una cadena de aristas; 0 a 1 o mm; mide por largo de curva; SDK 1.70, capacidad `geo_ruta`), `geo.dividir_cuerpo(forma, herramienta, *, extender=True)` (parte un sólido con una cara —por ejemplo la de `geo.cara_plana`, extendida si `extender`—, con otro cuerpo o con una lista de caras; devuelve la lista de piezas ordenadas por su centro; error claro si la herramienta no lo atraviesa; SDK 1.71, capacidad `geo_dividir_cuerpo`), `geo.chaflan(forma, distancia, aristas=None)` y `geo.empalme(forma, radio, aristas=None)` (`aristas` es un selector de texto como `">Z"` o `"|Z"`, o `None` para todas) (SDK 1.53; se anuncia como capacidad `geo_cara_chaflan_empalme`). Con una distancia igual o mayor que la altura de la cara el kernel rechaza el chaflán |
 | Selección y referencias | `resolver_perfiles`, `resolver_seleccion`, `dependencias_de`, `como_plano`, `como_eje`, `como_punto` |
 | Campos | `celdas_validas` (SDK 1.40): comprueba y ordena lo que llega a un campo «celdas» |
 | Asas | `Flecha`, `AsaRadial`, `Angulo`, `AnilloAngulo`, `CajaValor`, `Triada` (SDK 1.28), `AsaPropia` (SDK 1.24), `AsaBoceto` |
@@ -228,6 +228,75 @@ No hace falta `geo` para esos comandos: una `Compuesta` los usa como pasos. Los 
 En una `@plugin.herramienta`, `sesion.avisar("texto")` suma un aviso sin cancelar nada: la llamada termina bien y el
 aviso llega en `avisos` del resultado (por MCP y CLI), una sola vez aunque lo repitas. Para fallar, `error(...)`.
 
+### Lo que existe y está escondido (P-545)
+
+Cosas que ya hace OmniCAD y que no se ven en las tablas de arriba. Todas comprobadas en el código.
+
+**Cuerpos con id estable.** `estado.nuevo_cuerpo(self.id, forma, k=N)` crea el cuerpo `<id del paso>.cN` (si ese número ya
+está usado, sigue con el siguiente libre). Sin `k` cuenta los cuerpos del paso en cada llamada: con muchas copias seguidas
+pasá `k=i + 1`: la copia `i` se llama siempre igual (`op5.c1`, `op5.c2`…) aunque cambie la cantidad, y los pasos que la
+citan por id siguen apuntando a ella. Además B-425 midió que no contar cada vez ahorra tiempo (5000 copias tardaban 2 s solo en contar).
+
+**Copias que se ven como el original.** Una copia no hereda el aspecto sola: pasale al crearla lo que el original tiene
+(`nuevo_cuerpo` acepta `apariencia`, `material`, `componente` y `origen`, todos opcionales). `origen=(original.id, *original.origen)`
+anota de qué cuerpo sale; con eso el color, el material y el acabado que la persona le puso al original después también
+llegan a la copia, como en la simetría o el patrón de OmniCAD:
+
+```python
+def ejecutar(self, estado, ctx):
+    original = estado.cuerpos[self.p["cuerpo"]]
+    for i in range(int(self.p["cantidad"])):
+        estado.nuevo_cuerpo(self.id, geo.trasladar(original.forma, (30 * (i + 1), 0, 0)), k=i + 1,
+                            apariencia=original.apariencia, material=original.material,
+                            componente=original.componente, origen=(original.id, *original.origen))
+```
+
+**Repetir sobre una ruta sin programarlo.** El paso `patron` de una `Compuesta` ya sabe repartir copias en una ruta
+(`"forma_patron": "ruta"`), girarlas siguiendo la ruta (`"orientacion": "direccion_ruta"`) y empezar en un punto de ella
+(`"inicio"`, de 0 a 1 del largo de la ruta, donde queda el original). `n1` es la cantidad y `d1` la distancia total entre
+la primera y la última copia (o la separación entre copias con `"distribucion": "espaciado"`). Si alguna copia caería
+pasado el extremo de la ruta no se crea y el paso avisa:
+
+```python
+def pasos(self, v, estado):
+    return [{"tipo": "primitiva", "params": {"forma": "caja", "ancho": "5 mm", "largo": "5 mm", "alto": "5 mm"}},
+            {"tipo": "patron", "params": {"forma_patron": "ruta", "cuerpos": ["$cuerpo"], "ruta": v["ruta"],
+                                          "n1": 4, "d1": "60 mm", "orientacion": "direccion_ruta", "inicio": "0.25"}}]
+```
+
+El mismo paso, con `"objeto": "construccion"` y `"construccion": [ids]`, repite planos, ejes y puntos de construcción; con
+`"objeto": "operaciones"` y `"pasos": [ids]`, repite la herramienta de pasos anteriores (un agujero, un corte).
+`describe_operation` con `type="patron"` lista todos los parámetros.
+
+**Proyectar sobre una cara curva con OCP.** `geo.cara_plana` y «En cara» solo conocen caras planas. Para una cilíndrica,
+cónica o libre, el kernel ya lo resuelve: `BRepProj_Projection` proyecta un alambre sobre la cara a lo largo de una
+dirección y devuelve un alambre por cada lado que el rayo atraviesa (en un cilindro, uno del lado de la persona y otro
+del opuesto: quedate con el que necesitás). Es OCP directo, así que valen las advertencias de «¿Puedo usar OCP?»:
+
+```python
+from OCP.BRepProj import BRepProj_Projection
+from OCP.gp import gp_Dir
+
+def proyectar(alambre, cara, direccion):
+    """Los alambres que salen de proyectar `alambre` sobre `cara` a lo largo de `direccion` (x, y, z)."""
+    proyeccion, salida = BRepProj_Projection(alambre, cara, gp_Dir(*direccion)), []
+    while proyeccion.More():
+        salida.append(proyeccion.Current())
+        proyeccion.Next()
+    return salida
+```
+
+Para una cara **cilíndrica o cónica** hay algo más corto y que conserva las medidas: `sdk.geo.mapa_de_cara(cara, ancla)`
+(SDK 1.78, capacidad `geo_mapa_de_cara`) da un mapa entre una hoja plana (x, y en mm, con su origen en `ancla`, un punto de la
+cara) y la cara: `mapa.a_cara(puntos_2d)` lleva puntos de la hoja a la cara y `mapa.a_hoja(puntos_3d)` los trae de vuelta, y un
+segmento de la hoja mide en la cara lo mismo. `mapa.limite_x` es el ancho (mm, a cada lado del ancla) que cabe sin pasar de
+media vuelta. En un cilindro `x` corre por la circunferencia e `y` por el eje; en un cono, `y` sigue la generatriz. La esfera y
+la forma libre no tienen mapa (error claro): ahí sirve la proyección de arriba.
+
+Para pasar de un punto a las coordenadas (u, v) de cualquier cara está `GeomAPI_ProjectPointOnSurf(gp_Pnt(*punto),
+BRep_Tool.Surface_s(cara))` (`LowerDistanceParameters()` da `u, v`; `Value(i)` el punto más cercano). Un lado de la
+cara que mira hacia otra parte, o una dirección paralela a la cara, devuelve cero alambres: comprobalo antes de usar el resultado.
+
 ### Asas
 
 La tabla de «Qué puede importar un plugin» las lista todas, con `AsaPropia`, `Triada` y `AsaBoceto`; cómo se usan,
@@ -241,6 +310,40 @@ donde `"base"` es el campo de selección de la tarjeta (o un punto `(x, y, z)`) 
 El dibujo del resultado va en `visor` con `sdk.EnVista` (ver «Asas en la vista»). Un campo `deslizador` admite la misma
 asa propia (`mover` escribe el número, dentro de sus topes y con sus decimales). Un `rango` también, pero pide `donde`
 (la medida) y `mover`, que devuelve `{campo: [desde, hasta]}` con desde ≤ hasta; ninguno de los dos lleva caja de valor.
+
+### Filas que la persona suma y quita (SDK 1.74)
+
+Un campo `repetible` es una lista de filas del mismo molde, para lo que no se sabe cuántas veces se pide (varias
+direcciones, varios cortes). Cuenta como **un** campo de la tarjeta. Cada subcampo es `(clave, etiqueta, tipo, extras)` con
+un `defecto` obligatorio; los tipos son `longitud`, `angulo`, `escalar`, `entero`, `casilla`, `texto` y `opciones` (los
+extras que entiende cada uno son los de siempre: `minimo` y `maximo` del entero, `opciones`, `ayuda`); hasta 5 subcampos
+por fila y hasta 16 filas:
+
+```python
+@plugin.operacion
+class Cortes(Operacion):
+    TIPO = "plugin_mis_cortes__cortes_v1"
+    ETIQUETA, ICONO = "Cortes", "C"
+    PARAMS = {"filas": [{"cantidad": 3, "paso": "10 mm"}]}          # sin EXPRESIONES: las de cada fila las evalúa `ejecutar`
+
+    def ejecutar(self, estado, ctx):
+        for fila in sdk.repetible_valido(self.p["filas"], EXTRAS):  # una copia comprobada; lanza ValueError con el motivo
+            paso = ctx.evaluar(fila["paso"])                        # milímetros, siguiendo a los parámetros
+            ...
+
+EXTRAS = {"minimo": 1, "maximo": 6, "campos": [
+    ("cantidad", "Cantidad", "entero", {"minimo": 1, "maximo": 50, "defecto": 3}),
+    ("paso", "Paso", "longitud", {"defecto": "10 mm"})]}
+plugin.comando(Cortes, [("filas", "Direcciones", "repetible", EXTRAS)], icono="caja", ayuda="Cortes en filas.")
+```
+
+- Por MCP y CLI se manda la lista entera, `"filas": [{"cantidad": 2, "paso": "5 mm"}, …]`; si una fila no encaja el error
+  dice cuál (`La fila 2: valor inválido en «Cantidad»`).
+- La `vista` y los eventos del plugin reciben las filas con las longitudes, ángulos y escalares ya en mm y grados
+  (`None` donde la expresión no vale); `sdk.repetible_evaluado(filas, extras, evaluar)` hace lo mismo a mano.
+- Límites: el campo no lleva subcampos de selección (caras, aristas…); las expresiones de las filas no se reescriben si
+  renombrás un parámetro (el campo no entra en `EXPRESIONES`: evalualas en `ejecutar`); y se anuncia como capacidad
+  `campo_repetible`.
 
 ### Una grilla de celdas
 
@@ -516,12 +619,14 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | `caras`, `aristas`, `vertices` | Elegir una o más | `[]` (lista de referencias) | No |
 | `cara_plana`, `perfil`, `curva_boceto`, `plano`, `eje`, `punto` (SDK 1.2) | Elegir una | `None` | No |
 | `caras_planas`, `perfiles`, `curvas_boceto`, `planos`, `ejes`, `puntos` (SDK 1.2) | Elegir una o más | `[]` | No |
+| `componente`, `boceto` y `componentes`, `bocetos` (SDK 1.73) | Elegir uno o más componentes (en el navegador) o bocetos enteros (en el navegador o tocando su paso en el timeline) | `None` o `[]`; `{"tipo": "componente", "componente": <id>}` y `{"tipo": "boceto", "boceto": <id>}` | No |
 | Una tupla: `("perfil", "cara_plana")` (SDK 1.2) | Cualquiera de esos tipos | `None`, o `[]` si van en plural | No |
 | `color` (SDK 1.12) | Muestra de color | `"#rrggbb"` | No |
 | `deslizador` (SDK 1.12) | Número con deslizador | Un número entre `minimo` y `maximo` (obligatorios) | No |
 | `archivo` (SDK 1.12) | Botón que abre el diálogo del sistema | `""` | No |
 | `calculado` (SDK 1.12) | Un texto que se rehace solo | No va en `PARAMS` | No |
 | `rango` (SDK 1.20) | Dos topes, «de … a …» | `[desde, hasta]` entre `minimo` y `maximo` (obligatorios) | No |
+| `repetible` (SDK 1.74) | Filas que la persona suma («＋ Agregar») y quita («✕»), cada una con sus subcampos | Una lista de filas `[{subcampo: valor}, …]`, de `minimo` a `maximo` (hasta 16); extras obligatorios `campos` y, si querés, `minimo` (0 por defecto) y `maximo` (8 por defecto) | No |
 | `celdas` (SDK 1.40) | Una rejilla de celdas que se prenden y apagan con un clic | `[[columna, fila], …]` ordenado y desde 0, dentro de `columnas` y `filas` (extras obligatorios, de 1 a 16) | No |
 
 - `plano` también acepta una cara plana; `eje`, una arista o línea rectas y la cara de un cilindro o cono; `punto`,
@@ -529,6 +634,9 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
   la referencia es `{"tipo": "operacion", "id": <id del paso>, "nombre": <nombre>}` y se elige **tocando el paso
   en el timeline** con el campo activo; al resolverla, la entidad trae el compuesto de los cuerpos que ese paso
   dejó en el estado (`ent.tipo == "operacion"`, con `ent.op_id`, `ent.nombre_op` y `ent.tipo_cuerpo_op`).
+- Desde SDK 1.73, `componente`/`componentes` y `boceto`/`bocetos` (capacidad `componentes_y_bocetos_en_seleccion`): al resolverlos
+  con `resolver_seleccion`, un componente trae en `.forma` todos sus cuerpos y los de sus hijos (un compuesto) y un boceto entero
+  trae `.plano` y `.boceto` (el boceto resuelto, con sus `perfiles`). Por MCP y CLI se manda la referencia completa; con un id de `find_*` no, porque no tiene.
 - En una tupla van todos en singular o todos en plural.
 
 - Extra `ayuda`: el texto del tooltip del campo, para todos los tipos.
@@ -683,6 +791,12 @@ Desde SDK 1.67, `direccion_de="otra_seleccion"` separa el ancla de la dirección
 (siempre visible si ese campo tiene algo) y draguea hacia la dirección que marca otro campo de selección;
 si ese campo está vacío, manda el vector de `direccion` (p. ej. `(1, 0, 0)`).
 
+Desde SDK 1.75, `direccion` también puede ser una función `direccion(valores) -> (x, y, z)` (capacidad
+`asa_direccion_calculada`): el asa sigue una dirección que el plugin calcula con lo que hay en la tarjeta, por ejemplo la
+perpendicular a la de otra fila. `valores` es lo mismo que recibe `donde` (las expresiones ya en mm y grados); la dirección
+se normaliza y se vuelve a pedir cada vez que cambia la tarjeta. Si la función falla o no devuelve un vector no nulo de tres
+números, el asa no se dibuja (no hay error en pantalla). No se combina con `direccion_de`.
+
 | Guía | Se arrastra | `medida` (lo que recibe `mover` y devuelve `donde`) |
 |---|---|---|
 | `"recta"` | Sobre una recta que sale del ancla en `direccion` | mm |
@@ -761,6 +875,28 @@ El extra `visor` pone un campo de la tarjeta, o un botón, flotando al lado de s
   «ocupada», sin porcentaje). Se relee cada medio segundo mientras la tarjeta está abierta: sirve para el avance de una tarea.
   Si la función falla, el control muestra «⚠ No disponible» y la tarjeta sigue andando. Son controles de la tarjeta: un agente
   no los necesita (no cambian ningún valor), por eso no tienen herramienta MCP ni CLI.
+
+**Botones que crea la `vista` (SDK 1.77, capacidad `vista_con_botones_y_pantalla`).** Los controles de arriba son fijos: uno por
+campo. Cuando hace falta uno por copia, por celda o por lo que haya (más de 16), la función `vista(valores, estado)` puede devolver
+`sdk.BotonVista` mezclados con los dibujos: OmniCAD los pone flotando mientras la tarjeta está abierta y los rehace solo cuando
+cambian. Hasta 200; cada uno con un punto `(x, y, z)` (no un campo), un texto de hasta 30 letras y su `poner`, que escribe los campos
+de la tarjeta. Como `poner` se calcula con los valores de ahora, un botón puede ser un interruptor sin guardar estado aparte:
+
+```python
+def vista(valores, estado):
+    activas = set(valores["suprimidas"])                       # un campo de la tarjeta con los números de copia apagados
+    return tuple(sdk.BotonVista(centro(i), "☐" if i in activas else "☑",
+                                {"suprimidas": sorted(activas ^ {i})}) for i in range(valores["cantidad"]))
+```
+
+Un agente los ve en `send_plugin_input`, `card.preview.buttons` (`text`, `anchor`, `set`). Si la `vista` falla o devuelve más de 200, la
+tarjeta muestra el aviso en un renglón y sigue.
+
+**De la vista a la pantalla y selección por ventana (SDK 1.77).** Un evento de puntero de la vista trae `detalle["camara"]`
+(`{"mvp": matriz 4×4, "ancho", "alto"}`). `sdk.a_pantalla(puntos, detalle["camara"])` da dónde cae cada punto 3D en píxeles
+(`None` si queda detrás de la cámara) y `sdk.en_ventana(puntos, detalle["camara"], esquina_a, esquina_b)` los índices que caen dentro
+de un rectángulo de pantalla: con `presionar` y `soltar` (sus `pixel`) un plugin arma su propia selección por ventana de lo que
+dibujó, sin que OmniCAD sepa elegirlo. Por MCP y CLI, `send_plugin_input` acepta `camara` en cada evento.
 
 ### Herramientas de boceto
 
@@ -897,6 +1033,9 @@ def tapa(sesion, valores):
 - `sdk.llamar(sesion, nombre, args)` devuelve el resultado de la herramienta y, si falla, lanza el error: al
   usuario le sale en un renglón y **no queda nada hecho**. Anda también dentro de una `@plugin.herramienta`.
 - Dentro de una acción no se puede deshacer, rehacer ni abrir, cambiar o cerrar documentos.
+- Un boceto que crea una acción (`create_sketch` y `draw_*`) es un paso `boceto` real del timeline: lo ves y lo editás con el editor
+  de bocetos, con sus cotas y restricciones, y deshacer lo saca junto con el resto (el ejemplo `05_accion` lo hace). Una operación
+  (`ejecutar`) no puede sumar pasos: ahí solo hay `sdk.Trazo` sobre un boceto existente.
 - Para los agentes, un campo de cara o arista también acepta el id de `find_faces` / `find_edges` (SDK 1.23):
   `values={"cara": "Cuerpo1/F6"}`.
 - La función **puede correr más de una vez** (un cálculo largo pasa a segundo plano y se repite): primero los
@@ -1230,7 +1369,10 @@ SDK 1.42: si hay una tarjeta de plugin abierta (una tarjeta de `@plugin.comando`
 `detalle["tarjeta"]`, y `tarjeta.escribir(campo=valor, …)` cambia esos campos como si la persona los escribiera: se
 comprueban como en MCP y CLI (un campo que no existe, de solo lectura, oculto por `visible_si` (uno con `oculto: True` sí se escribe), en gris o de otro tipo lanza
 `ValueError` con el motivo y no cambia nada) y la previa se recalcula una sola vez. `tarjeta.comando` es el tipo de la
-operación y `tarjeta.valores` una copia de lo que tiene cada campo ahora. Sin tarjeta abierta vale `None`. Aceptar o
+operación y `tarjeta.valores` una copia de lo que tiene cada campo ahora. Desde SDK 1.76, `tarjeta.estado_previo` es el modelo **antes** del
+paso de la tarjeta (capacidad `estado_previo_en_evento`): al editar un paso que ya existe, `doc.estado_final` trae también su
+resultado y lo que le sigue, y un evento que mide el modelo (centros, bordes) lo mediría corrido; con el estado previo no. Sin
+tarjeta abierta vale `None`. Aceptar o
 cancelar la tarjeta la cierra como siempre (un solo paso de deshacer; Esc/Cancelar no deja nada). Escribir pide el
 permiso «cambia» de un plugin aislado.
 
@@ -1245,7 +1387,8 @@ def al_puntero(doc, detalle):
 
 Para probarlos sin mouse, `send_plugin_input` (MCP y CLI) manda esos mismos diccionarios, en orden. Con `card` arma una
 tarjeta sin ventana: `{"command": "plugin_<ID>__<operación>", "values": {…}, "accept": false}`; los eventos la escriben,
-la respuesta trae `card.values` y, con `accept: true`, la tarjeta se acepta (un solo paso de deshacer; sin `accept` el
+la respuesta trae `card.values`, `card.preview` (SDK 1.72: los dibujos que la `vista` del plugin pintaría con esos valores, o
+el error de esa función; capacidad `previa_en_prueba_de_agente`) y, con `accept: true`, la tarjeta se acepta (un solo paso de deshacer; sin `accept` el
 diseño no cambia):
 
 ```bash

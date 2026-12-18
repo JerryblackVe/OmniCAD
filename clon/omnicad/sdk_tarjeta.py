@@ -11,16 +11,24 @@ from . import sdk_acciones
 class Tarjeta:
     """`comando`: el tipo de operación de la tarjeta; `valores`: una copia de lo que tiene cada campo ahora."""
 
-    def __init__(self, comando, campos, params, valores, doc, aplicar):
+    def __init__(self, comando, campos, params, valores, doc, aplicar, indice=None):
         self.comando = comando
         self._campos = tuple(tuple(c) for c in campos)
         self._params = {**params, **valores}
+        self._defectos = params
         self._valores = valores
         self._doc, self._aplicar = doc, aplicar
+        self._indice = indice      # cuántos pasos van antes del que abre la tarjeta (None: los que hay hasta el marcador)
 
     @property
     def valores(self):
         return deepcopy(self._valores)
+
+    @property
+    def estado_previo(self):
+        """P-541: el modelo ANTES del paso de esta tarjeta. Al editar un paso que ya existe, `doc.estado_final` ya trae su
+        resultado: contar desde ahí corre lo que el plugin mide (centros, bordes). Esto no."""
+        return self._doc.estado_en(self._doc.marcador if self._indice is None else self._indice)
 
     def escribir(self, **campos):
         """Cambia esos campos. Lanza ValueError con el motivo si alguno no existe, es de solo lectura, está oculto o en
@@ -43,3 +51,40 @@ class Tarjeta:
         cambios = {k: validos[k] for k in campos}
         self._aplicar(cambios)
         self._valores.update(cambios)
+
+    def vista(self):
+        """P-544: lo que dibujaría la `vista` del plugin con lo que tiene la tarjeta ahora (los mismos valores que le llegan
+        en la ventana: las expresiones ya en mm y grados, y lo que no se ve o está en gris con su valor de fábrica).
+        Devuelve `(botones, dibujos)` (SDK 1.77: los `BotonVista` que la vista crea y lo demás), vacíos si el comando no
+        declaró `vista`. Un fallo de la función o un dibujo inválido es `ValueError`."""
+        from . import sdk, sdk_vista
+        from .timeline.operaciones import Contexto
+        from .timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
+        funcion = sdk.VISTAS.get(self.comando)
+        if funcion is None:
+            return (), ()
+        unidades, ctx, valores = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}, Contexto(
+            self._doc.parametros.valores()), {}
+
+        def evaluar(valor, tipo):
+            try:
+                return ctx.evaluar(valor, unidades[tipo])
+            except ErrorExpresion:
+                return None
+
+        activos = sdk._campos_activos(self._campos, self._valores)
+        for campo in self._campos:
+            clave, _etiqueta, tipo, _extras = sdk.partes_campo(campo)
+            if tipo == "calculado":
+                continue
+            valor = self._valores[clave] if clave in activos else self._defectos[clave]
+            if tipo in unidades:
+                valor = evaluar(valor, tipo)
+            elif tipo == "repetible":
+                valor = sdk.repetible_evaluado(valor, sdk.partes_campo(campo)[3], evaluar)
+            valores[clave] = deepcopy(valor)
+        try:
+            botones, dibujos = sdk_vista.separar_botones(funcion(valores, self._doc.estado_final.copia()))
+            return botones, sdk_vista.validar(dibujos)
+        except Exception as exc:
+            raise ValueError(f"La vista del plugin falló: {exc}") from None

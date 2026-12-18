@@ -1,6 +1,23 @@
 ## Registro
 - **2026-12-18 · P-521/P-516 (siguen Parcial).** Linux de punta a punta con numpy y OpenCascade confinados, probado (`test_p521_confinamiento`). Faltan app congelada (Windows) y macOS (sin Mac); firma de .whl espera decisión.
 - **2026-12-18 · B-1295.** El test de confinamiento Linux fallaba porque el conftest finge «win-amd64» y el aislamiento exige «linux-x64»: el fixture de `test_p521_confinamiento` la restaura en Linux. 4/4 verdes, ruff OK.
+- **2026-12-18 · Traspaso SDK de plugins (oracle-sdk).** Hecho y commiteado: B-1295, P-536/537/562/545/544/538/539/548/541/540 (SDK 1.69 a 1.77), P-543 Parcial (1.78), P-542 Bloqueado, P-521/P-516 Parcial.
+  Ramas: integrar item/P-542 (tope de la cadena), item/B-1295 e item/P-521b; ya juntadas con main 08fe70ec. Mi fila de «repetible» es P-564 (P-563 es de main).
+  Falta: P-563 (malla coloreada por campo escalar): sdk_vista.py (dibujo nuevo, color por vértice), ui/vista_plugins.py, herramienta en api/, test, doc, rama item/P-563 sobre item/P-542.
+  Ojo: mejoras.md y ahora.md están en CRLF en main; editar con newline="" y reaplicar filas por ID. Tests del SDK: scratchpad sdk_tests.sh (turno, ~5 min); rojos conocidos: B-1265.
+  Pendiente de Gerardo: P-542 (A acción / B sdk.nuevo_boceto) y firma de .whl (P-516). No se miró la UI en Windows (P-538/539/540).
+- **2026-12-18 · P-542 (Bloqueado).** Boceto real y editable ya sale de una acción (`sdk.llamar`, test_sdk_acciones); desde `ejecutar` es decisión de Gerardo (A acción / B `sdk.nuevo_boceto`). Fila actualizada, sin código.
+- **2026-12-18 · P-543 (Parcial).** `sdk.geo.mapa_de_cara` (SDK 1.78): hoja ↔ cilindro/cono sin deformar (`nucleo/envolver.py`, F0 del plan). Falta F0.2 (Repujado), F1-F3, F4. `test_p543_mapa_de_cara.py`.
+- **2026-12-18 · P-540.** SDK 1.77: la `vista` crea hasta 200 `BotonVista`, `detalle["camara"]` + `sdk.a_pantalla`/`en_ventana`, `card.preview.buttons`. `test_p540_vista_dinamica.py`.
+- **2026-12-18 · P-541.** `tarjeta.estado_previo` (SDK 1.76): el modelo antes del paso, legible por plugins aislados (`LECTURAS`). `test_p541_estado_previo.py`.
+- **2026-12-18 · P-548.** `sdk.AsaPropia(direccion=función)` (SDK 1.75, capacidad `asa_direccion_calculada`): dirección calculada con los valores de la tarjeta; si falla, sin asa. `test_p548_asa_direccion_calculada.py`.
+- **2026-12-18 · P-539.** Campo «repetible» (SDK 1.74): filas con subcampos simples, «＋/✕», tope 16, MCP/CLI, vista y eventos con mm. Sigue P-564 (selección en filas). `test_p539_repetible.py` 16 OK.
+- **2026-12-18 · P-538.** Selección de componente(s) y boceto(s) enteros (SDK 1.73): `sdk.py` + `elegir_boceto` toma el boceto con el filtro «boceto». Los pasos ya estaban (1.66). `test_p538_seleccion_componente_boceto.py`.
+- **2026-12-18 · P-544.** `send_plugin_input` con `card` devuelve `card.preview` (dibujos de la `vista` del plugin, SDK 1.72): `Tarjeta.dibujos` en `sdk_tarjeta.py`. `test_p544_previa_por_mcp.py`; doc de agentes regenerada.
+- **2026-12-18 · P-545.** Guía de plugins: «Lo que existe y está escondido» (`nuevo_cuerpo(k=)`, `origen`, patrón en ruta, proyección OCP en cara curva), con su test. `test_p545_recetario_escondido.py`.
+- **2026-12-18 · P-562.** `sdk.geo.dividir_cuerpo` (SDK 1.71): parte un sólido con una cara (extendida) o un cuerpo; devuelve las piezas. `test_p562_geo_dividir.py`.
+- **2026-12-18 · P-537.** `sdk.geo.largo_ruta` y `punto_en_ruta` (punto y tangente por largo de curva, SDK 1.70). Una ruta vacía ya no tumba el kernel (`_alambre`). `test_p537_geo_ruta.py`.
+- **2026-12-18 · P-536.** `sdk.geo.rotar` y `sdk.geo.transformar` (SDK 1.69, capacidad `geo_rotar_transformar`): las del núcleo, sin OCP en el plugin. `test_p536_geo_rotar.py` y firmas en `test_sdk_firmas.py`.
 - **2026-12-17 · Integración B-1172/B-1174.** Merge 14f6289f en main (sin push). Windows (regla 20): Atajos, Cinta y selectores de Exportar/Importar bien en claro y oscuro, 100 y 150 %; capturas en `evidencias/B-1172/`. Nuevas: B-1297, B-1298.
 - **2026-12-17 · P-551.** Con AppContainer, el archivo elegido en un campo «archivo» se abre al plugin (solo lectura) al elegirlo, no al Aceptar: la previa lo lee ya (`sdk.abrir_para_vista`, `ui/comandos/plugins._archivo`). Guardar y carpeta siguen al Aceptar. `tests/test_p551_abrir_al_elegir.py`.
 - **2026-12-17 · B-1293.** El test escribía un motor falso sin cabecera y en Linux el paquete exige ELF x86-64: ahora el motor falso lleva una (solo en Linux; Windows igual). `test_sdk_comandos_nativos`.
