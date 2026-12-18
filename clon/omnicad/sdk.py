@@ -32,7 +32,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.77"
+VERSION_SDK = "1.78"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -452,6 +452,7 @@ CAPACIDADES = {
     "previa_en_prueba_de_agente": "1.72", "componentes_y_bocetos_en_seleccion": "1.73",
     "campo_repetible": "1.74", "asa_direccion_calculada": "1.75",
     "estado_previo_en_evento": "1.76", "vista_con_botones_y_pantalla": "1.77",
+    "geo_mapa_de_cara": "1.78",
 }
 
 
@@ -2648,7 +2649,7 @@ def _temas_ui():
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
         "es_valida", "longitud", "caja_envolvente", "booleano", "desfasar_cara", "solevar",
         "texto_a_caras", "rotar", "transformar")
-_GEO_SDK = ("cara_plana", "chaflan", "empalme", "largo_ruta", "punto_en_ruta", "dividir_cuerpo")     # P-501 · viven en sdk_geo.py
+_GEO_SDK = ("cara_plana", "chaflan", "empalme", "largo_ruta", "punto_en_ruta", "dividir_cuerpo", "mapa_de_cara")     # P-501 · viven en sdk_geo.py
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",

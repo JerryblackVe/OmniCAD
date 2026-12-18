@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.77** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.78** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -286,7 +286,14 @@ def proyectar(alambre, cara, direccion):
     return salida
 ```
 
-Para pasar de un punto a las coordenadas (u, v) de la cara está `GeomAPI_ProjectPointOnSurf(gp_Pnt(*punto),
+Para una cara **cilíndrica o cónica** hay algo más corto y que conserva las medidas: `sdk.geo.mapa_de_cara(cara, ancla)`
+(SDK 1.78, capacidad `geo_mapa_de_cara`) da un mapa entre una hoja plana (x, y en mm, con su origen en `ancla`, un punto de la
+cara) y la cara: `mapa.a_cara(puntos_2d)` lleva puntos de la hoja a la cara y `mapa.a_hoja(puntos_3d)` los trae de vuelta, y un
+segmento de la hoja mide en la cara lo mismo. `mapa.limite_x` es el ancho (mm, a cada lado del ancla) que cabe sin pasar de
+media vuelta. En un cilindro `x` corre por la circunferencia e `y` por el eje; en un cono, `y` sigue la generatriz. La esfera y
+la forma libre no tienen mapa (error claro): ahí sirve la proyección de arriba.
+
+Para pasar de un punto a las coordenadas (u, v) de cualquier cara está `GeomAPI_ProjectPointOnSurf(gp_Pnt(*punto),
 BRep_Tool.Surface_s(cara))` (`LowerDistanceParameters()` da `u, v`; `Value(i)` el punto más cercano). Un lado de la
 cara que mira hacia otra parte, o una dirección paralela a la cara, devuelve cero alambres: comprobalo antes de usar el resultado.
 
