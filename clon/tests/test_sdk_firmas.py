@@ -23,6 +23,8 @@ FIRMAS = {
     "geo.cortar_varias": "(objetivo, formas, avisos=None)",
     "geo.unir_todos": "(formas)",
     "geo.trasladar": "(forma, vector)",
+    "geo.rotar": "(forma, punto, eje, angulo_grados)",
+    "geo.transformar": "(forma, matriz)",
     "geo.volumen": "(forma)",
     "geo.centro_masa": "(forma, superficie=False)",
     "geo.es_valida": "(forma)",

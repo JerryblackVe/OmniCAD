@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · P-536.** `sdk.geo.rotar` y `sdk.geo.transformar` (SDK 1.69, capacidad `geo_rotar_transformar`): las del núcleo, sin OCP en el plugin. `test_p536_geo_rotar.py` y firmas en `test_sdk_firmas.py`.
 - **2026-12-17 · Integración B-1172/B-1174.** Merge 14f6289f en main (sin push). Windows (regla 20): Atajos, Cinta y selectores de Exportar/Importar bien en claro y oscuro, 100 y 150 %; capturas en `evidencias/B-1172/`. Nuevas: B-1297, B-1298.
 - **2026-12-17 · P-551.** Con AppContainer, el archivo elegido en un campo «archivo» se abre al plugin (solo lectura) al elegirlo, no al Aceptar: la previa lo lee ya (`sdk.abrir_para_vista`, `ui/comandos/plugins._archivo`). Guardar y carpeta siguen al Aceptar. `tests/test_p551_abrir_al_elegir.py`.
 - **2026-12-17 · B-1293.** El test escribía un motor falso sin cabecera y en Linux el paquete exige ELF x86-64: ahora el motor falso lleva una (solo en Linux; Windows igual). `test_sdk_comandos_nativos`.
