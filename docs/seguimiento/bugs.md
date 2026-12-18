@@ -28,7 +28,6 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 | B-1243 | `PROJECT_LOG.md` tiene entradas del Registro repetidas (789 líneas distintas aparecen más de una vez) | Abierto | Baja | Dejar una copia de cada una y mover lo viejo a `docs/historial/` | `grep "^- \*\*20" PROJECT_LOG.md \| sort \| uniq -d \| wc -l` | 2026-12-16 |
 | B-1244 | Los tests de personalizar temas leen la carpeta real de temas del usuario: un tema propio los pone en rojo | Abierto | Baja | Apuntar la carpeta de temas a una temporal en los tests | `tests/test_sdk_personalizar.py` | 2026-12-16 |
 | B-1235 | Abrir un archivo guardado con un estilo visual (estilo, entorno o efectos) no lo muestra: la vista sigue con lo de las preferencias hasta que algo vuelva a leer el estado | Abierto | Baja | `_mostrar_documento` no llama a `aplicar_estado_visor`: que al poner un documento a la vista se aplique su `espacios["visor"]` | Prueba suelta (B-1234): `abrir_en_pestana` de un documento con `entorno: luz_calida` y `wireframe` deja `tema` y `sombreado_aristas` | 2026-12-14 |
-| B-1173 | Preferencias › Restablecer cambia todo de inmediato y Cancelar recupera solo una parte | Abierto | Media | Ofrecer el cambio como borrador, explicar su alcance y conservar lo anterior hasta confirmar | `clon/omnicad/ui/preferencias.py:202-206,1743-1757,1833-1839` | 2026-12-12 |
 | B-1175 | Apariencia › Cancelar deshace incluso el tamaño de texto ya aplicado | Abierto | Baja | Al aplicar con éxito renovar la referencia para Cancelar y probar los otros grupos con previa | `clon/omnicad/ui/preferencias.py:881-883,1743-1757,1817-1827` | 2026-12-12 |
 | B-1178 | Tarjetas › Aceptar sigue activo sin selección obligatoria o con Ancho 0, pero no puede crear el paso (P-209) | Abierto | Media | Distinguir entrada pendiente de valor inválido y vincular el botón a la validez. Probar recuperación al corregir | `clon/omnicad/ui/comando.py:293,538-541,2064-2078`; `ui/comandos/primitivas.py:183-188` | 2026-12-12 |
 | B-1179 | Modo simple › Patrón rectangular recuerda «Más opciones» abierto al reabrirlo en la misma sesión | Abierto | Baja | Limitar la memoria al modo experto; probar dos aperturas sin limpiar el conjunto entre ellas | `clon/omnicad/ui/comando.py:1026,1458`; `clon/tests/test_p247_modo_interfaz.py:84` | 2026-12-12 |
@@ -390,12 +389,6 @@ Crítico
 ### B-398 · La órbita gira fuera del origen en un documento vacío
 
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Visor › en un documento vacío la cruz de órbita (centro de giro, `visor3d.py` › `primitivas_centro_giro`, en `self.objetivo`) no queda en el origen: la cruz en (640,383) px y el origen en (708,397); la órbita gira alrededor de un punto vacío. En Fusion, Home centra el origen y la órbita gira alrededor de él **Queda:** Objetivo inicial y de Home = (0,0,0) sin geometría; con geometría, el centro de la caja de lo visible; que Ajustar y Home recentren el objetivo Hecho 2026-11-13 (E8). Queda: que Gerardo apruebe (evidencias/b398_2026-11-13/ y la decisión: con geometría, orbitar gira alrededor del centro del modelo aunque se haya desplazado a un detalle); con su OK, borrar la fila. **Evidencia:** Reporte de Gerardo (PC): `evidencias/reportes_pc/2026-11-13_cruz_orbita/` (`cruz_orbita.mp4`, `cruz_fuera_del_origen.jpg`)
-
-### B-1173 · Restablecer no espera confirmación
-
-- **Repro (0.4.0, Windows, Qt 6.12.0):** perfil temporal experto con Medir personalizado y en Favoritas, letra 150 %. En Atajos pulsar «Restablecer valores por defecto» y «Cancelar».
-- **Esperado / obtenido:** poder descartar el cambio global. Sin confirmación se borran el atajo y la cinta y cambia el modo a simple. Cancelar devuelve la letra a 150 %, pero no lo demás. También se pierden las personalizaciones al 100 %. `evidencias/revision_ux_2026-12-12/preferencias.json`.
-- **Causa / prueba:** `_restablecer` borra las claves y emite `aplicado`; `reject` solo revierte grupos con previa. Comparar el perfil completo antes y después de cancelar. **Esquive:** para una tecla, seleccionar su fila y usar la restauración individual.
 
 ### B-1175 · Cancelar revierte un cambio aplicado
 
