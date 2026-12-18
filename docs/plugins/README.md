@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.78** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.79** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -831,6 +831,7 @@ Un dibujo no es geometría: no se elige, no cuenta como paso y no se guarda. Coo
 | `sdk.Vector(desde, hasta)` | Flecha que solo se ve (la que se arrastra es el asa) |
 | `sdk.Medida(desde, hasta, texto=None)` | Cota; sin `texto`, la distancia en mm |
 | `sdk.Rotulo(punto, texto)` | Cartel |
+| `sdk.MallaDeCampo(vertices, triangulos, campo)` | Malla pintada con un campo escalar (SDK 1.79, capacidad `malla_de_campo`); `minimo`, `maximo`, `titulo`, `unidad`, `alfa` |
 
 Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 1000 dibujos (SDK 1.56; antes 200).
 
@@ -844,6 +845,18 @@ SDK 1.24:
   `sdk.resolver_perfiles`) y los devuelve en 3D.
 - `sdk.fantasma(forma)` (la forma casi transparente, `alfa=0.2`) y `sdk.silueta(forma)` (su borde visto desde la
   cámara, `ancho=2`): para mostrar un antes o un después sin crear un cuerpo.
+
+SDK 1.79 · `sdk.MallaDeCampo(vertices, triangulos, campo)` pinta sobre el modelo una malla de triángulos con un valor por
+vértice (tensiones, temperaturas…): el color pasa continuo de azul (`minimo`) a rojo (`maximo`) dentro de cada triángulo.
+`vertices` son N puntos `(x, y, z)` en mm, `triangulos` tríos de índices a `vertices` y `campo` N números; sin `minimo` y
+`maximo` usa el menor y el mayor del campo (un campo constante queda en el color del medio). Con `titulo` (hasta 30
+letras) y `unidad` (hasta 12) la vista muestra una leyenda de un renglón abajo a la derecha: título, mínimo, la rampa y
+máximo (una por capa, la de su primera malla). Hasta 300 000 triángulos entre todas las mallas de una capa; con 100 000 el armado tarda unos 15 ms y se dibuja
+con una sola llamada al visor. Se pone con `plugin.mostrar` como cualquier dibujo (no se guarda y no se elige); no
+admite `pantalla=True`. Error claro en español si la malla no tiene triángulos, un índice no existe, el campo no trae un
+valor por vértice o tiene NaN. Para los agentes: `show_field_mesh` (mismos datos; capa «field_mesh_<layer>») y
+`get_plugin_overlays` la lista con su rango. Un plugin de tensiones (Gmsh + CalculiX, salida VTU) lee el campo y lo
+pone con `MallaDeCampo`.
 
 - **Mientras la tarjeta está abierta:** `plugin.comando(…, vista=funcion)` (y `plugin.accion(…, vista=funcion)`).
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
