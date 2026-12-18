@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.71** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.72** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -1307,7 +1307,8 @@ def al_puntero(doc, detalle):
 
 Para probarlos sin mouse, `send_plugin_input` (MCP y CLI) manda esos mismos diccionarios, en orden. Con `card` arma una
 tarjeta sin ventana: `{"command": "plugin_<ID>__<operación>", "values": {…}, "accept": false}`; los eventos la escriben,
-la respuesta trae `card.values` y, con `accept: true`, la tarjeta se acepta (un solo paso de deshacer; sin `accept` el
+la respuesta trae `card.values`, `card.preview` (SDK 1.72: los dibujos que la `vista` del plugin pintaría con esos valores, o
+el error de esa función; capacidad `previa_en_prueba_de_agente`) y, con `accept: true`, la tarjeta se acepta (un solo paso de deshacer; sin `accept` el
 diseño no cambia):
 
 ```bash

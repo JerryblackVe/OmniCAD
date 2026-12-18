@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.71"
+VERSION_SDK = "1.72"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -441,6 +441,7 @@ CAPACIDADES = {
     "campos_al_lado": "1.63", "control_desplazado": "1.64", "deslizador_con_tope": "1.65",
     "operaciones_en_seleccion": "1.66", "asa_direccion_de": "1.67", "dibujos_tamano_pantalla": "1.68",
     "geo_rotar_transformar": "1.69", "geo_ruta": "1.70", "geo_dividir_cuerpo": "1.71",
+    "previa_en_prueba_de_agente": "1.72",
 }
 
 

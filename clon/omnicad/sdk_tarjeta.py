@@ -15,6 +15,7 @@ class Tarjeta:
         self.comando = comando
         self._campos = tuple(tuple(c) for c in campos)
         self._params = {**params, **valores}
+        self._defectos = params
         self._valores = valores
         self._doc, self._aplicar = doc, aplicar
 
@@ -43,3 +44,32 @@ class Tarjeta:
         cambios = {k: validos[k] for k in campos}
         self._aplicar(cambios)
         self._valores.update(cambios)
+
+    def dibujos(self):
+        """P-544: lo que dibujaría la `vista` del plugin con lo que tiene la tarjeta ahora (los mismos valores que le llegan
+        en la ventana: las expresiones ya en mm y grados, y lo que no se ve o está en gris con su valor de fábrica).
+        Tupla vacía si el comando no declaró `vista`. Un fallo de la función o un dibujo inválido es `ValueError`."""
+        from . import sdk, sdk_vista
+        from .timeline.operaciones import Contexto
+        from .timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
+        funcion = sdk.VISTAS.get(self.comando)
+        if funcion is None:
+            return ()
+        unidades, ctx, valores = {"longitud": LONGITUD, "angulo": ANGULO, "escalar": ESCALAR}, Contexto(
+            self._doc.parametros.valores()), {}
+        activos = sdk._campos_activos(self._campos, self._valores)
+        for campo in self._campos:
+            clave, _etiqueta, tipo, _extras = sdk.partes_campo(campo)
+            if tipo == "calculado":
+                continue
+            valor = self._valores[clave] if clave in activos else self._defectos[clave]
+            if tipo in unidades:
+                try:
+                    valor = ctx.evaluar(valor, unidades[tipo])
+                except ErrorExpresion:
+                    valor = None
+            valores[clave] = deepcopy(valor)
+        try:
+            return sdk_vista.validar(funcion(valores, self._doc.estado_final.copia()))
+        except Exception as exc:
+            raise ValueError(f"La vista del plugin falló: {exc}") from None

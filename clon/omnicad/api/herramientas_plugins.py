@@ -283,7 +283,8 @@ def send_plugin_input(sesion, events: list[dict], card: dict | None = None):
         "boton", "mods", "rayo": [origen, dirección], "xy", "punto", "mm_por_pixel", "pasos"} o tecla {"tecla": "Esc"}.
     card: tarjeta abierta para los eventos (SDK 1.42): {"command": operación o acción de plugin con tarjeta
         (plugin_<id>__<nombre>), "values": {campo: valor} sobre los de fábrica, "accept": true la acepta al final (un
-        solo paso de deshacer)}. La respuesta trae los valores finales de la tarjeta.
+        solo paso de deshacer)}. La respuesta trae los valores finales de la tarjeta y su `preview` (SDK 1.72): los
+        dibujos que la `vista` del plugin pintaría con esos valores, o el error de esa función.
     """
     if not 1 <= len(events) <= 500:
         raise error("INVALID_ARGUMENTS", "events lleva de 1 a 500 eventos.")
@@ -303,6 +304,10 @@ def send_plugin_input(sesion, events: list[dict], card: dict | None = None):
     if tarjeta is not None:
         resultado["card"] = {"command": tarjeta.comando, "values": tarjeta.valores,
                              "next": sdk.SIGUIENTES.get(tarjeta.comando)}
+        try:                    # P-544: la previa dibujada que la ventana mostraría con estos valores
+            resultado["card"]["preview"] = {"drawings": [d.a_dict() for d in tarjeta.dibujos()], "error": None}
+        except ValueError as exc:
+            resultado["card"]["preview"] = {"drawings": [], "error": str(exc)}
         if card.get("accept"):
             resultado["accepted"] = _aceptar_tarjeta(sesion, tarjeta)
     return resultado
