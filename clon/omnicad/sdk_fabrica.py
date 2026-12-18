@@ -9,6 +9,7 @@ Archivo › Plugins y la decisión se respeta (no se vuelve a instalar: el id qu
 import json
 import logging
 import os
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -16,8 +17,11 @@ from . import RECURSOS, sdk_paquetes
 
 _LOG = logging.getLogger(__name__)
 
-# La lista central: sumar un plugin de fábrica es agregar su id acá y su carpeta en `plugins_de_fabrica/`.
-IDS_DE_FABRICA = ("patrones_pro",)
+# La lista central: sumar un plugin de fábrica es agregar acá su id, la versión exacta de su rueda (la misma de su
+# `pyproject.toml`: un test lo comprueba) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
+# Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Plugins.
+DE_FABRICA = {"patrones_pro": {"version": "1.13.3", "permisos": ("lee", "cambia", "eventos")}}
+IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
 CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el repo (al correr desde el código)
 MARCA = "plugins_de_fabrica.json"
@@ -38,23 +42,59 @@ def armar_ruedas(salida=CARPETA_RUEDAS):
             for nombre in IDS_DE_FABRICA]
 
 
+def nombre_rueda(nombre):
+    """Nombre exacto de la rueda de fábrica de `nombre` (el que arma `sdk_paquetes.empaquetar`)."""
+    return f"omnicad_plugin_{nombre}-{DE_FABRICA[nombre]['version']}-py3-none-any.whl"
+
+
 def _rueda(nombre, temporal):
-    """La rueda armada del plugin o, sin ella (desde el código), la armada ahora desde su fuente; None si no hay ninguna."""
-    ruedas = sorted(CARPETA_RUEDAS.glob(f"omnicad_plugin_{nombre}-*.whl"))
-    if ruedas:
-        return ruedas[-1]
+    """La rueda armada del plugin con la versión exacta de la lista central o, sin ella y solo desde el código (nunca en
+    la app congelada), la armada ahora desde su fuente; None si no hay ninguna. Otra versión u otro nombre no sirven."""
+    exacta = CARPETA_RUEDAS / nombre_rueda(nombre)
+    if exacta.is_file():
+        return exacta
+    if getattr(sys, "frozen", False) or not (CARPETA_FUENTES / nombre / "pyproject.toml").is_file():
+        return None
     from . import sdk
-    if (CARPETA_FUENTES / nombre / "pyproject.toml").is_file():
-        return sdk_paquetes.empaquetar(CARPETA_FUENTES / nombre, temporal, sdk.GRUPO_ENTRADA, sdk._id_valido)
-    return None
+    rueda = sdk_paquetes.empaquetar(CARPETA_FUENTES / nombre, temporal, sdk.GRUPO_ENTRADA, sdk._id_valido)
+    return rueda if rueda.name == nombre_rueda(nombre) else None
 
 
 def _hechos(ruta):
+    """Ids ya anotados: [] si no hay marca (primer arranque); None si existe y no se puede leer (no se adivina)."""
     try:
         datos = json.loads(ruta.read_text(encoding="utf-8"))
-        return [n for n in datos if isinstance(n, str)] if isinstance(datos, list) else []
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return []
+    except (OSError, ValueError):
+        return None
+    return [n for n in datos if isinstance(n, str)] if isinstance(datos, list) else None
+
+
+def _poner(nombre):
+    """Instala, aprueba y activa `nombre`; True si quedó activo, False si declara más que su tope (instalado, sin activar ni
+    aprobar). Todo o nada: si algo falla no queda instalado, autorizado ni aprobado a medias. Toca solo a `nombre`: el resto
+    de `plugins.json` y de las aprobaciones queda como está (nada de aprobar a otros plugins de paso, M1)."""
+    from . import sdk, sdk_aprobaciones
+    with TemporaryDirectory() as temporal:
+        rueda = _rueda(nombre, Path(temporal))
+        if rueda is None:
+            raise ValueError(f"no hay rueda {nombre_rueda(nombre)} ni fuente")
+        sdk.instalar_plugin(rueda, nombre, con_autorizados=False)       # un id tildado sin rueda no la frena (B-1329)
+    destino = sdk.carpeta_datos() / "plugins" / f"{nombre}.whl"
+    try:
+        permisos = sdk_aprobaciones.declarados(destino)
+        if not set(permisos) <= set(DE_FABRICA[nombre]["permisos"]):
+            _LOG.warning("Plugin de fábrica %s: declara %s, más que su tope %s; no se activa solo", nombre, permisos,
+                         list(DE_FABRICA[nombre]["permisos"]))
+            return False
+        sdk_aprobaciones.aprobar(nombre, destino, permisos)
+        sdk._escribir_json(sdk.carpeta_datos() / "plugins.json", sorted({*sdk.autorizados(), nombre}))
+    except Exception:
+        sdk_paquetes.borrar_o_diferir(destino)      # el próximo arranque lo reintenta limpio
+        sdk_aprobaciones.revocar(nombre)
+        raise
+    return True
 
 
 def aprovisionar():
@@ -65,27 +105,20 @@ def aprovisionar():
     from . import sdk
     marca = sdk.carpeta_datos() / MARCA      # por `sdk`: las pruebas cambian esa carpeta
     hechos = _hechos(marca)
+    if hechos is None:      # marca ilegible (antivirus, disco): no es un primer arranque, no se reinstala lo que la persona quitó
+        _LOG.warning("No se pudo leer %s: este arranque no se pone ningún plugin de fábrica", marca)
+        return []
+    anotados = len(hechos)
     puestos = []
     for nombre in IDS_DE_FABRICA:
         if nombre in hechos:
             continue
         try:
-            if nombre not in sdk.plugins_instalados():      # ya instalado a mano: se respeta su estado, solo se anota
-                with TemporaryDirectory() as temporal:
-                    rueda = _rueda(nombre, Path(temporal))
-                    if rueda is None:
-                        _LOG.warning("Plugin de fábrica %s: no hay rueda ni fuente", nombre)
-                        continue
-                    sdk.instalar_plugin(rueda, nombre)
-                try:
-                    sdk.guardar_autorizados((*sdk.autorizados(), nombre))
-                except Exception:
-                    sdk.eliminar_plugin(nombre)     # sin activar no se deja instalado: el próximo arranque lo reintenta limpio
-                    raise
+            if nombre not in sdk.plugins_instalados() and _poner(nombre):     # ya instalado a mano: se respeta, solo se anota
                 puestos.append(nombre)
             hechos.append(nombre)
         except Exception:
             _LOG.exception("No se pudo poner el plugin de fábrica %s", nombre)
-    if len(hechos) != len(_hechos(marca)):
+    if len(hechos) != anotados:
         sdk._escribir_json(marca, sorted(hechos))
     return puestos

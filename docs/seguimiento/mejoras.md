@@ -6,7 +6,7 @@ Solo lo que falta resolver: al resolverse, la fila se borra. Verificado contra e
 
 ## Pendientes generales
 
-Abierto 82 · Parcial 38 · Sin verificar 6 · Bloqueado 0.
+Abierto 83 · Parcial 38 · Sin verificar 6 · Bloqueado 0.
 
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
@@ -14,6 +14,7 @@ Abierto 82 · Parcial 38 · Sin verificar 6 · Bloqueado 0.
 | P-566 | SDK › con un error de la previa de un plugin, Aceptar queda habilitado y falla recién al aceptar | Abierto | Baja | Que el host deje Aceptar gris con el motivo cuando la vista devuelve error | `docs/plan_plugin_uniones.md` | 2026-12-18 |
 | P-567 | Cortar y unir › falta la vista previa con las partes «separadas un poco», colores por pieza y chaflán de entrada de los conectores | Abierto | Media | Dibujar la previa desplazada y chaflanar la entrada | `docs/plan_plugin_uniones.md` | 2026-12-18 |
 | P-569 | Tarjeta de plugin › el mosaico de íconos (32 px, 6 por fila por defecto) no cabe en el ancho de la tarjeta (~320 px, con la etiqueta a la izquierda): solo se ven 3 columnas y el resto queda tras una barra de desplazamiento horizontal; con `por_fila=4` pasa igual, solo `por_fila` ≤ 3 cabe | Abierto | Media | Ajustar las columnas al ancho disponible (o poner la etiqueta arriba del mosaico) y que `por_fila` sea un tope, no un número fijo | `evidencias/P-568/1_defecto_6_ventana.png` | 2026-12-18 |
+| P-571 | Plugins de fábrica › un arreglo del plugin de fábrica no llega con la app nueva: se instala una sola vez y quien ya lo tiene queda con esa versión para siempre; «Actualizar…» pide un `.whl` que la persona no tiene a mano (S6 de la revisión de Fable de P-570) | Abierto | Media | Si la rueda instalada sigue siendo la que puso la fábrica (su hash es el anotado al instalar) y la app trae otra versión con permisos dentro del tope, reemplazarla y re-aprobarla al arrancar; si la persona la cambió o la quitó, no tocar (necesita B-1330) | `sdk_fabrica.py` (`aprovisionar`), `docs/plugins/README.md` | 2026-12-18 |
 | P-556 | Recorte impresión 3D › quitar los espacios vacíos de la cinta DISEÑO GENERATIVO, FABRICACIÓN y ELECTRÓNICA (idea 17, R1) | Abierto | Baja | Sacar los 3 nombres de `ESPACIOS` y que el menú de espacios no deje huecos; captura a 100 % | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
 | P-557 | Recorte impresión 3D › quitar sustentabilidad y huella de carbono (idea 17, R2) | Abierto | Baja | Mudar antes el helper JSON de `nucleo/chapa.py`; borrar módulo, comando y 2 herramientas; INSPECCIONAR sin hueco | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |
 | P-558 | Recorte impresión 3D › quitar las fuentes AutoCAD .shx (idea 17, R3) | Abierto | Baja | Borrar `nucleo/shx.py` y sus usos; un documento viejo con fuente SHX tiene que abrir con la de reemplazo | `docs/plan_recorte_impresion_3d.md` | 2026-12-17 |

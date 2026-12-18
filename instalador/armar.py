@@ -55,7 +55,7 @@ def armar_plugins_de_fabrica():
 
 def comprobar_plugins_de_fabrica():
     carpeta = DIST / "OmniCAD" / "_internal" / "omnicad" / "recursos" / "plugins_de_fabrica"
-    faltan = [n for n in sdk_fabrica.IDS_DE_FABRICA if not list(carpeta.glob(f"omnicad_plugin_{n}-*.whl"))]
+    faltan = [n for n in sdk_fabrica.IDS_DE_FABRICA if not (carpeta / sdk_fabrica.nombre_rueda(n)).is_file()]
     if faltan:
         sys.exit(f"Faltan las ruedas de fábrica {faltan} en {carpeta}: corré sin --sin-pyinstaller.")
 

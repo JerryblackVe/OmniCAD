@@ -34,7 +34,7 @@ clon/.venv/Scripts/python.exe instalador/armar.py
 
 - Windows: además, Inno Setup 6 (`winget install JRSoftware.InnoSetup`). Sale `instalador/dist/OmniCAD-<versión>-windows-instalador.exe`.
 - Linux: lo mismo con `clon/.venv/bin/python`. `armar_appimage.sh` baja appimagetool la primera vez. Sale `instalador/dist/OmniCAD-<versión>-x86_64.AppImage`.
-- Los plugins de fábrica (`plugins_de_fabrica/`, lista en `sdk_fabrica.IDS_DE_FABRICA`) se arman como ruedas en `clon/omnicad/recursos/plugins_de_fabrica/` antes de congelar (no van a git); `armar.py` no empaqueta si faltan en la carpeta congelada.
+- Los plugins de fábrica (`plugins_de_fabrica/`, lista en `sdk_fabrica.DE_FABRICA`, con la versión exacta de cada rueda) se arman como ruedas en `clon/omnicad/recursos/plugins_de_fabrica/` antes de congelar (no van a git); `armar.py` no empaqueta si falta la rueda exacta en la carpeta congelada. Al subir la versión de un plugin de fábrica se cambia también en `DE_FABRICA` (un test lo exige).
 - `--sin-pyinstaller` reusa la carpeta congelada y solo vuelve a empaquetar.
 - `instalador/build/` y `instalador/dist/` no se suben al repo (ocupan ~1,5 GB).
 
