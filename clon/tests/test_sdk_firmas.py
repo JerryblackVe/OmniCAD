@@ -37,6 +37,8 @@ FIRMAS = {
     "geo.cara_plana": "(contorno, plano='XY', desplazamiento=0.0)",
     "geo.chaflan": "(forma, distancia, aristas=None)",
     "geo.empalme": "(forma, radio, aristas=None)",
+    "geo.largo_ruta": "(aristas)",
+    "geo.punto_en_ruta": "(aristas, distancia, absoluta=False)",
     "aplicar_resultado": "(estado, ctx, op_id, herramienta, operacion, objetivo='', tipo='solido', apoyos=None, "
                          "limites=None)",
     "dependencias_de": "(*listas)",

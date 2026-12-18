@@ -110,6 +110,8 @@ def _alambre(aristas):
         return TopoDS.Wire(aristas)
     lista = List_TopoDS_Shape()
     entrada = [_arista(e) for e in ([aristas] if isinstance(aristas, TopoDS_Shape) else list(aristas))]
+    if not entrada:                              # un alambre vacío tira abajo al kernel (segfault), no da error
+        raise geo.ErrorGeometria("La ruta necesita al menos una arista.")
     for e in entrada:
         if not BRep_Tool.Degenerated_s(e):     # B-791: el polo de la esfera no tiene curva
             lista.Append(e)

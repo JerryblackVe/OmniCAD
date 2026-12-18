@@ -31,7 +31,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, Marcas, M
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, en_plano, fantasma, silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.69"
+VERSION_SDK = "1.70"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -440,7 +440,7 @@ CAPACIDADES = {
     "estilo_visual_de_plugin": "1.60", "visible_si_funcion": "1.61", "grupos_de_tarjeta": "1.62",
     "campos_al_lado": "1.63", "control_desplazado": "1.64", "deslizador_con_tope": "1.65",
     "operaciones_en_seleccion": "1.66", "asa_direccion_de": "1.67", "dibujos_tamano_pantalla": "1.68",
-    "geo_rotar_transformar": "1.69",
+    "geo_rotar_transformar": "1.69", "geo_ruta": "1.70",
 }
 
 
@@ -2551,7 +2551,7 @@ def _temas_ui():
 _GEO = ("caja", "cilindro", "extruir", "cortar_varias", "unir_todos", "trasladar", "volumen", "centro_masa",
         "es_valida", "longitud", "caja_envolvente", "booleano", "desfasar_cara", "solevar",
         "texto_a_caras", "rotar", "transformar")
-_GEO_SDK = ("cara_plana", "chaflan", "empalme")     # P-501 · viven en sdk_geo.py
+_GEO_SDK = ("cara_plana", "chaflan", "empalme", "largo_ruta", "punto_en_ruta")     # P-501 · viven en sdk_geo.py
 _PUBLICOS = {
     "Operacion": "timeline.operaciones", "ErrorOperacion": "timeline.operaciones",
     "aplicar_resultado": "timeline.operaciones", "dependencias_de": "timeline.entidades",
