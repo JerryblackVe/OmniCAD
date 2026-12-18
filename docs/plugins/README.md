@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.60** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.71** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -227,6 +227,68 @@ No hace falta `geo` para esos comandos: una `Compuesta` los usa como pasos. Los 
 
 En una `@plugin.herramienta`, `sesion.avisar("texto")` suma un aviso sin cancelar nada: la llamada termina bien y el
 aviso llega en `avisos` del resultado (por MCP y CLI), una sola vez aunque lo repitas. Para fallar, `error(...)`.
+
+### Lo que existe y está escondido (P-545)
+
+Cosas que ya hace OmniCAD y que no se ven en las tablas de arriba. Todas comprobadas en el código.
+
+**Cuerpos con id estable.** `estado.nuevo_cuerpo(self.id, forma, k=N)` crea el cuerpo `<id del paso>.cN` (si ese número ya
+está usado, sigue con el siguiente libre). Sin `k` cuenta los cuerpos del paso en cada llamada: con muchas copias seguidas
+pasá `k=i + 1`: la copia `i` se llama siempre igual (`op5.c1`, `op5.c2`…) aunque cambie la cantidad, y los pasos que la
+citan por id siguen apuntando a ella. Además B-425 midió que no contar cada vez ahorra tiempo (5000 copias tardaban 2 s solo en contar).
+
+**Copias que se ven como el original.** Una copia no hereda el aspecto sola: pasale al crearla lo que el original tiene
+(`nuevo_cuerpo` acepta `apariencia`, `material`, `componente` y `origen`, todos opcionales). `origen=(original.id, *original.origen)`
+anota de qué cuerpo sale; con eso el color, el material y el acabado que la persona le puso al original después también
+llegan a la copia, como en la simetría o el patrón de OmniCAD:
+
+```python
+def ejecutar(self, estado, ctx):
+    original = estado.cuerpos[self.p["cuerpo"]]
+    for i in range(int(self.p["cantidad"])):
+        estado.nuevo_cuerpo(self.id, geo.trasladar(original.forma, (30 * (i + 1), 0, 0)), k=i + 1,
+                            apariencia=original.apariencia, material=original.material,
+                            componente=original.componente, origen=(original.id, *original.origen))
+```
+
+**Repetir sobre una ruta sin programarlo.** El paso `patron` de una `Compuesta` ya sabe repartir copias en una ruta
+(`"forma_patron": "ruta"`), girarlas siguiendo la ruta (`"orientacion": "direccion_ruta"`) y empezar en un punto de ella
+(`"inicio"`, de 0 a 1 del largo de la ruta, donde queda el original). `n1` es la cantidad y `d1` la distancia total entre
+la primera y la última copia (o la separación entre copias con `"distribucion": "espaciado"`). Si alguna copia caería
+pasado el extremo de la ruta no se crea y el paso avisa:
+
+```python
+def pasos(self, v, estado):
+    return [{"tipo": "primitiva", "params": {"forma": "caja", "ancho": "5 mm", "largo": "5 mm", "alto": "5 mm"}},
+            {"tipo": "patron", "params": {"forma_patron": "ruta", "cuerpos": ["$cuerpo"], "ruta": v["ruta"],
+                                          "n1": 4, "d1": "60 mm", "orientacion": "direccion_ruta", "inicio": "0.25"}}]
+```
+
+El mismo paso, con `"objeto": "construccion"` y `"construccion": [ids]`, repite planos, ejes y puntos de construcción; con
+`"objeto": "operaciones"` y `"pasos": [ids]`, repite la herramienta de pasos anteriores (un agujero, un corte).
+`describe_operation` con `type="patron"` lista todos los parámetros.
+
+**Proyectar sobre una cara curva con OCP.** `geo.cara_plana` y «En cara» solo conocen caras planas. Para una cilíndrica,
+cónica o libre, el kernel ya lo resuelve: `BRepProj_Projection` proyecta un alambre sobre la cara a lo largo de una
+dirección y devuelve un alambre por cada lado que el rayo atraviesa (en un cilindro, uno del lado de la persona y otro
+del opuesto: quedate con el que necesitás). Es OCP directo, así que valen las advertencias de «¿Puedo usar OCP?»:
+
+```python
+from OCP.BRepProj import BRepProj_Projection
+from OCP.gp import gp_Dir
+
+def proyectar(alambre, cara, direccion):
+    """Los alambres que salen de proyectar `alambre` sobre `cara` a lo largo de `direccion` (x, y, z)."""
+    proyeccion, salida = BRepProj_Projection(alambre, cara, gp_Dir(*direccion)), []
+    while proyeccion.More():
+        salida.append(proyeccion.Current())
+        proyeccion.Next()
+    return salida
+```
+
+Para pasar de un punto a las coordenadas (u, v) de la cara está `GeomAPI_ProjectPointOnSurf(gp_Pnt(*punto),
+BRep_Tool.Surface_s(cara))` (`LowerDistanceParameters()` da `u, v`; `Value(i)` el punto más cercano). Un lado de la
+cara que mira hacia otra parte, o una dirección paralela a la cara, devuelve cero alambres: comprobalo antes de usar el resultado.
 
 ### Asas
 

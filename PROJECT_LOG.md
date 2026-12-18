@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · P-545.** Guía de plugins: «Lo que existe y está escondido» (`nuevo_cuerpo(k=)`, `origen`, patrón en ruta, proyección OCP en cara curva), con su test. `test_p545_recetario_escondido.py`.
 - **2026-12-18 · P-562.** `sdk.geo.dividir_cuerpo` (SDK 1.71): parte un sólido con una cara (extendida) o un cuerpo; devuelve las piezas. `test_p562_geo_dividir.py`.
 - **2026-12-18 · P-537.** `sdk.geo.largo_ruta` y `punto_en_ruta` (punto y tangente por largo de curva, SDK 1.70). Una ruta vacía ya no tumba el kernel (`_alambre`). `test_p537_geo_ruta.py`.
 - **2026-12-18 · P-536.** `sdk.geo.rotar` y `sdk.geo.transformar` (SDK 1.69, capacidad `geo_rotar_transformar`): las del núcleo, sin OCP en el plugin. `test_p536_geo_rotar.py` y firmas en `test_sdk_firmas.py`.
