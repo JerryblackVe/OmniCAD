@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · Merge P-570 (A+B) a main local, sin push.** 1242 tests OK (fábrica, cinta, buscador, atajos, claves, seguimiento, doc, reglas), ruff limpio; capturas en evidencias/P-570. Hallazgo: B-1329. Falta B-1328.
 - **2026-12-18 · P-570 B: «Patrón» oculto.** Fuera de cinta, buscador y listas (`OCULTOS_DE_FABRICA`); Patrones PRO ocupa su botón. `patron`/`multitransformar` y MCP/CLI siguen. Patrón circular queda por Superficie. Tests OK, captura en evidencias/P-570.
 - **2026-12-18 · P-570 A: plugins de fábrica.** `sdk_fabrica.py`: lista central, instala y activa al 1.er arranque, respeta lo que la persona decida; `armar.py` arma ruedas. Congelada: `_argv` usaba la CLI (B-1328 alta). 912 tests OK, ruff limpio.
 - **2026-12-18 · Patrones PRO público.** Fuente copiada de `privado/` a `plugins_de_fabrica/patrones_pro/` (1.13.3, GPL-3.0+; sin .git, capturas ni ruedas). Sin secretos ni rutas. 63 tests OK, ruff y gitleaks limpios. Falta el mecanismo de fábrica.

@@ -21,6 +21,8 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 **17/12:** B-1242, B-1245 y B-1246 + B-1247 en main. B-1257 + B-1259 en main (capturas de Windows miradas).
 
+**Idea 19 (Gerardo, 18/12): Patrones PRO de fábrica** — P-570 (A: plugins de fábrica, B: «Patrón» fuera de la cinta) integrada en `main` local el 18/12, **sin push** (espera la revisión de Fable). Falta: B-1328 (sondeo del aislamiento en la app congelada de Linux) y B-1329.
+
 **Idea 16 (Gerardo, 17/12): bocetos sobre caras curvas** (P-76, cierra P-543), fases F0 a F3 del [plan](../plan_boceto_caras_curvas.md). Entra después de los bugs, Mover y la velocidad (B-337, B-972), antes de los pedidos de SDK. Por defecto: se dibuja en hoja plana con vista en vivo sobre la pieza; esfera y forma libre (F4) al final. Dibujar directo sobre la curva (F5, P-552) va después de F0 a F3.
 
 **Gerardo, 12/12, informe «Cómo mejorar el lienzo y la vista 3D»** (fuera del repo, en el Escritorio): P0 = P-467 (cámara del cubo), P-468 (plano de boceto), P-469 (tarjeta vs medidas); P1 = P-470 a P-475; P2 = P-476 y P-477. Entran después de lo congelado.
