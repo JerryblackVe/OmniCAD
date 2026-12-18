@@ -2,6 +2,7 @@
 - **2026-12-18 · Integración P-568 (rama oracle).** SDK 1.80 `por_fila`: ruff limpio, 886 tests OK (sdk/plugins/seguimiento; `tests_afectados` elegía 1154 → reducido), capturas en `evidencias/P-568`. Con 6 por fila (defecto, igual que antes) la tarjeta de 320 px corta columnas: fila nueva P-569.
 - **2026-12-18 · Traspaso Cortar y unir (plugin).** v2.0.0 en Desktop/plugins/cortar_unir (10 uniones, hasta 12 conectores, separación exacta; 117 tests, strict 25/25, ruff OK; no instalado). Falta: SDK `por_fila` para el mosaico de íconos (pedido al Chat maestro); sin él 2 de 10 íconos se cortan. Nada commiteado.
 
+- **2026-12-18 · B-1307.** `Anfitrion._pedir` y `_recibir_tardia` miran el reloj en cada vuelta y `TOPE_PEDIDOS` (20000) por llamada: un plugin que inunda la cola ya no cuelga a OmniCAD. `test_b1307_plugin_que_no_para.py` (falla sin el arreglo); ruff OK.
 - **2026-12-18 · B-1306 (Parcial).** Perfil AppContainer por plugin Python (`OmniCAD.Plugin.<id>`) en `sdk_contenedor_windows`; archivos elegidos al perfil del dueño. `test_b1306_perfil_por_plugin.py` 13 OK. Falta: motores nativos y prueba en Windows.
 - **2026-12-18 · B-1305.** `run_checks`: `pytest_args` pasa por `argumentos_pytest` (solo rutas de `tests/`, -k, -m, --maxfail y banderas); rechaza antes de correr ruff. Tests en `test_dev.py` (fallan sin el arreglo); ruff OK.
 - **2026-12-18 · B-1304.** Lista blanca por herramienta para plugins aislados (`api/permisos_plugin.py`: lee/cambia/archivos/nunca; lo no listado se niega). `test_b1304_permisos_herramientas.py` (falla sin el arreglo); ruff OK.

@@ -29,6 +29,7 @@ from . import sdk_codec as codec
 
 _LOG = logging.getLogger(__name__)
 TOPE_LLAMADA = 30.0          # s para una herramienta, una operación o un evento
+TOPE_PEDIDOS = 20000          # B-1307: lo que el plugin le pide a OmniCAD dentro de UNA llamada; más es un plugin que no para
 TOPE_VISTA = 0.25            # s que se espera una vista o un aviso rápido: al vencer vale el último dibujo y el hijo
 TOPE_ARRANQUE = 40.0         # sigue (su respuesta se recoge después, B-1266). Arranque: s para importar y declarar
 MEMORIA_MB = 2048
@@ -488,8 +489,11 @@ class Anfitrion:
         try:
             self._enviar({"id": mio, "op": op, **datos})
             limite = time.monotonic() + tope
+            pedidos = 0
             while True:
                 try:
+                    if time.monotonic() > limite:       # B-1307: el reloj se mira en cada vuelta, no solo con la cola vacía
+                        raise queue.Empty
                     m = self.cola.get(timeout=max(0.001, limite - time.monotonic()))
                 except queue.Empty:
                     if tope <= TOPE_VISTA:          # B-1266: tarda, no está colgado; se recoge después
@@ -506,11 +510,19 @@ class Anfitrion:
                         raise _error_de(m["error"])
                     return m.get("ok")
                 if "op" in m:                               # el hijo pide algo de OmniCAD: no gasta el tiempo del hijo
+                    pedidos += 1
+                    if pedidos > TOPE_PEDIDOS:
+                        self._demasiados_pedidos()
                     t0 = time.monotonic()
                     self._atender(m)
                     limite += time.monotonic() - t0
         finally:
             self._soltar()
+
+    def _demasiados_pedidos(self):
+        """B-1307: un plugin que manda pedidos sin parar mantiene la cola llena y el plazo no corre: se lo detiene."""
+        self.detener(f"pidió más de {TOPE_PEDIDOS} cosas a OmniCAD en una llamada")
+        raise ErrorPlugin(f"El plugin «{self.nombre}» pidió demasiadas cosas a OmniCAD en una llamada y se detuvo")
 
     def _soltar(self):
         """Fin de una conversación: si no queda nada atrasado, las asas vencen."""
@@ -537,10 +549,13 @@ class Anfitrion:
         que venció la espera corta, el hijo está colgado y se detiene."""
         mio = self.tardia[0]
         self._prof += 1
+        pedidos = 0
         try:
             while self.tardia:
                 limite = self.tardia[2]
                 try:
+                    if time.monotonic() >= limite:          # B-1307: también con la cola llena
+                        raise queue.Empty
                     m = (self.cola.get(timeout=max(0.001, limite - time.monotonic())) if esperar
                          else self.cola.get_nowait())
                 except queue.Empty:
@@ -550,6 +565,9 @@ class Anfitrion:
                 if m is None:
                     self.caido, self.tardia = self.caido or "terminó", None
                 elif "op" in m:                             # como en `_pedir`: no gasta el tiempo del hijo
+                    pedidos += 1
+                    if pedidos > TOPE_PEDIDOS:
+                        self._demasiados_pedidos()
                     t0 = time.monotonic()
                     self._atender(m)
                     if self.tardia:
