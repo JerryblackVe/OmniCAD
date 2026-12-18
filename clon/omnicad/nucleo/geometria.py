@@ -261,6 +261,8 @@ def trasladar(forma, vector):
 
 
 def rotar(forma, punto, eje, angulo_grados):
+    if not np.linalg.norm(np.asarray(eje, float)) > 0:
+        raise ErrorGeometria("El eje de giro no puede ser (0, 0, 0).")
     t = gp_Trsf()
     t.SetRotation(gp_Ax1(gp_Pnt(*map(float, punto)), _dir(eje)), math.radians(angulo_grados))
     return BRepBuilderAPI_Transform(forma, t, True).Shape()
@@ -269,6 +271,11 @@ def rotar(forma, punto, eje, angulo_grados):
 def transformar(forma, matriz):
     """Aplica una matriz 4x4 rígida (rotación + traslación; también escala uniforme)."""
     m = np.asarray(matriz, float)
+    if m.shape not in ((3, 4), (4, 4)):
+        raise ErrorGeometria("La matriz debe ser de 4×4 (o 3×4).")
+    g = m[:3, :3].T @ m[:3, :3]                          # rígida o con escala uniforme: columnas ortogonales y del mismo largo
+    if not g[0, 0] > 1e-18 or not np.allclose(g, g[0, 0] * np.eye(3), rtol=1e-6, atol=1e-12):
+        raise ErrorGeometria("Gira, mueve o escala parejo, sin deformar.")
     t = gp_Trsf()
     t.SetValues(*m[0, :4], *m[1, :4], *m[2, :4])
     return BRepBuilderAPI_Transform(forma, t, True).Shape()

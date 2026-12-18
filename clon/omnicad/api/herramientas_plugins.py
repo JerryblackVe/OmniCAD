@@ -225,10 +225,15 @@ def _detalle_de_entrada(evento, arrastro):
         return "tecla", {"texto": "", "repetida": False, **d}
     if d.get("tipo") not in sdk_entrada.TIPOS:
         raise malo(f"falta tecla o tipo ({', '.join(sdk_entrada.TIPOS)})")
-    if sobran := set(d) - {"tipo", "donde", "boton", "mods", "rayo", "clic", *_NUMEROS_EVENTO}:
+    if sobran := set(d) - {"tipo", "donde", "boton", "mods", "rayo", "clic", "camara", *_NUMEROS_EVENTO}:
         raise malo(f"no hay clave «{sorted(sobran)[0]}»")
     if not all(numeros(d[k], n) for k, n in _NUMEROS_EVENTO.items() if k in d):
         raise malo("pixel, xy y punto son listas de números; mm_por_pixel y pasos, un número")
+    if "camara" in d:
+        try:
+            sdk_vista._camara(d["camara"])
+        except ValueError as exc:
+            raise malo(str(exc)) from None
     rayo = d.get("rayo")
     if rayo is not None and not (isinstance(rayo, list) and len(rayo) == 2 and all(numeros(v, 3) for v in rayo)):
         raise malo("rayo es [[x, y, z] de origen, [x, y, z] de dirección]")
@@ -283,7 +288,8 @@ def send_plugin_input(sesion, events: list[dict], card: dict | None = None):
         "boton", "mods", "rayo": [origen, dirección], "xy", "punto", "mm_por_pixel", "pasos"} o tecla {"tecla": "Esc"}.
     card: tarjeta abierta para los eventos (SDK 1.42): {"command": operación o acción de plugin con tarjeta
         (plugin_<id>__<nombre>), "values": {campo: valor} sobre los de fábrica, "accept": true la acepta al final (un
-        solo paso de deshacer)}. La respuesta trae los valores finales de la tarjeta.
+        solo paso de deshacer)}. La respuesta trae los valores finales de la tarjeta y su `preview` (SDK 1.72): los
+        dibujos y botones flotantes (SDK 1.77) que la `vista` del plugin pintaría con esos valores, o el error de esa función.
     """
     if not 1 <= len(events) <= 500:
         raise error("INVALID_ARGUMENTS", "events lleva de 1 a 500 eventos.")
@@ -303,6 +309,12 @@ def send_plugin_input(sesion, events: list[dict], card: dict | None = None):
     if tarjeta is not None:
         resultado["card"] = {"command": tarjeta.comando, "values": tarjeta.valores,
                              "next": sdk.SIGUIENTES.get(tarjeta.comando)}
+        try:                    # P-544: la previa dibujada que la ventana mostraría con estos valores
+            botones, dibujos = tarjeta.vista()
+            resultado["card"]["preview"] = {"drawings": [d.a_dict() for d in dibujos], "error": None,
+                                            "buttons": [{"text": b.texto, "anchor": list(b.ancla), "set": b.poner} for b in botones]}
+        except ValueError as exc:
+            resultado["card"]["preview"] = {"drawings": [], "buttons": [], "error": str(exc)}
         if card.get("accept"):
             resultado["accepted"] = _aceptar_tarjeta(sesion, tarjeta)
     return resultado

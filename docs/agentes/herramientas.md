@@ -6984,7 +6984,7 @@ Manda a los plugins eventos de puntero o teclado como los de la vista y el bocet
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros:
   - `events` (lista de objeto; obligatorio): en orden; puntero {"tipo": "mover|presionar|arrastrar|soltar|doble_clic|rueda", "donde": "vista|boceto", "boton", "mods", "rayo": [origen, dirección], "xy", "punto", "mm_por_pixel", "pasos"} o tecla {"tecla": "Esc"}.
-  - `card` (objeto; opcional, por defecto `null`): tarjeta abierta para los eventos (SDK 1.42): {"command": operación o acción de plugin con tarjeta (plugin_<id>__<nombre>), "values": {campo: valor} sobre los de fábrica, "accept": true la acepta al final (un solo paso de deshacer)}. La respuesta trae los valores finales de la tarjeta.
+  - `card` (objeto; opcional, por defecto `null`): tarjeta abierta para los eventos (SDK 1.42): {"command": operación o acción de plugin con tarjeta (plugin_<id>__<nombre>), "values": {campo: valor} sobre los de fábrica, "accept": true la acepta al final (un solo paso de deshacer)}. La respuesta trae los valores finales de la tarjeta y su `preview` (SDK 1.72): los dibujos y botones flotantes (SDK 1.77) que la `vista` del plugin pintaría con esos valores, o el error de esa función.
 - CLI: `omnicad call send_plugin_input --doc pieza.omnicad events=…`
 
 ### `describe_plugin_card`
