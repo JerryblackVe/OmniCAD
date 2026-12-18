@@ -15,7 +15,7 @@ def _cara():
 @pytest.mark.parametrize("operacion, al_reves", [("cortar", False), ("unir", False), ("unir", True)])
 def test_booleano_solido_y_cara_da_un_error_claro(operacion, al_reves):
     pieza, cara = geo.caja(20, 20, 10), _cara()
-    with pytest.raises(geo.ErrorGeometria, match="no tiene volumen.*Dividir cuerpo"):
+    with pytest.raises(geo.ErrorGeometria, match="Sin volumen.*Dividir cuerpo"):
         sdk.geo.booleano(*((cara, pieza) if al_reves else (pieza, cara)), operacion)
 
 
@@ -42,7 +42,7 @@ def _volumenes(s):
 def test_combinar_un_solido_con_una_superficie_avisa_y_no_lo_toca(operacion):
     s = _caja_y_superficie()
     r = api.llamar(s, "boolean_operation", {"target": "Cuerpo1", "tools": ["Cuerpo2"], "operation": operacion})
-    assert not r["ok"] and "Cuerpo2 es una superficie" in r["mensaje"] and "Dividir cuerpo" in r["mensaje"], r
+    assert not r["ok"] and "Cuerpo2 es superficie" in r["mensaje"] and "Dividir cuerpo" in r["mensaje"], r
     assert len(s.doc.estado_final.cuerpos) == 2 and _volumenes(s) == [pytest.approx(4000)]
 
 

@@ -1904,8 +1904,7 @@ class OpCombinar(Operacion):
         # B-1240: como en Fusion, un sólido se combina solo con sólidos (intersecar lo dejaba en una cara, sin volumen)
         sin_volumen = next((h for h in herramientas if not geo.solidos(h.forma) and not geo.esta_vacia(h.forma)), None)
         if sin_volumen is not None and geo.solidos(objetivo.forma):
-            raise ErrorOperacion(f"⚠ {sin_volumen.nombre} es una superficie (sin volumen): para partir "
-                                 f"{objetivo.nombre} usá Dividir cuerpo.")
+            raise ErrorOperacion(f"⚠ {sin_volumen.nombre} es superficie: usá Dividir cuerpo.")
         forma_objetivo = objetivo.forma
         formas = {h.id: h.forma for h in herramientas}
         holgura = ctx.evaluar(self.p.get("holgura") or "0 mm") if self.p["operacion"] == "cortar" else 0.0

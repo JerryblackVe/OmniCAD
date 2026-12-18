@@ -1342,7 +1342,7 @@ def booleano(objetivo, herramienta, operacion, avisos=None):
     if ((operacion == "cortar" and hay == (True, False) and not esta_vacia(herramienta))
             or (operacion == "unir" and hay[0] != hay[1]
                 and not esta_vacia(herramienta if hay[0] else objetivo))):
-        raise ErrorGeometria("Una cara o superficie no tiene volumen: no corta ni une un sólido. Usá Dividir cuerpo.")
+        raise ErrorGeometria("Sin volumen: usá Dividir cuerpo.")
     volumenes = _volumenes_entrada(objetivo, herramienta)
     if volumenes is None:           # un cuerpo diminuto no llega al mínimo de volumen de `_volumenes_entrada`
         diminuta_h, diminuta_o = _es_diminuta(herramienta), _es_diminuta(objetivo)
