@@ -24,6 +24,7 @@ from ..nucleo import geometria as geo
 from ..nucleo import intercambio
 from ..nucleo import referencias as refs
 from ..nucleo import revision as rv
+from ..nucleo.formas_ipc import es_forma
 from ..nucleo.malla import Malla
 from . import congelado
 from . import entidades as ent
@@ -846,8 +847,11 @@ class Operacion:
             from ..sdk import _aviso_de_archivos     # diferido: sdk importa este módulo
             if aviso := _aviso_de_archivos(self):     # P-424: antes de que el plugin lea la ruta
                 raise ErrorOperacion(aviso)
+        antes = dict(dict.items(estado.cuerpos)) if es_tipo_plugin(self.TIPO) else None   # `dict.items`: no cuenta como leer todos
         try:
             self.ejecutar(estado, ctx)
+            if antes is not None:
+                self._exigir_cuerpos_del_plugin(estado, antes)
         except (ParametroMalFormado, ent.ReferenciaMalFormada) as e:
             if getattr(e, "campo", ""):
                 raise
@@ -856,6 +860,26 @@ class Operacion:
             raise ErrorOperacion(str(e)) from e
         if self.activo and self.activo in estado.componentes:
             self._seguir_al_activo(estado, ctx)
+
+    def _exigir_cuerpos_del_plugin(self, estado, antes):
+        """B-1310: lo que un plugin deja en el modelo (cuerpos nuevos o con otra forma) tiene que ser una forma de verdad, válida,
+        con volumen y a nombre de ESTE paso; si no, falla el paso con el nombre del plugin y no uno posterior o el exportar."""
+        nombre = self.TIPO[len("plugin_"):].partition("__")[0]
+        cambiados = []
+        for cid, c in dict.items(estado.cuerpos):
+            if cid in antes and antes[cid].forma is c.forma:
+                continue
+            if cid not in antes and c.op_id != self.id:
+                raise ErrorOperacion(f"El plugin «{nombre}» creó un cuerpo a nombre de otro paso ({c.op_id}).")
+            if c.tipo not in ("solido", "superficie", "malla"):
+                raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo de tipo desconocido ({c.tipo!r}).")
+            if c.tipo != "malla" and not es_forma(c.forma):
+                raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo que no es una forma.")
+            cambiados.append(cid)
+        try:
+            _exigir_cuerpo_con_volumen(estado, cambiados)
+        except ErrorOperacion:
+            raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo sin volumen o inválido.") from None
 
     def _delta_activo(self, estado):
         """B-1150: el movimiento del componente activo desde que se creó el paso (None si no se movió o el paso no lo sigue)."""
