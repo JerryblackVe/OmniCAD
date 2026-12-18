@@ -207,6 +207,10 @@ los parámetros de una, con `omnicad tools --json` o `describe_operation`.
 - Un plugin aislado no puede llamar cualquiera: cada herramienta está en una lista blanca (`clon/omnicad/api/permisos_plugin.py`) como «lee»
   (mira el documento), «cambia» (cambia el documento), «archivos» (lee o escribe archivos de la persona: pide además ese permiso) o «nunca»
   (otras pestañas, otros plugins, preferencias, asistente, `execute_code`, `run_checks`…). Una herramienta nueva sin clasificar se niega.
+  Pasos que traen un archivo (`run_operation`/`edit_feature`/`apply_recipe` con una derivación, `bake_graph` con una ruta, una fuente por ruta en
+  `add_text`) piden también «archivos». `get_recipe` y `apply_recipe` solo traen y aplican los datos del propio plugin (los de otro son de su permiso
+  «datos»), y `clear_plugin_overlays` solo borra los dibujos del propio plugin. Las herramientas de un plugin que declaraste con `plugin.requiere`
+  (`plugin_<id>__<nombre>`) se abren con «lee», o «cambia» si modifican.
 
 ### Chaflán, empalme, vaciado, solevación y barrido sin programar geometría
 
@@ -1934,7 +1938,8 @@ MCP); no se lanza sin él.
 un plugin confinado no lee ni reescribe la carpeta de trabajo ni la rueda de otro. Los motores nativos (`.omplugin`)
 comparten todavía un único perfil (`OmniCAD.Motor.Nativo`) y el permiso de lectura sobre la carpeta instalada de cada uno
 queda puesto tras la corrida: un motor nativo puede leer los archivos instalados de otro motor, pero nada de la persona.
-No pongas secretos dentro del paquete.
+Ojo, en una instalación que ya corrió una versión anterior, la carpeta de trabajo y la rueda de cada plugin Python conservan
+el permiso del perfil compartido: un motor nativo todavía puede leerlas (B-1318). No pongas secretos dentro del paquete.
 
 El SHA-256 prueba que el paquete no se tocó, no quién lo publicó. La firma del publicador
 se describe abajo (P-269); no reemplaza el aislamiento P-271. Instalá solo plugins de

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · Arreglos de la revisión de Fable (B-1304 a B-1307).** M1 archivos en pasos piden «archivos»; M2 datos ajenos fuera de get/apply_recipe; M3 `plugin.llamar` vuelve; M4 `_enviar` con tope. `test_b1304/6/7`. Filas B-1318 a B-1321.
 - **2026-12-18 · Patrones PRO 1.13.2 (plugin, privado).** Patronar un paso que modifica ya agujerea/chaflana las copias al Aceptar (caja envolvente + `sdk.aplicar_resultado`). 62 OK + 1 xfail (B-1322, app), ruff, strict 3/3. .whl en Desktop/plugins. Sin commit en main.
 - **2026-12-18 · Integración B-1304/1305/1307 + B-1306 Parcial (rama oracle).** Ruff limpio; 1032 tests OK en sdk/aislamiento/permisos/dev/seguimiento (arreglado mock de test_sdk_contenedor_windows). Sin push: espera revisión de Fable.
 - **2026-12-18 · Integración P-568 (rama oracle).** SDK 1.80 `por_fila`: ruff limpio, 886 tests OK (sdk/plugins/seguimiento; `tests_afectados` elegía 1154 → reducido), capturas en `evidencias/P-568`. Con 6 por fila (defecto, igual que antes) la tarjeta de 320 px corta columnas: fila nueva P-569.
