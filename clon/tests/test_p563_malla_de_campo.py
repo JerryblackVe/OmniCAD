@@ -23,7 +23,7 @@ def _llamar(sesion, nombre, **argumentos):
 
 
 def test_la_capacidad_y_el_rango():
-    assert sdk.ofrece("malla_de_campo") and sdk.VERSION_SDK == "1.79"
+    assert sdk.ofrece("malla_de_campo")
     assert sdk_vista.rango_de_campo(_malla()) == (0.0, 10.0)                       # el menor y el mayor del campo
     assert sdk_vista.rango_de_campo(_malla(minimo=-5, maximo=20)) == (-5.0, 20.0)  # el que pone el plugin
     assert _malla(titulo="Tensión", unidad="MPa").a_dict() == {

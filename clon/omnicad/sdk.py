@@ -32,7 +32,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         silueta)
 
 VERSION_API = 2
-VERSION_SDK = "1.79"
+VERSION_SDK = "1.80"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -69,7 +69,7 @@ _AMPLIAR = {"cadena": ("la cadena tangente", "chain", ("arista", "cara", "curva_
             "tamaño": ("todo lo del mismo tamaño", "size", ("arista", "cara"))}
 _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
-           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "oculto", "paso",
+           "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "por_fila", "oculto", "paso",
            "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado", "campos")
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 CAMPOS_VISIBLES = 5   # protocolo UX: el resto va a «Más opciones»
@@ -81,7 +81,8 @@ _TOPE_FILAS_REPETIBLE = 16   # filas de un campo «repetible» (SDK 1.74) y subc
 _TOPE_SUBCAMPOS = 5
 _SUBTIPOS = (*_TIPOS_EXPRESION, "entero", "casilla", "texto", "opciones")
 _TOPE_ICONO = 65536  # PNG cuadrado, hasta 128 px; no se leen rutas ni URLs
-_TOPE_MOSAICO = 12   # opciones de un campo «opciones» con «iconos» (SDK 1.41): dos filas de seis
+_TOPE_MOSAICO = 12   # opciones de un campo «opciones» con «iconos» (SDK 1.41)
+_POR_FILA = (2, 12)  # SDK 1.80: íconos por fila del mosaico (defecto 6)
 _TOPE_TEXTO = 1000
 TIPOS_PREFERENCIA = ("secreto", "lista", "carpeta")     # SDK 1.54: `preferencia(tipo=...)`
 _TOPE_OPCIONES_PREFERENCIA = 50
@@ -452,7 +453,7 @@ CAPACIDADES = {
     "previa_en_prueba_de_agente": "1.72", "componentes_y_bocetos_en_seleccion": "1.73",
     "campo_repetible": "1.74", "asa_direccion_calculada": "1.75",
     "estado_previo_en_evento": "1.76", "vista_con_botones_y_pantalla": "1.77",
-    "geo_mapa_de_cara": "1.78", "malla_de_campo": "1.79",
+    "geo_mapa_de_cara": "1.78", "malla_de_campo": "1.79", "mosaico_por_fila": "1.80",
 }
 
 
@@ -1975,12 +1976,15 @@ def _validar_condicion(donde, condicion, anteriores, extra="visible_si"):
                              "valores posibles de ese campo}")
 
 
-def _validar_iconos_opciones(donde, opciones, iconos):
+def _validar_iconos_opciones(donde, opciones, iconos, extras):
     """SDK 1.41, «iconos» de un campo «opciones»: un ícono (nombre o PNG) por cada opción; se ve como un mosaico."""
     if not (isinstance(iconos, dict) and set(iconos) == set(opciones) and all(map(_icono_valido, iconos.values()))):
         raise ValueError(f"{donde}: «iconos» da un ícono (un nombre o un PNG cuadrado de hasta 128 px) para cada opción")
     if len(opciones) > _TOPE_MOSAICO:
         raise ValueError(f"{donde}: con «iconos» las opciones son hasta {_TOPE_MOSAICO} (si no, usá texto)")
+    por_fila = extras.get("por_fila", 6)
+    if type(por_fila) is not int or not _POR_FILA[0] <= por_fila <= _POR_FILA[1]:
+        raise ValueError(f"{donde}: «por_fila» es un entero de {_POR_FILA[0]} a {_POR_FILA[1]} (íconos por fila del mosaico)")
 
 
 def _validar_selector(donde, tipo, extras):
@@ -2075,6 +2079,8 @@ def _validar_campo(clase, campo, anteriores=()):
         raise ValueError(f"{donde}: no está en PARAMS")
     if "iconos" in extras and tipo != "opciones":
         raise ValueError(f"{donde}: «iconos» solo vale en un campo «opciones»")
+    if "por_fila" in extras and "iconos" not in extras:
+        raise ValueError(f"{donde}: «por_fila» solo vale en un campo «opciones» con «iconos»")
     if "campos" in extras and tipo != "repetible":
         raise ValueError(f"{donde}: «campos» solo vale en un campo «repetible»")
     if "opcional" in extras and (type(extras["opcional"]) is not bool
@@ -2091,7 +2097,7 @@ def _validar_campo(clase, campo, anteriores=()):
         valido = (isinstance(opciones, dict) and opciones and defecto in opciones
                   and all(isinstance(k, str) and isinstance(t, str) and t.strip() for k, t in opciones.items()))
         if valido and "iconos" in extras:
-            _validar_iconos_opciones(donde, opciones, extras["iconos"])
+            _validar_iconos_opciones(donde, opciones, extras["iconos"], extras)
     elif tipo == "casilla":
         valido = type(defecto) is bool
     elif tipo == "color":

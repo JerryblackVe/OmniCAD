@@ -165,7 +165,7 @@ class _ComandoPlugin(Comando):
             elif tipo == "opciones" and "iconos" in extras:      # SDK 1.41: mosaico de miniaturas
                 dibujos = {k: _icono_comando(f"{self.CLAVE}:{clave}:{k}", extras["iconos"][k]) for k in extras["opciones"]}
                 campo = Botones(clave, etiqueta, {k: (t, dibujos[k]) for k, t in extras["opciones"].items()}, defecto,
-                                lado=32, por_fila=6, **kw)
+                                lado=32, por_fila=extras.get("por_fila", 6), **kw)
             elif tipo == "opciones":
                 campo = Opciones(clave, etiqueta, extras["opciones"], defecto, **kw)
             else:
