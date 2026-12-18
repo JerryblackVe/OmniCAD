@@ -343,6 +343,7 @@ class Anfitrion:
         self.tardia = None                                # B-1266: [id, clave, límite] del pedido que pasó TOPE_VISTA
         self.llegada = None                               # (clave, error, dibujo) de una vista que llegó tarde
         self.arranques = 0
+        self.arranques_seguidos = 0                        # B-1313: desde la última llamada que respondió bien; el tope de relanzamientos
         self.manifiesto = None
         self.de_cache = False                              # P-524: el manifiesto viene de la caché y el proceso aún no lo confirmó
         self.obsoleto = False                              # el proceso declaró otra cosa que la caché: no se usa más
@@ -379,6 +380,7 @@ class Anfitrion:
         self.proceso = self.trabajo.lanzar(argv, cwd, _entorno(), {
             "nombre": self.nombre, "ruta": self.ruta, "red": "red" in self.permisos, "programas": "programas" in self.permisos})
         self.arranques += 1
+        self.arranques_seguidos += 1
         threading.Thread(target=self._leer, args=(self.proceso, self.cola), daemon=True).start()
         threading.Thread(target=self._leer_errores, args=(self.proceso,), daemon=True).start()
         try:
@@ -487,7 +489,7 @@ class Anfitrion:
                 if self.obsoleto:
                     raise ManifiestoViejo(f"El plugin «{self.nombre}» cambió desde que OmniCAD lo cargó: recargalo "
                                           "desde Archivo › Plugins")
-                if self.arranques >= 4:
+                if self.arranques_seguidos >= 4:
                     raise ErrorPlugin(f"El plugin «{self.nombre}» se detuvo ({self.caido or 'terminó'}) y ya se "
                                       "reinició varias veces; recargalo desde Archivo › Plugins")
                 self.arrancar()
@@ -504,7 +506,9 @@ class Anfitrion:
         """Un pedido al hijo (lo relanza una vez si se había caído). `PermisoDenegado`/`ErrorPlugin` si falla."""
         self._tomar_vivo(tope)
         try:
-            return self._pedir(op, tope, **datos)
+            resultado = self._pedir(op, tope, **datos)
+            self.arranques_seguidos = 1     # B-1313: respondió bien; el tope es por caídas seguidas, no de toda la sesión
+            return resultado
         finally:
             self.cerrojo.release()
 

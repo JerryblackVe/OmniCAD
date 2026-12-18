@@ -159,6 +159,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Plugins › relanzamientos:** un plugin aislado que se cae de vez en cuando durante una sesión larga se vuelve a arrancar solo cada vez que responde bien entre caídas; antes quedaba muerto tras la cuarta caída.
 - **Plugins › procesos que lanzan procesos (Linux y macOS):** al detener o cerrar un plugin con permiso de «programas», también se cierran los programas que había lanzado; antes quedaban vivos y huérfanos.
 - **Plugins › cuerpos inválidos:** si un plugin deja un cuerpo que no es una forma, sin volumen, inválido o a nombre de otro paso, el paso falla con el nombre del plugin en vez de quedar «ok» y romper después.
 - **Plugins › rueda reemplazada:** si el archivo de un plugin se cambia con OmniCAD abierto, el plugin no vuelve a arrancar hasta que lo apruebes de nuevo (antes corría el código nuevo con los permisos del viejo).

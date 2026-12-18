@@ -1677,7 +1677,7 @@ segundo corta la cadena. Sin ciclos: un comando no puede llevarse a sí mismo de
 ## Cada plugin .whl corre en su propio proceso (P-516, API 2)
 
 Un plugin `.whl` ya no corre dentro de OmniCAD: arranca en un proceso aparte (Python normal, con prioridad baja, tope de
-memoria, CPU y procesos, y muere cuando se cierra OmniCAD). Si se cae o se cuelga, OmniCAD sigue y lo relanza una vez.
+memoria, CPU y procesos, y muere cuando se cierra OmniCAD). Si se cae o se cuelga, OmniCAD sigue y lo relanza (hasta tres veces seguidas sin que responda bien; después hay que recargarlo en Archivo › Plugins).
 Para el plugin todo se ve igual: `sesion`, `estado` y `ctx` son referencias, no los objetos vivos, y las herramientas,
 operaciones, paneles y asas siguen siendo las mismas. Solo cambia `Plugin(2, …)` (la API pasó de 1 a 2).
 
