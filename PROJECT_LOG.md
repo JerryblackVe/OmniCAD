@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · Integración P-568 (rama oracle).** SDK 1.80 `por_fila`: ruff limpio, 886 tests OK (sdk/plugins/seguimiento; `tests_afectados` elegía 1154 → reducido), capturas en `evidencias/P-568`. Con 6 por fila (defecto, igual que antes) la tarjeta de 320 px corta columnas: fila nueva P-569.
 - **2026-12-18 · Traspaso Cortar y unir (plugin).** v2.0.0 en Desktop/plugins/cortar_unir (10 uniones, hasta 12 conectores, separación exacta; 117 tests, strict 25/25, ruff OK; no instalado). Falta: SDK `por_fila` para el mosaico de íconos (pedido al Chat maestro); sin él 2 de 10 íconos se cortan. Nada commiteado.
 
 - **2026-12-18 · Integración B-1173 y B-1179 (rama oracle).** Ruff limpio; tests verdes salvo B-1303 (falla igual en main, fila en bugs.md) y `test_b409` (lento: corta a 900 s en main y en la rama; los 42 pasan en la rama). Capturas Windows en `evidencias/B-1173` y `B-1179`: sin encimados.
