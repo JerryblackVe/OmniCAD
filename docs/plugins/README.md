@@ -96,6 +96,19 @@ oficiales de ejemplo (la lista vive solo en `clon/omnicad/sdk_vitrina.py`; un te
 - **Conseguirlo:** `download_plugin(url=…)` o pegar el enlace en Archivo › Plugins; lo instala la persona, con sus permisos.
 - **Plugins oficiales con release:** cada uno trae su `url` en la vitrina cuando se publica su Release (hoy es `null`:
   los ejemplos se empaquetan desde el código con `pack_plugin`). Encaje y engranajes se suman cuando existan.
+## Plugins de fábrica (P-570)
+Hay plugins que **vienen con OmniCAD**, ya instalados y activados desde el primer arranque (hoy: `patrones_pro`, el
+reemplazo de la herramienta «Patrón»). Son plugins normales: la persona los actualiza, desactiva o elimina desde
+Archivo › Plugins y se respeta (no se reinstalan; el id queda en `plugins_de_fabrica.json`, en la carpeta de datos).
+- **Fuente:** `plugins_de_fabrica/<id>/` en el repo (carpeta de plugin como cualquier otra, con su licencia). **La rueda no
+  se guarda en git.**
+- **Lista central:** `IDS_DE_FABRICA` en `clon/omnicad/sdk_fabrica.py`. Sumar un plugin de fábrica = su carpeta + su id ahí.
+- **Desde el código:** al primer arranque se arma la rueda desde la fuente y se instala; **en el instalador y la app
+  congelada:** `instalador/armar.py` arma las ruedas en `clon/omnicad/recursos/plugins_de_fabrica/` antes de congelar y no
+  empaqueta sin ellas.
+- **Actualizar:** se instala una sola vez; las versiones nuevas llegan por `Actualizar` en Archivo › Plugins, que pisa la de fábrica como a cualquier plugin (primero hay que desactivarlo).
+- **Ver cuáles son:** `list_plugins` marca `factory: true`. `OMNICAD_PLUGINS` (lista fijada a mano) u `OMNICAD_SIN_FABRICA` los apagan.
+
 ## La carpeta de un plugin
 
 ```text

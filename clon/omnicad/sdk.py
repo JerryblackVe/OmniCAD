@@ -2503,6 +2503,11 @@ def _cargar_plugins(registrar, catalogo, operaciones=None, solo=None):
     """
     if solo is None:
         try:
+            from . import sdk_fabrica
+            sdk_fabrica.aprovisionar()      # primer arranque: los plugins de fábrica quedan instalados y activos (P-570)
+        except Exception:
+            _LOG.exception("No se pudieron poner los plugins de fábrica")
+        try:
             sdk_paquetes.purgar_pendientes(carpeta_datos() / "plugins")    # ruedas que no se pudieron borrar (B-1225)
         except Exception:
             _LOG.exception("No se pudieron borrar las ruedas pendientes")

@@ -21,7 +21,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 REPO = AQUI.parent
 sys.path.insert(0, str(REPO / "clon"))
-from omnicad import RECURSOS, VERSION  # noqa: E402
+from omnicad import RECURSOS, VERSION, sdk_fabrica  # noqa: E402
 
 DIST, BUILD = AQUI / "dist", AQUI / "build"
 # Imágenes del asistente de Inno Setup: (ancho, alto) al 100 %, 150 % y 200 % de escala.
@@ -45,6 +45,19 @@ def comprobar_rust():
     carpeta = DIST / "OmniCAD" / "_internal" / "omnicad"
     if not any(p.suffix in (".pyd", ".so") for p in carpeta.glob("_rs*")):
         sys.exit(f"Falta el módulo Rust `_rs` en {carpeta}: no se arma un instalador sin él (clon/rust).")
+
+
+def armar_plugins_de_fabrica():
+    """P-570: las ruedas de `plugins_de_fabrica/` se arman acá (nunca se guardan en git) y PyInstaller las lleva en `recursos`."""
+    for rueda in sdk_fabrica.armar_ruedas():
+        print("»", rueda.name, flush=True)
+
+
+def comprobar_plugins_de_fabrica():
+    carpeta = DIST / "OmniCAD" / "_internal" / "omnicad" / "recursos" / "plugins_de_fabrica"
+    faltan = [n for n in sdk_fabrica.IDS_DE_FABRICA if not list(carpeta.glob(f"omnicad_plugin_{n}-*.whl"))]
+    if faltan:
+        sys.exit(f"Faltan las ruedas de fábrica {faltan} en {carpeta}: corré sin --sin-pyinstaller.")
 
 
 def congelar():
@@ -107,10 +120,12 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if not args.sin_pyinstaller:
         compilar_rust()
+        armar_plugins_de_fabrica()
         congelar()
     if not (DIST / "OmniCAD").is_dir():
         sys.exit(f"Falta la carpeta congelada {DIST / 'OmniCAD'}: corré sin --sin-pyinstaller.")
     comprobar_rust()
+    comprobar_plugins_de_fabrica()
     if sys.platform == "win32":
         salida = instalador_windows()
     elif sys.platform.startswith("linux"):

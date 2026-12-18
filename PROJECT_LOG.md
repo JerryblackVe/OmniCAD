@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · P-570 A: plugins de fábrica.** `sdk_fabrica.py`: lista central, instala y activa al 1.er arranque, respeta lo que la persona decida; `armar.py` arma ruedas. Congelada: `_argv` usaba la CLI (B-1328 alta). 912 tests OK, ruff limpio.
 - **2026-12-18 · Patrones PRO público.** Fuente copiada de `privado/` a `plugins_de_fabrica/patrones_pro/` (1.13.3, GPL-3.0+; sin .git, capturas ni ruedas). Sin secretos ni rutas. 63 tests OK, ruff y gitleaks limpios. Falta el mecanismo de fábrica.
 - **2026-12-18 · SDK revisado por Fable (2.ª vuelta): Ship, 0 Must fix.** M1 a M4 cerrados. Filas: B-1310 vuelve a Parcial, B-1323 a B-1327 (S2 a S4, Nice, huérfanos), S5 en B-1320. Informe `sdk_revision_fable_2_2026-12-18.md`.
 - **2026-12-18 · B-1322.** Referencia «operacion» toma también los sólidos que tocan la herramienta del paso (corte/unión automáticos): `entidades.py`; test `test_b1322_referencia_paso_corte_automatico.py`. Fila no estaba en este checkout.

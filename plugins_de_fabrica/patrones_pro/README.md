@@ -75,7 +75,11 @@ solo se crea un `patron_v2` si un parámetro ya guardado cambia de significado.
 - **1.0.0** — Primera versión: rectangular/circular/trayectoria, en espacio o
   sobre cara plana, supresión por clic, tarjeta en pasos (hasta 1.2.0).
 
-## Instalación (la hace Gerardo, a propósito)
+## Instalación
+
+**Viene de fábrica:** OmniCAD lo instala y lo activa solo en el primer arranque (P-570), sin pasos. Se actualiza desde
+Archivo › Plugins como cualquier plugin; si lo desactivás o lo eliminás, queda así. Lo que sigue es para instalar una
+versión nueva a mano:
 
 1. En OmniCAD: **Archivo › Plugins › Instalar plugin…**, elegí el `.whl`, mirá
    qué va a poder tocar (cambia tu diseño, se entera de lo que hacés), instalá,
