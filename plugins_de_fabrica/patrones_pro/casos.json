@@ -1,0 +1,30 @@
+{
+  "cases": [
+    {
+      "name": "rectangular 5x4 de una caja de 10 mm",
+      "setup": [{"call": "create_box", "args": {"length": 10, "width": 10, "height": 10}}],
+      "operation": "patron_v1",
+      "args": {"patron": "rectangular", "objetos": ["op1.c1"],
+               "en": "espacio", "modo": "espaciado", "cantidad": 5, "distancia": "20 mm",
+               "cantidad2": 4, "distancia2": "20 mm"},
+      "expect": {"volume": 20000, "tolerance": 0.001}
+    },
+    {
+      "name": "circular 8 en 360 sin duplicar el inicio",
+      "setup": [{"call": "create_box", "args": {"length": 10, "width": 10, "height": 10}}],
+      "operation": "patron_v1",
+      "args": {"patron": "circular", "objetos": ["op1.c1"],
+               "en": "espacio", "modo": "extension", "cantidad": 8, "angulo": "360 deg",
+               "completo": true, "referencia": {"tipo": "eje", "id": "Z"}, "orientacion": "seguir"},
+      "expect": {"volume": 8000, "tolerance": 0.001}
+    },
+    {
+      "name": "tope de copias",
+      "setup": [{"call": "create_box", "args": {"length": 10, "width": 10, "height": 10}}],
+      "operation": "patron_v1",
+      "args": {"patron": "rectangular", "objetos": ["op1.c1"],
+               "en": "espacio", "cantidad": 500, "cantidad2": 500},
+      "expect": {"ok": false, "error_kind": "OPERATION_FAILED"}
+    }
+  ]
+}

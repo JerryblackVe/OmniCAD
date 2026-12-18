@@ -1,0 +1,21 @@
+# Versionado: subir SIEMPRE antes de empaquetar de nuevo (nunca reusar un número
+# con contenido distinto: la aprobación del plugin va atada al hash de la rueda).
+#  - patch (1.0.1): arreglos sin cambiar funciones ni parámetros.
+#  - minor (1.1.0): funciones o campos nuevos, compatibles con los pasos ya creados.
+# Una versión del paquete NO es el TIPO del paso: `plugin_patrones_pro__patron_v1`
+# se queda igual mientras los parámetros guardados sigan valiendo. Solo si cambia
+# el significado de un parámetro ya guardado se crea otra clase (`patron_v2`) y la
+# vieja queda para seguir leyendo archivos viejos (ver CHANGELOG en README.md).
+[project]
+name = "omnicad-plugin-patrones-pro"
+version = "1.13.3"
+description = "Patrones PRO: repite cuerpos, caras, perfiles y construcción en filas, círculo o por trayectoria, en el espacio o sobre una cara."
+requires-python = ">=3.12"
+license = { text = "GPL-3.0-or-later" }
+
+[project.entry-points."omnicad.plugins"]
+patrones_pro = "omnicad_plugin_patrones_pro:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

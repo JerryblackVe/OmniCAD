@@ -1,0 +1,1287 @@
+"""Pruebas de Patrones PRO: motor puro + integración real (empaquetar, instalar,
+activar y correr como en clon/tests/test_sdk_ejemplos.py).
+
+Correr con el venv de OmniCAD: pytest tests/test_patrones_pro.py -q
+"""
+import importlib.util
+import math
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+CARPETA = Path(__file__).resolve().parents[1]
+MODULO = CARPETA / "omnicad_plugin_patrones_pro.py"
+TIPO = "plugin_patrones_pro__patron_v1"
+
+
+def _mod():
+    spec = importlib.util.spec_from_file_location("patrones_pro_directo", MODULO)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+P = _mod()
+
+
+# ------------------------------------------------------------------ motor puro
+def test_extension_5_en_100_da_25():
+    assert P._paso_de("extension", 5, 100) == 25
+    assert P._paso_de("espaciado", 5, 30) == 30
+    assert P._paso_de("extension", 1, 100) == 0
+
+
+def test_simetrico_con_5_da_dos_a_cada_lado():
+    assert P._offsets(5, 20, True) == [-40, -20, 0, 20, 40]
+    assert P._offsets(5, 20, False) == [0, 20, 40, 60, 80]
+    # par: una posición coincide con el original (el total visible es la cantidad)
+    assert P._offsets(4, 20, True) == [-40, -20, 0, 20]
+    assert P._offsets(6, 60, True) == [-180, -120, -60, 0, 60, 120]
+
+
+def test_perpendicular_derivada_es_la_nativa():
+    """Regresión (sección Referencia): la 2ª dirección derivada iba espejada."""
+    assert P._perpendicular((1.0, 0.0, 0.0)) == (0.0, 1.0, 0.0)       # X → Y
+    assert P._perpendicular((0.0, 1.0, 0.0)) == (-1.0, 0.0, 0.0)      # Y → −X
+    assert P._perpendicular((0.0, 0.0, 1.0)) == (0.0, -1.0, 0.0)      # Z → −Y
+
+
+def test_bordes_solo_visible_en_cara():
+    """«Bordes» aparece solo con cara plana en Referencia (patrón rectangular);
+    llegan hits de tarjeta, refs guardadas o params: los tres formatos."""
+    cara_plana_hit = {"ref": {"tipo": "cara", "firma": {"geom": "plano"}}, "plano": object()}
+    assert P._bordes_visible({"patron": "rectangular", "referencia": [cara_plana_hit]})
+    assert P._bordes_visible({"patron": "rectangular",
+                              "referencia": {"tipo": "cara", "firma": {"geom": "plano"}}})
+    assert not P._bordes_visible({"patron": "rectangular", "referencia": [{"ref": {"tipo": "eje", "id": "Y"}}]})
+    assert not P._bordes_visible({"patron": "rectangular", "referencia": {"tipo": "plano", "id": "YZ"}})
+    assert not P._bordes_visible({"patron": "rectangular",
+                                  "referencia": {"tipo": "cara", "firma": {"geom": "cilindro"}}})
+    assert not P._bordes_visible({"patron": "circular", "referencia": [cara_plana_hit]})
+    assert not P._bordes_visible({"patron": "rectangular"})
+
+
+def test_puntos_prueba_reusa_la_ultima_forma():
+    from omnicad.sdk import geo
+
+    caja = geo.caja(10, 10, 10)
+    unos = P._puntos_prueba(caja)
+    assert P._puntos_prueba(caja) is unos                             # misma forma: no remuestrea
+    assert P._puntos_prueba(geo.caja(10, 10, 10)) is not unos         # otra forma: recalcula
+
+
+def test_suprimidas_se_ordenan_y_vuelven():
+    assert P._suprimidas("r_2_0, r_1_0,,") == {"r_1_0", "r_2_0"}
+    assert P._clave_suprimidas(P._suprimidas("r_2_0,r_1_0")) == "r_1_0,r_2_0"
+    assert P._suprimidas("") == set()
+
+
+def test_punto_en_cara_con_hueco_borde_y_afuera():
+    desde = __import__("omnicad.sdk", fromlist=["geo"]).geo
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+
+    placa = geo.booleano(geo.caja(40, 30, 5), geo.cilindro(2.5, 20, base=(13, 12, -5)), "cortar")
+    top = max(refs.subformas(placa, "cara"), key=lambda f: geo.centro_masa(f, superficie=True)[2])
+    plano = geo.Plano.desde_marco((0, 0, 5), (0, 0, 1), (1, 0, 0))
+    assert P._punto_en_cara_uv(top, plano.a_uv((5, 5, 5)))
+    assert not P._punto_en_cara_uv(top, plano.a_uv((13, 12, 5)))     # cae en el hueco
+    assert not P._punto_en_cara_uv(top, plano.a_uv((45, 15, 5)))     # afuera
+    assert P._punto_en_cara_uv(top, plano.a_uv((40, 15, 5)))         # el borde cuenta
+    assert desde.es_valida(desde.caja(1, 1, 1))
+
+
+def test_ruta_circular_reparte_por_largo_real():
+    from omnicad.sdk import geo
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    cil = geo.cilindro(10, 5)
+    from OCP.GeomAbs import GeomAbs_Circle
+    exp = TopExp_Explorer(cil, TopAbs_EDGE)
+    arista = None
+    while exp.More():
+        cand = TopoDS.Edge(exp.Current())
+        if BRepAdaptor_Curve(cand).GetType() == GeomAbs_Circle:
+            arista = cand
+            break
+        exp.Next()
+    assert arista is not None
+    ruta = P._Ruta([arista])
+    assert ruta.total == pytest.approx(2 * math.pi * 10, rel=0.02)
+    punto, tangente = ruta.punto_en(10.0)                       # 10 mm = 1 rad en r=10 (arista de arriba, z=5)
+    assert punto == pytest.approx((10 * math.cos(1), 10 * math.sin(1), 5), abs=0.05)
+    assert tangente[2] == pytest.approx(0, abs=0.05)
+    assert round(math.hypot(*tangente), 6) == pytest.approx(1)
+    ad = BRepAdaptor_Curve(arista)
+    assert ad.FirstParameter() == pytest.approx(0)
+
+
+def test_ruta_cualquier_orden_y_transporte_paralelo():
+    """Regresión: la cadena arrancaba del primer tramo (medio o al revés fallaba)
+    y perdía un segmento en cada unión (total corto, copias corridas)."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.GC import GC_MakeArcOfCircle
+    from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt
+
+    def linea(a, b):
+        return BRepBuilderAPI_MakeEdge(gp_Pnt(*a), gp_Pnt(*b)).Edge()
+
+    a, b, c = linea((0, 0, 0), (10, 0, 0)), linea((10, 0, 0), (20, 0, 0)), linea((20, 0, 0), (30, 0, 0))
+    for orden in ([a, b, c], [b, a, c], [c, b, a]):
+        ruta = P._Ruta(list(orden))
+        assert ruta.total == pytest.approx(30, abs=0.01)
+        assert ruta.punto_en(20.0)[0] == pytest.approx((20, 0, 0), abs=0.01)
+        assert ruta.punto_en(30.0)[0] == pytest.approx((30, 0, 0), abs=0.01)
+    # semicírculo: al punto opuesto el transporte paralelo da 180° sobre Z (sin eje arbitrario)
+    arco = BRepBuilderAPI_MakeEdge(
+        GC_MakeArcOfCircle(gp_Circ(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 50.0), 0.0, math.pi, False).Value()).Edge()
+    ruta = P._Ruta([arco])
+    eje, ang = ruta.rotacion_desde(ruta.total / 2)
+    assert ang == pytest.approx(90, abs=2) and abs(eje[2]) == pytest.approx(1)
+    eje, ang = ruta.rotacion_desde(ruta.total)
+    assert ang == pytest.approx(180, abs=2) and abs(eje[2]) == pytest.approx(1)
+
+
+def test_expresion_invalida_reporta_el_campo():
+    """Regresión: una expresión que no evalúa dejaba `None` y explotaba con TypeError."""
+    from omnicad.sdk import geo
+
+    class Ent:
+        pass
+
+    orig_resolver, orig_forma = P._resolver, P._forma_origen
+    P._resolver = lambda valor, estado, tipo, campo: [Ent()] if valor == "OBJ" else []
+    P._forma_origen = lambda ent, estado: (geo.caja(1, 1, 1), "solido", "Caja")
+    try:
+        valores = dict(P.PatronPro.PARAMS, objetos="OBJ", cantidad=3)
+        with pytest.raises(P.ErrorOperacion) as exc:
+            P._calcular(P._evaluar_valores(valores, lambda v, t: None), None)
+        assert exc.value.campo == "distancia"
+        with pytest.raises(P.ErrorOperacion) as exc:
+            P._calcular(P._evaluar_valores(dict(valores, objetos=[]), lambda v, t: None), None)
+        assert exc.value.campo == "objetos"
+    finally:
+        P._resolver, P._forma_origen = orig_resolver, orig_forma
+
+
+# ------------------------------------------------------------------ integración
+def _purgar_plugins():
+    """El proceso puede traer plugins de la carpeta real (catálogo ya cargado):
+    sin purgar, el alta se repite. Espejo mínimo de clon/tests/conftest.py."""
+    from omnicad.api import registro
+    from omnicad.timeline import operaciones
+
+    for clave in [c for c in registro._CATALOGO if c.startswith("plugin_")]:
+        del registro._CATALOGO[clave]
+    for clave in [c for c in operaciones.TIPOS_OPERACION if c.startswith("plugin_")]:
+        del operaciones.TIPOS_OPERACION[clave]
+
+
+@pytest.fixture(scope="module")
+def activar(tmp_path_factory):
+    """Empaqueta e instala una sola vez por módulo (repetirlo en cada prueba
+    agota la memoria del proceso: la instalación lee el paquete entero)."""
+    from omnicad import api, sdk
+    from omnicad import sdk_macros
+    from omnicad.api import registro
+    from omnicad.nucleo import aislado
+    from omnicad.timeline import operaciones
+
+    tmp_path = tmp_path_factory.mktemp("datos_plugin")
+    mp = pytest.MonkeyPatch()
+    _purgar_plugins()
+    # LOCALAPPDATA y carpeta_datos apuntan al mismo lugar: el subproceso de la
+    # previa (ventana) hereda el entorno y encuentra ahí el plugin instalado.
+    mp.setenv("LOCALAPPDATA", str(tmp_path))
+    mp.setattr(sdk_macros, "ruta", lambda: tmp_path / "macros_de_la_prueba.json")
+    mp.setattr(sdk, "carpeta_datos", lambda: tmp_path / "OmniCAD")
+    for nombre, valor in (("COMANDOS_VISUALES", {}), ("UBICACIONES", {}), ("SIGUIENTES", {}),
+                          ("CARGADOS", {}), ("ERRORES_CARGA", {}),
+                          ("_MANEJADORES", {e: [] for e in sdk.EVENTOS})):
+        mp.setattr(sdk, nombre, valor)
+    mp.setattr(aislado, "UMBRAL_COSTO_AISLAR_S", float("inf"))
+    mp.delenv("OMNICAD_PLUGINS", raising=False)
+    r = api.llamar(api.Sesion(), "pack_plugin", {"folder": str(CARPETA), "output": str(tmp_path / "dist")})
+    assert r["ok"], r
+    nombre = sdk.instalar_plugin(r["result"]["path"])
+    fecha = 1_700_000_000
+    os.utime(tmp_path / "OmniCAD" / "plugins" / f"{nombre}.whl", (fecha, fecha))
+    sdk.guardar_autorizados([nombre])
+    _purgar_plugins()
+    sdk._cargar_plugins(registro.herramienta, registro._CATALOGO, operaciones)
+    assert sdk.ERRORES_CARGA == {} and nombre in sdk.CARGADOS, sdk.ERRORES_CARGA
+    yield
+    _purgar_plugins()
+    sys.modules.pop(f"omnicad_plugin_{nombre}", None)
+    mp.undo()
+
+
+def _llamar(sesion, nombre, **kw):
+    from omnicad import api
+    r = api.llamar(sesion, nombre, kw)
+    assert r["ok"], r
+    return r["result"]
+
+
+def _falla(sesion, nombre, **kw):
+    from omnicad import api
+    r = api.llamar(sesion, nombre, kw)
+    assert not r["ok"], r
+    return r
+
+
+def _primitiva(sesion, **params):
+    base = {"forma": "caja", "ancho": "10 mm", "largo": "10 mm", "alto": "10 mm",
+            "x": "0", "y": "0", "z": "0", "caja_centrada": False}
+    base.update(params)
+    _llamar(sesion, "run_operation", type="primitiva", params=base)
+    return sesion.doc.operaciones[-1].id + ".c1"
+
+
+def _patron(sesion, **params):
+    base = {"patron": "rectangular", "en": "espacio", "modo": "espaciado",
+            "cantidad": 3, "distancia": "20 mm", "angulo": "90 deg", "completo": True,
+            "simetrico": False, "invertir": False, "orientacion": "identica", "inicio": "0 mm",
+            "cantidad2": 1, "distancia2": "20 mm", "cantidad3": 1, "distancia3": "20 mm",
+            "cantidad4": 1, "distancia4": "20 mm", "bordes": "dentro", "unir": False, "suprimidas": ""}
+    base.update(params)
+    return _llamar(sesion, "run_operation", type=TIPO, params=base)
+
+
+def _cuerpos_del(sesion, op_id):
+    return [c for c in sesion.doc.estado_final.cuerpos.values() if c.op_id == op_id]
+
+
+def _volumen(sesion):
+    from omnicad.nucleo import geometria as geo
+    return sum(geo.volumen(c.forma) for c in sesion.doc.estado_final.cuerpos.values()
+               if getattr(c, "tipo", "solido") == "solido")
+
+
+def test_rectangular_5x4_y_campos_de_salida(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=5, distancia="20 mm", cantidad2=4, distancia2="20 mm")
+    op = sesion.doc.operaciones[-1]
+    assert len(_cuerpos_del(sesion, op.id)) == 19                      # 20 posiciones - el original
+    assert _volumen(sesion) == pytest.approx(20 * 1000)
+    for c in _cuerpos_del(sesion, op.id):
+        assert geo.es_valida(c.forma)
+    todas = [geo.caja_envolvente(c.forma) for c in sesion.doc.estado_final.cuerpos.values()]
+    assert min(b[0][0] for b in todas) == pytest.approx(0)
+    assert max(b[1][0] for b in todas) == pytest.approx(90)
+
+
+def test_rectangular_3x3x3_y_4_direcciones_de_2(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, cantidad2=3, cantidad3=3,
+            distancia="15 mm", distancia2="15 mm", distancia3="15 mm")
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 26
+    _patron(sesion, objetos=[caja], cantidad=2, cantidad2=2, cantidad3=2, cantidad4=2,
+            referencia4={"tipo": "punto", "id": "O"},          # diagonal: vector desde la pieza al origen
+            distancia="15 mm", distancia2="15 mm", distancia3="15 mm", distancia4="15 mm")
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 15
+
+
+def test_extension_5_en_100_separa_25_y_guardar_reabrir(activar, tmp_path):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=5, modo="extension", distancia="100 mm")
+    xs = sorted(geo.caja_envolvente(c.forma)[0][0] for c in sesion.doc.estado_final.cuerpos.values())
+    assert xs == pytest.approx([0, 25, 50, 75, 100])
+    ruta = str(tmp_path / "pieza.omnicad")
+    _llamar(sesion, "save_document", path=ruta)
+    otra = api.Sesion()
+    _llamar(otra, "open_document", path=ruta)
+    assert otra.doc.operaciones[-1].p["cantidad"] == 5
+    assert _volumen(otra) == pytest.approx(5 * 1000)
+
+
+def test_circular_8_en_360_sin_duplicar_y_simetrico_5(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="20 mm")                                # separada 20 del eje Z
+    _patron(sesion, objetos=[caja], patron="circular", cantidad=8, modo="extension",
+            angulo="360 deg", completo=True, referencia={"tipo": "eje", "id": "Z"},
+            orientacion="seguir")
+    op = sesion.doc.operaciones[-1]
+    cuerpos = _cuerpos_del(sesion, op.id)
+    assert len(cuerpos) == 7                                            # 8 únicas - el original
+    centros = sorted(tuple(round(v) for v in geo.centro_masa(c.forma)) for c in cuerpos)
+    assert len(set(centros)) == 7
+    assert _volumen(sesion) == pytest.approx(8 * 1000)
+    _patron(sesion, objetos=[caja], cantidad=5, simetrico=True, distancia="20 mm")
+    xs = sorted(geo.caja_envolvente(c.forma)[0][0]
+                for c in _cuerpos_del(sesion, sesion.doc.operaciones[-1].id))
+    assert xs == pytest.approx([-20, 0, 40, 60])                        # offset 20: centro en 20
+    # pieza centrada en el eje: girar no mueve el centro y aun así son 8 copias únicas
+    centrada = _primitiva(sesion, caja_centrada=True, ancho="10 mm", largo="10 mm", alto="10 mm",
+                          x="0", y="0", z="0")
+    _patron(sesion, objetos=[centrada], patron="circular", cantidad=8, modo="extension",
+            angulo="360 deg", completo=True, referencia={"tipo": "eje", "id": "Z"},
+            orientacion="seguir")
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 7
+
+
+def test_suprimir_3_de_20_recuperar_y_conservar_al_cambiar(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=5, distancia="20 mm", cantidad2=4, distancia2="20 mm",
+            suprimidas="r_1_0_0_0,r_2_1_0_0,r_4_3_0_0")
+    op = sesion.doc.operaciones[-1]
+    assert len(_cuerpos_del(sesion, op.id)) == 16                       # 19 - 3 suprimidas
+    _llamar(sesion, "edit_feature", feature=op.id, params={"suprimidas": ""})
+    assert len(_cuerpos_del(sesion, op.id)) == 19
+    _llamar(sesion, "edit_feature", feature=op.id, params={"suprimidas": "r_1_0_0_0,r_4_3_0_0"})
+    _llamar(sesion, "edit_feature", feature=op.id, params={"cantidad": 3})
+    assert len(_cuerpos_del(sesion, op.id)) == 10                       # 3x4-1=11 - 1 que sigue existiendo
+
+
+def test_cambiar_el_original_recalcula(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, ancho="10 mm", largo="10 mm", alto="10 mm")
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm")
+    assert _volumen(sesion) == pytest.approx(3000)
+    paso_caja = caja.split(".c")[0]
+    _llamar(sesion, "edit_feature", feature=paso_caja, params={"ancho": "20 mm"})
+    assert _volumen(sesion) == pytest.approx(6000)
+
+
+def test_trayectoria_curva_por_largo_real(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GeomAbs import GeomAbs_Circle
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="10 mm", alto="5 mm")
+    forma = sesion.doc.estado_final.cuerpos[cil].forma
+    arista = next(s for s in refs.subformas(forma, "arista")
+                  if BRepAdaptor_Curve(s).GetType() == GeomAbs_Circle)
+    ref_arista = refs.referencia(cil, arista, forma)
+    caja = _primitiva(sesion, x="10 mm", z="5 mm", ancho="4 mm", largo="4 mm", alto="4 mm")
+    largo = f"{2 * math.pi * 10} mm"
+    _patron(sesion, objetos=[caja], patron="trayectoria", cantidad=4, modo="extension",
+            distancia=largo, trayectoria_ref=[ref_arista], orientacion="seguir")
+    op = sesion.doc.operaciones[-1]
+    cuerpos = _cuerpos_del(sesion, op.id)
+    # 4 posiciones; la última cierra el círculo sobre el original (giro de 360° = misma pose) y se descarta
+    assert len(cuerpos) == 2
+    for c in cuerpos:
+        caja_e = geo.caja_envolvente(c.forma)
+        centro = tuple((a + b) / 2 for a, b in zip(caja_e[0], caja_e[1], strict=True))
+        # la caja original tiene su centro en (12, 2): al seguir la ruta gira con él
+        assert math.hypot(centro[0], centro[1]) == pytest.approx(math.hypot(12, 2), abs=0.6)
+        assert geo.volumen(c.forma) == pytest.approx(64)
+
+
+def _cara_superior(sesion, cuerpo_id):
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+
+    forma = sesion.doc.estado_final.cuerpos[cuerpo_id].forma
+    caras = refs.subformas(forma, "cara")
+    top = max(caras, key=lambda f: geo.centro_masa(f, superficie=True)[2])
+    return refs.referencia(cuerpo_id, top, forma)
+
+
+def test_en_cara_dentro_y_recortar_con_hueco(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    placa = _primitiva(sesion, ancho="40 mm", largo="30 mm", alto="5 mm")
+    # agujero pasante en (13, 12), entre las cuatro primeras copias
+    ag = _primitiva(sesion, forma="cilindro", radio="2.5 mm", alto="20 mm", x="13 mm", y="12 mm", z="-5 mm")
+    _llamar(sesion, "run_operation", type="combinar",
+            params={"objetivo": placa, "herramientas": [ag], "operacion": "cortar"})
+    cara = _cara_superior(sesion, placa)
+    taco = _primitiva(sesion, x="6 mm", y="6 mm", z="5 mm", ancho="6 mm", largo="6 mm", alto="3 mm")
+    comun = {"objetos": [taco], "en": "cara", "referencia": cara,
+             "cantidad": 3, "distancia": "15 mm", "cantidad2": 2, "distancia2": "12 mm"}
+    _patron(sesion, bordes="recortar", **comun)
+    op = sesion.doc.operaciones[-1]
+    cuerpos = _cuerpos_del(sesion, op.id)
+    # posiciones: (6,6) orig, (21,6), (36,6), (6,18), (21,18), (36,18); las de (36,*) cortan el borde
+    # derecho: volumen menor que la copia entera (108); ninguna toca el hueco con un vértice adentro
+    volumenes = sorted(round(geo.volumen(c.forma)) for c in cuerpos)
+    assert volumenes[0] < 108
+    assert volumenes[-1] == pytest.approx(108, abs=1)
+    for c in cuerpos:
+        caja_e = geo.caja_envolvente(c.forma)
+        assert caja_e[0][0] >= -0.01 and caja_e[1][0] <= 40.01
+        assert caja_e[0][1] >= -0.01 and caja_e[1][1] <= 30.01
+        assert geo.es_valida(c.forma)
+    # una copia apoya una esquina sobre el hueco: el recorte le quita un cuarto de cilindro
+    sobre_hueco = dict(comun, distancia="7 mm", distancia2="6 mm")
+    _patron(sesion, bordes="recortar", **sobre_hueco)
+    vols = sorted(geo.volumen(c.forma) for c in _cuerpos_del(sesion, sesion.doc.operaciones[-1].id))
+    assert vols[0] == pytest.approx(108 - math.pi * 2.5**2 * 3 / 4, abs=2)
+    _patron(sesion, bordes="dentro", **comun)
+    dentro = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    # adentro quedan (21,6), (6,18) y (21,18): las de (36,*) se salen de la placa (x>40)
+    assert len(dentro) == 3
+    assert all(round(geo.volumen(c.forma)) == 108 for c in dentro)
+
+
+def test_en_cara_dentro_excluye_esfera_que_sobresale(activar):
+    """Regresión: «Dentro» probaba solo vértices; una esfera apoyada adentro pero
+    con la panza fuera de la cara se creaba igual."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    placa = _primitiva(sesion, ancho="40 mm", largo="30 mm", alto="5 mm")
+    cara = _cara_superior(sesion, placa)
+    esf = _primitiva(sesion, forma="esfera", radio="10 mm", x="10 mm", y="15 mm", z="5 mm")
+    _patron(sesion, objetos=[esf], en="cara", referencia=cara, bordes="dentro",
+            cantidad=2, distancia="25 mm")          # la copia centrada en x=35 sobresale a x=45
+    assert _cuerpos_del(sesion, sesion.doc.operaciones[-1].id) == []
+
+
+def test_circular_simetrico_par_no_suma_el_original(activar):
+    """Regresión: simétrico par no coincidía con el original y se veían n+1 piezas."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="20 mm")
+    _patron(sesion, objetos=[caja], patron="circular", cantidad=6, modo="extension",
+            angulo="360 deg", completo=True, simetrico=True,
+            referencia={"tipo": "eje", "id": "Z"}, orientacion="seguir")
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 5   # 6 posiciones - el original
+    assert _volumen(sesion) == pytest.approx(6 * 1000)
+    assert geo.es_valida(sesion.doc.estado_final.cuerpos[caja].forma)
+
+
+def test_segundo_patron_circular_sobre_rectangular(activar):
+    """Patrón sobre patrón: la grilla rectangular se repite en círculo (12 posiciones, 11 nuevas)."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="20 mm")                                # separada del eje Z
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm",
+            patron_b="circular", cantidad_b=4, angulo_b="360 deg", modo_b="extension",
+            completo_b=True, referencia_b={"tipo": "eje", "id": "Z"})
+    op = sesion.doc.operaciones[-1]
+    assert len(_cuerpos_del(sesion, op.id)) == 11                       # 3 × 4 únicas − el original
+    assert _volumen(sesion) == pytest.approx(12 * 1000)
+    r = _falla(sesion, "run_operation", type=TIPO,
+               params={"objetos": [caja], "patron": "rectangular", "cantidad": 500,
+                       "patron_b": "rectangular", "cantidad_b": 3, "referencia_b": {"tipo": "eje", "id": "Y"}})
+    assert "tope" in r["mensaje"]                                       # el tope cuenta las dos capas
+
+
+def test_segundo_patron_circular_identico_por_copia(activar):
+    """«Iguales» del segundo patrón: cada copia sale sin girar, en su propio centro girado (no el del primero)."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="20 mm")
+    _patron(sesion, objetos=[caja], cantidad=2, distancia="20 mm",
+            patron_b="circular", cantidad_b=2, angulo_b="180 deg", modo_b="extension",
+            completo_b=False, orientacion_b="identica", referencia_b={"tipo": "eje", "id": "Z"})
+    assert _volumen(sesion) == pytest.approx(4 * 1000)
+    xs = [geo.caja_envolvente(c.forma) for c in sesion.doc.estado_final.cuerpos.values()]
+    assert min(b[0][0] for b in xs) == pytest.approx(-50, abs=0.01)     # la copia de x=40..50 quedó en −50..−40
+
+
+def test_tope_errores_y_cancelar_deshacer(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = _falla(sesion, "run_operation", type=TIPO,
+               params={"objetos": [caja], "patron": "rectangular",
+                       "en": "espacio", "cantidad": 500, "cantidad2": 500})
+    assert "tope" in r["mensaje"]
+    r = _falla(sesion, "run_operation", type=TIPO,
+               params={"objetos": [caja], "patron": "rectangular",
+                       "en": "espacio", "cantidad": 3, "distancia": "0 mm"})
+    assert "0" in r["mensaje"]
+    r = _falla(sesion, "run_operation", type=TIPO,
+               params={"objetos": ["opQueNoExiste.c1"], "patron": "rectangular",
+                       "en": "espacio", "cantidad": 2})
+    assert "no existe" in r["mensaje"] or "Elegí" in r["mensaje"]
+    _patron(sesion, objetos=[caja], cantidad=2, distancia="20 mm")
+    assert _volumen(sesion) == pytest.approx(2000)
+    sesion.doc.deshacer()
+    assert _volumen(sesion) == pytest.approx(1000)
+    sesion.doc.rehacer()
+    assert _volumen(sesion) == pytest.approx(2000)
+
+
+def test_supresion_por_clic_con_tarjeta_real(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    tarjeta = {"command": TIPO, "values": {"patron": "rectangular",
+                                           "objetos": [caja], "cantidad": 3,
+                                           "distancia": "20 mm"}}
+    # copia r_1_0_0_0: centro (25, 5, 5)
+    rayo1 = {"tipo": "presionar", "boton": "izquierdo", "rayo": [[25, 5, 100], [0, 0, -1]],
+             "mm_por_pixel": 1.0}
+    r = _llamar(sesion, "send_plugin_input", events=[rayo1, {"tipo": "soltar"}], card=tarjeta)
+    assert r["events"][0]["claimed"] is True
+    assert r["card"]["values"]["suprimidas"] == "r_1_0_0_0"
+    # otro clic sobre la misma tarjeta (ya suprimida) recupera
+    tarjeta_sup = {"command": TIPO, "values": dict(tarjeta["values"], suprimidas="r_1_0_0_0")}
+    r = _llamar(sesion, "send_plugin_input", events=[rayo1, {"tipo": "soltar"}], card=tarjeta_sup)
+    assert r["card"]["values"]["suprimidas"] == ""
+    # arrastrar pinta dos copias
+    rayo2 = {"tipo": "arrastrar", "boton": "izquierdo", "rayo": [[45, 5, 100], [0, 0, -1]],
+             "mm_por_pixel": 1.0}
+    r = _llamar(sesion, "send_plugin_input", events=[rayo1, rayo2, {"tipo": "soltar"}], card=tarjeta)
+    assert r["card"]["values"]["suprimidas"] == "r_1_0_0_0,r_2_0_0_0"
+    # aceptar con una suprimida: entra 1 copia sola
+    aceptar = dict(tarjeta, accept=True)
+    aceptar["values"] = dict(tarjeta["values"], suprimidas="r_1_0_0_0")
+    r = _llamar(sesion, "send_plugin_input", events=[{"tipo": "mover", "rayo": [[0, 0, 100], [0, 0, -1]]}],
+                card=aceptar)
+    assert _volumen(sesion) == pytest.approx(2000)
+    # Esc a mitad de un gesto lo cancela y revierte lo que tocó (la tarjeta
+    # arranca con r_1_0_0_0 suprimida y el clic la había recuperado)
+    tarjeta_sup = {"command": TIPO, "values": dict(tarjeta["values"], suprimidas="r_1_0_0_0")}
+    r = _llamar(sesion, "send_plugin_input",
+                events=[rayo1, {"tecla": "Esc"}], card=tarjeta_sup)
+    assert r["card"]["values"]["suprimidas"] == "r_1_0_0_0"
+
+
+def test_angulo_tope_360_y_default(activar):
+    """El ángulo arranca en 360° y no pasa de ahí (por teclado o por API); menos se escribe a gusto."""
+    from omnicad import api
+
+    assert P.PatronPro.PARAMS["angulo"] == "360 deg"
+    assert P._paso_angular("espaciado", True, 360, 6, False, "angulo") == 60
+    assert P._paso_angular("extension", True, 360, 6, False, "angulo") == 60
+    assert P._paso_angular("extension", False, 180, 3, True, "angulo") == -90
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="20 mm")
+    for grados in ("720 deg", "-720 deg", "-90 deg"):
+        r = _falla(sesion, "run_operation", type=TIPO,
+                   params={"objetos": [caja], "patron": "circular", "cantidad": 6, "modo": "extension",
+                           "angulo": grados, "completo": True, "referencia": {"tipo": "eje", "id": "Z"}})
+        assert "360" in r["mensaje"]
+
+
+def test_circular_360_entre_copias_reparte_y_centrada_igual_falla(activar):
+    """360° «Entre copias» = círculo completo repartido (como SolidCraft/Fusion), no copias apiladas."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="10 mm", alto="20 mm")
+    eje_z = {"tipo": "eje", "id": "Z"}
+    _patron(sesion, objetos=[cil], patron="circular", modo="espaciado", cantidad=6,
+            angulo="360 deg", referencia=eje_z, orientacion="seguir")
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 5   # 6 posiciones − el original
+    assert _volumen(sesion) == pytest.approx(6 * math.pi * 100 * 20)
+    r = _falla(sesion, "run_operation", type=TIPO,
+               params={"objetos": [cil], "patron": "circular", "en": "espacio",
+                       "modo": "extension", "cantidad": 6, "angulo": "360 deg", "completo": True,
+                       "referencia": eje_z, "orientacion": "identica"})
+    assert "en el centro del eje" in r["mensaje"]
+    # direcciones paralelas: las posiciones repetidas se descartan (2x3 sobre la misma recta = 4 lugares)
+    _patron(sesion, objetos=[cil], cantidad=3, distancia="20 mm", cantidad2=2, distancia2="20 mm",
+            referencia2={"tipo": "eje", "id": "X"})
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 3
+
+
+def test_referencia_un_cuerpo_entero_marca_la_direccion(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="0 mm")
+    otra = _primitiva(sesion, x="60 mm")
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm", referencia=otra)
+    cuerpos = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    assert len(cuerpos) == 2
+    xs = sorted(geo.caja_envolvente(c.forma)[0][0] for c in cuerpos)
+    assert xs == pytest.approx([20, 40])                       # hacia el otro cuerpo (+X)
+
+
+def test_referencia_plano_reparte_sobre_el_plano(activar):
+    """Regresión (uso real): Plano YZ no cambiaba nada (daba su normal +X, igual
+    que sin referencia). Un plano en Referencia reparte sobre el plano: YZ → +Y
+    y +Z; XY → +X y +Y (la 2ª derivada ya no va espejada a −Y)."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm",
+            referencia={"tipo": "plano", "id": "YZ"})
+    ys = sorted(round(geo.caja_envolvente(c.forma)[0][1]) for c in sesion.doc.estado_final.cuerpos.values())
+    xs = sorted(round(geo.caja_envolvente(c.forma)[0][0]) for c in sesion.doc.estado_final.cuerpos.values())
+    assert ys == [0, 20, 40] and xs == [0, 0, 0]                     # hacia +Y, como con el Eje Y
+    _patron(sesion, objetos=[caja], cantidad=2, distancia="20 mm", cantidad2=2, distancia2="20 mm",
+            referencia={"tipo": "plano", "id": "XY"})
+    ys = sorted(round(geo.caja_envolvente(c.forma)[0][1]) for c in _cuerpos_del(sesion, sesion.doc.operaciones[-1].id))
+    assert ys == [0, 20, 20]                                         # 2ª dirección del plano XY: +Y, no −Y
+    # una arista curva como Referencia rectangular no da dirección única: error claro
+    from omnicad.nucleo import referencias as refs
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GeomAbs import GeomAbs_Circle
+
+    cil = _primitiva(sesion, forma="cilindro", radio="10 mm", alto="5 mm")
+    forma = sesion.doc.estado_final.cuerpos[cil].forma
+    arista = next(s for s in refs.subformas(forma, "arista")
+                  if BRepAdaptor_Curve(s).GetType() == GeomAbs_Circle)
+    r = _falla(sesion, "run_operation", type=TIPO,
+               params={"objetos": [caja], "patron": "rectangular", "cantidad": 2,
+                       "referencia": refs.referencia(cil, arista, forma)})
+    assert "dirección única" in r["mensaje"]
+
+
+def test_trayectoria_compat_la_curva_vieja_en_referencia(activar):
+    """Compat invisible (1.9.2): la tarjeta no muestra Referencia en trayectoria, pero un paso
+    viejo o un llamado por API con la curva en Referencia sigue calculando igual."""
+    from omnicad import api
+    from omnicad.nucleo import referencias as refs
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GeomAbs import GeomAbs_Circle
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="10 mm", alto="5 mm")
+    forma = sesion.doc.estado_final.cuerpos[cil].forma
+    arista = next(s for s in refs.subformas(forma, "arista")
+                  if BRepAdaptor_Curve(s).GetType() == GeomAbs_Circle)
+    caja = _primitiva(sesion, x="10 mm", z="5 mm", ancho="4 mm", largo="4 mm", alto="4 mm")
+    _patron(sesion, objetos=[caja], patron="trayectoria", cantidad=3, distancia="20 mm",
+            referencia=refs.referencia(cil, arista, forma), orientacion="seguir")
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 2
+
+
+def test_nombres_simples_y_objetos_por_operacion(activar):
+    """El navegador muestra «Cuerpo1 1», «Cuerpo1 2» (sin el código r_i_j), y Objetos acepta
+    el id de un paso (por API): se expande a los cuerpos que ese paso dejó."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    base = sesion.doc.estado_final.cuerpos[caja].nombre
+    _patron(sesion, objetos=[caja.split(".c")[0]], cantidad=3, distancia="20 mm")
+    nombres = sorted(c.nombre for c in _cuerpos_del(sesion, sesion.doc.operaciones[-1].id))
+    assert nombres == [f"{base} 1", f"{base} 2"]
+
+
+def test_patron_de_operacion_que_modifica_en_sitio(activar):
+    """El chaflán modifica el cuerpo en sitio (no crea uno con su id): patronar la operación
+    chaflana los objetos que ya están en cada posición, sin crear cuerpos nuevos (pedido de uso)."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _primitiva(sesion, x="20 mm")
+    _primitiva(sesion, x="40 mm")
+    forma = sesion.doc.estado_final.cuerpos[caja].forma
+    arista = max(refs.subformas(forma, "arista"), key=lambda a: geo.centro_masa(a, superficie=True)[2])
+    _llamar(sesion, "run_operation", type="chaflan",
+            params={"aristas": [refs.referencia(caja, arista, forma)], "distancia": "2 mm"})
+    op_ch = sesion.doc.operaciones[-1].id
+    assert sesion.doc.operaciones[-1].TIPO == "chaflan"
+    nombre_ch = sesion.doc.operaciones[-1].nombre
+    ids_antes = set(sesion.doc.estado_final.cuerpos)
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": op_ch, "nombre": nombre_ch}],
+            cantidad=3, distancia="20 mm")
+    assert set(sesion.doc.estado_final.cuerpos) == ids_antes          # ningún cuerpo nuevo
+    assert _cuerpos_del(sesion, sesion.doc.operaciones[-1].id) == []
+    vols = [round(geo.volumen(c.forma), 3) for c in sesion.doc.estado_final.cuerpos.values()]
+    assert vols[0] < 999 and vols == [vols[0]] * 3, vols
+
+
+def test_patron_de_un_agujero_baja_el_volumen_de_las_copias(activar):
+    """Video de Gerardo (1.13.1): 3 cubos, agujero solo en el primero, patrón del paso del agujero.
+    La previa mostraba los agujeros pero Aceptar dejaba las copias enteras y sin aviso."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _primitiva(sesion, x="20 mm")
+    _primitiva(sesion, x="40 mm")
+    _llamar(sesion, "create_hole", body=caja, face=">Z", points=[[3.0, 3.0, 10.0]], diameter="4 mm", depth="5 mm")
+    op_ag = sesion.doc.operaciones[-1]
+    cuerpos = sesion.doc.estado_final.cuerpos
+    v_orig = geo.volumen(cuerpos[caja].forma)
+    assert v_orig < 1000 - 1                                   # el agujero sí bajó el volumen del original
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": op_ag.id, "nombre": op_ag.nombre}],
+            cantidad=3, distancia="20 mm")
+    vols = sorted(round(geo.volumen(c.forma), 3) for c in sesion.doc.estado_final.cuerpos.values())
+    assert vols == [round(v_orig, 3)] * 3, vols
+
+
+def test_patron_de_un_corte_extruido_sin_cuerpo_elegido(activar):
+    """Boceto + Extruir › Cortar con el cuerpo automático: los parámetros del paso no nombran el cuerpo cortado."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm")
+    boceto = _llamar(sesion, "create_sketch", plane="XY")["sketch"]["id"]
+    _llamar(sesion, "draw_circle", radius=2.0, center_x=3.0, center_y=3.0)
+    _llamar(sesion, "extrude", sketch=boceto, distance="5 mm", operation="cut")
+    op_c = sesion.doc.operaciones[-1]
+    v_orig = geo.volumen(sesion.doc.estado_final.cuerpos[caja].forma)
+    assert v_orig < 999
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": op_c.id, "nombre": op_c.nombre}],
+            cantidad=3, distancia="20 mm")
+    vols = [round(geo.volumen(c.forma), 3) for c in sesion.doc.estado_final.cuerpos.values()]
+    assert vols == [round(v_orig, 3)] * 3, vols
+
+
+def test_patron_de_un_paso_que_agrega_material_en_sitio(activar):
+    """Un paso que suma material sin cambiar la caja (rellena parte de un hueco) también llega a las copias (Unir)."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _primitiva(sesion, ancho="4 mm", largo="4 mm", alto="4 mm", x="3 mm", y="3 mm", z="6 mm",
+               operacion="cortar", objetivo=caja)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm")
+    _primitiva(sesion, ancho="2 mm", largo="2 mm", alto="2 mm", x="4 mm", y="4 mm", z="7 mm",
+               operacion="unir", objetivo=caja)
+    op_un = sesion.doc.operaciones[-1]
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": op_un.id, "nombre": op_un.nombre}],
+            cantidad=3, distancia="20 mm")
+    vols = [round(geo.volumen(c.forma), 3) for c in sesion.doc.estado_final.cuerpos.values()]
+    assert vols == [944.0] * 3, vols                          # 1000 − 64 del hueco + 8 del relleno
+
+
+def test_flechas_arrastrables_declaradas(activar):
+    from omnicad import api, sdk
+
+    asas = dict(sdk.asas_declaradas(TIPO))
+    assert isinstance(asas["distancia"], sdk.AsaPropia) and asas["distancia"].ancla == "objetos" \
+        and asas["distancia"].direccion_de == "referencia"
+    assert asas["distancia"].agarre >= 20                      # fácil de agarrar con el mouse
+    assert isinstance(asas["angulo"], sdk.AnilloAngulo) and asas["angulo"].ancla == "referencia"
+    for clave in ("cantidad", "cantidad2", "distancia2"):
+        assert isinstance(asas[clave], sdk.AsaPropia)
+    # la flecha va después de la última copia; soltarla en 35 + margen escribe 35 mm (2 copias)
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    # Sin escena, también en el proceso aislado: una vista que no se puede calcular (circular sin eje) la vacía; la
+    # previa de una prueba anterior (la supresión por clic) dejaba «lo»/«hi» de 3 copias y la flecha medía 40 mm.
+    _llamar(sesion, "send_plugin_input", events=[{"tipo": "mover", "rayo": [[0, 0, 100], [0, 0, -1]]}],
+            card={"command": TIPO, "values": {"objetos": [caja], "patron": "circular"}})
+    P._ESCENA.update(P._SIN_ESCENA)
+    r = _llamar(sesion, "drag_plugin_handle", operation=TIPO, field="distancia", measure=[35.0 + 10 + 22],
+                values={"objetos": [caja], "cantidad": 2, "referencia": {"tipo": "eje", "id": "X"}})
+    assert r["writes"]["distancia"] == "35 mm"
+    # sin paneles flotantes: nada queda encima de la pieza
+    from omnicad import sdk_vista
+
+    assert not list(sdk_vista.controles_de(P._CAMPOS))
+
+
+def test_asas_fuera_de_la_pieza_y_de_las_copias():
+    """La flecha arranca después de la última copia y el «+» después de la flecha; ida y vuelta exacta."""
+    P._ESCENA.update(c0=(0.0, 0.0, 5.0), semi=(10.0, 10.0, 5.0), dirs=((1.0, 0.0, 0.0),))
+    v = {"patron": "rectangular", "modo": "espaciado", "cantidad": 4, "distancia": 30.0, "_mm_por_pixel": 0.5,
+         "referencia": []}
+    donde_d, mover_d = P._asa_distancia("cantidad", "distancia", P._dir_de_ref)
+    donde_n, mover_n = P._asa_cuenta("cantidad", "distancia", P._dir_de_ref)
+    fin = 3 * 30 + 10                                                  # borde de la última copia
+    assert donde_d(v) - 22 * 0.5 > fin and donde_n(v) - 16 * 0.5 > donde_d(v) + 22 * 0.5
+    assert mover_d(donde_d(v), v) == {"distancia": 30.0}
+    assert mover_n(donde_n(v), v) == {"cantidad": 4}
+    assert mover_n(donde_n(v) + 60, v) == {"cantidad": 6}              # dos pasos más afuera: dos copias más
+    negativa = dict(v, distancia=-30.0)
+    assert donde_d(negativa) < -fin and mover_d(donde_d(negativa), negativa) == {"distancia": -30.0}
+    for patron in ("circular", "trayectoria"):
+        otro = dict(v, patron=patron, cantidad=6)
+        assert mover_n(donde_n(otro), otro) == {"cantidad": 6}
+    # el dibujo va sobre la línea de la pieza aunque el programa mida desde un eje lejano
+    dib = P._dibujos_distancia(P._dir_de_ref)((donde_d(v), 80.0, 5.0), v)
+    assert {round(p[1]) for d in dib for p in getattr(d, "vertices", None) or d.puntos} <= set(range(-6, 7))
+
+
+def test_con_una_cara_de_referencia_el_regulador_queda_cerca_de_la_pieza():
+    """El programa mide ahí por la normal: el asa no puede irse lejos con la separación, y vuelve exacta."""
+    P._ESCENA.update(c0=(0.0, 0.0, 5.0), semi=(5.0, 5.0, 5.0), dirs=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
+    v = {"patron": "rectangular", "modo": "espaciado", "cantidad": 3, "distancia": 200.0, "_mm_por_pixel": 0.5}
+
+    def normal(_v):
+        return (0.0, 0.0, 1.0)
+
+    donde, mover = P._asa_distancia("cantidad", "distancia", normal)
+    assert donde(v) == pytest.approx(200 * 0.25 + 5 + 22) and mover(donde(v), v) == {"distancia": 200.0}
+    donde, mover = P._asa_cuenta("cantidad", "distancia", normal)
+    assert donde(v) < 200 and mover(donde(v), v) == {"cantidad": 3}
+    distancia, _ = P._asa_distancia("cantidad", "distancia", normal)
+    assert donde(v) - 16 * 0.5 > distancia(v) + 22 * 0.5              # las dos asas no se enciman
+
+
+@pytest.mark.parametrize("ref", [("eje", "X"), ("eje", "Y"), ("eje", "Z"),
+                                 ("plano", "XY"), ("plano", "XZ"), ("plano", "YZ")])
+@pytest.mark.parametrize("distancia", [30.0, -30.0])
+def test_ningun_asa_tapa_copias_con_cualquier_referencia(ref, distancia):
+    """Las flechas de las dos direcciones quedan fuera de la pieza y de las copias, elija la Referencia que elija."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    v = dict(P.PatronPro.PARAMS, objetos=[caja], patron="rectangular", modo="espaciado", en="espacio", cantidad=4,
+             cantidad2=3, distancia=distancia, distancia2=30.0, referencia={"tipo": ref[0], "id": ref[1]},
+             _mm_por_pixel=0.5)
+    P._vista(v, sesion.doc.estado_final)
+    c0, semi = P._ESCENA["c0"], P._ESCENA["semi"]
+    filas = P._ESCENA["dirs"][:2]
+    centros = [tuple(c0[k] + filas[0][k] * i * distancia + filas[1][k] * j * 30.0 for k in range(3))
+               for i in range(4) for j in range(3)]
+    asas = {c[0]: c[3]["asa"] for c in P._CAMPOS if "asa" in c[3]}   # las del mismo módulo que la previa
+    for clave in ("cantidad", "distancia", "cantidad2", "distancia2"):
+        asa = asas[clave]
+        direccion = P._dir_de_ref(v) if asa.direccion_de else asa.direccion
+        punto = tuple(c0[k] + direccion[k] * asa.donde(v) for k in range(3))
+        vertices = [p for d in asa.dibujos(punto, v) for p in getattr(d, "vertices", None) or d.puntos]
+        bajo = [min(p[k] for p in vertices) for k in range(3)]
+        alto = [max(p[k] for p in vertices) for k in range(3)]
+        for c in centros:
+            assert not all(bajo[k] < c[k] + semi[k] - 1e-6 and alto[k] > c[k] - semi[k] + 1e-6 for k in range(3)), \
+                f"el asa de {clave} tapa la copia en {c}"
+        # soltar el asa donde está no cambia el valor
+        assert asa.mover(asa.donde(v), v) == {clave: v[clave]}
+
+
+def test_arrastrar_hasta_el_fondo_nunca_deja_la_distancia_en_cero_ni_baja_un_valor_escrito():
+    P._ESCENA.update(c0=(0.0, 0.0, 0.0), semi=(10.0, 10.0, 10.0), dirs=((1.0, 0.0, 0.0),))
+    v = {"patron": "rectangular", "modo": "espaciado", "cantidad": 300, "distancia": 20.0, "_mm_por_pixel": 0.5}
+    _donde, mover = P._asa_distancia("cantidad", "distancia", P._dir_de_ref)
+    assert mover(0.0, v)["distancia"] >= 0.1
+    donde, mover = P._asa_cuenta("cantidad", "distancia", P._dir_de_ref)
+    assert mover(donde(v), v) == {"cantidad": 300}
+
+
+def test_circular_con_un_plano_pide_un_eje(activar):
+    """Como Fusion: el centro del circular es un eje. Un plano pasaba su normal por la pieza y las copias giraban en el lugar."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = api.llamar(sesion, "run_operation", {"type": TIPO, "params": {
+        "patron": "circular", "objetos": [caja], "cantidad": 3, "angulo": "360 deg", "completo": True,
+        "referencia": {"tipo": "plano", "id": "YZ"}}})
+    assert not r["ok"] and "eje" in r["mensaje"] and "plano no sirve" in r["mensaje"]
+
+
+def test_contorno_de_las_asas_para_que_la_caja_no_las_tape():
+    P._ESCENA.update(c0=(0.0, 0.0, 0.0), semi=(5.0, 5.0, 5.0), dirs=((1.0, 0.0, 0.0),))
+    v = {"patron": "rectangular", "cantidad": 3, "distancia": 20.0, "_mm_por_pixel": 0.5}
+    for dibujos in (P._dibujos_distancia(P._dir_de_ref), P._dibujos_cuenta(P._dir_de_ref)):
+        tipos = [type(d).__name__ for d in dibujos((30.0, 0.0, 0.0), v)]
+        assert tipos.count("Polilinea") == tipos.count("Relleno") > 0
+
+
+def test_vista_guias_y_tope():
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="20 mm")
+    base = dict(P.PatronPro.PARAMS)
+
+    def valores(**kw):
+        v = dict(base)
+        v.update({"objetos": [caja], "distancia": 20.0, "angulo": 90.0, "inicio": 0.0,
+                  "distancia2": 20.0, "distancia3": 20.0, "distancia4": 20.0,
+                  "cantidad": 4, "cantidad2": 1, "cantidad3": 1, "cantidad4": 1,
+                  "referencia": {"tipo": "eje", "id": "Z"}, "modo": "espaciado",
+                  "patron": "rectangular", "en": "espacio",
+                  "completo": True, "simetrico": False, "invertir": False,
+                  "orientacion": "seguir", "bordes": "dentro", "unir": False, "suprimidas": ""})
+        v.update(kw)
+        return v
+
+    estado = sesion.doc.estado_final
+    dibujos = P._vista(valores(), estado)
+    tipos = {type(d).__name__ for d in dibujos}
+    assert "Fantasma" in tipos and "Medida" not in tipos       # copias; la medida la dice la caja de la flecha
+    assert "Polilinea" not in tipos
+    circ = P._vista(valores(patron="circular", cantidad=4), estado)
+    aro = next(d for d in circ if type(d).__name__ == "Circunferencia")
+    assert aro.centro[:2] == pytest.approx((0.0, 0.0))          # sobre el eje Z, no sobre la pieza
+    assert aro.radio > 20                                      # y por fuera de las copias (pieza en x=20)
+    grande = P._vista(valores(cantidad=50, cantidad2=50, distancia=5.0, distancia2=5.0), estado)
+    assert "Fantasma" not in {type(d).__name__ for d in grande}   # tope de la previa simplificada
+
+
+def test_vista_solo_con_campos_de_la_tarjeta(activar):
+    """Regresión: la previa del framework trae solo las claves de _CAMPOS (sin
+    cantidad4/inicio/completo) y `_vista` devolvía () en rectangular/trayectoria;
+    en circular completo dibujaba el paso equivocado (72° en vez de 60°)."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="20 mm")
+    estado = sesion.doc.estado_final
+    solo_campos = {"patron": "rectangular", "objetos": [caja], "referencia": {"tipo": "eje", "id": "Z"},
+                   "cantidad": 4, "distancia": 20.0, "modo": "espaciado", "angulo": 90.0,
+                   "simetrico": False, "trayectoria_ref": [], "bordes": "dentro",
+                   "cantidad2": 1, "distancia2": 20.0, "cantidad3": 1, "distancia3": 20.0, "suprimidas": ""}
+    dibujos = P._vista(dict(solo_campos), estado)
+    assert "Fantasma" in {type(d).__name__ for d in dibujos}
+    circ = dict(solo_campos, patron="circular", cantidad=6, modo="extension", angulo=360.0)
+    ev = lambda v, t: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None  # noqa: E731
+    calc = P._calcular(P._evaluar_valores(circ, ev), estado)
+    assert sorted(round(t[1][2]) for _pid, t in calc["posiciones"]) == [0, 60, 120, 180, 240, 300]
+
+
+def test_copias_de_cara_se_pueden_extruir(activar):
+    """Regresión de uso real: las copias de una cara son superficies extruibles
+    por la operación nativa (carril `caras`), con el volumen exacto."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="10 mm", alto="20 mm", x="30 mm")
+    forma = sesion.doc.estado_final.cuerpos[cil].forma
+    top = max(refs.subformas(forma, "cara"), key=lambda f: geo.centro_masa(f, superficie=True)[2])
+    ref_top = refs.referencia(cil, top, forma)
+    _patron(sesion, objetos=[ref_top], patron="circular", cantidad=4, modo="extension",
+            angulo="360 deg", completo=True, referencia={"tipo": "eje", "id": "Z"},
+            orientacion="seguir")
+    op = sesion.doc.operaciones[-1]
+    copias = _cuerpos_del(sesion, op.id)
+    assert len(copias) == 3 and all(c.tipo == "superficie" for c in copias)
+    ref_copia = refs.referencia(copias[0].id, refs.subformas(copias[0].forma, "cara")[0], copias[0].forma)
+    _llamar(sesion, "run_operation", type="extrusion",
+            params={"caras": [ref_copia], "distancia": "15 mm"})
+    nueva = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    assert len(nueva) == 1 and nueva[0].tipo == "solido"
+    assert geo.volumen(nueva[0].forma) == pytest.approx(math.pi * 100 * 15, rel=0.01)
+
+
+def test_objetos_ya_no_aceptan_boceto(activar):
+    """Pedido de uso real: repetir desde el boceto salía como superficies planas
+    y no se usa. Objetos ya no acepta perfiles ni curvas de boceto (error claro)."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    boceto_id = _llamar(sesion, "create_sketch", plane="XY")["sketch"]["id"]
+    curva = _llamar(sesion, "draw_circle", sketch=boceto_id, center_x=30, center_y=0, radius=10)["entities"][0]["id"]
+    for ref in ({"tipo": "curva_boceto", "boceto": boceto_id, "curva": curva},
+                {"tipo": "perfil", "boceto": boceto_id, "firma": [curva], "centroide": [30.0, 0.0]}):
+        r = _falla(sesion, "run_operation", type=TIPO,
+                   params={"objetos": [ref], "patron": "rectangular", "cantidad": 2})
+        assert "Se esperaba" in r["mensaje"]
+
+
+def test_tarjeta_en_dos_pasos_5_visibles_y_describir(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    r = _llamar(sesion, "describe_plugin_card", command=TIPO)
+    assert r["visible_per_step"] == 5
+    assert [s["name"] for s in r["steps"]] == ["Patrón", "Segundo patrón"]   # el 2º patrón va en su paso (tope de 15)
+    assert [f["key"] for f in r["fields"][:5]] == ["patron", "objetos", "referencia", "cantidad", "distancia"]
+    assert len(r["fields"]) == 22                              # 14 + 7 del segundo + suprimidas (oculto)
+
+
+# ------------------------------------------------------------------ tarjeta real (framework, sin ventana)
+# La VentanaPrincipal completa no se abre en esta máquina de prueba (se queda
+# sin memoria, igual que las pruebas de ventana del propio repo acá); la
+# tarjeta sí se construye de verdad con el framework de UI, como en
+# clon/tests/test_p510_pasos.py::test_la_tarjeta_muestra_cinco_campos...
+def test_tarjeta_real_del_framework_cinco_visibles_sin_pasos(activar):
+    pytest.importorskip("PySide6.QtWidgets")
+    from omnicad import sdk
+    from omnicad.timeline.documento import Documento
+    from omnicad.ui.comando import ContextoComando
+    from omnicad.ui.comandos.plugins import crear_comando
+
+    comando = crear_comando(TIPO, sdk.COMANDOS_VISUALES[TIPO])()
+    campos = comando.campos(ContextoComando(Documento()))
+    assert campos[0].clave == "_paso"                        # selector de paso del framework
+    assert [c.clave for c in campos if not c.avanzado][:6] == ["_paso", "patron", "objetos", "referencia",
+                                                               "cantidad", "distancia"]
+    visibles = [c.clave for c in campos if c.visible_si is None or c.visible_si({"patron": "circular"})]
+    assert "angulo" in visibles and "trayectoria_ref" not in visibles and "cantidad2" not in visibles
+    visibles_tray = [c.clave for c in campos if c.visible_si is None
+                     or c.visible_si({"patron": "trayectoria"})]
+    assert "trayectoria_ref" in visibles_tray and "angulo" not in visibles_tray
+    assert "referencia" not in visibles_tray                     # en trayectoria solo va Trayectoria
+    por_clave = {c.clave: c for c in campos}                       # prototipo UI: grupos y etiqueta dinámica
+    assert type(por_clave["objetos"]).__name__ == "Seleccion"      # como Referencia: sin caja de lista ni +/✕/▲▼
+    assert por_clave["cantidad2"].grupo == "Dirección 2" and por_clave["distancia3"].grupo == "Dirección 3"
+    assert por_clave["distancia"].etiqueta_si({"patron": "rectangular"}) == "Separación"
+    assert por_clave["distancia"].etiqueta_si({"patron": "trayectoria"}) == "Medida"
+    assert por_clave["cantidad"].grupo({"patron": "rectangular"}) == "Dirección 1"
+    assert por_clave["cantidad"].grupo({"patron": "circular"}) == "Repetición"
+    assert por_clave["cantidad"].al_lado and por_clave["cantidad"].etiqueta_arriba
+    assert por_clave["cantidad2"].grupo_hint({"cantidad2": 1}) == "Sin repetición"
+    assert por_clave["cantidad2"].grupo_hint({"cantidad2": 3}) == ""
+
+
+def _esperar_previa(panel):
+    import time
+
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    fin = time.time() + 60
+    while time.time() < fin and "Calculando" in panel.mensaje.text():
+        QApplication.processEvents()
+        QTest.qWait(250)
+
+
+def _aceptar(ventana, panel):
+    import time
+
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    _esperar_previa(panel)
+    panel.aceptar()
+    fin = time.time() + 60
+    while time.time() < fin and ventana.panel is not None:
+        QApplication.processEvents()
+        QTest.qWait(250)
+    QApplication.processEvents()
+
+
+def test_ventana_rectangular_circular_y_extruir_todo(ventana):
+    """El flujo completo de uso real, con clics y sin boceto: cilindro → patrón
+    rectangular y circular sobre su tapa → Extruir selecciona las 4 copias
+    clickeándolas (tras borrar la preselección con la ✕) y las extruye."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QPushButton, QToolButton
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.ui.comandos import CATALOGO
+
+    def clic(punto):
+        QTest.mouseClick(ventana.visor, Qt.LeftButton, Qt.NoModifier, ventana.visor.proyectar(punto).toPoint())
+        QApplication.processEvents()
+        QTest.qWait(250)
+        QApplication.processEvents()
+
+    sesion = api.Sesion(ventana.doc)
+    _primitiva(sesion, forma="cilindro", radio="10 mm", alto="20 mm", x="30 mm", y="0 mm", z="0 mm")
+    QApplication.processEvents()
+    # rectangular: clic en la tapa (centro corrido, no el borde)
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    # Prototipo UI: Cantidad y Separación lado a lado, con encabezado «Dirección 1»
+    assert ("cantidad", "distancia") in panel._parejas.values()
+    QTest.qWait(300)
+    QApplication.processEvents()
+    w_cant, w_dist = panel.widgets["cantidad"], panel.widgets["distancia"]
+    assert w_dist.mapToGlobal(w_dist.rect().topLeft()).x() > w_cant.mapToGlobal(w_cant.rect().topLeft()).x()
+    assert abs(w_dist.mapToGlobal(w_dist.rect().topLeft()).y()
+               - w_cant.mapToGlobal(w_cant.rect().topLeft()).y()) <= 2
+    from PySide6.QtWidgets import QLabel
+
+    assert "Dirección 1" in [lb.text() for lb in panel.findChildren(QLabel) if lb.objectName() == "grupo_cmd"]
+    clic([32, 0, 20])
+    assert panel.valores.get("objetos")
+    claves = {m.clave for m in panel.comando.manipuladores(panel.ctx, panel.valores)}
+    assert {"cantidad", "distancia", "cantidad2"} <= claves          # las tres asas, sin paneles flotantes
+    _aceptar(ventana, panel)
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 2
+    # circular: clic en el ícono Circular del mosaico y Referencia = Eje Z por hit del panel
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    clic([32, 0, 20])
+    wpat = panel.widgets.get("patron")
+    botones = wpat.findChildren(QPushButton) + wpat.findChildren(QToolButton)
+    circular = next(b for b in botones if b.toolTip() == "Circular")
+    QTest.mouseClick(circular, Qt.LeftButton, Qt.NoModifier, circular.rect().center())
+    QApplication.processEvents()
+    assert panel.valores.get("patron") == "circular"
+    campo_ref = next(c for c in panel.campos if c.clave == "referencia")
+    panel._activar(campo_ref)
+    from omnicad.ui.comando import hit_desde_ref
+
+    panel.elegir_varias([hit_desde_ref({"tipo": "eje", "id": "Z"}, panel.ctx.estado)])
+    QApplication.processEvents()
+    assert panel.valores.get("referencia")
+    # Arranca en 360° entre copias (error claro hasta bajar el ángulo): acá se escribe 90° a gusto (1.9.9)
+    panel.set_valor("angulo", "90 deg")
+    QApplication.processEvents()
+    _aceptar(ventana, panel)
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 2
+    # extruir todo: la tarjeta puede traer algo preseleccionado; se borra con la ✕
+    panel = ventana.ejecutar_comando(CATALOGO["extruir"]())
+    QApplication.processEvents()
+    wperf = panel.widgets.get("perfiles")
+    for b in wperf.findChildren(QPushButton) + wperf.findChildren(QToolButton):
+        if b.text().strip() == "✕":
+            QTest.mouseClick(b, Qt.LeftButton, Qt.NoModifier, b.rect().center())
+            break
+    QApplication.processEvents()
+    for punto in ([50, 0, 20], [70, 0, 20], [0, 30, 20], [-30, 0, 20]):
+        clic(list(punto))
+    assert len(panel.valores.get("perfiles") or []) == 4
+    w = panel.widgets.get("distancia")
+    w.setText("15 mm")
+    w.editingFinished.emit()
+    QApplication.processEvents()
+    _aceptar(ventana, panel)
+    extruidos = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    assert len(extruidos) == 4
+    assert all(geo.volumen(c.forma) == pytest.approx(math.pi * 100 * 15, rel=0.01) for c in extruidos)
+
+
+# ------------------------------------------------------------------ ventana real (mouse, previa en subproceso, Aceptar)
+@pytest.fixture
+def ventana(activar, monkeypatch, tmp_path):
+    pytest.importorskip("PySide6.QtWidgets")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+    from omnicad import sdk
+    from omnicad.timeline.documento import Documento
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.comandos.plugins import crear_comando
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    monkeypatch.setenv("OMNICAD_PREAJUSTES", str(tmp_path / "preajustes.json"))
+    monkeypatch.setenv("OMNICAD_AJUSTES_INI", str(tmp_path / "p.ini"))
+    for tipo, declaracion in sdk.COMANDOS_VISUALES.items():
+        monkeypatch.setitem(CATALOGO, tipo, crear_comando(tipo, declaracion))
+    app = QApplication.instance() or QApplication([])
+    v = VentanaPrincipal(Documento(), prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.resize(1100, 750)
+    v.show()
+    app.processEvents()
+    yield v
+    v.doc.modificado = False
+    v.close()
+
+
+def test_ventana_clic_en_el_modelo_previa_y_aceptar(ventana):
+    import time
+
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    from omnicad import api
+    from omnicad.ui.comandos import CATALOGO
+
+    sesion = api.Sesion(ventana.doc)
+    _primitiva(sesion)                                # caja 10 mm en el origen
+    QApplication.processEvents()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    visibles = [c.clave for c in panel.campos[:6]]
+    assert visibles == ["_paso", "patron", "objetos", "referencia", "cantidad", "distancia"]
+    # tocar el paso de la caja en el timeline lo carga en Objetos como operación (SDK 1.66)
+    ventana.timeline.tocado.emit(sesion.doc.operaciones[-1].id)
+    QApplication.processEvents()
+    QTest.qWait(200)
+    QApplication.processEvents()
+    assert panel.valores.get("objetos") and panel.valores["objetos"][0]["ref"]["tipo"] == "operacion"
+    # el manipulador de la Medida sale del objeto: existe aunque Referencia esté vacía
+    assert any(m.clave == "distancia" for m in panel.comando.manipuladores(panel.ctx, panel.valores))
+    # y el clic en la vista sigue eligiendo el cuerpo como antes
+    panel._limpiar(next(c for c in panel.campos if c.clave == "objetos"))
+    QTest.mouseClick(ventana.visor, Qt.LeftButton, Qt.NoModifier, ventana.visor.proyectar([5, 0, 5]).toPoint())
+    QApplication.processEvents()
+    QTest.qWait(200)
+    QApplication.processEvents()
+    assert panel.valores.get("objetos")
+    fin = time.time() + 60                            # la previa corre en un proceso aparte
+    while time.time() < fin and "Calculando" in panel.mensaje.text():
+        QApplication.processEvents()
+        QTest.qWait(250)
+    assert "Falta plugin" not in panel.mensaje.text()
+    panel.aceptar()
+    QApplication.processEvents()
+    QTest.qWait(500)
+    QApplication.processEvents()
+    assert ventana.panel is None
+    assert len(ventana.doc.estado_final.cuerpos) == 3  # la caja + 2 copias (cantidad 3 por defecto)
+
+
+def test_ventana_tocar_el_paso_del_agujero_agujerea_las_copias(ventana):
+    """Video de Gerardo (1.13.1): caja + 2 copias de un patrón, agujero en la primera, tarjeta nueva, tocar el paso
+    del agujero en el timeline y Aceptar: las 3 quedan agujereadas (antes, solo la previa)."""
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.ui.comandos import CATALOGO
+
+    sesion = api.Sesion(ventana.doc)
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm")
+    _llamar(sesion, "create_hole", body=caja, face=">Z", points=[[3.0, 3.0, 10.0]], diameter="4 mm", depth="5 mm")
+    v_orig = geo.volumen(ventana.doc.estado_final.cuerpos[caja].forma)
+    QApplication.processEvents()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    ventana.timeline.tocado.emit(sesion.doc.operaciones[-1].id)
+    QApplication.processEvents()
+    QTest.qWait(200)
+    QApplication.processEvents()
+    assert panel.valores["objetos"][0]["ref"]["tipo"] == "operacion"
+    _aceptar(ventana, panel)
+    assert ventana.panel is None
+    vols = [round(geo.volumen(c.forma), 3) for c in ventana.doc.estado_final.cuerpos.values()]
+    assert v_orig < 999 and vols == [round(v_orig, 3)] * 3, vols
+
+
+def test_ventana_lugar_sin_pieza_se_avisa(ventana, monkeypatch):
+    """Si en un lugar del patrón no hay pieza, al Aceptar la ventana lo anuncia (no queda en silencio)."""
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+    from omnicad import api
+    from omnicad.ui.comandos import CATALOGO
+
+    anuncios = []
+    monkeypatch.setattr(ventana, "aviso_flotante", lambda texto, *a, **k: anuncios.append(texto))
+    sesion = api.Sesion(ventana.doc)
+    caja = _primitiva(sesion)
+    _primitiva(sesion, x="20 mm")
+    _llamar(sesion, "create_hole", body=caja, face=">Z", points=[[3.0, 3.0, 10.0]], diameter="4 mm", depth="5 mm")
+    QApplication.processEvents()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    ventana.timeline.tocado.emit(sesion.doc.operaciones[-1].id)
+    QApplication.processEvents()
+    QTest.qWait(200)
+    _aceptar(ventana, panel)
+    assert ventana.panel is None
+    assert any("sin pieza" in t for t in anuncios), anuncios
+
+
+def test_tocar_un_paso_que_crea_cuerpos_los_copia(activar):
+    """Tocar en el historial el paso que creó la pieza (referencia de operación) tiene que copiarla, no quedar en nada."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": caja.split(".")[0]}], patron="rectangular",
+            cantidad=3, distancia="40 mm")
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 2

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · Patrones PRO público.** Fuente copiada de `privado/` a `plugins_de_fabrica/patrones_pro/` (1.13.3, GPL-3.0+; sin .git, capturas ni ruedas). Sin secretos ni rutas. 63 tests OK, ruff y gitleaks limpios. Falta el mecanismo de fábrica.
 - **2026-12-18 · SDK revisado por Fable (2.ª vuelta): Ship, 0 Must fix.** M1 a M4 cerrados. Filas: B-1310 vuelve a Parcial, B-1323 a B-1327 (S2 a S4, Nice, huérfanos), S5 en B-1320. Informe `sdk_revision_fable_2_2026-12-18.md`.
 - **2026-12-18 · B-1322.** Referencia «operacion» toma también los sólidos que tocan la herramienta del paso (corte/unión automáticos): `entidades.py`; test `test_b1322_referencia_paso_corte_automatico.py`. Fila no estaba en este checkout.
 - **2026-12-18 · Integración B-1308 a B-1317 en main local (merge de `oracle/item/B-1317`).** Conflictos (`sdk_proceso.py`, seguimiento) con ambos lados; B-1318 de la rama (= M3) borrada; test B-1307 fija `TOPE_COLA`, test B-1314 no lanza en Windows. Sin push; falta revisión de Fable.
