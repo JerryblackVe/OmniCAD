@@ -1,5 +1,6 @@
 ## Registro
 
+- **2026-12-18 · B-1304.** Lista blanca por herramienta para plugins aislados (`api/permisos_plugin.py`: lee/cambia/archivos/nunca; lo no listado se niega). `test_b1304_permisos_herramientas.py` (falla sin el arreglo); ruff OK.
 - **2026-12-18 · Integración B-1173 y B-1179 (rama oracle).** Ruff limpio; tests verdes salvo B-1303 (falla igual en main, fila en bugs.md) y `test_b409` (lento: corta a 900 s en main y en la rama; los 42 pasan en la rama). Capturas Windows en `evidencias/B-1173` y `B-1179`: sin encimados.
 - **2026-12-18 · P-542 cerrado (Gerardo: opción A).** El boceto real y editable sale de una acción (`@plugin.accion` + `sdk.llamar`, `test_sdk_acciones`). `sdk.nuevo_boceto` (B) no se programa; se suma si aparece un plugin que lo necesite.
 - **2026-12-18 · Cortar y unir 1.2.0 (previa con contornos).** Los conectores se ven como contorno naranja a través de la pieza (`sdk.silueta`, sin tocar el SDK). Antes, 1.1.0:** Arreglado: «Pieza» ya no se oculta (con 2+ sólidos no cortaba ni editaba). Rótulos Tarugo/Perno/Mariposa/Riel, renglón bajo el mosaico, íconos nuevos, «Tarugo 1/2». Sin instalar. Pendiente: default (decide Gerardo).

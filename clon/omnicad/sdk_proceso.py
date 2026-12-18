@@ -35,8 +35,6 @@ MEMORIA_MB = 2048
 CPU_SEGUNDOS = 3600
 MAX_PROCESOS = 16
 PERMISOS_ASAS = {"lee", "cambia", "datos", "archivos", "eventos"}
-# Herramientas que no se le abren a un plugin aislado: ejecutan código arbitrario dentro de OmniCAD.
-PROHIBIDAS = frozenset({"execute_code"})
 _DATOS = (dict, list, tuple, str, int, float, bool, type(None))   # lo que identifica un pedido de dibujo
 _PARAMETROS_DE_ARCHIVO = frozenset({"path", "file", "filepath", "file_path", "output", "output_path", "folder",
                                     "directory", "ruta", "url", "paths", "files", "input_path", "source"})
@@ -706,16 +704,17 @@ class Anfitrion:
         return sdk._cerrar_sesion(sesion)
 
     def _herramienta(self, m):
-        from .api import registro
+        from .api import permisos_plugin, registro
         nombre = m["nombre"]
         h = registro._CATALOGO.get(nombre)
         if h is None:
             raise PermisoDenegado(f"No existe la herramienta «{nombre}»")
-        if nombre in PROHIBIDAS:
+        nivel = permisos_plugin.nivel(nombre)       # B-1304: lista blanca por herramienta; lo que no está, no se abre
+        if nivel == "nunca":
             self.denegados.append(nombre)
             raise PermisoDenegado(f"«{nombre}» no se puede usar desde un plugin aislado")
-        self._exigir("cambia" if h.modifica else "lee", f"la herramienta «{nombre}»")
-        if _PARAMETROS_DE_ARCHIVO & set(getattr(h, "parametros", None) or _parametros(h.funcion)):
+        self._exigir("cambia" if h.modifica or nivel == "cambia" else "lee", f"la herramienta «{nombre}»")
+        if nivel == "archivos":
             self._exigir("archivos", f"la herramienta «{nombre}» (usa archivos)")
         from . import sdk
         return self._enc(sdk.llamar(self._asa(m["h"]), nombre, self._dec(m["a"])))
@@ -743,14 +742,6 @@ class Anfitrion:
         return self._dec(self.llamar("metodo_op", TOPE_LLAMADA, k=k, metodo=metodo, paso_id=paso.id, nombre=paso.nombre,
                                      suprimida=paso.suprimida, p=self._enc(dict(paso.p)), a=self._enc(tuple(args)),
                                      prefs=self._enc(self._prefs())))
-
-
-def _parametros(funcion):
-    import inspect
-    try:
-        return list(inspect.signature(funcion).parameters)
-    except (TypeError, ValueError):
-        return []
 
 
 def _datos_de(exc):
