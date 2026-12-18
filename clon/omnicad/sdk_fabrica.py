@@ -23,6 +23,11 @@ CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el 
 MARCA = "plugins_de_fabrica.json"
 
 
+def es_de_fabrica(tipo):
+    """True si `tipo` (la clave de un comando o un paso, `plugin_<id>__<nombre>`) es de un plugin de fábrica."""
+    return any(tipo.startswith(f"plugin_{nombre}__") for nombre in IDS_DE_FABRICA)
+
+
 def armar_ruedas(salida=CARPETA_RUEDAS):
     """Arma la rueda de cada plugin de fábrica en `salida` (vacía antes: nunca queda una versión vieja). La llama el instalador."""
     from . import sdk

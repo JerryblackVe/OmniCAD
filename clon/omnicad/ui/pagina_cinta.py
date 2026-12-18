@@ -135,7 +135,7 @@ class PaginaCinta(QWidget):
         self.lista.setIconSize(QSize(24, 24))
         self.lista.setFixedHeight(180)
         self.lista.setContextMenuPolicy(Qt.CustomContextMenu)
-        for clave in sorted(cp.COMANDOS, key=lambda c: cp.titulo(c).lower()):
+        for clave in sorted(cp.COMANDOS.keys() - cp.OCULTOS_DE_FABRICA, key=lambda c: cp.titulo(c).lower()):
             it = QListWidgetItem(self._icono(clave), cp.titulo(clave).rstrip("…"))
             it.setData(Qt.UserRole, clave)
             if clave in cp.NO_OCULTABLES:

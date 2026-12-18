@@ -132,6 +132,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Cinta:** en el menú de cada grupo, «Reorganizar botones» te deja arrastrar sus botones grandes (o moverlos con ← →) para cambiarles el orden; «Listo» o Esc terminan. Se guarda igual que en Preferencias › Cinta, y un comando arrastrado desde un menú entra en el lugar donde lo soltás.
 
 ### Cambiado
+- **Patrón (Sólido › Crear):** el submenú Patrón (rectangular, trayectoria, en puntos y Multitransformación) salió de la cinta y del buscador; lo reemplaza el plugin de fábrica Patrones PRO (rectangular, circular y trayectoria, con las copias a la vista y manejo directo), que ocupa su botón. Los diseños viejos con patrones abren igual y se siguen editando; en puntos y Multitransformación volverán con una actualización del plugin.
 - **Identidad visual nueva:** el logotipo y el ícono de OmniCAD son el cubo esmeralda (en la ventana, la barra de tareas, el instalador y la portada de arranque), y el eslogan es «Diseñá, creá. Dale vida a tus ideas.».
 - **Plugins:** cada plugin es una tarjeta con su versión, si está autorizado y su descripción siempre a la vista; se activa con un interruptor, se busca por nombre y los botones menos usados están en «Más opciones».
 - **Mover/copiar:** la tríada nace en el centro del cuerpo elegido (o del conjunto), no donde hiciste clic.

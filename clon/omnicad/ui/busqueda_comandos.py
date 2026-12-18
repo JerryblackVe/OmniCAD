@@ -8,6 +8,8 @@ de boceto, solo dentro de un boceto. `coincidencias` es pura (sin Qt) y se prueb
 import re
 import unicodedata
 
+from ..api.cinta_personal import OCULTOS_DE_FABRICA
+
 MAXIMO = 12                         # resultados por defecto
 # Fuera de la búsqueda: la propia caja de herramientas y los filtros de selección («Caras», «Cuerpos»…), que
 # sueltos parecen comandos.
@@ -55,7 +57,7 @@ def comandos_disponibles(acciones):
     for clave, a in acciones.items():
         nombre = nombre_accion(a)
         if (not nombre or nombre in vistos or not a.isEnabled() or not a.isVisible() or clave in EXCLUIDAS
-                or clave.startswith(PREFIJOS_EXCLUIDOS)):
+                or clave in OCULTOS_DE_FABRICA or clave.startswith(PREFIJOS_EXCLUIDOS)):
             continue
         vistos.add(nombre)
         lista.append((clave, nombre))

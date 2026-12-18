@@ -16,6 +16,10 @@ from .atajos import de_plugin
 from .catalogo_atajos import CATALOGO as COMANDOS
 from .catalogo_cinta import SECCIONES
 
+# P-570: «Patrón» lo reemplaza el plugin de fábrica Patrones PRO. Estos comandos siguen registrados (editar los pasos viejos,
+# la API, el MCP y la CLI) pero ya no se ofrecen: ni cinta, ni buscador, ni lista de la cinta o de los atajos. «Patrón
+# circular» queda porque Superficie › Crear todavía lo usa.
+OCULTOS_DE_FABRICA = frozenset({"patron_rectangular_3d", "patron_ruta", "patron_puntos", "multitransformar"})
 MAXIMO = 8          # botones grandes por sección: con más, la cinta no entra en una pantalla de 1024 px
 
 # Comandos sugeridos según lo elegido (PL5), por contexto y en orden de prioridad. «cara_plana» además de «cara».
@@ -73,7 +77,7 @@ def leer(texto):
     salida = {}
     for seccion, claves in datos.items():
         if seccion in SECCIONES and isinstance(claves, list):
-            limpias = list(dict.fromkeys(c for c in claves if isinstance(c, str) and (c in COMANDOS or de_plugin(c))))
+            limpias = list(dict.fromkeys(c for c in claves if isinstance(c, str) and existe(c)))
             salida[seccion] = limpias[:maximo(seccion)]
     return salida
 
@@ -98,7 +102,7 @@ def validar(seccion, claves):
         return "No existe la sección «%s»." % seccion
     if not isinstance(claves, list) or not all(isinstance(c, str) for c in claves):
         return "Las herramientas van en una lista de claves de comando."
-    malas = [c for c in claves if c not in COMANDOS and not de_plugin(c)]
+    malas = [c for c in claves if not existe(c)]
     if malas:
         return "No existe el comando «%s»." % malas[0]
     if len(set(claves)) != len(claves):
@@ -109,7 +113,7 @@ def validar(seccion, claves):
 
 
 def existe(clave):
-    return clave in COMANDOS or de_plugin(clave)
+    return clave in COMANDOS and clave not in OCULTOS_DE_FABRICA or de_plugin(clave)
 
 
 def leer_catalogo(texto):

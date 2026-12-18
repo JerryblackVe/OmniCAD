@@ -22,7 +22,7 @@ def _catalogo(ajustes):
 
 
 def _herramienta(clave):
-    if clave not in cp.COMANDOS:
+    if clave not in cp.COMANDOS or clave in cp.OCULTOS_DE_FABRICA:
         raise error("INVALID_ARGUMENTS", f"No existe la herramienta «{clave}».", "list_tool_catalog lista sus claves.")
     return clave
 
@@ -64,7 +64,7 @@ def list_tool_catalog(sesion, query: str | None = None, source: str | None = Non
     catalogo = _catalogo(ajustes)
     efectivas = cp.efectivas(cp.leer(ajustes.value(CLAVE, "{}", type=str)))
     texto = (query or "").strip().lower()
-    filas = [_fila(c, catalogo, efectivas) for c in sorted(cp.COMANDOS)
+    filas = [_fila(c, catalogo, efectivas) for c in sorted(cp.COMANDOS) if c not in cp.OCULTOS_DE_FABRICA
              if texto in c.lower() or texto in cp.titulo(c).lower()]
     filas = [f for f in filas if (source is None or f["source"] == source) and not (hidden and f["visible"])]
     return {"tools": filas, "contexts": list(cp.CONTEXTOS)}

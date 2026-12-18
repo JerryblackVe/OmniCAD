@@ -86,12 +86,12 @@ def test_la_cinta_toma_los_botones_elegidos_y_la_seccion_favoritas(qapp, tmp_pat
     v.aplicar_preferencias()
     try:
         antes = _botones(v.cinta, "SÓLIDO")
-        assert antes[:5] == ["extruir", "revolucion", "agujero", "patron_rectangular_3d", "boceto"]
+        assert antes[:4] == ["extruir", "revolucion", "agujero", "boceto"]
         v.prefs["cinta/personal"] = json.dumps({"SÓLIDO/CREAR": ["boceto", "extruir"], "SÓLIDO/FAVORITAS": ["medir", "vaciado"]})
         v.aplicar_preferencias()
         despues = _botones(v.cinta, "SÓLIDO")
         assert despues[:4] == ["medir", "vaciado", "boceto", "extruir"]       # FAVORITAS primero, luego CREAR reordenada
-        assert len(despues) == len(antes) - 3 + 2                              # CREAR pasó de 5 a 2 botones; +2 favoritas
+        assert len(despues) == len(antes) - 2 + 2                              # CREAR pasó de 4 a 2 botones; +2 favoritas
         v.prefs["cinta/personal"] = "{}"
         v.aplicar_preferencias()
         assert _botones(v.cinta, "SÓLIDO") == antes                            # de fábrica: vuelve y FAVORITAS desaparece

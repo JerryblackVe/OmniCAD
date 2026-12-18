@@ -86,8 +86,10 @@ versión nueva a mano:
    tildalo y **Aceptar**. Reiniciá si lo pide.
 2. Comprobá con `omnicad call list_plugins`: `patrones_pro` con `loaded: true`
    y sin `error`.
-3. La herramienta aparece en **SÓLIDO › CREAR** («Patrones PRO») y en
-   UTILIDADES › COMPLEMENTOS.
+3. La herramienta aparece en **SÓLIDO › CREAR** («Patrones PRO», en el lugar que tenía «Patrón») y en
+   UTILIDADES › COMPLEMENTOS. El submenú «Patrón» nativo (rectangular, trayectoria, en puntos y Multitransformación)
+   ya no se ofrece (P-570); sus pasos viejos abren y se editan igual. En puntos y Multitransformación volverán como
+   actualización de este plugin.
 
 ## Cómo se usa (camino corto)
 
