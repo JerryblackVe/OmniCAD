@@ -77,6 +77,7 @@ def _segmentos_cercanos(s, x, y, radio):
 
 
 class LienzoBaseMixin:
+    mapa = None                    # P-552: `MapaDeCara` si se dibuja directo sobre una cara curva (`poner_mapa`)
     _puntos_previos = None         # REN-09: dónde estaban los puntos en el cuadro anterior del arrastre
     _caja_movida = None            # REN-09: lo movido en el cuadro anterior (px), para borrarlo en el siguiente
     _region_pendiente = None       # REN-09: lo que se pidió repintar (None: todo); lo limpia `paintEvent`
@@ -92,6 +93,9 @@ class LienzoBaseMixin:
                            self.height() / 2 - (y - self.centro[1]) * self.escala)
         if self._mvp is None:
             self._camara()
+        if self.mapa is not None:                      # P-552: el punto de la hoja, puesto sobre la cara
+            x_px, y_px = self._uv_px(np.array([[x, y]], float))
+            return QPointF(float(x_px[0]), float(y_px[0]))
         # P-182: el plano y la cámara en una matriz 4×3 de floats, una vez por cámara (con numpy por punto: ~1000 por
         # cuadro en un boceto grande, la mitad del pintado de cotas e íconos). Mismo resultado que visor.proyectar.
         m, pl = self._mvp, self.plano
@@ -111,8 +115,23 @@ class LienzoBaseMixin:
         if self.visor is None:
             return ((p.x() - self.width() / 2) / self.escala + self.centro[0],
                     (self.height() / 2 - p.y()) / self.escala + self.centro[1])
+        if self.mapa is not None:                      # P-552: el rayo del mouse contra la cara (fuera de la silueta, su borde)
+            hoja = self.mapa.interseccion_rayo(*self.visor.rayo(p))
+            return (float(hoja[0]), float(hoja[1])) if hoja is not None else (self.cursor or (0.0, 0.0))
         p3 = self.visor.interseccion_plano(p, self.plano)
         return self.plano.a_uv(p3) if p3 is not None else (self.cursor or (0.0, 0.0))
+
+    def poner_mapa(self, mapa):
+        """Dibujar directo sobre la cara curva (P-552) con su `MapaDeCara`, o None para la hoja plana de siempre: se olvida
+        todo lo que ya estaba proyectado a píxeles."""
+        self.mapa = mapa
+        self._a_px_m = self._firma_px = self._segs_uv = self._segs_px = self._puntos_np = None
+        self._cache_px = {}
+        self.update()
+
+    def _paso_de_cara(self):
+        """Largo máximo (mm de la hoja) de un tramo antes de proyectarlo: una recta de la hoja es un arco sobre la cara."""
+        return max(self.mapa.radio * 0.08, 0.05)
 
     def px_por_mm(self):
         return self.visor.px_por_mm() if self.visor is not None else self.escala
@@ -664,7 +683,7 @@ class LienzoBaseMixin:
             return (self.escala, self.centro[0], self.centro[1], self.width(), self.height())
         if self._mvp is None:
             self._camara()
-        return (self._mvp.tobytes(), self.visor.width(), self.visor.height())
+        return (self._mvp.tobytes(), self.visor.width(), self.visor.height(), self.mapa is not None)
 
     def _poli_px(self, puntos):
         # Con la cámara quieta (repintar por el hover, una selección…) se reusa lo proyectado. Solo se guardan las
@@ -680,7 +699,11 @@ class LienzoBaseMixin:
             w2, h2 = self.width() / 2, self.height() / 2
             poli = [QPointF((x - cx) * s + w2, h2 - (y - cy) * s) for x, y in puntos]
         else:
-            x, y = self._uv_px(np.asarray(puntos, dtype=float).reshape(-1, 2))
+            uv = np.asarray(puntos, dtype=float).reshape(-1, 2)
+            if self.mapa is not None:
+                from ..nucleo.envolver import densificar
+                uv = densificar(uv, self._paso_de_cara())
+            x, y = self._uv_px(uv)
             poli = [QPointF(a, b) for a, b in zip(x.tolist(), y.tolist(), strict=True)]
         if isinstance(puntos, tuple):
             if len(self._cache_px) > 20000:
@@ -738,7 +761,8 @@ class LienzoBaseMixin:
         if self._mvp is None:
             self._camara()
         pl = self.plano
-        c = np.hstack([pl.origen + uv[:, :1] * pl.u + uv[:, 1:] * pl.v, np.ones((len(uv), 1))]) @ self._mvp.T
+        p3 = self.mapa.a_cara(uv) if self.mapa is not None else pl.origen + uv[:, :1] * pl.u + uv[:, 1:] * pl.v
+        c = np.hstack([p3, np.ones((len(uv), 1))]) @ self._mvp.T
         w = c[:, 3]
         delante = w > 1e-9
         w = np.where(delante, w, 1.0)
@@ -759,7 +783,12 @@ class LienzoBaseMixin:
                     ids.append(np.full(max(len(q) - 1, 0), c.id))
                     a.append(q[:-1])
                     b.append(q[1:])
-            self._segs_uv = (clave, np.concatenate(ids), np.concatenate(a), np.concatenate(b))
+            ids, a, b = np.concatenate(ids), np.concatenate(a), np.concatenate(b)
+            if self.mapa is not None and len(a):        # P-552: tocar una recta de la hoja = tocar su arco en la cara (un solo paso)
+                from ..nucleo.envolver import partir_segmentos
+                a, b, de = partir_segmentos(a, b, self._paso_de_cara(), con_indice=True)
+                ids = ids[de]
+            self._segs_uv = (clave, ids, a, b)
         return self._segs_uv[1:]
 
     def _segmentos_px(self):
@@ -956,7 +985,7 @@ class LienzoBaseMixin:
         """B-1056: el punto del modelo bajo el cursor (de otro boceto, vértice, medio o centro de arista, origen o punto
         de construcción) proyectado al plano del boceto, como `Inferencia` con su referencia en `ref_modelo`; None si no
         hay. Al hacer clic se proyecta de verdad (`proyectar_punto_modelo`) y queda ligado al modelo."""
-        if self.visor is None or self.plano is None:
+        if self.visor is None or self.plano is None or self.mapa is not None:      # P-552: sobre la cara no se proyecta a la hoja
             return None
         from ..restricciones.inferencia import Inferencia
         from ..timeline.enganche import CLASE_PUNTO

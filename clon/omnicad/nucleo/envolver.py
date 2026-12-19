@@ -86,6 +86,29 @@ class MapaDeCara:
         y = self.eje if self.tipo == "cilindro" else self._coseno * self.eje + self._seno * self.u
         return geo.Plano.desde_marco(self.ancla, np.cross(x, y), x, "Hoja")
 
+    def interseccion_rayo(self, origen, direccion):
+        """El punto de la hoja (x, y) donde el rayo toca la cara por primera vez (el que ve la cámara). Si pasa de largo (fuera de la
+        silueta) da el punto de la silueta más cercano al rayo, así un clic en el fondo cae al borde y no salta. None solo si el
+        rayo no mira hacia la cara. Cuadrática cerrada, sin OpenCascade: sirve para apuntar con el mouse cuadro a cuadro (P-552)."""
+        o, d = np.asarray(origen, float) - self.origen, _unitario(direccion)
+        e = self.eje
+        if self.tipo == "cilindro":
+            po, do = o - e * float(o @ e), d - e * float(d @ e)
+            a, b, c = float(do @ do), 2 * float(po @ do), float(po @ po) - self.radio ** 2
+        else:                                              # cono: (q·e)² = cos²α |q|², con q·e > 0 (la hoja del ancla)
+            k = self._coseno ** 2
+            a, b = float(d @ e) ** 2 - k, 2 * (float(o @ e) * float(d @ e) - k * float(o @ d))
+            c = float(o @ e) ** 2 - k * float(o @ o)
+        if abs(a) < 1e-12:
+            raices = [-c / b] if abs(b) > 1e-12 else []
+        else:
+            disc = b * b - 4 * a * c
+            raices = [-b / (2 * a)] if disc < 0 else [(-b - math.sqrt(disc)) / (2 * a), (-b + math.sqrt(disc)) / (2 * a)]
+        for t in sorted(raices):
+            if t > 0 and (self.tipo == "cilindro" or float((o + t * d) @ e) > 0):
+                return self.a_hoja(self.origen + o + t * d)
+        return None
+
     def a_hoja(self, puntos):
         p = np.atleast_2d(np.asarray(puntos, float)) - self.origen
         t = _envolver(np.arctan2(p @ self.v, p @ self.u))
@@ -165,20 +188,25 @@ def hoja_de_cara(cara, ancla):
     return mapa_de_cara(cara, (p.X(), p.Y(), p.Z()))
 
 
-def partir_segmentos(a, b, paso):
+def partir_segmentos(a, b, paso, con_indice=False):
     """Segmentos de la hoja de `a` a `b` (n, 2) → (a2, b2): los mismos partidos en pedazos de `paso` mm como mucho (200 por
-    segmento). Una recta de la hoja, puesta en la cara, es un arco: con solo sus dos puntos se dibujaría como cuerda."""
+    segmento). Una recta de la hoja, puesta en la cara, es un arco: con solo sus dos puntos se dibujaría como cuerda.
+    Con `con_indice`, también de qué segmento original sale cada pedazo."""
     d = b - a
     k = np.clip(np.ceil(np.hypot(d[:, 0], d[:, 1]) / max(paso, 1e-6)), 1, 200).astype(int)
     idx = np.repeat(np.arange(len(d)), k)
     j, kk = np.arange(int(k.sum())) - np.repeat(np.cumsum(k) - k, k), np.repeat(k, k)
-    return a[idx] + d[idx] * (j / kk)[:, None], a[idx] + d[idx] * ((j + 1) / kk)[:, None]
+    partido = (a[idx] + d[idx] * (j / kk)[:, None], a[idx] + d[idx] * ((j + 1) / kk)[:, None])
+    return (*partido, idx) if con_indice else partido
 
 
 def densificar(puntos, paso):
     """La polilínea (n, 2) de la hoja con cada tramo partido en pedazos de `paso` mm como mucho (`partir_segmentos`)."""
     p = np.asarray(puntos, float)
     if len(p) < 2:
+        return p
+    d = np.diff(p, axis=0)
+    if float((d * d).sum(axis=1).max()) <= paso * paso:       # ya está fina (un círculo muestreado): nada que partir
         return p
     a2, b2 = partir_segmentos(p[:-1], p[1:], paso)
     return np.vstack([a2, b2[-1:]])

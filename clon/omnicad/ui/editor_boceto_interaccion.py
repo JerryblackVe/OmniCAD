@@ -1301,6 +1301,8 @@ class LienzoInteraccionMixin:
 
     def _numeros_rejilla(self, p):
         """Números de referencia sobre los ejes del boceto (como la rejilla del boceto de Fusion)."""
+        if self.mapa is not None:        # P-552: sobre la cara los ejes de la hoja se enrollan: los números se apelmazan
+            return
         mayor = self.paso_grilla() * self.visor.subdivisiones_rejilla()      # P-197: cada línea mayor
         cu, cv = self.plano.a_uv(self.visor.objetivo)
         p.setFont(temas.qfont_cotas(8))
