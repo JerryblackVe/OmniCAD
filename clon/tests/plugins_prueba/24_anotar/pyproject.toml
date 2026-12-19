@@ -1,0 +1,12 @@
+[project]
+name = "omnicad-plugin-anotar"
+version = "1.0.0"
+description = "Ejemplo de anotaciones sobre la vista (SDK 1.81): pincel libre, resaltador, flecha y texto."
+requires-python = ">=3.12"
+
+[project.entry-points."omnicad.plugins"]
+anotar = "omnicad_plugin_anotar:plugin"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

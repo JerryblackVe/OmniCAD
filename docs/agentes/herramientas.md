@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-515 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+517 herramientas en 17 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -25,7 +25,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
-| [avanzado](#grupo-avanzado) | 63 | Cualquier operación, receta, código y guía. |
+| [avanzado](#grupo-avanzado) | 65 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
 | [dev](#grupo-dev) | 5 | Desarrollo del programa (en el MCP, solo con --dev; en la CLI, `omnicad dev`). |
@@ -6772,6 +6772,8 @@ Cualquier operación, receta, código y guía.
 | [`list_plugins`](#list_plugins) | no | Lista los plugins instalados o autorizados: si cargaron, el motivo si no cargaron, si viene de fábrica (`factory`), su versión, descripción e ícono propio (`icon`: formato y tamaño, null = genérico; también sin cargar), los plugins que necesita (`requires`) y sus herramientas, operaciones, paneles, formatos de archivo, eventos y preferencias; más la versión del SDK y los plugins nativos (.omplugin) con sus tareas, permisos, licencias y si la persona los autorizó. |
 | [`design_plugins`](#design_plugins) | no | Los plugins que usa el diseño abierto con la versión con que se guardó, y cuáles faltan (sus pasos quedan congelados): `state` es active, error (no cargó), off (instalado, sin activar) o missing. |
 | [`get_plugin_overlays`](#get_plugin_overlays) | no | Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mostrar): cada capa con sus líneas, marcas, rellenos, medidas y rótulos en milímetros, fantasmas y siluetas (solo la cantidad de triángulos), mallas de campo (cantidades y rango) y lo dibujado en la pantalla («pantalla», en píxeles). |
+| [`ray_hit_bodies`](#ray_hit_bodies) | no | Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo del diseño: el punto, el cuerpo y la distancia; hit=false si no toca ninguno. |
+| [`simplify_stroke`](#simplify_stroke) | no | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia de la recta entre sus vecinos. |
 | [`show_field_mesh`](#show_field_mesh) | sí | Dibuja sobre el modelo una malla de triángulos pintada con un campo escalar (tensiones, temperaturas…): un valor por vértice, color continuo de azul (mínimo) a rojo (máximo) y una leyenda con el rango. |
 | [`clear_plugin_overlays`](#clear_plugin_overlays) | sí | Borra los dibujos que los plugins dejaron en la vista (todos o los de uno). |
 | [`drag_plugin_handle`](#drag_plugin_handle) | no | Lo que escribiría arrastrar un asa propia de un plugin (sdk.AsaPropia) hasta una medida, sin ventana: devuelve los valores de campo para run_operation o edit_feature. |
@@ -6956,6 +6958,26 @@ Lo que los plugins dejaron dibujado en la vista del documento abierto (Plugin.mo
 - Modifica el documento: no.
 - Parámetros: ninguno.
 - CLI: `omnicad call get_plugin_overlays --doc pieza.omnicad`
+
+### `ray_hit_bodies`
+
+Dónde toca un rayo (origen y dirección en mm, como get_cursor_ray) el primer cuerpo del diseño: el punto, el cuerpo y la distancia; hit=false si no toca ninguno. Es lo que hace sdk.rayo_contra_cuerpos en un plugin para apoyar un trazo del mouse sobre el cuerpo que hay bajo el cursor. No cambia el diseño.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `origin` (lista de número; obligatorio): [x, y, z] del origen del rayo en mm.
+  - `direction` (lista de número; obligatorio): [x, y, z] de su dirección (no hace falta que mida 1).
+- CLI: `omnicad call ray_hit_bodies --doc pieza.omnicad origin=… direction=…`
+
+### `simplify_stroke`
+
+Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia de la recta entre sus vecinos. Es lo que hace sdk.simplificar_trazo en un plugin con los puntos del mouse. No cambia el diseño.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `points` (lista de lista de número; obligatorio): puntos [x, y] o [x, y, z] del trazo (hasta 100 000).
+  - `tolerance` (número; obligatorio): distancia máxima que se admite entre el trazo y su versión simple, en las unidades de los puntos (0 o más).
+- CLI: `omnicad call simplify_stroke --doc pieza.omnicad points=… tolerance=…`
 
 ### `show_field_mesh`
 

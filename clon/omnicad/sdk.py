@@ -29,10 +29,10 @@ from .sdk_boceto import AsaBoceto, Trazo  # noqa: F401
 from .sdk_interfaz import Boton, Grafico, Imagen, Tabla  # noqa: F401
 from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCampo, Marcas, Medida, MiniaturaVista,  # noqa: F401
                         Polilinea, ProgresoVista, Relleno, Rotulo, Silueta, Vector, a_pantalla, en_plano, en_ventana, fantasma,
-                        silueta)
+                        rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.80"
+VERSION_SDK = "1.81"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -461,6 +461,8 @@ CAPACIDADES = {
     "campo_repetible": "1.74", "asa_direccion_calculada": "1.75",
     "estado_previo_en_evento": "1.76", "vista_con_botones_y_pantalla": "1.77",
     "geo_mapa_de_cara": "1.78", "malla_de_campo": "1.79", "mosaico_por_fila": "1.80",
+    "color_libre_en_dibujos": "1.81", "dibujos_con_alfa": "1.81", "rotulo_con_letra_y_fondo": "1.81",
+    "capas_fijas": "1.81", "trazo_simplificado": "1.81", "rayo_contra_cuerpos": "1.81",
 }
 
 
@@ -1607,9 +1609,10 @@ class Plugin:
 
         return declarar
 
-    def mostrar(self, doc, nombre, dibujos):
+    def mostrar(self, doc, nombre, dibujos, fija=False):
         """Deja a la vista en `doc` la capa `nombre` con estos dibujos (`sdk.Polilinea`, `sdk.Medida`…); con () la
-        quita. No es geometría: no se elige ni se guarda con el diseño."""
+        quita. No es geometría: no se elige ni se guarda con el diseño. SDK 1.81: con `fija=True` la capa sigue aunque
+        cambie el diseño (anotaciones); se quita con () o con «✕ Quitar dibujos»."""
         if self.id is None:
             raise ValueError("`mostrar` se usa con el plugin ya cargado (desde una herramienta, un evento…)")
         if not _id_valido(nombre):
@@ -1618,7 +1621,7 @@ class Plugin:
         usadas = {n for n in sdk_vista.capas(doc) if n.startswith(propias)}
         if len(usadas | {propias + nombre}) > _TOPE_CAPAS:
             raise ValueError(f"Hasta {_TOPE_CAPAS} capas por plugin")
-        sdk_vista.poner_capa(doc, propias + nombre, dibujos)
+        sdk_vista.poner_capa(doc, propias + nombre, dibujos, fija)
 
     def barra(self, nombre, titulo, botones, *, icono="caja", ayuda):
         """SDK 1.23: una barra de botones sobre la vista. `botones`: hasta 12 nombres: acciones o paneles de este

@@ -28,8 +28,8 @@ LEE = frozenset("""
     list_examples list_fonts list_graph_nodes list_icon_packs list_materials list_operation_types list_plastic_rules
     list_plugin_showcase list_plugins list_render_environments list_sheet_metal_rules list_storyboards list_themes
     list_tool_catalog measure_angle measure_distance motion_study motion_study_pose parameter_sweep pick_appearance
-    search_help select_bodies select_by_boundary select_by_seed_and_boundary select_entities select_vector_objects
-    set_browser_visibility set_clean_inspection sketch_view suggest_auto_constraints suggest_move_axes thread_info
+    ray_hit_bodies search_help select_bodies select_by_boundary select_by_seed_and_boundary select_entities select_vector_objects
+    set_browser_visibility set_clean_inspection simplify_stroke sketch_view suggest_auto_constraints suggest_move_axes thread_info
     validate_vector_objects
 """.split())
 

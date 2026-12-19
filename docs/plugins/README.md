@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.80** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.81** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -87,6 +87,7 @@ Viven en `clon/tests/plugins_prueba/` (son material de las pruebas, ya no hay ca
 | [`21_icono`](../../clon/tests/plugins_prueba/21_icono) | `conicono` | Un plugin con su ícono propio (un `icono.svg` al lado del código) en la lista de Plugins |
 | [`22_celdas`](../../clon/tests/plugins_prueba/22_celdas) | `celdas` | Una rejilla de 6 × 4 donde se prenden celdas con un clic y una losa en cada una prendida (SDK 1.40; test: `test_sdk_celdas.py`) |
 | [`23_mosaico`](../../clon/tests/plugins_prueba/23_mosaico) | `mosaico` | Campo `opciones` con `iconos` (SDK 1.41): la forma se elige con miniaturas (un nombre de ícono de OmniCAD o un PNG cuadrado de hasta 128 px por opción, hasta 12 opciones); para MCP y CLI el valor sigue siendo la clave (test: `test_sdk_mosaico.py`) |
+| [`24_anotar`](../../clon/tests/plugins_prueba/24_anotar) | `anotar` | Anotaciones sobre la vista (SDK 1.81): pincel libre, resaltador, flecha y texto con color libre, `alfa`, rótulo con `letra` y `fondo`, capa `fija=True`, `simplificar_trazo` y `rayo_contra_cuerpos` (test: `test_p573_anotaciones.py`) |
 
 ## La vitrina: plugins oficiales y de la comunidad (P-520)
 `list_plugin_showcase` (MCP, CLI y `omnicad call list_plugin_showcase`) dice qué hay y no usa la red: los plugins
@@ -847,16 +848,16 @@ Un dibujo no es geometría: no se elige, no cuenta como paso y no se guarda. Coo
 
 | Dibujo | Datos |
 |---|---|
-| `sdk.Polilinea(puntos)` | `cerrada`, `discontinua`, `ancho` |
-| `sdk.Marcas(puntos)` | Puntos sueltos; `tamano` |
+| `sdk.Polilinea(puntos)` | `cerrada`, `discontinua`, `ancho`, `alfa` (SDK 1.81) |
+| `sdk.Marcas(puntos)` | Puntos sueltos; `tamano`, `alfa` (SDK 1.81) |
 | `sdk.Relleno(vertices)` | Polígono convexo semitransparente; `alfa` |
-| `sdk.Circunferencia(centro, radio)` | `normal`, `ancho` |
-| `sdk.Vector(desde, hasta)` | Flecha que solo se ve (la que se arrastra es el asa) |
+| `sdk.Circunferencia(centro, radio)` | `normal`, `ancho`, `alfa` (SDK 1.81) |
+| `sdk.Vector(desde, hasta)` | Flecha que solo se ve (la que se arrastra es el asa); `alfa` (SDK 1.81) |
 | `sdk.Medida(desde, hasta, texto=None)` | Cota; sin `texto`, la distancia en mm |
-| `sdk.Rotulo(punto, texto)` | Cartel |
+| `sdk.Rotulo(punto, texto)` | Cartel; `letra` (tamaño en píxeles, de 8 a 96) y `fondo` (`"ninguno"` o un color), SDK 1.81 |
 | `sdk.MallaDeCampo(vertices, triangulos, campo)` | Malla pintada con un campo escalar (SDK 1.79, capacidad `malla_de_campo`); `minimo`, `maximo`, `titulo`, `unidad`, `alfa` |
 
-Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema). Hasta 1000 dibujos (SDK 1.56; antes 200).
+Todos aceptan `color`: `"acento"`, `"ok"`, `"aviso"`, `"error"` o `"guia"` (los pone el tema) o, desde SDK 1.81, uno libre `"#RRGGBB"` (seis dígitos). Hasta 1000 dibujos (SDK 1.56; antes 200).
 
 SDK 1.24:
 
@@ -890,7 +891,29 @@ sigue siendo la clave).
   `funcion(valores, estado)` devuelve los dibujos; las medidas llegan ya en mm y grados (`None` si lo tecleado no
   vale). Se vuelve a llamar con cada cambio, así que tiene que ser rápida y no tocar el documento.
 - **Que queden:** `plugin.mostrar(sesion.doc, "nombre", dibujos)` deja una capa con nombre; con `()` la quita.
-  Hasta 20 capas por plugin. Una capa es del diseño de cuando se puso (SDK 1.31): si el diseño cambia (un paso, un parámetro, deshacer), se quita sola; para que siga, ponela de nuevo desde el evento que corresponda. En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
+  Hasta 20 capas por plugin. Una capa es del diseño de cuando se puso (SDK 1.31): si el diseño cambia (un paso, un parámetro, deshacer), se quita sola; para que siga, ponela de nuevo desde el evento que corresponda, o ponela con `fija=True` (SDK 1.81, ver abajo). En la ventana, «✕ Quitar dibujos» (arriba de la vista) las saca. Para los agentes: `get_plugin_overlays` y `clear_plugin_overlays`.
+
+### Anotaciones sobre la vista (SDK 1.81)
+
+Para un pincel libre, un resaltador, flechas y textos escritos a mano sobre el modelo (como el «3D Brush» de Onshape). Todo es
+datos: el plugin no toca Qt. Ejemplo completo: [`24_anotar`](../../clon/tests/plugins_prueba/24_anotar) (test: `test_p573_anotaciones.py`).
+
+| Pieza | Qué hace | Capacidad (`sdk.ofrece`) |
+|---|---|---|
+| `color="#RRGGBB"` | Color libre en cualquier dibujo, además de los del tema; otro texto da error claro | `color_libre_en_dibujos` |
+| `alfa=0.35` | Opacidad de 0 (excluido) a 1 en `Polilinea`, `Marcas`, `Circunferencia` y `Vector` (un resaltador es una `Polilinea` ancha con `alfa`) | `dibujos_con_alfa` |
+| `sdk.Rotulo(punto, texto, letra=20, fondo="ninguno")` | Tamaño de letra en píxeles (8 a 96; 0 = el del tema) y fondo: `None` el del tema, `"ninguno"` sin fondo o un color | `rotulo_con_letra_y_fondo` |
+| `plugin.mostrar(doc, "notas", dibujos, fija=True)` | La capa no se quita cuando el diseño cambia (un paso, un parámetro, deshacer); la saca `plugin.mostrar(doc, "notas", ())`, «✕ Quitar dibujos» o `clear_plugin_overlays` | `capas_fijas` |
+| `sdk.simplificar_trazo(puntos, tolerancia_px)` | Quita los puntos que sobran de un trazo (Douglas-Peucker): deja el primero, el último y los que se apartan más de la tolerancia (en las unidades de los puntos, 0 o más); acepta `(x, y)` y `(x, y, z)`, hasta 100 000 puntos (un trazo de 100 000 puntos curvos tarda unos 2,5 s: simplificá mientras se dibuja, no al final) | `trazo_simplificado` |
+| `sdk.rayo_contra_cuerpos(doc, rayo)` | `{"punto": [x, y, z], "cuerpo": id, "distancia": mm}` del primer cuerpo que toca el rayo (el `detalle["rayo"]` de un evento `puntero`) o `None`; incluye los cuerpos ocultos y no mira mallas | `rayo_contra_cuerpos` |
+
+- **Tope de puntos:** `TOPE_PUNTOS` sube de 20 000 a 50 000 por dibujo (medido: con 100 000 puntos validar tarda unos 130 ms y armar el
+  dibujo unos 80 ms; con 50 000 el pincel sigue fluido). Pasado el tope, error claro en español.
+- **El flujo de un pincel:** `puntero` (presionar) toma `rayo_contra_cuerpos(doc, detalle["rayo"])`; si no toca nada, usa la
+  última profundidad. Al arrastrar se muestra una capa «viva» (chica); al soltar se simplifica con `simplificar_trazo(puntos, 1.5 * detalle["mm_por_pixel"])`
+  y se guarda en una capa `fija=True`.
+- Para los agentes: `ray_hit_bodies(origin, direction)` y `simplify_stroke(points, tolerance)` (solo leen).
+- Plugin aislado: `fija` y `rayo_contra_cuerpos` pasan por el puente del anfitrión (el segundo pide el permiso `lee`).
 
 ### Controles flotantes
 

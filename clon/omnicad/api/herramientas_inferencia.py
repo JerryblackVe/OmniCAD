@@ -21,7 +21,7 @@ _NOMBRE = {"punto_medio": "midpoint", "interseccion": "intersection", "tangente"
            "interseccion_aparente": "apparent_intersection", "extremo": "endpoint", "centro": "center",
            "punto": "point", "origen": "origin", "rejilla": "grid"}
 CAPA = "snap_candidates"          # la capa de `show` (se quita con clear_plugin_overlays)
-TOPE_MARCAS = sdk_vista.TOPE_PUNTOS // 4
+TOPE_MARCAS = 5000
 
 
 def _par(a, b, nombre):

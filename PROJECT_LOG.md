@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-18 · P-573 anotaciones en la vista (SDK 1.81).** Color `#RRGGBB`, `alfa`, `Rotulo(letra, fondo)`, `mostrar(fija=True)`, `simplificar_trazo`, `rayo_contra_cuerpos`; MCP `ray_hit_bodies`/`simplify_stroke`; ejemplo `24_anotar`. test_p573_anotaciones 13 OK.
 - **2026-12-19 · Integración Oracle → main local (PC).** Mergeadas P-187, B-1299, B-1050, SOL-24, B-1261, B-1265, B-1263, B-1303, B-1260, B-1292, B-1264; B-1119 cerrada (Ubuntu 22.04 real, WSL: 39 OK, con y sin Rust). B-1334 de B-1260 renumerada a B-1342 (choque de ID).
 - **2026-12-18 · Pruebas Windows (instalador 0.4.0, main 3ab36cef).** Armado OK (179 MB); P-268 PC limpia simulada 16/16 (falta VM real); B-1306 cruce A↔B real OK (PermissionError); filas B-1334 a B-1336. E11 P-570 con mouse real OK (Experto/Simple). Evidencias en evidencias/reportes_pc/.
 - **2026-12-18 · B-1119 probado en Ubuntu 22.04 real.** WSL `D:\WSL\Ubuntu-22.04`, Python 3.12: `test_p10bf_solver_rust.py` 39 OK y 6 saltados (ref. solo 24.04), con Rust (maturin) y con `OMNICAD_SIN_RUST=1`. Sin tocar código; fila lista para borrar.
@@ -2750,6 +2751,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2026-12-18] Una función del SDK que recibe `doc` o un parámetro nuevo de `mostrar` necesita su puente en `sdk_anfitrion.py` y `sdk_proceso.py`: el plugin aislado no ve el documento. · Evidencia: `test_p573_anotaciones.py::test_el_puente_del_plugin_aislado_pasa_fija_y_corta_el_rayo`.
 - [2026-12-18] Un plugin aislado no cambia un cuerpo existente asignando `forma` (le llega una copia): usar `sdk.aplicar_resultado`; y medir volúmenes exactos, no `< 1000`. · Evidencia: Patrones PRO 1.13.1, copias en 1000 tras Aceptar; `sdk_proceso._COPIAS`.
 - [2026-12-17] Antes de creer un benchmark de extrusión, imprimir el perfil elegido y su área, y contar que corre la función que se arregla. · Evidencia: B-972, `profile=0` era un círculo suelto (fila falsa en 11ea3203).
 - [2026-12-17] UI de cajas/visor: capturar al zoom con que abre el comando, no solo encuadrado; en B-1257 «tapado 0» encuadrado escondía cajas sobre la pieza de cerca. · Evidencia: evidencias/B-1257/windows_patron_fila.png.
