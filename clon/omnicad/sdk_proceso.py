@@ -34,6 +34,7 @@ TOPE_PEDIDOS = 20000          # B-1307: lo que el plugin le pide a OmniCAD dentr
 TOPE_ENVIO = 10.0            # B-1307: s que OmniCAD espera para escribirle al hijo; si no lee su entrada se lo detiene
 TOPE_ATENDER = 10 * TOPE_LLAMADA   # B-1307: s en total que una llamada puede gastar atendiendo pedidos del hijo
 TOPE_COLA = 64               # B-1308: mensajes del hijo sin recoger; más es un plugin que habla solo y se corta
+TOPE_COLA_BYTES = 2 * codec.TOPE_MENSAJE   # B-1323: y sus bytes (un mensaje legítimo llega a 64 MiB); sin esto, 64 × 64 MiB = 4 GiB
 TOPE_LINEA_ERROR = 65536     # B-1308: bytes por trozo de su salida de errores (sin salto de línea no hay fin de línea)
 TOPE_VISTA = 0.25            # s que se espera una vista o un aviso rápido: al vencer vale el último dibujo y el hijo
 TOPE_ARRANQUE = 40.0         # sigue (su respuesta se recoge después, B-1266). Arranque: s para importar y declarar
@@ -181,6 +182,37 @@ def _argv(ruta, nombre):
     return [sys.executable, "-m", "omnicad.sdk_anfitrion", str(ruta), nombre], str(Path(__file__).resolve().parent.parent)
 
 
+class _Medido:
+    """El flujo del hijo, contando los bytes leídos (B-1323: el tope de la cola es en bytes, no solo en mensajes)."""
+
+    def __init__(self, flujo):
+        self.flujo, self.n = flujo, 0
+
+    def read(self, k):
+        datos = self.flujo.read(k)
+        self.n += len(datos)
+        return datos
+
+
+class _ColaMedida(queue.Queue):
+    """Una cola que lleva la cuenta de los bytes que guarda: `put(m, tamano)`; `get` devuelve el mensaje de siempre."""
+
+    def __init__(self):
+        super().__init__()
+        self.bytes = 0
+
+    def put(self, m, tamano=0, **kw):
+        with self.mutex:
+            self.bytes += tamano
+        super().put((tamano, m), **kw)
+
+    def get(self, *a, **kw):
+        tamano, m = super().get(*a, **kw)
+        with self.mutex:
+            self.bytes -= tamano
+        return m
+
+
 class _Trabajo:
     """Job Object de Windows (cerrar OmniCAD cierra el plugin). En otros sistemas: el grupo de procesos."""
 
@@ -194,6 +226,10 @@ class _Trabajo:
         self.cerrar()                                  # B-1314: el objeto de trabajo del arranque anterior no queda abierto
         self.confinamiento = dict(_SIN_CONFINAR)
         if sys.platform != "win32":
+            if self.grupo:                             # B-1324: el plugin terminó solo y se relanza: el nieto del arranque anterior se mata
+                with _ignorar():
+                    os.killpg(self.grupo, signal.SIGKILL)
+                self.grupo = None
             proceso = self._crear_posix(argv, cwd, env, confinar)
             self.grupo = proceso.pid                   # `start_new_session`: el hijo es jefe de su grupo
             return proceso
@@ -338,7 +374,7 @@ class Anfitrion:
         self._prefs = prefs or (lambda: {})
         self.proceso = None
         self.trabajo = _Trabajo()
-        self.cola = queue.Queue()
+        self.cola = _ColaMedida()
         self.cerrojo = threading.RLock()
         self.errores = collections.deque(maxlen=200)       # lo último que el plugin escribió en su salida de errores
         self.denegados = []                                # lo que se le negó (para mostrarlo)
@@ -378,7 +414,7 @@ class Anfitrion:
     def arrancar(self):
         self._exigir_aprobacion()
         argv, cwd = _argv(self.ruta, self.nombre)
-        self.cola = queue.Queue()
+        self.cola = _ColaMedida()
         self.asas.clear()
         self._por_id.clear()
         self._n = 0
@@ -405,18 +441,20 @@ class Anfitrion:
         return self.manifiesto
 
     def _leer(self, proceso, cola):
+        flujo = _Medido(proceso.stdout)
         try:
-            while (m := codec.leer_mensaje(proceso.stdout)) is not None:
+            while (m := codec.leer_mensaje(flujo)) is not None:
+                tamano, flujo.n = flujo.n, 0
                 if not isinstance(m, dict):
                     raise codec.ErrorCodec("un mensaje que no es un objeto")
                 if "log" in m:                              # un `logging` del plugin: se ve aquí como si corriera aquí
                     _n, nivel, texto = m["log"]
-                    logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", texto)   # el plugin no elige el logger
+                    logging.getLogger(f"omnicad.plugin.{self.nombre}").log(min(50, max(10, int(nivel))), "%s", str(texto)[:4000])   # el plugin no elige el logger
                 elif "op" in m or "re" in m:                # lo demás no es de nadie: se descarta
-                    if cola.qsize() >= TOPE_COLA:           # nadie lo recoge y sigue hablando: no se le deja llenar la memoria
-                        self._cortar(proceso, "mandó mensajes sin que se le pidiera nada")
+                    if cola.qsize() >= TOPE_COLA or cola.bytes + tamano > TOPE_COLA_BYTES:    # nadie lo recoge y sigue hablando
+                        self._cortar(proceso, "mandó mensajes sin que se le pidiera nada")      # no se le deja llenar la memoria
                         break
-                    cola.put(m)
+                    cola.put(m, tamano)
         except Exception as exc:                            # un mensaje roto: el plugin se da por perdido
             _LOG.warning("Plugin %s: mensaje ilegible (%s)", self.nombre, exc)
             self._cortar(proceso, "mandó un mensaje ilegible")     # B-1314: si no, seguía vivo y sin nadie que lo leyera
@@ -662,7 +700,12 @@ class Anfitrion:
         return codec.codificar(valor, None, None, self._objeto, identidad=self.identidad)
 
     def _dec(self, valor, clase=None):
-        return codec.decodificar(valor, referencia=self._asa, clase=clase, identidad=self.identidad)
+        try:
+            return codec.decodificar(valor, referencia=self._asa, clase=clase, identidad=self.identidad)
+        except ErrorPlugin:
+            raise
+        except Exception as e:      # B-1325: `$brep` o `$t` mal armados del hijo son un fallo del plugin, no una excepción cruda
+            raise ErrorPlugin(f"El plugin mandó datos mal formados: {type(e).__name__}: {str(e)[:200]}") from None
 
     def _asa(self, n):
         try:
@@ -930,7 +973,9 @@ def _error_de(d):
         return ErrorOperacion(texto, campo=d.get("campo", ""))
     if tipo == "ErrorAPI":
         from .api.errores import ErrorAPI
-        return ErrorAPI(d.get("error_kind", "OPERATION_FAILED"), texto, d.get("pistas", ()))
+        pistas = d.get("pistas")
+        return ErrorAPI(str(d.get("error_kind", "OPERATION_FAILED")), texto,
+                        [str(p) for p in pistas] if isinstance(pistas, list) else ())
     if tipo == "PermisoDenegado":
         return PermisoDenegado(texto)
     return ErrorPlugin(texto)
@@ -995,24 +1040,41 @@ ATRIBUTOS_PLUGIN = ("_requiere", "_herramientas", "_comandos", "_paneles", "_bar
                     "_pref_tipos", "_formatos", "_trabajos", "_clic_derecho", "_datos_version", "_migraciones", "_estilos")
 
 
+# B-1310 (S1): de lo que ya trae la base, un plugin solo puede cambiar esto; el resto (`_exigir_cuerpos_del_plugin`, `calcular`,
+# `a_dict`, `__getattribute__`…) es del anfitrión: si no, el plugin saltea la revisión de lo que deja en el modelo.
+SOBREESCRIBIBLES = frozenset({"ejecutar", "dependencias", "pasos", "TIPO", "ETIQUETA", "ICONO", "PARAMS", "EXPRESIONES",
+                              "OPCIONES", "MEMORIZABLE", "ROTULOS_MACRO", "MOTOR", "PREVIA_APROXIMADA", "CALCULO_APARTE",
+                              "REVISA_AUTOINTERSECCIONES"})
+
+
 def _clase_sombra(host, k, d):
-    modulo, nombre = d["base"]
-    if (modulo, nombre) not in BASES_OPERACION:
-        raise ErrorPlugin(f"Base de operación no permitida: {modulo}.{nombre}")
-    base = getattr(import_module(modulo), nombre)
-    espacio = dict(host._dec(d["datos"]))
-    espacio["__doc__"] = d["doc"]
+    try:
+        modulo, nombre = d["base"]
+        if (modulo, nombre) not in BASES_OPERACION:
+            raise ErrorPlugin(f"Base de operación no permitida: {modulo}.{nombre}")
+        base = getattr(import_module(modulo), nombre)
+        espacio = dict(host._dec(d["datos"]))
+        metodos = list(d["metodos"])
+        vedado = next((n for n in [*metodos, *espacio] if not isinstance(n, str) or n.startswith("__")
+                       or hasattr(base, n) and n not in SOBREESCRIBIBLES), None)
+        if vedado is not None:
+            raise ErrorPlugin(f"La operación no puede redefinir «{vedado}»: es del anfitrión")
+        espacio["__doc__"] = d["doc"]
 
-    def metodo(nombre_m):
-        def f(self, *args):
-            return host.metodo_op(k, nombre_m, self, args)
-        f.__name__ = nombre_m
-        return f
+        def metodo(nombre_m):
+            def f(self, *args):
+                return host.metodo_op(k, nombre_m, self, args)
+            f.__name__ = nombre_m
+            return f
 
-    for m in d["metodos"]:
-        espacio[m] = metodo(m)
-    espacio["__module__"] = f"omnicad_plugin_aislado.{host.nombre}"
-    return type(d["nombre"], (base,), espacio)
+        for m in metodos:
+            espacio[m] = metodo(m)
+        espacio["__module__"] = f"omnicad_plugin_aislado.{host.nombre}"
+        return type(d["nombre"], (base,), espacio)
+    except ErrorPlugin:
+        raise
+    except Exception as e:      # B-1325: un manifiesto mal formado (base de 3 elementos, nombre numérico…) es un fallo del plugin
+        raise ErrorPlugin(f"Clase de operación mal formada: {type(e).__name__}: {str(e)[:200]}") from None
 
 
 def construir_plugin(host):

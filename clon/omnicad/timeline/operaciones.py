@@ -873,8 +873,14 @@ class Operacion:
                 raise ErrorOperacion(f"El plugin «{nombre}» creó un cuerpo a nombre de otro paso ({c.op_id}).")
             if c.tipo not in ("solido", "superficie", "malla"):
                 raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo de tipo desconocido ({c.tipo!r}).")
-            if c.tipo != "malla" and not es_forma(c.forma):
+            if c.tipo == "malla":
+                from ..nucleo.malla import Malla
+                if not isinstance(c.forma, Malla):
+                    raise ErrorOperacion(f"El plugin «{nombre}» dejó una malla que no es una malla.")
+            elif not es_forma(c.forma) or c.forma.IsNull():
                 raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo que no es una forma.")
+            elif c.tipo == "superficie" and not geo.es_valida(c.forma):
+                raise ErrorOperacion(f"El plugin «{nombre}» dejó una superficie inválida.")
             cambiados.append(cid)
         try:
             _exigir_cuerpo_con_volumen(estado, cambiados)
