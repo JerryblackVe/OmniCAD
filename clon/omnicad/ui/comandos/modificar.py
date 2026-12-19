@@ -617,7 +617,7 @@ class Escala(Comando):
         ]
 
     def construir(self, v, ctx):
-        exigir(v, "entidades", "Seleccioná los cuerpos o las curvas de los bocetos a escalar.")
+        exigir(v, "entidades", "Seleccioná los cuerpos o curvas a escalar.")
         return self.crear_op(OpEscala, v, ctx, cuerpos=_cuerpos(v, "entidades"), bocetos=_bocetos(v, "entidades"), punto=ref1(v, "punto"),
                              **{k: v[k] for k in ("tipo", "factor", "fx", "fy", "fz")})
 
