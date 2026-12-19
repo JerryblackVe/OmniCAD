@@ -478,6 +478,9 @@ class OpCoser(_OpSuperficie):
         if len(self.p["cuerpos"]) < 1:
             raise ErrorOperacion("Elegí los cuerpos de superficie a coser.")
         cuerpos = [estado.cuerpo(c) for c in self.p["cuerpos"]]
+        for c in cuerpos:       # un sólido cosido a una superficie se perdía como cara suelta
+            if c.tipo != "superficie":
+                raise ErrorOperacion(f"Coser: «{c.nombre}» no es superficie.")
         r = _sf().coser([c.forma for c in cuerpos], ctx.evaluar(self.p["tolerancia"]))
         principal = cuerpos[0]
         principal.forma, principal.tipo = r["forma"], "solido" if r["es_solido"] else "superficie"

@@ -719,7 +719,7 @@ def barrer_superficie(aristas_perfil, ruta, *, orientacion="perpendicular", tors
     if abs(torsion) > 1e-9 and orientacion != "perpendicular":
         raise geo.ErrorGeometria("La torsión pide orientación perpendicular.")
     if not math.isfinite(conicidad) or abs(conicidad) >= 89.0:
-        raise geo.ErrorGeometria(f"Conicidad entre -89° y 89° (pediste {conicidad:g}°).")
+        raise geo.ErrorGeometria(f"Conicidad: menos de 89° en cualquier sentido (pediste {conicidad:g}°).")
     if abs(conicidad) > 1e-9 and orientacion != "perpendicular":
         raise geo.ErrorGeometria("La conicidad pide orientación perpendicular.")
     for valor in (distancia, distancia_carril):
