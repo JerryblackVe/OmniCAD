@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · Integración Oracle → main local (PC).** Mergeadas P-187, B-1299, B-1050, SOL-24, B-1261, B-1265, B-1263, B-1303, B-1260, B-1292, B-1264; B-1119 cerrada (Ubuntu 22.04 real, WSL: 39 OK, con y sin Rust). B-1334 de B-1260 renumerada a B-1342 (choque de ID).
 - **2026-12-18 · Pruebas Windows (instalador 0.4.0, main 3ab36cef).** Armado OK (179 MB); P-268 PC limpia simulada 16/16 (falta VM real); B-1306 cruce A↔B real OK (PermissionError); filas B-1334 a B-1336. E11 P-570 con mouse real OK (Experto/Simple). Evidencias en evidencias/reportes_pc/.
 - **2026-12-18 · B-1119 probado en Ubuntu 22.04 real.** WSL `D:\WSL\Ubuntu-22.04`, Python 3.12: `test_p10bf_solver_rust.py` 39 OK y 6 saltados (ref. solo 24.04), con Rust (maturin) y con `OMNICAD_SIN_RUST=1`. Sin tocar código; fila lista para borrar.
 - **2026-12-19 · P-187 cerrada (Bocetos).** Ya estaba hecha: RESTRICCIONES con Autorestringir + las 12 de Fusion, ⋮ de la cinta y arrastre. Fila borrada; captura 1900 px mirada; test_p9b_mas, b495, b423: 44 OK.
