@@ -80,7 +80,7 @@ def factor_de_calibracion(medida, real):
     """Fusion «Calibrate canvas»: por cuánto hay que multiplicar el tamaño de la imagen para que dos puntos suyos que hoy
     miden `medida` (mm) midan `real` (mm)."""
     if medida <= 1e-9:
-        raise ErrorOperacion("Los dos puntos están en el mismo lugar: separalos para medir.")
+        raise ErrorOperacion("A y B están en el mismo lugar: separalos.")
     if real <= 0:
         raise ErrorOperacion("La medida real tiene que ser positiva.")
     return real / medida

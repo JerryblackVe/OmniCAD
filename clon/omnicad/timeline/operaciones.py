@@ -870,22 +870,22 @@ class Operacion:
             if cid in antes and antes[cid].forma is c.forma:
                 continue
             if cid not in antes and c.op_id != self.id:
-                raise ErrorOperacion(f"El plugin «{nombre}» creó un cuerpo a nombre de otro paso ({c.op_id}).")
+                raise ErrorOperacion(f"Plugin «{nombre}»: cuerpo de otro paso.")
             if c.tipo not in ("solido", "superficie", "malla"):
-                raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo de tipo desconocido ({c.tipo!r}).")
+                raise ErrorOperacion(f"Plugin «{nombre}»: cuerpo de tipo desconocido.")
             if c.tipo == "malla":
                 from ..nucleo.malla import Malla
                 if not isinstance(c.forma, Malla):
-                    raise ErrorOperacion(f"El plugin «{nombre}» dejó una malla que no es una malla.")
+                    raise ErrorOperacion(f"Plugin «{nombre}»: la malla no es una malla.")
             elif not es_forma(c.forma) or c.forma.IsNull():
-                raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo que no es una forma.")
+                raise ErrorOperacion(f"Plugin «{nombre}»: el cuerpo no es una forma.")
             elif c.tipo == "superficie" and not geo.es_valida(c.forma):
-                raise ErrorOperacion(f"El plugin «{nombre}» dejó una superficie inválida.")
+                raise ErrorOperacion(f"Plugin «{nombre}»: superficie inválida.")
             cambiados.append(cid)
         try:
             _exigir_cuerpo_con_volumen(estado, cambiados)
         except ErrorOperacion:
-            raise ErrorOperacion(f"El plugin «{nombre}» dejó un cuerpo sin volumen o inválido.") from None
+            raise ErrorOperacion(f"Plugin «{nombre}»: cuerpo vacío o inválido.") from None
 
     def _delta_activo(self, estado):
         """B-1150: el movimiento del componente activo desde que se creó el paso (None si no se movió o el paso no lo sigue)."""

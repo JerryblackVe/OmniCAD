@@ -21,7 +21,7 @@ Un ítem por sesión. El cupo (color, sesiones a la vez) no se anota acá: lo mi
 
 **17/12:** B-1242, B-1245 y B-1246 + B-1247 en main. B-1257 + B-1259 en main (capturas de Windows miradas).
 
-**19/12 (integrado en `main` local, sin push a GitHub):** P-187 (cerrada), B-1299, B-1050, SOL-24 (Parcial: quedan simetrías, patrones y parciales), B-1261, B-1265, B-1263, B-1303, B-1260, B-1292 y B-1264 (Parcial: queda el contraste de la carpeta del navegador). B-1119 cerrada (Ubuntu 22.04 real en WSL).
+**19/12 (integrado en `main` local, sin push a GitHub):** P-187 (cerrada), B-1299, B-1050, SOL-24 (Parcial: quedan simetrías, patrones y parciales), B-1261, B-1265, B-1263, B-1303, B-1260, B-1292 y B-1264 (Parcial: queda el contraste de la carpeta del navegador). B-1119 cerrada (Ubuntu 22.04 real en WSL). **Segunda tanda 19/12 (también en `main` local, sin push):** B-1050 (repaso), B-1035, B-1341, B-1057 (Sin verificar), B-1264 (cerrada), B-1342 (fixture de borrados pendientes; test_b409 de 637 a 22 s), P-179 (Lienzo: calibrar, menú, «Mostrar a través»; falta verlo en Windows real), B-1204 (Parcial, causa hallada) y la pila SDK B-1310, B-1325, B-1324, B-1323 (código de seguridad: lo revisa Fable antes del push). Los gemelos de B-1035 quedaron como B-1343.
 
 **Idea 19 (Gerardo, 18/12): Patrones PRO de fábrica** — P-570 (A: plugins de fábrica, B: «Patrón» fuera de la cinta) integrada en `main` local el 18/12, **sin push** (espera el push). Fable la revisó el 18/12 (M1, S1, S2 en parte y S3 arreglados; B-1329 cerrado). Falta: B-1328 (sondeo del aislamiento en la app congelada de Linux), B-1330, B-1331, B-1332, B-1333 y P-571.
 
