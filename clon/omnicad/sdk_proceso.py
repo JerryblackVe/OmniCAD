@@ -194,6 +194,10 @@ class _Trabajo:
         self.cerrar()                                  # B-1314: el objeto de trabajo del arranque anterior no queda abierto
         self.confinamiento = dict(_SIN_CONFINAR)
         if sys.platform != "win32":
+            if self.grupo:                             # B-1324: el plugin terminó solo y se relanza: el nieto del arranque anterior se mata
+                with _ignorar():
+                    os.killpg(self.grupo, signal.SIGKILL)
+                self.grupo = None
             proceso = self._crear_posix(argv, cwd, env, confinar)
             self.grupo = proceso.pid                   # `start_new_session`: el hijo es jefe de su grupo
             return proceso

@@ -39,3 +39,33 @@ def test_matar_mata_tambien_al_nieto():
     finally:
         for tuberia in (proceso.stdin, proceso.stdout, proceso.stderr):
             tuberia.close()
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="se mira el nieto en /proc")
+def test_relanzar_mata_al_nieto_del_arranque_anterior():
+    """B-1324: si el plugin termina solo y se relanza, `lanzar` pisaba `grupo` y el nieto viejo quedaba vivo."""
+    trabajo = sdk_proceso._Trabajo()
+    primero = trabajo.lanzar([sys.executable, "-c", HIJO], None, dict(os.environ))
+    nieto = int(primero.stdout.readline())
+    primero.stdin.close()                    # el hijo sale solo; el nieto sigue en su grupo
+    primero.wait(5)
+    assert _vivo(nieto)
+    segundo = trabajo.lanzar([sys.executable, "-c", HIJO], None, dict(os.environ))
+    try:
+        for _ in range(50):
+            if not _vivo(nieto):
+                break
+            time.sleep(0.1)
+        assert not _vivo(nieto), "el nieto del primer arranque quedó vivo"
+        otro = int(segundo.stdout.readline())
+    finally:
+        trabajo.matar(segundo)
+        segundo.wait(5)
+        for p in (primero, segundo):
+            for tuberia in (p.stdin, p.stdout, p.stderr):
+                tuberia.close()
+    for _ in range(50):
+        if not _vivo(otro):
+            break
+        time.sleep(0.1)
+    assert not _vivo(otro)
