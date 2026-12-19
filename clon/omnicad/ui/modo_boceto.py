@@ -197,12 +197,12 @@ class PaletaBoceto(QFrame):
     resaltar = Signal(int)                     # una fila de la lista: resaltar y acercar esa entidad
     borrar_sub = Signal(int)                   # la ✕ de una fila: borrar esa entidad
 
-    OPCIONES = [("rejilla", "Rejilla del boceto", True, True), ("forzar", "Forzar", False, True),
+    OPCIONES = [("sobre_pieza", "Dibujar sobre la pieza", True, True),      # P-552: arriba, solo en un boceto sobre cara curva
+                ("rejilla", "Rejilla del boceto", True, True), ("forzar", "Forzar", False, True),
                 ("corte", "Corte", False, True), ("perfil", "Perfil", True, True), ("puntos", "Puntos", True, True),
                 ("cotas", "Cotas", True, True), ("restricciones", "Restricciones", True, True),
                 ("proyectadas", "Geometrías proyectadas", True, True),
-                ("construccion", "Geometrías de construcción", True, True), ("boceto3d", "Boceto 3D", False, True),
-                ("sobre_pieza", "Dibujar sobre la pieza", True, True)]      # P-552: solo en un boceto sobre cara curva
+                ("construccion", "Geometrías de construcción", True, True), ("boceto3d", "Boceto 3D", False, True)]
     # Bloqueos de la tríada del Boceto 3D (3D Sketch Manipulator de Fusion: eje o plano temporal)
     BLOQUEOS_3D = [("libre", "Libre (x, y, z)"), ("x", "Eje X: inicio + largo"),
                    ("y", "Eje Y: inicio + largo"), ("z", "Eje Z: inicio + largo"), ("xy", "Plano XY del inicio"),
