@@ -329,6 +329,17 @@ segmento de la hoja mide en la cara lo mismo. `mapa.limite_x` es el ancho (mm, a
 media vuelta. En un cilindro `x` corre por la circunferencia e `y` por el eje; en un cono, `y` sigue la generatriz. La esfera y
 la forma libre no tienen mapa (error claro): ahí sirve la proyección de arriba.
 
+Un patrón de puntos sobre un cilindro (probado en `tests/test_p76_boceto_envuelto.py`, F3 del plan de caras curvas):
+
+```python
+mapa = sdk.geo.mapa_de_cara(cara_cilindro, ancla)          # `ancla`: un punto de la cara
+hoja = [(x, y) for x in (-15, -5, 5, 15) for y in (-10, 0, 10)]     # una grilla de 10 mm en la hoja
+puntos = mapa.a_cara(hoja)                                  # 12 puntos sobre el cilindro, a 10 mm de separación medida sobre la cara
+```
+
+Un boceto sobre una cara curva y su texto (`create_sketch` con la cara en `plane`, `add_text`, `extrude`) ya es un relieve o un
+grabado envuelto; la tarjeta «En cara» de Patrones PRO sigue pidiendo una cara plana.
+
 Para pasar de un punto a las coordenadas (u, v) de cualquier cara está `GeomAPI_ProjectPointOnSurf(gp_Pnt(*punto),
 BRep_Tool.Surface_s(cara))` (`LowerDistanceParameters()` da `u, v`; `Value(i)` el punto más cercano). Un lado de la
 cara que mira hacia otra parte, o una dirección paralela a la cara, devuelve cero alambres: comprobalo antes de usar el resultado.
