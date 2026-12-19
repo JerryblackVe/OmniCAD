@@ -1694,21 +1694,30 @@ class Plugin:
 
         return declarar
 
+    @staticmethod
+    def _doc_y_cuerpo(sesion, cuerpo):
+        """(`documento`, `cuerpo` por id) de una sesión o de un documento de evento: `datos`/`guardar_datos` comparten
+        esta resolución sesión-o-documento (con documento, `cuerpo` ya es el id)."""
+        doc = getattr(sesion, "doc", sesion)
+        if cuerpo is not None and doc is not sesion:
+            cuerpo = sesion.cuerpo(cuerpo).id
+        return doc, cuerpo
+
     def datos(self, sesion, cuerpo=None):
         """SDK 1.16: lo que este plugin guardó dentro del archivo, en el documento o en un cuerpo (id o nombre); {} si
         no guardó nada. Es una copia: cambiarla no guarda (para eso, `guardar_datos`). `sesion` puede ser también el
         documento que recibe un evento; ahí `cuerpo` es el id."""
-        doc = getattr(sesion, "doc", sesion)
-        if cuerpo is not None and doc is not sesion:
-            cuerpo = sesion.cuerpo(cuerpo).id
+        doc, cuerpo = self._doc_y_cuerpo(sesion, cuerpo)
         return doc.datos_de_plugin(self._id_cargado(), cuerpo)
 
     def guardar_datos(self, sesion, datos, cuerpo=None):
         """SDK 1.16: reemplaza lo que este plugin tiene guardado en el documento o en el cuerpo `cuerpo` (id o nombre);
         `{}` lo borra. `datos`: un dict que entre en JSON, de hasta 1 MiB. Es un paso de deshacer, viaja con el archivo
-        y se conserva aunque el plugin no esté. Se usa en herramientas y acciones, nunca en `ejecutar` ni en eventos."""
-        cuerpo = None if cuerpo is None else sesion.cuerpo(cuerpo).id
-        fijar_datos(sesion.doc, self._id_cargado(), datos, cuerpo)
+        y se conserva aunque el plugin no esté. Se usa en herramientas y acciones, nunca en `ejecutar`. `sesion` puede
+        ser también el documento que recibe un evento (como en `datos`); ahí `cuerpo` es el id, y cada guardado es un
+        paso de deshacer: sirve al terminar un gesto (p. ej. el `soltar` de un trazo), no en cada `arrastrar`."""
+        doc, cuerpo = self._doc_y_cuerpo(sesion, cuerpo)
+        fijar_datos(doc, self._id_cargado(), datos, cuerpo)
 
     def datos_version(self, numero):
         """SDK 1.59: el número de formato (entero desde 1) con que este plugin guarda sus datos en el archivo. Se anota
