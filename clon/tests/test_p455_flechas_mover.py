@@ -46,6 +46,19 @@ def test_flechas_mueven_con_modificadores(ventana):
     assert not _tecla(p, Qt.Key_Right)          # solo libre/traslación
 
 
+def test_flecha_no_pierde_decimales_en_valores_grandes(ventana):
+    """Torturas de Mover: «1000.125» + 1 salía «1001.12 mm» (el formato %g corta a 6 cifras); y -0 no queda como «-0»."""
+    p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
+    p.valores["tipo"] = "libre"
+    p._actualizar_visibles()
+    p.valores["dx"] = "1000.125 mm"
+    _tecla(p, Qt.Key_Right)
+    assert p.valores["dx"] == "1001.125 mm"
+    p.valores["dy"] = "-1 mm"
+    _tecla(p, Qt.Key_Up)
+    assert p.valores["dy"] == "0 mm"
+
+
 def test_p478_las_teclas_se_cambian_en_atajos(ventana, monkeypatch, tmp_path):
     """P-478: las 6 teclas están en Atajos (lista y API); con otra combinación la flecha vieja ya no mueve."""
     from omnicad.api import atajos as at

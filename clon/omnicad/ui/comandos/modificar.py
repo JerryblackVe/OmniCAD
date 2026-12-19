@@ -1135,7 +1135,7 @@ class MoverCopiar(Comando):
             actual = panel.ctx.evaluar(v.get(clave) or "0", ANGULO if giro else LONGITUD)
         except Exception:                                  # texto a medias en el campo: no se pisa
             return True
-        panel.set_valor(clave, f"{round(actual + paso, 6):g} {'deg' if giro else 'mm'}")
+        panel.set_valor(clave, f"{format(round(actual + paso, 6) + 0.0, 'f').rstrip('0').rstrip('.') or '0'} {'deg' if giro else 'mm'}")
         return True
 
     # B-1205: en «Componentes» lo elegido son componentes (uno padre puede no tener cuerpos propios)
