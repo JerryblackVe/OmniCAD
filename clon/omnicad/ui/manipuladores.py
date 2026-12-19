@@ -2026,6 +2026,11 @@ class GestorManipuladores(QObject):
             self._base_apoyo = None
         if self._hover is not None and not any(m.ident == self._hover[0] for m in self.manips):
             self._hover = None
+        area = (self.panel.parentWidget() if self.manips and getattr(self.comando, "TARJETA_SIN_TAPAR", False)
+                and self._arrastre is None
+                and getattr(self.panel, "_lado_libre", None) is None else None)
+        if area is not None and hasattr(area, "reubicar"):
+            area.reubicar()                   # B-1200: ya hay asas: la tarjeta puede salir de encima de la pieza
         if self._arrastre is not None:        # P-490: las asas se rearman en cada cuadro; el imán del arrastre sigue siendo el de la vieja
             viejo = self._arrastre["m"]
             for m in self.manips:

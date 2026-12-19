@@ -234,6 +234,26 @@ class _ZonaSoltar(QWidget):
         p.fillRect(x - 1, 0, 3, self.height(), self.palette().highlight())
 
 
+class _AbreGrupo(QObject):
+    """B-1201: con la ventana chica un grupo queda en UN botón (los demás se ocultan): ese botón abre la lista del grupo
+    (como su título) y no ejecuta su herramienta; la lista tiene todas las del grupo, también la suya."""
+
+    def __init__(self, boton):
+        super().__init__(boton)
+        boton.installEventFilter(self)
+
+    def eventFilter(self, obj, e):
+        if not obj.property("colapsado"):
+            return False
+        tipo = e.type()
+        tecla = tipo == QEvent.KeyPress and e.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter)
+        if tipo == QEvent.MouseButtonRelease and e.button() == Qt.LeftButton and obj.rect().contains(e.position().toPoint()) or tecla:
+            t = obj.parentWidget().parentWidget().findChild(QToolButton, "titulo_grupo")
+            if t is not None and t.isEnabled():
+                t.click()
+        return tipo in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease, QEvent.MouseButtonDblClick) or tecla
+
+
 class _Arrastre(QObject):
     """P-421: en modo reorganizar los botones del grupo no ejecutan nada: se arrastran (o se mueven con ← →)."""
 
@@ -734,6 +754,8 @@ class Cinta(QWidget):
             b.setDefaultAction(a)
             b.setIconSize(QSize(28, 28))
             b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)     # el ancho lo pone ajustar_textos, ya con la fuente del tema
+            if not reorganizando:
+                _AbreGrupo(b)
             if reorganizando and isinstance(ref, str):
                 b.setProperty("clave", ref)
                 _Arrastre(b, ref, lambda clave, paso: self._mover_uno(seccion, clave, paso), self._aplicar_movimiento)
@@ -846,6 +868,7 @@ class Cinta(QWidget):
                 grupo.setMinimumWidth(0)
                 for b in grupo.findChildren(QToolButton, "boton_cinta"):
                     self._estilo_boton(b, con_texto)
+                    b.setProperty("colapsado", False)
                     b.show()
             return ancho_pagina()
 
@@ -905,6 +928,11 @@ class Cinta(QWidget):
                 if mejor is None:
                     break
                 mejor[1].setVisible(False)
+        for grupo in grupos:        # B-1201: un grupo que quedó en un solo botón lo usa para abrir su lista
+            bs = grupo.findChildren(QToolButton, "boton_cinta")
+            vis = [b for b in bs if not b.isHidden()]
+            if len(bs) > 1 and len(vis) == 1 and grupo.objectName() != "zona_reorg":
+                vis[0].setProperty("colapsado", True)
         for grupo in grupos:        # ni así: el título puede quedar más angosto que su ícono
             grupo.setMinimumWidth(grupo.layout().itemAt(0).minimumSize().width() + 4)
         self._titulos_enteros(pagina, titulos)
