@@ -72,9 +72,10 @@ def desfasar_cara(cara, distancia, esquinas="redondas"):
     plano = geo.plano_de_cara(cara)
     if plano is None:
         raise geo.ErrorGeometria("El desfase necesita una cara plana.")
-    mk = BRepOffsetAPI_MakeOffset(cara, GeomAbs_Arc if esquinas == "redondas" else GeomAbs_Intersection)
-    mk.Perform(float(distancia))
-    lazos = [TopoDS.Wire(w) for w in geo._explorar(mk.Shape(), TopAbs_WIRE)] if mk.IsDone() else []
+    k = _factor_de_escala(cara)
+    mk = BRepOffsetAPI_MakeOffset(TopoDS.Face(_escalar(cara, k)), GeomAbs_Arc if esquinas == "redondas" else GeomAbs_Intersection)
+    mk.Perform(float(distancia) * k)
+    lazos = [TopoDS.Wire(_escalar(w, 1 / k)) for w in geo._explorar(mk.Shape(), TopAbs_WIRE)] if mk.IsDone() else []
     if not lazos:
         raise geo.ErrorGeometria(f"El desfase de {distancia:g} mm no deja nada.")
     superficie = gp_Pln(plano.ax2().Location(), gp_Dir(*map(float, plano.normal)))
@@ -129,11 +130,23 @@ def _del_lado(forma, cadena, plano, d):
 
 
 def _offset(cadena, d, union, abierta):
-    mk = BRepOffsetAPI_MakeOffset(cadena, union, abierta)
-    mk.Perform(float(d))
+    k = _factor_de_escala(cadena)
+    mk = BRepOffsetAPI_MakeOffset(TopoDS.Wire(_escalar(cadena, k)), union, abierta)
+    mk.Perform(float(d) * k)
     if not mk.IsDone() or mk.Shape().IsNull() or not refs.subformas(mk.Shape(), "arista"):
         raise geo.ErrorGeometria(f"El desfase de {d:g} mm no se pudo calcular.")
-    return mk.Shape()
+    return _escalar(mk.Shape(), 1 / k)
+
+
+def _factor_de_escala(forma):
+    """shortcut: OpenCascade se cae (segfault) al desfasar hacia adentro un lazo de 1 mm de radio o menos; se desfasa
+    a escala (lazo >= 40 mm) y se vuelve. Quitar cuando una versión nueva de OCC lo arregle (test_pl7_desfase_aristas::caza1)."""
+    mn, mx = geo.caja_envolvente(forma)
+    return min(1e6, max(1.0, 40.0 / max(float(np.linalg.norm(np.subtract(mx, mn))), 1e-9)))
+
+
+def _escalar(forma, k):
+    return forma if k == 1 else geo.transformar(forma, np.diag([k, k, k, 1.0]))
 
 
 def _area(forma, plano):

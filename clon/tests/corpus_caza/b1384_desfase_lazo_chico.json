@@ -1,0 +1,33 @@
+{
+ "id": "B-1384",
+ "firma": "proceso|offset_edges|cierre_fffffff5",
+ "pasos": [
+  {
+   "tool": "create_surface_box",
+   "args": {
+    "length": 40,
+    "width": 30,
+    "height": 20
+   }
+  },
+  {
+   "tool": "create_geometric_pattern",
+   "args": {
+    "faces": [
+     "Cuerpo1/F1",
+     "Cuerpo1/F5"
+    ],
+    "target": "op1.c1"
+   }
+  },
+  {
+   "tool": "offset_edges",
+   "args": {
+    "distance": 40.0,
+    "edges": [
+     "Cuerpo1/E14"
+    ]
+   }
+  }
+ ]
+}

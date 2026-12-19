@@ -1,0 +1,33 @@
+{
+ "id": "B-1385",
+ "firma": "proceso|thicken|colgado",
+ "pasos": [
+  {
+   "tool": "create_sphere",
+   "args": {
+    "radius": 20
+   }
+  },
+  {
+   "tool": "offset_faces",
+   "args": {
+    "body": "op1.c1",
+    "faces": [
+     "Cuerpo1/F1"
+    ],
+    "distance": 0.0
+   }
+  },
+  {
+   "tool": "thicken",
+   "args": {
+    "body": "op1.c1",
+    "faces": [
+     "Cuerpo1/F1"
+    ],
+    "thickness": 1000000.0,
+    "target": "op1.c1"
+   }
+  }
+ ]
+}

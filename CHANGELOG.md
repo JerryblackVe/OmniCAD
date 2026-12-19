@@ -180,6 +180,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Desfase de un círculo chico:** desfasar hacia adentro una arista circular de 1 mm de radio o menos ya no cierra la app.
+- **Guardar con una pieza enorme:** guardar (y dibujar la miniatura) un diseño con una pieza de cientos de metros ya no deja la app colgada.
 - **Letra grande en la cinta:** con la letra al 150 % el botón «DISEÑO» (y los de DIBUJO y RENDERIZAR) se ve entero en vez de «DIS…».
 - **Tarjetas y diálogos:** Cancelar queda siempre a la izquierda de Aceptar (antes, en muchos comandos y diálogos estaba al revés según el sistema). En Suprimir, Fijar componente, Material físico, Reconocer funciones y similares, Aceptar queda gris hasta elegir lo obligatorio y dice «Elegí: …».
 - **Estudio de movimiento:** la pose ya no depende del orden en que se crearon las uniones; con la unión de la pieza hija creada antes que la de su padre, la hija se quedaba quieta.

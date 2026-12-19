@@ -286,3 +286,13 @@ def test_confirmar_repite_un_contrato_que_acepta_un_invalido(proceso):
     firma = "contrato|draw_rectangle|acepta_invalido:width"
     caso = cazar.confirmar(proceso, firma, {"capa": "A", "receta": receta, "ignorar": []}, False, 60)
     assert caso and caso["firma"] == firma
+
+
+def test_caza1_el_signo_de_una_descripcion_no_vuelve_invalido_el_cero():
+    """CAZA-1: «positivo = hélice a derechas» o «positivo agranda, negativo achica» son convenciones, no «debe ser > 0»."""
+    pos = lambda d: [c for c in trabajador.valores({"type": "number", "description": d}, "x") if c[0] == "0"][0][2]  # noqa: E731
+    assert not pos("ángulo de hélice en grados (0 = recto; positivo = hélice a derechas).")
+    assert not pos("mm entre la curva y la línea base (positivo = hacia el lado de las letras).")
+    assert not pos("mm; positivo agranda la región, negativo la achica.")
+    assert pos("tamaño en X (mm, positivo).")
+    assert pos("porcentaje, mayor que 0 y menor que 100.")

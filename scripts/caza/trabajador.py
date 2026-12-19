@@ -184,7 +184,9 @@ def repetir(ped):
 def valores(prop, nombre):
     """(clase, valor, invalido) de borde e inválidos según el esquema, sin salir nunca de la carpeta temporal."""
     tip = gen.tipos(prop)
-    positivo = bool(re.search(r"positiv|mayor que (0|cero)|más de 0", prop.get("description", "")))
+    desc = prop.get("description", "")
+    # «positivo = hélice a derechas» o «positivo agranda, negativo achica» dan el sentido del signo: 0 y negativos valen.
+    positivo = "negativ" not in desc and bool(re.search(r"positiv[oa]s?\b(?!\s*(=|gira))|mayor que (0|cero)|más de 0", desc))
     if "enum" in prop:
         salida = [("enum_malo", "no_existe", False)]
     elif "string" in tip and "number" not in tip and (nombre in ("path", "source_path") or gen.RUTA.search(prop.get("description", ""))):
@@ -233,7 +235,8 @@ def contratos(ped):
                 s = rehacer_receta(pieza, carpeta)
             if falla:
                 falla = _firma_interna(falla, h["nombre"])
-                fallos.append({"fallo": falla, "receta": [*pieza, paso]})
+                if f"{falla['juez']}|{h['nombre']}|{falla['kind']}" not in j.ADMITIDOS:
+                    fallos.append({"fallo": falla, "receta": [*pieza, paso]})
     return {"fallos": fallos, "avance": avance, "hechos": i if i < len(variantes) else 0}
 
 

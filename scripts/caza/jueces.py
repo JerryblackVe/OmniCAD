@@ -16,7 +16,8 @@ ID = re.compile(r"^[\w .-]+/[EFV]\d+$|^op\d+\.c\d+$")
 
 
 # Firmas que son lo pedido, no un error.
-ADMITIDOS = {"geometria|reverse_mesh_normals|invalido": "dar vuelta una malla cerrada la deja con volumen negativo"}
+ADMITIDOS = {"geometria|reverse_mesh_normals|invalido": "dar vuelta una malla cerrada la deja con volumen negativo",
+             "contrato|create_lattice_infill|acepta_invalido:density": "density solo cuenta con pattern=spinodoid (ahí 0, -1 y 150 fallan)"}
 
 
 MEMORIA = []                # MemoryError vistos desde el último control, aunque la app los haya atrapado
