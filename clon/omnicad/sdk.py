@@ -12,7 +12,7 @@ import re
 import sys
 import time
 from collections import Counter
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from email.parser import Parser
 from dataclasses import asdict, dataclass, fields
 from importlib import import_module
@@ -33,7 +33,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.81"
+VERSION_SDK = "1.82"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -100,6 +100,23 @@ EVENTOS = ("documento_abierto", "documento_guardado", "paso_agregado", "paso_edi
            "boceto_abierto", "boceto_cambiado", "boceto_cerrado",
            "puntero", "tecla",        # desde SDK 1.22: el manejador devuelve True si se queda con el evento
            "arranque", "antes_de_guardar", "exportado", "recalculo_terminado")                       # desde SDK 1.48
+_ULTIMO_EVENTO = {}      # id del plugin → el evento cuyo manejador está corriendo (guardar con el documento solo vale en un gesto)
+EVENTOS_DE_GESTO = ("puntero", "tecla")
+
+
+@contextmanager
+def en_evento(plugin_id, evento):
+    """Marca que el manejador de `evento` de ese plugin está corriendo; al volver se restaura el anterior (así una acción,
+    que no es un evento, no hereda el último evento que pasó)."""
+    anterior = _ULTIMO_EVENTO.get(plugin_id)
+    _ULTIMO_EVENTO[plugin_id] = evento
+    try:
+        yield
+    finally:
+        if anterior is None:
+            _ULTIMO_EVENTO.pop(plugin_id, None)
+        else:
+            _ULTIMO_EVENTO[plugin_id] = anterior
 _MANEJADORES = {evento: [] for evento in EVENTOS}   # evento → [(id del plugin, función)]; «temporizador:N» se suma al declararlo
 _ULTIMO_TEMPORIZADOR = {}   # (evento, id del plugin, función) → reloj (time.monotonic) de la última vez que corrió
 _TOPE_TEMPORIZADOR = (1, 86400)   # segundos entre avisos: de uno por segundo a uno por día
@@ -466,6 +483,7 @@ CAPACIDADES = {
     "geo_mapa_de_cara": "1.78", "malla_de_campo": "1.79", "mosaico_por_fila": "1.80",
     "color_libre_en_dibujos": "1.81", "dibujos_con_alfa": "1.81", "rotulo_con_letra_y_fondo": "1.81",
     "capas_fijas": "1.81", "trazo_simplificado": "1.81", "rayo_contra_cuerpos": "1.81",
+    "guardar_datos_en_gesto": "1.82",
 }
 
 
@@ -715,7 +733,8 @@ def emitir(evento, doc, detalle, solo=None):
         if solo is not None and nombre != solo:
             continue
         try:
-            funcion(doc, detalle)
+            with en_evento(nombre, evento):
+                funcion(doc, detalle)
         except Exception:
             _LOG.exception("El plugin %s falló en el evento %s", nombre, evento)
 
@@ -808,7 +827,8 @@ def latido(doc, forzar=False, ahora=None):
             _ULTIMO_TEMPORIZADOR[clave] = ahora
             corridos += 1
             try:
-                funcion(doc, None)
+                with en_evento(nombre, evento):
+                    funcion(doc, None)
             except Exception:
                 _LOG.exception("El plugin %s falló en el temporizador de %s s", nombre, evento.split(":", 1)[1])
     return corridos
@@ -1694,21 +1714,36 @@ class Plugin:
 
         return declarar
 
+    @staticmethod
+    def _doc_y_cuerpo(sesion, cuerpo):
+        """(`documento`, `cuerpo` por id) de una sesión o de un documento de evento: `datos`/`guardar_datos` comparten
+        esta resolución sesión-o-documento (con documento, `cuerpo` ya es el id)."""
+        doc = getattr(sesion, "doc", sesion)
+        if cuerpo is not None and doc is not sesion:
+            cuerpo = sesion.cuerpo(cuerpo).id
+        return doc, cuerpo
+
     def datos(self, sesion, cuerpo=None):
         """SDK 1.16: lo que este plugin guardó dentro del archivo, en el documento o en un cuerpo (id o nombre); {} si
         no guardó nada. Es una copia: cambiarla no guarda (para eso, `guardar_datos`). `sesion` puede ser también el
         documento que recibe un evento; ahí `cuerpo` es el id."""
-        doc = getattr(sesion, "doc", sesion)
-        if cuerpo is not None and doc is not sesion:
-            cuerpo = sesion.cuerpo(cuerpo).id
+        doc, cuerpo = self._doc_y_cuerpo(sesion, cuerpo)
         return doc.datos_de_plugin(self._id_cargado(), cuerpo)
 
     def guardar_datos(self, sesion, datos, cuerpo=None):
         """SDK 1.16: reemplaza lo que este plugin tiene guardado en el documento o en el cuerpo `cuerpo` (id o nombre);
         `{}` lo borra. `datos`: un dict que entre en JSON, de hasta 1 MiB. Es un paso de deshacer, viaja con el archivo
-        y se conserva aunque el plugin no esté. Se usa en herramientas y acciones, nunca en `ejecutar` ni en eventos."""
-        cuerpo = None if cuerpo is None else sesion.cuerpo(cuerpo).id
-        fijar_datos(sesion.doc, self._id_cargado(), datos, cuerpo)
+        y se conserva aunque el plugin no esté. Se usa en herramientas y acciones, nunca en `ejecutar`. `sesion` puede
+        ser también el documento que recibe un evento (como en `datos`); ahí `cuerpo` es el id, y cada guardado es un
+        paso de deshacer: sirve al terminar un gesto (p. ej. el `soltar` de un trazo), no en cada `arrastrar`. SDK
+        1.82: con el documento solo vale desde los eventos `puntero` y `tecla`; desde otro (`paso_agregado`,
+        `documento_abierto`, `cambio_deshecho`…) falla con `ValueError`, porque ahí el guardado suma un paso de deshacer
+        de más, deja el archivo recién abierto como modificado o pierde el rehacer."""
+        doc, cuerpo = self._doc_y_cuerpo(sesion, cuerpo)
+        evento = _ULTIMO_EVENTO.get(self._id_cargado())
+        if doc is sesion and evento is not None and evento not in EVENTOS_DE_GESTO:
+            raise ValueError(f"Con el documento solo se guarda al terminar un gesto (puntero o tecla), no desde «{evento}».")
+        fijar_datos(doc, self._id_cargado(), datos, cuerpo)
 
     def datos_version(self, numero):
         """SDK 1.59: el número de formato (entero desde 1) con que este plugin guarda sus datos en el archivo. Se anota

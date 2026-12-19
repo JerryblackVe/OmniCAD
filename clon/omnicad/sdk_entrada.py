@@ -18,7 +18,8 @@ def _llamar(par, evento, doc, detalle, tarjeta=None):
     """True solo si el manejador devolvió True. Uno que falla se anota y no se queda con nada."""
     nombre, funcion = par
     try:
-        return funcion(doc, {**detalle, "tarjeta": tarjeta() if tarjeta else None}) is True
+        with sdk.en_evento(nombre, evento):
+            return funcion(doc, {**detalle, "tarjeta": tarjeta() if tarjeta else None}) is True
     except Exception:
         _LOG.exception("El plugin %s falló en el evento %s", nombre, evento)
         return False
