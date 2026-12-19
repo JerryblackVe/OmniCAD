@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-19 · B-1298.** Preferencias › Cinta: las 44 herramientas sin ícono (Abrir, Acerca de, vistas…) reservan un hueco transparente de 24 px y el texto queda alineado. `ui/pagina_cinta.py`. Prueba: test_b1298_las_herramientas_sin_icono_reservan_el_hueco. ⚠ sin mirar en Windows.
 - **2026-12-19 · B-551.** No era bug: caras del mismo lado (>Z sobre >Z) dan el Carro dado vuelta con aviso, como el Flip de Fusion; <Z sobre >Z apoya sin aviso. El aviso ahora dice «cara opuesta o flip». Prueba: test_union_con_caras_del_mismo_lado. ⚠ sin la evidencia original.
 - **2026-12-19 · Integración PC 6 (sin push).** Mergeadas B-1097, B-1178, B-982, P-23e2 (pila), IDEA-18 y R3-B03. Arreglos de choque: mensaje de B-982 a 45 car. (p158) y stub de test_iconos_interfaz con propiedad() (P-23e2). Rojos conocidos: B-1333, B-1344.
 
