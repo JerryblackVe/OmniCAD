@@ -174,7 +174,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Mover/copiar › Girar con eje:** al arrastrar el asa, el cartel del visor muestra el mismo ángulo que la tarjeta (antes quedaba en «90 deg»).
 - **Barra de estado:** con dos o más componentes elegidos dice «2 Componentes», no «2 Componente».
 - **Mover/copiar › vista superior:** la flecha Y de la tríada apunta hacia +Y (hacia arriba de la pantalla), como en Fusion.
-- **Engrosar redondeado:** engrosar todas las caras de un perno con ranura da el mismo cuerpo esté donde esté; lejos del origen devolvía el perno tal cual más un cuerpo vacío, o fallaba.
+- **Engrosar redondeado:** engrosar todas las caras de un perno con ranura da el mismo cuerpo esté donde esté; lejos del origen devolvía el perno tal cual más un cuerpo vacío, o fallaba. Engrosar con esquinas agudas todas las caras de un cuerpo cerrado ahora explica por qué no se puede y sugiere el tipo redondeado.
 - **Bocetos › área de un contorno de spline largo:** el área de un perfil cuyo borde es una spline con muchos puntos (por ejemplo un contorno trazado de una imagen) ya no sale menor que la real.
 - **Bocetos › tangente a un lado prolongado:** un círculo que ya es tangente a la prolongación de las líneas de un polígono (por ejemplo, afuera de un cuadrado) se resuelve sin cambios; antes decía «la geometría colapsa» y dejaba todo en un punto.
 - **Área y centro de una cara plana con borde curvo:** una tapa plana cuyo borde es una curva libre de muchos tramos (por ejemplo la tapa de una solevación) ya no da un área ni un centro errados (podía dar un área negativa).
