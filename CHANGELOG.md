@@ -10,6 +10,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Plugins › anotaciones sobre la vista:** un plugin puede dibujar a mano alzada sobre el modelo (pincel, resaltador transparente, flechas y textos con tamaño y fondo a elección), con cualquier color `#RRGGBB`, y dejar esos dibujos aunque el diseño cambie; también puede preguntar qué parte del modelo hay bajo el mouse y simplificar un trazo largo. Los dibujos admiten hasta 50 000 puntos (antes 20 000).
+- **Boceto › lo que sobra:** sin apretar F5, el símbolo de una restricción que no quita ningún grado de libertad se marca con borde naranja y la paleta avisa cuál es.
 - **Reconocer funciones › revolución:** «Rehacer» ahora también vuelve boceto + revolución una pieza de revolución completa importada (con o sin agujero en el eje), y mantiene el cuerpo igual.
 - **Lienzo › Calibrar:** en el menú del lienzo (clic derecho en el navegador) podés marcar dos puntos de la imagen, escribir cuánto miden de verdad y la imagen se escala sola (si las medidas dejarían el lienzo absurdo, de menos de 0,001 mm o de más de 1 000 000 mm, avisa y no lo cambia). El menú trae también Editar, Reemplazar archivo de imagen, Cambiar nombre y Crear conjunto de selección, y el lienzo tiene la opción «Mostrar a través».
 - **Plugins de fábrica:** OmniCAD ya trae plugins instalados y activados desde el primer arranque, sin instalar nada; se actualizan, desactivan o eliminan desde Archivo › Plugins como cualquier otro, y lo que decidas se respeta.

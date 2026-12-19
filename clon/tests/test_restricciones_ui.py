@@ -326,6 +326,35 @@ def test_f5_dice_que_sobra_y_lo_deja_elegido(lz):
     assert lz.mostrar_conflictos() == "No hay restricciones ni cotas en conflicto."
 
 
+def test_f5_avisa_lo_que_sobra_sin_pedirlo(lz):
+    """Sin apretar F5: al pintar se calcula en otro hilo, el símbolo sobrante lleva borde naranja y llega un aviso."""
+    import time
+    linea = _linea_inclinada(lz)
+    primera = lz.b.agregar_restriccion("horizontal", [linea])
+    repetida = lz.b.agregar_restriccion("horizontal", [linea])
+    lz.resolver()
+    assert lz.resultado.ok and lz._redundantes is None
+    lz.grab()                                                             # pintar lo pide sin esperarlo
+    assert lz._diag_red is not None
+    fin = time.monotonic() + 30
+    while lz._redundantes is None and time.monotonic() < fin:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert lz._redundantes == [repetida] and primera not in lz._redundantes
+    assert lz.mensajes[-1].startswith("Sobra") and lz.seleccion == []       # avisa, pero no toca lo elegido
+    lz.grab()                                                             # con el borde naranja no revienta
+    avisos = len(lz.mensajes)
+    lz.resolver()                                                         # mismo sobrante tras otra edición: no repite el aviso
+    lz.grab()
+    while lz._redundantes is None and time.monotonic() < fin:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    assert lz._redundantes == [repetida] and len(lz.mensajes) == avisos
+    lz.b.restricciones.pop(repetida)
+    lz.resolver()
+    assert lz._redundantes is None                                        # otro estado: se vuelve a calcular
+
+
 def test_el_simbolo_aparece_junto_a_cada_curva_de_una_relacion_entre_dos(lz):
     l1, l2 = _linea_inclinada(lz, 30), _linea_inclinada(lz, 80)
     rid = lz.b.agregar_restriccion("paralela", [l1, l2])

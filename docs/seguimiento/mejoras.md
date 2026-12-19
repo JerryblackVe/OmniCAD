@@ -118,7 +118,6 @@ Parcial 3. Especificación: [brechas_freecad.md](../brechas_freecad.md).
 | ID | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|
 | F4 | Referencias perdidas: reparar al editar un paso temprano | Parcial | Media | Reelegir en el acto la referencia perdida desde el panel del paso | tests/test_comandos.py; tests/test_hallazgos_tortura.py | 2026-10-20 |
-| F5 | Diagnóstico del boceto: restricciones en conflicto y redundantes | Parcial | Media | Avisar conflictos y redundancias sin F5, cuidando el costo y el tope. | restricciones/solver.py; tests/test_restricciones_ui.py | 2026-10-31 |
 | F12 | Herramientas de B-spline | Parcial | Media | Insertar nudo, subir/bajar grado, unir curvas y convertir a B-spline como herramientas | restricciones/boceto.py; ui/editor_boceto.py | 2026-10-20 |
 
 ## Plasticity
@@ -479,10 +478,6 @@ Reemplaza y junta (filas borradas el 2026-11-15; su detalle queda acá):
 ### F4 · Referencias perdidas: reparar al editar un paso temprano
 
 - **Historia (movida de la fila, 2026-11-13):** **Qué:** Referencias perdidas: reparar al editar un paso temprano · **Queda:** Reelegir en el acto la referencia perdida desde el panel del paso · **Evidencia:** nucleo/referencias.py (firmas geométricas); timeline/entidades.py:196; api/errores.py:208 REFERENCE_LOST; tests/test_comandos.py::test_referencias_de_aristas_sobreviven_a_un_cambio_de_cota; tests/test_hallazgos_tortura.py::test_t03_el_chaflan_del_borde_tras_un_vaciado_sobrevive_a_un_cambio_de_cota_del_29_por_ciento
-
-### F5 · Diagnóstico del boceto: restricciones en conflicto y redundantes
-
-- **Historia (movida de la fila, 2026-11-13):** **Qué:** Diagnóstico del boceto: restricciones en conflicto y redundantes · **Queda:** Hecho (2026-10-31): `aplicar_restriccion` rechaza la que no quita ningún grado de libertad, F5 «Qué choca» dice cuáles sobran y las deja elegidas (Supr las borra) y `find_redundant_constraints` las lista. Queda: mostrarlas sin pedir F5 (borde naranja en el símbolo y aviso en la paleta); cuesta un cálculo de rango por vínculo (4,7 ms con 8 restricciones, 240 ms con 83: no se corre en cada cambio) y tiene tope de 150 vínculos (`TOPE_REDUNDANTES`). · **Evidencia:** restricciones/solver.py (`restricciones_redundantes`); ui/editor_boceto.py (`texto_redundantes`); tests/test_restricciones_ui.py::test_f5_dice_que_sobra_y_lo_deja_elegido
 
 ### F12 · Herramientas de B-spline
 
