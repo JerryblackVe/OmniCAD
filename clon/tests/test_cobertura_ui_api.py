@@ -24,7 +24,7 @@ HERRAMIENTAS = {
     "agujero": "create_hole", "rosca": "create_thread", "caja": "create_box", "cilindro": "create_cylinder",
     "esfera": "create_sphere", "toroide": "create_torus", "engranaje": "create_gear",
     "eje_escalonado": "create_shaft",
-    "patron_circular_3d": "circular_pattern", "simetria_3d": "mirror", "empalme_3d": "fillet",
+    "simetria_3d": "mirror", "empalme_3d": "fillet",
     "chaflan_3d": "chamfer", "quitar_empalmes": "remove_fillets", "vaciado": "shell", "desmoldeo": "draft",
     "combinar": "boolean_operation", "desfase": "offset_faces", "desfase_cara": "offset_faces",
     "celosia": "create_lattice_infill",
