@@ -179,6 +179,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Asistente IA:** el renglón de tokens dice cuántos son de caché (cuestan ~10 %): un cubo con Claude Code son 142 mil de entrada, 128 mil de caché.
 
 ### Corregido
+- **Estudio de movimiento:** la pose ya no depende del orden en que se crearon las uniones; con la unión de la pieza hija creada antes que la de su padre, la hija se quedaba quieta.
 - **Boceto › Redefinir plano:** un boceto hecho sobre una cara (plana o curva) ahora se puede pasar a otro plano; antes avisaba un error y no cambiaba nada.
 - **Parámetros:** el nombre de un parámetro puede tener hasta 100 letras; uno más largo da un aviso claro en vez de quedar guardado.
 - **Preferencias › Cinta:** las herramientas que no tienen ícono (Abrir, Acerca de…) ya no quedan con el texto corrido a la izquierda del resto de la lista.
