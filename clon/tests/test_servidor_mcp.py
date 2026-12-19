@@ -246,7 +246,10 @@ def test_stdio_real_initialize_list_tools_y_llamadas():
           f"primeras: {[t.name for t in tools[:5]]}")
     assert (info.name, info.version) == ("omnicad", VERSION)
     # Cada proceso registra al importar: se compara el catálogo completo sin exigir el orden de importación.
-    assert sorted(t.name for t in tools) == sorted(h["nombre"] for h in api.catalogo(GRUPOS_POR_DEFECTO))
+    # B-1333: los plugins de fábrica se instalan solos en la carpeta de datos del servidor (LOCALAPPDATA aparte) y suman
+    # sus herramientas `plugin_<id>__*`; el proceso de la prueba no las tiene. Se compara el catálogo propio de la app.
+    propias = lambda nombres: sorted(n for n in nombres if not n.startswith("plugin_"))  # noqa: E731
+    assert propias(t.name for t in tools) == propias(h["nombre"] for h in api.catalogo(GRUPOS_POR_DEFECTO))
     assert json_de(nuevo)["result"]["name"] == "Prueba MCP"
     assert json_de(escena)["result"]["name"] == "Prueba MCP" and json_de(escena)["result"]["bodies"] == []
 
