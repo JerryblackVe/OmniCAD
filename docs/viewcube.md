@@ -37,7 +37,7 @@ Tomamos el eje Z hacia arriba; «ojo» es de dónde mira la cámara.
 
 ## Animación
 
-Cada cambio de vista pedido con el cubo se anima ~250 ms (preferencia «Animar las transiciones de vista»); sin ella,
+Cada cambio de vista pedido con el cubo se anima 150 ms (preferencia «Animar las transiciones de vista»); sin ella,
 salta. El arrastre y la rueda cortan la animación donde está.
 
 ## API y MCP

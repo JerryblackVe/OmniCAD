@@ -32,7 +32,7 @@ Dueño: Gerardo. Aplica a TODO trabajo nuevo de UI (cinta, paneles, diálogos, P
 - **UX-15 Cinta personal.** Todo botón se puede anclar, quitar y reordenar; «Restaurar» vuelve a fábrica. API: `set_ribbon_section`, `reset_ribbon`.
 - **UX-16 Modo simple y experto.** Preferencia `interfaz/modo` = `simple` | `experto` (por defecto `simple`). Simple: cinta con las herramientas de uso común y «Más opciones» plegado. Experto: cinta completa y «Más opciones» recordado abierto. La API no cambia.
 - **UX-17 Tema y letra.** Todo funciona en claro, oscuro y «del sistema», y con letra al 150 %: nada cortado, nada solapado a 1024×700. Contraste mínimo del tema (`MIN_CONTRASTE`).
-- **UX-18 Animaciones cortas.** Toda animación dura menos de 0,2 s, sin bloquear la acción, y se apaga con «Reducir movimiento». Constante única `DURACION_ANIM_MS = 150` en `temas.py`.
+- **UX-18 Animaciones cortas.** Toda animación dura menos de 0,2 s, sin bloquear la acción, y se apaga con una preferencia (hoy la única animación, la de las vistas: «Animar las transiciones de vista»). Constante única `DURACION_ANIM_MS = 150` en `temas.py`.
 
 **Medir**
 - **UX-19 Prueba del novato.** Cada tarjeta nueva o cambiada pasa la «tarea de 1 minuto»: una persona que nunca vio el comando lo completa sin ayuda en menos de 60 s (E11 con Computer Use, o la medición de `registro_uso`). Si no, la tarjeta se rehace.

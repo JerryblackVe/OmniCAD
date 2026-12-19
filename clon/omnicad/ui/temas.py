@@ -31,6 +31,7 @@ SISTEMA = "sistema"                       # «Tema del sistema»: el claro u osc
 PREFIJO_USUARIO = "usuario:"
 VAR_CARPETA = "OMNICAD_TEMAS_DIR"        # reemplaza la carpeta de temas del usuario (pruebas, capturas)
 MIN_CONTRASTE = 4.5                       # WCAG AA para texto normal
+DURACION_ANIM_MS = 150                   # H-126 (UX-18): toda animación de la interfaz dura esto; menos de 0,2 s
 OPACIDAD_INACTIVO = 0.35                  # B-1006: un ícono deshabilitado es su versión gris a esta opacidad
 FONDO_VISOR = "interfaz/fondo_visor"
 GRILLA_VISOR = "interfaz/grilla_visor"

@@ -1358,7 +1358,7 @@ class Visor3D(QOpenGLWidget):
         self.update()
 
     # ------------------------------------------------------------ vistas animadas
-    DURACION_VISTA_S = 0.15
+    DURACION_VISTA_S = temas.DURACION_ANIM_MS / 1000
 
     def _camara(self):
         return {"R": self.R.tolist(), "objetivo": self.objetivo.tolist(), "distancia": float(self.distancia),
@@ -1369,7 +1369,7 @@ class Visor3D(QOpenGLWidget):
 
     def animar_vista(self, cambio):
         """Hace `cambio()` (una vista, «mirar a» o «ajustar», que mueve la cámara de golpe) como una transición de
-        ~250 ms, como «Animate view transitions» de Fusion. Sin la preferencia, o en pruebas, es instantáneo; cualquier
+        150 ms (`temas.DURACION_ANIM_MS`), como «Animate view transitions» de Fusion. Sin la preferencia, o en pruebas, es instantáneo; cualquier
         orbitar, desplazar, zoom o clic la corta donde está. Solo órdenes del usuario: las herramientas de la API no pasan por acá."""
         self._cancelar_animacion()
         if not (self.config.animar_vistas and self.isVisible()) or os.environ.get("OMNICAD_SIN_ANIMACION"):
