@@ -169,6 +169,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Bocetos › Perfil giratorio:** con «Arista recta o eje» ahora se puede elegir un eje del origen o de construcción como eje del giro (antes el clic se ignoraba si el cuerpo, como un barril, no tiene aristas rectas).
 - **Bocetos › figuras con un último clic inválido:** Arco de 3 puntos, Círculo de 3 puntos, Estrella, Línea desde el punto medio, Rectángulo (2 esquinas y desde el centro) y Polígono (inscrito, circunscrito y por arista) avisan del error y conservan los clics ya marcados; antes había que empezar la figura de nuevo.
 - **Mover/copiar › Girar con eje:** al arrastrar el asa, el cartel del visor muestra el mismo ángulo que la tarjeta (antes quedaba en «90 deg»).
+- **Barra de estado:** con dos o más componentes elegidos dice «2 Componentes», no «2 Componente».
 - **Bocetos › área de un contorno de spline largo:** el área de un perfil cuyo borde es una spline con muchos puntos (por ejemplo un contorno trazado de una imagen) ya no sale menor que la real.
 - **Bocetos › tangente a un lado prolongado:** un círculo que ya es tangente a la prolongación de las líneas de un polígono (por ejemplo, afuera de un cuadrado) se resuelve sin cambios; antes decía «la geometría colapsa» y dejaba todo en un punto.
 - **Área y centro de una cara plana con borde curvo:** una tapa plana cuyo borde es una curva libre de muchos tramos (por ejemplo la tapa de una solevación) ya no da un área ni un centro errados (podía dar un área negativa).

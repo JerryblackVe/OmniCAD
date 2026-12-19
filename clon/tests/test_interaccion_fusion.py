@@ -72,6 +72,8 @@ def test_medidas_de_lo_elegido_como_fusion():
     dos = texto_medidas([{"tipo": "cuerpo", "ref": {}, "forma": caja}] * 2)
     assert dos == "2 Cuerpos | Volumen: 12000.000 mm^3"
     assert texto_medidas([{"tipo": "cara", "ref": {}}, {"tipo": "arista", "ref": {}}]) == "2 objetos"
+    comp = {"tipo": "componente", "ref": {}}     # B-1296: plural del componente
+    assert texto_medidas([comp]) == "1 Componente" and texto_medidas([comp, comp]) == "2 Componentes"
 
 
 def test_banda_de_seleccion_con_los_colores_de_fusion(app_qt):
